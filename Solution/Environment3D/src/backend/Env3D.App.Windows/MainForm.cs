@@ -13,6 +13,7 @@ internal sealed class MainForm : Form
     private readonly AppOptions _options;
     private readonly WebView2 _web = new() { Dock = DockStyle.Fill };
     private AppComposition? _app;
+    private WebView2SharedBuffers? _shared;
     private bool _closing;
 
     public MainForm(AppOptions options)
@@ -32,10 +33,7 @@ internal sealed class MainForm : Form
     {
         try
         {
-            _app = await AppComposition.StartAsync(_options, []);
-            if (_app.WebRoot is null && !_options.Dev)
-                throw new InvalidOperationException("フロントのファイル (wwwroot) が見つかりません。build.bat または publish.bat を実行してください。");
-
+            // 1) WebView2 の環境 (共有メモリの確保に要るので先に作る)
             CoreWebView2Environment env;
             try
             {
@@ -54,6 +52,15 @@ internal sealed class MainForm : Form
             await _web.EnsureCoreWebView2Async(env);
             _web.CoreWebView2.Settings.AreDevToolsEnabled = _options.Dev;
             _web.CoreWebView2.Settings.IsStatusBarEnabled = false;
+
+            // 2) サーバ (共有メモリ転送路つき)
+            var ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
+            _shared = new WebView2SharedBuffers(env, () => _web.CoreWebView2, ui);
+            _app = await AppComposition.StartAsync(_options, [], _shared);
+            if (_app.WebRoot is null && !_options.Dev)
+                throw new InvalidOperationException("フロントのファイル (wwwroot) が見つかりません。build.bat または publish.bat を実行してください。");
+
+            // 3) 画面を開く
             _web.CoreWebView2.Navigate(_options.Dev ? DevServerUrl : _app.Url.ToString());
             Text = $"Environment3D — {_app.Device.Kind} {_app.Device.Name}";
         }
@@ -64,7 +71,7 @@ internal sealed class MainForm : Form
         }
     }
 
-    /// <summary>終了はシミュレーション → (描画) → サーバの順に止める (AppComposition.DisposeAsync)。</summary>
+    /// <summary>終了はシミュレーション → 描画 → サーバの順に止める (AppComposition.DisposeAsync)。</summary>
     private async void OnFormClosing(object? sender, FormClosingEventArgs e)
     {
         if (_closing || _app is null) return;
@@ -72,7 +79,12 @@ internal sealed class MainForm : Form
         _closing = true;
         var app = _app;
         _app = null;
+        _shared?.BeginShutdown();   // 描画スレッドが UI スレッドを待たないようにする
         try { await app.DisposeAsync(); }
-        finally { Close(); }
+        finally
+        {
+            _shared?.Dispose();
+            Close();
+        }
     }
 }

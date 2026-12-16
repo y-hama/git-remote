@@ -31,6 +31,10 @@ export class ImageLayer {
   /** 受け取ったが表示前に新しいものに置き換えられたフレーム数。 */
   dropped = 0;
   onShown: ((f: Frame) => void) | null = null;
+  /** 直前に表示した画像の中央の画素 (RGB)。 */
+  centerSample: [number, number, number] = [0, 0, 0];
+  /** 送り出しから表示までの遅延 (ミリ秒、指数移動平均)。 */
+  latencyMs = 0;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: false });
@@ -67,7 +71,10 @@ export class ImageLayer {
 
   /** フレームを受け取る。次の描画の機会に表示する (それまでに次が来たら古い方は捨てる)。 */
   submit(frame: Frame): void {
-    if (this.pending) this.dropped++;
+    if (this.pending) {
+      this.dropped++;
+      this.pending.release?.();
+    }
     this.pending = frame;
     if (!this.raf) this.raf = requestAnimationFrame(() => this.draw());
   }
@@ -87,10 +94,18 @@ export class ImageLayer {
     } else {
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, f.pixels);
     }
+    // テクスチャへの転送が終われば元の画素は不要 (共有メモリの面を返す)。統計用に中央の画素だけ写しておく
+    const i = ((h >> 1) * w + (w >> 1)) * 4;
+    this.centerSample = [f.pixels[i], f.pixels[i + 1], f.pixels[i + 2]];
+    f.release?.();
     this.resizeCanvas();
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     this.shown++;
+    if (f.header.publishUnixMs > 0) {
+      const latency = Date.now() - f.header.publishUnixMs;
+      this.latencyMs = this.latencyMs === 0 ? latency : this.latencyMs * 0.9 + latency * 0.1;
+    }
     this.onShown?.(f);
   }
 
@@ -107,6 +122,8 @@ export class ImageLayer {
 
   dispose(): void {
     if (this.raf) cancelAnimationFrame(this.raf);
+    this.pending?.release?.();
+    this.pending = null;
     this.gl.deleteTexture(this.tex);
   }
 }

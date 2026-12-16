@@ -1,5 +1,6 @@
 import {
   PROTOCOL_VERSION,
+  type FrameTransport,
   type Envelope,
   type ToClientMessages,
   type ToClientType,
@@ -26,6 +27,8 @@ export class Connection {
     private readonly url: string,
     private readonly socketFactory: (url: string) => WebSocket = (u) => new WebSocket(u),
     private readonly retryMs = 1000,
+    /** 希望するフレームの転送路。Windows ホスト (WebView2) では共有メモリ。 */
+    readonly preferredTransport: FrameTransport = 'webSocket',
   ) {}
 
   /** 配信元と同じホストの /ws に接続する URL。 */
@@ -42,7 +45,7 @@ export class Connection {
     this.ws = ws;
     ws.onopen = () => {
       this.setState('open');
-      this.send('session.hello', { clientVersion: '0.1.0', preferredTransport: 'webSocket' });
+      this.send('session.hello', { clientVersion: '0.1.0', preferredTransport: this.preferredTransport });
     };
     ws.onmessage = (ev: MessageEvent) => {
       if (typeof ev.data !== 'string') {

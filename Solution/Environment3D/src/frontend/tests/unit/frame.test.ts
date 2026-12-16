@@ -11,13 +11,14 @@ function makeFrame(seq: number, w: number, h: number): ArrayBuffer {
   v.setInt32(20, h, true);
   v.setInt32(24, 2, true);
   v.setFloat32(28, 1.5, true);
+  v.setFloat64(32, 1.7e12 + 0.25, true);
   new Uint8Array(buf, FRAME_HEADER_SIZE).fill(7);
   return buf;
 }
 
 test('フレームヘッダを C# と同じ形式で読む', () => {
   const f = parseFrame(makeFrame(42, 4, 3));
-  expect(f.header).toEqual({ sequence: 42, width: 4, height: 3, plane: 2, renderMs: 1.5 });
+  expect(f.header).toEqual({ sequence: 42, width: 4, height: 3, plane: 2, renderMs: 1.5, publishUnixMs: 1.7e12 + 0.25 });
   expect(f.pixels.length).toBe(48);
   expect(f.pixels[0]).toBe(7);
 });

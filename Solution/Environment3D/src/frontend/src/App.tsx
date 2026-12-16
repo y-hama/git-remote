@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, type FunctionComponent } from 
 import { ActionsContext, connectionActions } from './actions';
 import { resetLayout, restoreLayout, saveLayout } from './layout/layout';
 import { Connection } from './net/connection';
-import { FrameSourceContext, webSocketFrameSource } from './net/frameSource';
+import { combinedFrameSource, FrameSourceContext, getWebViewBridge, sharedFrameSource, webSocketFrameSource } from './net/frameSource';
 import { Approximations } from './panels/Approximations';
 import { Console } from './panels/Console';
 import { Graphs } from './panels/Graphs';
@@ -25,9 +25,17 @@ const components: Record<string, FunctionComponent<IDockviewPanelProps>> = {
 
 /** 画面全体: ツールバー + ドッキングできるパネル群 (設計 02 §3.1)。 */
 export function App({ connection }: { connection?: Connection }) {
-  const conn = useMemo(() => connection ?? new Connection(Connection.defaultUrl()), [connection]);
+  // WebView2 (Windows ホスト) の中なら共有メモリ転送路を希望する
+  const bridge = useMemo(() => getWebViewBridge(), []);
+  const conn = useMemo(
+    () => connection ?? new Connection(Connection.defaultUrl(), undefined, undefined, bridge ? 'shared' : 'webSocket'),
+    [connection, bridge],
+  );
   const actions = useMemo(() => connectionActions(conn), [conn]);
-  const frames = useMemo(() => webSocketFrameSource(conn), [conn]);
+  const frames = useMemo(
+    () => (bridge ? combinedFrameSource(webSocketFrameSource(conn), sharedFrameSource(conn, bridge)) : webSocketFrameSource(conn)),
+    [conn, bridge],
+  );
   const apiRef = useRef<DockviewApi | null>(null);
 
   useEffect(() => {

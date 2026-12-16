@@ -55,5 +55,9 @@
   "approximations.state": "判定",
   "approximations.inRange": "範囲内",
   "approximations.outOfRange": "範囲外: {reason}",
-  "toolbar.timeScaleCustom": "0.01〜100 の値を入力して Enter"
+  "toolbar.timeScaleCustom": "0.01〜100 の値を入力して Enter",
+  "scene.transport": "転送",
+  "transport.shared": "共有メモリ",
+  "transport.webSocket": "WebSocket",
+  "scene.latency": "遅延"
 }

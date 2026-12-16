@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { ConnectionState } from '../net/connection';
-import type { CameraMessage, SessionWelcome, SimStatus } from '../net/protocol.gen';
+import type { CameraMessage, FrameTransport, SessionWelcome, SimStatus } from '../net/protocol.gen';
 
 /** サーバから来たシミュレーションの状態。 */
 export interface SimStore {
@@ -10,6 +10,9 @@ export interface SimStore {
   lastError: string | null;
   /** サーバから来たカメラ (接続時など)。操作中のカメラは CameraController が持つ。 */
   serverCamera: CameraMessage | null;
+  /** 使っているフレームの転送路。 */
+  transport: FrameTransport;
+  setTransport: (t: FrameTransport) => void;
   setServerCamera: (c: CameraMessage) => void;
   setConnection: (c: ConnectionState) => void;
   setWelcome: (w: SessionWelcome) => void;
@@ -23,6 +26,8 @@ export const useSimStore = create<SimStore>((set) => ({
   status: null,
   lastError: null,
   serverCamera: null,
+  transport: 'webSocket',
+  setTransport: (transport) => set({ transport }),
   setServerCamera: (serverCamera) => set({ serverCamera }),
   setConnection: (connection) => set({ connection }),
   setWelcome: (welcome) => set({ welcome }),

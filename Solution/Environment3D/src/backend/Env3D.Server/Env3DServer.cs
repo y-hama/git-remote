@@ -62,6 +62,10 @@ public sealed class Env3DServer : IAsyncDisposable
     }
 
     public int Port { get; private set; }
+
+    /// <summary>共有メモリの実体 (Windows ホストが StartAsync の前に設定する)。null なら WebSocket 転送路のみ。</summary>
+    public ISharedBufferPlatform? SharedPlatform { get; set; }
+    private SharedFrameSink? _sharedSink;
     public int SessionCount => _sessions.Count;
 
     public async Task StartAsync()
@@ -92,6 +96,18 @@ public sealed class Env3DServer : IAsyncDisposable
         {
             _wsSink = CreateWebSocketFrameSink();
             _render.AddSink(_wsSink);
+            if (SharedPlatform is not null)
+            {
+                _sharedSink = new SharedFrameSink(SharedPlatform,
+                    async r =>
+                    {
+                        var msg = ProtocolJson.Serialize("frame.ready", r);
+                        foreach (var s in _sessions.Values)
+                            if (s.Transport == FrameTransport.Shared) await s.SendTextAsync(msg);
+                    },
+                    () => _sessions.Values.Any(s => s.Transport == FrameTransport.Shared));
+                _render.AddSink(_sharedSink);
+            }
         }
     }
 
@@ -144,12 +160,15 @@ public sealed class Env3DServer : IAsyncDisposable
             {
                 case "session.hello":
                     var hello = env.PayloadAsRecord<SessionHello>();
-                    s.Transport = hello.PreferredTransport;
+                    s.Transport = hello.PreferredTransport == FrameTransport.Shared && _sharedSink is not null
+                        ? FrameTransport.Shared : FrameTransport.WebSocket;
+                    if (s.Transport == FrameTransport.Shared) _sharedSink!.Repost();
+                    _render?.Invalidate();
                     await s.SendTextAsync(ProtocolJson.Serialize("session.welcome", new SessionWelcome(
                         _options.ServerVersion, Envelope.CurrentVersion,
                         _host.Device?.Kind.ToString() ?? "None", _host.Device?.Name ?? "",
                         _host.Modules.Select(m => new ModuleInfo(m.Id.Value, m.DisplayName)).ToList(),
-                        [FrameTransport.WebSocket]), env.Id));
+                        _sharedSink is null ? [FrameTransport.WebSocket] : [FrameTransport.WebSocket, FrameTransport.Shared]), env.Id));
                     return;
                 case "camera.set":
                     if (_render is null) return;
@@ -160,6 +179,10 @@ public sealed class Env3DServer : IAsyncDisposable
                     _render.SetCamera(CameraState.FromPose(new Vec3d(cm.Position[0], cm.Position[1], cm.Position[2]),
                         new Quatd(cm.Rotation[0], cm.Rotation[1], cm.Rotation[2], cm.Rotation[3]), cm.FovYDeg, cm.PivotDistance));
                     return;   // 高頻度なので ack は返さない
+                case "frame.done":
+                    var fd = env.PayloadAsRecord<FrameDone>();
+                    _sharedSink?.Done(fd.Plane, fd.Generation);
+                    return;
                 case "render.setResolution":
                     if (_render is null) return;
                     var rs = env.PayloadAsRecord<RenderSetResolution>();
@@ -256,6 +279,7 @@ public sealed class Env3DServer : IAsyncDisposable
     {
         _hub.Raised -= OnDiag;
         if (_render is not null && _wsSink is not null) _render.RemoveSink(_wsSink);
+        if (_render is not null && _sharedSink is not null) _render.RemoveSink(_sharedSink);
         await _cts.CancelAsync();
         if (_statusLoop is not null) await _statusLoop;
         if (_app is not null) { await _app.StopAsync(); await _app.DisposeAsync(); }

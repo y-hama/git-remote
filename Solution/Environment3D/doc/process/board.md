@@ -37,7 +37,7 @@
 | ID | タスク | 状態 | 確認 | 完了日 | 記録 |
 |---|---|---|---|---|---|
 | S02-T01 | ホストアプリと配布 | 確認待ち | 要 |  | Windowsホスト(WinForms+WebView2)・共通組み立てAppComposition・publish.bat/run.batを実装。Linuxではビルドと配布物の生成まで確認。Windowsでの確認を依頼 (verification/S02-T01.md) |
-| S02-T02 | 共有メモリ転送路 | 未着手 | 要 | | |
+| S02-T02 | 共有メモリ転送路 | 確認待ち | 要 |  | 共有メモリ転送路: 制御部SharedFrameSink(3面・frame.ready/frame.done・世代・1秒で解放)をServerに、WebView2の実体をApp.Windowsに、画面側の受信(sharedbufferreceived)を実装。Linuxでは疑似の実体でテスト。フレームヘッダに送信時刻を追加し遅延を表示。Windowsでの確認を依頼 (verification/S02-T02.md) |
 | S02-T03 | フロントのレイアウトと i18n | 完了 |  | 2026-12-16 | dockviewで6パネル配置・保存/復元/初期化、暗色テーマ、i18n(ja.json)、ツールバー、ストア分割とactions経由の操作。WsClient相当はnet/connection.ts |
 | S02-T04 | 画像表示 (WebGL2) | 完了 |  | 2026-12-16 | WebGL2のImageLayer(テクスチャ転送・最新のみ表示)、フレームヘッダ解析、FrameSource(転送路の差し替え口)、Sceneビューの統計表示。V02-3をPlaywrightで確認 |
 | S02-T05 | 仮の描画器と描画ループ | 完了 |  | 2026-12-16 | PreviewRenderer(ILGPU、床格子・座標軸・空、画面方向ごとの線幅で地平線のにじみなし)とRenderLoop(変化時のみ描画・詰まり時は破棄)、CameraState。WebSocket転送路に接続。描画テスト4件(同一入力で同一ハッシュ、空/床/軸の画素判定) |

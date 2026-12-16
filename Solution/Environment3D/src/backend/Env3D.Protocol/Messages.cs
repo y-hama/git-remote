@@ -61,6 +61,16 @@ public sealed record SimStatus(SimStatusKind Status, long Step, double Time, dou
 [ProtocolMessage("camera.state", Direction.ToClient)]
 public sealed record CameraMessage(IReadOnlyList<double> Position, IReadOnlyList<double> Rotation, double FovYDeg, double PivotDistance);
 
+// ---- フレーム (共有メモリ転送路、設計 01 §9.3) ----
+
+/// <summary>共有メモリの面 plane に新しいフレームを書いた。generation は共有メモリを作り直すたびに増える。</summary>
+[ProtocolMessage("frame.ready", Direction.ToClient)]
+public sealed record FrameReady(int Plane, long Sequence, int Generation);
+
+/// <summary>面 plane を読み終えた (再利用してよい)。</summary>
+[ProtocolMessage("frame.done", Direction.ToServer)]
+public sealed record FrameDone(int Plane, int Generation);
+
 // ---- 描画設定 (設計 02 §5) ----
 
 /// <summary>描画解像度 (フロントが表示領域と倍率から決める)。</summary>

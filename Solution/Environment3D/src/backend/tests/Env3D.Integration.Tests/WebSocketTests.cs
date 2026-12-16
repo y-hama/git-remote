@@ -139,7 +139,8 @@ public sealed class WebSocketTests : IAsyncLifetime
             if (r.MessageType != WebSocketMessageType.Binary) continue;
             Assert.Equal(FrameHeader.Size + 4 * 2 * 4, r.Count);
             var h = FrameHeader.Read(data);
-            Assert.Equal(new FrameHeader(42, 4, 2, buf.Plane, 1.5f), h);
+            Assert.Equal(new FrameHeader(42, 4, 2, buf.Plane, 1.5f, h.PublishUnixMs), h);
+            Assert.True(Math.Abs(FrameHeader.NowUnixMs() - h.PublishUnixMs) < 10_000);
             Assert.Equal(0x7f, data[FrameHeader.Size]);
             break;
         }
@@ -148,7 +149,7 @@ public sealed class WebSocketTests : IAsyncLifetime
     [Fact]
     public void FrameHeaderRoundTrip_AndEnvelopeJsonShape()
     {
-        var h = new FrameHeader(long.MaxValue, 7680, 4320, 2, 12.25f);
+        var h = new FrameHeader(long.MaxValue, 7680, 4320, 2, 12.25f, 1.7e12 + 0.25);
         var b = new byte[FrameHeader.Size];
         h.Write(b);
         Assert.Equal(h, FrameHeader.Read(b));

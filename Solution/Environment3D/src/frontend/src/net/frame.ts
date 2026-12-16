@@ -5,6 +5,8 @@ export interface FrameHeader {
   height: number;
   plane: number;
   renderMs: number;
+  /** 送り出した時刻 (Unix 時刻のミリ秒)。表示までの遅延の計測に使う。 */
+  publishUnixMs: number;
 }
 
 export const FRAME_HEADER_SIZE = 64;
@@ -23,6 +25,7 @@ export function readFrameHeader(buf: ArrayBuffer | ArrayBufferView): FrameHeader
     height: view.getInt32(20, true),
     plane: view.getInt32(24, true),
     renderMs: view.getFloat32(28, true),
+    publishUnixMs: view.getFloat64(32, true),
   };
 }
 
@@ -30,6 +33,8 @@ export function readFrameHeader(buf: ArrayBuffer | ArrayBufferView): FrameHeader
 export interface Frame {
   header: FrameHeader;
   pixels: Uint8Array;
+  /** 読み終えたら呼ぶ (共有メモリの面を返す)。WebSocket 転送路では不要。 */
+  release?: () => void;
 }
 
 /** WebSocket のバイナリメッセージからフレームを取り出す。 */

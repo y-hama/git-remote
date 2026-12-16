@@ -7,6 +7,8 @@ export interface FrameStore {
   height: number;
   renderMs: number;
   displayFps: number;
+  /** 送り出しから表示までの遅延 (ミリ秒)。 */
+  latencyMs: number;
   /** 画像の中央の画素 (RGB)。表示確認のテスト用。 */
   centerSample: [number, number, number] | null;
   set: (p: Partial<Omit<FrameStore, 'set'>>) => void;
@@ -18,6 +20,7 @@ export const useFrameStore = create<FrameStore>((set) => ({
   height: 0,
   renderMs: 0,
   displayFps: 0,
+  latencyMs: 0,
   centerSample: null,
   set: (p) => set(p),
 }));

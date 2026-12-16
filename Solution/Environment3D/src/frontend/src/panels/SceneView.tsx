@@ -21,6 +21,7 @@ export function SceneView() {
   const mode = useRenderStore((s) => s.mode);
   const autoReducedTo = useRenderStore((s) => s.autoReducedTo);
   const connection = useSimStore((s) => s.connection);
+  const transport = useSimStore((s) => s.transport);
   const source = useFrameSource();
   const status = useSimStore((s) => s.status);
   const welcome = useSimStore((s) => s.welcome);
@@ -53,14 +54,14 @@ export function SceneView() {
       lastUpdate = now;
       shownAtLast = layer.shown;
       const { width: w, height: h } = f.header;
-      const i = ((h >> 1) * w + (w >> 1)) * 4;
       useFrameStore.getState().set({
         sequence: f.header.sequence,
         width: w,
         height: h,
         renderMs: f.header.renderMs,
         displayFps: fps,
-        centerSample: [f.pixels[i], f.pixels[i + 1], f.pixels[i + 2]],
+        latencyMs: layer.latencyMs,
+        centerSample: layer.centerSample,
       });
     };
     layer.onShown = (f) => {
@@ -120,8 +121,10 @@ export function SceneView() {
         <div>
           <span data-testid="sim-status">{status ? t(`status.${status.status}`) : '—'}</span>
           {' / '}
-          {frame.displayFps.toFixed(0)} fps / {t('scene.resolution')} <span data-testid="frame-size">{frame.width}×{frame.height}</span> /{' '}
-          {t('scene.frame')} <span data-testid="frame-seq">{frame.sequence}</span>
+          <span data-testid="display-fps">{frame.displayFps.toFixed(0)}</span> fps / {t('scene.latency')}{' '}
+          <span data-testid="latency">{frame.latencyMs.toFixed(1)}</span> ms / {t('scene.resolution')} <span data-testid="frame-size">{frame.width}×{frame.height}</span> /{' '}
+          {t('scene.frame')} <span data-testid="frame-seq">{frame.sequence}</span> / {t('scene.transport')}{' '}
+          <span data-testid="transport">{t(`transport.${transport}`)}</span>
         </div>
         {status && (
           <div>

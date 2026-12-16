@@ -30,7 +30,8 @@ public sealed class WebSocketFrameSink(Func<ReadOnlyMemory<byte>, Task> send) : 
 
     public void Publish(FrameBuffer buffer, FrameMeta meta)
     {
-        new FrameHeader(meta.Sequence, buffer.Width, buffer.Height, buffer.Plane, meta.RenderMs).Write(buffer.Data);
+        new FrameHeader(meta.Sequence, buffer.Width, buffer.Height, buffer.Plane, meta.RenderMs,
+                FrameHeader.NowUnixMs()).Write(buffer.Data);
         _ = SendAndRelease(buffer);
     }
 

@@ -8,7 +8,10 @@ export function bindConnection(conn: Connection): () => void {
   const diag = useDiagStore.getState();
   const offs = [
     conn.onState((c) => sim.setConnection(c)),
-    conn.on('session.welcome', (w) => sim.setWelcome(w)),
+    conn.on('session.welcome', (w) => {
+      sim.setWelcome(w);
+      sim.setTransport(conn.preferredTransport === 'shared' && w.transports.includes('shared') ? 'shared' : 'webSocket');
+    }),
     conn.on('sim.status', (s) => sim.setStatus(s)),
     conn.on('camera.state', (c) => sim.setServerCamera(c)),
     conn.on('error', (e) => sim.setError(e.message)),

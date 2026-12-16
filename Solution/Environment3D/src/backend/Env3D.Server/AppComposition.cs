@@ -59,7 +59,8 @@ public sealed class AppComposition : IAsyncDisposable
     public string? WebRoot { get; }
     public Uri Url => new($"http://127.0.0.1:{Server.Port}/");
 
-    public static async Task<AppComposition> StartAsync(AppOptions options, IEnumerable<IPhysicsModule> modules)
+    /// <param name="sharedPlatform">共有メモリ転送路の実体 (Windows ホストのみ)。</param>
+    public static async Task<AppComposition> StartAsync(AppOptions options, IEnumerable<IPhysicsModule> modules, ISharedBufferPlatform? sharedPlatform = null)
     {
         var webRoot = options.WebRoot ?? FindWebRoot();
         var device = ComputeDevice.Create(options.Device);
@@ -73,6 +74,7 @@ public sealed class AppComposition : IAsyncDisposable
         var render = new RenderLoop(new PreviewRenderer(device.Accelerator), () => new RenderView(host.Step.Value, host.Time));
         render.SetCamera(CameraState.LookAt(scene.Camera.Position, scene.Camera.Target, scene.Camera.FovYDeg));
         var server = new Env3DServer(host, hub, monitor, new ServerOptions { Port = options.Port, WebRoot = webRoot }, render, apx);
+        server.SharedPlatform = sharedPlatform;
         try
         {
             await server.StartAsync();

@@ -57,6 +57,17 @@ export interface ErrorMessage {
   message: string;
 }
 
+export interface FrameDone {
+  plane: number;
+  generation: number;
+}
+
+export interface FrameReady {
+  plane: number;
+  sequence: number;
+  generation: number;
+}
+
 export type FrameTransport = "shared" | "webSocket";
 
 export interface InvariantSeries {
@@ -124,6 +135,7 @@ export interface SimStep {
 
 export interface ToServerMessages {
   "camera.set": CameraMessage;
+  "frame.done": FrameDone;
   "render.setResolution": RenderSetResolution;
   "session.hello": SessionHello;
   "sim.pause": Empty;
@@ -140,6 +152,7 @@ export interface ToClientMessages {
   "diag.event": DiagEvent;
   "diag.series": DiagSeries;
   "error": ErrorMessage;
+  "frame.ready": FrameReady;
   "session.welcome": SessionWelcome;
   "sim.status": SimStatus;
 }
