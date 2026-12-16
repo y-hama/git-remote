@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><RootNamespace>Env3D.Rendering</RootNamespace></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Env3D.Simulation/Env3D.Simulation.csproj" />
+    <ProjectReference Include="../Env3D.Geometry/Env3D.Geometry.csproj" />
+    <PackageReference Include="StbImageWriteSharp" />
+  </ItemGroup>
+</Project>

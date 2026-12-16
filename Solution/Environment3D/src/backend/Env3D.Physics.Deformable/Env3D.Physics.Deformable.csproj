@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><RootNamespace>Env3D.Physics.Deformable</RootNamespace></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Env3D.Simulation/Env3D.Simulation.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,5 +1,12 @@
 bin/
 obj/
+dist/
+logs/
+bench-results/
+node_modules/
+src/frontend/dist/
+src/frontend/test-results/
+src/frontend/playwright-report/
+TestResults/
 .vs/
-*.pdb
-*.ilk
+*.user

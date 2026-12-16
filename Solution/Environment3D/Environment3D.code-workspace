@@ -12,19 +12,17 @@
       "files.eol": "\r\n"
     },
     "files.exclude": {
-      "bin": true,
-      "obj": true
+      "**/bin": true,
+      "**/obj": true,
+      "**/node_modules": true
     },
-    "C_Cpp.default.cppStandard": "c++17",
-    "C_Cpp.default.includePath": [
-      "${workspaceFolder}/src"
-    ],
-    "C_Cpp.default.compilerPath": "cl.exe",
-    "C_Cpp.default.intelliSenseMode": "windows-msvc-x64"
+    "dotnet.defaultSolution": "src/backend/Environment3D.sln",
+    "typescript.tsdk": "src/frontend/node_modules/typescript/lib"
   },
   "extensions": {
     "recommendations": [
-      "ms-vscode.cpptools"
+      "ms-dotnettools.csdevkit",
+      "dbaeumer.vscode-eslint"
     ]
   },
   "tasks": {
@@ -41,14 +39,24 @@
         }
       },
       {
-        "label": "build (debug)",
+        "label": "test",
         "type": "shell",
-        "command": "${workspaceFolder}\\build.bat",
-        "args": [
-          "debug"
-        ],
+        "command": "${workspaceFolder}\\test.bat",
         "problemMatcher": "$msCompile",
-        "group": "build"
+        "group": {
+          "kind": "test",
+          "isDefault": true
+        }
+      },
+      {
+        "label": "frontend dev",
+        "type": "shell",
+        "command": "npm run dev",
+        "options": {
+          "cwd": "${workspaceFolder}/src/frontend"
+        },
+        "isBackground": true,
+        "problemMatcher": []
       }
     ]
   },
@@ -56,14 +64,13 @@
     "version": "0.2.0",
     "configurations": [
       {
-        "name": "Debug Environment3D",
-        "type": "cppvsdbg",
+        "name": "Headless host",
+        "type": "coreclr",
         "request": "launch",
-        "program": "${workspaceFolder}\\bin\\Environment3D.exe",
-        "args": [],
+        "preLaunchTask": "build",
+        "program": "${workspaceFolder}/src/backend/Env3D.Host.Headless/bin/Release/net10.0/Env3D.Host.Headless.dll",
         "cwd": "${workspaceFolder}",
-        "console": "integratedTerminal",
-        "preLaunchTask": "build (debug)"
+        "console": "integratedTerminal"
       }
     ]
   }
