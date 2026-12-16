@@ -13,23 +13,29 @@ public struct PreviewParams
     public float CamX, CamY, CamZ;
     public float TanHalf, Aspect;
     public int Width, Height;
+    public int PrimCount;
 }
 
 /// <summary>
-/// S02 の仮の描画器 (設計 02 §6)。1 画素 1 光線で、床 (無限平面 y=0 と 1m/10m の格子)・座標軸・空を描く。単精度。
+/// S02 の仮の描画器 (設計 02 §6) に S03 で形状を加えたもの (設計 03 §3)。1 画素 1 光線で、床 (y=0 と 1m/10m の格子)・座標軸・空・形状 (総当たり、ランバート) を描く。単精度。
 /// 近似の扱い: 確認用の表示であり物理量を描かないため、近似の登録はしない。S04 でレイトレーサに置き換える。
 /// </summary>
 public sealed class PreviewRenderer : IRenderer
 {
     private readonly Accelerator _accel;
-    private readonly Action<Index1D, ArrayView<uint>, PreviewParams> _kernel;
+    private readonly Action<Index1D, ArrayView<uint>, PreviewParams, ArrayView<GpuPrim>, ArrayView<float>> _kernel;
     private MemoryBuffer1D<uint, Stride1D.Dense>? _buffer;
+    private MemoryBuffer1D<GpuPrim, Stride1D.Dense>? _prims;
+    private MemoryBuffer1D<float, Stride1D.Dense>? _tris;
+    private long _uploadedScene = -1;
+    private Vec3d _uploadedCamera;
+    private IReadOnlyList<RenderPrimitive>? _uploadedList;
     private uint[] _host = [];
 
     public PreviewRenderer(Accelerator accel)
     {
         _accel = accel;
-        _kernel = accel.LoadAutoGroupedStreamKernel<Index1D, ArrayView<uint>, PreviewParams>(Kernel);
+        _kernel = accel.LoadAutoGroupedStreamKernel<Index1D, ArrayView<uint>, PreviewParams, ArrayView<GpuPrim>, ArrayView<float>>(Kernel);
     }
 
     public RenderCapabilities Capabilities => new("preview", SupportsDouble: false);
@@ -64,10 +70,28 @@ public sealed class PreviewRenderer : IRenderer
             _buffer = _accel.Allocate1D<uint>(n);
             _host = new uint[n];
         }
-        _kernel(n, _buffer.View, MakeParams(req));
+        Upload(view, req.Camera.Position);
+        var pp = MakeParams(req);
+        pp.PrimCount = view.Primitives.Count;
+        _kernel(n, _buffer.View, pp, _prims!.View, _tris!.View);
         _buffer.CopyToCPU(_host);
         MemoryMarshal.AsBytes(_host.AsSpan()).CopyTo(target.Pixels);
         LastRenderMs = (float)sw.Elapsed.TotalMilliseconds;
+    }
+
+    /// <summary>形状を転送する。シーンの版かカメラ位置が変わったときだけ (中心はカメラ相対で持つため)。</summary>
+    private void Upload(RenderView view, Vec3d camera)
+    {
+        if (_prims is not null && view.SceneVersion == _uploadedScene && ReferenceEquals(view.Primitives, _uploadedList) && camera == _uploadedCamera) return;
+        var (prims, tris) = PreviewShapes.Pack(view.Primitives, camera);
+        if (prims.Length == 0) prims = new GpuPrim[1];
+        if (_prims is null || _prims.Length != prims.Length) { _prims?.Dispose(); _prims = _accel.Allocate1D<GpuPrim>(prims.Length); }
+        if (_tris is null || _tris.Length != tris.Length) { _tris?.Dispose(); _tris = _accel.Allocate1D<float>(tris.Length); }
+        _prims.CopyFromCPU(prims);
+        _tris.CopyFromCPU(tris);
+        _uploadedScene = view.SceneVersion;
+        _uploadedList = view.Primitives;
+        _uploadedCamera = camera;
     }
 
     private static float Clamp01(float x) => x < 0 ? 0 : x > 1 ? 1 : x;
@@ -87,7 +111,7 @@ public sealed class PreviewRenderer : IRenderer
         return R | (G << 8) | (B << 16) | (255u << 24);
     }
 
-    private static void Kernel(Index1D index, ArrayView<uint> output, PreviewParams p)
+    private static void Kernel(Index1D index, ArrayView<uint> output, PreviewParams p, ArrayView<GpuPrim> prims, ArrayView<float> tris)
     {
         int x = index % p.Width, y = index / p.Width;
         float sx = ((x + 0.5f) / p.Width * 2f - 1f) * p.TanHalf * p.Aspect;
@@ -134,6 +158,61 @@ public sealed class PreviewRenderer : IRenderer
             r = fr + (0.62f - fr) * fog; g = fg + (0.68f - fg) * fog; b = fb + (0.76f - fb) * fog;
         }
 
+        // 形状: 総当たりで最も近いものを探す。床の格子と同じ距離なら形状を優先する
+        float bestT = hitT * 1.0001f;
+        int bestI = -1;
+        float bnx = 0, bny = 0, bnz = 0;
+        for (int i = 0; i < p.PrimCount; i++)
+        {
+            var q = prims[i];
+            // 局所空間へ: o = M (0 - C) / s, d = M dir / s
+            float ox = -(q.M00 * q.Cx + q.M01 * q.Cy + q.M02 * q.Cz) * q.Isx;
+            float oy = -(q.M10 * q.Cx + q.M11 * q.Cy + q.M12 * q.Cz) * q.Isy;
+            float oz = -(q.M20 * q.Cx + q.M21 * q.Cy + q.M22 * q.Cz) * q.Isz;
+            float ldx = (q.M00 * dx + q.M01 * dy + q.M02 * dz) * q.Isx;
+            float ldy = (q.M10 * dx + q.M11 * dy + q.M12 * dz) * q.Isy;
+            float ldz = (q.M20 * dx + q.M21 * dy + q.M22 * dz) * q.Isz;
+            PrimHit hh;
+            if (q.Kind == 0) hh = PreviewShapes.Sphere(ox, oy, oz, ldx, ldy, ldz, q.Radius);
+            else if (q.Kind == 1) hh = PreviewShapes.Box(ox, oy, oz, ldx, ldy, ldz, q.Hx, q.Hy, q.Hz);
+            else if (q.Kind == 2) hh = PreviewShapes.Cylinder(ox, oy, oz, ldx, ldy, ldz, q.Radius, q.HalfHeight, false);
+            else if (q.Kind == 3) hh = PreviewShapes.Cylinder(ox, oy, oz, ldx, ldy, ldz, q.Radius, q.HalfHeight, true);
+            else if (q.Kind == 4) hh = PreviewShapes.Plane(oy, ldy);
+            else
+            {
+                hh = PrimHit.Miss;
+                for (int k = 0; k < q.TriCount; k++)
+                {
+                    int b0 = (q.TriStart + k) * 9;
+                    var th = PreviewShapes.Triangle(ox, oy, oz, ldx, ldy, ldz,
+                        tris[b0], tris[b0 + 1], tris[b0 + 2], tris[b0 + 3], tris[b0 + 4], tris[b0 + 5], tris[b0 + 6], tris[b0 + 7], tris[b0 + 8]);
+                    if (th.T < hh.T) hh = th;
+                }
+            }
+            if (hh.T < bestT)
+            {
+                bestT = hh.T; bestI = i;
+                // 法線を世界へ: R (n / s)、R の列 = M の行
+                float vx = hh.Nx * q.Isx, vy = hh.Ny * q.Isy, vz = hh.Nz * q.Isz;
+                bnx = q.M00 * vx + q.M10 * vy + q.M20 * vz;
+                bny = q.M01 * vx + q.M11 * vy + q.M21 * vz;
+                bnz = q.M02 * vx + q.M12 * vy + q.M22 * vz;
+            }
+        }
+        if (bestI >= 0)
+        {
+            var q = prims[bestI];
+            float nl = MathF.Sqrt(bnx * bnx + bny * bny + bnz * bnz);
+            if (nl > 0) { bnx /= nl; bny /= nl; bnz /= nl; }
+            if (bnx * dx + bny * dy + bnz * dz > 0) { bnx = -bnx; bny = -bny; bnz = -bnz; }   // 視線側へ向ける
+            // 平行光 1 つ + 環境光 (ランバート)
+            float lam = bnx * 0.4242641f + bny * 0.8485281f + bnz * 0.3181981f;
+            float k = 0.25f + 0.75f * (lam > 0 ? lam : 0);
+            float sr = q.Cr * k, sg = q.Cg * k, sb = q.Cb * k;
+            float fog = 1f - MathF.Exp(-bestT / 400f);
+            r = sr + (0.62f - sr) * fog; g = sg + (0.68f - sg) * fog; b = sb + (0.76f - sb) * fog;
+        }
+        if (bestI >= 0) hitT = bestT;
         // Y 軸 (原点を通る鉛直線) は緑。光線と直線の最接近点で判定
         float qx = -p.CamX, qz = -p.CamZ;
         float dxz2 = dx * dx + dz * dz;
@@ -156,5 +235,10 @@ public sealed class PreviewRenderer : IRenderer
         output[index] = Pack(r, g, b);
     }
 
-    public void Dispose() => _buffer?.Dispose();
+    public void Dispose()
+    {
+        _buffer?.Dispose();
+        _prims?.Dispose();
+        _tris?.Dispose();
+    }
 }

@@ -18,6 +18,7 @@ public sealed class RenderLoop : IDisposable
     private int _width = 640, _height = 360;
     private long _version = 1, _renderedVersion;
     private long _lastStep = -1;
+    private long _lastSceneVersion = -1;
     private long _sequence;
     private readonly Stopwatch _fpsClock = Stopwatch.StartNew();
     private int _framesInWindow;
@@ -70,7 +71,7 @@ public sealed class RenderLoop : IDisposable
         CameraState cam; int w, h; long ver; IFrameSink[] sinks;
         lock (_gate) { cam = _camera; w = _width; h = _height; ver = _version; sinks = [.. _sinks]; }
         var view = _view();
-        if (sinks.Length == 0 || (ver == _renderedVersion && view.Step == _lastStep)) return false;
+        if (sinks.Length == 0 || (ver == _renderedVersion && view.Step == _lastStep && view.SceneVersion == _lastSceneVersion)) return false;
 
         FrameBuffer? first = null;
         var acquired = new List<(IFrameSink Sink, FrameBuffer Buf)>();
@@ -91,6 +92,7 @@ public sealed class RenderLoop : IDisposable
         foreach (var (s, buf) in acquired) s.Publish(buf, new FrameMeta(seq, LastRenderMs));
         _renderedVersion = ver;
         _lastStep = view.Step;
+        _lastSceneVersion = view.SceneVersion;
         CountFps();
         return true;
     }

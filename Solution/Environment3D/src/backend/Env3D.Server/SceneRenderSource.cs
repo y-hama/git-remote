@@ -1,0 +1,49 @@
+using Env3D.Core.Scene;
+using Env3D.Geometry.Mesh;
+using Env3D.Rendering;
+using Env3D.Simulation.Control;
+
+namespace Env3D.Server;
+
+/// <summary>
+/// シミュレーションの公開状態から描画用の状態を作る。形状はシーンが組み立てられた (Compiled) ときだけ作り直し、版を上げる。
+/// S04 以降、物理モジュールが動かす物体の位置はモジュールの描画寄与で上書きする。
+/// </summary>
+public sealed class SceneRenderSource : IDisposable
+{
+    private readonly SimulationHost _host;
+    private readonly Action<string>? _onError;
+    private volatile Snapshot _current = new([], 0);
+    private long _version;
+
+    private sealed record Snapshot(IReadOnlyList<RenderPrimitive> Primitives, long Version);
+
+    public SceneRenderSource(SimulationHost host, Action<string>? onError = null)
+    {
+        _host = host;
+        _onError = onError;
+        host.Compiled += OnCompiled;
+        if (host.CurrentScene is { } s) Rebuild(s);
+    }
+
+    private void OnCompiled(SimulationHost h)
+    {
+        if (h.CurrentScene is { } s) Rebuild(s);
+    }
+
+    /// <summary>シーンから形状を作り直す (編集の反映にも使う)。</summary>
+    public void Rebuild(SceneDocument scene, string? sceneDirectory = null)
+    {
+        var lib = new MeshLibrary(sceneDirectory ?? Environment.CurrentDirectory);
+        var prims = ScenePrimitives.Build(scene, lib, (id, msg) => _onError?.Invoke($"エンティティ {id} の形状を描けません: {msg}"));
+        _current = new Snapshot(prims, Interlocked.Increment(ref _version));
+    }
+
+    public RenderView View()
+    {
+        var c = _current;
+        return new RenderView(_host.Step.Value, _host.Time, c.Primitives, c.Version);
+    }
+
+    public void Dispose() => _host.Compiled -= OnCompiled;
+}
