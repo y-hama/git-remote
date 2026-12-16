@@ -1,0 +1,115 @@
+// このファイルは Env3D.Protocol.TsGen が生成します。手で編集しないでください。
+/* eslint-disable */
+
+export const PROTOCOL_VERSION = 1;
+
+export interface Envelope<T = unknown> {
+  v: number;
+  type: string;
+  id: string | null;
+  payload: T;
+}
+
+export interface Ack {
+  requestType: string;
+}
+
+export interface DiagEvent {
+  severity: SeverityKind;
+  source: string;
+  message: string;
+  entityIds: number[];
+  step: number;
+}
+
+export interface DiagSeries {
+  series: InvariantSeries[];
+}
+
+export interface Empty {
+}
+
+export interface ErrorMessage {
+  code: string;
+  message: string;
+}
+
+export type FrameTransport = "shared" | "webSocket";
+
+export interface InvariantSeries {
+  key: string;
+  displayName: string;
+  baseline: number;
+  lastValue: number;
+  maxError: number;
+  points: SeriesPoint[];
+}
+
+export interface ModuleInfo {
+  id: string;
+  displayName: string;
+}
+
+export interface SeriesPoint {
+  step: number;
+  error: number;
+}
+
+export interface SessionHello {
+  clientVersion: string;
+  preferredTransport: FrameTransport;
+}
+
+export interface SessionWelcome {
+  serverVersion: string;
+  protocolVersion: number;
+  deviceKind: string;
+  deviceName: string;
+  modules: ModuleInfo[];
+  transports: FrameTransport[];
+}
+
+export type SeverityKind = "info" | "notice" | "warning" | "error";
+
+export interface SimSetTimeScale {
+  scale: number;
+}
+
+export interface SimStatus {
+  status: SimStatusKind;
+  step: number;
+  time: number;
+  requestedTimeScale: number;
+  effectiveTimeScale: number;
+  tooHeavy: boolean;
+  physicsStepsPerSecond: number;
+  renderFps: number;
+  faultMessage: string | null;
+}
+
+export type SimStatusKind = "empty" | "ready" | "running" | "paused" | "faulted" | "exporting" | "recomputing";
+
+export interface SimStep {
+  count: number;
+}
+
+export interface ToServerMessages {
+  "session.hello": SessionHello;
+  "sim.pause": Empty;
+  "sim.play": Empty;
+  "sim.reset": Empty;
+  "sim.setTimeScale": SimSetTimeScale;
+  "sim.step": SimStep;
+}
+
+export interface ToClientMessages {
+  "ack": Ack;
+  "diag.event": DiagEvent;
+  "diag.series": DiagSeries;
+  "error": ErrorMessage;
+  "session.welcome": SessionWelcome;
+  "sim.status": SimStatus;
+}
+
+export type ToServerType = keyof ToServerMessages;
+export type ToClientType = keyof ToClientMessages;

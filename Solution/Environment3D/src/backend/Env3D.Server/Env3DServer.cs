@@ -1,0 +1,237 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Net;
+using System.Net.WebSockets;
+using System.Text;
+using System.Text.Json;
+using Env3D.Protocol;
+using Env3D.Simulation.Control;
+using Env3D.Simulation.Diagnostics;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Logging;
+
+namespace Env3D.Server;
+
+public sealed class ServerOptions
+{
+    /// <summary>待ち受けポート。0 なら空きポートを選ぶ。</summary>
+    public int Port { get; set; } = 5170;
+    /// <summary>フロントの静的ファイルの場所 (null なら配信しない)。</summary>
+    public string? WebRoot { get; set; }
+    public string ServerVersion { get; set; } = "0.1.0";
+    /// <summary>sim.status を送る間隔 (既定 10Hz)。</summary>
+    public TimeSpan StatusInterval { get; set; } = TimeSpan.FromMilliseconds(100);
+    /// <summary>diag.series を送る間隔 (既定 2Hz)。</summary>
+    public TimeSpan SeriesInterval { get; set; } = TimeSpan.FromMilliseconds(500);
+}
+
+/// <summary>
+/// Kestrel 上の WebSocket サーバ (設計 01 §9)。127.0.0.1 のみで待ち受け、フロントの静的ファイルも配信する。
+/// </summary>
+public sealed class Env3DServer : IAsyncDisposable
+{
+    private readonly SimulationHost _host;
+    private readonly DiagnosticsHub _hub;
+    private readonly InvariantMonitor? _monitor;
+    private readonly ServerOptions _options;
+    private readonly ConcurrentDictionary<Guid, ClientSession> _sessions = new();
+    private readonly CancellationTokenSource _cts = new();
+    private WebApplication? _app;
+    private Task? _statusLoop;
+    private long _stepsCounted;
+
+    public Env3DServer(SimulationHost host, DiagnosticsHub hub, InvariantMonitor? monitor, ServerOptions options)
+    {
+        _host = host; _hub = hub; _monitor = monitor; _options = options;
+        _hub.Raised += OnDiag;
+        _host.AfterStep += _ => Interlocked.Increment(ref _stepsCounted);
+    }
+
+    public int Port { get; private set; }
+    public int SessionCount => _sessions.Count;
+
+    public async Task StartAsync()
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.ConfigureKestrel(k => k.Listen(IPAddress.Loopback, _options.Port));
+        var app = builder.Build();
+        app.UseWebSockets();
+        if (_options.WebRoot is { } root && Directory.Exists(root))
+        {
+            var files = new PhysicalFileProvider(Path.GetFullPath(root));
+            app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = files });
+            app.UseStaticFiles(new StaticFileOptions { FileProvider = files });
+        }
+        app.Map("/ws", async ctx =>
+        {
+            if (!ctx.WebSockets.IsWebSocketRequest) { ctx.Response.StatusCode = 400; return; }
+            using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
+            await RunSessionAsync(ws, ctx.RequestAborted);
+        });
+        await app.StartAsync();
+        _app = app;
+        var addr = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
+        Port = new Uri(addr).Port;
+        _statusLoop = Task.Run(() => StatusLoopAsync(_cts.Token));
+    }
+
+    private async Task RunSessionAsync(WebSocket ws, CancellationToken ct)
+    {
+        var session = new ClientSession(ws);
+        _sessions[session.Id] = session;
+        try
+        {
+            await session.SendTextAsync(ProtocolJson.Serialize("sim.status", BuildStatus(0)));
+            var buf = new byte[64 * 1024];
+            var sb = new MemoryStream();
+            while (ws.State == WebSocketState.Open && !ct.IsCancellationRequested)
+            {
+                var r = await ws.ReceiveAsync(buf, ct);
+                if (r.MessageType == WebSocketMessageType.Close) break;
+                sb.Write(buf, 0, r.Count);
+                if (!r.EndOfMessage) continue;
+                if (r.MessageType == WebSocketMessageType.Text)
+                    await HandleAsync(session, Encoding.UTF8.GetString(sb.GetBuffer(), 0, (int)sb.Length));
+                sb.SetLength(0);
+            }
+        }
+        catch (Exception ex) when (ex is WebSocketException or OperationCanceledException) { }
+        finally
+        {
+            _sessions.TryRemove(session.Id, out _);
+            if (ws.State == WebSocketState.Open)
+            {
+                try { await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None); } catch (WebSocketException) { }
+            }
+        }
+    }
+
+    private async Task HandleAsync(ClientSession s, string json)
+    {
+        Envelope env;
+        try { env = ProtocolJson.ParseEnvelope(json); }
+        catch (JsonException ex)
+        {
+            await s.SendTextAsync(ProtocolJson.Serialize("error", new ErrorMessage("bad_json", ex.Message)));
+            return;
+        }
+        try
+        {
+            switch (env.Type)
+            {
+                case "session.hello":
+                    var hello = env.PayloadAsRecord<SessionHello>();
+                    s.Transport = hello.PreferredTransport;
+                    await s.SendTextAsync(ProtocolJson.Serialize("session.welcome", new SessionWelcome(
+                        _options.ServerVersion, Envelope.CurrentVersion,
+                        _host.Device?.Kind.ToString() ?? "None", _host.Device?.Name ?? "",
+                        _host.Modules.Select(m => new ModuleInfo(m.Id.Value, m.DisplayName)).ToList(),
+                        [FrameTransport.WebSocket]), env.Id));
+                    return;
+                case "sim.play": _host.Play(); break;
+                case "sim.pause": _host.Pause(); break;
+                case "sim.step": _host.StepFrames(Math.Max(1, env.PayloadAsRecord<SimStep>().Count)); break;
+                case "sim.reset": _host.Reset(); break;
+                case "sim.setTimeScale": _host.TimeScale.Requested = env.PayloadAsRecord<SimSetTimeScale>().Scale; break;
+                default:
+                    await s.SendTextAsync(ProtocolJson.Serialize("error", new ErrorMessage("unknown_type", $"未対応のメッセージ: {env.Type}"), env.Id));
+                    return;
+            }
+            await s.SendTextAsync(ProtocolJson.Serialize("ack", new Ack(env.Type), env.Id));
+            await BroadcastAsync(ProtocolJson.Serialize("sim.status", BuildStatus(0)));
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or JsonException)
+        {
+            await s.SendTextAsync(ProtocolJson.Serialize("error", new ErrorMessage("rejected", ex.Message), env.Id));
+        }
+    }
+
+    private Protocol.SimStatus BuildStatus(double stepsPerSecond) => new(
+        (SimStatusKind)(int)_host.Status, _host.Step.Value, _host.Time,
+        _host.TimeScale.Requested, _host.TimeScale.Effective, _host.TimeScale.IsTooHeavy,
+        stepsPerSecond, 0, _host.FaultMessage);
+
+    private async Task StatusLoopAsync(CancellationToken ct)
+    {
+        var sw = Stopwatch.StartNew();
+        double lastSeries = 0, lastT = 0;
+        long lastSteps = 0;
+        using var timer = new PeriodicTimer(_options.StatusInterval);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct))
+            {
+                if (_sessions.IsEmpty) continue;
+                double now = sw.Elapsed.TotalSeconds;
+                long steps = Interlocked.Read(ref _stepsCounted);
+                double sps = now > lastT ? (steps - lastSteps) / (now - lastT) : 0;
+                lastSteps = steps; lastT = now;
+                await BroadcastAsync(ProtocolJson.Serialize("sim.status", BuildStatus(sps)));
+                if (_monitor is not null && now - lastSeries >= _options.SeriesInterval.TotalSeconds)
+                {
+                    lastSeries = now;
+                    var series = _monitor.Tracks.Select(t => new InvariantSeries(t.Invariant.Key, t.Invariant.DisplayName,
+                        t.Baseline, t.LastValue, t.MaxError, t.History.Select(p => new SeriesPoint(p.Step, p.Error)).ToList())).ToList();
+                    if (series.Count > 0) await BroadcastAsync(ProtocolJson.Serialize("diag.series", new DiagSeries(series)));
+                }
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private void OnDiag(DiagnosticsEvent e)
+    {
+        var msg = ProtocolJson.Serialize("diag.event", new DiagEvent((SeverityKind)(int)e.Severity, e.Source, e.Message,
+            e.EntityIds.Select(x => x.Value).ToList(), e.Step.Value));
+        _ = BroadcastAsync(msg);
+    }
+
+    private async Task BroadcastAsync(string text)
+    {
+        foreach (var s in _sessions.Values) await s.SendTextAsync(text);
+    }
+
+    /// <summary>WebSocket 転送路を選んだ全セッションに送るフレームの転送路を作る。</summary>
+    public IFrameSink CreateWebSocketFrameSink() => new WebSocketFrameSink(async data =>
+    {
+        foreach (var s in _sessions.Values)
+            if (s.Transport == FrameTransport.WebSocket) await s.SendBinaryAsync(data);
+    });
+
+    public async ValueTask DisposeAsync()
+    {
+        _hub.Raised -= OnDiag;
+        await _cts.CancelAsync();
+        if (_statusLoop is not null) await _statusLoop;
+        if (_app is not null) { await _app.StopAsync(); await _app.DisposeAsync(); }
+        _cts.Dispose();
+    }
+
+    private sealed class ClientSession(WebSocket ws)
+    {
+        private readonly SemaphoreSlim _sendLock = new(1, 1);
+        public Guid Id { get; } = Guid.NewGuid();
+        public FrameTransport Transport { get; set; } = FrameTransport.WebSocket;
+
+        public Task SendTextAsync(string text) => SendAsync(Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text);
+        public Task SendBinaryAsync(ReadOnlyMemory<byte> data) => SendAsync(data, WebSocketMessageType.Binary);
+
+        private async Task SendAsync(ReadOnlyMemory<byte> data, WebSocketMessageType type)
+        {
+            await _sendLock.WaitAsync();
+            try
+            {
+                if (ws.State == WebSocketState.Open) await ws.SendAsync(data, type, true, CancellationToken.None);
+            }
+            catch (WebSocketException) { }
+            finally { _sendLock.Release(); }
+        }
+    }
+}

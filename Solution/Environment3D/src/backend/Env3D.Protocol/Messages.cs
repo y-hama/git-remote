@@ -1,0 +1,107 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Env3D.Protocol;
+
+/// <summary>メッセージの向き。</summary>
+public enum Direction { ToServer, ToClient }
+
+/// <summary>メッセージの payload 型に付ける。type 名と向きを TypeScript 生成と振り分けに使う。</summary>
+[AttributeUsage(AttributeTargets.Class, AllowMultiple = true)]
+public sealed class ProtocolMessageAttribute(string type, Direction direction) : Attribute
+{
+    public string Type { get; } = type;
+    public Direction Direction { get; } = direction;
+}
+
+/// <summary>共通の封筒 (設計 01 §9.1)。</summary>
+public sealed record Envelope(int V, string Type, string? Id, JsonElement? Payload)
+{
+    public const int CurrentVersion = 1;
+}
+
+public enum FrameTransport { Shared, WebSocket }
+
+public enum SimStatusKind { Empty, Ready, Running, Paused, Faulted, Exporting, Recomputing }
+
+public enum SeverityKind { Info, Notice, Warning, Error }
+
+// ---- セッション ----
+
+[ProtocolMessage("session.hello", Direction.ToServer)]
+public sealed record SessionHello(string ClientVersion, FrameTransport PreferredTransport);
+
+public sealed record ModuleInfo(string Id, string DisplayName);
+
+[ProtocolMessage("session.welcome", Direction.ToClient)]
+public sealed record SessionWelcome(string ServerVersion, int ProtocolVersion, string DeviceKind, string DeviceName,
+    IReadOnlyList<ModuleInfo> Modules, IReadOnlyList<FrameTransport> Transports);
+
+// ---- シミュレーション制御 ----
+
+[ProtocolMessage("sim.play", Direction.ToServer)]
+[ProtocolMessage("sim.pause", Direction.ToServer)]
+[ProtocolMessage("sim.reset", Direction.ToServer)]
+public sealed record Empty;
+
+[ProtocolMessage("sim.step", Direction.ToServer)]
+public sealed record SimStep(int Count = 1);
+
+[ProtocolMessage("sim.setTimeScale", Direction.ToServer)]
+public sealed record SimSetTimeScale(double Scale);
+
+[ProtocolMessage("sim.status", Direction.ToClient)]
+public sealed record SimStatus(SimStatusKind Status, long Step, double Time, double RequestedTimeScale, double EffectiveTimeScale,
+    bool TooHeavy, double PhysicsStepsPerSecond, double RenderFps, string? FaultMessage);
+
+// ---- 通知 ----
+
+[ProtocolMessage("diag.event", Direction.ToClient)]
+public sealed record DiagEvent(SeverityKind Severity, string Source, string Message, IReadOnlyList<long> EntityIds, long Step);
+
+public sealed record SeriesPoint(long Step, double Error);
+
+public sealed record InvariantSeries(string Key, string DisplayName, double Baseline, double LastValue, double MaxError, IReadOnlyList<SeriesPoint> Points);
+
+[ProtocolMessage("diag.series", Direction.ToClient)]
+public sealed record DiagSeries(IReadOnlyList<InvariantSeries> Series);
+
+// ---- 応答 ----
+
+[ProtocolMessage("ack", Direction.ToClient)]
+public sealed record Ack(string RequestType);
+
+[ProtocolMessage("error", Direction.ToClient)]
+public sealed record ErrorMessage(string Code, string Message);
+
+/// <summary>JSON の設定と封筒の組み立て。</summary>
+public static class ProtocolJson
+{
+    public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+        DefaultIgnoreCondition = JsonIgnoreCondition.Never,
+    };
+
+    public static string Serialize<T>(string type, T payload, string? id = null)
+        => JsonSerializer.Serialize(new Envelope(Envelope.CurrentVersion, type, id, JsonSerializer.SerializeToElement(payload, Options)), Options);
+
+    public static Envelope ParseEnvelope(string json)
+        => JsonSerializer.Deserialize<Envelope>(json, Options) ?? throw new JsonException("空のメッセージ");
+
+    public static T PayloadAs<T>(this Envelope e) where T : new()
+        => e.Payload is { ValueKind: not JsonValueKind.Null and not JsonValueKind.Undefined } p
+            ? p.Deserialize<T>(Options) ?? new T()
+            : new T();
+
+    public static T PayloadAsRecord<T>(this Envelope e)
+        => e.Payload is { } p ? p.Deserialize<T>(Options) ?? throw new JsonException($"{e.Type} の payload がありません")
+            : throw new JsonException($"{e.Type} の payload がありません");
+
+    /// <summary>ProtocolMessage 属性の付いた全メッセージ (type 名順)。</summary>
+    public static IReadOnlyList<(string Type, Direction Direction, Type PayloadType)> AllMessages()
+        => typeof(Envelope).Assembly.GetTypes()
+            .SelectMany(t => t.GetCustomAttributes(typeof(ProtocolMessageAttribute), false).Cast<ProtocolMessageAttribute>()
+                .Select(a => (a.Type, a.Direction, t)))
+            .OrderBy(x => x.Type, StringComparer.Ordinal).ToList();
+}
