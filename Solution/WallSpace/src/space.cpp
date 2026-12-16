@@ -6,43 +6,12 @@
 //  - クリック: 塵を投げ込む。光の尾を引いて渦を巻き、ホライズンに落ちる
 //  - ブルーム: 円盤周辺だけを 1/4 解像度でぼかし、3 フレームに 1 回だけ更新
 #include "effect.h"
+#include "noise.h"
 #include <cstring>
 
 namespace {
 const float kTilt = 0.32f;
-const float kPi = 3.14159265f;
 
-inline uint32_t Hash(uint32_t x, uint32_t y, uint32_t seed) {
-    x = x * 374761393u + y * 668265263u + seed * 2246822519u;
-    x = (x ^ (x >> 13)) * 1274126177u;
-    return x ^ (x >> 16);
-}
-inline float Smooth(float a, float b, float x) {
-    float t = std::min(1.f, std::max(0.f, (x - a) / (b - a)));
-    return t * t * (3 - 2 * t);
-}
-// 値ノイズ。wrapX > 0 なら x 方向に周期的 (円盤の周方向に継ぎ目を出さないため)
-float VNoise(float x, float y, uint32_t seed, int wrapX) {
-    int xi = (int)std::floor(x), yi = (int)std::floor(y);
-    float fx = x - xi, fy = y - yi;
-    fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
-    auto h = [&](int a, int b) {
-        if (wrapX) a = ((a % wrapX) + wrapX) % wrapX;
-        return (Hash((uint32_t)a, (uint32_t)b, seed) & 0xFFFF) / 65535.f;
-    };
-    float a = h(xi, yi), b = h(xi + 1, yi), c = h(xi, yi + 1), d = h(xi + 1, yi + 1);
-    return (a + (b - a) * fx) + ((c + (d - c) * fx) - (a + (b - a) * fx)) * fy;
-}
-float Fbm(float x, float y, int oct, uint32_t seed, int wrapX = 0) {
-    float s = 0, amp = 0.5f, norm = 0;
-    for (int i = 0; i < oct; i++) {
-        s += amp * VNoise(x, y, seed + i * 17, wrapX);
-        norm += amp; amp *= 0.5f; x *= 2; y *= 2; wrapX *= 2;
-    }
-    return s / norm;
-}
-struct V3 { float r, g, b; };
-inline V3 Mix(V3 a, V3 b, float t) { return {a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t}; }
 // 温度 t (0=冷たい 1=高温) → 黒体放射風の色
 V3 Temp(float t) {
     static const V3 c[5] = {{0.45f, 0.07f, 0.05f}, {1.0f, 0.38f, 0.10f}, {1.0f, 0.74f, 0.40f}, {1.0f, 0.93f, 0.82f}, {0.78f, 0.88f, 1.0f}};
