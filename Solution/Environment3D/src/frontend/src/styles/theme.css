@@ -1,0 +1,44 @@
+/* 暗色テーマ (Unity の既定に近い配色)。色はここで一元管理する */
+:root {
+  --bg: #1e1e1e;
+  --bg-panel: #282828;
+  --bg-toolbar: #383838;
+  --bg-input: #2a2a2a;
+  --fg: #d2d2d2;
+  --fg-muted: #8a8a8a;
+  --accent: #3a79bb;
+  --border: #191919;
+  --sev-info: #b0b0b0;
+  --sev-notice: #7fb3ff;
+  --sev-warning: #f0c040;
+  --sev-error: #ff6b6b;
+  color-scheme: dark;
+}
+html, body, #root { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--fg); font: 13px system-ui, 'Segoe UI', 'Yu Gothic UI', sans-serif; }
+.app { display: flex; flex-direction: column; height: 100%; }
+.dock { flex: 1; min-height: 0; }
+.toolbar { display: flex; align-items: center; gap: 6px; padding: 4px 8px; background: var(--bg-toolbar); border-bottom: 1px solid var(--border); }
+.toolbar button, .toolbar select { background: var(--bg-input); color: var(--fg); border: 1px solid var(--border); border-radius: 3px; padding: 2px 8px; }
+.toolbar button:disabled, .toolbar select:disabled { opacity: 0.4; }
+.toolbar select.reduced { color: var(--sev-warning); }
+.toolbar .sep { width: 1px; height: 18px; background: var(--border); margin: 0 4px; }
+.toolbar .grow { flex: 1; }
+.toolbar .warn { color: var(--sev-warning); }
+.menu { position: relative; }
+.menu summary { list-style: none; cursor: pointer; padding: 2px 6px; }
+.menu summary::-webkit-details-marker { display: none; }
+.menu-items { position: absolute; z-index: 10; top: 100%; left: 0; display: flex; flex-direction: column; min-width: 180px; background: var(--bg-panel); border: 1px solid var(--border); }
+.menu-items button { text-align: left; border: none; padding: 6px 10px; }
+.panel-body { padding: 6px 8px; height: 100%; overflow: auto; box-sizing: border-box; background: var(--bg-panel); }
+.muted { color: var(--fg-muted); }
+.scene-view { position: relative; width: 100%; height: 100%; background: #000; overflow: hidden; }
+.scene-stats { position: absolute; left: 8px; top: 6px; z-index: 2; font: 12px ui-monospace, Consolas, monospace; text-shadow: 0 0 3px #000; pointer-events: none; }
+.scene-stats [role='alert'] { color: var(--sev-error); pointer-events: auto; }
+.filters { display: flex; gap: 10px; margin-bottom: 4px; }
+.console-list { list-style: none; margin: 0; padding: 0; font: 12px ui-monospace, Consolas, monospace; }
+.console-list .step { color: var(--fg-muted); }
+.sev-info { color: var(--sev-info); }
+.sev-notice { color: var(--sev-notice); }
+.sev-warning { color: var(--sev-warning); }
+.sev-error { color: var(--sev-error); }

@@ -11,6 +11,7 @@ S01-T01 時点。依存を追加したらこの表に追記する。
 | xUnit, xunit.runner.visualstudio, Microsoft.NET.Test.Sdk | テスト | Apache 2.0 / MIT |
 | React, react-dom | 画面 | MIT |
 | zustand | 状態管理 | MIT |
+| dockview-react (dockview) | パネルのドッキング | MIT |
 | Vite, @vitejs/plugin-react | フロントのビルド | MIT |
 | TypeScript | 型チェック | Apache 2.0 |
 | Vitest, jsdom, @testing-library/react | フロントのテスト | MIT |

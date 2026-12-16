@@ -38,7 +38,7 @@
 |---|---|---|---|---|---|
 | S02-T01 | ホストアプリと配布 | 確認待ち | 要 |  | Windowsホスト(WinForms+WebView2)・共通組み立てAppComposition・publish.bat/run.batを実装。Linuxではビルドと配布物の生成まで確認。Windowsでの確認を依頼 (verification/S02-T01.md) |
 | S02-T02 | 共有メモリ転送路 | 未着手 | 要 | | |
-| S02-T03 | フロントのレイアウトと i18n | 未着手 |  | | |
+| S02-T03 | フロントのレイアウトと i18n | 完了 |  | 2026-12-16 | dockviewで6パネル配置・保存/復元/初期化、暗色テーマ、i18n(ja.json)、ツールバー、ストア分割とactions経由の操作。WsClient相当はnet/connection.ts |
 | S02-T04 | 画像表示 (WebGL2) | 未着手 |  | | |
 | S02-T05 | 仮の描画器と描画ループ | 未着手 |  | | |
 | S02-T06 | カメラ | 未着手 |  | | |

@@ -1,0 +1,19 @@
+import type { Connection } from '../net/connection';
+import { useDiagStore } from './diagStore';
+import { useSimStore } from './simStore';
+
+/** 接続のイベントを各ストアにつなぐ。解除関数を返す。 */
+export function bindConnection(conn: Connection): () => void {
+  const sim = useSimStore.getState();
+  const diag = useDiagStore.getState();
+  const offs = [
+    conn.onState((c) => sim.setConnection(c)),
+    conn.on('session.welcome', (w) => sim.setWelcome(w)),
+    conn.on('sim.status', (s) => sim.setStatus(s)),
+    conn.on('error', (e) => sim.setError(e.message)),
+    conn.on('ack', () => sim.setError(null)),
+    conn.on('diag.event', (d) => diag.addEvent(d)),
+    conn.on('diag.series', (s) => diag.setSeries(s.series)),
+  ];
+  return () => offs.forEach((o) => o());
+}

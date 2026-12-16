@@ -1,93 +1,56 @@
-import { useEffect, useRef } from 'react';
+import { DockviewReact, themeDark, type DockviewApi, type IDockviewPanelProps } from 'dockview-react';
+import 'dockview-react/dist/styles/dockview.css';
+import { useCallback, useEffect, useMemo, useRef, type FunctionComponent } from 'react';
+import { ActionsContext, connectionActions } from './actions';
+import { resetLayout, restoreLayout, saveLayout } from './layout/layout';
 import { Connection } from './net/connection';
-import type { SimStatusKind } from './net/protocol.gen';
-import { bindConnection, useAppStore } from './state/store';
+import { Approximations } from './panels/Approximations';
+import { Console } from './panels/Console';
+import { Graphs } from './panels/Graphs';
+import { Placeholder } from './panels/Placeholder';
+import { SceneView } from './panels/SceneView';
+import { Toolbar } from './panels/Toolbar';
+import { bindConnection } from './store/bind';
+import './styles/theme.css';
 
-const statusLabel: Record<SimStatusKind, string> = {
-  empty: '未読込',
-  ready: '準備完了',
-  running: '実行中',
-  paused: '一時停止',
-  faulted: 'エラー停止',
-  exporting: '書き出し中',
-  recomputing: '精密再計算中',
+const components: Record<string, FunctionComponent<IDockviewPanelProps>> = {
+  scene: () => <SceneView />,
+  hierarchy: () => <Placeholder stage="S03" testId="panel-hierarchy" />,
+  inspector: () => <Placeholder stage="S03" testId="panel-inspector" />,
+  console: () => <Console />,
+  graphs: () => <Graphs />,
+  approximations: () => <Approximations />,
 };
 
-const connectionLabel = { connecting: '接続中…', open: '接続済み', closed: '未接続' } as const;
-
-/** S01 の最小画面: 接続状態とシミュレーション状態、基本操作のボタン。 */
+/** 画面全体: ツールバー + ドッキングできるパネル群 (設計 02 §3.1)。 */
 export function App({ connection }: { connection?: Connection }) {
-  const connRef = useRef<Connection | null>(null);
-  const conn = useAppStore((s) => s.connection);
-  const status = useAppStore((s) => s.status);
-  const welcome = useAppStore((s) => s.welcome);
-  const lastError = useAppStore((s) => s.lastError);
-  const diagnostics = useAppStore((s) => s.diagnostics);
+  const conn = useMemo(() => connection ?? new Connection(Connection.defaultUrl()), [connection]);
+  const actions = useMemo(() => connectionActions(conn), [conn]);
+  const apiRef = useRef<DockviewApi | null>(null);
 
   useEffect(() => {
-    const c = connection ?? new Connection(Connection.defaultUrl());
-    connRef.current = c;
-    const unbind = bindConnection(c);
-    if (!connection) c.connect();
+    const unbind = bindConnection(conn);
+    if (!connection) conn.connect();
     return () => {
       unbind();
-      if (!connection) c.dispose();
+      if (!connection) conn.dispose();
     };
-  }, [connection]);
+  }, [conn, connection]);
 
-  const send = (type: 'sim.play' | 'sim.pause' | 'sim.reset') => connRef.current?.send(type, {});
-  const step = () => connRef.current?.send('sim.step', { count: 1 });
-  const s = status?.status;
-  const open = conn === 'open';
+  const onReady = useCallback((e: { api: DockviewApi }) => {
+    apiRef.current = e.api;
+    restoreLayout(e.api);
+    e.api.onDidLayoutChange(() => saveLayout(e.api));
+  }, []);
 
   return (
-    <main style={{ fontFamily: 'system-ui, sans-serif', padding: 16 }}>
-      <h1>Environment3D</h1>
-      <p>
-        接続: <span data-testid="connection">{connectionLabel[conn]}</span>
-        {welcome && (
-          <span data-testid="device">
-            {' '}
-            / デバイス: {welcome.deviceKind} {welcome.deviceName}
-          </span>
-        )}
-      </p>
-      <p>
-        状態: <span data-testid="sim-status">{s ? statusLabel[s] : '—'}</span>
-        {status && (
-          <>
-            {' '}
-            / ステップ <span data-testid="sim-step">{status.step}</span> / 時刻 {status.time.toFixed(3)} s / 時間倍率{' '}
-            {status.effectiveTimeScale.toFixed(2)}
-            {status.tooHeavy && <strong> (シーンが重すぎます)</strong>}
-          </>
-        )}
-      </p>
-      {status?.faultMessage && <p role="alert">エラー: {status.faultMessage}</p>}
-      <div>
-        <button onClick={() => send('sim.play')} disabled={!open || !(s === 'ready' || s === 'paused')}>
-          再生
-        </button>{' '}
-        <button onClick={() => send('sim.pause')} disabled={!open || s !== 'running'}>
-          一時停止
-        </button>{' '}
-        <button onClick={step} disabled={!open || !(s === 'ready' || s === 'paused')}>
-          1 ステップ
-        </button>{' '}
-        <button onClick={() => send('sim.reset')} disabled={!open || s === undefined || s === 'empty'}>
-          リセット
-        </button>
+    <ActionsContext.Provider value={actions}>
+      <div className="app">
+        <Toolbar onResetLayout={() => apiRef.current && resetLayout(apiRef.current)} />
+        <div className="dock">
+          <DockviewReact components={components} onReady={onReady} theme={themeDark} />
+        </div>
       </div>
-      {lastError && <p role="alert">操作エラー: {lastError}</p>}
-      {diagnostics.length > 0 && (
-        <ul data-testid="diagnostics">
-          {diagnostics.slice(-10).map((d, i) => (
-            <li key={i}>
-              [{d.severity}] {d.message}
-            </li>
-          ))}
-        </ul>
-      )}
-    </main>
+    </ActionsContext.Provider>
   );
 }
