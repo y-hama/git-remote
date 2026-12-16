@@ -95,4 +95,32 @@ public sealed class SceneFileTests : IDisposable
         Assert.Equal(SceneDocument.CurrentFormatVersion, s.FormatVersion);
         Assert.Equal("旧", s.Entities[0].Name);
     }
+
+    [Fact]
+    public void Bench1000_LoadsEditsAndPicks_Quickly()
+    {
+        var root = Path.GetDirectoryName(SamplesDir())!;
+        var files = new SceneFiles(root);
+        var full = files.Resolve("bench/配置1000");
+        var editor = new SceneEditor(_host);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        editor.Load(files.Load(full), full);
+        var load = sw.Elapsed.TotalMilliseconds;
+        Assert.Equal(1000, editor.Snapshot().Entities.Count);
+        var cam = CameraState.LookAt(new Vec3d(0, 18, 34), Vec3d.Zero, 50);
+        sw.Restart();
+        var first = editor.Pick(new Geometry.Shapes.Ray(cam.Position, cam.RayDirection(0.5, 0.5, 16.0 / 9)));
+        var pick0 = sw.Elapsed.TotalMilliseconds;
+        Assert.NotNull(first);
+        sw.Restart();
+        for (int i = 0; i < 20; i++)
+        {
+            editor.ApplyRequest(new Protocol.SceneEditRequest([new Protocol.SceneEditOp("setTransform", Entity: 500, Position: [i * 0.1, 0.6, 0])]));
+            editor.Pick(new Geometry.Shapes.Ray(cam.Position, cam.RayDirection(0.3, 0.6, 16.0 / 9)));
+            _ = editor.State();
+        }
+        var per = sw.Elapsed.TotalMilliseconds / 20;
+        Console.WriteLine($"BENCH1000 load {load:F1} ms, first pick {pick0:F1} ms, edit+pick+state {per:F1} ms");
+        Assert.True(per < 1000, $"編集 1 回 {per} ms");
+    }
 }
