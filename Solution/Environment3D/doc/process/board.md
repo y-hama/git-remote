@@ -10,7 +10,7 @@
 | S01 | 基盤 | `design/01_foundation.md` | 進行中 | 10 |
 | S02 | シミュレーション空間の表示 | `design/02_viewport.md` | 進行中 | 9 |
 | S03 | 剛体の配置 | `design/03_rigid_placement.md` | 進行中 | 7 |
-| S04 | 光源の配置とレイトレーシング | `design/04_lighting_raytracing.md` | 未着手 | 8 |
+| S04 | 光源の配置とレイトレーシング | `design/04_lighting_raytracing.md` | 進行中 | 8 |
 | S05 | 剛体を物体に拡張 | `design/05_deformable.md` | 未着手 | 9 |
 | S06 | 古典力学 | `design/06_classical.md` | 未着手 | 9 |
 | S07 | 電磁気学 | `design/07_electromagnetism.md` | 未着手 | 7 |
@@ -60,7 +60,7 @@
 ## S04 光源の配置とレイトレーシング
 | ID | タスク | 状態 | 確認 | 完了日 | 記録 |
 |---|---|---|---|---|---|
-| S04-T01 | BVH (BLAS/TLAS/粒子) | 未着手 |  | | |
+| S04-T01 | BVH (BLAS/TLAS/粒子) | 作業中 |  |  | CPU の BVH (MeshBvh・Lbvh) と総当たりとの一致テストまで。GPU 版の LBVH・基数ソートが残り |
 | S04-T02 | 光線伝搬の差し替え口とリアルタイム描画器 | 未着手 |  | | |
 | S04-T03 | 光源・材質・空 | 未着手 |  | | |
 | S04-T04 | パストレース (静止時の累積) | 未着手 |  | | |

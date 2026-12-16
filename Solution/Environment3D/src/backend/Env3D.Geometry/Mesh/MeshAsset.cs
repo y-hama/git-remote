@@ -15,6 +15,10 @@ public sealed class MeshAsset(Vec3d[] vertices, int[] indices)
 
     public Aabb Bounds { get; } = vertices.Aggregate(Aabb.Empty, (b, v) => b.Union(v));
 
+    private Bvh.MeshBvh? _bvh;
+    /// <summary>三角形の BVH (初めて使うときに作る)。</summary>
+    public Bvh.MeshBvh Bvh => _bvh ??= Env3D.Geometry.Bvh.MeshBvh.Build(this);
+
     // ---- OBJ の読み込み ----
 
     /// <summary>

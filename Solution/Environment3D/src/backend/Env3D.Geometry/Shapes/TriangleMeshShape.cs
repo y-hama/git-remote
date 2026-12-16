@@ -1,10 +1,11 @@
 using Env3D.Core.Mathematics;
+using Env3D.Geometry.Bvh;
 using Env3D.Geometry.Mesh;
 
 namespace Env3D.Geometry.Shapes;
 
 /// <summary>
-/// 三角形メッシュ (局所座標)。S03 では総当たりで交差判定する (BVH は S04)。
+/// 三角形メッシュ (局所座標)。交差は BVH (MeshBvh) で調べる。結果は総当たり (IntersectBruteForce) と同じ。
 /// 法線は三角形の面法線で、光線の向きに関係なく三角形の表 (反時計回り) を向く。
 /// </summary>
 public sealed class TriangleMeshShape(MeshAsset mesh) : IShape
@@ -14,6 +15,17 @@ public sealed class TriangleMeshShape(MeshAsset mesh) : IShape
     public Aabb LocalBounds { get; } = mesh.Bounds;
 
     public bool Intersect(in Ray ray, double tMin, double tMax, out RayHit hit)
+    {
+        hit = default;
+        if (!Mesh.Bvh.Intersect(Mesh, ray, tMin, tMax, out double t, out int tri)) return false;
+        var v = Mesh.Vertices; var idx = Mesh.Indices;
+        var a = v[idx[3 * tri]]; var b = v[idx[3 * tri + 1]]; var c = v[idx[3 * tri + 2]];
+        hit = new RayHit(t, Vec3d.Cross(b - a, c - a).Normalized());
+        return true;
+    }
+
+    /// <summary>総当たり (BVH の検証用)。</summary>
+    public bool IntersectBruteForce(in Ray ray, double tMin, double tMax, out RayHit hit)
     {
         hit = default;
         var v = Mesh.Vertices; var idx = Mesh.Indices;

@@ -62,4 +62,28 @@ public static class RayQuery
         }
         return best is null ? null : (best, bestHit);
     }
+
+    /// <summary>
+    /// BVH (LBVH) を使う版。結果は Closest (総当たり) と同じ: 最も近いもの、同じ距離なら EntityId の小さい方。
+    /// bvh は instances の世界の境界箱から作ったもの (Lbvh.Build(instances.Select(i => i.WorldBounds)))。
+    /// </summary>
+    public static (ShapeInstance Instance, RayHit Hit)? Closest(IReadOnlyList<ShapeInstance> instances, Bvh.Lbvh bvh, in Ray ray,
+        double tMin = 1e-12, double tMax = double.PositiveInfinity)
+    {
+        ShapeInstance? best = null; RayHit bestHit = default; double bestT = tMax;
+        var r = ray;
+        bvh.Traverse(ray, tMax, (item, _) =>
+        {
+            var inst = instances[item];
+            // 同じ距離の候補も比べるため、上限を 1 ulp 広げて調べる
+            double limit = best is null ? bestT : Math.BitIncrement(bestT);
+            if (inst.Intersect(r, tMin, limit, out var h) &&
+                (h.T < bestT || (h.T == bestT && best is not null && inst.Entity.Value < best.Entity.Value)))
+            {
+                best = inst; bestHit = h; bestT = h.T;
+            }
+            return bestT;
+        });
+        return best is null ? null : (best, bestHit);
+    }
 }
