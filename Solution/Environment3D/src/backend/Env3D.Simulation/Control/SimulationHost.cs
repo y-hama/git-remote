@@ -135,6 +135,39 @@ public sealed class SimulationHost : IDisposable
         }
     }
 
+    /// <summary>
+    /// スナップショットからの復元 (S01-T08)。シーンをコンパイルしてから restore で状態を上書きし、Paused にする。
+    /// restore の後に積分の担当表を状態から作り直す。
+    /// </summary>
+    public void Restore(SceneDocument scene, Action<SimulationState, SimulationHost> restore)
+    {
+        StopThread();
+        lock (_gate)
+        {
+            _initialScene = scene.Clone();
+            CompileLocked();
+            restore(_state!, this);
+            Ownership.Clear();
+            foreach (var (id, s) in _state!.Modules)
+                if (s is IIntegratingState integ)
+                    foreach (var e in integ.IntegratedEntities) Ownership.Assign(e, id);
+            _state.Index.Rebuild(_state.Modules.Values);
+            _simTimeTarget = _state.Time;
+            SetStatus(SimStatus.Paused);
+            Restored?.Invoke(this);
+            Published?.Invoke(this);
+        }
+    }
+
+    /// <summary>Restore の直後に呼ばれる (ロック内)。</summary>
+    public event Action<SimulationHost>? Restored;
+
+    /// <summary>ロック内で処理を行う (保存などで状態の一貫した読み取りが要るとき)。</summary>
+    public T WithLock<T>(Func<SimulationHost, T> f)
+    {
+        lock (_gate) return f(this);
+    }
+
     /// <summary>再生 (バックグラウンドスレッドで実時間に合わせて進める)。</summary>
     public void Play() => Play(startThread: true);
 

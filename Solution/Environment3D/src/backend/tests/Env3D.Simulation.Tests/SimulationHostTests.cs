@@ -123,6 +123,7 @@ public class SimulationHostTests
         public string Type => "Test";
         public bool AffectsPhysics => physics;
         public void Apply(SimulationState s, CommandContext c) => a();
+        public System.Text.Json.JsonElement SerializePayload() => default;
     }
 
     private sealed class Rec : ICommandRecorder
@@ -138,7 +139,7 @@ public class SimulationHostTests
         h.Load(Scene());
         h.StepFrames(2);
         int applied = 0;
-        h.Enqueue(new Cmd(true, () => applied++));
+        h.Enqueue(new Cmd(true, () => applied++));  // Recorder はテスト用 (中身は使わない)
         h.Enqueue(new Cmd(false, () => applied++));
         Assert.Equal(0, applied);
         h.StepFrames(1);

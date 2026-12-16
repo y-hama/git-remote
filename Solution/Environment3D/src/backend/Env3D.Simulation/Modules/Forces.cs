@@ -51,6 +51,16 @@ public sealed class ForceAccumulator
     }
 
     public void Clear() { _current.Clear(); _next.Clear(); }
+
+    /// <summary>スナップショット用: 今ステップの面 (EntityId 順)。</summary>
+    public IEnumerable<(EntityId Id, Vec3d Force)> ExportCurrent() => _current.OrderBy(p => p.Key).Select(p => (p.Key, p.Value));
+
+    public void ImportCurrent(IEnumerable<(EntityId Id, Vec3d Force)> items)
+    {
+        _current.Clear();
+        _next.Clear();
+        foreach (var (id, f) in items) _current[id] = f;
+    }
 }
 
 /// <summary>積分の担当表 (設計 01 §4)。各エンティティはちょうど 1 つのモジュールが担当する。</summary>

@@ -7,6 +7,20 @@ public interface ISimCommand
     /// <summary>true なら操作履歴に記録する。</summary>
     bool AffectsPhysics { get; }
     void Apply(Modules.SimulationState state, CommandContext ctx);
+    /// <summary>操作履歴に書く中身 (AffectsPhysics のコマンドのみ使う)。CommandFactory で復元できる形にする。</summary>
+    System.Text.Json.JsonElement SerializePayload();
+}
+
+/// <summary>操作履歴からコマンドを復元する (type → 生成関数)。各モジュールが自分のコマンドを登録する。</summary>
+public sealed class CommandFactory
+{
+    private readonly Dictionary<string, Func<System.Text.Json.JsonElement, ISimCommand>> _factories = [];
+
+    public void Register(string type, Func<System.Text.Json.JsonElement, ISimCommand> create) => _factories[type] = create;
+
+    public ISimCommand Create(string type, System.Text.Json.JsonElement payload)
+        => _factories.TryGetValue(type, out var f) ? f(payload)
+            : throw new InvalidOperationException($"操作履歴のコマンド {type} を復元できません (未登録)");
 }
 
 public sealed class CommandContext

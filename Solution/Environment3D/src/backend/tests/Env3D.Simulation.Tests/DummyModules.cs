@@ -65,8 +65,23 @@ public sealed class LinearMotionModule(string id = "linear", double maxDt = doub
         public IEnumerable<EntityId> IntegratedEntities => IntegrateNothing ? [] : Ids;
         public void CopyTo(IModuleState d) { var t = (State)d; t.Ids.Clear(); t.Ids.AddRange(Ids); t.Pos.Clear(); t.Pos.AddRange(Pos); t.Vel.Clear(); t.Vel.AddRange(Vel); }
         public IModuleState CreateEmptyLike() => new State(Module);
-        public void WriteSnapshot(ISnapshotWriter w) { }
-        public void ReadSnapshot(ISnapshotReader r) { }
+        public void WriteSnapshot(ISnapshotWriter w)
+        {
+            w.Write("ids", Ids.Select(e => e.Value).ToArray());
+            w.Write("pos", Pos.SelectMany(v => new[] { v.X, v.Y, v.Z }).ToArray());
+            w.Write("vel", Vel.SelectMany(v => new[] { v.X, v.Y, v.Z }).ToArray());
+        }
+        public void ReadSnapshot(ISnapshotReader r)
+        {
+            var ids = r.ReadLongs("ids"); var p = r.ReadDoubles("pos"); var v = r.ReadDoubles("vel");
+            Ids.Clear(); Pos.Clear(); Vel.Clear();
+            for (int i = 0; i < ids.Length; i++)
+            {
+                Ids.Add(new EntityId(ids[i]));
+                Pos.Add(new Vec3d(p[3 * i], p[3 * i + 1], p[3 * i + 2]));
+                Vel.Add(new Vec3d(v[3 * i], v[3 * i + 1], v[3 * i + 2]));
+            }
+        }
         public void Dispose() { }
     }
 
@@ -106,5 +121,32 @@ public sealed class ConstantForceModule(string id, Vec3d force) : IPhysicsModule
     {
         public double MaxStableDt(IModuleState s) => double.PositiveInfinity;
         public void Step(IModuleState s, StepContext ctx) { }
+    }
+}
+
+/// <summary>速度を瞬間的に変えるコマンド (操作履歴のテスト用)。</summary>
+public sealed class ImpulseCommand(EntityId target, Vec3d dv) : Env3D.Simulation.Control.ISimCommand
+{
+    public const string TypeName = "test.impulse";
+    public string Type => TypeName;
+    public bool AffectsPhysics => true;
+    public EntityId Target { get; } = target;
+    public Vec3d Dv { get; } = dv;
+
+    public void Apply(SimulationState state, Env3D.Simulation.Control.CommandContext ctx)
+    {
+        var s = (LinearMotionModule.State)state.Modules[new ModuleId("linear")];
+        int i = s.Ids.IndexOf(Target);
+        s.Vel[i] += Dv;
+    }
+
+    public System.Text.Json.JsonElement SerializePayload()
+        => System.Text.Json.JsonSerializer.SerializeToElement(new { target = Target.Value, dv = new[] { Dv.X, Dv.Y, Dv.Z } });
+
+    public static ImpulseCommand Parse(System.Text.Json.JsonElement e)
+    {
+        var dv = e.GetProperty("dv");
+        return new ImpulseCommand(new EntityId(e.GetProperty("target").GetInt64()),
+            new Vec3d(dv[0].GetDouble(), dv[1].GetDouble(), dv[2].GetDouble()));
     }
 }
