@@ -1,4 +1,5 @@
 #include "gfx.h"
+#include <dxgi1_6.h>
 #include <cstdio>
 #include <cstdarg>
 #include <vector>
@@ -58,10 +59,33 @@ bool Gfx::MakeVS(const char* file, const char* entry, Com<ID3D11VertexShader>& o
 bool Gfx::Init(HWND wnd, int W, int H, const std::wstring& shaderDirectory) {
     w = W; h = H; shaderDir = shaderDirectory;
     if (W > 16384 || H > 16384) { Log("desktop too large for D3D11 texture: %dx%d", W, H); return false; }
+    // 省電力のアダプタ (CPU 内蔵のグラフィックスがあればそれ) を選ぶ。壁紙は常時動くので、外付け GPU を起こさない
+    Com<IDXGIFactory1> f1;
+    Com<IDXGIAdapter1> pick;
+    if (SUCCEEDED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), (void**)f1.put()))) {
+        Com<IDXGIFactory6> f6;
+        if (SUCCEEDED(f1->QueryInterface(__uuidof(IDXGIFactory6), (void**)f6.put())))   // Windows 10 1803 以降
+            f6->EnumAdapterByGpuPreference(0, DXGI_GPU_PREFERENCE_MINIMUM_POWER, __uuidof(IDXGIAdapter1), (void**)pick.put());
+        if (!pick) {   // 古い Windows: ソフトウェアを除き、専用メモリが最も少ない (= 内蔵らしい) ものを選ぶ
+            SIZE_T best = (SIZE_T)-1;
+            for (UINT i = 0;; i++) {
+                Com<IDXGIAdapter1> a;
+                if (f1->EnumAdapters1(i, a.put()) == DXGI_ERROR_NOT_FOUND) break;
+                DXGI_ADAPTER_DESC1 d; a->GetDesc1(&d);
+                if (d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) continue;
+                if (d.DedicatedVideoMemory < best) { best = d.DedicatedVideoMemory; pick.reset(); pick.p = a.p; a.p = nullptr; }
+            }
+        }
+        if (pick) {
+            DXGI_ADAPTER_DESC1 d; pick->GetDesc1(&d);
+            char name[128]; WideCharToMultiByte(CP_UTF8, 0, d.Description, -1, name, sizeof name, nullptr, nullptr);
+            Log("adapter: %s (dedicated VRAM %zu MB)", name, (size_t)(d.DedicatedVideoMemory >> 20));
+        }
+    }
     const D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_11_0};
     D3D_FEATURE_LEVEL got;
-    HRESULT hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT,
-                                   levels, 1, D3D11_SDK_VERSION, dev.put(), &got, ctx.put());
+    HRESULT hr = D3D11CreateDevice(pick.get(), pick ? D3D_DRIVER_TYPE_UNKNOWN : D3D_DRIVER_TYPE_HARDWARE, nullptr,
+                                   D3D11_CREATE_DEVICE_BGRA_SUPPORT, levels, 1, D3D11_SDK_VERSION, dev.put(), &got, ctx.put());
     if (FAILED(hr)) { Log("D3D11CreateDevice failed 0x%08lx", (unsigned long)hr); return false; }
 
     Com<IDXGIDevice> dxgiDev; Com<IDXGIAdapter> adapter; Com<IDXGIFactory2> factory;
