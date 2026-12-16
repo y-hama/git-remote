@@ -83,6 +83,13 @@ static bool AttachToDesktop() {
     POINT origin = {g_ox, g_oy};   // 仮想デスクトップの左上 (画面座標) を親窓の座標に直す
     ScreenToClient(host, &origin);
     SetWindowPos(g_wnd, HWND_BOTTOM, origin.x, origin.y, g_w, g_h, SWP_SHOWWINDOW | SWP_NOACTIVATE);
+    wchar_t hc[64] = {};
+    GetClassNameW(host, hc, 64);
+    RECT hr = {}, wr = {};
+    GetWindowRect(host, &hr); GetWindowRect(g_wnd, &wr);
+    Log("attached: host=%ls rect=(%ld,%ld)-(%ld,%ld) visible=%d | wallpaper window rect=(%ld,%ld)-(%ld,%ld) visible=%d parent=%p",
+        hc, hr.left, hr.top, hr.right, hr.bottom, (int)IsWindowVisible(host),
+        wr.left, wr.top, wr.right, wr.bottom, (int)IsWindowVisible(g_wnd), (void*)GetParent(g_wnd));
     return true;
 }
 
@@ -148,6 +155,7 @@ static void SetEffect(int idx) {
         g_cpuFx->Init(g_w, g_h);
     }
     g_last = GetTickCount64();
+    Log("effect %d: %s", g_idx, g_gpuFx ? "GPU" : (g_cpuFx ? "CPU" : "NONE (init failed)"));
 }
 
 // 画面構成が変わったとき: 窓を貼り直し、描画をやり直す
@@ -159,6 +167,8 @@ static void Rebuild() {
 }
 
 static void Frame() {
+    static int frames = 0;
+    if (++frames == 1 || frames == 60) Log("frame %d rendered (gpu=%d)", frames, g_gpuFx ? 1 : 0);
     if (FullscreenCovers() || IsIconic(g_wnd)) { SetTimer(g_wnd, 1, 1000, nullptr); g_last = GetTickCount64(); return; }
     ULONGLONG now = GetTickCount64();
     float dt = std::min(0.1f, (now - g_last) / 1000.f);
