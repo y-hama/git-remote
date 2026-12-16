@@ -1,0 +1,110 @@
+using Env3D.Compute;
+using Env3D.Core.Ids;
+using Env3D.Core.Mathematics;
+using Env3D.Core.Scene;
+
+namespace Env3D.Simulation.Modules;
+
+/// <summary>モジュールの計算状態 (SoA)。設計 01 §3.2。</summary>
+public interface IModuleState : IDisposable
+{
+    ModuleId Module { get; }
+    /// <summary>公開用の複製 (ダブルバッファ)。destination は同じモジュールが作った状態。</summary>
+    void CopyTo(IModuleState destination);
+    /// <summary>空の複製先を作る (公開用バッファの確保)。</summary>
+    IModuleState CreateEmptyLike();
+    void WriteSnapshot(ISnapshotWriter writer);
+    void ReadSnapshot(ISnapshotReader reader);
+    /// <summary>この状態に含まれるエンティティ (添字順)。</summary>
+    IReadOnlyList<EntityId> Entities { get; }
+}
+
+/// <summary>スナップショットの書き込み先 (実装は S01-T08)。</summary>
+public interface ISnapshotWriter
+{
+    void Write(string key, ReadOnlySpan<double> values);
+    void Write(string key, ReadOnlySpan<long> values);
+}
+
+public interface ISnapshotReader
+{
+    double[] ReadDoubles(string key);
+    long[] ReadLongs(string key);
+}
+
+/// <summary>描画プリミティブの提供 (中身は S02 で定義)。</summary>
+public interface IRenderContributor { }
+
+/// <summary>モジュール固有の操作の処理 (例: 物体を引っ張る)。</summary>
+public interface ICommandHandler
+{
+    string CommandType { get; }
+}
+
+/// <summary>近似の宣言。設計 01 §7.2 (詳細は S01-T06)。</summary>
+public sealed record ApproximationDescriptor(string Id, string DisplayName, string Description, string ValidityCondition);
+
+/// <summary>監視量。設計 01 §7.1 (詳細は S01-T06)。</summary>
+public interface IInvariant
+{
+    string Id { get; }
+    string DisplayName { get; }
+}
+
+public interface IModuleSettings { }
+public enum RefinementLevel { Normal, Fine, Finest }
+
+/// <summary>物理モジュールの差し込み口。設計 01 §4。</summary>
+public interface IPhysicsModule
+{
+    ModuleId Id { get; }
+    string DisplayName { get; }
+    IReadOnlyList<IComponentSchema> Components { get; }
+    IReadOnlyList<ModuleId> DependsOn { get; }
+    IModuleState Compile(SceneDocument scene, ModuleContext ctx);
+    IModuleStepper CreateStepper(ModuleContext ctx);
+    IReadOnlyList<IInvariant> Invariants(IModuleState s);
+    IReadOnlyList<ApproximationDescriptor> Approximations { get; }
+    IRenderContributor? Render { get; }
+    IReadOnlyList<ICommandHandler> CommandHandlers { get; }
+}
+
+public interface IModuleStepper
+{
+    /// <summary>安定条件から決まる最大刻み。制限がなければ double.PositiveInfinity。</summary>
+    double MaxStableDt(IModuleState s);
+    void Step(IModuleState s, StepContext ctx);
+}
+
+/// <summary>問い合わせ型の力の提供元 (設計 01 §4 (a))。</summary>
+public interface IForceProvider
+{
+    ModuleId Id { get; }
+    /// <summary>q.Force に加算する。</summary>
+    void AddForces(ForceQuery q);
+}
+
+public interface IAdaptiveQuality { }
+
+public interface IRefinable
+{
+    IModuleSettings RefineSettings(RefinementLevel level);
+}
+
+/// <summary>力の問い合わせ。1 物体・1 時点ぶん。</summary>
+public sealed class ForceQuery
+{
+    public EntityId Target { get; internal set; }
+    public Vec3d Position { get; internal set; }
+    public Vec3d Velocity { get; internal set; }
+    public double Time { get; internal set; }
+    public double Mass { get; internal set; }
+    public Vec3d Force { get; set; }
+}
+
+/// <summary>モジュールのコンパイル・ステップに渡す共通情報。</summary>
+public sealed class ModuleContext(SceneDocument scene, ComputeDevice? device)
+{
+    public SceneDocument Scene { get; } = scene;
+    public ComputeDevice? Device { get; } = device;
+}
