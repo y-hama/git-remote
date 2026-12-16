@@ -25,6 +25,7 @@
 | 2026-12-16 | 作業の管理方法 (`process/README.md`)、作業ボード (`process/board.md`, 97 タスク)、実機確認のテンプレート、申し送り (`notes_for_user.md`) を作成 |
 | 2026-12-16 | .NET 10 の採用を了承いただき、`requirements.md` v2.1 に反映 |
 | 2026-12-16 | 実装開始。S01-T01 完了: ソリューション骨組み (25 プロジェクト)、フロント雛形、スクリプト (bat/sh)、ILGPU 1.5.3 が .NET 10 で動作することを確認 |
+| 2026-12-16 | S01-T02 完了: Env3D.Core の数学型 (Vec3d/Vec3f/Vec4d/Quatd/Mat3d/Mat4d/Transform/Aabb)、単位系、ID |
 
 ## 現在のフェーズ
 実装中 (S01 基盤)。状態は `process/board.md` を参照
