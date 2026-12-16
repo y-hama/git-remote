@@ -53,10 +53,14 @@ public sealed class SimulationHost : IDisposable
     public int MonitorInterval { get; set; } = 10;
 
     public SimulationState? State => _state;
+    /// <summary>最後に読込/確定したシーン (変更しないこと)。</summary>
+    public SceneDocument? CurrentScene => _initialScene;
     public StepIndex Step => _state?.Step ?? StepIndex.Zero;
     public double Time => _state?.Time ?? 0;
 
     public event Action<SimStatus>? StatusChanged;
+    /// <summary>コンパイル直後 (Load/Reset/CommitEdit) に呼ばれる (ロック内)。監視の基準値取得に使う。</summary>
+    public event Action<SimulationHost>? Compiled;
     /// <summary>ステップ後に呼ばれる (ロック内)。監視・公開の差し込み口。</summary>
     public event Action<SimulationHost>? AfterStep;
     /// <summary>フレームの区切りで呼ばれる (ロック内)。描画用の公開に使う。</summary>
@@ -335,6 +339,7 @@ public sealed class SimulationHost : IDisposable
         TimeScale.ResetEffective();
         _simTimeTarget = 0;
         SetStatus(SimStatus.Ready);
+        Compiled?.Invoke(this);
         Published?.Invoke(this);
     }
 

@@ -41,15 +41,40 @@ public interface ICommandHandler
     string CommandType { get; }
 }
 
-/// <summary>近似の宣言。設計 01 §7.2 (詳細は S01-T06)。</summary>
-public sealed record ApproximationDescriptor(string Id, string DisplayName, string Description, string ValidityCondition);
+/// <summary>監視量の種類 (設計 01 §7.1)。</summary>
+public enum InvariantKind
+{
+    /// <summary>保存量 (例: エネルギー)。基準値からの相対変化を見る。</summary>
+    Conserved,
+    /// <summary>収支 (散逸・流入出を含めて保存)。Evaluate は「現在値 + 累積散逸」を返す。</summary>
+    Balance,
+    /// <summary>0 であるべき量 (例: 拘束違反、∇·B)。大きさ / Scale を見る。</summary>
+    Constraint,
+}
 
-/// <summary>監視量。設計 01 §7.1 (詳細は S01-T06)。</summary>
+/// <summary>監視量。設計 01 §7.1。</summary>
 public interface IInvariant
 {
-    string Id { get; }
+    string Key { get; }
     string DisplayName { get; }
+    InvariantKind Kind { get; }
+    /// <summary>相対誤差の分母に使う代表値。</summary>
+    double Scale(IModuleState s);
+    /// <summary>決定的な集計で計算する。</summary>
+    double Evaluate(IModuleState s);
 }
+
+/// <summary>近似の適用範囲の判定結果。</summary>
+public sealed record ValidityResult(bool InRange, string? Reason = null, IReadOnlyList<EntityId>? Entities = null)
+{
+    public static readonly ValidityResult Ok = new(true);
+    public static ValidityResult Out(string reason, params EntityId[] entities) => new(false, reason, entities);
+}
+
+/// <summary>近似の宣言 (設計 01 §7.2)。Check が null なら常に範囲内とみなす (判定は文書のみ)。</summary>
+public sealed record ApproximationDescriptor(
+    string Key, string DisplayName, string Description, string ValidityText,
+    Func<IModuleState?, ValidityResult>? Check = null);
 
 public interface IModuleSettings { }
 public enum RefinementLevel { Normal, Fine, Finest }
