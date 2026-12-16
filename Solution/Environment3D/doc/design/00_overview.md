@@ -132,7 +132,7 @@ Solution/Environment3D/
 ## 5. 技術選定
 | 項目 | 選定 | 理由 |
 |---|---|---|
-| .NET | **.NET 10 (LTS)** | 要件 v2.0 は .NET 8 と記載。.NET 8 のサポートは 2026-11 に終了済みのため、後継の LTS を推奨として採用 (`notes_for_user.md` 参照)。S01-T01 で ILGPU の対応を確認し、問題があれば .NET 8 に戻す |
+| .NET | **.NET 10 (LTS)** | 要件 v2.1 (ユーザー了承済み)。S01-T01 で ILGPU の対応を確認し、問題があれば .NET 8 に戻す |
 | GPU 計算 | ILGPU (CUDA / CPU。OpenCL は対象外とし、使えれば使う) | 要件確定事項 |
 | ホスト | WinForms + WebView2 (`Microsoft.Web.WebView2`) | 画面は全面 WebView2 なので最小限の WinForms で足りる |
 | サーバ | ASP.NET Core Kestrel (WebSocket) | .NET 標準。127.0.0.1 のみで待ち受け |
