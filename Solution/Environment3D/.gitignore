@@ -10,3 +10,4 @@ src/frontend/playwright-report/
 TestResults/
 .vs/
 *.user
+*.tsbuildinfo
