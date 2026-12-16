@@ -4,10 +4,16 @@ import { useFrameSource } from '../net/frameSource';
 import { useFrameStore } from '../store/frameStore';
 import { useSimStore } from '../store/simStore';
 import { ImageLayer } from '../viewport/ImageLayer';
+import { CameraController } from '../viewport/CameraController';
+import { useActions } from '../actions';
 
 /** Scene ビュー: バックエンドの画像 (WebGL2) と左上の統計。カメラ操作は S02-T06 で追加する。 */
 export function SceneView() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const controllerRef = useRef<CameraController | null>(null);
+  const actions = useActions();
+  const serverCamera = useSimStore((s) => s.serverCamera);
   const source = useFrameSource();
   const status = useSimStore((s) => s.status);
   const welcome = useSimStore((s) => s.welcome);
@@ -52,8 +58,25 @@ export function SceneView() {
     };
   }, [source]);
 
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    const c = new CameraController(el, (m) => actions.setCamera(m));
+    controllerRef.current = c;
+    const initial = useSimStore.getState().serverCamera;
+    if (initial) c.setFromServer(initial);
+    return () => {
+      c.dispose();
+      controllerRef.current = null;
+    };
+  }, [actions]);
+
+  useEffect(() => {
+    if (serverCamera) controllerRef.current?.setFromServer(serverCamera);
+  }, [serverCamera]);
+
   return (
-    <div className="scene-view" data-testid="scene-view">
+    <div className="scene-view" data-testid="scene-view" ref={rootRef} tabIndex={0}>
       <canvas ref={canvasRef} className="image-layer" data-testid="image-layer" />
       <div className="scene-stats">
         <div>

@@ -112,3 +112,19 @@ public sealed class RenderingTests : IDisposable
         Assert.Equal([1L, 2L, 3L], sink.Published.Select(m => m.Sequence));
     }
 }
+
+public class CameraStateTests
+{
+    [Fact]
+    public void FromPose_YawPitchQuaternion_MatchesFrontendConvention()
+    {
+        // フロントの rotation(): q = ヨー(Y 軸) × ピッチ(X 軸) と同じ式で作り、前方向が一致することを確認する
+        double yaw = 0.7, pitch = -0.3;
+        var q = Quatd.FromAxisAngle(new Vec3d(0, 1, 0), yaw) * Quatd.FromAxisAngle(new Vec3d(1, 0, 0), pitch);
+        var c = CameraState.FromPose(new Vec3d(1, 2, 3), q, 40, 5);
+        var expected = new Vec3d(-Math.Sin(yaw) * Math.Cos(pitch), Math.Sin(pitch), -Math.Cos(yaw) * Math.Cos(pitch));
+        Assert.True((c.Forward - expected).Length < 1e-12);
+        Assert.Equal(5, c.PivotDistance);
+        Assert.Equal(5e-4, c.Near, 15);
+    }
+}

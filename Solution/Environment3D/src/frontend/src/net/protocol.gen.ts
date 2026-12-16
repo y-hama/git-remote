@@ -14,6 +14,13 @@ export interface Ack {
   requestType: string;
 }
 
+export interface CameraMessage {
+  position: number[];
+  rotation: number[];
+  fovYDeg: number;
+  pivotDistance: number;
+}
+
 export interface DiagEvent {
   severity: SeverityKind;
   source: string;
@@ -94,6 +101,7 @@ export interface SimStep {
 }
 
 export interface ToServerMessages {
+  "camera.set": CameraMessage;
   "session.hello": SessionHello;
   "sim.pause": Empty;
   "sim.play": Empty;
@@ -104,6 +112,7 @@ export interface ToServerMessages {
 
 export interface ToClientMessages {
   "ack": Ack;
+  "camera.state": CameraMessage;
   "diag.event": DiagEvent;
   "diag.series": DiagSeries;
   "error": ErrorMessage;

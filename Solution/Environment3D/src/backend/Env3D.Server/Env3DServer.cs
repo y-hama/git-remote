@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
+using Env3D.Core.Mathematics;
 using Env3D.Protocol;
 using Env3D.Rendering;
 using Env3D.Simulation.Control;
@@ -99,6 +100,7 @@ public sealed class Env3DServer : IAsyncDisposable
         {
             await session.SendTextAsync(ProtocolJson.Serialize("sim.status", BuildStatus(0)));
             _render?.Invalidate();   // 新しい接続にも最新の画像を送る
+            if (_render is not null) await session.SendTextAsync(ProtocolJson.Serialize("camera.state", ToMessage(_render.Camera)));
             var buf = new byte[64 * 1024];
             var sb = new MemoryStream();
             while (ws.State == WebSocketState.Open && !ct.IsCancellationRequested)
@@ -145,6 +147,15 @@ public sealed class Env3DServer : IAsyncDisposable
                         _host.Modules.Select(m => new ModuleInfo(m.Id.Value, m.DisplayName)).ToList(),
                         [FrameTransport.WebSocket]), env.Id));
                     return;
+                case "camera.set":
+                    if (_render is null) return;
+                    var cm = env.PayloadAsRecord<CameraMessage>();
+                    if (cm.Position.Count != 3 || cm.Rotation.Count != 4 || !(cm.FovYDeg > 0 && cm.FovYDeg < 180)
+                        || cm.Position.Concat(cm.Rotation).Any(v => !double.IsFinite(v)))
+                        throw new ArgumentException("カメラの値が不正です");
+                    _render.SetCamera(CameraState.FromPose(new Vec3d(cm.Position[0], cm.Position[1], cm.Position[2]),
+                        new Quatd(cm.Rotation[0], cm.Rotation[1], cm.Rotation[2], cm.Rotation[3]), cm.FovYDeg, cm.PivotDistance));
+                    return;   // 高頻度なので ack は返さない
                 case "sim.play": _host.Play(); break;
                 case "sim.pause": _host.Pause(); break;
                 case "sim.step": _host.StepFrames(Math.Max(1, env.PayloadAsRecord<SimStep>().Count)); break;
@@ -162,6 +173,9 @@ public sealed class Env3DServer : IAsyncDisposable
             await s.SendTextAsync(ProtocolJson.Serialize("error", new ErrorMessage("rejected", ex.Message), env.Id));
         }
     }
+
+    private static CameraMessage ToMessage(CameraState c) => new(
+        [c.Position.X, c.Position.Y, c.Position.Z], [c.Rotation.X, c.Rotation.Y, c.Rotation.Z, c.Rotation.W], c.FovYDeg, c.PivotDistance);
 
     private Protocol.SimStatus BuildStatus(double stepsPerSecond) => new(
         (SimStatusKind)(int)_host.Status, _host.Step.Value, _host.Time,

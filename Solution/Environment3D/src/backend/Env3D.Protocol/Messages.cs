@@ -54,6 +54,13 @@ public sealed record SimSetTimeScale(double Scale);
 public sealed record SimStatus(SimStatusKind Status, long Step, double Time, double RequestedTimeScale, double EffectiveTimeScale,
     bool TooHeavy, double PhysicsStepsPerSecond, double RenderFps, string? FaultMessage);
 
+// ---- カメラ (設計 02 §4) ----
+
+/// <summary>カメラの状態。position は [x,y,z]、rotation は四元数 [x,y,z,w]、pivotDistance は注視点までの距離。</summary>
+[ProtocolMessage("camera.set", Direction.ToServer)]
+[ProtocolMessage("camera.state", Direction.ToClient)]
+public sealed record CameraMessage(IReadOnlyList<double> Position, IReadOnlyList<double> Rotation, double FovYDeg, double PivotDistance);
+
 // ---- 通知 ----
 
 [ProtocolMessage("diag.event", Direction.ToClient)]

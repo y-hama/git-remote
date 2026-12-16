@@ -10,6 +10,7 @@ export function bindConnection(conn: Connection): () => void {
     conn.onState((c) => sim.setConnection(c)),
     conn.on('session.welcome', (w) => sim.setWelcome(w)),
     conn.on('sim.status', (s) => sim.setStatus(s)),
+    conn.on('camera.state', (c) => sim.setServerCamera(c)),
     conn.on('error', (e) => sim.setError(e.message)),
     conn.on('ack', () => sim.setError(null)),
     conn.on('diag.event', (d) => diag.addEvent(d)),

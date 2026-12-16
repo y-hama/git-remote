@@ -12,6 +12,16 @@ public sealed record CameraState(Vec3d Position, Quatd Rotation, double FovYDeg,
 
     public static CameraState Default => LookAt(new Vec3d(0, 2, 8), Vec3d.Zero, 50);
 
+    /// <summary>注視点までの距離から近・遠クリップを自動で決める (原子から天体までの大きさに対応)。</summary>
+    public static CameraState FromPose(Vec3d position, Quatd rotation, double fovYDeg, double pivotDistance)
+    {
+        double d = pivotDistance > 0 && double.IsFinite(pivotDistance) ? pivotDistance : 1;
+        return new CameraState(position, rotation.Normalized(), fovYDeg, d * 1e-4, d * 1e5) { PivotDistance = d };
+    }
+
+    /// <summary>注視点までの距離 (操作の速さの基準)。</summary>
+    public double PivotDistance { get; init; } = 1;
+
     /// <summary>位置と注視点から作る (上方向は +Y)。</summary>
     public static CameraState LookAt(Vec3d position, Vec3d target, double fovYDeg)
     {
@@ -23,7 +33,7 @@ public sealed record CameraState(Vec3d Position, Quatd Rotation, double FovYDeg,
         // 列 = (右, 上, 後ろ) の回転行列から四元数を作る
         var q = FromBasis(r, u, -f);
         double dist = Math.Max(1e-9, (target - position).Length);
-        return new CameraState(position, q, fovYDeg, dist * 1e-4, dist * 1e5);
+        return FromPose(position, q, fovYDeg, dist);
     }
 
     private static Quatd FromBasis(Vec3d x, Vec3d y, Vec3d z)
