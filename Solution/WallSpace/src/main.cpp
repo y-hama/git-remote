@@ -33,18 +33,56 @@ static BOOL CALLBACK FindWorkerW(HWND h, LPARAM) {
     return TRUE;
 }
 
-static bool AttachToDesktop() {
+static BOOL CALLBACK LogChild(HWND h, LPARAM) {
+    wchar_t c[64] = {};
+    GetClassNameW(h, c, 64);
+    Log("  Progman child: %ls (parent %p)", c, (void*)GetParent(h));
+    return TRUE;
+}
+
+// 壁紙を描く窓の親を探す。
+//  従来の Windows: アイコン層 (SHELLDLL_DefView) を持つトップレベル WorkerW の「次の」WorkerW
+//  Windows 11 24H2 以降: SHELLDLL_DefView が Progman の子になり、WorkerW も Progman の子として作られる
+static HWND FindDesktopHost(HWND prog) {
     g_workerW = nullptr;
-    HWND prog = FindWindowW(L"Progman", nullptr);
-    DWORD_PTR res;
-    SendMessageTimeoutW(prog, 0x052C, 0, 0, SMTO_NORMAL, 1000, &res);
     EnumWindows(FindWorkerW, 0);
-    if (!g_workerW) return false;
+    if (g_workerW) { Log("host: top-level WorkerW (classic layout)"); return g_workerW; }
+    if (FindWindowExW(prog, nullptr, L"SHELLDLL_DefView", nullptr)) {
+        HWND w = FindWindowExW(prog, nullptr, L"WorkerW", nullptr);
+        Log(w ? "host: WorkerW child of Progman (24H2 layout)" : "host: Progman itself (24H2 layout, no WorkerW)");
+        return w ? w : prog;
+    }
+    return nullptr;
+}
+
+static bool AttachToDesktop() {
+    HWND prog = FindWindowW(L"Progman", nullptr);
+    if (!prog) { Log("Progman not found"); return false; }
+    DWORD_PTR res;
+    HWND host = nullptr;
+    // WorkerW を作らせる。新しい Windows は (0xD, 1)、古い Windows は (0, 0)。見つかるまで順に試す
+    const WPARAM wp[2] = {0xD, 0};
+    const LPARAM lp[2] = {1, 0};
+    for (int i = 0; i < 2 && !host; i++) {
+        SendMessageTimeoutW(prog, 0x052C, wp[i], lp[i], SMTO_NORMAL, 1000, &res);
+        for (int retry = 0; retry < 10 && !host; retry++) {
+            host = FindDesktopHost(prog);
+            if (!host) Sleep(50);
+        }
+    }
+    if (!host) {
+        Log("desktop host window not found. Progman=%p", (void*)prog);
+        EnumChildWindows(prog, LogChild, 0);
+        return false;
+    }
+    g_workerW = host;
     g_ox = GetSystemMetrics(SM_XVIRTUALSCREEN); g_oy = GetSystemMetrics(SM_YVIRTUALSCREEN);
     g_w = GetSystemMetrics(SM_CXVIRTUALSCREEN); g_h = GetSystemMetrics(SM_CYVIRTUALSCREEN);
-    SetParent(g_wnd, g_workerW);
+    SetParent(g_wnd, host);
     SetWindowLongW(g_wnd, GWL_STYLE, WS_CHILD | WS_VISIBLE);
-    SetWindowPos(g_wnd, nullptr, 0, 0, g_w, g_h, SWP_NOZORDER | SWP_SHOWWINDOW);
+    POINT origin = {g_ox, g_oy};   // 仮想デスクトップの左上 (画面座標) を親窓の座標に直す
+    ScreenToClient(host, &origin);
+    SetWindowPos(g_wnd, HWND_BOTTOM, origin.x, origin.y, g_w, g_h, SWP_SHOWWINDOW | SWP_NOACTIVATE);
     return true;
 }
 
@@ -192,7 +230,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmd, int) {
     g_w = GetSystemMetrics(SM_CXVIRTUALSCREEN); g_h = GetSystemMetrics(SM_CYVIRTUALSCREEN);
     g_wnd = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, wc.lpszClassName, L"WallSpace",
                             WS_POPUP, 0, 0, g_w, g_h, nullptr, nullptr, inst, nullptr);
-    if (!AttachToDesktop()) { MessageBoxW(nullptr, L"WorkerW が見つかりません", L"WallSpace", MB_ICONERROR); return 1; }
+    if (!AttachToDesktop()) { MessageBoxW(nullptr, L"壁紙を描く場所 (WorkerW) が見つかりません。詳細は WallSpace.log を見てください。", L"WallSpace", MB_ICONERROR); return 1; }
 
     g_forceCpu = wcsstr(cmd, L"--cpu") != nullptr;
     int start = 0;  // 既定: space
