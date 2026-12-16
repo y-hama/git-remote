@@ -1,15 +1,19 @@
-// WallSpace PoC: WorkerW に仮想デスクトップ全体を覆う窓を貼り、クリックで波紋を描く。
+// WallSpace: WorkerW に仮想デスクトップ全体を覆う窓を貼り、エフェクトを描画する。
+//   Ctrl+Alt+→ / ←  エフェクト切替,  Ctrl+Alt+Q  終了
+//   起動引数 --effect=space|lenia|ripple
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <cwchar>
 #include <vector>
-#include <cmath>
+#include "effect.h"
 
-struct Ripple { float x, y, age; };
-static std::vector<Ripple> g_ripples;
-static CRITICAL_SECTION g_cs;
+static std::vector<POINT> g_clicks;  // フックが積み、タイマーで消化する
 static HWND g_wnd, g_workerW;
 static HHOOK g_hook;
 static int g_w, g_h, g_ox, g_oy;
+static Effect* g_fx;
+static int g_idx;
+static ULONGLONG g_last;
 
 static BOOL CALLBACK FindWorkerW(HWND h, LPARAM) {
     if (FindWindowExW(h, nullptr, L"SHELLDLL_DefView", nullptr))
@@ -28,60 +32,75 @@ static bool IsDesktopAt(POINT pt) {
 static LRESULT CALLBACK MouseProc(int n, WPARAM w, LPARAM l) {
     if (n == HC_ACTION && w == WM_LBUTTONDOWN) {
         POINT pt = ((MSLLHOOKSTRUCT*)l)->pt;
-        if (IsDesktopAt(pt)) {
-            EnterCriticalSection(&g_cs);
-            if (g_ripples.size() < 16) g_ripples.push_back({(float)(pt.x - g_ox), (float)(pt.y - g_oy), 0});
-            LeaveCriticalSection(&g_cs);
+        if (IsDesktopAt(pt) && g_clicks.size() < 32) {
+            g_clicks.push_back({pt.x - g_ox, pt.y - g_oy});
+            SetTimer(g_wnd, 1, 1, nullptr);  // 静止中でもすぐ反応させる
         }
     }
     return CallNextHookEx(nullptr, n, w, l);
 }
 
-static void Paint(HDC dc) {
-    HDC m = CreateCompatibleDC(dc);
-    HBITMAP bmp = CreateCompatibleBitmap(dc, g_w, g_h);
-    SelectObject(m, bmp);
-    HBRUSH bg = CreateSolidBrush(RGB(10, 20, 40));
-    RECT r = {0, 0, g_w, g_h};
-    FillRect(m, &r, bg);
-    DeleteObject(bg);
-    SelectObject(m, GetStockObject(NULL_BRUSH));
-    EnterCriticalSection(&g_cs);
-    for (size_t i = 0; i < g_ripples.size();) {
-        Ripple& p = g_ripples[i];
-        p.age += 1.f / 30.f;
-        if (p.age > 2.5f) { g_ripples.erase(g_ripples.begin() + i); continue; }
-        int rad = (int)(p.age * 160);
-        int v = (int)(255 * (1.f - p.age / 2.5f));
-        HPEN pen = CreatePen(PS_SOLID, 2, RGB(v / 3, v * 2 / 3, v));
-        HGDIOBJ old = SelectObject(m, pen);
-        Ellipse(m, (int)p.x - rad, (int)p.y - rad, (int)p.x + rad, (int)p.y + rad);
-        SelectObject(m, old);
-        DeleteObject(pen);
-        ++i;
-    }
-    bool idle = g_ripples.empty();
-    LeaveCriticalSection(&g_cs);
-    BitBlt(dc, 0, 0, g_w, g_h, m, 0, 0, SRCCOPY);
-    DeleteObject(bmp);
-    DeleteDC(m);
-    SetTimer(g_wnd, 1, idle ? 200 : 33, nullptr);  // 静止中は 5fps
+// 全画面アプリが前面にあるときは壁紙が見えないので描画しない
+static bool FullscreenCovers() {
+    HWND f = GetForegroundWindow();
+    if (!f || f == g_wnd) return false;
+    wchar_t c[64] = {};
+    GetClassNameW(f, c, 64);
+    if (!wcscmp(c, L"Progman") || !wcscmp(c, L"WorkerW") || !wcscmp(c, L"Shell_TrayWnd")) return false;
+    RECT r; GetWindowRect(f, &r);
+    MONITORINFO mi = {sizeof(mi)};
+    GetMonitorInfoW(MonitorFromWindow(f, MONITOR_DEFAULTTONEAREST), &mi);
+    return r.left <= mi.rcMonitor.left && r.top <= mi.rcMonitor.top &&
+           r.right >= mi.rcMonitor.right && r.bottom >= mi.rcMonitor.bottom;
+}
+
+static void SetEffect(int idx) {
+    delete g_fx;
+    g_idx = ((idx % kEffectCount) + kEffectCount) % kEffectCount;
+    g_fx = CreateEffect(g_idx);
+    g_fx->Init(g_w, g_h);
+    g_last = GetTickCount64();
+}
+
+static void Frame() {
+    if (FullscreenCovers() || IsIconic(g_wnd)) { SetTimer(g_wnd, 1, 1000, nullptr); g_last = GetTickCount64(); return; }
+    ULONGLONG now = GetTickCount64();
+    float dt = std::min(0.1f, (now - g_last) / 1000.f);
+    g_last = now;
+    for (auto& c : g_clicks) g_fx->Click((float)c.x, (float)c.y);
+    g_clicks.clear();
+    g_fx->Update(dt);
+    g_fx->Render();
+    const Buffer& b = g_fx->Pixels();
+    BITMAPINFO bi = {};
+    bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bi.bmiHeader.biWidth = b.w; bi.bmiHeader.biHeight = -b.h;  // 上から下
+    bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
+    HDC dc = GetDC(g_wnd);
+    SetStretchBltMode(dc, COLORONCOLOR);
+    StretchDIBits(dc, 0, 0, g_w, g_h, 0, 0, b.w, b.h, b.px.data(), &bi, DIB_RGB_COLORS, SRCCOPY);
+    ReleaseDC(g_wnd, dc);
+    SetTimer(g_wnd, 1, g_fx->FrameMs(), nullptr);
 }
 
 static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
     switch (msg) {
-    case WM_TIMER: { HDC dc = GetDC(h); Paint(dc); ReleaseDC(h, dc); return 0; }
-    case WM_PAINT: { PAINTSTRUCT ps; HDC dc = BeginPaint(h, &ps); Paint(dc); EndPaint(h, &ps); return 0; }
+    case WM_TIMER: Frame(); return 0;
+    case WM_HOTKEY:
+        if (w == 1) SetEffect(g_idx + 1);
+        else if (w == 2) SetEffect(g_idx - 1);
+        else if (w == 3) DestroyWindow(h);
+        return 0;
+    case WM_PAINT: { PAINTSTRUCT ps; BeginPaint(h, &ps); EndPaint(h, &ps); return 0; }
     case WM_ERASEBKGND: return 1;
     case WM_DESTROY: PostQuitMessage(0); return 0;
     }
     return DefWindowProcW(h, msg, w, l);
 }
 
-int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
+int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmd, int) {
     HANDLE mtx = CreateMutexW(nullptr, TRUE, L"WallSpace.Single");
     if (GetLastError() == ERROR_ALREADY_EXISTS) return 0;
-    InitializeCriticalSection(&g_cs);
     SetProcessDPIAware();
 
     HWND prog = FindWindowW(L"Progman", nullptr);
@@ -101,12 +120,26 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     SetParent(g_wnd, g_workerW);
     SetWindowLongW(g_wnd, GWL_STYLE, WS_CHILD | WS_VISIBLE);
     SetWindowPos(g_wnd, nullptr, 0, 0, g_w, g_h, SWP_NOZORDER | SWP_SHOWWINDOW);
-    SetTimer(g_wnd, 1, 200, nullptr);
+
+    int start = 0;  // 既定: space
+    if (const wchar_t* p = wcsstr(cmd, L"--effect=")) {
+        wchar_t name[32] = {};
+        wcsncpy(name, p + 9, 31);
+        for (wchar_t* q = name; *q; q++) if (*q == L' ') *q = 0;
+        int i = FindEffect(name);
+        if (i >= 0) start = i;
+    }
+    SetEffect(start);
+    RegisterHotKey(g_wnd, 1, MOD_CONTROL | MOD_ALT, VK_RIGHT);
+    RegisterHotKey(g_wnd, 2, MOD_CONTROL | MOD_ALT, VK_LEFT);
+    RegisterHotKey(g_wnd, 3, MOD_CONTROL | MOD_ALT, 'Q');
+    SetTimer(g_wnd, 1, 33, nullptr);
 
     g_hook = SetWindowsHookExW(WH_MOUSE_LL, MouseProc, inst, 0);
     MSG m;
     while (GetMessageW(&m, nullptr, 0, 0) > 0) { TranslateMessage(&m); DispatchMessageW(&m); }
     UnhookWindowsHookEx(g_hook);
+    delete g_fx;
     CloseHandle(mtx);
     return 0;
 }
