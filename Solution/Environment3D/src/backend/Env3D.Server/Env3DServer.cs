@@ -5,6 +5,7 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using Env3D.Protocol;
+using Env3D.Rendering;
 using Env3D.Simulation.Control;
 using Env3D.Simulation.Diagnostics;
 using Microsoft.AspNetCore.Builder;
@@ -46,9 +47,12 @@ public sealed class Env3DServer : IAsyncDisposable
     private Task? _statusLoop;
     private long _stepsCounted;
 
-    public Env3DServer(SimulationHost host, DiagnosticsHub hub, InvariantMonitor? monitor, ServerOptions options)
+    private readonly RenderLoop? _render;
+    private IFrameSink? _wsSink;
+
+    public Env3DServer(SimulationHost host, DiagnosticsHub hub, InvariantMonitor? monitor, ServerOptions options, RenderLoop? render = null)
     {
-        _host = host; _hub = hub; _monitor = monitor; _options = options;
+        _host = host; _hub = hub; _monitor = monitor; _options = options; _render = render;
         _hub.Raised += OnDiag;
         _host.AfterStep += _ => Interlocked.Increment(ref _stepsCounted);
     }
@@ -80,6 +84,11 @@ public sealed class Env3DServer : IAsyncDisposable
         var addr = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
         Port = new Uri(addr).Port;
         _statusLoop = Task.Run(() => StatusLoopAsync(_cts.Token));
+        if (_render is not null)
+        {
+            _wsSink = CreateWebSocketFrameSink();
+            _render.AddSink(_wsSink);
+        }
     }
 
     private async Task RunSessionAsync(WebSocket ws, CancellationToken ct)
@@ -89,6 +98,7 @@ public sealed class Env3DServer : IAsyncDisposable
         try
         {
             await session.SendTextAsync(ProtocolJson.Serialize("sim.status", BuildStatus(0)));
+            _render?.Invalidate();   // 新しい接続にも最新の画像を送る
             var buf = new byte[64 * 1024];
             var sb = new MemoryStream();
             while (ws.State == WebSocketState.Open && !ct.IsCancellationRequested)
@@ -156,7 +166,7 @@ public sealed class Env3DServer : IAsyncDisposable
     private Protocol.SimStatus BuildStatus(double stepsPerSecond) => new(
         (SimStatusKind)(int)_host.Status, _host.Step.Value, _host.Time,
         _host.TimeScale.Requested, _host.TimeScale.Effective, _host.TimeScale.IsTooHeavy,
-        stepsPerSecond, 0, _host.FaultMessage);
+        stepsPerSecond, _render?.Fps ?? 0, _host.FaultMessage);
 
     private async Task StatusLoopAsync(CancellationToken ct)
     {
@@ -208,6 +218,7 @@ public sealed class Env3DServer : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _hub.Raised -= OnDiag;
+        if (_render is not null && _wsSink is not null) _render.RemoveSink(_wsSink);
         await _cts.CancelAsync();
         if (_statusLoop is not null) await _statusLoop;
         if (_app is not null) { await _app.StopAsync(); await _app.DisposeAsync(); }

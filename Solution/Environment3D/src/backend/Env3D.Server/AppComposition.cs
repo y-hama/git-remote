@@ -1,4 +1,5 @@
 using Env3D.Compute;
+using Env3D.Rendering;
 using Env3D.Core.Scene;
 using Env3D.Simulation.Control;
 using Env3D.Simulation.Diagnostics;
@@ -40,8 +41,9 @@ public sealed class AppOptions
 public sealed class AppComposition : IAsyncDisposable
 {
     private AppComposition(ComputeDevice device, SimulationHost host, DiagnosticsHub hub, InvariantMonitor monitor,
-        ApproximationRegistry approximations, RunLog runLog, Env3DServer server, string? webRoot)
+        ApproximationRegistry approximations, RunLog runLog, Env3DServer server, string? webRoot, RenderLoop render)
     {
+        Render = render;
         Device = device; Host = host; Diagnostics = hub; Monitor = monitor; Approximations = approximations;
         RunLog = runLog; Server = server; WebRoot = webRoot;
     }
@@ -53,6 +55,7 @@ public sealed class AppComposition : IAsyncDisposable
     public ApproximationRegistry Approximations { get; }
     public RunLog RunLog { get; }
     public Env3DServer Server { get; }
+    public RenderLoop Render { get; }
     public string? WebRoot { get; }
     public Uri Url => new($"http://127.0.0.1:{Server.Port}/");
 
@@ -65,20 +68,25 @@ public sealed class AppComposition : IAsyncDisposable
         var monitor = new InvariantMonitor(host, hub);
         var apx = new ApproximationRegistry(host, hub);
         var log = new RunLog(host);
-        host.Load(new SceneDocument());
-        var server = new Env3DServer(host, hub, monitor, new ServerOptions { Port = options.Port, WebRoot = webRoot });
+        var scene = new SceneDocument();
+        host.Load(scene);
+        var render = new RenderLoop(new PreviewRenderer(device.Accelerator), () => new RenderView(host.Step.Value, host.Time));
+        render.SetCamera(CameraState.LookAt(scene.Camera.Position, scene.Camera.Target, scene.Camera.FovYDeg));
+        var server = new Env3DServer(host, hub, monitor, new ServerOptions { Port = options.Port, WebRoot = webRoot }, render);
         try
         {
             await server.StartAsync();
+            render.Start();
         }
         catch
         {
+            render.Dispose();
             await server.DisposeAsync();
             host.Dispose();
             device.Dispose();
             throw;
         }
-        return new AppComposition(device, host, hub, monitor, apx, log, server, webRoot);
+        return new AppComposition(device, host, hub, monitor, apx, log, server, webRoot, render);
     }
 
     /// <summary>実行ファイルの隣の wwwroot、なければ上位フォルダの src/frontend/dist を探す。</summary>
@@ -97,8 +105,11 @@ public sealed class AppComposition : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        // シミュレーション → 描画 → サーバの順に止める
         Host.Pause();
+        Render.Stop();
         await Server.DisposeAsync();
+        Render.Dispose();
         Host.Dispose();
         Device.Dispose();
     }

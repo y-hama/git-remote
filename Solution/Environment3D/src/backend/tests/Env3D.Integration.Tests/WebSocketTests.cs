@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Env3D.Core.Scene;
 using Env3D.Protocol;
+using Env3D.Rendering;
 using Env3D.Server;
 using Env3D.Simulation.Control;
 using Env3D.Simulation.Diagnostics;
