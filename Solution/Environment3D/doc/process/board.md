@@ -7,7 +7,7 @@
 ## 工程の状態
 | 工程 | 名称 | 設計書 | 状態 | タスク数 |
 |---|---|---|---|---|
-| S01 | 基盤 | `design/01_foundation.md` | 完了 | 10 |
+| S01 | 基盤 | `design/01_foundation.md` | 進行中 | 10 |
 | S02 | シミュレーション空間の表示 | `design/02_viewport.md` | 未着手 | 9 |
 | S03 | 剛体の配置 | `design/03_rigid_placement.md` | 未着手 | 7 |
 | S04 | 光源の配置とレイトレーシング | `design/04_lighting_raytracing.md` | 未着手 | 8 |
@@ -31,7 +31,7 @@
 | S01-T07 | 通信 | 完了 |  | 2026-12-16 | WebSocketサーバ(Kestrel)・メッセージ型・フレームヘッダ/WebSocket転送路・TS型生成を実装。共有メモリ転送路はS02 |
 | S01-T08 | 操作履歴・スナップショット | 完了 |  | 2026-12-16 | RunLog(記録・再生)とスナップショット(.e3snap)を実装。圧縮は未対応(任意項目) |
 | S01-T09 | フロントの最小画面 | 完了 |  | 2026-12-16 | 接続状態・sim.status表示と再生/一時停止/1ステップ/リセットの最小画面。Vitest/Playwright合格 |
-| S01-T10 | 実機計測ツール | 完了 | 要 | 2026-12-16 | 計測ツールB1〜B5とbench.batを実装し、LinuxのCPU版で動作を確認。Windowsでの計測を依頼 (verification/S01-T10.md)。B6はS02 |
+| S01-T10 | 実機計測ツール | 確認待ち | 要 |  | 計測ツールB1〜B5とbench.batを実装し、LinuxのCPU版で動作を確認。Windowsでの計測を依頼 (verification/S01-T10.md)。B6はS02 |
 
 ## S02 シミュレーション空間の表示
 | ID | タスク | 状態 | 確認 | 完了日 | 記録 |
