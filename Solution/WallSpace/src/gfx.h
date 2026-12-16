@@ -1,5 +1,8 @@
 #pragma once
 // Direct3D11 の薄いラッパ。壁紙ウィンドウにスワップチェーンを作り、全画面パスを描くための部品を提供する。
+#ifndef NOMINMAX
+#define NOMINMAX   // windows.h の min/max マクロが std::min/std::max を壊すのを防ぐ
+#endif
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <d3d11.h>

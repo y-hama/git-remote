@@ -1,6 +1,7 @@
 #include "gfx.h"
 #include <dxgi1_6.h>
 #include <cstdio>
+#include <cstring>
 #include <cstdarg>
 #include <vector>
 

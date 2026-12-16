@@ -2,6 +2,9 @@
 //   Ctrl+Alt+→ / ←  エフェクト切替,  Ctrl+Alt+Q  終了
 //   起動引数 --effect=space|lenia|ripple   --cpu (Direct3D を使わず CPU で描く)
 //   描画は Direct3D11。初期化に失敗したら自動で CPU 描画 (GDI) に切り替える。ログは WallSpace.log
+#ifndef NOMINMAX
+#define NOMINMAX   // windows.h の min/max マクロが std::min/std::max を壊すのを防ぐ
+#endif
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <cwchar>
