@@ -12,7 +12,11 @@ namespace {
 class Lenia : public Effect {
     Buffer b;
     Rng rng;
-    int gw = 0, gh = 0, cell = 8, scale = 3;
+    int gw = 0, gh = 0, cell = 8;
+    float scale = 1.f;
+    uint32_t lut[1024];
+    std::vector<int> xa, xb, ya, yb;
+    std::vector<float> tx, ty;
     static const int R = LR;
     float mu = LMU, sigma = LSIG, dtStep = LDT;
     std::vector<float> A, P;           // 状態と、周期境界用に周囲を広げたコピー
@@ -60,7 +64,22 @@ public:
         A.assign((size_t)gw * gh, 0.f);
         BuildKernel();
         P.assign((size_t)pw * (gh + 2 * R), 0.f);
-        b.Resize(gw * scale, gh * scale);
+        scale = PickScale(w, h);
+        b.Resize(std::max(48, (int)(w / scale)), std::max(32, (int)(h / scale)));
+        for (int i = 0; i < 1024; i++) {  // 深い藍 → シアン → 白
+            float v = i / 1023.f;
+            float r = 6 + 250 * std::pow(v, 1.6f), g = 10 + 245 * std::pow(v, 0.9f), bl = 28 + 227 * std::pow(v, 0.6f);
+            lut[i] = ((int)std::min(255.f, r) << 16) | ((int)std::min(255.f, g) << 8) | (int)std::min(255.f, bl);
+        }
+        // 出力画素 → セル座標の対応 (周期境界)。毎フレーム計算しないよう先に求める
+        auto build = [&](int n, int g, std::vector<int>& a, std::vector<int>& bb, std::vector<float>& t) {
+            a.resize(n); bb.resize(n); t.resize(n);
+            for (int i = 0; i < n; i++) {
+                float f = (i + 0.5f) * scale / cell - 0.5f; int i0 = (int)std::floor(f);
+                t[i] = f - i0; a[i] = ((i0 % g) + g) % g; bb[i] = (a[i] + 1) % g;
+            }
+        };
+        build(b.w, gw, xa, xb, tx); build(b.h, gh, ya, yb, ty);
         Seed(std::max(2, gw * gh / LSEED));
     }
 
@@ -94,17 +113,16 @@ public:
     }
 
     void Render() override {
+        const float* a = A.data();
         for (int Y = 0; Y < b.h; Y++) {
-            float fy = (Y + 0.5f) / scale - 0.5f; int y0 = (int)std::floor(fy); float ty = fy - y0;
-            int ya = ((y0 % gh) + gh) % gh, yb = (ya + 1) % gh;
+            const float* r0 = a + (size_t)ya[Y] * gw; const float* r1 = a + (size_t)yb[Y] * gw;
+            float t = ty[Y];
+            uint32_t* out = &b.px[(size_t)Y * b.w];
             for (int X = 0; X < b.w; X++) {
-                float fx = (X + 0.5f) / scale - 0.5f; int x0 = (int)std::floor(fx); float tx = fx - x0;
-                int xa = ((x0 % gw) + gw) % gw, xb = (xa + 1) % gw;
-                float v = (A[(size_t)ya * gw + xa] * (1 - tx) + A[(size_t)ya * gw + xb] * tx) * (1 - ty) +
-                          (A[(size_t)yb * gw + xa] * (1 - tx) + A[(size_t)yb * gw + xb] * tx) * ty;
-                // 深い藍 → シアン → 白 → ピンク
-                float r = 6 + 250 * std::pow(v, 1.6f), g = 10 + 245 * std::pow(v, 0.9f), bl = 28 + 227 * std::pow(v, 0.6f);
-                b.px[(size_t)Y * b.w + X] = ((int)std::min(255.f, r) << 16) | ((int)std::min(255.f, g) << 8) | (int)std::min(255.f, bl);
+                float u = tx[X];
+                float v0 = r0[xa[X]] + (r0[xb[X]] - r0[xa[X]]) * u;
+                float v1 = r1[xa[X]] + (r1[xb[X]] - r1[xa[X]]) * u;
+                out[X] = lut[(int)((v0 + (v1 - v0) * t) * 1023.f)];
             }
         }
     }

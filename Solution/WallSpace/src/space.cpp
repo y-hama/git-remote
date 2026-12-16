@@ -8,7 +8,7 @@ class Space : public Effect {
     Buffer b;
     Rng rng;
     float cx = 0, cy = 0, rs = 1, GM = 1, time = 0;
-    int scale = 2;
+    float scale = 1.f, unit = 1.f;  // unit: 画面の高さ 540px を 1 とした比
     struct Star { float x, y, br, ph; };
     struct P { float u, v, vu, vv, tint; };
     std::vector<Star> stars;
@@ -43,13 +43,15 @@ public:
     const Buffer& Pixels() const override { return b; }
 
     void Init(int w, int h) override {
-        b.Resize(std::max(64, w / scale), std::max(36, h / scale));
+        scale = PickScale(w, h);
+        b.Resize(std::max(64, (int)(w / scale)), std::max(36, (int)(h / scale)));
+        unit = b.h / 540.f;
         cx = b.w * 0.5f; cy = b.h * 0.5f;
         rs = std::min(b.w, b.h) * 0.065f;
         GM = 7.4f * rs * rs * rs;
-        stars.resize(500);
+        stars.resize(std::min(3000, std::max(500, b.w * b.h / 2000)));
         for (auto& s : stars) s = {rng.range(0, (float)b.w), rng.range(0, (float)b.h), rng.range(0.3f, 1.f), rng.range(0, 6.28f)};
-        ps.resize(3500);
+        ps.resize(std::min(12000, (int)(3500 * std::pow(std::max(0.5f, std::min(b.w, b.h) / 540.f), 1.5f))));
         for (auto& p : ps) Spawn(p, 1.8f, 7.f, rng.range(0.9f, 1.0f));
     }
 
@@ -57,8 +59,8 @@ public:
         float x = wx / scale - cx, y = wy / scale - cy;
         for (int i = 0; i < 40; i++) {  // クリック位置から塵を投げ込む
             P& p = ps[next++ % ps.size()];
-            float j = rng.range(-6, 6);
-            float u = x + j, v = (y + rng.range(-6, 6)) / kTilt;
+            float j = rng.range(-1.f, 1.f) * rs * 0.17f;
+            float u = x + j, v = (y + rng.range(-1.f, 1.f) * rs * 0.17f) / kTilt;
             float r = std::max(std::sqrt(u * u + v * v), rs * 2);
             float vc = std::sqrt(GM / r) * rng.range(0.55f, 0.8f);
             p = {u, v, -v / r * vc, u / r * vc, 1.f};
@@ -83,7 +85,7 @@ public:
         b.Fade(214);
         float k = (rs * 1.6f) * (rs * 1.6f);
         for (auto& s : stars) {  // 星はゆっくり流れ、ブラックホールの周りで歪む
-            float x = std::fmod(s.x + time * 1.5f, (float)b.w);
+            float x = std::fmod(s.x + time * 1.5f * unit, (float)b.w);
             float dx = x - cx, dy = s.y - cy, r2 = dx * dx + dy * dy;
             if (r2 < rs * rs) continue;
             float f = 1.f + k / r2;

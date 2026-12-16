@@ -18,10 +18,11 @@ struct Buffer {
     std::vector<uint32_t> px;
     void Resize(int W, int H) { w = W; h = H; px.assign((size_t)W * H, 0); }
     void Clear() { std::fill(px.begin(), px.end(), 0u); }
-    void Fade(int num) {  // 各チャンネルに num/256 を掛ける (残像用)
+    void Fade(int num) {  // 各チャンネルに num/256 を掛ける (残像用)。R,B と G を 2 組でまとめて計算
         for (auto& p : px) {
-            uint32_t r = ((p >> 16) & 255) * num >> 8, g = ((p >> 8) & 255) * num >> 8, b = (p & 255) * num >> 8;
-            p = (r << 16) | (g << 8) | b;
+            uint32_t rb = (((p & 0x00FF00FFu) * num) >> 8) & 0x00FF00FFu;
+            uint32_t g = (((p & 0x0000FF00u) * num) >> 8) & 0x0000FF00u;
+            p = rb | g;
         }
     }
     void Add(int x, int y, int r, int g, int b) {
@@ -32,6 +33,13 @@ struct Buffer {
         p = (R << 16) | (G << 8) | B;
     }
 };
+
+// 描画バッファの縮小率。通常は 1.0 (モニタの実解像度)。
+// 複数枚の 4K など巨大なデスクトップでメモリが膨らまないよう、総画素数に上限を設ける。
+inline float PickScale(int w, int h, float maxPixels = 4.2e6f) {
+    float px = (float)w * h;
+    return px <= maxPixels ? 1.f : std::sqrt(px / maxPixels);
+}
 
 struct Effect {
     virtual ~Effect() {}

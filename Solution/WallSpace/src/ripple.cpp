@@ -6,12 +6,12 @@ class Ripple : public Effect {
     Buffer b;
     struct R { float x, y, age; };
     std::vector<R> rs;
-    int scale = 3;
+    float scale = 1.f;
 public:
     const wchar_t* Name() const override { return L"ripple"; }
     const Buffer& Pixels() const override { return b; }
     int FrameMs() const override { return rs.empty() ? 200 : 33; }
-    void Init(int w, int h) override { b.Resize(std::max(64, w / scale), std::max(36, h / scale)); rs.clear(); }
+    void Init(int w, int h) override { scale = PickScale(w, h); b.Resize(std::max(64, (int)(w / scale)), std::max(36, (int)(h / scale))); rs.clear(); }
     void Click(float wx, float wy) override { if (rs.size() < 16) rs.push_back({wx / scale, wy / scale, 0}); }
     void Update(float dt) override {
         for (auto& r : rs) r.age += dt;
@@ -25,8 +25,9 @@ public:
             for (int i = 0; i < n; i++) {
                 float a = i * 6.2831853f / n;
                 int X = (int)(r.x + std::cos(a) * rad), Y = (int)(r.y + std::sin(a) * rad);
-                if ((unsigned)X < (unsigned)b.w && (unsigned)Y < (unsigned)b.h)
-                    b.px[(size_t)Y * b.w + X] = ((v / 3) << 16) | ((v * 2 / 3) << 8) | v;
+                for (int t = 0; t < 2; t++)  // 線の太さ 2px
+                    if ((unsigned)(X + t) < (unsigned)b.w && (unsigned)Y < (unsigned)b.h)
+                        b.px[(size_t)Y * b.w + X + t] = ((v / 3) << 16) | ((v * 2 / 3) << 8) | v;
             }
         }
     }
