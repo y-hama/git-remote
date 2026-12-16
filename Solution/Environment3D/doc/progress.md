@@ -4,6 +4,7 @@
 |---|---|
 | 2026-12-16 | プロジェクト作成 (Solution/Environment3D)。コードは取り下げ、doc/ と src/ のみ用意 |
 | 2026-12-16 | 要件定義を開始。`requirements.md` v0.1 作成 (要求整理と不足情報 Q-01〜Q-20) |
+| 2026-12-16 | `requirements.md` v0.2: フロント=TypeScript+React(WebView2)、描画=バックエンド、GPU=RTX 4070 SUPER、精度方針を確定 |
 
 ## 現在のフェーズ
 要件定義 (情報収集中)
