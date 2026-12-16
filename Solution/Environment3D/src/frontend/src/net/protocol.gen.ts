@@ -57,6 +57,11 @@ export interface ModuleInfo {
   displayName: string;
 }
 
+export interface RenderSetResolution {
+  width: number;
+  height: number;
+}
+
 export interface SeriesPoint {
   step: number;
   error: number;
@@ -92,6 +97,7 @@ export interface SimStatus {
   physicsStepsPerSecond: number;
   renderFps: number;
   faultMessage: string | null;
+  physicsFrameMs: number;
 }
 
 export type SimStatusKind = "empty" | "ready" | "running" | "paused" | "faulted" | "exporting" | "recomputing";
@@ -102,6 +108,7 @@ export interface SimStep {
 
 export interface ToServerMessages {
   "camera.set": CameraMessage;
+  "render.setResolution": RenderSetResolution;
   "session.hello": SessionHello;
   "sim.pause": Empty;
   "sim.play": Empty;

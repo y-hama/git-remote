@@ -44,5 +44,7 @@
   "error.operation": "操作エラー: {message}",
   "error.fault": "エラー: {message}",
   "scene.resolution": "解像度",
-  "scene.frame": "フレーム"
+  "scene.frame": "フレーム",
+  "resolution.auto": "自動",
+  "scene.autoReduced": "負荷が高いため描画解像度を {percent}% に下げています"
 }

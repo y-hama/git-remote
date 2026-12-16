@@ -52,7 +52,7 @@ public sealed record SimSetTimeScale(double Scale);
 
 [ProtocolMessage("sim.status", Direction.ToClient)]
 public sealed record SimStatus(SimStatusKind Status, long Step, double Time, double RequestedTimeScale, double EffectiveTimeScale,
-    bool TooHeavy, double PhysicsStepsPerSecond, double RenderFps, string? FaultMessage);
+    bool TooHeavy, double PhysicsStepsPerSecond, double RenderFps, string? FaultMessage, double PhysicsFrameMs = 0);
 
 // ---- カメラ (設計 02 §4) ----
 
@@ -60,6 +60,12 @@ public sealed record SimStatus(SimStatusKind Status, long Step, double Time, dou
 [ProtocolMessage("camera.set", Direction.ToServer)]
 [ProtocolMessage("camera.state", Direction.ToClient)]
 public sealed record CameraMessage(IReadOnlyList<double> Position, IReadOnlyList<double> Rotation, double FovYDeg, double PivotDistance);
+
+// ---- 描画設定 (設計 02 §5) ----
+
+/// <summary>描画解像度 (フロントが表示領域と倍率から決める)。</summary>
+[ProtocolMessage("render.setResolution", Direction.ToServer)]
+public sealed record RenderSetResolution(int Width, int Height);
 
 // ---- 通知 ----
 

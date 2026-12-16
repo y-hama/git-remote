@@ -6,6 +6,8 @@ import { useSimStore } from '../store/simStore';
 import { ImageLayer } from '../viewport/ImageLayer';
 import { CameraController } from '../viewport/CameraController';
 import { useActions } from '../actions';
+import { ResolutionController } from '../viewport/ResolutionController';
+import { useRenderStore } from '../store/renderStore';
 
 /** Scene ビュー: バックエンドの画像 (WebGL2) と左上の統計。カメラ操作は S02-T06 で追加する。 */
 export function SceneView() {
@@ -14,6 +16,10 @@ export function SceneView() {
   const controllerRef = useRef<CameraController | null>(null);
   const actions = useActions();
   const serverCamera = useSimStore((s) => s.serverCamera);
+  const resolutionRef = useRef<ResolutionController | null>(null);
+  const mode = useRenderStore((s) => s.mode);
+  const autoReducedTo = useRenderStore((s) => s.autoReducedTo);
+  const connection = useSimStore((s) => s.connection);
   const source = useFrameSource();
   const status = useSimStore((s) => s.status);
   const welcome = useSimStore((s) => s.welcome);
@@ -51,7 +57,10 @@ export function SceneView() {
         centerSample: [f.pixels[i], f.pixels[i + 1], f.pixels[i + 2]],
       });
     };
-    const off = source.subscribe((f) => layer.submit(f));
+    const off = source.subscribe((f) => {
+      layer.submit(f);
+      resolutionRef.current?.reportTiming(f.header.renderMs, useSimStore.getState().status?.physicsFrameMs ?? 0);
+    });
     return () => {
       off();
       layer.dispose();
@@ -75,6 +84,22 @@ export function SceneView() {
     if (serverCamera) controllerRef.current?.setFromServer(serverCamera);
   }, [serverCamera]);
 
+  // 描画解像度: 表示領域に追従 (接続し直したら送り直す)
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el || connection !== 'open' || typeof ResizeObserver === 'undefined') return;
+    const r = new ResolutionController(el, (w, h) => actions.setResolution(w, h));
+    r.onAutoChanged = (s) => useRenderStore.getState().setAutoReducedTo(s);
+    r.setMode(useRenderStore.getState().mode);
+    resolutionRef.current = r;
+    return () => {
+      r.dispose();
+      resolutionRef.current = null;
+    };
+  }, [actions, connection]);
+
+  useEffect(() => resolutionRef.current?.setMode(mode), [mode]);
+
   return (
     <div className="scene-view" data-testid="scene-view" ref={rootRef} tabIndex={0}>
       <canvas ref={canvasRef} className="image-layer" data-testid="image-layer" />
@@ -94,6 +119,11 @@ export function SceneView() {
         {welcome && (
           <div data-testid="device">
             {t('scene.device')}: {welcome.deviceKind} {welcome.deviceName}
+          </div>
+        )}
+        {mode === 'auto' && autoReducedTo !== null && (
+          <div className="warn" data-testid="auto-reduced">
+            {t('scene.autoReduced', { percent: Math.round(autoReducedTo * 100) })}
           </div>
         )}
         {glError && <div role="alert">{glError}</div>}

@@ -8,6 +8,9 @@ const hostDll = '../backend/Env3D.Host.Headless/bin/Release/net10.0/Env3D.Host.H
 
 export default defineConfig({
   testDir: 'tests/e2e',
+  // バックエンドは 1 つを共有し、描画解像度やカメラは全接続で共通なので、テストは 1 つずつ順に実行する
+  workers: 1,
+  fullyParallel: false,
   use: { baseURL: `http://127.0.0.1:${port}`, trace: 'off', launchOptions: executablePath ? { executablePath } : {} },
   webServer: {
     command: `npx vite build --logLevel warn && dotnet ${hostDll} --port ${port} --www dist --device cpu`,

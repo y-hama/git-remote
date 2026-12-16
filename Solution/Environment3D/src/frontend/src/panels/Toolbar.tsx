@@ -1,6 +1,8 @@
 import { useActions } from '../actions';
 import { t } from '../i18n';
 import { useSimStore } from '../store/simStore';
+import { useRenderStore } from '../store/renderStore';
+import { RESOLUTION_MODES, type ResolutionMode } from '../viewport/resolution';
 
 const TIME_SCALES = [0.01, 0.1, 0.25, 0.5, 1, 2, 5, 10, 100];
 
@@ -12,6 +14,8 @@ export function Toolbar({ onResetLayout }: { onResetLayout: () => void }) {
   const s = status?.status;
   const open = conn === 'open';
   const canRun = open && (s === 'ready' || s === 'paused');
+  const mode = useRenderStore((s) => s.mode);
+  const setMode = useRenderStore((s) => s.setMode);
   const reduced = status ? status.effectiveTimeScale < status.requestedTimeScale : false;
 
   return (
@@ -79,8 +83,16 @@ export function Toolbar({ onResetLayout }: { onResetLayout: () => void }) {
       {status?.tooHeavy && <strong className="warn">{t('toolbar.tooHeavy')}</strong>}
       <label>
         {t('toolbar.resolution')}{' '}
-        <select aria-label={t('toolbar.resolution')} disabled>
-          <option>自動</option>
+        <select
+          aria-label={t('toolbar.resolution')}
+          value={String(mode)}
+          onChange={(e) => setMode((e.target.value === 'auto' ? 'auto' : Number(e.target.value)) as ResolutionMode)}
+        >
+          {RESOLUTION_MODES.map((m) => (
+            <option key={String(m)} value={String(m)}>
+              {m === 'auto' ? t('resolution.auto') : `${m * 100}%`}
+            </option>
+          ))}
         </select>
       </label>
       <button disabled title={t('panel.comingSoon', { stage: 'S04' })}>

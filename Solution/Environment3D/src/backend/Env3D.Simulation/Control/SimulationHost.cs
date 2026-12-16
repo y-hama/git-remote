@@ -47,6 +47,8 @@ public sealed class SimulationHost : IDisposable
     public ForceAccumulator Accumulated { get; } = new();
     public IntegrationOwnership Ownership { get; } = new();
     public TimeScaleController TimeScale { get; } = new();
+    /// <summary>直前のフレームで物理にかかった実時間 (秒)。描画の解像度の自動調整に使う。</summary>
+    public double LastFrameCost { get; private set; }
     public ICommandRecorder? Recorder { get; set; }
 
     /// <summary>このステップ数ごとに監視を行う (S01-T06 で使う)。</summary>
@@ -191,6 +193,7 @@ public sealed class SimulationHost : IDisposable
         lock (_gate)
         {
             if (Status == SimStatus.Running) SetStatus(SimStatus.Paused);
+            LastFrameCost = 0;
         }
     }
 
@@ -254,7 +257,8 @@ public sealed class SimulationHost : IDisposable
                 steps++;
                 if (_clock() > deadline) { _simTimeTarget = _state.Time; break; }
             }
-            TimeScale.Report(_clock() - start, wallDt);
+            LastFrameCost = _clock() - start;
+            TimeScale.Report(LastFrameCost, wallDt);
             Published?.Invoke(this);
             return steps;
         }

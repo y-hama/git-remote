@@ -10,6 +10,7 @@ export interface Actions {
   reset(): void;
   setTimeScale(scale: number): void;
   setCamera(c: CameraMessage): void;
+  setResolution(width: number, height: number): void;
 }
 
 export function connectionActions(conn: Connection): Actions {
@@ -20,9 +21,10 @@ export function connectionActions(conn: Connection): Actions {
     reset: () => conn.send('sim.reset', {}),
     setTimeScale: (scale) => conn.send('sim.setTimeScale', { scale }),
     setCamera: (c) => conn.send('camera.set', c),
+    setResolution: (width, height) => conn.send('render.setResolution', { width, height }),
   };
 }
 
-const noop: Actions = { play() {}, pause() {}, step() {}, reset() {}, setTimeScale() {}, setCamera() {} };
+const noop: Actions = { play() {}, pause() {}, step() {}, reset() {}, setTimeScale() {}, setCamera() {}, setResolution() {} };
 export const ActionsContext = createContext<Actions>(noop);
 export const useActions = () => useContext(ActionsContext);

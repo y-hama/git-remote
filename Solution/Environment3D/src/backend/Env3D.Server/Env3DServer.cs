@@ -156,6 +156,14 @@ public sealed class Env3DServer : IAsyncDisposable
                     _render.SetCamera(CameraState.FromPose(new Vec3d(cm.Position[0], cm.Position[1], cm.Position[2]),
                         new Quatd(cm.Rotation[0], cm.Rotation[1], cm.Rotation[2], cm.Rotation[3]), cm.FovYDeg, cm.PivotDistance));
                     return;   // 高頻度なので ack は返さない
+                case "render.setResolution":
+                    if (_render is null) return;
+                    var rs = env.PayloadAsRecord<RenderSetResolution>();
+                    // 上限は FullHD の画素数 (設計 02 §5)。少し余裕を見て 4K 相当までは受け付けない
+                    if (rs.Width < 8 || rs.Height < 8 || (long)rs.Width * rs.Height > 1920L * 1080 + 8 * 4096)
+                        throw new ArgumentException($"解像度 {rs.Width}×{rs.Height} は範囲外です");
+                    _render.SetResolution(rs.Width, rs.Height);
+                    return;
                 case "sim.play": _host.Play(); break;
                 case "sim.pause": _host.Pause(); break;
                 case "sim.step": _host.StepFrames(Math.Max(1, env.PayloadAsRecord<SimStep>().Count)); break;
@@ -180,7 +188,7 @@ public sealed class Env3DServer : IAsyncDisposable
     private Protocol.SimStatus BuildStatus(double stepsPerSecond) => new(
         (SimStatusKind)(int)_host.Status, _host.Step.Value, _host.Time,
         _host.TimeScale.Requested, _host.TimeScale.Effective, _host.TimeScale.IsTooHeavy,
-        stepsPerSecond, _render?.Fps ?? 0, _host.FaultMessage);
+        stepsPerSecond, _render?.Fps ?? 0, _host.FaultMessage, _host.Status == Simulation.Control.SimStatus.Running ? _host.LastFrameCost * 1000 : 0);
 
     private async Task StatusLoopAsync(CancellationToken ct)
     {
