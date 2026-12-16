@@ -10,6 +10,14 @@ public sealed record CameraState(Vec3d Position, Quatd Rotation, double FovYDeg,
     public Vec3d Up => Rotation.Rotate(new Vec3d(0, 1, 0));
     public Vec3d Right => Rotation.Rotate(new Vec3d(1, 0, 0));
 
+    /// <summary>画面上の点 (u, v は 0〜1、左上が原点) を通る光線の方向 (正規化済み、倍精度)。描画器の画素中心と同じ式。</summary>
+    public Vec3d RayDirection(double u, double v, double aspect)
+    {
+        double tan = Math.Tan(FovYDeg * Math.PI / 360);
+        double sx = (u * 2 - 1) * tan * aspect, sy = (1 - v * 2) * tan;
+        return (Forward + Right * sx + Up * sy).Normalized();
+    }
+
     public static CameraState Default => LookAt(new Vec3d(0, 2, 8), Vec3d.Zero, 50);
 
     /// <summary>注視点までの距離から近・遠クリップを自動で決める (原子から天体までの大きさに対応)。</summary>

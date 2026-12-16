@@ -162,3 +162,14 @@ public sealed record SceneEditRequest(IReadOnlyList<SceneEditOp> Ops, string? La
 [ProtocolMessage("scene.state", Direction.ToClient)]
 public sealed record SceneState(JsonElement Scene, long Version, bool CanUndo, bool CanRedo, string? UndoLabel, string? RedoLabel, bool Dirty,
     IReadOnlyList<long> Created);
+
+/// <summary>
+/// 画面の点で物体を選ぶ。u, v は 0〜1 (左上が原点)。カメラはフロントが表示に使っているものをそのまま送る (描画との食い違いを避ける)。
+/// </summary>
+[ProtocolMessage("scene.pick", Direction.ToServer)]
+public sealed record ScenePick(IReadOnlyList<double> Position, IReadOnlyList<double> Rotation, double FovYDeg, double Aspect, double U, double V,
+    bool Additive = false);
+
+/// <summary>scene.pick の答え (同じ id)。Entity が null なら何にも当たっていない。</summary>
+[ProtocolMessage("scene.picked", Direction.ToClient)]
+public sealed record ScenePicked(long? Entity, IReadOnlyList<double>? Point, bool Additive);

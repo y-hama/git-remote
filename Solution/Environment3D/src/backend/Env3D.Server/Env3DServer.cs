@@ -197,6 +197,20 @@ public sealed class Env3DServer : IAsyncDisposable
                 case "sim.step": _host.StepFrames(Math.Max(1, env.PayloadAsRecord<SimStep>().Count)); break;
                 case "sim.reset": _host.Reset(); break;
                 case "sim.setTimeScale": _host.TimeScale.Requested = env.PayloadAsRecord<SimSetTimeScale>().Scale; break;
+                case "scene.pick":
+                {
+                    var pk = env.PayloadAsRecord<ScenePick>();
+                    if (pk.Position.Count != 3 || pk.Rotation.Count != 4 || !(pk.FovYDeg > 0 && pk.FovYDeg < 180) || !(pk.Aspect > 0)
+                        || pk.Position.Concat(pk.Rotation).Append(pk.U).Append(pk.V).Any(v => !double.IsFinite(v)))
+                        throw new ArgumentException("選択の値が不正です");
+                    var cam = CameraState.FromPose(new Vec3d(pk.Position[0], pk.Position[1], pk.Position[2]),
+                        new Quatd(pk.Rotation[0], pk.Rotation[1], pk.Rotation[2], pk.Rotation[3]).Normalized(), pk.FovYDeg, 1);
+                    var hit = Editor().Pick(new Geometry.Shapes.Ray(cam.Position, cam.RayDirection(pk.U, pk.V, pk.Aspect)));
+                    await s.SendTextAsync(ProtocolJson.Serialize("scene.picked", hit is { } h
+                        ? new ScenePicked(h.Entity.Value, [h.Point.X, h.Point.Y, h.Point.Z], pk.Additive)
+                        : new ScenePicked(null, null, pk.Additive), env.Id));
+                    return;
+                }
                 case "scene.edit": Editor().ApplyRequest(env.PayloadAsRecord<SceneEditRequest>()); break;
                 case "scene.undo": Editor().Undo(); break;
                 case "scene.redo": Editor().Redo(); break;

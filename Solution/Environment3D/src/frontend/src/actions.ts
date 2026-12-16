@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react';
 import { t } from './i18n';
 import type { Connection } from './net/connection';
 import { useSimStore } from './store/simStore';
-import type { CameraMessage, SceneEditOp } from './net/protocol.gen';
+import type { CameraMessage, SceneEditOp, ScenePick } from './net/protocol.gen';
 
 /** パネルからの操作。パネルは WebSocket を直接呼ばずにこれを使う (テストで差し替える)。 */
 export interface Actions {
@@ -17,6 +17,8 @@ export interface Actions {
   edit(ops: SceneEditOp[], label?: string): void;
   undo(): void;
   redo(): void;
+  /** 画面の点で物体を選ぶ (答えは scene.picked)。 */
+  pick(p: ScenePick): void;
 }
 
 /**
@@ -45,12 +47,13 @@ export function connectionActions(conn: Connection): Actions {
     redo: () => {
       if (confirmEditIfPaused()) conn.send('scene.redo', {});
     },
+    pick: (p) => conn.send('scene.pick', p),
   };
 }
 
 const noop: Actions = {
   play() {}, pause() {}, step() {}, reset() {}, setTimeScale() {}, setCamera() {}, setResolution() {},
-  edit() {}, undo() {}, redo() {},
+  edit() {}, undo() {}, redo() {}, pick() {},
 };
 export const ActionsContext = createContext<Actions>(noop);
 export const useActions = () => useContext(ActionsContext);

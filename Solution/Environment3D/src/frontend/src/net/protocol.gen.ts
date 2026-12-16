@@ -109,6 +109,22 @@ export interface SceneEditRequest {
   label?: string | null;
 }
 
+export interface ScenePick {
+  position: number[];
+  rotation: number[];
+  fovYDeg: number;
+  aspect: number;
+  u: number;
+  v: number;
+  additive: boolean;
+}
+
+export interface ScenePicked {
+  entity: number | null;
+  point: number[] | null;
+  additive: boolean;
+}
+
 export interface SceneState {
   scene: unknown;
   version: number;
@@ -169,6 +185,7 @@ export interface ToServerMessages {
   "frame.done": FrameDone;
   "render.setResolution": RenderSetResolution;
   "scene.edit": SceneEditRequest;
+  "scene.pick": ScenePick;
   "scene.redo": Empty;
   "scene.undo": Empty;
   "session.hello": SessionHello;
@@ -187,6 +204,7 @@ export interface ToClientMessages {
   "diag.series": DiagSeries;
   "error": ErrorMessage;
   "frame.ready": FrameReady;
+  "scene.picked": ScenePicked;
   "scene.state": SceneState;
   "session.welcome": SessionWelcome;
   "sim.status": SimStatus;

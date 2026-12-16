@@ -2,6 +2,8 @@ using System.Text.Json;
 using Env3D.Core.Ids;
 using Env3D.Core.Mathematics;
 using Env3D.Core.Scene;
+using Env3D.Geometry.Mesh;
+using Env3D.Geometry.Shapes;
 using Env3D.Protocol;
 using Env3D.Simulation.Control;
 
@@ -90,6 +92,36 @@ public sealed class SceneEditor
             Version++;
         }
         Changed?.Invoke(this);
+    }
+
+    private (long Version, List<ShapeInstance> Items)? _pickCache;
+
+    /// <summary>
+    /// 光線に最初に当たるエンティティ (倍精度、同じ距離なら ID の小さい方)。非表示のものと形状を作れないものは除く。
+    /// 形状の一覧はシーンの版ごとに作り直す。
+    /// </summary>
+    public (EntityId Entity, Vec3d Point)? Pick(Ray ray)
+    {
+        List<ShapeInstance> items;
+        lock (_gate)
+        {
+            if (_pickCache is not { } c || c.Version != Version)
+            {
+                var lib = new MeshLibrary(SceneDirectory ?? Environment.CurrentDirectory);
+                var list = new List<ShapeInstance>();
+                foreach (var e in _scene.Entities)
+                {
+                    var shape = e.GetComponent<ShapeComponent>(CommonComponents.Shape);
+                    if (shape is null || !SceneGraph.IsVisible(_scene, e)) continue;
+                    try { list.Add(new ShapeInstance(e.Id, ShapeFactory.Create(shape, lib), SceneGraph.WorldTransform(_scene, e))); }
+                    catch (Exception ex) when (ex is ArgumentException or IOException or FormatException or InvalidDataException or InvalidOperationException) { }
+                }
+                _pickCache = c = (Version, list);
+            }
+            items = c.Items;
+        }
+        if (RayQuery.Closest(items, ray) is not { } hit) return null;
+        return (hit.Instance.Entity, ray.Origin + ray.Direction * hit.Hit.T);
     }
 
     public SceneState State()

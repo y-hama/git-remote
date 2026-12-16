@@ -29,6 +29,8 @@ export interface SceneStore {
   selection: number[];
   setState: (s: SceneState) => void;
   select: (ids: number[]) => void;
+  /** 選択の結果 (Ctrl なら追加/解除、何もない所なら解除)。 */
+  applyPick: (entity: number | null, additive: boolean) => void;
 }
 
 export const useSceneStore = create<SceneStore>((set, get) => ({
@@ -57,4 +59,10 @@ export const useSceneStore = create<SceneStore>((set, get) => ({
     });
   },
   select: (selection) => set({ selection }),
+  applyPick: (entity, additive) => {
+    const cur = get().selection;
+    if (entity === null) set({ selection: additive ? cur : [] });
+    else if (!additive) set({ selection: [entity] });
+    else set({ selection: cur.includes(entity) ? cur.filter((x) => x !== entity) : [...cur, entity] });
+  },
 }));

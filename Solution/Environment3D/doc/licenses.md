@@ -13,6 +13,7 @@ S01-T01 時点。依存を追加したらこの表に追記する。
 | zustand | 状態管理 | MIT |
 | dockview-react (dockview) | パネルのドッキング | MIT |
 | uPlot | 監視量のグラフ | MIT |
+| three.js (three) | 選択の輪郭・ギズモの描画 | MIT |
 | Vite, @vitejs/plugin-react | フロントのビルド | MIT |
 | TypeScript | 型チェック | Apache 2.0 |
 | Vitest, jsdom, @testing-library/react | フロントのテスト | MIT |

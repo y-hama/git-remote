@@ -51,3 +51,7 @@ body { background: var(--bg); color: var(--fg); font: 13px system-ui, 'Segoe UI'
 .approx-table th, .approx-table td { text-align: left; padding: 2px 8px; border-bottom: 1px solid var(--border); }
 .toolbar input.timescale { width: 64px; background: var(--bg-input); color: var(--fg); border: 1px solid var(--border); border-radius: 3px; padding: 2px 4px; }
 .toolbar input.timescale.reduced { color: var(--sev-warning); }
+.overlay-layer { z-index: 1; }
+.gizmo-tools { position: absolute; right: 8px; top: 6px; z-index: 3; display: flex; gap: 2px; }
+.gizmo-tools button { font-size: 12px; padding: 2px 6px; }
+.gizmo-tools button[aria-pressed='true'] { background: var(--accent, #3a6ea5); color: #fff; }
