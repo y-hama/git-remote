@@ -49,11 +49,14 @@ public sealed class Env3DServer : IAsyncDisposable
     private long _stepsCounted;
 
     private readonly RenderLoop? _render;
+    private string _lastApproximations = "";
+    private readonly ApproximationRegistry? _approximations;
     private IFrameSink? _wsSink;
 
-    public Env3DServer(SimulationHost host, DiagnosticsHub hub, InvariantMonitor? monitor, ServerOptions options, RenderLoop? render = null)
+    public Env3DServer(SimulationHost host, DiagnosticsHub hub, InvariantMonitor? monitor, ServerOptions options, RenderLoop? render = null,
+        ApproximationRegistry? approximations = null)
     {
-        _host = host; _hub = hub; _monitor = monitor; _options = options; _render = render;
+        _host = host; _hub = hub; _monitor = monitor; _options = options; _render = render; _approximations = approximations;
         _hub.Raised += OnDiag;
         _host.AfterStep += _ => Interlocked.Increment(ref _stepsCounted);
     }
@@ -101,6 +104,7 @@ public sealed class Env3DServer : IAsyncDisposable
             await session.SendTextAsync(ProtocolJson.Serialize("sim.status", BuildStatus(0)));
             _render?.Invalidate();   // 新しい接続にも最新の画像を送る
             if (_render is not null) await session.SendTextAsync(ProtocolJson.Serialize("camera.state", ToMessage(_render.Camera)));
+            if (_approximations is not null) await session.SendTextAsync(ApproximationsMessage());
             var buf = new byte[64 * 1024];
             var sb = new MemoryStream();
             while (ws.State == WebSocketState.Open && !ct.IsCancellationRequested)
@@ -182,6 +186,11 @@ public sealed class Env3DServer : IAsyncDisposable
         }
     }
 
+    // 近似の一覧はコンパイル時に作り直されるので、シミュレーションのロック内で読む
+    private string ApproximationsMessage() => ProtocolJson.Serialize("diag.approximations", new DiagApproximations(
+        _host.WithLock(_ => _approximations!.Active.ToList()).Select(e => new ApproximationInfo(e.Descriptor.Key, e.Owner, e.Descriptor.DisplayName, e.Descriptor.Description,
+            e.Descriptor.ValidityText, e.LastResult.InRange, e.LastResult.Reason)).ToList()));
+
     private static CameraMessage ToMessage(CameraState c) => new(
         [c.Position.X, c.Position.Y, c.Position.Z], [c.Rotation.X, c.Rotation.Y, c.Rotation.Z, c.Rotation.W], c.FovYDeg, c.PivotDistance);
 
@@ -211,7 +220,13 @@ public sealed class Env3DServer : IAsyncDisposable
                     lastSeries = now;
                     var series = _monitor.Tracks.Select(t => new InvariantSeries(t.Invariant.Key, t.Invariant.DisplayName,
                         t.Baseline, t.LastValue, t.MaxError, t.History.Select(p => new SeriesPoint(p.Step, p.Error)).ToList())).ToList();
-                    if (series.Count > 0) await BroadcastAsync(ProtocolJson.Serialize("diag.series", new DiagSeries(series)));
+                    if (series.Count > 0)
+                        await BroadcastAsync(ProtocolJson.Serialize("diag.series", new DiagSeries(series, _monitor.NoticeThreshold, _monitor.WarningThreshold)));
+                }
+                if (_approximations is not null)
+                {
+                    var msg = ApproximationsMessage();
+                    if (msg != _lastApproximations) { _lastApproximations = msg; await BroadcastAsync(msg); }
                 }
             }
         }

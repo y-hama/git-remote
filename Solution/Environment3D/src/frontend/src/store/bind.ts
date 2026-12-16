@@ -14,7 +14,8 @@ export function bindConnection(conn: Connection): () => void {
     conn.on('error', (e) => sim.setError(e.message)),
     conn.on('ack', () => sim.setError(null)),
     conn.on('diag.event', (d) => diag.addEvent(d)),
-    conn.on('diag.series', (s) => diag.setSeries(s.series)),
+    conn.on('diag.series', (s) => diag.setSeries(s.series, s.noticeThreshold, s.warningThreshold)),
+    conn.on('diag.approximations', (a) => diag.setApproximations(a.items)),
   ];
   return () => offs.forEach((o) => o());
 }

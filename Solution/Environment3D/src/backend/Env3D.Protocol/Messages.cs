@@ -77,7 +77,13 @@ public sealed record SeriesPoint(long Step, double Error);
 public sealed record InvariantSeries(string Key, string DisplayName, double Baseline, double LastValue, double MaxError, IReadOnlyList<SeriesPoint> Points);
 
 [ProtocolMessage("diag.series", Direction.ToClient)]
-public sealed record DiagSeries(IReadOnlyList<InvariantSeries> Series);
+public sealed record DiagSeries(IReadOnlyList<InvariantSeries> Series, double NoticeThreshold = 1e-6, double WarningThreshold = 1e-3);
+
+public sealed record ApproximationInfo(string Key, string Owner, string DisplayName, string Description, string ValidityText, bool InRange, string? Reason);
+
+/// <summary>使用中の近似の一覧 (設計 02 §8)。変わったときと接続時に送る。</summary>
+[ProtocolMessage("diag.approximations", Direction.ToClient)]
+public sealed record DiagApproximations(IReadOnlyList<ApproximationInfo> Items);
 
 // ---- 応答 ----
 

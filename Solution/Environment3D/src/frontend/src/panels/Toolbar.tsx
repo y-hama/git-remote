@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { useActions } from '../actions';
 import { t } from '../i18n';
 import { useSimStore } from '../store/simStore';
@@ -64,21 +65,15 @@ export function Toolbar({ onResetLayout }: { onResetLayout: () => void }) {
         ⟲
       </button>
       <span className="sep" />
-      <label>
+      <label title={t('toolbar.timeScaleCustom')}>
         {t('toolbar.timeScale')}{' '}
-        <select
-          aria-label={t('toolbar.timeScale')}
-          className={reduced ? 'reduced' : undefined}
+        <TimeScaleInput
           value={status?.requestedTimeScale ?? 1}
+          effective={status?.effectiveTimeScale}
+          reduced={reduced}
           disabled={!open}
-          onChange={(e) => actions.setTimeScale(Number(e.target.value))}
-        >
-          {TIME_SCALES.map((v) => (
-            <option key={v} value={v}>
-              {v}x
-            </option>
-          ))}
-        </select>
+          onCommit={actions.setTimeScale}
+        />
       </label>
       {status?.tooHeavy && <strong className="warn">{t('toolbar.tooHeavy')}</strong>}
       <label>
@@ -103,5 +98,42 @@ export function Toolbar({ onResetLayout }: { onResetLayout: () => void }) {
         {t('connection.label')}: <span data-testid="connection">{t(`connection.${conn}`)}</span>
       </span>
     </header>
+  );
+}
+
+/** 時間倍率の入力 (選択肢 + 自由入力)。Enter かフォーカスを外したときに確定し、0.01〜100 に制限する。 */
+function TimeScaleInput(props: { value: number; effective?: number; reduced: boolean; disabled: boolean; onCommit: (v: number) => void }) {
+  const [text, setText] = useState(String(props.value));
+  useEffect(() => setText(String(props.value)), [props.value]);
+  const commit = () => {
+    const v = Number(text);
+    if (!Number.isFinite(v) || v <= 0) {
+      setText(String(props.value));
+      return;
+    }
+    const clamped = Math.min(100, Math.max(0.01, v));
+    setText(String(clamped));
+    if (clamped !== props.value) props.onCommit(clamped);
+  };
+  return (
+    <>
+      <input
+        aria-label={t('toolbar.timeScale')}
+        className={`timescale${props.reduced ? ' reduced' : ''}`}
+        list="timescale-options"
+        value={text}
+        disabled={props.disabled}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === 'Enter' && commit()}
+      />
+      x
+      {props.reduced && props.effective !== undefined && <span className="warn"> ({props.effective.toFixed(2)}x)</span>}
+      <datalist id="timescale-options">
+        {TIME_SCALES.map((v) => (
+          <option key={v} value={v} />
+        ))}
+      </datalist>
+    </>
   );
 }

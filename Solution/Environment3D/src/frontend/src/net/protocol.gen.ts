@@ -14,11 +14,25 @@ export interface Ack {
   requestType: string;
 }
 
+export interface ApproximationInfo {
+  key: string;
+  owner: string;
+  displayName: string;
+  description: string;
+  validityText: string;
+  inRange: boolean;
+  reason: string | null;
+}
+
 export interface CameraMessage {
   position: number[];
   rotation: number[];
   fovYDeg: number;
   pivotDistance: number;
+}
+
+export interface DiagApproximations {
+  items: ApproximationInfo[];
 }
 
 export interface DiagEvent {
@@ -31,6 +45,8 @@ export interface DiagEvent {
 
 export interface DiagSeries {
   series: InvariantSeries[];
+  noticeThreshold: number;
+  warningThreshold: number;
 }
 
 export interface Empty {
@@ -120,6 +136,7 @@ export interface ToServerMessages {
 export interface ToClientMessages {
   "ack": Ack;
   "camera.state": CameraMessage;
+  "diag.approximations": DiagApproximations;
   "diag.event": DiagEvent;
   "diag.series": DiagSeries;
   "error": ErrorMessage;

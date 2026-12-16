@@ -46,5 +46,14 @@
   "scene.resolution": "解像度",
   "scene.frame": "フレーム",
   "resolution.auto": "自動",
-  "scene.autoReduced": "負荷が高いため描画解像度を {percent}% に下げています"
+  "scene.autoReduced": "負荷が高いため描画解像度を {percent}% に下げています",
+  "graphs.step": "ステップ",
+  "graphs.relError": "相対誤差",
+  "approximations.name": "近似",
+  "approximations.owner": "登録元",
+  "approximations.validity": "適用範囲",
+  "approximations.state": "判定",
+  "approximations.inRange": "範囲内",
+  "approximations.outOfRange": "範囲外: {reason}",
+  "toolbar.timeScaleCustom": "0.01〜100 の値を入力して Enter"
 }
