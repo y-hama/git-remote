@@ -8,7 +8,7 @@
 | 工程 | 名称 | 設計書 | 状態 | タスク数 |
 |---|---|---|---|---|
 | S01 | 基盤 | `design/01_foundation.md` | 進行中 | 10 |
-| S02 | シミュレーション空間の表示 | `design/02_viewport.md` | 未着手 | 9 |
+| S02 | シミュレーション空間の表示 | `design/02_viewport.md` | 進行中 | 9 |
 | S03 | 剛体の配置 | `design/03_rigid_placement.md` | 未着手 | 7 |
 | S04 | 光源の配置とレイトレーシング | `design/04_lighting_raytracing.md` | 未着手 | 8 |
 | S05 | 剛体を物体に拡張 | `design/05_deformable.md` | 未着手 | 9 |
@@ -36,7 +36,7 @@
 ## S02 シミュレーション空間の表示
 | ID | タスク | 状態 | 確認 | 完了日 | 記録 |
 |---|---|---|---|---|---|
-| S02-T01 | ホストアプリと配布 | 未着手 | 要 | | |
+| S02-T01 | ホストアプリと配布 | 確認待ち | 要 |  | Windowsホスト(WinForms+WebView2)・共通組み立てAppComposition・publish.bat/run.batを実装。Linuxではビルドと配布物の生成まで確認。Windowsでの確認を依頼 (verification/S02-T01.md) |
 | S02-T02 | 共有メモリ転送路 | 未着手 | 要 | | |
 | S02-T03 | フロントのレイアウトと i18n | 未着手 |  | | |
 | S02-T04 | 画像表示 (WebGL2) | 未着手 |  | | |

@@ -1,0 +1,105 @@
+using Env3D.Compute;
+using Env3D.Core.Scene;
+using Env3D.Simulation.Control;
+using Env3D.Simulation.Diagnostics;
+using Env3D.Simulation.Modules;
+using Env3D.Simulation.Persistence;
+
+namespace Env3D.Server;
+
+/// <summary>起動時の設定 (コマンドライン引数から作る)。</summary>
+public sealed class AppOptions
+{
+    public int Port { get; set; } = 5170;
+    public string? WebRoot { get; set; }
+    public DevicePreference Device { get; set; } = DevicePreference.Auto;
+    public bool Dev { get; set; }
+
+    /// <summary>--port N / --www パス / --device 種類 / --dev を読む。</summary>
+    public static AppOptions Parse(string[] args, int defaultPort)
+    {
+        var o = new AppOptions { Port = defaultPort };
+        for (int i = 0; i < args.Length; i++)
+        {
+            switch (args[i])
+            {
+                case "--port": o.Port = int.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture); break;
+                case "--www": o.WebRoot = args[++i]; break;
+                case "--device": o.Device = ComputeDevice.ParsePreference(args[++i]); break;
+                case "--dev": o.Dev = true; break;
+            }
+        }
+        return o;
+    }
+}
+
+/// <summary>
+/// アプリ全体の組み立て (デバイス・シミュレーション・監視・操作履歴・サーバ)。
+/// ヘッドレスホストと Windows ホストで共通に使う。破棄はシミュレーション → サーバ → デバイスの順。
+/// </summary>
+public sealed class AppComposition : IAsyncDisposable
+{
+    private AppComposition(ComputeDevice device, SimulationHost host, DiagnosticsHub hub, InvariantMonitor monitor,
+        ApproximationRegistry approximations, RunLog runLog, Env3DServer server, string? webRoot)
+    {
+        Device = device; Host = host; Diagnostics = hub; Monitor = monitor; Approximations = approximations;
+        RunLog = runLog; Server = server; WebRoot = webRoot;
+    }
+
+    public ComputeDevice Device { get; }
+    public SimulationHost Host { get; }
+    public DiagnosticsHub Diagnostics { get; }
+    public InvariantMonitor Monitor { get; }
+    public ApproximationRegistry Approximations { get; }
+    public RunLog RunLog { get; }
+    public Env3DServer Server { get; }
+    public string? WebRoot { get; }
+    public Uri Url => new($"http://127.0.0.1:{Server.Port}/");
+
+    public static async Task<AppComposition> StartAsync(AppOptions options, IEnumerable<IPhysicsModule> modules)
+    {
+        var webRoot = options.WebRoot ?? FindWebRoot();
+        var device = ComputeDevice.Create(options.Device);
+        var host = new SimulationHost(modules, device);
+        var hub = new DiagnosticsHub();
+        var monitor = new InvariantMonitor(host, hub);
+        var apx = new ApproximationRegistry(host, hub);
+        var log = new RunLog(host);
+        host.Load(new SceneDocument());
+        var server = new Env3DServer(host, hub, monitor, new ServerOptions { Port = options.Port, WebRoot = webRoot });
+        try
+        {
+            await server.StartAsync();
+        }
+        catch
+        {
+            await server.DisposeAsync();
+            host.Dispose();
+            device.Dispose();
+            throw;
+        }
+        return new AppComposition(device, host, hub, monitor, apx, log, server, webRoot);
+    }
+
+    /// <summary>実行ファイルの隣の wwwroot、なければ上位フォルダの src/frontend/dist を探す。</summary>
+    public static string? FindWebRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        var near = Path.Combine(dir.FullName, "wwwroot");
+        if (Directory.Exists(near)) return near;
+        for (; dir is not null; dir = dir.Parent)
+        {
+            var p = Path.Combine(dir.FullName, "src", "frontend", "dist");
+            if (Directory.Exists(p)) return p;
+        }
+        return null;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Host.Pause();
+        await Server.DisposeAsync();
+        Host.Dispose();
+        Device.Dispose();
+    }
+}
