@@ -14,6 +14,18 @@ public static class SceneGraph
         (parent.Rotation * child.Rotation).Normalized(),
         new Vec3d(parent.Scale.X * child.Scale.X, parent.Scale.Y * child.Scale.Y, parent.Scale.Z * child.Scale.Z));
 
+    /// <summary>Compose(parent, x) = world となる x (親の逆変換)。拡大は成分ごとの比。</summary>
+    public static Transform Relative(Transform parent, Transform world)
+    {
+        var inv = parent.Rotation.Conjugate;
+        var d = inv.Rotate(world.Position - parent.Position);
+        var s = parent.Scale;
+        return new Transform(
+            new Vec3d(d.X / s.X, d.Y / s.Y, d.Z / s.Z),
+            (inv * world.Rotation).Normalized(),
+            new Vec3d(world.Scale.X / s.X, world.Scale.Y / s.Y, world.Scale.Z / s.Z));
+    }
+
     /// <summary>世界座標での配置。親の連鎖をたどる (循環していれば例外)。</summary>
     public static Transform WorldTransform(SceneDocument scene, EntityDocument e)
     {

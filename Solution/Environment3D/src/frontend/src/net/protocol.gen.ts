@@ -89,6 +89,37 @@ export interface RenderSetResolution {
   height: number;
 }
 
+export interface SceneEditOp {
+  op: string;
+  entity?: number;
+  parent?: number | null;
+  name?: string | null;
+  visible?: boolean | null;
+  position?: number[] | null;
+  rotation?: number[] | null;
+  scale?: number[] | null;
+  component?: string | null;
+  value?: unknown | null;
+  index?: number | null;
+  keepWorld?: boolean;
+}
+
+export interface SceneEditRequest {
+  ops: SceneEditOp[];
+  label?: string | null;
+}
+
+export interface SceneState {
+  scene: unknown;
+  version: number;
+  canUndo: boolean;
+  canRedo: boolean;
+  undoLabel: string | null;
+  redoLabel: string | null;
+  dirty: boolean;
+  created: number[];
+}
+
 export interface SeriesPoint {
   step: number;
   error: number;
@@ -137,6 +168,9 @@ export interface ToServerMessages {
   "camera.set": CameraMessage;
   "frame.done": FrameDone;
   "render.setResolution": RenderSetResolution;
+  "scene.edit": SceneEditRequest;
+  "scene.redo": Empty;
+  "scene.undo": Empty;
   "session.hello": SessionHello;
   "sim.pause": Empty;
   "sim.play": Empty;
@@ -153,6 +187,7 @@ export interface ToClientMessages {
   "diag.series": DiagSeries;
   "error": ErrorMessage;
   "frame.ready": FrameReady;
+  "scene.state": SceneState;
   "session.welcome": SessionWelcome;
   "sim.status": SimStatus;
 }

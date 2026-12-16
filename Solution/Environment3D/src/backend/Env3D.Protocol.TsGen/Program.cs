@@ -72,11 +72,16 @@ static class TsGenerator
     {
         var sb = new StringBuilder($"export interface {t.Name} {{\n");
         var nullability = new NullabilityInfoContext();
+        // 送信用の型は、既定値のある引数を TypeScript で省略可にする
+        var optional = t.GetCustomAttribute<ProtocolInputAttribute>() is null ? new HashSet<string>()
+            : t.GetConstructors().SelectMany(c => c.GetParameters()).Where(a => a.HasDefaultValue).Select(a => a.Name!).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var p in t.GetProperties(BindingFlags.Public | BindingFlags.Instance)
                      .Where(p => p.Name != "EqualityContract").OrderBy(p => p.MetadataToken))
         {
             var nullable = nullability.Create(p).ReadState == NullabilityState.Nullable;
-            sb.Append($"  {Camel(p.Name)}: {TsType(p.PropertyType, queue)}{(nullable ? " | null" : "")};\n");
+            var ts = TsType(p.PropertyType, queue);
+            if (nullable && !ts.EndsWith(" | null")) ts += " | null";
+            sb.Append($"  {Camel(p.Name)}{(optional.Contains(p.Name) ? "?" : "")}: {ts};\n");
         }
         sb.Append("}\n");
         return sb.ToString();
@@ -86,6 +91,7 @@ static class TsGenerator
     {
         if (Nullable.GetUnderlyingType(t) is { } u) return TsType(u, queue) + " | null";
         if (t == typeof(string)) return "string";
+        if (t == typeof(System.Text.Json.JsonElement)) return "unknown";
         if (t == typeof(bool)) return "boolean";
         if (t == typeof(int) || t == typeof(long) || t == typeof(double) || t == typeof(float) || t == typeof(short) || t == typeof(byte)) return "number";
         if (t.IsArray) return $"{TsType(t.GetElementType()!, queue)}[]";

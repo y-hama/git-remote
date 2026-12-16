@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useActions } from '../actions';
 import { t } from '../i18n';
+import { useSceneStore } from '../store/sceneStore';
 import { useSimStore } from '../store/simStore';
 import { useRenderStore } from '../store/renderStore';
 import { RESOLUTION_MODES, type ResolutionMode } from '../viewport/resolution';
@@ -18,6 +19,8 @@ export function Toolbar({ onResetLayout }: { onResetLayout: () => void }) {
   const mode = useRenderStore((s) => s.mode);
   const setMode = useRenderStore((s) => s.setMode);
   const reduced = status ? status.effectiveTimeScale < status.requestedTimeScale : false;
+  const hist = useSceneStore();
+  const canEdit = open && (s === 'ready' || s === 'paused');
 
   return (
     <header className="toolbar" role="toolbar">
@@ -30,7 +33,12 @@ export function Toolbar({ onResetLayout }: { onResetLayout: () => void }) {
       <details className="menu">
         <summary>{t('toolbar.edit')}</summary>
         <div className="menu-items">
-          <button disabled>{t('panel.comingSoon', { stage: 'S03' })}</button>
+          <button onClick={actions.undo} disabled={!canEdit || !hist.canUndo}>
+            {hist.undoLabel ? t('edit.undoWith', { label: hist.undoLabel }) : t('edit.undo')} <kbd>Ctrl+Z</kbd>
+          </button>
+          <button onClick={actions.redo} disabled={!canEdit || !hist.canRedo}>
+            {hist.redoLabel ? t('edit.redoWith', { label: hist.redoLabel }) : t('edit.redo')} <kbd>Ctrl+Y</kbd>
+          </button>
         </div>
       </details>
       <details className="menu">
@@ -46,6 +54,13 @@ export function Toolbar({ onResetLayout }: { onResetLayout: () => void }) {
           </button>
         </div>
       </details>
+      <span className="sep" />
+      <button title={`${t('edit.undo')} (Ctrl+Z)`} aria-label={t('edit.undo')} onClick={actions.undo} disabled={!canEdit || !hist.canUndo}>
+        ↶
+      </button>
+      <button title={`${t('edit.redo')} (Ctrl+Y)`} aria-label={t('edit.redo')} onClick={actions.redo} disabled={!canEdit || !hist.canRedo}>
+        ↷
+      </button>
       <span className="sep" />
       <button title={t('toolbar.play')} aria-label={t('toolbar.play')} onClick={actions.play} disabled={!canRun}>
         ▶

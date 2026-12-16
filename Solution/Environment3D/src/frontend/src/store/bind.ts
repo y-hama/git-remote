@@ -1,5 +1,6 @@
 import type { Connection } from '../net/connection';
 import { useDiagStore } from './diagStore';
+import { useSceneStore } from './sceneStore';
 import { useSimStore } from './simStore';
 
 /** 接続のイベントを各ストアにつなぐ。解除関数を返す。 */
@@ -19,6 +20,7 @@ export function bindConnection(conn: Connection): () => void {
     conn.on('diag.event', (d) => diag.addEvent(d)),
     conn.on('diag.series', (s) => diag.setSeries(s.series, s.noticeThreshold, s.warningThreshold)),
     conn.on('diag.approximations', (a) => diag.setApproximations(a.items)),
+    conn.on('scene.state', (s) => useSceneStore.getState().setState(s)),
   ];
   return () => offs.forEach((o) => o());
 }

@@ -47,6 +47,20 @@ export function App({ connection }: { connection?: Connection }) {
     };
   }, [conn, connection]);
 
+  // 元に戻す/やり直しのショートカット (Unity と同じ)。入力欄の中では文字の取り消しを優先する
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || isTextInput(e.target)) return;
+      const k = e.key.toLowerCase();
+      if (k === 'z' && !e.shiftKey) actions.undo();
+      else if (k === 'y' || (k === 'z' && e.shiftKey)) actions.redo();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [actions]);
+
   const onReady = useCallback((e: { api: DockviewApi }) => {
     apiRef.current = e.api;
     restoreLayout(e.api);
@@ -65,4 +79,9 @@ export function App({ connection }: { connection?: Connection }) {
       </FrameSourceContext.Provider>
     </ActionsContext.Provider>
   );
+}
+
+function isTextInput(t: EventTarget | null): boolean {
+  const el = t as HTMLElement | null;
+  return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
 }

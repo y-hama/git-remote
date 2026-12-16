@@ -3,6 +3,10 @@ using System.Text.Json.Serialization;
 
 namespace Env3D.Protocol;
 
+/// <summary>フロントから送る型に付ける。既定値のある欄は TypeScript で省略可になる (サーバは既定値で補う)。</summary>
+[AttributeUsage(AttributeTargets.Class)]
+public sealed class ProtocolInputAttribute : Attribute;
+
 /// <summary>メッセージの向き。</summary>
 public enum Direction { ToServer, ToClient }
 
@@ -42,6 +46,8 @@ public sealed record SessionWelcome(string ServerVersion, int ProtocolVersion, s
 [ProtocolMessage("sim.play", Direction.ToServer)]
 [ProtocolMessage("sim.pause", Direction.ToServer)]
 [ProtocolMessage("sim.reset", Direction.ToServer)]
+[ProtocolMessage("scene.undo", Direction.ToServer)]
+[ProtocolMessage("scene.redo", Direction.ToServer)]
 public sealed record Empty;
 
 [ProtocolMessage("sim.step", Direction.ToServer)]
@@ -134,3 +140,25 @@ public static class ProtocolJson
                 .Select(a => (a.Type, a.Direction, t)))
             .OrderBy(x => x.Type, StringComparer.Ordinal).ToList();
 }
+
+// ---- シーンの編集 (設計 03 §5) ----
+
+/// <summary>
+/// 編集操作 1 つ。Op: add / remove / duplicate / setTransform / setComponent / reparent / rename / setVisible。
+/// add の Value はエンティティ (name・transform・components、id は 0 なら自動) 、setComponent の Value はコンポーネント (null で削除)。
+/// 位置・回転 (x,y,z,w)・拡大は倍精度で送る (ギズモの変位を元の値に足した結果)。
+/// </summary>
+[ProtocolInput]
+public sealed record SceneEditOp(string Op, long Entity = 0, long? Parent = null, string? Name = null, bool? Visible = null,
+    IReadOnlyList<double>? Position = null, IReadOnlyList<double>? Rotation = null, IReadOnlyList<double>? Scale = null,
+    string? Component = null, JsonElement? Value = null, int? Index = null, bool KeepWorld = true);
+
+/// <summary>複数の操作は 1 回の元に戻すでまとめて戻る。</summary>
+[ProtocolMessage("scene.edit", Direction.ToServer)]
+[ProtocolInput]
+public sealed record SceneEditRequest(IReadOnlyList<SceneEditOp> Ops, string? Label = null);
+
+/// <summary>シーン全体と履歴の状態。編集・元に戻す・読込のたびに全員へ送る。Created は直前の編集で作られたエンティティ。</summary>
+[ProtocolMessage("scene.state", Direction.ToClient)]
+public sealed record SceneState(JsonElement Scene, long Version, bool CanUndo, bool CanRedo, string? UndoLabel, string? RedoLabel, bool Dirty,
+    IReadOnlyList<long> Created);

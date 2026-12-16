@@ -24,6 +24,7 @@ public sealed class WebSocketTests : IAsyncLifetime
         var mon = new InvariantMonitor(_host, _hub);
         _host.Load(new SceneDocument());
         _server = new Env3DServer(_host, _hub, mon, new ServerOptions { Port = 0 });
+        _server.SceneEditor = new SceneEditor(_host);
         await _server.StartAsync();
         _ws = new ClientWebSocket();
         await _ws.ConnectAsync(new Uri($"ws://127.0.0.1:{_server.Port}/ws"), CancellationToken.None);
@@ -159,5 +160,67 @@ public sealed class WebSocketTests : IAsyncLifetime
         using var doc = JsonDocument.Parse(json);
         Assert.Equal(1, doc.RootElement.GetProperty("v").GetInt32());
         Assert.Equal("running", doc.RootElement.GetProperty("payload").GetProperty("status").GetString());
+    }
+
+    private static List<(long Id, string Name, long? Parent)> Entities(Envelope e)
+    {
+        var scene = e.PayloadAsRecord<SceneState>().Scene;
+        return scene.GetProperty("entities").EnumerateArray().Select(x => (
+            x.GetProperty("id").GetInt64(), x.GetProperty("name").GetString()!,
+            x.TryGetProperty("parent", out var p) && p.ValueKind == JsonValueKind.Number ? p.GetInt64() : (long?)null)).ToList();
+    }
+
+    [Fact]
+    public async Task SceneEdit_AddDuplicateUndoRedo_BroadcastsState_AndRejectsWhileRunning()
+    {
+        await Send("session.hello", new SessionHello("test", FrameTransport.WebSocket), "h");
+        var initial = await Until(e => e.Type == "scene.state");
+        Assert.Empty(Entities(initial));
+
+        var entity = JsonSerializer.SerializeToElement(new { name = "箱", components = new { Shape = new { kind = "box" } } });
+        await Send("scene.edit", new SceneEditRequest([new SceneEditOp("add", Value: entity), new SceneEditOp("add", Name: "子", Parent: 1)]), "e1");
+        var st = await Until(e => e.Type == "scene.state");
+        Assert.Equal([(1L, "箱", (long?)null), (2L, "子", 1L)], Entities(st));
+        var s1 = st.PayloadAsRecord<SceneState>();
+        Assert.True(s1.CanUndo && s1.Dirty);
+        Assert.Equal([1L, 2L], s1.Created);
+        Assert.Equal("e1", (await Until(e => e.Type == "ack")).Id);
+
+        await Send("scene.edit", new SceneEditRequest([new SceneEditOp("duplicate", Entity: 1)]), "e2");
+        st = await Until(e => e.Type == "scene.state");
+        Assert.Equal([(1L, "箱", (long?)null), (2L, "子", 1L), (3L, "箱 (複製)", (long?)null), (4L, "子", 3L)], Entities(st));
+        Assert.Equal([3L], st.PayloadAsRecord<SceneState>().Created);
+
+        await Send("scene.edit", new SceneEditRequest([new SceneEditOp("setTransform", Entity: 3, Position: [5, 0, 0])]), "e3");
+        await Until(e => e.Type == "scene.state");
+        Assert.Equal(5, _host.CurrentScene!.Find(new Core.Ids.EntityId(3))!.Transform.Position.X);   // シミュレーションへ確定済み
+
+        await Send("scene.undo", new Empty(), "u1");
+        await Until(e => e.Type == "scene.state");
+        Assert.Equal(0, _host.CurrentScene!.Find(new Core.Ids.EntityId(3))!.Transform.Position.X);
+        await Send("scene.undo", new Empty(), "u2");
+        st = await Until(e => e.Type == "scene.state");
+        Assert.Equal(2, Entities(st).Count);
+        await Send("scene.redo", new Empty(), "r1");
+        st = await Until(e => e.Type == "scene.state");
+        Assert.Equal(4, Entities(st).Count);
+
+        // 不正な編集は error、シーンは変わらない
+        await Send("scene.edit", new SceneEditRequest([new SceneEditOp("reparent", Entity: 1, Parent: 2)]), "bad");
+        var err = await Until(e => e.Type == "error" && e.Id == "bad");
+        Assert.Contains("子孫", err.PayloadAsRecord<ErrorMessage>().Message);
+
+        // 実行中は編集できない
+        await Send("sim.play", new Empty(), "p");
+        await Until(e => e.Type == "ack" && e.Id == "p");
+        await Send("scene.edit", new SceneEditRequest([new SceneEditOp("rename", Entity: 1, Name: "x")]), "run");
+        await Until(e => e.Type == "error" && e.Id == "run");
+        await Send("sim.pause", new Empty(), "pa");
+        await Until(e => e.Type == "ack" && e.Id == "pa");
+        // 一時停止中の編集は時刻 0 の Ready に戻す
+        await Send("scene.edit", new SceneEditRequest([new SceneEditOp("rename", Entity: 1, Name: "y")]), "ok");
+        await Until(e => e.Type == "ack" && e.Id == "ok");
+        Assert.Equal(Simulation.Control.SimStatus.Ready, _host.Status);
+        Assert.Equal(0, _host.Step.Value);
     }
 }

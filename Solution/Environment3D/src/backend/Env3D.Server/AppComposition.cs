@@ -76,6 +76,7 @@ public sealed class AppComposition : IAsyncDisposable
         render.SetCamera(CameraState.LookAt(scene.Camera.Position, scene.Camera.Target, scene.Camera.FovYDeg));
         var server = new Env3DServer(host, hub, monitor, new ServerOptions { Port = options.Port, WebRoot = webRoot }, render, apx);
         server.SharedPlatform = sharedPlatform;
+        server.SceneEditor = new SceneEditor(host);
         try
         {
             await server.StartAsync();

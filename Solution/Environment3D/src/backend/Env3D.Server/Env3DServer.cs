@@ -169,6 +169,7 @@ public sealed class Env3DServer : IAsyncDisposable
                         _host.Device?.Kind.ToString() ?? "None", _host.Device?.Name ?? "",
                         _host.Modules.Select(m => new ModuleInfo(m.Id.Value, m.DisplayName)).ToList(),
                         _sharedSink is null ? [FrameTransport.WebSocket] : [FrameTransport.WebSocket, FrameTransport.Shared]), env.Id));
+                    if (_editor is not null) await s.SendTextAsync(ProtocolJson.Serialize("scene.state", _editor.State()));
                     return;
                 case "camera.set":
                     if (_render is null) return;
@@ -196,6 +197,9 @@ public sealed class Env3DServer : IAsyncDisposable
                 case "sim.step": _host.StepFrames(Math.Max(1, env.PayloadAsRecord<SimStep>().Count)); break;
                 case "sim.reset": _host.Reset(); break;
                 case "sim.setTimeScale": _host.TimeScale.Requested = env.PayloadAsRecord<SimSetTimeScale>().Scale; break;
+                case "scene.edit": Editor().ApplyRequest(env.PayloadAsRecord<SceneEditRequest>()); break;
+                case "scene.undo": Editor().Undo(); break;
+                case "scene.redo": Editor().Redo(); break;
                 default:
                     await s.SendTextAsync(ProtocolJson.Serialize("error", new ErrorMessage("unknown_type", $"未対応のメッセージ: {env.Type}"), env.Id));
                     return;
@@ -203,11 +207,28 @@ public sealed class Env3DServer : IAsyncDisposable
             await s.SendTextAsync(ProtocolJson.Serialize("ack", new Ack(env.Type), env.Id));
             await BroadcastAsync(ProtocolJson.Serialize("sim.status", BuildStatus(0)));
         }
-        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or JsonException)
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or JsonException or Core.Scene.SceneEditException)
         {
             await s.SendTextAsync(ProtocolJson.Serialize("error", new ErrorMessage("rejected", ex.Message), env.Id));
         }
     }
+
+    /// <summary>シーンの編集窓口 (なければ編集は受け付けない)。設定すると変更のたびに scene.state を全員へ送る。</summary>
+    public SceneEditor? SceneEditor
+    {
+        get => _editor;
+        set
+        {
+            if (_editor is not null) _editor.Changed -= OnSceneChanged;
+            _editor = value;
+            if (value is not null) value.Changed += OnSceneChanged;
+        }
+    }
+    private SceneEditor? _editor;
+
+    private SceneEditor Editor() => _editor ?? throw new InvalidOperationException("シーンの編集はできません");
+
+    private void OnSceneChanged(SceneEditor e) => _ = BroadcastAsync(ProtocolJson.Serialize("scene.state", e.State()));
 
     // 近似の一覧はコンパイル時に作り直されるので、シミュレーションのロック内で読む
     private string ApproximationsMessage() => ProtocolJson.Serialize("diag.approximations", new DiagApproximations(
