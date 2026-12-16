@@ -81,9 +81,73 @@ public sealed class RenderingTests : IDisposable
         Assert.True(c.Up.Y > 0);
     }
 
+    [Fact]
+    public void SceneEdits_TriggerRedraw_WithMovedShape()
+    {
+        using var host = new Env3D.Simulation.Control.SimulationHost([]);
+        host.Load(new Env3D.Core.Scene.SceneDocument());
+        var editor = new Env3D.Server.SceneEditor(host);
+        var src = new Env3D.Server.SceneRenderSource(host);
+        using var loop = new RenderLoop(new PreviewRenderer(_dev.Accelerator), src.View);
+        loop.SetResolution(64, 36);
+        var sink = new Sink { Buf = new FrameBuffer(64, 36, 0) };
+        loop.AddSink(sink);
+        Assert.True(loop.Tick());
+        var center = () => { var p = sink.Buf.Pixels; int i = (18 * 64 + 32) * 4; return (p[i], p[i + 1], p[i + 2]); };
+        var before = center();
+        var e = System.Text.Json.JsonSerializer.SerializeToElement(new { name = "s", components = new { Shape = new { kind = "sphere", radius = 0.5 }, Material = new { baseColor = new[] { 0.9, 0.1, 0.1 } } } });
+        editor.ApplyRequest(new SceneEditRequest([new SceneEditOp("add", Value: e)]));
+        Assert.True(loop.Tick());
+        var red = center();
+        Assert.True(red.Item1 > red.Item2 + 40, $"原点の球 (赤) が描かれる: {red} (前 {before})");
+        editor.ApplyRequest(new SceneEditRequest([new SceneEditOp("setTransform", Entity: 1, Position: [0.2, 0.1, 0])]));
+        Assert.True(loop.Tick());
+        red = center();
+        Assert.True(red.Item1 > red.Item2 + 40, $"少し動かしても中央は球: {red}");
+        editor.ApplyRequest(new SceneEditRequest([new SceneEditOp("setTransform", Entity: 1, Position: [0, 5, 0])]));
+        Assert.True(loop.Tick());
+        Assert.Equal(before, center());   // 球が上へ移動した
+    }
+
+    [Fact]
+    public void FrontendLikeEdits_KeepShapeVisible()
+    {
+        using var host = new Env3D.Simulation.Control.SimulationHost([]);
+        host.Load(new Env3D.Core.Scene.SceneDocument());
+        var editor = new Env3D.Server.SceneEditor(host);
+        var src = new Env3D.Server.SceneRenderSource(host);
+        using var loop = new RenderLoop(new PreviewRenderer(_dev.Accelerator), src.View);
+        loop.SetResolution(320, 192);
+        var sink = new Sink { Buf = new FrameBuffer(320, 192, 0) };
+        loop.AddSink(sink);
+        var cam = CameraState.LookAt(new Vec3d(0, 2, 8), Vec3d.Zero, 50);
+        loop.SetCamera(cam);
+        void Req(string json) => editor.ApplyRequest(ProtocolJson.ParseEnvelope($$"""{"v":1,"type":"scene.edit","id":"x","payload":{{json}}}""").PayloadAsRecord<SceneEditRequest>());
+        (int, int, int) At(Vec3d p)
+        {
+            var d = p - cam.Position; double z = Vec3d.Dot(d, cam.Forward), tan = Math.Tan(25 * Math.PI / 180);
+            int x = (int)((Vec3d.Dot(d, cam.Right) / z / (tan * 320 / 192.0) + 1) / 2 * 320), y = (int)((1 - Vec3d.Dot(d, cam.Up) / z / tan) / 2 * 192);
+            var px = sink.Buf.Pixels; int i = (y * 320 + x) * 4; return (px[i], px[i + 1], px[i + 2]);
+        }
+        Req("""{"ops":[{"op":"add","parent":null,"value":{"name":"球","components":{"Shape":{"kind":"sphere","radius":0.5,"halfExtents":[0.5,0.5,0.5],"halfHeight":0.5},"Material":{"baseColor":[0.9,0.1,0.1],"metallic":0,"roughness":0.5,"transmission":0,"ior":1.5,"emission":[0,0,0]},"PhysicalMaterial":{"density":1000,"fixed":false}}}}],"label":"作成: 球"}""");
+        loop.Tick();
+        var a = At(new Vec3d(0, 0.25, 0));
+        Assert.True(a.Item1 > a.Item2 + 40, $"作成直後: {a}");
+        Req("""{"ops":[{"op":"setTransform","entity":1,"position":[0,1.25,0]}],"label":"位置"}""");
+        loop.Tick();
+        var b = At(new Vec3d(0, 1.25, 0));
+        Assert.True(b.Item1 > b.Item2 + 40, $"移動後: {b}");
+        Req("""{"ops":[{"op":"rename","entity":1,"name":"検査球"}],"label":null}""");
+        loop.Tick();
+        Req("""{"ops":[{"op":"setComponent","entity":1,"component":"PhysicalMaterial","value":{"density":7870,"fixed":false}},{"op":"setComponent","entity":1,"component":"Material","value":{"baseColor":[0.1,0.9,0.1],"metallic":0,"roughness":0.5,"transmission":0,"ior":1.5,"emission":[0,0,0]}}],"label":"プリセット"}""");
+        loop.Tick();
+        var c = At(new Vec3d(0, 1.25, 0));
+        Assert.True(c.Item2 > c.Item1 + 40, $"プリセット後 (緑): {c}");
+    }
+
     private sealed class Sink : IFrameSink
     {
-        public readonly FrameBuffer Buf = new(32, 18, 0);
+        public FrameBuffer Buf { get; init; } = new(32, 18, 0);
         public bool Busy;
         public List<FrameMeta> Published { get; } = [];
         public FrameTransport Kind => FrameTransport.WebSocket;

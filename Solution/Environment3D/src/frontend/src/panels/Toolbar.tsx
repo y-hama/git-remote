@@ -3,6 +3,7 @@ import { useActions } from '../actions';
 import { t } from '../i18n';
 import { useSceneStore } from '../store/sceneStore';
 import { useSimStore } from '../store/simStore';
+import { duplicate, removeSelected } from './sceneOps';
 import { useRenderStore } from '../store/renderStore';
 import { RESOLUTION_MODES, type ResolutionMode } from '../viewport/resolution';
 
@@ -38,6 +39,18 @@ export function Toolbar({ onResetLayout }: { onResetLayout: () => void }) {
           </button>
           <button onClick={actions.redo} disabled={!canEdit || !hist.canRedo}>
             {hist.redoLabel ? t('edit.redoWith', { label: hist.redoLabel }) : t('edit.redo')} <kbd>Ctrl+Y</kbd>
+          </button>
+          <button onClick={() => duplicate(actions, hist.selection)} disabled={!canEdit || hist.selection.length === 0}>
+            {t('edit.duplicate')} <kbd>Ctrl+D</kbd>
+          </button>
+          <button onClick={() => hist.setClipboard([...hist.selection])} disabled={hist.selection.length === 0}>
+            {t('edit.copy')} <kbd>Ctrl+C</kbd>
+          </button>
+          <button onClick={() => duplicate(actions, hist.clipboard)} disabled={!canEdit || hist.clipboard.length === 0}>
+            {t('edit.paste')} <kbd>Ctrl+V</kbd>
+          </button>
+          <button onClick={() => removeSelected(actions)} disabled={!canEdit || hist.selection.length === 0}>
+            {t('edit.delete')} <kbd>Delete</kbd>
           </button>
         </div>
       </details>

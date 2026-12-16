@@ -173,3 +173,16 @@ public sealed record ScenePick(IReadOnlyList<double> Position, IReadOnlyList<dou
 /// <summary>scene.pick の答え (同じ id)。Entity が null なら何にも当たっていない。</summary>
 [ProtocolMessage("scene.picked", Direction.ToClient)]
 public sealed record ScenePicked(long? Entity, IReadOnlyList<double>? Point, bool Additive);
+
+// ---- Inspector の自動生成 (設計 03 §6) ----
+
+public sealed record FieldInfo(string Key, string DisplayName, Core.Scene.FieldKind Kind, string? Unit, double? Min, double? Max,
+    JsonElement? Default, IReadOnlyList<string>? EnumValues, string? Description);
+
+public sealed record ComponentSchemaInfo(string Name, string DisplayName, IReadOnlyList<FieldInfo> Fields, JsonElement DefaultValue);
+
+public sealed record MaterialPresetInfo(string Key, string DisplayName, IReadOnlyList<double> BaseColor, JsonElement Physical, string Note);
+
+/// <summary>コンポーネントの欄の定義と物性値のプリセット。接続時に送る。</summary>
+[ProtocolMessage("scene.schemas", Direction.ToClient)]
+public sealed record SceneSchemas(IReadOnlyList<ComponentSchemaInfo> Components, IReadOnlyList<MaterialPresetInfo> MaterialPresets, string PresetSource);

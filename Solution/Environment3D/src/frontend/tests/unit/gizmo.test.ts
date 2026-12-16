@@ -70,3 +70,17 @@ test('選択: クリックで置き換え、Ctrl で追加/解除、何もない
   s.applyPick(null, false);
   expect(useSceneStore.getState().selection).toEqual([]);
 });
+
+import { eulerToQuat, quatToEuler } from '../../src/viewport/euler';
+
+test('オイラー角 (Z→X→Y) と四元数の往復', () => {
+  for (const e of [[10, 20, 30], [-45, 170, 5], [0, 90, 0], [89, -30, 60]] as [number, number, number][]) {
+    close(quatToEuler(eulerToQuat(e)), e, 1e-7);
+  }
+  // Y 90° は +X を -Z へ回す
+  close(rotate(eulerToQuat([0, 90, 0]), [1, 0, 0]), [0, 0, -1], 1e-12);
+  // 順序の確認: q = qy qx qz
+  const q = eulerToQuat([30, 40, 50]);
+  const v: [number, number, number] = [0.3, -0.5, 0.8];
+  close(rotate(q, v), rotate(qaxis([0, 1, 0], (40 * Math.PI) / 180), rotate(qaxis([1, 0, 0], (30 * Math.PI) / 180), rotate(qaxis([0, 0, 1], (50 * Math.PI) / 180), v))), 1e-12);
+});

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { SceneState } from '../net/protocol.gen';
+import type { ComponentSchemaInfo, MaterialPresetInfo, SceneSchemas, SceneState } from '../net/protocol.gen';
 
 /** シーンのエンティティ (サーバの JSON のうちフロントが使う部分)。 */
 export interface EntityDoc {
@@ -25,8 +25,15 @@ export interface SceneStore {
   undoLabel: string | null;
   redoLabel: string | null;
   dirty: boolean;
-  /** 選択中のエンティティ (S03-T04 で使う)。 */
+  /** 選択中のエンティティ。最後のものが主 (ギズモと Inspector の対象)。 */
   selection: number[];
+  /** コピーしたエンティティ (貼り付けは複製として行う)。 */
+  clipboard: number[];
+  schemas: ComponentSchemaInfo[];
+  presets: MaterialPresetInfo[];
+  presetSource: string;
+  setSchemas: (s: SceneSchemas) => void;
+  setClipboard: (ids: number[]) => void;
   setState: (s: SceneState) => void;
   select: (ids: number[]) => void;
   /** 選択の結果 (Ctrl なら追加/解除、何もない所なら解除)。 */
@@ -42,6 +49,12 @@ export const useSceneStore = create<SceneStore>((set, get) => ({
   redoLabel: null,
   dirty: false,
   selection: [],
+  clipboard: [],
+  schemas: [],
+  presets: [],
+  presetSource: '',
+  setSchemas: (s) => set({ schemas: s.components, presets: s.materialPresets, presetSource: s.presetSource }),
+  setClipboard: (clipboard) => set({ clipboard }),
   setState: (s) => {
     const scene = s.scene as SceneDoc;
     const exists = new Set(scene.entities.map((e) => e.id));

@@ -8,7 +8,10 @@ import { combinedFrameSource, FrameSourceContext, getWebViewBridge, sharedFrameS
 import { Approximations } from './panels/Approximations';
 import { Console } from './panels/Console';
 import { Graphs } from './panels/Graphs';
-import { Placeholder } from './panels/Placeholder';
+import { Hierarchy } from './panels/Hierarchy';
+import { Inspector } from './panels/Inspector';
+import { duplicate, removeSelected } from './panels/sceneOps';
+import { useSceneStore } from './store/sceneStore';
 import { SceneView } from './panels/SceneView';
 import { Toolbar } from './panels/Toolbar';
 import { bindConnection } from './store/bind';
@@ -16,8 +19,8 @@ import './styles/theme.css';
 
 const components: Record<string, FunctionComponent<IDockviewPanelProps>> = {
   scene: () => <SceneView />,
-  hierarchy: () => <Placeholder stage="S03" testId="panel-hierarchy" />,
-  inspector: () => <Placeholder stage="S03" testId="panel-inspector" />,
+  hierarchy: () => <Hierarchy />,
+  inspector: () => <Inspector />,
   console: () => <Console />,
   graphs: () => <Graphs />,
   approximations: () => <Approximations />,
@@ -50,10 +53,17 @@ export function App({ connection }: { connection?: Connection }) {
   // 元に戻す/やり直しのショートカット (Unity と同じ)。入力欄の中では文字の取り消しを優先する
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || isTextInput(e.target)) return;
+      if (isTextInput(e.target)) return;
       const k = e.key.toLowerCase();
-      if (k === 'z' && !e.shiftKey) actions.undo();
+      const st = useSceneStore.getState();
+      if (!(e.ctrlKey || e.metaKey)) {
+        if (e.key === 'Delete') removeSelected(actions);
+        else return;
+      } else if (k === 'z' && !e.shiftKey) actions.undo();
       else if (k === 'y' || (k === 'z' && e.shiftKey)) actions.redo();
+      else if (k === 'd') duplicate(actions, st.selection);
+      else if (k === 'c') st.setClipboard([...st.selection]);
+      else if (k === 'v') duplicate(actions, st.clipboard);
       else return;
       e.preventDefault();
     };

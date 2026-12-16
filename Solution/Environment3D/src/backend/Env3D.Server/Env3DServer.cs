@@ -169,7 +169,11 @@ public sealed class Env3DServer : IAsyncDisposable
                         _host.Device?.Kind.ToString() ?? "None", _host.Device?.Name ?? "",
                         _host.Modules.Select(m => new ModuleInfo(m.Id.Value, m.DisplayName)).ToList(),
                         _sharedSink is null ? [FrameTransport.WebSocket] : [FrameTransport.WebSocket, FrameTransport.Shared]), env.Id));
-                    if (_editor is not null) await s.SendTextAsync(ProtocolJson.Serialize("scene.state", _editor.State()));
+                    if (_editor is not null)
+                    {
+                        await s.SendTextAsync(ProtocolJson.Serialize("scene.schemas", Schemas()));
+                        await s.SendTextAsync(ProtocolJson.Serialize("scene.state", _editor.State()));
+                    }
                     return;
                 case "camera.set":
                     if (_render is null) return;
@@ -239,6 +243,26 @@ public sealed class Env3DServer : IAsyncDisposable
         }
     }
     private SceneEditor? _editor;
+
+    private SceneSchemas? _schemas;
+
+    /// <summary>共通コンポーネントと各モジュールのコンポーネントの欄、物性値のプリセット。</summary>
+    private SceneSchemas Schemas() => _schemas ??= BuildSchemas();
+
+    private SceneSchemas BuildSchemas()
+    {
+        var schemas = Core.Scene.CommonSchemas.All.Cast<Core.Scene.IComponentSchema>()
+            .Concat(_host.Modules.SelectMany(m => m.Components))
+            .GroupBy(c => c.Name).Select(g => g.First())
+            .Select(c => new ComponentSchemaInfo(c.Name, c.DisplayName,
+                c.Fields.Select(f => new FieldInfo(f.Key, f.DisplayName, f.Kind, f.Unit, f.Min, f.Max,
+                    f.Default is null ? null : JsonSerializer.SerializeToElement(f.Default), f.EnumValues, f.Description)).ToList(),
+                Core.Scene.CommonSchemas.DefaultValue(c)))
+            .ToList();
+        var presets = Core.Scene.MaterialPresetFile.LoadBuiltIn();
+        return new SceneSchemas(schemas,
+            presets.Presets.Select(p => new MaterialPresetInfo(p.Key, p.DisplayName, p.BaseColor, p.Physical, p.Note)).ToList(), presets.Source);
+    }
 
     private SceneEditor Editor() => _editor ?? throw new InvalidOperationException("シーンの編集はできません");
 

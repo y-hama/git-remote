@@ -31,6 +31,13 @@ export interface CameraMessage {
   pivotDistance: number;
 }
 
+export interface ComponentSchemaInfo {
+  name: string;
+  displayName: string;
+  fields: FieldInfo[];
+  defaultValue: unknown;
+}
+
 export interface DiagApproximations {
   items: ApproximationInfo[];
 }
@@ -57,6 +64,20 @@ export interface ErrorMessage {
   message: string;
 }
 
+export interface FieldInfo {
+  key: string;
+  displayName: string;
+  kind: FieldKind;
+  unit: string | null;
+  min: number | null;
+  max: number | null;
+  default: unknown | null;
+  enumValues: string[] | null;
+  description: string | null;
+}
+
+export type FieldKind = "number" | "integer" | "boolean" | "text" | "vector3" | "color" | "enum" | "reference";
+
 export interface FrameDone {
   plane: number;
   generation: number;
@@ -77,6 +98,14 @@ export interface InvariantSeries {
   lastValue: number;
   maxError: number;
   points: SeriesPoint[];
+}
+
+export interface MaterialPresetInfo {
+  key: string;
+  displayName: string;
+  baseColor: number[];
+  physical: unknown;
+  note: string;
 }
 
 export interface ModuleInfo {
@@ -123,6 +152,12 @@ export interface ScenePicked {
   entity: number | null;
   point: number[] | null;
   additive: boolean;
+}
+
+export interface SceneSchemas {
+  components: ComponentSchemaInfo[];
+  materialPresets: MaterialPresetInfo[];
+  presetSource: string;
 }
 
 export interface SceneState {
@@ -205,6 +240,7 @@ export interface ToClientMessages {
   "error": ErrorMessage;
   "frame.ready": FrameReady;
   "scene.picked": ScenePicked;
+  "scene.schemas": SceneSchemas;
   "scene.state": SceneState;
   "session.welcome": SessionWelcome;
   "sim.status": SimStatus;

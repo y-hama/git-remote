@@ -1,34 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-
-/** もう 1 つの接続 (テスト用) でシーンを編集し、届いた scene.state を覚える。 */
-async function openSide(page: Page) {
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve) => {
-        const ws = new WebSocket(`ws://${location.host}/ws`);
-        const w = window as unknown as { side: WebSocket; sideScene: unknown };
-        w.side = ws;
-        ws.onmessage = (m) => {
-          if (typeof m.data !== 'string') return;
-          const env = JSON.parse(m.data);
-          if (env.type === 'scene.state') w.sideScene = env.payload.scene;
-        };
-        ws.onopen = () => {
-          ws.send(JSON.stringify({ v: 1, type: 'session.hello', id: 's0', payload: { clientVersion: 'e2e', preferredTransport: 'webSocket' } }));
-          resolve();
-        };
-      }),
-  );
-}
-
-const sideSend = (page: Page, type: string, payload: unknown) =>
-  page.evaluate(([t, p]) => (window as unknown as { side: WebSocket }).side.send(JSON.stringify({ v: 1, type: t, id: 'side', payload: p })), [type, payload] as const);
-
-const entityX = (page: Page, name: string) =>
-  page.evaluate((n) => {
-    const s = (window as unknown as { sideScene?: { entities: { name: string; transform: { position: number[] } }[] } }).sideScene;
-    return s?.entities.find((e) => e.name === n)?.transform.position[0] ?? null;
-  }, name);
+import { expect, test } from '@playwright/test';
+import { entityX, openSide, sideSend } from './side';
 
 test('クリックで選び、ギズモの X 軸をドラッグして移動し、元に戻せる (V03-2 の画面操作)', async ({ page }) => {
   // 前のテストで動いたカメラを既定 (0,2,8 から原点を見る) に戻してから読み込み直す

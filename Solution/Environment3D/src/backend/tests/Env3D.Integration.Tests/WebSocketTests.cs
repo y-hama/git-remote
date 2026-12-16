@@ -223,4 +223,25 @@ public sealed class WebSocketTests : IAsyncLifetime
         Assert.Equal(Simulation.Control.SimStatus.Ready, _host.Status);
         Assert.Equal(0, _host.Step.Value);
     }
+
+    [Fact]
+    public async Task Hello_SendsSchemasAndMaterialPresets()
+    {
+        await Send("session.hello", new SessionHello("test", FrameTransport.WebSocket), "h");
+        var sc = (await Until(e => e.Type == "scene.schemas")).PayloadAsRecord<SceneSchemas>();
+        var pm = Assert.Single(sc.Components, c => c.Name == "PhysicalMaterial");
+        var density = Assert.Single(pm.Fields, f => f.Key == "density");
+        Assert.Equal("kg/m³", density.Unit);
+        Assert.Equal(1000, pm.DefaultValue.GetProperty("density").GetDouble());
+        Assert.False(pm.DefaultValue.TryGetProperty("mass", out _));   // 既定なし = 密度から計算
+        Assert.Contains(sc.Components, c => c.Name == "Shape" && c.Fields.Any(f => f.Kind == Core.Scene.FieldKind.Enum && f.EnumValues!.Contains("capsule")));
+        Assert.True(sc.MaterialPresets.Count >= 6);
+        var iron = Assert.Single(sc.MaterialPresets, p => p.Key == "iron");
+        Assert.Equal(7870, iron.Physical.GetProperty("density").GetDouble());
+        // プリセットの欄はすべてスキーマにある
+        foreach (var p in sc.MaterialPresets)
+            foreach (var prop in p.Physical.EnumerateObject())
+                Assert.Contains(pm.Fields, f => f.Key == prop.Name);
+        Assert.False(string.IsNullOrWhiteSpace(sc.PresetSource));
+    }
 }

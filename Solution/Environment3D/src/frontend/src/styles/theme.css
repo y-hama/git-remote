@@ -55,3 +55,29 @@ body { background: var(--bg); color: var(--fg); font: 13px system-ui, 'Segoe UI'
 .gizmo-tools { position: absolute; right: 8px; top: 6px; z-index: 3; display: flex; gap: 2px; }
 .gizmo-tools button { font-size: 12px; padding: 2px 6px; }
 .gizmo-tools button[aria-pressed='true'] { background: var(--accent, #3a6ea5); color: #fff; }
+.hierarchy { display: flex; flex-direction: column; gap: 4px; min-height: 100%; box-sizing: border-box; }
+.hierarchy-head { display: flex; gap: 4px; }
+.hierarchy-head input { flex: 1; min-width: 0; background: var(--bg-input); color: var(--fg); border: 1px solid var(--border); border-radius: 3px; padding: 2px 4px; }
+.tree, .tree ul { list-style: none; margin: 0; padding: 0; }
+.tree-row { display: flex; align-items: center; gap: 2px; cursor: default; border-radius: 3px; user-select: none; }
+.tree-row:hover { background: rgba(255, 255, 255, 0.06); }
+.tree-row.selected { background: #2c4f78; }
+.tree-row.hidden-entity .tree-name { opacity: 0.45; }
+.tree-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree-row button { background: none; border: none; color: var(--fg-muted); padding: 0 3px; cursor: pointer; font-size: 11px; }
+.tree-row input.rename { flex: 1; min-width: 0; }
+.context-menu { position: fixed; z-index: 100; display: flex; flex-direction: column; background: var(--bg-panel, #252526); border: 1px solid var(--border); border-radius: 4px; padding: 3px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5); }
+.context-menu button { text-align: left; background: none; border: none; color: var(--fg); padding: 3px 10px; }
+.context-menu button:hover { background: #2c4f78; }
+.inspector { font-size: 12px; }
+.insp-section { border-top: 1px solid var(--border); padding: 4px 0; }
+.insp-section h4 { margin: 2px 0 4px; display: flex; justify-content: space-between; font-size: 12px; }
+.insp-section h4 .remove { background: none; border: none; color: var(--fg-muted); cursor: pointer; }
+.insp-row { display: grid; grid-template-columns: 40% 60%; align-items: center; gap: 4px; margin: 2px 0; }
+.insp-row label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.insp-row .unit { color: var(--fg-muted); }
+.insp-row input, .insp-row select { min-width: 0; background: var(--bg-input); color: var(--fg); border: 1px solid var(--border); border-radius: 3px; padding: 1px 4px; }
+.insp-row input[type='checkbox'] { justify-self: start; }
+.vec3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
+.vec3 input { width: 100%; box-sizing: border-box; }
+.json { font-size: 11px; white-space: pre-wrap; color: var(--fg-muted); margin: 0; }
