@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
 import { useFrameSource } from '../net/frameSource';
+import type { Frame } from '../net/frame';
 import { useFrameStore } from '../store/frameStore';
 import { useSimStore } from '../store/simStore';
 import { ImageLayer } from '../viewport/ImageLayer';
@@ -37,12 +38,17 @@ export function SceneView() {
       setGlError(String(e));
       return;
     }
-    // 統計の更新は 0.25 秒ごとに間引く (毎フレーム React を再描画しない)
+    // 統計の更新は 0.25 秒ごとに間引く (毎フレーム React を再描画しない)。間引いた最後の 1 枚も必ず反映する
     let lastUpdate = 0;
     let shownAtLast = 0;
-    layer.onShown = (f) => {
+    let latest: Frame | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const flush = () => {
+      timer = null;
+      const f = latest;
+      if (!f) return;
+      latest = null;
       const now = performance.now();
-      if (now - lastUpdate < 250) return;
       const fps = lastUpdate ? ((layer.shown - shownAtLast) * 1000) / (now - lastUpdate) : 0;
       lastUpdate = now;
       shownAtLast = layer.shown;
@@ -57,12 +63,19 @@ export function SceneView() {
         centerSample: [f.pixels[i], f.pixels[i + 1], f.pixels[i + 2]],
       });
     };
+    layer.onShown = (f) => {
+      latest = f;
+      if (timer) return;
+      const wait = Math.max(0, lastUpdate + 250 - performance.now());
+      timer = setTimeout(flush, wait);
+    };
     const off = source.subscribe((f) => {
       layer.submit(f);
       resolutionRef.current?.reportTiming(f.header.renderMs, useSimStore.getState().status?.physicsFrameMs ?? 0);
     });
     return () => {
       off();
+      if (timer) clearTimeout(timer);
       layer.dispose();
     };
   }, [source]);
