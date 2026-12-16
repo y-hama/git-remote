@@ -12,5 +12,7 @@ if not exist node_modules call npm ci || (popd & pause & exit /b 1)
 call npm run build || (popd & pause & exit /b 1)
 popd
 xcopy /e /i /q /y src\frontend\dist dist\wwwroot >nul || (pause & exit /b 1)
+xcopy /e /i /q /y scenes\samples dist\scenes\samples >nul || (pause & exit /b 1)
+if exist dist\scenes\samples\assets\*.e3mesh del /q dist\scenes\samples\assets\*.e3mesh
 echo 配布物: %cd%\dist\Environment3D.exe
 pause

@@ -138,6 +138,21 @@ export interface SceneEditRequest {
   label?: string | null;
 }
 
+export interface SceneFileInfo {
+  path: string;
+  name: string;
+  sample: boolean;
+}
+
+export interface SceneFileList {
+  root: string;
+  files: SceneFileInfo[];
+}
+
+export interface SceneOpen {
+  path: string;
+}
+
 export interface ScenePick {
   position: number[];
   rotation: number[];
@@ -152,6 +167,10 @@ export interface ScenePicked {
   entity: number | null;
   point: number[] | null;
   additive: boolean;
+}
+
+export interface SceneSave {
+  path?: string | null;
 }
 
 export interface SceneSchemas {
@@ -169,6 +188,8 @@ export interface SceneState {
   redoLabel: string | null;
   dirty: boolean;
   created: number[];
+  path: string | null;
+  name: string | null;
 }
 
 export interface SeriesPoint {
@@ -188,6 +209,7 @@ export interface SessionWelcome {
   deviceName: string;
   modules: ModuleInfo[];
   transports: FrameTransport[];
+  nativeFileDialogs: boolean;
 }
 
 export type SeverityKind = "info" | "notice" | "warning" | "error";
@@ -220,8 +242,14 @@ export interface ToServerMessages {
   "frame.done": FrameDone;
   "render.setResolution": RenderSetResolution;
   "scene.edit": SceneEditRequest;
+  "scene.list": Empty;
+  "scene.new": Empty;
+  "scene.open": SceneOpen;
+  "scene.openDialog": Empty;
   "scene.pick": ScenePick;
   "scene.redo": Empty;
+  "scene.save": SceneSave;
+  "scene.saveAsDialog": Empty;
   "scene.undo": Empty;
   "session.hello": SessionHello;
   "sim.pause": Empty;
@@ -239,6 +267,7 @@ export interface ToClientMessages {
   "diag.series": DiagSeries;
   "error": ErrorMessage;
   "frame.ready": FrameReady;
+  "scene.files": SceneFileList;
   "scene.picked": ScenePicked;
   "scene.schemas": SceneSchemas;
   "scene.state": SceneState;

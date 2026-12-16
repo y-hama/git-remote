@@ -22,6 +22,7 @@ export function bindConnection(conn: Connection): () => void {
     conn.on('diag.approximations', (a) => diag.setApproximations(a.items)),
     conn.on('scene.state', (s) => useSceneStore.getState().setState(s)),
     conn.on('scene.schemas', (s) => useSceneStore.getState().setSchemas(s)),
+    conn.on('scene.files', (f) => useSceneStore.getState().setFiles(f.files)),
     conn.on('scene.picked', (p) => useSceneStore.getState().applyPick(p.entity ?? null, p.additive)),
   ];
   return () => offs.forEach((o) => o());

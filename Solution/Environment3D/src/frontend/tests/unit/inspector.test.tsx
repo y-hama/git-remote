@@ -41,7 +41,7 @@ test('V03-5: スキーマから欄を作り、確定した値を編集として�
   });
   useSceneStore.getState().setState({
     scene: { entities: [ent(7, '球', null, { PhysicalMaterial: { density: 1000, mass: 3, restitution: 0.5 }, Custom: { a: 1 } })] },
-    version: 1, canUndo: false, canRedo: false, undoLabel: null, redoLabel: null, dirty: false, created: [7],
+    version: 1, canUndo: false, canRedo: false, undoLabel: null, redoLabel: null, dirty: false, created: [7], path: null, name: null,
   });
   render(
     <ActionsContext.Provider value={actions}>

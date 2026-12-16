@@ -81,3 +81,13 @@ body { background: var(--bg); color: var(--fg); font: 13px system-ui, 'Segoe UI'
 .vec3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
 .vec3 input { width: 100%; box-sizing: border-box; }
 .json { font-size: 11px; white-space: pre-wrap; color: var(--fg-muted); margin: 0; }
+.menu-label { color: var(--fg-muted); font-size: 11px; padding: 4px 8px 0; border-top: 1px solid var(--border); margin-top: 2px; }
+.modal-back { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); z-index: 200; display: flex; align-items: center; justify-content: center; }
+.modal { background: var(--bg-panel, #252526); border: 1px solid var(--border); border-radius: 6px; padding: 12px 16px; min-width: 360px; max-width: 70vw; max-height: 70vh; overflow: auto; }
+.modal h3 { margin: 0 0 8px; font-size: 14px; }
+.modal input { width: 100%; box-sizing: border-box; background: var(--bg-input); color: var(--fg); border: 1px solid var(--border); border-radius: 3px; padding: 3px 6px; }
+.modal-buttons { display: flex; gap: 6px; justify-content: flex-end; margin-top: 10px; }
+.file-list { list-style: none; margin: 0; padding: 0; }
+.file-list button { width: 100%; text-align: left; background: none; border: none; color: var(--fg); padding: 4px 6px; cursor: pointer; }
+.file-list button:hover { background: #2c4f78; }
+.file-list .tag { font-size: 10px; background: #3a6ea5; border-radius: 3px; padding: 0 4px; }

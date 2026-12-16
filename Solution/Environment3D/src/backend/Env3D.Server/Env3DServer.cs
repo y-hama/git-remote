@@ -168,7 +168,8 @@ public sealed class Env3DServer : IAsyncDisposable
                         _options.ServerVersion, Envelope.CurrentVersion,
                         _host.Device?.Kind.ToString() ?? "None", _host.Device?.Name ?? "",
                         _host.Modules.Select(m => new ModuleInfo(m.Id.Value, m.DisplayName)).ToList(),
-                        _sharedSink is null ? [FrameTransport.WebSocket] : [FrameTransport.WebSocket, FrameTransport.Shared]), env.Id));
+                        _sharedSink is null ? [FrameTransport.WebSocket] : [FrameTransport.WebSocket, FrameTransport.Shared],
+                        FileDialogs is not null), env.Id));
                     if (_editor is not null)
                     {
                         await s.SendTextAsync(ProtocolJson.Serialize("scene.schemas", Schemas()));
@@ -217,6 +218,52 @@ public sealed class Env3DServer : IAsyncDisposable
                 }
                 case "scene.edit": Editor().ApplyRequest(env.PayloadAsRecord<SceneEditRequest>()); break;
                 case "scene.undo": Editor().Undo(); break;
+                case "scene.new":
+                {
+                    var blank = new Core.Scene.SceneDocument();
+                    Editor().Load(blank);
+                    ApplySceneCamera(blank);
+                    break;
+                }
+                case "scene.list":
+                {
+                    var f = Files();
+                    await s.SendTextAsync(ProtocolJson.Serialize("scene.files", new SceneFileList(f.Root,
+                        f.List().Select(x => new SceneFileInfo(x.Path, x.Name, x.Sample)).ToList()), env.Id));
+                    return;
+                }
+                case "scene.open":
+                {
+                    var full = Files().Resolve(env.PayloadAsRecord<SceneOpen>().Path);
+                    OpenFile(full);
+                    break;
+                }
+                case "scene.save":
+                {
+                    var p = env.PayloadAsRecord<SceneSave>().Path;
+                    var full = p is null ? Editor().FilePath ?? throw new InvalidOperationException("保存先がありません (名前を付けて保存してください)") : Files().Resolve(p);
+                    StoreCamera();
+                    Editor().Save(Files(), full);
+                    break;
+                }
+                case "scene.openDialog":
+                {
+                    var d = FileDialogs ?? throw new InvalidOperationException("標準ダイアログは使えません");
+                    var chosen = await d.OpenSceneAsync(Editor().SceneDirectory ?? Files().Root);
+                    if (chosen is null) { await s.SendTextAsync(ProtocolJson.Serialize("ack", new Ack(env.Type), env.Id)); return; }
+                    OpenFile(Files().Allow(chosen));
+                    break;
+                }
+                case "scene.saveAsDialog":
+                {
+                    var d = FileDialogs ?? throw new InvalidOperationException("標準ダイアログは使えません");
+                    var ed = Editor();
+                    var chosen = await d.SaveSceneAsync(ed.SceneDirectory ?? Files().Root, ed.FilePath is null ? "新しいシーン" : Path.GetFileNameWithoutExtension(ed.FilePath));
+                    if (chosen is null) { await s.SendTextAsync(ProtocolJson.Serialize("ack", new Ack(env.Type), env.Id)); return; }
+                    StoreCamera();
+                    ed.Save(Files(), Files().Resolve(Files().Allow(chosen.EndsWith(SceneFiles.Extension, StringComparison.OrdinalIgnoreCase) ? chosen : chosen + SceneFiles.Extension)));
+                    break;
+                }
                 case "scene.redo": Editor().Redo(); break;
                 default:
                     await s.SendTextAsync(ProtocolJson.Serialize("error", new ErrorMessage("unknown_type", $"未対応のメッセージ: {env.Type}"), env.Id));
@@ -225,7 +272,8 @@ public sealed class Env3DServer : IAsyncDisposable
             await s.SendTextAsync(ProtocolJson.Serialize("ack", new Ack(env.Type), env.Id));
             await BroadcastAsync(ProtocolJson.Serialize("sim.status", BuildStatus(0)));
         }
-        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or JsonException or Core.Scene.SceneEditException)
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or JsonException or Core.Scene.SceneEditException
+                                       or IOException or UnauthorizedAccessException)
         {
             await s.SendTextAsync(ProtocolJson.Serialize("error", new ErrorMessage("rejected", ex.Message), env.Id));
         }
@@ -243,6 +291,38 @@ public sealed class Env3DServer : IAsyncDisposable
         }
     }
     private SceneEditor? _editor;
+
+    /// <summary>シーンファイルの置き場 (なければ開く・保存は受け付けない)。</summary>
+    public SceneFiles? SceneFiles { get; set; }
+    /// <summary>ホストの標準ダイアログ (Windows ホストのみ)。</summary>
+    public ISceneFileDialogs? FileDialogs { get; set; }
+
+    private SceneFiles Files() => SceneFiles ?? throw new InvalidOperationException("シーンファイルは扱えません");
+
+    private void OpenFile(string full)
+    {
+        if (!File.Exists(full)) throw new ArgumentException($"ファイルがありません: {Files().Display(full)}");
+        var scene = Files().Load(full);
+        Editor().Load(scene, full);
+        ApplySceneCamera(scene);
+    }
+
+    /// <summary>シーンに記録されたカメラにする (開いたとき・新規のとき)。全員へ camera.state を送る。</summary>
+    private void ApplySceneCamera(Core.Scene.SceneDocument scene)
+    {
+        if (_render is null) return;
+        var c = scene.Camera;
+        _render.SetCamera(CameraState.LookAt(c.Position, c.Target, c.FovYDeg));
+        _ = BroadcastAsync(ProtocolJson.Serialize("camera.state", ToMessage(_render.Camera)));
+    }
+
+    /// <summary>今のカメラをシーンに書き込む (保存の前)。注視点はカメラ操作の基準距離の先。</summary>
+    private void StoreCamera()
+    {
+        if (_render is null) return;
+        var c = _render.Camera;
+        Editor().SetCamera(new Core.Scene.CameraDocument { Position = c.Position, Target = c.Position + c.Forward * c.PivotDistance, FovYDeg = c.FovYDeg });
+    }
 
     private SceneSchemas? _schemas;
 

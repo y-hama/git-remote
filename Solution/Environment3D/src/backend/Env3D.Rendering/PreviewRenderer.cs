@@ -131,6 +131,7 @@ public sealed class PreviewRenderer : IRenderer
         float b = 0.76f + (0.62f - 0.76f) * MathF.Sqrt(h);
         if (dy < 0) { r = 0.30f; g = 0.31f; b = 0.33f; }
         float hitT = float.PositiveInfinity;
+        float gr = 0, gg = 0, gb = 0;   // 格子線と軸による床の色の変化分 (床と重なる平面の形状にも描く)
 
         // 床 (y = 0)
         if (Dy * p.CamY < 0)
@@ -153,6 +154,7 @@ public sealed class PreviewRenderer : IRenderer
             float az = (1f - Clamp01(MathF.Abs(wx) / (1.5f * footX))) * Clamp01(2f - footX * 0.05f);
             fr = fr + (0.85f - fr) * ax; fg = fg + (0.25f - fg) * ax; fb = fb + (0.25f - fb) * ax;
             fr = fr + (0.25f - fr) * az; fg = fg + (0.40f - fg) * az; fb = fb + (0.90f - fb) * az;
+            gr = fr - 0.32f; gg = fg - 0.32f; gb = fb - 0.33f;
             // 遠方は空の地平線の色に溶かす
             float fog = 1f - MathF.Exp(-hitT / 400f);
             r = fr + (0.62f - fr) * fog; g = fg + (0.68f - fg) * fog; b = fb + (0.76f - fb) * fog;
@@ -209,6 +211,8 @@ public sealed class PreviewRenderer : IRenderer
             float lam = bnx * 0.4242641f + bny * 0.8485281f + bnz * 0.3181981f;
             float k = 0.25f + 0.75f * (lam > 0 ? lam : 0);
             float sr = q.Cr * k, sg = q.Cg * k, sb = q.Cb * k;
+            // 床 (y=0) と重なる面 (地面の平面など) にも格子を描く
+            if (MathF.Abs(bestT - hitT) <= 1e-3f * hitT) { sr += gr; sg += gg; sb += gb; }
             float fog = 1f - MathF.Exp(-bestT / 400f);
             r = sr + (0.62f - sr) * fog; g = sg + (0.68f - sg) * fog; b = sb + (0.76f - sb) * fog;
         }

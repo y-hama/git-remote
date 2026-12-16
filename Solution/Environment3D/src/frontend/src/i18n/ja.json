@@ -111,5 +111,19 @@
   "edit.delete": "削除",
   "edit.duplicate": "複製",
   "edit.copy": "コピー",
-  "edit.paste": "貼り付け"
+  "edit.paste": "貼り付け",
+  "file.new": "新規",
+  "file.open": "開く…",
+  "file.save": "保存",
+  "file.saveAs": "名前を付けて保存…",
+  "file.recent": "最近使ったファイル",
+  "file.untitled": "新しいシーン",
+  "file.confirmDiscard": "保存していない変更があります。破棄して続けますか?",
+  "file.openTitle": "シーンを開く",
+  "file.noFiles": "scenes フォルダにシーンがありません",
+  "file.sample": "サンプル",
+  "file.saveAsTitle": "名前を付けて保存",
+  "file.saveAsHint": "scenes フォルダの中に保存します (フォルダ名/ファイル名 も可)",
+  "file.fileName": "ファイル名",
+  "common.cancel": "キャンセル"
 }

@@ -129,9 +129,14 @@ public sealed class MeshLibrary(string sceneDirectory)
         else
         {
             using (var r = new StreamReader(new MemoryStream(bytes))) m = MeshAsset.ParseObj(r);
-            Directory.CreateDirectory(cacheDir);
-            using var f = File.Create(cache);
-            m.WriteBinary(f);
+            try
+            {
+                // キャッシュは書けなくてもよい (読み取り専用の場所に置かれたサンプルなど)
+                Directory.CreateDirectory(cacheDir);
+                using var f = File.Create(cache);
+                m.WriteBinary(f);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
         _loaded[relativePath] = m;
         return m;

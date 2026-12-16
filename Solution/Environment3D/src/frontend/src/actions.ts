@@ -19,6 +19,15 @@ export interface Actions {
   redo(): void;
   /** 画面の点で物体を選ぶ (答えは scene.picked)。 */
   pick(p: ScenePick): void;
+  /** シーンファイル (設計 03 §7)。未保存の確認は呼ぶ側 (confirmDiscard) で行う。 */
+  newScene(): void;
+  openScene(path: string): void;
+  /** path を省くと今のファイルへ。 */
+  saveScene(path?: string): void;
+  listScenes(): void;
+  /** ホストの標準ダイアログ (Windows ホストのみ)。 */
+  openDialog(): void;
+  saveAsDialog(): void;
 }
 
 /**
@@ -27,6 +36,11 @@ export interface Actions {
  */
 export function confirmEditIfPaused(confirm: (msg: string) => boolean = (m) => window.confirm(m)): boolean {
   return useSimStore.getState().status?.status !== 'paused' || confirm(t('edit.confirmPaused'));
+}
+
+/** 未保存の変更があれば、捨ててよいか確認する。 */
+export function confirmDiscard(isDirty: boolean, confirm: (msg: string) => boolean = (m) => window.confirm(m)): boolean {
+  return !isDirty || confirm(t('file.confirmDiscard'));
 }
 
 export function connectionActions(conn: Connection): Actions {
@@ -48,12 +62,19 @@ export function connectionActions(conn: Connection): Actions {
       if (confirmEditIfPaused()) conn.send('scene.redo', {});
     },
     pick: (p) => conn.send('scene.pick', p),
+    newScene: () => conn.send('scene.new', {}),
+    openScene: (path) => conn.send('scene.open', { path }),
+    saveScene: (path) => conn.send('scene.save', { path: path ?? null }),
+    listScenes: () => conn.send('scene.list', {}),
+    openDialog: () => conn.send('scene.openDialog', {}),
+    saveAsDialog: () => conn.send('scene.saveAsDialog', {}),
   };
 }
 
 const noop: Actions = {
   play() {}, pause() {}, step() {}, reset() {}, setTimeScale() {}, setCamera() {}, setResolution() {},
   edit() {}, undo() {}, redo() {}, pick() {},
+  newScene() {}, openScene() {}, saveScene() {}, listScenes() {}, openDialog() {}, saveAsDialog() {},
 };
 export const ActionsContext = createContext<Actions>(noop);
 export const useActions = () => useContext(ActionsContext);

@@ -13,7 +13,7 @@ const ent = (id: number, parent: number | null = null) => ({
 
 const state = (ids: number[], extra: Partial<SceneState> = {}): SceneState => ({
   scene: { entities: ids.map((i) => ent(i)) }, version: 1, canUndo: true, canRedo: false,
-  undoLabel: '追加: e1', redoLabel: null, dirty: true, created: [], ...extra,
+  undoLabel: '追加: e1', redoLabel: null, dirty: true, created: [], path: null, name: null, ...extra,
 });
 
 const status = (s: SimStatus['status']) => ({ status: s }) as SimStatus;

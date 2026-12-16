@@ -47,6 +47,7 @@
 | 2026-12-16 | S03-T03 完了: 編集操作と元に戻す/やり直し (SceneEdit・EditHistory・scene.edit/undo/redo) |
 | 2026-12-16 | S03-T04 完了: ピックと選択・ギズモ (three.js の重ね描き) |
 | 2026-12-16 | S03-T05 完了: Hierarchy・Inspector・スキーマ・物性プリセット |
+| 2026-12-16 | S03-T06 完了: 保存・読込・ファイル操作 (サンプルシーン 2 つ) |
 
 ## 現在のフェーズ
 実装中。S01・S02 の実装は完了し、Windows 実機での確認待ち (S01-T10, S02-T01, S02-T02, S02-T09。手順は `process/verification/`)。

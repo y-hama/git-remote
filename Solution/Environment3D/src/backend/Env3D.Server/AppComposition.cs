@@ -15,6 +15,8 @@ public sealed class AppOptions
     public string? WebRoot { get; set; }
     public DevicePreference Device { get; set; } = DevicePreference.Auto;
     public bool Dev { get; set; }
+    /// <summary>シーンファイルの置き場 (省略時は SceneFiles.FindRoot)。</summary>
+    public string? ScenesRoot { get; set; }
 
     /// <summary>--port N / --www パス / --device 種類 / --dev を読む。</summary>
     public static AppOptions Parse(string[] args, int defaultPort)
@@ -28,6 +30,7 @@ public sealed class AppOptions
                 case "--www": o.WebRoot = args[++i]; break;
                 case "--device": o.Device = ComputeDevice.ParsePreference(args[++i]); break;
                 case "--dev": o.Dev = true; break;
+                case "--scenes": o.ScenesRoot = args[++i]; break;
             }
         }
         return o;
@@ -71,12 +74,15 @@ public sealed class AppComposition : IAsyncDisposable
         var log = new RunLog(host);
         var scene = new SceneDocument();
         host.Load(scene);
-        var sceneSource = new SceneRenderSource(host, msg => hub.Raise(Severity.Warning, "render", msg, host.Step));
+        var files = new SceneFiles(options.ScenesRoot ?? SceneFiles.FindRoot());
+        var editor = new SceneEditor(host) { DisplayPath = files.Display };
+        var sceneSource = new SceneRenderSource(host, msg => hub.Raise(Severity.Warning, "render", msg, host.Step), () => editor.SceneDirectory);
         var render = new RenderLoop(new PreviewRenderer(device.Accelerator), sceneSource.View);
         render.SetCamera(CameraState.LookAt(scene.Camera.Position, scene.Camera.Target, scene.Camera.FovYDeg));
         var server = new Env3DServer(host, hub, monitor, new ServerOptions { Port = options.Port, WebRoot = webRoot }, render, apx);
         server.SharedPlatform = sharedPlatform;
-        server.SceneEditor = new SceneEditor(host);
+        server.SceneEditor = editor;
+        server.SceneFiles = files;
         try
         {
             await server.StartAsync();

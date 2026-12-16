@@ -57,12 +57,19 @@ internal sealed class MainForm : Form
             var ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
             _shared = new WebView2SharedBuffers(env, () => _web.CoreWebView2, ui);
             _app = await AppComposition.StartAsync(_options, [], _shared);
+            _app.Server.FileDialogs = new WinFormsSceneDialogs(this);
             if (_app.WebRoot is null && !_options.Dev)
                 throw new InvalidOperationException("フロントのファイル (wwwroot) が見つかりません。build.bat または publish.bat を実行してください。");
 
             // 3) 画面を開く
             _web.CoreWebView2.Navigate(_options.Dev ? DevServerUrl : _app.Url.ToString());
             Text = $"Environment3D — {_app.Device.Kind} {_app.Device.Name}";
+            // フロントがシーン名と未保存の印を document.title に出す
+            _web.CoreWebView2.DocumentTitleChanged += (_, _) =>
+            {
+                var title = _web.CoreWebView2.DocumentTitle;
+                if (!string.IsNullOrWhiteSpace(title) && !title.StartsWith("http", StringComparison.Ordinal)) Text = title;
+            };
         }
         catch (Exception ex)
         {
@@ -75,6 +82,14 @@ internal sealed class MainForm : Form
     private async void OnFormClosing(object? sender, FormClosingEventArgs e)
     {
         if (_closing || _app is null) return;
+        // 未保存の変更があれば確認する (設計 03 §7)
+        if (_app.Server.SceneEditor?.History.Dirty == true &&
+            MessageBox.Show(this, "保存していない変更があります。保存せずに終了しますか?", "Environment3D",
+                MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK)
+        {
+            e.Cancel = true;
+            return;
+        }
         e.Cancel = true;
         _closing = true;
         var app = _app;

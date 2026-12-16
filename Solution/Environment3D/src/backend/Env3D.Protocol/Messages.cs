@@ -39,7 +39,7 @@ public sealed record ModuleInfo(string Id, string DisplayName);
 
 [ProtocolMessage("session.welcome", Direction.ToClient)]
 public sealed record SessionWelcome(string ServerVersion, int ProtocolVersion, string DeviceKind, string DeviceName,
-    IReadOnlyList<ModuleInfo> Modules, IReadOnlyList<FrameTransport> Transports);
+    IReadOnlyList<ModuleInfo> Modules, IReadOnlyList<FrameTransport> Transports, bool NativeFileDialogs = false);
 
 // ---- シミュレーション制御 ----
 
@@ -47,6 +47,10 @@ public sealed record SessionWelcome(string ServerVersion, int ProtocolVersion, s
 [ProtocolMessage("sim.pause", Direction.ToServer)]
 [ProtocolMessage("sim.reset", Direction.ToServer)]
 [ProtocolMessage("scene.undo", Direction.ToServer)]
+[ProtocolMessage("scene.new", Direction.ToServer)]
+[ProtocolMessage("scene.list", Direction.ToServer)]
+[ProtocolMessage("scene.openDialog", Direction.ToServer)]
+[ProtocolMessage("scene.saveAsDialog", Direction.ToServer)]
 [ProtocolMessage("scene.redo", Direction.ToServer)]
 public sealed record Empty;
 
@@ -161,7 +165,7 @@ public sealed record SceneEditRequest(IReadOnlyList<SceneEditOp> Ops, string? La
 /// <summary>シーン全体と履歴の状態。編集・元に戻す・読込のたびに全員へ送る。Created は直前の編集で作られたエンティティ。</summary>
 [ProtocolMessage("scene.state", Direction.ToClient)]
 public sealed record SceneState(JsonElement Scene, long Version, bool CanUndo, bool CanRedo, string? UndoLabel, string? RedoLabel, bool Dirty,
-    IReadOnlyList<long> Created);
+    IReadOnlyList<long> Created, string? Path = null, string? Name = null);
 
 /// <summary>
 /// 画面の点で物体を選ぶ。u, v は 0〜1 (左上が原点)。カメラはフロントが表示に使っているものをそのまま送る (描画との食い違いを避ける)。
@@ -186,3 +190,20 @@ public sealed record MaterialPresetInfo(string Key, string DisplayName, IReadOnl
 /// <summary>コンポーネントの欄の定義と物性値のプリセット。接続時に送る。</summary>
 [ProtocolMessage("scene.schemas", Direction.ToClient)]
 public sealed record SceneSchemas(IReadOnlyList<ComponentSchemaInfo> Components, IReadOnlyList<MaterialPresetInfo> MaterialPresets, string PresetSource);
+
+// ---- シーンファイル (設計 03 §7) ----
+
+/// <summary>開く。Path は scenes/ からの相対パス (または標準ダイアログで選んだパス)。</summary>
+[ProtocolMessage("scene.open", Direction.ToServer)]
+public sealed record SceneOpen(string Path);
+
+/// <summary>保存。Path が null なら今のファイルへ (新規なら error)。</summary>
+[ProtocolMessage("scene.save", Direction.ToServer)]
+[ProtocolInput]
+public sealed record SceneSave(string? Path = null);
+
+public sealed record SceneFileInfo(string Path, string Name, bool Sample);
+
+/// <summary>scene.list の答え: scenes/ の中のシーン (サンプルが先)。</summary>
+[ProtocolMessage("scene.files", Direction.ToClient)]
+public sealed record SceneFileList(string Root, IReadOnlyList<SceneFileInfo> Files);

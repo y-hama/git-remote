@@ -4,6 +4,8 @@ import { t } from '../i18n';
 import { useSceneStore } from '../store/sceneStore';
 import { useSimStore } from '../store/simStore';
 import { duplicate, removeSelected } from './sceneOps';
+import { fileCommands } from './fileCommands';
+import { OpenSceneDialog, SaveSceneDialog } from './FileDialogs';
 import { useRenderStore } from '../store/renderStore';
 import { RESOLUTION_MODES, type ResolutionMode } from '../viewport/resolution';
 
@@ -22,18 +24,41 @@ export function Toolbar({ onResetLayout }: { onResetLayout: () => void }) {
   const reduced = status ? status.effectiveTimeScale < status.requestedTimeScale : false;
   const hist = useSceneStore();
   const canEdit = open && (s === 'ready' || s === 'paused');
+  const files = fileCommands(actions);
+  const closeMenu = (e: React.MouseEvent) => {
+    if ((e.target as HTMLElement).closest('button')) (e.currentTarget.closest('details') as HTMLDetailsElement).open = false;
+  };
 
   return (
     <header className="toolbar" role="toolbar">
+      {hist.dialog === 'open' && <OpenSceneDialog onClose={() => hist.setDialog(null)} />}
+      {hist.dialog === 'saveAs' && <SaveSceneDialog onClose={() => hist.setDialog(null)} />}
       <details className="menu">
         <summary>{t('toolbar.file')}</summary>
-        <div className="menu-items">
-          <button disabled>{t('panel.comingSoon', { stage: 'S03' })}</button>
+        <div className="menu-items" onClick={closeMenu}>
+          <button onClick={() => files.newScene()} disabled={!canEdit}>
+            {t('file.new')}
+          </button>
+          <button onClick={() => files.open()} disabled={!canEdit}>
+            {t('file.open')} <kbd>Ctrl+O</kbd>
+          </button>
+          <button onClick={() => files.save()} disabled={!open}>
+            {t('file.save')} <kbd>Ctrl+S</kbd>
+          </button>
+          <button onClick={() => files.saveAs()} disabled={!open}>
+            {t('file.saveAs')} <kbd>Ctrl+Shift+S</kbd>
+          </button>
+          {hist.recent.length > 0 && <div className="menu-label">{t('file.recent')}</div>}
+          {hist.recent.map((p) => (
+            <button key={p} onClick={() => files.openPath(p)} disabled={!canEdit} title={p}>
+              {p.split(/[\\/]/).pop()?.replace(/\.e3scene$/i, '')}
+            </button>
+          ))}
         </div>
       </details>
       <details className="menu">
         <summary>{t('toolbar.edit')}</summary>
-        <div className="menu-items">
+        <div className="menu-items" onClick={closeMenu}>
           <button onClick={actions.undo} disabled={!canEdit || !hist.canUndo}>
             {hist.undoLabel ? t('edit.undoWith', { label: hist.undoLabel }) : t('edit.undo')} <kbd>Ctrl+Z</kbd>
           </button>

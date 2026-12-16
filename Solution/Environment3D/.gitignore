@@ -11,3 +11,5 @@ TestResults/
 .vs/
 *.user
 *.tsbuildinfo
+*.e3mesh
+*.e3scene.tmp

@@ -18,17 +18,21 @@ public sealed class SceneRenderSource : IDisposable
 
     private sealed record Snapshot(IReadOnlyList<RenderPrimitive> Primitives, long Version);
 
-    public SceneRenderSource(SimulationHost host, Action<string>? onError = null)
+    private readonly Func<string?>? _sceneDirectory;
+
+    /// <param name="sceneDirectory">メッシュの相対パスの基準 (開いているシーンのフォルダ)。</param>
+    public SceneRenderSource(SimulationHost host, Action<string>? onError = null, Func<string?>? sceneDirectory = null)
     {
         _host = host;
         _onError = onError;
+        _sceneDirectory = sceneDirectory;
         host.Compiled += OnCompiled;
         if (host.CurrentScene is { } s) Rebuild(s);
     }
 
     private void OnCompiled(SimulationHost h)
     {
-        if (h.CurrentScene is { } s) Rebuild(s);
+        if (h.CurrentScene is { } s) Rebuild(s, _sceneDirectory?.Invoke());
     }
 
     /// <summary>シーンから形状を作り直す (編集の反映にも使う)。</summary>

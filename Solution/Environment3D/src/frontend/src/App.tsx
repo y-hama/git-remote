@@ -11,6 +11,8 @@ import { Graphs } from './panels/Graphs';
 import { Hierarchy } from './panels/Hierarchy';
 import { Inspector } from './panels/Inspector';
 import { duplicate, removeSelected } from './panels/sceneOps';
+import { fileCommands } from './panels/fileCommands';
+import { t } from './i18n';
 import { useSceneStore } from './store/sceneStore';
 import { SceneView } from './panels/SceneView';
 import { Toolbar } from './panels/Toolbar';
@@ -59,7 +61,9 @@ export function App({ connection }: { connection?: Connection }) {
       if (!(e.ctrlKey || e.metaKey)) {
         if (e.key === 'Delete') removeSelected(actions);
         else return;
-      } else if (k === 'z' && !e.shiftKey) actions.undo();
+      } else if (k === 's') (e.shiftKey ? fileCommands(actions).saveAs() : fileCommands(actions).save());
+      else if (k === 'o') fileCommands(actions).open();
+      else if (k === 'z' && !e.shiftKey) actions.undo();
       else if (k === 'y' || (k === 'z' && e.shiftKey)) actions.redo();
       else if (k === 'd') duplicate(actions, st.selection);
       else if (k === 'c') st.setClipboard([...st.selection]);
@@ -70,6 +74,17 @@ export function App({ connection }: { connection?: Connection }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [actions]);
+
+  // 題名にシーン名と未保存の印。ブラウザを閉じるときは未保存なら確認する
+  const sceneName = useSceneStore((s) => s.name);
+  const dirty = useSceneStore((s) => s.dirty);
+  useEffect(() => {
+    document.title = `${sceneName ?? t('file.untitled')}${dirty ? ' *' : ''} — Environment3D`;
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [sceneName, dirty]);
 
   const onReady = useCallback((e: { api: DockviewApi }) => {
     apiRef.current = e.api;

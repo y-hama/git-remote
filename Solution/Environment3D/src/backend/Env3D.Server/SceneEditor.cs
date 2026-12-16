@@ -31,19 +31,25 @@ public sealed class SceneEditor
     public long Version { get; private set; }
     /// <summary>シーンファイルのあるフォルダ (メッシュの相対パスの基準)。</summary>
     public string? SceneDirectory { get; set; }
+    /// <summary>開いている (最後に保存した) ファイル。新規なら null。</summary>
+    public string? FilePath { get; private set; }
     public event Action<SceneEditor>? Changed;
+    /// <summary>scene.state に載せるパスの表示形式 (scenes/ の中なら相対)。</summary>
+    public Func<string, string>? DisplayPath { get; set; }
 
     /// <summary>編集中のシーンの複製。</summary>
     public SceneDocument Snapshot() { lock (_gate) return _scene.Clone(); }
 
-    /// <summary>シーンを読み込む。履歴は消える。</summary>
-    public void Load(SceneDocument scene, string? directory = null)
+    /// <summary>シーンを読み込む。履歴は消える。filePath はファイルから読んだとき。</summary>
+    public void Load(SceneDocument scene, string? filePath = null)
     {
         lock (_gate)
         {
-            _host.Load(scene);
             _scene = scene.Clone();
-            SceneDirectory = directory;
+            FilePath = filePath;
+            SceneDirectory = filePath is null ? null : Path.GetDirectoryName(filePath);
+            _pickCache = null;
+            _host.Load(scene);
             History.Clear();
             _created = [];
             Version++;
@@ -61,9 +67,23 @@ public sealed class SceneEditor
     public bool Undo() => MutateIf(s => History.Undo(s), s => History.Redo(s));
     public bool Redo() => MutateIf(s => History.Redo(s), s => History.Undo(s));
 
-    public void MarkSaved()
+    /// <summary>カメラの記録を変える (保存の直前に今の視点を残す。編集の履歴には入れない)。</summary>
+    public void SetCamera(CameraDocument camera)
     {
-        lock (_gate) History.MarkSaved();
+        lock (_gate) _scene.Camera = camera;
+    }
+
+    /// <summary>保存して未保存の印を消す。</summary>
+    public void Save(SceneFiles files, string fullPath)
+    {
+        lock (_gate)
+        {
+            files.Save(_scene, fullPath);
+            FilePath = fullPath;
+            SceneDirectory = Path.GetDirectoryName(fullPath);
+            History.MarkSaved();
+            Version++;
+        }
         Changed?.Invoke(this);
     }
 
@@ -129,7 +149,9 @@ public sealed class SceneEditor
         lock (_gate)
         {
             var json = JsonSerializer.SerializeToElement(_scene, SceneSerializer.Options);
-            return new SceneState(json, Version, History.CanUndo, History.CanRedo, History.UndoLabel, History.RedoLabel, History.Dirty, _created);
+            return new SceneState(json, Version, History.CanUndo, History.CanRedo, History.UndoLabel, History.RedoLabel, History.Dirty, _created,
+                FilePath is null ? null : (DisplayPath?.Invoke(FilePath) ?? FilePath),
+                FilePath is null ? null : Path.GetFileNameWithoutExtension(FilePath));
         }
     }
 
