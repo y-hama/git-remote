@@ -1,19 +1,31 @@
 {
   "folders": [
-    { "name": "Environment3D", "path": "." }
+    {
+      "name": "Environment3D",
+      "path": "."
+    }
   ],
   "settings": {
     "files.encoding": "utf8",
     "files.eol": "\n",
-    "[bat]": { "files.eol": "\r\n" },
-    "files.exclude": { "bin": true, "obj": true },
+    "[bat]": {
+      "files.eol": "\r\n"
+    },
+    "files.exclude": {
+      "bin": true,
+      "obj": true
+    },
     "C_Cpp.default.cppStandard": "c++17",
-    "C_Cpp.default.includePath": ["${workspaceFolder}/src"],
+    "C_Cpp.default.includePath": [
+      "${workspaceFolder}/src"
+    ],
     "C_Cpp.default.compilerPath": "cl.exe",
     "C_Cpp.default.intelliSenseMode": "windows-msvc-x64"
   },
   "extensions": {
-    "recommendations": ["ms-vscode.cpptools"]
+    "recommendations": [
+      "ms-vscode.cpptools"
+    ]
   },
   "tasks": {
     "version": "2.0.0",
@@ -23,24 +35,20 @@
         "type": "shell",
         "command": "${workspaceFolder}\\build.bat",
         "problemMatcher": "$msCompile",
-        "group": { "kind": "build", "isDefault": true }
+        "group": {
+          "kind": "build",
+          "isDefault": true
+        }
       },
       {
         "label": "build (debug)",
         "type": "shell",
         "command": "${workspaceFolder}\\build.bat",
-        "args": ["debug"],
+        "args": [
+          "debug"
+        ],
         "problemMatcher": "$msCompile",
         "group": "build"
-      },
-      {
-        "label": "run all scenarios",
-        "type": "shell",
-        "command": "${workspaceFolder}\\bin\\Environment3D.exe",
-        "args": ["all"],
-        "options": { "cwd": "${workspaceFolder}" },
-        "dependsOn": "build",
-        "problemMatcher": []
       }
     ]
   },
@@ -52,19 +60,10 @@
         "type": "cppvsdbg",
         "request": "launch",
         "program": "${workspaceFolder}\\bin\\Environment3D.exe",
-        "args": ["${input:scenario}"],
+        "args": [],
         "cwd": "${workspaceFolder}",
         "console": "integratedTerminal",
         "preLaunchTask": "build (debug)"
-      }
-    ],
-    "inputs": [
-      {
-        "id": "scenario",
-        "type": "pickString",
-        "description": "実行するシナリオ",
-        "options": ["figure8", "blackhole", "scalarwave", "all", "list"],
-        "default": "figure8"
       }
     ]
   }
