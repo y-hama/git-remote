@@ -42,3 +42,4 @@ body { background: var(--bg); color: var(--fg); font: 13px system-ui, 'Segoe UI'
 .sev-notice { color: var(--sev-notice); }
 .sev-warning { color: var(--sev-warning); }
 .sev-error { color: var(--sev-error); }
+.image-layer { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }

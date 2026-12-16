@@ -42,5 +42,7 @@
   "graphs.empty": "監視量はありません",
   "approximations.empty": "使用中の近似はありません",
   "error.operation": "操作エラー: {message}",
-  "error.fault": "エラー: {message}"
+  "error.fault": "エラー: {message}",
+  "scene.resolution": "解像度",
+  "scene.frame": "フレーム"
 }

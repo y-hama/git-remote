@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, type FunctionComponent } from 
 import { ActionsContext, connectionActions } from './actions';
 import { resetLayout, restoreLayout, saveLayout } from './layout/layout';
 import { Connection } from './net/connection';
+import { FrameSourceContext, webSocketFrameSource } from './net/frameSource';
 import { Approximations } from './panels/Approximations';
 import { Console } from './panels/Console';
 import { Graphs } from './panels/Graphs';
@@ -26,6 +27,7 @@ const components: Record<string, FunctionComponent<IDockviewPanelProps>> = {
 export function App({ connection }: { connection?: Connection }) {
   const conn = useMemo(() => connection ?? new Connection(Connection.defaultUrl()), [connection]);
   const actions = useMemo(() => connectionActions(conn), [conn]);
+  const frames = useMemo(() => webSocketFrameSource(conn), [conn]);
   const apiRef = useRef<DockviewApi | null>(null);
 
   useEffect(() => {
@@ -45,12 +47,14 @@ export function App({ connection }: { connection?: Connection }) {
 
   return (
     <ActionsContext.Provider value={actions}>
+      <FrameSourceContext.Provider value={frames}>
       <div className="app">
         <Toolbar onResetLayout={() => apiRef.current && resetLayout(apiRef.current)} />
         <div className="dock">
           <DockviewReact components={components} onReady={onReady} theme={themeDark} />
         </div>
       </div>
+      </FrameSourceContext.Provider>
     </ActionsContext.Provider>
   );
 }

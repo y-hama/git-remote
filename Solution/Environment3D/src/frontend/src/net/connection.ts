@@ -17,6 +17,7 @@ export class Connection {
   private nextId = 1;
   private handlers = new Map<string, Set<(p: unknown, e: Envelope) => void>>();
   private stateListeners = new Set<(s: ConnectionState) => void>();
+  private binaryListeners = new Set<(data: ArrayBuffer) => void>();
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private disposed = false;
   state: ConnectionState = 'closed';
@@ -44,7 +45,10 @@ export class Connection {
       this.send('session.hello', { clientVersion: '0.1.0', preferredTransport: 'webSocket' });
     };
     ws.onmessage = (ev: MessageEvent) => {
-      if (typeof ev.data !== 'string') return; // フレーム (バイナリ) は S02 で扱う
+      if (typeof ev.data !== 'string') {
+        if (ev.data instanceof ArrayBuffer) this.binaryListeners.forEach((l) => l(ev.data as ArrayBuffer));
+        return;
+      }
       let env: Envelope;
       try {
         env = JSON.parse(ev.data) as Envelope;
@@ -76,6 +80,12 @@ export class Connection {
     const h = handler as (p: unknown, e: Envelope) => void;
     set.add(h);
     return () => set.delete(h);
+  }
+
+  /** バイナリメッセージ (WebSocket 転送路のフレーム) を受け取る。 */
+  onBinary(listener: (data: ArrayBuffer) => void): () => void {
+    this.binaryListeners.add(listener);
+    return () => this.binaryListeners.delete(listener);
   }
 
   onState(listener: (s: ConnectionState) => void): () => void {

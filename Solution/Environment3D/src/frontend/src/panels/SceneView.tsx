@@ -1,16 +1,66 @@
+import { useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
+import { useFrameSource } from '../net/frameSource';
+import { useFrameStore } from '../store/frameStore';
 import { useSimStore } from '../store/simStore';
+import { ImageLayer } from '../viewport/ImageLayer';
 
-/** Scene ビュー。画像の表示は S02-T04、カメラ操作は S02-T06 で追加する。 */
+/** Scene ビュー: バックエンドの画像 (WebGL2) と左上の統計。カメラ操作は S02-T06 で追加する。 */
 export function SceneView() {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const source = useFrameSource();
   const status = useSimStore((s) => s.status);
   const welcome = useSimStore((s) => s.welcome);
   const lastError = useSimStore((s) => s.lastError);
+  const frame = useFrameStore();
+  const [glError, setGlError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    let layer: ImageLayer;
+    try {
+      layer = new ImageLayer(canvas);
+    } catch (e) {
+      setGlError(String(e));
+      return;
+    }
+    // 統計の更新は 0.25 秒ごとに間引く (毎フレーム React を再描画しない)
+    let lastUpdate = 0;
+    let shownAtLast = 0;
+    layer.onShown = (f) => {
+      const now = performance.now();
+      if (now - lastUpdate < 250) return;
+      const fps = lastUpdate ? ((layer.shown - shownAtLast) * 1000) / (now - lastUpdate) : 0;
+      lastUpdate = now;
+      shownAtLast = layer.shown;
+      const { width: w, height: h } = f.header;
+      const i = ((h >> 1) * w + (w >> 1)) * 4;
+      useFrameStore.getState().set({
+        sequence: f.header.sequence,
+        width: w,
+        height: h,
+        renderMs: f.header.renderMs,
+        displayFps: fps,
+        centerSample: [f.pixels[i], f.pixels[i + 1], f.pixels[i + 2]],
+      });
+    };
+    const off = source.subscribe((f) => layer.submit(f));
+    return () => {
+      off();
+      layer.dispose();
+    };
+  }, [source]);
+
   return (
     <div className="scene-view" data-testid="scene-view">
+      <canvas ref={canvasRef} className="image-layer" data-testid="image-layer" />
       <div className="scene-stats">
         <div>
           <span data-testid="sim-status">{status ? t(`status.${status.status}`) : '—'}</span>
+          {' / '}
+          {frame.displayFps.toFixed(0)} fps / {t('scene.resolution')} <span data-testid="frame-size">{frame.width}×{frame.height}</span> /{' '}
+          {t('scene.frame')} <span data-testid="frame-seq">{frame.sequence}</span>
         </div>
         {status && (
           <div>
@@ -23,9 +73,11 @@ export function SceneView() {
             {t('scene.device')}: {welcome.deviceKind} {welcome.deviceName}
           </div>
         )}
+        {glError && <div role="alert">{glError}</div>}
         {status?.faultMessage && <div role="alert">{t('error.fault', { message: status.faultMessage })}</div>}
         {lastError && <div role="alert">{t('error.operation', { message: lastError })}</div>}
       </div>
+      {frame.centerSample && <span hidden data-testid="frame-center" data-rgb={frame.centerSample.join(',')} />}
     </div>
   );
 }
