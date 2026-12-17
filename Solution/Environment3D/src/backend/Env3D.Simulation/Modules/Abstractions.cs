@@ -150,6 +150,12 @@ public interface IPoseState
     void ReadPoses(Action<EntityId, Vec3d, Quatd> sink);
 }
 
+/// <summary>物体の位置 (重心)・速度・角速度 (世界系) を公開する状態 (CSV 出力、設計 06 §6.1)。変形体は頂点の重心と、その速度、角速度 0。</summary>
+public interface IKinematicsState
+{
+    void ReadKinematics(Action<EntityId, Vec3d, Vec3d, Vec3d> sink);
+}
+
 /// <summary>
 /// 変形した表面を公開する状態 (変形体の描画。設計 05 §4)。頂点は世界座標、三角形は外向き。
 /// </summary>

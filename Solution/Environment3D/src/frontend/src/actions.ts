@@ -38,6 +38,13 @@ export interface Actions {
   /** 連番画像 (設計 04 §8)。 */
   sequenceStart(p: SequenceStart): void;
   sequenceStop(): void;
+  /** スナップショット (設計 06 §6.2)。読み込みは一時停止中のみ。 */
+  snapshotSave(): void;
+  snapshotList(): void;
+  snapshotLoad(name: string): void;
+  /** CSV の記録 (設計 06 §6.1)。 */
+  csvStart(everySteps: number): void;
+  csvStop(): void;
 }
 
 /**
@@ -90,6 +97,11 @@ export function connectionActions(conn: Connection): Actions {
       conn.send('sequence.start', p);
     },
     sequenceStop: () => conn.send('sequence.stop', {}),
+    snapshotSave: () => conn.send('sim.snapshotSave', {}),
+    snapshotList: () => conn.send('sim.snapshotList', {}),
+    snapshotLoad: (name) => conn.send('sim.snapshotLoad', { name }),
+    csvStart: (everySteps) => conn.send('sim.csvStart', { everySteps }),
+    csvStop: () => conn.send('sim.csvStop', {}),
   };
 }
 
@@ -97,6 +109,7 @@ const noop: Actions = {
   play() {}, pause() {}, step() {}, reset() {}, setTimeScale() {}, setCamera() {}, setResolution() {},
   edit() {}, undo() {}, redo() {}, pick() {}, drag() {}, setQuantity() {},
   newScene() {}, openScene() {}, saveScene() {}, listScenes() {}, openDialog() {}, saveAsDialog() {}, exportStart() {}, exportCancel() {}, sequenceStart() {}, sequenceStop() {},
+  snapshotSave() {}, snapshotList() {}, snapshotLoad() {}, csvStart() {}, csvStop() {},
 };
 export const ActionsContext = createContext<Actions>(noop);
 export const useActions = () => useContext(ActionsContext);

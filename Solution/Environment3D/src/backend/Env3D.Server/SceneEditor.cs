@@ -57,6 +57,22 @@ public sealed class SceneEditor
         Changed?.Invoke(this);
     }
 
+    /// <summary>
+    /// 物理の側ですでに読み込んだシーン (スナップショットの復元) を編集中のシーンにする。物理は読み直さない。履歴は消える。
+    /// </summary>
+    public void Adopt(SceneDocument scene)
+    {
+        lock (_gate)
+        {
+            _scene = scene.Clone();
+            _pickCache = null;
+            History.Clear();
+            _created = [];
+            Version++;
+        }
+        Changed?.Invoke(this);
+    }
+
     /// <param name="created">この編集で作られたエンティティ (フロントが選択する)。</param>
     public void Apply(SceneEdit edit, IReadOnlyList<long>? created = null) => Mutate(s =>
     {
@@ -220,6 +236,8 @@ public sealed class SceneEditor
             case "reparent": return new ReparentEdit(id, op.Parent is { } pp ? new EntityId(pp) : null, op.KeepWorld);
             case "rename": return new RenameEdit(id, op.Name ?? "");
             case "setVisible": return new SetVisibleEdit(id, op.Visible ?? true);
+            case "setSettings":
+                return new SetSceneSettingsEdit(op.Value?.Deserialize<SceneSettings>(SceneSerializer.Options) ?? throw new ArgumentException("value がありません"));
             case "setRender":
                 return new SetRenderSettingsEdit(op.Value?.Deserialize<RenderSettingsDocument>(SceneSerializer.Options) ?? throw new ArgumentException("value がありません"));
             default: throw new ArgumentException($"未対応の編集操作: {op.Op}");

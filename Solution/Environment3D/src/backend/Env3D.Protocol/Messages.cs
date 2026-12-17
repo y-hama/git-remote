@@ -52,7 +52,27 @@ public sealed record SessionWelcome(string ServerVersion, int ProtocolVersion, s
 [ProtocolMessage("scene.openDialog", Direction.ToServer)]
 [ProtocolMessage("scene.saveAsDialog", Direction.ToServer)]
 [ProtocolMessage("scene.redo", Direction.ToServer)]
+[ProtocolMessage("sim.snapshotSave", Direction.ToServer)]
+[ProtocolMessage("sim.snapshotList", Direction.ToServer)]
+[ProtocolMessage("sim.csvStop", Direction.ToServer)]
 public sealed record Empty;
+
+/// <summary>スナップショットを読み込む (一時停止になる、設計 06 §6.2)。Name は sim.snapshots の一覧のファイル名。</summary>
+[ProtocolMessage("sim.snapshotLoad", Direction.ToServer)]
+public sealed record SimSnapshotLoad(string Name);
+
+/// <summary>保存したスナップショットの一覧 (新しい順)。</summary>
+[ProtocolMessage("sim.snapshots", Direction.ToClient)]
+public sealed record SimSnapshots(string Folder, IReadOnlyList<string> Files);
+
+/// <summary>CSV の記録を始める (設計 06 §6.1)。EverySteps ステップごとに 1 行。</summary>
+[ProtocolMessage("sim.csvStart", Direction.ToServer)]
+[ProtocolInput]
+public sealed record SimCsvStart(int EverySteps = 1);
+
+/// <summary>CSV の記録の状態。</summary>
+[ProtocolMessage("sim.csv", Direction.ToClient)]
+public sealed record SimCsvStatus(bool Recording, string? Path, long Rows);
 
 [ProtocolMessage("sim.step", Direction.ToServer)]
 public sealed record SimStep(int Count = 1);

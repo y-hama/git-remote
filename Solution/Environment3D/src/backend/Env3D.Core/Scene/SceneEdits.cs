@@ -144,6 +144,29 @@ public sealed class SetRenderSettingsEdit(RenderSettingsDocument value) : SceneE
         JsonSerializer.Serialize(r, SceneSerializer.Options), SceneSerializer.Options)!;
 }
 
+/// <summary>シーン設定 (時間刻み・重力・経路など、設計 06 §1.1, §2) を変える。</summary>
+public sealed class SetSceneSettingsEdit(SceneSettings value) : SceneEdit
+{
+    private SceneSettings? _old;
+    public SceneSettings Value { get; } = value;
+    public override string Label => "シーンの設定";
+
+    public static readonly string[] Routes = ["auto", "contact", "conservative"];
+
+    public override void Apply(SceneDocument scene)
+    {
+        var v = Value;
+        if (!(v.BaseDt > 0 && double.IsFinite(v.BaseDt)) || !double.IsFinite(v.Gravity.X) || !double.IsFinite(v.Gravity.Y) || !double.IsFinite(v.Gravity.Z)
+            || !(v.GravitationalConstant > 0 && double.IsFinite(v.GravitationalConstant)) || !(v.UniformGravityRadius > 0 && double.IsFinite(v.UniformGravityRadius))
+            || !Routes.Contains(v.IntegrationRoute))
+            throw new SceneEditException("シーンの設定の値が正しくありません");
+        _old = scene.Settings;
+        scene.Settings = JsonSerializer.Deserialize<SceneSettings>(JsonSerializer.Serialize(v, SceneSerializer.Options), SceneSerializer.Options)!;
+    }
+
+    public override void Revert(SceneDocument scene) => scene.Settings = _old ?? new SceneSettings();
+}
+
 /// <summary>親を変える (null で最上位)。KeepWorld なら世界での配置を保つよう局所の配置を直す。</summary>
 public sealed class ReparentEdit(EntityId id, EntityId? parent, bool keepWorld = true) : SceneEdit
 {

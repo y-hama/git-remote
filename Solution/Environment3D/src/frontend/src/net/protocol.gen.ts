@@ -267,6 +267,16 @@ export interface SessionWelcome {
 
 export type SeverityKind = "info" | "notice" | "warning" | "error";
 
+export interface SimCsvStart {
+  everySteps?: number;
+}
+
+export interface SimCsvStatus {
+  recording: boolean;
+  path: string | null;
+  rows: number;
+}
+
 export interface SimDrag {
   phase: string;
   position: number[];
@@ -279,6 +289,15 @@ export interface SimDrag {
 
 export interface SimSetTimeScale {
   scale: number;
+}
+
+export interface SimSnapshotLoad {
+  name: string;
+}
+
+export interface SimSnapshots {
+  folder: string;
+  files: string[];
 }
 
 export interface SimStatus {
@@ -332,11 +351,16 @@ export interface ToServerMessages {
   "sequence.start": SequenceStart;
   "sequence.stop": SequenceStop;
   "session.hello": SessionHello;
+  "sim.csvStart": SimCsvStart;
+  "sim.csvStop": Empty;
   "sim.drag": SimDrag;
   "sim.pause": Empty;
   "sim.play": Empty;
   "sim.reset": Empty;
   "sim.setTimeScale": SimSetTimeScale;
+  "sim.snapshotList": Empty;
+  "sim.snapshotLoad": SimSnapshotLoad;
+  "sim.snapshotSave": Empty;
   "sim.step": SimStep;
   "view.setQuantity": ViewSetQuantity;
 }
@@ -356,6 +380,8 @@ export interface ToClientMessages {
   "scene.state": SceneState;
   "sequence.status": SequenceStatus;
   "session.welcome": SessionWelcome;
+  "sim.csv": SimCsvStatus;
+  "sim.snapshots": SimSnapshots;
   "sim.status": SimStatus;
   "view.quantity": ViewQuantity;
 }

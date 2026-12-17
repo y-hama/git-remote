@@ -9,6 +9,7 @@ using Env3D.Protocol;
 using Env3D.Rendering;
 using Env3D.Simulation.Control;
 using Env3D.Simulation.Diagnostics;
+using Env3D.Simulation.Persistence;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -291,6 +292,59 @@ public sealed class Env3DServer : IAsyncDisposable
                     _exportCancel?.Cancel();
                     await s.SendTextAsync(ProtocolJson.Serialize("ack", new Ack(env.Type), env.Id));
                     return;
+                case "sim.snapshotSave":
+                {
+                    if (_host.Status == Simulation.Control.SimStatus.Running) throw new InvalidOperationException("スナップショットは一時停止中に保存してください");
+                    var dir = Path.Combine(ExportsFolder(), "snapshots");
+                    Directory.CreateDirectory(dir);
+                    string name = Rendering.Export.ImageExporter.SafeName(_editor?.State().Name ?? "scene");
+                    string file = Path.Combine(dir, $"{name}_step{_host.Step.Value}{SnapshotExtension}");
+                    for (int k = 2; File.Exists(file); k++) file = Path.Combine(dir, $"{name}_step{_host.Step.Value}_{k}{SnapshotExtension}");
+                    Snapshot.Save(_host, file);
+                    _hub.Raise(Severity.Info, "snapshot", $"スナップショットを保存しました: {file}", _host.Step);
+                    break;
+                }
+                case "sim.snapshotList":
+                {
+                    var dir = Path.Combine(ExportsFolder(), "snapshots");
+                    var list = Directory.Exists(dir)
+                        ? Directory.GetFiles(dir, "*" + SnapshotExtension).OrderByDescending(File.GetLastWriteTimeUtc).Select(Path.GetFileName).OfType<string>().ToList()
+                        : [];
+                    await s.SendTextAsync(ProtocolJson.Serialize("sim.snapshots", new SimSnapshots(dir, list), env.Id));
+                    return;
+                }
+                case "sim.snapshotLoad":
+                {
+                    if (_host.Status == Simulation.Control.SimStatus.Running) throw new InvalidOperationException("スナップショットは一時停止中に読み込んでください");
+                    var n = env.PayloadAsRecord<SimSnapshotLoad>().Name;
+                    if (string.IsNullOrEmpty(n) || n != Path.GetFileName(n) || !n.EndsWith(SnapshotExtension, StringComparison.OrdinalIgnoreCase))
+                        throw new ArgumentException("スナップショットの名前が正しくありません");
+                    var file = Path.Combine(ExportsFolder(), "snapshots", n);
+                    Snapshot.Load(_host, file);
+                    if (_editor is not null && _host.CurrentScene is { } sc) _editor.Adopt(sc);
+                    _hub.Raise(Severity.Info, "snapshot", $"スナップショットを読み込みました: {n} (ステップ {_host.Step.Value})", _host.Step);
+                    break;
+                }
+                case "sim.csvStart":
+                {
+                    var req = env.PayloadAsRecord<SimCsvStart>();
+                    if (req.EverySteps < 1 || req.EverySteps > 1_000_000) throw new ArgumentException("記録の間隔は 1 以上のステップ数です");
+                    if (_host.State is null) throw new InvalidOperationException("シーンがありません");
+                    StopCsv();
+                    var dir = Path.Combine(ExportsFolder(), "csv");
+                    string name = Rendering.Export.ImageExporter.SafeName(_editor?.State().Name ?? "scene");
+                    _csv = new CsvRecorder(_host, _monitor, Path.Combine(dir, $"{name}_{DateTime.Now:yyyyMMdd-HHmmss}.csv"), req.EverySteps);
+                    await BroadcastAsync(ProtocolJson.Serialize("sim.csv", new SimCsvStatus(true, _csv.Path, _csv.Rows)));
+                    break;
+                }
+                case "sim.csvStop":
+                {
+                    var path = _csv?.Path; long rows = _csv?.Rows ?? 0;
+                    StopCsv();
+                    if (path is not null) _hub.Raise(Severity.Info, "csv", $"CSV を書き出しました ({rows} 行): {path}", _host.Step);
+                    await BroadcastAsync(ProtocolJson.Serialize("sim.csv", new SimCsvStatus(false, path, rows)));
+                    break;
+                }
                 case "scene.list":
                 {
                     var f = Files();
@@ -422,6 +476,15 @@ public sealed class Env3DServer : IAsyncDisposable
 
     /// <summary>出力中の処理 (テストで終わりを待つ)。</summary>
     public Task? ExportTask => _exportTask;
+
+    public const string SnapshotExtension = ".e3snap";
+    private CsvRecorder? _csv;
+
+    private void StopCsv()
+    {
+        _csv?.Dispose();
+        _csv = null;
+    }
 
     private string ExportsFolder() => _options.ExportsRoot
         ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Environment3D", "exports");

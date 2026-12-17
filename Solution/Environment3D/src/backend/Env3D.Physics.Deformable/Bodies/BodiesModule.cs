@@ -42,7 +42,7 @@ public sealed record StaticCollider(EntityId Entity, ShapeComponent Shape, Vec3d
 /// 物体の状態 (SoA)。剛体の Position は重心 (世界)、Rotation は主軸系の向き (世界)。
 /// エンティティの原点の姿勢は Rotation·Frame⁻¹ と Position − (その回転)·Com で戻す。
 /// </summary>
-public sealed class BodiesState : IModuleState, IPoseState, IIntegratingState, ISurfaceState, IQuantityState
+public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, IIntegratingState, ISurfaceState, IQuantityState
 {
     public ModuleId Module => BodiesModule.ModuleIdValue;
     public EntityId[] Ids = [];
@@ -241,6 +241,21 @@ public sealed class BodiesState : IModuleState, IPoseState, IIntegratingState, I
     {
         var q = (Rotation[i] * Frame[i].Conjugate).Normalized();
         return (Position[i] - q.Rotate(Com[i]), q);
+    }
+
+    public void ReadKinematics(Action<EntityId, Vec3d, Vec3d, Vec3d> sink)
+    {
+        for (int i = 0; i < Ids.Length; i++) sink(Ids[i], Position[i], Velocity[i], AngularVelocity[i]);
+        foreach (var body in Soft.Bodies)
+        {
+            var x = Vec3d.Zero; var v = Vec3d.Zero; double m = 0;
+            for (int i = body.NodeStart; i < body.NodeStart + body.NodeCount; i++)
+            {
+                double mi = Soft.InvMass[i] > 0 ? 1 / Soft.InvMass[i] : 1;   // 固定した頂点は位置だけ同じ重みで
+                x += mi * Soft.X[i]; v += Soft.InvMass[i] > 0 ? mi * Soft.V[i] : Vec3d.Zero; m += mi;
+            }
+            sink(body.Entity, m > 0 ? x / m : Vec3d.Zero, m > 0 ? v / m : Vec3d.Zero, Vec3d.Zero);
+        }
     }
 
     public void ReadPoses(Action<EntityId, Vec3d, Quatd> sink)
