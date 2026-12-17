@@ -23,6 +23,11 @@ public struct RtPrimD
     public int Flags;
     /// <summary>発光の模様: 0 一様 / 1 星空 / 2 画像 (Images の ImgOff から ImgW×ImgH×3)。</summary>
     public int EmitPattern, ImgOff, ImgW, ImgH;
+    /// <summary>基本色の反射スペクトル (Spectra.FitReflectance、パストレース用)。</summary>
+    public double RA, RB, RC;
+    public int RMode;
+    /// <summary>発光のスペクトル (強さを含む、パストレース用)。</summary>
+    public GpuSpecD ES;
 }
 
 /// <summary>RtPrimD.Flags の意味。</summary>
@@ -60,6 +65,8 @@ public struct RtSceneDataD
     public int InfiniteCount;
     /// <summary>発光の模様の画像 (RGB を並べたもの)。</summary>
     public ArrayView<double> Images;
+    /// <summary>発光のスペクトルの表 (波長, 値 の組)。</summary>
+    public ArrayView<double> Tables;
 }
 
 /// <summary>ホスト側で作るレイトレーサ用のシーン。</summary>
@@ -74,6 +81,7 @@ public sealed class RtSceneHostD
     public int[] Planes = [];
     public int[] Infinite = [];
     public double[] Images = [];
+    public double[] Tables = [];
     /// <summary>画像を読めなかった物体と理由。</summary>
     public List<(EntityId Entity, string Message)> ImageErrors = [];
 
@@ -83,6 +91,7 @@ public sealed class RtSceneHostD
         var images = new List<double>();
         var imageAt = new Dictionary<string, (int Off, int W, int H)>();
         var infinite = new List<int>();
+        var specTables = new List<float>();   // keep-float
         var (gp, _) = PreviewShapesD.Pack(list, camera);
         var host = new RtSceneHostD();
         var prims = new RtPrimD[list.Count];
@@ -103,6 +112,8 @@ public sealed class RtSceneHostD
                 Transmission = (double)(m?.Transmission ?? 0), Ior = (double)(m?.Ior ?? 1.5),
                 BlasRoot = -1,
             };
+            var (ra, rb, rc, rmode) = Spectra.FitReflectance(p.Color);
+            rp.RA = (double)ra; rp.RB = (double)rb; rp.RC = (double)rc; rp.RMode = rmode;
             // 面の表示と中身 (設計 04 §4.2): 自動なら詰まった物は表のみ、殻・面は両面。透過する物は裏 (出口) が要るので常に両面
             string interior = p.Shape?.EffectiveInterior ?? (p.Kind == PrimitiveKind.Plane ? "surface" : "solid");
             string sides = m?.Sides ?? "auto";
@@ -110,8 +121,13 @@ public sealed class RtSceneHostD
             if (!twoSided) rp.Flags |= RtPrimFlagsD.CullBack;
             if (p.Emission is { } em && em.Radiance > 0)
             {
-                var col = em.Spectrum == "blackbody" ? Blackbody.Rgb(em.TemperatureK) : em.Color;
+                SpectrumSpec spec;
+                try { spec = SpectrumSpec.From(em); }
+                catch (FormatException err) { host.ImageErrors.Add((p.Entity, err.Message)); spec = new SpectrumSpec(3, em.Color, 0, 0, 0, []); }
+                var col = Spectra.Rgb(spec);
                 rp.Er = (double)(col.X * em.Radiance); rp.Eg = (double)(col.Y * em.Radiance); rp.Eb = (double)(col.Z * em.Radiance);
+                var sd = Spectra.Describe(spec, em.Radiance, specTables);
+                rp.ES = new GpuSpecD { Kind = sd.Kind, Mode = sd.Mode, TabOff = sd.TabOff, TabN = sd.TabN, A = (double)sd.A, B = (double)sd.B, C = (double)sd.C, Scale = (double)sd.Scale };
                 if (em.Side is "front" or "both") rp.Flags |= RtPrimFlagsD.EmitFront;
                 if (em.Side is "back" or "both") rp.Flags |= RtPrimFlagsD.EmitBack;
                 rp.EmitPattern = em.Pattern switch { "stars" => 1, "image" => 2, _ => 0 };
@@ -197,6 +213,8 @@ public sealed class RtSceneHostD
         host.Infinite = infinite.ToArray();
         if (images.Count == 0) images.AddRange(new double[3]);
         host.Images = images.ToArray();
+        if (specTables.Count == 0) specTables.AddRange(new float[2]);   // keep-float
+        host.Tables = specTables.Select(v => (double)v).ToArray();
         return host;
     }
 

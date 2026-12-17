@@ -6,6 +6,18 @@ namespace Env3D.Core.Scene;
 /// <summary>共通コンポーネントの欄の定義 (設計 03 §2, §6)。Inspector はこれから欄を作る。キーは JSON (camelCase) と同じ。</summary>
 public static class CommonSchemas
 {
+    /// <summary>光のスペクトルの欄 (設計 04 §10.1)。光源と発光で共通。</summary>
+    private static FieldSchema[] SpectrumFields(double defaultT) =>
+    [
+        new("spectrum", "スペクトル", FieldKind.Enum, Default: "rgb", EnumValues: ["rgb", "blackbody", "line", "table"],
+            Description: "RGB (画面の色で指定) / 黒体 (温度) / 輝線 (ガウス形) / 表 (測定値)。黒体・輝線・表では強さは全波長の放射量"),
+        new("color", "色", FieldKind.Color, Default: new[] { 1.0, 1.0, 1.0 }, Description: "スペクトルが RGB のとき"),
+        new("temperatureK", "温度", FieldKind.Number, "K", Min: 1, Default: defaultT, Description: "黒体のとき (太陽 5772、電球 約 2700)"),
+        new("lineNm", "中心波長", FieldKind.Number, "nm", Min: 1, Default: 589.0, Description: "輝線のとき (ナトリウム 589)"),
+        new("lineWidthNm", "半値幅", FieldKind.Number, "nm", Min: 0.01, Default: 1.0, Description: "輝線のとき"),
+        new("spectrumTable", "スペクトルの表", FieldKind.Text, Description: "表のとき。「波長nm:相対値」をカンマ区切り (例 450:0.2, 550:1, 650:0.4)。間は線形、範囲外は 0"),
+    ];
+
     public static readonly ComponentSchema Shape = new(CommonComponents.Shape, "形状",
     [
         new("kind", "種類", FieldKind.Enum, Default: "sphere", EnumValues: ["sphere", "box", "cylinder", "capsule", "plane", "mesh"]),
@@ -32,9 +44,7 @@ public static class CommonSchemas
 
     public static readonly ComponentSchema Emission = new(CommonComponents.Emission, "発光",
     [
-        new("spectrum", "スペクトル", FieldKind.Enum, Default: "rgb", EnumValues: ["rgb", "blackbody"], Description: "色の指定 (RGB / 黒体の温度)"),
-        new("color", "色", FieldKind.Color, Default: new[] { 1.0, 1.0, 1.0 }, Description: "スペクトルが RGB のとき"),
-        new("temperatureK", "温度", FieldKind.Number, "K", Min: 1, Default: 5772.0, Description: "スペクトルが黒体のとき (太陽 5772、電球 約 2700)"),
+        .. SpectrumFields(5772),
         new("radiance", "放射輝度", FieldKind.Number, "W/(m²·sr)", Min: 0, Default: 100.0),
         new("pattern", "模様", FieldKind.Enum, Default: "uniform", EnumValues: ["uniform", "stars", "image"], Description: "物体の中心から見た方向で決まる"),
         new("imagePath", "画像", FieldKind.Text, Description: "模様が画像のとき。正距円筒図法の Radiance .hdr (シーンのフォルダからの相対パス)"),
@@ -61,8 +71,7 @@ public static class CommonSchemas
     [
         new("kind", "種類", FieldKind.Enum, Default: "directional", EnumValues: ["directional", "point", "spot", "sphere"],
             Description: "平行光源 / 点光源 / スポットライト / 球状の面光源。向きは局所の -Y (回転なしで真下)"),
-        new("color", "色", FieldKind.Color, Default: new[] { 1.0, 1.0, 1.0 }),
-        new("colorTemperatureK", "色温度", FieldKind.Number, "K", Min: 0, Default: 0.0, Description: "0 より大きければ黒体の色を掛ける (太陽 約 5800、電球 約 2700)"),
+        .. SpectrumFields(5772),
         new("irradiance", "放射照度", FieldKind.Number, "W/m²", Min: 0, Default: 1000.0, Description: "平行光源 (太陽光は約 1000)"),
         new("power", "放射束", FieldKind.Number, "W", Min: 0, Default: 1000.0, Description: "点光源・スポットライト"),
         new("radiance", "放射輝度", FieldKind.Number, "W/(m²·sr)", Min: 0, Default: 1000.0, Description: "球状の面光源"),

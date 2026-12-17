@@ -61,9 +61,13 @@ public static class ScenePrimitives
 
 public enum LightKind { Directional = 0, Point = 1, Spot = 2, Sphere = 3 }
 
-/// <summary>描画用の光源 (世界座標、倍精度、物理単位)。Direction は光の進む向き (局所 -Y)。</summary>
+/// <summary>
+/// 描画用の光源 (世界座標、倍精度、物理単位)。Direction は光の進む向き (局所 -Y)。
+/// Color はスペクトル (強さ 1) の画面の色 (リアルタイム用)、Spec はパストレース用のスペクトル (設計 04 §10)。
+/// </summary>
 public sealed record RenderLight(EntityId Entity, LightKind Kind, Vec3d Position, Vec3d Direction, Vec3d Color,
-    double Irradiance, double Power, double Radiance, double Radius, double AngularRadiusDeg, double InnerAngleDeg, double OuterAngleDeg)
+    double Irradiance, double Power, double Radiance, double Radius, double AngularRadiusDeg, double InnerAngleDeg, double OuterAngleDeg,
+    SpectrumSpec? Spec = null)
 {
     /// <summary>光源が 1 つもないときの確認用の平行光 (S02〜S04-T02 の仮の光と同じ向き)。</summary>
     public static RenderLight Fallback { get; } = new(default, LightKind.Directional, Vec3d.Zero,
@@ -91,14 +95,11 @@ public sealed record RenderEnvironment(IReadOnlyList<RenderLight> Lights, Render
                 "sphere" => LightKind.Sphere,
                 _ => LightKind.Directional,
             };
-            var color = l.Color;
-            if (l.ColorTemperatureK > 0)
-            {
-                var bb = Blackbody.Rgb(l.ColorTemperatureK);
-                color = new Vec3d(color.X * bb.X, color.Y * bb.Y, color.Z * bb.Z);
-            }
-            lights.Add(new RenderLight(e.Id, kind, w.Position, w.Rotation.Rotate(new Vec3d(0, -1, 0)).Normalized(), color,
-                l.Irradiance, l.Power, l.Radiance, l.Radius, l.AngularRadiusDeg, l.InnerAngleDeg, l.OuterAngleDeg));
+            SpectrumSpec spec;
+            try { spec = SpectrumSpec.From(l); }
+            catch (FormatException) { continue; }   // 読めない表の光源は光らない (Inspector の入力時に確かめる)
+            lights.Add(new RenderLight(e.Id, kind, w.Position, w.Rotation.Rotate(new Vec3d(0, -1, 0)).Normalized(), Spectra.Rgb(spec),
+                l.Irradiance, l.Power, l.Radiance, l.Radius, l.AngularRadiusDeg, l.InnerAngleDeg, l.OuterAngleDeg, spec));
         }
         bool anyEmitter = scene.Entities.Any(e => e.Components.ContainsKey(CommonComponents.Emission) && e.Components.ContainsKey(CommonComponents.Shape)
             && SceneGraph.IsVisible(scene, e) && (e.GetComponent<EmissionComponent>(CommonComponents.Emission)?.Radiance ?? 0) > 0);

@@ -76,15 +76,18 @@ public sealed class ImageExporter : IDisposable
                 Infinite = Keep(_accel.Allocate1D(host.Infinite.Length > 0 ? host.Infinite : new int[1])).View,
                 InfiniteCount = host.Infinite.Length,
                 Images = Keep(_accel.Allocate1D(host.Images)).View,
+                Tables = Keep(_accel.Allocate1D(host.Tables)).View,
             };
             // 光源 (環境光の立方体はリアルタイム専用なのでパストレースでは使わない)
             var lights = new GpuLightD[Math.Max(1, env.Lights.Count)];
-            for (int i = 0; i < env.Lights.Count; i++) lights[i] = RtDevD.ToGpu(env.Lights[i], camera.Position);
+            var tables = new List<float>();
+            for (int i = 0; i < env.Lights.Count; i++) lights[i] = RtDevD.ToGpu(env.Lights[i], camera.Position, tables);
             var envD = new RtEnvDataD
             {
                 Lights = Keep(_accel.Allocate1D(lights)).View,
                 LightCount = env.Lights.Count,
                 Ambient = Keep(_accel.Allocate1D(new double[18])).View,
+                Spec = Keep(_accel.Allocate1D(Spectra.DeviceTablesD(tables))).View,
             };
 
             int ts = Math.Max(16, set.TileSize);

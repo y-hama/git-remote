@@ -130,7 +130,7 @@ public sealed class PathTracerTests : IDisposable
         var cam = CameraState.LookAt(new Vec3d(0, 1, 1e-6), Vec3d.Zero, 5);
         var req = new RenderRequest(cam, 9, 9);
         float rt = _rt.RenderLinear(req, View(scene))[(4 * 9 + 4) * 3 + 1];
-        float pt = _rt.RenderPath(req, View(scene), 64)[(4 * 9 + 4) * 3 + 1];
+        float pt = _rt.RenderPath(req, View(scene), 1024)[(4 * 9 + 4) * 3 + 1];   // 波長の標本化のばらつきを 1% 未満に
         Assert.True(Math.Abs(pt / rt - 1) < 0.01, $"パス {pt} / リアルタイム {rt}");
     }
 

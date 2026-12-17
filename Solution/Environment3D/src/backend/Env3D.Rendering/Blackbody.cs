@@ -13,7 +13,7 @@ public static class Blackbody
     public const double MinT = 100, MaxT = 1e6;
     private const int TableSize = 2048;
 
-    private static readonly (double Nm, double X, double Y, double Z)[] Cmf = LoadCmf();
+    internal static readonly (double Nm, double X, double Y, double Z)[] Cmf = LoadCmf();
     private static readonly Vec3d[] TableXyz = BuildTable();
 
     private static (double, double, double, double)[] LoadCmf()

@@ -7,7 +7,7 @@ namespace Env3D.Core.Scene;
 /// <summary>人が編集し JSON で保存するシーン (設計 01 §3.1, §9.2)。</summary>
 public sealed class SceneDocument
 {
-    public const int CurrentFormatVersion = 2;
+    public const int CurrentFormatVersion = 3;
 
     public int FormatVersion { get; set; } = CurrentFormatVersion;
     public SceneSettings Settings { get; set; } = new();

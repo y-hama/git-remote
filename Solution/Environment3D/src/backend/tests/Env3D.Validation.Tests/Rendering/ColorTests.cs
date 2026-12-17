@@ -101,15 +101,22 @@ public sealed class ColorTests
     }
 
     /// <summary>光源の色温度は色を変えるが、輝度 (Y) は変えない。</summary>
+    /// <summary>
+    /// 黒体の光源 (設計 04 §10.1): 強さは全波長の放射量なので、画面の明るさ (Y) は 可視域の ∫B·ȳ / (σT⁴/π) 倍になる。
+    /// 電球 (2700K) は赤み、ほとんどが赤外で暗い。
+    /// </summary>
     [Fact]
-    public void LightColorTemperature_KeepsLuminance()
+    public void BlackbodyLight_IntensityIsTotalRadiance()
     {
         var s = new SceneDocument();
         var e = new EntityDocument { Id = new Core.Ids.EntityId(1), Name = "l" };
-        e.SetComponent(CommonComponents.Light, new LightComponent { Kind = "point", ColorTemperatureK = 2700 });
+        e.SetComponent(CommonComponents.Light, new LightComponent { Kind = "point", Spectrum = "blackbody", TemperatureK = 2700 });
         s.Entities.Add(e);
         var c = RenderEnvironment.Build(s).Lights[0].Color;
-        Assert.Equal(1.0, 0.2126 * c.X + 0.7152 * c.Y + 0.0722 * c.Z, 6);
-        Assert.True(c.X > c.Z);
+        double sigma = 5.670374419e-8, T = 2700;
+        double expected = Blackbody.XyzExact(T).Y / (sigma * Math.Pow(T, 4) / Math.PI);
+        double lum = 0.2126 * c.X + 0.7152 * c.Y + 0.0722 * c.Z;
+        Assert.True(Math.Abs(lum / expected - 1) < 0.01, $"{lum} / {expected}");
+        Assert.True(c.X > c.Z && lum < 0.2);
     }
 }

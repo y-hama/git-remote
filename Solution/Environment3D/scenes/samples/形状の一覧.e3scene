@@ -1,5 +1,5 @@
 {
-  "formatVersion": 2,
+  "formatVersion": 3,
   "settings": {
     "units": {
       "kind": "SI",
@@ -645,7 +645,8 @@
           "radius": 0,
           "angularRadiusDeg": 0.27,
           "innerAngleDeg": 20,
-          "outerAngleDeg": 30
+          "outerAngleDeg": 30,
+          "spectrum": "rgb"
         }
       }
     }

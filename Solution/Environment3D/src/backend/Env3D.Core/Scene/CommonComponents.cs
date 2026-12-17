@@ -43,14 +43,31 @@ public sealed class MaterialComponent
 }
 
 /// <summary>
-/// 発光 (設計 04 §4.2, §4.3)。どの物体も光れる。強さは放射輝度 W/(m²·sr)、色はスペクトルで指定する
-/// (rgb: リニア RGB / blackbody: 温度 K の黒体。T10 で輝線・表を追加)。
+/// 光のスペクトルの指定 (設計 04 §10.1)。光源と発光で共通。
+/// rgb: Color × 強さ が画面のリニア sRGB になる滑らかなスペクトル。blackbody / line / table: 強さは全波長で積分した放射量で、形は
+/// 温度 TemperatureK の黒体 / 中心 LineNm・半値幅 LineWidthNm のガウス形 / SpectrumTable ("波長nm:値" をカンマ区切り、線形補間、範囲外 0)。
 /// </summary>
-public sealed class EmissionComponent
+public interface ISpectrumSource
+{
+    string Spectrum { get; }
+    Vec3d Color { get; }
+    double TemperatureK { get; }
+    double LineNm { get; }
+    double LineWidthNm { get; }
+    string? SpectrumTable { get; }
+}
+
+/// <summary>
+/// 発光 (設計 04 §4.2, §4.3)。どの物体も光れる。強さは放射輝度 W/(m²·sr)、色はスペクトル (§10.1) で指定する。
+/// </summary>
+public sealed class EmissionComponent : ISpectrumSource
 {
     public string Spectrum { get; set; } = "rgb";
     public Vec3d Color { get; set; } = new(1, 1, 1);
     public double TemperatureK { get; set; } = 5772;
+    public double LineNm { get; set; } = 589;
+    public double LineWidthNm { get; set; } = 1;
+    public string? SpectrumTable { get; set; }
     public double Radiance { get; set; } = 100;
     /// <summary>uniform (一様) / stars (星空) / image (正距円筒の .hdr)。模様は物体の中心から見た方向で決まる。</summary>
     public string Pattern { get; set; } = "uniform";
@@ -63,13 +80,16 @@ public sealed class EmissionComponent
 /// 光源 (設計 04 §2)。物理単位で持つ。向きは Transform の局所 -Y (回転なしで真下を照らす)。
 /// 平行光源: 放射照度 Irradiance (W/m²)、見かけの角半径。点光源・スポット: 放射束 Power (W)。球状の面光源: 放射輝度 Radiance (W/(m²·sr)) と半径。
 /// </summary>
-public sealed class LightComponent
+public sealed class LightComponent : ISpectrumSource
 {
     /// <summary>directional / point / spot / sphere</summary>
     public string Kind { get; set; } = "directional";
+    public string Spectrum { get; set; } = "rgb";
     public Vec3d Color { get; set; } = new(1, 1, 1);
-    /// <summary>色温度 (K)。0 より大きければ黒体の色を Color に掛ける (輝度は変えない)。</summary>
-    public double ColorTemperatureK { get; set; }
+    public double TemperatureK { get; set; } = 5772;
+    public double LineNm { get; set; } = 589;
+    public double LineWidthNm { get; set; } = 1;
+    public string? SpectrumTable { get; set; }
     public double Irradiance { get; set; } = 1000;
     public double Power { get; set; } = 1000;
     public double Radiance { get; set; } = 1000;

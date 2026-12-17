@@ -46,7 +46,26 @@ public static class SceneMigrator
         [0] = _ => { },
         // 1 → 2 (設計 04 v1.5): 描画の設定の「空」を無限遠の天球 (内側が光る球) に、材質の発光 (RGB) を Emission に移す
         [1] = MigrateSkyAndEmission,
+        // 2 → 3 (設計 04 §10.1): 光源の色 (RGB) と色温度をスペクトルの指定に
+        [2] = MigrateLightSpectrum,
     };
+
+    private static void MigrateLightSpectrum(JsonObject root)
+    {
+        foreach (var e in (root["entities"] as JsonArray ?? []).OfType<JsonObject>())
+        {
+            if (e["components"] is not JsonObject comps || comps["Light"] is not JsonObject l) continue;
+            double t = l["colorTemperatureK"]?.GetValue<double>() ?? 0;
+            l.Remove("colorTemperatureK");
+            if (t > 0)
+            {
+                // 旧形式は「黒体の色を掛け、輝度は変えない」。新形式の黒体は強さ = 全波長の放射量なので、見た目の明るさは変わる
+                l["spectrum"] = "blackbody";
+                l["temperatureK"] = t;
+            }
+            else l["spectrum"] = "rgb";
+        }
+    }
 
     /// <summary>旧形式の空から作る天球の名前。</summary>
     public const string SkyEntityName = "天球";

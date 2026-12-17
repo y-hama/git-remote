@@ -16,6 +16,15 @@ public struct GpuLightD
     public double Px, Py, Pz, Dx, Dy, Dz;
     public double R, G, B;
     public double CosInner, CosOuter, Radius, SunRadiance, CosSun;
+    /// <summary>スペクトル (パストレース用)。Scale は R,G,B と同じ強さ (放射照度・放射強度) を含む。</summary>
+    public GpuSpecD S;
+}
+
+/// <summary>カーネル用のスペクトル (Spectra.Describe)。値 = Scale × 形 (λ nm)。Kind: 0 RGB / 1 黒体 (A = T) / 2 輝線 (A = 中心, B = σ) / 3 表。</summary>
+public struct GpuSpecD
+{
+    public int Kind, Mode, TabOff, TabN;
+    public double A, B, C, Scale;
 }
 
 
@@ -26,6 +35,8 @@ public struct RtEnvDataD
     public int LightCount;
     /// <summary>光プローブで求めた環境光の立方体 (18 個、設計 04 §4.4)。リアルタイムのみ。</summary>
     public ArrayView<double> Ambient;
+    /// <summary>波長ごとの計算の表 (Spectra.DeviceTables)。光源のスペクトルの表もここ (Spectra.OffUser 以降)。</summary>
+    public ArrayView<double> Spec;
     /// <summary>画面の値 = 放射輝度 × ExposureScale。</summary>
     public double ExposureScale;
 }
@@ -48,7 +59,7 @@ public static partial class RtDevD
 {
     public static double Clamp01(double x) => x < 0 ? 0 : x > 1 ? 1 : x;
 
-    public static GpuLightD ToGpu(RenderLight l, Vec3d camera)
+    public static GpuLightD ToGpu(RenderLight l, Vec3d camera, List<float>? tables = null)   // keep-float
     {
         var p = l.Position - camera;
         var g = new GpuLightD
@@ -67,6 +78,8 @@ public static partial class RtDevD
             _ => l.Radiance * Math.PI * l.Radius * l.Radius,   // 球の面光源を遠くから見た放射強度
         };
         g.R = (double)(l.Color.X * k); g.G = (double)(l.Color.Y * k); g.B = (double)(l.Color.Z * k);
+        var sd = Spectra.Describe(l.Spec ?? SpectrumSpec.White, k, tables);
+        g.S = new GpuSpecD { Kind = sd.Kind, Mode = sd.Mode, TabOff = Spectra.OffUser + sd.TabOff, TabN = sd.TabN, A = (double)sd.A, B = (double)sd.B, C = (double)sd.C, Scale = (double)sd.Scale };
         if (l.Kind == LightKind.Directional)
         {
             // 太陽の円盤: 放射照度 E を角半径 θ の円盤に配った放射輝度 E / (π θ²)
@@ -111,17 +124,17 @@ public static partial class RtDevD
     }
 
     /// <summary>
-    /// 物体の表面の発光 (放射輝度、設計 04 §4.2, §4.3)。(px,py,pz) は当たった点 (カメラ相対)、d は光線の向き、front は表から当たったか。
-    /// 無限遠の物体は光線の向きで模様を引き、表裏を問わない。
+    /// 発光の模様の色 (倍率、RGB)。光らない側・面なら false。(px,py,pz) は当たった点 (カメラ相対)、d は光線の向き、front は表から当たったか。
+    /// 無限遠の物体は光線の向きで模様を引き、表裏を問わない (設計 04 §4.2, §4.3)。
     /// </summary>
-    public static void EmitRadiance(in RtPrimD m, RtSceneDataD sc, double px, double py, double pz, double dx, double dy, double dz, bool front,
-        out double r, out double g, out double b)
+    public static bool PatternRgb(in RtPrimD m, RtSceneDataD sc, double px, double py, double pz, double dx, double dy, double dz, bool front,
+        out double pr, out double pg, out double pb)
     {
-        r = g = b = 0;
+        pr = pg = pb = 0;
         bool inf = (m.Flags & RtPrimFlagsD.AtInfinity) != 0;
-        if (!inf && (m.Flags & (front ? RtPrimFlagsD.EmitFront : RtPrimFlagsD.EmitBack)) == 0) return;
-        if (inf && (m.Flags & (RtPrimFlagsD.EmitFront | RtPrimFlagsD.EmitBack)) == 0) return;
-        if (m.EmitPattern == 0) { r = m.Er; g = m.Eg; b = m.Eb; return; }
+        if (!inf && (m.Flags & (front ? RtPrimFlagsD.EmitFront : RtPrimFlagsD.EmitBack)) == 0) return false;
+        if (inf && (m.Flags & (RtPrimFlagsD.EmitFront | RtPrimFlagsD.EmitBack)) == 0) return false;
+        if (m.EmitPattern == 0) { pr = pg = pb = 1.0; return true; }
         // 物体の中心から見た方向を局所座標へ
         var q = m.G;
         double wx = inf ? dx : px - q.Cx, wy = inf ? dy : py - q.Cy, wz = inf ? dz : pz - q.Cz;
@@ -129,17 +142,120 @@ public static partial class RtDevD
         double ly = q.M10 * wx + q.M11 * wy + q.M12 * wz;
         double lz = q.M20 * wx + q.M21 * wy + q.M22 * wz;
         double l = Math.Sqrt(lx * lx + ly * ly + lz * lz);
-        if (!(l > 0)) return;
+        if (!(l > 0)) return false;
         lx /= l; ly /= l; lz /= l;
-        double pr, pg, pb;
-        if (m.EmitPattern == 1) SkyKD.Stars(lx, ly, lz, out pr, out pg, out pb);
+        if (m.EmitPattern == 1) { SkyKD.Stars(lx, ly, lz, out pr, out pg, out pb); return true; }
+        if (m.ImgW <= 0) return false;
+        var sky = new GpuSkyD { Kind = 2, Scale = 1.0, ImageWidth = m.ImgW, ImageHeight = m.ImgH };
+        SkyKD.Image(sky, sc.Images.SubView(m.ImgOff, (long)m.ImgW * m.ImgH * 3), lx, ly, lz, out pr, out pg, out pb);
+        return true;
+    }
+
+    /// <summary>物体の表面の発光 (リニア sRGB の放射輝度、リアルタイム用)。</summary>
+    public static void EmitRadiance(in RtPrimD m, RtSceneDataD sc, double px, double py, double pz, double dx, double dy, double dz, bool front,
+        out double r, out double g, out double b)
+    {
+        r = g = b = 0;
+        if (!PatternRgb(m, sc, px, py, pz, dx, dy, dz, front, out double pr, out double pg, out double pb)) return;
+        r = pr * m.Er; g = pg * m.Eg; b = pb * m.Eb;
+    }
+
+    /// <summary>
+    /// 物体の表面の発光を 3 つの波長で (パストレース用、設計 04 §10.2)。模様は RGB の指定なら色ごと基底で波長に直し、
+    /// それ以外のスペクトルでは模様の明るさだけを掛ける (近似)。
+    /// </summary>
+    public static void EmitSpectral(in RtPrimD m, RtSceneDataD sc, RtEnvDataD env, double px, double py, double pz, double dx, double dy, double dz, bool front,
+        double l0, double l1, double l2, out double e0, out double e1, out double e2)
+    {
+        e0 = e1 = e2 = 0;
+        if (m.ES.Scale == 0) return;
+        if (!PatternRgb(m, sc, px, py, pz, dx, dy, dz, front, out double pr, out double pg, out double pb)) return;
+        if (m.EmitPattern == 0)
+        {
+            e0 = SpecAt(m.ES, env.Spec, sc.Tables, l0); e1 = SpecAt(m.ES, env.Spec, sc.Tables, l1); e2 = SpecAt(m.ES, env.Spec, sc.Tables, l2);
+        }
+        else if (m.ES.Kind == 0)
+        {
+            double cr = pr * m.Er, cg = pg * m.Eg, cb = pb * m.Eb;
+            e0 = PatternAt(env.Spec, cr, cg, cb, l0); e1 = PatternAt(env.Spec, cr, cg, cb, l1); e2 = PatternAt(env.Spec, cr, cg, cb, l2);
+        }
         else
         {
-            if (m.ImgW <= 0) return;
-            var sky = new GpuSkyD { Kind = 2, Scale = 1.0, ImageWidth = m.ImgW, ImageHeight = m.ImgH };
-            SkyKD.Image(sky, sc.Images.SubView(m.ImgOff, (long)m.ImgW * m.ImgH * 3), lx, ly, lz, out pr, out pg, out pb);
+            double lum = 0.2126 * pr + 0.7152 * pg + 0.0722 * pb;
+            e0 = lum * SpecAt(m.ES, env.Spec, sc.Tables, l0); e1 = lum * SpecAt(m.ES, env.Spec, sc.Tables, l1); e2 = lum * SpecAt(m.ES, env.Spec, sc.Tables, l2);
         }
-        r = pr * m.Er; g = pg * m.Eg; b = pb * m.Eb;
+    }
+
+    // ---------------- 波長 (設計 04 §10) ----------------
+
+    /// <summary>5nm の表 (380〜780nm) を線形補間。範囲外 0。</summary>
+    public static double Tab5(ArrayView<double> t, int off, double nm)
+    {
+        double f = (nm - 380.0) / 5.0;
+        if (!(f >= 0.0 && f <= 80.0)) return 0.0;
+        int i = (int)f;
+        if (i > 79) i = 79;
+        double a = f - i;
+        return t[off + i] * (1.0 - a) + t[off + i + 1] * a;
+    }
+
+    public static double SigmoidF(double z) => 0.5 + z / (2.0 * Math.Sqrt(1.0 + z * z));
+
+    /// <summary>反射スペクトル (Spectra.Refl と同じ式)。</summary>
+    public static double ReflAt(double a, double b, double c, int mode, double nm)
+    {
+        if (mode == 1) return c;
+        double x = (nm - 580.0) / 200.0;
+        return SigmoidF(a * x * x + b * x + c);
+    }
+
+    /// <summary>スペクトルの値 (Spectra.Eval と同じ式)。user は表の置き場。</summary>
+    public static double SpecAt(in GpuSpecD s, ArrayView<double> spec, ArrayView<double> user, double nm)
+    {
+        if (s.Scale == 0 || !(nm > 0)) return 0.0;
+        if (s.Kind == 0) return s.Scale * Tab5(spec, Spectra.OffD65, nm) * ReflAt(s.A, s.B, s.C, s.Mode, nm);
+        if (s.Kind == 1)
+        {
+            double n2 = nm * nm;
+            double e = Math.Exp(1.4387769e7 / (nm * s.A)) - 1.0;
+            return s.Scale / (n2 * n2 * nm * e);
+        }
+        if (s.Kind == 2)
+        {
+            double d = nm - s.A;
+            return s.Scale * Math.Exp(-d * d / (2.0 * s.B * s.B));
+        }
+        if (s.TabN < 2 || nm < user[s.TabOff] || nm > user[s.TabOff + 2 * (s.TabN - 1)]) return 0.0;
+        for (int i = 1; i < s.TabN; i++)
+        {
+            double li = user[s.TabOff + 2 * i];
+            if (nm <= li)
+            {
+                double lp = user[s.TabOff + 2 * i - 2], vp = user[s.TabOff + 2 * i - 1], vi = user[s.TabOff + 2 * i + 1];
+                double w = li - lp;
+                return s.Scale * (w > 0 ? vp + (vi - vp) * (nm - lp) / w : vi);
+            }
+        }
+        return 0.0;
+    }
+
+    /// <summary>模様の RGB を波長の値にする (Spectra.PatternAt と同じ)。</summary>
+    public static double PatternAt(ArrayView<double> spec, double r, double g, double b, double nm) =>
+        Math.Max(0.0, r * Tab5(spec, Spectra.OffBasis, nm) + g * Tab5(spec, Spectra.OffBasis + 81, nm) + b * Tab5(spec, Spectra.OffBasis + 162, nm));
+
+    /// <summary>波長を選ぶ (5nm の区間ごとに一定の確率密度。累積の表を二分探索)。pdf は 1/nm。</summary>
+    public static double SampleLambda(ArrayView<double> spec, double u, out double pdf)
+    {
+        int lo = 0, hi = 80;
+        while (hi - lo > 1)
+        {
+            int mid = (lo + hi) / 2;
+            if (spec[Spectra.OffCdf + mid] <= u) lo = mid; else hi = mid;
+        }
+        double c0 = spec[Spectra.OffCdf + lo], c1 = spec[Spectra.OffCdf + lo + 1];
+        pdf = spec[Spectra.OffPdf + lo];
+        double f = c1 > c0 ? (u - c0) / (c1 - c0) : 0.5;
+        return 380.0 + 5.0 * (lo + Clamp01(f));
     }
 
     public static bool SlabF(double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
@@ -280,6 +396,30 @@ public static partial class RtDevD
         double rs = (eta * cosi - cost) / (eta * cosi + cost);
         double rp = (cosi - eta * cost) / (cosi + eta * cost);
         return 0.5 * (rs * rs + rp * rp);
+    }
+
+    /// <summary>何にも当たらなかった光線の放射輝度を 3 つの波長で (パストレース用。EscapeRadiance と同じ規則)。</summary>
+    public static void EscapeSpectral(RtEnvDataD env, RtSceneDataD sc, double dx, double dy, double dz, bool showSun, double l0, double l1, double l2,
+        out double e0, out double e1, out double e2)
+    {
+        e0 = e1 = e2 = 0;
+        for (int k = 0; k < sc.InfiniteCount; k++)
+        {
+            EmitSpectral(sc.Prims[sc.Infinite[k]], sc, env, 0, 0, 0, dx, dy, dz, false, l0, l1, l2, out double a0, out double a1, out double a2);
+            e0 += a0; e1 += a1; e2 += a2;
+        }
+        if (!showSun) return;
+        for (int i = 0; i < env.LightCount; i++)
+        {
+            var l = env.Lights[i];
+            if (l.Kind != 0) continue;
+            if (-(dx * l.Dx + dy * l.Dy + dz * l.Dz) >= l.CosSun)
+            {
+                e0 += l.SunRadiance * SpecAt(l.S, env.Spec, env.Spec, l0);
+                e1 += l.SunRadiance * SpecAt(l.S, env.Spec, env.Spec, l1);
+                e2 += l.SunRadiance * SpecAt(l.S, env.Spec, env.Spec, l2);
+            }
+        }
     }
 
     /// <summary>

@@ -87,10 +87,11 @@ public static partial class RtDev
 
     /// <summary>
     /// 光源を 1 つずつ標本化した直接光 (影あり)。BRDF は 拡散 (1-Fv)·色/π + GGX の鏡面。戻り値は放射輝度への寄与。
+    /// 3 つの成分は波長 l0, l1, l2 での値 (色の成分も各波長の反射率)。
     /// </summary>
     public static void DirectLight<TProp>(TProp prop, RtSceneData sc, RtEnvData env, uint pix, uint smp, uint dimBase,
         float px, float py, float pz, float ox, float oy, float oz, float fx, float fy, float fz, float vx, float vy, float vz,
-        float kdR, float kdG, float kdB, float f0r, float f0g, float f0b, float rough, out float r, out float g, out float b)
+        float kdR, float kdG, float kdB, float f0r, float f0g, float f0b, float rough, float l0, float l1, float l2, out float r, out float g, out float b)
         where TProp : struct, IRayPropagator<float>
     {
         r = g = b = 0;
@@ -106,7 +107,7 @@ public static partial class RtDev
             if (l.Kind == 0)
             {
                 cx = -l.Dx; cy = -l.Dy; cz = -l.Dz; cosMax = l.CosSun; dist = float.PositiveInfinity;
-                er = l.R; eg = l.G; eb = l.B;
+                er = SpecAt(l.S, env.Spec, env.Spec, l0); eg = SpecAt(l.S, env.Spec, env.Spec, l1); eb = SpecAt(l.S, env.Spec, env.Spec, l2);
             }
             else
             {
@@ -125,7 +126,7 @@ public static partial class RtDev
                 // 半径のある光源: 見込む円錐の中で向きを選ぶ (放射強度 I を立体角 π R²/d² に配った近似で、遠方では点光源と一致)
                 float sr = l.Radius / dd;
                 cosMax = sr > 0 ? MathF.Sqrt(MathF.Max(0f, 1f - sr * sr)) : 1f;
-                er = l.R * att; eg = l.G * att; eb = l.B * att;
+                er = SpecAt(l.S, env.Spec, env.Spec, l0) * att; eg = SpecAt(l.S, env.Spec, env.Spec, l1) * att; eb = SpecAt(l.S, env.Spec, env.Spec, l2) * att;
                 dist = dd - l.Radius;
             }
             if (cosMax < 1f)
@@ -166,6 +167,12 @@ public static partial class RtDev
         float dx = p.Fx + sx * p.Rx + sy * p.Ux, dy = p.Fy + sx * p.Ry + sy * p.Uy, dz = p.Fz + sx * p.Rz + sy * p.Uz;
         float inv = 1f / MathF.Sqrt(dx * dx + dy * dy + dz * dz);
         dx *= inv; dy *= inv; dz *= inv;
+        // 波長: 3 つを等間隔にずらして選ぶ (hero wavelength 法)。以下の (r, g, b) は 3 つの波長での値として扱う
+        float uL = Rnd(pix, smp, 1000u);
+        float u1L = uL + 1f / 3f, u2L = uL + 2f / 3f;
+        if (u1L >= 1f) u1L -= 1f;
+        if (u2L >= 1f) u2L -= 1f;
+        float l0 = SampleLambda(env.Spec, uL, out float p0), l1 = SampleLambda(env.Spec, u1L, out float p1), l2 = SampleLambda(env.Spec, u2L, out float p2);
         float ox = 0, oy = 0, oz = 0;
         float tr = 1, tg = 1, tb = 1;       // これまでの経路の重み
         float r = 0, g = 0, b = 0;
@@ -176,21 +183,21 @@ public static partial class RtDev
             var h = Trace(prop, sc, ox, oy, oz, dx, dy, dz, float.PositiveInfinity);
             if (h.Prim < 0)
             {
-                EscapeRadiance(env, sc, h.Dx, h.Dy, h.Dz, sawSun, out float kr, out float kg, out float kb);
+                EscapeSpectral(env, sc, h.Dx, h.Dy, h.Dz, sawSun, l0, l1, l2, out float kr, out float kg, out float kb);
                 r += tr * kr; g += tg * kg; b += tb * kb;
                 break;
             }
             var m = sc.Prims[h.Prim];
             float nx = h.Nx, ny = h.Ny, nz = h.Nz;
             bool entering = h.Dx * nx + h.Dy * ny + h.Dz * nz < 0;
-            EmitRadiance(m, sc, h.Px, h.Py, h.Pz, h.Dx, h.Dy, h.Dz, entering, out float emr, out float emg, out float emb);
+            EmitSpectral(m, sc, env, h.Px, h.Py, h.Pz, h.Dx, h.Dy, h.Dz, entering, l0, l1, l2, out float emr, out float emg, out float emb);
             r += tr * emr; g += tg * emg; b += tb * emb;
             float fx = entering ? nx : -nx, fy = entering ? ny : -ny, fz = entering ? nz : -nz;
             float vx = -h.Dx, vy = -h.Dy, vz = -h.Dz;
             float cosv = MathF.Max(fx * vx + fy * vy + fz * vz, 1e-4f);
             float off = Offset(h.Px, h.Py, h.Pz);
             float ux = h.Px + fx * off, uy = h.Py + fy * off, uz = h.Pz + fz * off;
-            float cr = m.G.Cr, cg = m.G.Cg, cb = m.G.Cb;
+            float cr = ReflAt(m.RA, m.RB, m.RC, m.RMode, l0), cg = ReflAt(m.RA, m.RB, m.RC, m.RMode, l1), cb = ReflAt(m.RA, m.RB, m.RC, m.RMode, l2);
             float metal = Clamp01(m.Metallic), trans = Clamp01(m.Transmission) * (1f - metal);
             float rough = Clamp01(m.Roughness);
             float uLobe = Rnd(pix, smp, dim), u1 = Rnd(pix, smp, dim + 1), u2 = Rnd(pix, smp, dim + 2);
@@ -224,7 +231,7 @@ public static partial class RtDev
                 if (!mirror || metal < 1f)
                 {
                     DirectLight(prop, sc, env, pix, smp, dim + 8u, h.Px, h.Py, h.Pz, ux, uy, uz, fx, fy, fz, vx, vy, vz,
-                        kdR, kdG, kdB, mirror ? 0f : f0r, mirror ? 0f : f0g, mirror ? 0f : f0b, rough, out float lr, out float lg, out float lb);
+                        kdR, kdG, kdB, mirror ? 0f : f0r, mirror ? 0f : f0g, mirror ? 0f : f0b, rough, l0, l1, l2, out float lr, out float lg, out float lb);
                     r += tr * lr; g += tg * lg; b += tb * lb;
                 }
                 // 次の向き: 鏡面の確率 ps (金属は 1、誘電体は Schlick(0.04, cosv))
@@ -273,6 +280,15 @@ public static partial class RtDev
         if (!(r >= 0 && r < float.PositiveInfinity)) r = 0;
         if (!(g >= 0 && g < float.PositiveInfinity)) g = 0;
         if (!(b >= 0 && b < float.PositiveInfinity)) b = 0;
-        accum[index * 3] += r; accum[index * 3 + 1] += g; accum[index * 3 + 2] += b;
+        // 3 つの波長の値 → XYZ (等色関数 / 確率密度 の平均) → リニア sRGB
+        float w0 = r / (3f * p0), w1 = g / (3f * p1), w2 = b / (3f * p2);
+        var t = env.Spec;
+        float X = w0 * Tab5(t, Spectra.OffX, l0) + w1 * Tab5(t, Spectra.OffX, l1) + w2 * Tab5(t, Spectra.OffX, l2);
+        float Y = w0 * Tab5(t, Spectra.OffY, l0) + w1 * Tab5(t, Spectra.OffY, l1) + w2 * Tab5(t, Spectra.OffY, l2);
+        float Z = w0 * Tab5(t, Spectra.OffZ, l0) + w1 * Tab5(t, Spectra.OffZ, l1) + w2 * Tab5(t, Spectra.OffZ, l2);
+        int mo = Spectra.OffMatrix;
+        accum[index * 3] += t[mo] * X + t[mo + 1] * Y + t[mo + 2] * Z;
+        accum[index * 3 + 1] += t[mo + 3] * X + t[mo + 4] * Y + t[mo + 5] * Z;
+        accum[index * 3 + 2] += t[mo + 6] * X + t[mo + 7] * Y + t[mo + 8] * Z;
     }
 }

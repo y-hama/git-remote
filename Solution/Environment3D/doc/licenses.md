@@ -19,3 +19,4 @@ S01-T01 時点。依存を追加したらこの表に追記する。
 | Vitest, jsdom, @testing-library/react | フロントのテスト | MIT |
 | Playwright | 画面操作のテスト | Apache 2.0 |
 | CIE 1931 2° 等色関数 (assets/cie1931_2deg_5nm.csv) | 黒体の色 (設計 04 §10)。CIE の標準データを colour-science 0.4.7 経由で 5nm 間隔に抜き出したもの (ライブラリ自体は組み込まない) | CIE の公開標準データ / colour-science は BSD-3-Clause |
+| CIE 標準イルミナント D65 (assets/cie_d65_5nm.csv) | RGB をスペクトルにするときの白 (設計 04 §10)。CIE の標準データを colour-science 0.4.7 経由で 5nm 間隔に抜き出したもの | CIE の公開標準データ / colour-science は BSD-3-Clause |

@@ -228,7 +228,8 @@ public sealed partial class RayTracer : IProgressiveRenderer
     {
         if (ReferenceEquals(env, _uploadedEnv) && camera == _envCamera && _envStamp == _sceneStamp && _envBuffers.Count > 0) return;
         var lights = new GpuLight[Math.Max(1, env.Lights.Count)];
-        for (int i = 0; i < env.Lights.Count; i++) lights[i] = ToGpu(env.Lights[i], camera);
+        var tables = new List<float>();
+        for (int i = 0; i < env.Lights.Count; i++) lights[i] = ToGpu(env.Lights[i], camera, tables);
         foreach (var b in _envBuffers) b.Dispose();
         _envBuffers.Clear();
         T Keep<T>(T b) where T : IDisposable { _envBuffers.Add(b); return b; }
@@ -239,6 +240,7 @@ public sealed partial class RayTracer : IProgressiveRenderer
             Lights = Keep(_accel.Allocate1D(lights)).View,
             LightCount = env.Lights.Count,
             Ambient = ambient.View,
+            Spec = Keep(_accel.Allocate1D(Spectra.DeviceTables(tables))).View,
             ExposureScale = (float)(1.0 / (1.2 * Math.Pow(2, env.Settings.ExposureEv))),
         };
         LastAmbient = LightProbe();
@@ -356,6 +358,7 @@ public sealed partial class RayTracer : IProgressiveRenderer
             Infinite = Keep(_accel.Allocate1D(host.Infinite.Length > 0 ? host.Infinite : new int[1])).View,
             InfiniteCount = host.Infinite.Length,
             Images = Keep(_accel.Allocate1D(host.Images)).View,
+            Tables = Keep(_accel.Allocate1D(host.Tables)).View,
         };
         _sceneStamp++;
         _uploadedScene = view.SceneVersion;

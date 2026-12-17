@@ -68,7 +68,7 @@ public class SceneTests
           "entities": [ { "id": 5, "name": "光る箱", "components": { "Shape": { "kind": "box" }, "Material": { "baseColor": [1,1,1], "emission": [2, 4, 0] } } } ] }
         """;
         var s = SceneSerializer.Deserialize(json);
-        Assert.Equal(2, s.FormatVersion);
+        Assert.Equal(SceneDocument.CurrentFormatVersion, s.FormatVersion);
         var skyE = s.Entities.Single(e => e.Name == SceneMigrator.SkyEntityName);
         Assert.Equal(new EntityId(6), skyE.Id);
         var shape = skyE.GetComponent<ShapeComponent>(CommonComponents.Shape)!;
@@ -85,6 +85,22 @@ public class SceneTests
         Assert.Equal(new Vec3d(2, 4, 0), be.Color * be.Radiance);
         Assert.False(box.Components[CommonComponents.Material].TryGetProperty("emission", out _));
         Assert.DoesNotContain("\"sky\"", SceneSerializer.Serialize(s));
+    }
+
+    /// <summary>版 2 → 3: 光源の色温度は黒体のスペクトルに、色だけなら RGB のスペクトルになる。</summary>
+    [Fact]
+    public void Migration_LightColorTemperature_BecomesBlackbody()
+    {
+        var s = SceneSerializer.Deserialize("""
+            { "formatVersion": 2, "entities": [
+              { "id": 1, "name": "電球", "components": { "Light": { "kind": "point", "color": [1, 1, 1], "colorTemperatureK": 2700 } } },
+              { "id": 2, "name": "白", "components": { "Light": { "kind": "point", "color": [1, 0.5, 0.2] } } } ] }
+            """);
+        var bulb = s.Entities.Single(e => e.Name == "電球").GetComponent<LightComponent>(CommonComponents.Light)!;
+        Assert.Equal(("blackbody", 2700.0), (bulb.Spectrum, bulb.TemperatureK));
+        var white = s.Entities.Single(e => e.Name == "白").GetComponent<LightComponent>(CommonComponents.Light)!;
+        Assert.Equal(("rgb", new Vec3d(1, 0.5, 0.2)), (white.Spectrum, white.Color));
+        Assert.DoesNotContain("colorTemperatureK", SceneSerializer.Serialize(s));
     }
 
     /// <summary>黒い単色の空は天球を作らない (何もない空間)。</summary>
