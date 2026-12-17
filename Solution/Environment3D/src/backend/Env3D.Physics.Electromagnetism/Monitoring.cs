@@ -27,7 +27,7 @@ public static class EmMonitoring
         if (n < 2) return 0;
         var x = new Vec3d[n];
         for (int k = 0; k < n; k++) x[k] = s.Sets.X[s.SrcIndex[k]];
-        var t = new CoulombTree(s.CoulombK, softening: s.Softening);
+        var t = new CoulombTree(s.CoulombK, CoulombTree.ThetaFor(n), s.Softening);
         t.Build(x, s.SrcQ, n);
         return t.Energy();
     }
@@ -82,8 +82,8 @@ internal static class EmApproximations
             "加速された電荷が電磁波を出して失うエネルギーと、その反作用の力を扱わない。失う量はラーモアの式 (相対論的な形) で見積もって監視する。",
             "放射で失うエネルギーの見積もり / 運動エネルギー < 1e-6", CheckRadiation, AnyCharged),
         new("em.barnesHut", "Barnes-Hut 木 (クーロン力)",
-            $"場を作る粒子が {CoulombTree.DefaultDirectThreshold} 個を超えると、クーロン力を Barnes-Hut 木 (開き角 θ = 0.25、|q| で重み付けした中心のまわりの単極・双極子・四重極) で求める。",
-            "力の誤差の見積もり (電場の二乗平均に対する比) < 1e-4 (θ = 0.25 で 6,000 個の乱雑な配置の中央値 5e-5〜8e-5)",
+            $"場を作る粒子が {CoulombTree.DefaultDirectThreshold} 個を超えると、クーロン力を Barnes-Hut 木 (開き角 θ = 0.25、{CoulombTree.LargeThreshold} 個を超えると 0.5。|q| で重み付けした中心のまわりの単極・双極子・四重極) で求める。GPU があれば木を GPU で辿る。",
+            "力の誤差の見積もり (電場の二乗平均に対する比): θ = 0.25 で < 1e-4 (6,000 個の乱雑な配置の中央値 5e-5〜8e-5)、θ = 0.5 で中央値 1e-3〜2e-3",
             InUse: s => s is EmState e && e.SrcIndex.Length > CoulombTree.DefaultDirectThreshold),
         new("em.testParticles", "試験粒子",
             "「粒子どうしの力」を切った粒子群は、外部の場と他の電荷の場を受けるが、自分では場を作らない (粒子が少なく密度が低い束など)。",

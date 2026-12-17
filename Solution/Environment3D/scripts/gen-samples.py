@@ -181,5 +181,57 @@ def blocks():
     write("積み木 1000 個", scene(settings, {"position": [0, 5, 10], "target": [0, 1.5, 0], "fovYDeg": 50}, ents))
 
 
+# ---- S07 電磁気のサンプル ----
+def em_scene(name, ents, dt, camera, gravity=(0, 0, 0)):
+    write(name, scene({"baseDt": dt, "gravity": list(gravity)}, camera, [dark_sky(1)] + ents))
+
+
+def particles(name, pos, color, **p):
+    return ent(name, pos, ParticleSet=p, Material={"baseColor": list(color), "roughness": 0.5},
+               Emission={"spectrum": "rgb", "color": list(color), "radiance": 30, "pattern": "uniform", "side": "front"})
+
+
+# サイクロトロン: 一様磁場 1 T と、y = 0 の隙間 (幅 数 cm) だけにある、陽子の回転と同じ周期の交流電場。陽子は半周ごとに加速され渦巻きで広がる
+def cyclotron():
+    ID[0] = 100
+    B, q, m = 1.0, 1.602176634e-19, 1.67262192369e-27
+    w = q * B / m
+    field = ent("磁場と加速電場", ElectromagneticField={"kind": "expression", "ex": "0", "ey": f"2e6*cos({w:.6e}*t)*exp(-(y/0.03)^2)", "ez": "0",
+                                                         "bx": "0", "by": "0", "bz": "1"})
+    p = particles("陽子", (0, 0, 0), (1, 0.45, 0.3), species="proton", count=1, distribution="point", velocity=[0, 1e5, 0], displayRadius=0.004, interacting=False)
+    em_scene("サイクロトロン", [field, p], 2 * math.pi / w / 50, {"position": [0, 0, 0.6], "target": [0, 0, 0], "fovYDeg": 50})
+
+
+# 磁気ミラー: 両端の磁場が強いコイルの組。ピッチ角の大きい陽子は跳ね返されて往復し、小さいものは抜け出る
+def mirror():
+    ID[0] = 100
+    field = ent("磁気ミラー", ElectromagneticField={"kind": "mirror", "radius": 0.3, "length": 1, "current": 87600})
+    p = particles("陽子 (熱運動)", (0, 0, 0), (1, 0.6, 0.3), species="proton", count=300, distribution="gaussian", scale=0.03,
+                  velocities="thermal", temperature=2e6, displayRadius=0.006, interacting=False)
+    em_scene("磁気ミラー", [field, p], 2e-8, {"position": [1.6, 0.6, 0], "target": [0, 0, 0], "fovYDeg": 50})
+
+
+# ラザフォード散乱: 金の原子核 (79e) に 5 MeV の α 粒子の束を当てる。距離の単位は fm 程度なので、場面の長さを 1e-13 m にする
+def rutherford():
+    ID[0] = 100
+    m_a = 6.644657e-27
+    v = math.sqrt(2 * 5e6 * 1.602176634e-19 / m_a)
+    nucleus = ent("金の原子核", ElectromagneticField={"kind": "pointCharge", "charge": 79 * 1.602176634e-19})
+    beam = particles("α 粒子の束", (-2e-12, 0, 0), (0.4, 0.8, 1), species="custom", mass=m_a, chargeNumber=2, count=2000,
+                     distribution="box", scale=2e-13, velocity=[v, 0, 0], displayRadius=3e-15, interacting=False)
+    em_scene("ラザフォード散乱", [nucleus, beam], 1e-22, {"position": [0, 0, 6e-12], "target": [0, 0, 0], "fovYDeg": 50})
+
+
+# プラズマ振動: 動かないとみなせる陽子の球 (重い背景) の中で、電子の球を少しずらして放す。電子はプラズマ周波数で往復する
+def plasma():
+    ID[0] = 100
+    ions = particles("陽子", (0, 0, 0), (1, 0.4, 0.3), species="custom", mass=1e3, chargeNumber=1, count=4000, distribution="sphere",
+                     scale=1e-3, displayRadius=1.5e-5, softening=6e-5)
+    elec = particles("電子", (1e-4, 0, 0), (0.3, 0.6, 1), species="electron", count=4000, distribution="sphere", scale=1e-3,
+                     displayRadius=1.5e-5, softening=6e-5, seed=2)
+    em_scene("プラズマ振動", [ions, elec], 1e-9, {"position": [0, 0, 4e-3], "target": [0, 0, 0], "fovYDeg": 50})
+
+
 if __name__ == '__main__':
     solar_system(); figure_eight(); galaxies(); top(); tennis_racket(); blocks()
+    cyclotron(); mirror(); rutherford(); plasma()

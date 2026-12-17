@@ -1,3 +1,4 @@
+using Env3D.Compute;
 using Env3D.Core.Ids;
 using Env3D.Core.Mathematics;
 using Env3D.Core.Scene;
@@ -56,6 +57,49 @@ public sealed class CoulombTests
         var far = new Vec3d(30, -20, 10);
         Assert.True((tree.Field(far) - direct.Field(far)).Length < 5e-3 * direct.Field(far).Length);
         Assert.Equal(direct.Energy(), tree.Energy(), Math.Abs(direct.Energy()) * 1e-4);
+    }
+
+    /// <summary>粒子が多いとき (θ = 0.5) の木: 誤差の中央値 3e-3 未満、最大 3e-2 未満 (電場の二乗平均に対する比。正負が打ち消す系で中央値 2.2e-3)。</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LargeTree_IsAccurateEnough(bool neutral)
+    {
+        int n = CoulombTree.LargeThreshold + 5000;
+        Assert.Equal(0.5, CoulombTree.ThetaFor(n));
+        var (x, q) = Random(n, 4, neutral);
+        var tree = new CoulombTree(1, CoulombTree.ThetaFor(n));
+        tree.Build(x, q, n);
+        var direct = new CoulombTree(1) { DirectThreshold = int.MaxValue };
+        direct.Build(x, q, n);
+        var idx = Enumerable.Range(0, 300).Select(k => k * (n / 300)).ToArray();
+        var ed = idx.AsParallel().AsOrdered().Select(i => direct.Field(x[i], i)).ToArray();
+        double rms = Math.Sqrt(ed.Average(e => e.LengthSquared));
+        var errs = idx.Select((i, k) => (tree.Field(x[i], i) - ed[k]).Length / rms).OrderBy(v => v).ToList();
+        Assert.True(errs[errs.Count / 2] < 3e-3, $"中央値 {errs[errs.Count / 2]}");
+        Assert.True(errs[^1] < 3e-2, $"最大 {errs[^1]}");
+    }
+
+    /// <summary>GPU 版 (ILGPU の CPU 実行で確かめる) は CPU 版の木と丸めの違い程度で一致し、何度回しても同じ。木の外の点 (self = −1) も。</summary>
+    [Fact]
+    public void GpuTree_MatchesCpu_AndDeterministic()
+    {
+        var (x, q) = Random(5000, 5, true);
+        var tree = new CoulombTree(Kc, 0.25, 1e-3);
+        tree.Build(x, q, x.Length);
+        using var dev = ComputeDevice.Create(DevicePreference.Cpu);
+        using var g = new GpuCoulomb(dev.Accelerator);
+        var pts = x.Append(new Vec3d(0.1, 0.2, 3)).ToArray();
+        var self = Enumerable.Range(0, x.Length).Append(-1).ToArray();
+        var e1 = new Vec3d[pts.Length]; var e2 = new Vec3d[pts.Length];
+        g.Fields(tree, x, q, pts, self, pts.Length, e1);
+        g.Fields(tree, x, q, pts, self, pts.Length, e2);
+        for (int i = 0; i < pts.Length; i += 7)
+        {
+            var c = tree.Field(pts[i], self[i]);
+            Assert.True((e1[i] - c).Length <= 1e-12 * c.Length + 1e-300, $"点 {i}: {e1[i]} と {c}");
+            Assert.Equal(e1[i], e2[i]);
+        }
     }
 
     private static EntityDocument Set(long id, ParticleSetComponent p, Vec3d at = default)

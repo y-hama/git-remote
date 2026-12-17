@@ -27,7 +27,8 @@ public sealed class ElectromagnetismModule(double stableDtScale = 1) : IPhysicsM
     public IReadOnlyList<ICommandHandler> CommandHandlers => [];
 
     public IModuleState Compile(SceneDocument scene, ModuleContext ctx) => EmState.Build(scene);
-    public IModuleStepper CreateStepper(ModuleContext ctx) => new EmStepper(ctx.Scene.Settings.Gravity, stableDtScale);
+    public IModuleStepper CreateStepper(ModuleContext ctx) => new EmStepper(ctx.Scene.Settings.Gravity, stableDtScale,
+        ctx.Device is { Kind: not Env3D.Compute.DeviceKind.Cpu } d ? d.Accelerator : null);
     public IReadOnlyList<IInvariant> Invariants(IModuleState s)
     {
         var e = (EmState)s;
@@ -143,7 +144,7 @@ public sealed class EmState : IModuleState, IParticleState, IIntegratingState, I
         }
         s.SrcIndex = [.. src]; s.SrcQ = [.. q]; s.SrcX = new Vec3d[src.Count];
         s.Softening = s.Sets.Softening;
-        s.Tree = new CoulombTree(s.CoulombK, softening: s.Softening);
+        s.Tree = new CoulombTree(s.CoulombK, CoulombTree.ThetaFor(src.Count), s.Softening);
         s.ExternalSources = !s.Fields.IsEmpty || scene.Settings.Gravity != Vec3d.Zero || scene.Entities.Any(x => x.Components.ContainsKey(ChargeComponent.Name));
         s.RebuildTree();
         return s;
@@ -158,7 +159,8 @@ public sealed class EmState : IModuleState, IParticleState, IIntegratingState, I
     {
         var d = (EmState)destination;
         d.Sets = Sets.Clone(); d.C = C; d.Fields = Fields; d.Time = Time; d.CoulombK = CoulombK;
-        d.SrcIndex = SrcIndex; d.TreeIndex = TreeIndex; d.SrcQ = SrcQ;
+        d.SrcIndex = SrcIndex; d.TreeIndex = TreeIndex; d.SrcQ = SrcQ; d.SrcX = new Vec3d[SrcX.Length];
+        d.Tree = new CoulombTree(Tree.K, Tree.Theta, Tree.Softening);
         d.FieldWork = FieldWork; d.Radiated = Radiated; d.ExternalSources = ExternalSources; d.CoupledBodies = CoupledBodies; d.Softening = Softening;
     }
 
@@ -199,9 +201,11 @@ public sealed class EmState : IModuleState, IParticleState, IIntegratingState, I
 /// 電場 = 外部の場 + 場を作る粒子のクーロン場 (中点の位置で作った木) + 電荷を持つ物体のクーロン場 (物体の今の位置。1 ステップ内の陽的連成)。
 /// 重力は質量に比例する力 mg なので、u = p/m に対して du/dt = g を電場の加速に足す。
 /// </summary>
-public sealed class EmStepper(Vec3d gravity, double stableDtScale = 1) : IModuleStepper
+public sealed class EmStepper(Vec3d gravity, double stableDtScale = 1, ILGPU.Runtime.Accelerator? accelerator = null) : IModuleStepper
 {
-    private Vec3d[] _x0 = [], _fExt = [];
+    /// <summary>GPU があれば、粒子どうしの木の場を GPU で辿る。</summary>
+    private readonly GpuCoulomb? _gpu = accelerator is null ? null : new GpuCoulomb(accelerator);
+    private Vec3d[] _x0 = [], _fExt = [], _eInt = [];
     private double[] _rad = [];
 
     /// <summary>
@@ -247,7 +251,7 @@ public sealed class EmStepper(Vec3d gravity, double stableDtScale = 1) : IModule
         var s = (EmState)state;
         var p = s.Sets;
         double h = ctx.Dt, c = s.C, tMid = s.Time + 0.5 * h;
-        if (_x0.Length != p.Count) { _x0 = new Vec3d[p.Count]; _fExt = new Vec3d[p.Count]; _rad = new double[p.Count]; }
+        if (_x0.Length != p.Count) { _x0 = new Vec3d[p.Count]; _fExt = new Vec3d[p.Count]; _eInt = new Vec3d[p.Count]; _rad = new double[p.Count]; }
         Array.Copy(p.X, _x0, p.Count);
         // 1. 移動の半分
         for (int i = 0; i < p.Count; i++) p.X[i] += p.U[i] * (0.5 * h / ParticleSets.Gamma(p.U[i], c));
@@ -257,6 +261,8 @@ public sealed class EmStepper(Vec3d gravity, double stableDtScale = 1) : IModule
         foreach (var m in ctx.State.Modules.Values)
             if (m is IChargeSource cs) cs.ReadCharges((_, x, q) => { if (q != 0) bodies.Add((x, q)); });
         if (bodies.Count > 0 && p.Count > 0) s.CoupledBodies = true;
+        bool gpuTree = _gpu is not null && s.Tree.Count > 0 && !s.Tree.Direct;
+        if (gpuTree) _gpu!.Fields(s.Tree, s.SrcX, s.SrcQ, p.X, s.TreeIndex, p.Count, _eInt);
         double radK = 1 / (6 * Math.PI * (1 / (4 * Math.PI * s.CoulombK)) * c * c * c);   // 1/(6π ε0 c³)
         // 3. ボリス法 (粒子ごとに独立なので並列。結果は決定的)
         foreach (var set in p.Items)
@@ -269,7 +275,8 @@ public sealed class EmStepper(Vec3d gravity, double stableDtScale = 1) : IModule
                 var eInt = Vec3d.Zero;
                 if (set.Charge != 0)
                 {
-                    if (s.Tree.Count > 0) eInt = s.Tree.Field(x, s.TreeIndex[i]);
+                    if (gpuTree) eInt = _eInt[i];
+                    else if (s.Tree.Count > 0) eInt = s.Tree.Field(x, s.TreeIndex[i]);
                     foreach (var (xb, qb) in bodies)
                     {
                         var r = x - xb; double r2 = r.LengthSquared;

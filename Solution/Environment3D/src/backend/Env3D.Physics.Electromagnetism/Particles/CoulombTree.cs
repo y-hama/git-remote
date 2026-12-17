@@ -17,6 +17,10 @@ public sealed class CoulombTree(double k, double theta = 0.25, double softening 
     /// <summary>この数以下なら木を作らず直接総和 (厳密)。</summary>
     public const int DefaultDirectThreshold = 1500;
     public int DirectThreshold { get; init; } = DefaultDirectThreshold;
+    /// <summary>これより多い粒子では θ を 0.5 に広げる (誤差の中央値は電場の二乗平均の 1e-3〜2e-3。計算は 0.25 の約 5 分の 1。10 万個を実時間で動かすため、V07-9)。</summary>
+    public const int LargeThreshold = 20000;
+    /// <summary>粒子の数に応じた θ (少なければ 0.25、多ければ 0.5)。</summary>
+    public static double ThetaFor(int count) => count > LargeThreshold ? 0.5 : 0.25;
     public double K { get; } = k;
     public double Theta { get; } = theta;
     public double Softening { get; } = softening;
@@ -39,6 +43,31 @@ public sealed class CoulombTree(double k, double theta = 0.25, double softening 
     private bool _direct;
 
     public int Count => _count;
+    /// <summary>木を作らず直接総和しているか。</summary>
+    public bool Direct => _direct;
+
+    /// <summary>節の配列での並び (GPU 版 GpuCoulomb と共有): double 18 個 = 箱の中心 3・半分の大きさ・Q・展開の中心 3・双極子 3・四重極 6・δ、int 3 個 = 最初・数・最初の子。</summary>
+    public const int NodeDoubles = 18, NodeInts = 3;
+
+    /// <summary>作った木を平らな配列に書き出し、節の数を返す (Direct のときは 0)。</summary>
+    public int Flatten(ref double[] nd, ref int[] ni, ref int[] order)
+    {
+        if (_direct) return 0;
+        if (nd.Length < _nodes * NodeDoubles) nd = new double[_nodes * NodeDoubles];
+        if (ni.Length < _nodes * NodeInts) ni = new int[_nodes * NodeInts];
+        if (order.Length < _count) order = new int[_count];
+        Array.Copy(_order, order, _count);
+        for (int k = 0; k < _nodes; k++)
+        {
+            ref var n = ref _n[k];
+            int o = k * NodeDoubles;
+            nd[o] = n.Box.X; nd[o + 1] = n.Box.Y; nd[o + 2] = n.Box.Z; nd[o + 3] = n.Half; nd[o + 4] = n.Q;
+            nd[o + 5] = n.C.X; nd[o + 6] = n.C.Y; nd[o + 7] = n.C.Z; nd[o + 8] = n.P.X; nd[o + 9] = n.P.Y; nd[o + 10] = n.P.Z;
+            nd[o + 11] = n.Qxx; nd[o + 12] = n.Qyy; nd[o + 13] = n.Qzz; nd[o + 14] = n.Qxy; nd[o + 15] = n.Qxz; nd[o + 16] = n.Qyz; nd[o + 17] = n.Delta;
+            ni[k * NodeInts] = n.First; ni[k * NodeInts + 1] = n.Count; ni[k * NodeInts + 2] = n.Child0;
+        }
+        return _nodes;
+    }
 
     /// <summary>電荷 q の点 x から木を作る (配列はそのまま覗くので、評価が終わるまで書き換えないこと)。</summary>
     public void Build(Vec3d[] x, double[] q, int count)
@@ -193,8 +222,10 @@ public sealed class CoulombTree(double k, double theta = 0.25, double softening 
                     u += _q[i] * _q[j] / Math.Sqrt((_x[i] - _x[j]).LengthSquared + eps2);
             return K * u;
         }
-        // 木: 各点の電位の半分の和
-        for (int i = 0; i < _count; i++) u += 0.5 * _q[i] * Potential(_x[i], i);
+        // 木: 各点の電位の半分の和 (各点は並列、和は番号順で決定的)
+        var phi = new double[_count];
+        Parallel.For(0, _count, i => phi[i] = Potential(_x[i], i));
+        for (int i = 0; i < _count; i++) u += 0.5 * _q[i] * phi[i];
         return u;
     }
 
