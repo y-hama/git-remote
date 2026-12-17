@@ -21,6 +21,8 @@
 | 荷電粒子群 `ParticleSet` | 大量の粒子 (電子・イオン) を 1 エンティティで持つ。種類 (質量・電荷)、数、初期分布 (一様・ガウス・熱分布 (S08 で温度と連携)) を指定 |
 | 単位系 | SI と ガウス単位系。プラズマのシーンでは無次元化 (プラズマ周波数・デバイ長を基準) を用意 |
 
+- 実装 (S07-T01): 部品 `Charge` (value・unit = C / e) と `ParticleSet` (species = electron / proton / positron / custom、count、distribution = point / sphere / box / gaussian、scale、velocities = rest / thermal (各成分 √(kT/m) の正規分布。kT ≪ mc² の分布)、temperature、velocity、displayRadius、seed)。質量・電気素量はシーン設定の物理定数を使う。速度は u = γv で持ち、光速以上の初速度はエラー。粒子群は電磁気学のモジュールが積分し (物体のモジュールは `ParticleSet` を持つエンティティを扱わない)、重力の辻褄のため一様重力 (シーン設定) を受ける (du/dt = g)。描画は粒子ごとの小さな球。
+
 剛体に電荷を与えた場合は、電荷が重心にある点電荷として扱う (近似として登録: 物体間距離 > 物体の大きさの 10 倍。導体の誘導電荷は扱わない)。
 
 ## 3. 力の計算

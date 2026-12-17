@@ -13,7 +13,7 @@
 | S04 | 光源の配置とレイトレーシング | `design/04_lighting_raytracing.md` | 進行中 | 8 |
 | S05 | 剛体を物体に拡張 | `design/05_deformable.md` | 進行中 | 9 |
 | S06 | 古典力学 | `design/06_classical.md` | 進行中 | 11 |
-| S07 | 電磁気学 | `design/07_electromagnetism.md` | 未着手 | 7 |
+| S07 | 電磁気学 | `design/07_electromagnetism.md` | 進行中 | 7 |
 | S08 | 統計力学 | `design/08_statistical.md` | 未着手 | 8 |
 | S09 | 流体力学 | `design/09_fluid.md` | 未着手 | 9 |
 | S10 | 一般相対性理論 | `design/10_relativity.md` | 未着手 | 12 |
@@ -103,7 +103,7 @@
 ## S07 電磁気学
 | ID | タスク | 状態 | 確認 | 完了日 | 記録 |
 |---|---|---|---|---|---|
-| S07-T01 | `Env3D.Physics.Electromagnetism`、電荷・粒子群 | 未着手 |  | | |
+| S07-T01 | `Env3D.Physics.Electromagnetism`、電荷・粒子群 | 完了 |  | 2026-12-17 | 電荷・荷電粒子群の部品と電磁気学モジュール (一様重力・相対論的な u=γv) |
 | S07-T02 | ボリス法・相対論的運動 | 未着手 |  | | |
 | S07-T03 | 外部場と式言語 | 未着手 |  | | |
 | S07-T04 | クーロン力 (多体の仕組みの拡張) | 未着手 |  | | |

@@ -158,4 +158,31 @@ public sealed class BodyPoseTests
         host.Load(scene);
         Assert.DoesNotContain(src.View().Primitives, p => p.Entity == new EntityId(1));
     }
+
+    /// <summary>荷電粒子群 (07 §2) も物体と同じ場で粒子ごとの球として描かれ、初速度で動く。</summary>
+    [Fact]
+    public void ParticleSet_RendersAndMoves_WithBodies()
+    {
+        using var host = new SimulationHost([new BodiesModule(), new Env3D.Physics.Electromagnetism.ElectromagnetismModule()]);
+        var scene = new SceneDocument();
+        var set = new EntityDocument { Id = new EntityId(1), Name = "電子", Transform = new Transform(new Vec3d(0, 1, 0), Quatd.Identity, new Vec3d(1, 1, 1)) };
+        set.SetComponent(Env3D.Physics.Electromagnetism.Particles.ParticleSetComponent.Name,
+            new Env3D.Physics.Electromagnetism.Particles.ParticleSetComponent { Count = 30, Scale = 0.5, DisplayRadius = 0.01, Velocity = new Vec3d(1, 0, 0) });
+        scene.Entities.Add(set);
+        var ball = new EntityDocument { Id = new EntityId(2), Name = "球", Transform = new Transform(new Vec3d(0, 3, 0), Quatd.Identity, new Vec3d(1, 1, 1)) };
+        ball.SetComponent(CommonComponents.Shape, new ShapeComponent { Kind = "sphere", Radius = 0.2 });
+        ball.SetComponent(BodyComponent.Name, new BodyComponent { Kind = "rigid" });
+        scene.Entities.Add(ball);
+        host.Load(scene);
+        using var src = new SceneRenderSource(host);
+        var v0 = src.View().Primitives.Where(p => p.Entity == new EntityId(1)).ToList();
+        Assert.Equal(30, v0.Count);
+        host.StepFrames(60);
+        var v1 = src.View().Primitives.Where(p => p.Entity == new EntityId(1)).ToList();
+        Assert.Equal(30, v1.Count);
+        double t = host.Time;
+        Assert.True(t > 0);
+        Assert.Equal(v0[0].World.Position.X + t, v1[0].World.Position.X, 9);   // 1 m/s
+        Assert.Equal(v0[0].World.Position.Y - 0.5 * 9.80665 * t * t, v1[0].World.Position.Y, 9);   // 物体と同じ一様重力で落ちる
+    }
 }

@@ -185,6 +185,7 @@ public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, II
                 clouds.Add((e.Id, cloud, cw, color));
                 continue;
             }
+            if (e.Components.ContainsKey("ParticleSet")) continue;   // 荷電粒子群は電磁気学のモジュールが持つ (07 §2)
             var shape0 = e.GetComponent<ShapeComponent>(CommonComponents.Shape);
             if (shape0 is null || shape0.AtInfinity) continue;
             var pm = e.GetComponent<PhysicalMaterialComponent>(CommonComponents.PhysicalMaterial) ?? new PhysicalMaterialComponent();
