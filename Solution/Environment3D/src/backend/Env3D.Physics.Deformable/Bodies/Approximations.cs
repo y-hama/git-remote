@@ -8,7 +8,7 @@ internal static class BodiesApproximations
     /// <summary>変形体 1 つあたりの四面体がこれより少ないと、粗すぎる分割として範囲外にする。</summary>
     public const int MinTets = 100;
 
-    private static bool AnyBody(IModuleState? s) => s is BodiesState b && (b.Count > 0 || b.Soft.Bodies.Length > 0);
+    private static bool AnyBody(IModuleState? s) => s is BodiesState b && (b.Count > 0 || b.Soft.Bodies.Length > 0 || b.Clouds.Count > 0);
     private static bool AnySoft(IModuleState? s) => s is BodiesState { Soft.Bodies.Length: > 0 };
     private static bool AnyRigid(IModuleState? s) => s is BodiesState { Count: > 0 };
 
@@ -51,7 +51,14 @@ internal static class BodiesApproximations
         new("gravity.barnesHut", "Barnes-Hut 木 (重力)",
             $"質点が {Gravitation.DirectLimit} 個を超えると、万有引力を Barnes-Hut 木 (開き角 θ = 0.3、四重極まで) で求める。遠くの塊をまとめて数える。",
             "力の相対誤差の見積もり < 1e-4 (θ = 0.3 で 1 万体のプラマー球の中央値 6e-5)",
-            InUse: s => s is BodiesState b && b.MutualGravity && b.Count + b.Soft.NodeCount + b.StaticMass.Length > Gravitation.DirectLimit),
+            InUse: s => s is BodiesState b && b.MutualGravity && b.Count + b.Soft.NodeCount + b.Clouds.Count + b.StaticMass.Length > Gravitation.DirectLimit),
+        new("gravity.softening", "軟化した重力",
+            "粒子群があるとき、万有引力を 1/(r² + ε²) に和らげる (ε は粒子群の軟化長)。粒子群は星の集まりを少数の質点で表したものなので、質点どうしの近接遭遇を抑える。",
+            "質点どうしの間隔の目安より ε が小さく、着目する構造 (銀河の腕など) が ε より十分大きい",
+            InUse: s => s is BodiesState b && b.MutualGravity && b.Clouds.Count > 0),
+        new("cloud.noCollision", "粒子群は衝突しない",
+            "粒子群の質点は互いにも物体ともぶつからず、重力だけで動く (無衝突系)。",
+            "星どうしの直接の衝突が無視できる (銀河・星団)", InUse: s => s is BodiesState b && b.Clouds.Count > 0),
         new("environment.noAir", "空気なし",
             "空気抵抗・浮力を扱わない (真空)。流体は S09 で扱う。",
             "物体が重く遅く、空気の影響が小さい", InUse: AnyBody),

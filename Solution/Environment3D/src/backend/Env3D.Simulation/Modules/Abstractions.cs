@@ -175,6 +175,12 @@ public interface ISurfaceState
     void ReadSurfaces(Action<EntityId, Vec3d[], int[]> sink);
 }
 
+/// <summary>多数の質点 (粒子群) を公開する状態 (描画で小さな球として描く)。位置は世界座標、半径は見た目だけのもの。</summary>
+public interface IParticleState
+{
+    void ReadParticles(Action<EntityId, Vec3d[], double> sink);
+}
+
 /// <summary>色分け表示できる物理量 (設計 04 §2 の表示モード、05 §4)。Unit は SI の記号。</summary>
 public sealed record QuantityInfo(string Key, string DisplayName, string Unit);
 

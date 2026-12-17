@@ -36,7 +36,11 @@ public sealed class SceneRenderSource : IDisposable
     }
 
     private sealed record Poses(long Step, Dictionary<Core.Ids.EntityId, (Core.Mathematics.Vec3d P, Core.Mathematics.Quatd Q)> Map,
-        Dictionary<Core.Ids.EntityId, Geometry.Mesh.MeshAsset> Surfaces, QuantityValues? Values = null);
+        Dictionary<Core.Ids.EntityId, Geometry.Mesh.MeshAsset> Surfaces, QuantityValues? Values = null,
+        List<(Core.Ids.EntityId Id, Core.Mathematics.Vec3d[] X, double R)>? Particles = null);
+
+    /// <summary>粒子群のエンティティの見た目 (表示中のものだけ)。粒子は小さな球として描く。</summary>
+    private volatile Dictionary<Core.Ids.EntityId, (MaterialComponent? Material, Core.Mathematics.Vec3d Color, EmissionComponent? Emission)> _clouds = [];
 
     /// <summary>色分けする物理量の値 (物体ごと・表面の頂点ごと)。</summary>
     private sealed record QuantityValues(string Key, Dictionary<Core.Ids.EntityId, double> PerBody, Dictionary<Core.Ids.EntityId, double[]> PerVertex);
@@ -80,6 +84,7 @@ public sealed class SceneRenderSource : IDisposable
         if (h.State is not { } st) return;
         Dictionary<Core.Ids.EntityId, (Core.Mathematics.Vec3d, Core.Mathematics.Quatd)>? map = null;
         Dictionary<Core.Ids.EntityId, Geometry.Mesh.MeshAsset>? surf = null;
+        List<(Core.Ids.EntityId, Core.Mathematics.Vec3d[], double)>? particles = null;
         QuantityValues? values = null;
         var available = new List<Simulation.Modules.QuantityInfo>();
         string? key = _quantity;
@@ -104,9 +109,14 @@ public sealed class SceneRenderSource : IDisposable
                 surf ??= [];
                 ss.ReadSurfaces((id, v, tri) => surf[id] = new Geometry.Mesh.MeshAsset(v, tri));
             }
+            if (m is Simulation.Modules.IParticleState pst)
+            {
+                particles ??= [];
+                pst.ReadParticles((id, x, r) => particles.Add((id, x, r)));
+            }
         }
         if (!available.Select(q => q.Key).SequenceEqual(_available.Select(q => q.Key))) _available = available;
-        _poses = map is null && surf is null ? null : new Poses(st.Step.Value, map ?? [], surf ?? [], values);
+        _poses = map is null && surf is null && particles is null ? null : new Poses(st.Step.Value, map ?? [], surf ?? [], values, particles);
     }
 
     private void OnCompiled(SimulationHost h)
@@ -121,6 +131,14 @@ public sealed class SceneRenderSource : IDisposable
         var dir = sceneDirectory ?? Environment.CurrentDirectory;
         var lib = new MeshLibrary(dir);
         var prims = ScenePrimitives.Build(scene, lib, (id, msg) => _onError?.Invoke($"エンティティ {id} の形状を描けません: {msg}"));
+        var clouds = new Dictionary<Core.Ids.EntityId, (MaterialComponent?, Core.Mathematics.Vec3d, EmissionComponent?)>();
+        foreach (var e in scene.Entities)
+        {
+            if (!e.Components.ContainsKey("ParticleCloud") || !SceneGraph.IsVisible(scene, e)) continue;
+            var mat = e.GetComponent<MaterialComponent>(CommonComponents.Material);
+            clouds[e.Id] = (mat, mat?.BaseColor ?? ScenePrimitives.DefaultColor, e.GetComponent<EmissionComponent>(CommonComponents.Emission));
+        }
+        _clouds = clouds;
         _current = new Snapshot(prims, Interlocked.Increment(ref _version), RenderEnvironment.Build(scene, dir));
     }
 
@@ -128,7 +146,7 @@ public sealed class SceneRenderSource : IDisposable
     {
         var c = _current;
         var poses = _poses;
-        if (poses is null || (poses.Map.Count == 0 && poses.Surfaces.Count == 0)) return new RenderView(_host.Step.Value, _host.Time, c.Primitives, c.Version, c.Environment);
+        if (poses is null || (poses.Map.Count == 0 && poses.Surfaces.Count == 0 && (poses.Particles?.Count ?? 0) == 0)) return new RenderView(_host.Step.Value, _host.Time, c.Primitives, c.Version, c.Environment);
         // 動いた物体の姿勢で上書きした一覧 (同じ姿勢なら作り直さない)
         var moved = _moved;
         if (moved is null || moved.Environment != c.Environment || _movedFrom != (c.Version, poses))
@@ -153,6 +171,16 @@ public sealed class SceneRenderSource : IDisposable
                 if (qv is not null && qv.PerBody.TryGetValue(pr.Entity, out var bv)) p = Colored(p, Colormap(bv / max));
                 list.Add(p);
             }
+            // 粒子群: 質点ごとに小さな球
+            var clouds = _clouds;
+            if (poses.Particles is { } parts)
+                foreach (var (id, xs, r) in parts)
+                {
+                    if (!clouds.TryGetValue(id, out var look)) continue;
+                    foreach (var x in xs)
+                        list.Add(new RenderPrimitive(id, PrimitiveKind.Sphere, new Core.Mathematics.Transform(x, Core.Mathematics.Quatd.Identity, new Core.Mathematics.Vec3d(1, 1, 1)),
+                            r, 0, Core.Mathematics.Vec3d.Zero, look.Color, null, look.Material, null, look.Emission));
+                }
             moved = new Snapshot(list, Interlocked.Increment(ref _version), c.Environment);
             _moved = moved;
             _movedFrom = (c.Version, poses);

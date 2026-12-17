@@ -26,6 +26,8 @@ public static class BodiesMonitoring
         var s = b.Soft;
         for (int i = 0; i < s.NodeCount; i++)
             if (s.InvMass[i] > 0) e += 0.5 / s.InvMass[i] * s.V[i].LengthSquared;
+        var c = b.Clouds;
+        for (int i = 0; i < c.Count; i++) e += 0.5 * c.M[i] * c.V[i].LengthSquared;
         return e;
     }
 
@@ -36,6 +38,8 @@ public static class BodiesMonitoring
         var s = b.Soft;
         for (int i = 0; i < s.NodeCount; i++)
             if (s.InvMass[i] > 0) e -= 1 / s.InvMass[i] * Vec3d.Dot(b.Gravity, s.X[i]);
+        if (b.Gravity != Vec3d.Zero)
+            for (int i = 0; i < b.Clouds.Count; i++) e -= b.Clouds.M[i] * Vec3d.Dot(b.Gravity, b.Clouds.X[i]);
         return e + Gravitation.Potential(b);
     }
 
@@ -48,6 +52,7 @@ public static class BodiesMonitoring
         var s = b.Soft;
         for (int i = 0; i < s.NodeCount; i++)
             if (s.InvMass[i] > 0) p += s.V[i] * (1 / s.InvMass[i]);
+        for (int i = 0; i < b.Clouds.Count; i++) p += b.Clouds.M[i] * b.Clouds.V[i];
         return p;
     }
 
@@ -65,6 +70,7 @@ public static class BodiesMonitoring
         var s = b.Soft;
         for (int i = 0; i < s.NodeCount; i++)
             if (s.InvMass[i] > 0) l += (1 / s.InvMass[i]) * Vec3d.Cross(s.X[i], s.V[i]);
+        for (int i = 0; i < b.Clouds.Count; i++) l += b.Clouds.M[i] * Vec3d.Cross(b.Clouds.X[i], b.Clouds.V[i]);
         return l;
     }
 
@@ -76,6 +82,7 @@ public static class BodiesMonitoring
         var s = b.Soft;
         for (int i = 0; i < s.NodeCount; i++)
             if (s.InvMass[i] > 0) { double mi = 1 / s.InvMass[i]; x += mi * s.X[i]; v += mi * s.V[i]; m += mi; }
+        for (int i = 0; i < b.Clouds.Count; i++) { double mi = b.Clouds.M[i]; x += mi * b.Clouds.X[i]; v += mi * b.Clouds.V[i]; m += mi; }
         return m > 0 ? (x / m, v / m) : (Vec3d.Zero, Vec3d.Zero);
     }
 
@@ -92,7 +99,7 @@ public static class BodiesMonitoring
     }
 
     public static double TotalMass(BodiesState b) =>
-        b.Mass.Sum() + b.Soft.Bodies.Sum(x => x.Mass);
+        b.Mass.Sum() + b.Soft.Bodies.Sum(x => x.Mass) + b.Clouds.M.Sum();
 
     /// <summary>いちばん小さい物体の大きさ (めり込みの比の分母)。</summary>
     public static double MinSize(BodiesState b)

@@ -1,0 +1,587 @@
+{
+  "formatVersion": 3,
+  "settings": {
+    "units": {
+      "kind": "SI",
+      "lengthScale": 1,
+      "timeScale": 1,
+      "massScale": 1
+    },
+    "baseDt": 0.001,
+    "gravity": [
+      0,
+      0,
+      0
+    ],
+    "seed": 1,
+    "targetFps": 60,
+    "noticeThreshold": 1e-06,
+    "warningThreshold": 0.001,
+    "mutualGravity": true,
+    "integrationRoute": "conservative",
+    "constants": {
+      "g": 39.47841760435743
+    },
+    "uniformGravityRadius": 1
+  },
+  "camera": {
+    "position": [
+      0,
+      25,
+      30
+    ],
+    "target": [
+      0,
+      0,
+      0
+    ],
+    "fovYDeg": 50
+  },
+  "render": {
+    "realtimeScale": 0.5,
+    "exposureEv": 4
+  },
+  "entities": [
+    {
+      "id": 101,
+      "name": "天球",
+      "parent": null,
+      "visible": true,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "Shape": {
+          "kind": "sphere",
+          "radius": 1000,
+          "interior": "surface",
+          "atInfinity": true
+        },
+        "Material": {
+          "baseColor": [
+            0,
+            0,
+            0
+          ],
+          "metallic": 1,
+          "sides": "both"
+        },
+        "Emission": {
+          "spectrum": "rgb",
+          "color": [
+            0.2,
+            0.25,
+            0.4
+          ],
+          "radiance": 1,
+          "pattern": "uniform",
+          "side": "back"
+        }
+      }
+    },
+    {
+      "id": 110,
+      "name": "太陽",
+      "parent": null,
+      "visible": true,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "Shape": {
+          "kind": "sphere",
+          "radius": 0.1
+        },
+        "Material": {
+          "baseColor": [
+            1,
+            0.9,
+            0.6
+          ],
+          "roughness": 0.6
+        },
+        "PhysicalMaterial": {
+          "mass": 1.0
+        },
+        "Body": {
+          "kind": "rigid",
+          "velocity": [
+            -0.00076775350080153,
+            0.0,
+            0.0021526944894018564
+          ]
+        },
+        "Emission": {
+          "spectrum": "rgb",
+          "color": [
+            1,
+            0.9,
+            0.6
+          ],
+          "radiance": 20000,
+          "pattern": "uniform",
+          "side": "front"
+        }
+      }
+    },
+    {
+      "id": 111,
+      "name": "太陽の光",
+      "parent": null,
+      "visible": true,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "Light": {
+          "kind": "point",
+          "color": [
+            1,
+            0.95,
+            0.85
+          ],
+          "power": 20000.0,
+          "radius": 0.1
+        }
+      }
+    },
+    {
+      "id": 102,
+      "name": "水星",
+      "parent": null,
+      "visible": true,
+      "transform": {
+        "position": [
+          0.387,
+          0,
+          0.0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "Shape": {
+          "kind": "sphere",
+          "radius": 0.012
+        },
+        "Material": {
+          "baseColor": [
+            0.6,
+            0.6,
+            0.6
+          ],
+          "roughness": 0.6
+        },
+        "PhysicalMaterial": {
+          "mass": 1.66e-07
+        },
+        "Body": {
+          "kind": "rigid",
+          "velocity": [
+            -0.0,
+            0,
+            10.100070887485618
+          ]
+        }
+      }
+    },
+    {
+      "id": 103,
+      "name": "金星",
+      "parent": null,
+      "visible": true,
+      "transform": {
+        "position": [
+          -0.5331175866558503,
+          0,
+          0.4883796052234796
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "Shape": {
+          "kind": "sphere",
+          "radius": 0.018
+        },
+        "Material": {
+          "baseColor": [
+            0.9,
+            0.8,
+            0.55
+          ],
+          "roughness": 0.6
+        },
+        "PhysicalMaterial": {
+          "mass": 2.448e-06
+        },
+        "Body": {
+          "kind": "rigid",
+          "velocity": [
+            -4.991493081208717,
+            0,
+            -5.448738474747903
+          ]
+        }
+      }
+    },
+    {
+      "id": 104,
+      "name": "地球",
+      "parent": null,
+      "visible": true,
+      "transform": {
+        "position": [
+          0.08742526701888792,
+          0,
+          -0.9961710810331106
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "Shape": {
+          "kind": "sphere",
+          "radius": 0.019
+        },
+        "Material": {
+          "baseColor": [
+            0.3,
+            0.5,
+            0.9
+          ],
+          "roughness": 0.6
+        },
+        "PhysicalMaterial": {
+          "mass": 3.003e-06
+        },
+        "Body": {
+          "kind": "rigid",
+          "velocity": [
+            6.259136897857331,
+            0,
+            0.549309977996403
+          ]
+        }
+      }
+    },
+    {
+      "id": 105,
+      "name": "火星",
+      "parent": null,
+      "visible": true,
+      "transform": {
+        "position": [
+          0.9272616576658314,
+          0,
+          1.2094469059131179
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "Shape": {
+          "kind": "sphere",
+          "radius": 0.015
+        },
+        "Material": {
+          "baseColor": [
+            0.85,
+            0.4,
+            0.25
+          ],
+          "roughness": 0.6
+        },
+        "PhysicalMaterial": {
+          "mass": 3.227e-07
+        },
+        "Body": {
+          "kind": "rigid",
+          "velocity": [
+            -4.0391436206516005,
+            0,
+            3.096740328925875
+          ]
+        }
+      }
+    },
+    {
+      "id": 106,
+      "name": "木星",
+      "parent": null,
+      "visible": true,
+      "transform": {
+        "position": [
+          -5.123465096877552,
+          0,
+          -0.9062639797969998
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "Shape": {
+          "kind": "sphere",
+          "radius": 0.08
+        },
+        "Material": {
+          "baseColor": [
+            0.85,
+            0.7,
+            0.5
+          ],
+          "roughness": 0.6
+        },
+        "PhysicalMaterial": {
+          "mass": 0.0009548
+        },
+        "Body": {
+          "kind": "rigid",
+          "velocity": [
+            0.4800219332909399,
+            0,
+            -2.7137519263456853
+          ]
+        }
+      }
+    },
+    {
+      "id": 107,
+      "name": "土星",
+      "parent": null,
+      "visible": true,
+      "transform": {
+        "position": [
+          8.046888366973588,
+          0,
+          -5.118784680904751
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "Shape": {
+          "kind": "sphere",
+          "radius": 0.07
+        },
+        "Material": {
+          "baseColor": [
+            0.9,
+            0.82,
+            0.6
+          ],
+          "roughness": 0.6
+        },
+        "PhysicalMaterial": {
+          "mass": 0.0002859
+        },
+        "Body": {
+          "kind": "rigid",
+          "velocity": [
+            1.0921722292152913,
+            0,
+            1.7169286371410228
+          ]
+        }
+      }
+    },
+    {
+      "id": 108,
+      "name": "天王星",
+      "parent": null,
+      "visible": true,
+      "transform": {
+        "position": [
+          -4.9817810669668585,
+          0,
+          18.532079144035905
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "Shape": {
+          "kind": "sphere",
+          "radius": 0.05
+        },
+        "Material": {
+          "baseColor": [
+            0.6,
+            0.85,
+            0.9
+          ],
+          "roughness": 0.6
+        },
+        "PhysicalMaterial": {
+          "mass": 4.366e-05
+        },
+        "Body": {
+          "kind": "rigid",
+          "velocity": [
+            -1.3851634804749724,
+            0,
+            -0.3723587163669608
+          ]
+        }
+      }
+    },
+    {
+      "id": 109,
+      "name": "海王星",
+      "parent": null,
+      "visible": true,
+      "transform": {
+        "position": [
+          -13.85951714620033,
+          0,
+          -26.685551979941863
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "Shape": {
+          "kind": "sphere",
+          "radius": 0.05
+        },
+        "Material": {
+          "baseColor": [
+            0.35,
+            0.5,
+            0.95
+          ],
+          "roughness": 0.6
+        },
+        "PhysicalMaterial": {
+          "mass": 5.151e-05
+        },
+        "Body": {
+          "kind": "rigid",
+          "velocity": [
+            1.0168739026430538,
+            0,
+            -0.5281277786495969
+          ]
+        }
+      }
+    }
+  ],
+  "name": null
+}

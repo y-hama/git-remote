@@ -130,4 +130,32 @@ public sealed class BodyPoseTests
         // 剛体は応力を持たないので、元の色のまま
         Assert.Equal(plain.Single(p => p.Entity == new EntityId(1)).Color, prims.Single(p => p.Entity == new EntityId(1)).Color);
     }
+
+    /// <summary>粒子群は質点ごとの小さな球として描画に届き、動く。隠すと描かない。</summary>
+    [Fact]
+    public void ParticleCloud_RendersAsSpheres()
+    {
+        using var host = new SimulationHost([new BodiesModule()]);
+        var scene = new SceneDocument();
+        scene.Settings.Gravity = Vec3d.Zero;
+        scene.Settings.MutualGravity = true;
+        scene.Settings.GravitationalConstant = 1;
+        var cloud = new EntityDocument { Id = new EntityId(1), Name = "星団", Transform = new Transform(new Vec3d(0, 2, 0), Quatd.Identity, new Vec3d(1, 1, 1)) };
+        cloud.SetComponent(ParticleCloudComponent.Name, new ParticleCloudComponent { Count = 50, DisplayRadius = 0.02 });
+        cloud.SetComponent(CommonComponents.Material, new MaterialComponent { BaseColor = new Vec3d(1, 0.9, 0.5) });
+        scene.Entities.Add(cloud);
+        host.Load(scene);
+        using var src = new SceneRenderSource(host);
+        var v0 = src.View().Primitives.Where(p => p.Entity == new EntityId(1)).ToList();
+        Assert.Equal(50, v0.Count);
+        Assert.All(v0, p => { Assert.Equal(Env3D.Rendering.PrimitiveKind.Sphere, p.Kind); Assert.Equal(0.02, p.Radius); Assert.Equal(new Vec3d(1, 0.9, 0.5), p.Color); });
+        host.StepFrames(20);
+        var v1 = src.View().Primitives.Where(p => p.Entity == new EntityId(1)).ToList();
+        Assert.Equal(50, v1.Count);
+        Assert.NotEqual(v0[0].World.Position, v1[0].World.Position);
+
+        cloud.Visible = false;
+        host.Load(scene);
+        Assert.DoesNotContain(src.View().Primitives, p => p.Entity == new EntityId(1));
+    }
 }

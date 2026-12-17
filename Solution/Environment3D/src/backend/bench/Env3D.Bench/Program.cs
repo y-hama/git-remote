@@ -73,6 +73,10 @@ Row("B5 同時実行の低下率 (描画 float)", $"{slowF * 100:F1} %", "≤ 20
     var bh = BenchBodies.BarnesHut(dev.Accelerator, n);
     Row($"B7 Barnes-Hut {n} 体: 木の構築 (CPU)", $"{bh.Build * 1e3:F1} ms", "(参考)", null);
     Row($"B7 Barnes-Hut {n} 体: 木の辿り ({(gpu ? "GPU" : "CPU の ILGPU")})", $"{bh.Traverse * 1e3:F1} ms", "(参考)", null);
+    int dn = small ? 1000 : 10000, ds = small ? 20 : 1000;
+    var (dl, dp, per) = BenchBodies.AngularMomentum(dev.Accelerator, dn, ds);
+    Row($"B8 V06-5 直接総和 {dn} 体 × {ds} ステップ: 角運動量の相対変化", $"{dl:E2}", "≤ 1e-10", dl <= 1e-10);
+    Row($"B8 V06-5 直接総和 {dn} 体 × {ds} ステップ: 運動量の相対変化", $"{dp:E2} (1 ステップ {per * 1e3:F1} ms)", "≤ 1e-10", dp <= 1e-10);
     Row($"B7 Barnes-Hut {n} 体: 1 ステップ合計", $"{(bh.Build + bh.Traverse) * 1e3:F1} ms", "≤ 33 ms (10 万体 30 fps)", gpu && !small ? bh.Build + bh.Traverse <= 1.0 / 30 : null);
 }
 report.AppendLine();

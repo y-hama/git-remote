@@ -167,7 +167,43 @@ internal sealed class ContactSolver
         _for = b;
         _features = [.. Enumerable.Range(0, b.Count).Select(i => ShapeSdf.Features(b.Shapes[i], b.Meshes[i]))];
         _staticFeatures = [.. b.Statics.Select(s => ShapeSdf.Features(s.Shape, s.Mesh))];
+        // 形の原点からの外接球の半径 (特徴点の凸包が形を覆うため)
+        _bound = [.. _features.Select(f => f.Length == 0 ? double.PositiveInfinity : f.Max(x => x.P.Length + x.R))];
     }
+
+    private double[] _bound = [];
+
+    /// <summary>2 つの箱が分離軸 (15 本) で離れているか。</summary>
+    private bool BoxesSeparated(BodiesState b, int i, int j)
+    {
+        var qa = _orient[i]; var qb = _orient[j];
+        var ha = b.Shapes[i].HalfExtents; var hb = b.Shapes[j].HalfExtents;
+        Span<Vec3d> A = [qa.Rotate(new Vec3d(1, 0, 0)), qa.Rotate(new Vec3d(0, 1, 0)), qa.Rotate(new Vec3d(0, 0, 1))];
+        Span<Vec3d> B = [qb.Rotate(new Vec3d(1, 0, 0)), qb.Rotate(new Vec3d(0, 1, 0)), qb.Rotate(new Vec3d(0, 0, 1))];
+        var t = _origin[j] - _origin[i];
+        bool Sep(Vec3d L, ReadOnlySpan<Vec3d> A, ReadOnlySpan<Vec3d> B)
+        {
+            double l2 = L.LengthSquared;
+            if (l2 < 1e-20) return false;
+            double ra = ha.X * Math.Abs(Vec3d.Dot(A[0], L)) + ha.Y * Math.Abs(Vec3d.Dot(A[1], L)) + ha.Z * Math.Abs(Vec3d.Dot(A[2], L));
+            double rb = hb.X * Math.Abs(Vec3d.Dot(B[0], L)) + hb.Y * Math.Abs(Vec3d.Dot(B[1], L)) + hb.Z * Math.Abs(Vec3d.Dot(B[2], L));
+            double m = 1e-9 * Math.Sqrt(l2);
+            return Math.Abs(Vec3d.Dot(t, L)) > ra + rb + m;
+        }
+        for (int k = 0; k < 3; k++) if (Sep(A[k], A, B) || Sep(B[k], A, B)) return true;
+        for (int k = 0; k < 3; k++) for (int l = 0; l < 3; l++) if (Sep(Vec3d.Cross(A[k], B[l]), A, B)) return true;
+        return false;
+    }
+
+    /// <summary>y の形の符号付き距離で、x の外接球が y から離れているか。</summary>
+    private bool Apart(BodiesState b, int x, int y)
+    {
+        var sy = b.Shapes[y];
+        if (!ShapeSdf.HasSdf(sy)) return false;
+        return ShapeSdf.Distance(sy, _orient[y].Conjugate.Rotate(_origin[x] - _origin[y]), out _) > _bound[x] + 1e-9;
+    }
+    private Vec3d[] _origin = [];
+    private Quatd[] _orient = [];
 
     // ---- 物体へのアクセス (動く物体 i ≥ 0、固定物 −1−j) ----
 
@@ -304,15 +340,53 @@ internal sealed class ContactSolver
         _groups.Clear();
         _groupPair.Clear();
         if (_lastJ.Length != _pairs.Count) _lastJ = new double[_pairs.Count];
-        foreach (var (a, c) in _pairs)
+        int np = _pairs.Count;
+        if (_origin.Length < b.Count) { _origin = new Vec3d[b.Count]; _orient = new Quatd[b.Count]; }
+        for (int i = 0; i < b.Count; i++) (_origin[i], _orient[i]) = b.Pose(i);
+        int chunks = np < 512 ? 1 : Math.Min(Environment.ProcessorCount * 4, np / 128);
+        while (_chunkContacts.Count < chunks) { _chunkContacts.Add([]); _chunkGroups.Add([]); }
+        void Run(int k)
         {
-            int start = _contacts.Count;
-            AddContacts(b, a, c, vOld, wOld, xOld, qOld);
-            AddContacts(b, c, a, vOld, wOld, xOld, qOld);
-            if (_contacts.Count > start) _groups.Add((start, _contacts.Count - start, _groupPair.Count));
-            _groupPair.Add((a, c));
+            var list = _chunkContacts[k]; var groups = _chunkGroups[k];
+            list.Clear(); groups.Clear();
+            int from = (int)((long)np * k / chunks), to = (int)((long)np * (k + 1) / chunks);
+            for (int g = from; g < to; g++)
+            {
+                var (a, c) = _pairs[g];
+                if (a >= 0 && c >= 0)
+                {
+                    // 外接球が離れていれば接触しない (広域判定はステップごとで余裕が大きいため、ここで多くを捨てる)
+                    var d = _origin[a] - _origin[c];
+                    double rr = _bound[a] + _bound[c] + 1e-9;
+                    if (d.LengthSquared > rr * rr) continue;
+                    // 一方の形から、もう一方の外接球の中心までの距離が半径より大きければ接触しない
+                    if (Apart(b, a, c) || Apart(b, c, a)) continue;
+                    if (b.Shapes[a].Kind == "box" && b.Shapes[c].Kind == "box" && BoxesSeparated(b, a, c)) continue;
+                }
+                else if (a >= 0 && b.Statics[-1 - c].Shape.Kind == "plane")
+                {
+                    var s = b.Statics[-1 - c];
+                    if (Vec3d.Dot(s.Rotation.Rotate(new Vec3d(0, 1, 0)), _origin[a] - s.Position) > _bound[a] + 1e-9) continue;
+                }
+                int start = list.Count;
+                AddContacts(list, b, a, c, vOld, wOld, xOld, qOld);
+                AddContacts(list, b, c, a, vOld, wOld, xOld, qOld);
+                if (list.Count > start) groups.Add((start, list.Count - start, g));
+            }
         }
+        if (chunks == 1) Run(0); else Parallel.For(0, chunks, Run);
+        // 決まった順につなぐ (並列でも結果は同じ)
+        for (int k = 0; k < chunks; k++)
+        {
+            int off = _contacts.Count;
+            foreach (var (s, cnt, g) in _chunkGroups[k]) _groups.Add((s + off, cnt, g));
+            _contacts.AddRange(_chunkContacts[k]);
+        }
+        _groupPair.AddRange(_pairs);
     }
+
+    private readonly List<List<Contact>> _chunkContacts = [];
+    private readonly List<List<(int, int, int)>> _chunkGroups = [];
 
     /// <summary>同じ組の接触のまとまり (摩擦は組ごとに、合計の押し付けで判定する)。</summary>
     private readonly List<(int Start, int Count, int Pair)> _groups = [];
@@ -329,7 +403,7 @@ internal sealed class ContactSolver
     }
 
     /// <summary>x の特徴点を y の符号付き距離で調べる。</summary>
-    private void AddContacts(BodiesState b, int x, int y, Vec3d[] vOld, Vec3d[] wOld, Vec3d[] xOld, Quatd[] qOld)
+    private void AddContacts(List<Contact> output, BodiesState b, int x, int y, Vec3d[] vOld, Vec3d[] wOld, Vec3d[] xOld, Quatd[] qOld)
     {
         var sy = Shape(b, y);
         if (!ShapeSdf.HasSdf(sy)) return;
@@ -375,7 +449,7 @@ internal sealed class ContactSolver
             var vx = x >= 0 ? vOld[x] + Vec3d.Cross(wOld[x], rx) : Vec3d.Zero;
             var vy = y >= 0 ? vOld[y] + Vec3d.Cross(wOld[y], ry) : Vec3d.Zero;
             ct.VnPre = Vec3d.Dot(n, vx - vy);
-            _contacts.Add(ct);
+            output.Add(ct);
         }
     }
 

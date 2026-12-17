@@ -15,7 +15,7 @@ public sealed class BodiesModule(Func<string, MeshAsset>? loadMesh = null, int s
     public static readonly ModuleId ModuleIdValue = new("bodies");
     public ModuleId Id => ModuleIdValue;
     public string DisplayName => "物体 (剛体・変形体)";
-    public IReadOnlyList<IComponentSchema> Components => [BodyComponent.Schema];
+    public IReadOnlyList<IComponentSchema> Components => [BodyComponent.Schema, ParticleCloudComponent.Schema];
     public IReadOnlyList<ModuleId> DependsOn => [];
     public IReadOnlyList<ApproximationDescriptor> Approximations => BodiesApproximations.All;
     public IRenderContributor? Render => null;
@@ -63,7 +63,7 @@ public sealed record StaticCollider(EntityId Entity, ShapeComponent Shape, Vec3d
 /// 物体の状態 (SoA)。剛体の Position は重心 (世界)、Rotation は主軸系の向き (世界)。
 /// エンティティの原点の姿勢は Rotation·Frame⁻¹ と Position − (その回転)·Com で戻す。
 /// </summary>
-public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, IIntegratingState, ISurfaceState, IQuantityState
+public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, IIntegratingState, ISurfaceState, IQuantityState, IParticleState
 {
     public ModuleId Module => BodiesModule.ModuleIdValue;
     public EntityId[] Ids = [];
@@ -81,6 +81,8 @@ public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, II
     public List<StaticCollider> Statics = [];
     /// <summary>変形体 (S05-T05)。</summary>
     public SoftBodies Soft = new();
+    /// <summary>粒子群 (06 §3)。いつも保存系で積分する。</summary>
+    public Clouds Clouds = new();
     /// <summary>引っ張り操作中ならその状態 (05 §3.4)。</summary>
     public DragState? Drag;
     /// <summary>累積の散逸 (J)。監視の収支に使う。</summary>
@@ -110,7 +112,12 @@ public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, II
 
     public int Count => Ids.Length;
     public IReadOnlyList<EntityId> Entities => Ids;
-    public IEnumerable<EntityId> IntegratedEntities => Ids.Concat(Soft.Bodies.Select(b => b.Entity));
+    public IEnumerable<EntityId> IntegratedEntities => Ids.Concat(Soft.Bodies.Select(b => b.Entity)).Concat(Clouds.Items.Select(c => c.Entity));
+
+    public void ReadParticles(Action<EntityId, Vec3d[], double> sink)
+    {
+        foreach (var c in Clouds.Items) sink(c.Entity, Clouds.X[c.Start..(c.Start + c.Count)], c.DisplayRadius);
+    }
 
     public void ReadSurfaces(Action<EntityId, Vec3d[], int[]> sink)
     {
@@ -168,8 +175,16 @@ public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, II
         var pos = new List<Vec3d>(); var vel = new List<Vec3d>(); var ang = new List<Vec3d>(); var rot = new List<Quatd>();
         var im = new List<double>(); var ii = new List<Vec3d>(); var fr = new List<Quatd>(); var com = new List<Vec3d>(); var mass = new List<double>();
         var soft = new List<(EntityId, TetMesh, Transform, PhysicalMaterialComponent, BodyComponent)>();
+        var clouds = new List<(EntityId, ParticleCloudComponent, Transform, Vec3d)>();
         foreach (var e in scene.Entities)
         {
+            if (e.GetComponent<ParticleCloudComponent>(ParticleCloudComponent.Name) is { } cloud)
+            {
+                var cw = SceneGraph.WorldTransform(scene, e);
+                var color = e.GetComponent<MaterialComponent>(CommonComponents.Material)?.BaseColor ?? new Vec3d(0.8, 0.8, 0.8);
+                clouds.Add((e.Id, cloud, cw, color));
+                continue;
+            }
             var shape0 = e.GetComponent<ShapeComponent>(CommonComponents.Shape);
             if (shape0 is null || shape0.AtInfinity) continue;
             var pm = e.GetComponent<PhysicalMaterialComponent>(CommonComponents.PhysicalMaterial) ?? new PhysicalMaterialComponent();
@@ -210,6 +225,7 @@ public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, II
         s.Position = [.. pos]; s.Velocity = [.. vel]; s.AngularVelocity = [.. ang]; s.Rotation = [.. rot];
         s.InvMass = [.. im]; s.InvInertia = [.. ii]; s.Frame = [.. fr]; s.Com = [.. com]; s.Mass = [.. mass];
         s.Soft = SoftBodies.Build(soft);
+        s.Clouds = Clouds.Build(clouds, scene.Settings.GravitationalConstant);
         s.Gravity = scene.Settings.Gravity;
         s.MutualGravity = scene.Settings.MutualGravity;
         s.GravitationalConstant = scene.Settings.GravitationalConstant;
@@ -230,7 +246,8 @@ public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, II
         BodiesMonitoring.ResetReferences(s);
         s.InitialEnergy = BodiesMonitoring.TotalEnergy(s);
         s.MomentumScale = s.Mass.Select((m, i) => m * s.Velocity[i].Length).Sum()
-            + Enumerable.Range(0, s.Soft.NodeCount).Sum(i => s.Soft.InvMass[i] > 0 ? s.Soft.V[i].Length / s.Soft.InvMass[i] : 0);
+            + Enumerable.Range(0, s.Soft.NodeCount).Sum(i => s.Soft.InvMass[i] > 0 ? s.Soft.V[i].Length / s.Soft.InvMass[i] : 0)
+            + Enumerable.Range(0, s.Clouds.Count).Sum(i => s.Clouds.M[i] * s.Clouds.V[i].Length);
         return s;
     }
 
@@ -277,6 +294,12 @@ public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, II
             }
             sink(body.Entity, m > 0 ? x / m : Vec3d.Zero, m > 0 ? v / m : Vec3d.Zero, Vec3d.Zero);
         }
+        foreach (var c in Clouds.Items)   // 粒子群は重心
+        {
+            var x = Vec3d.Zero; var v = Vec3d.Zero; double m = 0;
+            for (int i = c.Start; i < c.Start + c.Count; i++) { x += Clouds.M[i] * Clouds.X[i]; v += Clouds.M[i] * Clouds.V[i]; m += Clouds.M[i]; }
+            sink(c.Entity, x / m, v / m, Vec3d.Zero);
+        }
     }
 
     public void ReadPoses(Action<EntityId, Vec3d, Quatd> sink)
@@ -296,6 +319,7 @@ public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, II
         d.Position = [.. Position]; d.Velocity = [.. Velocity]; d.AngularVelocity = [.. AngularVelocity]; d.Rotation = [.. Rotation];
         d.Dissipated = Dissipated;
         d.Soft = Soft.Clone();
+        d.Clouds = Clouds.Clone();
         d.Drag = Drag?.Clone();
         d.MutualGravity = MutualGravity; d.GravitationalConstant = GravitationalConstant; d.UniformGravityRadius = UniformGravityRadius;
         d.WarningThreshold = WarningThreshold; d.StaticMass = StaticMass; d.StaticCom = StaticCom;
@@ -328,6 +352,13 @@ public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, II
         }
         w.Write("soft", sa);
         w.Write("drag", Drag?.ToArray() ?? []);
+        var ca = new double[Clouds.Count * 6];
+        for (int i = 0; i < Clouds.Count; i++)
+        {
+            ca[6 * i] = Clouds.X[i].X; ca[6 * i + 1] = Clouds.X[i].Y; ca[6 * i + 2] = Clouds.X[i].Z;
+            ca[6 * i + 3] = Clouds.V[i].X; ca[6 * i + 4] = Clouds.V[i].Y; ca[6 * i + 5] = Clouds.V[i].Z;
+        }
+        w.Write("cloud", ca);
         w.Write("monitor", [InitialEnergy, ExternalWork, MomentumRef.X, MomentumRef.Y, MomentumRef.Z, MomentumReset ? 1 : 0,
             Elapsed, ConservedRef, ConservedActive ? 1 : 0, AngularRef.X, AngularRef.Y, AngularRef.Z,
             ComRef.X, ComRef.Y, ComRef.Z, ComVelRef.X, ComVelRef.Y, ComVelRef.Z, ComTime]);
@@ -355,6 +386,16 @@ public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, II
         {
             Elapsed = mo[6]; ConservedRef = mo[7]; ConservedActive = mo[8] != 0; AngularRef = new(mo[9], mo[10], mo[11]);
             ComRef = new(mo[12], mo[13], mo[14]); ComVelRef = new(mo[15], mo[16], mo[17]); ComTime = mo[18];
+        }
+        if (Clouds.Count > 0)
+        {
+            var ca = r.ReadDoubles("cloud");
+            if (ca.Length != Clouds.Count * 6) throw new InvalidDataException("粒子群の質点の数がスナップショットと合いません");
+            for (int i = 0; i < Clouds.Count; i++)
+            {
+                Clouds.X[i] = new(ca[6 * i], ca[6 * i + 1], ca[6 * i + 2]);
+                Clouds.V[i] = new(ca[6 * i + 3], ca[6 * i + 4], ca[6 * i + 5]);
+            }
         }
         if (Soft.NodeCount > 0)
         {
@@ -395,7 +436,7 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
     private Vec3d[] _sxOld = [];
     private double? _softHmax;
     private bool[] _corrected = [];
-    private Vec3d[] _gR = [], _gS = [];
+    private Vec3d[] _gR = [], _gS = [], _gC = [];
     private readonly ContactSolver _contacts = new();
     private readonly SoftContacts _softContacts = new();
 
@@ -523,13 +564,22 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
             b.Velocity[i] += (0.5 * dt) * _gR[i];
             b.Position[i] += dt * b.Velocity[i];
         }
+        // 粒子群も同じく (いつも保存系)
+        var cl = b.Clouds;
+        for (int i = 0; i < cl.Count; i++)
+        {
+            cl.V[i] += (0.5 * dt) * _gC[i];
+            cl.X[i] += dt * cl.V[i];
+        }
         // 動いた後の位置で加速度を求め直す (速度ベルレ)
         if (b.MutualGravity)
         {
             var aS = new Vec3d[b.Soft.NodeCount];
-            Gravitation.Accelerations(b, _gR, aS);
+            Gravitation.Accelerations(b, _gR, aS, _gC);
             for (int i = 0; i < b.Count; i++) _gR[i] += Gravity;
+            for (int i = 0; i < cl.Count; i++) _gC[i] += Gravity;
         }
+        for (int i = 0; i < cl.Count; i++) cl.V[i] += (0.5 * dt) * _gC[i];
         for (int i = 0; i < b.Count; i++)
         {
             if (!free[i]) continue;
@@ -551,7 +601,8 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
         int n = b.Count;
         var soft = b.Soft;
         int sn = soft.NodeCount;
-        if (n == 0 && sn == 0) return;
+        int cn = b.Clouds.Count;
+        if (n == 0 && sn == 0 && cn == 0) return;
         if (_sxOld.Length != sn) _sxOld = new Vec3d[sn];
         if (_xOld.Length != n) { _xOld = new Vec3d[n]; _vOld = new Vec3d[n]; _wOld = new Vec3d[n]; _qOld = new Quatd[n]; _corrected = new bool[n]; }
         double h = ctx.Dt / Substeps;
@@ -562,9 +613,11 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
         // 外からの加速度 = 一様重力 + 万有引力 (ステップの初めの位置で。経路 B は終わりの位置でも求め直す)
         if (_gR.Length != n) _gR = new Vec3d[n];
         if (_gS.Length != sn) _gS = new Vec3d[sn];
-        Gravitation.Accelerations(b, _gR, _gS);
+        if (_gC.Length != cn) _gC = new Vec3d[cn];
+        Gravitation.Accelerations(b, _gR, _gS, _gC);
         for (int i = 0; i < n; i++) _gR[i] += Gravity;
         for (int i = 0; i < sn; i++) _gS[i] += Gravity;
+        for (int i = 0; i < cn; i++) _gC[i] += Gravity;
         // 速度は半サブステップずらして持つ (リープフロッグ)。こうすると通常の XPBD (v += h g; x += h v) が等加速度で厳密になる
         for (int i = 0; i < n; i++) if (!free[i]) b.Velocity[i] -= (0.5 * h) * _gR[i];
         for (int i = 0; i < sn; i++) if (soft.InvMass[i] > 0) soft.V[i] -= (0.5 * h) * _gS[i];
@@ -627,20 +680,25 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
         for (int i = 0; i < n; i++) if (!free[i]) b.Velocity[i] += (0.5 * h) * _gR[i];
         for (int i = 0; i < sn; i++) if (soft.InvMass[i] > 0) soft.V[i] += (0.5 * h) * _gS[i];
         StepConservative(b, free, ctx.Dt);
-        // エネルギーの収支 (05 §5): 引っ張り中の増減は外からの仕事、それ以外の減少は散逸
-        double e1 = BodiesMonitoring.TotalEnergy(b);
-        if (!dragged && b.Drag is not null) { dragged = true; e0 = e1; }   // このステップで始まった引っ張りは次から数える
-        // 散逸量は「初期エネルギー − これまでの最小」(つめ車式)。減った分は散逸とみなし、最小から増えた分だけが誤差として残る。
-        // ステップごとの減少だけを足すと、弾性と運動の間の細かな行き来の増えた側が積み上がって、誤差を過大に見積もるため
-        if (dragged) b.ExternalWork += e1 - e0;
-        b.Dissipated = Math.Max(b.Dissipated, b.InitialEnergy - (e1 - b.ExternalWork));
+        // 保存系だけの間 (すべての剛体・粒子群が経路 B) か
+        bool allB = b.Soft.NodeCount == 0 && b.Drag is null && (b.Count > 0 || cn > 0) && b.Conservative.All(c => c);
+        // エネルギーの収支 (05 §5): 引っ張り中の増減は外からの仕事、それ以外の減少は散逸。
+        // 保存系だけが続く間は散逸がないので求めない (多体では位置エネルギーが重いため)
+        bool needEnergy = dragged || b.Drag is not null || !allB || !b.ConservedActive;
+        if (needEnergy)
+        {
+            double e1 = BodiesMonitoring.TotalEnergy(b);
+            if (!dragged && b.Drag is not null) { dragged = true; e0 = e1; }   // このステップで始まった引っ張りは次から数える
+            // 散逸量は「初期エネルギー − これまでの最小」(つめ車式)。減った分は散逸とみなし、最小から増えた分だけが誤差として残る。
+            // ステップごとの減少だけを足すと、弾性と運動の間の細かな行き来の増えた側が積み上がって、誤差を過大に見積もるため
+            if (dragged) b.ExternalWork += e1 - e0;
+            if (!allB) b.Dissipated = Math.Max(b.Dissipated, b.InitialEnergy - (e1 - b.ExternalWork));
+            if (allB && !b.ConservedActive) b.ConservedRef = e1;
+        }
         // 運動量: 引っ張りが終わったら、その時点を新しい基準にする
         b.Elapsed += ctx.Dt;
         if (dragged) b.MomentumReset = true;
         else if (b.MomentumReset) { b.MomentumReset = false; b.MomentumRef = BodiesMonitoring.Momentum(b); BodiesMonitoring.ResetReferences(b); }
-        // 保存系だけの間のエネルギー: すべての剛体が経路 B になった時点を基準にする
-        bool allB = b.Soft.NodeCount == 0 && b.Drag is null && b.Count > 0 && b.Conservative.All(c => c);
-        if (allB && !b.ConservedActive) b.ConservedRef = e1;
         b.ConservedActive = allB;
     }
 }
