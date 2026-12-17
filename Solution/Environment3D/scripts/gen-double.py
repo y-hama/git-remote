@@ -10,7 +10,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 DEV = ROOT / "src/backend/Env3D.Rendering/Device"
 OUT = DEV / "Double"
 TYPES = ["GpuSpec", "GpuPrim", "PrimHit", "PreviewShapes", "RtPrim", "RtPrimFlags", "RtBlasNode", "RtSceneData", "RtSceneHost", "RtHit",
-         "GpuLight", "RtEnvData", "GpuSky", "SkyK", "RtDev", "RtCamera"]
+         "GpuLight", "RtEnvData", "GpuSky", "SkyK", "RtDev", "RtCamera", "RtPhotonTarget", "RtPhotonSettings"]
 LIT = re.compile(r"\b(\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)f\b")
 NAMES = re.compile(r"\b(" + "|".join(TYPES) + r")\b")
 

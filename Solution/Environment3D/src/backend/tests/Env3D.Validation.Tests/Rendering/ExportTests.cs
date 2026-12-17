@@ -45,11 +45,50 @@ public sealed class ExportTests : IDisposable
         using var rt = new RayTracer(_dev.Accelerator);
         var single = rt.RenderPath(new RenderRequest(cam, W, H), view, N);
         var ex = new ImageExporter(_dev.Accelerator);
-        var dbl = ex.Render(view, cam, new ExportSettings(W, H, N, 8, TileSize: 16)).Linear;
+        var dbl = ex.Render(view, cam, new ExportSettings(W, H, N, 8, TileSize: 16, CausticPhotons: 0)).Linear;
         double diff = 0, mean = 0;
         for (int i = 0; i < W * H * 3; i++) { diff += Math.Abs(single[i] - dbl[i]); mean += dbl[i]; }
         Assert.True(mean > 0);
         Assert.True(diff / mean < 0.005, $"平均の相対差 {diff / mean:P3}");
+    }
+
+    /// <summary>
+    /// 集光模様 (フォトンマップ): 太陽の下に薄いガラス板を置くと、その下の床の明るさは板の透過率 (約 0.92) 倍。
+    /// NEE の影の光線はガラスを通らないので、板の下の直射は経路が太陽の小さな円盤に当たるか、フォトンでしか届かない。
+    /// </summary>
+    [Fact]
+    public void Caustics_GlassSlabTransmitsSunlight()
+    {
+        static EntityDocument E(long id, Vec3d pos, params (string, object)[] comps)
+        {
+            var e = new EntityDocument { Id = new EntityId(id), Name = $"e{id}", Transform = new Transform(pos, Quatd.Identity, new Vec3d(1, 1, 1)) };
+            foreach (var (n, v) in comps) e.SetComponent(n, v);
+            return e;
+        }
+        double Floor(bool slab, int photons, bool sun = true)
+        {
+            var s = new SceneDocument();
+            s.Entities.Add(E(1, Vec3d.Zero, ("Shape", new ShapeComponent { Kind = "plane" }), ("Material", new MaterialComponent { BaseColor = new Vec3d(0.5, 0.5, 0.5), Roughness = 1 })));
+            if (slab)
+                s.Entities.Add(E(2, new Vec3d(0, 0.6, 0), ("Shape", new ShapeComponent { Kind = "box", HalfExtents = new Vec3d(5, 0.02, 5) }),
+                    ("Material", new MaterialComponent { BaseColor = new Vec3d(1, 1, 1), Transmission = 1, Roughness = 0 })));
+            s.Entities.Add(E(3, new Vec3d(0, 5, 0), ("Light", new LightComponent { Kind = "directional", Irradiance = sun ? 1000 : 0 })));
+            var cam = CameraState.LookAt(new Vec3d(0, 0.3, 1), new Vec3d(0, 0, -1), 30);
+            var view = new RenderView(0, 0, ScenePrimitives.Build(s, null), 1, RenderEnvironment.Build(s));
+            var ex = new ImageExporter(_dev.Accelerator);
+            var img = ex.Render(view, cam, new ExportSettings(24, 16, 16, 4, CausticPhotons: photons)).Linear;
+            // 画面の下半分 (板の下の床) の平均の輝度
+            double sum = 0; int n = 0;
+            for (int y = 10; y < 16; y++)
+                for (int x = 4; x < 20; x++) { int i = (y * 24 + x) * 3; sum += 0.2126 * img[i] + 0.7152 * img[i + 1] + 0.0722 * img[i + 2]; n++; }
+            return sum / n;
+        }
+        // 空の光を引いて、太陽の光だけを比べる
+        double sky = Floor(false, 0, sun: false), skySlab = Floor(true, 0, sun: false);
+        double open = Floor(false, 1 << 14) - sky, under = Floor(true, 1 << 14) - skySlab, old = Floor(true, 0) - skySlab;
+        double ratio = under / open;
+        Assert.True(ratio > 0.85 && ratio < 1.0, $"板の下 / 板なし (太陽の光) = {ratio:F3} (フォトンなしでは {old / open:F3})");
+        Assert.True(old / open < 0.3, $"フォトンなしの比 {old / open:F3}");
     }
 
     /// <summary>タイルの分け方に依らず同じ絵 (乱数は画面全体での画素番号で決まる)。</summary>

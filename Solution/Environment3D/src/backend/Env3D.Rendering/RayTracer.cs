@@ -359,6 +359,8 @@ public sealed partial class RayTracer : IProgressiveRenderer
             InfiniteCount = host.Infinite.Length,
             Images = Keep(_accel.Allocate1D(host.Images)).View,
             Tables = Keep(_accel.Allocate1D(host.Tables)).View,
+            Photons = Keep(_accel.Allocate1D(new float[RtDev.PhotonStride])).View,
+            PhotonCells = Keep(_accel.Allocate1D(new int[2])).View,
         };
         _sceneStamp++;
         _uploadedScene = view.SceneVersion;

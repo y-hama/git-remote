@@ -177,13 +177,15 @@ public static partial class RtDev
         float tr = 1, tg = 1, tb = 1;       // これまでの経路の重み
         float r = 0, g = 0, b = 0;
         bool sawSun = true;                 // 太陽の円盤を数えるか (直前が鏡面の向きだけを追った点なら true)
+        bool diffuseBefore = false;         // 鏡面でない向きを選んだことがあるか (集光模様はフォトンで数える)
+        float pX = 0, pY = 0, pZ = 0;       // フォトンで集めた集光模様 (XYZ)
         for (int bounce = 0; bounce <= set.MaxBounces; bounce++)
         {
             uint dim = 2u + (uint)bounce * 32u;
             var h = Trace(prop, sc, ox, oy, oz, dx, dy, dz, float.PositiveInfinity);
             if (h.Prim < 0)
             {
-                EscapeSpectral(env, sc, h.Dx, h.Dy, h.Dz, sawSun, l0, l1, l2, out float kr, out float kg, out float kb);
+                EscapeSpectral(env, sc, h.Dx, h.Dy, h.Dz, sawSun && !(diffuseBefore && sc.CausticMode != 0), l0, l1, l2, out float kr, out float kg, out float kb);
                 r += tr * kr; g += tg * kg; b += tb * kb;
                 break;
             }
@@ -227,12 +229,16 @@ public static partial class RtDev
                 float fv = Schlick(0.04f, cosv);
                 float kdR = (1f - metal) * (1f - fv) * cr, kdG = (1f - metal) * (1f - fv) * cg, kdB = (1f - metal) * (1f - fv) * cb;
                 bool mirror = rough < 0.01f;
+                // 拡散の後の光沢: 光源の鋭い映り込みはフォトンで数えるので、直接光は拡散だけ
+                bool noSpecLight = mirror || (sc.CausticMode != 0 && diffuseBefore && rough < GlossyRough);
                 // 直接光 (鏡の点では数えない: 鏡面の向きの先で太陽の円盤として数える)
                 if (!mirror || metal < 1f)
                 {
                     DirectLight(prop, sc, env, pix, smp, dim + 8u, h.Px, h.Py, h.Pz, ux, uy, uz, fx, fy, fz, vx, vy, vz,
-                        kdR, kdG, kdB, mirror ? 0f : f0r, mirror ? 0f : f0g, mirror ? 0f : f0b, rough, l0, l1, l2, out float lr, out float lg, out float lb);
+                        kdR, kdG, kdB, noSpecLight ? 0f : f0r, noSpecLight ? 0f : f0g, noSpecLight ? 0f : f0b, rough, l0, l1, l2, out float lr, out float lg, out float lb);
                     r += tr * lr; g += tg * lg; b += tb * lb;
+                    if (sc.CausticMode != 0)
+                        GatherPhotons(sc, env, m, h.Px, h.Py, h.Pz, fx, fy, fz, vx, vy, vz, l0, tr, l1, tg, l2, tb, ref pX, ref pY, ref pZ);
                 }
                 // 次の向き: 鏡面の確率 ps (金属は 1、誘電体は Schlick(0.04, cosv))
                 float ps = metal + (1f - metal) * fv;
@@ -255,6 +261,7 @@ public static partial class RtDev
                     tg *= gw * (metal * Schlick(cg, vh) + fd) / ps;
                     tb *= gw * (metal * Schlick(cb, vh) + fd) / ps;
                     sawSun = mirror;
+                    if (rough >= GlossyRough) diffuseBefore = true;
                 }
                 else
                 {
@@ -266,6 +273,7 @@ public static partial class RtDev
                     float q = 1f - ps;
                     tr *= kdR / q; tg *= kdG / q; tb *= kdB / q;
                     sawSun = false;
+                    diffuseBefore = true;
                 }
                 ox = ux; oy = uy; oz = uz;
             }
@@ -286,6 +294,10 @@ public static partial class RtDev
         float X = w0 * Tab5(t, Spectra.OffX, l0) + w1 * Tab5(t, Spectra.OffX, l1) + w2 * Tab5(t, Spectra.OffX, l2);
         float Y = w0 * Tab5(t, Spectra.OffY, l0) + w1 * Tab5(t, Spectra.OffY, l1) + w2 * Tab5(t, Spectra.OffY, l2);
         float Z = w0 * Tab5(t, Spectra.OffZ, l0) + w1 * Tab5(t, Spectra.OffZ, l1) + w2 * Tab5(t, Spectra.OffZ, l2);
+        if (pX >= 0 && pX < float.PositiveInfinity && pY >= 0 && pY < float.PositiveInfinity && pZ >= 0 && pZ < float.PositiveInfinity)
+        {
+            X += pX; Y += pY; Z += pZ;
+        }
         int mo = Spectra.OffMatrix;
         accum[index * 3] += t[mo] * X + t[mo + 1] * Y + t[mo + 2] * Z;
         accum[index * 3 + 1] += t[mo + 3] * X + t[mo + 4] * Y + t[mo + 5] * Z;

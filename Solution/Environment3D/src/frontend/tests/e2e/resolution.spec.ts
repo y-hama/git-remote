@@ -14,7 +14,7 @@ test('Scene パネルの大きさに描画解像度が追従し、倍率で切�
     const b = (await view.boundingBox())!;
     const s = await size(page);
     return Math.abs(s.w - b.width) <= 8 && Math.abs(s.h - b.height) <= 8;
-  }).toBe(true);
+  }, { timeout: 20000 }).toBe(true);   // 最初の描画は描画カーネルの準備を待つ (CPU では遅い)
 
   // 50% にすると半分
   const full = await size(page);

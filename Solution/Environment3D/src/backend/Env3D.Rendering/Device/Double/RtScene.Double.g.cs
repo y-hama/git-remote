@@ -67,6 +67,13 @@ public struct RtSceneDataD
     public ArrayView<double> Images;
     /// <summary>発光のスペクトルの表 (波長, 値 の組)。</summary>
     public ArrayView<double> Tables;
+    /// <summary>集光模様のフォトンマップ (RtPhoton.cs)。CausticMode 0 なら使わない (リアルタイム)。</summary>
+    public ArrayView<double> Photons;
+    /// <summary>格子の番号ごとのフォトンの範囲 [Cells[h], Cells[h+1])。</summary>
+    public ArrayView<int> PhotonCells;
+    public int PhotonHashMask, CausticMode;
+    /// <summary>フォトンを集める半径 (= 格子の大きさ)。</summary>
+    public double PhotonRadius;
 }
 
 /// <summary>ホスト側で作るレイトレーサ用のシーン。</summary>
