@@ -14,7 +14,7 @@
 | S05 | 剛体を物体に拡張 | `design/05_deformable.md` | 進行中 | 9 |
 | S06 | 古典力学 | `design/06_classical.md` | 進行中 | 11 |
 | S07 | 電磁気学 | `design/07_electromagnetism.md` | 進行中 | 7 |
-| S08 | 統計力学 | `design/08_statistical.md` | 未着手 | 8 |
+| S08 | 統計力学 | `design/08_statistical.md` | 進行中 | 8 |
 | S09 | 流体力学 | `design/09_fluid.md` | 未着手 | 9 |
 | S10 | 一般相対性理論 | `design/10_relativity.md` | 未着手 | 12 |
 | S11 | 場の理論 | `design/11_fields.md` | 未着手 | 9 |
@@ -115,7 +115,7 @@
 ## S08 統計力学
 | ID | タスク | 状態 | 確認 | 完了日 | 記録 |
 |---|---|---|---|---|---|
-| S08-T01 | `GridField` (共有の格子の仕組み) と統計量 | 未着手 |  | | |
+| S08-T01 | `GridField` (共有の格子の仕組み) と統計量 | 完了 |  | 2026-12-17 | 共有の格子 GridField と粒子の統計量 |
 | S08-T02 | 熱浴 | 未着手 |  | | |
 | S08-T03 | 物体の温度と熱伝導 | 未着手 |  | | |
 | S08-T04 | 放射と黒体の発光表示 | 未着手 |  | | |
