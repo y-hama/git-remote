@@ -71,7 +71,8 @@ public sealed class RenderLoop : IDisposable
         CameraState cam; int w, h; long ver; IFrameSink[] sinks;
         lock (_gate) { cam = _camera; w = _width; h = _height; ver = _version; sinks = [.. _sinks]; }
         var view = _view();
-        if (sinks.Length == 0 || (ver == _renderedVersion && view.Step == _lastStep && view.SceneVersion == _lastSceneVersion)) return false;
+        bool more = _renderer is IProgressiveRenderer pr && pr.WantsMoreFrames;
+        if (sinks.Length == 0 || (!more && ver == _renderedVersion && view.Step == _lastStep && view.SceneVersion == _lastSceneVersion)) return false;
 
         FrameBuffer? first = null;
         var acquired = new List<(IFrameSink Sink, FrameBuffer Buf)>();

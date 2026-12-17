@@ -51,7 +51,7 @@ public sealed class LightingTests : IDisposable
     }
 
     /// <summary>
-    /// 材質の反射 (BRDF) の基準値: 拡散 反射率/π と、誘電体 (F0 = 0.04) の GGX の鏡面 (粗さ 1)。
+    /// 材質の反射 (BRDF) の基準値: 拡散 (1-Fv)·反射率/π と、誘電体 (F0 = 0.04) の GGX の鏡面 (粗さ 1)。
     /// 描画器と同じ式を倍精度で書いたもの。nh, nl, nv, vh は法線・光・視線・中間ベクトルの内積。
     /// </summary>
     private static double Brdf(double albedo, double nh, double nl, double nv, double vh)
@@ -60,7 +60,8 @@ public sealed class LightingTests : IDisposable
         double D = a2 / (Math.PI * d * d), k = a / 2;
         double G = nl / (nl * (1 - k) + k) * (nv / (nv * (1 - k) + k));
         double F = 0.04 + 0.96 * Math.Pow(1 - vh, 5);
-        return albedo / Math.PI + D * G / (4 * nl * nv) * F;
+        double Fv = 0.04 + 0.96 * Math.Pow(1 - nv, 5);
+        return (1 - Fv) * albedo / Math.PI + D * G / (4 * nl * nv) * F;
     }
 
     /// <summary>V04-2: 点光源の逆二乗則。距離 r の真下の面の放射輝度 = BRDF × (Φ/4π)/r² (相対誤差 0.1%)。</summary>
@@ -127,7 +128,7 @@ public sealed class LightingTests : IDisposable
         scene.Entities.Add(Plane(0.7));
         double L = CenterRadiance(scene);
         // 平面の上半球だけが空 (下半球は平面自身の裏) なので、上向き法線の環境光は 50 (立方体の +Y 成分)
-        Assert.True(Math.Abs(L / (0.7 * 50) - 1) < 1e-2, $"{L}");
+        Assert.True(Math.Abs(L / (0.96 * 0.7 * 50) - 1) < 1e-2, $"{L}");   // 垂直に見ると Fv = 0.04
     }
 
     /// <summary>光源がなく確認用の光も切ると、黒い空では何も見えない (何もない空間)。</summary>

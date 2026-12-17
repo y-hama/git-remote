@@ -97,3 +97,9 @@ public interface IRenderer : IDisposable
     /// <summary>target.Pixels (RGBA8, 上の行から) に描く。</summary>
     void Render(in RenderRequest req, RenderView view, FrameBuffer target);
 }
+
+/// <summary>静止時に描き重ねてきれいにする描画器。WantsMoreFrames の間は、何も変わらなくても描画ループが描き続ける。</summary>
+public interface IProgressiveRenderer : IRenderer
+{
+    bool WantsMoreFrames { get; }
+}

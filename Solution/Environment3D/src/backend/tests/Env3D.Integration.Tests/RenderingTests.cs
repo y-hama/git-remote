@@ -159,7 +159,7 @@ public sealed class RenderingTests : IDisposable
     public void RenderLoop_DrawsOnlyWhenSomethingChanges()
     {
         long step = 0;
-        using var loop = new RenderLoop(new RayTracer(_dev.Accelerator), () => new RenderView(step, 0));
+        using var loop = new RenderLoop(new RayTracer(_dev.Accelerator) { Progressive = false }, () => new RenderView(step, 0));
         loop.SetResolution(32, 18);
         Assert.False(loop.Tick());          // 送り先がない
         var sink = new Sink();
@@ -174,6 +174,22 @@ public sealed class RenderingTests : IDisposable
         sink.Busy = false;
         Assert.True(loop.Tick());           // 次の機会に描く
         Assert.Equal([1L, 2L, 3L], sink.Published.Select(m => m.Sequence));
+    }
+
+    [Fact]
+    public void RenderLoop_KeepsDrawingWhileAccumulating_ThenStops()
+    {
+        using var loop = new RenderLoop(new RayTracer(_dev.Accelerator) { MaxSamples = 3 }, () => new RenderView(0, 0));
+        loop.SetResolution(32, 18);
+        var sink = new Sink();
+        loop.AddSink(sink);
+        Assert.True(loop.Tick());           // リアルタイム
+        Assert.True(loop.Tick());           // 静止: 標本 1
+        Assert.True(loop.Tick());           // 2
+        Assert.True(loop.Tick());           // 3 (上限)
+        Assert.False(loop.Tick());          // 上限に達したら描かない (省電力)
+        loop.SetCamera(CameraState.LookAt(new Vec3d(0, 1, 1), Vec3d.Zero, 40));
+        Assert.True(loop.Tick());           // 動いたらリアルタイムからやり直す
     }
 }
 

@@ -62,12 +62,16 @@ public struct RtPending
 /// 形状は TLAS (GPU の LBVH) とメッシュの BLAS (CPU の SAH) で探す。光線の進み方は TProp で差し替える (§6)。
 /// 光源・空は S04-T03 までの仮 (平行光 1 つ + 環境光、単純な空)。
 /// </summary>
-public sealed class RayTracer : IRenderer
+public sealed partial class RayTracer : IProgressiveRenderer
 {
     private readonly Accelerator _accel;
     private readonly GpuLbvh _lbvh;
     private readonly Action<AcceleratorStream, Index1D, ArrayView<float>, PreviewParams, RtSettings, RtSceneData, RtEnvData, ArrayView<RtPending>> _kernel;
-    private readonly Action<AcceleratorStream, Index1D, ArrayView<float>, ArrayView<uint>, PreviewParams, RtSettings, float> _display;
+    private readonly Action<AcceleratorStream, Index1D, ArrayView<float>, ArrayView<float>, ArrayView<uint>, PreviewParams, RtSettings, float> _display;
+    private readonly Action<AcceleratorStream, Index1D, ArrayView<float>, PreviewParams, RtSettings, RtSceneData, RtEnvData, int> _path;
+    private MemoryBuffer1D<float, Stride1D.Dense>? _accum;
+    private object? _staticKey;
+    private int _samples;
     private MemoryBuffer1D<float, Stride1D.Dense>? _linear;
     private readonly List<IDisposable> _envBuffers = [];
     private RtEnvData _env;
@@ -94,7 +98,8 @@ public sealed class RayTracer : IRenderer
         _accel = accel;
         _lbvh = new GpuLbvh(accel);
         _kernel = accel.LoadAutoGroupedKernel<Index1D, ArrayView<float>, PreviewParams, RtSettings, RtSceneData, RtEnvData, ArrayView<RtPending>>(Kernel<FlatPropagator>);
-        _display = accel.LoadAutoGroupedKernel<Index1D, ArrayView<float>, ArrayView<uint>, PreviewParams, RtSettings, float>(DisplayKernel);
+        _display = accel.LoadAutoGroupedKernel<Index1D, ArrayView<float>, ArrayView<float>, ArrayView<uint>, PreviewParams, RtSettings, float>(DisplayKernel);
+        _path = accel.LoadAutoGroupedKernel<Index1D, ArrayView<float>, PreviewParams, RtSettings, RtSceneData, RtEnvData, int>(PathKernel<FlatPropagator>);
         _probe = accel.LoadAutoGroupedKernel<Index1D, PreviewParams, RtSceneData, ArrayView<float>, ArrayView<float>, int>(ProbeKernel<FlatPropagator>);
     }
 
@@ -104,20 +109,70 @@ public sealed class RayTracer : IRenderer
     /// <summary>直前に使った環境光の立方体 (検証用)。</summary>
     public float[] LastAmbient { get; private set; } = new float[18];
 
+    /// <summary>静止時にパストレースへ切り替える (false なら常にリアルタイム)。</summary>
+    public bool Progressive { get; set; } = true;
+    /// <summary>静止時に足す標本の上限 (画素あたり)。</summary>
+    public int MaxSamples { get; set; } = 1024;
+    /// <summary>パストレースの最大の反射回数 (設計 §7 の既定 8)。</summary>
+    public int PathBounces { get; set; } = 8;
+    /// <summary>この標本数に達するまではリアルタイムの絵を見せる (1 標本の粗い絵で点滅しないように)。</summary>
+    public int ShowPathAfter { get; set; } = 4;
+    /// <summary>今の静止状態で足した標本数 (0 ならリアルタイム)。</summary>
+    public int Samples => _samples;
+
+    /// <summary>静止していて、まだ標本を足せるなら true (描画ループが描き続ける)。</summary>
+    public bool WantsMoreFrames => Progressive && _staticKey is not null && _samples < MaxSamples;
+
     public void Render(in RenderRequest req, RenderView view, FrameBuffer target)
     {
         if (target.Width != req.Width || target.Height != req.Height) throw new ArgumentException("解像度がバッファと違います");
         var sw = Stopwatch.StartNew();
         int n = req.Width * req.Height;
-        var pp = TraceFrame(req, view);
+        // 静止の判定: カメラ・解像度・物理のステップ・シーン・描画の環境がすべて前回と同じ
+        var key = (req.Camera, req.Width, req.Height, view.Step, view.SceneVersion, view.Env, view.Primitives);
+        bool still = Progressive && key.Equals(_staticKey);
         var set = Settings;
         if (!view.Env.Settings.ShowGrid) set.ShowGrid = 0;
         var s = _accel.DefaultStream;
-        _display(s, n, _linear!.View, _buffer!.View, pp, set, _env.ExposureScale);
+        PreviewParams pp;
+        if (!still)
+        {
+            pp = TraceFrame(req, view);
+            _staticKey = key;
+            _samples = 0;
+            if (_accum is null || _accum.Length != (long)n * 3) { _accum?.Dispose(); _accum = _accel.Allocate1D<float>((long)n * 3); }
+            _accum.MemSetToZero(s);
+            _display(s, n, _linear!.View, _linear.View, _buffer!.View, pp, set, _env.ExposureScale);
+        }
+        else
+        {
+            pp = PreviewRenderer.MakeParams(req);
+            var ps = set; ps.MaxBounces = PathBounces;
+            _path(s, n, _accum!.View, pp, ps, _scene, _env, _samples);
+            _samples++;
+            if (_samples >= ShowPathAfter) _display(s, n, _accum.View, _linear!.View, _buffer!.View, pp, set, _env.ExposureScale / _samples);
+            else _display(s, n, _linear!.View, _linear.View, _buffer!.View, pp, set, _env.ExposureScale);
+        }
         s.Synchronize();
         _buffer.CopyToCPU(_host);
         MemoryMarshal.AsBytes(_host.AsSpan()).CopyTo(target.Pixels);
         LastRenderMs = (float)sw.Elapsed.TotalMilliseconds;
+    }
+
+    /// <summary>パストレースで samples 個の標本を足した平均の放射輝度 (RGB を画素ごとに 3 個)。検証・高解像度出力用。</summary>
+    public float[] RenderPath(in RenderRequest req, RenderView view, int samples, int bounces = 8)
+    {
+        int n = req.Width * req.Height;
+        var pp = TraceFrame(req, view);
+        _staticKey = null;
+        using var acc = _accel.Allocate1D<float>((long)n * 3);
+        acc.MemSetToZero();
+        var set = Settings; set.MaxBounces = bounces;
+        for (int i = 0; i < samples; i++) _path(_accel.DefaultStream, n, acc.View, pp, set, _scene, _env, i);
+        _accel.DefaultStream.Synchronize();
+        var r = acc.GetAsArray1D();
+        for (int i = 0; i < r.Length; i++) r[i] /= samples;
+        return r;
     }
 
     /// <summary>リニアな放射輝度 (W/(m²·sr)、RGB を画素ごとに 3 個、上の行から) を返す (検証・出力用)。</summary>
@@ -591,7 +646,8 @@ public sealed class RayTracer : IRenderer
             float cr = m.G.Cr, cg = m.G.Cg, cb = m.G.Cb;
             float metal = Clamp01(m.Metallic), trans = Clamp01(m.Transmission) * (1f - metal);
             float rough = Clamp01(m.Roughness);
-            float diff = (1f - metal) * (1f - trans);
+            // 拡散の割合: 鏡面で反射した残り (1 - Fv) だけが拡散する (パストレースと同じ式、エネルギー保存)
+            float diff = (1f - metal) * (1f - trans) * (1f - Schlick(0.04f, nv));
             // 鏡面の反射率 (垂直入射): 誘電体 0.04、金属は色
             float f0r = 0.04f + (cr - 0.04f) * metal, f0g = 0.04f + (cg - 0.04f) * metal, f0b = 0.04f + (cb - 0.04f) * metal;
             // 発光
@@ -696,7 +752,7 @@ public sealed class RayTracer : IRenderer
     }
 
     /// <summary>露出をかけて sRGB にし、格子と座標軸を重ねる (トーンマッピングは S04-T05)。</summary>
-    private static void DisplayKernel(Index1D index, ArrayView<float> linear, ArrayView<uint> output, PreviewParams p, RtSettings set, float exposure)
+    private static void DisplayKernel(Index1D index, ArrayView<float> linear, ArrayView<float> depth, ArrayView<uint> output, PreviewParams p, RtSettings set, float exposure)
     {
         float r = ToSrgb(linear[index * 3] * exposure), g = ToSrgb(linear[index * 3 + 1] * exposure), b = ToSrgb(linear[index * 3 + 2] * exposure);
         if (set.ShowGrid != 0)
@@ -706,7 +762,7 @@ public sealed class RayTracer : IRenderer
             float sy = (1f - (y + 0.5f) / p.Height * 2f) * p.TanHalf;
             float Dx = p.Fx + sx * p.Rx + sy * p.Ux, Dy = p.Fy + sx * p.Ry + sy * p.Uy, Dz = p.Fz + sx * p.Rz + sy * p.Uz;
             float inv = 1f / MathF.Sqrt(Dx * Dx + Dy * Dy + Dz * Dz);
-            Grid(p, sx, sy, Dx * inv, Dy * inv, Dz * inv, linear[p.Width * p.Height * 3 + index], ref r, ref g, ref b);
+            Grid(p, sx, sy, Dx * inv, Dy * inv, Dz * inv, depth[p.Width * p.Height * 3 + index], ref r, ref g, ref b);
         }
         output[index] = Pack(r, g, b);
     }
@@ -750,6 +806,7 @@ public sealed class RayTracer : IRenderer
         _buffer?.Dispose();
         _pending?.Dispose();
         _linear?.Dispose();
+        _accum?.Dispose();
         foreach (var b in _envBuffers) b.Dispose();
     }
 }
