@@ -5,14 +5,26 @@ namespace Env3D.Physics.Deformable.Bodies;
 
 /// <summary>
 /// 物体どうしの万有引力 (設計 06 §1.1)。剛体 (重心の質点)・変形体の頂点・質量のある固定物 (動かない重力源) を質点として集め、
-/// 1 万個までは直接総和、それより多ければ Barnes-Hut で求める。一様重力 (シーン設定の g) は含まない。
+/// 1 万個までは直接総和、それより多ければ Barnes-Hut で求める (GPU があれば木の辿りを GPU で行う)。一様重力 (シーン設定の g) は含まない。
 /// </summary>
 public static class Gravitation
 {
     public const int DirectLimit = 10000;
 
-    private static IAccelerationField Field(BodiesState b, int count) =>
-        count <= DirectLimit ? new DirectGravity(b.GravitationalConstant) : new BarnesHut(b.GravitationalConstant);
+    private static IAccelerationField Field(BodiesState b, int count)
+    {
+        if (count <= DirectLimit) return new DirectGravity(b.GravitationalConstant);
+        if (b.GravityAccelerator is { } acc)
+        {
+            if (b.GpuGravity is null || b.GpuGravity.G != b.GravitationalConstant)
+            {
+                b.GpuGravity?.Dispose();
+                b.GpuGravity = new GpuBarnesHut(acc, b.GravitationalConstant);
+            }
+            return b.GpuGravity;
+        }
+        return new BarnesHut(b.GravitationalConstant);
+    }
 
     private static Particles Collect(BodiesState b)
     {

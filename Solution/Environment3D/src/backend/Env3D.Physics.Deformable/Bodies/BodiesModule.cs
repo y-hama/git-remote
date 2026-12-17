@@ -22,7 +22,13 @@ public sealed class BodiesModule(Func<string, MeshAsset>? loadMesh = null, int s
     public IReadOnlyList<ICommandHandler> CommandHandlers =>
         [new DragCommand.Handler(DragCommand.Begin), new DragCommand.Handler(DragCommand.Move), new DragCommand.Handler(DragCommand.End)];
 
-    public IModuleState Compile(SceneDocument scene, ModuleContext ctx) => BodiesState.Build(scene, loadMesh);
+    public IModuleState Compile(SceneDocument scene, ModuleContext ctx)
+    {
+        var s = BodiesState.Build(scene, loadMesh);
+        // GPU があれば、多体の万有引力 (Barnes-Hut) の木の辿りを GPU で行う (S06-T11)。CPU の ILGPU は遅いので使わない
+        if (ctx.Device is { Kind: not Env3D.Compute.DeviceKind.Cpu } d) s.GravityAccelerator = d.Accelerator;
+        return s;
+    }
     public IModuleStepper CreateStepper(ModuleContext ctx) => new BodiesStepper(ctx.Scene.Settings) { Substeps = substeps, StableDtScale = stableDtScale };
 
     /// <summary>精密再計算: 安定条件の刻みも 1/TimeFactor にする (サブステップの数は同じなのでサブステップも細かくなる)。</summary>
@@ -362,7 +368,11 @@ public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, II
         }
     }
 
-    public void Dispose() { }
+    /// <summary>万有引力の GPU 版に使う装置 (null なら CPU)。</summary>
+    public ILGPU.Runtime.Accelerator? GravityAccelerator;
+    public GpuBarnesHut? GpuGravity { get; internal set; }
+
+    public void Dispose() { GpuGravity?.Dispose(); GpuGravity = null; }
 }
 
 /// <summary>

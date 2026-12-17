@@ -149,4 +149,38 @@ public sealed class GravityModesTests
         Assert.False(T("classical.centerOfMass").Applicable);
         Assert.True(T("classical.energy").Applicable);
     }
+
+    /// <summary>S06-T11: 質点が 1 万個を超えると Barnes-Hut。GPU の装置を渡すと木の辿りを GPU で行い、CPU と同じ動き (丸めの違い程度)。</summary>
+    [Fact]
+    public void ManyBodies_GpuBarnesHut_MatchesCpu()
+    {
+        var s = new SceneDocument();
+        s.Settings.BaseDt = 1e-3;
+        s.Settings.Gravity = Vec3d.Zero;
+        s.Settings.MutualGravity = true;
+        s.Settings.GravitationalConstant = 1;
+        s.Settings.IntegrationRoute = "conservative";
+        var rng = new Random(3);
+        for (int i = 0; i < Gravitation.DirectLimit + 200; i++)
+            s.Entities.Add(Ent(i + 1, new Vec3d(rng.NextDouble() * 100, rng.NextDouble() * 100, rng.NextDouble() * 100),
+                (CommonComponents.Shape, new ShapeComponent { Kind = "sphere", Radius = 0.01 }),
+                (CommonComponents.PhysicalMaterial, new PhysicalMaterialComponent { Mass = 1 }),
+                (BodyComponent.Name, new BodyComponent { Kind = "rigid" })));
+        using var dev = Env3D.Compute.ComputeDevice.Create(Env3D.Compute.DevicePreference.Cpu);
+        Vec3d[] Run(bool gpu)
+        {
+            using var h = new SimulationHost([new BodiesModule()]);
+            h.Load(s);
+            var b = XpbdTests.Bodies(h);
+            if (gpu) b.GravityAccelerator = dev.Accelerator;   // 試験では CPU の ILGPU を GPU の代わりに使う
+            h.StepFrames(2);
+            Assert.Equal(gpu, b.GpuGravity is not null);
+            return [.. b.Position];
+        }
+        var cpu = Run(false);
+        var gpu = Run(true);
+        double worst = 0;
+        for (int i = 0; i < cpu.Length; i++) worst = Math.Max(worst, (cpu[i] - gpu[i]).Length);
+        Assert.True(worst < 1e-12, $"位置の差の最大 {worst:E2} m");
+    }
 }

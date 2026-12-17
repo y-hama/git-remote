@@ -77,6 +77,42 @@ public sealed class GravityTests : IDisposable
         return new Particles(x, v, m);
     }
 
+    /// <summary>S06-T11: 木を並列に作っても、順に作ったのとビット単位で同じ力になる。</summary>
+    [Fact]
+    public void BarnesHut_ParallelBuild_SameAsSerial()
+    {
+        var p = Plummer(30000);
+        var a = new Vec3d[p.Count]; var b = new Vec3d[p.Count];
+        new BarnesHut(1).Accelerations(p, a);
+        new BarnesHut(1) { ParallelBuildThreshold = int.MaxValue }.Accelerations(p, b);
+        Assert.Equal(a, b);
+    }
+
+    /// <summary>S06-T11: GPU 版の Barnes-Hut は CPU 版と丸めの違い程度で一致し (よって V06-4 も同じく満たす)、何度回しても同じ。</summary>
+    [Fact]
+    public void GpuBarnesHut_MatchesCpu_AndDeterministic()
+    {
+        var p = Plummer(10000);
+        var cpu = new Vec3d[p.Count]; var gpu = new Vec3d[p.Count]; var again = new Vec3d[p.Count]; var exact = new Vec3d[p.Count];
+        new BarnesHut(1).Accelerations(p, cpu);
+        using var g = new GpuBarnesHut(_dev.Accelerator, 1);
+        g.Accelerations(p, gpu);
+        g.Accelerations(p, again);
+        new DirectGravity(1).Accelerations(p, exact);
+        double worst = 0;
+        var err = new double[p.Count];
+        for (int i = 0; i < p.Count; i++)
+        {
+            worst = Math.Max(worst, (cpu[i] - gpu[i]).Length / cpu[i].Length);
+            err[i] = (gpu[i] - exact[i]).Length / exact[i].Length;
+        }
+        Assert.True(worst < 1e-12, $"CPU 版との相対差の最大 {worst:E2}");
+        Assert.Equal(gpu, again);
+        Array.Sort(err);
+        Assert.True(err[err.Length / 2] < 1e-4, $"V06-4: 相対誤差の中央値 {err[err.Length / 2]:E2}");
+        Assert.Equal(new BarnesHut(1).Potential(p), g.Potential(p));
+    }
+
     /// <summary>V06-4: 1 万体のプラマー球で、Barnes-Hut (θ = 0.3 (既定)、四重極) と直接総和の力の相対誤差の中央値 &lt; 1e-4。</summary>
     [Fact]
     public void V06_4_BarnesHutAccuracy()

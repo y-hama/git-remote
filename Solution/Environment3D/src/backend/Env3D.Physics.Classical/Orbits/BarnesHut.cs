@@ -27,15 +27,38 @@ public sealed class BarnesHut(double g = DirectGravity.Newton, double theta = 0.
         public int Child0;        // 子の最初の番号 (8 個並ぶ。-1 なら葉)
     }
 
+    /// <summary>節の置き場 (並列に作る部分木はそれぞれ別の置き場に作ってからつなぐ)。</summary>
+    private sealed class Pool
+    {
+        public Node[] N = new Node[64];
+        public int Count;
+
+        public int Alloc(Vec3d center, double half, int first, int count)
+        {
+            if (Count == N.Length) Array.Resize(ref N, N.Length * 2);
+            N[Count] = new Node { Center = center, Half = half, First = first, Count = count, Child0 = -1 };
+            return Count++;
+        }
+    }
+
+    /// <summary>この数より多い質点なら、上の 2 段を分けた後の 64 個の部分木を並列に作る (結果は順に作るのと同じ)。</summary>
+    public int ParallelBuildThreshold { get; init; } = 20000;
+    private const int ParallelDepth = 2;
+
+    private readonly Pool _main = new();
+    private Pool[] _subs = [];   // 部分木の置き場 (使い回す)
     private Node[] _nodes = [];
     private int _nodeCount;
     private int[] _order = [];
+    private int[] _oct = [], _tmp = [];   // 並べ替えの作業域 (節ごとに確保しない。部分木どうしは範囲が重ならない)
 
-    /// <summary>今の位置で木を作る。</summary>
+    /// <summary>
+    /// 今の位置で木を作る。木の形・質点の並び・各節の値は並列かどうかによらず同じ (部分木は決まった順につなぐ)。
+    /// </summary>
     private void Build(Particles p)
     {
         int n = p.Count;
-        if (_order.Length != n) _order = new int[n];
+        if (_order.Length != n) { _order = new int[n]; _oct = new int[n]; _tmp = new int[n]; }
         for (int i = 0; i < n; i++) _order[i] = i;
         var lo = new Vec3d(double.MaxValue, double.MaxValue, double.MaxValue);
         var hi = new Vec3d(double.MinValue, double.MinValue, double.MinValue);
@@ -46,29 +69,68 @@ public sealed class BarnesHut(double g = DirectGravity.Newton, double theta = 0.
         }
         var c = 0.5 * (lo + hi);
         double half = 0.5 * Math.Max(hi.X - lo.X, Math.Max(hi.Y - lo.Y, hi.Z - lo.Z)) * (1 + 1e-9) + 1e-300;
-        _nodeCount = 0;
-        if (_nodes.Length < 2 * n / LeafSize * 8 + 16) _nodes = new Node[2 * n / LeafSize * 8 + 16];
-        int root = Alloc(c, half, 0, n);
-        Split(p, root, 0);
+        var main = _main;
+        main.Count = 0;
+        int root = main.Alloc(c, half, 0, n);
+        if (n <= ParallelBuildThreshold)
+        {
+            Split(main, p, root, 0, null);
+        }
+        else
+        {
+            // 上の段は順に分け (値は後で)、そこから下の部分木を並列に作ってつなぐ
+            var deferred = new List<int>();
+            Split(main, p, root, 0, deferred);
+            int top = main.Count;
+            if (_subs.Length < deferred.Count)
+            {
+                int old = _subs.Length;
+                Array.Resize(ref _subs, deferred.Count);
+                for (int k = old; k < _subs.Length; k++) _subs[k] = new Pool();
+            }
+            var subs = _subs;
+            if (main.N.Length < 2 * n / LeafSize * 8 + 16) Array.Resize(ref main.N, 2 * n / LeafSize * 8 + 16);
+            Parallel.For(0, deferred.Count, k =>
+            {
+                ref var r = ref main.N[deferred[k]];
+                var sub = subs[k];
+                sub.Count = 0;
+                sub.Alloc(r.Center, r.Half, r.First, r.Count);
+                Split(sub, p, 0, ParallelDepth, null);
+                subs[k] = sub;
+            });
+            for (int k = 0; k < deferred.Count; k++)
+            {
+                var sub = subs[k];
+                int offset = main.Count - 1;   // 部分木の節 s (≥ 1) は main の offset + s へ
+                static Node Map(Node x, int off) { if (x.Child0 >= 0) x.Child0 += off; return x; }
+                main.N[deferred[k]] = Map(sub.N[0], offset);
+                int need = main.Count + sub.Count - 1;
+                if (main.N.Length < need) Array.Resize(ref main.N, Math.Max(need, main.N.Length * 2));
+                for (int s = 1; s < sub.Count; s++) main.N[main.Count++] = Map(sub.N[s], offset);
+            }
+            // 上の段の値を、子 (番号が親より大きい) から順に
+            for (int k = top - 1; k >= 0; k--)
+                if (main.N[k].Child0 >= 0 && !deferred.Contains(k)) Aggregate(main.N, p, k);
+        }
+        _nodes = main.N;
+        _nodeCount = main.Count;
     }
 
-    private int Alloc(Vec3d center, double half, int first, int count)
+    /// <summary>
+    /// 節 ni を分ける。deferred を渡すと、深さ ParallelDepth の節は分けずに deferred に積み、値 (質量など) も求めない (後で求める)。
+    /// </summary>
+    private void Split(Pool pool, Particles p, int ni, int depth, List<int>? deferred)
     {
-        if (_nodeCount == _nodes.Length) Array.Resize(ref _nodes, _nodes.Length * 2);
-        _nodes[_nodeCount] = new Node { Center = center, Half = half, First = first, Count = count, Child0 = -1 };
-        return _nodeCount++;
-    }
-
-    private void Split(Particles p, int ni, int depth)
-    {
-        ref var nd = ref _nodes[ni];
+        ref var nd = ref pool.N[ni];
         int first = nd.First, count = nd.Count;
         if (count > LeafSize && depth < 60)
         {
+            if (deferred is not null && depth == ParallelDepth) { deferred.Add(ni); return; }
             // 八分の番号で安定に並べ替える (数え上げ)
             var center = nd.Center; double h = nd.Half * 0.5;
             Span<int> counts = stackalloc int[9];
-            var oct = new int[count];
+            var oct = _oct.AsSpan(first, count);
             for (int k = 0; k < count; k++)
             {
                 var x = p.X[_order[first + k]];
@@ -76,35 +138,67 @@ public sealed class BarnesHut(double g = DirectGravity.Newton, double theta = 0.
                 oct[k] = o; counts[o + 1]++;
             }
             for (int o = 0; o < 8; o++) counts[o + 1] += counts[o];
-            var tmp = new int[count];
+            var tmp = _tmp.AsSpan(first, count);
             Span<int> fill = stackalloc int[8];
             for (int o = 0; o < 8; o++) fill[o] = counts[o];
             for (int k = 0; k < count; k++) tmp[fill[oct[k]]++] = _order[first + k];
-            Array.Copy(tmp, 0, _order, first, count);
-            int child0 = _nodeCount;
+            tmp.CopyTo(_order.AsSpan(first, count));
+            int child0 = pool.Count;
             for (int o = 0; o < 8; o++)
             {
                 var cc = new Vec3d(center.X + ((o & 1) != 0 ? h : -h), center.Y + ((o & 2) != 0 ? h : -h), center.Z + ((o & 4) != 0 ? h : -h));
-                Alloc(cc, h, first + counts[o], counts[o + 1] - counts[o]);
+                pool.Alloc(cc, h, first + counts[o], counts[o + 1] - counts[o]);
             }
-            _nodes[ni].Child0 = child0;
-            for (int o = 0; o < 8; o++) Split(p, child0 + o, depth + 1);
+            pool.N[ni].Child0 = child0;
+            for (int o = 0; o < 8; o++) Split(pool, p, child0 + o, depth + 1, deferred);
+            if (deferred is not null) return;
         }
-        // 質量・重心・四重極
-        ref var n2 = ref _nodes[ni];
+        Aggregate(pool.N, p, ni);
+    }
+
+    /// <summary>
+    /// 質量・重心・四重極。葉は質点から、内部の節は子から (四重極は平行軸の定理で重心を移す) 求める。各階層で全質点を数え直さないので O(N)。
+    /// </summary>
+    private void Aggregate(Node[] nodes, Particles p, int ni)
+    {
+        ref var n2 = ref nodes[ni];
+        int first = n2.First, count = n2.Count;
         double m = 0; var com = Vec3d.Zero;
-        for (int k = 0; k < count; k++) { int i = _order[first + k]; m += p.M[i]; com += p.M[i] * p.X[i]; }
-        n2.Mass = m;
-        n2.Com = m > 0 ? com / m : n2.Center;
         double qxx = 0, qyy = 0, qzz = 0, qxy = 0, qxz = 0, qyz = 0;
-        for (int k = 0; k < count; k++)
+        if (n2.Child0 < 0)
         {
-            int i = _order[first + k];
-            var r = p.X[i] - n2.Com; double mi = p.M[i], r2 = r.LengthSquared;
-            qxx += mi * (3 * r.X * r.X - r2); qyy += mi * (3 * r.Y * r.Y - r2); qzz += mi * (3 * r.Z * r.Z - r2);
-            qxy += mi * 3 * r.X * r.Y; qxz += mi * 3 * r.X * r.Z; qyz += mi * 3 * r.Y * r.Z;
+            for (int k = 0; k < count; k++) { int i = _order[first + k]; m += p.M[i]; com += p.M[i] * p.X[i]; }
+            com = m > 0 ? com / m : n2.Center;
+            for (int k = 0; k < count; k++)
+            {
+                int i = _order[first + k];
+                AddPoint(ref qxx, ref qyy, ref qzz, ref qxy, ref qxz, ref qyz, p.M[i], p.X[i] - com);
+            }
         }
+        else
+        {
+            int c0 = n2.Child0;
+            for (int o = 0; o < 8; o++) { ref var c = ref nodes[c0 + o]; m += c.Mass; com += c.Mass * c.Com; }
+            com = m > 0 ? com / m : n2.Center;
+            for (int o = 0; o < 8; o++)
+            {
+                ref var c = ref nodes[c0 + o];
+                if (c.Count == 0) continue;
+                qxx += c.Qxx; qyy += c.Qyy; qzz += c.Qzz; qxy += c.Qxy; qxz += c.Qxz; qyz += c.Qyz;
+                AddPoint(ref qxx, ref qyy, ref qzz, ref qxy, ref qxz, ref qyz, c.Mass, c.Com - com);
+            }
+        }
+        n2.Mass = m;
+        n2.Com = com;
         n2.Qxx = qxx; n2.Qyy = qyy; n2.Qzz = qzz; n2.Qxy = qxy; n2.Qxz = qxz; n2.Qyz = qyz;
+    }
+
+    /// <summary>質量 m が重心から r の位置にあるときの四重極 m (3 r rᵀ − |r|² I) を足す。</summary>
+    private static void AddPoint(ref double qxx, ref double qyy, ref double qzz, ref double qxy, ref double qxz, ref double qyz, double m, Vec3d r)
+    {
+        double r2 = r.LengthSquared;
+        qxx += m * (3 * r.X * r.X - r2); qyy += m * (3 * r.Y * r.Y - r2); qzz += m * (3 * r.Z * r.Z - r2);
+        qxy += m * 3 * r.X * r.Y; qxz += m * 3 * r.X * r.Z; qyz += m * 3 * r.Y * r.Z;
     }
 
     /// <summary>点 x (質点 self) が受ける加速度と、1 質量あたりの位置エネルギー。</summary>
@@ -157,6 +251,33 @@ public sealed class BarnesHut(double g = DirectGravity.Newton, double theta = 0.
             phi -= nd.Mass * inv + 0.5 * rqr * inv5;
         }
         return (new Vec3d(G * ax, G * ay, G * az), G * phi);
+    }
+
+    /// <summary>節の実数の欄の数 (GPU 版へ渡す並び): 中心 3, 半分の大きさ, 質量, 重心 3, 四重極 6。</summary>
+    internal const int NodeDoubles = 15;
+    /// <summary>節の整数の欄の数: First, Count, Child0。</summary>
+    internal const int NodeInts = 3;
+
+    /// <summary>今の位置で木を作り、GPU 版のための平たい配列に書き出す (配列は足りなければ作り直す)。返り値は節の数。</summary>
+    internal int BuildFlat(Particles p, ref double[] nd, ref int[] ni, ref int[] order)
+    {
+        Build(p);
+        int c = _nodeCount;
+        if (nd.Length < c * NodeDoubles) nd = new double[Math.Max(c * NodeDoubles, nd.Length * 2)];
+        if (ni.Length < c * NodeInts) ni = new int[Math.Max(c * NodeInts, ni.Length * 2)];
+        for (int k = 0; k < c; k++)
+        {
+            ref var n = ref _nodes[k];
+            int o = k * NodeDoubles;
+            nd[o] = n.Center.X; nd[o + 1] = n.Center.Y; nd[o + 2] = n.Center.Z; nd[o + 3] = n.Half; nd[o + 4] = n.Mass;
+            nd[o + 5] = n.Com.X; nd[o + 6] = n.Com.Y; nd[o + 7] = n.Com.Z;
+            nd[o + 8] = n.Qxx; nd[o + 9] = n.Qyy; nd[o + 10] = n.Qzz; nd[o + 11] = n.Qxy; nd[o + 12] = n.Qxz; nd[o + 13] = n.Qyz;
+            nd[o + 14] = (n.Com - n.Center).Length;
+            ni[k * NodeInts] = n.First; ni[k * NodeInts + 1] = n.Count; ni[k * NodeInts + 2] = n.Child0;
+        }
+        if (order.Length != _order.Length) order = new int[_order.Length];
+        Array.Copy(_order, order, _order.Length);
+        return c;
     }
 
     public void Accelerations(Particles p, Vec3d[] a)

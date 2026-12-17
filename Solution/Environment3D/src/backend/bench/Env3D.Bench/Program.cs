@@ -1,5 +1,5 @@
 // Env3D.Bench: 実機計測ツール (設計 01 §12, NFR-07)。結果を Markdown で bench-results/ に書き出す。
-// 使い方: Env3D.Bench [--device auto|cuda|opencl|cpu] [--quick] [--out <フォルダ>]
+// 使い方: Env3D.Bench [--device auto|cuda|opencl|cpu] [--quick] [--out <フォルダ>] [--bodies <B7 の体数>]
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
@@ -12,6 +12,7 @@ CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var pref = DevicePreference.Auto;
 bool quick = false;
 string outDir = "bench-results";
+int? bodies = null;   // B7 の体数 (既定: 通常 10 万、小 2 万)
 for (int i = 0; i < args.Length; i++)
 {
     switch (args[i])
@@ -19,6 +20,7 @@ for (int i = 0; i < args.Length; i++)
         case "--device": pref = ComputeDevice.ParsePreference(args[++i]); break;
         case "--quick": quick = true; break;
         case "--out": outDir = args[++i]; break;
+        case "--bodies": bodies = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
     }
 }
 
@@ -64,6 +66,15 @@ Row("B4 メモリ帯域 (配列コピー)", $"{bw:G4} GB/s", "≥ 350 GB/s", gpu
 var (slowD, slowF) = b.B5_Concurrency();
 Row("B5 同時実行の低下率 (物理 double)", $"{slowD * 100:F1} %", "≤ 20 %", gpu ? slowD <= 0.2 : null);
 Row("B5 同時実行の低下率 (描画 float)", $"{slowF * 100:F1} %", "≤ 20 %", gpu ? slowF <= 0.2 : null);
+
+// B7 (S06-T11 / V06-11): Barnes-Hut (10 万体のプラマー球、1 回の力の計算 = 速度ベルレの 1 ステップ)。30 fps なら 1 ステップ 33 ms 以内
+{
+    int n = bodies ?? (small ? 20000 : 100000);
+    var bh = BenchBodies.BarnesHut(dev.Accelerator, n);
+    Row($"B7 Barnes-Hut {n} 体: 木の構築 (CPU)", $"{bh.Build * 1e3:F1} ms", "(参考)", null);
+    Row($"B7 Barnes-Hut {n} 体: 木の辿り ({(gpu ? "GPU" : "CPU の ILGPU")})", $"{bh.Traverse * 1e3:F1} ms", "(参考)", null);
+    Row($"B7 Barnes-Hut {n} 体: 1 ステップ合計", $"{(bh.Build + bh.Traverse) * 1e3:F1} ms", "≤ 33 ms (10 万体 30 fps)", gpu && !small ? bh.Build + bh.Traverse <= 1.0 / 30 : null);
+}
 report.AppendLine();
 report.AppendLine("- B5 の低下率 = 同時に動かしたときの実行時間 / 単独の実行時間 − 1 (同じ処理量)。両方とも GPU を使い切る負荷なので、");
 report.AppendLine("  合計の処理時間が単独 2 回分より短ければ同時実行の効果がある。目安の 20% は「描画が物理に邪魔されすぎない」ことの確認。");
