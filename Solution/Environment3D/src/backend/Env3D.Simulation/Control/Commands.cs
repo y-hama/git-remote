@@ -43,5 +43,6 @@ public sealed class CommandContext
 /// <summary>適用済みコマンドの記録先 (実装は S01-T08 の RunLog)。</summary>
 public interface ICommandRecorder
 {
-    void Record(Core.Ids.StepIndex step, ISimCommand command);
+    /// <summary>time はコマンドを適用したステップの開始時刻 (精密再計算で刻みが違っても同じ時刻に適用するため)。</summary>
+    void Record(Core.Ids.StepIndex step, double time, ISimCommand command);
 }

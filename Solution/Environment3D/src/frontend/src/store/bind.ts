@@ -18,6 +18,7 @@ export function bindConnection(conn: Connection): () => void {
     conn.on('sequence.status', (s) => sim.setSequenceStatus(s)),
     conn.on('sim.snapshots', (s) => sim.setSnapshots(s)),
     conn.on('sim.csv', (s) => sim.setCsvStatus(s)),
+    conn.on('sim.recompute', (s) => sim.setRecompute(s)),
     conn.on('view.quantity', (q) => sim.setQuantity(q)),
     conn.on('camera.state', (c) => sim.setServerCamera(c)),
     conn.on('error', (e) => sim.setError(e.message)),

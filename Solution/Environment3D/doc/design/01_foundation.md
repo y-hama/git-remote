@@ -124,7 +124,7 @@ public interface IPhysicsModule
 // 任意で実装する追加インターフェース (S01 で定義し、各工程で実装する)
 public interface IForceProvider { void AddForces(ForceQuery q); }   // 力の提供 (下記「力のやり取り」)
 public interface IAdaptiveQuality { /* 規模の自動調整 (§5.3) */ }
-public interface IRefinable { IModuleSettings RefineSettings(RefinementLevel level); }   // 精密再計算用の高分解能設定 (06 §6.3)
+public interface IRefinable { IPhysicsModule Refined(Refinement r); void RefineScene(SceneDocument scene, Refinement r); }   // 精密再計算用に細かくしたモジュールとシーン (06 §6.3)
 public interface IModuleStepper
 {
     double MaxStableDt(IModuleState s);                           // 安定条件から決まる最大刻み

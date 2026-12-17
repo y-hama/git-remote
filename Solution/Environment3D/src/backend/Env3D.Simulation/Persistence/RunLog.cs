@@ -5,7 +5,8 @@ using Env3D.Simulation.Control;
 
 namespace Env3D.Simulation.Persistence;
 
-public sealed record RunLogEntry(long Step, string Type, JsonElement Payload);
+/// <summary>Time は適用したステップの開始時刻 (古い記録にはない)。</summary>
+public sealed record RunLogEntry(long Step, string Type, JsonElement Payload, double? Time = null);
 
 /// <summary>1 回の実行 (Reset から次の Reset まで)。設計 01 §8.1。</summary>
 public sealed class Run
@@ -42,9 +43,9 @@ public sealed class RunLog : ICommandRecorder
         lock (_gate) Current = run;
     }
 
-    public void Record(StepIndex step, ISimCommand command)
+    public void Record(StepIndex step, double time, ISimCommand command)
     {
-        lock (_gate) Current?.Commands.Add(new RunLogEntry(step.Value, command.Type, command.SerializePayload().Clone()));
+        lock (_gate) Current?.Commands.Add(new RunLogEntry(step.Value, command.Type, command.SerializePayload().Clone(), time));
     }
 
     /// <summary>複製 (保存用)。</summary>

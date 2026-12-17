@@ -8,7 +8,7 @@ import { fileCommands } from './fileCommands';
 import { OpenSceneDialog, SaveSceneDialog } from './FileDialogs';
 import { ExportDialog } from './ExportDialog';
 import { SequenceDialog } from './SequenceDialog';
-import { CsvDialog, SceneSettingsDialog, SnapshotDialog } from './SimDialogs';
+import { CsvDialog, RecomputeDialog, SceneSettingsDialog, SnapshotDialog } from './SimDialogs';
 import { useRenderStore } from '../store/renderStore';
 import { RESOLUTION_MODES, type ResolutionMode } from '../viewport/resolution';
 
@@ -30,7 +30,7 @@ export function Toolbar({ onResetLayout }: { onResetLayout: () => void }) {
   const files = fileCommands(actions);
   const [exportOpen, setExportOpen] = useState(false);
   const [seqOpen, setSeqOpen] = useState(false);
-  const [simDialog, setSimDialog] = useState<'snapshot' | 'csv' | 'settings' | null>(null);
+  const [simDialog, setSimDialog] = useState<'snapshot' | 'csv' | 'settings' | 'recompute' | null>(null);
   const exportRunning = useSimStore((s) => s.exportStatus?.state === 'running');
   const closeMenu = (e: React.MouseEvent) => {
     if ((e.target as HTMLElement).closest('button')) (e.currentTarget.closest('details') as HTMLDetailsElement).open = false;
@@ -45,6 +45,7 @@ export function Toolbar({ onResetLayout }: { onResetLayout: () => void }) {
       {simDialog === 'snapshot' && <SnapshotDialog onClose={() => setSimDialog(null)} />}
       {simDialog === 'csv' && <CsvDialog onClose={() => setSimDialog(null)} />}
       {simDialog === 'settings' && <SceneSettingsDialog onClose={() => setSimDialog(null)} />}
+      {simDialog === 'recompute' && <RecomputeDialog onClose={() => setSimDialog(null)} />}
       <details className="menu">
         <summary>{t('toolbar.file')}</summary>
         <div className="menu-items" onClick={closeMenu}>
@@ -71,6 +72,9 @@ export function Toolbar({ onResetLayout }: { onResetLayout: () => void }) {
           </button>
           <button onClick={() => setSimDialog('csv')} disabled={!open || s === undefined || s === 'empty'}>
             {t('file.csv')}
+          </button>
+          <button onClick={() => setSimDialog('recompute')} disabled={!open || !(s === 'paused' || s === 'recomputing' || s === 'ready')}>
+            {t('file.recompute')}
           </button>
           {hist.recent.length > 0 && <div className="menu-label">{t('file.recent')}</div>}
           {hist.recent.map((p) => (

@@ -83,8 +83,12 @@ public sealed record ApproximationDescriptor(
     string Key, string DisplayName, string Description, string ValidityText,
     Func<IModuleState?, ValidityResult>? Check = null, Func<IModuleState?, bool>? InUse = null);
 
-public interface IModuleSettings { }
-public enum RefinementLevel { Normal, Fine, Finest }
+/// <summary>精密再計算の細かさ (設計 06 §6.3)。TimeFactor: 時間刻みを 1/TimeFactor に、SpaceFactor: 空間の分割を SpaceFactor 倍に。</summary>
+public sealed record Refinement(int TimeFactor, int SpaceFactor = 1)
+{
+    public static readonly int[] AllowedTimeFactors = [2, 4, 8];
+    public bool IsValid => AllowedTimeFactors.Contains(TimeFactor) && SpaceFactor is 1 or 2;
+}
 
 /// <summary>物理モジュールの差し込み口。設計 01 §4。</summary>
 public interface IPhysicsModule
@@ -118,9 +122,16 @@ public interface IForceProvider
 
 public interface IAdaptiveQuality { }
 
+/// <summary>
+/// 精密再計算に対応するモジュール (設計 01 §4, 06 §6.3)。シーン設定の基本刻みは呼び出し側が 1/TimeFactor にする。
+/// モジュールは自分の刻みの制限 (安定条件)・分解能を同じ割合で細かくした版を返す。
+/// </summary>
 public interface IRefinable
 {
-    IModuleSettings RefineSettings(RefinementLevel level);
+    /// <summary>細かくした設定で動くモジュール (同じ Id)。</summary>
+    IPhysicsModule Refined(Refinement r);
+    /// <summary>シーンのうちこのモジュールが持つ分解能 (メッシュの分割など) を細かくする。</summary>
+    void RefineScene(SceneDocument scene, Refinement r);
 }
 
 /// <summary>力の問い合わせ。1 物体・1 時点ぶん。</summary>

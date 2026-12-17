@@ -345,6 +345,23 @@ public sealed class Env3DServer : IAsyncDisposable
                     await BroadcastAsync(ProtocolJson.Serialize("sim.csv", new SimCsvStatus(false, path, rows)));
                     break;
                 }
+                case "sim.recomputeEstimate":
+                {
+                    var req = env.PayloadAsRecord<SimRecomputeEstimate>();
+                    var r = new Simulation.Modules.Refinement(req.TimeFactor, req.SpaceFactor);
+                    if (!r.IsValid) throw new ArgumentException("再計算の倍率が正しくありません");
+                    await s.SendTextAsync(ProtocolJson.Serialize("sim.recompute", RecomputeStatus("estimate") with { EstimateSeconds = Recomputation.Estimate(_host, r) }, env.Id));
+                    return;
+                }
+                case "sim.recomputeStart":
+                    StartRecompute(env.PayloadAsRecord<SimRecomputeStart>());
+                    break;
+                case "sim.recomputeCancel":
+                    _recomputeCancel?.Cancel();
+                    break;
+                case "sim.recomputeView":
+                    await SwitchRecomputeViewAsync(env.PayloadAsRecord<SimRecomputeView>().Result);
+                    break;
                 case "scene.list":
                 {
                     var f = Files();
@@ -539,6 +556,136 @@ public sealed class Env3DServer : IAsyncDisposable
                 cts.Dispose();
             }
         });
+    }
+
+    // ---- 精密再計算 (設計 06 §6.3) ----
+
+    /// <summary>操作履歴 (再計算は記録を頭から再生する)。null なら再計算できない。</summary>
+    public RunLog? RunLog { get; set; }
+    private CancellationTokenSource? _recomputeCancel;
+    private Task? _recomputeTask;
+    private Recomputation? _recompute;
+    private MemoryStream? _recomputeOriginal;   // 結果を表示している間の元の状態
+    private SimRecomputeStatus _recomputeStatus = new("idle");
+
+    /// <summary>再計算の処理 (テストで終わりを待つ)。</summary>
+    public Task? RecomputeTask => _recomputeTask;
+
+    private SimRecomputeStatus RecomputeStatus(string state) =>
+        _recomputeStatus with { State = state, ViewingResult = _recomputeOriginal is not null, Error = null };
+
+    private readonly object _recomputeGate = new();
+    private Task _recomputeSends = Task.CompletedTask;
+
+    /// <summary>再計算の状態を送る。送った順に届くよう、前の送信の後につなぐ。</summary>
+    private Task SendRecomputeAsync(SimRecomputeStatus st)
+    {
+        string json = ProtocolJson.Serialize("sim.recompute", st);
+        lock (_recomputeGate)
+        {
+            _recomputeStatus = st;
+            return _recomputeSends = _recomputeSends.ContinueWith(_ => BroadcastAsync(json), TaskScheduler.Default).Unwrap();
+        }
+    }
+
+    private void StartRecompute(SimRecomputeStart req)
+    {
+        var log = RunLog ?? throw new InvalidOperationException("精密再計算は使えません (操作履歴がありません)");
+        var r = new Simulation.Modules.Refinement(req.TimeFactor, req.SpaceFactor);
+        if (!r.IsValid) throw new ArgumentException("再計算の倍率は時間 1/2, 1/4, 1/8、空間 ×1, ×2 です");
+        if (!(req.Tolerance > 0) || !double.IsFinite(req.Tolerance)) throw new ArgumentException("許容値は正の数です");
+        if (_recomputeTask is { IsCompleted: false }) throw new InvalidOperationException("再計算中です");
+        if (_recomputeOriginal is not null) throw new InvalidOperationException("再計算の結果を表示中です。元の状態に戻してから始めてください");
+        var run = log.Snapshot() ?? throw new InvalidOperationException("操作履歴がありません");
+        _host.EnterExclusive(Simulation.Control.SimStatus.Recomputing);   // Paused 以外なら例外 (要件 §5.2)
+        _recompute?.Dispose();
+        _recompute = null;
+        var cts = new CancellationTokenSource();
+        _recomputeCancel = cts;
+        long step = _host.Step.Value;
+        double time = _host.Time;
+        double? estimate = Recomputation.Estimate(_host, r);
+        var names = (_host.CurrentScene?.Entities ?? []).ToDictionary(e => e.Id, e => e.Name);
+        var baseStatus = new SimRecomputeStatus("running", EstimateSeconds: estimate, TargetStep: step, TargetTime: time);
+        _ = SendRecomputeAsync(baseStatus);
+        _recomputeTask = Task.Run(async () =>
+        {
+            try
+            {
+                // 画面の状態 (_host) は Recomputing で止まったまま。再計算は別のホストで CPU 上で行う
+                // (画面の描画と GPU を取り合わないため。GPU を使うモジュールが増えたら別ストリームを使う)
+                // 進捗は計算のスレッドで同期的に送る (Progress<T> は後から届き、終了の知らせを上書きすることがある)
+                var progress = new InlineProgress<RecomputeProgress>(p =>
+                {
+                    if (p.Fraction < 1)
+                        _ = SendRecomputeAsync(baseStatus with { Fraction = p.Fraction, ElapsedSeconds = p.ElapsedSeconds, RemainingSeconds = p.RemainingSeconds });
+                });
+                var re = Recomputation.Run(run, _host.Modules, null, r, _host, req.Tolerance, progress, cts.Token);
+                var x = re.Result;
+                _recompute = re;
+                var sum = new RecomputeSummary(r.TimeFactor, r.SpaceFactor, x.TargetTime, x.Steps, x.MaxPositionDiff, x.MaxVelocityDiff,
+                    x.SystemSize, x.RelativeDiff, x.Tolerance, x.Warning, x.Worst is { } w && names.TryGetValue(w, out var n) ? n : null,
+                    x.Compared, x.ElapsedSeconds);
+                string msg = $"精密再計算 (刻み 1/{r.TimeFactor}{(r.SpaceFactor > 1 ? $"・分割 ×{r.SpaceFactor}" : "")}): 位置の差の最大 {x.MaxPositionDiff:G3} m (系の大きさの {x.RelativeDiff:E2})";
+                _hub.Raise(x.Warning ? Severity.Warning : Severity.Info, "recompute",
+                    x.Warning ? msg + $"。許容値 {x.Tolerance:G3} を超えています。画面の結果は刻みに敏感です" : msg, _host.Step);
+                _host.ExitExclusive();   // 知らせる前に一時停止へ戻す (受け取ってすぐ表示を切り替えられるように)
+                await SendRecomputeAsync(baseStatus with { State = "done", Fraction = 1, ElapsedSeconds = x.ElapsedSeconds, RemainingSeconds = 0, Result = sum });
+            }
+            catch (OperationCanceledException)
+            {
+                _host.ExitExclusive();
+                await SendRecomputeAsync(baseStatus with { State = "cancelled" });
+            }
+            catch (Exception ex)
+            {
+                _hub.Raise(Severity.Error, "recompute", $"精密再計算ができません: {ex.Message}", _host.Step);
+                _host.ExitExclusive();
+                await SendRecomputeAsync(baseStatus with { State = "failed", Error = ex.Message });
+            }
+            finally
+            {
+                _host.ExitExclusive();
+                cts.Dispose();
+            }
+        });
+    }
+
+    /// <summary>表示を再計算の結果 / 元の状態に切り替える (スナップショットとして入れ替える)。</summary>
+    private async Task SwitchRecomputeViewAsync(bool result)
+    {
+        if (_host.Status is not (Simulation.Control.SimStatus.Paused or Simulation.Control.SimStatus.Ready))
+            throw new InvalidOperationException("表示の切り替えは一時停止中に行ってください");
+        if (result)
+        {
+            var re = _recompute ?? throw new InvalidOperationException("再計算の結果がありません");
+            if (_recomputeOriginal is not null) return;
+            var original = new MemoryStream();
+            Snapshot.Save(_host, original, RunLog);
+            using var fine = new MemoryStream();
+            Snapshot.Save(re.Host, fine);
+            fine.Position = 0;
+            Snapshot.Load(_host, fine);
+            _recomputeOriginal = original;
+            _hub.Raise(Severity.Info, "recompute", "再計算の結果を表示しています (時間刻みも再計算のものです)", _host.Step);
+        }
+        else
+        {
+            var original = _recomputeOriginal;
+            if (original is null) return;
+            original.Position = 0;
+            Snapshot.Load(_host, original, RunLog);
+            _recomputeOriginal = null;
+            original.Dispose();
+            _hub.Raise(Severity.Info, "recompute", "元の状態に戻しました", _host.Step);
+        }
+        if (_editor is not null && _host.CurrentScene is { } sc) _editor.Adopt(sc);
+        await SendRecomputeAsync(_recomputeStatus with { ViewingResult = _recomputeOriginal is not null });
+    }
+
+    private sealed class InlineProgress<T>(Action<T> report) : IProgress<T>
+    {
+        public void Report(T value) => report(value);
     }
 
     // ---- 連番画像 (設計 04 §8) ----

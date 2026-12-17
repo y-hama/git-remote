@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { ConnectionState } from '../net/connection';
-import type { CameraMessage, ExportStatus, SequenceStatus, FrameTransport, SessionWelcome, SimCsvStatus, SimSnapshots, SimStatus, ViewQuantity } from '../net/protocol.gen';
+import type { CameraMessage, ExportStatus, SequenceStatus, FrameTransport, SessionWelcome, SimCsvStatus, SimRecomputeStatus, SimSnapshots, SimStatus, ViewQuantity } from '../net/protocol.gen';
 
 /** サーバから来たシミュレーションの状態。 */
 export interface SimStore {
@@ -23,6 +23,8 @@ export interface SimStore {
   setSnapshots: (s: SimSnapshots) => void;
   /** CSV の記録の状態 (設計 06 §6.1)。 */
   csvStatus: SimCsvStatus | null;
+  recompute: SimRecomputeStatus | null;
+  setRecompute: (s: SimRecomputeStatus) => void;
   setCsvStatus: (s: SimCsvStatus) => void;
   /** 物理量の色分け表示 (選べる量と、今の色分けの凡例。設計 05 §4)。 */
   quantity: ViewQuantity | null;
@@ -50,6 +52,8 @@ export const useSimStore = create<SimStore>((set) => ({
   setSnapshots: (snapshots) => set({ snapshots }),
   csvStatus: null,
   setCsvStatus: (csvStatus) => set({ csvStatus }),
+  recompute: null,
+  setRecompute: (recompute) => set({ recompute }),
   quantity: null,
   setQuantity: (quantity) => set({ quantity }),
   setTransport: (transport) => set({ transport }),

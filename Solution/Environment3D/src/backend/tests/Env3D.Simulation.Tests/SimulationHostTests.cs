@@ -129,7 +129,7 @@ public class SimulationHostTests
     private sealed class Rec : ICommandRecorder
     {
         public List<(StepIndex, ISimCommand)> Items { get; } = [];
-        public void Record(StepIndex step, ISimCommand c) => Items.Add((step, c));
+        public void Record(StepIndex step, double time, ISimCommand c) => Items.Add((step, c));
     }
 
     [Fact]

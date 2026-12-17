@@ -11,7 +11,9 @@ export function SnapshotDialog({ onClose }: { onClose: () => void }) {
   const list = useSimStore((s) => s.snapshots);
   const status = useSimStore((s) => s.status?.status);
   const canLoad = status === 'paused' || status === 'ready';
-  useEffect(() => actions.snapshotList(), [actions]);
+  useEffect(() => {
+    actions.snapshotList();
+  }, [actions]);
   return (
     <Modal title={t('snapshot.title')} onClose={onClose}>
       <div className="hint">{t('snapshot.hint')}</div>
@@ -192,6 +194,106 @@ export function SceneSettingsDialog({ onClose }: { onClose: () => void }) {
           {t('settings.apply')}
         </button>
         <button onClick={onClose}>{t('common.cancel')}</button>
+      </div>
+    </Modal>
+  );
+}
+
+/** 秒数を「12 秒」「3 分 5 秒」「1 時間 2 分」で表す。 */
+export function formatDuration(sec: number): string {
+  if (!Number.isFinite(sec) || sec < 0) return '—';
+  if (sec < 1) return t('duration.underSecond');
+  const s = Math.round(sec);
+  if (s < 60) return t('duration.seconds', { s });
+  if (s < 3600) return t('duration.minutes', { m: Math.floor(s / 60), s: s % 60 });
+  return t('duration.hours', { h: Math.floor(s / 3600), m: Math.floor((s % 3600) / 60) });
+}
+
+const TIME_FACTORS = [2, 4, 8];
+
+/** 精密再計算 (設計 06 §6.3)。一時停止中に、操作履歴を頭から細かい刻みで計算し直して画面の状態と比べる。 */
+export function RecomputeDialog({ onClose }: { onClose: () => void }) {
+  const actions = useActions();
+  const st = useSimStore((s) => s.recompute);
+  const status = useSimStore((s) => s.status?.status);
+  const [time, setTime] = useState(2);
+  const [space, setSpace] = useState(1);
+  const [tol, setTol] = useState(1e-3);
+  useEffect(() => {
+    actions.recomputeEstimate(time, space);
+  }, [actions, time, space]);
+  const running = st?.state === 'running';
+  const viewing = !!st?.viewingResult;
+  const r = st?.result;
+  const canStart = status === 'paused' && !running && !viewing && tol > 0;
+  return (
+    <Modal title={t('recompute.title')} onClose={onClose}>
+      <div className="export-form">
+        <label>
+          {t('recompute.time')}{' '}
+          <select aria-label={t('recompute.time')} value={time} disabled={running} onChange={(e) => setTime(Number(e.target.value))}>
+            {TIME_FACTORS.map((f) => (
+              <option key={f} value={f}>
+                1/{f}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <input type="checkbox" aria-label={t('recompute.space')} checked={space === 2} disabled={running} onChange={(e) => setSpace(e.target.checked ? 2 : 1)} />{' '}
+          {t('recompute.space')}
+        </label>
+        <label>
+          {t('recompute.tolerance')}{' '}
+          <input aria-label={t('recompute.tolerance')} type="number" value={String(tol)} disabled={running} onChange={(e) => setTol(Number(e.target.value))} />
+        </label>
+        <div className="hint">{t('recompute.hint')}</div>
+        {status !== 'paused' && !running && <div className="hint">{t('recompute.needPause')}</div>}
+        {st?.state === 'estimate' && (
+          <div className="hint" data-testid="recompute-estimate">
+            {st.estimateSeconds == null ? t('recompute.noEstimate') : t('recompute.estimate', { d: formatDuration(st.estimateSeconds) })}
+          </div>
+        )}
+      </div>
+      {st && st.state !== 'estimate' && st.state !== 'idle' && (
+        <div className="export-status" data-testid="recompute-status" data-state={st.state}>
+          {running && (
+            <>
+              <progress value={st.fraction} max={1} /> {Math.round(st.fraction * 100)}%{' '}
+              {st.remainingSeconds != null && t('recompute.remaining', { d: formatDuration(st.remainingSeconds) })}
+            </>
+          )}
+          {st.state === 'cancelled' && t('recompute.cancelled')}
+          {st.state === 'failed' && t('recompute.failed', { e: st.error ?? '' })}
+        </div>
+      )}
+      {r && st?.state !== 'running' && (
+        <div className={`export-status${r.warning ? ' warning' : ''}`} data-testid="recompute-result" data-warning={r.warning ? 'true' : 'false'}>
+          <div>
+            {t('recompute.resultHead', { time: r.timeFactor, space: r.spaceFactor, t: r.targetTime.toPrecision(6), steps: r.steps })}
+          </div>
+          <div>
+            {t('recompute.diff', { dx: r.maxPositionDiff.toPrecision(3), rel: r.relativeDiff.toExponential(2), size: r.systemSize.toPrecision(3), dv: r.maxVelocityDiff.toPrecision(3) })}
+            {r.worstName && ` (${t('recompute.worst', { name: r.worstName })})`}
+          </div>
+          <div>{r.warning ? t('recompute.warning', { tol: r.tolerance }) : t('recompute.ok', { tol: r.tolerance })}</div>
+          <div className="hint">{t('recompute.elapsed', { d: formatDuration(r.elapsedSeconds) })}</div>
+        </div>
+      )}
+      <div className="modal-buttons">
+        {running ? (
+          <button onClick={() => actions.recomputeCancel()}>{t('recompute.cancel')}</button>
+        ) : (
+          <button disabled={!canStart} onClick={() => actions.recomputeStart(time, space, tol)}>
+            {t('recompute.start')}
+          </button>
+        )}
+        {r && !running && (
+          <button onClick={() => actions.recomputeView(!viewing)} disabled={!(status === 'paused' || status === 'ready')}>
+            {viewing ? t('recompute.viewOriginal') : t('recompute.viewResult')}
+          </button>
+        )}
+        <button onClick={onClose}>{t('common.close')}</button>
       </div>
     </Modal>
   );

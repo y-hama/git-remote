@@ -10,7 +10,7 @@ namespace Env3D.Physics.Deformable.Bodies;
 /// <summary>
 /// 物体モジュール (設計 05)。Body の付いた物体 (剛体・変形体) と、固定物 (PhysicalMaterial.fixed) を扱う。
 /// </summary>
-public sealed class BodiesModule(Func<string, MeshAsset>? loadMesh = null, int substeps = BodiesStepper.DefaultSubsteps) : IPhysicsModule
+public sealed class BodiesModule(Func<string, MeshAsset>? loadMesh = null, int substeps = BodiesStepper.DefaultSubsteps, double stableDtScale = 1) : IPhysicsModule, IRefinable
 {
     public static readonly ModuleId ModuleIdValue = new("bodies");
     public ModuleId Id => ModuleIdValue;
@@ -23,7 +23,22 @@ public sealed class BodiesModule(Func<string, MeshAsset>? loadMesh = null, int s
         [new DragCommand.Handler(DragCommand.Begin), new DragCommand.Handler(DragCommand.Move), new DragCommand.Handler(DragCommand.End)];
 
     public IModuleState Compile(SceneDocument scene, ModuleContext ctx) => BodiesState.Build(scene, loadMesh);
-    public IModuleStepper CreateStepper(ModuleContext ctx) => new BodiesStepper(ctx.Scene.Settings) { Substeps = substeps };
+    public IModuleStepper CreateStepper(ModuleContext ctx) => new BodiesStepper(ctx.Scene.Settings) { Substeps = substeps, StableDtScale = stableDtScale };
+
+    /// <summary>精密再計算: 安定条件の刻みも 1/TimeFactor にする (サブステップの数は同じなのでサブステップも細かくなる)。</summary>
+    public IPhysicsModule Refined(Refinement r) => new BodiesModule(loadMesh, substeps, stableDtScale / r.TimeFactor);
+
+    /// <summary>精密再計算: 変形体の四面体の分割を SpaceFactor 倍に。</summary>
+    public void RefineScene(SceneDocument scene, Refinement r)
+    {
+        if (r.SpaceFactor == 1) return;
+        foreach (var e in scene.Entities)
+            if (e.GetComponent<BodyComponent>(BodyComponent.Name) is { Kind: "soft" } b)
+            {
+                b.Resolution *= r.SpaceFactor;
+                e.SetComponent(BodyComponent.Name, b);
+            }
+    }
     public IReadOnlyList<IInvariant> Invariants(IModuleState s)
     {
         var b = (BodiesState)s;
@@ -360,6 +375,8 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
 {
     public const int DefaultSubsteps = 20;
     public int Substeps { get; init; } = DefaultSubsteps;
+    /// <summary>安定条件の刻みに掛ける倍率 (精密再計算で 1 未満)。</summary>
+    public double StableDtScale { get; init; } = 1;
     public Vec3d Gravity { get; } = settings.Gravity;
     public string Route { get; } = settings.IntegrationRoute;
 
@@ -393,7 +410,7 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
             _softHmax ??= b.Soft.MaxSubstep();   // 基準形状から 1 度だけ求める
             dt = Math.Min(dt, Substeps * _softHmax.Value);
         }
-        return dt;
+        return dt * StableDtScale;
     }
 
     /// <summary>

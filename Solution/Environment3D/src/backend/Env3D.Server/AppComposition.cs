@@ -90,6 +90,7 @@ public sealed class AppComposition : IAsyncDisposable
         server.SceneSource = sceneSource;
         server.SceneFiles = files;
         server.Exporter = new Rendering.Export.ImageExporter(device.Accelerator);
+        server.RunLog = log;
         try
         {
             await server.StartAsync();

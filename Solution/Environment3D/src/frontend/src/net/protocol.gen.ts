@@ -141,6 +141,22 @@ export interface QuantityChoice {
   unit: string;
 }
 
+export interface RecomputeSummary {
+  timeFactor: number;
+  spaceFactor: number;
+  targetTime: number;
+  steps: number;
+  maxPositionDiff: number;
+  maxVelocityDiff: number;
+  systemSize: number;
+  relativeDiff: number;
+  tolerance: number;
+  warning: boolean;
+  worstName: string | null;
+  compared: number;
+  elapsedSeconds: number;
+}
+
 export interface RenderSetResolution {
   width: number;
   height: number;
@@ -287,6 +303,34 @@ export interface SimDrag {
   v: number;
 }
 
+export interface SimRecomputeEstimate {
+  timeFactor: number;
+  spaceFactor: number;
+}
+
+export interface SimRecomputeStart {
+  timeFactor?: number;
+  spaceFactor?: number;
+  tolerance?: number;
+}
+
+export interface SimRecomputeStatus {
+  state: string;
+  fraction: number;
+  elapsedSeconds: number | null;
+  remainingSeconds: number | null;
+  estimateSeconds: number | null;
+  targetStep: number;
+  targetTime: number;
+  result: RecomputeSummary | null;
+  error: string | null;
+  viewingResult: boolean;
+}
+
+export interface SimRecomputeView {
+  result: boolean;
+}
+
 export interface SimSetTimeScale {
   scale: number;
 }
@@ -356,6 +400,10 @@ export interface ToServerMessages {
   "sim.drag": SimDrag;
   "sim.pause": Empty;
   "sim.play": Empty;
+  "sim.recomputeCancel": Empty;
+  "sim.recomputeEstimate": SimRecomputeEstimate;
+  "sim.recomputeStart": SimRecomputeStart;
+  "sim.recomputeView": SimRecomputeView;
   "sim.reset": Empty;
   "sim.setTimeScale": SimSetTimeScale;
   "sim.snapshotList": Empty;
@@ -381,6 +429,7 @@ export interface ToClientMessages {
   "sequence.status": SequenceStatus;
   "session.welcome": SessionWelcome;
   "sim.csv": SimCsvStatus;
+  "sim.recompute": SimRecomputeStatus;
   "sim.snapshots": SimSnapshots;
   "sim.status": SimStatus;
   "view.quantity": ViewQuantity;

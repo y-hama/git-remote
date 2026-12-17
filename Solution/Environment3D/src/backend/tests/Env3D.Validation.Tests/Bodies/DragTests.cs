@@ -10,7 +10,7 @@ namespace Env3D.Validation.Tests.Bodies;
 /// <summary>S05-T07: 引っ張り操作 (設計 05 §3.4)。履歴に記録され、再生で同じ結果になる。</summary>
 public sealed class DragTests
 {
-    private static SceneDocument Scene()
+    internal static SceneDocument Scene()
     {
         var s = new SceneDocument();
         s.Settings.BaseDt = 1.0 / 240;
@@ -34,7 +34,7 @@ public sealed class DragTests
     private static readonly Vec3d Forward = new(0, 0, -1);
 
     /// <summary>真上の点を正面 (+z 側) から見てつかみ、上に持ち上げる操作。</summary>
-    private static void Drive(SimulationHost h, double x, int from, int to)
+    internal static void Drive(SimulationHost h, double x, int from, int to)
     {
         var eye = new Vec3d(x, 0.3, 5);
         for (int step = from; step < to; step++)

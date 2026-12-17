@@ -45,6 +45,10 @@ export interface Actions {
   /** CSV の記録 (設計 06 §6.1)。 */
   csvStart(everySteps: number): void;
   csvStop(): void;
+  recomputeEstimate(timeFactor: number, spaceFactor: number): void;
+  recomputeStart(timeFactor: number, spaceFactor: number, tolerance: number): void;
+  recomputeCancel(): void;
+  recomputeView(result: boolean): void;
 }
 
 /**
@@ -102,6 +106,10 @@ export function connectionActions(conn: Connection): Actions {
     snapshotLoad: (name) => conn.send('sim.snapshotLoad', { name }),
     csvStart: (everySteps) => conn.send('sim.csvStart', { everySteps }),
     csvStop: () => conn.send('sim.csvStop', {}),
+    recomputeEstimate: (timeFactor, spaceFactor) => conn.send('sim.recomputeEstimate', { timeFactor, spaceFactor }),
+    recomputeStart: (timeFactor, spaceFactor, tolerance) => conn.send('sim.recomputeStart', { timeFactor, spaceFactor, tolerance }),
+    recomputeCancel: () => conn.send('sim.recomputeCancel', {}),
+    recomputeView: (result) => conn.send('sim.recomputeView', { result }),
   };
 }
 
@@ -109,7 +117,7 @@ const noop: Actions = {
   play() {}, pause() {}, step() {}, reset() {}, setTimeScale() {}, setCamera() {}, setResolution() {},
   edit() {}, undo() {}, redo() {}, pick() {}, drag() {}, setQuantity() {},
   newScene() {}, openScene() {}, saveScene() {}, listScenes() {}, openDialog() {}, saveAsDialog() {}, exportStart() {}, exportCancel() {}, sequenceStart() {}, sequenceStop() {},
-  snapshotSave() {}, snapshotList() {}, snapshotLoad() {}, csvStart() {}, csvStop() {},
+  snapshotSave() {}, snapshotList() {}, snapshotLoad() {}, csvStart() {}, csvStop() {}, recomputeEstimate() {}, recomputeStart() {}, recomputeCancel() {}, recomputeView() {},
 };
 export const ActionsContext = createContext<Actions>(noop);
 export const useActions = () => useContext(ActionsContext);

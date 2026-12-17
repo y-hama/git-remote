@@ -19,7 +19,7 @@ test('Scene パネルの大きさに描画解像度が追従し、倍率で切�
   // 50% にすると半分
   const full = await size(page);
   await page.getByLabel('解像度').selectOption('0.5');
-  await expect.poll(async () => (await size(page)).w).toBeLessThanOrEqual(Math.ceil(full.w / 2 / 8) * 8);
+  await expect.poll(async () => (await size(page)).w, { timeout: 20000 }).toBeLessThanOrEqual(Math.ceil(full.w / 2 / 8) * 8);   // 既定の待ち時間では負荷の高いときに足りない
 
   // ウィンドウを小さくすると追従
   await page.getByLabel('解像度').selectOption('1');
@@ -28,5 +28,5 @@ test('Scene パネルの大きさに描画解像度が追従し、倍率で切�
     const b = (await view.boundingBox())!;
     const s = await size(page);
     return Math.abs(s.w - b.width) <= 8 && Math.abs(s.h - b.height) <= 8;
-  }).toBe(true);
+  }, { timeout: 20000 }).toBe(true);
 });

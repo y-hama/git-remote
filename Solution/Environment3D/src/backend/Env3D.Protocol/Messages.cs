@@ -55,6 +55,7 @@ public sealed record SessionWelcome(string ServerVersion, int ProtocolVersion, s
 [ProtocolMessage("sim.snapshotSave", Direction.ToServer)]
 [ProtocolMessage("sim.snapshotList", Direction.ToServer)]
 [ProtocolMessage("sim.csvStop", Direction.ToServer)]
+[ProtocolMessage("sim.recomputeCancel", Direction.ToServer)]
 public sealed record Empty;
 
 /// <summary>スナップショットを読み込む (一時停止になる、設計 06 §6.2)。Name は sim.snapshots の一覧のファイル名。</summary>
@@ -73,6 +74,33 @@ public sealed record SimCsvStart(int EverySteps = 1);
 /// <summary>CSV の記録の状態。</summary>
 [ProtocolMessage("sim.csv", Direction.ToClient)]
 public sealed record SimCsvStatus(bool Recording, string? Path, long Rows);
+
+/// <summary>精密再計算の所要時間の見込みを求める (設計 06 §6.3)。答えは sim.recompute。</summary>
+[ProtocolMessage("sim.recomputeEstimate", Direction.ToServer)]
+public sealed record SimRecomputeEstimate(int TimeFactor = 2, int SpaceFactor = 1);
+
+/// <summary>精密再計算を始める (一時停止中のみ)。時間刻みを 1/TimeFactor (2, 4, 8)、変形体の分割を SpaceFactor 倍 (1, 2)。Tolerance は位置の差の許容 (系の大きさとの比)。</summary>
+[ProtocolMessage("sim.recomputeStart", Direction.ToServer)]
+[ProtocolInput]
+public sealed record SimRecomputeStart(int TimeFactor = 2, int SpaceFactor = 1, double Tolerance = 1e-3);
+
+/// <summary>表示する状態を切り替える。Result = true で再計算の結果、false で元の状態。</summary>
+[ProtocolMessage("sim.recomputeView", Direction.ToServer)]
+public sealed record SimRecomputeView(bool Result);
+
+/// <summary>再計算の結果の要約。差は同じ物体どうしの最大。WorstName は位置の差が最大の物体。</summary>
+public sealed record RecomputeSummary(int TimeFactor, int SpaceFactor, double TargetTime, long Steps,
+    double MaxPositionDiff, double MaxVelocityDiff, double SystemSize, double RelativeDiff, double Tolerance, bool Warning,
+    string? WorstName, int Compared, double ElapsedSeconds);
+
+/// <summary>
+/// 精密再計算の状態。State: idle / estimate / running / done / cancelled / failed。
+/// EstimateSeconds は見込み (未計測なら null)。ViewingResult は結果の状態を表示中か。
+/// </summary>
+[ProtocolMessage("sim.recompute", Direction.ToClient)]
+public sealed record SimRecomputeStatus(string State, double Fraction = 0, double? ElapsedSeconds = null, double? RemainingSeconds = null,
+    double? EstimateSeconds = null, long TargetStep = 0, double TargetTime = 0, RecomputeSummary? Result = null, string? Error = null,
+    bool ViewingResult = false);
 
 [ProtocolMessage("sim.step", Direction.ToServer)]
 public sealed record SimStep(int Count = 1);

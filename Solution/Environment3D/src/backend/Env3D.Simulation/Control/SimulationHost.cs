@@ -55,6 +55,11 @@ public sealed class SimulationHost : IDisposable
     public int MonitorInterval { get; set; } = 10;
 
     public SimulationState? State => _state;
+
+    private double _stepSeconds;
+    private long _stepsTimed;
+    /// <summary>1 ステップの計算にかかった実時間の平均 (秒、物理のみ)。まだ測っていなければ null。精密再計算の所要時間の見込みに使う。</summary>
+    public double? AverageStepSeconds { get { lock (_gate) return _stepsTimed > 0 ? _stepSeconds / _stepsTimed : null; } }
     /// <summary>最後に読込/確定したシーン (変更しないこと)。</summary>
     public SceneDocument? CurrentScene => _initialScene;
     public StepIndex Step => _state?.Step ?? StepIndex.Zero;
@@ -321,7 +326,7 @@ public sealed class SimulationHost : IDisposable
             {
                 var c = _commands.Dequeue();
                 c.Apply(state, cctx);
-                if (c.AffectsPhysics) Recorder?.Record(state.Step, c);
+                if (c.AffectsPhysics) Recorder?.Record(state.Step, state.Time, c);
             }
 
             // 刻み: 基本刻みと各モジュールの安定条件の最小
@@ -331,6 +336,7 @@ public sealed class SimulationHost : IDisposable
             if (!(dt > 0) || double.IsInfinity(dt)) throw new SimulationFaultException($"時間刻みが不正です ({dt})");
 
             // 2. 各モジュールを実行順に
+            long t0 = Stopwatch.GetTimestamp();
             var ctx = _stepCtx!;
             ctx.Dt = dt; ctx.Step = state.Step; ctx.Time = state.Time;
             foreach (var m in _ordered)
@@ -338,6 +344,7 @@ public sealed class SimulationHost : IDisposable
 
             // 3. 受け渡し型の力の面を切り替え
             Accumulated.Swap();
+            _stepSeconds += Stopwatch.GetElapsedTime(t0).TotalSeconds; _stepsTimed++;
 
             state.Step = state.Step.Next;
             state.Time += dt;
