@@ -1,0 +1,13 @@
+{
+  "name": "env3d-e2e",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "typescript": "^7.0.2"
+  }
+}

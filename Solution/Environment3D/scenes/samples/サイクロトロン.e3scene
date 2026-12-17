@@ -1,0 +1,185 @@
+{
+  "formatVersion": 3,
+  "settings": {
+    "units": {
+      "kind": "SI",
+      "lengthScale": 1,
+      "timeScale": 1,
+      "massScale": 1
+    },
+    "baseDt": 1.3118894973717938e-09,
+    "gravity": [
+      0,
+      0,
+      0
+    ],
+    "seed": 1,
+    "targetFps": 60,
+    "noticeThreshold": 1e-06,
+    "warningThreshold": 0.001
+  },
+  "camera": {
+    "position": [
+      0,
+      0,
+      0.6
+    ],
+    "target": [
+      0,
+      0,
+      0
+    ],
+    "fovYDeg": 50
+  },
+  "render": {
+    "realtimeScale": 0.5,
+    "exposureEv": 9
+  },
+  "entities": [
+    {
+      "id": 103,
+      "name": "天球",
+      "parent": null,
+      "visible": true,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "Shape": {
+          "kind": "sphere",
+          "radius": 1000,
+          "interior": "surface",
+          "atInfinity": true
+        },
+        "Material": {
+          "baseColor": [
+            0,
+            0,
+            0
+          ],
+          "metallic": 1,
+          "sides": "both"
+        },
+        "Emission": {
+          "spectrum": "rgb",
+          "color": [
+            0.2,
+            0.25,
+            0.4
+          ],
+          "radiance": 1,
+          "pattern": "uniform",
+          "side": "back"
+        }
+      }
+    },
+    {
+      "id": 101,
+      "name": "磁場と加速電場",
+      "parent": null,
+      "visible": true,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "ElectromagneticField": {
+          "kind": "expression",
+          "ex": "0",
+          "ey": "2e6*cos(9.578833e+07*t)*exp(-(y/0.03)^2)",
+          "ez": "0",
+          "bx": "0",
+          "by": "0",
+          "bz": "1"
+        }
+      }
+    },
+    {
+      "id": 102,
+      "name": "陽子",
+      "parent": null,
+      "visible": true,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "ParticleSet": {
+          "species": "proton",
+          "count": 1,
+          "distribution": "point",
+          "velocity": [
+            0,
+            100000.0,
+            0
+          ],
+          "displayRadius": 0.004,
+          "interacting": false
+        },
+        "Material": {
+          "baseColor": [
+            1,
+            0.45,
+            0.3
+          ],
+          "roughness": 0.5
+        },
+        "Emission": {
+          "spectrum": "rgb",
+          "color": [
+            1,
+            0.45,
+            0.3
+          ],
+          "radiance": 30,
+          "pattern": "uniform",
+          "side": "front"
+        }
+      }
+    }
+  ],
+  "name": null
+}

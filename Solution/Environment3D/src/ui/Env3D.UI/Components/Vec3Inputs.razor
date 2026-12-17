@@ -1,0 +1,20 @@
+<span class="vec3">
+    @for (var i = 0; i < 3; i++)
+    {
+        var k = i;
+        <NumberInput Label="@($"{Label} {"XYZ"[k]}")" Value="Value[k]" Min="Min" Max="Max" OnCommit="v => Set(k, v)" />
+    }
+</span>
+@code {
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public double[] Value { get; set; } = [0, 0, 0];
+    [Parameter] public double? Min { get; set; }
+    [Parameter] public double? Max { get; set; }
+    [Parameter] public EventCallback<double[]> OnCommit { get; set; }
+    private Task Set(int i, double? v)
+    {
+        if (v is null) return Task.CompletedTask;
+        var next = (double[])Value.Clone(); next[i] = v.Value;
+        return OnCommit.InvokeAsync(next);
+    }
+}

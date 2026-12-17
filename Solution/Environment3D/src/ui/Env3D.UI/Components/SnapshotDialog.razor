@@ -1,0 +1,27 @@
+@inherits Env3D.UI.Services.Env3DComponentBase
+@using Env3D.UI.Services
+@using Env3D.Protocol
+<Modal Title="@T("snapshot.title")" OnClose="OnClose">
+    <div class="hint">@T("snapshot.hint")</div>
+    @if (list is { Files.Count: 0 }) { <div class="hint">@T("snapshot.none")</div> }
+    <ul class="file-list" data-testid="snapshot-list">
+        @if (list is not null)
+        {
+            @foreach (var f in list.Files)
+            {
+                var name = f;
+                <li><button disabled="@(!CanLoad)" @onclick="() => Load(name)">@f</button></li>
+            }
+        }
+    </ul>
+    @if (list is not null) { <code class="hint">@list.Folder</code> }
+    <div class="modal-buttons"><button @onclick="OnClose">@T("common.close")</button></div>
+</Modal>
+@code {
+    [Parameter] public EventCallback OnClose { get; set; }
+    protected override Change Watch => Change.Sim | Change.Status;
+    private SimSnapshots? list => Client.Snapshots;
+    private bool CanLoad => Client.Status?.Status is SimStatusKind.Paused or SimStatusKind.Ready;
+    protected override async Task OnInitializedAsync() { await base.OnInitializedAsync(); Client.SnapshotList(); }
+    private async Task Load(string n) { Client.SnapshotLoad(n); await OnClose.InvokeAsync(); }
+}

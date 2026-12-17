@@ -1,0 +1,38 @@
+@using Env3D.UI.Services
+<input class="num" inputmode="decimal" aria-label="@Label" @bind-value="Text" @bind-value:event="onchange" @bind-value:after="Commit"
+       placeholder="@(Optional ? I18n.T("inspector.auto") : null)" />
+@code {
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public double? Value { get; set; }
+    [Parameter] public bool Optional { get; set; }
+    [Parameter] public bool Integer { get; set; }
+    [Parameter] public double? Min { get; set; }
+    [Parameter] public double? Max { get; set; }
+    [Parameter] public EventCallback<double?> OnCommit { get; set; }
+
+    private string text = "";
+    private string Text { get => text; set => text = value; }
+    private double? lastValue = double.NaN;
+
+    protected override void OnParametersSet()
+    {
+        if (!Equals(lastValue, Value)) { lastValue = Value; text = Shown; }
+    }
+    private string Shown => Value is null ? "" : Format.N(Value.Value);
+
+    private async Task Commit()
+    {
+        var s = text.Trim();
+        if (s == "")
+        {
+            if (Optional) { if (Value is not null) await OnCommit.InvokeAsync(null); } else text = Shown;
+            return;
+        }
+        if (!double.TryParse(s, System.Globalization.NumberStyles.Float, Format.Inv, out var v) || !double.IsFinite(v)) { text = Shown; return; }
+        if (Integer) v = Math.Round(v);
+        if (Min is { } mn) v = Math.Max(mn, v);
+        if (Max is { } mx) v = Math.Min(mx, v);
+        text = Format.N(v);
+        if (v != Value) await OnCommit.InvokeAsync(v);
+    }
+}

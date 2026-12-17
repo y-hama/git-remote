@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>WinExe</OutputType><NoWarn>$(NoWarn);MSB3277</NoWarn><TargetFramework>net10.0-windows</TargetFramework><UseWindowsForms>true</UseWindowsForms><RootNamespace>Env3D.App.Windows</RootNamespace><ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode><AssemblyName>Environment3D</AssemblyName><AllowUnsafeBlocks>true</AllowUnsafeBlocks></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Env3D.Server/Env3D.Server.csproj" />
+    <ProjectReference Include="../Env3D.Physics.Deformable/Env3D.Physics.Deformable.csproj" />
+    <ProjectReference Include="../Env3D.Physics.Classical/Env3D.Physics.Classical.csproj" />
+    <ProjectReference Include="../Env3D.Physics.Electromagnetism/Env3D.Physics.Electromagnetism.csproj" />
+    <ProjectReference Include="../Env3D.Physics.Statistical/Env3D.Physics.Statistical.csproj" />
+    <ProjectReference Include="../Env3D.Physics.Fluid/Env3D.Physics.Fluid.csproj" />
+    <ProjectReference Include="../Env3D.Physics.Relativity/Env3D.Physics.Relativity.csproj" />
+    <ProjectReference Include="../Env3D.Physics.Fields/Env3D.Physics.Fields.csproj" />
+    <PackageReference Include="Microsoft.Web.WebView2" />
+  </ItemGroup>
+</Project>

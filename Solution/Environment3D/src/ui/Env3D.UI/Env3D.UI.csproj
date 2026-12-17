@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <!-- S12: 画面 (Blazor Server の Razor クラスライブラリ)。バックエンドには ILocalLink (Env3D.Protocol) 越しにつなぐ -->
+  <PropertyGroup>
+    <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>Env3D.UI</RootNamespace>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../backend/Env3D.Core/Env3D.Core.csproj" />
+    <ProjectReference Include="../../backend/Env3D.Protocol/Env3D.Protocol.csproj" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.CustomElements" Version="10.0.16" />
+    <EmbeddedResource Include="Services/ja.json" LogicalName="Env3D.UI.ja.json" />
+    <!-- 画面の静的ファイル (JS・CSS) は実行ファイルに埋め込み、/_content/Env3D.UI/ で配信する (WinForms ホストや publish でも配置を気にしないため) -->
+    <EmbeddedResource Include="wwwroot/**" LogicalName="wwwroot/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,179 @@
+@inherits Env3D.UI.Services.Env3DComponentBase
+@using Env3D.UI.Services
+@using Env3D.Protocol
+<div class="panel-body hierarchy" data-testid="panel-hierarchy" tabindex="0"
+     @onkeydown="KeyDown" @ondragover:preventDefault="true" @ondrop="DropRoot"
+     @oncontextmenu="e => OpenMenu(e.ClientX, e.ClientY, null)" @oncontextmenu:preventDefault="true"
+     @onclick="RootClick">
+    <div class="hierarchy-head">
+        <input type="search" placeholder="@T("hierarchy.search")" aria-label="@T("hierarchy.search")" value="@query" @oninput="e => query = e.Value?.ToString() ?? string.Empty" />
+        <button @onclick="OpenCreate" @onclick:stopPropagation="true" data-create>@T("hierarchy.create")</button>
+    </div>
+    @if (Client.Scene is null || Client.Scene.Entities.Count == 0)
+    {
+        <p class="muted">@T("hierarchy.empty")</p>
+    }
+    else
+    {
+        <ul class="tree">
+            @foreach (var n in roots) { @Row(n, 0) }
+        </ul>
+    }
+    @if (menu is { } m)
+    {
+        <div class="context-menu" role="menu" style="@($"left:{m.X}px;top:{m.Y}px")" @onclick:stopPropagation="true">
+            @foreach (var k in SceneOps.ShapeKinds)
+            {
+                var kind = k;
+                <button role="menuitem" @onclick="() => CreateShape(kind)">@T("hierarchy.createShape", ("shape", T("shape." + kind)))</button>
+            }
+            <hr />
+            @foreach (var k in SceneOps.LightKinds)
+            {
+                var kind = k;
+                <button role="menuitem" @onclick="() => CreateLight(kind)">@T("hierarchy.createShape", ("shape", T("enum.light." + kind)))</button>
+            }
+            <hr />
+            @foreach (var k in SceneOps.PresetKinds)
+            {
+                var kind = k;
+                <button role="menuitem" title="@T($"preset.{kind}.hint")" @onclick="() => CreatePreset(kind)">@T("hierarchy.createShape", ("shape", T("preset." + kind)))</button>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    protected override Change Watch => Change.Scene | Change.Selection;
+
+    private sealed record Node(EntityDoc E, List<Node> Children);
+    private sealed record Menu(double X, double Y, long? Parent);
+
+    private string query = "";
+    private readonly HashSet<long> collapsed = [];
+    private long? renaming;
+    private Menu? menu;
+    private long? dragId;
+    private List<Node> roots = [];
+    private HashSet<long>? visibleIds;
+    private string renameText = "";
+    private ElementReference renameRef;
+    private bool focusRename;
+
+    protected override void OnParametersSet() { }
+
+    protected override bool ShouldRender()
+    {
+        BuildTree();
+        return true;
+    }
+
+    private void BuildTree()
+    {
+        var ents = Client.Scene?.Entities ?? [];
+        var nodes = ents.ToDictionary(e => e.Id, e => new Node(e, []));
+        roots = [];
+        foreach (var e in ents)
+        {
+            var n = nodes[e.Id];
+            if (e.Parent is { } p && nodes.TryGetValue(p, out var pn)) pn.Children.Add(n); else roots.Add(n);
+        }
+        var q = query.Trim().ToLowerInvariant();
+        if (q == "") { visibleIds = null; return; }
+        var byId = ents.ToDictionary(e => e.Id);
+        var set = new HashSet<long>();
+        foreach (var e in ents)
+        {
+            if (!e.Name.ToLowerInvariant().Contains(q)) continue;
+            EntityDoc? cur = e;
+            while (cur is not null && set.Add(cur.Id))
+                cur = cur.Parent is { } pp && byId.TryGetValue(pp, out var x) ? x : null;
+        }
+        visibleIds = set;
+    }
+
+    private RenderFragment Row(Node n, int depth) => @<text>
+        @if (visibleIds is null || visibleIds.Contains(n.E.Id))
+        {
+            var id = n.E.Id;
+            var open = !collapsed.Contains(id) || visibleIds is not null;
+            var selected = Client.Selection.Contains(id);
+            <li @key="id">
+                <div class="@($"tree-row{(selected ? " selected" : "")}{(n.E.Visible ? "" : " hidden-entity")}")" style="@($"padding-left:{4 + depth * 14}px")"
+                     data-testid="@($"entity-{id}")" draggable="true"
+                     @ondragstart="() => dragId = id" @ondragover:preventDefault="true"
+                     @ondrop="() => DropOn(id)" @ondrop:stopPropagation="true" @ondrop:preventDefault="true"
+                     @onclick="e => Click(e, id)" @ondblclick="() => StartRename(n.E)"
+                     @oncontextmenu="e => OpenMenu(e.ClientX, e.ClientY, id)" @oncontextmenu:preventDefault="true" @oncontextmenu:stopPropagation="true">
+                    <button class="twisty" aria-label="@(open ? T("hierarchy.collapse") : T("hierarchy.expand"))"
+                            style="@(n.Children.Count > 0 ? "visibility:visible" : "visibility:hidden")"
+                            @onclick="() => Toggle(id)" @onclick:stopPropagation="true">@(open ? "▾" : "▸")</button>
+                    @if (renaming == id)
+                    {
+                        <input class="rename" @ref="renameRef" aria-label="@T("hierarchy.rename")" value="@renameText"
+                               @oninput="e => renameText = e.Value?.ToString() ?? string.Empty" @onclick:stopPropagation="true"
+                               @onblur="() => FinishRename(id, n.E.Name, true)"
+                               @onkeydown="e => RenameKey(e, id, n.E.Name)" @onkeydown:stopPropagation="true" />
+                    }
+                    else
+                    {
+                        <span class="tree-name">@(string.IsNullOrEmpty(n.E.Name) ? T("hierarchy.unnamed", ("id", id)) : n.E.Name)</span>
+                    }
+                    <button class="eye" title="@(n.E.Visible ? T("hierarchy.hide") : T("hierarchy.show"))" aria-label="@(n.E.Visible ? T("hierarchy.hide") : T("hierarchy.show"))"
+                            @onclick="() => ToggleVisible(n.E)" @onclick:stopPropagation="true">@(n.E.Visible ? "👁" : "—")</button>
+                </div>
+                @if (open && n.Children.Count > 0)
+                {
+                    <ul>@foreach (var c in n.Children) { @Row(c, depth + 1) }</ul>
+                }
+            </li>
+        }
+    </text>;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focusRename && renaming is not null) { focusRename = false; try { await renameRef.FocusAsync(); } catch { } }
+    }
+
+    private void Click(MouseEventArgs e, long id)
+    {
+        if (e.CtrlKey || e.MetaKey) Client.ApplyPick(id, true); else Client.Select([id]);
+    }
+
+    private void Toggle(long id) { if (!collapsed.Add(id)) collapsed.Remove(id); }
+    private Task ToggleVisible(EntityDoc e) => Client.EditAsync([new SceneEditOp("setVisible", e.Id, Visible: !e.Visible)]);
+    private void StartRename(EntityDoc e) { renaming = e.Id; renameText = e.Name; focusRename = true; }
+    private void KeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "F2" && Client.Selection.Count > 0 && Client.Scene?.Entities.FirstOrDefault(x => x.Id == Client.Selection[^1]) is { } en) StartRename(en);
+    }
+    private async Task RenameKey(KeyboardEventArgs e, long id, string orig)
+    {
+        if (e.Key == "Enter") await FinishRename(id, orig, true);
+        else if (e.Key == "Escape") await FinishRename(id, orig, false);
+    }
+    private async Task FinishRename(long id, string orig, bool commit)
+    {
+        if (renaming != id) return;
+        renaming = null;
+        if (commit && renameText != orig) await Client.EditAsync([new SceneEditOp("rename", id, Name: renameText)]);
+    }
+
+    private async Task DropOn(long target)
+    {
+        var src = dragId; dragId = null;
+        if (src is { } s && s != target) await Client.EditAsync([new SceneEditOp("reparent", s, Parent: target)], T("hierarchy.reparent"));
+    }
+    private async Task DropRoot()
+    {
+        var src = dragId; dragId = null;
+        if (src is { } s) await Client.EditAsync([new SceneEditOp("reparent", s, Parent: null)], T("hierarchy.reparent"));
+    }
+    private void RootClick() { menu = null; }
+    private void OpenMenu(double x, double y, long? parent) => menu = new Menu(x, y, parent);
+    private void OpenCreate() => menu = new Menu(0, 0, null);
+
+    private async Task CreateShape(string k) { var p = menu?.Parent; menu = null; await SceneOps.CreateShape(Client, k, T("shape." + k), p); }
+    private async Task CreateLight(string k) { var p = menu?.Parent; menu = null; await SceneOps.CreateLight(Client, k, T("enum.light." + k), p); }
+    private async Task CreatePreset(string k) { var p = menu?.Parent; menu = null; await SceneOps.CreatePreset(Client, k, T("preset." + k), p); }
+}
