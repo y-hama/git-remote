@@ -50,21 +50,25 @@
 ### 3.1 プロセス構成
 ```
 ┌──────────────────────── Env3D.App.Windows.exe (1 プロセス) ────────────────────────┐
-│  WinForms ウィンドウ ── WebView2 (フロントエンド: React)                             │
+│  WinForms ウィンドウ ── WebView2 (フロントエンド: Blazor Server の画面)              │
 │        │  ▲ 共有メモリ (CoreWebView2SharedBuffer) で画像                              │
 │        │  │                                                                         │
-│  Env3D.Server (Kestrel, 127.0.0.1:任意ポート) ── WebSocket (操作・状態 JSON)          │
+│  Env3D.Host.Web / Env3D.Server (Kestrel, 127.0.0.1:任意ポート)                       │
+│        │  Blazor の回線 (SignalR) と /ws/frames (画像の転送路)                          │
+│  Env3D.UI (Razor) ── 直接呼び出し ── Env3D.App (アプリ層)                             │
 │        │                                                                            │
 │  Env3D.Simulation (シミュレーション制御) ── Env3D.Physics.* (物理モジュール)           │
 │  Env3D.Rendering (レイトレーサ)          ── Env3D.Compute (ILGPU: CUDA / CPU)        │
 └────────────────────────────────────────────────────────────────────────────────────┘
 ```
 - 共有メモリを作れるのは WebView2 を表示するプロセスなので、バックエンドは**ホストと同じプロセス**に置く (feasibility §3)。
-- 操作・状態は同一プロセス内でも WebSocket を使う (要件 §2 通信)。これによりフロントはホストに依存せず、ブラウザ単体でも動く。
+- UI は同じプロセスの Blazor Server として動き、バックエンドをアプリ層 (`Env3D.App`) の型付きの窓口で直接呼ぶ (要件 §2 通信、v2.3。設計 S12)。画面はブラウザからも開けるので、フロントはホストに依存せず、ブラウザ単体でも動く。
+- 画像は専用の WebSocket (`/ws/frames`) か共有メモリで送る。Blazor の回線とは独立させ、60fps を守る。
+- S12-T10 の切替までは、React 版と JSON の `/ws` が現行として動く (並行運用)。
 
 開発・テスト用 (Linux / ブラウザ):
 ```
-Env3D.Host.Headless (コンソール) ── WebSocket (操作・状態 + 画像バイナリ) ── ブラウザ (Chromium / Vite 開発サーバ)
+Env3D.Host.Headless (コンソール) ── Blazor の回線 + /ws/frames (画像バイナリ) ── ブラウザ (Chromium)
 ```
 
 ### 3.2 スレッドと処理の流れ
@@ -111,7 +115,10 @@ Solution/Environment3D/
       Env3D.Physics.Relativity/   S10
       Env3D.Physics.Fields/       S11
       Env3D.Rendering/            レイトレーサ、カメラ、材質、BVH、高解像度出力、画像書き出し
-      Env3D.Protocol/             通信メッセージの型 (DTO)。フロント用の TypeScript 型もここから生成
+      Env3D.Protocol/             通信メッセージの型 (DTO)・フレームヘッダ。S12-T10 まで TypeScript 型もここから生成 (切替後は生成を廃止)
+      Env3D.App/                  アプリ層 (S12): UI から見たバックエンドの型付きの窓口とイベント
+      Env3D.UI/                   Razor クラスライブラリ (S12): 画面のパネル・ダイアログ・状態サービス・オーバーレイ
+      Env3D.Host.Web/             Blazor Server の配信と /ws/frames (S12)
       Env3D.Server/               WebSocket サーバ、セッション、フレーム転送路
       Env3D.App.Windows/          WinForms + WebView2 ホスト (net10.0-windows)
       Env3D.Host.Headless/        コンソールホスト (Linux・テスト用)
@@ -121,11 +128,13 @@ Solution/Environment3D/
         Env3D.Integration.Tests/  サーバ + ヘッドレスの結合テスト
       bench/
         Env3D.Bench/              実機計測ツール (NFR-07) と性能計測
-    frontend/
+    frontend/                     React 版 (現行。S12-T10 で削除)
       package.json, vite.config.ts, tsconfig.json
       src/                        React アプリ
       tests/unit/                 Vitest
-      tests/e2e/                  Playwright
+      tests/e2e/                  Playwright (切替後は Blazor 版のシナリオとして継続)
+    ui/                           Blazor 版 (S12。新規)
+      wwwroot/js/                 画像の転送 (ImageLayer)・入力の取りまとめ (素の ES モジュール)
   dist/                           配布物の出力先 (git 管理外)
 ```
 
@@ -140,12 +149,12 @@ Solution/Environment3D/
 | 画像書き出し | StbImageWriteSharp (PNG) | 依存が小さく、ライセンスが緩い |
 | テスト (バックエンド) | xUnit、FluentAssertions は使わない (標準の Assert のみ) | 依存を減らす |
 | 性能計測 | BenchmarkDotNet + 独自計測 (GPU 時間) | |
-| フロント | TypeScript + React + Vite | 要件確定事項 |
-| ドッキング UI | dockview | Unity 風の分割・タブ・ドラッグ配置ができる |
-| 状態管理 | zustand | 小さく、テストしやすい |
-| 3D オーバーレイ | three.js (グリッド補助線・ギズモ・選択枠のみ) | 本描画はバックエンド。操作の即応性のためギズモはフロントで描く |
-| グラフ | uPlot | 大量の時系列を高速に描ける |
-| フロントのテスト | Vitest (単体)、Playwright (画面操作) | 要件 §6.1 |
+| フロント | **Blazor Server (C# / Razor)** (v2.3 で TypeScript + React + Vite から変更。切替までは React 版) | 要件確定事項。UI とバックエンドを同じプロセスで直接つなぐ (設計 S12) |
+| ドッキング UI | S12-T01 で決定 (dockview-core を JS のまま使うか、Razor で自作) | Unity 風の分割・タブ・ドラッグ配置 |
+| 状態管理 | C# の状態サービス (イベント通知) | zustand の置き換え |
+| オーバーレイ | C# で投影し SVG (または Canvas 2D) で描く (グリッド補助線・ギズモ・選択枠のみ) | three.js の廃止。計算は `Env3D.Core` の数学型を使い、サーバのピックと共有 |
+| グラフ | S12-T01 で決定 (uPlot 継続の見込み) | 大量の時系列を高速に描ける |
+| フロントのテスト | xUnit (ロジック)、bUnit (部品)、Playwright (画面操作) | 要件 §6.1。切替までは Vitest も使う |
 
 ## 6. 横断方針
 
@@ -190,7 +199,7 @@ Solution/Environment3D/
 
 ### 6.6 命名・コード規約
 - C#: .NET の標準規約。`nullable` 有効、警告はエラー扱い。名前空間はプロジェクト名と一致。
-- TypeScript: `strict`、ESLint + Prettier。
+- JavaScript (画像の転送・入力の取りまとめのみ): ES モジュール、型は JSDoc、ESLint + Prettier。TypeScript は S12-T10 の切替まで (React 版)。
 - コメント・ドキュメントは日本語。識別子は英語。
 - 1 ファイル 1 型を基本とする。
 

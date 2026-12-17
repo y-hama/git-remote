@@ -18,7 +18,7 @@
 | 2-2 | フロントの画面ファイルもバックエンドのサーバ (Kestrel) から `http://127.0.0.1:ポート/` で配信する | 画面と WebSocket を同じ配信元にして、ブラウザの安全上の制限 (https 画面から ws への接続の制限など) を避ける。ブラウザでの開発・テストと同じ構成になる | 02 §2 |
 | 2-3 | 開発・テスト用にヘッドレスホスト (コンソール) を用意し、画像も WebSocket で送れるようにする | GPU・Windows のない開発環境でもテストを自動で回すため | 00 §3.1, 01 §9.3 |
 | 2-4 | 形状・交差判定・BVH は描画と物理で共用する部品 (`Env3D.Geometry`) にまとめる | 選択 (ピック)・接触判定・放射の計算が同じ光線の問い合わせを使うため | 00 §4 |
-| 2-5 | 外部ライブラリ: ILGPU, WebView2 SDK, xUnit, BenchmarkDotNet, StbImageWriteSharp (C#)、React, Vite, dockview, zustand, three.js, uPlot, Vitest, Playwright (フロント) | いずれも配布に問題の少ないライセンス (MIT・Apache 2.0・BSD 系・NCSA など)。正式な確認は S01-T01 で各ライセンスを記録する | 00 §5 |
+| 2-5 | 外部ライブラリ: ILGPU, WebView2 SDK, xUnit, BenchmarkDotNet, StbImageWriteSharp (C#)、React, Vite, dockview, zustand, three.js, uPlot, Vitest, Playwright (フロント) (v2.3 で React 系は Blazor へ置換予定。設計 S12) | いずれも配布に問題の少ないライセンス (MIT・Apache 2.0・BSD 系・NCSA など)。正式な確認は S01-T01 で各ライセンスを記録する | 00 §5 |
 | 2-6 | 配布は自己完結型の .NET (実行環境ごと同梱) | 「フォルダをコピーすれば動く」を満たすため。配布フォルダは数百 MB になる見込み | 01 §11, 02 §10 |
 
 ### 2.2 シミュレーションの仕組み

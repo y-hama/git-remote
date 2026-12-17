@@ -265,6 +265,8 @@ public sealed record ApproximationDescriptor(
 ## 9. 通信 (Env3D.Protocol / Env3D.Server)
 
 ### 9.1 WebSocket のメッセージ
+> **S12 (要件 v2.3) による変更**: UI とバックエンドの接ぎ目は、`Env3D.App` の型付きの窓口とイベントを正本とする (設計 S12 §5)。以下の JSON メッセージは、(a) 切替 (S12-T10) までの React 版、(b) 切替後の外部・テスト用の互換層として残る (UI 用の部分は T10 で整理)。画像の転送路 (§9.3) は専用の `/ws/frames` で維持する。
+
 - 接続先: `ws://127.0.0.1:{port}/ws`。ポートは起動時に空きを選ぶ (ヘッドレスホストの既定は 5170)。フロントの静的ファイルも同じ Kestrel が配信するので、フロントは自分の配信元 (`location.host`) に接続すればよい (Vite 開発サーバ使用時は Vite の転送設定で同じ形にする)。
 - メッセージは JSON テキスト。共通の封筒:
 ```json
@@ -285,7 +287,7 @@ public sealed record ApproximationDescriptor(
 | 前→後 | `cmd.*` | 物理操作コマンド (§5.2)。モジュール固有 |
 | 後→前 | `ack` / `error` | 要求 `id` への応答 |
 
-- メッセージの型は C# の record (Env3D.Protocol) を正本とし、TypeScript の型はビルド時に生成する (S01-T07)。生成は小さなコンソールツール `Env3D.Protocol.TsGen` (リフレクションで record を読み、`frontend/src/net/protocol.gen.ts` を出力) で行い、外部ツールに依存しない。
+- メッセージの型は C# の record (Env3D.Protocol) を正本とし、TypeScript の型はビルド時に生成する (S01-T07。S12-T10 で生成を廃止)。生成は小さなコンソールツール `Env3D.Protocol.TsGen` (リフレクションで record を読み、`frontend/src/net/protocol.gen.ts` を出力) で行い、外部ツールに依存しない。
 
 ### 9.2 シーンの JSON 形式
 ```json
@@ -323,7 +325,7 @@ public interface IFrameSink
 | 単体 (バックエンド) | `tests/Env3D.*.Tests` | 数学型、単位換算、JSON 入出力、制御の状態遷移、決定的集計、DF64 精度 | Linux / Windows |
 | 検証 (正しさ) | `tests/Env3D.Validation.Tests` | 各工程の「検証項目」。`[Trait("Stage","S06")]` で工程別に実行 | Linux (CPU) / Windows (CUDA で再実行) |
 | 結合 | `tests/Env3D.Integration.Tests` | ヘッドレスホスト + WebSocket クライアント | Linux / Windows |
-| 単体 (フロント) | `frontend/tests/unit` | Vitest | Linux / Windows |
+| 単体 (フロント) | `frontend/tests/unit` | Vitest (S12-T10 まで)。切替後は xUnit (`Env3D.UI.Tests`) と bUnit | Linux / Windows |
 | 画面操作 | `frontend/tests/e2e` | Playwright + Chromium + ヘッドレスホスト | Linux / Windows |
 | 実機計測 | `bench/Env3D.Bench` | NFR-07 ほか | Windows (RTX 4070 SUPER) |
 

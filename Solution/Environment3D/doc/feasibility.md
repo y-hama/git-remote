@@ -67,7 +67,7 @@ v1.3 で「厳密性 = 物理法則に対して正しいこと」と定義し、
 | ILGPU での倍精度 | ○ | CUDA では double がそのまま使える。OpenCL は機器が `cl_khr_fp64` に対応している場合のみ ([Intel コミュニティ](https://community.intel.com/t5/GPU-Compute-Software/Double-precision-floating-point-on-Iris-Xe-MAX/m-p/1397771))。本件は CUDA を使うので問題なし |
 | ILGPU での double-float | △ | double-float は「足し算の丸め誤差を別の変数で拾う」計算で、コンパイラが式を組み替えたり積和演算 (FMA) にまとめたりすると精度が落ちる ([NVIDIA フォーラム](https://forums.developer.nvidia.com/t/fma-precision-issue/19858.md)、[Numba fast math](https://numba.readthedocs.io/en/0.54.0/cuda/fastmath.html))。ILGPU が高速演算モードで何を変えるかは今回の調査で確認できなかった。**段階 1 でテストして確認する** |
 | ILGPU からハードウェアのレイトレース機能 (RT コア) を使う | × | ILGPU は汎用計算 (CUDA の計算カーネル) のみで、RT コア (OptiX / DirectX Raytracing) は使えない。またRT コアは単精度専用。**レイトレースはすべてソフトウェア (計算カーネル) で行う前提になる** |
-| フロント: TypeScript + React を WebView2 で表示 (Q-04) | ○ | 一般的な構成。Unity のようなドッキング型の画面も Web 用の部品で作れる |
+| フロント: TypeScript + React を WebView2 で表示 (Q-04) | ○ | 一般的な構成。Unity のようなドッキング型の画面も Web 用の部品で作れる。**v2.3 で Blazor Server (C# / Razor) に変更** (設計 S12)。WebView2 で表示する点と共有メモリの経路は変わらない |
 | 画像転送: 共有メモリ (Q-06) | ○ | WebView2 に共有メモリを JavaScript の ArrayBuffer として渡す公式の仕組みがある (`CreateSharedBuffer` / `PostSharedBufferToScript`、2GB 未満) ([Microsoft Learn](https://learn.microsoft.com/en-us/dotnet/api/microsoft.web.webview2.core.corewebview2.postsharedbuffertoscript)、[CoreWebView2SharedBuffer](https://learn.microsoft.com/en-us/dotnet/api/microsoft.web.webview2.core.corewebview2sharedbuffer))。FullHD の画像 (約 8MB) を 60fps で送っても約 0.5GB/s で余裕がある |
 | 画像転送の構成上の注意 | △ | 共有メモリを作れるのは **WebView2 を表示しているアプリ (ホスト)** 側。バックエンドを別プロセスにする場合はホスト経由で 1 回余分にコピーが入る。推奨: **C# のホストアプリ (WebView2 を表示) とバックエンドを同じプロセスに置く**か、別プロセス間は名前付き共有メモリでホストに渡す |
 | GPU → CPU の画像コピー | ○ | FullHD で 8MB。PCIe 4.0 で 1ms 未満 |

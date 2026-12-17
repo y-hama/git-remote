@@ -18,7 +18,7 @@
 | S09 | 流体力学 | `design/09_fluid.md` | 未着手 | 9 |
 | S10 | 一般相対性理論 | `design/10_relativity.md` | 未着手 | 12 |
 | S11 | 場の理論 | `design/11_fields.md` | 未着手 | 9 |
-| S12 | フロントの Blazor 化 | `design/12_blazor_migration.md` | 提案中 (T00 確認待ち) | 12 |
+| S12 | フロントの Blazor 化 | `design/12_blazor_migration.md` | 進行中 | 12 |
 
 ## S01 基盤
 | ID | タスク | 状態 | 確認 | 完了日 | 記録 |
@@ -169,7 +169,7 @@
 ## S12 フロントの Blazor 化 (別ブランチで進行。S08 とは独立)
 | ID | タスク | 状態 | 確認 | 完了日 | 記録 |
 |---|---|---|---|---|---|
-| S12-T00 | 要件・設計の改訂案 | 確認待ち | 要 | | `design/12_blazor_migration.md` v0.2 (Blazor Server + アプリ層)。承認後に要件 v2.2 と設計書へ反映 |
+| S12-T00 | 要件・設計の改訂案 | 完了 | 要 | 2026-12-17 | ユーザー承認。要件 v2.3 と 00/01/02 設計・licenses 等へ反映 (`design/12_blazor_migration.md` v0.3) |
 | S12-T01 | スパイク (Blazor Server + Playwright、画像経路、入力、ドッキング、実機確認手順) | 未着手 | 要 | | |
 | S12-T02 | アプリ層 `Env3D.App` (Env3DServer の処理の移行。動作は変えない) | 未着手 | | | |
 | S12-T03 | UI 基盤 (`Env3D.UI`、`Env3D.Host.Web`、状態、i18n、画像の JS 橋) | 未着手 | | | |
