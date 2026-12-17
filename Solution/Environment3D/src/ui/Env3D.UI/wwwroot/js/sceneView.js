@@ -47,7 +47,7 @@ void main(){ o_color = texture(u_tex, v_uv); }`;
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     }
     submit(frame) {
-      if (this.pending) this.pending.release && this.pending.release();
+      if (this.pending) { this.pending.release && this.pending.release(); if (this.pending.ack && this.onDropped) this.onDropped(); }
       this.pending = frame;
       if (!this.raf) this.raf = requestAnimationFrame(() => this.draw());
     }
@@ -164,6 +164,7 @@ void main(){ o_color = texture(u_tex, v_uv); }`;
   }
 
   // ---------- Scene ビュー本体 ----------
+  S.hasBridge = () => !!(window.chrome && window.chrome.webview && window.chrome.webview.addEventListener);
   S.sceneInit = function (root, canvas, dotnet, mode) {
     const st = { root, canvas, dotnet, mode: mode || '1', auto: new AutoScale(), cam: null, camMode: null, lastX: 0, lastY: 0, keys: new Set(),
       dirty: false, raf: 0, lastT: 0, physicsMs: 0, sentRes: '', resTimer: null, cssW: 0, cssH: 0, offs: [], disposed: false };
@@ -181,6 +182,7 @@ void main(){ o_color = texture(u_tex, v_uv); }`;
       lastUpdate = now; shownAtLast = layer.shown;
       dotnet.invokeMethodAsync('OnFrameStats', f.header.sequence, f.header.width, f.header.height, f.header.renderMs, fps, layer.latencyMs, layer.center);
     };
+    if (layer) layer.onDropped = () => st.frames.ack();
     if (layer) layer.onShown = (f) => {
       latest = f;
       if (f.ack) st.frames.ack();

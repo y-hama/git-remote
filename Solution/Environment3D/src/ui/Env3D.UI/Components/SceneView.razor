@@ -67,7 +67,7 @@
     private CameraMessage? appliedServerCam;
     private string appliedMode = "";
     private double appliedPhysics = -1;
-    private bool HasBridge => false;
+    private bool HasBridge { get; set; }
 
     private static string Lower(string s) => char.ToLowerInvariant(s[0]) + s[1..];
     private static string FormatValue(double v)
@@ -98,6 +98,8 @@
             inited = true;
             await JS.InvokeVoidAsync("env3dShell.sceneInit", root, canvas, self, Client.ResolutionMode);
             appliedMode = Client.ResolutionMode;
+            HasBridge = await JS.InvokeAsync<bool>("env3dShell.hasBridge");
+            if (HasBridge) StateHasChanged();
         }
         if (!inited) return;
         if (Client.ServerCamera is { } sc && !ReferenceEquals(sc, appliedServerCam))

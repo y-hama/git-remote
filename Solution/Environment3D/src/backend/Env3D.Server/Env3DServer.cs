@@ -26,8 +26,6 @@ public sealed class ServerOptions
 {
     /// <summary>待ち受けポート。0 なら空きポートを選ぶ。</summary>
     public int Port { get; set; } = 5170;
-    /// <summary>フロントの静的ファイルの場所 (null なら配信しない)。</summary>
-    public string? WebRoot { get; set; }
     public string ServerVersion { get; set; } = "0.1.0";
     /// <summary>高解像度出力の置き場 (null なら 書類/Environment3D/exports)。</summary>
     public string? ExportsRoot { get; set; }
@@ -103,15 +101,14 @@ public sealed class Env3DServer : IAsyncDisposable, ILocalLinkFactory
         }
         _options.ConfigureBuilder?.Invoke(builder);
         builder.Logging.ClearProviders();
+        if (Environment.GetEnvironmentVariable("ENV3D_LOG") is { Length: > 0 } lv)   // 調査用: 画面 (Blazor) の回線のログを標準エラーへ
+        {
+            builder.Logging.AddConsole();
+            builder.Logging.SetMinimumLevel(Enum.Parse<LogLevel>(lv));
+        }
         builder.WebHost.ConfigureKestrel(k => k.Listen(IPAddress.Loopback, _options.Port));
         var app = builder.Build();
         app.UseWebSockets();
-        if (_options.WebRoot is { } root && Directory.Exists(root))
-        {
-            var files = new PhysicalFileProvider(Path.GetFullPath(root));
-            app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = files });
-            app.UseStaticFiles(new StaticFileOptions { FileProvider = files });
-        }
         app.Map("/ws", async ctx =>
         {
             if (!ctx.WebSockets.IsWebSocketRequest) { ctx.Response.StatusCode = 400; return; }

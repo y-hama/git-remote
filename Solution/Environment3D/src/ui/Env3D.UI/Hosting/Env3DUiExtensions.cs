@@ -75,13 +75,13 @@ public static class Env3DUiExtensions
                 <e3d-shell></e3d-shell>
                 <div class="dock" id="dock"></div>
               </div>
-              <script type="module" src="_content/Env3D.UI/vendor/blazor-custom-elements.js"></script>
-              <script src="_framework/blazor.server.js"></script>
+              <script src="_content/Env3D.UI/vendor/blazor-custom-elements.js"></script>
               <script src="_content/Env3D.UI/vendor/uPlot.iife.min.js"></script>
               <script src="_content/Env3D.UI/vendor/dockview-core.min.js"></script>
               <script src="_content/Env3D.UI/js/sceneView.js"></script>
               <script src="_content/Env3D.UI/js/shell.js"></script>
               <script>env3dShell.start({{json}});</script>
+              <script src="_framework/blazor.server.js"></script>
             </body>
             </html>
             """;

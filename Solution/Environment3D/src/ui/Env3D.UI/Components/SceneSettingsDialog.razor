@@ -6,17 +6,17 @@
 <Modal Title="@T("settings.title")" OnClose="OnClose">
     <div class="export-form">
         <label>@T("settings.baseDt")
-            <input aria-label="@T("settings.baseDt")" type="number" value="@Format.N(baseDt)" @onchange="e => baseDt = Num(e, baseDt)" />
+            <input aria-label="@T("settings.baseDt")" type="number" value="@Format.N(baseDt)" @oninput="e => baseDt = Num(e, baseDt)" />
         </label>
         <label>@T("settings.gravity")
             @for (var i = 0; i < 3; i++)
             {
                 var k = i;
-                <input aria-label="@($"{T("settings.gravity")} {"xyz"[k]}")" type="number" class="vec" value="@Format.N(gravity[k])" @onchange="e => gravity[k] = Num(e, gravity[k])" />
+                <input aria-label="@($"{T("settings.gravity")} {"xyz"[k]}")" type="number" class="vec" value="@Format.N(gravity[k])" @oninput="e => gravity[k] = Num(e, gravity[k])" />
             }
         </label>
         <label>@T("settings.uniformGravityRadius")
-            <input aria-label="@T("settings.uniformGravityRadius")" type="number" value="@Format.N(ugr)" @onchange="e => ugr = Num(e, ugr)" />
+            <input aria-label="@T("settings.uniformGravityRadius")" type="number" value="@Format.N(ugr)" @oninput="e => ugr = Num(e, ugr)" />
         </label>
         <label><input type="checkbox" aria-label="@T("settings.mutualGravity")" checked="@mutual" @onchange="e => mutual = (bool)e.Value!" /> @T("settings.mutualGravity")</label>
         <label>@T("settings.route")
@@ -35,7 +35,7 @@
                 var k = key;
                 var label = T("constants." + k);
                 <label>@label
-                    <input aria-label="@label" type="number" value="@Format.N(constants[k])" @onchange="e => constants[k] = Num(e, constants[k])" />
+                    <input aria-label="@label" type="number" value="@Format.N(constants[k])" @oninput="e => constants[k] = Num(e, constants[k])" />
                     @if (constants[k] != Defaults[k]) { <span class="hint"> (@T("settings.changed"))</span> }
                 </label>
             }

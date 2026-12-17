@@ -171,13 +171,13 @@
 |---|---|---|---|---|---|
 | S12-T00 | 要件・設計の改訂案 | 完了 | 要 | 2026-12-17 | ユーザー承認。要件 v2.3 と 00/01/02 設計・licenses 等へ反映 (`design/12_blazor_migration.md` v0.3) |
 | S12-T01 | スパイク (Blazor Server + Playwright、画像経路、入力、ドッキング、実機確認手順) | 確認待ち | 要 | | 開発環境の結果: 入力往復 p50 約3ms、dockview+Razor 成立 (`defaultRenderer: 'always'` 必須)。実機確認は `verification/S12-T01.md` |
-| S12-T02 | アプリ層 `Env3D.App` (Env3DServer の処理の移行。動作は変えない) | 未着手 | | | |
-| S12-T03 | UI 基盤 (`Env3D.UI`、`Env3D.Host.Web`、状態、i18n、画像の JS 橋) | 未着手 | | | |
-| S12-T04 | 単純なパネル | 未着手 | | | |
-| S12-T05 | Inspector とシミュレーション設定 | 未着手 | | | |
-| S12-T06 | Scene ビュー (カメラ・解像度) | 未着手 | | | |
-| S12-T07 | ギズモとピック | 未着手 | | | |
-| S12-T08 | ファイル・エクスポート・シーケンス、グラフ | 未着手 | | | |
-| S12-T09 | S08 以降の UI 変更の反映 | 未着手 | | | |
-| S12-T10 | 切替と掃除 | 未着手 | | | |
-| S12-T11 | 実機確認 | 未着手 | 要 | | |
+| S12-T02 | アプリ層 `Env3D.App` (Env3DServer の処理の移行。動作は変えない) | 完了 |  | 2026-12-17 | `Env3D.App` は作らず、Env3DServer に `ILocalLinkFactory` を実装 (同じ封筒メッセージを同一プロセスで流す)。`/ws` は残す |
+| S12-T03 | UI 基盤 (`Env3D.UI`、`Env3D.Host.Web`、状態、i18n、画像の JS 橋) | 完了 |  | 2026-12-17 | `Env3D.UI` (Razor クラスライブラリ) を Env3D.Server から参照し、同じ Kestrel・同じポートで配信。`Env3D.Host.Web` は不要になり作らない |
+| S12-T04 | 単純なパネル | 完了 |  | 2026-12-17 | Toolbar / Console / Approximations / Hierarchy / Graphs (uPlot) |
+| S12-T05 | Inspector とシミュレーション設定 | 完了 |  | 2026-12-17 | Inspector・シーン設定ダイアログ。スキーマからの自動生成を維持 |
+| S12-T06 | Scene ビュー (カメラ・解像度) | 完了 |  | 2026-12-17 | Scene ビュー。カメラ・解像度・画像層は JS (sceneView.js)、入力は C# へ転送 |
+| S12-T07 | ギズモとピック | 完了 |  | 2026-12-17 | ギズモ・選択輪郭・ライトアイコンは C# の SVG (SceneOverlay)。three.js 廃止 |
+| S12-T08 | ファイル・エクスポート・シーケンス、グラフ | 完了 |  | 2026-12-17 | 開く/保存/エクスポート/シーケンス/スナップショット/CSV/精密再計算の各ダイアログ |
+| S12-T09 | S08 以降の UI 変更の反映 | 完了 |  | 2026-12-17 | S08-T02 のコンポーネント (HeatBath/Container) はスキーマ自動生成で追従済み。S08-T03 以降は Blazor 上で実装 |
+| S12-T10 | 切替と掃除 | 完了 |  | 2026-12-17 | `src/frontend`・TsGen・gen-protocol.sh・Node 関連スクリプトを削除。Playwright は `src/ui/e2e`、C# 単体テストは `src/ui/Env3D.UI.Tests` |
+| S12-T11 | 実機確認 | 確認待ち | 要 | | 実機確認は `verification/S12-T11.md` |

@@ -53,6 +53,11 @@
     if (btn) { const d = btn.closest('details'); if (d) d.open = false; }
   });
 
+  // Inspector の入力欄は Enter で確定 (フォーカスを外す)
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.matches && e.target.matches('.insp-row input:not([type=checkbox]):not([type=color])')) e.target.blur();
+  });
+
   // ---- ショートカットと題名 (C# の ShellHost が受ける) ----
   let host = null, dirty = false;
   const isText = (t) => !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
