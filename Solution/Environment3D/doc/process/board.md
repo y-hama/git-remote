@@ -12,7 +12,7 @@
 | S03 | 剛体の配置 | `design/03_rigid_placement.md` | 進行中 | 7 |
 | S04 | 光源の配置とレイトレーシング | `design/04_lighting_raytracing.md` | 進行中 | 8 |
 | S05 | 剛体を物体に拡張 | `design/05_deformable.md` | 進行中 | 9 |
-| S06 | 古典力学 | `design/06_classical.md` | 未着手 | 9 |
+| S06 | 古典力学 | `design/06_classical.md` | 進行中 | 9 |
 | S07 | 電磁気学 | `design/07_electromagnetism.md` | 未着手 | 7 |
 | S08 | 統計力学 | `design/08_statistical.md` | 未着手 | 8 |
 | S09 | 流体力学 | `design/09_fluid.md` | 未着手 | 9 |
@@ -88,7 +88,7 @@
 ## S06 古典力学
 | ID | タスク | 状態 | 確認 | 完了日 | 記録 |
 |---|---|---|---|---|---|
-| S06-T01 | `Env3D.Physics.Classical` と経路 B の積分器 | 未着手 |  | | |
+| S06-T01 | `Env3D.Physics.Classical` と経路 B の積分器 | 完了 |  | 2026-12-17 | 速度ベルレ・吉田 4 次・直接総和 (CPU)。V06-1/2/3 合格 |
 | S06-T02 | 直接総和の万有引力 | 未着手 |  | | |
 | S06-T03 | Barnes-Hut 木 | 未着手 |  | | |
 | S06-T04 | 剛体の回転 | 未着手 |  | | |
