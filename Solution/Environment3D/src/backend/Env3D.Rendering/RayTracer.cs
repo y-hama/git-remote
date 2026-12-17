@@ -97,6 +97,14 @@ public sealed partial class RayTracer : IProgressiveRenderer
     public int PathBounces { get; set; } = 8;
     /// <summary>この標本数に達するまではリアルタイムの絵を見せる (1 標本の粗い絵で点滅しないように)。</summary>
     public int ShowPathAfter { get; set; } = 4;
+
+    /// <summary>静止時の集光模様のフォトンの数 (1 枚あたり、0 で使わない)。CausticEvery 標本ごとに半径を縮めて作り直す (設計 04 §7)。</summary>
+    public int CausticPhotons { get; set; } = 1 << 16;
+    public const int CausticEvery = 16;
+    private RtCaustics? _caustics;
+    private RtSceneHost? _packed;
+    private GpuLight[] _lights = [];
+    private RtSceneData _pathScene;
     /// <summary>今の静止状態で足した標本数 (0 ならリアルタイム)。</summary>
     public int Samples => _samples;
 
@@ -124,13 +132,23 @@ public sealed partial class RayTracer : IProgressiveRenderer
             _samples = 0;
             if (_accum is null || _accum.Length != (long)n * 3) { _accum?.Dispose(); _accum = _accel.Allocate1D<float>((long)n * 3); }
             _accum.MemSetToZero(s);
+            _pathScene = _scene;
             _display(s, n, _linear!.View, _linear.View, _buffer!.View, pp, set, auto ? AutoScale(_linear.View, req.Width, req.Height, 1f) : _env.ExposureScale);
         }
         else
         {
             pp = PreviewRenderer.MakeParams(req);
             var ps = set; ps.MaxBounces = PathBounces;
-            _path(s, n, _accum!.View, RtCamera.From(req), ps, _scene, _env, _samples);
+            if (CausticPhotons > 0 && _samples % CausticEvery == 0)
+            {
+                // 前のマップを使った描画は前のフレームの最後で終わっている
+                _caustics ??= new RtCaustics(_accel);
+                if (_samples == 0)
+                    _caustics.Prepare(_packed!, _lights, _env.LightCount, (float)Math.Tan(req.Camera.FovYDeg * Math.PI / 360.0), req.Height);
+                else _caustics.ReleaseMaps();
+                _pathScene = _caustics.Map(_scene, _env, _samples / CausticEvery, CausticPhotons);
+            }
+            _path(s, n, _accum!.View, RtCamera.From(req), ps, _pathScene, _env, _samples);
             _samples++;
             if (_samples >= ShowPathAfter)
                 _display(s, n, _accum.View, _linear!.View, _buffer!.View, pp, set, auto ? AutoScale(_accum.View, req.Width, req.Height, 1f / _samples) / _samples : _env.ExposureScale / _samples);
@@ -195,6 +213,15 @@ public sealed partial class RayTracer : IProgressiveRenderer
         return r;
     }
 
+    /// <summary>静止時に足した放射輝度の平均 (RGB を画素ごとに 3 個、検証用)。まだ足していなければ空。</summary>
+    public float[] AccumulatedLinear()
+    {
+        if (_accum is null || _samples == 0) return [];
+        var r = _accum.GetAsArray1D();
+        for (int i = 0; i < r.Length; i++) r[i] /= _samples;
+        return r;
+    }
+
     /// <summary>リニアな放射輝度 (W/(m²·sr)、RGB を画素ごとに 3 個、上の行から) を返す (検証・出力用)。</summary>
     public float[] RenderLinear(in RenderRequest req, RenderView view)
     {
@@ -230,6 +257,7 @@ public sealed partial class RayTracer : IProgressiveRenderer
         var lights = new GpuLight[Math.Max(1, env.Lights.Count)];
         var tables = new List<float>();
         for (int i = 0; i < env.Lights.Count; i++) lights[i] = ToGpu(env.Lights[i], camera, tables);
+        _lights = lights;
         foreach (var b in _envBuffers) b.Dispose();
         _envBuffers.Clear();
         T Keep<T>(T b) where T : IDisposable { _envBuffers.Add(b); return b; }
@@ -338,6 +366,7 @@ public sealed partial class RayTracer : IProgressiveRenderer
         foreach (var b in _sceneBuffers) b.Dispose();
         _sceneBuffers.Clear();
         var host = RtSceneHost.Pack(view.Primitives, camera, p => LoadImage(p, view.Env.SceneDirectory));
+        _packed = host;
         foreach (var (ent, msg) in host.ImageErrors)
             if (_reportedImageErrors.Add((ent, msg))) ImageError?.Invoke(ent, msg);
         var (tlas, order) = _lbvh.Build(host.Boxes);
@@ -655,5 +684,6 @@ public sealed partial class RayTracer : IProgressiveRenderer
         _accum?.Dispose();
         _rows?.Dispose();
         foreach (var b in _envBuffers) b.Dispose();
+        _caustics?.Dispose();
     }
 }

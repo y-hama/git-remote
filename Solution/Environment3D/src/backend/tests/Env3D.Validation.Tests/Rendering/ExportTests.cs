@@ -65,7 +65,7 @@ public sealed class ExportTests : IDisposable
             foreach (var (n, v) in comps) e.SetComponent(n, v);
             return e;
         }
-        double Floor(bool slab, int photons, bool sun = true)
+        double Floor(bool slab, int photons, bool sun = true, bool realtime = false)
         {
             var s = new SceneDocument();
             s.Entities.Add(E(1, Vec3d.Zero, ("Shape", new ShapeComponent { Kind = "plane" }), ("Material", new MaterialComponent { BaseColor = new Vec3d(0.5, 0.5, 0.5), Roughness = 1 })));
@@ -75,8 +75,21 @@ public sealed class ExportTests : IDisposable
             s.Entities.Add(E(3, new Vec3d(0, 5, 0), ("Light", new LightComponent { Kind = "directional", Irradiance = sun ? 1000 : 0 })));
             var cam = CameraState.LookAt(new Vec3d(0, 0.3, 1), new Vec3d(0, 0, -1), 30);
             var view = new RenderView(0, 0, ScenePrimitives.Build(s, null), 1, RenderEnvironment.Build(s));
-            var ex = new ImageExporter(_dev.Accelerator);
-            var img = ex.Render(view, cam, new ExportSettings(24, 16, 16, 4, CausticPhotons: photons)).Linear;
+            float[] img;
+            if (realtime)
+            {
+                // 実時間の描画: 静止して 32 標本 (フォトンマップ 2 枚) 足す
+                using var rt = new RayTracer(_dev.Accelerator) { CausticPhotons = photons, PathBounces = 4 };
+                var req = new RenderRequest(cam, 24, 16);
+                var fb = new FrameBuffer(24, 16, 0);
+                for (int f = 0; f <= 32; f++) rt.Render(req, view, fb);
+                img = rt.AccumulatedLinear();
+            }
+            else
+            {
+                var ex = new ImageExporter(_dev.Accelerator);
+                img = ex.Render(view, cam, new ExportSettings(24, 16, 16, 4, CausticPhotons: photons)).Linear;
+            }
             // 画面の下半分 (板の下の床) の平均の輝度
             double sum = 0; int n = 0;
             for (int y = 10; y < 16; y++)
@@ -85,10 +98,13 @@ public sealed class ExportTests : IDisposable
         }
         // 空の光を引いて、太陽の光だけを比べる
         double sky = Floor(false, 0, sun: false), skySlab = Floor(true, 0, sun: false);
-        double open = Floor(false, 1 << 14) - sky, under = Floor(true, 1 << 14) - skySlab, old = Floor(true, 0) - skySlab;
+        double open = Floor(false, 1 << 18) - sky, under = Floor(true, 1 << 18) - skySlab, old = Floor(true, 0) - skySlab;
         double ratio = under / open;
         Assert.True(ratio > 0.85 && ratio < 1.0, $"板の下 / 板なし (太陽の光) = {ratio:F3} (フォトンなしでは {old / open:F3})");
         Assert.True(old / open < 0.3, $"フォトンなしの比 {old / open:F3}");
+        // 実時間の描画 (静止時に足す) でも同じ
+        double rtRatio = (Floor(true, 1 << 18, realtime: true) - Floor(true, 0, sun: false, realtime: true)) / (Floor(false, 0, realtime: true) - Floor(false, 0, sun: false, realtime: true));
+        Assert.True(rtRatio > 0.85 && rtRatio < 1.0, $"実時間: 板の下 / 板なし (太陽の光) = {rtRatio:F3} (出力 {ratio:F3})");
     }
 
     /// <summary>タイルの分け方に依らず同じ絵 (乱数は画面全体での画素番号で決まる)。</summary>
