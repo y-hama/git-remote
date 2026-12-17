@@ -1,10 +1,8 @@
-using Env3D.Core.Mathematics;
-using Env3D.Core.Scene;
 using ILGPU;
 
 namespace Env3D.Rendering;
 
-/// <summary>カーネルに渡す空の設定。Kind: 0 青空 / 1 星空 / 2 画像 / 3 単色。</summary>
+/// <summary>発光の模様の画像 (正距円筒) の大きさと倍率。</summary>
 public struct GpuSky
 {
     public int Kind;
@@ -14,54 +12,11 @@ public struct GpuSky
 }
 
 /// <summary>
-/// 空 (設計 04 §4)。放射輝度 W/(m²·sr) を返す。CPU (環境光の事前計算) と GPU で同じ関数を使う。
-/// 青空は手続き的なグラデーション (地平線より下は暗い地面色)、星空はハッシュで置いた星と天の川の帯。
-/// 近似の扱い: 青空・星空は見た目のためのモデルで、大気散乱や実在の星表ではない。
+/// 発光の模様 (設計 04 §4.3)。星空・画像は物体の中心から見た方向 (局所座標、正規化済み) で決まる。
+/// 星空はハッシュで置いた星と天の川の帯 (見た目のためのモデルで、実在の星表ではない)。
 /// </summary>
 public static class SkyK
 {
-    /// <summary>青空の基準の放射輝度 (倍率 1 のとき天頂の青が約 0.2×200)。</summary>
-    public const float ProceduralScale = 200f;
-
-    private static float Clamp01(float x) => x < 0 ? 0 : x > 1 ? 1 : x;
-
-    public static GpuSky FromSettings(RenderSettingsDocument s, int imageWidth, int imageHeight) => new()
-    {
-        Kind = s.Sky switch { "stars" => 1, "image" => imageWidth > 0 ? 2 : 3, "color" => 3, _ => 0 },
-        Scale = (float)s.SkyIntensity,
-        Cr = (float)s.SkyColor.X, Cg = (float)s.SkyColor.Y, Cb = (float)s.SkyColor.Z,
-        ImageWidth = imageWidth, ImageHeight = imageHeight,
-    };
-
-    /// <summary>画像以外の空 (方向は正規化済み)。</summary>
-    public static void Analytic(in GpuSky sky, float dx, float dy, float dz, out float r, out float g, out float b)
-    {
-        if (sky.Kind == 0)
-        {
-            if (dy >= 0)
-            {
-                float sh = MathF.Sqrt(Clamp01(dy));
-                r = 0.62f + (0.20f - 0.62f) * sh; g = 0.68f + (0.36f - 0.68f) * sh; b = 0.76f + (0.62f - 0.76f) * sh;
-            }
-            else
-            {
-                float k = Clamp01(-dy * 4f);
-                r = 0.62f + (0.18f - 0.62f) * k; g = 0.68f + (0.18f - 0.68f) * k; b = 0.76f + (0.19f - 0.76f) * k;
-            }
-            float s = ProceduralScale * sky.Scale;
-            r *= s; g *= s; b *= s;
-        }
-        else if (sky.Kind == 1)
-        {
-            Stars(dx, dy, dz, out r, out g, out b);
-            r *= sky.Scale; g *= sky.Scale; b *= sky.Scale;
-        }
-        else
-        {
-            r = sky.Cr * sky.Scale; g = sky.Cg * sky.Scale; b = sky.Cb * sky.Scale;
-        }
-    }
-
     private static uint Hash(uint x)
     {
         x ^= x >> 16; x *= 0x7feb352dU; x ^= x >> 15; x *= 0x846ca68bU; x ^= x >> 16;
@@ -124,48 +79,5 @@ public static class SkyK
             r += w * img[i]; g += w * img[i + 1]; b += w * img[i + 2];
         }
         r *= sky.Scale; g *= sky.Scale; b *= sky.Scale;
-    }
-
-    /// <summary>
-    /// 環境光の立方体 (±X, ±Y, ±Z の 6 方向の法線について、空からの放射照度 / π を RGB で 18 個)。
-    /// 拡散面の放射輝度は 反射率 × Σ (法線の成分の 2 乗 × その方向の値) で近似する (遮蔽は考えない)。
-    /// 方向は決まった格子で積分するので決定的。
-    /// </summary>
-    public static float[] AmbientCube(GpuSky sky, float[]? image)
-    {
-        var cube = new double[18];
-        const int Nt = 64, Np = 128;
-        for (int i = 0; i < Nt; i++)
-        {
-            double th = (i + 0.5) / Nt * Math.PI;
-            double st = Math.Sin(th), ct = Math.Cos(th);
-            double dOmega = st * (Math.PI / Nt) * (2 * Math.PI / Np);
-            for (int j = 0; j < Np; j++)
-            {
-                double ph = (j + 0.5) / Np * 2 * Math.PI;
-                float dx = (float)(st * Math.Sin(ph)), dy = (float)ct, dz = (float)(-st * Math.Cos(ph));
-                float r, g, b;
-                if (sky.Kind == 2 && image is not null) ImageHost(sky, image, dx, dy, dz, out r, out g, out b);
-                else Analytic(sky, dx, dy, dz, out r, out g, out b);
-                for (int f = 0; f < 6; f++)
-                {
-                    double c = f switch { 0 => dx, 1 => -dx, 2 => dy, 3 => -dy, 4 => dz, _ => -dz };
-                    if (c <= 0) continue;
-                    cube[f * 3] += r * c * dOmega / Math.PI;
-                    cube[f * 3 + 1] += g * c * dOmega / Math.PI;
-                    cube[f * 3 + 2] += b * c * dOmega / Math.PI;
-                }
-            }
-        }
-        return cube.Select(x => (float)x).ToArray();
-    }
-
-    private static void ImageHost(in GpuSky sky, float[] img, float dx, float dy, float dz, out float r, out float g, out float b)
-    {
-        float u = MathF.Atan2(dx, -dz) / (2f * MathF.PI) + 0.5f;
-        float v = MathF.Acos(Math.Clamp(dy, -1f, 1f)) / MathF.PI;
-        int x = Math.Clamp((int)(u * sky.ImageWidth), 0, sky.ImageWidth - 1), y = Math.Clamp((int)(v * sky.ImageHeight), 0, sky.ImageHeight - 1);
-        int i = (y * sky.ImageWidth + x) * 3;
-        r = img[i] * sky.Scale; g = img[i + 1] * sky.Scale; b = img[i + 2] * sky.Scale;
     }
 }

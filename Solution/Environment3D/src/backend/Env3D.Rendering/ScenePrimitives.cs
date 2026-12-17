@@ -9,7 +9,7 @@ public enum PrimitiveKind { Sphere = 0, Box = 1, Cylinder = 2, Capsule = 3, Plan
 
 /// <summary>描画プリミティブ (世界座標、倍精度)。描画器が物理モジュールの内部を知らずに描けるようにする (設計 01 §3.3)。</summary>
 public sealed record RenderPrimitive(EntityId Entity, PrimitiveKind Kind, Transform World, double Radius, double HalfHeight, Vec3d HalfExtents,
-    Vec3d Color, MeshAsset? Mesh = null, MaterialComponent? Material = null);
+    Vec3d Color, MeshAsset? Mesh = null, MaterialComponent? Material = null, ShapeComponent? Shape = null, EmissionComponent? Emission = null);
 
 /// <summary>
 /// シーン (Shape・Material・Transform) から描画プリミティブを作る (設計 03 §3 の ShapeRenderContributor)。
@@ -47,7 +47,8 @@ public static class ScenePrimitives
                     if (meshes is null || string.IsNullOrEmpty(shape.MeshPath)) throw new ArgumentException("メッシュのパスがありません");
                     mesh = meshes.Load(shape.MeshPath);
                 }
-                list.Add(new RenderPrimitive(e.Id, kind, w, shape.Radius, shape.HalfHeight, shape.HalfExtents, color, mesh, mat));
+                var emission = e.GetComponent<EmissionComponent>(CommonComponents.Emission);
+                list.Add(new RenderPrimitive(e.Id, kind, w, shape.Radius, shape.HalfHeight, shape.HalfExtents, color, mesh, mat, shape, emission));
             }
             catch (Exception ex) when (ex is ArgumentException or IOException or FormatException or InvalidDataException or InvalidOperationException)
             {
@@ -69,12 +70,12 @@ public sealed record RenderLight(EntityId Entity, LightKind Kind, Vec3d Position
         -new Vec3d(0.42, 0.85, 0.32).Normalized(), new Vec3d(1, 1, 1), 1000, 0, 0, 0, 0.27, 0, 0);
 }
 
-/// <summary>描画の環境 (光源・空・露出)。SceneDirectory は空の画像の相対パスの基準。</summary>
+/// <summary>描画の環境 (光源・露出など)。SceneDirectory は発光の画像の相対パスの基準。</summary>
 public sealed record RenderEnvironment(IReadOnlyList<RenderLight> Lights, RenderSettingsDocument Settings, string? SceneDirectory = null)
 {
     public static RenderEnvironment Default { get; } = new([RenderLight.Fallback], new RenderSettingsDocument());
 
-    /// <summary>シーンから作る。見えない光源は除く。光源がなく DefaultLight なら確認用の光を入れる。</summary>
+    /// <summary>シーンから作る。見えない光源は除く。光源も発光する物体もなく DefaultLight なら確認用の光を入れる。</summary>
     public static RenderEnvironment Build(SceneDocument scene, string? sceneDirectory = null)
     {
         var lights = new List<RenderLight>();
@@ -99,7 +100,9 @@ public sealed record RenderEnvironment(IReadOnlyList<RenderLight> Lights, Render
             lights.Add(new RenderLight(e.Id, kind, w.Position, w.Rotation.Rotate(new Vec3d(0, -1, 0)).Normalized(), color,
                 l.Irradiance, l.Power, l.Radiance, l.Radius, l.AngularRadiusDeg, l.InnerAngleDeg, l.OuterAngleDeg));
         }
-        if (lights.Count == 0 && scene.Render.DefaultLight) lights.Add(RenderLight.Fallback);
+        bool anyEmitter = scene.Entities.Any(e => e.Components.ContainsKey(CommonComponents.Emission) && e.Components.ContainsKey(CommonComponents.Shape)
+            && SceneGraph.IsVisible(scene, e) && (e.GetComponent<EmissionComponent>(CommonComponents.Emission)?.Radiance ?? 0) > 0);
+        if (lights.Count == 0 && !anyEmitter && scene.Render.DefaultLight) lights.Add(RenderLight.Fallback);
         return new RenderEnvironment(lights, scene.Render, sceneDirectory);
     }
 }

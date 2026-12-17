@@ -37,6 +37,9 @@ public sealed class SceneFileTests : IDisposable
         var scene = SceneSerializer.Load(Path.Combine(SamplesDir(), "形状の一覧.e3scene"));
         // 未知のコンポーネントと極端な値も含める
         scene.Entities[1].Components["FutureModule"] = JsonSerializer.SerializeToElement(new { a = new[] { 1, 2 }, b = "x" });
+        var plane = new EntityDocument { Id = new EntityId(99), Name = "平面" };
+        plane.SetComponent(CommonComponents.Shape, new ShapeComponent { Kind = "plane" });
+        scene.Entities.Add(plane);
         scene.Entities[2].Transform = new Transform(new Vec3d(1e6 + 0.1, -1e-9, Math.PI), Quatd.FromAxisAngle(new Vec3d(1, 2, 3).Normalized(), 1.234), new Vec3d(2, 0.5, 3));
         var editor = new SceneEditor(_host);
         editor.Load(scene);
@@ -66,7 +69,8 @@ public sealed class SceneFileTests : IDisposable
         var full = files.Resolve("samples/形状の一覧");
         editor.Load(files.Load(full), full);
         var prims = src.View().Primitives;
-        Assert.Equal(8, prims.Count);
+        Assert.Equal(9, prims.Count);   // 天球 (無限遠の球) も普通の物体
+        Assert.Contains(prims, p => p.Shape?.AtInfinity == true && p.Emission?.Side == "back");
         Assert.Contains(prims, p => p.Kind == PrimitiveKind.Mesh && p.Mesh!.TriangleCount == 4);
         // 子 (台の上の球) は親の位置に重なる
         var child = prims.Single(p => p.Entity == new EntityId(8));
@@ -93,7 +97,8 @@ public sealed class SceneFileTests : IDisposable
         File.WriteAllText(p, """{"entities":[{"id":1,"name":"旧","transform":{"position":[1,2,3],"rotation":[0,0,0,1],"scale":[1,1,1]},"components":{}}]}""");
         var s = new SceneFiles(_dir.FullName).Load(p);
         Assert.Equal(SceneDocument.CurrentFormatVersion, s.FormatVersion);
-        Assert.Equal("旧", s.Entities[0].Name);
+        Assert.Contains(s.Entities, e => e.Name == "旧");
+        Assert.Contains(s.Entities, e => e.Name == SceneMigrator.SkyEntityName);   // 旧形式の既定は青空 → 天球
     }
 
     [Fact]

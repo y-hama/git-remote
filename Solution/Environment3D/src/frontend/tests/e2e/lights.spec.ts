@@ -4,7 +4,7 @@ import { openSide, sideEntity, sideSend } from './side';
 const sideRender = (page: import('@playwright/test').Page) =>
   page.evaluate(() => ((window as unknown as { sideScene?: { render?: Record<string, unknown> } }).sideScene?.render ?? null));
 
-test('S04-T03: 光源を作成して Inspector で編集し、物体を選ばないときは描画の設定 (空・露出・格子) を変えられる', async ({ page }) => {
+test('S04-T03: 光源を作成して Inspector で編集し、物体を選ばないときは描画の設定 (トーンマッピング・露出・格子) を変えられる', async ({ page }) => {
   await page.goto('/');
   await expect.poll(async () => Number(await page.getByTestId('frame-seq').textContent())).toBeGreaterThan(0);
   await openSide(page);
@@ -33,8 +33,9 @@ test('S04-T03: 光源を作成して Inspector で編集し、物体を選ばな
   await page.mouse.click(box.x + box.width * 0.15, box.y + box.height * 0.85);
   const rs = insp.getByTestId('render-settings');
   await expect(rs).toBeVisible();
-  await rs.getByLabel('空', { exact: true }).selectOption({ label: '単色' });
-  await expect.poll(async () => (await sideRender(page))?.sky).toBe('color');
+  await expect(rs.getByLabel('空', { exact: true })).toHaveCount(0);   // 空は描画の設定ではなく物体 (天球) で作る
+  await rs.getByLabel('トーンマッピング').selectOption({ label: 'なし (切り詰め)' });
+  await expect.poll(async () => (await sideRender(page))?.toneMapping).toBe('none');
   await rs.getByLabel('格子と座標軸').click();   // 値はサーバの返事で変わる (制御された欄)
   await expect.poll(async () => (await sideRender(page))?.showGrid).toBe(false);
   await rs.getByLabel('露出', { exact: true }).fill('6');

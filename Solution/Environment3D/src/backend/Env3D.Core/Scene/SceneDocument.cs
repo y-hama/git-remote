@@ -7,7 +7,7 @@ namespace Env3D.Core.Scene;
 /// <summary>人が編集し JSON で保存するシーン (設計 01 §3.1, §9.2)。</summary>
 public sealed class SceneDocument
 {
-    public const int CurrentFormatVersion = 1;
+    public const int CurrentFormatVersion = 2;
 
     public int FormatVersion { get; set; } = CurrentFormatVersion;
     public SceneSettings Settings { get; set; } = new();
@@ -48,7 +48,7 @@ public sealed class CameraDocument
     public double FovYDeg { get; set; } = 50;
 }
 
-/// <summary>描画の設定 (設計 04 §2, §4, §9)。空の放射輝度は W/(m²·sr)。</summary>
+/// <summary>描画の設定 (設計 04 §9)。背景は持たない (何もない所は黒。空は天球という物体で作る、設計 04 §4.1)。</summary>
 public sealed class RenderSettingsDocument
 {
     public double RealtimeScale { get; set; } = 0.5;
@@ -58,13 +58,6 @@ public sealed class RenderSettingsDocument
     public bool AutoExposure { get; set; }
     /// <summary>トーンマッピング: aces (ACES の近似) / none (切り詰めるだけ)。</summary>
     public string ToneMapping { get; set; } = "aces";
-    /// <summary>空: procedural (青空) / stars (星空) / image (正距円筒の .hdr) / color (単色。黒なら何もない空間)。</summary>
-    public string Sky { get; set; } = "procedural";
-    public Vec3d SkyColor { get; set; } = Vec3d.Zero;
-    /// <summary>空の明るさの倍率。</summary>
-    public double SkyIntensity { get; set; } = 1;
-    /// <summary>Sky = image のときの画像 (シーンのフォルダからの相対パス)。</summary>
-    public string? SkyImage { get; set; }
     /// <summary>格子と座標軸を表示する (表示の補助。光や影には関わらない)。</summary>
     public bool ShowGrid { get; set; } = true;
     /// <summary>光源が 1 つもないとき、確認用の平行光 (真上やや斜めから 1000 W/m²) で照らす。</summary>

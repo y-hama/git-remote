@@ -9,7 +9,7 @@ import pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DEV = ROOT / "src/backend/Env3D.Rendering/Device"
 OUT = DEV / "Double"
-TYPES = ["GpuPrim", "PrimHit", "PreviewShapes", "RtPrim", "RtBlasNode", "RtSceneData", "RtSceneHost", "RtHit",
+TYPES = ["GpuPrim", "PrimHit", "PreviewShapes", "RtPrim", "RtPrimFlags", "RtBlasNode", "RtSceneData", "RtSceneHost", "RtHit",
          "GpuLight", "RtEnvData", "GpuSky", "SkyK", "RtDev", "RtCamera"]
 LIT = re.compile(r"\b(\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)f\b")
 NAMES = re.compile(r"\b(" + "|".join(TYPES) + r")\b")

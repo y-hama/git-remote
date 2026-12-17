@@ -49,8 +49,72 @@ public class SceneTests
         var json = """{ "entities": [ { "id": 3, "name": "x" } ] }""";
         var s = SceneSerializer.Deserialize(json);
         Assert.Equal(SceneDocument.CurrentFormatVersion, s.FormatVersion);
-        Assert.Equal(new EntityId(3), s.Entities[0].Id);
+        Assert.Equal(new EntityId(3), s.Entities.Single(e => e.Name == "x").Id);
         Assert.Equal(1e-3, s.Settings.BaseDt);
+    }
+
+    /// <summary>版 1 → 2 (設計 04 v1.5): 空の設定は無限遠の天球に、材質の発光 (RGB) は Emission に移る。</summary>
+    [Theory]
+    [InlineData("stars", 2.0, null, "stars", 2.0)]
+    [InlineData("image", 3.0, "sky.hdr", "image", 3.0)]
+    [InlineData("procedural", 1.5, null, "uniform", 150.0)]
+    [InlineData("color", 4.0, null, "uniform", 4.0)]
+    public void Migration_SkyBecomesCelestialSphere(string sky, double k, string? image, string pattern, double radiance)
+    {
+        string extra = image is null ? "" : ", \"skyImage\": \"" + image + "\"";
+        var json = $$"""
+        { "formatVersion": 1,
+          "render": { "exposureEv": 9, "sky": "{{sky}}", "skyIntensity": {{k}}, "skyColor": [0.5, 1, 0.25]{{extra}} },
+          "entities": [ { "id": 5, "name": "光る箱", "components": { "Shape": { "kind": "box" }, "Material": { "baseColor": [1,1,1], "emission": [2, 4, 0] } } } ] }
+        """;
+        var s = SceneSerializer.Deserialize(json);
+        Assert.Equal(2, s.FormatVersion);
+        var skyE = s.Entities.Single(e => e.Name == SceneMigrator.SkyEntityName);
+        Assert.Equal(new EntityId(6), skyE.Id);
+        var shape = skyE.GetComponent<ShapeComponent>(CommonComponents.Shape)!;
+        Assert.True(shape.AtInfinity);
+        Assert.Equal("surface", shape.Interior);
+        var em = skyE.GetComponent<EmissionComponent>(CommonComponents.Emission)!;
+        Assert.Equal(pattern, em.Pattern);
+        Assert.Equal(radiance, em.Radiance, 9);
+        Assert.Equal("back", em.Side);
+        Assert.Equal(image, em.ImagePath);
+        if (sky == "color") Assert.Equal(new Vec3d(0.5, 1, 0.25), em.Color);
+        var box = s.Entities.Single(e => e.Name == "光る箱");
+        var be = box.GetComponent<EmissionComponent>(CommonComponents.Emission)!;
+        Assert.Equal(new Vec3d(2, 4, 0), be.Color * be.Radiance);
+        Assert.False(box.Components[CommonComponents.Material].TryGetProperty("emission", out _));
+        Assert.DoesNotContain("\"sky\"", SceneSerializer.Serialize(s));
+    }
+
+    /// <summary>黒い単色の空は天球を作らない (何もない空間)。</summary>
+    [Fact]
+    public void Migration_BlackSky_NoSphere()
+    {
+        var s = SceneSerializer.Deserialize("""{ "formatVersion": 1, "render": { "sky": "color", "skyColor": [0, 0, 0] }, "entities": [] }""");
+        Assert.Empty(s.Entities);
+    }
+
+    /// <summary>質量 = 密度 × 体積 (詰まっている)、殻は外 − 内、面は面密度 × 面積 (設計 04 §4.2)。</summary>
+    [Fact]
+    public void MassProperties_ByInterior()
+    {
+        var pm = new PhysicalMaterialComponent { Density = 1000 };
+        var ball = new ShapeComponent { Kind = "sphere", Radius = 1 };
+        Assert.Equal(4.0 / 3 * Math.PI * 1000, MassProperties.Mass(ball, pm), 9);
+        ball.Interior = "shell"; ball.ShellThickness = 0.1;
+        Assert.Equal(4.0 / 3 * Math.PI * (1 - 0.9 * 0.9 * 0.9) * 1000, MassProperties.Mass(ball, pm), 9);
+        ball.Interior = "surface";
+        Assert.Equal(4 * Math.PI * 1000, MassProperties.Mass(ball, pm), 9);
+        var box = new ShapeComponent { Kind = "box", HalfExtents = new Vec3d(1, 2, 3) };
+        Assert.Equal(48 * 1000 * 8, MassProperties.Mass(box, pm, scale: 2), 9);
+        Assert.Equal(double.PositiveInfinity, MassProperties.Mass(new ShapeComponent { Kind = "plane" }, pm));
+        var cap = new ShapeComponent { Kind = "capsule", Radius = 0.5, HalfHeight = 1 };
+        Assert.Equal(Math.PI * 0.25 * 2 + 4.0 / 3 * Math.PI * 0.125, MassProperties.Volume(cap), 12);
+        // 質量の指定は密度より優先し、密度はそこから逆算
+        var given = new PhysicalMaterialComponent { Mass = 8 };
+        Assert.Equal(8, MassProperties.Mass(box, given));
+        Assert.Equal(8.0 / 48, MassProperties.Density(box, given), 12);
     }
 
     [Fact]

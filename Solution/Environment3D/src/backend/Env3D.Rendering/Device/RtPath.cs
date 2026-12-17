@@ -176,14 +176,15 @@ public static partial class RtDev
             var h = Trace(prop, sc, ox, oy, oz, dx, dy, dz, float.PositiveInfinity);
             if (h.Prim < 0)
             {
-                SkyRadiance(env, h.Dx, h.Dy, h.Dz, sawSun, out float kr, out float kg, out float kb);
+                EscapeRadiance(env, sc, h.Dx, h.Dy, h.Dz, sawSun, out float kr, out float kg, out float kb);
                 r += tr * kr; g += tg * kg; b += tb * kb;
                 break;
             }
             var m = sc.Prims[h.Prim];
-            r += tr * m.Er; g += tg * m.Eg; b += tb * m.Eb;
             float nx = h.Nx, ny = h.Ny, nz = h.Nz;
             bool entering = h.Dx * nx + h.Dy * ny + h.Dz * nz < 0;
+            EmitRadiance(m, sc, h.Px, h.Py, h.Pz, h.Dx, h.Dy, h.Dz, entering, out float emr, out float emg, out float emb);
+            r += tr * emr; g += tg * emg; b += tb * emb;
             float fx = entering ? nx : -nx, fy = entering ? ny : -ny, fz = entering ? nz : -nz;
             float vx = -h.Dx, vy = -h.Dy, vz = -h.Dz;
             float cosv = MathF.Max(fx * vx + fy * vy + fz * vz, 1e-4f);

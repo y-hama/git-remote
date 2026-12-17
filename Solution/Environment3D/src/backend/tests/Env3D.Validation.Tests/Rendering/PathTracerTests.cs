@@ -30,10 +30,8 @@ public sealed class PathTracerTests : IDisposable
     private static SceneDocument UniformSky(double radiance)
     {
         var s = new SceneDocument();
-        s.Render.Sky = "color";
-        s.Render.SkyColor = new Vec3d(1, 1, 1);
-        s.Render.SkyIntensity = radiance;
         s.Render.DefaultLight = false;
+        if (radiance > 0) SkyScenes.AddSky(s, radiance);
         return s;
     }
 
@@ -67,6 +65,59 @@ public sealed class PathTracerTests : IDisposable
         double mean = sum / (W * H);
         Assert.True(Math.Abs(mean / Ls - 1) < 0.01, $"平均 {mean} (期待 {Ls})");
         Assert.True(worst < 0.05, $"画素ごとの最大の相対誤差 {worst}");   // 1 画素 1024 本の標本のばらつきを含む
+    }
+
+    /// <summary>
+    /// V04-10 天球: 一様に光る天球 (内側) の中の白い物体で白色炉テストを満たす。無限遠の天球と、有限の大きさの球 (普通の物体) の両方。
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void V04_10_WhiteFurnace_InsideEmissiveSphere(bool atInfinity)
+    {
+        const double Ls = 2.0;
+        var scene = new SceneDocument();
+        scene.Render.DefaultLight = false;
+        SkyScenes.AddSky(scene, Ls, atInfinity, radius: 30);
+        scene.Entities.Add(Ent(1, Vec3d.Zero, ("Shape", new ShapeComponent { Kind = "sphere", Radius = 1 }),
+            ("Material", new MaterialComponent { BaseColor = new Vec3d(1, 1, 1), Roughness = 0.3 })));
+        const int W = 16, H = 12;
+        var img = _rt.RenderPath(new RenderRequest(CameraState.LookAt(new Vec3d(0, 0.5, 4), Vec3d.Zero, 40), W, H), View(scene), 512);
+        double mean = 0;
+        for (int i = 0; i < W * H; i++) mean += img[i * 3 + 1] / (W * H);
+        Assert.True(Math.Abs(mean / Ls - 1) < 0.01, $"平均 {mean} (期待 {Ls})");
+    }
+
+    /// <summary>V04-10: 何も置かない空間は黒 (光も確認用の光もなし)。物体を置いても光がなければ黒。</summary>
+    [Fact]
+    public void V04_10_EmptySpace_IsBlack()
+    {
+        var scene = UniformSky(0);
+        var req = new RenderRequest(CameraState.LookAt(new Vec3d(0, 1, 4), Vec3d.Zero, 50), 8, 6);
+        Assert.All(_rt.RenderPath(req, View(scene), 4), v => Assert.Equal(0f, v));
+        scene.Entities.Add(Ent(1, Vec3d.Zero, ("Shape", new ShapeComponent { Kind = "sphere", Radius = 1 }), ("Material", new MaterialComponent())));
+        Assert.All(_rt.RenderPath(req, View(scene), 4), v => Assert.Equal(0f, v));
+        Assert.All(_rt.RenderLinear(req, View(scene)), v => Assert.Equal(0f, v));
+    }
+
+    /// <summary>
+    /// 中身と両面 (設計 04 §4.2): 詰まった球の中にカメラがあると、表のみの面は裏から透明で外の光が見える。
+    /// 殻にすると (自動で両面) 内側の面が見えて外は見えない。発光する面は光る側でだけ光る。
+    /// </summary>
+    [Fact]
+    public void Interior_And_Sides()
+    {
+        var scene = UniformSky(1);
+        var ball = Ent(1, Vec3d.Zero, ("Shape", new ShapeComponent { Kind = "sphere", Radius = 2 }), ("Material", new MaterialComponent { BaseColor = Vec3d.Zero, Metallic = 1 }));
+        scene.Entities.Add(ball);
+        var req = new RenderRequest(CameraState.LookAt(Vec3d.Zero, new Vec3d(0, 0, -1), 30), 4, 4);
+        Assert.All(_rt.RenderLinear(req, View(scene)), v => Assert.Equal(1f, v, 4));   // solid: 裏は透明、天球が見える
+        ball.SetComponent("Shape", new ShapeComponent { Kind = "sphere", Radius = 2, Interior = "shell" });
+        Assert.All(_rt.RenderLinear(req, View(scene)), v => Assert.Equal(0f, v));      // 殻: 黒い内側の面
+        ball.SetComponent("Emission", new EmissionComponent { Radiance = 5, Side = "front" });
+        Assert.All(_rt.RenderLinear(req, View(scene)), v => Assert.Equal(0f, v));      // 表 (外側) だけ光る: 内からは黒
+        ball.SetComponent("Emission", new EmissionComponent { Radiance = 5, Side = "back" });
+        Assert.All(_rt.RenderLinear(req, View(scene)), v => Assert.Equal(5f, v, 4));
     }
 
     /// <summary>点光源 (半径 0) の直接光は、パストレースでもリアルタイムと同じ解析値 (間接光のない黒い空)。</summary>

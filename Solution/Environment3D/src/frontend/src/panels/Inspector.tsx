@@ -1,3 +1,4 @@
+import { massInfo, type ShapeDoc } from './mass';
 import { useEffect, useState } from 'react';
 import { useActions } from '../actions';
 import { t, tOr } from '../i18n';
@@ -89,6 +90,17 @@ function TransformSection({ e }: { e: EntityDoc }) {
   );
 }
 
+/** 形と中身から計算した質量 (または質量の指定から逆算した密度) の表示 (設計 04 §4.2)。 */
+function MassReadout({ e, value }: { e: EntityDoc; value: Record<string, unknown> }) {
+  const info = massInfo(e.components.Shape as ShapeDoc | undefined, value as { density?: number; mass?: number | null }, e.transform.scale);
+  const fmt = (v: number | null) => (v === null ? '—' : Number.isFinite(v) ? v.toPrecision(4) : '∞');
+  return (
+    <div className="insp-row" data-testid="mass-readout">
+      {info.derived === 'mass' ? t('inspector.massDerived', { v: fmt(info.mass) }) : t('inspector.densityDerived', { v: fmt(info.density) })}
+    </div>
+  );
+}
+
 function ComponentSection({ e, schema, value }: { e: EntityDoc; schema: ComponentSchemaInfo; value: Record<string, unknown> }) {
   const actions = useActions();
   const presets = useSceneStore((s) => s.presets);
@@ -112,6 +124,7 @@ function ComponentSection({ e, schema, value }: { e: EntityDoc; schema: Componen
           ×
         </button>
       </h4>
+      {schema.name === 'PhysicalMaterial' && <MassReadout e={e} value={value} />}
       {schema.name === 'PhysicalMaterial' && presets.length > 0 && (
         <div className="insp-row">
           <label>{t('inspector.preset')}</label>

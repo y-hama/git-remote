@@ -1,5 +1,5 @@
 {
-  "formatVersion": 1,
+  "formatVersion": 2,
   "settings": {
     "units": {
       "kind": "SI",
@@ -33,7 +33,6 @@
   },
   "render": {
     "realtimeScale": 0.5,
-    "sky": "procedural",
     "exposureEv": 9
   },
   "entities": []

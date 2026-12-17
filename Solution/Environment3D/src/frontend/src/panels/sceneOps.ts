@@ -33,6 +33,33 @@ export function createLight(actions: Actions, kind: string, name: string, parent
   actions.edit([{ op: 'add', parent, value: { name, transform, components } }], `作成: ${name}`);
 }
 
+/**
+ * よく使う物体のひな形 (設計 04 §4.1)。どれも普通の物体で、特別な扱いはない。
+ * 天球: 無限遠の球の内側を星空で光らせる (反射しない黒い面)。地面: 固定した大きな箱 (上面が y = 0)。
+ */
+export const PRESET_KINDS = ['sky', 'ground'] as const;
+
+export function createPreset(actions: Actions, kind: (typeof PRESET_KINDS)[number], name: string, parent: number | null = null) {
+  const { schemas } = useSceneStore.getState();
+  let components: Record<string, unknown>;
+  let transform = { position: [0, 0, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1] };
+  if (kind === 'sky') {
+    components = {
+      Shape: { ...defaultOf(schemas, 'Shape'), kind: 'sphere', radius: 1000, interior: 'surface', atInfinity: true },
+      Material: { ...defaultOf(schemas, 'Material'), baseColor: [0, 0, 0], metallic: 1, sides: 'both' },
+      Emission: { ...defaultOf(schemas, 'Emission'), pattern: 'stars', radiance: 1, side: 'back' },
+    };
+  } else {
+    components = {
+      Shape: { ...defaultOf(schemas, 'Shape'), kind: 'box', halfExtents: [25, 0.5, 25] },
+      Material: defaultOf(schemas, 'Material'),
+      PhysicalMaterial: { ...defaultOf(schemas, 'PhysicalMaterial'), fixed: true },
+    };
+    transform = { ...transform, position: [0, -0.5, 0] };
+  }
+  actions.edit([{ op: 'add', parent, value: { name, transform, components } }], `作成: ${name}`);
+}
+
 /** 選択中のものと、その祖先が選択されていないものだけ (子孫ごと扱う操作で重複させない)。 */
 export function topLevelSelection(): number[] {
   const { scene, selection } = useSceneStore.getState();

@@ -34,8 +34,6 @@ public sealed class LightingTests : IDisposable
     private static SceneDocument BlackScene()
     {
         var s = new SceneDocument();
-        s.Render.Sky = "color";
-        s.Render.SkyColor = Vec3d.Zero;
         s.Render.DefaultLight = false;
         return s;
     }
@@ -118,13 +116,12 @@ public sealed class LightingTests : IDisposable
         Assert.Equal(0, CenterRadiance(scene));
     }
 
-    /// <summary>一様な空 (放射輝度 Ls) の下の上向きの拡散面は 反射率 × Ls (遮るものがないとき)。環境光の立方体の積分の確認。</summary>
+    /// <summary>一様な空 (放射輝度 Ls) の下の上向きの拡散面は 反射率 × Ls (遮るものがないとき)。光プローブ (環境光の立方体) の積分の確認。</summary>
     [Fact]
     public void UniformSky_DiffuseEqualsAlbedoTimesSky()
     {
         var scene = BlackScene();
-        scene.Render.SkyColor = new Vec3d(1, 1, 1);
-        scene.Render.SkyIntensity = 50;
+        SkyScenes.AddSky(scene, 50);
         scene.Entities.Add(Plane(0.7));
         double L = CenterRadiance(scene);
         // 平面の上半球だけが空 (下半球は平面自身の裏) なので、上向き法線の環境光は 50 (立方体の +Y 成分)
@@ -174,36 +171,35 @@ public sealed class LightingTests : IDisposable
     public void RenderSettingsEdit_UndoRestores()
     {
         var scene = new SceneDocument();
-        var edit = new SetRenderSettingsEdit(new RenderSettingsDocument { Sky = "stars", ExposureEv = 2, ShowGrid = false });
+        var edit = new SetRenderSettingsEdit(new RenderSettingsDocument { ToneMapping = "none", ExposureEv = 2, ShowGrid = false });
         edit.Apply(scene);
-        Assert.Equal("stars", scene.Render.Sky);
+        Assert.Equal("none", scene.Render.ToneMapping);
         Assert.False(scene.Render.ShowGrid);
         edit.Revert(scene);
-        Assert.Equal("procedural", scene.Render.Sky);
+        Assert.Equal("aces", scene.Render.ToneMapping);
         Assert.True(scene.Render.ShowGrid);
         Assert.Throws<SceneEditException>(() => new SetRenderSettingsEdit(new RenderSettingsDocument { ExposureEv = double.NaN }).Apply(scene));
     }
 
-    /// <summary>星空: 星 (明るい点) と暗い背景があり、値は有限。画像の空はファイルがなければ通知して単色の扱いになる。</summary>
+    /// <summary>星空の天球: 星 (明るい点) と暗い背景があり、値は有限。模様の画像が読めなければ通知して光らない。</summary>
     [Fact]
     public void StarsAndMissingImage()
     {
         var scene = BlackScene();
-        scene.Render.Sky = "stars";
+        var sky = SkyScenes.AddSky(scene, Vec3d.Zero, "stars");
         var cam = CameraState.LookAt(new Vec3d(0, 0, 0), new Vec3d(0, 1, -1), 60);
-        var lin = _rt.RenderLinear(new RenderRequest(cam, 200, 120), new RenderView(0, 0, [], 1, RenderEnvironment.Build(scene)));
+        var lin = _rt.RenderLinear(new RenderRequest(cam, 200, 120), new RenderView(0, 0, ScenePrimitives.Build(scene, null), 1, RenderEnvironment.Build(scene)));
         Assert.All(lin.Where((_, i) => i < 200 * 120 * 3), v => Assert.True(float.IsFinite(v) && v >= 0));
         float max = lin.Take(200 * 120 * 3).Max();
         int bright = lin.Take(200 * 120 * 3).Count(v => v > max * 0.2f);
         Assert.True(max > 0.01f && bright > 3 && bright < 200 * 120 * 3 / 20, $"最大 {max}、明るい画素 {bright}");
 
         string? err = null;
-        _rt.SkyError += m => err = m;
-        scene.Render.Sky = "image";
-        scene.Render.SkyImage = "存在しない.hdr";
-        scene.Render.SkyColor = new Vec3d(0.5, 0.5, 0.5);
-        var lin2 = _rt.RenderLinear(new RenderRequest(cam, 8, 8), new RenderView(0, 0, [], 2, RenderEnvironment.Build(scene, Path.GetTempPath())));
+        _rt.ImageError += (_, m) => err = m;
+        scene.Entities.Remove(sky);
+        SkyScenes.AddSky(scene, new Vec3d(0.5, 0.5, 0.5), "image", "存在しない.hdr");
+        var lin2 = _rt.RenderLinear(new RenderRequest(cam, 8, 8), new RenderView(0, 0, ScenePrimitives.Build(scene, null), 2, RenderEnvironment.Build(scene, Path.GetTempPath())));
         Assert.NotNull(err);
-        Assert.Equal(0.5f, lin2[0], 5);
+        Assert.Equal(0f, lin2[0]);
     }
 }

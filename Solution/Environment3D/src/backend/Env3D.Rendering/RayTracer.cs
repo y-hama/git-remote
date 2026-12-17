@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Env3D.Core.Ids;
 using Env3D.Core.Mathematics;
 using Env3D.Geometry.Bvh;
 using ILGPU;
@@ -48,7 +49,13 @@ public sealed partial class RayTracer : IProgressiveRenderer
     private RtEnvData _env;
     private RenderEnvironment? _uploadedEnv;
     private Vec3d _envCamera;
-    private (string? Path, int W, int H, float[] Rgb)? _skyImage;
+    private readonly Dictionary<string, (int W, int H, float[] Rgb)> _images = [];
+    private int _sceneStamp, _envStamp = -1;
+    private readonly Dictionary<string, string> _imageFailures = [];
+    private readonly HashSet<(EntityId, string)> _reportedImageErrors = [];
+    private readonly Action<AcceleratorStream, Index1D, RtSceneData, RtEnvData, ArrayView<float>, int> _lightProbe;
+    /// <summary>光プローブの方向の数。</summary>
+    public const int ProbeDirections = 4096;
     private readonly Action<AcceleratorStream, Index1D, PreviewParams, RtSceneData, ArrayView<float>, ArrayView<float>, int> _probe;
     private MemoryBuffer1D<uint, Stride1D.Dense>? _buffer;
     private MemoryBuffer1D<RtPending, Stride1D.Dense>? _pending;
@@ -73,6 +80,7 @@ public sealed partial class RayTracer : IProgressiveRenderer
         _rows_kernel = accel.LoadAutoGroupedKernel<Index1D, ArrayView<float>, ArrayView<float>, int, float>(LogLumRowsKernel);
         _path = accel.LoadAutoGroupedKernel<Index1D, ArrayView<float>, RtCamera, RtSettings, RtSceneData, RtEnvData, int>(PathKernel<FlatPropagator>);
         _probe = accel.LoadAutoGroupedKernel<Index1D, PreviewParams, RtSceneData, ArrayView<float>, ArrayView<float>, int>(ProbeKernel<FlatPropagator>);
+        _lightProbe = accel.LoadAutoGroupedKernel<Index1D, RtSceneData, RtEnvData, ArrayView<float>, int>(LightProbeKernel<FlatPropagator>);
     }
 
     public RenderCapabilities Capabilities => new("raytracer", SupportsDouble: false);
@@ -215,51 +223,91 @@ public sealed partial class RayTracer : IProgressiveRenderer
         return pp;
     }
 
-    /// <summary>光源と空を転送する (環境が変わったか、カメラが動いたとき)。</summary>
+    /// <summary>光源を転送し、光プローブで環境光を求める (環境・カメラ・シーンのどれかが変わったとき)。</summary>
     private void UploadEnv(RenderEnvironment env, Vec3d camera)
     {
-        if (ReferenceEquals(env, _uploadedEnv) && camera == _envCamera && _envBuffers.Count > 0) return;
-        bool skyChanged = !ReferenceEquals(env, _uploadedEnv);
+        if (ReferenceEquals(env, _uploadedEnv) && camera == _envCamera && _envStamp == _sceneStamp && _envBuffers.Count > 0) return;
         var lights = new GpuLight[Math.Max(1, env.Lights.Count)];
         for (int i = 0; i < env.Lights.Count; i++) lights[i] = ToGpu(env.Lights[i], camera);
-        var st = env.Settings;
-        int iw = 0, ih = 0;
-        float[] img = new float[3];
-        if (st.Sky == "image" && !string.IsNullOrEmpty(st.SkyImage))
-        {
-            string path = Path.GetFullPath(Path.Combine(env.SceneDirectory ?? Environment.CurrentDirectory, st.SkyImage));
-            if (_skyImage?.Path != path)
-            {
-                try { var (w, h, rgb) = HdrImage.Load(path); _skyImage = (path, w, h, rgb); }
-                catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or FormatException)
-                {
-                    _skyImage = (path, 0, 0, new float[3]);
-                    SkyError?.Invoke($"空の画像を読めません ({st.SkyImage}): {ex.Message}");
-                }
-            }
-            (iw, ih, img) = (_skyImage.Value.W, _skyImage.Value.H, _skyImage.Value.Rgb);
-        }
-        var sky = SkyK.FromSettings(st, iw, ih);
-        float[] ambient = skyChanged || _envBuffers.Count == 0 ? SkyK.AmbientCube(sky, iw > 0 ? img : null) : LastAmbient;
         foreach (var b in _envBuffers) b.Dispose();
         _envBuffers.Clear();
         T Keep<T>(T b) where T : IDisposable { _envBuffers.Add(b); return b; }
+        var ambient = Keep(_accel.Allocate1D<float>(18));
+        ambient.MemSetToZero();
         _env = new RtEnvData
         {
             Lights = Keep(_accel.Allocate1D(lights)).View,
             LightCount = env.Lights.Count,
-            Sky = sky,
-            Ambient = Keep(_accel.Allocate1D(ambient)).View,
-            SkyImage = Keep(_accel.Allocate1D(img)).View,
-            ExposureScale = (float)(1.0 / (1.2 * Math.Pow(2, st.ExposureEv))),
+            Ambient = ambient.View,
+            ExposureScale = (float)(1.0 / (1.2 * Math.Pow(2, env.Settings.ExposureEv))),
         };
-        LastAmbient = ambient;
+        LastAmbient = LightProbe();
+        ambient.CopyFromCPU(LastAmbient);
         _uploadedEnv = env;
         _envCamera = camera;
+        _envStamp = _sceneStamp;
     }
 
-    /// <summary>空の画像が読めないときの通知。</summary>
-    public event Action<string>? SkyError;
+    /// <summary>
+    /// 光プローブ (設計 04 §4.4): カメラの位置から決まった方向 (フィボナッチ格子) へ光線を飛ばし、当たった発光面
+    /// (無限遠の物体を含む) の放射輝度を 6 方向の環境光の立方体 (放射照度 / π) に積分する。遮蔽は考えない近似。決定的。
+    /// </summary>
+    private float[] LightProbe()
+    {
+        using var buf = _accel.Allocate1D<float>(ProbeDirections * 3);
+        _lightProbe(_accel.DefaultStream, ProbeDirections, _scene, _env, buf.View, ProbeDirections);
+        _accel.DefaultStream.Synchronize();
+        var L = buf.GetAsArray1D();
+        var cube = new double[18];
+        double dOmega = 4 * Math.PI / ProbeDirections;
+        for (int i = 0; i < ProbeDirections; i++)
+        {
+            ProbeDirection(i, ProbeDirections, out float dx, out float dy, out float dz);
+            for (int f = 0; f < 6; f++)
+            {
+                double c = f switch { 0 => dx, 1 => -dx, 2 => dy, 3 => -dy, 4 => dz, _ => -dz };
+                if (c <= 0) continue;
+                for (int k = 0; k < 3; k++) cube[f * 3 + k] += L[i * 3 + k] * c * dOmega / Math.PI;
+            }
+        }
+        return cube.Select(x => (float)x).ToArray();
+    }
+
+    /// <summary>単位球の上のほぼ均等な n 方向 (フィボナッチ格子) の i 番目。</summary>
+    public static void ProbeDirection(int i, int n, out float dx, out float dy, out float dz)
+    {
+        float y = 1f - 2f * (i + 0.5f) / n;
+        float r = MathF.Sqrt(MathF.Max(0f, 1f - y * y));
+        float phi = i * 2.39996323f;
+        dx = r * MathF.Cos(phi); dy = y; dz = r * MathF.Sin(phi);
+    }
+
+    private static void LightProbeKernel<TProp>(Index1D i, RtSceneData sc, RtEnvData env, ArrayView<float> o, int n)
+        where TProp : struct, IRayPropagator<float>
+    {
+        ProbeDirection(i, n, out float dx, out float dy, out float dz);
+        var h = Trace(default(TProp), sc, 0, 0, 0, dx, dy, dz, float.PositiveInfinity);
+        float r, g, b;
+        if (h.Prim < 0) EscapeRadiance(env, sc, h.Dx, h.Dy, h.Dz, false, out r, out g, out b);
+        else EmitRadiance(sc.Prims[h.Prim], sc, h.Px, h.Py, h.Pz, h.Dx, h.Dy, h.Dz, h.Dx * h.Nx + h.Dy * h.Ny + h.Dz * h.Nz < 0, out r, out g, out b);
+        o[i * 3] = r; o[i * 3 + 1] = g; o[i * 3 + 2] = b;
+    }
+
+    /// <summary>発光の画像が読めないときの通知 (物体と理由)。</summary>
+    public event Action<EntityId, string>? ImageError;
+
+    private (int W, int H, float[] Rgb) LoadImage(string relative, string? sceneDir)
+    {
+        string path = Path.GetFullPath(Path.Combine(sceneDir ?? Environment.CurrentDirectory, relative));
+        if (_images.TryGetValue(path, out var img)) return img;
+        if (_imageFailures.TryGetValue(path, out var why)) throw new InvalidDataException(why);
+        try { return _images[path] = HdrImage.Load(path); }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or FormatException)
+        {
+            _imageFailures[path] = ex.Message;   // 読めない画像を毎フレーム読み直さない
+            throw;
+        }
+    }
 
     /// <summary>
     /// 検証用: 光線 (カメラ相対) を透過の枝だけで追い、当たった点と進んだ後の向きを順に返す (V04-3)。
@@ -287,7 +335,9 @@ public sealed partial class RayTracer : IProgressiveRenderer
         if (_uploadedScene == view.SceneVersion && ReferenceEquals(view.Primitives, _uploadedList) && camera == _uploadedCamera && _sceneBuffers.Count > 0) return;
         foreach (var b in _sceneBuffers) b.Dispose();
         _sceneBuffers.Clear();
-        var host = RtSceneHost.Pack(view.Primitives, camera);
+        var host = RtSceneHost.Pack(view.Primitives, camera, p => LoadImage(p, view.Env.SceneDirectory));
+        foreach (var (ent, msg) in host.ImageErrors)
+            if (_reportedImageErrors.Add((ent, msg))) ImageError?.Invoke(ent, msg);
         var (tlas, order) = _lbvh.Build(host.Boxes);
         var items = new int[Math.Max(1, order.Length)];
         for (int i = 0; i < order.Length; i++) items[i] = host.BoxItems[order[i]];
@@ -303,7 +353,11 @@ public sealed partial class RayTracer : IProgressiveRenderer
             Planes = Keep(_accel.Allocate1D(host.Planes.Length > 0 ? host.Planes : new int[1])).View,
             TlasCount = order.Length,
             PlaneCount = host.Planes.Length,
+            Infinite = Keep(_accel.Allocate1D(host.Infinite.Length > 0 ? host.Infinite : new int[1])).View,
+            InfiniteCount = host.Infinite.Length,
+            Images = Keep(_accel.Allocate1D(host.Images)).View,
         };
+        _sceneStamp++;
         _uploadedScene = view.SceneVersion;
         _uploadedList = view.Primitives;
         _uploadedCamera = camera;
@@ -408,7 +462,7 @@ public sealed partial class RayTracer : IProgressiveRenderer
             if (job.Depth == 0) primaryT = h.T;
             if (h.Prim < 0)
             {
-                SkyRadiance(env, h.Dx, h.Dy, h.Dz, true, out float kr, out float kg, out float kb);
+                EscapeRadiance(env, sc, h.Dx, h.Dy, h.Dz, true, out float kr, out float kg, out float kb);
                 r += job.Wr * kr; g += job.Wg * kg; b += job.Wb * kb;
                 continue;
             }
@@ -428,7 +482,8 @@ public sealed partial class RayTracer : IProgressiveRenderer
             // 鏡面の反射率 (垂直入射): 誘電体 0.04、金属は色
             float f0r = 0.04f + (cr - 0.04f) * metal, f0g = 0.04f + (cg - 0.04f) * metal, f0b = 0.04f + (cb - 0.04f) * metal;
             // 発光
-            r += job.Wr * m.Er; g += job.Wg * m.Eg; b += job.Wb * m.Eb;
+            EmitRadiance(m, sc, h.Px, h.Py, h.Pz, h.Dx, h.Dy, h.Dz, entering, out float emr, out float emg, out float emb);
+            r += job.Wr * emr; g += job.Wg * emg; b += job.Wb * emb;
             // 直接光 (影あり): 拡散 (反射率/π) + GGX の鏡面のハイライト
             float ox = h.Px + fx * off, oy = h.Py + fy * off, oz = h.Pz + fz * off;
             for (int li = 0; li < env.LightCount; li++)
@@ -488,7 +543,7 @@ public sealed partial class RayTracer : IProgressiveRenderer
                 // これ以上追わない: 鏡面反射の分は空で近似する
                 if (metal > 0 || diff > 0)
                 {
-                    SkyRadiance(env, rx, ry, rz, false, out float kr, out float kg, out float kb);
+                    EscapeRadiance(env, sc, rx, ry, rz, false, out float kr, out float kg, out float kb);
                     r += job.Wr * Schlick(f0r, cosi) * gloss * (1f - trans) * kr;
                     g += job.Wg * Schlick(f0g, cosi) * gloss * (1f - trans) * kg;
                     b += job.Wb * Schlick(f0b, cosi) * gloss * (1f - trans) * kb;

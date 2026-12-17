@@ -115,7 +115,7 @@ public sealed class RayTracerTests : IDisposable
             for (int c = 0; c < 3; c++) d = Math.Max(d, Math.Abs(a.Pixels[i + c] - b.Pixels[i + c]));
             maxDiff = Math.Max(maxDiff, d);
             if (d > 0) differing++;
-            if (a.Pixels[i] != a.Pixels[i + 2]) objectPixels++;
+            if (a.Pixels[i] + a.Pixels[i + 1] + a.Pixels[i + 2] > 0) objectPixels++;   // 背景は何もない黒
         }
         Assert.True(objectPixels > W * H / 10, "物体が写っていない");
         // カメラの向きの計算 (LookAt) の丸めの差だけが残る
@@ -141,7 +141,7 @@ public sealed class RayTracerTests : IDisposable
     {
         const int W = 160, H = 160;
         var scene = new SceneDocument();
-        scene.Render.Sky = "color";   // 環境光なし (影は真っ暗になる)
+        // 天球なし = 環境光なし (影は真っ暗になる)
         scene.Entities.Add(Ent(1, "plane", Vec3d.Zero, _ => { }, new MaterialComponent { BaseColor = new Vec3d(0.8, 0.8, 0.8) }));
         var c = new Vec3d(0, 3, 0);
         scene.Entities.Add(Ent(2, "sphere", c, s => s.Radius = 0.8, new MaterialComponent { BaseColor = new Vec3d(0.8, 0.8, 0.8) }));

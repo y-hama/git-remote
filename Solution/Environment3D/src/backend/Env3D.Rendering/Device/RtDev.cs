@@ -17,15 +17,13 @@ public struct GpuLight
 }
 
 
-/// <summary>カーネルに渡す光源・空・露出。</summary>
+/// <summary>カーネルに渡す光源・露出・リアルタイムの環境光。</summary>
 public struct RtEnvData
 {
     public ArrayView<GpuLight> Lights;
     public int LightCount;
-    public GpuSky Sky;
-    /// <summary>環境光の立方体 (18 個、SkyK.AmbientCube)。</summary>
+    /// <summary>光プローブで求めた環境光の立方体 (18 個、設計 04 §4.4)。リアルタイムのみ。</summary>
     public ArrayView<float> Ambient;
-    public ArrayView<float> SkyImage;
     /// <summary>画面の値 = 放射輝度 × ExposureScale。</summary>
     public float ExposureScale;
 }
@@ -98,13 +96,48 @@ public static partial class RtDev
         if (hh.T >= tMax) return PrimHit.Miss;
         // 法線を世界へ: R (n / s)、R の列 = M の行
         float vx = hh.Nx * q.Isx, vy = hh.Ny * q.Isy, vz = hh.Nz * q.Isz;
-        return new PrimHit
+        var res = new PrimHit
         {
             T = hh.T,
             Nx = q.M00 * vx + q.M10 * vy + q.M20 * vz,
             Ny = q.M01 * vx + q.M11 * vy + q.M21 * vz,
             Nz = q.M02 * vx + q.M12 * vy + q.M22 * vz,
         };
+        // 表のみの面を裏から見たら透明 (設計 04 §4.2)
+        if ((rp.Flags & RtPrimFlags.CullBack) != 0 && res.Nx * dx + res.Ny * dy + res.Nz * dz > 0) return PrimHit.Miss;
+        return res;
+    }
+
+    /// <summary>
+    /// 物体の表面の発光 (放射輝度、設計 04 §4.2, §4.3)。(px,py,pz) は当たった点 (カメラ相対)、d は光線の向き、front は表から当たったか。
+    /// 無限遠の物体は光線の向きで模様を引き、表裏を問わない。
+    /// </summary>
+    public static void EmitRadiance(in RtPrim m, RtSceneData sc, float px, float py, float pz, float dx, float dy, float dz, bool front,
+        out float r, out float g, out float b)
+    {
+        r = g = b = 0;
+        bool inf = (m.Flags & RtPrimFlags.AtInfinity) != 0;
+        if (!inf && (m.Flags & (front ? RtPrimFlags.EmitFront : RtPrimFlags.EmitBack)) == 0) return;
+        if (inf && (m.Flags & (RtPrimFlags.EmitFront | RtPrimFlags.EmitBack)) == 0) return;
+        if (m.EmitPattern == 0) { r = m.Er; g = m.Eg; b = m.Eb; return; }
+        // 物体の中心から見た方向を局所座標へ
+        var q = m.G;
+        float wx = inf ? dx : px - q.Cx, wy = inf ? dy : py - q.Cy, wz = inf ? dz : pz - q.Cz;
+        float lx = q.M00 * wx + q.M01 * wy + q.M02 * wz;
+        float ly = q.M10 * wx + q.M11 * wy + q.M12 * wz;
+        float lz = q.M20 * wx + q.M21 * wy + q.M22 * wz;
+        float l = MathF.Sqrt(lx * lx + ly * ly + lz * lz);
+        if (!(l > 0)) return;
+        lx /= l; ly /= l; lz /= l;
+        float pr, pg, pb;
+        if (m.EmitPattern == 1) SkyK.Stars(lx, ly, lz, out pr, out pg, out pb);
+        else
+        {
+            if (m.ImgW <= 0) return;
+            var sky = new GpuSky { Kind = 2, Scale = 1f, ImageWidth = m.ImgW, ImageHeight = m.ImgH };
+            SkyK.Image(sky, sc.Images.SubView(m.ImgOff, (long)m.ImgW * m.ImgH * 3), lx, ly, lz, out pr, out pg, out pb);
+        }
+        r = pr * m.Er; g = pg * m.Eg; b = pb * m.Eb;
     }
 
     public static bool SlabF(float minX, float minY, float minZ, float maxX, float maxY, float maxZ,
@@ -247,11 +280,18 @@ public static partial class RtDev
         return 0.5f * (rs * rs + rp * rp);
     }
 
-    /// <summary>空 (光線が何にも当たらなかったとき)。直接見た平行光源は太陽の円盤として足す。</summary>
-    public static void SkyRadiance(RtEnvData env, float dx, float dy, float dz, bool showSun, out float r, out float g, out float b)
+    /// <summary>
+    /// 何にも当たらなかった光線の放射輝度: 無限遠の物体 (天球など) の発光の和。何もなければ 0 (設計 04 §4.1)。
+    /// showSun なら、直接見た平行光源を太陽の円盤として足す (平行光源は無限遠の物体より手前にある)。
+    /// </summary>
+    public static void EscapeRadiance(RtEnvData env, RtSceneData sc, float dx, float dy, float dz, bool showSun, out float r, out float g, out float b)
     {
-        if (env.Sky.Kind == 2) SkyK.Image(env.Sky, env.SkyImage, dx, dy, dz, out r, out g, out b);
-        else SkyK.Analytic(env.Sky, dx, dy, dz, out r, out g, out b);
+        r = g = b = 0;
+        for (int k = 0; k < sc.InfiniteCount; k++)
+        {
+            EmitRadiance(sc.Prims[sc.Infinite[k]], sc, 0, 0, 0, dx, dy, dz, false, out float er, out float eg, out float eb);
+            r += er; g += eg; b += eb;
+        }
         if (!showSun) return;
         for (int i = 0; i < env.LightCount; i++)
         {

@@ -93,12 +93,10 @@ public sealed class ColorTests
         using var dev = ComputeDevice.Create(DevicePreference.Cpu);
         using var rt = new RayTracer(dev.Accelerator);
         var s = new SceneDocument();
-        s.Render.Sky = "color";
-        s.Render.SkyColor = new Vec3d(1, 1, 1);
-        s.Render.SkyIntensity = radiance;
+        SkyScenes.AddSky(s, radiance);
         s.Render.AutoExposure = true;
         s.Render.ShowGrid = false;
-        rt.Render(new RenderRequest(CameraState.Default, 16, 8), new RenderView(0, 0, [], 1, RenderEnvironment.Build(s)), new FrameBuffer(16, 8, 0));
+        rt.Render(new RenderRequest(CameraState.Default, 16, 8), new RenderView(0, 0, ScenePrimitives.Build(s, null), 1, RenderEnvironment.Build(s)), new FrameBuffer(16, 8, 0));
         Assert.True(Math.Abs(rt.LastAutoScale * radiance / 0.18 - 1) < 1e-3, $"{rt.LastAutoScale * radiance}");
     }
 

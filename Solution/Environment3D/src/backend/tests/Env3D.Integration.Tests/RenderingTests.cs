@@ -45,13 +45,12 @@ public sealed class RenderingTests : IDisposable
     }
 
     [Fact]
-    public void DrawsSkyFloorAndAxes()
+    public void EmptySpace_IsBlack_WithGridAndAxes()
     {
         var b = Draw(CameraState.Default);
-        var sky = Px(b, 5, 0);
-        Assert.True(sky.B > sky.R + 20, $"空は青み: {sky}");
-        var floor = Px(b, 5, 89);
-        Assert.True(Math.Abs(floor.R - floor.G) < 15 && floor.R < 140, $"床は灰色: {floor}");
+        // 何もない空間は黒 (空・床は描画の設定ではなく物体。設計 04 §4.1)。格子と座標軸は表示の補助として重なる
+        Assert.Equal((0, 0, 0), Px(b, 5, 0));
+        Assert.Contains(Enumerable.Range(0, 160).SelectMany(x => Enumerable.Range(60, 30).Select(y => Px(b, x, y))), p => p.R > 20 && Math.Abs(p.R - p.G) < 10);
         // 注視点 (原点) は画面中央。中央の行に X 軸 (赤)、中央の列に Z 軸 (青)、中央より上に Y 軸 (緑) がある
         Assert.Contains(Enumerable.Range(0, 160).Select(x => Px(b, x, 45)), p => p.R > p.G + 60 && p.R > p.B + 60);
         Assert.Contains(Enumerable.Range(46, 40).Select(y => Px(b, 80, y)), p => p.B > p.R + 60);

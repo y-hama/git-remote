@@ -132,7 +132,7 @@ public sealed class SetRenderSettingsEdit(RenderSettingsDocument value) : SceneE
 
     public override void Apply(SceneDocument scene)
     {
-        if (!double.IsFinite(Value.ExposureEv) || !double.IsFinite(Value.SkyIntensity) || Value.SkyIntensity < 0)
+        if (!double.IsFinite(Value.ExposureEv))
             throw new SceneEditException("描画の設定の値が正しくありません");
         _old = scene.Render;
         scene.Render = Clone(Value);

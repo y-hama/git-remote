@@ -2,6 +2,7 @@
 #nullable enable
 using ILGPU;
 using System.Runtime.InteropServices;
+using Env3D.Core.Ids;
 using Env3D.Core.Mathematics;
 using Env3D.Geometry.Bvh;
 using Env3D.Geometry.Mesh;
@@ -14,9 +15,25 @@ public struct RtPrimD
 {
     public GpuPrimD G;
     public double Metallic, Roughness, Transmission, Ior;
+    /// <summary>発光の放射輝度 (色 × 強さ、W/(m²·sr))。</summary>
     public double Er, Eg, Eb;
     /// <summary>メッシュの BLAS の根 (全メッシュ共通の配列の番号)。メッシュ以外は -1。</summary>
     public int BlasRoot;
+    /// <summary>RtPrimFlagsD の組み合わせ。</summary>
+    public int Flags;
+    /// <summary>発光の模様: 0 一様 / 1 星空 / 2 画像 (Images の ImgOff から ImgW×ImgH×3)。</summary>
+    public int EmitPattern, ImgOff, ImgW, ImgH;
+}
+
+/// <summary>RtPrimD.Flags の意味。</summary>
+public static class RtPrimFlagsD
+{
+    /// <summary>表のみ: 裏から当たったら透明 (当たらない)。</summary>
+    public const int CullBack = 1;
+    public const int EmitFront = 2;
+    public const int EmitBack = 4;
+    /// <summary>無限遠の物体 (BVH に入れず、何にも当たらなかった光線が当たる)。</summary>
+    public const int AtInfinity = 8;
 }
 
 /// <summary>メッシュの BLAS の節 (メッシュの局所座標、単精度)。Count &gt; 0 なら葉で、三角形 First..First+Count (tris 配列の通し番号)。</summary>
@@ -38,6 +55,11 @@ public struct RtSceneDataD
     /// <summary>無限平面 (BVH に入れられない) の番号。</summary>
     public ArrayView<int> Planes;
     public int TlasCount, PlaneCount;
+    /// <summary>無限遠の物体の番号。</summary>
+    public ArrayView<int> Infinite;
+    public int InfiniteCount;
+    /// <summary>発光の模様の画像 (RGB を並べたもの)。</summary>
+    public ArrayView<double> Images;
 }
 
 /// <summary>ホスト側で作るレイトレーサ用のシーン。</summary>
@@ -50,10 +72,17 @@ public sealed class RtSceneHostD
     /// <summary>Boxes[i] が指す形状の番号。</summary>
     public int[] BoxItems = [];
     public int[] Planes = [];
+    public int[] Infinite = [];
+    public double[] Images = [];
+    /// <summary>画像を読めなかった物体と理由。</summary>
+    public List<(EntityId Entity, string Message)> ImageErrors = [];
 
     /// <summary>描画プリミティブから作る。カメラ位置を倍精度で引いてから単精度にする (遠方でも桁落ちしない)。</summary>
-    public static RtSceneHostD Pack(IReadOnlyList<RenderPrimitive> list, Vec3d camera)
+    public static RtSceneHostD Pack(IReadOnlyList<RenderPrimitive> list, Vec3d camera, Func<string, (int W, int H, float[] Rgb)>? loadImage = null)   // keep-float
     {
+        var images = new List<double>();
+        var imageAt = new Dictionary<string, (int Off, int W, int H)>();
+        var infinite = new List<int>();
         var (gp, _) = PreviewShapesD.Pack(list, camera);
         var host = new RtSceneHostD();
         var prims = new RtPrimD[list.Count];
@@ -72,9 +101,49 @@ public sealed class RtSceneHostD
                 G = gp[i],
                 Metallic = (double)(m?.Metallic ?? 0), Roughness = (double)(m?.Roughness ?? 0.5),
                 Transmission = (double)(m?.Transmission ?? 0), Ior = (double)(m?.Ior ?? 1.5),
-                Er = (double)(m?.Emission.X ?? 0), Eg = (double)(m?.Emission.Y ?? 0), Eb = (double)(m?.Emission.Z ?? 0),
                 BlasRoot = -1,
             };
+            // 面の表示と中身 (設計 04 §4.2): 自動なら詰まった物は表のみ、殻・面は両面。透過する物は裏 (出口) が要るので常に両面
+            string interior = p.Shape?.EffectiveInterior ?? (p.Kind == PrimitiveKind.Plane ? "surface" : "solid");
+            string sides = m?.Sides ?? "auto";
+            bool twoSided = sides == "both" || (sides != "front" && interior != "solid") || (m?.Transmission ?? 0) > 0;
+            if (!twoSided) rp.Flags |= RtPrimFlagsD.CullBack;
+            if (p.Emission is { } em && em.Radiance > 0)
+            {
+                var col = em.Spectrum == "blackbody" ? Blackbody.Rgb(em.TemperatureK) : em.Color;
+                rp.Er = (double)(col.X * em.Radiance); rp.Eg = (double)(col.Y * em.Radiance); rp.Eb = (double)(col.Z * em.Radiance);
+                if (em.Side is "front" or "both") rp.Flags |= RtPrimFlagsD.EmitFront;
+                if (em.Side is "back" or "both") rp.Flags |= RtPrimFlagsD.EmitBack;
+                rp.EmitPattern = em.Pattern switch { "stars" => 1, "image" => 2, _ => 0 };
+                if (rp.EmitPattern == 2)
+                {
+                    string key = em.ImagePath ?? "";
+                    if (!imageAt.TryGetValue(key, out var at))
+                    {
+                        at = (0, 0, 0);
+                        try
+                        {
+                            if (loadImage is null || key.Length == 0) throw new InvalidDataException("画像が指定されていません");
+                            var img = loadImage(key);
+                            at = (images.Count, img.W, img.H);
+                            foreach (var v in img.Rgb) images.Add(v);
+                        }
+                        catch (Exception err) when (err is IOException or InvalidDataException or UnauthorizedAccessException or FormatException)
+                        {
+                            host.ImageErrors.Add((p.Entity, $"発光の画像を読めません ({key}): {err.Message}"));
+                        }
+                        imageAt[key] = at;
+                    }
+                    (rp.ImgOff, rp.ImgW, rp.ImgH) = at;
+                }
+            }
+            if (p.Kind == PrimitiveKind.Sphere && p.Shape?.AtInfinity == true)
+            {
+                rp.Flags |= RtPrimFlagsD.AtInfinity;
+                prims[i] = rp;
+                infinite.Add(i);
+                continue;
+            }
             Vec3d half;   // 局所空間での境界箱の半分の大きさ (中心は原点)
             Vec3d localCenter = Vec3d.Zero;
             switch (p.Kind)
@@ -125,6 +194,9 @@ public sealed class RtSceneHostD
         host.Boxes = boxes.ToArray();
         host.BoxItems = items.ToArray();
         host.Planes = planes.Count > 0 ? planes.ToArray() : [];
+        host.Infinite = infinite.ToArray();
+        if (images.Count == 0) images.AddRange(new double[3]);
+        host.Images = images.ToArray();
         return host;
     }
 

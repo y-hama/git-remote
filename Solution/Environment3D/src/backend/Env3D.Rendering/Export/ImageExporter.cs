@@ -57,7 +57,8 @@ public sealed class ImageExporter : IDisposable
         try
         {
             // シーン (倍精度、カメラ相対)。TLAS の箱は単精度 (外側に丸めて保守的)
-            var host = RtSceneHostD.Pack(view.Primitives, camera.Position);
+            var host = RtSceneHostD.Pack(view.Primitives, camera.Position,
+                p => HdrImage.Load(Path.GetFullPath(Path.Combine(env.SceneDirectory ?? Environment.CurrentDirectory, p))));
             var (tlas, order) = _lbvh.Build(host.Boxes);
             var items = new int[Math.Max(1, order.Length)];
             for (int i = 0; i < order.Length; i++) items[i] = host.BoxItems[order[i]];
@@ -72,29 +73,18 @@ public sealed class ImageExporter : IDisposable
                 Planes = Keep(_accel.Allocate1D(host.Planes.Length > 0 ? host.Planes : new int[1])).View,
                 TlasCount = order.Length,
                 PlaneCount = host.Planes.Length,
+                Infinite = Keep(_accel.Allocate1D(host.Infinite.Length > 0 ? host.Infinite : new int[1])).View,
+                InfiniteCount = host.Infinite.Length,
+                Images = Keep(_accel.Allocate1D(host.Images)).View,
             };
-            // 光源と空
+            // 光源 (環境光の立方体はリアルタイム専用なのでパストレースでは使わない)
             var lights = new GpuLightD[Math.Max(1, env.Lights.Count)];
             for (int i = 0; i < env.Lights.Count; i++) lights[i] = RtDevD.ToGpu(env.Lights[i], camera.Position);
-            int iw = 0, ih = 0;
-            double[] img = new double[3];
-            if (env.Settings.Sky == "image" && !string.IsNullOrEmpty(env.Settings.SkyImage))
-            {
-                try
-                {
-                    var (w, h, rgb) = HdrImage.Load(Path.GetFullPath(Path.Combine(env.SceneDirectory ?? Environment.CurrentDirectory, env.Settings.SkyImage)));
-                    (iw, ih) = (w, h);
-                    img = Array.ConvertAll(rgb, v => (double)v);
-                }
-                catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or FormatException) { }
-            }
             var envD = new RtEnvDataD
             {
                 Lights = Keep(_accel.Allocate1D(lights)).View,
                 LightCount = env.Lights.Count,
-                Sky = SkyKD.FromSettings(env.Settings, iw, ih),
-                Ambient = Keep(_accel.Allocate1D(new double[18])).View,   // パストレースは使わない
-                SkyImage = Keep(_accel.Allocate1D(img)).View,
+                Ambient = Keep(_accel.Allocate1D(new double[18])).View,
             };
 
             int ts = Math.Max(16, set.TileSize);
@@ -191,8 +181,7 @@ public sealed class ImageExporter : IDisposable
                 rotation = new[] { camera.Rotation.X, camera.Rotation.Y, camera.Rotation.Z, camera.Rotation.W }, fovYDeg = camera.FovYDeg },
             output = new { width = r.Width, height = r.Height, bits = set.Png16 ? 16 : 8, samplesPerPixel = set.SamplesPerPixel, maxBounces = set.MaxBounces,
                 precision = "double", tileSize = set.TileSize },
-            render = new { exposureEv = render.ExposureEv, autoExposure = render.AutoExposure, exposureScale = r.ExposureScale, toneMapping = render.ToneMapping,
-                sky = render.Sky },
+            render = new { exposureEv = render.ExposureEv, autoExposure = render.AutoExposure, exposureScale = r.ExposureScale, toneMapping = render.ToneMapping },
             elapsedSeconds = r.Elapsed.TotalSeconds,
             createdAt = now.ToString("o"),
         };

@@ -13,6 +13,10 @@ public static class CommonSchemas
         new("halfExtents", "半辺長", FieldKind.Vector3, "m", Min: 0, Default: new[] { 0.5, 0.5, 0.5 }, Description: "箱"),
         new("halfHeight", "半高さ", FieldKind.Number, "m", Min: 0, Default: 0.5, Description: "円柱・カプセル (円柱部)。軸は局所 Y"),
         new("meshPath", "メッシュ", FieldKind.Text, Description: "シーンのフォルダからの相対パス (OBJ)"),
+        new("interior", "中身", FieldKind.Enum, Default: "solid", EnumValues: ["solid", "shell", "surface"],
+            Description: "詰まっている / 殻 (中空) / 面 (厚さ 0)。質量の計算と、光線が物体の中にいるかの判定に使う (平面は常に面)"),
+        new("shellThickness", "殻の厚さ", FieldKind.Number, "m", Min: 0, Default: 0.01, Description: "中身が殻のとき"),
+        new("atInfinity", "無限遠", FieldKind.Boolean, Default: false, Description: "球のみ。無限に遠い物として扱う (天球用。光を遮らず、どこから見ても同じ方向に見える)"),
     ]);
 
     public static readonly ComponentSchema Material = new(CommonComponents.Material, "見た目",
@@ -22,7 +26,19 @@ public static class CommonSchemas
         new("roughness", "粗さ", FieldKind.Number, Min: 0, Max: 1, Default: 0.5),
         new("transmission", "透過", FieldKind.Number, Min: 0, Max: 1, Default: 0.0),
         new("ior", "屈折率", FieldKind.Number, Min: 1, Default: 1.5),
-        new("emission", "発光", FieldKind.Color, Default: new[] { 0.0, 0.0, 0.0 }),
+        new("sides", "面の表示", FieldKind.Enum, Default: "auto", EnumValues: ["auto", "front", "both"],
+            Description: "自動 (詰まった物は表のみ、殻・面は両面) / 表のみ (裏から見ると透明) / 両面"),
+    ]);
+
+    public static readonly ComponentSchema Emission = new(CommonComponents.Emission, "発光",
+    [
+        new("spectrum", "スペクトル", FieldKind.Enum, Default: "rgb", EnumValues: ["rgb", "blackbody"], Description: "色の指定 (RGB / 黒体の温度)"),
+        new("color", "色", FieldKind.Color, Default: new[] { 1.0, 1.0, 1.0 }, Description: "スペクトルが RGB のとき"),
+        new("temperatureK", "温度", FieldKind.Number, "K", Min: 1, Default: 5772.0, Description: "スペクトルが黒体のとき (太陽 5772、電球 約 2700)"),
+        new("radiance", "放射輝度", FieldKind.Number, "W/(m²·sr)", Min: 0, Default: 100.0),
+        new("pattern", "模様", FieldKind.Enum, Default: "uniform", EnumValues: ["uniform", "stars", "image"], Description: "物体の中心から見た方向で決まる"),
+        new("imagePath", "画像", FieldKind.Text, Description: "模様が画像のとき。正距円筒図法の Radiance .hdr (シーンのフォルダからの相対パス)"),
+        new("side", "光る側", FieldKind.Enum, Default: "front", EnumValues: ["front", "back", "both"], Description: "表 / 裏 (天球の内側など) / 両方"),
     ]);
 
     public static readonly ComponentSchema PhysicalMaterial = new(CommonComponents.PhysicalMaterial, "物性値",
@@ -62,16 +78,12 @@ public static class CommonSchemas
         new("exposureEv", "露出", FieldKind.Number, "EV", Default: 9.0, Description: "大きいほど暗く写る。画面の値 = 放射輝度 / (1.2 × 2^EV)"),
         new("autoExposure", "自動露出", FieldKind.Boolean, Default: false, Description: "画面の平均が中間の灰色になるよう合わせる (オンのとき露出の値は使わない)"),
         new("toneMapping", "トーンマッピング", FieldKind.Enum, Default: "aces", EnumValues: ["aces", "none"], Description: "明るい所を滑らかに収める (ACES の近似) / 切り詰めるだけ"),
-        new("sky", "空", FieldKind.Enum, Default: "procedural", EnumValues: ["procedural", "stars", "image", "color"],
-            Description: "青空 / 星空 / 画像 (.hdr) / 単色 (黒なら何もない空間)"),
-        new("skyColor", "空の色", FieldKind.Color, Default: new[] { 0.0, 0.0, 0.0 }, Description: "単色の空"),
-        new("skyIntensity", "空の明るさ", FieldKind.Number, Min: 0, Default: 1.0, Description: "倍率。単色の空では放射輝度 W/(m²·sr)"),
-        new("skyImage", "空の画像", FieldKind.Text, Description: "正距円筒図法の Radiance .hdr (シーンのフォルダからの相対パス)"),
+
         new("showGrid", "格子と座標軸", FieldKind.Boolean, Default: true, Description: "表示の補助 (光や影には関わらない)"),
-        new("defaultLight", "確認用の光", FieldKind.Boolean, Default: true, Description: "光源が 1 つもないとき、仮の平行光で照らす"),
+        new("defaultLight", "確認用の光", FieldKind.Boolean, Default: true, Description: "光源も発光する物体もないとき、仮の平行光で照らす"),
     ]);
 
-    public static IReadOnlyList<ComponentSchema> All { get; } = [Shape, Material, PhysicalMaterial, Light];
+    public static IReadOnlyList<ComponentSchema> All { get; } = [Shape, Material, Emission, PhysicalMaterial, Light];
 
     /// <summary>スキーマの既定値でコンポーネントの JSON を作る (Inspector の「追加」)。</summary>
     public static JsonElement DefaultValue(IComponentSchema schema)

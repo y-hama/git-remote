@@ -10,7 +10,7 @@ test('V03-5: Hierarchy で作成・名前変更し、Inspector の欄とプリ�
 
   // 作成 → 作ったものが選ばれ、Inspector に欄が出る
   await hier.getByRole('button', { name: '作成' }).click();
-  await page.getByRole('menuitem', { name: '球 を作成' }).click();
+  await page.getByRole('menuitem', { name: '球 を作成', exact: true }).click();
   await expect.poll(async () => (await sideEntity(page, '球'))?.components.Shape.kind).toBe('sphere');
   await expect(insp.getByText('物性値')).toBeVisible();
   await expect(insp.getByText('[kg/m³]')).toBeVisible();

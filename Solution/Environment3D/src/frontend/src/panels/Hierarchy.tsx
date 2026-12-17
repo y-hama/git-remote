@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useActions } from '../actions';
 import { t } from '../i18n';
 import { useSceneStore, type EntityDoc } from '../store/sceneStore';
-import { createLight, createShape, LIGHT_KINDS, SHAPE_KINDS } from './sceneOps';
+import { createLight, createPreset, createShape, LIGHT_KINDS, PRESET_KINDS, SHAPE_KINDS } from './sceneOps';
 
 interface Node {
   e: EntityDoc;
@@ -170,6 +170,20 @@ export function Hierarchy() {
               }}
             >
               {t('hierarchy.createShape', { shape: t(`enum.light.${k}`) })}
+            </button>
+          ))}
+          <hr />
+          {PRESET_KINDS.map((k) => (
+            <button
+              key={`preset-${k}`}
+              role="menuitem"
+              title={t(`preset.${k}.hint`)}
+              onClick={() => {
+                createPreset(actions, k, t(`preset.${k}`), menu.parent);
+                setMenu(null);
+              }}
+            >
+              {t('hierarchy.createShape', { shape: t(`preset.${k}`) })}
             </button>
           ))}
         </div>
