@@ -1,6 +1,6 @@
 # S12 フロントの Blazor 化 (T00: 要件・設計の改訂案)
 
-- 状態: **承認済み (2026-12-17)**。要件 v2.3 と設計書 (00, 01, 02, licenses, feasibility, traceability, notes_for_user) に反映済み
+- 状態: **承認済み (2026-12-17)**。要件 v2.3 と設計書 (00, 01, 02, 03, 05, licenses, feasibility, traceability, notes_for_user) に反映済み。v0.4 でバックエンド側の設計 (アプリ層の窓口の定義、プロジェクトの役割) を Blazor 前提に揃えた
 - 版: 0.2 (2026-12-17)。v0.1 は「React の画面を 1 対 1 で Blazor WebAssembly に移植する」案だった。ユーザーの指示 (現状に囚われず、最初から Blazor を選んでいた前提で作り直してよい) を受けて、**Blazor を前提にした再設計**に改めた
 - 前提: S08 を別セッションが進行中。React 版は切替まで維持し、並行して新しいフロントを作る (§8)
 
@@ -84,10 +84,12 @@
 | `01_foundation.md` §9 | 通信を書き換える。アプリ層とイベントを正本とし、JSON の WebSocket は互換用 (切替後は削除またはテスト用)。TS 型生成を削除。フレーム転送路 (§9.3) は維持 |
 | `01_foundation.md` §10, §11 | テスト基盤と、`build` / `test` / `publish` から `npm` を除く |
 | `02_viewport.md` §3 | フロントの構成を Razor + 状態サービスへ。画像の表示 (§3.3) は JS のまま |
+| `03_rigid_placement.md` §3, §4、`05_deformable.md` §3 | 輪郭線・ギズモを C# + SVG に。ピック・ドラッグ・編集の入口をアプリ層の操作名に (v0.4) |
 | `licenses.md` | 削除: React、react-dom、zustand、Vite、@vitejs/plugin-react、Vitest、jsdom、@testing-library/react、three.js。追加: bUnit (MIT)。D4・D6 の結果で dockview・UI 部品を更新 |
 | `feasibility.md`、`notes_for_user.md`、`design/traceability.md`、`process/board.md` | フロントに関する記述を更新 |
 
 ## 5. アプリ層 (`Env3D.App`) の概要
+- **正本は `01_foundation.md` §9.1** (窓口 `IEnv3DApp`、操作と現行の JSON メッセージの対応表、状態 `AppState`、呼び出し・通知の規則)。本節は概要。
 - 役割: UI から見たバックエンドの窓口。操作 (メソッド) と通知 (イベント) を型で定義する。
 - 操作の分類: シミュレーション制御 (再生・停止・ステップ・時間倍率)、シーン編集 (追加・変更・削除・元に戻す・やり直し)、ピックとドラッグ、カメラ・解像度、ファイル (開く・保存・一覧)、スナップショット・CSV・精密再計算、エクスポート・連番出力、表示量の切替。
 - 通知: 状態 (`sim.status` 相当、約10Hz)、診断イベント・系列 (約2Hz)、近似の一覧、シーンの変更 (不変スナップショット + 版)、各種の進捗。
@@ -111,7 +113,7 @@
 | 実機 | WebView2 での表示、共有メモリ 60fps、起動、ギズモの応答 | Windows |
 
 ## 8. 並行運用と Git 運用 (S08 進行中)
-- 新規は `src/ui/` (Env3D.UI、Env3D.Host.Web など) に置く。React 版 (`src/frontend/`) と JSON の `/ws` は、切替まで動く状態を保つ。
+- 新規のプロジェクト (`Env3D.App`、`Env3D.UI`、`Env3D.Host.Web`、`Env3D.UI.Tests`) は既存のソリューション (`src/backend/`) に加える (00 §4)。JS は `Env3D.UI/wwwroot/js/`。`src/ui/` は作らない。React 版 (`src/frontend/`) と JSON の `/ws` は、切替まで動く状態を保つ。
 - **サーバ側は互換を保つ**: アプリ層への移行は、既存のメッセージの形と挙動を変えない。S08 のセッションが追加するメッセージ・UI は、アプリ層と Razor にあとから反映する (S08 には、変更ログ `doc/process/ui-changes.md` の追記と、プロトコルの追加のみを依頼済み)。
 - 作業ブランチは `claude/confident-volta-ix024a`。dazzling-cori (S08) の最新は取り込むだけで、push しない。最終統合は切替 (T10) のときにユーザーと相談する。
 - `Env3DServer.cs` は S08 と衝突しやすい。**T02 (アプリ層への移行) は、S08 のサーバ側の変更が落ち着いた時点を選び、短い期間で取り込む**。
@@ -168,3 +170,4 @@
 | 0.1 | 2026-12-17 | 初版 (React を Blazor WebAssembly へ 1 対 1 で移植する案) |
 | 0.2 | 2026-12-17 | ユーザー指示 (最初から Blazor を選んでいた前提で作り直してよい) を受け、Blazor Server + アプリ層 (直接呼び出し) を前提にした再設計に変更。three.js を廃止 (C# + SVG)。画像の経路は専用 WebSocket を維持 |
 | 0.3 | 2026-12-17 | ユーザーが承認。要件 v2.3 と関連する設計書へ反映 (S12-T00 完了) |
+| 0.4 | 2026-12-17 | バックエンド側を Blazor 前提に揃える: アプリ層の窓口・状態・規則を 01 §9.1 に定義 (現行の JSON メッセージとの対応表付き)。JSON の `/ws` と TS 型の生成は 01 §9.4 の互換層とし、T10 で削除。共有メモリの ready/done は `/ws/frames` へ。プロジェクトの役割を 00 §4 で整理 (`Env3D.App` にシーン編集・ファイル・出力の段取り、`Env3D.Host.Web` に Kestrel の組み立て、`Env3D.Server` は転送路と互換層)。新規プロジェクトは既存のソリューションに置く。02・03・05 の画面寄りの記述を更新 |
