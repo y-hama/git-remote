@@ -12,7 +12,6 @@ namespace Env3D.Server;
 public sealed class AppOptions
 {
     public int Port { get; set; } = 5170;
-    public string? WebRoot { get; set; }
     public DevicePreference Device { get; set; } = DevicePreference.Auto;
     public bool Dev { get; set; }
     /// <summary>シーンファイルの置き場 (省略時は SceneFiles.FindRoot)。</summary>
@@ -20,7 +19,7 @@ public sealed class AppOptions
     /// <summary>高解像度出力の置き場 (省略時は 書類/Environment3D/exports)。</summary>
     public string? ExportsRoot { get; set; }
 
-    /// <summary>--port N / --www パス / --device 種類 / --dev を読む。</summary>
+    /// <summary>--port N / --device 種類 / --dev (開発者ツールを使う) を読む。</summary>
     public static AppOptions Parse(string[] args, int defaultPort)
     {
         var o = new AppOptions { Port = defaultPort };
@@ -29,7 +28,6 @@ public sealed class AppOptions
             switch (args[i])
             {
                 case "--port": o.Port = int.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture); break;
-                case "--www": o.WebRoot = args[++i]; break;
                 case "--device": o.Device = ComputeDevice.ParsePreference(args[++i]); break;
                 case "--dev": o.Dev = true; break;
                 case "--scenes": o.ScenesRoot = args[++i]; break;
@@ -47,11 +45,11 @@ public sealed class AppOptions
 public sealed class AppComposition : IAsyncDisposable
 {
     private AppComposition(ComputeDevice device, SimulationHost host, DiagnosticsHub hub, InvariantMonitor monitor,
-        ApproximationRegistry approximations, RunLog runLog, Env3DServer server, string? webRoot, RenderLoop render)
+        ApproximationRegistry approximations, RunLog runLog, Env3DServer server, RenderLoop render)
     {
         Render = render;
         Device = device; Host = host; Diagnostics = hub; Monitor = monitor; Approximations = approximations;
-        RunLog = runLog; Server = server; WebRoot = webRoot;
+        RunLog = runLog; Server = server;
     }
 
     public ComputeDevice Device { get; }
@@ -62,13 +60,11 @@ public sealed class AppComposition : IAsyncDisposable
     public RunLog RunLog { get; }
     public Env3DServer Server { get; }
     public RenderLoop Render { get; }
-    public string? WebRoot { get; }
     public Uri Url => new($"http://127.0.0.1:{Server.Port}/");
 
     /// <param name="sharedPlatform">共有メモリ転送路の実体 (Windows ホストのみ)。</param>
     public static async Task<AppComposition> StartAsync(AppOptions options, IEnumerable<IPhysicsModule> modules, ISharedBufferPlatform? sharedPlatform = null)
     {
-        var webRoot = options.WebRoot ?? FindWebRoot();
         var device = ComputeDevice.Create(options.Device);
         var host = new SimulationHost(modules, device);
         var hub = new DiagnosticsHub();
@@ -84,7 +80,7 @@ public sealed class AppComposition : IAsyncDisposable
         tracer.ImageError += (_, msg) => hub.Raise(Severity.Warning, "render", msg, host.Step);
         var render = new RenderLoop(tracer, sceneSource.View);
         render.SetCamera(CameraState.LookAt(scene.Camera.Position, scene.Camera.Target, scene.Camera.FovYDeg));
-        var server = new Env3DServer(host, hub, monitor, new ServerOptions { Port = options.Port, WebRoot = webRoot, ExportsRoot = options.ExportsRoot }, render, apx);
+        var server = new Env3DServer(host, hub, monitor, new ServerOptions { Port = options.Port, ExportsRoot = options.ExportsRoot, EnableUi = true }, render, apx);
         server.SharedPlatform = sharedPlatform;
         server.SceneEditor = editor;
         server.SceneSource = sceneSource;
@@ -104,21 +100,7 @@ public sealed class AppComposition : IAsyncDisposable
             device.Dispose();
             throw;
         }
-        return new AppComposition(device, host, hub, monitor, apx, log, server, webRoot, render);
-    }
-
-    /// <summary>実行ファイルの隣の wwwroot、なければ上位フォルダの src/frontend/dist を探す。</summary>
-    public static string? FindWebRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        var near = Path.Combine(dir.FullName, "wwwroot");
-        if (Directory.Exists(near)) return near;
-        for (; dir is not null; dir = dir.Parent)
-        {
-            var p = Path.Combine(dir.FullName, "src", "frontend", "dist");
-            if (Directory.Exists(p)) return p;
-        }
-        return null;
+        return new AppComposition(device, host, hub, monitor, apx, log, server, render);
     }
 
     public async ValueTask DisposeAsync()

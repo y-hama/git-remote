@@ -1,0 +1,23 @@
+@inherits Env3D.UI.Services.Env3DComponentBase
+@using Env3D.UI.Services
+<Modal Title="@T("file.saveAsTitle")" OnClose="Close">
+    <p class="muted">@T("file.saveAsHint")</p>
+    <input autofocus aria-label="@T("file.fileName")" @bind="name" @bind:event="oninput" @onkeydown="OnKey" />
+    <div class="modal-buttons">
+        <button @onclick="Submit" disabled="@(!Ok)">@T("file.save")</button>
+        <button @onclick="Close">@T("common.cancel")</button>
+    </div>
+</Modal>
+@code {
+    protected override Change Watch => Change.None;
+    private string name = "";
+    private bool Ok => name.Trim() != "" && !name.Contains("..");
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        name = Client.Path is { } p ? System.Text.RegularExpressions.Regex.Replace(p, @"\.e3scene$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase) : T("file.untitled");
+    }
+    private void Close() => Client.SetDialog(null);
+    private void Submit() { if (!Ok) return; Client.SaveScene(name.Trim()); Close(); }
+    private void OnKey(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e) { if (e.Key == "Enter") Submit(); }
+}

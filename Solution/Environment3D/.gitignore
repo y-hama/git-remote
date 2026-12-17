@@ -4,9 +4,9 @@ dist/
 logs/
 bench-results/
 node_modules/
-src/frontend/dist/
-src/frontend/test-results/
-src/frontend/playwright-report/
+src/ui/e2e/node_modules/
+src/ui/e2e/test-results/
+src/ui/e2e/playwright-report/
 TestResults/
 .vs/
 *.user

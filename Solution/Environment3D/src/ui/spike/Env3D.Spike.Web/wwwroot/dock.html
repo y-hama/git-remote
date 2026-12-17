@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>S12-T01 docking</title></head>
+<body style="margin:0;background:#1e1e1e">
+<div id="app" style="height:100vh;width:100vw"></div>
+<script src="_framework/blazor.server.js"></script>
+<script src="js/vendor/dockview-core.min.js"></script>
+<script>
+  const { createDockview } = window['dockview-core'];
+  const api = createDockview(document.getElementById('app'), {
+    className: 'dockview-theme-dark',
+    defaultRenderer: new URLSearchParams(location.search).get('renderer') ?? 'onlyWhenVisible',
+    createComponent: (o) => {
+      const el = document.createElement('div');
+      el.style.cssText = 'height:100%;overflow:auto';
+      return { element: el, init: (p) => { const x = document.createElement('e3d-panel'); x.setAttribute('name', p.params.name); el.appendChild(x); }, dispose() {} };
+    },
+  });
+  const add = (id, name, position) => api.addPanel({ id, component: 'p', title: name, params: { name }, position });
+  add('scene', 'Scene'); add('hier', 'Hierarchy', { referencePanel: 'scene', direction: 'left' });
+  add('insp', 'Inspector', { referencePanel: 'scene', direction: 'right' }); add('cons', 'Console', { referencePanel: 'scene', direction: 'below' });
+  window.dockApi = api;
+</script></body></html>

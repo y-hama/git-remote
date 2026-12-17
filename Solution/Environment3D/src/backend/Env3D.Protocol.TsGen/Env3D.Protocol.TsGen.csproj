@@ -1,6 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><OutputType>Exe</OutputType><RootNamespace>Env3D.Protocol.TsGen</RootNamespace></PropertyGroup>
-  <ItemGroup>
-    <ProjectReference Include="../Env3D.Protocol/Env3D.Protocol.csproj" />
-  </ItemGroup>
-</Project>

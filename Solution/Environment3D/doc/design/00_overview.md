@@ -53,18 +53,18 @@
 │  WinForms ウィンドウ ── WebView2 (フロントエンド: Blazor Server の画面)              │
 │        │  ▲ 共有メモリ (CoreWebView2SharedBuffer) で画像                              │
 │        │  │                                                                         │
-│  Env3D.Host.Web / Env3D.Server (Kestrel, 127.0.0.1:任意ポート)                       │
+│  Env3D.Server (Kestrel, 127.0.0.1:任意ポート)                                        │
 │        │  Blazor の回線 (SignalR) と /ws/frames (画像の転送路)                          │
-│  Env3D.UI (Razor) ── 直接呼び出し ── Env3D.App (アプリ層)                             │
+│  Env3D.UI (Razor) ── 直接呼び出し ── Env3D.App (アプリ層。S12-T12 で導入)             │
 │        │                                                                            │
 │  Env3D.Simulation (シミュレーション制御) ── Env3D.Physics.* (物理モジュール)           │
 │  Env3D.Rendering (レイトレーサ)          ── Env3D.Compute (ILGPU: CUDA / CPU)        │
 └────────────────────────────────────────────────────────────────────────────────────┘
 ```
 - 共有メモリを作れるのは WebView2 を表示するプロセスなので、バックエンドは**ホストと同じプロセス**に置く (feasibility §3)。
-- UI は同じプロセスの Blazor Server として動き、バックエンドをアプリ層 (`Env3D.App`) の型付きの窓口で直接呼ぶ (要件 §2 通信、v2.3。設計 S12)。画面はブラウザからも開けるので、フロントはホストに依存せず、ブラウザ単体でも動く。
+- UI は同じプロセスの Blazor Server として動き、バックエンドをアプリ層 (`Env3D.App`) の型付きの窓口で直接呼ぶ (要件 §2 通信、v2.3。設計 S12、01 §9.1)。**現状 (S12-T02〜T10 の実装)** は、アプリ層の代わりに `ILocalLink` で JSON のメッセージを同じプロセスの中で受け渡している (01 §9.4)。型付きの窓口への置き換えは S12-T12。画面はブラウザからも開けるので、フロントはホストに依存せず、ブラウザ単体でも動く。
 - 画像は専用の WebSocket (`/ws/frames`) か共有メモリで送る。Blazor の回線とは独立させ、60fps を守る。
-- S12-T10 の切替までは、React 版と JSON の `/ws` (01 §9.4) が移行期間の現行として動く (並行運用)。
+- React 版は S12-T10 で削除済み。
 
 開発・テスト用 (Linux / ブラウザ):
 ```
@@ -75,7 +75,7 @@ Env3D.Host.Headless (コンソール) ── Blazor の回線 + /ws/frames (画�
 | スレッド | 役割 |
 |---|---|
 | UI スレッド (WinForms) | ウィンドウと WebView2。共有メモリの送信 (`PostSharedBufferToScript` は UI スレッドで呼ぶ) |
-| サーバ (Kestrel のスレッドプール) | Blazor の回線 (画面のイベント) と `/ws/frames` の送受信。画面の操作はアプリ層 (`Env3D.App`) を直接呼び、状態を変える操作はコマンドキューに入れるだけ (設計 01 §9.1) |
+| サーバ (Kestrel のスレッドプール) | Blazor の回線 (画面のイベント) と `/ws/frames` の送受信。画面の操作はアプリ層 (`Env3D.App`) を直接呼び、状態を変える操作はコマンドキューに入れるだけ (設計 01 §9.1。現状は `ILocalLink` 経由で `Env3DServer` が受ける) |
 | シミュレーションスレッド | コマンドの適用 → 物理ステップ → 監視量の計算 → 状態の公開 (確定した状態を描画用に渡す) |
 | 描画スレッド | 最新の公開状態を読んでレイトレース → フレームを転送路へ |
 | 出力スレッド (必要時) | 高解像度出力・精密再計算 (別のデバイスストリームで実行、進捗を通知) |
@@ -115,24 +115,24 @@ Solution/Environment3D/
       Env3D.Physics.Relativity/   S10
       Env3D.Physics.Fields/       S11
       Env3D.Rendering/            レイトレーサ、カメラ、材質、BVH、高解像度出力、画像書き出し
-      Env3D.App/                  アプリ層: 画面から見たバックエンドの型付きの窓口 (`IEnv3DApp`)・状態・イベント。シーン編集 (`SceneEditor`)、
-                                  ファイル、出力・連番の段取りもここ (S12-T02 で `Env3D.Server` から移す)
-      Env3D.UI/                   Razor クラスライブラリ: パネル・ダイアログ・状態サービス・オーバーレイ (C# + SVG)。
-                                  wwwroot/js/ に画像の転送 (ImageLayer) と入力の取りまとめ (素の ES モジュール)
-      Env3D.Host.Web/             Kestrel の組み立て: Blazor Server の配信、`/ws/frames`、(S12-T10 まで) `/ws`。両ホストが使う
-      Env3D.Server/               フレーム転送路 (共有メモリ・WebSocket)。S12-T10 までは JSON の `/ws` (アプリ層への変換) も
-      Env3D.Protocol/             フレームヘッダ。S12-T10 までは JSON の DTO と TypeScript 型の生成元 (`Env3D.Protocol.TsGen`) も
+      Env3D.App/                  (S12-T12 で新設) アプリ層: 画面から見たバックエンドの型付きの窓口 (`IEnv3DApp`)・状態・イベント。
+                                  シーン編集 (`SceneEditor`)、ファイル、出力・連番の段取りを `Env3D.Server` から移す
+      Env3D.Server/               Kestrel の組み立て (Blazor Server の配信、`/ws/frames`、`/ws`)、フレーム転送路 (共有メモリ・WebSocket)。
+                                  現状は `Env3DServer` が操作の処理本体も持つ (S12-T12 でアプリ層へ移し、`/ws` はその薄い変換に)
+      Env3D.Protocol/             フレームヘッダ、JSON の DTO、同一プロセス接続 `ILocalLink` (S12-T12 まで)
       Env3D.App.Windows/          WinForms + WebView2 ホスト (net10.0-windows)
       Env3D.Host.Headless/        コンソールホスト (Linux・テスト用)
       tests/
         Env3D.Core.Tests/ ...     各プロジェクトの単体テスト (xUnit)
         Env3D.Validation.Tests/   物理的な正しさの検証 (既知解・保存則。§6)
-        Env3D.Integration.Tests/  アプリ層の結合テスト (ソケットなし) と画像の転送路の結合テスト
-        Env3D.UI.Tests/           画面のロジック (xUnit) と部品 (bUnit)
-        e2e/                      Playwright の画面操作 (S12 で frontend/tests/e2e から移す)
+        Env3D.Integration.Tests/  サーバの結合テスト (`/ws`・`/ws/frames`)。S12-T12 以降はアプリ層の結合テスト (ソケットなし) が主
       bench/
         Env3D.Bench/              実機計測ツール (NFR-07) と性能計測
-    frontend/                     移行期間の React 版 (S12-T10 で削除。tests/e2e は Blazor 版のシナリオ一覧として流用)
+    ui/                           画面 (Blazor。ソリューションには含める)
+      Env3D.UI/                   Razor クラスライブラリ: Components/ (パネル・ダイアログ)、Services/ (状態 `Env3DClient`・カメラ・ギズモ・
+                                  オーバーレイ `SceneOverlay` の計算)、wwwroot/js/ (shell.js: dockview のシェル、sceneView.js: 画像・入力)
+      Env3D.UI.Tests/             画面のロジック (xUnit)。部品のテスト (bUnit) は S12-T12 で偽の `IEnv3DApp` とともに追加
+      e2e/                        Playwright の画面操作
   dist/                           配布物の出力先 (git 管理外)
 ```
 
@@ -147,12 +147,12 @@ Solution/Environment3D/
 | 画像書き出し | StbImageWriteSharp (PNG) | 依存が小さく、ライセンスが緩い |
 | テスト (バックエンド) | xUnit、FluentAssertions は使わない (標準の Assert のみ) | 依存を減らす |
 | 性能計測 | BenchmarkDotNet + 独自計測 (GPU 時間) | |
-| フロント | **Blazor Server (C# / Razor)**。JS は画像の表示と入力の取りまとめのみ | 要件確定事項 (v2.3)。UI とバックエンドを同じプロセスで型付きの呼び出しでつなぐ (01 §9.1、設計 S12)。S12-T10 までは React 版が現行 |
-| ドッキング UI | S12-T01 で決定 (dockview-core を JS のまま使うか、Razor で自作) | Unity 風の分割・タブ・ドラッグ配置 |
-| 状態管理 | C# の状態サービス (イベント通知) | zustand の置き換え |
-| オーバーレイ | C# で投影し SVG (または Canvas 2D) で描く (グリッド補助線・ギズモ・選択枠のみ) | three.js の廃止。計算は `Env3D.Core` の数学型を使い、サーバのピックと共有 |
-| グラフ | S12-T01 で決定 (uPlot 継続の見込み) | 大量の時系列を高速に描ける |
-| 画面のテスト | xUnit (ロジック)、bUnit (部品)、Playwright (画面操作) | 要件 §6.1。S12-T10 までは React 版の Vitest も残る |
+| フロント | **Blazor Server (C# / Razor)**。JS はドッキングのシェル・画像の表示・入力の取りまとめのみ | 要件確定事項 (v2.3)。UI とバックエンドを同じプロセスで型付きの呼び出しでつなぐ (01 §9.1、設計 S12) |
+| ドッキング UI | dockview-core (JS) に Razor のパネルをカスタム要素として載せる (S12-T01 で確定) | Unity 風の分割・タブ・ドラッグ配置 |
+| 状態管理 | C# の状態サービス (イベント通知)。現状は回線ごとの `Env3DClient` | |
+| オーバーレイ | C# で投影し SVG で描く (ギズモ・選択枠・ライトのアイコン) | 計算はピックと同じ数学型に寄せる (S12-T12 で `Env3D.Core` と共有) |
+| グラフ | uPlot (JS) | 大量の時系列を高速に描ける |
+| 画面のテスト | xUnit (ロジック)、bUnit (部品。S12-T12 から)、Playwright (画面操作) | 要件 §6.1 |
 
 ## 6. 横断方針
 
@@ -197,7 +197,7 @@ Solution/Environment3D/
 
 ### 6.6 命名・コード規約
 - C#: .NET の標準規約。`nullable` 有効、警告はエラー扱い。名前空間はプロジェクト名と一致。
-- JavaScript (画像の転送・入力の取りまとめのみ): ES モジュール、型は JSDoc、ESLint + Prettier。TypeScript は S12-T10 の切替まで (React 版)。
+- JavaScript (ドッキングのシェル・画像の転送・入力の取りまとめのみ): 素の JS、型は JSDoc。Playwright のテストだけ TypeScript。
 - コメント・ドキュメントは日本語。識別子は英語。
 - 1 ファイル 1 型を基本とする。
 
@@ -218,4 +218,4 @@ Solution/Environment3D/
 | 版 | 日付 | 内容 |
 |---|---|---|
 | 1.0 | 2026-12-16 | 初版。同日に 3 回の見直しを実施 (詳細は `notes_for_user.md` §4): 共用部品 `Env3D.Geometry` の追加、環境モジュールの追加、トレーサビリティ表の作成 |
-| 1.1 | 2026-12-17 | S12 (要件 v2.3): プロジェクトの役割を Blazor 前提に整理 (`Env3D.App` にシーン編集・ファイル・出力の段取り、`Env3D.Host.Web` に Kestrel の組み立て、`Env3D.Server` は転送路と互換層)。`Env3D.UI` をソリューション内に置き (`src/ui/` は作らない)、画面のテストを `tests/` に寄せる。スレッド表のサーバの役割を更新 |
+| 1.1 | 2026-12-17 | S12 (要件 v2.3): Blazor Server の構成に更新。S12-T10 までの実装 (`src/ui/`、`ILocalLink`、dockview + カスタム要素、uPlot) を反映し、型付きのアプリ層 `Env3D.App` は目標として S12-T12 に置く |

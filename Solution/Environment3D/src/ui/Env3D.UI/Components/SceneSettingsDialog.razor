@@ -1,0 +1,104 @@
+@inherits Env3D.UI.Services.Env3DComponentBase
+@using System.Text.Json
+@using System.Text.Json.Nodes
+@using Env3D.UI.Services
+@using Env3D.Protocol
+<Modal Title="@T("settings.title")" OnClose="OnClose">
+    <div class="export-form">
+        <label>@T("settings.baseDt")
+            <input aria-label="@T("settings.baseDt")" type="number" value="@Format.N(baseDt)" @oninput="e => baseDt = Num(e, baseDt)" />
+        </label>
+        <label>@T("settings.gravity")
+            @for (var i = 0; i < 3; i++)
+            {
+                var k = i;
+                <input aria-label="@($"{T("settings.gravity")} {"xyz"[k]}")" type="number" class="vec" value="@Format.N(gravity[k])" @oninput="e => gravity[k] = Num(e, gravity[k])" />
+            }
+        </label>
+        <label>@T("settings.uniformGravityRadius")
+            <input aria-label="@T("settings.uniformGravityRadius")" type="number" value="@Format.N(ugr)" @oninput="e => ugr = Num(e, ugr)" />
+        </label>
+        <label><input type="checkbox" aria-label="@T("settings.mutualGravity")" checked="@mutual" @onchange="e => mutual = (bool)e.Value!" /> @T("settings.mutualGravity")</label>
+        <label>@T("settings.route")
+            <select aria-label="@T("settings.route")" @onchange="e => route = e.Value!.ToString()!">
+                @foreach (var rt in new[] { "auto", "contact", "conservative" })
+                {
+                    <option value="@rt" selected="@(rt == route)">@T("settings.route." + rt)</option>
+                }
+            </select>
+        </label>
+        <div class="hint">@T("settings.hint")</div>
+        <fieldset class="constants" data-testid="constants">
+            <legend>@T("settings.constants")</legend>
+            @foreach (var key in Defaults.Keys)
+            {
+                var k = key;
+                var label = T("constants." + k);
+                <label>@label
+                    <input aria-label="@label" type="number" value="@Format.N(constants[k])" @oninput="e => constants[k] = Num(e, constants[k])" />
+                    @if (constants[k] != Defaults[k]) { <span class="hint"> (@T("settings.changed"))</span> }
+                </label>
+            }
+            <div class="hint">@T("settings.constantsHint")</div>
+            <button @onclick="ResetConstants">@T("settings.resetConstants")</button>
+        </fieldset>
+    </div>
+    <div class="modal-buttons">
+        <button disabled="@(!Valid)" @onclick="Apply">@T("settings.apply")</button>
+        <button @onclick="OnClose">@T("common.cancel")</button>
+    </div>
+</Modal>
+@code {
+    [Parameter] public EventCallback OnClose { get; set; }
+    protected override Change Watch => Change.None;
+
+    public static readonly Dictionary<string, double> Defaults = new()
+    {
+        ["g"] = 6.6743e-11, ["c"] = 299792458, ["kb"] = 1.380649e-23, ["elementaryCharge"] = 1.602176634e-19,
+        ["epsilon0"] = 8.8541878128e-12, ["mu0"] = 1.25663706212e-6, ["sigmaSB"] = 5.670374419e-8,
+        ["electronMass"] = 9.1093837015e-31, ["protonMass"] = 1.67262192369e-27,
+    };
+
+    private JsonObject cur = new();
+    private double baseDt = 1e-3, ugr = 6.371e6;
+    private double[] gravity = [0, -9.80665, 0];
+    private bool mutual;
+    private string route = "auto";
+    private Dictionary<string, double> constants = new(Defaults);
+
+    private bool Valid => baseDt > 0 && gravity.All(double.IsFinite) && constants.Values.All(x => x > 0 && double.IsFinite(x)) && ugr > 0;
+    private static double Num(Microsoft.AspNetCore.Components.ChangeEventArgs e, double fallback)
+        => double.TryParse(e.Value?.ToString(), System.Globalization.NumberStyles.Float, Format.Inv, out var v) ? v : fallback;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        if (Client.Scene?.Raw.TryGetProperty("settings", out var s) == true && s.ValueKind == JsonValueKind.Object)
+        {
+            cur = JsonNode.Parse(s.GetRawText()) as JsonObject ?? new();
+            baseDt = cur["baseDt"]?.GetValue<double>() ?? baseDt;
+            if (cur["gravity"] is JsonArray g && g.Count == 3) gravity = g.Select(x => x!.GetValue<double>()).ToArray();
+            mutual = cur["mutualGravity"]?.GetValue<bool>() ?? false;
+            ugr = cur["uniformGravityRadius"]?.GetValue<double>() ?? ugr;
+            route = cur["integrationRoute"]?.GetValue<string>() ?? "auto";
+            if (cur["constants"] is JsonObject c)
+                foreach (var kv in c) if (kv.Value is not null) constants[kv.Key] = kv.Value.GetValue<double>();
+        }
+    }
+
+    private void ResetConstants() => constants = new(Defaults);
+
+    private async Task Apply()
+    {
+        cur["baseDt"] = baseDt;
+        cur["gravity"] = new JsonArray(gravity.Select(x => (JsonNode?)JsonValue.Create(x)).ToArray());
+        cur["mutualGravity"] = mutual;
+        cur["uniformGravityRadius"] = ugr;
+        cur["integrationRoute"] = route;
+        var co = new JsonObject();
+        foreach (var kv in constants) co[kv.Key] = kv.Value;
+        cur["constants"] = co;
+        await Client.EditAsync([new SceneEditOp("setSettings", Value: JsonSerializer.SerializeToElement(cur))], T("settings.title"));
+        await OnClose.InvokeAsync();
+    }
+}

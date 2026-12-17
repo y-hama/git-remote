@@ -5,11 +5,10 @@ using Microsoft.Web.WebView2.WinForms;
 
 namespace Env3D.App.Windows;
 
-/// <summary>WebView2 を全面に置いたフォーム 1 枚。メニューなどはすべてフロント側で持つ。</summary>
+/// <summary>WebView2 を全面に置いたフォーム 1 枚。メニューなどはすべて画面 (Blazor) 側で持つ。</summary>
 internal sealed class MainForm : Form
 {
     private const string RuntimeDownloadUrl = "https://developer.microsoft.com/microsoft-edge/webview2/";
-    private const string DevServerUrl = "http://localhost:5173/";
     private readonly AppOptions _options;
     private readonly WebView2 _web = new() { Dock = DockStyle.Fill };
     private AppComposition? _app;
@@ -58,13 +57,11 @@ internal sealed class MainForm : Form
             _shared = new WebView2SharedBuffers(env, () => _web.CoreWebView2, ui);
             _app = await AppComposition.StartAsync(_options, [new Env3D.Physics.Deformable.Bodies.BodiesModule(), new Env3D.Physics.Electromagnetism.ElectromagnetismModule(), new Env3D.Physics.Statistical.StatisticalModule()], _shared);
             _app.Server.FileDialogs = new WinFormsSceneDialogs(this);
-            if (_app.WebRoot is null && !_options.Dev)
-                throw new InvalidOperationException("フロントのファイル (wwwroot) が見つかりません。build.bat または publish.bat を実行してください。");
 
             // 3) 画面を開く
-            _web.CoreWebView2.Navigate(_options.Dev ? DevServerUrl : _app.Url.ToString());
+            _web.CoreWebView2.Navigate(_app.Url.ToString());
             Text = $"Environment3D — {_app.Device.Kind} {_app.Device.Name}";
-            // フロントがシーン名と未保存の印を document.title に出す
+            // 画面 (Blazor) がシーン名と未保存の印を document.title に出す
             _web.CoreWebView2.DocumentTitleChanged += (_, _) =>
             {
                 var title = _web.CoreWebView2.DocumentTitle;

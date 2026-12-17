@@ -267,6 +267,8 @@ public sealed record ApproximationDescriptor(
 ### 9.1 アプリ層 (Env3D.App) — UI とバックエンドの接ぎ目
 UI (Blazor Server の Razor 画面) はバックエンドと同じプロセスで動くので、接ぎ目は**型付きの C# の窓口**にする (要件 §2 通信、設計 S12)。JSON の封筒や要求 ID は使わない。
 
+> **目標の設計**。現状 (S12-T10 時点) は `ILocalLink` で JSON のメッセージを受け渡しており (§9.4)、この窓口への置き換えは S12-T12 で行う。
+
 ```csharp
 public interface IEnv3DApp
 {
@@ -304,7 +306,7 @@ public interface IEnv3DApp
 - **通知の規則**: `Changed` と `Diagnostic` はバックエンドのスレッドで発生する。UI は受けたら `InvokeAsync` で画面のスレッドに戻し、必要な頻度に間引いて再描画する。状態は不変のスナップショットなので、受け取った UI がそのまま参照してよい (複製・直列化は不要)。
 - **利用者は 1 人**: シミュレーションは 1 つで、開いている画面 (Blazor の回線) はすべて同じ状態を見る。カメラもバックエンドの 1 つを共有する (現行と同じ)。
 - **物理モジュールからの見え方**: 物理モジュールは UI もアプリ層も知らない。コンポーネントのスキーマ (§3.1)、監視量 (§7.1)、近似 (§7.2)、表示する量を登録するだけで、アプリ層がそれを画面に出す。モジュールの追加 (S08 以降) で、アプリ層の窓口を増やす必要はない。モジュール固有の操作が要る場合だけ、`Sim.Send(ModuleCommand)` (§5.2 の `cmd.*` に当たる) を使う。
-- 型の置き場: 窓口と状態の型は `Env3D.App` に置く。`Env3D.Protocol` の DTO はアプリ層の型をそのまま使えるものは使い、JSON 用にしか要らないものは互換層 (§9.4) と一緒に削除する。
+- 型の置き場: 窓口と状態の型は `Env3D.App` に置く。`Env3D.Protocol` の DTO は、アプリ層の型としてそのまま使えるものは使う。
 
 ### 9.2 シーンの JSON 形式
 ```json
@@ -338,20 +340,20 @@ public interface IFrameSink
 - 共有メモリ転送路の「面 k が更新された」(`frame.ready`) と「表示し終えた」(`frame.done`) の通知は、画像の転送路 `/ws/frames` で送る。Blazor の回線 (SignalR) は通さない (60fps を回線の混雑から守るため。設計 S12 D3)。
 - 接続先: `ws://127.0.0.1:{port}/ws/frames`。画面と同じ Kestrel が配信するので、画面は自分の配信元 (`location.host`) に接続すればよい。ポートは起動時に空きを選ぶ (ヘッドレスホストの既定は 5170)。
 
-### 9.4 JSON の WebSocket (`/ws`。移行期間の互換層)
-- React 版 (S12-T10 の切替まで) のための JSON プロトコル。共通の封筒 `{ "v": 1, "type": "sim.play", "id": "c-12", "payload": { } }` に、§9.1 の表の右列のメッセージを載せる。
-- S12-T02 以降は、`Env3D.Server` の中の**アプリ層への薄い変換**とし、処理の本体を持たない。新しい機能はアプリ層にだけ追加し、React 版で必要なものだけここに変換を足す。
-- TypeScript の型の生成 (`Env3D.Protocol.TsGen` → `frontend/src/net/protocol.gen.ts`) もこの期間だけ使う。
-- S12-T10 で、`/ws`、`TsGen`、JSON 専用の DTO を削除する。現行の WebSocket の結合テストは、S12-T02 でアプリ層の結合テスト (ソケットなし) に移しておく。
+### 9.4 現状の接続 (`ILocalLink` と JSON の `/ws`。S12-T12 で置き換え)
+- S12-T02〜T10 では、§9.1 のアプリ層を作らずに Blazor 化を完了した。画面の回線ごとの `Env3DClient` (Env3D.UI) が、`ILocalLink` (Env3D.Protocol) で `Env3DServer` に**JSON の封筒メッセージ**をソケットを通さずに送り、同じ形の応答・通知を受ける。外部・テスト用の `/ws` (WebSocket) も同じメッセージで動く。
+- 封筒: `{ "v": 1, "type": "sim.play", "id": "c-12", "payload": { } }`。メッセージの一覧は §9.1 の表の右列。応答は `ack` / `error`。
+- この形の欠点: 操作が文字列の `type` と JSON の往復になり、型の検査が効かない。シーンのような大きな状態も毎回 JSON に直列化する。部品のテストで差し替えられる窓口がない。
+- **S12-T12 (目標への移行)**: `Env3D.App` を新設し、`Env3DServer` の処理 (文字列の `switch`) を §9.1 の窓口へ動作を変えずに移す。`Env3DClient` は `IEnv3DApp` を直接呼ぶ状態サービスにし、`ILocalLink` を削除する。`/ws` は外部・テスト用にアプリ層への薄い変換として残す。結合テストはアプリ層 (ソケットなし) を主にする。
 
 ## 10. テスト基盤 (NFR-01, NFR-04)
 | 種類 | 置き場 | 内容 | 実行環境 |
 |---|---|---|---|
 | 単体 (バックエンド) | `tests/Env3D.*.Tests` | 数学型、単位換算、JSON 入出力、制御の状態遷移、決定的集計、DF64 精度 | Linux / Windows |
 | 検証 (正しさ) | `tests/Env3D.Validation.Tests` | 各工程の「検証項目」。`[Trait("Stage","S06")]` で工程別に実行 | Linux (CPU) / Windows (CUDA で再実行) |
-| 結合 (アプリ層) | `tests/Env3D.Integration.Tests` | 実物のバックエンド + アプリ層をソケットなしで呼ぶ。画像の転送路 (`/ws/frames`) と互換層 (`/ws`、S12-T10 まで) は WebSocket クライアントで | Linux / Windows |
-| 単体 (画面) | `tests/Env3D.UI.Tests` | xUnit (カメラ・ギズモ・解像度などのロジック) と bUnit (偽の `IEnv3DApp` に対するパネル・ダイアログ)。React 版の Vitest は S12-T10 まで併存 | Linux / Windows |
-| 画面操作 | `tests/e2e` (S12-T10 までは `frontend/tests/e2e`) | Playwright + Chromium + ヘッドレスホスト | Linux / Windows |
+| 結合 | `tests/Env3D.Integration.Tests` | ヘッドレスホスト + WebSocket クライアント (`/ws`・`/ws/frames`)。S12-T12 以降は、実物のバックエンド + アプリ層をソケットなしで呼ぶテストを主にする | Linux / Windows |
+| 単体 (画面) | `src/ui/Env3D.UI.Tests` | xUnit (カメラ・ギズモ・解像度などのロジック)。S12-T12 で bUnit (偽の `IEnv3DApp` に対するパネル・ダイアログ) を追加 | Linux / Windows |
+| 画面操作 | `src/ui/e2e` | Playwright + Chromium + ヘッドレスホスト | Linux / Windows |
 | 実機計測 | `bench/Env3D.Bench` | NFR-07 ほか | Windows (RTX 4070 SUPER) |
 
 - 検証テストのうち時間がかかるもの (`[Trait("Cost","Long")]`) は既定では除外し、工程の完了時にまとめて実行する。
@@ -359,9 +361,9 @@ public interface IFrameSink
 ## 11. スクリプト
 | ファイル | 内容 |
 |---|---|
-| `build.bat` | `dotnet build -c Release` (画面も同じソリューション)。S12-T10 までは React 版の `npm ci && npm run build` も行う |
+| `build.bat` | `dotnet build -c Release` (画面も同じソリューション) |
 | `run.bat` | ビルド済みでなければビルドし起動する。S01 時点ではヘッドレスホストを起動して既定のブラウザで最小画面を開く。S02-T01 以降は `Env3D.App.Windows.exe` を起動する |
-| `test.bat` | 単体 (画面を含む)・検証 (短時間分)・結合テスト。`test.bat all` で長時間分も |
+| `test.bat` | 単体 (画面を含む)・検証 (短時間分)・結合テスト、Playwright の画面操作。`test.bat all` で長時間分も |
 | `bench.bat` | 実機計測 (NFR-07)。結果を `bench-results/` に Markdown で保存 |
 | `publish.bat` | 配布物を `dist/` に作成 (自己完結型 .NET。画面の静的ファイルは `Env3D.UI` の `wwwroot` として同梱) |
 | `scripts/*.sh` | Linux 用の同等スクリプト (開発環境でのテスト用) |
@@ -388,9 +390,9 @@ public interface IFrameSink
 | S01-T04 | 計算デバイス抽象・DF64・決定的集計 | §6 | CPU での DF64 精度テスト、決定的集計が順序に依存しないテスト (同じ入力→同じビット列) |
 | S01-T05 | モジュール機構・シミュレーション制御 | §3.2, §4, §5、ダミーモジュール (等速直線運動) | 状態遷移のテスト、時間倍率の自動調整のテスト |
 | S01-T06 | 監視・近似・通知 | §7 | ダミーモジュールでエネルギーをわざとずらし、Notice/Warning が出るテスト |
-| S01-T07 | 通信 | §9.3 (WebSocket 転送路まで)、§9.4 の JSON プロトコルと TypeScript 型の生成 (実装済み。§9.1 のアプリ層は S12-T02 で導入) | 結合テスト: ヘッドレスホストに接続し再生/一時停止/状態取得 |
+| S01-T07 | 通信 | §9.3 (WebSocket 転送路まで)、JSON の WebSocket と TypeScript 型の生成 (実装済み。TS 型の生成は S12-T10 で削除。§9.1 のアプリ層は S12-T12 で導入) | 結合テスト: ヘッドレスホストに接続し再生/一時停止/状態取得 |
 | S01-T08 | 操作履歴・スナップショット | §8 | 保存→復元で状態がビット単位で一致するテスト。同じ RunLog の再生でビット単位で一致するテスト |
-| S01-T09 | フロントの最小画面 | 接続状態と `sim.status` を表示するだけのページ、Vitest/Playwright の雛形 (実装済み。Blazor 版は S12-T03) | Playwright で接続・再生ボタンのテストが通る |
+| S01-T09 | フロントの最小画面 | 接続状態と `sim.status` を表示するだけのページ、Vitest/Playwright の雛形 (実装済み。React 版は S12-T10 で Blazor 版に置き換え) | Playwright で接続・再生ボタンのテストが通る |
 | S01-T10 | 実機計測ツール | §12 (B1〜B5。B6 は最小ページ) | Linux で CPU 版が動く。**ユーザーの Windows PC で実行して結果を記録** |
 
 依存: T01 → T02 → (T03, T04) → T05 → (T06, T07, T08) → T09, T10。
@@ -405,4 +407,4 @@ public interface IFrameSink
 |---|---|---|
 | 1.0 | 2026-12-16 | 初版 |
 | 1.1 | 2026-12-16 | 見直しで修正: 積分の担当 (所有権)、力のやり取りを問い合わせ型と受け渡し型に分離、環境モジュール、`IRefinable`/`IForceProvider`、近似の登録先を全体で 1 つに、TypeScript 型の生成ツール、フロントの配信元、run.bat の段階的な動作、重すぎる場合の警告 |
-| 1.2 | 2026-12-17 | S12 (要件 v2.3): §9 を、アプリ層 `IEnv3DApp` (型付きの窓口・状態・イベント) を正本とする形に書き換え。画像の転送路の通知を `/ws/frames` に移し、JSON の `/ws` と TypeScript 型の生成を移行期間の互換層 (§9.4) に格下げ。テスト基盤とスクリプトを Blazor 前提に更新 |
+| 1.2 | 2026-12-17 | S12 (要件 v2.3): §9.1 に目標の設計としてアプリ層 `IEnv3DApp` (型付きの窓口・状態・イベント、現行の JSON メッセージとの対応表) を定義。§9.4 に現状の `ILocalLink` + JSON の接続と、S12-T12 での置き換えを記述。画像の転送路の通知は `/ws/frames`。テスト基盤とスクリプトを S12-T10 後の構成に更新 |

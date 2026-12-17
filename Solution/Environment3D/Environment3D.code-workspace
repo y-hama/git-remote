@@ -16,8 +16,7 @@
       "**/obj": true,
       "**/node_modules": true
     },
-    "dotnet.defaultSolution": "src/backend/Environment3D.sln",
-    "typescript.tsdk": "src/frontend/node_modules/typescript/lib"
+    "dotnet.defaultSolution": "src/backend/Environment3D.sln"
   },
   "extensions": {
     "recommendations": [
@@ -47,16 +46,6 @@
           "kind": "test",
           "isDefault": true
         }
-      },
-      {
-        "label": "frontend dev",
-        "type": "shell",
-        "command": "npm run dev",
-        "options": {
-          "cwd": "${workspaceFolder}/src/frontend"
-        },
-        "isBackground": true,
-        "problemMatcher": []
       }
     ]
   },

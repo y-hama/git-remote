@@ -17,14 +17,14 @@
 |---|---|
 | 構成 | WinForms のフォーム 1 枚に WebView2 を全面配置。メニュー等は持たない (すべてフロント側) |
 | 起動 | 1) サーバ (Kestrel) を 127.0.0.1 の空きポートで起動。Kestrel が画面 (Blazor Server と `Env3D.UI` の静的ファイル) も配信する 2) WebView2 環境を作成 3) `http://127.0.0.1:{ポート}/` を開く。画面と画像の転送路 (`/ws/frames`) が同じ配信元になるため、https の画面から ws に接続する際の混在コンテンツの制限や、配信元の違いによる制限を避けられる。ブラウザでの開発・テスト時と同じ構成になる |
-| 開発モード | `dotnet watch` によるホットリロード (Blazor)。S12-T10 までは `--dev` で React 版の Vite 開発サーバ (`http://localhost:5173`) も開ける |
+| 開発モード | `dotnet watch` によるホットリロード (Blazor) |
 | WebView2 ランタイム | Evergreen (OS 付属) を使う。見つからない場合はダウンロード先を示すダイアログを出して終了 (`notes_for_user.md` 参照) |
 | 共有メモリ | `SharedBufferFrameSink` (S01 §9.3) をここで実装。UI スレッドへの受け渡しは `SynchronizationContext` 経由 |
 | 終了 | ウィンドウを閉じたらシミュレーション → 描画 → サーバの順に停止 |
 | DPI | Per-Monitor V2。描画解像度の計算に DPI 倍率を考慮する |
 
 ## 3. フロント画面
-> 画面は Blazor Server (Razor) で作る (要件 v2.3、設計 S12)。S12-T10 の切替までは React 版が同じレイアウト・機能で動く。
+> 画面は Blazor Server (Razor) で作る (要件 v2.3、設計 S12)。React 版は S12-T10 で置き換え済み。
 
 ### 3.1 レイアウト (Unity 参考)
 ```
@@ -40,30 +40,30 @@
 │ Console (診断イベント)  |  グラフ (監視量)  |  近似 (使用中の近似と適用範囲)      │
 └──────────────────────────────────────────────────────────────────────────┘
 ```
-- パネルはドラッグで移動・タブ化・分割できる (方式は設計 S12 D4)。配置はローカル保存 (`localStorage`) し、「レイアウトを初期化」で戻せる。
+- パネルはドラッグで移動・タブ化・分割できる (dockview + Razor のカスタム要素。設計 S12 D4)。配置はローカル保存 (`localStorage`) し、「レイアウトを初期化」で戻せる。
 - テーマは暗色 (Unity の既定に近い)。配色は CSS 変数で一元管理。
 - 文言はすべて `ja.json` のキーから取得 (FR-13)。将来の多言語化に備えてキー参照とする。
 - S02 で実装するパネル: ツールバー、Scene ビュー、Console、グラフ、近似。Hierarchy と Inspector は枠のみ (S03 で実装)。
 
-### 3.2 画面の構成 (Env3D.UI)
+### 3.2 画面の構成 (Env3D.UI、`src/ui/`)
 ```
-Env3D.UI/                         Razor クラスライブラリ (Blazor Server)
-  App.razor, Shell.razor          ドッキングの殻 (方式は設計 S12 D4)
-  State/    SimState, SceneState, DiagState, LayoutState   状態サービス (IEnv3DApp の通知を受け、変更を画面に知らせる)
-  Panels/   Toolbar, SceneView, Hierarchy, Inspector, Console, Graphs, Approximations
-  Dialogs/  ファイル、エクスポート、シーケンス、シミュレーション設定、精密再計算
-  Viewport/ CameraController, ResolutionController, Overlay (C# で投影し SVG で描く), Gizmo
-  I18n/     ja.json と同じキーの文言 (FR-13)
-  wwwroot/js/  imageLayer.js (§3.3), input.js (ポインタ・キー入力をフレームに 1 回まとめて C# へ), (必要なら) グラフ
-  wwwroot/css/ テーマ (CSS 変数)
+Env3D.UI/                         Razor クラスライブラリ (Blazor Server。「JS のシェル + カスタム要素」型。設計 S12 D4)
+  Components/  ShellHost, Toolbar, SceneView, Hierarchy, Inspector, Console, Graphs, Approximations
+               ダイアログ: OpenScene, SaveScene, Export, Sequence, Snapshot, Csv, Recompute, SceneSettings
+               入力部品: NumberInput, TextInput, Vec3Inputs, FieldRow, Modal
+  Services/    Env3DClient (回線ごとの状態とサーバ操作), I18n (ja.json), Math3D, GizmoMath, SceneOverlay (SVG のオーバーレイ),
+               ResolutionMath, SceneOps, Mass, Euler, GraphData, Format
+  Hosting/     Env3DUiExtensions (AddServerSideBlazor / MapBlazorHub。Env3D.Server から呼ぶ)
+  wwwroot/js/  shell.js (dockview のシェルとパネルのカスタム要素), sceneView.js (画像の表示 §3.3、ポインタ・キー入力の取りまとめ)
+  wwwroot/vendor/  dockview-core, uPlot, blazor-custom-elements
 ```
-- 状態管理: アプリ層の状態 (01 §9.1 `AppState`) を状態サービスが受け、パネルは状態サービスを購読して描く。パネルは `IEnv3DApp` だけを呼び、テストでは偽の `IEnv3DApp` に差し替える (bUnit)。
-- 通知は約 10Hz・2Hz で来るので、状態サービスで間引いてから `StateHasChanged` を呼ぶ。シーンは版番号が変わったときだけ Hierarchy・Inspector を描き直す。
-- 移行期間 (S12-T10 まで) は、React 版 (`src/frontend/`: zustand の store、`WsClient`、three.js のオーバーレイ) が JSON の `/ws` (01 §9.4) で同じ機能を提供する。
+- 状態管理: 回線ごとの状態サービスが状態を持ち、変化を `Changed` で知らせる。パネルは購読し、`InvokeAsync` で画面のスレッドに戻して再描画する。
+- **現状**は `Env3DClient` が `ILocalLink` で JSON のメッセージを送受信して状態を組み立てている (01 §9.4)。**S12-T12** で、`Env3DClient` を `IEnv3DApp` (01 §9.1) を直接呼ぶ状態サービスに置き換え、テストでは偽の `IEnv3DApp` に差し替える (bUnit)。
+- dockview は `defaultRenderer: 'always'` が必須で、非表示のパネルも描画され続ける。非表示の間は更新を止める。
 
 ### 3.3 画像の表示 (ImageLayer。素の JS)
 - 受信した RGBA8 を `ImageData` 経由ではなく **WebGL2 のテクスチャ**に転送 (`texSubImage2D`) し、全面の四角形に貼る。拡大縮小はここで行う (双一次補間)。
-- 画像の経路は Blazor の回線と独立させる (C# を経由しない)。`imageLayer.js` が `/ws/frames` に直接つなぐ (01 §9.3)。
+- 画像の経路は Blazor の回線と独立させる (C# を経由しない)。`sceneView.js` が `/ws/frames` に直接つなぐ (01 §9.3)。
 - 共有メモリ転送路: `chrome.webview.addEventListener('sharedbufferreceived')` で 3 面のバッファを受け取り、`/ws/frames` の `frame.ready` 通知 (面番号) が来たら該当面をテクスチャへ転送し、`frame.done` を返す。
 - WebSocket 転送路: `/ws/frames` のバイナリメッセージをそのままテクスチャへ。
 - 古いフレームは捨てる (最新のみ表示)。
@@ -73,7 +73,7 @@ Env3D.UI/                         Razor クラスライブラリ (Blazor Server)
 |---|---|
 | 正本 | バックエンドの `CameraState` (位置 `Vec3d`、向き `Quatd`、縦の画角、近・遠クリップ)。倍精度 |
 | 操作 (Unity 準拠) | 右ドラッグ: 視点回転 / 右ドラッグ中 WASDQE: 飛行移動 / 中ドラッグ: パン / ホイール: ズーム (注視点に近づく) / Alt+左ドラッグ: 注視点周りの回転 / F: 選択物体に注目 (S03) |
-| 応答性 | 画面がカメラを即座に更新してオーバーレイを描き、`View.SetCamera` を呼ぶ (入力はフレームに 1 回まとめるので最大 60Hz)。背景画像は 1〜2 フレーム遅れて追従する。画像のフレームヘッダに「描画に使ったカメラ」が入っているので、遅れの間はオーバーレイ側で画像を一時的に再投影 (平行移動・拡大のみの近似) して違和感を減らす |
+| 応答性 | 画面がカメラを即座に更新してオーバーレイを描き、`View.SetCamera` (現状は `camera.set`) を呼ぶ (入力はフレームに 1 回まとめるので最大 60Hz)。背景画像は 1〜2 フレーム遅れて追従する。画像のフレームヘッダに「描画に使ったカメラ」が入っているので、遅れの間はオーバーレイ側で画像を一時的に再投影 (平行移動・拡大のみの近似) して違和感を減らす |
 | 遠方の精度 | 描画はカメラ中心座標で行う (要件 §2.1)。オーバーレイも C# でカメラ中心の座標に変換してから投影する (倍精度で計算し、SVG には画面座標だけを渡す) |
 | 大きさの範囲 | 原子スケールから天体スケールまで扱うため、ズーム速度は注視点までの距離に比例させる。近・遠クリップも距離から自動設定 |
 
@@ -114,20 +114,20 @@ public interface IRenderer : IDisposable
 | パネル | 内容 |
 |---|---|
 | Console | 診断イベント (`Diagnostic`) の一覧。重要度で絞り込み、クリックで該当エンティティを選択 (S03 以降) |
-| グラフ | 監視量の時系列 (`AppState.Series`) を表示 (描画部品は設計 S12-T01 で決定。uPlot 継続の見込み)。監視量ごとに相対誤差を対数軸で表示し、Notice/Warning の線を引く |
+| グラフ | 監視量の時系列 (`AppState.Series`) を表示 (uPlot)。監視量ごとに相対誤差を対数軸で表示し、Notice/Warning の線を引く |
 | 近似 | 使用中の近似、適用範囲、現在の判定 (範囲内/外) |
 
 ## 9. 検証項目
 | ID | 内容 | 合格条件 |
 |---|---|---|
-| V02-1 | 解像度計算 | 表示領域・倍率・上下限から決まる描画解像度が仕様どおり (xUnit。React 版は Vitest) |
-| V02-2 | カメラ操作の数式 | 回転・パン・ズームの結果が期待値と一致 (xUnit。React 版は Vitest) |
+| V02-1 | 解像度計算 | 表示領域・倍率・上下限から決まる描画解像度が仕様どおり (xUnit) |
+| V02-2 | カメラ操作の数式 | 回転・パン・ズームの結果が期待値と一致 (xUnit) |
 | V02-3 | フレーム表示 | Playwright: ヘッドレスホストに接続し、Scene ビューに画像が表示され、連番が増え続ける |
 | V02-4 | 制御ボタン | Playwright: 再生→一時停止→リセットで状態 (`AppState.Sim`) が遷移し、ボタンの有効/無効が正しい |
 | V02-5 | 実機表示 (B6) | ユーザーの PC: FullHD 60fps、遅延 2 フレーム以内 (NFR-07) |
 
 ## 10. タスク分解
-S02 のタスクは React 版で完了している。Blazor 版での作り直しは S12-T03〜T07 で行う。
+S02 のタスクは React 版で完了し、S12-T03〜T07 で Blazor 版に作り直した。
 
 | ID | タスク | 成果物 | 完了条件 |
 |---|---|---|---|
@@ -149,4 +149,4 @@ S02 のタスクは React 版で完了している。Blazor 版での作り直�
 |---|---|---|
 | 1.0 | 2026-12-16 | 初版 |
 | 1.1 | 2026-12-16 | 見直しで修正: フロントを Kestrel から配信する方式に変更、`publish.bat` を S02-T01 に追加 |
-| 1.2 | 2026-12-17 | S12 (要件 v2.3): 画面を Blazor Server 前提に書き換え。§3.2 を `Env3D.UI` (Razor・状態サービス・C# + SVG のオーバーレイ) に、画像の経路を `/ws/frames` に、カメラ・ツールバー・診断パネルの記述をアプリ層の呼び出しに更新。React 版は移行期間の現行として注記 |
+| 1.2 | 2026-12-17 | S12 (要件 v2.3): 画面を Blazor Server 前提に書き換え。§3.2 を S12-T10 時点の `Env3D.UI` の構成に、画像の経路を `/ws/frames` に、カメラ・ツールバー・診断パネルの記述をアプリ層の呼び出し (S12-T12 で導入) に更新 |
