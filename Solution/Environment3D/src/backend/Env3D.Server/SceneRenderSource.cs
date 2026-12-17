@@ -43,7 +43,11 @@ public sealed class SceneRenderSource : IDisposable
     private volatile Dictionary<Core.Ids.EntityId, (MaterialComponent? Material, Core.Mathematics.Vec3d Color, EmissionComponent? Emission)> _clouds = [];
 
     /// <summary>色分けする物理量の値 (物体ごと・表面の頂点ごと)。</summary>
-    private sealed record QuantityValues(string Key, Dictionary<Core.Ids.EntityId, double> PerBody, Dictionary<Core.Ids.EntityId, double[]> PerVertex);
+    private sealed record QuantityValues(string Key, Dictionary<Core.Ids.EntityId, double> PerBody, Dictionary<Core.Ids.EntityId, double[]> PerVertex)
+    {
+        /// <summary>粒子群の粒子ごとの値 (粒子の順)。</summary>
+        public Dictionary<Core.Ids.EntityId, double[]> PerParticle { get; } = [];
+    }
 
     /// <summary>色分け表示の凡例 (0 〜 Max を青 → 赤)。</summary>
     public sealed record QuantityLegend(string Key, string DisplayName, string Unit, double Max);
@@ -92,11 +96,12 @@ public sealed class SceneRenderSource : IDisposable
         {
             if (m is Simulation.Modules.IQuantityState qs)
             {
-                available.AddRange(qs.Quantities);
+                foreach (var q in qs.Quantities) if (!available.Any(a => a.Key == q.Key)) available.Add(q);   // 同じ量は 1 つに (例: 物体と粒子の速さ)
                 if (key is not null && qs.Quantities.Any(q => q.Key == key))
                 {
                     values ??= new QuantityValues(key, [], []);
                     qs.ReadQuantity(key, (id, v) => values.PerBody[id] = v, (id, v) => values.PerVertex[id] = v);
+                    if (m is Simulation.Modules.IParticleQuantityState pq) pq.ReadParticleQuantity(key, (id, v) => values.PerParticle[id] = v);
                 }
             }
             if (m is Simulation.Modules.IPoseState ps)
@@ -177,9 +182,13 @@ public sealed class SceneRenderSource : IDisposable
                 foreach (var (id, xs, r) in parts)
                 {
                     if (!clouds.TryGetValue(id, out var look)) continue;
-                    foreach (var x in xs)
-                        list.Add(new RenderPrimitive(id, PrimitiveKind.Sphere, new Core.Mathematics.Transform(x, Core.Mathematics.Quatd.Identity, new Core.Mathematics.Vec3d(1, 1, 1)),
-                            r, 0, Core.Mathematics.Vec3d.Zero, look.Color, null, look.Material, null, look.Emission));
+                    double[]? pv = qv is not null && qv.PerParticle.TryGetValue(id, out var a) && a.Length == xs.Length ? a : null;
+                    for (int k = 0; k < xs.Length; k++)
+                    {
+                        var prim = new RenderPrimitive(id, PrimitiveKind.Sphere, new Core.Mathematics.Transform(xs[k], Core.Mathematics.Quatd.Identity, new Core.Mathematics.Vec3d(1, 1, 1)),
+                            r, 0, Core.Mathematics.Vec3d.Zero, look.Color, null, look.Material, null, look.Emission);
+                        list.Add(pv is null ? prim : Colored(prim, Colormap(pv[k] / max)));
+                    }
                 }
             moved = new Snapshot(list, Interlocked.Increment(ref _version), c.Environment);
             _moved = moved;
@@ -196,6 +205,7 @@ public sealed class SceneRenderSource : IDisposable
         double frameMax = 0;
         foreach (var v in qv.PerBody.Values) if (double.IsFinite(v)) frameMax = Math.Max(frameMax, v);
         foreach (var a in qv.PerVertex.Values) foreach (var v in a) if (double.IsFinite(v)) frameMax = Math.Max(frameMax, v);
+        foreach (var a in qv.PerParticle.Values) foreach (var v in a) if (double.IsFinite(v)) frameMax = Math.Max(frameMax, v);
         double max = FixedMax is > 0 and var f ? f : Math.Max(frameMax, _legendMax * 0.97);
         if (!(max > 0)) max = 1e-30;
         _legendMax = max;

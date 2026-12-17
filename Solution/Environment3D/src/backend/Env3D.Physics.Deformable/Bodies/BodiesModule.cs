@@ -63,8 +63,19 @@ public sealed record StaticCollider(EntityId Entity, ShapeComponent Shape, Vec3d
 /// 物体の状態 (SoA)。剛体の Position は重心 (世界)、Rotation は主軸系の向き (世界)。
 /// エンティティの原点の姿勢は Rotation·Frame⁻¹ と Position − (その回転)·Com で戻す。
 /// </summary>
-public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, IIntegratingState, ISurfaceState, IQuantityState, IParticleState, IChargeSource
+public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, IIntegratingState, ISurfaceState, IQuantityState, IParticleState, IChargeSource, IParticleQuantityState
 {
+    public void ReadParticleQuantity(string key, Action<EntityId, double[]> perParticle)
+    {
+        if (key != "speed") return;
+        foreach (var c in Clouds.Items)
+        {
+            var v = new double[c.Count];
+            for (int k = 0; k < c.Count; k++) v[k] = Clouds.V[c.Start + k].Length;
+            perParticle(c.Entity, v);
+        }
+    }
+
     public void ReadCharges(Action<EntityId, Vec3d, double> sink)
     {
         for (int i = 0; i < Count; i++) if (Charge[i] != 0) sink(Ids[i], Position[i], Charge[i]);

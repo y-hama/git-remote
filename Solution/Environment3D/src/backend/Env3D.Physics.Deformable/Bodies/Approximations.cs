@@ -59,6 +59,10 @@ internal static class BodiesApproximations
         new("cloud.noCollision", "粒子群は衝突しない",
             "粒子群の質点は互いにも物体ともぶつからず、重力だけで動く (無衝突系)。",
             "星どうしの直接の衝突が無視できる (銀河・星団)", InUse: s => s is BodiesState b && b.Clouds.Count > 0),
+        new("em.pointCharge", "点電荷近似 (剛体の電荷)",
+            "電荷を持つ剛体は、重心にある点電荷として力を受け、場を作る (設計 07 §2)。電荷の分布、導体の誘導電荷、電荷が受けるトルクは扱わない。",
+            "電荷を持つ剛体どうしの距離が大きさの 10 倍より大きい", CheckPointCharge,
+            s => s is BodiesState b && b.Charge.Any(q => q != 0)),
         new("environment.noAir", "空気なし",
             "空気抵抗・浮力を扱わない (真空)。流体は S09 で扱う。",
             "物体が重く遅く、空気の影響が小さい", InUse: AnyBody),
@@ -103,6 +107,22 @@ internal static class BodiesApproximations
         double moving = b.Mass.Sum() + b.Soft.Bodies.Sum(x => x.Mass), fixedM = b.StaticMass.Sum();
         return fixedM > 0 && moving / fixedM < 1e-6 ? ValidityResult.Ok
             : ValidityResult.Out($"固定物に比べて動く物体が重い (質量の比 {moving / fixedM:G2})。重力源も動く物体にしてください");
+    }
+
+    private static ValidityResult CheckPointCharge(IModuleState? s)
+    {
+        if (s is not BodiesState b) return ValidityResult.Ok;
+        var bad = new List<Core.Ids.EntityId>();
+        for (int i = 0; i < b.Count; i++)
+        {
+            if (b.Charge[i] == 0) continue;
+            for (int j = 0; j < b.Count; j++)
+            {
+                if (j == i || b.Charge[j] == 0) continue;
+                if ((b.Position[i] - b.Position[j]).Length < 10 * Math.Max(b.Size(i), b.Size(j))) { bad.Add(b.Ids[i]); break; }
+            }
+        }
+        return bad.Count == 0 ? ValidityResult.Ok : ValidityResult.Out("電荷を持つ物体どうしが近くにあります (点電荷として扱う誤差)", [.. bad]);
     }
 
     private static ValidityResult CheckPointMass(IModuleState? s)

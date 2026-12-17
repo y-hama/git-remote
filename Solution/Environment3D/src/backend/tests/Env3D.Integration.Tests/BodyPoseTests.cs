@@ -185,4 +185,26 @@ public sealed class BodyPoseTests
         Assert.Equal(v0[0].World.Position.X + t, v1[0].World.Position.X, 9);   // 1 m/s
         Assert.Equal(v0[0].World.Position.Y - 0.5 * 9.80665 * t * t, v1[0].World.Position.Y, 9);   // 物体と同じ一様重力で落ちる
     }
+
+    /// <summary>物理量の色分け (速さ) は粒子ごとに色が付く (物体と同じ凡例)。</summary>
+    [Fact]
+    public void ParticleSet_ColoredBySpeedPerParticle()
+    {
+        using var host = new SimulationHost([new BodiesModule(), new Env3D.Physics.Electromagnetism.ElectromagnetismModule()]);
+        var scene = new SceneDocument();
+        scene.Settings.Gravity = Vec3d.Zero;
+        var set = new EntityDocument { Id = new EntityId(1), Name = "陽子" };
+        set.SetComponent(Env3D.Physics.Electromagnetism.Particles.ParticleSetComponent.Name, new Env3D.Physics.Electromagnetism.Particles.ParticleSetComponent
+            { Species = "proton", Count = 50, Velocities = "thermal", Temperature = 1e6, Interacting = false });
+        scene.Entities.Add(set);
+        host.Load(scene);
+        using var src = new SceneRenderSource(host) { Quantity = "speed" };
+        host.StepFrames(1);
+        Assert.Contains(src.Available, q => q.Key == "speed");
+        Assert.Single(src.Available, q => q.Key == "speed");   // 物体と粒子の速さは 1 つの量
+        var colors = src.View().Primitives.Where(p => p.Entity == new EntityId(1)).Select(p => p.Color).Distinct().ToList();
+        Assert.True(colors.Count > 10, $"色の種類 {colors.Count}");
+        Assert.NotNull(src.Legend);
+        Assert.Equal("m/s", src.Legend!.Unit);
+    }
 }

@@ -15,7 +15,8 @@ public sealed class CoulombTree(double k, double theta = 0.25, double softening 
 {
     public const int LeafSize = 8;
     /// <summary>この数以下なら木を作らず直接総和 (厳密)。</summary>
-    public int DirectThreshold { get; init; } = 1500;
+    public const int DefaultDirectThreshold = 1500;
+    public int DirectThreshold { get; init; } = DefaultDirectThreshold;
     public double K { get; } = k;
     public double Theta { get; } = theta;
     public double Softening { get; } = softening;

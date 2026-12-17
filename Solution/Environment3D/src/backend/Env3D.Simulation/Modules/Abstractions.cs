@@ -196,6 +196,12 @@ public interface IParticleState
     void ReadParticles(Action<EntityId, Vec3d[], double> sink);
 }
 
+/// <summary>粒子ごとの物理量を出す状態 (粒子群の色分け表示。値は ReadParticles と同じ粒子の順)。量の一覧は IQuantityState の Quantities。</summary>
+public interface IParticleQuantityState
+{
+    void ReadParticleQuantity(string key, Action<EntityId, double[]> perParticle);
+}
+
 /// <summary>色分け表示できる物理量 (設計 04 §2 の表示モード、05 §4)。Unit は SI の記号。</summary>
 public sealed record QuantityInfo(string Key, string DisplayName, string Unit);
 
