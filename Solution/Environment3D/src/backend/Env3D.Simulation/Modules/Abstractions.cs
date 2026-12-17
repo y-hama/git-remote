@@ -190,6 +190,47 @@ public interface IChargeSource
     void ReadCharges(Action<EntityId, Vec3d, double> sink);
 }
 
+/// <summary>
+/// 熱の環境 (設計 08 §3、S08-T02): 熱浴と容器の壁。統計力学のモジュールの状態が公開し、粒子を持つモジュールが自分のステップの中で呼ぶ
+/// (問い合わせ型。電磁場の IElectromagneticFieldSource と同じ形)。粒子の番号 index は、その粒子群の中の番号 (乱数の決定に使う)。
+/// どちらも、粒子に与えたエネルギー (J) を返す (粒子を持つモジュールは外からの仕事として数える)。
+/// </summary>
+public interface IThermalEnvironment
+{
+    bool HasBath { get; }
+    bool HasWalls { get; }
+    /// <summary>ランジュバン熱浴の摩擦と揺らぎを h だけ与える (オルンシュタイン・ウーレンベック過程の厳密な解)。</summary>
+    double ApplyBath(EntityId set, long step, double h, Vec3d[] x, Vec3d[] v, int start, int count, Func<int, double> mass);
+    /// <summary>容器の壁の外に出た粒子を跳ね返す (鏡面、または壁の温度の分布で出し直す拡散反射)。</summary>
+    double ApplyWalls(EntityId set, long step, Vec3d[] x, Vec3d[] v, int start, int count, Func<int, double> mass);
+}
+
+/// <summary>決まった数の組から作る乱数 (設計 01 §6.4。並列でも順に依らず同じ値)。</summary>
+public static class CounterRandom
+{
+    private static ulong Mix(ulong z)
+    {
+        z += 0x9E3779B97F4A7C15UL;
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
+        return z ^ (z >> 31);
+    }
+
+    /// <summary>(a, b, c, d) から決まる (0, 1) の一様乱数。</summary>
+    public static double Uniform(ulong a, ulong b, ulong c, ulong d)
+    {
+        ulong z = Mix(Mix(Mix(Mix(a) ^ b) ^ c) ^ d);
+        return ((z >> 11) + 0.5) * (1.0 / 9007199254740992.0);
+    }
+
+    /// <summary>(a, b, c, d) から決まる標準正規乱数 (ボックス・ミュラー法)。</summary>
+    public static double Gaussian(ulong a, ulong b, ulong c, ulong d)
+    {
+        double u1 = Uniform(a, b, c, 2 * d), u2 = Uniform(a, b, c, 2 * d + 1);
+        return Math.Sqrt(-2 * Math.Log(u1)) * Math.Cos(2 * Math.PI * u2);
+    }
+}
+
 /// <summary>多数の質点 (粒子群) を公開する状態 (描画で小さな球として描く)。位置は世界座標、半径は見た目だけのもの。</summary>
 public interface IParticleState
 {
