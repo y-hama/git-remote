@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { ResolutionMode } from '../viewport/resolution';
+import { RESOLUTION_MODES, type ResolutionMode } from '../viewport/resolution';
 
 /** 描画設定 (フロント側)。 */
 export interface RenderStore {
@@ -10,13 +10,15 @@ export interface RenderStore {
   setAutoReducedTo: (s: number | null) => void;
 }
 
+/** 既定の解像度は 100% (自動は負荷で画質が変わるため、選んだときだけ)。 */
+export const DEFAULT_MODE: ResolutionMode = 1;
 const KEY = 'env3d.resolutionMode';
 const saved = (() => {
   try {
     const v = localStorage.getItem(KEY);
-    return v === null ? 'auto' : v === 'auto' ? 'auto' : (Number(v) as ResolutionMode);
+    return v === 'auto' ? 'auto' : RESOLUTION_MODES.includes(Number(v) as ResolutionMode) ? (Number(v) as ResolutionMode) : DEFAULT_MODE;
   } catch {
-    return 'auto';
+    return DEFAULT_MODE;
   }
 })();
 
