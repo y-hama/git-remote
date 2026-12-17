@@ -79,7 +79,7 @@ public sealed class EntityDocument
 }
 ```
 - コンポーネントの中身は各モジュールが型 (`IComponentSchema`) を登録して解釈する。未知のコンポーネントは読み飛ばさず保持する (後の版で失わないため)。
-- 共通コンポーネント (S01 で定義): `Shape` (形状)、`Material` (描画用材質)、`PhysicalMaterial` (密度・弾性・摩擦・反発・熱物性)、`Light` (光源)。各工程が独自コンポーネントを追加する (例: S06 `RigidBody`, S07 `Charge`)。
+- 共通コンポーネント (S01 で定義): `Shape` (形状と中身: 詰まっている / 殻 / 面)、`Material` (描画用材質と両面表示)、`Emission` (発光: スペクトル・強さ・模様。S04-T09 で追加)、`PhysicalMaterial` (密度または質量・弾性・摩擦・反発・熱物性)、`Light` (形を持たない理想化した光源)。形状を持つ物体はすべて「中身・両面・発光・質量密度」を持つ (S04 §4.2)。空・床のような特別な物体はなく、すべて普通の物体で表す。各工程が独自コンポーネントを追加する (例: S06 `RigidBody`, S07 `Charge`)。
 - JSON 形式は §9.2。
 
 ### 3.2 シミュレーション状態 (計算中の世界: `SimulationState`)
@@ -294,7 +294,7 @@ public sealed record ApproximationDescriptor(
   "settings": { "units": { "kind": "SI", "lengthScale": 1, "timeScale": 1, "massScale": 1 },
                 "baseDt": 0.001, "gravity": [0, -9.80665, 0], "seed": 1, "targetFps": 60 },
   "camera": { "position": [0, 2, 8], "target": [0, 0, 0], "fovYDeg": 50 },
-  "render": { "realtimeScale": 0.5, "exposure": 1.0, "sky": "procedural" },
+  "render": { "exposureEv": 9, "showGrid": true },
   "entities": [
     { "id": 1, "name": "地面", "parent": null,
       "transform": { "position": [0, 0, 0], "rotation": [0, 0, 0, 1], "scale": [1, 1, 1] },
