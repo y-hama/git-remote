@@ -231,6 +231,14 @@ public sealed class Env3DServer : IAsyncDisposable
                     StartExport(env.PayloadAsRecord<ExportStart>());
                     await s.SendTextAsync(ProtocolJson.Serialize("ack", new Ack(env.Type), env.Id));
                     return;
+                case "sequence.start":
+                    StartSequence(env.PayloadAsRecord<SequenceStart>());
+                    await s.SendTextAsync(ProtocolJson.Serialize("ack", new Ack(env.Type), env.Id));
+                    return;
+                case "sequence.stop":
+                    await StopSequence();
+                    await s.SendTextAsync(ProtocolJson.Serialize("ack", new Ack(env.Type), env.Id));
+                    return;
                 case "export.cancel":
                     _exportCancel?.Cancel();
                     await s.SendTextAsync(ProtocolJson.Serialize("ack", new Ack(env.Type), env.Id));
@@ -417,6 +425,145 @@ public sealed class Env3DServer : IAsyncDisposable
             {
                 suspended.Dispose();
                 _host.ExitExclusive();
+                cts.Dispose();
+            }
+        });
+    }
+
+    // ---- 連番画像 (設計 04 §8) ----
+
+    private SequenceSink? _seqSink;
+    private string _seqFolder = "";
+    private int _seqTotal;
+
+    /// <summary>連番の処理 (高画質の連番。テストで終わりを待つ)。</summary>
+    public Task? SequenceTask { get; private set; }
+
+    /// <summary>実時間の連番の受け口 (テスト用)。</summary>
+    public SequenceSink? RealtimeSequence => _seqSink;
+
+    private string NewSequenceFolder(string mode)
+    {
+        string name = Rendering.Export.ImageExporter.SafeName(_editor?.State().Name ?? "scene");
+        string dir = Path.Combine(ExportsFolder(), $"{name}_{DateTime.Now:yyyyMMdd-HHmmss}_{mode}");
+        for (int k = 2; Directory.Exists(dir); k++) dir = Path.Combine(ExportsFolder(), $"{name}_{DateTime.Now:yyyyMMdd-HHmmss}_{mode}_{k}");
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+
+    private void StartSequence(SequenceStart req)
+    {
+        if (_render is null) throw new InvalidOperationException("描画がありません");
+        if (req.Every < 1 || req.Every > 1_000_000) throw new ArgumentException("間隔は 1 以上のステップ数です");
+        if (req.Frames < 0 || req.Frames > 1_000_000) throw new ArgumentException("枚数が正しくありません");
+        if (_seqSink is not null || SequenceTask is { IsCompleted: false }) throw new InvalidOperationException("連番を保存中です");
+        if (req.Mode == "realtime") StartRealtimeSequence(req);
+        else if (req.Mode == "offline") StartOfflineSequence(req);
+        else throw new ArgumentException($"連番の種類が正しくありません: {req.Mode}");
+    }
+
+    private void StartRealtimeSequence(SequenceStart req)
+    {
+        _seqFolder = NewSequenceFolder("realtime");
+        _seqTotal = req.Frames;
+        string folder = _seqFolder;
+        SequenceSink? sink = null;
+        sink = new SequenceSink(folder, _host.Step.Value, req.Every, req.Frames,
+            (n, step) =>
+            {
+                bool end = req.Frames > 0 && n >= req.Frames;
+                _ = BroadcastAsync(ProtocolJson.Serialize("sequence.status", new SequenceStatus(end ? "done" : "running", "realtime", n, req.Frames, folder, step,
+                    req.Frames > 0 ? (double)n / req.Frames : 0)));
+                if (end) { _render!.RemoveSink(sink!); if (ReferenceEquals(_seqSink, sink)) _seqSink = null; }
+            },
+            err =>
+            {
+                _hub.Raise(Severity.Error, "export", $"連番を書き出せません: {err}", _host.Step);
+                _ = BroadcastAsync(ProtocolJson.Serialize("sequence.status", new SequenceStatus("failed", "realtime", sink!.Count, req.Frames, folder, Error: err)));
+                _render!.RemoveSink(sink!);
+                if (ReferenceEquals(_seqSink, sink)) _seqSink = null;
+            });
+        _seqSink = sink;
+        _render!.AddSink(sink);
+        _render!.Invalidate();   // 今のステップを 1 枚目にする
+        _ = BroadcastAsync(ProtocolJson.Serialize("sequence.status", new SequenceStatus("running", "realtime", 0, req.Frames, folder, _host.Step.Value)));
+    }
+
+    private async Task StopSequence()
+    {
+        if (_seqSink is { } sink)
+        {
+            _render?.RemoveSink(sink);
+            _seqSink = null;
+            await sink.Flush();
+            _hub.Raise(Severity.Info, "export", $"連番を {sink.Count} 枚書き出しました: {_seqFolder}", _host.Step);
+            await BroadcastAsync(ProtocolJson.Serialize("sequence.status", new SequenceStatus("stopped", "realtime", sink.Count, _seqTotal, _seqFolder, _host.Step.Value)));
+        }
+        _exportCancel?.Cancel();   // 高画質の連番は書き出しの中止で止める
+    }
+
+    private void StartOfflineSequence(SequenceStart req)
+    {
+        var exporter = Exporter ?? throw new InvalidOperationException("高解像度出力は使えません");
+        if (req.Frames < 1) throw new ArgumentException("高画質の連番は枚数を指定してください");
+        if (req.Width < 16 || req.Height < 16 || req.Width > 8192 || req.Height > 8192) throw new ArgumentException("出力の大きさは 16〜8192 画素です");
+        if (req.SamplesPerPixel < 1 || req.SamplesPerPixel > 65536 || req.MaxBounces < 1 || req.MaxBounces > 64) throw new ArgumentException("光線数・反射回数が正しくありません");
+        if (_exportTask is { IsCompleted: false }) throw new InvalidOperationException("出力中です");
+        _host.EnterExclusive(Simulation.Control.SimStatus.Exporting);   // Paused 以外なら例外
+        string folder;
+        try { folder = NewSequenceFolder("offline"); }
+        catch { _host.ExitExclusive(); throw; }
+        var rl = _render!;
+        var suspended = rl.Suspend();
+        var camera = rl.Camera;
+        var set = new Rendering.Export.ExportSettings(req.Width, req.Height, req.SamplesPerPixel, req.MaxBounces, req.Png16);
+        var cts = new CancellationTokenSource();
+        _exportCancel = cts;
+        string name = _editor?.State().Name ?? "scene";
+        var render = _host.CurrentScene?.Render ?? new Core.Scene.RenderSettingsDocument();
+        var status = (string state, int saved, double frac, string? err) =>
+            BroadcastAsync(ProtocolJson.Serialize("sequence.status", new SequenceStatus(state, "offline", saved, req.Frames, folder, _host.Step.Value, frac, err)));
+        _exportTask = SequenceTask = Task.Run(async () =>
+        {
+            int saved = 0;
+            try
+            {
+                await status("running", 0, 0, null);
+                for (int i = 0; i < req.Frames; i++)
+                {
+                    if (i > 0) _host.StepWhileExclusive(req.Every);   // 通常の実行と同じ進め方
+                    var view = rl.CurrentView();
+                    var last = System.Diagnostics.Stopwatch.StartNew();
+                    int k = i;
+                    var progress = new Progress(p =>
+                    {
+                        if (last.ElapsedMilliseconds < 500) return;
+                        last.Restart();
+                        _ = status("running", k, (k + p.Fraction) / req.Frames, null);
+                    });
+                    var r = exporter.Render(view, camera, set, progress, cts.Token);
+                    string png = Path.Combine(folder, SequenceSink.FrameName(i, view.Step));
+                    Rendering.Export.ImageExporter.WriteTo(png, r, name, view.Step, view.Time, camera, set, render, DateTime.Now);
+                    saved = i + 1;
+                    await status("running", saved, (double)saved / req.Frames, null);
+                }
+                _hub.Raise(Severity.Info, "export", $"連番を {saved} 枚書き出しました: {folder}", _host.Step);
+                await status("done", saved, 1, null);
+            }
+            catch (OperationCanceledException)
+            {
+                await status("stopped", saved, (double)saved / req.Frames, null);
+            }
+            catch (Exception ex)
+            {
+                _hub.Raise(Severity.Error, "export", $"連番を書き出せません: {ex.Message}", _host.Step);
+                await status("failed", saved, (double)saved / req.Frames, ex.Message);
+            }
+            finally
+            {
+                suspended.Dispose();
+                _host.ExitExclusive();
+                rl.Invalidate();
                 cts.Dispose();
             }
         });

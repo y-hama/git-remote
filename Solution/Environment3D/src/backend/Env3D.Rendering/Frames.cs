@@ -17,7 +17,7 @@ public sealed class FrameBuffer(int width, int height, int plane)
     public void Release() => Volatile.Write(ref _inUse, 0);
 }
 
-public sealed record FrameMeta(long Sequence, float RenderMs);
+public sealed record FrameMeta(long Sequence, float RenderMs, long Step = -1);
 
 /// <summary>フレームの転送路 (設計 01 §9.3)。</summary>
 public interface IFrameSink

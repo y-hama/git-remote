@@ -213,6 +213,31 @@ export interface SceneState {
   name: string | null;
 }
 
+export interface SequenceStart {
+  mode: string;
+  every?: number;
+  frames?: number;
+  width?: number;
+  height?: number;
+  samplesPerPixel?: number;
+  maxBounces?: number;
+  png16?: boolean;
+}
+
+export interface SequenceStatus {
+  state: string;
+  mode: string;
+  saved: number;
+  total: number;
+  folder: string | null;
+  step: number;
+  fraction: number;
+  error: string | null;
+}
+
+export interface SequenceStop {
+}
+
 export interface SeriesPoint {
   step: number;
   error: number;
@@ -274,6 +299,8 @@ export interface ToServerMessages {
   "scene.save": SceneSave;
   "scene.saveAsDialog": Empty;
   "scene.undo": Empty;
+  "sequence.start": SequenceStart;
+  "sequence.stop": SequenceStop;
   "session.hello": SessionHello;
   "sim.pause": Empty;
   "sim.play": Empty;
@@ -295,6 +322,7 @@ export interface ToClientMessages {
   "scene.picked": ScenePicked;
   "scene.schemas": SceneSchemas;
   "scene.state": SceneState;
+  "sequence.status": SequenceStatus;
   "session.welcome": SessionWelcome;
   "sim.status": SimStatus;
 }

@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react';
 import { t } from './i18n';
 import type { Connection } from './net/connection';
 import { useSimStore } from './store/simStore';
-import type { CameraMessage, ExportStart, SceneEditOp, ScenePick } from './net/protocol.gen';
+import type { CameraMessage, ExportStart, SceneEditOp, ScenePick, SequenceStart } from './net/protocol.gen';
 
 /** パネルからの操作。パネルは WebSocket を直接呼ばずにこれを使う (テストで差し替える)。 */
 export interface Actions {
@@ -31,6 +31,9 @@ export interface Actions {
   /** 高解像度出力 (一時停止中のみ。設計 04 §7)。 */
   exportStart(p: ExportStart): void;
   exportCancel(): void;
+  /** 連番画像 (設計 04 §8)。 */
+  sequenceStart(p: SequenceStart): void;
+  sequenceStop(): void;
 }
 
 /**
@@ -76,13 +79,18 @@ export function connectionActions(conn: Connection): Actions {
       conn.send('export.start', p);
     },
     exportCancel: () => conn.send('export.cancel', {}),
+    sequenceStart: (p) => {
+      useSimStore.getState().setSequenceStatus(null);
+      conn.send('sequence.start', p);
+    },
+    sequenceStop: () => conn.send('sequence.stop', {}),
   };
 }
 
 const noop: Actions = {
   play() {}, pause() {}, step() {}, reset() {}, setTimeScale() {}, setCamera() {}, setResolution() {},
   edit() {}, undo() {}, redo() {}, pick() {},
-  newScene() {}, openScene() {}, saveScene() {}, listScenes() {}, openDialog() {}, saveAsDialog() {}, exportStart() {}, exportCancel() {},
+  newScene() {}, openScene() {}, saveScene() {}, listScenes() {}, openDialog() {}, saveAsDialog() {}, exportStart() {}, exportCancel() {}, sequenceStart() {}, sequenceStop() {},
 };
 export const ActionsContext = createContext<Actions>(noop);
 export const useActions = () => useContext(ActionsContext);

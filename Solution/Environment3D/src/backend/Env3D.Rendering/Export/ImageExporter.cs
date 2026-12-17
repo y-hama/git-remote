@@ -163,6 +163,10 @@ public sealed class ImageExporter : IDisposable
     /// <summary>
     /// PNG と、同名の JSON (シーン・カメラ・StepIndex・描画設定) を書く。ファイル名は シーン名_時刻_stepN。書いた PNG のパスを返す。
     /// </summary>
+    /// <summary>シーン名をファイル名に使える形にする。</summary>
+    public static string SafeName(string sceneName) =>
+        string.Concat((string.IsNullOrWhiteSpace(sceneName) ? "scene" : sceneName).Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch));
+
     public static string Save(ExportResult r, string folder, string sceneName, long step, double time, CameraState camera, ExportSettings set,
         Core.Scene.RenderSettingsDocument render, DateTime now)
     {
@@ -171,10 +175,18 @@ public sealed class ImageExporter : IDisposable
         string stem = $"{safe}_{now:yyyyMMdd-HHmmss}_step{step}";
         string png = Path.Combine(folder, stem + ".png");
         for (int k = 2; File.Exists(png); k++) png = Path.Combine(folder, $"{stem}_{k}.png");
+        WriteTo(png, r, sceneName, step, time, camera, set, render, now);
+        return png;
+    }
+
+    /// <summary>決めたパスに PNG と同名の JSON を書く (連番用)。</summary>
+    public static void WriteTo(string png, ExportResult r, string sceneName, long step, double time, CameraState camera, ExportSettings set,
+        Core.Scene.RenderSettingsDocument render, DateTime now)
+    {
         var display = ToDisplay(r, render.ToneMapping != "none");
         string tmp = png + ".tmp";
         using (var f = File.Create(tmp)) PngWriter.Write(f, r.Width, r.Height, display, set.Png16 ? 16 : 8);
-        File.Move(tmp, png, overwrite: false);
+        File.Move(tmp, png, overwrite: true);
         var meta = new
         {
             scene = sceneName,
@@ -189,7 +201,6 @@ public sealed class ImageExporter : IDisposable
             createdAt = now.ToString("o"),
         };
         File.WriteAllText(Path.ChangeExtension(png, ".json"), JsonSerializer.Serialize(meta, new JsonSerializerOptions { WriteIndented = true }));
-        return png;
     }
 
     public void Dispose() { }

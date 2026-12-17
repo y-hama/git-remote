@@ -221,6 +221,18 @@ public sealed class SimulationHost : IDisposable
         }
     }
 
+    /// <summary>書き出し中 (Exporting) のまま n ステップ進める。高画質の連番用 (設計 04 §8)。進め方は通常の実行と同じ。</summary>
+    public void StepWhileExclusive(int n = 1)
+    {
+        lock (_gate)
+        {
+            if (Status != SimStatus.Exporting) throw new InvalidOperationException($"{Status} では書き出し中のステップ実行はできません");
+            for (int i = 0; i < n && Status != SimStatus.Faulted; i++) StepOnceLocked();
+            if (Status == SimStatus.Faulted) throw new InvalidOperationException("シミュレーションが停止しました");
+            Published?.Invoke(this);
+        }
+    }
+
     public void ExitExclusive()
     {
         lock (_gate)

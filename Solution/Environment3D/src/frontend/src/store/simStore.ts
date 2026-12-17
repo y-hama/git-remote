@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { ConnectionState } from '../net/connection';
-import type { CameraMessage, ExportStatus, FrameTransport, SessionWelcome, SimStatus } from '../net/protocol.gen';
+import type { CameraMessage, ExportStatus, SequenceStatus, FrameTransport, SessionWelcome, SimStatus } from '../net/protocol.gen';
 
 /** サーバから来たシミュレーションの状態。 */
 export interface SimStore {
@@ -15,6 +15,9 @@ export interface SimStore {
   /** 高解像度出力の進み具合 (設計 04 §7)。 */
   exportStatus: ExportStatus | null;
   setExportStatus: (s: ExportStatus | null) => void;
+  /** 連番画像の進み具合 (設計 04 §8)。 */
+  sequenceStatus: SequenceStatus | null;
+  setSequenceStatus: (s: SequenceStatus | null) => void;
   setTransport: (t: FrameTransport) => void;
   setServerCamera: (c: CameraMessage) => void;
   setConnection: (c: ConnectionState) => void;
@@ -32,6 +35,8 @@ export const useSimStore = create<SimStore>((set) => ({
   transport: 'webSocket',
   exportStatus: null,
   setExportStatus: (exportStatus) => set({ exportStatus }),
+  sequenceStatus: null,
+  setSequenceStatus: (sequenceStatus) => set({ sequenceStatus }),
   setTransport: (transport) => set({ transport }),
   setServerCamera: (serverCamera) => set({ serverCamera }),
   setConnection: (connection) => set({ connection }),

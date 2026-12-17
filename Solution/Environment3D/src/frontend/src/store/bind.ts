@@ -15,6 +15,7 @@ export function bindConnection(conn: Connection): () => void {
     }),
     conn.on('sim.status', (s) => sim.setStatus(s)),
     conn.on('export.status', (s) => sim.setExportStatus(s)),
+    conn.on('sequence.status', (s) => sim.setSequenceStatus(s)),
     conn.on('camera.state', (c) => sim.setServerCamera(c)),
     conn.on('error', (e) => sim.setError(e.message)),
     conn.on('ack', () => sim.setError(null)),

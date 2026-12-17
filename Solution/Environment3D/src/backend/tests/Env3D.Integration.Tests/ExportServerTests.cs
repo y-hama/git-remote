@@ -105,4 +105,57 @@ public sealed class ExportServerTests : IAsyncLifetime
         Assert.Equal(Env3D.Simulation.Control.SimStatus.Paused, _host.Status);
         Assert.Single(Directory.GetFiles(_dir, "*.png"));
     }
+
+    /// <summary>高画質の連番: Every ステップごとに Frames 枚。同じ StepIndex の画像は通常の出力と一致する (設計 04 §8)。</summary>
+    [Fact]
+    public async Task OfflineSequence_WritesFrames_AndMatchesSingleExport()
+    {
+        await Send("session.hello", new SessionHello("test", FrameTransport.WebSocket), "h");
+        await Send("sequence.start", new SequenceStart("offline", Every: 2, Frames: 3, Width: 32, Height: 18, SamplesPerPixel: 4, MaxBounces: 3), "q0");
+        Assert.Equal("error", (await Until(e => e.Id == "q0")).Type);   // Ready のままでは断る
+
+        _host.StepFrames(1);
+        await Send("sequence.start", new SequenceStart("offline", Every: 2, Frames: 3, Width: 32, Height: 18, SamplesPerPixel: 4, MaxBounces: 3), "q1");
+        Assert.Equal("ack", (await Until(e => e.Id == "q1")).Type);
+        var end = (await Until(e => e.Type == "sequence.status" && e.PayloadAsRecord<SequenceStatus>().State is "done" or "failed")).PayloadAsRecord<SequenceStatus>();
+        Assert.Equal("done", end.State);
+        Assert.Equal(3, end.Saved);
+        await _server.SequenceTask!;
+        Assert.Equal(Env3D.Simulation.Control.SimStatus.Paused, _host.Status);
+        Assert.Equal(5, _host.Step.Value);   // 1 + 2 + 2
+        var files = Directory.GetFiles(end.Folder!, "*.png").Select(f => Path.GetFileName(f)!).Order().ToArray();
+        Assert.Equal(["frame00000_step1.png", "frame00001_step3.png", "frame00002_step5.png"], files);
+        Assert.Equal(3, Directory.GetFiles(end.Folder!, "*.json").Length);
+
+        // 同じ StepIndex (5) で通常の高解像度出力をすると同じ画像になる
+        await Send("export.start", new ExportStart(32, 18, 4, 3), "x");
+        await Until(e => e.Id == "x");
+        var done = (await Until(e => e.Type == "export.status" && e.PayloadAsRecord<ExportStatus>().State is "done" or "failed")).PayloadAsRecord<ExportStatus>();
+        Assert.Equal("done", done.State);
+        Assert.Equal(File.ReadAllBytes(Path.Combine(end.Folder!, "frame00002_step5.png")), File.ReadAllBytes(done.Path!));
+    }
+
+    /// <summary>実時間の連番: 表示中のフレームを Every ステップごとに保存し、止めれば終わる。</summary>
+    [Fact]
+    public async Task RealtimeSequence_SavesEveryNthStep_UntilStopped()
+    {
+        await Send("session.hello", new SessionHello("test", FrameTransport.WebSocket), "h");
+        _render.SetResolution(32, 18);
+        await Send("sequence.start", new SequenceStart("realtime", Every: 2), "q1");
+        Assert.Equal("ack", (await Until(e => e.Id == "q1")).Type);
+        _render.Tick();
+        for (int i = 0; i < 6; i++)
+        {
+            _host.StepFrames(1);
+            _render.Tick();
+        }
+        await Send("sequence.stop", new SequenceStop(), "q2");
+        var st = (await Until(e => e.Type == "sequence.status" && e.PayloadAsRecord<SequenceStatus>().State == "stopped")).PayloadAsRecord<SequenceStatus>();
+        var files = Directory.GetFiles(st.Folder!, "*.png").Select(f => Path.GetFileName(f)!).Order().ToArray();
+        Assert.Equal(st.Saved, files.Length);
+        Assert.Contains("frame00000_step0.png", files);   // 開始時のステップが 1 枚目
+        Assert.All(files, f => Assert.Equal(0, long.Parse(f.Split("_step")[1].Split('.')[0]) % 2));
+        Assert.DoesNotContain(files, f => f.Contains("step1.png") || f.Contains("step3.png"));
+        Assert.True(files.Length >= 2, string.Join(",", files));
+    }
 }

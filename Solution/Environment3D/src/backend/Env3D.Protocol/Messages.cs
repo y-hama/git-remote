@@ -215,6 +215,24 @@ public sealed record SceneFileList(string Root, IReadOnlyList<SceneFileInfo> Fil
 [ProtocolInput]
 public sealed record ExportStart(int Width, int Height, int SamplesPerPixel = 256, int MaxBounces = 8, bool Png16 = false);
 
+/// <summary>
+/// 連番画像を始める (設計 04 §8)。Mode: realtime (表示中のフレームを Every ステップごとに PNG、実行中でもよい) /
+/// offline (Paused のときのみ。高解像度出力 → Every ステップ進める、を Frames 回)。Frames が 0 なら realtime は止めるまで続ける。
+/// </summary>
+[ProtocolMessage("sequence.start", Direction.ToServer)]
+[ProtocolInput]
+public sealed record SequenceStart(string Mode, int Every = 1, int Frames = 0, int Width = 1920, int Height = 1080,
+    int SamplesPerPixel = 64, int MaxBounces = 8, bool Png16 = false);
+
+/// <summary>連番画像を止める。</summary>
+[ProtocolMessage("sequence.stop", Direction.ToServer)]
+public sealed record SequenceStop();
+
+/// <summary>連番画像の状態。State: running / done / stopped / failed。Folder は書き出し先。</summary>
+[ProtocolMessage("sequence.status", Direction.ToClient)]
+public sealed record SequenceStatus(string State, string Mode, int Saved, int Total, string? Folder = null, long Step = 0,
+    double Fraction = 0, string? Error = null);
+
 /// <summary>出力を中止する。</summary>
 [ProtocolMessage("export.cancel", Direction.ToServer)]
 public sealed record ExportCancel();

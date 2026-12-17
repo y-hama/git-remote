@@ -127,7 +127,7 @@ public sealed class RenderLoop : IDisposable
         }
         LastRenderMs = (float)sw.Elapsed.TotalMilliseconds;
         long seq = Interlocked.Increment(ref _sequence);
-        foreach (var (s, buf) in acquired) s.Publish(buf, new FrameMeta(seq, LastRenderMs));
+        foreach (var (s, buf) in acquired) s.Publish(buf, new FrameMeta(seq, LastRenderMs, view.Step));
         _renderedVersion = ver;
         _lastStep = view.Step;
         _lastSceneVersion = view.SceneVersion;

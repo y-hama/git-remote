@@ -7,6 +7,7 @@ import { duplicate, removeSelected } from './sceneOps';
 import { fileCommands } from './fileCommands';
 import { OpenSceneDialog, SaveSceneDialog } from './FileDialogs';
 import { ExportDialog } from './ExportDialog';
+import { SequenceDialog } from './SequenceDialog';
 import { useRenderStore } from '../store/renderStore';
 import { RESOLUTION_MODES, type ResolutionMode } from '../viewport/resolution';
 
@@ -27,6 +28,7 @@ export function Toolbar({ onResetLayout }: { onResetLayout: () => void }) {
   const canEdit = open && (s === 'ready' || s === 'paused');
   const files = fileCommands(actions);
   const [exportOpen, setExportOpen] = useState(false);
+  const [seqOpen, setSeqOpen] = useState(false);
   const exportRunning = useSimStore((s) => s.exportStatus?.state === 'running');
   const closeMenu = (e: React.MouseEvent) => {
     if ((e.target as HTMLElement).closest('button')) (e.currentTarget.closest('details') as HTMLDetailsElement).open = false;
@@ -37,6 +39,7 @@ export function Toolbar({ onResetLayout }: { onResetLayout: () => void }) {
       {hist.dialog === 'open' && <OpenSceneDialog onClose={() => hist.setDialog(null)} />}
       {hist.dialog === 'saveAs' && <SaveSceneDialog onClose={() => hist.setDialog(null)} />}
       {exportOpen && <ExportDialog onClose={() => setExportOpen(false)} />}
+      {seqOpen && <SequenceDialog onClose={() => setSeqOpen(false)} />}
       <details className="menu">
         <summary>{t('toolbar.file')}</summary>
         <div className="menu-items" onClick={closeMenu}>
@@ -127,6 +130,9 @@ export function Toolbar({ onResetLayout }: { onResetLayout: () => void }) {
         disabled={!open || (s !== 'paused' && !(s === 'exporting' && exportRunning))}
       >
         {t('toolbar.export')}
+      </button>
+      <button onClick={() => setSeqOpen(true)} disabled={!open || s === undefined || s === 'empty'}>
+        {t('toolbar.sequence')}
       </button>
       <span className="sep" />
       <label title={t('toolbar.timeScaleCustom')}>
