@@ -145,7 +145,8 @@ public sealed class EmState : IModuleState, IParticleState, IIntegratingState, I
         s.SrcIndex = [.. src]; s.SrcQ = [.. q]; s.SrcX = new Vec3d[src.Count];
         s.Softening = s.Sets.Softening;
         s.Tree = new CoulombTree(s.CoulombK, CoulombTree.ThetaFor(src.Count), s.Softening);
-        s.ExternalSources = !s.Fields.IsEmpty || scene.Settings.Gravity != Vec3d.Zero || scene.Entities.Any(x => x.Components.ContainsKey(ChargeComponent.Name));
+        s.ExternalSources = !s.Fields.IsEmpty || scene.Settings.Gravity != Vec3d.Zero
+            || scene.Entities.Any(x => x.Components.ContainsKey(ChargeComponent.Name) || x.Components.ContainsKey("HeatBath") || x.Components.ContainsKey("Container"));
         s.RebuildTree();
         return s;
     }
@@ -212,6 +213,14 @@ public sealed class EmStepper(Vec3d gravity, double stableDtScale = 1, ILGPU.Run
     /// 刻みはいちばん速いサイクロトロン運動の周期の 1/20 以下 (各粒子の位置の磁場で。γ ≥ 1 なので非相対論の周期で見積もる)、
     /// かつプラズマ振動の周期 2π/ωp の 1/20 以下 (ωp² = n q²/(ε0 m)、密度 n は粒子群の二乗平均半径の一様な球として見積もる)。
     /// </summary>
+    /// <summary>粒子群の相対論的な運動エネルギー (番号順に足す: 決定的)。</summary>
+    private static double SetKinetic(ParticleSets p, ParticleSets.Set set, double c)
+    {
+        double e = 0;
+        for (int i = set.Start; i < set.Start + set.Count; i++) e += set.Mass * p.U[i].LengthSquared / (ParticleSets.Gamma(p.U[i], c) + 1);
+        return e;
+    }
+
     public double MaxStableDt(IModuleState state)
     {
         var s = (EmState)state;
@@ -294,10 +303,27 @@ public sealed class EmStepper(Vec3d gravity, double stableDtScale = 1, ILGPU.Run
                 _rad[i] = set.Charge * set.Charge * radK * g * g * Math.Max(0, ud.LengthSquared - uu * uu / (g * g * c * c)) * h;
             });
         }
+        // 熱浴 (08 §3): 力の後に摩擦と揺らぎ (ABOA の順。与えたエネルギーは外からの仕事として数える)。u = γv に施す (非相対論の近似)
+        var env = ctx.State.Modules.Values.OfType<IThermalEnvironment>().FirstOrDefault();
+        if (env is { HasBath: true })
+            foreach (var set in p.Items)
+            {
+                double k0 = SetKinetic(p, set, c);
+                env.ApplyBath(set.Entity, ctx.Step.Value, h, p.X, p.U, set.Start, set.Count, _ => set.Mass);
+                s.FieldWork += SetKinetic(p, set, c) - k0;
+            }
         // 4. 移動の半分
         for (int i = 0; i < p.Count; i++) p.X[i] += p.U[i] * (0.5 * h / ParticleSets.Gamma(p.U[i], c));
         // 外からの場がした仕事 (中点の力 × 変位) と放射の見積もり (番号順に足す: 決定的)
         for (int i = 0; i < p.Count; i++) { s.FieldWork += Vec3d.Dot(_fExt[i], p.X[i] - _x0[i]); s.Radiated += _rad[i]; }
+        // 容器の壁で跳ね返す (場の仕事を数えた後。折り返した位置は変位に含めない)
+        if (env is { HasWalls: true })
+            foreach (var set in p.Items)
+            {
+                double k0 = SetKinetic(p, set, c);
+                env.ApplyWalls(set.Entity, ctx.Step.Value, p.X, p.U, set.Start, set.Count, _ => set.Mass);
+                s.FieldWork += SetKinetic(p, set, c) - k0;
+            }
         s.Time += h;
     }
 }

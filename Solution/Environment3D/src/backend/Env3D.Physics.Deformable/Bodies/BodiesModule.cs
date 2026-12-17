@@ -759,10 +759,22 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
         for (int i = 0; i < n; i++) if (!free[i]) b.Velocity[i] += (0.5 * h) * _gR[i];
         for (int i = 0; i < sn; i++) if (soft.InvMass[i] > 0) soft.V[i] += (0.5 * h) * _gS[i];
         StepConservative(b, free, ctx.Dt);
+        // 熱浴と容器 (08 §3): 粒子群に摩擦と揺らぎ、壁での跳ね返り。与えたエネルギーは外からの仕事
+        bool thermal = false;
+        if (cn > 0 && ctx.State.Modules.Values.OfType<IThermalEnvironment>().FirstOrDefault() is { } env && (env.HasBath || env.HasWalls))
+        {
+            thermal = true;
+            var cl = b.Clouds;
+            foreach (var c in cl.Items)
+            {
+                if (env.HasBath) b.ExternalWork += env.ApplyBath(c.Entity, ctx.Step.Value, ctx.Dt, cl.X, cl.V, c.Start, c.Count, i => cl.M[i]);
+                if (env.HasWalls) b.ExternalWork += env.ApplyWalls(c.Entity, ctx.Step.Value, cl.X, cl.V, c.Start, c.Count, i => cl.M[i]);
+            }
+        }
         // 電場がした仕事 (力 × 変位。磁場は仕事をしない)。エネルギーの収支で外からの仕事に数える
         if (fieldActs) for (int i = 0; i < n; i++) if (b.Charge[i] != 0) b.ExternalWork += Vec3d.Dot(_fE[i], b.Position[i] - _xStart[i]);
         // 保存系だけの間 (すべての剛体・粒子群が経路 B) か。外部の電磁場が働く間は外力があるので対象外
-        bool allB = !fieldActs && b.Soft.NodeCount == 0 && b.Drag is null && (b.Count > 0 || cn > 0) && b.Conservative.All(c => c);
+        bool allB = !fieldActs && !thermal && b.Soft.NodeCount == 0 && b.Drag is null && (b.Count > 0 || cn > 0) && b.Conservative.All(c => c);
         // エネルギーの収支 (05 §5): 引っ張り中の増減は外からの仕事、それ以外の減少は散逸。
         // 保存系だけが続く間は散逸がないので求めない (多体では位置エネルギーが重いため)
         bool needEnergy = dragged || b.Drag is not null || !allB || !b.ConservedActive;
@@ -778,7 +790,7 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
         }
         // 運動量: 引っ張りが終わったら、その時点を新しい基準にする
         b.Elapsed += ctx.Dt;
-        if (dragged || fieldActs) b.MomentumReset = true;
+        if (dragged || fieldActs || thermal) b.MomentumReset = true;
         else if (b.MomentumReset) { b.MomentumReset = false; b.MomentumRef = BodiesMonitoring.Momentum(b); BodiesMonitoring.ResetReferences(b); }
         b.ConservedActive = allB;
     }
