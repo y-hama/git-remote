@@ -142,3 +142,11 @@ public interface IPoseState
 {
     void ReadPoses(Action<EntityId, Vec3d, Quatd> sink);
 }
+
+/// <summary>
+/// 変形した表面を公開する状態 (変形体の描画。設計 05 §4)。頂点は世界座標、三角形は外向き。
+/// </summary>
+public interface ISurfaceState
+{
+    void ReadSurfaces(Action<EntityId, Vec3d[], int[]> sink);
+}

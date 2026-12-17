@@ -17,6 +17,8 @@ public sealed class BodyComponent
     public Vec3d AngularVelocity { get; set; }
     /// <summary>変形体の分割数 (最も長い辺あたり)。</summary>
     public int Resolution { get; set; } = 6;
+    /// <summary>変形体の減衰 (1/s、質量比例のレイリー減衰)。</summary>
+    public double Damping { get; set; }
 
     public static readonly ComponentSchema Schema = new(Name, "物体",
     [
@@ -24,5 +26,6 @@ public sealed class BodyComponent
         new("velocity", "初速度", FieldKind.Vector3, "m/s", Default: new[] { 0.0, 0.0, 0.0 }),
         new("angularVelocity", "初角速度", FieldKind.Vector3, "rad/s", Default: new[] { 0.0, 0.0, 0.0 }),
         new("resolution", "分割数", FieldKind.Integer, Min: 1, Max: 64, Default: 6, Description: "変形体のとき。最も長い辺あたりの格子の数"),
+        new("damping", "減衰", FieldKind.Number, "1/s", Min: 0, Default: 0.0, Description: "変形体のとき。速度に比例する減衰 (質量比例のレイリー減衰)"),
     ]);
 }

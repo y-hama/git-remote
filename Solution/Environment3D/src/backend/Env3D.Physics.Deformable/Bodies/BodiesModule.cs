@@ -9,7 +9,7 @@ namespace Env3D.Physics.Deformable.Bodies;
 /// <summary>
 /// 物体モジュール (設計 05)。Body の付いた物体 (剛体・変形体) と、固定物 (PhysicalMaterial.fixed) を扱う。
 /// </summary>
-public sealed class BodiesModule(Func<string, MeshAsset>? loadMesh = null) : IPhysicsModule
+public sealed class BodiesModule(Func<string, MeshAsset>? loadMesh = null, int substeps = BodiesStepper.DefaultSubsteps) : IPhysicsModule
 {
     public static readonly ModuleId ModuleIdValue = new("bodies");
     public ModuleId Id => ModuleIdValue;
@@ -21,7 +21,7 @@ public sealed class BodiesModule(Func<string, MeshAsset>? loadMesh = null) : IPh
     public IReadOnlyList<ICommandHandler> CommandHandlers => [];
 
     public IModuleState Compile(SceneDocument scene, ModuleContext ctx) => BodiesState.Build(scene, loadMesh);
-    public IModuleStepper CreateStepper(ModuleContext ctx) => new BodiesStepper(ctx.Scene.Settings);
+    public IModuleStepper CreateStepper(ModuleContext ctx) => new BodiesStepper(ctx.Scene.Settings) { Substeps = substeps };
     public IReadOnlyList<IInvariant> Invariants(IModuleState s) => [];
 }
 
@@ -32,7 +32,7 @@ public sealed record StaticCollider(EntityId Entity, ShapeComponent Shape, Vec3d
 /// 物体の状態 (SoA)。剛体の Position は重心 (世界)、Rotation は主軸系の向き (世界)。
 /// エンティティの原点の姿勢は Rotation·Frame⁻¹ と Position − (その回転)·Com で戻す。
 /// </summary>
-public sealed class BodiesState : IModuleState, IPoseState, IIntegratingState
+public sealed class BodiesState : IModuleState, IPoseState, IIntegratingState, ISurfaceState
 {
     public ModuleId Module => BodiesModule.ModuleIdValue;
     public EntityId[] Ids = [];
@@ -48,12 +48,31 @@ public sealed class BodiesState : IModuleState, IPoseState, IIntegratingState
     public Vec3d[] Com = [];
     public double[] Mass = [];
     public List<StaticCollider> Statics = [];
+    /// <summary>変形体 (S05-T05)。</summary>
+    public SoftBodies Soft = new();
     /// <summary>累積の散逸 (J)。監視の収支に使う。</summary>
     public double Dissipated;
 
     public int Count => Ids.Length;
     public IReadOnlyList<EntityId> Entities => Ids;
-    public IEnumerable<EntityId> IntegratedEntities => Ids;
+    public IEnumerable<EntityId> IntegratedEntities => Ids.Concat(Soft.Bodies.Select(b => b.Entity));
+
+    public void ReadSurfaces(Action<EntityId, Vec3d[], int[]> sink)
+    {
+        foreach (var body in Soft.Bodies)
+        {
+            var map = new Dictionary<int, int>();
+            var verts = new List<Vec3d>();
+            var tris = new int[body.Surface.Length];
+            for (int k = 0; k < tris.Length; k++)
+            {
+                int n = body.Surface[k];
+                if (!map.TryGetValue(n, out int li)) { li = verts.Count; map[n] = li; verts.Add(Soft.X[n]); }
+                tris[k] = li;
+            }
+            sink(body.Entity, [.. verts], tris);
+        }
+    }
 
     public static BodiesState Build(SceneDocument scene, Func<string, MeshAsset>? loadMesh)
     {
@@ -61,6 +80,7 @@ public sealed class BodiesState : IModuleState, IPoseState, IIntegratingState
         var ids = new List<EntityId>(); var shapes = new List<ShapeComponent>(); var mats = new List<PhysicalMaterialComponent>(); var meshes = new List<MeshAsset?>();
         var pos = new List<Vec3d>(); var vel = new List<Vec3d>(); var ang = new List<Vec3d>(); var rot = new List<Quatd>();
         var im = new List<double>(); var ii = new List<Vec3d>(); var fr = new List<Quatd>(); var com = new List<Vec3d>(); var mass = new List<double>();
+        var soft = new List<(EntityId, TetMesh, Transform, PhysicalMaterialComponent, BodyComponent)>();
         foreach (var e in scene.Entities)
         {
             var shape0 = e.GetComponent<ShapeComponent>(CommonComponents.Shape);
@@ -81,7 +101,13 @@ public sealed class BodiesState : IModuleState, IPoseState, IIntegratingState
                 s.Statics.Add(new StaticCollider(e.Id, shape, w.Position, w.Rotation, pm, mesh));
                 continue;
             }
-            if (body!.Kind != "rigid") continue;   // 変形体は S05-T02 以降
+            if (body!.Kind == "deformable")
+            {
+                try { soft.Add((e.Id, TetMesher.Build(shape, body.Resolution), new Transform(w.Position, w.Rotation, new Vec3d(1, 1, 1)), pm, body)); }
+                catch (ArgumentException ex) { throw new ArgumentException($"エンティティ {e.Id}: {ex.Message}"); }
+                continue;
+            }
+            if (body.Kind != "rigid") throw new ArgumentException($"エンティティ {e.Id}: 未知の物体の種類 {body.Kind}");
             var rm = RigidMass.Of(shape, pm, mesh);
             if (!rm.IsFinite) throw new ArgumentException($"エンティティ {e.Id}: 質量が求まりません (密度か質量を正にしてください)");
             ids.Add(e.Id); shapes.Add(shape); mats.Add(pm); meshes.Add(mesh);
@@ -96,6 +122,7 @@ public sealed class BodiesState : IModuleState, IPoseState, IIntegratingState
         s.Ids = [.. ids]; s.Shapes = [.. shapes]; s.Materials = [.. mats]; s.Meshes = [.. meshes];
         s.Position = [.. pos]; s.Velocity = [.. vel]; s.AngularVelocity = [.. ang]; s.Rotation = [.. rot];
         s.InvMass = [.. im]; s.InvInertia = [.. ii]; s.Frame = [.. fr]; s.Com = [.. com]; s.Mass = [.. mass];
+        s.Soft = SoftBodies.Build(soft);
         return s;
     }
 
@@ -145,6 +172,7 @@ public sealed class BodiesState : IModuleState, IPoseState, IIntegratingState
         d.InvMass = InvMass; d.InvInertia = InvInertia; d.Frame = Frame; d.Com = Com; d.Mass = Mass;
         d.Position = [.. Position]; d.Velocity = [.. Velocity]; d.AngularVelocity = [.. AngularVelocity]; d.Rotation = [.. Rotation];
         d.Dissipated = Dissipated;
+        d.Soft = Soft.Clone();
     }
 
     public IModuleState CreateEmptyLike() => new BodiesState();
@@ -163,6 +191,13 @@ public sealed class BodiesState : IModuleState, IPoseState, IIntegratingState
         }
         a[n * 13] = Dissipated;
         w.Write("rigid", a);
+        var sa = new double[Soft.NodeCount * 6];
+        for (int i = 0; i < Soft.NodeCount; i++)
+        {
+            sa[6 * i] = Soft.X[i].X; sa[6 * i + 1] = Soft.X[i].Y; sa[6 * i + 2] = Soft.X[i].Z;
+            sa[6 * i + 3] = Soft.V[i].X; sa[6 * i + 4] = Soft.V[i].Y; sa[6 * i + 5] = Soft.V[i].Z;
+        }
+        w.Write("soft", sa);
     }
 
     public void ReadSnapshot(ISnapshotReader r)
@@ -179,6 +214,16 @@ public sealed class BodiesState : IModuleState, IPoseState, IIntegratingState
             AngularVelocity[i] = new(a[o + 10], a[o + 11], a[o + 12]);
         }
         Dissipated = a[n * 13];
+        if (Soft.NodeCount > 0)
+        {
+            var sa = r.ReadDoubles("soft");
+            if (sa.Length != Soft.NodeCount * 6) throw new InvalidDataException("変形体の頂点の数がスナップショットと合いません");
+            for (int i = 0; i < Soft.NodeCount; i++)
+            {
+                Soft.X[i] = new(sa[6 * i], sa[6 * i + 1], sa[6 * i + 2]);
+                Soft.V[i] = new(sa[6 * i + 3], sa[6 * i + 4], sa[6 * i + 5]);
+            }
+        }
     }
 
     public void Dispose() { }
@@ -198,6 +243,8 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
 
     private Vec3d[] _xOld = [], _vOld = [], _wOld = [];
     private Quatd[] _qOld = [];
+    private Vec3d[] _sxOld = [];
+    private double? _softHmax;
     private bool[] _corrected = [];
     private readonly ContactSolver _contacts = new();
 
@@ -214,6 +261,11 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
             double size = b.Size(i), speed = b.Velocity[i].Length + b.AngularVelocity[i].Length * size;
             if (speed > 0) dt = Math.Min(dt, Substeps * 0.5 * size / speed);
         }
+        if (b.Soft.Bodies.Length > 0)
+        {
+            _softHmax ??= b.Soft.MaxSubstep();   // 基準形状から 1 度だけ求める
+            dt = Math.Min(dt, Substeps * _softHmax.Value);
+        }
         return dt;
     }
 
@@ -221,14 +273,33 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
     {
         var b = (BodiesState)s;
         int n = b.Count;
-        if (n == 0) return;
+        var soft = b.Soft;
+        int sn = soft.NodeCount;
+        if (n == 0 && sn == 0) return;
+        if (_sxOld.Length != sn) _sxOld = new Vec3d[sn];
         if (_xOld.Length != n) { _xOld = new Vec3d[n]; _vOld = new Vec3d[n]; _wOld = new Vec3d[n]; _qOld = new Quatd[n]; _corrected = new bool[n]; }
         double h = ctx.Dt / Substeps;
         _contacts.Broadphase(b, ctx.Dt);
         // 速度は半サブステップずらして持つ (リープフロッグ)。こうすると通常の XPBD (v += h g; x += h v) が等加速度で厳密になる
         for (int i = 0; i < n; i++) b.Velocity[i] -= (0.5 * h) * Gravity;
+        for (int i = 0; i < sn; i++) if (soft.InvMass[i] > 0) soft.V[i] -= (0.5 * h) * Gravity;
         for (int sub = 0; sub < Substeps; sub++)
         {
+            // 変形体: 予測 → 弾性 → 速度の更新 → 減衰
+            for (int i = 0; i < sn; i++)
+            {
+                _sxOld[i] = soft.X[i];
+                if (soft.InvMass[i] <= 0) continue;
+                soft.V[i] += h * Gravity;
+                soft.X[i] += h * soft.V[i];
+            }
+            soft.SolveElastic(h);
+            foreach (var body in soft.Bodies)
+            {
+                double damp = Math.Exp(-h * body.Damping);
+                for (int i = body.NodeStart; i < body.NodeStart + body.NodeCount; i++)
+                    if (soft.InvMass[i] > 0) soft.V[i] = (soft.X[i] - _sxOld[i]) * (damp / h);
+            }
             // 1. 予測
             for (int i = 0; i < n; i++)
             {
@@ -265,5 +336,6 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
             _contacts.SolveVelocities(b, h, Gravity);
         }
         for (int i = 0; i < n; i++) b.Velocity[i] += (0.5 * h) * Gravity;
+        for (int i = 0; i < sn; i++) if (soft.InvMass[i] > 0) soft.V[i] += (0.5 * h) * Gravity;
     }
 }

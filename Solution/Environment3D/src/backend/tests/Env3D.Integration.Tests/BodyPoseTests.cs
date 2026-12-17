@@ -50,4 +50,25 @@ public sealed class BodyPoseTests
             Assert.True(b.Velocity[i].Length < 0.1, $"{b.Ids[i]} が止まらない: {b.Velocity[i]}");
         }
     }
+
+    /// <summary>変形体は変形した表面のメッシュとして描画に届く。</summary>
+    [Fact]
+    public void DeformableBody_RendersAsDeformedMesh()
+    {
+        using var host = new SimulationHost([new BodiesModule()]);
+        var scene = new SceneDocument();
+        var ball = new EntityDocument { Id = new EntityId(1), Name = "ゴム", Transform = new Transform(new Vec3d(0, 2, 0), Quatd.Identity, new Vec3d(1, 1, 1)) };
+        ball.SetComponent(CommonComponents.Shape, new ShapeComponent { Kind = "sphere", Radius = 0.3 });
+        ball.SetComponent(CommonComponents.PhysicalMaterial, new PhysicalMaterialComponent { YoungModulus = 1e5 });
+        ball.SetComponent(BodyComponent.Name, new BodyComponent { Kind = "deformable", Resolution = 4 });
+        scene.Entities.Add(ball);
+        host.Load(scene);
+        using var src = new SceneRenderSource(host);
+        host.StepFrames(30);
+        var prim = src.View().Primitives.Single();
+        Assert.Equal(Env3D.Rendering.PrimitiveKind.Mesh, prim.Kind);
+        Assert.NotNull(prim.Mesh);
+        double cy = prim.Mesh!.Bounds.Center.Y;
+        Assert.Equal(2 - 0.5 * 9.80665 * host.Time * host.Time, cy, 2e-3);
+    }
 }
