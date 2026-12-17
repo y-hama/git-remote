@@ -54,6 +54,10 @@ public sealed class RenderSettingsDocument
     public double RealtimeScale { get; set; } = 0.5;
     /// <summary>露出 (EV)。画面の値 = 放射輝度 / (1.2 × 2^EV)。</summary>
     public double ExposureEv { get; set; } = 9;
+    /// <summary>自動露出 (画面の平均の明るさが中間の灰色になるように合わせる)。オンなら ExposureEv は使わない。</summary>
+    public bool AutoExposure { get; set; }
+    /// <summary>トーンマッピング: aces (ACES の近似) / none (切り詰めるだけ)。</summary>
+    public string ToneMapping { get; set; } = "aces";
     /// <summary>空: procedural (青空) / stars (星空) / image (正距円筒の .hdr) / color (単色。黒なら何もない空間)。</summary>
     public string Sky { get; set; } = "procedural";
     public Vec3d SkyColor { get; set; } = Vec3d.Zero;

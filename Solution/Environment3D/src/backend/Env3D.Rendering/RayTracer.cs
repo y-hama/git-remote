@@ -14,6 +14,8 @@ public struct RtSettings
     public int ShowGrid;
     /// <summary>反射・屈折を追う最大の回数 (リアルタイムは 2)。</summary>
     public int MaxBounces;
+    /// <summary>1 なら ACES のトーンマッピング、0 なら切り詰めるだけ。</summary>
+    public int ToneMap;
 }
 
 /// <summary>カーネルに渡す光源 (カメラ相対、単精度)。Kind は LightKind。R,G,B は色 × 強さ (平行光: 放射照度、点・スポット・球: 放射強度 W/sr)。</summary>
@@ -70,6 +72,7 @@ public sealed partial class RayTracer : IProgressiveRenderer
     private readonly Action<AcceleratorStream, Index1D, ArrayView<float>, ArrayView<float>, ArrayView<uint>, PreviewParams, RtSettings, float> _display;
     private readonly Action<AcceleratorStream, Index1D, ArrayView<float>, PreviewParams, RtSettings, RtSceneData, RtEnvData, int> _path;
     private MemoryBuffer1D<float, Stride1D.Dense>? _accum;
+    private readonly Action<AcceleratorStream, Index1D, ArrayView<float>, ArrayView<float>, int, float> _rows_kernel;
     private object? _staticKey;
     private int _samples;
     private MemoryBuffer1D<float, Stride1D.Dense>? _linear;
@@ -99,6 +102,7 @@ public sealed partial class RayTracer : IProgressiveRenderer
         _lbvh = new GpuLbvh(accel);
         _kernel = accel.LoadAutoGroupedKernel<Index1D, ArrayView<float>, PreviewParams, RtSettings, RtSceneData, RtEnvData, ArrayView<RtPending>>(Kernel<FlatPropagator>);
         _display = accel.LoadAutoGroupedKernel<Index1D, ArrayView<float>, ArrayView<float>, ArrayView<uint>, PreviewParams, RtSettings, float>(DisplayKernel);
+        _rows_kernel = accel.LoadAutoGroupedKernel<Index1D, ArrayView<float>, ArrayView<float>, int, float>(LogLumRowsKernel);
         _path = accel.LoadAutoGroupedKernel<Index1D, ArrayView<float>, PreviewParams, RtSettings, RtSceneData, RtEnvData, int>(PathKernel<FlatPropagator>);
         _probe = accel.LoadAutoGroupedKernel<Index1D, PreviewParams, RtSceneData, ArrayView<float>, ArrayView<float>, int>(ProbeKernel<FlatPropagator>);
     }
@@ -133,6 +137,8 @@ public sealed partial class RayTracer : IProgressiveRenderer
         bool still = Progressive && key.Equals(_staticKey);
         var set = Settings;
         if (!view.Env.Settings.ShowGrid) set.ShowGrid = 0;
+        set.ToneMap = view.Env.Settings.ToneMapping == "none" ? 0 : 1;
+        bool auto = view.Env.Settings.AutoExposure;
         var s = _accel.DefaultStream;
         PreviewParams pp;
         if (!still)
@@ -142,7 +148,7 @@ public sealed partial class RayTracer : IProgressiveRenderer
             _samples = 0;
             if (_accum is null || _accum.Length != (long)n * 3) { _accum?.Dispose(); _accum = _accel.Allocate1D<float>((long)n * 3); }
             _accum.MemSetToZero(s);
-            _display(s, n, _linear!.View, _linear.View, _buffer!.View, pp, set, _env.ExposureScale);
+            _display(s, n, _linear!.View, _linear.View, _buffer!.View, pp, set, auto ? AutoScale(_linear.View, req.Width, req.Height, 1f) : _env.ExposureScale);
         }
         else
         {
@@ -150,13 +156,50 @@ public sealed partial class RayTracer : IProgressiveRenderer
             var ps = set; ps.MaxBounces = PathBounces;
             _path(s, n, _accum!.View, pp, ps, _scene, _env, _samples);
             _samples++;
-            if (_samples >= ShowPathAfter) _display(s, n, _accum.View, _linear!.View, _buffer!.View, pp, set, _env.ExposureScale / _samples);
-            else _display(s, n, _linear!.View, _linear.View, _buffer!.View, pp, set, _env.ExposureScale);
+            if (_samples >= ShowPathAfter)
+                _display(s, n, _accum.View, _linear!.View, _buffer!.View, pp, set, auto ? AutoScale(_accum.View, req.Width, req.Height, 1f / _samples) / _samples : _env.ExposureScale / _samples);
+            else _display(s, n, _linear!.View, _linear.View, _buffer!.View, pp, set, auto ? AutoScale(_linear.View, req.Width, req.Height, 1f) : _env.ExposureScale);
         }
         s.Synchronize();
         _buffer.CopyToCPU(_host);
         MemoryMarshal.AsBytes(_host.AsSpan()).CopyTo(target.Pixels);
         LastRenderMs = (float)sw.Elapsed.TotalMilliseconds;
+    }
+
+    private MemoryBuffer1D<float, Stride1D.Dense>? _rows;
+
+    /// <summary>直前の自動露出の倍率 (検証用)。</summary>
+    public float LastAutoScale { get; private set; }
+
+    /// <summary>
+    /// 自動露出: 画面の輝度の対数平均 (幾何平均) が 0.18 (中間の灰色) になる倍率。行ごとの和を GPU で求め、ホストで平均する (決定的)。
+    /// color は放射輝度 × scale として読む。
+    /// </summary>
+    private float AutoScale(ArrayView<float> color, int w, int h, float scale)
+    {
+        if (_rows is null || _rows.Length != 2 * h) { _rows?.Dispose(); _rows = _accel.Allocate1D<float>(2 * h); }
+        _rows_kernel(_accel.DefaultStream, h, color, _rows.View, w, scale);
+        _accel.DefaultStream.Synchronize();
+        var rows = _rows.GetAsArray1D();
+        double sum = 0, count = 0;
+        for (int i = 0; i < h; i++) { sum += rows[2 * i]; count += rows[2 * i + 1]; }
+        // 光の来ない画素 (何もない空間の黒) は平均に入れない。全部黒なら倍率 1
+        LastAutoScale = count > 0 ? (float)(0.18 / Math.Exp(sum / count)) : 1f;
+        return LastAutoScale;
+    }
+
+    /// <summary>行ごとに、明るさのある画素の輝度の対数の和と個数。</summary>
+    private static void LogLumRowsKernel(Index1D row, ArrayView<float> color, ArrayView<float> rows, int w, float scale)
+    {
+        float sum = 0, count = 0;
+        for (int x = 0; x < w; x++)
+        {
+            int i = (row * w + x) * 3;
+            float lum = (0.2126f * color[i] + 0.7152f * color[i + 1] + 0.0722f * color[i + 2]) * scale;
+            if (lum > 1e-20f) { sum += MathF.Log(lum); count += 1f; }
+        }
+        rows[2 * row] = sum;
+        rows[2 * row + 1] = count;
     }
 
     /// <summary>パストレースで samples 個の標本を足した平均の放射輝度 (RGB を画素ごとに 3 個)。検証・高解像度出力用。</summary>
@@ -751,10 +794,19 @@ public sealed partial class RayTracer : IProgressiveRenderer
         return c <= 0.0031308f ? 12.92f * c : 1.055f * MathF.Pow(c, 1f / 2.4f) - 0.055f;
     }
 
-    /// <summary>露出をかけて sRGB にし、格子と座標軸を重ねる (トーンマッピングは S04-T05)。</summary>
+    /// <summary>ACES の近似 (Narkowicz 2015)。0〜∞ を 0〜1 に滑らかに収める。</summary>
+    public static float Aces(float x)
+    {
+        x = MathF.Max(0f, x);
+        return Clamp01(x * (2.51f * x + 0.03f) / (x * (2.43f * x + 0.59f) + 0.14f));
+    }
+
+    /// <summary>露出をかけ、トーンマッピングして sRGB にし、格子と座標軸を重ねる。</summary>
     private static void DisplayKernel(Index1D index, ArrayView<float> linear, ArrayView<float> depth, ArrayView<uint> output, PreviewParams p, RtSettings set, float exposure)
     {
-        float r = ToSrgb(linear[index * 3] * exposure), g = ToSrgb(linear[index * 3 + 1] * exposure), b = ToSrgb(linear[index * 3 + 2] * exposure);
+        float lr = linear[index * 3] * exposure, lg = linear[index * 3 + 1] * exposure, lb = linear[index * 3 + 2] * exposure;
+        if (set.ToneMap != 0) { lr = Aces(lr); lg = Aces(lg); lb = Aces(lb); }
+        float r = ToSrgb(lr), g = ToSrgb(lg), b = ToSrgb(lb);
         if (set.ShowGrid != 0)
         {
             int x = index % p.Width, y = index / p.Width;
@@ -807,6 +859,7 @@ public sealed partial class RayTracer : IProgressiveRenderer
         _pending?.Dispose();
         _linear?.Dispose();
         _accum?.Dispose();
+        _rows?.Dispose();
         foreach (var b in _envBuffers) b.Dispose();
     }
 }

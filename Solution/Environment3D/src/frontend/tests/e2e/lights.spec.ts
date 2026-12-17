@@ -37,8 +37,8 @@ test('S04-T03: 光源を作成して Inspector で編集し、物体を選ばな
   await expect.poll(async () => (await sideRender(page))?.sky).toBe('color');
   await rs.getByLabel('格子と座標軸').click();   // 値はサーバの返事で変わる (制御された欄)
   await expect.poll(async () => (await sideRender(page))?.showGrid).toBe(false);
-  await rs.getByLabel('露出').fill('6');
-  await rs.getByLabel('露出').press('Enter');
+  await rs.getByLabel('露出', { exact: true }).fill('6');
+  await rs.getByLabel('露出', { exact: true }).press('Enter');
   await expect.poll(async () => (await sideRender(page))?.exposureEv).toBe(6);
 
   if (process.env.ENV3D_SHOT) {

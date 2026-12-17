@@ -90,7 +90,13 @@ public sealed record RenderEnvironment(IReadOnlyList<RenderLight> Lights, Render
                 "sphere" => LightKind.Sphere,
                 _ => LightKind.Directional,
             };
-            lights.Add(new RenderLight(e.Id, kind, w.Position, w.Rotation.Rotate(new Vec3d(0, -1, 0)).Normalized(), l.Color,
+            var color = l.Color;
+            if (l.ColorTemperatureK > 0)
+            {
+                var bb = Blackbody.Rgb(l.ColorTemperatureK);
+                color = new Vec3d(color.X * bb.X, color.Y * bb.Y, color.Z * bb.Z);
+            }
+            lights.Add(new RenderLight(e.Id, kind, w.Position, w.Rotation.Rotate(new Vec3d(0, -1, 0)).Normalized(), color,
                 l.Irradiance, l.Power, l.Radiance, l.Radius, l.AngularRadiusDeg, l.InnerAngleDeg, l.OuterAngleDeg));
         }
         if (lights.Count == 0 && scene.Render.DefaultLight) lights.Add(RenderLight.Fallback);

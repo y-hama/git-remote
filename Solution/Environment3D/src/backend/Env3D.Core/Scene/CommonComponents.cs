@@ -40,6 +40,8 @@ public sealed class LightComponent
     /// <summary>directional / point / spot / sphere</summary>
     public string Kind { get; set; } = "directional";
     public Vec3d Color { get; set; } = new(1, 1, 1);
+    /// <summary>色温度 (K)。0 より大きければ黒体の色を Color に掛ける (輝度は変えない)。</summary>
+    public double ColorTemperatureK { get; set; }
     public double Irradiance { get; set; } = 1000;
     public double Power { get; set; } = 1000;
     public double Radiance { get; set; } = 1000;

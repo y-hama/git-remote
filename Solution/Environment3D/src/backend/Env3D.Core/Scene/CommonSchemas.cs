@@ -46,6 +46,7 @@ public static class CommonSchemas
         new("kind", "種類", FieldKind.Enum, Default: "directional", EnumValues: ["directional", "point", "spot", "sphere"],
             Description: "平行光源 / 点光源 / スポットライト / 球状の面光源。向きは局所の -Y (回転なしで真下)"),
         new("color", "色", FieldKind.Color, Default: new[] { 1.0, 1.0, 1.0 }),
+        new("colorTemperatureK", "色温度", FieldKind.Number, "K", Min: 0, Default: 0.0, Description: "0 より大きければ黒体の色を掛ける (太陽 約 5800、電球 約 2700)"),
         new("irradiance", "放射照度", FieldKind.Number, "W/m²", Min: 0, Default: 1000.0, Description: "平行光源 (太陽光は約 1000)"),
         new("power", "放射束", FieldKind.Number, "W", Min: 0, Default: 1000.0, Description: "点光源・スポットライト"),
         new("radiance", "放射輝度", FieldKind.Number, "W/(m²·sr)", Min: 0, Default: 1000.0, Description: "球状の面光源"),
@@ -59,6 +60,8 @@ public static class CommonSchemas
     public static readonly ComponentSchema Render = new("Render", "描画の設定",
     [
         new("exposureEv", "露出", FieldKind.Number, "EV", Default: 9.0, Description: "大きいほど暗く写る。画面の値 = 放射輝度 / (1.2 × 2^EV)"),
+        new("autoExposure", "自動露出", FieldKind.Boolean, Default: false, Description: "画面の平均が中間の灰色になるよう合わせる (オンのとき露出の値は使わない)"),
+        new("toneMapping", "トーンマッピング", FieldKind.Enum, Default: "aces", EnumValues: ["aces", "none"], Description: "明るい所を滑らかに収める (ACES の近似) / 切り詰めるだけ"),
         new("sky", "空", FieldKind.Enum, Default: "procedural", EnumValues: ["procedural", "stars", "image", "color"],
             Description: "青空 / 星空 / 画像 (.hdr) / 単色 (黒なら何もない空間)"),
         new("skyColor", "空の色", FieldKind.Color, Default: new[] { 0.0, 0.0, 0.0 }, Description: "単色の空"),

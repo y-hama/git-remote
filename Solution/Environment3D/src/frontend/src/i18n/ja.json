@@ -137,5 +137,7 @@
   "enum.Render.sky.procedural": "青空",
   "enum.Render.sky.stars": "星空",
   "enum.Render.sky.image": "画像 (.hdr)",
-  "enum.Render.sky.color": "単色"
+  "enum.Render.sky.color": "単色",
+  "enum.Render.toneMapping.aces": "ACES (滑らか)",
+  "enum.Render.toneMapping.none": "なし (切り詰め)"
 }
