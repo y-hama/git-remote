@@ -2,5 +2,6 @@
   <PropertyGroup><RootNamespace>Env3D.Physics.Deformable</RootNamespace></PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Env3D.Simulation/Env3D.Simulation.csproj" />
+    <ProjectReference Include="../Env3D.Geometry/Env3D.Geometry.csproj" />
   </ItemGroup>
 </Project>

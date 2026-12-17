@@ -172,6 +172,8 @@
   "enum.Emission.spectrum.blackbody": "黒体 (温度)",
   "enum.Emission.spectrum.line": "輝線",
   "enum.Emission.spectrum.table": "表 (波長:値)",
+  "enum.Body.kind.rigid": "剛体",
+  "enum.Body.kind.deformable": "変形体",
   "enum.Light.spectrum.rgb": "RGB",
   "enum.Light.spectrum.blackbody": "黒体 (温度)",
   "enum.Light.spectrum.line": "輝線",

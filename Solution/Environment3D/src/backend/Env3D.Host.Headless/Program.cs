@@ -3,7 +3,7 @@
 using Env3D.Server;
 
 var options = AppOptions.Parse(args, defaultPort: 5170);
-await using var app = await AppComposition.StartAsync(options, []);
+await using var app = await AppComposition.StartAsync(options, [new Env3D.Physics.Deformable.Bodies.BodiesModule()]);
 Console.WriteLine($"Env3D: {app.Url}  (デバイス: {app.Device.Kind} {app.Device.Name}, フロント: {app.WebRoot ?? "なし"})");
 Console.WriteLine("終了するには Ctrl+C");
 var done = new TaskCompletionSource();

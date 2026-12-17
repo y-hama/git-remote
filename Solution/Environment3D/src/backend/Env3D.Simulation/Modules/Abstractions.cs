@@ -133,3 +133,12 @@ public sealed class ModuleContext(SceneDocument scene, ComputeDevice? device)
     public SceneDocument Scene { get; } = scene;
     public ComputeDevice? Device { get; } = device;
 }
+
+/// <summary>
+/// 物体の姿勢を公開する状態 (物理モジュールが動かす物体の位置を描画に渡す。設計 01 §3.3)。
+/// 姿勢はエンティティの原点の位置と回転 (シーンの Transform と同じ意味。拡大は含まない)。
+/// </summary>
+public interface IPoseState
+{
+    void ReadPoses(Action<EntityId, Vec3d, Quatd> sink);
+}

@@ -44,33 +44,7 @@ public sealed record CameraState(Vec3d Position, Quatd Rotation, double FovYDeg,
         return FromPose(position, q, fovYDeg, dist);
     }
 
-    private static Quatd FromBasis(Vec3d x, Vec3d y, Vec3d z)
-    {
-        double m00 = x.X, m01 = y.X, m02 = z.X, m10 = x.Y, m11 = y.Y, m12 = z.Y, m20 = x.Z, m21 = y.Z, m22 = z.Z;
-        double tr = m00 + m11 + m22;
-        Quatd q;
-        if (tr > 0)
-        {
-            double s = Math.Sqrt(tr + 1.0) * 2;
-            q = new Quatd((m21 - m12) / s, (m02 - m20) / s, (m10 - m01) / s, 0.25 * s);
-        }
-        else if (m00 > m11 && m00 > m22)
-        {
-            double s = Math.Sqrt(1.0 + m00 - m11 - m22) * 2;
-            q = new Quatd(0.25 * s, (m01 + m10) / s, (m02 + m20) / s, (m21 - m12) / s);
-        }
-        else if (m11 > m22)
-        {
-            double s = Math.Sqrt(1.0 + m11 - m00 - m22) * 2;
-            q = new Quatd((m01 + m10) / s, 0.25 * s, (m12 + m21) / s, (m02 - m20) / s);
-        }
-        else
-        {
-            double s = Math.Sqrt(1.0 + m22 - m00 - m11) * 2;
-            q = new Quatd((m02 + m20) / s, (m12 + m21) / s, 0.25 * s, (m10 - m01) / s);
-        }
-        return q.Normalized();
-    }
+    private static Quatd FromBasis(Vec3d x, Vec3d y, Vec3d z) => Quatd.FromMatrix(new Mat3d(x.X, y.X, z.X, x.Y, y.Y, z.Y, x.Z, y.Z, z.Z));
 }
 
 public enum RenderPrecision { Single, Double }
