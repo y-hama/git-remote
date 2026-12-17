@@ -1,6 +1,7 @@
 using Env3D.Core.Ids;
 using Env3D.Core.Mathematics;
 using Env3D.Core.Scene;
+using Env3D.Physics.Electromagnetism.Fields;
 using Env3D.Physics.Electromagnetism.Particles;
 using Env3D.Simulation.Modules;
 
@@ -15,7 +16,7 @@ public sealed class ElectromagnetismModule : IPhysicsModule
     public static readonly ModuleId ModuleIdValue = new("electromagnetism");
     public ModuleId Id => ModuleIdValue;
     public string DisplayName => "電磁気学";
-    public IReadOnlyList<IComponentSchema> Components => [ChargeComponent.Schema, ParticleSetComponent.Schema];
+    public IReadOnlyList<IComponentSchema> Components => [ChargeComponent.Schema, ParticleSetComponent.Schema, ElectromagneticFieldComponent.Schema];
     public IReadOnlyList<ModuleId> DependsOn => [];
     public IReadOnlyList<ApproximationDescriptor> Approximations => [];
     public IRenderContributor? Render => null;
@@ -30,6 +31,10 @@ public sealed class EmState : IModuleState, IParticleState, IIntegratingState
 {
     public ModuleId Module => ElectromagnetismModule.ModuleIdValue;
     public ParticleSets Sets = new();
+    /// <summary>外部の電場・磁場 (シーンから作る。時間の進みでは変わらない)。</summary>
+    public ExternalFields Fields = new();
+    /// <summary>経過時間 (時間変化する場の評価に使う)。</summary>
+    public double Time;
     /// <summary>光速 (シーン設定の物理定数)。</summary>
     public double C = Core.Units.Constants.C;
 
@@ -44,7 +49,7 @@ public sealed class EmState : IModuleState, IParticleState, IIntegratingState
             if (e.GetComponent<ParticleSetComponent>(ParticleSetComponent.Name) is { } p)
                 sets.Add((e.Id, p, SceneGraph.WorldTransform(scene, e),
                     e.GetComponent<MaterialComponent>(CommonComponents.Material)?.BaseColor ?? new Vec3d(0.3, 0.7, 1.0)));
-        return new EmState { Sets = ParticleSets.Build(sets, k), C = k.C };
+        return new EmState { Sets = ParticleSets.Build(sets, k), C = k.C, Fields = ExternalFields.Build(scene) };
     }
 
     public void ReadParticles(Action<EntityId, Vec3d[], double> sink)
@@ -55,7 +60,7 @@ public sealed class EmState : IModuleState, IParticleState, IIntegratingState
     public void CopyTo(IModuleState destination)
     {
         var d = (EmState)destination;
-        d.Sets = Sets.Clone(); d.C = C;
+        d.Sets = Sets.Clone(); d.C = C; d.Fields = Fields; d.Time = Time;
     }
 
     public IModuleState CreateEmptyLike() => new EmState();
@@ -69,11 +74,13 @@ public sealed class EmState : IModuleState, IParticleState, IIntegratingState
             a[6 * i + 3] = Sets.U[i].X; a[6 * i + 4] = Sets.U[i].Y; a[6 * i + 5] = Sets.U[i].Z;
         }
         w.Write("particles", a);
+        w.Write("time", [Time]);
     }
 
     public void ReadSnapshot(ISnapshotReader r)
     {
         var a = r.ReadDoubles("particles");
+        Time = r.ReadDoubles("time")[0];
         if (a.Length != Sets.Count * 6) throw new InvalidDataException("荷電粒子の数がシーンと合いません");
         for (int i = 0; i < Sets.Count; i++)
         {
@@ -86,23 +93,39 @@ public sealed class EmState : IModuleState, IParticleState, IIntegratingState
 }
 
 /// <summary>
-/// 積分 (S07-T01 では一様重力だけ。ボリス法は S07-T02)。重力は質量に比例する力 mg なので、u = p/m に対して du/dt = g。
-/// 蛙跳び (半分の蹴り → 移動 → 半分の蹴り)。
+/// 積分 (設計 07 §4)。移動の半分 → 相対論的ボリス法 (場はその中点の位置・時刻で評価) → 移動の半分 (2 次の精度、時間反転対称)。
+/// 重力は質量に比例する力 mg なので、u = p/m に対して du/dt = g を電場の加速に足す。
 /// </summary>
-public sealed class EmStepper(Vec3d gravity) : IModuleStepper
+public sealed class EmStepper(Vec3d gravity, double stableDtScale = 1) : IModuleStepper
 {
-    public double MaxStableDt(IModuleState s) => double.PositiveInfinity;
+    /// <summary>刻みはいちばん速いサイクロトロン運動の周期の 1/20 以下 (γ ≥ 1 なので非相対論の周期で見積もる)。</summary>
+    public double MaxStableDt(IModuleState state)
+    {
+        var s = (EmState)state;
+        double b = s.Fields.MaxB, dt = double.PositiveInfinity;
+        if (b > 0)
+            foreach (var set in s.Sets.Items)
+                if (set.Charge != 0) dt = Math.Min(dt, 2 * Math.PI * set.Mass / (Math.Abs(set.Charge) * b) / 20);
+        return dt * stableDtScale;
+    }
 
     public void Step(IModuleState state, StepContext ctx)
     {
         var s = (EmState)state;
         var p = s.Sets;
-        double h = ctx.Dt;
-        for (int i = 0; i < p.Count; i++)
+        double h = ctx.Dt, c = s.C, tMid = s.Time + 0.5 * h;
+        foreach (var set in p.Items)
         {
-            var u = p.U[i] + (0.5 * h) * gravity;
-            p.X[i] += u * (h / ParticleSets.Gamma(u, s.C));
-            p.U[i] = u + (0.5 * h) * gravity;
+            double qm = set.Charge / set.Mass;
+            for (int i = set.Start; i < set.Start + set.Count; i++)
+            {
+                var x = p.X[i] + p.U[i] * (0.5 * h / ParticleSets.Gamma(p.U[i], c));
+                s.Fields.Evaluate(x, tMid, out var e, out var b);
+                var u = Boris.Push(p.U[i], qm, e, b, gravity, h, c);
+                p.X[i] = x + u * (0.5 * h / ParticleSets.Gamma(u, c));
+                p.U[i] = u;
+            }
         }
+        s.Time += h;
     }
 }
