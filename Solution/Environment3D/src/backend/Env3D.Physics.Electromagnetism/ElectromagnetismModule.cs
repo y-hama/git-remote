@@ -11,8 +11,12 @@ namespace Env3D.Physics.Electromagnetism;
 /// 電磁気学 (設計 07)。荷電粒子群を持ち、積分する。剛体の電荷 (Charge) の部品もここで登録する
 /// (剛体の積分は物体のモジュールのまま。07 §4)。
 /// </summary>
-public sealed class ElectromagnetismModule : IPhysicsModule
+public sealed class ElectromagnetismModule(double stableDtScale = 1) : IPhysicsModule, IRefinable
 {
+    /// <summary>精密再計算: 安定条件の刻みも 1/TimeFactor にする (粒子の数・配置は変えない)。</summary>
+    public IPhysicsModule Refined(Refinement r) => new ElectromagnetismModule(stableDtScale / r.TimeFactor);
+    public void RefineScene(SceneDocument scene, Refinement r) { }
+
     public static readonly ModuleId ModuleIdValue = new("electromagnetism");
     public ModuleId Id => ModuleIdValue;
     public string DisplayName => "電磁気学";
@@ -23,7 +27,7 @@ public sealed class ElectromagnetismModule : IPhysicsModule
     public IReadOnlyList<ICommandHandler> CommandHandlers => [];
 
     public IModuleState Compile(SceneDocument scene, ModuleContext ctx) => EmState.Build(scene);
-    public IModuleStepper CreateStepper(ModuleContext ctx) => new EmStepper(ctx.Scene.Settings.Gravity);
+    public IModuleStepper CreateStepper(ModuleContext ctx) => new EmStepper(ctx.Scene.Settings.Gravity, stableDtScale);
     public IReadOnlyList<IInvariant> Invariants(IModuleState s)
     {
         var e = (EmState)s;
@@ -33,8 +37,19 @@ public sealed class ElectromagnetismModule : IPhysicsModule
     }
 }
 
-public sealed class EmState : IModuleState, IParticleState, IIntegratingState, IElectromagneticFieldSource, IQuantityState, IParticleQuantityState
+public sealed class EmState : IModuleState, IParticleState, IIntegratingState, IElectromagneticFieldSource, IQuantityState, IParticleQuantityState, IKinematicsState
 {
+    /// <summary>粒子群ごとの重心と平均の速度 (精密再計算の比較に使う。粒子 1 個なら粒子そのもの)。</summary>
+    public void ReadKinematics(Action<EntityId, Vec3d, Vec3d, Vec3d> sink)
+    {
+        foreach (var set in Sets.Items)
+        {
+            var x = Vec3d.Zero; var v = Vec3d.Zero;
+            for (int i = set.Start; i < set.Start + set.Count; i++) { x += Sets.X[i]; v += Sets.U[i] / ParticleSets.Gamma(Sets.U[i], C); }
+            sink(set.Entity, x / set.Count, v / set.Count, Vec3d.Zero);
+        }
+    }
+
     /// <summary>外からの場 (外部の場・重力・電荷を持つ物体) がした仕事の累計 (J)。エネルギーの収支に使う。</summary>
     public double FieldWork;
     /// <summary>放射で失うエネルギーの見積もりの累計 (J、ラーモアの式。実際には差し引かない)。</summary>

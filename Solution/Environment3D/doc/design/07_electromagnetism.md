@@ -117,3 +117,9 @@
 |---|---|---|
 | 1.0 | 2026-12-16 | 初版 |
 | 1.1 | 2026-12-16 | 見直しで修正: 積分の担当を明記、`IRefinable` |
+
+### S07-T06 実装メモ
+
+- ElectromagnetismModule は IRefinable。Refined で安定刻みの上限を TimeFactor 分の 1 にし、場面の書き換えは不要。
+- EmState は IKinematicsState として粒子集合ごとの重心と平均速度を出し、再計算の比較対象にする。
+- 検証: EmRecomputeTests (ミラー中の陽子と E×B の電子で、刻み 1/4 との差が 1e-6 未満、警告なし)。
