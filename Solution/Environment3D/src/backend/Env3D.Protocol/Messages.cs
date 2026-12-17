@@ -174,6 +174,13 @@ public sealed record SceneState(JsonElement Scene, long Version, bool CanUndo, b
 public sealed record ScenePick(IReadOnlyList<double> Position, IReadOnlyList<double> Rotation, double FovYDeg, double Aspect, double U, double V,
     bool Additive = false);
 
+/// <summary>
+/// 実行中の物体の引っ張り (設計 05 §3.4)。Phase は begin / move / end。カメラと画面の点 (u, v) は scene.pick と同じ。
+/// サーバーは光線にして物理コマンド (cmd.drag.*) として操作履歴に記録する。
+/// </summary>
+[ProtocolMessage("sim.drag", Direction.ToServer)]
+public sealed record SimDrag(string Phase, IReadOnlyList<double> Position, IReadOnlyList<double> Rotation, double FovYDeg, double Aspect, double U, double V);
+
 /// <summary>scene.pick の答え (同じ id)。Entity が null なら何にも当たっていない。</summary>
 [ProtocolMessage("scene.picked", Direction.ToClient)]
 public sealed record ScenePicked(long? Entity, IReadOnlyList<double>? Point, bool Additive);

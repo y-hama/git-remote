@@ -260,6 +260,16 @@ export interface SessionWelcome {
 
 export type SeverityKind = "info" | "notice" | "warning" | "error";
 
+export interface SimDrag {
+  phase: string;
+  position: number[];
+  rotation: number[];
+  fovYDeg: number;
+  aspect: number;
+  u: number;
+  v: number;
+}
+
 export interface SimSetTimeScale {
   scale: number;
 }
@@ -302,6 +312,7 @@ export interface ToServerMessages {
   "sequence.start": SequenceStart;
   "sequence.stop": SequenceStop;
   "session.hello": SessionHello;
+  "sim.drag": SimDrag;
   "sim.pause": Empty;
   "sim.play": Empty;
   "sim.reset": Empty;

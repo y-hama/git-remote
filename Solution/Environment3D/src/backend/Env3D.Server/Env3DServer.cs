@@ -40,6 +40,7 @@ public sealed class ServerOptions
 /// </summary>
 public sealed class Env3DServer : IAsyncDisposable
 {
+    private CommandFactory? _commandFactory;
     private readonly SimulationHost _host;
     private readonly DiagnosticsHub _hub;
     private readonly InvariantMonitor? _monitor;
@@ -216,6 +217,25 @@ public sealed class Env3DServer : IAsyncDisposable
                     await s.SendTextAsync(ProtocolJson.Serialize("scene.picked", hit is { } h
                         ? new ScenePicked(h.Entity.Value, [h.Point.X, h.Point.Y, h.Point.Z], pk.Additive)
                         : new ScenePicked(null, null, pk.Additive), env.Id));
+                    return;
+                }
+                case "sim.drag":
+                {
+                    var dg = env.PayloadAsRecord<SimDrag>();
+                    if (dg.Position.Count != 3 || dg.Rotation.Count != 4 || !(dg.FovYDeg > 0 && dg.FovYDeg < 180) || !(dg.Aspect > 0)
+                        || dg.Position.Concat(dg.Rotation).Append(dg.U).Append(dg.V).Any(v => !double.IsFinite(v)))
+                        throw new ArgumentException("引っ張りの値が不正です");
+                    var cam = CameraState.FromPose(new Vec3d(dg.Position[0], dg.Position[1], dg.Position[2]),
+                        new Quatd(dg.Rotation[0], dg.Rotation[1], dg.Rotation[2], dg.Rotation[3]).Normalized(), dg.FovYDeg, 1);
+                    // 引っ張りは物体モジュールのコマンド。サーバーはモジュールを知らないので、登録されたコマンドから作る
+                    string type = dg.Phase switch { "begin" or "move" or "end" => "cmd.drag." + dg.Phase, _ => throw new ArgumentException("引っ張りの段階が不正です") };
+                    var factory = _commandFactory ??= CommandFactory.FromModules(_host.Modules);
+                    if (!factory.Has(type)) return;   // 物体モジュールがない
+                    var o = cam.Position; var d = cam.RayDirection(dg.U, dg.V, dg.Aspect); var f = cam.Forward;
+                    _host.Enqueue(factory.Create(type, System.Text.Json.JsonSerializer.SerializeToElement(new
+                    {
+                        Origin = new[] { o.X, o.Y, o.Z }, Direction = new[] { d.X, d.Y, d.Z }, Forward = new[] { f.X, f.Y, f.Z }, Stiffness = 0.0,
+                    })));
                     return;
                 }
                 case "scene.edit": Editor().ApplyRequest(env.PayloadAsRecord<SceneEditRequest>()); break;

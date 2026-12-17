@@ -39,6 +39,8 @@ public interface IRenderContributor { }
 public interface ICommandHandler
 {
     string CommandType { get; }
+    /// <summary>操作履歴の中身からコマンドを作る (精密再計算で使う)。</summary>
+    Control.ISimCommand Create(System.Text.Json.JsonElement payload);
 }
 
 /// <summary>監視量の種類 (設計 01 §7.1)。</summary>

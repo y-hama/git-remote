@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react';
 import { t } from './i18n';
 import type { Connection } from './net/connection';
 import { useSimStore } from './store/simStore';
-import type { CameraMessage, ExportStart, SceneEditOp, ScenePick, SequenceStart } from './net/protocol.gen';
+import type { CameraMessage, ExportStart, SceneEditOp, ScenePick, SequenceStart, SimDrag } from './net/protocol.gen';
 
 /** パネルからの操作。パネルは WebSocket を直接呼ばずにこれを使う (テストで差し替える)。 */
 export interface Actions {
@@ -19,6 +19,8 @@ export interface Actions {
   redo(): void;
   /** 画面の点で物体を選ぶ (答えは scene.picked)。 */
   pick(p: ScenePick): void;
+  /** 実行中の物体を引っ張る (Shift + 左ドラッグ、設計 05 §3.4)。 */
+  drag(p: SimDrag): void;
   /** シーンファイル (設計 03 §7)。未保存の確認は呼ぶ側 (confirmDiscard) で行う。 */
   newScene(): void;
   openScene(path: string): void;
@@ -68,6 +70,7 @@ export function connectionActions(conn: Connection): Actions {
       if (confirmEditIfPaused()) conn.send('scene.redo', {});
     },
     pick: (p) => conn.send('scene.pick', p),
+    drag: (p) => conn.send('sim.drag', p),
     newScene: () => conn.send('scene.new', {}),
     openScene: (path) => conn.send('scene.open', { path }),
     saveScene: (path) => conn.send('scene.save', { path: path ?? null }),
@@ -89,7 +92,7 @@ export function connectionActions(conn: Connection): Actions {
 
 const noop: Actions = {
   play() {}, pause() {}, step() {}, reset() {}, setTimeScale() {}, setCamera() {}, setResolution() {},
-  edit() {}, undo() {}, redo() {}, pick() {},
+  edit() {}, undo() {}, redo() {}, pick() {}, drag() {},
   newScene() {}, openScene() {}, saveScene() {}, listScenes() {}, openDialog() {}, saveAsDialog() {}, exportStart() {}, exportCancel() {}, sequenceStart() {}, sequenceStop() {},
 };
 export const ActionsContext = createContext<Actions>(noop);

@@ -18,7 +18,8 @@ public sealed class BodiesModule(Func<string, MeshAsset>? loadMesh = null, int s
     public IReadOnlyList<ModuleId> DependsOn => [];
     public IReadOnlyList<ApproximationDescriptor> Approximations => [];
     public IRenderContributor? Render => null;
-    public IReadOnlyList<ICommandHandler> CommandHandlers => [];
+    public IReadOnlyList<ICommandHandler> CommandHandlers =>
+        [new DragCommand.Handler(DragCommand.Begin), new DragCommand.Handler(DragCommand.Move), new DragCommand.Handler(DragCommand.End)];
 
     public IModuleState Compile(SceneDocument scene, ModuleContext ctx) => BodiesState.Build(scene, loadMesh);
     public IModuleStepper CreateStepper(ModuleContext ctx) => new BodiesStepper(ctx.Scene.Settings) { Substeps = substeps };
@@ -50,6 +51,8 @@ public sealed class BodiesState : IModuleState, IPoseState, IIntegratingState, I
     public List<StaticCollider> Statics = [];
     /// <summary>変形体 (S05-T05)。</summary>
     public SoftBodies Soft = new();
+    /// <summary>引っ張り操作中ならその状態 (05 §3.4)。</summary>
+    public DragState? Drag;
     /// <summary>累積の散逸 (J)。監視の収支に使う。</summary>
     public double Dissipated;
 
@@ -173,6 +176,7 @@ public sealed class BodiesState : IModuleState, IPoseState, IIntegratingState, I
         d.Position = [.. Position]; d.Velocity = [.. Velocity]; d.AngularVelocity = [.. AngularVelocity]; d.Rotation = [.. Rotation];
         d.Dissipated = Dissipated;
         d.Soft = Soft.Clone();
+        d.Drag = Drag?.Clone();
     }
 
     public IModuleState CreateEmptyLike() => new BodiesState();
@@ -198,6 +202,7 @@ public sealed class BodiesState : IModuleState, IPoseState, IIntegratingState, I
             sa[6 * i + 3] = Soft.V[i].X; sa[6 * i + 4] = Soft.V[i].Y; sa[6 * i + 5] = Soft.V[i].Z;
         }
         w.Write("soft", sa);
+        w.Write("drag", Drag?.ToArray() ?? []);
     }
 
     public void ReadSnapshot(ISnapshotReader r)
@@ -214,6 +219,8 @@ public sealed class BodiesState : IModuleState, IPoseState, IIntegratingState, I
             AngularVelocity[i] = new(a[o + 10], a[o + 11], a[o + 12]);
         }
         Dissipated = a[n * 13];
+        var da = r.ReadDoubles("drag");
+        Drag = da.Length > 0 ? DragState.FromArray(da) : null;
         if (Soft.NodeCount > 0)
         {
             var sa = r.ReadDoubles("soft");
@@ -359,6 +366,7 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
                 var dq = new Quatd(w.X, w.Y, w.Z, 0) * q;
                 b.Rotation[i] = new Quatd(q.X + 0.5 * h * dq.X, q.Y + 0.5 * h * dq.Y, q.Z + 0.5 * h * dq.Z, q.W + 0.5 * h * dq.W).Normalized();
             }
+            DragSolver.Solve(b, h, _corrected);   // 引っ張り (05 §3.4)
             // 2-3. 接触の検出と位置の拘束
             _contacts.Narrowphase(b, _vOld, _wOld, _xOld, _qOld);
             _contacts.SolvePositions(b, _xOld, _qOld, _corrected, h);
@@ -378,6 +386,7 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
                 var w = new Vec3d(dq.X, dq.Y, dq.Z) * (2 / h);
                 b.AngularVelocity[i] = dq.W >= 0 ? w : -w;
             }
+            DragSolver.Damp(b, h);
             // 5. 速度の補正 (動摩擦・反発)
             _contacts.SolveVelocities(b, h, Gravity);
         }

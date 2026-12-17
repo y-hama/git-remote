@@ -18,6 +18,17 @@ public sealed class CommandFactory
 
     public void Register(string type, Func<System.Text.Json.JsonElement, ISimCommand> create) => _factories[type] = create;
 
+    /// <summary>モジュールが持つコマンドをすべて登録したもの。</summary>
+    public static CommandFactory FromModules(IEnumerable<Modules.IPhysicsModule> modules)
+    {
+        var f = new CommandFactory();
+        foreach (var m in modules)
+            foreach (var h in m.CommandHandlers) f.Register(h.CommandType, h.Create);
+        return f;
+    }
+
+    public bool Has(string type) => _factories.ContainsKey(type);
+
     public ISimCommand Create(string type, System.Text.Json.JsonElement payload)
         => _factories.TryGetValue(type, out var f) ? f(payload)
             : throw new InvalidOperationException($"操作履歴のコマンド {type} を復元できません (未登録)");

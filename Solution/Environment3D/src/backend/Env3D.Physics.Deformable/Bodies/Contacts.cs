@@ -228,7 +228,7 @@ internal sealed class ContactSolver
         b.Rotation[i] = new Quatd(q.X + 0.5 * dq.X, q.Y + 0.5 * dq.Y, q.Z + 0.5 * dq.Z, q.W + 0.5 * dq.W).Normalized();
     }
 
-    private static void ApplyImpulse(BodiesState b, int i, Vec3d r, Vec3d p)
+    internal static void ApplyImpulse(BodiesState b, int i, Vec3d r, Vec3d p)
     {
         if (i < 0) return;
         b.Velocity[i] += p * b.InvMass[i];

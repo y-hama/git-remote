@@ -108,6 +108,44 @@ export function SceneView() {
     if (serverCamera) controllerRef.current?.setFromServer(serverCamera);
   }, [serverCamera]);
 
+  // 実行中の Shift + 左ドラッグ: 物体を引っ張る (設計 05 §3.4)。選択・ギズモより先に受け取る (停止中の Shift + クリックは追加選択のまま)
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    let dragging = false;
+    const send = (phase: 'begin' | 'move' | 'end', e: PointerEvent) => {
+      const c = controllerRef.current?.current;
+      if (!c) return;
+      const r = el.getBoundingClientRect();
+      actions.drag({
+        phase, position: c.position, rotation: rotation(c), fovYDeg: c.fovYDeg,
+        aspect: r.width / Math.max(1, r.height),
+        u: (e.clientX - r.left) / Math.max(1, r.width), v: (e.clientY - r.top) / Math.max(1, r.height),
+      });
+    };
+    const down = (e: PointerEvent) => {
+      if (e.button !== 0 || !e.shiftKey || useSimStore.getState().status?.status !== 'running') return;
+      e.stopPropagation();
+      e.preventDefault();
+      dragging = true;
+      send('begin', e);
+    };
+    const move = (e: PointerEvent) => dragging && send('move', e);
+    const up = (e: PointerEvent) => {
+      if (!dragging) return;
+      dragging = false;
+      send('end', e);
+    };
+    el.addEventListener('pointerdown', down, true);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    return () => {
+      el.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+  }, [actions]);
+
   // 選択とギズモ (three.js の層)
   useEffect(() => {
     const canvas = overlayRef.current;
