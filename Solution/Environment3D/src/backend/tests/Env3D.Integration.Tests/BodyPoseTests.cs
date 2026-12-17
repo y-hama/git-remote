@@ -33,4 +33,21 @@ public sealed class BodyPoseTests
         Assert.NotEqual(v0.SceneVersion, v1.SceneVersion);
         Assert.Equal(v1.SceneVersion, src.View().SceneVersion);   // 同じ姿勢なら同じ版
     }
+
+    /// <summary>サンプル「落下と衝突」: 物体が落ちて地面の上で止まる (爆発しない・沈まない)。</summary>
+    [Fact]
+    public void Sample_FallAndCollide_Settles()
+    {
+        var scene = SceneSerializer.Load(Path.Combine(SceneFileTests.SamplesDir(), "落下と衝突.e3scene"));
+        using var host = new SimulationHost([new BodiesModule()]);
+        host.Load(scene);
+        var b = (BodiesState)host.State!.Modules[BodiesModule.ModuleIdValue];
+        Assert.True(b.Count >= 5);
+        host.StepFrames((int)(6 / scene.Settings.BaseDt));
+        for (int i = 0; i < b.Count; i++)
+        {
+            Assert.True(b.Position[i].Y > 0 && b.Position[i].Y < 5, $"{b.Ids[i]}: {b.Position[i]}");
+            Assert.True(b.Velocity[i].Length < 0.1, $"{b.Ids[i]} が止まらない: {b.Velocity[i]}");
+        }
+    }
 }

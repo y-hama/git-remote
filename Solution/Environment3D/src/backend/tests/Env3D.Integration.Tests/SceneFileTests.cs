@@ -20,7 +20,7 @@ public sealed class SceneFileTests : IDisposable
         _dir.Delete(true);
     }
 
-    private static string SamplesDir()
+    internal static string SamplesDir()
     {
         for (var d = new DirectoryInfo(AppContext.BaseDirectory); d is not null; d = d.Parent)
         {

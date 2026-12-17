@@ -4,4 +4,7 @@
     <ProjectReference Include="../Env3D.Simulation/Env3D.Simulation.csproj" />
     <ProjectReference Include="../Env3D.Geometry/Env3D.Geometry.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Env3D.Validation.Tests" />
+  </ItemGroup>
 </Project>

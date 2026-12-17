@@ -187,7 +187,7 @@ public sealed class BodiesState : IModuleState, IPoseState, IIntegratingState
 /// <summary>
 /// XPBD のステップ (設計 05 §3.1、Müller ら 2020)。1 ステップを n_sub 回のサブステップに分け、各サブステップで
 /// 予測 → 拘束の解決 → 速度の更新 → 速度の補正 を行う。一様重力はシーン設定の重力 (環境、01 §4)。
-/// 予測は等加速度の厳密解 (x += h v + h²g/2) とし、速度の更新で重力の半分を戻すので、拘束がなければ自由落下は丸め誤差まで厳密 (V05-1)。
+/// 速度をステップの間だけ半サブステップずらして持つ (リープフロッグ) ので、拘束がなければ自由落下は丸め誤差まで厳密 (V05-1)。
 /// 処理は添字の順で行い、同じ入力なら同じ結果 (V05-9)。
 /// </summary>
 internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
@@ -196,8 +196,13 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
     public int Substeps { get; init; } = DefaultSubsteps;
     public Vec3d Gravity { get; } = settings.Gravity;
 
-    private Vec3d[] _xOld = [];
+    private Vec3d[] _xOld = [], _vOld = [], _wOld = [];
     private Quatd[] _qOld = [];
+    private bool[] _corrected = [];
+    private readonly ContactSolver _contacts = new();
+
+    /// <summary>直近のサブステップの接触の数 (確認用)。</summary>
+    public int ContactCount => _contacts.ContactCount;
 
     /// <summary>1 サブステップで物体の大きさの半分より多く動かない刻み (05 §3.1)。</summary>
     public double MaxStableDt(IModuleState s)
@@ -217,16 +222,21 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
         var b = (BodiesState)s;
         int n = b.Count;
         if (n == 0) return;
-        if (_xOld.Length != n) { _xOld = new Vec3d[n]; _qOld = new Quatd[n]; }
+        if (_xOld.Length != n) { _xOld = new Vec3d[n]; _vOld = new Vec3d[n]; _wOld = new Vec3d[n]; _qOld = new Quatd[n]; _corrected = new bool[n]; }
         double h = ctx.Dt / Substeps;
+        _contacts.Broadphase(b, ctx.Dt);
+        // 速度は半サブステップずらして持つ (リープフロッグ)。こうすると通常の XPBD (v += h g; x += h v) が等加速度で厳密になる
+        for (int i = 0; i < n; i++) b.Velocity[i] -= (0.5 * h) * Gravity;
         for (int sub = 0; sub < Substeps; sub++)
         {
             // 1. 予測
             for (int i = 0; i < n; i++)
             {
                 _xOld[i] = b.Position[i]; _qOld[i] = b.Rotation[i];
-                b.Position[i] += h * b.Velocity[i] + (0.5 * h * h) * Gravity;
+                _vOld[i] = b.Velocity[i]; _wOld[i] = b.AngularVelocity[i];
+                _corrected[i] = false;
                 b.Velocity[i] += h * Gravity;
+                b.Position[i] += h * b.Velocity[i];
                 // 回転: 主軸系でのオイラーの式 (ジャイロ項) で角速度を進め、四元数を積分する
                 var q = b.Rotation[i];
                 var wl = q.Conjugate.Rotate(b.AngularVelocity[i]);
@@ -239,26 +249,21 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
                 var dq = new Quatd(w.X, w.Y, w.Z, 0) * q;
                 b.Rotation[i] = new Quatd(q.X + 0.5 * h * dq.X, q.Y + 0.5 * h * dq.Y, q.Z + 0.5 * h * dq.Z, q.W + 0.5 * h * dq.W).Normalized();
             }
-            // 2-3. 拘束 (接触など。S05-T04 以降)
-            SolveConstraints?.Invoke(b, h);
-            // 4. 速度の更新 (位置の変化から。拘束がなければ予測どおり)
+            // 2-3. 接触の検出と位置の拘束
+            _contacts.Narrowphase(b, _vOld, _wOld, _xOld, _qOld);
+            _contacts.SolvePositions(b, _xOld, _qOld, _corrected, h);
+            // 4. 速度の更新 (位置を直した物体だけ位置の変化から。直していなければ予測どおり)
             for (int i = 0; i < n; i++)
             {
-                if (Corrected is { } c && c[i])
-                {
-                    b.Velocity[i] = (b.Position[i] - _xOld[i]) * (1 / h) + (0.5 * h) * Gravity;
-                    var dq = b.Rotation[i] * _qOld[i].Conjugate;
-                    var w = new Vec3d(dq.X, dq.Y, dq.Z) * (2 / h);
-                    b.AngularVelocity[i] = dq.W >= 0 ? w : -w;
-                }
+                if (!_corrected[i]) continue;
+                b.Velocity[i] = (b.Position[i] - _xOld[i]) * (1 / h);
+                var dq = b.Rotation[i] * _qOld[i].Conjugate;
+                var w = new Vec3d(dq.X, dq.Y, dq.Z) * (2 / h);
+                b.AngularVelocity[i] = dq.W >= 0 ? w : -w;
             }
-            // 5. 速度の補正 (反発・摩擦。S05-T04)
-            SolveVelocities?.Invoke(b, h);
+            // 5. 速度の補正 (動摩擦・反発)
+            _contacts.SolveVelocities(b, h, Gravity);
         }
+        for (int i = 0; i < n; i++) b.Velocity[i] += (0.5 * h) * Gravity;
     }
-
-    /// <summary>位置の拘束を解く処理 (接触など)。位置を直した物体を Corrected に立てる。</summary>
-    public Action<BodiesState, double>? SolveConstraints { get; set; }
-    public bool[]? Corrected { get; set; }
-    public Action<BodiesState, double>? SolveVelocities { get; set; }
 }

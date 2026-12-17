@@ -5,6 +5,9 @@ public readonly record struct Quatd(double X, double Y, double Z, double W)
 {
     public static readonly Quatd Identity = new(0, 0, 0, 1);
 
+    /// <summary>成分だけを書く (既定の record の文字列化は Conjugate などの Quatd を返すプロパティをたどって無限に再帰する)。</summary>
+    public override string ToString() => $"({X}, {Y}, {Z}, {W})";
+
     public static Quatd FromAxisAngle(Vec3d axis, double angle)
     {
         var n = axis.Normalized();
