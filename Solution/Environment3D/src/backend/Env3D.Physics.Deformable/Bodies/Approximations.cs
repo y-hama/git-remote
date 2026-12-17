@@ -29,12 +29,9 @@ internal static class BodiesApproximations
         new("bodies.contactFeatures", "接触の特徴点",
             "剛体の接触は特徴点 (球・カプセルの中心、箱の頂点、円柱の縁の点、メッシュの頂点) を相手の符号付き距離で調べる。箱どうしの辺と辺の接触は拾わない。",
             "箱の辺どうしがぶつからない", InUse: AnyRigid),
-        new("deformable.noSoftSoftContact", "変形体どうしの接触なし",
-            "変形体どうしはすり抜ける (固定物・剛体とは接触する)。対応は S05-T10 の予定。",
-            "変形体が 1 つ以下",
-            s => s is BodiesState { Soft.Bodies.Length: > 1 } b
-                ? ValidityResult.Out("変形体が 2 つ以上あり、互いにはぶつかりません", [.. b.Soft.Bodies.Select(x => x.Entity)])
-                : ValidityResult.Ok, AnySoft),
+        new("deformable.noSelfContact", "自己接触なし",
+            "変形体どうしの接触は表面の頂点と三角形で扱うが、同じ物体の表面どうし (強く折れ曲がったときの自己接触) は扱わない。表面の厚み (表面の辺の長さ) より深く 1 サブステップで入り込んだ頂点は見逃す。",
+            "物体が自分に折り重なるほど曲がらない", InUse: AnySoft),
         new("bodies.noRollingResistance", "転がり抵抗なし",
             "転がり抵抗は扱わない。形の偏りでわずかに転がり続けることがある。",
             "転がりが主題でない", InUse: AnyBody),

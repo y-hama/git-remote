@@ -127,7 +127,7 @@ public sealed class MonitoringTests
     }
 
     [Fact]
-    public void Approximations_ReportCoarseMeshAndSoftPairs()
+    public void Approximations_ReportCoarseMesh()
     {
         var s = ZeroG();
         s.Entities.Add(Ent("sphere", Vec3d.Zero, new BodyComponent { Kind = "deformable", Resolution = 2 }));
@@ -136,17 +136,12 @@ public sealed class MonitoringTests
         var b = XpbdTests.Bodies(h);
         var apx = new BodiesModule().Approximations.ToDictionary(a => a.Key);
         Assert.False(apx["deformable.tetDiscretization"].Check!(b).InRange);
-        Assert.True(apx["deformable.noSoftSoftContact"].Check!(b).InRange);
 
         var s2 = ZeroG();
         s2.Entities.Add(Ent("sphere", Vec3d.Zero, new BodyComponent { Kind = "deformable", Resolution = 8 }));
-        s2.Entities.Add(Ent("sphere", new Vec3d(1, 0, 0), new BodyComponent { Kind = "deformable", Resolution = 8 }));
         var (h2, _) = Run(s2);
         using var _h2 = h2;
         var b2 = XpbdTests.Bodies(h2);
         Assert.True(apx["deformable.tetDiscretization"].Check!(b2).InRange);
-        var pair = apx["deformable.noSoftSoftContact"].Check!(b2);
-        Assert.False(pair.InRange);
-        Assert.Equal(2, pair.Entities!.Count);
     }
 }

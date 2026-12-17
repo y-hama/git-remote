@@ -5,7 +5,7 @@ namespace Env3D.Physics.Deformable.Bodies;
 /// <summary>
 /// 変形体の接触 (設計 05 §3.3)。変形体の表面の頂点を、固定物と剛体の符号付き距離で調べ、
 /// 貫通を位置の拘束で戻す (剛体とは逆質量で分け合う)。摩擦は位置の上での静止・動摩擦 (Müller 2020 §3.5)。
-/// 変形体どうしの接触は扱わない (近似。05 §5)。
+/// 変形体どうしは SoftSoftContacts (表面の頂点と三角形)。
 /// </summary>
 internal sealed class SoftContacts
 {
@@ -41,8 +41,11 @@ internal sealed class SoftContacts
             for (int r = 0; r < b.Count; r++)
                 if (ShapeSdf.HasSdf(b.Shapes[r])) count += Collide(b, r, i, wi, mat, sxOld, xOld, qOld, corrected) ? 1 : 0;
         }
-        ContactCount = count;
+        _pairs.Solve(b, sxOld);
+        ContactCount = count + _pairs.ContactCount;
     }
+
+    private readonly SoftSoftContacts _pairs = new();
 
     private static bool Collide(BodiesState b, int c, int i, double wi, Core.Scene.PhysicalMaterialComponent mat,
         Vec3d[] sxOld, Vec3d[] xOld, Quatd[] qOld, bool[] corrected)
