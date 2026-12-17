@@ -84,7 +84,7 @@ public sealed class AppComposition : IAsyncDisposable
         tracer.ImageError += (_, msg) => hub.Raise(Severity.Warning, "render", msg, host.Step);
         var render = new RenderLoop(tracer, sceneSource.View);
         render.SetCamera(CameraState.LookAt(scene.Camera.Position, scene.Camera.Target, scene.Camera.FovYDeg));
-        var server = new Env3DServer(host, hub, monitor, new ServerOptions { Port = options.Port, WebRoot = webRoot, ExportsRoot = options.ExportsRoot }, render, apx);
+        var server = new Env3DServer(host, hub, monitor, new ServerOptions { Port = options.Port, WebRoot = webRoot, ExportsRoot = options.ExportsRoot, EnableUi = true }, render, apx);
         server.SharedPlatform = sharedPlatform;
         server.SceneEditor = editor;
         server.SceneSource = sceneSource;

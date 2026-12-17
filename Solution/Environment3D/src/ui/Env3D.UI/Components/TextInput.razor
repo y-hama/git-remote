@@ -1,0 +1,11 @@
+<input aria-label="@Label" @bind-value="Text" @bind-value:event="onchange" @bind-value:after="Commit" />
+@code {
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> OnCommit { get; set; }
+    private string text = "";
+    private string Text { get => text; set => text = value; }
+    private string? last;
+    protected override void OnParametersSet() { if (last != Value) { last = Value; text = Value; } }
+    private async Task Commit() { if (text != Value) await OnCommit.InvokeAsync(text); }
+}

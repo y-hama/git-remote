@@ -1,0 +1,34 @@
+@inherits Env3D.UI.Services.Env3DComponentBase
+@using Env3D.UI.Services
+@using Env3D.Protocol
+<div class="panel-body" data-testid="panel-console">
+    <div class="filters" aria-label="@T("console.filter")">
+        @foreach (var s in Sev)
+        {
+            var k = s;
+            <label class="@($"sev-{Name(k)}")">
+                <input type="checkbox" checked="@shown[k]" @onchange="e => shown[k] = (bool)e.Value!" />@T("severity." + Name(k))
+            </label>
+        }
+    </div>
+    @{ var list = Client.Events.Where(e => shown[e.Severity]).ToList(); }
+    @if (list.Count == 0)
+    {
+        <p class="muted">@T("console.empty")</p>
+    }
+    else
+    {
+        <ul class="console-list">
+            @foreach (var e in list)
+            {
+                <li class="@($"sev-{Name(e.Severity)}")"><span class="step">#@e.Step</span> [@T("severity." + Name(e.Severity))] @e.Message</li>
+            }
+        </ul>
+    }
+</div>
+@code {
+    protected override Change Watch => Change.Diag;
+    private static readonly SeverityKind[] Sev = [SeverityKind.Info, SeverityKind.Notice, SeverityKind.Warning, SeverityKind.Error];
+    private readonly Dictionary<SeverityKind, bool> shown = Sev.ToDictionary(s => s, _ => true);
+    private static string Name(SeverityKind k) => k.ToString().ToLowerInvariant();
+}

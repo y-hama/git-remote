@@ -1,3 +1,4 @@
+using Env3D.UI.Hosting;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
@@ -30,6 +31,11 @@ public sealed class ServerOptions
     public string ServerVersion { get; set; } = "0.1.0";
     /// <summary>高解像度出力の置き場 (null なら 書類/Environment3D/exports)。</summary>
     public string? ExportsRoot { get; set; }
+    /// <summary>画面 (Blazor) の組み込みなど、ビルダ・アプリへの追加設定 (S12)。</summary>
+    /// <summary>画面 (Blazor Server、Env3D.UI) を同じプロセス・同じポートで配信する。</summary>
+    public bool EnableUi { get; set; }
+    public Action<WebApplicationBuilder>? ConfigureBuilder { get; set; }
+    public Action<WebApplication>? ConfigureApp { get; set; }
     /// <summary>sim.status を送る間隔 (既定 10Hz)。</summary>
     public TimeSpan StatusInterval { get; set; } = TimeSpan.FromMilliseconds(100);
     /// <summary>diag.series を送る間隔 (既定 2Hz)。</summary>
@@ -39,7 +45,7 @@ public sealed class ServerOptions
 /// <summary>
 /// Kestrel 上の WebSocket サーバ (設計 01 §9)。127.0.0.1 のみで待ち受け、フロントの静的ファイルも配信する。
 /// </summary>
-public sealed class Env3DServer : IAsyncDisposable
+public sealed class Env3DServer : IAsyncDisposable, ILocalLinkFactory
 {
     private CommandFactory? _commandFactory;
     private readonly SimulationHost _host;
@@ -91,6 +97,11 @@ public sealed class Env3DServer : IAsyncDisposable
     public async Task StartAsync()
     {
         var builder = WebApplication.CreateSlimBuilder();
+        if (_options.EnableUi)
+        {
+            builder.Services.AddEnv3DUi(this);
+        }
+        _options.ConfigureBuilder?.Invoke(builder);
         builder.Logging.ClearProviders();
         builder.WebHost.ConfigureKestrel(k => k.Listen(IPAddress.Loopback, _options.Port));
         var app = builder.Build();
@@ -107,6 +118,15 @@ public sealed class Env3DServer : IAsyncDisposable
             using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
             await RunSessionAsync(ws, ctx.RequestAborted);
         });
+        // 画像の専用経路 (S12): フレームのバイナリと frame.ready / frame.done だけを流す。状態の放送は受け取らない
+        app.Map("/ws/frames", async ctx =>
+        {
+            if (!ctx.WebSockets.IsWebSocketRequest) { ctx.Response.StatusCode = 400; return; }
+            using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
+            await RunSessionAsync(ws, ctx.RequestAborted, framesOnly: true);
+        });
+        if (_options.EnableUi) app.MapEnv3DUi();
+        _options.ConfigureApp?.Invoke(app);
         await app.StartAsync();
         _app = app;
         var addr = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
@@ -131,17 +151,41 @@ public sealed class Env3DServer : IAsyncDisposable
         }
     }
 
-    private async Task RunSessionAsync(WebSocket ws, CancellationToken ct)
+    /// <summary>同一プロセスの画面 (Blazor) 用の接続を開く。WebSocket と同じメッセージを、文字列のまま受け渡す (S12)。</summary>
+    Task<ILocalLink> ILocalLinkFactory.OpenAsync(Func<string, Task> onMessage) => OpenLocalAsync(onMessage);
+
+    public async Task<ILocalLink> OpenLocalAsync(Func<string, Task> onMessage)
     {
-        var session = new ClientSession(ws);
+        var session = new LocalSession(onMessage);
+        _sessions[session.Id] = session;
+        await SendInitialAsync(session, framesOnly: false);
+        return new LocalLink(this, session);
+    }
+
+    private sealed class LocalLink(Env3DServer server, ClientSession session) : ILocalLink
+    {
+        public Task SendAsync(string json) => server.HandleAsync(session, json);
+        public ValueTask DisposeAsync() { server._sessions.TryRemove(session.Id, out _); return ValueTask.CompletedTask; }
+    }
+
+    /// <summary>接続直後に送る現在の状態。画像専用の接続には送らない。</summary>
+    private async Task SendInitialAsync(ClientSession session, bool framesOnly)
+    {
+        _render?.Invalidate();   // 新しい接続にも最新の画像を送る
+        if (framesOnly) return;
+        await session.SendTextAsync(ProtocolJson.Serialize("sim.status", BuildStatus(0)));
+        if (_render is not null) await session.SendTextAsync(ProtocolJson.Serialize("camera.state", ToMessage(_render.Camera)));
+        if (_approximations is not null) await session.SendTextAsync(ApproximationsMessage());
+        if (SceneSource is not null) await session.SendTextAsync(QuantityMessage());
+    }
+
+    private async Task RunSessionAsync(WebSocket ws, CancellationToken ct, bool framesOnly = false)
+    {
+        var session = new WebSocketSession(ws) { FramesOnly = framesOnly };
         _sessions[session.Id] = session;
         try
         {
-            await session.SendTextAsync(ProtocolJson.Serialize("sim.status", BuildStatus(0)));
-            _render?.Invalidate();   // 新しい接続にも最新の画像を送る
-            if (_render is not null) await session.SendTextAsync(ProtocolJson.Serialize("camera.state", ToMessage(_render.Camera)));
-            if (_approximations is not null) await session.SendTextAsync(ApproximationsMessage());
-            if (SceneSource is not null) await session.SendTextAsync(QuantityMessage());
+            await SendInitialAsync(session, framesOnly);
             var buf = new byte[64 * 1024];
             var sb = new MemoryStream();
             while (ws.State == WebSocketState.Open && !ct.IsCancellationRequested)
@@ -150,7 +194,13 @@ public sealed class Env3DServer : IAsyncDisposable
                 if (r.MessageType == WebSocketMessageType.Close) break;
                 sb.Write(buf, 0, r.Count);
                 if (!r.EndOfMessage) continue;
-                if (r.MessageType == WebSocketMessageType.Text)
+                if (r.MessageType == WebSocketMessageType.Text && framesOnly && sb.Length == 1 && sb.GetBuffer()[0] == (byte)'a')
+                {
+                    // 画像専用の接続: 表示した 1 枚ごとの応答 (流量制御)。見送った分があれば最新を送り直す
+                    Interlocked.Decrement(ref session.InFlight);
+                    if (Interlocked.Exchange(ref session.Skipped, 0) == 1) _render?.Invalidate();
+                }
+                else if (r.MessageType == WebSocketMessageType.Text)
                     await HandleAsync(session, Encoding.UTF8.GetString(sb.GetBuffer(), 0, (int)sb.Length));
                 sb.SetLength(0);
             }
@@ -191,7 +241,7 @@ public sealed class Env3DServer : IAsyncDisposable
                         _host.Modules.Select(m => new ModuleInfo(m.Id.Value, m.DisplayName)).ToList(),
                         _sharedSink is null ? [FrameTransport.WebSocket] : [FrameTransport.WebSocket, FrameTransport.Shared],
                         FileDialogs is not null), env.Id));
-                    if (_editor is not null)
+                    if (_editor is not null && !s.FramesOnly)
                     {
                         await s.SendTextAsync(ProtocolJson.Serialize("scene.schemas", Schemas()));
                         await s.SendTextAsync(ProtocolJson.Serialize("scene.state", _editor.State()));
@@ -896,14 +946,23 @@ public sealed class Env3DServer : IAsyncDisposable
 
     private async Task BroadcastAsync(string text)
     {
-        foreach (var s in _sessions.Values) await s.SendTextAsync(text);
+        foreach (var s in _sessions.Values) if (!s.FramesOnly) await s.SendTextAsync(text);
     }
 
     /// <summary>WebSocket 転送路を選んだ全セッションに送るフレームの転送路を作る。</summary>
     public IFrameSink CreateWebSocketFrameSink() => new WebSocketFrameSink(async data =>
     {
         foreach (var s in _sessions.Values)
-            if (s.Transport == FrameTransport.WebSocket) await s.SendBinaryAsync(data);
+        {
+            if (!s.WantsFrames || s.Transport != FrameTransport.WebSocket) continue;
+            if (s.FramesOnly)
+            {
+                // 表示が追いつかない接続には送らない (遅延が積み上がるため)。応答 ('a') が来たら最新を送り直す
+                if (Volatile.Read(ref s.InFlight) >= 2) { Volatile.Write(ref s.Skipped, 1); continue; }
+                Interlocked.Increment(ref s.InFlight);
+            }
+            await s.SendBinaryAsync(data);
+        }
     });
 
     public async ValueTask DisposeAsync()
@@ -917,14 +976,34 @@ public sealed class Env3DServer : IAsyncDisposable
         _cts.Dispose();
     }
 
-    private sealed class ClientSession(WebSocket ws)
+    private abstract class ClientSession
     {
-        private readonly SemaphoreSlim _sendLock = new(1, 1);
         public Guid Id { get; } = Guid.NewGuid();
         public FrameTransport Transport { get; set; } = FrameTransport.WebSocket;
+        /// <summary>画像専用の接続 (状態のメッセージは放送しない)。</summary>
+        public bool FramesOnly { get; init; }
+        /// <summary>送ったが応答 (表示した) が来ていないフレーム数。画像専用の接続のみ。</summary>
+        public int InFlight;
+        public int Skipped;
+        /// <summary>フレームのバイナリを受け取る接続か (同一プロセスの画面は受け取らない)。</summary>
+        public virtual bool WantsFrames => true;
+        public abstract Task SendTextAsync(string text);
+        public abstract Task SendBinaryAsync(ReadOnlyMemory<byte> data);
+    }
 
-        public Task SendTextAsync(string text) => SendAsync(Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text);
-        public Task SendBinaryAsync(ReadOnlyMemory<byte> data) => SendAsync(data, WebSocketMessageType.Binary);
+    private sealed class LocalSession(Func<string, Task> onMessage) : ClientSession
+    {
+        public override bool WantsFrames => false;
+        public override Task SendTextAsync(string text) => onMessage(text);
+        public override Task SendBinaryAsync(ReadOnlyMemory<byte> data) => Task.CompletedTask;
+    }
+
+    private sealed class WebSocketSession(WebSocket ws) : ClientSession
+    {
+        private readonly SemaphoreSlim _sendLock = new(1, 1);
+
+        public override Task SendTextAsync(string text) => SendAsync(Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text);
+        public override Task SendBinaryAsync(ReadOnlyMemory<byte> data) => SendAsync(data, WebSocketMessageType.Binary);
 
         private async Task SendAsync(ReadOnlyMemory<byte> data, WebSocketMessageType type)
         {

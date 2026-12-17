@@ -5,5 +5,6 @@
     <ProjectReference Include="../Env3D.Simulation/Env3D.Simulation.csproj" />
     <ProjectReference Include="../Env3D.Rendering/Env3D.Rendering.csproj" />
     <ProjectReference Include="../Env3D.Protocol/Env3D.Protocol.csproj" />
+    <ProjectReference Include="../../ui/Env3D.UI/Env3D.UI.csproj" />
   </ItemGroup>
 </Project>

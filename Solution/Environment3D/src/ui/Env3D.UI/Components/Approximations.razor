@@ -1,0 +1,24 @@
+@inherits Env3D.UI.Services.Env3DComponentBase
+@using Env3D.UI.Services
+<div class="panel-body" data-testid="panel-approximations">
+    @if (Client.Approximations.Count == 0)
+    {
+        <p class="muted">@T("approximations.empty")</p>
+    }
+    else
+    {
+        <table class="approx-table">
+            <thead><tr><th>@T("approximations.name")</th><th>@T("approximations.owner")</th><th>@T("approximations.validity")</th><th>@T("approximations.state")</th></tr></thead>
+            <tbody>
+                @foreach (var a in Client.Approximations)
+                {
+                    <tr title="@a.Description" @key="@($"{a.Owner}/{a.Key}")">
+                        <td>@a.DisplayName</td><td>@a.Owner</td><td>@a.ValidityText</td>
+                        <td class="@(a.InRange ? "sev-info" : "sev-warning")">@(a.InRange ? T("approximations.inRange") : T("approximations.outOfRange", ("reason", a.Reason ?? "")))</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+@code { protected override Change Watch => Change.Diag; }
