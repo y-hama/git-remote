@@ -1,4 +1,5 @@
 using ILGPU;
+using ILGPU.Algorithms;
 using ILGPU.Runtime;
 using ILGPU.Runtime.CPU;
 using ILGPU.Runtime.Cuda;
@@ -29,8 +30,9 @@ public sealed class ComputeDevice : IDisposable
 
     public static ComputeDevice Create(DevicePreference pref = DevicePreference.Auto)
     {
+        // Atan2 などは ILGPU.Algorithms を有効にしないと CUDA/OpenCL で使えない (CPU では動くので見落としやすい)
         // 決定的な計算のため、高速演算モード (精度を落とす数学関数) は使わない (設計 01 §6.2)
-        var context = Context.Create(b => b.Default().Optimize(OptimizationLevel.O1).Math(MathMode.Default));
+        var context = Context.Create(b => b.Default().EnableAlgorithms().Optimize(OptimizationLevel.O1).Math(MathMode.Default));
         try
         {
             if (pref is DevicePreference.Auto or DevicePreference.Cuda)
