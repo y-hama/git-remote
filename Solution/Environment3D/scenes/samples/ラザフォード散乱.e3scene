@@ -1,0 +1,183 @@
+{
+  "formatVersion": 3,
+  "settings": {
+    "units": {
+      "kind": "SI",
+      "lengthScale": 1,
+      "timeScale": 1,
+      "massScale": 1
+    },
+    "baseDt": 1e-22,
+    "gravity": [
+      0,
+      0,
+      0
+    ],
+    "seed": 1,
+    "targetFps": 60,
+    "noticeThreshold": 1e-06,
+    "warningThreshold": 0.001
+  },
+  "camera": {
+    "position": [
+      0,
+      0,
+      6e-12
+    ],
+    "target": [
+      0,
+      0,
+      0
+    ],
+    "fovYDeg": 50
+  },
+  "render": {
+    "realtimeScale": 0.5,
+    "exposureEv": 9
+  },
+  "entities": [
+    {
+      "id": 103,
+      "name": "天球",
+      "parent": null,
+      "visible": true,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "Shape": {
+          "kind": "sphere",
+          "radius": 1000,
+          "interior": "surface",
+          "atInfinity": true
+        },
+        "Material": {
+          "baseColor": [
+            0,
+            0,
+            0
+          ],
+          "metallic": 1,
+          "sides": "both"
+        },
+        "Emission": {
+          "spectrum": "rgb",
+          "color": [
+            0.2,
+            0.25,
+            0.4
+          ],
+          "radiance": 1,
+          "pattern": "uniform",
+          "side": "back"
+        }
+      }
+    },
+    {
+      "id": 101,
+      "name": "金の原子核",
+      "parent": null,
+      "visible": true,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "ElectromagneticField": {
+          "kind": "pointCharge",
+          "charge": 1.2657195408599998e-17
+        }
+      }
+    },
+    {
+      "id": 102,
+      "name": "α 粒子の束",
+      "parent": null,
+      "visible": true,
+      "transform": {
+        "position": [
+          -2e-12,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "ParticleSet": {
+          "species": "custom",
+          "mass": 6.644657e-27,
+          "chargeNumber": 2,
+          "count": 2000,
+          "distribution": "box",
+          "scale": 2e-13,
+          "velocity": [
+            15528121.236642178,
+            0,
+            0
+          ],
+          "displayRadius": 3e-15,
+          "interacting": false
+        },
+        "Material": {
+          "baseColor": [
+            0.4,
+            0.8,
+            1
+          ],
+          "roughness": 0.5
+        },
+        "Emission": {
+          "spectrum": "rgb",
+          "color": [
+            0.4,
+            0.8,
+            1
+          ],
+          "radiance": 30,
+          "pattern": "uniform",
+          "side": "front"
+        }
+      }
+    }
+  ],
+  "name": null
+}

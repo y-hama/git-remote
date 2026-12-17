@@ -1,0 +1,216 @@
+{
+  "formatVersion": 3,
+  "settings": {
+    "units": {
+      "kind": "SI",
+      "lengthScale": 1,
+      "timeScale": 1,
+      "massScale": 1
+    },
+    "baseDt": 0.002,
+    "gravity": [
+      0,
+      0,
+      0
+    ],
+    "seed": 1,
+    "targetFps": 60,
+    "noticeThreshold": 1e-06,
+    "warningThreshold": 0.001,
+    "mutualGravity": true,
+    "integrationRoute": "conservative",
+    "constants": {
+      "g": 1
+    }
+  },
+  "camera": {
+    "position": [
+      0,
+      6,
+      7
+    ],
+    "target": [
+      0,
+      0,
+      0
+    ],
+    "fovYDeg": 50
+  },
+  "render": {
+    "realtimeScale": 0.5,
+    "exposureEv": 5
+  },
+  "entities": [
+    {
+      "id": 101,
+      "name": "天球",
+      "parent": null,
+      "visible": true,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "Shape": {
+          "kind": "sphere",
+          "radius": 1000,
+          "interior": "surface",
+          "atInfinity": true
+        },
+        "Material": {
+          "baseColor": [
+            0,
+            0,
+            0
+          ],
+          "metallic": 1,
+          "sides": "both"
+        },
+        "Emission": {
+          "spectrum": "rgb",
+          "color": [
+            0.2,
+            0.25,
+            0.4
+          ],
+          "radiance": 0.5,
+          "pattern": "uniform",
+          "side": "back"
+        }
+      }
+    },
+    {
+      "id": 102,
+      "name": "銀河 A",
+      "parent": null,
+      "visible": true,
+      "transform": {
+        "position": [
+          -2.5,
+          0,
+          -0.6
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "ParticleCloud": {
+          "count": 50000,
+          "distribution": "disk",
+          "scale": 1,
+          "totalMass": 1,
+          "velocities": "equilibrium",
+          "velocity": [
+            0.35,
+            0,
+            0.05
+          ],
+          "softening": 0.03,
+          "displayRadius": 0.006,
+          "seed": 1
+        },
+        "Material": {
+          "baseColor": [
+            0.95,
+            0.85,
+            0.6
+          ]
+        },
+        "Emission": {
+          "spectrum": "rgb",
+          "color": [
+            0.95,
+            0.85,
+            0.6
+          ],
+          "radiance": 200,
+          "pattern": "uniform",
+          "side": "front"
+        }
+      }
+    },
+    {
+      "id": 103,
+      "name": "銀河 B",
+      "parent": null,
+      "visible": true,
+      "transform": {
+        "position": [
+          2.5,
+          0,
+          0.6
+        ],
+        "rotation": [
+          0.25881904510252074,
+          0,
+          0,
+          0.9659258262890683
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "ParticleCloud": {
+          "count": 50000,
+          "distribution": "disk",
+          "scale": 1,
+          "totalMass": 1,
+          "velocities": "equilibrium",
+          "velocity": [
+            -0.35,
+            0,
+            -0.05
+          ],
+          "softening": 0.03,
+          "displayRadius": 0.006,
+          "seed": 2
+        },
+        "Material": {
+          "baseColor": [
+            0.6,
+            0.75,
+            1.0
+          ]
+        },
+        "Emission": {
+          "spectrum": "rgb",
+          "color": [
+            0.6,
+            0.75,
+            1.0
+          ],
+          "radiance": 200,
+          "pattern": "uniform",
+          "side": "front"
+        }
+      }
+    }
+  ],
+  "name": null
+}

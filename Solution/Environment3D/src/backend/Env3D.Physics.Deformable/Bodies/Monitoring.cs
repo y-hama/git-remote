@@ -1,0 +1,262 @@
+using Env3D.Core.Mathematics;
+using Env3D.Simulation.Modules;
+
+namespace Env3D.Physics.Deformable.Bodies;
+
+/// <summary>
+/// 物体モジュールの監視量 (設計 05 §5)。
+/// - energyBalance: 運動 + 重力の位置 + 弾性エネルギー + 散逸量 − 外からの仕事。散逸量はステップごとのエネルギーの減少分
+///   (接触・摩擦・減衰・XPBD の数値散逸をまとめたもの)。初期値 − これまでの最小として数えるので、最小から勝手に増えた分が誤差として出る。
+///   引っ張り中のステップの増減は、外からの仕事として数える。
+/// - momentum: 重力がなく、固定物も引っ張りもないときだけ評価する (それ以外は対象外)。
+/// - penetration: いちばん深いめり込み (物体の大きさに対する比)。
+/// </summary>
+public static class BodiesMonitoring
+{
+    public static double KineticEnergy(BodiesState b)
+    {
+        double e = 0;
+        for (int i = 0; i < b.Count; i++)
+        {
+            e += 0.5 * b.Mass[i] * b.Velocity[i].LengthSquared;
+            var wl = b.Rotation[i].Conjugate.Rotate(b.AngularVelocity[i]);
+            var inv = b.InvInertia[i];
+            e += 0.5 * ((inv.X > 0 ? wl.X * wl.X / inv.X : 0) + (inv.Y > 0 ? wl.Y * wl.Y / inv.Y : 0) + (inv.Z > 0 ? wl.Z * wl.Z / inv.Z : 0));
+        }
+        var s = b.Soft;
+        for (int i = 0; i < s.NodeCount; i++)
+            if (s.InvMass[i] > 0) e += 0.5 / s.InvMass[i] * s.V[i].LengthSquared;
+        var c = b.Clouds;
+        for (int i = 0; i < c.Count; i++) e += 0.5 * c.M[i] * c.V[i].LengthSquared;
+        return e;
+    }
+
+    public static double PotentialEnergy(BodiesState b)
+    {
+        double e = 0;
+        for (int i = 0; i < b.Count; i++) e -= b.Mass[i] * Vec3d.Dot(b.Gravity, b.Position[i]);
+        var s = b.Soft;
+        for (int i = 0; i < s.NodeCount; i++)
+            if (s.InvMass[i] > 0) e -= 1 / s.InvMass[i] * Vec3d.Dot(b.Gravity, s.X[i]);
+        if (b.Gravity != Vec3d.Zero)
+            for (int i = 0; i < b.Clouds.Count; i++) e -= b.Clouds.M[i] * Vec3d.Dot(b.Gravity, b.Clouds.X[i]);
+        // 剛体どうしのクーロン力の位置エネルギー
+        for (int i = 0; i < b.Count; i++)
+        {
+            if (b.Charge.Length == 0 || b.Charge[i] == 0) continue;
+            for (int j = i + 1; j < b.Count; j++)
+                if (b.Charge[j] != 0) e += b.CoulombK * b.Charge[i] * b.Charge[j] / (b.Position[i] - b.Position[j]).Length;
+        }
+        return e + Gravitation.Potential(b);
+    }
+
+    public static double TotalEnergy(BodiesState b) => KineticEnergy(b) + PotentialEnergy(b) + b.Soft.ElasticEnergy();
+
+    public static Vec3d Momentum(BodiesState b)
+    {
+        var p = Vec3d.Zero;
+        for (int i = 0; i < b.Count; i++) p += b.Velocity[i] * b.Mass[i];
+        var s = b.Soft;
+        for (int i = 0; i < s.NodeCount; i++)
+            if (s.InvMass[i] > 0) p += s.V[i] * (1 / s.InvMass[i]);
+        for (int i = 0; i < b.Clouds.Count; i++) p += b.Clouds.M[i] * b.Clouds.V[i];
+        return p;
+    }
+
+    /// <summary>原点まわりの角運動量 (並進 + 剛体の自転、世界系)。</summary>
+    public static Vec3d AngularMomentum(BodiesState b)
+    {
+        var l = Vec3d.Zero;
+        for (int i = 0; i < b.Count; i++)
+        {
+            l += b.Mass[i] * Vec3d.Cross(b.Position[i], b.Velocity[i]);
+            var q = b.Rotation[i]; var inv = b.InvInertia[i];
+            var wl = q.Conjugate.Rotate(b.AngularVelocity[i]);
+            l += q.Rotate(new Vec3d(inv.X > 0 ? wl.X / inv.X : 0, inv.Y > 0 ? wl.Y / inv.Y : 0, inv.Z > 0 ? wl.Z / inv.Z : 0));
+        }
+        var s = b.Soft;
+        for (int i = 0; i < s.NodeCount; i++)
+            if (s.InvMass[i] > 0) l += (1 / s.InvMass[i]) * Vec3d.Cross(s.X[i], s.V[i]);
+        for (int i = 0; i < b.Clouds.Count; i++) l += b.Clouds.M[i] * Vec3d.Cross(b.Clouds.X[i], b.Clouds.V[i]);
+        return l;
+    }
+
+    /// <summary>重心と重心の速度。</summary>
+    public static (Vec3d X, Vec3d V) CenterOfMass(BodiesState b)
+    {
+        var x = Vec3d.Zero; var v = Vec3d.Zero; double m = 0;
+        for (int i = 0; i < b.Count; i++) { x += b.Mass[i] * b.Position[i]; v += b.Mass[i] * b.Velocity[i]; m += b.Mass[i]; }
+        var s = b.Soft;
+        for (int i = 0; i < s.NodeCount; i++)
+            if (s.InvMass[i] > 0) { double mi = 1 / s.InvMass[i]; x += mi * s.X[i]; v += mi * s.V[i]; m += mi; }
+        for (int i = 0; i < b.Clouds.Count; i++) { double mi = b.Clouds.M[i]; x += mi * b.Clouds.X[i]; v += mi * b.Clouds.V[i]; m += mi; }
+        return m > 0 ? (x / m, v / m) : (Vec3d.Zero, Vec3d.Zero);
+    }
+
+    /// <summary>外力がない系か (一様重力・固定物・引っ張りがない)。運動量・角運動量・重心の監視の対象。</summary>
+    public static bool Isolated(BodiesState b) =>
+        b.Gravity == Vec3d.Zero && b.Statics.Count == 0 && b.Drag is null && !b.MomentumReset;
+
+    /// <summary>角運動量・重心の基準を今の状態で取り直す。</summary>
+    public static void ResetReferences(BodiesState b)
+    {
+        b.AngularRef = AngularMomentum(b);
+        (b.ComRef, b.ComVelRef) = CenterOfMass(b);
+        b.ComTime = b.Elapsed;
+    }
+
+    public static double TotalMass(BodiesState b) =>
+        b.Mass.Sum() + b.Soft.Bodies.Sum(x => x.Mass) + b.Clouds.M.Sum();
+
+    /// <summary>いちばん小さい物体の大きさ (めり込みの比の分母)。</summary>
+    public static double MinSize(BodiesState b)
+    {
+        double m = double.PositiveInfinity;
+        for (int i = 0; i < b.Count; i++) m = Math.Min(m, b.Size(i));
+        var s = b.Soft;
+        foreach (var body in s.Bodies)
+        {
+            var lo = new Vec3d(double.MaxValue, double.MaxValue, double.MaxValue); var hi = -lo;
+            for (int i = body.NodeStart; i < body.NodeStart + body.NodeCount; i++) { var x = s.X[i]; lo = new(Math.Min(lo.X, x.X), Math.Min(lo.Y, x.Y), Math.Min(lo.Z, x.Z)); hi = new(Math.Max(hi.X, x.X), Math.Max(hi.Y, x.Y), Math.Max(hi.Z, x.Z)); }
+            m = Math.Min(m, (hi - lo).Length / 2);
+        }
+        return double.IsFinite(m) && m > 0 ? m : 1;
+    }
+
+    /// <summary>いちばん深いめり込み (m)。剛体の特徴点と変形体の表面の頂点を、相手の符号付き距離で調べる。</summary>
+    public static double MaxPenetration(BodiesState b, (Vec3d P, double R)[][] features)
+    {
+        double worst = 0;
+        double DepthAt(Vec3d w, double r, int self)
+        {
+            double d = 0;
+            void Test(int id)
+            {
+                var shape = ContactSolver.Shape(b, id);
+                if (!ShapeSdf.HasSdf(shape)) return;
+                double dist = ShapeSdf.Distance(shape, ContactSolver.ToBody(b, id, w), out _) - r;
+                if (-dist > d) d = -dist;
+            }
+            for (int j = 0; j < b.Statics.Count; j++) Test(-1 - j);   // 固定物は −1−j
+            for (int c = 0; c < b.Count; c++) if (c != self) Test(c);
+            return d;
+        }
+        for (int i = 0; i < b.Count; i++)
+            foreach (var (p, r) in features[i])
+                worst = Math.Max(worst, DepthAt(b.Position[i] + b.Rotation[i].Rotate(p), r, i));
+        var s = b.Soft;
+        foreach (var body in s.Bodies)
+            foreach (int v in body.Surface.Distinct())
+                worst = Math.Max(worst, DepthAt(s.X[v], 0, int.MinValue));
+        return worst;
+    }
+}
+
+internal sealed class EnergyBalanceInvariant(double scale) : IInvariant
+{
+    public string Key => "deformable.energyBalance";
+    public string DisplayName => "エネルギー収支 (物体)";
+    public InvariantKind Kind => InvariantKind.Balance;
+    public double Scale(IModuleState s) => scale;
+    public double Evaluate(IModuleState s)
+    {
+        var b = (BodiesState)s;
+        return BodiesMonitoring.TotalEnergy(b) + b.Dissipated - b.ExternalWork;
+    }
+}
+
+internal sealed class MomentumInvariant : IInvariant
+{
+    public string Key => "deformable.momentum";
+    public string DisplayName => "運動量 (物体)";
+    public InvariantKind Kind => InvariantKind.Constraint;
+    public bool IsApplicable(IModuleState s)
+    {
+        var b = (BodiesState)s;
+        return BodiesMonitoring.Isolated(b);
+    }
+    /// <summary>全質量 × (運動量の基準の速さ、ただし 1 mm/s 以上)。</summary>
+    public double Scale(IModuleState s)
+    {
+        var b = (BodiesState)s;
+        double m = BodiesMonitoring.TotalMass(b);
+        return Math.Max(b.MomentumScale, m * 1e-3);
+    }
+    /// <summary>基準 (対象になった時点の運動量) からのずれの大きさ。</summary>
+    public double Evaluate(IModuleState s)
+    {
+        var b = (BodiesState)s;
+        return (BodiesMonitoring.Momentum(b) - b.MomentumRef).Length;
+    }
+}
+
+/// <summary>保存系 (経路 B) だけで動いている間の全エネルギー (06 §5 の classical.energy)。基準はその状態になった時点。</summary>
+internal sealed class ConservedEnergyInvariant(double scale) : IInvariant
+{
+    public string Key => "classical.energy";
+    public string DisplayName => "エネルギー (保存系)";
+    public InvariantKind Kind => InvariantKind.Constraint;
+    public bool IsApplicable(IModuleState s) => ((BodiesState)s).ConservedActive;
+    public double Scale(IModuleState s) => scale;
+    public double Evaluate(IModuleState s)
+    {
+        var b = (BodiesState)s;
+        return Math.Abs(BodiesMonitoring.TotalEnergy(b) - b.ConservedRef);
+    }
+}
+
+/// <summary>原点まわりの角運動量 (06 §5 の classical.angularMomentum)。外力がないときだけ。</summary>
+internal sealed class AngularMomentumInvariant : IInvariant
+{
+    public string Key => "classical.angularMomentum";
+    public string DisplayName => "角運動量 (物体)";
+    public InvariantKind Kind => InvariantKind.Constraint;
+    public bool IsApplicable(IModuleState s) => BodiesMonitoring.Isolated((BodiesState)s);
+    /// <summary>|L| と (全質量 × 広がり × 1 mm/s) の大きい方。</summary>
+    public double Scale(IModuleState s)
+    {
+        var b = (BodiesState)s;
+        return Math.Max(b.AngularRef.Length, BodiesMonitoring.TotalMass(b) * BodiesMonitoring.MinSize(b) * 1e-3);
+    }
+    public double Evaluate(IModuleState s)
+    {
+        var b = (BodiesState)s;
+        return (BodiesMonitoring.AngularMomentum(b) - b.AngularRef).Length;
+    }
+}
+
+/// <summary>重心が等速直線運動すること (06 §5 の classical.centerOfMass)。外力がないときだけ。</summary>
+internal sealed class CenterOfMassInvariant : IInvariant
+{
+    public string Key => "classical.centerOfMass";
+    public string DisplayName => "重心の等速運動 (物体)";
+    public InvariantKind Kind => InvariantKind.Constraint;
+    public bool IsApplicable(IModuleState s) => BodiesMonitoring.Isolated((BodiesState)s);
+    public double Scale(IModuleState s) => BodiesMonitoring.MinSize((BodiesState)s);
+    public double Evaluate(IModuleState s)
+    {
+        var b = (BodiesState)s;
+        var (x, _) = BodiesMonitoring.CenterOfMass(b);
+        return (x - (b.ComRef + (b.Elapsed - b.ComTime) * b.ComVelRef)).Length;
+    }
+}
+
+internal sealed class PenetrationInvariant : IInvariant
+{
+    private (Vec3d P, double R)[][]? _features;
+    private BodiesState? _for;
+    public string Key => "deformable.penetration";
+    public string DisplayName => "めり込み (物体)";
+    public InvariantKind Kind => InvariantKind.Constraint;
+    public double Scale(IModuleState s) => BodiesMonitoring.MinSize((BodiesState)s);
+    public double Evaluate(IModuleState s)
+    {
+        var b = (BodiesState)s;
+        if (_features is null || !ReferenceEquals(_for, b) || _features.Length != b.Count)
+        {
+            _for = b;
+            _features = [.. Enumerable.Range(0, b.Count).Select(i => ShapeSdf.Features(b.Shapes[i], b.Meshes[i]))];
+        }
+        return BodiesMonitoring.MaxPenetration(b, _features);
+    }
+}
