@@ -30,7 +30,8 @@ public sealed class BodiesModule(Func<string, MeshAsset>? loadMesh = null, int s
         if (b.Count == 0 && b.Soft.Bodies.Length == 0) return [];
         // エネルギーの代表値: 運動 + 弾性 + 各物体を自分の大きさだけ持ち上げる仕事
         double scale = BodiesMonitoring.KineticEnergy(b) + b.Soft.ElasticEnergy() + BodiesMonitoring.TotalMass(b) * b.Gravity.Length * BodiesMonitoring.MinSize(b);
-        return [new EnergyBalanceInvariant(scale > 0 ? scale : 1e-12), new MomentumInvariant(), new PenetrationInvariant()];
+        return [new EnergyBalanceInvariant(scale > 0 ? scale : 1e-12), new MomentumInvariant(), new PenetrationInvariant(),
+            new ConservedEnergyInvariant(scale > 0 ? scale : 1e-12), new AngularMomentumInvariant(), new CenterOfMassInvariant()];
     }
 }
 
@@ -80,6 +81,11 @@ public sealed class BodiesState : IModuleState, IPoseState, IIntegratingState, I
     public double GravitationalConstant = 6.67430e-11, UniformGravityRadius = 6.371e6, WarningThreshold = 1e-3;
     public double[] StaticMass = [];
     public Vec3d[] StaticCom = [];
+    /// <summary>古典力学の監視の基準 (06 §5)。経過時間、角運動量・重心・重心速度の基準、保存系だけの間のエネルギーの基準。</summary>
+    public double Elapsed, ConservedRef;
+    public bool ConservedActive;
+    public Vec3d AngularRef, ComRef, ComVelRef;
+    public double ComTime;
 
     public int Count => Ids.Length;
     public IReadOnlyList<EntityId> Entities => Ids;
@@ -200,6 +206,7 @@ public sealed class BodiesState : IModuleState, IPoseState, IIntegratingState, I
             s.StaticCom[k] = sc.Position + sc.Rotation.Rotate(rm.CenterOfMass);
         }
         s.MomentumRef = BodiesMonitoring.Momentum(s);
+        BodiesMonitoring.ResetReferences(s);
         s.InitialEnergy = BodiesMonitoring.TotalEnergy(s);
         s.MomentumScale = s.Mass.Select((m, i) => m * s.Velocity[i].Length).Sum()
             + Enumerable.Range(0, s.Soft.NodeCount).Sum(i => s.Soft.InvMass[i] > 0 ? s.Soft.V[i].Length / s.Soft.InvMass[i] : 0);
@@ -256,6 +263,8 @@ public sealed class BodiesState : IModuleState, IPoseState, IIntegratingState, I
         d.Drag = Drag?.Clone();
         d.MutualGravity = MutualGravity; d.GravitationalConstant = GravitationalConstant; d.UniformGravityRadius = UniformGravityRadius;
         d.WarningThreshold = WarningThreshold; d.StaticMass = StaticMass; d.StaticCom = StaticCom;
+        d.Elapsed = Elapsed; d.ConservedRef = ConservedRef; d.ConservedActive = ConservedActive;
+        d.AngularRef = AngularRef; d.ComRef = ComRef; d.ComVelRef = ComVelRef; d.ComTime = ComTime;
         d.ExternalWork = ExternalWork; d.InitialEnergy = InitialEnergy; d.Gravity = Gravity; d.MomentumRef = MomentumRef; d.MomentumScale = MomentumScale; d.MomentumReset = MomentumReset;
     }
 
@@ -283,7 +292,9 @@ public sealed class BodiesState : IModuleState, IPoseState, IIntegratingState, I
         }
         w.Write("soft", sa);
         w.Write("drag", Drag?.ToArray() ?? []);
-        w.Write("monitor", [InitialEnergy, ExternalWork, MomentumRef.X, MomentumRef.Y, MomentumRef.Z, MomentumReset ? 1 : 0]);
+        w.Write("monitor", [InitialEnergy, ExternalWork, MomentumRef.X, MomentumRef.Y, MomentumRef.Z, MomentumReset ? 1 : 0,
+            Elapsed, ConservedRef, ConservedActive ? 1 : 0, AngularRef.X, AngularRef.Y, AngularRef.Z,
+            ComRef.X, ComRef.Y, ComRef.Z, ComVelRef.X, ComVelRef.Y, ComVelRef.Z, ComTime]);
     }
 
     public void ReadSnapshot(ISnapshotReader r)
@@ -304,6 +315,11 @@ public sealed class BodiesState : IModuleState, IPoseState, IIntegratingState, I
         Drag = da.Length > 0 ? DragState.FromArray(da) : null;
         var mo = r.ReadDoubles("monitor");
         InitialEnergy = mo[0]; ExternalWork = mo[1]; MomentumRef = new(mo[2], mo[3], mo[4]); MomentumReset = mo[5] != 0;
+        if (mo.Length >= 19)
+        {
+            Elapsed = mo[6]; ConservedRef = mo[7]; ConservedActive = mo[8] != 0; AngularRef = new(mo[9], mo[10], mo[11]);
+            ComRef = new(mo[12], mo[13], mo[14]); ComVelRef = new(mo[15], mo[16], mo[17]); ComTime = mo[18];
+        }
         if (Soft.NodeCount > 0)
         {
             var sa = r.ReadDoubles("soft");
@@ -577,7 +593,12 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
         if (dragged) b.ExternalWork += e1 - e0;
         b.Dissipated = Math.Max(b.Dissipated, b.InitialEnergy - (e1 - b.ExternalWork));
         // 運動量: 引っ張りが終わったら、その時点を新しい基準にする
+        b.Elapsed += ctx.Dt;
         if (dragged) b.MomentumReset = true;
-        else if (b.MomentumReset) { b.MomentumReset = false; b.MomentumRef = BodiesMonitoring.Momentum(b); }
+        else if (b.MomentumReset) { b.MomentumReset = false; b.MomentumRef = BodiesMonitoring.Momentum(b); BodiesMonitoring.ResetReferences(b); }
+        // 保存系だけの間のエネルギー: すべての剛体が経路 B になった時点を基準にする
+        bool allB = b.Soft.NodeCount == 0 && b.Drag is null && b.Count > 0 && b.Conservative.All(c => c);
+        if (allB && !b.ConservedActive) b.ConservedRef = e1;
+        b.ConservedActive = allB;
     }
 }

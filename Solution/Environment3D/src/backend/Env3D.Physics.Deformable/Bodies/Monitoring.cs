@@ -51,6 +51,46 @@ public static class BodiesMonitoring
         return p;
     }
 
+    /// <summary>原点まわりの角運動量 (並進 + 剛体の自転、世界系)。</summary>
+    public static Vec3d AngularMomentum(BodiesState b)
+    {
+        var l = Vec3d.Zero;
+        for (int i = 0; i < b.Count; i++)
+        {
+            l += b.Mass[i] * Vec3d.Cross(b.Position[i], b.Velocity[i]);
+            var q = b.Rotation[i]; var inv = b.InvInertia[i];
+            var wl = q.Conjugate.Rotate(b.AngularVelocity[i]);
+            l += q.Rotate(new Vec3d(inv.X > 0 ? wl.X / inv.X : 0, inv.Y > 0 ? wl.Y / inv.Y : 0, inv.Z > 0 ? wl.Z / inv.Z : 0));
+        }
+        var s = b.Soft;
+        for (int i = 0; i < s.NodeCount; i++)
+            if (s.InvMass[i] > 0) l += (1 / s.InvMass[i]) * Vec3d.Cross(s.X[i], s.V[i]);
+        return l;
+    }
+
+    /// <summary>重心と重心の速度。</summary>
+    public static (Vec3d X, Vec3d V) CenterOfMass(BodiesState b)
+    {
+        var x = Vec3d.Zero; var v = Vec3d.Zero; double m = 0;
+        for (int i = 0; i < b.Count; i++) { x += b.Mass[i] * b.Position[i]; v += b.Mass[i] * b.Velocity[i]; m += b.Mass[i]; }
+        var s = b.Soft;
+        for (int i = 0; i < s.NodeCount; i++)
+            if (s.InvMass[i] > 0) { double mi = 1 / s.InvMass[i]; x += mi * s.X[i]; v += mi * s.V[i]; m += mi; }
+        return m > 0 ? (x / m, v / m) : (Vec3d.Zero, Vec3d.Zero);
+    }
+
+    /// <summary>外力がない系か (一様重力・固定物・引っ張りがない)。運動量・角運動量・重心の監視の対象。</summary>
+    public static bool Isolated(BodiesState b) =>
+        b.Gravity == Vec3d.Zero && b.Statics.Count == 0 && b.Drag is null && !b.MomentumReset;
+
+    /// <summary>角運動量・重心の基準を今の状態で取り直す。</summary>
+    public static void ResetReferences(BodiesState b)
+    {
+        b.AngularRef = AngularMomentum(b);
+        (b.ComRef, b.ComVelRef) = CenterOfMass(b);
+        b.ComTime = b.Elapsed;
+    }
+
     public static double TotalMass(BodiesState b) =>
         b.Mass.Sum() + b.Soft.Bodies.Sum(x => x.Mass);
 
@@ -119,7 +159,7 @@ internal sealed class MomentumInvariant : IInvariant
     public bool IsApplicable(IModuleState s)
     {
         var b = (BodiesState)s;
-        return b.Gravity == Vec3d.Zero && b.Statics.Count == 0 && b.Drag is null && !b.MomentumReset;
+        return BodiesMonitoring.Isolated(b);
     }
     /// <summary>全質量 × (運動量の基準の速さ、ただし 1 mm/s 以上)。</summary>
     public double Scale(IModuleState s)
@@ -133,6 +173,57 @@ internal sealed class MomentumInvariant : IInvariant
     {
         var b = (BodiesState)s;
         return (BodiesMonitoring.Momentum(b) - b.MomentumRef).Length;
+    }
+}
+
+/// <summary>保存系 (経路 B) だけで動いている間の全エネルギー (06 §5 の classical.energy)。基準はその状態になった時点。</summary>
+internal sealed class ConservedEnergyInvariant(double scale) : IInvariant
+{
+    public string Key => "classical.energy";
+    public string DisplayName => "エネルギー (保存系)";
+    public InvariantKind Kind => InvariantKind.Constraint;
+    public bool IsApplicable(IModuleState s) => ((BodiesState)s).ConservedActive;
+    public double Scale(IModuleState s) => scale;
+    public double Evaluate(IModuleState s)
+    {
+        var b = (BodiesState)s;
+        return Math.Abs(BodiesMonitoring.TotalEnergy(b) - b.ConservedRef);
+    }
+}
+
+/// <summary>原点まわりの角運動量 (06 §5 の classical.angularMomentum)。外力がないときだけ。</summary>
+internal sealed class AngularMomentumInvariant : IInvariant
+{
+    public string Key => "classical.angularMomentum";
+    public string DisplayName => "角運動量 (物体)";
+    public InvariantKind Kind => InvariantKind.Constraint;
+    public bool IsApplicable(IModuleState s) => BodiesMonitoring.Isolated((BodiesState)s);
+    /// <summary>|L| と (全質量 × 広がり × 1 mm/s) の大きい方。</summary>
+    public double Scale(IModuleState s)
+    {
+        var b = (BodiesState)s;
+        return Math.Max(b.AngularRef.Length, BodiesMonitoring.TotalMass(b) * BodiesMonitoring.MinSize(b) * 1e-3);
+    }
+    public double Evaluate(IModuleState s)
+    {
+        var b = (BodiesState)s;
+        return (BodiesMonitoring.AngularMomentum(b) - b.AngularRef).Length;
+    }
+}
+
+/// <summary>重心が等速直線運動すること (06 §5 の classical.centerOfMass)。外力がないときだけ。</summary>
+internal sealed class CenterOfMassInvariant : IInvariant
+{
+    public string Key => "classical.centerOfMass";
+    public string DisplayName => "重心の等速運動 (物体)";
+    public InvariantKind Kind => InvariantKind.Constraint;
+    public bool IsApplicable(IModuleState s) => BodiesMonitoring.Isolated((BodiesState)s);
+    public double Scale(IModuleState s) => BodiesMonitoring.MinSize((BodiesState)s);
+    public double Evaluate(IModuleState s)
+    {
+        var b = (BodiesState)s;
+        var (x, _) = BodiesMonitoring.CenterOfMass(b);
+        return (x - (b.ComRef + (b.Elapsed - b.ComTime) * b.ComVelRef)).Length;
     }
 }
 

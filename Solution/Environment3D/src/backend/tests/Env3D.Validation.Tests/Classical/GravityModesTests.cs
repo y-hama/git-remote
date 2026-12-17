@@ -3,6 +3,7 @@ using Env3D.Core.Mathematics;
 using Env3D.Core.Scene;
 using Env3D.Physics.Deformable.Bodies;
 using Env3D.Simulation.Control;
+using Env3D.Simulation.Diagnostics;
 using Env3D.Validation.Tests.Bodies;
 
 namespace Env3D.Validation.Tests.Classical;
@@ -110,5 +111,42 @@ public sealed class GravityModesTests
             worst = Math.Max(worst, Math.Abs(BodiesMonitoring.TotalEnergy(b) - e0) / scale);
         }
         Assert.True(worst < 1e-6, $"全エネルギーの相対誤差 {worst:E2}");
+    }
+
+    /// <summary>
+    /// S06-T06: 外力のない 2 体の公転で、classical.energy (保存系)・classical.angularMomentum・classical.centerOfMass が対象になり、
+    /// 誤差が小さい。一様重力を入れると角運動量・重心は対象外になる。
+    /// </summary>
+    [Fact]
+    public void ClassicalInvariants_TwoBodyOrbit()
+    {
+        SceneDocument Scene(Vec3d g)
+        {
+            var s = new SceneDocument();
+            s.Settings.BaseDt = 1e-3;
+            s.Settings.Gravity = g;
+            s.Settings.MutualGravity = true;
+            s.Settings.GravitationalConstant = 1;
+            // 質量 1 と 0.5、距離 1.5 の円軌道 (相対速度 √(G·M/r) = 1)、重心は動く (全体に 0.2 の速度)
+            s.Entities.Add(Ball(1, new Vec3d(-0.5, 0, 0), new Vec3d(0.2, -1.0 / 3, 0), 1));
+            s.Entities.Add(Ball(2, new Vec3d(1.0, 0, 0), new Vec3d(0.2, 2.0 / 3, 0), 0.5));
+            return s;
+        }
+        var host = new SimulationHost([new BodiesModule()]);
+        var mon = new InvariantMonitor(host, new DiagnosticsHub());
+        host.Load(Scene(Vec3d.Zero));
+        using var _ = host;
+        host.StepFrames(2000);
+        InvariantTrack T(string k) => mon.Tracks.Single(x => x.Invariant.Key == k);
+        foreach (var k in new[] { "classical.energy", "classical.angularMomentum", "classical.centerOfMass" })
+        {
+            Assert.True(T(k).Applicable, $"{k} は対象のはず");
+            Assert.True(T(k).MaxError < 1e-6, $"{k} の誤差 {T(k).MaxError:E2}");
+        }
+        host.Load(Scene(new Vec3d(0, -1, 0)));
+        host.StepFrames(10);
+        Assert.False(T("classical.angularMomentum").Applicable);
+        Assert.False(T("classical.centerOfMass").Applicable);
+        Assert.True(T("classical.energy").Applicable);
     }
 }
