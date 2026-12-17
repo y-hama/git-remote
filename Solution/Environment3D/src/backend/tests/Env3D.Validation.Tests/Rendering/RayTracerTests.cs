@@ -141,13 +141,14 @@ public sealed class RayTracerTests : IDisposable
     {
         const int W = 160, H = 160;
         var scene = new SceneDocument();
+        scene.Render.Sky = "color";   // 環境光なし (影は真っ暗になる)
         scene.Entities.Add(Ent(1, "plane", Vec3d.Zero, _ => { }, new MaterialComponent { BaseColor = new Vec3d(0.8, 0.8, 0.8) }));
         var c = new Vec3d(0, 3, 0);
         scene.Entities.Add(Ent(2, "sphere", c, s => s.Radius = 0.8, new MaterialComponent { BaseColor = new Vec3d(0.8, 0.8, 0.8) }));
         var cam = CameraState.LookAt(new Vec3d(0, 12, 0.001), Vec3d.Zero, 60);
         _rt.Settings.ShowGrid = 0;
         var buf = new FrameBuffer(W, H, 0);
-        _rt.Render(new RenderRequest(cam, W, H), View(scene), buf);
+        _rt.Render(new RenderRequest(cam, W, H), new RenderView(0, 0, ScenePrimitives.Build(scene, null), 1, RenderEnvironment.Build(scene)), buf);
         var L = new Vec3d(0.4242641, 0.8485281, 0.3181981);
         var shadow = c - L * (c.Y / L.Y);
         var lit = new Vec3d(-shadow.X, 0, -shadow.Z) * 1.0 + new Vec3d(2.5, 0, 2.5);
@@ -159,6 +160,6 @@ public sealed class RayTracerTests : IDisposable
             return buf.Pixels[(y * W + x) * 4 + 1];
         }
         int gs = Gray(shadow), gl = Gray(lit);
-        Assert.True(gs < gl * 0.5, $"影 {gs} / 日向 {gl}");
+        Assert.True(gs < 5 && gl > 100, $"影 {gs} / 日向 {gl}");
     }
 }

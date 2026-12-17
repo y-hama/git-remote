@@ -5,6 +5,7 @@ import type { ComponentSchemaInfo, FieldInfo } from '../net/protocol.gen';
 import { useSceneStore, type EntityDoc } from '../store/sceneStore';
 import type { Quat, Vec3 } from '../viewport/camera';
 import { eulerToQuat, quatToEuler } from '../viewport/euler';
+import { RENDER_SCHEMA } from './sceneOps';
 
 /**
  * Inspector: 名前、Transform、コンポーネントごとの欄 (設計 03 §6)。欄はスキーマ (scene.schemas) から作る。
@@ -17,9 +18,11 @@ export function Inspector() {
   const id = selection[selection.length - 1];
   const e = scene?.entities.find((x) => x.id === id);
   if (!e) {
+    const renderSchema = schemas.find((s) => s.name === RENDER_SCHEMA);
     return (
-      <div className="panel-body muted" data-testid="panel-inspector">
-        {t('inspector.none')}
+      <div className="panel-body inspector" data-testid="panel-inspector">
+        <p className="muted">{t('inspector.none')}</p>
+        {scene && renderSchema && <RenderSection schema={renderSchema} value={(scene.render ?? {}) as Record<string, unknown>} />}
       </div>
     );
   }
@@ -38,6 +41,25 @@ export function Inspector() {
       })}
       <AddComponent e={e} schemas={schemas} />
     </div>
+  );
+}
+
+/** シーン全体の描画設定 (空・露出・格子など)。変更は 1 回の元に戻すで戻る。 */
+function RenderSection({ schema, value }: { schema: ComponentSchemaInfo; value: Record<string, unknown> }) {
+  const actions = useActions();
+  return (
+    <section className="insp-section" data-testid="render-settings">
+      <h4>{schema.displayName}</h4>
+      {schema.fields.map((f) => (
+        <FieldRow
+          key={f.key}
+          field={f}
+          scope={schema.name}
+          value={value[f.key]}
+          onCommit={(v) => actions.edit([{ op: 'setRender', value: { ...value, [f.key]: v } }], `${schema.displayName}: ${f.displayName}`)}
+        />
+      ))}
+    </section>
   );
 }
 
@@ -116,13 +138,13 @@ function ComponentSection({ e, schema, value }: { e: EntityDoc; schema: Componen
         </div>
       )}
       {schema.fields.map((f) => (
-        <FieldRow key={f.key} field={f} value={value[f.key]} onCommit={(v) => commit(f.key, v, f.displayName)} />
+        <FieldRow key={f.key} field={f} scope={schema.name} value={value[f.key]} onCommit={(v) => commit(f.key, v, f.displayName)} />
       ))}
     </section>
   );
 }
 
-function FieldRow({ field: f, value, onCommit }: { field: FieldInfo; value: unknown; onCommit: (v: unknown) => void }) {
+function FieldRow({ field: f, value, onCommit, scope = '' }: { field: FieldInfo; value: unknown; onCommit: (v: unknown) => void; scope?: string }) {
   const label = (
     <label title={f.description ?? undefined}>
       {f.displayName}
@@ -139,7 +161,7 @@ function FieldRow({ field: f, value, onCommit }: { field: FieldInfo; value: unkn
         <select aria-label={f.displayName} value={String(value ?? f.default ?? '')} onChange={(e) => onCommit(e.target.value)}>
           {(f.enumValues ?? []).map((v) => (
             <option key={v} value={v}>
-              {tOr(`shape.${v}`, v)}
+              {tOr(`enum.${scope}.${f.key}.${v}`, tOr(`shape.${v}`, v))}
             </option>
           ))}
         </select>
@@ -201,7 +223,7 @@ function UnknownSection({ e, name, value }: { e: EntityDoc; name: string; value:
 
 function AddComponent({ e, schemas }: { e: EntityDoc; schemas: ComponentSchemaInfo[] }) {
   const actions = useActions();
-  const missing = schemas.filter((s) => !(s.name in e.components));
+  const missing = schemas.filter((s) => s.name !== RENDER_SCHEMA && !(s.name in e.components));
   if (missing.length === 0) return null;
   return (
     <div className="insp-row">

@@ -77,7 +77,9 @@ public sealed class AppComposition : IAsyncDisposable
         var files = new SceneFiles(options.ScenesRoot ?? SceneFiles.FindRoot());
         var editor = new SceneEditor(host) { DisplayPath = files.Display };
         var sceneSource = new SceneRenderSource(host, msg => hub.Raise(Severity.Warning, "render", msg, host.Step), () => editor.SceneDirectory);
-        var render = new RenderLoop(new RayTracer(device.Accelerator), sceneSource.View);
+        var tracer = new RayTracer(device.Accelerator);
+        tracer.SkyError += msg => hub.Raise(Severity.Warning, "render", msg, host.Step);
+        var render = new RenderLoop(tracer, sceneSource.View);
         render.SetCamera(CameraState.LookAt(scene.Camera.Position, scene.Camera.Target, scene.Camera.FovYDeg));
         var server = new Env3DServer(host, hub, monitor, new ServerOptions { Port = options.Port, WebRoot = webRoot }, render, apx);
         server.SharedPlatform = sharedPlatform;

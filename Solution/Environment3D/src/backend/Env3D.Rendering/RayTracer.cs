@@ -16,6 +16,28 @@ public struct RtSettings
     public int MaxBounces;
 }
 
+/// <summary>カーネルに渡す光源 (カメラ相対、単精度)。Kind は LightKind。R,G,B は色 × 強さ (平行光: 放射照度、点・スポット・球: 放射強度 W/sr)。</summary>
+public struct GpuLight
+{
+    public int Kind;
+    public float Px, Py, Pz, Dx, Dy, Dz;
+    public float R, G, B;
+    public float CosInner, CosOuter, Radius, SunRadiance, CosSun;
+}
+
+/// <summary>カーネルに渡す光源・空・露出。</summary>
+public struct RtEnvData
+{
+    public ArrayView<GpuLight> Lights;
+    public int LightCount;
+    public GpuSky Sky;
+    /// <summary>環境光の立方体 (18 個、Sky.AmbientCube)。</summary>
+    public ArrayView<float> Ambient;
+    public ArrayView<float> SkyImage;
+    /// <summary>画面の値 = 放射輝度 × ExposureScale。</summary>
+    public float ExposureScale;
+}
+
 /// <summary>交差の結果 (カメラ相対の世界座標)。</summary>
 public struct RtHit
 {
@@ -44,7 +66,14 @@ public sealed class RayTracer : IRenderer
 {
     private readonly Accelerator _accel;
     private readonly GpuLbvh _lbvh;
-    private readonly Action<AcceleratorStream, Index1D, ArrayView<uint>, PreviewParams, RtSettings, RtSceneData, ArrayView<RtPending>> _kernel;
+    private readonly Action<AcceleratorStream, Index1D, ArrayView<float>, PreviewParams, RtSettings, RtSceneData, RtEnvData, ArrayView<RtPending>> _kernel;
+    private readonly Action<AcceleratorStream, Index1D, ArrayView<float>, ArrayView<uint>, PreviewParams, RtSettings, float> _display;
+    private MemoryBuffer1D<float, Stride1D.Dense>? _linear;
+    private readonly List<IDisposable> _envBuffers = [];
+    private RtEnvData _env;
+    private RenderEnvironment? _uploadedEnv;
+    private Vec3d _envCamera;
+    private (string? Path, int W, int H, float[] Rgb)? _skyImage;
     private readonly Action<AcceleratorStream, Index1D, PreviewParams, RtSceneData, ArrayView<float>, ArrayView<float>, int> _probe;
     private MemoryBuffer1D<uint, Stride1D.Dense>? _buffer;
     private MemoryBuffer1D<RtPending, Stride1D.Dense>? _pending;
@@ -64,33 +93,134 @@ public sealed class RayTracer : IRenderer
     {
         _accel = accel;
         _lbvh = new GpuLbvh(accel);
-        _kernel = accel.LoadAutoGroupedKernel<Index1D, ArrayView<uint>, PreviewParams, RtSettings, RtSceneData, ArrayView<RtPending>>(Kernel<FlatPropagator>);
+        _kernel = accel.LoadAutoGroupedKernel<Index1D, ArrayView<float>, PreviewParams, RtSettings, RtSceneData, RtEnvData, ArrayView<RtPending>>(Kernel<FlatPropagator>);
+        _display = accel.LoadAutoGroupedKernel<Index1D, ArrayView<float>, ArrayView<uint>, PreviewParams, RtSettings, float>(DisplayKernel);
         _probe = accel.LoadAutoGroupedKernel<Index1D, PreviewParams, RtSceneData, ArrayView<float>, ArrayView<float>, int>(ProbeKernel<FlatPropagator>);
     }
 
     public RenderCapabilities Capabilities => new("raytracer", SupportsDouble: false);
     public float LastRenderMs { get; private set; }
 
+    /// <summary>直前に使った環境光の立方体 (検証用)。</summary>
+    public float[] LastAmbient { get; private set; } = new float[18];
+
     public void Render(in RenderRequest req, RenderView view, FrameBuffer target)
     {
         if (target.Width != req.Width || target.Height != req.Height) throw new ArgumentException("解像度がバッファと違います");
         var sw = Stopwatch.StartNew();
         int n = req.Width * req.Height;
-        if (_buffer is null || _buffer.Length != n)
-        {
-            _buffer?.Dispose(); _pending?.Dispose();
-            _buffer = _accel.Allocate1D<uint>(n);
-            _pending = _accel.Allocate1D<RtPending>((long)n * PendingPerPixel);
-            _host = new uint[n];
-        }
-        Upload(view, req.Camera.Position);
-        var pp = PreviewRenderer.MakeParams(req);
+        var pp = TraceFrame(req, view);
+        var set = Settings;
+        if (!view.Env.Settings.ShowGrid) set.ShowGrid = 0;
         var s = _accel.DefaultStream;
-        _kernel(s, n, _buffer.View, pp, Settings, _scene, _pending!.View);
+        _display(s, n, _linear!.View, _buffer!.View, pp, set, _env.ExposureScale);
         s.Synchronize();
         _buffer.CopyToCPU(_host);
         MemoryMarshal.AsBytes(_host.AsSpan()).CopyTo(target.Pixels);
         LastRenderMs = (float)sw.Elapsed.TotalMilliseconds;
+    }
+
+    /// <summary>リニアな放射輝度 (W/(m²·sr)、RGB を画素ごとに 3 個、上の行から) を返す (検証・出力用)。</summary>
+    public float[] RenderLinear(in RenderRequest req, RenderView view)
+    {
+        TraceFrame(req, view);
+        var all = _linear!.GetAsArray1D();
+        return all[..(req.Width * req.Height * 3)];
+    }
+
+    private PreviewParams TraceFrame(in RenderRequest req, RenderView view)
+    {
+        int n = req.Width * req.Height;
+        if (_buffer is null || _buffer.Length != n)
+        {
+            _buffer?.Dispose(); _pending?.Dispose(); _linear?.Dispose();
+            _buffer = _accel.Allocate1D<uint>(n);
+            _pending = _accel.Allocate1D<RtPending>((long)n * PendingPerPixel);
+            _linear = _accel.Allocate1D<float>((long)n * 4);
+            _host = new uint[n];
+        }
+        Upload(view, req.Camera.Position);
+        UploadEnv(view.Env, req.Camera.Position);
+        var pp = PreviewRenderer.MakeParams(req);
+        var s = _accel.DefaultStream;
+        _kernel(s, n, _linear!.View, pp, Settings, _scene, _env, _pending!.View);
+        s.Synchronize();
+        return pp;
+    }
+
+    /// <summary>光源と空を転送する (環境が変わったか、カメラが動いたとき)。</summary>
+    private void UploadEnv(RenderEnvironment env, Vec3d camera)
+    {
+        if (ReferenceEquals(env, _uploadedEnv) && camera == _envCamera && _envBuffers.Count > 0) return;
+        bool skyChanged = !ReferenceEquals(env, _uploadedEnv);
+        var lights = new GpuLight[Math.Max(1, env.Lights.Count)];
+        for (int i = 0; i < env.Lights.Count; i++) lights[i] = ToGpu(env.Lights[i], camera);
+        var st = env.Settings;
+        int iw = 0, ih = 0;
+        float[] img = new float[3];
+        if (st.Sky == "image" && !string.IsNullOrEmpty(st.SkyImage))
+        {
+            string path = Path.GetFullPath(Path.Combine(env.SceneDirectory ?? Environment.CurrentDirectory, st.SkyImage));
+            if (_skyImage?.Path != path)
+            {
+                try { var (w, h, rgb) = HdrImage.Load(path); _skyImage = (path, w, h, rgb); }
+                catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or FormatException)
+                {
+                    _skyImage = (path, 0, 0, new float[3]);
+                    SkyError?.Invoke($"空の画像を読めません ({st.SkyImage}): {ex.Message}");
+                }
+            }
+            (iw, ih, img) = (_skyImage.Value.W, _skyImage.Value.H, _skyImage.Value.Rgb);
+        }
+        var sky = Sky.FromSettings(st, iw, ih);
+        float[] ambient = skyChanged || _envBuffers.Count == 0 ? Sky.AmbientCube(sky, iw > 0 ? img : null) : LastAmbient;
+        foreach (var b in _envBuffers) b.Dispose();
+        _envBuffers.Clear();
+        T Keep<T>(T b) where T : IDisposable { _envBuffers.Add(b); return b; }
+        _env = new RtEnvData
+        {
+            Lights = Keep(_accel.Allocate1D(lights)).View,
+            LightCount = env.Lights.Count,
+            Sky = sky,
+            Ambient = Keep(_accel.Allocate1D(ambient)).View,
+            SkyImage = Keep(_accel.Allocate1D(img)).View,
+            ExposureScale = (float)(1.0 / (1.2 * Math.Pow(2, st.ExposureEv))),
+        };
+        LastAmbient = ambient;
+        _uploadedEnv = env;
+        _envCamera = camera;
+    }
+
+    /// <summary>空の画像が読めないときの通知。</summary>
+    public event Action<string>? SkyError;
+
+    public static GpuLight ToGpu(RenderLight l, Vec3d camera)
+    {
+        var p = l.Position - camera;
+        var g = new GpuLight
+        {
+            Kind = (int)l.Kind,
+            Px = (float)p.X, Py = (float)p.Y, Pz = (float)p.Z,
+            Dx = (float)l.Direction.X, Dy = (float)l.Direction.Y, Dz = (float)l.Direction.Z,
+            Radius = (float)l.Radius,
+            CosInner = (float)Math.Cos(Math.Min(l.InnerAngleDeg, l.OuterAngleDeg) * Math.PI / 180),
+            CosOuter = (float)Math.Cos(l.OuterAngleDeg * Math.PI / 180),
+        };
+        double k = l.Kind switch
+        {
+            LightKind.Directional => l.Irradiance,
+            LightKind.Point or LightKind.Spot => l.Power / (4 * Math.PI),
+            _ => l.Radiance * Math.PI * l.Radius * l.Radius,   // 球の面光源を遠くから見た放射強度
+        };
+        g.R = (float)(l.Color.X * k); g.G = (float)(l.Color.Y * k); g.B = (float)(l.Color.Z * k);
+        if (l.Kind == LightKind.Directional)
+        {
+            // 太陽の円盤: 放射照度 E を角半径 θ の円盤に配った放射輝度 E / (π θ²)
+            double th = Math.Max(l.AngularRadiusDeg, 1e-3) * Math.PI / 180;
+            g.SunRadiance = (float)(1.0 / (Math.PI * th * th));
+            g.CosSun = (float)Math.Cos(th);
+        }
+        return g;
     }
 
     /// <summary>
@@ -143,10 +273,6 @@ public sealed class RayTracer : IRenderer
 
     // ================= カーネル =================
 
-    // 仮の光源 (S04-T03 で Light コンポーネントに置き換える)
-    private const float SunX = 0.4242641f, SunY = 0.8485281f, SunZ = 0.3181981f;
-    private const float Ambient = 0.25f;
-
     private static float Clamp01(float x) => x < 0 ? 0 : x > 1 ? 1 : x;
     private static float Frac(float x) => x - MathF.Floor(x);
 
@@ -154,22 +280,6 @@ public sealed class RayTracer : IRenderer
     {
         uint R = (uint)(Clamp01(r) * 255f + 0.5f), G = (uint)(Clamp01(g) * 255f + 0.5f), B = (uint)(Clamp01(b) * 255f + 0.5f);
         return R | (G << 8) | (B << 16) | (255u << 24);
-    }
-
-    /// <summary>仮の空 (地平線から天頂へのグラデーション、下半分は暗い灰色)。</summary>
-    private static void Sky(float dx, float dy, float dz, out float r, out float g, out float b)
-    {
-        float h = Clamp01(dy);
-        float sh = MathF.Sqrt(h);
-        if (dy >= 0)
-        {
-            r = 0.62f + (0.20f - 0.62f) * sh; g = 0.68f + (0.36f - 0.68f) * sh; b = 0.76f + (0.62f - 0.76f) * sh;
-        }
-        else
-        {
-            float k = Clamp01(-dy);
-            r = 0.30f - 0.12f * k; g = 0.31f - 0.12f * k; b = 0.33f - 0.12f * k;
-        }
     }
 
     /// <summary>1 つの形状と光線 (カメラ相対の o, 正規化した d) の交差。法線は世界の外向き (未正規化)。</summary>
@@ -405,7 +515,43 @@ public sealed class RayTracer : IRenderer
         return 1f - Clamp01(d / w);
     }
 
-    private static void Kernel<TProp>(Index1D index, ArrayView<uint> output, PreviewParams p, RtSettings set, RtSceneData sc, ArrayView<RtPending> pending)
+    /// <summary>空 (光線が何にも当たらなかったとき)。直接見た平行光源は太陽の円盤として足す。</summary>
+    private static void SkyRadiance(RtEnvData env, float dx, float dy, float dz, bool showSun, out float r, out float g, out float b)
+    {
+        if (env.Sky.Kind == 2) Sky.Image(env.Sky, env.SkyImage, dx, dy, dz, out r, out g, out b);
+        else Sky.Analytic(env.Sky, dx, dy, dz, out r, out g, out b);
+        if (!showSun) return;
+        for (int i = 0; i < env.LightCount; i++)
+        {
+            var l = env.Lights[i];
+            if (l.Kind != 0) continue;
+            if (-(dx * l.Dx + dy * l.Dy + dz * l.Dz) >= l.CosSun)
+            {
+                r += l.R * l.SunRadiance; g += l.G * l.SunRadiance; b += l.B * l.SunRadiance;
+            }
+        }
+    }
+
+    /// <summary>GGX の法線分布 D と Smith の遮蔽 G (Schlick 近似) の積を 4 (n·l)(n·v) で割ったもの。</summary>
+    private static float GgxSpec(float nh, float nl, float nv, float rough)
+    {
+        float a = MathF.Max(rough * rough, 0.002f);
+        float a2 = a * a;
+        float d = nh * nh * (a2 - 1f) + 1f;
+        float D = a2 / (MathF.PI * d * d);
+        float k = a * 0.5f;
+        float G = nl / (nl * (1f - k) + k) * (nv / (nv * (1f - k) + k));
+        return D * G / MathF.Max(4f * nl * nv, 1e-6f);
+    }
+
+    private static float Schlick(float f0, float c)
+    {
+        float m = 1f - Clamp01(c);
+        float m2 = m * m;
+        return f0 + (1f - f0) * m2 * m2 * m;
+    }
+
+    private static void Kernel<TProp>(Index1D index, ArrayView<float> linear, PreviewParams p, RtSettings set, RtSceneData sc, RtEnvData env, ArrayView<RtPending> pending)
         where TProp : struct, IRayPropagator<float>
     {
         var prop = default(TProp);
@@ -430,48 +576,105 @@ public sealed class RayTracer : IRenderer
             if (job.Depth == 0) primaryT = h.T;
             if (h.Prim < 0)
             {
-                Sky(h.Dx, h.Dy, h.Dz, out float kr, out float kg, out float kb);
+                SkyRadiance(env, h.Dx, h.Dy, h.Dz, true, out float kr, out float kg, out float kb);
                 r += job.Wr * kr; g += job.Wg * kg; b += job.Wb * kb;
                 continue;
             }
             var m = sc.Prims[h.Prim];
             float nx = h.Nx, ny = h.Ny, nz = h.Nz;
-            float cosd = h.Dx * nx + h.Dy * ny + h.Dz * nz;
-            bool entering = cosd < 0;
-            // 入射側を向いた法線
+            bool entering = h.Dx * nx + h.Dy * ny + h.Dz * nz < 0;
+            // 入射側を向いた法線と、視線の向き (面から目へ)
             float fx = entering ? nx : -nx, fy = entering ? ny : -ny, fz = entering ? nz : -nz;
+            float vx = -h.Dx, vy = -h.Dy, vz = -h.Dz;
+            float nv = MathF.Max(fx * vx + fy * vy + fz * vz, 1e-4f);
             float off = Offset(h.Px, h.Py, h.Pz);
             float cr = m.G.Cr, cg = m.G.Cg, cb = m.G.Cb;
             float metal = Clamp01(m.Metallic), trans = Clamp01(m.Transmission) * (1f - metal);
+            float rough = Clamp01(m.Roughness);
             float diff = (1f - metal) * (1f - trans);
+            // 鏡面の反射率 (垂直入射): 誘電体 0.04、金属は色
+            float f0r = 0.04f + (cr - 0.04f) * metal, f0g = 0.04f + (cg - 0.04f) * metal, f0b = 0.04f + (cb - 0.04f) * metal;
             // 発光
             r += job.Wr * m.Er; g += job.Wg * m.Eg; b += job.Wb * m.Eb;
-            // 拡散 (平行光 + 影、環境光)
-            if (diff > 0)
+            // 直接光 (影あり): 拡散 (反射率/π) + GGX の鏡面のハイライト
+            float ox = h.Px + fx * off, oy = h.Py + fy * off, oz = h.Pz + fz * off;
+            for (int li = 0; li < env.LightCount; li++)
             {
-                float lam = fx * SunX + fy * SunY + fz * SunZ;
-                float lit = 0;
-                if (lam > 0)
+                var l = env.Lights[li];
+                float lx, ly, lz, er, eg, eb, dist;
+                if (l.Kind == 0)
                 {
-                    var sh = Trace(prop, sc, h.Px + fx * off, h.Py + fy * off, h.Pz + fz * off, SunX, SunY, SunZ, float.PositiveInfinity);
-                    if (sh.Prim < 0) lit = lam;
+                    lx = -l.Dx; ly = -l.Dy; lz = -l.Dz; dist = float.PositiveInfinity;
+                    er = l.R; eg = l.G; eb = l.B;
                 }
-                float k = diff * (Ambient + (1f - Ambient) * lit);
-                r += job.Wr * cr * k; g += job.Wg * cg * k; b += job.Wb * cb * k;
+                else
+                {
+                    lx = l.Px - h.Px; ly = l.Py - h.Py; lz = l.Pz - h.Pz;
+                    float d2 = lx * lx + ly * ly + lz * lz;
+                    dist = MathF.Sqrt(d2);
+                    if (dist <= l.Radius) continue;
+                    lx /= dist; ly /= dist; lz /= dist;
+                    float att = 1f / d2;
+                    if (l.Kind == 2)
+                    {
+                        float c = -(lx * l.Dx + ly * l.Dy + lz * l.Dz);
+                        float t = l.CosInner > l.CosOuter ? Clamp01((c - l.CosOuter) / (l.CosInner - l.CosOuter)) : (c >= l.CosOuter ? 1f : 0f);
+                        att *= t * t * (3f - 2f * t);
+                    }
+                    er = l.R * att; eg = l.G * att; eb = l.B * att;
+                    dist -= l.Radius;
+                }
+                float nl = fx * lx + fy * ly + fz * lz;
+                if (nl <= 0 || er + eg + eb <= 0) continue;
+                var sh = Trace(prop, sc, ox, oy, oz, lx, ly, lz, dist * 0.9999f);
+                if (sh.Prim >= 0) continue;
+                float hx = lx + vx, hy = ly + vy, hz = lz + vz;
+                float hl = MathF.Sqrt(hx * hx + hy * hy + hz * hz);
+                float nh = hl > 0 ? MathF.Max(0f, (fx * hx + fy * hy + fz * hz) / hl) : 0f;
+                float vh = hl > 0 ? MathF.Max(0f, (vx * hx + vy * hy + vz * hz) / hl) : 0f;
+                float spec = GgxSpec(nh, nl, nv, rough) * (1f - trans);
+                float kd = diff / MathF.PI;
+                r += job.Wr * er * nl * (kd * cr + spec * Schlick(f0r, vh));
+                g += job.Wg * eg * nl * (kd * cg + spec * Schlick(f0g, vh));
+                b += job.Wb * eb * nl * (kd * cb + spec * Schlick(f0b, vh));
             }
-            if (job.Depth >= set.MaxBounces) continue;
-            float cosi = -(h.Dx * fx + h.Dy * fy + h.Dz * fz);
+            // 環境光 (空からの拡散。遮蔽は考えない)
+            {
+                float px2 = fx * fx, py2 = fy * fy, pz2 = fz * fz;
+                int ix = fx >= 0 ? 0 : 1, iy = fy >= 0 ? 2 : 3, iz = fz >= 0 ? 4 : 5;
+                float ar = px2 * env.Ambient[ix * 3] + py2 * env.Ambient[iy * 3] + pz2 * env.Ambient[iz * 3];
+                float ag = px2 * env.Ambient[ix * 3 + 1] + py2 * env.Ambient[iy * 3 + 1] + pz2 * env.Ambient[iz * 3 + 1];
+                float ab = px2 * env.Ambient[ix * 3 + 2] + py2 * env.Ambient[iy * 3 + 2] + pz2 * env.Ambient[iz * 3 + 2];
+                r += job.Wr * diff * cr * ar; g += job.Wg * diff * cg * ag; b += job.Wb * diff * cb * ab;
+            }
+            float cosi = nv;
             float rx = h.Dx + 2f * cosi * fx, ry = h.Dy + 2f * cosi * fy, rz = h.Dz + 2f * cosi * fz;
-            // 金属: 鏡面反射 (色付き)
-            if (metal > 0)
-                Push(pending, qb, ref count, h.Px + fx * off, h.Py + fy * off, h.Pz + fz * off, rx, ry, rz,
-                    job.Wr * metal * cr, job.Wg * metal * cg, job.Wb * metal * cb, job.Depth + 1);
+            float gloss = (1f - rough) * (1f - rough);   // 粗い面の鏡面反射は弱める (リアルタイムの近似。パストレースで正しく扱う)
+            if (job.Depth >= set.MaxBounces)
+            {
+                // これ以上追わない: 鏡面反射の分は空で近似する
+                if (metal > 0 || diff > 0)
+                {
+                    SkyRadiance(env, rx, ry, rz, false, out float kr, out float kg, out float kb);
+                    r += job.Wr * Schlick(f0r, cosi) * gloss * (1f - trans) * kr;
+                    g += job.Wg * Schlick(f0g, cosi) * gloss * (1f - trans) * kg;
+                    b += job.Wb * Schlick(f0b, cosi) * gloss * (1f - trans) * kb;
+                }
+                continue;
+            }
+            // 不透明な面の鏡面反射 (金属は色付き、誘電体は約 4%)
+            if (trans < 1f)
+            {
+                float w = gloss * (1f - trans);
+                Push(pending, qb, ref count, ox, oy, oz, rx, ry, rz,
+                    job.Wr * w * Schlick(f0r, cosi), job.Wg * w * Schlick(f0g, cosi), job.Wb * w * Schlick(f0b, cosi), job.Depth + 1);
+            }
             // 透過: フレネルで反射と屈折に分ける
             if (trans > 0)
             {
                 float eta = entering ? 1f / m.Ior : m.Ior;
                 float F = Fresnel(cosi, eta);
-                Push(pending, qb, ref count, h.Px + fx * off, h.Py + fy * off, h.Pz + fz * off, rx, ry, rz,
+                Push(pending, qb, ref count, ox, oy, oz, rx, ry, rz,
                     job.Wr * trans * F, job.Wg * trans * F, job.Wb * trans * F, job.Depth + 1);
                 if (F < 1f && Refract(h.Dx, h.Dy, h.Dz, fx, fy, fz, eta, out float tx, out float ty, out float tz))
                 {
@@ -481,7 +684,30 @@ public sealed class RayTracer : IRenderer
                 }
             }
         }
-        if (set.ShowGrid != 0) Grid(p, sx, sy, dx, dy, dz, primaryT, ref r, ref g, ref b);
+        linear[index * 3] = r; linear[index * 3 + 1] = g; linear[index * 3 + 2] = b;
+        linear[p.Width * p.Height * 3 + index] = primaryT;
+    }
+
+    /// <summary>リニア → sRGB (IEC 61966-2-1)。</summary>
+    public static float ToSrgb(float c)
+    {
+        c = Clamp01(c);
+        return c <= 0.0031308f ? 12.92f * c : 1.055f * MathF.Pow(c, 1f / 2.4f) - 0.055f;
+    }
+
+    /// <summary>露出をかけて sRGB にし、格子と座標軸を重ねる (トーンマッピングは S04-T05)。</summary>
+    private static void DisplayKernel(Index1D index, ArrayView<float> linear, ArrayView<uint> output, PreviewParams p, RtSettings set, float exposure)
+    {
+        float r = ToSrgb(linear[index * 3] * exposure), g = ToSrgb(linear[index * 3 + 1] * exposure), b = ToSrgb(linear[index * 3 + 2] * exposure);
+        if (set.ShowGrid != 0)
+        {
+            int x = index % p.Width, y = index / p.Width;
+            float sx = ((x + 0.5f) / p.Width * 2f - 1f) * p.TanHalf * p.Aspect;
+            float sy = (1f - (y + 0.5f) / p.Height * 2f) * p.TanHalf;
+            float Dx = p.Fx + sx * p.Rx + sy * p.Ux, Dy = p.Fy + sx * p.Ry + sy * p.Uy, Dz = p.Fz + sx * p.Rz + sy * p.Uz;
+            float inv = 1f / MathF.Sqrt(Dx * Dx + Dy * Dy + Dz * Dz);
+            Grid(p, sx, sy, Dx * inv, Dy * inv, Dz * inv, linear[p.Width * p.Height * 3 + index], ref r, ref g, ref b);
+        }
         output[index] = Pack(r, g, b);
     }
 
@@ -523,5 +749,7 @@ public sealed class RayTracer : IRenderer
         foreach (var b in _sceneBuffers) b.Dispose();
         _buffer?.Dispose();
         _pending?.Dispose();
+        _linear?.Dispose();
+        foreach (var b in _envBuffers) b.Dispose();
     }
 }

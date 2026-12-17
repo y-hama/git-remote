@@ -123,6 +123,7 @@ export function SceneView() {
             aspect: canvas.clientWidth / Math.max(1, canvas.clientHeight), u, v, additive,
           });
         },
+        select: (id, additive) => useSceneStore.getState().applyPick(id, additive),
         commit: (id, x, label) => actions.edit([{ op: 'setTransform', entity: id, position: x.position, rotation: x.rotation, scale: x.scale }], label),
       });
     } catch {

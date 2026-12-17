@@ -333,6 +333,7 @@ public sealed class Env3DServer : IAsyncDisposable
     {
         var schemas = Core.Scene.CommonSchemas.All.Cast<Core.Scene.IComponentSchema>()
             .Concat(_host.Modules.SelectMany(m => m.Components))
+            .Append(Core.Scene.CommonSchemas.Render)   // シーンの描画設定 (コンポーネントではない。Inspector で物体を選んでいないときに使う)
             .GroupBy(c => c.Name).Select(g => g.First())
             .Select(c => new ComponentSchemaInfo(c.Name, c.DisplayName,
                 c.Fields.Select(f => new FieldInfo(f.Key, f.DisplayName, f.Kind, f.Unit, f.Min, f.Max,

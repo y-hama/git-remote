@@ -13,10 +13,10 @@ public sealed class SceneRenderSource : IDisposable
 {
     private readonly SimulationHost _host;
     private readonly Action<string>? _onError;
-    private volatile Snapshot _current = new([], 0);
+    private volatile Snapshot _current = new([], 0, RenderEnvironment.Default);
     private long _version;
 
-    private sealed record Snapshot(IReadOnlyList<RenderPrimitive> Primitives, long Version);
+    private sealed record Snapshot(IReadOnlyList<RenderPrimitive> Primitives, long Version, RenderEnvironment Environment);
 
     private readonly Func<string?>? _sceneDirectory;
 
@@ -38,15 +38,16 @@ public sealed class SceneRenderSource : IDisposable
     /// <summary>シーンから形状を作り直す (編集の反映にも使う)。</summary>
     public void Rebuild(SceneDocument scene, string? sceneDirectory = null)
     {
-        var lib = new MeshLibrary(sceneDirectory ?? Environment.CurrentDirectory);
+        var dir = sceneDirectory ?? Environment.CurrentDirectory;
+        var lib = new MeshLibrary(dir);
         var prims = ScenePrimitives.Build(scene, lib, (id, msg) => _onError?.Invoke($"エンティティ {id} の形状を描けません: {msg}"));
-        _current = new Snapshot(prims, Interlocked.Increment(ref _version));
+        _current = new Snapshot(prims, Interlocked.Increment(ref _version), RenderEnvironment.Build(scene, dir));
     }
 
     public RenderView View()
     {
         var c = _current;
-        return new RenderView(_host.Step.Value, _host.Time, c.Primitives, c.Version);
+        return new RenderView(_host.Step.Value, _host.Time, c.Primitives, c.Version, c.Environment);
     }
 
     public void Dispose() => _host.Compiled -= OnCompiled;

@@ -41,7 +41,34 @@ public static class CommonSchemas
         new("fixed", "固定", FieldKind.Boolean, Default: false, Description: "動かない物体 (地面・壁など)"),
     ]);
 
-    public static IReadOnlyList<ComponentSchema> All { get; } = [Shape, Material, PhysicalMaterial];
+    public static readonly ComponentSchema Light = new(CommonComponents.Light, "光源",
+    [
+        new("kind", "種類", FieldKind.Enum, Default: "directional", EnumValues: ["directional", "point", "spot", "sphere"],
+            Description: "平行光源 / 点光源 / スポットライト / 球状の面光源。向きは局所の -Y (回転なしで真下)"),
+        new("color", "色", FieldKind.Color, Default: new[] { 1.0, 1.0, 1.0 }),
+        new("irradiance", "放射照度", FieldKind.Number, "W/m²", Min: 0, Default: 1000.0, Description: "平行光源 (太陽光は約 1000)"),
+        new("power", "放射束", FieldKind.Number, "W", Min: 0, Default: 1000.0, Description: "点光源・スポットライト"),
+        new("radiance", "放射輝度", FieldKind.Number, "W/(m²·sr)", Min: 0, Default: 1000.0, Description: "球状の面光源"),
+        new("radius", "半径", FieldKind.Number, "m", Min: 0, Default: 0.0, Description: "点光源・球状の面光源 (柔らかい影はパストレースで)"),
+        new("angularRadiusDeg", "見かけの角半径", FieldKind.Number, "°", Min: 0, Max: 45, Default: 0.27, Description: "平行光源 (太陽は 0.27°)"),
+        new("innerAngleDeg", "内角", FieldKind.Number, "°", Min: 0, Max: 90, Default: 20.0, Description: "スポットライト: この角度まで一様"),
+        new("outerAngleDeg", "外角", FieldKind.Number, "°", Min: 0, Max: 90, Default: 30.0, Description: "スポットライト: この角度で 0"),
+    ]);
+
+    /// <summary>シーン全体の描画設定 (Inspector で物体を選んでいないときに表示)。コンポーネントではない。</summary>
+    public static readonly ComponentSchema Render = new("Render", "描画の設定",
+    [
+        new("exposureEv", "露出", FieldKind.Number, "EV", Default: 9.0, Description: "大きいほど暗く写る。画面の値 = 放射輝度 / (1.2 × 2^EV)"),
+        new("sky", "空", FieldKind.Enum, Default: "procedural", EnumValues: ["procedural", "stars", "image", "color"],
+            Description: "青空 / 星空 / 画像 (.hdr) / 単色 (黒なら何もない空間)"),
+        new("skyColor", "空の色", FieldKind.Color, Default: new[] { 0.0, 0.0, 0.0 }, Description: "単色の空"),
+        new("skyIntensity", "空の明るさ", FieldKind.Number, Min: 0, Default: 1.0, Description: "倍率。単色の空では放射輝度 W/(m²·sr)"),
+        new("skyImage", "空の画像", FieldKind.Text, Description: "正距円筒図法の Radiance .hdr (シーンのフォルダからの相対パス)"),
+        new("showGrid", "格子と座標軸", FieldKind.Boolean, Default: true, Description: "表示の補助 (光や影には関わらない)"),
+        new("defaultLight", "確認用の光", FieldKind.Boolean, Default: true, Description: "光源が 1 つもないとき、仮の平行光で照らす"),
+    ]);
+
+    public static IReadOnlyList<ComponentSchema> All { get; } = [Shape, Material, PhysicalMaterial, Light];
 
     /// <summary>スキーマの既定値でコンポーネントの JSON を作る (Inspector の「追加」)。</summary>
     public static JsonElement DefaultValue(IComponentSchema schema)

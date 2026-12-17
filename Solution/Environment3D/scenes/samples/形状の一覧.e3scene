@@ -33,8 +33,8 @@
   },
   "render": {
     "realtimeScale": 0.5,
-    "exposure": 1,
-    "sky": "procedural"
+    "sky": "procedural",
+    "exposureEv": 9
   },
   "entities": [
     {
@@ -143,7 +143,7 @@
             0.2
           ],
           "metallic": 0,
-          "roughness": 0.5,
+          "roughness": 0.3,
           "transmission": 0,
           "ior": 1.5,
           "emission": [
@@ -533,8 +533,8 @@
             0.95,
             0.95
           ],
-          "metallic": 0,
-          "roughness": 0.5,
+          "metallic": 1,
+          "roughness": 0.05,
           "transmission": 0,
           "ior": 1.5,
           "emission": [
@@ -555,6 +555,47 @@
           "emissivity": 0.9,
           "initialTemperature": 293.15,
           "fixed": false
+        }
+      }
+    },
+    {
+      "id": 9,
+      "name": "太陽",
+      "parent": null,
+      "visible": true,
+      "transform": {
+        "position": [
+          0,
+          6,
+          0
+        ],
+        "rotation": [
+          0.166277,
+          0.0,
+          -0.218238,
+          0.961626
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "Light": {
+          "kind": "directional",
+          "color": [
+            1,
+            0.97,
+            0.92
+          ],
+          "irradiance": 1000,
+          "power": 1000,
+          "radiance": 1000,
+          "radius": 0,
+          "angularRadiusDeg": 0.27,
+          "innerAngleDeg": 20,
+          "outerAngleDeg": 30
         }
       }
     }

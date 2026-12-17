@@ -57,3 +57,43 @@ public static class ScenePrimitives
         return list;
     }
 }
+
+public enum LightKind { Directional = 0, Point = 1, Spot = 2, Sphere = 3 }
+
+/// <summary>描画用の光源 (世界座標、倍精度、物理単位)。Direction は光の進む向き (局所 -Y)。</summary>
+public sealed record RenderLight(EntityId Entity, LightKind Kind, Vec3d Position, Vec3d Direction, Vec3d Color,
+    double Irradiance, double Power, double Radiance, double Radius, double AngularRadiusDeg, double InnerAngleDeg, double OuterAngleDeg)
+{
+    /// <summary>光源が 1 つもないときの確認用の平行光 (S02〜S04-T02 の仮の光と同じ向き)。</summary>
+    public static RenderLight Fallback { get; } = new(default, LightKind.Directional, Vec3d.Zero,
+        -new Vec3d(0.42, 0.85, 0.32).Normalized(), new Vec3d(1, 1, 1), 1000, 0, 0, 0, 0.27, 0, 0);
+}
+
+/// <summary>描画の環境 (光源・空・露出)。SceneDirectory は空の画像の相対パスの基準。</summary>
+public sealed record RenderEnvironment(IReadOnlyList<RenderLight> Lights, RenderSettingsDocument Settings, string? SceneDirectory = null)
+{
+    public static RenderEnvironment Default { get; } = new([RenderLight.Fallback], new RenderSettingsDocument());
+
+    /// <summary>シーンから作る。見えない光源は除く。光源がなく DefaultLight なら確認用の光を入れる。</summary>
+    public static RenderEnvironment Build(SceneDocument scene, string? sceneDirectory = null)
+    {
+        var lights = new List<RenderLight>();
+        foreach (var e in scene.Entities)
+        {
+            var l = e.GetComponent<LightComponent>(CommonComponents.Light);
+            if (l is null || !SceneGraph.IsVisible(scene, e)) continue;
+            var w = SceneGraph.WorldTransform(scene, e);
+            var kind = l.Kind switch
+            {
+                "point" => LightKind.Point,
+                "spot" => LightKind.Spot,
+                "sphere" => LightKind.Sphere,
+                _ => LightKind.Directional,
+            };
+            lights.Add(new RenderLight(e.Id, kind, w.Position, w.Rotation.Rotate(new Vec3d(0, -1, 0)).Normalized(), l.Color,
+                l.Irradiance, l.Power, l.Radiance, l.Radius, l.AngularRadiusDeg, l.InnerAngleDeg, l.OuterAngleDeg));
+        }
+        if (lights.Count == 0 && scene.Render.DefaultLight) lights.Add(RenderLight.Fallback);
+        return new RenderEnvironment(lights, scene.Render, sceneDirectory);
+    }
+}

@@ -10,12 +10,17 @@ import {
 const AXIS_COLORS = [0xe05050, 0x50c050, 0x5080f0];
 const HOVER = 0xffd040;
 const OUTLINE = 0xff9a20;
+const LIGHT = 0xffe070;
+/** 光源の印をクリックで選べる距離 (画素)。 */
+const LIGHT_PICK_PX = 12;
 /** クリックとドラッグを分ける移動量 (画素)。 */
 const CLICK_SLOP = 4;
 
 export interface GizmoCallbacks {
   /** 何もない所のクリック → 画面座標で選ぶ。 */
   pick(u: number, v: number, additive: boolean): void;
+  /** 光源の印のクリック → その光源を選ぶ (光源は形がないので描画では選べない)。 */
+  select(id: number, additive: boolean): void;
   /** ドラッグ終了 → 局所の配置を確定する。 */
   commit(id: number, local: Xform, label: string): void;
 }
@@ -31,6 +36,8 @@ export class GizmoOverlay {
   private readonly cam3 = new THREE.PerspectiveCamera();
   private readonly outlines = new THREE.Group();
   private readonly gizmo = new THREE.Group();
+  /** 光源の印 (常に表示。大きさは画面上で一定)。 */
+  private readonly lights = new THREE.Group();
   private readonly handles: THREE.Mesh[] = [];
   private readonly raycaster = new THREE.Raycaster();
   private sceneDoc: SceneDoc | null = null;
@@ -52,7 +59,7 @@ export class GizmoOverlay {
   ) {
     this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
     this.renderer.setClearColor(0x000000, 0);
-    this.scene3.add(this.outlines, this.gizmo);
+    this.scene3.add(this.outlines, this.lights, this.gizmo);
     const on = <K extends keyof HTMLElementEventMap>(t: K, h: (e: HTMLElementEventMap[K]) => void) => {
       canvas.addEventListener(t, h as EventListener);
       this.offs.push(() => canvas.removeEventListener(t, h as EventListener));
@@ -124,7 +131,41 @@ export class GizmoOverlay {
     return worldXform(this.sceneDoc!, e);
   }
 
+  private rebuildLights() {
+    this.lights.children.forEach((c) => ((c as THREE.LineSegments).geometry as THREE.BufferGeometry).dispose());
+    this.lights.clear();
+    if (!this.sceneDoc) return;
+    for (const e of this.sceneDoc.entities) {
+      const l = e.components.Light as { kind?: string } | undefined;
+      if (!l || e.visible === false) continue;
+      const selected = this.selection.includes(e.id);
+      const line = new THREE.LineSegments(lightGeometry(l.kind ?? 'directional'),
+        new THREE.LineBasicMaterial({ color: selected ? OUTLINE : LIGHT, depthTest: false, transparent: true, opacity: 0.95 }));
+      line.userData.id = e.id;
+      line.renderOrder = 1;
+      this.lights.add(line);
+    }
+  }
+
+  /** 画面の点 (u, v) の近くにある光源の印 (最も近いもの)。 */
+  private hitLight(cam: Camera, u: number, v: number): number | null {
+    if (!this.sceneDoc) return null;
+    const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
+    let best: number | null = null;
+    let bestD = LIGHT_PICK_PX;
+    for (const line of this.lights.children) {
+      const e = this.sceneDoc.entities.find((x) => x.id === line.userData.id);
+      if (!e) continue;
+      const pp = project(cam, this.worldOf(e).position, this.aspect());
+      if (!pp) continue;
+      const d = Math.hypot((pp[0] - u) * w, (pp[1] - v) * h);
+      if (d < bestD) (bestD = d), (best = e.id);
+    }
+    return best;
+  }
+
   private rebuildOutlines() {
+    this.rebuildLights();
     this.outlines.children.forEach((c) => ((c as THREE.LineSegments).geometry as THREE.BufferGeometry).dispose());
     this.outlines.clear();
     if (!this.sceneDoc) return;
@@ -240,6 +281,15 @@ export class GizmoOverlay {
       line.scale.set(...t.scale);
     }
 
+    for (const line of this.lights.children) {
+      const e = this.sceneDoc?.entities.find((x) => x.id === line.userData.id);
+      if (!e) continue;
+      const t = this.worldOf(e);
+      line.position.copy(rel(t.position));
+      line.quaternion.set(...t.rotation);
+      line.scale.setScalar(this.gizmoSize(cam, t.position) * 0.35);
+    }
+
     const p = this.primary();
     this.gizmo.visible = !!p;
     if (p) {
@@ -339,7 +389,10 @@ export class GizmoOverlay {
       const moved = Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y);
       if (moved <= CLICK_SLOP) {
         const [u, v] = this.uv(e);
-        this.cb.pick(u, v, this.down.additive);
+        const cam = this.getCamera();
+        const light = cam ? this.hitLight(cam, u, v) : null;
+        if (light != null) this.cb.select(light, this.down.additive);
+        else this.cb.pick(u, v, this.down.additive);
       }
     }
     this.down = null;
@@ -356,6 +409,36 @@ function composeLocal(parent: Xform, e: EntityDoc): Xform {
   return composeXform(parent, { position: e.transform.position as Vec3, rotation: e.transform.rotation as [number, number, number, number], scale: e.transform.scale as Vec3 });
 }
 
+
+/** 光源の印 (局所座標、大きさ 1)。小さな星形と、光の向き (局所 -Y) の線。平行光源は平行な 3 本、スポットは円錐。 */
+function lightGeometry(kind: string): THREE.BufferGeometry {
+  const pts: number[] = [];
+  const seg = (a: number[], b: number[]) => pts.push(...a, ...b);
+  const r = 0.35;
+  for (const d of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [0.7, 0.7, 0], [0.7, -0.7, 0], [0, 0.7, 0.7], [0, 0.7, -0.7]])
+    seg([-d[0] * r, -d[1] * r, -d[2] * r], [d[0] * r, d[1] * r, d[2] * r]);
+  if (kind === 'directional') {
+    for (const x of [-0.3, 0, 0.3]) seg([x, -0.5, 0], [x, -2, 0]);
+    seg([-0.15, -1.75, 0], [0, -2, 0]); seg([0.15, -1.75, 0], [0, -2, 0]);
+  } else if (kind === 'spot') {
+    const n = 8;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2, b = ((i + 1) / n) * Math.PI * 2;
+      seg([Math.cos(a) * 0.8, -1.6, Math.sin(a) * 0.8], [Math.cos(b) * 0.8, -1.6, Math.sin(b) * 0.8]);
+      if (i % 2 === 0) seg([0, 0, 0], [Math.cos(a) * 0.8, -1.6, Math.sin(a) * 0.8]);
+    }
+  } else if (kind === 'sphere') {
+    const n = 16;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2, b = ((i + 1) / n) * Math.PI * 2;
+      seg([Math.cos(a) * 0.6, Math.sin(a) * 0.6, 0], [Math.cos(b) * 0.6, Math.sin(b) * 0.6, 0]);
+      seg([Math.cos(a) * 0.6, 0, Math.sin(a) * 0.6], [Math.cos(b) * 0.6, 0, Math.sin(b) * 0.6]);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  return g;
+}
 
 /** 形状の輪郭 (局所座標、拡大前)。 */
 function outlineGeometry(e: EntityDoc): THREE.BufferGeometry | null {

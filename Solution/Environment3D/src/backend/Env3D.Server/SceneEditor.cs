@@ -220,6 +220,8 @@ public sealed class SceneEditor
             case "reparent": return new ReparentEdit(id, op.Parent is { } pp ? new EntityId(pp) : null, op.KeepWorld);
             case "rename": return new RenameEdit(id, op.Name ?? "");
             case "setVisible": return new SetVisibleEdit(id, op.Visible ?? true);
+            case "setRender":
+                return new SetRenderSettingsEdit(op.Value?.Deserialize<RenderSettingsDocument>(SceneSerializer.Options) ?? throw new ArgumentException("value がありません"));
             default: throw new ArgumentException($"未対応の編集操作: {op.Op}");
         }
     }

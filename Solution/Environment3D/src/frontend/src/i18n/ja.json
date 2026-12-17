@@ -125,5 +125,17 @@
   "file.saveAsTitle": "名前を付けて保存",
   "file.saveAsHint": "scenes フォルダの中に保存します (フォルダ名/ファイル名 も可)",
   "file.fileName": "ファイル名",
-  "common.cancel": "キャンセル"
+  "common.cancel": "キャンセル",
+  "enum.light.directional": "平行光源",
+  "enum.light.point": "点光源",
+  "enum.light.spot": "スポットライト",
+  "enum.light.sphere": "球状の面光源",
+  "enum.Light.kind.directional": "平行光源",
+  "enum.Light.kind.point": "点光源",
+  "enum.Light.kind.spot": "スポットライト",
+  "enum.Light.kind.sphere": "球状の面光源",
+  "enum.Render.sky.procedural": "青空",
+  "enum.Render.sky.stars": "星空",
+  "enum.Render.sky.image": "画像 (.hdr)",
+  "enum.Render.sky.color": "単色"
 }

@@ -3,6 +3,10 @@ import type { ComponentSchemaInfo } from '../net/protocol.gen';
 import { useSceneStore } from '../store/sceneStore';
 
 export const SHAPE_KINDS = ['sphere', 'box', 'cylinder', 'capsule', 'plane'] as const;
+export const LIGHT_KINDS = ['directional', 'point', 'spot', 'sphere'] as const;
+
+/** コンポーネントではないスキーマ (シーンの描画設定)。 */
+export const RENDER_SCHEMA = 'Render';
 
 /** スキーマの既定値 (なければ空)。 */
 export function defaultOf(schemas: ComponentSchemaInfo[], name: string): Record<string, unknown> {
@@ -18,6 +22,15 @@ export function createShape(actions: Actions, kind: string, name: string, parent
     PhysicalMaterial: { ...defaultOf(schemas, 'PhysicalMaterial'), fixed: kind === 'plane' },
   };
   actions.edit([{ op: 'add', parent, value: { name, components } }], `作成: ${name}`);
+}
+
+/** 光源を作る。平行光源以外は少し上 (高さ 3m) に置く。向きは局所 -Y (回転なしで真下)。 */
+export function createLight(actions: Actions, kind: string, name: string, parent: number | null = null) {
+  const { schemas } = useSceneStore.getState();
+  const components: Record<string, unknown> = { Light: { ...defaultOf(schemas, 'Light'), kind } };
+  const transform = { position: [0, 3, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1] };
+  if (kind === 'sphere') (components.Light as Record<string, unknown>).radius = 0.2;
+  actions.edit([{ op: 'add', parent, value: { name, transform, components } }], `作成: ${name}`);
 }
 
 /** 選択中のものと、その祖先が選択されていないものだけ (子孫ごと扱う操作で重複させない)。 */

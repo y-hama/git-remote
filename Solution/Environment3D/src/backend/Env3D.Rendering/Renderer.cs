@@ -83,8 +83,9 @@ public sealed record RenderCapabilities(string Name, bool SupportsDouble);
 /// <summary>
 /// 描画用の公開状態 (設計 01 §3.3)。Primitives は SceneVersion が同じなら同じ内容 (描画器はこれで GPU への転送を省く)。
 /// </summary>
-public sealed record RenderView(long Step, double Time, IReadOnlyList<RenderPrimitive> Primitives, long SceneVersion)
+public sealed record RenderView(long Step, double Time, IReadOnlyList<RenderPrimitive> Primitives, long SceneVersion, RenderEnvironment? Environment = null)
 {
+    public RenderEnvironment Env => Environment ?? RenderEnvironment.Default;
     public RenderView(long step, double time) : this(step, time, [], 0) { }
     public static readonly RenderView Empty = new(0, 0);
 }

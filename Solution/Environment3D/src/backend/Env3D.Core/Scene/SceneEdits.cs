@@ -123,6 +123,27 @@ public sealed class SetComponentEdit(EntityId id, string name, JsonElement? valu
     }
 }
 
+/// <summary>描画の設定 (空・露出・格子など) を丸ごと置き換える。</summary>
+public sealed class SetRenderSettingsEdit(RenderSettingsDocument value) : SceneEdit
+{
+    private RenderSettingsDocument? _old;
+    public RenderSettingsDocument Value { get; } = value;
+    public override string Label => "描画の設定";
+
+    public override void Apply(SceneDocument scene)
+    {
+        if (!double.IsFinite(Value.ExposureEv) || !double.IsFinite(Value.SkyIntensity) || Value.SkyIntensity < 0)
+            throw new SceneEditException("描画の設定の値が正しくありません");
+        _old = scene.Render;
+        scene.Render = Clone(Value);
+    }
+
+    public override void Revert(SceneDocument scene) => scene.Render = _old ?? new RenderSettingsDocument();
+
+    private static RenderSettingsDocument Clone(RenderSettingsDocument r) => JsonSerializer.Deserialize<RenderSettingsDocument>(
+        JsonSerializer.Serialize(r, SceneSerializer.Options), SceneSerializer.Options)!;
+}
+
 /// <summary>親を変える (null で最上位)。KeepWorld なら世界での配置を保つよう局所の配置を直す。</summary>
 public sealed class ReparentEdit(EntityId id, EntityId? parent, bool keepWorld = true) : SceneEdit
 {
