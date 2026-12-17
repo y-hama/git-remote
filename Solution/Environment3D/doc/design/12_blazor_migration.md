@@ -1,135 +1,169 @@
 # S12 フロントの Blazor 化 (T00: 要件・設計の改訂案)
 
 - 状態: **提案 (未承認)**。承認されるまで、要件 (`requirements.md`) と他の設計書は変更しない
-- 版: 0.1 (2026-12-17)
-- 前提: S08 を別セッションが進行中。React 版は S08 の間も維持し、並行して Blazor 版を作る (§7)
+- 版: 0.2 (2026-12-17)。v0.1 は「React の画面を 1 対 1 で Blazor WebAssembly に移植する」案だった。ユーザーの指示 (現状に囚われず、最初から Blazor を選んでいた前提で作り直してよい) を受けて、**Blazor を前提にした再設計**に改めた
+- 前提: S08 を別セッションが進行中。React 版は切替まで維持し、並行して新しいフロントを作る (§8)
 
 ---
 
-## 1. 目的と受け入れの基準
-- フロントエンドを **React (TypeScript) から Blazor WebAssembly (C# / Razor) へ置き換える**。
-- **操作感・見た目・機能は完全に現状維持**する (ユーザー指示)。
-- 受け入れの基準 (V12-1): 既存の Playwright E2E (`frontend/tests/e2e`、20 ファイル) を**無改造で**すべて通す。そのため、画面の DOM の契約 (§4) を維持する。
+## 1. 目的と方針
+- フロントエンドを React (TypeScript) から **Blazor (C# / Razor)** に置き換える。
+- 「Blazor を最初から選んでいたら、こう作る」形に設計し直す。画面の**機能とシナリオ**は維持するが、内部の構造と、DOM・見た目の細部は現状と同じである必要はない。
+- 画面の機能の同等性は、既存の Playwright E2E (20 ファイル) を**シナリオの一覧**として使って確かめる (§7)。
+- 物理・描画・GPU のバックエンドは作り直さない。変更するのは、UI とバックエンドの接ぎ目 (通信層) だけ。
 
-## 2. 変更しないもの
-- バックエンド (物理、描画、GPU、シミュレーション制御) と、要件の「通信は WebSocket、画像は共有メモリ」。
-- `Env3D.App.Windows` (WinForms + WebView2 のシェル)、共有メモリの経路 (`WebView2SharedBuffers`)。
-- 要件 §2 の「描画はバックエンド、フロントは画像を表示」。
+## 2. 設計の要点 (v0.1 からの変更)
+最初から Blazor なら、UI とバックエンドは**同じ .NET プロセスの中**にあるので、JSON のメッセージ越しにやり取りする理由がなくなる。そこで次の構成にする。
+
+```
+ ┌ WinForms + WebView2 (現状のまま。http://127.0.0.1:ポート/ を表示) ┐   ┌ ブラウザ (Linux・テスト) ┐
+ └──────────────────────────┬──────────────────────────┘   └─────────────┬────────────┘
+                            │ HTTP / SignalR (操作の画面更新)                  │
+                 ┌──────────▼───────────────────────────────────────────────▼──────────┐
+                 │ Kestrel (127.0.0.1)                                                 │
+                 │  ・Blazor Server: Env3D.UI (Razor クラスライブラリ) の画面             │
+                 │  ・/ws/frames: 画像の転送路 (WebSocket。共有メモリの ready/done もここ) │
+                 │  ・(切替までの間) /ws: 現行の JSON プロトコル (React 版が使う)          │
+                 └──────────┬──────────────────────────────────────────────────────────┘
+                            │ 直接呼び出し (JSON を通さない)
+                 ┌──────────▼───────────────┐
+                 │ Env3D.App (アプリ層)        │  型付きの操作 (再生・編集・保存・出力…)とイベント
+                 └──────────┬───────────────┘
+                 SimulationHost / SceneEditor / RenderLoop / 診断 (既存)
+```
+
+| 項目 | v0.1 (WASM に移植) | **v0.2 (Blazor ファースト)** |
+|---|---|---|
+| 実行場所 | ブラウザ内の WebAssembly | **Blazor Server** (UI はバックエンドと同じプロセスで動く) |
+| UI とバックエンドの通信 | JSON の WebSocket (C# 型を共有) | **直接呼び出し** (`IEnv3DApp` とイベント)。JSON を通さない |
+| 大きなシーンの更新 | WASM での JSON 解釈が遅い恐れ | シーンの不変スナップショットを参照するだけで、解釈も転送も不要 |
+| 起動・配布 | WASM のダウンロードと起動 | 追加なし。実行速度も通常の .NET (JIT) |
+| JS | 画像・ドッキング・グラフ・ギズモ(未定) | 画像 (ImageLayer)、入力の取りまとめ、(必要なら) グラフ。**ギズモ・オーバーレイは C# で描く** |
+| TypeScript 型の生成 | 廃止 | 廃止 |
+| Windows のシェル | 変更なし | 変更なし (配信する中身が変わるだけ) |
+
+### Blazor Server を選ぶ理由と代償
+- 理由: プロセスが同じなので、(1) UI からバックエンドを型付きで直接呼べる、(2) 大きなシーンを JSON で往復しない、(3) WASM の起動・サイズ・AOT の問題が無い、(4) 本番 (WebView2 → Kestrel) とテスト (ブラウザ → Kestrel) が同じ構成になる。
+- 代償: UI のイベントは SignalR (localhost の WebSocket) で往復する。ポインタ移動は**フレームに 1 回まとめて**送る小さな JS (入力の取りまとめ) で処理する。画像自体の遅延には、すでにバックエンドでの描画がある (カメラ操作は元々バックエンドの描画を待つ) ので、体感への影響は小さい見込み。**T01 で実測して確認する**。
+- 不採用: Blazor Hybrid (BlazorWebView)。現状のシェル (WebView2 → Kestrel) で足りるうえ、Windows 専用なので Linux でテストできない。
 
 ## 3. 決定してほしい事項
 
-| ID | 内容 | 推奨 | 理由 |
-|---|---|---|---|
-| D1 | 方式 | **Blazor WebAssembly (スタンドアロン)** を既存 Kestrel から配信 | 既存の配信方式 (`--www`) のまま差し替えられる。ブラウザ単体でも動き、Linux で E2E できる |
-| D2 | 画像の経路 | **JS のまま**(WebSocket のバイナリ受信、共有メモリ受信、WebGL2 転送)。C# にはヘッダ情報だけ渡す | 画像は大きく、WASM 経由のコピーを避けて 60fps を守る (NFR-03, NFR-07) |
-| D3 | ドッキング | **dockview-core (JS) を継続**。中身のパネルを Razor にする | Blazor に同等の部品がない。レイアウトの保存・復元 (`toJSON/fromJSON`) と操作感を保つ |
-| D4 | ギズモとオーバーレイ (three.js) | **T01 のスパイクで決める** (three.js を JS として残す / C# で投影して SVG か Canvas 2D で描く) | 実測と規模を見て判断する |
-| D5 | サーバとプロトコル | 並行運用の間は**追加のみ**。移行完了後に TypeScript 型の生成 (`Env3D.Protocol.TsGen`) を廃止し、Blazor が `Env3D.Protocol` を直接参照する | 型の二重管理を無くす |
-| D6 | テスト | Playwright は継続 (E2E は無改造)。Vitest の単体テスト 8 ファイルは xUnit へ移植。bUnit は任意 | §6 |
-| D7 | 進め方 | React 版を残して並行で作り、全 E2E が通ってから切り替える (T08) | 常に動く状態を保つ |
-| D8 | 時期 | T00 (本書) と T01 (スパイク) は今すぐ。T02 以降は S08 の UI タスクが落ち着いてから | 動く的への移植を避ける |
+| ID | 内容 | 推奨 |
+|---|---|---|
+| D1 | 方式 | **Blazor Server**。既存の Kestrel で配信し、WinForms + WebView2 のシェルは変えない |
+| D2 | UI とバックエンドの接ぎ目 | 新しい**アプリ層 `Env3D.App`** (型付きの `IEnv3DApp` とイベント) を作り、`Env3DServer.cs` の処理 (約940行の文字列 `switch`) をそこへ移す。JSON の `/ws` は、切替まで**アプリ層への薄い変換**として残す (React 版を動かし続けるため) |
+| D3 | 画像の経路 | **現状の仕組みを維持**。専用の WebSocket `/ws/frames` (バイナリと共有メモリの ready/done) と WebGL2 の転送 (`ImageLayer`、約130行) は、TypeScript から素の JS (ES モジュール) に移す。Blazor の回線とは独立させ、60fps を守る (NFR-03, NFR-07) |
+| D4 | ドッキングとレイアウト | T01 で比較して決める。候補: (a) dockview-core (JS) を継続し Razor のパネルを載せる、(b) Razor でパネル・タブ・分割線を自作 (ドラッグでの組み替えは機能として維持するか判断)。推奨は、成立するなら (a) |
+| D5 | オーバーレイ (ギズモ・選択枠・グリッド補助線) | **three.js を廃止**し、C# で投影して SVG (または Canvas 2D) に描く。投影・ギズモの計算は `Env3D.Core` の数学型を使い、サーバのピック計算と**同じライブラリ**に寄せる。負荷が高ければ Canvas 2D に切り替える |
+| D6 | UI 部品 | ダイアログ・メニュー・入力欄に Razor 部品ライブラリを使うか、自作するかを T01 で比較する (ライセンスが MIT 等であること、依存の小ささを条件にする) |
+| D7 | テスト | ロジックは xUnit、部品は bUnit (バックエンドは偽の `IEnv3DApp`)、画面は Playwright。§7 |
+| D8 | 並行運用 | React 版を切替 (T10) まで残す。サーバ側の変更は互換を保つ (§8) |
+| D9 | 時期 | T00 (本書)、T01 (スパイク)、T02 (アプリ層) は今すぐ。UI の本格的な移植 (T03 以降) は、S08 の UI タスクが落ち着いてから |
 
-## 4. 画面の契約 (E2E が頼っているもの) — 維持する
-- `data-testid`: 40 個 (例: `connection`、`frame-seq`、`frame-size`、`frame-center` + `data-rgb`、`image-layer`、`overlay-layer` + `data-x-handle`、`selection` + `data-ids`、`scene-view`)。
-- アクセシブルな名前: `getByRole` の名前 (再生、一時停止ほか)、`getByLabel` のラベル、テキスト (日本語)。
-- 接続: 同一オリジンの `ws://{host}/ws`、メッセージの形 (`{ v, type, id, payload }`)。E2E の補助 (`side.ts`) が直接この形を使う。
-- 追加: S08 以降の UI 変更は、`doc/process/ui-changes.md` に記録され、移植時にこの契約へ反映する。
+## 4. 要件・設計の変更案 (承認後に適用)
 
-## 5. 要件・設計の変更案 (承認後に適用)
-
-### 5.1 要件 (`requirements.md`) → v2.2
+### 4.1 要件 (`requirements.md`) → v2.2
 | 箇所 | 現在 | 変更案 |
 |---|---|---|
-| §2 フロントエンド | Web 技術 (TypeScript + React) を WebView2 で表示 | Web 技術 (Blazor WebAssembly = C# / Razor。画像表示・ドッキング・グラフのみ JavaScript) を WebView2 で表示 |
-| §6.1 フロント UI | Vitest (部品単体)、Playwright + Chromium (画面操作) | xUnit (ロジック単体。必要なら bUnit で部品)、Playwright + Chromium (画面操作) |
-| §8 変更履歴 | — | 「2.2 \| 日付 \| フロントを React から Blazor WebAssembly へ変更 (操作感は維持)」を追記 |
-| FR-13 (日本語 UI)、通信、NFR-01/03/07 | — | 変更なし (内容は維持される) |
+| §2 フロントエンド | Web 技術 (TypeScript + React) を WebView2 で表示 | Web 技術 (**Blazor Server = C# / Razor**。画像表示と入力の取りまとめのみ JavaScript) を WebView2 で表示 |
+| §2 通信 | 同一 PC 内で、操作・状態は WebSocket、画像は共有メモリ。画像の転送路は WebSocket と差し替えられる設計 | 同一 PC 内で、**画面の更新・操作は Blazor Server の回線 (SignalR/WebSocket)、アプリ層の呼び出しは同一プロセスの直接呼び出し**。画像は共有メモリ、または専用 WebSocket (差し替え可能) |
+| §6.1 フロント UI | Vitest (部品単体)、Playwright + Chromium (画面操作) | xUnit (ロジック)、bUnit (部品)、Playwright + Chromium (画面操作) |
+| §6.1 通信 | WebSocket で結合テスト (画像も WebSocket 経由) | アプリ層の結合テスト (ソケットなし)、画像転送路は WebSocket で結合テスト |
+| §8 変更履歴 | — | 2.2 を追記 |
+| FR-13、NFR-01/03/07 | — | 変更なし |
 
-### 5.2 設計書
+要件の「操作・状態は WebSocket」を変えるので、**ユーザーの了承が必要** (運用ルール §4)。
+
+### 4.2 設計書
 | 文書 | 変更案 |
 |---|---|
-| `00_overview.md` §4 | フォルダ構成の `frontend/` を `web/` に置き換える (`Env3D.Web`、`Env3D.Web.Logic`、`tests/e2e`)。`Env3D.Protocol` の説明から「TypeScript 型もここから生成」を削除 |
-| `00_overview.md` §5 | 下表のとおり |
-| `01_foundation.md` §9.1 | TS 型の生成 (`TsGen`) の記述を削除し、「Blazor が `Env3D.Protocol` を直接参照」へ。接続先の説明から Vite を削除 |
-| `01_foundation.md` §10, §11 | 単体 (フロント) を xUnit へ。`build.bat` / `test.bat` / `publish.bat` の `npm` 手順を `dotnet publish` へ |
-| `02_viewport.md` §3.2, §3.3 | フロントの構成を Razor + 状態サービスへ。画像の表示は JS のまま (内容は同じ) |
-| `licenses.md` | 削除: React、react-dom、zustand、Vite、@vitejs/plugin-react、Vitest、jsdom、@testing-library/react (three.js は D4 次第)。追加: Blazor (.NET に含まれる) |
-| `feasibility.md` (§70 付近)、`notes_for_user.md` (2-5)、`design/traceability.md` (§2 の行) | フロントの記述を更新 |
-| `process/board.md` | S12 の工程とタスクを追加 (§8) |
+| `00_overview.md` §3 | 構成図を §2 の図に差し替え。「ブラウザ単体でも動く」の根拠を、Blazor Server 版に書き換える |
+| `00_overview.md` §4 | `frontend/` を `Env3D.UI` (Razor クラスライブラリ)、`Env3D.App` (アプリ層)、`Env3D.Host.Web` (配信) に置き換える。`Env3D.Protocol` から TypeScript 型の生成を削除 |
+| `00_overview.md` §5 | 技術選定: フロント=Blazor Server、ドッキング=D4、状態管理=C# の状態サービス、オーバーレイ=C# + SVG、グラフ=T01 で決定 (uPlot 継続の可能性)、テスト=xUnit + bUnit + Playwright |
+| `01_foundation.md` §9 | 通信を書き換える。アプリ層とイベントを正本とし、JSON の WebSocket は互換用 (切替後は削除またはテスト用)。TS 型生成を削除。フレーム転送路 (§9.3) は維持 |
+| `01_foundation.md` §10, §11 | テスト基盤と、`build` / `test` / `publish` から `npm` を除く |
+| `02_viewport.md` §3 | フロントの構成を Razor + 状態サービスへ。画像の表示 (§3.3) は JS のまま |
+| `licenses.md` | 削除: React、react-dom、zustand、Vite、@vitejs/plugin-react、Vitest、jsdom、@testing-library/react、three.js。追加: bUnit (MIT)。D4・D6 の結果で dockview・UI 部品を更新 |
+| `feasibility.md`、`notes_for_user.md`、`design/traceability.md`、`process/board.md` | フロントに関する記述を更新 |
 
-`00_overview.md` §5 の技術選定の変更:
-| 項目 | 現在 | 変更案 |
+## 5. アプリ層 (`Env3D.App`) の概要
+- 役割: UI から見たバックエンドの窓口。操作 (メソッド) と通知 (イベント) を型で定義する。
+- 操作の分類: シミュレーション制御 (再生・停止・ステップ・時間倍率)、シーン編集 (追加・変更・削除・元に戻す・やり直し)、ピックとドラッグ、カメラ・解像度、ファイル (開く・保存・一覧)、スナップショット・CSV・精密再計算、エクスポート・連番出力、表示量の切替。
+- 通知: 状態 (`sim.status` 相当、約10Hz)、診断イベント・系列 (約2Hz)、近似の一覧、シーンの変更 (不変スナップショット + 版)、各種の進捗。
+- スレッド: 通知はバックエンドのスレッドで発生する。画面は `InvokeAsync` で UI スレッドに戻し、必要な頻度に間引いて再描画する。
+- 既存の処理 (`Env3DServer.cs`、`SceneEditor`、`SimulationHost`) は、**動作を変えずに**アプリ層へ移す (リファクタリング)。既存のサーバ側テスト (WebSocket 結合テストなど) が回帰の守りになる。
+
+## 6. 画面の構成 (Razor)
+- シェル (ドッキング領域) とパネル: Scene、Hierarchy、Inspector、Console、グラフ、近似。ツールバーとダイアログ (ファイル、エクスポート、シーケンス、シミュレーション設定、精密再計算)。
+- 状態は C# の状態サービス (イベントで通知) に持ち、パネルは購読して描く。パネルから直接バックエンドを呼ばず、`IEnv3DApp` の窓口を差し替え可能にする (bUnit で偽物に差し替える)。
+- 日本語の文言は、現状の `ja.json` と同じキーを Razor から参照する形に移す (FR-13)。
+- オーバーレイは、カメラ・ギズモの計算 (C#) の結果を SVG として描く。ポインタ入力は小さな JS が取りまとめ、フレームに 1 回だけ C# を呼ぶ。
+
+## 7. テストの方針
+| 種類 | 内容 | 実行環境 |
 |---|---|---|
-| フロント | TypeScript + React + Vite | **Blazor WebAssembly (C# / Razor)**。JS は画像・ドッキング・グラフの 3 か所に限る |
-| ドッキング UI | dockview | dockview-core (継続。Razor のパネルを載せる) |
-| 状態管理 | zustand | C# の状態サービス (イベント通知) |
-| 3D オーバーレイ | three.js | T01 で決定 (D4) |
-| グラフ | uPlot | uPlot (継続。JS 呼び出し) |
-| フロントのテスト | Vitest、Playwright | xUnit (ロジック)、Playwright (画面) |
+| ロジック単体 (xUnit) | カメラ、ギズモ、フレームヘッダ、解像度、質量、レイアウトの保存形式など。Vitest 8 ファイル分のケースを移植 (`Env3D.UI.Tests`) | Linux / Windows |
+| 部品 (bUnit) | 偽の `IEnv3DApp` に対するパネル・ダイアログの描画と操作 | Linux / Windows |
+| アプリ層の結合 | 実物のバックエンド + アプリ層 (ソケットなし)。現行の結合テストの多くをこちらへ | Linux / Windows |
+| 画像転送路の結合 | `/ws/frames` と共有メモリ (現行テストを維持) | Linux / Windows |
+| 画面操作 (Playwright) | ヘッドレスホスト (Blazor Server) + Chromium。現行の 20 ファイルを**シナリオ一覧として**流用する。`data-testid` とラベルは可能な限り維持し、書き換えは最小にする | Linux / Windows |
+| 実機 | WebView2 での表示、共有メモリ 60fps、起動、ギズモの応答 | Windows |
 
-## 6. テストの方針
-| 種類 | 現在 | 移行後 |
-|---|---|---|
-| ロジック単体 | Vitest 8 ファイル (camera、gizmo、frame、resolution、mass、layout、export、shared) | xUnit に移植 (`Env3D.Web.Logic.Tests`)。ロジックは平らな net10.0 ライブラリに置き、Linux で実行する。`Env3D.Core` の `Vec3d`、`Quatd`、`Mat4d` を使う |
-| 画面操作 | Playwright 20 ファイル | **無改造**。起動コマンドだけ `vite build` → `dotnet publish` に変える |
-| 部品 | @testing-library/react | 任意 (bUnit)。E2E で足りない部分だけ追加する |
-| 型の整合 | `gen-protocol.sh --check` | 不要 (C# の型を直接参照するため、コンパイルで保証される) |
+## 8. 並行運用と Git 運用 (S08 進行中)
+- 新規は `src/ui/` (Env3D.UI、Env3D.Host.Web など) に置く。React 版 (`src/frontend/`) と JSON の `/ws` は、切替まで動く状態を保つ。
+- **サーバ側は互換を保つ**: アプリ層への移行は、既存のメッセージの形と挙動を変えない。S08 のセッションが追加するメッセージ・UI は、アプリ層と Razor にあとから反映する (S08 には、変更ログ `doc/process/ui-changes.md` の追記と、プロトコルの追加のみを依頼済み)。
+- 作業ブランチは `claude/confident-volta-ix024a`。dazzling-cori (S08) の最新は取り込むだけで、push しない。最終統合は切替 (T10) のときにユーザーと相談する。
+- `Env3DServer.cs` は S08 と衝突しやすい。**T02 (アプリ層への移行) は、S08 のサーバ側の変更が落ち着いた時点を選び、短い期間で取り込む**。
+- ボードは S12 を末尾の別セクションに置く。`scripts/finish-task.sh` はコミット署名が固定されているため S12 では使わない。
 
-## 7. 並行運用と Git 運用 (S08 進行中)
-- 作業ブランチ: `claude/confident-volta-ix024a` (私の指定ブランチ)。S08 は `claude/dazzling-cori-ebrtvy` で進行中。
-- 私は dazzling-cori の最新を**取り込むだけ**で、push しない。最終的な統合は、切替 (T08) のときにユーザーと相談して行う。
-- S08 のセッションには次を依頼済み:
-  1. 画面に関わる変更を `doc/process/ui-changes.md` に追記する。
-  2. サーバとプロトコルは追加のみにする (既存の型名・形を変えない、`Env3DServer.cs` を大きく整理しない)。
-- ボードは S12 を末尾の別セクションに置き、S08 の行には触れない。
-- `scripts/finish-task.sh` はコミットの署名にセッション URL を固定で書いているため、S12 では使わない (使うなら先に直す)。
-
-## 8. 作業計画
-
-新規は `src/web/` に置き、React 版 (`src/frontend/`) は T08 まで残す。
-
+## 9. 作業計画
 | ID | タスク | 完了条件 | 確認 |
 |---|---|---|---|
 | S12-T00 | 要件・設計の改訂案 (本書) | ユーザーの了承 | 要 (承認) |
-| S12-T01 | スパイク: 最小の Blazor アプリを `--www` で配信し、WebSocket 接続、JS 経由の画像表示、dockview への Razor パネルの載せ方、WASM での大きなシーンの `scene.state` 解釈時間、Playwright での実行を確認。D4 を決め、go/no-go と規模を報告 | `basic.spec` と `frames.spec` が新フロントで通る。計測値を報告 | 報告 |
-| S12-T01b | サーバの下ごしらえ (追加のみ): Blazor の配信、型付きメッセージ登録表、WASM 参照の可否、依存境界のテスト、共有ライブラリの切り出し | 既存のサーバ側テストが全て通る | — |
-| S12-T02 | 骨組み: 接続、状態サービス、i18n、画像の JS 橋、ドッキングの殻 | `layout`、`toolbar`、`settings` | — |
-| S12-T03 | 単純なパネル: ツールバー、Console、近似、階層 | `objects` ほか | — |
-| S12-T04 | Inspector と SimDialogs | `inspector`、`lights`、`charge`、`quantity`、`recompute` | — |
-| S12-T05 | Scene ビュー: カメラ、解像度、ポインタ入力 | `camera`、`resolution` | — |
-| S12-T06 | ギズモとピック | `gizmo` | — |
-| S12-T07 | ファイル・エクスポート・シーケンスのダイアログ、グラフ | `files`、`export`、`sequence` | — |
-| S12-T08 | 切替と掃除: React 関連、TsGen、`protocol.gen.ts`、不要なスクリプトを削除し、文書を更新 | `scripts/test.sh` 全通し | — |
-| S12-T09 | 実機確認 (Windows) | V12-3〜V12-6 | 要 |
-| (条件付き) | シーン差分配信、サーバのインプロセス経路 (テスト用) | T01 の計測で必要と判断した場合のみ | — |
+| S12-T01 | スパイク: ① Linux に dotnet SDK を導入し、Blazor Server の最小アプリを Kestrel から配信して Playwright で操作できるか ② 画像の経路 (`/ws/frames` + 素の JS の ImageLayer) ③ ポインタ入力の取りまとめと、SVG オーバーレイのドラッグ応答 ④ ドッキング (D4) と UI 部品 (D6) の比較 ⑤ 実機用の小さな確認手順 (WebView2 + 共有メモリ + Blazor) を用意 | 計測値と推奨を報告。D4・D5・D6 を確定 | 報告 + 要 (⑤) |
+| S12-T02 | アプリ層 `Env3D.App`: `Env3DServer` の処理を型付きの窓口とイベントへ移す (動作は変えない)。JSON の `/ws` は薄い変換に | 既存のサーバ側テストがすべて通る | — |
+| S12-T03 | UI 基盤: `Env3D.UI` と `Env3D.Host.Web`、状態サービス、i18n、テーマ、ドッキングの殻、画像の JS 橋 | `basic`、`frames`、`layout` のシナリオ | — |
+| S12-T04 | 単純なパネル: ツールバー、Console、近似、Hierarchy | `toolbar`、`settings`、`objects` | — |
+| S12-T05 | Inspector とシミュレーション設定のダイアログ | `inspector`、`lights`、`charge`、`quantity`、`recompute` | — |
+| S12-T06 | Scene ビュー: カメラ、解像度、ポインタ入力 | `camera`、`resolution` | — |
+| S12-T07 | ギズモとピック (SVG オーバーレイ) | `gizmo` | — |
+| S12-T08 | ファイル・エクスポート・シーケンスのダイアログ、グラフ | `files`、`export`、`sequence` | — |
+| S12-T09 | S08 以降の UI 変更の反映 (`ui-changes.md` の消化) | 全シナリオが通る | — |
+| S12-T10 | 切替と掃除: React、Vite、TsGen、`protocol.gen.ts`、JSON の `/ws` のうち UI 用の部分を削除。スクリプトと文書を更新 | `scripts/test.sh` 全通し | — |
+| S12-T11 | 実機確認 (Windows) | V12-3〜V12-6 | 要 |
 
-Vitest の移植は、各タスクで対応するロジックと一緒に行う。
+各タスクで、対応する Vitest のケースを xUnit/bUnit に移植し、対応する E2E のシナリオを通す。
 
-## 9. 検証項目
+## 10. 検証項目
 | ID | 内容 | 基準 | 環境 |
 |---|---|---|---|
-| V12-1 | 既存 E2E の通過 | 20 ファイルすべて、無改造で通る | Linux |
-| V12-2 | 単体テストの移植 | Vitest の 8 ファイル分のケースが xUnit に移り、すべて通る | Linux |
-| V12-3 | 共有メモリでの 60fps 表示 | 現状 (B6) と同等以上 | Windows |
-| V12-4 | 起動から「接続済み」表示まで | 目標値は T01 の実測で決める [推奨: 現状 + 3 秒以内] | Windows |
-| V12-5 | ギズモのドラッグ中の応答 | 体感・フレームの落ち込みが現状と同等 (「積み木 1000 個」で確認) | Windows |
-| V12-6 | 配布物 (`publish.bat`) | フォルダコピーで動く。サイズの増加を報告 | Windows |
-| V12-7 | 残骸の排除 | React、Vite、TsGen への参照が残らない | Linux |
+| V12-1 | 画面シナリオの網羅 | 現行の E2E 20 ファイルのシナリオがすべて新フロントで通る | Linux |
+| V12-2 | 単体テストの移植 | Vitest の 8 ファイル分のケースが xUnit/bUnit に移り、すべて通る | Linux |
+| V12-3 | 共有メモリでの 60fps 表示 | 現状 (B6) と同等以上。遅延も同等 | Windows |
+| V12-4 | 起動から「接続済み」表示まで | 現状と同等 [推奨: 現状 + 1 秒以内] | Windows |
+| V12-5 | ギズモ・カメラ操作の応答 | 現状と同等の体感。「積み木 1000 個」でフレーム落ちがない | Windows |
+| V12-6 | 配布物 (`publish.bat`) | フォルダコピーで動く。サイズの増減を報告 | Windows |
+| V12-7 | 残骸の排除 | React、Vite、TsGen、three.js への参照が残らない | Linux |
+| V12-8 | アプリ層の回帰 | 移行前後で、既存のサーバ側テストの結果が変わらない | Linux |
 
-## 10. リスク
+## 11. リスク
 | リスク | 影響 | 対策 |
 |---|---|---|
-| dockview に Razor パネルを載せられない | ドッキングを自作する必要があり、全体が重くなる | T01 で最初に確認し、不成立なら再相談 |
-| WASM の JSON 解釈が遅い (大きなシーン) | 操作感が落ちる | T01 で計測し、必要なら差分配信を入れる |
-| WASM の起動・実行 (AOT なし) | 起動が遅い、重い処理が遅い | 計測。必要なら AOT を検討 (追加ワークロードが要る) |
-| S08 の UI 変更に追従できない | 移植が遅れる | `ui-changes.md` で追従。T02 以降は S08 の UI タスクが落ち着いてから |
-| 開発環境 (Linux) に dotnet SDK が必要 | テストが実行できない | T01 の最初に導入できるか確認 (未検証) |
+| Blazor Server でのポインタ操作が重い (ギズモのドラッグ、カメラ) | 操作感が落ちる | 入力は JS でフレームに 1 回へ集約。T01 で実測し、必要ならオーバーレイを Canvas 2D にするか、ドラッグ中の計算を JS 側で先行させる |
+| SVG のオーバーレイが重い (大量の補助線) | フレーム落ち | 要素数を抑え、必要なら Canvas 2D に切り替える (D5) |
+| ドッキングの再現 (D4) | 機能の削減、または作り込みが重い | T01 で先に比較し、ドラッグでの組み替えを維持するか判断してもらう |
+| `Env3DServer` の移行 (940 行) が S08 と衝突 | 取り込みの手戻り | S08 の区切りで短期間に行い、動作を変えないリファクタリングに限る。既存テストで守る |
+| Blazor の回線が切れると画面が止まる | 一時的な操作不能 | localhost のため稀。再接続の画面を日本語で用意する |
+| 共有メモリ + WebView2 + Blazor Server の組み合わせ | 画像が出ない | 画像の経路は Blazor の回線と独立 (D3)。T01 の実機用の確認手順で早めに確かめる |
+| 開発環境 (Linux) に dotnet SDK が必要 | テストが実行できない | T01 の最初に導入できるか確認する (未検証) |
 
-## 11. 未決事項
-- D1〜D8 のユーザーの了承。
-- D4 は T01 の結果で決定。
+## 12. 未決事項
+- D1〜D9 のユーザーの了承。要件の「通信」の変更 (§4.1) も含む。
+- D4 (ドッキング)、D5 (オーバーレイの描画方法)、D6 (UI 部品) は T01 の結果で確定する。
 
-## 12. 変更履歴
+## 13. 変更履歴
 | 版 | 日付 | 内容 |
 |---|---|---|
-| 0.1 | 2026-12-17 | 初版 (提案) |
+| 0.1 | 2026-12-17 | 初版 (React を Blazor WebAssembly へ 1 対 1 で移植する案) |
+| 0.2 | 2026-12-17 | ユーザー指示 (最初から Blazor を選んでいた前提で作り直してよい) を受け、Blazor Server + アプリ層 (直接呼び出し) を前提にした再設計に変更。three.js を廃止 (C# + SVG)。画像の経路は専用 WebSocket を維持 |
