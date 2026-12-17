@@ -1,0 +1,286 @@
+using Env3D.Core.Mathematics;
+using Env3D.Geometry.Bvh;
+using ILGPU;
+
+namespace Env3D.Rendering;
+
+// 単精度の GPU 側の共通コード (交差・空・材質)。scripts/gen-double.py がこのファイルから倍精度版 (*.Double.g.cs) を作る。
+// 単精度のままにする行には "keep-float" と書く。
+
+/// <summary>カーネルに渡す光源 (カメラ相対、単精度)。Kind は LightKind。R,G,B は色 × 強さ (平行光: 放射照度、点・スポット・球: 放射強度 W/sr)。</summary>
+public struct GpuLight
+{
+    public int Kind;
+    public float Px, Py, Pz, Dx, Dy, Dz;
+    public float R, G, B;
+    public float CosInner, CosOuter, Radius, SunRadiance, CosSun;
+}
+
+
+/// <summary>カーネルに渡す光源・空・露出。</summary>
+public struct RtEnvData
+{
+    public ArrayView<GpuLight> Lights;
+    public int LightCount;
+    public GpuSky Sky;
+    /// <summary>環境光の立方体 (18 個、SkyK.AmbientCube)。</summary>
+    public ArrayView<float> Ambient;
+    public ArrayView<float> SkyImage;
+    /// <summary>画面の値 = 放射輝度 × ExposureScale。</summary>
+    public float ExposureScale;
+}
+
+
+/// <summary>交差の結果 (カメラ相対の世界座標)。</summary>
+public struct RtHit
+{
+    public float T;
+    public int Prim;
+    /// <summary>形状の外向きの法線 (正規化済み)。</summary>
+    public float Nx, Ny, Nz;
+    /// <summary>当たった点と、当たった時点の光線の向き。</summary>
+    public float Px, Py, Pz, Dx, Dy, Dz;
+}
+
+
+/// <summary>レイトレーサの GPU 側の共通の関数 (単精度)。リアルタイム・パストレース・検証から使う。</summary>
+public static partial class RtDev
+{
+    public static float Clamp01(float x) => x < 0 ? 0 : x > 1 ? 1 : x;
+
+    public static GpuLight ToGpu(RenderLight l, Vec3d camera)
+    {
+        var p = l.Position - camera;
+        var g = new GpuLight
+        {
+            Kind = (int)l.Kind,
+            Px = (float)p.X, Py = (float)p.Y, Pz = (float)p.Z,
+            Dx = (float)l.Direction.X, Dy = (float)l.Direction.Y, Dz = (float)l.Direction.Z,
+            Radius = (float)l.Radius,
+            CosInner = (float)Math.Cos(Math.Min(l.InnerAngleDeg, l.OuterAngleDeg) * Math.PI / 180),
+            CosOuter = (float)Math.Cos(l.OuterAngleDeg * Math.PI / 180),
+        };
+        double k = l.Kind switch
+        {
+            LightKind.Directional => l.Irradiance,
+            LightKind.Point or LightKind.Spot => l.Power / (4 * Math.PI),
+            _ => l.Radiance * Math.PI * l.Radius * l.Radius,   // 球の面光源を遠くから見た放射強度
+        };
+        g.R = (float)(l.Color.X * k); g.G = (float)(l.Color.Y * k); g.B = (float)(l.Color.Z * k);
+        if (l.Kind == LightKind.Directional)
+        {
+            // 太陽の円盤: 放射照度 E を角半径 θ の円盤に配った放射輝度 E / (π θ²)
+            double th = Math.Max(l.AngularRadiusDeg, 1e-3) * Math.PI / 180;
+            g.SunRadiance = (float)(1.0 / (Math.PI * th * th));
+            g.CosSun = (float)Math.Cos(th);
+        }
+        return g;
+    }
+
+    /// <summary>1 つの形状と光線 (カメラ相対の o, 正規化した d) の交差。法線は世界の外向き (未正規化)。</summary>
+    public static PrimHit HitPrim(in RtPrim rp, RtSceneData sc, float ox0, float oy0, float oz0, float dx, float dy, float dz, float tMax)
+    {
+        var q = rp.G;
+        float rx = ox0 - q.Cx, ry = oy0 - q.Cy, rz = oz0 - q.Cz;
+        float ox = (q.M00 * rx + q.M01 * ry + q.M02 * rz) * q.Isx;
+        float oy = (q.M10 * rx + q.M11 * ry + q.M12 * rz) * q.Isy;
+        float oz = (q.M20 * rx + q.M21 * ry + q.M22 * rz) * q.Isz;
+        float ldx = (q.M00 * dx + q.M01 * dy + q.M02 * dz) * q.Isx;
+        float ldy = (q.M10 * dx + q.M11 * dy + q.M12 * dz) * q.Isy;
+        float ldz = (q.M20 * dx + q.M21 * dy + q.M22 * dz) * q.Isz;
+        PrimHit hh;
+        if (q.Kind == 0) hh = PreviewShapes.Sphere(ox, oy, oz, ldx, ldy, ldz, q.Radius);
+        else if (q.Kind == 1) hh = PreviewShapes.Box(ox, oy, oz, ldx, ldy, ldz, q.Hx, q.Hy, q.Hz);
+        else if (q.Kind == 2) hh = PreviewShapes.Cylinder(ox, oy, oz, ldx, ldy, ldz, q.Radius, q.HalfHeight, false);
+        else if (q.Kind == 3) hh = PreviewShapes.Cylinder(ox, oy, oz, ldx, ldy, ldz, q.Radius, q.HalfHeight, true);
+        else if (q.Kind == 4) hh = PreviewShapes.Plane(oy, ldy);
+        else hh = HitMesh(rp.BlasRoot, sc, ox, oy, oz, ldx, ldy, ldz, tMax);
+        if (hh.T >= tMax) return PrimHit.Miss;
+        // 法線を世界へ: R (n / s)、R の列 = M の行
+        float vx = hh.Nx * q.Isx, vy = hh.Ny * q.Isy, vz = hh.Nz * q.Isz;
+        return new PrimHit
+        {
+            T = hh.T,
+            Nx = q.M00 * vx + q.M10 * vy + q.M20 * vz,
+            Ny = q.M01 * vx + q.M11 * vy + q.M21 * vz,
+            Nz = q.M02 * vx + q.M12 * vy + q.M22 * vz,
+        };
+    }
+
+    public static bool SlabF(float minX, float minY, float minZ, float maxX, float maxY, float maxZ,
+        float ox, float oy, float oz, float ix, float iy, float iz, float tMax)
+    {
+        float t0 = 0, t1 = tMax;
+        float a = (minX - ox) * ix, b = (maxX - ox) * ix;
+        t0 = MathF.Max(t0, MathF.Min(a, b)); t1 = MathF.Min(t1, MathF.Max(a, b));
+        a = (minY - oy) * iy; b = (maxY - oy) * iy;
+        t0 = MathF.Max(t0, MathF.Min(a, b)); t1 = MathF.Min(t1, MathF.Max(a, b));
+        a = (minZ - oz) * iz; b = (maxZ - oz) * iz;
+        t0 = MathF.Max(t0, MathF.Min(a, b)); t1 = MathF.Min(t1, MathF.Max(a, b));
+        return t0 <= t1;
+    }
+
+    public static PrimHit HitMesh(int root, RtSceneData sc, float ox, float oy, float oz, float dx, float dy, float dz, float tMax)
+    {
+        var best = PrimHit.Miss;
+        best.T = tMax;
+        float ix = 1f / dx, iy = 1f / dy, iz = 1f / dz;
+        var stack = LocalMemory.Allocate1D<int>(64);
+        int sp = 0;
+        stack[sp++] = root;
+        while (sp > 0)
+        {
+            var nd = sc.Blas[stack[--sp]];
+            if (!SlabF(nd.MinX, nd.MinY, nd.MinZ, nd.MaxX, nd.MaxY, nd.MaxZ, ox, oy, oz, ix, iy, iz, best.T)) continue;
+            if (nd.Count > 0)
+            {
+                for (int k = 0; k < nd.Count; k++)
+                {
+                    int b0 = (nd.First + k) * 9;
+                    var th = PreviewShapes.Triangle(ox, oy, oz, dx, dy, dz,
+                        sc.Tris[b0], sc.Tris[b0 + 1], sc.Tris[b0 + 2], sc.Tris[b0 + 3], sc.Tris[b0 + 4], sc.Tris[b0 + 5], sc.Tris[b0 + 6], sc.Tris[b0 + 7], sc.Tris[b0 + 8]);
+                    if (th.T < best.T) best = th;
+                }
+                continue;
+            }
+            if (sp < 63) { stack[sp++] = nd.Left; stack[sp++] = nd.Right; }
+        }
+        return best.T < tMax ? best : PrimHit.Miss;
+    }
+
+    /// <summary>直線の 1 区間 (0 &lt; t &lt; tMax) で最も近い形状。同じ t なら番号の小さい方 (決定的)。</summary>
+    public static RtHit ClosestInSegment(RtSceneData sc, float ox, float oy, float oz, float dx, float dy, float dz, float tMax)
+    {
+        var hit = new RtHit { T = tMax, Prim = -1 };
+        for (int k = 0; k < sc.PlaneCount; k++)
+        {
+            int pi = sc.Planes[k];
+            var h = HitPrim(sc.Prims[pi], sc, ox, oy, oz, dx, dy, dz, hit.T * 1.0000001f + 1e-30f);
+            Take(ref hit, h, pi);
+        }
+        if (sc.TlasCount > 0)
+        {
+            float ix = 1f / dx, iy = 1f / dy, iz = 1f / dz;
+            var stack = LocalMemory.Allocate1D<int>(64);
+            int sp = 0;
+            stack[sp++] = 0;
+            int n = sc.TlasCount;
+            while (sp > 0)
+            {
+                int node = stack[--sp];
+                var nd = sc.Tlas[node];
+                if (!SlabF(nd.MinX, nd.MinY, nd.MinZ, nd.MaxX, nd.MaxY, nd.MaxZ, ox, oy, oz, ix, iy, iz, hit.T)) continue;
+                if (node >= n - 1)
+                {
+                    int pi = sc.TlasItems[node - (n - 1)];
+                    var h = HitPrim(sc.Prims[pi], sc, ox, oy, oz, dx, dy, dz, hit.T * 1.0000001f + 1e-30f);
+                    Take(ref hit, h, pi);
+                    continue;
+                }
+                if (sp < 63) { stack[sp++] = nd.Left; stack[sp++] = nd.Right; }
+            }
+        }
+        if (hit.Prim >= 0)
+        {
+            float l = MathF.Sqrt(hit.Nx * hit.Nx + hit.Ny * hit.Ny + hit.Nz * hit.Nz);
+            if (l > 0) { hit.Nx /= l; hit.Ny /= l; hit.Nz /= l; }
+            hit.Px = ox + hit.T * dx; hit.Py = oy + hit.T * dy; hit.Pz = oz + hit.T * dz;
+            hit.Dx = dx; hit.Dy = dy; hit.Dz = dz;
+        }
+        return hit;
+    }
+
+    public static void Take(ref RtHit hit, PrimHit h, int pi)
+    {
+        if (h.T < hit.T || (h.T == hit.T && hit.Prim >= 0 && pi < hit.Prim))
+        {
+            hit.T = h.T; hit.Prim = pi; hit.Nx = h.Nx; hit.Ny = h.Ny; hit.Nz = h.Nz;
+        }
+    }
+
+    /// <summary>光線を伝搬器の区間ごとに追い、最初に当たった形状を返す。T は全区間の合計の長さ。</summary>
+    public static RtHit Trace<TProp>(TProp prop, RtSceneData sc, float ox, float oy, float oz, float dx, float dy, float dz, float tMax)
+        where TProp : struct, IRayPropagator<float>
+    {
+        var ray = new RayState<float> { Ox = ox, Oy = oy, Oz = oz, Dx = dx, Dy = dy, Dz = dz, EnergyRatio = 1f };
+        float traveled = 0;
+        var miss = new RtHit { T = float.PositiveInfinity, Prim = -1, Dx = dx, Dy = dy, Dz = dz };
+        for (int guard = 0; guard < 4096; guard++)
+        {
+            if (!prop.NextSegment(ref ray, out var seg)) return miss;
+            float limit = MathF.Min(seg.Length, tMax - traveled);
+            var h = ClosestInSegment(sc, seg.Ox, seg.Oy, seg.Oz, seg.Dx, seg.Dy, seg.Dz, limit);
+            if (h.Prim >= 0) { h.T += traveled; return h; }
+            traveled += seg.Length;
+            prop.EndSegment(ref ray, seg);
+            miss.Dx = ray.Dx; miss.Dy = ray.Dy; miss.Dz = ray.Dz;
+            if (traveled >= tMax) return miss;
+        }
+        return miss;
+    }
+
+    /// <summary>自分自身に当たらないよう、面から少し離す量 (カメラからの距離に比例)。</summary>
+    public static float Offset(float px, float py, float pz) =>
+        1e-4f * (1f + MathF.Max(MathF.Abs(px), MathF.Max(MathF.Abs(py), MathF.Abs(pz))));
+
+    /// <summary>屈折 (スネルの法則)。全反射なら false。n は入射側を向いた法線、eta = n1/n2。</summary>
+    public static bool Refract(float dx, float dy, float dz, float nx, float ny, float nz, float eta, out float tx, out float ty, out float tz)
+    {
+        float cosi = -(dx * nx + dy * ny + dz * nz);
+        float k = 1f - eta * eta * (1f - cosi * cosi);
+        if (k < 0) { tx = ty = tz = 0; return false; }
+        float a = eta * cosi - MathF.Sqrt(k);
+        tx = eta * dx + a * nx; ty = eta * dy + a * ny; tz = eta * dz + a * nz;
+        float l = MathF.Sqrt(tx * tx + ty * ty + tz * tz);
+        tx /= l; ty /= l; tz /= l;
+        return true;
+    }
+
+    /// <summary>フレネル反射率 (誘電体、偏光なしの厳密式)。</summary>
+    public static float Fresnel(float cosi, float eta)
+    {
+        float sin2t = eta * eta * (1f - cosi * cosi);
+        if (sin2t >= 1f) return 1f;
+        float cost = MathF.Sqrt(1f - sin2t);
+        float rs = (eta * cosi - cost) / (eta * cosi + cost);
+        float rp = (cosi - eta * cost) / (cosi + eta * cost);
+        return 0.5f * (rs * rs + rp * rp);
+    }
+
+    /// <summary>空 (光線が何にも当たらなかったとき)。直接見た平行光源は太陽の円盤として足す。</summary>
+    public static void SkyRadiance(RtEnvData env, float dx, float dy, float dz, bool showSun, out float r, out float g, out float b)
+    {
+        if (env.Sky.Kind == 2) SkyK.Image(env.Sky, env.SkyImage, dx, dy, dz, out r, out g, out b);
+        else SkyK.Analytic(env.Sky, dx, dy, dz, out r, out g, out b);
+        if (!showSun) return;
+        for (int i = 0; i < env.LightCount; i++)
+        {
+            var l = env.Lights[i];
+            if (l.Kind != 0) continue;
+            if (-(dx * l.Dx + dy * l.Dy + dz * l.Dz) >= l.CosSun)
+            {
+                r += l.R * l.SunRadiance; g += l.G * l.SunRadiance; b += l.B * l.SunRadiance;
+            }
+        }
+    }
+
+    /// <summary>GGX の法線分布 D と Smith の遮蔽 G (Schlick 近似) の積を 4 (n·l)(n·v) で割ったもの。</summary>
+    public static float GgxSpec(float nh, float nl, float nv, float rough)
+    {
+        float a = MathF.Max(rough * rough, 0.002f);
+        float a2 = a * a;
+        float d = nh * nh * (a2 - 1f) + 1f;
+        float D = a2 / (MathF.PI * d * d);
+        float k = a * 0.5f;
+        float G = nl / (nl * (1f - k) + k) * (nv / (nv * (1f - k) + k));
+        return D * G / MathF.Max(4f * nl * nv, 1e-6f);
+    }
+
+    public static float Schlick(float f0, float c)
+    {
+        float m = 1f - Clamp01(c);
+        float m2 = m * m;
+        return f0 + (1f - f0) * m2 * m2 * m;
+    }
+
+}

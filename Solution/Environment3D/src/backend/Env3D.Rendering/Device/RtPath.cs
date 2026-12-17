@@ -1,6 +1,32 @@
+using Env3D.Core.Mathematics;
 using ILGPU;
 
 namespace Env3D.Rendering;
+
+/// <summary>パストレースのカメラ (カメラ中心座標、向きと画角)。単精度・倍精度の両方を作る。</summary>
+public struct RtCamera
+{
+    public float Rx, Ry, Rz, Ux, Uy, Uz, Fx, Fy, Fz;
+    public float TanHalf, Aspect;
+    public int Width, Height;
+    /// <summary>画面の一部 (タイル) だけを描くときの左上の位置と全体の大きさ。タイルでなければ 0 と Width/Height。</summary>
+    public int OffsetX, OffsetY, FullWidth, FullHeight;
+
+    public static RtCamera From(in RenderRequest req)
+    {
+        var c = req.Camera;
+        Vec3d r = c.Right, u = c.Up, f = c.Forward;
+        return new RtCamera
+        {
+            Rx = (float)r.X, Ry = (float)r.Y, Rz = (float)r.Z,
+            Ux = (float)u.X, Uy = (float)u.Y, Uz = (float)u.Z,
+            Fx = (float)f.X, Fy = (float)f.Y, Fz = (float)f.Z,
+            TanHalf = (float)Math.Tan(c.FovYDeg * Math.PI / 360.0),
+            Aspect = (float)((double)req.Width / req.Height),
+            Width = req.Width, Height = req.Height, FullWidth = req.Width, FullHeight = req.Height,
+        };
+    }
+}
 
 /// <summary>
 /// パストレース (設計 04 §1 の「静止時」)。間接光・柔らかい影・粗い面の反射を、画素ごとの標本を足し合わせて求める。
@@ -9,10 +35,10 @@ namespace Env3D.Rendering;
 /// 鏡のような面 (粗さ 0.01 未満) とガラスは鏡面の向きだけを追い、その先で見えた太陽の円盤を数える (二重に数えない)。
 /// 近似の扱い: ガラスの粗さは無視する (滑らかな屈折)。GGX は単散乱 (粗い面で数 % 暗くなる)。
 /// </summary>
-public sealed partial class RayTracer
+public static partial class RtDev
 {
     /// <summary>1 次元の乱数 [0, 1)。(画素, 標本, 次元) から決まる。</summary>
-    private static float Rnd(uint pixel, uint sample, uint dim)
+    public static float Rnd(uint pixel, uint sample, uint dim)
     {
         uint x = pixel * 0x9E3779B1u ^ (sample + 0x7F4A7C15u) * 0x85EBCA77u ^ (dim + 1u) * 0xC2B2AE3Du;
         x ^= x >> 16; x *= 0x7feb352dU; x ^= x >> 15; x *= 0x846ca68bU; x ^= x >> 16;
@@ -20,7 +46,7 @@ public sealed partial class RayTracer
     }
 
     /// <summary>法線 n の周りの正規直交基底 (Duff ほか 2017)。</summary>
-    private static void Basis(float nx, float ny, float nz, out float tx, out float ty, out float tz, out float bx, out float by, out float bz)
+    public static void Basis(float nx, float ny, float nz, out float tx, out float ty, out float tz, out float bx, out float by, out float bz)
     {
         float sign = nz >= 0 ? 1f : -1f;
         float a = -1f / (sign + nz);
@@ -30,14 +56,14 @@ public sealed partial class RayTracer
     }
 
     /// <summary>Smith の遮蔽 G1 (GGX)。c は法線との余弦。</summary>
-    private static float SmithG1(float c, float a)
+    public static float SmithG1(float c, float a)
     {
         float c2 = c * c;
         return 2f * c / (c + MathF.Sqrt(a * a + (1f - a * a) * c2));
     }
 
     /// <summary>可視法線分布 (VNDF) から微小面の法線を選ぶ (Heitz 2018)。v は局所座標 (z が法線)。</summary>
-    private static void SampleVndf(float vx, float vy, float vz, float a, float u1, float u2, out float hx, out float hy, out float hz)
+    public static void SampleVndf(float vx, float vy, float vz, float a, float u1, float u2, out float hx, out float hy, out float hz)
     {
         float Vx = a * vx, Vy = a * vy, Vz = vz;
         float l = MathF.Sqrt(Vx * Vx + Vy * Vy + Vz * Vz);
@@ -62,7 +88,7 @@ public sealed partial class RayTracer
     /// <summary>
     /// 光源を 1 つずつ標本化した直接光 (影あり)。BRDF は 拡散 (1-Fv)·色/π + GGX の鏡面。戻り値は放射輝度への寄与。
     /// </summary>
-    private static void DirectLight<TProp>(TProp prop, RtSceneData sc, RtEnvData env, uint pix, uint smp, uint dimBase,
+    public static void DirectLight<TProp>(TProp prop, RtSceneData sc, RtEnvData env, uint pix, uint smp, uint dimBase,
         float px, float py, float pz, float ox, float oy, float oz, float fx, float fy, float fz, float vx, float vy, float vz,
         float kdR, float kdG, float kdB, float f0r, float f0g, float f0b, float rough, out float r, out float g, out float b)
         where TProp : struct, IRayPropagator<float>
@@ -127,16 +153,16 @@ public sealed partial class RayTracer
         }
     }
 
-    private static void PathKernel<TProp>(Index1D index, ArrayView<float> accum, PreviewParams p, RtSettings set, RtSceneData sc, RtEnvData env, int sample)
+    public static void PathKernel<TProp>(Index1D index, ArrayView<float> accum, RtCamera p, RtSettings set, RtSceneData sc, RtEnvData env, int sample)
         where TProp : struct, IRayPropagator<float>
     {
         var prop = default(TProp);
-        uint pix = (uint)(int)index, smp = (uint)sample;
-        int x = index % p.Width, y = index / p.Width;
+        int x = index % p.Width + p.OffsetX, y = index / p.Width + p.OffsetY;
+        uint pix = (uint)(y * p.FullWidth + x), smp = (uint)sample;
         // 画素内の位置をずらして縁を滑らかにする
         float jx = Rnd(pix, smp, 0), jy = Rnd(pix, smp, 1);
-        float sx = ((x + jx) / p.Width * 2f - 1f) * p.TanHalf * p.Aspect;
-        float sy = (1f - (y + jy) / p.Height * 2f) * p.TanHalf;
+        float sx = ((x + jx) / p.FullWidth * 2f - 1f) * p.TanHalf * p.Aspect;
+        float sy = (1f - (y + jy) / p.FullHeight * 2f) * p.TanHalf;
         float dx = p.Fx + sx * p.Rx + sy * p.Ux, dy = p.Fy + sx * p.Ry + sy * p.Uy, dz = p.Fz + sx * p.Rz + sy * p.Uz;
         float inv = 1f / MathF.Sqrt(dx * dx + dy * dy + dz * dz);
         dx *= inv; dy *= inv; dz *= inv;

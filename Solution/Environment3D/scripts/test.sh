@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 filter="Cost!=Long"; [ "${1:-}" = "all" ] && filter=""
+python3 scripts/gen-double.py --check
 dotnet test src/backend/Environment3D.sln -c Release -nologo ${filter:+--filter "$filter"}
 scripts/gen-protocol.sh --check
 (cd src/frontend && npx tsc -b && npx vitest run)
