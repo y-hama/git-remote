@@ -35,10 +35,44 @@ public sealed class SceneSettings
     public string IntegrationRoute { get; set; } = "auto";
     /// <summary>質量のある物体どうしが万有引力で引き合うか (設計 06 §1.1)。質量のある固定物は動かない重力源になる。</summary>
     public bool MutualGravity { get; set; }
-    /// <summary>万有引力定数 (m³/(kg·s²))。</summary>
-    public double GravitationalConstant { get; set; } = 6.67430e-11;
+    /// <summary>このシーンの物理定数 (既定は CODATA 2018)。画面の「シーンの設定」から変えられる。</summary>
+    public PhysicalConstantsDocument Constants { get; set; } = new();
+    /// <summary>万有引力定数 (m³/(kg·s²))。Constants.G の別名。</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double GravitationalConstant { get => Constants.G; set => Constants.G = value; }
+    /// <summary>旧形式のファイル (settings.gravitationalConstant) を読むためだけの欄。書き出さない。</summary>
+    [System.Text.Json.Serialization.JsonInclude, System.Text.Json.Serialization.JsonPropertyName("gravitationalConstant"),
+     System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    private double? LegacyGravitationalConstant { get => null; set { if (value is { } g) Constants.G = g; } }
     /// <summary>一様重力 (Gravity) を生んでいる天体の半径 (m)。一様重力の近似の適用範囲の見積もりに使う。既定は地球。</summary>
     public double UniformGravityRadius { get; set; } = 6.371e6;
+}
+
+/// <summary>シーンごとの物理定数 (SI)。既定値は Env3D.Core.Units.Constants と同じ。</summary>
+public sealed class PhysicalConstantsDocument
+{
+    /// <summary>万有引力定数 (m³/(kg·s²))。</summary>
+    public double G { get; set; } = Units.Constants.G;
+    /// <summary>真空中の光速 (m/s)。</summary>
+    public double C { get; set; } = Units.Constants.C;
+    /// <summary>ボルツマン定数 (J/K)。</summary>
+    public double KB { get; set; } = Units.Constants.KB;
+    /// <summary>電気素量 (C)。</summary>
+    public double ElementaryCharge { get; set; } = Units.Constants.ElementaryCharge;
+    /// <summary>真空の誘電率 (F/m)。</summary>
+    public double Epsilon0 { get; set; } = Units.Constants.Epsilon0;
+    /// <summary>真空の透磁率 (N/A²)。</summary>
+    public double Mu0 { get; set; } = Units.Constants.Mu0;
+    /// <summary>シュテファン＝ボルツマン定数 (W/(m²·K⁴))。</summary>
+    public double SigmaSB { get; set; } = Units.Constants.SigmaSB;
+    /// <summary>電子の質量 (kg)。</summary>
+    public double ElectronMass { get; set; } = Units.Constants.ElectronMass;
+    /// <summary>陽子の質量 (kg)。</summary>
+    public double ProtonMass { get; set; } = Units.Constants.ProtonMass;
+
+    /// <summary>すべて正の有限値か。</summary>
+    public bool IsValid() =>
+        new[] { G, C, KB, ElementaryCharge, Epsilon0, Mu0, SigmaSB, ElectronMass, ProtonMass }.All(x => x > 0 && double.IsFinite(x));
 }
 
 public sealed class UnitsDocument

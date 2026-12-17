@@ -157,7 +157,7 @@ public sealed class SetSceneSettingsEdit(SceneSettings value) : SceneEdit
     {
         var v = Value;
         if (!(v.BaseDt > 0 && double.IsFinite(v.BaseDt)) || !double.IsFinite(v.Gravity.X) || !double.IsFinite(v.Gravity.Y) || !double.IsFinite(v.Gravity.Z)
-            || !(v.GravitationalConstant > 0 && double.IsFinite(v.GravitationalConstant)) || !(v.UniformGravityRadius > 0 && double.IsFinite(v.UniformGravityRadius))
+            || v.Constants is null || !v.Constants.IsValid() || !(v.UniformGravityRadius > 0 && double.IsFinite(v.UniformGravityRadius))
             || !Routes.Contains(v.IntegrationRoute))
             throw new SceneEditException("シーンの設定の値が正しくありません");
         _old = scene.Settings;

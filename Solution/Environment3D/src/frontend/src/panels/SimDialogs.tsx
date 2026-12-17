@@ -75,13 +75,26 @@ interface Settings {
   baseDt: number;
   gravity: number[];
   mutualGravity?: boolean;
-  gravitationalConstant?: number;
+  constants?: Record<string, number>;
   uniformGravityRadius?: number;
   integrationRoute?: string;
   [key: string]: unknown;
 }
 
 const ROUTES = ['auto', 'contact', 'conservative'];
+
+/** 物理定数の既定値 (CODATA 2018、Env3D.Core.Units.Constants と同じ)。 */
+export const DEFAULT_CONSTANTS: Record<string, number> = {
+  g: 6.6743e-11,
+  c: 299792458,
+  kb: 1.380649e-23,
+  elementaryCharge: 1.602176634e-19,
+  epsilon0: 8.8541878128e-12,
+  mu0: 1.25663706212e-6,
+  sigmaSB: 5.670374419e-8,
+  electronMass: 9.1093837015e-31,
+  protonMass: 1.67262192369e-27,
+};
 
 /** シーンの設定 (時間刻み・重力・経路、設計 06 §1.1, §2)。適用は 1 回の編集 (元に戻せる)。 */
 export function SceneSettingsDialog({ onClose }: { onClose: () => void }) {
@@ -92,7 +105,7 @@ export function SceneSettingsDialog({ onClose }: { onClose: () => void }) {
     ...cur,
     gravity: [...(cur.gravity ?? [0, -9.80665, 0])],
     mutualGravity: cur.mutualGravity ?? false,
-    gravitationalConstant: cur.gravitationalConstant ?? 6.6743e-11,
+    constants: { ...DEFAULT_CONSTANTS, ...(cur.constants ?? {}) },
     uniformGravityRadius: cur.uniformGravityRadius ?? 6.371e6,
     integrationRoute: cur.integrationRoute ?? 'auto',
   });
@@ -103,7 +116,7 @@ export function SceneSettingsDialog({ onClose }: { onClose: () => void }) {
     </label>
   );
   const valid =
-    v.baseDt > 0 && v.gravity.every((x) => Number.isFinite(x)) && (v.gravitationalConstant ?? 0) > 0 && (v.uniformGravityRadius ?? 0) > 0;
+    v.baseDt > 0 && v.gravity.every((x) => Number.isFinite(x)) && Object.values(v.constants ?? {}).every((x) => x > 0 && Number.isFinite(x)) && (v.uniformGravityRadius ?? 0) > 0;
   return (
     <Modal title={t('settings.title')} onClose={onClose}>
       <div className="export-form">
@@ -135,7 +148,6 @@ export function SceneSettingsDialog({ onClose }: { onClose: () => void }) {
           />{' '}
           {t('settings.mutualGravity')}
         </label>
-        {num('gravitationalConstant', t('settings.gravitationalConstant'))}
         <label>
           {t('settings.route')}{' '}
           <select aria-label={t('settings.route')} value={v.integrationRoute} onChange={(e) => setV({ ...v, integrationRoute: e.target.value })}>
@@ -147,6 +159,27 @@ export function SceneSettingsDialog({ onClose }: { onClose: () => void }) {
           </select>
         </label>
         <div className="hint">{t('settings.hint')}</div>
+        <fieldset className="constants" data-testid="constants">
+          <legend>{t('settings.constants')}</legend>
+          {Object.keys(DEFAULT_CONSTANTS).map((k) => {
+            const label = t(`constants.${k}` as 'constants.g');
+            const value = v.constants?.[k] ?? DEFAULT_CONSTANTS[k];
+            return (
+              <label key={k}>
+                {label}{' '}
+                <input
+                  aria-label={label}
+                  type="number"
+                  value={String(value)}
+                  onChange={(e) => setV({ ...v, constants: { ...v.constants, [k]: Number(e.target.value) } })}
+                />
+                {value !== DEFAULT_CONSTANTS[k] && <span className="hint"> ({t('settings.changed')})</span>}
+              </label>
+            );
+          })}
+          <div className="hint">{t('settings.constantsHint')}</div>
+          <button onClick={() => setV({ ...v, constants: { ...DEFAULT_CONSTANTS } })}>{t('settings.resetConstants')}</button>
+        </fieldset>
       </div>
       <div className="modal-buttons">
         <button

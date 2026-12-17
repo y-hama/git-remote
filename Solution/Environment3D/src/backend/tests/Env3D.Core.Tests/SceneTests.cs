@@ -150,4 +150,22 @@ public class SceneTests
         Assert.True(d.RootElement.GetProperty("settings").TryGetProperty("baseDt", out _));
         Assert.Contains("地面", json);   // 日本語をエスケープしない
     }
+
+    [Fact]
+    public void Constants_RoundTripAndLegacyGravitationalConstant()
+    {
+        var s = new SceneDocument();
+        s.Settings.Constants.C = 10;
+        s.Settings.GravitationalConstant = 2;
+        var back = SceneSerializer.Deserialize(SceneSerializer.Serialize(s));
+        Assert.Equal(10, back.Settings.Constants.C);
+        Assert.Equal(2, back.Settings.Constants.G);
+        Assert.DoesNotContain("gravitationalConstant", SceneSerializer.Serialize(s));
+
+        // 旧形式: settings.gravitationalConstant だけがあるファイル
+        var json = SceneSerializer.Serialize(new SceneDocument()).Replace("\"constants\":", "\"gravitationalConstant\": 3, \"unusedConstants\":");
+        var old = SceneSerializer.Deserialize(json);
+        Assert.Equal(3, old.Settings.GravitationalConstant);
+        Assert.Equal(Units.Constants.C, old.Settings.Constants.C);
+    }
 }
