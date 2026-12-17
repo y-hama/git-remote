@@ -108,8 +108,8 @@ public static class PreviewShapesD
                 continue;
             }
             double ta = (-h - o) / d, tb = (h - o) / d;
-            double s = -1;
-            if (ta > tb) { double tmp = ta; ta = tb; tb = tmp; s = 1; }
+            double s = -1.0;
+            if (ta > tb) { double tmp = ta; ta = tb; tb = tmp; s = 1.0; }
             if (ta > t0) { t0 = ta; axis = a; sgn = s; }
             if (tb < t1) { t1 = tb; axis1 = a; sgn1 = -s; }
             if (t0 > t1) return PrimHitD.Miss;
@@ -182,7 +182,7 @@ public static class PreviewShapesD
         double px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x;
         double det = e1x * px + e1y * py + e1z * pz;
         if (Math.Abs(det) < 1e-30) return PrimHitD.Miss;
-        double inv = 1 / det;
+        double inv = 1.0 / det;
         double sx = ox - ax, sy = oy - ay, sz = oz - az;
         double u = (sx * px + sy * py + sz * pz) * inv;
         if (u < 0 || u > 1) return PrimHitD.Miss;

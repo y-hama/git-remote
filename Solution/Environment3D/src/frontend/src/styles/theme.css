@@ -91,3 +91,8 @@ body { background: var(--bg); color: var(--fg); font: 13px system-ui, 'Segoe UI'
 .file-list button { width: 100%; text-align: left; background: none; border: none; color: var(--fg); padding: 4px 6px; cursor: pointer; }
 .file-list button:hover { background: #2c4f78; }
 .file-list .tag { font-size: 10px; background: #3a6ea5; border-radius: 3px; padding: 0 4px; }
+.export-form { display: grid; gap: 6px; margin-bottom: 8px; }
+.export-form input[type="number"] { width: 8em; }
+.modal .export-form input[type="checkbox"] { width: auto; }
+.export-status { margin: 8px 0; word-break: break-all; }
+.export-status progress { width: 60%; vertical-align: middle; }

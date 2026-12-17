@@ -12,6 +12,9 @@ public sealed class RenderLoop : IDisposable
     private readonly Func<RenderView> _view;
     private readonly List<IFrameSink> _sinks = [];
     private readonly object _gate = new();
+    /// <summary>描画器を使っている間だけ持つ (Suspend が描画の終わりを待つため)。</summary>
+    private readonly object _renderLock = new();
+    private volatile bool _suspended;
     private Thread? _thread;
     private volatile bool _stop;
     private CameraState _camera = CameraState.Default;
@@ -37,6 +40,9 @@ public sealed class RenderLoop : IDisposable
     public long FramesRendered => Interlocked.Read(ref _sequence);
     public (int Width, int Height) Resolution { get { lock (_gate) return (_width, _height); } }
     public CameraState Camera { get { lock (_gate) return _camera; } }
+
+    /// <summary>今の描画用の状態 (高解像度出力で同じものを描く)。</summary>
+    public RenderView CurrentView() => _view();
 
     public void AddSink(IFrameSink sink)
     {
@@ -65,8 +71,39 @@ public sealed class RenderLoop : IDisposable
         lock (_gate) _version++;
     }
 
+    /// <summary>
+    /// 描画を止める (高解像度出力が同じ GPU を使う間)。今の描画が終わるのを待ってから戻る。Dispose で再開し、次の機会に描く。
+    /// </summary>
+    public IDisposable Suspend()
+    {
+        _suspended = true;
+        lock (_renderLock) { }
+        return new Resume(this);
+    }
+
+    private sealed class Resume(RenderLoop loop) : IDisposable
+    {
+        private int _done;
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _done, 1) != 0) return;
+            loop._suspended = false;
+            loop.Invalidate();
+        }
+    }
+
     /// <summary>1 回分の処理。描いたら true。スレッドを使わないテスト用にも公開する。</summary>
     public bool Tick()
+    {
+        if (_suspended) return false;
+        lock (_renderLock)
+        {
+            if (_suspended) return false;
+            return TickLocked();
+        }
+    }
+
+    private bool TickLocked()
     {
         CameraState cam; int w, h; long ver; IFrameSink[] sinks;
         lock (_gate) { cam = _camera; w = _width; h = _height; ver = _version; sinks = [.. _sinks]; }

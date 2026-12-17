@@ -6,6 +6,7 @@ import { useSimStore } from '../store/simStore';
 import { duplicate, removeSelected } from './sceneOps';
 import { fileCommands } from './fileCommands';
 import { OpenSceneDialog, SaveSceneDialog } from './FileDialogs';
+import { ExportDialog } from './ExportDialog';
 import { useRenderStore } from '../store/renderStore';
 import { RESOLUTION_MODES, type ResolutionMode } from '../viewport/resolution';
 
@@ -25,6 +26,8 @@ export function Toolbar({ onResetLayout }: { onResetLayout: () => void }) {
   const hist = useSceneStore();
   const canEdit = open && (s === 'ready' || s === 'paused');
   const files = fileCommands(actions);
+  const [exportOpen, setExportOpen] = useState(false);
+  const exportRunning = useSimStore((s) => s.exportStatus?.state === 'running');
   const closeMenu = (e: React.MouseEvent) => {
     if ((e.target as HTMLElement).closest('button')) (e.currentTarget.closest('details') as HTMLDetailsElement).open = false;
   };
@@ -33,6 +36,7 @@ export function Toolbar({ onResetLayout }: { onResetLayout: () => void }) {
     <header className="toolbar" role="toolbar">
       {hist.dialog === 'open' && <OpenSceneDialog onClose={() => hist.setDialog(null)} />}
       {hist.dialog === 'saveAs' && <SaveSceneDialog onClose={() => hist.setDialog(null)} />}
+      {exportOpen && <ExportDialog onClose={() => setExportOpen(false)} />}
       <details className="menu">
         <summary>{t('toolbar.file')}</summary>
         <div className="menu-items" onClick={closeMenu}>
@@ -117,6 +121,13 @@ export function Toolbar({ onResetLayout }: { onResetLayout: () => void }) {
       >
         ⟲
       </button>
+      <button
+        title={t('toolbar.exportHint')}
+        onClick={() => setExportOpen(true)}
+        disabled={!open || (s !== 'paused' && !(s === 'exporting' && exportRunning))}
+      >
+        {t('toolbar.export')}
+      </button>
       <span className="sep" />
       <label title={t('toolbar.timeScaleCustom')}>
         {t('toolbar.timeScale')}{' '}
@@ -143,9 +154,6 @@ export function Toolbar({ onResetLayout }: { onResetLayout: () => void }) {
           ))}
         </select>
       </label>
-      <button disabled title={t('panel.comingSoon', { stage: 'S04' })}>
-        {t('toolbar.export')}
-      </button>
       <span className="grow" />
       <span>
         {t('connection.label')}: <span data-testid="connection">{t(`connection.${conn}`)}</span>

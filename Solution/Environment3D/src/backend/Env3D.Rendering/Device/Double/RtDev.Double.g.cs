@@ -126,7 +126,7 @@ public static partial class RtDevD
     {
         var best = PrimHitD.Miss;
         best.T = tMax;
-        double ix = 1 / dx, iy = 1 / dy, iz = 1 / dz;
+        double ix = 1.0 / dx, iy = 1.0 / dy, iz = 1.0 / dz;
         var stack = LocalMemory.Allocate1D<int>(64);
         int sp = 0;
         stack[sp++] = root;
@@ -162,7 +162,7 @@ public static partial class RtDevD
         }
         if (sc.TlasCount > 0)
         {
-            double ix = 1 / dx, iy = 1 / dy, iz = 1 / dz;
+            double ix = 1.0 / dx, iy = 1.0 / dy, iz = 1.0 / dz;
             var stack = LocalMemory.Allocate1D<int>(64);
             int sp = 0;
             stack[sp++] = 0;
@@ -204,7 +204,7 @@ public static partial class RtDevD
     public static RtHitD Trace<TProp>(TProp prop, RtSceneDataD sc, double ox, double oy, double oz, double dx, double dy, double dz, double tMax)
         where TProp : struct, IRayPropagator<double>
     {
-        var ray = new RayState<double> { Ox = ox, Oy = oy, Oz = oz, Dx = dx, Dy = dy, Dz = dz, EnergyRatio = 1 };
+        var ray = new RayState<double> { Ox = ox, Oy = oy, Oz = oz, Dx = dx, Dy = dy, Dz = dz, EnergyRatio = 1.0 };
         double traveled = 0;
         var miss = new RtHitD { T = double.PositiveInfinity, Prim = -1, Dx = dx, Dy = dy, Dz = dz };
         for (int guard = 0; guard < 4096; guard++)
@@ -223,13 +223,13 @@ public static partial class RtDevD
 
     /// <summary>自分自身に当たらないよう、面から少し離す量 (カメラからの距離に比例)。</summary>
     public static double Offset(double px, double py, double pz) =>
-        1e-4 * (1 + Math.Max(Math.Abs(px), Math.Max(Math.Abs(py), Math.Abs(pz))));
+        1e-4 * (1.0 + Math.Max(Math.Abs(px), Math.Max(Math.Abs(py), Math.Abs(pz))));
 
     /// <summary>屈折 (スネルの法則)。全反射なら false。n は入射側を向いた法線、eta = n1/n2。</summary>
     public static bool Refract(double dx, double dy, double dz, double nx, double ny, double nz, double eta, out double tx, out double ty, out double tz)
     {
         double cosi = -(dx * nx + dy * ny + dz * nz);
-        double k = 1 - eta * eta * (1 - cosi * cosi);
+        double k = 1.0 - eta * eta * (1.0 - cosi * cosi);
         if (k < 0) { tx = ty = tz = 0; return false; }
         double a = eta * cosi - Math.Sqrt(k);
         tx = eta * dx + a * nx; ty = eta * dy + a * ny; tz = eta * dz + a * nz;
@@ -241,9 +241,9 @@ public static partial class RtDevD
     /// <summary>フレネル反射率 (誘電体、偏光なしの厳密式)。</summary>
     public static double Fresnel(double cosi, double eta)
     {
-        double sin2t = eta * eta * (1 - cosi * cosi);
-        if (sin2t >= 1) return 1;
-        double cost = Math.Sqrt(1 - sin2t);
+        double sin2t = eta * eta * (1.0 - cosi * cosi);
+        if (sin2t >= 1.0) return 1.0;
+        double cost = Math.Sqrt(1.0 - sin2t);
         double rs = (eta * cosi - cost) / (eta * cosi + cost);
         double rp = (cosi - eta * cost) / (cosi + eta * cost);
         return 0.5 * (rs * rs + rp * rp);
@@ -271,18 +271,18 @@ public static partial class RtDevD
     {
         double a = Math.Max(rough * rough, 0.002);
         double a2 = a * a;
-        double d = nh * nh * (a2 - 1) + 1;
+        double d = nh * nh * (a2 - 1.0) + 1.0;
         double D = a2 / (Math.PI * d * d);
         double k = a * 0.5;
-        double G = nl / (nl * (1 - k) + k) * (nv / (nv * (1 - k) + k));
-        return D * G / Math.Max(4 * nl * nv, 1e-6);
+        double G = nl / (nl * (1.0 - k) + k) * (nv / (nv * (1.0 - k) + k));
+        return D * G / Math.Max(4.0 * nl * nv, 1e-6);
     }
 
     public static double Schlick(double f0, double c)
     {
-        double m = 1 - Clamp01(c);
+        double m = 1.0 - Clamp01(c);
         double m2 = m * m;
-        return f0 + (1 - f0) * m2 * m2 * m;
+        return f0 + (1.0 - f0) * m2 * m2 * m;
     }
 
 }

@@ -17,6 +17,8 @@ public sealed class AppOptions
     public bool Dev { get; set; }
     /// <summary>シーンファイルの置き場 (省略時は SceneFiles.FindRoot)。</summary>
     public string? ScenesRoot { get; set; }
+    /// <summary>高解像度出力の置き場 (省略時は 書類/Environment3D/exports)。</summary>
+    public string? ExportsRoot { get; set; }
 
     /// <summary>--port N / --www パス / --device 種類 / --dev を読む。</summary>
     public static AppOptions Parse(string[] args, int defaultPort)
@@ -31,6 +33,7 @@ public sealed class AppOptions
                 case "--device": o.Device = ComputeDevice.ParsePreference(args[++i]); break;
                 case "--dev": o.Dev = true; break;
                 case "--scenes": o.ScenesRoot = args[++i]; break;
+                case "--exports": o.ExportsRoot = args[++i]; break;
             }
         }
         return o;
@@ -81,10 +84,11 @@ public sealed class AppComposition : IAsyncDisposable
         tracer.SkyError += msg => hub.Raise(Severity.Warning, "render", msg, host.Step);
         var render = new RenderLoop(tracer, sceneSource.View);
         render.SetCamera(CameraState.LookAt(scene.Camera.Position, scene.Camera.Target, scene.Camera.FovYDeg));
-        var server = new Env3DServer(host, hub, monitor, new ServerOptions { Port = options.Port, WebRoot = webRoot }, render, apx);
+        var server = new Env3DServer(host, hub, monitor, new ServerOptions { Port = options.Port, WebRoot = webRoot, ExportsRoot = options.ExportsRoot }, render, apx);
         server.SharedPlatform = sharedPlatform;
         server.SceneEditor = editor;
         server.SceneFiles = files;
+        server.Exporter = new Rendering.Export.ImageExporter(device.Accelerator);
         try
         {
             await server.StartAsync();

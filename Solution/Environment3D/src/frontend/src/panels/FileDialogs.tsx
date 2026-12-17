@@ -65,7 +65,7 @@ export function SaveSceneDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return (
     <div className="modal-back" onClick={onClose} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <div className="modal" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>

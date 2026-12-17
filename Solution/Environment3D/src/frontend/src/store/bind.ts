@@ -14,6 +14,7 @@ export function bindConnection(conn: Connection): () => void {
       sim.setTransport(conn.preferredTransport === 'shared' && w.transports.includes('shared') ? 'shared' : 'webSocket');
     }),
     conn.on('sim.status', (s) => sim.setStatus(s)),
+    conn.on('export.status', (s) => sim.setExportStatus(s)),
     conn.on('camera.state', (c) => sim.setServerCamera(c)),
     conn.on('error', (e) => sim.setError(e.message)),
     conn.on('ack', () => sim.setError(null)),

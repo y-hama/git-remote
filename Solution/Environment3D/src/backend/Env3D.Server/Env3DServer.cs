@@ -27,6 +27,8 @@ public sealed class ServerOptions
     /// <summary>フロントの静的ファイルの場所 (null なら配信しない)。</summary>
     public string? WebRoot { get; set; }
     public string ServerVersion { get; set; } = "0.1.0";
+    /// <summary>高解像度出力の置き場 (null なら 書類/Environment3D/exports)。</summary>
+    public string? ExportsRoot { get; set; }
     /// <summary>sim.status を送る間隔 (既定 10Hz)。</summary>
     public TimeSpan StatusInterval { get; set; } = TimeSpan.FromMilliseconds(100);
     /// <summary>diag.series を送る間隔 (既定 2Hz)。</summary>
@@ -225,6 +227,14 @@ public sealed class Env3DServer : IAsyncDisposable
                     ApplySceneCamera(blank);
                     break;
                 }
+                case "export.start":
+                    StartExport(env.PayloadAsRecord<ExportStart>());
+                    await s.SendTextAsync(ProtocolJson.Serialize("ack", new Ack(env.Type), env.Id));
+                    return;
+                case "export.cancel":
+                    _exportCancel?.Cancel();
+                    await s.SendTextAsync(ProtocolJson.Serialize("ack", new Ack(env.Type), env.Id));
+                    return;
                 case "scene.list":
                 {
                     var f = Files();
@@ -346,6 +356,77 @@ public sealed class Env3DServer : IAsyncDisposable
     }
 
     private SceneEditor Editor() => _editor ?? throw new InvalidOperationException("シーンの編集はできません");
+
+    // ---- 高解像度出力 (設計 04 §7) ----
+
+    /// <summary>出力に使う描画器 (GPU を共有する)。null なら出力できない。</summary>
+    public Rendering.Export.ImageExporter? Exporter { get; set; }
+    private CancellationTokenSource? _exportCancel;
+    private Task? _exportTask;
+
+    /// <summary>出力中の処理 (テストで終わりを待つ)。</summary>
+    public Task? ExportTask => _exportTask;
+
+    private string ExportsFolder() => _options.ExportsRoot
+        ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Environment3D", "exports");
+
+    private void StartExport(ExportStart req)
+    {
+        var exporter = Exporter ?? throw new InvalidOperationException("高解像度出力は使えません");
+        if (_render is null) throw new InvalidOperationException("描画がありません");
+        if (req.Width < 16 || req.Height < 16 || req.Width > 8192 || req.Height > 8192) throw new ArgumentException("出力の大きさは 16〜8192 画素です");
+        if (req.SamplesPerPixel < 1 || req.SamplesPerPixel > 65536 || req.MaxBounces < 1 || req.MaxBounces > 64) throw new ArgumentException("光線数・反射回数が正しくありません");
+        if (_exportTask is { IsCompleted: false }) throw new InvalidOperationException("出力中です");
+        _host.EnterExclusive(Simulation.Control.SimStatus.Exporting);   // Paused 以外なら例外 (要件 §5.1)
+        var view = _render.CurrentView();
+        var suspended = _render.Suspend();   // 同じ GPU を使うので、出力の間は画面の描画を止める
+        var camera = _render.Camera;
+        var set = new Rendering.Export.ExportSettings(req.Width, req.Height, req.SamplesPerPixel, req.MaxBounces, req.Png16);
+        var cts = new CancellationTokenSource();
+        _exportCancel = cts;
+        long step = _host.Step.Value;
+        double time = _host.Time;
+        string name = _editor?.State().Name ?? "scene";
+        var render = _host.CurrentScene?.Render ?? new Core.Scene.RenderSettingsDocument();
+        _exportTask = Task.Run(async () =>
+        {
+            var last = System.Diagnostics.Stopwatch.StartNew();
+            var progress = new Progress(p =>
+            {
+                if (last.ElapsedMilliseconds < 200 && p.Fraction < 1) return;   // 送りすぎない
+                last.Restart();
+                _ = BroadcastAsync(ProtocolJson.Serialize("export.status", new ExportStatus("running", p.Fraction, p.Remaining?.TotalSeconds, Width: req.Width, Height: req.Height)));
+            });
+            try
+            {
+                var r = exporter.Render(view, camera, set, progress, cts.Token);
+                string path = Rendering.Export.ImageExporter.Save(r, ExportsFolder(), name, step, time, camera, set, render, DateTime.Now);
+                _hub.Raise(Severity.Info, "export", $"画像を書き出しました: {path}", _host.Step);
+                await BroadcastAsync(ProtocolJson.Serialize("export.status", new ExportStatus("done", 1, 0, path, Width: req.Width, Height: req.Height)));
+            }
+            catch (OperationCanceledException)
+            {
+                await BroadcastAsync(ProtocolJson.Serialize("export.status", new ExportStatus("cancelled", 0, Width: req.Width, Height: req.Height)));
+            }
+            catch (Exception ex)
+            {
+                _hub.Raise(Severity.Error, "export", $"画像を書き出せません: {ex.Message}", _host.Step);
+                await BroadcastAsync(ProtocolJson.Serialize("export.status", new ExportStatus("failed", 0, Error: ex.Message, Width: req.Width, Height: req.Height)));
+            }
+            finally
+            {
+                suspended.Dispose();
+                _host.ExitExclusive();
+                cts.Dispose();
+            }
+        });
+    }
+
+    /// <summary>同期で呼ばれる進捗 (IProgress の既定は SynchronizationContext に送るため自前で持つ)。</summary>
+    private sealed class Progress(Action<Rendering.Export.ExportProgress> a) : IProgress<Rendering.Export.ExportProgress>
+    {
+        public void Report(Rendering.Export.ExportProgress value) => a(value);
+    }
 
     private void OnSceneChanged(SceneEditor e) => _ = BroadcastAsync(ProtocolJson.Serialize("scene.state", e.State()));
 

@@ -12,6 +12,7 @@ const hostDll = '../backend/Env3D.Host.Headless/bin/Release/net10.0/Env3D.Host.H
 // シーンファイルの置き場はサンプルを一時フォルダへ写したもの (テストの保存でリポジトリを汚さない)。
 // 設定はワーカーでも読まれるので、写すのは親プロセスだけ
 const scenesDir = join(tmpdir(), `env3d-e2e-scenes-${port}`);
+const exportsDir = join(tmpdir(), `env3d-e2e-exports-${port}`);
 if (!process.env.TEST_WORKER_INDEX) {
   rmSync(scenesDir, { recursive: true, force: true });
   cpSync('../../scenes/samples', join(scenesDir, 'samples'), { recursive: true });
@@ -24,7 +25,7 @@ export default defineConfig({
   fullyParallel: false,
   use: { baseURL: `http://127.0.0.1:${port}`, trace: 'off', launchOptions: executablePath ? { executablePath } : {} },
   webServer: {
-    command: `npx vite build --logLevel warn && dotnet ${hostDll} --port ${port} --www dist --device cpu --scenes "${scenesDir}"`,
+    command: `npx vite build --logLevel warn && dotnet ${hostDll} --port ${port} --www dist --device cpu --scenes "${scenesDir}" --exports "${exportsDir}"`,
     url: `http://127.0.0.1:${port}/`,
     reuseExistingServer: false,
     timeout: 120_000,

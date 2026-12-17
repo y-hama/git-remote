@@ -64,6 +64,27 @@ export interface ErrorMessage {
   message: string;
 }
 
+export interface ExportCancel {
+}
+
+export interface ExportStart {
+  width: number;
+  height: number;
+  samplesPerPixel?: number;
+  maxBounces?: number;
+  png16?: boolean;
+}
+
+export interface ExportStatus {
+  state: string;
+  fraction: number;
+  remainingSeconds: number | null;
+  path: string | null;
+  error: string | null;
+  width: number;
+  height: number;
+}
+
 export interface FieldInfo {
   key: string;
   displayName: string;
@@ -239,6 +260,8 @@ export interface SimStep {
 
 export interface ToServerMessages {
   "camera.set": CameraMessage;
+  "export.cancel": ExportCancel;
+  "export.start": ExportStart;
   "frame.done": FrameDone;
   "render.setResolution": RenderSetResolution;
   "scene.edit": SceneEditRequest;
@@ -266,6 +289,7 @@ export interface ToClientMessages {
   "diag.event": DiagEvent;
   "diag.series": DiagSeries;
   "error": ErrorMessage;
+  "export.status": ExportStatus;
   "frame.ready": FrameReady;
   "scene.files": SceneFileList;
   "scene.picked": ScenePicked;

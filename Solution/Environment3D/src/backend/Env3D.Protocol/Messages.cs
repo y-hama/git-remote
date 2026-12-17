@@ -207,3 +207,19 @@ public sealed record SceneFileInfo(string Path, string Name, bool Sample);
 /// <summary>scene.list の答え: scenes/ の中のシーン (サンプルが先)。</summary>
 [ProtocolMessage("scene.files", Direction.ToClient)]
 public sealed record SceneFileList(string Root, IReadOnlyList<SceneFileInfo> Files);
+
+// ---- 高解像度出力 (設計 04 §7) ----
+
+/// <summary>高解像度出力を始める (Paused のときのみ)。カメラは今の表示のもの。</summary>
+[ProtocolMessage("export.start", Direction.ToServer)]
+[ProtocolInput]
+public sealed record ExportStart(int Width, int Height, int SamplesPerPixel = 256, int MaxBounces = 8, bool Png16 = false);
+
+/// <summary>出力を中止する。</summary>
+[ProtocolMessage("export.cancel", Direction.ToServer)]
+public sealed record ExportCancel();
+
+/// <summary>出力の状態。State: running / done / cancelled / failed。Path は書いた PNG (done のとき)。</summary>
+[ProtocolMessage("export.status", Direction.ToClient)]
+public sealed record ExportStatus(string State, double Fraction, double? RemainingSeconds = null, string? Path = null, string? Error = null,
+    int Width = 0, int Height = 0);

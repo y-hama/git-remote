@@ -23,7 +23,7 @@ public struct GpuSkyD
 public static class SkyKD
 {
     /// <summary>青空の基準の放射輝度 (倍率 1 のとき天頂の青が約 0.2×200)。</summary>
-    public const double ProceduralScale = 200;
+    public const double ProceduralScale = 200.0;
 
     private static double Clamp01(double x) => x < 0 ? 0 : x > 1 ? 1 : x;
 
@@ -47,7 +47,7 @@ public static class SkyKD
             }
             else
             {
-                double k = Clamp01(-dy * 4);
+                double k = Clamp01(-dy * 4.0);
                 r = 0.62 + (0.18 - 0.62) * k; g = 0.68 + (0.18 - 0.68) * k; b = 0.76 + (0.19 - 0.76) * k;
             }
             double s = ProceduralScale * sky.Scale;
@@ -70,7 +70,7 @@ public static class SkyKD
         return x;
     }
 
-    private static double U01(uint h) => (h & 0xFFFFFF) / 16777216;
+    private static double U01(uint h) => (h & 0xFFFFFF) / 16777216.0;
 
     /// <summary>星空: 立方体の各面を 256×256 の区画に分け、区画ごとにハッシュで星を置く。天の川は傾いた大円の周りの帯。</summary>
     public static void Stars(double dx, double dy, double dz, out double r, out double g, out double b)
@@ -88,7 +88,7 @@ public static class SkyKD
         double nx = 0.32, ny = 0.88, nz = 0.35;
         double c = dx * nx + dy * ny + dz * nz;
         double band = Math.Exp(-c * c / 0.02);
-        double wobble = 0.6 + 0.4 * Math.Sin(dx * 9 + dz * 7) * Math.Sin(dy * 11 - dx * 5);
+        double wobble = 0.6 + 0.4 * Math.Sin(dx * 9.0 + dz * 7.0) * Math.Sin(dy * 11.0 - dx * 5.0);
         r = 0.010 * band * wobble; g = 0.011 * band * wobble; b = 0.014 * band * wobble;
         double density = 0.015 + 0.06 * band;
         if (U01(h) < density)
@@ -100,7 +100,7 @@ public static class SkyKD
             if (d2 < 0.09)
             {
                 double mag = U01(Hash(h2 + 7U));
-                double bright = 0.3 * Math.Exp(-6 * mag) * (1 - d2 / 0.09);
+                double bright = 0.3 * Math.Exp(-6.0 * mag) * (1.0 - d2 / 0.09);
                 double t = U01(Hash(h2 + 13U));   // 色温度の代わり: 青白〜橙
                 r += bright * (0.8 + 0.4 * t); g += bright * 0.95; b += bright * (1.2 - 0.4 * t);
             }
@@ -110,8 +110,8 @@ public static class SkyKD
     /// <summary>正距円筒の画像 (RGB の double、上の行から) を双線形で引く。</summary>
     public static void Image(in GpuSkyD sky, ArrayView<double> img, double dx, double dy, double dz, out double r, out double g, out double b)
     {
-        double u = Math.Atan2(dx, -dz) / (2 * Math.PI) + 0.5;
-        double v = Math.Acos(Math.Max(-1, Math.Min(1, dy))) / Math.PI;
+        double u = Math.Atan2(dx, -dz) / (2.0 * Math.PI) + 0.5;
+        double v = Math.Acos(Math.Max(-1.0, Math.Min(1.0, dy))) / Math.PI;
         double x = u * sky.ImageWidth - 0.5, y = v * sky.ImageHeight - 0.5;
         int x0 = (int)Math.Floor(x), y0 = (int)Math.Floor(y);
         double fx = x - x0, fy = y - y0;
@@ -119,7 +119,7 @@ public static class SkyKD
         for (int k = 0; k < 4; k++)
         {
             int xi = x0 + (k & 1), yi = y0 + (k >> 1);
-            double w = ((k & 1) == 1 ? fx : 1 - fx) * ((k >> 1) == 1 ? fy : 1 - fy);
+            double w = ((k & 1) == 1 ? fx : 1.0 - fx) * ((k >> 1) == 1 ? fy : 1.0 - fy);
             xi = ((xi % sky.ImageWidth) + sky.ImageWidth) % sky.ImageWidth;
             yi = yi < 0 ? 0 : yi >= sky.ImageHeight ? sky.ImageHeight - 1 : yi;
             int i = (yi * sky.ImageWidth + xi) * 3;
@@ -164,8 +164,8 @@ public static class SkyKD
 
     private static void ImageHost(in GpuSkyD sky, double[] img, double dx, double dy, double dz, out double r, out double g, out double b)
     {
-        double u = Math.Atan2(dx, -dz) / (2 * Math.PI) + 0.5;
-        double v = Math.Acos(Math.Clamp(dy, -1, 1)) / Math.PI;
+        double u = Math.Atan2(dx, -dz) / (2.0 * Math.PI) + 0.5;
+        double v = Math.Acos(Math.Clamp(dy, -1.0, 1.0)) / Math.PI;
         int x = Math.Clamp((int)(u * sky.ImageWidth), 0, sky.ImageWidth - 1), y = Math.Clamp((int)(v * sky.ImageHeight), 0, sky.ImageHeight - 1);
         int i = (y * sky.ImageWidth + x) * 3;
         r = img[i] * sky.Scale; g = img[i + 1] * sky.Scale; b = img[i + 2] * sky.Scale;

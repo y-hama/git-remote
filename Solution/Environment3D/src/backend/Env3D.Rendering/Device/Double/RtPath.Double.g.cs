@@ -44,16 +44,16 @@ public static partial class RtDevD
     {
         uint x = pixel * 0x9E3779B1u ^ (sample + 0x7F4A7C15u) * 0x85EBCA77u ^ (dim + 1u) * 0xC2B2AE3Du;
         x ^= x >> 16; x *= 0x7feb352dU; x ^= x >> 15; x *= 0x846ca68bU; x ^= x >> 16;
-        return (x >> 8) * (1 / 16777216);
+        return (x >> 8) * (1.0 / 16777216.0);
     }
 
     /// <summary>法線 n の周りの正規直交基底 (Duff ほか 2017)。</summary>
     public static void Basis(double nx, double ny, double nz, out double tx, out double ty, out double tz, out double bx, out double by, out double bz)
     {
-        double sign = nz >= 0 ? 1 : -1;
-        double a = -1 / (sign + nz);
+        double sign = nz >= 0 ? 1.0 : -1.0;
+        double a = -1.0 / (sign + nz);
         double b = nx * ny * a;
-        tx = 1 + sign * nx * nx * a; ty = sign * b; tz = -sign * nx;
+        tx = 1.0 + sign * nx * nx * a; ty = sign * b; tz = -sign * nx;
         bx = b; by = sign + ny * ny * a; bz = -ny;
     }
 
@@ -61,7 +61,7 @@ public static partial class RtDevD
     public static double SmithG1(double c, double a)
     {
         double c2 = c * c;
-        return 2 * c / (c + Math.Sqrt(a * a + (1 - a * a) * c2));
+        return 2.0 * c / (c + Math.Sqrt(a * a + (1.0 - a * a) * c2));
     }
 
     /// <summary>可視法線分布 (VNDF) から微小面の法線を選ぶ (Heitz 2018)。v は局所座標 (z が法線)。</summary>
@@ -72,15 +72,15 @@ public static partial class RtDevD
         Vx /= l; Vy /= l; Vz /= l;
         double lensq = Vx * Vx + Vy * Vy;
         double T1x, T1y, T1z;
-        if (lensq > 0) { double il = 1 / Math.Sqrt(lensq); T1x = -Vy * il; T1y = Vx * il; T1z = 0; }
+        if (lensq > 0) { double il = 1.0 / Math.Sqrt(lensq); T1x = -Vy * il; T1y = Vx * il; T1z = 0; }
         else { T1x = 1; T1y = 0; T1z = 0; }
         double T2x = Vy * T1z - Vz * T1y, T2y = Vz * T1x - Vx * T1z, T2z = Vx * T1y - Vy * T1x;
         double r = Math.Sqrt(u1);
-        double phi = 2 * Math.PI * u2;
+        double phi = 2.0 * Math.PI * u2;
         double t1 = r * Math.Cos(phi), t2 = r * Math.Sin(phi);
-        double s = 0.5 * (1 + Vz);
-        t2 = (1 - s) * Math.Sqrt(Math.Max(0, 1 - t1 * t1)) + s * t2;
-        double t3 = Math.Sqrt(Math.Max(0, 1 - t1 * t1 - t2 * t2));
+        double s = 0.5 * (1.0 + Vz);
+        t2 = (1.0 - s) * Math.Sqrt(Math.Max(0.0, 1.0 - t1 * t1)) + s * t2;
+        double t3 = Math.Sqrt(Math.Max(0.0, 1.0 - t1 * t1 - t2 * t2));
         double Nx = t1 * T1x + t2 * T2x + t3 * Vx, Ny = t1 * T1y + t2 * T2y + t3 * Vy, Nz = t1 * T1z + t2 * T2z + t3 * Vz;
         hx = a * Nx; hy = a * Ny; hz = Math.Max(1e-6, Nz);
         double hl = Math.Sqrt(hx * hx + hy * hy + hz * hz);
@@ -117,24 +117,24 @@ public static partial class RtDevD
                 double dd = Math.Sqrt(d2);
                 if (dd <= l.Radius) continue;
                 cx /= dd; cy /= dd; cz /= dd;
-                double att = 1 / d2;
+                double att = 1.0 / d2;
                 if (l.Kind == 2)
                 {
                     double c = -(cx * l.Dx + cy * l.Dy + cz * l.Dz);
-                    double t = l.CosInner > l.CosOuter ? Clamp01((c - l.CosOuter) / (l.CosInner - l.CosOuter)) : (c >= l.CosOuter ? 1 : 0);
-                    att *= t * t * (3 - 2 * t);
+                    double t = l.CosInner > l.CosOuter ? Clamp01((c - l.CosOuter) / (l.CosInner - l.CosOuter)) : (c >= l.CosOuter ? 1.0 : 0.0);
+                    att *= t * t * (3.0 - 2.0 * t);
                 }
                 // 半径のある光源: 見込む円錐の中で向きを選ぶ (放射強度 I を立体角 π R²/d² に配った近似で、遠方では点光源と一致)
                 double sr = l.Radius / dd;
-                cosMax = sr > 0 ? Math.Sqrt(Math.Max(0, 1 - sr * sr)) : 1;
+                cosMax = sr > 0 ? Math.Sqrt(Math.Max(0.0, 1.0 - sr * sr)) : 1.0;
                 er = l.R * att; eg = l.G * att; eb = l.B * att;
                 dist = dd - l.Radius;
             }
-            if (cosMax < 1)
+            if (cosMax < 1.0)
             {
-                double cosT = 1 - u1 * (1 - cosMax);
-                double sinT = Math.Sqrt(Math.Max(0, 1 - cosT * cosT));
-                double ph = 2 * Math.PI * u2;
+                double cosT = 1.0 - u1 * (1.0 - cosMax);
+                double sinT = Math.Sqrt(Math.Max(0.0, 1.0 - cosT * cosT));
+                double ph = 2.0 * Math.PI * u2;
                 Basis(cx, cy, cz, out double tx, out double ty, out double tz, out double bx, out double by, out double bz);
                 double a = sinT * Math.Cos(ph), bb = sinT * Math.Sin(ph);
                 lx = cx * cosT + tx * a + bx * bb; ly = cy * cosT + ty * a + by * bb; lz = cz * cosT + tz * a + bz * bb;
@@ -146,9 +146,9 @@ public static partial class RtDevD
             if (sh.Prim >= 0) continue;
             double hx = lx + vx, hy = ly + vy, hz = lz + vz;
             double hl = Math.Sqrt(hx * hx + hy * hy + hz * hz);
-            double nh = hl > 0 ? Math.Max(0, (fx * hx + fy * hy + fz * hz) / hl) : 0;
-            double vh = hl > 0 ? Math.Max(0, (vx * hx + vy * hy + vz * hz) / hl) : 0;
-            double spec = rough >= 0.01 ? GgxSpec(nh, nl, nv, rough) : 0;
+            double nh = hl > 0 ? Math.Max(0.0, (fx * hx + fy * hy + fz * hz) / hl) : 0.0;
+            double vh = hl > 0 ? Math.Max(0.0, (vx * hx + vy * hy + vz * hz) / hl) : 0.0;
+            double spec = rough >= 0.01 ? GgxSpec(nh, nl, nv, rough) : 0.0;
             r += er * nl * (kdR / Math.PI + spec * Schlick(f0r, vh));
             g += eg * nl * (kdG / Math.PI + spec * Schlick(f0g, vh));
             b += eb * nl * (kdB / Math.PI + spec * Schlick(f0b, vh));
@@ -163,10 +163,10 @@ public static partial class RtDevD
         uint pix = (uint)(y * p.FullWidth + x), smp = (uint)sample;
         // 画素内の位置をずらして縁を滑らかにする
         double jx = Rnd(pix, smp, 0), jy = Rnd(pix, smp, 1);
-        double sx = ((x + jx) / p.FullWidth * 2 - 1) * p.TanHalf * p.Aspect;
-        double sy = (1 - (y + jy) / p.FullHeight * 2) * p.TanHalf;
+        double sx = ((x + jx) / p.FullWidth * 2.0 - 1.0) * p.TanHalf * p.Aspect;
+        double sy = (1.0 - (y + jy) / p.FullHeight * 2.0) * p.TanHalf;
         double dx = p.Fx + sx * p.Rx + sy * p.Ux, dy = p.Fy + sx * p.Ry + sy * p.Uy, dz = p.Fz + sx * p.Rz + sy * p.Uz;
-        double inv = 1 / Math.Sqrt(dx * dx + dy * dy + dz * dz);
+        double inv = 1.0 / Math.Sqrt(dx * dx + dy * dy + dz * dz);
         dx *= inv; dy *= inv; dz *= inv;
         double ox = 0, oy = 0, oz = 0;
         double tr = 1, tg = 1, tb = 1;       // これまでの経路の重み
@@ -192,18 +192,18 @@ public static partial class RtDevD
             double off = Offset(h.Px, h.Py, h.Pz);
             double ux = h.Px + fx * off, uy = h.Py + fy * off, uz = h.Pz + fz * off;
             double cr = m.G.Cr, cg = m.G.Cg, cb = m.G.Cb;
-            double metal = Clamp01(m.Metallic), trans = Clamp01(m.Transmission) * (1 - metal);
+            double metal = Clamp01(m.Metallic), trans = Clamp01(m.Transmission) * (1.0 - metal);
             double rough = Clamp01(m.Roughness);
             double uLobe = Rnd(pix, smp, dim), u1 = Rnd(pix, smp, dim + 1), u2 = Rnd(pix, smp, dim + 2);
 
             if (uLobe < trans)
             {
                 // ガラス: フレネルで反射か屈折を選ぶ (重みは 1、屈折は色を掛ける)
-                double eta = entering ? 1 / m.Ior : m.Ior;
+                double eta = entering ? 1.0 / m.Ior : m.Ior;
                 double F = Fresnel(cosv, eta);
                 if (u1 < F || !Refract(h.Dx, h.Dy, h.Dz, fx, fy, fz, eta, out double tx, out double ty, out double tz))
                 {
-                    dx = h.Dx + 2 * cosv * fx; dy = h.Dy + 2 * cosv * fy; dz = h.Dz + 2 * cosv * fz;
+                    dx = h.Dx + 2.0 * cosv * fx; dy = h.Dy + 2.0 * cosv * fy; dz = h.Dz + 2.0 * cosv * fz;
                     ox = ux; oy = uy; oz = uz;
                 }
                 else
@@ -219,17 +219,17 @@ public static partial class RtDevD
                 // 不透明: 誘電体は 拡散 + 鏡面 (F0 0.04)、金属は鏡面のみ (F0 = 色)
                 double f0r = 0.04 + (cr - 0.04) * metal, f0g = 0.04 + (cg - 0.04) * metal, f0b = 0.04 + (cb - 0.04) * metal;
                 double fv = Schlick(0.04, cosv);
-                double kdR = (1 - metal) * (1 - fv) * cr, kdG = (1 - metal) * (1 - fv) * cg, kdB = (1 - metal) * (1 - fv) * cb;
+                double kdR = (1.0 - metal) * (1.0 - fv) * cr, kdG = (1.0 - metal) * (1.0 - fv) * cg, kdB = (1.0 - metal) * (1.0 - fv) * cb;
                 bool mirror = rough < 0.01;
                 // 直接光 (鏡の点では数えない: 鏡面の向きの先で太陽の円盤として数える)
-                if (!mirror || metal < 1)
+                if (!mirror || metal < 1.0)
                 {
                     DirectLight(prop, sc, env, pix, smp, dim + 8u, h.Px, h.Py, h.Pz, ux, uy, uz, fx, fy, fz, vx, vy, vz,
-                        kdR, kdG, kdB, mirror ? 0 : f0r, mirror ? 0 : f0g, mirror ? 0 : f0b, rough, out double lr, out double lg, out double lb);
+                        kdR, kdG, kdB, mirror ? 0.0 : f0r, mirror ? 0.0 : f0g, mirror ? 0.0 : f0b, rough, out double lr, out double lg, out double lb);
                     r += tr * lr; g += tg * lg; b += tb * lb;
                 }
                 // 次の向き: 鏡面の確率 ps (金属は 1、誘電体は Schlick(0.04, cosv))
-                double ps = metal + (1 - metal) * fv;
+                double ps = metal + (1.0 - metal) * fv;
                 double uS = Rnd(pix, smp, dim + 3);
                 if (uS < ps)
                 {
@@ -239,12 +239,12 @@ public static partial class RtDevD
                     double hx = 0, hy = 0, hz = 1;
                     if (!mirror) SampleVndf(lvx, lvy, lvz, a, u1, u2, out hx, out hy, out hz);
                     double vh = lvx * hx + lvy * hy + lvz * hz;
-                    double llx = 2 * vh * hx - lvx, lly = 2 * vh * hy - lvy, llz = 2 * vh * hz - lvz;
+                    double llx = 2.0 * vh * hx - lvx, lly = 2.0 * vh * hy - lvy, llz = 2.0 * vh * hz - lvz;
                     if (llz <= 0) break;
                     dx = llx * tx + lly * bx + llz * fx; dy = llx * ty + lly * by + llz * fy; dz = llx * tz + lly * bz + llz * fz;
                     // 重み: 鏡面の BRDF (金属の割合は F0 = 色、残りは F0 = 0.04) を VNDF で選んだときの F·G2/G1 を、選ぶ確率 ps で割る
-                    double gw = mirror ? 1 : SmithG1(llz, a);
-                    double fd = (1 - metal) * Schlick(0.04, vh);
+                    double gw = mirror ? 1.0 : SmithG1(llz, a);
+                    double fd = (1.0 - metal) * Schlick(0.04, vh);
                     tr *= gw * (metal * Schlick(cr, vh) + fd) / ps;
                     tg *= gw * (metal * Schlick(cg, vh) + fd) / ps;
                     tb *= gw * (metal * Schlick(cb, vh) + fd) / ps;
@@ -253,11 +253,11 @@ public static partial class RtDevD
                 else
                 {
                     // 拡散: 余弦に比例して選ぶ。重み = 色·(1-Fv)/(1-ps)
-                    double rr = Math.Sqrt(u1), ph = 2 * Math.PI * u2;
-                    double lx0 = rr * Math.Cos(ph), ly0 = rr * Math.Sin(ph), lz0 = Math.Sqrt(Math.Max(0, 1 - u1));
+                    double rr = Math.Sqrt(u1), ph = 2.0 * Math.PI * u2;
+                    double lx0 = rr * Math.Cos(ph), ly0 = rr * Math.Sin(ph), lz0 = Math.Sqrt(Math.Max(0.0, 1.0 - u1));
                     Basis(fx, fy, fz, out double tx, out double ty, out double tz, out double bx, out double by, out double bz);
                     dx = lx0 * tx + ly0 * bx + lz0 * fx; dy = lx0 * ty + ly0 * by + lz0 * fy; dz = lx0 * tz + ly0 * bz + lz0 * fz;
-                    double q = 1 - ps;
+                    double q = 1.0 - ps;
                     tr *= kdR / q; tg *= kdG / q; tb *= kdB / q;
                     sawSun = false;
                 }

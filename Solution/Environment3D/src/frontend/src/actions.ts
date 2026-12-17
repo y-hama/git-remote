@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react';
 import { t } from './i18n';
 import type { Connection } from './net/connection';
 import { useSimStore } from './store/simStore';
-import type { CameraMessage, SceneEditOp, ScenePick } from './net/protocol.gen';
+import type { CameraMessage, ExportStart, SceneEditOp, ScenePick } from './net/protocol.gen';
 
 /** パネルからの操作。パネルは WebSocket を直接呼ばずにこれを使う (テストで差し替える)。 */
 export interface Actions {
@@ -28,6 +28,9 @@ export interface Actions {
   /** ホストの標準ダイアログ (Windows ホストのみ)。 */
   openDialog(): void;
   saveAsDialog(): void;
+  /** 高解像度出力 (一時停止中のみ。設計 04 §7)。 */
+  exportStart(p: ExportStart): void;
+  exportCancel(): void;
 }
 
 /**
@@ -68,13 +71,18 @@ export function connectionActions(conn: Connection): Actions {
     listScenes: () => conn.send('scene.list', {}),
     openDialog: () => conn.send('scene.openDialog', {}),
     saveAsDialog: () => conn.send('scene.saveAsDialog', {}),
+    exportStart: (p) => {
+      useSimStore.getState().setExportStatus(null);
+      conn.send('export.start', p);
+    },
+    exportCancel: () => conn.send('export.cancel', {}),
   };
 }
 
 const noop: Actions = {
   play() {}, pause() {}, step() {}, reset() {}, setTimeScale() {}, setCamera() {}, setResolution() {},
   edit() {}, undo() {}, redo() {}, pick() {},
-  newScene() {}, openScene() {}, saveScene() {}, listScenes() {}, openDialog() {}, saveAsDialog() {},
+  newScene() {}, openScene() {}, saveScene() {}, listScenes() {}, openDialog() {}, saveAsDialog() {}, exportStart() {}, exportCancel() {},
 };
 export const ActionsContext = createContext<Actions>(noop);
 export const useActions = () => useContext(ActionsContext);
