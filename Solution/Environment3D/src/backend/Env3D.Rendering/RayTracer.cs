@@ -1,0 +1,527 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using Env3D.Core.Mathematics;
+using Env3D.Geometry.Bvh;
+using ILGPU;
+using ILGPU.Runtime;
+
+namespace Env3D.Rendering;
+
+/// <summary>レイトレーサの表示設定。</summary>
+public struct RtSettings
+{
+    /// <summary>格子 (y=0) と座標軸を重ねて描く。物体ではなく表示の補助 (光や影には関わらない)。</summary>
+    public int ShowGrid;
+    /// <summary>反射・屈折を追う最大の回数 (リアルタイムは 2)。</summary>
+    public int MaxBounces;
+}
+
+/// <summary>交差の結果 (カメラ相対の世界座標)。</summary>
+public struct RtHit
+{
+    public float T;
+    public int Prim;
+    /// <summary>形状の外向きの法線 (正規化済み)。</summary>
+    public float Nx, Ny, Nz;
+    /// <summary>当たった点と、当たった時点の光線の向き。</summary>
+    public float Px, Py, Pz, Dx, Dy, Dz;
+}
+
+/// <summary>反射・屈折で追う光線 (重み付き)。</summary>
+public struct RtPending
+{
+    public float Ox, Oy, Oz, Dx, Dy, Dz, Wr, Wg, Wb;
+    public int Depth;
+}
+
+/// <summary>
+/// リアルタイム用のレイトレーサ (設計 04 §1 の「動いている時」)。1 画素 1 光線で、直接光 (影あり) と
+/// 鏡面反射・屈折を最大 2 回追う。乱数を使わないのでノイズがなく、結果は決定的。単精度・カメラ中心座標。
+/// 形状は TLAS (GPU の LBVH) とメッシュの BLAS (CPU の SAH) で探す。光線の進み方は TProp で差し替える (§6)。
+/// 光源・空は S04-T03 までの仮 (平行光 1 つ + 環境光、単純な空)。
+/// </summary>
+public sealed class RayTracer : IRenderer
+{
+    private readonly Accelerator _accel;
+    private readonly GpuLbvh _lbvh;
+    private readonly Action<AcceleratorStream, Index1D, ArrayView<uint>, PreviewParams, RtSettings, RtSceneData, ArrayView<RtPending>> _kernel;
+    private readonly Action<AcceleratorStream, Index1D, PreviewParams, RtSceneData, ArrayView<float>, ArrayView<float>, int> _probe;
+    private MemoryBuffer1D<uint, Stride1D.Dense>? _buffer;
+    private MemoryBuffer1D<RtPending, Stride1D.Dense>? _pending;
+    private uint[] _host = [];
+    private readonly List<IDisposable> _sceneBuffers = [];
+    private RtSceneData _scene;
+    private long _uploadedScene = -1;
+    private Vec3d _uploadedCamera;
+    private IReadOnlyList<RenderPrimitive>? _uploadedList;
+
+    /// <summary>1 画素あたりの反射・屈折の待ち行列の大きさ (最大 2 回で枝分かれしても足りる数)。</summary>
+    public const int PendingPerPixel = 8;
+
+    public RtSettings Settings = new() { ShowGrid = 1, MaxBounces = 2 };
+
+    public RayTracer(Accelerator accel)
+    {
+        _accel = accel;
+        _lbvh = new GpuLbvh(accel);
+        _kernel = accel.LoadAutoGroupedKernel<Index1D, ArrayView<uint>, PreviewParams, RtSettings, RtSceneData, ArrayView<RtPending>>(Kernel<FlatPropagator>);
+        _probe = accel.LoadAutoGroupedKernel<Index1D, PreviewParams, RtSceneData, ArrayView<float>, ArrayView<float>, int>(ProbeKernel<FlatPropagator>);
+    }
+
+    public RenderCapabilities Capabilities => new("raytracer", SupportsDouble: false);
+    public float LastRenderMs { get; private set; }
+
+    public void Render(in RenderRequest req, RenderView view, FrameBuffer target)
+    {
+        if (target.Width != req.Width || target.Height != req.Height) throw new ArgumentException("解像度がバッファと違います");
+        var sw = Stopwatch.StartNew();
+        int n = req.Width * req.Height;
+        if (_buffer is null || _buffer.Length != n)
+        {
+            _buffer?.Dispose(); _pending?.Dispose();
+            _buffer = _accel.Allocate1D<uint>(n);
+            _pending = _accel.Allocate1D<RtPending>((long)n * PendingPerPixel);
+            _host = new uint[n];
+        }
+        Upload(view, req.Camera.Position);
+        var pp = PreviewRenderer.MakeParams(req);
+        var s = _accel.DefaultStream;
+        _kernel(s, n, _buffer.View, pp, Settings, _scene, _pending!.View);
+        s.Synchronize();
+        _buffer.CopyToCPU(_host);
+        MemoryMarshal.AsBytes(_host.AsSpan()).CopyTo(target.Pixels);
+        LastRenderMs = (float)sw.Elapsed.TotalMilliseconds;
+    }
+
+    /// <summary>
+    /// 検証用: 光線 (カメラ相対) を透過の枝だけで追い、当たった点と進んだ後の向きを順に返す (V04-3)。
+    /// 戻り値の各要素は (点, その点を出た後の向き)。
+    /// </summary>
+    public List<(Vec3d Point, Vec3d Direction)> Probe(RenderView view, Vec3d camera, Vec3d origin, Vec3d direction, int maxEvents = 8)
+    {
+        Upload(view, camera);
+        using var input = _accel.Allocate1D(new float[] { (float)origin.X, (float)origin.Y, (float)origin.Z, (float)direction.X, (float)direction.Y, (float)direction.Z });
+        using var output = _accel.Allocate1D<float>(1 + maxEvents * 6);
+        _probe(_accel.DefaultStream, 1, default, _scene, input.View, output.View, maxEvents);
+        _accel.DefaultStream.Synchronize();
+        var o = output.GetAsArray1D();
+        var list = new List<(Vec3d, Vec3d)>();
+        for (int i = 0; i < (int)o[0]; i++)
+        {
+            int b = 1 + i * 6;
+            list.Add((new Vec3d(o[b], o[b + 1], o[b + 2]), new Vec3d(o[b + 3], o[b + 4], o[b + 5])));
+        }
+        return list;
+    }
+
+    private void Upload(RenderView view, Vec3d camera)
+    {
+        if (_uploadedScene == view.SceneVersion && ReferenceEquals(view.Primitives, _uploadedList) && camera == _uploadedCamera && _sceneBuffers.Count > 0) return;
+        foreach (var b in _sceneBuffers) b.Dispose();
+        _sceneBuffers.Clear();
+        var host = RtSceneHost.Pack(view.Primitives, camera);
+        var (tlas, order) = _lbvh.Build(host.Boxes);
+        var items = new int[Math.Max(1, order.Length)];
+        for (int i = 0; i < order.Length; i++) items[i] = host.BoxItems[order[i]];
+        if (tlas.Length == 0) tlas = new GpuLbvhNode[1];
+        T Keep<T>(T b) where T : IDisposable { _sceneBuffers.Add(b); return b; }
+        _scene = new RtSceneData
+        {
+            Prims = Keep(_accel.Allocate1D(host.Prims)).View,
+            Tris = Keep(_accel.Allocate1D(host.Tris)).View,
+            Blas = Keep(_accel.Allocate1D(host.Blas)).View,
+            Tlas = Keep(_accel.Allocate1D(tlas)).View,
+            TlasItems = Keep(_accel.Allocate1D(items)).View,
+            Planes = Keep(_accel.Allocate1D(host.Planes.Length > 0 ? host.Planes : new int[1])).View,
+            TlasCount = order.Length,
+            PlaneCount = host.Planes.Length,
+        };
+        _uploadedScene = view.SceneVersion;
+        _uploadedList = view.Primitives;
+        _uploadedCamera = camera;
+    }
+
+    // ================= カーネル =================
+
+    // 仮の光源 (S04-T03 で Light コンポーネントに置き換える)
+    private const float SunX = 0.4242641f, SunY = 0.8485281f, SunZ = 0.3181981f;
+    private const float Ambient = 0.25f;
+
+    private static float Clamp01(float x) => x < 0 ? 0 : x > 1 ? 1 : x;
+    private static float Frac(float x) => x - MathF.Floor(x);
+
+    private static uint Pack(float r, float g, float b)
+    {
+        uint R = (uint)(Clamp01(r) * 255f + 0.5f), G = (uint)(Clamp01(g) * 255f + 0.5f), B = (uint)(Clamp01(b) * 255f + 0.5f);
+        return R | (G << 8) | (B << 16) | (255u << 24);
+    }
+
+    /// <summary>仮の空 (地平線から天頂へのグラデーション、下半分は暗い灰色)。</summary>
+    private static void Sky(float dx, float dy, float dz, out float r, out float g, out float b)
+    {
+        float h = Clamp01(dy);
+        float sh = MathF.Sqrt(h);
+        if (dy >= 0)
+        {
+            r = 0.62f + (0.20f - 0.62f) * sh; g = 0.68f + (0.36f - 0.68f) * sh; b = 0.76f + (0.62f - 0.76f) * sh;
+        }
+        else
+        {
+            float k = Clamp01(-dy);
+            r = 0.30f - 0.12f * k; g = 0.31f - 0.12f * k; b = 0.33f - 0.12f * k;
+        }
+    }
+
+    /// <summary>1 つの形状と光線 (カメラ相対の o, 正規化した d) の交差。法線は世界の外向き (未正規化)。</summary>
+    private static PrimHit HitPrim(in RtPrim rp, RtSceneData sc, float ox0, float oy0, float oz0, float dx, float dy, float dz, float tMax)
+    {
+        var q = rp.G;
+        float rx = ox0 - q.Cx, ry = oy0 - q.Cy, rz = oz0 - q.Cz;
+        float ox = (q.M00 * rx + q.M01 * ry + q.M02 * rz) * q.Isx;
+        float oy = (q.M10 * rx + q.M11 * ry + q.M12 * rz) * q.Isy;
+        float oz = (q.M20 * rx + q.M21 * ry + q.M22 * rz) * q.Isz;
+        float ldx = (q.M00 * dx + q.M01 * dy + q.M02 * dz) * q.Isx;
+        float ldy = (q.M10 * dx + q.M11 * dy + q.M12 * dz) * q.Isy;
+        float ldz = (q.M20 * dx + q.M21 * dy + q.M22 * dz) * q.Isz;
+        PrimHit hh;
+        if (q.Kind == 0) hh = PreviewShapes.Sphere(ox, oy, oz, ldx, ldy, ldz, q.Radius);
+        else if (q.Kind == 1) hh = PreviewShapes.Box(ox, oy, oz, ldx, ldy, ldz, q.Hx, q.Hy, q.Hz);
+        else if (q.Kind == 2) hh = PreviewShapes.Cylinder(ox, oy, oz, ldx, ldy, ldz, q.Radius, q.HalfHeight, false);
+        else if (q.Kind == 3) hh = PreviewShapes.Cylinder(ox, oy, oz, ldx, ldy, ldz, q.Radius, q.HalfHeight, true);
+        else if (q.Kind == 4) hh = PreviewShapes.Plane(oy, ldy);
+        else hh = HitMesh(rp.BlasRoot, sc, ox, oy, oz, ldx, ldy, ldz, tMax);
+        if (hh.T >= tMax) return PrimHit.Miss;
+        // 法線を世界へ: R (n / s)、R の列 = M の行
+        float vx = hh.Nx * q.Isx, vy = hh.Ny * q.Isy, vz = hh.Nz * q.Isz;
+        return new PrimHit
+        {
+            T = hh.T,
+            Nx = q.M00 * vx + q.M10 * vy + q.M20 * vz,
+            Ny = q.M01 * vx + q.M11 * vy + q.M21 * vz,
+            Nz = q.M02 * vx + q.M12 * vy + q.M22 * vz,
+        };
+    }
+
+    private static bool SlabF(float minX, float minY, float minZ, float maxX, float maxY, float maxZ,
+        float ox, float oy, float oz, float ix, float iy, float iz, float tMax)
+    {
+        float t0 = 0, t1 = tMax;
+        float a = (minX - ox) * ix, b = (maxX - ox) * ix;
+        t0 = MathF.Max(t0, MathF.Min(a, b)); t1 = MathF.Min(t1, MathF.Max(a, b));
+        a = (minY - oy) * iy; b = (maxY - oy) * iy;
+        t0 = MathF.Max(t0, MathF.Min(a, b)); t1 = MathF.Min(t1, MathF.Max(a, b));
+        a = (minZ - oz) * iz; b = (maxZ - oz) * iz;
+        t0 = MathF.Max(t0, MathF.Min(a, b)); t1 = MathF.Min(t1, MathF.Max(a, b));
+        return t0 <= t1;
+    }
+
+    private static PrimHit HitMesh(int root, RtSceneData sc, float ox, float oy, float oz, float dx, float dy, float dz, float tMax)
+    {
+        var best = PrimHit.Miss;
+        best.T = tMax;
+        float ix = 1f / dx, iy = 1f / dy, iz = 1f / dz;
+        var stack = LocalMemory.Allocate1D<int>(64);
+        int sp = 0;
+        stack[sp++] = root;
+        while (sp > 0)
+        {
+            var nd = sc.Blas[stack[--sp]];
+            if (!SlabF(nd.MinX, nd.MinY, nd.MinZ, nd.MaxX, nd.MaxY, nd.MaxZ, ox, oy, oz, ix, iy, iz, best.T)) continue;
+            if (nd.Count > 0)
+            {
+                for (int k = 0; k < nd.Count; k++)
+                {
+                    int b0 = (nd.First + k) * 9;
+                    var th = PreviewShapes.Triangle(ox, oy, oz, dx, dy, dz,
+                        sc.Tris[b0], sc.Tris[b0 + 1], sc.Tris[b0 + 2], sc.Tris[b0 + 3], sc.Tris[b0 + 4], sc.Tris[b0 + 5], sc.Tris[b0 + 6], sc.Tris[b0 + 7], sc.Tris[b0 + 8]);
+                    if (th.T < best.T) best = th;
+                }
+                continue;
+            }
+            if (sp < 63) { stack[sp++] = nd.Left; stack[sp++] = nd.Right; }
+        }
+        return best.T < tMax ? best : PrimHit.Miss;
+    }
+
+    /// <summary>直線の 1 区間 (0 &lt; t &lt; tMax) で最も近い形状。同じ t なら番号の小さい方 (決定的)。</summary>
+    private static RtHit ClosestInSegment(RtSceneData sc, float ox, float oy, float oz, float dx, float dy, float dz, float tMax)
+    {
+        var hit = new RtHit { T = tMax, Prim = -1 };
+        for (int k = 0; k < sc.PlaneCount; k++)
+        {
+            int pi = sc.Planes[k];
+            var h = HitPrim(sc.Prims[pi], sc, ox, oy, oz, dx, dy, dz, hit.T * 1.0000001f + 1e-30f);
+            Take(ref hit, h, pi);
+        }
+        if (sc.TlasCount > 0)
+        {
+            float ix = 1f / dx, iy = 1f / dy, iz = 1f / dz;
+            var stack = LocalMemory.Allocate1D<int>(64);
+            int sp = 0;
+            stack[sp++] = 0;
+            int n = sc.TlasCount;
+            while (sp > 0)
+            {
+                int node = stack[--sp];
+                var nd = sc.Tlas[node];
+                if (!SlabF(nd.MinX, nd.MinY, nd.MinZ, nd.MaxX, nd.MaxY, nd.MaxZ, ox, oy, oz, ix, iy, iz, hit.T)) continue;
+                if (node >= n - 1)
+                {
+                    int pi = sc.TlasItems[node - (n - 1)];
+                    var h = HitPrim(sc.Prims[pi], sc, ox, oy, oz, dx, dy, dz, hit.T * 1.0000001f + 1e-30f);
+                    Take(ref hit, h, pi);
+                    continue;
+                }
+                if (sp < 63) { stack[sp++] = nd.Left; stack[sp++] = nd.Right; }
+            }
+        }
+        if (hit.Prim >= 0)
+        {
+            float l = MathF.Sqrt(hit.Nx * hit.Nx + hit.Ny * hit.Ny + hit.Nz * hit.Nz);
+            if (l > 0) { hit.Nx /= l; hit.Ny /= l; hit.Nz /= l; }
+            hit.Px = ox + hit.T * dx; hit.Py = oy + hit.T * dy; hit.Pz = oz + hit.T * dz;
+            hit.Dx = dx; hit.Dy = dy; hit.Dz = dz;
+        }
+        return hit;
+    }
+
+    private static void Take(ref RtHit hit, PrimHit h, int pi)
+    {
+        if (h.T < hit.T || (h.T == hit.T && hit.Prim >= 0 && pi < hit.Prim))
+        {
+            hit.T = h.T; hit.Prim = pi; hit.Nx = h.Nx; hit.Ny = h.Ny; hit.Nz = h.Nz;
+        }
+    }
+
+    /// <summary>光線を伝搬器の区間ごとに追い、最初に当たった形状を返す。T は全区間の合計の長さ。</summary>
+    private static RtHit Trace<TProp>(TProp prop, RtSceneData sc, float ox, float oy, float oz, float dx, float dy, float dz, float tMax)
+        where TProp : struct, IRayPropagator<float>
+    {
+        var ray = new RayState<float> { Ox = ox, Oy = oy, Oz = oz, Dx = dx, Dy = dy, Dz = dz, EnergyRatio = 1f };
+        float traveled = 0;
+        var miss = new RtHit { T = float.PositiveInfinity, Prim = -1, Dx = dx, Dy = dy, Dz = dz };
+        for (int guard = 0; guard < 4096; guard++)
+        {
+            if (!prop.NextSegment(ref ray, out var seg)) return miss;
+            float limit = MathF.Min(seg.Length, tMax - traveled);
+            var h = ClosestInSegment(sc, seg.Ox, seg.Oy, seg.Oz, seg.Dx, seg.Dy, seg.Dz, limit);
+            if (h.Prim >= 0) { h.T += traveled; return h; }
+            traveled += seg.Length;
+            prop.EndSegment(ref ray, seg);
+            miss.Dx = ray.Dx; miss.Dy = ray.Dy; miss.Dz = ray.Dz;
+            if (traveled >= tMax) return miss;
+        }
+        return miss;
+    }
+
+    /// <summary>自分自身に当たらないよう、面から少し離す量 (カメラからの距離に比例)。</summary>
+    private static float Offset(float px, float py, float pz) =>
+        1e-4f * (1f + MathF.Max(MathF.Abs(px), MathF.Max(MathF.Abs(py), MathF.Abs(pz))));
+
+    /// <summary>屈折 (スネルの法則)。全反射なら false。n は入射側を向いた法線、eta = n1/n2。</summary>
+    public static bool Refract(float dx, float dy, float dz, float nx, float ny, float nz, float eta, out float tx, out float ty, out float tz)
+    {
+        float cosi = -(dx * nx + dy * ny + dz * nz);
+        float k = 1f - eta * eta * (1f - cosi * cosi);
+        if (k < 0) { tx = ty = tz = 0; return false; }
+        float a = eta * cosi - MathF.Sqrt(k);
+        tx = eta * dx + a * nx; ty = eta * dy + a * ny; tz = eta * dz + a * nz;
+        float l = MathF.Sqrt(tx * tx + ty * ty + tz * tz);
+        tx /= l; ty /= l; tz /= l;
+        return true;
+    }
+
+    /// <summary>フレネル反射率 (誘電体、偏光なしの厳密式)。</summary>
+    public static float Fresnel(float cosi, float eta)
+    {
+        float sin2t = eta * eta * (1f - cosi * cosi);
+        if (sin2t >= 1f) return 1f;
+        float cost = MathF.Sqrt(1f - sin2t);
+        float rs = (eta * cosi - cost) / (eta * cosi + cost);
+        float rp = (cosi - eta * cost) / (cosi + eta * cost);
+        return 0.5f * (rs * rs + rp * rp);
+    }
+
+    private static void Push(ArrayView<RtPending> q, int baseIdx, ref int count, float ox, float oy, float oz, float dx, float dy, float dz, float wr, float wg, float wb, int depth)
+    {
+        if (count >= PendingPerPixel || wr + wg + wb < 1e-4f) return;
+        q[baseIdx + count] = new RtPending { Ox = ox, Oy = oy, Oz = oz, Dx = dx, Dy = dy, Dz = dz, Wr = wr, Wg = wg, Wb = wb, Depth = depth };
+        count++;
+    }
+
+    /// <summary>格子と座標軸を重ねる (主光線のみ)。物体より手前にある部分だけ。</summary>
+    private static void Grid(PreviewParams p, float sx, float sy, float dx, float dy, float dz, float hitT, ref float r, ref float g, ref float b)
+    {
+        float pixel = 2f * p.TanHalf / p.Height;
+        float Dx = p.Fx + sx * p.Rx + sy * p.Ux, Dy = p.Fy + sx * p.Ry + sy * p.Uy, Dz = p.Fz + sx * p.Rz + sy * p.Uz;
+        float inv = 1f / MathF.Sqrt(Dx * Dx + Dy * Dy + Dz * Dz);
+        if (Dy * p.CamY < 0)
+        {
+            float tu = -p.CamY / Dy;
+            float t = tu / inv;
+            if (t <= hitT * 1.001f)
+            {
+                float wx = p.CamX + tu * Dx, wz = p.CamZ + tu * Dz;
+                float ax_ = tu * (p.Rx - Dx * p.Ry / Dy), az_ = tu * (p.Rz - Dz * p.Ry / Dy);
+                float bx_ = tu * (p.Ux - Dx * p.Uy / Dy), bz_ = tu * (p.Uz - Dz * p.Uy / Dy);
+                float footX = pixel * (MathF.Abs(ax_) + MathF.Abs(bx_));
+                float footZ = pixel * (MathF.Abs(az_) + MathF.Abs(bz_));
+                float minor = GridLine(wx, 1f, footX) * Clamp01(1.5f - footX * 4f) + GridLine(wz, 1f, footZ) * Clamp01(1.5f - footZ * 4f);
+                float major = GridLine(wx, 10f, 1.5f * footX) * Clamp01(1.5f - footX * 0.4f) + GridLine(wz, 10f, 1.5f * footZ) * Clamp01(1.5f - footZ * 0.4f);
+                float fade = MathF.Exp(-t / 400f);
+                float a = Clamp01(0.25f * Clamp01(minor) + 0.45f * Clamp01(major)) * fade;
+                r = r + (0.85f - r) * a; g = g + (0.85f - g) * a; b = b + (0.88f - b) * a;
+                float axx = (1f - Clamp01(MathF.Abs(wz) / (1.5f * footZ))) * Clamp01(2f - footZ * 0.05f);
+                float azz = (1f - Clamp01(MathF.Abs(wx) / (1.5f * footX))) * Clamp01(2f - footX * 0.05f);
+                r = r + (0.85f - r) * axx; g = g + (0.25f - g) * axx; b = b + (0.25f - b) * axx;
+                r = r + (0.25f - r) * azz; g = g + (0.40f - g) * azz; b = b + (0.90f - b) * azz;
+            }
+        }
+        // Y 軸 (原点を通る鉛直線)
+        float qx = -p.CamX, qz = -p.CamZ;
+        float dxz2 = dx * dx + dz * dz;
+        if (dxz2 > 1e-12f)
+        {
+            float s = (qx * dx + qz * dz) / dxz2;
+            if (s > 0 && s < hitT)
+            {
+                float ex = qx - s * dx, ez = qz - s * dz;
+                float dist = MathF.Sqrt(ex * ex + ez * ez);
+                float yAt = p.CamY + s * dy;
+                float wdt = 1.5f * s * pixel;
+                if (yAt >= 0 && dist < wdt)
+                {
+                    float a = 1f - dist / wdt;
+                    r = r + (0.30f - r) * a; g = g + (0.85f - g) * a; b = b + (0.30f - b) * a;
+                }
+            }
+        }
+    }
+
+    private static float GridLine(float a, float spacing, float w)
+    {
+        float s = a / spacing;
+        float d = MathF.Abs(Frac(s + 0.5f) - 0.5f) * spacing;
+        return 1f - Clamp01(d / w);
+    }
+
+    private static void Kernel<TProp>(Index1D index, ArrayView<uint> output, PreviewParams p, RtSettings set, RtSceneData sc, ArrayView<RtPending> pending)
+        where TProp : struct, IRayPropagator<float>
+    {
+        var prop = default(TProp);
+        int x = index % p.Width, y = index / p.Width;
+        float sx = ((x + 0.5f) / p.Width * 2f - 1f) * p.TanHalf * p.Aspect;
+        float sy = (1f - (y + 0.5f) / p.Height * 2f) * p.TanHalf;
+        float Dx = p.Fx + sx * p.Rx + sy * p.Ux, Dy = p.Fy + sx * p.Ry + sy * p.Uy, Dz = p.Fz + sx * p.Rz + sy * p.Uz;
+        float inv = 1f / MathF.Sqrt(Dx * Dx + Dy * Dy + Dz * Dz);
+        float dx = Dx * inv, dy = Dy * inv, dz = Dz * inv;
+
+        int qb = index * PendingPerPixel;
+        int count = 0;
+        Push(pending, qb, ref count, 0, 0, 0, dx, dy, dz, 1, 1, 1, 0);
+        float r = 0, g = 0, b = 0;
+        float primaryT = float.PositiveInfinity;
+        int done = 0;
+        while (done < count)
+        {
+            var job = pending[qb + done];
+            done++;
+            var h = Trace(prop, sc, job.Ox, job.Oy, job.Oz, job.Dx, job.Dy, job.Dz, float.PositiveInfinity);
+            if (job.Depth == 0) primaryT = h.T;
+            if (h.Prim < 0)
+            {
+                Sky(h.Dx, h.Dy, h.Dz, out float kr, out float kg, out float kb);
+                r += job.Wr * kr; g += job.Wg * kg; b += job.Wb * kb;
+                continue;
+            }
+            var m = sc.Prims[h.Prim];
+            float nx = h.Nx, ny = h.Ny, nz = h.Nz;
+            float cosd = h.Dx * nx + h.Dy * ny + h.Dz * nz;
+            bool entering = cosd < 0;
+            // 入射側を向いた法線
+            float fx = entering ? nx : -nx, fy = entering ? ny : -ny, fz = entering ? nz : -nz;
+            float off = Offset(h.Px, h.Py, h.Pz);
+            float cr = m.G.Cr, cg = m.G.Cg, cb = m.G.Cb;
+            float metal = Clamp01(m.Metallic), trans = Clamp01(m.Transmission) * (1f - metal);
+            float diff = (1f - metal) * (1f - trans);
+            // 発光
+            r += job.Wr * m.Er; g += job.Wg * m.Eg; b += job.Wb * m.Eb;
+            // 拡散 (平行光 + 影、環境光)
+            if (diff > 0)
+            {
+                float lam = fx * SunX + fy * SunY + fz * SunZ;
+                float lit = 0;
+                if (lam > 0)
+                {
+                    var sh = Trace(prop, sc, h.Px + fx * off, h.Py + fy * off, h.Pz + fz * off, SunX, SunY, SunZ, float.PositiveInfinity);
+                    if (sh.Prim < 0) lit = lam;
+                }
+                float k = diff * (Ambient + (1f - Ambient) * lit);
+                r += job.Wr * cr * k; g += job.Wg * cg * k; b += job.Wb * cb * k;
+            }
+            if (job.Depth >= set.MaxBounces) continue;
+            float cosi = -(h.Dx * fx + h.Dy * fy + h.Dz * fz);
+            float rx = h.Dx + 2f * cosi * fx, ry = h.Dy + 2f * cosi * fy, rz = h.Dz + 2f * cosi * fz;
+            // 金属: 鏡面反射 (色付き)
+            if (metal > 0)
+                Push(pending, qb, ref count, h.Px + fx * off, h.Py + fy * off, h.Pz + fz * off, rx, ry, rz,
+                    job.Wr * metal * cr, job.Wg * metal * cg, job.Wb * metal * cb, job.Depth + 1);
+            // 透過: フレネルで反射と屈折に分ける
+            if (trans > 0)
+            {
+                float eta = entering ? 1f / m.Ior : m.Ior;
+                float F = Fresnel(cosi, eta);
+                Push(pending, qb, ref count, h.Px + fx * off, h.Py + fy * off, h.Pz + fz * off, rx, ry, rz,
+                    job.Wr * trans * F, job.Wg * trans * F, job.Wb * trans * F, job.Depth + 1);
+                if (F < 1f && Refract(h.Dx, h.Dy, h.Dz, fx, fy, fz, eta, out float tx, out float ty, out float tz))
+                {
+                    float w = trans * (1f - F);
+                    Push(pending, qb, ref count, h.Px - fx * off, h.Py - fy * off, h.Pz - fz * off, tx, ty, tz,
+                        job.Wr * w * cr, job.Wg * w * cg, job.Wb * w * cb, job.Depth + 1);
+                }
+            }
+        }
+        if (set.ShowGrid != 0) Grid(p, sx, sy, dx, dy, dz, primaryT, ref r, ref g, ref b);
+        output[index] = Pack(r, g, b);
+    }
+
+    private static void ProbeKernel<TProp>(Index1D index, PreviewParams unused, RtSceneData sc, ArrayView<float> input, ArrayView<float> output, int maxEvents)
+        where TProp : struct, IRayPropagator<float>
+    {
+        var prop = default(TProp);
+        float ox = input[0], oy = input[1], oz = input[2], dx = input[3], dy = input[4], dz = input[5];
+        int n = 0;
+        for (int e = 0; e < maxEvents; e++)
+        {
+            var h = Trace(prop, sc, ox, oy, oz, dx, dy, dz, float.PositiveInfinity);
+            if (h.Prim < 0) break;
+            var m = sc.Prims[h.Prim];
+            float nx = h.Nx, ny = h.Ny, nz = h.Nz;
+            bool entering = h.Dx * nx + h.Dy * ny + h.Dz * nz < 0;
+            float fx = entering ? nx : -nx, fy = entering ? ny : -ny, fz = entering ? nz : -nz;
+            float off = Offset(h.Px, h.Py, h.Pz);
+            float tx, ty, tz;
+            if (m.Transmission <= 0 || !Refract(h.Dx, h.Dy, h.Dz, fx, fy, fz, entering ? 1f / m.Ior : m.Ior, out tx, out ty, out tz))
+            {
+                float cosi = -(h.Dx * fx + h.Dy * fy + h.Dz * fz);
+                tx = h.Dx + 2f * cosi * fx; ty = h.Dy + 2f * cosi * fy; tz = h.Dz + 2f * cosi * fz;
+            }
+            int bb = 1 + n * 6;
+            output[bb] = h.Px; output[bb + 1] = h.Py; output[bb + 2] = h.Pz;
+            output[bb + 3] = tx; output[bb + 4] = ty; output[bb + 5] = tz;
+            n++;
+            bool goesIn = tx * fx + ty * fy + tz * fz < 0;
+            float s = goesIn ? -off : off;
+            ox = h.Px + fx * s; oy = h.Py + fy * s; oz = h.Pz + fz * s;
+            dx = tx; dy = ty; dz = tz;
+        }
+        output[0] = n;
+    }
+
+    public void Dispose()
+    {
+        foreach (var b in _sceneBuffers) b.Dispose();
+        _buffer?.Dispose();
+        _pending?.Dispose();
+    }
+}

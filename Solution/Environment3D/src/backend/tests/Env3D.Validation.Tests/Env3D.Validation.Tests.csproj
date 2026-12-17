@@ -5,6 +5,7 @@
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <ProjectReference Include="../../Env3D.Simulation/Env3D.Simulation.csproj" />
+    <ProjectReference Include="../../Env3D.Rendering/Env3D.Rendering.csproj" />
     <ProjectReference Include="../../Env3D.Physics.Deformable/Env3D.Physics.Deformable.csproj" />
     <ProjectReference Include="../../Env3D.Physics.Classical/Env3D.Physics.Classical.csproj" />
     <ProjectReference Include="../../Env3D.Physics.Electromagnetism/Env3D.Physics.Electromagnetism.csproj" />

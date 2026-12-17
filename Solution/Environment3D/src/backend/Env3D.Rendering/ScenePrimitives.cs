@@ -9,7 +9,7 @@ public enum PrimitiveKind { Sphere = 0, Box = 1, Cylinder = 2, Capsule = 3, Plan
 
 /// <summary>描画プリミティブ (世界座標、倍精度)。描画器が物理モジュールの内部を知らずに描けるようにする (設計 01 §3.3)。</summary>
 public sealed record RenderPrimitive(EntityId Entity, PrimitiveKind Kind, Transform World, double Radius, double HalfHeight, Vec3d HalfExtents,
-    Vec3d Color, MeshAsset? Mesh = null);
+    Vec3d Color, MeshAsset? Mesh = null, MaterialComponent? Material = null);
 
 /// <summary>
 /// シーン (Shape・Material・Transform) から描画プリミティブを作る (設計 03 §3 の ShapeRenderContributor)。
@@ -29,7 +29,8 @@ public static class ScenePrimitives
             try
             {
                 var w = SceneGraph.WorldTransform(scene, e);
-                var color = e.GetComponent<MaterialComponent>(CommonComponents.Material)?.BaseColor ?? DefaultColor;
+                var mat = e.GetComponent<MaterialComponent>(CommonComponents.Material);
+                var color = mat?.BaseColor ?? DefaultColor;
                 PrimitiveKind kind = shape.Kind switch
                 {
                     "sphere" => PrimitiveKind.Sphere,
@@ -46,7 +47,7 @@ public static class ScenePrimitives
                     if (meshes is null || string.IsNullOrEmpty(shape.MeshPath)) throw new ArgumentException("メッシュのパスがありません");
                     mesh = meshes.Load(shape.MeshPath);
                 }
-                list.Add(new RenderPrimitive(e.Id, kind, w, shape.Radius, shape.HalfHeight, shape.HalfExtents, color, mesh));
+                list.Add(new RenderPrimitive(e.Id, kind, w, shape.Radius, shape.HalfHeight, shape.HalfExtents, color, mesh, mat));
             }
             catch (Exception ex) when (ex is ArgumentException or IOException or FormatException or InvalidDataException or InvalidOperationException)
             {

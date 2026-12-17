@@ -10,11 +10,11 @@ namespace Env3D.Integration.Tests;
 public sealed class ShapeRenderingTests : IDisposable
 {
     private readonly ComputeDevice _dev = ComputeDevice.Create(DevicePreference.Cpu);
-    private readonly PreviewRenderer _r;
+    private readonly RayTracer _r;
     private static readonly CameraState Cam = CameraState.LookAt(new Vec3d(0, 3, 10), new Vec3d(0, 0.5, 0), 50);
     private const int W = 320, H = 180;
 
-    public ShapeRenderingTests() => _r = new PreviewRenderer(_dev.Accelerator);
+    public ShapeRenderingTests() => _r = new RayTracer(_dev.Accelerator);
 
     public void Dispose()
     {

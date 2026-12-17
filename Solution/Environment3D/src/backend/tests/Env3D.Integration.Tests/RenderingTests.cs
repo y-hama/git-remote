@@ -9,9 +9,9 @@ namespace Env3D.Integration.Tests;
 public sealed class RenderingTests : IDisposable
 {
     private readonly ComputeDevice _dev = ComputeDevice.Create(DevicePreference.Cpu);
-    private readonly PreviewRenderer _r;
+    private readonly RayTracer _r;
 
-    public RenderingTests() => _r = new PreviewRenderer(_dev.Accelerator);
+    public RenderingTests() => _r = new RayTracer(_dev.Accelerator);
 
     public void Dispose()
     {
@@ -88,7 +88,7 @@ public sealed class RenderingTests : IDisposable
         host.Load(new Env3D.Core.Scene.SceneDocument());
         var editor = new Env3D.Server.SceneEditor(host);
         var src = new Env3D.Server.SceneRenderSource(host);
-        using var loop = new RenderLoop(new PreviewRenderer(_dev.Accelerator), src.View);
+        using var loop = new RenderLoop(new RayTracer(_dev.Accelerator), src.View);
         loop.SetResolution(64, 36);
         var sink = new Sink { Buf = new FrameBuffer(64, 36, 0) };
         loop.AddSink(sink);
@@ -116,7 +116,7 @@ public sealed class RenderingTests : IDisposable
         host.Load(new Env3D.Core.Scene.SceneDocument());
         var editor = new Env3D.Server.SceneEditor(host);
         var src = new Env3D.Server.SceneRenderSource(host);
-        using var loop = new RenderLoop(new PreviewRenderer(_dev.Accelerator), src.View);
+        using var loop = new RenderLoop(new RayTracer(_dev.Accelerator), src.View);
         loop.SetResolution(320, 192);
         var sink = new Sink { Buf = new FrameBuffer(320, 192, 0) };
         loop.AddSink(sink);
@@ -159,7 +159,7 @@ public sealed class RenderingTests : IDisposable
     public void RenderLoop_DrawsOnlyWhenSomethingChanges()
     {
         long step = 0;
-        using var loop = new RenderLoop(new PreviewRenderer(_dev.Accelerator), () => new RenderView(step, 0));
+        using var loop = new RenderLoop(new RayTracer(_dev.Accelerator), () => new RenderView(step, 0));
         loop.SetResolution(32, 18);
         Assert.False(loop.Tick());          // 送り先がない
         var sink = new Sink();

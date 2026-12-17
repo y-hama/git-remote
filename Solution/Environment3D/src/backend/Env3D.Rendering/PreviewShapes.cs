@@ -94,6 +94,7 @@ public static class PreviewShapes
     {
         float t0 = -float.MaxValue, t1 = float.MaxValue;
         int axis = -1; float sgn = 0;
+        int axis1 = -1; float sgn1 = 0;
         for (int a = 0; a < 3; a++)
         {
             float o = a == 0 ? ox : a == 1 ? oy : oz;
@@ -108,12 +109,15 @@ public static class PreviewShapes
             float s = -1f;
             if (ta > tb) { float tmp = ta; ta = tb; tb = tmp; s = 1f; }
             if (ta > t0) { t0 = ta; axis = a; sgn = s; }
-            if (tb < t1) t1 = tb;
+            if (tb < t1) { t1 = tb; axis1 = a; sgn1 = -s; }
             if (t0 > t1) return PrimHit.Miss;
         }
         if (t0 > Eps && axis >= 0)
             return new PrimHit { T = t0, Nx = axis == 0 ? sgn : 0, Ny = axis == 1 ? sgn : 0, Nz = axis == 2 ? sgn : 0 };
-        return PrimHit.Miss;   // 内側から見た面は描かない
+        // 内側から: 出口の面 (法線は外向き。屈折で箱の中を進む光線に使う)
+        if (t1 > Eps && axis1 >= 0)
+            return new PrimHit { T = t1, Nx = axis1 == 0 ? sgn1 : 0, Ny = axis1 == 1 ? sgn1 : 0, Nz = axis1 == 2 ? sgn1 : 0 };
+        return PrimHit.Miss;
     }
 
     public static PrimHit Cylinder(float ox, float oy, float oz, float dx, float dy, float dz, float r, float hh, bool capsule)
