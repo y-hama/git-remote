@@ -78,6 +78,8 @@ public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, II
     public Quatd[] Frame = [];
     public Vec3d[] Com = [];
     public double[] Mass = [];
+    /// <summary>剛体の電荷 (C)。重心にある点電荷として外部の電磁場の力を受ける (07 §2、近似として登録)。</summary>
+    public double[] Charge = [];
     public List<StaticCollider> Statics = [];
     /// <summary>変形体 (S05-T05)。</summary>
     public SoftBodies Soft = new();
@@ -176,6 +178,7 @@ public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, II
         var im = new List<double>(); var ii = new List<Vec3d>(); var fr = new List<Quatd>(); var com = new List<Vec3d>(); var mass = new List<double>();
         var soft = new List<(EntityId, TetMesh, Transform, PhysicalMaterialComponent, BodyComponent)>();
         var clouds = new List<(EntityId, ParticleCloudComponent, Transform, Vec3d)>();
+        var charge = new List<double>();
         foreach (var e in scene.Entities)
         {
             if (e.GetComponent<ParticleCloudComponent>(ParticleCloudComponent.Name) is { } cloud)
@@ -221,10 +224,11 @@ public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, II
             im.Add(1 / rm.Mass);
             ii.Add(new Vec3d(Inv(rm.PrincipalInertia.X), Inv(rm.PrincipalInertia.Y), Inv(rm.PrincipalInertia.Z)));
             fr.Add(rm.PrincipalFrame); com.Add(rm.CenterOfMass); mass.Add(rm.Mass);
+            charge.Add(e.GetComponent<ChargeComponent>(ChargeComponent.Name)?.Coulombs(scene.Settings.Constants.ElementaryCharge) ?? 0);
         }
         s.Ids = [.. ids]; s.Shapes = [.. shapes]; s.Materials = [.. mats]; s.Meshes = [.. meshes];
         s.Position = [.. pos]; s.Velocity = [.. vel]; s.AngularVelocity = [.. ang]; s.Rotation = [.. rot];
-        s.InvMass = [.. im]; s.InvInertia = [.. ii]; s.Frame = [.. fr]; s.Com = [.. com]; s.Mass = [.. mass];
+        s.InvMass = [.. im]; s.InvInertia = [.. ii]; s.Frame = [.. fr]; s.Com = [.. com]; s.Mass = [.. mass]; s.Charge = [.. charge];
         s.Soft = SoftBodies.Build(soft);
         s.Clouds = Clouds.Build(clouds, scene.Settings.GravitationalConstant);
         s.Gravity = scene.Settings.Gravity;
@@ -326,7 +330,7 @@ public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, II
         d.WarningThreshold = WarningThreshold; d.StaticMass = StaticMass; d.StaticCom = StaticCom;
         d.Elapsed = Elapsed; d.ConservedRef = ConservedRef; d.ConservedActive = ConservedActive;
         d.AngularRef = AngularRef; d.ComRef = ComRef; d.ComVelRef = ComVelRef; d.ComTime = ComTime;
-        d.ExternalWork = ExternalWork; d.InitialEnergy = InitialEnergy; d.Gravity = Gravity; d.MomentumRef = MomentumRef; d.MomentumScale = MomentumScale; d.MomentumReset = MomentumReset;
+        d.Charge = Charge; d.ExternalWork = ExternalWork; d.InitialEnergy = InitialEnergy; d.Gravity = Gravity; d.MomentumRef = MomentumRef; d.MomentumScale = MomentumScale; d.MomentumReset = MomentumReset;
     }
 
     public IModuleState CreateEmptyLike() => new BodiesState();
@@ -438,6 +442,33 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
     private double? _softHmax;
     private bool[] _corrected = [];
     private Vec3d[] _gR = [], _gS = [], _gC = [];
+    private Vec3d[] _fE = [], _xStart = [];
+    private IElectromagneticFieldSource? _field;
+    private double _time;
+
+    /// <summary>電荷を持つ剛体があり、外部の電磁場があればその提供元。</summary>
+    private IElectromagneticFieldSource? FieldSource(BodiesState b, StepContext ctx)
+    {
+        if (!b.Charge.Any(q => q != 0)) return null;
+        foreach (var m in ctx.State.Modules.Values)
+            if (m is IElectromagneticFieldSource { HasField: true } f) return f;
+        return null;
+    }
+
+    /// <summary>ローレンツ力 q(E + v×B) を加速度に足す (重心の位置・速度で)。recordWork なら電場の力を仕事の計算のために残す。</summary>
+    private void AddLorentz(BodiesState b, IElectromagneticFieldSource f, double t, bool recordWork)
+    {
+        if (_fE.Length != b.Count) { _fE = new Vec3d[b.Count]; _xStart = new Vec3d[b.Count]; }
+        for (int i = 0; i < b.Count; i++)
+        {
+            double q = b.Charge[i];
+            if (q == 0) { if (recordWork) _fE[i] = Vec3d.Zero; continue; }
+            f.Field(b.Position[i], t, out var e, out var bf);
+            var force = q * (e + Vec3d.Cross(b.Velocity[i], bf));
+            _gR[i] += force * b.InvMass[i];
+            if (recordWork) _fE[i] = q * e;
+        }
+    }
     private readonly ContactSolver _contacts = new();
     private readonly SoftContacts _softContacts = new();
 
@@ -579,6 +610,12 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
             Gravitation.Accelerations(b, _gR, aS, _gC);
             for (int i = 0; i < b.Count; i++) _gR[i] += Gravity;
             for (int i = 0; i < cl.Count; i++) _gC[i] += Gravity;
+            if (_field is not null) AddLorentz(b, _field, _time + dt, recordWork: false);
+        }
+        else if (_field is not null)
+        {
+            for (int i = 0; i < b.Count; i++) _gR[i] = Gravity;
+            AddLorentz(b, _field, _time + dt, recordWork: false);
         }
         for (int i = 0; i < cl.Count; i++) cl.V[i] += (0.5 * dt) * _gC[i];
         for (int i = 0; i < b.Count; i++)
@@ -619,6 +656,11 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
         for (int i = 0; i < n; i++) _gR[i] += Gravity;
         for (int i = 0; i < sn; i++) _gS[i] += Gravity;
         for (int i = 0; i < cn; i++) _gC[i] += Gravity;
+        // 外部の電磁場 (電荷を持つ剛体だけ。07 §2)
+        _time = ctx.Time;
+        _field = FieldSource(b, ctx);
+        bool fieldActs = _field is not null;
+        if (fieldActs) { AddLorentz(b, _field!, ctx.Time, recordWork: true); for (int i = 0; i < n; i++) _xStart[i] = b.Position[i]; }
         // 速度は半サブステップずらして持つ (リープフロッグ)。こうすると通常の XPBD (v += h g; x += h v) が等加速度で厳密になる
         for (int i = 0; i < n; i++) if (!free[i]) b.Velocity[i] -= (0.5 * h) * _gR[i];
         for (int i = 0; i < sn; i++) if (soft.InvMass[i] > 0) soft.V[i] -= (0.5 * h) * _gS[i];
@@ -681,8 +723,10 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
         for (int i = 0; i < n; i++) if (!free[i]) b.Velocity[i] += (0.5 * h) * _gR[i];
         for (int i = 0; i < sn; i++) if (soft.InvMass[i] > 0) soft.V[i] += (0.5 * h) * _gS[i];
         StepConservative(b, free, ctx.Dt);
-        // 保存系だけの間 (すべての剛体・粒子群が経路 B) か
-        bool allB = b.Soft.NodeCount == 0 && b.Drag is null && (b.Count > 0 || cn > 0) && b.Conservative.All(c => c);
+        // 電場がした仕事 (力 × 変位。磁場は仕事をしない)。エネルギーの収支で外からの仕事に数える
+        if (fieldActs) for (int i = 0; i < n; i++) if (b.Charge[i] != 0) b.ExternalWork += Vec3d.Dot(_fE[i], b.Position[i] - _xStart[i]);
+        // 保存系だけの間 (すべての剛体・粒子群が経路 B) か。外部の電磁場が働く間は外力があるので対象外
+        bool allB = !fieldActs && b.Soft.NodeCount == 0 && b.Drag is null && (b.Count > 0 || cn > 0) && b.Conservative.All(c => c);
         // エネルギーの収支 (05 §5): 引っ張り中の増減は外からの仕事、それ以外の減少は散逸。
         // 保存系だけが続く間は散逸がないので求めない (多体では位置エネルギーが重いため)
         bool needEnergy = dragged || b.Drag is not null || !allB || !b.ConservedActive;
@@ -698,7 +742,7 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
         }
         // 運動量: 引っ張りが終わったら、その時点を新しい基準にする
         b.Elapsed += ctx.Dt;
-        if (dragged) b.MomentumReset = true;
+        if (dragged || fieldActs) b.MomentumReset = true;
         else if (b.MomentumReset) { b.MomentumReset = false; b.MomentumRef = BodiesMonitoring.Momentum(b); BodiesMonitoring.ResetReferences(b); }
         b.ConservedActive = allB;
     }

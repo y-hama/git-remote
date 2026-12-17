@@ -175,6 +175,15 @@ public interface ISurfaceState
     void ReadSurfaces(Action<EntityId, Vec3d[], int[]> sink);
 }
 
+/// <summary>
+/// 外部の電場・磁場を公開する状態 (設計 07 §3)。電磁気学のモジュールが持ち、電荷を持つ剛体を積分するモジュールが読む。
+/// </summary>
+public interface IElectromagneticFieldSource
+{
+    bool HasField { get; }
+    void Field(Vec3d x, double t, out Vec3d e, out Vec3d b);
+}
+
 /// <summary>多数の質点 (粒子群) を公開する状態 (描画で小さな球として描く)。位置は世界座標、半径は見た目だけのもの。</summary>
 public interface IParticleState
 {

@@ -27,8 +27,11 @@ public sealed class ElectromagnetismModule : IPhysicsModule
     public IReadOnlyList<IInvariant> Invariants(IModuleState s) => [];
 }
 
-public sealed class EmState : IModuleState, IParticleState, IIntegratingState
+public sealed class EmState : IModuleState, IParticleState, IIntegratingState, IElectromagneticFieldSource
 {
+    public bool HasField => !Fields.IsEmpty;
+    public void Field(Vec3d x, double t, out Vec3d e, out Vec3d b) => Fields.Evaluate(x, t, out e, out b);
+
     public ModuleId Module => ElectromagnetismModule.ModuleIdValue;
     public ParticleSets Sets = new();
     /// <summary>外部の電場・磁場 (シーンから作る。時間の進みでは変わらない)。</summary>
@@ -98,14 +101,25 @@ public sealed class EmState : IModuleState, IParticleState, IIntegratingState
 /// </summary>
 public sealed class EmStepper(Vec3d gravity, double stableDtScale = 1) : IModuleStepper
 {
-    /// <summary>刻みはいちばん速いサイクロトロン運動の周期の 1/20 以下 (γ ≥ 1 なので非相対論の周期で見積もる)。</summary>
+    /// <summary>
+    /// 刻みはいちばん速いサイクロトロン運動の周期の 1/20 以下 (各粒子の位置の磁場で。γ ≥ 1 なので非相対論の周期で見積もる)。
+    /// </summary>
     public double MaxStableDt(IModuleState state)
     {
         var s = (EmState)state;
-        double b = s.Fields.MaxB, dt = double.PositiveInfinity;
-        if (b > 0)
-            foreach (var set in s.Sets.Items)
-                if (set.Charge != 0) dt = Math.Min(dt, 2 * Math.PI * set.Mass / (Math.Abs(set.Charge) * b) / 20);
+        if (s.Fields.IsEmpty) return double.PositiveInfinity;
+        double dt = double.PositiveInfinity;
+        foreach (var set in s.Sets.Items)
+        {
+            if (set.Charge == 0) continue;
+            double bMax = 0;
+            for (int i = set.Start; i < set.Start + set.Count; i++)
+            {
+                s.Fields.Evaluate(s.Sets.X[i], s.Time, out _, out var b);
+                bMax = Math.Max(bMax, b.Length);
+            }
+            if (bMax > 0) dt = Math.Min(dt, 2 * Math.PI * set.Mass / (Math.Abs(set.Charge) * bMax) / 20);
+        }
         return dt * stableDtScale;
     }
 
