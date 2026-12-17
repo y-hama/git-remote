@@ -62,6 +62,7 @@ public static class CommonSchemas
         new("dynamicFriction", "動摩擦係数", FieldKind.Number, Min: 0, Default: 0.5),
         new("specificHeat", "比熱", FieldKind.Number, "J/(kg·K)", Min: 0, Default: 1000.0),
         new("thermalConductivity", "熱伝導率", FieldKind.Number, "W/(m·K)", Min: 0, Default: 1.0),
+        new("contactConductance", "接触熱伝達係数", FieldKind.Number, "W/(m²·K)", Min: 0, Default: 1000.0, Description: "接している物体との間の熱の通りやすさ。2 物体の値は直列に合成する"),
         new("emissivity", "放射率", FieldKind.Number, Min: 0, Max: 1, Default: 0.9),
         new("initialTemperature", "初期温度", FieldKind.Number, "K", Min: 0, Default: 293.15),
         new("fixed", "固定", FieldKind.Boolean, Default: false, Description: "動かない物体 (地面・壁など)"),

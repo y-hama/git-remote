@@ -203,6 +203,10 @@ public interface IThermalEnvironment
     double ApplyBath(EntityId set, long step, double h, Vec3d[] x, Vec3d[] v, int start, int count, Func<int, double> mass);
     /// <summary>容器の壁の外に出た粒子を跳ね返す (鏡面、または壁の温度の分布で出し直す拡散反射)。</summary>
     double ApplyWalls(EntityId set, long step, Vec3d[] x, Vec3d[] v, int start, int count, Func<int, double> mass);
+    /// <summary>物体の表面と熱をやり取りする熱浴があるか (S08-T03)。</summary>
+    bool HasConvection { get; }
+    /// <summary>点 x の物体の表面の熱伝達係数 h (W/(m²·K)) と周りの温度 (K)。熱浴の範囲の外なら false。</summary>
+    bool Convection(Vec3d x, out double h, out double temperature);
 }
 
 /// <summary>決まった数の組から作る乱数 (設計 01 §6.4。並列でも順に依らず同じ値)。</summary>

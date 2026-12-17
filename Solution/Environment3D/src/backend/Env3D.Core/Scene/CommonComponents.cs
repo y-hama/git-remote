@@ -110,6 +110,8 @@ public sealed class PhysicalMaterialComponent
     public double DynamicFriction { get; set; } = 0.5;
     public double SpecificHeat { get; set; } = 1000;
     public double ThermalConductivity { get; set; } = 1;
+    /// <summary>接触熱伝達係数 (W/(m²·K))。接している 2 物体の間の熱の流れ q = h_c A (T1 − T2) の h_c。2 物体の値は直列に合成する。</summary>
+    public double ContactConductance { get; set; } = 1000;
     public double Emissivity { get; set; } = 0.9;
     public double InitialTemperature { get; set; } = 293.15;
     public bool Fixed { get; set; }

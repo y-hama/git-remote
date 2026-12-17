@@ -16,6 +16,12 @@ internal sealed class SoftContacts
     /// <summary>直近のサブステップで接していた頂点の数 (確認用)。</summary>
     public int ContactCount { get; private set; }
 
+    /// <summary>直近のサブステップで接していた (頂点, 相手) の組 (熱のやり取りに使う。相手は剛体 ≥ 0、固定物 −1−j)。</summary>
+    public List<(int Node, int Other)> HeatContacts { get; } = [];
+
+    /// <summary>直近のサブステップで変形体どうしが接していた (頂点, 相手の三角形の頂点, 重心座標の重み)。</summary>
+    public List<(int Node, int T0, int T1, int T2, Vec3d W)> SoftSoftHeat => _pairs.HeatContacts;
+
     private void Prepare(SoftBodies soft)
     {
         if (ReferenceEquals(_for, soft)) return;
@@ -31,15 +37,16 @@ internal sealed class SoftContacts
         var soft = b.Soft;
         Prepare(soft);
         int count = 0;
+        HeatContacts.Clear();
         for (int k = 0; k < _nodes.Length; k++)
         {
             int i = _nodes[k];
             double wi = soft.InvMass[i];
             if (wi <= 0) continue;
             var mat = soft.Bodies[_owner[k]].Material;
-            for (int s = 0; s < b.Statics.Count; s++) count += Collide(b, -1 - s, i, wi, mat, sxOld, xOld, qOld, corrected) ? 1 : 0;
+            for (int s = 0; s < b.Statics.Count; s++) count += Collide(b, -1 - s, i, wi, mat, sxOld, xOld, qOld, corrected, HeatContacts) ? 1 : 0;
             for (int r = 0; r < b.Count; r++)
-                if (ShapeSdf.HasSdf(b.Shapes[r])) count += Collide(b, r, i, wi, mat, sxOld, xOld, qOld, corrected) ? 1 : 0;
+                if (ShapeSdf.HasSdf(b.Shapes[r])) count += Collide(b, r, i, wi, mat, sxOld, xOld, qOld, corrected, HeatContacts) ? 1 : 0;
         }
         _pairs.Solve(b, sxOld);
         ContactCount = count + _pairs.ContactCount;
@@ -48,12 +55,13 @@ internal sealed class SoftContacts
     private readonly SoftSoftContacts _pairs = new();
 
     private static bool Collide(BodiesState b, int c, int i, double wi, Core.Scene.PhysicalMaterialComponent mat,
-        Vec3d[] sxOld, Vec3d[] xOld, Quatd[] qOld, bool[] corrected)
+        Vec3d[] sxOld, Vec3d[] xOld, Quatd[] qOld, bool[] corrected, List<(int, int)> heat)
     {
         var soft = b.Soft;
         var local = ContactSolver.ToBody(b, c, soft.X[i]);
         double d = ShapeSdf.Distance(ContactSolver.Shape(b, c), local, out var nl);
         if (d >= 0) return false;
+        heat.Add((i, c));
         var n = ContactSolver.Rot(b, c).Rotate(nl);
         var p = soft.X[i];
         var r = p - ContactSolver.Pos(b, c);

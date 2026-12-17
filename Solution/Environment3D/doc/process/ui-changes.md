@@ -10,6 +10,11 @@
 - ja.json: enum.HeatBath.region.all / inside、enum.Container.walls.specular / thermal。
 - data-testid・パネル・E2E の追加なし。プロトコル・Env3DServer.cs の変更なし。
 
+## S08-T03
+- フィールド追加 (スキーマから自動でインスペクタに出る): PhysicalMaterial.contactConductance (接触熱伝達係数)、HeatBath.heatTransfer (物体との熱伝達係数)。材質プリセット (assets/materials.json) に contactConductance。
+- 色分けの物理量に temperature (温度、K) を追加 (物体モジュールの Quantities。表示名はサーバから)。
+- ja.json・data-testid・パネル・E2E の追加なし。
+
 ## S12 (Blazor 化)
 - 画面は Blazor Server (`src/ui/Env3D.UI`)。React・three.js・zustand・Vite は廃止。`src/frontend` は削除。
 - E2E は `src/ui/e2e` (`npx playwright test`)。**data-testid は従来のまま**。ホストは設定ファイルが起動する (`--www` と Vite は不要)。

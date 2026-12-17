@@ -104,6 +104,8 @@ public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, II
     public SoftBodies Soft = new();
     /// <summary>粒子群 (06 §3)。いつも保存系で積分する。</summary>
     public Clouds Clouds = new();
+    /// <summary>物体の温度と熱伝導 (08 §4、S08-T03)。</summary>
+    public BodyThermal Thermal = new();
     /// <summary>引っ張り操作中ならその状態 (05 §3.4)。</summary>
     public DragState? Drag;
     /// <summary>累積の散逸 (J)。監視の収支に使う。</summary>
@@ -168,6 +170,7 @@ public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, II
     [
         new("speed", "速さ", "m/s"),
         new("stress", "応力 (フォン・ミーゼス)", "Pa"),
+        new("temperature", "温度", "K"),
     ];
     public IReadOnlyList<QuantityInfo> Quantities => QuantityList;
 
@@ -177,8 +180,11 @@ public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, II
         {
             "speed" => [.. Soft.V.Select(v => v.Length)],
             "stress" => Soft.NodeVonMises(),
+            "temperature" => Thermal.NodeT,
             _ => null,
         };
+        if (key == "temperature")
+            for (int i = 0; i < Count; i++) perBody(Ids[i], Thermal.RigidT[i]);
         if (key == "speed")
             for (int i = 0; i < Count; i++) perBody(Ids[i], Velocity[i].Length);   // 剛体は重心の速さ
         if (nodeValues is null) return;
@@ -267,6 +273,7 @@ public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, II
             s.StaticMass[k] = rm.Mass;
             s.StaticCom[k] = sc.Position + sc.Rotation.Rotate(rm.CenterOfMass);
         }
+        s.Thermal = BodyThermal.Build(s);
         s.MomentumRef = BodiesMonitoring.Momentum(s);
         BodiesMonitoring.ResetReferences(s);
         s.InitialEnergy = BodiesMonitoring.TotalEnergy(s);
@@ -345,6 +352,7 @@ public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, II
         d.Dissipated = Dissipated;
         d.Soft = Soft.Clone();
         d.Clouds = Clouds.Clone();
+        d.Thermal = Thermal.Clone();
         d.Drag = Drag?.Clone();
         d.MutualGravity = MutualGravity; d.GravitationalConstant = GravitationalConstant; d.UniformGravityRadius = UniformGravityRadius;
         d.WarningThreshold = WarningThreshold; d.StaticMass = StaticMass; d.StaticCom = StaticCom;
@@ -384,6 +392,7 @@ public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, II
             ca[6 * i + 3] = Clouds.V[i].X; ca[6 * i + 4] = Clouds.V[i].Y; ca[6 * i + 5] = Clouds.V[i].Z;
         }
         w.Write("cloud", ca);
+        w.Write("heat", [Thermal.HeatOut, .. Thermal.RigidT, .. Thermal.NodeT]);
         w.Write("monitor", [InitialEnergy, ExternalWork, MomentumRef.X, MomentumRef.Y, MomentumRef.Z, MomentumReset ? 1 : 0,
             Elapsed, ConservedRef, ConservedActive ? 1 : 0, AngularRef.X, AngularRef.Y, AngularRef.Z,
             ComRef.X, ComRef.Y, ComRef.Z, ComVelRef.X, ComVelRef.Y, ComVelRef.Z, ComTime]);
@@ -411,6 +420,15 @@ public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, II
         {
             Elapsed = mo[6]; ConservedRef = mo[7]; ConservedActive = mo[8] != 0; AngularRef = new(mo[9], mo[10], mo[11]);
             ComRef = new(mo[12], mo[13], mo[14]); ComVelRef = new(mo[15], mo[16], mo[17]); ComTime = mo[18];
+        }
+        double[]? heat = null;
+        try { heat = r.ReadDoubles("heat"); } catch (InvalidDataException) { }   // 温度を持つ前のスナップショットは初期温度のまま
+        if (heat is not null)
+        {
+            if (heat.Length != 1 + Thermal.RigidT.Length + Thermal.NodeT.Length) throw new InvalidDataException("温度の数がスナップショットと合いません");
+            Thermal.HeatOut = heat[0];
+            heat.AsSpan(1, Thermal.RigidT.Length).CopyTo(Thermal.RigidT);
+            heat.AsSpan(1 + Thermal.RigidT.Length).CopyTo(Thermal.NodeT);
         }
         if (Clouds.Count > 0)
         {
@@ -771,6 +789,9 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
                 if (env.HasWalls) b.ExternalWork += env.ApplyWalls(c.Entity, ctx.Step.Value, cl.X, cl.V, c.Start, c.Count, i => cl.M[i]);
             }
         }
+        // 物体の温度と熱伝導 (08 §4): 直近のサブステップの接触と熱浴の熱伝達で、温度を陰解法で進める
+        b.Thermal.Step(b, ctx.Dt, ctx.State.Modules.Values.OfType<IThermalEnvironment>().FirstOrDefault(),
+            _contacts.ContactList, _softContacts.HeatContacts, _softContacts.SoftSoftHeat);
         // 電場がした仕事 (力 × 変位。磁場は仕事をしない)。エネルギーの収支で外からの仕事に数える
         if (fieldActs) for (int i = 0; i < n; i++) if (b.Charge[i] != 0) b.ExternalWork += Vec3d.Dot(_fE[i], b.Position[i] - _xStart[i]);
         // 保存系だけの間 (すべての剛体・粒子群が経路 B) か。外部の電磁場が働く間は外力があるので対象外

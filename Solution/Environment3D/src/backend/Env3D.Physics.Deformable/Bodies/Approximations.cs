@@ -63,6 +63,12 @@ internal static class BodiesApproximations
             "電荷を持つ剛体は、重心にある点電荷として力を受け、場を作る (設計 07 §2)。電荷の分布、導体の誘導電荷、電荷が受けるトルクは扱わない。",
             "電荷を持つ剛体どうしの距離が大きさの 10 倍より大きい", CheckPointCharge,
             s => s is BodiesState b && b.Charge.Any(q => q != 0)),
+        new("thermal.lumped", "集中定数モデル (剛体の温度)",
+            "剛体は物体全体で 1 つの温度を持つ (設計 08 §4)。物体の中の温度差を省く。ビオ数 Bi = h L / k (h は表面積あたりの熱の出入りの係数、L = 体積 / 表面積、k は熱伝導率) が小さいほど正しい。",
+            "ビオ数 < 0.1", CheckBiot, s => s is BodiesState b && b.Thermal.RigidConductance.Any(g => g > 0)),
+        new("thermal.contactArea", "接触面の面積の見積もり",
+            $"剛体の接触の熱の流れ q = h_c A (T1 − T2) の面積 A は、接触点を接触面へ写した凸包の面積とする (箱の面どうしなら重なりの面積)。点や線で接するときは、小さい方の物体の大きさの {BodyThermal.PointContactRadius} 倍を半径とする円とする (実際の面積は押し付ける力と表面の粗さで決まる)。変形体は接している表面の頂点の受け持ち面積。",
+            "面で接している、または接触の熱の流れが主題でない", InUse: s => s is BodiesState b && b.Thermal.RigidConductance.Any(g => g > 0)),
         new("environment.noAir", "空気なし",
             "空気抵抗・浮力を扱わない (真空)。流体は S09 で扱う。",
             "物体が重く遅く、空気の影響が小さい", InUse: AnyBody),
@@ -107,6 +113,25 @@ internal static class BodiesApproximations
         double moving = b.Mass.Sum() + b.Soft.Bodies.Sum(x => x.Mass), fixedM = b.StaticMass.Sum();
         return fixedM > 0 && moving / fixedM < 1e-6 ? ValidityResult.Ok
             : ValidityResult.Out($"固定物に比べて動く物体が重い (質量の比 {moving / fixedM:G2})。重力源も動く物体にしてください");
+    }
+
+    public const double BiotLimit = 0.1;
+
+    /// <summary>剛体ごとのビオ数 Bi = (G / A) (V / A) / k。G は直近のステップの熱の出入りのコンダクタンスの合計。</summary>
+    public static double Biot(BodiesState b, int i)
+    {
+        var t = b.Thermal;
+        if (!(t.RigidConductance[i] > 0) || !(t.RigidArea[i] > 0)) return 0;
+        return t.RigidK[i] > 0 ? t.RigidConductance[i] / t.RigidArea[i] * t.RigidLength[i] / t.RigidK[i] : double.PositiveInfinity;
+    }
+
+    private static ValidityResult CheckBiot(IModuleState? s)
+    {
+        if (s is not BodiesState b) return ValidityResult.Ok;
+        var bad = Enumerable.Range(0, b.Count).Where(i => Biot(b, i) >= BiotLimit).ToArray();
+        if (bad.Length == 0) return ValidityResult.Ok;
+        double max = bad.Max(i => Biot(b, i));
+        return ValidityResult.Out($"物体の中の温度差が無視できない剛体があります (ビオ数 最大 {max:G2})。変形体にすると中の温度を解きます", [.. bad.Select(i => b.Ids[i])]);
     }
 
     private static ValidityResult CheckPointCharge(IModuleState? s)

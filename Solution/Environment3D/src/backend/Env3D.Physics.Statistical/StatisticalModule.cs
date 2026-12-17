@@ -5,7 +5,7 @@ using Env3D.Simulation.Modules;
 
 namespace Env3D.Physics.Statistical;
 
-/// <summary>統計力学 (設計 08)。熱浴と容器 (S08-T02)。粒子そのものは各分野のモジュールが持ち、ここは熱の環境を公開する。</summary>
+/// <summary>統計力学 (設計 08)。熱浴と容器 (S08-T02)、物体との熱伝達 (S08-T03)。粒子そのものは各分野のモジュールが持ち、ここは熱の環境を公開する。</summary>
 public sealed class StatisticalModule : IPhysicsModule
 {
     public static readonly ModuleId ModuleIdValue = new("statistical");
@@ -24,7 +24,7 @@ public sealed class StatisticalModule : IPhysicsModule
 /// <summary>熱浴・容器の状態。粒子に与えたエネルギーと壁が受けた力積を数える。</summary>
 public sealed class ThermalState : IModuleState, IThermalEnvironment
 {
-    public sealed record Bath(EntityId Entity, double Temperature, double Friction, Box? Region);
+    public sealed record Bath(EntityId Entity, double Temperature, double Friction, Box? Region, double HeatTransfer = 0);
     public sealed record Wall(EntityId Entity, Box Box, bool Thermal, double Temperature);
 
     /// <summary>向きのある箱 (中心・向き・半分の大きさ)。</summary>
@@ -52,6 +52,20 @@ public sealed class ThermalState : IModuleState, IThermalEnvironment
 
     public bool HasBath => Baths.Any(b => b.Friction > 0);
     public bool HasWalls => Walls.Length > 0;
+    public bool HasConvection => Baths.Any(b => b.HeatTransfer > 0);
+
+    /// <summary>点 x にある物体の表面が受ける熱伝達 (範囲に入る熱浴の h の和と、h で重みを付けた平均の温度)。</summary>
+    public bool Convection(Vec3d x, out double h, out double temperature)
+    {
+        h = 0; double ht = 0;
+        foreach (var b in Baths)
+        {
+            if (!(b.HeatTransfer > 0) || b.Region is { } r && !r.Contains(x)) continue;
+            h += b.HeatTransfer; ht += b.HeatTransfer * b.Temperature;
+        }
+        temperature = h > 0 ? ht / h : 0;
+        return h > 0;
+    }
 
     /// <summary>容器 k の壁の平均の圧力 (Pa) = 力積 / (面積 × 時間)。</summary>
     public double Pressure(int k) => Time > 0 ? WallImpulse[k] / (Walls[k].Box.Area * Time) : 0;
@@ -75,8 +89,8 @@ public sealed class ThermalState : IModuleState, IThermalEnvironment
                 Box? region = null;
                 if (hb.Region == "inside")
                     region = BoxOf(scene, e) ?? throw new InvalidOperationException($"熱浴 \"{e.Name}\" の範囲 inside には形状 box が必要です");
-                if (!(hb.Temperature >= 0) || !(hb.Friction >= 0)) throw new InvalidOperationException($"熱浴 \"{e.Name}\" の温度・摩擦が不正です");
-                baths.Add(new Bath(e.Id, hb.Temperature, hb.Friction, region));
+                if (!(hb.Temperature >= 0) || !(hb.Friction >= 0) || !(hb.HeatTransfer >= 0)) throw new InvalidOperationException($"熱浴 \"{e.Name}\" の温度・摩擦が不正です");
+                baths.Add(new Bath(e.Id, hb.Temperature, hb.Friction, region, hb.HeatTransfer));
             }
             if (e.GetComponent<ContainerComponent>(ContainerComponent.Name) is { } c)
             {

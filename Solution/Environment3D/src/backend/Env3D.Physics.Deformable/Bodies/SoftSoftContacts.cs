@@ -17,6 +17,9 @@ internal sealed class SoftSoftContacts
 
     public int ContactCount { get; private set; }
 
+    /// <summary>直近のサブステップで接していた (頂点, 相手の三角形の頂点, 重心座標の重み) (熱のやり取りに使う)。</summary>
+    public List<(int Node, int T0, int T1, int T2, Vec3d W)> HeatContacts { get; } = [];
+
     private void Prepare(SoftBodies soft)
     {
         if (ReferenceEquals(_for, soft)) return;
@@ -36,6 +39,7 @@ internal sealed class SoftSoftContacts
     {
         var soft = b.Soft;
         int count = 0;
+        HeatContacts.Clear();
         if (soft.Bodies.Length < 2) { ContactCount = 0; return; }
         Prepare(soft);
         var boxes = soft.Bodies.Select(body => Bounds(soft, body)).ToArray();
@@ -117,6 +121,7 @@ internal sealed class SoftSoftContacts
             if (w <= 0) continue;
             double dl = -d / w;
             Push(soft, i, t0, t1, t2, bw, n * dl);
+            HeatContacts.Add((i, t0, t1, t2, bw));
             count++;
             // 摩擦: 三角形の点に対する頂点の接線方向のずれ
             var q1 = soft.X[t0] * bw.X + soft.X[t1] * bw.Y + soft.X[t2] * bw.Z;
