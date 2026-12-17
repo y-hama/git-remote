@@ -75,6 +75,11 @@ public sealed class BodiesState : IModuleState, IPoseState, IIntegratingState, I
     public bool MomentumReset;
     /// <summary>直近のステップで保存系 (経路 B、設計 06 §2) で積分した剛体なら true (確認用。毎ステップ決め直す)。</summary>
     public bool[] Conservative = [];
+    /// <summary>万有引力 (06 §1.1)。固定物の質量と重心 (質量のない固定物・平面は 0)。</summary>
+    public bool MutualGravity;
+    public double GravitationalConstant = 6.67430e-11, UniformGravityRadius = 6.371e6, WarningThreshold = 1e-3;
+    public double[] StaticMass = [];
+    public Vec3d[] StaticCom = [];
 
     public int Count => Ids.Length;
     public IReadOnlyList<EntityId> Entities => Ids;
@@ -179,6 +184,21 @@ public sealed class BodiesState : IModuleState, IPoseState, IIntegratingState, I
         s.InvMass = [.. im]; s.InvInertia = [.. ii]; s.Frame = [.. fr]; s.Com = [.. com]; s.Mass = [.. mass];
         s.Soft = SoftBodies.Build(soft);
         s.Gravity = scene.Settings.Gravity;
+        s.MutualGravity = scene.Settings.MutualGravity;
+        s.GravitationalConstant = scene.Settings.GravitationalConstant;
+        s.UniformGravityRadius = scene.Settings.UniformGravityRadius;
+        s.WarningThreshold = scene.Settings.WarningThreshold;
+        s.StaticMass = new double[s.Statics.Count]; s.StaticCom = new Vec3d[s.Statics.Count];
+        for (int k = 0; k < s.Statics.Count; k++)
+        {
+            var sc = s.Statics[k];
+            s.StaticCom[k] = sc.Position;
+            if (!s.MutualGravity || sc.Shape.Kind == "plane") continue;
+            var rm = RigidMass.Of(sc.Shape, sc.Material, sc.Mesh);
+            if (!rm.IsFinite) continue;
+            s.StaticMass[k] = rm.Mass;
+            s.StaticCom[k] = sc.Position + sc.Rotation.Rotate(rm.CenterOfMass);
+        }
         s.MomentumRef = BodiesMonitoring.Momentum(s);
         s.InitialEnergy = BodiesMonitoring.TotalEnergy(s);
         s.MomentumScale = s.Mass.Select((m, i) => m * s.Velocity[i].Length).Sum()
@@ -234,6 +254,8 @@ public sealed class BodiesState : IModuleState, IPoseState, IIntegratingState, I
         d.Dissipated = Dissipated;
         d.Soft = Soft.Clone();
         d.Drag = Drag?.Clone();
+        d.MutualGravity = MutualGravity; d.GravitationalConstant = GravitationalConstant; d.UniformGravityRadius = UniformGravityRadius;
+        d.WarningThreshold = WarningThreshold; d.StaticMass = StaticMass; d.StaticCom = StaticCom;
         d.ExternalWork = ExternalWork; d.InitialEnergy = InitialEnergy; d.Gravity = Gravity; d.MomentumRef = MomentumRef; d.MomentumScale = MomentumScale; d.MomentumReset = MomentumReset;
     }
 
@@ -315,6 +337,7 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
     private Vec3d[] _sxOld = [];
     private double? _softHmax;
     private bool[] _corrected = [];
+    private Vec3d[] _gR = [], _gS = [];
     private readonly ContactSolver _contacts = new();
     private readonly SoftContacts _softContacts = new();
 
@@ -439,9 +462,20 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
         for (int i = 0; i < b.Count; i++)
         {
             if (!free[i]) continue;
-            b.Velocity[i] += (0.5 * dt) * Gravity;
+            b.Velocity[i] += (0.5 * dt) * _gR[i];
             b.Position[i] += dt * b.Velocity[i];
-            b.Velocity[i] += (0.5 * dt) * Gravity;
+        }
+        // 動いた後の位置で加速度を求め直す (速度ベルレ)
+        if (b.MutualGravity)
+        {
+            var aS = new Vec3d[b.Soft.NodeCount];
+            Gravitation.Accelerations(b, _gR, aS);
+            for (int i = 0; i < b.Count; i++) _gR[i] += Gravity;
+        }
+        for (int i = 0; i < b.Count; i++)
+        {
+            if (!free[i]) continue;
+            b.Velocity[i] += (0.5 * dt) * _gR[i];
             var q = b.Rotation[i];
             var inv = b.InvInertia[i];
             var inertia = new Vec3d(1 / inv.X, 1 / inv.Y, 1 / inv.Z);
@@ -467,9 +501,15 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
         bool dragged = b.Drag is not null;
         _contacts.Broadphase(b, ctx.Dt);
         var free = ChooseRoutes(b, ctx.Dt);
+        // 外からの加速度 = 一様重力 + 万有引力 (ステップの初めの位置で。経路 B は終わりの位置でも求め直す)
+        if (_gR.Length != n) _gR = new Vec3d[n];
+        if (_gS.Length != sn) _gS = new Vec3d[sn];
+        Gravitation.Accelerations(b, _gR, _gS);
+        for (int i = 0; i < n; i++) _gR[i] += Gravity;
+        for (int i = 0; i < sn; i++) _gS[i] += Gravity;
         // 速度は半サブステップずらして持つ (リープフロッグ)。こうすると通常の XPBD (v += h g; x += h v) が等加速度で厳密になる
-        for (int i = 0; i < n; i++) if (!free[i]) b.Velocity[i] -= (0.5 * h) * Gravity;
-        for (int i = 0; i < sn; i++) if (soft.InvMass[i] > 0) soft.V[i] -= (0.5 * h) * Gravity;
+        for (int i = 0; i < n; i++) if (!free[i]) b.Velocity[i] -= (0.5 * h) * _gR[i];
+        for (int i = 0; i < sn; i++) if (soft.InvMass[i] > 0) soft.V[i] -= (0.5 * h) * _gS[i];
         for (int sub = 0; sub < Substeps; sub++)
         {
             // 変形体: 予測 → 弾性 → 速度の更新 → 減衰
@@ -477,7 +517,7 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
             {
                 _sxOld[i] = soft.X[i];
                 if (soft.InvMass[i] <= 0) continue;
-                soft.V[i] += h * Gravity;
+                soft.V[i] += h * _gS[i];
                 soft.X[i] += h * soft.V[i];
             }
             soft.SolveElastic(h);
@@ -488,7 +528,7 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
                 _vOld[i] = b.Velocity[i]; _wOld[i] = b.AngularVelocity[i];
                 _corrected[i] = false;
                 if (free[i]) continue;   // 保存系の物体はサブステップの外で進める
-                b.Velocity[i] += h * Gravity;
+                b.Velocity[i] += h * _gR[i];
                 b.Position[i] += h * b.Velocity[i];
                 // 回転: 主軸系でのオイラーの式 (ジャイロ項) で角速度を進め、四元数を積分する
                 var q = b.Rotation[i];
@@ -526,8 +566,8 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
             // 5. 速度の補正 (動摩擦・反発)
             _contacts.SolveVelocities(b, h, Gravity);
         }
-        for (int i = 0; i < n; i++) if (!free[i]) b.Velocity[i] += (0.5 * h) * Gravity;
-        for (int i = 0; i < sn; i++) if (soft.InvMass[i] > 0) soft.V[i] += (0.5 * h) * Gravity;
+        for (int i = 0; i < n; i++) if (!free[i]) b.Velocity[i] += (0.5 * h) * _gR[i];
+        for (int i = 0; i < sn; i++) if (soft.InvMass[i] > 0) soft.V[i] += (0.5 * h) * _gS[i];
         StepConservative(b, free, ctx.Dt);
         // エネルギーの収支 (05 §5): 引っ張り中の増減は外からの仕事、それ以外の減少は散逸
         double e1 = BodiesMonitoring.TotalEnergy(b);

@@ -35,5 +35,79 @@ internal static class BodiesApproximations
         new("bodies.noRollingResistance", "転がり抵抗なし",
             "転がり抵抗は扱わない。形の偏りでわずかに転がり続けることがある。",
             "転がりが主題でない", InUse: AnyBody),
+        new("gravity.uniform", "一様重力",
+            "シーンに置いていない天体の重力を、一定の加速度 g で代わりに表す (設計 06 §1.1)。高さによる変化 (1/r²) と向きの変化を省く。" +
+            "地球のように天体をシーンに置くなら、万有引力を有効にして g を 0 にする。",
+            "物体の広がりが天体の半径に比べて小さい (相対誤差の見積もり 2·広がり/半径 が警告の閾値未満)", CheckUniform,
+            s => s is BodiesState b && b.Gravity.LengthSquared > 0 && AnyBody(s)),
+        new("gravity.fixedSource", "固定した重力源",
+            "質量のある固定物は、動かない重力源として引く。固定物が引き返される動きを省く。",
+            "動く物体の質量の合計 / 固定物の質量 < 1e-6", CheckFixedSource,
+            s => s is BodiesState b && b.MutualGravity && b.StaticMass.Any(m => m > 0)),
+        new("gravity.pointMass", "質点近似 (重力)",
+            "万有引力では、物体を重心に質量が集まった点として扱う (球対称なら厳密)。潮汐トルクは扱わない。",
+            "球でない物体どうしの距離が大きさの 10 倍より大きい", CheckPointMass,
+            s => s is BodiesState b && b.MutualGravity && AnyBody(s)),
+        new("environment.noAir", "空気なし",
+            "空気抵抗・浮力を扱わない (真空)。流体は S09 で扱う。",
+            "物体が重く遅く、空気の影響が小さい", InUse: AnyBody),
+        new("environment.inertialFrame", "慣性系",
+            "座標は慣性系 (回転していない)。自転する天体の上の遠心力・コリオリの力は、その天体を自転する物体として置くと現れる。",
+            "地面の自転の効果が主題でない", InUse: AnyBody),
     ];
+
+    /// <summary>物体の広がり (剛体の重心・変形体の頂点を囲む箱の対角線)。</summary>
+    private static double Extent(BodiesState b)
+    {
+        var pts = b.Position.Concat(b.Soft.X).ToArray();
+        if (pts.Length < 2) return pts.Length == 1 ? b.Count > 0 ? b.Size(0) : 0 : 0;
+        var lo = pts[0]; var hi = lo;
+        foreach (var x in pts)
+        {
+            lo = new(Math.Min(lo.X, x.X), Math.Min(lo.Y, x.Y), Math.Min(lo.Z, x.Z));
+            hi = new(Math.Max(hi.X, x.X), Math.Max(hi.Y, x.Y), Math.Max(hi.Z, x.Z));
+        }
+        return (hi - lo).Length;
+    }
+
+    private static ValidityResult CheckUniform(IModuleState? s)
+    {
+        if (s is not BodiesState b) return ValidityResult.Ok;
+        if (b.MutualGravity)
+        {
+            // 天体 (質量の 99% 以上) を置いたうえで一様重力も使うと二重に数える
+            double total = b.Mass.Sum() + b.StaticMass.Sum() + b.Soft.Bodies.Sum(x => x.Mass);
+            double big = Math.Max(b.Mass.DefaultIfEmpty(0).Max(), b.StaticMass.DefaultIfEmpty(0).Max());
+            if (total > 0 && big >= 0.99 * total)
+                return ValidityResult.Out("天体を置いたうえで一様重力も使っています (重力を二重に数えます)。一様重力を 0 にしてください");
+        }
+        double err = 2 * Extent(b) / b.UniformGravityRadius;
+        return err < b.WarningThreshold ? ValidityResult.Ok
+            : ValidityResult.Out($"物体の広がりが天体の半径に比べて大きい (一様重力の相対誤差の見積もり {err:G2})");
+    }
+
+    private static ValidityResult CheckFixedSource(IModuleState? s)
+    {
+        if (s is not BodiesState b) return ValidityResult.Ok;
+        double moving = b.Mass.Sum() + b.Soft.Bodies.Sum(x => x.Mass), fixedM = b.StaticMass.Sum();
+        return fixedM > 0 && moving / fixedM < 1e-6 ? ValidityResult.Ok
+            : ValidityResult.Out($"固定物に比べて動く物体が重い (質量の比 {moving / fixedM:G2})。重力源も動く物体にしてください");
+    }
+
+    private static ValidityResult CheckPointMass(IModuleState? s)
+    {
+        if (s is not BodiesState b) return ValidityResult.Ok;
+        var bad = new List<Core.Ids.EntityId>();
+        for (int i = 0; i < b.Count; i++)
+        {
+            if (b.Shapes[i].Kind == "sphere") continue;
+            for (int j = 0; j < b.Count; j++)
+            {
+                if (j == i) continue;
+                double size = Math.Max(b.Size(i), b.Size(j));
+                if ((b.Position[i] - b.Position[j]).Length < 10 * size) { bad.Add(b.Ids[i]); break; }
+            }
+        }
+        return bad.Count == 0 ? ValidityResult.Ok : ValidityResult.Out("球でない物体が他の物体の近くにあります (重力を質点として扱う誤差)", [.. bad]);
+    }
 }

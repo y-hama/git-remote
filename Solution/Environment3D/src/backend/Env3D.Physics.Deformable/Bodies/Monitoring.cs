@@ -36,7 +36,7 @@ public static class BodiesMonitoring
         var s = b.Soft;
         for (int i = 0; i < s.NodeCount; i++)
             if (s.InvMass[i] > 0) e -= 1 / s.InvMass[i] * Vec3d.Dot(b.Gravity, s.X[i]);
-        return e;
+        return e + Gravitation.Potential(b);
     }
 
     public static double TotalEnergy(BodiesState b) => KineticEnergy(b) + PotentialEnergy(b) + b.Soft.ElasticEnergy();

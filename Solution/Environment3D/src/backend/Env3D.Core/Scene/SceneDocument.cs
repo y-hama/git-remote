@@ -33,6 +33,12 @@ public sealed class SceneSettings
     public double WarningThreshold { get; set; } = 1e-3;
     /// <summary>剛体の積分の経路 (設計 06 §2): auto (接触の候補がなければ保存系) / contact (すべて XPBD) / conservative (すべて保存系、接触なし)。</summary>
     public string IntegrationRoute { get; set; } = "auto";
+    /// <summary>質量のある物体どうしが万有引力で引き合うか (設計 06 §1.1)。質量のある固定物は動かない重力源になる。</summary>
+    public bool MutualGravity { get; set; }
+    /// <summary>万有引力定数 (m³/(kg·s²))。</summary>
+    public double GravitationalConstant { get; set; } = 6.67430e-11;
+    /// <summary>一様重力 (Gravity) を生んでいる天体の半径 (m)。一様重力の近似の適用範囲の見積もりに使う。既定は地球。</summary>
+    public double UniformGravityRadius { get; set; } = 6.371e6;
 }
 
 public sealed class UnitsDocument
