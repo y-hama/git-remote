@@ -29,8 +29,29 @@ public sealed class ElectromagnetismModule : IPhysicsModule
 
 public sealed class EmState : IModuleState, IParticleState, IIntegratingState, IElectromagneticFieldSource
 {
-    public bool HasField => !Fields.IsEmpty;
-    public void Field(Vec3d x, double t, out Vec3d e, out Vec3d b) => Fields.Evaluate(x, t, out e, out b);
+    /// <summary>外から読む場 (電荷を持つ剛体へ): 外部の場 + 場を作る粒子のクーロン場 (直近のステップの中点の位置で)。</summary>
+    public bool HasField => !Fields.IsEmpty || Tree.Count > 0;
+    public void Field(Vec3d x, double t, out Vec3d e, out Vec3d b)
+    {
+        Fields.Evaluate(x, t, out e, out b);
+        if (Tree.Count > 0) e += Tree.Field(x);
+    }
+
+    /// <summary>粒子どうしのクーロン力の木 (場を作る粒子だけ)。SrcIndex[k] は木の k 番目の粒子の通し番号、TreeIndex はその逆 (作らない粒子は −1)。</summary>
+    public CoulombTree Tree = new(1);
+    public int[] SrcIndex = [], TreeIndex = [];
+    public Vec3d[] SrcX = [];
+    public double[] SrcQ = [];
+    /// <summary>1/(4πε0)。</summary>
+    public double CoulombK = 1 / (4 * Math.PI * Core.Units.Constants.Epsilon0);
+
+    /// <summary>場を作る粒子の今の位置で木を作り直す。</summary>
+    public void RebuildTree()
+    {
+        int n = SrcIndex.Length;
+        for (int k = 0; k < n; k++) SrcX[k] = Sets.X[SrcIndex[k]];
+        Tree.Build(SrcX, SrcQ, n);
+    }
 
     public ModuleId Module => ElectromagnetismModule.ModuleIdValue;
     public ParticleSets Sets = new();
@@ -52,7 +73,19 @@ public sealed class EmState : IModuleState, IParticleState, IIntegratingState, I
             if (e.GetComponent<ParticleSetComponent>(ParticleSetComponent.Name) is { } p)
                 sets.Add((e.Id, p, SceneGraph.WorldTransform(scene, e),
                     e.GetComponent<MaterialComponent>(CommonComponents.Material)?.BaseColor ?? new Vec3d(0.3, 0.7, 1.0)));
-        return new EmState { Sets = ParticleSets.Build(sets, k), C = k.C, Fields = ExternalFields.Build(scene) };
+        var s = new EmState { Sets = ParticleSets.Build(sets, k), C = k.C, Fields = ExternalFields.Build(scene), CoulombK = 1 / (4 * Math.PI * k.Epsilon0) };
+        var src = new List<int>(); var q = new List<double>();
+        s.TreeIndex = new int[s.Sets.Count];
+        Array.Fill(s.TreeIndex, -1);
+        foreach (var set in s.Sets.Items)
+        {
+            if (!set.Interacting || set.Charge == 0) continue;
+            for (int i = set.Start; i < set.Start + set.Count; i++) { s.TreeIndex[i] = src.Count; src.Add(i); q.Add(set.Charge); }
+        }
+        s.SrcIndex = [.. src]; s.SrcQ = [.. q]; s.SrcX = new Vec3d[src.Count];
+        s.Tree = new CoulombTree(s.CoulombK, softening: s.Sets.Softening);
+        s.RebuildTree();
+        return s;
     }
 
     public void ReadParticles(Action<EntityId, Vec3d[], double> sink)
@@ -63,7 +96,8 @@ public sealed class EmState : IModuleState, IParticleState, IIntegratingState, I
     public void CopyTo(IModuleState destination)
     {
         var d = (EmState)destination;
-        d.Sets = Sets.Clone(); d.C = C; d.Fields = Fields; d.Time = Time;
+        d.Sets = Sets.Clone(); d.C = C; d.Fields = Fields; d.Time = Time; d.CoulombK = CoulombK;
+        d.SrcIndex = SrcIndex; d.TreeIndex = TreeIndex; d.SrcQ = SrcQ;
     }
 
     public IModuleState CreateEmptyLike() => new EmState();
@@ -90,6 +124,7 @@ public sealed class EmState : IModuleState, IParticleState, IIntegratingState, I
             Sets.X[i] = new Vec3d(a[6 * i], a[6 * i + 1], a[6 * i + 2]);
             Sets.U[i] = new Vec3d(a[6 * i + 3], a[6 * i + 4], a[6 * i + 5]);
         }
+        RebuildTree();
     }
 
     public void Dispose() { }
@@ -97,21 +132,38 @@ public sealed class EmState : IModuleState, IParticleState, IIntegratingState, I
 
 /// <summary>
 /// 積分 (設計 07 §4)。移動の半分 → 相対論的ボリス法 (場はその中点の位置・時刻で評価) → 移動の半分 (2 次の精度、時間反転対称)。
+/// 電場 = 外部の場 + 場を作る粒子のクーロン場 (中点の位置で作った木) + 電荷を持つ物体のクーロン場 (物体の今の位置。1 ステップ内の陽的連成)。
 /// 重力は質量に比例する力 mg なので、u = p/m に対して du/dt = g を電場の加速に足す。
 /// </summary>
 public sealed class EmStepper(Vec3d gravity, double stableDtScale = 1) : IModuleStepper
 {
     /// <summary>
-    /// 刻みはいちばん速いサイクロトロン運動の周期の 1/20 以下 (各粒子の位置の磁場で。γ ≥ 1 なので非相対論の周期で見積もる)。
+    /// 刻みはいちばん速いサイクロトロン運動の周期の 1/20 以下 (各粒子の位置の磁場で。γ ≥ 1 なので非相対論の周期で見積もる)、
+    /// かつプラズマ振動の周期 2π/ωp の 1/20 以下 (ωp² = n q²/(ε0 m)、密度 n は粒子群の二乗平均半径の一様な球として見積もる)。
     /// </summary>
     public double MaxStableDt(IModuleState state)
     {
         var s = (EmState)state;
-        if (s.Fields.IsEmpty) return double.PositiveInfinity;
         double dt = double.PositiveInfinity;
         foreach (var set in s.Sets.Items)
         {
             if (set.Charge == 0) continue;
+            if (set.Interacting && set.Count > 1)
+            {
+                var c = Vec3d.Zero;
+                for (int i = set.Start; i < set.Start + set.Count; i++) c += s.Sets.X[i];
+                c /= set.Count;
+                double r2 = 0;
+                for (int i = set.Start; i < set.Start + set.Count; i++) r2 += (s.Sets.X[i] - c).LengthSquared;
+                double radius = Math.Sqrt(5.0 / 3 * r2 / set.Count);
+                if (radius > 0)
+                {
+                    double n = set.Count / (4.0 / 3 * Math.PI * radius * radius * radius);
+                    double wp = Math.Sqrt(n * set.Charge * set.Charge * s.CoulombK * 4 * Math.PI / set.Mass);
+                    dt = Math.Min(dt, 2 * Math.PI / wp / 20);
+                }
+            }
+            if (s.Fields.IsEmpty) continue;
             double bMax = 0;
             for (int i = set.Start; i < set.Start + set.Count; i++)
             {
@@ -128,18 +180,35 @@ public sealed class EmStepper(Vec3d gravity, double stableDtScale = 1) : IModule
         var s = (EmState)state;
         var p = s.Sets;
         double h = ctx.Dt, c = s.C, tMid = s.Time + 0.5 * h;
+        // 1. 移動の半分
+        for (int i = 0; i < p.Count; i++) p.X[i] += p.U[i] * (0.5 * h / ParticleSets.Gamma(p.U[i], c));
+        // 2. 中点の位置で、粒子のクーロン場の木を作る。電荷を持つ物体はその今の位置
+        s.RebuildTree();
+        var bodies = new List<(Vec3d X, double Q)>();
+        foreach (var m in ctx.State.Modules.Values)
+            if (m is IChargeSource cs) cs.ReadCharges((_, x, q) => { if (q != 0) bodies.Add((x, q)); });
+        // 3. ボリス法 (粒子ごとに独立なので並列。結果は決定的)
         foreach (var set in p.Items)
         {
             double qm = set.Charge / set.Mass;
-            for (int i = set.Start; i < set.Start + set.Count; i++)
+            Parallel.For(set.Start, set.Start + set.Count, i =>
             {
-                var x = p.X[i] + p.U[i] * (0.5 * h / ParticleSets.Gamma(p.U[i], c));
+                var x = p.X[i];
                 s.Fields.Evaluate(x, tMid, out var e, out var b);
-                var u = Boris.Push(p.U[i], qm, e, b, gravity, h, c);
-                p.X[i] = x + u * (0.5 * h / ParticleSets.Gamma(u, c));
-                p.U[i] = u;
-            }
+                if (set.Charge != 0)
+                {
+                    if (s.Tree.Count > 0) e += s.Tree.Field(x, s.TreeIndex[i]);
+                    foreach (var (xb, qb) in bodies)
+                    {
+                        var r = x - xb; double r2 = r.LengthSquared;
+                        if (r2 > 0) e += r * (s.CoulombK * qb / (r2 * Math.Sqrt(r2)));
+                    }
+                }
+                p.U[i] = Boris.Push(p.U[i], qm, e, b, gravity, h, c);
+            });
         }
+        // 4. 移動の半分
+        for (int i = 0; i < p.Count; i++) p.X[i] += p.U[i] * (0.5 * h / ParticleSets.Gamma(p.U[i], c));
         s.Time += h;
     }
 }

@@ -30,6 +30,10 @@ public sealed class ParticleSetComponent
     /// <summary>表示する球の半径 (m)。0 なら自動 (大きさ × 0.005)。物理には使わない。</summary>
     public double DisplayRadius { get; set; }
     public int Seed { get; set; } = 1;
+    /// <summary>粒子どうしのクーロン力を数えるか。false なら試験粒子 (場を受けるだけで、場を作らない)。</summary>
+    public bool Interacting { get; set; } = true;
+    /// <summary>クーロン力の軟化長 (m)。近づいた粒子どうしの力を和らげる。0 なら軟化しない。</summary>
+    public double Softening { get; set; }
 
     public double ResolvedDisplayRadius => DisplayRadius > 0 ? DisplayRadius : 0.005 * Scale;
 
@@ -59,5 +63,8 @@ public sealed class ParticleSetComponent
         new("velocity", "全体の初速度", FieldKind.Vector3, "m/s", Default: new[] { 0.0, 0.0, 0.0 }),
         new("displayRadius", "表示の半径", FieldKind.Number, "m", Min: 0, Default: 0.0, Description: "見た目の球の半径。0 で自動 (大きさの 0.5%)。物理には使わない"),
         new("seed", "乱数の種", FieldKind.Integer, Min: 0, Default: 1),
+        new("interacting", "粒子どうしの力", FieldKind.Boolean, Default: true,
+            Description: "粒子どうし・物体とのクーロン力を数える。切ると試験粒子 (外部の場と他の電荷の場を受けるが、場を作らない)"),
+        new("softening", "軟化長", FieldKind.Number, "m", Min: 0, Default: 0.0, Description: "近づいた粒子どうしのクーロン力を和らげる長さ。0 で軟化しない"),
     ]);
 }

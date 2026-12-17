@@ -40,6 +40,13 @@ public static class BodiesMonitoring
             if (s.InvMass[i] > 0) e -= 1 / s.InvMass[i] * Vec3d.Dot(b.Gravity, s.X[i]);
         if (b.Gravity != Vec3d.Zero)
             for (int i = 0; i < b.Clouds.Count; i++) e -= b.Clouds.M[i] * Vec3d.Dot(b.Gravity, b.Clouds.X[i]);
+        // 剛体どうしのクーロン力の位置エネルギー
+        for (int i = 0; i < b.Count; i++)
+        {
+            if (b.Charge.Length == 0 || b.Charge[i] == 0) continue;
+            for (int j = i + 1; j < b.Count; j++)
+                if (b.Charge[j] != 0) e += b.CoulombK * b.Charge[i] * b.Charge[j] / (b.Position[i] - b.Position[j]).Length;
+        }
         return e + Gravitation.Potential(b);
     }
 

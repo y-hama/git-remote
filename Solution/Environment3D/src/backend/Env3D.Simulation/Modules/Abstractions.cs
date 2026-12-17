@@ -184,6 +184,12 @@ public interface IElectromagneticFieldSource
     void Field(Vec3d x, double t, out Vec3d e, out Vec3d b);
 }
 
+/// <summary>電荷を持つ物体を公開する状態 (電磁気学のモジュールが粒子へのクーロン力の源として読む。07 §3)。位置は電荷の位置 (重心)。</summary>
+public interface IChargeSource
+{
+    void ReadCharges(Action<EntityId, Vec3d, double> sink);
+}
+
 /// <summary>多数の質点 (粒子群) を公開する状態 (描画で小さな球として描く)。位置は世界座標、半径は見た目だけのもの。</summary>
 public interface IParticleState
 {

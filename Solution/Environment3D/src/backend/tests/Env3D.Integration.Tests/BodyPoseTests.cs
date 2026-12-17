@@ -167,7 +167,7 @@ public sealed class BodyPoseTests
         var scene = new SceneDocument();
         var set = new EntityDocument { Id = new EntityId(1), Name = "電子", Transform = new Transform(new Vec3d(0, 1, 0), Quatd.Identity, new Vec3d(1, 1, 1)) };
         set.SetComponent(Env3D.Physics.Electromagnetism.Particles.ParticleSetComponent.Name,
-            new Env3D.Physics.Electromagnetism.Particles.ParticleSetComponent { Count = 30, Scale = 0.5, DisplayRadius = 0.01, Velocity = new Vec3d(1, 0, 0) });
+            new Env3D.Physics.Electromagnetism.Particles.ParticleSetComponent { Count = 30, Scale = 0.5, DisplayRadius = 0.01, Velocity = new Vec3d(1, 0, 0), Interacting = false });   // 試験粒子 (電子どうしの反発なし)
         scene.Entities.Add(set);
         var ball = new EntityDocument { Id = new EntityId(2), Name = "球", Transform = new Transform(new Vec3d(0, 3, 0), Quatd.Identity, new Vec3d(1, 1, 1)) };
         ball.SetComponent(CommonComponents.Shape, new ShapeComponent { Kind = "sphere", Radius = 0.2 });

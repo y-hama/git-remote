@@ -10,11 +10,15 @@ namespace Env3D.Physics.Electromagnetism.Particles;
 /// </summary>
 public sealed class ParticleSets
 {
-    public sealed record Set(EntityId Entity, int Start, int Count, double Mass, double Charge, double DisplayRadius, Vec3d Color);
+    public sealed record Set(EntityId Entity, int Start, int Count, double Mass, double Charge, double DisplayRadius, Vec3d Color, bool Interacting = true, double Softening = 0);
 
     public Set[] Items = [];
     public Vec3d[] X = [], U = [];
     public int Count => X.Length;
+    /// <summary>場を作る (粒子どうしの力を数える) 粒子があるか。</summary>
+    public bool AnyInteracting => Items.Any(s => s.Interacting && s.Charge != 0);
+    /// <summary>いちばん大きい軟化長 (場を作る粒子群から)。</summary>
+    public double Softening => Items.Where(s => s.Interacting).Select(s => s.Softening).DefaultIfEmpty(0).Max();
 
     public ParticleSets Clone() => new() { Items = Items, X = [.. X], U = [.. U] };
 
@@ -34,7 +38,7 @@ public sealed class ParticleSets
                 if (!(p.Scale >= 0)) throw new ArgumentException("大きさは 0 以上にしてください");
                 var (m, q) = p.Particle(k);
                 if (!(m > 0) || !double.IsFinite(q)) throw new ArgumentException("質量は正、電荷は有限にしてください");
-                items.Add(new Set(id, x.Count, p.Count, m, q, p.ResolvedDisplayRadius, color));
+                items.Add(new Set(id, x.Count, p.Count, m, q, p.ResolvedDisplayRadius, color, p.Interacting, p.Softening));
                 var (lx, lv) = Generate(p, m, k);
                 for (int i = 0; i < p.Count; i++)
                 {

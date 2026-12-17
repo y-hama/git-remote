@@ -63,8 +63,16 @@ public sealed record StaticCollider(EntityId Entity, ShapeComponent Shape, Vec3d
 /// 物体の状態 (SoA)。剛体の Position は重心 (世界)、Rotation は主軸系の向き (世界)。
 /// エンティティの原点の姿勢は Rotation·Frame⁻¹ と Position − (その回転)·Com で戻す。
 /// </summary>
-public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, IIntegratingState, ISurfaceState, IQuantityState, IParticleState
+public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, IIntegratingState, ISurfaceState, IQuantityState, IParticleState, IChargeSource
 {
+    public void ReadCharges(Action<EntityId, Vec3d, double> sink)
+    {
+        for (int i = 0; i < Count; i++) if (Charge[i] != 0) sink(Ids[i], Position[i], Charge[i]);
+    }
+
+    /// <summary>1/(4πε0) (シーン設定の物理定数)。</summary>
+    public double CoulombK = 1 / (4 * Math.PI * Core.Units.Constants.Epsilon0);
+
     public ModuleId Module => BodiesModule.ModuleIdValue;
     public EntityId[] Ids = [];
     public ShapeComponent[] Shapes = [];
@@ -229,6 +237,7 @@ public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, II
         s.Ids = [.. ids]; s.Shapes = [.. shapes]; s.Materials = [.. mats]; s.Meshes = [.. meshes];
         s.Position = [.. pos]; s.Velocity = [.. vel]; s.AngularVelocity = [.. ang]; s.Rotation = [.. rot];
         s.InvMass = [.. im]; s.InvInertia = [.. ii]; s.Frame = [.. fr]; s.Com = [.. com]; s.Mass = [.. mass]; s.Charge = [.. charge];
+        s.CoulombK = 1 / (4 * Math.PI * scene.Settings.Constants.Epsilon0);
         s.Soft = SoftBodies.Build(soft);
         s.Clouds = Clouds.Build(clouds, scene.Settings.GravitationalConstant);
         s.Gravity = scene.Settings.Gravity;
@@ -330,7 +339,7 @@ public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, II
         d.WarningThreshold = WarningThreshold; d.StaticMass = StaticMass; d.StaticCom = StaticCom;
         d.Elapsed = Elapsed; d.ConservedRef = ConservedRef; d.ConservedActive = ConservedActive;
         d.AngularRef = AngularRef; d.ComRef = ComRef; d.ComVelRef = ComVelRef; d.ComTime = ComTime;
-        d.Charge = Charge; d.ExternalWork = ExternalWork; d.InitialEnergy = InitialEnergy; d.Gravity = Gravity; d.MomentumRef = MomentumRef; d.MomentumScale = MomentumScale; d.MomentumReset = MomentumReset;
+        d.Charge = Charge; d.CoulombK = CoulombK; d.ExternalWork = ExternalWork; d.InitialEnergy = InitialEnergy; d.Gravity = Gravity; d.MomentumRef = MomentumRef; d.MomentumScale = MomentumScale; d.MomentumReset = MomentumReset;
     }
 
     public IModuleState CreateEmptyLike() => new BodiesState();
@@ -444,6 +453,7 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
     private Vec3d[] _gR = [], _gS = [], _gC = [];
     private Vec3d[] _fE = [], _xStart = [];
     private IElectromagneticFieldSource? _field;
+    private bool _rigidCoulomb;
     private double _time;
 
     /// <summary>電荷を持つ剛体があり、外部の電磁場があればその提供元。</summary>
@@ -455,18 +465,32 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
         return null;
     }
 
-    /// <summary>ローレンツ力 q(E + v×B) を加速度に足す (重心の位置・速度で)。recordWork なら電場の力を仕事の計算のために残す。</summary>
-    private void AddLorentz(BodiesState b, IElectromagneticFieldSource f, double t, bool recordWork)
+    /// <summary>
+    /// 電荷を持つ剛体への力を加速度に足す (重心の位置・速度で): 外からの場 (外部の場と粒子のクーロン場) のローレンツ力 q(E + v×B) と、
+    /// 剛体どうしのクーロン力 (直接総和。内力なので位置エネルギーに数える)。recordWork なら外からの電場の力を仕事の計算のために残す。
+    /// </summary>
+    private void AddLorentz(BodiesState b, IElectromagneticFieldSource? f, double t, bool recordWork)
     {
         if (_fE.Length != b.Count) { _fE = new Vec3d[b.Count]; _xStart = new Vec3d[b.Count]; }
         for (int i = 0; i < b.Count; i++)
         {
             double q = b.Charge[i];
-            if (q == 0) { if (recordWork) _fE[i] = Vec3d.Zero; continue; }
-            f.Field(b.Position[i], t, out var e, out var bf);
-            var force = q * (e + Vec3d.Cross(b.Velocity[i], bf));
+            if (recordWork) _fE[i] = Vec3d.Zero;
+            if (q == 0) continue;
+            var force = Vec3d.Zero;
+            if (f is not null)
+            {
+                f.Field(b.Position[i], t, out var e, out var bf);
+                force = q * (e + Vec3d.Cross(b.Velocity[i], bf));
+                if (recordWork) _fE[i] = q * e;
+            }
+            for (int j = 0; j < b.Count; j++)
+            {
+                if (j == i || b.Charge[j] == 0) continue;
+                var r = b.Position[i] - b.Position[j]; double r2 = r.LengthSquared;
+                if (r2 > 0) force += r * (b.CoulombK * q * b.Charge[j] / (r2 * Math.Sqrt(r2)));
+            }
             _gR[i] += force * b.InvMass[i];
-            if (recordWork) _fE[i] = q * e;
         }
     }
     private readonly ContactSolver _contacts = new();
@@ -610,9 +634,9 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
             Gravitation.Accelerations(b, _gR, aS, _gC);
             for (int i = 0; i < b.Count; i++) _gR[i] += Gravity;
             for (int i = 0; i < cl.Count; i++) _gC[i] += Gravity;
-            if (_field is not null) AddLorentz(b, _field, _time + dt, recordWork: false);
+            if (_field is not null || _rigidCoulomb) AddLorentz(b, _field, _time + dt, recordWork: false);
         }
-        else if (_field is not null)
+        else if (_field is not null || _rigidCoulomb)
         {
             for (int i = 0; i < b.Count; i++) _gR[i] = Gravity;
             AddLorentz(b, _field, _time + dt, recordWork: false);
@@ -660,7 +684,8 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
         _time = ctx.Time;
         _field = FieldSource(b, ctx);
         bool fieldActs = _field is not null;
-        if (fieldActs) { AddLorentz(b, _field!, ctx.Time, recordWork: true); for (int i = 0; i < n; i++) _xStart[i] = b.Position[i]; }
+        _rigidCoulomb = b.Charge.Count(q => q != 0) >= 2;
+        if (fieldActs || _rigidCoulomb) { AddLorentz(b, _field, ctx.Time, recordWork: true); for (int i = 0; i < n; i++) _xStart[i] = b.Position[i]; }
         // 速度は半サブステップずらして持つ (リープフロッグ)。こうすると通常の XPBD (v += h g; x += h v) が等加速度で厳密になる
         for (int i = 0; i < n; i++) if (!free[i]) b.Velocity[i] -= (0.5 * h) * _gR[i];
         for (int i = 0; i < sn; i++) if (soft.InvMass[i] > 0) soft.V[i] -= (0.5 * h) * _gS[i];
