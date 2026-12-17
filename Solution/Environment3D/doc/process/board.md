@@ -12,7 +12,7 @@
 | S03 | 剛体の配置 | `design/03_rigid_placement.md` | 進行中 | 7 |
 | S04 | 光源の配置とレイトレーシング | `design/04_lighting_raytracing.md` | 進行中 | 8 |
 | S05 | 剛体を物体に拡張 | `design/05_deformable.md` | 進行中 | 9 |
-| S06 | 古典力学 | `design/06_classical.md` | 進行中 | 9 |
+| S06 | 古典力学 | `design/06_classical.md` | 進行中 | 10 |
 | S07 | 電磁気学 | `design/07_electromagnetism.md` | 未着手 | 7 |
 | S08 | 統計力学 | `design/08_statistical.md` | 未着手 | 8 |
 | S09 | 流体力学 | `design/09_fluid.md` | 未着手 | 9 |
@@ -96,6 +96,7 @@
 | S06-T06 | 監視・近似 | 未着手 |  | | |
 | S06-T07 | CSV・スナップショットの UI | 未着手 |  | | |
 | S06-T08 | 精密再計算 | 未着手 |  | | |
+| S06-T10 | 重力の扱いの統一 (設計 06 §1.1) | 未着手 |  | | |
 | S06-T09 | 実機確認 | 未着手 | 要 | | |
 
 ## S07 電磁気学
