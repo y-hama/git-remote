@@ -27,7 +27,26 @@ public sealed class SceneRenderSource : IDisposable
         _onError = onError;
         _sceneDirectory = sceneDirectory;
         host.Compiled += OnCompiled;
+        host.Published += OnPublished;
         if (host.CurrentScene is { } s) Rebuild(s);
+    }
+
+    private sealed record Poses(long Step, Dictionary<Core.Ids.EntityId, (Core.Mathematics.Vec3d P, Core.Mathematics.Quatd Q)> Map);
+    private volatile Poses? _poses;
+    private volatile Snapshot? _moved;
+
+    /// <summary>物理モジュールが動かす物体の姿勢を写し取る (ホストのロック内で呼ばれる)。</summary>
+    private void OnPublished(SimulationHost h)
+    {
+        if (h.State is not { } st) return;
+        Dictionary<Core.Ids.EntityId, (Core.Mathematics.Vec3d, Core.Mathematics.Quatd)>? map = null;
+        foreach (var m in st.Modules.Values)
+        {
+            if (m is not Simulation.Modules.IPoseState ps) continue;
+            map ??= [];
+            ps.ReadPoses((id, p, q) => map[id] = (p, q));
+        }
+        _poses = map is null ? null : new Poses(st.Step.Value, map);
     }
 
     private void OnCompiled(SimulationHost h)
@@ -47,8 +66,31 @@ public sealed class SceneRenderSource : IDisposable
     public RenderView View()
     {
         var c = _current;
-        return new RenderView(_host.Step.Value, _host.Time, c.Primitives, c.Version, c.Environment);
+        var poses = _poses;
+        if (poses is null || poses.Map.Count == 0) return new RenderView(_host.Step.Value, _host.Time, c.Primitives, c.Version, c.Environment);
+        // 動いた物体の姿勢で上書きした一覧 (同じ姿勢なら作り直さない)
+        var moved = _moved;
+        if (moved is null || moved.Environment != c.Environment || _movedFrom != (c.Version, poses))
+        {
+            var list = new List<RenderPrimitive>(c.Primitives.Count);
+            foreach (var pr in c.Primitives)
+            {
+                if (poses.Map.TryGetValue(pr.Entity, out var pose))
+                    list.Add(pr with { World = new Core.Mathematics.Transform(pose.P, pose.Q, pr.World.Scale) });
+                else list.Add(pr);
+            }
+            moved = new Snapshot(list, Interlocked.Increment(ref _version), c.Environment);
+            _moved = moved;
+            _movedFrom = (c.Version, poses);
+        }
+        return new RenderView(_host.Step.Value, _host.Time, moved.Primitives, moved.Version, moved.Environment);
     }
 
-    public void Dispose() => _host.Compiled -= OnCompiled;
+    private (long, Poses?) _movedFrom;
+
+    public void Dispose()
+    {
+        _host.Compiled -= OnCompiled;
+        _host.Published -= OnPublished;
+    }
 }
