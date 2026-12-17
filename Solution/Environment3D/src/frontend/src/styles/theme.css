@@ -96,3 +96,6 @@ body { background: var(--bg); color: var(--fg); font: 13px system-ui, 'Segoe UI'
 .modal .export-form input[type="checkbox"] { width: auto; }
 .export-status { margin: 8px 0; word-break: break-all; }
 .export-status progress { width: 60%; vertical-align: middle; }
+.quantity-legend { position: absolute; right: 8px; bottom: 8px; padding: 6px 8px; background: rgba(0, 0, 0, 0.6); color: #eee; font-size: 12px; border-radius: 4px; min-width: 160px; pointer-events: none; }
+.quantity-bar { height: 10px; margin: 4px 0; background: linear-gradient(to right, rgb(26, 51, 230), rgb(26, 191, 230), rgb(38, 204, 64), rgb(242, 217, 38), rgb(230, 38, 26)); }
+.quantity-range { display: flex; justify-content: space-between; }

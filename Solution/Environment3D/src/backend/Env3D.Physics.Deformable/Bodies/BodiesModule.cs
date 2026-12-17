@@ -16,14 +16,21 @@ public sealed class BodiesModule(Func<string, MeshAsset>? loadMesh = null, int s
     public string DisplayName => "物体 (剛体・変形体)";
     public IReadOnlyList<IComponentSchema> Components => [BodyComponent.Schema];
     public IReadOnlyList<ModuleId> DependsOn => [];
-    public IReadOnlyList<ApproximationDescriptor> Approximations => [];
+    public IReadOnlyList<ApproximationDescriptor> Approximations => BodiesApproximations.All;
     public IRenderContributor? Render => null;
     public IReadOnlyList<ICommandHandler> CommandHandlers =>
         [new DragCommand.Handler(DragCommand.Begin), new DragCommand.Handler(DragCommand.Move), new DragCommand.Handler(DragCommand.End)];
 
     public IModuleState Compile(SceneDocument scene, ModuleContext ctx) => BodiesState.Build(scene, loadMesh);
     public IModuleStepper CreateStepper(ModuleContext ctx) => new BodiesStepper(ctx.Scene.Settings) { Substeps = substeps };
-    public IReadOnlyList<IInvariant> Invariants(IModuleState s) => [];
+    public IReadOnlyList<IInvariant> Invariants(IModuleState s)
+    {
+        var b = (BodiesState)s;
+        if (b.Count == 0 && b.Soft.Bodies.Length == 0) return [];
+        // エネルギーの代表値: 運動 + 弾性 + 各物体を自分の大きさだけ持ち上げる仕事
+        double scale = BodiesMonitoring.KineticEnergy(b) + b.Soft.ElasticEnergy() + BodiesMonitoring.TotalMass(b) * b.Gravity.Length * BodiesMonitoring.MinSize(b);
+        return [new EnergyBalanceInvariant(scale > 0 ? scale : 1e-12), new MomentumInvariant(), new PenetrationInvariant()];
+    }
 }
 
 /// <summary>固定物 (動かない形。接触の相手)。</summary>
@@ -33,7 +40,7 @@ public sealed record StaticCollider(EntityId Entity, ShapeComponent Shape, Vec3d
 /// 物体の状態 (SoA)。剛体の Position は重心 (世界)、Rotation は主軸系の向き (世界)。
 /// エンティティの原点の姿勢は Rotation·Frame⁻¹ と Position − (その回転)·Com で戻す。
 /// </summary>
-public sealed class BodiesState : IModuleState, IPoseState, IIntegratingState, ISurfaceState
+public sealed class BodiesState : IModuleState, IPoseState, IIntegratingState, ISurfaceState, IQuantityState
 {
     public ModuleId Module => BodiesModule.ModuleIdValue;
     public EntityId[] Ids = [];
@@ -55,6 +62,16 @@ public sealed class BodiesState : IModuleState, IPoseState, IIntegratingState, I
     public DragState? Drag;
     /// <summary>累積の散逸 (J)。監視の収支に使う。</summary>
     public double Dissipated;
+    /// <summary>外から加えられた仕事 (引っ張り)。</summary>
+    public double ExternalWork;
+    /// <summary>コンパイル時の全エネルギー (散逸量の基準)。</summary>
+    public double InitialEnergy;
+    /// <summary>一様重力 (シーン設定)。</summary>
+    public Vec3d Gravity;
+    /// <summary>運動量の監視の基準と代表値。外力 (引っ張り) が入ったら基準を取り直す。</summary>
+    public Vec3d MomentumRef;
+    public double MomentumScale;
+    public bool MomentumReset;
 
     public int Count => Ids.Length;
     public IReadOnlyList<EntityId> Entities => Ids;
@@ -64,16 +81,48 @@ public sealed class BodiesState : IModuleState, IPoseState, IIntegratingState, I
     {
         foreach (var body in Soft.Bodies)
         {
-            var map = new Dictionary<int, int>();
-            var verts = new List<Vec3d>();
-            var tris = new int[body.Surface.Length];
-            for (int k = 0; k < tris.Length; k++)
-            {
-                int n = body.Surface[k];
-                if (!map.TryGetValue(n, out int li)) { li = verts.Count; map[n] = li; verts.Add(Soft.X[n]); }
-                tris[k] = li;
-            }
-            sink(body.Entity, [.. verts], tris);
+            var (nodes, tris) = SurfaceOrder(body);
+            sink(body.Entity, [.. nodes.Select(n => Soft.X[n])], tris);
+        }
+    }
+
+    /// <summary>表面の頂点 (X の通し番号、初めて出てきた順) と、その局所番号での三角形。</summary>
+    private static (int[] Nodes, int[] Tris) SurfaceOrder(SoftBodies.Body body)
+    {
+        var map = new Dictionary<int, int>();
+        var nodes = new List<int>();
+        var tris = new int[body.Surface.Length];
+        for (int k = 0; k < tris.Length; k++)
+        {
+            int n = body.Surface[k];
+            if (!map.TryGetValue(n, out int li)) { li = nodes.Count; map[n] = li; nodes.Add(n); }
+            tris[k] = li;
+        }
+        return ([.. nodes], tris);
+    }
+
+    public static readonly IReadOnlyList<QuantityInfo> QuantityList =
+    [
+        new("speed", "速さ", "m/s"),
+        new("stress", "応力 (フォン・ミーゼス)", "Pa"),
+    ];
+    public IReadOnlyList<QuantityInfo> Quantities => QuantityList;
+
+    public void ReadQuantity(string key, Action<EntityId, double> perBody, Action<EntityId, double[]> perSurfaceVertex)
+    {
+        double[]? nodeValues = key switch
+        {
+            "speed" => [.. Soft.V.Select(v => v.Length)],
+            "stress" => Soft.NodeVonMises(),
+            _ => null,
+        };
+        if (key == "speed")
+            for (int i = 0; i < Count; i++) perBody(Ids[i], Velocity[i].Length);   // 剛体は重心の速さ
+        if (nodeValues is null) return;
+        foreach (var body in Soft.Bodies)
+        {
+            var (nodes, _) = SurfaceOrder(body);
+            perSurfaceVertex(body.Entity, [.. nodes.Select(n => nodeValues[n])]);
         }
     }
 
@@ -126,6 +175,11 @@ public sealed class BodiesState : IModuleState, IPoseState, IIntegratingState, I
         s.Position = [.. pos]; s.Velocity = [.. vel]; s.AngularVelocity = [.. ang]; s.Rotation = [.. rot];
         s.InvMass = [.. im]; s.InvInertia = [.. ii]; s.Frame = [.. fr]; s.Com = [.. com]; s.Mass = [.. mass];
         s.Soft = SoftBodies.Build(soft);
+        s.Gravity = scene.Settings.Gravity;
+        s.MomentumRef = BodiesMonitoring.Momentum(s);
+        s.InitialEnergy = BodiesMonitoring.TotalEnergy(s);
+        s.MomentumScale = s.Mass.Select((m, i) => m * s.Velocity[i].Length).Sum()
+            + Enumerable.Range(0, s.Soft.NodeCount).Sum(i => s.Soft.InvMass[i] > 0 ? s.Soft.V[i].Length / s.Soft.InvMass[i] : 0);
         return s;
     }
 
@@ -177,6 +231,7 @@ public sealed class BodiesState : IModuleState, IPoseState, IIntegratingState, I
         d.Dissipated = Dissipated;
         d.Soft = Soft.Clone();
         d.Drag = Drag?.Clone();
+        d.ExternalWork = ExternalWork; d.InitialEnergy = InitialEnergy; d.Gravity = Gravity; d.MomentumRef = MomentumRef; d.MomentumScale = MomentumScale; d.MomentumReset = MomentumReset;
     }
 
     public IModuleState CreateEmptyLike() => new BodiesState();
@@ -203,6 +258,7 @@ public sealed class BodiesState : IModuleState, IPoseState, IIntegratingState, I
         }
         w.Write("soft", sa);
         w.Write("drag", Drag?.ToArray() ?? []);
+        w.Write("monitor", [InitialEnergy, ExternalWork, MomentumRef.X, MomentumRef.Y, MomentumRef.Z, MomentumReset ? 1 : 0]);
     }
 
     public void ReadSnapshot(ISnapshotReader r)
@@ -221,6 +277,8 @@ public sealed class BodiesState : IModuleState, IPoseState, IIntegratingState, I
         Dissipated = a[n * 13];
         var da = r.ReadDoubles("drag");
         Drag = da.Length > 0 ? DragState.FromArray(da) : null;
+        var mo = r.ReadDoubles("monitor");
+        InitialEnergy = mo[0]; ExternalWork = mo[1]; MomentumRef = new(mo[2], mo[3], mo[4]); MomentumReset = mo[5] != 0;
         if (Soft.NodeCount > 0)
         {
             var sa = r.ReadDoubles("soft");
@@ -331,6 +389,8 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
         if (_sxOld.Length != sn) _sxOld = new Vec3d[sn];
         if (_xOld.Length != n) { _xOld = new Vec3d[n]; _vOld = new Vec3d[n]; _wOld = new Vec3d[n]; _qOld = new Quatd[n]; _corrected = new bool[n]; }
         double h = ctx.Dt / Substeps;
+        double e0 = b.Drag is not null ? BodiesMonitoring.TotalEnergy(b) : 0;
+        bool dragged = b.Drag is not null;
         _contacts.Broadphase(b, ctx.Dt);
         // 速度は半サブステップずらして持つ (リープフロッグ)。こうすると通常の XPBD (v += h g; x += h v) が等加速度で厳密になる
         for (int i = 0; i < n; i++) b.Velocity[i] -= (0.5 * h) * Gravity;
@@ -392,5 +452,15 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
         }
         for (int i = 0; i < n; i++) b.Velocity[i] += (0.5 * h) * Gravity;
         for (int i = 0; i < sn; i++) if (soft.InvMass[i] > 0) soft.V[i] += (0.5 * h) * Gravity;
+        // エネルギーの収支 (05 §5): 引っ張り中の増減は外からの仕事、それ以外の減少は散逸
+        double e1 = BodiesMonitoring.TotalEnergy(b);
+        if (!dragged && b.Drag is not null) { dragged = true; e0 = e1; }   // このステップで始まった引っ張りは次から数える
+        // 散逸量は「初期エネルギー − これまでの最小」(つめ車式)。減った分は散逸とみなし、最小から増えた分だけが誤差として残る。
+        // ステップごとの減少だけを足すと、弾性と運動の間の細かな行き来の増えた側が積み上がって、誤差を過大に見積もるため
+        if (dragged) b.ExternalWork += e1 - e0;
+        b.Dissipated = Math.Max(b.Dissipated, b.InitialEnergy - (e1 - b.ExternalWork));
+        // 運動量: 引っ張りが終わったら、その時点を新しい基準にする
+        if (dragged) b.MomentumReset = true;
+        else if (b.MomentumReset) { b.MomentumReset = false; b.MomentumRef = BodiesMonitoring.Momentum(b); }
     }
 }

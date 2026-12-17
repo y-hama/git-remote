@@ -110,6 +110,36 @@ public sealed class SoftBodies
     }
 
     /// <summary>
+    /// 四面体のフォン・ミーゼス応力 (Pa)。エネルギー Ψ = μ/2 (tr FᵀF − 3) + λ'/2 (J − γ)² のコーシー応力は
+    /// σ = (μ/J) F Fᵀ + λ'(J − γ) I。体積の項は等方なので、偏差は s = (μ/J) dev(F Fᵀ)、σ_vM = √(3/2 s:s)。静止形状で 0。
+    /// </summary>
+    public double VonMises(int t)
+    {
+        var f = F(t);
+        double j = f.Determinant;
+        if (!(j > 1e-12)) return 0;
+        var b = f * f.Transpose;
+        double tr3 = (b.M00 + b.M11 + b.M22) / 3;
+        double mu = 1 / (AlphaD[t] * RestVolume[t]);
+        double s00 = b.M00 - tr3, s11 = b.M11 - tr3, s22 = b.M22 - tr3;
+        double ss = s00 * s00 + s11 * s11 + s22 * s22 + 2 * (b.M01 * b.M01 + b.M02 * b.M02 + b.M12 * b.M12);
+        return mu / j * Math.Sqrt(1.5 * ss);
+    }
+
+    /// <summary>頂点ごとのフォン・ミーゼス応力 (その頂点を含む四面体の体積で重み付けした平均)。</summary>
+    public double[] NodeVonMises()
+    {
+        var sum = new double[NodeCount]; var w = new double[NodeCount];
+        for (int t = 0; t < TetCount; t++)
+        {
+            double v = VonMises(t), vol = RestVolume[t];
+            for (int k = 0; k < 4; k++) { int n = Tets[4 * t + k]; sum[n] += v * vol; w[n] += vol; }
+        }
+        for (int i = 0; i < sum.Length; i++) sum[i] = w[i] > 0 ? sum[i] / w[i] : 0;
+        return sum;
+    }
+
+    /// <summary>
     /// 1 サブステップの刻みの上限: 縦波 (√((λ+2μ)/ρ)) が四面体の最短の辺の 1/4 を渡る時間。
     /// XPBD を 1 回の反復で使うとき、これより長いと拘束が射影のように硬く振る舞い、剛性が刻みに依存してしまう (V05-7)。
     /// </summary>

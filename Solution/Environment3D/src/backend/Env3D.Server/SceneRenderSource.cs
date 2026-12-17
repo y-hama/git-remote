@@ -28,11 +28,49 @@ public sealed class SceneRenderSource : IDisposable
         _sceneDirectory = sceneDirectory;
         host.Compiled += OnCompiled;
         host.Published += OnPublished;
-        if (host.CurrentScene is { } s) Rebuild(s);
+        if (host.CurrentScene is { } s)
+        {
+            Rebuild(s);
+            host.WithLock(h => { if (h.State is not null) OnPublished(h); return 0; });
+        }
     }
 
     private sealed record Poses(long Step, Dictionary<Core.Ids.EntityId, (Core.Mathematics.Vec3d P, Core.Mathematics.Quatd Q)> Map,
-        Dictionary<Core.Ids.EntityId, Geometry.Mesh.MeshAsset> Surfaces);
+        Dictionary<Core.Ids.EntityId, Geometry.Mesh.MeshAsset> Surfaces, QuantityValues? Values = null);
+
+    /// <summary>色分けする物理量の値 (物体ごと・表面の頂点ごと)。</summary>
+    private sealed record QuantityValues(string Key, Dictionary<Core.Ids.EntityId, double> PerBody, Dictionary<Core.Ids.EntityId, double[]> PerVertex);
+
+    /// <summary>色分け表示の凡例 (0 〜 Max を青 → 赤)。</summary>
+    public sealed record QuantityLegend(string Key, string DisplayName, string Unit, double Max);
+
+    private volatile string? _quantity;
+    private volatile IReadOnlyList<Simulation.Modules.QuantityInfo> _available = [];
+    private double _legendMax;
+    private volatile QuantityLegend? _legend;
+
+    /// <summary>色分けする物理量のキー (null なら通常の表示)。</summary>
+    public string? Quantity
+    {
+        get => _quantity;
+        set
+        {
+            _quantity = value; _legendMax = 0; _legend = null; _moved = null;
+            _host.WithLock(h => { OnPublished(h); return 0; });   // 停止中でも今の状態の値で描き直せるように読み直す
+        }
+    }
+
+    /// <summary>色分けの上限を固定する (null なら自動: 見えている値の最大を、ゆっくり下げながら追う)。</summary>
+    public double? FixedMax { get; set; }
+
+    /// <summary>色分けできる物理量 (今のシーンのモジュールが出すもの)。</summary>
+    public IReadOnlyList<Simulation.Modules.QuantityInfo> Available => _available;
+
+    /// <summary>直近の描画の凡例 (色分けしていなければ null)。</summary>
+    public QuantityLegend? Legend => _legend;
+
+    /// <summary>色分けの段階の数 (変形体の表面は段階ごとのメッシュに分けて描く)。</summary>
+    public const int Bins = 16;
     private volatile Poses? _poses;
     private volatile Snapshot? _moved;
 
@@ -42,8 +80,20 @@ public sealed class SceneRenderSource : IDisposable
         if (h.State is not { } st) return;
         Dictionary<Core.Ids.EntityId, (Core.Mathematics.Vec3d, Core.Mathematics.Quatd)>? map = null;
         Dictionary<Core.Ids.EntityId, Geometry.Mesh.MeshAsset>? surf = null;
+        QuantityValues? values = null;
+        var available = new List<Simulation.Modules.QuantityInfo>();
+        string? key = _quantity;
         foreach (var m in st.Modules.Values)
         {
+            if (m is Simulation.Modules.IQuantityState qs)
+            {
+                available.AddRange(qs.Quantities);
+                if (key is not null && qs.Quantities.Any(q => q.Key == key))
+                {
+                    values ??= new QuantityValues(key, [], []);
+                    qs.ReadQuantity(key, (id, v) => values.PerBody[id] = v, (id, v) => values.PerVertex[id] = v);
+                }
+            }
             if (m is Simulation.Modules.IPoseState ps)
             {
                 map ??= [];
@@ -55,12 +105,14 @@ public sealed class SceneRenderSource : IDisposable
                 ss.ReadSurfaces((id, v, tri) => surf[id] = new Geometry.Mesh.MeshAsset(v, tri));
             }
         }
-        _poses = map is null && surf is null ? null : new Poses(st.Step.Value, map ?? [], surf ?? []);
+        if (!available.Select(q => q.Key).SequenceEqual(_available.Select(q => q.Key))) _available = available;
+        _poses = map is null && surf is null ? null : new Poses(st.Step.Value, map ?? [], surf ?? [], values);
     }
 
     private void OnCompiled(SimulationHost h)
     {
         if (h.CurrentScene is { } s) Rebuild(s, _sceneDirectory?.Invoke());
+        OnPublished(h);   // 読み込み直後 (まだ進めていない) でも色分けできる量と値を持つ
     }
 
     /// <summary>シーンから形状を作り直す (編集の反映にも使う)。</summary>
@@ -82,13 +134,24 @@ public sealed class SceneRenderSource : IDisposable
         if (moved is null || moved.Environment != c.Environment || _movedFrom != (c.Version, poses))
         {
             var list = new List<RenderPrimitive>(c.Primitives.Count);
+            var qv = poses.Values;
+            double max = qv is null ? 0 : UpdateLegend(qv);
             foreach (var pr in c.Primitives)
             {
+                var p = pr;
                 if (poses.Map.TryGetValue(pr.Entity, out var pose))
-                    list.Add(pr with { World = new Core.Mathematics.Transform(pose.P, pose.Q, pr.World.Scale) });
-                else if (poses.Surfaces.TryGetValue(pr.Entity, out var mesh))   // 変形体: 変形した表面のメッシュ (世界座標)
-                    list.Add(pr with { Kind = PrimitiveKind.Mesh, Mesh = mesh, World = Core.Mathematics.Transform.Identity });
-                else list.Add(pr);
+                    p = pr with { World = new Core.Mathematics.Transform(pose.P, pose.Q, pr.World.Scale) };
+                if (poses.Surfaces.TryGetValue(pr.Entity, out var mesh))   // 変形体: 変形した表面のメッシュ (世界座標)
+                {
+                    p = pr with { Kind = PrimitiveKind.Mesh, Mesh = mesh, World = Core.Mathematics.Transform.Identity };
+                    if (qv is not null && qv.PerVertex.TryGetValue(pr.Entity, out var vv) && vv.Length == mesh.Vertices.Length)
+                    {
+                        AddBinned(list, p, mesh, vv, max);
+                        continue;
+                    }
+                }
+                if (qv is not null && qv.PerBody.TryGetValue(pr.Entity, out var bv)) p = Colored(p, Colormap(bv / max));
+                list.Add(p);
             }
             moved = new Snapshot(list, Interlocked.Increment(ref _version), c.Environment);
             _moved = moved;
@@ -98,6 +161,53 @@ public sealed class SceneRenderSource : IDisposable
     }
 
     private (long, Poses?) _movedFrom;
+
+    /// <summary>凡例の上限を決める。自動なら見えている値の最大を追い、下がるときはゆっくり (ちらつきを抑える)。</summary>
+    private double UpdateLegend(QuantityValues qv)
+    {
+        double frameMax = 0;
+        foreach (var v in qv.PerBody.Values) if (double.IsFinite(v)) frameMax = Math.Max(frameMax, v);
+        foreach (var a in qv.PerVertex.Values) foreach (var v in a) if (double.IsFinite(v)) frameMax = Math.Max(frameMax, v);
+        double max = FixedMax is > 0 and var f ? f : Math.Max(frameMax, _legendMax * 0.97);
+        if (!(max > 0)) max = 1e-30;
+        _legendMax = max;
+        var info = _available.FirstOrDefault(q => q.Key == qv.Key);
+        _legend = new QuantityLegend(qv.Key, info?.DisplayName ?? qv.Key, info?.Unit ?? "", max);
+        return max;
+    }
+
+    /// <summary>表面を値の段階ごとの三角形に分け、段階ごとの色のメッシュにする (描画器に頂点色がいらない)。</summary>
+    private static void AddBinned(List<RenderPrimitive> list, RenderPrimitive p, Geometry.Mesh.MeshAsset mesh, double[] values, double max)
+    {
+        var bins = new List<int>[Bins];
+        var idx = mesh.Indices;
+        for (int k = 0; k + 2 < idx.Length; k += 3)
+        {
+            double v = (values[idx[k]] + values[idx[k + 1]] + values[idx[k + 2]]) / 3;
+            int b = Math.Clamp((int)(v / max * Bins), 0, Bins - 1);
+            (bins[b] ??= []).AddRange([idx[k], idx[k + 1], idx[k + 2]]);
+        }
+        for (int b = 0; b < Bins; b++)
+            if (bins[b] is { } tris)
+                list.Add(Colored(p with { Mesh = new Geometry.Mesh.MeshAsset(mesh.Vertices, [.. tris]) }, Colormap((b + 0.5) / Bins)));
+    }
+
+    private static RenderPrimitive Colored(RenderPrimitive p, Core.Mathematics.Vec3d c) => p with
+    {
+        Color = c, Emission = null,
+        Material = new MaterialComponent { BaseColor = c, Metallic = 0, Roughness = 0.6, Transmission = 0, Sides = p.Material?.Sides ?? "auto" },
+    };
+
+    /// <summary>0 〜 1 を青 → 水色 → 緑 → 黄 → 赤にする。</summary>
+    public static Core.Mathematics.Vec3d Colormap(double x)
+    {
+        if (!double.IsFinite(x)) x = 1;
+        x = Math.Clamp(x, 0, 1) * 4;
+        ReadOnlySpan<double> r = [0.10, 0.10, 0.15, 0.95, 0.90], g = [0.20, 0.75, 0.80, 0.85, 0.15], b = [0.90, 0.90, 0.25, 0.15, 0.10];
+        int i = Math.Min((int)x, 3);
+        double f = x - i;
+        return new(r[i] + (r[i + 1] - r[i]) * f, g[i] + (g[i + 1] - g[i]) * f, b[i] + (b[i + 1] - b[i]) * f);
+    }
 
     public void Dispose()
     {

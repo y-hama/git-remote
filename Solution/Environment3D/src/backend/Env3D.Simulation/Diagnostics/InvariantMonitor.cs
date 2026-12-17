@@ -18,6 +18,8 @@ public sealed class InvariantTrack(ModuleId module, IInvariant invariant, int hi
     public double LastError { get; internal set; }
     public double MaxError { get; internal set; }
     public Severity Level { get; internal set; } = Severity.Info;
+    /// <summary>直近の評価で対象だったか (IInvariant.IsApplicable)。</summary>
+    public bool Applicable { get; internal set; } = true;
 
     internal void Push(long step, double err)
     {
@@ -97,6 +99,8 @@ public sealed class InvariantMonitor
         foreach (var t in _tracks)
         {
             var s = h.State!.Modules[t.Module];
+            t.Applicable = t.Invariant.IsApplicable(s);
+            if (!t.Applicable) { t.LastError = 0; continue; }   // 対象外の間は点を足さない (グラフが途切れる)
             double v = t.Invariant.Evaluate(s);
             double err = RelativeError(t.Invariant.Kind, v, t.Baseline, t.Invariant.Scale(s));
             t.LastValue = v; t.LastError = err; t.MaxError = Math.Max(t.MaxError, err);

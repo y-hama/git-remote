@@ -64,6 +64,8 @@ public interface IInvariant
     double Scale(IModuleState s);
     /// <summary>決定的な集計で計算する。</summary>
     double Evaluate(IModuleState s);
+    /// <summary>今の状態で評価の対象か (例: 運動量は外力がないときだけ)。対象外の間は誤差を 0 とし、表示で「対象外」とする。</summary>
+    bool IsApplicable(IModuleState s) => true;
 }
 
 /// <summary>近似の適用範囲の判定結果。</summary>
@@ -73,10 +75,13 @@ public sealed record ValidityResult(bool InRange, string? Reason = null, IReadOn
     public static ValidityResult Out(string reason, params EntityId[] entities) => new(false, reason, entities);
 }
 
-/// <summary>近似の宣言 (設計 01 §7.2)。Check が null なら常に範囲内とみなす (判定は文書のみ)。</summary>
+/// <summary>
+/// 近似の宣言 (設計 01 §7.2)。Check が null なら常に範囲内とみなす (判定は文書のみ)。
+/// InUse が false を返すシーンでは使っていないので一覧に載せない (null なら常に載せる)。
+/// </summary>
 public sealed record ApproximationDescriptor(
     string Key, string DisplayName, string Description, string ValidityText,
-    Func<IModuleState?, ValidityResult>? Check = null);
+    Func<IModuleState?, ValidityResult>? Check = null, Func<IModuleState?, bool>? InUse = null);
 
 public interface IModuleSettings { }
 public enum RefinementLevel { Normal, Fine, Finest }
@@ -151,4 +156,18 @@ public interface IPoseState
 public interface ISurfaceState
 {
     void ReadSurfaces(Action<EntityId, Vec3d[], int[]> sink);
+}
+
+/// <summary>色分け表示できる物理量 (設計 04 §2 の表示モード、05 §4)。Unit は SI の記号。</summary>
+public sealed record QuantityInfo(string Key, string DisplayName, string Unit);
+
+/// <summary>物理量の色分け表示に値を出す状態。</summary>
+public interface IQuantityState
+{
+    IReadOnlyList<QuantityInfo> Quantities { get; }
+    /// <summary>
+    /// 値を読む。物体全体で 1 つの値 (剛体など) は perBody、表面の頂点ごとの値は perSurfaceVertex
+    /// (ISurfaceState.ReadSurfaces と同じ頂点の順) に渡す。その量を持たない物体は呼ばない。
+    /// </summary>
+    void ReadQuantity(string key, Action<EntityId, double> perBody, Action<EntityId, double[]> perSurfaceVertex);
 }

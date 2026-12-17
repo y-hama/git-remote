@@ -87,6 +87,7 @@ public sealed class AppComposition : IAsyncDisposable
         var server = new Env3DServer(host, hub, monitor, new ServerOptions { Port = options.Port, WebRoot = webRoot, ExportsRoot = options.ExportsRoot }, render, apx);
         server.SharedPlatform = sharedPlatform;
         server.SceneEditor = editor;
+        server.SceneSource = sceneSource;
         server.SceneFiles = files;
         server.Exporter = new Rendering.Export.ImageExporter(device.Accelerator);
         try

@@ -7,8 +7,8 @@ import { useDiagStore } from '../../src/store/diagStore';
 test('グラフのデータ: ステップの和集合、0 は下限値、閾値の線', () => {
   const data = buildGraphData(
     [
-      { key: 'a', displayName: 'A', baseline: 1, lastValue: 1, maxError: 0, points: [{ step: 10, error: 0 }, { step: 20, error: 1e-8 }] },
-      { key: 'b', displayName: 'B', baseline: 1, lastValue: 1, maxError: 0, points: [{ step: 20, error: 1e-4 }, { step: 30, error: Infinity }] },
+      { key: 'a', displayName: 'A', baseline: 1, lastValue: 1, maxError: 0, applicable: true, points: [{ step: 10, error: 0 }, { step: 20, error: 1e-8 }] },
+      { key: 'b', displayName: 'B', baseline: 1, lastValue: 1, maxError: 0, applicable: true, points: [{ step: 20, error: 1e-4 }, { step: 30, error: Infinity }] },
     ],
     1e-6,
     1e-3,

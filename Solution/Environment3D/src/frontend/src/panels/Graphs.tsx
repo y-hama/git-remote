@@ -20,7 +20,7 @@ export function Graphs() {
     const box = boxRef.current;
     if (!box || series.length === 0 || typeof ResizeObserver === 'undefined') return;
     const data = buildGraphData(series, notice, warning) as uPlot.AlignedData;
-    const keys = series.map((s) => s.key).join('|');
+    const keys = series.map((s) => `${s.key}:${s.applicable !== false}`).join('|');
     // 監視量の組が同じならデータだけ差し替える
     if (plotRef.current && keysRef.current === keys) {
       plotRef.current.setData(data);
@@ -38,7 +38,7 @@ export function Graphs() {
       ],
       series: [
         {},
-        ...series.map((s, i) => ({ label: s.displayName, stroke: COLORS[i % COLORS.length], spanGaps: true, width: 1.5 })),
+        ...series.map((s, i) => ({ label: s.applicable === false ? `${s.displayName} (${t('graphs.notApplicable')})` : s.displayName, stroke: COLORS[i % COLORS.length], spanGaps: true, width: 1.5 })),
         { label: t('severity.notice'), stroke: '#7fb3ff', dash: [4, 4], width: 1, points: { show: false } },
         { label: t('severity.warning'), stroke: '#f0c040', dash: [4, 4], width: 1, points: { show: false } },
       ],

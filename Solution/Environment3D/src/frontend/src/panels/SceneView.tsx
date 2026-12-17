@@ -232,6 +232,7 @@ export function SceneView() {
           {t(`gizmo.${gizmoSpace}`)}
         </button>
       </div>
+      <QuantityLegend />
       <span hidden data-testid="selection" data-ids={selection.join(',')} />
       <div className="scene-stats">
         <div>
@@ -265,4 +266,28 @@ export function SceneView() {
       {frame.centerSample && <span hidden data-testid="frame-center" data-rgb={frame.centerSample.join(',')} />}
     </div>
   );
+}
+
+/** 色分け表示の凡例 (0 〜 上限、青 → 赤)。 */
+function QuantityLegend() {
+  const q = useSimStore((s) => s.quantity);
+  if (!q?.current || q.max == null) return null;
+  return (
+    <div className="quantity-legend" data-testid="quantity-legend">
+      <div>{q.displayName}</div>
+      <div className="quantity-bar" />
+      <div className="quantity-range">
+        <span>0</span>
+        <span data-testid="quantity-max">
+          {formatValue(q.max)} {q.unit}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function formatValue(v: number): string {
+  if (v === 0) return '0';
+  const a = Math.abs(v);
+  return a >= 1e4 || a < 1e-2 ? v.toExponential(2) : v.toPrecision(3);
 }

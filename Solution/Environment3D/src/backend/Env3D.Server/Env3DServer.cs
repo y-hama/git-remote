@@ -68,6 +68,22 @@ public sealed class Env3DServer : IAsyncDisposable
 
     /// <summary>共有メモリの実体 (Windows ホストが StartAsync の前に設定する)。null なら WebSocket 転送路のみ。</summary>
     public ISharedBufferPlatform? SharedPlatform { get; set; }
+
+    /// <summary>描画の元 (物理量の色分け表示の切り替えに使う)。</summary>
+    public SceneRenderSource? SceneSource { get; set; }
+    private string? _lastQuantity;
+
+    private string QuantityMessage()
+    {
+        var src = SceneSource;
+        var legend = src?.Legend;
+        return ProtocolJson.Serialize("view.quantity", new ViewQuantity(
+            src?.Available.Select(q => new QuantityChoice(q.Key, q.DisplayName, q.Unit)).ToList() ?? [],
+            src?.Quantity, legend is null ? null : Round3(legend.Max), legend?.Unit, legend?.DisplayName));
+    }
+
+    /// <summary>有効数字 3 桁 (凡例の上限が細かく変わるたびに送らないため)。</summary>
+    private static double Round3(double v) => v > 0 ? Math.Round(v / Math.Pow(10, Math.Floor(Math.Log10(v)) - 2)) * Math.Pow(10, Math.Floor(Math.Log10(v)) - 2) : v;
     private SharedFrameSink? _sharedSink;
     public int SessionCount => _sessions.Count;
 
@@ -124,6 +140,7 @@ public sealed class Env3DServer : IAsyncDisposable
             _render?.Invalidate();   // 新しい接続にも最新の画像を送る
             if (_render is not null) await session.SendTextAsync(ProtocolJson.Serialize("camera.state", ToMessage(_render.Camera)));
             if (_approximations is not null) await session.SendTextAsync(ApproximationsMessage());
+            if (SceneSource is not null) await session.SendTextAsync(QuantityMessage());
             var buf = new byte[64 * 1024];
             var sb = new MemoryStream();
             while (ws.State == WebSocketState.Open && !ct.IsCancellationRequested)
@@ -236,6 +253,17 @@ public sealed class Env3DServer : IAsyncDisposable
                     {
                         Origin = new[] { o.X, o.Y, o.Z }, Direction = new[] { d.X, d.Y, d.Z }, Forward = new[] { f.X, f.Y, f.Z }, Stiffness = 0.0,
                     })));
+                    return;
+                }
+                case "view.setQuantity":
+                {
+                    var vq = env.PayloadAsRecord<ViewSetQuantity>();
+                    if (SceneSource is not { } src) return;
+                    if (vq.Quantity is not null && src.Available.All(q => q.Key != vq.Quantity)) throw new ArgumentException($"色分けできない量です ({vq.Quantity})");
+                    if (vq.Max is { } mx && !(mx > 0 && double.IsFinite(mx))) throw new ArgumentException("上限は正の数にしてください");
+                    src.FixedMax = vq.Max;
+                    src.Quantity = vq.Quantity;
+                    _render?.Invalidate();
                     return;
                 }
                 case "scene.edit": Editor().ApplyRequest(env.PayloadAsRecord<SceneEditRequest>()); break;
@@ -630,7 +658,7 @@ public sealed class Env3DServer : IAsyncDisposable
                 {
                     lastSeries = now;
                     var series = _monitor.Tracks.Select(t => new InvariantSeries(t.Invariant.Key, t.Invariant.DisplayName,
-                        t.Baseline, t.LastValue, t.MaxError, t.History.Select(p => new SeriesPoint(p.Step, p.Error)).ToList())).ToList();
+                        t.Baseline, t.LastValue, t.MaxError, t.History.Select(p => new SeriesPoint(p.Step, p.Error)).ToList(), t.Applicable)).ToList();
                     if (series.Count > 0)
                         await BroadcastAsync(ProtocolJson.Serialize("diag.series", new DiagSeries(series, _monitor.NoticeThreshold, _monitor.WarningThreshold)));
                 }
@@ -638,6 +666,11 @@ public sealed class Env3DServer : IAsyncDisposable
                 {
                     var msg = ApproximationsMessage();
                     if (msg != _lastApproximations) { _lastApproximations = msg; await BroadcastAsync(msg); }
+                }
+                if (SceneSource is not null)
+                {
+                    var qmsg = QuantityMessage();
+                    if (qmsg != _lastQuantity) { _lastQuantity = qmsg; await BroadcastAsync(qmsg); }
                 }
             }
         }

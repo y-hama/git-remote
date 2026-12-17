@@ -119,6 +119,7 @@ export interface InvariantSeries {
   lastValue: number;
   maxError: number;
   points: SeriesPoint[];
+  applicable: boolean;
 }
 
 export interface MaterialPresetInfo {
@@ -132,6 +133,12 @@ export interface MaterialPresetInfo {
 export interface ModuleInfo {
   id: string;
   displayName: string;
+}
+
+export interface QuantityChoice {
+  key: string;
+  displayName: string;
+  unit: string;
 }
 
 export interface RenderSetResolution {
@@ -293,6 +300,19 @@ export interface SimStep {
   count: number;
 }
 
+export interface ViewQuantity {
+  available: QuantityChoice[];
+  current: string | null;
+  max: number | null;
+  unit: string | null;
+  displayName: string | null;
+}
+
+export interface ViewSetQuantity {
+  quantity: string | null;
+  max: number | null;
+}
+
 export interface ToServerMessages {
   "camera.set": CameraMessage;
   "export.cancel": ExportCancel;
@@ -318,6 +338,7 @@ export interface ToServerMessages {
   "sim.reset": Empty;
   "sim.setTimeScale": SimSetTimeScale;
   "sim.step": SimStep;
+  "view.setQuantity": ViewSetQuantity;
 }
 
 export interface ToClientMessages {
@@ -336,6 +357,7 @@ export interface ToClientMessages {
   "sequence.status": SequenceStatus;
   "session.welcome": SessionWelcome;
   "sim.status": SimStatus;
+  "view.quantity": ViewQuantity;
 }
 
 export type ToServerType = keyof ToServerMessages;

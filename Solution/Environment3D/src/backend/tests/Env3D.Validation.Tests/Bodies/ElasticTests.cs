@@ -111,4 +111,18 @@ public sealed class ElasticTests
         Assert.Equal(d2, d1, 0.01 * d2);
         Assert.Equal(d2, d4, 0.01 * d2);
     }
+
+    /// <summary>S05-T08: フォン・ミーゼス応力。静止形状で 0、x 方向に ε 伸ばす (横は固定) と 2με (微小ひずみ)。</summary>
+    [Fact]
+    public void VonMises_UniaxialStrain()
+    {
+        double E = 1e6, nu = 0.3;
+        var (mu, _) = SoftBodies.Lame(E, nu);
+        using var h = Rod(new Vec3d(0.5, 0.1, 0.1), 6, E, nu, 1000, Vec3d.Zero, 0);
+        var soft = Soft(h);
+        Assert.True(soft.NodeVonMises().Max() < 1e-6 * E);
+        double eps = 1e-3;
+        for (int i = 0; i < soft.NodeCount; i++) soft.X[i] = new Vec3d(soft.X[i].X * (1 + eps), soft.X[i].Y, soft.X[i].Z);
+        foreach (double v in soft.NodeVonMises()) Assert.Equal(2 * mu * eps, v, 0.01 * 2 * mu * eps);
+    }
 }

@@ -94,7 +94,8 @@ public sealed record DiagEvent(SeverityKind Severity, string Source, string Mess
 
 public sealed record SeriesPoint(long Step, double Error);
 
-public sealed record InvariantSeries(string Key, string DisplayName, double Baseline, double LastValue, double MaxError, IReadOnlyList<SeriesPoint> Points);
+public sealed record InvariantSeries(string Key, string DisplayName, double Baseline, double LastValue, double MaxError, IReadOnlyList<SeriesPoint> Points,
+    bool Applicable = true);
 
 [ProtocolMessage("diag.series", Direction.ToClient)]
 public sealed record DiagSeries(IReadOnlyList<InvariantSeries> Series, double NoticeThreshold = 1e-6, double WarningThreshold = 1e-3);
@@ -180,6 +181,16 @@ public sealed record ScenePick(IReadOnlyList<double> Position, IReadOnlyList<dou
 /// </summary>
 [ProtocolMessage("sim.drag", Direction.ToServer)]
 public sealed record SimDrag(string Phase, IReadOnlyList<double> Position, IReadOnlyList<double> Rotation, double FovYDeg, double Aspect, double U, double V);
+
+/// <summary>物理量の色分け表示を切り替える (設計 04 §2、05 §4)。Quantity が null なら通常の表示。Max が null なら上限は自動。</summary>
+[ProtocolMessage("view.setQuantity", Direction.ToServer)]
+public sealed record ViewSetQuantity(string? Quantity, double? Max = null);
+
+public sealed record QuantityChoice(string Key, string DisplayName, string Unit);
+
+/// <summary>色分けできる物理量と、今の色分け (凡例の上限)。変わったときに送る。</summary>
+[ProtocolMessage("view.quantity", Direction.ToClient)]
+public sealed record ViewQuantity(IReadOnlyList<QuantityChoice> Available, string? Current, double? Max, string? Unit, string? DisplayName);
 
 /// <summary>scene.pick の答え (同じ id)。Entity が null なら何にも当たっていない。</summary>
 [ProtocolMessage("scene.picked", Direction.ToClient)]

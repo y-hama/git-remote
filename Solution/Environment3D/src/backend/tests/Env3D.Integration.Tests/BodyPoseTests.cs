@@ -85,4 +85,49 @@ public sealed class BodyPoseTests
         Assert.True(b.Soft.X.All(p => double.IsFinite(p.Y) && p.Y < 3));
         Assert.True(b.Position[0].Y is > 0.1 and < 0.2, $"台: {b.Position[0]}");
     }
+
+    /// <summary>S05-T08: 物理量の色分け。剛体は物体全体の色、変形体は値の段階ごとのメッシュに分かれる。</summary>
+    [Fact]
+    public void QuantityColoring_SpeedAndStress()
+    {
+        using var host = new SimulationHost([new BodiesModule()]);
+        var scene = new SceneDocument();
+        var box = new EntityDocument { Id = new EntityId(1), Name = "箱", Transform = new Transform(new Vec3d(0, 5, 0), Quatd.Identity, new Vec3d(1, 1, 1)) };
+        box.SetComponent(CommonComponents.Shape, new ShapeComponent { Kind = "box", HalfExtents = new Vec3d(0.2, 0.2, 0.2) });
+        box.SetComponent(BodyComponent.Name, new BodyComponent { Kind = "rigid" });
+        scene.Entities.Add(box);
+        var ball = new EntityDocument { Id = new EntityId(2), Name = "ゴム", Transform = new Transform(new Vec3d(2, 0.3, 0), Quatd.Identity, new Vec3d(1, 1, 1)) };
+        ball.SetComponent(CommonComponents.Shape, new ShapeComponent { Kind = "sphere", Radius = 0.3 });
+        ball.SetComponent(CommonComponents.PhysicalMaterial, new PhysicalMaterialComponent { YoungModulus = 1e5 });
+        ball.SetComponent(BodyComponent.Name, new BodyComponent { Kind = "deformable", Resolution = 5 });
+        scene.Entities.Add(ball);
+        var ground = new EntityDocument { Id = new EntityId(3), Name = "床", Transform = Transform.Identity };
+        ground.SetComponent(CommonComponents.Shape, new ShapeComponent { Kind = "plane" });
+        ground.SetComponent(CommonComponents.PhysicalMaterial, new PhysicalMaterialComponent { Fixed = true });
+        scene.Entities.Add(ground);
+        host.Load(scene);
+        using var src = new SceneRenderSource(host);
+        Assert.Contains(src.Available, q => q.Key == "stress");
+        var plain = src.View().Primitives;
+        Assert.Equal(3, plain.Count);   // 色分けなし
+
+        host.StepFrames(400);   // 箱は 4 m/s 近くで落ちていて、いちばん速い
+        src.Quantity = "speed";
+        var prims = src.View().Primitives;
+        var legend = src.Legend!;
+        Assert.Equal("m/s", legend.Unit);
+        double speed = 9.80665 * host.Time;
+        Assert.Equal(speed, legend.Max, 0.05);   // いちばん速いのは落ちている箱
+        var boxPrim = prims.Single(p => p.Entity == new EntityId(1));
+        Assert.Equal(SceneRenderSource.Colormap(1), boxPrim.Material!.BaseColor);
+
+        src.Quantity = "stress";
+        prims = src.View().Primitives;
+        Assert.Equal("Pa", src.Legend!.Unit);
+        Assert.True(src.Legend.Max > 0);
+        var parts = prims.Where(p => p.Entity == new EntityId(2)).ToList();
+        Assert.True(parts.Count > 1, "応力で段階に分かれていない");
+        // 剛体は応力を持たないので、元の色のまま
+        Assert.Equal(plain.Single(p => p.Entity == new EntityId(1)).Color, prims.Single(p => p.Entity == new EntityId(1)).Color);
+    }
 }

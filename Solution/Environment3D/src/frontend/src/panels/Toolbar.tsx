@@ -160,6 +160,7 @@ export function Toolbar({ onResetLayout }: { onResetLayout: () => void }) {
           ))}
         </select>
       </label>
+      <QuantitySelect onChange={actions.setQuantity} />
       <span className="grow" />
       <span>
         {t('connection.label')}: <span data-testid="connection">{t(`connection.${conn}`)}</span>
@@ -202,5 +203,25 @@ function TimeScaleInput(props: { value: number; effective?: number; reduced: boo
         ))}
       </datalist>
     </>
+  );
+}
+
+/** 表示: 通常 / 物理量の色分け (サーバーが選べる量を知らせる)。 */
+function QuantitySelect({ onChange }: { onChange: (q: string | null) => void }) {
+  const quantity = useSimStore((s) => s.quantity);
+  const available = quantity?.available ?? [];
+  if (available.length === 0) return null;
+  return (
+    <label>
+      {t('toolbar.display')}{' '}
+      <select aria-label={t('toolbar.display')} value={quantity?.current ?? ''} onChange={(e) => onChange(e.target.value === '' ? null : e.target.value)}>
+        <option value="">{t('display.normal')}</option>
+        {available.map((q) => (
+          <option key={q.key} value={q.key}>
+            {q.displayName}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

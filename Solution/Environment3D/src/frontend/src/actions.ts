@@ -21,6 +21,8 @@ export interface Actions {
   pick(p: ScenePick): void;
   /** 実行中の物体を引っ張る (Shift + 左ドラッグ、設計 05 §3.4)。 */
   drag(p: SimDrag): void;
+  /** 物理量の色分け表示を切り替える (null で通常の表示)。 */
+  setQuantity(quantity: string | null): void;
   /** シーンファイル (設計 03 §7)。未保存の確認は呼ぶ側 (confirmDiscard) で行う。 */
   newScene(): void;
   openScene(path: string): void;
@@ -71,6 +73,7 @@ export function connectionActions(conn: Connection): Actions {
     },
     pick: (p) => conn.send('scene.pick', p),
     drag: (p) => conn.send('sim.drag', p),
+    setQuantity: (quantity) => conn.send('view.setQuantity', { quantity, max: null }),
     newScene: () => conn.send('scene.new', {}),
     openScene: (path) => conn.send('scene.open', { path }),
     saveScene: (path) => conn.send('scene.save', { path: path ?? null }),
@@ -92,7 +95,7 @@ export function connectionActions(conn: Connection): Actions {
 
 const noop: Actions = {
   play() {}, pause() {}, step() {}, reset() {}, setTimeScale() {}, setCamera() {}, setResolution() {},
-  edit() {}, undo() {}, redo() {}, pick() {}, drag() {},
+  edit() {}, undo() {}, redo() {}, pick() {}, drag() {}, setQuantity() {},
   newScene() {}, openScene() {}, saveScene() {}, listScenes() {}, openDialog() {}, saveAsDialog() {}, exportStart() {}, exportCancel() {}, sequenceStart() {}, sequenceStop() {},
 };
 export const ActionsContext = createContext<Actions>(noop);

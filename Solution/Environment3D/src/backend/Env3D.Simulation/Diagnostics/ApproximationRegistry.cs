@@ -31,7 +31,11 @@ public sealed class ApproximationRegistry
         {
             _moduleEntries.Clear();
             foreach (var m in h.Modules)
-                foreach (var a in m.Approximations) _moduleEntries.Add(new ApproximationEntry(m.Id.Value, m.Id, a));
+            {
+                var st = h.State?.Modules.GetValueOrDefault(m.Id);
+                foreach (var a in m.Approximations)
+                    if (a.InUse is null || a.InUse(st)) _moduleEntries.Add(new ApproximationEntry(m.Id.Value, m.Id, a));
+            }
             foreach (var e in _extraEntries) e.LastResult = ValidityResult.Ok;
         };
         host.AfterStep += h =>
