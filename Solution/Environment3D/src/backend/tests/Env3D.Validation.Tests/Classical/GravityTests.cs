@@ -60,4 +60,62 @@ public sealed class GravityTests : IDisposable
         Assert.True(dl < 1e-10, $"角運動量の相対変化 {dl:E2}");
         Assert.True(dp < 1e-10, $"運動量の相対変化 {dp:E2}");
     }
+
+    /// <summary>プラマー球 (半径の目安 1、質量の合計 1) の n 体。乱数は固定。</summary>
+    public static Particles Plummer(int n, int seed = 2)
+    {
+        var rnd = new Random(seed);
+        var x = new Vec3d[n]; var v = new Vec3d[n]; var m = new double[n];
+        for (int i = 0; i < n; i++)
+        {
+            double u = Math.Max(1e-6, rnd.NextDouble());
+            double r = Math.Min(20, 1 / Math.Sqrt(Math.Pow(u, -2.0 / 3) - 1));
+            double cz = 2 * rnd.NextDouble() - 1, ph = 2 * Math.PI * rnd.NextDouble(), sz = Math.Sqrt(1 - cz * cz);
+            x[i] = r * new Vec3d(sz * Math.Cos(ph), sz * Math.Sin(ph), cz);
+            m[i] = 1.0 / n;
+        }
+        return new Particles(x, v, m);
+    }
+
+    /// <summary>V06-4: 1 万体のプラマー球で、Barnes-Hut (θ = 0.3 (既定)、四重極) と直接総和の力の相対誤差の中央値 &lt; 1e-4。</summary>
+    [Fact]
+    public void V06_4_BarnesHutAccuracy()
+    {
+        var p = Plummer(10000);
+        var exact = new Vec3d[p.Count]; var tree = new Vec3d[p.Count];
+        new DirectGravity(1).Accelerations(p, exact);
+        var bh = new BarnesHut(1);
+        bh.Accelerations(p, tree);
+        var err = new double[p.Count];
+        for (int i = 0; i < p.Count; i++) err[i] = (tree[i] - exact[i]).Length / exact[i].Length;
+        Array.Sort(err);
+        double median = err[err.Length / 2];
+        Assert.True(median < 1e-4, $"相対誤差の中央値 {median:E2} (99% 点 {err[err.Length * 99 / 100]:E2})");
+        // 位置エネルギーも直接総和と合う
+        double u0 = new DirectGravity(1).Potential(p), u1 = bh.Potential(p);
+        Assert.True(Math.Abs(u1 - u0) / Math.Abs(u0) < 1e-4, $"位置エネルギーの相対差 {Math.Abs(u1 - u0) / Math.Abs(u0):E2}");
+    }
+
+    /// <summary>V06-5 (Barnes-Hut): 回転する円盤で角運動量が保存 (相対 1e-6)。木は作用・反作用が厳密には釣り合わないので緩い基準。</summary>
+    [Fact]
+    public void V06_5_AngularMomentumConserved_BarnesHut()
+    {
+        var p = Disk(2000);
+        var g = new BarnesHut(1);
+        var l0 = p.AngularMomentum();
+        for (int k = 0; k < 100; k++) Symplectic.VelocityVerlet(p, g, 1e-3);
+        double dl = (p.AngularMomentum() - l0).Length / l0.Length;
+        Assert.True(dl < 1e-6, $"角運動量の相対変化 {dl:E2}");
+    }
+
+    /// <summary>木の結果は並列でも決定的 (2 回求めてビット単位で一致)。</summary>
+    [Fact]
+    public void BarnesHut_Deterministic()
+    {
+        var p = Plummer(3000);
+        var a = new Vec3d[p.Count]; var b = new Vec3d[p.Count];
+        new BarnesHut(1).Accelerations(p, a);
+        new BarnesHut(1).Accelerations(p, b);
+        Assert.Equal(a, b);
+    }
 }
