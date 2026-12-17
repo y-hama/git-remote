@@ -158,6 +158,9 @@ internal sealed class ContactSolver
     internal IReadOnlyList<Contact> ContactList => _contacts;
     public IReadOnlyList<(int A, int B)> Pairs => _pairs;
 
+    /// <summary>接触の候補を捨てる (すべて保存系で、接触を数えないとき)。</summary>
+    public void ClearPairs() { _pairs.Clear(); _lastJ = []; }
+
     private void Prepare(BodiesState b)
     {
         if (ReferenceEquals(_for, b) && _features.Length == b.Count) return;

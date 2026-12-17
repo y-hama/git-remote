@@ -2,6 +2,7 @@ using Env3D.Core.Ids;
 using Env3D.Core.Mathematics;
 using Env3D.Core.Scene;
 using Env3D.Geometry.Mesh;
+using Env3D.Physics.Classical.Orbits;
 using Env3D.Simulation.Modules;
 
 namespace Env3D.Physics.Deformable.Bodies;
@@ -72,6 +73,8 @@ public sealed class BodiesState : IModuleState, IPoseState, IIntegratingState, I
     public Vec3d MomentumRef;
     public double MomentumScale;
     public bool MomentumReset;
+    /// <summary>直近のステップで保存系 (経路 B、設計 06 §2) で積分した剛体なら true (確認用。毎ステップ決め直す)。</summary>
+    public bool[] Conservative = [];
 
     public int Count => Ids.Length;
     public IReadOnlyList<EntityId> Entities => Ids;
@@ -305,6 +308,7 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
     public const int DefaultSubsteps = 20;
     public int Substeps { get; init; } = DefaultSubsteps;
     public Vec3d Gravity { get; } = settings.Gravity;
+    public string Route { get; } = settings.IntegrationRoute;
 
     private Vec3d[] _xOld = [], _vOld = [], _wOld = [];
     private Quatd[] _qOld = [];
@@ -379,6 +383,76 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
         }
     }
 
+    /// <summary>
+    /// 剛体ごとに経路を決める (設計 06 §2)。auto では、広域判定で接触の候補がなく、引っ張られておらず、
+    /// 変形体の範囲とも重ならない剛体を保存系にする。状態 (位置・向き・速度・角速度) はそのまま引き継ぐ。
+    /// </summary>
+    private bool[] ChooseRoutes(BodiesState b, double dt)
+    {
+        int n = b.Count;
+        if (b.Conservative.Length != n) b.Conservative = new bool[n];
+        var free = b.Conservative;
+        if (Route == "contact") { Array.Fill(free, false); return free; }
+        for (int i = 0; i < n; i++)
+        {
+            var inv = b.InvInertia[i];
+            free[i] = b.InvMass[i] > 0 && inv.X > 0 && inv.Y > 0 && inv.Z > 0;   // 慣性が有限の物体だけ
+        }
+        if (Route == "conservative") { _contacts.ClearPairs(); return free; }
+        foreach (var (a, c) in _contacts.Pairs)
+        {
+            if (c < 0 && b.Statics[-1 - c].Shape.Kind == "plane")
+            {
+                // 無限平面は広域判定の箱が無限なので、平面までの距離で決める (法線は姿勢の +y)
+                var st = b.Statics[-1 - c];
+                var nrm = st.Rotation.Rotate(new Vec3d(0, 1, 0));
+                double dist = Vec3d.Dot(b.Position[a] - st.Position, nrm);
+                if (dist > b.Size(a) * 1.1 + b.Velocity[a].Length * dt) continue;
+            }
+            free[a] = false;
+            if (c >= 0) free[c] = false;
+        }
+        if (b.Drag is { Rigid: >= 0 } d) free[d.Rigid] = false;
+        if (b.Soft.NodeCount > 0)
+        {
+            var lo = b.Soft.X[0]; var hi = lo;
+            foreach (var x in b.Soft.X)
+            {
+                lo = new Vec3d(Math.Min(lo.X, x.X), Math.Min(lo.Y, x.Y), Math.Min(lo.Z, x.Z));
+                hi = new Vec3d(Math.Max(hi.X, x.X), Math.Max(hi.Y, x.Y), Math.Max(hi.Z, x.Z));
+            }
+            for (int i = 0; i < n; i++)
+            {
+                double r = b.Size(i) * 1.1 + b.Velocity[i].Length * 0.1;
+                var p = b.Position[i];
+                if (p.X + r >= lo.X && p.X - r <= hi.X && p.Y + r >= lo.Y && p.Y - r <= hi.Y && p.Z + r >= lo.Z && p.Z - r <= hi.Z) free[i] = false;
+            }
+        }
+        return free;
+    }
+
+    /// <summary>
+    /// 保存系 (経路 B) の剛体を dt だけ進める。並進は速度ベルレ (一様重力では厳密)、回転は分割法 (06 §4、RigidRotation)。
+    /// </summary>
+    private void StepConservative(BodiesState b, bool[] free, double dt)
+    {
+        for (int i = 0; i < b.Count; i++)
+        {
+            if (!free[i]) continue;
+            b.Velocity[i] += (0.5 * dt) * Gravity;
+            b.Position[i] += dt * b.Velocity[i];
+            b.Velocity[i] += (0.5 * dt) * Gravity;
+            var q = b.Rotation[i];
+            var inv = b.InvInertia[i];
+            var inertia = new Vec3d(1 / inv.X, 1 / inv.Y, 1 / inv.Z);
+            var wl = q.Conjugate.Rotate(b.AngularVelocity[i]);
+            var pi = new Vec3d(inertia.X * wl.X, inertia.Y * wl.Y, inertia.Z * wl.Z);
+            RigidRotation.Free(ref q, ref pi, inertia, dt);
+            b.Rotation[i] = q;
+            b.AngularVelocity[i] = q.Rotate(RigidRotation.AngularVelocityBody(pi, inertia));
+        }
+    }
+
     public void Step(IModuleState s, StepContext ctx)
     {
         var b = (BodiesState)s;
@@ -392,8 +466,9 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
         double e0 = b.Drag is not null ? BodiesMonitoring.TotalEnergy(b) : 0;
         bool dragged = b.Drag is not null;
         _contacts.Broadphase(b, ctx.Dt);
+        var free = ChooseRoutes(b, ctx.Dt);
         // 速度は半サブステップずらして持つ (リープフロッグ)。こうすると通常の XPBD (v += h g; x += h v) が等加速度で厳密になる
-        for (int i = 0; i < n; i++) b.Velocity[i] -= (0.5 * h) * Gravity;
+        for (int i = 0; i < n; i++) if (!free[i]) b.Velocity[i] -= (0.5 * h) * Gravity;
         for (int i = 0; i < sn; i++) if (soft.InvMass[i] > 0) soft.V[i] -= (0.5 * h) * Gravity;
         for (int sub = 0; sub < Substeps; sub++)
         {
@@ -412,6 +487,7 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
                 _xOld[i] = b.Position[i]; _qOld[i] = b.Rotation[i];
                 _vOld[i] = b.Velocity[i]; _wOld[i] = b.AngularVelocity[i];
                 _corrected[i] = false;
+                if (free[i]) continue;   // 保存系の物体はサブステップの外で進める
                 b.Velocity[i] += h * Gravity;
                 b.Position[i] += h * b.Velocity[i];
                 // 回転: 主軸系でのオイラーの式 (ジャイロ項) で角速度を進め、四元数を積分する
@@ -450,8 +526,9 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
             // 5. 速度の補正 (動摩擦・反発)
             _contacts.SolveVelocities(b, h, Gravity);
         }
-        for (int i = 0; i < n; i++) b.Velocity[i] += (0.5 * h) * Gravity;
+        for (int i = 0; i < n; i++) if (!free[i]) b.Velocity[i] += (0.5 * h) * Gravity;
         for (int i = 0; i < sn; i++) if (soft.InvMass[i] > 0) soft.V[i] += (0.5 * h) * Gravity;
+        StepConservative(b, free, ctx.Dt);
         // エネルギーの収支 (05 §5): 引っ張り中の増減は外からの仕事、それ以外の減少は散逸
         double e1 = BodiesMonitoring.TotalEnergy(b);
         if (!dragged && b.Drag is not null) { dragged = true; e0 = e1; }   // このステップで始まった引っ張りは次から数える

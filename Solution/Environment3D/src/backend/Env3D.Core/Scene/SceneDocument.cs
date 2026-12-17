@@ -31,6 +31,8 @@ public sealed class SceneSettings
     /// <summary>監視量の注意・警告の閾値 (相対誤差)。要件 FR-09。</summary>
     public double NoticeThreshold { get; set; } = 1e-6;
     public double WarningThreshold { get; set; } = 1e-3;
+    /// <summary>剛体の積分の経路 (設計 06 §2): auto (接触の候補がなければ保存系) / contact (すべて XPBD) / conservative (すべて保存系、接触なし)。</summary>
+    public string IntegrationRoute { get; set; } = "auto";
 }
 
 public sealed class UnitsDocument
