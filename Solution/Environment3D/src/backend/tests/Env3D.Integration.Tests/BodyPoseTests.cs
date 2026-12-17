@@ -71,4 +71,18 @@ public sealed class BodyPoseTests
         double cy = prim.Mesh!.Bounds.Center.Y;
         Assert.Equal(2 - 0.5 * 9.80665 * host.Time * host.Time, cy, 2e-3);
     }
+
+    [Fact]
+    public void Sample_RubberBalls_LandWithoutSinking()
+    {
+        var scene = SceneSerializer.Load(Path.Combine(SceneFileTests.SamplesDir(), "ゴムのボール.e3scene"));
+        using var host = new SimulationHost([new BodiesModule()]);
+        host.Load(scene);
+        var b = (BodiesState)host.State!.Modules[BodiesModule.ModuleIdValue];
+        Assert.Equal(2, b.Soft.Bodies.Length);
+        host.StepFrames((int)(3 / scene.Settings.BaseDt));
+        Assert.True(b.Soft.X.Min(p => p.Y) > -5e-3, "ボールが床にめり込んだ");
+        Assert.True(b.Soft.X.All(p => double.IsFinite(p.Y) && p.Y < 3));
+        Assert.True(b.Position[0].Y is > 0.1 and < 0.2, $"台: {b.Position[0]}");
+    }
 }

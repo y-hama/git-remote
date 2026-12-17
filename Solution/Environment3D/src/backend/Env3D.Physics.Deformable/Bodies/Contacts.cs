@@ -168,10 +168,10 @@ internal sealed class ContactSolver
 
     // ---- 物体へのアクセス (動く物体 i ≥ 0、固定物 −1−j) ----
 
-    private static Vec3d Pos(BodiesState b, int i) => i >= 0 ? b.Position[i] : b.Statics[-1 - i].Position;
-    private static Quatd Rot(BodiesState b, int i) => i >= 0 ? b.Rotation[i] : b.Statics[-1 - i].Rotation;
-    private static ShapeComponent Shape(BodiesState b, int i) => i >= 0 ? b.Shapes[i] : b.Statics[-1 - i].Shape;
-    private static PhysicalMaterialComponent Mat(BodiesState b, int i) => i >= 0 ? b.Materials[i] : b.Statics[-1 - i].Material;
+    internal static Vec3d Pos(BodiesState b, int i) => i >= 0 ? b.Position[i] : b.Statics[-1 - i].Position;
+    internal static Quatd Rot(BodiesState b, int i) => i >= 0 ? b.Rotation[i] : b.Statics[-1 - i].Rotation;
+    internal static ShapeComponent Shape(BodiesState b, int i) => i >= 0 ? b.Shapes[i] : b.Statics[-1 - i].Shape;
+    internal static PhysicalMaterialComponent Mat(BodiesState b, int i) => i >= 0 ? b.Materials[i] : b.Statics[-1 - i].Material;
 
     /// <summary>形の局所 → 世界。動く物体は主軸系から形の局所へ戻す。</summary>
     private static (Vec3d P, Quatd Q) ShapePose(BodiesState b, int i)
@@ -192,7 +192,7 @@ internal sealed class ContactSolver
 
     private static double InvMass(BodiesState b, int i) => i >= 0 ? b.InvMass[i] : 0;
 
-    private static double W(BodiesState b, int i, Vec3d r, Vec3d n)
+    internal static double W(BodiesState b, int i, Vec3d r, Vec3d n)
     {
         if (i < 0) return 0;
         var rn = Vec3d.Cross(r, n);
@@ -218,7 +218,7 @@ internal sealed class ContactSolver
     }
 
     /// <summary>位置の補正 (Müller 2020 式 6〜9)。</summary>
-    private static void ApplyPositional(BodiesState b, int i, Vec3d r, Vec3d p)
+    internal static void ApplyPositional(BodiesState b, int i, Vec3d r, Vec3d p)
     {
         if (i < 0) return;
         b.Position[i] += p * b.InvMass[i];
@@ -377,9 +377,9 @@ internal sealed class ContactSolver
     }
 
     /// <summary>世界の点 → 物体の主軸系 (重心から)。固定物は形の局所。</summary>
-    private static Vec3d ToBody(BodiesState b, int i, Vec3d w) => Rot(b, i).Conjugate.Rotate(w - Pos(b, i));
-    private static Vec3d FromBody(BodiesState b, int i, Vec3d l) => Pos(b, i) + Rot(b, i).Rotate(l);
-    private static Vec3d FromBodyOld(BodiesState b, int i, Vec3d l, Vec3d[] xOld, Quatd[] qOld) =>
+    internal static Vec3d ToBody(BodiesState b, int i, Vec3d w) => Rot(b, i).Conjugate.Rotate(w - Pos(b, i));
+    internal static Vec3d FromBody(BodiesState b, int i, Vec3d l) => Pos(b, i) + Rot(b, i).Rotate(l);
+    internal static Vec3d FromBodyOld(BodiesState b, int i, Vec3d l, Vec3d[] xOld, Quatd[] qOld) =>
         i < 0 ? FromBody(b, i, l) : xOld[i] + qOld[i].Rotate(l);
 
     // ---- 解決 ----

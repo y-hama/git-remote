@@ -247,9 +247,13 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
     private double? _softHmax;
     private bool[] _corrected = [];
     private readonly ContactSolver _contacts = new();
+    private readonly SoftContacts _softContacts = new();
 
     /// <summary>直近のサブステップの接触の数 (確認用)。</summary>
     public int ContactCount => _contacts.ContactCount;
+
+    /// <summary>直近のサブステップで接していた変形体の頂点の数 (確認用)。</summary>
+    public int SoftContactCount => _softContacts.ContactCount;
 
     /// <summary>1 サブステップで物体の大きさの半分より多く動かない刻み (05 §3.1)。</summary>
     public double MaxStableDt(IModuleState s)
@@ -267,6 +271,47 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
             dt = Math.Min(dt, Substeps * _softHmax.Value);
         }
         return dt;
+    }
+
+    /// <summary>
+    /// 変形の速度だけを減衰させる (Müller ら 2007 の PBD の減衰)。重心の並進と全体の回転を除いた残りに exp(−h·c) をかけるので、
+    /// 減衰は空気抵抗にならず、滑りや落下の速さを変えない。
+    /// </summary>
+    private static void DampDeformation(SoftBodies soft, SoftBodies.Body body, double h)
+    {
+        if (body.Damping <= 0) return;
+        double damp = Math.Exp(-h * body.Damping);
+        int a = body.NodeStart, e = body.NodeStart + body.NodeCount;
+        double m = 0; Vec3d xc = Vec3d.Zero, vc = Vec3d.Zero;
+        for (int i = a; i < e; i++)
+        {
+            if (soft.InvMass[i] <= 0)
+            {
+                // 固定した頂点があれば全体の動きは拘束されているので、速度をそのまま減衰させる
+                for (int j = a; j < e; j++) soft.V[j] *= damp;
+                return;
+            }
+            double mi = 1 / soft.InvMass[i];
+            m += mi; xc += soft.X[i] * mi; vc += soft.V[i] * mi;
+        }
+        xc *= 1 / m; vc *= 1 / m;
+        Vec3d L = Vec3d.Zero;
+        double i00 = 0, i01 = 0, i02 = 0, i11 = 0, i12 = 0, i22 = 0;
+        for (int i = a; i < e; i++)
+        {
+            double mi = 1 / soft.InvMass[i];
+            var r = soft.X[i] - xc;
+            L += Vec3d.Cross(r, soft.V[i] - vc) * mi;
+            i00 += mi * (r.Y * r.Y + r.Z * r.Z); i11 += mi * (r.X * r.X + r.Z * r.Z); i22 += mi * (r.X * r.X + r.Y * r.Y);
+            i01 -= mi * r.X * r.Y; i02 -= mi * r.X * r.Z; i12 -= mi * r.Y * r.Z;
+        }
+        var I = new Mat3d(i00, i01, i02, i01, i11, i12, i02, i12, i22);
+        var w = I.Determinant > 1e-300 ? I.Inverse() * L : Vec3d.Zero;
+        for (int i = a; i < e; i++)
+        {
+            var rigid = vc + Vec3d.Cross(w, soft.X[i] - xc);
+            soft.V[i] = rigid + (soft.V[i] - rigid) * damp;
+        }
     }
 
     public void Step(IModuleState s, StepContext ctx)
@@ -294,12 +339,6 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
                 soft.X[i] += h * soft.V[i];
             }
             soft.SolveElastic(h);
-            foreach (var body in soft.Bodies)
-            {
-                double damp = Math.Exp(-h * body.Damping);
-                for (int i = body.NodeStart; i < body.NodeStart + body.NodeCount; i++)
-                    if (soft.InvMass[i] > 0) soft.V[i] = (soft.X[i] - _sxOld[i]) * (damp / h);
-            }
             // 1. 予測
             for (int i = 0; i < n; i++)
             {
@@ -323,6 +362,13 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
             // 2-3. 接触の検出と位置の拘束
             _contacts.Narrowphase(b, _vOld, _wOld, _xOld, _qOld);
             _contacts.SolvePositions(b, _xOld, _qOld, _corrected, h);
+            if (sn > 0)
+            {
+                _softContacts.Solve(b, _sxOld, _xOld, _qOld, _corrected);
+                for (int i = 0; i < sn; i++)
+                    if (soft.InvMass[i] > 0) soft.V[i] = (soft.X[i] - _sxOld[i]) * (1 / h);
+                foreach (var body in soft.Bodies) DampDeformation(soft, body, h);
+            }
             // 4. 速度の更新 (位置を直した物体だけ位置の変化から。直していなければ予測どおり)
             for (int i = 0; i < n; i++)
             {
