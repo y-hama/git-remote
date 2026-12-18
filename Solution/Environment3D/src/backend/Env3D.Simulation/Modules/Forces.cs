@@ -4,31 +4,6 @@ using Env3D.Core.Mathematics;
 namespace Env3D.Simulation.Modules;
 
 /// <summary>
-/// 問い合わせ型の力の合計 (設計 01 §4 (a))。提供元は ModuleId の辞書順に足す (決定的)。
-/// </summary>
-public sealed class ForceRegistry
-{
-    private readonly List<IForceProvider> _providers = [];
-    private readonly ForceQuery _query = new();
-
-    public void Register(IForceProvider p)
-    {
-        _providers.Add(p);
-        _providers.Sort((a, b) => a.Id.CompareTo(b.Id));
-    }
-
-    public IReadOnlyList<IForceProvider> Providers => _providers;
-
-    public Vec3d Evaluate(EntityId target, Vec3d position, Vec3d velocity, double time, double mass)
-    {
-        _query.Target = target; _query.Position = position; _query.Velocity = velocity;
-        _query.Time = time; _query.Mass = mass; _query.Force = Vec3d.Zero;
-        foreach (var p in _providers) p.AddForces(_query);
-        return _query.Force;
-    }
-}
-
-/// <summary>
 /// 受け渡し型の力 (設計 01 §4 (b))。Step 中は Next に書き、Current (前ステップの結果) を読む。
 /// ステップの終わりに Swap で面を切り替える。1 ステップ遅れの陽的連成 (近似として登録する)。
 /// </summary>

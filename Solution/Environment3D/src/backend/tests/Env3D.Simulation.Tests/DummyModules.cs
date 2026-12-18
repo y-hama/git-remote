@@ -10,7 +10,7 @@ public sealed class LinearMotionComponent
     public Vec3d Velocity { get; set; }
 }
 
-/// <summary>テスト用のダミーモジュール: 等速直線運動 (問い合わせ型の力も足す)。</summary>
+/// <summary>テスト用のダミーモジュール: 等速直線運動 (一定の力を公開する状態 IConstantForceState の力も足す)。</summary>
 public sealed class LinearMotionModule(string id = "linear", double maxDt = double.PositiveInfinity, params string[] dependsOn) : IPhysicsModule
 {
     public ModuleId Id { get; } = new(id);
@@ -94,7 +94,8 @@ public sealed class LinearMotionModule(string id = "linear", double maxDt = doub
             var s = (State)st;
             for (int i = 0; i < s.Ids.Count; i++)
             {
-                var f = ctx.Forces.Evaluate(s.Ids[i], s.Pos[i], s.Vel[i], ctx.Time, 1.0) + ctx.Accumulated.Current(s.Ids[i]);
+                var f = ctx.Accumulated.Current(s.Ids[i]);
+                foreach (var m2 in ctx.State.Modules.Values) if (m2 is IConstantForceState cf) f += cf.Force;   // ModuleId の順 (決定的)
                 s.Vel[i] = (s.Vel[i] + f * ctx.Dt) * (1 + m.Drift);
                 s.Pos[i] += s.Vel[i] * ctx.Dt;
                 if (double.IsNaN(s.Pos[i].X)) throw new Env3D.Simulation.Control.SimulationFaultException("発散");
@@ -103,8 +104,14 @@ public sealed class LinearMotionModule(string id = "linear", double maxDt = doub
     }
 }
 
-/// <summary>一定の力を与える提供元。</summary>
-public sealed class ConstantForceModule(string id, Vec3d force) : IPhysicsModule, IForceProvider
+/// <summary>一定の力を公開する状態 (状態の窓口による連成のテスト用、S13-T07)。</summary>
+public interface IConstantForceState
+{
+    Vec3d Force { get; }
+}
+
+/// <summary>一定の力を与える提供元 (状態に力を公開する)。</summary>
+public sealed class ConstantForceModule(string id, Vec3d force) : IPhysicsModule
 {
     public ModuleId Id { get; } = new(id);
     public string DisplayName => id;
@@ -113,10 +120,22 @@ public sealed class ConstantForceModule(string id, Vec3d force) : IPhysicsModule
     public IReadOnlyList<ApproximationDescriptor> Approximations => [];
     public IRenderContributor? Render => null;
     public IReadOnlyList<ICommandHandler> CommandHandlers => [];
-    public IModuleState Compile(SceneDocument scene, ModuleContext ctx) => new LinearMotionModule.State(Id) { IntegrateNothing = true };
+    public IModuleState Compile(SceneDocument scene, ModuleContext ctx) => new State(Id, force);
     public IModuleStepper CreateStepper(ModuleContext ctx) => new NoStep();
     public IReadOnlyList<IInvariant> Invariants(IModuleState s) => [];
-    public void AddForces(ForceQuery q) => q.Force += force;
+
+    public sealed class State(ModuleId id, Vec3d force) : IModuleState, IConstantForceState
+    {
+        public ModuleId Module { get; } = id;
+        public Vec3d Force { get; } = force;
+        public IReadOnlyList<EntityId> Entities => [];
+        public void CopyTo(IModuleState d) { }
+        public IModuleState CreateEmptyLike() => new State(Module, Force);
+        public void WriteSnapshot(ISnapshotWriter w) { }
+        public void ReadSnapshot(ISnapshotReader r) { }
+        public void Dispose() { }
+    }
+
     private sealed class NoStep : IModuleStepper
     {
         public double MaxStableDt(IModuleState s) => double.PositiveInfinity;
@@ -148,5 +167,58 @@ public sealed class ImpulseCommand(EntityId target, Vec3d dv) : Env3D.Simulation
         var dv = e.GetProperty("dv");
         return new ImpulseCommand(new EntityId(e.GetProperty("target").GetInt64()),
             new Vec3d(dv[0].GetDouble(), dv[1].GetDouble(), dv[2].GetDouble()));
+    }
+}
+
+/// <summary>
+/// 点電荷 1 個のダミーモジュール (S13-T08 の連成の順序のテスト用)。ほかのモジュールの電荷の写し (ステップの初め) を読んで進む。
+/// </summary>
+public sealed class ChargePointModule(string id, Vec3d x0, double charge, double mass) : IPhysicsModule
+{
+    public ModuleId Id { get; } = new(id);
+    public string DisplayName => id;
+    public IReadOnlyList<IComponentSchema> Components => [];
+    public IReadOnlyList<ModuleId> DependsOn => [];
+    public IReadOnlyList<ApproximationDescriptor> Approximations => [];
+    public IRenderContributor? Render => null;
+    public IReadOnlyList<ICommandHandler> CommandHandlers => [];
+    public IModuleState Compile(SceneDocument scene, ModuleContext ctx) => new State(Id) { X = x0, Q = charge, M = mass };
+    public IModuleStepper CreateStepper(ModuleContext ctx) => new Stepper();
+    public IReadOnlyList<IInvariant> Invariants(IModuleState s) => [];
+
+    public sealed class State(ModuleId id) : IModuleState, IChargeSource
+    {
+        public Vec3d X, V;
+        public double Q, M;
+        public ModuleId Module { get; } = id;
+        public IReadOnlyList<EntityId> Entities => [];
+        public bool HasCharges => Q != 0;
+        public ChargeSnapshot Coupling { get; } = new();
+        public void ReadCharges(Action<EntityId, Vec3d, double> sink) => sink(new EntityId(0), X, Q);
+        public void CopyTo(IModuleState d) { }
+        public IModuleState CreateEmptyLike() => new State(Module);
+        public void WriteSnapshot(ISnapshotWriter w) { }
+        public void ReadSnapshot(ISnapshotReader r) { }
+        public void Dispose() { }
+    }
+
+    private sealed class Stepper : IModuleStepper
+    {
+        public double MaxStableDt(IModuleState s) => double.PositiveInfinity;
+        public void PrepareCoupling(IModuleState st, StepContext ctx)
+        {
+            var s = (State)st;
+            s.Coupling.Begin(ctx.Time);
+            s.Coupling.Add(s.X, s.V, s.Q);
+        }
+        public void Step(IModuleState st, StepContext ctx)
+        {
+            var s = (State)st;
+            var e = Vec3d.Zero;
+            foreach (var m in ctx.State.Modules.Values)
+                if (!ReferenceEquals(m, s) && m is IChargeSource cs) e += cs.Coupling.FieldAt(s.X, ctx.Time, 1.0);
+            s.V += e * (s.Q / s.M * ctx.Dt);
+            s.X += s.V * ctx.Dt;
+        }
     }
 }

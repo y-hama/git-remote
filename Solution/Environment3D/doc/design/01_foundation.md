@@ -122,26 +122,28 @@ public interface IPhysicsModule
     IReadOnlyList<ICommandHandler> CommandHandlers { get; }       // このモジュール固有の操作 (例: 物体を引っ張る)
 }
 // 任意で実装する追加インターフェース (S01 で定義し、各工程で実装する)
-public interface IForceProvider { void AddForces(ForceQuery q); }   // 力の提供 (下記「力のやり取り」)
 public interface IAdaptiveQuality { /* 規模の自動調整 (§5.3) */ }
 public interface IRefinable { IPhysicsModule Refined(Refinement r); void RefineScene(SceneDocument scene, Refinement r); }   // 精密再計算用に細かくしたモジュールとシーン (06 §6.3)
 public interface IModuleStepper
 {
     double MaxStableDt(IModuleState s);                           // 安定条件から決まる最大刻み
+    void PrepareCoupling(IModuleState s, StepContext ctx) { }     // ステップの初めに連成の量を写す (下記「力のやり取り」、S13-T08)
     void Step(IModuleState s, StepContext ctx);                   // ctx: dt, StepIndex, 他モジュールの状態への読み取り参照, デバイス
 }
 ```
 - **積分の担当 (所有権)**: 動く物体 (エンティティ) は、ある時点で**ちょうど 1 つ**のモジュール (またはその中の経路) が時間積分を担当する。担当は `IntegrationOwnership` 表で管理し、担当の移動 (例: S06 の経路 A↔B、S10 のニュートン↔測地線) は「引き渡し」(状態の変換を含む) として行う。毎ステップ、担当が 0 個や 2 個の物体がないことを検査し、あればエラー (Faulted) にする。力の寄与は担当と無関係に、どのモジュールからでも `ForceAccumulator` に加えられる。
-- **組み込みの環境モジュール** (`EnvironmentModule`, Env3D.Simulation): シーン設定の一様重力と計算領域の境界を扱う。物理モジュールではなく基盤の一部として常に存在し、S05 で一様重力の力の寄与を実装する。
+- **組み込みの環境モジュール** (`EnvironmentModule`, Env3D.Simulation): シーン設定の一様重力と計算領域の境界を扱う。物理モジュールではなく基盤の一部として常に存在する。一様重力は状態 (`IEnvironmentState`) として公開し、積分を担当するモジュールが `StepContext.Environment` から読む (S13-T07)。全体のエネルギーの収支 `system.energyBalance` もここに置く (S13-T08)。
 - **モジュール間の結合**は「力」と「場」を介して行う。直接ほかのモジュールの内部配列を書き換えない。
   - **力のやり取り** (2 種類):
-    - (a) **問い合わせ型の力** (`IForceProvider`): 位置・速度・時刻の関数として決まる力 (一様重力、万有引力、外部電磁場、クーロン力など)。積分を担当するモジュールが、積分の途中の任意の時点 (サブステップ、速度ベルレの中間など) で `ctx.Forces.Evaluate(対象, 位置, 速度, 時刻)` を呼ぶと、登録されたすべての提供元の力の合計が返る (提供元は `ModuleId` の辞書順に足す。決定的)。シンプレクティック積分の正しさ (力を新しい位置で評価する) を保つため、力は「1 ステップに 1 回まとめて計算」ではなくこの方式にする。
+    - (a) **状態の窓口** (S13 で方式を確定): 位置・速度・時刻の関数として決まる寄与 (外部電磁場 `IElectromagneticFieldSource`、電荷 `IChargeSource`、熱浴と容器 `IThermalEnvironment`、一様重力 `IEnvironmentState`) は、持ち主のモジュールの状態が窓口として公開し、積分を担当するモジュールが積分の途中の必要な時点 (サブステップ、速度ベルレの終わりなど) で問い合わせる。シンプレクティック積分の正しさ (力を新しい位置で評価する) を保つため。当初の `IForceProvider`/`ForceRegistry` (力を 1 か所で合計する形) は使われなかったので削除した (S13-T07)。
+    - **ステップの初めの値で読む** (S13-T08): ほかのモジュールが動かす量 (電荷の位置など) は、各モジュールが `PrepareCoupling` でステップの初めの位置・速度を写し (`ChargeSnapshot`)、読む側は必要な時刻へ速度で 1 次に外挿する。全モジュールの `PrepareCoupling` が `Step` より前に呼ばれるので、結果がモジュールの実行順に依らず、作用・反作用のずれと全体のエネルギーの誤差は刻みの 2 乗になる。外部の場・熱浴など時刻の式で決まるものは写さない。
+    - **エネルギーの台帳**: 連成で受けた仕事は、受けた側が外からの仕事と分けて数える (`CouplingWork`)。各モジュールは `IEnergyAccount` (力学的エネルギーと、系の外から受けた仕事) を公開し、環境モジュールの `system.energyBalance` が Σ (エネルギー − 系の外からの仕事) + モジュールをまたぐ相互作用のエネルギー を監視する。
     - (b) **受け渡し型の力** (`ForceAccumulator`): 他のモジュールの計算の結果として生じる力 (流体が固体を押す力、引っ張り操作のばねなど)。あるステップで計算された力を、次のステップの間一定の外力として担当モジュールが使う。1 ステップの遅れがある陽的な連成であり、近似として登録する (適用範囲: 連成の時間刻みが両モジュールの安定条件内)。
   - **場の公開** (`FieldRegistry`): 重力ポテンシャル・電磁場・温度場などを格子や式として公開し、他のモジュール・可視化が読む。
 - 実行順は `DependsOn` からトポロジカル順を作る。同じ順位では `ModuleId` の辞書順 (決定的)。
 - 1 ステップの流れ (`SimulationHost.StepOnce`):
   1. 操作コマンドの適用 (§5.2)
-  2. 各モジュールの `Step` を実行順に呼ぶ (サブステップを含む)。積分中は (a) の力を必要な時点で問い合わせ、(b) の力は前のステップで蓄えられたものを使う。`Step` の中で他モジュール向けの (b) の力を `ForceAccumulator` の次ステップ用の面に書く
+  2. 各モジュールの `PrepareCoupling` を呼んでから、`Step` を実行順に呼ぶ (サブステップを含む)。積分中は (a) の窓口を必要な時点で問い合わせ、(b) の力は前のステップで蓄えられたものを使う。`Step` の中で他モジュール向けの (b) の力を `ForceAccumulator` の次ステップ用の面に書く
   3. `ForceAccumulator` の面を切り替える (次ステップ用 → 今ステップ用)
   4. 積分の担当の検査
   5. 監視量・近似の判定 (N ステップごと。既定 N = 10)
@@ -408,3 +410,4 @@ public interface IFrameSink
 | 1.0 | 2026-12-16 | 初版 |
 | 1.1 | 2026-12-16 | 見直しで修正: 積分の担当 (所有権)、力のやり取りを問い合わせ型と受け渡し型に分離、環境モジュール、`IRefinable`/`IForceProvider`、近似の登録先を全体で 1 つに、TypeScript 型の生成ツール、フロントの配信元、run.bat の段階的な動作、重すぎる場合の警告 |
 | 1.2 | 2026-12-17 | S12 (要件 v2.3): §9.1 に目標の設計としてアプリ層 `IEnv3DApp` (型付きの窓口・状態・イベント、現行の JSON メッセージとの対応表) を定義。§9.4 に現状の `ILocalLink` + JSON の接続と、S12-T12 での置き換えを記述。画像の転送路の通知は `/ws/frames`。テスト基盤とスクリプトを S12-T10 後の構成に更新 |
+| 1.3 | 2026-12-18 | S13 (R4): 力のやり取り (a) を状態の窓口に確定し `IForceProvider` を削除。`PrepareCoupling` (ステップの初めの値で読む)、エネルギーの台帳と `system.energyBalance`、一様重力の持ち主を環境モジュールに |

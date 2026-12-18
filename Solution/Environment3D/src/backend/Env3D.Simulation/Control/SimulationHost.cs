@@ -34,8 +34,6 @@ public sealed class SimulationHost : IDisposable
         var all = new List<IPhysicsModule> { new EnvironmentModule() };
         all.AddRange(modules);
         _ordered = TopologicalOrder(all);
-        foreach (var m in _ordered)
-            if (m is IForceProvider fp) Forces.Register(fp);
         var sw = Stopwatch.StartNew();
         _clock = clock ?? (() => sw.Elapsed.TotalSeconds);
     }
@@ -44,7 +42,6 @@ public sealed class SimulationHost : IDisposable
     public SimStatus Status { get; private set; } = SimStatus.Empty;
     public string? FaultMessage { get; private set; }
     public IReadOnlyList<IPhysicsModule> Modules => _ordered;
-    public ForceRegistry Forces { get; } = new();
     public ForceAccumulator Accumulated { get; } = new();
     public IntegrationOwnership Ownership { get; } = new();
     public TimeScaleController TimeScale { get; } = new();
@@ -350,6 +347,9 @@ public sealed class SimulationHost : IDisposable
             long t0 = Stopwatch.GetTimestamp();
             var ctx = _stepCtx!;
             ctx.Dt = dt; ctx.Step = state.Step; ctx.Time = state.Time;
+            // 連成の量をステップの初めの値で写す (S13-T08。結果がモジュールの順に依らない)
+            foreach (var m in _ordered)
+                if (state.Modules.TryGetValue(m.Id, out var s)) _steppers[m.Id].PrepareCoupling(s, ctx);
             foreach (var m in _ordered)
                 if (state.Modules.TryGetValue(m.Id, out var s))
                 {
@@ -409,8 +409,9 @@ public sealed class SimulationHost : IDisposable
                 foreach (var e in integ.IntegratedEntities) Ownership.Assign(e, m.Id);
         }
         state.Index.Rebuild(state.Modules.Values);
+        if (state.Modules.TryGetValue(EnvironmentModule.ModuleIdValue, out var envState)) EnvironmentModule.Attach(envState, state);
         _state = state;
-        _stepCtx = new StepContext { State = state, Forces = Forces, Accumulated = Accumulated, Ownership = Ownership, Device = Device };
+        _stepCtx = new StepContext { State = state, Accumulated = Accumulated, Ownership = Ownership, Device = Device };
         TimeScale.ResetEffective();
         Profiler.Reset();
         _simTimeTarget = 0;

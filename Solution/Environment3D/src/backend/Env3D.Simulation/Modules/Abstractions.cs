@@ -109,15 +109,12 @@ public interface IModuleStepper
 {
     /// <summary>安定条件から決まる最大刻み。制限がなければ double.PositiveInfinity。</summary>
     double MaxStableDt(IModuleState s);
+    /// <summary>
+    /// ステップの初めに、すべてのモジュールの Step より前に呼ばれる (S13-T08)。ほかのモジュールが読む連成の量 (電荷の位置など) を
+    /// ここで写しておく。ステップ中はどのモジュールもこの写しを読むので、連成の結果がモジュールの実行順に依らない。
+    /// </summary>
+    void PrepareCoupling(IModuleState s, StepContext ctx) { }
     void Step(IModuleState s, StepContext ctx);
-}
-
-/// <summary>問い合わせ型の力の提供元 (設計 01 §4 (a))。</summary>
-public interface IForceProvider
-{
-    ModuleId Id { get; }
-    /// <summary>q.Force に加算する。</summary>
-    void AddForces(ForceQuery q);
 }
 
 public interface IAdaptiveQuality { }
@@ -132,17 +129,6 @@ public interface IRefinable
     IPhysicsModule Refined(Refinement r);
     /// <summary>シーンのうちこのモジュールが持つ分解能 (メッシュの分割など) を細かくする。</summary>
     void RefineScene(SceneDocument scene, Refinement r);
-}
-
-/// <summary>力の問い合わせ。1 物体・1 時点ぶん。</summary>
-public sealed class ForceQuery
-{
-    public EntityId Target { get; internal set; }
-    public Vec3d Position { get; internal set; }
-    public Vec3d Velocity { get; internal set; }
-    public double Time { get; internal set; }
-    public double Mass { get; internal set; }
-    public Vec3d Force { get; set; }
 }
 
 /// <summary>モジュールのコンパイル・ステップに渡す共通情報。</summary>
@@ -176,6 +162,16 @@ public interface ISurfaceState
 }
 
 /// <summary>
+/// 環境 (組み込みの環境モジュール、設計 01 §4) の状態。一様重力の持ち主 (S13-T07)。
+/// 各モジュールはシーン設定ではなく StepContext.Environment から重力を読む (S11 で重力場に差し替えられるように)。
+/// </summary>
+public interface IEnvironmentState
+{
+    /// <summary>一様重力の加速度 (m/s²)。</summary>
+    Vec3d Gravity { get; }
+}
+
+/// <summary>
 /// 外部の電場・磁場を公開する状態 (設計 07 §3)。電磁気学のモジュールが持ち、電荷を持つ剛体を積分するモジュールが読む。
 /// </summary>
 public interface IElectromagneticFieldSource
@@ -184,10 +180,75 @@ public interface IElectromagneticFieldSource
     void Field(Vec3d x, double t, out Vec3d e, out Vec3d b);
 }
 
-/// <summary>電荷を持つ物体を公開する状態 (電磁気学のモジュールが粒子へのクーロン力の源として読む。07 §3)。位置は電荷の位置 (重心)。</summary>
+/// <summary>
+/// 電荷を公開する状態 (07 §3、S13-T08)。電荷を持つ剛体と、場を作る荷電粒子が公開し、ほかのモジュールがクーロン力の源として読む。
+/// ステップ中に読むのは Coupling (ステップの初めの写し) だけ。ReadCharges は今の位置 (監視・表示用)。
+/// </summary>
 public interface IChargeSource
 {
+    /// <summary>電荷を持つものがあるか (シーンで決まる)。</summary>
+    bool HasCharges { get; }
+    /// <summary>ステップの初めの電荷の写し (PrepareCoupling で更新する)。</summary>
+    ChargeSnapshot Coupling { get; }
+    /// <summary>今の位置の電荷。位置は電荷の位置 (剛体は重心)。</summary>
     void ReadCharges(Action<EntityId, Vec3d, double> sink);
+}
+
+/// <summary>
+/// ステップの初めの電荷の位置・速度・電荷量 (S13-T08)。読む側は、必要な時刻の位置を速度で 1 次に外挿する
+/// (x(t) ≈ x0 + (t − t0) v0。中点や終わりの力の誤差が刻みの 2 乗になり、全体として 2 次の精度)。
+/// </summary>
+public sealed class ChargeSnapshot
+{
+    public double Time { get; private set; }
+    public int Count { get; private set; }
+    public Vec3d[] X { get; private set; } = [];
+    public Vec3d[] V { get; private set; } = [];
+    public double[] Q { get; private set; } = [];
+
+    public void Begin(double time) { Time = time; Count = 0; }
+
+    public void Add(Vec3d x, Vec3d v, double q)
+    {
+        if (Count == X.Length)
+        {
+            int n = Math.Max(4, 2 * X.Length);
+            var x2 = X; var v2 = V; var q2 = Q;
+            Array.Resize(ref x2, n); Array.Resize(ref v2, n); Array.Resize(ref q2, n);
+            X = x2; V = v2; Q = q2;
+        }
+        X[Count] = x; V[Count] = v; Q[Count] = q; Count++;
+    }
+
+    /// <summary>時刻 t の位置 (ステップの初めの位置から速度で外挿)。</summary>
+    public Vec3d PositionAt(int i, double t) => X[i] + (t - Time) * V[i];
+
+    /// <summary>
+    /// 時刻 t に点 x に作る電場 k Σ q (x − xj)/|x − xj|³ (直接総和、番号順に足す: 決定的)。
+    /// 同じ位置 (r = 0) の電荷は除く。
+    /// </summary>
+    public Vec3d FieldAt(Vec3d x, double t, double k)
+    {
+        var e = Vec3d.Zero;
+        for (int j = 0; j < Count; j++)
+        {
+            var r = x - PositionAt(j, t); double r2 = r.LengthSquared;
+            if (r2 > 0) e += r * (k * Q[j] / (r2 * Math.Sqrt(r2)));
+        }
+        return e;
+    }
+}
+
+/// <summary>
+/// 全体のエネルギーの収支 (S13-T08) に加わるモジュールの状態。Energy はモジュールが持つ力学的エネルギー (散逸した分を含む)、
+/// ExternalInput は系の外 (外部の場・重力・熱浴・引っ張りなど) から受けた仕事の累計。ほかのモジュールとの連成で受けた仕事は含めない
+/// (連成は全体の収支の中でやり取りされる)。
+/// </summary>
+public interface IEnergyAccount
+{
+    bool HasEnergy { get; }
+    double Energy { get; }
+    double ExternalInput { get; }
 }
 
 /// <summary>

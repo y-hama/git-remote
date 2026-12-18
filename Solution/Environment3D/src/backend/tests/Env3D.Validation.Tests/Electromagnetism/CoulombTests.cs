@@ -273,7 +273,10 @@ public sealed class CoulombTests
         Assert.True(BodiesMonitoring.Momentum(b).Length < 1e-9 * b.Mass[0] * b.Velocity[0].Length + 1e-15);
     }
 
-    /// <summary>荷電粒子と電荷を持つ剛体は互いに押し合い、全体の運動量がほぼ保たれる (モジュール間の陽的連成 (1 ステップ遅れ) の誤差のみ、1%)。</summary>
+    /// <summary>
+    /// 荷電粒子と電荷を持つ剛体は互いに押し合い、全体の運動量がほぼ保たれる (S13-T08: 両方がステップの初めの写しを外挿して読むので、
+    /// ずれは刻みの 2 乗。以前の 1 ステップ遅れの連成では 1% だった)。
+    /// </summary>
     [Fact]
     public void ParticleAndBody_PushEachOther()
     {
@@ -287,6 +290,6 @@ public sealed class CoulombTests
         var p = Em(h).Sets;
         var pb = b.Mass[0] * b.Velocity[0]; var pp = 1e-3 * p.U[0];
         Assert.True(pb.X < 0 && pp.X > 0);
-        Assert.True((pb + pp).Length < 1e-2 * pp.Length, $"{(pb + pp).Length / pp.Length}");
+        Assert.True((pb + pp).Length < 1e-4 * pp.Length, $"{(pb + pp).Length / pp.Length}");
     }
 }

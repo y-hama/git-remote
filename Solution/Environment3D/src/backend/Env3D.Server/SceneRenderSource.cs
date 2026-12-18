@@ -179,6 +179,7 @@ public sealed class SceneRenderSource : IDisposable
         foreach (var e in scene.Entities)
             if (e.GetComponent<PhysicalMaterialComponent>(CommonComponents.PhysicalMaterial) is { } pm) eps[e.Id] = pm.Emissivity;
         _emissivity = eps;
+        _sigma = scene.Settings.Constants.SigmaSB;
         _current = new Snapshot(prims, Interlocked.Increment(ref _version), RenderEnvironment.Build(scene, dir));
     }
 
@@ -271,14 +272,16 @@ public sealed class SceneRenderSource : IDisposable
     /// 高温の物体を黒体放射で光らせる (08 §5)。放射輝度 ε σ T⁴ / π (W/(m²·sr)) を黒体のスペクトルで発光に足す
     /// (物体がもともと光っていればそちらを残す)。可視光の量は温度で自然に決まる。
     /// </summary>
-    private static RenderPrimitive Glow(RenderPrimitive p, double t, double emissivity)
+    private double _sigma = Core.Units.Constants.SigmaSB;
+
+    private RenderPrimitive Glow(RenderPrimitive p, double t, double emissivity)
     {
         if (!(t >= GlowMinTemperature) || !(emissivity > 0) || p.Emission is { Radiance: > 0 }) return p;
         return p with
         {
             Emission = new EmissionComponent
             {
-                Spectrum = "blackbody", TemperatureK = t, Radiance = emissivity * Core.Units.Constants.SigmaSB * Math.Pow(t, 4) / Math.PI,
+                Spectrum = "blackbody", TemperatureK = t, Radiance = emissivity * _sigma * Math.Pow(t, 4) / Math.PI,
                 Side = p.Material?.Sides == "both" ? "both" : "front",
             },
         };

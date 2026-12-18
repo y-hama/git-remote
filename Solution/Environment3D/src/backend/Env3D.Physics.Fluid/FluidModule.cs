@@ -14,10 +14,25 @@ public sealed class FluidModule : IPhysicsModule
     public string DisplayName => "流体力学";
     public IReadOnlyList<IComponentSchema> Components => [FluidVolumeComponent.Schema];
     public IReadOnlyList<ModuleId> DependsOn => [];
-    public IReadOnlyList<ApproximationDescriptor> Approximations => [];
+    /// <summary>流体の近似 (S13-T07。S09-T08 で監視量とあわせて見直す)。液体のあるシーンでだけ一覧に出る。</summary>
+    public IReadOnlyList<ApproximationDescriptor> Approximations { get; } =
+    [
+        new("fluid.weakCompressibility", "液体の圧縮 (DFSPH)", "非圧縮の液体を、密度の誤差が許容値以下になるまでの反復で近似する",
+            "平均の密度誤差 ≤ 0.1%、発散の誤差 ≤ 0.1%",
+            null, s => s is FluidState { Solver: not null }),
+        new("fluid.noMovingSolids", "動く物体と流体の連成なし", "流体は固定物 (平面・固定した箱・球) だけを避ける。動く物体とは力をやり取りしない (S09-T03 で連成する)",
+            "流体のあるシーンに動く物体がない",
+            s => s is FluidState { MovingBodies: > 0 } f ? ValidityResult.Out($"動く物体 {f.MovingBodies} 個は流体と力をやり取りしません") : ValidityResult.Ok,
+            s => s is FluidState { Solver: not null }),
+    ];
     public IRenderContributor? Render => null;
     public IReadOnlyList<ICommandHandler> CommandHandlers => [];
-    public IModuleState Compile(SceneDocument scene, ModuleContext ctx) => FluidState.Build(scene);
+    public IModuleState Compile(SceneDocument scene, ModuleContext ctx)
+    {
+        var st = FluidState.Build(scene);
+        st.MovingBodies = scene.Entities.Count(e => e.Components.ContainsKey("Body"));   // 物体モジュールの Body (S13-T07、近似の表示用)
+        return st;
+    }
     public IModuleStepper CreateStepper(ModuleContext ctx) => new FluidStepper(ctx.Scene.Settings.Gravity);
     public IReadOnlyList<IInvariant> Invariants(IModuleState s) => [];
 }
@@ -35,6 +50,8 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
     /// <summary>気体がなければ null (S09-T04)。</summary>
     public CompressibleSphSolver? Gas;
     public double Time;
+    /// <summary>シーンの動く物体の数 (まだ流体と連成しないことの表示用、S13-T07)。</summary>
+    public int MovingBodies;
     /// <summary>固定物の形 (粒子を中へ入れない)。</summary>
     public SolidShape[] Solids = [];
 
@@ -311,7 +328,7 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
     public void CopyTo(IModuleState destination)
     {
         var d = (FluidState)destination;
-        d.Volumes = Volumes; d.Time = Time; d.GasVolumes = GasVolumes; d.GasSpacing = GasSpacing; d.Solids = Solids; d.SurfaceOptions = SurfaceOptions;
+        d.Volumes = Volumes; d.Time = Time; d.MovingBodies = MovingBodies; d.GasVolumes = GasVolumes; d.GasSpacing = GasSpacing; d.Solids = Solids; d.SurfaceOptions = SurfaceOptions;
         if (Gas is null) d.Gas = null;
         else
         {
@@ -381,8 +398,9 @@ internal sealed class FluidStepper(Vec3d gravity) : IModuleStepper
     {
         var f = (FluidState)s;
         if (f.Solver is null && f.Gas is null) return;
-        if (f.Solver is { } sol) { sol.Gravity = gravity; sol.Step(ctx.Dt); }
-        if (f.Gas is { } gas) { gas.Gravity = gravity; gas.Step(ctx.Dt); }
+        var g = ctx.Environment?.Gravity ?? gravity;
+        if (f.Solver is { } sol) { sol.Gravity = g; sol.Step(ctx.Dt); }
+        if (f.Gas is { } gas) { gas.Gravity = g; gas.Step(ctx.Dt); }
         f.Time += ctx.Dt;
     }
 }

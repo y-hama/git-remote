@@ -40,8 +40,9 @@ public sealed class StepContext
     public StepIndex Step { get; internal set; }
     public double Time { get; internal set; }
     public required SimulationState State { get; init; }
-    public required ForceRegistry Forces { get; init; }
     public required ForceAccumulator Accumulated { get; init; }
     public required IntegrationOwnership Ownership { get; init; }
     public ComputeDevice? Device { get; init; }
+    /// <summary>環境 (一様重力など、S13-T07)。環境モジュールのない構成では null。</summary>
+    public IEnvironmentState? Environment => State.Modules.TryGetValue(EnvironmentModule.ModuleIdValue, out var s) ? s as IEnvironmentState : null;
 }
