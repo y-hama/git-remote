@@ -15,6 +15,12 @@ internal sealed class MainForm : Form
     private WebView2SharedBuffers? _shared;
     private bool _closing;
 
+    private const string LoadingHtml = """
+        <!DOCTYPE html><html><head><meta charset="utf-8"><title>Environment3D</title></head>
+        <body style="margin:0;background:#1e1e1e;color:#ccc;font-family:'Segoe UI',sans-serif;display:flex;align-items:center;justify-content:center;height:100vh">
+        <div>Environment3D を起動しています… (計算デバイスの準備中)</div></body></html>
+        """;
+
     public MainForm(AppOptions options)
     {
         _options = options;
@@ -52,10 +58,26 @@ internal sealed class MainForm : Form
             _web.CoreWebView2.Settings.AreDevToolsEnabled = _options.Dev;
             _web.CoreWebView2.Settings.IsStatusBarEnabled = false;
 
+            // 起動を待つ間の表示 (計算デバイスの準備と核関数のコンパイルに時間がかかる)
+            _web.CoreWebView2.NavigateToString(LoadingHtml);
+
             // 2) サーバ (共有メモリ転送路つき)
+            // デバイスの作成・核関数のコンパイル (GPU では数十秒以上) は重い同期処理なので UI スレッドの外で行う。
+            // UI スレッドで行うとメッセージループが止まり、画面が真っ白のまま固まる。
             var ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
-            _shared = new WebView2SharedBuffers(env, () => _web.CoreWebView2, ui);
-            _app = await AppComposition.StartAsync(_options, [new Env3D.Physics.Deformable.Bodies.BodiesModule(), new Env3D.Physics.Electromagnetism.ElectromagnetismModule(), new Env3D.Physics.Statistical.StatisticalModule(), new Env3D.Physics.Fluid.FluidModule()], _shared);
+            var shared = new WebView2SharedBuffers(env, () => _web.IsDisposed ? null : _web.CoreWebView2, ui);
+            _shared = shared;
+            var options = _options;
+            var app = await Task.Run(() => AppComposition.StartAsync(options, [new Env3D.Physics.Deformable.Bodies.BodiesModule(), new Env3D.Physics.Electromagnetism.ElectromagnetismModule(), new Env3D.Physics.Statistical.StatisticalModule(), new Env3D.Physics.Fluid.FluidModule()], shared));
+            if (_closing || IsDisposed)
+            {
+                // 起動中に閉じられた
+                shared.BeginShutdown();
+                await app.DisposeAsync();
+                shared.Dispose();
+                return;
+            }
+            _app = app;
             _app.Server.FileDialogs = new WinFormsSceneDialogs(this);
 
             // 3) 画面を開く
@@ -70,6 +92,7 @@ internal sealed class MainForm : Form
         }
         catch (Exception ex)
         {
+            if (_closing || IsDisposed) return;
             MessageBox.Show(this, $"起動できませんでした:\n{ex.Message}", "Environment3D", MessageBoxButtons.OK, MessageBoxIcon.Error);
             Close();
         }
@@ -78,7 +101,13 @@ internal sealed class MainForm : Form
     /// <summary>終了はシミュレーション → 描画 → サーバの順に止める (AppComposition.DisposeAsync)。</summary>
     private async void OnFormClosing(object? sender, FormClosingEventArgs e)
     {
-        if (_closing || _app is null) return;
+        if (_closing) return;
+        if (_app is null)
+        {
+            // 起動処理の途中 (または失敗後)。起動が終わった側で後始末する
+            _closing = true;
+            return;
+        }
         // 未保存の変更があれば確認する (設計 03 §7)
         if (_app.Server.SceneEditor?.History.Dirty == true &&
             MessageBox.Show(this, "保存していない変更があります。保存せずに終了しますか?", "Environment3D",

@@ -38,22 +38,32 @@ public static class Env3DUiExtensions
     public static WebApplication MapEnv3DUi(this WebApplication app)
     {
         app.MapBlazorHub();
-        // blazor.server.js はランタイム (ASP.NET Core 10.0.16 の Internal.Assets) の同梱物。静的 Web アセットの仕組みに頼らず、埋め込んだものを配信する
-        app.MapGet("/_framework/blazor.server.js", () => Results.Stream(
-            typeof(Env3DUiExtensions).Assembly.GetManifestResourceStream("wwwroot/framework/blazor.server.js")!, "text/javascript"));
+        // 埋め込んだ静的ファイル (csproj の EmbeddedResource)。リソース名は "wwwroot/" + 相対パスだが、
+        // Windows でビルドすると %(RecursiveDir) の区切りが '\' になる ("wwwroot/js\shell.js")。
+        // そのため名前の区切りを '/' にそろえた表で引く (そろえないと Windows では全部 404 になり画面が真っ白になる)
         var asm = typeof(Env3DUiExtensions).Assembly;
+        var resources = EmbeddedAssets(asm);
         var types = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
-        app.MapGet("/_content/Env3D.UI/{**path}", (string path) =>
+        IResult Serve(string path, string? contentType = null)
         {
-            var stream = asm.GetManifestResourceStream("wwwroot/" + path);
-            if (stream is null) return Results.NotFound();
-            types.TryGetContentType(path, out var ct);
-            return Results.Stream(stream, ct ?? "application/octet-stream");
-        });
+            if (!resources.TryGetValue("wwwroot/" + path, out var name) || asm.GetManifestResourceStream(name) is not { } stream)
+                return Results.NotFound();
+            if (contentType is null && !types.TryGetContentType(path, out contentType)) contentType = "application/octet-stream";
+            return Results.Stream(stream, contentType);
+        }
+        // blazor.server.js はランタイム (ASP.NET Core 10.0.16 の Internal.Assets) の同梱物。静的 Web アセットの仕組みに頼らず、埋め込んだものを配信する
+        app.MapGet("/_framework/blazor.server.js", () => Serve("framework/blazor.server.js", "text/javascript"));
+        app.MapGet("/_content/Env3D.UI/{**path}", (string path) => Serve(path));
         var html = ShellHtml();
         app.MapGet("/", () => Results.Content(html, "text/html; charset=utf-8"));
         return app;
     }
+
+    /// <summary>区切りを '/' にそろえた名前 → 実際のリソース名。</summary>
+    internal static Dictionary<string, string> EmbeddedAssets(System.Reflection.Assembly asm) =>
+        asm.GetManifestResourceNames()
+            .Where(n => n.StartsWith("wwwroot", StringComparison.Ordinal))
+            .ToDictionary(n => n.Replace('\\', '/'), n => n, StringComparer.Ordinal);
 
     private static string ShellHtml()
     {
