@@ -4,6 +4,7 @@
     <ProjectReference Include="../../Env3D.Compute/Env3D.Compute.csproj" />
     <ProjectReference Include="../../Env3D.Physics.Classical/Env3D.Physics.Classical.csproj" />
     <ProjectReference Include="../../Env3D.Physics.Electromagnetism/Env3D.Physics.Electromagnetism.csproj" />
+    <ProjectReference Include="../../Env3D.Physics.Statistical/Env3D.Physics.Statistical.csproj" />
     <ProjectReference Include="../../Env3D.Simulation/Env3D.Simulation.csproj" />
   </ItemGroup>
 </Project>

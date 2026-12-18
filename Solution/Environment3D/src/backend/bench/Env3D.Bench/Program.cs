@@ -85,6 +85,12 @@ Row("B5 同時実行の低下率 (描画 float)", $"{slowF * 100:F1} %", "≤ 20
     double fr = BenchEm.PlasmaFrame(dev, n);
     Row($"B9 V07-9 荷電粒子 {n} 個 (Barnes-Hut、{(gpu ? "GPU" : "CPU")}): 1 フレーム", $"{fr * 1e3:F1} ms ({1 / fr:F1} fps)", "≤ 33 ms (10 万個 30 fps)", small ? null : fr <= 1.0 / 30);
 }
+// B10 (S08-T08): 熱浴付きの気体 10 万個で 30 fps。1 フレーム 33 ms 以内
+{
+    int n = small ? 30000 : 100000;
+    double fr = BenchStat.GasFrame(dev, n);
+    Row($"B10 熱浴付きの気体 {n} 個 ({(gpu ? "GPU" : "CPU")}): 1 フレーム", $"{fr * 1e3:F1} ms ({1 / fr:F1} fps)", "≤ 33 ms (10 万個 30 fps)", small ? null : fr <= 1.0 / 30);
+}
 report.AppendLine();
 report.AppendLine("- B5 の低下率 = 同時に動かしたときの実行時間 / 単独の実行時間 − 1 (同じ処理量)。両方とも GPU を使い切る負荷なので、");
 report.AppendLine("  合計の処理時間が単独 2 回分より短ければ同時実行の効果がある。目安の 20% は「描画が物理に邪魔されすぎない」ことの確認。");

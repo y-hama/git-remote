@@ -1,0 +1,223 @@
+{
+  "formatVersion": 3,
+  "settings": {
+    "units": {
+      "kind": "SI",
+      "lengthScale": 1,
+      "timeScale": 1,
+      "massScale": 1
+    },
+    "baseDt": 0.01,
+    "gravity": [
+      0,
+      -9.80665,
+      0
+    ],
+    "seed": 1,
+    "targetFps": 60,
+    "noticeThreshold": 1e-06,
+    "warningThreshold": 0.001
+  },
+  "camera": {
+    "position": [
+      0,
+      0.25,
+      0.5
+    ],
+    "target": [
+      0,
+      0.05,
+      0
+    ],
+    "fovYDeg": 40
+  },
+  "render": {
+    "realtimeScale": 0.5,
+    "exposureEv": 3
+  },
+  "entities": [
+    {
+      "id": 104,
+      "name": "天球",
+      "parent": null,
+      "visible": true,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "Shape": {
+          "kind": "sphere",
+          "radius": 1000,
+          "interior": "surface",
+          "atInfinity": true
+        },
+        "Material": {
+          "baseColor": [
+            0,
+            0,
+            0
+          ],
+          "metallic": 1,
+          "sides": "both"
+        },
+        "Emission": {
+          "spectrum": "rgb",
+          "color": [
+            0.2,
+            0.25,
+            0.4
+          ],
+          "radiance": 0.5,
+          "pattern": "uniform",
+          "side": "back"
+        }
+      }
+    },
+    {
+      "id": 101,
+      "name": "地面",
+      "parent": null,
+      "visible": true,
+      "transform": {
+        "position": [
+          0,
+          -0.5,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "Shape": {
+          "kind": "box",
+          "halfExtents": [
+            25,
+            0.5,
+            25
+          ]
+        },
+        "Material": {
+          "baseColor": [
+            0.45,
+            0.47,
+            0.45
+          ],
+          "roughness": 0.5
+        },
+        "PhysicalMaterial": {
+          "density": 2400,
+          "restitution": 0.3,
+          "staticFriction": 0.6,
+          "dynamicFriction": 0.5,
+          "fixed": true,
+          "contactConductance": 0
+        }
+      }
+    },
+    {
+      "id": 102,
+      "name": "鉄球 (1300 K)",
+      "parent": null,
+      "visible": true,
+      "transform": {
+        "position": [
+          0,
+          0.05,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "Shape": {
+          "kind": "sphere",
+          "radius": 0.05
+        },
+        "Material": {
+          "baseColor": [
+            0.3,
+            0.3,
+            0.3
+          ],
+          "roughness": 0.6
+        },
+        "PhysicalMaterial": {
+          "density": 7870,
+          "youngModulus": 200000000000.0,
+          "poissonRatio": 0.29,
+          "specificHeat": 449,
+          "thermalConductivity": 80,
+          "contactConductance": 3000,
+          "emissivity": 0.8,
+          "initialTemperature": 1300
+        },
+        "Body": {
+          "kind": "rigid"
+        }
+      }
+    },
+    {
+      "id": 103,
+      "name": "環境 (300 K)",
+      "parent": null,
+      "visible": true,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "RadiativeEnvironment": {
+          "temperature": 300
+        }
+      }
+    }
+  ],
+  "name": null
+}

@@ -232,6 +232,50 @@ def plasma():
     em_scene("プラズマ振動", [ions, elec], 1e-9, {"position": [0, 0, 4e-3], "target": [0, 0, 0], "fovYDeg": 50})
 
 
+# ---- S08 統計力学 ----
+# 箱の中の気体: アルゴン 10 万個を 600 K で放し、300 K の熱浴で冷やす。鏡面の壁の箱 (一辺 10 cm)。速さの分布はグラフのパネルに出る
+def gas_box():
+    ID[0] = 100
+    gas = ent("アルゴン", (0, 0, 0), ParticleSet={"species": "custom", "mass": 6.6335209e-26, "chargeNumber": 0, "count": 100000, "distribution": "box",
+                                                 "scale": 0.05, "velocities": "thermal", "temperature": 600, "displayRadius": 0.0006, "interacting": False},
+              Material={"baseColor": [0.5, 0.7, 1], "roughness": 0.5},
+              Emission={"spectrum": "rgb", "color": [0.5, 0.7, 1], "radiance": 30, "pattern": "uniform", "side": "front"})
+    bath = ent("熱浴 (300 K)", HeatBath={"temperature": 300, "friction": 2000, "region": "all"})
+    box = ent("容器", Shape={"kind": "box", "halfExtents": [0.05, 0.05, 0.05]}, Container={"walls": "specular", "wallTemperature": 300})
+    write("箱の中の気体", scene({"baseDt": 1e-6}, {"position": [0.12, 0.09, 0.16], "target": [0, 0, 0], "fovYDeg": 50}, [dark_sky(1), gas, bath, box], exposure=5))
+
+
+# 熱伝導の棒: 宙に浮かせたアルミニウムの棒 (長さ 20 cm) の左端だけを 600 K の熱浴に浸す。熱が右へ伝わる (表示の色分けを「温度」にすると見える)
+# 熱の性質はアルミニウムのまま、ヤング率だけ下げて刻みを大きくする (硬いと弾性波の安定条件で刻みが数 μs になり、熱が伝わるのを待てない)
+def rod_conduction():
+    ID[0] = 100
+    rod = ent("アルミニウムの棒", (0, 0, 0), Shape={"kind": "box", "halfExtents": [0.1, 0.01, 0.01]},
+              Material={"baseColor": [0.91, 0.92, 0.92], "metallic": 1, "roughness": 0.35},
+              PhysicalMaterial={"density": 2700, "youngModulus": 5e4, "poissonRatio": 0.33, "specificHeat": 897, "thermalConductivity": 237,
+                                "contactConductance": 5000, "emissivity": 0.09, "initialTemperature": 300},
+              Body={"kind": "deformable", "resolution": 20, "damping": 20})
+    bath = ent("熱浴 (600 K、左端)", (-0.1, 0, 0), Shape={"kind": "box", "halfExtents": [0.02, 0.03, 0.03]},
+               HeatBath={"temperature": 600, "friction": 0, "region": "inside", "heatTransfer": 20000})
+    write("熱伝導の棒", scene({"baseDt": 0.002}, {"position": [0, 0.08, 0.3], "target": [0, 0, 0], "fovYDeg": 50},
+                              [day_sky(), sun_light(), rod, bath]))
+
+
+# 赤熱する鉄球の冷却: 1300 K の鉄球 (半径 5 cm) を地面に置く。放射で冷え、赤く光る色が暗くなる (500 K 未満で消える)
+def iron_ball():
+    ID[0] = 100
+    floor = ground()
+    floor["components"]["PhysicalMaterial"].update({"contactConductance": 0})   # 地面とは熱をやり取りしない (放射だけで冷える)
+    ball_ = ent("鉄球 (1300 K)", (0, 0.05, 0), Shape={"kind": "sphere", "radius": 0.05},
+                Material={"baseColor": [0.3, 0.3, 0.3], "roughness": 0.6},
+                PhysicalMaterial={"density": 7870, "youngModulus": 2e11, "poissonRatio": 0.29, "specificHeat": 449, "thermalConductivity": 80,
+                                  "contactConductance": 3000, "emissivity": 0.8, "initialTemperature": 1300},
+                Body={"kind": "rigid"})
+    env = ent("環境 (300 K)", RadiativeEnvironment={"temperature": 300})
+    write("赤熱する鉄球の冷却", scene({"baseDt": 0.01, "gravity": [0, -9.80665, 0]}, {"position": [0, 0.25, 0.5], "target": [0, 0.05, 0], "fovYDeg": 40},
+                                    [dark_sky(0.5), floor, ball_, env], exposure=3))
+
+
 if __name__ == '__main__':
     solar_system(); figure_eight(); galaxies(); top(); tennis_racket(); blocks()
     cyclotron(); mirror(); rutherford(); plasma()
+    gas_box(); rod_conduction(); iron_ball()

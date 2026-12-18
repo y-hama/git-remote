@@ -1,0 +1,219 @@
+{
+  "formatVersion": 3,
+  "settings": {
+    "units": {
+      "kind": "SI",
+      "lengthScale": 1,
+      "timeScale": 1,
+      "massScale": 1
+    },
+    "baseDt": 1e-06,
+    "gravity": [
+      0,
+      0,
+      0
+    ],
+    "seed": 1,
+    "targetFps": 60,
+    "noticeThreshold": 1e-06,
+    "warningThreshold": 0.001
+  },
+  "camera": {
+    "position": [
+      0.12,
+      0.09,
+      0.16
+    ],
+    "target": [
+      0,
+      0,
+      0
+    ],
+    "fovYDeg": 50
+  },
+  "render": {
+    "realtimeScale": 0.5,
+    "exposureEv": 5
+  },
+  "entities": [
+    {
+      "id": 104,
+      "name": "天球",
+      "parent": null,
+      "visible": true,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "Shape": {
+          "kind": "sphere",
+          "radius": 1000,
+          "interior": "surface",
+          "atInfinity": true
+        },
+        "Material": {
+          "baseColor": [
+            0,
+            0,
+            0
+          ],
+          "metallic": 1,
+          "sides": "both"
+        },
+        "Emission": {
+          "spectrum": "rgb",
+          "color": [
+            0.2,
+            0.25,
+            0.4
+          ],
+          "radiance": 1,
+          "pattern": "uniform",
+          "side": "back"
+        }
+      }
+    },
+    {
+      "id": 101,
+      "name": "アルゴン",
+      "parent": null,
+      "visible": true,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "ParticleSet": {
+          "species": "custom",
+          "mass": 6.6335209e-26,
+          "chargeNumber": 0,
+          "count": 100000,
+          "distribution": "box",
+          "scale": 0.05,
+          "velocities": "thermal",
+          "temperature": 600,
+          "displayRadius": 0.0006,
+          "interacting": false
+        },
+        "Material": {
+          "baseColor": [
+            0.5,
+            0.7,
+            1
+          ],
+          "roughness": 0.5
+        },
+        "Emission": {
+          "spectrum": "rgb",
+          "color": [
+            0.5,
+            0.7,
+            1
+          ],
+          "radiance": 30,
+          "pattern": "uniform",
+          "side": "front"
+        }
+      }
+    },
+    {
+      "id": 102,
+      "name": "熱浴 (300 K)",
+      "parent": null,
+      "visible": true,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "HeatBath": {
+          "temperature": 300,
+          "friction": 2000,
+          "region": "all"
+        }
+      }
+    },
+    {
+      "id": 103,
+      "name": "容器",
+      "parent": null,
+      "visible": true,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "Shape": {
+          "kind": "box",
+          "halfExtents": [
+            0.05,
+            0.05,
+            0.05
+          ]
+        },
+        "Container": {
+          "walls": "specular",
+          "wallTemperature": 300
+        }
+      }
+    }
+  ],
+  "name": null
+}

@@ -153,3 +153,21 @@
 - 熱の計算の後に BodyThermal.UpdateExpansion で s を決め直し、同じ位置での弾性エネルギーの変化を外からの仕事 (ExternalWork) に数える (エネルギーの収支が保たれる)。スナップショットから戻すときは温度から s を作り直す。
 - 近似 `thermal.linearExpansion` (α は一定・等方、αΔT ≪ 1)。
 - 検証: ThermalExpansionTests (V08-7 長さ 1 m・α = 1e-4 の棒を 100 K 温めると 10.0000 mm 伸びる (α L ΔT と 1% 以内)、断面も同じ割合、α = 0 で変化なし、エネルギーの収支の誤差 4e-5)。
+
+### S08-T06
+
+- 監視量 (BodiesModule が物体の温度を持つときに出す): `stat.energyBalance` (収支: Σ C T + 外へ出た熱 HeatOut。代表値は熱エネルギー)、`stat.temperatureRange` (拘束: 負・非有限の温度の数)。
+- 近似 `thermal.nonRelativisticTemperature` (kT = m⟨v²⟩/3、熱容量一定。kT ≪ mc²、デバイ温度より高い)。
+- 速さの分布: SpeedHistogram (32 区間、範囲は根二乗平均の 3 倍、確率密度) と同じ ⟨v²⟩ のマクスウェル・ボルツマン分布。SceneRenderSource が約 0.4 秒ごとに作り、`diag.speedDistribution` で送る (粒子 10 個以上)。グラフのパネルの下に SVG で描く。
+- 検証: V08-8 (RadiationTests の 2 球・ThermalExpansionTests の棒で stat.energyBalance < 1e-3、温度範囲の違反 0)、SpeedHistogramTests (マクスウェル分布の標本が理論と一致、面積 1)、UI の受信テスト。
+
+### S08-T07
+
+- StatisticalModule を IRefinable に (熱浴・容器・放射の環境は分解能を持たない)。物体の熱は BodiesModule の精緻化 (刻み・変形体の分割) に従う。
+- 検証: RadiationTests.Recompute_RegularSystem (刻み 1/4 の再計算が警告なしに同じ時刻に届く。同じ時刻の温度が温度差の 1% 以内)。
+
+### S08-T08
+
+- サンプル (scripts/gen-samples.py): 「箱の中の気体」(アルゴン 10 万個 600 K → 300 K の熱浴、鏡面の箱)、「熱伝導の棒」(アルミの棒の左端を 600 K の熱浴に浸す。ヤング率だけ 5e4 Pa に下げて刻み 2 ms)、「赤熱する鉄球の冷却」(1300 K、放射率 0.8、環境 300 K、地面とは熱をやり取りしない)。
+- 検証: Integration の StatSampleTests (気体が 300 K ± 5% に近づき箱から出ず分布がマクスウェルに近い、棒の温度が左から右へ下がる、鉄球の冷却の速さが εσ(T⁴−T_env⁴)A/C と 10%)。
+- 計測: ベンチの B10 (熱浴付きの気体 10 万個の 1 フレーム、目安 33 ms)。この環境の CPU で 3 万個 12.5 ms。実機 (GPU) で 10 万個 30 fps 以上を確認してもらう。
