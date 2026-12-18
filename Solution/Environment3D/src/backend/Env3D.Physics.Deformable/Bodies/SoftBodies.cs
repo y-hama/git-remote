@@ -20,6 +20,11 @@ public sealed class SoftBodies
     public double[] RestVolume = [];
     /// <summary>四面体ごとの偏差・体積のコンプライアンス (1/(μV), 1/(λV)) と γ。</summary>
     public double[] AlphaD = [], AlphaH = [], Gamma = [];
+    /// <summary>
+    /// 熱膨張 (08 §6、S08-T05): 四面体ごとの静止形状の倍率 s = 1 + α (T − T_初期)。静止形状を s 倍 (体積は s³ 倍) にする:
+    /// 弾性の変形勾配は F_e = F / s、静止体積は V s³。空なら膨張なし (すべて 1)。
+    /// </summary>
+    public double[] RestScale = [];
     public Body[] Bodies = [];
 
     /// <summary>1 つの変形体: 頂点と四面体の範囲、表面 (頂点番号は X の通し番号)、減衰 (1/s)。</summary>
@@ -81,15 +86,19 @@ public sealed class SoftBodies
     public SoftBodies Clone() => new()
     {
         X = [.. X], V = [.. V], InvMass = InvMass, Tets = Tets, DmInv = DmInv, RestVolume = RestVolume,
-        AlphaD = AlphaD, AlphaH = AlphaH, Gamma = Gamma, Bodies = Bodies,
+        AlphaD = AlphaD, AlphaH = AlphaH, Gamma = Gamma, Bodies = Bodies, RestScale = [.. RestScale],
     };
+
+    private double Scale(int t) => RestScale.Length == 0 ? 1 : RestScale[t];
 
     /// <summary>変形勾配 F = Ds Dm⁻¹。</summary>
     public Mat3d F(int t)
     {
         int a = Tets[4 * t], b = Tets[4 * t + 1], c = Tets[4 * t + 2], d = Tets[4 * t + 3];
         var e1 = X[b] - X[a]; var e2 = X[c] - X[a]; var e3 = X[d] - X[a];
-        return new Mat3d(e1.X, e2.X, e3.X, e1.Y, e2.Y, e3.Y, e1.Z, e2.Z, e3.Z) * DmInv[t];
+        var f = new Mat3d(e1.X, e2.X, e3.X, e1.Y, e2.Y, e3.Y, e1.Z, e2.Z, e3.Z) * DmInv[t];
+        double s = Scale(t);
+        return s == 1 ? f : f * (1 / s);
     }
 
     /// <summary>弾性エネルギー (Neo-Hookean の XPBD 形: μ/2 (‖F‖² − 3) + λ/2 (det F − γ)² − 定数)。監視に使う。</summary>
@@ -104,7 +113,8 @@ public sealed class SoftBodies
             double h = f.Determinant - Gamma[t];
             double la = 1 / (AlphaH[t] * RestVolume[t]);
             double h0 = 1 - Gamma[t];
-            e += RestVolume[t] * (0.5 * mu * (fro2 - 3) + 0.5 * la * (h * h - h0 * h0));
+            double sc = Scale(t);
+            e += RestVolume[t] * sc * sc * sc * (0.5 * mu * (fro2 - 3) + 0.5 * la * (h * h - h0 * h0));
         }
         return e;
     }
@@ -165,7 +175,11 @@ public sealed class SoftBodies
     public void SolveElastic(double h)
     {
         double ih2 = 1 / (h * h);
-        for (int t = 0; t < TetCount; t++) Solve(t, AlphaD[t] * ih2, AlphaH[t] * ih2);
+        for (int t = 0; t < TetCount; t++)
+        {
+            double s = Scale(t), s3 = s * s * s;
+            Solve(t, AlphaD[t] * ih2 / s3, AlphaH[t] * ih2 / s3);
+        }
     }
 
     /// <summary>偏差と体積の拘束を 2×2 の連立で同時に解く。</summary>
@@ -179,7 +193,7 @@ public sealed class SoftBodies
         var dD = f * (1 / cd);
         var dH = new Mat3d(c1.X, c2.X, c3.X, c1.Y, c2.Y, c3.Y, c1.Z, c2.Z, c3.Z);
         double ch = f.Determinant - Gamma[t];
-        var dmT = DmInv[t].Transpose;
+        var dmT = Scale(t) == 1 ? DmInv[t].Transpose : DmInv[t].Transpose * (1 / Scale(t));
         var gD = dD * dmT; var gH = dH * dmT;
         Span<Vec3d> d = stackalloc Vec3d[4];
         Span<Vec3d> hh = stackalloc Vec3d[4];

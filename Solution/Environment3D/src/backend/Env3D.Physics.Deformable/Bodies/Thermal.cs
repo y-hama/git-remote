@@ -374,6 +374,35 @@ public sealed class BodyThermal
         foreach (var (i, g, _) in _fixed) y[i] += g * x[i];
     }
 
+    // ---- 熱膨張 (08 §6、S08-T05) ----
+
+    /// <summary>熱膨張する変形体があるか (線膨張係数が正)。</summary>
+    public static bool Expands(BodiesState b) => b.Soft.Bodies.Any(x => x.Material.ThermalExpansion > 0);
+
+    /// <summary>
+    /// 変形体の四面体ごとの静止形状の倍率 s = 1 + α (T − T_初期) を今の温度 (四面体の 4 頂点の平均) から決め直す。
+    /// 静止形状が変わると同じ位置でも弾性エネルギーが変わるので、その差 (J) を返す (外からの仕事として数える)。
+    /// countEnergy = false ならエネルギーを数えない (スナップショットから戻すとき)。
+    /// </summary>
+    public double UpdateExpansion(BodiesState b, bool countEnergy = true)
+    {
+        var soft = b.Soft;
+        if (!Expands(b) || NodeT.Length != soft.NodeCount) return 0;
+        if (soft.RestScale.Length != soft.TetCount) { soft.RestScale = new double[soft.TetCount]; Array.Fill(soft.RestScale, 1.0); }
+        double e0 = countEnergy ? soft.ElasticEnergy() : 0;
+        foreach (var body in soft.Bodies)
+        {
+            double alpha = body.Material.ThermalExpansion, tRef = body.Material.InitialTemperature;
+            if (!(alpha > 0)) continue;
+            for (int t = body.TetStart; t < body.TetStart + body.TetCount; t++)
+            {
+                double tm = 0.25 * (NodeT[soft.Tets[4 * t]] + NodeT[soft.Tets[4 * t + 1]] + NodeT[soft.Tets[4 * t + 2]] + NodeT[soft.Tets[4 * t + 3]]);
+                soft.RestScale[t] = Math.Max(1e-3, 1 + alpha * (tm - tRef));
+            }
+        }
+        return countEnergy ? soft.ElasticEnergy() - e0 : 0;
+    }
+
     // ---- 試験・外部からの操作 ----
 
     /// <summary>変形体の頂点を温度 te の相手につなぐ (コンダクタンス g、1 ステップだけ)。試験で端を加熱するのに使う。</summary>

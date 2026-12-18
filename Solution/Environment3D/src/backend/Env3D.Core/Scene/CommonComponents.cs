@@ -113,6 +113,8 @@ public sealed class PhysicalMaterialComponent
     /// <summary>接触熱伝達係数 (W/(m²·K))。接している 2 物体の間の熱の流れ q = h_c A (T1 − T2) の h_c。2 物体の値は直列に合成する。</summary>
     public double ContactConductance { get; set; } = 1000;
     public double Emissivity { get; set; } = 0.9;
+    /// <summary>線膨張係数 α (1/K、S08-T05)。変形体の静止形状を (1 + α (T − 初期温度)) 倍にする。0 なら膨張しない。</summary>
+    public double ThermalExpansion { get; set; }
     public double InitialTemperature { get; set; } = 293.15;
     public bool Fixed { get; set; }
 }

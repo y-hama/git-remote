@@ -430,6 +430,7 @@ public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, II
             Thermal.HeatOut = heat[0];
             heat.AsSpan(1, Thermal.RigidT.Length).CopyTo(Thermal.RigidT);
             heat.AsSpan(1 + Thermal.RigidT.Length).CopyTo(Thermal.NodeT);
+            Thermal.UpdateExpansion(this, countEnergy: false);   // 静止形状は温度から決まる
         }
         // 放射 (S08-T04): 呼び出しの回数と形態係数を戻す (続けて進めたときと同じ結果になる)
         double[]? rad = null;
@@ -797,6 +798,8 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
         // 物体の温度と熱伝導 (08 §4): 直近のサブステップの接触と熱浴の熱伝達で、温度を陰解法で進める
         b.Thermal.Step(b, ctx.Dt, ctx.State.Modules.Values.OfType<IThermalEnvironment>().FirstOrDefault(),
             _contacts.ContactList, _softContacts.HeatContacts, _softContacts.SoftSoftHeat, (ulong)settings.Seed);
+        // 熱膨張 (08 §6): 新しい温度で変形体の静止形状を決め直す。弾性エネルギーの変化は外からの仕事
+        b.ExternalWork += b.Thermal.UpdateExpansion(b);
         // 電場がした仕事 (力 × 変位。磁場は仕事をしない)。エネルギーの収支で外からの仕事に数える
         if (fieldActs) for (int i = 0; i < n; i++) if (b.Charge[i] != 0) b.ExternalWork += Vec3d.Dot(_fE[i], b.Position[i] - _xStart[i]);
         // 保存系だけの間 (すべての剛体・粒子群が経路 B) か。外部の電磁場が働く間は外力があるので対象外

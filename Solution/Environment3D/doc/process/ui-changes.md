@@ -29,3 +29,8 @@
 - 近似の一覧に thermal.radiationViewFactor (表示名はサーバから)。
 - E2E: tests/quantity.spec.ts の色分けの選択肢に「温度」(S08-T03 で追加済み) を加え、選べることを確かめる。
 - ja.json・data-testid・パネル・プロトコル・Env3DServer.cs の変更なし。
+
+## S08-T05
+- フィールド追加 (スキーマから自動でインスペクタに出る): PhysicalMaterial.thermalExpansion (線膨張係数)。材質プリセット (assets/materials.json) に thermalExpansion。
+- 近似の一覧に thermal.linearExpansion (表示名はサーバから)。
+- ja.json・data-testid・パネル・E2E・プロトコル・Env3DServer.cs の変更なし。
