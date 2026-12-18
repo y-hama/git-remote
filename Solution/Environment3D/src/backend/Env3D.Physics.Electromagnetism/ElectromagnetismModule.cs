@@ -204,6 +204,8 @@ public sealed class EmState : IModuleState, IParticleState, IIntegratingState, I
 /// </summary>
 public sealed class EmStepper(Vec3d gravity, double stableDtScale = 1, ILGPU.Runtime.Accelerator? accelerator = null) : IModuleStepper
 {
+    /// <summary>一様重力 (ステップの初めに環境から読む。環境がなければ作ったときの値)。</summary>
+    private Vec3d gravity = gravity;
     /// <summary>GPU があれば、粒子どうしの木の場を GPU で辿る。</summary>
     private readonly GpuCoulomb? _gpu = accelerator is null ? null : new GpuCoulomb(accelerator);
     private Vec3d[] _x0 = [], _fExt = [], _eInt = [];
@@ -257,6 +259,7 @@ public sealed class EmStepper(Vec3d gravity, double stableDtScale = 1, ILGPU.Run
 
     public void Step(IModuleState state, StepContext ctx)
     {
+        if (ctx.Environment is { } environment) gravity = environment.Gravity;
         var s = (EmState)state;
         var p = s.Sets;
         double h = ctx.Dt, c = s.C, tMid = s.Time + 0.5 * h;

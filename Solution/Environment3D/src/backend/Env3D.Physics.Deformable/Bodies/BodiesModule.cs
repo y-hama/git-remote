@@ -126,6 +126,8 @@ public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, II
     /// <summary>万有引力 (06 §1.1)。固定物の質量と重心 (質量のない固定物・平面は 0)。</summary>
     public bool MutualGravity;
     public double GravitationalConstant = 6.67430e-11, UniformGravityRadius = 6.371e6, WarningThreshold = 1e-3;
+    /// <summary>シュテファン＝ボルツマン定数 (シーン設定、S13-T07)。</summary>
+    public double SigmaSB = Core.Units.Constants.SigmaSB;
     public double[] StaticMass = [];
     public Vec3d[] StaticCom = [];
     /// <summary>古典力学の監視の基準 (06 §5)。経過時間、角運動量・重心・重心速度の基準、保存系だけの間のエネルギーの基準。</summary>
@@ -261,6 +263,7 @@ public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, II
         s.Gravity = scene.Settings.Gravity;
         s.MutualGravity = scene.Settings.MutualGravity;
         s.GravitationalConstant = scene.Settings.GravitationalConstant;
+        s.SigmaSB = scene.Settings.Constants.SigmaSB;
         s.UniformGravityRadius = scene.Settings.UniformGravityRadius;
         s.WarningThreshold = scene.Settings.WarningThreshold;
         s.StaticMass = new double[s.Statics.Count]; s.StaticCom = new Vec3d[s.Statics.Count];
@@ -355,7 +358,7 @@ public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, II
         d.Clouds = Clouds.Clone();
         d.Thermal = Thermal.Clone();
         d.Drag = Drag?.Clone();
-        d.MutualGravity = MutualGravity; d.GravitationalConstant = GravitationalConstant; d.UniformGravityRadius = UniformGravityRadius;
+        d.MutualGravity = MutualGravity; d.GravitationalConstant = GravitationalConstant; d.SigmaSB = SigmaSB; d.UniformGravityRadius = UniformGravityRadius;
         d.WarningThreshold = WarningThreshold; d.StaticMass = StaticMass; d.StaticCom = StaticCom;
         d.Elapsed = Elapsed; d.ConservedRef = ConservedRef; d.ConservedActive = ConservedActive;
         d.AngularRef = AngularRef; d.ComRef = ComRef; d.ComVelRef = ComVelRef; d.ComTime = ComTime;
@@ -481,7 +484,8 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
     public int Substeps { get; init; } = DefaultSubsteps;
     /// <summary>安定条件の刻みに掛ける倍率 (精密再計算で 1 未満)。</summary>
     public double StableDtScale { get; init; } = 1;
-    public Vec3d Gravity { get; } = settings.Gravity;
+    /// <summary>一様重力 (ステップの初めに環境から読む。S13-T07)。</summary>
+    public Vec3d Gravity { get; private set; } = settings.Gravity;
     public string Route { get; } = settings.IntegrationRoute;
 
     private Vec3d[] _xOld = [], _vOld = [], _wOld = [];
@@ -698,6 +702,7 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
 
     public void Step(IModuleState s, StepContext ctx)
     {
+        if (ctx.Environment is { } environment) Gravity = environment.Gravity;
         var b = (BodiesState)s;
         int n = b.Count;
         var soft = b.Soft;

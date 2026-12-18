@@ -44,4 +44,6 @@ public sealed class StepContext
     public required ForceAccumulator Accumulated { get; init; }
     public required IntegrationOwnership Ownership { get; init; }
     public ComputeDevice? Device { get; init; }
+    /// <summary>環境 (一様重力など、S13-T07)。環境モジュールのない構成では null。</summary>
+    public IEnvironmentState? Environment => State.Modules.TryGetValue(EnvironmentModule.ModuleIdValue, out var s) ? s as IEnvironmentState : null;
 }

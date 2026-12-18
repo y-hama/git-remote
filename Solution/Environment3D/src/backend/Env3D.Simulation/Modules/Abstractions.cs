@@ -176,6 +176,16 @@ public interface ISurfaceState
 }
 
 /// <summary>
+/// 環境 (組み込みの環境モジュール、設計 01 §4) の状態。一様重力の持ち主 (S13-T07)。
+/// 各モジュールはシーン設定ではなく StepContext.Environment から重力を読む (S11 で重力場に差し替えられるように)。
+/// </summary>
+public interface IEnvironmentState
+{
+    /// <summary>一様重力の加速度 (m/s²)。</summary>
+    Vec3d Gravity { get; }
+}
+
+/// <summary>
 /// 外部の電場・磁場を公開する状態 (設計 07 §3)。電磁気学のモジュールが持ち、電荷を持つ剛体を積分するモジュールが読む。
 /// </summary>
 public interface IElectromagneticFieldSource

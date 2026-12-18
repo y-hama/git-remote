@@ -16,6 +16,7 @@ namespace Env3D.Physics.Deformable.Bodies;
 /// </summary>
 public sealed class BodyRadiation
 {
+    /// <summary>σ の既定値。計算ではシーン設定の値 (BodiesState.SigmaSB) を使う。</summary>
     public const double Sigma = Core.Units.Constants.SigmaSB;
     /// <summary>形態係数を見積もる光線の数 (物体ごと。物体が多いときは 1 回の更新の合計が MaxRaysPerUpdate を超えないよう減らす、下限 MinRaysPerBody)。</summary>
     public const int RaysPerBody = 1024, MaxRaysPerUpdate = 65536, MinRaysPerBody = 64;
@@ -205,7 +206,8 @@ public sealed class BodyRadiation
         int n = b.Count, ns = b.Statics.Count;
         if (n > 0 && (!_valid || _calls % UpdateInterval == 0)) { Update(b, t, seed); _valid = true; }
         _calls++;
-        static double G(double e, double a, double t1, double t2) => Sigma * e * a * (t1 * t1 + t2 * t2) * (t1 + t2);
+        double sigma = b.SigmaSB;   // シーン設定の σ (S13-T07)
+        double G(double e, double a, double t1, double t2) => sigma * e * a * (t1 * t1 + t2 * t2) * (t1 + t2);
         for (int i = 0; i < n; i++)
         {
             double ei = b.Materials[i].Emissivity, ai = t.RigidArea[i], ti = t.RigidT[i];
