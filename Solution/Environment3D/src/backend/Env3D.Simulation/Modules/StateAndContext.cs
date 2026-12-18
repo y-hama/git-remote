@@ -40,7 +40,6 @@ public sealed class StepContext
     public StepIndex Step { get; internal set; }
     public double Time { get; internal set; }
     public required SimulationState State { get; init; }
-    public required ForceRegistry Forces { get; init; }
     public required ForceAccumulator Accumulated { get; init; }
     public required IntegrationOwnership Ownership { get; init; }
     public ComputeDevice? Device { get; init; }

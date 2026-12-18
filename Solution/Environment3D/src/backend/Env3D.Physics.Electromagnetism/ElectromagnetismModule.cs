@@ -38,7 +38,7 @@ public sealed class ElectromagnetismModule(double stableDtScale = 1) : IPhysicsM
     }
 }
 
-public sealed class EmState : IModuleState, IParticleState, IIntegratingState, IElectromagneticFieldSource, IQuantityState, IParticleQuantityState, IKinematicsState
+public sealed class EmState : IModuleState, IParticleState, IIntegratingState, IElectromagneticFieldSource, IQuantityState, IParticleQuantityState, IKinematicsState, IChargeSource, IEnergyAccount
 {
     /// <summary>粒子群ごとの重心と平均の速度 (精密再計算の比較に使う。粒子 1 個なら粒子そのもの)。</summary>
     public void ReadKinematics(Action<EntityId, Vec3d, Vec3d, Vec3d> sink)
@@ -51,8 +51,10 @@ public sealed class EmState : IModuleState, IParticleState, IIntegratingState, I
         }
     }
 
-    /// <summary>外からの場 (外部の場・重力・電荷を持つ物体) がした仕事の累計 (J)。エネルギーの収支に使う。</summary>
+    /// <summary>系の外からの場 (外部の場・重力・熱浴・容器の壁) がした仕事の累計 (J)。エネルギーの収支に使う。</summary>
     public double FieldWork;
+    /// <summary>ほかのモジュールの電荷 (電荷を持つ剛体) の電場がした仕事の累計 (J、S13-T08)。電磁気の収支では外からの仕事、全体の収支では内部のやり取り。</summary>
+    public double CouplingWork;
     /// <summary>放射で失うエネルギーの見積もりの累計 (J、ラーモアの式。実際には差し引かない)。</summary>
     public double Radiated;
     /// <summary>外からの場があるか (エネルギーを収支として監視する)。</summary>
@@ -89,13 +91,29 @@ public sealed class EmState : IModuleState, IParticleState, IIntegratingState, I
         }
     }
 
-    /// <summary>外から読む場 (電荷を持つ剛体へ): 外部の場 + 場を作る粒子のクーロン場 (直近のステップの中点の位置で)。</summary>
-    public bool HasField => !Fields.IsEmpty || Tree.Count > 0;
-    public void Field(Vec3d x, double t, out Vec3d e, out Vec3d b)
+    /// <summary>
+    /// 外から読む場 (電荷を持つ剛体へ): 外部の場だけ。場を作る粒子のクーロン場は、電荷の写し (Coupling) として別に公開する (S13-T08)。
+    /// </summary>
+    public bool HasField => !Fields.IsEmpty;
+    public void Field(Vec3d x, double t, out Vec3d e, out Vec3d b) => Fields.Evaluate(x, t, out e, out b);
+
+    /// <summary>場を作る粒子 (粒子どうしの力を持つ、電荷のある粒子群) があるか。</summary>
+    public bool HasCharges => SrcIndex.Length > 0;
+    /// <summary>ステップの初めの、場を作る粒子の位置・速度・電荷 (S13-T08。ほかのモジュールに電荷があるときだけ作る)。</summary>
+    public ChargeSnapshot Coupling { get; } = new();
+    public void ReadCharges(Action<EntityId, Vec3d, double> sink)
     {
-        Fields.Evaluate(x, t, out e, out b);
-        if (Tree.Count > 0) e += Tree.Field(x);
+        foreach (var set in Sets.Items)
+        {
+            if (!set.Interacting || set.Charge == 0) continue;
+            for (int i = set.Start; i < set.Start + set.Count; i++) sink(set.Entity, Sets.X[i], set.Charge);
+        }
     }
+
+    // 全体のエネルギーの収支 (S13-T08): 運動エネルギー + 粒子どうしの静電エネルギー、系の外からの仕事
+    bool IEnergyAccount.HasEnergy => Sets.Count > 0;
+    double IEnergyAccount.Energy => EmMonitoring.KineticEnergy(this) + EmMonitoring.CoulombEnergy(this);
+    double IEnergyAccount.ExternalInput => FieldWork;
 
     /// <summary>粒子どうしのクーロン力の木 (場を作る粒子だけ)。SrcIndex[k] は木の k 番目の粒子の通し番号、TreeIndex はその逆 (作らない粒子は −1)。</summary>
     public CoulombTree Tree = new(1);
@@ -162,7 +180,7 @@ public sealed class EmState : IModuleState, IParticleState, IIntegratingState, I
         d.Sets = Sets.Clone(); d.C = C; d.Fields = Fields; d.Time = Time; d.CoulombK = CoulombK;
         d.SrcIndex = SrcIndex; d.TreeIndex = TreeIndex; d.SrcQ = SrcQ; d.SrcX = new Vec3d[SrcX.Length];
         d.Tree = new CoulombTree(Tree.K, Tree.Theta, Tree.Softening);
-        d.FieldWork = FieldWork; d.Radiated = Radiated; d.ExternalSources = ExternalSources; d.CoupledBodies = CoupledBodies; d.Softening = Softening;
+        d.FieldWork = FieldWork; d.CouplingWork = CouplingWork; d.Radiated = Radiated; d.ExternalSources = ExternalSources; d.CoupledBodies = CoupledBodies; d.Softening = Softening;
     }
 
     public IModuleState CreateEmptyLike() => new EmState();
@@ -176,7 +194,7 @@ public sealed class EmState : IModuleState, IParticleState, IIntegratingState, I
             a[6 * i + 3] = Sets.U[i].X; a[6 * i + 4] = Sets.U[i].Y; a[6 * i + 5] = Sets.U[i].Z;
         }
         w.Write("particles", a);
-        w.Write("time", [Time, FieldWork, Radiated, CoupledBodies ? 1 : 0]);
+        w.Write("time", [Time, FieldWork, Radiated, CoupledBodies ? 1 : 0, CouplingWork]);
     }
 
     public void ReadSnapshot(ISnapshotReader r)
@@ -185,6 +203,7 @@ public sealed class EmState : IModuleState, IParticleState, IIntegratingState, I
         var tm = r.ReadDoubles("time");
         Time = tm[0];
         if (tm.Length >= 4) { FieldWork = tm[1]; Radiated = tm[2]; CoupledBodies = tm[3] != 0; }
+        CouplingWork = tm.Length >= 5 ? tm[4] : 0;
         if (a.Length != Sets.Count * 6) throw new InvalidDataException("荷電粒子の数がシーンと合いません");
         for (int i = 0; i < Sets.Count; i++)
         {
@@ -199,7 +218,8 @@ public sealed class EmState : IModuleState, IParticleState, IIntegratingState, I
 
 /// <summary>
 /// 積分 (設計 07 §4)。移動の半分 → 相対論的ボリス法 (場はその中点の位置・時刻で評価) → 移動の半分 (2 次の精度、時間反転対称)。
-/// 電場 = 外部の場 + 場を作る粒子のクーロン場 (中点の位置で作った木) + 電荷を持つ物体のクーロン場 (物体の今の位置。1 ステップ内の陽的連成)。
+/// 電場 = 外部の場 + 場を作る粒子のクーロン場 (中点の位置で作った木) + ほかのモジュールの電荷のクーロン場
+/// (ステップの初めの写しを中点の時刻へ外挿した位置。S13-T08、モジュールの順に依らない)。
 /// 重力は質量に比例する力 mg なので、u = p/m に対して du/dt = g を電場の加速に足す。
 /// </summary>
 public sealed class EmStepper(Vec3d gravity, double stableDtScale = 1, ILGPU.Runtime.Accelerator? accelerator = null) : IModuleStepper
@@ -208,7 +228,24 @@ public sealed class EmStepper(Vec3d gravity, double stableDtScale = 1, ILGPU.Run
     private Vec3d gravity = gravity;
     /// <summary>GPU があれば、粒子どうしの木の場を GPU で辿る。</summary>
     private readonly GpuCoulomb? _gpu = accelerator is null ? null : new GpuCoulomb(accelerator);
-    private Vec3d[] _x0 = [], _fExt = [], _eInt = [];
+    private Vec3d[] _x0 = [], _fExt = [], _fCpl = [], _eInt = [];
+    private readonly List<ChargeSnapshot> _others = [];
+
+    /// <summary>
+    /// 連成の量の写し (S13-T08): 場を作る粒子の、ステップの初めの位置・速度 (u/γ)・電荷。ほかのモジュールに電荷があるときだけ作る。
+    /// </summary>
+    public void PrepareCoupling(IModuleState state, StepContext ctx)
+    {
+        var s = (EmState)state;
+        s.Coupling.Begin(ctx.Time);
+        if (!s.HasCharges) return;
+        bool wanted = false;
+        foreach (var m in ctx.State.Modules.Values)
+            if (!ReferenceEquals(m, s) && m is IChargeSource { HasCharges: true }) { wanted = true; break; }
+        if (!wanted) return;
+        var p = s.Sets;
+        foreach (int i in s.SrcIndex) s.Coupling.Add(p.X[i], p.U[i] / ParticleSets.Gamma(p.U[i], s.C), s.SrcQ[s.TreeIndex[i]]);
+    }
     private double[] _rad = [];
 
     /// <summary>
@@ -263,16 +300,17 @@ public sealed class EmStepper(Vec3d gravity, double stableDtScale = 1, ILGPU.Run
         var s = (EmState)state;
         var p = s.Sets;
         double h = ctx.Dt, c = s.C, tMid = s.Time + 0.5 * h;
-        if (_x0.Length != p.Count) { _x0 = new Vec3d[p.Count]; _fExt = new Vec3d[p.Count]; _eInt = new Vec3d[p.Count]; _rad = new double[p.Count]; }
+        if (_x0.Length != p.Count) { _x0 = new Vec3d[p.Count]; _fExt = new Vec3d[p.Count]; _fCpl = new Vec3d[p.Count]; _eInt = new Vec3d[p.Count]; _rad = new double[p.Count]; }
         Array.Copy(p.X, _x0, p.Count);
         // 1. 移動の半分
         for (int i = 0; i < p.Count; i++) p.X[i] += p.U[i] * (0.5 * h / ParticleSets.Gamma(p.U[i], c));
-        // 2. 中点の位置で、粒子のクーロン場の木を作る。電荷を持つ物体はその今の位置
+        // 2. 中点の位置で、粒子のクーロン場の木を作る。ほかのモジュールの電荷はステップの初めの写しを中点の時刻へ外挿する (S13-T08)
         s.RebuildTree();
-        var bodies = new List<(Vec3d X, double Q)>();
+        _others.Clear();
         foreach (var m in ctx.State.Modules.Values)
-            if (m is IChargeSource cs) cs.ReadCharges((_, x, q) => { if (q != 0) bodies.Add((x, q)); });
-        if (bodies.Count > 0 && p.Count > 0) s.CoupledBodies = true;
+            if (!ReferenceEquals(m, s) && m is IChargeSource { HasCharges: true } cs && cs.Coupling.Count > 0) _others.Add(cs.Coupling);
+        bool coupled = _others.Count > 0;
+        if (coupled && p.Count > 0) s.CoupledBodies = true;
         bool gpuTree = _gpu is not null && s.Tree.Count > 0 && !s.Tree.Direct;
         if (gpuTree) _gpu!.Fields(s.Tree, s.SrcX, s.SrcQ, p.X, s.TreeIndex, p.Count, _eInt);
         double radK = 1 / (6 * Math.PI * (1 / (4 * Math.PI * s.CoulombK)) * c * c * c);   // 1/(6π ε0 c³)
@@ -284,22 +322,19 @@ public sealed class EmStepper(Vec3d gravity, double stableDtScale = 1, ILGPU.Run
             {
                 var x = p.X[i];
                 s.Fields.Evaluate(x, tMid, out var e, out var b);
-                var eInt = Vec3d.Zero;
+                var eInt = Vec3d.Zero; var eCpl = Vec3d.Zero;
                 if (set.Charge != 0)
                 {
                     if (gpuTree) eInt = _eInt[i];
                     else if (s.Tree.Count > 0) eInt = s.Tree.Field(x, s.TreeIndex[i]);
-                    foreach (var (xb, qb) in bodies)
-                    {
-                        var r = x - xb; double r2 = r.LengthSquared;
-                        if (r2 > 0) e += r * (s.CoulombK * qb / (r2 * Math.Sqrt(r2)));
-                    }
+                    foreach (var o in _others) eCpl += o.FieldAt(x, tMid, s.CoulombK);
                 }
                 var u0 = p.U[i];
-                var u1 = Boris.Push(u0, qm, e + eInt, b, gravity, h, c);
+                var u1 = Boris.Push(u0, qm, (coupled ? e + eCpl : e) + eInt, b, gravity, h, c);
                 p.U[i] = u1;
-                // 外からの場の力 (粒子どうしの力は位置エネルギーに数えるので除く。磁場は仕事をしない)
+                // 外からの場の力 (粒子どうしの力は位置エネルギーに数えるので除く。磁場は仕事をしない)。ほかのモジュールの電荷の力は別に数える
                 _fExt[i] = set.Charge * e + set.Mass * gravity;
+                _fCpl[i] = set.Charge * eCpl;
                 // ラーモアの式 (相対論的): P = q² α²/(6π ε0 c³)、固有加速度の 2 乗 α² = γ²(|u̇|² − (u·u̇)²/(γc)²)
                 var ud = (u1 - u0) / h; var um = 0.5 * (u0 + u1);
                 double g = ParticleSets.Gamma(um, c), uu = Vec3d.Dot(um, ud);
@@ -319,6 +354,7 @@ public sealed class EmStepper(Vec3d gravity, double stableDtScale = 1, ILGPU.Run
         for (int i = 0; i < p.Count; i++) p.X[i] += p.U[i] * (0.5 * h / ParticleSets.Gamma(p.U[i], c));
         // 外からの場がした仕事 (中点の力 × 変位) と放射の見積もり (番号順に足す: 決定的)
         for (int i = 0; i < p.Count; i++) { s.FieldWork += Vec3d.Dot(_fExt[i], p.X[i] - _x0[i]); s.Radiated += _rad[i]; }
+        if (coupled) for (int i = 0; i < p.Count; i++) s.CouplingWork += Vec3d.Dot(_fCpl[i], p.X[i] - _x0[i]);
         // 容器の壁で跳ね返す (場の仕事を数えた後。折り返した位置は変位に含めない)
         if (env is { HasWalls: true })
             foreach (var set in p.Items)

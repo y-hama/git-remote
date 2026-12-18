@@ -212,7 +212,7 @@ internal sealed class EnergyBalanceInvariant(double scale) : IInvariant
     public double Evaluate(IModuleState s)
     {
         var b = (BodiesState)s;
-        return BodiesMonitoring.TotalEnergy(b) + b.Dissipated - b.ExternalWork;
+        return BodiesMonitoring.TotalEnergy(b) + b.Dissipated - b.ExternalWork - b.CouplingWork;
     }
 }
 

@@ -39,7 +39,7 @@ public static class EmMonitoring
 }
 
 /// <summary>
-/// em.energy: 相対論的な運動エネルギー + 粒子どうしの静電エネルギー − 外からの場 (外部の電場・物体の電荷の場・重力) がした仕事。
+/// em.energy: 相対論的な運動エネルギー + 粒子どうしの静電エネルギー − 外からの場 (外部の電場・重力・熱浴など) とほかのモジュールの電荷 (物体の電荷) がした仕事。
 /// 外からの場がなければ保存量、あれば収支 (仕事を含めて保存)。磁場は仕事をしない。
 /// </summary>
 internal sealed class EmEnergyInvariant(double scale, bool external) : IInvariant
@@ -51,7 +51,7 @@ internal sealed class EmEnergyInvariant(double scale, bool external) : IInvarian
     public double Evaluate(IModuleState s)
     {
         var e = (EmState)s;
-        return EmMonitoring.KineticEnergy(e) + EmMonitoring.CoulombEnergy(e) - e.FieldWork;
+        return EmMonitoring.KineticEnergy(e) + EmMonitoring.CoulombEnergy(e) - e.FieldWork - e.CouplingWork;
     }
     public bool IsApplicable(IModuleState s) => ((EmState)s).Sets.Count > 0;
 }
@@ -94,8 +94,8 @@ internal static class EmApproximations
             "ε が粒子の間隔の目安と同程度で、着目する構造 (デバイ長など) が ε より十分大きい",
             InUse: s => s is EmState e && e.SrcIndex.Length > 0 && e.Softening > 0),
         new("em.bodyCoupling", "物体との陽的連成",
-            "電荷を持つ剛体と粒子は、それぞれのモジュールが相手の直前の位置の電荷の場で進める (1 ステップ遅れ)。作用・反作用は 1 ステップの移動の分だけずれる。",
-            "1 ステップの移動が物体と粒子の距離に比べて十分小さい",
+            "電荷を持つ剛体と粒子は、それぞれのモジュールが相手のステップの初めの電荷を、その速度で必要な時刻へ外挿した位置の場で進める (S13-T08。モジュールの順に依らない)。作用・反作用のずれと全体のエネルギーの誤差は刻みの 2 乗に比例する (全体の収支は system.energyBalance で監視)。",
+            "1 ステップの間の加速による位置のずれ (a dt²/2) が物体と粒子の距離に比べて十分小さい",
             InUse: s => s is EmState { CoupledBodies: true }),
     ];
 

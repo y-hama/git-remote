@@ -100,12 +100,12 @@ public class SimulationHostTests
     }
 
     [Fact]
-    public void QueryForcesSumDeterministically_AndAccumulatorLagsOneStep()
+    public void StateForcesSumDeterministically_AndAccumulatorLagsOneStep()
     {
         var lin = new LinearMotionModule();
         using var h = new SimulationHost([lin, new ConstantForceModule("f2", new Vec3d(0, 2, 0)), new ConstantForceModule("f1", new Vec3d(0, 1, 0))]);
-        Assert.Equal(["f1", "f2"], h.Forces.Providers.Select(p => p.Id.Value));
         h.Load(Scene(0));
+        Assert.Equal(["f1", "f2"], h.State!.Modules.Values.OfType<IConstantForceState>().Select(s => ((IModuleState)s).Module.Value));
         var id = new EntityId(1);
         int step = 0;
         lin.OnStep = ctx => { if (step++ == 0) ctx.Accumulated.AddNext(id, new Vec3d(0, 0, 100)); };
@@ -116,6 +116,28 @@ public class SimulationHostTests
         Assert.Equal(100 * 0.01, Lin(h).Vel[0].Z, 12);   // 次のステップで効く
         h.StepFrames(1);
         Assert.Equal(100 * 0.01, Lin(h).Vel[0].Z, 12);   // その次は消える
+    }
+
+    /// <summary>
+    /// S13-T08: 連成はステップの初めの写しで読むので、モジュールの実行順 (ModuleId の順) を入れ替えても結果が同じ。
+    /// 2 つの点電荷を、名前の順が逆になるように持ち替えて進めると、同じ電荷はビットまで同じ位置に来る。
+    /// </summary>
+    [Fact]
+    public void Coupling_DoesNotDependOnModuleOrder()
+    {
+        (Vec3d A, Vec3d B) Run(bool swap)
+        {
+            var a = new ChargePointModule(swap ? "z" : "a", new Vec3d(-1, 0.2, 0), 1.0, 1.0);
+            var b = new ChargePointModule(swap ? "a" : "z", new Vec3d(1, 0, 0), 2.0, 3.0);
+            using var h = new SimulationHost([a, b]);
+            h.Load(Scene(0));
+            h.StepFrames(50);
+            return (((ChargePointModule.State)h.State!.Modules[a.Id]).X, ((ChargePointModule.State)h.State!.Modules[b.Id]).X);
+        }
+        var r1 = Run(false); var r2 = Run(true);
+        Assert.Equal(r1.A, r2.A);
+        Assert.Equal(r1.B, r2.B);
+        Assert.True(r1.A.X < -1 && r1.B.X > 1);   // 反発している
     }
 
     private sealed class Cmd(bool physics, Action a) : ISimCommand
