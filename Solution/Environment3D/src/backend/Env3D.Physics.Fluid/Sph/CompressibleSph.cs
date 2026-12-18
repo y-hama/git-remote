@@ -33,8 +33,11 @@ public sealed class CompressibleSphSolver
     /// </summary>
     public double Eta = 3.2;
     public double ViscosityAlpha = 1, ViscosityBeta = 2, ConductivityAlpha = 1;
-    /// <summary>CFL 数 (Δt ≤ C h_i / v_sig、h = H/2)。</summary>
-    public double Courant = 0.3;
+    /// <summary>
+    /// CFL 数 (Δt ≤ C h_i / v_sig、h = H/2)。S09-T08 で 0.3 から 0.2 に: 真空へ広がる気体の全エネルギーの誤差は刻みの 2 乗で
+    /// (C = 0.3 で 1.4e-3、0.15 で 3.7e-4)、V09-8 の 1e-3 に収めるため。
+    /// </summary>
+    public double Courant = 0.2;
     public Vec3d Gravity;
     public PeriodicBox? Periodic;
     /// <summary>境界粒子の位置とその体積。</summary>

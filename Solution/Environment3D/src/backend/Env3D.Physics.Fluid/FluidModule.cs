@@ -7,8 +7,22 @@ using Env3D.Simulation.Modules;
 namespace Env3D.Physics.Fluid;
 
 /// <summary>流体力学 (設計 09)。S09-T02: DFSPH の液体と、固定物 (PhysicalMaterial.fixed の box・sphere と plane) の境界粒子。S09-T04: 圧縮性 SPH の気体。</summary>
-public sealed class FluidModule : IPhysicsModule
+/// <param name="stableDtScale">安定な刻みに掛ける倍率 (精密再計算で 1/TimeFactor、S09-T08)。</param>
+public sealed class FluidModule(double stableDtScale = 1) : IPhysicsModule, IRefinable
 {
+    /// <summary>精密再計算 (S09-T08): 刻みを 1/TimeFactor (液体の CFL・気体の CFL も)、空間の倍率 2 なら粒子の間隔を半分に。</summary>
+    public IPhysicsModule Refined(Refinement r) => new FluidModule(stableDtScale / r.TimeFactor);
+    public void RefineScene(SceneDocument scene, Refinement r)
+    {
+        if (r.SpaceFactor == 1) return;
+        foreach (var e in scene.Entities)
+            if (e.GetComponent<FluidVolumeComponent>(FluidVolumeComponent.Name) is { } fv)
+            {
+                fv.Spacing /= r.SpaceFactor;
+                e.SetComponent(FluidVolumeComponent.Name, fv);
+            }
+    }
+
     public static readonly ModuleId ModuleIdValue = new("fluid");
     public ModuleId Id => ModuleIdValue;
     public string DisplayName => "流体力学";
@@ -28,6 +42,12 @@ public sealed class FluidModule : IPhysicsModule
             "流体が剛体に及ぼした力積と角力積を、次のステップの間一定の外力・トルクとして使う。剛体の位置・速度はステップの初めの写しを外挿して境界粒子を動かす。全体の刻みは流体の CFL の刻みにする",
             "1 ステップでの剛体の速さの変化が小さい (付加質量が物体の質量に比べて大きすぎない)",
             null, s => s is FluidState { CoupledBodies: > 0 }),
+        new("fluid.sph", "SPH による離散化", "流体を粒子の集まりで表し、量を核関数 (半径 H = 2 × 間隔、気体は粒子ごと) で平均する",
+            "流れの構造の大きさ > 粒子の間隔の 4 倍 (それより細かい渦・波・境界層は表せない)",
+            null, s => s is FluidState f && (f.Solver is not null || f.Gas is not null)),
+        new("fluid.artificialViscosity", "人工粘性 (気体)", "衝撃波を数粒子の幅に広げる人工の粘性 (Monaghan 1992) と人工の熱伝導 (Price 2008)。重力源があるときはずれの流れで弱める (Balsara 1995)",
+            "衝撃波の近く以外で粘性の寄与が小さいこと",
+            null, s => s is FluidState { Gas: not null }),
         new("fluid.alphaViscosity", "α 粘性 (降着円盤)", "円盤の乱流による角運動量の外向きの輸送を、ずれの粘性 ν = α c_s² / Ω (シャクラ・スニヤエフ 1973) で表す",
             "円盤が薄い (音速が回転の速さより十分小さい)",
             null, s => s is FluidState f && f.GasAlpha.Any(a => a > 0)),
@@ -41,8 +61,65 @@ public sealed class FluidModule : IPhysicsModule
         st.MovingBodies = scene.Entities.Count(e => e.Components.ContainsKey("Body")) - st.CoupledBodies;
         return st;
     }
-    public IModuleStepper CreateStepper(ModuleContext ctx) => new FluidStepper(ctx.Scene.Settings.Gravity);
-    public IReadOnlyList<IInvariant> Invariants(IModuleState s) => s is FluidState { Solver: not null } f ? [new HeatBalanceInvariant(Math.Max(f.ThermalEnergy(), 1e-12))] : [];
+    public IModuleStepper CreateStepper(ModuleContext ctx) => new FluidStepper(ctx.Scene.Settings.Gravity, stableDtScale);
+    public IReadOnlyList<IInvariant> Invariants(IModuleState s)
+    {
+        if (s is not FluidState f || (f.Solver is null && f.Gas is null)) return [];
+        var list = new List<IInvariant> { new MassInvariant(), new MomentumInvariant(), new EnergyBalanceInvariant() };
+        if (f.Solver is not null) { list.Add(new DensityErrorInvariant()); list.Add(new HeatBalanceInvariant(Math.Max(f.ThermalEnergy(), 1e-12))); }
+        return list;
+    }
+
+    /// <summary>fluid.mass (S09-T08): 液体と気体の粒子の質量 + 吸い込んだ質量。粒子の数で管理するので誤差 0。</summary>
+    internal sealed class MassInvariant : IInvariant
+    {
+        public string Key => "fluid.mass";
+        public string DisplayName => "質量 (流体)";
+        public InvariantKind Kind => InvariantKind.Conserved;
+        public double Scale(IModuleState s) => Evaluate(s);
+        public double Evaluate(IModuleState s) => s is FluidState f ? f.TotalMass() : 0;
+    }
+
+    /// <summary>fluid.momentum (S09-T08): 外力も壁もないとき (重力 0、境界粒子・重力源・連成なし)、運動量 (+ 吸い込んだ分) が初めのまま。</summary>
+    internal sealed class MomentumInvariant : IInvariant
+    {
+        public string Key => "fluid.momentum";
+        public string DisplayName => "運動量 (流体)";
+        public InvariantKind Kind => InvariantKind.Constraint;
+        public bool IsApplicable(IModuleState s) => s is FluidState f && f.Isolated;
+        public double Scale(IModuleState s) => s is FluidState f ? Math.Max(f.MomentumScale, 1e-3 * f.TotalMass()) : 1;
+        public double Evaluate(IModuleState s) => s is FluidState f ? (f.TotalMomentum() - f.MomentumRef).Length : 0;
+    }
+
+    /// <summary>
+    /// fluid.energyBalance (S09-T08): 液体の力学的エネルギー + 散逸 − 剛体がした仕事、と気体の運動 + 内部 + 位置 (一様重力・固定の重力源) + 吸い込んだ分。
+    /// 液体の散逸はつめ車式なので、エネルギーが増える誤差だけを示す。気体は保存系なので増減どちらも示す。気体の重力源に動く剛体があるときは対象外 (全体の収支で見る)。
+    /// </summary>
+    internal sealed class EnergyBalanceInvariant : IInvariant
+    {
+        public string Key => "fluid.energyBalance";
+        public string DisplayName => "エネルギー収支 (流体)";
+        public InvariantKind Kind => InvariantKind.Balance;
+        public bool IsApplicable(IModuleState s) => s is FluidState f && f.BodySourceIds.Count == 0;
+        public double Scale(IModuleState s) => s is FluidState f ? Math.Max(f.EnergyScale(), 1e-30) : 1;
+        public double Evaluate(IModuleState s) => s is FluidState f ? f.EnergyBalance() : 0;
+    }
+
+    /// <summary>fluid.densityError (S09-T08): 液体の粒子の圧縮の最大 (ρ − ρ0) / ρ0。目標 0.1%、1% で警告 (誤差 = 値 / 10 を共通の閾値 1e-3 と比べる)。</summary>
+    internal sealed class DensityErrorInvariant : IInvariant
+    {
+        public string Key => "fluid.densityError";
+        public string DisplayName => "液体の密度の誤差 (最大の圧縮)";
+        public InvariantKind Kind => InvariantKind.Constraint;
+        public double Scale(IModuleState s) => 10;
+        public double Evaluate(IModuleState s)
+        {
+            if (s is not FluidState { Solver: { } sol }) return 0;
+            double m = 0;
+            foreach (var r in sol.Rho) m = Math.Max(m, r / sol.Rho0 - 1);
+            return m;
+        }
+    }
 
     /// <summary>液体の熱の収支 (S09-T05): Σ m c T + 固定物へ出た熱 + 剛体へ渡した熱 が一定。</summary>
     internal sealed class HeatBalanceInvariant(double scale) : IInvariant
@@ -60,6 +137,61 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
     // ---- 剛体との連成 (S09-T03) ----
     /// <summary>液体と連成する剛体 (箱・球)。Local は形状の局所座標 (拡大を含む) の境界粒子、Start は Solver.BX の中の位置。</summary>
     public sealed record CoupledBody(EntityId Id, string Kind, Vec3d Half, Vec3d[] Local, int Start, double Conductivity = 0, double InitialTemperature = 0);
+
+    // ---- 監視 (S09-T08) ----
+    public Vec3d MomentumRef;
+    public double MomentumScale;
+    /// <summary>外力も壁もない (運動量が保たれるはず): 一様重力 0、境界粒子なし、重力源なし、連成なし。</summary>
+    public bool Isolated =>
+        Gravity == Vec3d.Zero && GasGravity == Vec3d.Zero && (Solver is null || Solver.BX.Length == 0) && (Gas is null || (Gas.BX.Length == 0 && Gas.SourceGM.Length == 0))
+        && Solids.Length == 0 && Coupled.Length == 0 && !(MutualGravity && FixedSources.Length > 0);
+    public Vec3d GasGravity;
+    internal void InitMonitoring()
+    {
+        MomentumRef = TotalMomentum();
+        MomentumScale = 0;
+        if (Solver is { } s) foreach (var v in s.V) MomentumScale += s.Mass * v.Length;
+        if (Gas is { } g) for (int i = 0; i < g.Count; i++) MomentumScale += g.M[i] * g.V[i].Length;
+    }
+    public double TotalMass()
+    {
+        double m = AccretedMass + (Solver is { } s ? s.Count * s.Mass : 0);
+        if (Gas is { } g) foreach (var x in g.M) m += x;
+        return m;
+    }
+    public Vec3d TotalMomentum()
+    {
+        var p = AccretedMomentum;
+        if (Solver is { } s) foreach (var v in s.V) p += s.Mass * v;
+        if (Gas is { } g) p += g.Momentum();
+        return p;
+    }
+    /// <summary>気体の位置エネルギー (一様重力と固定の重力源)。</summary>
+    public double GasPotential()
+    {
+        if (Gas is not { } g) return 0;
+        double e = 0;
+        for (int i = 0; i < g.Count; i++)
+        {
+            e -= g.M[i] * Vec3d.Dot(GasGravity, g.X[i]);
+            if (MutualGravity) foreach (var (p, gm) in FixedSources) { double r = (g.X[i] - p).Length; if (r > 0) e -= g.M[i] * gm / r; }
+        }
+        return e;
+    }
+    public double EnergyBalance()
+    {
+        double e = 0;
+        if (Solver is not null) e += MechanicalEnergy() + Dissipated - CouplingWork;
+        if (Gas is { } g) e += g.KineticEnergy() + g.InternalEnergy() + GasPotential() + AccretedEnergy;
+        return e;
+    }
+    public double EnergyScale()
+    {
+        double e = 0;
+        if (Solver is { } s) e += s.KineticEnergy() + Math.Abs(MechanicalEnergy() - s.KineticEnergy()) + Dissipated;
+        if (Gas is { } g) e += g.KineticEnergy() + g.InternalEnergy() + Math.Abs(GasPotential()) + Math.Abs(AccretedEnergy);
+        return e;
+    }
 
     // ---- 熱 (S09-T05) ----
     /// <summary>液体の粒子の温度 (K)。比熱 (J/(kg·K)) と熱伝導率 (W/(m·K))。</summary>
@@ -267,7 +399,8 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
                 {
                     remove[i] = true; any = true;
                     AccretedMass += gas.M[i]; AccretedMomentum += gas.M[i] * gas.V[i]; AccretedAngularMomentum += gas.M[i] * Vec3d.Cross(gas.X[i], gas.V[i]);
-                    AccretedEnergy += gas.M[i] * (0.5 * gas.V[i].LengthSquared + gas.U[i]);
+                    AccretedEnergy += gas.M[i] * (0.5 * gas.V[i].LengthSquared + gas.U[i] - Vec3d.Dot(GasGravity, gas.X[i]));
+                    if (MutualGravity) foreach (var (p, gm) in FixedSources) { double r = (gas.X[i] - p).Length; if (r > 0) AccretedEnergy -= gas.M[i] * gm / r; }
                     break;
                 }
         if (!any) return;
@@ -545,7 +678,8 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
         }
         st.Volumes = [.. vols];
         BuildGas(scene, st);
-        if (spacing is not { } d || xs.Count == 0) return st;
+        st.GasGravity = scene.Settings.Gravity;
+        if (spacing is not { } d || xs.Count == 0) { st.InitMonitoring(); return st; }
         var bT = new List<double>(); var bK = new List<double>();
         var bx = Boundary(scene, d, xs, bT, bK);
         // 液体と連成する剛体 (S09-T03): Body を持ち固定していない箱・球の表面から内側へ 2 層の境界粒子 (形状の局所座標)
@@ -589,6 +723,7 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
             st.Solver.UpdateNeighbors();
         }
         st.InitialEnergy = st.MechanicalEnergy();
+        st.InitMonitoring();
         return st;
     }
 
@@ -732,6 +867,7 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
         d.Temperature = (double[])Temperature.Clone(); d.SpecificHeat = SpecificHeat; d.Conductivity = Conductivity; d.BoundaryT = (double[])BoundaryT.Clone(); d.BoundaryK = BoundaryK;
         d.HeatOut = HeatOut; d.HeatSent = HeatSent;
         d.Coupled = Coupled; d.InitialPose = InitialPose; d.CouplingWork = CouplingWork; d.Dissipated = Dissipated; d.InitialEnergy = InitialEnergy; d.Gravity = Gravity;
+        d.MomentumRef = MomentumRef; d.MomentumScale = MomentumScale; d.GasGravity = GasGravity;
         d.GasOwner = (int[])GasOwner.Clone(); d.GasAlpha = GasAlpha; d.FixedSources = FixedSources; d.MutualGravity = MutualGravity; d.G = G; d.Sinks = Sinks;
         d.AccretedMass = AccretedMass; d.AccretedEnergy = AccretedEnergy; d.AccretedMomentum = AccretedMomentum; d.AccretedAngularMomentum = AccretedAngularMomentum;
         d.Volumes = Volumes; d.Time = Time; d.MovingBodies = MovingBodies; d.GasVolumes = GasVolumes; d.GasSpacing = GasSpacing; d.Solids = Solids; d.SurfaceOptions = SurfaceOptions;
@@ -777,6 +913,7 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
         w.Write("fluid", a);
         w.Write("fluid.time", [Time]);
         w.Write("fluid.heat", [HeatOut, HeatSent, .. Temperature]);
+        w.Write("fluid.dissipated", [Dissipated]);   // 監視用 (S09-T08)
         if (Coupled.Length > 0)
         {
             // 連成 (S09-T03): 動く境界粒子の位置・速度と、連成の仕事・散逸
@@ -821,6 +958,7 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
             s.V[i] = new Vec3d(a[6 * i + 3], a[6 * i + 4], a[6 * i + 5]);
         }
         Time = r.ReadDoubles("fluid.time")[0];
+        try { Dissipated = r.ReadDoubles("fluid.dissipated")[0]; } catch (Exception e) when (e is InvalidDataException or KeyNotFoundException) { }
         double[]? heat = null;
         try { heat = r.ReadDoubles("fluid.heat"); } catch (InvalidDataException) { }   // 温度を持つ前のスナップショットは初めの温度のまま
         if (heat is not null)
@@ -848,12 +986,12 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
     public void Dispose() { }
 }
 
-internal sealed class FluidStepper(Vec3d gravity) : IModuleStepper
+internal sealed class FluidStepper(Vec3d gravity, double stableDtScale = 1) : IModuleStepper
 {
     public double MaxStableDt(IModuleState s)
     {
         var f = (FluidState)s;
-        return Math.Min(f.Solver?.MaxStableDt() ?? double.PositiveInfinity, f.Gas?.MaxStableDt() ?? double.PositiveInfinity);
+        return stableDtScale * Math.Min(f.Solver?.MaxStableDt() ?? double.PositiveInfinity, f.Gas?.MaxStableDt() ?? double.PositiveInfinity);
     }
 
     public void Step(IModuleState s, StepContext ctx)
@@ -866,6 +1004,8 @@ internal sealed class FluidStepper(Vec3d gravity) : IModuleStepper
             sol.Gravity = g; f.Gravity = g;
             if (f.Coupled.Length > 0) StepCoupled(f, sol, ctx);
             else sol.Step(ctx.Dt);
+            // 散逸 (つめ車式、S09-T08 で連成のないときも): 初めの力学的エネルギー + 剛体がした仕事 − 今の力学的エネルギー の最大
+            f.Dissipated = Math.Max(f.Dissipated, f.InitialEnergy + f.CouplingWork - f.MechanicalEnergy());
             // 熱伝導 (S09-T05): ステップの終わりの位置で。剛体が受け取る熱は受け渡し型で次のステップに渡す
             var heat = f.ConductHeat(ctx.Dt);
             for (int k = 0; k < heat.Length; k++)
@@ -877,7 +1017,7 @@ internal sealed class FluidStepper(Vec3d gravity) : IModuleStepper
         }
         if (f.Gas is { } gas)
         {
-            gas.Gravity = g;
+            gas.Gravity = g; f.GasGravity = g;
             // 降着円盤 (S09-T07): 重力源と α 粘性、吸い込み。剛体の源へは気体の重力の反作用を受け渡し型で返す
             f.SetGasSources(gas, ctx);
             gas.Balsara = gas.SourceGM.Length > 0;   // 円盤のずれの流れで人工粘性が温め続けないように
@@ -917,7 +1057,5 @@ internal sealed class FluidStepper(Vec3d gravity) : IModuleStepper
             if (f.SnapIndex[k] < 0) continue;   // 物体モジュールが動かしていない (固定・未登録) なら力を渡さない
             ctx.Accumulated.AddNextImpulse(f.Coupled[k].Id, f.ImpulseSum[k], f.AngularImpulseSum[k]);
         }
-        // 散逸 (つめ車式): 初めの力学的エネルギー + 剛体がした仕事 − 今の力学的エネルギー の最大
-        f.Dissipated = Math.Max(f.Dissipated, f.InitialEnergy + f.CouplingWork - f.MechanicalEnergy());
     }
 }
