@@ -148,6 +148,10 @@ public sealed record InvariantSeries(string Key, string DisplayName, double Base
 [ProtocolMessage("diag.series", Direction.ToClient)]
 public sealed record DiagSeries(IReadOnlyList<InvariantSeries> Series, double NoticeThreshold = 1e-6, double WarningThreshold = 1e-3);
 
+/// <summary>粒子の速さの分布 (S08-T06)。Measured・Theory は区間ごとの確率密度 (1/(m/s))、Theory は同じ ⟨v²⟩ のマクスウェル・ボルツマン分布。</summary>
+[ProtocolMessage("diag.speedDistribution", Direction.ToClient)]
+public sealed record DiagSpeedDistribution(double BinWidth, IReadOnlyList<double> Measured, IReadOnlyList<double> Theory, double MeanSquare, int Count);
+
 public sealed record ApproximationInfo(string Key, string Owner, string DisplayName, string Description, string ValidityText, bool InRange, string? Reason);
 
 /// <summary>使用中の近似の一覧 (設計 02 §8)。変わったときと接続時に送る。</summary>

@@ -34,3 +34,11 @@
 - フィールド追加 (スキーマから自動でインスペクタに出る): PhysicalMaterial.thermalExpansion (線膨張係数)。材質プリセット (assets/materials.json) に thermalExpansion。
 - 近似の一覧に thermal.linearExpansion (表示名はサーバから)。
 - ja.json・data-testid・パネル・E2E・プロトコル・Env3DServer.cs の変更なし。
+
+## S08-T06
+- プロトコル追加 (追加のみ): ToClient `diag.speedDistribution` (DiagSpeedDistribution: BinWidth, Measured, Theory, MeanSquare, Count)。粒子が 10 個以上あるとき約 2Hz。
+- Env3DServer.cs: 状態の送信ループで上記を送る数行と `_lastSpeed` フィールドを追加 (既存の変更なし)。SceneRenderSource に SpeedDistribution。
+- Env3DClient: `SpeedDistribution` プロパティと受信 (Change.Series で通知)。
+- Graphs.razor: 監視量のグラフの下に速さの分布 (SVG の棒 + マクスウェル・ボルツマン分布の線)。data-testid 追加: `speed-distribution`・`speed-bar`・`speed-theory`。
+- ja.json 追加: graphs.speedTitle・speedMeasured・speedTheory・speedAxis。
+- 監視量 stat.energyBalance・stat.temperatureRange、近似 thermal.nonRelativisticTemperature (表示名はサーバから)。

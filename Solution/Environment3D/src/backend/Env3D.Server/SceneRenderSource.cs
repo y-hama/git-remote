@@ -89,9 +89,27 @@ public sealed class SceneRenderSource : IDisposable
     private volatile Snapshot? _moved;
 
     /// <summary>物理モジュールが動かす物体の姿勢を写し取る (ホストのロック内で呼ばれる)。</summary>
+    /// <summary>粒子の速さの分布 (S08-T06。粒子が少ないときは null)。</summary>
+    public Simulation.Grids.SpeedHistogram? SpeedDistribution { get; private set; }
+    private long _speedAt = long.MinValue;
+    /// <summary>速さの分布を作り直す間隔 (ms)。</summary>
+    public const int SpeedDistributionIntervalMs = 400;
+
+    private void UpdateSpeedDistribution(Simulation.Modules.SimulationState st)
+    {
+        long now = Environment.TickCount64;
+        if (now - _speedAt < SpeedDistributionIntervalMs) return;
+        _speedAt = now;
+        var speeds = new List<double>();
+        foreach (var m in st.Modules.Values)
+            if (m is Simulation.Modules.IParticleQuantityState pq) pq.ReadParticleQuantity("speed", (_, v) => speeds.AddRange(v));
+        SpeedDistribution = Simulation.Grids.SpeedHistogram.Compute(speeds);
+    }
+
     private void OnPublished(SimulationHost h)
     {
         if (h.State is not { } st) return;
+        UpdateSpeedDistribution(st);
         Dictionary<Core.Ids.EntityId, (Core.Mathematics.Vec3d, Core.Mathematics.Quatd)>? map = null;
         Dictionary<Core.Ids.EntityId, Geometry.Mesh.MeshAsset>? surf = null;
         List<(Core.Ids.EntityId, Core.Mathematics.Vec3d[], double)>? particles = null;

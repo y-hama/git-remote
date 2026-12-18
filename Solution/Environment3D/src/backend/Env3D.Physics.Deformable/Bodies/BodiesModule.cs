@@ -52,7 +52,8 @@ public sealed class BodiesModule(Func<string, MeshAsset>? loadMesh = null, int s
         // エネルギーの代表値: 運動 + 弾性 + 各物体を自分の大きさだけ持ち上げる仕事
         double scale = BodiesMonitoring.KineticEnergy(b) + b.Soft.ElasticEnergy() + BodiesMonitoring.TotalMass(b) * b.Gravity.Length * BodiesMonitoring.MinSize(b);
         return [new EnergyBalanceInvariant(scale > 0 ? scale : 1e-12), new MomentumInvariant(), new PenetrationInvariant(),
-            new ConservedEnergyInvariant(scale > 0 ? scale : 1e-12), new AngularMomentumInvariant(), new CenterOfMassInvariant()];
+            new ConservedEnergyInvariant(scale > 0 ? scale : 1e-12), new AngularMomentumInvariant(), new CenterOfMassInvariant(),
+            .. (b.Thermal.Unknowns > 0 ? (IInvariant[])[new ThermalEnergyBalanceInvariant(Math.Max(b.Thermal.Energy(), 1e-12)), new TemperatureRangeInvariant()] : [])];
     }
 }
 

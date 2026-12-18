@@ -6,8 +6,12 @@ using Env3D.Simulation.Modules;
 namespace Env3D.Physics.Statistical;
 
 /// <summary>統計力学 (設計 08)。熱浴と容器 (S08-T02)、物体との熱伝達 (S08-T03)。粒子そのものは各分野のモジュールが持ち、ここは熱の環境を公開する。</summary>
-public sealed class StatisticalModule : IPhysicsModule
+public sealed class StatisticalModule : IPhysicsModule, IRefinable
 {
+    /// <summary>精密再計算 (S08-T07): 熱浴・容器・放射の環境は分解能を持たないので同じ設定で動く (刻みはシーンの基本刻みで細かくなる)。</summary>
+    public IPhysicsModule Refined(Refinement r) => new StatisticalModule();
+    public void RefineScene(SceneDocument scene, Refinement r) { }
+
     public static readonly ModuleId ModuleIdValue = new("statistical");
     public ModuleId Id => ModuleIdValue;
     public string DisplayName => "統計力学";

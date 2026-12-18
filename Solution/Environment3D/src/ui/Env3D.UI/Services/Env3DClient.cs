@@ -36,6 +36,8 @@ public sealed class Env3DClient : IAsyncDisposable
 
     public List<DiagEvent> Events { get; } = [];
     public IReadOnlyList<InvariantSeries> Series { get; private set; } = [];
+    /// <summary>粒子の速さの分布 (粒子がないときは null)。</summary>
+    public DiagSpeedDistribution? SpeedDistribution { get; private set; }
     public double NoticeThreshold { get; private set; } = 1e-6;
     public double WarningThreshold { get; private set; } = 1e-3;
     public IReadOnlyList<ApproximationInfo> Approximations { get; private set; } = [];
@@ -115,6 +117,7 @@ public sealed class Env3DClient : IAsyncDisposable
                 Events.Add(e.PayloadAsRecord<DiagEvent>());
                 if (Events.Count > 500) Events.RemoveRange(0, Events.Count - 500);
                 Raise(Change.Diag); break;
+            case "diag.speedDistribution": SpeedDistribution = e.PayloadAsRecord<DiagSpeedDistribution>(); Raise(Change.Series); break;
             case "diag.series":
                 var ds = e.PayloadAsRecord<DiagSeries>();
                 Series = ds.Series; NoticeThreshold = ds.NoticeThreshold; WarningThreshold = ds.WarningThreshold;

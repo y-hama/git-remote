@@ -82,8 +82,11 @@ public sealed class ThermalExpansionTests(ITestOutputHelper output)
         var m = new InvariantMonitor(host, new DiagnosticsHub());
         host.Load(Rod(1e-4));
         host.StepFrames(120);
-        var t = m.Tracks.Single(x => x.Invariant.Key == "deformable.energyBalance");
-        output.WriteLine($"収支の誤差の最大 {t.MaxError:E2}");
-        Assert.True(t.MaxError < 1e-3, $"{t.MaxError:E2}");
+        foreach (var key in new[] { "deformable.energyBalance", "stat.energyBalance" })
+        {
+            var t = m.Tracks.Single(x => x.Invariant.Key == key);
+            output.WriteLine($"{key} の誤差の最大 {t.MaxError:E2}");
+            Assert.True(t.MaxError < 1e-3, $"{t.MaxError:E2}");
+        }
     }
 }

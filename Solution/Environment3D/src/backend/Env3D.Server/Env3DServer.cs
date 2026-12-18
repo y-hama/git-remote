@@ -77,6 +77,7 @@ public sealed class Env3DServer : IAsyncDisposable, ILocalLinkFactory
     /// <summary>描画の元 (物理量の色分け表示の切り替えに使う)。</summary>
     public SceneRenderSource? SceneSource { get; set; }
     private string? _lastQuantity;
+    private Simulation.Grids.SpeedHistogram? _lastSpeed;
 
     private string QuantityMessage()
     {
@@ -928,6 +929,13 @@ public sealed class Env3DServer : IAsyncDisposable, ILocalLinkFactory
                 {
                     var qmsg = QuantityMessage();
                     if (qmsg != _lastQuantity) { _lastQuantity = qmsg; await BroadcastAsync(qmsg); }
+                    var sd = SceneSource.SpeedDistribution;
+                    if (!ReferenceEquals(sd, _lastSpeed))
+                    {
+                        _lastSpeed = sd;
+                        if (sd is not null)
+                            await BroadcastAsync(ProtocolJson.Serialize("diag.speedDistribution", new DiagSpeedDistribution(sd.BinWidth, sd.Measured, sd.Theory, sd.MeanSquare, sd.Count)));
+                    }
                 }
             }
         }

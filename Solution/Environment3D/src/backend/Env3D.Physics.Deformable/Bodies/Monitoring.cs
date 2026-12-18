@@ -165,6 +165,37 @@ internal sealed class EnergyBalanceInvariant(double scale) : IInvariant
     }
 }
 
+/// <summary>熱エネルギーの収支 (S08-T06): Σ C T + 外へ出た熱 が一定。</summary>
+internal sealed class ThermalEnergyBalanceInvariant(double scale) : IInvariant
+{
+    public string Key => "stat.energyBalance";
+    public string DisplayName => "エネルギー収支 (熱)";
+    public InvariantKind Kind => InvariantKind.Balance;
+    public double Scale(IModuleState s) => scale;
+    public double Evaluate(IModuleState s)
+    {
+        var t = ((BodiesState)s).Thermal;
+        return t.Energy() + t.HeatOut;
+    }
+}
+
+/// <summary>温度の範囲 (S08-T06): 負や非有限の温度の数 (0 であるべき)。</summary>
+internal sealed class TemperatureRangeInvariant : IInvariant
+{
+    public string Key => "stat.temperatureRange";
+    public string DisplayName => "温度の範囲 (0 K 以上・有限)";
+    public InvariantKind Kind => InvariantKind.Constraint;
+    public double Scale(IModuleState s) => 1;
+    public double Evaluate(IModuleState s)
+    {
+        var t = ((BodiesState)s).Thermal;
+        int bad = 0;
+        foreach (var v in t.RigidT) if (!double.IsFinite(v) || v < 0) bad++;
+        foreach (var v in t.NodeT) if (!double.IsFinite(v) || v < 0) bad++;
+        return bad;
+    }
+}
+
 internal sealed class MomentumInvariant : IInvariant
 {
     public string Key => "deformable.momentum";

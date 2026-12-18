@@ -111,6 +111,16 @@ public class ClientTests
         Assert.Equal("m519", c.Events[^1].Message);
     }
 
+    [Fact]
+    public async Task 速さの分布を受け取る()
+    {
+        var (c, f, _) = await Start();
+        Assert.Null(c.SpeedDistribution);
+        await f.OnMessage!(ProtocolJson.Serialize("diag.speedDistribution", new DiagSpeedDistribution(0.5, [0.1, 0.9], [0.2, 0.8], 1.5, 100)));
+        Assert.Equal(100, c.SpeedDistribution!.Count);
+        Assert.Equal([0.1, 0.9], c.SpeedDistribution.Measured);
+    }
+
     private static void Status(FakeFactory f, SimStatusKind k)
         => f.OnMessage!(ProtocolJson.Serialize("sim.status", new SimStatus(k, 0, 0, 1, 1, false, 0, 0, null, 0))).Wait();
 }

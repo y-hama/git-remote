@@ -5,16 +5,42 @@
 <div class="panel-body graphs" data-testid="panel-graphs">
     @if (Client.Series.Count == 0) { <p class="muted">@T("graphs.empty")</p> }
     <div @ref="box" class="graph-box"></div>
+    @if (Client.SpeedDistribution is { } sd && sd.Measured.Count > 0)
+    {
+        var n = sd.Measured.Count;
+        var top = Math.Max(sd.Measured.Max(), sd.Theory.Max());
+        if (top <= 0) top = 1;
+        const double W = 300, H = 120;
+        double bw = W / n;
+        <div class="speed-dist" data-testid="speed-distribution">
+            <div class="speed-title">@T("graphs.speedTitle") (N = @sd.Count)</div>
+            <svg viewBox="0 0 @W @(H + 14)" width="100%" preserveAspectRatio="none">
+                @for (int k = 0; k < n; k++)
+                {
+                    var h = sd.Measured[k] / top * H;
+                    <rect x="@F(k * bw)" y="@F(H - h)" width="@F(bw * 0.9)" height="@F(h)" fill="#6aa0d8" data-testid="speed-bar" />
+                }
+                <polyline fill="none" stroke="#e07040" stroke-width="2" data-testid="speed-theory"
+                          points="@string.Join(" ", Enumerable.Range(0, n).Select(k => $"{F((k + 0.5) * bw)},{F(H - sd.Theory[k] / top * H)}"))" />
+                <text x="0" y="@(H + 12)" font-size="10" fill="currentColor">0</text>
+                <text x="@W" y="@(H + 12)" font-size="10" fill="currentColor" text-anchor="end">@((sd.BinWidth * n).ToString("G3")) — @T("graphs.speedAxis")</text>
+            </svg>
+            <div class="muted"><span style="color:#6aa0d8">■</span> @T("graphs.speedMeasured") <span style="color:#e07040">—</span> @T("graphs.speedTheory")</div>
+        </div>
+    }
 </div>
 @code {
     protected override Change Watch => Change.Series;
     private Microsoft.AspNetCore.Components.ElementReference box;
     private bool created;
+    private IReadOnlyList<Env3D.Protocol.InvariantSeries>? lastSeries;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         var s = Client.Series;
         if (s.Count == 0) return;
+        if (!firstRender && created && s == lastSeries) return;
+        lastSeries = s;
         var data = GraphData.Build(s, Client.NoticeThreshold, Client.WarningThreshold);
         var labels = s.Select(x => x.Applicable ? x.DisplayName : $"{x.DisplayName} ({T("graphs.notApplicable")})").ToArray();
         var keys = string.Join("|", s.Select(x => $"{x.Key}:{(x.Applicable ? "true" : "false")}"));
@@ -24,6 +50,8 @@
             step = T("graphs.step"), relError = T("graphs.relError"), notice = T("severity.notice"), warning = T("severity.warning"),
         });
     }
+
+    private static string F(double v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
 
     public override void Dispose() { base.Dispose(); }
     public async ValueTask DisposeAsync()

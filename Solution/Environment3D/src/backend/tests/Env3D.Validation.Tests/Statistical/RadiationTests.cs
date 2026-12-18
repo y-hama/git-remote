@@ -145,6 +145,58 @@ public sealed class RadiationTests
         Assert.Equal(f[0][1], f[1][0], 0.03);
     }
 
+    /// <summary>
+    /// S08-T07 精密再計算: 規則的な系 (放射で温度をやり取りする 2 球)。刻みを 1/4 にした再計算は警告なく同じ時刻に届き、
+    /// 刻みを 1/4 にして進めた温度は元の温度と温度差の 1% 以内で合う (陰解法の誤差は刻みに比例)。
+    /// </summary>
+    [Fact]
+    public void Recompute_RegularSystem()
+    {
+        SceneDocument Make()
+        {
+            var s = Scene(0.05);
+            s.Entities.Add(Entity("熱い球", new ShapeComponent { Kind = "sphere", Radius = 0.02 }, new Vec3d(-0.03, 0, 0), Steel(1200, 0.9), true));
+            s.Entities.Add(Entity("冷たい球", new ShapeComponent { Kind = "sphere", Radius = 0.02 }, new Vec3d(0.03, 0, 0), Steel(300, 0.9), true));
+            return s;
+        }
+        var modules = new List<Env3D.Simulation.Modules.IPhysicsModule> { new BodiesModule(), new StatisticalModule() };
+        using var host = new SimulationHost(modules);
+        var log = new Env3D.Simulation.Persistence.RunLog(host);
+        host.Load(Make());
+        host.StepFrames(120);
+        using (var re = Env3D.Simulation.Persistence.Recomputation.Run(log.Snapshot()!, modules, null, new Env3D.Simulation.Modules.Refinement(4), host))
+        {
+            Assert.Equal(host.Time, re.Result.ReachedTime, 12);
+            Assert.True(re.Result.Steps >= 4 * host.Step.Value);
+            Assert.False(re.Result.Warning, $"差 {re.Result.RelativeDiff:E2}");
+        }
+        var fine = Make();
+        fine.Settings.BaseDt /= 4;
+        using var h2 = Run(fine);
+        while (h2.Time < host.Time - fine.Settings.BaseDt * 0.5) h2.StepFrames(1);
+        Assert.Equal(host.Time, h2.Time, 9);
+        var a = Bodies(host).Thermal.RigidT; var b = Bodies(h2).Thermal.RigidT;
+        for (int i = 0; i < 2; i++) Assert.True(Math.Abs(a[i] - b[i]) < 0.01 * 900, $"球 {i}: {a[i]:F3} と {b[i]:F3}");
+    }
+
+    /// <summary>V08-8: 熱の収支と温度の範囲を監視し、収支の誤差は 1e-3 未満、範囲外の温度は 0。</summary>
+    [Fact]
+    public void V08_8_EnergyBalanceMonitored()
+    {
+        var s = Scene(0.05);
+        s.Entities.Add(Entity("熱い球", new ShapeComponent { Kind = "sphere", Radius = 0.02 }, new Vec3d(-0.03, 0, 0), Steel(1200, 0.9), true));
+        s.Entities.Add(Entity("冷たい球", new ShapeComponent { Kind = "sphere", Radius = 0.02 }, new Vec3d(0.03, 0, 0), Steel(300, 0.9), true));
+        var h = new SimulationHost([new BodiesModule(), new StatisticalModule()]);
+        using var _ = h;
+        var m = new Env3D.Simulation.Diagnostics.InvariantMonitor(h, new Env3D.Simulation.Diagnostics.DiagnosticsHub());
+        h.Load(s);
+        h.StepFrames(200);
+        var bal = m.Tracks.Single(x => x.Invariant.Key == "stat.energyBalance");
+        var range = m.Tracks.Single(x => x.Invariant.Key == "stat.temperatureRange");
+        Assert.True(bal.MaxError < 1e-3, $"{bal.MaxError:E2}");
+        Assert.Equal(0, range.MaxError);
+    }
+
     /// <summary>スナップショットから戻して進めても、続けて進めたときと同じ温度 (形態係数と乱数の回数を戻す)。</summary>
     [Fact]
     public void Snapshot_RestoresExactly()
