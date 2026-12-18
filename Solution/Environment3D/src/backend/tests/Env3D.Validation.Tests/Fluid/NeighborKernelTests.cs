@@ -31,6 +31,23 @@ public sealed class NeighborKernelTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PeriodicNeighbors_MatchBruteForce(bool periodicY)
+    {
+        var box = new PeriodicBox(new Vec3d(-0.5, -0.5, -0.5), new Vec3d(1, 1, 0.45), Y: periodicY);
+        var x = Points(1500, 1, 5).Select(p => box.Wrap(new Vec3d(p.X, p.Y, p.Z * 0.45))).ToArray();
+        double h = 0.13;
+        var g = new NeighborGrid();
+        g.Build(x, h, box);
+        for (int i = 0; i < x.Length; i++)
+        {
+            var expected = Enumerable.Range(0, x.Length).Where(j => box.Delta(x[i] - x[j]).LengthSquared < h * h).ToArray();
+            Assert.Equal(expected, g.Of(i).ToArray());
+        }
+    }
+
     [Fact]
     public void Neighbors_AreDeterministic()
     {

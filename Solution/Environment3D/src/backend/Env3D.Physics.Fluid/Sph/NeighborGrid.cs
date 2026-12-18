@@ -9,6 +9,10 @@ namespace Env3D.Physics.Fluid.Sph;
 public sealed class NeighborGrid
 {
     public double H { get; private set; }
+    /// <summary>周期境界 (S09-T02 の検証用)。null なら周期なし。</summary>
+    public PeriodicBox? Periodic { get; private set; }
+    private long _nx, _ny, _nz;
+    private double _cx = 1, _cy = 1, _cz = 1;
     /// <summary>近傍の CSR: 粒子 i の近傍は Neighbors[Start[i] .. Start[i+1])。</summary>
     public int[] Start = [0];
     public int[] Neighbors = [];
@@ -18,19 +22,50 @@ public sealed class NeighborGrid
     public int Count(int i) => Start[i + 1] - Start[i];
     public ReadOnlySpan<int> Of(int i) => Neighbors.AsSpan(Start[i], Start[i + 1] - Start[i]);
 
-    private static (long, long, long) Cell(Vec3d x, double h) => ((long)Math.Floor(x.X / h), (long)Math.Floor(x.Y / h), (long)Math.Floor(x.Z / h));
+    private (long, long, long) Cell(Vec3d x, double h)
+    {
+        if (Periodic is not { } p) return ((long)Math.Floor(x.X / h), (long)Math.Floor(x.Y / h), (long)Math.Floor(x.Z / h));
+        var r = x - p.Min;
+        return (p.X ? Mod((long)Math.Floor(r.X / _cx), _nx) : (long)Math.Floor(r.X / _cx),
+                p.Y ? Mod((long)Math.Floor(r.Y / _cy), _ny) : (long)Math.Floor(r.Y / _cy),
+                p.Z ? Mod((long)Math.Floor(r.Z / _cz), _nz) : (long)Math.Floor(r.Z / _cz));
+    }
+
+    private static long Mod(long a, long n) => ((a % n) + n) % n;
+
+    /// <summary>x_i − x_j (周期境界では最も近い像との差)。</summary>
+    public Vec3d Delta(Vec3d xi, Vec3d xj) => Periodic is { } p ? p.Delta(xi - xj) : xi - xj;
 
     private int Hash(long ix, long iy, long iz)
     {
+        if (Periodic is { } p)
+        {
+            if (p.X) ix = Mod(ix, _nx);
+            if (p.Y) iy = Mod(iy, _ny);
+            if (p.Z) iz = Mod(iz, _nz);
+        }
         ulong k = unchecked((ulong)ix * 73856093UL ^ (ulong)iy * 19349663UL ^ (ulong)iz * 83492791UL);
         return (int)(k % (ulong)_tableSize);
     }
 
     /// <summary>位置 x (先頭 n 個) の近傍を作る。</summary>
-    public void Build(ReadOnlySpan<Vec3d> x, double h)
+    public void Build(ReadOnlySpan<Vec3d> x, double h, PeriodicBox? periodic = null)
     {
         int n = x.Length;
         H = h;
+        Periodic = periodic;
+        if (periodic is { } pb)
+        {
+            // セルの一辺は H 以上 (周期の長さを割り切る)。周期の向きは 3 セル以上が必要
+            (_nx, _cx) = Cells(pb.Size.X, pb.X); (_ny, _cy) = Cells(pb.Size.Y, pb.Y); (_nz, _cz) = Cells(pb.Size.Z, pb.Z);
+            (long, double) Cells(double len, bool on)
+            {
+                if (!on) return (1, h);
+                long c = (long)Math.Floor(len / h);
+                if (c < 3) throw new ArgumentException($"周期の長さ {len} が核関数の半径の 3 倍より短い");
+                return (c, len / c);
+            }
+        }
         _tableSize = Math.Max(64, 2 * n + 1);
         if (_key.Length < n) { _key = new int[n]; _sorted = new int[n]; }
         if (_cellStart.Length < _tableSize + 1) _cellStart = new int[_tableSize + 1];
@@ -67,7 +102,7 @@ public sealed class NeighborGrid
                         for (int p = _cellStart[k]; p < _cellStart[k + 1]; p++)
                         {
                             int j = _sorted[p];
-                            if ((xs[i] - xs[j]).LengthSquared < h2) list.Add(j);
+                            if (Delta(xs[i], xs[j]).LengthSquared < h2) list.Add(j);
                         }
                     }
             list.Sort();
