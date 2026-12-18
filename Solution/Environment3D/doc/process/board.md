@@ -15,7 +15,7 @@
 | S06 | 古典力学 | `design/06_classical.md` | 進行中 | 11 |
 | S07 | 電磁気学 | `design/07_electromagnetism.md` | 進行中 | 7 |
 | S08 | 統計力学 | `design/08_statistical.md` | 進行中 | 8 |
-| S09 | 流体力学 | `design/09_fluid.md` | 未着手 | 9 |
+| S09 | 流体力学 | `design/09_fluid.md` | 進行中 | 9 |
 | S10 | 一般相対性理論 | `design/10_relativity.md` | 未着手 | 12 |
 | S11 | 場の理論 | `design/11_fields.md` | 未着手 | 9 |
 | S12 | フロントの Blazor 化 | `design/12_blazor_migration.md` | 進行中 | 12 |
@@ -127,7 +127,7 @@
 ## S09 流体力学
 | ID | タスク | 状態 | 確認 | 完了日 | 記録 |
 |---|---|---|---|---|---|
-| S09-T01 | `Env3D.Physics.Fluid`、近傍探索、核関数 | 未着手 |  | | |
+| S09-T01 | `Env3D.Physics.Fluid`、近傍探索、核関数 | 完了 |  | 2026-12-18 | WendlandC2 核関数と近傍探索 NeighborGrid (空間ハッシュ + 安定な計数ソート)。総当たりと一致・決定的 |
 | S09-T02 | DFSPH (液体) | 未着手 |  | | |
 | S09-T03 | 固体との連成 | 未着手 |  | | |
 | S09-T04 | 圧縮性 SPH (気体) | 未着手 |  | | |

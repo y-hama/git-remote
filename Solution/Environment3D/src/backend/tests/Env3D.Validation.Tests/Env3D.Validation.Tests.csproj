@@ -10,7 +10,7 @@
     <ProjectReference Include="../../Env3D.Physics.Classical/Env3D.Physics.Classical.csproj" />
     <ProjectReference Include="../../Env3D.Physics.Electromagnetism/Env3D.Physics.Electromagnetism.csproj" />
     <ProjectReference Include="../../Env3D.Physics.Statistical/Env3D.Physics.Statistical.csproj" />
-    <ProjectReference Include="../../Env3D.Physics.Statistical/Env3D.Physics.Statistical.csproj" />
+    <ProjectReference Include="../../Env3D.Physics.Fluid/Env3D.Physics.Fluid.csproj" />
     <ProjectReference Include="../../Env3D.Physics.Fluid/Env3D.Physics.Fluid.csproj" />
     <ProjectReference Include="../../Env3D.Physics.Relativity/Env3D.Physics.Relativity.csproj" />
     <ProjectReference Include="../../Env3D.Physics.Fields/Env3D.Physics.Fields.csproj" />
