@@ -18,6 +18,9 @@ public sealed class ForceAccumulator
     // 熱 (J、そのステップの間に渡す量。S09-T05: 液体が剛体に渡す)
     private Dictionary<EntityId, double> _currentHeat = [];
     private Dictionary<EntityId, double> _nextHeat = [];
+    // 変形体の頂点ごとの力積と熱 (S09-T10: 液体が変形体に及ぼす)。物体ごとに頂点 4 つずつ (Jx, Jy, Jz, 熱) の並び
+    private Dictionary<EntityId, double[]> _currentNodes = [];
+    private Dictionary<EntityId, double[]> _nextNodes = [];
 
     public Vec3d Current(EntityId id) => _current.TryGetValue(id, out var f) ? f : Vec3d.Zero;
     /// <summary>前のステップで書かれた力積 J (N s) と角力積 L (N m s)。</summary>
@@ -25,6 +28,17 @@ public sealed class ForceAccumulator
     public bool HasCurrent => _current.Count > 0 || _currentImpulse.Count > 0;
     public double CurrentHeat(EntityId id) => _currentHeat.TryGetValue(id, out var q) ? q : 0;
     public bool HasCurrentHeat => _currentHeat.Count > 0;
+    /// <summary>前のステップで書かれた変形体の頂点ごとの力積と熱 (頂点 i が [4i..4i+3] = Jx, Jy, Jz, 熱)。なければ null。</summary>
+    public double[]? CurrentNodes(EntityId id) => _currentNodes.TryGetValue(id, out var a) ? a : null;
+    public bool HasCurrentNodes => _currentNodes.Count > 0;
+
+    /// <summary>次のステップの間に変形体の頂点へ渡す力積と熱 (頂点 4 つずつ。同じ物体へ何度書いても足し合わせる)。</summary>
+    public void AddNextNodes(EntityId id, ReadOnlySpan<double> values)
+    {
+        if (!_nextNodes.TryGetValue(id, out var a)) { _nextNodes[id] = values.ToArray(); return; }
+        if (a.Length != values.Length) throw new ArgumentException($"エンティティ {id}: 頂点の数が合いません");
+        for (int i = 0; i < a.Length; i++) a[i] += values[i];
+    }
 
     /// <summary>次のステップの間に物体へ渡す熱 (J。刻みの長さに依らず、その量をそのまま渡す)。</summary>
     public void AddNextHeat(EntityId id, double heat)
@@ -51,18 +65,24 @@ public sealed class ForceAccumulator
         _nextImpulse.Clear();
         (_currentHeat, _nextHeat) = (_nextHeat, _currentHeat);
         _nextHeat.Clear();
+        (_currentNodes, _nextNodes) = (_nextNodes, _currentNodes);
+        _nextNodes.Clear();
     }
 
-    public void Clear() { _current.Clear(); _next.Clear(); _currentImpulse.Clear(); _nextImpulse.Clear(); _currentHeat.Clear(); _nextHeat.Clear(); }
+    public void Clear() { _current.Clear(); _next.Clear(); _currentImpulse.Clear(); _nextImpulse.Clear(); _currentHeat.Clear(); _nextHeat.Clear(); _currentNodes.Clear(); _nextNodes.Clear(); }
 
     /// <summary>スナップショット用: 今ステップの面 (EntityId 順)。</summary>
     public IEnumerable<(EntityId Id, Vec3d Force)> ExportCurrent() => _current.OrderBy(p => p.Key).Select(p => (p.Key, p.Value));
     public IEnumerable<(EntityId Id, Vec3d J, Vec3d L)> ExportCurrentImpulse() => _currentImpulse.OrderBy(p => p.Key).Select(p => (p.Key, p.Value.J, p.Value.L));
     public IEnumerable<(EntityId Id, double Heat)> ExportCurrentHeat() => _currentHeat.OrderBy(p => p.Key).Select(p => (p.Key, p.Value));
+    public IEnumerable<(EntityId Id, double[] Values)> ExportCurrentNodes() => _currentNodes.OrderBy(p => p.Key).Select(p => (p.Key, p.Value));
 
     public void ImportCurrent(IEnumerable<(EntityId Id, Vec3d Force)> items, IEnumerable<(EntityId Id, Vec3d J, Vec3d L)>? impulses = null,
-        IEnumerable<(EntityId Id, double Heat)>? heats = null)
+        IEnumerable<(EntityId Id, double Heat)>? heats = null, IEnumerable<(EntityId Id, double[] Values)>? nodes = null)
     {
+        _currentNodes.Clear();
+        _nextNodes.Clear();
+        if (nodes is not null) foreach (var (id, a) in nodes) _currentNodes[id] = (double[])a.Clone();
         _currentHeat.Clear();
         _nextHeat.Clear();
         if (heats is not null) foreach (var (id, q) in heats) _currentHeat[id] = q;

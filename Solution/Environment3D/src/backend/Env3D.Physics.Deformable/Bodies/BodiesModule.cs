@@ -64,10 +64,20 @@ public sealed record StaticCollider(EntityId Entity, ShapeComponent Shape, Vec3d
 /// 物体の状態 (SoA)。剛体の Position は重心 (世界)、Rotation は主軸系の向き (世界)。
 /// エンティティの原点の姿勢は Rotation·Frame⁻¹ と Position − (その回転)·Com で戻す。
 /// </summary>
-public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, IIntegratingState, ISurfaceState, IQuantityState, IParticleState, IChargeSource, IParticleQuantityState, IEnergyAccount, IRigidCouplingSource
+public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, IIntegratingState, ISurfaceState, IQuantityState, IParticleState, IChargeSource, IParticleQuantityState, IEnergyAccount, IRigidCouplingSource, ISoftCouplingSource
 {
     /// <summary>ステップの初めの剛体の写し (S09-T03: 流体との連成。毎ステップ作り直すのでスナップショットには含めない)。</summary>
     public RigidSnapshot RigidCoupling { get; } = new();
+    /// <summary>流体と連成する変形体の写し (S09-T10)。</summary>
+    public SoftSnapshot SoftCoupling { get; } = new();
+    /// <summary>液体との連成に使う変形体ごとの 2 次の変形の空間 (S09-T10。初めて要るときに基準形状から作る)。</summary>
+    private SoftModes[] _softModes = [];
+    internal SoftModes SoftModesOf(SoftBodies.Body body, double couplingDt)
+    {
+        int k = Array.IndexOf(Soft.Bodies, body);
+        if (_softModes.Length != Soft.Bodies.Length) _softModes = new SoftModes[Soft.Bodies.Length];
+        return _softModes[k] ??= SoftModes.Build(Soft, body, couplingDt);
+    }
 
     public void ReadParticleQuantity(string key, Action<EntityId, double[]> perParticle)
     {
@@ -532,6 +542,8 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
         return field;
     }
 
+    private Vec3d[] _fitX = [], _fitV = [];
+
     /// <summary>連成の量の写し (S13-T08): 電荷を持つ剛体の、ステップの初めの重心・速度・電荷。</summary>
     public void PrepareCoupling(IModuleState s, StepContext ctx)
     {
@@ -544,6 +556,21 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
             if (!(b.InvMass[i] > 0)) continue;
             var (_, q) = b.Pose(i);
             b.RigidCoupling.Add(b.Ids[i], b.Position[i], q, b.Com[i], b.Velocity[i], b.AngularVelocity[i], b.Thermal.RigidT.Length > i ? b.Thermal.RigidT[i] : 0, b.Mass[i]);
+        }
+        // 変形体の写し (S09-T10): 頂点の位置・速度・温度
+        var soft = b.Soft;
+        if (soft.Bodies.Length > 0 && ctx.State.Modules.Values.Any(m => m is IRigidCouplingSink { CoupledBodies: > 0 }))
+        {
+            if (b.SoftCoupling.Count != soft.Bodies.Length || !ReferenceEquals(b.SoftCoupling.Tets, soft.Tets))
+                b.SoftCoupling.Define([.. soft.Bodies.Select(x => x.Entity)], [.. soft.Bodies.Select(x => x.NodeStart)], [.. soft.Bodies.Select(x => x.NodeCount)],
+                    [.. soft.Bodies.Select(x => x.TetStart)], [.. soft.Bodies.Select(x => x.TetCount)], soft.Rest, soft.Tets);
+            // 液体には 2 次の変形の空間へ当てはめた位置・速度を渡す (力積も同じ空間へ射影して受け取るので、仕事率がちょうど合う)
+            if (_fitX.Length != soft.NodeCount) { _fitX = new Vec3d[soft.NodeCount]; _fitV = new Vec3d[soft.NodeCount]; }
+            foreach (var body in soft.Bodies)
+            {
+                b.SoftModesOf(body, settings.BaseDt).Fit(soft, _fitX, _fitV);
+            }
+            b.SoftCoupling.Capture(ctx.Time, _fitX, _fitV, b.Thermal.NodeT);
         }
         if (!b.HasCharges) return;
         for (int i = 0; i < b.Count; i++) if (b.Charge[i] != 0) b.Coupling.Add(b.Position[i], b.Velocity[i], b.Charge[i]);
@@ -774,6 +801,38 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
         return any;
     }
 
+    private Vec3d[] _fSoft = [], _sxCouple0 = [];
+
+    /// <summary>
+    /// 液体が前のステップで書いた変形体の頂点ごとの力積 (S09-T10) を、このステップの間一定の力 J/Δt として頂点の加速度 (_gS) に足す。
+    /// 固定した頂点 (質量が無限) は受け取らない。あれば true。
+    /// </summary>
+    private bool SoftCouplingForces(BodiesState b, StepContext ctx)
+    {
+        var soft = b.Soft;
+        int sn = soft.NodeCount;
+        if (_fSoft.Length != sn) { _fSoft = new Vec3d[sn]; _sxCouple0 = new Vec3d[sn]; }
+        Array.Clear(_fSoft);
+        if (!ctx.Accumulated.HasCurrentNodes) return false;
+        bool any = false;
+        foreach (var body in soft.Bodies)
+        {
+            if (ctx.Accumulated.CurrentNodes(body.Entity) is not { } a || a.Length != 4 * body.NodeCount) continue;
+            var jn = b.SoftModesOf(body, settings.BaseDt).ProjectImpulses(soft, a);
+            for (int j = 0; j < body.NodeCount; j++)
+            {
+                int i = body.NodeStart + j;
+                if (!(soft.InvMass[i] > 0)) continue;
+                var f = jn[j] * (1 / ctx.Dt);
+                if (f == Vec3d.Zero) continue;
+                _fSoft[i] = f; _sxCouple0[i] = soft.X[i];
+                _gS[i] += soft.InvMass[i] * f;
+                any = true;
+            }
+        }
+        return any;
+    }
+
     /// <summary>流体のトルクの角力積を h だけ与える (ω += h I⁻¹ τ、I は今の向きの世界座標の慣性テンソル)。ステップの初めと終わりに半分ずつ。</summary>
     private void ApplyCouplingTorque(BodiesState b, double h)
     {
@@ -813,6 +872,8 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
         // 流体からの力とトルク (S09-T03、受け渡し型: 前のステップで流体が書いた値をこのステップの間一定に使う。1 ステップ遅れ)
         bool coupled = CouplingForces(b, ctx);
         for (int i = 0; i < n; i++) _gR[i] += _aCouple[i];
+        // 変形体の頂点への液体の力積 (S09-T10、受け渡し型): このステップの間一定の力 J/Δt として頂点の加速度に足す
+        bool softCoupled = SoftCouplingForces(b, ctx);
         if (coupled) ApplyCouplingTorque(b, 0.5 * ctx.Dt);
         // 外部の電磁場 (電荷を持つ剛体だけ。07 §2)
         _time = ctx.Time;
@@ -882,6 +943,9 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
         for (int i = 0; i < n; i++) if (!free[i]) b.Velocity[i] += (0.5 * h) * _gR[i];
         for (int i = 0; i < sn; i++) if (soft.InvMass[i] > 0) soft.V[i] += (0.5 * h) * _gS[i];
         StepConservative(b, free, ctx.Dt);
+        if (softCoupled)
+            for (int i = 0; i < sn; i++)
+                if (_fSoft[i] != Vec3d.Zero) b.CouplingWork += Vec3d.Dot(_fSoft[i], soft.X[i] - _sxCouple0[i]);
         if (coupled)
         {
             ApplyCouplingTorque(b, 0.5 * ctx.Dt);
@@ -906,11 +970,15 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
         }
         // 物体の温度と熱伝導 (08 §4): 直近のサブステップの接触と熱浴の熱伝達で、温度を陰解法で進める
         // 液体から受け取る熱 (S09-T05、受け渡し型: 前のステップで液体が書いた量をこのステップで受け取る)
+        // 変形体の頂点が受け取る熱 (S09-T10) は剛体の後ろ (未知数の並びと同じ)
         double[]? heatIn = null;
-        if (ctx.Accumulated.HasCurrentHeat)
+        if (ctx.Accumulated.HasCurrentHeat || ctx.Accumulated.HasCurrentNodes)
         {
-            heatIn = new double[n];
+            heatIn = new double[n + sn];
             for (int i = 0; i < n; i++) heatIn[i] = ctx.Accumulated.CurrentHeat(b.Ids[i]);
+            foreach (var body in soft.Bodies)
+                if (ctx.Accumulated.CurrentNodes(body.Entity) is { } a && a.Length == 4 * body.NodeCount)
+                    for (int j = 0; j < body.NodeCount; j++) heatIn[n + body.NodeStart + j] = a[4 * j + 3];
         }
         b.Thermal.Step(b, ctx.Dt, ctx.State.Modules.Values.OfType<IThermalEnvironment>().FirstOrDefault(),
             _contacts.ContactList, _softContacts.HeatContacts, _softContacts.SoftSoftHeat, (ulong)settings.Seed, heatIn);

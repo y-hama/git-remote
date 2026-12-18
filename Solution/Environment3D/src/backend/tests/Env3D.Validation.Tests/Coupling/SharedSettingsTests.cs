@@ -95,9 +95,9 @@ public sealed class SharedSettingsTests
             Assert.True(approx.Check!(f).InRange);
         }
 
-        var ball = new EntityDocument { Id = new EntityId(2), Name = "球", Transform = new Transform(new Vec3d(0, 0.5, 0), Quatd.Identity, new Vec3d(1, 1, 1)) };
-        ball.SetComponent(CommonComponents.Shape, new ShapeComponent { Kind = "sphere", Radius = 0.05 });
-        ball.SetComponent(BodyComponent.Name, new BodyComponent { Kind = "deformable" });   // 剛体の箱・球は連成する (S09-T03)。変形体はまだしない
+        var ball = new EntityDocument { Id = new EntityId(2), Name = "円柱", Transform = new Transform(new Vec3d(0, 0.5, 0), Quatd.Identity, new Vec3d(1, 1, 1)) };
+        ball.SetComponent(CommonComponents.Shape, new ShapeComponent { Kind = "cylinder", Radius = 0.05, HalfHeight = 0.05 });
+        ball.SetComponent(BodyComponent.Name, new BodyComponent());   // 剛体・変形体の箱・球は連成する (S09-T03・T10)。円柱はしない
         s.Entities.Add(ball);
         using (var h = new SimulationHost([new FluidModule()]))
         {

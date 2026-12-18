@@ -220,7 +220,7 @@ public sealed class BodyThermal
         if (_links.Count == 0 && _fixed.Count == 0 && sn == 0)
         {
             LastIterations = 0;
-            // 液体からの熱だけ: 連立方程式は対角なのでそのまま足す
+            // 液体からの熱だけ (変形体がないので剛体だけ): 連立方程式は対角なのでそのまま足す
             if (rigidHeatIn is not null)
                 for (int i = 0; i < n; i++)
                     if (rigidHeatIn[i] != 0 && RigidCap[i] > 0) { RigidT[i] += rigidHeatIn[i] / RigidCap[i]; HeatIn += rigidHeatIn[i]; }
@@ -325,9 +325,9 @@ public sealed class BodyThermal
             for (int k = RowPtr[i]; k < RowPtr[i + 1]; k++) if (Col[k] == i) _diag[n + i] += Val[k];
         }
         for (int i = 0; i < N; i++) _rhs[i] = (i < n ? RigidCap[i] : NodeCap[i - n]) / dt * _x[i];
-        if (_heatIn is not null)   // 液体から受け取る熱 (このステップの間に一様に入る源)
-            for (int i = 0; i < n; i++)
-                if (_heatIn[i] != 0 && RigidCap[i] > 0) { _rhs[i] += _heatIn[i] / dt; HeatIn += _heatIn[i]; }
+        if (_heatIn is not null)   // 液体から受け取る熱 (このステップの間に一様に入る源。剛体、続いて変形体の頂点 (S09-T10))
+            for (int i = 0; i < Math.Min(N, _heatIn.Length); i++)
+                if (_heatIn[i] != 0 && (i < n ? RigidCap[i] : NodeCap[i - n]) > 0) { _rhs[i] += _heatIn[i] / dt; HeatIn += _heatIn[i]; }
         foreach (var (i, j, g) in _links) { _diag[i] += g; _diag[j] += g; }
         foreach (var (i, g, te) in _fixed) { _diag[i] += g; _rhs[i] += g * te; }
         Apply(_x, _q, dt);

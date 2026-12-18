@@ -13,6 +13,8 @@ namespace Env3D.Physics.Deformable.Bodies;
 public sealed class SoftBodies
 {
     public Vec3d[] X = [], V = [];
+    /// <summary>基準形状の頂点の位置 (初めの配置の世界座標。S09-T10: 液体の境界粒子を四面体に結びつける)。</summary>
+    public Vec3d[] Rest = [];
     public double[] InvMass = [];
     public int[] Tets = [];
     /// <summary>基準形状の Dm⁻¹ (列 = 辺 x1−x0, x2−x0, x3−x0 の逆行列)。</summary>
@@ -78,14 +80,14 @@ public sealed class SoftBodies
         }
         return new SoftBodies
         {
-            X = [.. x], V = [.. v], InvMass = [.. mass.Select(m => m > 0 ? 1 / m : 0)], Tets = [.. tets], DmInv = [.. dm], RestVolume = [.. vol],
+            X = [.. x], V = [.. v], Rest = [.. x], InvMass = [.. mass.Select(m => m > 0 ? 1 / m : 0)], Tets = [.. tets], DmInv = [.. dm], RestVolume = [.. vol],
             AlphaD = [.. ad], AlphaH = [.. ah], Gamma = [.. gm], Bodies = [.. bodies],
         };
     }
 
     public SoftBodies Clone() => new()
     {
-        X = [.. X], V = [.. V], InvMass = InvMass, Tets = Tets, DmInv = DmInv, RestVolume = RestVolume,
+        X = [.. X], V = [.. V], Rest = Rest, InvMass = InvMass, Tets = Tets, DmInv = DmInv, RestVolume = RestVolume,
         AlphaD = AlphaD, AlphaH = AlphaH, Gamma = Gamma, Bodies = Bodies, RestScale = [.. RestScale],
     };
 

@@ -50,6 +50,10 @@ public static class Snapshot
             var hq = h.Accumulated.ExportCurrentHeat().ToList();
             hw.Write("acc.heat.ids", hq.Select(a => a.Id.Value).ToArray());
             hw.Write("acc.heats", hq.Select(a => a.Heat).ToArray());
+            var nd = h.Accumulated.ExportCurrentNodes().ToList();
+            hw.Write("acc.node.ids", nd.Select(a => a.Id.Value).ToArray());
+            hw.Write("acc.node.counts", nd.Select(a => (long)a.Values.Length).ToArray());
+            hw.Write("acc.nodes", nd.SelectMany(a => a.Values).ToArray());
             WriteSection(output, HostSection, hw.ToArray());
 
             foreach (var (id, s) in st.Modules)
@@ -116,9 +120,14 @@ public static class Snapshot
                 var tq = tids.Length > 0 ? r.ReadDoubles("acc.impulses") : [];
                 var hids = r.Has("acc.heat.ids") ? r.ReadLongs("acc.heat.ids") : [];
                 var hq = hids.Length > 0 ? r.ReadDoubles("acc.heats") : [];
+                var nids = r.Has("acc.node.ids") ? r.ReadLongs("acc.node.ids") : [];
+                var ncnt = nids.Length > 0 ? r.ReadLongs("acc.node.counts") : [];
+                var nv = nids.Length > 0 ? r.ReadDoubles("acc.nodes") : [];
+                var nodes = new List<(EntityId, double[])>();
+                for (int i = 0, o = 0; i < nids.Length; o += (int)ncnt[i], i++) nodes.Add((new EntityId(nids[i]), nv[o..(o + (int)ncnt[i])]));
                 h.Accumulated.ImportCurrent(ids.Select((x, i) => (new EntityId(x), new Vec3d(f[3 * i], f[3 * i + 1], f[3 * i + 2]))),
                     tids.Select((x, i) => (new EntityId(x), new Vec3d(tq[6 * i], tq[6 * i + 1], tq[6 * i + 2]), new Vec3d(tq[6 * i + 3], tq[6 * i + 4], tq[6 * i + 5]))),
-                    hids.Select((x, i) => (new EntityId(x), hq[i])));
+                    hids.Select((x, i) => (new EntityId(x), hq[i])), nodes);
             }
         });
         if (log is not null && header.Run is not null) log.Resume(header.Run);

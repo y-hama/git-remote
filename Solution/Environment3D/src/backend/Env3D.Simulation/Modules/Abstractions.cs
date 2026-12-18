@@ -203,6 +203,49 @@ public interface IRigidCouplingSource
     RigidSnapshot RigidCoupling { get; }
 }
 
+/// <summary>液体と力・熱をやり取りする変形体を持つ側 (物体モジュール、S09-T10)。</summary>
+public interface ISoftCouplingSource
+{
+    SoftSnapshot SoftCoupling { get; }
+}
+
+/// <summary>
+/// ステップの初めの変形体の写し (S09-T10)。頂点の位置・速度・温度は物体の通し番号 (Bodies の範囲) で、
+/// 基準形状 (初めの配置の世界座標) と四面体 (頂点の通し番号 4 つずつ) は作ったときのまま変わらない (参照で持つ)。
+/// </summary>
+public sealed class SoftSnapshot
+{
+    public double Time { get; private set; }
+    public EntityId[] Ids { get; private set; } = [];
+    public int[] NodeStart { get; private set; } = [];
+    public int[] NodeCount { get; private set; } = [];
+    public int[] TetStart { get; private set; } = [];
+    public int[] TetCount { get; private set; } = [];
+    public Vec3d[] Rest { get; private set; } = [];
+    public int[] Tets { get; private set; } = [];
+    public Vec3d[] X { get; private set; } = [];
+    public Vec3d[] V { get; private set; } = [];
+    public double[] T { get; private set; } = [];
+    public int Count => Ids.Length;
+
+    /// <summary>物体の並びと基準形状を決める (形が変わらない間は 1 度だけ)。</summary>
+    public void Define(EntityId[] ids, int[] nodeStart, int[] nodeCount, int[] tetStart, int[] tetCount, Vec3d[] rest, int[] tets)
+    {
+        Ids = ids; NodeStart = nodeStart; NodeCount = nodeCount; TetStart = tetStart; TetCount = tetCount; Rest = rest; Tets = tets;
+    }
+
+    /// <summary>ステップの初めの頂点の位置・速度・温度を写す (temperature が空なら 0)。</summary>
+    public void Capture(double time, ReadOnlySpan<Vec3d> x, ReadOnlySpan<Vec3d> v, ReadOnlySpan<double> temperature)
+    {
+        Time = time;
+        if (X.Length != x.Length) { X = new Vec3d[x.Length]; V = new Vec3d[x.Length]; T = new double[x.Length]; }
+        x.CopyTo(X); v.CopyTo(V);
+        if (temperature.Length == x.Length) temperature.CopyTo(T); else Array.Clear(T);
+    }
+
+    public int IndexOf(EntityId id) => Array.IndexOf(Ids, id);
+}
+
 /// <summary>剛体と力をやり取りする側 (流体、S09-T03)。全体のエネルギー収支 (system.energyBalance) を見るかの判定に使う。</summary>
 public interface IRigidCouplingSink
 {
