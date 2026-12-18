@@ -30,6 +30,7 @@ public static class ScenePrimitives
             {
                 var w = SceneGraph.WorldTransform(scene, e);
                 var mat = e.GetComponent<MaterialComponent>(CommonComponents.Material);
+                if (mat is null && e.Components.TryGetValue("FluidVolume", out var fluid)) mat = LiquidMaterial(fluid);
                 var color = mat?.BaseColor ?? DefaultColor;
                 PrimitiveKind kind = shape.Kind switch
                 {
@@ -56,6 +57,18 @@ public static class ScenePrimitives
             }
         }
         return list;
+    }
+
+    /// <summary>
+    /// 材質を指定していない液体 (S09-T06) の材質: 透明 (透過 1)、滑らか、屈折率は種類から (水 1.333、油 1.47、グリセリン 1.473。20 ℃・589 nm)。
+    /// 液体の表面は物理側がメッシュにして渡す (FluidState の ISurfaceState)。気体は null (粒子の表示のまま)。
+    /// </summary>
+    public static MaterialComponent? LiquidMaterial(System.Text.Json.JsonElement fluidVolume)
+    {
+        string kind = fluidVolume.ValueKind == System.Text.Json.JsonValueKind.Object && fluidVolume.TryGetProperty("fluid", out var f) && f.ValueKind == System.Text.Json.JsonValueKind.String
+            ? f.GetString() ?? "water" : "water";
+        double? ior = kind switch { "water" or "custom" => 1.333, "oil" => 1.47, "glycerin" => 1.473, _ => null };
+        return ior is { } n ? new MaterialComponent { BaseColor = new Vec3d(0.9, 0.96, 1.0), Roughness = 0.02, Transmission = 1, Ior = n } : null;
     }
 }
 

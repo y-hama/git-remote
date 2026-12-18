@@ -6,7 +6,7 @@ using Env3D.Simulation.Modules;
 
 namespace Env3D.Physics.Fluid;
 
-/// <summary>流体力学 (設計 09)。S09-T02: DFSPH の液体と、固定物 (PhysicalMaterial.fixed の box・sphere と plane) の境界粒子。</summary>
+/// <summary>流体力学 (設計 09)。S09-T02: DFSPH の液体と、固定物 (PhysicalMaterial.fixed の box・sphere と plane) の境界粒子。S09-T04: 圧縮性 SPH の気体。</summary>
 public sealed class FluidModule : IPhysicsModule
 {
     public static readonly ModuleId ModuleIdValue = new("fluid");
@@ -22,13 +22,18 @@ public sealed class FluidModule : IPhysicsModule
     public IReadOnlyList<IInvariant> Invariants(IModuleState s) => [];
 }
 
-public sealed class FluidState : IModuleState, IParticleState, IIntegratingState, IQuantityState, IParticleQuantityState
+public sealed class FluidState : IModuleState, IParticleState, IIntegratingState, IQuantityState, IParticleQuantityState, ISurfaceState
 {
-    public sealed record Volume(EntityId Entity, int Start, int Count);
+    /// <summary>Surface: 表面のメッシュで描く液体 (S09-T06)。</summary>
+    public sealed record Volume(EntityId Entity, int Start, int Count, bool Surface = false);
     public ModuleId Module => FluidModule.ModuleIdValue;
     public Volume[] Volumes = [];
     /// <summary>液体がなければ null。</summary>
     public DfsphSolver? Solver;
+    /// <summary>気体の体積 (Start・Count は Gas の粒子の番号)。</summary>
+    public Volume[] GasVolumes = [];
+    /// <summary>気体がなければ null (S09-T04)。</summary>
+    public CompressibleSphSolver? Gas;
     public double Time;
     /// <summary>固定物の形 (粒子を中へ入れない)。</summary>
     public SolidShape[] Solids = [];
@@ -55,7 +60,12 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
     }
 
     /// <summary>固体の中の粒子を一番近い表面へ戻し、内向きの速度を消す。</summary>
-    public void KeepOutOfSolids(Vec3d[] x, Vec3d[] v)
+    public void KeepOutOfSolids(Vec3d[] x, Vec3d[] v) => PushOut(x, v, false);
+
+    /// <summary>気体用: 固体の中の粒子を表面へ戻し、内向きの速度を鏡のように反射する (運動エネルギーを保つ)。</summary>
+    public void ReflectOffSolids(Vec3d[] x, Vec3d[] v) => PushOut(x, v, true);
+
+    private void PushOut(Vec3d[] x, Vec3d[] v, bool reflect)
     {
         if (Solids.Length == 0) return;
         Parallel.For(0, x.Length, i =>
@@ -84,33 +94,93 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
                 var nw = s.Rotation.Rotate(n);
                 x[i] += depth * nw;
                 double vn = Vec3d.Dot(v[i], nw);
-                if (vn < 0) v[i] -= vn * nw;
+                if (vn < 0) v[i] -= (reflect ? 2 : 1) * vn * nw;
             }
         });
     }
 
-    public IReadOnlyList<EntityId> Entities => [.. Volumes.Select(v => v.Entity)];
-    public IEnumerable<EntityId> IntegratedEntities => Volumes.Select(v => v.Entity);
+    public IReadOnlyList<EntityId> Entities => [.. Volumes.Select(v => v.Entity), .. GasVolumes.Select(v => v.Entity)];
+    public IEnumerable<EntityId> IntegratedEntities => Volumes.Concat(GasVolumes).Select(v => v.Entity);
 
     public static readonly IReadOnlyList<QuantityInfo> QuantityList = [new("speed", "速さ", "m/s"), new("fluid.pressure", "圧力", "Pa")];
-    public IReadOnlyList<QuantityInfo> Quantities => Solver is null ? [] : QuantityList;
+    public static readonly IReadOnlyList<QuantityInfo> GasQuantityList = [new("fluid.density", "密度", "kg/m³"), new("fluid.temperature", "温度", "K")];
+    public IReadOnlyList<QuantityInfo> Quantities => Solver is null && Gas is null ? [] : Gas is null ? QuantityList : [.. QuantityList, .. GasQuantityList];
+    /// <summary>気体の温度の換算に使う平均の分子量 (kg/mol、空気)。</summary>
+    public const double MolarMass = 0.02897;
     public void ReadQuantity(string key, Action<EntityId, double> perBody, Action<EntityId, double[]> perSurfaceVertex) { }
     public void ReadParticleQuantity(string key, Action<EntityId, double[]> perParticle)
     {
-        if (Solver is not { } s || key is not ("speed" or "fluid.pressure")) return;
-        foreach (var v in Volumes)
-        {
-            var a = new double[v.Count];
-            for (int k = 0; k < v.Count; k++) a[k] = key == "speed" ? s.V[v.Start + k].Length : s.Pressure[v.Start + k];
-            perParticle(v.Entity, a);
-        }
+        if (Solver is { } s && key is "speed" or "fluid.pressure")
+            foreach (var v in Volumes)
+            {
+                var a = new double[v.Count];
+                for (int k = 0; k < v.Count; k++) a[k] = key == "speed" ? s.V[v.Start + k].Length : s.Pressure[v.Start + k];
+                perParticle(v.Entity, a);
+            }
+        if (Gas is { } g && key is "speed" or "fluid.pressure" or "fluid.density" or "fluid.temperature")
+            foreach (var v in GasVolumes)
+            {
+                var a = new double[v.Count];
+                for (int k = 0; k < v.Count; k++)
+                {
+                    int i = v.Start + k;
+                    a[k] = key switch
+                    {
+                        "speed" => g.V[i].Length,
+                        "fluid.pressure" => g.Pressure[i],
+                        "fluid.density" => g.Rho[i],
+                        // 理想気体: p = ρ R T / M
+                        _ => g.Pressure[i] * MolarMass / (g.Rho[i] * PhysicalConstantsR),
+                    };
+                }
+                perParticle(v.Entity, a);
+            }
     }
 
     public void ReadParticles(Action<EntityId, Vec3d[], double> sink)
     {
-        if (Solver is not { } s) return;
-        foreach (var v in Volumes) sink(v.Entity, s.X.AsSpan(v.Start, v.Count).ToArray(), 0.5 * s.Spacing);
+        if (Solver is { } s)
+            foreach (var v in Volumes)
+                if (!v.Surface) sink(v.Entity, s.X.AsSpan(v.Start, v.Count).ToArray(), 0.5 * s.Spacing);
+        if (Gas is { } g)
+            foreach (var v in GasVolumes) sink(v.Entity, g.X.AsSpan(v.Start, v.Count).ToArray(), 0.5 * GasSpacing);
     }
+
+    /// <summary>表面の作り方 (S09-T06)。null なら粒子の間隔から既定。</summary>
+    public FluidSurface.Options? SurfaceOptions;
+    private (double Time, Vec3d[] V, int[] I)? _surface;
+
+    /// <summary>
+    /// 液体の表面 (S09-T06): 表面で描く液体の粒子をまとめて 1 つのメッシュにし、そのうち最初の体積のエンティティに渡す
+    /// (液体は混ざるので体積ごとに分けない。他の体積は空のメッシュ)。粒子で描く液体・気体のエンティティにも空のメッシュを渡し、
+    /// 置いたときの形状 (箱・球) が描かれないようにする。メッシュは時刻が変わったときだけ作り直す。
+    /// </summary>
+    public void ReadSurfaces(Action<EntityId, Vec3d[], int[]> sink)
+    {
+        bool first = true;
+        foreach (var v in Volumes)
+        {
+            if (v.Surface && first && Solver is { } s)
+            {
+                first = false;
+                if (_surface is not { } c || c.Time != Time)
+                {
+                    var pts = new List<Vec3d>();
+                    foreach (var w in Volumes) if (w.Surface) pts.AddRange(s.X.AsSpan(w.Start, w.Count));
+                    var (vv, ii) = FluidSurface.Extract(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(pts), SurfaceOptions ?? new FluidSurface.Options(s.Spacing));
+                    _surface = c = (Time, vv, ii);
+                }
+                sink(v.Entity, c.V, c.I);
+            }
+            else sink(v.Entity, [], []);
+        }
+        foreach (var v in GasVolumes) sink(v.Entity, [], []);
+    }
+
+    /// <summary>気体の気体定数 R (J/(mol K))。</summary>
+    public const double PhysicalConstantsR = 8.314462618;
+    /// <summary>気体の粒子の間隔 (表示の半径用)。</summary>
+    public double GasSpacing;
 
     /// <summary>形状の内側の格子点 (局所の座標で間隔 d、面から d/2 内側から)。filter は局所の座標の点を残すか。</summary>
     internal static IEnumerable<Vec3d> FillShape(ShapeComponent shape, Transform w, double d, Func<Vec3d, Vec3d, bool>? keep = null)
@@ -141,7 +211,7 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
         double? spacing = null, rho = null, nu = null;
         foreach (var e in scene.Entities)
         {
-            if (e.GetComponent<FluidVolumeComponent>(FluidVolumeComponent.Name) is not { } fv) continue;
+            if (e.GetComponent<FluidVolumeComponent>(FluidVolumeComponent.Name) is not { } fv || fv.IsGas) continue;
             var shape = e.GetComponent<ShapeComponent>(CommonComponents.Shape) ?? throw new InvalidOperationException($"液体 \"{e.Name}\" に形状 (box・sphere) がありません");
             if (!(fv.Spacing > 0)) throw new InvalidOperationException($"液体 \"{e.Name}\" の粒子の間隔が正しくありません");
             var (r, n) = fv.Properties();
@@ -151,9 +221,10 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
             int start = xs.Count;
             xs.AddRange(FillShape(shape, SceneGraph.WorldTransform(scene, e), fv.Spacing));
             for (int k = start; k < xs.Count; k++) vel.Add(fv.Velocity);
-            vols.Add(new Volume(e.Id, start, xs.Count - start));
+            vols.Add(new Volume(e.Id, start, xs.Count - start, fv.ShowsSurface));
         }
         st.Volumes = [.. vols];
+        BuildGas(scene, st);
         if (spacing is not { } d || xs.Count == 0) return st;
         var bx = Boundary(scene, d, xs);
         st.Solver = DfsphSolver.Create([.. xs], d, rho!.Value, nu!.Value, scene.Settings.Gravity, bx);
@@ -161,6 +232,40 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
         st.Solver.Constrain = st.KeepOutOfSolids;
         for (int i = 0; i < vel.Count; i++) st.Solver.V[i] = vel[i];
         return st;
+    }
+
+    /// <summary>
+    /// 気体 (S09-T04): 形状の内側を格子で満たし、粒子の質量 m = ρ d³、内部エネルギー u = p / ((γ − 1) ρ)。
+    /// 固定物・平面は液体と同じ作り方の境界粒子 (体積 d³) で表し、圧力を鏡映して押し返す。
+    /// </summary>
+    private static void BuildGas(SceneDocument scene, FluidState st)
+    {
+        var xs = new List<Vec3d>(); var m = new List<double>(); var u = new List<double>(); var vel = new List<Vec3d>(); var vols = new List<Volume>();
+        double? spacing = null, gamma = null;
+        foreach (var e in scene.Entities)
+        {
+            if (e.GetComponent<FluidVolumeComponent>(FluidVolumeComponent.Name) is not { IsGas: true } fv) continue;
+            var shape = e.GetComponent<ShapeComponent>(CommonComponents.Shape) ?? throw new InvalidOperationException($"気体 \"{e.Name}\" に形状 (box・sphere) がありません");
+            if (!(fv.Spacing > 0)) throw new InvalidOperationException($"気体 \"{e.Name}\" の粒子の間隔が正しくありません");
+            var (rho, p, g) = fv.GasProperties();
+            if (!(rho > 0) || !(p >= 0) || !(g > 1)) throw new InvalidOperationException($"気体 \"{e.Name}\" の密度・圧力・比熱比が正しくありません");
+            if (spacing is { } s0 && (Math.Abs(s0 - fv.Spacing) > 1e-12 * s0 || gamma != g))
+                throw new InvalidOperationException($"気体 \"{e.Name}\": シーンの気体はすべて同じ粒子の間隔・同じ比熱比にしてください (S09-T04)");
+            spacing = fv.Spacing; gamma = g;
+            int start = xs.Count;
+            xs.AddRange(FillShape(shape, SceneGraph.WorldTransform(scene, e), fv.Spacing));
+            for (int k = start; k < xs.Count; k++) { m.Add(rho * Math.Pow(fv.Spacing, 3)); u.Add(p / ((g - 1) * rho)); vel.Add(fv.Velocity); }
+            vols.Add(new Volume(e.Id, start, xs.Count - start));
+        }
+        st.GasVolumes = [.. vols];
+        if (spacing is not { } d || xs.Count == 0) return;
+        var bx = Boundary(scene, d, xs);
+        st.GasSpacing = d;
+        if (st.Solids.Length == 0) st.Solids = SolidsOf(scene);
+        st.Gas = CompressibleSphSolver.Create([.. xs], [.. m], [.. u], gamma!.Value, scene.Settings.Gravity, boundary: bx, boundaryVolume: d * d * d,
+            initialH: 3.2 * d);
+        st.Gas.Constrain = st.ReflectOffSolids;
+        for (int i = 0; i < vel.Count; i++) st.Gas.V[i] = vel[i];
     }
 
     /// <summary>
@@ -206,7 +311,15 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
     public void CopyTo(IModuleState destination)
     {
         var d = (FluidState)destination;
-        d.Volumes = Volumes; d.Time = Time;
+        d.Volumes = Volumes; d.Time = Time; d.GasVolumes = GasVolumes; d.GasSpacing = GasSpacing; d.Solids = Solids; d.SurfaceOptions = SurfaceOptions;
+        if (Gas is null) d.Gas = null;
+        else
+        {
+            d.Gas ??= CompressibleSphSolver.Create((Vec3d[])Gas.X.Clone(), (double[])Gas.M.Clone(), (double[])Gas.U.Clone(), Gas.Gamma, Gas.Gravity,
+                Gas.Periodic, Gas.BX, Gas.BoundaryVolume, eta: Gas.Eta);
+            Gas.CopyTo(d.Gas);
+            d.Gas.Constrain = d.ReflectOffSolids;
+        }
         if (Solver is null) { d.Solver = null; return; }
         d.Solver ??= new DfsphSolver();
         d.Solver.X = (Vec3d[])Solver.X.Clone(); d.Solver.V = (Vec3d[])Solver.V.Clone();
@@ -217,6 +330,12 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
 
     public void WriteSnapshot(ISnapshotWriter w)
     {
+        if (Gas is { } g)
+        {
+            var b = g.Save();
+            w.Write("fluid.gas", b);
+            if (Solver is null) w.Write("fluid.time", [Time]);
+        }
         if (Solver is not { } s) return;
         var a = new double[s.Count * 6];
         for (int i = 0; i < s.Count; i++)
@@ -230,6 +349,11 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
 
     public void ReadSnapshot(ISnapshotReader r)
     {
+        if (Gas is { } g)
+        {
+            g.Load(r.ReadDoubles("fluid.gas"));
+            if (Solver is null) Time = r.ReadDoubles("fluid.time")[0];
+        }
         if (Solver is not { } s) return;
         var a = r.ReadDoubles("fluid");
         if (a.Length != s.Count * 6) throw new InvalidDataException("液体の粒子の数がシーンと合いません");
@@ -247,14 +371,18 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
 
 internal sealed class FluidStepper(Vec3d gravity) : IModuleStepper
 {
-    public double MaxStableDt(IModuleState s) => ((FluidState)s).Solver?.MaxStableDt() ?? double.PositiveInfinity;
+    public double MaxStableDt(IModuleState s)
+    {
+        var f = (FluidState)s;
+        return Math.Min(f.Solver?.MaxStableDt() ?? double.PositiveInfinity, f.Gas?.MaxStableDt() ?? double.PositiveInfinity);
+    }
 
     public void Step(IModuleState s, StepContext ctx)
     {
         var f = (FluidState)s;
-        if (f.Solver is not { } sol) return;
-        sol.Gravity = gravity;
-        sol.Step(ctx.Dt);
+        if (f.Solver is null && f.Gas is null) return;
+        if (f.Solver is { } sol) { sol.Gravity = gravity; sol.Step(ctx.Dt); }
+        if (f.Gas is { } gas) { gas.Gravity = gravity; gas.Step(ctx.Dt); }
         f.Time += ctx.Dt;
     }
 }

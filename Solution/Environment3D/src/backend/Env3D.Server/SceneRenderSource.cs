@@ -199,8 +199,9 @@ public sealed class SceneRenderSource : IDisposable
                 var p = pr;
                 if (poses.Map.TryGetValue(pr.Entity, out var pose))
                     p = pr with { World = new Core.Mathematics.Transform(pose.P, pose.Q, pr.World.Scale) };
-                if (poses.Surfaces.TryGetValue(pr.Entity, out var mesh))   // 変形体: 変形した表面のメッシュ (世界座標)
+                if (poses.Surfaces.TryGetValue(pr.Entity, out var mesh))   // 変形体: 変形した表面のメッシュ (世界座標)。流体の表面 (S09-T06) も
                 {
+                    if (mesh.TriangleCount == 0) continue;   // 表面を持たない流体 (粒子で描く液体・気体): 置いたときの形状を描かない
                     p = pr with { Kind = PrimitiveKind.Mesh, Mesh = mesh, World = Core.Mathematics.Transform.Identity };
                     if (qv is not null && qv.PerVertex.TryGetValue(pr.Entity, out var vv) && vv.Length == mesh.Vertices.Length)
                     {

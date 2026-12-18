@@ -4,8 +4,10 @@ using Env3D.Core.Scene;
 namespace Env3D.Physics.Fluid;
 
 /// <summary>
-/// 液体の体積 (設計 09 §3)。エンティティの形状 (box・sphere、Transform の位置・向き・拡大) の内側を間隔 spacing の格子で粒子にする。
-/// 液体の種類のプリセット (water・oil) か custom (density・viscosity を使う)。シーンの液体はすべて同じ種類・同じ間隔にする (S09-T02)。
+/// 流体の体積 (設計 09 §3)。エンティティの形状 (box・sphere、Transform の位置・向き・拡大) の内側を間隔 spacing の格子で粒子にする。
+/// 液体の種類のプリセット (water・oil・glycerin) か custom (density・viscosity を使う)。シーンの液体はすべて同じ種類・同じ間隔にする (S09-T02)。
+/// 気体 (S09-T04) は air (20 ℃・1 気圧の空気) か gas (density・pressure・gamma を使う理想気体)。圧縮性 SPH で計算し、気体どうしは同じ間隔にする。
+/// 気体と液体は同じシーンに置けるが、互いには力を及ぼさない (S09-T04 の範囲)。
 /// </summary>
 public sealed class FluidVolumeComponent
 {
@@ -16,6 +18,22 @@ public sealed class FluidVolumeComponent
     /// <summary>動粘性係数 ν (m²/s)。</summary>
     public double Viscosity { get; set; } = 1e-6;
     public Vec3d Velocity { get; set; }
+    /// <summary>気体の初めの圧力 (Pa)。種類が gas のとき。</summary>
+    public double Pressure { get; set; } = 101325;
+    /// <summary>気体の比熱比 γ。種類が gas のとき。</summary>
+    public double Gamma { get; set; } = 1.4;
+
+    public bool IsGas => Fluid is "air" or "gas";
+    /// <summary>表示: surface (液体の表面のメッシュ、S09-T06) / particles (粒子を球で)。気体は常に粒子。</summary>
+    public string Display { get; set; } = "surface";
+    public bool ShowsSurface => !IsGas && Display != "particles";
+
+    /// <summary>気体の密度・圧力・比熱比。</summary>
+    public (double Density, double Pressure, double Gamma) GasProperties() => Fluid switch
+    {
+        "air" => (1.204, 101325, 1.4),
+        _ => (Density, Pressure, Gamma),
+    };
 
     /// <summary>種類から密度と動粘性係数 (20 ℃ 付近)。</summary>
     public (double Density, double Viscosity) Properties() => Fluid switch
@@ -28,10 +46,13 @@ public sealed class FluidVolumeComponent
 
     public static readonly ComponentSchema Schema = new(Name, "液体",
     [
-        new("fluid", "種類", FieldKind.Enum, Default: "water", EnumValues: ["water", "oil", "glycerin", "custom"], Description: "水 / 油 / グリセリン / 密度と粘性を指定"),
+        new("fluid", "種類", FieldKind.Enum, Default: "water", EnumValues: ["water", "oil", "glycerin", "custom", "air", "gas"], Description: "水 / 油 / グリセリン / 密度と粘性を指定 / 空気 / 理想気体 (密度・圧力・比熱比を指定)"),
         new("spacing", "粒子の間隔", FieldKind.Number, "m", Min: 1e-4, Default: 0.02, Description: "分解能。小さいほど細かいが粒子が増える (体積 / 間隔³ 個)"),
         new("density", "密度", FieldKind.Number, "kg/m³", Min: 1, Default: 1000.0, Description: "種類が custom のとき"),
         new("viscosity", "動粘性係数", FieldKind.Number, "m²/s", Min: 0, Default: 1e-6, Description: "種類が custom のとき (水 1e-6)"),
+        new("pressure", "圧力", FieldKind.Number, "Pa", Min: 0, Default: 101325.0, Description: "種類が gas のときの初めの圧力"),
+        new("gamma", "比熱比", FieldKind.Number, Min: 1.0001, Default: 1.4, Description: "種類が gas のとき (単原子 5/3、2 原子 7/5)"),
         new("velocity", "初速度", FieldKind.Vector3, "m/s", Default: new[] { 0.0, 0.0, 0.0 }),
+        new("display", "表示", FieldKind.Enum, Default: "surface", EnumValues: ["surface", "particles"], Description: "液体の表面 (屈折・反射) / 粒子を球で (確認用)。気体は粒子"),
     ]);
 }
