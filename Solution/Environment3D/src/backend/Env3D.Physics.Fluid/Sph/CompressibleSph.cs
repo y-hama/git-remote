@@ -135,11 +135,8 @@ public sealed class CompressibleSphSolver
     public void UpdateDensity(int iterations = 3)
     {
         int n = N;
-        // 近傍は 1 回だけ作る (H の最大値の 1.2 倍で探し、反復で H が少し増えても足りるように)。足りなければ作り直す
-        double hmax = 0;
-        for (int i = 0; i < n; i++) hmax = Math.Max(hmax, H[i]);
-        BuildNeighbors(Math.Min(1.2 * hmax, MaxH));
-        double cap = _grid.H;
+        // 近傍は 1 回だけ作る (粒子ごとに H の 1.2 倍で探し、反復で H が少し増えても足りるように)。足りなければ作り直す
+        BuildNeighbors();
         for (int it = 0; it < iterations; it++)
         {
             bool last = it == iterations - 1;
@@ -159,10 +156,10 @@ public sealed class CompressibleSphSolver
                 if (!last) H[i] = Math.Min(Eta * Math.Cbrt(M[i] / rho), MaxH);
             });
             if (last) break;
-            // H が探索の半径を超えたら作り直す (反復を 1 回足す)
-            double hm = 0;
-            for (int i = 0; i < n; i++) hm = Math.Max(hm, H[i]);
-            if (hm > cap) { BuildNeighbors(Math.Min(1.2 * hm, MaxH)); cap = _grid.H; for (int i = 0; i < n; i++) H[i] = Math.Min(H[i], cap); if (iterations < 20) iterations++; }
+            // H が探索の半径を超えた粒子があれば作り直す (反復を 1 回足す)
+            bool over = false;
+            for (int i = 0; i < n; i++) if (H[i] > _radius[i]) { over = true; break; }
+            if (over) { BuildNeighbors(); if (iterations < 20) iterations++; }
         }
         for (int i = 0; i < n; i++)
         {
@@ -172,13 +169,21 @@ public sealed class CompressibleSphSolver
         _forcesValid = false;
     }
 
-    private void BuildNeighbors(double h)
+    private double[] _radius = [];
+
+    /// <summary>
+    /// 近傍を粒子ごとの半径 1.2 H_i で作る (境界粒子は 0: 流体の粒子から集めるだけ)。一様な半径 (H の最大値) で作ると、
+    /// 密度の比が 8 の衝撃波管では濃い側の粒子の近傍が 8 倍、真空へ広がる気体では外側の大きな H に引きずられて全体が近傍になった。
+    /// </summary>
+    private void BuildNeighbors()
     {
         int n = N, nb = BX.Length;
         if (_all.Length != n + nb) _all = new Vec3d[n + nb];
+        if (_radius.Length != n + nb) _radius = new double[n + nb];
         Array.Copy(X, _all, n);
         Array.Copy(BX, 0, _all, n, nb);
-        _grid.Build(_all, h, Periodic);
+        for (int i = 0; i < n; i++) _radius[i] = Math.Min(1.2 * H[i], MaxH);
+        _grid.Build(_all, _radius, Periodic);
     }
 
     /// <summary>加速度と内部エネルギーの変化率 (速度は vel)。近傍・密度は最新であること。</summary>

@@ -31,6 +31,30 @@ public sealed class NeighborKernelTests
         }
     }
 
+    /// <summary>粒子ごとの半径の近傍 (気体用): |r_ij| &lt; max(R_i, R_j) の対称な近傍が総当たりと一致 (半径 0 の粒子・周期境界を含む)。</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void VariableRadiusNeighbors_MatchBruteForce(bool periodic)
+    {
+        var box = new PeriodicBox(new Vec3d(-0.5, -0.5, -0.5), new Vec3d(1, 1, 1));
+        var x = Points(2000, 1, 7).Select(p => periodic ? box.Wrap(p) : p).ToArray();
+        var rnd = new Random(3);
+        var r = x.Select((_, i) => i % 50 == 0 ? 0 : 0.04 + 0.2 * Math.Pow(rnd.NextDouble(), 3)).ToArray();   // 0.04〜0.24、境界の粒子は 0
+        var g = new NeighborGrid();
+        g.Build(x, r, periodic ? box : null);
+        for (int i = 0; i < x.Length; i++)
+        {
+            var expected = Enumerable.Range(0, x.Length).Where(j =>
+            {
+                double d2 = periodic ? box.Delta(x[i] - x[j]).LengthSquared : (x[i] - x[j]).LengthSquared;
+                double m = Math.Max(r[i], r[j]);
+                return d2 < m * m;
+            }).ToArray();
+            Assert.Equal(expected, g.Of(i).ToArray());
+        }
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

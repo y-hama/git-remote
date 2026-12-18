@@ -115,4 +115,100 @@ public sealed class NeighborGrid
         if (Neighbors.Length < Start[n]) Neighbors = new int[Start[n]];
         for (int i = 0; i < n; i++) lists[i].CopyTo(Neighbors, Start[i]);
     }
+
+    /// <summary>
+    /// 粒子ごとの探索の半径 radius[i] で近傍を作る (気体の粒子ごとの核関数の半径用)。i と j は |r_ij| &lt; max(radius[i], radius[j]) のとき互いの近傍
+    /// (対称)。セルの一辺は正の半径の最小値で、粒子 i は半径に届くセルまで調べる。半径が場所で大きく違う (密度の比が大きい) とき、
+    /// 一様な半径 (最大値) で作るより近傍の数が大幅に少ない。H は半径の最大値。
+    /// </summary>
+    public void Build(ReadOnlySpan<Vec3d> x, ReadOnlySpan<double> radius, PeriodicBox? periodic = null)
+    {
+        int n = x.Length;
+        double h = double.PositiveInfinity, hmax = 0;
+        for (int i = 0; i < n; i++) { double r = radius[i]; if (r > 0) { h = Math.Min(h, r); hmax = Math.Max(hmax, r); } }
+        if (!(hmax > 0)) { Build(x, 1.0, periodic); return; }
+        Periodic = periodic;
+        if (periodic is { } pb)
+        {
+            (_nx, _cx) = Cells(pb.Size.X, pb.X); (_ny, _cy) = Cells(pb.Size.Y, pb.Y); (_nz, _cz) = Cells(pb.Size.Z, pb.Z);
+            (long, double) Cells(double len, bool on)
+            {
+                if (!on) return (1, h);
+                long c = Math.Max(1, (long)Math.Floor(len / h));
+                if (len / hmax < 3) throw new ArgumentException($"周期の長さ {len} が核関数の半径の 3 倍より短い");
+                return (c, len / c);
+            }
+        }
+        else { _cx = _cy = _cz = h; }
+        H = hmax;
+        _tableSize = Math.Max(64, 2 * n + 1);
+        if (_key.Length < n) { _key = new int[n]; _sorted = new int[n]; }
+        if (_cellStart.Length < _tableSize + 1) _cellStart = new int[_tableSize + 1];
+        Array.Clear(_cellStart, 0, _tableSize + 1);
+        for (int i = 0; i < n; i++)
+        {
+            var (a, b, c) = Cell(x[i], h);
+            int k = Hash(a, b, c);
+            _key[i] = k;
+            _cellStart[k + 1]++;
+        }
+        for (int k = 0; k < _tableSize; k++) _cellStart[k + 1] += _cellStart[k];
+        var fill = new int[_tableSize];
+        for (int i = 0; i < n; i++) { int k = _key[i]; _sorted[_cellStart[k] + fill[k]++] = i; }
+
+        var xs = x.ToArray(); var rs = radius.ToArray();
+        // 1. 集める: |r_ij| < radius[i]
+        var gather = new int[n][];
+        Parallel.For(0, n, () => (new List<int>(128), new HashSet<int>()), (i, _, tl) =>
+        {
+            var (list, seen) = tl;
+            list.Clear(); seen.Clear();
+            double ri = rs[i];
+            if (!(ri > 0)) { gather[i] = []; return tl; }
+            var (cx, cy, cz) = Cell(xs[i], h);
+            long kx = (long)Math.Ceiling(ri / _cx), ky = (long)Math.Ceiling(ri / _cy), kz = (long)Math.Ceiling(ri / _cz);
+            if (periodic is { } p) { if (p.X) kx = Math.Min(kx, _nx / 2 + 1); if (p.Y) ky = Math.Min(ky, _ny / 2 + 1); if (p.Z) kz = Math.Min(kz, _nz / 2 + 1); }
+            double r2 = ri * ri;
+            for (long dz = -kz; dz <= kz; dz++)
+                for (long dy = -ky; dy <= ky; dy++)
+                    for (long dx = -kx; dx <= kx; dx++)
+                    {
+                        int k = Hash(cx + dx, cy + dy, cz + dz);
+                        if (!seen.Add(k)) continue;
+                        for (int q = _cellStart[k]; q < _cellStart[k + 1]; q++)
+                        {
+                            int j = _sorted[q];
+                            if (Delta(xs[i], xs[j]).LengthSquared < r2) list.Add(j);
+                        }
+                    }
+            list.Sort();
+            gather[i] = [.. list];
+            return tl;
+        }, _ => { });
+        // 2. 対称にする: N_i = G_i ∪ { j : i ∈ G_j } (転置は j の昇順に詰めるので並びは決定的)
+        var tcount = new int[n + 1];
+        for (int j = 0; j < n; j++) foreach (int i in gather[j]) tcount[i + 1]++;
+        for (int i = 0; i < n; i++) tcount[i + 1] += tcount[i];
+        var tlist = new int[tcount[n]];
+        var tfill = new int[n];
+        for (int j = 0; j < n; j++) foreach (int i in gather[j]) tlist[tcount[i] + tfill[i]++] = j;
+        var lists = new int[n][];
+        Parallel.For(0, n, i =>
+        {
+            var a = gather[i]; int ta = tcount[i], tb = tcount[i + 1];
+            var m = new int[a.Length + tb - ta];
+            int p = 0, q = ta, c = 0;
+            while (p < a.Length || q < tb)
+            {
+                int v = q >= tb || (p < a.Length && a[p] <= tlist[q]) ? a[p++] : tlist[q++];
+                if (c == 0 || m[c - 1] != v) m[c++] = v;
+            }
+            lists[i] = c == m.Length ? m : m[..c];
+        });
+        if (Start.Length < n + 1) Start = new int[n + 1];
+        Start[0] = 0;
+        for (int i = 0; i < n; i++) Start[i + 1] = Start[i] + lists[i].Length;
+        if (Neighbors.Length < Start[n]) Neighbors = new int[Start[n]];
+        for (int i = 0; i < n; i++) lists[i].CopyTo(Neighbors, Start[i]);
+    }
 }
