@@ -195,6 +195,66 @@ public interface IChargeSource
 }
 
 /// <summary>
+/// 流体と力をやり取りする剛体 (S09-T03)。物体モジュールの状態が公開し、PrepareCoupling でステップの初めの重心・向き・速度・角速度を写す。
+/// 流体は写しを必要な時刻へ外挿して境界粒子を動かし、受けた力とトルクを ForceAccumulator (受け渡し型、1 ステップ遅れ) に書く。
+/// </summary>
+public interface IRigidCouplingSource
+{
+    RigidSnapshot RigidCoupling { get; }
+}
+
+/// <summary>剛体と力をやり取りする側 (流体、S09-T03)。全体のエネルギー収支 (system.energyBalance) を見るかの判定に使う。</summary>
+public interface IRigidCouplingSink
+{
+    int CoupledBodies { get; }
+}
+
+/// <summary>
+/// ステップの初めの剛体の写し (S09-T03)。X は重心、Q は形状の向き (エンティティの姿勢の回転)、Com はエンティティの原点から見た重心 (形状の局所座標)。
+/// 形状の局所の点 p の世界の位置は X + Q (p − Com)。
+/// </summary>
+public sealed class RigidSnapshot
+{
+    public double Time { get; private set; }
+    public int Count { get; private set; }
+    public EntityId[] Ids { get; private set; } = [];
+    public Vec3d[] X { get; private set; } = [];
+    public Quatd[] Q { get; private set; } = [];
+    public Vec3d[] Com { get; private set; } = [];
+    public Vec3d[] V { get; private set; } = [];
+    public Vec3d[] W { get; private set; } = [];
+
+    public void Begin(double time) { Time = time; Count = 0; }
+
+    public void Add(EntityId id, Vec3d x, Quatd q, Vec3d com, Vec3d v, Vec3d w)
+    {
+        if (Count == X.Length)
+        {
+            int n = Math.Max(4, 2 * X.Length);
+            var a = Ids; var b = X; var c = Q; var d = Com; var e = V; var f = W;
+            Array.Resize(ref a, n); Array.Resize(ref b, n); Array.Resize(ref c, n); Array.Resize(ref d, n); Array.Resize(ref e, n); Array.Resize(ref f, n);
+            Ids = a; X = b; Q = c; Com = d; V = e; W = f;
+        }
+        Ids[Count] = id; X[Count] = x; Q[Count] = q; Com[Count] = com; V[Count] = v; W[Count] = w; Count++;
+    }
+
+    public int IndexOf(EntityId id) => Array.IndexOf(Ids, id, 0, Count);
+
+    /// <summary>時刻 t の重心と向き (重心は速度で、向きは角速度で 1 次に外挿)。</summary>
+    public (Vec3d X, Quatd Q) PoseAt(int i, double t)
+    {
+        double dt = t - Time;
+        var w = W[i];
+        double a = w.Length * dt;
+        if (a == 0) return (X[i] + dt * V[i], Q[i]);
+        var axis = w / w.Length;
+        double s = Math.Sin(0.5 * a);
+        var r = new Quatd(axis.X * s, axis.Y * s, axis.Z * s, Math.Cos(0.5 * a));
+        return (X[i] + dt * V[i], (r * Q[i]).Normalized());
+    }
+}
+
+/// <summary>
 /// ステップの初めの電荷の位置・速度・電荷量 (S13-T08)。読む側は、必要な時刻の位置を速度で 1 次に外挿する
 /// (x(t) ≈ x0 + (t − t0) v0。中点や終わりの力の誤差が刻みの 2 乗になり、全体として 2 次の精度)。
 /// </summary>

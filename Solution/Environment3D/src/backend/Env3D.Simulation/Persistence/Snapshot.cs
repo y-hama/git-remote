@@ -44,6 +44,9 @@ public static class Snapshot
             var acc = h.Accumulated.ExportCurrent().ToList();
             hw.Write("acc.ids", acc.Select(a => a.Id.Value).ToArray());
             hw.Write("acc.forces", acc.SelectMany(a => new[] { a.Force.X, a.Force.Y, a.Force.Z }).ToArray());
+            var tq = h.Accumulated.ExportCurrentTorque().ToList();
+            hw.Write("acc.torque.ids", tq.Select(a => a.Id.Value).ToArray());
+            hw.Write("acc.torques", tq.SelectMany(a => new[] { a.Torque.X, a.Torque.Y, a.Torque.Z }).ToArray());
             WriteSection(output, HostSection, hw.ToArray());
 
             foreach (var (id, s) in st.Modules)
@@ -106,7 +109,10 @@ public static class Snapshot
                 var r = new SectionReader(hb);
                 var ids = r.ReadLongs("acc.ids");
                 var f = r.ReadDoubles("acc.forces");
-                h.Accumulated.ImportCurrent(ids.Select((x, i) => (new EntityId(x), new Vec3d(f[3 * i], f[3 * i + 1], f[3 * i + 2]))));
+                var tids = r.Has("acc.torque.ids") ? r.ReadLongs("acc.torque.ids") : [];
+                var tq = tids.Length > 0 ? r.ReadDoubles("acc.torques") : [];
+                h.Accumulated.ImportCurrent(ids.Select((x, i) => (new EntityId(x), new Vec3d(f[3 * i], f[3 * i + 1], f[3 * i + 2]))),
+                    tids.Select((x, i) => (new EntityId(x), new Vec3d(tq[3 * i], tq[3 * i + 1], tq[3 * i + 2]))));
             }
         });
         if (log is not null && header.Run is not null) log.Resume(header.Run);
@@ -200,6 +206,7 @@ public sealed class SectionReader : ISnapshotReader
 
     public double[] ReadDoubles(string key) => Get(key, 1, b => System.Runtime.InteropServices.MemoryMarshal.Cast<byte, double>(b).ToArray());
     public long[] ReadLongs(string key) => Get(key, 2, b => System.Runtime.InteropServices.MemoryMarshal.Cast<byte, long>(b).ToArray());
+    public bool Has(string key) => _entries.ContainsKey(key);
 
     private T Get<T>(string key, byte kind, Func<byte[], T> conv)
     {

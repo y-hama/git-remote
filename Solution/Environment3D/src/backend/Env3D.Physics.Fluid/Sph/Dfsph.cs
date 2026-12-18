@@ -54,6 +54,65 @@ public sealed class DfsphSolver
     /// <summary>粘性で使う境界粒子の速度 (滑りなし: Adami ら 2012、2 v_b − 近くの流体の速度の補間)。</summary>
     private Vec3d[] _bvVisc = [];
     public int LastDensityIterations, LastDivergenceIterations;
+
+    // ---- 動く境界 (S09-T03: 剛体との連成) ----
+    /// <summary>境界粒子 MovingStart 以降は動く物体の表面。位置・速度は MoveBoundary が決める。</summary>
+    public int MovingStart = int.MaxValue;
+    /// <summary>位置の更新の後、近傍を作り直す前に呼ぶ (動く境界粒子をステップの終わりの位置・速度へ)。引数は刻み。</summary>
+    public Action<double>? MoveBoundary;
+    /// <summary>
+    /// 動く境界粒子が流体から受けた力積 (N s) を、その時の境界粒子の位置 (BX) のまま渡す。1 ステップに 3 回
+    /// (粘性: ステップの初めの位置、密度の解決: 初めの位置、発散の解決: 終わりの位置)。配列は MovingStart からの番号。
+    /// 流体の粒子が境界から受けた運動量の変化の反作用 (作用・反作用で、流体と物体の運動量の和が保たれる)。
+    /// </summary>
+    public Action<Vec3d[]>? BoundaryImpulses;
+    private Vec3d[] _bImp = [];
+    private double[] _kSum = [];
+
+    private bool HasMoving => MovingStart < BX.Length && BoundaryImpulses is not null;
+
+    /// <summary>
+    /// 動く境界粒子 b への圧力の力積 Σ_i m (dt/G) ψ_b (K_i/ρ_i) ∇W(x_i − x_b) (K は解決の反復で足した κ の和。ApplyKappa の反作用)。
+    /// </summary>
+    private void PressureImpulses(double[] kSum, double dt)
+    {
+        int n = N, nb = BX.Length, m0 = MovingStart;
+        if (_bImp.Length != nb - m0) _bImp = new Vec3d[nb - m0];
+        double f = dt / GradientNormalization;
+        Parallel.For(m0, nb, b =>
+        {
+            var j = Vec3d.Zero;
+            foreach (int i in _grid.Of(n + b))
+            {
+                if (i >= n) continue;
+                j += (Mass * f * Psi[b] * kSum[i] / Rho[i]) * Kernel.Gradient(_grid.Delta(X[i], BX[b]));
+            }
+            _bImp[b - m0] = j;
+        });
+        BoundaryImpulses!(_bImp);
+    }
+
+    /// <summary>動く境界粒子への粘性の力積 (流体の粒子が受ける粘性の加速度の反作用)。</summary>
+    private void ViscousImpulses(double dt)
+    {
+        int n = N, nb = BX.Length, m0 = MovingStart;
+        if (_bImp.Length != nb - m0) _bImp = new Vec3d[nb - m0];
+        double eps = 0.01 * Kernel.H * Kernel.H, c = 2 * Nu / ViscosityNormalization;
+        Parallel.For(m0, nb, b =>
+        {
+            var j = Vec3d.Zero;
+            double vol = Psi[b] / Rho0;
+            foreach (int i in _grid.Of(n + b))
+            {
+                if (i >= n) continue;
+                var r = _grid.Delta(X[i], BX[b]);
+                double rl = r.Length;
+                j -= (Mass * dt * c * vol * rl * Kernel.DwDr(rl) / (rl * rl + eps)) * (V[i] - _bvVisc[b]);
+            }
+            _bImp[b - m0] = j;
+        });
+        BoundaryImpulses!(_bImp);
+    }
     public double LastDensityError, LastDivergenceError;
 
     private readonly NeighborGrid _grid = new();
@@ -249,9 +308,11 @@ public sealed class DfsphSolver
             }
             _acc[i] = a;
         });
+        if (HasMoving && Nu > 0) ViscousImpulses(dt);
         for (int i = 0; i < n; i++) V[i] += dt * _acc[i];
         // 2. 密度を一定にする解決
         SolveDensity(dt);
+        if (HasMoving) PressureImpulses(_kSum, dt);
         // 3. 位置 (輸送速度なら ṽ = v + Δt a_b で動かす)
         if (TransportVelocity) ComputeTransport(dt);
         for (int i = 0; i < n; i++)
@@ -259,11 +320,13 @@ public sealed class DfsphSolver
             X[i] += dt * (TransportVelocity ? V[i] + _dvt[i] : V[i]);
             if (Periodic is { } p) X[i] = p.Wrap(X[i]);
         }
+        MoveBoundary?.Invoke(dt);
         Constrain?.Invoke(X, V);
         // 4. 近傍・密度・α
         UpdateNeighbors();
         // 5. 発散を 0 にする解決
         SolveDivergence(dt);
+        if (HasMoving) PressureImpulses(_kSum, dt);
     }
 
     /// <summary>ṽ − v = Δt a_b、a_b = −(p_b / m_i) Σ_j (V_i² + V_j²) ∇W_ij (境界は V_b = ψ/ρ0)。</summary>
@@ -311,6 +374,7 @@ public sealed class DfsphSolver
         int n = N;
         int it = 0;
         double err = 0, target = Rho0;
+        if (HasMoving) { if (_kSum.Length != n) _kSum = new double[n]; Array.Clear(_kSum); }
         if (ClosedDomain) { target = 0; for (int i = 0; i < n; i++) target += Rho[i]; target /= Math.Max(n, 1); }
         while (it < MaxIterations)
         {
@@ -325,6 +389,7 @@ public sealed class DfsphSolver
             err /= Math.Max(n, 1) * Rho0;
             if (err <= DensityTolerance && it >= MinIterations) break;
             ApplyKappa(_kappa, dt);
+            if (HasMoving) for (int i = 0; i < n; i++) _kSum[i] += _kappa[i];
             for (int i = 0; i < n; i++) Pressure[i] += _kappa[i] * Rho[i];
             it++;
         }
@@ -336,6 +401,7 @@ public sealed class DfsphSolver
         int n = N;
         int it = 0;
         double err = 0;
+        if (HasMoving) { if (_kSum.Length != n) _kSum = new double[n]; Array.Clear(_kSum); }
         while (it < MaxIterations)
         {
             Parallel.For(0, n, i =>
@@ -350,6 +416,7 @@ public sealed class DfsphSolver
             err = err * dt / (Math.Max(n, 1) * Rho0);
             if (err <= DivergenceTolerance && it >= MinIterations) break;
             ApplyKappa(_kappaV, dt);
+            if (HasMoving) for (int i = 0; i < n; i++) _kSum[i] += _kappaV[i];
             it++;
         }
         LastDivergenceIterations = it; LastDivergenceError = err;

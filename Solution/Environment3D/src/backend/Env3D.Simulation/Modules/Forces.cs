@@ -11,30 +11,46 @@ public sealed class ForceAccumulator
 {
     private Dictionary<EntityId, Vec3d> _current = [];
     private Dictionary<EntityId, Vec3d> _next = [];
+    // トルク (重心の周り、世界座標。S09-T03: 流体が剛体に及ぼす)
+    private Dictionary<EntityId, Vec3d> _currentTorque = [];
+    private Dictionary<EntityId, Vec3d> _nextTorque = [];
 
     public Vec3d Current(EntityId id) => _current.TryGetValue(id, out var f) ? f : Vec3d.Zero;
+    public Vec3d CurrentTorque(EntityId id) => _currentTorque.TryGetValue(id, out var t) ? t : Vec3d.Zero;
+    public bool HasCurrent => _current.Count > 0 || _currentTorque.Count > 0;
 
     public void AddNext(EntityId id, Vec3d force)
     {
         _next[id] = _next.TryGetValue(id, out var f) ? f + force : force;
     }
 
+    public void AddNextTorque(EntityId id, Vec3d torque)
+    {
+        _nextTorque[id] = _nextTorque.TryGetValue(id, out var t) ? t + torque : torque;
+    }
+
     public void Swap()
     {
         (_current, _next) = (_next, _current);
         _next.Clear();
+        (_currentTorque, _nextTorque) = (_nextTorque, _currentTorque);
+        _nextTorque.Clear();
     }
 
-    public void Clear() { _current.Clear(); _next.Clear(); }
+    public void Clear() { _current.Clear(); _next.Clear(); _currentTorque.Clear(); _nextTorque.Clear(); }
 
     /// <summary>スナップショット用: 今ステップの面 (EntityId 順)。</summary>
     public IEnumerable<(EntityId Id, Vec3d Force)> ExportCurrent() => _current.OrderBy(p => p.Key).Select(p => (p.Key, p.Value));
+    public IEnumerable<(EntityId Id, Vec3d Torque)> ExportCurrentTorque() => _currentTorque.OrderBy(p => p.Key).Select(p => (p.Key, p.Value));
 
-    public void ImportCurrent(IEnumerable<(EntityId Id, Vec3d Force)> items)
+    public void ImportCurrent(IEnumerable<(EntityId Id, Vec3d Force)> items, IEnumerable<(EntityId Id, Vec3d Torque)>? torques = null)
     {
         _current.Clear();
         _next.Clear();
+        _currentTorque.Clear();
+        _nextTorque.Clear();
         foreach (var (id, f) in items) _current[id] = f;
+        if (torques is not null) foreach (var (id, t) in torques) _currentTorque[id] = t;
     }
 }
 

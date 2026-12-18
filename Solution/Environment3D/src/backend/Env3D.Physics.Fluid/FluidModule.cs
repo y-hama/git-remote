@@ -20,25 +20,115 @@ public sealed class FluidModule : IPhysicsModule
         new("fluid.weakCompressibility", "液体の圧縮 (DFSPH)", "非圧縮の液体を、密度の誤差が許容値以下になるまでの反復で近似する",
             "平均の密度誤差 ≤ 0.1%、発散の誤差 ≤ 0.1%",
             null, s => s is FluidState { Solver: not null }),
-        new("fluid.noMovingSolids", "動く物体と流体の連成なし", "流体は固定物 (平面・固定した箱・球) だけを避ける。動く物体とは力をやり取りしない (S09-T03 で連成する)",
-            "流体のあるシーンに動く物体がない",
+        new("fluid.noMovingSolids", "流体と連成しない動く物体", "液体は剛体の箱・球と力をやり取りする (S09-T03)。それ以外の動く物体 (変形体・ほかの形の剛体) とはやり取りせず、気体は動く物体とやり取りしない",
+            "液体のあるシーンの動く物体が剛体の箱・球だけ",
             s => s is FluidState { MovingBodies: > 0 } f ? ValidityResult.Out($"動く物体 {f.MovingBodies} 個は流体と力をやり取りしません") : ValidityResult.Ok,
             s => s is FluidState { Solver: not null }),
+        new("fluid.explicitCoupling", "流体と剛体の陽的な連成 (1 ステップ遅れ)",
+            "流体が剛体に及ぼす力とトルクを次のステップの間一定の外力として使う。剛体の位置・速度はステップの初めの写しを外挿して境界粒子を動かす。全体の刻みは流体の CFL の刻みにする",
+            "1 ステップでの剛体の速さの変化が小さい (付加質量が物体の質量に比べて大きすぎない)",
+            null, s => s is FluidState { CoupledBodies: > 0 }),
     ];
     public IRenderContributor? Render => null;
     public IReadOnlyList<ICommandHandler> CommandHandlers => [];
     public IModuleState Compile(SceneDocument scene, ModuleContext ctx)
     {
         var st = FluidState.Build(scene);
-        st.MovingBodies = scene.Entities.Count(e => e.Components.ContainsKey("Body"));   // 物体モジュールの Body (S13-T07、近似の表示用)
+        // 物体モジュールの Body のうち液体と連成しないもの (S13-T07、近似の表示用。S09-T03 で剛体の箱・球は連成する)
+        st.MovingBodies = scene.Entities.Count(e => e.Components.ContainsKey("Body")) - st.CoupledBodies;
         return st;
     }
     public IModuleStepper CreateStepper(ModuleContext ctx) => new FluidStepper(ctx.Scene.Settings.Gravity);
     public IReadOnlyList<IInvariant> Invariants(IModuleState s) => [];
 }
 
-public sealed class FluidState : IModuleState, IParticleState, IIntegratingState, IQuantityState, IParticleQuantityState, ISurfaceState
+public sealed class FluidState : IModuleState, IParticleState, IIntegratingState, IQuantityState, IParticleQuantityState, ISurfaceState, IRigidCouplingSink, IEnergyAccount
 {
+    // ---- 剛体との連成 (S09-T03) ----
+    /// <summary>液体と連成する剛体 (箱・球)。Local は形状の局所座標 (拡大を含む) の境界粒子、Start は Solver.BX の中の位置。</summary>
+    public sealed record CoupledBody(EntityId Id, string Kind, Vec3d Half, Vec3d[] Local, int Start);
+    public CoupledBody[] Coupled = [];
+    public int CoupledBodies => Solver is null ? 0 : Coupled.Length;
+    /// <summary>剛体が液体にした仕事の累計 (J)。全体の収支では内部のやり取り。</summary>
+    public double CouplingWork;
+    /// <summary>液体の散逸の累計 (J、つめ車式: 初めの力学的エネルギー − (今 − 連成の仕事) の最大)。</summary>
+    public double Dissipated;
+    public double InitialEnergy;
+    public Vec3d Gravity;
+    /// <summary>液体の力学的エネルギー (運動 + 一様重力の位置エネルギー)。</summary>
+    public double MechanicalEnergy()
+    {
+        if (Solver is not { } s) return 0;
+        double e = 0;
+        for (int i = 0; i < s.Count; i++) e += s.Mass * (0.5 * s.V[i].LengthSquared - Vec3d.Dot(Gravity, s.X[i]));
+        return e;
+    }
+    bool IEnergyAccount.HasEnergy => CoupledBodies > 0;
+    double IEnergyAccount.Energy => MechanicalEnergy() + Dissipated;
+    double IEnergyAccount.ExternalInput => 0;
+
+    // ステップ中の連成の作業領域
+    internal RigidSnapshot? Snapshot;
+    internal int[] SnapIndex = [];
+    internal Vec3d[] ImpulseSum = [], AngularImpulseSum = [];
+    internal double BoundaryTime;
+    /// <summary>動く物体の形 (液体の粒子を中へ入れない。物体の速度との相対の法線速度を消す)。</summary>
+    public SolidShape[] MovingSolids = [];
+
+    /// <summary>剛体 k の、時刻 t の重心と形状の向き (写しがなければ初めの配置)。</summary>
+    internal (Vec3d X, Quatd Q, Vec3d Com, Vec3d V, Vec3d W) BodyAt(int k, double t, Transform initial)
+    {
+        if (Snapshot is { } sn && SnapIndex[k] >= 0)
+        {
+            int i = SnapIndex[k];
+            var (x, q) = sn.PoseAt(i, t);
+            return (x, q, sn.Com[i], sn.V[i], sn.W[i]);
+        }
+        return (initial.Position, initial.Rotation, Vec3d.Zero, Vec3d.Zero, Vec3d.Zero);
+    }
+    internal Transform[] InitialPose = [];
+
+    /// <summary>動く境界粒子を時刻 t の位置・速度にする (S09-T03)。</summary>
+    internal void PlaceBoundary(double t)
+    {
+        if (Solver is not { } s || Coupled.Length == 0) return;
+        if (MovingSolids.Length != Coupled.Length) MovingSolids = new SolidShape[Coupled.Length];
+        for (int k = 0; k < Coupled.Length; k++)
+        {
+            var c = Coupled[k];
+            var (x, q, com, v, w) = BodyAt(k, t, InitialPose[k]);
+            for (int j = 0; j < c.Local.Length; j++)
+            {
+                var r = q.Rotate(c.Local[j] - com);
+                s.BX[c.Start + j] = x + r;
+                s.BV[c.Start + j] = v + Vec3d.Cross(w, r);
+            }
+            MovingSolids[k] = new SolidShape(c.Kind, x - q.Rotate(com), q, c.Half, v, w, x);
+        }
+        BoundaryTime = t;
+    }
+
+    /// <summary>境界粒子の力積を剛体ごとの力積・角力積 (重心の周り) に足し、液体が受けた仕事 (−J·v_b) を数える。</summary>
+    internal void AddImpulses(Vec3d[] imp)
+    {
+        if (Solver is not { } s) return;
+        for (int k = 0; k < Coupled.Length; k++)
+        {
+            var c = Coupled[k];
+            var (x, _, _, _, _) = BodyAt(k, BoundaryTime, InitialPose[k]);
+            var j = Vec3d.Zero; var l = Vec3d.Zero;
+            int off = c.Start - s.MovingStart;
+            for (int p = 0; p < c.Local.Length; p++)
+            {
+                var jb = imp[off + p];
+                j += jb;
+                l += Vec3d.Cross(s.BX[c.Start + p] - x, jb);
+                CouplingWork -= Vec3d.Dot(jb, s.BV[c.Start + p]);
+            }
+            ImpulseSum[k] += j; AngularImpulseSum[k] += l;
+        }
+    }
+
     /// <summary>Surface: 表面のメッシュで描く液体 (S09-T06)。</summary>
     public sealed record Volume(EntityId Entity, int Start, int Count, bool Surface = false);
     public ModuleId Module => FluidModule.ModuleIdValue;
@@ -55,7 +145,8 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
     /// <summary>固定物の形 (粒子を中へ入れない)。</summary>
     public SolidShape[] Solids = [];
 
-    public readonly record struct SolidShape(string Kind, Vec3d Center, Quatd Rotation, Vec3d Half);
+    /// <summary>Center は形状の中心 (エンティティの原点)。動く物体は速度 V・角速度 W と重心 Com (相対の速度に使う)。</summary>
+    public readonly record struct SolidShape(string Kind, Vec3d Center, Quatd Rotation, Vec3d Half, Vec3d V = default, Vec3d W = default, Vec3d Com = default);
 
     private static SolidShape[] SolidsOf(SceneDocument scene)
     {
@@ -77,14 +168,57 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
     }
 
     /// <summary>固体の中の粒子を一番近い表面へ戻し、内向きの速度を消す。</summary>
-    public void KeepOutOfSolids(Vec3d[] x, Vec3d[] v) => PushOut(x, v, false);
+    public void KeepOutOfSolids(Vec3d[] x, Vec3d[] v) { PushOut(x, v, false, Solids); PushOutOfMoving(x, v); }
+
+    /// <summary>
+    /// 動く物体 (S09-T03) の中に入った液体の粒子を表面へ戻し、物体の面との相対の内向きの速度を消す。消した運動量 m Δv の反作用を
+    /// 物体の力積に足す (運動量を保つ。失った相対の運動エネルギーは散逸)。粒子が入るのは速い衝突の最初の数ステップだけ。
+    /// </summary>
+    private void PushOutOfMoving(Vec3d[] x, Vec3d[] v)
+    {
+        if (MovingSolids.Length == 0 || Solver is not { } sol) return;
+        bool record = ImpulseSum.Length == MovingSolids.Length;
+        for (int i = 0; i < x.Length; i++)
+            for (int k = 0; k < MovingSolids.Length; k++)
+            {
+                var s = MovingSolids[k];
+                var r = s.Rotation.Conjugate.Rotate(x[i] - s.Center);
+                Vec3d n; double depth;
+                if (s.Kind == "sphere")
+                {
+                    double l = r.Length;
+                    if (l >= s.Half.X || l == 0) continue;
+                    depth = s.Half.X - l; n = r / l;
+                }
+                else
+                {
+                    double dx = s.Half.X - Math.Abs(r.X), dy = s.Half.Y - Math.Abs(r.Y), dz = s.Half.Z - Math.Abs(r.Z);
+                    if (dx <= 0 || dy <= 0 || dz <= 0) continue;
+                    if (dx <= dy && dx <= dz) { depth = dx; n = new Vec3d(Math.Sign(r.X), 0, 0); }
+                    else if (dy <= dz) { depth = dy; n = new Vec3d(0, Math.Sign(r.Y), 0); }
+                    else { depth = dz; n = new Vec3d(0, 0, Math.Sign(r.Z)); }
+                }
+                var nw = s.Rotation.Rotate(n);
+                x[i] += depth * nw;
+                var vs = s.V + Vec3d.Cross(s.W, x[i] - s.Com);
+                double vn = Vec3d.Dot(v[i] - vs, nw);
+                if (vn >= 0) continue;
+                v[i] -= vn * nw;
+                if (!record) continue;
+                var j = (sol.Mass * vn) * nw;   // 物体が受ける力積 (粒子の運動量の変化の反作用)
+                ImpulseSum[k] += j;
+                AngularImpulseSum[k] += Vec3d.Cross(x[i] - s.Com, j);
+                CouplingWork -= Vec3d.Dot(j, vs);
+            }
+    }
 
     /// <summary>気体用: 固体の中の粒子を表面へ戻し、内向きの速度を鏡のように反射する (運動エネルギーを保つ)。</summary>
-    public void ReflectOffSolids(Vec3d[] x, Vec3d[] v) => PushOut(x, v, true);
+    public void ReflectOffSolids(Vec3d[] x, Vec3d[] v) => PushOut(x, v, true, Solids);
 
-    private void PushOut(Vec3d[] x, Vec3d[] v, bool reflect)
+    private static void PushOut(Vec3d[] x, Vec3d[] v, bool reflect, SolidShape[] solids)
     {
-        if (Solids.Length == 0) return;
+        if (solids.Length == 0) return;
+        var Solids = solids;
         Parallel.For(0, x.Length, i =>
         {
             foreach (var s in Solids)
@@ -110,7 +244,8 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
                 }
                 var nw = s.Rotation.Rotate(n);
                 x[i] += depth * nw;
-                double vn = Vec3d.Dot(v[i], nw);
+                var vs = s.V + Vec3d.Cross(s.W, x[i] - s.Com);   // 面の速度 (固定物は 0)
+                double vn = Vec3d.Dot(v[i] - vs, nw);
                 if (vn < 0) v[i] -= (reflect ? 2 : 1) * vn * nw;
             }
         });
@@ -244,10 +379,41 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
         BuildGas(scene, st);
         if (spacing is not { } d || xs.Count == 0) return st;
         var bx = Boundary(scene, d, xs);
-        st.Solver = DfsphSolver.Create([.. xs], d, rho!.Value, nu!.Value, scene.Settings.Gravity, bx);
+        // 液体と連成する剛体 (S09-T03): Body を持ち固定していない箱・球の表面から内側へ 2 層の境界粒子 (形状の局所座標)
+        var coupled = new List<CoupledBody>(); var poses = new List<Transform>();
+        int mstart = bx.Length;
+        foreach (var e in scene.Entities)
+        {
+            if (!e.Components.TryGetValue("Body", out var body)) continue;
+            // 剛体だけ (変形体は表面の頂点の力が要るので S09-T03 の範囲外)
+            if (body.ValueKind == System.Text.Json.JsonValueKind.Object && body.TryGetProperty("kind", out var kind) && kind.GetString() != "rigid") continue;
+            if (e.GetComponent<ShapeComponent>(CommonComponents.Shape) is not { Kind: "box" or "sphere" } shape) continue;
+            if (e.GetComponent<PhysicalMaterialComponent>(CommonComponents.PhysicalMaterial) is { Fixed: true }) continue;
+            var w = SceneGraph.WorldTransform(scene, e);
+            var local = FillShape(shape, new Transform(Vec3d.Zero, Quatd.Identity, w.Scale), d, (p, half) => shape.Kind == "sphere"
+                ? half.X - p.Length < 2 * d
+                : Math.Min(Math.Min(half.X - Math.Abs(p.X), half.Y - Math.Abs(p.Y)), half.Z - Math.Abs(p.Z)) < 2 * d).ToArray();
+            var halfW = shape.Kind == "box"
+                ? new Vec3d(shape.HalfExtents.X * Math.Abs(w.Scale.X), shape.HalfExtents.Y * Math.Abs(w.Scale.Y), shape.HalfExtents.Z * Math.Abs(w.Scale.Z))
+                : new Vec3d(1, 1, 1) * shape.Radius * Math.Abs(w.Scale.X);
+            coupled.Add(new CoupledBody(e.Id, shape.Kind, halfW, local, mstart));
+            poses.Add(new Transform(w.Position, w.Rotation, new Vec3d(1, 1, 1)));
+            mstart += local.Length;
+        }
+        var all = bx.Concat(coupled.SelectMany((c, k) => c.Local.Select(p => poses[k].Position + poses[k].Rotation.Rotate(p)))).ToArray();
+        st.Solver = DfsphSolver.Create([.. xs], d, rho!.Value, nu!.Value, scene.Settings.Gravity, all);
         st.Solids = SolidsOf(scene);
         st.Solver.Constrain = st.KeepOutOfSolids;
         for (int i = 0; i < vel.Count; i++) st.Solver.V[i] = vel[i];
+        st.Coupled = [.. coupled]; st.InitialPose = [.. poses];
+        st.Gravity = scene.Settings.Gravity;
+        if (coupled.Count > 0)
+        {
+            st.Solver.MovingStart = bx.Length;
+            st.PlaceBoundary(0);
+            st.Solver.UpdateNeighbors();
+        }
+        st.InitialEnergy = st.MechanicalEnergy();
         return st;
     }
 
@@ -328,6 +494,7 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
     public void CopyTo(IModuleState destination)
     {
         var d = (FluidState)destination;
+        d.Coupled = Coupled; d.InitialPose = InitialPose; d.CouplingWork = CouplingWork; d.Dissipated = Dissipated; d.InitialEnergy = InitialEnergy; d.Gravity = Gravity;
         d.Volumes = Volumes; d.Time = Time; d.MovingBodies = MovingBodies; d.GasVolumes = GasVolumes; d.GasSpacing = GasSpacing; d.Solids = Solids; d.SurfaceOptions = SurfaceOptions;
         if (Gas is null) d.Gas = null;
         else
@@ -341,6 +508,7 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
         d.Solver ??= new DfsphSolver();
         d.Solver.X = (Vec3d[])Solver.X.Clone(); d.Solver.V = (Vec3d[])Solver.V.Clone();
         d.Solver.Pressure = (double[])Solver.Pressure.Clone(); d.Solver.Spacing = Solver.Spacing;
+        if (Coupled.Length > 0) { d.Solver.BX = (Vec3d[])Solver.BX.Clone(); d.Solver.BV = (Vec3d[])Solver.BV.Clone(); d.MovingSolids = (SolidShape[])MovingSolids.Clone(); }
     }
 
     public IModuleState CreateEmptyLike() => new FluidState();
@@ -362,6 +530,19 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
         }
         w.Write("fluid", a);
         w.Write("fluid.time", [Time]);
+        if (Coupled.Length > 0)
+        {
+            // 連成 (S09-T03): 動く境界粒子の位置・速度と、連成の仕事・散逸
+            int m0 = s.MovingStart, nb = s.BX.Length - m0;
+            var b = new double[6 * nb + 3];
+            for (int i = 0; i < nb; i++)
+            {
+                var x = s.BX[m0 + i]; var v = s.BV[m0 + i];
+                b[6 * i] = x.X; b[6 * i + 1] = x.Y; b[6 * i + 2] = x.Z; b[6 * i + 3] = v.X; b[6 * i + 4] = v.Y; b[6 * i + 5] = v.Z;
+            }
+            b[6 * nb] = CouplingWork; b[6 * nb + 1] = Dissipated; b[6 * nb + 2] = InitialEnergy;
+            w.Write("fluid.coupling", b);
+        }
     }
 
     public void ReadSnapshot(ISnapshotReader r)
@@ -380,6 +561,19 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
             s.V[i] = new Vec3d(a[6 * i + 3], a[6 * i + 4], a[6 * i + 5]);
         }
         Time = r.ReadDoubles("fluid.time")[0];
+        if (Coupled.Length > 0)
+        {
+            var b = r.ReadDoubles("fluid.coupling");
+            int m0 = s.MovingStart, nb = s.BX.Length - m0;
+            if (b.Length != 6 * nb + 3) throw new InvalidDataException("液体と連成する物体の境界粒子の数がシーンと合いません");
+            for (int i = 0; i < nb; i++)
+            {
+                s.BX[m0 + i] = new Vec3d(b[6 * i], b[6 * i + 1], b[6 * i + 2]);
+                s.BV[m0 + i] = new Vec3d(b[6 * i + 3], b[6 * i + 4], b[6 * i + 5]);
+            }
+            CouplingWork = b[6 * nb]; Dissipated = b[6 * nb + 1]; InitialEnergy = b[6 * nb + 2];
+            // 物体の形 (粒子を押し出す) は境界粒子の位置からではなく次のステップの初めの写しで作り直す。それまでは初めの配置
+        }
         s.UpdateNeighbors();
     }
 
@@ -399,8 +593,45 @@ internal sealed class FluidStepper(Vec3d gravity) : IModuleStepper
         var f = (FluidState)s;
         if (f.Solver is null && f.Gas is null) return;
         var g = ctx.Environment?.Gravity ?? gravity;
-        if (f.Solver is { } sol) { sol.Gravity = g; sol.Step(ctx.Dt); }
+        if (f.Solver is { } sol)
+        {
+            sol.Gravity = g; f.Gravity = g;
+            if (f.Coupled.Length > 0) StepCoupled(f, sol, ctx);
+            else sol.Step(ctx.Dt);
+        }
         if (f.Gas is { } gas) { gas.Gravity = g; gas.Step(ctx.Dt); }
         f.Time += ctx.Dt;
+    }
+
+    /// <summary>
+    /// 剛体と連成する液体の 1 ステップ (S09-T03)。物体モジュールがステップの初めに写した剛体の位置・速度を外挿して境界粒子を動かし、
+    /// 境界粒子が受けた力積の和を刻みで割った力とトルク (重心の周り) を次のステップの外力として渡す (受け渡し型、1 ステップ遅れ)。
+    /// 全体の刻みは液体の CFL の刻み (MaxStableDt) なので、液体はこの刻みで 1 回進める。
+    /// </summary>
+    private static void StepCoupled(FluidState f, DfsphSolver sol, StepContext ctx)
+    {
+        int nc = f.Coupled.Length;
+        f.Snapshot = null;
+        foreach (var m in ctx.State.Modules.Values)
+            if (m is IRigidCouplingSource src) { f.Snapshot = src.RigidCoupling; break; }
+        if (f.SnapIndex.Length != nc) f.SnapIndex = new int[nc];
+        for (int k = 0; k < nc; k++) f.SnapIndex[k] = f.Snapshot?.IndexOf(f.Coupled[k].Id) ?? -1;
+        if (f.ImpulseSum.Length != nc) { f.ImpulseSum = new Vec3d[nc]; f.AngularImpulseSum = new Vec3d[nc]; }
+        Array.Clear(f.ImpulseSum); Array.Clear(f.AngularImpulseSum);
+        // ステップの初めの物体の位置・速度 (前のステップの終わりの外挿との差は O(dt²) なので近傍は作り直さない)
+        f.PlaceBoundary(ctx.Time);
+        double t0 = ctx.Time;
+        sol.MoveBoundary = h => f.PlaceBoundary(t0 + h);
+        sol.BoundaryImpulses = f.AddImpulses;
+        try { sol.Step(ctx.Dt); }
+        finally { sol.MoveBoundary = null; sol.BoundaryImpulses = null; }
+        for (int k = 0; k < nc; k++)
+        {
+            if (f.SnapIndex[k] < 0) continue;   // 物体モジュールが動かしていない (固定・未登録) なら力を渡さない
+            ctx.Accumulated.AddNext(f.Coupled[k].Id, f.ImpulseSum[k] / ctx.Dt);
+            ctx.Accumulated.AddNextTorque(f.Coupled[k].Id, f.AngularImpulseSum[k] / ctx.Dt);
+        }
+        // 散逸 (つめ車式): 初めの力学的エネルギー + 剛体がした仕事 − 今の力学的エネルギー の最大
+        f.Dissipated = Math.Max(f.Dissipated, f.InitialEnergy + f.CouplingWork - f.MechanicalEnergy());
     }
 }

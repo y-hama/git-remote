@@ -53,7 +53,7 @@ public sealed class EnvironmentModule : IPhysicsModule
     /// <summary>
     /// system.energyBalance (S13-T08): 全体のエネルギーの収支。Σ (各モジュールの力学的エネルギー − 系の外から受けた仕事) + モジュールをまたぐ
     /// 電荷どうしの静電エネルギー が一定。連成でやり取りした仕事は、片方の増えた分ともう片方の減った分 (と静電エネルギーの変化) が打ち消す。
-    /// 連成がある間 (エネルギーを持つモジュールが 2 つ以上、電荷を持つモジュールが 2 つ以上) だけ対象にする。
+    /// 連成がある間 (エネルギーを持つモジュールが 2 つ以上、電荷を持つモジュールが 2 つ以上か、流体が剛体と連成する) だけ対象にする。
     /// </summary>
     internal sealed class SystemEnergyBalance : IInvariant
     {
@@ -65,12 +65,14 @@ public sealed class EnvironmentModule : IPhysicsModule
         {
             if (s is not State { World: { } w }) return false;
             int accounts = 0, charges = 0;
+            bool rigidFluid = false;
             foreach (var m in w.Modules.Values)
             {
                 if (m is IEnergyAccount { HasEnergy: true }) accounts++;
                 if (m is IChargeSource { HasCharges: true }) charges++;
+                if (m is IRigidCouplingSink { CoupledBodies: > 0 }) rigidFluid = true;   // 流体と剛体の連成 (S09-T03)
             }
-            return accounts >= 2 && charges >= 2;
+            return accounts >= 2 && (charges >= 2 || rigidFluid);
         }
 
         public double Evaluate(IModuleState s)

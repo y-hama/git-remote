@@ -64,8 +64,11 @@ public sealed record StaticCollider(EntityId Entity, ShapeComponent Shape, Vec3d
 /// 物体の状態 (SoA)。剛体の Position は重心 (世界)、Rotation は主軸系の向き (世界)。
 /// エンティティの原点の姿勢は Rotation·Frame⁻¹ と Position − (その回転)·Com で戻す。
 /// </summary>
-public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, IIntegratingState, ISurfaceState, IQuantityState, IParticleState, IChargeSource, IParticleQuantityState, IEnergyAccount
+public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, IIntegratingState, ISurfaceState, IQuantityState, IParticleState, IChargeSource, IParticleQuantityState, IEnergyAccount, IRigidCouplingSource
 {
+    /// <summary>ステップの初めの剛体の写し (S09-T03: 流体との連成。毎ステップ作り直すのでスナップショットには含めない)。</summary>
+    public RigidSnapshot RigidCoupling { get; } = new();
+
     public void ReadParticleQuantity(string key, Action<EntityId, double[]> perParticle)
     {
         if (key != "speed") return;
@@ -532,6 +535,14 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
     {
         var b = (BodiesState)s;
         b.Coupling.Begin(ctx.Time);
+        // 流体と連成する剛体の写し (S09-T03): 動く剛体の重心・形状の向き・速度・角速度
+        b.RigidCoupling.Begin(ctx.Time);
+        for (int i = 0; i < b.Count; i++)
+        {
+            if (!(b.InvMass[i] > 0)) continue;
+            var (_, q) = b.Pose(i);
+            b.RigidCoupling.Add(b.Ids[i], b.Position[i], q, b.Com[i], b.Velocity[i], b.AngularVelocity[i]);
+        }
         if (!b.HasCharges) return;
         for (int i = 0; i < b.Count; i++) if (b.Charge[i] != 0) b.Coupling.Add(b.Position[i], b.Velocity[i], b.Charge[i]);
     }
@@ -713,13 +724,13 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
         {
             var aS = new Vec3d[b.Soft.NodeCount];
             Gravitation.Accelerations(b, _gR, aS, _gC);
-            for (int i = 0; i < b.Count; i++) _gR[i] += Gravity;
+            for (int i = 0; i < b.Count; i++) _gR[i] += Gravity + _aCouple[i];
             for (int i = 0; i < cl.Count; i++) _gC[i] += Gravity;
             if (_field is not null || _others.Count > 0 || _rigidCoulomb) AddLorentz(b, _field, _time + dt, work: 2);
         }
         else if (_field is not null || _others.Count > 0 || _rigidCoulomb)
         {
-            for (int i = 0; i < b.Count; i++) _gR[i] = Gravity;
+            for (int i = 0; i < b.Count; i++) _gR[i] = Gravity + _aCouple[i];
             AddLorentz(b, _field, _time + dt, work: 2);
         }
         for (int i = 0; i < cl.Count; i++) cl.V[i] += (0.5 * dt) * _gC[i];
@@ -735,6 +746,39 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
             RigidRotation.Free(ref q, ref pi, inertia, dt);
             b.Rotation[i] = q;
             b.AngularVelocity[i] = q.Rotate(RigidRotation.AngularVelocityBody(pi, inertia));
+        }
+    }
+
+    private Vec3d[] _aCouple = [], _fCouple = [], _tCouple = [], _xCouple0 = [], _wCouple0 = [];
+
+    /// <summary>流体が前のステップで書いた力とトルク (ForceAccumulator の今の面) を読む。重心の加速度を _aCouple に。あれば true。</summary>
+    private bool CouplingForces(BodiesState b, StepContext ctx)
+    {
+        int n = b.Count;
+        if (_aCouple.Length != n) { _aCouple = new Vec3d[n]; _fCouple = new Vec3d[n]; _tCouple = new Vec3d[n]; _xCouple0 = new Vec3d[n]; _wCouple0 = new Vec3d[n]; }
+        Array.Clear(_aCouple);
+        if (!ctx.Accumulated.HasCurrent) { Array.Clear(_fCouple); Array.Clear(_tCouple); return false; }
+        bool any = false;
+        for (int i = 0; i < n; i++)
+        {
+            _fCouple[i] = b.InvMass[i] > 0 ? ctx.Accumulated.Current(b.Ids[i]) : Vec3d.Zero;
+            _tCouple[i] = b.InvMass[i] > 0 ? ctx.Accumulated.CurrentTorque(b.Ids[i]) : Vec3d.Zero;
+            _aCouple[i] = b.InvMass[i] * _fCouple[i];
+            _xCouple0[i] = b.Position[i]; _wCouple0[i] = b.AngularVelocity[i];
+            any |= _fCouple[i] != Vec3d.Zero || _tCouple[i] != Vec3d.Zero;
+        }
+        return any;
+    }
+
+    /// <summary>流体のトルクの角力積を h だけ与える (ω += h I⁻¹ τ、I は今の向きの世界座標の慣性テンソル)。ステップの初めと終わりに半分ずつ。</summary>
+    private void ApplyCouplingTorque(BodiesState b, double h)
+    {
+        for (int i = 0; i < b.Count; i++)
+        {
+            if (_tCouple[i] == Vec3d.Zero) continue;
+            var q = b.Rotation[i]; var inv = b.InvInertia[i];
+            var tl = q.Conjugate.Rotate(_tCouple[i]);
+            b.AngularVelocity[i] += h * q.Rotate(new Vec3d(inv.X * tl.X, inv.Y * tl.Y, inv.Z * tl.Z));
         }
     }
 
@@ -762,6 +806,10 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
         for (int i = 0; i < n; i++) _gR[i] += Gravity;
         for (int i = 0; i < sn; i++) _gS[i] += Gravity;
         for (int i = 0; i < cn; i++) _gC[i] += Gravity;
+        // 流体からの力とトルク (S09-T03、受け渡し型: 前のステップで流体が書いた値をこのステップの間一定に使う。1 ステップ遅れ)
+        bool coupled = CouplingForces(b, ctx);
+        for (int i = 0; i < n; i++) _gR[i] += _aCouple[i];
+        if (coupled) ApplyCouplingTorque(b, 0.5 * ctx.Dt);
         // 外部の電磁場 (電荷を持つ剛体だけ。07 §2)
         _time = ctx.Time;
         _field = FieldSource(b, ctx);
@@ -830,6 +878,16 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
         for (int i = 0; i < n; i++) if (!free[i]) b.Velocity[i] += (0.5 * h) * _gR[i];
         for (int i = 0; i < sn; i++) if (soft.InvMass[i] > 0) soft.V[i] += (0.5 * h) * _gS[i];
         StepConservative(b, free, ctx.Dt);
+        if (coupled)
+        {
+            ApplyCouplingTorque(b, 0.5 * ctx.Dt);
+            // 流体の力とトルクがした仕事 (連成の仕事。力 × 変位 + トルク × 回転角 (初めと終わりの角速度の平均))
+            for (int i = 0; i < n; i++)
+            {
+                if (_fCouple[i] == Vec3d.Zero && _tCouple[i] == Vec3d.Zero) continue;
+                b.CouplingWork += Vec3d.Dot(_fCouple[i], b.Position[i] - _xCouple0[i]) + Vec3d.Dot(_tCouple[i], 0.5 * ctx.Dt * (_wCouple0[i] + b.AngularVelocity[i]));
+            }
+        }
         // 熱浴と容器 (08 §3): 粒子群に摩擦と揺らぎ、壁での跳ね返り。与えたエネルギーは外からの仕事
         bool thermal = false;
         if (cn > 0 && ctx.State.Modules.Values.OfType<IThermalEnvironment>().FirstOrDefault() is { } env && (env.HasBath || env.HasWalls))
@@ -859,7 +917,7 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
                 if (_others.Count > 0) b.CouplingWork += Vec3d.Dot(free[i] ? 0.5 * (_fC[i] + _fC1[i]) : _fC[i], dx);   // ほかのモジュールの電荷がした仕事 (S13-T08)
             }
         // 保存系だけの間 (すべての剛体・粒子群が経路 B) か。外部の電磁場が働く間は外力があるので対象外
-        bool allB = !fieldActs && !thermal && b.Soft.NodeCount == 0 && b.Drag is null && (b.Count > 0 || cn > 0) && b.Conservative.All(c => c);
+        bool allB = !fieldActs && !thermal && !coupled && b.Soft.NodeCount == 0 && b.Drag is null && (b.Count > 0 || cn > 0) && b.Conservative.All(c => c);
         // エネルギーの収支 (05 §5): 引っ張り中の増減は外からの仕事、それ以外の減少は散逸。
         // 保存系だけが続く間は散逸がないので求めない (多体では位置エネルギーが重いため)
         bool needEnergy = dragged || b.Drag is not null || !allB || !b.ConservedActive;
@@ -875,7 +933,7 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
         }
         // 運動量: 引っ張りが終わったら、その時点を新しい基準にする
         b.Elapsed += ctx.Dt;
-        if (dragged || fieldActs || thermal) b.MomentumReset = true;
+        if (dragged || fieldActs || thermal || coupled) b.MomentumReset = true;
         else if (b.MomentumReset) { b.MomentumReset = false; b.MomentumRef = BodiesMonitoring.Momentum(b); BodiesMonitoring.ResetReferences(b); }
         b.ConservedActive = allB;
     }
