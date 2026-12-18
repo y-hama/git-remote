@@ -39,14 +39,69 @@ public sealed class FluidModule : IPhysicsModule
         return st;
     }
     public IModuleStepper CreateStepper(ModuleContext ctx) => new FluidStepper(ctx.Scene.Settings.Gravity);
-    public IReadOnlyList<IInvariant> Invariants(IModuleState s) => [];
+    public IReadOnlyList<IInvariant> Invariants(IModuleState s) => s is FluidState { Solver: not null } f ? [new HeatBalanceInvariant(Math.Max(f.ThermalEnergy(), 1e-12))] : [];
+
+    /// <summary>液体の熱の収支 (S09-T05): Σ m c T + 固定物へ出た熱 + 剛体へ渡した熱 が一定。</summary>
+    internal sealed class HeatBalanceInvariant(double scale) : IInvariant
+    {
+        public string Key => "fluid.heatBalance";
+        public string DisplayName => "熱の収支 (液体)";
+        public InvariantKind Kind => InvariantKind.Balance;
+        public double Scale(IModuleState s) => scale;
+        public double Evaluate(IModuleState s) => s is FluidState f ? f.ThermalEnergy() + f.HeatOut + f.HeatSent : 0;
+    }
 }
 
 public sealed class FluidState : IModuleState, IParticleState, IIntegratingState, IQuantityState, IParticleQuantityState, ISurfaceState, IRigidCouplingSink, IEnergyAccount
 {
     // ---- 剛体との連成 (S09-T03) ----
     /// <summary>液体と連成する剛体 (箱・球)。Local は形状の局所座標 (拡大を含む) の境界粒子、Start は Solver.BX の中の位置。</summary>
-    public sealed record CoupledBody(EntityId Id, string Kind, Vec3d Half, Vec3d[] Local, int Start);
+    public sealed record CoupledBody(EntityId Id, string Kind, Vec3d Half, Vec3d[] Local, int Start, double Conductivity = 0, double InitialTemperature = 0);
+
+    // ---- 熱 (S09-T05) ----
+    /// <summary>液体の粒子の温度 (K)。比熱 (J/(kg·K)) と熱伝導率 (W/(m·K))。</summary>
+    public double[] Temperature = [];
+    public double SpecificHeat, Conductivity;
+    /// <summary>境界粒子の温度 (K) と熱伝導率 (0 は断熱: 平面)。固定物は初めの温度のままの熱の溜め、動く剛体はステップの初めの温度。</summary>
+    public double[] BoundaryT = [], BoundaryK = [];
+    /// <summary>固定物へ出た熱 (J、通算)。剛体へ渡した熱 (J、通算。受け渡し型で次のステップに剛体が受け取る)。</summary>
+    public double HeatOut, HeatSent;
+    private double[] _bHeat = [];
+    /// <summary>液体の熱エネルギー Σ m c T (J)。</summary>
+    public double ThermalEnergy()
+    {
+        if (Solver is not { } s) return 0;
+        double e = 0;
+        foreach (var t in Temperature) e += t;
+        return s.Mass * SpecificHeat * e;
+    }
+
+    /// <summary>熱伝導を dt だけ進め、剛体ごとに受け取った熱を返す (固定物へ出た熱は HeatOut へ)。</summary>
+    internal double[] ConductHeat(double dt)
+    {
+        var heat = new double[Coupled.Length];
+        if (Solver is not { } s || Temperature.Length == 0) return heat;
+        for (int k = 0; k < Coupled.Length; k++)
+        {
+            var c = Coupled[k];
+            double t = Snapshot is { } sn && SnapIndex.Length > k && SnapIndex[k] >= 0 ? sn.T[SnapIndex[k]] : c.InitialTemperature;
+            for (int j = 0; j < c.Local.Length; j++) BoundaryT[c.Start + j] = t;
+        }
+        if (_bHeat.Length != s.BX.Length) _bHeat = new double[s.BX.Length];
+        s.ConductHeat(Temperature, SpecificHeat, Conductivity, dt, BoundaryT, BoundaryK, _bHeat);
+        int m0 = Math.Min(s.MovingStart, s.BX.Length);
+        double outFixed = 0;
+        for (int b = 0; b < m0; b++) outFixed += _bHeat[b];
+        HeatOut += outFixed;
+        for (int k = 0; k < Coupled.Length; k++)
+        {
+            var c = Coupled[k];
+            double q = 0;
+            for (int j = 0; j < c.Local.Length; j++) q += _bHeat[c.Start + j];
+            heat[k] = q;
+        }
+        return heat;
+    }
     public CoupledBody[] Coupled = [];
     public int CoupledBodies => Solver is null ? 0 : Coupled.Length;
     /// <summary>剛体が液体にした仕事の累計 (J)。全体の収支では内部のやり取り。</summary>
@@ -254,7 +309,7 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
     public IReadOnlyList<EntityId> Entities => [.. Volumes.Select(v => v.Entity), .. GasVolumes.Select(v => v.Entity)];
     public IEnumerable<EntityId> IntegratedEntities => Volumes.Concat(GasVolumes).Select(v => v.Entity);
 
-    public static readonly IReadOnlyList<QuantityInfo> QuantityList = [new("speed", "速さ", "m/s"), new("fluid.pressure", "圧力", "Pa")];
+    public static readonly IReadOnlyList<QuantityInfo> QuantityList = [new("speed", "速さ", "m/s"), new("fluid.pressure", "圧力", "Pa"), new("temperature", "温度", "K")];
     public static readonly IReadOnlyList<QuantityInfo> GasQuantityList = [new("fluid.density", "密度", "kg/m³"), new("fluid.temperature", "温度", "K")];
     public IReadOnlyList<QuantityInfo> Quantities => Solver is null && Gas is null ? [] : Gas is null ? QuantityList : [.. QuantityList, .. GasQuantityList];
     /// <summary>気体の温度の換算に使う平均の分子量 (kg/mol、空気)。</summary>
@@ -262,11 +317,12 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
     public void ReadQuantity(string key, Action<EntityId, double> perBody, Action<EntityId, double[]> perSurfaceVertex) { }
     public void ReadParticleQuantity(string key, Action<EntityId, double[]> perParticle)
     {
-        if (Solver is { } s && key is "speed" or "fluid.pressure")
+        if (Solver is { } s && key is "speed" or "fluid.pressure" or "temperature")
             foreach (var v in Volumes)
             {
                 var a = new double[v.Count];
-                for (int k = 0; k < v.Count; k++) a[k] = key == "speed" ? s.V[v.Start + k].Length : s.Pressure[v.Start + k];
+                for (int k = 0; k < v.Count; k++)
+                    a[k] = key switch { "speed" => s.V[v.Start + k].Length, "fluid.pressure" => s.Pressure[v.Start + k], _ => Temperature[v.Start + k] };
                 perParticle(v.Entity, a);
             }
         if (Gas is { } g && key is "speed" or "fluid.pressure" or "fluid.density" or "fluid.temperature")
@@ -359,26 +415,29 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
     public static FluidState Build(SceneDocument scene)
     {
         var st = new FluidState();
-        var xs = new List<Vec3d>(); var vols = new List<Volume>(); var vel = new List<Vec3d>();
-        double? spacing = null, rho = null, nu = null;
+        var xs = new List<Vec3d>(); var vols = new List<Volume>(); var vel = new List<Vec3d>(); var temp = new List<double>();
+        double? spacing = null, rho = null, nu = null, cp = null, kt = null;
         foreach (var e in scene.Entities)
         {
             if (e.GetComponent<FluidVolumeComponent>(FluidVolumeComponent.Name) is not { } fv || fv.IsGas) continue;
             var shape = e.GetComponent<ShapeComponent>(CommonComponents.Shape) ?? throw new InvalidOperationException($"液体 \"{e.Name}\" に形状 (box・sphere) がありません");
             if (!(fv.Spacing > 0)) throw new InvalidOperationException($"液体 \"{e.Name}\" の粒子の間隔が正しくありません");
             var (r, n) = fv.Properties();
-            if (spacing is { } s0 && (Math.Abs(s0 - fv.Spacing) > 1e-12 * s0 || rho != r || nu != n))
+            var (c0, k0) = fv.ThermalProperties();
+            if (spacing is { } s0 && (Math.Abs(s0 - fv.Spacing) > 1e-12 * s0 || rho != r || nu != n || cp != c0 || kt != k0))
                 throw new InvalidOperationException($"液体 \"{e.Name}\": シーンの液体はすべて同じ種類・同じ粒子の間隔にしてください (S09-T02)");
-            spacing = fv.Spacing; rho = r; nu = n;
+            if (!(fv.Temperature >= 0) || !(c0 > 0) || !(k0 >= 0)) throw new InvalidOperationException($"液体 \"{e.Name}\" の温度・比熱・熱伝導率が正しくありません");
+            spacing = fv.Spacing; rho = r; nu = n; cp = c0; kt = k0;
             int start = xs.Count;
             xs.AddRange(FillShape(shape, SceneGraph.WorldTransform(scene, e), fv.Spacing));
-            for (int k = start; k < xs.Count; k++) vel.Add(fv.Velocity);
+            for (int k = start; k < xs.Count; k++) { vel.Add(fv.Velocity); temp.Add(fv.Temperature); }
             vols.Add(new Volume(e.Id, start, xs.Count - start, fv.ShowsSurface));
         }
         st.Volumes = [.. vols];
         BuildGas(scene, st);
         if (spacing is not { } d || xs.Count == 0) return st;
-        var bx = Boundary(scene, d, xs);
+        var bT = new List<double>(); var bK = new List<double>();
+        var bx = Boundary(scene, d, xs, bT, bK);
         // 液体と連成する剛体 (S09-T03): Body を持ち固定していない箱・球の表面から内側へ 2 層の境界粒子 (形状の局所座標)
         var coupled = new List<CoupledBody>(); var poses = new List<Transform>();
         int mstart = bx.Length;
@@ -396,7 +455,9 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
             var halfW = shape.Kind == "box"
                 ? new Vec3d(shape.HalfExtents.X * Math.Abs(w.Scale.X), shape.HalfExtents.Y * Math.Abs(w.Scale.Y), shape.HalfExtents.Z * Math.Abs(w.Scale.Z))
                 : new Vec3d(1, 1, 1) * shape.Radius * Math.Abs(w.Scale.X);
-            coupled.Add(new CoupledBody(e.Id, shape.Kind, halfW, local, mstart));
+            var pmB = e.GetComponent<PhysicalMaterialComponent>(CommonComponents.PhysicalMaterial) ?? new PhysicalMaterialComponent();
+            coupled.Add(new CoupledBody(e.Id, shape.Kind, halfW, local, mstart, pmB.ThermalConductivity, pmB.InitialTemperature));
+            for (int j = 0; j < local.Length; j++) { bT.Add(pmB.InitialTemperature); bK.Add(pmB.ThermalConductivity); }
             poses.Add(new Transform(w.Position, w.Rotation, new Vec3d(1, 1, 1)));
             mstart += local.Length;
         }
@@ -406,6 +467,10 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
         st.Solver.Constrain = st.KeepOutOfSolids;
         for (int i = 0; i < vel.Count; i++) st.Solver.V[i] = vel[i];
         st.Coupled = [.. coupled]; st.InitialPose = [.. poses];
+        st.Temperature = [.. temp]; st.SpecificHeat = cp!.Value; st.Conductivity = kt!.Value;
+        st.BoundaryT = [.. bT]; st.BoundaryK = [.. bK];
+        // 熱拡散の安定条件: 境界との K は流体どうしの 2 倍まで (4 k k_b / (k + k_b) ≤ 4k)
+        st.Solver.MaxDiffusivity = 2 * kt.Value / (rho.Value * cp.Value);
         st.Gravity = scene.Settings.Gravity;
         if (coupled.Count > 0)
         {
@@ -455,7 +520,7 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
     /// 固定物の境界粒子 (流体と同じ間隔で、表面から内側へ 2 層: 核関数の半径 2d に届く)。
     /// box・sphere は形状の内側の格子点のうち表面から 2d 以内。plane は液体の範囲 (核関数の半径の 4 倍だけ広げる) を覆う正方形の 2 層。
     /// </summary>
-    private static Vec3d[] Boundary(SceneDocument scene, double d, List<Vec3d> fluid)
+    private static Vec3d[] Boundary(SceneDocument scene, double d, List<Vec3d> fluid, List<double>? temperature = null, List<double>? conductivity = null)
     {
         var b = new List<Vec3d>();
         var min = fluid.Aggregate((a, c) => new Vec3d(Math.Min(a.X, c.X), Math.Min(a.Y, c.Y), Math.Min(a.Z, c.Z)));
@@ -481,12 +546,16 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
                     for (int i = -m; i <= m; i++)
                         for (int j = -m; j <= m; j++)
                             b.Add(w.Position + (a0 + i * d) * t1 + (b0 + j * d) * t2 - (layer + 0.5) * d * nrm);
+                // 平面は物性を持たないので断熱
+                while (temperature is not null && temperature.Count < b.Count) { temperature.Add(0); conductivity!.Add(0); }
                 continue;
             }
             if (shape.Kind is not ("box" or "sphere")) continue;
             b.AddRange(FillShape(shape, w, d, (p, half) => shape.Kind == "sphere"
                 ? half.X - p.Length < 2 * d
                 : Math.Min(Math.Min(half.X - Math.Abs(p.X), half.Y - Math.Abs(p.Y)), half.Z - Math.Abs(p.Z)) < 2 * d));
+            // 固定物は初めの温度のままの熱の溜め (S09-T05)
+            while (temperature is not null && temperature.Count < b.Count) { temperature.Add(pm!.InitialTemperature); conductivity!.Add(pm.ThermalConductivity); }
         }
         return [.. b];
     }
@@ -494,6 +563,8 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
     public void CopyTo(IModuleState destination)
     {
         var d = (FluidState)destination;
+        d.Temperature = (double[])Temperature.Clone(); d.SpecificHeat = SpecificHeat; d.Conductivity = Conductivity; d.BoundaryT = (double[])BoundaryT.Clone(); d.BoundaryK = BoundaryK;
+        d.HeatOut = HeatOut; d.HeatSent = HeatSent;
         d.Coupled = Coupled; d.InitialPose = InitialPose; d.CouplingWork = CouplingWork; d.Dissipated = Dissipated; d.InitialEnergy = InitialEnergy; d.Gravity = Gravity;
         d.Volumes = Volumes; d.Time = Time; d.MovingBodies = MovingBodies; d.GasVolumes = GasVolumes; d.GasSpacing = GasSpacing; d.Solids = Solids; d.SurfaceOptions = SurfaceOptions;
         if (Gas is null) d.Gas = null;
@@ -530,6 +601,7 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
         }
         w.Write("fluid", a);
         w.Write("fluid.time", [Time]);
+        w.Write("fluid.heat", [HeatOut, HeatSent, .. Temperature]);
         if (Coupled.Length > 0)
         {
             // 連成 (S09-T03): 動く境界粒子の位置・速度と、連成の仕事・散逸
@@ -561,6 +633,14 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
             s.V[i] = new Vec3d(a[6 * i + 3], a[6 * i + 4], a[6 * i + 5]);
         }
         Time = r.ReadDoubles("fluid.time")[0];
+        double[]? heat = null;
+        try { heat = r.ReadDoubles("fluid.heat"); } catch (InvalidDataException) { }   // 温度を持つ前のスナップショットは初めの温度のまま
+        if (heat is not null)
+        {
+            if (heat.Length != 2 + s.Count) throw new InvalidDataException("液体の温度の数がシーンと合いません");
+            HeatOut = heat[0]; HeatSent = heat[1];
+            heat.AsSpan(2).CopyTo(Temperature);
+        }
         if (Coupled.Length > 0)
         {
             var b = r.ReadDoubles("fluid.coupling");
@@ -598,6 +678,14 @@ internal sealed class FluidStepper(Vec3d gravity) : IModuleStepper
             sol.Gravity = g; f.Gravity = g;
             if (f.Coupled.Length > 0) StepCoupled(f, sol, ctx);
             else sol.Step(ctx.Dt);
+            // 熱伝導 (S09-T05): ステップの終わりの位置で。剛体が受け取る熱は受け渡し型で次のステップに渡す
+            var heat = f.ConductHeat(ctx.Dt);
+            for (int k = 0; k < heat.Length; k++)
+            {
+                if (f.SnapIndex.Length <= k || f.SnapIndex[k] < 0) { f.HeatOut += heat[k]; continue; }   // 物体モジュールが動かしていない物体は熱の溜め
+                ctx.Accumulated.AddNextHeat(f.Coupled[k].Id, heat[k]);
+                f.HeatSent += heat[k];
+            }
         }
         if (f.Gas is { } gas) { gas.Gravity = g; gas.Step(ctx.Dt); }
         f.Time += ctx.Dt;

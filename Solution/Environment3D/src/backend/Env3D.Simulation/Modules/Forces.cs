@@ -14,10 +14,21 @@ public sealed class ForceAccumulator
     // トルク (重心の周り、世界座標。S09-T03: 流体が剛体に及ぼす)
     private Dictionary<EntityId, Vec3d> _currentTorque = [];
     private Dictionary<EntityId, Vec3d> _nextTorque = [];
+    // 熱 (J、そのステップの間に渡す量。S09-T05: 液体が剛体に渡す)
+    private Dictionary<EntityId, double> _currentHeat = [];
+    private Dictionary<EntityId, double> _nextHeat = [];
 
     public Vec3d Current(EntityId id) => _current.TryGetValue(id, out var f) ? f : Vec3d.Zero;
     public Vec3d CurrentTorque(EntityId id) => _currentTorque.TryGetValue(id, out var t) ? t : Vec3d.Zero;
     public bool HasCurrent => _current.Count > 0 || _currentTorque.Count > 0;
+    public double CurrentHeat(EntityId id) => _currentHeat.TryGetValue(id, out var q) ? q : 0;
+    public bool HasCurrentHeat => _currentHeat.Count > 0;
+
+    /// <summary>次のステップの間に物体へ渡す熱 (J。刻みの長さに依らず、その量をそのまま渡す)。</summary>
+    public void AddNextHeat(EntityId id, double heat)
+    {
+        _nextHeat[id] = _nextHeat.TryGetValue(id, out var q) ? q + heat : heat;
+    }
 
     public void AddNext(EntityId id, Vec3d force)
     {
@@ -35,16 +46,23 @@ public sealed class ForceAccumulator
         _next.Clear();
         (_currentTorque, _nextTorque) = (_nextTorque, _currentTorque);
         _nextTorque.Clear();
+        (_currentHeat, _nextHeat) = (_nextHeat, _currentHeat);
+        _nextHeat.Clear();
     }
 
-    public void Clear() { _current.Clear(); _next.Clear(); _currentTorque.Clear(); _nextTorque.Clear(); }
+    public void Clear() { _current.Clear(); _next.Clear(); _currentTorque.Clear(); _nextTorque.Clear(); _currentHeat.Clear(); _nextHeat.Clear(); }
 
     /// <summary>スナップショット用: 今ステップの面 (EntityId 順)。</summary>
     public IEnumerable<(EntityId Id, Vec3d Force)> ExportCurrent() => _current.OrderBy(p => p.Key).Select(p => (p.Key, p.Value));
     public IEnumerable<(EntityId Id, Vec3d Torque)> ExportCurrentTorque() => _currentTorque.OrderBy(p => p.Key).Select(p => (p.Key, p.Value));
+    public IEnumerable<(EntityId Id, double Heat)> ExportCurrentHeat() => _currentHeat.OrderBy(p => p.Key).Select(p => (p.Key, p.Value));
 
-    public void ImportCurrent(IEnumerable<(EntityId Id, Vec3d Force)> items, IEnumerable<(EntityId Id, Vec3d Torque)>? torques = null)
+    public void ImportCurrent(IEnumerable<(EntityId Id, Vec3d Force)> items, IEnumerable<(EntityId Id, Vec3d Torque)>? torques = null,
+        IEnumerable<(EntityId Id, double Heat)>? heats = null)
     {
+        _currentHeat.Clear();
+        _nextHeat.Clear();
+        if (heats is not null) foreach (var (id, q) in heats) _currentHeat[id] = q;
         _current.Clear();
         _next.Clear();
         _currentTorque.Clear();

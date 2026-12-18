@@ -22,6 +22,12 @@ public sealed class FluidVolumeComponent
     public double Pressure { get; set; } = 101325;
     /// <summary>気体の比熱比 γ。種類が gas のとき。</summary>
     public double Gamma { get; set; } = 1.4;
+    /// <summary>初めの温度 (K、S09-T05)。</summary>
+    public double Temperature { get; set; } = 293.15;
+    /// <summary>比熱 (J/(kg·K))。種類が custom のとき。</summary>
+    public double SpecificHeat { get; set; } = 4182;
+    /// <summary>熱伝導率 (W/(m·K))。種類が custom のとき。</summary>
+    public double ThermalConductivity { get; set; } = 0.598;
 
     public bool IsGas => Fluid is "air" or "gas";
     /// <summary>表示: surface (液体の表面のメッシュ、S09-T06) / particles (粒子を球で)。気体は常に粒子。</summary>
@@ -44,6 +50,15 @@ public sealed class FluidVolumeComponent
         _ => (Density, Viscosity),
     };
 
+    /// <summary>種類から比熱と熱伝導率 (20 ℃ 付近、S09-T05)。</summary>
+    public (double SpecificHeat, double Conductivity) ThermalProperties() => Fluid switch
+    {
+        "water" => (4182, 0.598),
+        "oil" => (1970, 0.17),   // オリーブ油
+        "glycerin" => (2430, 0.285),
+        _ => (SpecificHeat, ThermalConductivity),
+    };
+
     public static readonly ComponentSchema Schema = new(Name, "液体",
     [
         new("fluid", "種類", FieldKind.Enum, Default: "water", EnumValues: ["water", "oil", "glycerin", "custom", "air", "gas"], Description: "水 / 油 / グリセリン / 密度と粘性を指定 / 空気 / 理想気体 (密度・圧力・比熱比を指定)"),
@@ -52,6 +67,9 @@ public sealed class FluidVolumeComponent
         new("viscosity", "動粘性係数", FieldKind.Number, "m²/s", Min: 0, Default: 1e-6, Description: "種類が custom のとき (水 1e-6)"),
         new("pressure", "圧力", FieldKind.Number, "Pa", Min: 0, Default: 101325.0, Description: "種類が gas のときの初めの圧力"),
         new("gamma", "比熱比", FieldKind.Number, Min: 1.0001, Default: 1.4, Description: "種類が gas のとき (単原子 5/3、2 原子 7/5)"),
+        new("temperature", "温度", FieldKind.Number, "K", Min: 0, Default: 293.15, Description: "液体の初めの温度"),
+        new("specificHeat", "比熱", FieldKind.Number, "J/(kg·K)", Min: 1e-3, Default: 4182.0, Description: "種類が custom のとき (水 4182)"),
+        new("thermalConductivity", "熱伝導率", FieldKind.Number, "W/(m·K)", Min: 0, Default: 0.598, Description: "種類が custom のとき (水 0.598)"),
         new("velocity", "初速度", FieldKind.Vector3, "m/s", Default: new[] { 0.0, 0.0, 0.0 }),
         new("display", "表示", FieldKind.Enum, Default: "surface", EnumValues: ["surface", "particles"], Description: "液体の表面 (屈折・反射) / 粒子を球で (確認用)。気体は粒子"),
     ]);

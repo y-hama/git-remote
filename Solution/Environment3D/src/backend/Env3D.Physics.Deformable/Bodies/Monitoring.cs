@@ -216,7 +216,7 @@ internal sealed class EnergyBalanceInvariant(double scale) : IInvariant
     }
 }
 
-/// <summary>熱エネルギーの収支 (S08-T06): Σ C T + 外へ出た熱 が一定。</summary>
+/// <summary>熱エネルギーの収支 (S08-T06): Σ C T + 外へ出た熱 − 液体から受け取った熱 (S09-T05) が一定。</summary>
 internal sealed class ThermalEnergyBalanceInvariant(double scale) : IInvariant
 {
     public string Key => "stat.energyBalance";
@@ -226,7 +226,7 @@ internal sealed class ThermalEnergyBalanceInvariant(double scale) : IInvariant
     public double Evaluate(IModuleState s)
     {
         var t = ((BodiesState)s).Thermal;
-        return t.Energy() + t.HeatOut;
+        return t.Energy() + t.HeatOut - t.HeatIn;
     }
 }
 

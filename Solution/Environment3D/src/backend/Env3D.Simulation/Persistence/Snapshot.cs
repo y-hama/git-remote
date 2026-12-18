@@ -47,6 +47,9 @@ public static class Snapshot
             var tq = h.Accumulated.ExportCurrentTorque().ToList();
             hw.Write("acc.torque.ids", tq.Select(a => a.Id.Value).ToArray());
             hw.Write("acc.torques", tq.SelectMany(a => new[] { a.Torque.X, a.Torque.Y, a.Torque.Z }).ToArray());
+            var hq = h.Accumulated.ExportCurrentHeat().ToList();
+            hw.Write("acc.heat.ids", hq.Select(a => a.Id.Value).ToArray());
+            hw.Write("acc.heats", hq.Select(a => a.Heat).ToArray());
             WriteSection(output, HostSection, hw.ToArray());
 
             foreach (var (id, s) in st.Modules)
@@ -111,8 +114,11 @@ public static class Snapshot
                 var f = r.ReadDoubles("acc.forces");
                 var tids = r.Has("acc.torque.ids") ? r.ReadLongs("acc.torque.ids") : [];
                 var tq = tids.Length > 0 ? r.ReadDoubles("acc.torques") : [];
+                var hids = r.Has("acc.heat.ids") ? r.ReadLongs("acc.heat.ids") : [];
+                var hq = hids.Length > 0 ? r.ReadDoubles("acc.heats") : [];
                 h.Accumulated.ImportCurrent(ids.Select((x, i) => (new EntityId(x), new Vec3d(f[3 * i], f[3 * i + 1], f[3 * i + 2]))),
-                    tids.Select((x, i) => (new EntityId(x), new Vec3d(tq[3 * i], tq[3 * i + 1], tq[3 * i + 2]))));
+                    tids.Select((x, i) => (new EntityId(x), new Vec3d(tq[3 * i], tq[3 * i + 1], tq[3 * i + 2]))),
+                    hids.Select((x, i) => (new EntityId(x), hq[i])));
             }
         });
         if (log is not null && header.Run is not null) log.Resume(header.Run);

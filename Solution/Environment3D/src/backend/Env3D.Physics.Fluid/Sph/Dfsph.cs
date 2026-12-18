@@ -422,13 +422,68 @@ public sealed class DfsphSolver
         LastDivergenceIterations = it; LastDivergenceError = err;
     }
 
-    /// <summary>CFL 条件 (0.4 H / 最大の速さ) と粘性の条件 (0.125 h² / ν、h = H/2) の小さい方。</summary>
+    /// <summary>熱拡散の安定条件に使う最大の温度拡散率 (m²/s、S09-T05)。0 なら制限しない。</summary>
+    public double MaxDiffusivity;
+    private double[] _dE = [];
+
+    /// <summary>
+    /// 熱伝導 (S09-T05、Cleary と Monaghan 1999): 粒子 i のエネルギーの変化 dE_i = Δt V_i Σ_j V_j K_ij (T_i − T_j) r·∇W / (r² + η²) / (格子の正規化)。
+    /// K_ij = 4 k_i k_j / (k_i + k_j) (流体どうしは 2k)。境界粒子は温度 bT を持ち、受け取った熱 (J) を bHeat に書く。bK が 0 なら断熱。
+    /// 境界の物体は一様な温度 (剛体の集中定数・固定物の熱の溜め) なので、物体の内側の抵抗を 0 として K = 4k (物体の熱伝導率を無限大とした調和平均)。
+    /// 物体の熱伝導率を使った調和平均にすると、境界粒子が表面から d/2 内側にあるぶん余分な抵抗が付き、壁の間の定常の勾配が 6/7 になった。
+    /// 対ごとに逆符号の同じ量なので、流体と境界の熱の和は保たれる。陽解法 (今の近傍と密度を使う)。
+    /// </summary>
+    public void ConductHeat(double[] T, double c, double k, double dt, double[] bT, double[] bK, double[] bHeat)
+    {
+        int n = N, nb = BX.Length;
+        if (_dE.Length != n) _dE = new double[n];
+        double eps = 0.01 * Kernel.H * Kernel.H, norm = ViscosityNormalization;
+        Parallel.For(0, n, i =>
+        {
+            double e = 0;
+            foreach (int j in _grid.Of(i))
+            {
+                if (j == i) continue;
+                var r = _grid.Delta(X[i], PosOf(j));
+                double rl = r.Length;
+                if (rl == 0) continue;
+                double f = rl * Kernel.DwDr(rl) / (rl * rl + eps);
+                if (j < n) e += Mass / Rho[j] * 2 * k * (T[i] - T[j]) * f;
+                else
+                {
+                    int b = j - n;
+                    if (!(bK[b] > 0)) continue;
+                    e += Psi[b] / Rho0 * (4 * k) * (T[i] - bT[b]) * f;
+                }
+            }
+            _dE[i] = dt * Mass / Rho[i] * e / norm;
+        });
+        Parallel.For(0, nb, b =>
+        {
+            if (!(bK[b] > 0)) { bHeat[b] = 0; return; }
+            double kk = 4 * k, q = 0;
+            foreach (int i in _grid.Of(n + b))
+            {
+                if (i >= n) continue;
+                var r = _grid.Delta(X[i], BX[b]);
+                double rl = r.Length;
+                if (rl == 0) continue;
+                q -= dt * Mass / Rho[i] * (Psi[b] / Rho0) * kk * (T[i] - bT[b]) * (rl * Kernel.DwDr(rl) / (rl * rl + eps)) / norm;
+            }
+            bHeat[b] = q;
+        });
+        double mc = Mass * c;
+        for (int i = 0; i < n; i++) T[i] += _dE[i] / mc;
+    }
+
+    /// <summary>CFL 条件 (0.4 H / 最大の速さ) と粘性・熱拡散の条件 (0.125 h² / ν、h = H/2) の小さい方。</summary>
     public double MaxStableDt()
     {
         double vmax = 0;
         for (int i = 0; i < N; i++) vmax = Math.Max(vmax, V[i].Length);
         double dt = vmax > 0 ? 0.4 * Kernel.H / vmax : double.PositiveInfinity;
         if (Nu > 0) dt = Math.Min(dt, 0.125 * 0.25 * Kernel.H * Kernel.H / Nu);
+        if (MaxDiffusivity > 0) dt = Math.Min(dt, 0.125 * 0.25 * Kernel.H * Kernel.H / MaxDiffusivity);
         return dt;
     }
 

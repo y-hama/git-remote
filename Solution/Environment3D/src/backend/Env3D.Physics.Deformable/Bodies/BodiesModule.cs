@@ -411,6 +411,7 @@ public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, II
         }
         w.Write("cloud", ca);
         w.Write("heat", [Thermal.HeatOut, .. Thermal.RigidT, .. Thermal.NodeT]);
+        w.Write("heat.in", [Thermal.HeatIn]);
         w.Write("radiation", [Thermal.Radiated, .. Thermal.Radiation.Save()]);
         w.Write("monitor", [InitialEnergy, ExternalWork, MomentumRef.X, MomentumRef.Y, MomentumRef.Z, MomentumReset ? 1 : 0,
             Elapsed, ConservedRef, ConservedActive ? 1 : 0, AngularRef.X, AngularRef.Y, AngularRef.Z,
@@ -455,6 +456,7 @@ public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, II
         double[]? rad = null;
         try { rad = r.ReadDoubles("radiation"); } catch (InvalidDataException) { }
         if (rad is { Length: >= 3 }) { Thermal.Radiated = rad[0]; Thermal.Radiation.Load(rad.AsSpan(1), Count, Statics.Count); }
+        try { Thermal.HeatIn = r.ReadDoubles("heat.in")[0]; } catch (InvalidDataException) { Thermal.HeatIn = 0; }   // 液体から受け取った熱 (S09-T05)
         if (Clouds.Count > 0)
         {
             var ca = r.ReadDoubles("cloud");
@@ -541,7 +543,7 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
         {
             if (!(b.InvMass[i] > 0)) continue;
             var (_, q) = b.Pose(i);
-            b.RigidCoupling.Add(b.Ids[i], b.Position[i], q, b.Com[i], b.Velocity[i], b.AngularVelocity[i]);
+            b.RigidCoupling.Add(b.Ids[i], b.Position[i], q, b.Com[i], b.Velocity[i], b.AngularVelocity[i], b.Thermal.RigidT.Length > i ? b.Thermal.RigidT[i] : 0);
         }
         if (!b.HasCharges) return;
         for (int i = 0; i < b.Count; i++) if (b.Charge[i] != 0) b.Coupling.Add(b.Position[i], b.Velocity[i], b.Charge[i]);
@@ -901,8 +903,15 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
             }
         }
         // 物体の温度と熱伝導 (08 §4): 直近のサブステップの接触と熱浴の熱伝達で、温度を陰解法で進める
+        // 液体から受け取る熱 (S09-T05、受け渡し型: 前のステップで液体が書いた量をこのステップで受け取る)
+        double[]? heatIn = null;
+        if (ctx.Accumulated.HasCurrentHeat)
+        {
+            heatIn = new double[n];
+            for (int i = 0; i < n; i++) heatIn[i] = ctx.Accumulated.CurrentHeat(b.Ids[i]);
+        }
         b.Thermal.Step(b, ctx.Dt, ctx.State.Modules.Values.OfType<IThermalEnvironment>().FirstOrDefault(),
-            _contacts.ContactList, _softContacts.HeatContacts, _softContacts.SoftSoftHeat, (ulong)settings.Seed);
+            _contacts.ContactList, _softContacts.HeatContacts, _softContacts.SoftSoftHeat, (ulong)settings.Seed, heatIn);
         // 熱膨張 (08 §6): 新しい温度で変形体の静止形状を決め直す。弾性エネルギーの変化は外からの仕事
         b.ExternalWork += b.Thermal.UpdateExpansion(b);
         // 電場がした仕事 (力 × 変位。磁場は仕事をしない)。エネルギーの収支で外からの仕事に数える
