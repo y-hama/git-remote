@@ -15,35 +15,57 @@ public sealed class DfsphTests(ITestOutputHelper output)
         return x;
     }
 
-    /// <summary>
-    /// V09-4 (代わり): 周期の箱のせん断波 u = U sin(ky) の粘性による減衰が exp(−νk²t) (5%)。分解能を上げると誤差が減る。
-    /// (テイラー・グリーン渦は単純立方格子から始めると粒子の並び替えが起きて運動エネルギーを失う。設計 09 §14 の未解決の項目)
-    /// </summary>
+    /// <summary>V09-4: 周期の箱の 2 次元の渦。運動エネルギーが exp(−4νk²t) で減る (5%)。分解能を上げると誤差が減る。</summary>
     [Fact]
-    public void V09_4_ShearWave_DecayRate()
+    public void V09_4_TaylorGreen_DecayRate()
     {
-        var e16 = ShearWave(16); var e24 = ShearWave(24);
-        output.WriteLine($"誤差 16: {e16:P2}、24: {e24:P2}");
-        Assert.True(e24 < 0.05, $"{e24:P2}");
-        Assert.True(e24 < e16, $"{e16:P2} → {e24:P2}");
+        var e32 = TaylorGreen(32); var e64 = TaylorGreen(64);
+        output.WriteLine($"誤差 32: {e32:P2}、64: {e64:P2}");
+        Assert.True(e64 < 0.05, $"{e64:P2}");
+        Assert.True(e64 < e32, $"{e32:P2} → {e64:P2}");
     }
 
-    private double ShearWave(int m, double ratio = DfsphSolver.DefaultKernelRatio, double relax = 0.5)
+    private double TaylorGreen(int m)
     {
-        double l = 1, d = l / m, nu = 0.01, u0 = 0.1, k = 2 * Math.PI / l;
+        double l = 1, d = l / m, nu = 0.01, u0 = 0.1, k = 2 * Math.PI / l, tEnd = 0.5;
+        int nz = 8;
+        var x = Lattice(Vec3d.Zero, m, m, nz, d).ToArray();
+        var s = DfsphSolver.Create(x, d, 1000, nu, Vec3d.Zero, periodic: new PeriodicBox(Vec3d.Zero, new Vec3d(l, l, nz * d)));
+        s.ClosedDomain = true; s.TransportVelocity = true; s.ReferenceSpeed = u0;
+        for (int i = 0; i < x.Length; i++)
+            s.V[i] = new Vec3d(u0 * Math.Sin(k * x[i].X) * Math.Cos(k * x[i].Y), -u0 * Math.Cos(k * x[i].X) * Math.Sin(k * x[i].Y), 0);
+        // 最初の射影 (格子の上で離散的に発散 0 でない分を除く) が落ち着いた t = 0.1 から測る
+        double dt = 0.005, t1 = 0.1; int steps = (int)Math.Round(tEnd / dt), skip = (int)Math.Round(t1 / dt);
+        double e0 = 0;
+        for (int st = 0; st < steps; st++) { if (st == skip) e0 = s.KineticEnergy(); s.Step(dt); }
+        double ratio = s.KineticEnergy() / e0, exact = Math.Exp(-4 * nu * k * k * (tEnd - t1));
+        output.WriteLine($"m={m}: E/E0 {ratio:F4} 解析 {exact:F4}");
+        return Math.Abs(Math.Log(ratio) / Math.Log(exact) - 1);
+    }
+
+    /// <summary>せん断波 u = U sin(ky) の減衰が exp(−νk²t) (2%)。ν = 0 なら振幅を保つ (0.5%)。</summary>
+    [Fact]
+    public void ShearWave_DecayRate()
+    {
+        var (a0, _) = ShearWave(16, 0);
+        Assert.Equal(1, a0, 0.005);
+        var (a, exact) = ShearWave(16, 0.01);
+        output.WriteLine($"振幅比 {a:F4} 解析 {exact:F4}");
+        Assert.True(Math.Abs(Math.Log(a) / Math.Log(exact) - 1) < 0.02);
+    }
+
+    private static (double Amp, double Exact) ShearWave(int m, double nu)
+    {
+        double l = 1, d = l / m, u0 = 0.1, k = 2 * Math.PI / l;
         int nx = 10, nz = 10;
         var x = Lattice(Vec3d.Zero, nx, m, nz, d).ToArray();
-        var s = DfsphSolver.Create(x, d, 1000, nu, Vec3d.Zero, periodic: new PeriodicBox(Vec3d.Zero, new Vec3d(nx * d, l, nz * d)), kernelRatio: ratio);
-        s.ClosedDomain = true; s.Relaxation = relax;   // 自由表面のない閉じた領域
+        var s = DfsphSolver.Create(x, d, 1000, nu, Vec3d.Zero, periodic: new PeriodicBox(Vec3d.Zero, new Vec3d(nx * d, l, nz * d)));
+        s.ClosedDomain = true;
         for (int i = 0; i < x.Length; i++) s.V[i] = new Vec3d(u0 * Math.Sin(k * x[i].Y), 0, 0);
-        double dt = Math.Min(0.005, s.MaxStableDt()), tEnd = 1.0;
-        int steps = (int)Math.Round(tEnd / dt);
+        double dt = 0.005; int steps = 200;
         for (int st = 0; st < steps; st++) s.Step(dt);
-        // 振幅: 2 Σ u_x sin(ky) / N
-        double amp = 2 * Enumerable.Range(0, s.Count).Sum(i => s.V[i].X * Math.Sin(k * s.X[i].Y)) / s.Count;
-        double ampRatio = amp / u0, exact = Math.Exp(-nu * k * k * steps * dt);
-        output.WriteLine($"m={m}: 振幅比 {ampRatio:F4} 解析 {exact:F4}");
-        return Math.Abs(Math.Log(ampRatio) / Math.Log(exact) - 1);
+        double amp = 2 * Enumerable.Range(0, s.Count).Sum(i => s.V[i].X * Math.Sin(k * s.X[i].Y)) / s.Count / u0;
+        return (amp, Math.Exp(-nu * k * k * steps * dt));
     }
 
     /// <summary>V09-3: 平行な 2 枚の壁 (y = 0, L) の間を体積力で流す。定常の速度分布が放物線 g y (L − y) / (2ν) (最大値の 2%)。</summary>
@@ -61,6 +83,7 @@ public sealed class DfsphTests(ITestOutputHelper output)
         }
         var s = DfsphSolver.Create(fluid, d, 1000, nu, new Vec3d(g, 0, 0), wall.ToArray(), new PeriodicBox(Vec3d.Zero, new Vec3d(nx * d, 1, nz * d), Y: false));
         s.ClosedDomain = true;   // 自由表面のない閉じた領域 (壁と周期境界)
+        s.TransportVelocity = false;
         double dt = s.MaxStableDt();
         Assert.True(dt < 4e-4);
         int steps = (int)Math.Ceiling(0.8 / dt);
@@ -110,18 +133,16 @@ public sealed class DfsphTests(ITestOutputHelper output)
             s.Step(dt);
             if (st >= 800) for (int i = 0; i < s.Count; i++) pAvg[i] += s.Pressure[i] / 200;
         }
-        double top = Enumerable.Range(0, s.Count).Max(i => s.X[i].Y) + d / 2;
-        double worst = 0;
-        foreach (var frac in new[] { 0.25, 0.5, 0.75 })
-        {
-            double yc = depth * frac;
-            var idx = Enumerable.Range(0, s.Count).Where(i => Math.Abs(s.X[i].Y - yc) < d && s.X[i].X > 2 * d && s.X[i].X < w - 2 * d && s.X[i].Z > 2 * d && s.X[i].Z < w - 2 * d).ToArray();
-            double p = idx.Average(i => pAvg[i]), y = idx.Average(i => s.X[i].Y);
-            double exact = 1000 * 9.81 * (top - y);
-            output.WriteLine($"深さ {top - y:F3} m: p {p:F1} Pa、ρgh {exact:F1} Pa");
-            worst = Math.Max(worst, Math.Abs(p - exact) / exact);
-        }
-        output.WriteLine($"水面 {top:F4} m、速さの最大 {s.V.Max(v => v.Length):E2}");
-        Assert.True(worst < 0.01, $"{worst:P2}");
+        // 水面の位置は粒子間隔の半分ほどあいまいなので、圧力の深さに対する傾き (最小二乗) が ρg であることを確かめる
+        var idx = Enumerable.Range(0, s.Count).Where(i => s.X[i].Y > 0.15 * depth && s.X[i].Y < 0.85 * depth
+            && s.X[i].X > 2 * d && s.X[i].X < w - 2 * d && s.X[i].Z > 2 * d && s.X[i].Z < w - 2 * d).ToArray();
+        double my = idx.Average(i => s.X[i].Y), mp = idx.Average(i => pAvg[i]);
+        double slope = idx.Sum(i => (s.X[i].Y - my) * (pAvg[i] - mp)) / idx.Sum(i => (s.X[i].Y - my) * (s.X[i].Y - my));
+        double rhoG = 1000 * 9.81, err = Math.Abs(-slope / rhoG - 1);
+        // 水面は傾きと平均から推定: p = ρg (y_s − y)
+        double surface = my + mp / rhoG;
+        output.WriteLine($"dp/dy {slope:F1} Pa/m (−ρg = {-rhoG:F1})、誤差 {err:P2}、推定の水面 {surface:F4} m、速さの最大 {s.V.Max(v => v.Length):E2}");
+        Assert.True(err < 0.01, $"{err:P2}");
+        Assert.InRange(surface, depth - d, depth + d);
     }
 }

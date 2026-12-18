@@ -3,7 +3,7 @@
 using Env3D.Server;
 
 var options = AppOptions.Parse(args, defaultPort: 5170);
-await using var app = await AppComposition.StartAsync(options, [new Env3D.Physics.Deformable.Bodies.BodiesModule(), new Env3D.Physics.Electromagnetism.ElectromagnetismModule(), new Env3D.Physics.Statistical.StatisticalModule()]);
+await using var app = await AppComposition.StartAsync(options, [new Env3D.Physics.Deformable.Bodies.BodiesModule(), new Env3D.Physics.Electromagnetism.ElectromagnetismModule(), new Env3D.Physics.Statistical.StatisticalModule(), new Env3D.Physics.Fluid.FluidModule()]);
 Console.WriteLine($"Env3D: {app.Url}  (デバイス: {app.Device.Kind} {app.Device.Name}, 画面: 同じポートで配信)");
 Console.WriteLine("終了するには Ctrl+C");
 var done = new TaskCompletionSource();

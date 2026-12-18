@@ -170,7 +170,7 @@ public sealed class SceneRenderSource : IDisposable
         var clouds = new Dictionary<Core.Ids.EntityId, (MaterialComponent?, Core.Mathematics.Vec3d, EmissionComponent?)>();
         foreach (var e in scene.Entities)
         {
-            if (!(e.Components.ContainsKey("ParticleCloud") || e.Components.ContainsKey("ParticleSet")) || !SceneGraph.IsVisible(scene, e)) continue;
+            if (!(e.Components.ContainsKey("ParticleCloud") || e.Components.ContainsKey("ParticleSet") || e.Components.ContainsKey("FluidVolume")) || !SceneGraph.IsVisible(scene, e)) continue;
             var mat = e.GetComponent<MaterialComponent>(CommonComponents.Material);
             clouds[e.Id] = (mat, mat?.BaseColor ?? ScenePrimitives.DefaultColor, e.GetComponent<EmissionComponent>(CommonComponents.Emission));
         }

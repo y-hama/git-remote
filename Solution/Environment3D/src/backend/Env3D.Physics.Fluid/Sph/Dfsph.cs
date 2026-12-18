@@ -5,7 +5,8 @@ namespace Env3D.Physics.Fluid.Sph;
 /// <summary>
 /// DFSPH (Bender &amp; Koschier 2015、設計 09 §2) の液体。固定の境界粒子 (Akinci ら 2012) で壁を表す。
 /// 1 ステップ: 非圧力の力 (重力・粘性) → 密度を一定にする圧力の解決 → 位置の更新 → 近傍探索・密度・係数 α → 速度の発散を 0 にする解決。
-/// 粘性は Morris の層流の式 (10 ν Σ (m/ρ) (v_ij·r_ij)/(r² + 0.01H²) ∇W)。圧力は p = κ ρ (κ は各反復の和)。
+/// 粘性は Morris ら (1997) の層流の式 2ν Σ (m/ρ_j) (r_ij·∇W)/(r² + 0.01H²) v_ij を、格子の上で 2 次の場 (ラプラシアン 2) を正しく与えるように
+/// 1 つの定数 (ViscosityNormalization、作るときに格子の和で求める) で割ったもの。圧力は p = κ ρ (κ は各反復の和)。
 /// </summary>
 public sealed class DfsphSolver
 {
@@ -28,23 +29,30 @@ public sealed class DfsphSolver
     public int MaxIterations = 100, MinIterations = 2;
     /// <summary>
     /// 自由表面のない閉じた領域 (周期境界の検証)。並びが乱れると SPH の平均の密度は ρ0 から少しずれ、すべての粒子を ρ0 にはできない
-    /// (圧縮だけを直すと解が無い)。このときは目標をその時点の平均の密度にし、膨張も直す。
+    /// (圧縮だけを直すと解が無い。例: 格子の列どうしがずれると全体の密度が一様に変わり、速度では直せない)。
+    /// このときは目標をその時点の平均の密度にし、膨張も直す。
     /// </summary>
     public bool ClosedDomain;
-    public bool TargetMeanDensity = false;
+
     /// <summary>閉じた領域でのヤコビ法の緩和係数。</summary>
     public double Relaxation = 0.5;
     /// <summary>
-    /// 粒子の位置のずらし (Xu ら 2009): 内部の粒子を δr = C |v|max Δt Σ_j (r̄² / r_ij²) n_ij だけ動かし (r̄ は近傍との平均の距離、n_ij は j から i への向き)、
-    /// 粒子が対になったり列に並んだりするのを防ぐ。表面の近く (近傍の体積の和が 0.9 未満) では行わない。0 で無効。
+    /// 輸送速度 (Transport Velocity Formulation、Adami ら 2013)。粒子の位置は運動量の速度 v ではなく ṽ = v + Δt a_b で動かす。
+    /// a_b = −(p_b / m_i) Σ_j (V_i² + V_j²) ∇W_ij は一様な背景の圧力 p_b による力で、粒子の並びの乱れ (数密度のむら) を均す。
+    /// 運動量には p_b を入れず、代わりに付加応力 A = ρ v ⊗ (ṽ − v) の発散を加える。閉じた領域の流れ (ポアズイユ流・渦) で格子由来の散逸を防ぐ。
     /// </summary>
-    public double ShiftingCoefficient = 0;
+    public bool TransportVelocity;
+    /// <summary>背景の圧力 p_b = TransportPressureFactor × ρ0 U² (U は ReferenceSpeed、0 なら今の最大の速さ)。Adami の p_b = ρ0 c²、c = 10 U に合わせ既定 100。</summary>
+    public double TransportPressureFactor = 100;
+    public double ReferenceSpeed;
+    private Vec3d[] _dvt = [];
     /// <summary>
-    /// 背景の圧力 (Pa、閉じた領域用)。一様な圧力は連続体の運動を変えないが、SPH の粒子どうしの力を斥力にして、
-    /// 負の圧力の所で粒子が固まる不安定 (引張不安定) を防ぐ。0 で無効。
+    /// 位置の更新の後に呼ぶ拘束 (固体の中へ入った粒子を表面へ戻す)。境界粒子だけでは、孤立した粒子・薄い飛沫は壁から ρ0 の半分ほどの密度しか受けず
+    /// (圧縮だけを直すので) 押し返されずに抜けることがあるための安全策。
     /// </summary>
-    public double BackgroundPressure;
-    private Vec3d[] _shift = [];
+    public Action<Vec3d[], Vec3d[]>? Constrain;
+    /// <summary>粘性で使う境界粒子の速度 (滑りなし: Adami ら 2012、2 v_b − 近くの流体の速度の補間)。</summary>
+    private Vec3d[] _bvVisc = [];
     public int LastDensityIterations, LastDivergenceIterations;
     public double LastDensityError, LastDivergenceError;
 
@@ -63,11 +71,47 @@ public sealed class DfsphSolver
             BX = boundary ?? [], BV = new Vec3d[boundary?.Length ?? 0],
         };
         s.Mass = rho0 / LatticeSum(s.Kernel, spacing);
+        s.ViscosityNormalization = LaplacianNormalization(s.Kernel, spacing);
+        s.GradientNormalization = GradientNormalizationOf(s.Kernel, spacing);
         s.ComputePsi();
         s.Rho = new double[x.Length]; s.Alpha = new double[x.Length]; s.Pressure = new double[x.Length];
         s._kappa = new double[x.Length]; s._rhoStar = new double[x.Length]; s._kappaV = new double[x.Length]; s._acc = new Vec3d[x.Length];
         s.UpdateNeighbors();
         return s;
+    }
+
+    /// <summary>粘性の式を 2 次の場 f = y² に当てたときの値 / 2 (正確なら 1)。単純立方格子、体積 V = 1/Σ W。</summary>
+    public double ViscosityNormalization = 1;
+
+    /// <summary>圧力の勾配の式を 1 次の場 f = y に当てたときの値 (正確なら 1)。単純立方格子。</summary>
+    public double GradientNormalization = 1;
+
+    public static double GradientNormalizationOf(WendlandC2 k, double d)
+    {
+        int m = (int)Math.Ceiling(k.H / d);
+        double vol = 1 / LatticeSum(k, d), sum = 0;
+        for (int a = -m; a <= m; a++) for (int b = -m; b <= m; b++) for (int c = -m; c <= m; c++)
+        {
+            double r = Math.Sqrt(a * a + b * b + c * c) * d;
+            if (r == 0 || r >= k.H) continue;
+            double y = b * d;
+            sum += vol * y * y * -k.DwDr(r) / r;
+        }
+        return sum;
+    }
+
+    public static double LaplacianNormalization(WendlandC2 k, double d)
+    {
+        int m = (int)Math.Ceiling(k.H / d);
+        double vol = 1 / LatticeSum(k, d), eps = 0.01 * k.H * k.H, sum = 0;
+        for (int a = -m; a <= m; a++) for (int b = -m; b <= m; b++) for (int c = -m; c <= m; c++)
+        {
+            double r = Math.Sqrt(a * a + b * b + c * c) * d;
+            if (r == 0 || r >= k.H) continue;
+            double y = b * d;
+            sum += vol * (r * k.DwDr(r)) / (r * r + eps) * (-y * y);   // f_i − f_j (i は原点)
+        }
+        return 2 * sum / 2;
     }
 
     /// <summary>単純立方格子の Σ_j W(|x_i − x_j|) (自分を含む)。</summary>
@@ -160,7 +204,8 @@ public sealed class DfsphSolver
             }
             _acc[i] = dv;
         });
-        for (int i = 0; i < n; i++) V[i] -= dt * _acc[i];
+        double f = dt / GradientNormalization;
+        for (int i = 0; i < n; i++) V[i] -= f * _acc[i];
     }
 
     /// <summary>1 ステップ進める。</summary>
@@ -169,6 +214,7 @@ public sealed class DfsphSolver
         int n = N;
         Array.Clear(Pressure);
         // 1. 非圧力の力 (重力・粘性)
+        if (Nu > 0) NoSlipVelocities();
         Parallel.For(0, n, i =>
         {
             var a = Gravity;
@@ -180,79 +226,84 @@ public sealed class DfsphSolver
                 {
                     if (j == i) continue;
                     var r = _grid.Delta(X[i], _all[j]);
-                    var g = Kernel.Gradient(r);
-                    var vij = V[i] - (j < n ? V[j] : BV[j - n]);
+                    double rl = r.Length;
+                    var vij = V[i] - (j < n ? V[j] : _bvVisc[j - n]);
                     double vol = j < n ? Mass / Rho[j] : Psi[j - n] / Rho0;
-                    visc += (vol * Vec3d.Dot(vij, r) / (r.LengthSquared + eps)) * g;
+                    visc += (vol * rl * Kernel.DwDr(rl) / (rl * rl + eps)) * vij;
                 }
-                a += 10 * Nu * visc;
+                a += (2 * Nu / ViscosityNormalization) * visc;
             }
-            if (BackgroundPressure > 0)
+            if (TransportVelocity && _dvt.Length == n)
             {
-                var pb = Vec3d.Zero;
-                double ri = BackgroundPressure / (Rho[i] * Rho[i]);
+                // 付加応力 A = ρ v ⊗ (ṽ − v) の発散: (1/m_i) Σ (V_i² A_i + V_j² A_j) · ∇W
+                var div = Vec3d.Zero;
+                double vi = Mass / Rho[i];
                 foreach (int j in _grid.Of(i))
                 {
-                    if (j == i) continue;
+                    if (j == i || j >= n) continue;
                     var g = Kernel.Gradient(_grid.Delta(X[i], _all[j]));
-                    pb += j < n ? (Mass * (ri + BackgroundPressure / (Rho[j] * Rho[j]))) * g : (Psi[j - n] * ri) * g;
+                    double vj = Mass / Rho[j];
+                    div += vi * vi * Rho[i] * Vec3d.Dot(_dvt[i], g) * V[i] + vj * vj * Rho[j] * Vec3d.Dot(_dvt[j], g) * V[j];
                 }
-                a -= pb;
+                a += div / Mass;
             }
             _acc[i] = a;
         });
         for (int i = 0; i < n; i++) V[i] += dt * _acc[i];
         // 2. 密度を一定にする解決
         SolveDensity(dt);
-        // 3. 位置
+        // 3. 位置 (輸送速度なら ṽ = v + Δt a_b で動かす)
+        if (TransportVelocity) ComputeTransport(dt);
         for (int i = 0; i < n; i++)
         {
-            X[i] += dt * V[i];
+            X[i] += dt * (TransportVelocity ? V[i] + _dvt[i] : V[i]);
             if (Periodic is { } p) X[i] = p.Wrap(X[i]);
         }
+        Constrain?.Invoke(X, V);
         // 4. 近傍・密度・α
         UpdateNeighbors();
-        if (ShiftingCoefficient > 0) { Shift(dt); UpdateNeighbors(); }
         // 5. 発散を 0 にする解決
         SolveDivergence(dt);
     }
 
-    private void Shift(double dt)
+    /// <summary>ṽ − v = Δt a_b、a_b = −(p_b / m_i) Σ_j (V_i² + V_j²) ∇W_ij (境界は V_b = ψ/ρ0)。</summary>
+    private void ComputeTransport(double dt)
     {
         int n = N;
-        if (_shift.Length != n) _shift = new Vec3d[n];
-        double vmax = 0;
-        for (int i = 0; i < n; i++) vmax = Math.Max(vmax, V[i].Length);
-        double coef = ShiftingCoefficient * vmax * dt, limit = 0.1 * Spacing;
+        if (_dvt.Length != n) _dvt = new Vec3d[n];
+        double u = ReferenceSpeed;
+        if (!(u > 0)) for (int i = 0; i < n; i++) u = Math.Max(u, V[i].Length);
+        double pb = TransportPressureFactor * Rho0 * u * u;
         Parallel.For(0, n, i =>
         {
-            double c = 0, rbar = 0; int cnt = 0;
-            foreach (int j in _grid.Of(i))
-            {
-                var r = _grid.Delta(X[i], _all[j]);
-                double vol = j < n ? Mass / Rho[j] : Psi[j - n] / Rho0;
-                c += vol * Kernel.W(r.Length);
-                if (j != i) { rbar += r.Length; cnt++; }
-            }
-            if (c < 0.9 || cnt == 0) { _shift[i] = Vec3d.Zero; return; }
-            rbar /= cnt;
+            double vi = Mass / Rho[i];
             var sum = Vec3d.Zero;
             foreach (int j in _grid.Of(i))
             {
                 if (j == i) continue;
-                var r = _grid.Delta(X[i], _all[j]);
-                double l2 = r.LengthSquared;
-                if (l2 > 0) sum += (rbar * rbar / l2 / Math.Sqrt(l2)) * r;
+                var g = Kernel.Gradient(_grid.Delta(X[i], _all[j]));
+                double vj = j < n ? Mass / Rho[j] : Psi[j - n] / Rho0;
+                sum += (vi * vi + vj * vj) * g;
             }
-            var d = coef * sum;
-            double len = d.Length;
-            _shift[i] = len > limit ? d * (limit / len) : d;
+            _dvt[i] = (-dt * pb / Mass) * sum;
         });
-        for (int i = 0; i < n; i++)
+    }
+
+    private void NoSlipVelocities()
+    {
+        int n = N, nb = BX.Length;
+        if (_bvVisc.Length != nb) _bvVisc = new Vec3d[nb];
+        Parallel.For(0, nb, b =>
         {
-            X[i] += _shift[i];
-            if (Periodic is { } p) X[i] = p.Wrap(X[i]);
-        }
+            double sw = 0; var sv = Vec3d.Zero;
+            foreach (int j in _grid.Of(n + b))
+            {
+                if (j >= n) continue;
+                double w = Kernel.W(_grid.Delta(BX[b], X[j]).Length);
+                sw += w; sv += w * V[j];
+            }
+            _bvVisc[b] = sw > 0 ? 2 * BV[b] - sv / sw : BV[b];
+        });
     }
 
     private void SolveDensity(double dt)
@@ -260,7 +311,7 @@ public sealed class DfsphSolver
         int n = N;
         int it = 0;
         double err = 0, target = Rho0;
-        if (ClosedDomain && TargetMeanDensity) { target = 0; for (int i = 0; i < n; i++) target += Rho[i]; target /= Math.Max(n, 1); }
+        if (ClosedDomain) { target = 0; for (int i = 0; i < n; i++) target += Rho[i]; target /= Math.Max(n, 1); }
         while (it < MaxIterations)
         {
             Parallel.For(0, n, i =>

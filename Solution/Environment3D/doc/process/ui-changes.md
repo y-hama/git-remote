@@ -43,6 +43,12 @@
 - ja.json 追加: graphs.speedTitle・speedMeasured・speedTheory・speedAxis。
 - 監視量 stat.energyBalance・stat.temperatureRange、近似 thermal.nonRelativisticTemperature (表示名はサーバから)。
 
+## S09-T02
+- コンポーネント追加 (スキーマから自動でインスペクタに出る): FluidVolume (液体: fluid・spacing・density・viscosity・velocity)。
+- 描画: FluidVolume の粒子を粒子群として表示 (SceneRenderSource の粒子群の対象に FluidVolume を追加。1 行)。色分けの選択肢に「圧力」(fluid.pressure) が液体のあるシーンで出る (サーバから)。
+- ホスト (Headless・Windows) のモジュール一覧に FluidModule を追加。
+- ja.json・data-testid・パネル・E2E・プロトコル・Env3DServer.cs の変更なし。
+
 ## S08-T08
 - サンプルシーン追加: 「箱の中の気体」「熱伝導の棒」「赤熱する鉄球の冷却」(scenes/samples)。
 - 画面・ja.json・data-testid・E2E・プロトコル・Env3DServer.cs の変更なし。

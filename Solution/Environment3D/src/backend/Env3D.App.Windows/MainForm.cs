@@ -55,7 +55,7 @@ internal sealed class MainForm : Form
             // 2) サーバ (共有メモリ転送路つき)
             var ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
             _shared = new WebView2SharedBuffers(env, () => _web.CoreWebView2, ui);
-            _app = await AppComposition.StartAsync(_options, [new Env3D.Physics.Deformable.Bodies.BodiesModule(), new Env3D.Physics.Electromagnetism.ElectromagnetismModule(), new Env3D.Physics.Statistical.StatisticalModule()], _shared);
+            _app = await AppComposition.StartAsync(_options, [new Env3D.Physics.Deformable.Bodies.BodiesModule(), new Env3D.Physics.Electromagnetism.ElectromagnetismModule(), new Env3D.Physics.Statistical.StatisticalModule(), new Env3D.Physics.Fluid.FluidModule()], _shared);
             _app.Server.FileDialogs = new WinFormsSceneDialogs(this);
 
             // 3) 画面を開く
