@@ -68,7 +68,8 @@ public sealed class AppComposition : IAsyncDisposable
         var device = ComputeDevice.Create(options.Device);
         var host = new SimulationHost(modules, device);
         var hub = new DiagnosticsHub();
-        var monitor = new InvariantMonitor(host, hub);
+        // 監視が物理の 1 ステップの 10% を超えるほど重いシーンでは、監視の間隔を自動で広げる (S13-T02。物理の結果は変わらない)
+        var monitor = new InvariantMonitor(host, hub) { CostBudget = 0.1 };
         var apx = new ApproximationRegistry(host, hub);
         var log = new RunLog(host);
         var scene = new SceneDocument();

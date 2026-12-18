@@ -462,8 +462,11 @@ public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, II
     /// <summary>万有引力の GPU 版に使う装置 (null なら CPU)。</summary>
     public ILGPU.Runtime.Accelerator? GravityAccelerator;
     public GpuBarnesHut? GpuGravity { get; internal set; }
+    public GpuDirectGravity? GpuDirect { get; internal set; }
+    /// <summary>直前に求めた万有引力の加速度と、そのときの質点 (S13-T04。同じ位置なら使い回す)。状態の一部ではない。</summary>
+    internal (Vec3d[] X, double[] M, Vec3d[] A, double G, double Softening)? GravityCache;
 
-    public void Dispose() { GpuGravity?.Dispose(); GpuGravity = null; }
+    public void Dispose() { GpuGravity?.Dispose(); GpuGravity = null; GpuDirect?.Dispose(); GpuDirect = null; GravityCache = null; }
 }
 
 /// <summary>

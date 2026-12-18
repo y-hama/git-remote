@@ -123,32 +123,83 @@ public static class BodiesMonitoring
         return double.IsFinite(m) && m > 0 ? m : 1;
     }
 
-    /// <summary>いちばん深いめり込み (m)。剛体の特徴点と変形体の表面の頂点を、相手の符号付き距離で調べる。</summary>
+    /// <summary>
+    /// いちばん深いめり込み (m)。剛体の特徴点と変形体の表面の頂点を、相手の符号付き距離で調べる。
+    /// 相手の動く物体は、外接球 (中心 Position、半径 Size) に点が届くものだけを調べる (S13-T02)。外接球の外の点は
+    /// 符号付き距離が外接球までの距離以上なので、めり込みの深さは 0 以下になり、結果 (最大値) は総当たりと同じ。
+    /// </summary>
     public static double MaxPenetration(BodiesState b, (Vec3d P, double R)[][] features)
     {
-        double worst = 0;
+        int n = b.Count;
+        // 符号付き距離のある動く物体を X 座標の順に並べる (点の近くの物体だけを二分探索で取り出す)
+        var order = new List<int>(n);
+        for (int c = 0; c < n; c++) if (ShapeSdf.HasSdf(b.Shapes[c])) order.Add(c);
+        order.Sort((p, q) => b.Position[p].X.CompareTo(b.Position[q].X) is var k && k != 0 ? k : p.CompareTo(q));
+        var xs = new double[order.Count];
+        var reach = new double[order.Count];
+        double maxReach = 0;
+        for (int k = 0; k < order.Count; k++)
+        {
+            xs[k] = b.Position[order[k]].X;
+            reach[k] = b.Size(order[k]);
+            maxReach = Math.Max(maxReach, reach[k]);
+        }
+        var statics = new List<int>();
+        for (int j = 0; j < b.Statics.Count; j++) if (ShapeSdf.HasSdf(b.Statics[j].Shape)) statics.Add(-1 - j);   // 固定物は −1−j
+
         double DepthAt(Vec3d w, double r, int self)
         {
             double d = 0;
             void Test(int id)
             {
-                var shape = ContactSolver.Shape(b, id);
-                if (!ShapeSdf.HasSdf(shape)) return;
-                double dist = ShapeSdf.Distance(shape, ContactSolver.ToBody(b, id, w), out _) - r;
+                double dist = ShapeSdf.Distance(ContactSolver.Shape(b, id), ContactSolver.ToBody(b, id, w), out _) - r;
                 if (-dist > d) d = -dist;
             }
-            for (int j = 0; j < b.Statics.Count; j++) Test(-1 - j);   // 固定物は −1−j
-            for (int c = 0; c < b.Count; c++) if (c != self) Test(c);
+            foreach (int id in statics) Test(id);
+            double lo = w.X - r - maxReach, hi = w.X + r + maxReach;
+            int k0 = LowerBound(xs, lo);
+            for (int k = k0; k < xs.Length && xs[k] <= hi; k++)
+            {
+                int c = order[k];
+                if (c == self) continue;
+                double lim = reach[k] + r;
+                if ((w - b.Position[c]).LengthSquared >= lim * lim) continue;
+                Test(c);
+            }
             return d;
         }
-        for (int i = 0; i < b.Count; i++)
+
+        // 物体ごと・頂点ごとの最大を並列に求め、最後に最大をとる (最大は順に依らないので決定的)
+        var worstBody = new double[n];
+        Parallel.For(0, n, i =>
+        {
+            double w0 = 0;
             foreach (var (p, r) in features[i])
-                worst = Math.Max(worst, DepthAt(b.Position[i] + b.Rotation[i].Rotate(p), r, i));
+                w0 = Math.Max(w0, DepthAt(b.Position[i] + b.Rotation[i].Rotate(p), r, i));
+            worstBody[i] = w0;
+        });
+        double worst = 0;
+        foreach (var v in worstBody) worst = Math.Max(worst, v);
         var s = b.Soft;
         foreach (var body in s.Bodies)
-            foreach (int v in body.Surface.Distinct())
-                worst = Math.Max(worst, DepthAt(s.X[v], 0, int.MinValue));
+        {
+            var verts = body.Surface.Distinct().ToArray();
+            var wv = new double[verts.Length];
+            Parallel.For(0, verts.Length, k => wv[k] = DepthAt(s.X[verts[k]], 0, int.MinValue));
+            foreach (var v in wv) worst = Math.Max(worst, v);
+        }
         return worst;
+    }
+
+    private static int LowerBound(double[] a, double v)
+    {
+        int lo = 0, hi = a.Length;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) >>> 1;
+            if (a[mid] < v) lo = mid + 1; else hi = mid;
+        }
+        return lo;
     }
 }
 

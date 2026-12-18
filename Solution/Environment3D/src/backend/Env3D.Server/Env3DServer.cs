@@ -884,6 +884,18 @@ public sealed class Env3DServer : IAsyncDisposable, ILocalLinkFactory
     private void OnSceneChanged(SceneEditor e) => _ = BroadcastAsync(ProtocolJson.Serialize("scene.state", e.State()));
 
     // 近似の一覧はコンパイル時に作り直されるので、シミュレーションのロック内で読む
+    private string? _lastTimings;
+
+    /// <summary>処理時間の内訳 (S13-T01)。小数 2 桁に丸め、変わったときだけ送る。</summary>
+    private string TimingsMessage()
+    {
+        var t = _host.Profiler.Current;
+        static double R(double v) => Math.Round(v, 2);
+        return ProtocolJson.Serialize("diag.timings", new DiagTimings(R(t.FrameMs), R(t.FrameMaxMs), R(t.PhysicsMs), R(t.MonitorMs), R(t.PublishMs), R(t.OtherMs),
+            R(t.StepsPerFrame), [.. t.Modules.Select(m => new ModuleTimingInfo(m.Module, R(m.Ms)))], R(_render?.LastRenderMs ?? 0), R(_render?.LastViewMs ?? 0),
+            Math.Max(1, _host.MonitorInterval) * (_monitor?.IntervalFactor ?? 1)));
+    }
+
     private string ApproximationsMessage() => ProtocolJson.Serialize("diag.approximations", new DiagApproximations(
         _host.WithLock(_ => _approximations!.Active.ToList()).Select(e => new ApproximationInfo(e.Descriptor.Key, e.Owner, e.Descriptor.DisplayName, e.Descriptor.Description,
             e.Descriptor.ValidityText, e.LastResult.InRange, e.LastResult.Reason)).ToList()));
@@ -899,7 +911,7 @@ public sealed class Env3DServer : IAsyncDisposable, ILocalLinkFactory
     private async Task StatusLoopAsync(CancellationToken ct)
     {
         var sw = Stopwatch.StartNew();
-        double lastSeries = 0, lastT = 0;
+        double lastSeries = 0, lastT = 0, lastTimings = 0;
         long lastSteps = 0;
         using var timer = new PeriodicTimer(_options.StatusInterval);
         try
@@ -919,6 +931,12 @@ public sealed class Env3DServer : IAsyncDisposable, ILocalLinkFactory
                         t.Baseline, t.LastValue, t.MaxError, t.History.Select(p => new SeriesPoint(p.Step, p.Error)).ToList(), t.Applicable)).ToList();
                     if (series.Count > 0)
                         await BroadcastAsync(ProtocolJson.Serialize("diag.series", new DiagSeries(series, _monitor.NoticeThreshold, _monitor.WarningThreshold)));
+                }
+                if (now - lastTimings >= _options.SeriesInterval.TotalSeconds)
+                {
+                    lastTimings = now;
+                    var tmsg = TimingsMessage();
+                    if (tmsg != _lastTimings) { _lastTimings = tmsg; await BroadcastAsync(tmsg); }
                 }
                 if (_approximations is not null)
                 {

@@ -152,6 +152,13 @@ public sealed record DiagSeries(IReadOnlyList<InvariantSeries> Series, double No
 [ProtocolMessage("diag.speedDistribution", Direction.ToClient)]
 public sealed record DiagSpeedDistribution(double BinWidth, IReadOnlyList<double> Measured, IReadOnlyList<double> Theory, double MeanSquare, int Count);
 
+/// <summary>1 フレームの処理時間の内訳 (S13-T01)。ms。Frame* はシミュレーションの 1 フレーム、Render/View は描画の 1 フレーム。約 2Hz。</summary>
+[ProtocolMessage("diag.timings", Direction.ToClient)]
+public sealed record DiagTimings(double FrameMs, double FrameMaxMs, double PhysicsMs, double MonitorMs, double PublishMs, double OtherMs,
+    double StepsPerFrame, IReadOnlyList<ModuleTimingInfo> Modules, double RenderMs, double ViewMs, int MonitorEverySteps = 0);
+
+public sealed record ModuleTimingInfo(string Module, double Ms);
+
 public sealed record ApproximationInfo(string Key, string Owner, string DisplayName, string Description, string ValidityText, bool InRange, string? Reason);
 
 /// <summary>使用中の近似の一覧 (設計 02 §8)。変わったときと接続時に送る。</summary>

@@ -37,6 +37,8 @@ public sealed class RenderLoop : IDisposable
     /// <summary>直近 1 秒ほどの実描画 FPS。</summary>
     public double Fps { get; private set; }
     public float LastRenderMs { get; private set; }
+    /// <summary>描画したフレームで、描くもの (RenderView) を用意するのにかかった時間 (ms、S13-T01)。</summary>
+    public float LastViewMs { get; private set; }
     public long FramesRendered => Interlocked.Read(ref _sequence);
     public (int Width, int Height) Resolution { get { lock (_gate) return (_width, _height); } }
     public CameraState Camera { get { lock (_gate) return _camera; } }
@@ -107,7 +109,9 @@ public sealed class RenderLoop : IDisposable
     {
         CameraState cam; int w, h; long ver; IFrameSink[] sinks;
         lock (_gate) { cam = _camera; w = _width; h = _height; ver = _version; sinks = [.. _sinks]; }
+        long v0 = Stopwatch.GetTimestamp();
         var view = _view();
+        double viewMs = Stopwatch.GetElapsedTime(v0).TotalMilliseconds;
         bool more = _renderer is IProgressiveRenderer pr && pr.WantsMoreFrames;
         if (sinks.Length == 0 || (!more && ver == _renderedVersion && view.Step == _lastStep && view.SceneVersion == _lastSceneVersion)) return false;
 
@@ -126,6 +130,7 @@ public sealed class RenderLoop : IDisposable
             else first.Pixels.CopyTo(buf.Pixels);
         }
         LastRenderMs = (float)sw.Elapsed.TotalMilliseconds;
+        LastViewMs = (float)viewMs;
         long seq = Interlocked.Increment(ref _sequence);
         foreach (var (s, buf) in acquired) s.Publish(buf, new FrameMeta(seq, LastRenderMs, view.Step));
         _renderedVersion = ver;

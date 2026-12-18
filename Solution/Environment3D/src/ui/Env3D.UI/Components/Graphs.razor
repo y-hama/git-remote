@@ -5,6 +5,27 @@
 <div class="panel-body graphs" data-testid="panel-graphs">
     @if (Client.Series.Count == 0) { <p class="muted">@T("graphs.empty")</p> }
     <div @ref="box" class="graph-box"></div>
+    @if (Client.Timings is { } tm && (tm.FrameMs > 0 || tm.RenderMs > 0))
+    {
+        <div class="timings" data-testid="timings">
+            <div class="speed-title">@T("graphs.timingsTitle")</div>
+            <table>
+                <tr><td>@T("graphs.timingsFrame")</td><td data-testid="timings-frame">@Ms(tm.FrameMs)</td></tr>
+                <tr><td>@T("graphs.timingsMax")</td><td data-testid="timings-max">@Ms(tm.FrameMaxMs)</td></tr>
+                <tr><td>@T("graphs.timingsPhysics")</td><td data-testid="timings-physics">@Ms(tm.PhysicsMs)</td></tr>
+                @foreach (var m in tm.Modules)
+                {
+                    <tr class="muted"><td>&nbsp;&nbsp;@m.Module</td><td>@Ms(m.Ms)</td></tr>
+                }
+                <tr><td>@T("graphs.timingsMonitor") (@T("graphs.timingsEvery", ("n", tm.MonitorEverySteps)))</td><td data-testid="timings-monitor">@Ms(tm.MonitorMs)</td></tr>
+                <tr><td>@T("graphs.timingsPublish")</td><td>@Ms(tm.PublishMs)</td></tr>
+                <tr><td>@T("graphs.timingsOther")</td><td>@Ms(tm.OtherMs)</td></tr>
+                <tr><td>@T("graphs.timingsSteps")</td><td>@tm.StepsPerFrame.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)</td></tr>
+                <tr><td>@T("graphs.timingsRender")</td><td data-testid="timings-render">@Ms(tm.RenderMs)</td></tr>
+                <tr><td>@T("graphs.timingsView")</td><td>@Ms(tm.ViewMs)</td></tr>
+            </table>
+        </div>
+    }
     @if (Client.SpeedDistribution is { } sd && sd.Measured.Count > 0)
     {
         var n = sd.Measured.Count;
@@ -51,6 +72,7 @@
         });
     }
 
+    private static string Ms(double v) => v.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
     private static string F(double v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
 
     public override void Dispose() { base.Dispose(); }

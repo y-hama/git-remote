@@ -1,5 +1,5 @@
 // Env3D.Bench: 実機計測ツール (設計 01 §12, NFR-07)。結果を Markdown で bench-results/ に書き出す。
-// 使い方: Env3D.Bench [--device auto|cuda|opencl|cpu] [--quick] [--out <フォルダ>] [--bodies <B7 の体数>]
+// 使い方: Env3D.Bench [--device auto|cuda|opencl|cpu] [--quick] [--out <フォルダ>] [--bodies <B7 の体数>] [--scene <名前の一部>] [--no-scenes] [--scenes-only]
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
@@ -12,7 +12,9 @@ CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var pref = DevicePreference.Auto;
 bool quick = false;
 string outDir = "bench-results";
-int? bodies = null;   // B7 の体数 (既定: 通常 10 万、小 2 万)
+int? bodies = null;
+string? sceneFilter = null;   // B11 のシーンの絞り込み
+bool noScenes = false, scenesOnly = false;   // B7 の体数 (既定: 通常 10 万、小 2 万)
 for (int i = 0; i < args.Length; i++)
 {
     switch (args[i])
@@ -21,6 +23,9 @@ for (int i = 0; i < args.Length; i++)
         case "--quick": quick = true; break;
         case "--out": outDir = args[++i]; break;
         case "--bodies": bodies = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
+        case "--scene": sceneFilter = args[++i]; break;
+        case "--no-scenes": noScenes = true; break;
+        case "--scenes-only": scenesOnly = true; break;
     }
 }
 
@@ -49,6 +54,8 @@ void Row(string name, string result, string target, bool? ok)
 bool gpu = dev.Kind != DeviceKind.Cpu;
 Console.WriteLine($"デバイス: {dev.Kind} / {dev.Name}");
 
+if (!scenesOnly)
+{
 var (gD, gF, gX) = b.B1_Flops();
 Row("B1 倍精度 (double) の実効性能", $"{gD:G4} GFLOPS", "≥ 300 GFLOPS", gpu ? gD >= 300 : null);
 Row("B1 単精度 (float) の実効性能", $"{gF:G4} GFLOPS", "(参考)", null);
@@ -91,7 +98,25 @@ Row("B5 同時実行の低下率 (描画 float)", $"{slowF * 100:F1} %", "≤ 20
     double fr = BenchStat.GasFrame(dev, n);
     Row($"B10 熱浴付きの気体 {n} 個 ({(gpu ? "GPU" : "CPU")}): 1 フレーム", $"{fr * 1e3:F1} ms ({1 / fr:F1} fps)", "≤ 33 ms (10 万個 30 fps)", small ? null : fr <= 1.0 / 30);
 }
+}
+// B11 (S13-T01): サンプルをアプリと同じ組み立てで動かしたときの 1 フレームの内訳 (ms)。--scene 名前の一部 で絞れる。--no-scenes で省く
+if (!noScenes)
+{
+    report.AppendLine();
+    report.AppendLine($"## B11 シーンの 1 フレームの内訳 (ms、描画 {(small ? "320×180" : "1280×720")})");
+    report.AppendLine();
+    report.AppendLine("| シーン | フレーム数 | 1 フレーム | 最大 | 物理 | 監視 | 公開 | 描画の準備 | 描画 | ステップ/フレーム | 判定 |");
+    report.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|");
+    foreach (var r in BenchScenes.Run(dev, small, sceneFilter))
+    {
+        string ok = r.Error is not null ? $"エラー: {r.Error}" : small ? "—" : r.FrameMs <= 1000.0 / 30 ? "30fps 以上" : "30fps 未満";
+        var line = $"| {r.Name} | {r.Frames} | {r.FrameMs:F1} | {r.MaxFrameMs:F1} | {r.PhysicsMs:F1} | {r.MonitorMs:F1} | {r.PublishMs:F1} | {r.ViewMs:F1} | {r.RenderMs:F1} | {r.StepsPerFrame:F1} | {ok} |";
+        report.AppendLine(line);
+        Console.WriteLine(line);
+    }
+}
 report.AppendLine();
+report.AppendLine("- B11 は 1 フレーム = 物理 (実時間 1/60 秒分) + 監視 + 公開 + 描画の準備 + 描画。最大は計測中で最も重かったフレームで、監視の引っかかりを見る。");
 report.AppendLine("- B5 の低下率 = 同時に動かしたときの実行時間 / 単独の実行時間 − 1 (同じ処理量)。両方とも GPU を使い切る負荷なので、");
 report.AppendLine("  合計の処理時間が単独 2 回分より短ければ同時実行の効果がある。目安の 20% は「描画が物理に邪魔されすぎない」ことの確認。");
 report.AppendLine("- B6 (フレーム転送) は Windows ホストアプリ (S02) ができてから計測する。");

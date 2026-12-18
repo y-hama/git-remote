@@ -6,5 +6,8 @@
     <ProjectReference Include="../../Env3D.Physics.Electromagnetism/Env3D.Physics.Electromagnetism.csproj" />
     <ProjectReference Include="../../Env3D.Physics.Statistical/Env3D.Physics.Statistical.csproj" />
     <ProjectReference Include="../../Env3D.Simulation/Env3D.Simulation.csproj" />
+    <ProjectReference Include="../../Env3D.Physics.Deformable/Env3D.Physics.Deformable.csproj" />
+    <ProjectReference Include="../../Env3D.Physics.Fluid/Env3D.Physics.Fluid.csproj" />
+    <ProjectReference Include="../../Env3D.Server/Env3D.Server.csproj" />
   </ItemGroup>
 </Project>

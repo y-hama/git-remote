@@ -11,6 +11,9 @@ test('接続して再生・一時停止・リセットでき、ボタンの有�
   await expect(page.getByTestId('sim-status')).toHaveText('実行中');
   await expect(play).toBeDisabled();
   await expect.poll(async () => Number(await page.getByTestId('sim-step').textContent())).toBeGreaterThan(10);
+  // 処理時間の内訳 (S13-T01) が Graphs パネルに出る
+  await expect(page.getByTestId('timings')).toBeAttached();   // Graphs パネルは別のタブの裏にあることがある
+  await expect(page.getByTestId('timings-physics')).toHaveText(/^\d+\.\d\d$/);
   await pause.click();
   await expect(page.getByTestId('sim-status')).toHaveText('一時停止');
   await page.getByRole('button', { name: 'リセット' }).click();

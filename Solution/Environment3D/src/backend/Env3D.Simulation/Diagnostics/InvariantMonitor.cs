@@ -57,8 +57,30 @@ public sealed class InvariantMonitor
         host.Compiled += OnCompiled;
         host.AfterStep += h =>
         {
-            if (h.Step.Value % Math.Max(1, h.MonitorInterval) == 0) Check(h);
+            int every = Math.Max(1, h.MonitorInterval) * IntervalFactor;
+            if (h.Step.Value % every != 0) return;
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            Check(h);
+            if (CostBudget > 0) Adapt(System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalSeconds, every, h.AverageStepSeconds);
         };
+    }
+
+    /// <summary>
+    /// 監視にかけてよい時間の割合 (物理の 1 ステップの時間に対して、S13-T02)。0 なら調整しない (既定)。
+    /// 監視 1 回の時間をステップ数で割った値がこの割合を超えると、監視の間隔を 2 倍にする (最大 MaxIntervalFactor 倍)。
+    /// 物理の計算には影響せず、グラフの点と通知の間隔だけが変わる。
+    /// </summary>
+    public double CostBudget { get; set; }
+    public const int MaxIntervalFactor = 64;
+    /// <summary>監視の間隔の倍率 (MonitorInterval × これ ステップごとに監視する)。</summary>
+    public int IntervalFactor { get; private set; } = 1;
+
+    private void Adapt(double cost, int every, double? stepSeconds)
+    {
+        if (stepSeconds is not > 0) return;
+        double share = cost / every / stepSeconds.Value;
+        if (share > CostBudget && IntervalFactor < MaxIntervalFactor) IntervalFactor *= 2;
+        else if (share < CostBudget / 4 && IntervalFactor > 1) IntervalFactor /= 2;
     }
 
     public int HistoryLength { get; }
@@ -69,6 +91,7 @@ public sealed class InvariantMonitor
     private void OnCompiled(SimulationHost h)
     {
         _tracks.Clear();
+        IntervalFactor = 1;
         var settings = h.CurrentScene?.Settings;
         if (settings is not null) { NoticeThreshold = settings.NoticeThreshold; WarningThreshold = settings.WarningThreshold; }
         foreach (var m in h.Modules)

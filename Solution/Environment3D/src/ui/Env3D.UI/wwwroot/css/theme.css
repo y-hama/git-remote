@@ -46,6 +46,10 @@ body { background: var(--bg); color: var(--fg); font: 13px system-ui, 'Segoe UI'
 .scene-stats .warn { color: var(--sev-warning); }
 .graphs { display: flex; flex-direction: column; }
 .graph-box { flex: 1; min-height: 120px; }
+.timings { font-size: 12px; padding: 4px 6px; }
+.timings table { border-collapse: collapse; }
+.timings td { padding: 0 8px 0 0; }
+.timings td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
 .uplot, .u-legend { color: var(--fg); font-size: 11px; }
 .approx-table { border-collapse: collapse; width: 100%; }
 .approx-table th, .approx-table td { text-align: left; padding: 2px 8px; border-bottom: 1px solid var(--border); }

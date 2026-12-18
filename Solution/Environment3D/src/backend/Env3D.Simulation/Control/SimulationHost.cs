@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Env3D.Compute;
 using Env3D.Core.Ids;
 using Env3D.Core.Scene;
+using Env3D.Simulation.Diagnostics;
 using Env3D.Simulation.Modules;
 
 namespace Env3D.Simulation.Control;
@@ -50,6 +51,8 @@ public sealed class SimulationHost : IDisposable
     /// <summary>直前のフレームで物理にかかった実時間 (秒)。描画の解像度の自動調整に使う。</summary>
     public double LastFrameCost { get; private set; }
     public ICommandRecorder? Recorder { get; set; }
+    /// <summary>1 フレームの処理時間の内訳 (S13-T01)。物理・監視 (AfterStep)・公開 (Published) を分けて測る。</summary>
+    public FrameProfiler Profiler { get; } = new();
 
     /// <summary>このステップ数ごとに監視を行う (S01-T06 で使う)。</summary>
     public int MonitorInterval { get; set; } = 10;
@@ -209,9 +212,11 @@ public sealed class SimulationHost : IDisposable
         {
             if (Status is not (SimStatus.Ready or SimStatus.Paused))
                 throw new InvalidOperationException($"{Status} からステップ実行はできません");
+            long f0 = Stopwatch.GetTimestamp();
             for (int i = 0; i < n && Status != SimStatus.Faulted; i++) StepOnceLocked();
             if (Status != SimStatus.Faulted) SetStatus(SimStatus.Paused);
-            Published?.Invoke(this);
+            PublishLocked();
+            Profiler.EndFrame(Stopwatch.GetTimestamp() - f0);
         }
     }
 
@@ -234,7 +239,7 @@ public sealed class SimulationHost : IDisposable
             if (Status != SimStatus.Exporting) throw new InvalidOperationException($"{Status} では書き出し中のステップ実行はできません");
             for (int i = 0; i < n && Status != SimStatus.Faulted; i++) StepOnceLocked();
             if (Status == SimStatus.Faulted) throw new InvalidOperationException("シミュレーションが停止しました");
-            Published?.Invoke(this);
+            PublishLocked();
         }
     }
 
@@ -263,6 +268,7 @@ public sealed class SimulationHost : IDisposable
         lock (_gate)
         {
             if (Status != SimStatus.Running) return 0;
+            long f0 = Stopwatch.GetTimestamp();
             double start = _clock();
             _simTimeTarget += wallDt * TimeScale.Effective;
             int steps = 0;
@@ -273,10 +279,13 @@ public sealed class SimulationHost : IDisposable
                 StepOnceLocked();
                 steps++;
                 if (_clock() > deadline) { _simTimeTarget = _state.Time; break; }
+                // 一時停止の要求があれば、追いつくための残りのステップを待たずに抜ける (どこで止まるかは元々実時間で決まる)
+                if (_stopThread) { _simTimeTarget = _state.Time; break; }
             }
             LastFrameCost = _clock() - start;
             TimeScale.Report(LastFrameCost, wallDt);
-            Published?.Invoke(this);
+            PublishLocked();
+            Profiler.EndFrame(Stopwatch.GetTimestamp() - f0);
             return steps;
         }
     }
@@ -293,8 +302,10 @@ public sealed class SimulationHost : IDisposable
         var t = _thread;
         if (t is null) return;
         _stopThread = true;
-        if (Thread.CurrentThread != t) t.Join();
+        if (Thread.CurrentThread == t) { _thread = null; return; }   // 自分のスレッドからは待たない (合図を残してループを抜けさせる)
+        t.Join();
         _thread = null;
+        _stopThread = false;   // RunFrame の途中で抜ける合図は止め終わったら下ろす (スレッドなしの RunFrame に残さない)
     }
 
     private void ThreadLoop()
@@ -340,7 +351,12 @@ public sealed class SimulationHost : IDisposable
             var ctx = _stepCtx!;
             ctx.Dt = dt; ctx.Step = state.Step; ctx.Time = state.Time;
             foreach (var m in _ordered)
-                if (state.Modules.TryGetValue(m.Id, out var s)) _steppers[m.Id].Step(s, ctx);
+                if (state.Modules.TryGetValue(m.Id, out var s))
+                {
+                    long m0 = Stopwatch.GetTimestamp();
+                    _steppers[m.Id].Step(s, ctx);
+                    Profiler.AddModule(m.Id.Value, Stopwatch.GetTimestamp() - m0);
+                }
 
             // 3. 受け渡し型の力の面を切り替え
             Accumulated.Swap();
@@ -355,7 +371,10 @@ public sealed class SimulationHost : IDisposable
             if (errors.Count > 0) throw new SimulationFaultException(string.Join("\n", errors));
 
             // 5. 監視 (S01-T06)、6. 公開はフレーム単位
+            Profiler.AddStep();
+            long a0 = Stopwatch.GetTimestamp();
             AfterStep?.Invoke(this);
+            Profiler.AddMonitor(Stopwatch.GetTimestamp() - a0);
         }
         catch (Exception ex)
         {
@@ -393,10 +412,19 @@ public sealed class SimulationHost : IDisposable
         _state = state;
         _stepCtx = new StepContext { State = state, Forces = Forces, Accumulated = Accumulated, Ownership = Ownership, Device = Device };
         TimeScale.ResetEffective();
+        Profiler.Reset();
         _simTimeTarget = 0;
         SetStatus(SimStatus.Ready);
         Compiled?.Invoke(this);
         Published?.Invoke(this);
+    }
+
+    /// <summary>描画などへの公開 (ロック内)。かかった時間を Profiler に数える。</summary>
+    private void PublishLocked()
+    {
+        long p0 = Stopwatch.GetTimestamp();
+        Published?.Invoke(this);
+        Profiler.AddPublish(Stopwatch.GetTimestamp() - p0);
     }
 
     private void SetStatus(SimStatus s)
