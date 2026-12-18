@@ -543,7 +543,7 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
         {
             if (!(b.InvMass[i] > 0)) continue;
             var (_, q) = b.Pose(i);
-            b.RigidCoupling.Add(b.Ids[i], b.Position[i], q, b.Com[i], b.Velocity[i], b.AngularVelocity[i], b.Thermal.RigidT.Length > i ? b.Thermal.RigidT[i] : 0);
+            b.RigidCoupling.Add(b.Ids[i], b.Position[i], q, b.Com[i], b.Velocity[i], b.AngularVelocity[i], b.Thermal.RigidT.Length > i ? b.Thermal.RigidT[i] : 0, b.Mass[i]);
         }
         if (!b.HasCharges) return;
         for (int i = 0; i < b.Count; i++) if (b.Charge[i] != 0) b.Coupling.Add(b.Position[i], b.Velocity[i], b.Charge[i]);
@@ -753,7 +753,7 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
 
     private Vec3d[] _aCouple = [], _fCouple = [], _tCouple = [], _xCouple0 = [], _wCouple0 = [];
 
-    /// <summary>流体が前のステップで書いた力とトルク (ForceAccumulator の今の面) を読む。重心の加速度を _aCouple に。あれば true。</summary>
+    /// <summary>流体が前のステップで書いた力積と角力積 (ForceAccumulator の今の面) を読む。重心の加速度を _aCouple に。あれば true。</summary>
     private bool CouplingForces(BodiesState b, StepContext ctx)
     {
         int n = b.Count;
@@ -763,8 +763,10 @@ internal sealed class BodiesStepper(SceneSettings settings) : IModuleStepper
         bool any = false;
         for (int i = 0; i < n; i++)
         {
-            _fCouple[i] = b.InvMass[i] > 0 ? ctx.Accumulated.Current(b.Ids[i]) : Vec3d.Zero;
-            _tCouple[i] = b.InvMass[i] > 0 ? ctx.Accumulated.CurrentTorque(b.Ids[i]) : Vec3d.Zero;
+            var (jc, lc) = b.InvMass[i] > 0 ? ctx.Accumulated.CurrentImpulse(b.Ids[i]) : default;
+            // 渡された力積・角力積を、このステップの刻みの間一定の力・トルクとして与える (運動量・角運動量がちょうど渡る)
+            _fCouple[i] = b.InvMass[i] > 0 ? ctx.Accumulated.Current(b.Ids[i]) + jc / ctx.Dt : Vec3d.Zero;
+            _tCouple[i] = lc / ctx.Dt;
             _aCouple[i] = b.InvMass[i] * _fCouple[i];
             _xCouple0[i] = b.Position[i]; _wCouple0[i] = b.AngularVelocity[i];
             any |= _fCouple[i] != Vec3d.Zero || _tCouple[i] != Vec3d.Zero;

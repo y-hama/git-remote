@@ -11,16 +11,18 @@ public sealed class ForceAccumulator
 {
     private Dictionary<EntityId, Vec3d> _current = [];
     private Dictionary<EntityId, Vec3d> _next = [];
-    // トルク (重心の周り、世界座標。S09-T03: 流体が剛体に及ぼす)
-    private Dictionary<EntityId, Vec3d> _currentTorque = [];
-    private Dictionary<EntityId, Vec3d> _nextTorque = [];
+    // 力積と角力積 (重心の周り、世界座標。S09-T03・T07: 流体が剛体に及ぼす)。受け取る側は自分のステップの刻みで割って一定の力・トルクにする
+    // (力で渡すと、次のステップの刻みが違うときに運動量が合わない)
+    private Dictionary<EntityId, (Vec3d J, Vec3d L)> _currentImpulse = [];
+    private Dictionary<EntityId, (Vec3d J, Vec3d L)> _nextImpulse = [];
     // 熱 (J、そのステップの間に渡す量。S09-T05: 液体が剛体に渡す)
     private Dictionary<EntityId, double> _currentHeat = [];
     private Dictionary<EntityId, double> _nextHeat = [];
 
     public Vec3d Current(EntityId id) => _current.TryGetValue(id, out var f) ? f : Vec3d.Zero;
-    public Vec3d CurrentTorque(EntityId id) => _currentTorque.TryGetValue(id, out var t) ? t : Vec3d.Zero;
-    public bool HasCurrent => _current.Count > 0 || _currentTorque.Count > 0;
+    /// <summary>前のステップで書かれた力積 J (N s) と角力積 L (N m s)。</summary>
+    public (Vec3d J, Vec3d L) CurrentImpulse(EntityId id) => _currentImpulse.TryGetValue(id, out var t) ? t : default;
+    public bool HasCurrent => _current.Count > 0 || _currentImpulse.Count > 0;
     public double CurrentHeat(EntityId id) => _currentHeat.TryGetValue(id, out var q) ? q : 0;
     public bool HasCurrentHeat => _currentHeat.Count > 0;
 
@@ -35,29 +37,30 @@ public sealed class ForceAccumulator
         _next[id] = _next.TryGetValue(id, out var f) ? f + force : force;
     }
 
-    public void AddNextTorque(EntityId id, Vec3d torque)
+    /// <summary>次のステップの間に物体へ渡す力積と角力積 (刻みの長さに依らず、その量をそのまま渡す)。</summary>
+    public void AddNextImpulse(EntityId id, Vec3d impulse, Vec3d angularImpulse = default)
     {
-        _nextTorque[id] = _nextTorque.TryGetValue(id, out var t) ? t + torque : torque;
+        _nextImpulse[id] = _nextImpulse.TryGetValue(id, out var t) ? (t.J + impulse, t.L + angularImpulse) : (impulse, angularImpulse);
     }
 
     public void Swap()
     {
         (_current, _next) = (_next, _current);
         _next.Clear();
-        (_currentTorque, _nextTorque) = (_nextTorque, _currentTorque);
-        _nextTorque.Clear();
+        (_currentImpulse, _nextImpulse) = (_nextImpulse, _currentImpulse);
+        _nextImpulse.Clear();
         (_currentHeat, _nextHeat) = (_nextHeat, _currentHeat);
         _nextHeat.Clear();
     }
 
-    public void Clear() { _current.Clear(); _next.Clear(); _currentTorque.Clear(); _nextTorque.Clear(); _currentHeat.Clear(); _nextHeat.Clear(); }
+    public void Clear() { _current.Clear(); _next.Clear(); _currentImpulse.Clear(); _nextImpulse.Clear(); _currentHeat.Clear(); _nextHeat.Clear(); }
 
     /// <summary>スナップショット用: 今ステップの面 (EntityId 順)。</summary>
     public IEnumerable<(EntityId Id, Vec3d Force)> ExportCurrent() => _current.OrderBy(p => p.Key).Select(p => (p.Key, p.Value));
-    public IEnumerable<(EntityId Id, Vec3d Torque)> ExportCurrentTorque() => _currentTorque.OrderBy(p => p.Key).Select(p => (p.Key, p.Value));
+    public IEnumerable<(EntityId Id, Vec3d J, Vec3d L)> ExportCurrentImpulse() => _currentImpulse.OrderBy(p => p.Key).Select(p => (p.Key, p.Value.J, p.Value.L));
     public IEnumerable<(EntityId Id, double Heat)> ExportCurrentHeat() => _currentHeat.OrderBy(p => p.Key).Select(p => (p.Key, p.Value));
 
-    public void ImportCurrent(IEnumerable<(EntityId Id, Vec3d Force)> items, IEnumerable<(EntityId Id, Vec3d Torque)>? torques = null,
+    public void ImportCurrent(IEnumerable<(EntityId Id, Vec3d Force)> items, IEnumerable<(EntityId Id, Vec3d J, Vec3d L)>? impulses = null,
         IEnumerable<(EntityId Id, double Heat)>? heats = null)
     {
         _currentHeat.Clear();
@@ -65,10 +68,10 @@ public sealed class ForceAccumulator
         if (heats is not null) foreach (var (id, q) in heats) _currentHeat[id] = q;
         _current.Clear();
         _next.Clear();
-        _currentTorque.Clear();
-        _nextTorque.Clear();
+        _currentImpulse.Clear();
+        _nextImpulse.Clear();
         foreach (var (id, f) in items) _current[id] = f;
-        if (torques is not null) foreach (var (id, t) in torques) _currentTorque[id] = t;
+        if (impulses is not null) foreach (var (id, j, l) in impulses) _currentImpulse[id] = (j, l);
     }
 }
 

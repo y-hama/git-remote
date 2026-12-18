@@ -12,7 +12,7 @@ public sealed class FluidModule : IPhysicsModule
     public static readonly ModuleId ModuleIdValue = new("fluid");
     public ModuleId Id => ModuleIdValue;
     public string DisplayName => "流体力学";
-    public IReadOnlyList<IComponentSchema> Components => [FluidVolumeComponent.Schema];
+    public IReadOnlyList<IComponentSchema> Components => [FluidVolumeComponent.Schema, FluidSinkComponent.Schema];
     public IReadOnlyList<ModuleId> DependsOn => [];
     /// <summary>流体の近似 (S13-T07。S09-T08 で監視量とあわせて見直す)。液体のあるシーンでだけ一覧に出る。</summary>
     public IReadOnlyList<ApproximationDescriptor> Approximations { get; } =
@@ -25,9 +25,12 @@ public sealed class FluidModule : IPhysicsModule
             s => s is FluidState { MovingBodies: > 0 } f ? ValidityResult.Out($"動く物体 {f.MovingBodies} 個は流体と力をやり取りしません") : ValidityResult.Ok,
             s => s is FluidState { Solver: not null }),
         new("fluid.explicitCoupling", "流体と剛体の陽的な連成 (1 ステップ遅れ)",
-            "流体が剛体に及ぼす力とトルクを次のステップの間一定の外力として使う。剛体の位置・速度はステップの初めの写しを外挿して境界粒子を動かす。全体の刻みは流体の CFL の刻みにする",
+            "流体が剛体に及ぼした力積と角力積を、次のステップの間一定の外力・トルクとして使う。剛体の位置・速度はステップの初めの写しを外挿して境界粒子を動かす。全体の刻みは流体の CFL の刻みにする",
             "1 ステップでの剛体の速さの変化が小さい (付加質量が物体の質量に比べて大きすぎない)",
             null, s => s is FluidState { CoupledBodies: > 0 }),
+        new("fluid.alphaViscosity", "α 粘性 (降着円盤)", "円盤の乱流による角運動量の外向きの輸送を、ずれの粘性 ν = α c_s² / Ω (シャクラ・スニヤエフ 1973) で表す",
+            "円盤が薄い (音速が回転の速さより十分小さい)",
+            null, s => s is FluidState f && f.GasAlpha.Any(a => a > 0)),
     ];
     public IRenderContributor? Render => null;
     public IReadOnlyList<ICommandHandler> CommandHandlers => [];
@@ -194,6 +197,111 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
     public Volume[] GasVolumes = [];
     /// <summary>気体がなければ null (S09-T04)。</summary>
     public CompressibleSphSolver? Gas;
+
+    // ---- 降着円盤 (S09-T07) ----
+    /// <summary>気体の粒子ごとの体積の番号 (吸い込みで粒子が減っても、体積ごとの範囲を作り直せるように)。体積ごとの α。</summary>
+    public int[] GasOwner = [];
+    public double[] GasAlpha = [];
+    /// <summary>重力源 (シーン設定の万有引力が有効なとき): 質量のある固定物 (位置と G M)。剛体はステップごとに物体モジュールの写しから。</summary>
+    public (Vec3d X, double GM)[] FixedSources = [];
+    public bool MutualGravity;
+    public double G;
+    /// <summary>吸い込み (FluidSink) の形。</summary>
+    public SolidShape[] Sinks = [];
+    /// <summary>吸い込んだ質量 (kg)・運動量 (kg m/s)・エネルギー (運動 + 内部、J)。</summary>
+    public double AccretedMass, AccretedEnergy;
+    public Vec3d AccretedMomentum, AccretedAngularMomentum;
+    // ステップごとの剛体の重力源 (写しの番号)
+    internal List<EntityId> BodySourceIds = [];
+
+    /// <summary>気体に重力源を設定する (固定物 + 物体モジュールの剛体の写し)。</summary>
+    internal void SetGasSources(CompressibleSphSolver gas, StepContext ctx)
+    {
+        BodySourceIds.Clear();
+        if (!MutualGravity || !(G > 0)) { gas.SourceX = []; gas.SourceV = []; gas.SourceGM = []; return; }
+        var x = new List<Vec3d>(); var v = new List<Vec3d>(); var gm = new List<double>();
+        foreach (var (p, m) in FixedSources) { x.Add(p); v.Add(Vec3d.Zero); gm.Add(m); }
+        foreach (var m in ctx.State.Modules.Values)
+            if (m is IRigidCouplingSource src)
+            {
+                var sn = src.RigidCoupling;
+                for (int i = 0; i < sn.Count; i++)
+                {
+                    if (!(sn.Mass[i] > 0)) continue;
+                    x.Add(sn.X[i] + (ctx.Time - sn.Time) * sn.V[i]); v.Add(sn.V[i]); gm.Add(G * sn.Mass[i]);
+                    BodySourceIds.Add(sn.Ids[i]);
+                }
+                break;
+            }
+        gas.SourceX = [.. x]; gas.SourceV = [.. v]; gas.SourceGM = [.. gm];
+    }
+
+    /// <summary>α 粘性: ν_i = α c_s² / Ω_i、Ω_i² = Σ G M / r³ (重力源のまわりのケプラーの角速度)。</summary>
+    internal void SetDiskViscosity(CompressibleSphSolver gas)
+    {
+        if (!GasAlpha.Any(a => a > 0) || gas.SourceGM.Length == 0) { gas.Nu = null; return; }
+        if (gas.Nu is null || gas.Nu.Length != gas.Count) gas.Nu = new double[gas.Count];
+        var nu = gas.Nu;
+        for (int i = 0; i < gas.Count; i++)
+        {
+            double a = GasAlpha[GasOwner[i]], w2 = 0;
+            if (a > 0)
+                for (int k = 0; k < gas.SourceGM.Length; k++)
+                {
+                    double r2 = (gas.X[i] - gas.SourceX[k]).LengthSquared;
+                    if (r2 > 0) w2 += gas.SourceGM[k] / (r2 * Math.Sqrt(r2));
+                }
+            nu[i] = a > 0 && w2 > 0 ? a * gas.SoundSpeed[i] * gas.SoundSpeed[i] / Math.Sqrt(w2) : 0;
+        }
+    }
+
+    /// <summary>吸い込み: 吸い込みの形の中の気体の粒子を取り除き、質量・運動量・エネルギーを数える。体積ごとの範囲を作り直す。</summary>
+    internal void Accrete(CompressibleSphSolver gas)
+    {
+        if (Sinks.Length == 0) return;
+        var remove = new bool[gas.Count];
+        bool any = false;
+        for (int i = 0; i < gas.Count; i++)
+            foreach (var s in Sinks)
+                if (Inside(s, gas.X[i]))
+                {
+                    remove[i] = true; any = true;
+                    AccretedMass += gas.M[i]; AccretedMomentum += gas.M[i] * gas.V[i]; AccretedAngularMomentum += gas.M[i] * Vec3d.Cross(gas.X[i], gas.V[i]);
+                    AccretedEnergy += gas.M[i] * (0.5 * gas.V[i].LengthSquared + gas.U[i]);
+                    break;
+                }
+        if (!any) return;
+        int m = 0;
+        for (int i = 0; i < GasOwner.Length; i++) if (!remove[i]) GasOwner[m++] = GasOwner[i];
+        GasOwner = GasOwner[..m];
+        gas.Remove(remove);
+        RebuildGasVolumes();
+    }
+
+    internal void RebuildGasVolumes()
+    {
+        var v = new Volume[GasVolumes.Length];
+        int start = 0;
+        for (int k = 0; k < GasVolumes.Length; k++)
+        {
+            int c = 0;
+            while (start + c < GasOwner.Length && GasOwner[start + c] == k) c++;
+            v[k] = GasVolumes[k] with { Start = start, Count = c };
+            start += c;
+        }
+        GasVolumes = v;
+    }
+
+    private static bool Inside(SolidShape s, Vec3d x)
+    {
+        var r = s.Rotation.Conjugate.Rotate(x - s.Center);
+        return s.Kind switch
+        {
+            "sphere" => r.Length < s.Half.X,
+            "cylinder" => r.X * r.X + r.Z * r.Z < s.Half.X * s.Half.X && Math.Abs(r.Y) < s.Half.Y,
+            _ => Math.Abs(r.X) < s.Half.X && Math.Abs(r.Y) < s.Half.Y && Math.Abs(r.Z) < s.Half.Z,
+        };
+    }
     public double Time;
     /// <summary>シーンの動く物体の数 (まだ流体と連成しないことの表示用、S13-T07)。</summary>
     public int MovingBodies;
@@ -397,7 +505,8 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
         {
             "box" => new Vec3d(shape.HalfExtents.X * Math.Abs(w.Scale.X), shape.HalfExtents.Y * Math.Abs(w.Scale.Y), shape.HalfExtents.Z * Math.Abs(w.Scale.Z)),
             "sphere" => new Vec3d(1, 1, 1) * shape.Radius * Math.Abs(w.Scale.X),
-            _ => throw new InvalidOperationException($"液体・境界の形状は box と sphere です ({shape.Kind})"),
+            "cylinder" => new Vec3d(shape.Radius * Math.Abs(w.Scale.X), shape.HalfHeight * Math.Abs(w.Scale.Y), shape.Radius * Math.Abs(w.Scale.X)),
+            _ => throw new InvalidOperationException($"流体・境界の形状は box・sphere・cylinder です ({shape.Kind})"),
         };
         int nx = Math.Max(1, (int)Math.Floor(2 * half.X / d)), ny = Math.Max(1, (int)Math.Floor(2 * half.Y / d)), nz = Math.Max(1, (int)Math.Floor(2 * half.Z / d));
         var o = new Vec3d(-nx * d / 2, -ny * d / 2, -nz * d / 2);
@@ -407,6 +516,7 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
                 {
                     var p = o + new Vec3d((i + 0.5) * d, (j + 0.5) * d, (k + 0.5) * d);
                     if (shape.Kind == "sphere" && p.Length > half.X - 0.5 * d + 1e-12) continue;
+                    if (shape.Kind == "cylinder" && Math.Sqrt(p.X * p.X + p.Z * p.Z) > half.X - 0.5 * d + 1e-12) continue;   // 軸は局所 y
                     if (keep is not null && !keep(p, half)) continue;
                     yield return w.Position + w.Rotation.Rotate(p);
                 }
@@ -489,7 +599,34 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
     private static void BuildGas(SceneDocument scene, FluidState st)
     {
         var xs = new List<Vec3d>(); var m = new List<double>(); var u = new List<double>(); var vel = new List<Vec3d>(); var vols = new List<Volume>();
+        var owner = new List<int>(); var alpha = new List<double>();
         double? spacing = null, gamma = null;
+        // 重力源 (S09-T07): シーン設定の万有引力が有効なら、質量のある固定物と剛体 (初めの位置。初めの回転の計算にも使う)
+        st.MutualGravity = scene.Settings.MutualGravity; st.G = scene.Settings.GravitationalConstant;
+        var fixedSrc = new List<(Vec3d, double)>(); var allSrc = new List<(Vec3d X, double GM)>();
+        var sinks = new List<SolidShape>();
+        foreach (var e in scene.Entities)
+        {
+            if (e.GetComponent<ShapeComponent>(CommonComponents.Shape) is not { } sh) continue;
+            var w = SceneGraph.WorldTransform(scene, e);
+            if (e.GetComponent<FluidSinkComponent>(FluidSinkComponent.Name) is { Enabled: true })
+                sinks.Add(new SolidShape(sh.Kind, w.Position, w.Rotation, sh.Kind switch
+                {
+                    "box" => new Vec3d(sh.HalfExtents.X * Math.Abs(w.Scale.X), sh.HalfExtents.Y * Math.Abs(w.Scale.Y), sh.HalfExtents.Z * Math.Abs(w.Scale.Z)),
+                    "cylinder" => new Vec3d(sh.Radius * Math.Abs(w.Scale.X), sh.HalfHeight * Math.Abs(w.Scale.Y), sh.Radius * Math.Abs(w.Scale.X)),
+                    _ => new Vec3d(1, 1, 1) * sh.Radius * Math.Abs(w.Scale.X),
+                }));
+            if (!st.MutualGravity || sh.Kind == "plane") continue;
+            if (e.GetComponent<FluidVolumeComponent>(FluidVolumeComponent.Name) is not null) continue;
+            var pm = e.GetComponent<PhysicalMaterialComponent>(CommonComponents.PhysicalMaterial);
+            bool body = e.Components.ContainsKey("Body");
+            if (!body && pm is not { Fixed: true }) continue;
+            double mass = MassProperties.Mass(sh, pm ?? new PhysicalMaterialComponent(), Math.Abs(w.Scale.X));
+            if (!(mass > 0) || !double.IsFinite(mass)) continue;
+            allSrc.Add((w.Position, st.G * mass));
+            if (!body) fixedSrc.Add((w.Position, st.G * mass));
+        }
+        st.FixedSources = [.. fixedSrc]; st.Sinks = [.. sinks];
         foreach (var e in scene.Entities)
         {
             if (e.GetComponent<FluidVolumeComponent>(FluidVolumeComponent.Name) is not { IsGas: true } fv) continue;
@@ -501,11 +638,18 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
                 throw new InvalidOperationException($"気体 \"{e.Name}\": シーンの気体はすべて同じ粒子の間隔・同じ比熱比にしてください (S09-T04)");
             spacing = fv.Spacing; gamma = g;
             int start = xs.Count;
-            xs.AddRange(FillShape(shape, SceneGraph.WorldTransform(scene, e), fv.Spacing));
-            for (int k = start; k < xs.Count; k++) { m.Add(rho * Math.Pow(fv.Spacing, 3)); u.Add(p / ((g - 1) * rho)); vel.Add(fv.Velocity); }
+            var wt = SceneGraph.WorldTransform(scene, e);
+            xs.AddRange(FillShape(shape, wt, fv.Spacing));
+            var up = wt.Rotation.Rotate(new Vec3d(0, 1, 0));
+            for (int k = start; k < xs.Count; k++)
+            {
+                m.Add(rho * Math.Pow(fv.Spacing, 3)); u.Add(p / ((g - 1) * rho)); owner.Add(vols.Count);
+                vel.Add(fv.Orbit == "kepler" ? fv.Velocity + KeplerVelocity(xs[k], up, allSrc) : fv.Velocity);
+            }
             vols.Add(new Volume(e.Id, start, xs.Count - start));
+            alpha.Add(fv.Alpha);
         }
-        st.GasVolumes = [.. vols];
+        st.GasVolumes = [.. vols]; st.GasOwner = [.. owner]; st.GasAlpha = [.. alpha];
         if (spacing is not { } d || xs.Count == 0) return;
         var bx = Boundary(scene, d, xs);
         st.GasSpacing = d;
@@ -514,6 +658,28 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
             initialH: 3.2 * d);
         st.Gas.Constrain = st.ReflectOffSolids;
         for (int i = 0; i < vel.Count; i++) st.Gas.V[i] = vel[i];
+        st.Accrete(st.Gas);   // 初めから吸い込みの中にある粒子 (中心天体のまわりの穴)
+    }
+
+    /// <summary>
+    /// 円軌道の速度 (S09-T07): 最も重い源を中心に、軸 up のまわりの向きに、重力の軸に垂直な成分とつり合う速さ v² = Σ G M R_k² / r_k³
+    /// (R は軸からの距離。源が 1 つなら √(G M R² / r³)、円盤の面の上では √(G M / R))。源がなければ 0。
+    /// </summary>
+    internal static Vec3d KeplerVelocity(Vec3d x, Vec3d up, IReadOnlyList<(Vec3d X, double GM)> sources)
+    {
+        if (sources.Count == 0) return Vec3d.Zero;
+        var c = sources.MaxBy(s => s.GM).X;
+        var rv = x - c; var rp = rv - Vec3d.Dot(rv, up) * up;   // 軸から粒子への向き
+        double R = rp.Length;
+        if (R == 0) return Vec3d.Zero;
+        var er = rp / R;
+        double a = 0;   // 軸へ向かう加速度
+        foreach (var (p, gm) in sources)
+        {
+            var r = x - p; double r3 = Math.Pow(r.LengthSquared, 1.5);
+            if (r3 > 0) a += gm * Vec3d.Dot(r, er) / r3;
+        }
+        return a > 0 ? Math.Sqrt(a * R) * Vec3d.Cross(up, er) : Vec3d.Zero;
     }
 
     /// <summary>
@@ -566,10 +732,13 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
         d.Temperature = (double[])Temperature.Clone(); d.SpecificHeat = SpecificHeat; d.Conductivity = Conductivity; d.BoundaryT = (double[])BoundaryT.Clone(); d.BoundaryK = BoundaryK;
         d.HeatOut = HeatOut; d.HeatSent = HeatSent;
         d.Coupled = Coupled; d.InitialPose = InitialPose; d.CouplingWork = CouplingWork; d.Dissipated = Dissipated; d.InitialEnergy = InitialEnergy; d.Gravity = Gravity;
+        d.GasOwner = (int[])GasOwner.Clone(); d.GasAlpha = GasAlpha; d.FixedSources = FixedSources; d.MutualGravity = MutualGravity; d.G = G; d.Sinks = Sinks;
+        d.AccretedMass = AccretedMass; d.AccretedEnergy = AccretedEnergy; d.AccretedMomentum = AccretedMomentum; d.AccretedAngularMomentum = AccretedAngularMomentum;
         d.Volumes = Volumes; d.Time = Time; d.MovingBodies = MovingBodies; d.GasVolumes = GasVolumes; d.GasSpacing = GasSpacing; d.Solids = Solids; d.SurfaceOptions = SurfaceOptions;
         if (Gas is null) d.Gas = null;
         else
         {
+            if (d.Gas is not null && d.Gas.Count != Gas.Count) d.Gas = null;
             d.Gas ??= CompressibleSphSolver.Create((Vec3d[])Gas.X.Clone(), (double[])Gas.M.Clone(), (double[])Gas.U.Clone(), Gas.Gamma, Gas.Gravity,
                 Gas.Periodic, Gas.BX, Gas.BoundaryVolume, eta: Gas.Eta);
             Gas.CopyTo(d.Gas);
@@ -590,6 +759,12 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
         {
             var b = g.Save();
             w.Write("fluid.gas", b);
+            // 降着円盤 (S09-T07): 粒子の質量と体積 (吸い込みで減る)、源の力と重力の大きさ (続きがビット一致するよう)、吸い込んだ量
+            w.Write("fluid.gas.mass", g.M);
+            w.Write("fluid.gas.owner", [.. GasOwner.Select(o => (double)o)]);
+            w.Write("fluid.gas.src", [.. g.SourceForce.SelectMany(p => new[] { p.X, p.Y, p.Z }), .. g.SourceGravity]);
+            w.Write("fluid.gas.accreted", [AccretedMass, AccretedMomentum.X, AccretedMomentum.Y, AccretedMomentum.Z, AccretedEnergy,
+                AccretedAngularMomentum.X, AccretedAngularMomentum.Y, AccretedAngularMomentum.Z]);
             if (Solver is null) w.Write("fluid.time", [Time]);
         }
         if (Solver is not { } s) return;
@@ -621,7 +796,20 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
     {
         if (Gas is { } g)
         {
-            g.Load(r.ReadDoubles("fluid.gas"));
+            double[]? mass = null;
+            try { mass = r.ReadDoubles("fluid.gas.mass"); } catch (Exception e) when (e is InvalidDataException or KeyNotFoundException) { }   // S09-T07 より前のスナップショット
+            g.Load(r.ReadDoubles("fluid.gas"), mass);
+            if (mass is not null)
+            {
+                GasOwner = [.. r.ReadDoubles("fluid.gas.owner").Select(o => (int)o)];
+                RebuildGasVolumes();
+                var src = r.ReadDoubles("fluid.gas.src");
+                int ns = (src.Length - g.Count) / 3;
+                g.SourceForce = [.. Enumerable.Range(0, ns).Select(k => new Vec3d(src[3 * k], src[3 * k + 1], src[3 * k + 2]))];
+                g.SourceGravity = src[(3 * ns)..];
+                var ac = r.ReadDoubles("fluid.gas.accreted");
+                AccretedMass = ac[0]; AccretedMomentum = new Vec3d(ac[1], ac[2], ac[3]); AccretedEnergy = ac[4]; AccretedAngularMomentum = new Vec3d(ac[5], ac[6], ac[7]);
+            }
             if (Solver is null) Time = r.ReadDoubles("fluid.time")[0];
         }
         if (Solver is not { } s) return;
@@ -687,13 +875,24 @@ internal sealed class FluidStepper(Vec3d gravity) : IModuleStepper
                 f.HeatSent += heat[k];
             }
         }
-        if (f.Gas is { } gas) { gas.Gravity = g; gas.Step(ctx.Dt); }
+        if (f.Gas is { } gas)
+        {
+            gas.Gravity = g;
+            // 降着円盤 (S09-T07): 重力源と α 粘性、吸い込み。剛体の源へは気体の重力の反作用を受け渡し型で返す
+            f.SetGasSources(gas, ctx);
+            gas.Balsara = gas.SourceGM.Length > 0;   // 円盤のずれの流れで人工粘性が温め続けないように
+            f.SetDiskViscosity(gas);
+            gas.Step(ctx.Dt);
+            int nf = f.FixedSources.Length;
+            for (int k = 0; k < f.BodySourceIds.Count; k++) ctx.Accumulated.AddNextImpulse(f.BodySourceIds[k], gas.SourceImpulse[nf + k]);
+            f.Accrete(gas);
+        }
         f.Time += ctx.Dt;
     }
 
     /// <summary>
     /// 剛体と連成する液体の 1 ステップ (S09-T03)。物体モジュールがステップの初めに写した剛体の位置・速度を外挿して境界粒子を動かし、
-    /// 境界粒子が受けた力積の和を刻みで割った力とトルク (重心の周り) を次のステップの外力として渡す (受け渡し型、1 ステップ遅れ)。
+    /// 境界粒子が受けた力積と角力積 (重心の周り) の和を次のステップに渡す (受け渡し型、1 ステップ遅れ。剛体は自分の刻みで割って一定の力・トルクにする)。
     /// 全体の刻みは液体の CFL の刻み (MaxStableDt) なので、液体はこの刻みで 1 回進める。
     /// </summary>
     private static void StepCoupled(FluidState f, DfsphSolver sol, StepContext ctx)
@@ -716,8 +915,7 @@ internal sealed class FluidStepper(Vec3d gravity) : IModuleStepper
         for (int k = 0; k < nc; k++)
         {
             if (f.SnapIndex[k] < 0) continue;   // 物体モジュールが動かしていない (固定・未登録) なら力を渡さない
-            ctx.Accumulated.AddNext(f.Coupled[k].Id, f.ImpulseSum[k] / ctx.Dt);
-            ctx.Accumulated.AddNextTorque(f.Coupled[k].Id, f.AngularImpulseSum[k] / ctx.Dt);
+            ctx.Accumulated.AddNextImpulse(f.Coupled[k].Id, f.ImpulseSum[k], f.AngularImpulseSum[k]);
         }
         // 散逸 (つめ車式): 初めの力学的エネルギー + 剛体がした仕事 − 今の力学的エネルギー の最大
         f.Dissipated = Math.Max(f.Dissipated, f.InitialEnergy + f.CouplingWork - f.MechanicalEnergy());

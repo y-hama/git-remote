@@ -115,7 +115,7 @@ public sealed class FluidCouplingTests(ITestOutputHelper output)
         var b = (BodiesState)h.State!.Modules[BodiesModule.ModuleIdValue];
         var sol = f.Solver!;
         Vec3d P() => sol.Mass * sol.V.Aggregate(Vec3d.Zero, (a, v) => a + v) + b.Mass[0] * b.Velocity[0]
-            + dt * h.Accumulated.Current(new EntityId(2));   // 次のステップで箱に渡る力積 (1 ステップ遅れ)
+            + h.Accumulated.CurrentImpulse(new EntityId(2)).J;   // 次のステップで箱に渡る力積 (1 ステップ遅れ)
         var p0 = P();
         h.StepFrames((int)Math.Round(0.1 / dt));
         Assert.NotEqual(SimStatus.Faulted, h.Status);

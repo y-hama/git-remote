@@ -28,6 +28,13 @@ public sealed class FluidVolumeComponent
     public double SpecificHeat { get; set; } = 4182;
     /// <summary>熱伝導率 (W/(m·K))。種類が custom のとき。</summary>
     public double ThermalConductivity { get; set; } = 0.598;
+    /// <summary>
+    /// 気体の初めの回転 (S09-T07): none / kepler (重力源のまわりの円軌道の速さ √(G M R² / r³) で、エンティティの上向き (局所 y) のまわりに回す)。
+    /// 重力源はシーン設定の万有引力 (mutualGravity) が有効なときの、質量のある固定物と剛体。
+    /// </summary>
+    public string Orbit { get; set; } = "none";
+    /// <summary>シャクラ・スニヤエフの α 粘性 (S09-T07、気体)。ν = α c_s² / Ω (Ω は重力源のまわりのケプラーの角速度)。0 なら使わない。</summary>
+    public double Alpha { get; set; }
 
     public bool IsGas => Fluid is "air" or "gas";
     /// <summary>表示: surface (液体の表面のメッシュ、S09-T06) / particles (粒子を球で)。気体は常に粒子。</summary>
@@ -70,7 +77,24 @@ public sealed class FluidVolumeComponent
         new("temperature", "温度", FieldKind.Number, "K", Min: 0, Default: 293.15, Description: "液体の初めの温度"),
         new("specificHeat", "比熱", FieldKind.Number, "J/(kg·K)", Min: 1e-3, Default: 4182.0, Description: "種類が custom のとき (水 4182)"),
         new("thermalConductivity", "熱伝導率", FieldKind.Number, "W/(m·K)", Min: 0, Default: 0.598, Description: "種類が custom のとき (水 0.598)"),
+        new("orbit", "初めの回転", FieldKind.Enum, Default: "none", EnumValues: ["none", "kepler"], Description: "気体のとき。kepler は重力源のまわりの円軌道の速さで、エンティティの上向きの軸のまわりに回す (降着円盤)"),
+        new("alpha", "α 粘性", FieldKind.Number, Min: 0, Max: 1, Default: 0.0, Description: "気体のとき。シャクラ・スニヤエフの α (降着円盤の乱流による角運動量の輸送をまとめた近似)。0 で使わない"),
         new("velocity", "初速度", FieldKind.Vector3, "m/s", Default: new[] { 0.0, 0.0, 0.0 }),
         new("display", "表示", FieldKind.Enum, Default: "surface", EnumValues: ["surface", "particles"], Description: "液体の表面 (屈折・反射) / 粒子を球で (確認用)。気体は粒子"),
+    ]);
+}
+
+/// <summary>
+/// 流体の吸い込み (設計 09 §6、S09-T07)。エンティティの形状 (sphere・box・cylinder) の中に入った流体の粒子を取り除く
+/// (降着円盤の内縁: 中心天体の近く)。取り除いた質量・運動量・エネルギーは数えておく (収支に使う)。
+/// </summary>
+public sealed class FluidSinkComponent
+{
+    public const string Name = "FluidSink";
+    public bool Enabled { get; set; } = true;
+
+    public static readonly ComponentSchema Schema = new(Name, "流体の吸い込み",
+    [
+        new("enabled", "有効", FieldKind.Boolean, Default: true, Description: "形状の中に入った流体の粒子を取り除く (降着円盤の内縁など)"),
     ]);
 }

@@ -225,19 +225,21 @@ public sealed class RigidSnapshot
     public Vec3d[] W { get; private set; } = [];
     /// <summary>温度 (K、S09-T05: 液体との熱のやり取り)。</summary>
     public double[] T { get; private set; } = [];
+    /// <summary>質量 (kg、S09-T07: 気体の重力源)。</summary>
+    public double[] Mass { get; private set; } = [];
 
     public void Begin(double time) { Time = time; Count = 0; }
 
-    public void Add(EntityId id, Vec3d x, Quatd q, Vec3d com, Vec3d v, Vec3d w, double temperature = 0)
+    public void Add(EntityId id, Vec3d x, Quatd q, Vec3d com, Vec3d v, Vec3d w, double temperature = 0, double mass = 0)
     {
         if (Count == X.Length)
         {
             int n = Math.Max(4, 2 * X.Length);
-            var a = Ids; var b = X; var c = Q; var d = Com; var e = V; var f = W; var g = T;
-            Array.Resize(ref a, n); Array.Resize(ref b, n); Array.Resize(ref c, n); Array.Resize(ref d, n); Array.Resize(ref e, n); Array.Resize(ref f, n); Array.Resize(ref g, n);
-            Ids = a; X = b; Q = c; Com = d; V = e; W = f; T = g;
+            var a = Ids; var b = X; var c = Q; var d = Com; var e = V; var f = W; var g = T; var h = Mass;
+            Array.Resize(ref a, n); Array.Resize(ref b, n); Array.Resize(ref c, n); Array.Resize(ref d, n); Array.Resize(ref e, n); Array.Resize(ref f, n); Array.Resize(ref g, n); Array.Resize(ref h, n);
+            Ids = a; X = b; Q = c; Com = d; V = e; W = f; T = g; Mass = h;
         }
-        Ids[Count] = id; X[Count] = x; Q[Count] = q; Com[Count] = com; V[Count] = v; W[Count] = w; T[Count] = temperature; Count++;
+        Ids[Count] = id; X[Count] = x; Q[Count] = q; Com[Count] = com; V[Count] = v; W[Count] = w; T[Count] = temperature; Mass[Count] = mass; Count++;
     }
 
     public int IndexOf(EntityId id) => Array.IndexOf(Ids, id, 0, Count);

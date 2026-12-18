@@ -44,9 +44,9 @@ public static class Snapshot
             var acc = h.Accumulated.ExportCurrent().ToList();
             hw.Write("acc.ids", acc.Select(a => a.Id.Value).ToArray());
             hw.Write("acc.forces", acc.SelectMany(a => new[] { a.Force.X, a.Force.Y, a.Force.Z }).ToArray());
-            var tq = h.Accumulated.ExportCurrentTorque().ToList();
-            hw.Write("acc.torque.ids", tq.Select(a => a.Id.Value).ToArray());
-            hw.Write("acc.torques", tq.SelectMany(a => new[] { a.Torque.X, a.Torque.Y, a.Torque.Z }).ToArray());
+            var im = h.Accumulated.ExportCurrentImpulse().ToList();
+            hw.Write("acc.impulse.ids", im.Select(a => a.Id.Value).ToArray());
+            hw.Write("acc.impulses", im.SelectMany(a => new[] { a.J.X, a.J.Y, a.J.Z, a.L.X, a.L.Y, a.L.Z }).ToArray());
             var hq = h.Accumulated.ExportCurrentHeat().ToList();
             hw.Write("acc.heat.ids", hq.Select(a => a.Id.Value).ToArray());
             hw.Write("acc.heats", hq.Select(a => a.Heat).ToArray());
@@ -112,12 +112,12 @@ public static class Snapshot
                 var r = new SectionReader(hb);
                 var ids = r.ReadLongs("acc.ids");
                 var f = r.ReadDoubles("acc.forces");
-                var tids = r.Has("acc.torque.ids") ? r.ReadLongs("acc.torque.ids") : [];
-                var tq = tids.Length > 0 ? r.ReadDoubles("acc.torques") : [];
+                var tids = r.Has("acc.impulse.ids") ? r.ReadLongs("acc.impulse.ids") : [];
+                var tq = tids.Length > 0 ? r.ReadDoubles("acc.impulses") : [];
                 var hids = r.Has("acc.heat.ids") ? r.ReadLongs("acc.heat.ids") : [];
                 var hq = hids.Length > 0 ? r.ReadDoubles("acc.heats") : [];
                 h.Accumulated.ImportCurrent(ids.Select((x, i) => (new EntityId(x), new Vec3d(f[3 * i], f[3 * i + 1], f[3 * i + 2]))),
-                    tids.Select((x, i) => (new EntityId(x), new Vec3d(tq[3 * i], tq[3 * i + 1], tq[3 * i + 2]))),
+                    tids.Select((x, i) => (new EntityId(x), new Vec3d(tq[6 * i], tq[6 * i + 1], tq[6 * i + 2]), new Vec3d(tq[6 * i + 3], tq[6 * i + 4], tq[6 * i + 5]))),
                     hids.Select((x, i) => (new EntityId(x), hq[i])));
             }
         });

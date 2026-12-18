@@ -44,6 +44,50 @@ public sealed class CompressibleSphSolver
     public Action<Vec3d[], Vec3d[]>? Constrain;
     public double Time;
 
+    // ---- 降着円盤 (S09-T07) ----
+    /// <summary>
+    /// 重力源の質点 (中心天体など): ステップの初めの位置 SourceX・速度 SourceV と G M。ステップの中の時刻 τ では X + τ V にあるとする。
+    /// 粒子は −G M r/|r|³ の加速度を受け、源は反作用 Σ m G M r/|r|³ を受ける (SourceImpulse にステップの力積)。
+    /// </summary>
+    public Vec3d[] SourceX = [], SourceV = [];
+    public double[] SourceGM = [];
+    /// <summary>直近のステップで源が気体から受けた力積 (N s)。気体の運動量の変化の反作用。</summary>
+    public Vec3d[] SourceImpulse = [];
+    /// <summary>
+    /// 粒子ごとの物理的な (ずれの) 粘性 ν (m²/s、null ならなし)。Monaghan (2005) の形 a_i = Σ m_j ξ ν̄ / ρ̄ (v_ij·r_ij)/(r² + η²) ∇W̄_ij (ξ = 2(d + 2) = 10)。
+    /// 力が粒子を結ぶ向きなので角運動量を保ち、剛体回転には働かない (円盤の α 粘性に使う)。散逸した運動エネルギーは内部エネルギーへ。
+    /// </summary>
+    public double[]? Nu;
+
+    /// <summary>
+    /// 粘性の項の離散化の補正 (S09-T07): 核関数の半径が間隔の η 倍のとき、和はずれの粘性を連続の値の N 倍に見積もる (η = 3.2 で約 0.93。
+    /// 格子でも乱した並びでも 6〜8% 小さい)。格子の和 N = −5 Σ s_x² s_y² W'(s) / (s (s² + ε)) (間隔 1) で割る (液体の粘性の正規化と同じ考え)。
+    /// </summary>
+    public static double ShearNormalization(double eta)
+    {
+        var k = new WendlandC2(eta);
+        int m = (int)Math.Ceiling(eta);
+        double sum = 0, eps = 0.01 * 0.25 * eta * eta;
+        for (int a = -m; a <= m; a++)
+            for (int b = -m; b <= m; b++)
+                for (int c = -m; c <= m; c++)
+                {
+                    double r = Math.Sqrt(a * a + b * b + c * c);
+                    if (r == 0 || r >= eta) continue;
+                    sum += (double)a * a * b * b * k.DwDr(r) / (r * (r * r + eps));
+                }
+        return -5 * sum;
+    }
+    /// <summary>
+    /// バルサラの切り替え (Balsara 1995): 人工粘性に f = |∇·v| / (|∇·v| + |∇×v| + 1e-4 c/h) をかけ、圧縮 (衝撃波) では残し、ずれの流れ (円盤の回転) では弱める。
+    /// 使わないと、ケプラー回転のずれで人工粘性が気体を温め続け、音速が回転の 7% ほどになって回転が 1% 遅くなった (S09-T07)。重力源があるとき使う。
+    /// </summary>
+    public bool Balsara;
+    private double[] _balsara = [];
+    private Vec3d[] _srcForce = [];
+    private double[] _gSrc = [];
+    private double _tau;
+
     /// <summary>核関数の半径の上限 (周期の向きは長さの 1/3 まで: 近傍探索のセルが 3 つ以上要る)。</summary>
     public double MaxH => Periodic is { } p
         ? Math.Min(Math.Min(p.X ? p.Size.X / 3 : double.PositiveInfinity, p.Y ? p.Size.Y / 3 : double.PositiveInfinity), p.Z ? p.Size.Z / 3 : double.PositiveInfinity)
@@ -64,7 +108,7 @@ public sealed class CompressibleSphSolver
             BX = boundary ?? [], BoundaryVolume = boundaryVolume,
             Rho = new double[n], Pressure = new double[n], H = new double[n], SoundSpeed = new double[n],
         };
-        s._acc = new Vec3d[n]; s._vPred = new Vec3d[n]; s._du = new double[n];
+        s._acc = new Vec3d[n]; s._vPred = new Vec3d[n]; s._du = new double[n]; s._gSrc = new double[n];
         // 最初の H の目安: 指定がなければ最も近い粒子までの距離 (総当たりは避け、質量と全体の範囲から見積もる)
         double h0 = initialH ?? s.Eta * EstimateSpacing(x);
         Array.Fill(s.H, h0);
@@ -139,12 +183,51 @@ public sealed class CompressibleSphSolver
     {
         int n = N;
         double av = ViscosityAlpha, bv = ViscosityBeta, ac = ConductivityAlpha;
+        int ns = SourceGM.Length;
+        var nu = Nu;
+        double xi = nu is null ? 0 : 10 / ShearNormalization(Eta);
+        if (_gSrc.Length != n) _gSrc = new double[n];
+        if (Balsara)
+        {
+            if (_balsara.Length != n) _balsara = new double[n];
+            Parallel.For(0, n, i =>
+            {
+                var ki = new WendlandC2(H[i]);
+                double div = 0; var curl = Vec3d.Zero;
+                foreach (int j in _grid.Of(i))
+                {
+                    if (j == i || j >= n) continue;
+                    var r = _grid.Delta(X[i], _all[j]);
+                    double rl = r.Length;
+                    if (rl >= H[i] || rl == 0) continue;
+                    var gw = ki.Gradient(r);
+                    var vij = vel[i] - vel[j];
+                    div -= M[j] * Vec3d.Dot(vij, gw);
+                    curl += M[j] * Vec3d.Cross(vij, gw);
+                }
+                div = Math.Abs(div) / Rho[i]; double c = curl.Length / Rho[i];
+                _balsara[i] = div / (div + c + 1e-4 * SoundSpeed[i] / (0.5 * H[i]) + 1e-300);
+            });
+        }
+        var bal = Balsara ? _balsara : null;
         Parallel.For(0, n, i =>
         {
             var ki = new WendlandC2(H[i]);
             double pi = Pressure[i] / (Rho[i] * Rho[i]);
             var a = Gravity;
             double du = 0;
+            if (ns > 0)
+            {
+                var gs = Vec3d.Zero;
+                for (int k = 0; k < ns; k++)
+                {
+                    var r = X[i] - (SourceX[k] + _tau * SourceV[k]);
+                    double r2 = r.LengthSquared;
+                    if (r2 > 0) gs -= (SourceGM[k] / (r2 * Math.Sqrt(r2))) * r;
+                }
+                a += gs;
+                _gSrc[i] = gs.Length;
+            }
             foreach (int j in _grid.Of(i))
             {
                 if (j == i) continue;
@@ -173,10 +256,19 @@ public sealed class CompressibleSphSolver
                     double mu = hb * vr / (rl * rl + 0.01 * hb * hb);
                     double cb = 0.5 * (SoundSpeed[i] + SoundSpeed[j]);
                     visc = (-av * cb * mu + bv * mu * mu) / rhoBar;
+                    if (bal is not null) visc *= 0.5 * (bal[i] + bal[j]);
                 }
                 double pj = Pressure[j] / (Rho[j] * Rho[j]);
                 double f = pi + pj + visc;
                 a -= (M[j] * f) * g;
+                if (nu is not null && (nu[i] > 0 || nu[j] > 0))
+                {
+                    // 物理的な粘性 (Monaghan 2005、ξ = 10): 粒子を結ぶ向きの力。加熱 −½ m C (v_ij·∇W̄) ≥ 0
+                    double hb = 0.25 * (H[i] + H[j]);
+                    double c = xi * 0.5 * (nu[i] + nu[j]) / rhoBar * vr / (rl * rl + 0.01 * hb * hb);
+                    a += (M[j] * c) * g;
+                    du -= 0.5 * M[j] * c * Vec3d.Dot(vij, g);
+                }
                 // エネルギー: 圧力の仕事 (対称形) と人工粘性の加熱を半分ずつ
                 du += 0.5 * M[j] * f * Vec3d.Dot(vij, g);
                 if (ac > 0)
@@ -189,6 +281,20 @@ public sealed class CompressibleSphSolver
             _acc[i] = a;
             _du[i] = du;
         });
+        // 源が受ける力 (粒子の重力の反作用、同じ位置で)
+        if (_srcForce.Length != ns) _srcForce = new Vec3d[ns];
+        for (int k = 0; k < ns; k++)
+        {
+            var xk = SourceX[k] + _tau * SourceV[k];
+            var fk = Vec3d.Zero;
+            for (int i = 0; i < n; i++)
+            {
+                var r = X[i] - xk;
+                double r2 = r.LengthSquared;
+                if (r2 > 0) fk += (M[i] * SourceGM[k] / (r2 * Math.Sqrt(r2))) * r;
+            }
+            _srcForce[k] = fk;
+        }
         _forcesValid = true;
     }
 
@@ -196,8 +302,11 @@ public sealed class CompressibleSphSolver
     public void Step(double dt)
     {
         int n = N;
-        if (!_forcesValid) ComputeRates(V);
+        _tau = 0;
+        if (!_forcesValid || _srcForce.Length != SourceGM.Length) ComputeRates(V);
         double hdt = 0.5 * dt;
+        if (SourceImpulse.Length != SourceGM.Length) SourceImpulse = new Vec3d[SourceGM.Length];
+        for (int k = 0; k < SourceGM.Length; k++) SourceImpulse[k] = hdt * _srcForce[k];
         for (int i = 0; i < n; i++)
         {
             V[i] += hdt * _acc[i];
@@ -217,7 +326,9 @@ public sealed class CompressibleSphSolver
             SoundSpeed[i] = Math.Sqrt(Gamma * Pressure[i] / Rho[i]);
         }
         Array.Copy(uHalf, U, n);
+        _tau = dt;
         ComputeRates(_vPred);
+        for (int k = 0; k < SourceGM.Length; k++) SourceImpulse[k] += hdt * _srcForce[k];
         for (int i = 0; i < n; i++)
         {
             V[i] += hdt * _acc[i];
@@ -237,6 +348,10 @@ public sealed class CompressibleSphSolver
             double vs = SoundSpeed[i] * (1 + 1.2 * ViscosityAlpha) + V[i].Length;
             if (vs > 0) dt = Math.Min(dt, Courant * 0.5 * H[i] / vs);
             if (_forcesValid && _du[i] < 0 && U[i] > 0) dt = Math.Min(dt, 0.5 * U[i] / -_du[i]);
+            // 質点の重力: 自由落下で h の一部しか進まない (Δt ≤ C √(h / |g|))
+            if (_gSrc.Length == N && _gSrc[i] > 0) dt = Math.Min(dt, Courant * Math.Sqrt(0.5 * H[i] / _gSrc[i]));
+            // 物理的な粘性: 0.125 h² / ν
+            if (Nu is { } nu && nu[i] > 0) dt = Math.Min(dt, 0.125 * 0.25 * H[i] * H[i] / nu[i]);
         }
         return dt;
     }
@@ -252,6 +367,31 @@ public sealed class CompressibleSphSolver
         Array.Copy(Rho, d.Rho, N); Array.Copy(Pressure, d.Pressure, N); Array.Copy(SoundSpeed, d.SoundSpeed, N);
         Array.Copy(_acc, d._acc, N); Array.Copy(_du, d._du, N); d._forcesValid = _forcesValid;
         d.Gravity = Gravity; d.Time = Time; d.Eta = Eta;
+        d._srcForce = (Vec3d[])_srcForce.Clone(); d._gSrc = (double[])_gSrc.Clone();
+    }
+
+    /// <summary>源が受けている力 (直近の変化率の計算の時点。スナップショット用)。</summary>
+    public Vec3d[] SourceForce { get => _srcForce; set => _srcForce = value; }
+    /// <summary>粒子ごとの源の重力の大きさ (刻みの制限に使う。スナップショット用)。</summary>
+    public double[] SourceGravity { get => _gSrc; set => _gSrc = value; }
+
+    /// <summary>
+    /// 粒子を取り除く (S09-T07: 吸い込み)。残りの順は保つ。近傍・密度は作り直し、変化率は次のステップの初めに求め直す。
+    /// </summary>
+    public void Remove(bool[] remove)
+    {
+        int n = N, m = 0;
+        for (int i = 0; i < n; i++)
+        {
+            if (remove[i]) continue;
+            X[m] = X[i]; V[m] = V[i]; U[m] = U[i]; M[m] = M[i]; H[m] = H[i]; Rho[m] = Rho[i]; m++;
+        }
+        if (m == n) return;
+        X = X[..m]; V = V[..m]; U = U[..m]; M = M[..m]; H = H[..m]; Rho = Rho[..m];
+        Pressure = new double[m]; SoundSpeed = new double[m];
+        _acc = new Vec3d[m]; _vPred = new Vec3d[m]; _du = new double[m]; _gSrc = new double[m];
+        if (Nu is { Length: > 0 }) Nu = new double[m];
+        UpdateDensity();
     }
 
     /// <summary>スナップショットの 1 粒子の値の数 (位置 3・速度 3・u・H・ρ・加速度 3・du/dt)。</summary>
@@ -270,8 +410,15 @@ public sealed class CompressibleSphSolver
         return b;
     }
 
-    public void Load(double[] b)
+    /// <summary>mass を渡すと、粒子の数をスナップショットに合わせる (吸い込みで減ったとき)。</summary>
+    public void Load(double[] b, double[]? mass = null)
     {
+        if (mass is not null && b.Length == mass.Length * SnapshotStride && mass.Length != N)
+        {
+            int m = mass.Length;
+            X = new Vec3d[m]; V = new Vec3d[m]; U = new double[m]; M = (double[])mass.Clone(); H = new double[m]; Rho = new double[m];
+            Pressure = new double[m]; SoundSpeed = new double[m]; _acc = new Vec3d[m]; _vPred = new Vec3d[m]; _du = new double[m]; _gSrc = new double[m];
+        }
         if (b.Length != N * SnapshotStride) throw new InvalidDataException("気体の粒子の数がシーンと合いません");
         for (int i = 0; i < N; i++)
         {
