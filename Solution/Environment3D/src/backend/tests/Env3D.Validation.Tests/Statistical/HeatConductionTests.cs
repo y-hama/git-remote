@@ -18,6 +18,7 @@ public sealed class HeatConductionTests(ITestOutputHelper output)
     {
         var e = new EntityDocument { Id = new EntityId(++_id), Name = name, Transform = new Transform(pos, Quatd.Identity, new Vec3d(1, 1, 1)) };
         e.SetComponent(CommonComponents.Shape, shape);
+        pm.Emissivity = 0;   // 伝導・接触・熱伝達だけを調べる (放射は RadiationTests、S08-T04)
         e.SetComponent(CommonComponents.PhysicalMaterial, pm);
         if (body is not null) e.SetComponent(BodyComponent.Name, body);
         return e;

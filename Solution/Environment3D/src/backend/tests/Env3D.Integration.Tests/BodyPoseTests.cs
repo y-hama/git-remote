@@ -10,6 +10,41 @@ namespace Env3D.Integration.Tests;
 /// <summary>物理で動いた物体の姿勢が描画に届く (設計 05 §2、01 §3.3)。</summary>
 public sealed class BodyPoseTests
 {
+    /// <summary>
+    /// 高温の物体は黒体放射の色で光る (08 §5、S08-T04): 1500 K の球は温度 1500 K の黒体のスペクトル、放射輝度 ε σ T⁴ / π で光り、
+    /// 300 K の球は光らない。色分けの表示中は色分けを優先する。
+    /// </summary>
+    [Fact]
+    public void HotBody_GlowsAsBlackbody()
+    {
+        using var host = new SimulationHost([new BodiesModule()]);
+        var scene = new SceneDocument();
+        scene.Settings.Gravity = Vec3d.Zero;
+        EntityDocument Ball(long id, double x, double t)
+        {
+            var e = new EntityDocument { Id = new EntityId(id), Name = $"球 {id}", Transform = new Transform(new Vec3d(x, 0, 0), Quatd.Identity, new Vec3d(1, 1, 1)) };
+            e.SetComponent(CommonComponents.Shape, new ShapeComponent { Kind = "sphere", Radius = 0.1 });
+            e.SetComponent(CommonComponents.PhysicalMaterial, new PhysicalMaterialComponent { Density = 7800, SpecificHeat = 500, InitialTemperature = t, Emissivity = 0.8 });
+            e.SetComponent(BodyComponent.Name, new BodyComponent());
+            return e;
+        }
+        scene.Entities.AddRange([Ball(1, -1, 1500), Ball(2, 1, 300)]);
+        host.Load(scene);
+        using var src = new SceneRenderSource(host);
+        host.StepFrames(1);
+        var b = (BodiesState)host.State!.Modules[BodiesModule.ModuleIdValue];
+        var v = src.View();
+        var hot = v.Primitives.Single(p => p.Entity == new EntityId(1)).Emission;
+        Assert.NotNull(hot);
+        Assert.Equal("blackbody", hot!.Spectrum);
+        double t = b.Thermal.RigidT[0];
+        Assert.Equal(t, hot.TemperatureK, 12);
+        Assert.Equal(0.8 * 5.670374419e-8 * Math.Pow(t, 4) / Math.PI, hot.Radiance, hot.Radiance * 1e-12);
+        Assert.Null(v.Primitives.Single(p => p.Entity == new EntityId(2)).Emission);
+        src.Quantity = "temperature";
+        Assert.Null(src.View().Primitives.Single(p => p.Entity == new EntityId(1)).Emission);
+    }
+
     [Fact]
     public void FallingBody_MovesInRenderView_AndStaticsStay()
     {

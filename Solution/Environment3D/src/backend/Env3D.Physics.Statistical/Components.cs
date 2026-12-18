@@ -28,6 +28,21 @@ public sealed class HeatBathComponent
 }
 
 /// <summary>
+/// 放射の環境 (設計 08 §5、S08-T04)。物体のない方向を温度 temperature の黒体とみなす (シーンに 1 つ。なければ 0 K)。
+/// 宇宙の背景なら 2.7 K、室内なら部屋の温度。
+/// </summary>
+public sealed class RadiativeEnvironmentComponent
+{
+    public const string Name = "RadiativeEnvironment";
+    public double Temperature { get; set; } = 2.725;
+
+    public static readonly ComponentSchema Schema = new(Name, "放射の環境",
+    [
+        new("temperature", "環境の温度", FieldKind.Number, "K", Min: 0, Default: 2.725, Description: "物体のない方向から来る放射の温度 (宇宙の背景 2.7 K、室内なら部屋の温度)"),
+    ]);
+}
+
+/// <summary>
 /// 容器 (設計 08 §3)。エンティティの箱 (Shape の box、Transform の位置・向き・拡大) の壁で、中の粒子を跳ね返す。
 /// specular (鏡面反射。エネルギーを保つ) / thermal (壁の温度の分布で速度を出し直す拡散反射)。壁が受けた力積から圧力を求める。
 /// </summary>

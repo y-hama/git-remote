@@ -32,6 +32,13 @@ public sealed class BodyThermal
     public double[] RigidConductance = [];
     /// <summary>剛体の代表長さ V/A (m) と熱伝導率 (W/(m·K))。ビオ数の判定に使う。</summary>
     public double[] RigidLength = [], RigidK = [];
+    /// <summary>熱放射 (S08-T04)。</summary>
+    public BodyRadiation Radiation = new();
+    /// <summary>放射で外 (環境・固定物) へ出た熱 (J、通算。HeatOut に含まれる)。</summary>
+    public double Radiated;
+    /// <summary>放射を扱うか (放射率が正の物体があるか)。</summary>
+    public bool RadiationActive;
+    private int _radFrom = int.MaxValue;
     /// <summary>直近のステップの共役勾配法の反復回数 (確認用)。</summary>
     public int LastIterations;
 
@@ -66,6 +73,7 @@ public sealed class BodyThermal
         t.StaticT = [.. b.Statics.Select(s => s.Material.InitialTemperature)];
         t.StaticHc = [.. b.Statics.Select(s => s.Material.ContactConductance)];
         BuildSoft(t, b.Soft);
+        t.RadiationActive = BodyRadiation.Active(b);
         return t;
     }
 
@@ -146,7 +154,7 @@ public sealed class BodyThermal
     public BodyThermal Clone()
     {
         var c = (BodyThermal)MemberwiseClone();
-        c.RigidT = [.. RigidT]; c.NodeT = [.. NodeT]; c.RigidConductance = [.. RigidConductance];
+        c.RigidT = [.. RigidT]; c.NodeT = [.. NodeT]; c.RigidConductance = [.. RigidConductance]; c.Radiation = Radiation.Clone();
         return c;
     }
 
@@ -167,7 +175,7 @@ public sealed class BodyThermal
     /// softSoft: 変形体の頂点と相手の三角形の頂点 (重心座標の重み)。
     /// </summary>
     internal void Step(BodiesState b, double dt, IThermalEnvironment? env,
-        IReadOnlyList<Contact> rigid, IReadOnlyList<(int Node, int Other)> soft, IReadOnlyList<(int Node, int T0, int T1, int T2, Vec3d W)> softSoft)
+        IReadOnlyList<Contact> rigid, IReadOnlyList<(int Node, int Other)> soft, IReadOnlyList<(int Node, int T0, int T1, int T2, Vec3d W)> softSoft, ulong seed = 1)
     {
         int n = RigidT.Length, sn = NodeT.Length, N = n + sn;
         if (N == 0 || !(dt > 0)) return;
@@ -198,6 +206,12 @@ public sealed class BodyThermal
                 }
             for (int i = 0; i < sn; i++)
                 if (NodeArea[i] > 0 && env.Convection(b.Soft.X[i], out double h, out double te)) _fixed.Add((n + i, h * NodeArea[i], te));
+        }
+        _radFrom = int.MaxValue;
+        if (RadiationActive)
+        {
+            _radFrom = _fixed.Count;
+            Radiation.AddLinks(b, this, env?.RadiationEnvironmentTemperature ?? 0, seed, _links, _fixed);
         }
         if (_links.Count == 0 && _fixed.Count == 0 && sn == 0) { LastIterations = 0; return; }
         Solve(dt);
@@ -334,7 +348,13 @@ public sealed class BodyThermal
         }
         LastIterations = it;
         // 外へ出た熱: Δt Σ g (T' − T_外)
-        foreach (var (i, g, te) in _fixed) HeatOut += dt * g * (_x[i] - te);
+        for (int k = 0; k < _fixed.Count; k++)
+        {
+            var (i, g, te) = _fixed[k];
+            double q = dt * g * (_x[i] - te);
+            HeatOut += q;
+            if (k >= _radFrom) Radiated += q;
+        }
         for (int i = 0; i < n; i++) RigidT[i] = _x[i];
         for (int i = 0; i < NodeT.Length; i++) NodeT[i] = _x[n + i];
     }

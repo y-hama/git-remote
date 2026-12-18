@@ -37,7 +37,13 @@ public sealed class SceneRenderSource : IDisposable
 
     private sealed record Poses(long Step, Dictionary<Core.Ids.EntityId, (Core.Mathematics.Vec3d P, Core.Mathematics.Quatd Q)> Map,
         Dictionary<Core.Ids.EntityId, Geometry.Mesh.MeshAsset> Surfaces, QuantityValues? Values = null,
-        List<(Core.Ids.EntityId Id, Core.Mathematics.Vec3d[] X, double R)>? Particles = null);
+        List<(Core.Ids.EntityId Id, Core.Mathematics.Vec3d[] X, double R)>? Particles = null,
+        Dictionary<Core.Ids.EntityId, double>? Temperatures = null);
+
+    /// <summary>この温度 (K) 以上の物体は黒体放射の色で光らせる (S08-T04。可視光で見えるのは約 800 K から: 自然にそうなる)。</summary>
+    public const double GlowMinTemperature = 500;
+    /// <summary>エンティティの放射率 (光る明るさ ε σ T⁴ / π に使う)。</summary>
+    private volatile Dictionary<Core.Ids.EntityId, double> _emissivity = [];
 
     /// <summary>粒子群のエンティティの見た目 (表示中のものだけ)。粒子は小さな球として描く。</summary>
     private volatile Dictionary<Core.Ids.EntityId, (MaterialComponent? Material, Core.Mathematics.Vec3d Color, EmissionComponent? Emission)> _clouds = [];
@@ -90,6 +96,7 @@ public sealed class SceneRenderSource : IDisposable
         Dictionary<Core.Ids.EntityId, Geometry.Mesh.MeshAsset>? surf = null;
         List<(Core.Ids.EntityId, Core.Mathematics.Vec3d[], double)>? particles = null;
         QuantityValues? values = null;
+        Dictionary<Core.Ids.EntityId, double>? temps = null;
         var available = new List<Simulation.Modules.QuantityInfo>();
         string? key = _quantity;
         foreach (var m in st.Modules.Values)
@@ -102,6 +109,12 @@ public sealed class SceneRenderSource : IDisposable
                     values ??= new QuantityValues(key, [], []);
                     qs.ReadQuantity(key, (id, v) => values.PerBody[id] = v, (id, v) => values.PerVertex[id] = v);
                     if (m is Simulation.Modules.IParticleQuantityState pq) pq.ReadParticleQuantity(key, (id, v) => values.PerParticle[id] = v);
+                }
+                // 温度 (高温の物体を光らせる)。変形体は頂点の平均
+                if (qs.Quantities.Any(q => q.Key == "temperature"))
+                {
+                    temps ??= [];
+                    qs.ReadQuantity("temperature", (id, v) => temps[id] = v, (id, v) => { if (v.Length > 0) temps[id] = v.Average(); });
                 }
             }
             if (m is Simulation.Modules.IPoseState ps)
@@ -121,7 +134,7 @@ public sealed class SceneRenderSource : IDisposable
             }
         }
         if (!available.Select(q => q.Key).SequenceEqual(_available.Select(q => q.Key))) _available = available;
-        _poses = map is null && surf is null && particles is null ? null : new Poses(st.Step.Value, map ?? [], surf ?? [], values, particles);
+        _poses = map is null && surf is null && particles is null ? null : new Poses(st.Step.Value, map ?? [], surf ?? [], values, particles, temps);
     }
 
     private void OnCompiled(SimulationHost h)
@@ -144,6 +157,10 @@ public sealed class SceneRenderSource : IDisposable
             clouds[e.Id] = (mat, mat?.BaseColor ?? ScenePrimitives.DefaultColor, e.GetComponent<EmissionComponent>(CommonComponents.Emission));
         }
         _clouds = clouds;
+        var eps = new Dictionary<Core.Ids.EntityId, double>();
+        foreach (var e in scene.Entities)
+            if (e.GetComponent<PhysicalMaterialComponent>(CommonComponents.PhysicalMaterial) is { } pm) eps[e.Id] = pm.Emissivity;
+        _emissivity = eps;
         _current = new Snapshot(prims, Interlocked.Increment(ref _version), RenderEnvironment.Build(scene, dir));
     }
 
@@ -174,6 +191,7 @@ public sealed class SceneRenderSource : IDisposable
                     }
                 }
                 if (qv is not null && qv.PerBody.TryGetValue(pr.Entity, out var bv)) p = Colored(p, Colormap(bv / max));
+                else if (poses.Temperatures is { } tt && tt.TryGetValue(pr.Entity, out double temp)) p = Glow(p, temp, _emissivity.GetValueOrDefault(pr.Entity, 0.9));
                 list.Add(p);
             }
             // 粒子群: 質点ごとに小さな球
@@ -228,6 +246,23 @@ public sealed class SceneRenderSource : IDisposable
         for (int b = 0; b < Bins; b++)
             if (bins[b] is { } tris)
                 list.Add(Colored(p with { Mesh = new Geometry.Mesh.MeshAsset(mesh.Vertices, [.. tris]) }, Colormap((b + 0.5) / Bins)));
+    }
+
+    /// <summary>
+    /// 高温の物体を黒体放射で光らせる (08 §5)。放射輝度 ε σ T⁴ / π (W/(m²·sr)) を黒体のスペクトルで発光に足す
+    /// (物体がもともと光っていればそちらを残す)。可視光の量は温度で自然に決まる。
+    /// </summary>
+    private static RenderPrimitive Glow(RenderPrimitive p, double t, double emissivity)
+    {
+        if (!(t >= GlowMinTemperature) || !(emissivity > 0) || p.Emission is { Radiance: > 0 }) return p;
+        return p with
+        {
+            Emission = new EmissionComponent
+            {
+                Spectrum = "blackbody", TemperatureK = t, Radiance = emissivity * Core.Units.Constants.SigmaSB * Math.Pow(t, 4) / Math.PI,
+                Side = p.Material?.Sides == "both" ? "both" : "front",
+            },
+        };
     }
 
     private static RenderPrimitive Colored(RenderPrimitive p, Core.Mathematics.Vec3d c) => p with

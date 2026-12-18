@@ -22,3 +22,10 @@
 - 入力は `@oninput` (Playwright の `fill` に反応させるため。`@onchange` は blur 時)。確認ダイアログは JS 相互運用で非同期なので、テストでは `expect.poll` で待つ。
 - 画像は `/ws/frames` 専用の WebSocket (応答 `a` を送って流量制御)。`Env3DServer` の `/ws` (JSON) は E2E の補助 (`side.ts`) のために残す。
 - 単体テストは `src/ui/Env3D.UI.Tests` (数学・グラフ・Env3DClient の状態遷移)。
+
+## S08-T04
+- コンポーネント追加 (スキーマから自動でインスペクタに出る): RadiativeEnvironment (temperature、放射の環境の温度)。
+- 描画: 500 K 以上の物体が黒体放射の色で光る (サーバの SceneRenderSource。画面側の変更なし)。
+- 近似の一覧に thermal.radiationViewFactor (表示名はサーバから)。
+- E2E: tests/quantity.spec.ts の色分けの選択肢に「温度」(S08-T03 で追加済み) を加え、選べることを確かめる。
+- ja.json・data-testid・パネル・プロトコル・Env3DServer.cs の変更なし。

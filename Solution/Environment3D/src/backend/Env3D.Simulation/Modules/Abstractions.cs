@@ -207,6 +207,8 @@ public interface IThermalEnvironment
     bool HasConvection { get; }
     /// <summary>点 x の物体の表面の熱伝達係数 h (W/(m²·K)) と周りの温度 (K)。熱浴の範囲の外なら false。</summary>
     bool Convection(Vec3d x, out double h, out double temperature);
+    /// <summary>放射の環境 (物体のない方向) の温度 (K、S08-T04)。指定がなければ 0 K。</summary>
+    double RadiationEnvironmentTemperature => 0;
 }
 
 /// <summary>決まった数の組から作る乱数 (設計 01 §6.4。並列でも順に依らず同じ値)。</summary>

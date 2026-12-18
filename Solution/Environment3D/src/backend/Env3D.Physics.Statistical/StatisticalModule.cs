@@ -11,7 +11,7 @@ public sealed class StatisticalModule : IPhysicsModule
     public static readonly ModuleId ModuleIdValue = new("statistical");
     public ModuleId Id => ModuleIdValue;
     public string DisplayName => "統計力学";
-    public IReadOnlyList<IComponentSchema> Components => [HeatBathComponent.Schema, ContainerComponent.Schema];
+    public IReadOnlyList<IComponentSchema> Components => [HeatBathComponent.Schema, ContainerComponent.Schema, RadiativeEnvironmentComponent.Schema];
     public IReadOnlyList<ModuleId> DependsOn => [];
     public IReadOnlyList<ApproximationDescriptor> Approximations => [];
     public IRenderContributor? Render => null;
@@ -52,6 +52,9 @@ public sealed class ThermalState : IModuleState, IThermalEnvironment
 
     public bool HasBath => Baths.Any(b => b.Friction > 0);
     public bool HasWalls => Walls.Length > 0;
+    /// <summary>放射の環境の温度 (K)。</summary>
+    public double EnvironmentTemperature;
+    public double RadiationEnvironmentTemperature => EnvironmentTemperature;
     public bool HasConvection => Baths.Any(b => b.HeatTransfer > 0);
 
     /// <summary>点 x にある物体の表面が受ける熱伝達 (範囲に入る熱浴の h の和と、h で重みを付けた平均の温度)。</summary>
@@ -82,6 +85,7 @@ public sealed class ThermalState : IModuleState, IThermalEnvironment
     public static ThermalState Build(SceneDocument scene)
     {
         var baths = new List<Bath>(); var walls = new List<Wall>();
+        double envT = 0; int envCount = 0;
         foreach (var e in scene.Entities)
         {
             if (e.GetComponent<HeatBathComponent>(HeatBathComponent.Name) is { } hb)
@@ -92,13 +96,19 @@ public sealed class ThermalState : IModuleState, IThermalEnvironment
                 if (!(hb.Temperature >= 0) || !(hb.Friction >= 0) || !(hb.HeatTransfer >= 0)) throw new InvalidOperationException($"熱浴 \"{e.Name}\" の温度・摩擦が不正です");
                 baths.Add(new Bath(e.Id, hb.Temperature, hb.Friction, region, hb.HeatTransfer));
             }
+            if (e.GetComponent<RadiativeEnvironmentComponent>(RadiativeEnvironmentComponent.Name) is { } re)
+            {
+                if (!(re.Temperature >= 0)) throw new InvalidOperationException($"放射の環境 \"{e.Name}\" の温度が不正です");
+                if (++envCount > 1) throw new InvalidOperationException("放射の環境はシーンに 1 つだけ置けます");
+                envT = re.Temperature;
+            }
             if (e.GetComponent<ContainerComponent>(ContainerComponent.Name) is { } c)
             {
                 var box = BoxOf(scene, e) ?? throw new InvalidOperationException($"容器 \"{e.Name}\" には形状 box が必要です");
                 walls.Add(new Wall(e.Id, box, c.Walls == "thermal", c.WallTemperature));
             }
         }
-        return new ThermalState { Baths = [.. baths], Walls = [.. walls], WallImpulse = new double[walls.Count], KB = scene.Settings.Constants.KB, Seed = scene.Settings.Seed };
+        return new ThermalState { Baths = [.. baths], Walls = [.. walls], WallImpulse = new double[walls.Count], KB = scene.Settings.Constants.KB, Seed = scene.Settings.Seed, EnvironmentTemperature = envT };
     }
 
     private double[] _de = [];
@@ -194,7 +204,7 @@ public sealed class ThermalState : IModuleState, IThermalEnvironment
     public void CopyTo(IModuleState destination)
     {
         var d = (ThermalState)destination;
-        d.Baths = Baths; d.Walls = Walls; d.KB = KB; d.Seed = Seed;
+        d.Baths = Baths; d.Walls = Walls; d.KB = KB; d.Seed = Seed; d.EnvironmentTemperature = EnvironmentTemperature;
         d.BathEnergy = BathEnergy; d.WallEnergy = WallEnergy; d.WallImpulse = [.. WallImpulse]; d.Time = Time;
     }
 
