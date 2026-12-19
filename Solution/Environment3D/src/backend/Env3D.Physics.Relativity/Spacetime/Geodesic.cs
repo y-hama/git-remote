@@ -61,14 +61,18 @@ public sealed class Geodesic
     /// <summary>
     /// 座標時刻 t まで進め、その時刻の状態を out に書く (t は刻みの中を密な出力から二分法で τ を求める)。地平線を越えたら false。
     /// </summary>
-    public bool AdvanceToCoordinateTime(double t, Span<double> state)
+    public bool AdvanceToCoordinateTime(double t, Span<double> state) => AdvanceToCoordinateTime(t, state, out _);
+
+    /// <summary>座標時刻 t まで進め、その時刻の状態と固有時 τ を返す。地平線を越えたら false。</summary>
+    public bool AdvanceToCoordinateTime(double t, Span<double> state, out double tau)
     {
+        tau = _ode.T;
         while (_ode.Y[0] < t) if (!Step()) return false;
         // t(τ) は単調に増える (u^t > 0、地平線の外)。[TOld, T] で t を挟む
         double lo = _ode.TOld, hi = _ode.T;
         Span<double> s = stackalloc double[8];
         _ode.Interpolate(lo, s);
-        if (s[0] >= t) { s.CopyTo(state); return true; }
+        if (s[0] >= t) { s.CopyTo(state); tau = lo; return true; }
         for (int it = 0; it < 200 && hi - lo > 1e-15 * Math.Max(1, Math.Abs(hi)); it++)
         {
             double mid = 0.5 * (lo + hi);
@@ -76,7 +80,23 @@ public sealed class Geodesic
             if (s[0] < t) lo = mid; else hi = mid;
         }
         _ode.Interpolate(hi, state);
+        tau = hi;
         return true;
+    }
+
+    /// <summary>保存に要る数 (積分の途中の状態 + 吸い込まれたか)。</summary>
+    public int SavedLength => _ode.SavedLength + 1;
+
+    public void Save(Span<double> dst)
+    {
+        _ode.Save(dst);
+        dst[_ode.SavedLength] = Captured ? 1 : 0;
+    }
+
+    public void Load(ReadOnlySpan<double> src)
+    {
+        _ode.Load(src);
+        Captured = src[_ode.SavedLength] != 0;
     }
 
     /// <summary>密な出力: 直近の刻みの中の τ の状態。</summary>

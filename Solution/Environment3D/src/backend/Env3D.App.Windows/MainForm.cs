@@ -68,7 +68,7 @@ internal sealed class MainForm : Form
             var shared = new WebView2SharedBuffers(env, () => _web.IsDisposed ? null : _web.CoreWebView2, ui);
             _shared = shared;
             var options = _options;
-            var app = await Task.Run(() => AppComposition.StartAsync(options, [new Env3D.Physics.Deformable.Bodies.BodiesModule(), new Env3D.Physics.Electromagnetism.ElectromagnetismModule(), new Env3D.Physics.Statistical.StatisticalModule(), new Env3D.Physics.Fluid.FluidModule()], shared));
+            var app = await Task.Run(() => AppComposition.StartAsync(options, [new Env3D.Physics.Deformable.Bodies.BodiesModule(), new Env3D.Physics.Electromagnetism.ElectromagnetismModule(), new Env3D.Physics.Statistical.StatisticalModule(), new Env3D.Physics.Fluid.FluidModule(), new Env3D.Physics.Relativity.Scene.RelativityModule()], shared));
             if (_closing || IsDisposed)
             {
                 // 起動中に閉じられた

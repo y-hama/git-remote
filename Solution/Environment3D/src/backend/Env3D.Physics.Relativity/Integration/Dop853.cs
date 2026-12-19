@@ -47,7 +47,7 @@ public sealed class Dop853
     /// <summary>状態を置き直す (刻みの大きさは選び直す)。</summary>
     public void Reset(double t, ReadOnlySpan<double> y)
     {
-        T = t; TOld = t; y.CopyTo(Y);
+        T = t; TOld = t; y.CopyTo(Y); y.CopyTo(_yOld);   // 刻みの前の密な出力は今の状態そのもの
         _f(T, Y, _f0); Evaluations++;
         _hAbs = InitialStep();
         _denseReady = false;
@@ -151,6 +151,34 @@ public sealed class Dop853
             }
             y[i] = v + _yOld[i];
         }
+    }
+
+    /// <summary>保存に要る数 (独立変数・刻み・状態・直近の刻みの初めの状態・終わりの導関数・段 K[0..12])。</summary>
+    public int SavedLength => 6 + _n * (3 + C.Stages + 1);
+
+    /// <summary>
+    /// 積分の途中の状態をすべて書き出す (スナップショット、S10-T02)。読み直すと、続きの刻み・密な出力がビット単位で同じになる
+    /// (密な出力の追加の段 K[13..15] は保存した段から同じ計算で作り直す)。
+    /// </summary>
+    public void Save(Span<double> dst)
+    {
+        dst[0] = T; dst[1] = TOld; dst[2] = StepSize; dst[3] = _hAbs; dst[4] = Evaluations; dst[5] = Rejected;
+        int o = 6;
+        Y.CopyTo(dst[o..]); o += _n;
+        _yOld.CopyTo(dst[o..]); o += _n;
+        _f0.CopyTo(dst[o..]); o += _n;
+        for (int s = 0; s <= C.Stages; s++) { _k[s].CopyTo(dst[o..]); o += _n; }
+    }
+
+    public void Load(ReadOnlySpan<double> src)
+    {
+        T = src[0]; TOld = src[1]; StepSize = src[2]; _hAbs = src[3]; Evaluations = (long)src[4]; Rejected = (int)src[5];
+        int o = 6;
+        src.Slice(o, _n).CopyTo(Y); o += _n;
+        src.Slice(o, _n).CopyTo(_yOld); o += _n;
+        src.Slice(o, _n).CopyTo(_f0); o += _n;
+        for (int s = 0; s <= C.Stages; s++) { src.Slice(o, _n).CopyTo(_k[s]); o += _n; }
+        _denseReady = false;
     }
 
     private void PrepareDense()

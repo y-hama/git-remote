@@ -231,6 +231,7 @@ public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, II
         var soft = new List<(EntityId, TetMesh, Transform, PhysicalMaterialComponent, BodyComponent)>();
         var clouds = new List<(EntityId, ParticleCloudComponent, Transform, Vec3d)>();
         var charge = new List<double>();
+        bool blackHole = scene.Entities.Any(x => x.Components.ContainsKey("BlackHole"));
         foreach (var e in scene.Entities)
         {
             if (e.GetComponent<ParticleCloudComponent>(ParticleCloudComponent.Name) is { } cloud)
@@ -241,6 +242,7 @@ public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, II
                 continue;
             }
             if (e.Components.ContainsKey("ParticleSet")) continue;   // 荷電粒子群は電磁気学のモジュールが持つ (07 §2)
+            if (e.Components.ContainsKey("BlackHole")) continue;     // ブラックホールそのもの (相対論のモジュール、10 §2.1)
             var shape0 = e.GetComponent<ShapeComponent>(CommonComponents.Shape);
             if (shape0 is null || shape0.AtInfinity) continue;
             var pm = e.GetComponent<PhysicalMaterialComponent>(CommonComponents.PhysicalMaterial) ?? new PhysicalMaterialComponent();
@@ -266,6 +268,7 @@ public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, II
                 continue;
             }
             if (body.Kind != "rigid") throw new ArgumentException($"エンティティ {e.Id}: 未知の物体の種類 {body.Kind}");
+            if (blackHole) continue;   // ブラックホールのあるシーンの剛体は相対論のモジュールが測地線で動かす (10 §2.2)
             var rm = RigidMass.Of(shape, pm, mesh);
             if (!rm.IsFinite) throw new ArgumentException($"エンティティ {e.Id}: 質量が求まりません (密度か質量を正にしてください)");
             ids.Add(e.Id); shapes.Add(shape); mats.Add(pm); meshes.Add(mesh);
@@ -328,7 +331,8 @@ public sealed class BodiesState : IModuleState, IPoseState, IKinematicsState, II
 
     private static double Inv(double v) => v > 0 && double.IsFinite(v) ? 1 / v : 0;
 
-    private static MeshAsset ScaleMesh(MeshAsset m, Vec3d k)
+    /// <summary>メッシュに拡大を焼き込む (相対論のモジュールも使う)。</summary>
+    public static MeshAsset ScaleMesh(MeshAsset m, Vec3d k)
     {
         if (k == new Vec3d(1, 1, 1)) return m;
         return new MeshAsset([.. m.Vertices.Select(v => new Vec3d(v.X * k.X, v.Y * k.Y, v.Z * k.Z))], m.Indices);
