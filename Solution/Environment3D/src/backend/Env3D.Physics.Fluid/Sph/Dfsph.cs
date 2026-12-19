@@ -19,6 +19,8 @@ public sealed class DfsphSolver
     public double Mass;
     public double Rho0 = 1000, Nu, Spacing;
     public Vec3d Gravity;
+    /// <summary>粒子ごとの重力の倍率 1 − β (T − T0) (自然対流のブシネスク近似)。空なら 1。</summary>
+    public double[] GravityScale = [];
     /// <summary>境界粒子の位置・速度と ψ (= ρ0 V_b、Akinci)。</summary>
     public Vec3d[] BX = [], BV = [];
     public double[] Psi = [];
@@ -276,7 +278,7 @@ public sealed class DfsphSolver
         if (Nu > 0) NoSlipVelocities();
         Parallel.For(0, n, i =>
         {
-            var a = Gravity;
+            var a = GravityScale.Length == n ? GravityScale[i] * Gravity : Gravity;
             if (Nu > 0)
             {
                 var visc = Vec3d.Zero;
@@ -424,7 +426,7 @@ public sealed class DfsphSolver
 
     /// <summary>熱拡散の安定条件に使う最大の温度拡散率 (m²/s、S09-T05)。0 なら制限しない。</summary>
     public double MaxDiffusivity;
-    private double[] _dE = [];
+    private double[] _dE = [], _adT = [], _adW = [], _adQ = [], _lapN = [];
 
     /// <summary>
     /// 熱伝導 (S09-T05、Cleary と Monaghan 1999): 粒子 i のエネルギーの変化 dE_i = Δt V_i Σ_j V_j K_ij (T_i − T_j) r·∇W / (r² + η²) / (格子の正規化)。
@@ -432,12 +434,47 @@ public sealed class DfsphSolver
     /// 境界の物体は一様な温度 (剛体の集中定数・固定物の熱の溜め) なので、物体の内側の抵抗を 0 として K = 4k (物体の熱伝導率を無限大とした調和平均)。
     /// 物体の熱伝導率を使った調和平均にすると、境界粒子が表面から d/2 内側にあるぶん余分な抵抗が付き、壁の間の定常の勾配が 6/7 になった。
     /// 対ごとに逆符号の同じ量なので、流体と境界の熱の和は保たれる。陽解法 (今の近傍と密度を使う)。
+    /// 断熱の境界 (bK = 0、自然対流の検証): 境界粒子を除くと壁の際の粒子の核関数の台が欠けて、壁に沿った伝導が弱くなる (立方体の容器のヌセルト数が 18% 小さかった)。
+    /// そこで断熱の境界粒子には近くの液体の温度の核関数の重みの平均 (シェパード) を持たせ、液体どうしと同じ K = 2k で熱をやり取りし、
+    /// 境界粒子に入った熱の合計を同じ重みで近くの液体の粒子へ戻す (壁へは熱が出ない、熱の和は保たれる)。
     /// </summary>
     public void ConductHeat(double[] T, double c, double k, double dt, double[] bT, double[] bK, double[] bHeat)
     {
         int n = N, nb = BX.Length;
         if (_dE.Length != n) _dE = new double[n];
-        double eps = 0.01 * Kernel.H * Kernel.H, norm = ViscosityNormalization;
+        if (_adT.Length != nb) { _adT = new double[nb]; _adW = new double[nb]; _adQ = new double[nb]; }
+        double eps = 0.01 * Kernel.H * Kernel.H;
+        // 粒子ごとの正規化 N_i = −(1/3) Σ_j V_j r² F_ij (等方な 2 次の場 |r|² のラプラシアン 6 を正しく出す倍率。格子では ViscosityNormalization に一致)。
+        // 重力で粒子の並びが乱れると格子の定数では伝導が弱くなった (立方体の容器の伝導だけの Nu が 0.95) ので、対ごとに両端の平均で割る (熱の和は保たれる)
+        if (_lapN.Length != n) _lapN = new double[n];
+        Parallel.For(0, n, i =>
+        {
+            double s = 0;
+            foreach (int j in _grid.Of(i))
+            {
+                if (j == i) continue;
+                var r = _grid.Delta(X[i], PosOf(j));
+                double r2 = r.LengthSquared;
+                if (r2 == 0) continue;
+                double rl = Math.Sqrt(r2), vol = j < n ? Mass / Rho[j] : Psi[j - n] / Rho0;
+                s += vol * r2 * (rl * Kernel.DwDr(rl) / (r2 + eps));
+            }
+            _lapN[i] = s < 0 ? -s / 3 : ViscosityNormalization;
+        });
+        // 断熱の境界粒子の温度 (近くの液体のシェパードの平均)
+        Parallel.For(0, nb, b =>
+        {
+            _adW[b] = 0; _adQ[b] = 0;
+            if (bK[b] > 0) return;
+            double w = 0, t = 0;
+            foreach (int i in _grid.Of(n + b))
+            {
+                if (i >= n) continue;
+                double wi = Kernel.W(_grid.Delta(X[i], BX[b]).Length);
+                w += wi; t += wi * T[i];
+            }
+            _adW[b] = w; _adT[b] = w > 0 ? t / w : 0;
+        });
         Parallel.For(0, n, i =>
         {
             double e = 0;
@@ -448,29 +485,43 @@ public sealed class DfsphSolver
                 double rl = r.Length;
                 if (rl == 0) continue;
                 double f = rl * Kernel.DwDr(rl) / (rl * rl + eps);
-                if (j < n) e += Mass / Rho[j] * 2 * k * (T[i] - T[j]) * f;
+                if (j < n) e += Mass / Rho[j] * 2 * k * (T[i] - T[j]) * f / (0.5 * (_lapN[i] + _lapN[j]));
                 else
                 {
                     int b = j - n;
-                    if (!(bK[b] > 0)) continue;
-                    e += Psi[b] / Rho0 * (4 * k) * (T[i] - bT[b]) * f;
+                    if (bK[b] > 0) e += Psi[b] / Rho0 * (4 * k) * (T[i] - bT[b]) * f / _lapN[i];
+                    else if (_adW[b] > 0) e += Psi[b] / Rho0 * (2 * k) * (T[i] - _adT[b]) * f / _lapN[i];
                 }
             }
-            _dE[i] = dt * Mass / Rho[i] * e / norm;
+            _dE[i] = dt * Mass / Rho[i] * e;
         });
         Parallel.For(0, nb, b =>
         {
-            if (!(bK[b] > 0)) { bHeat[b] = 0; return; }
-            double kk = 4 * k, q = 0;
+            if (!(bK[b] > 0) && !(_adW[b] > 0)) { bHeat[b] = 0; return; }
+            bool ad = !(bK[b] > 0);
+            double kk = ad ? 2 * k : 4 * k, q = 0, tb = ad ? _adT[b] : bT[b];
             foreach (int i in _grid.Of(n + b))
             {
                 if (i >= n) continue;
                 var r = _grid.Delta(X[i], BX[b]);
                 double rl = r.Length;
                 if (rl == 0) continue;
-                q -= dt * Mass / Rho[i] * (Psi[b] / Rho0) * kk * (T[i] - bT[b]) * (rl * Kernel.DwDr(rl) / (rl * rl + eps)) / norm;
+                q -= dt * Mass / Rho[i] * (Psi[b] / Rho0) * kk * (T[i] - tb) * (rl * Kernel.DwDr(rl) / (rl * rl + eps)) / _lapN[i];
             }
-            bHeat[b] = q;
+            if (ad) { _adQ[b] = q; bHeat[b] = 0; } else bHeat[b] = q;
+        });
+        // 断熱の境界粒子に入った熱を、温度を決めたのと同じ重みで近くの液体へ戻す
+        Parallel.For(0, n, i =>
+        {
+            double back = 0;
+            foreach (int j in _grid.Of(i))
+            {
+                if (j < n) continue;
+                int b = j - n;
+                if (_adQ[b] == 0) continue;
+                back += Kernel.W(_grid.Delta(X[i], BX[b]).Length) / _adW[b] * _adQ[b];
+            }
+            _dE[i] += back;
         });
         double mc = Mass * c;
         for (int i = 0; i < n; i++) T[i] += _dE[i] / mc;

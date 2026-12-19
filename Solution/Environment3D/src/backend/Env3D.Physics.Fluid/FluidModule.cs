@@ -42,6 +42,13 @@ public sealed class FluidModule(double stableDtScale = 1) : IPhysicsModule, IRef
             "流体が剛体に及ぼした力積と角力積を、次のステップの間一定の外力・トルクとして使う。剛体の位置・速度はステップの初めの写しを外挿して境界粒子を動かす。全体の刻みは流体の CFL の刻みにする",
             "1 ステップでの剛体の速さの変化が小さい (付加質量が物体の質量に比べて大きすぎない)",
             null, s => s is FluidState { CoupledBodies: > 0 }),
+        new("fluid.boussinesq", "自然対流のブシネスク近似",
+            "温度による密度の変化を、重力の倍率 1 − β (T − T0) (T0 は初めの液体の平均の温度) だけで表す (質量・体積は変えない)。"
+            + "自由表面のない閉じた容器では一様な重力を除いて浮力だけを与える (静水圧は表示の圧力に足す)",
+            "温度差による密度の変化が小さい (β ΔT ≪ 1)",
+            s => s is FluidState f && f.Expansion > 0 && f.Temperature.Length > 0 && f.Expansion * (f.Temperature.Max() - f.Temperature.Min()) > 0.1
+                ? ValidityResult.Out($"β ΔT = {f.Expansion * (f.Temperature.Max() - f.Temperature.Min()):F2} (0.1 を超える)") : ValidityResult.Ok,
+            s => s is FluidState { Solver: not null } f && f.Expansion > 0),
         new("fluid.softModes", "変形体との連成の変形の空間",
             "液体と変形体は、頂点ごとではなく基準形状の座標の 2 次までの多項式の動き (剛体の動き・一様な伸び縮みとずれ・曲げ) で力と動きをやり取りする。"
             + "物体が硬く変形の振動が刻みで解けないときは剛体の動きだけ。頂点 1 つの細かさの変形 (局所のへこみ) と、解けない振動の変形は液体へ返さない",
@@ -193,7 +200,7 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
     public double EnergyBalance()
     {
         double e = 0;
-        if (Solver is not null) e += MechanicalEnergy() + Dissipated - CouplingWork;
+        if (Solver is not null) e += MechanicalEnergy() + Dissipated - CouplingWork - BuoyancyWork;
         if (Gas is { } g) e += g.KineticEnergy() + g.InternalEnergy() + GasPotential() + AccretedEnergy;
         return e;
     }
@@ -214,6 +221,8 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
     /// <summary>固定物へ出た熱 (J、通算)。剛体へ渡した熱 (J、通算。受け渡し型で次のステップに剛体が受け取る)。</summary>
     public double HeatOut, HeatSent;
     private double[] _bHeat = [];
+    /// <summary>直近のステップで境界粒子ごとに液体から受け取った熱 (J。負なら液体へ渡した)。</summary>
+    public ReadOnlySpan<double> BoundaryHeat => _bHeat;
     /// <summary>液体の熱エネルギー Σ m c T (J)。</summary>
     public double ThermalEnergy()
     {
@@ -268,6 +277,48 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
     public int CoupledBodies => Solver is null ? 0 : Coupled.Length;
     /// <summary>剛体が液体にした仕事の累計 (J)。全体の収支では内部のやり取り。</summary>
     public double CouplingWork;
+    /// <summary>体膨張係数 β (1/K) と基準の温度 T0 (K)。重力の倍率 1 − β (T − T0) (ブシネスク近似、自然対流)。</summary>
+    public double Expansion, ReferenceTemperature;
+    /// <summary>
+    /// 自由表面のない閉じた容器 (すべての粒子の核関数の台が液体と壁で埋まっている・周期境界なし・連成する物体なし) で自然対流を扱うか。
+    /// このとき一様な重力は静水圧とちょうど釣り合うだけなので、運動の式から除き浮力 −β (T − T0) g だけを与える。
+    /// 静水圧 (ρ g の勾配) を SPH の圧力勾配で釣り合わせると、その離散化の誤差 (並びが乱れると ρ g の 1% ほど) が小さな浮力 (β ΔT g) を埋もれさせ、
+    /// 立方体の容器のヌセルト数が 10% 小さくなった。圧力の表示には静水圧 ρ0 |g| (液体の上端 − 高さ) を足す。
+    /// </summary>
+    public bool Enclosed;
+    public double EnclosedTop;
+    /// <summary>浮力 (重力の倍率の 1 からの差の分の力) が液体にした仕事の累計 (J)。熱から運動へ移ったエネルギーで、収支では外からの仕事に数える。</summary>
+    public double BuoyancyWork;
+    private Vec3d[] _vBefore = [];
+
+    /// <summary>閉じた容器で運動の式から除いた静水圧 (Pa、表示用)。それ以外は 0。</summary>
+    internal double HydrostaticPressure(Vec3d x)
+    {
+        if (!Enclosed || Solver is not { } s) return 0;
+        double g = Gravity.Length;
+        return g > 0 ? s.Rho0 * g * (EnclosedTop - Vec3d.Dot(x, -Gravity / g)) : 0;
+    }
+
+    /// <summary>温度から重力の倍率を決める (温度が一様でなければ)。使ったら true。</summary>
+    internal bool SetBuoyancy(DfsphSolver s)
+    {
+        if (!(Expansion > 0) || Temperature.Length != s.Count) { s.GravityScale = []; return false; }
+        if (s.GravityScale.Length != s.Count) s.GravityScale = new double[s.Count];
+        double one = Enclosed ? 0 : 1;
+        for (int i = 0; i < s.Count; i++) s.GravityScale[i] = one - Expansion * (Temperature[i] - ReferenceTemperature);
+        if (_vBefore.Length != s.Count) _vBefore = new Vec3d[s.Count];
+        Array.Copy(s.V, _vBefore, s.Count);
+        return true;
+    }
+
+    /// <summary>浮力の仕事 Σ m (倍率 − 1) g · (v の初めと終わりの平均) Δt を足す。</summary>
+    internal void AddBuoyancyWork(DfsphSolver s, double dt)
+    {
+        double w = 0;
+        double one = Enclosed ? 0 : 1;
+        for (int i = 0; i < s.Count; i++) w += (s.GravityScale[i] - one) * Vec3d.Dot(s.Gravity, 0.5 * (_vBefore[i] + s.V[i]));
+        BuoyancyWork += s.Mass * w * dt;
+    }
     /// <summary>液体の散逸の累計 (J、つめ車式: 初めの力学的エネルギー − (今 − 連成の仕事) の最大)。</summary>
     public double Dissipated;
     public double InitialEnergy;
@@ -277,12 +328,13 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
     {
         if (Solver is not { } s) return 0;
         double e = 0;
-        for (int i = 0; i < s.Count; i++) e += s.Mass * (0.5 * s.V[i].LengthSquared - Vec3d.Dot(Gravity, s.X[i]));
+        var g = Enclosed ? Vec3d.Zero : Gravity;   // 閉じた容器では一様な重力を除くので位置エネルギーも数えない
+        for (int i = 0; i < s.Count; i++) e += s.Mass * (0.5 * s.V[i].LengthSquared - Vec3d.Dot(g, s.X[i]));
         return e;
     }
     bool IEnergyAccount.HasEnergy => CoupledBodies > 0;
     double IEnergyAccount.Energy => MechanicalEnergy() + Dissipated;
-    double IEnergyAccount.ExternalInput => 0;
+    double IEnergyAccount.ExternalInput => BuoyancyWork;
 
     // ステップ中の連成の作業領域
     internal RigidSnapshot? Snapshot;
@@ -789,7 +841,7 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
             {
                 var a = new double[v.Count];
                 for (int k = 0; k < v.Count; k++)
-                    a[k] = key switch { "speed" => s.V[v.Start + k].Length, "fluid.pressure" => s.Pressure[v.Start + k], _ => Temperature[v.Start + k] };
+                    a[k] = key switch { "speed" => s.V[v.Start + k].Length, "fluid.pressure" => s.Pressure[v.Start + k] + HydrostaticPressure(s.X[v.Start + k]), _ => Temperature[v.Start + k] };
                 perParticle(v.Entity, a);
             }
         if (Gas is { } g && key is "speed" or "fluid.pressure" or "fluid.density" or "fluid.temperature")
@@ -885,7 +937,7 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
     {
         var st = new FluidState();
         var xs = new List<Vec3d>(); var vols = new List<Volume>(); var vel = new List<Vec3d>(); var temp = new List<double>();
-        double? spacing = null, rho = null, nu = null, cp = null, kt = null;
+        double? spacing = null, rho = null, nu = null, cp = null, kt = null, beta = null;
         foreach (var e in scene.Entities)
         {
             if (e.GetComponent<FluidVolumeComponent>(FluidVolumeComponent.Name) is not { } fv || fv.IsGas) continue;
@@ -893,10 +945,11 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
             if (!(fv.Spacing > 0)) throw new InvalidOperationException($"液体 \"{e.Name}\" の粒子の間隔が正しくありません");
             var (r, n) = fv.Properties();
             var (c0, k0) = fv.ThermalProperties();
-            if (spacing is { } s0 && (Math.Abs(s0 - fv.Spacing) > 1e-12 * s0 || rho != r || nu != n || cp != c0 || kt != k0))
+            if (spacing is { } s0 && (Math.Abs(s0 - fv.Spacing) > 1e-12 * s0 || rho != r || nu != n || cp != c0 || kt != k0 || beta != fv.Expansion()))
                 throw new InvalidOperationException($"液体 \"{e.Name}\": シーンの液体はすべて同じ種類・同じ粒子の間隔にしてください (S09-T02)");
             if (!(fv.Temperature >= 0) || !(c0 > 0) || !(k0 >= 0)) throw new InvalidOperationException($"液体 \"{e.Name}\" の温度・比熱・熱伝導率が正しくありません");
-            spacing = fv.Spacing; rho = r; nu = n; cp = c0; kt = k0;
+            if (!(fv.Expansion() >= 0)) throw new InvalidOperationException($"液体 \"{e.Name}\" の体膨張係数が正しくありません");
+            spacing = fv.Spacing; rho = r; nu = n; cp = c0; kt = k0; beta = fv.Expansion();
             int start = xs.Count;
             xs.AddRange(FillShape(shape, SceneGraph.WorldTransform(scene, e), fv.Spacing));
             for (int k = start; k < xs.Count; k++) { vel.Add(fv.Velocity); temp.Add(fv.Temperature); }
@@ -943,6 +996,8 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
         for (int i = 0; i < vel.Count; i++) st.Solver.V[i] = vel[i];
         st.Coupled = [.. coupled]; st.InitialPose = [.. poses];
         st.Temperature = [.. temp]; st.SpecificHeat = cp!.Value; st.Conductivity = kt!.Value;
+        // 自然対流 (ブシネスク近似): 基準の温度は初めの液体の平均の温度
+        st.Expansion = beta!.Value; st.ReferenceTemperature = temp.Average();
         st.BoundaryT = [.. bT]; st.BoundaryK = [.. bK];
         // 熱拡散の安定条件: 境界との K は流体どうしの 2 倍まで (4 k k_b / (k + k_b) ≤ 4k)
         st.Solver.MaxDiffusivity = 2 * kt.Value / (rho.Value * cp.Value);
@@ -952,6 +1007,13 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
             st.Solver.MovingStart = bx.Length;
             st.PlaceBoundary(0);
             st.Solver.UpdateNeighbors();
+        }
+        // 自然対流の閉じた容器 (Enclosed): 初めの配置で密度の最小が ρ0 の 97% 以上 (自由表面の粒子は核関数の台が欠けて小さい)
+        if (st.Expansion > 0 && coupled.Count == 0 && st.Solver.Periodic is null && st.Solver.Rho.Length > 0 && st.Solver.Rho.Min() >= 0.97 * rho.Value)
+        {
+            st.Enclosed = true;
+            var up = -scene.Settings.Gravity;
+            st.EnclosedTop = up.LengthSquared > 0 ? xs.Max(p => Vec3d.Dot(p, up / up.Length)) + 0.5 * d : 0;
         }
         st.InitialEnergy = st.MechanicalEnergy();
         st.InitMonitoring();
@@ -1097,7 +1159,7 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
         var d = (FluidState)destination;
         d.Temperature = (double[])Temperature.Clone(); d.SpecificHeat = SpecificHeat; d.Conductivity = Conductivity; d.BoundaryT = (double[])BoundaryT.Clone(); d.BoundaryK = BoundaryK;
         d.HeatOut = HeatOut; d.HeatSent = HeatSent;
-        d.Coupled = Coupled; d.InitialPose = InitialPose; d.CouplingWork = CouplingWork; d.Dissipated = Dissipated; d.InitialEnergy = InitialEnergy; d.Gravity = Gravity;
+        d.Coupled = Coupled; d.InitialPose = InitialPose; d.CouplingWork = CouplingWork; d.BuoyancyWork = BuoyancyWork; d.Enclosed = Enclosed; d.EnclosedTop = EnclosedTop; d.Expansion = Expansion; d.ReferenceTemperature = ReferenceTemperature; d.Dissipated = Dissipated; d.InitialEnergy = InitialEnergy; d.Gravity = Gravity;
         d.MomentumRef = MomentumRef; d.MomentumScale = MomentumScale; d.GasGravity = GasGravity;
         d.GasOwner = (int[])GasOwner.Clone(); d.GasAlpha = GasAlpha; d.FixedSources = FixedSources; d.MutualGravity = MutualGravity; d.G = G; d.Sinks = Sinks;
         d.AccretedMass = AccretedMass; d.AccretedEnergy = AccretedEnergy; d.AccretedMomentum = AccretedMomentum; d.AccretedAngularMomentum = AccretedAngularMomentum;
@@ -1146,7 +1208,7 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
         w.Write("fluid", a);
         w.Write("fluid.time", [Time]);
         w.Write("fluid.heat", [HeatOut, HeatSent, .. Temperature]);
-        w.Write("fluid.dissipated", [Dissipated]);   // 監視用 (S09-T08)
+        w.Write("fluid.dissipated", [Dissipated, BuoyancyWork]);   // 監視用 (S09-T08)
         if (Coupled.Length > 0)
         {
             // 連成 (S09-T03): 動く境界粒子の位置・速度と、連成の仕事・散逸
@@ -1193,7 +1255,7 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
             s.V[i] = new Vec3d(a[6 * i + 3], a[6 * i + 4], a[6 * i + 5]);
         }
         Time = r.ReadDoubles("fluid.time")[0];
-        try { Dissipated = r.ReadDoubles("fluid.dissipated")[0]; } catch (Exception e) when (e is InvalidDataException or KeyNotFoundException) { }
+        try { var dw = r.ReadDoubles("fluid.dissipated"); Dissipated = dw[0]; BuoyancyWork = dw.Length > 1 ? dw[1] : 0; } catch (Exception e) when (e is InvalidDataException or KeyNotFoundException) { }
         double[]? heat = null;
         try { heat = r.ReadDoubles("fluid.heat"); } catch (InvalidDataException) { }   // 温度を持つ前のスナップショットは初めの温度のまま
         if (heat is not null)
@@ -1243,10 +1305,12 @@ internal sealed class FluidStepper(Vec3d gravity, double stableDtScale = 1) : IM
         if (f.Solver is { } sol)
         {
             sol.Gravity = g; f.Gravity = g;
+            bool buoyant = f.SetBuoyancy(sol);   // 自然対流: 温度による浮力
             if (f.Coupled.Length > 0) StepCoupled(f, sol, ctx);
             else sol.Step(ctx.Dt);
             // 散逸 (つめ車式、S09-T08 で連成のないときも): 初めの力学的エネルギー + 剛体がした仕事 − 今の力学的エネルギー の最大
-            f.Dissipated = Math.Max(f.Dissipated, f.InitialEnergy + f.CouplingWork - f.MechanicalEnergy());
+            if (buoyant) f.AddBuoyancyWork(sol, ctx.Dt);
+            f.Dissipated = Math.Max(f.Dissipated, f.InitialEnergy + f.CouplingWork + f.BuoyancyWork - f.MechanicalEnergy());
             // 熱伝導 (S09-T05): ステップの終わりの位置で。剛体が受け取る熱は受け渡し型で次のステップに渡す
             var heat = f.ConductHeat(ctx.Dt);
             for (int k = 0; k < heat.Length; k++)

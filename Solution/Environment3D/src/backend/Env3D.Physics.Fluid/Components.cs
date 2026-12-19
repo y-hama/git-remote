@@ -28,6 +28,8 @@ public sealed class FluidVolumeComponent
     public double SpecificHeat { get; set; } = 4182;
     /// <summary>熱伝導率 (W/(m·K))。種類が custom のとき。</summary>
     public double ThermalConductivity { get; set; } = 0.598;
+    /// <summary>体膨張係数 β (1/K、自然対流のブシネスク近似)。種類が custom のとき。</summary>
+    public double ThermalExpansion { get; set; } = 2.07e-4;
     /// <summary>
     /// 気体の初めの回転 (S09-T07): none / kepler (重力源のまわりの円軌道の速さ √(G M R² / r³) で、エンティティの上向き (局所 y) のまわりに回す)。
     /// 重力源はシーン設定の万有引力 (mutualGravity) が有効なときの、質量のある固定物と剛体。
@@ -57,6 +59,15 @@ public sealed class FluidVolumeComponent
         _ => (Density, Viscosity),
     };
 
+    /// <summary>種類から体膨張係数 β (1/K、20 ℃ 付近)。</summary>
+    public double Expansion() => Fluid switch
+    {
+        "water" => 2.07e-4,
+        "oil" => 7.0e-4,   // オリーブ油
+        "glycerin" => 5.0e-4,
+        _ => ThermalExpansion,
+    };
+
     /// <summary>種類から比熱と熱伝導率 (20 ℃ 付近、S09-T05)。</summary>
     public (double SpecificHeat, double Conductivity) ThermalProperties() => Fluid switch
     {
@@ -77,6 +88,7 @@ public sealed class FluidVolumeComponent
         new("temperature", "温度", FieldKind.Number, "K", Min: 0, Default: 293.15, Description: "液体の初めの温度"),
         new("specificHeat", "比熱", FieldKind.Number, "J/(kg·K)", Min: 1e-3, Default: 4182.0, Description: "種類が custom のとき (水 4182)"),
         new("thermalConductivity", "熱伝導率", FieldKind.Number, "W/(m·K)", Min: 0, Default: 0.598, Description: "種類が custom のとき (水 0.598)"),
+        new("thermalExpansion", "体膨張係数", FieldKind.Number, "1/K", Min: 0, Default: 2.07e-4, Description: "種類が custom のとき (水 2.07e-4)。温度による密度の差で浮力が働く (自然対流)"),
         new("orbit", "初めの回転", FieldKind.Enum, Default: "none", EnumValues: ["none", "kepler"], Description: "気体のとき。kepler は重力源のまわりの円軌道の速さで、エンティティの上向きの軸のまわりに回す (降着円盤)"),
         new("alpha", "α 粘性", FieldKind.Number, Min: 0, Max: 1, Default: 0.0, Description: "気体のとき。シャクラ・スニヤエフの α (降着円盤の乱流による角運動量の輸送をまとめた近似)。0 で使わない"),
         new("velocity", "初速度", FieldKind.Vector3, "m/s", Default: new[] { 0.0, 0.0, 0.0 }),
