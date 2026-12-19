@@ -1,4 +1,5 @@
 using Env3D.Core.Mathematics;
+using Env3D.Physics.Classical.Orbits;
 
 namespace Env3D.Physics.Fluid.Sph;
 
@@ -56,6 +57,34 @@ public sealed class CompressibleSphSolver
     public double[] SourceGM = [];
     /// <summary>直近のステップで源が気体から受けた力積 (N s)。気体の運動量の変化の反作用。</summary>
     public Vec3d[] SourceImpulse = [];
+
+    /// <summary>
+    /// 気体どうしの重力 (自己重力、0 なら使わない) の G と軟化の半径 h (3 次のスプライン、SplineSoftening。h より遠い対は厳密な 1/r²)。
+    /// 粒子が DirectLimit 個までは直接総和 (力が対で釣り合い、運動量とエネルギーが丸めの誤差まで保たれる)、それより多ければ Barnes-Hut (θ = 0.3、力の誤差 ~1e-4)。
+    /// </summary>
+    public double SelfG, SelfSoftening;
+
+    /// <summary>
+    /// 光学的に薄い放射冷却 (null なら使わない): 粒子ごとのプランク平均の不透明度 κ (m²/kg) と定積比熱 c_v (J/(kg·K)、T = u / c_v)。
+    /// 単位質量あたり 4 κ σ (T⁴ − T_env⁴) を放射で失う (周りの放射 T_env を吸う分を差し引く)。運動方程式と同じキック・ドリフト・キックで積分し、
+    /// 刻みは冷える時間 (u − u_env) / 冷却率の CoolingCourant 倍以下。
+    /// </summary>
+    public double[]? Opacity;
+    public double[] SpecificHeatV = [];
+    public double EnvironmentTemperature;
+    public double CoolingCourant = 0.05;
+    /// <summary>放射で外へ出た熱の合計 (J)。</summary>
+    public double Radiated;
+    private double[] _cool = [];
+    public const double StefanBoltzmann = 5.670374419e-8;
+    public const int SelfGravityDirectLimit = 10000;
+    private Vec3d[] _aSelf = [];
+
+    private IAccelerationField SelfField() => N <= SelfGravityDirectLimit
+        ? new DirectGravity(SelfG, SelfSoftening) { Spline = true } : new BarnesHut(SelfG, 0.3, SelfSoftening) { Spline = true };
+
+    /// <summary>自己重力の位置エネルギー Σ_{i&lt;j} G m_i m_j φ(r_ij) (h より遠ければ φ = −1/r)。</summary>
+    public double SelfPotential() => SelfG > 0 && N > 0 ? SelfField().Potential(new Particles(X, V, M)) : 0;
     /// <summary>
     /// 粒子ごとの物理的な (ずれの) 粘性 ν (m²/s、null ならなし)。Monaghan (2005) の形 a_i = Σ m_j ξ ν̄ / ρ̄ (v_ij·r_ij)/(r² + η²) ∇W̄_ij (ξ = 2(d + 2) = 10)。
     /// 力が粒子を結ぶ向きなので角運動量を保ち、剛体回転には働かない (円盤の α 粘性に使う)。散逸した運動エネルギーは内部エネルギーへ。
@@ -195,6 +224,12 @@ public sealed class CompressibleSphSolver
         var nu = Nu;
         double xi = nu is null ? 0 : 10 / ShearNormalization(Eta);
         if (_gSrc.Length != n) _gSrc = new double[n];
+        bool self = SelfG > 0 && n > 1;
+        if (self)
+        {
+            if (_aSelf.Length != n) _aSelf = new Vec3d[n];
+            SelfField().Accelerations(new Particles(X, vel.Length == n ? vel : V, M), _aSelf);
+        }
         if (Balsara)
         {
             if (_balsara.Length != n) _balsara = new double[n];
@@ -218,15 +253,19 @@ public sealed class CompressibleSphSolver
             });
         }
         var bal = Balsara ? _balsara : null;
+        bool gravSig = self || ns > 0 || Gravity != Vec3d.Zero;
+        var kap = Opacity is { } ok && ok.Length == n ? ok : null;
+        if (kap is not null && _cool.Length != n) _cool = new double[n];
+        double te4 = Math.Pow(EnvironmentTemperature, 4);
         Parallel.For(0, n, i =>
         {
             var ki = new WendlandC2(H[i]);
             double pi = Pressure[i] / (Rho[i] * Rho[i]);
             var a = Gravity;
             double du = 0;
-            if (ns > 0)
+            if (ns > 0 || self)
             {
-                var gs = Vec3d.Zero;
+                var gs = self ? _aSelf[i] : Vec3d.Zero;
                 for (int k = 0; k < ns; k++)
                 {
                     var r = X[i] - (SourceX[k] + _tau * SourceV[k]);
@@ -281,10 +320,19 @@ public sealed class CompressibleSphSolver
                 du += 0.5 * M[j] * f * Vec3d.Dot(vij, g);
                 if (ac > 0)
                 {
-                    // 人工の熱伝導 (Price 2008): Σ m α v_sig (u_i − u_j) / ρ̄ (r̂·∇W̄)
-                    double vsig = Math.Sqrt(Math.Abs(Pressure[i] - Pressure[j]) / rhoBar);
+                    // 人工の熱伝導 (Price 2008): Σ m α v_sig (u_i − u_j) / ρ̄ (r̂·∇W̄)。
+                    // 重力があるときは v_sig = |v_ij·r̂| (Wadsley ら 2008、Price ら 2018)。静水圧平衡では圧力の勾配が常にあり、√(|Δp|/ρ̄) は
+                    // 熱を中心から外へ流し続ける (ポリトロープの星が 3 単位時間で中心の密度 +72% に潰れた)
+                    double vsig = gravSig ? Math.Abs(vr) / rl : Math.Sqrt(Math.Abs(Pressure[i] - Pressure[j]) / rhoBar);
                     du += M[j] * ac * vsig * (U[i] - U[j]) / rhoBar * Vec3d.Dot(r, g) / rl;
                 }
+            }
+            if (kap is not null)
+            {
+                // u は圧力から (ステップの終わりの計算では U はキックの途中の値に戻してあり、圧力が予測した u を持つ)
+                double t = Pressure[i] / ((Gamma - 1) * Rho[i]) / SpecificHeatV[i], t2 = t * t;
+                _cool[i] = 4 * kap[i] * StefanBoltzmann * (t2 * t2 - te4);
+                du -= _cool[i];
             }
             _acc[i] = a;
             _du[i] = du;
@@ -315,6 +363,7 @@ public sealed class CompressibleSphSolver
         double hdt = 0.5 * dt;
         if (SourceImpulse.Length != SourceGM.Length) SourceImpulse = new Vec3d[SourceGM.Length];
         for (int k = 0; k < SourceGM.Length; k++) SourceImpulse[k] = hdt * _srcForce[k];
+        AddRadiated(hdt);
         for (int i = 0; i < n; i++)
         {
             V[i] += hdt * _acc[i];
@@ -337,6 +386,7 @@ public sealed class CompressibleSphSolver
         _tau = dt;
         ComputeRates(_vPred);
         for (int k = 0; k < SourceGM.Length; k++) SourceImpulse[k] += hdt * _srcForce[k];
+        AddRadiated(hdt);
         for (int i = 0; i < n; i++)
         {
             V[i] += hdt * _acc[i];
@@ -344,22 +394,50 @@ public sealed class CompressibleSphSolver
             Pressure[i] = (Gamma - 1) * Rho[i] * U[i];
             SoundSpeed[i] = Math.Sqrt(Gamma * Pressure[i] / Rho[i]);
         }
+        // 冷却率はステップの終わりの (予測ではなく確定した) u で求め直す。予測の u のままだと次の最初のキックが 1 次の精度になり、
+        // 一様な気体の冷え方が厳密な解から温度の変化の 0.9% ずれた
+        if (Opacity is { } kap && kap.Length == n && _cool.Length == n)
+        {
+            double te4 = Math.Pow(EnvironmentTemperature, 4);
+            for (int i = 0; i < n; i++)
+            {
+                double t = U[i] / SpecificHeatV[i], t2 = t * t, c = 4 * kap[i] * StefanBoltzmann * (t2 * t2 - te4);
+                _du[i] += _cool[i] - c;
+                _cool[i] = c;
+            }
+        }
         Time += dt;
+    }
+
+    private void AddRadiated(double hdt)
+    {
+        if (Opacity is not { } k || k.Length != N || _cool.Length != N) return;
+        double q = 0;
+        for (int i = 0; i < N; i++) q += M[i] * _cool[i];
+        Radiated += hdt * q;
     }
 
     /// <summary>CFL 条件: min_i C h_i / (c_i + |v_i| + 1.2 (α c_i)) (h = H/2)、と内部エネルギーが半分以上変わらない条件。</summary>
     public double MaxStableDt()
     {
+        // 放射冷却の制限は変化率を使うので、まだなければ求める (Step は同じ値を使い回すので結果は変わらない)
+        if (!_forcesValid && Opacity is not null && N > 0) ComputeRates(V);
         double dt = double.PositiveInfinity;
         for (int i = 0; i < N; i++)
         {
             double vs = SoundSpeed[i] * (1 + 1.2 * ViscosityAlpha) + V[i].Length;
             if (vs > 0) dt = Math.Min(dt, Courant * 0.5 * H[i] / vs);
             if (_forcesValid && _du[i] < 0 && U[i] > 0) dt = Math.Min(dt, 0.5 * U[i] / -_du[i]);
-            // 質点の重力: 自由落下で h の一部しか進まない (Δt ≤ C √(h / |g|))
+            // 質点の重力と自己重力: 自由落下で h の一部しか進まない (Δt ≤ C √(h / |g|))
             if (_gSrc.Length == N && _gSrc[i] > 0) dt = Math.Min(dt, Courant * Math.Sqrt(0.5 * H[i] / _gSrc[i]));
             // 物理的な粘性: 0.125 h² / ν
             if (Nu is { } nu && nu[i] > 0) dt = Math.Min(dt, 0.125 * 0.25 * H[i] * H[i] / nu[i]);
+            // 放射冷却: 周りの温度へ近づく時間の一部 (u − u_env)/冷却率。T_env の近くでは緩和の時間 c_v / (16 κ σ T³) に近づく
+            if (_forcesValid && Opacity is { } kp && kp.Length == N && _cool.Length == N && _cool[i] != 0)
+            {
+                double ue = EnvironmentTemperature * SpecificHeatV[i];
+                dt = Math.Min(dt, CoolingCourant * Math.Max(Math.Abs(U[i] - ue), 1e-3 * U[i]) / Math.Abs(_cool[i]));
+            }
         }
         return dt;
     }
@@ -374,12 +452,27 @@ public sealed class CompressibleSphSolver
         Array.Copy(X, d.X, N); Array.Copy(V, d.V, N); Array.Copy(U, d.U, N); Array.Copy(H, d.H, N);
         Array.Copy(Rho, d.Rho, N); Array.Copy(Pressure, d.Pressure, N); Array.Copy(SoundSpeed, d.SoundSpeed, N);
         Array.Copy(_acc, d._acc, N); Array.Copy(_du, d._du, N); d._forcesValid = _forcesValid;
-        d.Gravity = Gravity; d.Time = Time; d.Eta = Eta;
+        d.Gravity = Gravity; d.Time = Time; d.Eta = Eta; d.SelfG = SelfG; d.SelfSoftening = SelfSoftening;
+        d.Opacity = (double[]?)Opacity?.Clone(); d.SpecificHeatV = (double[])SpecificHeatV.Clone(); d.EnvironmentTemperature = EnvironmentTemperature;
+        d.CoolingCourant = CoolingCourant; d.Radiated = Radiated; d._cool = (double[])_cool.Clone();
         d._srcForce = (Vec3d[])_srcForce.Clone(); d._gSrc = (double[])_gSrc.Clone();
+    }
+
+    /// <summary>外から U・V を書き換えた後に呼ぶ: 圧力と音速を U から作り直し、変化率を次のステップの初めに求め直す。</summary>
+    public void Refresh()
+    {
+        for (int i = 0; i < N; i++)
+        {
+            Pressure[i] = (Gamma - 1) * Rho[i] * U[i];
+            SoundSpeed[i] = Math.Sqrt(Gamma * Math.Max(Pressure[i], 0) / Rho[i]);
+        }
+        _forcesValid = false;
     }
 
     /// <summary>源が受けている力 (直近の変化率の計算の時点。スナップショット用)。</summary>
     public Vec3d[] SourceForce { get => _srcForce; set => _srcForce = value; }
+    /// <summary>粒子ごとの放射の冷却率 (直近の変化率の計算の時点、W/kg。スナップショット用)。</summary>
+    public double[] Cooling { get => _cool; set => _cool = value; }
     /// <summary>粒子ごとの源の重力の大きさ (刻みの制限に使う。スナップショット用)。</summary>
     public double[] SourceGravity { get => _gSrc; set => _gSrc = value; }
 
@@ -392,13 +485,17 @@ public sealed class CompressibleSphSolver
         for (int i = 0; i < n; i++)
         {
             if (remove[i]) continue;
-            X[m] = X[i]; V[m] = V[i]; U[m] = U[i]; M[m] = M[i]; H[m] = H[i]; Rho[m] = Rho[i]; m++;
+            X[m] = X[i]; V[m] = V[i]; U[m] = U[i]; M[m] = M[i]; H[m] = H[i]; Rho[m] = Rho[i];
+            if (Opacity is { } k && k.Length == n) { k[m] = k[i]; SpecificHeatV[m] = SpecificHeatV[i]; }
+            m++;
         }
         if (m == n) return;
         X = X[..m]; V = V[..m]; U = U[..m]; M = M[..m]; H = H[..m]; Rho = Rho[..m];
         Pressure = new double[m]; SoundSpeed = new double[m];
         _acc = new Vec3d[m]; _vPred = new Vec3d[m]; _du = new double[m]; _gSrc = new double[m];
         if (Nu is { Length: > 0 }) Nu = new double[m];
+        if (Opacity is { } kk && kk.Length == n) { Opacity = kk[..m]; SpecificHeatV = SpecificHeatV[..m]; }
+        _cool = [];
         UpdateDensity();
     }
 

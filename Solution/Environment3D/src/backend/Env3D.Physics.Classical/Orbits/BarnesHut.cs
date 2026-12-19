@@ -14,6 +14,8 @@ public sealed class BarnesHut(double g = DirectGravity.Newton, double theta = 0.
     public double G { get; } = g;
     public double Theta { get; } = theta;
     public double Softening { get; } = softening;
+    /// <summary>true なら Softening を 3 次のスプラインの軟化の半径 h とする (SplineSoftening)。h より近い節は必ず開いて粒子ごとに数える。CPU のみ。</summary>
+    public bool Spline { get; init; }
 
     private struct Node
     {
@@ -206,6 +208,7 @@ public sealed class BarnesHut(double g = DirectGravity.Newton, double theta = 0.
     {
         var x = p.X[self];
         double e2 = Softening * Softening;
+        bool spline = Spline && Softening > 0;
         double ax = 0, ay = 0, az = 0, phi = 0;
         Span<int> stack = stackalloc int[512];
         int sp = 0;
@@ -220,6 +223,7 @@ public sealed class BarnesHut(double g = DirectGravity.Newton, double theta = 0.
             // 開くか: d < s/θ + δ (δ は重心と箱の中心の距離。重心が箱の端に寄った節を近くで使わない)、または点が箱の中
             bool inside = Math.Abs(x.X - nd.Center.X) <= nd.Half && Math.Abs(x.Y - nd.Center.Y) <= nd.Half && Math.Abs(x.Z - nd.Center.Z) <= nd.Half;
             double lim = s / Theta + (nd.Com - nd.Center).Length;
+            if (spline) lim = Math.Max(lim, Softening + 0.8660254037844387 * s + (nd.Com - nd.Center).Length);
             if (inside || d2 < lim * lim)
             {
                 if (nd.Child0 >= 0)
@@ -232,6 +236,13 @@ public sealed class BarnesHut(double g = DirectGravity.Newton, double theta = 0.
                     int j = _order[nd.First + k];
                     if (j == self) continue;
                     double rx = p.X[j].X - x.X, ry = p.X[j].Y - x.Y, rz = p.X[j].Z - x.Z;
+                    if (spline)
+                    {
+                        SplineSoftening.Pair(rx * rx + ry * ry + rz * rz, Softening, out double fs, out double ps);
+                        ax += p.M[j] * fs * rx; ay += p.M[j] * fs * ry; az += p.M[j] * fs * rz;
+                        phi += p.M[j] * ps;
+                        continue;
+                    }
                     double r2 = rx * rx + ry * ry + rz * rz + e2, r = Math.Sqrt(r2);
                     double w = p.M[j] / (r2 * r);
                     ax += w * rx; ay += w * ry; az += w * rz;

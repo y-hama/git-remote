@@ -37,6 +37,19 @@ public sealed class FluidVolumeComponent
     public string Orbit { get; set; } = "none";
     /// <summary>シャクラ・スニヤエフの α 粘性 (S09-T07、気体)。ν = α c_s² / Ω (Ω は重力源のまわりのケプラーの角速度)。0 なら使わない。</summary>
     public double Alpha { get; set; }
+    /// <summary>
+    /// 気体どうしの重力 (自己重力、円盤・ガス雲)。シーンの気体のどれかで有効なら、すべての気体の粒子が互いに引き合う (G はシーン設定の万有引力定数)。
+    /// </summary>
+    public bool SelfGravity { get; set; }
+    /// <summary>
+    /// 光学的に薄い放射冷却のプランク平均の不透明度 κ (m²/kg、0 なら放射しない)。単位質量あたり 4 κ σ (T⁴ − T_env⁴) を失う
+    /// (T_env は統計力学の RadiativeEnvironment の温度、なければ 0 K)。
+    /// </summary>
+    public double Opacity { get; set; }
+    /// <summary>気体のモル質量 (kg/mol、温度 T = (γ − 1) u M / R に使う)。種類が gas のとき。</summary>
+    public double MolarMass { get; set; } = 0.02897;
+    /// <summary>種類からモル質量。</summary>
+    public double GasMolarMass() => Fluid == "air" ? 0.02897 : MolarMass;
 
     public bool IsGas => Fluid is "air" or "gas";
     /// <summary>表示: surface (液体の表面のメッシュ、S09-T06) / particles (粒子を球で)。気体は常に粒子。</summary>

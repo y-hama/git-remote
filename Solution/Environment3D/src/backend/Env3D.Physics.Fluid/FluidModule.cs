@@ -63,6 +63,13 @@ public sealed class FluidModule(double stableDtScale = 1) : IPhysicsModule, IRef
         new("fluid.alphaViscosity", "α 粘性 (降着円盤)", "円盤の乱流による角運動量の外向きの輸送を、ずれの粘性 ν = α c_s² / Ω (シャクラ・スニヤエフ 1973) で表す",
             "円盤が薄い (音速が回転の速さより十分小さい)",
             null, s => s is FluidState f && f.GasAlpha.Any(a => a > 0)),
+        new("fluid.selfGravity", "気体の自己重力の軟化", "気体の粒子どうしの重力を軟化長 ε (粒子の間隔) のプラマーの形 G m r/(r² + ε²)^(3/2) で数える。粒子が 1 万個より多ければ Barnes-Hut (θ = 0.3)",
+            "重力でまとまる構造 (ジーンズ長・円盤の厚さ) が軟化長の数倍より大きい",
+            null, s => s is FluidState { Gas.SelfG: > 0 }),
+        new("fluid.opticallyThinCooling", "光学的に薄い放射冷却 (気体)", "気体の粒子ごとに 4 κ σ (T⁴ − T_env⁴) を放射で失う (放射は吸われずに外へ出る。プランク平均の不透明度 κ)",
+            "気体の光学的厚さ τ ≈ κ Σm / (π R²) < 1",
+            s => s is FluidState f && f.GasOpticalDepth() is var tau && tau >= 1 ? ValidityResult.Out($"光学的厚さ {tau:G3} (1 以上)") : ValidityResult.Ok,
+            s => s is FluidState { Gas.Opacity: not null }),
     ];
     public IRenderContributor? Render => null;
     public IReadOnlyList<ICommandHandler> CommandHandlers => [];
@@ -185,7 +192,9 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
         if (Gas is { } g) p += g.Momentum();
         return p;
     }
-    /// <summary>気体の位置エネルギー (一様重力と固定の重力源)。</summary>
+    /// <summary>自己重力の軟化長と粒子の間隔の比。</summary>
+    public static double SelfGravitySoftening = 2;
+    /// <summary>気体の位置エネルギー (一様重力・固定の重力源・自己重力)。</summary>
     public double GasPotential()
     {
         if (Gas is not { } g) return 0;
@@ -195,20 +204,20 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
             e -= g.M[i] * Vec3d.Dot(GasGravity, g.X[i]);
             if (MutualGravity) foreach (var (p, gm) in FixedSources) { double r = (g.X[i] - p).Length; if (r > 0) e -= g.M[i] * gm / r; }
         }
-        return e;
+        return e + g.SelfPotential();
     }
     public double EnergyBalance()
     {
         double e = 0;
         if (Solver is not null) e += MechanicalEnergy() + Dissipated - CouplingWork - BuoyancyWork;
-        if (Gas is { } g) e += g.KineticEnergy() + g.InternalEnergy() + GasPotential() + AccretedEnergy;
+        if (Gas is { } g) e += g.KineticEnergy() + g.InternalEnergy() + GasPotential() + AccretedEnergy + g.Radiated;
         return e;
     }
     public double EnergyScale()
     {
         double e = 0;
         if (Solver is { } s) e += s.KineticEnergy() + Math.Abs(MechanicalEnergy() - s.KineticEnergy()) + Dissipated;
-        if (Gas is { } g) e += g.KineticEnergy() + g.InternalEnergy() + Math.Abs(GasPotential()) + Math.Abs(AccretedEnergy);
+        if (Gas is { } g) e += g.KineticEnergy() + g.InternalEnergy() + Math.Abs(GasPotential()) + Math.Abs(AccretedEnergy) + Math.Abs(g.Radiated);
         return e;
     }
 
@@ -515,6 +524,29 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
     /// <summary>気体の粒子ごとの体積の番号 (吸い込みで粒子が減っても、体積ごとの範囲を作り直せるように)。体積ごとの α。</summary>
     public int[] GasOwner = [];
     public double[] GasAlpha = [];
+    /// <summary>体積ごとの放射の不透明度 κ (m²/kg) と定積比熱 c_v = R / ((γ − 1) M)。</summary>
+    public double[] GasOpacity = [], GasCv = [];
+    public const double GasConstant = 8.314462618;
+
+    /// <summary>粒子ごとの不透明度と比熱を体積の値から作る (放射しないなら Opacity = null)。</summary>
+    internal void ApplyGasRadiation()
+    {
+        if (Gas is not { } g) return;
+        if (!GasOpacity.Any(k => k > 0)) { g.Opacity = null; return; }
+        g.Opacity = [.. GasOwner.Select(o => GasOpacity[o])];
+        g.SpecificHeatV = [.. GasOwner.Select(o => GasCv[o])];
+    }
+
+    /// <summary>気体の光学的厚さの見積もり κ_max Σm / (π R²) (R は重心から最も遠い粒子までの距離)。</summary>
+    public double GasOpticalDepth()
+    {
+        if (Gas is not { Count: > 0 } g || g.Opacity is null) return 0;
+        double m = 0; var c = Vec3d.Zero;
+        for (int i = 0; i < g.Count; i++) { m += g.M[i]; c += g.M[i] * g.X[i]; }
+        c /= m;
+        double r2 = 0; for (int i = 0; i < g.Count; i++) r2 = Math.Max(r2, (g.X[i] - c).LengthSquared);
+        return r2 > 0 ? g.Opacity.Max() * m / (Math.PI * r2) : 0;
+    }
     /// <summary>重力源 (シーン設定の万有引力が有効なとき): 質量のある固定物 (位置と G M)。剛体はステップごとに物体モジュールの写しから。</summary>
     public (Vec3d X, double GM)[] FixedSources = [];
     public bool MutualGravity;
@@ -585,10 +617,13 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
                     break;
                 }
         if (!any) return;
+        // 自己重力: 取り除く粒子が持っていた位置エネルギー (残りとの対と、取り除く粒子どうしの対) も吸い込んだ分に数える
+        double selfBefore = gas.SelfG > 0 ? gas.SelfPotential() : 0;
         int m = 0;
         for (int i = 0; i < GasOwner.Length; i++) if (!remove[i]) GasOwner[m++] = GasOwner[i];
         GasOwner = GasOwner[..m];
         gas.Remove(remove);
+        if (gas.SelfG > 0) AccretedEnergy += selfBefore - gas.SelfPotential();
         RebuildGasVolumes();
     }
 
@@ -1027,7 +1062,7 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
     private static void BuildGas(SceneDocument scene, FluidState st)
     {
         var xs = new List<Vec3d>(); var m = new List<double>(); var u = new List<double>(); var vel = new List<Vec3d>(); var vols = new List<Volume>();
-        var owner = new List<int>(); var alpha = new List<double>();
+        var owner = new List<int>(); var alpha = new List<double>(); bool selfGravity = false; var opacity = new List<double>(); var cv = new List<double>();
         double? spacing = null, gamma = null;
         // 重力源 (S09-T07): シーン設定の万有引力が有効なら、質量のある固定物と剛体 (初めの位置。初めの回転の計算にも使う)
         st.MutualGravity = scene.Settings.MutualGravity; st.G = scene.Settings.GravitationalConstant;
@@ -1076,8 +1111,11 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
             }
             vols.Add(new Volume(e.Id, start, xs.Count - start));
             alpha.Add(fv.Alpha);
+            selfGravity |= fv.SelfGravity;
+            if (fv.Opacity < 0 || !(fv.GasMolarMass() > 0)) throw new InvalidOperationException($"気体 \"{e.Name}\" の不透明度・モル質量が正しくありません");
+            opacity.Add(fv.Opacity); cv.Add(GasConstant / ((g - 1) * fv.GasMolarMass()));
         }
-        st.GasVolumes = [.. vols]; st.GasOwner = [.. owner]; st.GasAlpha = [.. alpha];
+        st.GasVolumes = [.. vols]; st.GasOwner = [.. owner]; st.GasAlpha = [.. alpha]; st.GasOpacity = [.. opacity]; st.GasCv = [.. cv];
         if (spacing is not { } d || xs.Count == 0) return;
         var bx = Boundary(scene, d, xs);
         st.GasSpacing = d;
@@ -1085,7 +1123,13 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
         st.Gas = CompressibleSphSolver.Create([.. xs], [.. m], [.. u], gamma!.Value, scene.Settings.Gravity, boundary: bx, boundaryVolume: d * d * d,
             initialH: 3.2 * d);
         st.Gas.Constrain = st.ReflectOffSolids;
+        if (selfGravity && scene.Settings.GravitationalConstant > 0)
+        {
+            // 軟化の半径は粒子の間隔の 2 倍 (3 次のスプライン。核関数の半径 3.2 間隔より小さく、ポリトロープの星の重力の誤差 0.3%)
+            st.Gas.SelfG = scene.Settings.GravitationalConstant; st.Gas.SelfSoftening = SelfGravitySoftening * d;
+        }
         for (int i = 0; i < vel.Count; i++) st.Gas.V[i] = vel[i];
+        st.ApplyGasRadiation();
         st.Accrete(st.Gas);   // 初めから吸い込みの中にある粒子 (中心天体のまわりの穴)
     }
 
@@ -1161,7 +1205,7 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
         d.HeatOut = HeatOut; d.HeatSent = HeatSent;
         d.Coupled = Coupled; d.InitialPose = InitialPose; d.CouplingWork = CouplingWork; d.BuoyancyWork = BuoyancyWork; d.Enclosed = Enclosed; d.EnclosedTop = EnclosedTop; d.Expansion = Expansion; d.ReferenceTemperature = ReferenceTemperature; d.Dissipated = Dissipated; d.InitialEnergy = InitialEnergy; d.Gravity = Gravity;
         d.MomentumRef = MomentumRef; d.MomentumScale = MomentumScale; d.GasGravity = GasGravity;
-        d.GasOwner = (int[])GasOwner.Clone(); d.GasAlpha = GasAlpha; d.FixedSources = FixedSources; d.MutualGravity = MutualGravity; d.G = G; d.Sinks = Sinks;
+        d.GasOwner = (int[])GasOwner.Clone(); d.GasAlpha = GasAlpha; d.GasOpacity = GasOpacity; d.GasCv = GasCv; d.FixedSources = FixedSources; d.MutualGravity = MutualGravity; d.G = G; d.Sinks = Sinks;
         d.AccretedMass = AccretedMass; d.AccretedEnergy = AccretedEnergy; d.AccretedMomentum = AccretedMomentum; d.AccretedAngularMomentum = AccretedAngularMomentum;
         d.Volumes = Volumes; d.Time = Time; d.MovingBodies = MovingBodies; d.GasVolumes = GasVolumes; d.GasSpacing = GasSpacing; d.Solids = Solids; d.SurfaceOptions = SurfaceOptions;
         if (Gas is null) d.Gas = null;
@@ -1196,6 +1240,7 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
             w.Write("fluid.gas.src", [.. g.SourceForce.SelectMany(p => new[] { p.X, p.Y, p.Z }), .. g.SourceGravity]);
             w.Write("fluid.gas.accreted", [AccretedMass, AccretedMomentum.X, AccretedMomentum.Y, AccretedMomentum.Z, AccretedEnergy,
                 AccretedAngularMomentum.X, AccretedAngularMomentum.Y, AccretedAngularMomentum.Z]);
+            if (g.Opacity is not null) w.Write("fluid.gas.radiation", [g.Radiated, .. g.Cooling]);
             if (Solver is null) w.Write("fluid.time", [Time]);
         }
         if (Solver is not { } s) return;
@@ -1243,6 +1288,12 @@ public sealed class FluidState : IModuleState, IParticleState, IIntegratingState
                 g.SourceGravity = src[(3 * ns)..];
                 var ac = r.ReadDoubles("fluid.gas.accreted");
                 AccretedMass = ac[0]; AccretedMomentum = new Vec3d(ac[1], ac[2], ac[3]); AccretedEnergy = ac[4]; AccretedAngularMomentum = new Vec3d(ac[5], ac[6], ac[7]);
+            }
+            ApplyGasRadiation();
+            if (g.Opacity is not null)
+            {
+                var rad = r.ReadDoubles("fluid.gas.radiation");
+                g.Radiated = rad[0]; g.Cooling = rad[1..];
             }
             if (Solver is null) Time = r.ReadDoubles("fluid.time")[0];
         }
@@ -1335,6 +1386,11 @@ internal sealed class FluidStepper(Vec3d gravity, double stableDtScale = 1) : IM
             f.SetGasSources(gas, ctx);
             gas.Balsara = gas.SourceGM.Length > 0;   // 円盤のずれの流れで人工粘性が温め続けないように
             f.SetDiskViscosity(gas);
+            if (gas.Opacity is not null)
+            {
+                double te = ctx.State.Modules.Values.OfType<IThermalEnvironment>().FirstOrDefault()?.RadiationEnvironmentTemperature ?? 0;
+                gas.EnvironmentTemperature = te;   // 変化率は次の計算から (作り直すとスナップショットからの続きが変わる)
+            }
             gas.Step(ctx.Dt);
             int nf = f.FixedSources.Length;
             for (int k = 0; k < f.BodySourceIds.Count; k++) ctx.Accumulated.AddNextImpulse(f.BodySourceIds[k], gas.SourceImpulse[nf + k]);
