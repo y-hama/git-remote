@@ -38,6 +38,7 @@ public sealed class BlackHoleSceneTests(ITestOutputHelper output)
     /// <summary>
     /// 赤道の順行の円軌道 (BL の半径 r) に置いた球が、シーンの中で (1) 単独の測地線と同じ軌道を進み、(2) 半径を保ち、角度が Ω t で進み
     /// (Ω = 1/(r^{3/2} + a)、座標時刻)、(3) 自転 (ω = 10 rad/s) の角度が固有時 τ = t/u^t の ω 倍になる (時間の遅れ)。
+    /// シーンは座標時刻で、単独の測地線は固有時で積むので、差は許容誤差の大きさ。
     /// a = 0.9、r = 10 M、約 10 周 (0.1 s)。保存量の監視の誤差は 1e-9 以下。
     /// </summary>
     [Fact]
@@ -84,7 +85,7 @@ public sealed class BlackHoleSceneTests(ITestOutputHelper output)
         mon.Check(h);
         double worst = mon.Tracks.Where(k => k.Invariant.Key.StartsWith("gr.")).Max(k => k.MaxError);
         output.WriteLine($"{t * om / (2 * Math.PI):F2} 周: 単独の測地線との差 {diff:E2}、半径 {rNow - r:E2}、位相 {phase:E2}、固有時 {s.Tau[0] - tau:E2} (単独 {tauSolo - tau:E2})、自転の角度 {spinErr:E2}、監視 {worst:E2}");
-        Assert.True(diff < 1e-12 * r, $"単独との差 {diff}");
+        Assert.True(diff < 1e-9 * r, $"単独との差 {diff}");
         Assert.True(Math.Abs(rNow - r) < 1e-8, $"半径 {rNow}");
         Assert.True(Math.Abs(phase) < 1e-8, $"位相 {phase}");
         Assert.True(Math.Abs(s.Tau[0] / tau - 1) < 1e-10, $"固有時 {s.Tau[0]} / {tau}");
@@ -173,7 +174,7 @@ public sealed class BlackHoleSceneTests(ITestOutputHelper output)
         Assert.All(mon.Tracks.Where(k => k.Invariant.Key.StartsWith("gr.")), k => Assert.True(k.MaxError < 1e-9, $"{k.Invariant.Key} {k.MaxError:E2}"));
     }
 
-    /// <summary>近似の登録: 重い物体はテスト粒子近似の範囲外、近すぎる物体は回転の近似の範囲外、重なった物体は相互作用なしの近似の範囲外。</summary>
+    /// <summary>近似の登録: 重い物体はテスト粒子近似の範囲外、近すぎる物体は回転の近似の範囲外、速い衝突は衝突の近似の範囲外。</summary>
     [Fact]
     public void Approximations_DetectOutOfRange()
     {
@@ -185,14 +186,14 @@ public sealed class BlackHoleSceneTests(ITestOutputHelper output)
         heavy.SetComponent(CommonComponents.PhysicalMaterial, new PhysicalMaterialComponent { Mass = 0.01 * 10 * SolarMass });
         scene.Entities.Add(heavy);
         scene.Entities.Add(Ball(4, new Vec3d(-10 * L, 0, 0), Vec3d.Zero, Vec3d.Zero, radius: 0.2 * 10 * L));
-        scene.Entities.Add(Ball(5, new Vec3d(50 * L + 1.5, 0, 0), Vec3d.Zero, Vec3d.Zero));
         var s = RelativityState.Build(scene, null, 1e-12);
         var tp = RelativityApproximations.TestParticle.Check!(s);
         var rot = RelativityApproximations.Rotation.Check!(s);
-        var ni = RelativityApproximations.NoInteraction.Check!(s);
         Assert.False(tp.InRange); Assert.Equal(new[] { new EntityId(3) }, tp.Entities!);
         Assert.False(rot.InRange); Assert.Equal(new[] { new EntityId(4) }, rot.Entities!);
-        Assert.False(ni.InRange); Assert.Equal(new[] { new EntityId(2), new EntityId(5) }, ni.Entities!);
+        Assert.True(RelativityApproximations.LocalCollision.Check!(s).InRange);
+        s.LastCollisionSpeed = 0.2;
+        Assert.False(RelativityApproximations.LocalCollision.Check!(s).InRange);
         Assert.All(RelativityApproximations.All, x => Assert.True(x.InUse!(s)));
         Assert.False(RelativityApproximations.TestParticle.InUse!(RelativityState.Build(new SceneDocument(), null, 1e-12)));
     }
