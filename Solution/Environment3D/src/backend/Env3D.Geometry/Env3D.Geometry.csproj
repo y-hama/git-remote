@@ -1,7 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><RootNamespace>Env3D.Geometry</RootNamespace></PropertyGroup>
-  <ItemGroup>
-    <ProjectReference Include="../Env3D.Core/Env3D.Core.csproj" />
-    <ProjectReference Include="../Env3D.Compute/Env3D.Compute.csproj" />
-  </ItemGroup>
-</Project>

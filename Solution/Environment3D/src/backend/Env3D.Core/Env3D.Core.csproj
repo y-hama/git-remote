@@ -1,9 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><RootNamespace>Env3D.Core</RootNamespace></PropertyGroup>
-  <ItemGroup>
-  </ItemGroup>
-  <ItemGroup>
-    <!-- 物性値のプリセット (設計 03 §2)。リポジトリの assets/materials.json を組み込む -->
-    <EmbeddedResource Include="../../../assets/materials.json" LogicalName="materials.json" />
-  </ItemGroup>
-</Project>
