@@ -35,6 +35,13 @@ internal static class PhysicsVerification
         Row("GPR C-4 梁の振動数 ÷ 理論", () => $"{Scenarios.BeamFrequency(Gpr, cells / 2):F4}");
         Row("MPM C-1 縦波の速さ ÷ 理論", () => $"{Scenarios.WaveSpeed(Mpm, false, 2 * cells):F4}");
         Row("MPM C-1 横波の速さ ÷ 理論", () => $"{Scenarios.WaveSpeed(Mpm, true, 2 * cells):F4}");
+        Row("GPR C-5 接触時間 ÷ 理論、C-6 反発係数、C-8 質量・運動量・全エネルギーの変化", () =>
+        {
+            var r = Scenarios.Collision(Gpr, cells);
+            var momentum = (r.After[0].Momentum.Z + r.After[1].Momentum.Z - r.Before[0].Momentum.Z - r.Before[1].Momentum.Z) / Math.Abs(r.Before[0].Momentum.Z);
+            var energy = (r.After[0].Energy + r.After[1].Energy) / (r.Before[0].Energy + r.Before[1].Energy) - 1;
+            return $"{r.ContactTime / Scenarios.CollisionTheoryTime:F4}、{r.Restitution:F4}、{r.After[0].Mass / r.Before[0].Mass - 1:E1}・{momentum:E1}・{energy:E1}";
+        });
         Row("MPM C-4 梁の振動数 ÷ 理論", () => $"{Scenarios.BeamFrequency(Mpm, cells / 2):F4}");
         Row("MPM C-5 接触時間 ÷ 理論、C-6 反発係数", () =>
         {

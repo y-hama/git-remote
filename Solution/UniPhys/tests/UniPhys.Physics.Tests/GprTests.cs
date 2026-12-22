@@ -35,15 +35,15 @@ public sealed class GprTests : IDisposable
 
     /// <summary>粗い格子での確認。合格基準（厚さ8格子以上）の測定は UniPhys.Bench で行う。</summary>
     [Fact]
-    public void Free_beam_vibrates_near_the_theoretical_frequency() => Assert.InRange(Scenarios.BeamFrequency(Single, 4), 0.9, 1.05);
+    public void Free_beam_vibrates_near_the_theoretical_frequency() => Assert.InRange(Scenarios.BeamFrequency(Single, 3), 0.93, 1.05);
 
-    /// <summary>粗い格子での確認。形のずれは半径4格子で 8.7%、8格子で 1.8%、16格子で 0.2%。合格基準（半径32格子で 1%）の測定は UniPhys.Bench で行う。</summary>
+    /// <summary>粗い格子での確認。形のずれは半径3格子で 2.8%、8格子で 0.6%。合格基準（半径32格子で 1%）の測定は UniPhys.Bench で行う。</summary>
     [Fact]
     public void Ball_flying_through_vacuum_keeps_its_volume_and_shape()
     {
-        var (volume, ratio) = Scenarios.FreeFlight(Single, 4);
+        var (volume, ratio) = Scenarios.FreeFlight(Single, 3);
         Assert.InRange(volume, -0.005, 0.005);
-        Assert.InRange(ratio, -0.1, 0.1);
+        Assert.InRange(ratio, -0.05, 0.05);
     }
 
     [Fact]
@@ -59,5 +59,18 @@ public sealed class GprTests : IDisposable
         Assert.InRange((after.Momentum - before.Momentum).Length / before.Momentum.Length, 0, 5e-5);
         Assert.InRange(after.Energy / before.Energy - 1, -5e-3, 5e-3);
         Assert.True(after.ElasticEnergy > 0.1 * before.KineticEnergy);
+    }
+
+    /// <summary>板の衝突で接触を確認する。ゴム球の衝突（C-5〜C-8）は時間がかかるため、UniPhys.Bench で測る。</summary>
+    [Fact]
+    public void Rubber_slabs_bounce_and_conserve_energy()
+    {
+        var r = Scenarios.SlabCollision(Single, 16);
+        Assert.InRange(r.ContactTime, 0.95, 1.05);
+        Assert.InRange(r.Restitution, 0.9, 1);
+        var scale = Math.Abs(r.Before[0].Momentum.Z);
+        Assert.InRange((r.After[0].Momentum.Z + r.After[1].Momentum.Z - r.Before[0].Momentum.Z - r.Before[1].Momentum.Z) / scale, -5e-5, 5e-5);
+        Assert.InRange((r.After[0].Energy + r.After[1].Energy) / (r.Before[0].Energy + r.Before[1].Energy) - 1, -5e-3, 5e-3);
+        Assert.True(r.After[0].Momentum.Z < 0 && r.After[1].Momentum.Z > 0);
     }
 }
