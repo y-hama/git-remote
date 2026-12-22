@@ -135,7 +135,13 @@ public static class FluidScenarios
         _ => new(width, width, length, size, EdgeZ: edge),
     };
 
-    private static void RunUntil(IContinuumSolver solver, double time) => solver.Step((int)Math.Round((time - solver.Time) / solver.TimeStep));
+    private static void RunUntil(IContinuumSolver solver, double time)
+    {
+        // 時間刻みが途中で変わるソルバもあるため、少しずつ進める。
+        while (time - solver.Time > solver.TimeStep / 2)
+            solver.Step(Math.Clamp((int)((time - solver.Time) / solver.TimeStep), 1, 100));
+    }
+
     private static Vector3D Unit(int axis) => new(axis == 0 ? 1 : 0, axis == 1 ? 1 : 0, axis == 2 ? 1 : 0);
     private static double Component(Vector3D v, int axis) => axis == 0 ? v.X : axis == 1 ? v.Y : v.Z;
 }
