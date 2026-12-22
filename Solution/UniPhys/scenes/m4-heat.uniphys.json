@@ -148,7 +148,8 @@
             "capacity": 385,
             "emissivity": 0.05,
             "surroundings": 293.15,
-            "transfer": 5
+            "transfer": 5,
+            "linearExpansion": 1.7e-05
           }
         }
       ]
@@ -214,7 +215,8 @@
             "capacity": 450,
             "emissivity": 0.3,
             "surroundings": 293.15,
-            "transfer": 5
+            "transfer": 5,
+            "linearExpansion": 1.2e-05
           }
         }
       ]
@@ -280,7 +282,8 @@
             "capacity": 800,
             "emissivity": 0.9,
             "surroundings": 293.15,
-            "transfer": 5
+            "transfer": 5,
+            "linearExpansion": 9e-06
           }
         }
       ]

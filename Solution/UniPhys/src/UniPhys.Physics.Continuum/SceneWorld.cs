@@ -158,8 +158,8 @@ public sealed class SceneWorld : IWorld
             heat = new(accelerator, [.. heated.Select(k =>
             {
                 var (node, trait) = (rigid[k].Node, rigid[k].Node.Trait(TraitKeys.Heat)!);
-                return new HeatedBody(k, BodyShape.Of(node, Pose.Identity, meshes)!, scene.WorldPose(node.Id), new(rigid[k].Body.Material.Density, trait.Real("conductivity"), trait.Real("capacity"), trait.Real("emissivity")) { Latent = trait.Real("latent"), Melting = trait.Real("melting") },
-                    trait.Real("temperature"), new(trait.Real("surroundings"), trait.Real("transfer")));
+                return new HeatedBody(k, BodyShape.Of(node, Pose.Identity, meshes)!, scene.WorldPose(node.Id), new(rigid[k].Body.Material.Density, trait.Real("conductivity"), trait.Real("capacity"), trait.Real("emissivity")) { Latent = trait.Real("latent"), Melting = trait.Real("melting"), Expansion = trait.Real("linearExpansion") },
+                    trait.Real("temperature"), new(trait.Real("surroundings"), trait.Real("transfer")), rigid[k].Body.Material);
             })], solids!, detail.HeatCells, water);
         sections = new(scene);
         var magnetic = rigid.Index().Where(r => SceneMagnets.Is(r.Item.Node)).ToArray();
@@ -231,7 +231,7 @@ public sealed class SceneWorld : IWorld
         {
             var (velocity, angular) = solids!.Speed(i);
             var h = Array.IndexOf(heated, i);
-            bodies[rigid[i].Node.Id] = new(velocity, angular, parts[i].Mass, parts[i].KineticEnergy, 0) { Temperature = h >= 0 ? heat!.States[h] : null, Melted = h >= 0 ? heat!.Melted[h] : null, Circuit = circuits.TryGetValue(i, out var c) ? c : null };
+            bodies[rigid[i].Node.Id] = new(velocity, angular, parts[i].Mass, parts[i].KineticEnergy, 0) { Temperature = h >= 0 ? heat!.States[h] : null, Melted = h >= 0 ? heat!.Melted[h] : null, Strain = h >= 0 ? heat!.Strains[h] : null, Circuit = circuits.TryGetValue(i, out var c) ? c : null };
         }
         foreach (var (id, from, members) in movers)
         {
@@ -323,8 +323,14 @@ public sealed class SceneWorld : IWorld
         }
         if (heat is not null)
         {
-            yield return new(new($"熱（{heated.Length}個）", $"Heat ({heated.Length})"), new("熱がすぐに流れ始める極限（フーリエの法則）。温度による膨張は扱わない", "Limit of heat that starts to flow at once (Fourier's law); no expansion"),
+            yield return new(new($"熱（{heated.Length}個）", $"Heat ({heated.Length})"), new("熱がすぐに流れ始める極限（フーリエの法則）。温度で変わる大きさは、動きや触れ方に影響させない", "Limit of heat that starts to flow at once (Fourier's law); thermal growth does not affect motion or contact"),
                 new("固体の中で熱の流れが整う時間（約 10 ピコ秒）÷ 格子1つに熱が広がる時間", "Time for heat flow to settle in a solid (about 10 ps) ÷ time for heat to cross a cell"), 1e-11 / heat.FastestSpread, 0.01);
+            if (heat.Slowness is > 0 and var slow)
+                yield return new(new("熱による変形と応力", "Thermal deformation and stress"), new("力がいつもつり合う極限（弾性波がすぐに横切る）。小さい変形。どこも留められず、他の物からの力は含まない。画面の形には出さない", "Forces always balance (elastic waves cross at once); small strain; unconstrained and without contact forces; not drawn"),
+                    new("弾性波が物体を横切る時間 ÷ 熱が格子1つに広がる時間", "Time for elastic waves to cross a body ÷ time for heat to cross a cell"), slow, 0.1)
+                {
+                    Advice = new("熱が速く広がりすぎて、力がつり合う前に温度が変わります。熱による応力は実際と異なります", "Heat spreads too fast for forces to balance; the thermal stress differs from reality"),
+                };
             if (heat.Melted.Index().MaxBy(m => m.Item ?? -1) is { Item: { } part } most)
             {
                 var name = rigid[heated[most.Index]].Node.Name;
