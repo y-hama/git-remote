@@ -43,8 +43,8 @@ public sealed class SceneWorldTests : IDisposable
     [InlineData(true)]
     public void Rubber_balls_fly_collide_and_separate(bool mpm)
     {
-        var a = Add("sphere", new(-0.5, 0, 0), "elastic", new(3, 0, 0));
-        var b = Add("sphere", new(0.5, 0, 0), "elastic", new(-3, 0, 0));
+        var a = Add("sphere", new(-0.5, 0, 0), "elastic", new(5, 0, 0));
+        var b = Add("sphere", new(0.5, 0, 0), "elastic", new(-5, 0, 0));
         using var world = mpm ? new(scene, Accelerator, _ => null, Coarse, (a, bodies, spins, h, outlines) => new MpmField(a, bodies, spins, h, outlines)) : World();
         Assert.Equal((0, 0), (world.Look().Total.Cells, world.Look().Total.Particles));
         var middle = 0.0;
@@ -57,8 +57,8 @@ public sealed class SceneWorldTests : IDisposable
         var end = world.Look();
         Assert.Null(world.Halt);
         Assert.True(middle > 0.3 * (end.Total.KineticEnergy + end.Total.ElasticEnergy), "衝突の途中で、運動エネルギーが弾性エネルギーに変わる");
-        Assert.InRange(end.Bodies[a].Velocity.X, -3, -2);
-        Assert.InRange(end.Bodies[b].Velocity.X, 2, 3);
+        Assert.InRange(end.Bodies[a].Velocity.X, -5, -3.3);
+        Assert.InRange(end.Bodies[b].Velocity.X, 3.3, 5);
         Near(Vector3D.Zero, end.Poses[a].Position + end.Poses[b].Position, 1e-3);
         Assert.InRange(end.Total.MassError, -5e-5, 5e-5);
         Assert.InRange(end.Total.MomentumError, 0, 5e-5);
