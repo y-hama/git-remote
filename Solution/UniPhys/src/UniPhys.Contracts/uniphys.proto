@@ -119,6 +119,7 @@ message SceneData {
   string path = 7;
   bool ambient_light = 8;
   bool show_heat = 11;
+  HeatRange heat_range = 12;   // 無ければ自動
   Method method = 9;
   Vec3 gravity = 10;   // 一様な重力加速度 [m/s²]
 }
@@ -183,6 +184,7 @@ message ViewRequest {   // 指定した項目だけを変える
   optional double occupancy_limit = 9;
   optional bool ambient_light = 10;
   optional bool show_heat = 11;   // 温度を表す色で描く
+  HeatRange heat_range = 12;      // low = high なら自動に戻す
 }
 message CameraInput {
   enum Kind { ORBIT = 0; PAN = 1; ZOOM = 2; WALK = 3; }   // WALK は dx が右、dy の負が前
@@ -261,6 +263,8 @@ message PhysicsData {
   HeatScale heat_scale = 45;   // 温度を表す色で描いている時だけ
   Text advice = 40;   // 使っている近似が合わない時に勧めること
 }
+// 温度の色の範囲 [K]
+message HeatRange { double low = 1; double high = 2; }
 // 温度を表す色の目盛り。colors は low から high まで等間隔
 message HeatScale { double low = 1; double high = 2; repeated string colors = 3; }
 // 使っている近似。value が bound より小さければ、省いた効果は無視できる。値で判断しないものは無し

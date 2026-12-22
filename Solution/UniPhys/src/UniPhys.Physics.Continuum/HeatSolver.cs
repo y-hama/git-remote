@@ -132,11 +132,16 @@ public sealed class HeatSolver<T, TReal> : IDisposable
     /// <summary>物体の、格子の角から測った位置にある格子の番号。物が無ければ −1。</summary>
     public int Find(int body, Vector3D p) => shapes[body].Find(p) is >= 0 and var id ? starts[body] + id : -1;
     public int Start(int body) => starts[body];
+    /// <summary>格子の中の物の真ん中から表面までの、熱の通りにくさ [m²·K/W] と、1 K 温めるのに要る熱 [J/K]。</summary>
+    public (double Depth, double Capacity) Skin(int cell) => (made[cell].Depth, made[cell].Capacity);
 
     /// <summary>触れている格子の組と、その面積を置き換える。触れた所の表面は、外へ熱を出さなくなる。</summary>
-    public void Touch(IReadOnlyList<(int A, int B, double Area)> pairs)
+    /// <param name="wet">水に覆われた表面を持つ格子と、その面積。空気へは熱を出さない。水とのやり取りは Add で加える。</param>
+    public void Touch(IReadOnlyList<(int A, int B, double Area)> pairs, IEnumerable<(int Cell, double Area)>? wet = null)
     {
         var bare = Array.ConvertAll(made, c => c.Surface);
+        foreach (var (cell, area) in wet ?? [])
+            bare[cell] -= area;
         var both = new List<(int From, int To, double Path)>();
         foreach (var (a, b, area) in pairs)
         {

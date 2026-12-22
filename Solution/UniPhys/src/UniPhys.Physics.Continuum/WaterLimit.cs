@@ -16,6 +16,8 @@ internal static class WaterLimit
     public const double TensionBound = 0.01;
     /// <summary>格子の幅 ÷ 物体の半径。この値で、粘い流体から受ける抵抗が約 8% 小さくなる。</summary>
     public const double CellBound = 0.2;
+    /// <summary>膨張率 × 温度の幅。ブシネスク近似の誤差は、この値と同じくらいになる。</summary>
+    public const double SwellingBound = 0.05;
 
     public static double OfSpeed(double speed) => speed / sound;
 

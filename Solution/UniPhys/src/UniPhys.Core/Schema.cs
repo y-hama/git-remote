@@ -6,7 +6,7 @@ public enum SceneScale { Micro, Normal, Macro }
 
 public readonly record struct LocalizedText(string Ja, string En);
 
-public enum Dimension { None, Length, Velocity, AngularVelocity, Density, Stress, Angle, Mass, Energy, Viscosity, Temperature, Pressure, Conductivity, HeatCapacity, HeatTransfer }
+public enum Dimension { None, Length, Velocity, AngularVelocity, Density, Stress, Angle, Mass, Energy, Viscosity, Temperature, Pressure, Conductivity, HeatCapacity, HeatTransfer, Expansion }
 
 /// <summary>画面に出す単位。表示値 = SI 値 / SiPerUnit。</summary>
 public readonly record struct DisplayUnit(string Symbol, double SiPerUnit);
@@ -39,6 +39,7 @@ public static class Units
         (Dimension.Conductivity, _) => new("W/(m·K)", 1),
         (Dimension.HeatCapacity, _) => new("J/(kg·K)", 1),
         (Dimension.HeatTransfer, _) => new("W/(m²·K)", 1),
+        (Dimension.Expansion, _) => new("1/K", 1),
         (Dimension.Pressure, SceneScale.Micro) => new("MPa", 1e6),
         (Dimension.Pressure, _) => new("Pa", 1),
         (Dimension.Energy, _) => new("J", 1),
@@ -194,6 +195,10 @@ public static class SchemaCatalog
             {
                 Dimension = Dimension.Viscosity, Min = 0, RequiresReset = true, VisibleWhen = ("model", ["fluid"]), Default = _ => new PropertyValue.Real(0.001),
             },
+            new("expansion", PropertyType.Real, new("温まった時の膨張率", "Thermal expansion"), new("1 K 温まった時に体積が増える割合。「熱」の特性を付けると、温かい所が浮いて対流が起きる。水は 20 ℃ で約 0.0002、60 ℃ で約 0.0005", "Growth in volume per kelvin. With the Heat trait, warm fluid rises and convects. About 0.0002 for water at 20 °C and 0.0005 at 60 °C"))
+            {
+                Dimension = Dimension.Expansion, Min = 0, RequiresReset = true, VisibleWhen = ("model", ["fluid"]), Default = _ => new PropertyValue.Real(2.07e-4),
+            },
             new("friction", PropertyType.Real, new("摩擦係数", "Friction coefficient"), new("触れた相手との幾何平均を使う。静止と動の区別はしない。鋼どうしは約 0.6、氷の上は約 0.05", "Combined with the other body by the geometric mean; static and kinetic are equal. About 0.6 for steel on steel, 0.05 on ice"))
             {
                 Min = 0, RequiresReset = true, VisibleWhen = ("model", ["auto", "elastic", "rigid", "fixed"]), Default = _ => new PropertyValue.Real(0.3),
@@ -218,11 +223,11 @@ public static class SchemaCatalog
             {
                 Dimension = Dimension.Temperature, Min = 0, RequiresReset = true, Default = _ => new PropertyValue.Real(293.15),
             },
-            new("conductivity", PropertyType.Real, new("熱伝導率", "Thermal conductivity"), new("熱の伝わりやすさ。銅は約 400、鉄は約 80、ガラスは約 1、木は約 0.15", "About 400 for copper, 80 for iron, 1 for glass and 0.15 for wood"))
+            new("conductivity", PropertyType.Real, new("熱伝導率", "Thermal conductivity"), new("熱の伝わりやすさ。銅は約 400、鉄は約 80、ガラスは約 1、水は約 0.6、木は約 0.15", "About 400 for copper, 80 for iron, 1 for glass, 0.6 for water and 0.15 for wood"))
             {
                 Dimension = Dimension.Conductivity, Min = 0, ExclusiveMin = true, RequiresReset = true, Default = _ => new PropertyValue.Real(80),
             },
-            new("capacity", PropertyType.Real, new("比熱", "Specific heat"), new("1 kg を 1 K 温めるのに要る熱。銅は約 385、鉄は約 450、ガラスは約 800、木は約 1700", "Heat needed to warm 1 kg by 1 K: about 385 for copper, 450 for iron, 800 for glass and 1700 for wood"))
+            new("capacity", PropertyType.Real, new("比熱", "Specific heat"), new("1 kg を 1 K 温めるのに要る熱。銅は約 385、鉄は約 450、ガラスは約 800、木は約 1700、水は約 4180", "Heat needed to warm 1 kg by 1 K: about 385 for copper, 450 for iron, 800 for glass, 1700 for wood and 4180 for water"))
             {
                 Dimension = Dimension.HeatCapacity, Min = 0, ExclusiveMin = true, RequiresReset = true, Default = _ => new PropertyValue.Real(450),
             },

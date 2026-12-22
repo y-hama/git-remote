@@ -25,14 +25,17 @@ public sealed class HeatField : IDisposable
     private readonly RigidSolver solids;
     private readonly Dictionary<int, int> places;
     private readonly Dictionary<(int, int), (Pose Pose, List<(int, int, double)> Touching)> pairs = [];
+    private readonly WaterField? water;
+    /// <summary>水に覆われた表面の、格子の番号、水の格子の番号、面積、間の熱の通りにくさ [m²·K/W]。</summary>
+    private List<(int Cell, int Wet, double Area, double Depth)> wet = [];
     private double waiting;
     /// <summary>物体ごとに、格子の値を求めるのに使う2つの格子の番号（すべての物体を通した番号）を引く表。</summary>
     private readonly (int Near, int Far)[][] sources;
 
     /// <param name="maxCells">すべての物体の、格子の数の目安。</param>
-    public HeatField(Accelerator accelerator, IReadOnlyList<HeatedBody> bodies, RigidSolver solids, long maxCells)
+    public HeatField(Accelerator accelerator, IReadOnlyList<HeatedBody> bodies, RigidSolver solids, long maxCells, WaterField? water = null)
     {
-        (this.bodies, this.solids) = ([.. bodies], solids);
+        (this.bodies, this.solids, this.water) = ([.. bodies], solids, water?.Heat is null ? null : water);
         places = bodies.Index().ToDictionary(b => b.Item.Index, b => b.Index);
         grids = [.. bodies.Select(b => Divide(b.Shape, (double)maxCells / bodies.Count))];
         solver = new(accelerator, [.. bodies.Select((b, i) => new HeatBody(grids[i], p => b.Shape.Contains(b.Shape.Min + p) ? b.Material : null, _ => b.Temperature, b.Outside))]);
@@ -53,6 +56,8 @@ public sealed class HeatField : IDisposable
     /// <summary>物体ごとの、平均と最高の温度 [K]。</summary>
     public (double Mean, double Highest)[] States { get; private set; } = [];
     public double MeanTemperature => solver.MeanTemperature();
+    /// <summary>すべての物体を 1 K 温めるのに要る熱 [J/K]。</summary>
+    public double Capacity => solver.Capacity;
     /// <summary>時刻0から増えた、物体が持つ熱 [J]。</summary>
     public double Gained => solver.Heat();
     public long Cells => solver.CellCount;
@@ -65,6 +70,7 @@ public sealed class HeatField : IDisposable
     public void Run(double time)
     {
         waiting += time;
+        // 水の動きの変化は速いので、熱が進む間隔ごとに調べ直す。
         if (waiting < interval * (1 - 1e-9))
             return;
         Meet();
@@ -75,6 +81,7 @@ public sealed class HeatField : IDisposable
             Give(a, point, ka + kb > 0 ? heat * (kb == 0 ? 0.5 : ka / (ka + kb)) : 0);
             Give(b, point, ka + kb > 0 ? heat * (ka == 0 ? 0.5 : kb / (ka + kb)) : 0);
         }
+        Bathe(waiting);
         solver.Step(waiting);
         waiting = 0;
         Read();
@@ -164,8 +171,60 @@ public sealed class HeatField : IDisposable
                 changed |= touching.Count > 0 || last.Touching is { Count: > 0 };
                 pairs[(a, b)] = (relative, touching);
             }
+        if (water is not null)
+        {
+            var found = Soak();
+            changed |= !found.SequenceEqual(wet);
+            wet = found;
+        }
         if (changed)
-            solver.Touch([.. pairs.Values.SelectMany(p => p.Touching)]);
+            solver.Touch([.. pairs.Values.SelectMany(p => p.Touching)], wet.Select(w => (w.Cell, w.Area)));
+    }
+
+    /// <summary>水に覆われた表面を探す。表面から水の格子の半分だけ外へ出た点が、水の中にあればよい。</summary>
+    private List<(int, int, double, double)> Soak()
+    {
+        var found = new List<(int, int, double, double)>();
+        for (var b = 0; b < bodies.Length; b++)
+        {
+            var place = Place(b);
+            foreach (var s in solver.Patches(b))
+            {
+                var (p, normal) = (place.Transform(s.Point + bodies[b].Shape.Min), place.Rotation.Rotate(s.Normal));
+                if (water!.Find(p + normal * (0.5 * water.CellSize)) is not (>= 0 and var cell))
+                    continue;
+                // 水の格子の真ん中までの距離。表面が格子を横切る所では、残った水の真ん中が表面から離れる。
+                var away = Math.Max(0.25 * water.CellSize, Vector3D.Dot(water.Center(cell) - p, normal));
+                var own = solver.Start(b) + s.Cell;
+                found.Add((own, cell, s.Area, solver.Skin(own).Depth + away / water.Heat!.Conductivity));
+            }
+        }
+        return found;
+    }
+
+    /// <summary>水に覆われた表面を通る熱を、固体と水に、等しく逆向きに加える。</summary>
+    private void Bathe(double time)
+    {
+        if (wet.Count == 0)
+            return;
+        var (hot, liquid) = (solver.Temperatures(), water!.Warmth);
+        var (ours, theirs) = (new Dictionary<int, double>(), new Dictionary<int, double>());
+        foreach (var (cell, other, area, depth) in wet)
+        {
+            ours[cell] = ours.GetValueOrDefault(cell) + area / depth;
+            theirs[other] = theirs.GetValueOrDefault(other) + area / depth;
+        }
+        foreach (var (cell, other, area, depth) in wet)
+        {
+            var (mass, temperature) = liquid[other];
+            if (!(mass > 0))
+                continue;
+            // 熱容量の小さい格子で、1回に渡す熱が行き過ぎないようにする。
+            var most = Math.Min(solver.Skin(cell).Capacity / ours[cell], mass * water.Heat!.Capacity / theirs[other]) / 2;
+            var heat = (hot[cell] - temperature) * area / depth * Math.Min(time, most);
+            solver.Add(cell, -heat);
+            water.Warm(other, heat);
+        }
     }
 
     private double Size(int b) => Math.Min(grids[b].Cell.X, Math.Min(grids[b].Cell.Y, grids[b].Cell.Z));

@@ -10,6 +10,18 @@
         @if (App.Scene?.Scale == Scale.Normal)
         {
         <label class="check" title="@L["ShowHeatHint"]"><input type="checkbox" data-testid="show-heat" checked="@(App.Scene?.ShowHeat)" @onchange="e => App.SetView(new() { ShowHeat = (bool)e.Value! })" />@L["ShowHeat"]</label>
+            @if (App.Scene?.ShowHeat == true)
+            {
+                var range = App.Scene.HeatRange;
+                <label class="check" title="@L["HeatRangeAutoHint"]"><input type="checkbox" data-testid="heat-auto" checked="@(range is null)" @onchange="e => App.SetView(new() { HeatRange = (bool)e.Value! ? new() : Seen })" />@L["HeatRangeAuto"]</label>
+                @if (range is not null)
+                {
+                    <div class="gravity">
+                        <ValueEditor Id="heat-high" Label="@L["HeatRangeHigh"]" Unit="kelvin" Real="range.High" OnReal="(v, cancel) => SetRange(range.Low, v)" />
+                        <ValueEditor Id="heat-low" Label="@L["HeatRangeLow"]" Unit="kelvin" Real="range.Low" OnReal="(v, cancel) => SetRange(v, range.High)" />
+                    </div>
+                }
+            }
         }
         <dl><div><dt>@L["Scale"]</dt><dd data-testid="scale-name">@L[App.Scene?.Scale switch { Scale.Micro => "ScaleMicro", Scale.Macro => "ScaleMacro", _ => "ScaleNormal" }]</dd></div></dl>
 
@@ -72,6 +84,15 @@
 
 @code {
     private static readonly (string Key, double Down)[] Presets = [("GravityNone", 0), ("GravityEarth", 9.80665), ("GravityMoon", 1.62), ("GravityMars", 3.71)];
+    private static readonly UnitData kelvin = new() { Symbol = "K", SiPerUnit = 1 };
+    /// <summary>手で決め始める時の範囲。今の目盛りと同じにし、まだ無ければ 0〜100 ℃ とする。</summary>
+    private HeatRange Seen => App.Status?.Physics?.HeatScale is { } scale && scale.High > scale.Low ? new() { Low = scale.Low, High = scale.High } : new() { Low = 273.15, High = 373.15 };
+    private async Task<Result?> SetRange(double low, double high)
+    {
+        // 端が同じ値は「自動」を表すので、誤りとして扱われるように、逆の順にする。
+        var result = await App.SetView(new() { HeatRange = new() { Low = low, High = high == low ? low - 1 : high } });
+        return result?.Status == Contracts.Status.Applied ? null : result;
+    }
     private static readonly UnitData gravityUnit = new() { Symbol = "m/s²", SiPerUnit = 1 };
     private bool Running => App.Status?.State == RunStateData.RunRunning;
     private string Preset => App.Scene?.Gravity is { } g && (g.X != 0 || g.Y != 0 || Presets.All(p => p.Down != -g.Z)) ? "GravityCustom" : Presets.First(p => p.Down == -(App.Scene?.Gravity?.Z ?? 0)).Key;

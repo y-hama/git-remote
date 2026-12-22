@@ -18,6 +18,13 @@ public sealed class WaterTests : IDisposable
     private WaterSolver<float, Fp32> Together(FluidGrid grid, FluidMaterial material, Func<Vector3D, double> fill, Func<Vector3D, Vector3D> velocity, Vector3D acceleration, IWaterBodies bodies) =>
         new(devices.AcceleratorFor(DeviceRole.Physics), grid, material, fill, velocity, acceleration, bodies);
 
+    private WaterSolver<float, Fp32> Warm(FluidGrid grid, FluidMaterial material, Vector3D acceleration, WaterHeat heat) =>
+        new(devices.AcceleratorFor(DeviceRole.Physics), grid, material, _ => 1, _ => Vector3D.Zero, acceleration, heat: heat);
+
+    /// <summary>下から温めた水は、浮力が粘性と熱の広がりに勝つ所で対流を始める（基準 J-7）。</summary>
+    [Fact]
+    public void Convection_starts_at_the_critical_rayleigh_number() => Assert.InRange(WaterScenarios.ConvectionOnset(Warm, 12) / 1707.76, 0.97, 1.03);
+
     [Fact]
     public void Vortices_decay_at_the_rate_of_viscosity() => Assert.InRange(FluidScenarios.TaylorGreen(WaterScenarios.Filled(Single), 8), 0.97, 1.03);
 
