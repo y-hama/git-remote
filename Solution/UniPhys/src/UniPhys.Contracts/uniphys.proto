@@ -39,6 +39,9 @@ message Empty {}
 message Text { string ja = 1; string en = 2; }
 message Vec3 { double x = 1; double y = 2; double z = 3; }
 
+// 弾性体の解き方。MPM は、ニュートン力学による検証用
+enum Method { METHOD_GPR = 0; METHOD_MPM = 1; }
+
 enum Scale { SCALE_NORMAL = 0; SCALE_MICRO = 1; SCALE_MACRO = 2; }
 
 enum Status {
@@ -105,6 +108,7 @@ message SceneData {
   bool show_axes = 6;
   string path = 7;
   bool ambient_light = 8;
+  Method method = 9;
 }
 
 message NewSceneRequest { Scale scale = 1; }
@@ -131,6 +135,7 @@ message EditItem {
     TraitEdit add_trait = 9;
     TraitEdit remove_trait = 10;
     PropertyEdit set_property = 11;
+    Method set_method = 12;
   }
 }
 message AddNode { string id = 1; string name = 2; string parent = 3; bool is_group = 4; repeated string traits = 5; }
@@ -229,7 +234,11 @@ message PhysicsData {
   double angular_momentum_error = 6;
   double energy_error = 7;
   int64 cells = 8;   // 物体を解いている格子の数。変形していない離れた物体は、格子を使わずに動かす
+  int64 particles = 9;   // 弾性体を表す粒子の数（MPM）
+  repeated ApproximationData approximations = 10;
 }
+// 使っている近似。value が bound より小さければ、省いた効果は無視できる。値で判断しないものは無し
+message ApproximationData { Text target = 1; Text limit = 2; Text basis = 3; optional double value = 4; optional double bound = 5; }
 
 message DeviceList { repeated DeviceData devices = 1; repeated string roles = 2; }  // roles は物理・描画・解析の順のデバイス ID
 message DeviceData { string id = 1; string name = 2; string kind = 3; int64 memory_bytes = 4; string failure = 5; }

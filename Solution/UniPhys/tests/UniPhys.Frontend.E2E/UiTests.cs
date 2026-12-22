@@ -373,6 +373,34 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
     }
 
     [Fact]
+    public async Task Solver_is_switched_and_charts_follow_the_run()
+    {
+        var page = await app.Open();
+        await Add(page, "Sphere");
+        await page.GetByTestId("StatApproximation").ClickAsync();
+        await page.GetByTestId("method").SelectOptionAsync("Mpm");
+        await Expect(page.GetByTestId("method")).ToHaveValueAsync("Mpm");
+        Assert.Equal(Method.Mpm, (await app.Scenes.GetSceneAsync(new())).Method);
+
+        await page.GetByTestId("quick-play").ClickAsync();
+        await Expect(page.GetByTestId("approximations")).ToContainTextAsync("MPM");
+        await Expect(page.GetByTestId("method")).ToBeDisabledAsync();
+        await page.GetByTestId("StatEnergy").ClickAsync();
+        var line = page.GetByTestId("chart-energy").Locator("polyline").First;
+        var before = await line.GetAttributeAsync("points");
+        await Expect(line).Not.ToHaveAttributeAsync("points", before!);
+
+        // 一時停止中に変えると、時刻0に戻す確認が出る。
+        await page.GetByTestId("quick-pause").ClickAsync();
+        await page.GetByTestId("StatApproximation").ClickAsync();
+        await page.GetByTestId("method").SelectOptionAsync("Gpr");
+        await page.GetByTestId("confirm-accept").ClickAsync();
+        await Expect(page.GetByTestId("run-state")).ToContainTextAsync("停止（時刻0）");
+        await Expect(page.GetByTestId("method")).ToHaveValueAsync("Gpr");
+        await page.CloseAsync();
+    }
+
+    [Fact]
     public async Task Paused_edit_asks_before_returning_to_time_zero()
     {
         var page = await app.Open();

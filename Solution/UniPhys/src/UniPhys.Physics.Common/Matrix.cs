@@ -1,9 +1,9 @@
 using UniPhys.Core;
 
-namespace UniPhys.Physics.Continuum;
+namespace UniPhys.Physics;
 
 /// <summary>対称な 3×3 の行列。</summary>
-internal readonly record struct Matrix(double XX, double YY, double ZZ, double XY, double YZ, double ZX)
+public readonly record struct Matrix(double XX, double YY, double ZZ, double XY, double YZ, double ZX)
 {
     public static Matrix operator +(Matrix a, Matrix b) => new(a.XX + b.XX, a.YY + b.YY, a.ZZ + b.ZZ, a.XY + b.XY, a.YZ + b.YZ, a.ZX + b.ZX);
 

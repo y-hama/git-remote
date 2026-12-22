@@ -20,6 +20,7 @@ public abstract record SceneEdit
     public sealed record AddTrait(Guid Id, string Trait) : SceneEdit;
     public sealed record RemoveTrait(Guid Id, string Trait) : SceneEdit;
     public sealed record SetProperty(Guid Id, string Trait, string Property, PropertyValue Value) : SceneEdit;
+    public sealed record SetMethod(ElasticMethod Method) : SceneEdit;
     /// <summary>すべて成功した時だけ適用する、ひとまとまりの編集。</summary>
     public sealed record Batch(ImmutableArray<SceneEdit> Edits) : SceneEdit;
 }
@@ -69,6 +70,8 @@ public static class SceneEditor
                     throw Fail(e.Id, null, "グループにだけ設定できます", "Only groups can be unified");
                 return new(scene.Set(group with { Unified = e.Unified }), group.Unified != e.Unified && IsPhysical(scene, e.Id));
             }
+            case SceneEdit.SetMethod e:
+                return new(scene with { Method = e.Method }, scene.Method != e.Method);
             case SceneEdit.SetPose e:
                 if (!e.Pose.IsValid)
                     throw Fail(e.Id, "pose", "位置または回転の値が正しくありません", "The position or rotation is invalid");

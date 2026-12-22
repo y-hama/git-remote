@@ -45,24 +45,56 @@
             }
             else
             {
-                <div class="info">
-                    <dl>
-                        @switch (tab)
-                        {
-                            case "StatParticles":
-                                @Row("ObjectCount", s.ObjectCount.ToString()) @Row("Cells", s.Physics?.Cells.ToString("N0"))
-                                break;
-                            case "StatEnergy":
-                                @Row("KineticEnergy", Energy(s.Physics?.KineticEnergy)) @Row("ElasticEnergy", Energy(s.Physics?.ElasticEnergy))
-                                @Row("TotalEnergy", Energy(s.Physics?.KineticEnergy + s.Physics?.ElasticEnergy))
-                                break;
-                            default:
-                                @Row("MassError", Percent(s.Physics?.MassError)) @Row("MomentumError", Percent(s.Physics?.MomentumError))
-                                @Row("AngularMomentumError", Percent(s.Physics?.AngularMomentumError)) @Row("EnergyError", Percent(s.Physics?.EnergyError))
-                                break;
-                        }
-                    </dl>
-                    <p class="note">@(s.Physics is null ? L["PhysicsNotStarted"] : L[tab + "Note"])</p>
+                <div class="info physics @(tab == "StatApproximation" ? "wide" : "")">
+                    @switch (tab)
+                    {
+                        case "StatParticles":
+                            <dl>@Row("ObjectCount", s.ObjectCount.ToString()) @Row("Cells", s.Physics?.Cells.ToString("N0")) @Row("ParticleCount", s.Physics?.Particles.ToString("N0"))</dl>
+                            @Note()
+                            break;
+                        case "StatEnergy":
+                            <dl>
+                                @Row("KineticEnergy", Energy(s.Physics?.KineticEnergy), 1) @Row("ElasticEnergy", Energy(s.Physics?.ElasticEnergy), 2)
+                                @Row("TotalEnergy", Energy(s.Physics?.KineticEnergy + s.Physics?.ElasticEnergy), 3)
+                                @Note()
+                            </dl>
+                            <PhysicsChart Id="chart-energy" Title="@L["ChartEnergy"]" Series="EnergySeries" Label="v => Energy(v) ?? Numbers.Text(v)" />
+                            break;
+                        case "StatErrors":
+                            <dl>
+                                @Row("MassError", Percent(s.Physics?.MassError), 1) @Row("MomentumError", Percent(s.Physics?.MomentumError), 2)
+                                @Row("AngularMomentumError", Percent(s.Physics?.AngularMomentumError), 3) @Row("EnergyError", Percent(s.Physics?.EnergyError), 4)
+                                @Note()
+                            </dl>
+                            <PhysicsChart Id="chart-errors" Title="@L["ChartErrors"]" Series="ErrorSeries" LogFloor="1e-8" Label="@(v => $"{(v * 100).ToString("0.######", System.Globalization.CultureInfo.InvariantCulture)} %")" />
+                            break;
+                        default:
+                            <div>
+                                <label class="method" title="@L["MethodHint"]">@L["Method"]
+                                    <select data-testid="method" disabled="@(s.State == RunStateData.RunRunning)" value="@App.Scene?.Method" @onchange="e => App.Edit(new EditItem { SetMethod = Enum.Parse<Method>((string)e.Value!) })">
+                                        <option value="@Method.Gpr">@L["MethodGpr"]</option>
+                                        <option value="@Method.Mpm">@L["MethodMpm"]</option>
+                                    </select></label>
+                                @if (s.Physics is null)
+                                {
+                                    <p class="note">@L["PhysicsNotStarted"]</p>
+                                }
+                                else
+                                {
+                                    <table data-testid="approximations">
+                                        <thead><tr><th>@L["ApproximationTarget"]</th><th>@L["ApproximationLimit"]</th><th>@L["ApproximationBasis"]</th></tr></thead>
+                                        <tbody>
+                                            @foreach (var a in s.Physics.Approximations)
+                                            {
+                                                <tr><td>@L[a.Target]</td><td>@L[a.Limit]</td>
+                                                    <td>@L[a.Basis]@if (a.HasValue) { <text> = @Numbers.Text(a.Value) @(a.Value < a.Bound ? "<" : "⚠ ≥") @Numbers.Text(a.Bound)</text> }</td></tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                }
+                            </div>
+                            break;
+                    }
                 </div>
             }
         }
@@ -71,12 +103,18 @@
 
 @code {
     private static readonly (string Key, string? From)[] Tabs =
-        [("StatParticles", null), ("StatEnergy", null), ("StatTemperature", "M4"), ("StatErrors", null), ("StatApproximation", "M2"), ("StatSimulation", null)];
+        [("StatParticles", null), ("StatEnergy", null), ("StatTemperature", "M4"), ("StatErrors", null), ("StatApproximation", null), ("StatSimulation", null)];
     private string tab = "StatSimulation";
 
     private string? Energy(double? value) => value is { } v && App.Status?.Physics is { } p ? $"{Numbers.Text(v / p.EnergyUnit.SiPerUnit)} {p.EnergyUnit.Symbol}" : null;
     private static string? Percent(double? ratio) => ratio is { } r ? $"{r * 100:+0.0000;-0.0000;0.0000} %" : null;
 
-    /// <summary>まだ値が無い時も、欄は残す。</summary>
-    private RenderFragment Row(string key, string? value) => @<div><dt title="@L[key]">@L[key]</dt><dd data-testid="@($"info-{key}")" title="@value">@(value ?? "—")</dd></div>;
+    private static readonly Func<PhysicsData, double>[] EnergySeries = [p => p.KineticEnergy, p => p.ElasticEnergy, p => p.KineticEnergy + p.ElasticEnergy];
+    private static readonly Func<PhysicsData, double>[] ErrorSeries = [p => p.MassError, p => p.MomentumError, p => p.AngularMomentumError, p => p.EnergyError];
+
+    private RenderFragment Note() => @<p class="note">@(App.Status?.Physics is null ? L["PhysicsNotStarted"] : L[tab + "Note"])</p>;
+
+    /// <summary>まだ値が無い時も、欄は残す。series はグラフの線の番号。</summary>
+    private RenderFragment Row(string key, string? value, int series = 0) =>
+        @<div><dt title="@L[key]">@if (series > 0) { <i class="key series-@series"></i> }@L[key]</dt><dd data-testid="@($"info-{key}")" title="@value">@(value ?? "—")</dd></div>;
 }
