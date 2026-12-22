@@ -12,7 +12,7 @@ public enum ShapeKind { Sphere, Box, Cylinder, Cone, Torus, Mesh }
 public struct ShapeData
 {
     public Float3 R0, R1, R2, T;
-    public Float3 Color;
+    public Float3 Color, Emission;
     public ShapeKind Kind;
     /// <summary>トーラスの小半径（大半径を1とする）。</summary>
     public float Minor;
@@ -185,7 +185,8 @@ public static class Intersection
             return None;
         var end = XMath.Sqrt(h);
         var start = XMath.Max(-end, min);
-        var side = TorusDistance(o + d * start, minor) < 0f ? -1f : 1f;
+        // 外から入る時は必ず外側。外周では境界の球と表面が接し、丸め誤差で内側と誤るため、距離の符号に頼らない。
+        var side = min > -end && TorusDistance(o + d * start, minor) < 0f ? -1f : 1f;
         // 視点が表面のすぐ上にある場合も含め、刻みがこの値を切ったら表面とみなす。
         const float tolerance = 2e-6f;
         var t = start;

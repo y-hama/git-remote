@@ -74,8 +74,8 @@
   <data name="Display" xml:space="preserve"><value>表示設定</value></data>
   <data name="ShowGrid" xml:space="preserve"><value>グリッドの表示</value></data>
   <data name="ShowAxes" xml:space="preserve"><value>軸線の表示</value></data>
-  <data name="PreviewLight" xml:space="preserve"><value>配置確認用の光</value></data>
-  <data name="PreviewLightHint" xml:space="preserve"><value>物理には影響しない仮の光です。消すと、置いた照明だけで描きます</value></data>
+  <data name="AmbientLight" xml:space="preserve"><value>環境光による表示</value></data>
+  <data name="AmbientLightHint" xml:space="preserve"><value>全体を見渡すための光を加えます。無効にすると、光源の光だけで描きます。物理には影響しません</value></data>
   <data name="Scale" xml:space="preserve"><value>スケール</value></data>
   <data name="Cameras" xml:space="preserve"><value>カメラ</value></data>
   <data name="FreeCamera" xml:space="preserve"><value>自由カメラ</value></data>

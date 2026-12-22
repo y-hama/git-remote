@@ -173,7 +173,7 @@ public sealed class ViewApi(Engine engine) : ViewService.ViewServiceBase
             if (r.HasActiveCamera) view = view with { ActiveCamera = Mapping.ParseOptionalId(r.ActiveCamera) };
             if (r.HasShowGrid) view = view with { ShowGrid = r.ShowGrid };
             if (r.HasShowAxes) view = view with { ShowAxes = r.ShowAxes };
-            if (r.HasPreviewLight) view = view with { PreviewLight = r.PreviewLight };
+            if (r.HasAmbientLight) view = view with { AmbientLight = r.AmbientLight };
             e.Session.SetView(view);
             if (r.HasSelection)
                 e.View = e.View with { Selection = Mapping.ParseOptionalId(r.Selection) };

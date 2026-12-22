@@ -13,7 +13,7 @@ public class SceneSerializerTests
             new SceneEdit.AddObject(camera, "カメラ", null, [TraitKeys.Camera]),
             new SceneEdit.SetProperty(camera, TraitKeys.Camera, "target", new PropertyValue.Reference(ball)),
         ])).Scene;
-        return scene with { View = scene.View with { ActiveCamera = camera, ShowGrid = false, PreviewLight = false } };
+        return scene with { View = scene.View with { ActiveCamera = camera, ShowGrid = false, AmbientLight = true } };
     }
 
     [Fact]
@@ -25,11 +25,11 @@ public class SceneSerializerTests
     }
 
     [Fact]
-    public void Files_saved_before_the_preview_light_setting_keep_it_on()
+    public void Files_saved_before_the_ambient_light_setting_have_it_off()
     {
-        var json = SceneSerializer.Serialize(Sample()).Replace("    \"previewLight\": false,\n", "");
-        Assert.DoesNotContain("previewLight", json);
-        Assert.True(SceneSerializer.Deserialize(json).View.PreviewLight);
+        var json = SceneSerializer.Serialize(Sample()).Replace("    \"ambientLight\": true,\n", "");
+        Assert.DoesNotContain("ambientLight", json);
+        Assert.False(SceneSerializer.Deserialize(json).View.AmbientLight);
     }
 
     [Theory]

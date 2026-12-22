@@ -36,7 +36,7 @@ public static class SceneSerializer
                 ["activeCamera"] = scene.View.ActiveCamera?.ToString(),
                 ["showGrid"] = scene.View.ShowGrid,
                 ["showAxes"] = scene.View.ShowAxes,
-                ["previewLight"] = scene.View.PreviewLight,
+                ["ambientLight"] = scene.View.AmbientLight,
                 ["freeCamera"] = new JsonObject
                 {
                     ["target"] = Write(free.Target), ["distance"] = free.Distance,
@@ -75,7 +75,7 @@ public static class SceneSerializer
                 ShowGrid = Get<bool>(view, "showGrid"),
                 ShowAxes = Get<bool>(view, "showAxes"),
                 // 後から加えた項目なので、無いファイルも読む。
-                PreviewLight = view["previewLight"] is null || Get<bool>(view, "previewLight"),
+                AmbientLight = view["ambientLight"] is not null && Get<bool>(view, "ambientLight"),
             });
 
             scene = ReadNodes(scene, root["nodes"], null);

@@ -23,6 +23,9 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
     private readonly Action<Index1D, CameraData, int, ArrayView<ShapeData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<int>> pick =
         accelerator.LoadAutoGroupedStreamKernel<Index1D, CameraData, int, ArrayView<ShapeData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<int>>(PickKernel);
 
+    /// <summary>点光源の強さを決める距離。スケールの代表長さに対する倍率。</summary>
+    private const double LightReach = 5;
+
     private readonly Input<ShapeData> shapeInput = new(accelerator);
     private readonly Input<LightData> lightInput = new(accelerator);
     private readonly Input<BvhNode> nodeInput = new(accelerator);
@@ -108,18 +111,24 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
         var nodes = new List<BvhNode>();
         var triangles = new List<TriangleData>();
         var offsets = new Dictionary<MeshBvh, int>();
+        var sources = new Dictionary<Guid, int>();
         foreach (var node in scene.InTreeOrder().OfType<SceneObject>())
         {
             var pose = scene.WorldPose(node.Id);
             if (node.Trait(TraitKeys.Light) is { } light)
             {
                 var directional = light.Text("kind") == "directional";
+                var range = LightReach * Units.CharacteristicLength(scene.Scale) / camera.Focus;
                 lights.Add(new()
                 {
                     Kind = directional ? LightKind.Directional : LightKind.Point,
                     Vector = Float3.From(directional ? pose.Rotation.Rotate(Vector3D.UnitZ) : (pose.Position - camera.Position) * (1 / camera.Focus)),
                     Color = Float3.From(light.Vector("color") * light.Real("intensity")),
+                    RangeSquared = (float)(range * range),
+                    Owner = -1,
                 });
+                if (!directional)
+                    sources.Add(node.Id, lights.Count - 1);
             }
             if (node.Id == camera.Owner || node.Trait(TraitKeys.Shape) is not { } shape)
                 continue;
@@ -167,16 +176,17 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
             var (r0, r1, r2) = (Row(Vector3D.UnitX, half.X), Row(Vector3D.UnitY, half.Y), Row(Vector3D.UnitZ, half.Z));
             data.T = Float3.From(new(Vector3D.Dot(r0, offset), Vector3D.Dot(r1, offset), Vector3D.Dot(r2, offset)));
             (data.R0, data.R1, data.R2) = (Float3.From(r0 * camera.Focus), Float3.From(r1 * camera.Focus), Float3.From(r2 * camera.Focus));
+            if (sources.TryGetValue(node.Id, out var source))
+            {
+                // 点光源を持つ物体は自分で光り、自分の光を遮らない。
+                data.Emission = lights[source].Color;
+                lights[source] = lights[source] with { Owner = shapes.Count };
+            }
             shapes.Add(data);
             objects.Add(node.Id);
         }
-        if (scene.View.PreviewLight)
-        {
-            if (lights.Count == 0)
-                lights.Add(new() { Kind = LightKind.Directional, Vector = Float3.From((camera.Up * 0.6 - camera.Right * 0.4 - camera.Forward).Normalized()), Color = new(1f, 1f, 1f) });
-            // 影の側も形が分かるようにする。
-            lights.Add(new() { Kind = LightKind.Ambient, Color = new(0.08f, 0.08f, 0.08f) });
-        }
+        if (scene.View.AmbientLight)
+            lights.Add(new() { Kind = LightKind.Ambient });
         return (shapes, objects, lights, nodes, triangles);
     }
 
@@ -191,6 +201,21 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
                 (best, id) = (hit, i);
         }
         return (best, id);
+    }
+
+    /// <summary>start から光源までの間に、光を遮る物体があるか。</summary>
+    private static bool Occluded(Float3 start, Float3 direction, float distance, int owner, ArrayView<ShapeData> shapes, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles)
+    {
+        for (var i = 0; i < shapes.IntLength; i++)
+        {
+            if (i == owner)
+                continue;
+            var shape = shapes[i];
+            shape.T += shape.ToLocal(start);
+            if (Intersection.Intersect(shape, direction, nodes, triangles).T < distance)
+                return true;
+        }
+        return false;
     }
 
     private static Float3 Ray(CameraData camera, int pixel) => camera.Direction(pixel % camera.Width + 0.5f, pixel / camera.Width + 0.5f);
@@ -213,20 +238,30 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
         if (Float3.Dot(n, d) > 0f)
             n *= -1f;
         var p = d * best.T;
+        // 影の光線は、丸め誤差で自分自身に当たらないよう、画素の幅より小さくずらして始める。
+        var start = p + n * (best.T * camera.PixelSize * 0.5f);
         var light = new Float3(0f, 0f, 0f);
         for (var i = 0; i < lights.IntLength; i++)
         {
             var l = lights[i];
             if (l.Kind == LightKind.Ambient)
             {
-                light += l.Color;
+                // 上からの柔らかい光と、視点からの光。どの向きの面も暗くならず、形も分かる。
+                var ambient = 0.4f + 0.2f * n.Z - 0.3f * Float3.Dot(n, d);
+                light += new Float3(ambient, ambient, ambient);
                 continue;
             }
-            var to = l.Kind == LightKind.Directional ? l.Vector : l.Vector - p;
-            light += l.Color * XMath.Max(0f, Float3.Dot(n, to.Normalized()));
+            var to = l.Kind == LightKind.Directional ? l.Vector : l.Vector - start;
+            var distance = l.Kind == LightKind.Directional ? Intersection.Miss : to.Length();
+            to = to.Normalized();
+            var facing = Float3.Dot(n, to);
+            if (facing <= 0f || Occluded(start, to, distance, l.Owner, shapes, nodes, triangles))
+                continue;
+            light += l.Color * (l.Kind == LightKind.Directional ? facing : facing * l.RangeSquared / (distance * distance));
         }
         var c = shapes[id].Color;
-        color[index] = Pack(new(Srgb(c.X * light.X), Srgb(c.Y * light.Y), Srgb(c.Z * light.Z)));
+        var e = shapes[id].Emission;
+        color[index] = Pack(new(Srgb(c.X * light.X + e.X), Srgb(c.Y * light.Y + e.Y), Srgb(c.Z * light.Z + e.Z)));
     }
 
     private static void GuideKernel(Index1D index, CameraData camera, GuideData guide, ArrayView<float> depth, ArrayView<uint> color)
@@ -347,6 +382,10 @@ public struct LightData
     public Float3 Vector;
     public Float3 Color;
     public LightKind Kind;
+    /// <summary>点光源で、Color の明るさになる距離の2乗。</summary>
+    public float RangeSquared;
+    /// <summary>この光源を持つ物体の番号。無ければ −1。</summary>
+    public int Owner;
 }
 
 /// <summary>補助線の設定。長さは注視距離を1とする。</summary>

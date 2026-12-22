@@ -74,8 +74,8 @@
   <data name="Display" xml:space="preserve"><value>Display</value></data>
   <data name="ShowGrid" xml:space="preserve"><value>Show grid</value></data>
   <data name="ShowAxes" xml:space="preserve"><value>Show axes</value></data>
-  <data name="PreviewLight" xml:space="preserve"><value>Preview light</value></data>
-  <data name="PreviewLightHint" xml:space="preserve"><value>Temporary light that does not affect physics. Turn it off to see only the lights you placed</value></data>
+  <data name="AmbientLight" xml:space="preserve"><value>Ambient lighting</value></data>
+  <data name="AmbientLightHint" xml:space="preserve"><value>Adds light so the whole scene is visible. When off, only light sources illuminate the scene. Does not affect physics</value></data>
   <data name="Scale" xml:space="preserve"><value>Scale</value></data>
   <data name="Cameras" xml:space="preserve"><value>Cameras</value></data>
   <data name="FreeCamera" xml:space="preserve"><value>Free camera</value></data>

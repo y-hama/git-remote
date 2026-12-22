@@ -56,9 +56,9 @@ public class RayTracerTests(RayTracerFixture fixture) : IClassFixture<RayTracerF
         return SceneEditor.Apply(Scene.Create(scale), new SceneEdit.Batch([.. edits])).Scene;
     }
 
-    /// <summary>補助線を消した画像。背景は黒で、物体は必ず黒より明るい。</summary>
-    private Image Plain(Scene scene, Camera camera, int width, int height) =>
-        fixture.Tracer.Render(scene with { View = scene.View with { ShowGrid = false, ShowAxes = false } }, camera, width, height);
+    /// <summary>補助線を消した画像。背景は黒で、環境光があれば物体は必ず黒より明るい。</summary>
+    private Image Plain(Scene scene, Camera camera, int width, int height, bool ambient = true) =>
+        fixture.Tracer.Render(scene with { View = scene.View with { ShowGrid = false, ShowAxes = false, AmbientLight = ambient } }, camera, width, height);
 
     private static bool IsObject(Image image, int i) => image.Rgba[4 * i] + image.Rgba[4 * i + 1] + image.Rgba[4 * i + 2] > 0;
 
@@ -183,24 +183,93 @@ public class RayTracerTests(RayTracerFixture fixture) : IClassFixture<RayTracerF
         Assert.InRange(different, 0, 20);
     }
 
-    [Fact]
-    public void Without_preview_light_only_placed_lights_illuminate()
-    {
-        Scene Dark(Scene s) => s with { View = s.View with { PreviewLight = false } };
-        var scene = Dark(With("sphere"));
-        var camera = Camera.Of(new FreeCamera(Vector3D.Zero, 8, -Math.PI / 2, 0, Math.PI / 4));
-        var image = Plain(scene, camera, 64, 64);
-        Assert.DoesNotContain(Enumerable.Range(0, 64 * 64), i => IsObject(image, i));
+    private static readonly Camera Front = Camera.Of(new FreeCamera(Vector3D.Zero, 8, -Math.PI / 2, 0, Math.PI / 4));
 
-        // +X 側の点光源だけなら、右半分だけが明るい。
+    private static void AddLamp(List<SceneEdit> e, Vector3D position, params string[] more)
+    {
         var lamp = Guid.NewGuid();
-        image = Plain(Dark(With("sphere", more: e =>
+        e.Add(new SceneEdit.AddObject(lamp, "照明", null, [TraitKeys.Light, .. more]));
+        e.Add(new SceneEdit.SetPose(lamp, new(position, QuaternionD.Identity)));
+    }
+
+    /// <summary>環境光を無効にして、手前（−Y 側）から見た画像。</summary>
+    private Image Lit(string shape, Action<List<SceneEdit>>? more = null) => Plain(With(shape, more: more), Front, 64, 64, ambient: false);
+
+    [Fact]
+    public void Without_ambient_light_only_light_sources_illuminate()
+    {
+        var dark = Lit("sphere");
+        Assert.DoesNotContain(Enumerable.Range(0, 64 * 64), i => IsObject(dark, i));
+        // +X 側の点光源だけなら、右半分だけが明るい。
+        var side = Lit("sphere", e => AddLamp(e, new(20, 0, 0)));
+        Assert.True(IsObject(side, 32 * 64 + 34));
+        Assert.False(IsObject(side, 32 * 64 + 29));
+    }
+
+    [Fact]
+    public void Ambient_light_shows_every_side()
+    {
+        foreach (var (azimuth, elevation) in new[] { (0.0, 0.0), (2, 0.5), (4, -1.4), (1, 1.4) })
         {
-            e.Add(new SceneEdit.AddObject(lamp, "照明", null, [TraitKeys.Light]));
-            e.Add(new SceneEdit.SetPose(lamp, new(new(100, 0, 0), QuaternionD.Identity)));
-        })), camera, 64, 64);
-        Assert.True(IsObject(image, 32 * 64 + 34));
-        Assert.False(IsObject(image, 32 * 64 + 29));
+            var image = Plain(With("sphere"), Camera.Of(new FreeCamera(Vector3D.Zero, 8, azimuth, elevation, Math.PI / 4)), 64, 64);
+            Assert.All(Enumerable.Range(0, 64 * 64).Where(i => IsObject(image, i)), i => Assert.True(image.Rgba[4 * i] > 80));
+        }
+    }
+
+    [Fact]
+    public void Objects_cast_shadows_and_light_falls_with_the_square_of_distance()
+    {
+        static double Linear(Image image) => Math.Pow((image.Rgba[4 * (32 * 64 + 32)] / 255.0 + 0.055) / 1.055, 2.4);
+        // 直方体の手前の面（y = −0.5）を、正面の光源で照らす。
+        var near = Linear(Lit("box", e => AddLamp(e, new(0, -10.5, 0))));
+        var far = Linear(Lit("box", e => AddLamp(e, new(0, -20.5, 0))));
+        Assert.InRange(near, 0.8 * 0.25 * 0.95, 0.8 * 0.25 * 1.05);   // 5 m の2倍の距離なので 1/4
+        Assert.InRange(near / far, 3.6, 4.4);
+
+        var blocked = Lit("box", e =>
+        {
+            AddLamp(e, new(0, -10.5, 5));
+            var wall = Guid.NewGuid();
+            e.Add(new SceneEdit.AddObject(wall, "壁", null, [TraitKeys.Shape]));
+            e.Add(new SceneEdit.SetPose(wall, new(new(0, -5.5, 2.5), QuaternionD.Identity)));
+        });
+        Assert.False(IsObject(blocked, 32 * 64 + 32));
+    }
+
+    [Theory]
+    [InlineData("sphere")]
+    [InlineData("box")]
+    [InlineData("cylinder")]
+    [InlineData("cone")]
+    [InlineData("torus")]
+    [InlineData("mesh")]
+    public void Lit_surfaces_do_not_shadow_themselves(string shape)
+    {
+        // 視点と同じ位置の光源なら、見えている面はすべて照らされる。
+        var image = Lit(shape, e =>
+        {
+            if (shape == "mesh")
+                e.Add(new SceneEdit.SetProperty(Target, TraitKeys.Shape, "file", new PropertyValue.Text("cube.obj")));
+            e.Add(new SceneEdit.SetPose(Target, new(Vector3D.Zero, QuaternionD.FromAxisAngle(new Vector3D(1, 2, 3).Normalized(), 0.8))));
+            AddLamp(e, Front.Position);
+        });
+        var scene = With(shape, more: e =>
+        {
+            if (shape == "mesh")
+                e.Add(new SceneEdit.SetProperty(Target, TraitKeys.Shape, "file", new PropertyValue.Text("cube.obj")));
+            e.Add(new SceneEdit.SetPose(Target, new(Vector3D.Zero, QuaternionD.FromAxisAngle(new Vector3D(1, 2, 3).Normalized(), 0.8))));
+        });
+        var visible = Plain(scene, Front, 64, 64);
+        // 輪郭の画素は光がかすめるだけなので、わずかな違いを許す。
+        Assert.InRange(Enumerable.Range(0, 64 * 64).Count(i => IsObject(visible, i) != IsObject(image, i)), 0, 2);
+    }
+
+    [Fact]
+    public void Object_with_a_point_light_glows_and_does_not_block_its_own_light()
+    {
+        var image = Lit("sphere", e => AddLamp(e, new(2, 0, 0), TraitKeys.Shape));
+        Assert.True(IsObject(image, 32 * 64 + 32 + 4));    // 対象の右側
+        Assert.True(image.Rgba[4 * (32 * 64 + 32 + 19)] > 250);   // 光る球
     }
 
     [Fact]
@@ -216,6 +285,7 @@ public class RayTracerTests(RayTracerFixture fixture) : IClassFixture<RayTracerF
     public void Guides_are_hidden_behind_objects_and_can_be_turned_off()
     {
         var scene = With("sphere", new(0, 0, 0.5));
+        scene = scene with { View = scene.View with { AmbientLight = true } };
         var camera = Camera.Of(new FreeCamera(Vector3D.Zero, 8, -Math.PI / 2, 0.3, Math.PI / 4));
         var plain = Plain(scene, camera, 128, 128);
         var guided = fixture.Tracer.Render(scene, camera, 128, 128);

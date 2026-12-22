@@ -44,8 +44,8 @@ public sealed record ViewSettings(FreeCamera FreeCamera)
     public Guid? ActiveCamera { get; init; }
     public bool ShowGrid { get; init; } = true;
     public bool ShowAxes { get; init; } = true;
-    /// <summary>配置を確かめるための仮の光。物理にも、シーンの照明にも含まれない。</summary>
-    public bool PreviewLight { get; init; } = true;
+    /// <summary>環境光による表示。全体を見渡すための光を加える。false なら光源だけで描く。</summary>
+    public bool AmbientLight { get; init; }
 }
 
 /// <summary>
