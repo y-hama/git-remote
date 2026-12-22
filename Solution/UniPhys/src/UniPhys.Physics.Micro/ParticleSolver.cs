@@ -25,9 +25,20 @@ public enum ParticleBoundary
     Open,
 }
 
-/// <summary>系全体の量。</summary>
+/// <summary>
+/// 原子の量子的な広がりとゆらぎの扱い（経路積分）。1つの原子を、ばねで輪につないだ Beads 個の写しで表す。
+/// 写しが多いほど、量子力学の熱平衡に近づく。1つなら古典の粒子になる。
+/// </summary>
+/// <param name="Beads">写しの数。</param>
+/// <param name="Temperature">温度（エネルギーの単位）。輪のばねの強さを決め、周りの熱とのやり取りでこの温度に保つ。</param>
+/// <param name="Planck">換算プランク定数 ħ。使う単位での値。</param>
+/// <param name="Damping">輪の中心の、周りとのやり取りの速さ。つり合った後の状態はこの値によらない。</param>
+public sealed record PathIntegral(int Beads, double Temperature, double Planck, double Damping, int Seed = 1);
+
+/// <summary>系全体の量。経路積分では、写しの平均。</summary>
 /// <param name="Potential">打ち切った所で 0 になるようにずらしたポテンシャルの和。運動エネルギーとの和が保存する。</param>
 /// <param name="Pairs">打ち切り距離の中にある組の数。</param>
+/// <param name="Kinetic">運動エネルギー。経路積分では、輪の広がりと力から求めた量子力学の値（中心ビリアル法）。</param>
 /// <param name="Virial">Σ r·F（組ごとに1回）。</param>
 public readonly record struct ParticleTotals(double Kinetic, double Potential, double Virial, long Pairs, Vector3D Momentum)
 {
@@ -62,12 +73,32 @@ public sealed class ParticleSolver : IDisposable
     private int most;
     private readonly ElectricForce? electric;
 
-    private readonly Action<Index1D, int, Settings, State> kickDrift, kick, list, push, measure;
+    private readonly Action<Index1D, int, Settings, State> kickDrift, kick, list, push, measure, ring;
+    private readonly PathIntegral? path;
+    private readonly double trap;
+    private readonly int atoms, beads;
+    private readonly MemoryBuffer1D<int, Stride1D.Dense> layers, places, owners;
+    private readonly MemoryBuffer1D<Point3, Stride1D.Dense> modes;
+    private readonly MemoryBuffer1D<float, Stride1D.Dense> mixing;
+    private readonly MemoryBuffer1D<RingMode, Stride1D.Dense> turning;
+    private uint shaken;
 
     /// <param name="size">箱の大きさ。粒子は 0〜size に置く。</param>
     /// <param name="cutoffSizes">力を打ち切る距離 ÷ 最も大きい σ。</param>
-    public ParticleSolver(Accelerator accelerator, IReadOnlyList<ParticleKind> kinds, IReadOnlyList<Particle> particles, Vector3D size, ParticleBoundary boundary, double timeStep, double cutoffSizes = 3)
+    /// <param name="path">経路積分の条件。無ければ古典の粒子として解く。</param>
+    /// <param name="trap">箱の中心へ引き戻すばねの強さ（エネルギーは trap × 距離² ÷ 2）。</param>
+    public ParticleSolver(Accelerator accelerator, IReadOnlyList<ParticleKind> kinds, IReadOnlyList<Particle> particles, Vector3D size, ParticleBoundary boundary, double timeStep, double cutoffSizes = 3, PathIntegral? path = null, double trap = 0)
     {
+        (this.path, this.trap, atoms, beads) = (path, trap, particles.Count, path?.Beads ?? 1);
+        if (path is not null)
+        {
+            if (boundary == ParticleBoundary.Walls)
+                throw new ArgumentException("経路積分では、跳ね返る壁を使えない。");
+            if (kinds.Any(k => k.Charge != 0))
+                throw new ArgumentException("経路積分では、電荷を持つ粒子はまだ使えない。");
+            // 写しごとに並べる。初めはすべて同じ場所に置き、ばねと熱のゆらぎで広がるのを待つ。
+            particles = [.. Enumerable.Repeat(particles, beads).SelectMany(p => p)];
+        }
         (this.accelerator, this.kinds, this.size, this.boundary, count, TimeStep) = (accelerator, [.. kinds], size, boundary, particles.Count, timeStep);
         var largest = kinds.Max(k => k.Size);
         (cutoff, skin) = (cutoffSizes * largest, margin * largest);
@@ -95,6 +126,12 @@ public sealed class ParticleSolver : IDisposable
         weights = accelerator.Allocate1D(kinds.Select(k => (float)(1 / k.Mass)).ToArray());
         pairs = accelerator.Allocate1D((from a in kinds from b in kinds select PairData.Of(a, b, cutoff)).ToArray());
         neighbors = accelerator.Allocate1D<int>(1);
+        layers = accelerator.Allocate1D<int>(count);
+        places = accelerator.Allocate1D<int>(count);
+        owners = accelerator.Allocate1D<int>(count);
+        modes = accelerator.Allocate1D<Point3>(path is null ? 1 : 2 * count);
+        mixing = accelerator.Allocate1D(Mixing(beads));
+        turning = accelerator.Allocate1D([.. Enumerable.Range(0, beads).Select(Mode)]);
         var charges = kinds.Select(k => k.Charge).ToArray();
         if (charges.Any(q => q != 0))
         {
@@ -109,6 +146,7 @@ public sealed class ParticleSolver : IDisposable
         kick = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, Settings, State>(Kick);
         list = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, Settings, State>(List);
         push = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, Settings, State>(Push);
+        ring = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, Settings, State>(Ring);
         measure = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, Settings, State>(Measure);
         Relist();
         Pull();
@@ -127,6 +165,11 @@ public sealed class ParticleSolver : IDisposable
         for (var i = 0; i < steps; i++)
         {
             kickDrift(blocks, blockSize, Values, Views);
+            if (path is not null)
+            {
+                ring((atoms + blockSize - 1) / blockSize, blockSize, Values, Views);
+                shaken++;
+            }
             if (Raised())
                 Relist();
             Pull();
@@ -158,10 +201,16 @@ public sealed class ParticleSolver : IDisposable
         }
         // 組を両側から数えているので、半分にする。距離に反比例するエネルギーでは、Σ r·F はエネルギーそのものになる。
         charged = charged / 2 + (electric?.Energy(kindOf) ?? 0);
-        return new(kinetic, potential / 2 + charged, virial / 2 + charged, near / 2, momentum);
+        if (path is not null)
+        {
+            // 輪の中心のまわりの広がりと力から、量子力学の運動エネルギーを求める。古典の運動の分は温度で決まる。
+            var spread = s.Sum(x => (double)x.Spread);
+            return new(1.5 * atoms * path.Temperature + spread / 2 / beads, potential / 2 / beads + s.Sum(x => (double)x.Held) / beads, virial / 2 / beads, near / 2 / beads, momentum * (1.0 / beads));
+        }
+        return new(kinetic, potential / 2 + charged + s.Sum(x => (double)x.Held), virial / 2 + charged, near / 2, momentum);
     }
 
-    /// <summary>初めに渡した順番での、今の粒子。周期境界では、箱を越えた分を足した位置（つながった軌道）を返す。</summary>
+    /// <summary>初めに渡した順番での、今の粒子。経路積分では、すべての写しを、1つ目の写しの全粒子、2つ目の写しの全粒子の順に返す。周期境界では、箱を越えた分を足した位置（つながった軌道）を返す。</summary>
     public Particle[] Read()
     {
         var (p, v, result) = (positions.GetAsArray1D(), velocities.GetAsArray1D(), new Particle[count]);
@@ -190,7 +239,7 @@ public sealed class ParticleSolver : IDisposable
 
     public void Dispose()
     {
-        foreach (var b in (IDisposable[])[positions, listed, velocities, forces, types, counts, starts, flag, pairs, weights, sums, neighbors, charge])
+        foreach (var b in (IDisposable[])[positions, listed, velocities, forces, types, counts, starts, flag, pairs, weights, sums, neighbors, charge, layers, places, owners, modes, mixing, turning])
             b.Dispose();
         electric?.Dispose();
     }
@@ -198,13 +247,14 @@ public sealed class ParticleSolver : IDisposable
     private Settings Values => new()
     {
         TimeStep = (float)TimeStep, Reach = (float)((cutoff + skin) * (cutoff + skin)), Cutoff = (float)(cutoff * cutoff), Slack = (float)(skin * skin / 4),
-        Size = Point3.From(size), Boundary = (int)boundary, X = cells.X, Y = cells.Y, Z = cells.Z, Kinds = kinds.Length, Most = most, Split = (float)(electric?.Split ?? 0),
+        Size = Point3.From(size), Boundary = (int)boundary, X = cells.X, Y = cells.Y, Z = cells.Z, Kinds = kinds.Length, Most = most, Split = (float)(electric?.Split ?? 0), Trap = (float)trap, Atoms = atoms, Beads = beads, Quantum = path is null ? 0 : 1,
+        Heat = (float)((path?.Temperature ?? 0) * beads), Seed = (uint)(path?.Seed ?? 0), Turn = shaken,
     };
 
     private State Views => new()
     {
         Positions = positions.View, Listed = listed.View, Velocities = velocities.View, Forces = forces.View, Types = types.View, Counts = counts.View,
-        Starts = starts.View, Flag = flag.View, Neighbors = neighbors.View, Pairs = pairs.View, Weights = weights.View, Charges = charge.View, Sums = sums.View,
+        Starts = starts.View, Flag = flag.View, Neighbors = neighbors.View, Pairs = pairs.View, Weights = weights.View, Charges = charge.View, Layers = layers.View, Places = places.View, Atoms = owners.View, Modes = modes.View, Mixing = mixing.View, Turning = turning.View, Sums = sums.View,
     };
 
     private readonly int[] flagRead = new int[1];
@@ -263,6 +313,12 @@ public sealed class ParticleSolver : IDisposable
         velocities.CopyFromCPU(v2);
         types.CopyFromCPU(Array.ConvertAll(k2, k => (int)k));
         starts.CopyFromCPU(first);
+        layers.CopyFromCPU(Array.ConvertAll(o2, o => o / atoms));
+        owners.CopyFromCPU(Array.ConvertAll(o2, o => o % atoms));
+        var where = new int[count];
+        for (var i = 0; i < count; i++)
+            where[o2[i]] = i;
+        places.CopyFromCPU(where);
         while (true)
         {
             list(blocks, blockSize, Values, Views);
@@ -274,6 +330,32 @@ public sealed class ParticleSolver : IDisposable
             neighbors.Dispose();
             neighbors = accelerator.Allocate1D<int>((long)most * count);
         }
+    }
+
+    /// <summary>輪の写しを、独立な振動の成分に分ける係数。行が成分、列が写し。逆の変換は行と列を入れ替えたもの。</summary>
+    private static float[] Mixing(int beads)
+    {
+        double Of(int k, int b) => k == 0 ? Math.Sqrt(1.0 / beads)
+            : 2 * k < beads ? Math.Sqrt(2.0 / beads) * Math.Cos(2 * Math.PI * k * b / beads)
+            : 2 * k == beads ? Math.Sqrt(1.0 / beads) * (b % 2 == 0 ? 1 : -1)
+            : Math.Sqrt(2.0 / beads) * Math.Sin(2 * Math.PI * k * b / beads);
+        return [.. from k in Enumerable.Range(0, beads) from b in Enumerable.Range(0, beads) select (float)Of(k, b)];
+    }
+
+    /// <summary>輪の成分 k の、半ステップの振動と1ステップの熱のやり取り。</summary>
+    private RingMode Mode(int k)
+    {
+        if (path is null)
+            return default;
+        var speed = 2 * beads * path.Temperature / path.Planck * Math.Sin(Math.PI * k / beads);
+        var half = TimeStep / 2;
+        // 振動する成分は、最も速く落ち着く速さ（振動数の2倍）でやり取りさせる。
+        var keep = Math.Exp(-(k == 0 ? path.Damping : 2 * speed) * TimeStep);
+        return new()
+        {
+            Cos = (float)Math.Cos(speed * half), Reach = (float)(k == 0 ? half : Math.Sin(speed * half) / speed), Pull = (float)(-speed * Math.Sin(speed * half)),
+            Keep = (float)keep, Shake = (float)Math.Sqrt(1 - keep * keep),
+        };
     }
 
     private static Point3 Apart(Point3 a, Point3 b, Settings s)
@@ -292,6 +374,10 @@ public sealed class ParticleSolver : IDisposable
         for (int i = block * width; i < end; i++)
         {
             var v = state.Velocities[i] + state.Forces[i] * (0.5f * s.TimeStep * state.Weights[state.Types[i]]);
+            state.Velocities[i] = v;
+            // 経路積分では、輪のばねと合わせて Ring で動かす。
+            if (s.Quantum != 0)
+                continue;
             var p = state.Positions[i] + v * s.TimeStep;
             if (s.Boundary == (int)ParticleBoundary.Walls)
             {
@@ -308,6 +394,55 @@ public sealed class ParticleSolver : IDisposable
     }
 
     private static (float, float) Bounce(float x, float v, float length) => x < 0f ? (-x, -v) : x > length ? (2f * length - x, -v) : (x, v);
+
+    /// <summary>輪を、互いに独立な振動の成分に分けて厳密に動かし、成分ごとに周りの熱とやり取りさせる。</summary>
+    private static void Ring(Index1D block, int width, Settings s, State state)
+    {
+        var end = XMath.Min((block + 1) * width, s.Atoms);
+        for (int i = block * width; i < end; i++)
+        {
+            var origin = state.Positions[state.Places[i]];
+            var noise = XMath.Sqrt(s.Heat * state.Weights[state.Types[state.Places[i]]]);
+            // 箱の端をまたいだ写しも、1つ目の写しに近い側で数える。
+            for (var k = 0; k < s.Beads; k++)
+            {
+                var (at, speed) = (new Point3(0f, 0f, 0f), new Point3(0f, 0f, 0f));
+                for (var b = 0; b < s.Beads; b++)
+                {
+                    var j = state.Places[i + b * s.Atoms];
+                    at += Apart(state.Positions[j], origin, s) * state.Mixing[k * s.Beads + b];
+                    speed += state.Velocities[j] * state.Mixing[k * s.Beads + b];
+                }
+                var m = state.Turning[k];
+                var index = (uint)(2 * (i + k * s.Atoms));
+                var (x, y) = Dice.Normal(s.Seed, s.Turn, index);
+                var (z, _) = Dice.Normal(s.Seed, s.Turn, index + 1);
+                // 半分動かし、熱をやり取りし、残りの半分を動かす。
+                (at, speed) = (at * m.Cos + speed * m.Reach, at * m.Pull + speed * m.Cos);
+                speed = speed * m.Keep + new Point3(x, y, z) * (noise * m.Shake);
+                (at, speed) = (at * m.Cos + speed * m.Reach, at * m.Pull + speed * m.Cos);
+                state.Modes[2 * (i + k * s.Atoms)] = at;
+                state.Modes[2 * (i + k * s.Atoms) + 1] = speed;
+            }
+            for (var b = 0; b < s.Beads; b++)
+            {
+                var (at, speed) = (new Point3(0f, 0f, 0f), new Point3(0f, 0f, 0f));
+                for (var k = 0; k < s.Beads; k++)
+                {
+                    at += state.Modes[2 * (i + k * s.Atoms)] * state.Mixing[k * s.Beads + b];
+                    speed += state.Modes[2 * (i + k * s.Atoms) + 1] * state.Mixing[k * s.Beads + b];
+                }
+                var j = state.Places[i + b * s.Atoms];
+                var before = state.Positions[j];
+                var p = before + (at - Apart(before, origin, s));
+                state.Velocities[j] = speed;
+                state.Positions[j] = p;
+                var moved = p - state.Listed[j];
+                if (Point3.Dot(moved, moved) > s.Slack)
+                    state.Flag[0] = 1;
+            }
+        }
+    }
 
     private static void Kick(Index1D block, int width, Settings s, State state)
     {
@@ -337,7 +472,8 @@ public sealed class ParticleSolver : IDisposable
                 var c = x + s.X * (y + s.Y * z);
                 for (var j = state.Starts[c]; j < state.Starts[c + 1]; j++)
                 {
-                    if (j == i)
+                    // 経路積分では、同じ番号の写しどうしだけが力を及ぼし合う。
+                    if (j == i || state.Layers[j] != state.Layers[i])
                         continue;
                     var d = Apart(p, state.Positions[j], s);
                     if (Point3.Dot(d, d) >= s.Reach)
@@ -360,7 +496,7 @@ public sealed class ParticleSolver : IDisposable
         {
             var p = state.Positions[i];
             var row = state.Types[i] * s.Kinds;
-            var f = new Point3(0f, 0f, 0f);
+            var f = (p - s.Size * 0.5f) * -s.Trap;
             for (var k = 0; k < state.Counts[i]; k++)
             {
                 var j = state.Neighbors[(long)i * s.Most + k];
@@ -390,7 +526,16 @@ public sealed class ParticleSolver : IDisposable
         {
             var p = state.Positions[i];
             var row = state.Types[i] * s.Kinds;
-            var sum = new PairSums();
+            var away = p - s.Size * 0.5f;
+            var sum = new PairSums { Held = 0.5f * s.Trap * Point3.Dot(away, away) };
+            if (s.Quantum != 0)
+            {
+                // 輪の中心からのずれ × 力。
+                var (middle, atom) = (new Point3(0f, 0f, 0f), state.Atoms[i]);
+                for (var b = 0; b < s.Beads; b++)
+                    middle += Apart(state.Positions[state.Places[atom + b * s.Atoms]], p, s);
+                sum.Spread = Point3.Dot(middle * (1f / s.Beads), state.Forces[i]);
+            }
             for (var k = 0; k < state.Counts[i]; k++)
             {
                 var j = state.Neighbors[(long)i * s.Most + k];
@@ -422,15 +567,18 @@ public sealed class ParticleSolver : IDisposable
         /// <summary>電気の力の、近くの分と格子で解く分の分け方。0 なら近くの分は無い。</summary>
         public float Split;
         public Point3 Size;
-        public int Boundary, X, Y, Z, Kinds, Most;
+        public int Boundary, X, Y, Z, Kinds, Most, Atoms, Beads, Quantum;
+        public float Trap, Heat;
+        public uint Seed, Turn;
     }
 
     public struct State
     {
-        public ArrayView<Point3> Positions, Listed, Velocities, Forces;
-        public ArrayView<int> Types, Counts, Starts, Flag, Neighbors;
+        public ArrayView<Point3> Positions, Listed, Velocities, Forces, Modes;
+        public ArrayView<int> Types, Counts, Starts, Flag, Neighbors, Layers, Places, Atoms;
         public ArrayView<PairData> Pairs;
-        public ArrayView<float> Weights, Charges;
+        public ArrayView<float> Weights, Charges, Mixing;
+        public ArrayView<RingMode> Turning;
         public ArrayView<PairSums> Sums;
     }
 }
@@ -449,9 +597,15 @@ public struct PairData
     }
 }
 
+/// <summary>経路積分の輪の、1つの成分の進め方。</summary>
+public struct RingMode
+{
+    public float Cos, Reach, Pull, Keep, Shake;
+}
+
 public struct PairSums
 {
-    public float Potential, Virial, Electric;
+    public float Potential, Virial, Electric, Held, Spread;
     public int Near;
 }
 
