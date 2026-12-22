@@ -385,6 +385,66 @@ public class RayTracerTests(RayTracerFixture fixture) : IClassFixture<RayTracerF
         Assert.True(image.Rgba[4 * (32 * 64 + 32 + 19)] > 250);   // 光る球
     }
 
+    /// <summary>45°傾けた厚さ 0.5 m のガラス板の向こうにある光る球が、理論の分だけずれ、反射と吸収の分だけ暗く見える。</summary>
+    [Fact]
+    public void Glass_plate_shifts_and_dims_what_is_behind_it()
+    {
+        const double thickness = 0.5, index = 1.5, brightness = 0.5;
+        var share = new Vector3D(1, 0.5, 0.2);
+        var tilt = Math.PI / 4;
+        Image Look(string material)
+        {
+            var scene = With("box", more: e =>
+            {
+                e.Add(new SceneEdit.SetProperty(Target, TraitKeys.Shape, "size", new PropertyValue.Vector(new(6, thickness, 6))));
+                e.Add(new SceneEdit.SetPose(Target, new(material == "clear" ? Vector3D.Zero : new(0, 50, 0), QuaternionD.FromAxisAngle(Vector3D.UnitZ, tilt))));
+                e.Add(new SceneEdit.AddTrait(Target, TraitKeys.Appearance));
+                e.Add(new SceneEdit.SetProperty(Target, TraitKeys.Appearance, "material", new PropertyValue.Text(material)));
+                e.Add(new SceneEdit.SetProperty(Target, TraitKeys.Appearance, "index", new PropertyValue.Real(index)));
+                e.Add(new SceneEdit.SetProperty(Target, TraitKeys.Appearance, "transmission", new PropertyValue.Vector(share)));
+                var lamp = Guid.NewGuid();
+                e.Add(new SceneEdit.AddObject(lamp, "光る球", null, [TraitKeys.Shape, TraitKeys.Light]));
+                e.Add(new SceneEdit.SetProperty(lamp, TraitKeys.Shape, "radius", new PropertyValue.Real(0.2)));
+                e.Add(new SceneEdit.SetProperty(lamp, TraitKeys.Light, "intensity", new PropertyValue.Real(brightness)));
+                e.Add(new SceneEdit.SetPose(lamp, new(new(0, 4, 0), QuaternionD.Identity)));
+            });
+            return Plain(scene, Camera.Of(new FreeCamera(Vector3D.Zero, 8, -Math.PI / 2, 0, 0.3)), 400, 100, ambient: false);
+        }
+        (double X, Vector3D Light) Ball(Image image)
+        {
+            double Linear(int i) => image.Rgba[i] / 255.0 is var v && v <= 0.04045 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4);
+            var lit = Enumerable.Range(0, 400 * 100).Where(i => image.Rgba[4 * i] > 100).ToList();
+            var middle = lit[lit.Count / 2];
+            return (lit.Average(i => i % 400), new(Linear(4 * middle), Linear(4 * middle + 1), Linear(4 * middle + 2)));
+        }
+        var (bare, seen) = (Ball(Look("opaque")), Ball(Look("clear")));
+        var inside = Math.Asin(Math.Sin(tilt) / index);
+        var shift = thickness * Math.Sin(tilt - inside) / Math.Cos(inside);
+        var pixel = 2 * Math.Tan(0.15) / 100;
+        Assert.InRange(Math.Abs(seen.X - bare.X), shift / 12 / pixel - 0.5, shift / 12 / pixel + 0.5);
+        var passed = brightness * (1 - Optics.Reflectance((float)Math.Cos(tilt), 1, (float)index));
+        double Left(double s) => passed * Math.Pow(s, thickness / Math.Cos(inside));
+        Assert.Equal(Left(share.X), seen.Light.X, 0.005);
+        Assert.Equal(Left(share.Y), seen.Light.Y, 0.005);
+        Assert.Equal(Left(share.Z), seen.Light.Z, 0.005);
+    }
+
+    /// <summary>水の表面での反射率と曲がる角度。値は教科書の式による。</summary>
+    [Fact]
+    public void Light_reflects_and_bends_at_a_water_surface()
+    {
+        Assert.Equal(0.0204, Optics.Reflectance(1, 1, 1.333f), 1e-4);
+        // ブルースター角では、反射するのは片方の偏光だけになる。
+        var brewster = Math.Atan(1.333);
+        var ratio = Math.Pow(Math.Sin(brewster - (Math.PI / 2 - brewster)), 2);
+        Assert.Equal(ratio / 2, Optics.Reflectance((float)Math.Cos(brewster), 1, 1.333f), 1e-4);
+        // 水の中からは、48.6°を超えるとすべて反射する。
+        Assert.True(Optics.Reflectance((float)Math.Cos(48.5 * Math.PI / 180), 1.333f, 1) < 1);
+        Assert.Equal(1, Optics.Reflectance((float)Math.Cos(48.7 * Math.PI / 180), 1.333f, 1));
+        var bent = Optics.Refracted(new((float)Math.Sin(1), 0, -(float)Math.Cos(1)), new(0, 0, 1), 1 / 1.333f);
+        Assert.Equal(Math.Sin(1) / 1.333, bent.X, 1e-6);
+    }
+
     [Fact]
     public void Same_input_gives_same_output()
     {
