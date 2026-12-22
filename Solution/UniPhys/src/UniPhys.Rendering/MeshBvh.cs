@@ -18,6 +18,7 @@ public sealed class MeshBvh
         Build(Enumerable.Range(0, centers.Length).ToArray(), centers);
     }
 
+    public Mesh Mesh => mesh;
     public double Radius { get; }
     public IReadOnlyList<BvhNode> Nodes => nodes;
     public IReadOnlyList<TriangleData> Triangles => triangles;

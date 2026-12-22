@@ -90,7 +90,12 @@ public sealed class SimulationSession(Scene scene, Func<Scene, IWorld>? build = 
         try
         {
             world ??= build?.Invoke(Scene);
-            return world?.Halt is { } halt ? new(null, null, halt) : null;
+            if (world?.Halt is not { } halt)
+                return null;
+            // まだ進めていなければ、作った状態を残さない。停止中の編集を、次に反映させるため。
+            if (Step == 0)
+                Reset();
+            return new(null, null, halt);
         }
         catch (WorldException e)
         {

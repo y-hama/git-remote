@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 namespace UniPhys.Core.Tests;
 
 public class SimulationSessionTests
@@ -70,13 +72,60 @@ public class SimulationSessionTests
     public void Single_step_pauses_and_reset_keeps_cosmetic_edits()
     {
         var session = Create(RunState.Stopped);
-        Assert.True(session.StepOnce());
+        Assert.Null(session.StepOnce());
         Assert.Equal((RunState.Paused, 1L), (session.State, session.Step));
         session.Edit(Cosmetic, session.Revision);
         session.Reset();
         Assert.Equal((RunState.Stopped, "別名"), (session.State, session.Scene.Nodes[Ball].Name));
 
         session.Play();
-        Assert.False(session.StepOnce());
+        Assert.Null(session.StepOnce());
+        Assert.Equal((RunState.Running, 0L), (session.State, session.Step));
+    }
+
+    /// <summary>1ステップ 0.1 秒で、haltAt ステップ目に止まる物理。</summary>
+    private sealed class FakeWorld(long haltAt) : IWorld
+    {
+        private long steps;
+        public bool Disposed;
+        public double TimeStep => 0.1;
+        public LocalizedText? Halt => steps >= haltAt ? new("停止", "Stopped") : null;
+        public void Step() => steps++;
+        public WorldView Look() => new(ImmutableDictionary<Guid, Pose>.Empty.Add(Ball, new(new(steps, 0, 0), QuaternionD.Identity)), ImmutableDictionary<Guid, BodyReport>.Empty, new(0, 0, 0, 0, 0, 0, 0));
+        public void Dispose() => Disposed = true;
+    }
+
+    [Fact]
+    public void World_moves_objects_until_it_halts_and_reset_restores_the_scene()
+    {
+        FakeWorld? world = null;
+        var session = new SimulationSession(Create(RunState.Stopped).Scene, _ => world = new(3));
+        Assert.Null(session.Look());
+        Assert.Null(session.Play());
+        for (var i = 0; i < 5; i++)
+            session.Tick();
+        Assert.Equal((RunState.Paused, 3L), (session.State, session.Step));
+        Assert.Equal(0.3, session.Time, 1e-12);
+        Assert.Equal(3, session.Look()!.Place(session.Scene).WorldPose(Ball).Position.X);
+        Assert.Equal(0, session.Scene.WorldPose(Ball).Position.X);
+        Assert.Equal("Stopped", session.Play()!.Message.En);
+        Assert.Equal(RunState.Paused, session.State);
+
+        session.Reset();
+        Assert.True(world!.Disposed);
+        Assert.Equal((RunState.Stopped, 0L, SimulationSession.IdleTimeStep), (session.State, session.Step, session.TimeStep));
+        Assert.Null(session.Look());
+        Assert.Null(session.Halt);
+    }
+
+    [Fact]
+    public void Scene_that_cannot_move_is_refused_and_stays_editable()
+    {
+        var error = new ValidationError(Ball, null, new("重なっています", "Overlapping"));
+        var session = new SimulationSession(Create(RunState.Stopped).Scene, _ => throw new WorldException(error));
+        Assert.Equal(error, session.Play());
+        Assert.Equal(error, session.StepOnce());
+        Assert.Equal((RunState.Stopped, 0L), (session.State, session.Step));
+        Assert.Equal(EditStatus.Applied, session.Edit(Physical, session.Revision).Status);
     }
 }

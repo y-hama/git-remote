@@ -190,7 +190,7 @@ message Frame {
 }
 
 enum RunStateData { RUN_STOPPED = 0; RUN_RUNNING = 1; RUN_PAUSED = 2; }
-message StateItem { Text name = 1; repeated double values = 2; UnitData unit = 3; }
+message StateItem { Text name = 1; repeated double values = 2; UnitData unit = 3; }   // values が空なら、まだ値が無い
 message StatusData {
   RunStateData state = 1;
   int64 revision = 2;
@@ -216,6 +216,19 @@ message StatusData {
   double compute_time = 22;   // 1枚あたり [s]。続く2つも同じ
   double transfer_time = 23;
   double encode_time = 24;
+  PhysicsData physics = 25;   // 一度も動かしていなければ無し
+  Text halt = 26;             // 計算を続けられずに止まった理由
+}
+// 系全体のエネルギーと、保存則の破れ（時刻0の値に対する比）
+message PhysicsData {
+  double kinetic_energy = 1;
+  double elastic_energy = 2;
+  UnitData energy_unit = 3;
+  double mass_error = 4;
+  double momentum_error = 5;
+  double angular_momentum_error = 6;
+  double energy_error = 7;
+  int64 cells = 8;   // 物体を解いている格子の数。変形していない離れた物体は、格子を使わずに動かす
 }
 
 message DeviceList { repeated DeviceData devices = 1; repeated string roles = 2; }  // roles は物理・描画・解析の順のデバイス ID

@@ -24,6 +24,8 @@ public sealed class ComputeDevices : IDisposable
 {
     private readonly Context context;
     private readonly Dictionary<string, Accelerator> accelerators = [];
+    /// <summary>物理の計算だけに使うアクセラレータ。描画と同じデバイスでも、命令の列を分けて、別々のスレッドから同時に使えるようにする。</summary>
+    private readonly Dictionary<string, Accelerator> physics = [];
     private readonly Dictionary<DeviceRole, string> roles = [];
 
     /// <param name="cpuOnly">GPU を探さない。テストや比較に使う。</param>
@@ -51,7 +53,14 @@ public sealed class ComputeDevices : IDisposable
 
     public DeviceInfo DeviceFor(DeviceRole role) => Devices.First(d => d.Id == roles[role]);
 
-    public Accelerator AcceleratorFor(DeviceRole role) => accelerators[roles[role]];
+    public Accelerator AcceleratorFor(DeviceRole role)
+    {
+        var id = roles[role];
+        if (role != DeviceRole.Physics)
+            return accelerators[id];
+        lock (physics)
+            return physics.TryGetValue(id, out var own) ? own : physics[id] = accelerators[id].Device.CreateAccelerator(context);
+    }
 
     public Accelerator Accelerator(DeviceInfo device) => accelerators[device.Id];
 
@@ -66,7 +75,7 @@ public sealed class ComputeDevices : IDisposable
 
     public void Dispose()
     {
-        foreach (var accelerator in accelerators.Values)
+        foreach (var accelerator in accelerators.Values.Concat(physics.Values))
             accelerator.Dispose();
         context.Dispose();
     }
