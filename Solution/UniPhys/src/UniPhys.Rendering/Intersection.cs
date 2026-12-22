@@ -45,6 +45,9 @@ public struct ShapeData
     public float Since, Until;
     /// <summary>この物体が出す光の番号に1を足したもの。光を出さない物体では 0。自分の光は遮らない。</summary>
     public int Source;
+    /// <summary>曲がった時空での、物体の動き（Kerr–Schild 座標の4元速度。時間を逆にし、ブラックホールの軸で表す）。FlowTime が 0 なら、止まっているとみなす。</summary>
+    public Float3 Flow;
+    public float FlowTime;
 
     /// <summary>光が目に届くまでに length だけ進む時に、別の動きをしていたか。</summary>
     public readonly bool IsUnseen(float length) => Until != 0f && (length < Since || length >= Until);

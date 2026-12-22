@@ -117,6 +117,19 @@ public static class DopplerTable
         return table;
     }
 
+    /// <summary>白い光の振動数が factor 倍になった時の、赤・緑・青のうち最も強い値。止まっている白を1とする。</summary>
+    public static double Brightest(double factor)
+    {
+        var at = Math.Clamp((Math.Log2(factor) / Range + 1) / 2, 0, 1) * (Size - 1);
+        double Node(int i)
+        {
+            var k = i * (Size + 1) * Stride;
+            return Math.Log(Enumerable.Range(0, 3).Max(c => Values[k + 3 * c] + Values[k + 3 * c + 1] + Values[k + 3 * c + 2])) + Values[k + 9];
+        }
+        var cell = Math.Min((int)at, Size - 2);
+        return Math.Exp(Node(cell) * (cell + 1 - at) + Node(cell + 1) * (at - cell));
+    }
+
     /// <summary>振動数の倍率に応じて、反射する色を、目に入る色へ直す。</summary>
     /// <param name="all">光源から目までの倍率。</param>
     /// <param name="last">物体から目までの倍率。</param>

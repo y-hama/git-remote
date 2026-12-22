@@ -1,0 +1,218 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Macro",
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": true,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        0
+      ],
+      "distance": 267341769688.27194,
+      "azimuth": -1.5707963267948966,
+      "elevation": 0.14,
+      "fov": 0.8
+    }
+  },
+  "nodes": [
+    {
+      "type": "object",
+      "id": "00000001-0000-0000-0000-000000000000",
+      "name": "ブラックホール",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "blackHole",
+          "values": {
+            "mass": 8e+36,
+            "spin": 0.9,
+            "disk": "thin",
+            "diskRadius": 18,
+            "diskTemperature": 6500
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000002-0000-0000-0000-000000000000",
+      "name": "後ろの球 1",
+      "position": [
+        -130700420736.48851,
+        178227846458.84796,
+        35645569291.76959
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 20793248753.532265
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.8,
+              0.3,
+              0.2
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000003-0000-0000-0000-000000000000",
+      "name": "後ろの球 2",
+      "position": [
+        23763712861.17973,
+        356455692917.6959,
+        17822784645.884796
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 20793248753.532265
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.3,
+              0.6,
+              0.85
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000004-0000-0000-0000-000000000000",
+      "name": "後ろの球 3",
+      "position": [
+        142582277167.07837,
+        201991559320.0277,
+        -41586497507.06453
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 20793248753.532265
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.4,
+              0.75,
+              0.4
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000009-0000-0000-0000-000000000000",
+      "name": "照明",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0.65,
+        0.0,
+        0.0,
+        0.76
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "light",
+          "values": {
+            "kind": "directional",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "intensity": 1
+          }
+        }
+      ]
+    }
+  ],
+  "gravity": [
+    0,
+    0,
+    0
+  ],
+  "timeScale": 1
+}

@@ -19,8 +19,10 @@ public sealed record BodyReport(Vector3D Velocity, Vector3D AngularVelocity, dou
     public double? Magnetic { get; init; }
     /// <summary>全部のアンテナが送り出している電力 [W] の、直前の1周期の平均。アンテナでない物体では null。</summary>
     public double? Radiated { get; init; }
-    /// <summary>物体と一緒に動く時計の時刻 [s] と、その遅れ方（ローレンツ因子 γ）。光速に近い物体のシーンだけに入る。</summary>
+    /// <summary>物体と一緒に動く時計の時刻 [s] と、その遅れ方（ローレンツ因子 γ）。光速に近い物体と、ブラックホールのシーンだけに入る。</summary>
     public (double Time, double Gamma)? Clock { get; init; }
+    /// <summary>ブラックホールのまわりの物体の、中心からの半径 r [m]、変わらないエネルギー ÷ 静止エネルギー、回転軸のまわりの角運動量 ÷ 質量 [m²/s]。ほかのシーンでは null。</summary>
+    public (double Radius, double Energy, double Turn)? Geodesic { get; init; }
     /// <summary>過去の動き。新しい順。今の速さのまま来たのなら空。光が届くまでの遅れを描くのに使う。</summary>
     public ImmutableArray<Passage> Past { get; init; } = [];
 }

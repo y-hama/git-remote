@@ -1,0 +1,277 @@
+using ILGPU;
+using ILGPU.Algorithms;
+using ILGPU.Runtime;
+using UniPhys.Core;
+
+namespace UniPhys.Rendering;
+
+/// <summary>ブラックホールのあるシーンの描画。曲がった時空の光の道すじ（測地線）を、カメラから逆にたどる。</summary>
+public sealed partial class RayTracer
+{
+    private Action<Index1D, int, CameraData, KerrData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<uint>, ArrayView<float>, ArrayView<Float3>>? bent;
+    private Action<Index1D, CameraData, KerrData, int, ArrayView<ShapeData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<int>>? bentPick;
+
+    /// <summary>ブラックホールの特性を持つ、最初のオブジェクト。無ければ null。</summary>
+    private static SceneObject? Hole(Scene scene) => scene.InTreeOrder().OfType<SceneObject>().FirstOrDefault(n => n.Trait(TraitKeys.BlackHole) is not null);
+
+    /// <summary>カーネルに渡すブラックホール。カメラが、止まっていられないほど近くにある時は、質量を負にして返す（何も見えない）。</summary>
+    private static KerrData Curve(Scene scene, SceneObject node, Camera camera, List<ShapeData> shapes, List<float> warmth)
+    {
+        var trait = node.Trait(TraitKeys.BlackHole)!;
+        var pose = scene.WorldPose(node.Id);
+        var mass = trait.Real("mass") * Units.GravitationalRadius / camera.Focus;
+        var spin = trait.Real("spin");
+        var (x, y, z) = (pose.Rotation.Rotate(Vector3D.UnitX), pose.Rotation.Rotate(Vector3D.UnitY), pose.Rotation.Rotate(Vector3D.UnitZ));
+        var from = (camera.Position - pose.Position) * (1 / camera.Focus);
+        Fit(shapes, new(spin), Float3.From(from * -1), (x, y, z), mass);
+        var (inner, outside) = Shell(shapes, Float3.From(from * -1), Math.Abs(spin * mass));
+        var hole = new KerrData
+        {
+            Mass = (float)mass, Spin = (float)(-spin * mass), Center = Float3.From(from * -1), AxisX = Float3.From(x), AxisY = Float3.From(y), AxisZ = Float3.From(z),
+            Horizon = (float)(mass * (1 + Math.Sqrt(1 - spin * spin))), ShellInner = inner, ShellOuter = outside, ShiftFirst = warmth.Count,
+        };
+        warmth.AddRange(DopplerTable.Values);
+        if (trait.Text("disk") == "thin")
+        {
+            var disk = new ThinDisk(spin);
+            var outer = Math.Max(trait.Real("diskRadius"), 1.1 * disk.Inner);
+            var hottest = trait.Real("diskTemperature");
+            hole.DiskFirst = warmth.Count;
+            warmth.AddRange(disk.Temperatures(outer, KerrRay.DiskSize).Select(t => (float)(t * hottest / DopplerTable.White)));
+            // 画面の明るさは、止まって見た時の最も熱い所に合わせる。
+            (hole.DiskInner, hole.DiskOuter, hole.Exposure) = ((float)(disk.Inner * mass), (float)(outer * mass), (float)(1 / DopplerTable.Brightest(hottest / DopplerTable.White)));
+        }
+        // 外から来た光は、回転と同じ向きに回る光の軌道より内側へ入ると、必ず落ちる。逆向きに回る軌道（最大で 4GM/c²）より外で離れていく光は、戻らない。
+        var orbit = 2 * mass * (1 + Math.Cos(2.0 / 3 * Math.Acos(-Math.Abs(spin))));
+        hole.Lost = Math.Max(hole.Horizon * 1.0005f, 0.999f * Math.Min((float)orbit, Math.Min(inner, hole.DiskOuter > 0f ? hole.DiskInner : inner)));
+        // 囲む球の無い物体があれば、道すじがほぼまっすぐになるまでたどる。
+        hole.Far = Math.Max((float)(5 * mass), Math.Max(outside < 1e14f ? outside : (float)(2e4 * mass), hole.DiskOuter));
+        return KerrRay.Begin(hole, new(Vector3D.Dot(x, from), Vector3D.Dot(y, from), Vector3D.Dot(z, from)), mass, -spin * mass) ?? hole with { Mass = -1f };
+    }
+
+    /// <summary>
+    /// 物体の形と動きを、曲がった時空に合わせる。物体と一緒に動く人が、その場で測った形が元の形になるようにする。
+    /// 重力による縮み、動く向きの縮み、光が届くまでの遅れが、1つの式に含まれる。
+    /// </summary>
+    /// <remarks>物体の中では、時空の測り方が変わらないとみなす。大きすぎる物体は、座標のままの形で描く。</remarks>
+    private static void Fit(List<ShapeData> shapes, KerrSpace space, Float3 center, (Vector3D X, Vector3D Y, Vector3D Z) axes, double mass)
+    {
+        Vector3D To(Float3 v) => new(v.X * axes.X.X + v.Y * axes.X.Y + v.Z * axes.X.Z, v.X * axes.Y.X + v.Y * axes.Y.Y + v.Z * axes.Y.Z, v.X * axes.Z.X + v.Y * axes.Z.Y + v.Z * axes.Z.Z);
+        Float3 From(Vector3D v) => Float3.From(axes.X * v.X + axes.Y * v.Y + axes.Z * v.Z);
+        for (var i = 0; i < shapes.Count; i++)
+        {
+            var s = shapes[i];
+            var ends = s.Until > 0f && float.IsFinite(s.Until);
+            var moves = s.Speed.LengthSquared() > 0f;
+            var middle = ends ? (s.Since + s.Until) / 2 : s.Since;
+            // Prepare は、描く間が限られた物体の中心を、その間の真ん中に置いている。
+            var now = moves && ends ? s.Center + s.Speed * middle : s.Center;
+            var at = To(now - s.Speed * middle - center) * (1 / mass);
+            var (r, reach) = (space.Radius(at), Math.Min(Math.Sqrt(s.ReachSquared), 1e14) / mass);
+            if (!(r > space.Horizon + 1e-7) || s.ReachSquared < 1e29f && reach > 0.5 * r && !moves)
+                continue;
+            var velocity = To(s.Speed);
+            var (lapse, shift, x, y, z) = space.Local(at);
+            var moved = velocity + shift;
+            var speed = new Vector3D(Vector3D.Dot(x, moved), Vector3D.Dot(y, moved), Vector3D.Dot(z, moved)) * (1 / lapse);
+            // 折れ線で近似した動きは、地平面の近くで光より速くなりうる。
+            if (speed.Length > 0.99999)
+                speed *= 0.99999 / speed.Length;
+            var gamma = 1 / Math.Sqrt(1 - Vector3D.Dot(speed, speed));
+            var old = To(s.Speed);
+            Float3 Row(Float3 row)
+            {
+                // Prepare が掛けた、平らな時空での縮みを外してから、この場所の縮みを掛ける。
+                var v = To(row);
+                var g = (double)s.Gamma;
+                if (s.InWorld == 0)
+                    v -= old * (Vector3D.Dot(v, old) * g / (g + 1));
+                v += speed * (Vector3D.Dot(v, speed) * gamma * gamma / (gamma + 1));
+                return From(x * v.X + y * v.Y + z * v.Z);
+            }
+            (s.R0, s.R1, s.R2) = (Row(s.R0), Row(s.R1), Row(s.R2));
+            s.T = s.ToLocal(now * -1f);
+            s.Drift = s.ToLocal(s.Speed);
+            // 遠くの人の時刻の進みと、位置の変わり方。描く光は時間をさかのぼるので、逆にする。
+            var rate = gamma / lapse;
+            var (time, flow) = new KerrSpace(-space.Spin).ToRegular(at, rate, velocity * -rate);
+            (s.FlowTime, s.Flow) = ((float)time, Float3.From(flow));
+            (s.Speed, s.Gamma) = (From(speed), (float)gamma);
+            shapes[i] = s;
+        }
+    }
+
+    /// <summary>物体がある半径の範囲。</summary>
+    private static (float Inner, float Outer) Shell(List<ShapeData> shapes, Float3 center, double spin)
+    {
+        var (inner, outer) = (double.PositiveInfinity, 0.0);
+        foreach (var s in shapes)
+        {
+            // 動き続ける物体は、囲む球が無いのと同じ大きさになっている。
+            var (distance, reach) = ((double)(s.Center - center).Length(), Math.Sqrt(s.ReachSquared));
+            inner = Math.Min(inner, distance - reach);
+            outer = Math.Max(outer, distance + reach);
+        }
+        // Boyer–Lindquist 座標の r は、中心からの距離より、最大で回転の分だけ小さい。
+        return ((float)Math.Sqrt(Math.Max(inner > 0 ? inner * inner - spin * spin : 0, 0)), (float)outer);
+    }
+
+    /// <summary>光線が行き着いた所。</summary>
+    /// <param name="id">物体の番号。円盤は −2、地平面は −3、何にも当たらなければ −1。</param>
+    /// <param name="from">当たった直線の部分の始まり。</param>
+    /// <param name="direction">その部分の向き。</param>
+    /// <param name="length">そこまでの時間（光の進む長さ）。</param>
+    /// <param name="depth">物体に当たった所の、重力の深さ。円盤では、当たった半径。</param>
+    /// <param name="turn">回転軸のまわりの、変わらない角運動量。</param>
+    /// <param name="momentum">物体に当たった所の、光の運動量。</param>
+    private readonly struct End(int id, Hit hit, Float3 from, Float3 direction, float length, float depth, float turn, Float3 momentum)
+    {
+        public readonly int Id = id;
+        public readonly Hit Hit = hit;
+        public readonly Float3 From = from, Direction = direction;
+        public readonly float Length = length, Depth = depth, Turn = turn;
+        public readonly Float3 Momentum = momentum;
+    }
+
+    private static End Travel(Float3 d, CameraData camera, KerrData hole, ArrayView<ShapeData> shapes, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles)
+    {
+        var (id, found, from, direction) = (-3, new Hit { T = Intersection.Miss }, new Float3(0f, 0f, 0f), d);
+        var (length, depth) = (0f, 0f);
+        var impulse = new Float3(0f, 0f, 0f);
+        var ray = new KerrRay(hole.Start, hole.P0 + hole.P1 * d.X + hole.P2 * d.Y + hole.P3 * d.Z, 0f, KerrRay.RadiusAt(hole.Start, hole.Spin));
+        var (x, p) = (ray.X, ray.P);
+        var turn = x.X * p.Y - x.Y * p.X;
+        var r = ray.Radius;
+        var begin = KerrRay.Lag(r, hole);
+        // カメラの所では、丸め誤差の無い原点から始める。
+        var next = from;
+        for (var k = 0; k < KerrRay.MostSteps && hole.Mass > 0f; k++)
+        {
+            var (last, start, before) = (ray, x, r);
+            var step = KerrRay.Step(r, hole) / XMath.Max(p.Length(), hole.Energy);
+            ray = KerrRay.Advanced(ray, step, hole);
+            (x, p) = (ray.X, ray.P);
+            r = ray.Radius;
+            from = next;
+            next = new(Intersection.Miss, 0f, 0f);
+            // 円盤の面（z = 0）を横切ったか。横切る所は、両端の位置と速さをつなぐ3次式で求める。
+            var disk = 2f;
+            if (hole.DiskOuter > 0f && start.Z * x.Z <= 0f && start.Z != x.Z)
+            {
+                var share = Crossing(last, ray, step, hole);
+                var radius = KerrRay.RadiusAt(Between(last, ray, step, share, hole), hole.Spin);
+                if (radius >= hole.DiskInner && radius <= hole.DiskOuter)
+                    (disk, depth) = (share, radius);
+            }
+            // 両端を結ぶ線分は、両端より少し内側を通ることがある。
+            if (XMath.Max(before, r) >= hole.ShellInner && XMath.Min(before, r) * 0.8f <= hole.ShellOuter)
+            {
+                if (from.X == Intersection.Miss)
+                    from = hole.Center + hole.FromHole(KerrRay.ToWorld(start, before, hole));
+                next = hole.Center + hole.FromHole(KerrRay.ToWorld(x, r, hole));
+                var way = next - from;
+                var size = way.Length();
+                direction = way * (1f / size);
+                length = last.Time - (KerrRay.Lag(before, hole) - begin);
+                // 遠くの人の時計で、光がこの線分を進むのにかかった時間。
+                var pace = (ray.Time - (KerrRay.Lag(r, hole) - begin) - length) / size;
+                var (hit, other) = Nearest(from, direction, length, camera, shapes, nodes, triangles, size * XMath.Min(disk, 1f), pace);
+                if (other >= 0)
+                {
+                    impulse = last.P + (p - last.P) * (hit.T / size);
+                    var place = hole.ToHole(from + direction * hit.T - hole.Center);
+                    (id, found, depth) = (other, hit, KerrRay.Depth(place, KerrRay.RadiusAt(place, hole.Spin), hole));
+                    break;
+                }
+            }
+            if (disk <= 1f)
+            {
+                id = -2;
+                break;
+            }
+            if (!(r > hole.Lost))
+                break;
+            if (r > hole.Far && Float3.Dot(x, p) > 0f)
+            {
+                id = -1;
+                break;
+            }
+        }
+        return new(id, found, from, direction, length, depth, turn, impulse);
+    }
+
+    /// <summary>1歩の間の、始めから share の割合だけ進んだ所の位置。</summary>
+    private static Float3 Between(KerrRay a, KerrRay b, float step, float share, KerrData hole)
+    {
+        var (u, v) = (KerrRay.Velocity(a, hole) * step, KerrRay.Velocity(b, hole) * step);
+        var (s, t) = (share, 1f - share);
+        return a.X * (t * t * (1f + 2f * s)) + b.X * (s * s * (3f - 2f * s)) + u * (s * t * t) - v * (s * s * t);
+    }
+
+    private static float Crossing(KerrRay a, KerrRay b, float step, KerrData hole)
+    {
+        var (low, high) = (0f, 1f);
+        var from = a.X;
+        for (var i = 0; i < 16; i++)
+        {
+            var middle = (low + high) * 0.5f;
+            if (Between(a, b, step, middle, hole).Z * from.Z > 0f)
+                low = middle;
+            else
+                high = middle;
+        }
+        return (low + high) * 0.5f;
+    }
+
+    /// <summary>円盤の光。温度と、ガスの動きと重力による振動数のずれから求める。</summary>
+    private static Float3 Glow(End end, float arriving, KerrData hole, ArrayView<float> table)
+    {
+        // 時間を逆にした時空では、ガスも逆に回る。
+        var (a, r) = (-hole.Spin / hole.Mass, end.Depth / hole.Mass);
+        var slow = 1f / (r * XMath.Sqrt(r));
+        var time = (1f + a * slow) / XMath.Sqrt(1f - 3f / r + 2f * a * slow);
+        var rate = 1f / (1f / slow + a);
+        var factor = arriving / (time * (hole.Energy + rate * end.Turn / hole.Mass));
+        var place = XMath.Log(end.Depth / hole.DiskInner) / XMath.Log(hole.DiskOuter / hole.DiskInner) * (KerrRay.DiskSize - 1);
+        var cell = XMath.Clamp((int)place, 0, KerrRay.DiskSize - 2);
+        var share = XMath.Clamp(place - cell, 0f, 1f);
+        var heat = (table[hole.DiskFirst + cell] * (1f - share) + table[hole.DiskFirst + cell + 1] * share) * factor;
+        return heat > 1e-3f ? DopplerTable.Tinted(hole.ShiftFirst, heat, heat, new(hole.Exposure, hole.Exposure, hole.Exposure), table) : new(0f, 0f, 0f);
+    }
+
+    private static void BentPickKernel(Index1D index, CameraData camera, KerrData hole, int pixel, ArrayView<ShapeData> shapes, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<int> result) =>
+        result[index] = Travel(Ray(camera, pixel), camera, hole, shapes, nodes, triangles).Id;
+
+    private static void BentBlock(Index1D block, int size, CameraData camera, KerrData hole, ArrayView<ShapeData> shapes, ArrayView<LightData> lights,
+        ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth, ArrayView<uint> color, ArrayView<float> depth, ArrayView<Float3> normal)
+    {
+        var end = XMath.Min((block + 1) * size, color.IntLength);
+        for (var i = block * size; i < end; i++)
+            BentTrace(i, camera, hole, shapes, lights, nodes, triangles, warmth, color, depth, normal);
+    }
+
+    private static void BentTrace(int index, CameraData camera, KerrData hole, ArrayView<ShapeData> shapes, ArrayView<LightData> lights,
+        ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth, ArrayView<uint> color, ArrayView<float> depth, ArrayView<Float3> normal)
+    {
+        var d = Ray(camera, index);
+        var end = Travel(d, camera, hole, shapes, nodes, triangles);
+        var seen = new Float3(0f, 0f, 0f);
+        depth[index] = Intersection.Miss;
+        if (end.Id == -2)
+            seen = Glow(end, camera.Shift(d), hole, warmth);
+        if (end.Id >= 0)
+        {
+            var (n, shade) = Facing(end.Hit, end.Direction);
+            var length = end.Length + end.Hit.T;
+            (depth[index], normal[index]) = (length, n);
+            // 光を出した時の振動数を、物体と一緒に動く人が測ったもの。
+            var shape = shapes[end.Id];
+            var sent = shape.FlowTime > 0f ? hole.Energy * shape.FlowTime - Float3.Dot(end.Momentum, shape.Flow) : hole.Energy / XMath.Sqrt(XMath.Max(1f - end.Depth, 1e-6f));
+            // Shade は、動きによる振動数の変わり方を自分で掛けるので、先に割っておく。
+            var arriving = camera.Shift(d) / sent * Aberrated(end.Direction, shape.Speed, shape.Gamma).Factor;
+            // 物体の近くでは、照明の光はまっすぐ進むとみなす。
+            seen = Shade(end.Id, end.From + end.Direction * end.Hit.T, n * (length * camera.PixelSize * 0.5f), shade, end.Direction, length, arriving, shapes, lights, nodes, triangles, warmth);
+        }
+        color[index] = Pack(new(Srgb(seen.X), Srgb(seen.Y), Srgb(seen.Z)));
+    }
+}

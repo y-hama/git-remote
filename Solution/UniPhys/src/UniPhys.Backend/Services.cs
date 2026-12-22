@@ -348,6 +348,13 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
                 Number("時計の遅れ（γ 倍）", "Time dilation (γ)", Dimension.None, body?.Clock?.Gamma);
                 Number("進む向きの長さ（止まっている時を 1）", "Length along the motion (1 at rest)", Dimension.None, 1 / body?.Clock?.Gamma);
             }
+            if (KerrWorld.Fits(s.Scene) && moves)
+            {
+                Number("この物体の時計", "Clock on this body", Dimension.Time, body?.Clock?.Time);
+                Number("時計の遅れ（重力と動き）", "Time dilation (gravity and motion)", Dimension.None, body?.Clock?.Gamma);
+                Number("ブラックホールの中心からの半径 r", "Radius r from the black hole", Dimension.Length, body?.Geodesic?.Radius);
+                Number("エネルギー ÷ mc²（1 未満なら逃げられない）", "Energy ÷ mc² (bound below 1)", Dimension.None, body?.Geodesic?.Energy);
+            }
             if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.Gas) is not null)
             {
                 Number("圧力", "Pressure", Dimension.Pressure, body?.Gas?.Pressure);
