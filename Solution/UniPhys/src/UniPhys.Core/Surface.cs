@@ -21,7 +21,15 @@ public sealed record WaveField(Pose Pose, Vector3D Size, int X, int Y, int Z, (f
 /// <param name="Values">色の濃さ。1 か −1 で最も濃い。X、Y の順に速く変わる。</param>
 /// <param name="Full">最も濃い色にする強さ。電場は V/m、磁場は T。</param>
 /// <param name="Signed">正と負を別の色にするか。強さだけを表す時は false。</param>
-public sealed record FieldSlice(Pose Pose, double Width, double Height, int X, int Y, float[] Values, double Full, bool Signed);
+public sealed record FieldSlice(Pose Pose, double Width, double Height, int X, int Y, float[] Values, double Full, bool Signed)
+{
+    /// <summary>面を等分したマス目ごとの矢印。無ければ null。</summary>
+    public FieldArrows? Arrows { get; init; }
+}
+
+/// <summary>方位磁針のように、場の向きを示す矢印の並び。</summary>
+/// <param name="Items">面の横と縦の向きの成分と、濃さ。場が面に沿っていれば、向きの長さは 1。面に垂直なら 0。X、Y の順に速く変わる。</param>
+public sealed record FieldArrows(int X, int Y, (float X, float Y, float Opacity)[] Items);
 
 /// <summary>変形した物体の、ある時刻の表面。ワールド座標、SI 単位。</summary>
 public sealed record Surface(SurfaceLayout Layout, Vector3D[] Vertices)

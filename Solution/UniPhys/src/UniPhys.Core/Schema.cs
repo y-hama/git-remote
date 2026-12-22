@@ -317,6 +317,8 @@ public static class SchemaCatalog
                 new("magnetic", new("磁場", "Magnetic field")), new("electric", new("電場", "Electric field"))),
             Choice("component", new("表し方", "Shown as"), new("向きを選ぶと、その向きの成分を、正なら橙、負なら青で表す", "A direction shows that component, orange when positive and blue when negative"), true, "strength",
                 new("strength", new("強さ", "Strength")), new("x", new("横（X）の向き", "Across (X)")), new("y", new("縦（Y）の向き", "Up (Y)")), new("z", new("面に垂直（Z）の向き", "Out of the plane (Z)"))),
+            Choice("arrows", new("向きの矢印", "Direction arrows"), new("方位磁針のように、それぞれの場所での場の向きを矢印で示す。場が面から外れるほど短く、弱いほど薄い", "Like compass needles; shorter where the field leaves the plane and fainter where it is weak"), true, "show",
+                new("show", new("表示する", "Show")), new("hide", new("表示しない", "Hide"))),
             SliceLength("width", new("横の長さ", "Width"), new("X（赤の軸）の向きの長さ", "Along X (red)")),
             SliceLength("height", new("縦の長さ", "Height"), new("Y（緑の軸）の向きの長さ", "Along Y (green)")),
             new("fullMagnetic", PropertyType.Real, new("最も濃くする強さ", "Strength of the full color"), new("これより強い所は、同じ色になる。0 なら自動", "Stronger places get the same color; 0 for automatic"))
