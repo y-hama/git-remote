@@ -13,6 +13,8 @@ public struct MpmParticle<T> where T : unmanaged, INumber<T>
     public Mat3<T> Affine;
     /// <summary>変形勾配から単位行列を引いたもの。引いたまま持つと、小さな変形が FP32 の丸めで失われない。</summary>
     public Mat3<T> Displacement;
+    /// <summary>粒子が受け持つ小さな立方体のうち、物体の内側にある割合。</summary>
+    public T Fill;
     public int Body;
 }
 
@@ -117,7 +119,9 @@ public sealed class MpmSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
     public IEnumerable<MaterialSample> Samples()
     {
         var mass = bodies.GetAsArray1D().Select(b => TReal.ToDouble(b.ParticleMass) * units.Mass).ToArray();
-        return Particles().Select(p => new MaterialSample(p.Body, mass[p.Body], ToVector(p.Position) * units.Length, ToVector(p.Velocity) * units.Speed));
+        var volume = Math.Pow(units.Length / PerCell, 3);
+        return Particles().Select(p => new MaterialSample(p.Body, mass[p.Body] * TReal.ToDouble(p.Fill),
+            volume * TReal.ToDouble(p.Fill * (T.One + p.Displacement.DeterminantMinusOne())), ToVector(p.Position) * units.Length, ToVector(p.Velocity) * units.Speed));
     }
 
     /// <summary>物体ごとの保存量。粒子の番号順に FP64 で合計する。</summary>
@@ -128,7 +132,8 @@ public sealed class MpmSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         foreach (var p in Particles())
         {
             var b = constants[p.Body];
-            var m = TReal.ToDouble(b.ParticleMass) * units.Mass;
+            var fill = TReal.ToDouble(p.Fill);
+            var m = fill * TReal.ToDouble(b.ParticleMass) * units.Mass;
             var x = ToVector(p.Position) * units.Length;
             var v = ToVector(p.Velocity) * units.Speed;
             // APIC の粒子は、まわりの速度の勾配の分の運動も持つ。重み関数の広がりは格子の幅の2乗の 1/4。
@@ -139,7 +144,7 @@ public sealed class MpmSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
             // W = μ/2 (tr B − 3) − μ ln J + λ/4 (J² − 1 − 2 ln J)。応力 μ(B − I) + λ/2 (J² − 1) I に対応する。
             var energy = TReal.ToDouble(b.Shear) * (strain / 2 - Math.Log(1 + dj)) + TReal.ToDouble(b.Lambda) * (dj * (2 + dj) / 4 - Math.Log(1 + dj) / 2);
             result[p.Body] += new ConservedTotals(m, v * m, Vector3D.Cross(x, v) * m + spin,
-                m * (Vector3D.Dot(v, v) + local) / 2, energy * TReal.ToDouble(b.ParticleVolume) * units.Stress * Math.Pow(units.Length, 3));
+                m * (Vector3D.Dot(v, v) + local) / 2, energy * fill * TReal.ToDouble(b.ParticleVolume) * units.Stress * Math.Pow(units.Length, 3));
         }
         return result;
     }
@@ -163,14 +168,18 @@ public sealed class MpmSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         for (var j = ry.From; j < ry.To; j++)
         for (var i = rx.From; i < rx.To; i++)
         {
-            var p = new Vector3D((i + 0.5) / PerCell, (j + 0.5) / PerCell, (k + 0.5) / PerCell);
-            if (!body.Contains(p * h))
+            // 中心が内側かどうかだけで粒子を置くと、曲面が半格子の階段になる。格子の幅ほどのへこみしか生じない衝突では、
+            // 触れる時刻も硬さもずれるため、表面の粒子は内側にある割合だけの質量を持たせ、その重心に置く。
+            var (center, fill) = body.Share(new Vector3D(i, j, k) * (h / PerCell), h / PerCell);
+            if (fill == 0)
                 continue;
-            var v = body.Velocity(p * h) * (1 / units.Speed);
+            var p = center * (1 / h);
+            var v = body.Velocity(center) * (1 / units.Speed);
             yield return new()
             {
                 Position = new(TReal.From(p.X), TReal.From(p.Y), TReal.From(p.Z)),
                 Velocity = new(TReal.From(v.X), TReal.From(v.Y), TReal.From(v.Z)),
+                Fill = TReal.From(fill),
                 Body = index,
             };
         }
@@ -198,6 +207,8 @@ public sealed class MpmSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
     {
         var p = particles[index];
         var body = bodies[p.Body];
+        body.ParticleMass *= p.Fill;
+        body.ParticleVolume *= p.Fill;
         var dj = p.Displacement.DeterminantMinusOne();
         var pressure = body.Lambda * TReal.From(0.5) * dj * (TReal.From(2) + dj);
         var stress = (Strain(p.Displacement) * body.Shear).PlusDiagonal(pressure);

@@ -36,6 +36,19 @@ public static class Theory
     /// <summary>両端が自由な細い梁の、最も低い振動の波数 × 長さ。cosh x · cos x = 1 の解。</summary>
     public const double FreeBeamWaveNumber = 4.730040745;
 
+    /// <summary>3×3 の対称行列の、最も小さい固有値と大きい固有値。</summary>
+    public static (double Low, double High) ExtremeEigenvalues(double xx, double yy, double zz, double xy, double yz, double zx)
+    {
+        var mean = (xx + yy + zz) / 3;
+        var (a, b, c) = (xx - mean, yy - mean, zz - mean);
+        var p = Math.Sqrt((a * a + b * b + c * c + 2 * (xy * xy + yz * yz + zx * zx)) / 6);
+        if (p == 0)
+            return (mean, mean);
+        var half = (a * (b * c - yz * yz) - xy * (xy * c - yz * zx) + zx * (xy * yz - b * zx)) / (2 * p * p * p);
+        var angle = Math.Acos(Math.Clamp(half, -1, 1)) / 3;
+        return (mean + 2 * p * Math.Cos(angle + 2 * Math.PI / 3), mean + 2 * p * Math.Cos(angle));
+    }
+
     /// <summary>同じ大きさ・材質の2つの球が触れている時間（ヘルツの理論）。</summary>
     public static double HertzContactTime(ElasticMaterial material, double radius, double approach)
     {

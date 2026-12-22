@@ -28,6 +28,24 @@ public sealed class GprTests : IDisposable
         Assert.True(order >= 1.9, $"次数 {order:F2}");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Free_surfaces_reflect_waves_at_the_right_place(bool shear) => Assert.InRange(Scenarios.WaveSpeed(Single, shear, 24), 0.99, 1.01);
+
+    /// <summary>粗い格子での確認。合格基準（厚さ8格子以上）の測定は UniPhys.Bench で行う。</summary>
+    [Fact]
+    public void Free_beam_vibrates_near_the_theoretical_frequency() => Assert.InRange(Scenarios.BeamFrequency(Single, 4), 0.9, 1.05);
+
+    /// <summary>粗い格子での確認。合格基準（半径32格子）の測定は UniPhys.Bench で行う。</summary>
+    [Fact]
+    public void Ball_flying_through_vacuum_keeps_its_volume_and_shape()
+    {
+        var (volume, ratio) = Scenarios.FreeFlight(Single, 4);
+        Assert.InRange(volume, -0.005, 0.005);
+        Assert.InRange(ratio, -0.05, 0.05);
+    }
+
     [Fact]
     public void Mass_momentum_and_energy_are_conserved()
     {

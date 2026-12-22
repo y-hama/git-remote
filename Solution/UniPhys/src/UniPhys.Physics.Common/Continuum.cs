@@ -18,7 +18,36 @@ public sealed record ElasticMaterial(double Density, double Young, double Poisso
 /// <param name="Contains">点が物体の内側にあるか。</param>
 /// <param name="Min">物体を囲む直方体の角。</param>
 /// <param name="Max">物体を囲む直方体の、反対側の角。</param>
-public sealed record ContinuumBody(ElasticMaterial Material, Func<Vector3D, bool> Contains, Vector3D Min, Vector3D Max, Func<Vector3D, Vector3D> Velocity);
+public sealed record ContinuumBody(ElasticMaterial Material, Func<Vector3D, bool> Contains, Vector3D Min, Vector3D Max, Func<Vector3D, Vector3D> Velocity)
+{
+    /// <summary>一辺 size の小さな立方体のうち物体の内側にある部分の、重心と割合。</summary>
+    public (Vector3D Center, double Fill) Share(Vector3D corner, double size)
+    {
+        const int samples = 6;
+        Vector3D At(double x, double y, double z) => corner + new Vector3D(x, y, z) * size;
+        bool Inside(Vector3D p) => p.X >= Min.X && p.Y >= Min.Y && p.Z >= Min.Z && p.X <= Max.X && p.Y <= Max.Y && p.Z <= Max.Z && Contains(p);
+        if (corner.X > Max.X || corner.Y > Max.Y || corner.Z > Max.Z || corner.X + size < Min.X || corner.Y + size < Min.Y || corner.Z + size < Min.Z)
+            return (Vector3D.Zero, 0);
+        // 8つの角がすべて内側なら、全体が内側とみなす。面が角とちょうど重なる時のため、わずかに内側で調べる。
+        var corners = 0;
+        for (var i = 0; i < 8; i++)
+            corners += Inside(At(0.001 + 0.998 * (i & 1), 0.001 + 0.998 * (i >> 1 & 1), 0.001 + 0.998 * (i >> 2))) ? 1 : 0;
+        if (corners == 8)
+            return (At(0.5, 0.5, 0.5), 1);
+        var (sum, count) = (Vector3D.Zero, 0);
+        for (var k = 0; k < samples; k++)
+        for (var j = 0; j < samples; j++)
+        for (var i = 0; i < samples; i++)
+        {
+            var p = At((i + 0.5) / samples, (j + 0.5) / samples, (k + 0.5) / samples);
+            if (!Inside(p))
+                continue;
+            sum += p;
+            count++;
+        }
+        return count == 0 ? (Vector3D.Zero, 0) : (sum * (1.0 / count), (double)count / (samples * samples * samples));
+    }
+}
 
 /// <summary>計算領域の端の扱い。</summary>
 public enum Edge

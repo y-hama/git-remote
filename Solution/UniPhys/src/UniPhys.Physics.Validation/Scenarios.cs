@@ -57,6 +57,40 @@ public static class Scenarios
         return (speed, Math.Sqrt(error));
     }
 
+    /// <summary>
+    /// C-3: 真空中を直径の5倍だけ斜めにまっすぐ飛んだ球の、体積の変化と、最も長い軸と短い軸の比の変化。
+    /// </summary>
+    /// <param name="cells">半径あたりの格子の数。</param>
+    public static (double Volume, double AxisRatio) FreeFlight(ContinuumSolverFactory create, int cells)
+    {
+        var h = BallRadius / cells;
+        var n = 2 * cells + 12;
+        var size = n * h;
+        var center = Vector3D.One * (size / 2);
+        var velocity = new Vector3D(1, 0.6, 0.3).Normalized() * (0.4 * Rubber.LongitudinalSpeed);
+        var body = new ContinuumBody(Rubber, p => (p - center).Length < BallRadius, center - Vector3D.One * BallRadius, center + Vector3D.One * BallRadius, _ => velocity);
+        using var solver = create(new(n, n, n, h, Edge.Periodic, Edge.Periodic, Edge.Periodic), [body]);
+
+        // 端がつながった領域を飛ばし、球とともに動く位置で形を測る。
+        (double Volume, double Ratio) Shape()
+        {
+            var middle = center + velocity * solver.Time;
+            double Wrap(double d) => d - size * Math.Round(d / size);
+            var samples = solver.Samples().Select(s => (s.Volume, D: s.Position - middle)).Select(s => (s.Volume, D: new Vector3D(Wrap(s.D.X), Wrap(s.D.Y), Wrap(s.D.Z)))).ToList();
+            var volume = samples.Sum(s => s.Volume);
+            double Mean(Func<Vector3D, double> f) => samples.Sum(s => s.Volume * f(s.D)) / volume;
+            var c = new Vector3D(Mean(d => d.X), Mean(d => d.Y), Mean(d => d.Z));
+            double Moment(Func<Vector3D, double> a, Func<Vector3D, double> b) => Mean(d => a(d - c) * b(d - c));
+            var (low, high) = Theory.ExtremeEigenvalues(Moment(d => d.X, d => d.X), Moment(d => d.Y, d => d.Y), Moment(d => d.Z, d => d.Z),
+                Moment(d => d.X, d => d.Y), Moment(d => d.Y, d => d.Z), Moment(d => d.X, d => d.Z));
+            return (volume, Math.Sqrt(high / low));
+        }
+        var before = Shape();
+        solver.Step((int)Math.Round(10 * BallRadius / velocity.Length / solver.TimeStep));
+        var after = Shape();
+        return (after.Volume / before.Volume - 1, after.Ratio / before.Ratio - 1);
+    }
+
     /// <summary>C-4: 両端が自由な、長さが厚さの10倍の梁の最も低い固有振動数。理論値を1とする。</summary>
     /// <param name="cells">厚さあたりの格子の数。</param>
     public static double BeamFrequency(ContinuumSolverFactory create, int cells)
