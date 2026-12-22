@@ -156,4 +156,64 @@ public sealed class HeatTests : IDisposable
         Assert.Equal(1000, body.Heat(), 0.1);
         Assert.Equal(300 + 1000 / body.Capacity, body.MeanTemperature(), 1e-3);
     }
+
+    /// <summary>
+    /// 端の温度を急に変えると、融ける（凍る）境目が、時間の平方根に比例して進む（ノイマンの解。基準 J-8）。
+    /// </summary>
+    /// <param name="wall">端の温度と、始めの温度の、融ける温度からの差。</param>
+    [Theory]
+    [InlineData(20, 0)]
+    [InlineData(40, -20)]
+    [InlineData(-20, 10)]
+    public void Melting_front_advances_as_in_the_stefan_problem(double wall, double start)
+    {
+        // 境目が25格子進むまで。熱が反対の端に届かない長さにする。
+        const int cells = 200;
+        const double size = 1e-4, melting = 273.15;
+        var ice = new HeatMaterial(917, 2.2, 2100) { Melting = melting, Latent = 334e3 };
+        // 端は、いくら熱を出しても温度の変わらない、薄い層で表す。
+        var plate = new HeatMaterial(1e9, 1e6, 1e6);
+        using var bar = Solver(new(cells + 1, 1, 1, size), p => p.X < size ? plate : ice, p => melting + (p.X < size ? wall : start));
+        var root = Root();
+        var time = Math.Pow(25 * size / (2 * root), 2) / ice.Diffusivity;
+        const int steps = 100;
+        for (var n = 0; n < steps; n++)
+            bar.Step(time / steps);
+        var melted = bar.Melted().Skip(1).Sum() * size;
+        var front = wall > 0 ? melted : cells * size - melted;
+        Assert.InRange(front / (2 * root * Math.Sqrt(ice.Diffusivity * time)), 0.98, 1.02);
+
+        // λ√π = Ste₁ e^(−λ²)/erf λ − Ste₂ e^(−λ²)/erfc λ
+        double Root()
+        {
+            var (near, far) = (ice.Capacity * Math.Abs(wall) / ice.Latent, ice.Capacity * Math.Abs(start) / ice.Latent);
+            double low = 1e-6, high = 3;
+            for (var k = 0; k < 60; k++)
+            {
+                var x = (low + high) / 2;
+                var pull = Math.Exp(-x * x) * (near / Erf(x) - far / (1 - Erf(x))) - x * Math.Sqrt(Math.PI);
+                if (pull > 0) low = x; else high = x;
+            }
+            return low;
+        }
+
+        static double Erf(double x) => 2 / Math.Sqrt(Math.PI) * Enumerable.Range(0, 400).Sum(i => Math.Exp(-Math.Pow((i + 0.5) / 400 * x, 2))) * x / 400;
+    }
+
+    /// <summary>断熱した中では、融けても熱の総量は変わらず、氷と水が混ざれば、どちらかが無くなるまで融ける温度になる。</summary>
+    [Fact]
+    public void Melting_keeps_the_heat()
+    {
+        const int cells = 20;
+        var ice = new HeatMaterial(917, 2.2, 2100) { Melting = 273.15, Latent = 334e3 };
+        using var block = Solver(new(cells, 4, 4, 2.5e-4), _ => ice, p => p.X < 0.0025 ? 253.15 : 333.15);
+        var before = block.Heat();
+        for (var n = 0; n < 400; n++)
+            block.Step(0.5);
+        // 半分が 60 K 熱い液体、半分が 20 K 冷たい固体。余った熱は 40 K 分なので、固体の一部が融ける。
+        var expected = 0.5 + 0.5 * 40 * ice.Capacity / ice.Latent;
+        Assert.InRange(Math.Abs(block.Heat() - before) / (0.5 * 60 * ice.Capacity * 917 * cells * 16 * Math.Pow(2.5e-4, 3)), 0, 1e-4);
+        Assert.All(block.Temperatures(), t => Assert.Equal(273.15, t, 0.2));
+        Assert.Equal(expected, block.Melted().Average(), 0.003);
+    }
 }

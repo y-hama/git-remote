@@ -21,6 +21,8 @@ public struct HeatCell<T> where T : unmanaged, INumber<T>
     public T Glow;
     /// <summary>外側の温度と、触れている気体や液体が運ぶ熱。</summary>
     public T Outside, Transfer;
+    /// <summary>すべて融かすのに要る熱 [J] と、融ける温度。</summary>
+    public T Latent, Melting;
     /// <summary>隣の格子の番号。</summary>
     public int LowerX, UpperX, LowerY, UpperY, LowerZ, UpperZ;
 }
@@ -54,6 +56,10 @@ public sealed class HeatSolver<T, TReal> : IDisposable
     private const int parts = 12;
     /// <summary>格子に物の境目があるかを、1辺で幾つおきの点で調べるか。</summary>
     private const int probes = 4;
+    /// <summary>融けている途中の格子の、熱容量に掛ける値。</summary>
+    private const double Mush = 1e6;
+    /// <summary>融けている格子を決め直す回数の上限。</summary>
+    private const int rounds = 50;
     /// <summary>1 − 1/√2。</summary>
     private const double gamma = 0.29289321881345254;
 
@@ -68,13 +74,18 @@ public sealed class HeatSolver<T, TReal> : IDisposable
     private readonly MemoryBuffer1D<HeatCell<T>, Stride1D.Dense> cells;
     private readonly MemoryBuffer1D<HeatTouch<T>, Stride1D.Dense> touches;
     private MemoryBuffer1D<HeatLink<T>, Stride1D.Dense> links;
+    /// <summary>融けた割合。</summary>
+    private readonly MemoryBuffer1D<T, Stride1D.Dense> melted, now;
+    private readonly MemoryBuffer1D<int, Stride1D.Dense> changed;
+    private readonly bool melts;
     private readonly MemoryBuffer1D<T, Stride1D.Dense> warmth, trial, first, second, diagonal, residual, direction, image, source, sums;
 
-    private readonly Action<Index1D, int, T, T, T, ArrayView<HeatCell<T>>, ArrayView<HeatTouch<T>>, ArrayView<HeatLink<T>>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>> flow;
+    private readonly Action<Index1D, int, T, T, T, ArrayView<HeatCell<T>>, ArrayView<HeatTouch<T>>, ArrayView<HeatLink<T>>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>> flow;
     private readonly Action<Index1D, int, T, ArrayView<HeatCell<T>>, ArrayView<HeatTouch<T>>, ArrayView<HeatLink<T>>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>> apply;
     private readonly Action<Index1D, int, T, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>> descend;
     private readonly Action<Index1D, int, T, ArrayView<T>, ArrayView<T>, ArrayView<T>> aim;
     private readonly Action<Index1D, int, T, T, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>> combine;
+    private readonly Action<Index1D, int, T, ArrayView<HeatCell<T>>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<int>>? change;
 
     /// <param name="tolerance">連立方程式を解く時に許す、残りの割合。</param>
     public HeatSolver(Accelerator accelerator, IReadOnlyList<HeatBody> bodies, double tolerance = 1e-5)
@@ -103,7 +114,7 @@ public sealed class HeatSolver<T, TReal> : IDisposable
         cells = accelerator.Allocate1D(Array.ConvertAll(made, c => new HeatCell<T>
         {
             Capacity = TReal.From(c.Capacity), Lower = Real(c.Lower), Upper = Real(c.Upper), Surface = TReal.From(c.Surface), Depth = TReal.From(c.Depth), Glow = TReal.From(c.Glow),
-            Outside = TReal.From(c.Outside - origin), Transfer = TReal.From(c.Transfer),
+            Outside = TReal.From(c.Outside - origin), Transfer = TReal.From(c.Transfer), Latent = TReal.From(c.Latent), Melting = TReal.From(c.Melting - origin),
             LowerX = c.LowerX, UpperX = c.UpperX, LowerY = c.LowerY, UpperY = c.UpperY, LowerZ = c.LowerZ, UpperZ = c.UpperZ,
         }));
         touches = accelerator.Allocate1D<HeatTouch<T>>(count);
@@ -112,9 +123,14 @@ public sealed class HeatSolver<T, TReal> : IDisposable
         warmth = accelerator.Allocate1D(Array.ConvertAll(initial, t => TReal.From(t - origin)));
         MemoryBuffer1D<T, Stride1D.Dense> Empty() => accelerator.Allocate1D(new T[count]);
         (trial, first, second, diagonal, residual, direction, image, source) = (Empty(), Empty(), Empty(), Empty(), Empty(), Empty(), Empty(), Empty());
+        melts = made.Any(c => c.Latent > 0);
+        melted = accelerator.Allocate1D(Array.ConvertAll([.. initial.Index()], t => made[t.Index].Latent > 0 && t.Item > made[t.Index].Melting ? T.One : T.Zero));
+        (now, changed) = (Empty(), accelerator.Allocate1D<int>(1));
+        if (melts)
+            change = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, T, ArrayView<HeatCell<T>>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<int>>(ChangeBlock);
         given = new double[count];
         sums = accelerator.Allocate1D<T>(blocks);
-        flow = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, T, T, T, ArrayView<HeatCell<T>>, ArrayView<HeatTouch<T>>, ArrayView<HeatLink<T>>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>>(FlowBlock);
+        flow = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, T, T, T, ArrayView<HeatCell<T>>, ArrayView<HeatTouch<T>>, ArrayView<HeatLink<T>>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>>(FlowBlock);
         apply = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, T, ArrayView<HeatCell<T>>, ArrayView<HeatTouch<T>>, ArrayView<HeatLink<T>>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>>(ApplyBlock);
         descend = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, T, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>>(DescendBlock);
         aim = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, T, ArrayView<T>, ArrayView<T>, ArrayView<T>>(AimBlock);
@@ -179,13 +195,10 @@ public sealed class HeatSolver<T, TReal> : IDisposable
         var part = TReal.From(gamma * time);
         if (isGiven)
             source.CopyFromCPU(Array.ConvertAll(given, g => TReal.From(g / time)));
-        // (C − γΔt J) k₁ = F(u)、(C − γΔt J) k₂ = F(u + Δt k₁) − 2C k₁、u ← u + Δt (3k₁ + k₂)/2。J は u での傾き。
-        flow(blocks, blockSize, T.Zero, part, TReal.From(origin), cells.View, touches.View, links.View, source.View, warmth.View, first.View, residual.View, diagonal.View);
-        Solve(part, first);
-        combine(blocks, blockSize, TReal.From(time), T.Zero, warmth.View, first.View, second.View, trial.View);
-        flow(blocks, blockSize, TReal.From(-2), T.Zero, TReal.From(origin), cells.View, touches.View, links.View, source.View, trial.View, first.View, residual.View, diagonal.View);
-        Solve(part, second);
-        combine(blocks, blockSize, TReal.From(1.5 * time), TReal.From(0.5 * time), warmth.View, first.View, second.View, warmth.View);
+        if (melts)
+            Melt(time);
+        else
+            Conduct(time, part);
         Time += time;
         if (isGiven)
         {
@@ -194,6 +207,44 @@ public sealed class HeatSolver<T, TReal> : IDisposable
             isGiven = false;
         }
     }
+
+    private void Conduct(double time, T part)
+    {
+        // (C − γΔt J) k₁ = F(u)、(C − γΔt J) k₂ = F(u + Δt k₁) − 2C k₁、u ← u + Δt (3k₁ + k₂)/2。J は u での傾き。
+        flow(blocks, blockSize, T.Zero, part, TReal.From(origin), cells.View, touches.View, links.View, source.View, melted.View, warmth.View, first.View, residual.View, diagonal.View);
+        Solve(part, first);
+        combine(blocks, blockSize, TReal.From(time), T.Zero, warmth.View, first.View, second.View, trial.View);
+        flow(blocks, blockSize, TReal.From(-2), T.Zero, TReal.From(origin), cells.View, touches.View, links.View, source.View, melted.View, trial.View, first.View, residual.View, diagonal.View);
+        Solve(part, second);
+        combine(blocks, blockSize, TReal.From(1.5 * time), TReal.From(0.5 * time), warmth.View, first.View, second.View, warmth.View);
+    }
+
+    /// <summary>
+    /// 融ける物を含む時の1ステップ。ステップの終わりの温度で熱を流す（後退オイラー法）。
+    /// どの格子が融けている途中かを仮に決めて解き、変わった格子が無くなるまで繰り返す。繰り返しの途中で止めても、熱の総量は変わらない。
+    /// </summary>
+    private void Melt(double time)
+    {
+        warmth.CopyTo(trial);
+        melted.CopyTo(now);
+        second.MemSetToZero();
+        for (var n = 0; n < rounds; n++)
+        {
+            // (C − Δt J) k = F(u) − C (受けた熱) ÷ Δt
+            flow(blocks, blockSize, TReal.From(-1 / time), TReal.From(time), TReal.From(origin), cells.View, touches.View, links.View, source.View, now.View, trial.View, second.View, residual.View, diagonal.View);
+            Solve(TReal.From(time), first);
+            changed.MemSetToZero();
+            change!(blocks, blockSize, TReal.From(time), cells.View, first.View, second.View, warmth.View, melted.View, trial.View, now.View, changed.View);
+            Rounds = n + 1;
+            if (changed.GetAsArray1D()[0] == 0)
+                break;
+        }
+        trial.CopyTo(warmth);
+        now.CopyTo(melted);
+    }
+
+    /// <summary>前のステップで、融けている格子を決め直した回数。</summary>
+    public int Rounds { get; private set; }
 
     /// <summary>すべての格子の温度 [K]。</summary>
     public double[] Temperatures() => Array.ConvertAll(warmth.GetAsArray1D(), w => origin + TReal.ToDouble(w));
@@ -218,17 +269,34 @@ public sealed class HeatSolver<T, TReal> : IDisposable
         })];
     }
 
-    /// <summary>基準の温度（時刻0の平均）から測った、すべての物体が持つ熱 [J]。</summary>
-    public double Heat() => warmth.GetAsArray1D().Select((w, i) => TReal.ToDouble(w) * made[i].Capacity).Sum();
+    /// <summary>物体ごとの、融けた割合。融けない物体では null。</summary>
+    public double?[] Molten()
+    {
+        var all = melts ? Melted() : [];
+        return [.. shapes.Select((_, b) =>
+        {
+            var cells = Enumerable.Range(starts[b], starts[b + 1] - starts[b]);
+            return melts && cells.Sum(i => made[i].Latent) is > 0 and var whole ? cells.Sum(i => all[i] * made[i].Latent) / whole : (double?)null;
+        })];
+    }
 
-    public double MeanTemperature() => origin + Heat() / Capacity;
+    /// <summary>基準の温度（時刻0の平均）から測った、すべての物体が持つ熱 [J]。</summary>
+    /// <remarks>融けた分の潜熱も含む。</remarks>
+    public double Heat() => Sensible() + (melts ? melted.GetAsArray1D().Select((f, i) => TReal.ToDouble(f) * made[i].Latent).Sum() : 0);
+
+    private double Sensible() => warmth.GetAsArray1D().Select((w, i) => TReal.ToDouble(w) * made[i].Capacity).Sum();
+
+    public double MeanTemperature() => origin + Sensible() / Capacity;
+
+    /// <summary>格子ごとの、融けた割合。</summary>
+    public double[] Melted() => Array.ConvertAll(melted.GetAsArray1D(), TReal.ToDouble);
 
     public void Dispose()
     {
         cells.Dispose();
         touches.Dispose();
         links.Dispose();
-        foreach (var b in new[] { warmth, trial, first, second, diagonal, residual, direction, image, source, sums })
+        foreach (var b in new[] { melted, now, warmth, trial, first, second, diagonal, residual, direction, image, source, sums })
             b.Dispose();
     }
 
@@ -260,7 +328,7 @@ public sealed class HeatSolver<T, TReal> : IDisposable
 
     /// <summary>格子に流れ込む熱 [W] に、keep × 容量 × before を足して residual に置く。part が 0 でなければ、連立方程式の対角成分も作る。</summary>
     /// <param name="origin">warmth が 0 の時の温度 [K]。</param>
-    private static void FlowBlock(Index1D block, int size, T keep, T part, T origin, ArrayView<HeatCell<T>> cells, ArrayView<HeatTouch<T>> touches, ArrayView<HeatLink<T>> links, ArrayView<T> source, ArrayView<T> warmth, ArrayView<T> before, ArrayView<T> residual, ArrayView<T> diagonal)
+    private static void FlowBlock(Index1D block, int size, T keep, T part, T origin, ArrayView<HeatCell<T>> cells, ArrayView<HeatTouch<T>> touches, ArrayView<HeatLink<T>> links, ArrayView<T> source, ArrayView<T> melted, ArrayView<T> warmth, ArrayView<T> before, ArrayView<T> residual, ArrayView<T> diagonal)
     {
         var end = XMath.Min((block + 1) * size, cells.IntLength);
         for (var i = block * size; i < end; i++)
@@ -289,9 +357,11 @@ public sealed class HeatSolver<T, TReal> : IDisposable
                 gained -= lost * touch.Bare;
                 paths += slope / (T.One + c.Depth * slope) * touch.Bare;
             }
+            // 融けている途中の格子は、熱を受けても融ける温度のままでいる。熱容量をとても大きいとして解く。
+            var capacity = melted[i] > T.Zero && melted[i] < T.One ? c.Capacity * TReal.From(Mush) : c.Capacity;
             residual[i] = gained + keep * c.Capacity * before[i];
             if (part > T.Zero)
-                diagonal[i] = c.Capacity + part * paths;
+                diagonal[i] = capacity + part * paths;
         }
     }
 
@@ -331,6 +401,32 @@ public sealed class HeatSolver<T, TReal> : IDisposable
         var end = XMath.Min((block + 1) * size, direction.IntLength);
         for (var i = block * size; i < end; i++)
             direction[i] = residual[i] / diagonal[i] + direction[i] * keep;
+    }
+
+    /// <summary>解いた速さから、ステップの初めから受けた熱（温度の単位）を進め、温度と、融けた割合に振り分ける。</summary>
+    /// <param name="melted">ステップの初めの、融けた割合。now が、今の見積もり。</param>
+    /// <param name="changed">状態（固体、途中、液体）が変わった格子があれば 1。</param>
+    private static void ChangeBlock(Index1D block, int size, T time, ArrayView<HeatCell<T>> cells, ArrayView<T> rate, ArrayView<T> gained, ArrayView<T> warmth, ArrayView<T> melted, ArrayView<T> trial, ArrayView<T> now, ArrayView<int> changed)
+    {
+        var end = XMath.Min((block + 1) * size, warmth.IntLength);
+        for (var i = block * size; i < end; i++)
+        {
+            var (c, old) = (cells[i], now[i]);
+            var mixed = old > T.Zero && old < T.One;
+            gained[i] += rate[i] * time * (mixed ? TReal.From(Mush) : T.One);
+            if (c.Latent <= T.Zero)
+            {
+                trial[i] = warmth[i] + gained[i];
+                continue;
+            }
+            // 融ける温度の固体から測った熱を、すべて融かす熱を1として表す。固体は 0 より小さく、液体は 1 より大きい。
+            var ratio = c.Capacity / c.Latent;
+            var heat = melted[i] + (warmth[i] - c.Melting + gained[i]) * ratio;
+            var part = heat < T.Zero ? T.Zero : heat > T.One ? T.One : heat;
+            (now[i], trial[i]) = (part, c.Melting + (heat - part) / ratio);
+            if (mixed != (part > T.Zero && part < T.One) || !mixed && old != part)
+                changed[0] = 1;
+        }
     }
 
     private static void CombineBlock(Index1D block, int size, T a, T b, ArrayView<T> start, ArrayView<T> first, ArrayView<T> second, ArrayView<T> result)
