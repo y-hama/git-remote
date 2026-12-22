@@ -16,6 +16,8 @@ public abstract record SceneNode(Guid Id, string Name)
 {
     public Guid? Parent { get; init; }
     public Pose Pose { get; init; } = Pose.Identity;
+    /// <summary>描く時刻での速度（ワールド座標、m/s）。計算の結果を描く時だけ入り、保存も編集もしない。</summary>
+    public Vector3D Motion { get; init; }
 }
 
 public sealed record SceneObject(Guid Id, string Name) : SceneNode(Id, Name)

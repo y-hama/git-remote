@@ -253,7 +253,8 @@
             "component": "z",
             "width": 1.3,
             "height": 1.3,
-            "fullElectric": 200
+            "fullElectric": 200,
+            "arrows": "hide"
           }
         }
       ]

@@ -54,6 +54,36 @@ public sealed class SlicePaintTests : IDisposable
         Assert.True(strength.G > strength.R && strength.G > strength.B, $"{strength}");
     }
 
+    /// <summary>矢印は、場の向きに細くとがる。面から外れる場では消える。</summary>
+    [Fact]
+    public void Arrow_points_along_the_field()
+    {
+        byte[] Draw(float x, float y)
+        {
+            var id = Guid.NewGuid();
+            var scene = SceneEditor.Apply(Scene.Create(SceneScale.Normal), new SceneEdit.AddObject(id, "面", null, [TraitKeys.FieldSlice])).Scene;
+            scene = scene with { View = scene.View with { ShowAxes = false, ShowGrid = false, AmbientLight = true, FreeCamera = new(Vector3D.Zero, 10, -Math.PI / 2, Math.PI / 2 * 0.999, 0.8) } };
+            var slice = new FieldSlice(Pose.Identity, 8, 8, 2, 2, [0, 0, 0, 0], 1, false) { Arrows = new(1, 1, [(x, y, 1)]) };
+            return tracer.Render(scene, Camera.Of(scene), width, height, surfaces: new Dictionary<Guid, Surface> { [id] = new(new([], [], 0), []) { Slice = slice } }).Rgba;
+        }
+
+        // 明るい画素の重心は、広い三角形のある、矢印の先の側に寄る。面の X は画面の右、Y は上。
+        (double X, double Y) Center(byte[] image)
+        {
+            double sum = 0, sx = 0, sy = 0;
+            for (var row = 14; row < height - 14; row++)
+                for (var column = 22; column < width - 22; column++)
+                    if (image[4 * (row * width + column)] is var light)
+                        (sum, sx, sy) = (sum + light, sx + light * (column + 0.5 - width / 2.0), sy + light * (height / 2.0 - row - 0.5));
+            return sum > 0 ? (sx / sum, sy / sum) : default;
+        }
+
+        Assert.True(Center(Draw(1, 0)) is { X: > 0.5, Y: > -0.5 and < 0.5 });
+        Assert.True(Center(Draw(-1, 0)) is { X: < -0.5 });
+        Assert.True(Center(Draw(0, 1)) is { Y: > 0.5, X: > -0.5 and < 0.5 });
+        Assert.Equal(default, Center(Draw(0, 0)));
+    }
+
     /// <summary>物体の後ろの面は見えない。2枚あれば、手前の面が濃く見える。並べる順番にはよらない。</summary>
     [Fact]
     public void Nearer_things_hide_farther_ones()

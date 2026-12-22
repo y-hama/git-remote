@@ -92,7 +92,7 @@ public sealed class SceneWorld : IWorld
             throw Fail(elastic[0], "を計算できません。流体のあるシーンでは、弾性体はまだ動かせません。「変形」を「剛体」か「自動」にしてください", "cannot be computed; elastic bodies cannot be combined with a fluid yet. Set its deformation to Rigid or Automatic");
         rigid = [.. items.Except(elastic)];
         foreach (var node in scene.Nodes.Values.OfType<SceneObject>().Where(SceneMagnets.Is))
-            {
+        {
             if (rigid.FirstOrDefault(i => i.Node.Id == node.Id) is not { } item)
                 throw new WorldException(new(node.Id, null, new($"「{node.Name}」の「変形」を「剛体」か「動かない」にし、「力学」の特性を付けてください。磁石とコイルは、変形しない物体だけを計算できます", $"\"{node.Name}\" needs the Dynamics trait with a rigid or fixed body; magnets and coils cannot deform")));
             SceneMagnets.Check(node, item.Body.Exact is not null);

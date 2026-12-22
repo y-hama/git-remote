@@ -101,6 +101,11 @@ public sealed class ChargeWorldTests
         var exact = 1.2 / 2 * (0.04 / Math.Sqrt(0.04 * 0.04 + 1e-4) - 0.02 / Math.Sqrt(0.02 * 0.02 + 1e-4));
         Assert.Equal(1, slice.Values[slice.Y / 2 * slice.X + slice.X / 2] * slice.Full / exact, 1e-3);
         Assert.True(slice.Signed);
+        // 矢印は、軸に近い所ではほとんど面に垂直なので短く、軸から離れる向きに傾く。
+        var arrows = slice.Arrows!;
+        var last = arrows.Items[arrows.Y / 2 * arrows.X + arrows.X - 1];
+        Assert.InRange(last.X, 0.005, 0.1);
+        Assert.Equal(1 + Math.Log10(exact / 0.1) / 3, last.Opacity, 1e-3);
     }
 
     [Fact]

@@ -6,7 +6,7 @@ public enum SceneScale { Micro, Normal, Macro }
 
 public readonly record struct LocalizedText(string Ja, string En);
 
-public enum Dimension { None, Length, Velocity, AngularVelocity, Density, Stress, Angle, Mass, Energy, Viscosity, Temperature, Pressure, Conductivity, HeatCapacity, HeatTransfer, Expansion, LatentHeat, Volume, MagneticField, Resistivity, Voltage, Current, ElectricField, Frequency, Power, ElectricConductivity }
+public enum Dimension { None, Length, Velocity, AngularVelocity, Density, Stress, Angle, Mass, Energy, Viscosity, Temperature, Pressure, Conductivity, HeatCapacity, HeatTransfer, Expansion, LatentHeat, Volume, MagneticField, Resistivity, Voltage, Current, ElectricField, Frequency, Power, ElectricConductivity, Time }
 
 /// <summary>画面に出す単位。表示値 = SI 値 / SiPerUnit。</summary>
 public readonly record struct DisplayUnit(string Symbol, double SiPerUnit);
@@ -49,6 +49,7 @@ public static class Units
         (Dimension.ElectricField, _) => new("V/m", 1),
         (Dimension.Frequency, _) => new("Hz", 1),
         (Dimension.Power, _) => new("W", 1),
+        (Dimension.Time, _) => new("s", 1),
         (Dimension.ElectricConductivity, _) => new("S/m", 1),
         (Dimension.Pressure, SceneScale.Micro) => new("MPa", 1e6),
         (Dimension.Pressure, _) => new("Pa", 1),
@@ -342,6 +343,8 @@ public static class SchemaCatalog
                 new("magnetic", new("磁場", "Magnetic field")), new("electric", new("電場", "Electric field"))),
             Choice("component", new("表し方", "Shown as"), new("向きを選ぶと、その向きの成分を、正なら橙、負なら青で表す", "A direction shows that component, orange when positive and blue when negative"), true, "strength",
                 new("strength", new("強さ", "Strength")), new("x", new("横（X）の向き", "Across (X)")), new("y", new("縦（Y）の向き", "Up (Y)")), new("z", new("面に垂直（Z）の向き", "Out of the plane (Z)"))),
+            Choice("arrows", new("向きの矢印", "Direction arrows"), new("方位磁針のように、それぞれの場所での場の向きを矢印で示す。場が面から外れるほど短く、弱いほど薄い", "Like compass needles; shorter where the field leaves the plane and fainter where it is weak"), true, "show",
+                new("show", new("表示する", "Show")), new("hide", new("表示しない", "Hide"))),
             SliceLength("width", new("横の長さ", "Width"), new("X（赤の軸）の向きの長さ", "Along X (red)")),
             SliceLength("height", new("縦の長さ", "Height"), new("Y（緑の軸）の向きの長さ", "Along Y (green)")),
             new("fullMagnetic", PropertyType.Real, new("最も濃くする強さ", "Strength of the full color"), new("これより強い所は、同じ色になる。0 なら自動", "Stronger places get the same color; 0 for automatic"))

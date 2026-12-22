@@ -31,8 +31,11 @@ public sealed class SlicePaint(Accelerator accelerator) : IDisposable
                 R0 = Float3.From(x * camera.Focus), R1 = Float3.From(y * camera.Focus), R2 = Float3.From(z * camera.Focus),
                 Origin = new((float)Vector3D.Dot(x, from), (float)Vector3D.Dot(y, from), (float)Vector3D.Dot(z, from)),
                 X = s.X, Y = s.Y, First = numbers.Count, Signed = s.Signed ? 1 : 0,
+                ArrowX = s.Arrows?.X ?? 0, ArrowY = s.Arrows?.Y ?? 0, FirstArrow = numbers.Count + s.Values.Length, Shape = (float)(s.Width / s.Height), Size = (float)(s.Width / camera.Focus),
             });
             numbers.AddRange(s.Values);
+            if (s.Arrows is { } needles)
+                numbers.AddRange(needles.Items.SelectMany(n => new[] { n.X, n.Y, n.Opacity }));
         }
         draw(blocks, blockSize, view, places.Upload(all), values.Upload(numbers), depth, color);
     }
@@ -74,11 +77,42 @@ public sealed class SlicePaint(Accelerator accelerator) : IDisposable
                 var hide = strongest * XMath.Min(XMath.Abs(value), 1f);
                 var paint = s.Signed == 0 ? new Float3(0.15f, 0.85f, 0.6f) : value > 0f ? new Float3(1f, 0.35f, 0.04f) : new Float3(0.05f, 0.35f, 1f);
                 light = light * (1f - hide) + paint * hide;
+                if (s.ArrowX > 0)
+                {
+                    // 画素1つが面の上で覆う幅。斜めから見ると広がる。
+                    var slant = XMath.Max(XMath.Abs(Float3.Dot(s.R2, d)), 0.05f);
+                    var arrow = 0.9f * Arrow(s, u, v, best * camera.PixelSize / slant / s.Size, values);
+                    light = light * (1f - arrow) + new Float3(0.9f, 0.9f, 0.9f) * arrow;
+                }
                 touched = true;
             }
             if (touched)
                 color[i] = RayTracer.Pack(new(RayTracer.Srgb(light.X), RayTracer.Srgb(light.Y), RayTracer.Srgb(light.Z)));
         }
+    }
+
+    /// <summary>矢印が画素を覆う割合 × 濃さ。長さは、マス目の短い方の辺を 1 として測る。</summary>
+    /// <param name="pixel">画素の幅 ÷ 面の横の長さ。</param>
+    private static float Arrow(SliceData s, float u, float v, float pixel, ArrayView<float> values)
+    {
+        var (x, y) = ((u + 1f) * 0.5f * s.ArrowX, (v + 1f) * 0.5f * s.ArrowY);
+        var (i, j) = (XMath.Clamp((int)x, 0, s.ArrowX - 1), XMath.Clamp((int)y, 0, s.ArrowY - 1));
+        var at = s.FirstArrow + 3 * (j * s.ArrowX + i);
+        var (ax, ay, opacity) = (values[at], values[at + 1], values[at + 2]);
+        var length = XMath.Sqrt(ax * ax + ay * ay);
+        if (opacity <= 0f || length < 0.05f)
+            return 0f;
+        // 横の長さを 1 とした、マス目の辺。
+        var (w, h) = (1f / s.ArrowX, 1f / (s.Shape * s.ArrowY));
+        var side = XMath.Min(w, h);
+        var (px, py) = ((x - i - 0.5f) * w / side, (y - j - 0.5f) * h / side);
+        var (along, off) = ((px * ax + py * ay) / length, XMath.Abs(py * ax - px * ay) / length);
+        // 軸と、先の三角形。先へ行くほど細い。
+        var half = 0.42f * length;
+        var head = 0.36f * length;
+        var width = along > half - head ? 0.42f * (half - along) : 0.035f;
+        var outside = XMath.Max(off - width, XMath.Abs(along) - half);
+        return opacity * XMath.Clamp(0.5f - outside * side / XMath.Max(pixel, 1e-9f), 0f, 1f);
     }
 
     /// <summary>まわりの4つの値を、距離に応じて混ぜる。値は、面の端から端までを等分した点にある。</summary>
@@ -97,4 +131,8 @@ public struct SliceData
 {
     public Float3 R0, R1, R2, Origin;
     public int X, Y, First, Signed;
+    /// <summary>矢印の数。無ければ 0。</summary>
+    public int ArrowX, ArrowY, FirstArrow;
+    /// <summary>横 ÷ 縦の長さと、横の長さ ÷ 注視距離。</summary>
+    public float Shape, Size;
 }

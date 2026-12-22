@@ -19,6 +19,8 @@ public sealed record BodyReport(Vector3D Velocity, Vector3D AngularVelocity, dou
     public double? Magnetic { get; init; }
     /// <summary>全部のアンテナが送り出している電力 [W] の、直前の1周期の平均。アンテナでない物体では null。</summary>
     public double? Radiated { get; init; }
+    /// <summary>物体と一緒に動く時計の時刻 [s] と、その遅れ方（ローレンツ因子 γ）。光速に近い物体のシーンだけに入る。</summary>
+    public (double Time, double Gamma)? Clock { get; init; }
 }
 
 /// <summary>系全体の量と、保存則の破れ。</summary>
@@ -92,7 +94,7 @@ public sealed record WorldView(ImmutableDictionary<Guid, Pose> Poses, ImmutableD
     {
         foreach (var (id, pose) in Poses)
             if (scene.Nodes.TryGetValue(id, out var node))
-                scene = scene.Set(node with { Pose = node.Parent is { } parent ? scene.WorldPose(parent).Inverse() * pose : pose });
+                scene = scene.Set(node with { Pose = node.Parent is { } parent ? scene.WorldPose(parent).Inverse() * pose : pose, Motion = Bodies.GetValueOrDefault(id)?.Velocity ?? Vector3D.Zero });
         return scene;
     }
 }
