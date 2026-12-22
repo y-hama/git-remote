@@ -1,0 +1,43 @@
+@inherits AppComponent
+@implements IAsyncDisposable
+@inject IJSRuntime Js
+
+<section class="viewport" @ref="element" tabindex="0" data-testid="viewport">
+    <canvas></canvas>
+    <div class="modes">
+        @foreach (var (kind, key) in Modes)
+        {
+            <button aria-pressed="@(App.Status?.Gizmo == kind ? "true" : "false")" data-testid="@key" @onclick="() => App.SetView(new() { Gizmo = kind })">@L[key]</button>
+        }
+    </div>
+</section>
+
+@code {
+    private static readonly (GizmoKind, string)[] Modes = [(GizmoKind.GizmoMove, "GizmoMove"), (GizmoKind.GizmoRotate, "GizmoRotate"), (GizmoKind.GizmoScale, "GizmoScale")];
+    private ElementReference element;
+    private IJSObjectReference? viewport;
+
+    protected override async Task OnAfterRenderAsync(bool first)
+    {
+        if (!first)
+            return;
+        await using var module = await Js.InvokeAsync<IJSObjectReference>("import", "./viewport.js");
+        viewport = await module.InvokeAsync<IJSObjectReference>("create", element);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Dispose();
+        if (viewport is null)
+            return;
+        try
+        {
+            await viewport.InvokeVoidAsync("dispose");
+            await viewport.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+            // 画面が先に閉じた。ブラウザ側は既に無い。
+        }
+    }
+}

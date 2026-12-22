@@ -1,6 +1,6 @@
 # UniPhys
 
-統合物理シミュレータ（開発中）。現在は M0（基盤）の実装段階で、画面はまだありません。
+統合物理シミュレータ（開発中）。現在は M0（基盤）で、オブジェクトの配置・編集・カメラ操作ができます。物理の計算はまだありません。
 
 - 要件・設計: [docs/Project.md](docs/Project.md)
 - 進捗: [docs/plan/board.md](docs/plan/board.md)
@@ -12,9 +12,31 @@
 - FFmpeg（録画機能で使用。M2 以降）
 - GPU を使う場合は、そのドライバ
 
+## 起動
+
+```powershell
+# Windows
+powershell -ExecutionPolicy Bypass -File run.ps1 scenes\m0-basic.uniphys.json
+```
+
+```bash
+# Linux
+./run.sh scenes/m0-basic.uniphys.json
+```
+
+シーンを省くと、空のシーンで始まります。GPU を使わない場合は `-Cpu`（Linux は `UNIPHYS_CPU=1`）を付けます。
+
+## デモシーン
+
+| ファイル | 内容 |
+| --- | --- |
+| `scenes/m0-basic.uniphys.json` | 基本形状、グループ、注視カメラ、照明の配置例 |
+
 ## ビルドとテスト
 
 ```bash
 dotnet build UniPhys.slnx
 dotnet test UniPhys.slnx
 ```
+
+画面のテスト（`UniPhys.Frontend.E2E`）には Chromium が必要です。初回だけ `pwsh tests/UniPhys.Frontend.E2E/bin/Debug/net10.0/playwright.ps1 install chromium` を実行します。

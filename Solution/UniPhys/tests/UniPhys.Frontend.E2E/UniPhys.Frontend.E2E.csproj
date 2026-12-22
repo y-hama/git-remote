@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Playwright" />
+    <ProjectReference Include="../../src/UniPhys.Contracts/UniPhys.Contracts.csproj" />
+    <!-- 別プロセスとして起動するため、ビルドだけを先に済ませる。 -->
+    <ProjectReference Include="../../src/UniPhys.Backend/UniPhys.Backend.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../src/UniPhys.Frontend/UniPhys.Frontend.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,150 @@
+@inherits AppComponent
+
+<section class="panel tree-panel" data-testid="tree">
+    <h2>@L["Objects"]</h2>
+    <div class="tools">
+        <div class="menu">
+            <button data-testid="add" disabled="@(!App.CanEdit)" @onclick="() => adding = !adding">@L["Add"] ▾</button>
+            @if (adding)
+            {
+                <div class="popup">@AddItems</div>
+            }
+        </div>
+        <button data-testid="delete" disabled="@(!CanChange)" @onclick="Delete">@L["Delete"]</button>
+        <button data-testid="duplicate" disabled="@(!CanChange)" @onclick="Duplicate">@L["Duplicate"]</button>
+    </div>
+    <div class="scroll" role="tree" @onclick="() => App.Select(null)">
+        @if (App.Scene is { Nodes.Count: 0 })
+        {
+            <p class="hint">@L["Empty"]</p>
+        }
+        @Level("", 0)
+        <div class="tail" @ondragover:preventDefault @ondrop="@(() => Drop("", null))"></div>
+    </div>
+</section>
+
+@if (menu is { } at)
+{
+    <div class="backdrop" @onclick="() => menu = null" @oncontextmenu="() => menu = null" @oncontextmenu:preventDefault></div>
+    <div class="popup context" style="left:@(at.X)px;top:@(at.Y)px" data-testid="context">
+        @AddItems
+        <hr />
+        <button @onclick="Delete" data-testid="context-delete">@L["Delete"]</button>
+        <button @onclick="Duplicate">@L["Duplicate"]</button>
+        <button @onclick="() => { (renaming, menu) = (App.Primary, null); }" data-testid="context-rename">@L["Rename"]</button>
+        <button @onclick="Group" data-testid="context-group">@L["MakeGroup"]</button>
+        @if (App.PrimaryNode is { IsGroup: true } group)
+        {
+            <button data-testid="context-unified" @onclick="() => Close(App.Edit(new EditItem { SetUnified = new() { Id = group.Id, Value = !group.Unified } }))">@(group.Unified ? "✓ " : "")@L["Unified"]</button>
+        }
+    </div>
+}
+else if (adding)
+{
+    <div class="backdrop" @onclick="() => adding = false"></div>
+}
+
+@code {
+    private static readonly string[] Shapes = ["Sphere", "Box", "Cylinder", "Cone", "Torus"];
+    private readonly HashSet<string> collapsed = [];
+    private bool adding;
+    private (double X, double Y)? menu;
+    private string? renaming, over;
+    private string[] dragging = [];
+
+    private bool CanChange => App.CanEdit && App.Selected.Length > 0;
+
+    private RenderFragment AddItems => @<text>
+        @foreach (var shape in Shapes)
+        {
+            <button data-testid="@($"add-{shape}")" @onclick="() => Close(App.Add(L[shape], ShapeTraits, false, (ShapeKey, KindKey, shape.ToLowerInvariant())))">@L[shape]</button>
+        }
+        <button data-testid="add-Mesh" @onclick="() => { AddMesh(App); return Close(Task.CompletedTask); }">@L["Mesh"]</button>
+        <hr />
+        <button data-testid="add-Group" @onclick="() => Close(App.Add(L[GroupText], [], true))">@L["Group"]</button>
+        <button data-testid="add-Camera" @onclick="() => Close(App.Add(L[CameraText], CameraTraits))">@L["Camera"]</button>
+        <button data-testid="add-Light" @onclick="() => Close(App.Add(L[LightText], LightTraits))">@L["Light"]</button>
+    </text>;
+
+    // Razor の属性の中では引用符を使いにくいため、名前を付けておく。
+    private const string ShapeKey = "shape", KindKey = "kind", GroupText = "Group", CameraText = "Camera", LightText = "Light";
+    private static readonly string[] ShapeTraits = ["shape", "appearance", "dynamics"], CameraTraits = ["camera"], LightTraits = ["light"];
+
+    public static void AddMesh(AppState app) => app.ShowFiles(new(false, AppState.MeshFiles, "", path =>
+        app.Add(System.IO.Path.GetFileNameWithoutExtension(path), ShapeTraits, false, ("shape", "file", path), ("shape", "kind", "mesh"))));
+
+    private RenderFragment Level(string parent, int depth) => @<text>
+        @foreach (var node in App.Children(parent))
+        {
+            <div class="gap @(over == node.Id + "^" ? "over" : "")" @ondragover:preventDefault @ondragenter="@(() => over = node.Id + "^")" @ondrop="() => Drop(parent, node.Id)"></div>
+            <div @key="node.Id" class="row @(App.Selected.Contains(node.Id) ? "selected" : "") @(over == node.Id ? "over" : "")" style="padding-left:@(depth * 16 + 6)px"
+                 role="treeitem" aria-selected="@(App.Selected.Contains(node.Id) ? "true" : "false")" data-testid="node" data-id="@node.Id" draggable="@(App.CanEdit ? "true" : "false")"
+                 @onclick="e => App.Select(node.Id, e.CtrlKey || e.MetaKey)" @onclick:stopPropagation
+                 @ondblclick="() => renaming = App.CanEdit ? node.Id : null"
+                 @oncontextmenu="e => OpenMenu(node.Id, e)" @oncontextmenu:preventDefault
+                 @ondragstart="() => dragging = App.Selected.Contains(node.Id) ? [.. App.Selected] : [node.Id]" @ondragend="() => { dragging = []; over = null; }"
+                 @ondragover:preventDefault @ondragenter="() => over = node.IsGroup ? node.Id : null" @ondrop="() => DropOn(node)">
+                @if (node.IsGroup)
+                {
+                    <button class="twist" aria-label="@L["Group"]" @onclick="() => { if (!collapsed.Remove(node.Id)) collapsed.Add(node.Id); }" @onclick:stopPropagation>@(collapsed.Contains(node.Id) ? "▸" : "▾")</button>
+                }
+                @if (renaming == node.Id)
+                {
+                    <input data-testid="rename" value="@node.Name" autofocus @onclick:stopPropagation @onchange="e => Rename(node.Id, e.Value?.ToString())" @onblur="() => renaming = null" />
+                }
+                else
+                {
+                    <span class="name">@node.Name</span>
+                    @if (node.Unified)
+                    {
+                        <span class="badge" title="@L["Unified"]">◆</span>
+                    }
+                }
+            </div>
+            @if (node.IsGroup && !collapsed.Contains(node.Id))
+            {
+                @Level(node.Id, depth + 1)
+            }
+        }
+    </text>;
+
+    private Task Close(Task action)
+    {
+        (adding, menu) = (false, null);
+        return action;
+    }
+
+    private Task Delete() => Close(App.Edit(new EditItem { Delete = new() { Ids = { App.Selected } } }));
+    private Task Duplicate() => Close(App.Edit(new EditItem { Duplicate = new() { Ids = { App.Selected } } }));
+    private Task Group() => Close(App.Edit(new EditItem { Group = new() { Id = Guid.NewGuid().ToString(), Name = L["Group"], Ids = { App.Selected } } }));
+
+    private Task Rename(string id, string? name)
+    {
+        renaming = null;
+        return App.Edit(new EditItem { Rename = new() { Id = id, Name = name ?? "" } });
+    }
+
+    private async Task OpenMenu(string id, MouseEventArgs e)
+    {
+        if (!App.Selected.Contains(id))
+            await App.Select(id);
+        if (App.CanEdit)
+            menu = (e.ClientX, e.ClientY);
+    }
+
+    private Task DropOn(NodeData node) => node.IsGroup ? Drop(node.Id, null) : Drop(node.Parent, NextOf(node));
+
+    private string? NextOf(NodeData node) => App.Children(node.Parent).SkipWhile(n => n.Id != node.Id).Skip(1).FirstOrDefault()?.Id;
+
+    /// <summary>before の直前へ移す。null なら末尾。</summary>
+    private Task Drop(string parent, string? before)
+    {
+        var ids = dragging;
+        (dragging, over) = ([], null);
+        if (ids.Length == 0)
+            return Task.CompletedTask;
+        var siblings = App.Children(parent).Select(n => n.Id).ToList();
+        var index = before is null ? siblings.Count : siblings.IndexOf(before);
+        return App.Edit(new EditItem { Move = new() { Ids = { ids }, Parent = parent, Index = siblings.Take(index).Count(id => !ids.Contains(id)) } });
+    }
+}

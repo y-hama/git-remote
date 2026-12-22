@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="File" xml:space="preserve"><value>File</value></data>
+  <data name="New" xml:space="preserve"><value>New scene</value></data>
+  <data name="ScaleMicro" xml:space="preserve"><value>Micro (nm to μm)</value></data>
+  <data name="ScaleNormal" xml:space="preserve"><value>Normal (mm to solar system)</value></data>
+  <data name="ScaleMacro" xml:space="preserve"><value>Macro (clusters to black holes)</value></data>
+  <data name="Open" xml:space="preserve"><value>Open…</value></data>
+  <data name="Save" xml:space="preserve"><value>Save</value></data>
+  <data name="SaveAs" xml:space="preserve"><value>Save as…</value></data>
+  <data name="ImportMesh" xml:space="preserve"><value>Import mesh…</value></data>
+  <data name="ExportCsv" xml:space="preserve"><value>Export CSV</value></data>
+  <data name="SaveStill" xml:space="preserve"><value>Save high-resolution image</value></data>
+  <data name="Exit" xml:space="preserve"><value>Exit</value></data>
+  <data name="Simulation" xml:space="preserve"><value>Simulation</value></data>
+  <data name="Play" xml:space="preserve"><value>Play</value></data>
+  <data name="Pause" xml:space="preserve"><value>Pause</value></data>
+  <data name="Step" xml:space="preserve"><value>Single step</value></data>
+  <data name="Reset" xml:space="preserve"><value>Reset (time 0)</value></data>
+  <data name="TimeScale" xml:space="preserve"><value>Time scale</value></data>
+  <data name="Mode" xml:space="preserve"><value>Mode</value></data>
+  <data name="ModeRealtime" xml:space="preserve"><value>Real time</value></data>
+  <data name="ModeRecord" xml:space="preserve"><value>Record</value></data>
+  <data name="Recording" xml:space="preserve"><value>Record</value></data>
+  <data name="RecordSettings" xml:space="preserve"><value>Recording settings…</value></data>
+  <data name="RecordStart" xml:space="preserve"><value>Start recording</value></data>
+  <data name="View" xml:space="preserve"><value>View</value></data>
+  <data name="FrameRate" xml:space="preserve"><value>Frame rate</value></data>
+  <data name="OccupancyLimit" xml:space="preserve"><value>Rendering load limit</value></data>
+  <data name="Quality" xml:space="preserve"><value>Rendering quality</value></data>
+  <data name="FieldLayers" xml:space="preserve"><value>Field layers</value></data>
+  <data name="Language" xml:space="preserve"><value>Language / 言語</value></data>
+  <data name="Tools" xml:space="preserve"><value>Tools</value></data>
+  <data name="Devices" xml:space="preserve"><value>Compute devices…</value></data>
+  <data name="Tier" xml:space="preserve"><value>Performance tier</value></data>
+  <data name="Log" xml:space="preserve"><value>Show log</value></data>
+  <data name="From" xml:space="preserve"><value>From {0}</value></data>
+  <data name="Objects" xml:space="preserve"><value>Objects</value></data>
+  <data name="Add" xml:space="preserve"><value>Add</value></data>
+  <data name="Delete" xml:space="preserve"><value>Delete</value></data>
+  <data name="Duplicate" xml:space="preserve"><value>Duplicate</value></data>
+  <data name="Rename" xml:space="preserve"><value>Rename</value></data>
+  <data name="MakeGroup" xml:space="preserve"><value>Group</value></data>
+  <data name="Unified" xml:space="preserve"><value>Treat as one body</value></data>
+  <data name="Group" xml:space="preserve"><value>Group</value></data>
+  <data name="Sphere" xml:space="preserve"><value>Sphere</value></data>
+  <data name="Box" xml:space="preserve"><value>Box</value></data>
+  <data name="Cylinder" xml:space="preserve"><value>Cylinder</value></data>
+  <data name="Cone" xml:space="preserve"><value>Cone</value></data>
+  <data name="Torus" xml:space="preserve"><value>Torus</value></data>
+  <data name="Mesh" xml:space="preserve"><value>Mesh…</value></data>
+  <data name="Camera" xml:space="preserve"><value>Camera</value></data>
+  <data name="Light" xml:space="preserve"><value>Light</value></data>
+  <data name="Empty" xml:space="preserve"><value>No objects. Use "Add" to place one.</value></data>
+  <data name="Properties" xml:space="preserve"><value>Properties</value></data>
+  <data name="NothingSelected" xml:space="preserve"><value>Select an object</value></data>
+  <data name="Transform" xml:space="preserve"><value>Transform</value></data>
+  <data name="Name" xml:space="preserve"><value>Name</value></data>
+  <data name="Position" xml:space="preserve"><value>Position</value></data>
+  <data name="Rotation" xml:space="preserve"><value>Rotation</value></data>
+  <data name="ScaleFactor" xml:space="preserve"><value>Scale</value></data>
+  <data name="ChooseTrait" xml:space="preserve"><value>Choose a trait</value></data>
+  <data name="RemoveTrait" xml:space="preserve"><value>Remove this trait</value></data>
+  <data name="None" xml:space="preserve"><value>None</value></data>
+  <data name="Browse" xml:space="preserve"><value>Browse…</value></data>
+  <data name="RunningReadOnly" xml:space="preserve"><value>Editing is locked while running. Pause first.</value></data>
+  <data name="EnterNumber" xml:space="preserve"><value>Enter a number</value></data>
+  <data name="CurrentValue" xml:space="preserve"><value>Current value</value></data>
+  <data name="SceneInfo" xml:space="preserve"><value>Scene</value></data>
+  <data name="Display" xml:space="preserve"><value>Display</value></data>
+  <data name="ShowGrid" xml:space="preserve"><value>Show grid</value></data>
+  <data name="ShowAxes" xml:space="preserve"><value>Show axes</value></data>
+  <data name="Scale" xml:space="preserve"><value>Scale</value></data>
+  <data name="Cameras" xml:space="preserve"><value>Cameras</value></data>
+  <data name="FreeCamera" xml:space="preserve"><value>Free camera</value></data>
+  <data name="CurrentState" xml:space="preserve"><value>Current state</value></data>
+  <data name="StatParticles" xml:space="preserve"><value>Particles</value></data>
+  <data name="StatEnergy" xml:space="preserve"><value>Energy</value></data>
+  <data name="StatTemperature" xml:space="preserve"><value>Temperature</value></data>
+  <data name="StatErrors" xml:space="preserve"><value>Errors</value></data>
+  <data name="StatApproximation" xml:space="preserve"><value>Approximation</value></data>
+  <data name="StatSimulation" xml:space="preserve"><value>Simulation</value></data>
+  <data name="AvailableFrom" xml:space="preserve"><value>Available from {0}</value></data>
+  <data name="Time" xml:space="preserve"><value>Time</value></data>
+  <data name="Steps" xml:space="preserve"><value>Steps</value></data>
+  <data name="TimeStep" xml:space="preserve"><value>Time step</value></data>
+  <data name="StepRate" xml:space="preserve"><value>Speed</value></data>
+  <data name="StepUnit" xml:space="preserve"><value>steps/s</value></data>
+  <data name="FpsSelected" xml:space="preserve"><value>Frame rate (selected)</value></data>
+  <data name="FpsCurrent" xml:space="preserve"><value>Frame rate (current cap)</value></data>
+  <data name="FpsActual" xml:space="preserve"><value>Frame rate (actual)</value></data>
+  <data name="Occupancy" xml:space="preserve"><value>Rendering load</value></data>
+  <data name="PhysicsDevice" xml:space="preserve"><value>Physics device</value></data>
+  <data name="RenderDevice" xml:space="preserve"><value>Rendering device</value></data>
+  <data name="AnalysisDevice" xml:space="preserve"><value>Analysis device</value></data>
+  <data name="ObjectCount" xml:space="preserve"><value>Objects</value></data>
+  <data name="SecondsAgo" xml:space="preserve"><value>{0} s ago</value></data>
+  <data name="Now" xml:space="preserve"><value>Now</value></data>
+  <data name="FpsLowered" xml:space="preserve"><value>Rendering load exceeded the limit; frame rate lowered to {0}</value></data>
+  <data name="Overloaded" xml:space="preserve"><value>Rendering load exceeds the limit even at 5 fps</value></data>
+  <data name="Stopped" xml:space="preserve"><value>Stopped (time 0)</value></data>
+  <data name="Running" xml:space="preserve"><value>Running</value></data>
+  <data name="Paused" xml:space="preserve"><value>Paused</value></data>
+  <data name="Connecting" xml:space="preserve"><value>Connecting to the backend…</value></data>
+  <data name="Disconnected" xml:space="preserve"><value>Lost connection to the backend. Reconnecting…</value></data>
+  <data name="Ok" xml:space="preserve"><value>OK</value></data>
+  <data name="Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="Close" xml:space="preserve"><value>Close</value></data>
+  <data name="ResetTitle" xml:space="preserve"><value>Return to time 0</value></data>
+  <data name="ResetMessage" xml:space="preserve"><value>This edit requires returning the simulation to time 0.</value></data>
+  <data name="ResetAndEdit" xml:space="preserve"><value>Reset and edit</value></data>
+  <data name="ResetOnly" xml:space="preserve"><value>Reset</value></data>
+  <data name="UnsavedTitle" xml:space="preserve"><value>Unsaved changes</value></data>
+  <data name="UnsavedMessage" xml:space="preserve"><value>If you continue, your changes will be lost.</value></data>
+  <data name="Discard" xml:space="preserve"><value>Discard and continue</value></data>
+  <data name="FileName" xml:space="preserve"><value>File name</value></data>
+  <data name="OverwriteTitle" xml:space="preserve"><value>Overwrite?</value></data>
+  <data name="OverwriteMessage" xml:space="preserve"><value>A file with the same name already exists.</value></data>
+  <data name="Overwrite" xml:space="preserve"><value>Overwrite</value></data>
+  <data name="ParentFolder" xml:space="preserve"><value>Parent folder</value></data>
+  <data name="NoFiles" xml:space="preserve"><value>No matching files</value></data>
+  <data name="Saved" xml:space="preserve"><value>Saved</value></data>
+  <data name="Stale" xml:space="preserve"><value>The scene had changed. Please try again.</value></data>
+  <data name="FreeCameraOnly" xml:space="preserve"><value>Only the free camera can be moved</value></data>
+  <data name="StopToChange" xml:space="preserve"><value>Can be changed only when stopped at time 0</value></data>
+  <data name="Unavailable" xml:space="preserve"><value>Unavailable</value></data>
+  <data name="Untitled" xml:space="preserve"><value>Untitled</value></data>
+  <data name="Closed" xml:space="preserve"><value>UniPhys has exited. You can close this tab.</value></data>
+  <data name="GizmoMove" xml:space="preserve"><value>Move (W)</value></data>
+  <data name="GizmoRotate" xml:space="preserve"><value>Rotate (E)</value></data>
+  <data name="GizmoScale" xml:space="preserve"><value>Scale (R)</value></data>
+</root>

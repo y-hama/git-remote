@@ -1,0 +1,44 @@
+@inherits AppComponent
+@using System.Globalization
+
+<section class="panel scene-panel" data-testid="scene-info">
+    <h2>@L["SceneInfo"]</h2>
+    <div class="scroll">
+        <h3>@L["Display"]</h3>
+        <label class="check"><input type="checkbox" data-testid="show-grid" checked="@(App.Scene?.ShowGrid)" @onchange="e => App.SetView(new() { ShowGrid = (bool)e.Value! })" />@L["ShowGrid"]</label>
+        <label class="check"><input type="checkbox" data-testid="show-axes" checked="@(App.Scene?.ShowAxes)" @onchange="e => App.SetView(new() { ShowAxes = (bool)e.Value! })" />@L["ShowAxes"]</label>
+        <dl><div><dt>@L["Scale"]</dt><dd data-testid="scale-name">@L[App.Scene?.Scale switch { Scale.Micro => "ScaleMicro", Scale.Macro => "ScaleMacro", _ => "ScaleNormal" }]</dd></div></dl>
+
+        <h3>@L["Cameras"]</h3>
+        <div role="listbox" aria-label="@L["Cameras"]">
+            @Camera("", L["FreeCamera"])
+            @foreach (var node in App.Scene?.Nodes.Where(n => n.Traits.Any(t => t.Key == "camera")) ?? [])
+            {
+                @Camera(node.Id, node.Name)
+            }
+        </div>
+
+        <h3>@L["CurrentState"]</h3>
+        @if (App.PrimaryNode is { } selected)
+        {
+            <div class="object-name">@selected.Name</div>
+            <dl data-testid="current-state">
+                @foreach (var item in App.Status!.Selection == selected.Id ? App.Status.SelectionState : [])
+                {
+                    <div class="stacked"><dt>@L[item.Name] <span class="unit">[@item.Unit.Symbol]</span></dt>
+                    <dd>@string.Join(", ", item.Values.Select(v => (v / item.Unit.SiPerUnit).ToString("0.####", CultureInfo.InvariantCulture)))</dd></div>
+                }
+            </dl>
+        }
+        else
+        {
+            <p class="hint">@L["NothingSelected"]</p>
+        }
+    </div>
+</section>
+
+@code {
+    private RenderFragment Camera(string id, string name) =>
+        @<button role="option" class="row @(App.Scene?.ActiveCamera == id ? "selected" : "")" aria-selected="@(App.Scene?.ActiveCamera == id ? "true" : "false")" data-testid="camera"
+                 @onclick="() => App.SetView(new() { ActiveCamera = id })">@name</button>;
+}

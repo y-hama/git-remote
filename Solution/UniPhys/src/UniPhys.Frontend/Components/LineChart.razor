@@ -1,0 +1,36 @@
+@using System.Globalization
+@inherits AppComponent
+@* 直近60秒の1系列。値の詳細は、ポインタを重ねると示す。 *@
+
+<figure class="chart" data-testid="@Id">
+    <figcaption>@Title <strong>@(Shown is { } s ? s.Value.ToString(Format) : "—")</strong>
+        <span class="note">@(hover is null || Shown is not { } p ? L["Now"] : string.Format(L["SecondsAgo"], (Now - p.At).TotalSeconds.ToString("0")))</span></figcaption>
+    <svg viewBox="0 0 @W @H" preserveAspectRatio="none" role="img" aria-label="@Title" @onmousemove="e => hover = e.OffsetX" @onmouseleave="() => hover = null">
+        <line x1="0" x2="@W" y1="0.5" y2="0.5" class="grid" /><line x1="0" x2="@W" y1="@(H / 2)" y2="@(H / 2)" class="grid" /><line x1="0" x2="@W" y1="@(H - 0.5)" y2="@(H - 0.5)" class="grid" />
+        <polyline points="@string.Join(" ", Points.Select(p => $"{N(X(p.At))},{N(Y(p.Value))}"))" />
+        @if (hover is not null && Shown is { } at)
+        {
+            <line x1="@N(X(at.At))" x2="@N(X(at.At))" y1="0" y2="@H" class="cross" />
+        }
+    </svg>
+    <div class="scale"><span>@Max.ToString(Format)</span><span>@(0.0.ToString(Format))</span></div>
+</figure>
+
+@code {
+    // 幅は CSS と同じ画素数にし、ポインタの位置をそのまま座標として使えるようにする。
+    private const int W = 260, H = 44;
+    private double? hover;
+
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public List<(DateTime At, double Value)> Points { get; set; } = [];
+    [Parameter] public double Top { get; set; } = 1;
+    [Parameter] public string Format { get; set; } = "0.0";
+
+    private DateTime Now => Points.Count > 0 ? Points[^1].At : DateTime.UtcNow;
+    private double Max => Math.Max(Top, Points.Select(p => p.Value).DefaultIfEmpty(0).Max());
+    private (DateTime At, double Value)? Shown => Points.Count == 0 ? null : hover is { } x ? Points.MinBy(p => Math.Abs(X(p.At) - x)) : Points[^1];
+    private double X(DateTime at) => W * (1 - (Now - at).TotalSeconds / 60);
+    private double Y(double value) => H - 1 - (H - 2) * value / Max;
+    private static string N(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
+}

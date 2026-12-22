@@ -1,0 +1,45 @@
+@page "/"
+@inherits AppComponent
+@inject IJSRuntime Js
+
+@if (App.Exited)
+{
+    <div class="cover">@L["Closed"]</div>
+}
+else
+{
+    <div class="shell">
+        <header class="title" data-testid="title">UniPhys — @App.FileTitle@(App.Status?.Dirty == true ? " *" : "")</header>
+        <MenuBar />
+        <main class="columns">
+            <div class="column left">
+                <ObjectTree />
+                <div class="split-h" data-split="--tree"></div>
+                <PropertyPanel @key="App.Primary" />
+            </div>
+            <div class="split-v" data-split="--left"></div>
+            <div class="column center">
+                <Viewport />
+                <div class="split-h" data-split="--stats"></div>
+                <StatsPanel />
+            </div>
+            <div class="split-v" data-split="--right"></div>
+            <SceneInfo />
+        </main>
+    </div>
+    <Dialogs />
+    @if (!App.Connected)
+    {
+        <div class="cover" data-testid="connecting">@L[App.Status is null ? "Connecting" : "Disconnected"]</div>
+    }
+}
+
+@code {
+    protected override async Task OnAfterRenderAsync(bool first)
+    {
+        if (first)
+            await using (var module = await Js.InvokeAsync<IJSObjectReference>("import", "./layout.js"))
+                await module.InvokeVoidAsync("start");
+        await base.OnAfterRenderAsync(first);
+    }
+}

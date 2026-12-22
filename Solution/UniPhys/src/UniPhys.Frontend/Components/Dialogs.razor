@@ -1,0 +1,43 @@
+@inherits AppComponent
+
+@if (App.FileDialog is { } files)
+{
+    <FileChooser @key="files" Dialog="files" />
+}
+@if (App.DeviceDialog is { } devices)
+{
+    <div class="modal"><div class="dialog" role="dialog" aria-modal="true" data-testid="devices-dialog">
+        <h2>@L["Devices"]</h2>
+        @for (var n = 0; n < devices.Roles.Count; n++)
+        {
+            var role = n;
+            <div class="field"><label for="@($"role-{role}")">@L[Roles[role]]</label>
+                <select id="@($"role-{role}")" value="@devices.Roles[role]" @onchange="e => App.AssignDevice(role, e.Value!.ToString()!)">
+                    @foreach (var d in devices.Devices)
+                    {
+                        <option value="@d.Id" disabled="@(d.Failure.Length > 0)">@d.Name (@d.Kind, @((d.MemoryBytes / 1e9).ToString("0.0")) GB)@(d.Failure.Length > 0 ? $" — {L["Unavailable"]}: {d.Failure}" : "")</option>
+                    }
+                </select></div>
+        }
+        <div class="buttons"><button @onclick="App.HideDevices">@L["Close"]</button></div>
+    </div></div>
+}
+@if (App.Confirmation is { } c)
+{
+    <div class="modal"><div class="dialog" role="alertdialog" aria-modal="true" data-testid="confirm">
+        <h2>@c.Title</h2>
+        <p>@c.Message</p>
+        <div class="buttons">
+            <button data-testid="confirm-cancel" @onclick="() => { App.Confirm(null); c.OnCancel?.Invoke(); }">@L["Cancel"]</button>
+            <button class="primary" data-testid="confirm-accept" @onclick="() => { App.Confirm(null); return c.OnAccept(); }">@c.Accept</button>
+        </div>
+    </div></div>
+}
+@if (App.Notice is { } notice)
+{
+    <div class="notice @(notice.IsError ? "error" : "")" role="status" data-testid="notice">@(notice.IsError ? "⚠ " : "")@notice.Message</div>
+}
+
+@code {
+    private static readonly string[] Roles = ["PhysicsDevice", "RenderDevice", "AnalysisDevice"];
+}

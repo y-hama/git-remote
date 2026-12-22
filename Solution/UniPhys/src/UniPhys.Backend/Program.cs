@@ -12,7 +12,14 @@ builder.Services.AddGrpc(o =>
     o.MaxReceiveMessageSize = 16 * 1024 * 1024;
 });
 var cpuOnly = builder.Configuration.GetValue("cpu", false);
-builder.Services.AddSingleton(_ => new ComputeDevices(cpuOnly));
+// CPU だけで動かす時（テストなど）は、PC の設定を読み書きしない。
+builder.Services.AddSingleton(s => new DeviceSettings(cpuOnly ? null : DeviceSettings.DefaultPath, s.GetRequiredService<ILogger<DeviceSettings>>()));
+builder.Services.AddSingleton(s =>
+{
+    var devices = new ComputeDevices(cpuOnly);
+    s.GetRequiredService<DeviceSettings>().Apply(devices);
+    return devices;
+});
 builder.Services.AddSingleton<MeshStore>();
 builder.Services.AddSingleton<Engine>();
 
@@ -32,6 +39,12 @@ _ = engine.Failed.Task.ContinueWith(t =>
     Environment.ExitCode = 1;
     app.Lifetime.StopApplication();
 }, TaskScheduler.Default);
+if (builder.Configuration["scene"] is { Length: > 0 } scene)
+{
+    var result = await SceneApi.Load(engine, scene);
+    if (result.Status != UniPhys.Contracts.Status.Applied)
+        app.Logger.LogError("シーン {Scene} を開けません: {Reason}", scene, result.Message.Ja);
+}
 app.Run();
 
 public partial class Program;
