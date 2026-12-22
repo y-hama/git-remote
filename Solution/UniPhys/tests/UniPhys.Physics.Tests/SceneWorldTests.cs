@@ -418,13 +418,38 @@ public sealed class SceneWorldTests : IDisposable
         Assert.True(end.Bodies[box].Temperature!.Value.Highest > end.Bodies[box].Temperature!.Value.Mean);
     }
 
+    /// <summary>断熱した物が一様に温まりきると、線膨張率の分だけ伸び、応力は消える。途中では、温度のむらで応力がかかる。</summary>
+    [Fact]
+    public void Heated_body_is_stressed_until_its_temperature_is_even()
+    {
+        var floor = Add("box", new(0, 0, -0.1), "fixed", size: 0.1);
+        var box = Add("box", new(0, 0, 0.1), "fixed", size: 0.1);
+        Material(floor, 1000, 1e9);
+        Material(box, 1000, 1e9);
+        Warm(floor, 400, 3000);
+        Warm(box, 300, 3000);
+        Edit(new SceneEdit.SetProperty(box, TraitKeys.Heat, "linearExpansion", new PropertyValue.Real(1e-5)));
+        using var world = World();
+        Assert.Null(world.Look().Bodies[floor].Strain);
+        Assert.InRange(world.Look().Bodies[box].Strain!.Value.Stress, 0, 1);
+        double Stress() => world.Look().Bodies[box].Strain!.Value.Stress / (1e9 * 1e-5 * 50);
+        while (world.Look().Bodies[box].Temperature!.Value.Mean < 320)
+            world.Step();
+        Assert.InRange(Stress(), 0.05, 1);
+        while (world.Look().Bodies[box].Temperature!.Value.Mean < 349.9)
+            world.Step();
+        Assert.InRange(Stress(), 0, 0.02);
+        // 角が、中心から離れる向きに動く距離。
+        Assert.Equal(1e-5 * 50 * 0.1 * Math.Sqrt(3), world.Look().Bodies[box].Strain!.Value.Move, 2e-6);
+    }
+
     /// <summary>熱い台に載せた物は、融けている間は融ける温度のままで、台が失った熱は、温度と融解に使われた熱に等しい。</summary>
     [Fact]
     public void Body_on_a_hot_floor_melts_at_its_melting_point()
     {
         const double latent = 2000;
-        var floor = Add("box", new(0, 0, -0.05), "fixed", size: 0.1);
-        var box = Add("box", new(0, 0, 0.05), "fixed", size: 0.1);
+        var floor = Add("box", new(0, 0, -0.1), "fixed", size: 0.1);
+        var box = Add("box", new(0, 0, 0.1), "fixed", size: 0.1);
         Material(floor, 1000, 1e9);
         Material(box, 1000, 1e9);
         Warm(floor, 320, 4000);
