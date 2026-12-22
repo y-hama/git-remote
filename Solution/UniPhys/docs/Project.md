@@ -408,23 +408,42 @@ root/
 - 起動は1コマンド（Windows は `run.bat`、Linux は `scripts/run.sh`）で両プロセスを起動しブラウザを開く。
 - 別プロセスとする理由: バックエンド単体のヘッドレステスト、境界（API 契約）の明確化。
 
-### 6.3 ソリューション構成（案）
+### 6.3 ソリューション構成
+
+プロジェクトを追加・削除・改名した時は、同じコミットで本節を更新する（自動テストで確認する）。
+
+作成済み:
 
 ```
 src/
-  UniPhys.Contracts/      API 定義（proto / DTO）、スキーマ型
-  UniPhys.Core/           シーンモデル、単位系、特性、スキーマ定義
-  UniPhys.Compute/        ILGPU 抽象化、デバイス管理
-  UniPhys.Physics.*/      Continuum(GPR), Validation(MPM), EM, Gravity(Weak/NR/Background), Quantum(GPE), MD, Thermo
-  UniPhys.Rendering/      レイトレーサ、レイヤー、スペクトル
-  UniPhys.Recording/      mp4・CSV
-  UniPhys.Backend/        ASP.NET Core ホスト
-  UniPhys.Frontend/       Blazor Server
+  UniPhys.Contracts/        API 定義（proto）
+  UniPhys.Core/             シーンモデル、単位系、特性、スキーマ、編集、保存形式
+  UniPhys.Compute/          ILGPU 抽象化、デバイス管理、性能の計測
+  UniPhys.Rendering/        レイトレーサ、レイヤー、ハンドルの当たり判定
+  UniPhys.Backend/          ASP.NET Core ホスト、描画ループ、画像圧縮
+  UniPhys.Frontend/         Blazor Server
+  UniPhys.Bench/            実機のデバイスを計測するコマンド
 tests/
-  UniPhys.Physics.Tests/  検証シナリオ（§9）— CPU アクセラレータ
-  UniPhys.Api.Tests/
-  UniPhys.Frontend.E2E/   Playwright
-scenes/                   デモシーン（マイルストーンごと）
+  UniPhys.Core.Tests/       シーンモデル、編集、保存形式、依存規則、本節との一致
+  UniPhys.Compute.Tests/    デバイス管理、CPU アクセラレータ
+  UniPhys.Rendering.Tests/  交点、像の形、ハンドル
+  UniPhys.Api.Tests/        バックエンドの API
+  UniPhys.Frontend.E2E/     Playwright による画面の操作
+scenes/                     デモシーン（マイルストーンごと）
+scripts/                    run.ps1（run.bat の本体）、run.sh（Linux 用）、setup-dev.sh（開発環境の準備）
+config/                     Common.props（共通のビルド設定）、Packages.props（使用ライブラリの版）
+```
+
+`src/` と `tests/` の直下にある `Directory.Build.props` は、`config/` の設定を各プロジェクトに適用するためのもの。
+
+今後作成:
+
+```
+src/
+  UniPhys.Physics.*/        Continuum(GPR), Validation(MPM), EM, Gravity(Weak/NR/Background), Quantum(GPE), MD, Thermo（M1 以降）
+  UniPhys.Recording/        mp4・CSV（M2）
+tests/
+  UniPhys.Physics.Tests/    検証シナリオ（§9）— CPU アクセラレータ（M1 以降）
 ```
 
 - 技術基盤: .NET 10 (LTS)、ILGPU 最新安定版（着手時に互換性確認）、FFmpeg 外部プロセス。
@@ -795,3 +814,4 @@ scenes/                   デモシーン（マイルストーンごと）
 | 1.4 | 2026-12-22 | M0 着手前の設計判断を記録（D-28〜D-31）。§6.2、§6.6 を更新。 |
 | 1.5 | 2026-12-22 | GitHub Actions の自動テストを廃止（D-32）。§9.1、§10.1 を更新。 |
 | 1.6 | 2026-12-22 | 直下に置くファイルを限定（D-33）。フォルダ構成、§6.2、§10.4 を更新。 |
+| 1.7 | 2026-12-22 | §6.3 を実際のソリューション構成に合わせ、作成済みと今後作成するものを分けた。 |

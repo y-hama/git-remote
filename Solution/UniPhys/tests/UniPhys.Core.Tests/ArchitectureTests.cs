@@ -19,6 +19,19 @@ public class ArchitectureTests
         Assert.Empty(references.Except(allowed.Split(',', StringSplitOptions.RemoveEmptyEntries)));
     }
 
+    [Fact]
+    public void Project_md_lists_exactly_the_existing_projects()
+    {
+        var root = FindRoot();
+        var text = File.ReadAllText(Path.Combine(root, "docs", "Project.md"));
+        var from = text.IndexOf("### 6.3 ", StringComparison.Ordinal);
+        var written = text[from..text.IndexOf("今後作成:", from, StringComparison.Ordinal)].Split('\n')
+            .Select(l => l.TrimStart()).Where(l => l.StartsWith("UniPhys.")).Select(l => l[..l.IndexOf('/')]).Order();
+        var actual = new[] { "src", "tests" }.SelectMany(d => Directory.GetFiles(Path.Combine(root, d), "*.csproj", SearchOption.AllDirectories))
+            .Select(f => Path.GetFileNameWithoutExtension(f)).Order();
+        Assert.Equal(actual, written);
+    }
+
     private static string FindRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

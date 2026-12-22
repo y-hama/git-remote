@@ -12,6 +12,7 @@
 | `UniPhys.Rendering` | Core, Compute | カメラ、交差、各レイヤー |
 | `UniPhys.Backend` | 上のすべて | ホスト、API、描画ループ、画像圧縮 |
 | `UniPhys.Frontend` | Contracts のみ | 画面 |
+| `UniPhys.Bench` | Compute | 実機のデバイスを計測するコマンド |
 
 - Core は ILGPU と通信に依存しない。シーンの規則を単体で高速にテストするため。
 - Frontend が Contracts 以外を参照しないことを自動テストで確認し、責務原則（§6.1）を守る。
