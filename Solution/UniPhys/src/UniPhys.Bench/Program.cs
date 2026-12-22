@@ -1,8 +1,14 @@
 using System.Runtime.InteropServices;
+using UniPhys.Bench;
 using UniPhys.Compute;
 
-// 実機のデバイスを調べ、結果を Markdown の表で出力する。
+// 実機のデバイスを調べ、結果を Markdown の表で出力する。`verify [格子の数]` で、物理の合格基準（docs/plan/M1.md）を測る。
 Console.OutputEncoding = System.Text.Encoding.UTF8;
+if (args is ["verify", ..])
+{
+    PhysicsVerification.Run(args.Length > 1 ? int.Parse(args[1]) : 16);
+    return;
+}
 using var devices = new ComputeDevices();
 Console.WriteLine($"OS: {RuntimeInformation.OSDescription} / {RuntimeInformation.FrameworkDescription}\n");
 Console.WriteLine("| デバイス | 種類 | メモリ GB | FP32 GFLOPS | FP64 GFLOPS | 帯域 GB/s | ティア | 状態 |");

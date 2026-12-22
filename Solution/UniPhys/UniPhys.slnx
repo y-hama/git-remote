@@ -6,6 +6,8 @@
     <Project Path="src/UniPhys.Contracts/UniPhys.Contracts.csproj" />
     <Project Path="src/UniPhys.Core/UniPhys.Core.csproj" />
     <Project Path="src/UniPhys.Frontend/UniPhys.Frontend.csproj" />
+    <Project Path="src/UniPhys.Physics.Common/UniPhys.Physics.Common.csproj" />
+    <Project Path="src/UniPhys.Physics.Validation/UniPhys.Physics.Validation.csproj" />
     <Project Path="src/UniPhys.Rendering/UniPhys.Rendering.csproj" />
   </Folder>
   <Folder Name="/tests/">
@@ -13,6 +15,7 @@
     <Project Path="tests/UniPhys.Compute.Tests/UniPhys.Compute.Tests.csproj" />
     <Project Path="tests/UniPhys.Core.Tests/UniPhys.Core.Tests.csproj" />
     <Project Path="tests/UniPhys.Frontend.E2E/UniPhys.Frontend.E2E.csproj" />
+    <Project Path="tests/UniPhys.Physics.Tests/UniPhys.Physics.Tests.csproj" />
     <Project Path="tests/UniPhys.Rendering.Tests/UniPhys.Rendering.Tests.csproj" />
   </Folder>
 </Solution>
