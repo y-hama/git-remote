@@ -1,3 +1,5 @@
+using UniPhys.Core;
+
 namespace UniPhys.Physics.Validation;
 
 /// <summary>照合に使う解析解。</summary>
@@ -59,4 +61,64 @@ public static class Theory
 
     /// <summary>ヘルツの理論で、運動量の受け渡しが 10% から 90% まで進む時間の、触れている時間に対する割合。</summary>
     public const double HertzMiddleShare = 0.5205;
+
+    /// <summary>
+    /// 力を受けずに回る一様な直方体の、時刻 time の向き。物体とともに回る座標での、オイラーの運動方程式を十分に細かく解く。
+    /// </summary>
+    /// <param name="halfSides">辺の長さの半分。</param>
+    /// <param name="orientation">初めの向き。</param>
+    /// <param name="spin">初めの角速度（ワールド座標）。</param>
+    public static QuaternionD FreeRotation(Vector3D halfSides, QuaternionD orientation, Vector3D spin, double time)
+    {
+        var (a, b, c) = (halfSides.X * halfSides.X, halfSides.Y * halfSides.Y, halfSides.Z * halfSides.Z);
+        // 主慣性モーメントは、共通の係数（質量 ÷ 3）を除けば辺の2乗の和。
+        var (ix, iy, iz) = (b + c, c + a, a + b);
+        var w = orientation.Conjugate().Rotate(spin);
+        var q = orientation;
+        Vector3D Change(Vector3D v) => new((iy - iz) / ix * v.Y * v.Z, (iz - ix) / iy * v.Z * v.X, (ix - iy) / iz * v.X * v.Y);
+        const int steps = 100_000;
+        var dt = time / steps;
+        for (var i = 0; i < steps; i++)
+        {
+            var k1 = Change(w);
+            var k2 = Change(w + k1 * (dt / 2));
+            var k3 = Change(w + k2 * (dt / 2));
+            var k4 = Change(w + k3 * dt);
+            var middle = w + k2 * (dt / 2);
+            q = (q * QuaternionD.FromAxisAngle(middle, middle.Length * dt)).Normalized();
+            w += (k1 + 2 * k2 + 2 * k3 + k4) * (dt / 6);
+        }
+        return q;
+    }
+
+    public static double[,] Transpose(double[,] m)
+    {
+        var r = new double[3, 3];
+        for (var i = 0; i < 3; i++)
+        for (var j = 0; j < 3; j++)
+            r[i, j] = m[j, i];
+        return r;
+    }
+
+    public static double[,] Multiply(double[,] a, double[,] b)
+    {
+        var r = new double[3, 3];
+        for (var i = 0; i < 3; i++)
+        for (var j = 0; j < 3; j++)
+        for (var k = 0; k < 3; k++)
+            r[i, j] += a[i, k] * b[k, j];
+        return r;
+    }
+
+    public static double[,] Inverse(double[,] m)
+    {
+        double Minor(int r, int c) =>
+            m[(r + 1) % 3, (c + 1) % 3] * m[(r + 2) % 3, (c + 2) % 3] - m[(r + 1) % 3, (c + 2) % 3] * m[(r + 2) % 3, (c + 1) % 3];
+        var determinant = m[0, 0] * Minor(0, 0) + m[0, 1] * Minor(0, 1) + m[0, 2] * Minor(0, 2);
+        var r = new double[3, 3];
+        for (var i = 0; i < 3; i++)
+        for (var j = 0; j < 3; j++)
+            r[i, j] = Minor(j, i) / determinant;
+        return r;
+    }
 }

@@ -17,6 +17,9 @@ internal static class PhysicsVerification
         IContinuumSolver Mpm(ContinuumGrid grid, IReadOnlyList<ContinuumBody> bodies) => new MpmSolver<float, Fp32>(accelerator, grid, bodies);
         IContinuumSolver Gpr(ContinuumGrid grid, IReadOnlyList<ContinuumBody> bodies) => new GprSolver<float, Fp32>(accelerator, grid, bodies);
 
+        // 剛体極限は CPU と FP64 で解く。
+        IContinuumSolver Rigid(ContinuumGrid grid, IReadOnlyList<ContinuumBody> bodies) => new RigidSolver(grid, bodies);
+
         Console.WriteLine($"デバイス: {devices.DeviceFor(DeviceRole.Physics).Name}、半径あたり {cells} 格子、FP32\n");
         Console.WriteLine("| 基準 | 値 | 所要時間 s |");
         Console.WriteLine("| --- | --- | --- |");
@@ -41,6 +44,23 @@ internal static class PhysicsVerification
             var momentum = (r.After[0].Momentum.Z + r.After[1].Momentum.Z - r.Before[0].Momentum.Z - r.Before[1].Momentum.Z) / Math.Abs(r.Before[0].Momentum.Z);
             var energy = (r.After[0].Energy + r.After[1].Energy) / (r.Before[0].Energy + r.Before[1].Energy) - 1;
             return $"{r.ContactTime / Scenarios.CollisionTheoryTime:F4}、{r.Restitution:F4}、{r.After[0].Mass / r.Before[0].Mass - 1:E1}・{momentum:E1}・{energy:E1}";
+        });
+        Row("GPR C-8 角運動量の変化（中心を外した衝突）", () => $"{Scenarios.OffCenterCollision(Gpr, cells).Change:E1}");
+        Row("剛体極限 C-9 向きの誤差（度）、変形", () =>
+        {
+            var (angle, strain) = Scenarios.FreeRotation(Rigid, cells);
+            return $"{angle:F4}、{strain:E1}";
+        });
+        foreach (var (name, offset) in new[] { ("正面", 0.0), ("中心を半径だけ外す", 1.0) })
+            Row($"剛体極限 C-10 鋼球の衝突後の速度の誤差、エネルギーの変化（{name}）", () =>
+            {
+                var (velocity, energy) = Scenarios.SteelCollision(Rigid, cells, offset);
+                return $"{velocity:P3}、{energy:E1}";
+            });
+        Row("剛体極限 C-11 時間刻み ÷ 陽解法の刻み（鋼球、1 m/s）", () =>
+        {
+            var (large, small) = Scenarios.SteelTimeSteps(Rigid, Gpr, cells);
+            return $"{large / small:F0}";
         });
         Row("MPM C-4 梁の振動数 ÷ 理論", () => $"{Scenarios.BeamFrequency(Mpm, cells / 2):F4}");
         Row("MPM C-5 接触時間 ÷ 理論、C-6 反発係数", () =>

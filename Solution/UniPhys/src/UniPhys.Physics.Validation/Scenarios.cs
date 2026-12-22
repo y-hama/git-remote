@@ -14,7 +14,9 @@ public static class Scenarios
 {
     /// <summary>C-4〜C-8 のゴム。</summary>
     public static readonly ElasticMaterial Rubber = new(1000, 1e6, 0.3);
-    private const double BallRadius = 0.05, BallApproach = 0.3;
+    /// <summary>C-9〜C-11 の鋼。</summary>
+    public static readonly ElasticMaterial Steel = new(7850, 2.06e11, 0.3);
+    private const double BallRadius = 0.05, BallApproach = 0.3, SteelRadius = 0.01;
 
     /// <summary>C-1: 両面が自由な板の厚さ方向の振動から求めた弾性波の速さ。理論値を1とする。</summary>
     /// <param name="cells">厚さあたりの格子の数。</param>
@@ -178,7 +180,134 @@ public static class Scenarios
         return new((When(0.9) - When(0.1)) / Theory.HertzMiddleShare, -Speed(after) / Speed(before), before, after);
     }
 
+    /// <summary>
+    /// C-8: 中心を半径の分だけ外したゴム球どうしの衝突で、角運動量の変化を測る。Y の対称面を使い、半分だけを解く。
+    /// </summary>
+    /// <param name="cells">半径あたりの格子の数。</param>
+    /// <returns>全体の重心のまわりの Y 軸方向の角運動量の変化（衝突前を1とする）と、物体1が受けた回転（角運動量 ÷ 衝突前の全体の角運動量）。</returns>
+    public static (double Change, double Spin) OffCenterCollision(ContinuumSolverFactory create, int cells)
+    {
+        var h = BallRadius / cells;
+        const int margin = 5;
+        var along = Math.Sqrt(Math.Pow(2 * BallRadius + h, 2) - BallRadius * BallRadius);
+        var first = new Vector3D(margin * h + BallRadius, 0, margin * h + BallRadius);
+        var second = first + new Vector3D(BallRadius, 0, along);
+        ContinuumBody Ball(Vector3D center, double speed) => new(Rubber, p => (p - center).Length < BallRadius,
+            center - new Vector3D(BallRadius, 0, BallRadius), center + Vector3D.One * BallRadius, _ => new(0, 0, speed));
+        using var solver = create(new(3 * cells + 2 * margin, cells + margin, (int)Math.Ceiling((along + 2 * BallRadius) / h) + 2 * margin, h, Edge.Open, Edge.Mirror),
+            [Ball(first, BallApproach / 2), Ball(second, -BallApproach / 2)]);
+        var before = solver.Totals();
+        var normal = along / (2 * BallRadius + h) * BallApproach;
+        solver.Step((int)((h / normal + 1.6 * Theory.HertzContactTime(Rubber, BallRadius, normal)) / solver.TimeStep));
+        var after = solver.Totals();
+        // 物体1の重心は、真空中では速度の履歴でしか分からないため、試料の位置から求める。
+        var own = solver.Samples().Where(s => s.Body == 0).ToList();
+        var center = own.Aggregate(Vector3D.Zero, (sum, s) => sum + s.Position * s.Mass) * (1 / own.Sum(s => s.Mass));
+        // 運動量の和は 0 なので、角運動量の和は原点の取り方によらない。
+        var total = before[0].AngularMomentum.Y + before[1].AngularMomentum.Y;
+        return ((after[0].AngularMomentum.Y + after[1].AngularMomentum.Y) / total - 1,
+            (after[0].AngularMomentum.Y - Vector3D.Cross(center, after[0].Momentum).Y) / total);
+    }
+
     public static double CollisionTheoryTime => Theory.HertzContactTime(Rubber, BallRadius, BallApproach);
+
+    /// <summary>
+    /// C-9: 3辺の長さが異なる鋼の箱が、主軸でも格子の軸でもない軸のまわりに1回転する間の、向きの誤差 [度] と変形。
+    /// </summary>
+    /// <remarks>試料の並びが変わらないソルバ（剛体極限、MPM）で使う。試料の初めの位置と今の位置を最もよく対応させる変形勾配から求める。</remarks>
+    /// <param name="cells">最も長い辺の半分あたりの格子の数。</param>
+    public static (double Angle, double Strain) FreeRotation(ContinuumSolverFactory create, int cells)
+    {
+        const double half = 0.05;
+        var sides = new Vector3D(half, 0.5 * half, 0.3 * half);
+        var h = half / cells;
+        var tilt = QuaternionD.FromEuler(new(0.4, 0.7, 0.3));
+        var center = Vector3D.One * (1.3 * half);
+        bool Contains(Vector3D p)
+        {
+            var d = tilt.Conjugate().Rotate(p - center);
+            return Math.Abs(d.X) < sides.X && Math.Abs(d.Y) < sides.Y && Math.Abs(d.Z) < sides.Z;
+        }
+        var spin = tilt.Rotate(new Vector3D(0.7, 1, 0.4).Normalized() * 10);
+        var body = new ContinuumBody(Steel, Contains, Vector3D.Zero, Vector3D.One * (2.6 * half), p => Vector3D.Cross(spin, p - center));
+        var n = (int)Math.Ceiling(2.6 * cells);
+        using var solver = create(new(n, n, n, h), [body]);
+        var before = solver.Samples().ToList();
+        while (solver.Time < 2 * Math.PI / spin.Length)
+            solver.Step();
+        var after = solver.Samples().ToList();
+
+        var mass = before.Sum(s => s.Mass);
+        Vector3D Middle(List<MaterialSample> samples) => samples.Aggregate(Vector3D.Zero, (sum, s) => sum + s.Position * s.Mass) * (1 / mass);
+        var (from, to) = (Middle(before), Middle(after));
+        double[] Parts(Vector3D v) => [v.X, v.Y, v.Z];
+        var (now, first) = (new double[3, 3], new double[3, 3]);
+        for (var i = 0; i < before.Count; i++)
+        {
+            var (a, b) = (Parts(after[i].Position - to), Parts(before[i].Position - from));
+            for (var r = 0; r < 3; r++)
+            for (var c = 0; c < 3; c++)
+            {
+                now[r, c] += before[i].Mass * a[r] * b[c];
+                first[r, c] += before[i].Mass * b[r] * b[c];
+            }
+        }
+        var gradient = Theory.Multiply(now, Theory.Inverse(first));
+        var stretch = Theory.Multiply(Theory.Transpose(gradient), gradient);
+        var (low, high) = Theory.ExtremeEigenvalues(stretch[0, 0], stretch[1, 1], stretch[2, 2], stretch[0, 1], stretch[1, 2], stretch[2, 0]);
+        var expected = Theory.FreeRotation(sides, tilt, spin, solver.Time);
+        // 理論の向きとの差の回転。変形はわずかなので、回転の角度を軸の向きの差から求める。
+        var turned = expected * tilt.Conjugate();
+        var angle = new[] { Vector3D.UnitX, Vector3D.UnitY, Vector3D.UnitZ }.Max(axis =>
+        {
+            var (e, v) = (turned.Rotate(axis), Parts(axis));
+            var g = new Vector3D(gradient[0, 0] * v[0] + gradient[0, 1] * v[1] + gradient[0, 2] * v[2],
+                gradient[1, 0] * v[0] + gradient[1, 1] * v[1] + gradient[1, 2] * v[2], gradient[2, 0] * v[0] + gradient[2, 1] * v[1] + gradient[2, 2] * v[2]);
+            return Math.Atan2(Vector3D.Cross(e, g).Length, Vector3D.Dot(e, g));
+        });
+        return (angle * 180 / Math.PI, Math.Max(Math.Abs(Math.Sqrt(low) - 1), Math.Abs(Math.Sqrt(high) - 1)));
+    }
+
+    /// <summary>
+    /// C-10: 半径 1 cm の鋼球が 1 m/s で近づいて衝突した後の、速度の誤差（近づく速さを1とする）と、エネルギーの変化。
+    /// </summary>
+    /// <param name="offset">近づく向きに垂直な、中心のずれ。半径を1とする。0 なら正面衝突。</param>
+    /// <returns>比べる理論は、摩擦の無い弾性球の衝突。中心を結ぶ向きの速度だけが入れ替わる。</returns>
+    public static (double Velocity, double Energy) SteelCollision(ContinuumSolverFactory create, int cells, double offset)
+    {
+        const double radius = SteelRadius, speed = 1;
+        var way = new Vector3D(1, 0.6, 0.3).Normalized();
+        var side = Vector3D.Cross(way, Vector3D.UnitZ).Normalized();
+        var first = Vector3D.One * (1.5 * radius);
+        var n = 6 * cells;
+        using var solver = create(new(n, n, n, radius / cells),
+            [SteelBall(first, way * (speed / 2)), SteelBall(first + way * (3 * radius) + side * (offset * radius), way * (-speed / 2))]);
+        var before = solver.Totals();
+        while (solver.Time < 2 * radius / speed)
+            solver.Step();
+        var after = solver.Totals();
+        // 触れた時に、中心を結ぶ向き。
+        var normal = way * Math.Sqrt(1 - offset * offset / 4) + side * (offset / 2);
+        var exchanged = normal * (speed * Vector3D.Dot(way, normal));
+        var error = Math.Max((after[0].Momentum * (1 / after[0].Mass) - (way * (speed / 2) - exchanged)).Length,
+            (after[1].Momentum * (1 / after[1].Mass) - (way * (-speed / 2) + exchanged)).Length);
+        return (error / speed, (after[0].Energy + after[1].Energy) / (before[0].Energy + before[1].Energy) - 1);
+    }
+
+    private static ContinuumBody SteelBall(Vector3D center, Vector3D velocity) =>
+        new(Steel, p => (p - center).Length < SteelRadius, center - Vector3D.One * SteelRadius, center + Vector3D.One * SteelRadius, _ => velocity);
+
+    /// <summary>C-11: 1 m/s で飛ぶ半径 1 cm の鋼球を、2つのソルバが同じ格子で解く時の時間刻み。</summary>
+    public static (double First, double Second) SteelTimeSteps(ContinuumSolverFactory first, ContinuumSolverFactory second, int cells)
+    {
+        var n = 2 * cells + 4;
+        double Of(ContinuumSolverFactory create)
+        {
+            using var solver = create(new(n, n, n, SteelRadius / cells), [SteelBall(Vector3D.One * (n * SteelRadius / cells / 2), Vector3D.UnitX)]);
+            return solver.TimeStep;
+        }
+        return (Of(first), Of(second));
+    }
 
     /// <summary>振動の成分が 0 を横切る時刻から求めた周期。</summary>
     private static double Period(IContinuumSolver solver, Func<MaterialSample, double> component, int interval)
