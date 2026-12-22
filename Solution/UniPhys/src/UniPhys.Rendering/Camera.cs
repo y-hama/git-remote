@@ -14,15 +14,21 @@ public sealed record Camera(Vector3D Position, Vector3D Right, Vector3D Up, Vect
         var pose = scene.WorldPose(id);
         var trait = ((SceneObject)scene.Nodes[id]).Trait(TraitKeys.Camera)!;
         var fov = trait.Real("fov");
-        if (trait.Text("follow") == "lookAt" && trait.Reference("target") is { } target)
+        Vector3D? gaze = trait.Text("follow") switch
         {
-            var to = scene.WorldPose(target).Position - pose.Position;
-            if (to.Length > 0)
-                return LookAlong(pose.Position, to.Normalized(), fov, to.Length, id);
-        }
-        // 姿勢に固定: ローカルの +Y が前、+Z が上。
-        return new(pose.Position, pose.Rotation.Rotate(Vector3D.UnitX), pose.Rotation.Rotate(Vector3D.UnitZ),
-            pose.Rotation.Rotate(Vector3D.UnitY), fov, 8 * Units.CharacteristicLength(scene.Scale), id);
+            "lookAt" => trait.Reference("target") is { } target ? scene.WorldPose(target).Position : null,
+            "point" => trait.Vector("point"),
+            _ => null,
+        };
+        if (gaze is { } g && (g - pose.Position) is { Length: > 0 } to)
+            return LookAlong(pose.Position, to.Normalized(), fov, to.Length, id);
+
+        // 注視するものが無ければ、自分の軸を向く。上は +Z、Z 軸を向く時だけ +Y とする。
+        var axis = trait.Text("axis");
+        var direction = axis[1] switch { 'x' => Vector3D.UnitX, 'y' => Vector3D.UnitY, _ => Vector3D.UnitZ } * (axis[0] == '-' ? -1 : 1);
+        var forward = pose.Rotation.Rotate(direction);
+        var up = pose.Rotation.Rotate(axis[1] == 'z' ? Vector3D.UnitY : Vector3D.UnitZ);
+        return new(pose.Position, Vector3D.Cross(forward, up), up, forward, fov, 8 * Units.CharacteristicLength(scene.Scale), id);
     }
 
     public static Camera Of(FreeCamera c)

@@ -125,6 +125,37 @@ public class RayTracerTests(RayTracerFixture fixture) : IClassFixture<RayTracerF
         Assert.DoesNotContain(Enumerable.Range(0, 32 * 32), i => IsObject(image, i));
     }
 
+    [Theory]
+    [InlineData("attitude", null, 0, 5, 0)]   // 既定は +Y（緑）
+    [InlineData("attitude", "+x", 5, 0, 0)]
+    [InlineData("attitude", "-x", -5, 0, 0)]
+    [InlineData("attitude", "-y", 0, -5, 0)]
+    [InlineData("attitude", "+z", 0, 0, 5)]
+    [InlineData("attitude", "-z", 0, 0, -5)]
+    [InlineData("lookAt", null, 0, 5, 0)]   // 対象を選ぶまでは軸に従う
+    [InlineData("point", null, 3, -2, 1)]
+    public void Camera_looks_along_the_chosen_direction(string follow, string? axis, double x, double y, double z)
+    {
+        // 回した姿勢でも、軸はオブジェクトと一緒に回り、点はワールド座標のまま。
+        var pose = new Pose(new(1, 2, 3), QuaternionD.FromAxisAngle(new Vector3D(1, 2, 3).Normalized(), 0.8));
+        var local = new Vector3D(x, y, z);
+        var seen = follow == "point" ? local : pose.Position + pose.Rotation.Rotate(local);
+        var camera = Guid.NewGuid();
+        var scene = With("sphere", seen, e =>
+        {
+            e.Add(new SceneEdit.AddObject(camera, "カメラ", null, [TraitKeys.Camera]));
+            e.Add(new SceneEdit.SetPose(camera, pose));
+            e.Add(new SceneEdit.SetProperty(camera, TraitKeys.Camera, "follow", new PropertyValue.Text(follow)));
+            e.Add(new SceneEdit.SetProperty(camera, TraitKeys.Camera, "point", new PropertyValue.Vector(seen)));
+            if (axis is not null)
+                e.Add(new SceneEdit.SetProperty(camera, TraitKeys.Camera, "axis", new PropertyValue.Text(axis)));
+        });
+        scene = scene with { View = scene.View with { ActiveCamera = camera } };
+        var view = Camera.Of(scene);
+        Assert.Equal(Target, fixture.Tracer.Pick(scene, view, 65, 65, 32, 32));
+        Assert.True((Vector3D.Cross(view.Right, view.Up) + view.Forward).Length < 1e-12, "左右が反転している");
+    }
+
     [Fact]
     public void Look_at_camera_keeps_target_centered()
     {
