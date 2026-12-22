@@ -73,14 +73,16 @@ public sealed record Camera(Vector3D Position, Vector3D Right, Vector3D Up, Vect
 /// <summary>カーネルに渡すカメラ。長さは注視距離を1とする。位置は常に原点。</summary>
 /// <param name="top">画像を帯に分けて描く時の、帯の上端の行。</param>
 /// <param name="lineWidth">補助線の太さ [画素]。1画素を細かく分けて描く時に、分けた数だけ太くする。</param>
-public readonly struct CameraData(Camera camera, int width, int height, int top = 0, int lineWidth = 1)
+/// <param name="shift">光線を画素の中心からずらす量 [画素]。</param>
+public readonly struct CameraData(Camera camera, int width, int height, int top = 0, int lineWidth = 1, (double X, double Y) shift = default)
 {
+    private readonly float middleX = (float)(0.5 + shift.X), middleY = (float)(0.5 + shift.Y);
     public readonly int Width = width, Height = height, Top = top, LineWidth = lineWidth;
     public readonly Float3 Right = Float3.From(camera.Right), Up = Float3.From(camera.Up), Forward = Float3.From(camera.Forward);
     public readonly float PixelSize = (float)camera.PixelSize(width, height);
 
-    /// <summary>画素の番号から、その中心の画素座標を求める。</summary>
-    public (float X, float Y) Center(int index) => (index % Width + 0.5f, Top + index / Width + 0.5f);
+    /// <summary>画素の番号から、光線を通す画素座標を求める。</summary>
+    public (float X, float Y) Center(int index) => (index % Width + middleX, Top + index / Width + middleY);
 
     public Float3 Direction(float px, float py) =>
         (Right * ((px - Width * 0.5f) * PixelSize) + Up * ((Height * 0.5f - py) * PixelSize) + Forward).Normalized();

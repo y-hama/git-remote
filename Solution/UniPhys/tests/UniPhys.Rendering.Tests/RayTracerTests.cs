@@ -457,4 +457,24 @@ public class RayTracerTests(RayTracerFixture fixture) : IClassFixture<RayTracerF
         var image = Plain(scene, Camera.Of(new FreeCamera(Vector3D.Zero, 2.5, -1, 0.35, Math.PI / 4)), 360, 300);
         Assert.DoesNotContain(Enumerable.Range(361, 360 * 298), i => !IsObject(image, i) && IsObject(image, i - 360) && IsObject(image, i + 360));
     }
+
+    /// <summary>止まっている画面に光線を足していくと、細かく分けて描いた画像に近づく。輪郭、補助線を含む。</summary>
+    [Fact]
+    public void Added_rays_approach_a_finely_sampled_image()
+    {
+        var scene = With("cone");
+        scene = scene with { View = scene.View with { ShowAxes = true, ShowGrid = true, AmbientLight = true } };
+        var camera = Camera.Of(scene);
+        const int width = 160, height = 120;
+        var fine = new LargeImage(scene, camera, width, height, 8);
+        while (fine.Next(fixture.Tracer)) { }
+        double Error(Image image) => image.Rgba.Zip(fine.Result.Rgba, (a, b) => (double)(a - b) * (a - b)).Average();
+        var first = fixture.Tracer.Render(scene, camera, width, height);
+        Image? last = null;
+        for (var i = 1; i < RayTracer.FullSamples; i++)
+            Assert.Equal(i == RayTracer.FullSamples - 1, (last = fixture.Tracer.Refine(i, i == RayTracer.FullSamples - 1, scene, camera, width, height)) is not null);
+        Assert.True(Error(last!) < 0.1 * Error(first), $"{Error(last!)} と {Error(first)}");
+        // 次に描き直した画像には、足した光線が残らない。
+        Assert.Equal(first.Rgba, fixture.Tracer.Render(scene, camera, width, height).Rgba);
+    }
 }
