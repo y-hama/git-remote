@@ -15,6 +15,12 @@ export function create(host) {
     let missed = null;
     const held = new Set();
     let walked = 0;
+    // R を押しながらの左ドラッグは、右ドラッグと同じ。別の欄を操作した直後でも効くよう、画面全体で押下を見る。
+    let turning = false;
+    const keys = new AbortController();
+    addEventListener('keydown', e => { if (e.code === 'KeyR' && !(e.ctrlKey || e.metaKey || e.altKey)) turning = true; }, { signal: keys.signal });
+    addEventListener('keyup', e => { if (e.code === 'KeyR') turning = false; }, { signal: keys.signal });
+    addEventListener('blur', () => turning = false, { signal: keys.signal });
 
     const send = message => { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message)); };
 
@@ -114,7 +120,7 @@ export function create(host) {
         host.setPointerCapture(e.pointerId);
         const at = pixel(e);
         // 左はハンドルをつかめたかの返事を待ち、つかめなければ平行移動にする。
-        const mode = ['pending', 'walk', 'orbit'][e.button];
+        const mode = e.button === 0 && turning ? 'orbit' : ['pending', 'walk', 'orbit'][e.button];
         missed = null;
         drag = { start: at, last: at, sent: at, moved: false, mode, frame: frame.number };
         if (mode === 'pending') send({ type: 'press', frame: frame.number, ...at });
@@ -192,6 +198,7 @@ export function create(host) {
     return {
         dispose() {
             closed = true;
+            keys.abort();
             observer.disconnect();
             clearTimeout(sizeTimer);
             socket.close();
