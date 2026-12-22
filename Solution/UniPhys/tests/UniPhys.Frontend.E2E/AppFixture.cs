@@ -20,14 +20,17 @@ public sealed class AppFixture : IAsyncLifetime
     public SceneService.SceneServiceClient Scenes { get; private set; } = null!;
     public SimulationService.SimulationServiceClient Simulation { get; private set; } = null!;
     public ViewService.ViewServiceClient View { get; private set; } = null!;
+    /// <summary>専用の画面で起動した時のように、画面を閉じるとフロントエンドも終える。</summary>
+    public bool ExitWithWindow { get; init; }
     public string Folder => folder.FullName;
+    public Process Frontend => processes[1];
 
     public async Task InitializeAsync()
     {
         int backend = FreePort(), frontend = FreePort();
         Start("Backend", $"--port={backend}", "--cpu=true", $"--folder={Folder}");
         await WaitPort(backend);
-        Start("Frontend", $"--port={frontend}", $"--backend=http://127.0.0.1:{backend}");
+        Start("Frontend", $"--port={frontend}", $"--backend=http://127.0.0.1:{backend}", $"--exit-with-window={ExitWithWindow}");
         await WaitPort(frontend);
         channel = GrpcChannel.ForAddress($"http://127.0.0.1:{backend}");
         (Scenes, Simulation, View) = (new(channel), new(channel), new(channel));
@@ -42,7 +45,9 @@ public sealed class AppFixture : IAsyncLifetime
         await Simulation.ControlAsync(new() { Action = ControlRequest.Types.Action.Reset });
         await Scenes.NewSceneAsync(new() { Scale = Scale.Normal });
         await View.SetViewAsync(new() { Gizmo = GizmoKind.GizmoMove, Fps = 30 });
-        var page = await browser.NewPageAsync(new() { ViewportSize = new() { Width = 1000, Height = 640 } });
+        // browser.NewPageAsync のページは、閉じると閉じる前の処理をせずに破棄される。
+        var context = await browser.NewContextAsync(new() { ViewportSize = new() { Width = 1000, Height = 640 } });
+        var page = await context.NewPageAsync();
         page.SetDefaultTimeout(8000);
         await page.GotoAsync(url);
         await page.Locator("canvas[data-frame]").WaitForAsync();

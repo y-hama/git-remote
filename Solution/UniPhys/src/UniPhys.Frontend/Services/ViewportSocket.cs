@@ -16,10 +16,9 @@ public static class ViewportSocket
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public static async Task Handle(HttpContext context, AppState app, IHostApplicationLifetime lifetime)
+    public static async Task Handle(HttpContext context, AppState app, WindowLifetime window, IHostApplicationLifetime lifetime)
     {
-        // 他のサイトのページから操作されないよう、同じ配信元だけを受け付ける。
-        if (!context.WebSockets.IsWebSocketRequest || !Uri.TryCreate(context.Request.Headers.Origin, UriKind.Absolute, out var origin) || origin.Authority != context.Request.Host.Value)
+        if (!context.WebSockets.IsWebSocketRequest || !IsSameOrigin(context))
         {
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;
@@ -30,17 +29,26 @@ public static class ViewportSocket
         using var ready = new SemaphoreSlim(1);
         var frames = SendFrames(socket, app, ready, sending, stop.Token);
         var inputs = ReceiveInputs(socket, app, ready, sending, stop.Token);
-        await Task.WhenAny(frames, inputs);
-        await stop.CancelAsync();
+        window.Connected();
         try
         {
+            await Task.WhenAny(frames, inputs);
+            await stop.CancelAsync();
             await Task.WhenAll(frames, inputs);
         }
         catch (Exception e) when (e is OperationCanceledException or WebSocketException or RpcException)
         {
             // ブラウザ側は切断を見て、つなぎ直す。
         }
+        finally
+        {
+            window.Disconnected();
+        }
     }
+
+    /// <summary>他のサイトのページから操作されないよう、同じ配信元だけを受け付ける。</summary>
+    public static bool IsSameOrigin(HttpContext context) =>
+        Uri.TryCreate(context.Request.Headers.Origin, UriKind.Absolute, out var origin) && origin.Authority == context.Request.Host.Value;
 
     private static async Task SendFrames(WebSocket socket, AppState app, SemaphoreSlim ready, SemaphoreSlim sending, CancellationToken stop)
     {
