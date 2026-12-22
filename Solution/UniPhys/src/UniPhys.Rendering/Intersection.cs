@@ -79,7 +79,9 @@ public static class Intersection
     public const float Miss = float.PositiveInfinity;
 
     /// <summary>カメラから出る光線（始点は原点）と物体の最も近い交点。法線はワールド座標で、長さは1でない。</summary>
-    public static Hit Intersect(in ShapeData shape, Float3 direction, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles)
+    /// <param name="limit">これより遠い交点は要らない。メッシュでは調べずに飛ばすので、外れとして返すことがある。</param>
+    /// <param name="any">limit までのどこかに当たるかだけを知りたい時は true。最も近い交点を探さずに終える。</param>
+    public static Hit Intersect(in ShapeData shape, Float3 direction, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, float limit = Miss, bool any = false)
     {
         var d = shape.ToLocal(direction);
         var scale = d.Length();
@@ -94,7 +96,12 @@ public static class Intersection
         else if (shape.Kind == ShapeKind.Cylinder) hit = Cylinder(o, d, min);
         else if (shape.Kind == ShapeKind.Cone) hit = Cone(o, d, min);
         else if (shape.Kind == ShapeKind.Torus) hit = Torus(o, d, min, shape.Minor);
-        else hit = Mesh(o, d, min, nodes, triangles, shape.FirstNode, shape.NodeCount, shape.Kind == ShapeKind.Balls);
+        else
+        {
+            // 丸め誤差で limit の手前の交点を落とさないよう、わずかに遠くまで調べる。
+            var far = limit * scale - shift + (any || limit == Miss ? 0f : (1f + limit * scale + XMath.Abs(shift)) * 1e-5f);
+            hit = Mesh(o, d, min, far, any, nodes, triangles, shape.FirstNode, shape.NodeCount, shape.Kind == ShapeKind.Balls);
+        }
         if (hit.T == Miss)
             return hit;
         hit.T = (hit.T + shift) / scale;
@@ -245,15 +252,16 @@ public static class Intersection
         return XMath.Sqrt(q * q + p.Z * p.Z) - minor;
     }
 
-    private static Hit Mesh(Float3 o, Float3 d, float min, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, int first, int count, bool balls)
+    private static Hit Mesh(Float3 o, Float3 d, float min, float limit, bool any, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, int first, int count, bool balls)
     {
         var best = None;
+        var reach = limit;
         var inv = new Float3(1f / d.X, 1f / d.Y, 1f / d.Z);
         var i = first;
         while (i < first + count)
         {
             var node = nodes[i];
-            float near = min, far = best.T;
+            float near = min, far = reach;
             Slab(node.Min.X, node.Max.X, o.X, inv.X, ref near, ref far);
             Slab(node.Min.Y, node.Max.Y, o.Y, inv.Y, ref near, ref far);
             Slab(node.Min.Z, node.Max.Z, o.Z, inv.Z, ref near, ref far);
@@ -276,8 +284,11 @@ public static class Intersection
                         continue;
                     h = XMath.Sqrt(h);
                     var at = along - h > min ? along - h : along + h;
-                    if (at > min && at < best.T)
+                    if (at > min && at < reach)
+                    {
+                        reach = at;
                         best = new() { T = at, Normal = off + d * (at - along) };
+                    }
                     continue;
                 }
                 var p = Float3.Cross(d, tri.E2);
@@ -290,9 +301,14 @@ public static class Intersection
                 var v = Float3.Dot(d, q) / det;
                 var t = Float3.Dot(tri.E2, q) / det;
                 // 隣り合う三角形の継ぎ目から向こうが見えないよう、わずかに広げる。
-                if (u >= -1e-6f && v >= -1e-6f && u + v <= 1f + 1e-6f && t > min && t < best.T)
+                if (u >= -1e-6f && v >= -1e-6f && u + v <= 1f + 1e-6f && t > min && t < reach)
+                {
+                    reach = t;
                     best = new() { T = t, Normal = Float3.Cross(tri.E1, tri.E2), Smooth = tri.NormalA * (1f - u - v) + tri.NormalB * u + tri.NormalC * v };
+                }
             }
+            if (any && best.T < Miss)
+                return best;
             i++;
         }
         return best;

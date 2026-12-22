@@ -322,19 +322,25 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
     }
 
     /// <summary>start から d の向き（長さ1）へ進む光線が、最初に当たる物体。</summary>
-    private static (Hit Hit, int Id) Nearest(Float3 start, Float3 d, ArrayView<ShapeData> shapes, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles)
+    /// <param name="length">カメラから start までの道のり。</param>
+    /// <remarks>
+    /// 水と、水が触れる壁のように、透明な面と不透明な面が重なる時は、不透明な面に当てる。丸め誤差で前後が入れ替わると、画素ごとに違う面が見えてしまう。
+    /// </remarks>
+    private static (Hit Hit, int Id) Nearest(Float3 start, Float3 d, float length, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles)
     {
         var best = new Hit { T = Intersection.Miss };
-        var id = -1;
+        var (id, nearest) = (-1, Intersection.Miss);
         for (var i = 0; i < shapes.IntLength; i++)
         {
             var shape = shapes[i];
             if (shape.IsMissedBy(start, d))
                 continue;
             shape.T += shape.ToLocal(start);
-            var hit = Intersection.Intersect(shape, d, nodes, triangles);
-            if (hit.T < best.T)
-                (best, id) = (hit, i);
+            var hit = Intersection.Intersect(shape, d, nodes, triangles, nearest);
+            // 面を離れる時に進む長さ（Leave）の2倍までを、重なっているとみなす。
+            var at = shape.Index == 0f ? hit.T : hit.T + (length + hit.T) * camera.PixelSize * 0.1f;
+            if (at < nearest)
+                (best, id, nearest) = (hit, i, at);
         }
         return (best, id);
     }
@@ -354,7 +360,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
             shape.T += shape.ToLocal(start);
             if (shape.Index == 0f)
             {
-                if (Intersection.Intersect(shape, direction, nodes, triangles).T < distance)
+                if (Intersection.Intersect(shape, direction, nodes, triangles, distance, any: true).T < distance)
                     return new(0f, 0f, 0f);
                 continue;
             }
@@ -362,7 +368,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
             var from = 0f;
             for (var k = 0; k < MostCrossings; k++)
             {
-                var hit = Intersection.Intersect(shape, direction, nodes, triangles);
+                var hit = Intersection.Intersect(shape, direction, nodes, triangles, distance - from);
                 if (!(from + hit.T < distance))
                     break;
                 var along = Float3.Dot(hit.Normal.Normalized(), direction);
@@ -386,7 +392,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
         var left = new Float3(1f, 1f, 1f);
         for (var k = 0; k < MostCrossings; k++)
         {
-            var (hit, id) = Nearest(start, d, shapes, nodes, triangles);
+            var (hit, id) = Nearest(start, d, length, camera, shapes, nodes, triangles);
             if (id < 0)
                 break;
             length += hit.T;
@@ -435,7 +441,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
     }
 
     private static void PickKernel(Index1D index, CameraData camera, int pixel, ArrayView<ShapeData> shapes, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<int> result) =>
-        result[index] = Nearest(new(0f, 0f, 0f), Ray(camera, pixel), shapes, nodes, triangles).Id;
+        result[index] = Nearest(new(0f, 0f, 0f), Ray(camera, pixel), 0f, camera, shapes, nodes, triangles).Id;
 
     private static void TraceBlock(Index1D block, int size, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights,
         ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<uint> color, ArrayView<float> depth, ArrayView<Float3> normal)
@@ -449,7 +455,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
         ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<uint> color, ArrayView<float> depth, ArrayView<Float3> normal)
     {
         var d = Ray(camera, index);
-        var (best, id) = Nearest(new(0f, 0f, 0f), d, shapes, nodes, triangles);
+        var (best, id) = Nearest(new(0f, 0f, 0f), d, 0f, camera, shapes, nodes, triangles);
         depth[index] = best.T;
         if (id < 0)
         {
