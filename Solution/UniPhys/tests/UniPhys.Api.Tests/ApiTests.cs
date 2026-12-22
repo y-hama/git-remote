@@ -18,18 +18,40 @@ public sealed class ApiTests : IDisposable
 
     private static EditItem MoveTo(string id, double x) => new() { SetTransform = new() { Id = id, Position = new() { X = x } } };
 
-    /// <summary>条件を満たすフレームまで読み、それまでに届いたレイヤーを合わせて返す。</summary>
     private async Task<Frame> ReadFrame(Func<Frame, bool> condition)
     {
         using var call = backend.Stream.Frames(new(), cancellationToken: timeout.Token);
-        var merged = new Frame();
         await foreach (var frame in call.ResponseStream.ReadAllAsync(timeout.Token))
-        {
-            merged.MergeFrom(frame);
             if (condition(frame))
-                return merged;
-        }
+                return frame;
         throw new InvalidOperationException("配信が終わった");
+    }
+
+    private static bool Any(Frame frame, Func<SKColor, bool> condition)
+    {
+        using var image = SKBitmap.Decode(frame.Image.ToByteArray());
+        return image.Pixels.Any(condition);
+    }
+
+    /// <summary>ハンドルの X 軸の赤。</summary>
+    private static bool IsHandle(SKColor c) => c.Red > 170 && c.Green < 110 && c.Blue < 110;
+
+    [Fact]
+    public async Task Selected_frame_rate_is_kept_under_heavy_load()
+    {
+        await backend.AddShape();
+        // CPU では 60fps に間に合わない大きさ。
+        await backend.View.SetViewAsync(new() { Width = 1280, Height = 720, Fps = 60 });
+        await backend.Simulation.ControlAsync(new() { Action = ControlRequest.Types.Action.Play });
+        using var call = backend.Stream.Status(new(), cancellationToken: timeout.Token);
+        var end = DateTime.UtcNow.AddSeconds(4);
+        var overloaded = false;
+        while (DateTime.UtcNow < end && await call.ResponseStream.MoveNext(timeout.Token))
+        {
+            Assert.Equal(60, call.ResponseStream.Current.Fps);
+            overloaded |= call.ResponseStream.Current.Overloaded;
+        }
+        Assert.True(overloaded);
     }
 
     [Fact]
@@ -50,14 +72,31 @@ public sealed class ApiTests : IDisposable
         var revision = (await backend.Scene.GetSceneAsync(new())).Revision;
         var frame = await ReadFrame(f => f.Width == 200 && f.Revision >= revision);
 
-        using var image = SKBitmap.Decode(frame.Image.Data.ToByteArray());
+        using var image = SKBitmap.Decode(frame.Image.ToByteArray());
         Assert.Equal((200, 120), (image.Width, image.Height));
         Assert.True(image.GetPixel(100, 60).Green > 60);
-        Assert.True(image.GetPixel(5, 60).Green < 20);
-        using var guides = SKBitmap.Decode(frame.Guides.Data.ToByteArray());
-        Assert.Contains(guides.Pixels, p => p.Alpha > 100);
-        Assert.Contains(guides.Pixels, p => p.Alpha == 0);
-        Assert.NotEmpty(frame.Gizmo.Data);
+        Assert.Contains(image.Pixels, p => p.Green < 20);
+    }
+
+    [Fact]
+    public async Task Draws_at_the_selected_rate_while_running()
+    {
+        await backend.View.SetViewAsync(new() { Width = 160, Height = 90, Fps = 60 });
+        await backend.Simulation.ControlAsync(new() { Action = ControlRequest.Types.Action.Play });
+        using var call = backend.Stream.Status(new(), cancellationToken: timeout.Token);
+        var end = DateTime.UtcNow.AddSeconds(4);
+        while (DateTime.UtcNow < end && await call.ResponseStream.MoveNext(timeout.Token)) { }
+        // 混んだ環境でも通るよう、下側に幅を持たせる。
+        Assert.InRange(call.ResponseStream.Current.ActualFps, 45, 62);
+    }
+
+    [Fact]
+    public async Task Nothing_is_drawn_while_nothing_changes()
+    {
+        await backend.View.SetViewAsync(new() { Width = 160, Height = 120 });
+        var before = await ReadFrame(f => f.Width == 160);
+        await Task.Delay(500);
+        Assert.Equal(before.Number, (await ReadFrame(_ => true)).Number);
     }
 
     [Fact]
@@ -77,7 +116,7 @@ public sealed class ApiTests : IDisposable
     {
         var id = await backend.AddShape();
         await backend.View.SetViewAsync(new() { Width = 200, Height = 200, Selection = id });
-        var frame = await ReadFrame(f => f.Width == 200 && f.Gizmo?.Data.Length > 0);
+        var frame = await ReadFrame(f => f.Width == 200 && Any(f, IsHandle));
         // Z 軸のハンドルは、中心から真上に伸びる。
         var begin = await backend.View.DragGizmoAsync(new() { Phase = GizmoInput.Types.Phase.Begin, Frame = frame.Number, X = 100, Y = 85 });
         Assert.Equal(Status.Applied, begin.Status);
@@ -114,7 +153,7 @@ public sealed class ApiTests : IDisposable
         await Task.Delay(1500);
         await backend.Simulation.ControlAsync(new() { Action = ControlRequest.Types.Action.Pause });
         while (await call.ResponseStream.MoveNext(timeout.Token) && call.ResponseStream.Current.State != RunStateData.RunPaused) { }
-        // 混んだ CI でも通るよう、幅を持たせる。
+        // 混んだ環境でも通るよう、幅を持たせる。
         Assert.InRange(call.ResponseStream.Current.Time, 1.5, 4.5);
     }
 

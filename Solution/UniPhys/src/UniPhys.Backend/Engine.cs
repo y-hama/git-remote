@@ -18,29 +18,39 @@ public sealed record EngineState(Scene Scene, long Revision, RunState Run, long 
     public double StepsPerSecond { get; init; }
 }
 
-public sealed record EncodedLayer(long Version, byte[] Data);
+public sealed record RenderedFrame(long Number, int Width, int Height, long Revision, double Time, byte[] Jpeg);
 
-public sealed record RenderedFrame(long Number, int Width, int Height, long Revision, double Time, EncodedLayer Image, EncodedLayer Guides, EncodedLayer Gizmo);
-
-/// <summary>描画についての数値の写し。</summary>
-public sealed record RenderStats(int SelectedFps, int CurrentFps, double ActualFps, double Occupancy, double Limit, bool Overloaded);
+/// <summary>描画についての数値の写し。時間は1枚あたり [s]。</summary>
+public sealed record RenderStats(int Fps, double ActualFps, double Occupancy, double Limit, bool Overloaded, double Compute, double Transfer, double Encode);
 
 /// <summary>
-/// シミュレーションと描画のスレッドを持つ。状態を変えられるのはシミュレーションスレッドだけで、
+/// シミュレーション、描画、圧縮のスレッドを持つ。状態を変えられるのはシミュレーションスレッドだけで、
 /// 変更は Invoke で順番に行い、描画は State の写しだけを読む。
 /// </summary>
 public sealed class Engine : IDisposable
 {
     private const int KeptFrames = 8;
 
+    /// <summary>選択とハンドル操作のために覚えておく、描いた時の条件。</summary>
+    private sealed record Drawn(long Number, Scene Scene, Camera Camera, int Width, int Height);
+
+    private sealed record Drawing(long Number, Rendering.Image Image, EngineState State, (TimeSpan Compute, TimeSpan Transfer)? Times);
+
     private readonly ComputeDevices devices;
     private readonly BlockingCollection<Action> commands = [];
     private readonly CancellationTokenSource stop = new();
-    private readonly Thread simulation, rendering;
+    private readonly Thread simulation, rendering, encoding;
     private readonly SimulationSession session = new(Scene.Create(SceneScale.Normal));
-    private readonly FrameGovernor governor = new();
+    private readonly RenderLoad load = new();
+    private readonly Queue<double> shown = new();
+    private readonly Stopwatch clock = Stopwatch.StartNew();
     private readonly AutoResetEvent changed = new(false);
-    private readonly Queue<(long Number, IdBuffer Ids, Camera Camera)> history = new();
+    private readonly Queue<Drawn> history = new();
+    private readonly ConcurrentQueue<(Drawn Frame, int X, int Y, TaskCompletionSource<Guid?> Result)> picks = new();
+    private readonly BlockingCollection<Drawing> drawings = [];
+    private readonly ConcurrentBag<byte[]> recycled = [];
+    // 圧縮中の1枚と、次の1枚まで。これ以上先に描くと、操作への反応が遅れる。
+    private readonly SemaphoreSlim slots = new(2);
 
     private volatile EngineState state;
     private volatile RenderedFrame? frame;
@@ -59,11 +69,13 @@ public sealed class Engine : IDisposable
         saved = session.Scene;
         renderDevice = devices.DeviceFor(DeviceRole.Rendering).Id;
         state = new(session.Scene, session.Revision, session.State, 0, 0, session.TimeStep, 1);
-        stats = ReadStats(0);
+        stats = ReadStats();
         simulation = new(() => Guard(Simulate)) { IsBackground = true, Name = "Simulation" };
         rendering = new(() => Guard(Render)) { IsBackground = true, Name = "Rendering" };
+        encoding = new(() => Guard(Encode)) { IsBackground = true, Name = "Encoding" };
         simulation.Start();
         rendering.Start();
+        encoding.Start();
     }
 
     public MeshStore Meshes { get; }
@@ -107,23 +119,31 @@ public sealed class Engine : IDisposable
         }
     }
 
-    public Guid? Pick(long number, int x, int y, out bool expired)
+    /// <summary>number のフレームで画素に写っている物体。そのフレームが古すぎる時は expired。</summary>
+    public async Task<(Guid? Node, bool Expired)> PickAsync(long number, int x, int y)
+    {
+        if (Find(number) is not { } frame)
+            return (null, true);
+        // デバイスを使うのは描画スレッドだけにする。
+        var result = new TaskCompletionSource<Guid?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        picks.Enqueue((frame, x, y, result));
+        changed.Set();
+        return (await result.Task.WaitAsync(stop.Token), false);
+    }
+
+    private Drawn? Find(long number)
     {
         lock (history)
-        {
-            var entry = history.FirstOrDefault(h => h.Number == number);
-            expired = entry.Ids is null;
-            return entry.Ids?.At(x, y);
-        }
+            return history.FirstOrDefault(h => h.Number == number);
     }
 
     public void ConfigureRendering(int? fps, double? limit)
     {
-        lock (governor)
+        lock (load)
         {
-            if (fps is { } f) governor.Select(f);
-            if (limit is { } l) governor.SetLimit(l);
-            stats = ReadStats(stats.ActualFps);
+            if (fps is { } f) load.Select(f);
+            if (limit is { } l) load.SetLimit(l);
+            stats = ReadStats();
         }
         changed.Set();
     }
@@ -140,6 +160,7 @@ public sealed class Engine : IDisposable
         changed.Set();
         simulation.Join();
         rendering.Join();
+        encoding.Join();
     }
 
     private void Guard(Action loop)
@@ -159,8 +180,7 @@ public sealed class Engine : IDisposable
 
     private void Simulate()
     {
-        var clock = Stopwatch.StartNew();
-        double origin = 0, start = 0, rate = 0, measured = 0;
+        double origin = 0, start = clock.Elapsed.TotalSeconds, rate = 0, measured = 0;
         long measuredStep = 0;
         var pacing = (Run: RunState.Stopped, Scale: 1.0);
         while (true)
@@ -217,93 +237,57 @@ public sealed class Engine : IDisposable
 
     private void Render()
     {
-        var clock = Stopwatch.StartNew();
         RayTracer? tracer = null;
         try
         {
-            string? device = null;
-            (object Nodes, Camera Camera, int Width, int Height, long Step, string Device) imageKey = default;
-            object? guideKey = null, gizmoKey = null;
-            EncodedLayer? image = null, guides = null, gizmo = null;
-            long number = 0, version = 0;
+            (object Nodes, Camera Camera, int Width, int Height, long Step, string Device, bool Grid, bool Axes, Gizmo? Handle) last = default;
+            long number = 0;
             var due = 0.0;
-            var frames = new Queue<double>();
             while (!stop.IsCancellationRequested)
             {
+                while (picks.TryDequeue(out var p))
+                    p.Result.SetResult(tracer!.Pick(p.Frame.Scene, p.Frame.Camera, p.Frame.Width, p.Frame.Height, p.X, p.Y));
+
                 var s = state;
                 var camera = Camera.Of(s.Scene);
                 var handle = s.Run == RunState.Running ? null : Gizmo.For(s.Scene, s.Selection, s.GizmoMode);
-                var nextImage = ((object)s.Scene.Nodes, camera, s.Width, s.Height, s.Step, renderDevice);
-                var nextGuide = (nextImage, s.Scene.View.ShowGrid, s.Scene.View.ShowAxes);
-                var nextGizmo = (handle, handle is null ? null : camera, s.Width, s.Height);
-                if (nextImage.Equals(imageKey) && nextGuide.Equals(guideKey) && nextGizmo.Equals(gizmoKey))
+                var next = ((object)s.Scene.Nodes, camera, s.Width, s.Height, s.Step, renderDevice, s.Scene.View.ShowGrid, s.Scene.View.ShowAxes, handle);
+                if (next.Equals(last))
                 {
-                    UpdateActual(frames, clock.Elapsed.TotalSeconds);
+                    lock (load)
+                        stats = ReadStats();
                     changed.WaitOne(200);
                     continue;
                 }
-
-                var begin = clock.Elapsed.TotalSeconds;
-                if (begin < due)
-                    Thread.Sleep(TimeSpan.FromSeconds(due - begin));
-                begin = clock.Elapsed.TotalSeconds;
-                int fps;
-                lock (governor)
+                var now = clock.Elapsed.TotalSeconds;
+                if (now < due)
                 {
-                    // 負荷が変わる条件（大きさ、物の増減、デバイス）では、fps を選び直す。
-                    if (s.Width != imageKey.Width || s.Height != imageKey.Height || nextImage.renderDevice != imageKey.Device
-                        || (s.Step == imageKey.Step && !ReferenceEquals(s.Scene.Nodes, imageKey.Nodes) && s.Scene.Nodes.Count != lastCount))
-                        governor.Restart();
-                    lastCount = s.Scene.Nodes.Count;
-                    fps = governor.Current;
+                    changed.WaitOne((int)Math.Ceiling((due - now) * 1000));
+                    continue;
                 }
-                due = Math.Max(due + 1.0 / fps, begin);
+                if (!slots.Wait(0))
+                {
+                    changed.WaitOne(200);   // 圧縮が1枚終わると起こされる。
+                    continue;
+                }
+                due = Math.Max(due + 1.0 / stats.Fps, now);
 
-                var warmingUp = device != nextImage.renderDevice;
+                var warmingUp = tracer is null || last.Device != next.renderDevice;
                 if (warmingUp)
                 {
                     tracer?.Dispose();
-                    device = nextImage.renderDevice;
-                    tracer = new(devices.Accelerator(devices.Devices.First(d => d.Id == device)), Meshes.Find);
+                    tracer = new(devices.Accelerator(devices.Devices.First(d => d.Id == next.renderDevice)), Meshes.Find);
                 }
-                IdBuffer ids;
-                Rendering.Image? rawImage = null, rawGuides = null, rawGizmo = null;
-                var drawStart = clock.Elapsed.TotalSeconds;
-                if (!nextGuide.Equals(guideKey))
-                {
-                    // 補助線は物体の奥行きを使うため、物体と続けて描く。
-                    (rawImage, ids) = tracer!.RenderScene(s.Scene, camera, s.Width, s.Height);
-                    rawGuides = s.Scene.View is { ShowGrid: false, ShowAxes: false } ? null : tracer.RenderGuides(s.Scene, camera, s.Width, s.Height);
-                    lastIds = ids;
-                }
-                if (!nextGizmo.Equals(gizmoKey) && handle is not null)
-                    rawGizmo = tracer!.RenderGizmo(handle, camera, s.Width, s.Height);
-                var drawEnd = clock.Elapsed.TotalSeconds;
-
-                if (!nextImage.Equals(imageKey))
-                    image = new(++version, ImageEncoder.Jpeg(rawImage!));
-                if (!nextGuide.Equals(guideKey))
-                    guides = new(++version, rawGuides is null ? [] : ImageEncoder.Png(rawGuides));
-                if (!nextGizmo.Equals(gizmoKey))
-                    gizmo = new(++version, rawGizmo is null ? [] : ImageEncoder.Png(rawGizmo));
-                (imageKey, guideKey, gizmoKey) = (nextImage, nextGuide, nextGizmo);
-
-                number++;
+                var image = tracer!.Render(s.Scene, camera, s.Width, s.Height, handle, recycled.TryTake(out var bytes) ? bytes : null);
+                last = next;
                 lock (history)
                 {
-                    history.Enqueue((number, lastIds!, camera));
+                    history.Enqueue(new(++number, s.Scene, camera, s.Width, s.Height));
                     if (history.Count > KeptFrames)
                         history.Dequeue();
                 }
-                frame = new(number, s.Width, s.Height, s.Revision, s.Time, image!, guides!, gizmo!);
-                Interlocked.Exchange(ref nextFrame, new(TaskCreationOptions.RunContinuationsAsynchronously)).SetResult();
-
-                // 最初の1枚はカーネルの準備を含むため、負荷の判定に使わない。
-                if (!warmingUp)
-                    lock (governor)
-                        governor.Report(drawEnd - drawStart, drawEnd);
-                frames.Enqueue(drawEnd);
-                UpdateActual(frames, drawEnd);
+                // 最初の1枚はカーネルの準備を含むため、負荷に数えない。
+                drawings.Add(new(number, image, s, warmingUp ? null : tracer.LastTimes));
             }
         }
         finally
@@ -312,19 +296,36 @@ public sealed class Engine : IDisposable
         }
     }
 
-    private int lastCount;
-    private IdBuffer? lastIds;
-
-    private void UpdateActual(Queue<double> frames, double now)
+    private void Encode()
     {
-        while (frames.TryPeek(out var t) && now - t > 2)
-            frames.Dequeue();
-        lock (governor)
-            stats = ReadStats(frames.Count / 2.0);
+        foreach (var d in drawings.GetConsumingEnumerable(stop.Token))
+        {
+            var start = Stopwatch.GetTimestamp();
+            var jpeg = ImageEncoder.Jpeg(d.Image);
+            var time = Stopwatch.GetElapsedTime(start);
+            recycled.Add(d.Image.Rgba);
+            frame = new(d.Number, d.Image.Width, d.Image.Height, d.State.Revision, d.State.Time, jpeg);
+            Interlocked.Exchange(ref nextFrame, new(TaskCreationOptions.RunContinuationsAsynchronously)).SetResult();
+            lock (load)
+            {
+                if (d.Times is { } t)
+                    load.Report(t.Compute.TotalSeconds, t.Transfer.TotalSeconds, time.TotalSeconds);
+                shown.Enqueue(clock.Elapsed.TotalSeconds);
+                stats = ReadStats();
+            }
+            slots.Release();
+            changed.Set();
+        }
     }
 
-    private RenderStats ReadStats(double actual) =>
-        new(governor.Selected, governor.Current, actual, governor.Occupancy, governor.Limit, governor.Overloaded);
+    /// <summary>load を lock した中で呼ぶ。</summary>
+    private RenderStats ReadStats()
+    {
+        const double window = 2;
+        while (shown.TryPeek(out var t) && clock.Elapsed.TotalSeconds - t > window)
+            shown.Dequeue();
+        return new(load.Fps, shown.Count / window, load.Occupancy, load.Limit, load.Overloaded, load.Compute, load.Transfer, load.Encode);
+    }
 
     /// <summary>シミュレーションスレッドの中でだけ使える操作。</summary>
     public sealed class EngineEditor(Engine engine)
@@ -350,16 +351,9 @@ public sealed class Engine : IDisposable
         {
             if (View.Selection is not { } id)
                 return null;
-            Camera? camera;
-            int width, height;
-            lock (engine.history)
-            {
-                var entry = engine.history.FirstOrDefault(h => h.Number == number);
-                if (entry.Ids is null)
-                    return null;
-                (camera, width, height) = (entry.Camera, entry.Ids.Width, entry.Ids.Height);
-            }
-            if (GizmoDrag.Begin(Session.Scene, id, View.GizmoMode, camera, x, y, width, height) is not { } drag)
+            if (engine.Find(number) is not { } frame)
+                return null;
+            if (GizmoDrag.Begin(Session.Scene, id, View.GizmoMode, frame.Camera, x, y, frame.Width, frame.Height) is not { } drag)
                 return null;
             if (!Session.CanEdit)
                 return new(EditStatus.NotEditable);

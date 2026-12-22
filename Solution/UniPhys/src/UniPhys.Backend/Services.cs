@@ -202,7 +202,7 @@ public sealed class ViewApi(Engine engine) : ViewService.ViewServiceBase
 
     public override async Task<Result> Pick(PickRequest request, ServerCallContext context)
     {
-        var id = engine.Pick(request.Frame, request.X, request.Y, out var expired);
+        var (id, expired) = await engine.PickAsync(request.Frame, request.X, request.Y);
         if (expired)
             return Ignored;
         await engine.Invoke(e => e.View = e.View with { Selection = id });
@@ -232,25 +232,18 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
     public override async Task Frames(Empty request, IServerStreamWriter<Frame> stream, ServerCallContext context)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken, lifetime.ApplicationStopping);
-        long number = 0, image = 0, guides = 0, gizmo = 0;
+        long number = 0;
         try
         {
             while (true)
             {
-                // 送信が遅れた間のフレームは飛ばす。レイヤーは版で比べるので、飛ばした分の変化も次に含まれる。
+                // 送信が遅れた間のフレームは飛ばす。
                 var f = await engine.WaitFrameAsync(number, stop.Token);
-                Layer? Pick(EncodedLayer layer, ref long sent)
-                {
-                    if (layer.Version == sent)
-                        return null;
-                    sent = layer.Version;
-                    return new() { Version = layer.Version, Data = Google.Protobuf.UnsafeByteOperations.UnsafeWrap(layer.Data) };
-                }
                 number = f.Number;
                 await stream.WriteAsync(new()
                 {
                     Number = f.Number, Width = f.Width, Height = f.Height, Revision = f.Revision, Time = f.Time,
-                    Image = Pick(f.Image, ref image), Guides = Pick(f.Guides, ref guides), Gizmo = Pick(f.Gizmo, ref gizmo),
+                    Image = Google.Protobuf.UnsafeByteOperations.UnsafeWrap(f.Jpeg),
                 }, stop.Token);
             }
         }
@@ -286,7 +279,7 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
         {
             State = (RunStateData)s.Run, Revision = s.Revision, Time = s.Time, Step = s.Step, TimeStep = s.TimeStep, TimeScale = s.TimeScale, Dirty = s.Dirty,
             Selection = s.Selection.ToProto(), Gizmo = (GizmoKind)s.GizmoMode, StepsPerSecond = s.StepsPerSecond,
-            SelectedFps = r.SelectedFps, CurrentFps = r.CurrentFps, ActualFps = r.ActualFps, Occupancy = r.Occupancy, OccupancyLimit = r.Limit, Overloaded = r.Overloaded,
+            Fps = r.Fps, ComputeTime = r.Compute, TransferTime = r.Transfer, EncodeTime = r.Encode, ActualFps = r.ActualFps, Occupancy = r.Occupancy, OccupancyLimit = r.Limit, Overloaded = r.Overloaded,
             PhysicsDevice = devices.DeviceFor(DeviceRole.Physics).Name, RenderingDevice = devices.DeviceFor(DeviceRole.Rendering).Name,
             ObjectCount = s.Scene.Nodes.Values.Count(n => n is SceneObject),
         };

@@ -46,7 +46,7 @@
         <div class="caption">@L["FrameRate"]</div>
         @foreach (var fps in new[] { 5, 15, 30, 60 })
         {
-            @Choice($"{fps} fps", s?.SelectedFps == fps, () => App.SetView(new() { Fps = fps }))
+            @Choice($"{fps} fps", s?.Fps == fps, () => App.SetView(new() { Fps = fps }))
         }
         <div class="caption">@L["OccupancyLimit"]</div>
         @foreach (var limit in new[] { 0.2, 0.4, 0.6, 0.8 })

@@ -1,10 +1,9 @@
-// 描画領域。届いたレイヤーを重ねて表示し、マウスの操作を画像の画素座標で送る。
+// 描画領域。届いた画像を表示し、マウスの操作を画像の画素座標で送る。
 const CLICK_DISTANCE = 4;
 
 export function create(host) {
     const canvas = host.querySelector('canvas');
     const context = canvas.getContext('2d');
-    const layers = [null, null, null];
     let socket, frame = null, closed = false, sizeTimer, wanted = null;
     let drag = null, queued = {}, scheduled = false;
 
@@ -24,20 +23,13 @@ export function create(host) {
     async function show(buffer) {
         const length = new DataView(buffer).getInt32(0, true);
         const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, length)));
-        let offset = 4 + length;
-        const next = await Promise.all(header.sizes.map((size, i) => {
-            if (size < 0) return layers[i];
-            const bytes = new Uint8Array(buffer, offset, size);
-            offset += size;
-            return size === 0 ? null : createImageBitmap(new Blob([bytes], { type: i === 0 ? 'image/jpeg' : 'image/png' }));
-        }));
-        next.forEach((image, i) => { if (layers[i] !== image) layers[i]?.close(); layers[i] = image; });
+        const image = await createImageBitmap(new Blob([new Uint8Array(buffer, 4 + length)], { type: 'image/jpeg' }));
         if (canvas.width !== header.width || canvas.height !== header.height) {
             canvas.width = header.width;
             canvas.height = header.height;
         }
-        context.clearRect(0, 0, canvas.width, canvas.height);
-        for (const image of layers) if (image) context.drawImage(image, 0, 0);
+        context.drawImage(image, 0, 0);
+        image.close();
         frame = header;
         canvas.dataset.frame = header.number;
         canvas.dataset.revision = header.revision;

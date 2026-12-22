@@ -55,16 +55,7 @@ public static class ViewportSocket
                 await foreach (var frame in call.ResponseStream.ReadAllAsync(stop))
                 {
                     lock (gate)
-                    {
-                        // 新しい側に無いレイヤーは、まだ送っていない古い側から引き継ぐ。
-                        if (pending is { } old)
-                        {
-                            frame.Image ??= old.Image;
-                            frame.Guides ??= old.Guides;
-                            frame.Gizmo ??= old.Gizmo;
-                        }
                         pending = frame;
-                    }
                     arrived.Release();
                 }
             }
@@ -90,21 +81,14 @@ public static class ViewportSocket
         }
     }
 
-    /// <summary>[見出しの長さ int32 LE][見出し JSON][画像][補助線][ハンドル]。長さ −1 は「前と同じ」。</summary>
+    /// <summary>[見出しの長さ int32 LE][見出し JSON][画像]。</summary>
     private static byte[] Encode(Frame f)
     {
-        static int Size(Layer? layer) => layer?.Data.Length ?? -1;
-        var header = JsonSerializer.SerializeToUtf8Bytes(new { number = f.Number, width = f.Width, height = f.Height, revision = f.Revision, sizes = new[] { Size(f.Image), Size(f.Guides), Size(f.Gizmo) } });
-        var layers = new[] { f.Image, f.Guides, f.Gizmo };
-        var bytes = new byte[4 + header.Length + layers.Sum(l => l?.Data.Length ?? 0)];
+        var header = JsonSerializer.SerializeToUtf8Bytes(new { number = f.Number, width = f.Width, height = f.Height, revision = f.Revision });
+        var bytes = new byte[4 + header.Length + f.Image.Length];
         BinaryPrimitives.WriteInt32LittleEndian(bytes, header.Length);
         header.CopyTo(bytes, 4);
-        var offset = 4 + header.Length;
-        foreach (var layer in layers)
-        {
-            layer?.Data.Span.CopyTo(bytes.AsSpan(offset));
-            offset += layer?.Data.Length ?? 0;
-        }
+        f.Image.Span.CopyTo(bytes.AsSpan(4 + header.Length));
         return bytes;
     }
 

@@ -30,7 +30,7 @@
   <data name="RecordStart" xml:space="preserve"><value>Start recording</value></data>
   <data name="View" xml:space="preserve"><value>View</value></data>
   <data name="FrameRate" xml:space="preserve"><value>Frame rate</value></data>
-  <data name="OccupancyLimit" xml:space="preserve"><value>Rendering load limit</value></data>
+  <data name="OccupancyLimit" xml:space="preserve"><value>Rendering load warning level</value></data>
   <data name="Quality" xml:space="preserve"><value>Rendering quality</value></data>
   <data name="FieldLayers" xml:space="preserve"><value>Field layers</value></data>
   <data name="Language" xml:space="preserve"><value>Language / 言語</value></data>
@@ -91,7 +91,7 @@
   <data name="StepRate" xml:space="preserve"><value>Speed</value></data>
   <data name="StepUnit" xml:space="preserve"><value>steps/s</value></data>
   <data name="FpsSelected" xml:space="preserve"><value>Frame rate (selected)</value></data>
-  <data name="FpsCurrent" xml:space="preserve"><value>Frame rate (current cap)</value></data>
+  <data name="FrameTimes" xml:space="preserve"><value>Per frame (compute / transfer / encode)</value></data>
   <data name="FpsActual" xml:space="preserve"><value>Frame rate (actual)</value></data>
   <data name="Occupancy" xml:space="preserve"><value>Rendering load</value></data>
   <data name="PhysicsDevice" xml:space="preserve"><value>Physics device</value></data>
@@ -100,8 +100,7 @@
   <data name="ObjectCount" xml:space="preserve"><value>Objects</value></data>
   <data name="SecondsAgo" xml:space="preserve"><value>{0} s ago</value></data>
   <data name="Now" xml:space="preserve"><value>Now</value></data>
-  <data name="FpsLowered" xml:space="preserve"><value>Rendering load exceeded the limit; frame rate lowered to {0}</value></data>
-  <data name="Overloaded" xml:space="preserve"><value>Rendering load exceeds the limit even at 5 fps</value></data>
+  <data name="Overloaded" xml:space="preserve"><value>Rendering is heavy: it may miss the selected frame rate or slow the physics. The frame rate is not changed automatically</value></data>
   <data name="Stopped" xml:space="preserve"><value>Stopped (time 0)</value></data>
   <data name="Running" xml:space="preserve"><value>Running</value></data>
   <data name="Paused" xml:space="preserve"><value>Paused</value></data>

@@ -24,11 +24,12 @@
                     @Row("TimeScale", $"×{s.TimeScale:G4}") @Row("StepRate", $"{s.StepsPerSecond:0} {L["StepUnit"]}") @Row("ObjectCount", s.ObjectCount.ToString())
                 </dl>
                 <dl>
-                    @Row("FpsSelected", s.SelectedFps.ToString()) @Row("FpsCurrent", s.CurrentFps.ToString()) @Row("FpsActual", s.ActualFps.ToString("0.0"))
+                    @Row("FpsSelected", s.Fps.ToString()) @Row("FpsActual", s.ActualFps.ToString("0.0"))
+                    @Row("FrameTimes", $"{s.ComputeTime * 1000:0.0} / {s.TransferTime * 1000:0.0} / {s.EncodeTime * 1000:0.0} ms")
                     @Row("Occupancy", $"{s.Occupancy:P0} / {s.OccupancyLimit:P0}") @Row("PhysicsDevice", s.PhysicsDevice) @Row("RenderDevice", s.RenderingDevice)
                 </dl>
                 <div class="charts">
-                <LineChart Id="chart-fps" Title="@L["FpsActual"]" Points="App.Samples.Select(p => (p.At, p.Fps)).ToList()" Top="s.SelectedFps" Format="0.0" />
+                <LineChart Id="chart-fps" Title="@L["FpsActual"]" Points="App.Samples.Select(p => (p.At, p.Fps)).ToList()" Top="s.Fps" Format="0.0" />
                 <LineChart Id="chart-occupancy" Title="@L["Occupancy"]" Points="App.Samples.Select(p => (p.At, p.Occupancy)).ToList()" Top="1" Format="P0" />
                 </div>
             </div>
