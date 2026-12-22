@@ -19,6 +19,21 @@ public sealed record BodyReport(Vector3D Velocity, Vector3D AngularVelocity, dou
     public double? Magnetic { get; init; }
     /// <summary>全部のアンテナが送り出している電力 [W] の、直前の1周期の平均。アンテナでない物体では null。</summary>
     public double? Radiated { get; init; }
+    /// <summary>物体と一緒に動く時計の時刻 [s] と、その遅れ方（ローレンツ因子 γ）。光速に近い物体のシーンだけに入る。</summary>
+    public (double Time, double Gamma)? Clock { get; init; }
+    /// <summary>過去の動き。新しい順。今の速さのまま来たのなら空。光が届くまでの遅れを描くのに使う。</summary>
+    public ImmutableArray<Passage> Past { get; init; } = [];
+}
+
+/// <summary>過去のある間の、まっすぐな動き。</summary>
+/// <param name="Pose">その動きを今まで延ばした時の、今の姿勢（ワールド座標）。</param>
+/// <param name="Velocity">その間の速度 [m/s]。</param>
+/// <param name="Since">何秒前までの動きか。</param>
+/// <param name="Until">何秒前からの動きか。それより前がなければ無限大。</param>
+public readonly record struct Passage(Pose Pose, Vector3D Velocity, double Since, double Until)
+{
+    /// <summary>time 秒後に見た時の、同じ動き。</summary>
+    public Passage After(double time) => new(new(Pose.Position + Velocity * time, Pose.Rotation), Velocity, Since == 0 ? 0 : Since + time, Until + time);
 }
 
 /// <summary>系全体の量と、保存則の破れ。</summary>
@@ -62,6 +77,8 @@ public sealed record WorldView(ImmutableDictionary<Guid, Pose> Poses, ImmutableD
     public ImmutableArray<Approximation> Approximations { get; init; } = [];
     /// <summary>温度の分布。温度を計算する物体が無ければ null。</summary>
     public HeatMap? Heat { get; init; }
+    /// <summary>次の状態までの時間 [s]。過去の動きを持つ時だけ使う。</summary>
+    public double Interval { get; init; }
 
     /// <summary>続く2つの状態 a と b の間を fraction（0〜1）で分けた時の、見た目。位置、向き、表面だけを補い、物理量は a のものとする。</summary>
     public static WorldView Between(WorldView a, WorldView b, double fraction)
@@ -84,7 +101,8 @@ public sealed record WorldView(ImmutableDictionary<Guid, Pose> Poses, ImmutableD
             var to = b.Surfaces[s.Key].Vertices;
             return s.Value with { Vertices = [.. s.Value.Vertices.Select((v, i) => v + (to[i] - v) * fraction)] };
         });
-        return a with { Poses = poses.ToImmutableDictionary(), Surfaces = surfaces };
+        var bodies = a.Bodies.Values.All(r => r.Past.IsEmpty) ? a.Bodies : a.Bodies.ToImmutableDictionary(r => r.Key, r => r.Value with { Past = [.. r.Value.Past.Select(p => p.After(a.Interval * fraction))] });
+        return a with { Poses = poses.ToImmutableDictionary(), Surfaces = surfaces, Bodies = bodies };
     }
 
     /// <summary>時刻0のシーンの物体を、今の位置に置いたもの。</summary>
@@ -92,7 +110,7 @@ public sealed record WorldView(ImmutableDictionary<Guid, Pose> Poses, ImmutableD
     {
         foreach (var (id, pose) in Poses)
             if (scene.Nodes.TryGetValue(id, out var node))
-                scene = scene.Set(node with { Pose = node.Parent is { } parent ? scene.WorldPose(parent).Inverse() * pose : pose });
+                scene = scene.Set(node with { Pose = node.Parent is { } parent ? scene.WorldPose(parent).Inverse() * pose : pose, Motion = Bodies.GetValueOrDefault(id)?.Velocity ?? Vector3D.Zero, Past = Bodies.GetValueOrDefault(id)?.Past ?? [] });
         return scene;
     }
 }

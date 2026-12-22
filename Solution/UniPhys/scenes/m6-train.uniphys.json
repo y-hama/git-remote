@@ -1,0 +1,695 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Normal",
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": false,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        3
+      ],
+      "distance": 30,
+      "azimuth": -1.5707963,
+      "elevation": 0.12,
+      "fov": 0.785
+    }
+  },
+  "nodes": [
+    {
+      "type": "object",
+      "id": "00000001-0000-0000-0000-000000000000",
+      "name": "光速の半分の車両 1",
+      "position": [
+        -21.006664,
+        0,
+        5
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              5,
+              3,
+              3
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.8,
+              0.8,
+              0.8
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "auto",
+            "density": 500,
+            "young": 200000000000.0,
+            "poisson": 0.3,
+            "friction": 0.3,
+            "restitution": 0.2,
+            "velocity": [
+              149896229.0,
+              0,
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000002-0000-0000-0000-000000000000",
+      "name": "光速の半分の車両 2",
+      "position": [
+        -16.503332,
+        0,
+        5
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              5,
+              3,
+              3
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.75,
+              0.2,
+              0.15
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "auto",
+            "density": 500,
+            "young": 200000000000.0,
+            "poisson": 0.3,
+            "friction": 0.3,
+            "restitution": 0.2,
+            "velocity": [
+              149896229.0,
+              0,
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000003-0000-0000-0000-000000000000",
+      "name": "光速の半分の車両 3",
+      "position": [
+        -12.0,
+        0,
+        5
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              5,
+              3,
+              3
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.8,
+              0.8,
+              0.8
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "auto",
+            "density": 500,
+            "young": 200000000000.0,
+            "poisson": 0.3,
+            "friction": 0.3,
+            "restitution": 0.2,
+            "velocity": [
+              149896229.0,
+              0,
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000004-0000-0000-0000-000000000000",
+      "name": "光速の半分の車両 4",
+      "position": [
+        -7.496668,
+        0,
+        5
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              5,
+              3,
+              3
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.2,
+              0.55,
+              0.25
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "auto",
+            "density": 500,
+            "young": 200000000000.0,
+            "poisson": 0.3,
+            "friction": 0.3,
+            "restitution": 0.2,
+            "velocity": [
+              149896229.0,
+              0,
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000005-0000-0000-0000-000000000000",
+      "name": "光速の半分の車両 5",
+      "position": [
+        -2.993336,
+        0,
+        5
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              5,
+              3,
+              3
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.8,
+              0.8,
+              0.8
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "auto",
+            "density": 500,
+            "young": 200000000000.0,
+            "poisson": 0.3,
+            "friction": 0.3,
+            "restitution": 0.2,
+            "velocity": [
+              149896229.0,
+              0,
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000006-0000-0000-0000-000000000000",
+      "name": "止まっている車両 1",
+      "position": [
+        -10.4,
+        0,
+        1.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              5,
+              3,
+              3
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.8,
+              0.8,
+              0.8
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2400,
+            "young": 30000000000.0,
+            "poisson": 0.2,
+            "friction": 0.3,
+            "restitution": 0.2
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000007-0000-0000-0000-000000000000",
+      "name": "止まっている車両 2",
+      "position": [
+        -5.2,
+        0,
+        1.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              5,
+              3,
+              3
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.75,
+              0.2,
+              0.15
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2400,
+            "young": 30000000000.0,
+            "poisson": 0.2,
+            "friction": 0.3,
+            "restitution": 0.2
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000008-0000-0000-0000-000000000000",
+      "name": "止まっている車両 3",
+      "position": [
+        0.0,
+        0,
+        1.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              5,
+              3,
+              3
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.8,
+              0.8,
+              0.8
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2400,
+            "young": 30000000000.0,
+            "poisson": 0.2,
+            "friction": 0.3,
+            "restitution": 0.2
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000009-0000-0000-0000-000000000000",
+      "name": "止まっている車両 4",
+      "position": [
+        5.2,
+        0,
+        1.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              5,
+              3,
+              3
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.2,
+              0.55,
+              0.25
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2400,
+            "young": 30000000000.0,
+            "poisson": 0.2,
+            "friction": 0.3,
+            "restitution": 0.2
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000010-0000-0000-0000-000000000000",
+      "name": "止まっている車両 5",
+      "position": [
+        10.4,
+        0,
+        1.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              5,
+              3,
+              3
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.8,
+              0.8,
+              0.8
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2400,
+            "young": 30000000000.0,
+            "poisson": 0.2,
+            "friction": 0.3,
+            "restitution": 0.2
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000011-0000-0000-0000-000000000000",
+      "name": "地面",
+      "position": [
+        0,
+        0,
+        -0.25
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              90,
+              14,
+              0.5
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.45,
+              0.47,
+              0.42
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2400,
+            "young": 30000000000.0,
+            "poisson": 0.2,
+            "friction": 0.3,
+            "restitution": 0.2
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000012-0000-0000-0000-000000000000",
+      "name": "日光",
+      "position": [
+        0,
+        0,
+        20
+      ],
+      "rotation": [
+        0.358437298,
+        0.128013321,
+        0.0,
+        0.924735256
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "light",
+          "values": {
+            "kind": "directional",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "intensity": 0.85
+          }
+        }
+      ]
+    }
+  ],
+  "gravity": [
+    0,
+    0,
+    -9.80665
+  ],
+  "timeScale": 3e-08
+}

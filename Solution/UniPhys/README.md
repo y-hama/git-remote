@@ -43,6 +43,20 @@ scripts/run.sh scenes/m0-basic.uniphys.json
 | `scenes/m2-planets.uniphys.json` | 水星から火星までの軌道。1秒で約1か月進む。球の大きさだけ広げてある |
 | `scenes/m2-rubber.uniphys.json` | 弾むゴム球、柔らかい台に落ちる鉄球、摩擦で止まるゴムの箱。10分の1のスロー |
 | `scenes/m2-auto.uniphys.json` | 鉄、木、柔らかいゴムの球を落とす。剛体と弾性体が自動で選ばれる。10分の1のスロー |
+| `scenes/m2-water.uniphys.json` | 崩れる水の柱が、木の箱を押し流す。10分の1のスロー |
+| `scenes/m3-argon.uniphys.json`、`m3-salt`、`m3-mixture` | 原子の集まり（アルゴン、塩など） |
+| `scenes/m3-slits.uniphys.json`、`m3-tunnel`、`m3-vortex` | 物質の波（2つのすき間、壁のすり抜け、回る凝縮体の渦） |
+| `scenes/m4-heat.uniphys.json` | 熱い鉄板に載せた銅、鉄、ガラスの温まり方 |
+| `scenes/m4-convection.uniphys.json` | 温まって昇る水 |
+| `scenes/m4-melting.uniphys.json` | 融けるガリウム |
+| `scenes/m4-gas.uniphys.json` | 気体を閉じ込めた筒の上で揺れるおもり |
+| `scenes/m5-magnet.uniphys.json` | 銅の輪の中を、ゆっくり落ちる磁石 |
+| `scenes/m5-cyclotron.uniphys.json` | 磁場の中で円を描く電子 |
+| `scenes/m5-antenna.uniphys.json` | アンテナから出て、2つのすき間を抜ける電波 |
+| `scenes/m5-beam.uniphys.json` | アンテナを並べて、電波の向きを変える |
+| `scenes/m6-train.uniphys.json` | 光速の半分で走る列車。光の遅れ、縮み、色の変化が見える |
+| `scenes/m6-twins.uniphys.json` | 双子のパラドックス。ロケットの窓からの眺めも選べる |
+| `scenes/m6-billiards.uniphys.json` | 光速の 0.9 倍の球のビリヤード |
 
 ## ビルドとテスト
 

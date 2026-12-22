@@ -86,7 +86,7 @@
   <data name="Steps" xml:space="preserve"><value>ステップ数</value></data>
   <data name="TimeStep" xml:space="preserve"><value>時間刻み</value></data>
   <data name="StepRate" xml:space="preserve"><value>計算速度</value></data>
-  <data name="StepUnit" xml:space="preserve"><value>ステップ/秒</value></data>
+  <data name="StepUnit" xml:space="preserve"><value>回/秒</value></data>
   <data name="FpsSelected" xml:space="preserve"><value>描画 fps（設定）</value></data>
   <data name="FrameTimes" xml:space="preserve"><value>1枚の処理（計算 / 転送 / 圧縮）</value></data>
   <data name="FpsActual" xml:space="preserve"><value>描画 fps（実際）</value></data>

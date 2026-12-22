@@ -9,6 +9,11 @@ public sealed class FieldSections
     /// <summary>自動の時、面の中でこの割合の点が、最も濃い色より弱くなる。磁石や導線のすぐそばだけが強いので、最大値は使わない。</summary>
     private const double share = 0.97;
 
+    /// <summary>長い辺に並べる矢印の数。</summary>
+    private const int arrows = 24;
+    /// <summary>矢印を消す弱さ。最も濃い色の強さに対する、桁の数。</summary>
+    private const double decades = 3;
+
     private static readonly SurfaceLayout none = new([], [], 0);
 
     private sealed class Section
@@ -23,6 +28,8 @@ public sealed class FieldSections
         public required string Component { get; init; }
         public required bool Automatic { get; init; }
         public required Vector3D[] Points { get; init; }
+        /// <summary>矢印の数と、その真ん中の点。矢印を出さなければ点は空。</summary>
+        public required (int X, int Y, Vector3D[] Points) Arrows { get; init; }
         public double Full { get; set; }
     }
 
@@ -40,10 +47,13 @@ public sealed class FieldSections
             int Count(double length) => Math.Max(2, (int)Math.Ceiling(length / step - 1e-9) + 1);
             var (nx, ny) = (Count(width), Count(height));
             var full = trait.Real(electric ? "fullElectric" : "fullMagnetic");
+            var gap = Math.Max(width, height) / arrows;
+            var (ax, ay) = (Math.Max(1, (int)Math.Round(width / gap)), Math.Max(1, (int)Math.Round(height / gap)));
             return new Section
             {
                 Id = node.Id, Pose = pose, Width = width, Height = height, X = nx, Y = ny, Electric = electric, Component = trait.Text("component"), Automatic = full == 0, Full = full,
-                Points = [.. Enumerable.Range(0, nx * ny).Select(i => pose.Transform(new(width * ((double)(i % nx) / (nx - 1) - 0.5), height * ((double)(i / nx) / (ny - 1) - 0.5), 0)))],
+                Points = [.. Enumerable.Range(0, nx * ny).Select(i => pose.Transform(new(width * ((double)(i % nx) / (nx - 1) - 0.5), height * ((double)(i / nx) / (ny - 1)- 0.5), 0)))],
+                Arrows = (ax, ay, trait.Text("arrows") == "hide" ? [] : [.. Enumerable.Range(0, ax * ay).Select(i => pose.Transform(new(width * ((i % ax + 0.5) / ax - 0.5), height * ((i / ax + 0.5) / ay - 0.5), 0)))]),
             };
         })];
     }
@@ -79,8 +89,22 @@ public sealed class FieldSections
                 var order = values.Select(Math.Abs).Order().ToArray();
                 s.Full = Math.Max(s.Full, order[(int)(share * (order.Length - 1))]);
             }
-            looks[s.Id] = new(none, []) { Slice = new(s.Pose, s.Width, s.Height, s.X, s.Y, Array.ConvertAll(values, v => s.Full > 0 ? (float)Math.Clamp(v / s.Full, -1, 1) : 0f), s.Full, signed) };
+            looks[s.Id] = new(none, []) { Slice = new(s.Pose, s.Width, s.Height, s.X, s.Y, Array.ConvertAll(values, v => s.Full > 0 ? (float)Math.Clamp(v / s.Full, -1, 1) : 0f), s.Full, signed) { Arrows = Needles(s, field) } };
         }
         return looks.ToImmutable();
+    }
+
+    private static FieldArrows? Needles(Section s, Func<Vector3D[], bool, Vector3D[]?> field)
+    {
+        if (s.Arrows.Points.Length == 0 || field(s.Arrows.Points, s.Electric) is not { } found)
+            return null;
+        var (across, up) = (s.Pose.Rotation.Rotate(Vector3D.UnitX), s.Pose.Rotation.Rotate(Vector3D.UnitY));
+        return new(s.Arrows.X, s.Arrows.Y, Array.ConvertAll(found, v =>
+        {
+            var strength = v.Length;
+            if (!(strength > 0 && double.IsFinite(strength) && s.Full > 0))
+                return (0f, 0f, 0f);
+            return ((float)(Vector3D.Dot(v, across) / strength), (float)(Vector3D.Dot(v, up) / strength), (float)Math.Clamp(1 + Math.Log10(strength / s.Full) / decades, 0, 1));
+        }));
     }
 }
