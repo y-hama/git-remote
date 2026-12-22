@@ -392,6 +392,8 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
     {
         var page = await app.Open();
         await Add(page, "Sphere");
+        var scene = await app.Scenes.GetSceneAsync(new());
+        await app.Scenes.EditAsync(new() { BaseRevision = scene.Revision, Edits = { new EditItem { SetProperty = new() { Id = scene.Nodes[0].Id, Trait = "dynamics", Property = "model", Value = new() { Text = "elastic" } } } } });
         await page.GetByTestId("StatApproximation").ClickAsync();
         await page.GetByTestId("method").SelectOptionAsync("Mpm");
         await Expect(page.GetByTestId("method")).ToHaveValueAsync("Mpm");

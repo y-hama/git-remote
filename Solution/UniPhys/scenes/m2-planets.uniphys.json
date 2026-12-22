@@ -74,7 +74,9 @@
             ],
             "density": 0.27471773410585165,
             "friction": 0,
-            "restitution": 1
+            "restitution": 1,
+            "young": 100000000000.0,
+            "poisson": 0.3
           }
         }
       ]
@@ -133,7 +135,9 @@
             ],
             "density": 2.918813236892532e-06,
             "friction": 0,
-            "restitution": 1
+            "restitution": 1,
+            "young": 100000000000.0,
+            "poisson": 0.3
           }
         }
       ]
@@ -192,7 +196,9 @@
             ],
             "density": 9.296240225997608e-06,
             "friction": 0,
-            "restitution": 1
+            "restitution": 1,
+            "young": 100000000000.0,
+            "poisson": 0.3
           }
         }
       ]
@@ -251,7 +257,9 @@
             ],
             "density": 1.1406061813601008e-05,
             "friction": 0,
-            "restitution": 1
+            "restitution": 1,
+            "young": 100000000000.0,
+            "poisson": 0.3
           }
         }
       ]
@@ -310,7 +318,9 @@
             ],
             "density": 2.3937027780820353e-06,
             "friction": 0,
-            "restitution": 1
+            "restitution": 1,
+            "young": 100000000000.0,
+            "poisson": 0.3
           }
         }
       ]

@@ -188,6 +188,55 @@ public sealed class SceneWorldTests : IDisposable
         Assert.Equal(scene.WorldPose(floor), end.Poses[floor]);
     }
 
+    private void Material(Guid id, double density, double young) => Edit(new SceneEdit.SetProperty(id, TraitKeys.Dynamics, "density", new PropertyValue.Real(density)),
+        new SceneEdit.SetProperty(id, TraitKeys.Dynamics, "young", new PropertyValue.Real(young)));
+
+    /// <summary>「自動」の物体は、見込まれる変形が大きさの 1% より小さければ剛体、そうでなければ弾性体になる。</summary>
+    [Theory]
+    [InlineData(7800, 2e11, 0.5, true)]
+    [InlineData(1000, 1e6, 0.5, false)]
+    [InlineData(1000, 1e7, 0, true)]
+    public void Automatic_bodies_are_rigid_only_when_they_barely_deform(double density, double young, double height, bool expected)
+    {
+        Add("box", new(0, 0, -0.5), "fixed", size: 0.5);
+        var ball = Add("sphere", new(0, 0, 0.05 + height), "auto");
+        Material(ball, density, young);
+        Edit(new SceneEdit.SetGravity(new(0, 0, -9.80665)));
+        using var world = World();
+        Assert.Equal(expected, !world.Look().Approximations.Any(a => a.Target.En.StartsWith("Elastic bodies (")));
+    }
+
+    /// <summary>重力が無ければ、すれ違うだけの相手の速さでは弾性体にしない。</summary>
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(0.5, true)]
+    public void Automatic_bodies_ignore_what_only_passes_by(double aside, bool expected)
+    {
+        Add("sphere", Vector3D.Zero, "auto");
+        Material(Add("sphere", new(-1, aside, 0), "auto", new(5, 0, 0)), 1000, 1e6);
+        using var world = World();
+        Assert.Equal(expected, !world.Look().Approximations.Any(a => a.Target.En.StartsWith("Elastic bodies (")));
+    }
+
+    /// <summary>剛体と決めた柔らかい物体が強くぶつかったら、合わないことを知らせる。</summary>
+    [Theory]
+    [InlineData(1e6, true)]
+    [InlineData(2e11, false)]
+    public void Rigid_choice_is_questioned_after_a_hard_impact(double young, bool expected)
+    {
+        Add("box", new(0, 0, -0.5), "fixed", size: 0.5);
+        Material(Add("sphere", new(0, 0, 0.06), "rigid", new(0, 0, -2)), 1000, young);
+        using var world = World();
+        bool Questioned() => world.Look().Approximations.Any(a => a.Value >= a.Bound && a.Advice is not null);
+        Assert.False(Questioned());
+        for (var i = 0; i * world.TimeStep < 0.02; i++)
+            world.Step();
+        Assert.Equal(expected, Questioned());
+        // ヘルツの理論で縮みの大きさを確かめる。球の柔らかさだけで決まる。
+        var ratio = Math.Pow(1.25 * Math.PI * 1000 * 4 * (1 - 0.09) / young, 0.4);
+        Assert.Contains(world.Look().Approximations, a => a.Value is { } v && Math.Abs(v / ratio - 1) < 1e-6);
+    }
+
     [Fact]
     public void Overlapping_and_too_thin_bodies_are_refused()
     {

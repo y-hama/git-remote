@@ -26,7 +26,11 @@ public sealed record WorldReport(double KineticEnergy, double ElasticEnergy, dou
 /// <param name="Basis">そう扱ってよい根拠。</param>
 /// <param name="Value">根拠になる値。値で判断しないものは null。</param>
 /// <param name="Bound">Value がこれより小さければ、省いた効果は無視できる。</param>
-public sealed record Approximation(LocalizedText Target, LocalizedText Limit, LocalizedText Basis, double? Value = null, double? Bound = null);
+public sealed record Approximation(LocalizedText Target, LocalizedText Limit, LocalizedText Basis, double? Value = null, double? Bound = null)
+{
+    /// <summary>Value が Bound 以上になった時に、画面で勧めること。</summary>
+    public LocalizedText? Advice { get; init; }
+}
 
 /// <summary>ある時刻の、動いた物体の姿勢（ワールド座標）と状態の写し。</summary>
 public sealed record WorldView(ImmutableDictionary<Guid, Pose> Poses, ImmutableDictionary<Guid, BodyReport> Bodies, WorldReport Total)

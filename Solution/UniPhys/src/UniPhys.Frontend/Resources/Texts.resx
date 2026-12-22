@@ -151,7 +151,8 @@
   <data name="MethodHint" xml:space="preserve"><value>2つの解き方の結果を見比べると、計算の正しさを確かめられます。変えると時刻0に戻ります</value></data>
   <data name="ApproximationTarget" xml:space="preserve"><value>対象</value></data>
   <data name="ApproximationLimit" xml:space="preserve"><value>使っている極限</value></data>
-  <data name="ApproximationBasis" xml:space="preserve"><value>根拠</value></data>
+  <data name="ApproximationValue" xml:space="preserve"><value>値と目安</value></data>
+  <data name="ApproximationBasis" xml:space="preserve"><value>値の意味、根拠</value></data>
   <data name="Days" xml:space="preserve"><value>日</value></data>
   <data name="Years" xml:space="preserve"><value>年</value></data>
   <data name="ScaleDay" xml:space="preserve"><value>1秒で1日</value></data>
