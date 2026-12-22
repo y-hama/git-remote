@@ -91,7 +91,8 @@ public sealed class RigidTests
     {
         using var solver = Rigid(new(50, 50, 50, h), [Box(Vector3D.Zero, new(0.05, 0.05, 0.05), 0), Box(new(0, 0, 0.05), new(0.05, 0.05, 0.1), 0)]);
         solver.Step(10);
-        Assert.Equal(0, Sum(solver.Totals()).Energy);
+        // 互いの引力の分だけ、ごくわずかに動く。
+        Assert.InRange(Sum(solver.Totals()).Energy, 0, 1e-20);
         Assert.True(solver.Time > 0);
     }
 }

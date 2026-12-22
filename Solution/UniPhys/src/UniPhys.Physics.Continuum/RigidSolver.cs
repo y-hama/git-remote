@@ -126,6 +126,8 @@ public sealed class RigidSolver : IContinuumSolver
     public double NaturalTime { get; }
     /// <summary>物体どうしの引力の位置エネルギー。</summary>
     public double Attraction { get; private set; }
+    /// <summary>物体どうしの引力が作る、最も深い重力ポテンシャルの大きさ [m²/s²]。</summary>
+    public double DeepestPotential { get; private set; }
     public double Time { get; private set; }
     public long Steps { get; private set; }
     /// <summary>摩擦と衝突で失われ、熱になった運動エネルギー。</summary>
@@ -234,7 +236,7 @@ public sealed class RigidSolver : IContinuumSolver
     private void FindForces()
     {
         Array.Clear(moment);
-        Attraction = 0;
+        (Attraction, DeepestPotential) = (0, 0);
         var center = groups.Select(g => g.Place(g.MassCenter)).ToArray();
         for (var i = 0; i < groups.Length; i++)
             force[i] = groups[i].Moves ? gravity * groups[i].Mass : Vector3D.Zero;
@@ -249,6 +251,8 @@ public sealed class RigidSolver : IContinuumSolver
             var n = line * (1 / r);
             var pull = n * (-newton * ga.Mass * gb.Mass / (r * r));
             Attraction -= newton * ga.Mass * gb.Mass / r;
+            // 物体の表面での深さも含める。
+            DeepestPotential = Math.Max(DeepestPotential, newton * Math.Max(ga.Mass / ga.Radius, gb.Mass / gb.Radius));
             foreach (var (own, i, other) in new[] { (ga, a, gb), (gb, b, ga) })
             {
                 var strength = newton * other.Mass / (r * r * r);
@@ -315,7 +319,7 @@ public sealed class RigidSolver : IContinuumSolver
             if (g.Pinned && g.Turn(moment[i]).Length is > 0 and var twist)
                 step = Math.Min(step, 0.02 / Math.Sqrt(twist));
             for (var j = i + 1; j < groups.Length; j++)
-                step = Math.Min(step, 0.01 * PullTime(i, j));
+                step = Math.Min(step, 0.004 * PullTime(i, j));
         }
         var close = new List<(int A, int B, double Apart, double Speed, double Pull, double Scale)>();
         var place = parts.Select(p => (Center: groups[p.Group].Place(p.Shape.Center), Turn: groups[p.Group].Angular.Length * p.Shape.Radius)).ToArray();
@@ -356,7 +360,7 @@ public sealed class RigidSolver : IContinuumSolver
                     placed[i] = new(parts[i].Shape, groups[parts[i].Group].Placement);
             var found = new Manifold?[pairs.Count];
             void Look(int i) => found[i] = RigidContacts.Find(pairs[i].First, placed[pairs[i].First], pairs[i].Second, placed[pairs[i].Second], pairs[i].Margin);
-            if (pairs.Count < 4)
+            if (pairs.Count < 32)
                 for (var i = 0; i < pairs.Count; i++)
                     Look(i);
             else

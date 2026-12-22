@@ -67,7 +67,7 @@ public static class Mapping
         var data = new SceneData
         {
             Revision = state.Revision, Scale = scene.Scale.ToProto(), ActiveCamera = scene.View.ActiveCamera.ToProto(),
-            ShowGrid = scene.View.ShowGrid, ShowAxes = scene.View.ShowAxes, AmbientLight = scene.View.AmbientLight, Path = state.Path ?? "", Method = (Method)scene.Method,
+            ShowGrid = scene.View.ShowGrid, ShowAxes = scene.View.ShowAxes, AmbientLight = scene.View.AmbientLight, Path = state.Path ?? "", Method = (Method)scene.Method, Gravity = scene.Gravity.ToProto(),
         };
         foreach (var n in scene.InTreeOrder())
         {
@@ -140,6 +140,9 @@ public static class Mapping
                 break;
             case EditItem.KindOneofCase.SetMethod when Enum.IsDefined((ElasticMethod)item.SetMethod):
                 yield return new SceneEdit.SetMethod((ElasticMethod)item.SetMethod);
+                break;
+            case EditItem.KindOneofCase.SetGravity:
+                yield return new SceneEdit.SetGravity(item.SetGravity.ToCore());
                 break;
             case EditItem.KindOneofCase.SetUnified:
                 yield return new SceneEdit.SetUnified(ParseId(item.SetUnified.Id), item.SetUnified.Value);

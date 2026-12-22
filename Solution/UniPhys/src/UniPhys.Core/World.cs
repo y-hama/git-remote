@@ -9,10 +9,16 @@ public sealed record BodyReport(Vector3D Velocity, Vector3D AngularVelocity, dou
 /// <param name="MassError">質量の変化 ÷ 時刻0の値。</param>
 /// <param name="MomentumError">運動量の変化 ÷ 時刻0の各物体の運動量の大きさの和。</param>
 /// <param name="AngularMomentumError">角運動量の変化 ÷ 時刻0の各物体の角運動量の大きさの和。</param>
-/// <param name="EnergyError">全エネルギーの変化 ÷ 時刻0の値。</param>
+/// <param name="EnergyError">全エネルギーの変化 ÷ やり取りされたエネルギーの大きさ。</param>
 /// <param name="Cells">弾性体を解いている格子の数。</param>
 /// <param name="Particles">弾性体を表す粒子の数。粒子を使わない解き方では 0。</param>
-public sealed record WorldReport(double KineticEnergy, double ElasticEnergy, double MassError, double MomentumError, double AngularMomentumError, double EnergyError, long Cells, long Particles = 0);
+/// <param name="PotentialEnergy">重力の位置エネルギー。一様な重力の分は、原点の高さを 0 とする。</param>
+/// <param name="Heat">摩擦と弾まない衝突で失われ、熱になった運動エネルギー。</param>
+public sealed record WorldReport(double KineticEnergy, double ElasticEnergy, double MassError, double MomentumError, double AngularMomentumError, double EnergyError, long Cells, long Particles = 0,
+    double PotentialEnergy = 0, double Heat = 0)
+{
+    public double TotalEnergy => KineticEnergy + ElasticEnergy + PotentialEnergy + Heat;
+}
 
 /// <summary>使っている近似1つ。</summary>
 /// <param name="Target">対象。</param>

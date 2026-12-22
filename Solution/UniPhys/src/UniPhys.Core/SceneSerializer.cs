@@ -32,6 +32,8 @@ public static class SceneSerializer
             ["version"] = CurrentVersion,
             ["scale"] = scene.Scale.ToString(),
             ["method"] = scene.Method.ToString(),
+            ["gravity"] = Write(scene.Gravity),
+            ["timeScale"] = scene.TimeScale,
             ["view"] = new JsonObject
             {
                 ["activeCamera"] = scene.View.ActiveCamera?.ToString(),
@@ -86,6 +88,10 @@ public static class SceneSerializer
                     Method = Get<string>(root, "method") is var method && Enum.GetNames<ElasticMethod>().Contains(method) ? Enum.Parse<ElasticMethod>(method)
                         : throw Fail($"不明な解き方「{method}」です", $"Unknown method \"{method}\""),
                 };
+            if (root["gravity"] is not null)
+                scene = scene with { Gravity = ReadVector(root["gravity"]) };
+            if (root["timeScale"] is not null)
+                scene = scene with { TimeScale = Get<double>(root, "timeScale") is > 0 and < double.PositiveInfinity and var rate ? rate : throw Fail("時間倍率の値が正しくありません", "The time scale is invalid") };
             scene = ReadNodes(scene, root["nodes"], null);
             if (scene.View.ActiveCamera is { } active && (scene.Nodes.GetValueOrDefault(active) as SceneObject)?.Trait(TraitKeys.Camera) is null)
                 throw Fail("使用中のカメラが見つかりません", "The active camera does not exist");

@@ -33,6 +33,17 @@ public class SceneSerializerTests
     }
 
     [Fact]
+    public void Gravity_and_time_scale_are_saved_and_default_when_missing()
+    {
+        var scene = SceneEditor.Apply(Sample(), new SceneEdit.SetGravity(new(0, 0, -9.80665))) is { RequiresReset: true } r ? r.Scene with { TimeScale = 100 } : null;
+        var json = SceneSerializer.Serialize(scene!);
+        Assert.Equal((new Vector3D(0, 0, -9.80665), 100), (SceneSerializer.Deserialize(json).Gravity, SceneSerializer.Deserialize(json).TimeScale));
+        var old = System.Text.RegularExpressions.Regex.Replace(json, "  \"gravity\": \\[[^\\]]*\\],\n  \"timeScale\": 100,\n", "");
+        Assert.DoesNotContain("timeScale", old);
+        Assert.Equal((Vector3D.Zero, 1), (SceneSerializer.Deserialize(old).Gravity, SceneSerializer.Deserialize(old).TimeScale));
+    }
+
+    [Fact]
     public void Files_saved_before_the_method_setting_use_the_main_solver()
     {
         var json = SceneSerializer.Serialize(Sample());

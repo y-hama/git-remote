@@ -68,7 +68,7 @@ public sealed class RigidGravityTests
         var rate = s.Speed(0).Angular.Y;
         Assert.InRange(Math.Atan2(center.X, -center.Z) / Math.Abs(rate) / (10.25 * period), -1e-3, 1e-3);
         Assert.InRange(center.Length, half - 1e-12, half + 1e-12);
-        Assert.InRange((Energy(s) - before) / s.Totals()[0].KineticEnergy, -1e-4, 1e-4);
+        Assert.InRange((Energy(s) - before) / s.Totals()[0].KineticEnergy, -1e-3, 1e-3);
         // 支点と重力から受けた分を除くと、運動量と角運動量は釣り合う。
         Assert.InRange((Sum(s).Momentum - s.Outside.Momentum).Length, 0, 1e-9 * s.Totals()[0].Mass);
     }

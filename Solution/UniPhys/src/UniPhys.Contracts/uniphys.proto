@@ -109,6 +109,7 @@ message SceneData {
   string path = 7;
   bool ambient_light = 8;
   Method method = 9;
+  Vec3 gravity = 10;   // 一様な重力加速度 [m/s²]
 }
 
 message NewSceneRequest { Scale scale = 1; }
@@ -136,6 +137,7 @@ message EditItem {
     TraitEdit remove_trait = 10;
     PropertyEdit set_property = 11;
     Method set_method = 12;
+    Vec3 set_gravity = 13;
   }
 }
 message AddNode { string id = 1; string name = 2; string parent = 3; bool is_group = 4; repeated string traits = 5; }
@@ -236,6 +238,9 @@ message PhysicsData {
   int64 cells = 8;   // 物体を解いている格子の数。変形していない離れた物体は、格子を使わずに動かす
   int64 particles = 9;   // 弾性体を表す粒子の数（MPM）
   repeated ApproximationData approximations = 10;
+  double potential_energy = 11;
+  double heat = 12;   // 摩擦と弾まない衝突で失われた運動エネルギー
+  double total_energy = 13;
 }
 // 使っている近似。value が bound より小さければ、省いた効果は無視できる。値で判断しないものは無し
 message ApproximationData { Text target = 1; Text limit = 2; Text basis = 3; optional double value = 4; optional double bound = 5; }

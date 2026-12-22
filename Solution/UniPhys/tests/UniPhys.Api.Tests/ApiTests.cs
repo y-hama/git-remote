@@ -160,7 +160,7 @@ public sealed class ApiTests : IDisposable
         var id = await backend.AddShape();
         EditItem Set(string trait, string property, Value value) => new() { SetProperty = new() { Id = id, Trait = trait, Property = property, Value = value } };
         var result = await backend.Edit(false, MoveTo(id, x), new EditItem { AddTrait = new() { Id = id, Trait = "dynamics" } }, Set("shape", "radius", new() { Real = 0.1 }),
-            Set("dynamics", "model", new() { Text = model }), Set("dynamics", "velocity", new() { Vector = new() { X = speed } }));
+            Set("dynamics", "model", new() { Text = model }), Set("dynamics", "restitution", new() { Real = 1 }), Set("dynamics", "velocity", new() { Vector = new() { X = speed } }));
         Assert.Equal(Status.Applied, result.Status);
         return id;
     }

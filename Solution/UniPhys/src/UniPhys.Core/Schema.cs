@@ -158,8 +158,8 @@ public static class SchemaCatalog
                 Dimension = Dimension.Density, Min = 0, ExclusiveMin = true, RequiresReset = true,
                 Default = _ => new PropertyValue.Real(1000),
             },
-            Choice("model", new("変形", "Deformation"), new("剛体は、硬さを無限大とした極限として解く", "A rigid body is solved as the limit of infinite stiffness"), true, "elastic",
-                new("elastic", new("弾性体", "Elastic")), new("rigid", new("剛体", "Rigid"))),
+            Choice("model", new("変形", "Deformation"), new("剛体は、硬さを無限大とした極限として解く。動かない物体は、さらに質量も無限大とした極限", "A rigid body is the limit of infinite stiffness; a fixed one is also the limit of infinite mass"), true, "elastic",
+                new("elastic", new("弾性体", "Elastic")), new("rigid", new("剛体", "Rigid")), new("fixed", new("動かない（床や壁）", "Fixed (floor or wall)"))),
             new("young", PropertyType.Real, new("ヤング率", "Young's modulus"), new("引っ張りに対する硬さ。ゴムは約 1e6、鋼は約 2e11", "Stiffness against stretching; about 1e6 for rubber and 2e11 for steel"))
             {
                 Dimension = Dimension.Stress, Min = 0, ExclusiveMin = true, RequiresReset = true, VisibleWhen = ("model", ["elastic"]),
@@ -170,8 +170,22 @@ public static class SchemaCatalog
                 Min = 0, Max = 0.49, RequiresReset = true, VisibleWhen = ("model", ["elastic"]),
                 Default = _ => new PropertyValue.Real(0.3),
             },
-            InitialVector("velocity", new("初速度", "Initial velocity"), Dimension.Velocity),
-            InitialVector("angularVelocity", new("初期角速度", "Initial angular velocity"), Dimension.AngularVelocity),
+            new("friction", PropertyType.Real, new("摩擦係数", "Friction coefficient"), new("触れた相手との幾何平均を使う。静止と動の区別はしない。鋼どうしは約 0.6、氷の上は約 0.05", "Combined with the other body by the geometric mean; static and kinetic are equal. About 0.6 for steel on steel, 0.05 on ice"))
+            {
+                Min = 0, RequiresReset = true, VisibleWhen = ("model", ["rigid", "fixed"]), Default = _ => new PropertyValue.Real(0.3),
+            },
+            new("restitution", PropertyType.Real, new("反発係数", "Restitution"), new("ぶつかった後の速さ ÷ 前の速さ。1 ならエネルギーを失わない", "Speed after an impact ÷ speed before; 1 loses no energy"))
+            {
+                Min = 0, Max = 1, RequiresReset = true, VisibleWhen = ("model", ["rigid", "fixed"]), Default = _ => new PropertyValue.Real(0.8),
+            },
+            Choice("support", new("支え", "Support"), new("支点で留めると、その点のまわりにだけ回る。「一体」グループの中に支点が2つあれば、2点を結ぶ軸のまわりに回る", "A pivot keeps one point in place so the body only turns about it. Two pivots in a unified group make an axis"), true, "free",
+                new("free", new("なし", "None")), new("pivot", new("支点で留める", "Pivot"))) with { VisibleWhen = ("model", ["rigid"]) },
+            new("pivot", PropertyType.Vector, new("支点の位置", "Pivot position"), new("このオブジェクトの中心から見た位置（オブジェクトの軸に沿う）", "Measured from the center of this object along its own axes"))
+            {
+                Dimension = Dimension.Length, RequiresReset = true, VisibleWhen = ("support", ["pivot"]), Default = _ => new PropertyValue.Vector(Vector3D.Zero),
+            },
+            InitialVector("velocity", new("初速度", "Initial velocity"), Dimension.Velocity) with { VisibleWhen = ("model", ["elastic", "rigid"]) },
+            InitialVector("angularVelocity", new("初期角速度", "Initial angular velocity"), Dimension.AngularVelocity) with { VisibleWhen = ("model", ["elastic", "rigid"]) },
         ]) { IsPhysical = true },
     ];
 

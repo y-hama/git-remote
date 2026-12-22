@@ -87,6 +87,8 @@
               "key": "dynamics",
               "values": {
                 "model": "rigid",
+                "friction": 0,
+                "restitution": 1,
                 "angularVelocity": [
                   0,
                   0,
@@ -153,6 +155,8 @@
               "key": "dynamics",
               "values": {
                 "model": "rigid",
+                "friction": 0,
+                "restitution": 1,
                 "angularVelocity": [
                   0,
                   0,
@@ -219,6 +223,8 @@
               "key": "dynamics",
               "values": {
                 "model": "rigid",
+                "friction": 0,
+                "restitution": 1,
                 "angularVelocity": [
                   0,
                   0,
@@ -287,6 +293,8 @@
           "key": "dynamics",
           "values": {
             "model": "rigid",
+            "friction": 0,
+            "restitution": 1,
             "angularVelocity": [
               0,
               0,
@@ -353,6 +361,8 @@
           "key": "dynamics",
           "values": {
             "model": "rigid",
+            "friction": 0,
+            "restitution": 1,
             "angularVelocity": [
               0,
               0,

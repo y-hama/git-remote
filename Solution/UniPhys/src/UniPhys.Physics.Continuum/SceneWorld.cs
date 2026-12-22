@@ -17,7 +17,7 @@ public sealed record WorldDetail(int CellsAcross, long MaxCells)
 /// </summary>
 /// <remarks>
 /// 弾性体は GPR、剛体と「一体」グループは GPR の剛体極限で解く。
-/// 剛体と弾性体の接触はまだ解けないため、触れる直前で止めて知らせる。すり抜けた結果を見せないためである。
+/// 弾性体への重力と、剛体と弾性体の接触はまだ解けないため、断るか、触れる直前で止めて知らせる。誤った結果を見せないためである。
 /// </remarks>
 public sealed class SceneWorld : IWorld
 {
@@ -31,9 +31,11 @@ public sealed class SceneWorld : IWorld
     private readonly Item[] elastic, rigid;
     private readonly IElasticField? field;
     private readonly RigidSolver? solids;
+    private readonly Vector3D gravity;
     private readonly Pose[] elasticPoses;
     private readonly (Guid Id, Pose Pose, int[] Members)[] movers;
     private readonly ConservedTotals[] first;
+    private readonly double firstPotential;
     /// <summary>格子で表した弾性体の、時刻0の重心。</summary>
     private readonly Vector3D[] centers;
     private long steps;
@@ -49,6 +51,10 @@ public sealed class SceneWorld : IWorld
         CheckOverlap(items);
         elastic = [.. items.Where(i => i.Group is null && i.Node.Trait(TraitKeys.Dynamics)!.Text("model") == "elastic")];
         rigid = [.. items.Except(elastic)];
+
+        gravity = scene.Gravity;
+        if (elastic.Length > 0 && gravity != Vector3D.Zero)
+            throw Fail(elastic[0], "は弾性体です。弾性体にかかる重力はまだ計算できないため、「変形」を剛体にするか、シーンの重力を 0 にしてください", "is elastic. Gravity on elastic bodies cannot be computed yet; make it rigid or set the scene gravity to zero");
 
         if (elastic.Length > 0)
         {
@@ -66,23 +72,28 @@ public sealed class SceneWorld : IWorld
             var sizes = rigid.Select(i =>
             {
                 var side = i.Shape.Max - i.Shape.Min;
+                // 式で表せる形は格子を使わない。ただし極端に薄い物体は、時間刻みが短くなりすぎる。
+                if (i.Body.Exact is { } exact && (i.Body.Fixed || exact.Shape.Scale > 0.002 * exact.Shape.Radius))
+                    return exact.Shape.Scale;
                 var size = Math.Max(i.Shape.HalfThickness / rigidCells, Math.Sqrt(2 * (side.X * side.Y + side.Y * side.Z + side.Z * side.X) / maxSurface));
-                return i.Shape.HalfThickness >= 1.5 * size ? size
+                return i.Body.Exact is null && i.Shape.HalfThickness >= 1.5 * size ? size
                     : throw Fail(i, "は、大きさの割に薄すぎるため計算できません", "is too thin for its size to be computed");
             }).ToArray();
             // 「一体」グループごとに番号を付ける。グループに入っていない剛体は、それぞれ別にする。
             var keys = rigid.Select(i => i.Group ?? i.Node.Id).ToList();
             var order = keys.Distinct().ToList();
-            solids = new([.. rigid.Select(i => i.Body)], sizes, [.. keys.Select(k => order.IndexOf(k))]);
+            solids = new([.. rigid.Select(i => i.Body)], sizes, [.. keys.Select(k => order.IndexOf(k))], gravity);
             movers = [.. order.Select(id => (id, scene.WorldPose(id), Enumerable.Range(0, keys.Count).Where(k => keys[k] == id).ToArray()))];
         }
         else
             movers = [];
         elasticPoses = [.. elastic.Select(i => scene.WorldPose(i.Node.Id))];
-        TimeStep = field?.TimeStep ?? SimulationSession.IdleTimeStep;
+        // 太陽系のように遅い動きだけのシーンでは、長い刻みで進める。
+        TimeStep = field?.TimeStep ?? (solids is { NaturalTime: < double.PositiveInfinity and var natural } ? Math.Max(SimulationSession.IdleTimeStep, 0.01 * natural) : SimulationSession.IdleTimeStep);
         var states = field?.Look() ?? [];
         centers = [.. states.Select(s => s.Center)];
         first = [.. states.Select(s => s.Totals), .. solids?.Totals() ?? []];
+        firstPotential = first.Sum(t => t.Potential) + (solids?.Attraction ?? 0);
     }
 
     public double TimeStep { get; }
@@ -155,8 +166,16 @@ public sealed class SceneWorld : IWorld
                 new("最も速い物体の速さ ÷ 光速", "Fastest body ÷ speed of light"), fastest / light, 0.01);
         if (rigid.Length > 0)
             yield return new(new($"剛体（{rigid.Length}個）", $"Rigid bodies ({rigid.Length})"), new("剛体極限（硬さ → ∞）", "Rigid limit (stiffness → ∞)"),
-                new("「剛体」または「一体」の指定", "Set as rigid or unified"));
-        yield return new(new("すべて", "All"), new("重力と摩擦は無し", "No gravity or friction"), new("M2 で対応", "Planned for M2"));
+                new("最も速い物体の速さ ÷ 光速", "Fastest body ÷ speed of light"), fastest / light, 0.01);
+        if (gravity != Vector3D.Zero)
+            yield return new(new("一様な重力", "Uniform gravity"), new("遠くの大きな天体の引力を一様とみなす", "Pull of a large distant body taken as uniform"), new("シーンの設定", "Scene setting"));
+        if (solids is { DeepestPotential: > 0 and var depth })
+            yield return new(new("物体どうしの引力", "Attraction between bodies"), new("ニュートンの万有引力（弱い重力、低速）と四重極まで", "Newtonian gravity (weak field, low speed) up to the quadrupole"),
+                new("重力の深さ Φ ÷ c²", "Potential Φ ÷ c²"), depth / (light * light), 1e-5);
+        if (rigid.Length > 0)
+            yield return new(new("剛体の接触", "Rigid contacts"), new("クーロンの摩擦と、反発係数で表した衝突", "Coulomb friction and impacts with a restitution coefficient"), new("物体の設定", "Object settings"));
+        if (field is not null)
+            yield return new(new("弾性体", "Elastic bodies"), new("引力と摩擦は無し", "No attraction or friction"), new("M2 で対応", "Planned for M2"));
     }
 
     /// <summary>保存則の破れ。運動量などは合計が 0 になることもあるので、時刻0の物体ごとの大きさの和を基準にする。</summary>
@@ -167,8 +186,14 @@ public sealed class SceneWorld : IWorld
             return new(0, 0, 0, 0, 0, 0, cells);
         ConservedTotals a = first.Aggregate((x, y) => x + y), b = now.Aggregate((x, y) => x + y);
         static double Ratio(double change, double scale) => scale > 0 ? change / scale : 0;
-        return new(b.KineticEnergy, b.ElasticEnergy, b.Mass / a.Mass - 1, Ratio((b.Momentum - a.Momentum).Length, first.Sum(t => t.Momentum.Length)),
-            Ratio((b.AngularMomentum - a.AngularMomentum).Length, first.Sum(t => t.AngularMomentum.Length)), Ratio(b.Energy - a.Energy, a.Energy), cells, field?.Particles ?? 0);
+        // 時刻0で止まっていた物体は、動き出した後の大きさを基準にする。
+        double Size(Func<ConservedTotals, double> of) => Math.Max(first.Sum(of), now.Sum(of));
+        var (outMomentum, outAngular) = solids?.Outside ?? default;
+        var (heat, potential) = (solids?.Heat ?? 0, b.Potential + (solids?.Attraction ?? 0));
+        var exchanged = Math.Max(Math.Max(a.KineticEnergy + a.ElasticEnergy, b.KineticEnergy + b.ElasticEnergy), Math.Max(heat, Math.Abs(potential - firstPotential)));
+        var change = b.KineticEnergy + b.ElasticEnergy + potential + heat - a.KineticEnergy - a.ElasticEnergy - firstPotential;
+        return new(b.KineticEnergy, b.ElasticEnergy, b.Mass / a.Mass - 1, Ratio((b.Momentum - a.Momentum - outMomentum).Length, Size(t => t.Momentum.Length)),
+            Ratio((b.AngularMomentum - a.AngularMomentum - outAngular).Length, Size(t => t.AngularMomentum.Length)), Ratio(change, exchanged), cells, field?.Particles ?? 0, potential, heat);
     }
 
     /// <summary>触れる直前の、剛体と弾性体の名前。</summary>
@@ -195,7 +220,13 @@ public sealed class SceneWorld : IWorld
         var velocity = dynamics.Vector("velocity");
         // 剛体のヤング率は、触れた面の力の分け方にだけ使う。
         var material = new ElasticMaterial(dynamics.Real("density"), dynamics.Real("young"), dynamics.Real("poisson"));
-        return new(node, shape, new(material, shape.Contains, shape.Min, shape.Max, p => velocity + Vector3D.Cross(spin, p - shape.Center)), spin.Length > 0, group);
+        var world = scene.WorldPose(node.Id);
+        var body = new ContinuumBody(material, shape.Contains, shape.Min, shape.Max, p => velocity + Vector3D.Cross(spin, p - shape.Center))
+        {
+            Exact = shape.Exact, Contact = new(dynamics.Real("friction"), dynamics.Real("restitution")), Fixed = dynamics.Text("model") == "fixed",
+            Pivot = dynamics.Text("model") == "rigid" && dynamics.Text("support") == "pivot" ? world.Transform(dynamics.Vector("pivot")) : null,
+        };
+        return new(node, shape, body, spin.Length > 0, group);
     }
 
     private static double Volume(BodyShape s) => (s.Max.X - s.Min.X) * (s.Max.Y - s.Min.Y) * (s.Max.Z - s.Min.Z);
@@ -209,7 +240,7 @@ public sealed class SceneWorld : IWorld
         for (var b = a + 1; b < items.Length; b++)
         {
             var (x, y) = (items[a], items[b]);
-            if (x.Group is { } g && g == y.Group)
+            if (x.Body.Fixed && y.Body.Fixed || x.Group is { } g && g == y.Group)
                 continue;
             var low = new Vector3D(Math.Max(x.Shape.Min.X, y.Shape.Min.X), Math.Max(x.Shape.Min.Y, y.Shape.Min.Y), Math.Max(x.Shape.Min.Z, y.Shape.Min.Z));
             var side = new Vector3D(Math.Min(x.Shape.Max.X, y.Shape.Max.X), Math.Min(x.Shape.Max.Y, y.Shape.Max.Y), Math.Min(x.Shape.Max.Z, y.Shape.Max.Z)) - low;

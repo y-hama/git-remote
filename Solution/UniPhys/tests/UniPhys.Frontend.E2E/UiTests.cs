@@ -373,6 +373,26 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
     }
 
     [Fact]
+    public async Task Gravity_is_chosen_and_makes_a_rigid_body_fall()
+    {
+        var page = await app.Open();
+        await Add(page, "Sphere");
+        var id = (await app.Scenes.GetSceneAsync(new())).Nodes[0].Id;
+        await page.GetByTestId("gravity-preset").SelectOptionAsync("GravityMoon");
+        await Expect(page.GetByTestId("gravity.z")).ToHaveValueAsync("-1.62");
+        await page.GetByTestId("gravity.x").FillAsync("0.5");
+        await page.GetByTestId("gravity.x").PressAsync("Enter");
+        await Expect(page.GetByTestId("gravity-preset")).ToHaveValueAsync("GravityCustom");
+        Assert.Equal((0.5, -1.62), ((await app.Scenes.GetSceneAsync(new())).Gravity.X, (await app.Scenes.GetSceneAsync(new())).Gravity.Z));
+        await app.Scenes.EditAsync(new() { BaseRevision = (await app.Scenes.GetSceneAsync(new())).Revision, Edits = { new EditItem { SetProperty = new() { Id = id, Trait = "dynamics", Property = "model", Value = new() { Text = "rigid" } } } } });
+        await page.GetByTestId("StatEnergy").ClickAsync();
+        await page.GetByTestId("quick-play").ClickAsync();
+        await Expect(page.GetByTestId("info-PotentialEnergy")).ToContainTextAsync("-");
+        await Expect(page.GetByTestId("gravity-preset")).ToBeDisabledAsync();
+        await page.CloseAsync();
+    }
+
+    [Fact]
     public async Task Solver_is_switched_and_charts_follow_the_run()
     {
         var page = await app.Open();
