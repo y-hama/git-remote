@@ -44,6 +44,41 @@ public class SceneSerializerTests
     }
 
     [Fact]
+    public void Mesh_files_are_stored_relative_to_the_scene()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var from = root.CreateSubdirectory("a");
+            var mesh = Path.Combine(from.CreateSubdirectory("meshes").FullName, "形.obj");
+            File.WriteAllText(mesh, "v 0 0 0");
+            var id = Guid.NewGuid();
+            var scene = SceneEditor.Apply(Scene.Create(SceneScale.Normal), new SceneEdit.Batch([
+                new SceneEdit.AddObject(id, "物体", null, [TraitKeys.Shape]),
+                new SceneEdit.SetProperty(id, TraitKeys.Shape, "file", new PropertyValue.Text(mesh)),
+            ])).Scene;
+            SceneSerializer.Save(scene, Path.Combine(from.FullName, "s.uniphys.json"));
+
+            var to = Path.Combine(root.FullName, "b");
+            Directory.Move(from.FullName, to);
+            string File_(Scene s) => ((SceneObject)s.Nodes[id]).Trait(TraitKeys.Shape)!.Text("file");
+            var path = Path.Combine(to, "s.uniphys.json");
+            Assert.Equal(Path.Combine(to, "meshes", "形.obj"), File_(SceneSerializer.Load(path, out var changed)));
+            Assert.Empty(changed);
+
+            File.WriteAllText(Path.Combine(to, "meshes", "形.obj"), "v 1 0 0");
+            SceneSerializer.Load(path, out changed);
+            Assert.Equal(["meshes/形.obj"], changed);
+            File.Delete(Path.Combine(to, "meshes", "形.obj"));
+            Assert.Contains("形.obj", Assert.Throws<SceneFormatException>(() => SceneSerializer.Load(path, out _)).Text.Ja);
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
+    [Fact]
     public void Save_replaces_file_and_leaves_no_temporary()
     {
         var directory = Directory.CreateTempSubdirectory();
@@ -53,7 +88,7 @@ public class SceneSerializerTests
             File.WriteAllText(path, "old");
             var scene = Sample();
             SceneSerializer.Save(scene, path);
-            Assert.Equal(SceneSerializer.Serialize(scene), SceneSerializer.Serialize(SceneSerializer.Load(path)));
+            Assert.Equal(SceneSerializer.Serialize(scene), SceneSerializer.Serialize(SceneSerializer.Load(path, out _)));
             Assert.Single(directory.GetFiles());
         }
         finally

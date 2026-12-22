@@ -1,5 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <ItemGroup>
+    <PackageReference Include="Grpc.AspNetCore" />
+    <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../UniPhys.Contracts/UniPhys.Contracts.csproj" />
     <ProjectReference Include="../UniPhys.Core/UniPhys.Core.csproj" />
     <ProjectReference Include="../UniPhys.Compute/UniPhys.Compute.csproj" />

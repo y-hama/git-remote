@@ -13,7 +13,7 @@ public sealed class SimulationSession(Scene scene)
 {
     public Scene Scene { get; private set; } = scene;
     public RunState State { get; private set; } = RunState.Stopped;
-    /// <summary>シーンが変わるたびに増える番号。</summary>
+    /// <summary>編集のたびに増える番号。表示の変更では増えないので、視点を動かしても編集の元の版は古くならない。</summary>
     public long Revision { get; private set; } = 1;
     public long Step { get; private set; }
     /// <summary>1ステップの長さ [s]。物理の無い M0 では固定値。</summary>
@@ -55,10 +55,7 @@ public sealed class SimulationSession(Scene scene)
     {
         if (view.ActiveCamera is { } id && (Scene.Nodes.GetValueOrDefault(id) as SceneObject)?.Trait(TraitKeys.Camera) is null)
             throw new ArgumentException("カメラ特性を持つオブジェクトではない", nameof(view));
-        if (view == Scene.View)
-            return;
         Scene = Scene with { View = view };
-        Revision++;
     }
 
     /// <summary>別のシーンに置き換え、時刻0で停止する。</summary>
