@@ -119,7 +119,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     private readonly int blockSize, blocks;
     private readonly FluidGrid grid;
     private readonly ContinuumUnits units;
-    private readonly double tolerance, viscosity, acceleration;
+    private readonly double tolerance, viscosity, acceleration, longest;
     private readonly WaterRules<T> rules;
     private readonly MemoryBuffer1D<WaterCell<T>, Stride1D.Dense> cells;
     private readonly MemoryBuffer1D<Vec3<T>, Stride1D.Dense> faces, velocity;
@@ -183,10 +183,11 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
 
     /// <param name="fill">時刻0に、格子の体積のうち水が占める割合。引数は格子の中心。</param>
     /// <param name="velocity">時刻0の速度。</param>
+    /// <param name="longest">1ステップの長さの上限（秒）。呼び出し側が決まった間隔で RunUntil を呼ぶなら、その間隔にすると、速度を先に進め過ぎない。</param>
     /// <param name="tolerance">縮まない条件を満たすまで繰り返す時の、許す誤差。1ステップで生じる体積の変化の割合で表す。</param>
-    public WaterSolver(Accelerator accelerator, FluidGrid grid, FluidMaterial material, Func<Vector3D, double> fill, Func<Vector3D, Vector3D> velocity, Vector3D acceleration = default, IWaterBodies? immersed = null, double tolerance = 1e-5)
+    public WaterSolver(Accelerator accelerator, FluidGrid grid, FluidMaterial material, Func<Vector3D, double> fill, Func<Vector3D, Vector3D> velocity, Vector3D acceleration = default, IWaterBodies? immersed = null, double tolerance = 1e-5, double longest = double.PositiveInfinity)
     {
-        this.grid = grid;
+        (this.grid, this.longest) = (grid, longest);
         others = immersed;
         bodies = immersed?.Bodies ?? [];
         motion = new Twist[bodies.Count];
@@ -629,7 +630,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             speed = Math.Max(speed, motion[i].Linear.Length + motion[i].Angular.Length * (bodies[i].Max - bodies[i].Min).Length / 2 / units.Length);
         fast = speed;
         // 止まった水が重力で動き始める時も、1ステップに進む距離を抑える。
-        var step = Courant / Math.Max(speed + Math.Sqrt(acceleration * Courant), 1e-3);
+        var step = Math.Min(longest / units.Time, Courant / Math.Max(speed + Math.Sqrt(acceleration * Courant), 1e-3));
         return viscosity > 0 ? Math.Min(step, MostDiffusion / viscosity) : step;
     }
 
@@ -1373,34 +1374,35 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         var (sum, half) = (T.Zero, TReal.From(0.5));
         for (var k = 0; k < Parts * Parts; k++)
         {
-            var d = Distance(solids, rules, near, middle + Unit(u) * (Part(k % Parts) - half) + Unit(v) * (Part(k / Parts) - half));
-            // 小さな正方形の中で、表面が横切る分をなめらかに数える。
-            sum += T.Min(T.One, T.Max(T.Zero, d * TReal.From(Parts) + half));
+            sum += T.One - Closed(solids, rules, near, middle + Unit(u) * (Part(k % Parts) - half) + Unit(v) * (Part(k / Parts) - half));
         }
         return sum / TReal.From(Parts * Parts);
     }
 
-    /// <summary>near に印のある固体の表面までの、最も短い距離。p は格子の幅を1とした位置。</summary>
-    private static T Distance(WaterSolids<T> solids, WaterRules<T> rules, long near, Vec3<T> p)
+    /// <summary>near に印のある固体が、p を中心とする小さな正方形のうち塞ぐ割合。p は格子の幅を1とした位置。</summary>
+    private static T Closed(WaterSolids<T> solids, WaterRules<T> rules, long near, Vec3<T> p)
     {
-        var (still, first, second) = (TReal.From(1e6), TReal.From(1e6), TReal.From(1e6));
+        var far = TReal.From(1e6);
+        var (still, next, first, second) = (far, far, far, far);
         for (var b = 0; b < solids.Count; b++)
         {
             if ((near >> IntrinsicMath.Min(b, 63) & 1) == 0)
                 continue;
             var d = Look(solids, solids.Motions[b], Apart(rules, p - solids.Motions[b].Center));
             if (solids.Motions[b].Moves == 0)
-                still = T.Min(still, d);
-            else if (d < first)
-                (first, second) = (d, first);
+                (still, next) = d < still ? (d, still) : (still, T.Min(next, d));
             else
-                second = T.Min(second, d);
+                (first, second) = d < first ? (d, first) : (first, T.Min(second, d));
         }
         // 触れ合う固体の表面にも、実際にはわずかなすき間があり、水が入り込んで圧力を伝える。これが無いと、底に置いた物が浮かない。
         var between = first + T.Min(still, second);
         var widen = between > TReal.From(-0.5) ? T.Max(T.Zero, TReal.From(Film) - between) * TReal.From(0.5) : T.Zero;
-        return T.Min(still, first) + widen;
+        // 水槽の床と壁のように、動かない固体どうしが触れ合う所には、すき間を残さない。両側が塞ぐ分を足すと、継ぎ目がちょうど閉じる。
+        return T.Max(Covered(first + widen), T.Min(T.One, Covered(still + widen) + Covered(next + widen)));
     }
+
+    /// <summary>表面までの距離が d の時に、小さな正方形のうち塞がれる割合。表面が横切る分をなめらかに数える。</summary>
+    private static T Covered(T d) => T.Min(T.One, T.Max(T.Zero, TReal.From(0.5) - d * TReal.From(Parts)));
 
     /// <summary>距離の表を3方向に補間する。表の外では、表の端からの距離を足す。</summary>
     private static T Look(WaterSolids<T> solids, WaterMotion<T> m, Vec3<T> apart)

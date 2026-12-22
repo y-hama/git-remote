@@ -110,11 +110,12 @@ public sealed class SceneWorld : IWorld
             Surface[] outlines = [.. elastic.Select(i => BodySurface.Of(i.Node, scene.WorldPose(i.Node.Id), meshes, size))];
             field = (createField ?? ((a, bodies, spins, h, surfaces, g, solid) => new ElasticField(a, bodies, spins, h, surfaces, g, solid)))(accelerator, [.. elastic.Select(i => i.Body)], [.. elastic.Select(i => i.Spins)], size, outlines, gravity, solids is null ? null : new RigidObstacles(solids, [.. rigid.Select(i => i.Body)], size));
         }
+        var idle = solids is { NaturalTime: < double.PositiveInfinity and var natural } ? Math.Max(SimulationSession.IdleTimeStep, 0.01 * natural) : SimulationSession.IdleTimeStep;
         if (fluid is not null)
         {
             var trait = fluid.Node.Trait(TraitKeys.Dynamics)!;
             var material = FluidMaterial.Water with { Density = trait.Real("density"), Viscosity = trait.Real("viscosity") };
-            water = new(accelerator, material, fluid.Shape, trait.Vector("velocity"), gravity, solids, [.. rigid.Select(i => (i.Shape.Min, i.Shape.Max, i.Body.Fixed))], [.. movers.Select(m => m.Members)], detail.WaterCells);
+            water = new(accelerator, material, fluid.Shape, trait.Vector("velocity"), gravity, solids, [.. rigid.Select(i => (i.Shape.Min, i.Shape.Max, i.Body.Fixed))], [.. movers.Select(m => m.Members)], detail.WaterCells, idle);
             foreach (var i in rigid)
                 if (i.Shape.HalfThickness < water.CellSize * (i.Body.Fixed ? 0.75 : 1.5))
                 {
@@ -126,7 +127,7 @@ public sealed class SceneWorld : IWorld
         }
         elasticPoses = [.. elastic.Select(i => scene.WorldPose(i.Node.Id))];
         // 太陽系のように遅い動きだけのシーンでは、長い刻みで進める。
-        TimeStep = field?.TimeStep ?? (solids is { NaturalTime: < double.PositiveInfinity and var natural } ? Math.Max(SimulationSession.IdleTimeStep, 0.01 * natural) : SimulationSession.IdleTimeStep);
+        TimeStep = field?.TimeStep ?? idle;
         var states = field?.Look() ?? [];
         centers = [.. states.Select(s => s.Center)];
         first = [.. states.Select(s => s.Totals), .. solids?.Totals() ?? [], .. water is null ? Array.Empty<ConservedTotals>() : new[] { water.Totals() }];

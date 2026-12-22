@@ -17,7 +17,8 @@ public sealed class WaterField : IDisposable
     /// <param name="boxes">剛体ごとの、時刻0に物体を囲む直方体と、動かないか。</param>
     /// <param name="wholes">まとまって動く剛体の番号。</param>
     /// <param name="maxCells">格子の数の目安。</param>
-    public WaterField(Accelerator accelerator, FluidMaterial material, BodyShape shape, Vector3D velocity, Vector3D gravity, RigidSolver? solids, IReadOnlyList<(Vector3D Min, Vector3D Max, bool Fixed)> boxes, IReadOnlyList<int[]> wholes, long maxCells)
+    /// <param name="step">Run に渡す時間。</param>
+    public WaterField(Accelerator accelerator, FluidMaterial material, BodyShape shape, Vector3D velocity, Vector3D gravity, RigidSolver? solids, IReadOnlyList<(Vector3D Min, Vector3D Max, bool Fixed)> boxes, IReadOnlyList<int[]> wholes, long maxCells, double step)
     {
         (this.gravity, this.solids) = (gravity, solids);
         double Outside(Vector3D p) => Enumerable.Range(0, boxes.Count).Select(b => solids!.Distance(b, p)).DefaultIfEmpty(1).Min();
@@ -39,18 +40,21 @@ public sealed class WaterField : IDisposable
 
         double Fill(Vector3D center)
         {
-            var (wet, open) = (0, 0);
+            var (wet, open, within) = (0, 0, 0);
             for (var k = 0; k < parts * parts * parts; k++)
             {
                 var p = origin + center + (new Vector3D(k % parts, k / parts % parts, k / (parts * parts)) + new Vector3D(0.5, 0.5, 0.5) - new Vector3D(parts, parts, parts) * 0.5) * (CellSize / parts);
+                var inside = shape.Contains(p) ? 1 : 0;
+                within += inside;
                 if (Outside(p) <= 0)
                     continue;
                 open++;
-                wet += shape.Contains(p) ? 1 : 0;
+                wet += inside;
             }
-            return open > 0 ? (double)wet / open : 0;
+            // 触れ合う固体の間のわずかなすき間も、初めから水に浸かっているとみなす。
+            return open > 0 ? (double)wet / open : (double)within / (parts * parts * parts);
         }
-        solver = new(accelerator, grid, material, Fill, _ => velocity, gravity, bodies);
+        solver = new(accelerator, grid, material, Fill, _ => velocity, gravity, bodies, longest: step);
         initial = Totals();
     }
 

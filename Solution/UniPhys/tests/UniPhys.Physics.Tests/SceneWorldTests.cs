@@ -282,4 +282,75 @@ public sealed class SceneWorldTests : IDisposable
         Assert.InRange(count * side.X * side.Y * side.Z / (n * n * n) / volume, 0.98, 1.02);
         Near(sum * (1.0 / count), shape.Center, 0.02);
     }
+
+    /// <summary>内側の幅が 0.4 m の水槽と、深さ 0.3 m の水を置く。底は z = 0。</summary>
+    private Guid Pool(double thickness = 0.06)
+    {
+        void Box(Vector3D position, Vector3D size) => Edit(new SceneEdit.SetProperty(Add("box", position, "fixed"), TraitKeys.Shape, "size", new PropertyValue.Vector(size)));
+        var (t, side) = (thickness, 0.2 + thickness / 2);
+        Box(new(0, 0, -t / 2), new(0.4 + 2 * t, 0.4 + 2 * t, t));
+        foreach (var sign in new[] { -1, 1 })
+        {
+            Box(new(sign * side, 0, 0.25), new(t, 0.4 + 2 * t, 0.5));
+            Box(new(0, sign * side, 0.25), new(0.4, t, 0.5));
+        }
+        var water = Add("box", new(0, 0, 0.15), "fluid");
+        Edit(new SceneEdit.SetProperty(water, TraitKeys.Shape, "size", new PropertyValue.Vector(new(0.4, 0.4, 0.3))),
+            new SceneEdit.SetProperty(water, TraitKeys.Dynamics, "density", new PropertyValue.Real(1000)));
+        return water;
+    }
+
+    /// <summary>水に浸かった床に置いた軽い箱は浮き上がり、重い球は床に残る。質量は変わらず、エネルギーは増えない。</summary>
+    [Fact]
+    public void A_light_box_on_the_floor_of_a_pool_floats_up()
+    {
+        Edit(new SceneEdit.SetGravity(new(0, 0, -9.80665)));
+        var water = Pool();
+        var (wood, steel) = (Add("box", new(-0.08, 0, 0.06), "rigid", size: 0.06), Add("sphere", new(0.12, 0.05, 0.04), "rigid", size: 0.04));
+        Material(wood, 500, 1e10);
+        Material(steel, 7800, 2e11);
+        using var world = new SceneWorld(scene, Accelerator, _ => null, Coarse with { WaterCells = 8000 });
+        var (sum, count, highest) = (0.0, 0, 0.0);
+        for (var k = 1; k * world.TimeStep < 1.25; k++)
+        {
+            world.Step();
+            var (at, total) = (world.Look().Poses[wood].Position.Z, world.Look().Total);
+            // 誤差は動いたエネルギーとの比なので、動き始めてから比べる。
+            if (k * world.TimeStep > 0.25)
+                highest = Math.Max(highest, total.EnergyError);
+            if (k * world.TimeStep > 0.5)
+                (sum, count) = (sum + at, count + 1);
+        }
+        Assert.Null(world.Halt);
+        // 箱の分だけ押しのけられた水面の高さ。密度が水の半分なので、箱の中心が水面に来る。
+        var level = (0.4 * 0.4 * 0.3 - Math.Pow(0.12, 3) / 2) / 0.16;
+        Assert.InRange(sum / count - level, -0.03, 0.03);
+        var end = world.Look();
+        Assert.InRange(end.Poses[steel].Position.Z, 0.035, 0.05);
+        Assert.InRange(end.Total.MassError, -1e-5, 1e-5);
+        Assert.InRange(highest, 0, 5e-3);
+        Assert.InRange(end.Total.MomentumError, 0, 1e-6);
+        Assert.NotEmpty(end.Surfaces[water].Layout.Triangles);
+    }
+
+    [Fact]
+    public void Water_scenes_that_cannot_be_solved_are_refused_with_a_reason()
+    {
+        var empty = scene;
+        string Refusal() => Assert.ThrowsAny<Exception>(() => World().Dispose()).Message;
+        Pool();
+        var held = scene;
+        Add("sphere", new(0, 0, 0.4), "elastic");
+        Assert.Contains("elastic bodies cannot", Refusal());
+        scene = held;
+        Add("box", new(0, 0, 0.4), "fluid");
+        Assert.Contains("only one fluid", Refusal());
+        scene = empty;
+        Pool(0.002);
+        Assert.Contains("too thin", Refusal());
+        // 「自動」の物体は、流体があると剛体として動く。
+        scene = held;
+        Add("sphere", new(0, 0, 0.4), "auto");
+        World().Dispose();
+    }
 }
