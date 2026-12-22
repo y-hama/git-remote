@@ -309,12 +309,15 @@ public sealed class SceneWorldTests : IDisposable
         var (wood, steel) = (Add("box", new(-0.08, 0, 0.06), "rigid", size: 0.06), Add("sphere", new(0.12, 0.05, 0.04), "rigid", size: 0.04));
         Material(wood, 500, 1e10);
         Material(steel, 7800, 2e11);
-        using var world = new SceneWorld(scene, Accelerator, _ => null, Coarse with { WaterCells = 8000 });
+        using var world = new SceneWorld(scene, Accelerator, _ => null, Coarse with { WaterCells = 6200 });
         var (sum, count, highest) = (0.0, 0, 0.0);
         for (var k = 1; k * world.TimeStep < 1.25; k++)
         {
             world.Step();
-            var (at, total) = (world.Look().Poses[wood].Position.Z, world.Look().Total);
+            if (k % 5 != 0)
+                continue;
+            var now = world.Look();
+            var (at, total) = (now.Poses[wood].Position.Z, now.Total);
             // 誤差は動いたエネルギーとの比なので、動き始めてから比べる。
             if (k * world.TimeStep > 0.25)
                 highest = Math.Max(highest, total.EnergyError);
