@@ -34,7 +34,8 @@
                         @* 成分ごとに幅を固定し、桁数が変わっても隣が動かないようにする。区切りは読み上げと写し取りのために残す。 *@
                         @for (var i = 0; i < item.Values.Count; i++)
                         {
-                            var text = Numbers.Text(item.Values[i] / item.Unit.SiPerUnit);
+                            var value = item.Values[i] / item.Unit.SiPerUnit;
+                            var text = item.Values.Count > 1 ? Numbers.Component(value) : Numbers.Text(value);
                             <span title="@text">@text@(i < item.Values.Count - 1 ? ", " : "")</span>
                         }
                     </dd></div>
