@@ -20,6 +20,9 @@ public sealed class ChargeWorld : IWorld
     private readonly bool[] caught;
     private readonly BodyShape[] walls;
     private readonly CurrentLoop[] loops;
+    private readonly FieldSections sections;
+    /// <summary>磁石とコイルは動かないので、磁場の断面は1回だけ求める。</summary>
+    private readonly Dictionary<Vector3D[], Vector3D[]> magnetic = [];
     private readonly double nearest;
     private readonly double first;
     private readonly bool others;
@@ -50,17 +53,18 @@ public sealed class ChargeWorld : IWorld
         others = objects.Any(n => !IsParticle(n) && n.Trait(TraitKeys.Dynamics) is { } d && d.Text("model") != "fixed");
         walls = [.. objects.Where(n => !IsParticle(n)).Select(n => BodyShape.Of(n, scene.WorldPose(n.Id), meshes)).OfType<BodyShape>()];
         // 電池をつないだコイルには、粒子を放つずっと前から一定の電流が流れているとみなす。
-        var bodies = objects.Where(n => !IsParticle(n) && n.Trait(TraitKeys.Electromagnetism) is not null).Select(n =>
+        var bodies = objects.Where(SceneMagnets.Is).Select(n =>
         {
             SceneMagnets.Check(n, BodyShape.Of(n, scene.WorldPose(n.Id), meshes)?.Exact is not null);
             return SceneMagnets.Body(0, n, scene.WorldPose(n.Id));
         }).ToArray();
-        foreach (var (node, body) in objects.Where(n => !IsParticle(n) && n.Trait(TraitKeys.Electromagnetism) is not null).Zip(bodies))
+        foreach (var (node, body) in objects.Where(SceneMagnets.Is).Zip(bodies))
             if (body.Circuit is { Resistance: 0, Voltage: not 0 })
                 throw new WorldException(new(node.Id, null, new($"「{node.Name}」は抵抗が 0 なので、電池をつなぐと電流が決まりません", $"The current of \"{node.Name}\" is undefined; it has a battery but no resistance")));
         loops = [.. bodies.SelectMany(b => b.Circuit is not { } c ? b.Loops : c.Voltage == 0 ? [] : [.. b.Loops.Select(l => l with { Turns = l.Turns * c.Voltage / c.Resistance })])];
         nearest = walls.Select(w => w.HalfThickness).Concat(bodies.Select(b => b.Size)).DefaultIfEmpty(1).Min();
         first = Energy();
+        sections = new(scene);
         TimeStep = particles.Select((_, i) => Limit(i)).Min() is var step && double.IsFinite(step) ? step : SimulationSession.IdleTimeStep;
     }
 
@@ -147,7 +151,25 @@ public sealed class ChargeWorld : IWorld
             }
     }
 
-    private Vector3D Magnetic(Vector3D at) => loops.Aggregate(Vector3D.Zero, (sum, l) => sum + l.Magnetic(at));
+    private Vector3D Magnetic(Vector3D at) => CurrentLoop.Sum(loops, at);
+
+    /// <summary>電場は粒子が、磁場は磁石とコイルが作る分だけを数える。</summary>
+    private Vector3D[] Field(Vector3D[] at, bool electric)
+    {
+        if (!electric && magnetic.TryGetValue(at, out var known))
+            return known;
+        var found = new Vector3D[at.Length];
+        Parallel.For(0, at.Length, i =>
+        {
+            if (!electric)
+                found[i] = Magnetic(at[i]);
+            else
+                foreach (var (k, p) in particles.Index())
+                    if (!caught[k] && at[i] != p.Position)
+                        found[i] += Electromagnetism.Coulomb(p.Charge, at[i] - p.Position);
+        });
+        return electric ? found : magnetic[at] = found;
+    }
 
     private double Potential()
     {
@@ -174,6 +196,7 @@ public sealed class ChargeWorld : IWorld
             items.Index().ToImmutableDictionary(i => i.Item.Node.Id, i => new BodyReport(particles[i.Index].Velocity, Vector3D.Zero, particles[i.Index].Mass, particles[i.Index].KineticEnergy, 0) { Magnetic = Magnetic(particles[i.Index].Position).Length }),
             report)
         {
+            Surfaces = sections.Look(Field),
             Approximations = [.. Approximations()],
         };
         seen = (steps, view);

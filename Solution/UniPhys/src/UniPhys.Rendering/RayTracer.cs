@@ -43,6 +43,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
     private const double LightReach = 5;
 
     private readonly WaveHaze haze = new(accelerator);
+    private readonly SlicePaint paint = new(accelerator);
     private readonly Input<ShapeData> shapeInput = new(accelerator);
     private readonly Input<LightData> lightInput = new(accelerator);
     private readonly Input<BvhNode> nodeInput = new(accelerator);
@@ -102,6 +103,8 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
             guide(blocks, blockSize, view, GuideData.Create(scene.View, camera), depth.View, normal.View, color.View);
         if (surfaces is not null && scene.InTreeOrder().Where(n => surfaces.GetValueOrDefault(n.Id)?.Wave is not null).ToArray() is { Length: > 0 } waves)
             haze.Draw(blocks, blockSize, view, camera, [.. waves.Select(n => (surfaces[n.Id].Wave!, (n as SceneObject)?.Trait(TraitKeys.Appearance)?.Vector("color")))], depth.View, color.View);
+        if (surfaces is not null && scene.InTreeOrder().Select(n => surfaces.GetValueOrDefault(n.Id)?.Slice).OfType<FieldSlice>().ToArray() is { Length: > 0 } slices)
+            paint.Draw(blocks, blockSize, view, camera, slices, depth.View, color.View);
         if (gizmo is not null)
             handle(blocks, blockSize, view, GizmoData.Create(gizmo, camera, width, height), color.View);
         if (sample > 0)
@@ -138,6 +141,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
     public void Dispose()
     {
         haze.Dispose();
+        paint.Dispose();
         shapeInput.Dispose();
         lightInput.Dispose();
         nodeInput.Dispose();
@@ -202,6 +206,11 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
             }
             if (node.Id != camera.Owner && node.Trait(TraitKeys.Container) is { } container)
                 Frame(node.Id, pose, container.Vector("size") * 0.5);
+            if (node.Trait(TraitKeys.FieldSlice) is { } section)
+            {
+                Frame(node.Id, pose, new(section.Real("width") / 2, section.Real("height") / 2, 0));
+                continue;
+            }
             if (node.Id != camera.Owner && surfaces?.GetValueOrDefault(node.Id) is { Balls.Length: > 0 } cloud)
             {
                 foreach (var balls in BallBvh.Of(cloud))

@@ -48,6 +48,7 @@ public sealed class SceneWorld : IWorld
     private readonly RigidSolver? solids;
     private readonly HeatField? heat;
     private readonly MagnetField? magnets;
+    private readonly FieldSections sections;
     /// <summary>温度を計算する剛体の番号と、計算できない物体の名前。</summary>
     private readonly int[] heated = [];
     private readonly string[] cold = [];
@@ -82,11 +83,11 @@ public sealed class SceneWorld : IWorld
         {
             Deformation = Math.Max(RigidLimit.OfWeight(i.Body, i.Shape, gravity.Length), i.Model == "auto" ? RigidLimit.OfImpact(i.Body, RigidLimit.FastestImpact(all, k, gravity)) : 0),
         })];
-        elastic = [.. items.Where(i => i.Group is null && (i.Model == "elastic" || fluid is null && i.Model == "auto" && i.Body.Pivot is null && i.Node.Trait(TraitKeys.Electromagnetism) is null && i.Deformation >= RigidLimit.Bound))];
+        elastic = [.. items.Where(i => i.Group is null && (i.Model == "elastic" || fluid is null && i.Model == "auto" && i.Body.Pivot is null && !SceneMagnets.Is(i.Node) && i.Deformation >= RigidLimit.Bound))];
         if (fluid is not null && elastic.Length > 0)
             throw Fail(elastic[0], "を計算できません。流体のあるシーンでは、弾性体はまだ動かせません。「変形」を「剛体」か「自動」にしてください", "cannot be computed; elastic bodies cannot be combined with a fluid yet. Set its deformation to Rigid or Automatic");
         rigid = [.. items.Except(elastic)];
-        foreach (var node in scene.Nodes.Values.OfType<SceneObject>().Where(n => n.Trait(TraitKeys.Electromagnetism) is not null))
+        foreach (var node in scene.Nodes.Values.OfType<SceneObject>().Where(SceneMagnets.Is))
             {
             if (rigid.FirstOrDefault(i => i.Node.Id == node.Id) is not { } item)
                 throw new WorldException(new(node.Id, null, new($"「{node.Name}」の「変形」を「剛体」か「動かない」にし、「力学」の特性を付けてください。磁石とコイルは、変形しない物体だけを計算できます", $"\"{node.Name}\" needs the Dynamics trait with a rigid or fixed body; magnets and coils cannot deform")));
@@ -160,7 +161,8 @@ public sealed class SceneWorld : IWorld
                 return new HeatedBody(k, BodyShape.Of(node, Pose.Identity, meshes)!, scene.WorldPose(node.Id), new(rigid[k].Body.Material.Density, trait.Real("conductivity"), trait.Real("capacity"), trait.Real("emissivity")) { Latent = trait.Real("latent"), Melting = trait.Real("melting") },
                     trait.Real("temperature"), new(trait.Real("surroundings"), trait.Real("transfer")));
             })], solids!, detail.HeatCells, water);
-        var magnetic = rigid.Index().Where(r => r.Item.Node.Trait(TraitKeys.Electromagnetism) is not null).ToArray();
+        sections = new(scene);
+        var magnetic = rigid.Index().Where(r => SceneMagnets.Is(r.Item.Node)).ToArray();
         if (magnetic.Length > 0)
             magnets = new([.. magnetic.Select(r => SceneMagnets.Body(r.Index, r.Item.Node, scene.WorldPose(r.Item.Node.Id)))], solids!);
         elasticPoses = [.. elastic.Select(i => scene.WorldPose(i.Node.Id))];
@@ -241,7 +243,7 @@ public sealed class SceneWorld : IWorld
         }
         var view = new WorldView(poses.ToImmutable(), bodies.ToImmutable(), Report([.. states.Select(x => x.Totals), .. parts, .. water is null ? Array.Empty<ConservedTotals>() : new[] { liquid }]) with { Temperature = Warmth()?.Mean, HighestTemperature = Warmth()?.Highest })
         {
-            Surfaces = surfaces,
+            Surfaces = surfaces.AddRange(sections.Look((at, electric) => electric ? null : magnets?.Field(at) ?? new Vector3D[at.Length])),
             Heat = Map(),
             Approximations = [.. Approximations(bodies.Values.Select(b => b.Velocity.Length).DefaultIfEmpty(0).Max())],
         };
@@ -335,6 +337,8 @@ public sealed class SceneWorld : IWorld
             yield return new(new("触れ合う物の間の熱", "Heat between touching bodies"), new("すき間なく触れるとみなす。点や線で触れる所は、格子1つほどの広さで触れるとみなす", "Perfect contact; point and line contacts are as wide as about one cell"),
                 new("実際の面はざらついていて、これより伝わりにくい", "Real surfaces are rough and conduct less"));
         }
+        if (sections.AnyElectric)
+            yield return SceneMagnets.NoElectric;
         if (magnets is not null)
         {
             yield return new(new($"磁石（{magnets.Magnets}個）とコイル（{magnets.Coils}個）", $"Magnets ({magnets.Magnets}) and coils ({magnets.Coils})"), new("準静的極限（光がすぐに届く）。電波は出さず、磁化は変わらない", "Quasi-static limit (light arrives at once); no radio waves, magnetization is fixed"),
