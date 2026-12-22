@@ -131,7 +131,7 @@
   <data name="Unavailable" xml:space="preserve"><value>使用不可</value></data>
   <data name="Untitled" xml:space="preserve"><value>無題</value></data>
   <data name="Closed" xml:space="preserve"><value>UniPhys を終了しました。このタブを閉じてください。</value></data>
-  <data name="GizmoMove" xml:space="preserve"><value>移動 (W)</value></data>
-  <data name="GizmoRotate" xml:space="preserve"><value>回転 (E)</value></data>
-  <data name="GizmoScale" xml:space="preserve"><value>拡縮 (R)</value></data>
+  <data name="GizmoMove" xml:space="preserve"><value>移動 (1)</value></data>
+  <data name="GizmoRotate" xml:space="preserve"><value>回転 (2)</value></data>
+  <data name="GizmoScale" xml:space="preserve"><value>拡縮 (3)</value></data>
 </root>

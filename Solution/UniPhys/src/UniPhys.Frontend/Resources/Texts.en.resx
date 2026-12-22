@@ -131,7 +131,7 @@
   <data name="Unavailable" xml:space="preserve"><value>Unavailable</value></data>
   <data name="Untitled" xml:space="preserve"><value>Untitled</value></data>
   <data name="Closed" xml:space="preserve"><value>UniPhys has exited. You can close this tab.</value></data>
-  <data name="GizmoMove" xml:space="preserve"><value>Move (W)</value></data>
-  <data name="GizmoRotate" xml:space="preserve"><value>Rotate (E)</value></data>
-  <data name="GizmoScale" xml:space="preserve"><value>Scale (R)</value></data>
+  <data name="GizmoMove" xml:space="preserve"><value>Move (1)</value></data>
+  <data name="GizmoRotate" xml:space="preserve"><value>Rotate (2)</value></data>
+  <data name="GizmoScale" xml:space="preserve"><value>Scale (3)</value></data>
 </root>
