@@ -128,6 +128,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>, T, ArrayView<WaterCell<T>>, ArrayView<T>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<WaterState<T>>> correct;
     private readonly Action<Index1D, int, WaterRules<T>, ArrayView<Vec3<T>>, ArrayView<T>> fastest;
     private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>, ArrayView<WaterCell<T>>, ArrayView<T>, ArrayView<WaterPush<T>>> press;
+    private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>, T, ArrayView<WaterCell<T>>, ArrayView<WaterPush<T>>> buoy;
     private readonly Action<Index1D, int, WaterSolids<T>, ArrayView<WaterPush<T>>, ArrayView<WaterPush<T>>> reply;
     private readonly Action<Index1D, WaterSolids<T>, ArrayView<WaterPush<T>>> kick;
     private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>> carve;
@@ -216,6 +217,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         gather = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, int, ArrayView<WaterCell<T>>, ArrayView<T>, ArrayView<T>>(GatherBlock);
         shift = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, T, ArrayView<WaterCell<T>>, ArrayView<T>>(ShiftBlock);
         press = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterRules<T>, WaterSolids<T>, ArrayView<WaterCell<T>>, ArrayView<T>, ArrayView<WaterPush<T>>>(PressBlock);
+        buoy = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterRules<T>, WaterSolids<T>, T, ArrayView<WaterCell<T>>, ArrayView<WaterPush<T>>>(BuoyBlock);
         reply = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterSolids<T>, ArrayView<WaterPush<T>>, ArrayView<WaterPush<T>>>(ReplyKernel);
         kick = accelerator.LoadAutoGroupedStreamKernel<Index1D, WaterSolids<T>, ArrayView<WaterPush<T>>>(KickKernel);
         carve = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterRules<T>, WaterSolids<T>>(CarveBlock);
@@ -326,8 +328,17 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     {
         if (bodies.Count > 0)
         {
-            foreach (var body in bodies.Where(b => b.Mass > 0))
-                body.Velocity += (gravity + body.Force * (1 / body.Mass)) * (force * units.Time);
+            buoy(blocks, blockSize, rules, solids, TReal.From(force), cells.View, pushes.View);
+            var heads = new Twist[bodies.Count];
+            Receive(heads);
+            for (var i = 0; i < bodies.Count; i++)
+            {
+                if (bodies[i].Mass <= 0)
+                    continue;
+                var gain = Soften(i, heads[i]);
+                bodies[i].Velocity += (gravity + bodies[i].Force * (1 / bodies[i].Mass)) * (force * units.Time) + gain.Linear * units.Speed;
+                bodies[i].Angular += gain.Angular * (1 / units.Time);
+            }
             Upload();
         }
         // 圧力の初めの見積もりには、前のステップの値を、刻みの違いに合わせて使う。
@@ -1101,6 +1112,28 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             var side = Side(solids, rules, x, y, z);
             if (Vec3<T>.Dot(side, side) > T.Zero)
                 Add(pushes, block * solids.Count + body, side * p[i], Arm(solids, rules, body, x, y, z));
+        }
+    }
+
+    /// <summary>格子の中心と固体の表面の、深さの違いによる水圧の差が、固体を押す力積。これが無いと、浮く物の深さが格子の半分までずれる。</summary>
+    private static void BuoyBlock(Index1D block, int size, WaterRules<T> rules, WaterSolids<T> solids, T dt, ArrayView<WaterCell<T>> cells, ArrayView<WaterPush<T>> pushes)
+    {
+        for (var b = 0; b < solids.Count; b++)
+            pushes[block * solids.Count + b] = new();
+        var end = IntrinsicMath.Min((block + 1) * size, cells.IntLength);
+        for (var i = block * size; i < end; i++)
+        {
+            if (!IsWet(cells[i]))
+                continue;
+            int x = i % rules.X, y = i / rules.X % rules.Y, z = i / (rules.X * rules.Y), body = solids.Gaps[i].Body;
+            var side = Side(solids, rules, x, y, z);
+            if (Vec3<T>.Dot(side, side) <= TReal.From(1e-6))
+                continue;
+            // 格子の中心から測った深さを固体の表面で積分した値は、発散定理により、体積と両側の面の面積だけで決まる。
+            var push = new Vec3<T>();
+            for (var axis = 0; axis < 3; axis++)
+                push += Unit(axis) * (Component(rules.Acceleration, axis) * dt * (cells[i].Room - (Area(solids, rules, x, y, z, axis, 0) + Area(solids, rules, x, y, z, axis, 1)) * TReal.From(0.5)));
+            Add(pushes, block * solids.Count + body, push, Arm(solids, rules, body, x, y, z));
         }
     }
 
