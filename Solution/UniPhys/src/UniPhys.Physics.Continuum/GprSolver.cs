@@ -110,38 +110,32 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
 
     /// <param name="courant">最も速い弾性波が1ステップに進む距離。格子の幅を1とする。3方向の流束を同時に足すため、1/3 より小さくする。</param>
     public GprSolver(Accelerator accelerator, ContinuumGrid domain, IReadOnlyList<ContinuumBody> bodies, double courant = 0.25)
+        : this(accelerator, domain, [.. bodies.Select(b => b.Material)], ContinuumUnits.For(domain, bodies),
+            [.. bodies.SelectMany(b => Fill(b, domain, ContinuumUnits.For(domain, bodies)))], courant)
     {
+    }
+
+    /// <summary>途中の状態から始める。単位を他のソルバとそろえれば、状態を格子の単位でそのまま移せる。</summary>
+    /// <param name="initial">物体ごと、格子ごとの状態。</param>
+    public GprSolver(Accelerator accelerator, ContinuumGrid domain, IReadOnlyList<ElasticMaterial> kinds, ContinuumUnits units, GprState<T>[] initial, double courant)
+    {
+        if (initial.Length != domain.X * domain.Y * domain.Z * kinds.Count)
+            throw new ArgumentException("状態の数が、格子と物体の数に合わない");
         this.accelerator = accelerator;
         grid = new() { X = domain.X, Y = domain.Y, Z = domain.Z, EdgeX = domain.EdgeX, EdgeY = domain.EdgeY, EdgeZ = domain.EdgeZ };
-        units = ContinuumUnits.For(domain, bodies);
-        bodyCount = bodies.Count;
+        this.units = units;
+        bodyCount = kinds.Count;
         TimeStep = courant * units.Time;
         step = TReal.From(courant);
-        materials = accelerator.Allocate1D(bodies.Select(b => new GprMaterial<T>
+        materials = accelerator.Allocate1D(kinds.Select(k => new GprMaterial<T>
         {
-            Density = TReal.From(b.Material.Density / units.Density),
-            Bulk = TReal.From((b.Material.Lambda + b.Material.Shear * 2 / 3) / units.Stress),
-            ShearSpeed2 = TReal.From(Math.Pow(b.Material.ShearSpeed / units.Speed, 2)),
-            LongitudinalSpeed = TReal.From(b.Material.LongitudinalSpeed / units.Speed),
-            ShearSpeed = TReal.From(b.Material.ShearSpeed / units.Speed),
+            Density = TReal.From(k.Density / units.Density),
+            Bulk = TReal.From((k.Lambda + k.Shear * 2 / 3) / units.Stress),
+            ShearSpeed2 = TReal.From(Math.Pow(k.ShearSpeed / units.Speed, 2)),
+            LongitudinalSpeed = TReal.From(k.LongitudinalSpeed / units.Speed),
+            ShearSpeed = TReal.From(k.ShearSpeed / units.Speed),
         }).ToArray());
 
-        var initial = new GprState<T>[grid.Cells * bodyCount];
-        for (var b = 0; b < bodyCount; b++)
-        for (var i = 0; i < grid.Cells; i++)
-        {
-            var corner = new Vector3D(i % grid.X, i / grid.X % grid.Y, i / (grid.X * grid.Y));
-            var (center, fill) = bodies[b].Share(corner * units.Length, units.Length);
-            if (fill == 0)
-                continue;
-            var mass = fill * bodies[b].Material.Density / units.Density;
-            var v = bodies[b].Velocity(center) * (1 / units.Speed);
-            initial[b * grid.Cells + i] = new()
-            {
-                Mass = TReal.From(mass), Momentum = new(TReal.From(v.X * mass), TReal.From(v.Y * mass), TReal.From(v.Z * mass)),
-                Energy = TReal.From(Vector3D.Dot(v, v) / 2 * mass),
-            };
-        }
         state = accelerator.Allocate1D(initial);
         next = accelerator.Allocate1D<GprState<T>>(initial.Length);
         stage = accelerator.Allocate1D<GprState<T>>(initial.Length);
@@ -161,6 +155,30 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         share = accelerator.LoadAutoGroupedStreamKernel<Index1D, GprGrid, ArrayView<GprCell<T>>, ArrayView<GprLoad<T>>, ArrayView<GprLoad<T>>>(ShareKernel);
         apply = accelerator.LoadAutoGroupedStreamKernel<Index1D, GprGrid, T, ArrayView<GprCell<T>>, ArrayView<GprLoad<T>>, ArrayView<GprLoad<T>>, ArrayView<GprState<T>>, ArrayView<GprState<T>>>(ApplyKernel);
     }
+
+    /// <summary>領域の中で物体が占める格子の、初めの状態。</summary>
+    public static GprState<T>[] Fill(ContinuumBody body, ContinuumGrid domain, ContinuumUnits units)
+    {
+        var result = new GprState<T>[domain.X * domain.Y * domain.Z];
+        for (var i = 0; i < result.Length; i++)
+        {
+            var corner = new Vector3D(i % domain.X, i / domain.X % domain.Y, i / (domain.X * domain.Y));
+            var (center, fill) = body.Share(corner * units.Length, units.Length);
+            if (fill == 0)
+                continue;
+            var mass = fill * body.Material.Density / units.Density;
+            var v = body.Velocity(center) * (1 / units.Speed);
+            result[i] = new()
+            {
+                Mass = TReal.From(mass), Momentum = new(TReal.From(v.X * mass), TReal.From(v.Y * mass), TReal.From(v.Z * mass)),
+                Energy = TReal.From(Vector3D.Dot(v, v) / 2 * mass),
+            };
+        }
+        return result;
+    }
+
+    /// <summary>今の状態の写し。並びは物体ごと、格子ごと。</summary>
+    public GprState<T>[] Read() => state.GetAsArray1D();
 
     public double TimeStep { get; }
     public double Time => Steps * TimeStep;
