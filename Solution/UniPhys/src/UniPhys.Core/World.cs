@@ -16,6 +16,9 @@ public sealed record WorldReport(double KineticEnergy, double ElasticEnergy, dou
 /// <summary>ある時刻の、動いた物体の姿勢（ワールド座標）と状態の写し。</summary>
 public sealed record WorldView(ImmutableDictionary<Guid, Pose> Poses, ImmutableDictionary<Guid, BodyReport> Bodies, WorldReport Total)
 {
+    /// <summary>変形しうる物体の、今の表面。元の形のままの物体は入れない。</summary>
+    public ImmutableDictionary<Guid, Surface> Surfaces { get; init; } = ImmutableDictionary<Guid, Surface>.Empty;
+
     /// <summary>時刻0のシーンの物体を、今の位置に置いたもの。</summary>
     public Scene Place(Scene scene)
     {

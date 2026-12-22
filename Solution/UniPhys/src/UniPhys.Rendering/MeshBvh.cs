@@ -8,6 +8,7 @@ public sealed class MeshBvh
     private const int LeafSize = 4;
     private readonly List<BvhNode> nodes = [];
     private readonly List<TriangleData> triangles = [];
+    private readonly List<int> sources = [];
     private readonly Mesh mesh;
 
     public MeshBvh(Mesh mesh)
@@ -22,6 +23,8 @@ public sealed class MeshBvh
     public double Radius { get; }
     public IReadOnlyList<BvhNode> Nodes => nodes;
     public IReadOnlyList<TriangleData> Triangles => triangles;
+    /// <summary>Triangles の順に並べた、元のメッシュでの三角形の番号。</summary>
+    public IReadOnlyList<int> Sources => sources;
 
     private void Build(Span<int> items, Vector3D[] centers)
     {
@@ -45,6 +48,7 @@ public sealed class MeshBvh
             node.TriangleCount = items.Length;
             foreach (var i in items)
             {
+                sources.Add(i);
                 var t = mesh.Triangles[i];
                 var a = mesh.Vertices[t.A] * (1 / Radius);
                 triangles.Add(new() { A = Float3.From(a), E1 = Float3.From(mesh.Vertices[t.B] * (1 / Radius) - a), E2 = Float3.From(mesh.Vertices[t.C] * (1 / Radius) - a) });
