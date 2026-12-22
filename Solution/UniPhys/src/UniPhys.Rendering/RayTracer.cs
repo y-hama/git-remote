@@ -14,8 +14,8 @@ public sealed record Image(int Width, int Height, byte[] Rgba);
 /// <param name="meshes">メッシュファイルのパスから BVH を得る。読めなければ null。</param>
 public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> meshes) : IDisposable
 {
-    private readonly Action<Index1D, int, CameraData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<uint>, ArrayView<float>, ArrayView<Float3>> trace =
-        accelerator.LoadAutoGroupedStreamKernel<Index1D, int, CameraData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<uint>, ArrayView<float>, ArrayView<Float3>>(TraceBlock);
+    private readonly Action<Index1D, int, CameraData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<uint>, ArrayView<float>, ArrayView<Float3>> trace =
+        accelerator.LoadAutoGroupedStreamKernel<Index1D, int, CameraData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<uint>, ArrayView<float>, ArrayView<Float3>>(TraceBlock);
     private readonly Action<Index1D, int, CameraData, GuideData, ArrayView<float>, ArrayView<Float3>, ArrayView<uint>> guide =
         accelerator.LoadAutoGroupedStreamKernel<Index1D, int, CameraData, GuideData, ArrayView<float>, ArrayView<Float3>, ArrayView<uint>>(GuideBlock);
     private readonly Action<Index1D, int, CameraData, GizmoData, ArrayView<uint>> handle =
@@ -46,6 +46,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
     private readonly Input<LightData> lightInput = new(accelerator);
     private readonly Input<BvhNode> nodeInput = new(accelerator);
     private readonly Input<TriangleData> triangleInput = new(accelerator);
+    private readonly Input<float> warmthInput = new(accelerator);
     private readonly Dictionary<Guid, SurfaceBvh> deformed = [];
     private readonly MemoryBuffer1D<int, Stride1D.Dense> picked = accelerator.Allocate1D<int>(1);
     private MemoryBuffer1D<uint, Stride1D.Dense>? color;
@@ -61,14 +62,14 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
     /// <summary>物体を描き、シーンの表示設定に従う補助線と、ハンドルを重ねる。</summary>
     /// <param name="surfaces">変形した物体の、今の表面。元の形の代わりに描く。</param>
     /// <param name="reuse">使い終えた画像の領域。大きさが同じなら書き込み先に使う。</param>
-    public Image Render(Scene scene, Camera camera, int width, int height, Gizmo? gizmo = null, byte[]? reuse = null, IReadOnlyDictionary<Guid, Surface>? surfaces = null) =>
-        Draw(scene, new(camera, width, height), camera, height, gizmo, reuse, surfaces)!;
+    public Image Render(Scene scene, Camera camera, int width, int height, Gizmo? gizmo = null, byte[]? reuse = null, IReadOnlyDictionary<Guid, Surface>? surfaces = null, HeatMap? heat = null) =>
+        Draw(scene, new(camera, width, height), camera, height, gizmo, reuse, surfaces, heat)!;
 
     /// <summary>直前の Render と同じ画面に、画素の中の別の場所を通る光線を1本ずつ加え、平均した画像にする。輪郭や影のぎざぎざが減る。</summary>
     /// <param name="sample">何本目の光線か。Render が 0 で、1 から順に呼ぶ。</param>
     /// <param name="read">画像を読み出すか。読み出さない時は null を返す。</param>
-    public Image? Refine(int sample, bool read, Scene scene, Camera camera, int width, int height, Gizmo? gizmo = null, byte[]? reuse = null, IReadOnlyDictionary<Guid, Surface>? surfaces = null) =>
-        Draw(scene, new(camera, width, height, shift: (Halton(sample, 2) - 0.5, Halton(sample, 3) - 0.5)), camera, height, gizmo, reuse, surfaces, sample, read);
+    public Image? Refine(int sample, bool read, Scene scene, Camera camera, int width, int height, Gizmo? gizmo = null, byte[]? reuse = null, IReadOnlyDictionary<Guid, Surface>? surfaces = null, HeatMap? heat = null) =>
+        Draw(scene, new(camera, width, height, shift: (Halton(sample, 2) - 0.5, Halton(sample, 3) - 0.5)), camera, height, gizmo, reuse, surfaces, heat, sample, read);
 
     /// <summary>0〜1 をむらなく埋める数列。</summary>
     private static double Halton(int index, int radix)
@@ -81,20 +82,20 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
 
     /// <summary>width×height の画像のうち、top 行から rows 行だけを描く。全体を一度に描いた時と同じ画素になる。</summary>
     /// <param name="lineWidth">補助線の太さ [画素]。</param>
-    internal Image RenderBand(Scene scene, Camera camera, int width, int height, int top, int rows, int lineWidth, byte[]? reuse, IReadOnlyDictionary<Guid, Surface>? surfaces) =>
-        Draw(scene, new(camera, width, height, top, lineWidth), camera, rows, null, reuse, surfaces)!;
+    internal Image RenderBand(Scene scene, Camera camera, int width, int height, int top, int rows, int lineWidth, byte[]? reuse, IReadOnlyDictionary<Guid, Surface>? surfaces, HeatMap? heat = null) =>
+        Draw(scene, new(camera, width, height, top, lineWidth), camera, rows, null, reuse, surfaces, heat)!;
 
-    private Image? Draw(Scene scene, CameraData view, Camera camera, int height, Gizmo? gizmo, byte[]? reuse, IReadOnlyDictionary<Guid, Surface>? surfaces, int sample = 0, bool read = true)
+    private Image? Draw(Scene scene, CameraData view, Camera camera, int height, Gizmo? gizmo, byte[]? reuse, IReadOnlyDictionary<Guid, Surface>? surfaces, HeatMap? heat, int sample = 0, bool read = true)
     {
         var width = view.Width;
         var start = Stopwatch.GetTimestamp();
         var pixels = width * height;
         Resize(pixels);
         var blocks = (pixels + blockSize - 1) / blockSize;
-        var (shapes, _, lights, nodes, triangles) = Prepare(scene, camera, surfaces);
+        var (shapes, _, lights, nodes, triangles, warmth) = Prepare(scene, camera, surfaces, scene.View.ShowHeat ? heat : null);
         if (sample == 1)
             add(blocks, blockSize, 1, color!.View, (sum ??= accelerator.Allocate1D<Float3>(pixels)).View);
-        trace(blocks, blockSize, view, shapeInput.Upload(shapes), lightInput.Upload(lights), nodeInput.Upload(nodes), triangleInput.Upload(triangles), color!.View, depth!.View, normal!.View);
+        trace(blocks, blockSize, view, shapeInput.Upload(shapes), lightInput.Upload(lights), nodeInput.Upload(nodes), triangleInput.Upload(triangles), warmthInput.Upload(warmth), color!.View, depth!.View, normal!.View);
         // 重ね合わせまでデバイスで行い、読み出しと圧縮を1枚で済ませる。
         if (scene.View.ShowGrid || scene.View.ShowAxes)
             guide(blocks, blockSize, view, GuideData.Create(scene.View, camera), depth.View, normal.View, color.View);
@@ -124,7 +125,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
     {
         if (x < 0 || y < 0 || x >= width || y >= height)
             return null;
-        var (shapes, objects, _, nodes, triangles) = Prepare(scene, camera, surfaces);
+        var (shapes, objects, _, nodes, triangles, _) = Prepare(scene, camera, surfaces, null);
         pick(1, new(camera, width, height), y * width + x, shapeInput.Upload(shapes), nodeInput.Upload(nodes), triangleInput.Upload(triangles), picked.View);
         accelerator.Synchronize();
         var i = picked.GetAsArray1D()[0];
@@ -137,6 +138,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
         lightInput.Dispose();
         nodeInput.Dispose();
         triangleInput.Dispose();
+        warmthInput.Dispose();
         picked.Dispose();
         ReleaseTargets();
     }
@@ -162,7 +164,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
         staging = accelerator.AllocatePageLocked1D<uint>(pixels);
     }
 
-    private (List<ShapeData>, List<Guid>, List<LightData>, List<BvhNode>, List<TriangleData>) Prepare(Scene scene, Camera camera, IReadOnlyDictionary<Guid, Surface>? surfaces)
+    private (List<ShapeData>, List<Guid>, List<LightData>, List<BvhNode>, List<TriangleData>, List<float>) Prepare(Scene scene, Camera camera, IReadOnlyDictionary<Guid, Surface>? surfaces, HeatMap? heat)
     {
         // 無くなった表面の BVH は捨てる。
         foreach (var id in deformed.Keys.Where(id => surfaces?.ContainsKey(id) != true).ToList())
@@ -172,6 +174,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
         var lights = new List<LightData>();
         var nodes = new List<BvhNode>();
         var triangles = new List<TriangleData>();
+        var warmth = new List<float>();
         var offsets = new Dictionary<MeshBvh, int>();
         var sources = new Dictionary<Guid, int>();
         foreach (var node in scene.InTreeOrder().OfType<SceneObject>())
@@ -214,6 +217,18 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
                 var left = looks.Vector("transmission");
                 double Loss(double share) => -Math.Log(Math.Clamp(share, 1e-30, 1)) * camera.Focus;
                 (data.Index, data.Absorption) = ((float)looks.Real("index"), Float3.From(new(Loss(left.X), Loss(left.Y), Loss(left.Z))));
+            }
+            if (heat?.Bodies.GetValueOrDefault(node.Id) is { } map)
+            {
+                // 色の付いた面が見えるように、透明な物も不透明に描く。
+                data.Index = 0f;
+                (data.HeatX, data.HeatY, data.HeatZ, data.HeatFirst) = (map.X, map.Y, map.Z, warmth.Count);
+                var from = pose.Inverse().Transform(camera.Position) - map.Corner;
+                data.HeatOrigin = Float3.From(new(from.X / map.Cell.X - 0.5, from.Y / map.Cell.Y - 0.5, from.Z / map.Cell.Z - 0.5));
+                Float3 Line(Vector3D axis, double cell) => Float3.From(pose.Rotation.Rotate(axis) * (camera.Focus / cell));
+                (data.H0, data.H1, data.H2) = (Line(Vector3D.UnitX, map.Cell.X), Line(Vector3D.UnitY, map.Cell.Y), Line(Vector3D.UnitZ, map.Cell.Z));
+                var span = heat.High - heat.Low;
+                warmth.AddRange(map.Kelvin.Select(t => span > 0 ? (float)((t - heat.Low) / span) : 0.5f));
             }
             Vector3D half;
             var scale = node.Scale;
@@ -260,7 +275,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
         }
         if (scene.View.AmbientLight)
             lights.Add(new() { Kind = LightKind.Ambient });
-        return (shapes, objects, lights, nodes, triangles);
+        return (shapes, objects, lights, nodes, triangles, warmth);
 
         // 単位形状を、半分の大きさ half で pose に置く。
         void Place(ShapeData data, Guid id, Pose pose, Vector3D half)
@@ -377,7 +392,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
     /// <param name="inside">始点を囲む透明な物体の番号。無ければ −1。</param>
     /// <param name="length">カメラから始点までの道のり。画素の幅を求めるのに使う。</param>
     /// <remarks>面に当たるたびに、反射と屈折のうち割合の大きい方だけを追う。両方を追うと、光線の数が面の数だけ倍になる。</remarks>
-    private static Float3 Follow(Float3 start, Float3 d, int inside, float length, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles)
+    private static Float3 Follow(Float3 start, Float3 d, int inside, float length, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth)
     {
         var left = new Float3(1f, 1f, 1f);
         for (var k = 0; k < MostCrossings; k++)
@@ -393,7 +408,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
                 shade = n;
             var p = start + d * hit.T;
             if (shapes[id].Index == 0f)
-                return left.Times(Shade(id, p + n * (length * camera.PixelSize * 0.5f), shade, d, shapes, lights, nodes, triangles));
+                return left.Times(Shade(id, p, n * (length * camera.PixelSize * 0.5f), shade, d, shapes, lights, nodes, triangles, warmth));
             var leaves = id == inside;
             var (from, to) = (inside >= 0 ? shapes[inside].Index : 1f, leaves ? 1f : shapes[id].Index);
             if (Optics.Reflectance(-Float3.Dot(shade, d), from, to) > 0.5f)
@@ -434,15 +449,15 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
         result[index] = Nearest(new(0f, 0f, 0f), Ray(camera, pixel), 0f, camera, shapes, nodes, triangles).Id;
 
     private static void TraceBlock(Index1D block, int size, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights,
-        ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<uint> color, ArrayView<float> depth, ArrayView<Float3> normal)
+        ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth, ArrayView<uint> color, ArrayView<float> depth, ArrayView<Float3> normal)
     {
         var end = XMath.Min((block + 1) * size, color.IntLength);
         for (var i = block * size; i < end; i++)
-            Trace(i, camera, shapes, lights, nodes, triangles, color, depth, normal);
+            Trace(i, camera, shapes, lights, nodes, triangles, warmth, color, depth, normal);
     }
 
     private static void Trace(int index, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights,
-        ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<uint> color, ArrayView<float> depth, ArrayView<Float3> normal)
+        ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth, ArrayView<uint> color, ArrayView<float> depth, ArrayView<Float3> normal)
     {
         var d = Ray(camera, index);
         var (best, id) = Nearest(new(0f, 0f, 0f), d, 0f, camera, shapes, nodes, triangles);
@@ -458,22 +473,29 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
         var (p, off) = (d * best.T, n * (best.T * camera.PixelSize * 0.5f));
         Float3 seen;
         if (shapes[id].Index == 0f)
-            seen = Shade(id, p + off, shade, d, shapes, lights, nodes, triangles);
+            seen = Shade(id, p, off, shade, d, shapes, lights, nodes, triangles, warmth);
         else
         {
             // 最初に当たった透明な面では、反射した光と屈折した光の両方を追う。補間した法線が裏を向く縁では、元の面の法線を使う。
             var facing = Float3.Dot(shade, d) < 0f ? shade : n;
             var share = Optics.Reflectance(-Float3.Dot(facing, d), 1f, shapes[id].Index);
             var (back, on) = (Optics.Reflected(d, facing, n), Optics.Refracted(d, facing, 1f / shapes[id].Index));
-            seen = Follow(Leave(p, back, best.T, camera), back, -1, best.T, camera, shapes, lights, nodes, triangles) * share
-                + Follow(Leave(p, on, best.T, camera), on, id, best.T, camera, shapes, lights, nodes, triangles) * (1f - share);
+            seen = Follow(Leave(p, back, best.T, camera), back, -1, best.T, camera, shapes, lights, nodes, triangles, warmth) * share
+                + Follow(Leave(p, on, best.T, camera), on, id, best.T, camera, shapes, lights, nodes, triangles, warmth) * (1f - share);
         }
         color[index] = Pack(new(Srgb(seen.X), Srgb(seen.Y), Srgb(seen.Z)));
     }
 
-    /// <summary>不透明な物体 id の、start にある面から d の向きの光線の側へ返る光の量。</summary>
-    private static Float3 Shade(int id, Float3 start, Float3 shade, Float3 d, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles)
+    /// <summary>不透明な物体 id の、p にある面から d の向きの光線の側へ返る光の量。影は、同じ面に遮られないよう off だけ離れた所から調べる。</summary>
+    private static Float3 Shade(int id, Float3 p, Float3 off, Float3 shade, Float3 d, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth)
     {
+        if (shapes[id].HeatX > 0)
+        {
+            // 陰影を付けると、色から温度を読めなくなる。
+            var tint = HeatColors.Of(Warmth(shapes[id], p, warmth));
+            return new(Linear(tint.X), Linear(tint.Y), Linear(tint.Z));
+        }
+        var start = p + off;
         var light = new Float3(0f, 0f, 0f);
         for (var i = 0; i < lights.IntLength; i++)
         {
@@ -496,6 +518,33 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
         var c = shapes[id].Color;
         var e = shapes[id].Emission;
         return c.Times(light) + e;
+    }
+
+    /// <summary>p での温度を、周りの8つの格子から求める。色分けの範囲を 0〜1 とした値。</summary>
+    private static float Warmth(ShapeData shape, Float3 p, ArrayView<float> warmth)
+    {
+        // 表面は、格子の真ん中より外にある。そこまでは、端の2つの格子を通る直線を延ばす。
+        var (x, i) = Place(Float3.Dot(shape.H0, p) + shape.HeatOrigin.X, shape.HeatX);
+        var (y, j) = Place(Float3.Dot(shape.H1, p) + shape.HeatOrigin.Y, shape.HeatY);
+        var (z, k) = Place(Float3.Dot(shape.H2, p) + shape.HeatOrigin.Z, shape.HeatZ);
+        var sum = 0f;
+        for (var n = 0; n < 8; n++)
+        {
+            var (a, b, c) = (n & 1, n >> 1 & 1, n >> 2);
+            var weight = (a == 0 ? 1f - x : x) * (b == 0 ? 1f - y : y) * (c == 0 ? 1f - z : z);
+            if (weight != 0f)
+                sum += weight * warmth[shape.HeatFirst + ((k + c) * shape.HeatY + j + b) * shape.HeatX + i + a];
+        }
+        return sum;
+
+        static (float, int) Place(float at, int count)
+        {
+            if (count == 1)
+                return (0f, 0);
+            at = XMath.Clamp(at, -0.5f, count - 0.5f);
+            var first = XMath.Min((int)at, count - 2);
+            return (at - first, first);
+        }
     }
 
     private static void GuideBlock(Index1D block, int size, CameraData camera, GuideData guide, ArrayView<float> depth, ArrayView<Float3> normal, ArrayView<uint> color)
@@ -635,11 +684,9 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
     }
 
     /// <summary>画素の値が表す光の量。平均は、画素の値ではなく光の量で行う。</summary>
-    private static float Linear(uint value)
-    {
-        var v = value / 255f;
-        return v <= 0.04045f ? v / 12.92f : XMath.Pow((v + 0.055f) / 1.055f, 2.4f);
-    }
+    private static float Linear(uint value) => Linear(value / 255f);
+
+    private static float Linear(float v) => v <= 0.04045f ? v / 12.92f : XMath.Pow((v + 0.055f) / 1.055f, 2.4f);
 
     private static float Srgb(float v)
     {

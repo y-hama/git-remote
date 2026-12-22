@@ -40,6 +40,7 @@ public static class SceneSerializer
                 ["showGrid"] = scene.View.ShowGrid,
                 ["showAxes"] = scene.View.ShowAxes,
                 ["ambientLight"] = scene.View.AmbientLight,
+                ["showHeat"] = scene.View.ShowHeat,
                 ["freeCamera"] = new JsonObject
                 {
                     ["target"] = Write(free.Target), ["distance"] = free.Distance,
@@ -79,6 +80,7 @@ public static class SceneSerializer
                 ShowAxes = Get<bool>(view, "showAxes"),
                 // 後から加えた項目なので、無いファイルも読む。
                 AmbientLight = view["ambientLight"] is not null && Get<bool>(view, "ambientLight"),
+                ShowHeat = view["showHeat"] is not null && Get<bool>(view, "showHeat"),
             });
 
             // 後から加えた項目なので、無いファイルも読む。

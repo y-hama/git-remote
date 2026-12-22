@@ -26,6 +26,12 @@ public struct ShapeData
     public float Index;
     /// <summary>透明な物体の中で、光が長さ1を進む間に減る割合（指数の係数）。赤・緑・青の順。</summary>
     public Float3 Absorption;
+    /// <summary>温度の色で描く時の、温度の格子の数。描かない時は 0。</summary>
+    public int HeatX, HeatY, HeatZ;
+    /// <summary>温度の格子の、始めの番号。</summary>
+    public int HeatFirst;
+    /// <summary>カメラ中心の座標から、温度の格子の番号で表した座標への変換。整数の所が格子の真ん中。</summary>
+    public Float3 H0, H1, H2, HeatOrigin;
 
     /// <summary>物体の中を length だけ進んだ後に残る光の割合。</summary>
     public readonly Float3 Remaining(float length) => new(XMath.Exp(-Absorption.X * length), XMath.Exp(-Absorption.Y * length), XMath.Exp(-Absorption.Z * length));

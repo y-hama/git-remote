@@ -438,4 +438,40 @@ public sealed class SceneWorldTests : IDisposable
         else
             Assert.Equal(100, high - low, 0.001);
     }
+
+    /// <summary>画面に渡す温度の分布は、触れ合う面の温度と、そこからの広がり方の、解析解と合う。</summary>
+    [Fact]
+    public void Heat_map_follows_the_spread_from_the_contact()
+    {
+        var (left, right) = (Add("box", new(-0.05, 0, 0), "fixed", size: 0.05), Add("box", new(0.05, 0, 0), "fixed", size: 0.05));
+        Material(left, 1000, 1e9);
+        Material(right, 1000, 1e9);
+        Warm(left, 400);
+        Warm(right, 300);
+        using var world = World();
+        // 熱が 2.4 cm ほど広がった所。箱の奥 10 cm までは届いていない。熱は 1/60 秒ごとに進む。
+        const double diffusivity = 400 / (1000.0 * 400), time = 9 / 60.0;
+        var steps = (int)Math.Round(time / world.TimeStep);
+        Assert.Equal(time, steps * world.TimeStep, 1e-9);
+        for (var n = 0; n < steps; n++)
+            world.Step();
+        var heat = world.Look().Heat!;
+        Assert.Equal((300, 400), (heat.Low, heat.High));
+        var spread = Math.Sqrt(4 * diffusivity * time);
+        foreach (var (id, center) in new[] { (left, -0.05), (right, 0.05) })
+        {
+            var map = heat.Bodies[id];
+            for (var i = 0; i < map.Kelvin.Length; i++)
+            {
+                var x = center + map.Corner.X + (i % map.X + 0.5) * map.Cell.X;
+                Assert.InRange(map.Kelvin[i] - (350 - 50 * Erf(x / spread)), -1, 1);
+            }
+        }
+
+        static double Erf(double x)
+        {
+            const int n = 2000;
+            return 2 / Math.Sqrt(Math.PI) * Enumerable.Range(0, n).Sum(i => Math.Exp(-Math.Pow((i + 0.5) / n * x, 2))) * x / n;
+        }
+    }
 }

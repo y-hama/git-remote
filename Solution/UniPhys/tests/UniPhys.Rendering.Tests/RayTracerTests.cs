@@ -562,4 +562,69 @@ public class RayTracerTests(RayTracerFixture fixture) : IClassFixture<RayTracerF
         // 次に描き直した画像には、足した光線が残らない。
         Assert.Equal(first.Rgba, fixture.Tracer.Render(scene, camera, width, height).Rgba);
     }
+
+    /// <summary>温度の色で描いた画素は、光の当たり方によらず、その画素に写る点の温度を表す色になる。</summary>
+    [Theory]
+    [InlineData("box")]
+    [InlineData("sphere")]
+    public void Heat_colors_match_the_temperature_at_the_point(string kind)
+    {
+        var turn = QuaternionD.FromAxisAngle(new Vector3D(1, 2, 3).Normalized(), 0.7);
+        var pose = new Pose(new(0.1, -0.2, 0.3), turn);
+        var scene = With(kind, more: e =>
+        {
+            e.Add(new SceneEdit.SetPose(Target, pose));
+            e.Add(new SceneEdit.SetProperty(Target, TraitKeys.Shape, "radius", new PropertyValue.Real(0.5)));
+            e.Add(new SceneEdit.SetProperty(Target, TraitKeys.Shape, "size", new PropertyValue.Vector(Vector3D.One)));
+        });
+        scene = scene with { View = scene.View with { ShowGrid = false, ShowAxes = false, ShowHeat = true } };
+        // 格子の向きの取り違えも分かるように、X、Y、Z で格子の数と傾きを変える。
+        var (x, y, z) = (4, 5, 6);
+        var cell = new Vector3D(1.0 / x, 1.0 / y, 1.0 / z);
+        double Temperature(Vector3D p) => 400 + 60 * p.X + 90 * p.Y - 40 * p.Z;
+        var kelvin = Enumerable.Range(0, x * y * z).Select(i => (float)Temperature(new((i % x + 0.5) * cell.X - 0.5, (i / x % y + 0.5) * cell.Y - 0.5, (i / (x * y) + 0.5) * cell.Z - 0.5))).ToArray();
+        var heat = new HeatMap(300, 500, ImmutableDictionary<Guid, TemperatureGrid>.Empty.Add(Target, new(x, y, z, new(-0.5, -0.5, -0.5), cell, kelvin)));
+        var camera = Camera.Of(scene) with { Position = new(2, -1.5, 1.2) };
+        var gaze = (pose.Position - camera.Position).Normalized();
+        var right = Vector3D.Cross(gaze, Vector3D.UnitZ).Normalized();
+        camera = camera with { Forward = gaze, Right = right, Up = Vector3D.Cross(right, gaze) };
+        const int size = 128;
+        var image = fixture.Tracer.Render(scene, camera, size, size, heat: heat);
+        var plain = fixture.Tracer.Render(scene, camera, size, size);
+        var seen = 0;
+        for (var i = 0; i < size * size; i++)
+        {
+            if (Hit(i % size, i / size) is not { } p)
+                continue;
+            seen++;
+            var color = HeatColors.Of((float)((Temperature(p) - 300) / 200));
+            foreach (var (c, k) in new[] { (color.X, 0), (color.Y, 1), (color.Z, 2) })
+                Assert.InRange(image.Rgba[4 * i + k] - 255 * c, -0.6f, 0.6f);
+        }
+        Assert.InRange(seen, size * size / 20, size * size);
+        Assert.NotEqual(plain.Rgba, image.Rgba);
+
+        // 画素の中心を通る光線が最初に当たる点。物体に固定した座標で表す。
+        Vector3D? Hit(int px, int py)
+        {
+            var tan = Math.Tan(camera.Fov / 2);
+            var ray = camera.Forward + camera.Right * (tan * (2 * (px + 0.5) / size - 1)) + camera.Up * (tan * (1 - 2 * (py + 0.5) / size));
+            var inverse = pose.Inverse();
+            var from = inverse.Transform(camera.Position);
+            var to = inverse.Rotation.Rotate(ray.Normalized());
+            if (kind == "sphere")
+            {
+                var b = Vector3D.Dot(from, to);
+                var root = b * b - Vector3D.Dot(from, from) + 0.25;
+                return root > 1e-3 ? from + to * (-b - Math.Sqrt(root)) : null;
+            }
+            var (near, far) = (double.NegativeInfinity, double.PositiveInfinity);
+            foreach (var (o, d) in new[] { (from.X, to.X), (from.Y, to.Y), (from.Z, to.Z) })
+            {
+                var (s, t) = ((-0.5 - o) / d, (0.5 - o) / d);
+                (near, far) = (Math.Max(near, Math.Min(s, t)), Math.Min(far, Math.Max(s, t)));
+            }
+            return far - near > 1e-2 ? from + to * near : null;
+        }
+    }
 }

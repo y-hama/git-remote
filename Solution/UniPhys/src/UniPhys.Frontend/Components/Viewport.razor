@@ -8,6 +8,14 @@
     {
         <div class="output-frame" data-testid="output-frame" style="--ratio: @App.OutputForm.Ratio.ToString(System.Globalization.CultureInfo.InvariantCulture)"></div>
     }
+    @if (App.Status?.Physics?.HeatScale is { } scale)
+    {
+        <div class="heat-scale" data-testid="heat-scale">
+            <span>@Kelvin(scale.High)</span>
+            <div style="background: linear-gradient(to top, @string.Join(", ", scale.Colors))"></div>
+            <span>@Kelvin(scale.Low)</span>
+        </div>
+    }
     <OutputProgress />
     <div class="modes">
         @foreach (var (kind, key) in Modes)
@@ -18,6 +26,9 @@
 </section>
 
 @code {
+    /// <summary>数字は5桁まで。幅の狭い範囲でも、上と下の端の違いが見えるようにする。</summary>
+    private static string Kelvin(double value) => $"{value.ToString(value < 1000 ? "0.0" : "0", System.Globalization.CultureInfo.InvariantCulture)} K";
+
     private static readonly (GizmoKind, string)[] Modes = [(GizmoKind.GizmoMove, "GizmoMove"), (GizmoKind.GizmoRotate, "GizmoRotate"), (GizmoKind.GizmoScale, "GizmoScale")];
     private ElementReference element;
     private IJSObjectReference? viewport;

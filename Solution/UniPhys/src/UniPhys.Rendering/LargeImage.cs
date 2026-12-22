@@ -16,15 +16,16 @@ public sealed class LargeImage
     private readonly Scene scene;
     private readonly Camera camera;
     private readonly IReadOnlyDictionary<Guid, Surface>? surfaces;
+    private readonly HeatMap? heat;
     private readonly int samples, rows;
     private byte[]? band;
     private int done;
 
     /// <param name="reuse">使い終えた画像の領域。大きさが同じなら書き込み先に使う。</param>
     /// <param name="bandRays">1つの帯で追う光線の数の上限。</param>
-    public LargeImage(Scene scene, Camera camera, int width, int height, int samples = 1, IReadOnlyDictionary<Guid, Surface>? surfaces = null, byte[]? reuse = null, int bandRays = 1 << 22)
+    public LargeImage(Scene scene, Camera camera, int width, int height, int samples = 1, IReadOnlyDictionary<Guid, Surface>? surfaces = null, byte[]? reuse = null, int bandRays = 1 << 22, HeatMap? heat = null)
     {
-        (this.scene, this.camera, this.surfaces, this.samples) = (scene, camera, surfaces, samples);
+        (this.scene, this.camera, this.surfaces, this.samples, this.heat) = (scene, camera, surfaces, samples, heat);
         rows = Math.Max(1, bandRays / (width * samples * samples));
         Result = new(width, height, reuse?.Length == width * height * 4 ? reuse : GC.AllocateUninitializedArray<byte>(checked(width * height * 4)));
     }
@@ -40,7 +41,7 @@ public sealed class LargeImage
         if (count == 0)
             return false;
         var width = Result.Width;
-        var image = tracer.RenderBand(scene, camera, width * samples, Result.Height * samples, done * samples, count * samples, samples, band, surfaces);
+        var image = tracer.RenderBand(scene, camera, width * samples, Result.Height * samples, done * samples, count * samples, samples, band, surfaces, heat);
         band = image.Rgba;
         var top = done;
         if (samples == 1)
