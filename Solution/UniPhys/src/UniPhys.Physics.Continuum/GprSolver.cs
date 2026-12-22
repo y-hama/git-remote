@@ -38,6 +38,7 @@ public struct GprGrid
     public Edge EdgeX, EdgeY, EdgeZ;
 
     public readonly int Cells => X * Y * Z;
+    public readonly bool IsMirrored(int axis, int at) => at < 0 && (axis == 0 ? EdgeX : axis == 1 ? EdgeY : EdgeZ) == Edge.Mirror;
     public readonly int Index(int x, int y, int z) => (z * Y + y) * X + x;
 }
 
@@ -47,8 +48,24 @@ public struct GprCell<T> where T : unmanaged, INumber<T>
     public T Mass, Energy;
     /// <summary>格子の体積のうち物体が占める割合。質量と変形から決まる。</summary>
     public T Fill;
+    /// <summary>表面の外向きの法線。成分の絶対値の和を1とする。表面でない格子では 0。</summary>
+    public Vec3<T> Facing;
+    /// <summary>格子の中の表面の位置。Facing の各軸を正に折り返した座標で、Facing·x ≤ Cut の側に物体がある。</summary>
+    public T Cut;
+    /// <summary>力を伝える割合。Fill から、このステップで流れ出る分を除いた値。空になりかけた格子に大きな力がかかるのを防ぐ。</summary>
+    public T Grip;
+    /// <summary>ステップの始めの質量と、その時に物体が占めた割合。表面を通る質量は、ステップの始めの形から1ステップ分をまとめて求める。</summary>
+    public T StartMass, StartFill;
     public Vec3<T> Velocity;
     public Mat3<T> Distortion;
+}
+
+/// <summary>面で他の物体から受ける、面に垂直な力。Lower は面の下側の格子、Upper は上側の格子が受ける分。</summary>
+internal struct Contact<T> where T : unmanaged, INumber<T>
+{
+    public T Lower, Upper;
+
+    public static Contact<T> operator +(Contact<T> a, Contact<T> b) => new() { Lower = a.Lower + b.Lower, Upper = a.Upper + b.Upper };
 }
 
 /// <summary>
@@ -57,7 +74,7 @@ public struct GprCell<T> where T : unmanaged, INumber<T>
 /// </summary>
 /// <remarks>
 /// 真空は質量 0 の格子とする。格子を占める割合は「質量 ÷（変形していない密度 × det A）」で決まるため、割合だけの方程式は要らない。
-/// 物体どうしの接触は M1-T05 で加える。
+/// 場は物体ごとに持ち、触れて押し合う面だけで力をやり取りする。摩擦は扱わない。
 /// </remarks>
 public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, INumber<T> where TReal : struct, IReal<T>
 {
@@ -69,8 +86,9 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
     private readonly MemoryBuffer1D<GprMaterial<T>, Stride1D.Dense> materials;
     private readonly MemoryBuffer1D<GprState<T>, Stride1D.Dense> stage;
     private readonly MemoryBuffer1D<GprCell<T>, Stride1D.Dense> cells;
-    private readonly Action<Index1D, GprGrid, ArrayView<GprMaterial<T>>, ArrayView<GprState<T>>, ArrayView<GprCell<T>>> divide;
-    private readonly Action<Index1D, GprGrid, T, T, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>, ArrayView<GprState<T>>, ArrayView<GprState<T>>, ArrayView<GprState<T>>> advance;
+    private readonly Action<Index1D, GprGrid, ArrayView<GprMaterial<T>>, ArrayView<GprState<T>>, ArrayView<GprCell<T>>> divide, refresh;
+    private readonly Action<Index1D, GprGrid, T, ArrayView<GprCell<T>>> orient;
+    private readonly Action<Index1D, GprGrid, int, T, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>, ArrayView<GprState<T>>, ArrayView<GprState<T>>> advance;
     private MemoryBuffer1D<GprState<T>, Stride1D.Dense> state;
     private MemoryBuffer1D<GprState<T>, Stride1D.Dense> next;
 
@@ -113,7 +131,9 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         stage = accelerator.Allocate1D<GprState<T>>(initial.Length);
         cells = accelerator.Allocate1D<GprCell<T>>(initial.Length);
         divide = accelerator.LoadAutoGroupedStreamKernel<Index1D, GprGrid, ArrayView<GprMaterial<T>>, ArrayView<GprState<T>>, ArrayView<GprCell<T>>>(DivideKernel);
-        advance = accelerator.LoadAutoGroupedStreamKernel<Index1D, GprGrid, T, T, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>, ArrayView<GprState<T>>, ArrayView<GprState<T>>, ArrayView<GprState<T>>>(AdvanceKernel);
+        refresh = accelerator.LoadAutoGroupedStreamKernel<Index1D, GprGrid, ArrayView<GprMaterial<T>>, ArrayView<GprState<T>>, ArrayView<GprCell<T>>>(RefreshKernel);
+        orient = accelerator.LoadAutoGroupedStreamKernel<Index1D, GprGrid, T, ArrayView<GprCell<T>>>(OrientKernel);
+        advance = accelerator.LoadAutoGroupedStreamKernel<Index1D, GprGrid, int, T, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>, ArrayView<GprState<T>>, ArrayView<GprState<T>>>(AdvanceKernel);
     }
 
     public double TimeStep { get; }
@@ -124,18 +144,17 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
     {
         for (var i = 0; i < count; i++)
         {
-            Advance(T.Zero, state, stage);
-            Advance(TReal.From(0.5), stage, next);
+            // 中点法。半ステップ先の速度と変形を求め、それを使って1ステップ進める。
+            var length = (int)state.Length;
+            divide(length, grid, materials.View, state.View, cells.View);
+            orient(length, grid, step, cells.View);
+            advance(length, grid, bodyCount, step * TReal.From(0.5), materials.View, cells.View, state.View, stage.View);
+            refresh(length, grid, materials.View, stage.View, cells.View);
+            advance(length, grid, bodyCount, step, materials.View, cells.View, state.View, next.View);
             (state, next) = (next, state);
             Steps++;
         }
         accelerator.Synchronize();
-    }
-
-    private void Advance(T keep, MemoryBuffer1D<GprState<T>, Stride1D.Dense> from, MemoryBuffer1D<GprState<T>, Stride1D.Dense> to)
-    {
-        divide((int)from.Length, grid, materials.View, from.View, cells.View);
-        advance((int)from.Length, grid, step, keep, materials.View, cells.View, from.View, state.View, to.View);
     }
 
     public IEnumerable<MaterialSample> Samples()
@@ -180,20 +199,105 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
 
     private static void DivideKernel(Index1D index, GprGrid grid, ArrayView<GprMaterial<T>> materials, ArrayView<GprState<T>> states, ArrayView<GprCell<T>> cells)
     {
-        var q = states[index];
-        var c = new GprCell<T>();
-        if (q.Mass > T.Zero)
-        {
-            var inverse = T.One / q.Mass;
-            c = new() { Mass = q.Mass, Energy = q.Energy * inverse, Velocity = q.Momentum * inverse, Distortion = q.Distortion * inverse };
-            c.Fill = T.Min(T.One, c.Mass / (materials[index / grid.Cells].Density * (T.One + c.Distortion.DeterminantMinusOne())));
-        }
+        var c = Divide(states[index], materials[index / grid.Cells]);
+        (c.StartMass, c.StartFill) = (c.Mass, c.Fill);
         cells[index] = c;
     }
 
-    /// <summary>result = keep · original + (1 − keep) · (current + dt · 変化率)。</summary>
-    private static void AdvanceKernel(Index1D index, GprGrid grid, T dt, T keep, ArrayView<GprMaterial<T>> materials,
-        ArrayView<GprCell<T>> all, ArrayView<GprState<T>> current, ArrayView<GprState<T>> original, ArrayView<GprState<T>> result)
+    private static GprCell<T> Divide(GprState<T> q, GprMaterial<T> material)
+    {
+        if (q.Mass <= T.Zero)
+            return new();
+        var inverse = T.One / q.Mass;
+        var c = new GprCell<T> { Mass = q.Mass, Energy = q.Energy * inverse, Velocity = q.Momentum * inverse, Distortion = q.Distortion * inverse };
+        c.Fill = T.Min(T.One, c.Mass / (material.Density * (T.One + c.Distortion.DeterminantMinusOne())));
+        c.Grip = c.Fill;
+        return c;
+    }
+
+    /// <summary>半ステップ先の値に置き換える。表面の向きと位置は、ステップの始めの値を残す。</summary>
+    private static void RefreshKernel(Index1D index, GprGrid grid, ArrayView<GprMaterial<T>> materials, ArrayView<GprState<T>> states, ArrayView<GprCell<T>> cells)
+    {
+        var start = cells[index];
+        var c = Divide(states[index], materials[index / grid.Cells]);
+        // 途中で空になった格子は、ステップの始めの値のまま使う。
+        if (c.Mass == T.Zero)
+            c = start;
+        else if (start.Mass > T.Zero)
+            (c.Facing, c.Cut, c.Grip) = (start.Facing, start.Cut, start.Grip);
+        (c.StartMass, c.StartFill) = (start.Mass, start.Fill);
+        cells[index] = c;
+    }
+
+    /// <summary>
+    /// 表面の格子で、表面を平面とみなして向きと位置を求める（PLIC）。Facing と Cut だけを書くので、隣の格子の計算とは干渉しない。
+    /// </summary>
+    private static void OrientKernel(Index1D index, GprGrid grid, T dt, ArrayView<GprCell<T>> all)
+    {
+        int body = index / grid.Cells, i = index % grid.Cells, x = i % grid.X, y = i / grid.X % grid.Y, z = i / (grid.X * grid.Y);
+        var fill = all[index].Fill;
+        if (fill == T.Zero || fill >= T.One)
+            return;
+        // 周りの27格子が占める割合の勾配から向きを求める（Youngs の方法）。
+        var cells = all.SubView(body * grid.Cells, grid.Cells);
+        var n = new Vec3<T>();
+        for (var dz = -1; dz <= 1; dz++)
+        for (var dy = -1; dy <= 1; dy++)
+        for (var dx = -1; dx <= 1; dx++)
+        {
+            int ix = Wrap(x + dx, grid.X, grid.EdgeX), iy = Wrap(y + dy, grid.Y, grid.EdgeY), iz = Wrap(z + dz, grid.Z, grid.EdgeZ);
+            if (ix < 0 || iy < 0 || iz < 0)
+                continue;
+            var weight = cells[grid.Index(ix, iy, iz)].Fill * TReal.From((dx == 0 ? 2 : 1) * (dy == 0 ? 2 : 1) * (dz == 0 ? 2 : 1) / 32.0);
+            n += new Vec3<T>(TReal.From(-dx), TReal.From(-dy), TReal.From(-dz)) * weight;
+        }
+        var size = T.Abs(n.X) + T.Abs(n.Y) + T.Abs(n.Z);
+        // 内部のわずかなむらを表面とみなさない。
+        if (size < TReal.From(1e-2))
+            return;
+        n *= T.One / size;
+        all[index].Facing = n;
+        all[index].Cut = Plane.Cut<T, TReal>(T.Abs(n.X), T.Abs(n.Y), T.Abs(n.Z), fill);
+        var c = all[index];
+        var leaving = T.Zero;
+        for (var axis = 0; axis < 3; axis++)
+            leaving += Passing(c, axis, Component(c.Velocity, axis) > T.Zero, dt) * T.Abs(Component(c.Velocity, axis)) * dt;
+        all[index].Grip = fill * T.Max(T.Zero, T.One - leaving);
+    }
+
+    /// <summary>axis に垂直な面のうち upper の側を、1ステップで通り抜ける厚さの中の質量の密度。格子の平均の密度を1とする。</summary>
+    private static T Passing(GprCell<T> c, int axis, bool upper, T dt)
+    {
+        var n = Component(c.Facing, axis);
+        var part = Plane.Slab<T, TReal>(T.Abs(n), T.Abs(Component(c.Facing, (axis + 1) % 3)), T.Abs(Component(c.Facing, (axis + 2) % 3)),
+            c.Cut, T.Abs(Component(c.Velocity, axis)) * dt, n > T.Zero == upper);
+        // 3方向から同時に流れ出ても、1ステップで流れ出る質量が格子の質量を超えないようにする。
+        var total = (T.Abs(c.Velocity.X) + T.Abs(c.Velocity.Y) + T.Abs(c.Velocity.Z)) * dt;
+        return T.Min(part / c.StartFill, TReal.From(0.9) / T.Max(total, TReal.From(1e-6)));
+    }
+
+    /// <summary>端の扱いに従って移した位置。領域の外で物体が無ければ −1。</summary>
+    private static int Wrap(int at, int size, Edge edge)
+    {
+        if (edge == Edge.Mirror && at < 0) at = -1 - at;
+        else if (edge == Edge.Periodic) at = (at + size) % size;
+        return at < 0 || at >= size ? -1 : at;
+    }
+
+    /// <summary>axis の方向に offset だけ離れた格子の番号。端の扱いに従い、領域の外で物体が無ければ −1。</summary>
+    private static int Neighbor(GprGrid grid, int x, int y, int z, int axis, int offset)
+    {
+        int at = (axis == 0 ? x : axis == 1 ? y : z) + offset, size = axis == 0 ? grid.X : axis == 1 ? grid.Y : grid.Z;
+        var edge = axis == 0 ? grid.EdgeX : axis == 1 ? grid.EdgeY : grid.EdgeZ;
+        at = Wrap(at, size, edge);
+        if (at < 0)
+            return -1;
+        return axis == 0 ? grid.Index(at, y, z) : axis == 1 ? grid.Index(x, at, z) : grid.Index(x, y, at);
+    }
+
+    /// <summary>result = original + dt · 変化率。変化率は cells から求める。</summary>
+    private static void AdvanceKernel(Index1D index, GprGrid grid, int bodyCount, T dt, ArrayView<GprMaterial<T>> materials,
+        ArrayView<GprCell<T>> all, ArrayView<GprState<T>> original, ArrayView<GprState<T>> result)
     {
         int body = index / grid.Cells, i = index % grid.Cells, x = i % grid.X, y = i / grid.X % grid.Y, z = i / (grid.X * grid.Y);
         var material = materials[body];
@@ -201,6 +305,7 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         var center = Read(cells, grid, x, y, z, 0, 0);
         var half = TReal.From(0.5);
         var rate = new GprState<T>();
+        var deform = new Mat3<T>();
         for (var axis = 0; axis < 3; axis++)
         {
             var b = Read(cells, grid, x, y, z, axis, -1);
@@ -209,14 +314,24 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
                 continue;
             var a = Read(cells, grid, x, y, z, axis, -2);
             var e = Read(cells, grid, x, y, z, axis, 2);
-            var (below, vBelow) = Face(Extrapolate(a, b, center, half), Extrapolate(b, center, d, -half), axis, material);
-            var (above, vAbove) = Face(Extrapolate(b, center, d, half), Extrapolate(center, d, e, -half), axis, material);
+            var (contactBelow, contactAbove) = (new Contact<T>(), new Contact<T>());
+            for (var other = 0; other < bodyCount; other++)
+            {
+                if (other == body)
+                    continue;
+                contactBelow += Touch(all, grid, materials, body, other, x, y, z, axis, -1, b, center);
+                contactAbove += Touch(all, grid, materials, body, other, x, y, z, axis, 0, center, d);
+            }
+            var (below, vBelow) = Face(Extrapolate(a, b, center, half, axis, dt), Extrapolate(b, center, d, -half, axis, dt), axis, material, contactBelow, true);
+            var (above, vAbove) = Face(Extrapolate(b, center, d, half, axis, dt), Extrapolate(center, d, e, -half, axis, dt), axis, material, contactAbove, false);
             rate += below + above * -T.One;
             // DA/Dt = −A ∇v。面の速度の差から求めるので、質量の移動と食い違わない。
             var stretch = vAbove - vBelow;
-            rate.Distortion += Mat3<T>.Outer(stretch + center.Distortion * stretch, Unit(axis)) * -center.Mass;
+            deform += Mat3<T>.Outer(stretch + center.Distortion * stretch, Unit(axis));
         }
-        var q = original[index] * keep + (current[index] + rate * dt) * (T.One - keep);
+        // 質量の出入りの後に残る分だけが変形する。出ていく前の質量を使うと、空になりかけた格子の変形が大きくなりすぎる。
+        rate.Distortion += deform * -T.Max(T.Zero, T.Min(center.Mass, center.Mass + rate.Mass * dt));
+        var q = original[index] + rate * dt;
         // 物体が抜けた後に残る、丸め程度の質量は捨てる。
         result[index] = q.Mass > TReal.From(1e-6) ? q : new GprState<T>();
     }
@@ -227,21 +342,17 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
     /// <summary>axis の方向に offset だけ離れた格子。領域の外は、端の扱いに従って内側の格子から作る。</summary>
     private static GprCell<T> Read(ArrayView<GprCell<T>> cells, GprGrid grid, int x, int y, int z, int axis, int offset)
     {
-        int at = axis == 0 ? x : axis == 1 ? y : z, size = axis == 0 ? grid.X : axis == 1 ? grid.Y : grid.Z;
-        var edge = axis == 0 ? grid.EdgeX : axis == 1 ? grid.EdgeY : grid.EdgeZ;
-        at += offset;
-        var mirrored = edge == Edge.Mirror && at < 0;
-        if (mirrored) at = -1 - at;
-        else if (edge == Edge.Periodic) at = (at + size) % size;
-        if (at < 0 || at >= size)
+        var at = Neighbor(grid, x, y, z, axis, offset);
+        if (at < 0)
             return new();
-        var c = cells[axis == 0 ? grid.Index(at, y, z) : axis == 1 ? grid.Index(x, at, z) : grid.Index(x, y, at)];
-        if (mirrored)
+        var c = cells[at];
+        if (grid.IsMirrored(axis, (axis == 0 ? x : axis == 1 ? y : z) + offset))
         {
             // 面に垂直な速度と、A の「垂直と平行が1つずつ」の成分は、鏡に映すと符号が変わる。
             var n = Unit(axis);
             var s = new Vec3<T>(T.One - n.X - n.X, T.One - n.Y - n.Y, T.One - n.Z - n.Z);
             c.Velocity = new(c.Velocity.X * s.X, c.Velocity.Y * s.Y, c.Velocity.Z * s.Z);
+            c.Facing = new(c.Facing.X * s.X, c.Facing.Y * s.Y, c.Facing.Z * s.Z);
             var m = Mat3<T>.Outer(s, s);
             var a = c.Distortion;
             c.Distortion = new()
@@ -255,14 +366,21 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
     }
 
     /// <summary>格子 c の中の分布を隣の a、b から決め、中心から shift だけ離れた面での値を求める。</summary>
-    private static GprCell<T> Extrapolate(GprCell<T> a, GprCell<T> c, GprCell<T> b, T shift)
+    private static GprCell<T> Extrapolate(GprCell<T> a, GprCell<T> c, GprCell<T> b, T shift, int axis, T dt)
     {
         if (c.Mass == T.Zero)
             return c;
         var full = TReal.From(0.99);
         var surface = a.Fill < full || b.Fill < full || c.Fill < full;
-        // 表面では、質量の分布が広がらないよう、許される範囲で最も急な傾きにする。
-        c.Mass += (surface ? Steep(c.Mass - a.Mass, b.Mass - c.Mass) : Smooth(c.Mass - a.Mass, b.Mass - c.Mass)) * shift;
+        if (surface)
+        {
+            // 表面では、質量の分布が広がらないよう、1ステップで面を通り抜ける厚さの中に物体が占める割合だけを流す。
+            c.Mass = c.StartMass;
+            if (Vec3<T>.Dot(c.Facing, c.Facing) > T.Zero)
+                c.Mass *= Passing(c, axis, shift > T.Zero, dt);
+        }
+        else
+            c.Mass += Smooth(c.Mass - a.Mass, b.Mass - c.Mass) * shift;
         // 物体の無い側には速度も変形も無いので、傾きは物体のある側だけから決める。
         if (a.Mass == T.Zero || b.Mass == T.Zero)
             return c;
@@ -291,36 +409,93 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         return ((r2 + small) * l + (l2 + small) * r) / (l2 + r2 + small + small);
     }
 
-    /// <summary>superbee 制限関数。段差を2格子ほどの幅に保つ。</summary>
-    private static T Steep(T l, T r)
+    /// <summary>
+    /// 格子の下側の面（at = −1）か上側の面（at = 0）で、別の物体と触れて受ける力。l、r は面の両側にある自分の格子。
+    /// </summary>
+    /// <remarks>
+    /// 面の片側に自分、反対側に相手が露出している面積だけが触れる。力は2つの物体のリーマン問題から求め、押し合う時だけ働かせる。
+    /// 2つの物体が同じ式で同じ値を求めるので、作用と反作用は等しい。
+    /// </remarks>
+    private static Contact<T> Touch(ArrayView<GprCell<T>> all, GprGrid grid, ArrayView<GprMaterial<T>> materials, int body, int other,
+        int x, int y, int z, int axis, int at, GprCell<T> l, GprCell<T> r)
     {
-        if (l * r <= T.Zero)
-            return T.Zero;
-        var (p, q) = (T.Abs(l), T.Abs(r));
-        var two = TReal.From(2);
-        var s = T.Max(T.Min(two * p, q), T.Min(p, two * q));
-        return l > T.Zero ? s : -s;
+        var others = all.SubView(other * grid.Cells, grid.Cells);
+        var (ol, or) = (Read(others, grid, x, y, z, axis, at), Read(others, grid, x, y, z, axis, at + 1));
+        var lower = T.Min(l.Fill - r.Fill, or.Fill - ol.Fill);
+        var upper = T.Min(r.Fill - l.Fill, ol.Fill - or.Fill);
+        if (lower <= T.Zero && upper <= T.Zero)
+            return new();
+        // 間にすき間がある間は触れていない。
+        var (sumL, sumR) = (l.Fill + ol.Fill, r.Fill + or.Fill);
+        var gap = T.Max(T.Zero, T.One - sumL) + T.Max(T.Zero, T.One - sumR);
+        if (gap > TReal.From(1e-3))
+            return new();
+
+        // 自分から相手へ向かう向き。占める割合の差の勾配から求める。
+        var own = all.SubView(body * grid.Cells, grid.Cells);
+        var quarter = TReal.From(0.25);
+        var n = Unit(axis) * (or.Fill - ol.Fill - r.Fill + l.Fill);
+        for (var side = 1; side < 3; side++)
+        {
+            var across = (axis + side) % 3;
+            var slope = T.Zero;
+            for (var k = 0; k < 2; k++)
+                slope += Exposure(own, others, grid, x, y, z, axis, at + k, across, 1) - Exposure(own, others, grid, x, y, z, axis, at + k, across, -1);
+            n += Unit(across) * (slope * quarter);
+        }
+        n *= T.One / TReal.Sqrt(Vec3<T>.Dot(n, n));
+
+        var (mine, theirs) = lower > T.Zero ? (l, or) : (r, ol);
+        var (m1, m2) = (materials[body], materials[other]);
+        var (z1, z2) = (m1.Density * m1.LongitudinalSpeed, m2.Density * m2.LongitudinalSpeed);
+        var (s1, s2) = (Vec3<T>.Dot(n, Stress(mine, m1) * n), Vec3<T>.Dot(n, Stress(theirs, m2) * n));
+        var stress = (z2 * s1 + z1 * s2 + z1 * z2 * Vec3<T>.Dot(theirs.Velocity - mine.Velocity, n)) / (z1 + z2);
+        // 重なった分は、その厚さだけ縮んだ時の圧力で押し戻す。
+        var overlap = T.Max(T.Zero, sumL - T.One) + T.Max(T.Zero, sumR - T.One);
+        stress -= overlap * T.Min(z1 * m1.LongitudinalSpeed, z2 * m2.LongitudinalSpeed);
+        if (stress >= T.Zero)
+            return new();
+        return lower > T.Zero ? new() { Lower = stress * lower } : new() { Upper = stress * upper };
+    }
+
+    /// <summary>面に沿った隣の格子での、相手と自分が占める割合の差。</summary>
+    private static T Exposure(ArrayView<GprCell<T>> own, ArrayView<GprCell<T>> others, GprGrid grid, int x, int y, int z, int axis, int along, int across, int offset)
+    {
+        if (axis == 0) x += along;
+        else if (axis == 1) y += along;
+        else z += along;
+        // 対称面や周期の外側でも正しく読めるよう、面の方向の位置を先に領域の中へ移す。
+        int size = axis == 0 ? grid.X : axis == 1 ? grid.Y : grid.Z, at = axis == 0 ? x : axis == 1 ? y : z;
+        var edge = axis == 0 ? grid.EdgeX : axis == 1 ? grid.EdgeY : grid.EdgeZ;
+        if (at < 0) at = edge == Edge.Mirror ? -1 - at : at + size;
+        else if (at >= size) at -= size;
+        if (axis == 0) x = at;
+        else if (axis == 1) y = at;
+        else z = at;
+        return Read(others, grid, x, y, z, across, offset).Fill - Read(own, grid, x, y, z, across, offset).Fill;
     }
 
     /// <summary>
     /// 面を通る流束と、面の速度。弾性波のリーマン問題を線形化して解く。片側が真空なら、面にかかる力が 0 の自由表面になる。
     /// </summary>
-    private static (GprState<T> Flux, Vec3<T> Velocity) Face(GprCell<T> l, GprCell<T> r, int axis, GprMaterial<T> material)
+    private static (GprState<T> Flux, Vec3<T> Velocity) Face(GprCell<T> l, GprCell<T> r, int axis, GprMaterial<T> material, Contact<T> contact, bool upper)
     {
         // 面での質量は、物体のある格子でも 0 になることがあるため、割合で見分ける。
-        if (l.Fill == T.Zero && r.Fill == T.Zero)
+        if (l.Grip == T.Zero && r.Grip == T.Zero)
             return (new(), new());
         var (tl, tr) = (Traction(l, axis, material), Traction(r, axis, material));
         // 音響インピーダンス。物体が占める割合だけ力を伝える。
         var density = material.Density;
-        T fl = l.Fill * density, fr = r.Fill * density;
+        T fl = l.Grip * density, fr = r.Grip * density;
         var normal = Unit(axis);
         var total = T.One / (fl + fr);
-        var jump = r.Velocity - l.Velocity;
         var pull = tr - tl;
         Vec3<T> speeds = new Vec3<T>(material.ShearSpeed, material.ShearSpeed, material.ShearSpeed) + normal * (material.LongitudinalSpeed - material.ShearSpeed);
-        var velocity = (l.Velocity * fl + r.Velocity * fr + new Vec3<T>(pull.X / speeds.X, pull.Y / speeds.Y, pull.Z / speeds.Z)) * total;
-        var traction = (tl * fr + tr * fl + new Vec3<T>(jump.X * speeds.X, jump.Y * speeds.Y, jump.Z * speeds.Z) * (fl * fr)) * total;
+        // 他の物体から受ける力は面に垂直で、その分だけ面の両側の力が食い違う。
+        var push = normal * ((contact.Lower - contact.Upper) / material.LongitudinalSpeed);
+        var velocity = (l.Velocity * fl + r.Velocity * fr + push + new Vec3<T>(pull.X / speeds.X, pull.Y / speeds.Y, pull.Z / speeds.Z)) * total;
+        var relative = upper ? r.Velocity - velocity : velocity - l.Velocity;
+        var traction = (upper ? tr : tl) + new Vec3<T>(relative.X * speeds.X, relative.Y * speeds.Y, relative.Z * speeds.Z) * (upper ? fr : fl);
 
         var through = Component(velocity, axis);
         var up = through >= T.Zero ? l : r;
@@ -331,17 +506,18 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         }, velocity);
     }
 
-    /// <summary>axis に垂直な面にかかる力。応力 −p I − ρ cs² G dev G に、物体が占める割合を掛ける。</summary>
-    private static Vec3<T> Traction(GprCell<T> q, int axis, GprMaterial<T> material)
+    /// <summary>axis に垂直な面にかかる力。応力に、力を伝える割合を掛ける。</summary>
+    private static Vec3<T> Traction(GprCell<T> q, int axis, GprMaterial<T> material) =>
+        q.Fill == T.Zero ? new() : Stress(q, material) * Unit(axis) * q.Grip;
+
+    /// <summary>応力 −p I − ρ cs² G dev G。G = AᵀA で、G − I を直接求める。</summary>
+    private static Mat3<T> Stress(GprCell<T> q, GprMaterial<T> material)
     {
-        if (q.Fill == T.Zero)
-            return new();
-        // G = AᵀA。G − I を直接求める。
         var a = q.Distortion;
         var g = a + a.Transposed() + a.Transposed() * a;
         var deviator = g.PlusDiagonal(-g.Trace() / TReal.From(3));
         var volume = a.DeterminantMinusOne();
         var shear = (deviator + g * deviator) * (-material.Density * (T.One + volume) * material.ShearSpeed2);
-        return shear.PlusDiagonal(-material.Bulk * volume) * Unit(axis) * q.Fill;
+        return shear.PlusDiagonal(-material.Bulk * volume);
     }
 }
