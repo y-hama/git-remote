@@ -58,6 +58,37 @@ public static class Scenarios
     }
 
     /// <summary>
+    /// 面に沿って無限に広がる2枚のゴム板の正面衝突。理論では、縦波が板を往復する時間だけ触れ、速度を交換して離れる。
+    /// </summary>
+    /// <param name="cells">板の厚さあたりの格子の数。</param>
+    /// <returns>触れている時間は、理論値を1とする。</returns>
+    public static CollisionResult SlabCollision(ContinuumSolverFactory create, int cells)
+    {
+        const double thickness = 0.1;
+        var h = thickness / cells;
+        var speed = 0.02 * Rubber.LongitudinalSpeed;
+        // 表面が格子の途中にある場合を試すため、すき間は格子の半分とする。
+        double first = 5 * h, second = first + thickness + h / 2;
+        ContinuumBody Slab(double z, double v) => new(Rubber, _ => true, new(0, 0, z), new(3 * h, 3 * h, z + thickness), _ => new(0, 0, v));
+        using var solver = create(new(3, 3, 2 * cells + 12, h, Edge.Periodic, Edge.Periodic), [Slab(first, speed / 2), Slab(second, -speed / 2)]);
+        var theory = 2 * thickness / Rubber.LongitudinalSpeed;
+        var before = solver.Totals();
+        // 運動量は、触れている間一定の割合で移る。中ほどの傾きから時間を求める。
+        var (early, late) = (0.0, 0.0);
+        double Share(double v) => v / before[0].Momentum.Z;
+        while (solver.Time < h / 2 / speed + 1.6 * theory)
+        {
+            solver.Step();
+            var share = Share(solver.Totals()[0].Momentum.Z);
+            if (early == 0 && share < 0.5) early = solver.Time;
+            if (late == 0 && share < -0.5) late = solver.Time;
+        }
+        var after = solver.Totals();
+        double Speed(ConservedTotals[] t) => t[1].Momentum.Z / t[1].Mass - t[0].Momentum.Z / t[0].Mass;
+        return new((late - early) * 2 / theory, -Speed(after) / Speed(before), before, after);
+    }
+
+    /// <summary>
     /// C-3: 真空中を直径の5倍だけ斜めにまっすぐ飛んだ球の、体積の変化と、最も長い軸と短い軸の比の変化。
     /// </summary>
     /// <param name="cells">半径あたりの格子の数。</param>
