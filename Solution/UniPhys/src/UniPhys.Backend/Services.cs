@@ -195,6 +195,7 @@ public sealed class ViewApi(Engine engine) : ViewService.ViewServiceBase
         {
             CameraInput.Types.Kind.Orbit => FreeCameraControl.Orbit(view.FreeCamera, input.Dx, input.Dy, side),
             CameraInput.Types.Kind.Pan => FreeCameraControl.Pan(view.FreeCamera, input.Dx, input.Dy, side),
+            CameraInput.Types.Kind.Walk => FreeCameraControl.Walk(view.FreeCamera, input.Dx, input.Dy, side),
             _ => FreeCameraControl.Zoom(view.FreeCamera, input.Dx, e.Session.Scene.Scale),
         };
         e.Session.SetView(view with { FreeCamera = camera });

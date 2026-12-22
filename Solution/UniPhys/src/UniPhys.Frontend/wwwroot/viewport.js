@@ -1,11 +1,18 @@
 // 描画領域。届いた画像を表示し、マウスの操作を画像の画素座標で送る。
 const CLICK_DISTANCE = 4;
+// 押している間の移動。配列によらないよう、キーの位置で判定する。
+const WALK_KEYS = { KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0] };
+const MODE_KEYS = { Digit1: 0, Digit2: 1, Digit3: 2 };
+// 1秒に動く量。画面の短辺に対する割合。
+const WALK_SPEED = 0.8;
 
 export function create(host) {
     const canvas = host.querySelector('canvas');
     const context = canvas.getContext('2d');
     let socket, frame = null, closed = false, sizeTimer, wanted = null;
     let drag = null, queued = {}, scheduled = false;
+    const held = new Set();
+    let walked = 0;
 
     const send = message => { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message)); };
 
@@ -30,6 +37,8 @@ export function create(host) {
         }
         context.drawImage(image, 0, 0);
         image.close();
+        // 起動してすぐキーで動かせるようにする。
+        if (!frame && document.activeElement === document.body) host.focus();
         frame = header;
         canvas.dataset.frame = header.number;
         canvas.dataset.revision = header.revision;
@@ -88,14 +97,15 @@ export function create(host) {
 
     host.addEventListener('pointerdown', e => {
         if (e.target !== canvas && e.target !== host || !frame) return;
-        if (e.button !== 0 && e.button !== 1) return;
+        if (e.button > 2) return;
         e.preventDefault();
         host.focus();
         host.setPointerCapture(e.pointerId);
         const at = pixel(e);
-        const pan = e.button === 1 || e.shiftKey;
-        drag = { start: at, last: at, sent: at, moved: false, mode: pan ? 'pan' : 'pending', frame: frame.number };
-        if (!pan) send({ type: 'press', frame: frame.number, ...at });
+        // 左はハンドルをつかめたかの返事を待ち、つかめなければ平行移動にする。
+        const mode = ['pending', 'walk', 'orbit'][e.button];
+        drag = { start: at, last: at, sent: at, moved: false, mode, frame: frame.number };
+        if (mode === 'pending') send({ type: 'press', frame: frame.number, ...at });
     });
 
     host.addEventListener('pointermove', e => {
@@ -106,8 +116,8 @@ export function create(host) {
         if (!drag.moved && Math.hypot(at.x - drag.start.x, at.y - drag.start.y) <= threshold && drag.mode !== 'gizmo') return;
         drag.moved = true;
         if (drag.mode === 'gizmo') queue('gizmo', at);
-        else if (drag.mode === 'camera' || drag.mode === 'pan') {
-            queue(drag.mode === 'pan' ? 'pan' : 'orbit', { dx: at.x - drag.sent.x, dy: at.y - drag.sent.y });
+        else if (drag.mode === 'pan' || drag.mode === 'walk' || drag.mode === 'orbit') {
+            queue(drag.mode, { dx: at.x - drag.sent.x, dy: at.y - drag.sent.y });
             drag.sent = at;
         }
     });
@@ -116,7 +126,7 @@ export function create(host) {
         if (!drag) return;
         flush();
         if (drag.mode === 'gizmo') send({ type: 'release' });
-        else if (!drag.moved && (drag.mode === 'camera' || drag.mode === 'pending')) send({ type: 'click', frame: drag.frame, ...drag.start });
+        else if (!drag.moved && (drag.mode === 'pan' || drag.mode === 'pending')) send({ type: 'click', frame: drag.frame, ...drag.start });
         drag = null;
     });
 
@@ -136,12 +146,37 @@ export function create(host) {
     }, { passive: false });
 
     host.addEventListener('keydown', e => {
-        const mode = { w: 0, e: 1, r: 2 }[e.key.toLowerCase()];
         if (e.key === 'Escape') cancel();
-        else if (mode !== undefined && !e.ctrlKey && !e.metaKey && !e.altKey) send({ type: 'mode', x: mode });
+        else if (e.ctrlKey || e.metaKey || e.altKey) return;
+        else if (e.code in MODE_KEYS) send({ type: 'mode', x: MODE_KEYS[e.code] });
+        else if (e.code in WALK_KEYS) {
+            if (held.size === 0) {
+                walked = performance.now();
+                requestAnimationFrame(walk);
+            }
+            held.add(e.code);
+        }
         else return;
         e.preventDefault();
     });
+
+    host.addEventListener('keyup', e => held.delete(e.code));
+    // 押したまま別の場所へ移ると、離したことが届かない。
+    host.addEventListener('blur', () => held.clear());
+    host.addEventListener('contextmenu', e => e.preventDefault());
+
+    function walk(now) {
+        if (held.size === 0 || closed) return;
+        const step = WALK_SPEED * Math.min(canvas.width, canvas.height) * Math.min(Math.max(now - walked, 0), 100) / 1000;
+        walked = now;
+        let dx = 0, dy = 0;
+        for (const code of held) {
+            dx += WALK_KEYS[code][0] * step;
+            dy += WALK_KEYS[code][1] * step;
+        }
+        if (dx || dy) queue('walk', { dx, dy });
+        requestAnimationFrame(walk);
+    }
 
     connect();
     return {

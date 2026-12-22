@@ -119,7 +119,7 @@ public static class ViewportSocket
                         app.Confirm(new(app.L["ResetTitle"], app.L["ResetMessage"], app.L["ResetOnly"], () => app.Control(ControlRequest.Types.Action.Reset)));
                     else if (begin.Status == Contracts.Status.NotEditable)
                         app.Notify(app.L["RunningReadOnly"], true);
-                    await Send(socket, sending, JsonSerializer.SerializeToUtf8Bytes(new { press = grabbed ? "gizmo" : blocked ? "none" : "camera" }), WebSocketMessageType.Text, stop);
+                    await Send(socket, sending, JsonSerializer.SerializeToUtf8Bytes(new { press = grabbed ? "gizmo" : blocked ? "none" : "pan" }), WebSocketMessageType.Text, stop);
                     break;
                 case "gizmo":
                     var moved = await app.View.DragGizmoAsync(new() { Phase = GizmoInput.Types.Phase.Move, X = input.X, Y = input.Y }, cancellationToken: stop);
@@ -137,8 +137,8 @@ public static class ViewportSocket
                     if (picked.Status == Contracts.Status.Applied)
                         app.SetPicked(picked.Node);
                     break;
-                case "orbit" or "pan" or "zoom":
-                    var kind = input.Type switch { "orbit" => CameraInput.Types.Kind.Orbit, "pan" => CameraInput.Types.Kind.Pan, _ => CameraInput.Types.Kind.Zoom };
+                case "orbit" or "pan" or "walk" or "zoom":
+                    var kind = input.Type switch { "orbit" => CameraInput.Types.Kind.Orbit, "pan" => CameraInput.Types.Kind.Pan, "walk" => CameraInput.Types.Kind.Walk, _ => CameraInput.Types.Kind.Zoom };
                     var result = await app.View.MoveCameraAsync(new() { Kind = kind, Dx = input.Dx, Dy = input.Dy }, cancellationToken: stop);
                     if (result.Status == Contracts.Status.Ignored)
                         app.Notify(app.L["FreeCameraOnly"], false);

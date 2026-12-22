@@ -145,6 +145,19 @@ public class CameraAndRotationTests
     }
 
     [Fact]
+    public void Walking_moves_along_the_view_without_turning()
+    {
+        // −Y 側から水平に見ると、前は +Y、右は +X。
+        var c = new FreeCamera(Vector3D.Zero, 8, -Math.PI / 2, 0, 1);
+        var forward = FreeCameraControl.Walk(c, 0, -50, 100);
+        var right = FreeCameraControl.Walk(c, 50, 0, 100);
+        var distance = Math.Tan(0.5) * 8;   // 画面の半分に当たる長さ
+        Assert.True((forward.Target - new Vector3D(0, distance, 0)).Length < 1e-9);
+        Assert.True((right.Target - new Vector3D(distance, 0, 0)).Length < 1e-9);
+        Assert.Equal(c, forward with { Target = c.Target });
+    }
+
+    [Fact]
     public void Orbit_stops_at_the_poles_and_zoom_is_limited()
     {
         var c = new FreeCamera(Vector3D.Zero, 8, 0, 0, 1);

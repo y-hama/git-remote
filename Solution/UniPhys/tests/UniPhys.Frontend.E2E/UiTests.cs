@@ -161,6 +161,56 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
     }
 
     [Fact]
+    public async Task Mouse_buttons_and_keys_move_the_view()
+    {
+        var page = await app.Open();
+        await Add(page, "Sphere");
+        var (x, y) = await Settle(page);
+        // クリックで球が選ばれるかどうかで、球が写っている場所を確かめる。
+        async Task Expects(bool hit, float px, float py)
+        {
+            await Settle(page);
+            await page.WaitForTimeoutAsync(400);
+            await page.GetByTestId("tree").Locator(".tail").ClickAsync();
+            await Expect(page.GetByTestId("object-name")).ToHaveCountAsync(0);
+            await page.Mouse.ClickAsync(px, py);
+            if (hit)
+                await Expect(page.GetByTestId("object-name")).ToHaveTextAsync("球体01");
+            else
+            {
+                await page.WaitForTimeoutAsync(300);
+                await Expect(page.GetByTestId("object-name")).ToHaveCountAsync(0);
+            }
+        }
+        async Task Drag(MouseButton button, float dx, float dy)
+        {
+            // 選択を外し、ハンドルをつかまないようにする。
+            await page.GetByTestId("tree").Locator(".tail").ClickAsync();
+            await Expect(page.GetByTestId("object-name")).ToHaveCountAsync(0);
+            await page.WaitForTimeoutAsync(300);
+            await page.Mouse.MoveAsync(x, y);
+            await page.Mouse.DownAsync(new() { Button = button });
+            await page.WaitForTimeoutAsync(100);
+            await page.Mouse.MoveAsync(x + dx, y + dy, new() { Steps = 6 });
+            await page.Mouse.UpAsync(new() { Button = button });
+        }
+
+        await Drag(MouseButton.Right, 90, 30);   // 注視点を中心に回るので、球は中央のまま
+        await Expects(true, x, y);
+        await Drag(MouseButton.Left, 100, 0);    // 球がポインタに付いて動く
+        await Expects(false, x, y);
+        await Expects(true, x + 100, y);
+        await Drag(MouseButton.Middle, 100, 0);  // 視点が右へ動き、球は中央に戻る
+        await Expects(true, x, y);
+
+        await page.Keyboard.DownAsync("d");
+        await page.WaitForTimeoutAsync(500);
+        await page.Keyboard.UpAsync("d");
+        await Expects(false, x, y);
+        await page.CloseAsync();
+    }
+
+    [Fact]
     public async Task Click_selects_and_handle_drag_moves_only_when_editable()
     {
         var page = await app.Open();

@@ -166,7 +166,7 @@ message ViewRequest {   // 指定した項目だけを変える
   optional bool ambient_light = 10;
 }
 message CameraInput {
-  enum Kind { ORBIT = 0; PAN = 1; ZOOM = 2; }
+  enum Kind { ORBIT = 0; PAN = 1; ZOOM = 2; WALK = 3; }   // WALK は dx が右、dy の負が前
   Kind kind = 1;
   double dx = 2;   // 画素。ZOOM では段数
   double dy = 3;
