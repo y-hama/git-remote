@@ -37,6 +37,11 @@ public struct WaterGap<T> where T : unmanaged, INumber<T>
     public int Body;
     /// <summary>格子の中の固体の表面の面積 × 水から固体へ向かう単位法線。</summary>
     public Vec3<T> Side;
+    /// <summary>動く固体と、もう1つの固体が格子の中にある時の、最も近い固体ではない方の番号と、Side のうちその固体の分。</summary>
+    public int Other;
+    public Vec3<T> Rest;
+    /// <summary>もう1つの固体だけがある時の、塞がれていない体積から、向かい合う面の塞がれていない面積の平均を引いた値。</summary>
+    public Vec3<T> RestHead;
 }
 
 /// <summary>固体の位置と動き。回転行列は、物体の座標からワールドの座標へ移す。</summary>
@@ -1139,8 +1144,11 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             r[i] = source - Divergence(faces, rules, solids, x, y, z) - Image(links, p, rules, i);
             if (solids.Count > 0)
             {
-                var (side, body) = (Side(solids, rules, x, y, z), solids.Gaps[i].Body);
-                r[i] -= Vec3<T>.Dot(side, SolidVelocity(solids, rules, body, x, y, z)) + Vec3<T>.Dot(side, Turned(replies[body], Arm(solids, rules, body, x, y, z)));
+                for (var k = 0; k < 2; k++)
+                {
+                    var (side, body) = Share(solids.Gaps[i], k);
+                    r[i] -= Vec3<T>.Dot(side, SolidVelocity(solids, rules, body, x, y, z)) + Vec3<T>.Dot(side, Turned(replies[body], Arm(solids, rules, body, x, y, z)));
+                }
             }
         }
     }
@@ -1168,8 +1176,12 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             q[i] = Image(links, d, rules, i);
             if (solids.Count > 0 && solids.Gaps[i].Distance < TReal.From(2))
             {
-                int x = i % rules.X, y = i / rules.X % rules.Y, z = i / (rules.X * rules.Y), body = solids.Gaps[i].Body;
-                q[i] += Vec3<T>.Dot(Side(solids, rules, x, y, z), Turned(replies[body], Arm(solids, rules, body, x, y, z)));
+                int x = i % rules.X, y = i / rules.X % rules.Y, z = i / (rules.X * rules.Y);
+                for (var k = 0; k < 2; k++)
+                {
+                    var (side, body) = Share(solids.Gaps[i], k);
+                    q[i] += Vec3<T>.Dot(side, Turned(replies[body], Arm(solids, rules, body, x, y, z)));
+                }
             }
             sum += q[i] * d[i];
         }
@@ -1188,10 +1200,13 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         {
             if (solids.Gaps[i].Distance > TReal.From(2) || !IsWet(cells[i]))
                 continue;
-            int x = i % rules.X, y = i / rules.X % rules.Y, z = i / (rules.X * rules.Y), body = solids.Gaps[i].Body;
-            var side = solids.Gaps[i].Side;
-            if (Vec3<T>.Dot(side, side) > T.Zero)
-                Add(pushes, block * solids.Count + body, side * p[i], Arm(solids, rules, body, x, y, z));
+            int x = i % rules.X, y = i / rules.X % rules.Y, z = i / (rules.X * rules.Y);
+            for (var k = 0; k < 2; k++)
+            {
+                var (side, body) = Share(solids.Gaps[i], k);
+                if (Vec3<T>.Dot(side, side) > T.Zero)
+                    Add(pushes, block * solids.Count + body, side * p[i], Arm(solids, rules, body, x, y, z));
+            }
         }
     }
 
@@ -1205,15 +1220,20 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         {
             if (!IsWet(cells[i]))
                 continue;
-            int x = i % rules.X, y = i / rules.X % rules.Y, z = i / (rules.X * rules.Y), body = solids.Gaps[i].Body;
-            var side = Side(solids, rules, x, y, z);
-            if (Vec3<T>.Dot(side, side) <= TReal.From(1e-6))
+            int x = i % rules.X, y = i / rules.X % rules.Y, z = i / (rules.X * rules.Y);
+            var gap = solids.Gaps[i];
+            if (Vec3<T>.Dot(gap.Side, gap.Side) <= TReal.From(1e-6) && Vec3<T>.Dot(gap.Rest, gap.Rest) <= TReal.From(1e-6))
                 continue;
             // 格子の中心から測った深さを固体の表面で積分した値は、発散定理により、体積と両側の面の面積だけで決まる。
-            var push = new Vec3<T>();
+            var (push, rest) = (new Vec3<T>(), new Vec3<T>());
             for (var axis = 0; axis < 3; axis++)
-                push += Unit(axis) * (Component(rules.Acceleration, axis) * dt * (cells[i].Room - (Area(solids, rules, x, y, z, axis, 0) + Area(solids, rules, x, y, z, axis, 1)) * TReal.From(0.5)));
-            Add(pushes, block * solids.Count + body, push, Arm(solids, rules, body, x, y, z));
+            {
+                var (weight, other) = (Component(rules.Acceleration, axis) * dt, Component(gap.RestHead, axis));
+                push += Unit(axis) * (weight * (cells[i].Room - Component(gap.Lower + gap.Upper, axis) * TReal.From(0.5) - other));
+                rest += Unit(axis) * (weight * other);
+            }
+            Add(pushes, block * solids.Count + gap.Body, push, Arm(solids, rules, gap.Body, x, y, z));
+            Add(pushes, block * solids.Count + gap.Other, rest, Arm(solids, rules, gap.Other, x, y, z));
         }
     }
 
@@ -1282,10 +1302,40 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
                     gap.Volume = T.Zero;
                 gap.Lower = new(Opening(solids, rules, near, center - Unit(0) * half, 1, 2), Opening(solids, rules, near, center - Unit(1) * half, 2, 0), Opening(solids, rules, near, center - Unit(2) * half, 0, 1));
                 gap.Upper = new(Opening(solids, rules, near, center + Unit(0) * half, 1, 2), Opening(solids, rules, near, center + Unit(1) * half, 2, 0), Opening(solids, rules, near, center + Unit(2) * half, 0, 1));
+                if (only == 0)
+                    Separate(ref gap, solids, rules, center);
             }
             solids.Gaps[i] = gap;
         }
     }
+
+    /// <summary>格子の中に動く固体ともう1つの固体がある時に、それぞれの表面の分を分ける。</summary>
+    private static void Separate(ref WaterGap<T> gap, WaterSolids<T> solids, WaterRules<T> rules, Vec3<T> center)
+    {
+        var (nearest, other, half) = (T.One, -1, TReal.From(0.5));
+        for (var b = 0; b < IntrinsicMath.Min(solids.Count, 63); b++)
+        {
+            if (b == gap.Body || solids.Motions[b].Moves + solids.Motions[gap.Body].Moves == 0)
+                continue;
+            var d = Look(solids, solids.Motions[b], Apart(rules, center - solids.Motions[b].Center));
+            if (d < nearest)
+                (nearest, other) = (d, b);
+        }
+        if (other < 0)
+            return;
+        var (alone, volume) = (1L << other, T.Zero);
+        for (var k = 0; k < Parts; k++)
+            volume += Opening(solids, rules, alone, center + Unit(2) * (Part(k) - half), 0, 1);
+        volume /= TReal.From(Parts);
+        var lower = new Vec3<T>(Opening(solids, rules, alone, center - Unit(0) * half, 1, 2), Opening(solids, rules, alone, center - Unit(1) * half, 2, 0), Opening(solids, rules, alone, center - Unit(2) * half, 0, 1));
+        var upper = new Vec3<T>(Opening(solids, rules, alone, center + Unit(0) * half, 1, 2), Opening(solids, rules, alone, center + Unit(1) * half, 2, 0), Opening(solids, rules, alone, center + Unit(2) * half, 0, 1));
+        gap.Other = other;
+        gap.Rest = lower + upper * -T.One;
+        gap.RestHead = new Vec3<T>(volume, volume, volume) + (lower + upper) * -half;
+    }
+
+    /// <summary>格子の中の固体の番号と、その固体の表面の分の Side。</summary>
+    private static (Vec3<T> Side, int Body) Share(WaterGap<T> gap, int k) => k == 0 ? (gap.Side - gap.Rest, gap.Body) : (gap.Rest, gap.Other);
 
     /// <summary>塞がれた格子との間の面を閉じ、格子の中の固体の表面の面積と向きを求める。</summary>
     private static void SealBlock(Index1D block, int size, WaterRules<T> rules, WaterSolids<T> solids)
@@ -1312,6 +1362,8 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
 
     /// <summary>面や体積のうち固体の外にある割合を求める時に、1辺を分ける数。</summary>
     private const int Parts = 4;
+    /// <summary>触れ合う固体の間に残すすき間。格子の幅を1とする。</summary>
+    private const double Film = 0.06;
 
     private static T Part(int k) => (TReal.From(k) + TReal.From(0.5)) / TReal.From(Parts);
 
@@ -1331,11 +1383,23 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     /// <summary>near に印のある固体の表面までの、最も短い距離。p は格子の幅を1とした位置。</summary>
     private static T Distance(WaterSolids<T> solids, WaterRules<T> rules, long near, Vec3<T> p)
     {
-        var least = TReal.From(1e6);
+        var (still, first, second) = (TReal.From(1e6), TReal.From(1e6), TReal.From(1e6));
         for (var b = 0; b < solids.Count; b++)
-            if ((near >> IntrinsicMath.Min(b, 63) & 1) != 0)
-                least = T.Min(least, Look(solids, solids.Motions[b], Apart(rules, p - solids.Motions[b].Center)));
-        return least;
+        {
+            if ((near >> IntrinsicMath.Min(b, 63) & 1) == 0)
+                continue;
+            var d = Look(solids, solids.Motions[b], Apart(rules, p - solids.Motions[b].Center));
+            if (solids.Motions[b].Moves == 0)
+                still = T.Min(still, d);
+            else if (d < first)
+                (first, second) = (d, first);
+            else
+                second = T.Min(second, d);
+        }
+        // 触れ合う固体の表面にも、実際にはわずかなすき間があり、水が入り込んで圧力を伝える。これが無いと、底に置いた物が浮かない。
+        var between = first + T.Min(still, second);
+        var widen = between > TReal.From(-0.5) ? T.Max(T.Zero, TReal.From(Film) - between) * TReal.From(0.5) : T.Zero;
+        return T.Min(still, first) + widen;
     }
 
     /// <summary>距離の表を3方向に補間する。表の外では、表の端からの距離を足す。</summary>
