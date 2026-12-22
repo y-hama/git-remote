@@ -336,6 +336,32 @@ public sealed class SceneWorldTests : IDisposable
         Assert.NotEmpty(end.Surfaces[water].Layout.Triangles);
     }
 
+    /// <summary>省いた表面張力、縮み、粗い格子が結果に効く時だけ、警告が出る。</summary>
+    [Fact]
+    public void Limits_of_the_fluid_are_questioned_when_they_do_not_hold()
+    {
+        Pool();
+        var ball = Add("sphere", new(0, 0, 0.36), "rigid", size: 0.05);
+        Material(ball, 1000, 1e12);
+        var still = scene;
+        string[] Questioned(double gravity, long cells, double speed = 0)
+        {
+            scene = still;
+            Edit(new SceneEdit.SetGravity(new(0, 0, -gravity)), new SceneEdit.SetProperty(ball, TraitKeys.Dynamics, "velocity", new PropertyValue.Vector(new(0, 0, speed))));
+            using var world = new SceneWorld(scene, Accelerator, _ => null, Coarse with { WaterCells = cells });
+            return [.. world.Look().Approximations.Where(a => a.Value >= a.Bound && a.Advice is not null).Select(a => a.Target.En)];
+        }
+        const string flow = "Flow around bodies";
+        Assert.Empty(Questioned(9.80665, 120_000));
+        Assert.Equal([flow], Questioned(9.80665, 6200));
+        // 直径 0.1 m の球で、表面張力が重さの圧力の 1% になる重力は 0.728 m/s²。
+        Assert.Equal([flow], Questioned(0.74, 6200));
+        Assert.Equal(["Surface tension of the fluid", flow], Questioned(0.72, 6200));
+        // 音速 1482 m/s の 1/10。
+        Assert.Equal([flow], Questioned(9.80665, 6200, 148));
+        Assert.Equal(["Fluid", flow], Questioned(9.80665, 6200, 149));
+    }
+
     [Fact]
     public void Water_scenes_that_cannot_be_solved_are_refused_with_a_reason()
     {

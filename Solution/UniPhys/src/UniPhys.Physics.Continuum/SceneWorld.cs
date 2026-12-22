@@ -34,10 +34,14 @@ public sealed class SceneWorld : IWorld
         public double Deformation { get; init; }
     }
 
-
     private readonly Item[] elastic, rigid;
     private readonly Item? fluid;
     private readonly WaterField? water;
+    /// <summary>水と、水の中で動く物体のうち、表面張力が最も効きやすいもの。</summary>
+    private readonly (string Name, double Tension) finest;
+    /// <summary>水の中で動く、最も薄い物体。</summary>
+    private readonly Item? thinnest;
+
     /// <summary>水が砕けたり混ざったりして失い、熱になったとみなすエネルギー。</summary>
     private double churned;
     private readonly IElasticField? field;
@@ -124,6 +128,11 @@ public sealed class SceneWorld : IWorld
                     water.Dispose();
                     throw Fail(i, $"（厚さ {thin.Ja} m）は、流体の格子に比べて薄すぎるため計算できません。厚さを {least} m より大きくするか、容器を小さくしてください", $"(thickness {thin.En} m) is too thin for the grid of the fluid. Make it thicker than {least} m or use a smaller container");
                 }
+            var moving = rigid.Where(i => !i.Body.Fixed).ToArray();
+            thinnest = moving.MinBy(i => i.Shape.HalfThickness);
+            finest = moving.Prepend(fluid)
+                .Select(i => (i.Node.Name, WaterLimit.OfTension(2 * i.Shape.HalfThickness, material.Density, gravity.Length, trait.Vector("velocity").Length)))
+                .MaxBy(x => x.Item2);
         }
         elasticPoses = [.. elastic.Select(i => scene.WorldPose(i.Node.Id))];
         // 太陽系のように遅い動きだけのシーンでは、長い刻みで進める。
@@ -230,13 +239,27 @@ public sealed class SceneWorld : IWorld
         {
             var soft = chosen.Count(i => elastic.Contains(i));
             yield return new(new($"変形を「自動」とした物体（{chosen.Length}個）", $"Bodies with automatic deformation ({chosen.Length})"), new($"弾性体 {soft}個、剛体 {chosen.Length - soft}個", $"{soft} elastic, {chosen.Length - soft} rigid"),
-                new($"見込まれる変形 ÷ 大きさ が {RigidLimit.Bound} 以上なら弾性体。「一体」グループの中と、支点で留めた物体は剛体", $"Elastic if the expected deformation ÷ size is {RigidLimit.Bound} or more; rigid inside unified groups and on pivots"));
+                fluid is not null ? new("流体のあるシーンでは、すべて剛体とする", "All are rigid in a scene with a fluid")
+                    : new($"見込まれる変形 ÷ 大きさ が {RigidLimit.Bound} 以上なら弾性体。「一体」グループの中と、支点で留めた物体は剛体", $"Elastic if the expected deformation ÷ size is {RigidLimit.Bound} or more; rigid inside unified groups and on pivots"));
         }
         if (water is not null)
         {
-            const double sound = 1482;
-            yield return new(new("流体", "Fluid"), new("縮まない極限（音速 → ∞）。表面張力と熱は扱わない", "Incompressible limit (speed of sound → ∞); no surface tension or heat"),
-                new("最も速い物体の速さ ÷ 水の音速", "Fastest body ÷ speed of sound in water"), fastest / sound, 0.1);
+            yield return new(new("流体", "Fluid"), new("縮まない極限（音速 → ∞）。熱は扱わない", "Incompressible limit (speed of sound → ∞); no heat"),
+                new("最も速い水か物体の速さ ÷ 水の音速", "Fastest water or body ÷ speed of sound in water"), WaterLimit.OfSpeed(Math.Max(fastest, water.Fastest)), WaterLimit.SpeedBound)
+            {
+                Advice = new("流れが速すぎて、水の縮みや衝撃波を無視できません。結果は実際と異なります", "The flow is too fast to neglect compression and shock waves; the result differs from reality"),
+            };
+            yield return new(new("流体の表面張力", "Surface tension of the fluid"), new("無し", "None"),
+                new($"水の表面張力の圧力 ÷ 重さと流れの圧力。最も効きやすいのは「{finest.Name}」", $"Pressure of the surface tension of water ÷ pressure of weight and flow; strongest for \"{finest.Name}\""), finest.Tension, WaterLimit.TensionBound)
+            {
+                Advice = new($"「{finest.Name}」は小さすぎるか重力が弱すぎて、水の表面張力を無視できません。水の丸まりや、水面に浮く動きは再現されません", $"\"{finest.Name}\" is too small, or gravity too weak, to neglect the surface tension of water; rounding of the water and floating on its skin are not reproduced"),
+            };
+            if (thinnest is { } thin)
+                yield return new(new("物体のまわりの流れ", "Flow around bodies"), new($"幅 {water.CellSize:G2} m の格子で計算", $"Computed on cells of {water.CellSize:G2} m"),
+                    new($"格子の幅 ÷ 物体の厚さの半分。最大は「{thin.Node.Name}」", $"Cell size ÷ half the thickness of a body; largest for \"{thin.Node.Name}\""), water.CellSize / thin.Shape.HalfThickness, WaterLimit.CellBound)
+                {
+                    Advice = new($"「{thin.Node.Name}」が水から受ける力は、格子が粗いため 8% 以上ずれるおそれがあります（容器を小さくすると細かくなります）", $"The cells around \"{thin.Node.Name}\" are coarse and the force from the water may be off by more than 8%. A smaller container or a GPU gives finer cells"),
+                };
             yield return new(new("流体を計算する領域", "Region of the fluid"), new($"{water.Size.X:G3} × {water.Size.Y:G3} × {water.Size.Z:G3} m。端は動かない壁とみなす", $"{water.Size.X:G3} × {water.Size.Y:G3} × {water.Size.Z:G3} m; its boundary acts as a fixed wall"),
                 new($"格子の幅は {water.CellSize:G2} m。これより細かい渦が失うエネルギーは、熱とみなす", $"Cell size {water.CellSize:G2} m; energy lost to smaller eddies counts as heat"));
         }
