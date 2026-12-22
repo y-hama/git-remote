@@ -301,9 +301,53 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         // 内部のわずかなむらを表面とみなさない。わずかしか占めない格子は、周りも薄いことがあるため、必ず向きを求める。
         if (size < (fill > TReal.From(0.5) ? TReal.From(1e-2) : TReal.From(1e-20)))
             return;
-        n *= T.One / size;
+        n = Leveled(cells, grid, x, y, z, n);
+        n *= T.One / (T.Abs(n.X) + T.Abs(n.Y) + T.Abs(n.Z));
         all[index].Facing = n;
         all[index].Cut = Plane.Cut<T, TReal>(T.Abs(n.X), T.Abs(n.Y), T.Abs(n.Z), fill);
+    }
+
+    /// <summary>
+    /// 表面の向き n を、表面に最も垂直な軸に沿う列の「高さ」（列の中で物体が占める長さ）の傾きから求め直す。
+    /// </summary>
+    /// <remarks>
+    /// 周りの割合の勾配だけでは、格子を細かくしても向きに1度ほどのずれが残り、斜めの衝突で摩擦のような力を生む。
+    /// 高さの傾きは、格子を細かくすると2次で正しい向きに近づく。列の下が物体で埋まり上が空でなければ、高さは決まらないので n をそのまま返す。
+    /// </remarks>
+    private static Vec3<T> Leveled(ArrayView<GprCell<T>> cells, GprGrid grid, int x, int y, int z, Vec3<T> n)
+    {
+        T ax = T.Abs(n.X), ay = T.Abs(n.Y), az = T.Abs(n.Z);
+        var axis = ax >= ay && ax >= az ? 0 : ay >= az ? 1 : 2;
+        var up = Component(n, axis) > T.Zero ? 1 : -1;
+        var half = TReal.From(0.5);
+        var slope = Unit(axis) * TReal.From(up);
+        for (var k = 1; k <= 2; k++)
+        {
+            var side = (axis + k) % 3;
+            var (low, high) = (Height(cells, grid, x, y, z, axis, up, side, -1), Height(cells, grid, x, y, z, axis, up, side, 1));
+            if (low < T.Zero || high < T.Zero)
+                return n;
+            slope += Unit(side) * ((low - high) * half);
+        }
+        return slope;
+    }
+
+    /// <summary>side の方向に shift だけ離れた列で、物体が占める長さ。決まらなければ −1。</summary>
+    private static T Height(ArrayView<GprCell<T>> cells, GprGrid grid, int x, int y, int z, int axis, int up, int side, int shift)
+    {
+        const int reach = 3;
+        var sum = T.Zero;
+        for (var k = -reach; k <= reach; k++)
+        {
+            var step = k * up;
+            var at = At(grid, x + (side == 0 ? shift : 0) + (axis == 0 ? step : 0), y + (side == 1 ? shift : 0) + (axis == 1 ? step : 0),
+                z + (side == 2 ? shift : 0) + (axis == 2 ? step : 0));
+            var fill = at < 0 ? T.Zero : cells[at].Fill;
+            if (k == -reach && fill < TReal.From(0.99) || k == reach && fill > TReal.From(0.01))
+                return -T.One;
+            sum += fill;
+        }
+        return sum;
     }
 
     /// <summary>格子の中の表面の面積と向き。閉じた形なので、6面のうち物体が占める面積の差がそのまま表面になる。</summary>

@@ -184,7 +184,7 @@ public static class Scenarios
     /// C-8: 中心を半径の分だけ外したゴム球どうしの衝突で、角運動量の変化を測る。Y の対称面を使い、半分だけを解く。
     /// </summary>
     /// <param name="cells">半径あたりの格子の数。</param>
-    /// <returns>全体の重心のまわりの Y 軸方向の角運動量の変化（衝突前を1とする）と、物体1が受けた回転（角運動量 ÷ 衝突前の全体の角運動量）。</returns>
+    /// <returns>全体の重心のまわりの Y 軸方向の角運動量の変化と、物体1が受けた回転。どちらも、衝突前に片方の物体が持つ角運動量を1とする。</returns>
     public static (double Change, double Spin) OffCenterCollision(ContinuumSolverFactory create, int cells)
     {
         var h = BallRadius / cells;
@@ -203,10 +203,10 @@ public static class Scenarios
         // 物体1の重心は、真空中では速度の履歴でしか分からないため、試料の位置から求める。
         var own = solver.Samples().Where(s => s.Body == 0).ToList();
         var center = own.Aggregate(Vector3D.Zero, (sum, s) => sum + s.Position * s.Mass) * (1 / own.Sum(s => s.Mass));
-        // 運動量の和は 0 なので、角運動量の和は原点の取り方によらない。
+        // 運動量の和は 0 なので、角運動量の和は原点の取り方によらない。2つの球の条件は同じなので、片方の値は和の半分になる。
         var total = before[0].AngularMomentum.Y + before[1].AngularMomentum.Y;
-        return ((after[0].AngularMomentum.Y + after[1].AngularMomentum.Y) / total - 1,
-            (after[0].AngularMomentum.Y - Vector3D.Cross(center, after[0].Momentum).Y) / total);
+        return ((after[0].AngularMomentum.Y + after[1].AngularMomentum.Y - total) / (total / 2),
+            (after[0].AngularMomentum.Y - Vector3D.Cross(center, after[0].Momentum).Y) / (total / 2));
     }
 
     public static double CollisionTheoryTime => Theory.HertzContactTime(Rubber, BallRadius, BallApproach);
