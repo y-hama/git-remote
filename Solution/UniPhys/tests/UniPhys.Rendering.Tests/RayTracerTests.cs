@@ -170,6 +170,32 @@ public class RayTracerTests(RayTracerFixture fixture) : IClassFixture<RayTracerF
         Assert.Equal(Target, fixture.Tracer.Pick(scene, Camera.Of(scene), 65, 65, 32, 32));
     }
 
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(101, 67)]
+    [InlineData(257, 3)]
+    public void Every_pixel_is_drawn_at_any_image_size(int width, int height)
+    {
+        // CPU では画素をまとめて描くため、まとまりの数で割り切れない大きさでも端まで描けることを確かめる。
+        var scene = With("box", more: e => e.Add(new SceneEdit.SetScale(Target, new(1000, 1, 1000))));
+        var image = Plain(scene, Front, width, height);
+        Assert.All(Enumerable.Range(0, width * height), i => Assert.True(IsObject(image, i)));
+    }
+
+    [Fact]
+    public void Thick_torus_is_drawn_to_its_outer_edge()
+    {
+        var scene = With("torus", more: e =>
+        {
+            e.Add(new SceneEdit.SetProperty(Target, TraitKeys.Shape, "majorRadius", new PropertyValue.Real(1)));
+            e.Add(new SceneEdit.SetProperty(Target, TraitKeys.Shape, "minorRadius", new PropertyValue.Real(0.95)));
+        });
+        var b = Bounds(Plain(scene, Front, 200, 200));
+        // 外側の半径 1.95、距離 8、画角 45° から求めた幅 [画素]。
+        var expected = 200 * Math.Tan(Math.Asin(1.95 / 8)) / Math.Tan(Math.PI / 8);
+        Assert.InRange(b.Right - b.Left + 1, expected - 2, expected + 2);
+    }
+
     [Fact]
     public void Mesh_cube_matches_box()
     {
