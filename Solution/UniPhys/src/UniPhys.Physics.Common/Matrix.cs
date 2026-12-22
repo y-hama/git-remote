@@ -15,6 +15,19 @@ public readonly record struct Matrix(double XX, double YY, double ZZ, double XY,
         mass * (r.Y * r.Y + r.Z * r.Z) + own, mass * (r.Z * r.Z + r.X * r.X) + own, mass * (r.X * r.X + r.Y * r.Y) + own,
         -mass * r.X * r.Y, -mass * r.Y * r.Z, -mass * r.Z * r.X);
 
+    public static Matrix operator *(Matrix m, double s) => new(m.XX * s, m.YY * s, m.ZZ * s, m.XY * s, m.YZ * s, m.ZX * s);
+
+    public double Trace => XX + YY + ZZ;
+
+    /// <summary>物体とともに q だけ回した行列。</summary>
+    public Matrix Turned(QuaternionD q)
+    {
+        var (m, back) = (this, q.Conjugate());
+        Vector3D Column(Vector3D axis) => q.Rotate(m * back.Rotate(axis));
+        var (x, y, z) = (Column(Vector3D.UnitX), Column(Vector3D.UnitY), Column(Vector3D.UnitZ));
+        return new(x.X, y.Y, z.Z, (x.Y + y.X) / 2, (y.Z + z.Y) / 2, (z.X + x.Z) / 2);
+    }
+
     public Matrix Inverse()
     {
         var (a, b, c) = (YY * ZZ - YZ * YZ, YZ * ZX - XY * ZZ, XY * YZ - YY * ZX);

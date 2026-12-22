@@ -14,12 +14,23 @@ public sealed record ElasticMaterial(double Density, double Young, double Poisso
     public double ShearSpeed => Math.Sqrt(Shear / Density);
 }
 
+/// <summary>剛体が触れた時の性質。既定は、エネルギーを失わず、滑らかに滑る。</summary>
+/// <param name="Friction">摩擦係数（静止と動で同じ）。</param>
+/// <param name="Restitution">反発係数。</param>
+public sealed record ContactRule(double Friction = 0, double Restitution = 1);
+
 /// <summary>時刻0の物体。位置と速度は SI 単位で、速度は位置の関数として与える。</summary>
 /// <param name="Contains">点が物体の内側にあるか。</param>
 /// <param name="Min">物体を囲む直方体の角。</param>
 /// <param name="Max">物体を囲む直方体の、反対側の角。</param>
 public sealed record ContinuumBody(ElasticMaterial Material, Func<Vector3D, bool> Contains, Vector3D Min, Vector3D Max, Func<Vector3D, Vector3D> Velocity)
 {
+    /// <summary>形を厳密に表す式と、その置き方。剛体の接触に使う。無ければ、格子で表した表面を使う。</summary>
+    public (SolidShape Shape, Pose Pose)? Exact { get; init; }
+    public ContactRule Contact { get; init; } = new();
+    /// <summary>動かない（質量 → ∞ の極限）。</summary>
+    public bool Fixed { get; init; }
+
     /// <summary>一辺 size の小さな立方体のうち物体の内側にある部分の、重心と割合。</summary>
     public (Vector3D Center, double Fill) Share(Vector3D corner, double size)
     {
@@ -79,8 +90,10 @@ public sealed record ContinuumUnits(double Length, double Speed, double Density)
 /// <summary>保存量（SI 単位）。角運動量は原点のまわり。</summary>
 public readonly record struct ConservedTotals(double Mass, Vector3D Momentum, Vector3D AngularMomentum, double KineticEnergy, double ElasticEnergy)
 {
-    public double Energy => KineticEnergy + ElasticEnergy;
+    /// <summary>重力の位置エネルギー。</summary>
+    public double Potential { get; init; }
+    public double Energy => KineticEnergy + ElasticEnergy + Potential;
 
     public static ConservedTotals operator +(ConservedTotals a, ConservedTotals b) =>
-        new(a.Mass + b.Mass, a.Momentum + b.Momentum, a.AngularMomentum + b.AngularMomentum, a.KineticEnergy + b.KineticEnergy, a.ElasticEnergy + b.ElasticEnergy);
+        new(a.Mass + b.Mass, a.Momentum + b.Momentum, a.AngularMomentum + b.AngularMomentum, a.KineticEnergy + b.KineticEnergy, a.ElasticEnergy + b.ElasticEnergy) { Potential = a.Potential + b.Potential };
 }
