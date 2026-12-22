@@ -13,6 +13,7 @@
 | `UniPhys.Physics.Continuum` | Physics.Common | GPR 連続体と剛体極限のソルバ、シーンの物体の組み立て（`SceneWorld`） |
 | `UniPhys.Physics.Validation` | Physics.Common | 検証用 MPM、理論値、合格基準の測り方 |
 | `UniPhys.Rendering` | Core, Compute | カメラ、交差、各レイヤー |
+| `UniPhys.Recording` | Core | フレームの時刻、FFmpeg への受け渡し、CSV |
 | `UniPhys.Backend` | 上のすべて | ホスト、API、描画ループ、画像圧縮 |
 | `UniPhys.Frontend` | Contracts のみ | 画面 |
 | `UniPhys.Bench` | Compute, Physics.Continuum, Physics.Validation | 実機のデバイスの計測、物理の合格基準の測定 |

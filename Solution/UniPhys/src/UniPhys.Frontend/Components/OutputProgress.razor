@@ -1,0 +1,13 @@
+@inherits AppComponent
+@using System.Globalization
+
+@* 静止画の保存と録画の進み具合。 *@
+@if (App.Status?.Output is { Phase: OutputPhaseData.OutputWorking } o)
+{
+    <div class="working" role="status" data-testid="output-progress">
+        <span>@L[o.Kind == OutputKindData.OutputRecording ? "RecordingNow" : "SavingStill"]</span>
+        <progress value="@o.Progress.ToString(CultureInfo.InvariantCulture)" max="1"></progress>
+        <span class="number">@o.Progress.ToString("P0", CultureInfo.InvariantCulture)</span>
+        <button data-testid="output-cancel" @onclick="App.CancelOutput">@L["Stop"]</button>
+    </div>
+}

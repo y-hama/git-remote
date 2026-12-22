@@ -51,14 +51,22 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
     /// <summary>物体を描き、シーンの表示設定に従う補助線と、ハンドルを重ねる。</summary>
     /// <param name="surfaces">変形した物体の、今の表面。元の形の代わりに描く。</param>
     /// <param name="reuse">使い終えた画像の領域。大きさが同じなら書き込み先に使う。</param>
-    public Image Render(Scene scene, Camera camera, int width, int height, Gizmo? gizmo = null, byte[]? reuse = null, IReadOnlyDictionary<Guid, Surface>? surfaces = null)
+    public Image Render(Scene scene, Camera camera, int width, int height, Gizmo? gizmo = null, byte[]? reuse = null, IReadOnlyDictionary<Guid, Surface>? surfaces = null) =>
+        Draw(scene, new(camera, width, height), camera, height, gizmo, reuse, surfaces);
+
+    /// <summary>width×height の画像のうち、top 行から rows 行だけを描く。全体を一度に描いた時と同じ画素になる。</summary>
+    /// <param name="lineWidth">補助線の太さ [画素]。</param>
+    internal Image RenderBand(Scene scene, Camera camera, int width, int height, int top, int rows, int lineWidth, byte[]? reuse, IReadOnlyDictionary<Guid, Surface>? surfaces) =>
+        Draw(scene, new(camera, width, height, top, lineWidth), camera, rows, null, reuse, surfaces);
+
+    private Image Draw(Scene scene, CameraData view, Camera camera, int height, Gizmo? gizmo, byte[]? reuse, IReadOnlyDictionary<Guid, Surface>? surfaces)
     {
+        var width = view.Width;
         var start = Stopwatch.GetTimestamp();
         var pixels = width * height;
         Resize(pixels);
         var blocks = (pixels + blockSize - 1) / blockSize;
         var (shapes, _, lights, nodes, triangles) = Prepare(scene, camera, surfaces);
-        var view = new CameraData(camera, width, height);
         trace(blocks, blockSize, view, shapeInput.Upload(shapes), lightInput.Upload(lights), nodeInput.Upload(nodes), triangleInput.Upload(triangles), color!.View, depth!.View, normal!.View);
         // 重ね合わせまでデバイスで行い、読み出しと圧縮を1枚で済ませる。
         if (scene.View.ShowGrid || scene.View.ShowAxes)
@@ -258,7 +266,11 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
         return false;
     }
 
-    private static Float3 Ray(CameraData camera, int pixel) => camera.Direction(pixel % camera.Width + 0.5f, pixel / camera.Width + 0.5f);
+    private static Float3 Ray(CameraData camera, int pixel)
+    {
+        var (x, y) = camera.Center(pixel);
+        return camera.Direction(x, y);
+    }
 
     private static void PickKernel(Index1D index, CameraData camera, int pixel, ArrayView<ShapeData> shapes, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<int> result) =>
         result[index] = Nearest(Ray(camera, pixel), shapes, nodes, triangles).Id;
@@ -326,7 +338,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
 
     private static void Guide(int index, CameraData camera, GuideData guide, ArrayView<float> depth, ArrayView<Float3> normal, ArrayView<uint> color)
     {
-        float px = index % camera.Width + 0.5f, py = index / camera.Width + 0.5f;
+        var (px, py) = camera.Center(index);
         var d = camera.Direction(px, py);
         var limit = depth[index];
         var surface = d * limit;
@@ -344,8 +356,8 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
             var p = d * t;
             var px1 = dx * (guide.CameraZ / -dx.Z) - p;
             var py1 = dy * (guide.CameraZ / -dy.Z) - p;
-            var fx = XMath.Sqrt(px1.X * px1.X + py1.X * py1.X);
-            var fy = XMath.Sqrt(px1.Y * px1.Y + py1.Y * py1.Y);
+            var fx = XMath.Sqrt(px1.X * px1.X + py1.X * py1.X) * camera.LineWidth;
+            var fy = XMath.Sqrt(px1.Y * px1.Y + py1.Y * py1.Y) * camera.LineWidth;
             var x = p.X + guide.CameraX;
             var y = p.Y + guide.CameraY;
             var minor = XMath.Max(Line(x, guide.Spacing, fx), Line(y, guide.Spacing, fy)) * 0.25f;
@@ -398,7 +410,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
         line.Distance = Float3.Dot(p, d);
         if (line.Distance <= 0f || Behind(p, limit, surface, normal, tolerance))
             return line;
-        var pixels = (p - d * line.Distance).Length() / (line.Distance * camera.PixelSize);
+        var pixels = (p - d * line.Distance).Length() / (line.Distance * camera.PixelSize * camera.LineWidth);
         // 負の側は薄くして、向きが分かるようにする。
         line.Alpha = XMath.Clamp(1.5f - pixels, 0f, 1f) * (line.Position >= 0f ? 1f : 0.35f);
         return line;

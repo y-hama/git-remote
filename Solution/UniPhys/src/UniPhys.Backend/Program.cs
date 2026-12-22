@@ -34,6 +34,7 @@ app.MapGrpcService<SimulationApi>();
 app.MapGrpcService<ViewApi>();
 app.MapGrpcService<StreamApi>();
 app.MapGrpcService<DeviceApi>();
+app.MapGrpcService<OutputApi>();
 
 // 計算が止まったまま画面だけ動き続けないよう、異常があれば記録して終了する。
 var engine = app.Services.GetRequiredService<Engine>();

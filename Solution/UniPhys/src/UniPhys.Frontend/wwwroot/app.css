@@ -117,6 +117,13 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .modal { position: fixed; inset: 0; z-index: 40; background: #0009; display: grid; place-items: center; }
 .dialog { width: 420px; max-width: 90vw; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; }
 .dialog h2 { padding: 0 0 8px; font-size: 15px; } .dialog p { margin: 0 0 14px; }
+/* 出力する範囲の枠。画面はこの範囲がちょうど入るように描かれている。 */
+.viewport { container-type: size; }
+.output-frame { position: absolute; inset: 0; margin: auto; width: min(100cqw, 100cqh * var(--ratio)); aspect-ratio: var(--ratio); box-sizing: border-box; border: 2px solid var(--focus); box-shadow: 0 0 0 100vmax #0009; pointer-events: none; }
+.output { position: fixed; z-index: 30; top: 70px; right: 4px; width: 254px; max-height: calc(100vh - 100px); overflow: auto; box-shadow: 0 6px 20px #0008; }
+.output .check { padding: 0 0 8px; } .output .inputs { align-items: center; margin-bottom: 4px; } .output p { margin: 0 0 10px; }
+.working { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 20px #0008; }
+.working .number { min-width: 5ch; text-align: right; font-variant-numeric: tabular-nums; }
 .files { width: 620px; } .files .tools { padding: 0 0 8px; }
 .entries { height: 300px; flex: none; border: 1px solid var(--line); border-radius: 4px; margin-bottom: 8px; }
 .buttons { display: flex; justify-content: flex-end; gap: 8px; }

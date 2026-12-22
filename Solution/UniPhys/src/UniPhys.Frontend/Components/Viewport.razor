@@ -4,6 +4,11 @@
 
 <section class="viewport" @ref="element" tabindex="0" data-testid="viewport">
     <canvas></canvas>
+    @if (App.OutputDialog is not null)
+    {
+        <div class="output-frame" data-testid="output-frame" style="--ratio: @App.OutputForm.Ratio.ToString(System.Globalization.CultureInfo.InvariantCulture)"></div>
+    }
+    <OutputProgress />
     <div class="modes">
         @foreach (var (kind, key) in Modes)
         {

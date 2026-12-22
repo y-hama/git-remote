@@ -4,6 +4,8 @@
 @{
     var s = App.Status;
     var running = s?.State == RunStateData.RunRunning;
+    var busy = s?.Output is { Phase: OutputPhaseData.OutputWorking };
+    var recording = busy && s!.Output.Kind == OutputKindData.OutputRecording;
 }
 <nav class="menubar" data-testid="menubar">
     @Menu("File", @<text>
@@ -17,8 +19,8 @@
         @Item("save-as", "SaveAs", App.SaveAs)
         <hr />
         @Item("import-mesh", "ImportMesh", () => ObjectTree.AddMesh(App), !running)
-        @Later("ExportCsv", "M2")
-        @Later("SaveStill", "M2")
+        @Item("export-csv", "ExportCsv", App.ExportCsv, s?.Physics is not null)
+        @Item("save-still", "SaveStill", () => App.ShowOutput(OutputKindData.OutputStill), s is not null && !running && !busy)
         <hr />
         @Item("exit", "Exit", App.Exit)
     </text>)
@@ -33,14 +35,10 @@
         {
             @Choice($"×{scale}", s?.TimeScale == scale, () => App.Control(Action.TimeScale, scale))
         }
-        <hr />
-        <div class="caption">@L["Mode"]</div>
-        @Choice(L["ModeRealtime"], true, () => Task.CompletedTask)
-        @Later("ModeRecord", "M2")
     </text>)
     @Menu("Recording", @<text>
-        @Later("RecordSettings", "M2")
-        @Later("RecordStart", "M2")
+        @Item("record", "RecordSettings", () => App.ShowOutput(OutputKindData.OutputRecording), s is not null && !running && !busy)
+        @Item("record-stop", "RecordStop", App.CancelOutput, recording)
     </text>)
     @Menu("View", @<text>
         <div class="caption">@L["FrameRate"]</div>
@@ -57,7 +55,6 @@
         @Choice(L["ShowGrid"], App.Scene?.ShowGrid == true, () => App.SetView(new() { ShowGrid = App.Scene?.ShowGrid != true }))
         @Choice(L["ShowAxes"], App.Scene?.ShowAxes == true, () => App.SetView(new() { ShowAxes = App.Scene?.ShowAxes != true }))
         @Choice(L["AmbientLight"], App.Scene?.AmbientLight == true, () => App.SetView(new() { AmbientLight = App.Scene?.AmbientLight != true }))
-        @Later("Quality", "M2")
         @Later("FieldLayers", "M4")
         <hr />
         <div class="caption">@L["Language"]</div>
@@ -70,13 +67,13 @@
         @Later("Log", "M2")
     </text>)
     <span class="run-state @(running ? "on" : "")" data-testid="run-state">
-        <span class="state">@L[running ? "Running" : s?.State == RunStateData.RunPaused ? "Paused" : "Stopped"]</span>
+        <span class="state">@L[recording ? "RecordingNow" : running ? "Running" : s?.State == RunStateData.RunPaused ? "Paused" : "Stopped"]</span>
         <span class="number">t = @(s is null ? "0" : s.Time.ToString("0.000")) s</span>
     </span>
     <div class="run-buttons" role="toolbar" aria-label="@L["Simulation"]">
-        @Icon("quick-play", "Play", "M4 2.5v11l9-5.5z", Action.Play, s is not null && !running)
-        @Icon("quick-pause", "Pause", "M4 3h3v10H4zM9 3h3v10H9z", Action.Pause, running)
-        @Icon("quick-reset", "Reset", "M3 3h2v10H3zM13 3v10L6 8z", Action.Reset, s is not null && s.State != RunStateData.RunStopped)
+        @Icon("quick-play", "Play", "M4 2.5v11l9-5.5z", Action.Play, s is not null && !running && !recording)
+        @Icon("quick-pause", "Pause", "M4 3h3v10H4zM9 3h3v10H9z", Action.Pause, running && !recording)
+        @Icon("quick-reset", "Reset", "M3 3h2v10H3zM13 3v10L6 8z", Action.Reset, s is not null && s.State != RunStateData.RunStopped && !recording)
     </div>
 </nav>
 @if (open is not null)
