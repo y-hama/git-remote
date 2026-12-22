@@ -886,13 +886,31 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         return (traction, velocity);
     }
 
-    /// <summary>応力 −p I − ρ cs² G dev G。G = AᵀA で、G − I を直接求める。</summary>
+    /// <summary>
+    /// Neo-Hookean 弾性体の応力 σ = (μ (F Fᵀ − I) + λ/2 (J² − 1) I) / J。F = A⁻¹、J = det F。a は A − I。
+    /// </summary>
     private static Mat3<T> Stress(Mat3<T> a, GprMaterial<T> material)
     {
-        var g = a + a.Transposed() + a.Transposed() * a;
-        var deviator = g.PlusDiagonal(-g.Trace() / TReal.From(3));
+        // 小さな変形で桁落ちしないよう、F − I = −F (A − I) と、J の代わりに det A − 1 から求める。
         var volume = a.DeterminantMinusOne();
-        var shear = (deviator + g * deviator) * (-material.Density * (T.One + volume) * material.ShearSpeed2);
-        return shear.PlusDiagonal(-material.Bulk * volume);
+        var ratio = T.One + volume;
+        var stretch = Inverse(a, ratio) * a * -T.One;
+        var strain = stretch + stretch.Transposed() + stretch * stretch.Transposed();
+        var shear = material.Density * material.ShearSpeed2;
+        var lambda = material.Bulk - shear * TReal.From(2.0 / 3);
+        var pressure = lambda * TReal.From(0.5) * volume * (TReal.From(2) + volume) / ratio;
+        return (strain * (shear * ratio)).PlusDiagonal(-pressure);
+    }
+
+    /// <summary>I + a の逆行列。</summary>
+    private static Mat3<T> Inverse(Mat3<T> a, T determinant)
+    {
+        T x = T.One + a.M00, y = T.One + a.M11, z = T.One + a.M22;
+        return new Mat3<T>
+        {
+            M00 = y * z - a.M12 * a.M21, M01 = a.M02 * a.M21 - a.M01 * z, M02 = a.M01 * a.M12 - a.M02 * y,
+            M10 = a.M12 * a.M20 - a.M10 * z, M11 = x * z - a.M02 * a.M20, M12 = a.M02 * a.M10 - x * a.M12,
+            M20 = a.M10 * a.M21 - y * a.M20, M21 = a.M01 * a.M20 - x * a.M21, M22 = x * y - a.M01 * a.M10,
+        } * (T.One / determinant);
     }
 }
