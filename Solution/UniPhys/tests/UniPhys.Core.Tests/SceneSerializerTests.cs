@@ -13,7 +13,7 @@ public class SceneSerializerTests
             new SceneEdit.AddObject(camera, "カメラ", null, [TraitKeys.Camera]),
             new SceneEdit.SetProperty(camera, TraitKeys.Camera, "target", new PropertyValue.Reference(ball)),
         ])).Scene;
-        return scene with { View = scene.View with { ActiveCamera = camera, ShowGrid = false, AmbientLight = true } };
+        return scene with { Method = ElasticMethod.Mpm, View = scene.View with { ActiveCamera = camera, ShowGrid = false, AmbientLight = true } };
     }
 
     [Fact]
@@ -32,11 +32,20 @@ public class SceneSerializerTests
         Assert.False(SceneSerializer.Deserialize(json).View.AmbientLight);
     }
 
+    [Fact]
+    public void Files_saved_before_the_method_setting_use_the_main_solver()
+    {
+        var json = SceneSerializer.Serialize(Sample());
+        Assert.Equal(ElasticMethod.Mpm, SceneSerializer.Deserialize(json).Method);
+        Assert.Equal(ElasticMethod.Gpr, SceneSerializer.Deserialize(json.Replace("  \"method\": \"Mpm\",\n", "")).Method);
+    }
+
     [Theory]
     [InlineData("\"version\": 1", "\"version\": 2")]
     [InlineData("\"version\": 1", "\"version\": \"x\"")]
     [InlineData("\"uniphys-scene\"", "\"other\"")]
     [InlineData("\"Micro\"", "\"7\"")]
+    [InlineData("\"Mpm\"", "\"7\"")]
     [InlineData("\"dynamics\"", "\"magic\"")]
     [InlineData("\"density\": 1000", "\"density\": -1")]
     [InlineData("\"density\"", "\"weight\"")]

@@ -3,15 +3,6 @@ using UniPhys.Core;
 
 namespace UniPhys.Physics.Continuum;
 
-/// <summary>弾性体1つを、初めの姿勢からの移動と回転、保存量で表したもの。SI 単位、角運動量は原点のまわり。</summary>
-/// <param name="Center">重心の位置。</param>
-/// <param name="Turn">初めの向きからの回転。物体全体の平均の角速度を積み重ねたもの。</param>
-public sealed record ElasticBodyState(Vector3D Center, QuaternionD Turn, Vector3D AngularVelocity, ConservedTotals Totals)
-{
-    /// <summary>今の表面。格子を使わずに動いている、変形していない物体では null。</summary>
-    public Surface? Surface { get; init; }
-}
-
 /// <summary>
 /// 広い空間を動き回る弾性体を GPR で解く。格子は物体の周りだけに置き、物体とともに移す。
 /// </summary>
@@ -20,7 +11,7 @@ public sealed record ElasticBodyState(Vector3D Center, QuaternionD Turn, Vector3
 /// 近づいた物体は同じ領域で解き、離れたら分ける。
 /// 回らずに飛ぶだけの、変形していない物体は、一様な移動が GPR の厳密な解なので、他の物体に近づくまで格子を使わない。
 /// </remarks>
-public sealed class ElasticField : IDisposable
+public sealed class ElasticField : IElasticField
 {
     /// <summary>物体から領域の端までの、作り直す時の幅と、作り直しを始める幅。格子の数で表す。</summary>
     private const int wide = 6, narrow = 3;
@@ -103,11 +94,13 @@ public sealed class ElasticField : IDisposable
         Arrange();
     }
 
+    public LocalizedText Method { get; } = new("GPR のニュートン極限（光速 → ∞）", "Newtonian limit of GPR (speed of light → ∞)");
     public double TimeStep { get; }
     public double CellSize => units.Length;
     public long Steps { get; private set; }
     /// <summary>物体を解いている格子の数。</summary>
     public long Cells => regions.Sum(r => r.Solver is null ? 0L : Count(r.Area) * r.Members.Length);
+    public long Particles => 0;
     /// <summary>計算が壊れて、値が有限でなくなったか。</summary>
     public bool Failed { get; private set; }
 

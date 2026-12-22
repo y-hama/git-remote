@@ -10,14 +10,24 @@ public sealed record BodyReport(Vector3D Velocity, Vector3D AngularVelocity, dou
 /// <param name="MomentumError">運動量の変化 ÷ 時刻0の各物体の運動量の大きさの和。</param>
 /// <param name="AngularMomentumError">角運動量の変化 ÷ 時刻0の各物体の角運動量の大きさの和。</param>
 /// <param name="EnergyError">全エネルギーの変化 ÷ 時刻0の値。</param>
-/// <param name="Cells">物体を解いている格子の数。</param>
-public sealed record WorldReport(double KineticEnergy, double ElasticEnergy, double MassError, double MomentumError, double AngularMomentumError, double EnergyError, long Cells);
+/// <param name="Cells">弾性体を解いている格子の数。</param>
+/// <param name="Particles">弾性体を表す粒子の数。粒子を使わない解き方では 0。</param>
+public sealed record WorldReport(double KineticEnergy, double ElasticEnergy, double MassError, double MomentumError, double AngularMomentumError, double EnergyError, long Cells, long Particles = 0);
+
+/// <summary>使っている近似1つ。</summary>
+/// <param name="Target">対象。</param>
+/// <param name="Limit">採っている極限や、省いた効果。</param>
+/// <param name="Basis">そう扱ってよい根拠。</param>
+/// <param name="Value">根拠になる値。値で判断しないものは null。</param>
+/// <param name="Bound">Value がこれより小さければ、省いた効果は無視できる。</param>
+public sealed record Approximation(LocalizedText Target, LocalizedText Limit, LocalizedText Basis, double? Value = null, double? Bound = null);
 
 /// <summary>ある時刻の、動いた物体の姿勢（ワールド座標）と状態の写し。</summary>
 public sealed record WorldView(ImmutableDictionary<Guid, Pose> Poses, ImmutableDictionary<Guid, BodyReport> Bodies, WorldReport Total)
 {
     /// <summary>変形しうる物体の、今の表面。元の形のままの物体は入れない。</summary>
     public ImmutableDictionary<Guid, Surface> Surfaces { get; init; } = ImmutableDictionary<Guid, Surface>.Empty;
+    public ImmutableArray<Approximation> Approximations { get; init; } = [];
 
     /// <summary>時刻0のシーンの物体を、今の位置に置いたもの。</summary>
     public Scene Place(Scene scene)

@@ -31,6 +31,7 @@ public static class SceneSerializer
             ["format"] = "uniphys-scene",
             ["version"] = CurrentVersion,
             ["scale"] = scene.Scale.ToString(),
+            ["method"] = scene.Method.ToString(),
             ["view"] = new JsonObject
             {
                 ["activeCamera"] = scene.View.ActiveCamera?.ToString(),
@@ -78,6 +79,13 @@ public static class SceneSerializer
                 AmbientLight = view["ambientLight"] is not null && Get<bool>(view, "ambientLight"),
             });
 
+            // 後から加えた項目なので、無いファイルも読む。
+            if (root["method"] is not null)
+                scene = scene with
+                {
+                    Method = Get<string>(root, "method") is var method && Enum.GetNames<ElasticMethod>().Contains(method) ? Enum.Parse<ElasticMethod>(method)
+                        : throw Fail($"不明な解き方「{method}」です", $"Unknown method \"{method}\""),
+                };
             scene = ReadNodes(scene, root["nodes"], null);
             if (scene.View.ActiveCamera is { } active && (scene.Nodes.GetValueOrDefault(active) as SceneObject)?.Trait(TraitKeys.Camera) is null)
                 throw Fail("使用中のカメラが見つかりません", "The active camera does not exist");

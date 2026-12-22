@@ -12,6 +12,9 @@ public sealed class SurfaceTests : IDisposable
 
     public void Dispose() => devices.Dispose();
 
+    private IElasticField Field(bool mpm, ContinuumBody[] bodies, bool[] spins, double h, Surface[]? outlines) =>
+        mpm ? new MpmField(devices.AcceleratorFor(DeviceRole.Physics), bodies, spins, h, outlines) : new ElasticField(devices.AcceleratorFor(DeviceRole.Physics), bodies, spins, h, outlines);
+
     private static SceneObject Node(string kind, Vector3D scale)
     {
         var id = Guid.NewGuid();
@@ -53,8 +56,10 @@ public sealed class SurfaceTests : IDisposable
     }
 
     /// <summary>回る箱の表面は、角もゆがまず物体とともに回る。表面を求めても、計算の結果は変わらない。</summary>
-    [Fact]
-    public void Surface_turns_with_a_spinning_box_and_does_not_affect_it()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Surface_turns_with_a_spinning_box_and_does_not_affect_it(bool mpm)
     {
         const double half = 0.05, h = half / 4;
         var box = Node("box", Vector3D.One * 0.1);
@@ -63,9 +68,8 @@ public sealed class SurfaceTests : IDisposable
         bool Inside(Vector3D p) => Math.Abs(p.X) < half && Math.Abs(p.Y) < half && Math.Abs(p.Z) < half;
         var body = new ContinuumBody(Scenarios.Rubber, Inside, Vector3D.One * -half, Vector3D.One * half, p => new Vector3D(1, 0, 0) + Vector3D.Cross(spin, p));
         var outline = BodySurface.Of(box, Pose.Identity, _ => null, h);
-        var accelerator = devices.AcceleratorFor(DeviceRole.Physics);
-        using var field = new ElasticField(accelerator, [body], [true], h, [outline]);
-        using var plain = new ElasticField(accelerator, [body], [true], h);
+        using var field = Field(mpm, [body], [true], h, [outline]);
+        using var plain = Field(mpm, [body], [true], h, null);
         var steps = (int)(1 / spin.Length / field.TimeStep);
         for (var i = 0; i < steps; i++)
         {
@@ -81,8 +85,10 @@ public sealed class SurfaceTests : IDisposable
     }
 
     /// <summary>ぶつかった球の表面は、触れた面でつぶれ、相手にめり込まない。</summary>
-    [Fact]
-    public void Surfaces_flatten_where_balls_touch()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Surfaces_flatten_where_balls_touch(bool mpm)
     {
         const double radius = 0.05, h = radius / 5, speed = 3;
         var node = Node("sphere", Vector3D.One * radius);
@@ -90,7 +96,7 @@ public sealed class SurfaceTests : IDisposable
             new(x - radius, -radius, -radius), new(x + radius, radius, radius), _ => new(v, 0, 0));
         const double apart = radius + h;
         var outlines = new[] { -apart, apart }.Select(x => BodySurface.Of(node, new(new(x, 0, 0), QuaternionD.Identity), _ => null, h)).ToArray();
-        using var field = new ElasticField(devices.AcceleratorFor(DeviceRole.Physics), [Ball(-apart, speed), Ball(apart, -speed)], [false, false], h, outlines);
+        using var field = Field(mpm, [Ball(-apart, speed), Ball(apart, -speed)], [false, false], h, outlines);
         // 運動エネルギーが最も小さくなる時、最もつぶれている。触れる前は、丸め誤差で増減するだけなので待つ。
         var states = field.Look();
         double Kinetic() => states.Sum(s => s.Totals.KineticEnergy);
