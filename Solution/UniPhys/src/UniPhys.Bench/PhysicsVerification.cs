@@ -95,6 +95,31 @@ internal static class PhysicsVerification
         foreach (var reynolds in new[] { 10, 100 })
             Row($"G-10 Taylor–Green 渦の減衰率 ÷ 理論（レイノルズ数 {reynolds}）", () => $"{FluidScenarios.TaylorGreen(Gpr, cells, reynolds):F4}");
 
+        // 音速→∞の極限（縮まない流体）。
+        IFluidSolver Limit(FluidGrid grid, FluidMaterial material, Func<Vector3D, double> fill, Func<Vector3D, Vector3D> velocity, Vector3D acceleration) =>
+            new WaterSolver<float, Fp32>(accelerator, grid, material, fill, velocity, acceleration);
+        var filled = WaterScenarios.Filled(Limit);
+        Row("極限 G-10 静水圧の誤差、生じた速さ ÷ √(gh)", () => Still(FluidScenarios.StillWater(filled, cells)));
+        Row("極限 G-10 ポアズイユ流の誤差（流れ始め）", () => $"{FluidScenarios.Poiseuille(filled, cells, 0.3):P2}");
+        Row("極限 G-10 ポアズイユ流の誤差（落ち着いた後）", () => $"{FluidScenarios.Poiseuille(filled, cells, 2.5):P2}");
+        foreach (var reynolds in new[] { 100, 1000 })
+            Row($"極限 G-10 Taylor–Green 渦の減衰率 ÷ 理論（レイノルズ数 {reynolds}）", () => $"{FluidScenarios.TaylorGreen(filled, cells, reynolds):F4}");
+        Row("極限 水面のある水の底の水圧 ÷ ρgh、生じた速さ m/s", () =>
+        {
+            var (pressure, speed) = WaterScenarios.StillPool(Limit, cells);
+            return $"{pressure:F5}、{speed:E1}";
+        });
+        Row("極限 揺れる水の周期 ÷ 理論、3周期後の揺れの大きさ ÷ 初め", () =>
+        {
+            var (period, amplitude) = WaterScenarios.Sloshing(Limit, cells);
+            return $"{period:F4}、{amplitude:F3}";
+        });
+        Row("極限 水柱の崩壊: 質量の変化、エネルギーの増え過ぎ、最も詰まった格子、1秒後のエネルギー", () =>
+        {
+            var (mass, gain, fill, left) = WaterScenarios.DamBreak(Limit, cells);
+            return $"{mass:E1}、{gain:P2}、{fill:F4}、{left:P0}";
+        });
+
         static string Still((double Pressure, double Speed) r) => $"{r.Pressure:P4}、{r.Speed:E1}";
     }
 
