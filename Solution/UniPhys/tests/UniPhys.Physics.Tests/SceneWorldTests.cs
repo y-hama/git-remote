@@ -382,4 +382,60 @@ public sealed class SceneWorldTests : IDisposable
         Add("sphere", new(0, 0, 0.4), "auto");
         World().Dispose();
     }
+
+    /// <summary>熱の特性を加える。外へは熱を出さない。</summary>
+    private void Warm(Guid id, double temperature, double conductivity = 400, double capacity = 400)
+    {
+        Edit(new SceneEdit.AddTrait(id, TraitKeys.Heat));
+        foreach (var (key, value) in new[] { ("temperature", temperature), ("conductivity", conductivity), ("capacity", capacity), ("emissivity", 0) })
+            Edit(new SceneEdit.SetProperty(id, TraitKeys.Heat, key, new PropertyValue.Real(value)));
+    }
+
+    /// <summary>床を滑って止まった箱の運動エネルギーは、すべて箱と床の熱になる。</summary>
+    [Fact]
+    public void Friction_warms_both_bodies_by_the_lost_energy()
+    {
+        Edit(new SceneEdit.SetGravity(new(0, 0, -9.80665)));
+        var floor = Add("box", new(0, 0, -0.1), "fixed", size: 0.1);
+        Edit(new SceneEdit.SetProperty(floor, TraitKeys.Shape, "size", new PropertyValue.Vector(new(0.8, 0.4, 0.2))));
+        var box = Add("box", new(-0.2, 0, 0.05), "rigid", new(1, 0, 0), size: 0.05);
+        Material(box, 1000, 1e9);
+        Material(floor, 1000, 1e9);
+        Warm(box, 300);
+        Warm(floor, 300);
+        using var world = World();
+        while (world.Look().Total.KineticEnergy > 1e-9 && world.Halt is null && world.Look().Poses[box].Position.X < 0.4)
+            world.Step();
+        // 熱は 1/60 秒ごとに加わるので、少し待つ。
+        for (var n = 0; n < 10; n++)
+            world.Step();
+        var end = world.Look();
+        double Gain(Guid id, double volume) => (end.Bodies[id].Temperature!.Value.Mean - 300) * volume * 1000 * 400;
+        var (a, b) = (Gain(box, 0.001), Gain(floor, 0.8 * 0.4 * 0.2));
+        Assert.InRange((a + b) / end.Total.Heat, 0.999, 1.001);
+        Assert.InRange(end.Total.Heat, 0.49, 0.51);
+        Assert.True(a > 0.1 && b > 0.1);
+        Assert.True(end.Bodies[box].Temperature!.Value.Highest > end.Bodies[box].Temperature!.Value.Mean);
+    }
+
+    /// <summary>熱い箱を冷たい箱に載せると、触れた面を通って同じ温度に近づく。離れていれば変わらない。</summary>
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(0.02, false)]
+    public void Heat_passes_only_between_touching_bodies(double gap, bool expected)
+    {
+        var (lower, upper) = (Add("box", new(0, 0, 0), "fixed", size: 0.01), Add("box", new(0, 0, 0.02 + gap), "fixed", size: 0.01));
+        Warm(lower, 300);
+        Warm(upper, 400);
+        using var world = World();
+        // 熱が全体に広がる時間 L²/α は、4 cm で 1.6 秒。
+        for (var n = 0; n * world.TimeStep < 2; n++)
+            world.Step();
+        var (low, high) = (world.Look().Bodies[lower].Temperature!.Value.Mean, world.Look().Bodies[upper].Temperature!.Value.Mean);
+        Assert.Equal(700, low + high, 0.01);
+        if (expected)
+            Assert.InRange(high - low, 0, 5);
+        else
+            Assert.Equal(100, high - low, 0.001);
+    }
 }

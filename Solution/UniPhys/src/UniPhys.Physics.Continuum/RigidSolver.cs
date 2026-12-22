@@ -94,6 +94,7 @@ public sealed class RigidSolver : IContinuumSolver
     private List<Support> supports = [];
     /// <summary>supports を求めたステップの長さ。</summary>
     private double supportTime = 1;
+    private List<(int First, int Second, Vector3D Point, double Heat)> warmed = [];
     private Vector3D outsideMomentum, outsideAngular;
 
     /// <param name="domain">格子の幅だけを使う。物体は領域の外へも動ける。</param>
@@ -134,6 +135,16 @@ public sealed class RigidSolver : IContinuumSolver
     public long Steps { get; private set; }
     /// <summary>摩擦と衝突で失われ、熱になった運動エネルギー。</summary>
     public double Heat { get; private set; }
+    /// <summary>熱が出た場所を覚えておくか。覚えた分は TakeHeat で受け取る。</summary>
+    public bool KeepsHeat { get; set; }
+
+    /// <summary>前に呼んだ後に、2つの物体が触れた所で出た熱。</summary>
+    public IReadOnlyList<(int First, int Second, Vector3D Point, double Heat)> TakeHeat()
+    {
+        var taken = warmed;
+        warmed = [];
+        return taken;
+    }
 
     /// <summary>物体が今までに剛体とぶつかった、最も速い速さ（面に垂直な向き）。</summary>
     public double StrongestImpact(int body) => impacts[body];
@@ -456,7 +467,10 @@ public sealed class RigidSolver : IContinuumSolver
             // 力積がした仕事。すべて摩擦と、弾まない接触で失われる分である。
             var (a, b) = (groups[s.A], groups[s.B]);
             Vector3D Mean(Group g, int i, Vector3D arm) => (start[i].Velocity + g.Velocity + Vector3D.Cross(start[i].Angular + g.Angular, arm)) * 0.5;
-            Heat -= Vector3D.Dot(s.Impulse, Mean(b, s.B, s.ArmB) - Mean(a, s.A, s.ArmA));
+            var lost = -Vector3D.Dot(s.Impulse, Mean(b, s.B, s.ArmB) - Mean(a, s.A, s.ArmA));
+            Heat += lost;
+            if (KeepsHeat && lost != 0)
+                warmed.Add((s.First, s.Second, s.Point, lost));
         }
         var from = groups.Select(g => g.Motion.Position).ToArray();
         for (var i = 0; i < groups.Length; i++)
@@ -672,7 +686,7 @@ public sealed class RigidSolver : IContinuumSolver
     /// </summary>
     private void Bounce(List<(Manifold, double)> found)
     {
-        var springs = new List<(int A, int B, Vector3D ArmA, Vector3D ArmB, Vector3D Point, Vector3D Normal, double Stiffness, double Return, double Friction, double Quiet)>();
+        var springs = new List<(int First, int Second, int A, int B, Vector3D ArmA, Vector3D ArmB, Vector3D Point, Vector3D Normal, double Stiffness, double Return, double Friction, double Quiet)>();
         foreach (var (m, rest) in found)
         {
             var near = touch * Scale(m);
@@ -688,7 +702,7 @@ public sealed class RigidSolver : IContinuumSolver
             {
                 var closing = -Vector3D.Dot(gb.VelocityAt(t.Point) - ga.VelocityAt(t.Point), t.Normal);
                 (impacts[m.First], impacts[m.Second]) = (Math.Max(impacts[m.First], closing), Math.Max(impacts[m.Second], closing));
-                springs.Add((pa.Group, pb.Group, t.Point - ga.Motion.Position, t.Point - gb.Motion.Position, t.Point, t.Normal, stiffness * t.Weight, back, Math.Sqrt(pa.Rule.Friction * pb.Rule.Friction), rest));
+                springs.Add((m.First, m.Second, pa.Group, pb.Group, t.Point - ga.Motion.Position, t.Point - gb.Motion.Position, t.Point, t.Normal, stiffness * t.Weight, back, Math.Sqrt(pa.Rule.Friction * pb.Rule.Friction), rest));
             }
         }
         var energy = Kinetic();
@@ -751,7 +765,12 @@ public sealed class RigidSolver : IContinuumSolver
             Account(s.A, s.B, impulse, s.Point, s.Point);
         }
         AccountPinned(pinned);
-        Heat += energy - Kinetic();
+        var left = energy - Kinetic();
+        Heat += left;
+        // 点ごとの分け方は分からないので、受けた力積の大きさで分ける。
+        var whole = total.Sum(t => t.Length);
+        if (KeepsHeat && whole > 0)
+            warmed.AddRange(springs.Select((s, i) => (s.First, s.Second, s.Point, left * total[i].Length / whole)));
     }
 
     private double Kinetic() => groups.Sum(g => g.Moves ? (Vector3D.Dot(g.Motion.Momentum, g.Velocity) + Vector3D.Dot(g.Motion.Spin, g.Angular)) / 2 : 0);

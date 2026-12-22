@@ -56,6 +56,13 @@
                             <dl>@Row("ObjectCount", s.ObjectCount.ToString()) @Row("Cells", s.Physics?.Cells.ToString("N0")) @Row("ParticleCount", s.Physics?.Particles.ToString("N0")) @Row("Temperature", s.Physics is { HasTemperature: true } warm ? $"{warm.Temperature:0.0} K" : null) @Row("Pressure", s.Physics is { HasPressure: true } pushed ? $"{Numbers.Text(pushed.Pressure / pushed.PressureUnit.SiPerUnit)} {pushed.PressureUnit.Symbol}" : null)</dl>
                             <p class="note">@(s.Physics is null ? L["PhysicsNotStarted"] : L[!Micro ? "StatParticlesNote" : s.Physics.HasTemperature ? "StatParticlesMicroNote" : "StatParticlesWaveNote"])</p>
                             break;
+                        case "StatTemperature":
+                            <dl>
+                                @Row("MeanTemperature", s.Physics is { HasTemperature: true } mean ? $"{mean.Temperature:0.00} K" : null)
+                                @Row("HighestTemperature", s.Physics is { HasHighestTemperature: true } high ? $"{high.HighestTemperature:0.00} K" : null)
+                            </dl>
+                            <p class="note">@(s.Physics is null ? L["PhysicsNotStarted"] : L[!Micro ? "StatTemperatureNote" : s.Physics.HasTemperature ? "StatParticlesMicroNote" : "StatParticlesWaveNote"])</p>
+                            break;
                         case "StatEnergy":
                             <dl>
                                 @Row("KineticEnergy", Energy(s.Physics?.KineticEnergy), 1) @Row("ElasticEnergy", Energy(s.Physics?.ElasticEnergy), 2)
@@ -112,7 +119,7 @@
 
 @code {
     private static readonly (string Key, string? From)[] Tabs =
-        [("StatParticles", null), ("StatEnergy", null), ("StatTemperature", "M4"), ("StatErrors", null), ("StatApproximation", null), ("StatSimulation", null)];
+        [("StatParticles", null), ("StatEnergy", null), ("StatTemperature", null), ("StatErrors", null), ("StatApproximation", null), ("StatSimulation", null)];
     private string tab = "StatSimulation";
 
     private bool Micro => App.Scene?.Scale == Scale.Micro;

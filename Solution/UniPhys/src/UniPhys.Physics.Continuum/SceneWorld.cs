@@ -8,9 +8,9 @@ namespace UniPhys.Physics.Continuum;
 /// <param name="CellsAcross">最も薄い弾性体の、厚さの半分あたりの格子の数。</param>
 /// <param name="MaxCells">弾性体を囲む格子の数の上限。超える時は格子を粗くする。</param>
 /// <param name="WaterCells">水を解く格子の数。</param>
-public sealed record WorldDetail(int CellsAcross, long MaxCells, long WaterCells = 20_000)
+public sealed record WorldDetail(int CellsAcross, long MaxCells, long WaterCells = 20_000, long HeatCells = 20_000)
 {
-    public static WorldDetail For(Accelerator accelerator) => accelerator.AcceleratorType == AcceleratorType.CPU ? new(6, 60_000) : new(16, 2_000_000, 1_000_000);
+    public static WorldDetail For(Accelerator accelerator) => accelerator.AcceleratorType == AcceleratorType.CPU ? new(6, 60_000) : new(16, 2_000_000, 1_000_000, 500_000);
 }
 
 /// <summary>
@@ -46,6 +46,10 @@ public sealed class SceneWorld : IWorld
     private double churned;
     private readonly IElasticField? field;
     private readonly RigidSolver? solids;
+    private readonly HeatField? heat;
+    /// <summary>温度を計算する剛体の番号と、計算できない物体の名前。</summary>
+    private readonly int[] heated = [];
+    private readonly string[] cold = [];
     private readonly Vector3D gravity;
     private readonly Pose[] elasticPoses;
     private readonly (Guid Id, Pose Pose, int[] Members)[] movers;
@@ -134,6 +138,15 @@ public sealed class SceneWorld : IWorld
                 .Select(i => (i.Node.Name, WaterLimit.OfTension(2 * i.Shape.HalfThickness, material.Density, gravity.Length, trait.Vector("velocity").Length)))
                 .MaxBy(x => x.Item2);
         }
+        cold = [.. elastic.Append(fluid).OfType<Item>().Where(i => i.Node.Trait(TraitKeys.Heat) is not null).Select(i => i.Node.Name)];
+        heated = [.. rigid.Index().Where(r => r.Item.Node.Trait(TraitKeys.Heat) is not null).Select(r => r.Index)];
+        if (heated.Length > 0)
+            heat = new(accelerator, [.. heated.Select(k =>
+            {
+                var (node, trait) = (rigid[k].Node, rigid[k].Node.Trait(TraitKeys.Heat)!);
+                return new HeatedBody(k, BodyShape.Of(node, Pose.Identity, meshes)!, scene.WorldPose(node.Id), new(rigid[k].Body.Material.Density, trait.Real("conductivity"), trait.Real("capacity"), trait.Real("emissivity")),
+                    trait.Real("temperature"), new(trait.Real("surroundings"), trait.Real("transfer")));
+            })], solids!, detail.HeatCells);
         elasticPoses = [.. elastic.Select(i => scene.WorldPose(i.Node.Id))];
         // 太陽系のように遅い動きだけのシーンでは、長い刻みで進める。
         TimeStep = field?.TimeStep ?? idle;
@@ -150,6 +163,7 @@ public sealed class SceneWorld : IWorld
     {
         field?.Dispose();
         water?.Dispose();
+        heat?.Dispose();
         solids?.Dispose();
     }
 
@@ -164,6 +178,7 @@ public sealed class SceneWorld : IWorld
             water.Run(TimeStep);
         else
             solids?.Run(TimeStep);
+        heat?.Run(TimeStep);
         steps++;
         if (field?.Failed == true || water?.Failed == true)
             Halt = new("計算が不安定になり、続けられません。速さや硬さの違いが大きすぎる可能性があります", "The computation became unstable and cannot continue; speeds or stiffnesses may differ too much");
@@ -196,7 +211,7 @@ public sealed class SceneWorld : IWorld
         for (var i = 0; i < rigid.Length; i++)
         {
             var (velocity, angular) = solids!.Speed(i);
-            bodies[rigid[i].Node.Id] = new(velocity, angular, parts[i].Mass, parts[i].KineticEnergy, 0);
+            bodies[rigid[i].Node.Id] = new(velocity, angular, parts[i].Mass, parts[i].KineticEnergy, 0) { Temperature = Array.IndexOf(heated, i) is >= 0 and var h ? heat!.States[h] : null };
         }
         foreach (var (id, from, members) in movers)
         {
@@ -206,7 +221,7 @@ public sealed class SceneWorld : IWorld
             var sum = members.Select(m => parts[m]).Aggregate((a, b) => a + b);
             bodies[id] = new(sum.Momentum * (1 / sum.Mass), solids.Speed(members[0]).Angular, sum.Mass, sum.KineticEnergy, 0);
         }
-        var view = new WorldView(poses.ToImmutable(), bodies.ToImmutable(), Report([.. states.Select(x => x.Totals), .. parts, .. water is null ? Array.Empty<ConservedTotals>() : new[] { liquid }]))
+        var view = new WorldView(poses.ToImmutable(), bodies.ToImmutable(), Report([.. states.Select(x => x.Totals), .. parts, .. water is null ? Array.Empty<ConservedTotals>() : new[] { liquid }]) with { Temperature = heat?.MeanTemperature, HighestTemperature = heat?.States.Max(t => t.Highest) })
         {
             Surfaces = surfaces,
             Approximations = [.. Approximations(bodies.Values.Select(b => b.Velocity.Length).DefaultIfEmpty(0).Max())],
@@ -263,6 +278,18 @@ public sealed class SceneWorld : IWorld
             yield return new(new("流体を計算する領域", "Region of the fluid"), new($"{water.Size.X:G3} × {water.Size.Y:G3} × {water.Size.Z:G3} m。端は動かない壁とみなす", $"{water.Size.X:G3} × {water.Size.Y:G3} × {water.Size.Z:G3} m; its boundary acts as a fixed wall"),
                 new($"格子の幅は {water.CellSize:G2} m。これより細かい渦が失うエネルギーは、熱とみなす", $"Cell size {water.CellSize:G2} m; energy lost to smaller eddies counts as heat"));
         }
+        if (heat is not null)
+        {
+            yield return new(new($"熱（{heated.Length}個）", $"Heat ({heated.Length})"), new("熱がすぐに流れ始める極限（フーリエの法則）。温度による膨張や融解は扱わない", "Limit of heat that starts to flow at once (Fourier's law); no expansion or melting"),
+                new("固体の中で熱の流れが整う時間（約 10 ピコ秒）÷ 格子1つに熱が広がる時間", "Time for heat flow to settle in a solid (about 10 ps) ÷ time for heat to cross a cell"), 1e-11 / heat.FastestSpread, 0.01);
+            yield return new(new("触れ合う物の間の熱", "Heat between touching bodies"), new("すき間なく触れるとみなす。点や線で触れる所は、格子1つほどの広さで触れるとみなす", "Perfect contact; point and line contacts are as wide as about one cell"),
+                new("実際の面はざらついていて、これより伝わりにくい", "Real surfaces are rough and conduct less"));
+        }
+        if (cold.Length > 0)
+            yield return new(new($"「{string.Join("」「", cold)}」の温度", $"Temperature of \"{string.Join("\", \"", cold)}\""), new("計算しない", "Not computed"), new("計算しない物の数", "Number of bodies left out"), cold.Length, 1)
+            {
+                Advice = new($"「{cold[0]}」の温度は計算していません。今は、剛体と動かない物体の温度だけを計算できます", $"The temperature of \"{cold[0]}\" is not computed; only rigid and fixed bodies are supported for now"),
+            };
         if (gravity != Vector3D.Zero)
             yield return new(new("一様な重力", "Uniform gravity"), new("遠くの大きな天体の引力を一様とみなす", "Pull of a large distant body taken as uniform"), new("シーンの設定", "Scene setting"));
         if (solids is { DeepestPotential: > 0 and var depth })

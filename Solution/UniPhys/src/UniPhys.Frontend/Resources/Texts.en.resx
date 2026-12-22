@@ -203,4 +203,7 @@
   <data name="PerSecond" xml:space="preserve"><value>{0} per second</value></data>
   <data name="StatParticlesMicroNote" xml:space="preserve"><value>Atoms or ions, the temperature of their motion, and their pressure on the container walls averaged over a short time.</value></data>
   <data name="StatParticlesWaveNote" xml:space="preserve"><value>Particles represented by the matter wave, and the grid cells that solve it. Color shows the phase of the wave; opacity shows where particles are likely to be found.</value></data>
+  <data name="MeanTemperature" xml:space="preserve"><value>Mean temperature</value></data>
+  <data name="HighestTemperature" xml:space="preserve"><value>Highest temperature</value></data>
+  <data name="StatTemperatureNote" xml:space="preserve"><value>Temperature is computed for rigid and fixed bodies with the Heat trait. Select a body to see its own temperature under Current state</value></data>
 </root>

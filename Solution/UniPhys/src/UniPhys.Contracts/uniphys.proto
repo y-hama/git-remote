@@ -253,6 +253,7 @@ message PhysicsData {
   double heat = 12;   // 摩擦と弾まない衝突で失われた運動エネルギー
   double total_energy = 13;
   optional double temperature = 41;   // [K]。粒子の無いシーンでは無し
+  optional double highest_temperature = 44;   // [K]。温度を計算する物体の、最も熱い所
   optional double pressure = 42;      // 粒子が容器の壁を押す圧力。単位は pressure_unit
   UnitData pressure_unit = 43;
   Text advice = 40;   // 使っている近似が合わない時に勧めること
