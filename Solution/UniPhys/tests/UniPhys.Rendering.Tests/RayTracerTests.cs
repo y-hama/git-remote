@@ -429,6 +429,31 @@ public class RayTracerTests(RayTracerFixture fixture) : IClassFixture<RayTracerF
         Assert.Equal(Left(share.Z), seen.Light.Z, 0.005);
     }
 
+    /// <summary>壁にぴったり付いた水を通して見た壁は、まだらにならない。</summary>
+    [Fact]
+    public void Wall_behind_touching_water_is_evenly_drawn()
+    {
+        // 向きを斜めにして、2つの面までの距離の丸め誤差が、画素ごとに違うようにする。
+        var turn = QuaternionD.FromAxisAngle(new Vector3D(1, 2, 3).Normalized(), 0.3);
+        var scene = With("box", more: e =>
+        {
+            e.Add(new SceneEdit.SetProperty(Target, TraitKeys.Shape, "size", new PropertyValue.Vector(new(3, 0.3, 3))));
+            e.Add(new SceneEdit.SetPose(Target, new(turn.Rotate(new(0, 0.45, 0)), turn)));
+            var water = Guid.NewGuid();
+            e.Add(new SceneEdit.AddObject(water, "水", null, [TraitKeys.Shape, TraitKeys.Appearance]));
+            e.Add(new SceneEdit.SetProperty(water, TraitKeys.Shape, "kind", new PropertyValue.Text("box")));
+            e.Add(new SceneEdit.SetProperty(water, TraitKeys.Shape, "size", new PropertyValue.Vector(new(3, 0.7, 3))));
+            e.Add(new SceneEdit.SetPose(water, new(turn.Rotate(new(0, -0.05, 0)), turn)));
+            e.Add(new SceneEdit.SetProperty(water, TraitKeys.Appearance, "material", new PropertyValue.Text("clear")));
+            AddLamp(e, new(0, -4, 0));
+        });
+        var image = Plain(scene, Camera.Of(new FreeCamera(Vector3D.Zero, 3.3, -1.3, 0.3, 0.4)), 160, 160, ambient: false);
+        Assert.True(image.Rgba[4 * (80 * 160 + 80)] > 50);
+        for (var y = 50; y < 110; y++)
+            for (var x = 50; x < 109; x++)
+                Assert.InRange(Math.Abs(image.Rgba[4 * (y * 160 + x)] - image.Rgba[4 * (y * 160 + x + 1)]), 0, 2);
+    }
+
     /// <summary>水の表面での反射率と曲がる角度。値は教科書の式による。</summary>
     [Fact]
     public void Light_reflects_and_bends_at_a_water_surface()

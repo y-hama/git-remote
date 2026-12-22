@@ -12,6 +12,7 @@ public sealed class WaterField : IDisposable
     private readonly FluidGrid grid;
     private readonly Vector3D origin, gravity;
     private readonly RigidSolver? solids;
+    private readonly double density;
 
     /// <param name="shape">時刻0に水が占める所。剛体と重なる所は除く。</param>
     /// <param name="boxes">剛体ごとの、時刻0に物体を囲む直方体と、動かないか。</param>
@@ -20,7 +21,7 @@ public sealed class WaterField : IDisposable
     /// <param name="step">Run に渡す時間。</param>
     public WaterField(Accelerator accelerator, FluidMaterial material, BodyShape shape, Vector3D velocity, Vector3D gravity, RigidSolver? solids, IReadOnlyList<(Vector3D Min, Vector3D Max, bool Fixed)> boxes, IReadOnlyList<int[]> wholes, long maxCells, double step)
     {
-        (this.gravity, this.solids) = (gravity, solids);
+        (this.gravity, this.solids, density) = (gravity, solids, material.Density);
         double Outside(Vector3D p) => Enumerable.Range(0, boxes.Count).Select(b => solids!.Distance(b, p)).DefaultIfEmpty(1).Min();
         var (low, high) = Domain(shape, boxes);
         CellSize = Math.Cbrt((high.X - low.X) * (high.Y - low.Y) * (high.Z - low.Z) / maxCells);
@@ -92,13 +93,21 @@ public sealed class WaterField : IDisposable
         }
     }
 
+    /// <summary>最後に Totals を呼んだ時の、水の最大の速さ。飛び散ったわずかな水は数えない。</summary>
+    public double Fastest { get; private set; }
+
     public ConservedTotals Totals()
     {
+        // 半分に満たない格子の水は、動きを正しく計算できないため（仕様07）、速さの目安に使わない。
+        var enough = 0.5 * density * CellSize * CellSize * CellSize;
+        Fastest = 0;
         var (mass, momentum, angular, kinetic, potential) = (0.0, Vector3D.Zero, Vector3D.Zero, 0.0, 0.0);
         foreach (var s in solver.Samples())
         {
             var p = origin + s.Position;
             mass += s.Mass;
+            if (s.Mass > enough)
+                Fastest = Math.Max(Fastest, s.Velocity.Length);
             momentum += s.Velocity * s.Mass;
             angular += Vector3D.Cross(p, s.Velocity) * s.Mass;
             kinetic += Vector3D.Dot(s.Velocity, s.Velocity) * s.Mass / 2;
