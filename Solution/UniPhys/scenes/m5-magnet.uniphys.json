@@ -958,6 +958,39 @@
           }
         }
       ]
+    },
+    {
+      "type": "object",
+      "id": "00000099-0000-0000-0000-000000000000",
+      "name": "磁場の断面",
+      "position": [
+        -0.025,
+        0,
+        0.05
+      ],
+      "rotation": [
+        0.7071067811865476,
+        0,
+        0,
+        0.7071067811865476
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "fieldSlice",
+          "values": {
+            "quantity": "magnetic",
+            "component": "strength",
+            "width": 0.05,
+            "height": 0.1,
+            "fullMagnetic": 0.05
+          }
+        }
+      ]
     }
   ]
 }

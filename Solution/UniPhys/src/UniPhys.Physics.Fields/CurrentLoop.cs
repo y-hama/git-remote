@@ -46,6 +46,15 @@ public readonly record struct CurrentLoop(Vector3D Center, Vector3D Normal, doub
         return (Normal * along + outward * across) * (Electromagnetism.Permeability * Turns / (2 * Math.PI));
     }
 
+    /// <summary>たくさんの輪が作る磁束密度の和 [T]。</summary>
+    public static Vector3D Sum(CurrentLoop[] loops, Vector3D point)
+    {
+        var total = Vector3D.Zero;
+        foreach (var loop in loops)
+            total += loop.Magnetic(point);
+        return total;
+    }
+
     /// <summary>ベクトルポテンシャル [T·m]。電流と同じ向きに回る。</summary>
     public Vector3D Potential(Vector3D point)
     {

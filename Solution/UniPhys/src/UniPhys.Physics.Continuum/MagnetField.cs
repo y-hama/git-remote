@@ -148,6 +148,18 @@ public sealed class MagnetField : IRemoteForces
         return [.. bodies.Select((b, i) => (b.Index, total[i].Force, center[i], total[i].Moment))];
     }
 
+    /// <summary>磁石とコイルが作る磁束密度 [T]。磁石の中では、磁化を含まない値ではなく、磁束密度そのものになる。</summary>
+    public Vector3D[] Field(Vector3D[] at)
+    {
+        var loops = Loops();
+        var found = new Vector3D[at.Length];
+        Parallel.For(0, at.Length, i => found[i] = CurrentLoop.Sum(loops, at[i]));
+        return found;
+    }
+
+    /// <summary>今の位置と電流の、輪の集まり。</summary>
+    private CurrentLoop[] Loops() => [.. magnets.SelectMany(Now), .. coils.Index().SelectMany(c => Now(c.Item).Select(l => l with { Turns = l.Turns * circuits.Current[c.Index] })).Where(l => l.Turns != 0)];
+
     private bool Moves(MagneticBody body) => solids.Hold(body.Index).Moves;
 
     private Vector3D Center(MagneticBody body) => solids.Placement(body.Index).Transform(body.Loops.Aggregate(Vector3D.Zero, (sum, l) => sum + l.Center) * (1.0 / body.Loops.Length));

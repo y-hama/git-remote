@@ -85,6 +85,24 @@ public sealed class ChargeWorldTests
         Assert.Equal(Vector3D.Zero, end.Bodies[id].Velocity);
     }
 
+    /// <summary>場の断面の色の濃さに、最も濃い色の強さを掛けると、その点の磁場に戻る。磁石の軸の上では、円柱の磁石の式に合う。</summary>
+    [Fact]
+    public void Section_shows_the_field_of_a_magnet()
+    {
+        Add("magnet", Vector3D.Zero, (TraitKeys.Shape, "kind", new PropertyValue.Text("cylinder")), (TraitKeys.Shape, "radius", new PropertyValue.Real(0.01)), (TraitKeys.Shape, "height", new PropertyValue.Real(0.02)));
+        Particle("electron", new(0, 0, 0.1), Vector3D.Zero);
+        var section = Guid.NewGuid();
+        // 面の Z は磁石の軸と同じ。面の真ん中は、磁石の端から 2 cm。
+        Edit(new SceneEdit.AddObject(section, "section", null, [TraitKeys.FieldSlice]), new SceneEdit.SetPose(section, new(new(0, 0, 0.03), QuaternionD.Identity)),
+            new SceneEdit.SetProperty(section, TraitKeys.FieldSlice, "component", new PropertyValue.Text("z")), new SceneEdit.SetProperty(section, TraitKeys.FieldSlice, "fullMagnetic", new PropertyValue.Real(0.1)),
+            new SceneEdit.SetProperty(section, TraitKeys.FieldSlice, "width", new PropertyValue.Real(0.001)), new SceneEdit.SetProperty(section, TraitKeys.FieldSlice, "height", new PropertyValue.Real(0.001)));
+        using var world = new ChargeWorld(scene, _ => null);
+        var slice = world.Look().Surfaces[section].Slice!;
+        var exact = 1.2 / 2 * (0.04 / Math.Sqrt(0.04 * 0.04 + 1e-4) - 0.02 / Math.Sqrt(0.02 * 0.02 + 1e-4));
+        Assert.Equal(1, slice.Values[slice.Y / 2 * slice.X + slice.X / 2] * slice.Full / exact, 1e-3);
+        Assert.True(slice.Signed);
+    }
+
     [Fact]
     public void Speed_of_light_is_refused()
     {
