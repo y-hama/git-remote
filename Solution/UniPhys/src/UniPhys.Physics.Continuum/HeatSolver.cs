@@ -9,27 +9,40 @@ namespace UniPhys.Physics.Continuum;
 /// <summary>1つの格子が持つ、熱の容量と通り道。</summary>
 public struct HeatCell<T> where T : unmanaged, INumber<T>
 {
-    /// <summary>1 K 温めるのに要る熱 [J/K]。物が無ければ 0。</summary>
+    /// <summary>1 K 温めるのに要る熱 [J/K]。</summary>
     public T Capacity;
-    /// <summary>座標の小さい側の隣へ、温度差 1 K で流れる熱 [W/K]。</summary>
-    public Vec3<T> Lower;
-    /// <summary>外に面した面積 [m²]。</summary>
+    /// <summary>座標の小さい側と大きい側の隣へ、温度差 1 K で流れる熱 [W/K]。隣が無ければ 0。</summary>
+    public Vec3<T> Lower, Upper;
+    /// <summary>表面の面積 [m²]。</summary>
     public T Surface;
-    /// <summary>格子の中心から表面までの熱の通りにくさ [m²·K/W]。</summary>
+    /// <summary>格子の中の物の真ん中から表面までの、熱の通りにくさ [m²·K/W]。</summary>
     public T Depth;
     /// <summary>放射率 × ステファン–ボルツマン定数。</summary>
     public T Glow;
+    /// <summary>外側の温度と、触れている気体や液体が運ぶ熱。</summary>
+    public T Outside, Transfer;
+    /// <summary>隣の格子の番号。</summary>
+    public int LowerX, UpperX, LowerY, UpperY, LowerZ, UpperZ;
 }
 
-/// <summary>カーネルに渡す設定。温度は、基準の温度からの差で持つ。</summary>
-public struct HeatRules<T> where T : unmanaged, INumber<T>
+/// <summary>他の物体に触れている格子の、今の様子。</summary>
+public struct HeatTouch<T> where T : unmanaged, INumber<T>
 {
-    public int X, Y, Z;
-    public T Base, Outside, Transfer;
+    /// <summary>何にも触れていない表面の面積 [m²]。</summary>
+    public T Bare;
+    /// <summary>触れている相手の、HeatLink での始めの番号と数。</summary>
+    public int First, Count;
+}
+
+/// <summary>触れている相手の格子と、温度差 1 K で流れる熱 [W/K]。</summary>
+public struct HeatLink<T> where T : unmanaged, INumber<T>
+{
+    public T Path;
+    public int Other;
 }
 
 /// <summary>
-/// 固体の中の熱伝導（フーリエの法則）と、表面からの放熱。形は、格子ごとの体積と面の面積で表すので、曲面でも面積が正しい。
+/// 固体の中と、触れ合う固体の間の熱伝導（フーリエの法則）と、表面からの放熱。すべての物体を1つの連立方程式で解く。
 /// </summary>
 /// <remarks>陰的な2次精度の方法（L 安定の Rosenbrock 法）で進める。刻みは、安定のためではなく、見たい変化の速さで決めてよい。</remarks>
 public sealed class HeatSolver<T, TReal> : IDisposable
@@ -44,85 +57,173 @@ public sealed class HeatSolver<T, TReal> : IDisposable
     /// <summary>1 − 1/√2。</summary>
     private const double gamma = 0.29289321881345254;
 
-    private readonly HeatRules<T> rules;
-    private readonly double origin;
+    private readonly double origin, tolerance;
     private readonly int blockSize, blocks;
-    private readonly double tolerance;
+    private readonly Accelerator accelerator;
+    private readonly HeatShape[] shapes;
+    private readonly int[] starts;
+    private readonly HeatCell<double>[] made;
+    private readonly double[] given;
+    private bool isGiven;
     private readonly MemoryBuffer1D<HeatCell<T>, Stride1D.Dense> cells;
-    private readonly MemoryBuffer1D<T, Stride1D.Dense> warmth, trial, first, second, diagonal, residual, direction, image, sums;
-    private readonly double[] capacity;
+    private readonly MemoryBuffer1D<HeatTouch<T>, Stride1D.Dense> touches;
+    private MemoryBuffer1D<HeatLink<T>, Stride1D.Dense> links;
+    private readonly MemoryBuffer1D<T, Stride1D.Dense> warmth, trial, first, second, diagonal, residual, direction, image, source, sums;
 
-    private readonly Action<Index1D, int, HeatRules<T>, T, T, ArrayView<HeatCell<T>>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>> flow;
-    private readonly Action<Index1D, int, HeatRules<T>, T, ArrayView<HeatCell<T>>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>> apply;
+    private readonly Action<Index1D, int, T, T, T, ArrayView<HeatCell<T>>, ArrayView<HeatTouch<T>>, ArrayView<HeatLink<T>>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>> flow;
+    private readonly Action<Index1D, int, T, ArrayView<HeatCell<T>>, ArrayView<HeatTouch<T>>, ArrayView<HeatLink<T>>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>> apply;
     private readonly Action<Index1D, int, T, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>> descend;
     private readonly Action<Index1D, int, T, ArrayView<T>, ArrayView<T>, ArrayView<T>> aim;
     private readonly Action<Index1D, int, T, T, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>> combine;
 
-    /// <param name="material">その点を占める物の性質。物が無ければ null。</param>
-    /// <param name="temperature">時刻0の温度 [K]。</param>
     /// <param name="tolerance">連立方程式を解く時に許す、残りの割合。</param>
-    public HeatSolver(Accelerator accelerator, HeatGrid grid, Func<Vector3D, HeatMaterial?> material, Func<Vector3D, double> temperature, HeatSurroundings outside, double tolerance = 1e-5)
+    public HeatSolver(Accelerator accelerator, IReadOnlyList<HeatBody> bodies, double tolerance = 1e-5)
     {
-        Grid = grid;
-        this.tolerance = tolerance;
+        (this.accelerator, this.tolerance) = (accelerator, tolerance);
+        shapes = [.. bodies.Select(b => new HeatShape(b))];
+        starts = new int[shapes.Length + 1];
+        for (var b = 0; b < shapes.Length; b++)
+            starts[b + 1] = starts[b] + shapes[b].Cells.Length;
+        var count = starts[^1];
+        made = [.. shapes.SelectMany((s, b) => s.Cells.Select(c => c with
+        {
+            LowerX = c.LowerX + starts[b], UpperX = c.UpperX + starts[b], LowerY = c.LowerY + starts[b], UpperY = c.UpperY + starts[b], LowerZ = c.LowerZ + starts[b], UpperZ = c.UpperZ + starts[b],
+        }))];
+        var initial = new double[count];
+        for (var b = 0; b < shapes.Length; b++)
+            for (var i = 0; i < shapes[b].Ids.Length; i++)
+                if (shapes[b].Ids[i] is >= 0 and var id)
+                    initial[starts[b] + id] = bodies[b].Temperature(bodies[b].Grid.Center(i));
         blockSize = accelerator.AcceleratorType == AcceleratorType.CPU ? CpuBlockSize : GpuBlockSize;
-        blocks = (grid.Cells + blockSize - 1) / blockSize;
-        var initial = new double[grid.Cells];
-        Parallel.For(0, grid.Cells, i => initial[i] = temperature(grid.Center(i)));
-        var made = Shape(grid, material);
-        capacity = [.. made.Select(c => c.Capacity)];
-        Capacity = capacity.Sum();
+        blocks = (count + blockSize - 1) / blockSize;
+        Capacity = made.Sum(c => c.Capacity);
         // 単精度でも小さな温度差を失わないよう、平均の温度からの差で計算する。
-        origin = Capacity > 0 ? initial.Select((t, i) => t * capacity[i]).Sum() / Capacity : 0;
-        rules = new() { X = grid.X, Y = grid.Y, Z = grid.Z, Base = TReal.From(origin), Outside = TReal.From(outside.Temperature - origin), Transfer = TReal.From(outside.Transfer) };
+        origin = initial.Select((t, i) => t * made[i].Capacity).Sum() / Capacity;
+        static Vec3<T> Real(Vec3<double> v) => new(TReal.From(v.X), TReal.From(v.Y), TReal.From(v.Z));
         cells = accelerator.Allocate1D(Array.ConvertAll(made, c => new HeatCell<T>
         {
-            Capacity = TReal.From(c.Capacity), Lower = new(TReal.From(c.Lower.X), TReal.From(c.Lower.Y), TReal.From(c.Lower.Z)),
-            Surface = TReal.From(c.Surface), Depth = TReal.From(c.Depth), Glow = TReal.From(c.Glow),
+            Capacity = TReal.From(c.Capacity), Lower = Real(c.Lower), Upper = Real(c.Upper), Surface = TReal.From(c.Surface), Depth = TReal.From(c.Depth), Glow = TReal.From(c.Glow),
+            Outside = TReal.From(c.Outside - origin), Transfer = TReal.From(c.Transfer),
+            LowerX = c.LowerX, UpperX = c.UpperX, LowerY = c.LowerY, UpperY = c.UpperY, LowerZ = c.LowerZ, UpperZ = c.UpperZ,
         }));
-        warmth = accelerator.Allocate1D(initial.Select((t, i) => capacity[i] > 0 ? TReal.From(t - origin) : T.Zero).ToArray());
-        MemoryBuffer1D<T, Stride1D.Dense> Empty() => accelerator.Allocate1D(new T[grid.Cells]);
-        (trial, first, second, diagonal, residual, direction, image) = (Empty(), Empty(), Empty(), Empty(), Empty(), Empty(), Empty());
+        touches = accelerator.Allocate1D<HeatTouch<T>>(count);
+        links = accelerator.Allocate1D<HeatLink<T>>(16);
+        Touch([]);
+        warmth = accelerator.Allocate1D(Array.ConvertAll(initial, t => TReal.From(t - origin)));
+        MemoryBuffer1D<T, Stride1D.Dense> Empty() => accelerator.Allocate1D(new T[count]);
+        (trial, first, second, diagonal, residual, direction, image, source) = (Empty(), Empty(), Empty(), Empty(), Empty(), Empty(), Empty(), Empty());
+        given = new double[count];
         sums = accelerator.Allocate1D<T>(blocks);
-        flow = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, HeatRules<T>, T, T, ArrayView<HeatCell<T>>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>>(FlowBlock);
-        apply = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, HeatRules<T>, T, ArrayView<HeatCell<T>>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>>(ApplyBlock);
+        flow = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, T, T, T, ArrayView<HeatCell<T>>, ArrayView<HeatTouch<T>>, ArrayView<HeatLink<T>>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>>(FlowBlock);
+        apply = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, T, ArrayView<HeatCell<T>>, ArrayView<HeatTouch<T>>, ArrayView<HeatLink<T>>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>>(ApplyBlock);
         descend = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, T, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>>(DescendBlock);
         aim = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, T, ArrayView<T>, ArrayView<T>, ArrayView<T>>(AimBlock);
         combine = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, T, T, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>>(CombineBlock);
     }
 
-    public HeatGrid Grid { get; }
     public double Time { get; private set; }
     /// <summary>連立方程式を解くための繰り返しの、これまでの合計。</summary>
     public long Iterations { get; private set; }
-    /// <summary>物体全体を 1 K 温めるのに要る熱 [J/K]。</summary>
+    /// <summary>すべての物体を 1 K 温めるのに要る熱 [J/K]。</summary>
     public double Capacity { get; }
+
+    public int CellCount => made.Length;
+    public HeatPatch[] Patches(int body) => shapes[body].Patches;
+    /// <summary>物体の、格子の角から測った位置にある格子の番号。物が無ければ −1。</summary>
+    public int Find(int body, Vector3D p) => shapes[body].Find(p) is >= 0 and var id ? starts[body] + id : -1;
+    public int Start(int body) => starts[body];
+
+    /// <summary>触れている格子の組と、その面積を置き換える。触れた所の表面は、外へ熱を出さなくなる。</summary>
+    public void Touch(IReadOnlyList<(int A, int B, double Area)> pairs)
+    {
+        var bare = Array.ConvertAll(made, c => c.Surface);
+        var both = new List<(int From, int To, double Path)>();
+        foreach (var (a, b, area) in pairs)
+        {
+            (bare[a], bare[b]) = (bare[a] - area, bare[b] - area);
+            var path = area / (made[a].Depth + made[b].Depth);
+            both.Add((a, b, path));
+            both.Add((b, a, path));
+        }
+        both.Sort((x, y) => x.From.CompareTo(y.From));
+        var table = new HeatTouch<T>[made.Length];
+        for (var i = 0; i < table.Length; i++)
+            table[i].Bare = TReal.From(Math.Max(0, bare[i]));
+        for (var k = 0; k < both.Count; k++)
+            if (table[both[k].From].Count++ == 0)
+                table[both[k].From].First = k;
+        touches.CopyFromCPU(table);
+        if (links.Length < both.Count)
+        {
+            links.Dispose();
+            links = accelerator.Allocate1D<HeatLink<T>>(both.Count * 2);
+        }
+        if (both.Count > 0)
+            links.View.SubView(0, both.Count).CopyFromCPU([.. both.Select(l => new HeatLink<T> { Other = l.To, Path = TReal.From(l.Path) })]);
+    }
+
+    /// <summary>次の Step の間に、格子へ一様に熱 [J] を加える。</summary>
+    public void Add(int cell, double heat)
+    {
+        given[cell] += heat;
+        isGiven = true;
+    }
 
     public void Step(double time)
     {
         var part = TReal.From(gamma * time);
+        if (isGiven)
+            source.CopyFromCPU(Array.ConvertAll(given, g => TReal.From(g / time)));
         // (C − γΔt J) k₁ = F(u)、(C − γΔt J) k₂ = F(u + Δt k₁) − 2C k₁、u ← u + Δt (3k₁ + k₂)/2。J は u での傾き。
-        flow(blocks, blockSize, rules, T.Zero, part, cells.View, warmth.View, first.View, residual.View, diagonal.View);
+        flow(blocks, blockSize, T.Zero, part, TReal.From(origin), cells.View, touches.View, links.View, source.View, warmth.View, first.View, residual.View, diagonal.View);
         Solve(part, first);
         combine(blocks, blockSize, TReal.From(time), T.Zero, warmth.View, first.View, second.View, trial.View);
-        flow(blocks, blockSize, rules, TReal.From(-2), T.Zero, cells.View, trial.View, first.View, residual.View, diagonal.View);
+        flow(blocks, blockSize, TReal.From(-2), T.Zero, TReal.From(origin), cells.View, touches.View, links.View, source.View, trial.View, first.View, residual.View, diagonal.View);
         Solve(part, second);
         combine(blocks, blockSize, TReal.From(1.5 * time), TReal.From(0.5 * time), warmth.View, first.View, second.View, warmth.View);
         Time += time;
+        if (isGiven)
+        {
+            Array.Clear(given);
+            source.MemSetToZero();
+            isGiven = false;
+        }
     }
 
-    /// <summary>格子ごとの温度 [K]。物が無い所は NaN。</summary>
-    public double[] Temperatures() => [.. warmth.GetAsArray1D().Select((w, i) => capacity[i] > 0 ? origin + TReal.ToDouble(w) : double.NaN)];
+    /// <summary>すべての格子の温度 [K]。</summary>
+    public double[] Temperatures() => Array.ConvertAll(warmth.GetAsArray1D(), w => origin + TReal.ToDouble(w));
 
-    /// <summary>基準の温度（時刻0の平均）から測った、物体が持つ熱 [J]。</summary>
-    public double Heat() => warmth.GetAsArray1D().Select((w, i) => TReal.ToDouble(w) * capacity[i]).Sum();
+    /// <summary>物体の格子ごとの温度 [K]。格子の並びは HeatGrid の順で、物が無い所は NaN。</summary>
+    public double[] Temperatures(int body)
+    {
+        var all = Temperatures();
+        return Array.ConvertAll(shapes[body].Ids, id => id < 0 ? double.NaN : all[starts[body] + id]);
+    }
+
+    /// <summary>物体ごとの、平均と最高の温度 [K]。</summary>
+    public (double Mean, double Highest)[] Look()
+    {
+        var all = Temperatures();
+        return [.. shapes.Select((s, b) =>
+        {
+            var (sum, whole, highest) = (0.0, 0.0, double.MinValue);
+            for (var i = starts[b]; i < starts[b + 1]; i++)
+                (sum, whole, highest) = (sum + (all[i] - origin) * made[i].Capacity, whole + made[i].Capacity, Math.Max(highest, all[i]));
+            return (origin + sum / whole, highest);
+        })];
+    }
+
+    /// <summary>基準の温度（時刻0の平均）から測った、すべての物体が持つ熱 [J]。</summary>
+    public double Heat() => warmth.GetAsArray1D().Select((w, i) => TReal.ToDouble(w) * made[i].Capacity).Sum();
 
     public double MeanTemperature() => origin + Heat() / Capacity;
 
     public void Dispose()
     {
         cells.Dispose();
-        foreach (var b in new[] { warmth, trial, first, second, diagonal, residual, direction, image, sums })
+        touches.Dispose();
+        links.Dispose();
+        foreach (var b in new[] { warmth, trial, first, second, diagonal, residual, direction, image, source, sums })
             b.Dispose();
     }
 
@@ -137,7 +238,7 @@ public sealed class HeatSolver<T, TReal> : IDisposable
         var goal = rate * tolerance * tolerance;
         for (var n = 0; n < MostIterations && rate > goal; n++)
         {
-            apply(blocks, blockSize, rules, part, cells.View, diagonal.View, direction.View, image.View, sums.View);
+            apply(blocks, blockSize, part, cells.View, touches.View, links.View, diagonal.View, direction.View, image.View, sums.View);
             var curve = Sum();
             // 丸めの範囲まで解けた。
             if (!(curve > 0))
@@ -152,163 +253,36 @@ public sealed class HeatSolver<T, TReal> : IDisposable
 
     private double Sum() => sums.GetAsArray1D().Sum(TReal.ToDouble);
 
-    /// <summary>格子ごとに、物が占める体積と、面を通る面積を数える。表面の面積は、6つの面の面積の差（閉じた面の性質）から求める。</summary>
-    private static HeatCell<double>[] Shape(HeatGrid grid, Func<Vector3D, HeatMaterial?> material)
-    {
-        var (h, fine) = (grid.CellSize, 1.0 / parts);
-        var found = new (double Room, HeatMaterial Mean, Vector3D Middle)[grid.Cells];
-        // 面の開いた割合。[軸][番号] で、番号は軸の向きに1つ多い。
-        var open = new[] { new double[(grid.X + 1) * grid.Y * grid.Z], new double[grid.X * (grid.Y + 1) * grid.Z], new double[grid.X * grid.Y * (grid.Z + 1)] };
-        int Face(int axis, int x, int y, int z) => axis == 0 ? (z * grid.Y + y) * (grid.X + 1) + x : axis == 1 ? (z * (grid.Y + 1) + y) * grid.X + x : (z * grid.Y + y) * grid.X + x;
-        Parallel.For(0, grid.Z + 1, z =>
-        {
-            for (var y = 0; y <= grid.Y; y++)
-                for (var x = 0; x <= grid.X; x++)
-                {
-                    var corner = new Vector3D(x, y, z);
-                    if (x < grid.X && y < grid.Y && z < grid.Z)
-                    {
-                        if (Uniform(corner, Vector3D.One))
-                        {
-                            if (material((corner + Vector3D.One * 0.5) * h) is { } only)
-                                found[grid.Index(x, y, z)] = (1, only, Vector3D.One * 0.5);
-                        }
-                        else
-                            found[grid.Index(x, y, z)] = Count(corner);
-                    }
-                    for (var axis = 0; axis < 3; axis++)
-                    {
-                        // 領域の端の面は、外に面しているので閉じておく。
-                        var (along, size) = axis == 0 ? (x, grid.X) : axis == 1 ? (y, grid.Y) : (z, grid.Z);
-                        if (along == 0 || along == size || axis != 0 && x == grid.X || axis != 1 && y == grid.Y || axis != 2 && z == grid.Z)
-                            continue;
-                        var across = axis == 0 ? new Vector3D(0, 1, 1) : axis == 1 ? new Vector3D(1, 0, 1) : new Vector3D(1, 1, 0);
-                        if (Uniform(corner, across))
-                        {
-                            open[axis][Face(axis, x, y, z)] = material((corner + across * 0.5) * h) is null ? 0 : 1;
-                            continue;
-                        }
-                        var n = 0;
-                        for (var k = 0; k < parts * parts; k++)
-                        {
-                            var (u, v) = ((k % parts + 0.5) * fine, (k / parts + 0.5) * fine);
-                            var p = axis == 0 ? new Vector3D(0, u, v) : axis == 1 ? new Vector3D(u, 0, v) : new Vector3D(u, v, 0);
-                            n += material((corner + p) * h) is null ? 0 : 1;
-                        }
-                        open[axis][Face(axis, x, y, z)] = (double)n / (parts * parts);
-                    }
-                }
-        });
-        var made = new HeatCell<double>[grid.Cells];
-        Parallel.For(0, grid.Cells, i =>
-        {
-            var (room, m, middle) = found[i];
-            if (room == 0)
-                return;
-            var (x, y, z) = (i % grid.X, i / grid.X % grid.Y, i / (grid.X * grid.Y));
-            // 隣との間は、それぞれの物の真ん中から境の面まで進む。欠けた格子では、真ん中が格子の中心からずれる。
-            double Path(int axis, int other)
-            {
-                var (area, next) = (open[axis][Face(axis, x, y, z)], found[Math.Max(other, 0)]);
-                return area > 0 && next.Room > 0 && m.Conductivity > 0 && next.Mean.Conductivity > 0 ? area * h / (Along(middle, axis) / m.Conductivity + (1 - Along(next.Middle, axis)) / next.Mean.Conductivity) : 0;
-            }
-            var side = new Vector3D(
-                open[0][Face(0, x + 1, y, z)] - open[0][Face(0, x, y, z)],
-                open[1][Face(1, x, y + 1, z)] - open[1][Face(1, x, y, z)],
-                open[2][Face(2, x, y, z + 1)] - open[2][Face(2, x, y, z)]).Length * h * h;
-            made[i] = new()
-            {
-                Capacity = m.Density * m.Capacity * room * h * h * h,
-                Lower = new(Path(0, i - 1), Path(1, i - grid.X), Path(2, i - grid.X * grid.Y)),
-                Surface = side,
-                // 表面から格子の中の物の真ん中まで。
-                Depth = side > 0 && m.Conductivity > 0 ? room * h * h * h / (2 * side) / m.Conductivity : 0,
-                Glow = m.Emissivity * HeatMaterial.Radiation,
-            };
-        });
-        return made;
-
-        // corner から span の範囲が、すべて同じ物か。
-        bool Uniform(Vector3D corner, Vector3D span)
-        {
-            var kind = material(corner * h);
-            for (var k = 1; k < (probes + 1) * (probes + 1) * (probes + 1); k++)
-            {
-                var (a, b, c) = (k % (probes + 1), k / (probes + 1) % (probes + 1), k / ((probes + 1) * (probes + 1)));
-                if (span.X == 0 && a > 0 || span.Y == 0 && b > 0 || span.Z == 0 && c > 0)
-                    continue;
-                if (material((corner + new Vector3D(a, b, c) * (1.0 / probes)) * h) != kind)
-                    return false;
-            }
-            return true;
-        }
-
-        (double Room, HeatMaterial Mean, Vector3D Middle) Count(Vector3D corner)
-        {
-            var (n, density, conductivity, capacity, emissivity, middle) = (0, 0.0, 0.0, 0.0, 0.0, Vector3D.Zero);
-            for (var k = 0; k < parts * parts * parts; k++)
-            {
-                var at = new Vector3D(k % parts + 0.5, k / parts % parts + 0.5, k / (parts * parts) + 0.5) * fine;
-                if (material((corner + at) * h) is not { } m)
-                    continue;
-                n++;
-                middle += at;
-                density += m.Density;
-                conductivity += m.Conductivity;
-                capacity += m.Density * m.Capacity;
-                emissivity += m.Emissivity;
-            }
-            return n == 0 ? default : ((double)n / (parts * parts * parts), new(density / n, conductivity / n, capacity / density, emissivity / n), middle * (1.0 / n));
-        }
-    }
-
     /// <summary>格子に流れ込む熱 [W] に、keep × 容量 × before を足して residual に置く。part が 0 でなければ、連立方程式の対角成分も作る。</summary>
-    private static void FlowBlock(Index1D block, int size, HeatRules<T> rules, T keep, T part, ArrayView<HeatCell<T>> cells, ArrayView<T> warmth, ArrayView<T> before, ArrayView<T> residual, ArrayView<T> diagonal)
+    /// <param name="origin">warmth が 0 の時の温度 [K]。</param>
+    private static void FlowBlock(Index1D block, int size, T keep, T part, T origin, ArrayView<HeatCell<T>> cells, ArrayView<HeatTouch<T>> touches, ArrayView<HeatLink<T>> links, ArrayView<T> source, ArrayView<T> warmth, ArrayView<T> before, ArrayView<T> residual, ArrayView<T> diagonal)
     {
         var end = XMath.Min((block + 1) * size, cells.IntLength);
         for (var i = block * size; i < end; i++)
         {
-            var c = cells[i];
-            if (c.Capacity == T.Zero)
+            var (c, touch, own) = (cells[i], touches[i], warmth[i]);
+            var gained = source[i] + c.Lower.X * (warmth[c.LowerX] - own) + c.Upper.X * (warmth[c.UpperX] - own)
+                + c.Lower.Y * (warmth[c.LowerY] - own) + c.Upper.Y * (warmth[c.UpperY] - own) + c.Lower.Z * (warmth[c.LowerZ] - own) + c.Upper.Z * (warmth[c.UpperZ] - own);
+            var paths = c.Lower.X + c.Upper.X + c.Lower.Y + c.Upper.Y + c.Lower.Z + c.Upper.Z;
+            for (var k = touch.First; k < touch.First + touch.Count; k++)
             {
-                residual[i] = T.Zero;
-                diagonal[i] = T.Zero;
-                continue;
+                gained += links[k].Path * (warmth[links[k].Other] - own);
+                paths += links[k].Path;
             }
-            var own = warmth[i];
-            var (x, y, z) = (i % rules.X, i / rules.X % rules.Y, i / (rules.X * rules.Y));
-            var (gained, paths) = (T.Zero, T.Zero);
-            for (var axis = 0; axis < 3; axis++)
-            {
-                var (at, most, stride) = axis == 0 ? (x, rules.X, 1) : axis == 1 ? (y, rules.Y, rules.X) : (z, rules.Z, rules.X * rules.Y);
-                if (at > 0)
-                {
-                    var path = Along(c.Lower, axis);
-                    gained += path * (warmth[i - stride] - own);
-                    paths += path;
-                }
-                if (at < most - 1)
-                {
-                    var path = Along(cells[i + stride].Lower, axis);
-                    gained += path * (warmth[i + stride] - own);
-                    paths += path;
-                }
-            }
-            if (c.Surface > T.Zero)
+            if (touch.Bare > T.Zero)
             {
                 // 表面の温度は、中から来る熱と外へ出る熱がつり合う所。ニュートン法で求める。
-                var (skin, slope, two) = (own, T.Zero, T.One + T.One);
-                var far = rules.Base + rules.Outside;
-                var lost = T.Zero;
+                var (skin, slope, lost, two) = (own, T.Zero, T.Zero, T.One + T.One);
+                var far = origin + c.Outside;
                 for (var n = 0; n < 4; n++)
                 {
-                    var hot = rules.Base + skin;
-                    slope = rules.Transfer + c.Glow * two * two * hot * hot * hot;
-                    lost = rules.Transfer * (skin - rules.Outside) + c.Glow * (skin - rules.Outside) * (hot + far) * (hot * hot + far * far);
+                    var hot = origin + skin;
+                    slope = c.Transfer + c.Glow * two * two * hot * hot * hot;
+                    lost = c.Transfer * (skin - c.Outside) + c.Glow * (skin - c.Outside) * (hot + far) * (hot * hot + far * far);
                     skin -= (skin - own + c.Depth * lost) / (T.One + c.Depth * slope);
                 }
-                gained -= lost * c.Surface;
-                paths += slope / (T.One + c.Depth * slope) * c.Surface;
+                gained -= lost * touch.Bare;
+                paths += slope / (T.One + c.Depth * slope) * touch.Bare;
             }
             residual[i] = gained + keep * c.Capacity * before[i];
             if (part > T.Zero)
@@ -316,31 +290,17 @@ public sealed class HeatSolver<T, TReal> : IDisposable
         }
     }
 
-    private static double Along(Vector3D v, int axis) => axis == 0 ? v.X : axis == 1 ? v.Y : v.Z;
-    private static T Along(Vec3<T> v, int axis) => axis == 0 ? v.X : axis == 1 ? v.Y : v.Z;
-
     /// <summary>image = (C − γΔt J) direction。</summary>
-    private static void ApplyBlock(Index1D block, int size, HeatRules<T> rules, T part, ArrayView<HeatCell<T>> cells, ArrayView<T> diagonal, ArrayView<T> direction, ArrayView<T> image, ArrayView<T> sums)
+    private static void ApplyBlock(Index1D block, int size, T part, ArrayView<HeatCell<T>> cells, ArrayView<HeatTouch<T>> touches, ArrayView<HeatLink<T>> links, ArrayView<T> diagonal, ArrayView<T> direction, ArrayView<T> image, ArrayView<T> sums)
     {
         var (end, sum) = (XMath.Min((block + 1) * size, cells.IntLength), T.Zero);
         for (var i = block * size; i < end; i++)
         {
-            var c = cells[i];
-            if (c.Capacity == T.Zero)
-            {
-                image[i] = T.Zero;
-                continue;
-            }
-            var (x, y, z) = (i % rules.X, i / rules.X % rules.Y, i / (rules.X * rules.Y));
-            var near = T.Zero;
-            for (var axis = 0; axis < 3; axis++)
-            {
-                var (at, most, stride) = axis == 0 ? (x, rules.X, 1) : axis == 1 ? (y, rules.Y, rules.X) : (z, rules.Z, rules.X * rules.Y);
-                if (at > 0)
-                    near += Along(c.Lower, axis) * direction[i - stride];
-                if (at < most - 1)
-                    near += Along(cells[i + stride].Lower, axis) * direction[i + stride];
-            }
+            var (c, touch) = (cells[i], touches[i]);
+            var near = c.Lower.X * direction[c.LowerX] + c.Upper.X * direction[c.UpperX] + c.Lower.Y * direction[c.LowerY] + c.Upper.Y * direction[c.UpperY]
+                + c.Lower.Z * direction[c.LowerZ] + c.Upper.Z * direction[c.UpperZ];
+            for (var k = touch.First; k < touch.First + touch.Count; k++)
+                near += links[k].Path * direction[links[k].Other];
             var made = diagonal[i] * direction[i] - part * near;
             image[i] = made;
             sum += made * direction[i];
@@ -353,8 +313,6 @@ public sealed class HeatSolver<T, TReal> : IDisposable
         var (end, sum) = (XMath.Min((block + 1) * size, answer.IntLength), T.Zero);
         for (var i = block * size; i < end; i++)
         {
-            if (diagonal[i] == T.Zero)
-                continue;
             answer[i] += direction[i] * step;
             var rest = residual[i] - (step == T.Zero ? T.Zero : image[i] * step);
             residual[i] = rest;
@@ -367,7 +325,7 @@ public sealed class HeatSolver<T, TReal> : IDisposable
     {
         var end = XMath.Min((block + 1) * size, direction.IntLength);
         for (var i = block * size; i < end; i++)
-            direction[i] = diagonal[i] == T.Zero ? T.Zero : residual[i] / diagonal[i] + direction[i] * keep;
+            direction[i] = residual[i] / diagonal[i] + direction[i] * keep;
     }
 
     private static void CombineBlock(Index1D block, int size, T a, T b, ArrayView<T> start, ArrayView<T> first, ArrayView<T> second, ArrayView<T> result)

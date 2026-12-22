@@ -314,6 +314,11 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
                 Number("質量", "Mass", Dimension.Mass, body?.Mass);
                 Number("運動エネルギー", "Kinetic energy", Dimension.Energy, body?.KineticEnergy);
                 Number("弾性エネルギー", "Elastic energy", Dimension.Energy, body?.ElasticEnergy);
+                if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.Heat) is not null)
+                {
+                    Number("平均の温度", "Mean temperature", Dimension.Temperature, body?.Temperature?.Mean);
+                    Number("最高の温度", "Highest temperature", Dimension.Temperature, body?.Temperature?.Highest);
+                }
             }
         }
         if (s.World is { Total: var t } world)
@@ -325,6 +330,8 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
             };
             if (t.Temperature is { } kelvin)
                 status.Physics.Temperature = kelvin;
+            if (t.HighestTemperature is { } hottest)
+                status.Physics.HighestTemperature = hottest;
             if (t.Pressure is { } pressure)
                 (status.Physics.Pressure, status.Physics.PressureUnit) = (pressure, Units.Display(Dimension.Pressure, s.Scene.Scale).ToProto());
             foreach (var a in world.Approximations)
