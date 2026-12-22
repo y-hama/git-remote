@@ -94,7 +94,10 @@ public sealed class ApiTests : IDisposable
     public async Task Nothing_is_drawn_while_nothing_changes()
     {
         await backend.View.SetViewAsync(new() { Width = 160, Height = 120 });
-        var before = await ReadFrame(f => f.Width == 160);
+        await ReadFrame(f => f.Width == 160);
+        // 止まった画面は、しばらくの間だけ光線を足して滑らかにする。その後は描かない。
+        await Task.Delay(3000);
+        var before = await ReadFrame(_ => true);
         await Task.Delay(500);
         Assert.Equal(before.Number, (await ReadFrame(_ => true)).Number);
     }
