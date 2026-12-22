@@ -1,0 +1,65 @@
+using UniPhys.Core;
+
+namespace UniPhys.Rendering;
+
+/// <summary>観測者の姿勢と画角。Fov は短辺方向の視野角 [rad]。</summary>
+/// <param name="Focus">注視点までの距離の目安。描画の長さの基準に使う。</param>
+/// <param name="Owner">このカメラを持つオブジェクト。自分の内側が写らないよう、描画から除く。</param>
+public sealed record Camera(Vector3D Position, Vector3D Right, Vector3D Up, Vector3D Forward, double Fov, double Focus, Guid? Owner = null)
+{
+    public static Camera Of(Scene scene)
+    {
+        if (scene.View.ActiveCamera is not { } id)
+            return Of(scene.View.FreeCamera);
+        var pose = scene.WorldPose(id);
+        var trait = ((SceneObject)scene.Nodes[id]).Trait(TraitKeys.Camera)!;
+        var fov = trait.Real("fov");
+        if (trait.Text("follow") == "lookAt" && trait.Reference("target") is { } target)
+        {
+            var to = scene.WorldPose(target).Position - pose.Position;
+            if (to.Length > 0)
+                return LookAlong(pose.Position, to.Normalized(), fov, to.Length, id);
+        }
+        // 姿勢に固定: ローカルの +Y が前、+Z が上。
+        return new(pose.Position, pose.Rotation.Rotate(Vector3D.UnitX), pose.Rotation.Rotate(Vector3D.UnitZ),
+            pose.Rotation.Rotate(Vector3D.UnitY), fov, 8 * Units.CharacteristicLength(scene.Scale), id);
+    }
+
+    public static Camera Of(FreeCamera c)
+    {
+        var (sa, ca) = Math.SinCos(c.Azimuth);
+        var (se, ce) = Math.SinCos(c.Elevation);
+        var back = new Vector3D(ce * ca, ce * sa, se);
+        // 真上・真下でも向きが決まるよう、右方向は方位角から直接求める。
+        var right = new Vector3D(-sa, ca, 0);
+        return new(c.Target + back * c.Distance, right, Vector3D.Cross(back, right), -back, c.Fov, c.Distance);
+    }
+
+    private static Camera LookAlong(Vector3D position, Vector3D forward, double fov, double focus, Guid owner)
+    {
+        var side = Vector3D.Cross(forward, Vector3D.UnitZ);
+        var right = side.Length > 1e-9 ? side.Normalized() : Vector3D.UnitX;
+        return new(position, right, Vector3D.Cross(right, forward), forward, fov, focus, owner);
+    }
+
+    /// <summary>1画素の幅。視線方向の長さ1の位置での値。</summary>
+    public double PixelSize(int width, int height) => 2 * Math.Tan(Fov / 2) / Math.Min(width, height);
+
+    /// <summary>画素座標を通る光線の方向（正規化済み、ワールド座標）。画素の中心は整数＋0.5。</summary>
+    public Vector3D Direction(double px, double py, int width, int height)
+    {
+        var s = PixelSize(width, height) / 2;
+        return (Right * ((2 * px - width) * s) + Up * ((height - 2 * py) * s) + Forward).Normalized();
+    }
+}
+
+/// <summary>カーネルに渡すカメラ。長さは注視距離を1とする。位置は常に原点。</summary>
+public readonly struct CameraData(Camera camera, int width, int height)
+{
+    public readonly int Width = width, Height = height;
+    public readonly Float3 Right = Float3.From(camera.Right), Up = Float3.From(camera.Up), Forward = Float3.From(camera.Forward);
+    public readonly float PixelSize = (float)camera.PixelSize(width, height);
+
+    public Float3 Direction(float px, float py) =>
+        (Right * ((px - Width * 0.5f) * PixelSize) + Up * ((Height * 0.5f - py) * PixelSize) + Forward).Normalized();
+}

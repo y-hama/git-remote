@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/UniPhys.Backend/UniPhys.Backend.csproj" />
+    <Project Path="src/UniPhys.Bench/UniPhys.Bench.csproj" />
     <Project Path="src/UniPhys.Compute/UniPhys.Compute.csproj" />
     <Project Path="src/UniPhys.Contracts/UniPhys.Contracts.csproj" />
     <Project Path="src/UniPhys.Core/UniPhys.Core.csproj" />
@@ -11,5 +12,6 @@
     <Project Path="tests/UniPhys.Api.Tests/UniPhys.Api.Tests.csproj" />
     <Project Path="tests/UniPhys.Compute.Tests/UniPhys.Compute.Tests.csproj" />
     <Project Path="tests/UniPhys.Core.Tests/UniPhys.Core.Tests.csproj" />
+    <Project Path="tests/UniPhys.Rendering.Tests/UniPhys.Rendering.Tests.csproj" />
   </Folder>
 </Solution>

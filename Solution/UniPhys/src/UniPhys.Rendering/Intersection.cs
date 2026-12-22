@@ -1,0 +1,260 @@
+using ILGPU;
+using ILGPU.Algorithms;
+
+namespace UniPhys.Rendering;
+
+public enum ShapeKind { Sphere, Box, Cylinder, Cone, Torus, Mesh }
+
+/// <summary>
+/// 描画する1つの物体。行 R0〜R2 と T は、カメラ中心の座標から「単位形状」の座標への変換。
+/// 単位形状: 半径1の球、±1 の立方体、半径1で z=±1 の円柱、z=−1 が半径1で z=+1 が頂点の円錐、大半径1のトーラス、半径1に収まるメッシュ。
+/// </summary>
+public struct ShapeData
+{
+    public Float3 R0, R1, R2, T;
+    public Float3 Color;
+    public ShapeKind Kind;
+    /// <summary>トーラスの小半径（大半径を1とする）。</summary>
+    public float Minor;
+    public int FirstNode, NodeCount;
+
+    public readonly Float3 ToLocal(Float3 d) => new(Float3.Dot(R0, d), Float3.Dot(R1, d), Float3.Dot(R2, d));
+    /// <summary>単位形状の座標の法線をワールド座標へ直す（正規化しない）。</summary>
+    public readonly Float3 NormalToWorld(Float3 n) => R0 * n.X + R1 * n.Y + R2 * n.Z;
+}
+
+/// <summary>深さ優先順に並ぶ BVH の節。外れたら Skip へ進むため、スタックが要らない。</summary>
+public struct BvhNode
+{
+    public Float3 Min, Max;
+    public int Skip, FirstTriangle, TriangleCount;
+}
+
+public struct TriangleData
+{
+    public Float3 A, E1, E2;
+}
+
+public struct Hit
+{
+    public float T;
+    public Float3 Normal;
+}
+
+/// <summary>光線と単位形状の交差。カーネルと CPU のどちらからも呼べる。</summary>
+public static class Intersection
+{
+    public const float Miss = float.PositiveInfinity;
+
+    /// <summary>カメラから出る光線（始点は原点）と物体の最も近い交点。法線はワールド座標で、長さは1でない。</summary>
+    public static Hit Intersect(in ShapeData shape, Float3 direction, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles)
+    {
+        var d = shape.ToLocal(direction);
+        var scale = d.Length();
+        d *= 1f / scale;
+        // 始点を物体の中心に最も近い点へずらす。遠くの小さな物体でも桁落ちしないようにするため。
+        var shift = -Float3.Dot(shape.T, d);
+        var o = shape.T + d * shift;
+        var min = -shift;
+        Hit hit;
+        if (shape.Kind == ShapeKind.Sphere) hit = Sphere(o, d, min);
+        else if (shape.Kind == ShapeKind.Box) hit = Box(o, d, min);
+        else if (shape.Kind == ShapeKind.Cylinder) hit = Cylinder(o, d, min);
+        else if (shape.Kind == ShapeKind.Cone) hit = Cone(o, d, min);
+        else if (shape.Kind == ShapeKind.Torus) hit = Torus(o, d, min, shape.Minor);
+        else hit = Mesh(o, d, min, nodes, triangles, shape.FirstNode, shape.NodeCount);
+        if (hit.T == Miss)
+            return hit;
+        hit.T = (hit.T + shift) / scale;
+        hit.Normal = shape.NormalToWorld(hit.Normal);
+        return hit;
+    }
+
+    private static Hit None => new() { T = Miss };
+
+    private static Hit Sphere(Float3 o, Float3 d, float min)
+    {
+        // o は中心に最も近い点なので、交点は ±√(1−|o|²)。
+        var h = 1f - Float3.Dot(o, o);
+        if (h < 0f)
+            return None;
+        var s = XMath.Sqrt(h);
+        var t = -s > min ? -s : s;
+        return t > min ? new() { T = t, Normal = o + d * t } : None;
+    }
+
+    private static Hit Box(Float3 o, Float3 d, float min)
+    {
+        float near = float.NegativeInfinity, far = float.PositiveInfinity;
+        int nearAxis = 0, farAxis = 0;
+        for (var axis = 0; axis < 3; axis++)
+        {
+            var oa = Axis(o, axis);
+            var da = Axis(d, axis);
+            if (da == 0f)
+            {
+                if (XMath.Abs(oa) > 1f)
+                    return None;
+                continue;
+            }
+            var inv = 1f / da;
+            var t0 = (-1f - oa) * inv;
+            var t1 = (1f - oa) * inv;
+            if (t0 > t1) (t0, t1) = (t1, t0);
+            if (t0 > near) { near = t0; nearAxis = axis; }
+            if (t1 < far) { far = t1; farAxis = axis; }
+        }
+        if (near > far)
+            return None;
+        var t = near > min ? near : far;
+        if (t <= min)
+            return None;
+        var hitAxis = near > min ? nearAxis : farAxis;
+        var sign = Axis(o + d * t, hitAxis) > 0f ? 1f : -1f;
+        return new() { T = t, Normal = new(hitAxis == 0 ? sign : 0f, hitAxis == 1 ? sign : 0f, hitAxis == 2 ? sign : 0f) };
+    }
+
+    private static float Axis(Float3 v, int axis) => axis == 0 ? v.X : axis == 1 ? v.Y : v.Z;
+
+    private static Hit Cylinder(Float3 o, Float3 d, float min)
+    {
+        var best = None;
+        var a = d.X * d.X + d.Y * d.Y;
+        var b = o.X * d.X + o.Y * d.Y;
+        var c = o.X * o.X + o.Y * o.Y - 1f;
+        var h = b * b - a * c;
+        if (a > 0f && h >= 0f)
+        {
+            var s = XMath.Sqrt(h);
+            for (var k = -1; k <= 1; k += 2)
+            {
+                var t = (-b + k * s) / a;
+                var p = o + d * t;
+                if (t > min && t < best.T && XMath.Abs(p.Z) <= 1f)
+                    best = new() { T = t, Normal = new(p.X, p.Y, 0f) };
+            }
+        }
+        best = Disc(o, d, min, 1f, best);
+        return Disc(o, d, min, -1f, best);
+    }
+
+    private static Hit Cone(Float3 o, Float3 d, float min)
+    {
+        // 側面は x² + y² = ((1 − z) / 2)²。
+        var best = None;
+        var q = (1f - o.Z) * 0.5f;
+        var dq = -d.Z * 0.5f;
+        var a = d.X * d.X + d.Y * d.Y - dq * dq;
+        var b = o.X * d.X + o.Y * d.Y - q * dq;
+        var c = o.X * o.X + o.Y * o.Y - q * q;
+        var h = b * b - a * c;
+        if (h >= 0f)
+        {
+            // a が 0 に近くても桁落ちしない2次方程式の解き方。
+            var w = -(b + (b >= 0f ? 1f : -1f) * XMath.Sqrt(h));
+            for (var k = 0; k < 2; k++)
+            {
+                var t = k == 0 ? (a != 0f ? w / a : Miss) : (w != 0f ? c / w : Miss);
+                if (!(t > min && t < best.T))
+                    continue;
+                var p = o + d * t;
+                if (XMath.Abs(p.Z) <= 1f)
+                    best = new() { T = t, Normal = new(p.X, p.Y, (1f - p.Z) * 0.25f) };
+            }
+        }
+        return Disc(o, d, min, -1f, best);
+    }
+
+    private static Hit Disc(Float3 o, Float3 d, float min, float z, Hit best)
+    {
+        if (d.Z == 0f)
+            return best;
+        var t = (z - o.Z) / d.Z;
+        var p = o + d * t;
+        return t > min && t < best.T && p.X * p.X + p.Y * p.Y <= 1f
+            ? new() { T = t, Normal = new(0f, 0f, z) }
+            : best;
+    }
+
+    /// <summary>距離関数に沿って進む。4次方程式を FP32 で直接解くより、接線付近で安定する。</summary>
+    private static Hit Torus(Float3 o, Float3 d, float min, float minor)
+    {
+        var bound = 1f + minor;
+        var h = bound * bound - Float3.Dot(o, o);
+        if (h < 0f || XMath.Sqrt(h) <= min)
+            return None;
+        var end = XMath.Sqrt(h);
+        var start = XMath.Max(-end, min);
+        var side = TorusDistance(o + d * start, minor) < 0f ? -1f : 1f;
+        // 視点が表面のすぐ上にある場合も含め、刻みがこの値を切ったら表面とみなす。
+        const float tolerance = 2e-6f;
+        var t = start;
+        for (var i = 0; i < 256; i++)
+        {
+            var step = side * TorusDistance(o + d * t, minor);
+            if (step < tolerance)
+            {
+                var p = o + d * t;
+                var ring = XMath.Sqrt(p.X * p.X + p.Y * p.Y);
+                var k = 1f - 1f / XMath.Max(ring, 1e-12f);
+                return new() { T = t, Normal = new(p.X * k, p.Y * k, p.Z) };
+            }
+            t += step;
+            if (t > end)
+                return None;
+        }
+        return None;
+    }
+
+    private static float TorusDistance(Float3 p, float minor)
+    {
+        var q = XMath.Sqrt(p.X * p.X + p.Y * p.Y) - 1f;
+        return XMath.Sqrt(q * q + p.Z * p.Z) - minor;
+    }
+
+    private static Hit Mesh(Float3 o, Float3 d, float min, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, int first, int count)
+    {
+        var best = None;
+        var inv = new Float3(1f / d.X, 1f / d.Y, 1f / d.Z);
+        var i = first;
+        while (i < first + count)
+        {
+            var node = nodes[i];
+            float near = min, far = best.T;
+            Slab(node.Min.X, node.Max.X, o.X, inv.X, ref near, ref far);
+            Slab(node.Min.Y, node.Max.Y, o.Y, inv.Y, ref near, ref far);
+            Slab(node.Min.Z, node.Max.Z, o.Z, inv.Z, ref near, ref far);
+            if (near > far)
+            {
+                i = node.Skip;
+                continue;
+            }
+            for (var k = 0; k < node.TriangleCount; k++)
+            {
+                var tri = triangles[node.FirstTriangle + k];
+                var p = Float3.Cross(d, tri.E2);
+                var det = Float3.Dot(tri.E1, p);
+                if (det == 0f)
+                    continue;
+                var s = o - tri.A;
+                var u = Float3.Dot(s, p) / det;
+                var q = Float3.Cross(s, tri.E1);
+                var v = Float3.Dot(d, q) / det;
+                var t = Float3.Dot(tri.E2, q) / det;
+                // 隣り合う三角形の継ぎ目から向こうが見えないよう、わずかに広げる。
+                if (u >= -1e-6f && v >= -1e-6f && u + v <= 1f + 1e-6f && t > min && t < best.T)
+                    best = new() { T = t, Normal = Float3.Cross(tri.E1, tri.E2) };
+            }
+            i++;
+        }
+        return best;
+    }
+
+    private static void Slab(float lo, float hi, float o, float inv, ref float near, ref float far)
+    {
+        var a = (lo - o) * inv;
+        var b = (hi - o) * inv;
+        near = XMath.Max(near, XMath.Min(a, b));
+        far = XMath.Min(far, XMath.Max(a, b));
+    }
+}
