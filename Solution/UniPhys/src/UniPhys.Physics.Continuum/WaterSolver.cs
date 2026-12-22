@@ -130,11 +130,12 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>, ArrayView<WaterCell<T>>, ArrayView<T>, ArrayView<WaterPush<T>>> press;
     private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>, T, ArrayView<WaterCell<T>>, ArrayView<WaterPush<T>>> buoy;
     private readonly Action<Index1D, int, WaterSolids<T>, ArrayView<WaterPush<T>>, ArrayView<WaterPush<T>>> reply;
-    private readonly Action<Index1D, WaterSolids<T>, ArrayView<WaterPush<T>>> kick;
     private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>> carve;
     private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>, ArrayView<WaterState<T>>, ArrayView<WaterState<T>>> evict;
     private readonly IReadOnlyList<WaterBody> bodies;
-    private readonly Vector3D gravity;
+    private readonly IWaterBodies? others;
+    /// <summary>固体の、ステップの中間の速度と角速度（無次元）。</summary>
+    private readonly Twist[] motion;
     private readonly WaterMotion<T>[] motionValues;
     private readonly MemoryBuffer1D<WaterMotion<T>, Stride1D.Dense> motions;
     private readonly MemoryBuffer1D<WaterGap<T>, Stride1D.Dense> gaps;
@@ -158,18 +159,19 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     /// <param name="fill">時刻0に、格子の体積のうち水が占める割合。引数は格子の中心。</param>
     /// <param name="velocity">時刻0の速度。</param>
     /// <param name="tolerance">縮まない条件を満たすまで繰り返す時の、許す誤差。1ステップで生じる体積の変化の割合で表す。</param>
-    public WaterSolver(Accelerator accelerator, FluidGrid grid, FluidMaterial material, Func<Vector3D, double> fill, Func<Vector3D, Vector3D> velocity, Vector3D acceleration = default, IReadOnlyList<WaterBody>? bodies = null, double tolerance = 1e-5)
+    public WaterSolver(Accelerator accelerator, FluidGrid grid, FluidMaterial material, Func<Vector3D, double> fill, Func<Vector3D, Vector3D> velocity, Vector3D acceleration = default, IWaterBodies? immersed = null, double tolerance = 1e-5)
     {
         this.grid = grid;
-        this.bodies = bodies ?? [];
-        gravity = acceleration;
+        others = immersed;
+        bodies = immersed?.Bodies ?? [];
+        motion = new Twist[bodies.Count];
         this.tolerance = tolerance;
         blockSize = accelerator.AcceleratorType == AcceleratorType.CPU ? CpuBlockSize : GpuBlockSize;
         blocks = (grid.Cells + blockSize - 1) / blockSize;
         var initial = Enumerable.Range(0, grid.Cells).Select(i => (Fill: fill(grid.Center(i)), Velocity: velocity(grid.Center(i)))).ToArray();
         // 速さの単位は、水が領域の高さを落ちる速さか、初めの速さ。
         var height = Math.Max(grid.X, Math.Max(grid.Y, grid.Z)) * grid.CellSize;
-        var speed = Math.Max(Math.Sqrt(acceleration.Length * height), Math.Max(initial.Max(p => p.Velocity.Length), this.bodies.Select(b => b.Velocity.Length).DefaultIfEmpty().Max()));
+        var speed = Math.Max(Math.Sqrt(acceleration.Length * height), Math.Max(initial.Max(p => p.Velocity.Length), bodies.Select(b => b.Velocity.Length).DefaultIfEmpty().Max()));
         units = new(grid.CellSize, speed > 0 ? speed : 1, material.Density);
         viscosity = material.Viscosity / (units.Stress * units.Time);
         this.acceleration = (acceleration * (units.Time / units.Speed)).Length;
@@ -219,17 +221,16 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         press = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterRules<T>, WaterSolids<T>, ArrayView<WaterCell<T>>, ArrayView<T>, ArrayView<WaterPush<T>>>(PressBlock);
         buoy = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterRules<T>, WaterSolids<T>, T, ArrayView<WaterCell<T>>, ArrayView<WaterPush<T>>>(BuoyBlock);
         reply = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterSolids<T>, ArrayView<WaterPush<T>>, ArrayView<WaterPush<T>>>(ReplyKernel);
-        kick = accelerator.LoadAutoGroupedStreamKernel<Index1D, WaterSolids<T>, ArrayView<WaterPush<T>>>(KickKernel);
         carve = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterRules<T>, WaterSolids<T>>(CarveBlock);
         evict = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterRules<T>, WaterSolids<T>, ArrayView<WaterState<T>>, ArrayView<WaterState<T>>>(EvictBlock);
-        var count = this.bodies.Count;
+        var count = bodies.Count;
         (motionValues, var table) = Tables();
         motions = accelerator.Allocate1D(count > 0 ? motionValues : new WaterMotion<T>[1]);
         distances = accelerator.Allocate1D(count > 0 ? table : new T[1]);
         gaps = accelerator.Allocate1D<WaterGap<T>>(count > 0 ? grid.Cells : 1);
         pushes = accelerator.Allocate1D(new WaterPush<T>[Math.Max(1, blocks * count)]);
         replies = accelerator.Allocate1D(new WaterPush<T>[Math.Max(1, count)]);
-        solids = new() { Count = count, Gaps = gaps.View, Motions = motions.View, Distances = distances.View };
+        this.solids = new() { Count = count, Gaps = gaps.View, Motions = motions.View, Distances = distances.View };
         var room = (double)grid.Cells;
         if (count > 0)
         {
@@ -247,7 +248,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             isFull = initial.Sum(p => p.Fill) > room * (1 - 1e-6);
         // 初めの速度から、縮まない条件を満たす面の速度を作る。
         shape(blocks, blockSize, rules, solids, state.View, cells.View);
-        Project(0, 1);
+        Project(0, 1, 0);
         TimeStep = Next() * units.Time;
         Kick();
     }
@@ -293,11 +294,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         lean(blocks, blockSize, TReal.From(-dt / 2), nearby.View, state.View);
         if (bodies.Count > 0)
         {
-            foreach (var body in bodies.Where(b => b.Mass > 0))
-            {
-                body.Position += body.Velocity * seconds;
-                body.Orientation = (QuaternionD.FromAxisAngle(body.Angular, body.Angular.Length * seconds) * body.Orientation).Normalized();
-            }
+            others!.Advance(seconds);
             Place();
             evict(blocks, blockSize, rules, solids, state.View, next.View);
             (state, next) = (next, state);
@@ -316,28 +313,25 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         var span = Math.Max(Time + lead - velocityTime, 0);
         velocityTime = Time + lead;
         share = span > 0 ? 1 - lead / span : 0;
-        Project(span / units.Time, TimeStep / units.Time);
+        Project(span / units.Time, TimeStep / units.Time, lead);
         if (span <= 0)
             return;
         note(blocks, blockSize, rules, TReal.From(units.Time / span), state.View, cells.View, change.View);
         spread(blocks, blockSize, rules, state.View, change.View, nearby.View);
     }
 
-    /// <summary>重力と粘性を force の間だけ加え、水が縮まないように圧力で速度を直す。ahead は、直した速度で水を動かす時間。</summary>
-    private void Project(double force, double ahead)
+    /// <summary>重力と粘性を force の間だけ加え、水が縮まないように圧力で速度を直す。ahead は、直した速度で水を動かす時間、half は今の時刻から速度の時刻までの秒数。</summary>
+    private void Project(double force, double ahead, double half)
     {
+        var pushed = new Twist[bodies.Count];
         if (bodies.Count > 0)
         {
             buoy(blocks, blockSize, rules, solids, TReal.From(force), cells.View, pushes.View);
-            var heads = new Twist[bodies.Count];
-            Receive(heads);
+            Receive(pushed);
             for (var i = 0; i < bodies.Count; i++)
             {
-                if (bodies[i].Mass <= 0)
-                    continue;
-                var gain = Soften(i, heads[i]);
-                bodies[i].Velocity += (gravity + bodies[i].Force * (1 / bodies[i].Mass)) * (force * units.Time) + gain.Linear * units.Speed;
-                bodies[i].Angular += gain.Angular * (1 / units.Time);
+                var b = bodies[i];
+                motion[i] = new Twist((b.Velocity + b.Acceleration * half) * (1 / units.Speed), b.Angular * units.Time) + Soften(i, pushed[i]);
             }
             Upload();
         }
@@ -345,7 +339,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         rescale(blocks, blockSize, TReal.From(lastStep > 0 ? force / lastStep : 0), cells.View, pressure.View);
         lift(blocks, blockSize, 0, cells.View, next.View, velocity.View, lead.View);
         if (viscosity * force > 0)
-            Rub(force);
+            Rub(force, pushed);
         predict(blocks, blockSize, rules, solids, TReal.From(force), cells.View, velocity.View, faces.View);
         Reply(pressure);
         prepare(blocks, blockSize, rules, solids, TReal.From(0.5 / ahead), TReal.From(0.1 * fast), cells.View, faces.View, replies.View, pressure.View, residual.View);
@@ -353,31 +347,36 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         Solve(tolerance / ahead);
         if (bodies.Count > 0)
         {
-            Reply(pressure);
-            kick(bodies.Count, solids, replies.View);
-            motions.CopyToCPU(motionValues);
+            press(blocks, blockSize, rules, solids, cells.View, pressure.View, pushes.View);
+            var squeezed = new Twist[bodies.Count];
+            Receive(squeezed);
             for (var i = 0; i < bodies.Count; i++)
-                if (bodies[i].Mass > 0)
-                    (bodies[i].Velocity, bodies[i].Angular) = (ToVector(motionValues[i].Velocity) * units.Speed, ToVector(motionValues[i].Angular) * (1 / units.Time));
+            {
+                motion[i] += Soften(i, squeezed[i]);
+                var total = pushed[i] + squeezed[i];
+                others!.Push(i, total.Linear * (units.Mass * units.Speed), total.Angular * (units.Mass * units.Speed * units.Length));
+            }
+            Upload();
         }
         correct(blocks, blockSize, rules, solids, TReal.From(force), cells.View, pressure.View, velocity.View, faces.View, state.View);
     }
 
     /// <summary>粘性による速度の変化を、陰的に解く。粘りが強くても、時間刻みを縮めずに済む。</summary>
+    /// <param name="total">固体が受けた力積。粘性の分を加える。</param>
     /// <remarks>
     /// 圧力と重力を後から加えるだけだと、固体の表面で止まるはずの水がその分だけ滑る。
     /// 前のステップの圧力と重力を先に加えて解き、解いた後に引くと、流れが定常になった時に滑りが残らない。
     /// </remarks>
-    private void Rub(double force)
+    private void Rub(double force, Twist[] total)
     {
         Reply(pressure);
-        var pushed = bodies.Count > 0 ? replies.GetAsArray1D() : [];
+        var pressed = bodies.Count > 0 ? replies.GetAsArray1D() : [];
         correct(blocks, blockSize, rules, solids, TReal.From(force), cells.View, pressure.View, velocity.View, faces.View, next.View);
         lift(blocks, blockSize, 1, cells.View, next.View, velocity.View, lead.View);
         // 固体の速度と角速度も、水の速度と一緒に解く。
-        var moving = bodies.Select((b, i) => new Twist(b.Velocity * (1 / units.Speed), b.Angular * units.Time) + ToTwist(pushed[i])).ToArray();
+        var moving = motion.Select((m, i) => m + ToTwist(pressed[i])).ToArray();
         var (turn, weigh) = (moving, new Twist[bodies.Count]);
-        var behind = new Twist[bodies.Count];
+        var (behind, gained) = (new Twist[bodies.Count], new Twist[bodies.Count]);
         Send(turn);
         lag.View.MemSetToZero();
         rub(blocks, blockSize, rules, solids, TReal.From(force), 0, cells.View, replies.View, velocity.View, drag.View, image.View, pushes.View, sums.View);
@@ -403,6 +402,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             for (var i = 0; i < bodies.Count; i++)
             {
                 moving[i] += turn[i] * step;
+                gained[i] += weigh[i] * step;
                 behind[i] += (weigh[i] + reaction[i] * -1) * -step;
             }
             var now = Sum() + behind.Select((q, i) => q.Dot(Soften(i, q))).Sum();
@@ -418,11 +418,11 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         }
         lift(blocks, blockSize, 2, cells.View, next.View, velocity.View, lead.View);
         for (var i = 0; i < bodies.Count; i++)
-            if (bodies[i].Mass > 0)
-            {
-                var final = moving[i] + ToTwist(pushed[i]) * -1;
-                (bodies[i].Velocity, bodies[i].Angular) = (final.Linear * units.Speed, final.Angular * (1 / units.Time));
-            }
+        {
+            motion[i] = moving[i] + ToTwist(pressed[i]) * -1;
+            // 動かない向きの力積は、すべて残りに入っている。
+            total[i] += behind[i] + new Twist(bodies[i].Lightness > 0 ? gained[i].Linear : Vector3D.Zero, Vector3D.Dot(turn[i].Angular, turn[i].Angular) > 0 ? gained[i].Angular : Vector3D.Zero);
+        }
         if (bodies.Count > 0)
             Upload();
     }
@@ -479,13 +479,13 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             // 角力積の単位は 質量 × 長さ × 速さ。
             var soft = b.Softness * (units.Mass * units.Length * units.Length);
             ref var m = ref motionValues[i];
-            (m.Center, m.Velocity, m.Angular) = (ToReal(Within(b.Position) * scale), ToReal(b.Velocity * (1 / units.Speed)), ToReal(b.Angular * units.Time));
+            (m.Center, m.Velocity, m.Angular) = (ToReal(Within(b.Position) * scale), ToReal(motion[i].Linear), ToReal(motion[i].Angular));
             m.Rotation = new()
             {
                 M00 = TReal.From(x.X), M10 = TReal.From(x.Y), M20 = TReal.From(x.Z), M01 = TReal.From(y.X), M11 = TReal.From(y.Y), M21 = TReal.From(y.Z),
                 M02 = TReal.From(z.X), M12 = TReal.From(z.Y), M22 = TReal.From(z.Z),
             };
-            m.Lightness = TReal.From(b.Mass > 0 ? units.Mass / b.Mass : 0);
+            m.Lightness = TReal.From(units.Mass * b.Lightness);
             m.Softness = new()
             {
                 M00 = TReal.From(soft.XX), M11 = TReal.From(soft.YY), M22 = TReal.From(soft.ZZ), M01 = TReal.From(soft.XY), M10 = TReal.From(soft.XY),
@@ -576,8 +576,8 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     {
         fastest(blocks, blockSize, rules, faces.View, sums.View);
         var speed = sums.GetAsArray1D().Max(TReal.ToDouble);
-        foreach (var body in bodies)
-            speed = Math.Max(speed, (body.Velocity.Length + body.Angular.Length * (body.Max - body.Min).Length / 2) / units.Speed);
+        for (var i = 0; i < bodies.Count; i++)
+            speed = Math.Max(speed, motion[i].Linear.Length + motion[i].Angular.Length * (bodies[i].Max - bodies[i].Min).Length / 2 / units.Length);
         fast = speed;
         // 止まった水が重力で動き始める時も、1ステップに進む距離を抑える。
         var step = Courant / Math.Max(speed + Math.Sqrt(acceleration * Courant), 1e-3);
@@ -1147,13 +1147,6 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             sum.Angular += pushes[k * solids.Count + body].Angular;
         }
         replies[body] = new() { Linear = sum.Linear * solids.Motions[body].Lightness, Angular = solids.Motions[body].Softness * sum.Angular };
-    }
-
-    /// <summary>replies の変化を、固体の速度に加える。</summary>
-    private static void KickKernel(Index1D body, WaterSolids<T> solids, ArrayView<WaterPush<T>> replies)
-    {
-        solids.Motions[body].Velocity += replies[body].Linear;
-        solids.Motions[body].Angular += replies[body].Angular;
     }
 
     /// <summary>固体の今の位置から、格子ごとに塞がれていない部分を求める。</summary>

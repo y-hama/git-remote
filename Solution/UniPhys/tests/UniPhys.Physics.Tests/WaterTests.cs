@@ -15,7 +15,7 @@ public sealed class WaterTests : IDisposable
     private WaterSolver<float, Fp32> Single(FluidGrid grid, FluidMaterial material, Func<Vector3D, double> fill, Func<Vector3D, Vector3D> velocity, Vector3D acceleration) =>
         new(devices.AcceleratorFor(DeviceRole.Physics), grid, material, fill, velocity, acceleration);
 
-    private WaterSolver<float, Fp32> Together(FluidGrid grid, FluidMaterial material, Func<Vector3D, double> fill, Func<Vector3D, Vector3D> velocity, Vector3D acceleration, IReadOnlyList<WaterBody> bodies) =>
+    private WaterSolver<float, Fp32> Together(FluidGrid grid, FluidMaterial material, Func<Vector3D, double> fill, Func<Vector3D, Vector3D> velocity, Vector3D acceleration, IWaterBodies bodies) =>
         new(devices.AcceleratorFor(DeviceRole.Physics), grid, material, fill, velocity, acceleration, bodies);
 
     [Fact]

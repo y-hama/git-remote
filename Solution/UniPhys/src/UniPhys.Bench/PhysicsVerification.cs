@@ -132,7 +132,7 @@ internal static class PhysicsVerification
         });
 
         // 水と剛体。cells は、球の場面では箱の1辺あたりの格子の数とする。
-        IFluidSolver Together(FluidGrid grid, FluidMaterial material, Func<Vector3D, double> fill, Func<Vector3D, Vector3D> velocity, Vector3D acceleration, IReadOnlyList<WaterBody> bodies) =>
+        IFluidSolver Together(FluidGrid grid, FluidMaterial material, Func<Vector3D, double> fill, Func<Vector3D, Vector3D> velocity, Vector3D acceleration, IWaterBodies bodies) =>
             new WaterSolver<float, Fp32>(accelerator, grid, material, fill, velocity, acceleration, bodies);
         foreach (var n in new[] { cells / 2, cells * 3 / 4, cells })
             Row($"極限 G-12 粘い流体の中を落ちる球の終端速度 ÷ 理論（球の半径 {0.3102 * n:F1} 格子）", () => $"{WaterScenarios.SettlingSphere(Together, n):F4}");
