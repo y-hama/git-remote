@@ -130,11 +130,21 @@ public static class SchemaCatalog
                 Dimension = Dimension.Angle, Min = Math.PI / 180, Max = 170 * Math.PI / 180,
                 Default = _ => new PropertyValue.Real(Math.PI / 4),
             },
-            Choice("follow", new("向き", "Orientation"), new("カメラの向きの決め方", "How the camera is oriented"), false, "attitude",
-                new("attitude", new("姿勢に固定", "Fixed to attitude")), new("lookAt", new("注視点のみ固定", "Look at target"))),
-            new("target", PropertyType.Reference, new("注視対象", "Target"), new("常に画面の中心に置く対象", "Object kept at the center of the view"))
+            Choice("follow", new("見る方向", "Viewing direction"), new("カメラが向く方向の決め方", "How the camera direction is determined"), false, "attitude",
+                new("attitude", new("自分の軸", "Own axis")), new("lookAt", new("オブジェクトを注視", "Look at an object")),
+                new("point", new("点を注視", "Look at a point"))),
+            Choice("axis", new("向く軸", "Axis"), new("このオブジェクトの軸。オブジェクトを回すと、カメラの向きも変わる", "Axis of this object; rotating the object turns the camera"), false, "+y",
+                new("+x", new("+X（赤）", "+X (red)")), new("-x", new("−X（赤の逆）", "−X (opposite of red)")),
+                new("+y", new("+Y（緑）", "+Y (green)")), new("-y", new("−Y（緑の逆）", "−Y (opposite of green)")),
+                new("+z", new("+Z（青）", "+Z (blue)")), new("-z", new("−Z（青の逆）", "−Z (opposite of blue)")))
+                with { VisibleWhen = ("follow", ["attitude"]) },
+            new("target", PropertyType.Reference, new("注視対象", "Target"), new("常に画面の中心に置く対象。選ぶまでは自分の軸に従う", "Object kept at the center of the view; the own axis is used until one is chosen"))
             {
                 VisibleWhen = ("follow", ["lookAt"]), Default = _ => new PropertyValue.Reference(null),
+            },
+            new("point", PropertyType.Vector, new("注視点", "Point"), new("常に画面の中心に置く点（ワールド座標）", "Point kept at the center of the view (world coordinates)"))
+            {
+                Dimension = Dimension.Length, VisibleWhen = ("follow", ["point"]), Default = _ => new PropertyValue.Vector(Vector3D.Zero),
             },
         ]),
 

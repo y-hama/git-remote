@@ -117,6 +117,15 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         await page.GetByTestId("trait-choice").SelectOptionAsync("camera");
         await page.GetByTestId("trait-add").ClickAsync();
         await Expect(page.GetByTestId("camera.fov")).ToHaveValueAsync("45");
+        await Expect(page.GetByTestId("camera.axis")).ToHaveValueAsync("+y");
+        await page.GetByTestId("camera.follow").SelectOptionAsync("point");
+        await Expect(page.GetByTestId("camera.axis")).ToHaveCountAsync(0);
+        await page.GetByTestId("camera.point.x").FillAsync("2");
+        await page.GetByTestId("camera.point.x").PressAsync("Enter");
+        await page.GetByTestId("camera.follow").SelectOptionAsync("lookAt");
+        await Expect(page.GetByTestId("camera.target")).ToHaveValueAsync("");
+        await page.GetByTestId("camera.follow").SelectOptionAsync("point");
+        await Expect(page.GetByTestId("camera.point.x")).ToHaveValueAsync("2");
         await Expect(page.GetByTestId("camera")).ToHaveCountAsync(2);
         await page.GetByTestId("camera").Nth(1).ClickAsync();
         await Expect(page.GetByTestId("camera").Nth(1)).ToHaveAttributeAsync("aria-selected", "true");
