@@ -7,6 +7,7 @@
         <h3>@L["Display"]</h3>
         <label class="check"><input type="checkbox" data-testid="show-grid" checked="@(App.Scene?.ShowGrid)" @onchange="e => App.SetView(new() { ShowGrid = (bool)e.Value! })" />@L["ShowGrid"]</label>
         <label class="check"><input type="checkbox" data-testid="show-axes" checked="@(App.Scene?.ShowAxes)" @onchange="e => App.SetView(new() { ShowAxes = (bool)e.Value! })" />@L["ShowAxes"]</label>
+        <label class="check" title="@L["PreviewLightHint"]"><input type="checkbox" data-testid="preview-light" checked="@(App.Scene?.PreviewLight)" @onchange="e => App.SetView(new() { PreviewLight = (bool)e.Value! })" />@L["PreviewLight"]</label>
         <dl><div><dt>@L["Scale"]</dt><dd data-testid="scale-name">@L[App.Scene?.Scale switch { Scale.Micro => "ScaleMicro", Scale.Macro => "ScaleMacro", _ => "ScaleNormal" }]</dd></div></dl>
 
         <h3>@L["Cameras"]</h3>

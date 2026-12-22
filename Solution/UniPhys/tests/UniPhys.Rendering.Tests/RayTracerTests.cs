@@ -184,6 +184,26 @@ public class RayTracerTests(RayTracerFixture fixture) : IClassFixture<RayTracerF
     }
 
     [Fact]
+    public void Without_preview_light_only_placed_lights_illuminate()
+    {
+        Scene Dark(Scene s) => s with { View = s.View with { PreviewLight = false } };
+        var scene = Dark(With("sphere"));
+        var camera = Camera.Of(new FreeCamera(Vector3D.Zero, 8, -Math.PI / 2, 0, Math.PI / 4));
+        var image = Plain(scene, camera, 64, 64);
+        Assert.DoesNotContain(Enumerable.Range(0, 64 * 64), i => IsObject(image, i));
+
+        // +X 側の点光源だけなら、右半分だけが明るい。
+        var lamp = Guid.NewGuid();
+        image = Plain(Dark(With("sphere", more: e =>
+        {
+            e.Add(new SceneEdit.AddObject(lamp, "照明", null, [TraitKeys.Light]));
+            e.Add(new SceneEdit.SetPose(lamp, new(new(100, 0, 0), QuaternionD.Identity)));
+        })), camera, 64, 64);
+        Assert.True(IsObject(image, 32 * 64 + 34));
+        Assert.False(IsObject(image, 32 * 64 + 29));
+    }
+
+    [Fact]
     public void Same_input_gives_same_output()
     {
         var scene = With("torus");

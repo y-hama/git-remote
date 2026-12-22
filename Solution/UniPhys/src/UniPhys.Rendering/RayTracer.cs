@@ -116,7 +116,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
                 var directional = light.Text("kind") == "directional";
                 lights.Add(new()
                 {
-                    IsDirectional = directional ? 1 : 0,
+                    Kind = directional ? LightKind.Directional : LightKind.Point,
                     Vector = Float3.From(directional ? pose.Rotation.Rotate(Vector3D.UnitZ) : (pose.Position - camera.Position) * (1 / camera.Focus)),
                     Color = Float3.From(light.Vector("color") * light.Real("intensity")),
                 });
@@ -170,8 +170,13 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
             shapes.Add(data);
             objects.Add(node.Id);
         }
-        if (lights.Count == 0)
-            lights.Add(new() { IsDirectional = 1, Vector = Float3.From((camera.Up * 0.6 - camera.Right * 0.4 - camera.Forward).Normalized()), Color = new(1f, 1f, 1f) });
+        if (scene.View.PreviewLight)
+        {
+            if (lights.Count == 0)
+                lights.Add(new() { Kind = LightKind.Directional, Vector = Float3.From((camera.Up * 0.6 - camera.Right * 0.4 - camera.Forward).Normalized()), Color = new(1f, 1f, 1f) });
+            // 影の側も形が分かるようにする。
+            lights.Add(new() { Kind = LightKind.Ambient, Color = new(0.08f, 0.08f, 0.08f) });
+        }
         return (shapes, objects, lights, nodes, triangles);
     }
 
@@ -208,11 +213,16 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
         if (Float3.Dot(n, d) > 0f)
             n *= -1f;
         var p = d * best.T;
-        var light = new Float3(0.08f, 0.08f, 0.08f);
+        var light = new Float3(0f, 0f, 0f);
         for (var i = 0; i < lights.IntLength; i++)
         {
             var l = lights[i];
-            var to = l.IsDirectional != 0 ? l.Vector : l.Vector - p;
+            if (l.Kind == LightKind.Ambient)
+            {
+                light += l.Color;
+                continue;
+            }
+            var to = l.Kind == LightKind.Directional ? l.Vector : l.Vector - p;
             light += l.Color * XMath.Max(0f, Float3.Dot(n, to.Normalized()));
         }
         var c = shapes[id].Color;
@@ -329,12 +339,14 @@ internal sealed class Input<T>(Accelerator accelerator) : IDisposable where T : 
     public void Dispose() => buffer?.Dispose();
 }
 
+public enum LightKind { Point, Directional, Ambient }
+
 public struct LightData
 {
     /// <summary>平行光では光源へ向かう向き、点光源では位置（カメラが原点、注視距離が1）。</summary>
     public Float3 Vector;
     public Float3 Color;
-    public int IsDirectional;
+    public LightKind Kind;
 }
 
 /// <summary>補助線の設定。長さは注視距離を1とする。</summary>

@@ -104,6 +104,7 @@ message SceneData {
   bool show_grid = 5;
   bool show_axes = 6;
   string path = 7;
+  bool preview_light = 8;
 }
 
 message NewSceneRequest { Scale scale = 1; }
@@ -162,6 +163,7 @@ message ViewRequest {   // 指定した項目だけを変える
   optional int32 height = 7;
   optional int32 fps = 8;
   optional double occupancy_limit = 9;
+  optional bool preview_light = 10;
 }
 message CameraInput {
   enum Kind { ORBIT = 0; PAN = 1; ZOOM = 2; }

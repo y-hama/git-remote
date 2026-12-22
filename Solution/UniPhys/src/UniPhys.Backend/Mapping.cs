@@ -67,7 +67,7 @@ public static class Mapping
         var data = new SceneData
         {
             Revision = state.Revision, Scale = scene.Scale.ToProto(), ActiveCamera = scene.View.ActiveCamera.ToProto(),
-            ShowGrid = scene.View.ShowGrid, ShowAxes = scene.View.ShowAxes, Path = state.Path ?? "",
+            ShowGrid = scene.View.ShowGrid, ShowAxes = scene.View.ShowAxes, PreviewLight = scene.View.PreviewLight, Path = state.Path ?? "",
         };
         foreach (var n in scene.InTreeOrder())
         {

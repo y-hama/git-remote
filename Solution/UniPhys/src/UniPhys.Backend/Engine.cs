@@ -240,7 +240,7 @@ public sealed class Engine : IDisposable
         RayTracer? tracer = null;
         try
         {
-            (object Nodes, Camera Camera, int Width, int Height, long Step, string Device, bool Grid, bool Axes, Gizmo? Handle) last = default;
+            (object Nodes, Camera Camera, int Width, int Height, long Step, string Device, bool Grid, bool Axes, bool PreviewLight, Gizmo? Handle) last = default;
             long number = 0;
             var due = 0.0;
             while (!stop.IsCancellationRequested)
@@ -251,7 +251,7 @@ public sealed class Engine : IDisposable
                 var s = state;
                 var camera = Camera.Of(s.Scene);
                 var handle = s.Run == RunState.Running ? null : Gizmo.For(s.Scene, s.Selection, s.GizmoMode);
-                var next = ((object)s.Scene.Nodes, camera, s.Width, s.Height, s.Step, renderDevice, s.Scene.View.ShowGrid, s.Scene.View.ShowAxes, handle);
+                var next = ((object)s.Scene.Nodes, camera, s.Width, s.Height, s.Step, renderDevice, s.Scene.View.ShowGrid, s.Scene.View.ShowAxes, s.Scene.View.PreviewLight, handle);
                 if (next.Equals(last))
                 {
                     lock (load)
