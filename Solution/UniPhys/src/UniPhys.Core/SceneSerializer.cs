@@ -88,13 +88,24 @@ public static class SceneSerializer
         }
     }
 
-    /// <summary>一時ファイルに書いてから置き換え、失敗しても元のファイルを残す。</summary>
+    /// <summary>一時ファイルに書いてから置き換え、失敗しても元のファイルを残す。メッシュは相対パスとハッシュで書く。</summary>
     public static void Save(Scene scene, string path)
     {
+        var folder = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        var hashes = new JsonObject();
+        scene = MapMeshFiles(scene, file =>
+        {
+            // 別の OS でも読めるよう、区切りは「/」にする。
+            var relative = Path.GetRelativePath(folder, file).Replace('\\', '/');
+            hashes[relative] = Hash(file);
+            return relative;
+        });
         var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
         try
         {
-            File.WriteAllText(temporary, Serialize(scene));
+            var json = (JsonObject)JsonNode.Parse(Serialize(scene))!;
+            json["meshes"] = hashes;
+            File.WriteAllText(temporary, json.ToJsonString(Options) + "\n");
             File.Move(temporary, path, overwrite: true);
         }
         finally
@@ -103,7 +114,41 @@ public static class SceneSerializer
         }
     }
 
-    public static Scene Load(string path) => Deserialize(File.ReadAllText(path));
+    /// <summary>読み込んだシーンのメッシュは絶対パスになる。</summary>
+    /// <param name="changedMeshes">保存した時と内容が変わっているメッシュ。</param>
+    public static Scene Load(string path, out IReadOnlyList<string> changedMeshes)
+    {
+        var json = File.ReadAllText(path);
+        var scene = Deserialize(json);
+        var folder = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        var hashes = JsonNode.Parse(json)!["meshes"] as JsonObject;
+        var changed = new List<string>();
+        scene = MapMeshFiles(scene, relative =>
+        {
+            var file = Path.GetFullPath(Path.Combine(folder, relative));
+            if (!File.Exists(file))
+                throw Fail($"メッシュファイル「{relative}」が見つかりません", $"Mesh file \"{relative}\" was not found");
+            if (hashes?[relative] is JsonValue hash && hash.ToString() != Hash(file) && !changed.Contains(relative))
+                changed.Add(relative);
+            return file;
+        });
+        changedMeshes = changed;
+        return scene;
+    }
+
+    private static Scene MapMeshFiles(Scene scene, Func<string, string> map)
+    {
+        foreach (var node in scene.Nodes.Values.OfType<SceneObject>())
+            if (node.Trait(TraitKeys.Shape) is { } shape && shape.Text("file") is { Length: > 0 } file)
+                scene = scene.Set(node with { Traits = node.Traits.Replace(shape, shape.With("file", new PropertyValue.Text(map(file)))) });
+        return scene;
+    }
+
+    private static string Hash(string file)
+    {
+        using var stream = File.OpenRead(file);
+        return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(stream));
+    }
 
     private static JsonArray WriteNodes(Scene scene, ImmutableArray<Guid> ids) => new([.. ids.Select(id =>
     {

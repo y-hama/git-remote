@@ -43,6 +43,20 @@ public readonly record struct QuaternionD(double X, double Y, double Z, double W
         return new(v.X, v.Y, v.Z, Math.Cos(radians / 2));
     }
 
+    /// <summary>X、Y、Z の順にワールド軸まわりで回す角度 [rad] から作る。</summary>
+    public static QuaternionD FromEuler(Vector3D e) =>
+        FromAxisAngle(Vector3D.UnitZ, e.Z) * FromAxisAngle(Vector3D.UnitY, e.Y) * FromAxisAngle(Vector3D.UnitX, e.X);
+
+    public Vector3D ToEuler()
+    {
+        var sin = 2 * (W * Y - Z * X);
+        // 真上・真下を向くと X と Z の区別が無くなるため、X を 0 とする。
+        if (Math.Abs(sin) > 1 - 1e-12)
+            return new(0, Math.CopySign(Math.PI / 2, sin), 2 * Math.Atan2(Z, W) is var z && z > Math.PI ? z - 2 * Math.PI : z);
+        return new(Math.Atan2(2 * (W * X + Y * Z), 1 - 2 * (X * X + Y * Y)), Math.Asin(sin),
+            Math.Atan2(2 * (W * Z + X * Y), 1 - 2 * (Y * Y + Z * Z)));
+    }
+
     /// <summary>b の回転の後に a の回転を行う合成。</summary>
     public static QuaternionD operator *(QuaternionD a, QuaternionD b) => new(
         a.W * b.X + a.X * b.W + a.Y * b.Z - a.Z * b.Y,

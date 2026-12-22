@@ -1,0 +1,182 @@
+using UniPhys.Contracts;
+using UniPhys.Core;
+using P = UniPhys.Contracts;
+
+namespace UniPhys.Backend;
+
+/// <summary>API の型と内部の型の変換。</summary>
+public static class Mapping
+{
+    public static Text ToProto(this LocalizedText t) => new() { Ja = t.Ja, En = t.En };
+    public static Vec3 ToProto(this Vector3D v) => new() { X = v.X, Y = v.Y, Z = v.Z };
+    public static Vector3D ToCore(this Vec3 v) => new(v.X, v.Y, v.Z);
+    public static UnitData ToProto(this DisplayUnit u) => new() { Symbol = u.Symbol, SiPerUnit = u.SiPerUnit };
+    public static string ToProto(this Guid? id) => id?.ToString() ?? "";
+
+    public static P.Scale ToProto(this SceneScale s) => s switch
+    {
+        SceneScale.Micro => P.Scale.Micro, SceneScale.Macro => P.Scale.Macro, _ => P.Scale.Normal,
+    };
+
+    public static SceneScale ToCore(this P.Scale s) => s switch
+    {
+        P.Scale.Micro => SceneScale.Micro, P.Scale.Macro => SceneScale.Macro, _ => SceneScale.Normal,
+    };
+
+    /// <exception cref="FormatException">GUID でない。</exception>
+    public static Guid ParseId(string id) => Guid.Parse(id);
+    public static Guid? ParseOptionalId(string id) => id.Length == 0 ? null : Guid.Parse(id);
+
+    public static Schema ToSchema(SceneScale scale)
+    {
+        var schema = new Schema { Length = Units.Display(Dimension.Length, scale).ToProto(), Angle = Units.Display(Dimension.Angle, scale).ToProto() };
+        foreach (var t in SchemaCatalog.Traits.Where(t => t.Scales.Contains(scale)))
+        {
+            var trait = new TraitSchema { Key = t.Key, Name = t.Name.ToProto(), IsPhysical = t.IsPhysical };
+            foreach (var p in t.Properties)
+            {
+                var property = new PropertySchema
+                {
+                    Key = p.Key, Name = p.Name.ToProto(), Description = p.Description.ToProto(), RequiresReset = p.RequiresReset,
+                    Unit = Units.Display(p.Dimension, scale).ToProto(),
+                    Kind = p.Type switch
+                    {
+                        PropertyType.Real => PropertyKind.KindReal, PropertyType.Choice => PropertyKind.KindChoice,
+                        PropertyType.Vector => PropertyKind.KindVector, PropertyType.Color => PropertyKind.KindColor,
+                        PropertyType.Reference => PropertyKind.KindReference, _ => PropertyKind.KindFile,
+                    },
+                };
+                if (double.IsFinite(p.Min)) property.Min = p.Min;
+                if (double.IsFinite(p.Max)) property.Max = p.Max;
+                property.Options.Add(p.Options.Select(o => new Option { Key = o.Key, Name = o.Name.ToProto() }));
+                if (p.VisibleWhen is { } condition)
+                {
+                    property.VisibleWhenKey = condition.Key;
+                    property.VisibleWhenValues.Add(condition.Values);
+                }
+                trait.Properties.Add(property);
+            }
+            schema.Traits.Add(trait);
+        }
+        return schema;
+    }
+
+    public static SceneData ToProto(EngineState state)
+    {
+        var scene = state.Scene;
+        var data = new SceneData
+        {
+            Revision = state.Revision, Scale = scene.Scale.ToProto(), ActiveCamera = scene.View.ActiveCamera.ToProto(),
+            ShowGrid = scene.View.ShowGrid, ShowAxes = scene.View.ShowAxes, Path = state.Path ?? "",
+        };
+        foreach (var n in scene.InTreeOrder())
+        {
+            var node = new NodeData
+            {
+                Id = n.Id.ToString(), Name = n.Name, Parent = n.Parent.ToProto(),
+                Position = n.Pose.Position.ToProto(), Euler = n.Pose.Rotation.ToEuler().ToProto(),
+            };
+            if (n is SceneGroup g)
+                (node.IsGroup, node.Unified) = (true, g.Unified);
+            if (n is SceneObject o)
+            {
+                node.Scale = o.Scale.ToProto();
+                foreach (var t in o.Traits)
+                {
+                    var trait = new TraitData { Key = t.Key };
+                    foreach (var (key, value) in t.Values)
+                        trait.Values.Add(key, ToProto(value));
+                    node.Traits.Add(trait);
+                }
+            }
+            data.Nodes.Add(node);
+        }
+        return data;
+    }
+
+    private static Value ToProto(PropertyValue value) => value switch
+    {
+        PropertyValue.Real r => new() { Real = r.Value },
+        PropertyValue.Text t => new() { Text = t.Value },
+        PropertyValue.Vector v => new() { Vector = v.Value.ToProto() },
+        PropertyValue.Reference r => new() { Reference = r.Value.ToProto() },
+        _ => throw new ArgumentOutOfRangeException(nameof(value)),
+    };
+
+    private static PropertyValue ToCore(Value? value) => value?.KindCase switch
+    {
+        Value.KindOneofCase.Real => new PropertyValue.Real(value.Real),
+        Value.KindOneofCase.Text => new PropertyValue.Text(value.Text),
+        Value.KindOneofCase.Vector => new PropertyValue.Vector(value.Vector.ToCore()),
+        Value.KindOneofCase.Reference => new PropertyValue.Reference(ParseOptionalId(value.Reference)),
+        _ => throw new FormatException("値がありません"),
+    };
+
+    /// <summary>1つの指示を編集に直す。変換の一部だけの指定は、現在の値で補う。</summary>
+    public static IEnumerable<SceneEdit> ToCore(EditItem item, Scene scene)
+    {
+        System.Collections.Immutable.ImmutableArray<Guid> Ids(IEnumerable<string> ids) => [.. ids.Select(ParseId)];
+        switch (item.KindCase)
+        {
+            case EditItem.KindOneofCase.AddNode when item.AddNode is var a:
+                yield return a.IsGroup
+                    ? new SceneEdit.AddGroup(ParseId(a.Id), a.Name, ParseOptionalId(a.Parent))
+                    : new SceneEdit.AddObject(ParseId(a.Id), a.Name, ParseOptionalId(a.Parent), [.. a.Traits]);
+                break;
+            case EditItem.KindOneofCase.Delete:
+                yield return new SceneEdit.Delete(Ids(item.Delete.Ids));
+                break;
+            case EditItem.KindOneofCase.Duplicate:
+                yield return new SceneEdit.Duplicate(Ids(item.Duplicate.Ids));
+                break;
+            case EditItem.KindOneofCase.Rename:
+                yield return new SceneEdit.Rename(ParseId(item.Rename.Id), item.Rename.Name);
+                break;
+            case EditItem.KindOneofCase.Move:
+                yield return new SceneEdit.Move(Ids(item.Move.Ids), ParseOptionalId(item.Move.Parent), item.Move.Index);
+                break;
+            case EditItem.KindOneofCase.Group:
+                yield return new SceneEdit.Group(ParseId(item.Group.Id), item.Group.Name, Ids(item.Group.Ids));
+                break;
+            case EditItem.KindOneofCase.SetUnified:
+                yield return new SceneEdit.SetUnified(ParseId(item.SetUnified.Id), item.SetUnified.Value);
+                break;
+            case EditItem.KindOneofCase.SetTransform when item.SetTransform is var t:
+            {
+                var id = ParseId(t.Id);
+                if (t.Position is not null || t.Euler is not null)
+                {
+                    var pose = scene.Nodes.GetValueOrDefault(id)?.Pose ?? Pose.Identity;
+                    yield return new SceneEdit.SetPose(id, new(t.Position?.ToCore() ?? pose.Position,
+                        t.Euler is { } e ? QuaternionD.FromEuler(e.ToCore()) : pose.Rotation));
+                }
+                if (t.Scale is not null)
+                    yield return new SceneEdit.SetScale(id, t.Scale.ToCore());
+                break;
+            }
+            case EditItem.KindOneofCase.AddTrait:
+                yield return new SceneEdit.AddTrait(ParseId(item.AddTrait.Id), item.AddTrait.Trait);
+                break;
+            case EditItem.KindOneofCase.RemoveTrait:
+                yield return new SceneEdit.RemoveTrait(ParseId(item.RemoveTrait.Id), item.RemoveTrait.Trait);
+                break;
+            case EditItem.KindOneofCase.SetProperty when item.SetProperty is var p:
+                yield return new SceneEdit.SetProperty(ParseId(p.Id), p.Trait, p.Property, ToCore(p.Value));
+                break;
+            default:
+                throw new FormatException("編集の内容がありません");
+        }
+    }
+
+    public static Result ToProto(this EditOutcome outcome) => new()
+    {
+        Status = outcome.Status switch
+        {
+            EditStatus.Applied => P.Status.Applied, EditStatus.ResetRequired => P.Status.ResetRequired,
+            EditStatus.Invalid => P.Status.Invalid, EditStatus.NotEditable => P.Status.NotEditable, _ => P.Status.Stale,
+        },
+        Message = outcome.Error?.Message.ToProto(), Node = outcome.Error?.Node.ToProto() ?? "", Property = outcome.Error?.Property ?? "",
+    };
+
+    public static Result Invalid(LocalizedText text, string property = "") => new() { Status = P.Status.Invalid, Message = text.ToProto(), Property = property };
+}

@@ -1,0 +1,221 @@
+syntax = "proto3";
+package uniphys.v1;
+option csharp_namespace = "UniPhys.Contracts";
+
+// ID は GUID の文字列。物理量は SI。空の ID は「無し」を表す。
+
+service SceneService {
+  rpc GetSchema(SchemaRequest) returns (Schema);
+  rpc GetScene(Empty) returns (SceneData);
+  rpc NewScene(NewSceneRequest) returns (Result);
+  rpc LoadScene(PathRequest) returns (Result);
+  rpc SaveScene(PathRequest) returns (Result);
+  rpc Edit(EditRequest) returns (Result);
+  rpc ListFiles(ListFilesRequest) returns (FileList);
+}
+
+service SimulationService {
+  rpc Control(ControlRequest) returns (Result);
+}
+
+service ViewService {
+  rpc SetView(ViewRequest) returns (Result);
+  rpc MoveCamera(CameraInput) returns (Result);
+  rpc Pick(PickRequest) returns (Result);
+  rpc DragGizmo(GizmoInput) returns (Result);
+}
+
+service StreamService {
+  rpc Frames(Empty) returns (stream Frame);
+  rpc Status(Empty) returns (stream StatusData);
+}
+
+service DeviceService {
+  rpc GetDevices(Empty) returns (DeviceList);
+  rpc AssignDevice(AssignRequest) returns (Result);
+}
+
+message Empty {}
+message Text { string ja = 1; string en = 2; }
+message Vec3 { double x = 1; double y = 2; double z = 3; }
+
+enum Scale { SCALE_NORMAL = 0; SCALE_MICRO = 1; SCALE_MACRO = 2; }
+
+enum Status {
+  STATUS_APPLIED = 0;
+  STATUS_RESET_REQUIRED = 1;  // 時刻0に戻す了承が要る
+  STATUS_INVALID = 2;         // message と property に理由
+  STATUS_NOT_EDITABLE = 3;    // 実行中
+  STATUS_STALE = 4;           // 版が古い。取り直してからやり直す
+  STATUS_IGNORED = 5;         // 対象が無い（ハンドルの外、古いフレームなど）
+}
+
+message Result {
+  Status status = 1;
+  Text message = 2;
+  string node = 3;
+  string property = 4;
+}
+
+// ---- スキーマ ----
+
+message SchemaRequest { Scale scale = 1; }
+message Schema { repeated TraitSchema traits = 1; UnitData length = 2; UnitData angle = 3; }
+message UnitData { string symbol = 1; double si_per_unit = 2; }
+message TraitSchema { string key = 1; Text name = 2; repeated PropertySchema properties = 3; bool is_physical = 4; }
+enum PropertyKind { KIND_REAL = 0; KIND_CHOICE = 1; KIND_VECTOR = 2; KIND_COLOR = 3; KIND_REFERENCE = 4; KIND_FILE = 5; }
+message PropertySchema {
+  string key = 1;
+  PropertyKind kind = 2;
+  Text name = 3;
+  Text description = 4;
+  UnitData unit = 5;
+  optional double min = 6;
+  optional double max = 7;
+  bool requires_reset = 8;
+  repeated Option options = 9;
+  string visible_when_key = 10;
+  repeated string visible_when_values = 11;
+}
+message Option { string key = 1; Text name = 2; }
+
+// ---- シーン ----
+
+message Value {
+  oneof kind { double real = 1; string text = 2; Vec3 vector = 3; string reference = 4; }
+}
+message TraitData { string key = 1; map<string, Value> values = 2; }
+message NodeData {
+  string id = 1;
+  string name = 2;
+  string parent = 3;
+  bool is_group = 4;
+  bool unified = 5;
+  Vec3 position = 6;
+  Vec3 euler = 7;   // ワールド軸 X, Y, Z の順に回す角度 [rad]。親からの相対
+  Vec3 scale = 8;
+  repeated TraitData traits = 9;
+}
+message SceneData {
+  int64 revision = 1;
+  Scale scale = 2;
+  repeated NodeData nodes = 3;   // ツリーの表示順。親が先
+  string active_camera = 4;      // 空なら自由カメラ
+  bool show_grid = 5;
+  bool show_axes = 6;
+  string path = 7;
+}
+
+message NewSceneRequest { Scale scale = 1; }
+message PathRequest { string path = 1; }
+message ListFilesRequest { string directory = 1; repeated string extensions = 2; }
+message FileList { string directory = 1; string parent = 2; repeated FileEntry entries = 3; Text error = 4; }
+message FileEntry { string name = 1; string path = 2; bool is_directory = 3; }
+
+message EditRequest {
+  repeated EditItem edits = 1;   // すべて成功した時だけ適用する
+  int64 base_revision = 2;
+  bool allow_reset = 3;
+}
+message EditItem {
+  oneof kind {
+    AddNode add_node = 1;
+    IdList delete = 2;
+    IdList duplicate = 3;
+    NameEdit rename = 4;
+    MoveNodes move = 5;
+    GroupNodes group = 6;
+    FlagEdit set_unified = 7;
+    TransformEdit set_transform = 8;
+    TraitEdit add_trait = 9;
+    TraitEdit remove_trait = 10;
+    PropertyEdit set_property = 11;
+  }
+}
+message AddNode { string id = 1; string name = 2; string parent = 3; bool is_group = 4; repeated string traits = 5; }
+message IdList { repeated string ids = 1; }
+message NameEdit { string id = 1; string name = 2; }
+message MoveNodes { repeated string ids = 1; string parent = 2; int32 index = 3; }
+message GroupNodes { string id = 1; string name = 2; repeated string ids = 3; }
+message FlagEdit { string id = 1; bool value = 2; }
+message TransformEdit { string id = 1; Vec3 position = 2; Vec3 euler = 3; Vec3 scale = 4; }  // 無い項目は変えない
+message TraitEdit { string id = 1; string trait = 2; }
+message PropertyEdit { string id = 1; string trait = 2; string property = 3; Value value = 4; }
+
+// ---- 実行・表示 ----
+
+message ControlRequest {
+  enum Action { PLAY = 0; PAUSE = 1; STEP = 2; RESET = 3; TIME_SCALE = 4; }
+  Action action = 1;
+  double time_scale = 2;
+}
+
+enum GizmoKind { GIZMO_MOVE = 0; GIZMO_ROTATE = 1; GIZMO_SCALE = 2; }
+
+message ViewRequest {   // 指定した項目だけを変える
+  optional string active_camera = 1;
+  optional bool show_grid = 2;
+  optional bool show_axes = 3;
+  optional string selection = 4;
+  optional GizmoKind gizmo = 5;
+  optional int32 width = 6;
+  optional int32 height = 7;
+  optional int32 fps = 8;
+  optional double occupancy_limit = 9;
+}
+message CameraInput {
+  enum Kind { ORBIT = 0; PAN = 1; ZOOM = 2; }
+  Kind kind = 1;
+  double dx = 2;   // 画素。ZOOM では段数
+  double dy = 3;
+}
+message PickRequest { int64 frame = 1; int32 x = 2; int32 y = 3; }
+message GizmoInput {
+  enum Phase { BEGIN = 0; MOVE = 1; END = 2; CANCEL = 3; }
+  Phase phase = 1;
+  int64 frame = 2;   // BEGIN で使う
+  double x = 3;      // 現在の画素の位置
+  double y = 4;
+}
+
+message Layer { int64 version = 1; bytes data = 2; }
+message Frame {   // 前に送った時から変わっていないレイヤーは省く
+  int64 number = 1;
+  int32 width = 2;
+  int32 height = 3;
+  int64 revision = 4;
+  double time = 5;
+  Layer image = 6;    // JPEG
+  Layer guides = 7;   // PNG
+  Layer gizmo = 8;    // PNG。データが空なら何も重ねない
+}
+
+enum RunStateData { RUN_STOPPED = 0; RUN_RUNNING = 1; RUN_PAUSED = 2; }
+message StateItem { Text name = 1; repeated double values = 2; UnitData unit = 3; }
+message StatusData {
+  RunStateData state = 1;
+  int64 revision = 2;
+  double time = 3;
+  int64 step = 4;
+  double time_step = 5;
+  double time_scale = 6;
+  bool dirty = 7;
+  string selection = 8;
+  GizmoKind gizmo = 9;
+  int32 selected_fps = 10;
+  int32 current_fps = 11;
+  double actual_fps = 12;
+  double occupancy = 13;
+  double occupancy_limit = 14;
+  bool overloaded = 15;
+  double steps_per_second = 16;
+  string physics_device = 17;
+  string rendering_device = 18;
+  int32 object_count = 19;
+  repeated StateItem selection_state = 20;
+  int64 memory_bytes = 21;
+}
+
+message DeviceList { repeated DeviceData devices = 1; repeated string roles = 2; }  // roles は物理・描画・解析の順のデバイス ID
+message DeviceData { string id = 1; string name = 2; string kind = 3; int64 memory_bytes = 4; string failure = 5; }
+message AssignRequest { int32 role = 1; string device = 2; }

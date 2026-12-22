@@ -127,3 +127,29 @@ public class SceneEditorTests
         Assert.Equal("shape.minorRadius", Error(scene, new SceneEdit.SetProperty(A, TraitKeys.Shape, "minorRadius", new PropertyValue.Real(0.6))).Property);
     }
 }
+
+public class CameraAndRotationTests
+{
+    [Fact]
+    public void Euler_angles_round_trip()
+    {
+        var random = new Random(3);
+        for (var i = 0; i < 200; i++)
+        {
+            var y = i % 10 == 0 ? Math.PI / 2 : i % 10 == 1 ? -Math.PI / 2 : (random.NextDouble() - 0.5) * 3;
+            var q = QuaternionD.FromEuler(new(random.NextDouble() * 6 - 3, y, random.NextDouble() * 6 - 3));
+            var r = QuaternionD.FromEuler(q.ToEuler());
+            var v = new Vector3D(1, 2, 3);
+            Assert.True((q.Rotate(v) - r.Rotate(v)).Length < 1e-6, $"{i}: {q} {r}");
+        }
+    }
+
+    [Fact]
+    public void Orbit_stops_at_the_poles_and_zoom_is_limited()
+    {
+        var c = new FreeCamera(Vector3D.Zero, 8, 0, 0, 1);
+        Assert.Equal(Math.PI / 2, FreeCameraControl.Orbit(c, 0, 1e6, 100).Elevation);
+        Assert.Equal(1e6, FreeCameraControl.Zoom(c, -1e4, SceneScale.Normal).Distance);
+        Assert.Equal(c.Distance, FreeCameraControl.Zoom(FreeCameraControl.Zoom(c, 3, SceneScale.Normal), -3, SceneScale.Normal).Distance, 9);
+    }
+}
