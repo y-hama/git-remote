@@ -46,21 +46,28 @@ public sealed class RigidSolver : IContinuumSolver
     /// <summary>触れている1点。Normal は物体1から物体2へ向かう。</summary>
     private readonly record struct Contact(int First, int Second, Vector3D Point, Vector3D Normal, double Stiffness);
 
-    private readonly double h, courant, longestStep;
+    private readonly double courant, longestStep;
     private readonly Part[] parts;
     private readonly Group[] groups;
 
+    /// <param name="domain">格子の幅だけを使う。物体は領域の外へも動ける。</param>
     /// <param name="group">物体ごとの、「一体として扱う」グループの番号（0 から）。省くと、物体は別々に動く。</param>
     /// <param name="courant">表面の最も速い点が1ステップに進む距離。格子の幅を1とする。</param>
     /// <param name="longestStep">動く物体が無い時の時間刻み [s]。</param>
     public RigidSolver(ContinuumGrid domain, IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<int>? group = null, double courant = 0.25, double longestStep = 0.01)
+        : this(bodies, [.. bodies.Select(_ => domain.CellSize)], group, courant, longestStep)
     {
         if (domain.EdgeX != Edge.Open || domain.EdgeY != Edge.Open || domain.EdgeZ != Edge.Open)
             throw new ArgumentException("剛体極限は、端が開いた領域だけを扱う");
+    }
+
+    /// <param name="cellSizes">物体ごとの格子の幅。大きさの違う物体を、それぞれに合った細かさで表す。</param>
+    public RigidSolver(IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<double> cellSizes, IReadOnlyList<int>? group = null, double courant = 0.25, double longestStep = 0.01)
+    {
         if (group is not null && group.Count != bodies.Count)
             throw new ArgumentException("グループの番号の数が、物体の数と合わない");
-        (h, this.courant, this.longestStep) = (domain.CellSize, courant, longestStep);
-        parts = [.. bodies.Select((b, i) => MakePart(new(b, h), group?[i] ?? i, b.Material))];
+        (this.courant, this.longestStep) = (courant, longestStep);
+        parts = [.. bodies.Select((b, i) => MakePart(new(b, cellSizes[i]), group?[i] ?? i, b.Material))];
         groups = [.. Enumerable.Range(0, parts.Max(p => p.Group) + 1).Select(g => MakeGroup(g, bodies))];
         TimeStep = NextStep();
     }
@@ -78,19 +85,55 @@ public sealed class RigidSolver : IContinuumSolver
         for (var i = 0; i < count; i++)
         {
             TimeStep = NextStep();
-            var remaining = TimeStep;
-            for (var impacts = 0; remaining > 0; impacts++)
-            {
-                if (impacts < maxImpacts && Touching() is { Count: > 0 } contacts)
-                {
-                    Bounce(contacts);
-                    continue;
-                }
-                remaining -= impacts < maxImpacts ? AdvanceToImpact(remaining) : Advance(remaining);
-            }
-            Time += TimeStep;
-            Steps++;
+            Take(TimeStep);
         }
+    }
+
+    /// <summary>ちょうど time だけ進める。他のソルバや表示の時刻に合わせる時に使う。</summary>
+    public void Run(double time)
+    {
+        while (time > 0)
+        {
+            TimeStep = Math.Min(time, NextStep());
+            Take(TimeStep);
+            time -= TimeStep;
+        }
+    }
+
+    /// <summary>物体の、初めの位置から今の位置への移動と回転。</summary>
+    public Pose Placement(int body)
+    {
+        var g = groups[parts[body].Group];
+        return new(g.Place(Vector3D.Zero), g.Motion.Orientation);
+    }
+
+    /// <summary>物体が属するまとまりの、重心の速度と角速度。</summary>
+    public (Vector3D Velocity, Vector3D Angular) Speed(int body)
+    {
+        var g = groups[parts[body].Group];
+        return (g.VelocityAt(g.Place(parts[body].Center)), g.Turn(g.Motion.Spin));
+    }
+
+    /// <summary>今の位置 p から、物体の表面までの符号付きの距離（外側が正）。格子2つ分より離れていれば、格子2つ分の値を返す。</summary>
+    public double Distance(int body, Vector3D p) => parts[body].Shape.Look(groups[parts[body].Group].Return(p)).Distance;
+
+    /// <summary>物体を囲む球の、今の中心と半径。</summary>
+    public (Vector3D Center, double Radius) Bounds(int body) => (groups[parts[body].Group].Place(parts[body].Shape.Center), parts[body].Shape.Radius);
+
+    private void Take(double time)
+    {
+        var remaining = time;
+        for (var impacts = 0; remaining > 0; impacts++)
+        {
+            if (impacts < maxImpacts && Touching() is { Count: > 0 } contacts)
+            {
+                Bounce(contacts);
+                continue;
+            }
+            remaining -= impacts < maxImpacts ? AdvanceToImpact(remaining) : Advance(remaining);
+        }
+        Time += time;
+        Steps++;
     }
 
     public ConservedTotals[] Totals() => [.. parts.Select(p =>
@@ -141,7 +184,7 @@ public sealed class RigidSolver : IContinuumSolver
             var v = velocity(e.Position);
             momentum += v * e.Mass;
             // 格子の中の回転は、速度の場の渦から求める。
-            var d = 0.25 * h;
+            var d = 0.25 * part.Shape.CellSize;
             Vector3D Slope(Vector3D axis) => (velocity(e.Position + axis * d) - velocity(e.Position - axis * d)) * (0.5 / d);
             var (sx, sy, sz) = (Slope(Vector3D.UnitX), Slope(Vector3D.UnitY), Slope(Vector3D.UnitZ));
             var turn = new Vector3D(sy.Z - sz.Y, sz.X - sx.Z, sx.Y - sy.X) * 0.5;
@@ -157,7 +200,7 @@ public sealed class RigidSolver : IContinuumSolver
     private double NextStep()
     {
         var speed = groups.Max(g => g.Velocity.Length + g.Turn(g.Motion.Spin).Length * g.Radius);
-        return Math.Min(longestStep, speed > 0 ? courant * h / speed : longestStep);
+        return Math.Min(longestStep, speed > 0 ? courant * parts.Min(p => p.Shape.CellSize) / speed : longestStep);
     }
 
     /// <summary>力を受けずに進む。運動量と角運動量は変わらず、向きだけを4次の Runge–Kutta 法で解く。</summary>
@@ -220,7 +263,7 @@ public sealed class RigidSolver : IContinuumSolver
         {
             var (ga, gb) = (groups[parts[a].Group], groups[parts[b].Group]);
             var apart = (ga.Place(parts[a].Shape.Center) - gb.Place(parts[b].Shape.Center)).Length;
-            if (ga == gb || apart > parts[a].Shape.Radius + parts[b].Shape.Radius + h)
+            if (ga == gb || apart > parts[a].Shape.Radius + parts[b].Shape.Radius + Math.Max(parts[a].Shape.CellSize, parts[b].Shape.CellSize))
                 continue;
             Search(a, b, contacts);
             Search(b, a, contacts);
@@ -237,17 +280,18 @@ public sealed class RigidSolver : IContinuumSolver
         var (pa, pb) = (parts[a], parts[b]);
         var (ga, gb) = (groups[pa.Group], groups[pb.Group]);
         var stiffness = 1 / (1 / pa.Modulus + 1 / pb.Modulus);
+        var reach = Math.Min(pa.Shape.CellSize, pb.Shape.CellSize);
         foreach (var s in pa.Shape.Surface)
         {
             var x = ga.Place(s.Position);
             var (gap, outward) = pb.Shape.Look(gb.Return(x));
-            if (gap > 0.25 * h || outward == Vector3D.Zero)
+            if (gap > 0.25 * pa.Shape.CellSize || outward == Vector3D.Zero)
                 continue;
             var (na, nb) = (ga.Motion.Orientation.Rotate(s.Normal), gb.Motion.Orientation.Rotate(outward));
             if (Vector3D.Dot(na, nb) >= 0)
                 continue;
             (x, na, nb, gap) = Slide(pa, pb, x, na, nb, gap);
-            if (gap <= touch * h)
+            if (gap <= touch * reach)
                 contacts.Add(new(pa.Group, pb.Group, x, (na - nb).Normalized(), s.Area * stiffness));
         }
     }
@@ -271,6 +315,7 @@ public sealed class RigidSolver : IContinuumSolver
         }
         Vector3D Slope((Vector3D Point, Vector3D Na, Vector3D Nb, double Gap) c) => c.Nb - c.Na * Vector3D.Dot(c.Na, c.Nb);
 
+        var h = pa.Shape.CellSize;
         var here = (Point: x, Na: na, Nb: nb, Gap: gap);
         for (var i = 0; i < 4; i++)
         {
@@ -344,26 +389,5 @@ public sealed class RigidSolver : IContinuumSolver
         var g = groups[group];
         var arm = Vector3D.Cross(c.Point - g.Motion.Position, c.Normal);
         return 1 / g.Mass + Vector3D.Dot(arm, g.Turn(arm));
-    }
-
-    /// <summary>対称な 3×3 の行列。</summary>
-    private readonly record struct Matrix(double XX, double YY, double ZZ, double XY, double YZ, double ZX)
-    {
-        public static Matrix operator +(Matrix a, Matrix b) => new(a.XX + b.XX, a.YY + b.YY, a.ZZ + b.ZZ, a.XY + b.XY, a.YZ + b.YZ, a.ZX + b.ZX);
-
-        public static Vector3D operator *(Matrix m, Vector3D v) =>
-            new(m.XX * v.X + m.XY * v.Y + m.ZX * v.Z, m.XY * v.X + m.YY * v.Y + m.YZ * v.Z, m.ZX * v.X + m.YZ * v.Y + m.ZZ * v.Z);
-
-        /// <summary>r にある質量の慣性。own は、質量が自分の重心のまわりに持つ慣性。</summary>
-        public static Matrix Inertia(Vector3D r, double mass, double own) => new(
-            mass * (r.Y * r.Y + r.Z * r.Z) + own, mass * (r.Z * r.Z + r.X * r.X) + own, mass * (r.X * r.X + r.Y * r.Y) + own,
-            -mass * r.X * r.Y, -mass * r.Y * r.Z, -mass * r.Z * r.X);
-
-        public Matrix Inverse()
-        {
-            var (a, b, c) = (YY * ZZ - YZ * YZ, YZ * ZX - XY * ZZ, XY * YZ - YY * ZX);
-            var s = 1 / (XX * a + XY * b + ZX * c);
-            return new(a * s, (XX * ZZ - ZX * ZX) * s, (XX * YY - XY * XY) * s, b * s, (XY * ZX - XX * YZ) * s, c * s);
-        }
     }
 }

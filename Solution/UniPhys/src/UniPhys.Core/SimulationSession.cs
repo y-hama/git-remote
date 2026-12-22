@@ -9,18 +9,28 @@ public sealed record EditOutcome(EditStatus Status, ValidationError? Error = nul
 /// <summary>
 /// 1つのシーンの編集と実行の状態。シミュレーションスレッドだけから使う（スレッドセーフではない）。
 /// </summary>
-public sealed class SimulationSession(Scene scene)
+/// <param name="scene">初めのシーン。</param>
+/// <param name="build">時刻0のシーンから物理の状態を作る。動かせないシーンなら WorldException を投げる。null なら時刻だけが進む。</param>
+public sealed class SimulationSession(Scene scene, Func<Scene, IWorld>? build = null)
 {
     public Scene Scene { get; private set; } = scene;
     public RunState State { get; private set; } = RunState.Stopped;
     /// <summary>編集のたびに増える番号。表示の変更では増えないので、視点を動かしても編集の元の版は古くならない。</summary>
     public long Revision { get; private set; } = 1;
     public long Step { get; private set; }
-    /// <summary>1ステップの長さ [s]。物理の無い M0 では固定値。</summary>
-    public double TimeStep { get; } = 1.0 / 240;
+    /// <summary>動く物体が無い時の、1ステップの長さ [s]。</summary>
+    public const double IdleTimeStep = 1.0 / 240;
+    /// <summary>1ステップの長さ [s]。最初に動かす時に、物体の大きさと材質から決まる。</summary>
+    public double TimeStep => world?.TimeStep ?? IdleTimeStep;
     /// <summary>誤差が溜まらないよう、足し込まずに求める。</summary>
     public double Time => Step * TimeStep;
     public double TimeScale { get; private set; } = 1;
+    /// <summary>計算を続けられずに止まった理由。</summary>
+    public LocalizedText? Halt => world?.Halt;
+    private IWorld? world;
+
+    /// <summary>動いた物体の今の状態。時刻0で、まだ物理の状態を作っていなければ null。</summary>
+    public WorldView? Look() => world?.Look();
 
     public bool CanEdit => State != RunState.Running;
 
@@ -66,7 +76,27 @@ public sealed class SimulationSession(Scene scene)
         Revision++;
     }
 
-    public void Play() => State = RunState.Running;
+    /// <summary>実行を始める。始められない時は、その理由を返す。</summary>
+    public ValidationError? Play()
+    {
+        if (Prepare() is { } error)
+            return error;
+        State = RunState.Running;
+        return null;
+    }
+
+    private ValidationError? Prepare()
+    {
+        try
+        {
+            world ??= build?.Invoke(Scene);
+            return world?.Halt is { } halt ? new(null, null, halt) : null;
+        }
+        catch (WorldException e)
+        {
+            return e.Error;
+        }
+    }
 
     public void Pause()
     {
@@ -78,6 +108,8 @@ public sealed class SimulationSession(Scene scene)
     {
         State = RunState.Stopped;
         Step = 0;
+        world?.Dispose();
+        world = null;
     }
 
     public void SetTimeScale(double value) => TimeScale = double.IsFinite(value) && value > 0
@@ -85,13 +117,16 @@ public sealed class SimulationSession(Scene scene)
         : throw new ArgumentOutOfRangeException(nameof(value));
 
     /// <summary>停止中・一時停止中に1ステップだけ進める。</summary>
-    public bool StepOnce()
+    /// <returns>進められない時は、その理由。</returns>
+    public ValidationError? StepOnce()
     {
         if (State == RunState.Running)
-            return false;
-        Advance();
+            return null;
+        if (Prepare() is { } error)
+            return error;
         State = RunState.Paused;
-        return true;
+        Advance();
+        return null;
     }
 
     /// <summary>実行中に1ステップ進める。進めたら true。</summary>
@@ -103,5 +138,11 @@ public sealed class SimulationSession(Scene scene)
         return true;
     }
 
-    private void Advance() => Step++;
+    private void Advance()
+    {
+        world?.Step();
+        Step++;
+        if (Halt is not null)
+            Pause();
+    }
 }
