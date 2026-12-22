@@ -48,6 +48,8 @@ public sealed record WorldView(ImmutableDictionary<Guid, Pose> Poses, ImmutableD
     /// <summary>変形しうる物体の、今の表面。元の形のままの物体は入れない。</summary>
     public ImmutableDictionary<Guid, Surface> Surfaces { get; init; } = ImmutableDictionary<Guid, Surface>.Empty;
     public ImmutableArray<Approximation> Approximations { get; init; } = [];
+    /// <summary>温度の分布。温度を計算する物体が無ければ null。</summary>
+    public HeatMap? Heat { get; init; }
 
     /// <summary>続く2つの状態 a と b の間を fraction（0〜1）で分けた時の、見た目。位置、向き、表面だけを補い、物理量は a のものとする。</summary>
     public static WorldView Between(WorldView a, WorldView b, double fraction)

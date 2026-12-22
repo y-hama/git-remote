@@ -326,7 +326,7 @@ public sealed class Engine : IDisposable
                 series.Clear();
             if (world is null || series.Count > 0 && session.Step == series[^1].Step)
                 return;
-            series.Add(new(session.Step, session.Time, world with { Surfaces = world.Surfaces.Clear(), Approximations = [] }));
+            series.Add(new(session.Step, session.Time, world with { Surfaces = world.Surfaces.Clear(), Heat = null, Approximations = [] }));
             // 長く動かした時は1つおきに間引き、全体の形を残す。
             const int most = 20_000;
             if (series.Count > most)
@@ -352,7 +352,7 @@ public sealed class Engine : IDisposable
         RayTracer? tracer = null;
         try
         {
-            (object Nodes, Camera Camera, int Width, int Height, long Step, string Device, bool Grid, bool Axes, bool AmbientLight, Gizmo? Handle) last = default;
+            (object Nodes, Camera Camera, int Width, int Height, long Step, string Device, bool Grid, bool Axes, bool AmbientLight, bool Heat, Gizmo? Handle) last = default;
             long number = 0;
             var samples = 0;
             var due = 0.0;
@@ -378,7 +378,7 @@ public sealed class Engine : IDisposable
                 if (s.PreviewAspect is { } aspect)
                     camera = camera.Contain(s.Width, s.Height, aspect).Contain(aspect, 1, (double)s.Width / s.Height);
                 var handle = s.Run == RunState.Running ? null : Gizmo.For(s.Shown, s.Selection, s.GizmoMode);
-                var next = ((object)s.Shown.Nodes, camera, s.Width, s.Height, s.Step, renderDevice, s.Scene.View.ShowGrid, s.Scene.View.ShowAxes, s.Scene.View.AmbientLight, handle);
+                var next = ((object)s.Shown.Nodes, camera, s.Width, s.Height, s.Step, renderDevice, s.Scene.View.ShowGrid, s.Scene.View.ShowAxes, s.Scene.View.AmbientLight, s.Scene.View.ShowHeat, handle);
                 // 止まっていて画面が変わらない間は、光線を1画素に1本ずつ足して、輪郭や影を滑らかにする。
                 var refine = next.Equals(last) && s.Run != RunState.Running && s.Output?.Phase != OutputPhase.Working && samples < RayTracer.FullSamples;
                 if (next.Equals(last) && !refine)
@@ -405,7 +405,7 @@ public sealed class Engine : IDisposable
 
                 if (refine)
                 {
-                    var better = tracer!.Refine(samples++, send, s.Shown, camera, s.Width, s.Height, handle, send && recycled.TryTake(out var area) ? area : null, s.World?.Surfaces);
+                    var better = tracer!.Refine(samples++, send, s.Shown, camera, s.Width, s.Height, handle, send && recycled.TryTake(out var area) ? area : null, s.World?.Surfaces, s.World?.Heat);
                     if (better is not null)
                         Show(better, null, true);
                     continue;
@@ -417,7 +417,7 @@ public sealed class Engine : IDisposable
                     tracer?.Dispose();
                     tracer = new(devices.Accelerator(devices.Devices.First(d => d.Id == next.renderDevice)), Meshes.Find);
                 }
-                var image = tracer!.Render(s.Shown, camera, s.Width, s.Height, handle, recycled.TryTake(out var bytes) ? bytes : null, s.World?.Surfaces);
+                var image = tracer!.Render(s.Shown, camera, s.Width, s.Height, handle, recycled.TryTake(out var bytes) ? bytes : null, s.World?.Surfaces, s.World?.Heat);
                 (last, samples) = (next, 1);
                 // 最初の1枚はカーネルの準備を含むため、負荷に数えない。
                 Show(image, warmingUp ? null : tracer.LastTimes, false);
@@ -504,7 +504,7 @@ public sealed class Engine : IDisposable
                     // 中止したら、残りの帯は描かない。
                     if (engine.state.Output is not { Phase: OutputPhase.Working } o || o.Id != output.Id)
                         return false;
-                    image ??= new(s.Shown, camera, width, height, samples, s.World?.Surfaces);
+                    image ??= new(s.Shown, camera, width, height, samples, s.World?.Surfaces, heat: s.World?.Heat);
                     var more = image.Next(tracer);
                     var progress = image.Progress * 0.9;
                     engine.Report(output.Id, o => o with { Progress = progress });

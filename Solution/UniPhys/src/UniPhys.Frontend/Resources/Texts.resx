@@ -28,7 +28,6 @@
   <data name="FrameRate" xml:space="preserve"><value>描画フレームレート</value></data>
   <data name="OccupancyLimit" xml:space="preserve"><value>描画の占有率の警告基準</value></data>
   <data name="Quality" xml:space="preserve"><value>描画品質</value></data>
-  <data name="FieldLayers" xml:space="preserve"><value>可視化レイヤー（場・温度）</value></data>
   <data name="Language" xml:space="preserve"><value>言語 / Language</value></data>
   <data name="Tools" xml:space="preserve"><value>ツール</value></data>
   <data name="Devices" xml:space="preserve"><value>計算デバイスの割当…</value></data>
@@ -206,4 +205,6 @@
   <data name="MeanTemperature" xml:space="preserve"><value>平均の温度</value></data>
   <data name="HighestTemperature" xml:space="preserve"><value>最高の温度</value></data>
   <data name="StatTemperatureNote" xml:space="preserve"><value>温度を計算するのは、「熱」の特性を付けた剛体と動かない物体です。物体ごとの温度は、選ぶと右の「現在の状態」に出ます</value></data>
+  <data name="ShowHeat" xml:space="preserve"><value>温度を色で表示</value></data>
+  <data name="ShowHeatHint" xml:space="preserve"><value>「熱」の特性を付けた物体を、温度を表す色で描きます。値は再生すると出ます</value></data>
 </root>

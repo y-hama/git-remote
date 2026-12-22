@@ -224,6 +224,7 @@ public sealed class SceneWorld : IWorld
         var view = new WorldView(poses.ToImmutable(), bodies.ToImmutable(), Report([.. states.Select(x => x.Totals), .. parts, .. water is null ? Array.Empty<ConservedTotals>() : new[] { liquid }]) with { Temperature = heat?.MeanTemperature, HighestTemperature = heat?.States.Max(t => t.Highest) })
         {
             Surfaces = surfaces,
+            Heat = heat is null ? null : new(heat.Low, heat.High, heated.Index().ToImmutableDictionary(h => rigid[h.Item].Node.Id, h => heat.Maps[h.Index])),
             Approximations = [.. Approximations(bodies.Values.Select(b => b.Velocity.Length).DefaultIfEmpty(0).Max())],
         };
         seen = (steps, view);
