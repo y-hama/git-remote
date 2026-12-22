@@ -99,7 +99,8 @@ public class GizmoTests(RayTracerFixture fixture) : IClassFixture<RayTracerFixtu
     public void Scaling_changes_only_the_dragged_axis()
     {
         var scene = Sample();
-        var camera = Camera.Of(scene);
+        // 既定の視点では Y 軸と Z 軸が画面上で重なるため、軸が離れて見える向きを使う。
+        var camera = Camera.Of(new FreeCamera(new(1, 0, 0), 8, -0.3, 0.6, Math.PI / 4));
         var gizmo = Gizmo.For(scene, Ball, GizmoMode.Scale)!;
         var size = gizmo.Size(camera);
         var from = Project(camera, gizmo.Center + gizmo.AxisY * (size * 0.5));
