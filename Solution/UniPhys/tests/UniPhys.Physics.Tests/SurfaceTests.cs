@@ -91,19 +91,21 @@ public sealed class SurfaceTests : IDisposable
         const double apart = radius + h;
         var outlines = new[] { -apart, apart }.Select(x => BodySurface.Of(node, new(new(x, 0, 0), QuaternionD.Identity), _ => null, h)).ToArray();
         using var field = new ElasticField(devices.AcceleratorFor(DeviceRole.Physics), [Ball(-apart, speed), Ball(apart, -speed)], [false, false], h, outlines);
-        // 運動エネルギーが最も小さくなる時、最もつぶれている。
+        // 運動エネルギーが最も小さくなる時、最もつぶれている。触れる前は、丸め誤差で増減するだけなので待つ。
         var states = field.Look();
-        for (var least = double.MaxValue; states.Sum(s => s.Totals.KineticEnergy) is var now && now <= least; states = field.Look())
+        double Kinetic() => states.Sum(s => s.Totals.KineticEnergy);
+        var start = Kinetic();
+        for (var least = start; Kinetic() <= least || least > start / 2; states = field.Look())
         {
-            least = now;
-            for (var i = 0; i < 8; i++)
+            least = Kinetic();
+            for (var i = 0; i < 6; i++)
                 field.Step();
         }
         var (a, b) = (states[0].Surface!, states[1].Surface!);
         var (right, left) = (a.Vertices.Max(p => p.X), b.Vertices.Min(p => p.X));
-        Assert.InRange(right - left, -0.5 * h, 0.6 * h);
-        Assert.InRange((right - a.Vertices.Min(p => p.X)) / (2 * radius), 0.6, 0.95);
-        Assert.True(a.Vertices.Max(p => p.Y) > 1.02 * radius, "横にふくらむ");
-        Assert.InRange(a.Volume() / outlines[0].Volume(), 0.9, 1.01);
+        Assert.InRange(right - left, -0.1 * h, 0.4 * h);
+        Assert.InRange((right - a.Vertices.Min(p => p.X)) / (2 * radius), 0.85, 0.9);
+        Assert.True(a.Vertices.Max(p => p.Y) > 1.015 * radius, "横にふくらむ");
+        Assert.InRange(a.Volume() / outlines[0].Volume(), 0.96, 1);
     }
 }
