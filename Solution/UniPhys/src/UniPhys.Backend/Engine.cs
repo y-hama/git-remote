@@ -202,8 +202,7 @@ public sealed class Engine : IDisposable
 
     private void Simulate()
     {
-        double origin = 0, start = clock.Elapsed.TotalSeconds, rate = 0, measured = 0;
-        long measuredStep = 0;
+        double origin = 0, start = clock.Elapsed.TotalSeconds, rate = 0;
         var pacing = (Run: RunState.Stopped, Scale: 1.0);
         while (true)
         {
@@ -260,7 +259,7 @@ public sealed class Engine : IDisposable
         if (ended)
         {
             session.Pause();
-            recorder = null;
+            (recorder, stepsPerSecond) = (null, 0);
             var output = view.Output!;
             var halt = session.Halt;
             Publish();
@@ -277,6 +276,9 @@ public sealed class Engine : IDisposable
         var now = clock.Elapsed.TotalSeconds;
         if (now - published >= 0.1)
         {
+            // 描くのを待つ時間があるので、長めの間の平均をとる。
+            if (now - measured >= 2)
+                (stepsPerSecond, measured, measuredStep) = ((session.Step - measuredStep) / (now - measured), now, session.Step);
             Publish();
             published = now;
         }
@@ -292,7 +294,8 @@ public sealed class Engine : IDisposable
         }
     });
 
-    private double published;
+    private double published, measured;
+    private long measuredStep;
     private double stepsPerSecond;
     private EngineState view = null!;
 

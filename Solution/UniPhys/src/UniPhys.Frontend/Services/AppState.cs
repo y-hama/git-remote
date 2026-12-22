@@ -28,13 +28,14 @@ public sealed class AppState : BackgroundService
     private readonly ViewService.ViewServiceClient view;
     private readonly StreamService.StreamServiceClient streams;
     private readonly DeviceService.DeviceServiceClient devices;
+    private readonly OutputService.OutputServiceClient outputs;
     private readonly IHostApplicationLifetime lifetime;
     private readonly ILogger<AppState> logger;
     private readonly SemaphoreSlim refresh = new(1);
 
     public AppState(GrpcChannel channel, IHostApplicationLifetime lifetime, ILogger<AppState> logger)
     {
-        (scenes, simulation, view, streams, devices) = (new(channel), new(channel), new(channel), new(channel), new(channel));
+        (scenes, simulation, view, streams, devices, outputs) = (new(channel), new(channel), new(channel), new(channel), new(channel), new(channel));
         (this.lifetime, this.logger) = (lifetime, logger);
     }
 
@@ -50,6 +51,9 @@ public sealed class AppState : BackgroundService
     public Confirmation? Confirmation { get; private set; }
     public FileDialog? FileDialog { get; private set; }
     public DeviceList? DeviceDialog { get; private set; }
+    public OutputKindData? OutputDialog { get; private set; }
+    public OutputForm OutputForm { get; } = new();
+    public OutputOptions? OutputOptions { get; private set; }
     public (string Message, bool IsError, long Id)? Notice { get; private set; }
     public ImmutableQueue<Sample> Samples { get; private set; } = [];
     /// <summary>時刻0から今までの物理量。多くなったら1つおきに間引き、全体の形を残す。</summary>
@@ -93,6 +97,7 @@ public sealed class AppState : BackgroundService
     private async Task Receive(StatusData status)
     {
         var reconnected = !Connected;
+        var finished = status.Output is { Phase: not OutputPhaseData.OutputWorking } o && Status?.Output is { Phase: OutputPhaseData.OutputWorking } before && before.Id == o.Id;
         var halted = status.Halt is not null && Status?.Halt is null;
         Status = status;
         if (reconnected || Scene is null || Scene.Revision != status.Revision)
@@ -111,7 +116,10 @@ public sealed class AppState : BackgroundService
             if (History.Count > most)
                 History = [.. History.Where((_, i) => i % 2 == 0 || i == most)];
         }
-        if (halted)
+        if (finished)
+            Notify(status.Output.Phase == OutputPhaseData.OutputFailed ? L[status.Output.Message]
+                : string.Format(L["OutputDone"], status.Output.Path) + (status.Output.Message is { } reason ? $" — {L[reason]}" : ""), status.Output.Phase == OutputPhaseData.OutputFailed || status.Output.Message is not null);
+        else if (halted && status.Output is not { Phase: OutputPhaseData.OutputWorking })
             Notify(L[status.Halt], true);
         var now = DateTime.UtcNow;
         Samples = Samples.Enqueue(new(now, status.ActualFps, status.Occupancy));
@@ -287,6 +295,79 @@ public sealed class AppState : BackgroundService
         if (result?.Message is { } message)
             Notify(L[message], true);
     }
+
+    // ---- 静止画、録画、CSV ----
+
+    public void ExportCsv() => ShowFiles(new(true, [".csv"], FileTitle, async path =>
+    {
+        var result = await Call(outputs.ExportCsvAsync(new() { Path = path, English = L.English }));
+        if (result?.Status == Contracts.Status.Applied)
+            Notify(L["Saved"], false);
+        else
+            Report(result);
+    }));
+
+    /// <summary>設定を開く。開いている間は、出力する範囲がすべて見えるように画面を描く。</summary>
+    public async Task ShowOutput(OutputKindData? kind)
+    {
+        OutputDialog = kind;
+        if (kind is not null)
+        {
+            var sides = kind == OutputKindData.OutputRecording ? OutputForm.VideoSides : OutputForm.StillSides;
+            if (!sides.Any(s => s.Side == OutputForm.LongSide))
+                OutputForm.LongSide = 1920;
+            try
+            {
+                OutputOptions = await outputs.GetOptionsAsync(new());
+                OutputForm.View = (OutputOptions.WindowWidth, OutputOptions.WindowHeight);
+            }
+            catch (RpcException e)
+            {
+                Notify(e.Status.Detail, true);
+            }
+        }
+        await Preview();
+    }
+
+    public Task Preview() => Call(outputs.SetPreviewAsync(new() { Aspect = OutputDialog is null ? 0 : OutputForm.Ratio }));
+
+    /// <summary>今の視点を、録画のカメラが通る点に加える。時刻は、最後の点から動画の終わりまでの間に置く。</summary>
+    public async Task AddCameraKey()
+    {
+        try
+        {
+            var key = await outputs.GetCameraAsync(new());
+            key.Time = OutputForm.Keys.Count == 0 ? 0 : Math.Max(OutputForm.Keys.Max(k => k.Time) + 1, OutputForm.Keys.Count == 1 ? Math.Round(OutputForm.Duration / OutputForm.Speed, 3) : 0);
+            OutputForm.Keys.Add(key);
+            Changed?.Invoke();
+        }
+        catch (RpcException e)
+        {
+            Notify(e.Status.Detail, true);
+        }
+    }
+
+    public void StartOutput()
+    {
+        var f = OutputForm;
+        var video = OutputDialog == OutputKindData.OutputRecording;
+        ShowFiles(new(true, [video ? ".mp4" : f.Jpeg ? ".jpg" : ".png"], FileTitle, async path =>
+        {
+            var result = await Call(video
+                ? outputs.StartRecordingAsync(new()
+                {
+                    Path = path, Duration = f.Duration, Speed = f.Speed, Width = f.Width, Height = f.Height, Fps = f.Fps, Samples = f.Samples,
+                    Guides = f.Guides, Csv = f.Csv, English = L.English, Keys = { f.Keys },
+                })
+                : outputs.SaveStillAsync(new() { Path = path, Width = f.Width, Height = f.Height, Samples = f.Samples, Jpeg = f.Jpeg }));
+            if (result?.Status == Contracts.Status.Applied)
+                await ShowOutput(null);
+            else
+                Report(result);
+        }));
+    }
+
+    public Task CancelOutput() => Call(outputs.CancelAsync(new()));
 
     // ---- 表示 ----
 

@@ -13,8 +13,8 @@
   <data name="Save" xml:space="preserve"><value>Save</value></data>
   <data name="SaveAs" xml:space="preserve"><value>Save as…</value></data>
   <data name="ImportMesh" xml:space="preserve"><value>Import mesh…</value></data>
-  <data name="ExportCsv" xml:space="preserve"><value>Export CSV</value></data>
-  <data name="SaveStill" xml:space="preserve"><value>Save high-resolution image</value></data>
+  <data name="ExportCsv" xml:space="preserve"><value>Export CSV…</value></data>
+  <data name="SaveStill" xml:space="preserve"><value>Save high-resolution image…</value></data>
   <data name="Exit" xml:space="preserve"><value>Exit</value></data>
   <data name="Simulation" xml:space="preserve"><value>Simulation</value></data>
   <data name="Play" xml:space="preserve"><value>Play</value></data>
@@ -22,12 +22,8 @@
   <data name="Step" xml:space="preserve"><value>Single step</value></data>
   <data name="Reset" xml:space="preserve"><value>Reset (time 0)</value></data>
   <data name="TimeScale" xml:space="preserve"><value>Time scale</value></data>
-  <data name="Mode" xml:space="preserve"><value>Mode</value></data>
-  <data name="ModeRealtime" xml:space="preserve"><value>Real time</value></data>
-  <data name="ModeRecord" xml:space="preserve"><value>Record</value></data>
   <data name="Recording" xml:space="preserve"><value>Record</value></data>
   <data name="RecordSettings" xml:space="preserve"><value>Recording settings…</value></data>
-  <data name="RecordStart" xml:space="preserve"><value>Start recording</value></data>
   <data name="View" xml:space="preserve"><value>View</value></data>
   <data name="FrameRate" xml:space="preserve"><value>Frame rate</value></data>
   <data name="OccupancyLimit" xml:space="preserve"><value>Rendering load warning level</value></data>
@@ -156,4 +152,33 @@
   <data name="ApproximationTarget" xml:space="preserve"><value>Target</value></data>
   <data name="ApproximationLimit" xml:space="preserve"><value>Limit in use</value></data>
   <data name="ApproximationBasis" xml:space="preserve"><value>Basis</value></data>
+  <data name="RecordTitle" xml:space="preserve"><value>Recording settings</value></data>
+  <data name="StillTitle" xml:space="preserve"><value>Save high-resolution image</value></data>
+  <data name="RecordDuration" xml:space="preserve"><value>Length to record (simulation time) [s]</value></data>
+  <data name="RecordSpeed" xml:space="preserve"><value>Simulated time per second of video [s]</value></data>
+  <data name="Resolution" xml:space="preserve"><value>Resolution (long side)</value></data>
+  <data name="Aspect" xml:space="preserve"><value>Aspect ratio</value></data>
+  <data name="AspectWindow" xml:space="preserve"><value>Same as the view</value></data>
+  <data name="AspectCustom" xml:space="preserve"><value>Custom</value></data>
+  <data name="AspectRatio" xml:space="preserve"><value>Width : height</value></data>
+  <data name="QualityFast" xml:space="preserve"><value>Standard (1 ray per pixel)</value></data>
+  <data name="QualityHigh" xml:space="preserve"><value>High (4 rays per pixel)</value></data>
+  <data name="QualityBest" xml:space="preserve"><value>Best (16 rays per pixel)</value></data>
+  <data name="RecordGuides" xml:space="preserve"><value>Include the visible grid and axes</value></data>
+  <data name="RecordCsv" xml:space="preserve"><value>Also save physical quantities as CSV</value></data>
+  <data name="RecordCamera" xml:space="preserve"><value>Camera</value></data>
+  <data name="RecordCameraNow" xml:space="preserve"><value>Use the current camera</value></data>
+  <data name="KeyTime" xml:space="preserve"><value>s (video time)</value></data>
+  <data name="KeyAdd" xml:space="preserve"><value>Add the current view as a waypoint</value></data>
+  <data name="Format" xml:space="preserve"><value>Format</value></data>
+  <data name="VideoSummary" xml:space="preserve"><value>Video: {0} s, {1} frames</value></data>
+  <data name="NoFfmpeg" xml:space="preserve"><value>Recording needs FFmpeg. Install it and restart</value></data>
+  <data name="RecordChoose" xml:space="preserve"><value>Choose file and record…</value></data>
+  <data name="StillChoose" xml:space="preserve"><value>Choose file…</value></data>
+  <data name="RecordingNow" xml:space="preserve"><value>Recording</value></data>
+  <data name="SavingStill" xml:space="preserve"><value>Saving image</value></data>
+  <data name="Stop" xml:space="preserve"><value>Stop</value></data>
+  <data name="RecordStop" xml:space="preserve"><value>Stop recording</value></data>
+  <data name="OutputDone" xml:space="preserve"><value>Saved: {0}</value></data>
+  <data name="VideoFps" xml:space="preserve"><value>Video frame rate</value></data>
 </root>
