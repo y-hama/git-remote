@@ -42,6 +42,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
     /// <summary>点光源の強さを決める距離。スケールの代表長さに対する倍率。</summary>
     private const double LightReach = 5;
 
+    private readonly WaveHaze haze = new(accelerator);
     private readonly Input<ShapeData> shapeInput = new(accelerator);
     private readonly Input<LightData> lightInput = new(accelerator);
     private readonly Input<BvhNode> nodeInput = new(accelerator);
@@ -98,6 +99,8 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
         // 重ね合わせまでデバイスで行い、読み出しと圧縮を1枚で済ませる。
         if (scene.View.ShowGrid || scene.View.ShowAxes)
             guide(blocks, blockSize, view, GuideData.Create(scene.View, camera), depth.View, normal.View, color.View);
+        if (surfaces?.Values.FirstOrDefault(s => s.Wave is not null)?.Wave is { } wave)
+            haze.Draw(blocks, blockSize, view, camera, wave, depth.View, color.View);
         if (gizmo is not null)
             handle(blocks, blockSize, view, GizmoData.Create(gizmo, camera, width, height), color.View);
         if (sample > 0)
@@ -133,6 +136,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
 
     public void Dispose()
     {
+        haze.Dispose();
         shapeInput.Dispose();
         lightInput.Dispose();
         nodeInput.Dispose();
@@ -174,6 +178,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
         var triangles = new List<TriangleData>();
         var offsets = new Dictionary<MeshBvh, int>();
         var sources = new Dictionary<Guid, int>();
+        var waving = surfaces?.Values.Any(s => s.Wave is not null) == true;
         foreach (var node in scene.InTreeOrder().OfType<SceneObject>())
         {
             var pose = scene.WorldPose(node.Id);
@@ -204,6 +209,11 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
                 }
                 continue;
             }
+            if (node.Id != camera.Owner && !waving && node.Trait(TraitKeys.Wave) is { } matter && matter.Text("kind") == "packet")
+                Place(new() { Kind = ShapeKind.Sphere, Color = Float3.From(node.Trait(TraitKeys.Appearance)?.Vector("color") ?? new(0.8, 0.8, 0.8)) }, node.Id, pose, matter.Vector("width"));
+            // 計算が始まった後の波と力の場は、もやとして描く。
+            if (node.Trait(TraitKeys.Wave) is not null || waving && node.Trait(TraitKeys.Potential) is not null)
+                continue;
             if (node.Id == camera.Owner || node.Trait(TraitKeys.Shape) is not { } shape)
                 continue;
 
@@ -629,19 +639,19 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
     }
 
     /// <summary>画素の値が表す光の量。平均は、画素の値ではなく光の量で行う。</summary>
-    private static float Linear(uint value)
+    internal static float Linear(uint value)
     {
         var v = value / 255f;
         return v <= 0.04045f ? v / 12.92f : XMath.Pow((v + 0.055f) / 1.055f, 2.4f);
     }
 
-    private static float Srgb(float v)
+    internal static float Srgb(float v)
     {
         v = XMath.Clamp(v, 0f, 1f);
         return v <= 0.0031308f ? 12.92f * v : 1.055f * XMath.Pow(v, 1f / 2.4f) - 0.055f;
     }
 
-    private static uint Pack(Float3 c) =>
+    internal static uint Pack(Float3 c) =>
         (uint)(c.X * 255f + 0.5f) | (uint)(c.Y * 255f + 0.5f) << 8 | (uint)(c.Z * 255f + 0.5f) << 16 | 0xff000000u;
 
     private static uint Blend(uint below, Float3 c, float a) =>

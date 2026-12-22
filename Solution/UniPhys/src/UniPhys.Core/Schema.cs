@@ -86,7 +86,7 @@ public sealed record TraitDefinition(string Key, LocalizedText Name, ImmutableAr
 
 public static class TraitKeys
 {
-    public const string Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics", Particles = "particles", Container = "container";
+    public const string Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics", Particles = "particles", Container = "container", Wave = "wave", Potential = "potential";
 }
 
 public static class SchemaCatalog
@@ -233,6 +233,53 @@ public static class SchemaCatalog
             {
                 Dimension = Dimension.Length, Min = 0, ExclusiveMin = true, RequiresReset = true,
                 Default = s => new PropertyValue.Vector(Vector3D.One * (5 * Units.CharacteristicLength(s))),
+            },
+        ]) { IsPhysical = true, Scales = [SceneScale.Micro] },
+
+        new(TraitKeys.Wave, new("物質の波", "Matter wave"),
+        [
+            Choice("kind", new("種類", "Kind"), new("波束は1個の粒子を表す。ボース凝縮体は、冷えた多くの原子が1つの波を共有したもの", "A packet is one particle. In a Bose condensate many cold atoms share one wave"), true, "packet",
+                new("packet", new("波束（粒子1個）", "Packet (one particle)")), new("condensate", new("ボース凝縮体", "Bose condensate"))),
+            Choice("particle", new("粒子", "Particle"), new("質量を決める", "Determines the mass"), true, "electron",
+                new("electron", new("電子", "Electron")), new("neutron", new("中性子", "Neutron")), new("helium", new("ヘリウム4", "Helium-4")), new("sodium", new("ナトリウム23", "Sodium-23")), new("rubidium", new("ルビジウム87", "Rubidium-87"))),
+            new("width", PropertyType.Vector, new("位置の広がり", "Position spread"), new("容器の軸に沿った、位置の標準偏差。狭いほど、速さの広がりが大きくなる", "Standard deviation of position along the container axes; a narrower packet has a wider spread of speeds"))
+            {
+                Dimension = Dimension.Length, Min = 0, ExclusiveMin = true, RequiresReset = true, VisibleWhen = ("kind", ["packet"]), Default = s => new PropertyValue.Vector(Vector3D.One * Units.CharacteristicLength(s)),
+            },
+            new("count", PropertyType.Real, new("原子の数", "Number of atoms"), new("凝縮している原子の数", "Number of condensed atoms"))
+            {
+                Min = 1, RequiresReset = true, VisibleWhen = ("kind", ["condensate"]), Default = _ => new PropertyValue.Real(3000),
+            },
+            new("scattering", PropertyType.Real, new("散乱長", "Scattering length"), new("原子どうしの反発の強さ。ルビジウム87 は約 5.3 nm、ナトリウム23 は約 2.8 nm", "Strength of the repulsion between atoms; about 5.3 nm for rubidium-87 and 2.8 nm for sodium-23"))
+            {
+                Dimension = Dimension.Length, Min = 0, RequiresReset = true, VisibleWhen = ("kind", ["condensate"]), Default = _ => new PropertyValue.Real(5.3e-9),
+            },
+            new("damping", PropertyType.Real, new("周りとのやり取り", "Exchange with surroundings"), new("0 なら周りから切り離す。0 より大きいと、凝縮していない気体に触れて、つり合った状態へ近づく。実験では約 0.001〜0.03", "0 isolates the condensate; above 0 it relaxes toward equilibrium with the uncondensed gas. About 0.001 to 0.03 in experiments"))
+            {
+                Min = 0, Max = 1, RequiresReset = true, VisibleWhen = ("kind", ["condensate"]), Default = _ => new PropertyValue.Real(0),
+            },
+            new("temperature", PropertyType.Real, new("周りの温度", "Temperature of surroundings"), new("やり取りがある時に、波に加わるゆらぎの大きさを決める", "Sets the fluctuations added while exchanging with the surroundings"))
+            {
+                Dimension = Dimension.Temperature, Min = 0, RequiresReset = true, VisibleWhen = ("kind", ["condensate"]), Default = _ => new PropertyValue.Real(1e-9),
+            },
+            InitialVector("velocity", new("初速度", "Initial velocity"), Dimension.Velocity),
+        ]) { IsPhysical = true, Scales = [SceneScale.Micro] },
+
+        new(TraitKeys.Potential, new("力の場", "Force field"),
+        [
+            Choice("kind", new("種類", "Kind"), new("物質の波に働く力。段差は形状の内側だけエネルギーが変わり、ばねは中心へ引き戻す", "Acts on the matter wave. A step changes the energy inside the shape; a trap pulls toward its center"), true, "block",
+                new("block", new("段差（壁や井戸）", "Step (barrier or well)")), new("trap", new("ばね（閉じ込め）", "Harmonic trap"))),
+            new("height", PropertyType.Real, new("高さ", "Height"), new("形状の内側での位置エネルギー。正なら壁、負なら井戸", "Potential energy inside the shape; positive for a barrier, negative for a well"))
+            {
+                Dimension = Dimension.Energy, RequiresReset = true, VisibleWhen = ("kind", ["block"]), Default = _ => new PropertyValue.Real(1.602176634e-19),
+            },
+            new("frequency", PropertyType.Vector, new("角振動数", "Angular frequency"), new("容器の軸ごとの、ばねの強さ。0 の向きには力が働かない", "Strength along each container axis; no force where 0"))
+            {
+                Dimension = Dimension.AngularVelocity, Min = 0, RequiresReset = true, VisibleWhen = ("kind", ["trap"]), Default = _ => new PropertyValue.Vector(new(300, 300, 300)),
+            },
+            new("spin", PropertyType.Real, new("回る速さ", "Rotation"), new("Z 軸のまわりに回る角速度。壁や容器も一緒に回るとする", "Angular velocity about the Z axis; walls and the container rotate together"))
+            {
+                Dimension = Dimension.AngularVelocity, RequiresReset = true, VisibleWhen = ("kind", ["trap"]), Default = _ => new PropertyValue.Real(0),
             },
         ]) { IsPhysical = true, Scales = [SceneScale.Micro] },
     ];

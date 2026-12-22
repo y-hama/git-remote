@@ -54,7 +54,7 @@
                     {
                         case "StatParticles":
                             <dl>@Row("ObjectCount", s.ObjectCount.ToString()) @Row("Cells", s.Physics?.Cells.ToString("N0")) @Row("ParticleCount", s.Physics?.Particles.ToString("N0")) @Row("Temperature", s.Physics is { HasTemperature: true } warm ? $"{warm.Temperature:0.0} K" : null) @Row("Pressure", s.Physics is { HasPressure: true } pushed ? $"{Numbers.Text(pushed.Pressure / pushed.PressureUnit.SiPerUnit)} {pushed.PressureUnit.Symbol}" : null)</dl>
-                            <p class="note">@(s.Physics is null ? L["PhysicsNotStarted"] : L[Micro ? "StatParticlesMicroNote" : "StatParticlesNote"])</p>
+                            <p class="note">@(s.Physics is null ? L["PhysicsNotStarted"] : L[!Micro ? "StatParticlesNote" : s.Physics.HasTemperature ? "StatParticlesMicroNote" : "StatParticlesWaveNote"])</p>
                             break;
                         case "StatEnergy":
                             <dl>
@@ -118,7 +118,7 @@
     private bool Micro => App.Scene?.Scale == Scale.Micro;
 
     private string? Energy(double? value) => value is { } v && App.Status?.Physics is { } p ? $"{Numbers.Text(v / p.EnergyUnit.SiPerUnit)} {p.EnergyUnit.Symbol}" : null;
-    private static string? Percent(double? ratio) => ratio is { } r ? $"{r * 100:+0.0000;-0.0000;0.0000} %" : null;
+    private static string? Percent(double? ratio) => ratio is { } r && double.IsFinite(r) ? $"{r * 100:+0.0000;-0.0000;0.0000} %" : null;
 
     private static readonly Func<PhysicsData, double>[] EnergySeries = [p => p.KineticEnergy, p => p.ElasticEnergy, p => p.TotalEnergy, p => p.PotentialEnergy, p => p.Heat];
     private static readonly Func<PhysicsData, double>[] ErrorSeries = [p => p.MassError, p => p.MomentumError, p => p.AngularMomentumError, p => p.EnergyError];

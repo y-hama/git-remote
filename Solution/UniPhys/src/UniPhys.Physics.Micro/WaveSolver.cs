@@ -20,6 +20,8 @@ public sealed record WaveGrid(int X, int Y, int Z, Vector3D Spacing)
 /// <param name="Interaction">粒子どうしの相互作用のエネルギー (g/2)∫|ψ|⁴。</param>
 public readonly record struct WaveTotals(double Norm, double Kinetic, double Potential, double Interaction)
 {
+    /// <summary>運動量の合計。</summary>
+    public Vector3D Momentum { get; init; }
     public double Energy => Kinetic + Potential + Interaction;
     /// <summary>化学ポテンシャル。粒子を1つ加えるのに要るエネルギー。</summary>
     public double Chemical => (Kinetic + Potential + 2 * Interaction) / Norm;
@@ -145,14 +147,15 @@ public sealed class WaveSolver : IDisposable
         Transforms(0, 0, 1, 2);
         accelerator.Synchronize();
         var waves = wave.GetAsArray1D();
-        double kinetic = 0;
+        var (kinetic, momentum) = (0.0, Vector3D.Zero);
         for (var i = 0; i < waves.Length; i++)
         {
             var k = Number(i % grid.Count);
-            kinetic += ((double)waves[i].Re * waves[i].Re + (double)waves[i].Im * waves[i].Im) * Vector3D.Dot(k, k) / 2;
+            var density = (double)waves[i].Re * waves[i].Re + (double)waves[i].Im * waves[i].Im;
+            (kinetic, momentum) = (kinetic + density * Vector3D.Dot(k, k) / 2, momentum + k * density);
         }
         Write(now);
-        return new(norm * grid.Cell, kinetic * grid.Cell / grid.Count + turning, outside * grid.Cell, inside * grid.Cell);
+        return new(norm * grid.Cell, kinetic * grid.Cell / grid.Count + turning, outside * grid.Cell, inside * grid.Cell) { Momentum = momentum * (grid.Cell / grid.Count) };
     }
 
     public void Dispose()
