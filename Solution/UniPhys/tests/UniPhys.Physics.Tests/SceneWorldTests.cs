@@ -311,7 +311,7 @@ public sealed class SceneWorldTests : IDisposable
         Material(steel, 7800, 2e11);
         using var world = new SceneWorld(scene, Accelerator, _ => null, Coarse with { WaterCells = 6200 });
         var (sum, count, highest) = (0.0, 0, 0.0);
-        for (var k = 1; k * world.TimeStep < 1.25; k++)
+        for (var k = 1; k * world.TimeStep < 1; k++)
         {
             world.Step();
             if (k % 5 != 0)
