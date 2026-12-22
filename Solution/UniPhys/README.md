@@ -57,6 +57,8 @@ scripts/run.sh scenes/m0-basic.uniphys.json
 | `scenes/m6-train.uniphys.json` | 光速の半分で走る列車。光の遅れ、縮み、色の変化が見える |
 | `scenes/m6-twins.uniphys.json` | 双子のパラドックス。ロケットの窓からの眺めも選べる |
 | `scenes/m6-billiards.uniphys.json` | 光速の 0.9 倍の球のビリヤード |
+| `scenes/m7-binary.uniphys.json` | 回り合う2つの中性子星。軌道の向きが回り、花びらの模様を描く |
+| `scenes/m7-merger.uniphys.json` | 重力波を出して、渦を描きながら近づく中性子星 |
 
 ## ビルドとテスト
 

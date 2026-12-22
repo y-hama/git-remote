@@ -231,6 +231,8 @@ public static class SchemaCatalog
             {
                 Dimension = Dimension.Acceleration, RequiresReset = true, VisibleWhen = ("model", ["auto", "rigid"]), Default = _ => new PropertyValue.Vector(Vector3D.Zero),
             },
+            Choice("trail", new("通った道", "Trail"), new("重力で回り合う天体が通った所に、小さな点を残す。軌道の向きが回る様子が分かる。ほかの物体では何も残らない", "Leaves small dots along the path of bodies orbiting by gravity, showing how the orbit turns; other bodies leave nothing"), true, "none",
+                new("none", new("残さない", "None")), new("dots", new("点で残す", "Dots"))) with { VisibleWhen = ("model", ["auto", "rigid"]) },
         ]) { IsPhysical = true, Scales = [SceneScale.Normal, SceneScale.Macro] },
 
         new(TraitKeys.Heat, new("熱", "Heat"),

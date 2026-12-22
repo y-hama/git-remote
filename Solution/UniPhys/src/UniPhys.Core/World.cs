@@ -11,6 +11,8 @@ public sealed record BodyReport(Vector3D Velocity, Vector3D AngularVelocity, dou
     public double? Melted { get; init; }
     /// <summary>温度のむらによる、最も大きい動き [m]（全体の移動と回転を除く）と、最も大きい相当応力 [Pa]。求めない物体では null。</summary>
     public (double Move, double Stress)? Strain { get; init; }
+    /// <summary>重力で回り合う天体の、軌道と時計。天体のシーンでなければ null。</summary>
+    public OrbitReport? Orbit { get; init; }
     /// <summary>閉じ込めた気体の圧力 [Pa] と体積 [m³]。気体でなければ null。</summary>
     public (double Pressure, double Volume)? Gas { get; init; }
     /// <summary>コイルの電流 [A] と、磁場の変化で生まれた電圧 [V]。コイルでない物体では null。</summary>
@@ -35,6 +37,15 @@ public readonly record struct Passage(Pose Pose, Vector3D Velocity, double Since
     /// <summary>time 秒後に見た時の、同じ動き。</summary>
     public Passage After(double time) => new(new(Pose.Position + Velocity * time, Pose.Rotation), Velocity, Since == 0 ? 0 : Since + time, Until + time);
 }
+
+/// <summary>重力で回り合う天体の、今の軌道と時計。</summary>
+/// <param name="Delay">天体とともに動く時計の、遠くで止まっている時計に対する遅れ [s]。</param>
+/// <param name="Distance">最も強く引く相手との距離 [m]。</param>
+/// <param name="Eccentricity">その相手のまわりの軌道の離心率。</param>
+/// <param name="Turned">相手に最も近づく点の向きが、始めから回った角 [rad]。</param>
+/// <param name="Tilt">自転の軸が、始めから傾いた角 [rad]。</param>
+/// <param name="Waves">シーン全体が重力波として送り出している電力 [W]。</param>
+public sealed record OrbitReport(double Delay, double Distance, double Eccentricity, double Turned, double Tilt, double Waves);
 
 /// <summary>系全体の量と、保存則の破れ。</summary>
 /// <param name="MassError">質量の変化 ÷ 時刻0の値。</param>

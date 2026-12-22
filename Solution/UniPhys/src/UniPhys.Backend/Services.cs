@@ -342,7 +342,16 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
                 }
             }
             // 速さは再生中に変わりうるので、行を出すかは初速度で決める。
-            if (RelativityWorld.Fits(s.Scene) && moves)
+            if (OrbitWorld.Fits(s.Scene) && moves)
+            {
+                Number("この天体の時計の遅れ", "Delay of the clock on this body", Dimension.Time, body?.Orbit?.Delay);
+                Number("相手との距離", "Distance to the companion", Dimension.Length, body?.Orbit?.Distance);
+                Number("軌道の離心率", "Eccentricity of the orbit", Dimension.None, body?.Orbit?.Eccentricity);
+                Number("最も近づく点が回った角", "Turn of the closest point", Dimension.Angle, body?.Orbit?.Turned);
+                Number("自転の軸が傾いた角", "Tilt of the spin axis", Dimension.Angle, body?.Orbit?.Tilt);
+                Number("重力波が運び去る電力（全体）", "Power of gravitational waves (total)", Dimension.Power, body?.Orbit?.Waves);
+            }
+            else if (RelativityWorld.Fits(s.Scene) && moves)
             {
                 Number("この物体の時計", "Clock on this body", Dimension.Time, body?.Clock?.Time);
                 Number("時計の遅れ（γ 倍）", "Time dilation (γ)", Dimension.None, body?.Clock?.Gamma);
