@@ -15,14 +15,14 @@
         @for (var k = 0; k < Series.Count; k++)
         {
             var value = Series[k];
-            <polyline class="line series-@(k + 1)" points="@string.Join(" ", App.History.Select(p => $"{N(X(p.Time))},{N(Y(value(p.Data)))}"))" />
+            <polyline class="line series-@(k + 1)" points="@string.Join(" ", App.History.Where(p => double.IsFinite(value(p.Data))).Select(p => $"{N(X(p.Time))},{N(Y(value(p.Data)))}"))" />
         }
         @if (Shown is { } at)
         {
             <line x1="@N(X(at.Time))" x2="@N(X(at.Time))" y1="@Top" y2="@Bottom" class="cross" />
         }
     </svg>
-    <figcaption>@(Shown is { } s ? $"{Seconds(s.Time)}: {string.Join(" / ", Series.Select(v => Label(v(s.Data))))}" : Title)</figcaption>
+    <figcaption>@(Shown is { } s ? $"{Seconds(s.Time)}: {string.Join(" / ", Series.Select(v => double.IsFinite(v(s.Data)) ? Label(v(s.Data)) : "—"))}" : Title)</figcaption>
 </figure>
 
 @code {
@@ -38,7 +38,7 @@
     [Parameter, EditorRequired] public Func<double, string> Label { get; set; } = null!;
 
     private double End => App.History.Count > 0 ? Math.Max(App.History[^1].Time, 1e-300) : 1;
-    private IEnumerable<double> Values => App.History.SelectMany(p => Series.Select(v => Scaled(v(p.Data))));
+    private IEnumerable<double> Values => App.History.SelectMany(p => Series.Select(v => Scaled(v(p.Data)))).Where(double.IsFinite);
     private double Low => LogFloor is { } f ? Math.Log10(f) : Math.Min(0, Values.DefaultIfEmpty(0).Min());
     private double High => LogFloor is not null ? Math.Max(Low + 2, Math.Ceiling(Values.DefaultIfEmpty(Low).Max())) : Values.DefaultIfEmpty(0).Max() is var max && max > Low ? max : Low + 1;
     private PhysicsSample? Shown => hover is { } x && App.History.Count > 0 ? App.History.MinBy(p => Math.Abs(X(p.Time) - x)) : null;

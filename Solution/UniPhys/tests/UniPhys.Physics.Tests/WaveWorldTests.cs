@@ -124,6 +124,32 @@ public sealed class WaveWorldTests : IDisposable
         Assert.Equal(damping == 0, double.IsFinite(after.Total.EnergyError));
     }
 
+    /// <summary>重なった2つの凝縮体は、間の散乱長が、それぞれの散乱長の幾何平均（5.15 nm）より長ければ分かれ、短ければ混ざったままになる。原子の数とエネルギーは変わらない。</summary>
+    [Theory]
+    [InlineData(7.5, 0, 0.6)]
+    [InlineData(4.5, 0.9, 1)]
+    public void Two_condensates_separate_only_above_the_threshold(double between, double least, double most)
+    {
+        Box(30 * um, 14 * um, 2 * um);
+        Guid Cloud(double scattering) => Add([TraitKeys.Wave], At(), ("wave", "kind", Text("condensate")), ("wave", "particle", Text("rubidium")), ("wave", "count", Real(700)),
+            ("wave", "scattering", Real(scattering * nm)), ("wave", "between", Real(between * nm)));
+        Guid[] ids = [Cloud(5.3), Cloud(5.0)];
+        Add([TraitKeys.Potential], At(), ("potential", "kind", Text("trap")), ("potential", "frequency", Vector(2 * Math.PI * 25, 2 * Math.PI * 60, 2 * Math.PI * 20_000)));
+        using var world = World();
+        double Overlap(WorldView view)
+        {
+            var (a, b) = (view.Surfaces[ids[0]].Wave!.Values, view.Surfaces[ids[1]].Wave!.Values);
+            double Density((float Re, float Im) v) => (double)v.Re * v.Re + (double)v.Im * v.Im;
+            double Sum((float, float)[] x, (float, float)[] y) => x.Zip(y, (v, w) => Density(v) * Density(w)).Sum();
+            return Sum(a, b) / Math.Sqrt(Sum(a, a) * Sum(b, b));
+        }
+        Assert.InRange(Overlap(world.Look()), 0.999, 1.001);
+        var end = Run(world, 0.022);
+        Assert.InRange(Overlap(end), least, most);
+        Assert.InRange(end.Total.EnergyError, -1e-4, 1e-4);
+        Assert.All(ids, id => Assert.InRange(end.Bodies[id].Mass / (700 * 86.909181 * Substance.AtomicMass), 0.9999, 1.0001));
+    }
+
     /// <summary>計算できない置き方は、理由を示して断る。</summary>
     [Fact]
     public void Unsupported_scenes_are_refused_with_a_reason()
