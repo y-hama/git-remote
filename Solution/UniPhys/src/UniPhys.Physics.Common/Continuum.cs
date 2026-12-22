@@ -1,0 +1,57 @@
+using UniPhys.Core;
+
+namespace UniPhys.Physics;
+
+/// <summary>等方的な弾性体（SI 単位）。</summary>
+public sealed record ElasticMaterial(double Density, double Young, double Poisson)
+{
+    /// <summary>ラメの第1定数と、せん断弾性率。</summary>
+    public double Lambda => Young * Poisson / ((1 + Poisson) * (1 - 2 * Poisson));
+    public double Shear => Young / (2 * (1 + Poisson));
+
+    /// <summary>縦波と横波の速さ。</summary>
+    public double LongitudinalSpeed => Math.Sqrt((Lambda + 2 * Shear) / Density);
+    public double ShearSpeed => Math.Sqrt(Shear / Density);
+}
+
+/// <summary>時刻0の物体。位置と速度は SI 単位で、速度は位置の関数として与える。</summary>
+/// <param name="Contains">点が物体の内側にあるか。</param>
+/// <param name="Min">物体を囲む直方体の角。</param>
+/// <param name="Max">物体を囲む直方体の、反対側の角。</param>
+public sealed record ContinuumBody(ElasticMaterial Material, Func<Vector3D, bool> Contains, Vector3D Min, Vector3D Max, Func<Vector3D, Vector3D> Velocity);
+
+/// <summary>計算領域の端の扱い。</summary>
+public enum Edge
+{
+    /// <summary>何も無い空間。物体が端に達する前に計算を終える必要がある。</summary>
+    Open,
+    /// <summary>下側の端を対称面とする。同じ形の片側だけを解く時に使う。</summary>
+    Mirror,
+    /// <summary>反対側の端とつながる。</summary>
+    Periodic,
+}
+
+/// <summary>計算領域。原点が下側の角で、一辺 CellSize の立方体の格子に分ける。</summary>
+public sealed record ContinuumGrid(int X, int Y, int Z, double CellSize, Edge EdgeX = Edge.Open, Edge EdgeY = Edge.Open, Edge EdgeZ = Edge.Open);
+
+/// <summary>
+/// 計算の中で使う単位。格子の幅、最も速い弾性波、最も重い物体の密度を1とし、値を1の近くにそろえて FP32 の桁を有効に使う。
+/// </summary>
+public sealed record ContinuumUnits(double Length, double Speed, double Density)
+{
+    public double Time => Length / Speed;
+    public double Mass => Density * Length * Length * Length;
+    public double Stress => Density * Speed * Speed;
+
+    public static ContinuumUnits For(ContinuumGrid grid, IReadOnlyList<ContinuumBody> bodies) =>
+        new(grid.CellSize, bodies.Max(b => b.Material.LongitudinalSpeed), bodies.Max(b => b.Material.Density));
+}
+
+/// <summary>保存量（SI 単位）。角運動量は原点のまわり。</summary>
+public readonly record struct ConservedTotals(double Mass, Vector3D Momentum, Vector3D AngularMomentum, double KineticEnergy, double ElasticEnergy)
+{
+    public double Energy => KineticEnergy + ElasticEnergy;
+
+    public static ConservedTotals operator +(ConservedTotals a, ConservedTotals b) =>
+        new(a.Mass + b.Mass, a.Momentum + b.Momentum, a.AngularMomentum + b.AngularMomentum, a.KineticEnergy + b.KineticEnergy, a.ElasticEnergy + b.ElasticEnergy);
+}

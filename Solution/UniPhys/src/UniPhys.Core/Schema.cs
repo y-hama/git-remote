@@ -6,7 +6,7 @@ public enum SceneScale { Micro, Normal, Macro }
 
 public readonly record struct LocalizedText(string Ja, string En);
 
-public enum Dimension { None, Length, Velocity, AngularVelocity, Density, Angle }
+public enum Dimension { None, Length, Velocity, AngularVelocity, Density, Stress, Angle }
 
 /// <summary>画面に出す単位。表示値 = SI 値 / SiPerUnit。</summary>
 public readonly record struct DisplayUnit(string Symbol, double SiPerUnit);
@@ -30,6 +30,7 @@ public static class Units
         (Dimension.Velocity, _) => new("m/s", 1),
         (Dimension.AngularVelocity, _) => new("rad/s", 1),
         (Dimension.Density, _) => new("kg/m³", 1),
+        (Dimension.Stress, _) => new("Pa", 1),
         (Dimension.Angle, _) => new("°", Math.PI / 180),
         _ => new("", 1),
     };
@@ -154,6 +155,18 @@ public static class SchemaCatalog
             {
                 Dimension = Dimension.Density, Min = 0, ExclusiveMin = true, RequiresReset = true,
                 Default = _ => new PropertyValue.Real(1000),
+            },
+            Choice("model", new("変形", "Deformation"), new("剛体は、硬さを無限大とした極限として解く", "A rigid body is solved as the limit of infinite stiffness"), true, "elastic",
+                new("elastic", new("弾性体", "Elastic")), new("rigid", new("剛体", "Rigid"))),
+            new("young", PropertyType.Real, new("ヤング率", "Young's modulus"), new("引っ張りに対する硬さ。ゴムは約 1e6、鋼は約 2e11", "Stiffness against stretching; about 1e6 for rubber and 2e11 for steel"))
+            {
+                Dimension = Dimension.Stress, Min = 0, ExclusiveMin = true, RequiresReset = true, VisibleWhen = ("model", ["elastic"]),
+                Default = _ => new PropertyValue.Real(1e6),
+            },
+            new("poisson", PropertyType.Real, new("ポアソン比", "Poisson's ratio"), new("引っ張った時に横へ縮む割合", "Sideways contraction when stretched"))
+            {
+                Min = 0, Max = 0.49, RequiresReset = true, VisibleWhen = ("model", ["elastic"]),
+                Default = _ => new PropertyValue.Real(0.3),
             },
             InitialVector("velocity", new("初速度", "Initial velocity"), Dimension.Velocity),
             InitialVector("angularVelocity", new("初期角速度", "Initial angular velocity"), Dimension.AngularVelocity),

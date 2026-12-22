@@ -9,15 +9,17 @@
 | `UniPhys.Contracts` | なし | proto と生成コード |
 | `UniPhys.Core` | なし | シーン、特性、スキーマ、検査、状態遷移 |
 | `UniPhys.Compute` | ILGPU | デバイス、役割割当、計測 |
+| `UniPhys.Physics.Common` | Core, Compute | FP32/FP64 共通の数値型、連続体の入力・単位・保存量、ソルバの共通の窓口 |
+| `UniPhys.Physics.Validation` | Physics.Common | 検証用 MPM、理論値、合格基準の測り方 |
 | `UniPhys.Rendering` | Core, Compute | カメラ、交差、各レイヤー |
 | `UniPhys.Backend` | 上のすべて | ホスト、API、描画ループ、画像圧縮 |
 | `UniPhys.Frontend` | Contracts のみ | 画面 |
-| `UniPhys.Bench` | Compute | 実機のデバイスを計測するコマンド |
+| `UniPhys.Bench` | Compute, Physics.Validation | 実機のデバイスの計測、物理の合格基準の測定 |
 
 - Core は ILGPU と通信に依存しない。シーンの規則を単体で高速にテストするため。
 - Frontend が Contracts 以外を参照しないことを自動テストで確認し、責務原則（§6.1）を守る。
 - テストは `tests/`、デモシーンは `scenes/`、起動処理と環境準備は `scripts/`、共通のビルド設定とパッケージ版は `config/` に置く。直下に置けるファイルは Project.md D-33 に従う。
-- M0 のテストは `UniPhys.Core.Tests`、`UniPhys.Compute.Tests`、`UniPhys.Rendering.Tests`、`UniPhys.Api.Tests`、`UniPhys.Frontend.E2E` に分ける。
+- M0 のテストは `UniPhys.Core.Tests`、`UniPhys.Compute.Tests`、`UniPhys.Rendering.Tests`、`UniPhys.Api.Tests`、`UniPhys.Frontend.E2E` に分ける。物理は `UniPhys.Physics.Tests` に置く。
 
 ## 通信
 

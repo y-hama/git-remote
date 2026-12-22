@@ -1,0 +1,113 @@
+using UniPhys.Core;
+
+namespace UniPhys.Physics.Validation;
+
+/// <summary>ゴム球どうしの衝突の結果。</summary>
+/// <param name="ContactTime">触れていた時間 [s]。</param>
+/// <param name="Restitution">離れる速さ ÷ 近づく速さ。</param>
+/// <param name="Before">衝突前の、物体ごとの保存量。</param>
+/// <param name="After">衝突後の、物体ごとの保存量。</param>
+public sealed record CollisionResult(double ContactTime, double Restitution, ConservedTotals[] Before, ConservedTotals[] After);
+
+/// <summary>M1 の合格基準（docs/plan/M1.md）の測り方。どのソルバでも同じ手順で測る。</summary>
+public static class Scenarios
+{
+    /// <summary>C-4〜C-8 のゴム。</summary>
+    public static readonly ElasticMaterial Rubber = new(1000, 1e6, 0.3);
+    private const double BallRadius = 0.05, BallApproach = 0.3;
+
+    /// <summary>C-1: 両面が自由な板の厚さ方向の振動から求めた弾性波の速さ。理論値を1とする。</summary>
+    /// <param name="cells">厚さあたりの格子の数。</param>
+    public static double WaveSpeed(ContinuumSolverFactory create, bool shear, int cells)
+    {
+        const double thickness = 0.1;
+        const int margin = 4;
+        var h = thickness / cells;
+        var expected = shear ? Rubber.ShearSpeed : Rubber.LongitudinalSpeed;
+        double Mode(double z) => Math.Cos(Math.PI * (z / thickness - (double)margin / cells));
+        Vector3D Velocity(Vector3D p) => (shear ? Vector3D.UnitX : Vector3D.UnitZ) * (1e-3 * expected * Mode(p.Z));
+        var body = new ContinuumBody(Rubber, _ => true, new(0, 0, margin * h), new(3 * h, 3 * h, (margin + cells) * h), Velocity);
+        using var solver = create(new(3, 3, cells + 2 * margin, h, Edge.Periodic, Edge.Periodic), [body]);
+        return 2 * thickness / Period(solver, s => (shear ? s.Velocity.X : s.Velocity.Z) * Mode(s.Position.Z), 1) / expected;
+    }
+
+    /// <summary>C-4: 両端が自由な、長さが厚さの10倍の梁の最も低い固有振動数。理論値を1とする。</summary>
+    /// <param name="cells">厚さあたりの格子の数。</param>
+    public static double BeamFrequency(ContinuumSolverFactory create, int cells)
+    {
+        const double thickness = 0.1, length = 10 * thickness;
+        const int margin = 6;
+        var h = thickness / cells;
+        var center = margin * h + length / 2;
+        const double k = Theory.FreeBeamWaveNumber / length;
+        double Mode(double x) => Math.Cos(k * (x - center)) / Math.Cos(k * length / 2) + Math.Cosh(k * (x - center)) / Math.Cosh(k * length / 2);
+        var body = new ContinuumBody(Rubber, _ => true, new(margin * h, 0, margin * h), new(margin * h + length, 3 * h, margin * h + thickness),
+            p => new(0, 0, 2e-4 * Rubber.LongitudinalSpeed * Mode(p.X)));
+        using var solver = create(new(10 * cells + 2 * margin, 3, cells + 2 * margin, h, Edge.Open, Edge.Periodic), [body]);
+        return 2 * Math.PI / Period(solver, s => s.Velocity.Z * Mode(s.Position.X), 4) / Theory.FreeBeamFrequency(Rubber, length, thickness);
+    }
+
+    /// <summary>
+    /// C-5〜C-8: ゴム球どうしの正面衝突。X と Y の対称面を使い、1/4 だけを解く。
+    /// </summary>
+    /// <remarks>
+    /// 触れている時間は、運動量の受け渡しが 10% から 90% まで進む時間から、ヘルツの理論の割合で換算する。
+    /// 触れ始めと離れ際は、触れる面が1格子より小さく、その瞬間を直接測ると解像度の差ばかりを見ることになるため。
+    /// </remarks>
+    /// <param name="cells">半径あたりの格子の数。</param>
+    public static CollisionResult Collision(ContinuumSolverFactory create, int cells)
+    {
+        var h = BallRadius / cells;
+        const int margin = 8;
+        double first = margin * h + BallRadius, second = first + 2 * BallRadius + h;
+        ContinuumBody Ball(double center, double speed) => new(Rubber,
+            p => p.X * p.X + p.Y * p.Y + (p.Z - center) * (p.Z - center) < BallRadius * BallRadius,
+            new(0, 0, center - BallRadius), new(BallRadius, BallRadius, center + BallRadius), _ => new(0, 0, speed));
+        var side = cells + cells / 4 + 4;
+        using var solver = create(new(side, side, 4 * cells + 2 * margin + 1, h, Edge.Mirror, Edge.Mirror),
+            [Ball(first, BallApproach / 2), Ball(second, -BallApproach / 2)]);
+
+        var before = solver.Totals();
+        var history = new List<(double Time, double Momentum)> { (0, before[0].Momentum.Z) };
+        var end = h / BallApproach + 1.6 * Theory.HertzContactTime(Rubber, BallRadius, BallApproach);
+        while (solver.Time < end)
+        {
+            solver.Step(10);
+            history.Add((solver.Time, solver.Totals()[0].Momentum.Z));
+        }
+        var after = solver.Totals();
+        double When(double share)
+        {
+            var target = history[0].Momentum + (history[^1].Momentum - history[0].Momentum) * share;
+            var i = history.FindIndex(p => p.Momentum <= target);
+            var (a, b) = (history[i - 1], history[i]);
+            return a.Time + (b.Time - a.Time) * (target - a.Momentum) / (b.Momentum - a.Momentum);
+        }
+        double Speed(ConservedTotals[] t) => t[1].Momentum.Z / t[1].Mass - t[0].Momentum.Z / t[0].Mass;
+        return new((When(0.9) - When(0.1)) / Theory.HertzMiddleShare, -Speed(after) / Speed(before), before, after);
+    }
+
+    public static double CollisionTheoryTime => Theory.HertzContactTime(Rubber, BallRadius, BallApproach);
+
+    /// <summary>振動の成分が 0 を横切る時刻から求めた周期。</summary>
+    private static double Period(IContinuumSolver solver, Func<MaterialSample, double> component, int interval)
+    {
+        double Amplitude() => solver.Samples().Sum(s => s.Mass * component(s));
+        var (last, lastTime, first) = (Amplitude(), 0.0, double.NaN);
+        while (true)
+        {
+            solver.Step(interval);
+            var amplitude = Amplitude();
+            if (!double.IsFinite(amplitude))
+                throw new InvalidOperationException("計算が発散した");
+            if (amplitude * last < 0)
+            {
+                var crossing = solver.Time - (solver.Time - lastTime) * amplitude / (amplitude - last);
+                if (!double.IsNaN(first))
+                    return 2 * (crossing - first);
+                first = crossing;
+            }
+            (last, lastTime) = (amplitude, solver.Time);
+        }
+    }
+}

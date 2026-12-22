@@ -424,11 +424,14 @@ src/
   UniPhys.Rendering/        レイトレーサ、レイヤー、ハンドルの当たり判定
   UniPhys.Backend/          ASP.NET Core ホスト、描画ループ、画像圧縮
   UniPhys.Frontend/         Blazor Server
-  UniPhys.Bench/            実機のデバイスを計測するコマンド
+  UniPhys.Physics.Common/   物理ソルバ共通の数値型、単位、保存量
+  UniPhys.Physics.Validation/ 検証用 MPM、理論値、合格基準の測り方
+  UniPhys.Bench/            実機のデバイスの計測、物理の合格基準の測定
 tests/
   UniPhys.Core.Tests/       シーンモデル、編集、保存形式、依存規則、本節との一致
   UniPhys.Compute.Tests/    デバイス管理、CPU アクセラレータ
   UniPhys.Rendering.Tests/  交点、像の形、ハンドル
+  UniPhys.Physics.Tests/    検証シナリオ（§9）— CPU アクセラレータ
   UniPhys.Api.Tests/        バックエンドの API
   UniPhys.Frontend.E2E/     Playwright による画面の操作
 scenes/                     デモシーン（マイルストーンごと）
@@ -442,10 +445,8 @@ config/                     Common.props（共通のビルド設定）、Package
 
 ```
 src/
-  UniPhys.Physics.*/        Continuum(GPR), Validation(MPM), EM, Gravity(Weak/NR/Background), Quantum(GPE), MD, Thermo（M1 以降）
+  UniPhys.Physics.*/        Continuum(GPR), EM, Gravity(Weak/NR/Background), Quantum(GPE), MD, Thermo（M1 以降）
   UniPhys.Recording/        mp4・CSV（M2）
-tests/
-  UniPhys.Physics.Tests/    検証シナリオ（§9）— CPU アクセラレータ（M1 以降）
 ```
 
 - 技術基盤: .NET 10 (LTS)、ILGPU 最新安定版（着手時に互換性確認）、FFmpeg 外部プロセス。
