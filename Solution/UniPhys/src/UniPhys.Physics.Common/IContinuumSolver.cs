@@ -19,3 +19,10 @@ public interface IContinuumSolver : IDisposable
 }
 
 public delegate IContinuumSolver ContinuumSolverFactory(ContinuumGrid grid, IReadOnlyList<ContinuumBody> bodies);
+
+/// <summary>領域を満たす流体のソルバ。</summary>
+public interface IFluidSolver : IContinuumSolver
+{
+    /// <summary>格子ごとの状態。</summary>
+    FluidPoint[] Read();
+}
