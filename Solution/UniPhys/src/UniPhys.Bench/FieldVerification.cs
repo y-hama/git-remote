@@ -43,5 +43,14 @@ internal static class FieldVerification
         foreach (var cells in (int[])[64, 128])
             MicroVerification.Row("K-14", $"Orszag–Tang 渦の圧力の、{cells}² 格子と {2 * cells}² 格子の差の平均（公表値との比較は保留）", PlasmaScenarios.Refinement(device, cells), 0, 0.05, false);
         MicroVerification.Row("K-15", "磁場のある衝撃波管の、一様な所の値のずれの最大", PlasmaScenarios.ShockTube(device), 0, 0.01, false);
+        foreach (var cells in (int[])[200, 400, 800])
+            MicroVerification.Row("L-8", $"光速の 0.71 倍で噴き出す衝撃波管の、一様な所の値のずれの最大（{cells} 格子）", RelativisticScenarios.ShockTube(device, cells).Worst, 0, 0.01, false);
+        foreach (var (shear, ahead) in (ReadOnlySpan<(bool, bool)>)[(true, true), (true, false), (false, true), (false, false)])
+        {
+            var (speed, exact, _) = RelativisticScenarios.ElasticWave(device, 0.8, shear, ahead);
+            MicroVerification.Row("L-9", $"光速の 0.8 倍で動く固体の{(shear ? "横" : "縦")}波の速さ ÷ 速度の合成則（{(ahead ? "前" : "後ろ")}向き）", speed / exact, 1, 0.01);
+        }
+        var (gamma, expected, _) = RelativisticScenarios.Spaceship(device);
+        MicroVerification.Row("L-10", "ベルの宇宙船をつなぐ物質のローレンツ因子 ÷ 厳密解", gamma / expected, 1, 0.01);
     }
 }
