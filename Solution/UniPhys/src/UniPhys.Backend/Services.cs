@@ -325,7 +325,13 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
                 {
                     Number("平均の温度", "Mean temperature", Dimension.Temperature, body?.Temperature?.Mean);
                     Number("最高の温度", "Highest temperature", Dimension.Temperature, body?.Temperature?.Highest);
-                    if (((SceneObject)s.Scene.Nodes[id]).Trait(TraitKeys.Heat)!.Real("latent") > 0)
+                    var warm = ((SceneObject)s.Scene.Nodes[id]).Trait(TraitKeys.Heat)!;
+                    if (warm.Real("linearExpansion") > 0)
+                    {
+                        Number("熱による変形（最大）", "Thermal deformation (largest)", Dimension.Length, body?.Strain?.Move);
+                        Number("熱による応力（最大）", "Thermal stress (largest)", Dimension.Stress, body?.Strain?.Stress);
+                    }
+                    if (warm.Real("latent") > 0)
                         Number("融けた割合", "Melted share", Dimension.None, body?.Melted);
                 }
                 if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.Electromagnetism)?.Text("role") == "coil")

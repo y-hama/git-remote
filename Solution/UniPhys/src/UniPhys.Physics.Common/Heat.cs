@@ -15,6 +15,9 @@ public readonly record struct HeatMaterial(double Density, double Conductivity, 
     public double Melting { get; init; }
     public double Latent { get; init; }
 
+    /// <summary>線膨張率 [1/K]。</summary>
+    public double Expansion { get; init; }
+
     /// <summary>温度のむらが広がる速さ [m²/s]。</summary>
     public double Diffusivity => Conductivity / (Density * Capacity);
 }

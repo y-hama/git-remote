@@ -6,8 +6,9 @@ namespace UniPhys.Physics.Continuum;
 /// <summary>温度を計算する剛体。</summary>
 /// <param name="Index">RigidSolver での番号。</param>
 /// <param name="Shape">物体に固定した座標での形。</param>
+/// <param name="Elastic">熱による変形と応力を求めるための、硬さ。</param>
 /// <param name="Start">時刻0の位置と向き。</param>
-public sealed record HeatedBody(int Index, BodyShape Shape, Pose Start, HeatMaterial Material, double Temperature, HeatSurroundings Outside);
+public sealed record HeatedBody(int Index, BodyShape Shape, Pose Start, HeatMaterial Material, double Temperature, HeatSurroundings Outside, ElasticMaterial Elastic);
 
 /// <summary>シーンの剛体の温度。物体に固定した格子で解き、触れ合う所の伝導と、摩擦や衝突で出た熱を加える。</summary>
 public sealed class HeatField : IDisposable
@@ -19,6 +20,11 @@ public sealed class HeatField : IDisposable
     /// <summary>熱を進める間隔 [s]。熱が広がるのは動きよりずっと遅いので、動きの1ステップごとには解かない。</summary>
     private const double interval = 1.0 / 60;
 
+    /// <summary>熱による変形を解く時に許す、残りの割合。</summary>
+    private const double precision = 3e-4;
+    /// <summary>熱による変形を求め直す間隔 [s]。</summary>
+    private const double renewal = 0.1;
+
     private readonly HeatedBody[] bodies;
     private readonly HeatGrid[] grids;
     private readonly HeatSolver<float, Fp32> solver;
@@ -26,6 +32,11 @@ public sealed class HeatField : IDisposable
     private readonly Dictionary<int, int> places;
     private readonly Dictionary<(int, int), (Pose Pose, List<(int, int, double)> Touching)> pairs = [];
     private readonly WaterField? water;
+    /// <summary>物体ごとの、熱による変形。求めない物体では null。</summary>
+    private readonly ThermalStress<float, Fp32>?[] stresses;
+    private (double, double)?[]? strains;
+    /// <summary>熱による変形を、最後に求めた時刻。</summary>
+    private double judged;
     /// <summary>水に覆われた表面の、格子の番号、水の格子の番号、面積、間の熱の通りにくさ [m²·K/W]。</summary>
     private List<(int Cell, int Wet, double Area, double Depth)> wet = [];
     private double waiting;
@@ -39,6 +50,14 @@ public sealed class HeatField : IDisposable
         places = bodies.Index().ToDictionary(b => b.Item.Index, b => b.Index);
         grids = [.. bodies.Select(b => Divide(b.Shape, (double)maxCells / bodies.Count))];
         solver = new(accelerator, [.. bodies.Select((b, i) => new HeatBody(grids[i], p => b.Shape.Contains(b.Shape.Min + p) ? b.Material : null, _ => b.Temperature, b.Outside))]);
+        stresses = [.. bodies.Select((b, i) =>
+        {
+            if (b.Material.Expansion <= 0)
+                return null;
+            var full = b.Material.Density * b.Material.Capacity * grids[i].Cell.X * grids[i].Cell.Y * grids[i].Cell.Z;
+            double[] fill = [.. Enumerable.Range(0, grids[i].Cells).Select(c => solver.Find(i, grids[i].Center(c)) is >= 0 and var own ? Math.Min(1, solver.Skin(own).Capacity / full) : 0)];
+            return new ThermalStress<float, Fp32>(accelerator, grids[i], fill, b.Elastic, b.Material.Expansion, tolerance: precision);
+        })];
         solids.KeepsHeat = true;
         sources = [.. grids.Select((g, b) => Extend(g, b))];
         Meet();
@@ -57,6 +76,24 @@ public sealed class HeatField : IDisposable
     public (double Mean, double Highest)[] States { get; private set; } = [];
     /// <summary>物体ごとの、融けた割合。融けない物体では null。</summary>
     public double?[] Melted { get; private set; } = [];
+    /// <summary>物体ごとの、熱による最も大きい動き [m] と相当応力 [Pa]。求めない物体では null。</summary>
+    /// <remarks>力のつり合いは今の温度だけで決まるので、見る時にだけ、0.1 秒ごとに解く。</remarks>
+    public (double Move, double Stress)?[] Strains => strains ??= Judge();
+
+    private (double, double)?[] Judge()
+    {
+        judged = solver.Time;
+        return [.. stresses.Select((s, b) =>
+        {
+            if (s is null)
+                return ((double, double)?)null;
+            s.Solve(Array.ConvertAll(solver.Temperatures(b), t => double.IsNaN(t) ? 0 : t - bodies[b].Temperature));
+            return (s.Bend(), s.Highest());
+        })];
+    }
+
+    /// <summary>熱による変形を求める物体で、弾性波が物体を横切る時間 ÷ 熱が格子1つに広がる時間。最も大きい値。無ければ 0。</summary>
+    public double Slowness => bodies.Where(b => b.Material.Expansion > 0).Select(b => (b.Shape.Max - b.Shape.Min).Length / b.Elastic.ShearSpeed / FastestSpread).DefaultIfEmpty(0).Max();
     public double MeanTemperature => solver.MeanTemperature();
     /// <summary>すべての物体を 1 K 温めるのに要る熱 [J/K]。</summary>
     public double Capacity => solver.Capacity;
@@ -89,11 +126,18 @@ public sealed class HeatField : IDisposable
         Read();
     }
 
-    public void Dispose() => solver.Dispose();
+    public void Dispose()
+    {
+        solver.Dispose();
+        foreach (var s in stresses)
+            s?.Dispose();
+    }
 
     private void Read()
     {
         States = solver.Look();
+        if (solver.Time - judged >= renewal * (1 - 1e-9))
+            strains = null;
         Melted = solver.Molten();
         var now = solver.Temperatures();
         (Low, High) = (Math.Min(Low, now.Min()), Math.Max(High, now.Max()));

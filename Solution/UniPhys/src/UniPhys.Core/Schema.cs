@@ -248,6 +248,10 @@ public static class SchemaCatalog
             {
                 Dimension = Dimension.HeatTransfer, Min = 0, RequiresReset = true, Default = _ => new PropertyValue.Real(0),
             },
+            new("linearExpansion", PropertyType.Real, new("線膨張率", "Linear expansion"), new("1 K 温まった時に長さが伸びる割合。初めの温度を、力のかかっていない状態とし、「力学」のヤング率とポアソン比から、熱による変形と応力を求める。鋼は約 1.2e-5、銅は約 1.7e-5、ガラスは約 9e-6。0 なら求めない。流体には効かない", "Growth in length per kelvin; the initial temperature is free of stress, and the thermal deformation and stress follow from Young's modulus and Poisson's ratio. About 1.2e-5 for steel, 1.7e-5 for copper and 9e-6 for glass; 0 skips it. No effect on fluids"))
+            {
+                Dimension = Dimension.Expansion, Min = 0, RequiresReset = true, Default = _ => new PropertyValue.Real(0),
+            },
             new("latent", PropertyType.Real, new("融解熱", "Heat of melting"), new("融ける温度の固体 1 kg を、すべて液体にするのに要る熱。氷は約 334000、ガリウムは約 80000。0 なら融けない。流体には効かない", "Heat that turns 1 kg of solid at its melting point into liquid: about 334000 for ice and 80000 for gallium. With 0 it never melts. No effect on fluids"))
             {
                 Dimension = Dimension.LatentHeat, Min = 0, RequiresReset = true, Default = _ => new PropertyValue.Real(0),
