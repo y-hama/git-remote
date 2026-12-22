@@ -15,6 +15,9 @@ public sealed class WaterTests : IDisposable
     private WaterSolver<float, Fp32> Single(FluidGrid grid, FluidMaterial material, Func<Vector3D, double> fill, Func<Vector3D, Vector3D> velocity, Vector3D acceleration) =>
         new(devices.AcceleratorFor(DeviceRole.Physics), grid, material, fill, velocity, acceleration);
 
+    private WaterSolver<float, Fp32> Together(FluidGrid grid, FluidMaterial material, Func<Vector3D, double> fill, Func<Vector3D, Vector3D> velocity, Vector3D acceleration, IReadOnlyList<WaterBody> bodies) =>
+        new(devices.AcceleratorFor(DeviceRole.Physics), grid, material, fill, velocity, acceleration, bodies);
+
     [Fact]
     public void Vortices_decay_at_the_rate_of_viscosity() => Assert.InRange(FluidScenarios.TaylorGreen(WaterScenarios.Filled(Single), 8), 0.97, 1.03);
 
@@ -71,5 +74,57 @@ public sealed class WaterTests : IDisposable
         Assert.InRange(moved.X, 0.088, 0.092);
         Assert.InRange(moved.Z, -WaterScenarios.Gravity * 0.045 - 0.01, -WaterScenarios.Gravity * 0.045 + 0.01);
         Assert.True(solver.Samples().All(s => (s.Velocity - new Vector3D(0.3, 0, -WaterScenarios.Gravity * 0.3)).Length < 0.01));
+    }
+
+    /// <summary>抵抗の式を、Zick と Homsy (1982) の数値と比べる。</summary>
+    [Theory]
+    [InlineData(0.027, 2.008)]
+    [InlineData(0.064, 2.810)]
+    [InlineData(0.125, 4.292)]
+    public void Drag_of_a_sphere_array_matches_published_values(double share, double drag) => Assert.InRange(Theory.SphereArrayDrag(share) / drag, 0.995, 1.005);
+
+    /// <summary>G-12。</summary>
+    [Fact]
+    public void Sphere_settles_in_viscous_fluid_at_the_theoretical_speed() => Assert.InRange(WaterScenarios.SettlingSphere(Together, 26, 0.12), 0.95, 1.05);
+
+    [Theory]
+    [InlineData(500)]
+    [InlineData(2000)]
+    [InlineData(7800)]
+    public void Released_ball_accelerates_together_with_the_water_around_it(double density) => Assert.InRange(WaterScenarios.Release(Together, 32, density), 0.95, 1.05);
+
+    [Fact]
+    public void Box_half_as_dense_as_water_floats_half_submerged()
+    {
+        var (height, speed, mass) = WaterScenarios.Floating(Together, 16);
+        Assert.InRange(height, -0.02, 0.02);
+        Assert.InRange(speed, 0, 0.01);
+        Assert.InRange(mass, -1e-5, 1e-5);
+    }
+
+    [Fact]
+    public void Flow_carries_a_box_along_without_losing_momentum()
+    {
+        var (momentum, slip) = WaterScenarios.Carried(Together, 16);
+        Assert.InRange(momentum, -0.02, 0.02);
+        Assert.InRange(slip, -0.02, 0.02);
+    }
+
+    /// <summary>水に落ちた軽い箱は、一度沈んでから浮き上がる。重い箱は沈み続ける。</summary>
+    [Theory]
+    [InlineData(300, 1)]
+    [InlineData(3000, 0.25)]
+    public void Box_dropped_into_water_floats_or_sinks_by_its_weight(double density, double time)
+    {
+        var (mass, energy, lowest, last) = WaterScenarios.Splash(Together, 16, density, time);
+        Assert.InRange(mass, -1e-5, 1e-5);
+        Assert.InRange(energy, -0.5, 0);
+        if (density < 1000)
+        {
+            Assert.InRange(lowest, 0.4, 0.48);
+            Assert.InRange(last, 0.49, 0.56);
+        }
+        else
+            Assert.InRange(last, 0.1, 0.25);
     }
 }

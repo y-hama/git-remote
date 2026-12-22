@@ -135,7 +135,7 @@ public static class FluidScenarios
         _ => new(width, width, length, size, EdgeZ: edge),
     };
 
-    private static void RunUntil(IContinuumSolver solver, double time)
+    internal static void RunUntil(IContinuumSolver solver, double time)
     {
         // 時間刻みが途中で変わるソルバもあるため、少しずつ進める。
         while (time - solver.Time > solver.TimeStep / 2)

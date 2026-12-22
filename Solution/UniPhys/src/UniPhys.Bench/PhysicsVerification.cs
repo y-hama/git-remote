@@ -131,6 +131,30 @@ internal static class PhysicsVerification
             return $"{mass:E1}、{gain:P2}、{fill:F4}、{left:P0}";
         });
 
+        // 水と剛体。cells は、球の場面では箱の1辺あたりの格子の数とする。
+        IFluidSolver Together(FluidGrid grid, FluidMaterial material, Func<Vector3D, double> fill, Func<Vector3D, Vector3D> velocity, Vector3D acceleration, IReadOnlyList<WaterBody> bodies) =>
+            new WaterSolver<float, Fp32>(accelerator, grid, material, fill, velocity, acceleration, bodies);
+        foreach (var n in new[] { cells / 2, cells * 3 / 4, cells })
+            Row($"極限 G-12 粘い流体の中を落ちる球の終端速度 ÷ 理論（球の半径 {0.3102 * n:F1} 格子）", () => $"{WaterScenarios.SettlingSphere(Together, n):F4}");
+        foreach (var density in new[] { 500, 2000, 7800 })
+            Row($"極限 水中で放した球の加速度 ÷ 理論（密度 {density}）", () => $"{WaterScenarios.Release(Together, cells, density):F4}");
+        Row("極限 浮く箱の高さのずれ ÷ 箱の高さ、残る速さ m/s、水の質量の変化", () =>
+        {
+            var (height, speed, mass) = WaterScenarios.Floating(Together, cells);
+            return $"{height:P2}、{speed:E1}、{mass:E1}";
+        });
+        foreach (var (density, time) in new[] { (300, 1.0), (3000, 0.25) })
+            Row($"極限 水に落とした箱（密度 {density}、{time} 秒）: 水の質量の変化、エネルギーの増え方、最も低い高さ、終わりの高さ m", () =>
+            {
+                var (mass, energy, lowest, last) = WaterScenarios.Splash(Together, cells, density, time);
+                return $"{mass:E1}、{energy:P1}、{lowest:F3}、{last:F3}";
+            });
+        Row("極限 流れに運ばれる箱: 運動量の変化、流れとの速さの差", () =>
+        {
+            var (momentum, slip) = WaterScenarios.Carried(Together, cells);
+            return $"{momentum:P2}、{slip:P2}";
+        });
+
         static string Still((double Pressure, double Speed) r) => $"{r.Pressure:P4}、{r.Speed:E1}";
     }
 

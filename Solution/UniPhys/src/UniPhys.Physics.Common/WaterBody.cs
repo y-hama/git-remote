@@ -1,6 +1,6 @@
 using UniPhys.Core;
 
-namespace UniPhys.Physics.Continuum;
+namespace UniPhys.Physics;
 
 /// <summary>水の中の、変形しない固体（SI 単位）。座標の原点は重心とする。</summary>
 /// <param name="distance">表面からの符号付きの距離（外側が正）。引数は物体の座標。</param>
@@ -23,7 +23,7 @@ public sealed class WaterBody(Func<Vector3D, double> distance, Vector3D min, Vec
     public Vector3D Force { get; set; }
 
     /// <summary>角力積を角速度の変化に直す行列（ワールドの向き）。</summary>
-    internal Matrix Softness => Mass == 0 ? default : Inertia.Inverse().Turned(Orientation);
+    public Matrix Softness => Mass == 0 ? default : Inertia.Inverse().Turned(Orientation);
 
     /// <summary>球。</summary>
     public static WaterBody Ball(double radius, double density)

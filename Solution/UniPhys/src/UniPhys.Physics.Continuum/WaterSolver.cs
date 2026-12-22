@@ -1008,7 +1008,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     // ---- 圧力 ----
 
     /// <summary>圧力を求める格子か。水が半分以上を占め、中心が水の中にある格子とする。</summary>
-    private static bool IsWet(WaterCell<T> c) => c.Room > T.Zero && c.Mass >= c.Room * TReal.From(0.5);
+    private static bool IsWet(WaterCell<T> c) => c.Room > T.Zero && c.Fill >= TReal.From(0.5);
 
     /// <summary>格子 i と隣 at の間で、圧力の差が面の速度を変える強さ。at の側が水面の外なら、水面までの距離の逆数。</summary>
     private static T Grip(T mass, T other)
