@@ -63,6 +63,17 @@ internal static class PhysicsVerification
             var (large, small) = Scenarios.SteelTimeSteps(Rigid, Gpr, cells);
             return $"{large / small:F0}";
         });
+        IContinuumSolver GprTouch(ContinuumGrid grid, IReadOnlyList<ContinuumBody> bodies, Vector3D gravity, IObstacles solids) => new GprSolver<float, Fp32>(accelerator, grid, bodies, 0.25, gravity, solids);
+        IContinuumSolver MpmTouch(ContinuumGrid grid, IReadOnlyList<ContinuumBody> bodies, Vector3D gravity, IObstacles solids) => new MpmSolver<float, Fp32>(accelerator, grid, bodies, 0.4, gravity, solids);
+        foreach (var (name, create) in new (string, ContactSolverFactory)[] { ("GPR", GprTouch), ("MPM", MpmTouch) })
+        {
+            Row($"{name} G-8 剛体の平面との接触時間 ÷ 理論、反発係数", () =>
+            {
+                var (time, restitution, _) = Scenarios.PlaneCollision(create, cells, 0.3);
+                return $"{time / Scenarios.PlaneTheoryTime:F4}、{restitution:F4}";
+            });
+            Row($"{name} G-9 柱の縮み ÷ 理論", () => $"{Scenarios.StandingColumn(create, cells / 2).Shrink:F4}");
+        }
         Row("MPM C-4 梁の振動数 ÷ 理論", () => $"{Scenarios.BeamFrequency(Mpm, cells / 2):F4}");
         Row("MPM C-5 接触時間 ÷ 理論、C-6 反発係数", () =>
         {

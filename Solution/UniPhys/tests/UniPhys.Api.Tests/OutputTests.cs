@@ -155,7 +155,7 @@ public sealed class OutputTests : IDisposable
         Assert.Contains($"sphere ({id}) 位置 X [m]", head);
         var rows = Rows(File("c.csv"));
         Assert.Equal(0, rows[0][0]);
-        Assert.Equal((shown.Time, shown.Physics.KineticEnergy, shown.Physics.EnergyError), (rows[^1][0], rows[^1][1], rows[^1][6]));
+        Assert.Equal((shown.Time, shown.Physics.KineticEnergy, shown.Physics.EnergyError), (rows[^1][0], rows[^1][1], rows[^1][9]));
         Assert.True(rows.Zip(rows.Skip(1)).All(p => p.First[0] < p.Second[0]));
     }
 

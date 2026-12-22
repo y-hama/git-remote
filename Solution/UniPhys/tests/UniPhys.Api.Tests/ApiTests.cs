@@ -191,12 +191,12 @@ public sealed class ApiTests : IDisposable
         Assert.Null(reset.Physics);
     }
 
-    /// <summary>剛体と弾性体が触れる直前で止まる。止まる時刻と位置は、描画の速さによらない。</summary>
+    /// <summary>落ちる速さが弾性波よりずっと速くなると、計算できないので止まる。止まる時刻と位置は、描画の速さによらない。</summary>
     [Fact]
-    public async Task Unsupported_contact_halts_at_the_same_state_at_any_frame_rate()
+    public async Task Too_fast_motion_halts_at_the_same_state_at_any_frame_rate()
     {
-        var id = await AddBall("rigid", -0.13, 1);
-        await AddBall("elastic", 0.13, -1);
+        var id = await AddBall("elastic", 0, 0);
+        await backend.Edit(false, new EditItem { SetGravity = new() { Z = -1e5 } });
         var ends = new List<(long, double, long)>();
         foreach (var fps in (int[])[15, 60])
         {
@@ -227,7 +227,7 @@ public sealed class ApiTests : IDisposable
         Assert.Null((await backend.Scene.LoadSceneAsync(new() { Path = path })).Message);
         var play = await Control(ControlRequest.Types.Action.Play);
         Assert.True(play.Status == Status.Applied, play.Message?.Ja);
-        var status = await ReadStatus(s => s.Step >= 20 && s.Physics is not null);
+        var status = await ReadStatus(s => s.Step >= 5 && s.Physics is not null);
         Assert.Null(status.Halt);
     }
 

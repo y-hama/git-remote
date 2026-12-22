@@ -152,6 +152,28 @@ public sealed class RigidSolver : IContinuumSolver
     /// <summary>物体の、初めの位置から今の位置への移動と回転。</summary>
     public Pose Placement(int body) => groups[parts[body].Group].Placement;
 
+    /// <summary>今の位置 p での、物体の速度。</summary>
+    public Vector3D VelocityAt(int body, Vector3D p) => groups[parts[body].Group].VelocityAt(p);
+
+    /// <summary>他のソルバが求めた力積と、点 at のまわりの角力積を加える。</summary>
+    public void Push(int body, Vector3D impulse, Vector3D at, Vector3D turn)
+    {
+        var g = groups[parts[body].Group];
+        if (!g.Moves)
+        {
+            outsideMomentum -= impulse;
+            outsideAngular -= Vector3D.Cross(at, impulse) + turn;
+            return;
+        }
+        var before = g.Total();
+        Push(g, g.Pinned ? Vector3D.Zero : impulse, Vector3D.Cross(at - g.Motion.Position, impulse) + turn);
+        if (!g.Pinned)
+            return;
+        var after = g.Total();
+        outsideMomentum += after.Momentum - before.Momentum - impulse;
+        outsideAngular += after.Angular - before.Angular - Vector3D.Cross(at, impulse) - turn;
+    }
+
     /// <summary>物体の重心の速度と、属するまとまりの角速度。</summary>
     public (Vector3D Velocity, Vector3D Angular) Speed(int body)
     {
