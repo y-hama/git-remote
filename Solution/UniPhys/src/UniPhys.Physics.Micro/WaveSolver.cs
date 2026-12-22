@@ -39,11 +39,11 @@ public sealed class WaveSolver : IDisposable
     private readonly WaveCoupling coupling;
     private readonly double spin;
     private readonly int components;
-    private readonly MemoryBuffer1D<Wave, Stride1D.Dense> wave, spare, twiddles;
+    private readonly MemoryBuffer1D<Wave, Stride1D.Dense> wave;
+    private readonly Fourier fourier;
     private readonly MemoryBuffer1D<float, Stride1D.Dense> potential;
     private readonly Action<Index1D, int, ArrayView<Wave>, ArrayView<float>, Forces, float, float> turn;
     private readonly Action<Index1D, int, ArrayView<Wave>, Shape, float, float> move;
-    private readonly Action<Index1D, Line, ArrayView<Wave>, ArrayView<Wave>, ArrayView<Wave>> transform;
     private readonly Action<Index1D, int, ArrayView<Wave>, float, uint, uint> shake;
     private readonly int blockSize, blocks;
     private uint shaken;
@@ -59,21 +59,15 @@ public sealed class WaveSolver : IDisposable
     /// <param name="starts">成分ごとの初めの波動関数。1つか2つ。</param>
     public WaveSolver(Accelerator accelerator, WaveGrid grid, IReadOnlyList<Func<Vector3D, Complex>> starts, Func<Vector3D, double> potential, WaveCoupling coupling, double spin = 0)
     {
-        if (new[] { grid.X, grid.Y, grid.Z }.Any(n => !BitOperations.IsPow2(n)))
-            throw new ArgumentException("格子の数は2の累乗にする。");
         (this.accelerator, this.grid, this.coupling, this.spin, components) = (accelerator, grid, coupling, spin, starts.Count);
         blockSize = accelerator.AcceleratorType == AcceleratorType.CPU ? 1024 : 1;
         blocks = (grid.Count + blockSize - 1) / blockSize;
         wave = accelerator.Allocate1D([.. from start in starts from i in Enumerable.Range(0, grid.Count) select Wave.From(start(grid.Position(i)))]);
-        spare = accelerator.Allocate1D<Wave>(wave.Length);
+        fourier = new(accelerator, grid.X, grid.Y, grid.Z, components);
         this.potential = accelerator.Allocate1D([.. Enumerable.Range(0, grid.Count).Select(i => (float)potential(grid.Position(i)))]);
-        // 長さ longest の変換の回転因子。短い軸では飛び飛びに使う。
-        var longest = Math.Max(grid.X, Math.Max(grid.Y, grid.Z));
-        twiddles = accelerator.Allocate1D([.. Enumerable.Range(0, longest).Select(i => Wave.From(Complex.FromPolarCoordinates(1, -2 * Math.PI * i / longest)))]);
         turn = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, ArrayView<Wave>, ArrayView<float>, Forces, float, float>(Turn);
         move = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, ArrayView<Wave>, Shape, float, float>(Move);
         shake = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, ArrayView<Wave>, float, uint, uint>(Shake);
-        transform = accelerator.LoadAutoGroupedStreamKernel<Index1D, Line, ArrayView<Wave>, ArrayView<Wave>, ArrayView<Wave>>(Transform);
     }
 
     public WaveGrid Grid => grid;
@@ -163,7 +157,7 @@ public sealed class WaveSolver : IDisposable
 
     public void Dispose()
     {
-        foreach (var b in (IDisposable[])[wave, spare, twiddles, potential])
+        foreach (var b in (IDisposable[])[wave, fourier, potential])
             b.Dispose();
     }
 
@@ -240,15 +234,7 @@ public sealed class WaveSolver : IDisposable
 
     private int Length(int axis) => axis == 0 ? grid.X : axis == 1 ? grid.Y : grid.Z;
 
-    private void Transforms(int inverse, params int[] axes)
-    {
-        foreach (var axis in axes)
-        {
-            var (length, stride) = (Length(axis), axis == 0 ? 1 : axis == 1 ? grid.X : grid.X * grid.Y);
-            if (length > 1)
-                transform(grid.Count / length * components, new() { Length = length, Stride = stride, Inverse = inverse }, wave.View, spare.View, twiddles.View);
-        }
-    }
+    private void Transforms(int inverse, params int[] axes) => fourier.Apply(wave.View, inverse == 1, axes);
 
     /// <summary>ポテンシャルの項。exp(−fade·E − i·dt·E) をかける。</summary>
     private static void Turn(Index1D block, int width, ArrayView<Wave> wave, ArrayView<float> potential, Forces g, float fade, float dt)
@@ -318,37 +304,6 @@ public sealed class WaveSolver : IDisposable
         }
     }
 
-    /// <summary>1本の並びの高速フーリエ変換（Stockham の方法。並べ替えが要らない）。逆変換の 1/N は Move でかける。</summary>
-    private static void Transform(Index1D line, Line s, ArrayView<Wave> wave, ArrayView<Wave> spare, ArrayView<Wave> twiddles)
-    {
-        int first = s.Stride == 1 ? line * s.Length : line / s.Stride * (s.Stride * s.Length) + line % s.Stride;
-        var step = twiddles.IntLength / s.Length;
-        var forth = true;
-        var half = s.Length / 2;
-        for (var done = 1; done < s.Length; done *= 2)
-        {
-            // done 個ずつの変換を2つ合わせ、2倍の長さの変換にする。
-            for (var j = 0; j < half; j++)
-            {
-                var k = j & (done - 1);
-                var t = twiddles[k * (half / done) * step];
-                if (s.Inverse != 0)
-                    t.Im = -t.Im;
-                var a = forth ? wave[first + j * s.Stride] : spare[first + j * s.Stride];
-                var b = (forth ? wave[first + (j + half) * s.Stride] : spare[first + (j + half) * s.Stride]) * t;
-                var to = (j - k) * 2 + k;
-                if (forth)
-                    (spare[first + to * s.Stride], spare[first + (to + done) * s.Stride]) = (a + b, a - b);
-                else
-                    (wave[first + to * s.Stride], wave[first + (to + done) * s.Stride]) = (a + b, a - b);
-            }
-            forth = !forth;
-        }
-        if (!forth)
-            for (var j = 0; j < s.Length; j++)
-                wave[first + j * s.Stride] = spare[first + j * s.Stride];
-    }
-
     public struct Shape
     {
         public int X, Y, Z;
@@ -362,20 +317,4 @@ public sealed class WaveSolver : IDisposable
         public float First, Second, Between, Chemical;
         public int Components;
     }
-
-    public struct Line
-    {
-        public int Length, Stride, Inverse;
-    }
-}
-
-/// <summary>複素数。</summary>
-public struct Wave(float re, float im)
-{
-    public float Re = re, Im = im;
-
-    public static Wave operator +(Wave a, Wave b) => new(a.Re + b.Re, a.Im + b.Im);
-    public static Wave operator -(Wave a, Wave b) => new(a.Re - b.Re, a.Im - b.Im);
-    public static Wave operator *(Wave a, Wave b) => new(a.Re * b.Re - a.Im * b.Im, a.Re * b.Im + a.Im * b.Re);
-    public static Wave From(Complex c) => new((float)c.Real, (float)c.Imaginary);
 }

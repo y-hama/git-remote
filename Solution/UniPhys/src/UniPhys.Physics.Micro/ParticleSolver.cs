@@ -10,7 +10,8 @@ namespace UniPhys.Physics.Micro;
 /// <param name="Mass">質量。</param>
 /// <param name="Size">Lennard-Jones ポテンシャル 4ε[(σ/r)¹² − (σ/r)⁶] の σ。</param>
 /// <param name="Well">同じく ε。</param>
-public readonly record struct ParticleKind(double Mass, double Size, double Well);
+/// <param name="Charge">電荷。距離 r にある2つの電荷のエネルギーが q₁q₂/r になる単位で表す。</param>
+public readonly record struct ParticleKind(double Mass, double Size, double Well, double Charge = 0);
 
 public readonly record struct Particle(Vector3D Position, Vector3D Velocity, int Kind = 0);
 
@@ -55,10 +56,11 @@ public sealed class ParticleSolver : IDisposable
     private readonly MemoryBuffer1D<Point3, Stride1D.Dense> positions, listed, velocities, forces;
     private readonly MemoryBuffer1D<int, Stride1D.Dense> types, counts, starts, flag;
     private readonly MemoryBuffer1D<PairData, Stride1D.Dense> pairs;
-    private readonly MemoryBuffer1D<float, Stride1D.Dense> weights;
+    private readonly MemoryBuffer1D<float, Stride1D.Dense> weights, charge;
     private readonly MemoryBuffer1D<PairSums, Stride1D.Dense> sums;
     private MemoryBuffer1D<int, Stride1D.Dense> neighbors;
     private int most;
+    private readonly ElectricForce? electric;
 
     private readonly Action<Index1D, int, Settings, State> kickDrift, kick, list, push, measure;
 
@@ -93,6 +95,15 @@ public sealed class ParticleSolver : IDisposable
         weights = accelerator.Allocate1D(kinds.Select(k => (float)(1 / k.Mass)).ToArray());
         pairs = accelerator.Allocate1D((from a in kinds from b in kinds select PairData.Of(a, b, cutoff)).ToArray());
         neighbors = accelerator.Allocate1D<int>(1);
+        var charges = kinds.Select(k => k.Charge).ToArray();
+        if (charges.Any(q => q != 0))
+        {
+            var (total, whole) = (particles.Sum(p => charges[p.Kind]), particles.Sum(p => Math.Abs(charges[p.Kind])));
+            if (boundary == ParticleBoundary.Periodic && Math.Abs(total) > 1e-9 * whole)
+                throw new ArgumentException("周期境界では、電荷の合計を 0 にする。無限に続く電荷のエネルギーは決まらない。");
+            electric = new(accelerator, charges, count, size, boundary == ParticleBoundary.Periodic, cutoff);
+        }
+        charge = accelerator.Allocate1D(Array.ConvertAll(charges, q => (float)q));
 
         kickDrift = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, Settings, State>(KickDrift);
         kick = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, Settings, State>(Kick);
@@ -100,7 +111,7 @@ public sealed class ParticleSolver : IDisposable
         push = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, Settings, State>(Push);
         measure = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, Settings, State>(Measure);
         Relist();
-        push(blocks, blockSize, Values, Views);
+        Pull();
     }
 
     public double TimeStep { get; }
@@ -118,10 +129,17 @@ public sealed class ParticleSolver : IDisposable
             kickDrift(blocks, blockSize, Values, Views);
             if (Raised())
                 Relist();
-            push(blocks, blockSize, Values, Views);
+            Pull();
             kick(blocks, blockSize, Values, Views);
         }
         accelerator.Synchronize();
+    }
+
+    /// <summary>今の配置での力を求める。</summary>
+    private void Pull()
+    {
+        push(blocks, blockSize, Values, Views);
+        electric?.Add(positions.View, types.View, forces.View);
     }
 
     public ParticleTotals Totals()
@@ -129,17 +147,18 @@ public sealed class ParticleSolver : IDisposable
         measure(blocks, blockSize, Values, Views);
         accelerator.Synchronize();
         var (s, v) = (sums.GetAsArray1D(), velocities.GetAsArray1D());
-        double potential = 0, virial = 0, kinetic = 0;
+        double potential = 0, virial = 0, kinetic = 0, charged = 0;
         var (near, momentum) = (0L, Vector3D.Zero);
         for (var i = 0; i < count; i++)
         {
-            (potential, virial, near) = (potential + s[i].Potential, virial + s[i].Virial, near + s[i].Near);
+            (potential, virial, near, charged) = (potential + s[i].Potential, virial + s[i].Virial, near + s[i].Near, charged + s[i].Electric);
             var (mass, velocity) = (kinds[kindOf[i]].Mass, v[i].ToDouble());
             kinetic += 0.5 * mass * Vector3D.Dot(velocity, velocity);
             momentum += velocity * mass;
         }
-        // 組を両側から数えているので、半分にする。
-        return new(kinetic, potential / 2, virial / 2, near / 2, momentum);
+        // 組を両側から数えているので、半分にする。距離に反比例するエネルギーでは、Σ r·F はエネルギーそのものになる。
+        charged = charged / 2 + (electric?.Energy(kindOf) ?? 0);
+        return new(kinetic, potential / 2 + charged, virial / 2 + charged, near / 2, momentum);
     }
 
     /// <summary>初めに渡した順番での、今の粒子。周期境界では、箱を越えた分を足した位置（つながった軌道）を返す。</summary>
@@ -171,20 +190,21 @@ public sealed class ParticleSolver : IDisposable
 
     public void Dispose()
     {
-        foreach (var b in (IDisposable[])[positions, listed, velocities, forces, types, counts, starts, flag, pairs, weights, sums, neighbors])
+        foreach (var b in (IDisposable[])[positions, listed, velocities, forces, types, counts, starts, flag, pairs, weights, sums, neighbors, charge])
             b.Dispose();
+        electric?.Dispose();
     }
 
     private Settings Values => new()
     {
         TimeStep = (float)TimeStep, Reach = (float)((cutoff + skin) * (cutoff + skin)), Cutoff = (float)(cutoff * cutoff), Slack = (float)(skin * skin / 4),
-        Size = Point3.From(size), Boundary = (int)boundary, X = cells.X, Y = cells.Y, Z = cells.Z, Kinds = kinds.Length, Most = most,
+        Size = Point3.From(size), Boundary = (int)boundary, X = cells.X, Y = cells.Y, Z = cells.Z, Kinds = kinds.Length, Most = most, Split = (float)(electric?.Split ?? 0),
     };
 
     private State Views => new()
     {
         Positions = positions.View, Listed = listed.View, Velocities = velocities.View, Forces = forces.View, Types = types.View, Counts = counts.View,
-        Starts = starts.View, Flag = flag.View, Neighbors = neighbors.View, Pairs = pairs.View, Weights = weights.View, Sums = sums.View,
+        Starts = starts.View, Flag = flag.View, Neighbors = neighbors.View, Pairs = pairs.View, Weights = weights.View, Charges = charge.View, Sums = sums.View,
     };
 
     private readonly int[] flagRead = new int[1];
@@ -352,6 +372,12 @@ public sealed class ParticleSolver : IDisposable
                 var q = pair.Size / r2;
                 var q3 = q * q * q;
                 f += d * (pair.Well * q3 * (12f * q3 - 6f) / r2);
+                if (s.Split > 0f)
+                {
+                    var r = XMath.Sqrt(r2);
+                    var (rest, bell) = ElectricForce.Faded(s.Split * r);
+                    f += d * (state.Charges[state.Types[i]] * state.Charges[state.Types[j]] * (rest / r + 1.1283792f * s.Split * bell) / r2);
+                }
             }
             state.Forces[i] = f;
         }
@@ -378,6 +404,11 @@ public sealed class ParticleSolver : IDisposable
                 sum.Potential += pair.Well * q3 * (q3 - 1f) - pair.Shift;
                 sum.Virial += pair.Well * q3 * (12f * q3 - 6f);
                 sum.Near++;
+                if (s.Split > 0f)
+                {
+                    var r = XMath.Sqrt(r2);
+                    sum.Electric += state.Charges[state.Types[i]] * state.Charges[state.Types[j]] * ElectricForce.Faded(s.Split * r).Faint / r;
+                }
             }
             state.Sums[i] = sum;
         }
@@ -388,6 +419,8 @@ public sealed class ParticleSolver : IDisposable
         /// <summary>一覧に入れる距離、力を打ち切る距離、一覧を作り直すまでに動ける距離の、2乗。</summary>
         public float Reach, Cutoff, Slack;
         public float TimeStep;
+        /// <summary>電気の力の、近くの分と格子で解く分の分け方。0 なら近くの分は無い。</summary>
+        public float Split;
         public Point3 Size;
         public int Boundary, X, Y, Z, Kinds, Most;
     }
@@ -397,7 +430,7 @@ public sealed class ParticleSolver : IDisposable
         public ArrayView<Point3> Positions, Listed, Velocities, Forces;
         public ArrayView<int> Types, Counts, Starts, Flag, Neighbors;
         public ArrayView<PairData> Pairs;
-        public ArrayView<float> Weights;
+        public ArrayView<float> Weights, Charges;
         public ArrayView<PairSums> Sums;
     }
 }
@@ -418,7 +451,7 @@ public struct PairData
 
 public struct PairSums
 {
-    public float Potential, Virial;
+    public float Potential, Virial, Electric;
     public int Near;
 }
 
