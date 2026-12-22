@@ -1,7 +1,7 @@
 @inherits AppComponent
 
 <section class="panel stats-panel" data-testid="stats">
-    <div class="tabs" role="tablist">
+    <div class="tabs fixed" role="tablist">
         @foreach (var (key, _) in Tabs)
         {
             <button role="tab" data-testid="@key" aria-selected="@(tab == key ? "true" : "false")" @onclick="() => tab = key">@L[key]</button>
@@ -14,10 +14,13 @@
         }
         else if (App.Status is { } s)
         {
-            @if (s.Overloaded)
-            {
-                <p class="warning" data-testid="overloaded">⚠ @L["Overloaded"]</p>
-            }
+            @* 出たり消えたりする文は、高さを常に確保した1行に入れる。下の値が動かないようにするため。 *@
+            <p class="status-line">
+                @if (s.Overloaded)
+                {
+                    <span class="warning" data-testid="overloaded" title="@L["Overloaded"]">⚠ @L["Overloaded"]</span>
+                }
+            </p>
             <div class="info">
                 <dl>
                     @Row("Time", $"{s.Time:0.000} s") @Row("Steps", s.Step.ToString("N0")) @Row("TimeStep", $"{s.TimeStep * 1000:0.###} ms")
@@ -25,7 +28,7 @@
                 </dl>
                 <dl>
                     @Row("FpsSelected", s.Fps.ToString()) @Row("FpsActual", s.ActualFps.ToString("0.0"))
-                    @Row("FrameTimes", $"{s.ComputeTime * 1000:0.0} / {s.TransferTime * 1000:0.0} / {s.EncodeTime * 1000:0.0} ms")
+                    @Row("FrameTimes", $"{s.ComputeTime * 1000:0.0}/{s.TransferTime * 1000:0.0}/{s.EncodeTime * 1000:0.0} ms")
                     @Row("Occupancy", $"{s.Occupancy:P0} / {s.OccupancyLimit:P0}") @Row("PhysicsDevice", s.PhysicsDevice) @Row("RenderDevice", s.RenderingDevice)
                 </dl>
                 <div class="charts">
@@ -42,5 +45,5 @@
         [("StatParticles", "M1"), ("StatEnergy", "M1"), ("StatTemperature", "M4"), ("StatErrors", "M1"), ("StatApproximation", "M2"), ("StatSimulation", null)];
     private string tab = "StatSimulation";
 
-    private RenderFragment Row(string key, string value) => @<div><dt>@L[key]</dt><dd data-testid="@($"info-{key}")">@value</dd></div>;
+    private RenderFragment Row(string key, string value) => @<div><dt title="@L[key]">@L[key]</dt><dd data-testid="@($"info-{key}")" title="@value">@value</dd></div>;
 }

@@ -1,7 +1,13 @@
 @inherits AppComponent
 
 <section class="panel property-panel" data-testid="properties">
-    <h2>@L["Properties"]</h2>
+    @* 実行中の注記は見出しの行に置く。再生と一時停止で、下の入力欄が上下しないようにするため。 *@
+    <h2 class="heading">@L["Properties"]
+        @if (App.PrimaryNode is not null && !App.CanEdit)
+        {
+            <span class="note" data-testid="read-only" title="@L["RunningReadOnly"]">@L["RunningReadOnly"]</span>
+        }
+    </h2>
     @if (App.PrimaryNode is not { } node || App.Schema is not { } schema)
     {
         <p class="hint">@L["NothingSelected"]</p>
@@ -9,10 +15,6 @@
     else
     {
         <div class="object-name" data-testid="object-name">@node.Name</div>
-        @if (!App.CanEdit)
-        {
-            <p class="hint" data-testid="read-only">@L["RunningReadOnly"]</p>
-        }
         @if (!node.IsGroup)
         {
             var available = schema.Traits.Where(t => node.Traits.All(n => n.Key != t.Key)).ToList();

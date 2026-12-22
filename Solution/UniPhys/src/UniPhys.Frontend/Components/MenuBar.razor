@@ -70,7 +70,7 @@
         @Later("Log", "M2")
     </text>)
     <span class="run-state @(running ? "on" : "")" data-testid="run-state">
-        @L[running ? "Running" : s?.State == RunStateData.RunPaused ? "Paused" : "Stopped"]
+        <span class="state">@L[running ? "Running" : s?.State == RunStateData.RunPaused ? "Paused" : "Stopped"]</span>
         <span class="number">t = @(s is null ? "0" : s.Time.ToString("0.000")) s</span>
     </span>
     <div class="run-buttons" role="toolbar" aria-label="@L["Simulation"]">

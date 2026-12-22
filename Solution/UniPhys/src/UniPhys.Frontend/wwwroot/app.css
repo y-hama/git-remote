@@ -50,8 +50,10 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .context { position: fixed; }
 .backdrop { position: fixed; inset: 0; z-index: 20; }
 .run-state { margin-left: auto; padding-right: 6px; color: var(--muted); } .run-state.on { color: var(--focus); }
+.run-state { white-space: nowrap; }
+.run-state .state { display: inline-block; min-width: 9em; text-align: right; }
 .run-buttons { display: flex; gap: 2px; } .run-buttons button { display: flex; align-items: center; padding: 4px 8px; }
-.number { font-variant-numeric: tabular-nums; margin-left: 10px; color: var(--text); }
+.number { display: inline-block; min-width: 11ch; text-align: right; font-variant-numeric: tabular-nums; margin-left: 10px; color: var(--text); }
 
 .row { display: flex; align-items: center; gap: 4px; width: 100%; padding: 1px 10px; border: 1px solid transparent; border-radius: 0; background: none; text-align: left; cursor: default; }
 .row:hover { background: var(--raised); }
@@ -64,6 +66,10 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .badge { color: var(--focus); } .selected .badge { color: #fff; }
 
 .object-name { padding: 0 10px 6px; font-weight: 600; }
+.heading { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
+.heading .note { font-weight: 400; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.stacked .vector { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); white-space: nowrap; }
+.vector span { overflow: hidden; text-overflow: ellipsis; }
 .tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding: 0 6px; }
 .tabs button { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted); }
 .tabs button[aria-selected=true] { color: var(--text); border-color: var(--focus); }
@@ -71,7 +77,7 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .field { margin-bottom: 8px; display: flex; flex-direction: column; align-items: stretch; gap: 2px; }
 .field label { color: var(--muted); }
 .field input[type=color] { width: 60px; height: 26px; padding: 2px; }
-.inputs { display: flex; gap: 4px; } .inputs input { flex: 1; width: 0; font-variant-numeric: tabular-nums; }
+.inputs { display: flex; gap: 4px; } .inputs input { flex: 1; width: 0; padding: 2px 4px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; }
 .invalid input { border-color: var(--error); } .error { color: var(--error); }
 .check { display: flex; align-items: center; gap: 6px; padding: 2px 10px; } .form .check { padding: 0 0 8px; }
 .danger { color: var(--error); margin-top: 8px; }
@@ -81,10 +87,18 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .modes { position: absolute; top: 8px; left: 8px; display: flex; gap: 4px; }
 .modes button { background: #26292dd9; } .modes button[aria-pressed=true] { background: var(--accent); color: #fff; }
 
-.info { display: flex; flex-wrap: wrap; gap: 8px 20px; padding: 6px 0; align-items: flex-start; }
-.chart { margin: 0 0 6px; width: 310px; position: relative; padding-right: 50px; }
-.chart figcaption { color: var(--muted); } .chart strong { color: var(--text); margin: 0 4px; font-variant-numeric: tabular-nums; }
-.chart svg { display: block; width: 260px; height: 44px; }
+/* 統計は折り返さない。列の幅を固定し、値や窓の大きさが変わっても位置を保つ。狭い時は横にスクロールする。 */
+.tabs.fixed { flex: none; flex-wrap: nowrap; overflow: auto hidden; scrollbar-width: thin; }
+.tabs.fixed button { flex: none; }
+.status-line { margin: 0; height: 24px; line-height: 24px; position: sticky; left: 0; white-space: nowrap; overflow: hidden; }
+.status-line .warning { display: block; overflow: hidden; text-overflow: ellipsis; }
+.info { display: grid; grid-template-columns: 160px 330px 230px; gap: 8px; padding: 0 0 6px; width: max-content; align-items: start; }
+.info dl > div { padding: 1px 8px; gap: 8px; }
+.info dt { flex: none; }
+.info dd { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chart { margin: 0 0 6px; width: 230px; position: relative; padding-right: 50px; }
+.chart figcaption { color: var(--muted); white-space: nowrap; overflow: hidden; margin-right: -50px; } .chart strong { display: inline-block; min-width: 7ch; text-align: right; color: var(--text); margin: 0 4px; font-variant-numeric: tabular-nums; }
+.chart svg { display: block; width: 180px; height: 44px; }
 .chart polyline { fill: none; stroke: #3987e5; stroke-width: 2; stroke-linejoin: round; pointer-events: none; }
 .chart .grid { stroke: var(--line); pointer-events: none; } .chart .cross { stroke: var(--muted); pointer-events: none; }
 .chart .scale { position: absolute; right: 0; bottom: 0; width: 44px; height: 44px; display: flex; flex-direction: column; justify-content: space-between; font-size: 11px; line-height: 1; color: var(--muted); }
