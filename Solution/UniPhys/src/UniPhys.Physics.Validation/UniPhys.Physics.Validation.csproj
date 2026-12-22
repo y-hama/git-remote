@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="../UniPhys.Physics.Common/UniPhys.Physics.Common.csproj" />
+    <ProjectReference Include="../UniPhys.Physics.Micro/UniPhys.Physics.Micro.csproj" />
   </ItemGroup>
 </Project>
