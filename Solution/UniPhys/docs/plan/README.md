@@ -48,7 +48,7 @@
 
 - `M*.md` に書いた完了条件を満たす。
 - フォルダ、プロジェクト、仕様を変えた時は、Project.md の該当箇所をすべて同じコミットで直してある（決定事項と改版履歴への追記だけで済ませない）。
-- マージの直前に作業環境で `dotnet test UniPhys.slnx -c Release` を実行し、すべて通っている（GitHub 上の自動テストは使わない。D-32）。
+- マージの直前に作業環境で `dotnet build UniPhys.slnx -c Release` と `dotnet test UniPhys.slnx -c Release` を実行し、すべて通っている。テストだけでは、テストの無い `UniPhys.Bench` がビルドされない（GitHub 上の自動テストは使わない。D-32）。
 - 各テストが1件30秒以内である。
 - 変わった仕様、board.md、log.md を更新済みである。
 - `feature/UniPhys` にマージして push 済みである。
