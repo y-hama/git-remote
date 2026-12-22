@@ -31,9 +31,13 @@
         @Item("reset", "Reset", () => App.Control(Action.Reset), s?.State != RunStateData.RunStopped)
         <hr />
         <div class="caption">@L["TimeScale"]</div>
-        @foreach (var scale in new[] { 0.1, 0.25, 0.5, 1, 2, 5, 10 })
+        @foreach (var scale in new[] { 0.01, 0.1, 0.5, 1, 2, 10, 100, 1e4 })
         {
             @Choice($"×{scale}", s?.TimeScale == scale, () => App.Control(Action.TimeScale, scale))
+        }
+        @foreach (var (key, scale) in new[] { ("ScaleDay", 86_400.0), ("ScaleMonth", 2_629_800), ("ScaleYear", 31_557_600) })
+        {
+            @Choice(L[key], s?.TimeScale == scale, () => App.Control(Action.TimeScale, scale))
         }
     </text>)
     @Menu("Recording", @<text>
@@ -68,7 +72,7 @@
     </text>)
     <span class="run-state @(running ? "on" : "")" data-testid="run-state">
         <span class="state">@L[recording ? "RecordingNow" : running ? "Running" : s?.State == RunStateData.RunPaused ? "Paused" : "Stopped"]</span>
-        <span class="number">t = @(s is null ? "0" : s.Time.ToString("0.000")) s</span>
+        <span class="number">t = @Numbers.Clock(s?.Time ?? 0, L["Days"], L["Years"])</span>
     </span>
     <div class="run-buttons" role="toolbar" aria-label="@L["Simulation"]">
         @Icon("quick-play", "Play", "M4 2.5v11l9-5.5z", Action.Play, s is not null && !running && !recording)

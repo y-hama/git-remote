@@ -9,6 +9,19 @@
         <label class="check"><input type="checkbox" data-testid="show-axes" checked="@(App.Scene?.ShowAxes)" @onchange="e => App.SetView(new() { ShowAxes = (bool)e.Value! })" />@L["ShowAxes"]</label>
         <dl><div><dt>@L["Scale"]</dt><dd data-testid="scale-name">@L[App.Scene?.Scale switch { Scale.Micro => "ScaleMicro", Scale.Macro => "ScaleMacro", _ => "ScaleNormal" }]</dd></div></dl>
 
+        <h3>@L["Gravity"]</h3>
+        <div class="gravity" title="@L["GravityHint"]">
+            <label for="gravity-preset">@L["GravityPreset"]</label>
+            <select id="gravity-preset" data-testid="gravity-preset" disabled="@Running" value="@Preset" @onchange="e => ChoosePreset((string)e.Value!)">
+                @foreach (var (key, _) in Presets)
+                {
+                    <option value="@key">@L[key]</option>
+                }
+                <option value="GravityCustom" hidden>@L["GravityCustom"]</option>
+            </select>
+            <ValueEditor Id="gravity" Label="@L["GravityVector"]" Unit="gravityUnit" Vector="App.Scene?.Gravity ?? new()" Disabled="Running" OnVector="(v, cancel) => App.Edit(new EditItem { SetGravity = v })" />
+        </div>
+
         <h3>@L["Cameras"]</h3>
         <div role="listbox" aria-label="@L["Cameras"]">
             @Camera("", L["FreeCamera"])
@@ -50,6 +63,12 @@
 </section>
 
 @code {
+    private static readonly (string Key, double Down)[] Presets = [("GravityNone", 0), ("GravityEarth", 9.80665), ("GravityMoon", 1.62), ("GravityMars", 3.71)];
+    private static readonly UnitData gravityUnit = new() { Symbol = "m/s²", SiPerUnit = 1 };
+    private bool Running => App.Status?.State == RunStateData.RunRunning;
+    private string Preset => App.Scene?.Gravity is { } g && (g.X != 0 || g.Y != 0 || Presets.All(p => p.Down != -g.Z)) ? "GravityCustom" : Presets.First(p => p.Down == -(App.Scene?.Gravity?.Z ?? 0)).Key;
+    private Task ChoosePreset(string key) => App.Edit(new EditItem { SetGravity = new() { Z = -Presets.First(p => p.Key == key).Down } });
+
     private RenderFragment Camera(string id, string name) =>
         @<button role="option" class="row @(App.Scene?.ActiveCamera == id ? "selected" : "")" aria-selected="@(App.Scene?.ActiveCamera == id ? "true" : "false")" data-testid="camera"
                  @onclick="() => App.SetView(new() { ActiveCamera = id })">@name</button>;

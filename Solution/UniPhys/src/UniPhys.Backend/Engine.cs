@@ -312,7 +312,7 @@ public sealed class Engine : IDisposable
             Scene = scene, World = world, Halt = session.Halt, TimeStep = session.TimeStep,
             Shown = world is null ? scene : ReferenceEquals(scene, view.Scene) && ReferenceEquals(world, view.World) ? view.Shown : world.Place(scene),
             Revision = session.Revision, Run = session.State, Step = session.Step, Time = session.Time, TimeScale = session.TimeScale,
-            Dirty = !ReferenceEquals(scene.Nodes, saved.Nodes) || scene.Roots != saved.Roots || scene.Method != saved.Method, StepsPerSecond = stepsPerSecond,
+            Dirty = !ReferenceEquals(scene.Nodes, saved.Nodes) || scene.Roots != saved.Roots || scene.Method != saved.Method || scene.Gravity != saved.Gravity, StepsPerSecond = stepsPerSecond,
         };
         changed.Set();
     }

@@ -39,8 +39,8 @@
 
     private double End => App.History.Count > 0 ? Math.Max(App.History[^1].Time, 1e-300) : 1;
     private IEnumerable<double> Values => App.History.SelectMany(p => Series.Select(v => Scaled(v(p.Data))));
-    private double Low => LogFloor is { } f ? Math.Log10(f) : 0;
-    private double High => LogFloor is not null ? Math.Max(Low + 2, Math.Ceiling(Values.DefaultIfEmpty(Low).Max())) : Values.DefaultIfEmpty(0).Max() is > 0 and var max ? max : 1;
+    private double Low => LogFloor is { } f ? Math.Log10(f) : Math.Min(0, Values.DefaultIfEmpty(0).Min());
+    private double High => LogFloor is not null ? Math.Max(Low + 2, Math.Ceiling(Values.DefaultIfEmpty(Low).Max())) : Values.DefaultIfEmpty(0).Max() is var max && max > Low ? max : Low + 1;
     private PhysicsSample? Shown => hover is { } x && App.History.Count > 0 ? App.History.MinBy(p => Math.Abs(X(p.Time) - x)) : null;
 
     private double Scaled(double value) => LogFloor is { } f ? Math.Log10(Math.Max(Math.Abs(value), f)) : value;
@@ -50,6 +50,6 @@
     /// <summary>Razor の text 要素は特別な意味を持つため、SVG の文字は文字列で作る。</summary>
     private static MarkupString Text(double x, double y, string anchor, string text) =>
         new($"<text x=\"{N(x)}\" y=\"{N(y)}\" class=\"tick\" text-anchor=\"{anchor}\">{System.Net.WebUtility.HtmlEncode(text)}</text>");
-    private static string Seconds(double t) => $"{t.ToString("0.####", CultureInfo.InvariantCulture)} s";
+    private string Seconds(double t) => Numbers.Clock(t, L["Days"], L["Years"]);
     private static string N(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
 }

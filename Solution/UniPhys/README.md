@@ -37,6 +37,10 @@ scripts/run.sh scenes/m0-basic.uniphys.json
 | `scenes/m1-rigid.uniphys.json` | 鋼球の衝突と、「一体」グループのダンベルの回転。剛体だけなので、CPU でも実時間で動く |
 | `scenes/m1-unified.uniphys.json` | 同じ形の棒を2本並べ、端に鋼球を当てる。「一体」の棒は全体が回り、一体でない棒は当たった部品だけが飛ぶ |
 | `scenes/m1-rubber.uniphys.json` | 中心を少し外したゴム球の衝突。CPU では1秒に数ステップの、ごく遅いスロー再生になる |
+| `scenes/m2-blocks.uniphys.json` | 積み木に鉄球を当てて崩す（重力、摩擦、反発） |
+| `scenes/m2-pendulum.uniphys.json` | 5つ並んだ振り子。端の球が当たると、反対側の1つが上がる |
+| `scenes/m2-slope.uniphys.json` | 斜面を滑る箱、転がる球・円柱・輪、摩擦で止まる箱 |
+| `scenes/m2-planets.uniphys.json` | 水星から火星までの軌道。1秒で約1か月進む。球の大きさだけ広げてある |
 
 ## ビルドとテスト
 

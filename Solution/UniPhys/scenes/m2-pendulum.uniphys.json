@@ -1,0 +1,785 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Normal",
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": true,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        0.6
+      ],
+      "distance": 3.2,
+      "azimuth": -1.35,
+      "elevation": 0.2,
+      "fov": 0.785
+    }
+  },
+  "nodes": [
+    {
+      "type": "group",
+      "id": "00000019-0000-0000-0000-000000000000",
+      "name": "振り子1",
+      "position": [
+        -0.4016,
+        0,
+        1.2
+      ],
+      "rotation": [
+        0,
+        0.3420201433256687,
+        0,
+        0.9396926207859084
+      ],
+      "unified": true,
+      "children": [
+        {
+          "type": "object",
+          "id": "00000020-0000-0000-0000-000000000000",
+          "name": "おもり1",
+          "position": [
+            0,
+            0,
+            -1
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "kind": "sphere",
+                "radius": 0.1
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.8,
+                  0.55,
+                  0.12
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "model": "rigid",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "density": 7800,
+                "friction": 0,
+                "restitution": 1,
+                "support": "pivot",
+                "pivot": [
+                  0,
+                  0,
+                  1
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "00000021-0000-0000-0000-000000000000",
+          "name": "糸1",
+          "position": [
+            0,
+            0,
+            -0.45
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "kind": "cylinder",
+                "radius": 0.004,
+                "height": 0.898
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.5,
+                  0.5,
+                  0.5
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "model": "rigid",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "density": 100,
+                "friction": 0,
+                "restitution": 1
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "group",
+      "id": "00000022-0000-0000-0000-000000000000",
+      "name": "振り子2",
+      "position": [
+        -0.2008,
+        0,
+        1.2
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "unified": true,
+      "children": [
+        {
+          "type": "object",
+          "id": "00000023-0000-0000-0000-000000000000",
+          "name": "おもり2",
+          "position": [
+            0,
+            0,
+            -1
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "kind": "sphere",
+                "radius": 0.1
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.6,
+                  0.62,
+                  0.65
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "model": "rigid",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "density": 7800,
+                "friction": 0,
+                "restitution": 1,
+                "support": "pivot",
+                "pivot": [
+                  0,
+                  0,
+                  1
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "00000024-0000-0000-0000-000000000000",
+          "name": "糸2",
+          "position": [
+            0,
+            0,
+            -0.45
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "kind": "cylinder",
+                "radius": 0.004,
+                "height": 0.898
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.5,
+                  0.5,
+                  0.5
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "model": "rigid",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "density": 100,
+                "friction": 0,
+                "restitution": 1
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "group",
+      "id": "00000025-0000-0000-0000-000000000000",
+      "name": "振り子3",
+      "position": [
+        0.0,
+        0,
+        1.2
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "unified": true,
+      "children": [
+        {
+          "type": "object",
+          "id": "00000026-0000-0000-0000-000000000000",
+          "name": "おもり3",
+          "position": [
+            0,
+            0,
+            -1
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "kind": "sphere",
+                "radius": 0.1
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.6,
+                  0.62,
+                  0.65
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "model": "rigid",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "density": 7800,
+                "friction": 0,
+                "restitution": 1,
+                "support": "pivot",
+                "pivot": [
+                  0,
+                  0,
+                  1
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "00000027-0000-0000-0000-000000000000",
+          "name": "糸3",
+          "position": [
+            0,
+            0,
+            -0.45
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "kind": "cylinder",
+                "radius": 0.004,
+                "height": 0.898
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.5,
+                  0.5,
+                  0.5
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "model": "rigid",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "density": 100,
+                "friction": 0,
+                "restitution": 1
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "group",
+      "id": "00000028-0000-0000-0000-000000000000",
+      "name": "振り子4",
+      "position": [
+        0.2008,
+        0,
+        1.2
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "unified": true,
+      "children": [
+        {
+          "type": "object",
+          "id": "00000029-0000-0000-0000-000000000000",
+          "name": "おもり4",
+          "position": [
+            0,
+            0,
+            -1
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "kind": "sphere",
+                "radius": 0.1
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.6,
+                  0.62,
+                  0.65
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "model": "rigid",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "density": 7800,
+                "friction": 0,
+                "restitution": 1,
+                "support": "pivot",
+                "pivot": [
+                  0,
+                  0,
+                  1
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "00000030-0000-0000-0000-000000000000",
+          "name": "糸4",
+          "position": [
+            0,
+            0,
+            -0.45
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "kind": "cylinder",
+                "radius": 0.004,
+                "height": 0.898
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.5,
+                  0.5,
+                  0.5
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "model": "rigid",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "density": 100,
+                "friction": 0,
+                "restitution": 1
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "group",
+      "id": "00000031-0000-0000-0000-000000000000",
+      "name": "振り子5",
+      "position": [
+        0.4016,
+        0,
+        1.2
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "unified": true,
+      "children": [
+        {
+          "type": "object",
+          "id": "00000032-0000-0000-0000-000000000000",
+          "name": "おもり5",
+          "position": [
+            0,
+            0,
+            -1
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "kind": "sphere",
+                "radius": 0.1
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.6,
+                  0.62,
+                  0.65
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "model": "rigid",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "density": 7800,
+                "friction": 0,
+                "restitution": 1,
+                "support": "pivot",
+                "pivot": [
+                  0,
+                  0,
+                  1
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "00000033-0000-0000-0000-000000000000",
+          "name": "糸5",
+          "position": [
+            0,
+            0,
+            -0.45
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "kind": "cylinder",
+                "radius": 0.004,
+                "height": 0.898
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.5,
+                  0.5,
+                  0.5
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "model": "rigid",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "density": 100,
+                "friction": 0,
+                "restitution": 1
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000034-0000-0000-0000-000000000000",
+      "name": "照明",
+      "position": [
+        -1.5,
+        -2,
+        3
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "light",
+          "values": {
+            "kind": "point",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "intensity": 1
+          }
+        }
+      ]
+    }
+  ],
+  "gravity": [
+    0,
+    0,
+    -9.80665
+  ],
+  "timeScale": 1
+}

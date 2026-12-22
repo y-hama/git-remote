@@ -321,7 +321,7 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
             status.Physics = new()
             {
                 KineticEnergy = t.KineticEnergy, ElasticEnergy = t.ElasticEnergy, EnergyUnit = Units.Display(Dimension.Energy, s.Scene.Scale).ToProto(),
-                MassError = t.MassError, MomentumError = t.MomentumError, AngularMomentumError = t.AngularMomentumError, EnergyError = t.EnergyError, Cells = t.Cells, Particles = t.Particles,
+                MassError = t.MassError, MomentumError = t.MomentumError, AngularMomentumError = t.AngularMomentumError, EnergyError = t.EnergyError, PotentialEnergy = t.PotentialEnergy, Heat = t.Heat, TotalEnergy = t.TotalEnergy, Cells = t.Cells, Particles = t.Particles,
             };
             foreach (var a in world.Approximations)
             {

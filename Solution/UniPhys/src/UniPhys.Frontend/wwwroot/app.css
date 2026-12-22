@@ -95,15 +95,16 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .info { display: grid; grid-template-columns: 160px 330px 230px; gap: 8px; padding: 0 0 6px; width: max-content; align-items: start; }
 .info dl > div { padding: 1px 8px; gap: 8px; }
 .info dt { flex: none; }
-.info.physics { grid-template-columns: 250px 480px; } .info.physics.wide { grid-template-columns: 780px; }
+.info.physics { grid-template-columns: 270px 480px; } .info.physics.wide { grid-template-columns: 780px; }
 .info .note { margin: 0; padding: 4px 8px; color: var(--muted); font-size: 12px; line-height: 1.4; }
-.series-1 { --series: #338ced; } .series-2 { --series: #e76624; } .series-3 { --series: #00a888; } .series-4 { --series: #d28e05; }
+.series-1 { --series: #338ced; } .series-2 { --series: #e76624; } .series-3 { --series: #00a888; } .series-4 { --series: #d28e05; } .series-5 { --series: #d1589f; }
 .key { display: inline-block; width: 10px; height: 3px; margin-right: 6px; vertical-align: middle; background: var(--series); }
 .physics-chart { margin: 0; width: 480px; height: 126px; } .physics-chart svg { display: block; width: 480px; height: 106px; }
 .physics-chart .line { fill: none; stroke: var(--series); stroke-width: 2; stroke-linejoin: round; pointer-events: none; }
 .physics-chart .grid { stroke: var(--line); pointer-events: none; } .physics-chart .cross { stroke: var(--muted); pointer-events: none; }
 .physics-chart .tick { fill: var(--muted); font-size: 10px; pointer-events: none; }
 .physics-chart figcaption { height: 20px; padding-left: 66px; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.gravity { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 8px; padding: 2px 8px 6px; } .gravity select { min-width: 0; width: 100%; } .gravity .field { grid-column: 1 / -1; padding: 0; }
 .method { display: flex; align-items: center; gap: 8px; padding: 2px 8px 6px; } .method select { width: 300px; }
 .physics table { border-collapse: collapse; margin-left: 8px; } .physics th { text-align: left; color: var(--muted); font-weight: normal; } .physics th, .physics td { padding: 1px 16px 1px 0; white-space: nowrap; }
 .info dd { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
