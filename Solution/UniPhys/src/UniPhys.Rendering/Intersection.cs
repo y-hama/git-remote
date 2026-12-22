@@ -194,17 +194,16 @@ public static class Intersection
         {
             var step = side * TorusDistance(o + d * t, minor);
             if (step < tolerance)
-            {
-                var p = o + d * t;
-                var ring = XMath.Sqrt(p.X * p.X + p.Y * p.Y);
-                var k = 1f - 1f / XMath.Max(ring, 1e-12f);
-                return new() { T = t, Normal = new(p.X * k, p.Y * k, p.Z) };
-            }
+                break;
             t += step;
             if (t > end)
                 return None;
         }
-        return None;
+        // 刻みを使い切るのは、表面のすぐ近くをかすめ続けた時だけ。外れとすると輪郭に穴が開くため、当たりとする。
+        var p = o + d * t;
+        var ring = XMath.Sqrt(p.X * p.X + p.Y * p.Y);
+        var k = 1f - 1f / XMath.Max(ring, 1e-12f);
+        return new() { T = t, Normal = new(p.X * k, p.Y * k, p.Z) };
     }
 
     private static float TorusDistance(Float3 p, float minor)

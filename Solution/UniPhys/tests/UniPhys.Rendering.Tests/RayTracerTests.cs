@@ -294,4 +294,54 @@ public class RayTracerTests(RayTracerFixture fixture) : IClassFixture<RayTracerF
         // 球の中心より上は、手前に補助線が無い。
         Assert.False(Changed((Bounds(plain).Top + 3) * 128 + 64));
     }
+
+    [Theory]
+    [InlineData(0.35)]
+    [InlineData(0.05)]
+    public void Guides_on_a_face_are_fully_visible_and_just_below_it_are_hidden(double elevation)
+    {
+        const int size = 200;
+        var camera = Camera.Of(new FreeCamera(Vector3D.Zero, 2.5, -1, elevation, Math.PI / 4));
+        // 直方体の上の面の高さを変える。Z 軸だけは面を貫くので、その列を除く。
+        int[] Change(double? top)
+        {
+            var scene = top is { } z ? With("box", new(0, 0, z - 0.5)) : Scene.Create(SceneScale.Normal);
+            scene = scene with { View = scene.View with { ShowGrid = true, ShowAxes = true, AmbientLight = true } };
+            var plain = Plain(scene, camera, size, size);
+            var guided = fixture.Tracer.Render(scene, camera, size, size);
+            return [.. Enumerable.Range(0, size * size).Select(i => Math.Abs(i % size - size / 2) <= 3 ? 0 : Enumerable.Range(4 * i, 3).Max(k => Math.Abs(plain.Rgba[k] - guided.Rgba[k])))];
+        }
+        // 上の面の内側に写る画素。
+        var face = Enumerable.Range(0, size * size).Where(i =>
+        {
+            var d = camera.Direction(i % size + 0.5, i / size + 0.5, size, size);
+            var p = camera.Position + d * (camera.Position.Z / -d.Z);
+            return d.Z < 0 && Math.Abs(p.X) < 0.45 && Math.Abs(p.Y) < 0.45;
+        }).ToList();
+        var (empty, onFace, below) = (Change(null), Change(0), Change(0.001));
+        // 線の縁のごく薄い画素は、下地の色によって変化が丸めで消えるため、はっきり見える画素で比べる。
+        Assert.Contains(face, i => empty[i] > 30);
+        Assert.All(face.Where(i => empty[i] > 30), i => Assert.NotEqual(0, onFace[i]));
+        Assert.All(face.Where(i => empty[i] == 0), i => Assert.Equal(0, onFace[i]));
+        Assert.All(face, i => Assert.Equal(0, below[i]));
+    }
+
+    [Fact]
+    public void Nearer_axis_covers_the_farther_one_when_they_overlap()
+    {
+        // 視点が YZ 平面の上の斜め下にあるため、手前へ伸びる −Y（薄い緑）と、奥の +Z（青）が同じ列に写る。
+        var scene = Scene.Create(SceneScale.Normal);
+        var camera = Camera.Of(new FreeCamera(Vector3D.Zero, 4, -Math.PI / 2, -0.5, Math.PI / 4));
+        var image = fixture.Tracer.Render(scene with { View = scene.View with { ShowGrid = false, ShowAxes = true } }, camera, 129, 129);
+        var pixel = 4 * (40 * 129 + 64);
+        Assert.InRange(image.Rgba[pixel + 2], 100, 230);
+    }
+
+    [Fact]
+    public void Torus_has_no_pinholes_at_its_outline()
+    {
+        var scene = With("torus");
+        var image = Plain(scene, Camera.Of(new FreeCamera(Vector3D.Zero, 2.5, -1, 0.35, Math.PI / 4)), 360, 300);
+        Assert.DoesNotContain(Enumerable.Range(361, 360 * 298), i => !IsObject(image, i) && IsObject(image, i - 360) && IsObject(image, i + 360));
+    }
 }
