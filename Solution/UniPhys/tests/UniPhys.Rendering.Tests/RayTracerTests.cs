@@ -56,11 +56,17 @@ public class RayTracerTests(RayTracerFixture fixture) : IClassFixture<RayTracerF
         return SceneEditor.Apply(Scene.Create(scale), new SceneEdit.Batch([.. edits])).Scene;
     }
 
-    private static (int Left, int Top, int Right, int Bottom) Bounds(IdBuffer ids)
+    /// <summary>補助線を消した画像。背景は黒で、物体は必ず黒より明るい。</summary>
+    private Image Plain(Scene scene, Camera camera, int width, int height) =>
+        fixture.Tracer.Render(scene with { View = scene.View with { ShowGrid = false, ShowAxes = false } }, camera, width, height);
+
+    private static bool IsObject(Image image, int i) => image.Rgba[4 * i] + image.Rgba[4 * i + 1] + image.Rgba[4 * i + 2] > 0;
+
+    private static (int Left, int Top, int Right, int Bottom) Bounds(Image image)
     {
-        var hits = Enumerable.Range(0, ids.Indices.Length).Where(i => ids.Indices[i] >= 0).ToList();
+        var hits = Enumerable.Range(0, image.Width * image.Height).Where(i => IsObject(image, i)).ToList();
         Assert.NotEmpty(hits);
-        return (hits.Min(i => i % ids.Width), hits.Min(i => i / ids.Width), hits.Max(i => i % ids.Width), hits.Max(i => i / ids.Width));
+        return (hits.Min(i => i % image.Width), hits.Min(i => i / image.Width), hits.Max(i => i % image.Width), hits.Max(i => i / image.Width));
     }
 
     [Theory]
@@ -72,7 +78,7 @@ public class RayTracerTests(RayTracerFixture fixture) : IClassFixture<RayTracerF
         foreach (var scale in Enum.GetValues<SceneScale>())
         {
             var scene = With("sphere", scale: scale);
-            var b = Bounds(fixture.Tracer.RenderScene(scene, Camera.Of(scene), width, height).Ids);
+            var b = Bounds(Plain(scene, Camera.Of(scene), width, height));
             int w = b.Right - b.Left + 1, h = b.Bottom - b.Top + 1;
             Assert.InRange(w - h, -1, 1);
             // 半径 0.5、距離 8、短辺の画角 45° から求めた直径 [画素]。
@@ -88,7 +94,7 @@ public class RayTracerTests(RayTracerFixture fixture) : IClassFixture<RayTracerF
         // 右手系・Z が上。−Y 側から見ると、+X が右、+Z が上に見える。
         var view = new FreeCamera(Vector3D.Zero, 8, -Math.PI / 2, 0, Math.PI / 4);
         var scene = With("sphere", new(1, 0, 1));
-        var b = Bounds(fixture.Tracer.RenderScene(scene, Camera.Of(view), 128, 128).Ids);
+        var b = Bounds(Plain(scene, Camera.Of(view), 128, 128));
         Assert.True(b.Left > 64 && b.Bottom < 64);
     }
 
@@ -102,11 +108,12 @@ public class RayTracerTests(RayTracerFixture fixture) : IClassFixture<RayTracerF
             e.Add(new SceneEdit.SetPose(front, new(new(0, -3, 0), QuaternionD.Identity)));
             e.Add(new SceneEdit.SetScale(front, Vector3D.One * 0.3));
         });
-        var ids = fixture.Tracer.RenderScene(scene, Camera.Of(new FreeCamera(Vector3D.Zero, 8, -Math.PI / 2, 0, Math.PI / 4)), 128, 128).Ids;
-        Assert.Equal(front, ids.At(64, 64));
-        Assert.Equal(Target, ids.At(64 + 9, 64));
-        Assert.Null(ids.At(0, 0));
-        Assert.Null(ids.At(-1, 5));
+        var camera = Camera.Of(new FreeCamera(Vector3D.Zero, 8, -Math.PI / 2, 0, Math.PI / 4));
+        Guid? At(int x, int y) => fixture.Tracer.Pick(scene, camera, 128, 128, x, y);
+        Assert.Equal(front, At(64, 64));
+        Assert.Equal(Target, At(64 + 9, 64));
+        Assert.Null(At(0, 0));
+        Assert.Null(At(-1, 5));
     }
 
     [Fact]
@@ -114,7 +121,8 @@ public class RayTracerTests(RayTracerFixture fixture) : IClassFixture<RayTracerF
     {
         var scene = With("sphere", more: e => e.Add(new SceneEdit.AddTrait(Target, TraitKeys.Camera)));
         scene = scene with { View = scene.View with { ActiveCamera = Target } };
-        Assert.All(fixture.Tracer.RenderScene(scene, Camera.Of(scene), 32, 32).Ids.Indices, i => Assert.Equal(-1, i));
+        var image = Plain(scene, Camera.Of(scene), 32, 32);
+        Assert.DoesNotContain(Enumerable.Range(0, 32 * 32), i => IsObject(image, i));
     }
 
     [Fact]
@@ -128,7 +136,7 @@ public class RayTracerTests(RayTracerFixture fixture) : IClassFixture<RayTracerF
             e.Add(new SceneEdit.SetProperty(camera, TraitKeys.Camera, "target", new PropertyValue.Reference(Target)));
         });
         scene = scene with { View = scene.View with { ActiveCamera = camera } };
-        Assert.Equal(Target, fixture.Tracer.RenderScene(scene, Camera.Of(scene), 65, 65).Ids.At(32, 32));
+        Assert.Equal(Target, fixture.Tracer.Pick(scene, Camera.Of(scene), 65, 65, 32, 32));
     }
 
     [Fact]
@@ -137,10 +145,10 @@ public class RayTracerTests(RayTracerFixture fixture) : IClassFixture<RayTracerF
         var box = With("box");
         var mesh = With("mesh", more: e => e.Add(new SceneEdit.SetProperty(Target, TraitKeys.Shape, "file", new PropertyValue.Text("cube.obj"))));
         var camera = Camera.Of(box);
-        var a = fixture.Tracer.RenderScene(box, camera, 160, 120);
-        var b = fixture.Tracer.RenderScene(mesh, camera, 160, 120);
+        var a = Plain(box, camera, 160, 120);
+        var b = Plain(mesh, camera, 160, 120);
         // 稜線上の画素だけは丸めで違ってよい。
-        var different = Enumerable.Range(0, 160 * 120).Count(i => !a.Image.Rgba.AsSpan(4 * i, 4).SequenceEqual(b.Image.Rgba.AsSpan(4 * i, 4)));
+        var different = Enumerable.Range(0, 160 * 120).Count(i => !a.Rgba.AsSpan(4 * i, 4).SequenceEqual(b.Rgba.AsSpan(4 * i, 4)));
         Assert.InRange(different, 0, 20);
     }
 
@@ -149,10 +157,8 @@ public class RayTracerTests(RayTracerFixture fixture) : IClassFixture<RayTracerF
     {
         var scene = With("torus");
         var camera = Camera.Of(scene);
-        var first = fixture.Tracer.RenderScene(scene, camera, 96, 96).Image.Rgba;
-        var guides = fixture.Tracer.RenderGuides(scene, camera, 96, 96).Rgba;
-        Assert.Equal(first, fixture.Tracer.RenderScene(scene, camera, 96, 96).Image.Rgba);
-        Assert.Equal(guides, fixture.Tracer.RenderGuides(scene, camera, 96, 96).Rgba);
+        var first = fixture.Tracer.Render(scene, camera, 96, 96).Rgba;
+        Assert.Equal(first, fixture.Tracer.Render(scene, camera, 96, 96, reuse: new byte[96 * 96 * 4]).Rgba);
     }
 
     [Fact]
@@ -160,14 +166,11 @@ public class RayTracerTests(RayTracerFixture fixture) : IClassFixture<RayTracerF
     {
         var scene = With("sphere", new(0, 0, 0.5));
         var camera = Camera.Of(new FreeCamera(Vector3D.Zero, 8, -Math.PI / 2, 0.3, Math.PI / 4));
-        var ids = fixture.Tracer.RenderScene(scene, camera, 128, 128).Ids;
-        var guides = fixture.Tracer.RenderGuides(scene, camera, 128, 128).Rgba;
-        Assert.Contains(Enumerable.Range(0, 128 * 128), i => guides[4 * i + 3] > 100);
+        var plain = Plain(scene, camera, 128, 128);
+        var guided = fixture.Tracer.Render(scene, camera, 128, 128);
+        bool Changed(int i) => !plain.Rgba.AsSpan(4 * i, 4).SequenceEqual(guided.Rgba.AsSpan(4 * i, 4));
+        Assert.Contains(Enumerable.Range(0, 128 * 128), i => !IsObject(plain, i) && Changed(i));
         // 球の中心より上は、手前に補助線が無い。
-        var center = Bounds(ids);
-        Assert.Equal(0, guides[4 * ((center.Top + 3) * 128 + 64) + 3]);
-
-        var off = scene with { View = scene.View with { ShowGrid = false, ShowAxes = false } };
-        Assert.DoesNotContain(fixture.Tracer.RenderGuides(off, camera, 128, 128).Rgba.Where((_, i) => i % 4 == 3), a => a != 0);
+        Assert.False(Changed((Bounds(plain).Top + 3) * 128 + 64));
     }
 }

@@ -178,16 +178,13 @@ message GizmoInput {
   double y = 4;
 }
 
-message Layer { int64 version = 1; bytes data = 2; }
-message Frame {   // 前に送った時から変わっていないレイヤーは省く
+message Frame {
   int64 number = 1;
   int32 width = 2;
   int32 height = 3;
   int64 revision = 4;
   double time = 5;
-  Layer image = 6;    // JPEG
-  Layer guides = 7;   // PNG
-  Layer gizmo = 8;    // PNG。データが空なら何も重ねない
+  bytes image = 6;   // JPEG。補助線とハンドルを重ねたもの
 }
 
 enum RunStateData { RUN_STOPPED = 0; RUN_RUNNING = 1; RUN_PAUSED = 2; }
@@ -202,8 +199,8 @@ message StatusData {
   bool dirty = 7;
   string selection = 8;
   GizmoKind gizmo = 9;
-  int32 selected_fps = 10;
-  int32 current_fps = 11;
+  int32 fps = 10;   // ユーザが選んだ値。自動では変えない
+  reserved 11;
   double actual_fps = 12;
   double occupancy = 13;
   double occupancy_limit = 14;
@@ -214,6 +211,9 @@ message StatusData {
   int32 object_count = 19;
   repeated StateItem selection_state = 20;
   int64 memory_bytes = 21;
+  double compute_time = 22;   // 1枚あたり [s]。続く2つも同じ
+  double transfer_time = 23;
+  double encode_time = 24;
 }
 
 message DeviceList { repeated DeviceData devices = 1; repeated string roles = 2; }  // roles は物理・描画・解析の順のデバイス ID

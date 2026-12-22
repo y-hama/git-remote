@@ -2,6 +2,10 @@ using Microsoft.AspNetCore.Server.Kestrel.Core;
 using UniPhys.Backend;
 using UniPhys.Compute;
 
+// Windows の待ち時間は既定で約16ミリ秒単位のため、60fps の時刻に合わせられるよう1ミリ秒単位にする。
+if (OperatingSystem.IsWindows())
+    TimeBeginPeriod(1);
+
 var builder = WebApplication.CreateBuilder(args);
 // 1台の PC で1人が使う前提なので、外からはつながせない。
 var port = builder.Configuration.GetValue("port", 5210);
@@ -47,4 +51,8 @@ if (builder.Configuration["scene"] is { Length: > 0 } scene)
 }
 app.Run();
 
-public partial class Program;
+public partial class Program
+{
+    [System.Runtime.InteropServices.DllImport("winmm.dll", EntryPoint = "timeBeginPeriod")]
+    private static extern uint TimeBeginPeriod(uint milliseconds);
+}

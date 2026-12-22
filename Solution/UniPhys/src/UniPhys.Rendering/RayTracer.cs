@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 using ILGPU;
 using ILGPU.Algorithms;
 using ILGPU.Runtime;
@@ -5,74 +7,97 @@ using UniPhys.Core;
 
 namespace UniPhys.Rendering;
 
-/// <summary>RGBA 各8ビットの画像。補助線とハンドルの色は、不透明度を掛ける前の値。</summary>
+/// <summary>RGBA 各8ビットの不透明な画像。</summary>
 public sealed record Image(int Width, int Height, byte[] Rgba);
-
-/// <summary>画素ごとの、最初に当たった物体。</summary>
-public sealed record IdBuffer(int Width, int Height, int[] Indices, Guid[] Objects)
-{
-    public Guid? At(int x, int y)
-    {
-        if (x < 0 || y < 0 || x >= Width || y >= Height)
-            return null;
-        var i = Indices[y * Width + x];
-        return i < 0 ? null : Objects[i];
-    }
-}
 
 /// <summary>平坦な空間の簡易レイトレーサ。すべてのレイヤーを同じ光線から求める。</summary>
 /// <param name="meshes">メッシュファイルのパスから BVH を得る。読めなければ null。</param>
 public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> meshes) : IDisposable
 {
-    private readonly Action<Index1D, CameraData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<uint>, ArrayView<int>, ArrayView<float>> trace =
-        accelerator.LoadAutoGroupedStreamKernel<Index1D, CameraData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<uint>, ArrayView<int>, ArrayView<float>>(TraceKernel);
+    private readonly Action<Index1D, CameraData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<uint>, ArrayView<float>> trace =
+        accelerator.LoadAutoGroupedStreamKernel<Index1D, CameraData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<uint>, ArrayView<float>>(TraceKernel);
     private readonly Action<Index1D, CameraData, GuideData, ArrayView<float>, ArrayView<uint>> guide =
         accelerator.LoadAutoGroupedStreamKernel<Index1D, CameraData, GuideData, ArrayView<float>, ArrayView<uint>>(GuideKernel);
-    private readonly Action<Index1D, CameraData, GizmoData, ArrayView<uint>> gizmoKernel =
+    private readonly Action<Index1D, CameraData, GizmoData, ArrayView<uint>> handle =
         accelerator.LoadAutoGroupedStreamKernel<Index1D, CameraData, GizmoData, ArrayView<uint>>(GizmoKernel);
+    private readonly Action<Index1D, CameraData, int, ArrayView<ShapeData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<int>> pick =
+        accelerator.LoadAutoGroupedStreamKernel<Index1D, CameraData, int, ArrayView<ShapeData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<int>>(PickKernel);
 
+    private readonly Input<ShapeData> shapeInput = new(accelerator);
+    private readonly Input<LightData> lightInput = new(accelerator);
+    private readonly Input<BvhNode> nodeInput = new(accelerator);
+    private readonly Input<TriangleData> triangleInput = new(accelerator);
+    private readonly MemoryBuffer1D<int, Stride1D.Dense> picked = accelerator.Allocate1D<int>(1);
     private MemoryBuffer1D<uint, Stride1D.Dense>? color;
-    private MemoryBuffer1D<int, Stride1D.Dense>? ids;
     private MemoryBuffer1D<float, Stride1D.Dense>? depth;
+    private PageLockedArray1D<uint>? staging;
 
-    /// <summary>物体を描く。続けて呼ぶ RenderGuides は、ここで求めた奥行きで隠れる部分を判定する。</summary>
-    public (Image Image, IdBuffer Ids) RenderScene(Scene scene, Camera camera, int width, int height)
+    /// <summary>直前の Render で、計算と、画像をデバイスから読み出すのにかかった時間。</summary>
+    public (TimeSpan Compute, TimeSpan Transfer) LastTimes { get; private set; }
+
+    /// <summary>物体を描き、シーンの表示設定に従う補助線と、ハンドルを重ねる。</summary>
+    /// <param name="reuse">使い終えた画像の領域。大きさが同じなら書き込み先に使う。</param>
+    public Image Render(Scene scene, Camera camera, int width, int height, Gizmo? gizmo = null, byte[]? reuse = null)
     {
-        Resize(width * height);
-        var (shapes, objects, lights, nodes, triangles) = Prepare(scene, camera);
-        // 空のバッファは作れないため、要素が無い時も1つ確保し、有効な長さだけを渡す。
-        using var shapeBuffer = Upload(shapes);
-        using var lightBuffer = Upload(lights);
-        using var nodeBuffer = Upload(nodes);
-        using var triangleBuffer = Upload(triangles);
-        trace(width * height, new(camera, width, height), View(shapeBuffer, shapes), View(lightBuffer, lights),
-            View(nodeBuffer, nodes), View(triangleBuffer, triangles), color!.View, ids!.View, depth!.View);
+        var start = Stopwatch.GetTimestamp();
+        var pixels = width * height;
+        Resize(pixels);
+        var (shapes, _, lights, nodes, triangles) = Prepare(scene, camera);
+        var view = new CameraData(camera, width, height);
+        trace(pixels, view, shapeInput.Upload(shapes), lightInput.Upload(lights), nodeInput.Upload(nodes), triangleInput.Upload(triangles), color!.View, depth!.View);
+        // 重ね合わせまでデバイスで行い、読み出しと圧縮を1枚で済ませる。
+        if (scene.View.ShowGrid || scene.View.ShowAxes)
+            guide(pixels, view, GuideData.Create(scene.View, camera), depth.View, color.View);
+        if (gizmo is not null)
+            handle(pixels, view, GizmoData.Create(gizmo, camera, width, height), color.View);
         accelerator.Synchronize();
-        return (ReadImage(width, height), new(width, height, ids.GetAsArray1D(), [.. objects]));
+        var computed = Stopwatch.GetTimestamp();
+
+        color.View.CopyToPageLockedAsync(staging!);
+        accelerator.Synchronize();
+        var bytes = reuse?.Length == pixels * 4 ? reuse : GC.AllocateUninitializedArray<byte>(pixels * 4);
+        MemoryMarshal.AsBytes(staging!.Span).CopyTo(bytes);
+        LastTimes = (Stopwatch.GetElapsedTime(start, computed), Stopwatch.GetElapsedTime(computed));
+        return new(width, height, bytes);
     }
 
-    public Image RenderGuides(Scene scene, Camera camera, int width, int height)
+    /// <summary>画素を通る光線が最初に当たる物体。画像と同じ光線を1本だけ追う。</summary>
+    public Guid? Pick(Scene scene, Camera camera, int width, int height, int x, int y)
     {
-        if (depth?.Length != width * height)
-            throw new InvalidOperationException("先に RenderScene を同じ大きさで呼ぶ");
-        guide(width * height, new(camera, width, height), GuideData.Create(scene.View, camera), depth.View, color!.View);
+        if (x < 0 || y < 0 || x >= width || y >= height)
+            return null;
+        var (shapes, objects, _, nodes, triangles) = Prepare(scene, camera);
+        pick(1, new(camera, width, height), y * width + x, shapeInput.Upload(shapes), nodeInput.Upload(nodes), triangleInput.Upload(triangles), picked.View);
         accelerator.Synchronize();
-        return ReadImage(width, height);
-    }
-
-    public Image RenderGizmo(Gizmo gizmo, Camera camera, int width, int height)
-    {
-        Resize(width * height);
-        gizmoKernel(width * height, new(camera, width, height), GizmoData.Create(gizmo, camera, width, height), color!.View);
-        accelerator.Synchronize();
-        return ReadImage(width, height);
+        var i = picked.GetAsArray1D()[0];
+        return i < 0 ? null : objects[i];
     }
 
     public void Dispose()
     {
+        shapeInput.Dispose();
+        lightInput.Dispose();
+        nodeInput.Dispose();
+        triangleInput.Dispose();
+        picked.Dispose();
+        ReleaseTargets();
+    }
+
+    private void ReleaseTargets()
+    {
         color?.Dispose();
-        ids?.Dispose();
         depth?.Dispose();
+        staging?.Dispose();
+    }
+
+    private void Resize(int pixels)
+    {
+        if (color?.Length == pixels)
+            return;
+        ReleaseTargets();
+        color = accelerator.Allocate1D<uint>(pixels);
+        depth = accelerator.Allocate1D<float>(pixels);
+        staging = accelerator.AllocatePageLocked1D<uint>(pixels);
     }
 
     private (List<ShapeData>, List<Guid>, List<LightData>, List<BvhNode>, List<TriangleData>) Prepare(Scene scene, Camera camera)
@@ -150,33 +175,8 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
         return (shapes, objects, lights, nodes, triangles);
     }
 
-    private MemoryBuffer1D<T, Stride1D.Dense> Upload<T>(List<T> items) where T : unmanaged =>
-        accelerator.Allocate1D(items.Count > 0 ? items.ToArray() : new T[1]);
-
-    private static ArrayView<T> View<T>(MemoryBuffer1D<T, Stride1D.Dense> buffer, List<T> items) where T : unmanaged =>
-        buffer.View.AsContiguous().SubView(0, items.Count);
-
-    private void Resize(int pixels)
+    private static (Hit Hit, int Id) Nearest(Float3 d, ArrayView<ShapeData> shapes, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles)
     {
-        if (color?.Length == pixels)
-            return;
-        Dispose();
-        color = accelerator.Allocate1D<uint>(pixels);
-        ids = accelerator.Allocate1D<int>(pixels);
-        depth = accelerator.Allocate1D<float>(pixels);
-    }
-
-    private Image ReadImage(int width, int height)
-    {
-        var bytes = new byte[width * height * 4];
-        System.Runtime.InteropServices.MemoryMarshal.AsBytes<uint>(color!.GetAsArray1D()).CopyTo(bytes);
-        return new(width, height, bytes);
-    }
-
-    private static void TraceKernel(Index1D index, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights,
-        ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<uint> color, ArrayView<int> ids, ArrayView<float> depth)
-    {
-        var d = camera.Direction(index.X % camera.Width + 0.5f, index.X / camera.Width + 0.5f);
         var best = new Hit { T = Intersection.Miss };
         var id = -1;
         for (var i = 0; i < shapes.IntLength; i++)
@@ -185,11 +185,23 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
             if (hit.T < best.T)
                 (best, id) = (hit, i);
         }
-        ids[index] = id;
+        return (best, id);
+    }
+
+    private static Float3 Ray(CameraData camera, int pixel) => camera.Direction(pixel % camera.Width + 0.5f, pixel / camera.Width + 0.5f);
+
+    private static void PickKernel(Index1D index, CameraData camera, int pixel, ArrayView<ShapeData> shapes, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<int> result) =>
+        result[index] = Nearest(Ray(camera, pixel), shapes, nodes, triangles).Id;
+
+    private static void TraceKernel(Index1D index, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights,
+        ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<uint> color, ArrayView<float> depth)
+    {
+        var d = Ray(camera, index);
+        var (best, id) = Nearest(d, shapes, nodes, triangles);
         depth[index] = best.T;
         if (id < 0)
         {
-            color[index] = Pack(new(0f, 0f, 0f), 1f);
+            color[index] = Pack(new(0f, 0f, 0f));
             return;
         }
         var n = best.Normal.Normalized();
@@ -204,7 +216,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
             light += l.Color * XMath.Max(0f, Float3.Dot(n, to.Normalized()));
         }
         var c = shapes[id].Color;
-        color[index] = Pack(new(Srgb(c.X * light.X), Srgb(c.Y * light.Y), Srgb(c.Z * light.Z)), 1f);
+        color[index] = Pack(new(Srgb(c.X * light.X), Srgb(c.Y * light.Y), Srgb(c.Z * light.Z)));
     }
 
     private static void GuideKernel(Index1D index, CameraData camera, GuideData guide, ArrayView<float> depth, ArrayView<uint> color)
@@ -255,17 +267,21 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
                     (result, alpha) = (AxisColor(i), strength);
             }
         }
-        color[index] = Pack(result, alpha);
+        color[index] = Blend(color[index], result, alpha);
     }
 
     private static void GizmoKernel(Index1D index, CameraData camera, GizmoData gizmo, ArrayView<uint> color)
     {
-        color[index] = 0;
         if (gizmo.Size <= 0f)
             return;
-        var (axis, alpha) = gizmo.Evaluate(camera.Direction(index.X % camera.Width + 0.5f, index.X / camera.Width + 0.5f), 1.5f);
+        var d = Ray(camera, index);
+        // ハンドルを囲む球から外れる画素は、すぐに終える。
+        var reach = gizmo.Size * 1.1f + 8f * gizmo.PixelSize * gizmo.Center.Length();
+        if ((d * Float3.Dot(gizmo.Center, d) - gizmo.Center).LengthSquared() > reach * reach)
+            return;
+        var (axis, alpha) = gizmo.Evaluate(d, 1.5f);
         if (axis >= 0)
-            color[index] = Pack(AxisColor(axis), alpha);
+            color[index] = Blend(color[index], AxisColor(axis), alpha);
     }
 
     /// <summary>間隔ごとの線の濃さ。線が画素より細かくなる遠方では消していく。</summary>
@@ -284,8 +300,33 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
         return v <= 0.0031308f ? 12.92f * v : 1.055f * XMath.Pow(v, 1f / 2.4f) - 0.055f;
     }
 
-    private static uint Pack(Float3 c, float a) =>
-        (uint)(c.X * 255f + 0.5f) | (uint)(c.Y * 255f + 0.5f) << 8 | (uint)(c.Z * 255f + 0.5f) << 16 | (uint)(a * 255f + 0.5f) << 24;
+    private static uint Pack(Float3 c) =>
+        (uint)(c.X * 255f + 0.5f) | (uint)(c.Y * 255f + 0.5f) << 8 | (uint)(c.Z * 255f + 0.5f) << 16 | 0xff000000u;
+
+    private static uint Blend(uint below, Float3 c, float a) =>
+        Pack(new Float3((below & 255) / 255f, (below >> 8 & 255) / 255f, (below >> 16 & 255) / 255f) * (1f - a) + c * a);
+}
+
+/// <summary>カーネルへの入力。毎回確保し直さず、足りなくなった時だけ広げる。</summary>
+internal sealed class Input<T>(Accelerator accelerator) : IDisposable where T : unmanaged
+{
+    private MemoryBuffer1D<T, Stride1D.Dense>? buffer;
+
+    public ArrayView<T> Upload(List<T> items)
+    {
+        // 空のバッファは作れないため、要素が無い時も確保し、有効な長さだけを渡す。
+        if (buffer is null || buffer.Length < items.Count)
+        {
+            buffer?.Dispose();
+            buffer = accelerator.Allocate1D<T>(Math.Max(16, items.Count * 2));
+        }
+        var view = buffer.View.SubView(0, items.Count);
+        if (items.Count > 0)
+            view.CopyFromCPU(items.ToArray());
+        return view.AsContiguous();
+    }
+
+    public void Dispose() => buffer?.Dispose();
 }
 
 public struct LightData

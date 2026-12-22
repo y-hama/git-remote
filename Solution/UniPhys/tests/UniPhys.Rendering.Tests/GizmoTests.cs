@@ -30,10 +30,12 @@ public class GizmoTests(RayTracerFixture fixture) : IClassFixture<RayTracerFixtu
         var scene = Sample();
         var camera = Camera.Of(scene);
         var gizmo = Gizmo.For(scene, Ball, mode)!;
-        var image = fixture.Tracer.RenderGizmo(gizmo, camera, W, H).Rgba;
+        var empty = Scene.Create(SceneScale.Normal);
+        empty = empty with { View = empty.View with { ShowGrid = false, ShowAxes = false } };
+        var image = fixture.Tracer.Render(empty, camera, W, H, gizmo).Rgba;
         var axes = new HashSet<int>();
         for (var i = 0; i < W * H; i++)
-            if (image[4 * i + 3] > 128)
+            if (Math.Max(image[4 * i], Math.Max(image[4 * i + 1], image[4 * i + 2])) > 128)
             {
                 var axis = gizmo.HitTest(camera, i % W + 0.5, i / W + 0.5, W, H);
                 Assert.NotNull(axis);

@@ -88,7 +88,6 @@ public sealed class AppState : BackgroundService
 
     private async Task Receive(StatusData status)
     {
-        var previous = Status;
         var reconnected = !Connected;
         Status = status;
         if (reconnected || Scene is null || Scene.Revision != status.Revision)
@@ -97,8 +96,6 @@ public sealed class AppState : BackgroundService
         if (reconnected)
             Selected = status.Selection.Length > 0 ? [status.Selection] : [];
         Selected = Selected.RemoveAll(id => Node(id) is null);
-        if (previous is not null && status.CurrentFps < previous.CurrentFps && status.SelectedFps == previous.SelectedFps)
-            Notify(string.Format(L["FpsLowered"], status.CurrentFps), false);
         var now = DateTime.UtcNow;
         Samples = Samples.Enqueue(new(now, status.ActualFps, status.Occupancy));
         while (now - Samples.Peek().At > TimeSpan.FromSeconds(60))

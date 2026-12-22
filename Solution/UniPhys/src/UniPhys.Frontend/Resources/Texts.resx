@@ -30,7 +30,7 @@
   <data name="RecordStart" xml:space="preserve"><value>録画を開始</value></data>
   <data name="View" xml:space="preserve"><value>表示</value></data>
   <data name="FrameRate" xml:space="preserve"><value>描画フレームレート</value></data>
-  <data name="OccupancyLimit" xml:space="preserve"><value>描画の占有率の上限</value></data>
+  <data name="OccupancyLimit" xml:space="preserve"><value>描画の占有率の警告基準</value></data>
   <data name="Quality" xml:space="preserve"><value>描画品質</value></data>
   <data name="FieldLayers" xml:space="preserve"><value>可視化レイヤー（場・温度）</value></data>
   <data name="Language" xml:space="preserve"><value>言語 / Language</value></data>
@@ -91,7 +91,7 @@
   <data name="StepRate" xml:space="preserve"><value>計算速度</value></data>
   <data name="StepUnit" xml:space="preserve"><value>ステップ/秒</value></data>
   <data name="FpsSelected" xml:space="preserve"><value>描画 fps（設定）</value></data>
-  <data name="FpsCurrent" xml:space="preserve"><value>描画 fps（上限）</value></data>
+  <data name="FrameTimes" xml:space="preserve"><value>1枚の処理（計算 / 転送 / 圧縮）</value></data>
   <data name="FpsActual" xml:space="preserve"><value>描画 fps（実際）</value></data>
   <data name="Occupancy" xml:space="preserve"><value>描画の占有率</value></data>
   <data name="PhysicsDevice" xml:space="preserve"><value>物理のデバイス</value></data>
@@ -100,8 +100,7 @@
   <data name="ObjectCount" xml:space="preserve"><value>オブジェクト数</value></data>
   <data name="SecondsAgo" xml:space="preserve"><value>{0} 秒前</value></data>
   <data name="Now" xml:space="preserve"><value>現在</value></data>
-  <data name="FpsLowered" xml:space="preserve"><value>負荷が上限を超えたため、描画 fps を {0} に下げました</value></data>
-  <data name="Overloaded" xml:space="preserve"><value>5 fps でも描画の占有率が上限を超えています</value></data>
+  <data name="Overloaded" xml:space="preserve"><value>描画の負荷が高く、選んだ fps に間に合わないか、物理の計算を遅らせるおそれがあります。fps は自動では変わりません</value></data>
   <data name="Stopped" xml:space="preserve"><value>停止（時刻0）</value></data>
   <data name="Running" xml:space="preserve"><value>実行中</value></data>
   <data name="Paused" xml:space="preserve"><value>一時停止中</value></data>
