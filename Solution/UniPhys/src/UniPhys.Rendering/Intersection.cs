@@ -3,11 +3,11 @@ using ILGPU.Algorithms;
 
 namespace UniPhys.Rendering;
 
-public enum ShapeKind { Sphere, Box, Cylinder, Cone, Torus, Mesh }
+public enum ShapeKind { Sphere, Box, Cylinder, Cone, Torus, Mesh, Balls }
 
 /// <summary>
 /// 描画する1つの物体。行 R0〜R2 と T は、カメラ中心の座標から「単位形状」の座標への変換。
-/// 単位形状: 半径1の球、±1 の立方体、半径1で z=±1 の円柱、z=−1 が半径1で z=+1 が頂点の円錐、大半径1のトーラス、半径1に収まるメッシュ。
+/// 単位形状: 半径1の球、±1 の立方体、半径1で z=±1 の円柱、z=−1 が半径1で z=+1 が頂点の円錐、大半径1のトーラス、半径1に収まるメッシュか球の集まり。
 /// </summary>
 public struct ShapeData
 {
@@ -17,6 +17,8 @@ public struct ShapeData
     /// <summary>トーラスの小半径（大半径を1とする）。</summary>
     public float Minor;
     public int FirstNode, NodeCount;
+    /// <summary>1 なら、範囲を示すだけの物で、影を落とさない。</summary>
+    public int IsGuide;
     /// <summary>物体を囲む球の中心（カメラが原点、注視距離が1）と、半径の2乗。</summary>
     public Float3 Center;
     public float ReachSquared;
@@ -58,6 +60,9 @@ public struct TriangleData
     public Float3 A, E1, E2;
     /// <summary>角ごとの法線。滑らかな面に使う。平らな面では 0。</summary>
     public Float3 NormalA, NormalB, NormalC;
+
+    /// <summary>球の集まりでは、A に中心、E1.X に半径を入れて使う。</summary>
+    public static TriangleData Ball(Float3 center, float radius) => new() { A = center, E1 = new(radius, 0f, 0f) };
 }
 
 public struct Hit
@@ -89,7 +94,7 @@ public static class Intersection
         else if (shape.Kind == ShapeKind.Cylinder) hit = Cylinder(o, d, min);
         else if (shape.Kind == ShapeKind.Cone) hit = Cone(o, d, min);
         else if (shape.Kind == ShapeKind.Torus) hit = Torus(o, d, min, shape.Minor);
-        else hit = Mesh(o, d, min, nodes, triangles, shape.FirstNode, shape.NodeCount);
+        else hit = Mesh(o, d, min, nodes, triangles, shape.FirstNode, shape.NodeCount, shape.Kind == ShapeKind.Balls);
         if (hit.T == Miss)
             return hit;
         hit.T = (hit.T + shift) / scale;
@@ -240,7 +245,7 @@ public static class Intersection
         return XMath.Sqrt(q * q + p.Z * p.Z) - minor;
     }
 
-    private static Hit Mesh(Float3 o, Float3 d, float min, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, int first, int count)
+    private static Hit Mesh(Float3 o, Float3 d, float min, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, int first, int count, bool balls)
     {
         var best = None;
         var inv = new Float3(1f / d.X, 1f / d.Y, 1f / d.Z);
@@ -260,6 +265,21 @@ public static class Intersection
             for (var k = 0; k < node.TriangleCount; k++)
             {
                 var tri = triangles[node.FirstTriangle + k];
+                if (balls)
+                {
+                    // 中心に最も近い点から測り、桁落ちを防ぐ。
+                    var to = tri.A - o;
+                    var along = Float3.Dot(to, d);
+                    var off = d * along - to;
+                    var h = tri.E1.X * tri.E1.X - Float3.Dot(off, off);
+                    if (h < 0f)
+                        continue;
+                    h = XMath.Sqrt(h);
+                    var at = along - h > min ? along - h : along + h;
+                    if (at > min && at < best.T)
+                        best = new() { T = at, Normal = off + d * (at - along) };
+                    continue;
+                }
                 var p = Float3.Cross(d, tri.E2);
                 var det = Float3.Dot(tri.E1, p);
                 if (det == 0f)

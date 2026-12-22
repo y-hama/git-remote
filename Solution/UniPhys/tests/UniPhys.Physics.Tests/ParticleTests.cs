@@ -118,4 +118,14 @@ public sealed class ParticleTests : IDisposable
         Assert.All(end, p => Assert.True(p.Position.X >= 0 && p.Position.X <= size.X && p.Position.Y >= 0 && p.Position.Y <= size.Y && p.Position.Z >= 0 && p.Position.Z <= size.Z));
         Assert.Equal(end, Run());
     }
+
+    /// <summary>固体と液体を並べると、融点より低い温度では固体が残り、高い温度では全部融ける。融点の値（H-7）は UniPhys.Bench で測る。</summary>
+    [Theory]
+    [InlineData(0.5, 0.2, 0.9)]
+    [InlineData(1.1, 0, 0.05)]
+    public void Solid_survives_only_below_the_melting_point(double temperature, double least, double most)
+    {
+        var last = LiquidScenarios.Melting(devices.AcceleratorFor(DeviceRole.Physics), temperature, cutoff: 2.5, across: 4, thick: 8, steps: 2400).Last();
+        Assert.InRange(last.Solid, least, most);
+    }
 }
