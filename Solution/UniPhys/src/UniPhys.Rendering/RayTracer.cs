@@ -14,10 +14,10 @@ public sealed record Image(int Width, int Height, byte[] Rgba);
 /// <param name="meshes">メッシュファイルのパスから BVH を得る。読めなければ null。</param>
 public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> meshes) : IDisposable
 {
-    private readonly Action<Index1D, CameraData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<uint>, ArrayView<float>> trace =
-        accelerator.LoadAutoGroupedStreamKernel<Index1D, CameraData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<uint>, ArrayView<float>>(TraceKernel);
-    private readonly Action<Index1D, CameraData, GuideData, ArrayView<float>, ArrayView<uint>> guide =
-        accelerator.LoadAutoGroupedStreamKernel<Index1D, CameraData, GuideData, ArrayView<float>, ArrayView<uint>>(GuideKernel);
+    private readonly Action<Index1D, CameraData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<uint>, ArrayView<float>, ArrayView<Float3>> trace =
+        accelerator.LoadAutoGroupedStreamKernel<Index1D, CameraData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<uint>, ArrayView<float>, ArrayView<Float3>>(TraceKernel);
+    private readonly Action<Index1D, CameraData, GuideData, ArrayView<float>, ArrayView<Float3>, ArrayView<uint>> guide =
+        accelerator.LoadAutoGroupedStreamKernel<Index1D, CameraData, GuideData, ArrayView<float>, ArrayView<Float3>, ArrayView<uint>>(GuideKernel);
     private readonly Action<Index1D, CameraData, GizmoData, ArrayView<uint>> handle =
         accelerator.LoadAutoGroupedStreamKernel<Index1D, CameraData, GizmoData, ArrayView<uint>>(GizmoKernel);
     private readonly Action<Index1D, CameraData, int, ArrayView<ShapeData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<int>> pick =
@@ -33,6 +33,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
     private readonly MemoryBuffer1D<int, Stride1D.Dense> picked = accelerator.Allocate1D<int>(1);
     private MemoryBuffer1D<uint, Stride1D.Dense>? color;
     private MemoryBuffer1D<float, Stride1D.Dense>? depth;
+    private MemoryBuffer1D<Float3, Stride1D.Dense>? normal;
     private PageLockedArray1D<uint>? staging;
 
     /// <summary>直前の Render で、計算と、画像をデバイスから読み出すのにかかった時間。</summary>
@@ -47,10 +48,10 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
         Resize(pixels);
         var (shapes, _, lights, nodes, triangles) = Prepare(scene, camera);
         var view = new CameraData(camera, width, height);
-        trace(pixels, view, shapeInput.Upload(shapes), lightInput.Upload(lights), nodeInput.Upload(nodes), triangleInput.Upload(triangles), color!.View, depth!.View);
+        trace(pixels, view, shapeInput.Upload(shapes), lightInput.Upload(lights), nodeInput.Upload(nodes), triangleInput.Upload(triangles), color!.View, depth!.View, normal!.View);
         // 重ね合わせまでデバイスで行い、読み出しと圧縮を1枚で済ませる。
         if (scene.View.ShowGrid || scene.View.ShowAxes)
-            guide(pixels, view, GuideData.Create(scene.View, camera), depth.View, color.View);
+            guide(pixels, view, GuideData.Create(scene.View, camera), depth.View, normal.View, color.View);
         if (gizmo is not null)
             handle(pixels, view, GizmoData.Create(gizmo, camera, width, height), color.View);
         accelerator.Synchronize();
@@ -90,6 +91,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
     {
         color?.Dispose();
         depth?.Dispose();
+        normal?.Dispose();
         staging?.Dispose();
     }
 
@@ -100,6 +102,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
         ReleaseTargets();
         color = accelerator.Allocate1D<uint>(pixels);
         depth = accelerator.Allocate1D<float>(pixels);
+        normal = accelerator.Allocate1D<Float3>(pixels);
         staging = accelerator.AllocatePageLocked1D<uint>(pixels);
     }
 
@@ -224,7 +227,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
         result[index] = Nearest(Ray(camera, pixel), shapes, nodes, triangles).Id;
 
     private static void TraceKernel(Index1D index, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights,
-        ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<uint> color, ArrayView<float> depth)
+        ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<uint> color, ArrayView<float> depth, ArrayView<Float3> normal)
     {
         var d = Ray(camera, index);
         var (best, id) = Nearest(d, shapes, nodes, triangles);
@@ -237,6 +240,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
         var n = best.Normal.Normalized();
         if (Float3.Dot(n, d) > 0f)
             n *= -1f;
+        normal[index] = n;
         var p = d * best.T;
         // 影の光線は、丸め誤差で自分自身に当たらないよう、画素の幅より小さくずらして始める。
         var start = p + n * (best.T * camera.PixelSize * 0.5f);
@@ -264,17 +268,20 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
         color[index] = Pack(new(Srgb(c.X * light.X + e.X), Srgb(c.Y * light.Y + e.Y), Srgb(c.Z * light.Z + e.Z)));
     }
 
-    private static void GuideKernel(Index1D index, CameraData camera, GuideData guide, ArrayView<float> depth, ArrayView<uint> color)
+    private static void GuideKernel(Index1D index, CameraData camera, GuideData guide, ArrayView<float> depth, ArrayView<Float3> normal, ArrayView<uint> color)
     {
         float px = index.X % camera.Width + 0.5f, py = index.X / camera.Width + 0.5f;
         var d = camera.Direction(px, py);
         var limit = depth[index];
-        var result = new Float3(0f, 0f, 0f);
-        var alpha = 0f;
+        var surface = d * limit;
+        var n = normal[index];
+        // 面の上にある線を隠さないための許容値。画素の幅の 1/50 なので、見た目の前後は変わらない。
+        var tolerance = limit * camera.PixelSize * 0.02f;
 
         // グリッド: z=0 の面との交点と、隣の画素の交点との差から、線を画素幅で描く。
+        var gridAlpha = 0f;
         var t = guide.CameraZ / -d.Z;
-        if (guide.ShowGrid != 0 && t > 0f && t < limit)
+        if (guide.ShowGrid != 0 && t > 0f && !Behind(d * t, limit, surface, n, tolerance))
         {
             var dx = camera.Direction(px + 1f, py);
             var dy = camera.Direction(px, py + 1f);
@@ -287,32 +294,58 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
             var y = p.Y + guide.CameraY;
             var minor = XMath.Max(Line(x, guide.Spacing, fx), Line(y, guide.Spacing, fy)) * 0.25f;
             var major = XMath.Max(Line(x, guide.Spacing * 10f, fx), Line(y, guide.Spacing * 10f, fy)) * 0.55f;
-            result = new(0.6f, 0.65f, 0.7f);
-            alpha = XMath.Max(minor, major);
+            gridAlpha = XMath.Max(minor, major);
         }
 
+        // 奥から順に重ねる。グリッドの面より奥の Z 軸、グリッド、面の上の X・Y 軸と手前の Z 軸の順。
+        var result = color[index];
+        var ax = new GuideLine();
+        var ay = new GuideLine();
+        var az = new GuideLine();
         if (guide.ShowAxes != 0)
         {
-            for (var i = 0; i < 3; i++)
+            ax = AxisLine(0, d, camera, guide, limit, surface, n, tolerance);
+            ay = AxisLine(1, d, camera, guide, limit, surface, n, tolerance);
+            az = AxisLine(2, d, camera, guide, limit, surface, n, tolerance);
+            if (az.Position * guide.CameraZ < 0f)
             {
-                var a = new Float3(i == 0 ? 1f : 0f, i == 1 ? 1f : 0f, i == 2 ? 1f : 0f);
-                var b = Float3.Dot(a, d);
-                var denominator = 1f - b * b;
-                if (denominator < 1e-8f)
-                    continue;
-                var s = (Float3.Dot(guide.Origin, d) * b - Float3.Dot(guide.Origin, a)) / denominator;
-                var p = guide.Origin + a * s;
-                var along = Float3.Dot(p, d);
-                if (along <= 0f || along >= limit)
-                    continue;
-                var distance = (p - d * along).Length() / (along * camera.PixelSize);
-                // 負の側は薄くして、向きが分かるようにする。
-                var strength = XMath.Clamp(1.5f - distance, 0f, 1f) * (s >= 0f ? 1f : 0.35f);
-                if (strength > alpha)
-                    (result, alpha) = (AxisColor(i), strength);
+                result = Blend(result, az.Color, az.Alpha);
+                az.Alpha = 0f;
             }
         }
-        color[index] = Blend(color[index], result, alpha);
+        result = Blend(result, new(0.6f, 0.65f, 0.7f), gridAlpha);
+        if (ax.Distance < ay.Distance) (ax, ay) = (ay, ax);
+        if (ay.Distance < az.Distance) (ay, az) = (az, ay);
+        if (ax.Distance < ay.Distance) (ax, ay) = (ay, ax);
+        result = Blend(result, ax.Color, ax.Alpha);
+        result = Blend(result, ay.Color, ay.Alpha);
+        color[index] = Blend(result, az.Color, az.Alpha);
+    }
+
+    /// <summary>
+    /// 補助線上の点が、画素に見えている面より奥にあるか。面の接平面からの高さで比べる。
+    /// 視線方向の距離で比べると、線には画素の幅があるため、面に沿う線の片側が隠れてしまう。
+    /// </summary>
+    private static bool Behind(Float3 point, float limit, Float3 surface, Float3 normal, float tolerance) =>
+        limit < Intersection.Miss && Float3.Dot(normal, point - surface) < -tolerance;
+
+    private static GuideLine AxisLine(int axis, Float3 d, CameraData camera, GuideData guide, float limit, Float3 surface, Float3 normal, float tolerance)
+    {
+        var line = new GuideLine { Color = AxisColor(axis) };
+        var a = new Float3(axis == 0 ? 1f : 0f, axis == 1 ? 1f : 0f, axis == 2 ? 1f : 0f);
+        var b = Float3.Dot(a, d);
+        var denominator = 1f - b * b;
+        if (denominator < 1e-8f)
+            return line;
+        line.Position = (Float3.Dot(guide.Origin, d) * b - Float3.Dot(guide.Origin, a)) / denominator;
+        var p = guide.Origin + a * line.Position;
+        line.Distance = Float3.Dot(p, d);
+        if (line.Distance <= 0f || Behind(p, limit, surface, normal, tolerance))
+            return line;
+        var pixels = (p - d * line.Distance).Length() / (line.Distance * camera.PixelSize);
+        // 負の側は薄くして、向きが分かるようにする。
+        line.Alpha = XMath.Clamp(1.5f - pixels, 0f, 1f) * (line.Position >= 0f ? 1f : 0.35f);
+        return line;
     }
 
     private static void GizmoKernel(Index1D index, CameraData camera, GizmoData gizmo, ArrayView<uint> color)
@@ -386,6 +419,15 @@ public struct LightData
     public float RangeSquared;
     /// <summary>この光源を持つ物体の番号。無ければ −1。</summary>
     public int Owner;
+}
+
+/// <summary>1つの画素に重なる軸線。</summary>
+internal struct GuideLine
+{
+    public Float3 Color;
+    public float Alpha;
+    /// <summary>視点からの距離と、原点から測った軸上の位置。</summary>
+    public float Distance, Position;
 }
 
 /// <summary>補助線の設定。長さは注視距離を1とする。</summary>
