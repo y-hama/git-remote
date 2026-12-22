@@ -82,6 +82,8 @@ public sealed class ApiTests : IDisposable
     public async Task Draws_at_the_selected_rate_while_running()
     {
         await backend.View.SetViewAsync(new() { Width = 160, Height = 90, Fps = 60 });
+        // 最初の1枚は、描画のプログラムを組み立てる時間がかかるので、描き終わるのを待ってから測る。
+        await ReadFrame(f => f.Width == 160);
         await backend.Simulation.ControlAsync(new() { Action = ControlRequest.Types.Action.Play });
         using var call = backend.Stream.Status(new(), cancellationToken: timeout.Token);
         var end = DateTime.UtcNow.AddSeconds(4);

@@ -43,5 +43,26 @@ internal static class FieldVerification
         foreach (var cells in (int[])[64, 128])
             MicroVerification.Row("K-14", $"Orszag–Tang 渦の圧力の、{cells}² 格子と {2 * cells}² 格子の差の平均（公表値との比較は保留）", PlasmaScenarios.Refinement(device, cells), 0, 0.05, false);
         MicroVerification.Row("K-15", "磁場のある衝撃波管の、一様な所の値のずれの最大", PlasmaScenarios.ShockTube(device), 0, 0.01, false);
+        foreach (var cells in (int[])[200, 400, 800])
+            MicroVerification.Row("L-8", $"光速の 0.71 倍で噴き出す衝撃波管の、一様な所の値のずれの最大（{cells} 格子）", RelativisticScenarios.ShockTube(device, cells).Worst, 0, 0.01, false);
+        foreach (var (shear, ahead) in (ReadOnlySpan<(bool, bool)>)[(true, true), (true, false), (false, true), (false, false)])
+        {
+            var (speed, exact, _) = RelativisticScenarios.ElasticWave(device, 0.8, shear, ahead);
+            MicroVerification.Row("L-9", $"光速の 0.8 倍で動く固体の{(shear ? "横" : "縦")}波の速さ ÷ 速度の合成則（{(ahead ? "前" : "後ろ")}向き）", speed / exact, 1, 0.01);
+        }
+        var (gamma, expected, _) = RelativisticScenarios.Spaceship(device);
+        MicroVerification.Row("L-10", "ベルの宇宙船をつなぐ物質のローレンツ因子 ÷ 厳密解", gamma / expected, 1, 0.01);
+        MicroVerification.Row("M-1", "水星の近日点が100年に回る角 [秒角]", GravityScenarios.Mercury(), 42.98, 0.001);
+        MicroVerification.Row("M-2", "連星の近点の移動 ÷ 理論値", GravityScenarios.BinaryPrecession(), 1, 0.01);
+        MicroVerification.Row("M-3", "太陽の縁をかすめる光が曲がる角 [秒角]", GravityScenarios.SunDeflection(), 1.7512, 0.01);
+        MicroVerification.Row("M-4", "太陽の近くを通る電波の遅れ ÷ 理論値", GravityScenarios.Shapiro(), 1, 0.01);
+        MicroVerification.Row("M-5", "GPS 衛星の時計が1日に進む時間 [μs]", GravityScenarios.Navigation(), 38.5, 0.01);
+        var (geodetic, dragging) = GravityScenarios.GravityProbe();
+        MicroVerification.Row("M-6", "人工衛星のジャイロの測地歳差 [ミリ秒角/年]", geodetic, 6604, 0.01);
+        MicroVerification.Row("M-6", "人工衛星のジャイロの、慣性系の引きずり [ミリ秒角/年]", dragging, 40.8, 0.01);
+        var (sent, loss) = GravityScenarios.Waves();
+        MicroVerification.Row("M-7", "重力波が運び去るエネルギー ÷ 理論値", sent, 1, 0.01);
+        MicroVerification.Row("M-7", "軌道が失うエネルギー ÷ 重力波のエネルギー", loss, 1, 0.01);
+        MicroVerification.Row("M-8", "連星の間隔が縮む速さ ÷ 理論値", GravityScenarios.Inspiral(), 1, 0.01);
     }
 }
