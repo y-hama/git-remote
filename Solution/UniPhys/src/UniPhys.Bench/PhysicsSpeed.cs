@@ -19,8 +19,8 @@ internal static class PhysicsSpeed
         foreach (var device in devices.Devices.Where(d => d.IsUsable))
             foreach (var cells in device.Kind == DeviceKind.Cpu ? new[] { 6 } : [6, 10, 16, 24])
             {
-                Row(device, devices.Accelerator(device), "GPR", cells, (a, b, s, h) => new ElasticField(a, b, s, h));
-                Row(device, devices.Accelerator(device), "MPM", cells, (a, b, s, h) => new MpmField(a, b, s, h));
+                Row(device, devices.Accelerator(device), "GPR", cells, (a, b, s, h, o) => new ElasticField(a, b, s, h, o));
+                Row(device, devices.Accelerator(device), "MPM", cells, (a, b, s, h, o) => new MpmField(a, b, s, h, o));
             }
     }
 
@@ -34,7 +34,7 @@ internal static class PhysicsSpeed
         }
         try
         {
-            using var field = create(accelerator, [Ball(-1.02 * radius, 3), Ball(1.02 * radius, -3)], [false, false], radius / cells);
+            using var field = create(accelerator, [Ball(-1.02 * radius, 3), Ball(1.02 * radius, -3)], [false, false], radius / cells, null);
             // 初めの数ステップは、カーネルの準備を含む。
             for (var i = 0; i < 4; i++)
                 field.Step();
