@@ -30,6 +30,8 @@ public sealed record ContinuumBody(ElasticMaterial Material, Func<Vector3D, bool
     public ContactRule Contact { get; init; } = new();
     /// <summary>動かない（質量 → ∞ の極限）。</summary>
     public bool Fixed { get; init; }
+    /// <summary>空間に留める点（支点）。物体はこの点のまわりに回る。</summary>
+    public Vector3D? Pivot { get; init; }
 
     /// <summary>一辺 size の小さな立方体のうち物体の内側にある部分の、重心と割合。</summary>
     public (Vector3D Center, double Fill) Share(Vector3D corner, double size)

@@ -20,8 +20,6 @@ public readonly record struct Matrix(double XX, double YY, double ZZ, double XY,
         mass * (r.Y * r.Y + r.Z * r.Z) + own, mass * (r.Z * r.Z + r.X * r.X) + own, mass * (r.X * r.X + r.Y * r.Y) + own,
         -mass * r.X * r.Y, -mass * r.Y * r.Z, -mass * r.Z * r.X);
 
-    public static Matrix operator *(Matrix m, double s) => new(m.XX * s, m.YY * s, m.ZZ * s, m.XY * s, m.YZ * s, m.ZX * s);
-
     public double Trace => XX + YY + ZZ;
 
     /// <summary>物体とともに q だけ回した行列。</summary>

@@ -19,6 +19,8 @@ public sealed class RigidSolver : IContinuumSolver
     private const int maxImpacts = 64;
     /// <summary>接触の力積を求める反復の回数の上限。</summary>
     private const int maxSweeps = 60;
+    /// <summary>万有引力定数 [m³/(kg s²)]（CODATA 2022）。</summary>
+    private const double newton = 6.67430e-11;
 
     private sealed record Part(RigidGeometry Shape, int Group, double Modulus, ContactRule Rule);
 
@@ -26,15 +28,21 @@ public sealed class RigidSolver : IContinuumSolver
     private sealed class Group
     {
         public required double Mass { get; init; }
-        /// <summary>1 ÷ 質量。動かない組では 0。</summary>
+        /// <summary>1 ÷ 質量。中心が動かない組では 0。</summary>
         public required double Lightness { get; init; }
-        /// <summary>変形していない時の、重心の位置。</summary>
+        /// <summary>変形していない時の、動きの中心（重心、または支点）。</summary>
         public required Vector3D Origin { get; init; }
         public required Matrix InverseInertia { get; init; }
+        /// <summary>重心から見た、物体を囲む球の半径。</summary>
         public required double Radius { get; init; }
+        /// <summary>変形していない時の重心の位置と、そのまわりの慣性モーメント。</summary>
+        public required Vector3D MassCenter { get; init; }
+        public required Matrix Inertia { get; init; }
+        public required GroupHold Hold { get; init; }
         public Motion Motion;
 
-        public bool Moves => Lightness > 0;
+        public bool Moves => Hold != GroupHold.Still;
+        public bool Pinned => Hold == GroupHold.Pinned;
         /// <summary>変形していない時の位置から、今の位置へ。</summary>
         public Vector3D Place(Vector3D p) => Motion.Position + Motion.Orientation.Rotate(p - Origin);
         public Vector3D Return(Vector3D p) => Origin + Motion.Orientation.Conjugate().Rotate(p - Motion.Position);
@@ -44,10 +52,22 @@ public sealed class RigidSolver : IContinuumSolver
         public Vector3D Turn(QuaternionD orientation, Vector3D t) => orientation.Rotate(InverseInertia * orientation.Conjugate().Rotate(t));
         public Vector3D Velocity => Motion.Momentum * Lightness;
         public Vector3D Angular => Turn(Motion.Spin);
+        /// <summary>全体の運動量と、原点のまわりの角運動量。</summary>
+        public (Vector3D Momentum, Vector3D Angular) Total()
+        {
+            var center = Place(MassCenter);
+            var momentum = VelocityAt(center) * Mass;
+            var q = Motion.Orientation;
+            return (momentum, Vector3D.Cross(center, momentum) + q.Rotate(Inertia * q.Conjugate().Rotate(Angular)));
+        }
+
         public Vector3D VelocityAt(Vector3D p) => Velocity + Vector3D.Cross(Angular, p - Motion.Position);
     }
 
-    /// <summary>重心の位置、向き、運動量、重心のまわりの角運動量。</summary>
+    /// <summary>まとまりの動ける範囲。Pinned は支点のまわりに回るだけで、中心は動かない。</summary>
+    private enum GroupHold { Free, Pinned, Still }
+
+    /// <summary>動きの中心（重心、または支点）の位置、向き、運動量、中心のまわりの角運動量。支点がある時の運動量は 0。</summary>
     private readonly record struct Motion(Vector3D Position, QuaternionD Orientation, Vector3D Momentum, Vector3D Spin);
 
     /// <summary>近い所にある物体の組。Rest は、これより遅い接触を衝突として扱わない速さ。</summary>
@@ -87,7 +107,7 @@ public sealed class RigidSolver : IContinuumSolver
     /// <param name="cellSizes">物体ごとの格子の幅。式で表せない形にだけ使う。</param>
     /// <param name="gravity">一様な重力加速度 [m/s²]。</param>
     /// <param name="courant">他の物体に近い表面が1ステップに進む距離。物体の厚さの半分を1とする。</param>
-    /// <param name="longestStep">時間刻みの上限 [s]。</param>
+    /// <param name="longestStep">Step で進める時の、時間刻みの上限 [s]。</param>
     public RigidSolver(IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<double> cellSizes, IReadOnlyList<int>? group = null, Vector3D gravity = default, double courant = 0.25, double longestStep = 0.01)
     {
         if (group is not null && group.Count != bodies.Count)
@@ -98,14 +118,19 @@ public sealed class RigidSolver : IContinuumSolver
         (force, moment) = (new Vector3D[groups.Length], new Vector3D[groups.Length]);
         FindForces();
         TimeStep = NextStep(longestStep).Step;
+        NaturalTime = FindNaturalTime();
     }
 
     public double TimeStep { get; private set; }
+    /// <summary>時刻0の配置で、最も速い動きが目に見えて進む時間。すれ違い、引き合い、回転のうち最も短いもの。動く物が無ければ無限大。</summary>
+    public double NaturalTime { get; }
+    /// <summary>物体どうしの引力の位置エネルギー。</summary>
+    public double Attraction { get; private set; }
     public double Time { get; private set; }
     public long Steps { get; private set; }
     /// <summary>摩擦と衝突で失われ、熱になった運動エネルギー。</summary>
     public double Heat { get; private set; }
-    /// <summary>一様な重力と動かない物体から受けた、運動量と原点のまわりの角運動量。</summary>
+    /// <summary>一様な重力、動かない物体、支点から受けた、運動量と原点のまわりの角運動量。</summary>
     public (Vector3D Momentum, Vector3D Angular) Outside => (outsideMomentum, outsideAngular);
 
    
@@ -148,6 +173,7 @@ public sealed class RigidSolver : IContinuumSolver
         return new ConservedTotals(p.Shape.Mass, velocity * p.Shape.Mass, Vector3D.Cross(center, velocity) * p.Shape.Mass + spin,
             (p.Shape.Mass * Vector3D.Dot(velocity, velocity) + Vector3D.Dot(angular, spin)) / 2, 0)
         {
+            // 物体どうしの引力の分は、Attraction に含める。
             Potential = g.Moves ? -p.Shape.Mass * Vector3D.Dot(gravity, center) : 0,
         };
     })];
@@ -171,36 +197,126 @@ public sealed class RigidSolver : IContinuumSolver
         var mass = own.Sum(p => p.Shape.Mass);
         var origin = own.Aggregate(Vector3D.Zero, (sum, p) => sum + p.Shape.MassCenter * p.Shape.Mass) * (1 / mass);
         var inertia = own.Aggregate(new Matrix(), (sum, p) => sum + p.Shape.Inertia + Matrix.Inertia(p.Shape.MassCenter - origin, p.Shape.Mass, 0));
-        // 1つでも動かない物体があれば、まとまり全体が動かない。
-        var still = own.Any(p => p.Body.Fixed);
+        var radius = own.Max(p => (p.Shape.Center - origin).Length + p.Shape.Radius);
+        // 支点が2つあれば、それらを結ぶ軸のまわりにだけ回る。1つでも動かない物体があるか、軸から外れた3つ目の支点があれば、全体が動かない。
+        var pivots = own.Select(p => p.Body.Pivot).OfType<Vector3D>().ToList();
+        var axis = pivots.Select(p => p - pivots[0]).Where(d => d.Length > 1e-6 * radius).Select(d => d.Normalized()).ToList();
+        var hold = own.Any(p => p.Body.Fixed) || axis.Any(a => Vector3D.Cross(a, axis[0]).Length > 1e-6) ? GroupHold.Still : pivots.Count > 0 ? GroupHold.Pinned : GroupHold.Free;
+        var center = hold == GroupHold.Pinned ? pivots[0] : origin;
+        var around = inertia + Matrix.Inertia(origin - center, mass, 0);
+        var turn = around.Inverse();
+        if (axis.Count > 0)
+        {
+            var u = axis[0];
+            turn = Matrix.Square(u, 1 / Vector3D.Dot(u, around * u));
+        }
         var (momentum, spin) = (Vector3D.Zero, Vector3D.Zero);
-        if (!still)
+        if (hold != GroupHold.Still)
             foreach (var (shape, body, _) in own)
             {
-                var (p, s) = shape.Motion(body.Velocity, origin);
+                var (p, s) = shape.Motion(body.Velocity, center);
                 (momentum, spin) = (momentum + p, spin + s);
             }
+        if (hold == GroupHold.Pinned)
+            momentum = Vector3D.Zero;
         return new()
         {
-            Mass = mass, Lightness = still ? 0 : 1 / mass, Origin = origin, InverseInertia = still ? new() : inertia.Inverse(),
-            Radius = own.Max(p => (p.Shape.Center - origin).Length + p.Shape.Radius), Motion = new(origin, QuaternionD.Identity, momentum, spin),
+            Mass = mass, Lightness = hold == GroupHold.Free ? 1 / mass : 0, Origin = center, InverseInertia = hold == GroupHold.Still ? new() : turn,
+            MassCenter = origin, Inertia = inertia, Hold = hold, Radius = radius, Motion = new(center, QuaternionD.Identity, momentum, spin),
         };
     }
 
     /// <summary>今の位置で、触れ合いの他に各まとまりが受ける力と、重心のまわりのモーメント。</summary>
+    /// <remarks>
+    /// 物体どうしの引力は、質点の項に、形からくる四重極の項（慣性モーメントで決まる）を加える。
+    /// 力もモーメントも1つの位置エネルギーの傾きなので、運動量、角運動量、エネルギーが保たれる。
+    /// </remarks>
     private void FindForces()
     {
+        Array.Clear(moment);
+        Attraction = 0;
+        var center = groups.Select(g => g.Place(g.MassCenter)).ToArray();
         for (var i = 0; i < groups.Length; i++)
-            (force[i], moment[i]) = (groups[i].Moves ? gravity * groups[i].Mass : Vector3D.Zero, Vector3D.Zero);
+            force[i] = groups[i].Moves ? gravity * groups[i].Mass : Vector3D.Zero;
+        for (var a = 0; a < groups.Length; a++)
+        for (var b = a + 1; b < groups.Length; b++)
+        {
+            var (ga, gb) = (groups[a], groups[b]);
+            if (!ga.Moves || !gb.Moves)
+                continue;
+            var line = center[b] - center[a];
+            var r = line.Length;
+            var n = line * (1 / r);
+            var pull = n * (-newton * ga.Mass * gb.Mass / (r * r));
+            Attraction -= newton * ga.Mass * gb.Mass / r;
+            foreach (var (own, i, other) in new[] { (ga, a, gb), (gb, b, ga) })
+            {
+                var strength = newton * other.Mass / (r * r * r);
+                var q = own.Motion.Orientation;
+                var along = q.Rotate(own.Inertia * q.Conjugate().Rotate(n));
+                var (trace, project) = (own.Inertia.Trace, Vector3D.Dot(n, along));
+                Attraction -= strength / 2 * (trace - 3 * project);
+                pull += (n * (15 * project - 3 * trace) - along * 6) * (strength / (2 * r));
+                moment[i] += Vector3D.Cross(n, along) * (3 * strength);
+            }
+            force[a] -= pull;
+            force[b] += pull;
+        }
+        // 支点のある物体では、重心にかかる力が支点のまわりのモーメントになる。
+        for (var i = 0; i < groups.Length; i++)
+            if (groups[i].Pinned)
+                moment[i] += Vector3D.Cross(center[i] - groups[i].Motion.Position, force[i]);
+    }
+
+    /// <summary>引き合う組が、互いの位置を大きく変えるまでの時間。</summary>
+    private double PullTime(int a, int b)
+    {
+        var (ga, gb) = (groups[a], groups[b]);
+        if (!ga.Moves || !gb.Moves)
+            return double.PositiveInfinity;
+        var r = (ga.Place(ga.MassCenter) - gb.Place(gb.MassCenter)).Length;
+        return Math.Sqrt(r * r * r / (newton * (ga.Mass + gb.Mass)));
+    }
+
+    private double FindNaturalTime()
+    {
+        var time = double.PositiveInfinity;
+        var fastest = 0.0;
+        for (var a = 0; a < groups.Length; a++)
+        {
+            var ga = groups[a];
+            if (gravity != Vector3D.Zero && ga.Moves)
+                time = Math.Min(time, Math.Sqrt(ga.Radius / gravity.Length));
+            if (ga.Angular.Length is > 0 and var turn)
+                time = Math.Min(time, 1 / turn);
+            fastest = Math.Max(fastest, ga.VelocityAt(ga.Place(ga.MassCenter)).Length);
+            for (var b = a + 1; b < groups.Length; b++)
+            {
+                var gb = groups[b];
+                var (pa, pb) = (ga.Place(ga.MassCenter), gb.Place(gb.MassCenter));
+                var speed = (ga.VelocityAt(pa) - gb.VelocityAt(pb)).Length;
+                time = Math.Min(time, Math.Min(PullTime(a, b), speed > 0 ? (pa - pb).Length / speed : double.PositiveInfinity));
+            }
+        }
+        // 止まっている物体だけなら、引力で動き出すまでの長い時間を待たせない。
+        return fastest == 0 && groups.All(g => g.Angular.Length == 0) ? 0 : time;
     }
 
     /// <summary>次の時間刻みと、その間に触れるかもしれない物体の組。</summary>
     private (double Step, List<Pair> Pairs) NextStep(double limit)
     {
-        var step = Math.Min(limit, longestStep);
-        foreach (var g in groups)
+        var step = limit;
+        for (var i = 0; i < groups.Length; i++)
+        {
+            var g = groups[i];
             if (g.Angular.Length is > 0 and var turn)
                 step = Math.Min(step, 0.1 / turn);
+            // 支点のまわりの揺れ。
+            if (g.Pinned && g.Turn(moment[i]).Length is > 0 and var twist)
+                step = Math.Min(step, 0.02 / Math.Sqrt(twist));
+            for (var j = i + 1; j < groups.Length; j++)
+                step = Math.Min(step, 0.01 * PullTime(i, j));
+        }
         var close = new List<(int A, int B, double Apart, double Speed, double Pull, double Scale)>();
         var place = parts.Select(p => (Center: groups[p.Group].Place(p.Shape.Center), Turn: groups[p.Group].Angular.Length * p.Shape.Radius)).ToArray();
         for (var a = 0; a < parts.Length; a++)
@@ -210,7 +326,7 @@ public sealed class RigidSolver : IContinuumSolver
             if (ga == gb || !ga.Moves && !gb.Moves)
                 continue;
             // 積み重なった物体は同じ重力を受けるので、差ではなく大きい方を使う。
-            var pull = Math.Max(force[parts[a].Group].Length * ga.Lightness, force[parts[b].Group].Length * gb.Lightness);
+            var pull = Math.Max(force[parts[a].Group].Length / ga.Mass, force[parts[b].Group].Length / gb.Mass);
             var speed = (ga.VelocityAt(place[a].Center) - gb.VelocityAt(place[b].Center)).Length + place[a].Turn + place[b].Turn + pull * step;
             var apart = (place[a].Center - place[b].Center).Length - parts[a].Shape.Radius - parts[b].Shape.Radius;
             var scale = Math.Min(parts[a].Shape.Scale, parts[b].Shape.Scale);
@@ -291,6 +407,7 @@ public sealed class RigidSolver : IContinuumSolver
     private void Advance(double time, List<(Manifold, Touch)> held)
     {
         var start = groups.Select(g => (g.Motion, g.Velocity, g.Angular)).ToArray();
+        var pinned = PinnedTotals();
         for (var i = 0; i < groups.Length; i++)
             Push(groups[i], force[i] * time, moment[i] * time);
         (supports, supportTime) = (MakeSupports(held, time, start), time);
@@ -313,21 +430,43 @@ public sealed class RigidSolver : IContinuumSolver
             var spin = (g.Motion.Spin + start[i].Motion.Spin) * 0.5;
             var shift = (g.Motion.Momentum + start[i].Motion.Momentum) * (0.5 * g.Lightness * time) + move[i];
             g.Motion = g.Motion with { Position = g.Motion.Position + shift, Orientation = Rotate(g, spin, turn[i], time) };
-            outsideMomentum += force[i] * time;
-            outsideAngular += Vector3D.Cross(from[i] + shift * 0.5, force[i]) * time;
+            if (g.Pinned)
+                continue;
+            var weight = gravity * g.Mass;
+            outsideMomentum += weight * time;
+            outsideAngular += Vector3D.Cross(from[i] + shift * 0.5, weight) * time;
         }
         foreach (var s in supports)
-        {
-            if (groups[s.A].Moves && groups[s.B].Moves)
-                continue;
-            var (i, impulse, arm) = groups[s.A].Moves ? (s.A, -s.Impulse, s.ArmA) : (s.B, s.Impulse, s.ArmB);
-            outsideMomentum += impulse;
-            outsideAngular += Vector3D.Cross((from[i] + groups[i].Motion.Position) * 0.5 + arm, impulse);
-        }
+            Account(s.A, s.B, s.Impulse, (from[s.A] + groups[s.A].Motion.Position) * 0.5 + s.ArmA, (from[s.B] + groups[s.B].Motion.Position) * 0.5 + s.ArmB);
         var (oldForce, oldMoment) = (force.ToArray(), moment.ToArray());
         FindForces();
         for (var i = 0; i < groups.Length; i++)
             Push(groups[i], (force[i] - oldForce[i]) * (time / 2), (moment[i] - oldMoment[i]) * (time / 2));
+        AccountPinned(pinned);
+    }
+
+    /// <summary>触れ合いの力積のうち、動かない物体や支点を通して外へ出入りする分を数える。両方が自由に動く組では、外との出入りは無い。</summary>
+    private void Account(int a, int b, Vector3D impulse, Vector3D atA, Vector3D atB)
+    {
+        var (freeA, freeB) = (groups[a].Lightness > 0, groups[b].Lightness > 0);
+        if (freeA == freeB)
+            return;
+        outsideMomentum += freeA ? -impulse : impulse;
+        outsideAngular += freeA ? -Vector3D.Cross(atA, impulse) : Vector3D.Cross(atB, impulse);
+    }
+
+    /// <summary>支点のある物体の運動量の変化は、支点の力が決める。</summary>
+    private (int Index, Vector3D Momentum, Vector3D Angular)[] PinnedTotals() =>
+        [.. groups.Select((g, i) => (g, i)).Where(p => p.g.Pinned).Select(p => p.g.Total() is var (m, l) ? (p.i, m, l) : default)];
+
+    private void AccountPinned((int Index, Vector3D Momentum, Vector3D Angular)[] before)
+    {
+        foreach (var (i, momentum, angular) in before)
+        {
+            var (m, l) = groups[i].Total();
+            outsideMomentum += m - momentum;
+            outsideAngular += l - angular;
+        }
     }
 
     /// <summary>力積を1つずつ加えながら変わっていく、各まとまりの速度と角速度。向きは変わらないとする。</summary>
@@ -511,6 +650,7 @@ public sealed class RigidSolver : IContinuumSolver
                 springs.Add((pa.Group, pb.Group, t.Point - ga.Motion.Position, t.Point - gb.Motion.Position, t.Point, t.Normal, stiffness * t.Weight, back, Math.Sqrt(pa.Rule.Friction * pb.Rule.Friction), rest));
         }
         var energy = Kinetic();
+        var pinned = PinnedTotals();
         var now = new Speeds(groups);
         // 最も速い振動の、角振動数の2乗の上限。
         var dt = 0.02 / Math.Sqrt(springs.Sum(s => s.Stiffness * now.Softness(s.A, s.ArmA, s.B, s.ArmB, s.Normal)));
@@ -566,13 +706,9 @@ public sealed class RigidSolver : IContinuumSolver
             var (s, impulse) = (springs[i], total[i]);
             PushAt(groups[s.A], s.ArmA, -impulse);
             PushAt(groups[s.B], s.ArmB, impulse);
-            // 動かない物体が受けた分は、外へ出た運動量である。
-            if (groups[s.A].Moves && groups[s.B].Moves)
-                continue;
-            var got = groups[s.A].Moves ? -impulse : impulse;
-            outsideMomentum += got;
-            outsideAngular += Vector3D.Cross(s.Point, got);
+            Account(s.A, s.B, impulse, s.Point, s.Point);
         }
+        AccountPinned(pinned);
         Heat += energy - Kinetic();
     }
 
