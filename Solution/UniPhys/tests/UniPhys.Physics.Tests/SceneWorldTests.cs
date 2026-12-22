@@ -50,7 +50,8 @@ public sealed class SceneWorldTests : IDisposable
         var middle = 0.0;
         while (world.Look() is var v && (middle == 0 || v.Total.Cells > 0 && v.Poses[b].Position.X - v.Poses[a].Position.X < 0.18))
         {
-            world.Step();
+            for (var i = 0; i < 4; i++)
+                world.Step();
             middle = Math.Max(middle, world.Look().Total.ElasticEnergy);
         }
         var end = world.Look();
