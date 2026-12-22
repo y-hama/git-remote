@@ -151,7 +151,8 @@
   <data name="MethodHint" xml:space="preserve"><value>Compare the two solvers to check the results. Changing it returns to time zero</value></data>
   <data name="ApproximationTarget" xml:space="preserve"><value>Target</value></data>
   <data name="ApproximationLimit" xml:space="preserve"><value>Limit in use</value></data>
-  <data name="ApproximationBasis" xml:space="preserve"><value>Basis</value></data>
+  <data name="ApproximationValue" xml:space="preserve"><value>Value and bound</value></data>
+  <data name="ApproximationBasis" xml:space="preserve"><value>Meaning, basis</value></data>
   <data name="Days" xml:space="preserve"><value>days</value></data>
   <data name="Years" xml:space="preserve"><value>years</value></data>
   <data name="ScaleDay" xml:space="preserve"><value>1 day per second</value></data>

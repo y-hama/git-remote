@@ -88,6 +88,7 @@ public sealed class RigidSolver : IContinuumSolver
     private readonly double courant, longestStep;
     private readonly Vector3D gravity;
     private readonly Part[] parts;
+    private readonly double[] impacts;
     private readonly Group[] groups;
     private readonly Vector3D[] force, moment;
     private List<Support> supports = [];
@@ -114,6 +115,7 @@ public sealed class RigidSolver : IContinuumSolver
             throw new ArgumentException("グループの番号の数が、物体の数と合わない");
         (this.courant, this.longestStep, this.gravity) = (courant, longestStep, gravity);
         parts = [.. bodies.Select((b, i) => new Part(RigidGeometry.Of(b, cellSizes[i]), group?[i] ?? i, b.Material.Young / (1 - b.Material.Poisson * b.Material.Poisson), b.Contact))];
+        impacts = new double[parts.Length];
         groups = [.. Enumerable.Range(0, parts.Max(p => p.Group) + 1).Select(g => MakeGroup(g, bodies))];
         (force, moment) = (new Vector3D[groups.Length], new Vector3D[groups.Length]);
         FindForces();
@@ -132,6 +134,9 @@ public sealed class RigidSolver : IContinuumSolver
     public long Steps { get; private set; }
     /// <summary>摩擦と衝突で失われ、熱になった運動エネルギー。</summary>
     public double Heat { get; private set; }
+
+    /// <summary>物体が今までに剛体とぶつかった、最も速い速さ（面に垂直な向き）。</summary>
+    public double StrongestImpact(int body) => impacts[body];
     /// <summary>一様な重力、動かない物体、支点から受けた、運動量と原点のまわりの角運動量。</summary>
     public (Vector3D Momentum, Vector3D Angular) Outside => (outsideMomentum, outsideAngular);
 
@@ -673,7 +678,11 @@ public sealed class RigidSolver : IContinuumSolver
             var back = share * pa.Rule.Restitution * pa.Rule.Restitution + (1 - share) * pb.Rule.Restitution * pb.Rule.Restitution;
             var stiffness = pa.Modulus * pb.Modulus / (pa.Modulus + pb.Modulus);
             foreach (var t in RigidContacts.Springs(m, Scale(m), near))
+            {
+                var closing = -Vector3D.Dot(gb.VelocityAt(t.Point) - ga.VelocityAt(t.Point), t.Normal);
+                (impacts[m.First], impacts[m.Second]) = (Math.Max(impacts[m.First], closing), Math.Max(impacts[m.Second], closing));
                 springs.Add((pa.Group, pb.Group, t.Point - ga.Motion.Position, t.Point - gb.Motion.Position, t.Point, t.Normal, stiffness * t.Weight, back, Math.Sqrt(pa.Rule.Friction * pb.Rule.Friction), rest));
+            }
         }
         var energy = Kinetic();
         var pinned = PinnedTotals();
