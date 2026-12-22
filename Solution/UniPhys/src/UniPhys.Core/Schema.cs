@@ -6,7 +6,7 @@ public enum SceneScale { Micro, Normal, Macro }
 
 public readonly record struct LocalizedText(string Ja, string En);
 
-public enum Dimension { None, Length, Velocity, AngularVelocity, Density, Stress, Angle, Mass, Energy }
+public enum Dimension { None, Length, Velocity, AngularVelocity, Density, Stress, Angle, Mass, Energy, Viscosity }
 
 /// <summary>画面に出す単位。表示値 = SI 値 / SiPerUnit。</summary>
 public readonly record struct DisplayUnit(string Symbol, double SiPerUnit);
@@ -32,6 +32,7 @@ public static class Units
         (Dimension.Density, _) => new("kg/m³", 1),
         (Dimension.Stress, _) => new("Pa", 1),
         (Dimension.Mass, _) => new("kg", 1),
+        (Dimension.Viscosity, _) => new("Pa·s", 1),
         (Dimension.Energy, _) => new("J", 1),
         (Dimension.Angle, _) => new("°", Math.PI / 180),
         _ => new("", 1),
@@ -158,21 +159,26 @@ public static class SchemaCatalog
                 Dimension = Dimension.Density, Min = 0, ExclusiveMin = true, RequiresReset = true,
                 Default = _ => new PropertyValue.Real(1000),
             },
-            Choice("model", new("変形", "Deformation"), new("剛体は、硬さを無限大とした極限として解く。動かない物体は、さらに質量も無限大とした極限。自動では、硬さ、重さ、ぶつかる速さから見込まれる変形が大きさの1%より小さい物体を、剛体として解く", "A rigid body is the limit of infinite stiffness; a fixed one is also the limit of infinite mass. Automatic treats a body as rigid when its expected deformation is below 1% of its size"), true, "auto",
-                new("auto", new("自動", "Automatic")), new("elastic", new("弾性体", "Elastic")), new("rigid", new("剛体", "Rigid")), new("fixed", new("動かない（床や壁）", "Fixed (floor or wall)"))),
+            Choice("model", new("変形", "Deformation"), new("剛体は、硬さを無限大とした極限として解く。動かない物体は、さらに質量も無限大とした極限。流体は縮まない液体で、形状は時刻0に液体がある所を表す。自動では、硬さ、重さ、ぶつかる速さから見込まれる変形が大きさの1%より小さい物体を、剛体として解く", "A rigid body is the limit of infinite stiffness; a fixed one is also the limit of infinite mass. A fluid is an incompressible liquid that fills the shape at time 0. Automatic treats a body as rigid when its expected deformation is below 1% of its size"), true, "auto",
+                new("auto", new("自動", "Automatic")), new("elastic", new("弾性体", "Elastic")), new("rigid", new("剛体", "Rigid")), new("fixed", new("動かない（床や壁）", "Fixed (floor or wall)")),
+                new("fluid", new("流体（水など）", "Fluid (such as water)"))),
             new("young", PropertyType.Real, new("ヤング率", "Young's modulus"), new("引っ張りに対する硬さ。ゴムは約 1e6、鋼は約 2e11", "Stiffness against stretching; about 1e6 for rubber and 2e11 for steel"))
             {
-                Dimension = Dimension.Stress, Min = 0, ExclusiveMin = true, RequiresReset = true,
+                Dimension = Dimension.Stress, Min = 0, ExclusiveMin = true, RequiresReset = true, VisibleWhen = ("model", ["auto", "elastic", "rigid", "fixed"]),
                 Default = _ => new PropertyValue.Real(1e6),
             },
             new("poisson", PropertyType.Real, new("ポアソン比", "Poisson's ratio"), new("引っ張った時に横へ縮む割合", "Sideways contraction when stretched"))
             {
-                Min = 0, Max = 0.49, RequiresReset = true,
+                Min = 0, Max = 0.49, RequiresReset = true, VisibleWhen = ("model", ["auto", "elastic", "rigid", "fixed"]),
                 Default = _ => new PropertyValue.Real(0.3),
+            },
+            new("viscosity", PropertyType.Real, new("粘性率", "Viscosity"), new("流れにくさ。20 ℃ の水は約 0.001、食用油は約 0.07、蜂蜜は約 10", "Resistance to flow; about 0.001 for water at 20 °C, 0.07 for cooking oil and 10 for honey"))
+            {
+                Dimension = Dimension.Viscosity, Min = 0, RequiresReset = true, VisibleWhen = ("model", ["fluid"]), Default = _ => new PropertyValue.Real(0.001),
             },
             new("friction", PropertyType.Real, new("摩擦係数", "Friction coefficient"), new("触れた相手との幾何平均を使う。静止と動の区別はしない。鋼どうしは約 0.6、氷の上は約 0.05", "Combined with the other body by the geometric mean; static and kinetic are equal. About 0.6 for steel on steel, 0.05 on ice"))
             {
-                Min = 0, RequiresReset = true, Default = _ => new PropertyValue.Real(0.3),
+                Min = 0, RequiresReset = true, VisibleWhen = ("model", ["auto", "elastic", "rigid", "fixed"]), Default = _ => new PropertyValue.Real(0.3),
             },
             new("restitution", PropertyType.Real, new("反発係数", "Restitution"), new("ぶつかった後の速さ ÷ 前の速さ。1 ならエネルギーを失わない", "Speed after an impact ÷ speed before; 1 loses no energy"))
             {
@@ -184,7 +190,7 @@ public static class SchemaCatalog
             {
                 Dimension = Dimension.Length, RequiresReset = true, VisibleWhen = ("support", ["pivot"]), Default = _ => new PropertyValue.Vector(Vector3D.Zero),
             },
-            InitialVector("velocity", new("初速度", "Initial velocity"), Dimension.Velocity) with { VisibleWhen = ("model", ["auto", "elastic", "rigid"]) },
+            InitialVector("velocity", new("初速度", "Initial velocity"), Dimension.Velocity) with { VisibleWhen = ("model", ["auto", "elastic", "rigid", "fluid"]) },
             InitialVector("angularVelocity", new("初期角速度", "Initial angular velocity"), Dimension.AngularVelocity) with { VisibleWhen = ("model", ["auto", "elastic", "rigid"]) },
         ]) { IsPhysical = true },
     ];

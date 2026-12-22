@@ -157,6 +157,13 @@ public sealed class RigidSolver : IContinuumSolver
     /// <summary>物体の、初めの位置から今の位置への移動と回転。</summary>
     public Pose Placement(int body) => groups[parts[body].Group].Placement;
 
+    /// <summary>物体が属するまとまりの、動きの中心（重心、または支点。初めの位置）と、力を受けた時の動きやすさ。</summary>
+    public (Vector3D Center, double Lightness, Matrix Turning, bool Moves) Hold(int body)
+    {
+        var g = groups[parts[body].Group];
+        return (g.Origin, g.Lightness, g.InverseInertia, g.Moves);
+    }
+
     /// <summary>今の位置 p での、物体の速度。</summary>
     public Vector3D VelocityAt(int body, Vector3D p) => groups[parts[body].Group].VelocityAt(p);
 

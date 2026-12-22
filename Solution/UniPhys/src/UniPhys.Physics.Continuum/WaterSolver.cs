@@ -35,6 +35,8 @@ public struct WaterGap<T> where T : unmanaged, INumber<T>
     public T Distance;
     /// <summary>最も近い固体の番号。</summary>
     public int Body;
+    /// <summary>格子の中の固体の表面の面積 × 水から固体へ向かう単位法線。</summary>
+    public Vec3<T> Side;
 }
 
 /// <summary>固体の位置と動き。回転行列は、物体の座標からワールドの座標へ移す。</summary>
@@ -50,6 +52,8 @@ public struct WaterMotion<T> where T : unmanaged, INumber<T>
     public Vec3<T> Corner;
     public T Spacing;
     public int X, Y, Z, Start;
+    /// <summary>動く固体なら 1。</summary>
+    public int Moves;
 }
 
 /// <summary>固体が水から受ける力積と、中心のまわりの角力積。または、それによる速度と角速度の変化。</summary>
@@ -62,10 +66,19 @@ public struct WaterPush<T> where T : unmanaged, INumber<T>
 public struct WaterSolids<T> where T : unmanaged, INumber<T>
 {
     public int Count;
-    public ArrayView<WaterGap<T>> Gaps;
+    public ArrayView<WaterGap<T>> Gaps, Still;
     public ArrayView<WaterMotion<T>> Motions;
     /// <summary>距離の表。固体ごとに並べる。</summary>
     public ArrayView<T> Distances;
+}
+
+/// <summary>圧力の連立方程式の係数。</summary>
+public struct WaterLinks<T> where T : unmanaged, INumber<T>
+{
+    /// <summary>格子と、x、y、z の下側の隣との結び付き。</summary>
+    public ArrayView<Vec3<T>> Lower;
+    /// <summary>対角の係数。圧力を求めない格子では 0。</summary>
+    public ArrayView<T> Diagonal;
 }
 
 public struct WaterRules<T> where T : unmanaged, INumber<T>
@@ -120,25 +133,32 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     private readonly Action<Index1D, int, T, ArrayView<T>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>> steer;
     private readonly Action<Index1D, int, T, ArrayView<WaterCell<T>>, ArrayView<T>> rescale;
     private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>, T, ArrayView<WaterCell<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>> predict;
-    private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>, T, T, ArrayView<WaterCell<T>>, ArrayView<Vec3<T>>, ArrayView<WaterPush<T>>, ArrayView<T>, ArrayView<T>> prepare;
-    private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>, ArrayView<WaterCell<T>>, ArrayView<WaterPush<T>>, ArrayView<T>, ArrayView<T>, ArrayView<T>> apply;
-    private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>, T, ArrayView<WaterCell<T>>, ArrayView<T>, ArrayView<T>> aim;
-    private readonly Action<Index1D, int, T, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>> descend;
-    private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>, ArrayView<WaterCell<T>>, ArrayView<T>, ArrayView<T>> measure;
+    private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>, WaterLinks<T>, T, T, ArrayView<WaterCell<T>>, ArrayView<Vec3<T>>, ArrayView<WaterPush<T>>, ArrayView<T>, ArrayView<T>> prepare;
+    private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>, WaterLinks<T>, ArrayView<WaterPush<T>>, ArrayView<T>, ArrayView<T>, ArrayView<T>> apply;
+    private readonly Action<Index1D, int, WaterLinks<T>, T, ArrayView<T>, ArrayView<T>> aim;
+    private readonly Action<Index1D, int, WaterLinks<T>, T, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>> descend;
+    private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>, ArrayView<WaterCell<T>>, WaterLinks<T>> weave;
     private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>, T, ArrayView<WaterCell<T>>, ArrayView<T>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<WaterState<T>>> correct;
     private readonly Action<Index1D, int, WaterRules<T>, ArrayView<Vec3<T>>, ArrayView<T>> fastest;
     private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>, ArrayView<WaterCell<T>>, ArrayView<T>, ArrayView<WaterPush<T>>> press;
     private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>, T, ArrayView<WaterCell<T>>, ArrayView<WaterPush<T>>> buoy;
     private readonly Action<Index1D, int, WaterSolids<T>, ArrayView<WaterPush<T>>, ArrayView<WaterPush<T>>> reply;
-    private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>> carve;
+    private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>, int> carve;
+    private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>> seal;
     private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>, ArrayView<WaterState<T>>, ArrayView<WaterState<T>>> evict;
     private readonly IReadOnlyList<WaterBody> bodies;
     private readonly IWaterBodies? others;
     /// <summary>固体の、ステップの中間の速度と角速度（無次元）。</summary>
     private readonly Twist[] motion;
+    /// <summary>今の時刻より後の分として、まだ固体に渡していない力積。こうすると、固体の速度がいつも今の時刻の値になる。</summary>
+    private readonly Twist[] pending;
     private readonly WaterMotion<T>[] motionValues;
     private readonly MemoryBuffer1D<WaterMotion<T>, Stride1D.Dense> motions;
-    private readonly MemoryBuffer1D<WaterGap<T>, Stride1D.Dense> gaps;
+    /// <summary>今の、塞がれていない部分と、動かない固体だけで求めたもの。</summary>
+    private readonly MemoryBuffer1D<WaterGap<T>, Stride1D.Dense> gaps, still;
+    private readonly MemoryBuffer1D<Vec3<T>, Stride1D.Dense> grips;
+    private readonly MemoryBuffer1D<T, Stride1D.Dense> weights;
+    private readonly WaterLinks<T> links;
     private readonly MemoryBuffer1D<T, Stride1D.Dense> distances;
     private readonly MemoryBuffer1D<WaterPush<T>, Stride1D.Dense> pushes, replies;
     private readonly WaterSolids<T> solids;
@@ -165,6 +185,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         others = immersed;
         bodies = immersed?.Bodies ?? [];
         motion = new Twist[bodies.Count];
+        pending = new Twist[bodies.Count];
         this.tolerance = tolerance;
         blockSize = accelerator.AcceleratorType == AcceleratorType.CPU ? CpuBlockSize : GpuBlockSize;
         blocks = (grid.Cells + blockSize - 1) / blockSize;
@@ -206,11 +227,11 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         steer = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, T, ArrayView<T>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>>(SteerBlock);
         rescale = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, T, ArrayView<WaterCell<T>>, ArrayView<T>>(RescaleBlock);
         predict = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterRules<T>, WaterSolids<T>, T, ArrayView<WaterCell<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>>(PredictBlock);
-        prepare = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterRules<T>, WaterSolids<T>, T, T, ArrayView<WaterCell<T>>, ArrayView<Vec3<T>>, ArrayView<WaterPush<T>>, ArrayView<T>, ArrayView<T>>(PrepareBlock);
-        apply = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterRules<T>, WaterSolids<T>, ArrayView<WaterCell<T>>, ArrayView<WaterPush<T>>, ArrayView<T>, ArrayView<T>, ArrayView<T>>(ApplyBlock);
-        aim = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterRules<T>, WaterSolids<T>, T, ArrayView<WaterCell<T>>, ArrayView<T>, ArrayView<T>>(AimBlock);
-        descend = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, T, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>>(DescendBlock);
-        measure = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterRules<T>, WaterSolids<T>, ArrayView<WaterCell<T>>, ArrayView<T>, ArrayView<T>>(MeasureBlock);
+        prepare = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterRules<T>, WaterSolids<T>, WaterLinks<T>, T, T, ArrayView<WaterCell<T>>, ArrayView<Vec3<T>>, ArrayView<WaterPush<T>>, ArrayView<T>, ArrayView<T>>(PrepareBlock);
+        apply = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterRules<T>, WaterSolids<T>, WaterLinks<T>, ArrayView<WaterPush<T>>, ArrayView<T>, ArrayView<T>, ArrayView<T>>(ApplyBlock);
+        aim = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterLinks<T>, T, ArrayView<T>, ArrayView<T>>(AimBlock);
+        descend = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterLinks<T>, T, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>>(DescendBlock);
+        weave = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterRules<T>, WaterSolids<T>, ArrayView<WaterCell<T>>, WaterLinks<T>>(WeaveBlock);
         correct = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterRules<T>, WaterSolids<T>, T, ArrayView<WaterCell<T>>, ArrayView<T>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<WaterState<T>>>(CorrectBlock);
         fastest = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterRules<T>, ArrayView<Vec3<T>>, ArrayView<T>>(FastestBlock);
         lean = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, T, ArrayView<Vec3<T>>, ArrayView<WaterState<T>>>(LeanBlock);
@@ -221,20 +242,25 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         press = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterRules<T>, WaterSolids<T>, ArrayView<WaterCell<T>>, ArrayView<T>, ArrayView<WaterPush<T>>>(PressBlock);
         buoy = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterRules<T>, WaterSolids<T>, T, ArrayView<WaterCell<T>>, ArrayView<WaterPush<T>>>(BuoyBlock);
         reply = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterSolids<T>, ArrayView<WaterPush<T>>, ArrayView<WaterPush<T>>>(ReplyKernel);
-        carve = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterRules<T>, WaterSolids<T>>(CarveBlock);
+        carve = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterRules<T>, WaterSolids<T>, int>(CarveBlock);
+        seal = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterRules<T>, WaterSolids<T>>(SealBlock);
         evict = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterRules<T>, WaterSolids<T>, ArrayView<WaterState<T>>, ArrayView<WaterState<T>>>(EvictBlock);
         var count = bodies.Count;
         (motionValues, var table) = Tables();
         motions = accelerator.Allocate1D(count > 0 ? motionValues : new WaterMotion<T>[1]);
         distances = accelerator.Allocate1D(count > 0 ? table : new T[1]);
         gaps = accelerator.Allocate1D<WaterGap<T>>(count > 0 ? grid.Cells : 1);
+        still = accelerator.Allocate1D<WaterGap<T>>(count > 0 ? grid.Cells : 1);
+        grips = accelerator.Allocate1D<Vec3<T>>(grid.Cells);
+        weights = accelerator.Allocate1D<T>(grid.Cells);
+        links = new() { Lower = grips.View, Diagonal = weights.View };
         pushes = accelerator.Allocate1D(new WaterPush<T>[Math.Max(1, blocks * count)]);
         replies = accelerator.Allocate1D(new WaterPush<T>[Math.Max(1, count)]);
-        this.solids = new() { Count = count, Gaps = gaps.View, Motions = motions.View, Distances = distances.View };
+        this.solids = new() { Count = count, Gaps = gaps.View, Still = still.View, Motions = motions.View, Distances = distances.View };
         var room = (double)grid.Cells;
         if (count > 0)
         {
-            Place();
+            Place(true);
             // 固体のある所の水を除く。
             var open = gaps.GetAsArray1D();
             var values = state.GetAsArray1D();
@@ -294,6 +320,8 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         lean(blocks, blockSize, TReal.From(-dt / 2), nearby.View, state.View);
         if (bodies.Count > 0)
         {
+            for (var i = 0; i < bodies.Count; i++)
+                Push(i, pending[i]);
             others!.Advance(seconds);
             Place();
             evict(blocks, blockSize, rules, solids, state.View, next.View);
@@ -342,7 +370,8 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             Rub(force, pushed);
         predict(blocks, blockSize, rules, solids, TReal.From(force), cells.View, velocity.View, faces.View);
         Reply(pressure);
-        prepare(blocks, blockSize, rules, solids, TReal.From(0.5 / ahead), TReal.From(0.1 * fast), cells.View, faces.View, replies.View, pressure.View, residual.View);
+        weave(blocks, blockSize, rules, solids, cells.View, links);
+        prepare(blocks, blockSize, rules, solids, links, TReal.From(0.5 / ahead), TReal.From(0.1 * fast), cells.View, faces.View, replies.View, pressure.View, residual.View);
         lastStep = force;
         Solve(tolerance / ahead);
         if (bodies.Count > 0)
@@ -354,12 +383,15 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             {
                 motion[i] += Soften(i, squeezed[i]);
                 var total = pushed[i] + squeezed[i];
-                others!.Push(i, total.Linear * (units.Mass * units.Speed), total.Angular * (units.Mass * units.Speed * units.Length));
+                Push(i, total * share);
+                pending[i] = total * (1 - share);
             }
             Upload();
         }
         correct(blocks, blockSize, rules, solids, TReal.From(force), cells.View, pressure.View, velocity.View, faces.View, state.View);
     }
+
+    private void Push(int body, Twist push) => others!.Push(body, push.Linear * (units.Mass * units.Speed), push.Angular * (units.Mass * units.Speed * units.Length));
 
     /// <summary>粘性による速度の変化を、陰的に解く。粘りが強くても、時間刻みを縮めずに済む。</summary>
     /// <param name="total">固体が受けた力積。粘性の分を加える。</param>
@@ -503,10 +535,21 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     }
 
     /// <summary>固体の今の位置に合わせて、格子の塞がれていない部分を求め直す。</summary>
-    private void Place()
+    /// <param name="first">初めてか。動かない固体の分は、初めに1度だけ求める。</param>
+    private void Place(bool first = false)
     {
         Upload();
-        carve(blocks, blockSize, rules, solids);
+        if (first)
+        {
+            carve(blocks, blockSize, rules, solids, 1);
+            seal(blocks, blockSize, rules, solids);
+            still.View.CopyFrom(gaps.View);
+        }
+        if (first || bodies.Any(Moves))
+        {
+            carve(blocks, blockSize, rules, solids, 0);
+            seal(blocks, blockSize, rules, solids);
+        }
     }
 
     /// <summary>固体ごとに、表面までの距離の表を作る。表の間隔は、格子の幅の半分か、形の大きさの 1/96 の粗い方。</summary>
@@ -520,12 +563,14 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             var corner = bodies[i].Min - new Vector3D(1, 1, 1) * (2 * spacing);
             int Points(double length) => (int)Math.Ceiling(length / spacing) + 5;
             var (nx, ny, nz) = (Points(size.X), Points(size.Y), Points(size.Z));
-            found[i] = new() { Corner = ToReal(corner * (1 / units.Length)), Spacing = TReal.From(spacing / units.Length), X = nx, Y = ny, Z = nz, Start = table.Count };
+            found[i] = new() { Corner = ToReal(corner * (1 / units.Length)), Spacing = TReal.From(spacing / units.Length), X = nx, Y = ny, Z = nz, Start = table.Count, Moves = Moves(bodies[i]) ? 1 : 0 };
             for (var k = 0; k < nx * ny * nz; k++)
                 table.Add(TReal.From(bodies[i].Distance(corner + new Vector3D(k % nx, k / nx % ny, k / (nx * ny)) * spacing) / units.Length));
         }
         return (found, [.. table]);
     }
+
+    private static bool Moves(WaterBody body) => body.Lightness > 0 || body.Softness.Trace > 0;
 
     /// <summary>圧力の連立1次方程式を、前処理つきの共役勾配法で解く。</summary>
     private void Solve(double limit)
@@ -536,22 +581,21 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             Center(residual);
         }
         // residual には、圧力の初めの見積もりでの残りが入っている。
-        measure(blocks, blockSize, rules, solids, cells.View, residual.View, sums.View);
+        descend(blocks, blockSize, links, T.Zero, direction.View, image.View, pressure.View, residual.View, sums.View);
         var rate = Sum();
-        aim(blocks, blockSize, rules, solids, T.Zero, cells.View, residual.View, direction.View);
+        aim(blocks, blockSize, links, T.Zero, residual.View, direction.View);
         var goal = limit * limit * grid.Cells / 6;
         for (var i = 0; i < MostIterations && rate > goal; i++)
         {
             Reply(direction);
-            apply(blocks, blockSize, rules, solids, cells.View, replies.View, direction.View, image.View, sums.View);
+            apply(blocks, blockSize, rules, solids, links, replies.View, direction.View, image.View, sums.View);
             var curve = Sum();
             // 丸めの範囲まで解けた。
             if (!(curve > 0))
                 break;
-            descend(blocks, blockSize, TReal.From(rate / curve), direction.View, image.View, pressure.View, residual.View);
-            measure(blocks, blockSize, rules, solids, cells.View, residual.View, sums.View);
+            descend(blocks, blockSize, links, TReal.From(rate / curve), direction.View, image.View, pressure.View, residual.View, sums.View);
             var now = Sum();
-            aim(blocks, blockSize, rules, solids, TReal.From(now / rate), cells.View, residual.View, direction.View);
+            aim(blocks, blockSize, links, TReal.From(now / rate), residual.View, direction.View);
             rate = now;
             Iterations++;
         }
@@ -599,6 +643,9 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         return [.. values.Select((q, i) => new FluidPoint(TReal.ToDouble(q.Mass) * units.Density, lastStep > 0 ? TReal.ToDouble(p[i]) / lastStep * units.Stress : 0, Velocity(i)))];
     }
 
+    /// <summary>格子ごとの、塞がれていない体積のうち水が占める割合。固体に塞がれた格子では −1。</summary>
+    public double[] Fill() => [.. cells.GetAsArray1D().Select(c => c.Room > T.Zero ? TReal.ToDouble(c.Fill) : -1)];
+
     public IEnumerable<MaterialSample> Samples() => Read().Select((p, i) => (p, i)).Where(x => x.p.Density > 0).Select(x =>
         new MaterialSample(0, x.p.Density * Math.Pow(grid.CellSize, 3), x.p.Density / units.Density * Math.Pow(grid.CellSize, 3), grid.Center(x.i), x.p.Velocity));
 
@@ -612,7 +659,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
 
     public void Dispose()
     {
-        foreach (var buffer in new IDisposable[] { state, next, start, cells, faces, velocity, change, nearby, lag, heading, drag, lead, pressure, residual, direction, image, sums, motions, distances, gaps, pushes, replies })
+        foreach (var buffer in new IDisposable[] { state, next, start, cells, faces, velocity, change, nearby, lag, heading, drag, lead, pressure, residual, direction, image, sums, motions, distances, gaps, still, grips, weights, pushes, replies })
             buffer.Dispose();
     }
 
@@ -1019,28 +1066,48 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         return T.One / T.Max(mass + other - half, TReal.From(0.1));
     }
 
-    /// <summary>格子 i から見た「A p」のうち、隣の格子との間の分。水の外の圧力は 0。</summary>
-    private static T Image(ArrayView<WaterCell<T>> cells, ArrayView<T> p, WaterRules<T> rules, WaterSolids<T> solids, int i, out T diagonal)
+    /// <summary>圧力の方程式の係数を、格子ごとに求める。</summary>
+    private static void WeaveBlock(Index1D block, int size, WaterRules<T> rules, WaterSolids<T> solids, ArrayView<WaterCell<T>> cells, WaterLinks<T> links)
     {
-        int x = i % rules.X, y = i / rules.X % rules.Y, z = i / (rules.X * rules.Y);
-        var (sum, own) = (T.Zero, cells[i].Fill);
-        diagonal = T.Zero;
-        for (var k = 0; k < 6; k++)
+        var end = IntrinsicMath.Min((block + 1) * size, cells.IntLength);
+        for (var i = block * size; i < end; i++)
         {
-            if (rules.IsFlat(k / 2))
-                continue;
-            var at = Neighbor(rules, x, y, z, k / 2, k % 2 * 2 - 1);
-            if (at < 0)
-                continue;
-            var grip = Grip(own, cells[at].Fill) * Area(solids, rules, x, y, z, k / 2, k % 2);
-            diagonal += grip;
-            if (IsWet(cells[at]))
-                sum -= grip * p[at];
+            int x = i % rules.X, y = i / rules.X % rules.Y, z = i / (rules.X * rules.Y);
+            var (lower, diagonal, wet) = (new Vec3<T>(), T.Zero, IsWet(cells[i]));
+            for (var k = 0; k < 6; k++)
+            {
+                if (rules.IsFlat(k / 2))
+                    continue;
+                var at = Neighbor(rules, x, y, z, k / 2, k % 2 * 2 - 1);
+                if (at < 0 || !wet && !IsWet(cells[at]))
+                    continue;
+                var grip = Grip(cells[i].Fill, cells[at].Fill) * Area(solids, rules, x, y, z, k / 2, k % 2);
+                diagonal += grip;
+                if (k % 2 == 0)
+                    lower += Unit(k / 2) * grip;
+            }
+            links.Lower[i] = lower;
+            links.Diagonal[i] = wet ? diagonal : T.Zero;
         }
-        return sum + diagonal * p[i];
     }
 
-    private static void PrepareBlock(Index1D block, int size, WaterRules<T> rules, WaterSolids<T> solids, T rate, T most, ArrayView<WaterCell<T>> cells, ArrayView<Vec3<T>> faces, ArrayView<WaterPush<T>> replies, ArrayView<T> p, ArrayView<T> r)
+    /// <summary>格子 i から見た「A p」のうち、隣の格子との間の分。水の外では p が 0 になっている。</summary>
+    private static T Image(WaterLinks<T> links, ArrayView<T> p, WaterRules<T> rules, int i)
+    {
+        int x = i % rules.X, y = i / rules.X % rules.Y, z = i / (rules.X * rules.Y);
+        var sum = links.Diagonal[i] * p[i];
+        for (var axis = 0; axis < 3; axis++)
+        {
+            int below = Neighbor(rules, x, y, z, axis, -1), above = Neighbor(rules, x, y, z, axis, 1);
+            if (below >= 0)
+                sum -= Component(links.Lower[i], axis) * p[below];
+            if (above >= 0)
+                sum -= Component(links.Lower[above], axis) * p[above];
+        }
+        return sum;
+    }
+
+    private static void PrepareBlock(Index1D block, int size, WaterRules<T> rules, WaterSolids<T> solids, WaterLinks<T> links, T rate, T most, ArrayView<WaterCell<T>> cells, ArrayView<Vec3<T>> faces, ArrayView<WaterPush<T>> replies, ArrayView<T> p, ArrayView<T> r)
     {
         var end = IntrinsicMath.Min((block + 1) * size, cells.IntLength);
         for (var i = block * size; i < end; i++)
@@ -1056,7 +1123,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             if (excess < T.Zero && !(solids.Count > 0 && IsInside(cells, rules, x, y, z)))
                 excess = T.Zero;
             // 急に押し出すと水がはじけるので、流れの速さに見合う分ずつにする。
-            r[i] = T.Max(-most, T.Min(most, excess * rate)) - Divergence(faces, rules, solids, x, y, z) - Image(cells, p, rules, solids, i, out _);
+            r[i] = T.Max(-most, T.Min(most, excess * rate)) - Divergence(faces, rules, solids, x, y, z) - Image(links, p, rules, i);
             if (solids.Count > 0)
             {
                 var (side, body) = (Side(solids, rules, x, y, z), solids.Gaps[i].Body);
@@ -1077,16 +1144,16 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         return true;
     }
 
-    private static void ApplyBlock(Index1D block, int size, WaterRules<T> rules, WaterSolids<T> solids, ArrayView<WaterCell<T>> cells, ArrayView<WaterPush<T>> replies, ArrayView<T> d, ArrayView<T> q, ArrayView<T> sums)
+    private static void ApplyBlock(Index1D block, int size, WaterRules<T> rules, WaterSolids<T> solids, WaterLinks<T> links, ArrayView<WaterPush<T>> replies, ArrayView<T> d, ArrayView<T> q, ArrayView<T> sums)
     {
-        var (sum, end) = (T.Zero, IntrinsicMath.Min((block + 1) * size, cells.IntLength));
+        var (sum, end) = (T.Zero, IntrinsicMath.Min((block + 1) * size, d.IntLength));
         for (var i = block * size; i < end; i++)
         {
             q[i] = T.Zero;
-            if (!IsWet(cells[i]))
+            if (links.Diagonal[i] <= T.Zero)
                 continue;
-            q[i] = Image(cells, d, rules, solids, i, out _);
-            if (solids.Count > 0)
+            q[i] = Image(links, d, rules, i);
+            if (solids.Count > 0 && solids.Gaps[i].Distance < TReal.From(2))
             {
                 int x = i % rules.X, y = i / rules.X % rules.Y, z = i / (rules.X * rules.Y), body = solids.Gaps[i].Body;
                 q[i] += Vec3<T>.Dot(Side(solids, rules, x, y, z), Turned(replies[body], Arm(solids, rules, body, x, y, z)));
@@ -1106,10 +1173,10 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         var end = IntrinsicMath.Min((block + 1) * size, cells.IntLength);
         for (var i = block * size; i < end; i++)
         {
-            if (!IsWet(cells[i]))
+            if (solids.Gaps[i].Distance > TReal.From(2) || !IsWet(cells[i]))
                 continue;
             int x = i % rules.X, y = i / rules.X % rules.Y, z = i / (rules.X * rules.Y), body = solids.Gaps[i].Body;
-            var side = Side(solids, rules, x, y, z);
+            var side = solids.Gaps[i].Side;
             if (Vec3<T>.Dot(side, side) > T.Zero)
                 Add(pushes, block * solids.Count + body, side * p[i], Arm(solids, rules, body, x, y, z));
         }
@@ -1150,7 +1217,8 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     }
 
     /// <summary>固体の今の位置から、格子ごとに塞がれていない部分を求める。</summary>
-    private static void CarveBlock(Index1D block, int size, WaterRules<T> rules, WaterSolids<T> solids)
+    /// <param name="only">1 なら、動かない固体だけを調べる。0 なら、動く固体から離れた格子では、前に動かない固体だけで求めた値を使う。</param>
+    private static void CarveBlock(Index1D block, int size, WaterRules<T> rules, WaterSolids<T> solids, int only)
     {
         var end = IntrinsicMath.Min((block + 1) * size, solids.Gaps.IntLength);
         for (var i = block * size; i < end; i++)
@@ -1158,7 +1226,36 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             int x = i % rules.X, y = i / rules.X % rules.Y, z = i / (rules.X * rules.Y);
             var half = TReal.From(0.5);
             var center = new Vec3<T>(TReal.From(x) + half, TReal.From(y) + half, TReal.From(z) + half);
-            var distance = Distance(solids, rules, center, out var body);
+            // 格子に届きうる固体だけを、細かく調べる。63 番目より後は、いつも調べる。
+            var (distance, body, near) = (TReal.From(1e6), 0, 0L);
+            for (var b = 0; b < solids.Count; b++)
+            {
+                if (solids.Motions[b].Moves == only)
+                    continue;
+                var d = Look(solids, solids.Motions[b], Apart(rules, center - solids.Motions[b].Center));
+                if (d < distance)
+                    (distance, body) = (d, b);
+                if (d < TReal.From(2))
+                    near |= 1L << IntrinsicMath.Min(b, 63);
+            }
+            if (only == 0)
+            {
+                if (near == 0)
+                {
+                    solids.Gaps[i] = solids.Still[i];
+                    continue;
+                }
+                for (var b = 0; b < solids.Count; b++)
+                {
+                    if (solids.Motions[b].Moves == 1)
+                        continue;
+                    var d = Look(solids, solids.Motions[b], Apart(rules, center - solids.Motions[b].Center));
+                    if (d < distance)
+                        (distance, body) = (d, b);
+                    if (d < TReal.From(2))
+                        near |= 1L << IntrinsicMath.Min(b, 63);
+                }
+            }
             var gap = new WaterGap<T> { Volume = T.One, Lower = new(T.One, T.One, T.One), Upper = new(T.One, T.One, T.One), Distance = distance, Body = body };
             if (distance <= -T.One)
                 gap = new() { Distance = distance, Body = body };
@@ -1166,13 +1263,36 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             {
                 var volume = T.Zero;
                 for (var k = 0; k < Parts; k++)
-                    volume += Opening(solids, rules, center + Unit(2) * (Part(k) - half), 0, 1);
+                    volume += Opening(solids, rules, near, center + Unit(2) * (Part(k) - half), 0, 1);
                 gap.Volume = volume / TReal.From(Parts);
                 if (gap.Volume < TReal.From(0.02))
                     gap.Volume = T.Zero;
-                gap.Lower = new(Opening(solids, rules, center - Unit(0) * half, 1, 2), Opening(solids, rules, center - Unit(1) * half, 2, 0), Opening(solids, rules, center - Unit(2) * half, 0, 1));
-                gap.Upper = new(Opening(solids, rules, center + Unit(0) * half, 1, 2), Opening(solids, rules, center + Unit(1) * half, 2, 0), Opening(solids, rules, center + Unit(2) * half, 0, 1));
+                gap.Lower = new(Opening(solids, rules, near, center - Unit(0) * half, 1, 2), Opening(solids, rules, near, center - Unit(1) * half, 2, 0), Opening(solids, rules, near, center - Unit(2) * half, 0, 1));
+                gap.Upper = new(Opening(solids, rules, near, center + Unit(0) * half, 1, 2), Opening(solids, rules, near, center + Unit(1) * half, 2, 0), Opening(solids, rules, near, center + Unit(2) * half, 0, 1));
             }
+            solids.Gaps[i] = gap;
+        }
+    }
+
+    /// <summary>塞がれた格子との間の面を閉じ、格子の中の固体の表面の面積と向きを求める。</summary>
+    private static void SealBlock(Index1D block, int size, WaterRules<T> rules, WaterSolids<T> solids)
+    {
+        var end = IntrinsicMath.Min((block + 1) * size, solids.Gaps.IntLength);
+        for (var i = block * size; i < end; i++)
+        {
+            var gap = solids.Gaps[i];
+            if (gap.Distance > TReal.From(2))
+                continue;
+            int x = i % rules.X, y = i / rules.X % rules.Y, z = i / (rules.X * rules.Y);
+            for (var axis = 0; axis < 3; axis++)
+            {
+                int below = Neighbor(rules, x, y, z, axis, -1), above = Neighbor(rules, x, y, z, axis, 1);
+                if (gap.Volume == T.Zero || below >= 0 && solids.Gaps[below].Volume == T.Zero)
+                    gap.Lower += Unit(axis) * -Component(gap.Lower, axis);
+                if (gap.Volume == T.Zero || above >= 0 && solids.Gaps[above].Volume == T.Zero)
+                    gap.Upper += Unit(axis) * -Component(gap.Upper, axis);
+            }
+            gap.Side = gap.Lower + gap.Upper * -T.One;
             solids.Gaps[i] = gap;
         }
     }
@@ -1183,29 +1303,25 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     private static T Part(int k) => (TReal.From(k) + TReal.From(0.5)) / TReal.From(Parts);
 
     /// <summary>middle を中心とし、軸 u と v に沿う一辺1の正方形のうち、固体の外にある割合。</summary>
-    private static T Opening(WaterSolids<T> solids, WaterRules<T> rules, Vec3<T> middle, int u, int v)
+    private static T Opening(WaterSolids<T> solids, WaterRules<T> rules, long near, Vec3<T> middle, int u, int v)
     {
         var (sum, half) = (T.Zero, TReal.From(0.5));
         for (var k = 0; k < Parts * Parts; k++)
         {
-            var d = Distance(solids, rules, middle + Unit(u) * (Part(k % Parts) - half) + Unit(v) * (Part(k / Parts) - half), out _);
+            var d = Distance(solids, rules, near, middle + Unit(u) * (Part(k % Parts) - half) + Unit(v) * (Part(k / Parts) - half));
             // 小さな正方形の中で、表面が横切る分をなめらかに数える。
             sum += T.Min(T.One, T.Max(T.Zero, d * TReal.From(Parts) + half));
         }
         return sum / TReal.From(Parts * Parts);
     }
 
-    /// <summary>最も近い固体と、その表面までの距離。p は格子の幅を1とした位置。</summary>
-    private static T Distance(WaterSolids<T> solids, WaterRules<T> rules, Vec3<T> p, out int body)
+    /// <summary>near に印のある固体の表面までの、最も短い距離。p は格子の幅を1とした位置。</summary>
+    private static T Distance(WaterSolids<T> solids, WaterRules<T> rules, long near, Vec3<T> p)
     {
         var least = TReal.From(1e6);
-        body = 0;
         for (var b = 0; b < solids.Count; b++)
-        {
-            var d = Look(solids, solids.Motions[b], Apart(rules, p - solids.Motions[b].Center));
-            if (d < least)
-                (least, body) = (d, b);
-        }
+            if ((near >> IntrinsicMath.Min(b, 63) & 1) != 0)
+                least = T.Min(least, Look(solids, solids.Motions[b], Apart(rules, p - solids.Motions[b].Center)));
         return least;
     }
 
@@ -1290,21 +1406,12 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     {
         if (solids.Count == 0)
             return T.One;
-        var at = Neighbor(rules, x, y, z, axis, side * 2 - 1);
-        var gap = solids.Gaps[rules.Index(x, y, z)];
-        if (gap.Volume == T.Zero || at >= 0 && solids.Gaps[at].Volume == T.Zero)
-            return T.Zero;
-        return Component(side == 0 ? gap.Lower : gap.Upper, axis);
+        var i = rules.Index(x, y, z);
+        return Component(side == 0 ? solids.Gaps[i].Lower : solids.Gaps[i].Upper, axis);
     }
 
     /// <summary>格子の中の固体の表面の面積 × 水から固体へ向かう単位法線。閉じた形なので、6面の差から決まる。</summary>
-    private static Vec3<T> Side(WaterSolids<T> solids, WaterRules<T> rules, int x, int y, int z)
-    {
-        if (solids.Count == 0 || solids.Gaps[rules.Index(x, y, z)].Distance > TReal.From(2))
-            return new();
-        return new(Area(solids, rules, x, y, z, 0, 0) - Area(solids, rules, x, y, z, 0, 1), Area(solids, rules, x, y, z, 1, 0) - Area(solids, rules, x, y, z, 1, 1),
-            Area(solids, rules, x, y, z, 2, 0) - Area(solids, rules, x, y, z, 2, 1));
-    }
+    private static Vec3<T> Side(WaterSolids<T> solids, WaterRules<T> rules, int x, int y, int z) => solids.Count == 0 ? new() : solids.Gaps[rules.Index(x, y, z)].Side;
 
     /// <summary>固体の重心から見た、格子の中心の位置。</summary>
     private static Vec3<T> Arm(WaterSolids<T> solids, WaterRules<T> rules, int body, int x, int y, int z)
@@ -1318,14 +1425,22 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
 
     private static Vec3<T> Turned(WaterPush<T> change, Vec3<T> arm) => change.Linear + Vec3<T>.Cross(change.Angular, arm);
 
-    private static void DescendBlock(Index1D block, int size, T step, ArrayView<T> d, ArrayView<T> q, ArrayView<T> p, ArrayView<T> r)
+    /// <summary>解 p と残り r を進め、残りの大きさを合計する。</summary>
+    private static void DescendBlock(Index1D block, int size, WaterLinks<T> links, T step, ArrayView<T> d, ArrayView<T> q, ArrayView<T> p, ArrayView<T> r, ArrayView<T> sums)
     {
-        var end = IntrinsicMath.Min((block + 1) * size, p.IntLength);
+        var (sum, end) = (T.Zero, IntrinsicMath.Min((block + 1) * size, p.IntLength));
         for (var i = block * size; i < end; i++)
         {
-            p[i] += d[i] * step;
-            r[i] -= q[i] * step;
+            if (links.Diagonal[i] <= T.Zero)
+                continue;
+            if (step != T.Zero)
+            {
+                p[i] += d[i] * step;
+                r[i] -= q[i] * step;
+            }
+            sum += r[i] * r[i] / links.Diagonal[i];
         }
+        sums[block] = sum;
     }
 
     /// <summary>水のある格子の値を合計する。counting が 1 なら、格子の数を数える。</summary>
@@ -1346,27 +1461,14 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
                 r[i] += by;
     }
 
-    private static T Preconditioned(ArrayView<WaterCell<T>> cells, ArrayView<T> r, WaterRules<T> rules, WaterSolids<T> solids, int i)
+    private static void AimBlock(Index1D block, int size, WaterLinks<T> links, T keep, ArrayView<T> r, ArrayView<T> d)
     {
-        if (!IsWet(cells[i]))
-            return T.Zero;
-        Image(cells, r, rules, solids, i, out var diagonal);
-        return diagonal > T.Zero ? r[i] / diagonal : T.Zero;
-    }
-
-    private static void MeasureBlock(Index1D block, int size, WaterRules<T> rules, WaterSolids<T> solids, ArrayView<WaterCell<T>> cells, ArrayView<T> r, ArrayView<T> sums)
-    {
-        var (sum, end) = (T.Zero, IntrinsicMath.Min((block + 1) * size, cells.IntLength));
+        var end = IntrinsicMath.Min((block + 1) * size, d.IntLength);
         for (var i = block * size; i < end; i++)
-            sum += r[i] * Preconditioned(cells, r, rules, solids, i);
-        sums[block] = sum;
-    }
-
-    private static void AimBlock(Index1D block, int size, WaterRules<T> rules, WaterSolids<T> solids, T keep, ArrayView<WaterCell<T>> cells, ArrayView<T> r, ArrayView<T> d)
-    {
-        var end = IntrinsicMath.Min((block + 1) * size, cells.IntLength);
-        for (var i = block * size; i < end; i++)
-            d[i] = Preconditioned(cells, r, rules, solids, i) + (keep == T.Zero ? T.Zero : d[i] * keep);
+        {
+            var next = links.Diagonal[i] > T.Zero ? r[i] / links.Diagonal[i] : T.Zero;
+            d[i] = keep == T.Zero ? next : next + d[i] * keep;
+        }
     }
 
     private static void CorrectBlock(Index1D block, int size, WaterRules<T> rules, WaterSolids<T> solids, T dt, ArrayView<WaterCell<T>> cells, ArrayView<T> p, ArrayView<Vec3<T>> velocity, ArrayView<Vec3<T>> faces, ArrayView<WaterState<T>> to)

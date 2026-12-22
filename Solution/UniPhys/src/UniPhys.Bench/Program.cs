@@ -14,6 +14,11 @@ if (args is ["fluid", ..])
     PhysicsVerification.RunFluid(args.Length > 1 ? int.Parse(args[1]) : 16);
     return;
 }
+if (args is ["water", ..])
+{
+    PhysicsVerification.RunWater(args.Length > 1 ? int.Parse(args[1]) : 16);
+    return;
+}
 using var devices = new ComputeDevices();
 Console.WriteLine($"OS: {RuntimeInformation.OSDescription} / {RuntimeInformation.FrameworkDescription}\n");
 Console.WriteLine("| デバイス | 種類 | メモリ GB | FP32 GFLOPS | FP64 GFLOPS | 帯域 GB/s | ティア | 状態 |");
