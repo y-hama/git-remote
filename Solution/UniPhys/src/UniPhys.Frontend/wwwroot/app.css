@@ -50,6 +50,7 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .context { position: fixed; }
 .backdrop { position: fixed; inset: 0; z-index: 20; }
 .run-state { margin-left: auto; padding-right: 6px; color: var(--muted); } .run-state.on { color: var(--focus); }
+.run-buttons { display: flex; gap: 2px; } .run-buttons button { display: flex; align-items: center; padding: 4px 8px; }
 .number { font-variant-numeric: tabular-nums; margin-left: 10px; color: var(--text); }
 
 .row { display: flex; align-items: center; gap: 4px; width: 100%; padding: 1px 10px; border: 1px solid transparent; border-radius: 0; background: none; text-align: left; cursor: default; }

@@ -113,7 +113,7 @@ public static class SchemaCatalog
             Color("color", new(0.8, 0.8, 0.8)),
         ]),
 
-        new(TraitKeys.Light, new("描画用照明", "Display light"),
+        new(TraitKeys.Light, new("照明", "Light"),
         [
             Choice("kind", new("種類", "Kind"), new("物理には影響しない照明", "Light that does not affect physics"), false, "point",
                 new("point", new("点", "Point")), new("directional", new("平行光（−Z 方向）", "Directional (along −Z)"))),
