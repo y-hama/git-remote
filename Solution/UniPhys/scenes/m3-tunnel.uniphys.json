@@ -1,0 +1,149 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Micro",
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": true,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        0
+      ],
+      "distance": 2.9e-08,
+      "azimuth": -1.5708,
+      "elevation": 1.1,
+      "fov": 0.785
+    }
+  },
+  "timeScale": 6e-15,
+  "nodes": [
+    {
+      "type": "object",
+      "id": "00000001-0000-0000-0000-000000000000",
+      "name": "容器",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "container",
+          "values": {
+            "size": [
+              3.2e-08,
+              1.2000000000000002e-08,
+              3e-10
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000002-0000-0000-0000-000000000000",
+      "name": "電子の波束",
+      "position": [
+        -8e-09,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "wave",
+          "values": {
+            "kind": "packet",
+            "particle": "electron",
+            "width": [
+              1.8000000000000002e-09,
+              1.8000000000000002e-09,
+              1.0000000000000002e-10
+            ],
+            "velocity": [
+              600000.0,
+              0,
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000003-0000-0000-0000-000000000000",
+      "name": "薄い壁",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              4.0000000000000007e-10,
+              1.2000000000000002e-08,
+              3e-10
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.5,
+              0.5,
+              0.5
+            ]
+          }
+        },
+        {
+          "key": "potential",
+          "values": {
+            "kind": "block",
+            "height": 1.9226119607999997e-19
+          }
+        }
+      ]
+    }
+  ]
+}

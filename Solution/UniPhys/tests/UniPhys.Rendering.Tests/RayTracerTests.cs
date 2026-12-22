@@ -603,6 +603,10 @@ public class RayTracerTests(RayTracerFixture fixture) : IClassFixture<RayTracerF
         }
         Assert.InRange(seen, size * size / 20, size * size);
         Assert.NotEqual(plain.Rgba, image.Rgba);
+        // 録画と画像の保存は、帯に分けて描く。
+        var saved = new LargeImage(scene, camera, size, size, heat: heat);
+        while (saved.Next(fixture.Tracer)) { }
+        Assert.Equal(image.Rgba, saved.Result.Rgba);
 
         // 画素の中心を通る光線が最初に当たる点。物体に固定した座標で表す。
         Vector3D? Hit(int px, int py)

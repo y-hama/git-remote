@@ -69,7 +69,12 @@ public static class WaveScenarios
         solver.Step(0.005, (int)(2 * 40 / k / 0.005));
         var values = solver.Read();
         var passed = values.Select((c, i) => solver.Grid.Position(i).X > thick / 2 ? c.Magnitude * c.Magnitude * h : 0).Sum();
-        // 波束に含まれる波数ごとの、通り抜ける割合の平均。
+        return (passed, Transmission(k, height, thick, width));
+    }
+
+    /// <summary>位置の広がり width、波数 k の波束が、高さ height、厚さ thick の壁を通り抜ける割合の厳密解。波束に含まれる波数ごとの割合を平均する。</summary>
+    public static double Transmission(double k, double height, double thick, double width)
+    {
         double Through(double q)
         {
             var energy = q * q / 2;
@@ -84,7 +89,7 @@ public static class WaveScenarios
             var w = Math.Exp(-2 * width * width * (q - k) * (q - k));
             (sum, weight) = (sum + w * Through(q), weight + w);
         }
-        return (passed, sum / weight);
+        return sum / weight;
     }
 
     /// <summary>ばねで閉じ込めた BEC の基底状態の、化学ポテンシャルと半径。それぞれ Thomas–Fermi の式で割った値。</summary>
