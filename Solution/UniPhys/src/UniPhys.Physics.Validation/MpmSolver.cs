@@ -22,6 +22,8 @@ public struct MpmParticle<T> where T : unmanaged, INumber<T>
 public struct MpmBody<T> where T : unmanaged, INumber<T>
 {
     public T Lambda, Shear, ParticleMass, ParticleVolume;
+    /// <summary>摩擦係数の平方根。触れた2つの物体の値を掛けて使う。</summary>
+    public T Grip;
 }
 
 /// <summary>計算領域の大きさと端の扱い。</summary>
@@ -44,7 +46,8 @@ public struct MpmGrid
 
 /// <summary>
 /// 検証用の古典ソルバ（MLS-MPM）。ニュートン力学の Neo-Hookean 弾性体を、GPR とは独立に解く。
-/// 物体ごとに別の速度場を持ち、触れて近づく時だけ力を及ぼし合う。摩擦は扱わない。
+/// 物体ごとに別の速度場を持ち、触れて近づく時だけ力を及ぼし合う。
+/// 剛体は、格子点の速度をその表面の速度に合わせる相手とする。
 /// </summary>
 /// <remarks>
 /// 粒子から格子への合計は固定小数点の整数で行う。加える順序によらず同じ値になり、結果が再現する。運動量も丸めでずれない。
@@ -65,19 +68,31 @@ public sealed class MpmSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
     private readonly MemoryBuffer1D<Vec3<T>, Stride1D.Dense> velocities;
     private readonly T step;
     private readonly Action<Index1D, MpmGrid, T, ArrayView<MpmParticle<T>>, ArrayView<MpmBody<T>>, ArrayView<long>> toGrid;
-    private readonly Action<Index1D, MpmGrid, int, ArrayView<long>, ArrayView<Vec3<T>>> updateGrid;
+    private readonly Action<Index1D, MpmGrid, Contacts, ArrayView<long>, ArrayView<MpmBody<T>>, ArrayView<Obstacle<T>>, ArrayView<T>, ArrayView<long>, ArrayView<Vec3<T>>> updateGrid;
+    private readonly ObstacleBuffer<T, TReal> obstacles;
+    private readonly Vec3<T> gravity;
+    private readonly bool rough;
+
+    /// <param name="Gain">重力が1ステップに与える速度。</param>
+    public readonly record struct Contacts(int Bodies, int Obstacles, Vec3<T> Gain);
     private readonly Action<Index1D, MpmGrid, T, ArrayView<Vec3<T>>, ArrayView<MpmParticle<T>>> toParticles;
 
     /// <param name="courant">最も速い弾性波が1ステップに進む距離。格子の幅を1とする。</param>
-    public MpmSolver(Accelerator accelerator, ContinuumGrid domain, IReadOnlyList<ContinuumBody> initial, double courant = 0.4)
+    public MpmSolver(Accelerator accelerator, ContinuumGrid domain, IReadOnlyList<ContinuumBody> initial, double courant = 0.4, Vector3D gravity = default, IObstacles? obstacles = null)
         : this(accelerator, domain, [.. initial.Select(b => b.Material)], ContinuumUnits.For(domain, initial),
-            [.. initial.SelectMany((b, i) => Fill(b, i, domain, ContinuumUnits.For(domain, initial)))], courant)
+            [.. initial.SelectMany((b, i) => Fill(b, i, domain, ContinuumUnits.For(domain, initial)))], courant, [.. initial.Select(b => b.Contact.Friction)], gravity,
+            new(accelerator, ContinuumUnits.For(domain, initial), obstacles, Vector3D.Zero, new Vector3D(domain.X, domain.Y, domain.Z) * domain.CellSize))
     {
     }
 
-    /// <summary>途中の粒子から始める。</summary>
-    public MpmSolver(Accelerator accelerator, ContinuumGrid domain, IReadOnlyList<ElasticMaterial> kinds, ContinuumUnits units, MpmParticle<T>[] points, double courant)
+    /// <summary>途中の粒子から始める。obstacles はこのソルバが破棄する。</summary>
+    public MpmSolver(Accelerator accelerator, ContinuumGrid domain, IReadOnlyList<ElasticMaterial> kinds, ContinuumUnits units, MpmParticle<T>[] points, double courant,
+        IReadOnlyList<double> friction, Vector3D gravity, ObstacleBuffer<T, TReal> obstacles)
     {
+        this.obstacles = obstacles;
+        var g = gravity * (units.Time / units.Speed);
+        this.gravity = new(TReal.From(g.X), TReal.From(g.Y), TReal.From(g.Z));
+        rough = friction.Count(f => f > 0) > 1;
         this.accelerator = accelerator;
         grid = new() { X = domain.X, Y = domain.Y, Z = domain.Z, EdgeX = domain.EdgeX, EdgeY = domain.EdgeY, EdgeZ = domain.EdgeZ };
         this.units = units;
@@ -86,33 +101,44 @@ public sealed class MpmSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         step = TReal.From(courant);
         particles = accelerator.Allocate1D(points);
         const double volume = 1.0 / (PerCell * PerCell * PerCell);
-        bodies = accelerator.Allocate1D(kinds.Select(k => new MpmBody<T>
+        bodies = accelerator.Allocate1D(kinds.Select((k, i) => new MpmBody<T>
         {
             Lambda = TReal.From(k.Lambda / units.Stress), Shear = TReal.From(k.Shear / units.Stress),
             ParticleVolume = TReal.From(volume), ParticleMass = TReal.From(volume * k.Density / units.Density),
+            Grip = TReal.From(Math.Sqrt(friction[i])),
         }).ToArray());
         sums = accelerator.Allocate1D<long>((long)grid.Nodes * bodyCount * Channels);
         velocities = accelerator.Allocate1D<Vec3<T>>((long)grid.Nodes * bodyCount);
         toGrid = accelerator.LoadAutoGroupedStreamKernel<Index1D, MpmGrid, T, ArrayView<MpmParticle<T>>, ArrayView<MpmBody<T>>, ArrayView<long>>(ToGridKernel);
-        updateGrid = accelerator.LoadAutoGroupedStreamKernel<Index1D, MpmGrid, int, ArrayView<long>, ArrayView<Vec3<T>>>(UpdateGridKernel);
+        updateGrid = accelerator.LoadAutoGroupedStreamKernel<Index1D, MpmGrid, Contacts, ArrayView<long>, ArrayView<MpmBody<T>>, ArrayView<Obstacle<T>>, ArrayView<T>, ArrayView<long>, ArrayView<Vec3<T>>>(UpdateGridKernel);
         toParticles = accelerator.LoadAutoGroupedStreamKernel<Index1D, MpmGrid, T, ArrayView<Vec3<T>>, ArrayView<MpmParticle<T>>>(ToParticlesKernel);
     }
 
     /// <summary>1ステップの時間と、時刻0からの時間 [s]。</summary>
     public double TimeStep { get; }
-    public double Time => Steps * TimeStep;
+    public double Time { get; private set; }
+    /// <summary>摩擦で熱になったエネルギー [J]。</summary>
+    public double Heat => obstacles.Heat;
     public long Steps { get; private set; }
     public int ParticleCount => (int)particles.Length;
 
-    public void Step(int count = 1)
+    public void Step(int count = 1) => Step(count, 1);
+
+    /// <param name="fraction">1ステップの長さ。TimeStep を1とする。剛体は動かさない。</param>
+    public void Step(int count, double fraction)
     {
+        var step = TReal.From(fraction) * this.step;
         for (var i = 0; i < count; i++)
         {
+            obstacles.Send();
             sums.MemSetToZero();
             toGrid((int)particles.Length, grid, step, particles.View, bodies.View, sums.View);
-            updateGrid(grid.Nodes, grid, bodyCount, sums.View, velocities.View);
+            updateGrid(grid.Nodes, grid, new(bodyCount, obstacles.Count, gravity * step), sums.View, bodies.View, obstacles.View, obstacles.Samples, obstacles.Sums, velocities.View);
+            if (obstacles.Count > 0 || rough)
+                obstacles.React();
             toParticles((int)particles.Length, grid, step, velocities.View, particles.View);
             Steps++;
+            Time += TimeStep * fraction;
         }
         accelerator.Synchronize();
     }
@@ -158,6 +184,7 @@ public sealed class MpmSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         bodies.Dispose();
         sums.Dispose();
         velocities.Dispose();
+        obstacles.Dispose();
     }
 
     private static Vector3D ToVector(Vec3<T> v) => new(TReal.ToDouble(v.X), TReal.ToDouble(v.Y), TReal.ToDouble(v.Z));
@@ -260,30 +287,34 @@ public sealed class MpmSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
     private static Vec3<T> Momentum(ArrayView<long> sums, int at) =>
         new Vec3<T>(TReal.From(sums[at + 2]), TReal.From(sums[at + 3]), TReal.From(sums[at + 4])) * TReal.From(1 / FixedPoint);
 
-    private static void UpdateGridKernel(Index1D index, MpmGrid grid, int bodyCount, ArrayView<long> sums, ArrayView<Vec3<T>> velocities)
+    private static void UpdateGridKernel(Index1D index, MpmGrid grid, Contacts range, ArrayView<long> sums, ArrayView<MpmBody<T>> bodies,
+        ArrayView<Obstacle<T>> obstacles, ArrayView<T> samples, ArrayView<long> reactions, ArrayView<Vec3<T>> velocities)
     {
         int node = index, x = node % grid.X, y = node / grid.X % grid.Y, z = node / (grid.X * grid.Y);
-        for (var b = 0; b < bodyCount; b++)
+        for (var b = 0; b < range.Bodies; b++)
         {
             var at = (b * grid.Nodes + node) * Channels;
             var v = new Vec3<T>();
             if (sums[at] > 0)
-                v = Momentum(sums, at) * (T.One / (TReal.From(sums[at]) * TReal.From(1 / FixedPoint)));
+                v = Momentum(sums, at) * (T.One / (TReal.From(sums[at]) * TReal.From(1 / FixedPoint))) + range.Gain;
             if (grid.EdgeX == Edge.Mirror && x == 0) v.X = T.Zero;
             if (grid.EdgeY == Edge.Mirror && y == 0) v.Y = T.Zero;
             if (grid.EdgeZ == Edge.Mirror && z == 0) v.Z = T.Zero;
             velocities[b * grid.Nodes + node] = v;
         }
-        for (var a = 0; a < bodyCount; a++)
-        for (var b = a + 1; b < bodyCount; b++)
-            Contact(grid, node, x, y, z, a, b, sums, velocities);
+        for (var a = 0; a < range.Bodies; a++)
+        for (var b = a + 1; b < range.Bodies; b++)
+            Contact(grid, node, x, y, z, a, b, bodies[a].Grip * bodies[b].Grip, sums, range.Obstacles, reactions, velocities);
+        for (var b = 0; b < range.Bodies; b++)
+        for (var o = 0; o < range.Obstacles; o++)
+            Touch(grid, node, x, y, z, b, bodies[b].Grip, o, range.Obstacles, sums, obstacles, samples, reactions, velocities);
     }
 
     /// <summary>
     /// 2つの物体が重なろうとする格子点で、近づく速さだけを打ち消す。運動量の和は変えない。
     /// 重み関数は表面の外まで広がるため、同じ格子点にあるだけでは触れたとみなさず、体積の和が格子の体積に達した時に触れたとする。
     /// </summary>
-    private static void Contact(MpmGrid grid, int node, int x, int y, int z, int a, int b, ArrayView<long> sums, ArrayView<Vec3<T>> velocities)
+    private static void Contact(MpmGrid grid, int node, int x, int y, int z, int a, int b, T friction, ArrayView<long> sums, int obstacles, ArrayView<long> reactions, ArrayView<Vec3<T>> velocities)
     {
         int atA = (a * grid.Nodes + node) * Channels, atB = (b * grid.Nodes + node) * Channels;
         if (sums[atA] <= 0 || sums[atB] <= 0 || Volume(grid, sums, a, x, y, z) + Volume(grid, sums, b, x, y, z) < T.One)
@@ -302,8 +333,60 @@ public sealed class MpmSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         if (approach <= T.Zero)
             return;
         var (ma, mb) = (TReal.From(sums[atA]), TReal.From(sums[atB]));
-        velocities[a * grid.Nodes + node] = va - n * (approach * mb / (ma + mb));
-        velocities[b * grid.Nodes + node] = vb + n * (approach * ma / (ma + mb));
+        // 摩擦は、沿う向きの速度の差を、垂直な力積 × 摩擦係数の範囲で打ち消す。
+        var along = va - vb - n * approach;
+        var speed = TReal.Sqrt(Vec3<T>.Dot(along, along));
+        var stop = speed > T.Zero ? T.Min(T.One, friction * approach / speed) : T.Zero;
+        var change = n * approach + along * stop;
+        velocities[a * grid.Nodes + node] = va - change * (mb / (ma + mb));
+        velocities[b * grid.Nodes + node] = vb + change * (ma / (ma + mb));
+        if (stop > T.Zero)
+            ObstacleBuffer<T, TReal>.AddHeat(reactions, obstacles, ma * mb / (ma + mb) * TReal.From(1 / FixedPoint) * speed * speed * stop * (T.One - stop * TReal.From(0.5)));
+    }
+
+    /// <summary>
+    /// 剛体に触れた格子点で、近づく速さを打ち消し、摩擦で沿う速さを減らす。
+    /// 剛体が格子点のまわりを占める割合も、物体と同じ重み関数で数え、体積の和が格子の体積に達した時に触れたとする。
+    /// </summary>
+    private static void Touch(MpmGrid grid, int node, int x, int y, int z, int body, T grip, int o, int count, ArrayView<long> sums, ArrayView<Obstacle<T>> obstacles, ArrayView<T> samples,
+        ArrayView<long> reactions, ArrayView<Vec3<T>> velocities)
+    {
+        var at = (body * grid.Nodes + node) * Channels;
+        if (sums[at] <= 0)
+            return;
+        var solid = obstacles[o];
+        var p = new Vec3<T>(TReal.From(x), TReal.From(y), TReal.From(z));
+        var (distance, n) = ObstacleDistance<T, TReal>.Look(solid, p, samples);
+        if (distance > TReal.From(1.5) || Volume(grid, sums, body, x, y, z) + Covered(-distance) < T.One)
+            return;
+        var v = velocities[body * grid.Nodes + node];
+        var slip = solid.VelocityAt(p) - v;
+        var approach = Vec3<T>.Dot(slip, n);
+        if (approach <= T.Zero)
+            return;
+        var along = slip - n * approach;
+        var speed = TReal.Sqrt(Vec3<T>.Dot(along, along));
+        var stop = speed > T.Zero ? T.Min(T.One, grip * TReal.Sqrt(solid.Friction) * approach / speed) : T.Zero;
+        var change = n * approach + along * stop;
+        velocities[body * grid.Nodes + node] = v + change;
+        var mass = TReal.From(sums[at]) * TReal.From(1 / FixedPoint);
+        ObstacleBuffer<T, TReal>.Add(reactions, o, p - solid.Center, change * -mass);
+        ObstacleBuffer<T, TReal>.AddHeat(reactions, count, mass * speed * speed * stop * (T.One - stop * TReal.From(0.5)));
+    }
+
+    /// <summary>表面から depth だけ内側にある格子点のまわりを、平らな物体が占める割合（2次の重み関数の積分）。</summary>
+    private static T Covered(T depth)
+    {
+        var (half, edge) = (TReal.From(0.5), TReal.From(1.5));
+        if (depth >= edge)
+            return T.One;
+        if (depth <= -edge)
+            return T.Zero;
+        var rest = edge - T.Abs(depth);
+        var small = rest * rest * rest / TReal.From(6);
+        if (T.Abs(depth) <= half)
+            return half + depth * TReal.From(0.75) - depth * depth * depth / TReal.From(3);
+        return depth > T.Zero ? T.One - small : small;
     }
 
     private static T Difference(MpmGrid grid, ArrayView<long> sums, int a, int b, int x, int y, int z) =>

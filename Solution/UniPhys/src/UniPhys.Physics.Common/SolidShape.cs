@@ -30,10 +30,13 @@ public sealed record Rim(RimKind Kind, Func<double, Vector3D> At, Func<double, d
 public sealed record SolidShape(Func<Vector3D, (double Distance, Vector3D Normal)> Look, Func<Vector3D, double> Reach, ImmutableArray<Rim> Rims, ImmutableArray<Vector3D> Faces,
     bool Convex, double Volume, Vector3D Center, Matrix Inertia, double Scale, double Radius)
 {
+    /// <summary>カーネルで同じ形を表すための、種類と大きさ（ObstacleForm と同じ決まり）。</summary>
+    public (SolidKind Kind, Vector3D Size) Form { get; private init; }
+
     private static Matrix Diagonal(double x, double y, double z) => new(x, y, z, 0, 0, 0);
 
     public static SolidShape Sphere(double r) => new(p => p.Length is > 0 and var d ? (d - r, p * (1 / d)) : (-r, Vector3D.UnitZ), n => r * n.Length,
-        [Rim.Point(Vector3D.Zero, r)], [], true, 4 * Math.PI / 3 * r * r * r, Vector3D.Zero, Diagonal(0.4 * r * r, 0.4 * r * r, 0.4 * r * r), r, r);
+        [Rim.Point(Vector3D.Zero, r)], [], true, 4 * Math.PI / 3 * r * r * r, Vector3D.Zero, Diagonal(0.4 * r * r, 0.4 * r * r, 0.4 * r * r), r, r) { Form = (SolidKind.Sphere, new(r, 0, 0)) };
 
     public static SolidShape Box(Vector3D half)
     {
@@ -58,7 +61,7 @@ public sealed record SolidShape(Func<Vector3D, (double Distance, Vector3D Normal
         }
         return new(Look, n => Math.Abs(n.X) * a + Math.Abs(n.Y) * b + Math.Abs(n.Z) * c, rims.ToImmutable(),
             [Vector3D.UnitX, -Vector3D.UnitX, Vector3D.UnitY, -Vector3D.UnitY, Vector3D.UnitZ, -Vector3D.UnitZ], true, 8 * a * b * c, Vector3D.Zero,
-            Diagonal((b * b + c * c) / 3, (c * c + a * a) / 3, (a * a + b * b) / 3), Math.Min(a, Math.Min(b, c)), half.Length);
+            Diagonal((b * b + c * c) / 3, (c * c + a * a) / 3, (a * a + b * b) / 3), Math.Min(a, Math.Min(b, c)), half.Length) { Form = (SolidKind.Box, half) };
     }
 
     /// <param name="h">高さの半分。軸は Z。</param>
@@ -73,7 +76,7 @@ public sealed record SolidShape(Func<Vector3D, (double Distance, Vector3D Normal
             return (d, side * (u / d) + new Vector3D(0, 0, up * w / d));
         },
         n => r * Math.Sqrt(n.X * n.X + n.Y * n.Y) + h * Math.Abs(n.Z), [Rim.Circle(-h, r), Rim.Circle(h, r), Rim.Line(new(0, 0, -h), new(0, 0, h), r, r)], [Vector3D.UnitZ, -Vector3D.UnitZ], true,
-        2 * Math.PI * r * r * h, Vector3D.Zero, Diagonal(r * r / 4 + h * h / 3, r * r / 4 + h * h / 3, r * r / 2), Math.Min(r, h), Math.Sqrt(r * r + h * h));
+        2 * Math.PI * r * r * h, Vector3D.Zero, Diagonal(r * r / 4 + h * h / 3, r * r / 4 + h * h / 3, r * r / 2), Math.Min(r, h), Math.Sqrt(r * r + h * h)) { Form = (SolidKind.Cylinder, new(r, h, 0)) };
 
     /// <param name="h">高さの半分。頂点が +Z、底が −Z にある。</param>
     public static SolidShape Cone(double r, double h)
@@ -103,7 +106,7 @@ public sealed record SolidShape(Func<Vector3D, (double Distance, Vector3D Normal
         return new(Look, n => Math.Max(h * n.Z, r * Math.Sqrt(n.X * n.X + n.Y * n.Y) - h * n.Z),
             [Rim.Circle(-h, r), Rim.Point(new(0, 0, h), 0), Rim.Line(new(0, 0, low), new(0, 0, h), (h - low) * sin, 0)], [-Vector3D.UnitZ], true,
             2 * Math.PI / 3 * r * r * h, new(0, 0, -h / 2), Diagonal(0.15 * r * r + 0.15 * h * h, 0.15 * r * r + 0.15 * h * h, 0.3 * r * r),
-            Math.Min(r, h), Math.Sqrt(r * r + h * h));
+            Math.Min(r, h), Math.Sqrt(r * r + h * h)) { Form = (SolidKind.Cone, new(r, h, 0)) };
     }
 
     public static SolidShape Torus(double major, double minor) => new(p =>
@@ -114,7 +117,7 @@ public sealed record SolidShape(Func<Vector3D, (double Distance, Vector3D Normal
             return d > 0 ? (d - minor, side * (x / d) + new Vector3D(0, 0, z / d)) : (-minor, new(0, 0, 1));
         },
         n => major * Math.Sqrt(n.X * n.X + n.Y * n.Y) + minor * n.Length, [Rim.Circle(0, major, minor)], [], false, 2 * Math.PI * Math.PI * major * minor * minor, Vector3D.Zero,
-        Diagonal(major * major / 2 + 0.625 * minor * minor, major * major / 2 + 0.625 * minor * minor, major * major + 0.75 * minor * minor), minor, major + minor);
+        Diagonal(major * major / 2 + 0.625 * minor * minor, major * major / 2 + 0.625 * minor * minor, major * major + 0.75 * minor * minor), minor, major + minor) { Form = (SolidKind.Torus, new(major, minor, 0)) };
 
     /// <summary>Z 軸からの距離と、軸から離れる向き。</summary>
     private static (double, Vector3D) Side(Vector3D p)

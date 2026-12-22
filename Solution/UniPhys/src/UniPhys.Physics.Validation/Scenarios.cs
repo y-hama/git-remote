@@ -209,6 +209,91 @@ public static class Scenarios
             (after[0].AngularMomentum.Y - Vector3D.Cross(center, after[0].Momentum).Y) / (total / 2));
     }
 
+    /// <summary>上の面が高さ top にある、動かない床。</summary>
+    private sealed class Floor(double top, double friction) : IObstacles
+    {
+        private const double thickness = 0.5;
+        public IReadOnlyList<ObstacleForm> Forms { get; } = [new(SolidKind.Box, new(5, 5, thickness), 8, friction)];
+        public ObstacleState State(int index) => new(new(new(0, 0, top - thickness), QuaternionD.Identity), Vector3D.Zero, Vector3D.Zero);
+        public void Push(int index, Vector3D impulse, Vector3D at, Vector3D turn) => Received += impulse;
+        public void Advance(double time) { }
+        public Vector3D Received { get; private set; }
+    }
+
+    /// <summary>
+    /// G-8: 剛体の平面に当たって跳ね返るゴム球。X と Y の対称面を使い、1/4 だけを解く。触れている時間の測り方は C-5 と同じ。
+    /// </summary>
+    /// <param name="cells">半径あたりの格子の数。</param>
+    /// <param name="offset">平面の高さの、格子の線からのずれ。格子の幅を1とする。</param>
+    /// <returns>触れていた時間、反発係数、球が失った運動量と平面が受けた力積の差（初めの運動量を1とする）。</returns>
+    public static (double ContactTime, double Restitution, double Momentum) PlaneCollision(ContactSolverFactory create, int cells, double offset)
+    {
+        var h = BallRadius / cells;
+        var (top, side) = ((5 + offset) * h, cells + cells / 4 + 4);
+        var center = top + BallRadius + h / 2;
+        var speed = BallApproach / 2;
+        var floor = new Floor(top, 0);
+        var ball = new ContinuumBody(Rubber, p => p.X * p.X + p.Y * p.Y + (p.Z - center) * (p.Z - center) < BallRadius * BallRadius,
+            new(0, 0, center - BallRadius), new(BallRadius, BallRadius, center + BallRadius), _ => new(0, 0, -speed));
+        using var solver = create(new(side, side, 2 * cells + 14, h, Edge.Mirror, Edge.Mirror), [ball], Vector3D.Zero, floor);
+        var history = new List<(double Time, double Momentum)> { (0, solver.Totals()[0].Momentum.Z) };
+        var end = h / speed + 1.6 * PlaneTheoryTime;
+        while (solver.Time < end)
+        {
+            solver.Step(10);
+            history.Add((solver.Time, solver.Totals()[0].Momentum.Z));
+        }
+        var (first, last) = (history[0].Momentum, history[^1].Momentum);
+        double When(double share)
+        {
+            var target = first + (last - first) * share;
+            var i = history.FindIndex(p => p.Momentum >= target);
+            var (a, b) = (history[i - 1], history[i]);
+            return a.Time + (b.Time - a.Time) * (target - a.Momentum) / (b.Momentum - a.Momentum);
+        }
+        return ((When(0.9) - When(0.1)) / Theory.HertzMiddleShare, -last / first, (last - first + floor.Received.Z) / Math.Abs(first));
+    }
+
+    /// <summary>剛体の平面に当たる球は、同じ球が倍の速さで近づいて正面衝突する時の、片側と同じ動きをする。</summary>
+    public static double PlaneTheoryTime => CollisionTheoryTime;
+
+    /// <summary>
+    /// G-9: 動かない床に立つ柱に重力をかけ、自重で縮む量を測る。X と Y の対称面を使い、1/4 だけを解く。
+    /// </summary>
+    /// <remarks>
+    /// 柱は釣り合いの位置のまわりで振動し続けるので、1周期の平均を釣り合いの位置とみなす。
+    /// 縮みは重心の下がりで測る。棒の理論では ρgL²/(3E)。
+    /// </remarks>
+    /// <param name="cells">柱の幅の半分あたりの格子の数。長さは幅の4倍。</param>
+    /// <returns>重心の下がりと、1周期の時間。どちらも理論値を1とする。</returns>
+    public static (double Shrink, double Period) StandingColumn(ContactSolverFactory create, int cells)
+    {
+        const double half = 0.025, length = 8 * half, pull = 20;
+        var h = half / cells;
+        var top = 4.5 * h;
+        var body = new ContinuumBody(Rubber, _ => true, new(0, 0, top), new(half, half, top + length), _ => Vector3D.Zero);
+        using var solver = create(new(cells + 4, cells + 4, 8 * cells + 10, h, Edge.Mirror, Edge.Mirror), [body], new(0, 0, -pull), new Floor(top, 0));
+        double Height() => solver.Samples().Aggregate((Sum: 0.0, Mass: 0.0), (a, s) => (a.Sum + s.Position.Z * s.Mass, a.Mass + s.Mass)) is var t ? t.Sum / t.Mass : 0;
+        var start = Height();
+        var period = 4 * length / Math.Sqrt(Rubber.Young / Rubber.Density);
+        var (sum, last, lastSpeed) = (0.0, start, 0.0);
+        while (true)
+        {
+            var before = solver.Time;
+            solver.Step(10);
+            var now = Height();
+            var dt = solver.Time - before;
+            sum += ((last + now) / 2 - start) * dt;
+            var speed = solver.Totals()[0].Momentum.Z;
+            last = now;
+            // 上がりきった時が、1周期の終わり。
+            if (solver.Time > period / 2 && lastSpeed > 0 && speed <= 0 || solver.Time > 2 * period)
+                break;
+            lastSpeed = speed;
+        }
+        return (-sum / solver.Time / (Rubber.Density * pull * length * length / (3 * Rubber.Young)), solver.Time / period);
+    }
+
     public static double CollisionTheoryTime => Theory.HertzContactTime(Rubber, BallRadius, BallApproach);
 
     /// <summary>

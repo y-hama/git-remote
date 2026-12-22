@@ -45,7 +45,7 @@ public sealed class SceneWorldTests : IDisposable
     {
         var a = Add("sphere", new(-0.5, 0, 0), "elastic", new(5, 0, 0));
         var b = Add("sphere", new(0.5, 0, 0), "elastic", new(-5, 0, 0));
-        using var world = mpm ? new(scene, Accelerator, _ => null, Coarse, (a, bodies, spins, h, outlines) => new MpmField(a, bodies, spins, h, outlines)) : World();
+        using var world = mpm ? new(scene, Accelerator, _ => null, Coarse, (a, bodies, spins, h, outlines, g, solids) => new MpmField(a, bodies, spins, h, outlines, g, solids)) : World();
         Assert.Equal((0, 0), (world.Look().Total.Cells, world.Look().Total.Particles));
         var middle = 0.0;
         while (world.Look() is var v && (middle == 0 || v.Total.Cells > 0 && v.Poses[b].Position.X - v.Poses[a].Position.X < 0.18))
@@ -79,7 +79,7 @@ public sealed class SceneWorldTests : IDisposable
         using var field = new ElasticField(Accelerator, [body], [true], h);
         var grid = new ContinuumGrid(36, 28, 20, h);
         var units = ContinuumUnits.For(grid, [body]);
-        using var whole = new GprSolver<float, Fp32>(Accelerator, grid, [body.Material], units, GprSolver<float, Fp32>.Fill(body, grid, units), field.TimeStep / units.Time);
+        using var whole = new GprSolver<float, Fp32>(Accelerator, grid, [body.Material], units, GprSolver<float, Fp32>.Fill(body, grid, units), field.TimeStep / units.Time, [0], Vector3D.Zero, new(Accelerator, units, null, Vector3D.Zero, Vector3D.Zero));
         var steps = (int)(0.15 / velocity.X / field.TimeStep);
         for (var i = 0; i < steps; i++)
             field.Step();
@@ -136,21 +136,56 @@ public sealed class SceneWorldTests : IDisposable
         Assert.InRange(view.Total.EnergyError, -5e-3, 5e-3);
         Assert.InRange(view.Total.MomentumError, 0, 1e-6);
         Assert.InRange(view.Total.AngularMomentumError, 0, 1e-3);
-
-        var soft = Add("sphere", new(0, 2, 0), "elastic");
-        Assert.Equal(soft, Assert.Throws<WorldException>(World).Error.Node);
     }
 
-    [Fact]
-    public void Rigid_and_elastic_contact_stops_before_passing_through()
+    private SceneWorld World(bool mpm) => mpm ? new(scene, Accelerator, _ => null, Coarse, (a, bodies, spins, h, outlines, g, solids) => new MpmField(a, bodies, spins, h, outlines, g, solids)) : World();
+
+    /// <summary>自由な剛体がゴム球の中心を外して当たる。押す力も摩擦も、両方に逆向きに働く。つぶれた球は、式ではなく距離の格子で触れる。</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void Rigid_body_hits_an_elastic_ball(bool mpm, bool squashed)
     {
-        var a = Add("sphere", new(-0.2, 0, 0), "rigid", new(2, 0, 0));
-        Add("sphere", Vector3D.Zero, "elastic");
-        using var world = World();
-        for (var i = 0; i < 10_000 && world.Halt is null; i++)
+        var hard = Add("sphere", new(-0.13, 0, 0.03), "rigid", new(3, 0, 0));
+        var soft = Add("sphere", Vector3D.Zero, "elastic");
+        if (squashed)
+            Edit(new SceneEdit.SetScale(hard, new(1, 1.2, 0.9)));
+        using var world = World(mpm);
+        for (var i = 0; i * world.TimeStep < 0.09; i++)
             world.Step();
-        Assert.NotNull(world.Halt);
-        Assert.InRange(world.Look().Poses[a].Position.X, -0.12, -0.099);
+        var end = world.Look();
+        Assert.Null(world.Halt);
+        Assert.True(end.Bodies[soft].Velocity.X > 1.5, $"押されて動く: {end.Bodies[soft].Velocity}");
+        Assert.True(end.Bodies[hard].Velocity.X < 2);
+        // 当たった所の摩擦で、両方が同じ向きに回る。
+        Assert.True(end.Bodies[soft].AngularVelocity.Y * end.Bodies[hard].AngularVelocity.Y > 0, $"{end.Bodies[soft].AngularVelocity} と {end.Bodies[hard].AngularVelocity}");
+        Assert.True(end.Total.Heat > 0);
+        Assert.InRange(end.Total.MomentumError, 0, 5e-5);
+        // 半径4格子の粗い格子での確認。角運動量の合格基準（半径32格子で 0.5%）は UniPhys.Bench で測る。
+        Assert.InRange(end.Total.AngularMomentumError, 0, mpm ? 2e-2 : 1e-2);
+        Assert.InRange(end.Total.EnergyError, mpm ? -0.35 : -5e-3, 5e-3);
+    }
+
+    /// <summary>床の上を滑るゴムの箱は、摩擦係数 × 重力で遅くなり、失った分が熱になる。</summary>
+    [Fact]
+    public void Elastic_box_slides_with_friction_under_gravity()
+    {
+        var floor = Add("box", new(0, 0, -0.5), "fixed", size: 0.5);
+        var box = Add("box", new(0, 0, 0.05), "elastic", new(1, 0, 0));
+        Edit(new SceneEdit.SetGravity(new(0, 0, -9.80665)));
+        using var world = World();
+        var steps = (int)(0.2 / world.TimeStep);
+        for (var i = 0; i < steps; i++)
+            world.Step();
+        var end = world.Look();
+        var time = steps * world.TimeStep;
+        Assert.InRange((1 - end.Bodies[box].Velocity.X) / (0.3 * 9.80665 * time), 0.95, 1.05);
+        Assert.InRange(end.Total.Heat / (0.5 * end.Bodies[box].Mass * (1 - end.Bodies[box].Velocity.X * end.Bodies[box].Velocity.X)), 0.9, 1.1);
+        Assert.InRange(end.Total.EnergyError, -5e-3, 5e-3);
+        Assert.InRange(end.Total.MomentumError, 0, 1e-3);
+        Assert.InRange(end.Poses[box].Position.Z, 0.048, 0.0505);
+        Assert.Equal(scene.WorldPose(floor), end.Poses[floor]);
     }
 
     [Fact]

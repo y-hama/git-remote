@@ -17,7 +17,7 @@ public sealed record WorldDetail(int CellsAcross, long MaxCells)
 /// </summary>
 /// <remarks>
 /// 弾性体は GPR、剛体と「一体」グループは GPR の剛体極限で解く。
-/// 弾性体への重力と、剛体と弾性体の接触はまだ解けないため、断るか、触れる直前で止めて知らせる。誤った結果を見せないためである。
+/// 剛体と弾性体は、1ステップごとに位置と力積をやり取りして、触れて押し合う。
 /// </remarks>
 public sealed class SceneWorld : IWorld
 {
@@ -53,20 +53,6 @@ public sealed class SceneWorld : IWorld
         rigid = [.. items.Except(elastic)];
 
         gravity = scene.Gravity;
-        if (elastic.Length > 0 && gravity != Vector3D.Zero)
-            throw Fail(elastic[0], "は弾性体です。弾性体にかかる重力はまだ計算できないため、「変形」を剛体にするか、シーンの重力を 0 にしてください", "is elastic. Gravity on elastic bodies cannot be computed yet; make it rigid or set the scene gravity to zero");
-
-        if (elastic.Length > 0)
-        {
-            var size = elastic.Min(i => i.Shape.HalfThickness) / detail.CellsAcross;
-            size = Math.Max(size, Math.Cbrt(elastic.Sum(i => Volume(i.Shape)) / detail.MaxCells));
-            foreach (var i in elastic)
-                if (i.Shape.HalfThickness < 3 * size)
-                    throw Fail(i, "は、他の弾性体に比べて小さいか薄すぎるため、同じ細かさの格子で計算できません", "is too small or thin compared with the other elastic bodies to be computed on the same grid");
-            // 描画のための表面。
-            Surface[] outlines = [.. elastic.Select(i => BodySurface.Of(i.Node, scene.WorldPose(i.Node.Id), meshes, size))];
-            field = (createField ?? ((a, bodies, spins, h, surfaces) => new ElasticField(a, bodies, spins, h, surfaces)))(accelerator, [.. elastic.Select(i => i.Body)], [.. elastic.Select(i => i.Spins)], size, outlines);
-        }
         if (rigid.Length > 0)
         {
             var sizes = rigid.Select(i =>
@@ -87,6 +73,20 @@ public sealed class SceneWorld : IWorld
         }
         else
             movers = [];
+        if (elastic.Length > 0)
+        {
+            var size = elastic.Min(i => i.Shape.HalfThickness) / detail.CellsAcross;
+            size = Math.Max(size, Math.Cbrt(elastic.Sum(i => Volume(i.Shape)) / detail.MaxCells));
+            foreach (var i in elastic)
+                if (i.Shape.HalfThickness < 3 * size)
+                    throw Fail(i, "は、他の弾性体に比べて小さいか薄すぎるため、同じ細かさの格子で計算できません", "is too small or thin compared with the other elastic bodies to be computed on the same grid");
+            foreach (var i in rigid)
+                if (i.Shape.HalfThickness < size)
+                    throw Fail(i, "は、弾性体の格子に比べて小さいか薄すぎるため、弾性体と触れる計算ができません", "is too small or thin compared with the grid of the elastic bodies to compute contact with them");
+            // 描画のための表面。
+            Surface[] outlines = [.. elastic.Select(i => BodySurface.Of(i.Node, scene.WorldPose(i.Node.Id), meshes, size))];
+            field = (createField ?? ((a, bodies, spins, h, surfaces, g, solid) => new ElasticField(a, bodies, spins, h, surfaces, g, solid)))(accelerator, [.. elastic.Select(i => i.Body)], [.. elastic.Select(i => i.Spins)], size, outlines, gravity, solids is null ? null : new RigidObstacles(solids, [.. rigid.Select(i => i.Body)], size));
+        }
         elasticPoses = [.. elastic.Select(i => scene.WorldPose(i.Node.Id))];
         // 太陽系のように遅い動きだけのシーンでは、長い刻みで進める。
         TimeStep = field?.TimeStep ?? (solids is { NaturalTime: < double.PositiveInfinity and var natural } ? Math.Max(SimulationSession.IdleTimeStep, 0.01 * natural) : SimulationSession.IdleTimeStep);
@@ -109,14 +109,14 @@ public sealed class SceneWorld : IWorld
     {
         if (Halt is not null)
             return;
-        field?.Step();
-        solids?.Run(TimeStep);
+        // 弾性体があれば、剛体も一緒に進む。
+        if (field is not null)
+            field.Step();
+        else
+            solids?.Run(TimeStep);
         steps++;
         if (field?.Failed == true)
             Halt = new("計算が不安定になり、続けられません。速さや硬さの違いが大きすぎる可能性があります", "The computation became unstable and cannot continue; speeds or stiffnesses may differ too much");
-        else if (Meeting() is var (a, b))
-            Halt = new($"剛体の「{a}」と弾性体の「{b}」が触れました。剛体と弾性体の衝突はまだ計算できないため、ここで止めます",
-                $"The rigid body \"{a}\" reached the elastic body \"{b}\". Collisions between rigid and elastic bodies cannot be computed yet, so the simulation stops here");
     }
 
     public WorldView Look()
@@ -173,9 +173,9 @@ public sealed class SceneWorld : IWorld
             yield return new(new("物体どうしの引力", "Attraction between bodies"), new("ニュートンの万有引力（弱い重力、低速）と四重極まで", "Newtonian gravity (weak field, low speed) up to the quadrupole"),
                 new("重力の深さ Φ ÷ c²", "Potential Φ ÷ c²"), depth / (light * light), 1e-5);
         if (rigid.Length > 0)
-            yield return new(new("剛体の接触", "Rigid contacts"), new("クーロンの摩擦と、反発係数で表した衝突", "Coulomb friction and impacts with a restitution coefficient"), new("物体の設定", "Object settings"));
+            yield return new(new("剛体どうしの接触", "Contacts between rigid bodies"), new("クーロンの摩擦と、反発係数で表した衝突", "Coulomb friction and impacts with a restitution coefficient"), new("物体の設定", "Object settings"));
         if (field is not null)
-            yield return new(new("弾性体", "Elastic bodies"), new("引力と摩擦は無し", "No attraction or friction"), new("M2 で対応", "Planned for M2"));
+            yield return new(new("弾性体", "Elastic bodies"), new("万有引力は無し", "No attraction to other bodies"), new("日常の大きさでは、重力や接触の力よりずっと小さい", "Far weaker than weight and contact forces at everyday sizes"));
     }
 
     /// <summary>保存則の破れ。運動量などは合計が 0 になることもあるので、時刻0の物体ごとの大きさの和を基準にする。</summary>
@@ -188,27 +188,14 @@ public sealed class SceneWorld : IWorld
         static double Ratio(double change, double scale) => scale > 0 ? change / scale : 0;
         // 時刻0で止まっていた物体は、動き出した後の大きさを基準にする。
         double Size(Func<ConservedTotals, double> of) => Math.Max(first.Sum(of), now.Sum(of));
-        var (outMomentum, outAngular) = solids?.Outside ?? default;
-        var (heat, potential) = (solids?.Heat ?? 0, b.Potential + (solids?.Attraction ?? 0));
+        var (pushed, turned) = solids?.Outside ?? default;
+        var (fallen, swept) = field?.Outside ?? default;
+        var (outMomentum, outAngular) = (pushed + fallen, turned + swept);
+        var (heat, potential) = ((solids?.Heat ?? 0) + (field?.Heat ?? 0), b.Potential + (solids?.Attraction ?? 0));
         var exchanged = Math.Max(Math.Max(a.KineticEnergy + a.ElasticEnergy, b.KineticEnergy + b.ElasticEnergy), Math.Max(heat, Math.Abs(potential - firstPotential)));
         var change = b.KineticEnergy + b.ElasticEnergy + potential + heat - a.KineticEnergy - a.ElasticEnergy - firstPotential;
         return new(b.KineticEnergy, b.ElasticEnergy, b.Mass / a.Mass - 1, Ratio((b.Momentum - a.Momentum - outMomentum).Length, Size(t => t.Momentum.Length)),
             Ratio((b.AngularMomentum - a.AngularMomentum - outAngular).Length, Size(t => t.AngularMomentum.Length)), Ratio(change, exchanged), cells, field?.Particles ?? 0, potential, heat);
-    }
-
-    /// <summary>触れる直前の、剛体と弾性体の名前。</summary>
-    private (string Rigid, string Elastic)? Meeting()
-    {
-        if (field is null || solids is null)
-            return null;
-        for (var r = 0; r < rigid.Length; r++)
-        {
-            var (center, radius) = solids.Bounds(r);
-            for (var e = 0; e < elastic.Length; e++)
-                if (field.Near(e, center, radius).Any(p => solids.Distance(r, p) < 0.75 * field.CellSize))
-                    return (rigid[r].Node.Name, elastic[e].Node.Name);
-        }
-        return null;
     }
 
     private static Item? Read(Scene scene, SceneObject node, Func<string, Mesh?> meshes)

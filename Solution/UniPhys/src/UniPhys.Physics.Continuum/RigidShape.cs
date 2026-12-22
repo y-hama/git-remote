@@ -123,6 +123,9 @@ internal sealed class RigidShape : RigidGeometry
         w[7] = (3 * t - 2) * t / 2;
     }
 
+    /// <summary>距離の格子。点の位置は origin から測る。</summary>
+    public DistanceSamples Samples(Vector3D origin) => new(Node(0, 0, 0) - origin, h, nx, ny, nz, [.. distance.Select(d => (float)d)]);
+
     private int Index(int i, int j, int k) => (k * ny + j) * nx + i;
     private Vector3D Node(int i, int j, int k) => new((i + x0) * h, (j + y0) * h, (k + z0) * h);
 
