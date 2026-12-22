@@ -31,6 +31,32 @@ public static class Scenarios
         return 2 * thickness / Period(solver, s => (shear ? s.Velocity.X : s.Velocity.Z) * Mode(s.Position.Z), 1) / expected;
     }
 
+    /// <summary>
+    /// C-1、C-2: 端の無い弾性体の中の定常波。速さの理論値に対する比と、1周期後の速度の誤差（振幅を1とする）を返す。
+    /// </summary>
+    /// <param name="cells">1波長あたりの、X 方向の格子の数。</param>
+    /// <param name="oblique">true なら XZ 平面の斜め 45° に進める。</param>
+    public static (double Speed, double Error) PeriodicWave(ContinuumSolverFactory create, bool shear, int cells, bool oblique)
+    {
+        const double size = 0.1;
+        var h = size / cells;
+        var expected = shear ? Rubber.ShearSpeed : Rubber.LongitudinalSpeed;
+        var direction = oblique ? new Vector3D(1, 0, 1).Normalized() : Vector3D.UnitX;
+        var motion = shear ? Vector3D.Cross(Vector3D.UnitY, direction) : direction;
+        var wavelength = oblique ? size / Math.Sqrt(2) : size;
+        double Mode(Vector3D p) => Math.Cos(2 * Math.PI * Vector3D.Dot(p, direction) / wavelength);
+        var amplitude = 1e-4 * expected;
+        var body = new ContinuumBody(Rubber, _ => true, Vector3D.Zero, new(size, 3 * h, size), p => motion * (amplitude * Mode(p)));
+        using var solver = create(new(cells, 3, oblique ? cells : 3, h, Edge.Periodic, Edge.Periodic, Edge.Periodic), [body]);
+        var speed = wavelength / Period(solver, s => Vector3D.Dot(s.Velocity, motion) * Mode(s.Position), 1) / expected;
+
+        using var again = create(new(cells, 3, oblique ? cells : 3, h, Edge.Periodic, Edge.Periodic, Edge.Periodic), [body]);
+        again.Step((int)Math.Round(wavelength / expected / again.TimeStep));
+        var phase = Math.Cos(2 * Math.PI * expected * again.Time / wavelength);
+        var error = again.Samples().Average(s => { var e = s.Velocity * (1 / amplitude) - motion * (Mode(s.Position) * phase); return Vector3D.Dot(e, e); });
+        return (speed, Math.Sqrt(error));
+    }
+
     /// <summary>C-4: 両端が自由な、長さが厚さの10倍の梁の最も低い固有振動数。理論値を1とする。</summary>
     /// <param name="cells">厚さあたりの格子の数。</param>
     public static double BeamFrequency(ContinuumSolverFactory create, int cells)
