@@ -38,5 +38,10 @@ internal static class FieldVerification
             MicroVerification.Row("K-12", $"磁場の中で回る半径 ÷ 厳密解（光速の {speed} 倍）", radius, 1, 0.001);
             MicroVerification.Row("K-12", "回る周期 ÷ 厳密解（同）", period, 1, 0.001);
         }
+        foreach (var cells in (int[])[16, 32, 64])
+            MicroVerification.Row("K-13", $"磁力線を伝わる波の速さ ÷ 厳密解（波長あたり {cells} 格子）", PlasmaScenarios.Alfven(device, cells).Speed, 1, 0.01);
+        foreach (var cells in (int[])[64, 128])
+            MicroVerification.Row("K-14", $"Orszag–Tang 渦の圧力の、{cells}² 格子と {2 * cells}² 格子の差の平均（公表値との比較は保留）", PlasmaScenarios.Refinement(device, cells), 0, 0.05, false);
+        MicroVerification.Row("K-15", "磁場のある衝撃波管の、一様な所の値のずれの最大", PlasmaScenarios.ShockTube(device), 0, 0.01, false);
     }
 }

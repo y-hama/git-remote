@@ -362,6 +362,8 @@ public readonly record struct FieldShape
     public FieldAxis AlongY(int i) => new(i / X % Y, Y, X, RingY, LayerY, i % X + i / (X * Y) * X);
     public FieldAxis AlongZ(int i) => new(i / (X * Y), Z, X * Y, RingZ, LayerZ, i % (X * Y));
 
+    public FieldAxis Along(int axis, int i) => axis == 0 ? AlongX(i) : axis == 1 ? AlongY(i) : AlongZ(i);
+
     /// <summary>電気を通す壁の面の上で、面に沿う電場の成分か。常に 0 になる。</summary>
     public bool Grounded(int axis, int x, int y, int z) =>
         axis != 0 && x == 0 && RingX == 0 || axis != 1 && y == 0 && RingY == 0 || axis != 2 && z == 0 && RingZ == 0;
@@ -374,6 +376,12 @@ public readonly record struct FieldShape
 public readonly record struct FieldAxis(int At, int Count, int Stride, int Ring, int Layer, int Place)
 {
     public bool OnWall => At == 0 && Ring == 0;
+
+    /// <summary>1つ手前の格子の番号。端では、つながっていれば反対側、そうでなければ自分。</summary>
+    public int Back(int i) => At > 0 ? i - Stride : Ring != 0 ? i + (Count - 1) * Stride : i;
+
+    /// <summary>1つ先の格子の番号。</summary>
+    public int Next(int i) => At + 1 < Count ? i + Stride : Ring != 0 ? i - (Count - 1) * Stride : i;
 }
 
 /// <summary>カーネルに渡す配列。</summary>
