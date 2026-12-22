@@ -40,6 +40,7 @@ export function create(host) {
         for (const image of layers) if (image) context.drawImage(image, 0, 0);
         frame = header;
         canvas.dataset.frame = header.number;
+        canvas.dataset.revision = header.revision;
         place();
     }
 

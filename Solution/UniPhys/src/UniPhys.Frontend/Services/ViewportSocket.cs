@@ -94,7 +94,7 @@ public static class ViewportSocket
     private static byte[] Encode(Frame f)
     {
         static int Size(Layer? layer) => layer?.Data.Length ?? -1;
-        var header = JsonSerializer.SerializeToUtf8Bytes(new { number = f.Number, width = f.Width, height = f.Height, sizes = new[] { Size(f.Image), Size(f.Guides), Size(f.Gizmo) } });
+        var header = JsonSerializer.SerializeToUtf8Bytes(new { number = f.Number, width = f.Width, height = f.Height, revision = f.Revision, sizes = new[] { Size(f.Image), Size(f.Guides), Size(f.Gizmo) } });
         var layers = new[] { f.Image, f.Guides, f.Gizmo };
         var bytes = new byte[4 + header.Length + layers.Sum(l => l?.Data.Length ?? 0)];
         BinaryPrimitives.WriteInt32LittleEndian(bytes, header.Length);

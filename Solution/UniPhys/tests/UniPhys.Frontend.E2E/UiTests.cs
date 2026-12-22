@@ -32,20 +32,17 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
 
     private async Task<NodeData> Get(string name) => (await app.Scenes.GetSceneAsync(new())).Nodes.Single(n => n.Name == name);
 
-    /// <summary>描画が落ち着くまで待ち、画面の中央の位置を返す。</summary>
-    private static async Task<(float X, float Y)> Settle(IPage page)
+    /// <summary>最新のシーンが領域の実寸で表示されるまで待ち、画面の中央の位置を返す。</summary>
+    private async Task<(float X, float Y)> Settle(IPage page)
     {
-        var canvas = page.Locator("canvas");
-        string? last = null;
-        for (var i = 0; i < 40; i++)
-        {
-            await Task.Delay(400);
-            var frame = await canvas.GetAttributeAsync("data-frame");
-            if (frame == last)
-                break;
-            last = frame;
-        }
-        var box = (await canvas.BoundingBoxAsync())!;
+        var revision = (await app.Scenes.GetSceneAsync(new())).Revision;
+        await page.WaitForFunctionAsync("""
+            revision => {
+                const canvas = document.querySelector('canvas'), host = canvas.parentElement;
+                return Number(canvas.dataset.revision) >= revision && canvas.width === host.clientWidth && canvas.height === host.clientHeight;
+            }
+            """, revision);
+        var box = (await page.Locator("canvas").BoundingBoxAsync())!;
         return (box.X + box.Width / 2, box.Y + box.Height / 2);
     }
 
