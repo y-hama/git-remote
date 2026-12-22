@@ -2,5 +2,6 @@
   <ItemGroup>
     <ProjectReference Include="../UniPhys.Physics.Common/UniPhys.Physics.Common.csproj" />
     <ProjectReference Include="../UniPhys.Physics.Micro/UniPhys.Physics.Micro.csproj" />
+    <ProjectReference Include="../UniPhys.Physics.Fields/UniPhys.Physics.Fields.csproj" />
   </ItemGroup>
 </Project>
