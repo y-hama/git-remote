@@ -28,4 +28,8 @@ export function start() {
         document.addEventListener('pointermove', move);
         document.addEventListener('pointerup', up);
     });
+    addEventListener('beforeunload', e => {
+        if (document.querySelector('[data-unsaved]')) e.preventDefault();
+    });
+    addEventListener('pagehide', () => navigator.sendBeacon('/closing'));
 }

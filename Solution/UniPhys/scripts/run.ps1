@@ -1,4 +1,4 @@
-﻿# UniPhys を起動してブラウザで開く。直下の run.bat から呼ばれる。使い方: run.bat [シーンファイル] [-Cpu] [-NoBrowser]
+﻿# UniPhys を起動し、専用の画面で開く。画面を閉じると、すべて終わる。直下の run.bat から呼ばれる。使い方: run.bat [シーンファイル] [-Cpu] [-NoBrowser]
 param([string]$Scene = "", [switch]$Cpu, [switch]$NoBrowser)
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -31,11 +31,25 @@ function Wait-Port([int]$Port, $Process) {
     return $false
 }
 
+# タブやアドレス欄の無い画面で開けるブラウザ。Edge は Windows に標準で入っている。
+function Find-AppBrowser {
+    if ($env:UNIPHYS_BROWSER) { return $env:UNIPHYS_BROWSER }
+    foreach ($name in "Microsoft\Edge\Application\msedge.exe", "Google\Chrome\Application\chrome.exe") {
+        foreach ($base in ${env:ProgramFiles(x86)}, $env:ProgramFiles, $env:LOCALAPPDATA) {
+            if ($base -and (Test-Path (Join-Path $base $name))) { return Join-Path $base $name }
+        }
+    }
+    return $null
+}
+
+function Format-Arguments([string[]]$Arguments) { return ($Arguments | ForEach-Object { '"' + $_ + '"' }) -join ' ' }
+
 # Windows PowerShell 5.1 の Start-Process は空白を含む引数を囲まないため、自分で囲む。
 function Start-Part([string]$Name, [string[]]$Arguments) {
-    $all = @("src/UniPhys.$Name/bin/Release/net10.0/UniPhys.$Name.dll") + $Arguments
-    $line = ($all | ForEach-Object { '"' + $_ + '"' }) -join ' '
-    return Start-Process dotnet -ArgumentList $line -NoNewWindow -PassThru
+    $line = Format-Arguments (@("src/UniPhys.$Name/bin/Release/net10.0/UniPhys.$Name.dll") + $Arguments)
+    $process = Start-Process dotnet -ArgumentList $line -NoNewWindow -PassThru
+    $null = $process.Handle   # 先に取っておかないと、終わった後に ExitCode を読めない。
+    return $process
 }
 
 Write-Host "ビルドしています…"
@@ -44,7 +58,7 @@ foreach ($project in "Backend", "Frontend") {
     if ($LASTEXITCODE -ne 0) { exit 1 }
 }
 
-$backend = $null; $frontend = $null
+$backend = $null; $frontend = $null; $window = $null
 try {
     $backendPort = Get-FreePort 5210
     $frontendPort = Get-FreePort 5200
@@ -52,16 +66,40 @@ try {
     if ($Scene) { $options += "--scene=$Scene" }
     $backend = Start-Part "Backend" $options
     if (-not (Wait-Port $backendPort $backend)) { throw "計算プロセスを起動できません" }
-    $frontend = Start-Part "Frontend" @("--port=$frontendPort", "--backend=http://127.0.0.1:$backendPort", "--contentRoot=$root/src/UniPhys.Frontend")
+    $browser = if ($NoBrowser) { $null } else { Find-AppBrowser }
+    $frontend = Start-Part "Frontend" @("--port=$frontendPort", "--exit-with-window=$([bool]$browser)", "--backend=http://127.0.0.1:$backendPort", "--contentRoot=$root/src/UniPhys.Frontend")
     if (-not (Wait-Port $frontendPort $frontend)) { throw "画面プロセスを起動できません" }
     $url = "http://localhost:$frontendPort"
-    Write-Host "UniPhys: $url （終了するには Ctrl+C）"
-    if (-not $NoBrowser) { Start-Process $url }
+    if ($browser) {
+        Write-Host "UniPhys を開きました。画面を閉じると、このコンソールも終わります。（$url）"
+        # 専用のプロファイルを使い、普段のブラウザの画面や設定と混ざらないようにする。
+        $profileFolder = Join-Path ([Environment]::GetFolderPath("LocalApplicationData")) "UniPhys/browser"
+        $window = Start-Process $browser -PassThru -ArgumentList (Format-Arguments @("--app=$url", "--user-data-dir=$profileFolder", "--no-first-run", "--no-default-browser-check", "--disable-background-mode"))
+        $null = $window.Handle
+        $opened = Get-Date
+    }
+    else {
+        Write-Host "UniPhys: $url （終了するには Ctrl+C）"
+        if (-not $NoBrowser) { Start-Process $url }
+    }
     # どちらかが終わったら、もう一方も終える。
-    while (-not $backend.HasExited -and -not $frontend.HasExited) { Start-Sleep -Milliseconds 300 }
+    while (-not $backend.HasExited -and -not $frontend.HasExited) {
+        Start-Sleep -Milliseconds 300
+        # 閉じた通知が届かないままブラウザが終わった時の備え。すぐ終わった場合は、開いている別のブラウザに任せただけなので数えない。
+        if ($window -and $window.HasExited) {
+            if ($window.ExitCode -eq 0 -and ((Get-Date) - $opened).TotalSeconds -gt 10) {
+                try { Invoke-WebRequest "$url/closing" -Method Post -Headers @{ Origin = $url } -UseBasicParsing | Out-Null } catch { }
+            }
+            $window = $null
+        }
+    }
+    if ($backend.HasExited -and $backend.ExitCode -ne 0) { throw "計算プロセスが異常終了しました" }
+    if ($frontend.HasExited -and $frontend.ExitCode -ne 0) { throw "画面プロセスが異常終了しました" }
 }
 finally {
     foreach ($process in $backend, $frontend) {
         if ($process -and -not $process.HasExited) { Stop-Process -Id $process.Id -ErrorAction SilentlyContinue }
     }
+    # 「終了」を選んだのに画面が残っている時は、閉じる。
+    if ($window -and -not $window.HasExited) { $null = $window.CloseMainWindow() }
 }

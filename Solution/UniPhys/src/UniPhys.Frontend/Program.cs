@@ -11,6 +11,7 @@ builder.Services.AddSingleton(_ => GrpcChannel.ForAddress(builder.Configuration[
     // 8K の画像でも受け取れるよう、大きさの上限を外す。相手は同じ PC の自分のバックエンドだけ。
     MaxReceiveMessageSize = null,
 }));
+builder.Services.AddSingleton<WindowLifetime>();
 builder.Services.AddSingleton<AppState>();
 builder.Services.AddHostedService(s => s.GetRequiredService<AppState>());
 
@@ -19,6 +20,13 @@ app.UseWebSockets();
 app.UseAntiforgery();
 app.MapStaticAssets();
 app.MapGet("/health", () => "ok");
+app.MapPost("/closing", (HttpContext context, WindowLifetime window) =>
+{
+    if (!ViewportSocket.IsSameOrigin(context))
+        return Results.StatusCode(StatusCodes.Status403Forbidden);
+    window.Closing();
+    return Results.NoContent();
+});
 app.Map("/viewport", ViewportSocket.Handle);
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 app.Run();
