@@ -261,22 +261,9 @@ public sealed class WaveSolver : IDisposable
         var end = XMath.Min((block + 1) * width, wave.IntLength);
         for (int i = block * width; i < end; i++)
         {
-            var first = Mix(Mix(Mix(seed) + turn) + (uint)i);
-            var second = Mix(first + 0x9E3779B9u);
-            var radius = size * XMath.Sqrt(-2 * XMath.Log((first + 1f) * (1f / 4294967808f)));
-            var angle = second * (2 * XMath.PI / 4294967296f);
-            wave[i] = new(wave[i].Re + radius * XMath.Cos(angle), wave[i].Im + radius * XMath.Sin(angle));
+            var (a, b) = Dice.Normal(seed, turn, (uint)i);
+            wave[i] = new(wave[i].Re + size * a, wave[i].Im + size * b);
         }
-    }
-
-    /// <summary>32ビットの値をかき混ぜる（MurmurHash3 の仕上げの計算）。番号から乱数を作るので、並列でも結果が変わらない。</summary>
-    private static uint Mix(uint v)
-    {
-        v ^= v >> 16;
-        v *= 0x85EBCA6Bu;
-        v ^= v >> 13;
-        v *= 0xC2B2AE35u;
-        return v ^ (v >> 16);
     }
 
     private static Wave Factor(float energy, float fade, float dt)

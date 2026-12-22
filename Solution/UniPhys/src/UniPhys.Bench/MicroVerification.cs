@@ -33,6 +33,13 @@ internal static class MicroVerification
         var slope = 1.5 + (warm.Energy - cold.Energy) / (warm.Temperature - cold.Temperature);
         Row("H-6", "比熱（ゆらぎ。比べる値は温度の差から）", (cold.HeatCapacity + warm.HeatCapacity) / 2, slope, 0.05);
         Row("H-8", "岩塩の結晶の静電エネルギー（マーデルング定数）", IonScenarios.Madelung(device), IonScenarios.RockSaltConstant, 1e-4);
+        foreach (var (ratio, beads, time) in ((double, int, int)[])[(1, 16, 3000), (3, 32, 2000), (10, 64, 1500)])
+        {
+            var (kinetic, held, exact) = PathScenarios.Oscillators(device, ratio, beads, steps: time);
+            Row("H-9", $"量子的な振動子の平均エネルギー ÷ ħω（ħω/kT = {ratio}、写し {beads} 個）", kinetic + held, exact, 0.01);
+        }
+        var (extra, expansion) = PathScenarios.QuantumLiquid(device);
+        Row("H-17", "液体アルゴンの、量子的なゆらぎで増えた運動エネルギー", extra, expansion, 0.05);
         Console.WriteLine("\n波動関数\n");
         Console.WriteLine("| # | 確かめたこと | 結果 | 比べる値 | 差 | 合格とする差 |");
         Console.WriteLine("| --- | --- | --- | --- | --- | --- |");
