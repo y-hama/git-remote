@@ -1,0 +1,963 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Normal",
+  "gravity": [
+    0,
+    0,
+    -9.80665
+  ],
+  "timeScale": 0.2,
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": true,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        0.045
+      ],
+      "distance": 0.21,
+      "azimuth": -1.4,
+      "elevation": 0.22,
+      "fov": 0.785
+    }
+  },
+  "nodes": [
+    {
+      "type": "object",
+      "id": "00000001-0000-0000-0000-000000000000",
+      "name": "床",
+      "position": [
+        0,
+        0,
+        -0.005
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.2,
+              0.12,
+              0.01
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.62,
+              0.62,
+              0.6
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 8960,
+            "young": 120000000000.0,
+            "poisson": 0.34,
+            "friction": 0.3,
+            "restitution": 0.2
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000002-0000-0000-0000-000000000000",
+      "name": "銅の輪 磁石の側 1",
+      "position": [
+        -0.025,
+        0,
+        0.02
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "torus",
+            "majorRadius": 0.009,
+            "minorRadius": 0.0025
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.85,
+              0.45,
+              0.25
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 8960,
+            "young": 120000000000.0,
+            "poisson": 0.34,
+            "friction": 0.3,
+            "restitution": 0.2
+          }
+        },
+        {
+          "key": "electromagnetism",
+          "values": {
+            "role": "coil",
+            "turns": 1,
+            "resistivity": 1.68e-08,
+            "voltage": 0
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000003-0000-0000-0000-000000000000",
+      "name": "銅の輪 磁石の側 2",
+      "position": [
+        -0.025,
+        0,
+        0.03
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "torus",
+            "majorRadius": 0.009,
+            "minorRadius": 0.0025
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.85,
+              0.45,
+              0.25
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 8960,
+            "young": 120000000000.0,
+            "poisson": 0.34,
+            "friction": 0.3,
+            "restitution": 0.2
+          }
+        },
+        {
+          "key": "electromagnetism",
+          "values": {
+            "role": "coil",
+            "turns": 1,
+            "resistivity": 1.68e-08,
+            "voltage": 0
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000004-0000-0000-0000-000000000000",
+      "name": "銅の輪 磁石の側 3",
+      "position": [
+        -0.025,
+        0,
+        0.04
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "torus",
+            "majorRadius": 0.009,
+            "minorRadius": 0.0025
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.85,
+              0.45,
+              0.25
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 8960,
+            "young": 120000000000.0,
+            "poisson": 0.34,
+            "friction": 0.3,
+            "restitution": 0.2
+          }
+        },
+        {
+          "key": "electromagnetism",
+          "values": {
+            "role": "coil",
+            "turns": 1,
+            "resistivity": 1.68e-08,
+            "voltage": 0
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000005-0000-0000-0000-000000000000",
+      "name": "銅の輪 磁石の側 4",
+      "position": [
+        -0.025,
+        0,
+        0.05
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "torus",
+            "majorRadius": 0.009,
+            "minorRadius": 0.0025
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.85,
+              0.45,
+              0.25
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 8960,
+            "young": 120000000000.0,
+            "poisson": 0.34,
+            "friction": 0.3,
+            "restitution": 0.2
+          }
+        },
+        {
+          "key": "electromagnetism",
+          "values": {
+            "role": "coil",
+            "turns": 1,
+            "resistivity": 1.68e-08,
+            "voltage": 0
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000006-0000-0000-0000-000000000000",
+      "name": "銅の輪 磁石の側 5",
+      "position": [
+        -0.025,
+        0,
+        0.06
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "torus",
+            "majorRadius": 0.009,
+            "minorRadius": 0.0025
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.85,
+              0.45,
+              0.25
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 8960,
+            "young": 120000000000.0,
+            "poisson": 0.34,
+            "friction": 0.3,
+            "restitution": 0.2
+          }
+        },
+        {
+          "key": "electromagnetism",
+          "values": {
+            "role": "coil",
+            "turns": 1,
+            "resistivity": 1.68e-08,
+            "voltage": 0
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000007-0000-0000-0000-000000000000",
+      "name": "銅の輪 磁石の側 6",
+      "position": [
+        -0.025,
+        0,
+        0.07
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "torus",
+            "majorRadius": 0.009,
+            "minorRadius": 0.0025
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.85,
+              0.45,
+              0.25
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 8960,
+            "young": 120000000000.0,
+            "poisson": 0.34,
+            "friction": 0.3,
+            "restitution": 0.2
+          }
+        },
+        {
+          "key": "electromagnetism",
+          "values": {
+            "role": "coil",
+            "turns": 1,
+            "resistivity": 1.68e-08,
+            "voltage": 0
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000008-0000-0000-0000-000000000000",
+      "name": "銅の輪 おもりの側 1",
+      "position": [
+        0.025,
+        0,
+        0.02
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "torus",
+            "majorRadius": 0.009,
+            "minorRadius": 0.0025
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.85,
+              0.45,
+              0.25
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 8960,
+            "young": 120000000000.0,
+            "poisson": 0.34,
+            "friction": 0.3,
+            "restitution": 0.2
+          }
+        },
+        {
+          "key": "electromagnetism",
+          "values": {
+            "role": "coil",
+            "turns": 1,
+            "resistivity": 1.68e-08,
+            "voltage": 0
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000009-0000-0000-0000-000000000000",
+      "name": "銅の輪 おもりの側 2",
+      "position": [
+        0.025,
+        0,
+        0.03
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "torus",
+            "majorRadius": 0.009,
+            "minorRadius": 0.0025
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.85,
+              0.45,
+              0.25
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 8960,
+            "young": 120000000000.0,
+            "poisson": 0.34,
+            "friction": 0.3,
+            "restitution": 0.2
+          }
+        },
+        {
+          "key": "electromagnetism",
+          "values": {
+            "role": "coil",
+            "turns": 1,
+            "resistivity": 1.68e-08,
+            "voltage": 0
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000010-0000-0000-0000-000000000000",
+      "name": "銅の輪 おもりの側 3",
+      "position": [
+        0.025,
+        0,
+        0.04
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "torus",
+            "majorRadius": 0.009,
+            "minorRadius": 0.0025
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.85,
+              0.45,
+              0.25
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 8960,
+            "young": 120000000000.0,
+            "poisson": 0.34,
+            "friction": 0.3,
+            "restitution": 0.2
+          }
+        },
+        {
+          "key": "electromagnetism",
+          "values": {
+            "role": "coil",
+            "turns": 1,
+            "resistivity": 1.68e-08,
+            "voltage": 0
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000011-0000-0000-0000-000000000000",
+      "name": "銅の輪 おもりの側 4",
+      "position": [
+        0.025,
+        0,
+        0.05
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "torus",
+            "majorRadius": 0.009,
+            "minorRadius": 0.0025
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.85,
+              0.45,
+              0.25
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 8960,
+            "young": 120000000000.0,
+            "poisson": 0.34,
+            "friction": 0.3,
+            "restitution": 0.2
+          }
+        },
+        {
+          "key": "electromagnetism",
+          "values": {
+            "role": "coil",
+            "turns": 1,
+            "resistivity": 1.68e-08,
+            "voltage": 0
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000012-0000-0000-0000-000000000000",
+      "name": "銅の輪 おもりの側 5",
+      "position": [
+        0.025,
+        0,
+        0.06
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "torus",
+            "majorRadius": 0.009,
+            "minorRadius": 0.0025
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.85,
+              0.45,
+              0.25
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 8960,
+            "young": 120000000000.0,
+            "poisson": 0.34,
+            "friction": 0.3,
+            "restitution": 0.2
+          }
+        },
+        {
+          "key": "electromagnetism",
+          "values": {
+            "role": "coil",
+            "turns": 1,
+            "resistivity": 1.68e-08,
+            "voltage": 0
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000013-0000-0000-0000-000000000000",
+      "name": "銅の輪 おもりの側 6",
+      "position": [
+        0.025,
+        0,
+        0.07
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "torus",
+            "majorRadius": 0.009,
+            "minorRadius": 0.0025
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.85,
+              0.45,
+              0.25
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 8960,
+            "young": 120000000000.0,
+            "poisson": 0.34,
+            "friction": 0.3,
+            "restitution": 0.2
+          }
+        },
+        {
+          "key": "electromagnetism",
+          "values": {
+            "role": "coil",
+            "turns": 1,
+            "resistivity": 1.68e-08,
+            "voltage": 0
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000014-0000-0000-0000-000000000000",
+      "name": "磁石",
+      "position": [
+        -0.025,
+        0,
+        0.09
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "cylinder",
+            "radius": 0.005,
+            "height": 0.01
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.75,
+              0.15,
+              0.15
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "rigid",
+            "density": 7500,
+            "young": 160000000000.0,
+            "poisson": 0.24,
+            "friction": 0.3,
+            "restitution": 0.2
+          }
+        },
+        {
+          "key": "electromagnetism",
+          "values": {
+            "role": "magnet",
+            "remanence": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000015-0000-0000-0000-000000000000",
+      "name": "磁石でないおもり",
+      "position": [
+        0.025,
+        0,
+        0.09
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "cylinder",
+            "radius": 0.005,
+            "height": 0.01
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.35,
+              0.4,
+              0.5
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "rigid",
+            "density": 7500,
+            "young": 160000000000.0,
+            "poisson": 0.24,
+            "friction": 0.3,
+            "restitution": 0.2
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000016-0000-0000-0000-000000000000",
+      "name": "照明",
+      "position": [
+        -0.1,
+        -0.2,
+        0.25
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "light",
+          "values": {
+            "kind": "point",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "intensity": 0.0012
+          }
+        }
+      ]
+    }
+  ]
+}

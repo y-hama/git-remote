@@ -328,6 +328,11 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
                     if (((SceneObject)s.Scene.Nodes[id]).Trait(TraitKeys.Heat)!.Real("latent") > 0)
                         Number("融けた割合", "Melted share", Dimension.None, body?.Melted);
                 }
+                if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.Electromagnetism)?.Text("role") == "coil")
+                {
+                    Number("電流", "Current", Dimension.Current, body?.Circuit?.Current);
+                    Number("磁場の変化で生まれた電圧", "Induced voltage", Dimension.Voltage, body?.Circuit?.Voltage);
+                }
             }
         }
         if (s.World is { Total: var t } world)

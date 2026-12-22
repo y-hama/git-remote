@@ -6,7 +6,7 @@ public enum SceneScale { Micro, Normal, Macro }
 
 public readonly record struct LocalizedText(string Ja, string En);
 
-public enum Dimension { None, Length, Velocity, AngularVelocity, Density, Stress, Angle, Mass, Energy, Viscosity, Temperature, Pressure, Conductivity, HeatCapacity, HeatTransfer, Expansion, LatentHeat }
+public enum Dimension { None, Length, Velocity, AngularVelocity, Density, Stress, Angle, Mass, Energy, Viscosity, Temperature, Pressure, Conductivity, HeatCapacity, HeatTransfer, Expansion, LatentHeat, MagneticField, Resistivity, Voltage, Current }
 
 /// <summary>画面に出す単位。表示値 = SI 値 / SiPerUnit。</summary>
 public readonly record struct DisplayUnit(string Symbol, double SiPerUnit);
@@ -41,6 +41,10 @@ public static class Units
         (Dimension.HeatTransfer, _) => new("W/(m²·K)", 1),
         (Dimension.Expansion, _) => new("1/K", 1),
         (Dimension.LatentHeat, _) => new("J/kg", 1),
+        (Dimension.MagneticField, _) => new("T", 1),
+        (Dimension.Resistivity, _) => new("Ω·m", 1),
+        (Dimension.Voltage, _) => new("V", 1),
+        (Dimension.Current, _) => new("A", 1),
         (Dimension.Pressure, SceneScale.Micro) => new("MPa", 1e6),
         (Dimension.Pressure, _) => new("Pa", 1),
         (Dimension.Energy, _) => new("J", 1),
@@ -91,7 +95,7 @@ public sealed record TraitDefinition(string Key, LocalizedText Name, ImmutableAr
 
 public static class TraitKeys
 {
-    public const string Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics", Heat = "heat", Particles = "particles", Container = "container", Wave = "wave", Potential = "potential";
+    public const string Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics", Heat = "heat", Electromagnetism = "electromagnetism", Particles = "particles", Container = "container", Wave = "wave", Potential = "potential";
 }
 
 public static class SchemaCatalog
@@ -251,6 +255,28 @@ public static class SchemaCatalog
             new("melting", PropertyType.Real, new("融ける温度", "Melting point"), new("これより冷えると、同じ熱を出して固まる。氷は 273.15 K、ガリウムは 302.9 K", "Below it the liquid freezes and gives the heat back; 273.15 K for ice and 302.9 K for gallium"))
             {
                 Dimension = Dimension.Temperature, Min = 0, RequiresReset = true, Default = _ => new PropertyValue.Real(273.15),
+            },
+        ]) { IsPhysical = true, Scales = [SceneScale.Normal] },
+
+        new(TraitKeys.Electromagnetism, new("電磁気", "Electromagnetism"),
+        [
+            Choice("role", new("種類", "Kind"), new("磁石は円柱、コイルはトーラスの形にする。どちらも「力学」が要る", "A magnet must be a cylinder and a coil a torus; both need the Dynamics trait"), true, "magnet",
+                new("magnet", new("磁石", "Magnet")), new("coil", new("コイル、金属の輪", "Coil or metal ring"))),
+            new("remanence", PropertyType.Real, new("磁石の強さ", "Remanence"), new("残留磁束密度。＋Z（青の軸）の向きが N 極。負にすると逆になる。ネオジム磁石は約 1.2、フェライト磁石は約 0.4", "Remanent flux density; north faces +Z (blue axis), or −Z if negative. About 1.2 for neodymium and 0.4 for ferrite"))
+            {
+                Dimension = Dimension.MagneticField, RequiresReset = true, VisibleWhen = ("role", ["magnet"]), Default = _ => new PropertyValue.Real(1.2),
+            },
+            new("turns", PropertyType.Real, new("巻き数", "Turns"), new("導線を巻いた回数。輪の断面を導線がすき間なく埋めるとみなす。金属の輪は 1", "Number of turns of wire filling the cross-section; 1 for a solid ring"))
+            {
+                Min = 1, RequiresReset = true, VisibleWhen = ("role", ["coil"]), Default = _ => new PropertyValue.Real(1),
+            },
+            new("resistivity", PropertyType.Real, new("抵抗率", "Resistivity"), new("電気の通しにくさ。銅は 1.68e-8、アルミは 2.65e-8、鉄は約 1e-7。0 なら超伝導体の輪のように、電流が減らない", "1.68e-8 for copper, 2.65e-8 for aluminium and about 1e-7 for iron; with 0 the current never decays, as in a superconducting ring"))
+            {
+                Dimension = Dimension.Resistivity, Min = 0, RequiresReset = true, VisibleWhen = ("role", ["coil"]), Default = _ => new PropertyValue.Real(1.68e-8),
+            },
+            new("voltage", PropertyType.Real, new("電池の電圧", "Battery voltage"), new("コイルにつないだ電池。0 なら、両端をつないだだけの輪になる。正の時、電流は＋Z の向きに磁場を作る", "Battery connected to the coil; 0 closes the loop without one. A positive voltage makes a field along +Z"))
+            {
+                Dimension = Dimension.Voltage, RequiresReset = true, VisibleWhen = ("role", ["coil"]), Default = _ => new PropertyValue.Real(0),
             },
         ]) { IsPhysical = true, Scales = [SceneScale.Normal] },
 

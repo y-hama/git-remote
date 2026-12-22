@@ -27,5 +27,21 @@ internal static class FieldVerification
             MicroVerification.Row("K-7", $"誘電体の板を透過する割合のずれの最大（同）", passed, 0, 0.01, false);
         }
         MicroVerification.Row("K-8", "導体に染み込む深さ ÷ 厳密解", FieldScenarios.SkinDepth(device), 1, 0.02);
+        MicroVerification.Row("K-9", "16 格子離れた2つの電荷が引き合う力 ÷ クーロンの法則（Maxwell 方程式）", FieldScenarios.Coulomb(device), 1, 0.01);
+        MicroVerification.Row("K-10", "一定の電流を流した正方形の輪の中心の磁場 ÷ ビオ–サバールの法則（Maxwell 方程式）", FieldScenarios.SquareLoop(device), 1, 0.01);
+        MicroVerification.Row("K-10", "輪の軸の上の磁場のずれの最大（準静的極限）", FieldScenarios.LoopAxis(), 0, 0.01, false);
+        MicroVerification.Row("K-11", "磁石が輪を通り抜ける時の電圧のずれ ÷ 最大の電圧", FieldScenarios.Faraday(), 0, 0.01, false);
+        MicroVerification.Row("—", "銅の輪を落ちる磁石の、エネルギーの収支のずれ ÷ 熱", FieldScenarios.FallingMagnet().Energy, 0, 1e-3, false);
+        foreach (var speed in (double[])[0.001, 0.9])
+        {
+            var (radius, period) = FieldScenarios.Cyclotron(speed);
+            MicroVerification.Row("K-12", $"磁場の中で回る半径 ÷ 厳密解（光速の {speed} 倍）", radius, 1, 0.001);
+            MicroVerification.Row("K-12", "回る周期 ÷ 厳密解（同）", period, 1, 0.001);
+        }
+        foreach (var cells in (int[])[16, 32, 64])
+            MicroVerification.Row("K-13", $"磁力線を伝わる波の速さ ÷ 厳密解（波長あたり {cells} 格子）", PlasmaScenarios.Alfven(device, cells).Speed, 1, 0.01);
+        foreach (var cells in (int[])[64, 128])
+            MicroVerification.Row("K-14", $"Orszag–Tang 渦の圧力の、{cells}² 格子と {2 * cells}² 格子の差の平均（公表値との比較は保留）", PlasmaScenarios.Refinement(device, cells), 0, 0.05, false);
+        MicroVerification.Row("K-15", "磁場のある衝撃波管の、一様な所の値のずれの最大", PlasmaScenarios.ShockTube(device), 0, 0.01, false);
     }
 }
