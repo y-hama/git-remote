@@ -1,9 +1,9 @@
 using ILGPU.Algorithms;
 
-namespace UniPhys.Physics.Micro;
+namespace UniPhys.Physics;
 
 /// <summary>番号から作る乱数。計算する順番によらず同じ値になるので、並列に解いても結果が変わらない。</summary>
-internal static class Dice
+public static class Dice
 {
     /// <summary>32ビットの値をかき混ぜる（MurmurHash3 の仕上げの計算）。</summary>
     public static uint Mix(uint v)
