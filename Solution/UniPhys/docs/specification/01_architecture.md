@@ -15,7 +15,7 @@
 
 - Core は ILGPU と通信に依存しない。シーンの規則を単体で高速にテストするため。
 - Frontend が Contracts 以外を参照しないことを自動テストで確認し、責務原則（§6.1）を守る。
-- テストは `tests/`、デモシーンは `scenes/`、環境準備は `scripts/` に置く。
+- テストは `tests/`、デモシーンは `scenes/`、起動処理と環境準備は `scripts/`、共通のビルド設定とパッケージ版は `config/` に置く。直下に置けるファイルは Project.md D-33 に従う。
 - M0 のテストは `UniPhys.Core.Tests`、`UniPhys.Compute.Tests`、`UniPhys.Rendering.Tests`、`UniPhys.Api.Tests`、`UniPhys.Frontend.E2E` に分ける。
 
 ## 通信
@@ -36,7 +36,7 @@
 
 ## 起動
 
-`run.ps1` / `run.sh` が次を行う。引数でシーンファイルを渡せる。
+Windows は `run.bat`（中身は `scripts/run.ps1`）、Linux は `scripts/run.sh` が次を行う。引数でシーンファイルを渡せる。
 
 1. 前提ソフトを確認し、不足は警告する。.NET が無い時だけ中止する。
 2. ビルドし、空きポートを選んで Backend を起動し、準備完了を待つ。

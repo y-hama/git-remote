@@ -1,5 +1,5 @@
 <Project>
-  <Import Project="../Directory.Build.props" />
+  <Import Project="../config/Common.props" />
   <PropertyGroup>
     <IsPackable>false</IsPackable>
   </PropertyGroup>

@@ -9,5 +9,6 @@
 
 - 作業は `feature/UniPhys-claude/<内容>` で行い、`feature/UniPhys` へマージする。`feature/UniPhys-claude` という名前のブランチは作らない。
 - 設計判断が必要になったら勝手に決めず、[open_questions.md](docs/specification/open_questions.md) に推奨案つきで書いてユーザに確認する。
+- `Solution/UniPhys` 直下にファイルを増やさない（置けるものは Project.md D-33）。
 - テストは1件30秒以内。フロントエンドに物理・描画・判定のロジックを置かない。
 - 作業を終える前、または中断する前に、必ず board.md を更新して push する。

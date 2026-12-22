@@ -1,17 +1,16 @@
 #!/usr/bin/env bash
-# UniPhys を起動してブラウザで開く。使い方: ./run.sh [シーンファイル]
+# UniPhys を起動してブラウザで開く。使い方: scripts/run.sh [シーンファイル]
 #   UNIPHYS_NO_BROWSER=1 でブラウザを開かず、UNIPHYS_CPU=1 で GPU を使わない。
 set -euo pipefail
-cd "$(dirname "$0")"
+scene=""
+[ $# -eq 0 ] || scene="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
+cd "$(dirname "$0")/.."
 
 if ! command -v dotnet >/dev/null || ! dotnet --list-sdks | grep -q '^10\.'; then
   echo "エラー: .NET 10 SDK が必要です（https://dotnet.microsoft.com/download）" >&2
   exit 1
 fi
 command -v ffmpeg >/dev/null || echo "注意: FFmpeg が見つかりません。録画（M2 以降）で必要です。" >&2
-
-scene=""
-[ $# -eq 0 ] || scene="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 
 free_port() {
   local port=$1
