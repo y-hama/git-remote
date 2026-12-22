@@ -11,6 +11,10 @@ public readonly record struct HeatMaterial(double Density, double Conductivity, 
     /// <summary>ステファン–ボルツマン定数 [W/(m²·K⁴)]。</summary>
     public const double Radiation = 5.670374419e-8;
 
+    /// <summary>融ける温度 [K] と、1 kg を融かすのに要る熱 [J/kg]。融けない物では、熱を 0 とする。</summary>
+    public double Melting { get; init; }
+    public double Latent { get; init; }
+
     /// <summary>温度のむらが広がる速さ [m²/s]。</summary>
     public double Diffusivity => Conductivity / (Density * Capacity);
 }

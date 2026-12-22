@@ -60,7 +60,7 @@ public sealed class HeatShape
                 continue;
             var (fill, m, middle) = found[i];
             var (corner, place) = (new Vector3D(i % grid.X, i / grid.X % grid.Y, i / (grid.X * grid.Y)), new[] { i % grid.X, i / grid.X % grid.Y, i / (grid.X * grid.Y) });
-            var cell = new HeatCell<double> { Capacity = m.Density * m.Capacity * fill * room, Glow = m.Emissivity * HeatMaterial.Radiation, Outside = body.Outside.Temperature, Transfer = body.Outside.Transfer };
+            var cell = new HeatCell<double> { Capacity = m.Density * m.Capacity * fill * room, Latent = m.Density * m.Latent * fill * room, Melting = m.Melting, Glow = m.Emissivity * HeatMaterial.Radiation, Outside = body.Outside.Temperature, Transfer = body.Outside.Transfer };
             var (paths, near) = (new double[6], new int[6]);
             // 表面を通る熱は、物の真ん中から表面までの距離に反比例する。
             var (surface, ease, cut) = (0.0, 0.0, Vector3D.Zero);
@@ -138,6 +138,8 @@ public sealed class HeatShape
     private (double Room, HeatMaterial Mean, Vector3D Middle) Count(Vector3D corner)
     {
         var (n, density, conductivity, capacity, emissivity, middle) = (0, 0.0, 0.0, 0.0, 0.0, Vector3D.Zero);
+        // 融け方は、1つの物体の中で同じとする。
+        var (latent, melting) = (0.0, 0.0);
         for (var k = 0; k < parts * parts * parts; k++)
         {
             var at = new Vector3D(k % parts + 0.5, k / parts % parts + 0.5, k / (parts * parts) + 0.5) * (1.0 / parts);
@@ -149,8 +151,10 @@ public sealed class HeatShape
             conductivity += m.Conductivity;
             capacity += m.Density * m.Capacity;
             emissivity += m.Emissivity;
+            latent += m.Density * m.Latent;
+            melting = m.Melting;
         }
-        return n == 0 ? default : ((double)n / (parts * parts * parts), new(density / n, conductivity / n, capacity / density, emissivity / n), middle * (1.0 / n));
+        return n == 0 ? default : ((double)n / (parts * parts * parts), new(density / n, conductivity / n, capacity / density, emissivity / n) { Latent = latent / density, Melting = melting }, middle * (1.0 / n));
     }
 
     private double Share(Vector3D corner, int side)

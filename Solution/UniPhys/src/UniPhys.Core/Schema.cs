@@ -6,7 +6,7 @@ public enum SceneScale { Micro, Normal, Macro }
 
 public readonly record struct LocalizedText(string Ja, string En);
 
-public enum Dimension { None, Length, Velocity, AngularVelocity, Density, Stress, Angle, Mass, Energy, Viscosity, Temperature, Pressure, Conductivity, HeatCapacity, HeatTransfer, Expansion, MagneticField, Resistivity, Voltage, Current }
+public enum Dimension { None, Length, Velocity, AngularVelocity, Density, Stress, Angle, Mass, Energy, Viscosity, Temperature, Pressure, Conductivity, HeatCapacity, HeatTransfer, Expansion, LatentHeat, MagneticField, Resistivity, Voltage, Current }
 
 /// <summary>画面に出す単位。表示値 = SI 値 / SiPerUnit。</summary>
 public readonly record struct DisplayUnit(string Symbol, double SiPerUnit);
@@ -40,6 +40,7 @@ public static class Units
         (Dimension.HeatCapacity, _) => new("J/(kg·K)", 1),
         (Dimension.HeatTransfer, _) => new("W/(m²·K)", 1),
         (Dimension.Expansion, _) => new("1/K", 1),
+        (Dimension.LatentHeat, _) => new("J/kg", 1),
         (Dimension.MagneticField, _) => new("T", 1),
         (Dimension.Resistivity, _) => new("Ω·m", 1),
         (Dimension.Voltage, _) => new("V", 1),
@@ -246,6 +247,14 @@ public static class SchemaCatalog
             new("transfer", PropertyType.Real, new("空気への伝わりやすさ", "Heat transfer to air"), new("表面から空気などへ逃げる熱。真空なら 0、静かな空気は約 5〜10、風は約 10〜100", "Heat carried off by air: 0 in vacuum, about 5 to 10 in still air and 10 to 100 in wind"))
             {
                 Dimension = Dimension.HeatTransfer, Min = 0, RequiresReset = true, Default = _ => new PropertyValue.Real(0),
+            },
+            new("latent", PropertyType.Real, new("融解熱", "Heat of melting"), new("融ける温度の固体 1 kg を、すべて液体にするのに要る熱。氷は約 334000、ガリウムは約 80000。0 なら融けない。流体には効かない", "Heat that turns 1 kg of solid at its melting point into liquid: about 334000 for ice and 80000 for gallium. With 0 it never melts. No effect on fluids"))
+            {
+                Dimension = Dimension.LatentHeat, Min = 0, RequiresReset = true, Default = _ => new PropertyValue.Real(0),
+            },
+            new("melting", PropertyType.Real, new("融ける温度", "Melting point"), new("これより冷えると、同じ熱を出して固まる。氷は 273.15 K、ガリウムは 302.9 K", "Below it the liquid freezes and gives the heat back; 273.15 K for ice and 302.9 K for gallium"))
+            {
+                Dimension = Dimension.Temperature, Min = 0, RequiresReset = true, Default = _ => new PropertyValue.Real(273.15),
             },
         ]) { IsPhysical = true, Scales = [SceneScale.Normal] },
 
