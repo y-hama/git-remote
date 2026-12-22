@@ -46,8 +46,8 @@
           "key": "container",
           "values": {
             "size": [
-              2.4e-05,
-              2.4e-05,
+              2.3e-05,
+              2.3e-05,
               2e-06
             ]
           }
@@ -80,10 +80,10 @@
           "values": {
             "kind": "condensate",
             "particle": "rubidium",
-            "count": 3000,
+            "count": 1000,
             "scattering": 5.3e-09,
             "damping": 0.03,
-            "temperature": 2e-09,
+            "temperature": 5e-11,
             "velocity": [
               0,
               0,
@@ -123,7 +123,7 @@
               314.1592653589793,
               62831.853071795864
             ],
-            "spin": 263.89378290154264
+            "spin": 251.32741228718345
           }
         }
       ]

@@ -12,6 +12,8 @@ public sealed class WaveWorld : IWorld
     private const double hbar = Substance.Planck / (2 * Math.PI);
     /// <summary>容器の外側に、壁として置く格子の数（片側）。</summary>
     private const int margin = 4;
+    /// <summary>粒子の数を調べる間隔 [ステップ]。</summary>
+    private const int balance = 16;
     /// <summary>動かないとみなす向きの、波のエネルギー ÷ その向きに動き出すのに要るエネルギー の上限。</summary>
     private const double frozenBelow = 0.1;
 
@@ -24,16 +26,24 @@ public sealed class WaveWorld : IWorld
     private readonly Vector3D size;
     private readonly float[] walls;
     private readonly WaveTotals first;
-    private readonly double temperature, damping, spin, dt, peak;
+    private readonly double temperature, damping, spin, dt;
+    private readonly double excess;
+    private double chemistry, counted;
     private readonly string kind;
     private readonly ImmutableArray<Approximation> approximations;
     private readonly QuaternionD origin;
     private long steps;
-    private int noise = 1;
     private (long Step, WorldView View)? seen;
 
     /// <summary>ばねのような力の場。中心、角振動数、回る速さ。SI 単位。</summary>
     private sealed record Trap(SceneObject Node, Vector3D Center, Vector3D Frequency, double Spin);
+
+    /// <summary>範囲の中だけ高さの変わる場。SI 単位。縁の位置は、容器の座標で表す。</summary>
+    private sealed record Region(Func<Vector3D, bool> Contains, double Height, double Thinnest, Vector3D[] Edges)
+    {
+        /// <summary>軸の向きの厚さ。斜めに置いた時は、最も薄い所の厚さ。</summary>
+        public double Across(int axis) => Edges.Length > 0 ? Math.Abs(Part(Edges[1], axis) - Part(Edges[0], axis)) : Thinnest;
+    }
 
     /// <exception cref="WorldException">計算できない置き方。</exception>
     public WaveWorld(Scene scene, Accelerator accelerator, Func<string, Mesh?> meshes)
@@ -102,35 +112,31 @@ public sealed class WaveWorld : IWorld
             {
                 // 平均の波数に、広がりの4倍を足した所までを表す。力の場で速くなる分も加える。
                 var spread = Enumerable.Range(0, 3).Except(frozen).Max(a => 2 / Part(width, a));
-                var low = blocks.Append(new(_ => true, 0)).Min(b => b.Height);
+                var low = blocks.Select(b => b.Height).Append(0).Min();
                 var fall = Math.Max(0, Potential(Middle(center, frozen)) - low);
                 needed = Math.Sqrt(Square(number0.Length + spread) + 2 * mass * fall / (hbar * hbar));
-                typical = Square(hbar * number0.Length) / (2 * mass) + fall;
+                typical = hbar * hbar / (2 * mass) * (Square(number0.Length) + Enumerable.Range(0, 3).Except(frozen).Sum(a => 1 / Square(2 * Part(width, a)))) + fall;
             }
             ratio = n == 0 ? 0 : frozen.Max(a => typical / Gap(a));
-            if (ratio < frozenBelow && frozen.All(a => Math.Abs(Part(number0, a)) < 1e-6 * number0.Length || number0.Length == 0))
+            // 最も低い状態より狭い波束は、その向きにも動く。
+            var loose = many || frozen.All(a => Part(width, a) > 0.15 * sides[a]);
+            if (loose && ratio < frozenBelow && frozen.All(a => Math.Abs(Part(number0, a)) < 1e-6 * number0.Length || number0.Length == 0))
                 break;
         }
 
-        // 最も短い波を1波長あたり5点以上で表す。壁の分を足して、2の累乗にする。
-        var fine = 1.2 / needed;
-        int Count(int axis)
-        {
-            if (frozen.Contains(axis))
-                return 1;
-            var count = BitOperations.RoundUpToPowerOf2((uint)Math.Min(1 << 20, Math.Ceiling(sides[axis] / fine) + 2 * margin));
-            return Math.Max(16, (int)count);
-        }
+        // 最も短い波を1波長あたり5点以上で、壁の厚さを6点以上で表す。容器の外の壁の分を足して、2の累乗にする。
+        double Fine(int axis) => blocks.Select(b => b.Across(axis) / 6).Append(1.2 / needed).Min();
+        int Count(int axis) => frozen.Contains(axis) ? 1 : Math.Max(16, (int)BitOperations.RoundUpToPowerOf2((uint)Math.Min(1 << 20, Math.Ceiling(sides[axis] / Fine(axis)) + 2 * margin)));
         var (nx, ny, nz) = (Count(0), Count(1), Count(2));
         var limit = accelerator.AcceleratorType == AcceleratorType.CPU ? 1 << 18 : 1 << 24;
         if ((double)nx * ny * nz > limit)
             throw ParticleWorld.Fail(node, $"を解くには格子が細かくなりすぎます（{nx} × {ny} × {nz}）。容器を小さくするか、速さを下げるか、容器を薄くして平らにしてください",
                 $"needs too fine a grid ({nx} × {ny} × {nz}); use a smaller or thinner container or a lower speed");
-        // 格子は壁の外まで広げる。余った格子は、幅を細かくするのに使う。
-        double Spacing(int axis, int count) => count == 1 ? 1 : sides[axis] / (count - 2 * margin);
+        // 余った格子は、容器の外の壁に使う。幅を細かくすると、1ステップを短くしなければならないため。
+        double Spacing(int axis, int count) => count == 1 ? 1 : Fit(Fine(axis), sides[axis] / (count - 2 * margin), [.. blocks.SelectMany(b => b.Edges).Select(e => Part(e, axis)).Where(e => Math.Abs(e) < sides[axis] / 2)]);
         Vector3D spacing = new(Spacing(0, nx), Spacing(1, ny), Spacing(2, nz));
-        var smallest = Enumerable.Range(0, 3).Except(frozen).Min(a => Part(spacing, a));
-        length = 8 * smallest;
+        var moving = 3 - frozen.Length;
+        length = 8 * Enumerable.Range(0, 3).Except(frozen).Min(a => Part(spacing, a));
         (energy, time) = (hbar * hbar / (mass * length * length), mass * length * length / hbar);
         Vector3D unit = new(nx == 1 ? 1 : spacing.X / length, ny == 1 ? 1 : spacing.Y / length, nz == 1 ? 1 : spacing.Z / length);
         var grid = new WaveGrid(nx, ny, nz, unit);
@@ -141,14 +147,23 @@ public sealed class WaveWorld : IWorld
         var wall = 4 * Square(hbar * needed) / (2 * mass);
         Vector3D At(Vector3D p) => Middle(p * length, frozen);
         var outer = new Vector3D(frozen.Contains(0) ? double.PositiveInfinity : inner.X, frozen.Contains(1) ? double.PositiveInfinity : inner.Y, frozen.Contains(2) ? double.PositiveInfinity : inner.Z);
-        var shift = Offsets(frozen).Select(o => new Vector3D(o.X * spacing.X, o.Y * spacing.Y, o.Z * spacing.Z)).ToArray();
+        Vector3D[] Offsets(int count, bool ends) => [.. Within(frozen, count, ends).Select(o => new Vector3D(o.X * spacing.X, o.Y * spacing.Y, o.Z * spacing.Z))];
+        var (rough, close) = (Offsets(4, true), Offsets(moving == 3 ? 8 : 32, false));
         // 壁の縁が格子の途中にある時は、格子の1マスの中の平均を使う。
-        double Inside(Vector3D p) => shift.Average(o => Block(At(p) + o));
+        double Inside(Vector3D p)
+        {
+            if (Outside(At(p), outer))
+                return 0;
+            var center = At(p);
+            var level = Block(center + rough[0]);
+            return rough.All(o => Block(center + o) == level) ? level : close.Average(o => Block(center + o));
+        }
         double Whole(Vector3D p) => (Outside(At(p), outer) ? wall : 0) + Potential(At(p)) - Block(At(p)) + (blocks.Count > 0 ? Inside(p) : 0);
         var highest = blocks.Count > 0 ? blocks.Max(b => Math.Abs(b.Height)) : 0;
         walls = highest > 0 ? [.. Enumerable.Range(0, grid.Count).Select(i => (float)(Inside(grid.Position(i)) / highest))] : [];
 
-        dt = Math.Min(0.1 * Square(smallest / length), highest > 0 ? 0.3 / (highest / energy) : double.PositiveInfinity);
+        // 格子で最も短い波の位相が、1ステップで π 以上進むと、相互作用と共鳴して不安定になる。軸の数を合わせて、その手前に抑える。
+        dt = Math.Min(0.6 / Enumerable.Range(0, 3).Except(frozen).Sum(a => Square(length / Part(spacing, a))), highest > 0 ? 0.3 / (highest / energy) : double.PositiveInfinity);
         TimeStep = dt * time;
         damping = many ? trait.Real("damping") : 0;
         temperature = many ? trait.Real("temperature") * Substance.Boltzmann / energy : 0;
@@ -178,9 +193,14 @@ public sealed class WaveWorld : IWorld
         {
             // 止まった場の中の、最も落ち着いた状態から始める。回転と初速度は、その後に加える。
             using var rest = new WaveSolver(accelerator, grid, Start, Held, volume);
-            var h2 = Square(smallest / length);
-            rest.Relax(0.4 * h2, 200, number);
-            rest.Relax(0.1 * h2, 100, number);
+            for (var (k, last) = (0, double.PositiveInfinity); k < 60; k++)
+            {
+                rest.Relax(2 / 3.0 * dt, 100, number);
+                var reached = rest.Totals().Energy;
+                if (Math.Abs(last - reached) < 1e-6 * Math.Abs(reached))
+                    break;
+                last = reached;
+            }
             var ground = rest.Read();
             solver = new(accelerator, grid, _ => 0, Held, volume, rotation);
             solver.Write([.. ground.Select((v, i) => v * Complex.FromPolarCoordinates(1, Vector3D.Dot(move, grid.Position(i))))]);
@@ -192,7 +212,15 @@ public sealed class WaveWorld : IWorld
             solver.Write([.. solver.Read().Select(v => v / norm)]);
         }
         first = solver.Totals();
-        peak = first.Chemical;
+        chemistry = first.Chemical;
+        // 温度より高いエネルギーの波にも k_B T ずつ配られる分（本来はほとんど配られない）が、粒子の数に占める割合。
+        if (temperature > 0)
+            for (var i = 0; i < grid.Count; i++)
+            {
+                var k = solver.Number(i);
+                var each = Vector3D.Dot(k, k) / 2;
+                excess += each > temperature ? temperature / each / number : 0;
+            }
         approximations = [.. Approximations(trait, grid, frozen, ratio, number, needed)];
     }
 
@@ -206,10 +234,25 @@ public sealed class WaveWorld : IWorld
         if (Halt is not null)
             return;
         if (damping > 0)
-            solver.Thermalize(temperature, peak, damping, dt, 1, noise);
+        {
+            solver.Thermalize(temperature, chemistry, damping, dt, 1);
+            if ((steps + 1) % balance == 0)
+                Balance();
+        }
         else
             solver.Step(dt);
         steps++;
+    }
+
+    /// <summary>粒子の数が時刻0のまま変わらないように、周りの化学ポテンシャルを合わせる。</summary>
+    private void Balance()
+    {
+        var number = solver.Norm();
+        var before = counted > 0 ? counted : first.Norm;
+        // 数の変わり方 dN/dt = 2γ(μ − ⟨H⟩)N から ⟨H⟩ を求め、しばらくかけて元の数に戻る値にする。
+        var span = 2 * damping * dt * balance;
+        chemistry -= (Math.Log(number / before) + Math.Log(number / first.Norm) / 4) / span;
+        counted = number;
     }
 
     public WorldView Look()
@@ -247,9 +290,9 @@ public sealed class WaveWorld : IWorld
         Vector3D Middle(Vector3D p) => new(grid.X == 1 ? 0 : p.X, grid.Y == 1 ? 0 : p.Y, grid.Z == 1 ? 0 : p.Z);
     }
 
-    private (List<Trap> Traps, List<(Func<Vector3D, bool> Contains, double Height)> Blocks) Fields(Scene scene, SceneObject[] objects, Pose back, Vector3D inner, Func<string, Mesh?> meshes)
+    private (List<Trap> Traps, List<Region> Blocks) Fields(Scene scene, SceneObject[] objects, Pose back, Vector3D inner, Func<string, Mesh?> meshes)
     {
-        var (traps, blocks) = (new List<Trap>(), new List<(Func<Vector3D, bool>, double)>());
+        var (traps, blocks) = (new List<Trap>(), new List<Region>());
         foreach (var n in objects)
         {
             if (n.Trait(TraitKeys.Potential) is not { } field)
@@ -259,7 +302,9 @@ public sealed class WaveWorld : IWorld
             {
                 if (BodyShape.Of(n, pose, meshes) is not { } shape)
                     throw ParticleWorld.Fail(n, "に「形状」がありません。力の場の範囲を、形状で決めてください", "has no shape to define the region of the field");
-                blocks.Add((shape.Contains, field.Real("height")));
+                // 向きが容器と同じ時は、囲む直方体の角が、壁の縁になる。
+                var straight = Math.Abs((back.Rotation * pose.Rotation).W) > 1 - 1e-9;
+                blocks.Add(new(shape.Contains, field.Real("height"), 2 * shape.HalfThickness, straight ? [back.Transform(shape.Min), back.Transform(shape.Max)] : []));
                 continue;
             }
             var turn = back.Rotation * pose.Rotation;
@@ -316,8 +361,11 @@ public sealed class WaveWorld : IWorld
             yield return new(new($"ボース凝縮体（{number:N0}個）", $"Condensate ({number:N0} atoms)"), new("全部の粒子が1つの波を共有する（平均場、GPE）", "All particles share one wave (mean field, GPE)"),
                 new("希薄さ n a³（n は時刻0の密度の最大、a は散乱長）", "Diluteness n a³ at the initial peak density"), density * a * a * a, 1e-3);
             if (damping > 0)
-                yield return new(new("周りとのやり取り", "Exchange with the surroundings"), new("温度と化学ポテンシャルが一定の、場とともに回る気体に触れているとする（確率的 GPE）。粒子の数は変わる", "In contact with a gas of fixed temperature and chemical potential that rotates with the field (stochastic GPE); the number of particles changes"),
+                yield return new(new("周りとのやり取り", "Exchange with the surroundings"), new("温度が一定で、場とともに回る気体と、熱と粒子をやり取りする（確率的 GPE）。粒子の数はほぼ保つ", "Exchanges heat and particles with a gas of fixed temperature that rotates with the field (stochastic GPE); the number of particles is kept nearly constant"),
                     new("減衰の強さは入力した値。つり合った後の状態は、この値によらない", "The damping is the given value; the final equilibrium does not depend on it"));
+            if (damping > 0 && temperature > 0)
+                yield return new(new("熱のゆらぎ", "Thermal fluctuations"), new("どの波にも同じエネルギーを配る（古典的な波の極限）", "Every wave receives the same energy (classical field)"),
+                    new("温度より高いエネルギーの波に配りすぎた粒子の数 ÷ 全体", "Particles wrongly placed in waves above the temperature ÷ total"), excess, 0.1) { Advice = new("波に加わる熱のゆらぎが大きすぎます。「周りの温度」を下げてください", "Thermal fluctuations are overestimated; lower the temperature of the surroundings") };
         }
         else
             yield return new(new("1個の粒子", "One particle"), new("Schrödinger 方程式。スピンと電磁場は扱わない", "Schrödinger equation without spin or electromagnetic fields"),
@@ -331,9 +379,20 @@ public sealed class WaveWorld : IWorld
         yield return new(new("容器の壁", "Container walls"), new("無限に高い壁の代わりに、波のエネルギーの4倍の高さの壁で跳ね返す", "Reflecting walls four times as high as the energy of the wave instead of infinitely high"), new("波の染み込みは、格子1つ分より浅い", "The wave penetrates less than one cell"));
     }
 
-    private static IEnumerable<Vector3D> Offsets(int[] frozen)
+    /// <summary>most 以下で、least 以上の格子の幅のうち、場の縁が格子の点と点の中間に最も近くなるもの。縁がずれると、通り抜ける割合の誤差が大きくなる。</summary>
+    private static double Fit(double most, double least, double[] edges)
     {
-        double[] Of(int axis) => frozen.Contains(axis) ? [0] : [-0.375, -0.125, 0.125, 0.375];
+        if (edges.Length == 0)
+            return most;
+        double Off(double h) => edges.Max(e => Math.Abs(e / h - Math.Floor(e / h) - 0.5)) * h;
+        var low = Math.Max(least, 0.7 * most);
+        return Enumerable.Range(0, 1000).Select(i => most - (most - low) * i / 999).MinBy(h => Math.Round(Off(h) / most, 3));
+    }
+
+    /// <summary>1マスの中を、軸ごとに count 個に等しく分けた点。ends なら、マスの端も含める。マスの幅を1とする。</summary>
+    private static IEnumerable<Vector3D> Within(int[] frozen, int count, bool ends)
+    {
+        double[] Of(int axis) => frozen.Contains(axis) ? [0] : ends ? [.. Enumerable.Range(0, count + 1).Select(i => (double)i / count - 0.5)] : [.. Enumerable.Range(0, count).Select(i => (i + 0.5) / count - 0.5)];
         return from x in Of(0) from y in Of(1) from z in Of(2) select new Vector3D(x, y, z);
     }
 
