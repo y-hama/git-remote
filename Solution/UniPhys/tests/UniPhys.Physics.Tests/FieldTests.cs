@@ -75,4 +75,11 @@ public sealed class FieldTests : IDisposable
         Assert.Throws<ArgumentException>(() => new MaxwellSolver(Accelerator, new(16, 1, 1, 1, (FieldEdge.Open, FieldEdge.Periodic, FieldEdge.Periodic))));
         Assert.Throws<ArgumentException>(() => new MaxwellSolver(Accelerator, new(64, 1, 1, 1, (FieldEdge.Open, FieldEdge.Conductor, FieldEdge.Periodic))));
     }
+
+    /// <summary>電波が去った後には、クーロンの法則とビオ–サバールの法則が残る。</summary>
+    [Fact]
+    public void Coulombs_law_emerges_when_the_waves_have_left() => Assert.InRange(FieldScenarios.Coulomb(Accelerator), 0.99, 1.01);
+
+    [Fact]
+    public void Biot_savart_emerges_from_a_steady_current() => Assert.InRange(FieldScenarios.SquareLoop(Accelerator), 0.99, 1.01);
 }
