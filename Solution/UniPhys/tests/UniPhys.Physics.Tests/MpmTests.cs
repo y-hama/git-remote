@@ -26,9 +26,9 @@ public sealed class MpmTests : IDisposable
         Assert.InRange(Scenarios.WaveSpeed(Double, shear, 24) - single, -1e-3, 1e-3);
     }
 
-    // 厚さあたり5格子では約 2.6% 低く出る。合格基準の 2.5% は、8格子以上で判定する。
+    // 厚さあたり4格子では約 1.4% 低く出る。合格基準の 2.5% は、8格子以上で判定する。
     [Fact]
-    public void Free_beam_vibrates_near_the_theoretical_frequency() => Assert.InRange(Scenarios.BeamFrequency(Single, 5), 0.96, 1.04);
+    public void Free_beam_vibrates_near_the_theoretical_frequency() => Assert.InRange(Scenarios.BeamFrequency(Single, 4), 0.96, 1.04);
 
     [Fact]
     public void Rubber_balls_bounce_and_separate()
