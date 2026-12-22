@@ -95,6 +95,8 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .info { display: grid; grid-template-columns: 160px 330px 230px; gap: 8px; padding: 0 0 6px; width: max-content; align-items: start; }
 .info dl > div { padding: 1px 8px; gap: 8px; }
 .info dt { flex: none; }
+.info .note { grid-column: 2; margin: 0; padding: 1px 8px; color: var(--muted); }
+.info dl:has(+ .note) { width: 250px; } .info:has(.note) { grid-template-columns: 250px 480px; }
 .info dd { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chart { margin: 0 0 6px; width: 230px; position: relative; padding-right: 50px; }
 .chart figcaption { color: var(--muted); white-space: nowrap; overflow: hidden; margin-right: -50px; } .chart strong { display: inline-block; min-width: 7ch; text-align: right; color: var(--text); margin: 0 4px; font-variant-numeric: tabular-nums; }

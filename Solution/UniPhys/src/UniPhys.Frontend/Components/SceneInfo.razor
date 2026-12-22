@@ -1,5 +1,4 @@
 @inherits AppComponent
-@using System.Globalization
 
 <section class="panel scene-panel" data-testid="scene-info">
     <h2>@L["SceneInfo"]</h2>
@@ -28,10 +27,14 @@
                 {
                     <div class="stacked"><dt>@L[item.Name] <span class="unit">[@item.Unit.Symbol]</span></dt>
                     <dd class="vector">
+                        @if (item.Values.Count == 0)
+                        {
+                            <span title="@L["PhysicsNotStarted"]">—</span>
+                        }
                         @* 成分ごとに幅を固定し、桁数が変わっても隣が動かないようにする。区切りは読み上げと写し取りのために残す。 *@
                         @for (var i = 0; i < item.Values.Count; i++)
                         {
-                            var text = (item.Values[i] / item.Unit.SiPerUnit).ToString("0.####", CultureInfo.InvariantCulture);
+                            var text = Numbers.Text(item.Values[i] / item.Unit.SiPerUnit);
                             <span title="@text">@text@(i < item.Values.Count - 1 ? ", " : "")</span>
                         }
                     </dd></div>

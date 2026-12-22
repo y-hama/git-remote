@@ -16,34 +16,67 @@
         {
             @* 出たり消えたりする文は、高さを常に確保した1行に入れる。下の値が動かないようにするため。 *@
             <p class="status-line">
-                @if (s.Overloaded)
+                @if (s.Halt is { } halt)
+                {
+                    <span class="warning" data-testid="halt" title="@L[halt]">⚠ @L[halt]</span>
+                }
+                else if (s.Overloaded)
                 {
                     <span class="warning" data-testid="overloaded" title="@L["Overloaded"]">⚠ @L["Overloaded"]</span>
                 }
             </p>
-            <div class="info">
-                <dl>
-                    @Row("Time", $"{s.Time:0.000} s") @Row("Steps", s.Step.ToString("N0")) @Row("TimeStep", $"{s.TimeStep * 1000:0.###} ms")
-                    @Row("TimeScale", $"×{s.TimeScale:G4}") @Row("StepRate", $"{s.StepsPerSecond:0} {L["StepUnit"]}") @Row("ObjectCount", s.ObjectCount.ToString())
-                </dl>
-                <dl>
-                    @Row("FpsSelected", s.Fps.ToString()) @Row("FpsActual", s.ActualFps.ToString("0.0"))
-                    @Row("FrameTimes", $"{s.ComputeTime * 1000:0.0}/{s.TransferTime * 1000:0.0}/{s.EncodeTime * 1000:0.0} ms")
-                    @Row("Occupancy", $"{s.Occupancy:P0} / {s.OccupancyLimit:P0}") @Row("PhysicsDevice", s.PhysicsDevice) @Row("RenderDevice", s.RenderingDevice)
-                </dl>
-                <div class="charts">
-                <LineChart Id="chart-fps" Title="@L["FpsActual"]" Points="App.Samples.Select(p => (p.At, p.Fps)).ToList()" Top="s.Fps" Format="0.0" />
-                <LineChart Id="chart-occupancy" Title="@L["Occupancy"]" Points="App.Samples.Select(p => (p.At, p.Occupancy)).ToList()" Top="1" Format="P0" />
+            @if (tab == "StatSimulation")
+            {
+                <div class="info">
+                    <dl>
+                        @Row("Time", $"{s.Time:0.000} s") @Row("Steps", s.Step.ToString("N0")) @Row("TimeStep", $"{s.TimeStep * 1000:0.###} ms")
+                        @Row("TimeScale", $"×{s.TimeScale:G4}") @Row("StepRate", $"{s.StepsPerSecond:0} {L["StepUnit"]}") @Row("ObjectCount", s.ObjectCount.ToString())
+                    </dl>
+                    <dl>
+                        @Row("FpsSelected", s.Fps.ToString()) @Row("FpsActual", s.ActualFps.ToString("0.0"))
+                        @Row("FrameTimes", $"{s.ComputeTime * 1000:0.0}/{s.TransferTime * 1000:0.0}/{s.EncodeTime * 1000:0.0} ms")
+                        @Row("Occupancy", $"{s.Occupancy:P0} / {s.OccupancyLimit:P0}") @Row("PhysicsDevice", s.PhysicsDevice) @Row("RenderDevice", s.RenderingDevice)
+                    </dl>
+                    <div class="charts">
+                    <LineChart Id="chart-fps" Title="@L["FpsActual"]" Points="App.Samples.Select(p => (p.At, p.Fps)).ToList()" Top="s.Fps" Format="0.0" />
+                    <LineChart Id="chart-occupancy" Title="@L["Occupancy"]" Points="App.Samples.Select(p => (p.At, p.Occupancy)).ToList()" Top="1" Format="P0" />
+                    </div>
                 </div>
-            </div>
+            }
+            else
+            {
+                <div class="info">
+                    <dl>
+                        @switch (tab)
+                        {
+                            case "StatParticles":
+                                @Row("ObjectCount", s.ObjectCount.ToString()) @Row("Cells", s.Physics?.Cells.ToString("N0"))
+                                break;
+                            case "StatEnergy":
+                                @Row("KineticEnergy", Energy(s.Physics?.KineticEnergy)) @Row("ElasticEnergy", Energy(s.Physics?.ElasticEnergy))
+                                @Row("TotalEnergy", Energy(s.Physics?.KineticEnergy + s.Physics?.ElasticEnergy))
+                                break;
+                            default:
+                                @Row("MassError", Percent(s.Physics?.MassError)) @Row("MomentumError", Percent(s.Physics?.MomentumError))
+                                @Row("AngularMomentumError", Percent(s.Physics?.AngularMomentumError)) @Row("EnergyError", Percent(s.Physics?.EnergyError))
+                                break;
+                        }
+                    </dl>
+                    <p class="note">@(s.Physics is null ? L["PhysicsNotStarted"] : L[tab + "Note"])</p>
+                </div>
+            }
         }
     </div>
 </section>
 
 @code {
     private static readonly (string Key, string? From)[] Tabs =
-        [("StatParticles", "M1"), ("StatEnergy", "M1"), ("StatTemperature", "M4"), ("StatErrors", "M1"), ("StatApproximation", "M2"), ("StatSimulation", null)];
+        [("StatParticles", null), ("StatEnergy", null), ("StatTemperature", "M4"), ("StatErrors", null), ("StatApproximation", "M2"), ("StatSimulation", null)];
     private string tab = "StatSimulation";
 
-    private RenderFragment Row(string key, string value) => @<div><dt title="@L[key]">@L[key]</dt><dd data-testid="@($"info-{key}")" title="@value">@value</dd></div>;
+    private string? Energy(double? value) => value is { } v && App.Status?.Physics is { } p ? $"{Numbers.Text(v / p.EnergyUnit.SiPerUnit)} {p.EnergyUnit.Symbol}" : null;
+    private static string? Percent(double? ratio) => ratio is { } r ? $"{r * 100:+0.0000;-0.0000;0.0000} %" : null;
+
+    /// <summary>まだ値が無い時も、欄は残す。</summary>
+    private RenderFragment Row(string key, string? value) => @<div><dt title="@L[key]">@L[key]</dt><dd data-testid="@($"info-{key}")" title="@value">@(value ?? "—")</dd></div>;
 }

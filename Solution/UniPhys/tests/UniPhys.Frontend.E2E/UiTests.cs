@@ -334,6 +334,44 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         await page.CloseAsync();
     }
 
+    /// <summary>剛体の球が動き、弾性体に触れる直前で止まり、理由が出る。</summary>
+    [Fact]
+    public async Task Playing_moves_the_object_and_shows_the_state_and_why_it_stopped()
+    {
+        var page = await app.Open();
+        await Add(page, "Sphere");
+        await Add(page, "Sphere");
+        var scene = await app.Scenes.GetSceneAsync(new());
+        var (first, second) = (scene.Nodes[0].Id, scene.Nodes[1].Id);
+        IEnumerable<EditItem> Ball(string id, string model, double x, double speed)
+        {
+            EditItem Set(string trait, string property, Value value) => new() { SetProperty = new() { Id = id, Trait = trait, Property = property, Value = value } };
+            return [new() { SetTransform = new() { Id = id, Position = new() { X = x } } }, Set("shape", "radius", new() { Real = 0.3 }),
+                Set("dynamics", "model", new() { Text = model }), Set("dynamics", "velocity", new() { Vector = new() { X = speed } })];
+        }
+        var moved = await app.Scenes.EditAsync(new() { Edits = { Ball(first, "elastic", 0.5, 0), Ball(second, "rigid", -0.5, 2) }, BaseRevision = scene.Revision });
+        Assert.Equal(UniPhys.Contracts.Status.Applied, moved.Status);
+        var state = page.GetByTestId("current-state");
+        await Expect(state).ToContainTextAsync("—");
+        await page.GetByTestId("StatErrors").ClickAsync();
+        await Expect(page.GetByTestId("info-EnergyError")).ToHaveTextAsync("—");
+
+        await page.GetByTestId("quick-play").ClickAsync();
+        await Expect(page.GetByTestId("halt")).ToContainTextAsync("触れました", new() { Timeout = 20_000 });
+        await Expect(page.GetByTestId("run-state")).ToContainTextAsync("一時停止中");
+        await Expect(page.GetByTestId("info-EnergyError")).ToContainTextAsync("%");
+        await Expect(state).ToContainTextAsync("運動エネルギー");
+        await Expect(state).Not.ToContainTextAsync("—");
+        Assert.Equal(-0.5, (await app.Scenes.GetSceneAsync(new())).Nodes[1].Position.X);
+
+        if (Environment.GetEnvironmentVariable("SHOT") is { } shot)
+            await page.ScreenshotAsync(new() { Path = shot });
+        await page.GetByTestId("quick-reset").ClickAsync();
+        await Expect(page.GetByTestId("halt")).ToHaveCountAsync(0);
+        await Expect(state).ToContainTextAsync("—");
+        await page.CloseAsync();
+    }
+
     [Fact]
     public async Task Paused_edit_asks_before_returning_to_time_zero()
     {
