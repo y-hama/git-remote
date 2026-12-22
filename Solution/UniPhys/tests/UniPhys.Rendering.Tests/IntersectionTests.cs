@@ -90,4 +90,38 @@ public class IntersectionTests
             Assert.InRange(hit.T, 0f, (edge - eye).Length() + 0.1f);
         }
     }
+
+    [Fact]
+    public void Bounding_sphere_never_rejects_a_ray_that_hits()
+    {
+        // 省略が誤ると物体が欠けるため、離れた物体、細長い物体、管の太いトーラス、影の光線を模した途中からの光線で確かめる。
+        var random = new Random(1);
+        double Next() => random.NextDouble() * 2 - 1;
+        int hits = 0, rejected = 0;
+        for (var n = 0; n < 60000; n++)
+        {
+            var kind = (ShapeKind)(n % 5);
+            var minor = kind == ShapeKind.Torus ? 0.05 + 0.94 * random.NextDouble() : 0;
+            var half = new Vector3D(Math.Pow(10, Next()), Math.Pow(10, Next()), Math.Pow(10, Next()));
+            var center = new Vector3D(Next(), Next(), Next()) * Math.Pow(10, 3 * random.NextDouble());
+            var start = n % 2 == 0 ? Vector3D.Zero : new Vector3D(Next(), Next(), Next()) * 5;
+            var aim = new Vector3D(half.X * Next(), half.Y * Next(), half.Z * Next()) * 2.5;
+            var direction = Float3.From((center + aim - start).Normalized());
+            var shape = new ShapeData
+            {
+                Kind = kind, Minor = (float)minor,
+                R0 = new((float)(1 / half.X), 0f, 0f), R1 = new(0f, (float)(1 / half.Y), 0f), R2 = new(0f, 0f, (float)(1 / half.Z)),
+                Center = Float3.From(center), ReachSquared = (float)Math.Pow(half.Length * (1 + minor), 2),
+            };
+            var offset = start - center;
+            shape.T = Float3.From(new(offset.X / half.X, offset.Y / half.Y, offset.Z / half.Z));
+            var hit = Intersection.Intersect(shape, direction, default, default).T != Intersection.Miss;
+            var missed = shape.IsMissedBy(Float3.From(start), direction);
+            Assert.False(hit && missed, $"#{n}: {kind}");
+            hits += hit ? 1 : 0;
+            rejected += missed ? 1 : 0;
+        }
+        Assert.InRange(hits, 5000, 60000);
+        Assert.InRange(rejected, 5000, 60000);
+    }
 }
