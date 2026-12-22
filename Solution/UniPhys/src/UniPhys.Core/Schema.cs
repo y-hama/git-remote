@@ -1,0 +1,180 @@
+using System.Collections.Immutable;
+
+namespace UniPhys.Core;
+
+public enum SceneScale { Micro, Normal, Macro }
+
+public readonly record struct LocalizedText(string Ja, string En);
+
+public enum Dimension { None, Length, Velocity, AngularVelocity, Density, Angle }
+
+/// <summary>画面に出す単位。表示値 = SI 値 / SiPerUnit。</summary>
+public readonly record struct DisplayUnit(string Symbol, double SiPerUnit);
+
+public static class Units
+{
+    /// <summary>スケールの代表長さ [m]。寸法の既定値に使う。</summary>
+    public static double CharacteristicLength(SceneScale scale) => scale switch
+    {
+        SceneScale.Micro => 1e-9,
+        SceneScale.Normal => 1,
+        _ => 1e9,
+    };
+
+    public static DisplayUnit Display(Dimension dimension, SceneScale scale) => (dimension, scale) switch
+    {
+        (Dimension.Length, SceneScale.Micro) => new("nm", 1e-9),
+        (Dimension.Length, SceneScale.Macro) => new("km", 1e3),
+        (Dimension.Length, _) => new("m", 1),
+        (Dimension.Velocity, SceneScale.Macro) => new("km/s", 1e3),
+        (Dimension.Velocity, _) => new("m/s", 1),
+        (Dimension.AngularVelocity, _) => new("rad/s", 1),
+        (Dimension.Density, _) => new("kg/m³", 1),
+        (Dimension.Angle, _) => new("°", Math.PI / 180),
+        _ => new("", 1),
+    };
+}
+
+public enum PropertyType { Real, Choice, Vector, Color, Reference, File }
+
+/// <summary>特性の値。型ごとに1つの record を持つ。</summary>
+public abstract record PropertyValue
+{
+    public sealed record Real(double Value) : PropertyValue;
+    /// <summary>選択肢のキー、またはファイルのパス。</summary>
+    public sealed record Text(string Value) : PropertyValue;
+    /// <summary>ベクトル、または線形 RGB の色。</summary>
+    public sealed record Vector(Vector3D Value) : PropertyValue;
+    public sealed record Reference(Guid? Value) : PropertyValue;
+}
+
+public sealed record ChoiceOption(string Key, LocalizedText Name);
+
+public sealed record PropertyDefinition(string Key, PropertyType Type, LocalizedText Name, LocalizedText Description)
+{
+    public Dimension Dimension { get; init; }
+    public double Min { get; init; } = double.NegativeInfinity;
+    public double Max { get; init; } = double.PositiveInfinity;
+    /// <summary>true なら Min と等しい値を許さない（半径 0 など）。</summary>
+    public bool ExclusiveMin { get; init; }
+    public bool RequiresReset { get; init; }
+    public ImmutableArray<ChoiceOption> Options { get; init; } = [];
+    /// <summary>この項目が意味を持つ条件。同じ特性の選択項目が、いずれかの値である時。</summary>
+    public (string Key, ImmutableArray<string> Values)? VisibleWhen { get; init; }
+    public required Func<SceneScale, PropertyValue> Default { get; init; }
+}
+
+public sealed record TraitDefinition(string Key, LocalizedText Name, ImmutableArray<PropertyDefinition> Properties)
+{
+    public ImmutableHashSet<SceneScale> Scales { get; init; } = [.. Enum.GetValues<SceneScale>()];
+    /// <summary>この特性を持つオブジェクトは物理状態に関わる。</summary>
+    public bool IsPhysical { get; init; }
+
+    public PropertyDefinition? Find(string key) => Properties.FirstOrDefault(p => p.Key == key);
+    public Trait CreateDefault(SceneScale scale) =>
+        new(Key, Properties.ToImmutableSortedDictionary(p => p.Key, p => p.Default(scale), StringComparer.Ordinal));
+}
+
+public static class TraitKeys
+{
+    public const string Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics";
+}
+
+public static class SchemaCatalog
+{
+    public static readonly ImmutableArray<TraitDefinition> Traits =
+    [
+        new(TraitKeys.Shape, new("形状", "Shape"),
+        [
+            Choice("kind", new("種類", "Kind"), new("物体の形", "Shape of the object"), true, "sphere",
+                new("sphere", new("球", "Sphere")), new("box", new("直方体", "Box")),
+                new("cylinder", new("円柱", "Cylinder")), new("cone", new("円錐", "Cone")),
+                new("torus", new("トーラス", "Torus")), new("mesh", new("メッシュ", "Mesh"))),
+            Length("radius", new("半径", "Radius"), new("球、または底面の半径", "Radius of the sphere or base"), 0.5, "sphere", "cylinder", "cone"),
+            new("size", PropertyType.Vector, new("辺の長さ", "Size"), new("X・Y・Z 方向の長さ", "Length along X, Y and Z"))
+            {
+                Dimension = Dimension.Length, Min = 0, ExclusiveMin = true, RequiresReset = true,
+                VisibleWhen = ("kind", ["box"]),
+                Default = s => new PropertyValue.Vector(Vector3D.One * Units.CharacteristicLength(s)),
+            },
+            Length("height", new("高さ", "Height"), new("Z 方向の長さ", "Length along Z"), 1, "cylinder", "cone"),
+            Length("majorRadius", new("大半径", "Major radius"), new("中心から管の中心までの距離", "Distance from the center to the tube center"), 0.5, "torus"),
+            Length("minorRadius", new("小半径", "Minor radius"), new("管の半径。大半径より小さくする", "Tube radius; must be smaller than the major radius"), 0.2, "torus"),
+            new("file", PropertyType.File, new("メッシュファイル", "Mesh file"), new("STL または OBJ", "STL or OBJ"))
+            {
+                RequiresReset = true, VisibleWhen = ("kind", ["mesh"]),
+                Default = _ => new PropertyValue.Text(""),
+            },
+        ]) { IsPhysical = true },
+
+        new(TraitKeys.Appearance, new("外観", "Appearance"),
+        [
+            Color("color", new(0.8, 0.8, 0.8)),
+        ]),
+
+        new(TraitKeys.Light, new("描画用照明", "Display light"),
+        [
+            Choice("kind", new("種類", "Kind"), new("物理には影響しない照明", "Light that does not affect physics"), false, "point",
+                new("point", new("点", "Point")), new("directional", new("平行光（−Z 方向）", "Directional (along −Z)"))),
+            Color("color", Vector3D.One),
+            new("intensity", PropertyType.Real, new("強さ", "Intensity"), new("相対的な明るさ", "Relative brightness"))
+            {
+                Min = 0, Max = 1000, Default = _ => new PropertyValue.Real(1),
+            },
+        ]),
+
+        new(TraitKeys.Camera, new("カメラ", "Camera"),
+        [
+            new("fov", PropertyType.Real, new("画角", "Field of view"), new("短辺方向の視野角", "Angle along the shorter side"))
+            {
+                Dimension = Dimension.Angle, Min = Math.PI / 180, Max = 170 * Math.PI / 180,
+                Default = _ => new PropertyValue.Real(Math.PI / 4),
+            },
+            Choice("follow", new("向き", "Orientation"), new("カメラの向きの決め方", "How the camera is oriented"), false, "attitude",
+                new("attitude", new("姿勢に固定", "Fixed to attitude")), new("lookAt", new("注視点のみ固定", "Look at target"))),
+            new("target", PropertyType.Reference, new("注視対象", "Target"), new("常に画面の中心に置く対象", "Object kept at the center of the view"))
+            {
+                VisibleWhen = ("follow", ["lookAt"]), Default = _ => new PropertyValue.Reference(null),
+            },
+        ]),
+
+        new(TraitKeys.Dynamics, new("力学", "Dynamics"),
+        [
+            new("density", PropertyType.Real, new("密度", "Density"), new("変形していない時の密度", "Density when undeformed"))
+            {
+                Dimension = Dimension.Density, Min = 0, ExclusiveMin = true, RequiresReset = true,
+                Default = _ => new PropertyValue.Real(1000),
+            },
+            InitialVector("velocity", new("初速度", "Initial velocity"), Dimension.Velocity),
+            InitialVector("angularVelocity", new("初期角速度", "Initial angular velocity"), Dimension.AngularVelocity),
+        ]) { IsPhysical = true },
+    ];
+
+    public static TraitDefinition? Find(string key) => Traits.FirstOrDefault(t => t.Key == key);
+
+    private static PropertyDefinition Choice(string key, LocalizedText name, LocalizedText description, bool reset, string value, params ChoiceOption[] options) =>
+        new(key, PropertyType.Choice, name, description)
+        {
+            Options = [.. options], RequiresReset = reset, Default = _ => new PropertyValue.Text(value),
+        };
+
+    private static PropertyDefinition Length(string key, LocalizedText name, LocalizedText description, double factor, params string[] shapes) =>
+        new(key, PropertyType.Real, name, description)
+        {
+            Dimension = Dimension.Length, Min = 0, ExclusiveMin = true, RequiresReset = true,
+            VisibleWhen = ("kind", [.. shapes]),
+            Default = s => new PropertyValue.Real(factor * Units.CharacteristicLength(s)),
+        };
+
+    private static PropertyDefinition Color(string key, Vector3D value) =>
+        new(key, PropertyType.Color, new("色", "Color"), new("線形 RGB（0〜1）", "Linear RGB (0 to 1)"))
+        {
+            Min = 0, Max = 1, Default = _ => new PropertyValue.Vector(value),
+        };
+
+    private static PropertyDefinition InitialVector(string key, LocalizedText name, Dimension dimension) =>
+        new(key, PropertyType.Vector, name, new("時刻0での値（ワールド座標）", "Value at time 0 in world coordinates"))
+        {
+            Dimension = dimension, RequiresReset = true, Default = _ => new PropertyValue.Vector(Vector3D.Zero),
+        };
+}

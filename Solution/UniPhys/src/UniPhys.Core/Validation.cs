@@ -1,0 +1,56 @@
+namespace UniPhys.Core;
+
+/// <summary>検査で見つかった問題。Property は「特性.項目」、または変換などの共通項目名。</summary>
+public sealed record ValidationError(Guid? Node, string? Property, LocalizedText Message);
+
+public static class Validator
+{
+    public static ValidationError? CheckValue(SceneScale scale, PropertyDefinition definition, PropertyValue value)
+    {
+        LocalizedText? message = (definition.Type, value) switch
+        {
+            (PropertyType.Real, PropertyValue.Real r) => CheckRange(scale, definition, r.Value),
+            (PropertyType.Vector or PropertyType.Color, PropertyValue.Vector v) =>
+                CheckRange(scale, definition, v.Value.X) ?? CheckRange(scale, definition, v.Value.Y) ?? CheckRange(scale, definition, v.Value.Z),
+            (PropertyType.Choice, PropertyValue.Text t) => definition.Options.Any(o => o.Key == t.Value)
+                ? null
+                : new LocalizedText($"「{t.Value}」は選択肢にありません", $"\"{t.Value}\" is not a valid option"),
+            (PropertyType.File, PropertyValue.Text) or (PropertyType.Reference, PropertyValue.Reference) => null,
+            _ => new LocalizedText("値の型が正しくありません", "The value has the wrong type"),
+        };
+        return message is { } m ? new(null, definition.Key, m) : null;
+    }
+
+    /// <summary>単体の項目では分からない、シーン全体の整合を調べる。</summary>
+    public static IEnumerable<ValidationError> CheckScene(Scene scene)
+    {
+        foreach (var node in scene.InTreeOrder().OfType<SceneObject>())
+        {
+            if (node.Trait(TraitKeys.Shape) is { } shape && shape.Text("kind") == "torus" && shape.Real("minorRadius") >= shape.Real("majorRadius"))
+                yield return new(node.Id, "shape.minorRadius", new("小半径は大半径より小さくしてください", "The minor radius must be smaller than the major radius"));
+
+            if (node.Trait(TraitKeys.Camera)?.Reference("target") is { } target)
+            {
+                if (!scene.Nodes.ContainsKey(target))
+                    yield return new(node.Id, "camera.target", new("注視対象が見つかりません", "The target does not exist"));
+                else if (target == node.Id)
+                    yield return new(node.Id, "camera.target", new("自分自身は注視対象にできません", "A camera cannot target itself"));
+            }
+        }
+    }
+
+    private static LocalizedText? CheckRange(SceneScale scale, PropertyDefinition d, double value)
+    {
+        if (!double.IsFinite(value))
+            return new("数値を入力してください", "Enter a finite number");
+        var unit = Units.Display(d.Dimension, scale);
+        string Show(double v) => $"{v / unit.SiPerUnit:G6} {unit.Symbol}".TrimEnd();
+        if (d.ExclusiveMin && value <= d.Min)
+            return new($"{Show(d.Min)} より大きくしてください", $"Must be greater than {Show(d.Min)}");
+        if (value < d.Min)
+            return new($"{Show(d.Min)} 以上にしてください", $"Must be at least {Show(d.Min)}");
+        if (value > d.Max)
+            return new($"{Show(d.Max)} 以下にしてください", $"Must be at most {Show(d.Max)}");
+        return null;
+    }
+}

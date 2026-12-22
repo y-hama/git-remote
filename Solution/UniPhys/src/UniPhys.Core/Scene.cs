@@ -1,0 +1,96 @@
+using System.Collections.Immutable;
+
+namespace UniPhys.Core;
+
+public sealed record Trait(string Key, ImmutableSortedDictionary<string, PropertyValue> Values)
+{
+    public Trait With(string key, PropertyValue value) => this with { Values = Values.SetItem(key, value) };
+    public double Real(string key) => ((PropertyValue.Real)Values[key]).Value;
+    public string Text(string key) => ((PropertyValue.Text)Values[key]).Value;
+    public Vector3D Vector(string key) => ((PropertyValue.Vector)Values[key]).Value;
+    public Guid? Reference(string key) => ((PropertyValue.Reference)Values[key]).Value;
+}
+
+/// <summary>ツリーの要素。姿勢は親からの相対値。</summary>
+public abstract record SceneNode(Guid Id, string Name)
+{
+    public Guid? Parent { get; init; }
+    public Pose Pose { get; init; } = Pose.Identity;
+}
+
+public sealed record SceneObject(Guid Id, string Name) : SceneNode(Id, Name)
+{
+    public Vector3D Scale { get; init; } = Vector3D.One;
+    /// <summary>付与した順に並ぶ特性。</summary>
+    public ImmutableArray<Trait> Traits { get; init; } = [];
+
+    public Trait? Trait(string key) => Traits.FirstOrDefault(t => t.Key == key);
+    public bool IsPhysical => Traits.Any(t => SchemaCatalog.Find(t.Key)!.IsPhysical);
+}
+
+public sealed record SceneGroup(Guid Id, string Name) : SceneNode(Id, Name)
+{
+    public ImmutableArray<Guid> Children { get; init; } = [];
+    /// <summary>「一体として扱う」。</summary>
+    public bool Unified { get; init; }
+}
+
+/// <summary>常設の自由カメラ。注視点を中心に回る。角度はラジアン。</summary>
+public sealed record FreeCamera(Vector3D Target, double Distance, double Azimuth, double Elevation, double Fov);
+
+public sealed record ViewSettings(FreeCamera FreeCamera)
+{
+    /// <summary>表示に使うカメラ。null は自由カメラ。</summary>
+    public Guid? ActiveCamera { get; init; }
+    public bool ShowGrid { get; init; } = true;
+    public bool ShowAxes { get; init; } = true;
+}
+
+/// <summary>
+/// 時刻0のシーンの定義。不変であり、描画など他のスレッドへそのまま渡せる。
+/// 時間発展で変わる状態はここには持たない。
+/// </summary>
+public sealed record Scene(SceneScale Scale, ViewSettings View)
+{
+    public ImmutableDictionary<Guid, SceneNode> Nodes { get; init; } = ImmutableDictionary<Guid, SceneNode>.Empty;
+    public ImmutableArray<Guid> Roots { get; init; } = [];
+
+    public static Scene Create(SceneScale scale) => new(scale, new ViewSettings(new FreeCamera(
+        Vector3D.Zero, 8 * Units.CharacteristicLength(scale), -Math.PI / 3, Math.PI / 6, Math.PI / 4)));
+
+    public ImmutableArray<Guid> ChildrenOf(Guid? parent) => parent is { } id ? ((SceneGroup)Nodes[id]).Children : Roots;
+
+    public Pose WorldPose(Guid id)
+    {
+        var node = Nodes[id];
+        return node.Parent is { } parent ? WorldPose(parent) * node.Pose : node.Pose;
+    }
+
+    /// <summary>自身を含む子孫を、親が先になる順で返す。</summary>
+    public IEnumerable<SceneNode> Subtree(Guid id)
+    {
+        var node = Nodes[id];
+        yield return node;
+        if (node is SceneGroup group)
+            foreach (var child in group.Children)
+                foreach (var n in Subtree(child))
+                    yield return n;
+    }
+
+    public IEnumerable<SceneNode> InTreeOrder() => Roots.SelectMany(Subtree);
+
+    /// <summary>一塊として運動する単位。最も外側の「一体」グループ。無ければ null。</summary>
+    public Guid? UnifiedRoot(Guid id)
+    {
+        Guid? result = null;
+        for (Guid? current = id; current is { } c; current = Nodes[c].Parent)
+            if (Nodes[c] is SceneGroup { Unified: true })
+                result = c;
+        return result;
+    }
+
+    internal Scene Set(SceneNode node) => this with { Nodes = Nodes.SetItem(node.Id, node) };
+
+    internal Scene SetChildren(Guid? parent, ImmutableArray<Guid> children) =>
+        parent is { } id ? Set((SceneGroup)Nodes[id] with { Children = children }) : this with { Roots = children };
+}
