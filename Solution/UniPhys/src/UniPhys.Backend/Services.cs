@@ -340,6 +340,12 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
                     Number("磁場の変化で生まれた電圧", "Induced voltage", Dimension.Voltage, body?.Circuit?.Voltage);
                 }
             }
+            if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.Gas) is not null)
+            {
+                Number("圧力", "Pressure", Dimension.Pressure, body?.Gas?.Pressure);
+                Number("温度", "Temperature", Dimension.Temperature, body?.Temperature?.Mean);
+                Number("体積", "Volume", Dimension.Volume, body?.Gas?.Volume);
+            }
             if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.Electromagnetism)?.Text("role") == "particle")
             {
                 Vector("速度", "Velocity", Dimension.Velocity, body?.Velocity);

@@ -443,6 +443,58 @@ public sealed class SceneWorldTests : IDisposable
         Assert.Equal(1e-5 * 50 * 0.1 * Math.Sqrt(3), world.Look().Bodies[box].Strain!.Value.Move, 2e-6);
     }
 
+    /// <summary>
+    /// 気体に載せたピストンは、気体をばねにして揺れる。小さな揺れの周期は 2π√(mV/(γpA²)) になる（リュッヒャルトの実験）。
+    /// 大きく押し縮めても、温度は T V^(γ−1) が一定の関係に従い（基準 J-9）、エネルギーは失われない。
+    /// </summary>
+    [Theory]
+    [InlineData(1.4, 1)]
+    [InlineData(1.667, 1)]
+    [InlineData(1.4, 2)]
+    public void Piston_bounces_on_a_gas_that_heats_as_in_theory(double ratio, double weight)
+    {
+        const double g = 9.80665, side = 0.1, height = 0.3, outside = 1e5;
+        Edit(new SceneEdit.SetGravity(new(0, 0, -g)));
+        var gas = Add("box", new(0, 0, 0.25), "fixed");
+        Edit(new SceneEdit.RemoveTrait(gas, TraitKeys.Dynamics));
+        Edit(new SceneEdit.SetProperty(gas, TraitKeys.Shape, "size", new PropertyValue.Vector(new(side, side, 0.5))));
+        Edit(new SceneEdit.AddTrait(gas, TraitKeys.Gas));
+        // 領域の上の端を越えて伸びる柱を、ピストンとする。
+        var piston = Add("box", new(0, 0, height + 0.3), "rigid");
+        Edit(new SceneEdit.SetProperty(piston, TraitKeys.Shape, "size", new PropertyValue.Vector(new(side - 0.002, side - 0.002, 0.6))));
+        var (area, mass) = ((side - 0.002) * (side - 0.002), 0.0);
+        const double density = 5000;
+        Material(piston, density, 1e11);
+        mass = density * area * 0.6;
+        // 軽いつり合いからのずれでは小さな揺れ、重い時は大きく沈む。
+        var rest = outside + mass * g / area;
+        foreach (var (key, value) in new[] { ("ratio", ratio), ("temperature", 300), ("outside", outside), ("pressure", weight == 1 ? rest * 1.002 : outside / weight) })
+            Edit(new SceneEdit.SetProperty(gas, TraitKeys.Gas, key, new PropertyValue.Real(value)));
+        using var world = World();
+        double Volume(WorldView v) => side * side * 0.5 - area * (0.5 - (v.Poses[piston].Position.Z - 0.3));
+        var start = Volume(world.Look());
+        Assert.Equal(start, world.Look().Bodies[gas].Gas!.Value.Volume, start * 2e-3);
+        var (rising, turns, least, last) = (false, new List<double>(), double.MaxValue, 0.0);
+        for (var n = 1; n <= 240; n++)
+        {
+            world.Step();
+            var v = world.Look();
+            least = Math.Min(least, Volume(v) / start);
+            Assert.InRange(v.Bodies[gas].Temperature!.Value.Mean / (300 * Math.Pow(start / Volume(v), ratio - 1)), 0.99, 1.01);
+            Assert.InRange(v.Total.EnergyError, -5e-3, 5e-3);
+            Assert.InRange(v.Total.MomentumError, 0, 1e-3);
+            // 下がる速さが 0 になる時刻。
+            var speed = v.Bodies[piston].Velocity.Z;
+            if (last < 0 && speed >= 0)
+                turns.Add((n - speed / (speed - last)) * world.TimeStep);
+            last = speed;
+        }
+        if (weight == 1)
+            Assert.InRange((turns[^1] - turns[0]) / (turns.Count - 1) / (2 * Math.PI * Math.Sqrt(mass * start / (ratio * rest * area * area))), 0.99, 1.01);
+        else
+            Assert.InRange(least, 0, 0.6);
+    }
+
     /// <summary>熱い台に載せた物は、融けている間は融ける温度のままで、台が失った熱は、温度と融解に使われた熱に等しい。</summary>
     [Fact]
     public void Body_on_a_hot_floor_melts_at_its_melting_point()

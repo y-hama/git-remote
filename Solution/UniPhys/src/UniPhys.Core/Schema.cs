@@ -6,7 +6,7 @@ public enum SceneScale { Micro, Normal, Macro }
 
 public readonly record struct LocalizedText(string Ja, string En);
 
-public enum Dimension { None, Length, Velocity, AngularVelocity, Density, Stress, Angle, Mass, Energy, Viscosity, Temperature, Pressure, Conductivity, HeatCapacity, HeatTransfer, Expansion, LatentHeat, MagneticField, Resistivity, Voltage, Current, ElectricField, Frequency, Power, ElectricConductivity }
+public enum Dimension { None, Length, Velocity, AngularVelocity, Density, Stress, Angle, Mass, Energy, Viscosity, Temperature, Pressure, Conductivity, HeatCapacity, HeatTransfer, Expansion, LatentHeat, Volume, MagneticField, Resistivity, Voltage, Current, ElectricField, Frequency, Power, ElectricConductivity }
 
 /// <summary>画面に出す単位。表示値 = SI 値 / SiPerUnit。</summary>
 public readonly record struct DisplayUnit(string Symbol, double SiPerUnit);
@@ -41,6 +41,7 @@ public static class Units
         (Dimension.HeatTransfer, _) => new("W/(m²·K)", 1),
         (Dimension.Expansion, _) => new("1/K", 1),
         (Dimension.LatentHeat, _) => new("J/kg", 1),
+        (Dimension.Volume, _) => new("m³", 1),
         (Dimension.MagneticField, _) => new("T", 1),
         (Dimension.Resistivity, _) => new("Ω·m", 1),
         (Dimension.Voltage, _) => new("V", 1),
@@ -99,7 +100,7 @@ public sealed record TraitDefinition(string Key, LocalizedText Name, ImmutableAr
 
 public static class TraitKeys
 {
-    public const string Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics", Heat = "heat", Electromagnetism = "electromagnetism", Particles = "particles", Container = "container", Wave = "wave", Potential = "potential", FieldSlice = "fieldSlice";
+    public const string Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics", Heat = "heat", Electromagnetism = "electromagnetism", Particles = "particles", Container = "container", Wave = "wave", Potential = "potential", Gas = "gas", FieldSlice = "fieldSlice";
 }
 
 public static class SchemaCatalog
@@ -263,6 +264,26 @@ public static class SchemaCatalog
             new("melting", PropertyType.Real, new("融ける温度", "Melting point"), new("これより冷えると、同じ熱を出して固まる。氷は 273.15 K、ガリウムは 302.9 K", "Below it the liquid freezes and gives the heat back; 273.15 K for ice and 302.9 K for gallium"))
             {
                 Dimension = Dimension.Temperature, Min = 0, RequiresReset = true, Default = _ => new PropertyValue.Real(273.15),
+            },
+        ]) { IsPhysical = true, Scales = [SceneScale.Normal] },
+
+        new(TraitKeys.Gas, new("気体", "Gas"),
+        [
+            new("pressure", PropertyType.Real, new("初めの圧力", "Initial pressure"), new("形状（直方体か円柱）の中を満たす気体の圧力。1 気圧は 101325 Pa。形状の端を横切る物体は、すき間の無いピストンとして働く。中を見るには、外観を透明にする", "Pressure of the gas filling the shape, a box or cylinder; 1 atm is 101325 Pa. A body that crosses the edge of the shape acts as a tight piston. Make the appearance transparent to see inside"))
+            {
+                Dimension = Dimension.Pressure, Min = 0, ExclusiveMin = true, RequiresReset = true, Default = _ => new PropertyValue.Real(101325),
+            },
+            new("temperature", PropertyType.Real, new("初めの温度", "Initial temperature"), new("押し縮めると上がり、広がると下がる", "Rises when the gas is compressed and falls when it expands"))
+            {
+                Dimension = Dimension.Temperature, Min = 0, ExclusiveMin = true, RequiresReset = true, Default = _ => new PropertyValue.Real(293.15),
+            },
+            new("ratio", PropertyType.Real, new("比熱比", "Heat capacity ratio"), new("空気、窒素、酸素は 1.4、ヘリウムとアルゴンは 1.667、二酸化炭素は約 1.3。大きいほど、押し縮めた時に熱くなる", "1.4 for air, 1.667 for helium and argon, about 1.3 for carbon dioxide; the larger, the hotter it gets when compressed"))
+            {
+                Min = 1.01, Max = 1.667, RequiresReset = true, Default = _ => new PropertyValue.Real(1.4),
+            },
+            new("outside", PropertyType.Real, new("外の圧力", "Pressure outside"), new("ピストンを反対側から押す空気の圧力。真空なら 0", "Pressure of the air on the other side of the piston; 0 for vacuum"))
+            {
+                Dimension = Dimension.Pressure, Min = 0, RequiresReset = true, Default = _ => new PropertyValue.Real(101325),
             },
         ]) { IsPhysical = true, Scales = [SceneScale.Normal] },
 
