@@ -46,6 +46,8 @@ public sealed record ViewSettings(FreeCamera FreeCamera)
     public bool ShowAxes { get; init; } = true;
     /// <summary>環境光による表示。全体を見渡すための光を加える。false なら光源だけで描く。</summary>
     public bool AmbientLight { get; init; }
+    /// <summary>温度を計算する物体を、温度を表す色で描く。</summary>
+    public bool ShowHeat { get; init; }
 }
 
 /// <summary>弾性体の解き方。Mpm は、ニュートン力学による検証用で、Gpr の結果と見比べるために使う。</summary>

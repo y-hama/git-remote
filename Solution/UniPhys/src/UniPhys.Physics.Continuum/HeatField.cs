@@ -26,6 +26,8 @@ public sealed class HeatField : IDisposable
     private readonly Dictionary<int, int> places;
     private readonly Dictionary<(int, int), (Pose Pose, List<(int, int, double)> Touching)> pairs = [];
     private double waiting;
+    /// <summary>物体ごとに、格子の値を求めるのに使う2つの格子の番号（すべての物体を通した番号）を引く表。</summary>
+    private readonly (int Near, int Far)[][] sources;
 
     /// <param name="maxCells">すべての物体の、格子の数の目安。</param>
     public HeatField(Accelerator accelerator, IReadOnlyList<HeatedBody> bodies, RigidSolver solids, long maxCells)
@@ -35,12 +37,21 @@ public sealed class HeatField : IDisposable
         grids = [.. bodies.Select(b => Divide(b.Shape, (double)maxCells / bodies.Count))];
         solver = new(accelerator, [.. bodies.Select((b, i) => new HeatBody(grids[i], p => b.Shape.Contains(b.Shape.Min + p) ? b.Material : null, _ => b.Temperature, b.Outside))]);
         solids.KeepsHeat = true;
+        sources = [.. grids.Select((g, b) => Extend(g, b))];
         Meet();
-        States = solver.Look();
+        (Low, High) = (double.PositiveInfinity, double.NegativeInfinity);
+        Read();
     }
 
+    /// <summary>始めてから今までで、最も低い温度と高い温度 [K]。</summary>
+    public double Low { get; private set; }
+    public double High { get; private set; }
+
+    /// <summary>物体ごとの、今の温度の分布。</summary>
+    public TemperatureGrid[] Maps { get; private set; } = [];
+
     /// <summary>物体ごとの、平均と最高の温度 [K]。</summary>
-    public (double Mean, double Highest)[] States { get; private set; }
+    public (double Mean, double Highest)[] States { get; private set; } = [];
     public double MeanTemperature => solver.MeanTemperature();
     /// <summary>時刻0から増えた、物体が持つ熱 [J]。</summary>
     public double Gained => solver.Heat();
@@ -66,10 +77,46 @@ public sealed class HeatField : IDisposable
         }
         solver.Step(waiting);
         waiting = 0;
-        States = solver.Look();
+        Read();
     }
 
     public void Dispose() => solver.Dispose();
+
+    private void Read()
+    {
+        States = solver.Look();
+        var now = solver.Temperatures();
+        (Low, High) = (Math.Min(Low, now.Min()), Math.Max(High, now.Max()));
+        Maps = [.. grids.Select((g, b) => new TemperatureGrid(g.X, g.Y, g.Z, bodies[b].Shape.Min, g.Cell, Array.ConvertAll(sources[b], s => (float)(2 * now[s.Near] - now[s.Far]))))];
+    }
+
+    /// <summary>物の無い格子の値を、隣の2つの格子 near と far を通る直線を延ばした 2×near−far とする。表面の温度を、格子の間を補って求めるため。</summary>
+    /// <remarks>2つ並んでいなければ、最も近い格子の値をそのまま使う（near と far を同じにする）。</remarks>
+    private (int Near, int Far)[] Extend(HeatGrid grid, int body)
+    {
+        var own = Enumerable.Range(0, grid.Cells).Select(i => solver.Find(body, grid.Center(i))).ToArray();
+        var found = Array.ConvertAll(own, i => (Near: i, Far: i));
+        int At(int x, int y, int z) => x < 0 || y < 0 || z < 0 || x >= grid.X || y >= grid.Y || z >= grid.Z ? -1 : grid.Index(x, y, z);
+        var line = new Queue<int>(Enumerable.Range(0, own.Length).Where(i => own[i] >= 0));
+        while (line.TryDequeue(out var i))
+        {
+            var (x, y, z) = (i % grid.X, i / grid.X % grid.Y, i / (grid.X * grid.Y));
+            foreach (var (a, b, c) in Sides)
+            {
+                if (At(x + a, y + b, z + c) is not (>= 0 and var next) || own[next] >= 0)
+                    continue;
+                var straight = own[i] >= 0 && At(x - a, y - b, z - c) is >= 0 and var back && own[back] >= 0 ? own[back] : -1;
+                if (found[next].Near < 0)
+                    line.Enqueue(next);
+                else if (straight < 0 || found[next].Near != found[next].Far)
+                    continue;
+                found[next] = straight >= 0 ? (own[i], straight) : found[next].Near < 0 ? (found[i].Near, found[i].Near) : found[next];
+            }
+        }
+        return found;
+    }
+
+    private static readonly (int, int, int)[] Sides = [(-1, 0, 0), (1, 0, 0), (0, -1, 0), (0, 1, 0), (0, 0, -1), (0, 0, 1)];
 
     private double Pull(int index) => places.TryGetValue(index, out var b) ? Math.Sqrt(bodies[b].Material.Conductivity * bodies[b].Material.Density * bodies[b].Material.Capacity) : 0;
 

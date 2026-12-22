@@ -85,6 +85,8 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .viewport { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: #000; display: grid; place-items: center; touch-action: none; }
 .viewport canvas { display: block; }
 .modes { position: absolute; top: 8px; left: 8px; display: flex; gap: 4px; }
+.heat-scale { position: absolute; top: 48px; right: 8px; padding: 6px 8px; display: grid; justify-items: center; gap: 4px; background: #26292dd9; border-radius: 4px; font-variant-numeric: tabular-nums; pointer-events: none; }
+.heat-scale div { width: 14px; height: min(180px, 40cqh); }
 .modes button { background: #26292dd9; } .modes button[aria-pressed=true] { background: var(--accent); color: #fff; }
 
 /* 統計は折り返さない。列の幅を固定し、値や窓の大きさが変わっても位置を保つ。狭い時は横にスクロールする。 */

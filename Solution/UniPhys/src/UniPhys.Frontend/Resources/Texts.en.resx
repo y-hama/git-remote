@@ -28,7 +28,6 @@
   <data name="FrameRate" xml:space="preserve"><value>Frame rate</value></data>
   <data name="OccupancyLimit" xml:space="preserve"><value>Rendering load warning level</value></data>
   <data name="Quality" xml:space="preserve"><value>Rendering quality</value></data>
-  <data name="FieldLayers" xml:space="preserve"><value>Field layers</value></data>
   <data name="Language" xml:space="preserve"><value>Language / 言語</value></data>
   <data name="Tools" xml:space="preserve"><value>Tools</value></data>
   <data name="Devices" xml:space="preserve"><value>Compute devices…</value></data>
@@ -206,4 +205,6 @@
   <data name="MeanTemperature" xml:space="preserve"><value>Mean temperature</value></data>
   <data name="HighestTemperature" xml:space="preserve"><value>Highest temperature</value></data>
   <data name="StatTemperatureNote" xml:space="preserve"><value>Temperature is computed for rigid and fixed bodies with the Heat trait. Select a body to see its own temperature under Current state</value></data>
+  <data name="ShowHeat" xml:space="preserve"><value>Show temperature as color</value></data>
+  <data name="ShowHeatHint" xml:space="preserve"><value>Draw bodies with the Heat trait in colors that show their temperature. Values appear once the simulation runs</value></data>
 </root>

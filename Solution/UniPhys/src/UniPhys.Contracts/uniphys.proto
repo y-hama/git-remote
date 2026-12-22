@@ -118,6 +118,7 @@ message SceneData {
   bool show_axes = 6;
   string path = 7;
   bool ambient_light = 8;
+  bool show_heat = 11;
   Method method = 9;
   Vec3 gravity = 10;   // 一様な重力加速度 [m/s²]
 }
@@ -181,6 +182,7 @@ message ViewRequest {   // 指定した項目だけを変える
   optional int32 fps = 8;
   optional double occupancy_limit = 9;
   optional bool ambient_light = 10;
+  optional bool show_heat = 11;   // 温度を表す色で描く
 }
 message CameraInput {
   enum Kind { ORBIT = 0; PAN = 1; ZOOM = 2; WALK = 3; }   // WALK は dx が右、dy の負が前
@@ -256,8 +258,11 @@ message PhysicsData {
   optional double highest_temperature = 44;   // [K]。温度を計算する物体の、最も熱い所
   optional double pressure = 42;      // 粒子が容器の壁を押す圧力。単位は pressure_unit
   UnitData pressure_unit = 43;
+  HeatScale heat_scale = 45;   // 温度を表す色で描いている時だけ
   Text advice = 40;   // 使っている近似が合わない時に勧めること
 }
+// 温度を表す色の目盛り。colors は low から high まで等間隔
+message HeatScale { double low = 1; double high = 2; repeated string colors = 3; }
 // 使っている近似。value が bound より小さければ、省いた効果は無視できる。値で判断しないものは無し
 message ApproximationData { Text target = 1; Text limit = 2; Text basis = 3; optional double value = 4; optional double bound = 5; }
 

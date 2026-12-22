@@ -184,6 +184,7 @@ public sealed class ViewApi(Engine engine) : ViewService.ViewServiceBase
             if (r.HasShowGrid) view = view with { ShowGrid = r.ShowGrid };
             if (r.HasShowAxes) view = view with { ShowAxes = r.ShowAxes };
             if (r.HasAmbientLight) view = view with { AmbientLight = r.AmbientLight };
+            if (r.HasShowHeat) view = view with { ShowHeat = r.ShowHeat };
             e.Session.SetView(view);
             if (r.HasSelection)
                 e.View = e.View with { Selection = Mapping.ParseOptionalId(r.Selection) };
@@ -332,6 +333,13 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
                 status.Physics.Temperature = kelvin;
             if (t.HighestTemperature is { } hottest)
                 status.Physics.HighestTemperature = hottest;
+            if (s.Scene.View.ShowHeat && world.Heat is { } heat)
+            {
+                var scale = new HeatScale { Low = heat.Low, High = heat.High };
+                for (var k = 0; k <= 16; k++)
+                    scale.Colors.Add(HeatColors.Of(k / 16f) is var c ? $"rgb({c.X * 255:0} {c.Y * 255:0} {c.Z * 255:0})" : "");
+                status.Physics.HeatScale = scale;
+            }
             if (t.Pressure is { } pressure)
                 (status.Physics.Pressure, status.Physics.PressureUnit) = (pressure, Units.Display(Dimension.Pressure, s.Scene.Scale).ToProto());
             foreach (var a in world.Approximations)
