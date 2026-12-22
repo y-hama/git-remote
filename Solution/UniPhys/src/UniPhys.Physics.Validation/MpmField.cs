@@ -36,6 +36,9 @@ public sealed class MpmField : IElasticField
         public QuaternionD Turn = QuaternionD.Identity;
         public Vector3D Angular;
         public long Seen;
+        /// <summary>描画のための、時刻0の表面と、計算を始めてからの表面。</summary>
+        public Surface? Outline;
+        public SurfaceMotion? Motion;
     }
 
     /// <summary>1つの領域。Origin は下側の角の、格子の番号。Solver が null なら、物体は1つで、計算せずに動かしている。</summary>
@@ -48,14 +51,15 @@ public sealed class MpmField : IElasticField
     private List<Region> regions;
     private long steps;
 
-    public MpmField(Accelerator accelerator, IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<bool> spins, double cellSize)
+    /// <param name="outlines">描画のための、物体ごとの時刻0の表面。無ければ表面を求めない。</param>
+    public MpmField(Accelerator accelerator, IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<bool> spins, double cellSize, IReadOnlyList<Surface>? outlines = null)
     {
         this.accelerator = accelerator;
         units = new(cellSize, bodies.Max(b => b.Material.LongitudinalSpeed), bodies.Max(b => b.Material.Density));
         var fastest = bodies.Max(b => Enumerable.Range(0, 8).Max(i => b.Velocity(new((i & 1) == 0 ? b.Min.X : b.Max.X, (i & 2) == 0 ? b.Min.Y : b.Max.Y, (i & 4) == 0 ? b.Min.Z : b.Max.Z)).Length));
         courant = 0.4 / (1 + fastest / units.Speed);
         TimeStep = courant * units.Time;
-        this.bodies = [.. bodies.Select(b => new Body(b))];
+        this.bodies = [.. bodies.Select((b, i) => new Body(b) { Outline = outlines?[i] })];
         regions = [.. Enumerable.Range(0, bodies.Count).Select(i => new Region([i], default, new(0, 0, 0, cellSize), null))];
         for (var i = 0; i < bodies.Count; i++)
         {
@@ -108,7 +112,7 @@ public sealed class MpmField : IElasticField
                 continue;
             }
             foreach (var m in Observe(r))
-                result[m.Body] = new(m.Center, Turned(bodies[m.Body], m.Angular), m.Angular, m.Totals);
+                result[m.Body] = new(m.Center, Turned(bodies[m.Body], m.Angular), m.Angular, m.Totals) { Surface = bodies[m.Body].Motion?.At(steps * courant) };
         }
         return result;
     }
@@ -198,12 +202,16 @@ public sealed class MpmField : IElasticField
             if (r.Solver is null)
                 boxes[r.Members[0]] = Cover(bodies[r.Members[0]]);
             else
+            {
+                var particles = r.Solver.Particles();
                 foreach (var m in Observe(r))
                 {
                     var b = bodies[m.Body];
                     b.Turn = Turned(b, m.Angular);
                     (b.Angular, b.Seen, boxes[m.Body]) = (m.Angular, steps, m.Box);
+                    b.Motion?.Advance(new BodyParticles(particles.Where(p => r.Members[p.Body] == m.Body), r.Origin).At, steps * courant);
                 }
+            }
         }
         if (Failed)
             return;
@@ -251,6 +259,8 @@ public sealed class MpmField : IElasticField
                 Contains = p => b.Shape.Contains(p - move), Min = b.Shape.Min + move, Max = b.Shape.Max + move, Velocity = p => b.Shape.Velocity(p - move),
             };
             b.Seen = steps;
+            if (b.Outline is not null)
+                b.Motion = new(b.Outline, b.Shape, shift, units, steps * courant);
             var particles = MpmSolver<float, Fp32>.Fill(moved, 0, new((int)Math.Ceiling(c.High.X) - origin.X, (int)Math.Ceiling(c.High.Y) - origin.Y, (int)Math.Ceiling(c.High.Z) - origin.Z, units.Length), units).ToArray();
             // 表面の粒子を物体が占める割合は点で数えるため、置く位置によって質量がわずかに変わる。表面の粒子で調整し、合計を初めの値に合わせる。
             if (b.Mass > 0)

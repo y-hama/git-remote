@@ -196,6 +196,36 @@ public class RayTracerTests(RayTracerFixture fixture) : IClassFixture<RayTracerF
         Assert.InRange(b.Right - b.Left + 1, expected - 2, expected + 2);
     }
 
+    /// <summary>変形した表面は元の形の代わりに描かれ、選択も描かれた位置で決まる。</summary>
+    [Fact]
+    public void Deformed_surface_replaces_the_shape()
+    {
+        var scene = With("box");
+        var camera = Camera.Of(scene);
+        var layout = new SurfaceLayout(RayTracerFixture.Cube.Triangles, [.. RayTracerFixture.Cube.Triangles.Select(_ => (-1, -1, -1))], 0);
+        Dictionary<Guid, Surface> Moved(Func<Vector3D, Vector3D> move) => new() { [Target] = new(layout, [.. RayTracerFixture.Cube.Vertices.Select(move)]) };
+        Image Draw(IReadOnlyDictionary<Guid, Surface>? surfaces) =>
+            fixture.Tracer.Render(scene with { View = scene.View with { ShowGrid = false, ShowAxes = false, AmbientLight = true } }, camera, 160, 120, surfaces: surfaces);
+        int Different(Image a, Image b) => Enumerable.Range(0, 160 * 120).Count(i => !a.Rgba.AsSpan(4 * i, 4).SequenceEqual(b.Rgba.AsSpan(4 * i, 4)));
+
+        // 変形していなければ、元の形と同じ絵になる。稜線上の画素だけは丸めで違ってよい。
+        var plain = Draw(null);
+        Assert.InRange(Different(plain, Draw(Moved(p => p))), 0, 20);
+        // 同じ三角形のまま頂点だけを動かし、別の大きさの箱と比べる。
+        var tall = With("box", more: e => e.Add(new SceneEdit.SetScale(Target, new(0.5, 1, 2))));
+        var expected = Plain(tall, camera, 160, 120);
+        var stretched = Moved(p => new(p.X * 0.5, p.Y, p.Z * 2));
+        Assert.InRange(Different(expected, Draw(stretched)), 0, 20);
+        Assert.True(Different(plain, expected) > 200);
+        Assert.InRange(Different(plain, Draw(null)), 0, 0);
+
+        var away = Moved(p => p + new Vector3D(0, 0, 2));
+        var top = Bounds(Draw(away));
+        Assert.Equal(Target, fixture.Tracer.Pick(scene, camera, 160, 120, (top.Left + top.Right) / 2, (top.Top + top.Bottom) / 2, away));
+        Assert.Null(fixture.Tracer.Pick(scene, camera, 160, 120, 80, 60, away));
+        Assert.Equal(Target, fixture.Tracer.Pick(scene, camera, 160, 120, 80, 60));
+    }
+
     [Fact]
     public void Mesh_cube_matches_box()
     {

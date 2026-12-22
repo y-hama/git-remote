@@ -40,7 +40,7 @@ public sealed class Engine : IDisposable
     private const int KeptFrames = 8;
 
     /// <summary>選択とハンドル操作のために覚えておく、描いた時の条件。</summary>
-    private sealed record Drawn(long Number, Scene Scene, Camera Camera, int Width, int Height);
+    private sealed record Drawn(long Number, Scene Scene, Camera Camera, int Width, int Height, IReadOnlyDictionary<Guid, Surface>? Surfaces);
 
     private sealed record Drawing(long Number, Rendering.Image Image, EngineState State, (TimeSpan Compute, TimeSpan Transfer)? Times);
 
@@ -75,7 +75,7 @@ public sealed class Engine : IDisposable
         this.devices = devices;
         Meshes = meshes;
         session = new(Scene.Create(SceneScale.Normal), scene => new SceneWorld(scene, devices.AcceleratorFor(DeviceRole.Physics), path => meshes.Find(path)?.Mesh,
-            createField: scene.Method == ElasticMethod.Mpm ? (accelerator, bodies, spins, size) => new MpmField(accelerator, bodies, spins, size) : null));
+            createField: scene.Method == ElasticMethod.Mpm ? (accelerator, bodies, spins, size, outlines) => new MpmField(accelerator, bodies, spins, size, outlines) : null));
         saved = session.Scene;
         renderDevice = devices.DeviceFor(DeviceRole.Rendering).Id;
         state = new(session.Scene, session.Revision, session.State, 0, 0, session.TimeStep, 1);
@@ -266,7 +266,7 @@ public sealed class Engine : IDisposable
             while (!stop.IsCancellationRequested)
             {
                 while (picks.TryDequeue(out var p))
-                    p.Result.SetResult(tracer!.Pick(p.Frame.Scene, p.Frame.Camera, p.Frame.Width, p.Frame.Height, p.X, p.Y));
+                    p.Result.SetResult(tracer!.Pick(p.Frame.Scene, p.Frame.Camera, p.Frame.Width, p.Frame.Height, p.X, p.Y, p.Frame.Surfaces));
 
                 var s = state;
                 var camera = Camera.Of(s.Shown);
@@ -298,11 +298,11 @@ public sealed class Engine : IDisposable
                     tracer?.Dispose();
                     tracer = new(devices.Accelerator(devices.Devices.First(d => d.Id == next.renderDevice)), Meshes.Find);
                 }
-                var image = tracer!.Render(s.Shown, camera, s.Width, s.Height, handle, recycled.TryTake(out var bytes) ? bytes : null);
+                var image = tracer!.Render(s.Shown, camera, s.Width, s.Height, handle, recycled.TryTake(out var bytes) ? bytes : null, s.World?.Surfaces);
                 last = next;
                 lock (history)
                 {
-                    history.Enqueue(new(++number, s.Shown, camera, s.Width, s.Height));
+                    history.Enqueue(new(++number, s.Shown, camera, s.Width, s.Height, s.World?.Surfaces));
                     if (history.Count > KeptFrames)
                         history.Dequeue();
                 }
