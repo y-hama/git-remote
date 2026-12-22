@@ -33,11 +33,6 @@ internal static class MicroVerification
         Console.WriteLine($"分子動力学（500 粒子、{steps} ステップ、{devices.DeviceFor(DeviceRole.Physics).Name}）\n");
         Console.WriteLine("| # | 確かめたこと | 結果 | 比べる値 | 差 | 合格とする差 |");
         Console.WriteLine("| --- | --- | --- | --- | --- | --- |");
-        static void Row(string id, string what, double value, double expected, double limit, bool relative = true)
-        {
-            var difference = relative ? value / expected - 1 : value - expected;
-            Console.WriteLine($"| {id} | {what} | {value:G5} | {expected:G5} | {(relative ? $"{difference:P2}" : $"{difference:G3}")} | {(relative ? $"{limit:P2}" : $"{limit:G3}")} |");
-        }
         foreach (var (density, temperature, energy, pressure, diffusion) in ((double, double, double, double, double)[])[(0.776, 0.851, -5.517, 0.030, 0.061), (0.820, 0.852, -5.803, 0.573, 0.048), (0.860, 0.849, -6.027, 1.282, 0.035)])
         {
             var s = LiquidScenarios.Measure(device, density, temperature, steps: steps);
@@ -60,6 +55,14 @@ internal static class MicroVerification
         }
         var (extra, expansion) = PathScenarios.QuantumLiquid(device);
         Row("H-17", "液体アルゴンの、量子的なゆらぎで増えた運動エネルギー", extra, expansion, 0.05);
+        Waves();
+    }
+
+    /// <summary>波動関数の合格基準（H-10〜H-16）だけを測る。</summary>
+    public static void Waves()
+    {
+        using var devices = new ComputeDevices();
+        var device = devices.AcceleratorFor(DeviceRole.Physics);
         Console.WriteLine("\n波動関数\n");
         Console.WriteLine("| # | 確かめたこと | 結果 | 比べる値 | 差 | 合格とする差 |");
         Console.WriteLine("| --- | --- | --- | --- | --- | --- |");
@@ -101,5 +104,11 @@ internal static class MicroVerification
             }
             return (low + high) / 2;
         }
+    }
+
+    private static void Row(string id, string what, double value, double expected, double limit, bool relative = true)
+    {
+        var difference = relative ? value / expected - 1 : value - expected;
+        Console.WriteLine($"| {id} | {what} | {value:G5} | {expected:G5} | {(relative ? $"{difference:P2}" : $"{difference:G3}")} | {(relative ? $"{limit:P2}" : $"{limit:G3}")} |");
     }
 }

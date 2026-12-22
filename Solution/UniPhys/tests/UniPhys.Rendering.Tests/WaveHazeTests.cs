@@ -70,4 +70,36 @@ public sealed class WaveHazeTests : IDisposable
         Assert.True(behind.G > wave.G + 20 && behind.R > wave.R);
         Assert.True(behind.G < Center((0, 0), 0, -2 * nm).G);
     }
+
+    /// <summary>画素より細かい模様も、光線を増やすと、画素を細かく分けて描いた画像の平均に近づく。</summary>
+    [Fact]
+    public void Fine_pattern_converges_to_the_average_inside_each_pixel()
+    {
+        const int fineness = 8, w = 24, h = 18, cells = 64;
+        var id = Guid.NewGuid();
+        var scene = SceneEditor.Apply(Scene.Create(SceneScale.Micro), new SceneEdit.AddObject(id, "波", null, [TraitKeys.Wave])).Scene;
+        scene = scene with { View = scene.View with { ShowAxes = false, ShowGrid = false, AmbientLight = true, FreeCamera = new(Vector3D.Zero, 10 * nm, 0.3, 1, 0.8) } };
+        var values = Enumerable.Range(0, cells * cells).Select(i => (MathF.Cos(i % cells * 0.8f), MathF.Sin(i % cells * 0.8f) * MathF.Cos(i / cells * 0.5f))).ToArray();
+        var surfaces = new Dictionary<Guid, Surface> { [id] = new(new([], [], 0), []) { Wave = new(Pose.Identity, new(6 * nm, 6 * nm, 0.4 * nm), cells, cells, 1, values, []) } };
+        var camera = Camera.Of(scene);
+        var fine = tracer.Render(scene, camera, w * fineness, h * fineness, surfaces: surfaces).Rgba;
+        var image = tracer.Render(scene, camera, w, h, surfaces: surfaces);
+        for (var k = 1; k < 64; k++)
+            image = tracer.Refine(k, true, scene, camera, w, h, surfaces: surfaces)!;
+        double Light(byte v) => v / 255.0 <= 0.04045 ? v / 255.0 / 12.92 : Math.Pow((v / 255.0 + 0.055) / 1.055, 2.4);
+        var (square, lit) = (0.0, 0);
+        for (var y = 0; y < h; y++)
+        for (var x = 0; x < w; x++)
+        for (var c = 0; c < 3; c++)
+        {
+            var sum = 0.0;
+            for (var j = 0; j < fineness * fineness; j++)
+                sum += Light(fine[4 * ((y * fineness + j / fineness) * w * fineness + x * fineness + j % fineness) + c]);
+            var mean = sum / (fineness * fineness);
+            square += Math.Pow(Light(image.Rgba[4 * (y * w + x) + c]) - mean, 2);
+            lit += mean > 0.05 ? 1 : 0;
+        }
+        Assert.True(lit > 200);
+        Assert.InRange(Math.Sqrt(square / (w * h * 3)), 0, 0.01);
+    }
 }
