@@ -5,6 +5,9 @@ namespace UniPhys.Physics.Validation;
 /// <param name="fill">時刻0に、格子の体積のうち流体が占める割合。引数は格子の中心。</param>
 public delegate IFluidSolver WaterSolverFactory(FluidGrid grid, FluidMaterial material, Func<Vector3D, double> fill, Func<Vector3D, Vector3D> velocity, Vector3D acceleration);
 
+/// <param name="fill">時刻0に、格子の体積のうち流体が占める割合。引数は格子の中心。固体のある所は、ソルバが除く。</param>
+public delegate IFluidSolver WaterBodySolverFactory(FluidGrid grid, FluidMaterial material, Func<Vector3D, double> fill, Func<Vector3D, Vector3D> velocity, Vector3D acceleration, IWaterBodies bodies);
+
 /// <summary>水面のある、縮まない流体を確かめる場面。領域の一辺を 1 m とし、cells はその半分あたりの格子の数。</summary>
 public static class WaterScenarios
 {
@@ -71,6 +74,82 @@ public static class WaterScenarios
             fill = Math.Max(fill, solver.Read().Max(p => p.Density) / FluidMaterial.Water.Density);
         }
         return (solver.Totals()[0].Mass / mass - 1, gain, fill, last / first);
+    }
+
+    /// <summary>
+    /// 粘い流体の中を落ちる球の終端速度 ÷ 理論。1辺 1 m、cells 格子の立方体を、壁の代わりに同じ球が並ぶ列の1区画とする。
+    /// </summary>
+    /// <remarks>球どうしの影響を含む厳密な級数がある（Theory.SphereArrayDrag）ので、ストークスの式と、囲まれることによる補正を同時に確かめられる。</remarks>
+    public static double SettlingSphere(WaterBodySolverFactory create, int cells, double time = 0.2)
+    {
+        const double density = 1000, solid = 2000, viscosity = 1000, share = 0.125, speed = 0.05;
+        var radius = Math.Cbrt(share * 3 / (4 * Math.PI));
+        // 球の重さと、流体が受ける上向きの力を釣り合わせ、全体としては加速しないようにする。
+        var lift = 6 * Math.PI * viscosity * radius * Theory.SphereArrayDrag(share) * speed / density;
+        var ball = FreeBodies.Ball(radius, solid, new(0.5, 0.5, 0.5), new(0, 0, -(density * (1 - share) + solid * share) * lift));
+        using var solver = create(new(cells, cells, cells, 1.0 / cells), FluidMaterial.Water with { Density = density, Viscosity = viscosity }, _ => 1, _ => Vector3D.Zero, new(0, 0, lift), new FreeBodies(new(0, 0, lift), ball));
+        FluidScenarios.RunUntil(solver, time);
+        // 球の中も含めた平均の流れに対する、球の速さ。
+        return (solver.Totals()[0].Momentum.Z / density - (1 - share) * ball.Shape.Velocity.Z) / speed;
+    }
+
+    /// <summary>水を満たした箱の中で放した球の加速度 ÷ 理論（浮力と、球と一緒に動く水の重さから決まる）。球の半径は箱の 1/10。</summary>
+    public static double Release(WaterBodySolverFactory create, int cells, double density)
+    {
+        var water = FluidMaterial.Water with { Viscosity = 0 };
+        var ball = FreeBodies.Ball(0.1, density, new(0.5, 0.5, 0.5));
+        using var solver = create(new(cells, cells, cells, 1.0 / cells, FluidEdge.Wall, FluidEdge.Wall, FluidEdge.Wall), water, _ => 1, _ => Vector3D.Zero, new(0, 0, -Gravity), new FreeBodies(new(0, 0, -Gravity), ball));
+        // 動いた距離から、平均の加速度を求める。
+        FluidScenarios.RunUntil(solver, 0.1);
+        return (ball.Shape.Position.Z - 0.5) * 2 / (solver.Time * solver.Time) / (-Gravity * (density - water.Density) / (density + water.Density / 2));
+    }
+
+    /// <summary>水面に浮かべた箱が落ち着いた後の、理論の高さからのずれ ÷ 箱の高さと、速さ（m/s）、水の質量の変化。箱の密度は水の半分。</summary>
+    public static (double Height, double Speed, double Mass) Floating(WaterBodySolverFactory create, int cells, double time = 1.5)
+    {
+        // 初めは 2 cm だけ深く沈めておく。
+        var box = FreeBodies.Box(new(0.15, 0.15, 0.1), FluidMaterial.Water.Density / 2, new(0.5, 0.5, 0.48));
+        // 揺れが早く収まるように、粘い流体にする。落ち着く高さは粘性によらない。
+        using var solver = create(new(cells, cells, cells, 1.0 / cells, FluidEdge.Wall, FluidEdge.Wall, FluidEdge.Wall), FluidMaterial.Water with { Viscosity = 20 }, p => Below(p.Z, 0.5, cells), _ => Vector3D.Zero, new(0, 0, -Gravity), new FreeBodies(new(0, 0, -Gravity), box));
+        var mass = solver.Totals()[0].Mass;
+        FluidScenarios.RunUntil(solver, time);
+        // 水面の高さは、水の量と、釣り合う時に箱が押しのける量（重さと等しい水）から決まる。
+        var level = (mass + box.Mass) / FluidMaterial.Water.Density;
+        return ((box.Shape.Position.Z - level) / 0.2, box.Shape.Velocity.Length, solver.Totals()[0].Mass / mass - 1);
+    }
+
+    /// <summary>流れの中に放した、水と同じ重さの箱。運動量の合計の変化と、終わりの箱の速度と流れの速さの差（どちらも初めの流れを1とする）。</summary>
+    public static (double Momentum, double Slip) Carried(WaterBodySolverFactory create, int cells, double time = 1)
+    {
+        const double speed = 0.5;
+        var water = FluidMaterial.Water with { Viscosity = 50 };
+        var box = FreeBodies.Box(new(0.15, 0.1, 0.1), water.Density, new(0.5, 0.5, 0.5));
+        using var solver = create(new(cells, cells, cells, 1.0 / cells), water, _ => 1, _ => new(speed, 0, 0), Vector3D.Zero, new FreeBodies(Vector3D.Zero, box));
+        double Total() => solver.Totals()[0].Momentum.X + box.Shape.Velocity.X * box.Mass;
+        var start = solver.Totals()[0].Mass * speed;
+        FluidScenarios.RunUntil(solver, time);
+        return (Total() / start - 1, (box.Shape.Velocity.X - solver.Totals()[0].Momentum.X / solver.Totals()[0].Mass) / speed);
+    }
+
+    /// <summary>
+    /// 傾いて回る箱を、水面の上から 1.5 m/s で落とす。水の質量の変化、力学的エネルギーの終わりの増え方（箱が初めに持つ分を1とする）、最も深い時の箱の高さ、終わりの箱の高さ。
+    /// </summary>
+    public static (double Mass, double Energy, double Lowest, double Last) Splash(WaterBodySolverFactory create, int cells, double density, double time = 1)
+    {
+        var box = FreeBodies.Box(new(0.1, 0.08, 0.07), density, new(0.5, 0.45, 0.75));
+        var body = box.Shape;
+        (body.Velocity, body.Orientation, body.Angular) = (new(0, 0, -1.5), QuaternionD.FromAxisAngle(new(1, 0.3, 0), 0.5), new(1, 2, 3));
+        var bodies = new FreeBodies(new(0, 0, -Gravity), box);
+        using var solver = create(new(cells, cells, cells, 1.0 / cells, FluidEdge.Wall, FluidEdge.Wall, FluidEdge.Wall), FluidMaterial.Water, p => Below(p.Z, 0.5, cells), _ => Vector3D.Zero, new(0, 0, -Gravity), bodies);
+        double Falling() => bodies.KineticEnergy + box.Mass * Gravity * body.Position.Z;
+        double Energy() => Falling() + solver.Samples().Sum(s => s.Mass * (Gravity * s.Position.Z + Vector3D.Dot(s.Velocity, s.Velocity) / 2));
+        var (mass, first, scale, lowest) = (solver.Totals()[0].Mass, Energy(), Falling(), 1.0);
+        while (solver.Time < time)
+        {
+            solver.Step();
+            lowest = Math.Min(lowest, body.Position.Z);
+        }
+        return (solver.Totals()[0].Mass / mass - 1, (Energy() - first) / scale, lowest, body.Position.Z);
     }
 
     /// <summary>奥行きが width 格子の、上も閉じた箱。width が 1 なら、奥行きの方向には変化しない。</summary>
