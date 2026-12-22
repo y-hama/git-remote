@@ -113,7 +113,17 @@ public static class SchemaCatalog
 
         new(TraitKeys.Appearance, new("外観", "Appearance"),
         [
-            Color("color", new(0.8, 0.8, 0.8)),
+            Choice("material", new("光の通し方", "Light passage"), new("透明な物体では、光が表面で屈折し、一部は反射する", "Light is refracted at the surface of a transparent object and partly reflected"), false, "opaque",
+                new("opaque", new("不透明", "Opaque")), new("clear", new("透明（水、ガラスなど）", "Transparent (water, glass)"))),
+            Color("color", new(0.8, 0.8, 0.8)) with { VisibleWhen = ("material", ["opaque"]) },
+            new("index", PropertyType.Real, new("屈折率", "Refractive index"), new("真空に対する値。水は 1.333、ガラスは約 1.5、ダイヤモンドは 2.42", "Relative to vacuum; 1.333 for water, about 1.5 for glass and 2.42 for diamond"))
+            {
+                Min = 1, Max = 4, VisibleWhen = ("material", ["clear"]), Default = _ => new PropertyValue.Real(1.333),
+            },
+            new("transmission", PropertyType.Color, new("1 m 進んだ後に残る光", "Light left after 1 m"), new("透明な物体の中で吸収されずに残る、赤・緑・青の割合。初めの値は純水。厚さとともに指数で減る", "Share of red, green and blue not absorbed inside the object; pure water by default. Falls exponentially with thickness"))
+            {
+                VisibleWhen = ("material", ["clear"]), Default = _ => new PropertyValue.Vector(new(0.74, 0.94, 0.99)),
+            },
         ]),
 
         new(TraitKeys.Light, new("照明", "Light"),

@@ -20,6 +20,13 @@ public struct ShapeData
     /// <summary>物体を囲む球の中心（カメラが原点、注視距離が1）と、半径の2乗。</summary>
     public Float3 Center;
     public float ReachSquared;
+    /// <summary>透明な物体の屈折率。不透明なら 0。</summary>
+    public float Index;
+    /// <summary>透明な物体の中で、光が長さ1を進む間に減る割合（指数の係数）。赤・緑・青の順。</summary>
+    public Float3 Absorption;
+
+    /// <summary>物体の中を length だけ進んだ後に残る光の割合。</summary>
+    public readonly Float3 Remaining(float length) => new(XMath.Exp(-Absorption.X * length), XMath.Exp(-Absorption.Y * length), XMath.Exp(-Absorption.Z * length));
 
     /// <summary>
     /// start から direction（長さ1）へ進む光線が、物体を囲む球に届かないか。交点の計算を省くためのもので、当たる光線を外れとはしない。
