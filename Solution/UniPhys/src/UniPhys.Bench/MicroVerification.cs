@@ -32,6 +32,7 @@ internal static class MicroVerification
         var (cold, warm) = (LiquidScenarios.Measure(device, 0.82, 0.8, steps: steps), LiquidScenarios.Measure(device, 0.82, 0.9, steps: steps));
         var slope = 1.5 + (warm.Energy - cold.Energy) / (warm.Temperature - cold.Temperature);
         Row("H-6", "比熱（ゆらぎ。比べる値は温度の差から）", (cold.HeatCapacity + warm.HeatCapacity) / 2, slope, 0.05);
+        Row("H-8", "岩塩の結晶の静電エネルギー（マーデルング定数）", IonScenarios.Madelung(device), IonScenarios.RockSaltConstant, 1e-4);
         Console.WriteLine("\n波動関数\n");
         Console.WriteLine("| # | 確かめたこと | 結果 | 比べる値 | 差 | 合格とする差 |");
         Console.WriteLine("| --- | --- | --- | --- | --- | --- |");
