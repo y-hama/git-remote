@@ -24,7 +24,7 @@ public sealed class ArgumentInterceptor : Interceptor
     }
 }
 
-public sealed class SceneApi(Engine engine) : SceneService.SceneServiceBase
+public sealed class SceneApi(Engine engine, IConfiguration configuration) : SceneService.SceneServiceBase
 {
     private static readonly Result Applied = new();
 
@@ -38,15 +38,17 @@ public sealed class SceneApi(Engine engine) : SceneService.SceneServiceBase
         return Applied;
     });
 
-    public override async Task<Result> LoadScene(PathRequest request, ServerCallContext context)
+    public override Task<Result> LoadScene(PathRequest request, ServerCallContext context) => Load(engine, request.Path);
+
+    public static async Task<Result> Load(Engine engine, string file)
     {
         try
         {
-            var path = Path.GetFullPath(request.Path);
+            var path = Path.GetFullPath(file);
             var scene = SceneSerializer.Load(path, out var changed);
             foreach (var node in scene.Nodes.Values.OfType<SceneObject>())
-                if (node.Trait(TraitKeys.Shape) is { } shape && shape.Text("kind") == "mesh" && shape.Text("file") is { Length: > 0 } file)
-                    engine.Meshes.Load(file);
+                if (node.Trait(TraitKeys.Shape) is { } shape && shape.Text("kind") == "mesh" && shape.Text("file") is { Length: > 0 } mesh)
+                    engine.Meshes.Load(mesh);
             await engine.Invoke(e =>
             {
                 e.Replace(scene, path);
@@ -119,6 +121,7 @@ public sealed class SceneApi(Engine engine) : SceneService.SceneServiceBase
     {
         var directory = request.Directory.Length > 0 ? Path.GetFullPath(request.Directory)
             : engine.State.Path is { } current ? Path.GetDirectoryName(current)!
+            : configuration["folder"] is { Length: > 0 } folder && Directory.Exists(folder) ? Path.GetFullPath(folder)
             : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var list = new FileList { Directory = directory, Parent = Path.GetDirectoryName(directory) ?? "" };
         try
@@ -299,7 +302,7 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
     }
 }
 
-public sealed class DeviceApi(Engine engine, ComputeDevices devices) : DeviceService.DeviceServiceBase
+public sealed class DeviceApi(Engine engine, ComputeDevices devices, DeviceSettings settings) : DeviceService.DeviceServiceBase
 {
     public override Task<DeviceList> GetDevices(Empty request, ServerCallContext context)
     {
@@ -319,6 +322,7 @@ public sealed class DeviceApi(Engine engine, ComputeDevices devices) : DeviceSer
                 return new Result { Status = P.Status.ResetRequired };
             if (!devices.Assign((DeviceRole)request.Role, request.Device))
                 return Mapping.Invalid(new("このデバイスは使えません", "This device is not available"));
+            settings.Save(devices);
             engine.SetRenderDevice(devices.DeviceFor(DeviceRole.Rendering).Id);
             return new();
         });

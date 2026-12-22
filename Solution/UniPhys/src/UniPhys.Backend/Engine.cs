@@ -259,7 +259,8 @@ public sealed class Engine : IDisposable
                 }
                 due = Math.Max(due + 1.0 / fps, begin);
 
-                if (device != nextImage.renderDevice)
+                var warmingUp = device != nextImage.renderDevice;
+                if (warmingUp)
                 {
                     tracer?.Dispose();
                     device = nextImage.renderDevice;
@@ -297,8 +298,10 @@ public sealed class Engine : IDisposable
                 frame = new(number, s.Width, s.Height, s.Revision, s.Time, image!, guides!, gizmo!);
                 Interlocked.Exchange(ref nextFrame, new(TaskCreationOptions.RunContinuationsAsynchronously)).SetResult();
 
-                lock (governor)
-                    governor.Report(drawEnd - drawStart, drawEnd);
+                // 最初の1枚はカーネルの準備を含むため、負荷の判定に使わない。
+                if (!warmingUp)
+                    lock (governor)
+                        governor.Report(drawEnd - drawStart, drawEnd);
                 frames.Enqueue(drawEnd);
                 UpdateActual(frames, drawEnd);
             }

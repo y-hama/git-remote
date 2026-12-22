@@ -1,0 +1,434 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Normal",
+  "view": {
+    "activeCamera": null,
+    "showGrid": true,
+    "showAxes": true,
+    "freeCamera": {
+      "target": [
+        0.2,
+        0,
+        0.7
+      ],
+      "distance": 8,
+      "azimuth": -1.0471975511965976,
+      "elevation": 0.5235987755982988,
+      "fov": 0.7853981633974483
+    }
+  },
+  "nodes": [
+    {
+      "type": "group",
+      "id": "00000001-0000-0000-0000-000000000000",
+      "name": "積み木",
+      "position": [
+        -1.5,
+        0.5,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0.17410813759359597,
+        0.9847265389049337
+      ],
+      "unified": false,
+      "children": [
+        {
+          "type": "object",
+          "id": "00000002-0000-0000-0000-000000000000",
+          "name": "直方体01",
+          "position": [
+            0,
+            0,
+            0.5
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "file": "",
+                "height": 1,
+                "kind": "box",
+                "majorRadius": 0.5,
+                "minorRadius": 0.2,
+                "radius": 0.5,
+                "size": [
+                  1,
+                  1,
+                  1
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.65,
+                  0.25,
+                  0.15
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "density": 1000,
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "00000003-0000-0000-0000-000000000000",
+          "name": "円柱01",
+          "position": [
+            0,
+            0,
+            1.4
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "file": "",
+                "height": 0.8,
+                "kind": "cylinder",
+                "majorRadius": 0.5,
+                "minorRadius": 0.2,
+                "radius": 0.35,
+                "size": [
+                  1,
+                  1,
+                  1
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.75,
+                  0.5,
+                  0.15
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "density": 1000,
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "00000004-0000-0000-0000-000000000000",
+          "name": "円錐01",
+          "position": [
+            0,
+            0,
+            2.2
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "file": "",
+                "height": 0.8,
+                "kind": "cone",
+                "majorRadius": 0.5,
+                "minorRadius": 0.2,
+                "radius": 0.45,
+                "size": [
+                  1,
+                  1,
+                  1
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.2,
+                  0.45,
+                  0.25
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "density": 1000,
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000005-0000-0000-0000-000000000000",
+      "name": "球体01",
+      "position": [
+        0.6,
+        -0.8,
+        0.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "sphere",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.5,
+            "size": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.15,
+              0.35,
+              0.7
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "density": 1000,
+            "velocity": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000006-0000-0000-0000-000000000000",
+      "name": "トーラス01",
+      "position": [
+        2.1,
+        0.6,
+        0.2
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "torus",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.5,
+            "size": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.55,
+              0.25,
+              0.55
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "density": 1000,
+            "velocity": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000007-0000-0000-0000-000000000000",
+      "name": "見下ろすカメラ",
+      "position": [
+        4,
+        -5,
+        6
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "camera",
+          "values": {
+            "follow": "lookAt",
+            "fov": 0.7853981633974483,
+            "target": "00000005-0000-0000-0000-000000000000"
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000008-0000-0000-0000-000000000000",
+      "name": "照明01",
+      "position": [
+        3,
+        -4,
+        6
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "light",
+          "values": {
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "intensity": 1,
+            "kind": "point"
+          }
+        }
+      ]
+    }
+  ],
+  "meshes": {}
+}

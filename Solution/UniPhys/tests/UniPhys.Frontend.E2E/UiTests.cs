@@ -1,0 +1,256 @@
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
+using Microsoft.Playwright;
+using UniPhys.Contracts;
+using static Microsoft.Playwright.Assertions;
+
+namespace UniPhys.Frontend.E2E;
+
+public class UiTests(AppFixture app) : IClassFixture<AppFixture>
+{
+    private static ILocator Node(IPage page, string name) => page.GetByTestId("node").Filter(new() { HasText = name });
+
+    private static async Task Add(IPage page, string kind)
+    {
+        var count = await page.GetByTestId("node").CountAsync();
+        await page.GetByTestId("add").ClickAsync();
+        await page.GetByTestId($"add-{kind}").ClickAsync();
+        await Expect(page.GetByTestId("node")).ToHaveCountAsync(count + 1);
+    }
+
+    private static async Task Context(IPage page, ILocator node, string action)
+    {
+        await node.ClickAsync(new() { Button = MouseButton.Right });
+        await page.GetByTestId($"context-{action}").ClickAsync();
+    }
+
+    private static async Task Menu(IPage page, string menu, string item)
+    {
+        await page.GetByTestId($"menu-{menu}").ClickAsync();
+        await page.GetByTestId(item).ClickAsync();
+    }
+
+    private async Task<NodeData> Get(string name) => (await app.Scenes.GetSceneAsync(new())).Nodes.Single(n => n.Name == name);
+
+    /// <summary>描画が落ち着くまで待ち、画面の中央の位置を返す。</summary>
+    private static async Task<(float X, float Y)> Settle(IPage page)
+    {
+        var canvas = page.Locator("canvas");
+        string? last = null;
+        for (var i = 0; i < 40; i++)
+        {
+            await Task.Delay(400);
+            var frame = await canvas.GetAttributeAsync("data-frame");
+            if (frame == last)
+                break;
+            last = frame;
+        }
+        var box = (await canvas.BoundingBoxAsync())!;
+        return (box.X + box.Width / 2, box.Y + box.Height / 2);
+    }
+
+    [Fact]
+    public async Task Layout_follows_the_design_and_language_switches()
+    {
+        var page = await app.Open();
+        async Task<LocatorBoundingBoxResult> Box(string id) => (await page.GetByTestId(id).BoundingBoxAsync())!;
+        var (tree, properties, viewport, stats, scene) = (await Box("tree"), await Box("properties"), await Box("viewport"), await Box("stats"), await Box("scene-info"));
+        Assert.True(tree.Y < properties.Y && tree.X < viewport.X && viewport.Y < stats.Y && viewport.X < scene.X);
+        Assert.True(viewport.Width > 400 && scene.X + scene.Width <= 1000);
+
+        await Expect(page.GetByTestId("menu-File")).ToHaveTextAsync("ファイル");
+        await Menu(page, "View", "language-en");
+        await Expect(page.GetByTestId("menu-File")).ToHaveTextAsync("File");
+        await Add(page, "Sphere");
+        await page.GetByTestId("tab-shape").ClickAsync();
+        await Expect(page.GetByTestId("properties")).ToContainTextAsync("Radius");
+        await Menu(page, "View", "language-ja");
+        await Expect(page.GetByTestId("properties")).ToContainTextAsync("半径");
+        await page.CloseAsync();
+    }
+
+    [Fact]
+    public async Task Tree_supports_rename_group_unify_drag_duplicate_and_delete()
+    {
+        var page = await app.Open();
+        await Add(page, "Sphere");
+        await Add(page, "Box");
+        await Context(page, Node(page, "球体01"), "rename");
+        await page.GetByTestId("rename").FillAsync("ボール");
+        await page.GetByTestId("rename").PressAsync("Enter");
+        await Expect(Node(page, "ボール")).ToBeVisibleAsync();
+
+        await Context(page, Node(page, "ボール"), "group");
+        await Expect(page.GetByTestId("node")).ToHaveCountAsync(3);
+        await Node(page, "直方体01").DragToAsync(Node(page, "グループ"));
+        await Expect(Node(page, "直方体01")).ToHaveAttributeAsync("style", new Regex("22px"));
+        var group = await Get("グループ");
+        Assert.Equal(group.Id, (await Get("直方体01")).Parent);
+
+        await Context(page, Node(page, "グループ"), "unified");
+        await Expect(Node(page, "グループ").Locator(".badge")).ToBeVisibleAsync();
+        await page.GetByTestId("duplicate").ClickAsync();
+        await Expect(page.GetByTestId("node")).ToHaveCountAsync(6);
+        await page.GetByTestId("delete").ClickAsync();
+        await Expect(page.GetByTestId("node")).ToHaveCountAsync(3);
+        await page.CloseAsync();
+    }
+
+    [Fact]
+    public async Task Properties_are_edited_validated_and_traits_added()
+    {
+        var page = await app.Open();
+        await Add(page, "Sphere");
+        await page.GetByTestId("position.z").FillAsync("1.5");
+        await page.GetByTestId("position.z").PressAsync("Enter");
+        await Expect(page.GetByTestId("current-state")).ToContainTextAsync("0, 0, 1.5");
+        await page.GetByTestId("rotation.x").FillAsync("90");
+        await page.GetByTestId("rotation.x").PressAsync("Tab");
+        await Expect(page.GetByTestId("current-state")).ToContainTextAsync("90, 0, 0");
+
+        await page.GetByTestId("tab-shape").ClickAsync();
+        await page.GetByTestId("shape.radius").FillAsync("-1");
+        await page.GetByTestId("shape.radius").PressAsync("Enter");
+        await Expect(page.GetByTestId("shape.radius-error")).ToContainTextAsync("現在の値: 0.5");
+        await Expect(page.GetByTestId("shape.radius")).ToHaveValueAsync("-1");
+        await page.GetByTestId("shape.kind").SelectOptionAsync("torus");
+        await Expect(page.GetByTestId("shape.majorRadius")).ToBeVisibleAsync();
+        await Expect(page.GetByTestId("shape.radius")).ToHaveCountAsync(0);
+
+        await page.GetByTestId("trait-choice").SelectOptionAsync("camera");
+        await page.GetByTestId("trait-add").ClickAsync();
+        await Expect(page.GetByTestId("camera.fov")).ToHaveValueAsync("45");
+        await Expect(page.GetByTestId("camera")).ToHaveCountAsync(2);
+        await page.GetByTestId("camera").Nth(1).ClickAsync();
+        await Expect(page.GetByTestId("camera").Nth(1)).ToHaveAttributeAsync("aria-selected", "true");
+        await page.GetByTestId("trait-remove").ClickAsync();
+        await Expect(page.GetByTestId("camera")).ToHaveCountAsync(1);
+        await page.CloseAsync();
+    }
+
+    [Fact]
+    public async Task Viewport_orbits_and_keeps_square_pixels_when_resized()
+    {
+        var page = await app.Open();
+        var (x, y) = await Settle(page);
+        var before = await page.Locator("canvas").GetAttributeAsync("data-frame");
+        var state = (await app.Scenes.GetSceneAsync(new())).Revision;
+        await page.Mouse.MoveAsync(x, y);
+        await page.Mouse.DownAsync();
+        await page.Mouse.MoveAsync(x + 80, y + 20, new() { Steps = 6 });
+        await page.Mouse.UpAsync();
+        await Expect(page.Locator("canvas")).Not.ToHaveAttributeAsync("data-frame", before!);
+        Assert.Equal(state, (await app.Scenes.GetSceneAsync(new())).Revision);
+
+        await page.SetViewportSizeAsync(1300, 640);
+        await Settle(page);
+        var ratio = await page.EvaluateAsync<double[]>("() => { const c = document.querySelector('canvas'), b = c.getBoundingClientRect(), h = c.parentElement; return [b.width / c.width, b.height / c.height, c.width / h.clientWidth]; }");
+        Assert.Equal(ratio[0], ratio[1], 2);
+        Assert.Equal(1, ratio[2], 2);
+        await page.CloseAsync();
+    }
+
+    [Fact]
+    public async Task Click_selects_and_handle_drag_moves_only_when_editable()
+    {
+        var page = await app.Open();
+        await Add(page, "Sphere");
+        await page.GetByTestId("tree").Locator(".tail").ClickAsync();
+        await Expect(page.GetByTestId("object-name")).ToHaveCountAsync(0);
+        var (x, y) = await Settle(page);
+        await page.Mouse.ClickAsync(x, y);
+        await Expect(page.GetByTestId("object-name")).ToHaveTextAsync("球体01");
+
+        await Settle(page);
+        // Z 軸のハンドルは中心から真上に伸びる。長さは短辺の 16% に cos(30°) を掛けたもの。
+        var length = (float)((await page.Locator("canvas").BoundingBoxAsync())!.Height * 0.16 * 0.866);
+        async Task Drag()
+        {
+            await page.Mouse.MoveAsync(x, y - length / 2);
+            await page.Mouse.DownAsync();
+            await page.Mouse.MoveAsync(x, y - length * 1.5f, new() { Steps = 8 });
+            await page.Mouse.UpAsync();
+        }
+        await Drag();
+        await Expect(page.GetByTestId("position.z")).Not.ToHaveValueAsync("0");
+        var moved = (await Get("球体01")).Position;
+        Assert.True(moved.Z > 0.3 && Math.Abs(moved.X) < 1e-9, moved.ToString());
+
+        await app.View.SetViewAsync(new() { Fps = 5 });
+        await Menu(page, "Simulation", "play");
+        await Expect(page.GetByTestId("read-only")).ToBeVisibleAsync();
+        await Expect(page.GetByTestId("position.z")).ToBeDisabledAsync();
+        await Drag();
+        Assert.Equal(moved, (await Get("球体01")).Position);
+        await page.CloseAsync();
+    }
+
+    [Fact]
+    public async Task Paused_edit_asks_before_returning_to_time_zero()
+    {
+        var page = await app.Open();
+        await Add(page, "Sphere");
+        await Menu(page, "Simulation", "step");
+        await Expect(page.GetByTestId("run-state")).ToContainTextAsync("一時停止中");
+        await page.GetByTestId("position.x").FillAsync("2");
+        await page.GetByTestId("position.x").PressAsync("Enter");
+        await page.GetByTestId("confirm-cancel").ClickAsync();
+        await Expect(page.GetByTestId("position.x")).ToHaveValueAsync("0");
+        await Expect(page.GetByTestId("run-state")).ToContainTextAsync("一時停止中");
+
+        await page.GetByTestId("position.x").FillAsync("2");
+        await page.GetByTestId("position.x").PressAsync("Enter");
+        await page.GetByTestId("confirm-accept").ClickAsync();
+        await Expect(page.GetByTestId("run-state")).ToContainTextAsync("停止（時刻0）");
+        await Expect(page.GetByTestId("position.x")).ToHaveValueAsync("2");
+        await page.CloseAsync();
+    }
+
+    [Fact]
+    public async Task Scene_with_mesh_is_saved_and_reopened()
+    {
+        File.WriteAllText(Path.Combine(app.Folder, "四面体.obj"), "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 3 2\nf 1 2 4\nf 1 4 3\nf 2 3 4\n");
+        File.WriteAllText(Path.Combine(app.Folder, "穴あき.obj"), "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n");
+        var page = await app.Open();
+        async Task Choose(string name)
+        {
+            await page.GetByTestId("entry").Filter(new() { HasText = name }).ClickAsync();
+            await page.GetByTestId("file-accept").ClickAsync();
+        }
+        await Menu(page, "File", "import-mesh");
+        await Choose("穴あき");
+        await Expect(page.GetByTestId("notice")).ToContainTextAsync("閉じていない");
+        await Menu(page, "File", "import-mesh");
+        await Choose("四面体");
+        await Expect(Node(page, "四面体01")).ToBeVisibleAsync();
+        await Expect(page.GetByTestId("title")).ToContainTextAsync("*");
+
+        await Menu(page, "File", "save-as");
+        await page.GetByTestId("file-name").FillAsync("保存試験");
+        await page.GetByTestId("file-accept").ClickAsync();
+        await Expect(page.GetByTestId("title")).ToHaveTextAsync("UniPhys — 保存試験");
+        await page.GetByTestId("delete").ClickAsync();
+        await Expect(page.GetByTestId("node")).ToHaveCountAsync(0);
+        await Menu(page, "File", "open");
+        await page.GetByTestId("confirm-accept").ClickAsync();
+        await Choose("保存試験");
+        await Expect(Node(page, "四面体01")).ToBeVisibleAsync();
+        await page.CloseAsync();
+    }
+
+    [Fact]
+    public void Both_languages_have_the_same_keys()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(root!.FullName, "UniPhys.slnx")))
+            root = root.Parent;
+        var folder = Path.Combine(root.FullName, "src", "UniPhys.Frontend");
+        HashSet<string> Keys(string file) => [.. XDocument.Load(Path.Combine(folder, "Resources", file)).Descendants("data").Select(d => d.Attribute("name")!.Value)];
+        var ja = Keys("Texts.resx");
+        Assert.Equal(ja.Order(), Keys("Texts.en.resx").Order());
+        // 画面で使う文言が、すべて定義されている。
+        var used = Directory.GetFiles(folder, "*.razor", SearchOption.AllDirectories).Concat(Directory.GetFiles(Path.Combine(folder, "Services"), "*.cs"))
+            .SelectMany(f => Regex.Matches(File.ReadAllText(f), "\\bL\\[\"(\\w+)\"\\]").Select(m => m.Groups[1].Value));
+        Assert.Empty(used.Except(ja));
+    }
+}

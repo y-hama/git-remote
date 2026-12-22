@@ -12,6 +12,7 @@
     <Project Path="tests/UniPhys.Api.Tests/UniPhys.Api.Tests.csproj" />
     <Project Path="tests/UniPhys.Compute.Tests/UniPhys.Compute.Tests.csproj" />
     <Project Path="tests/UniPhys.Core.Tests/UniPhys.Core.Tests.csproj" />
+    <Project Path="tests/UniPhys.Frontend.E2E/UniPhys.Frontend.E2E.csproj" />
     <Project Path="tests/UniPhys.Rendering.Tests/UniPhys.Rendering.Tests.csproj" />
   </Folder>
 </Solution>

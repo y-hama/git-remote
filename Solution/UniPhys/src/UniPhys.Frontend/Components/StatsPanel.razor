@@ -1,0 +1,45 @@
+@inherits AppComponent
+
+<section class="panel stats-panel" data-testid="stats">
+    <div class="tabs" role="tablist">
+        @foreach (var (key, _) in Tabs)
+        {
+            <button role="tab" data-testid="@key" aria-selected="@(tab == key ? "true" : "false")" @onclick="() => tab = key">@L[key]</button>
+        }
+    </div>
+    <div class="scroll">
+        @if (Tabs.First(t => t.Key == tab).From is { } milestone)
+        {
+            <p class="hint">@string.Format(L["AvailableFrom"], milestone)</p>
+        }
+        else if (App.Status is { } s)
+        {
+            @if (s.Overloaded)
+            {
+                <p class="warning" data-testid="overloaded">⚠ @L["Overloaded"]</p>
+            }
+            <div class="info">
+                <dl>
+                    @Row("Time", $"{s.Time:0.000} s") @Row("Steps", s.Step.ToString("N0")) @Row("TimeStep", $"{s.TimeStep * 1000:0.###} ms")
+                    @Row("TimeScale", $"×{s.TimeScale:G4}") @Row("StepRate", $"{s.StepsPerSecond:0} {L["StepUnit"]}") @Row("ObjectCount", s.ObjectCount.ToString())
+                </dl>
+                <dl>
+                    @Row("FpsSelected", s.SelectedFps.ToString()) @Row("FpsCurrent", s.CurrentFps.ToString()) @Row("FpsActual", s.ActualFps.ToString("0.0"))
+                    @Row("Occupancy", $"{s.Occupancy:P0} / {s.OccupancyLimit:P0}") @Row("PhysicsDevice", s.PhysicsDevice) @Row("RenderDevice", s.RenderingDevice)
+                </dl>
+                <div class="charts">
+                <LineChart Id="chart-fps" Title="@L["FpsActual"]" Points="App.Samples.Select(p => (p.At, p.Fps)).ToList()" Top="s.SelectedFps" Format="0.0" />
+                <LineChart Id="chart-occupancy" Title="@L["Occupancy"]" Points="App.Samples.Select(p => (p.At, p.Occupancy)).ToList()" Top="1" Format="P0" />
+                </div>
+            </div>
+        }
+    </div>
+</section>
+
+@code {
+    private static readonly (string Key, string? From)[] Tabs =
+        [("StatParticles", "M1"), ("StatEnergy", "M1"), ("StatTemperature", "M4"), ("StatErrors", "M1"), ("StatApproximation", "M2"), ("StatSimulation", null)];
+    private string tab = "StatSimulation";
+
+    private RenderFragment Row(string key, string value) => @<div><dt>@L[key]</dt><dd data-testid="@($"info-{key}")">@value</dd></div>;
+}

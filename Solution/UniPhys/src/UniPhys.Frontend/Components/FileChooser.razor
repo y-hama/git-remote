@@ -1,0 +1,66 @@
+@inherits AppComponent
+
+<div class="modal"><div class="dialog files" role="dialog" aria-modal="true" data-testid="files">
+    <h2>@L[Dialog.Save ? "SaveAs" : "Open"]</h2>
+    <div class="tools">
+        <button disabled="@(string.IsNullOrEmpty(list?.Parent))" title="@L["ParentFolder"]" @onclick="() => Show(list!.Parent)">↑</button>
+        <input class="wide" data-testid="folder" value="@list?.Directory" aria-label="@L["Open"]" @onchange="e => Show(e.Value!.ToString()!)" />
+    </div>
+    <div class="scroll entries">
+        @if (list?.Error is { } error)
+        {
+            <p class="hint">@L[error]</p>
+        }
+        else if (list is { Entries.Count: 0 })
+        {
+            <p class="hint">@L["NoFiles"]</p>
+        }
+        @foreach (var entry in list?.Entries ?? [])
+        {
+            <button class="row @(!entry.IsDirectory && name == entry.Name ? "selected" : "")" data-testid="entry" @onclick="() => entry.IsDirectory ? Show(entry.Path) : Pick(entry)"
+                    @ondblclick="() => entry.IsDirectory ? Task.CompletedTask : Accept()">@(entry.IsDirectory ? "📁" : "📄") @entry.Name</button>
+        }
+    </div>
+    <div class="field"><label for="file-name">@L["FileName"]</label><input id="file-name" class="wide" data-testid="file-name" @bind="name" @bind:event="oninput" readonly="@(!Dialog.Save)" /></div>
+    <div class="buttons">
+        <button @onclick="() => App.ShowFiles(null)">@L["Cancel"]</button>
+        <button class="primary" data-testid="file-accept" disabled="@(string.IsNullOrWhiteSpace(name) || list is null)" @onclick="Accept">@L["Ok"]</button>
+    </div>
+</div></div>
+
+@code {
+    [Parameter, EditorRequired] public FileDialog Dialog { get; set; } = null!;
+    private FileList? list;
+    private string name = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        name = Dialog.Name;
+        await Show("");
+    }
+
+    private async Task Show(string directory) => list = await App.List(directory, Dialog.Extensions) ?? list;
+
+    private Task Pick(FileEntry entry)
+    {
+        name = Dialog.Save ? entry.Name.Replace(Dialog.Extensions[0], "") : entry.Name;
+        return Task.CompletedTask;
+    }
+
+    private async Task Accept()
+    {
+        var entry = list!.Entries.FirstOrDefault(e => !e.IsDirectory && (e.Name == name || Dialog.Save && string.Equals(e.Name, name + Dialog.Extensions[0], StringComparison.OrdinalIgnoreCase)));
+        // 区切りは、バックエンドの OS のフォルダ表記に合わせる。
+        var separator = list.Directory.Contains('\\') ? "\\" : "/";
+        var path = entry?.Path ?? list.Directory.TrimEnd('/', '\\') + separator + name;
+        async Task Choose()
+        {
+            App.ShowFiles(null);
+            await Dialog.OnChoose(path);
+        }
+        if (Dialog.Save && entry is not null)
+            App.Confirm(new(L["OverwriteTitle"], L["OverwriteMessage"], L["Overwrite"], Choose));
+        else
+            await Choose();
+    }
+}

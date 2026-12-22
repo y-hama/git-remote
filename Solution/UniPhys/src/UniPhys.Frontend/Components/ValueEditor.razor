@@ -1,0 +1,78 @@
+@inherits AppComponent
+@using System.Globalization
+@* 数値または X・Y・Z の入力欄。値は SI で受け渡し、表示単位で見せる。 *@
+
+<div class="field @(error is null ? "" : "invalid")" title="@Title">
+    <label for="@Id">@Label @if (Unit.Symbol.Length > 0) { <span class="unit">[@Unit.Symbol]</span> }</label>
+    <div class="inputs">
+        @for (var n = 0; n < Values.Length; n++)
+        {
+            var i = n;
+            <input @key="(i, version)" id="@(i == 0 ? Id : null)" data-testid="@(Vector is null ? Id : $"{Id}.{"xyz"[i]}")" inputmode="decimal" autocomplete="off" disabled="@Disabled"
+                   aria-label="@(Vector is null ? null : $"{Label} {"XYZ"[i]}")" aria-invalid="@(error is null ? "false" : "true")"
+                   value="@(drafts[i] ?? Show(Values[i]))" @onchange="e => Commit(i, e.Value?.ToString() ?? string.Empty)" />
+        }
+    </div>
+    @if (error is not null)
+    {
+        <div class="error" data-testid="@($"{Id}-error")">@error（@L["CurrentValue"]: @string.Join(", ", Values.Select(Show)) @Unit.Symbol）</div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public string? Title { get; set; }
+    [Parameter, EditorRequired] public UnitData Unit { get; set; } = null!;
+    [Parameter] public double Real { get; set; }
+    [Parameter] public Vec3? Vector { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public Func<double, Action, Task<Result?>>? OnReal { get; set; }
+    [Parameter] public Func<Vec3, Action, Task<Result?>>? OnVector { get; set; }
+
+    /// <summary>不合格になった入力。直せるように残す。</summary>
+    private readonly string?[] drafts = new string?[3];
+    private string? error;
+    private int version;
+
+    private double[] Values => Vector is { } v ? [v.X, v.Y, v.Z] : [Real];
+
+    /// <summary>単位換算の丸めが見えない桁数で示す。</summary>
+    private string Show(double si)
+    {
+        var value = si / Unit.SiPerUnit;
+        return (Math.Abs(value) < 1e-12 ? 0 : value).ToString("G10", CultureInfo.InvariantCulture);
+    }
+
+    private async Task Commit(int index, string text)
+    {
+        if (text == Show(Values[index]))
+        {
+            Restore();
+            return;
+        }
+        if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
+        {
+            (drafts[index], error) = (text, L["EnterNumber"]);
+            return;
+        }
+        var values = Values;
+        values[index] = number * Unit.SiPerUnit;
+        var result = Vector is null
+            ? await OnReal!(values[0], Cancel)
+            : await OnVector!(new() { X = values[0], Y = values[1], Z = values[2] }, Cancel);
+        if (result is null)
+            Restore();
+        else
+            (drafts[index], error) = (text, L[result.Message]);
+    }
+
+    private void Cancel() => _ = InvokeAsync(() => { Restore(); StateHasChanged(); });
+
+    private void Restore()
+    {
+        Array.Clear(drafts);
+        error = null;
+        version++;
+    }
+}

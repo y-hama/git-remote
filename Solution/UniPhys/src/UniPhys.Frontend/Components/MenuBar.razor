@@ -1,0 +1,116 @@
+@inherits AppComponent
+@using Action = UniPhys.Contracts.ControlRequest.Types.Action
+
+@{
+    var s = App.Status;
+    var running = s?.State == RunStateData.RunRunning;
+}
+<nav class="menubar" data-testid="menubar">
+    @Menu("File", @<text>
+        <div class="caption">@L["New"]</div>
+        @Item("new-micro", "ScaleMicro", () => App.New(Scale.Micro))
+        @Item("new-normal", "ScaleNormal", () => App.New(Scale.Normal))
+        @Item("new-macro", "ScaleMacro", () => App.New(Scale.Macro))
+        <hr />
+        @Item("open", "Open", App.Open)
+        @Item("save", "Save", App.Save)
+        @Item("save-as", "SaveAs", App.SaveAs)
+        <hr />
+        @Item("import-mesh", "ImportMesh", () => ObjectTree.AddMesh(App), !running)
+        @Later("ExportCsv", "M2")
+        @Later("SaveStill", "M2")
+        <hr />
+        @Item("exit", "Exit", App.Exit)
+    </text>)
+    @Menu("Simulation", @<text>
+        @Item("play", "Play", () => App.Control(Action.Play), !running)
+        @Item("pause", "Pause", () => App.Control(Action.Pause), running)
+        @Item("step", "Step", () => App.Control(Action.Step), !running)
+        @Item("reset", "Reset", () => App.Control(Action.Reset), s?.State != RunStateData.RunStopped)
+        <hr />
+        <div class="caption">@L["TimeScale"]</div>
+        @foreach (var scale in new[] { 0.1, 0.25, 0.5, 1, 2, 5, 10 })
+        {
+            @Choice($"×{scale}", s?.TimeScale == scale, () => App.Control(Action.TimeScale, scale))
+        }
+        <hr />
+        <div class="caption">@L["Mode"]</div>
+        @Choice(L["ModeRealtime"], true, () => Task.CompletedTask)
+        @Later("ModeRecord", "M2")
+    </text>)
+    @Menu("Recording", @<text>
+        @Later("RecordSettings", "M2")
+        @Later("RecordStart", "M2")
+    </text>)
+    @Menu("View", @<text>
+        <div class="caption">@L["FrameRate"]</div>
+        @foreach (var fps in new[] { 5, 15, 30, 60 })
+        {
+            @Choice($"{fps} fps", s?.SelectedFps == fps, () => App.SetView(new() { Fps = fps }))
+        }
+        <div class="caption">@L["OccupancyLimit"]</div>
+        @foreach (var limit in new[] { 0.2, 0.4, 0.6, 0.8 })
+        {
+            @Choice($"{limit * 100:0}%", Math.Abs((s?.OccupancyLimit ?? 0) - limit) < 1e-9, () => App.SetView(new() { OccupancyLimit = limit }))
+        }
+        <hr />
+        @Choice(L["ShowGrid"], App.Scene?.ShowGrid == true, () => App.SetView(new() { ShowGrid = App.Scene?.ShowGrid != true }))
+        @Choice(L["ShowAxes"], App.Scene?.ShowAxes == true, () => App.SetView(new() { ShowAxes = App.Scene?.ShowAxes != true }))
+        @Later("Quality", "M2")
+        @Later("FieldLayers", "M4")
+        <hr />
+        <div class="caption">@L["Language"]</div>
+        @Choice("日本語", !L.English, () => SetEnglish(false), "language-ja")
+        @Choice("English", L.English, () => SetEnglish(true), "language-en")
+    </text>)
+    @Menu("Tools", @<text>
+        @Item("devices", "Devices", App.ShowDevices)
+        @Later("Tier", "M2")
+        @Later("Log", "M2")
+    </text>)
+    <span class="run-state @(running ? "on" : "")" data-testid="run-state">
+        @L[running ? "Running" : s?.State == RunStateData.RunPaused ? "Paused" : "Stopped"]
+        <span class="number">t = @(s is null ? "0" : s.Time.ToString("0.000")) s</span>
+    </span>
+</nav>
+@if (open is not null)
+{
+    <div class="backdrop" @onclick="() => open = null" @oncontextmenu:preventDefault></div>
+}
+
+@code {
+    private string? open;
+
+    private RenderFragment Menu(string key, RenderFragment items) => @<div class="menu">
+        <button class="@(open == key ? "open" : "")" data-testid="@($"menu-{key}")" aria-haspopup="menu" aria-expanded="@(open == key ? "true" : "false")"
+                @onclick="() => open = open == key ? null : key" @onmouseenter="() => { if (open is not null) open = key; }">@L[key]</button>
+        @if (open == key)
+        {
+            <div class="popup" role="menu">@items</div>
+        }
+    </div>;
+
+    private RenderFragment Item(string id, string key, Func<Task> action, bool enabled = true) =>
+        @<button role="menuitem" data-testid="@id" disabled="@(!enabled)" @onclick="() => Run(action)">@L[key]</button>;
+
+    private RenderFragment Item(string id, string key, System.Action action, bool enabled = true) =>
+        Item(id, key, () => { action(); return Task.CompletedTask; }, enabled);
+
+    private RenderFragment Later(string key, string milestone) =>
+        @<button role="menuitem" disabled>@L[key]<span class="note">@string.Format(L["From"], milestone)</span></button>;
+
+    private RenderFragment Choice(string text, bool selected, Func<Task> action, string? id = null) =>
+        @<button role="menuitemcheckbox" aria-checked="@(selected ? "true" : "false")" data-testid="@id" class="choice" @onclick="() => Run(action)"><span class="mark">@(selected ? "✓" : "")</span>@text</button>;
+
+    private Task Run(Func<Task> action)
+    {
+        open = null;
+        return action();
+    }
+
+    private Task SetEnglish(bool value)
+    {
+        App.SetEnglish(value);
+        return Task.CompletedTask;
+    }
+}

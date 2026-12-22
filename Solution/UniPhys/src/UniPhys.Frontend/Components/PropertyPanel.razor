@@ -1,0 +1,82 @@
+@inherits AppComponent
+
+<section class="panel property-panel" data-testid="properties">
+    <h2>@L["Properties"]</h2>
+    @if (App.PrimaryNode is not { } node || App.Schema is not { } schema)
+    {
+        <p class="hint">@L["NothingSelected"]</p>
+    }
+    else
+    {
+        <div class="object-name" data-testid="object-name">@node.Name</div>
+        @if (!App.CanEdit)
+        {
+            <p class="hint" data-testid="read-only">@L["RunningReadOnly"]</p>
+        }
+        @if (!node.IsGroup)
+        {
+            var available = schema.Traits.Where(t => node.Traits.All(n => n.Key != t.Key)).ToList();
+            <div class="tools">
+                <select data-testid="trait-choice" disabled="@(!App.CanEdit || available.Count == 0)" @bind="choice" aria-label="@L["ChooseTrait"]">
+                    <option value="">@L["ChooseTrait"]</option>
+                    @foreach (var trait in available)
+                    {
+                        <option value="@trait.Key">@L[trait.Name]</option>
+                    }
+                </select>
+                <button data-testid="trait-add" disabled="@(!App.CanEdit || available.All(t => t.Key != choice))" @onclick="() => AddTrait(node.Id)">@L["Add"]</button>
+            </div>
+        }
+        <div class="tabs" role="tablist">
+            <button role="tab" aria-selected="@(Current(node) is null ? "true" : "false")" @onclick="@(() => tab = "")">@L["Transform"]</button>
+            @foreach (var trait in node.Traits)
+            {
+                <button role="tab" data-testid="@($"tab-{trait.Key}")" aria-selected="@(Current(node)?.Key == trait.Key ? "true" : "false")" @onclick="() => tab = trait.Key">@L[Find(schema, trait.Key).Name]</button>
+            }
+        </div>
+        <div class="scroll form">
+            @if (Current(node) is not { } current)
+            {
+                @if (node.IsGroup)
+                {
+                    <label class="check"><input type="checkbox" disabled="@(!App.CanEdit)" checked="@node.Unified" data-testid="unified"
+                        @onchange="e => App.Edit(new EditItem { SetUnified = new() { Id = node.Id, Value = (bool)e.Value! } })" />@L["Unified"]</label>
+                }
+                <ValueEditor Id="position" Label="@L["Position"]" Unit="schema.Length" Vector="node.Position" Disabled="!App.CanEdit" OnVector="(v, c) => Transform(new() { Id = node.Id, Position = v }, c)" />
+                <ValueEditor Id="rotation" Label="@L["Rotation"]" Unit="schema.Angle" Vector="node.Euler" Disabled="!App.CanEdit" OnVector="(v, c) => Transform(new() { Id = node.Id, Euler = v }, c)" />
+                @if (node.Scale is not null)
+                {
+                    <ValueEditor Id="scale" Label="@L["ScaleFactor"]" Unit="One" Vector="node.Scale" Disabled="!App.CanEdit" OnVector="(v, c) => Transform(new() { Id = node.Id, Scale = v }, c)" />
+                }
+            }
+            else
+            {
+                var definition = Find(schema, current.Key);
+                @foreach (var property in definition.Properties.Where(p => IsVisible(p, current)))
+                {
+                    <PropertyField @key="@($"{node.Id}/{current.Key}/{property.Key}")" Node="@node.Id" Trait="current" Property="property" />
+                }
+                <button class="danger" data-testid="trait-remove" disabled="@(!App.CanEdit)" @onclick="() => App.Edit(new EditItem { RemoveTrait = new() { Id = node.Id, Trait = current.Key } })">@L["RemoveTrait"]</button>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    private static readonly UnitData One = new() { SiPerUnit = 1 };
+    private string tab = "", choice = "";
+
+    private TraitData? Current(NodeData node) => node.Traits.FirstOrDefault(t => t.Key == tab);
+    private static TraitSchema Find(Schema schema, string key) => schema.Traits.First(t => t.Key == key);
+
+    private static bool IsVisible(PropertySchema p, TraitData trait) =>
+        p.VisibleWhenKey.Length == 0 || p.VisibleWhenValues.Contains(trait.Values[p.VisibleWhenKey].Text);
+
+    private Task<Result?> Transform(TransformEdit edit, Action cancel) => App.Edit([new EditItem { SetTransform = edit }], cancel);
+
+    private async Task AddTrait(string id)
+    {
+        await App.Edit(new EditItem { AddTrait = new() { Id = id, Trait = choice } });
+        (tab, choice) = (choice, "");
+    }
+}
