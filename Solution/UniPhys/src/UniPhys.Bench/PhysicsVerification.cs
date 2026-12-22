@@ -106,29 +106,64 @@ internal static class PhysicsVerification
         foreach (var reynolds in new[] { 10, 100 })
             Row($"G-10 Taylor–Green 渦の減衰率 ÷ 理論（レイノルズ数 {reynolds}）", () => $"{FluidScenarios.TaylorGreen(Gpr, cells, reynolds):F4}");
 
-        // 音速→∞の極限（縮まない流体）。
+        static string Still((double Pressure, double Speed) r) => $"{r.Pressure:P4}、{r.Speed:E1}";
+    }
+
+    /// <summary>音速→∞の極限で解く水と、水と剛体（docs/plan/M2.md の G-10、G-12）を測る。</summary>
+    /// <param name="cells">代表長さの半分あたりの格子の数。</param>
+    public static void RunWater(int cells)
+    {
+        using var devices = new ComputeDevices();
+        var accelerator = devices.AcceleratorFor(DeviceRole.Physics);
+        Console.WriteLine($"デバイス: {devices.DeviceFor(DeviceRole.Physics).Name}、代表長さの半分あたり {cells} 格子、FP32\n");
+        Console.WriteLine("| 基準 | 値 | 所要時間 s |");
+        Console.WriteLine("| --- | --- | --- |");
         IFluidSolver Limit(FluidGrid grid, FluidMaterial material, Func<Vector3D, double> fill, Func<Vector3D, Vector3D> velocity, Vector3D acceleration) =>
             new WaterSolver<float, Fp32>(accelerator, grid, material, fill, velocity, acceleration);
         var filled = WaterScenarios.Filled(Limit);
-        Row("極限 G-10 静水圧の誤差、生じた速さ ÷ √(gh)", () => Still(FluidScenarios.StillWater(filled, cells)));
-        Row("極限 G-10 ポアズイユ流の誤差（流れ始め）", () => $"{FluidScenarios.Poiseuille(filled, cells, 0.3):P2}");
-        Row("極限 G-10 ポアズイユ流の誤差（落ち着いた後）", () => $"{FluidScenarios.Poiseuille(filled, cells, 2.5):P2}");
+        Row("G-10 静水圧の誤差、生じた速さ ÷ √(gh)", () => Still(FluidScenarios.StillWater(filled, cells)));
+        Row("G-10 ポアズイユ流の誤差（流れ始め）", () => $"{FluidScenarios.Poiseuille(filled, cells, 0.3):P2}");
+        Row("G-10 ポアズイユ流の誤差（落ち着いた後）", () => $"{FluidScenarios.Poiseuille(filled, cells, 2.5):P2}");
         foreach (var reynolds in new[] { 100, 1000 })
-            Row($"極限 G-10 Taylor–Green 渦の減衰率 ÷ 理論（レイノルズ数 {reynolds}）", () => $"{FluidScenarios.TaylorGreen(filled, cells, reynolds):F4}");
-        Row("極限 水面のある水の底の水圧 ÷ ρgh、生じた速さ m/s", () =>
+            Row($"G-10 Taylor–Green 渦の減衰率 ÷ 理論（レイノルズ数 {reynolds}）", () => $"{FluidScenarios.TaylorGreen(filled, cells, reynolds):F4}");
+        Row("水面のある水の底の水圧 ÷ ρgh、生じた速さ m/s", () =>
         {
             var (pressure, speed) = WaterScenarios.StillPool(Limit, cells);
             return $"{pressure:F5}、{speed:E1}";
         });
-        Row("極限 揺れる水の周期 ÷ 理論、3周期後の揺れの大きさ ÷ 初め", () =>
+        Row("揺れる水の周期 ÷ 理論、3周期後の揺れの大きさ ÷ 初め", () =>
         {
             var (period, amplitude) = WaterScenarios.Sloshing(Limit, cells);
             return $"{period:F4}、{amplitude:F3}";
         });
-        Row("極限 水柱の崩壊: 質量の変化、エネルギーの増え過ぎ、最も詰まった格子、1秒後のエネルギー", () =>
+        Row("水柱の崩壊: 質量の変化、エネルギーの増え過ぎ、最も詰まった格子、1秒後のエネルギー", () =>
         {
             var (mass, gain, fill, left) = WaterScenarios.DamBreak(Limit, cells);
             return $"{mass:E1}、{gain:P2}、{fill:F4}、{left:P0}";
+        });
+
+        // 水と剛体。cells は、球の場面では箱の1辺あたりの格子の数とする。
+        IFluidSolver Together(FluidGrid grid, FluidMaterial material, Func<Vector3D, double> fill, Func<Vector3D, Vector3D> velocity, Vector3D acceleration, IWaterBodies bodies) =>
+            new WaterSolver<float, Fp32>(accelerator, grid, material, fill, velocity, acceleration, bodies);
+        foreach (var n in new[] { cells / 2, cells * 3 / 4, cells })
+            Row($"G-12 粘い流体の中を落ちる球の終端速度 ÷ 理論（球の半径 {0.3102 * n:F1} 格子）", () => $"{WaterScenarios.SettlingSphere(Together, n):F4}");
+        foreach (var density in new[] { 500, 2000, 7800 })
+            Row($"水中で放した球の加速度 ÷ 理論（密度 {density}）", () => $"{WaterScenarios.Release(Together, cells, density):F4}");
+        Row("浮く箱の高さのずれ ÷ 箱の高さ、残る速さ m/s、水の質量の変化", () =>
+        {
+            var (height, speed, mass) = WaterScenarios.Floating(Together, cells);
+            return $"{height:P2}、{speed:E1}、{mass:E1}";
+        });
+        foreach (var (density, time) in new[] { (300, 1.0), (3000, 0.25) })
+            Row($"水に落とした箱（密度 {density}、{time} 秒）: 水の質量の変化、エネルギーの増え方、最も低い高さ、終わりの高さ m", () =>
+            {
+                var (mass, energy, lowest, last) = WaterScenarios.Splash(Together, cells, density, time);
+                return $"{mass:E1}、{energy:P1}、{lowest:F3}、{last:F3}";
+            });
+        Row("流れに運ばれる箱: 運動量の変化、流れとの速さの差", () =>
+        {
+            var (momentum, slip) = WaterScenarios.Carried(Together, cells);
+            return $"{momentum:P2}、{slip:P2}";
         });
 
         static string Still((double Pressure, double Speed) r) => $"{r.Pressure:P4}、{r.Speed:E1}";

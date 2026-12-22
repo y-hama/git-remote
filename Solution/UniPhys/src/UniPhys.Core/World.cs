@@ -54,6 +54,9 @@ public sealed record WorldView(ImmutableDictionary<Guid, Pose> Poses, ImmutableD
         // 片方にしか表面が無いのは変形が始まる前なので、元の形で描けばよい。
         var surfaces = a.Surfaces.Where(s => b.Surfaces.ContainsKey(s.Key)).ToImmutableDictionary(s => s.Key, s =>
         {
+            // 水面は、形が変わるたびに点の並びも変わる。間を補えないので、近い方の時刻の形を使う。
+            if (!ReferenceEquals(s.Value.Layout, b.Surfaces[s.Key].Layout))
+                return fraction < 0.5 ? s.Value : b.Surfaces[s.Key];
             var to = b.Surfaces[s.Key].Vertices;
             return s.Value with { Vertices = [.. s.Value.Vertices.Select((v, i) => v + (to[i] - v) * fraction)] };
         });

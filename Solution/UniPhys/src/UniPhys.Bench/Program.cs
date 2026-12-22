@@ -14,6 +14,11 @@ if (args is ["fluid", ..])
     PhysicsVerification.RunFluid(args.Length > 1 ? int.Parse(args[1]) : 16);
     return;
 }
+if (args is ["water", ..])
+{
+    PhysicsVerification.RunWater(args.Length > 1 ? int.Parse(args[1]) : 16);
+    return;
+}
 if (args is ["micro", ..])
 {
     MicroVerification.Run(args.Length > 1 ? int.Parse(args[1]) : 48_000);

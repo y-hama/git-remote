@@ -62,6 +62,15 @@ public static class Theory
     /// <summary>ヘルツの理論で、運動量の受け渡しが 10% から 90% まで進む時間の、触れている時間に対する割合。</summary>
     public const double HertzMiddleShare = 0.5205;
 
+    /// <summary>立方体の格子の点に並ぶ球が、ゆっくりした流れから受ける抵抗 ÷ ストークスの式 6πμRU（U は球の中も含めた平均の流れの速さ）。</summary>
+    /// <remarks>Hasimoto (1959) の級数を、Sangani と Acrivos (1982) が続けたもの。share が 0.2 まで 1% 以内で正しい。</remarks>
+    /// <param name="share">球が占める体積の割合。</param>
+    public static double SphereArrayDrag(double share)
+    {
+        var c = Math.Cbrt(share);
+        return 1 / (1 - 1.7601 * c + share - 1.5593 * share * share + 3.9799 * Math.Pow(c, 8) - 3.0734 * Math.Pow(c, 10));
+    }
+
     /// <summary>
     /// 静止した流体が一様な力で動き出す、2枚の壁の間の流れの速さ。落ち着いた後の中央の速さを1とする。
     /// </summary>

@@ -7,9 +7,10 @@ namespace UniPhys.Physics.Continuum;
 /// <summary>格子の細かさ。</summary>
 /// <param name="CellsAcross">最も薄い弾性体の、厚さの半分あたりの格子の数。</param>
 /// <param name="MaxCells">弾性体を囲む格子の数の上限。超える時は格子を粗くする。</param>
-public sealed record WorldDetail(int CellsAcross, long MaxCells)
+/// <param name="WaterCells">水を解く格子の数。</param>
+public sealed record WorldDetail(int CellsAcross, long MaxCells, long WaterCells = 20_000)
 {
-    public static WorldDetail For(Accelerator accelerator) => accelerator.AcceleratorType == AcceleratorType.CPU ? new(6, 60_000) : new(16, 2_000_000);
+    public static WorldDetail For(Accelerator accelerator) => accelerator.AcceleratorType == AcceleratorType.CPU ? new(6, 60_000) : new(16, 2_000_000, 1_000_000);
 }
 
 /// <summary>
@@ -35,6 +36,10 @@ public sealed class SceneWorld : IWorld
 
 
     private readonly Item[] elastic, rigid;
+    private readonly Item? fluid;
+    private readonly WaterField? water;
+    /// <summary>水が砕けたり混ざったりして失い、熱になったとみなすエネルギー。</summary>
+    private double churned;
     private readonly IElasticField? field;
     private readonly RigidSolver? solids;
     private readonly Vector3D gravity;
@@ -54,6 +59,11 @@ public sealed class SceneWorld : IWorld
     {
         detail ??= WorldDetail.For(accelerator);
         var items = scene.InTreeOrder().OfType<SceneObject>().Select(n => Read(scene, n, meshes)).OfType<Item>().ToArray();
+        var liquids = items.Where(i => i.Model == "fluid").ToArray();
+        if (liquids.Length > 1)
+            throw Fail(liquids[1], "を計算できません。流体は、1つのシーンに1つだけ置けます", "cannot be computed; a scene can contain only one fluid");
+        fluid = liquids.FirstOrDefault();
+        items = [.. items.Except(liquids)];
         CheckOverlap(items);
         gravity = scene.Gravity;
         var all = items.Select(i => (i.Body, i.Shape)).ToArray();
@@ -61,7 +71,9 @@ public sealed class SceneWorld : IWorld
         {
             Deformation = Math.Max(RigidLimit.OfWeight(i.Body, i.Shape, gravity.Length), i.Model == "auto" ? RigidLimit.OfImpact(i.Body, RigidLimit.FastestImpact(all, k, gravity)) : 0),
         })];
-        elastic = [.. items.Where(i => i.Group is null && (i.Model == "elastic" || i.Model == "auto" && i.Body.Pivot is null && i.Deformation >= RigidLimit.Bound))];
+        elastic = [.. items.Where(i => i.Group is null && (i.Model == "elastic" || fluid is null && i.Model == "auto" && i.Body.Pivot is null && i.Deformation >= RigidLimit.Bound))];
+        if (fluid is not null && elastic.Length > 0)
+            throw Fail(elastic[0], "を計算できません。流体のあるシーンでは、弾性体はまだ動かせません。「変形」を「剛体」か「自動」にしてください", "cannot be computed; elastic bodies cannot be combined with a fluid yet. Set its deformation to Rigid or Automatic");
         rigid = [.. items.Except(elastic)];
 
         if (rigid.Length > 0)
@@ -98,12 +110,27 @@ public sealed class SceneWorld : IWorld
             Surface[] outlines = [.. elastic.Select(i => BodySurface.Of(i.Node, scene.WorldPose(i.Node.Id), meshes, size))];
             field = (createField ?? ((a, bodies, spins, h, surfaces, g, solid) => new ElasticField(a, bodies, spins, h, surfaces, g, solid)))(accelerator, [.. elastic.Select(i => i.Body)], [.. elastic.Select(i => i.Spins)], size, outlines, gravity, solids is null ? null : new RigidObstacles(solids, [.. rigid.Select(i => i.Body)], size));
         }
+        var idle = solids is { NaturalTime: < double.PositiveInfinity and var natural } ? Math.Max(SimulationSession.IdleTimeStep, 0.01 * natural) : SimulationSession.IdleTimeStep;
+        if (fluid is not null)
+        {
+            var trait = fluid.Node.Trait(TraitKeys.Dynamics)!;
+            var material = FluidMaterial.Water with { Density = trait.Real("density"), Viscosity = trait.Real("viscosity") };
+            water = new(accelerator, material, fluid.Shape, trait.Vector("velocity"), gravity, solids, [.. rigid.Select(i => (i.Shape.Min, i.Shape.Max, i.Body.Fixed))], [.. movers.Select(m => m.Members)], detail.WaterCells, idle);
+            foreach (var i in rigid)
+                if (i.Shape.HalfThickness < water.CellSize * (i.Body.Fixed ? 0.75 : 1.5))
+                {
+                    var thin = new LocalizedText($"{2 * i.Shape.HalfThickness:G2}", $"{2 * i.Shape.HalfThickness:G2}");
+                    var least = $"{water.CellSize * (i.Body.Fixed ? 1.5 : 3):G2}";
+                    water.Dispose();
+                    throw Fail(i, $"（厚さ {thin.Ja} m）は、流体の格子に比べて薄すぎるため計算できません。厚さを {least} m より大きくするか、容器を小さくしてください", $"(thickness {thin.En} m) is too thin for the grid of the fluid. Make it thicker than {least} m or use a smaller container");
+                }
+        }
         elasticPoses = [.. elastic.Select(i => scene.WorldPose(i.Node.Id))];
         // 太陽系のように遅い動きだけのシーンでは、長い刻みで進める。
-        TimeStep = field?.TimeStep ?? (solids is { NaturalTime: < double.PositiveInfinity and var natural } ? Math.Max(SimulationSession.IdleTimeStep, 0.01 * natural) : SimulationSession.IdleTimeStep);
+        TimeStep = field?.TimeStep ?? idle;
         var states = field?.Look() ?? [];
         centers = [.. states.Select(s => s.Center)];
-        first = [.. states.Select(s => s.Totals), .. solids?.Totals() ?? []];
+        first = [.. states.Select(s => s.Totals), .. solids?.Totals() ?? [], .. water is null ? Array.Empty<ConservedTotals>() : new[] { water.Totals() }];
         firstPotential = first.Sum(t => t.Potential) + (solids?.Attraction ?? 0);
     }
 
@@ -113,6 +140,7 @@ public sealed class SceneWorld : IWorld
     public void Dispose()
     {
         field?.Dispose();
+        water?.Dispose();
         solids?.Dispose();
     }
 
@@ -123,10 +151,12 @@ public sealed class SceneWorld : IWorld
         // 弾性体があれば、剛体も一緒に進む。
         if (field is not null)
             field.Step();
+        else if (water is not null)
+            water.Run(TimeStep);
         else
             solids?.Run(TimeStep);
         steps++;
-        if (field?.Failed == true)
+        if (field?.Failed == true || water?.Failed == true)
             Halt = new("計算が不安定になり、続けられません。速さや硬さの違いが大きすぎる可能性があります", "The computation became unstable and cannot continue; speeds or stiffnesses may differ too much");
     }
 
@@ -145,7 +175,14 @@ public sealed class SceneWorld : IWorld
             poses[elastic[i].Node.Id] = new(state.Center + state.Turn.Rotate(from.Position - centers[i]), (state.Turn * from.Rotation).Normalized());
             bodies[elastic[i].Node.Id] = new(t.Momentum * (1 / t.Mass), state.AngularVelocity, t.Mass, t.KineticEnergy, t.ElasticEnergy);
         }
+        var liquid = water?.Totals() ?? default;
         var surfaces = Enumerable.Range(0, elastic.Length).Where(i => states[i].Surface is not null).ToImmutableDictionary(i => elastic[i].Node.Id, i => states[i].Surface!);
+        if (fluid is not null)
+        {
+            if (water!.Surface() is { } top)
+                surfaces = surfaces.Add(fluid.Node.Id, top);
+            bodies[fluid.Node.Id] = new(liquid.Momentum * (1 / liquid.Mass), Vector3D.Zero, liquid.Mass, liquid.KineticEnergy, 0);
+        }
         var parts = solids?.Totals() ?? [];
         for (var i = 0; i < rigid.Length; i++)
         {
@@ -160,7 +197,7 @@ public sealed class SceneWorld : IWorld
             var sum = members.Select(m => parts[m]).Aggregate((a, b) => a + b);
             bodies[id] = new(sum.Momentum * (1 / sum.Mass), solids.Speed(members[0]).Angular, sum.Mass, sum.KineticEnergy, 0);
         }
-        var view = new WorldView(poses.ToImmutable(), bodies.ToImmutable(), Report([.. states.Select(x => x.Totals), .. parts]))
+        var view = new WorldView(poses.ToImmutable(), bodies.ToImmutable(), Report([.. states.Select(x => x.Totals), .. parts, .. water is null ? Array.Empty<ConservedTotals>() : new[] { liquid }]))
         {
             Surfaces = surfaces,
             Approximations = [.. Approximations(bodies.Values.Select(b => b.Velocity.Length).DefaultIfEmpty(0).Max())],
@@ -195,6 +232,14 @@ public sealed class SceneWorld : IWorld
             yield return new(new($"変形を「自動」とした物体（{chosen.Length}個）", $"Bodies with automatic deformation ({chosen.Length})"), new($"弾性体 {soft}個、剛体 {chosen.Length - soft}個", $"{soft} elastic, {chosen.Length - soft} rigid"),
                 new($"見込まれる変形 ÷ 大きさ が {RigidLimit.Bound} 以上なら弾性体。「一体」グループの中と、支点で留めた物体は剛体", $"Elastic if the expected deformation ÷ size is {RigidLimit.Bound} or more; rigid inside unified groups and on pivots"));
         }
+        if (water is not null)
+        {
+            const double sound = 1482;
+            yield return new(new("流体", "Fluid"), new("縮まない極限（音速 → ∞）。表面張力と熱は扱わない", "Incompressible limit (speed of sound → ∞); no surface tension or heat"),
+                new("最も速い物体の速さ ÷ 水の音速", "Fastest body ÷ speed of sound in water"), fastest / sound, 0.1);
+            yield return new(new("流体を計算する領域", "Region of the fluid"), new($"{water.Size.X:G3} × {water.Size.Y:G3} × {water.Size.Z:G3} m。端は動かない壁とみなす", $"{water.Size.X:G3} × {water.Size.Y:G3} × {water.Size.Z:G3} m; its boundary acts as a fixed wall"),
+                new($"格子の幅は {water.CellSize:G2} m。これより細かい渦が失うエネルギーは、熱とみなす", $"Cell size {water.CellSize:G2} m; energy lost to smaller eddies counts as heat"));
+        }
         if (gravity != Vector3D.Zero)
             yield return new(new("一様な重力", "Uniform gravity"), new("遠くの大きな天体の引力を一様とみなす", "Pull of a large distant body taken as uniform"), new("シーンの設定", "Scene setting"));
         if (solids is { DeepestPotential: > 0 and var depth })
@@ -209,7 +254,7 @@ public sealed class SceneWorld : IWorld
     /// <summary>保存則の破れ。運動量などは合計が 0 になることもあるので、時刻0の物体ごとの大きさの和を基準にする。</summary>
     private WorldReport Report(ConservedTotals[] now)
     {
-        var cells = field?.Cells ?? 0;
+        var cells = field?.Cells ?? water?.Cells ?? 0;
         if (first.Length == 0)
             return new(0, 0, 0, 0, 0, 0, cells);
         ConservedTotals a = first.Aggregate((x, y) => x + y), b = now.Aggregate((x, y) => x + y);
@@ -217,9 +262,15 @@ public sealed class SceneWorld : IWorld
         // 時刻0で止まっていた物体は、動き出した後の大きさを基準にする。
         double Size(Func<ConservedTotals, double> of) => Math.Max(first.Sum(of), now.Sum(of));
         var (pushed, turned) = solids?.Outside ?? default;
-        var (fallen, swept) = field?.Outside ?? default;
+        var (fallen, swept) = field?.Outside ?? water?.Outside ?? default;
         var (outMomentum, outAngular) = (pushed + fallen, turned + swept);
         var (heat, potential) = ((solids?.Heat ?? 0) + (field?.Heat ?? 0), b.Potential + (solids?.Attraction ?? 0));
+        if (water is not null)
+        {
+            // 失われたエネルギーは戻らない。増えた分は、誤差として残る。
+            churned = Math.Max(churned, a.KineticEnergy + firstPotential - b.KineticEnergy - potential - heat);
+            heat += churned;
+        }
         var exchanged = Math.Max(Math.Max(a.KineticEnergy + a.ElasticEnergy, b.KineticEnergy + b.ElasticEnergy), Math.Max(heat, Math.Abs(potential - firstPotential)));
         var change = b.KineticEnergy + b.ElasticEnergy + potential + heat - a.KineticEnergy - a.ElasticEnergy - firstPotential;
         return new(b.KineticEnergy, b.ElasticEnergy, b.Mass / a.Mass - 1, Ratio((b.Momentum - a.Momentum - outMomentum).Length, Size(t => t.Momentum.Length)),
