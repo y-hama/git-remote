@@ -19,6 +19,7 @@ public sealed class Backend : IDisposable
         View = new(channel);
         Stream = new(channel);
         Devices = new(channel);
+        Output = new(channel);
     }
 
     public SceneService.SceneServiceClient Scene { get; }
@@ -26,6 +27,7 @@ public sealed class Backend : IDisposable
     public ViewService.ViewServiceClient View { get; }
     public StreamService.StreamServiceClient Stream { get; }
     public DeviceService.DeviceServiceClient Devices { get; }
+    public OutputService.OutputServiceClient Output { get; }
 
     public async Task<Result> Edit(bool allowReset, params EditItem[] edits)
     {

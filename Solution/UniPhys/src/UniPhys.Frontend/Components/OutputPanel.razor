@@ -1,0 +1,88 @@
+@inherits AppComponent
+@using System.Globalization
+
+@* 静止画と録画の設定。見えている範囲を確かめながら決めるので、画面を覆わない。 *@
+@if (App.OutputDialog is { } kind && App.FileDialog is null)
+{
+    var form = App.OutputForm;
+    var video = kind == OutputKindData.OutputRecording;
+    <div class="dialog output" role="dialog" data-testid="output-dialog">
+        <h2>@L[video ? "RecordTitle" : "StillTitle"]</h2>
+        @if (video)
+        {
+            @Number("duration", "RecordDuration", form.Duration, v => form.Duration = v)
+            @Number("speed", "RecordSpeed", form.Speed, v => form.Speed = v)
+        }
+        @Choose("resolution", "Resolution", form.LongSide, (video ? OutputForm.VideoSides : OutputForm.StillSides).Select(s => (s.Side, s.Name)), v => form.LongSide = v)
+        @Choose("aspect", "Aspect", form.Aspect, OutputForm.Aspects.Select(a => (a, a == OutputForm.Window ? L["AspectWindow"] : a == OutputForm.Custom ? L["AspectCustom"] : a)), v => { form.Aspect = v; return App.Preview(); })
+        @if (form.Aspect == OutputForm.Custom)
+        {
+            <div class="field"><label for="aspect-width">@L["AspectRatio"]</label><div class="inputs">
+                <input id="aspect-width" data-testid="aspect-width" value="@Show(form.CustomWidth)" @onchange="e => Set(e, v => form.CustomWidth = v, true)" />
+                <input data-testid="aspect-height" aria-label="@L["AspectRatio"]" value="@Show(form.CustomHeight)" @onchange="e => Set(e, v => form.CustomHeight = v, true)" /></div></div>
+        }
+        @Choose("samples", "Quality", form.Samples, [(1, L["QualityFast"]), (2, L["QualityHigh"]), (4, L["QualityBest"])], v => form.Samples = v)
+        @if (video)
+        {
+            @Choose("fps", "VideoFps", form.Fps, [(24, "24 fps"), (30, "30 fps"), (60, "60 fps")], v => form.Fps = v)
+            <label class="check"><input type="checkbox" data-testid="guides" @bind="form.Guides" />@L["RecordGuides"]</label>
+            <label class="check"><input type="checkbox" data-testid="csv" @bind="form.Csv" />@L["RecordCsv"]</label>
+            <div class="field"><label>@L["RecordCamera"]</label>
+                @if (form.Keys.Count == 0)
+                {
+                    <span class="note">@L["RecordCameraNow"]</span>
+                }
+                @foreach (var key in form.Keys)
+                {
+                    <div class="inputs" @key="key"><input data-testid="key-time" aria-label="@L["KeyTime"]" value="@Show(key.Time)" @onchange="e => Set(e, v => key.Time = v)" /><span>@L["KeyTime"]</span>
+                        <button @onclick="() => form.Keys.Remove(key)">@L["Delete"]</button></div>
+                }
+                <button data-testid="key-add" @onclick="App.AddCameraKey">@L["KeyAdd"]</button></div>
+        }
+        else
+        {
+            @Choose("format", "Format", form.Jpeg, [(false, "PNG"), (true, "JPEG")], v => form.Jpeg = v)
+        }
+        <p class="note" data-testid="output-size">@(video ? string.Format(L["VideoSummary"], Show(form.Duration / form.Speed), Math.Max(1, Math.Round(form.Duration / form.Speed * form.Fps))) + " / " : "")@form.Width × @form.Height</p>
+        @if (video && App.OutputOptions is { Encoder: "" })
+        {
+            <p class="error">@L["NoFfmpeg"]</p>
+        }
+        <div class="buttons">
+            <button @onclick="() => App.ShowOutput(null)">@L["Close"]</button>
+            <button class="primary" data-testid="output-start" disabled="@(!App.CanEdit || Working || video && App.OutputOptions?.Encoder is null or "")" @onclick="App.StartOutput">@L[video ? "RecordChoose" : "StillChoose"]</button>
+        </div>
+    </div>
+}
+@code {
+    private bool Working => App.Status?.Output is { Phase: OutputPhaseData.OutputWorking };
+
+    private static string Show(double value) => value.ToString("0.######", CultureInfo.InvariantCulture);
+
+    private async Task Set(ChangeEventArgs e, Action<double> set, bool preview = false)
+    {
+        // 正しくない値は受け付けず、元の値の表示に戻す。
+        if (double.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && double.IsFinite(value) && value >= 0)
+            set(value);
+        if (preview)
+            await App.Preview();
+    }
+
+    private RenderFragment Number(string id, string key, double value, Action<double> set) =>
+        @<div class="field"><label for="@id">@L[key]</label><input id="@id" data-testid="@id" value="@Show(value)" @onchange="e => Set(e, v => { if (v > 0) set(v); })" /></div>;
+
+    private RenderFragment Choose<T>(string id, string key, T value, IEnumerable<(T Value, string Name)> options, Action<T> set) where T : notnull =>
+        Choose(id, key, value, options, v => { set(v); return Task.CompletedTask; });
+
+    private RenderFragment Choose<T>(string id, string key, T value, IEnumerable<(T Value, string Name)> options, Func<T, Task> set) where T : notnull
+    {
+        var list = options.ToList();
+        return @<div class="field"><label for="@id">@L[key]</label>
+            <select id="@id" data-testid="@id" value="@list.FindIndex(o => o.Value.Equals(value))" @onchange="e => set(list[int.Parse(e.Value!.ToString()!)].Value)">
+                @for (var i = 0; i < list.Count; i++)
+                {
+                    <option value="@i">@list[i].Name</option>
+                }
+            </select></div>;
+    }
+}

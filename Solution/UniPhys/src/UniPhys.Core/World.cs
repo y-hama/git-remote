@@ -35,6 +35,27 @@ public sealed record WorldView(ImmutableDictionary<Guid, Pose> Poses, ImmutableD
     public ImmutableDictionary<Guid, Surface> Surfaces { get; init; } = ImmutableDictionary<Guid, Surface>.Empty;
     public ImmutableArray<Approximation> Approximations { get; init; } = [];
 
+    /// <summary>続く2つの状態 a と b の間を fraction（0〜1）で分けた時の、見た目。位置、向き、表面だけを補い、物理量は a のものとする。</summary>
+    public static WorldView Between(WorldView a, WorldView b, double fraction)
+    {
+        var poses = a.Poses.ToDictionary(p => p.Key, p =>
+        {
+            var (from, to) = (p.Value, b.Poses[p.Key]);
+            var (q, r) = (from.Rotation, to.Rotation);
+            // 同じ向きを表す2つの四元数のうち、近い方へ回す。
+            var s = q.X * r.X + q.Y * r.Y + q.Z * r.Z + q.W * r.W < 0 ? -fraction : fraction;
+            var t = 1 - fraction;
+            return new Pose(from.Position + (to.Position - from.Position) * fraction, new QuaternionD(q.X * t + r.X * s, q.Y * t + r.Y * s, q.Z * t + r.Z * s, q.W * t + r.W * s).Normalized());
+        });
+        // 片方にしか表面が無いのは変形が始まる前なので、元の形で描けばよい。
+        var surfaces = a.Surfaces.Where(s => b.Surfaces.ContainsKey(s.Key)).ToImmutableDictionary(s => s.Key, s =>
+        {
+            var to = b.Surfaces[s.Key].Vertices;
+            return s.Value with { Vertices = [.. s.Value.Vertices.Select((v, i) => v + (to[i] - v) * fraction)] };
+        });
+        return a with { Poses = poses.ToImmutableDictionary(), Surfaces = surfaces };
+    }
+
     /// <summary>時刻0のシーンの物体を、今の位置に置いたもの。</summary>
     public Scene Place(Scene scene)
     {

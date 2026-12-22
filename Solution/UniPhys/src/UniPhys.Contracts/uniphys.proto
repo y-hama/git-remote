@@ -35,6 +35,16 @@ service DeviceService {
   rpc AssignDevice(AssignRequest) returns (Result);
 }
 
+service OutputService {
+  rpc GetOptions(Empty) returns (OutputOptions);
+  rpc GetCamera(Empty) returns (CameraKey);   // 今の自由カメラ。time は 0
+  rpc SetPreview(PreviewRequest) returns (Result);
+  rpc SaveStill(StillRequest) returns (Result);
+  rpc StartRecording(RecordRequest) returns (Result);
+  rpc Cancel(Empty) returns (Result);
+  rpc ExportCsv(CsvRequest) returns (Result);
+}
+
 message Empty {}
 message Text { string ja = 1; string en = 2; }
 message Vec3 { double x = 1; double y = 2; double z = 3; }
@@ -225,6 +235,7 @@ message StatusData {
   double encode_time = 24;
   PhysicsData physics = 25;   // 一度も動かしていなければ無し
   Text halt = 26;             // 計算を続けられずに止まった理由
+  OutputData output = 60;     // 最後に始めた静止画の保存か録画
 }
 // 系全体のエネルギーと、保存則の破れ（時刻0の値に対する比）
 message PhysicsData {
@@ -244,6 +255,30 @@ message PhysicsData {
 }
 // 使っている近似。value が bound より小さければ、省いた効果は無視できる。値で判断しないものは無し
 message ApproximationData { Text target = 1; Text limit = 2; Text basis = 3; optional double value = 4; optional double bound = 5; }
+
+// ---- 出力 ----
+
+message OutputOptions { string encoder = 1; int32 window_width = 2; int32 window_height = 3; }   // encoder が空なら FFmpeg が無い
+message PreviewRequest { double aspect = 1; }   // 出力する範囲がすべて見えるように画面を描く。0 で元に戻す
+message StillRequest { string path = 1; int32 width = 2; int32 height = 3; int32 samples = 4; bool jpeg = 5; }   // samples は1画素の1辺を分ける数
+message RecordRequest {
+  string path = 1;
+  double duration = 2;   // シミュレーションの時間 [s]
+  double speed = 3;      // 動画の1秒の間に進む、シミュレーションの時間 [s]
+  int32 width = 4;
+  int32 height = 5;
+  int32 fps = 6;
+  int32 samples = 7;
+  bool guides = 8;
+  bool csv = 9;
+  bool english = 10;          // CSV の見出し
+  repeated CameraKey keys = 11;   // 空なら今のカメラ
+}
+message CameraKey { double time = 1; Vec3 target = 2; double distance = 3; double azimuth = 4; double elevation = 5; double fov = 6; }   // time は動画の時刻 [s]
+message CsvRequest { string path = 1; bool english = 2; }
+enum OutputKindData { OUTPUT_STILL = 0; OUTPUT_RECORDING = 1; }
+enum OutputPhaseData { OUTPUT_WORKING = 0; OUTPUT_DONE = 1; OUTPUT_FAILED = 2; }
+message OutputData { int64 id = 1; OutputKindData kind = 2; OutputPhaseData phase = 3; double progress = 4; string path = 5; Text message = 6; }
 
 message DeviceList { repeated DeviceData devices = 1; repeated string roles = 2; }  // roles は物理・描画・解析の順のデバイス ID
 message DeviceData { string id = 1; string name = 2; string kind = 3; int64 memory_bytes = 4; string failure = 5; }

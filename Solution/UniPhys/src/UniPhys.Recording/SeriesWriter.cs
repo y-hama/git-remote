@@ -1,0 +1,84 @@
+using System.Collections.Immutable;
+using System.Globalization;
+using System.Text;
+using UniPhys.Core;
+
+namespace UniPhys.Recording;
+
+/// <summary>ある時刻の、動いた物体の状態。</summary>
+public sealed record SeriesRow(long Step, double Time, WorldView? World);
+
+/// <summary>
+/// 物理量の時系列を CSV に書く。1行が1つの時刻で、列は時刻、系全体の量、オブジェクトごとの量の順。
+/// 単位はスケールによらず SI（角度だけは度）とする。
+/// </summary>
+public sealed class SeriesWriter : IDisposable
+{
+    private static readonly (string Ja, string En, string Unit, Func<WorldReport, double> Value)[] totals =
+    [
+        ("系全体の運動エネルギー", "Total kinetic energy", "J", t => t.KineticEnergy),
+        ("系全体の弾性エネルギー", "Total elastic energy", "J", t => t.ElasticEnergy),
+        ("系全体の重力の位置エネルギー", "Total gravitational potential energy", "J", t => t.PotentialEnergy),
+        ("熱になったエネルギー", "Energy turned into heat", "J", t => t.Heat),
+        ("系全体のエネルギー", "Total energy", "J", t => t.TotalEnergy),
+        ("質量のずれ（時刻0との比）", "Mass error (relative to t = 0)", "", t => t.MassError),
+        ("運動量のずれ（時刻0との比）", "Momentum error (relative to t = 0)", "", t => t.MomentumError),
+        ("角運動量のずれ（時刻0との比）", "Angular momentum error (relative to t = 0)", "", t => t.AngularMomentumError),
+        ("全エネルギーのずれ（時刻0との比）", "Energy error (relative to t = 0)", "", t => t.EnergyError),
+    ];
+
+    private readonly TextWriter writer;
+    private readonly Scene scene;
+    private readonly ImmutableArray<Guid> bodies;
+
+    /// <param name="scene">時刻0のシーン。</param>
+    /// <param name="first">初めの状態。どのオブジェクトの列を作るかを決める。</param>
+    public SeriesWriter(TextWriter writer, Scene scene, WorldView? first, bool english)
+    {
+        (this.writer, this.scene) = (writer, scene);
+        bodies = first is null ? [] : [.. scene.Nodes.Keys.Where(first.Bodies.ContainsKey).OrderBy(id => scene.Nodes[id].Name, StringComparer.Ordinal).ThenBy(id => id)];
+        string Head(string ja, string en, string unit) => (english ? en : ja) + (unit.Length > 0 ? $" [{unit}]" : "");
+        var heads = new List<string> { Head("時刻", "Time", "s") };
+        if (first is not null)
+            heads.AddRange(totals.Select(t => Head(t.Ja, t.En, t.Unit)));
+        foreach (var id in bodies)
+        {
+            var owner = $"{scene.Nodes[id].Name} ({id}) ";
+            void Vector(string ja, string en, string unit) => heads.AddRange("XYZ".Select(axis => owner + Head($"{ja} {axis}", $"{en} {axis}", unit)));
+            Vector("位置", "position", "m");
+            Vector("回転", "rotation", "deg");
+            Vector("速度", "velocity", "m/s");
+            Vector("角速度", "angular velocity", "rad/s");
+            heads.AddRange([owner + Head("質量", "mass", "kg"), owner + Head("運動エネルギー", "kinetic energy", "J"), owner + Head("弾性エネルギー", "elastic energy", "J")]);
+        }
+        Line(heads.Select(h => $"\"{h.Replace("\"", "\"\"")}\""));
+    }
+
+    /// <summary>UTF-8 の印を付けて開く。印が無いと、表計算ソフトで日本語が崩れるため。</summary>
+    public static SeriesWriter Create(string path, Scene scene, WorldView? first, bool english) => new(new StreamWriter(path, false, new UTF8Encoding(true)), scene, first, english);
+
+    public void Add(SeriesRow row)
+    {
+        var values = new List<double> { row.Time };
+        if (row.World is { } world)
+        {
+            values.AddRange(totals.Select(t => t.Value(world.Total)));
+            foreach (var id in bodies)
+            {
+                var (pose, b) = (world.Poses.TryGetValue(id, out var p) ? p : world.Place(scene).WorldPose(id), world.Bodies[id]);
+                foreach (var v in new[] { pose.Position, pose.Rotation.ToEuler() * (180 / Math.PI), b.Velocity, b.AngularVelocity })
+                    values.AddRange([v.X, v.Y, v.Z]);
+                values.AddRange([b.Mass, b.KineticEnergy, b.ElasticEnergy]);
+            }
+        }
+        Line(values.Select(v => v.ToString("R", CultureInfo.InvariantCulture)));
+    }
+
+    private void Line(IEnumerable<string> cells)
+    {
+        writer.Write(string.Join(',', cells));
+        writer.Write("\r\n");
+    }
+
+    public void Dispose() => writer.Dispose();
+}

@@ -488,4 +488,43 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
             .SelectMany(f => Regex.Matches(File.ReadAllText(f), "\\bL\\[\"(\\w+)\"\\]").Select(m => m.Groups[1].Value));
         Assert.Empty(used.Except(ja));
     }
+
+    /// <summary>設定を開くと出力する範囲の枠が出て、保存した画像と動画が指定した大きさになる。</summary>
+    [Fact]
+    public async Task Still_and_recording_are_saved_from_the_menus()
+    {
+        var page = await app.Open();
+        await Add(page, "Sphere");
+        async Task Save(string name)
+        {
+            await page.GetByTestId("output-start").ClickAsync();
+            await Expect(page.GetByTestId("folder")).ToHaveValueAsync(app.Folder);
+            await page.GetByTestId("file-name").FillAsync(name);
+            await page.GetByTestId("file-accept").ClickAsync();
+            await Expect(page.GetByTestId("notice")).ToContainTextAsync(Path.Combine(app.Folder, name), new() { Timeout = 15000 });
+        }
+
+        await Menu(page, "File", "save-still");
+        await page.GetByTestId("aspect").SelectOptionAsync(new SelectOptionValue { Label = "1:1" });
+        await page.GetByTestId("samples").SelectOptionAsync("0");
+        await Expect(page.GetByTestId("output-size")).ToContainTextAsync("1920 × 1920");
+        var (frame, canvas) = ((await page.GetByTestId("output-frame").BoundingBoxAsync())!, (await page.Locator("canvas").BoundingBoxAsync())!);
+        Assert.InRange(frame.Width / frame.Height, 0.99, 1.01);
+        Assert.InRange(frame.Height, canvas.Height - 2, canvas.Height + 2);
+        await Save("image");
+        await Expect(page.GetByTestId("output-frame")).ToHaveCountAsync(0);
+        Assert.True(new FileInfo(Path.Combine(app.Folder, "image.png")).Length > 1000);
+
+        await Menu(page, "Recording", "record");
+        await page.GetByTestId("duration").FillAsync("0.2");
+        await page.GetByTestId("duration").PressAsync("Enter");
+        await page.GetByTestId("resolution").SelectOptionAsync("0");
+        await page.GetByTestId("key-add").ClickAsync();
+        await Expect(page.GetByTestId("key-time")).ToHaveCountAsync(1);
+        await Expect(page.GetByTestId("output-size")).ToContainTextAsync("6 枚");
+        await Save("movie");
+        Assert.True(new FileInfo(Path.Combine(app.Folder, "movie.mp4")).Length > 1000);
+        Assert.True(File.Exists(Path.Combine(app.Folder, "movie.csv")));
+        await Expect(page.GetByTestId("run-state")).ToContainTextAsync("一時停止");
+    }
 }

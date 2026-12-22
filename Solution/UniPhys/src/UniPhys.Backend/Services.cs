@@ -27,6 +27,7 @@ public sealed class ArgumentInterceptor : Interceptor
 public sealed class SceneApi(Engine engine, IConfiguration configuration) : SceneService.SceneServiceBase
 {
     private static readonly Result Applied = new();
+    internal static Result Recording => Mapping.Invalid(new("録画中は操作できません。録画を中止してください", "Not available while recording. Stop the recording first"));
 
     public override Task<Schema> GetSchema(SchemaRequest request, ServerCallContext context) => Task.FromResult(Mapping.ToSchema(request.Scale.ToCore()));
 
@@ -34,6 +35,8 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
 
     public override Task<Result> NewScene(NewSceneRequest request, ServerCallContext context) => engine.Invoke(e =>
     {
+        if (e.Recording)
+            return Recording;
         e.Replace(Scene.Create(request.Scale.ToCore()), null);
         return Applied;
     });
@@ -49,11 +52,15 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
             foreach (var node in scene.Nodes.Values.OfType<SceneObject>())
                 if (node.Trait(TraitKeys.Shape) is { } shape && shape.Text("kind") == "mesh" && shape.Text("file") is { Length: > 0 } mesh)
                     engine.Meshes.Load(mesh);
-            await engine.Invoke(e =>
+            var replaced = await engine.Invoke(e =>
             {
+                if (e.Recording)
+                    return false;
                 e.Replace(scene, path);
                 return true;
             });
+            if (!replaced)
+                return Recording;
             if (changed.Count == 0)
                 return Applied;
             var names = string.Join(", ", changed);
@@ -146,6 +153,8 @@ public sealed class SimulationApi(Engine engine) : SimulationService.SimulationS
 {
     public override Task<Result> Control(ControlRequest request, ServerCallContext context) => engine.Invoke(e =>
     {
+        if (e.Recording)
+            return SceneApi.Recording;
         e.EndDrag();
         ValidationError? error = null;
         switch (request.Action)
@@ -322,6 +331,8 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
                 status.Physics.Approximations.Add(item);
             }
         }
+        if (s.Output is { } output)
+            status.Output = new() { Id = output.Id, Kind = (OutputKindData)output.Kind, Phase = (OutputPhaseData)output.Phase, Progress = output.Progress, Path = output.Path, Message = output.Message?.ToProto() };
         if (s.Halt is { } halt)
             status.Halt = halt.ToProto();
         return status;

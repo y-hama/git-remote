@@ -13,8 +13,8 @@
   <data name="Save" xml:space="preserve"><value>保存</value></data>
   <data name="SaveAs" xml:space="preserve"><value>名前を付けて保存…</value></data>
   <data name="ImportMesh" xml:space="preserve"><value>メッシュ読込…</value></data>
-  <data name="ExportCsv" xml:space="preserve"><value>CSV 出力</value></data>
-  <data name="SaveStill" xml:space="preserve"><value>高解像度画像を保存</value></data>
+  <data name="ExportCsv" xml:space="preserve"><value>CSV 出力…</value></data>
+  <data name="SaveStill" xml:space="preserve"><value>高解像度画像を保存…</value></data>
   <data name="Exit" xml:space="preserve"><value>終了</value></data>
   <data name="Simulation" xml:space="preserve"><value>シミュレーション</value></data>
   <data name="Play" xml:space="preserve"><value>再生</value></data>
@@ -22,12 +22,8 @@
   <data name="Step" xml:space="preserve"><value>1ステップ</value></data>
   <data name="Reset" xml:space="preserve"><value>リセット（時刻0）</value></data>
   <data name="TimeScale" xml:space="preserve"><value>時間倍率</value></data>
-  <data name="Mode" xml:space="preserve"><value>モード</value></data>
-  <data name="ModeRealtime" xml:space="preserve"><value>リアルタイム</value></data>
-  <data name="ModeRecord" xml:space="preserve"><value>録画</value></data>
   <data name="Recording" xml:space="preserve"><value>録画</value></data>
   <data name="RecordSettings" xml:space="preserve"><value>録画の設定…</value></data>
-  <data name="RecordStart" xml:space="preserve"><value>録画を開始</value></data>
   <data name="View" xml:space="preserve"><value>表示</value></data>
   <data name="FrameRate" xml:space="preserve"><value>描画フレームレート</value></data>
   <data name="OccupancyLimit" xml:space="preserve"><value>描画の占有率の警告基準</value></data>
@@ -172,4 +168,33 @@
   <data name="GravityMoon" xml:space="preserve"><value>月</value></data>
   <data name="GravityMars" xml:space="preserve"><value>火星</value></data>
   <data name="GravityCustom" xml:space="preserve"><value>その他</value></data>
+  <data name="RecordTitle" xml:space="preserve"><value>録画の設定</value></data>
+  <data name="StillTitle" xml:space="preserve"><value>高解像度画像の保存</value></data>
+  <data name="RecordDuration" xml:space="preserve"><value>録画する長さ（シミュレーションの時間）[s]</value></data>
+  <data name="RecordSpeed" xml:space="preserve"><value>動画の1秒で進む時間 [s]</value></data>
+  <data name="Resolution" xml:space="preserve"><value>解像度（長い辺）</value></data>
+  <data name="Aspect" xml:space="preserve"><value>縦横比</value></data>
+  <data name="AspectWindow" xml:space="preserve"><value>今の表示と同じ</value></data>
+  <data name="AspectCustom" xml:space="preserve"><value>指定する</value></data>
+  <data name="AspectRatio" xml:space="preserve"><value>横 : 縦</value></data>
+  <data name="QualityFast" xml:space="preserve"><value>標準（1画素に1本）</value></data>
+  <data name="QualityHigh" xml:space="preserve"><value>高い（1画素に4本）</value></data>
+  <data name="QualityBest" xml:space="preserve"><value>最高（1画素に16本）</value></data>
+  <data name="RecordGuides" xml:space="preserve"><value>表示中のグリッドと軸線を含める</value></data>
+  <data name="RecordCsv" xml:space="preserve"><value>物理量の CSV も保存する</value></data>
+  <data name="RecordCamera" xml:space="preserve"><value>カメラ</value></data>
+  <data name="RecordCameraNow" xml:space="preserve"><value>今のカメラで撮る</value></data>
+  <data name="KeyTime" xml:space="preserve"><value>秒（動画の時刻）</value></data>
+  <data name="KeyAdd" xml:space="preserve"><value>今の視点を通る点に加える</value></data>
+  <data name="Format" xml:space="preserve"><value>形式</value></data>
+  <data name="VideoSummary" xml:space="preserve"><value>動画は {0} 秒、{1} 枚</value></data>
+  <data name="NoFfmpeg" xml:space="preserve"><value>録画には FFmpeg が必要です。インストールしてから、起動し直してください</value></data>
+  <data name="RecordChoose" xml:space="preserve"><value>保存先を選んで録画…</value></data>
+  <data name="StillChoose" xml:space="preserve"><value>保存先を選ぶ…</value></data>
+  <data name="RecordingNow" xml:space="preserve"><value>録画中</value></data>
+  <data name="SavingStill" xml:space="preserve"><value>画像を保存中</value></data>
+  <data name="Stop" xml:space="preserve"><value>中止</value></data>
+  <data name="RecordStop" xml:space="preserve"><value>録画を中止</value></data>
+  <data name="OutputDone" xml:space="preserve"><value>保存しました: {0}</value></data>
+  <data name="VideoFps" xml:space="preserve"><value>動画の fps</value></data>
 </root>
