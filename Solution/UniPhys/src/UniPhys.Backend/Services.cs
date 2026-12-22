@@ -323,6 +323,10 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
                 KineticEnergy = t.KineticEnergy, ElasticEnergy = t.ElasticEnergy, EnergyUnit = Units.Display(Dimension.Energy, s.Scene.Scale).ToProto(),
                 MassError = t.MassError, MomentumError = t.MomentumError, AngularMomentumError = t.AngularMomentumError, EnergyError = t.EnergyError, PotentialEnergy = t.PotentialEnergy, Heat = t.Heat, TotalEnergy = t.TotalEnergy, Cells = t.Cells, Particles = t.Particles,
             };
+            if (t.Temperature is { } kelvin)
+                status.Physics.Temperature = kelvin;
+            if (t.Pressure is { } pressure)
+                (status.Physics.Pressure, status.Physics.PressureUnit) = (pressure, Units.Display(Dimension.Pressure, s.Scene.Scale).ToProto());
             foreach (var a in world.Approximations)
             {
                 var item = new ApproximationData { Target = a.Target.ToProto(), Limit = a.Limit.ToProto(), Basis = a.Basis.ToProto() };

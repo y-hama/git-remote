@@ -4,6 +4,7 @@ using System.Text.Json;
 using UniPhys.Compute;
 using UniPhys.Core;
 using UniPhys.Physics.Continuum;
+using UniPhys.Physics.Micro;
 using UniPhys.Physics.Validation;
 using UniPhys.Recording;
 using UniPhys.Rendering;
@@ -85,7 +86,7 @@ public sealed class Engine : IDisposable
     {
         this.devices = devices;
         Meshes = meshes;
-        session = new(Scene.Create(SceneScale.Normal), scene => new SceneWorld(scene, devices.AcceleratorFor(DeviceRole.Physics), path => meshes.Find(path)?.Mesh,
+        session = new(Scene.Create(SceneScale.Normal), scene => scene.Scale == SceneScale.Micro ? MicroWorld.Create(scene, devices.AcceleratorFor(DeviceRole.Physics), path => meshes.Find(path)?.Mesh) : new SceneWorld(scene, devices.AcceleratorFor(DeviceRole.Physics), path => meshes.Find(path)?.Mesh,
             createField: scene.Method == ElasticMethod.Mpm ? (accelerator, bodies, spins, size, outlines, gravity, solids) => new MpmField(accelerator, bodies, spins, size, outlines, gravity, solids) : null));
         saved = session.Scene;
         renderDevice = devices.DeviceFor(DeviceRole.Rendering).Id;

@@ -5,7 +5,7 @@ public class SceneSerializerTests
     private static Scene Sample()
     {
         Guid group = Guid.NewGuid(), ball = Guid.NewGuid(), camera = Guid.NewGuid();
-        var scene = SceneEditor.Apply(Scene.Create(SceneScale.Micro), new SceneEdit.Batch([
+        var scene = SceneEditor.Apply(Scene.Create(SceneScale.Macro), new SceneEdit.Batch([
             new SceneEdit.AddGroup(group, "グループ<A>", null),
             new SceneEdit.SetUnified(group, true),
             new SceneEdit.AddObject(ball, "球", group, [TraitKeys.Dynamics, TraitKeys.Shape]),
@@ -55,7 +55,7 @@ public class SceneSerializerTests
     [InlineData("\"version\": 1", "\"version\": 2")]
     [InlineData("\"version\": 1", "\"version\": \"x\"")]
     [InlineData("\"uniphys-scene\"", "\"other\"")]
-    [InlineData("\"Micro\"", "\"7\"")]
+    [InlineData("\"Macro\"", "\"7\"")]
     [InlineData("\"Mpm\"", "\"7\"")]
     [InlineData("\"dynamics\"", "\"magic\"")]
     [InlineData("\"density\": 1000", "\"density\": -1")]

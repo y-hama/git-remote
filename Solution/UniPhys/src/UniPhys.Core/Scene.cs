@@ -66,7 +66,11 @@ public sealed record Scene(SceneScale Scale, ViewSettings View)
     public double TimeScale { get; init; } = 1;
 
     public static Scene Create(SceneScale scale) => new(scale, new ViewSettings(new FreeCamera(
-        Vector3D.Zero, 8 * Units.CharacteristicLength(scale), -Math.PI / 3, Math.PI / 6, Math.PI / 4)));
+        Vector3D.Zero, 8 * Units.CharacteristicLength(scale), -Math.PI / 3, Math.PI / 6, Math.PI / 4)))
+    {
+        // 原子は1兆分の1秒の間に大きく動く。
+        TimeScale = scale == SceneScale.Micro ? 1e-12 : 1,
+    };
 
     public ImmutableArray<Guid> ChildrenOf(Guid? parent) => parent is { } id ? ((SceneGroup)Nodes[id]).Children : Roots;
 

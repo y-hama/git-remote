@@ -198,4 +198,8 @@
   <data name="RecordStop" xml:space="preserve"><value>Stop recording</value></data>
   <data name="OutputDone" xml:space="preserve"><value>Saved: {0}</value></data>
   <data name="VideoFps" xml:space="preserve"><value>Video frame rate</value></data>
+  <data name="Temperature" xml:space="preserve"><value>Temperature</value></data>
+  <data name="Pressure" xml:space="preserve"><value>Pressure on the walls</value></data>
+  <data name="PerSecond" xml:space="preserve"><value>{0} per second</value></data>
+  <data name="StatParticlesMicroNote" xml:space="preserve"><value>Atoms or ions, the temperature of their motion, and their pressure on the container walls averaged over a short time.</value></data>
 </root>

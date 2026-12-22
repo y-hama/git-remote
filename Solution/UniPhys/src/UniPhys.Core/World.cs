@@ -12,11 +12,15 @@ public sealed record BodyReport(Vector3D Velocity, Vector3D AngularVelocity, dou
 /// <param name="EnergyError">全エネルギーの変化 ÷ やり取りされたエネルギーの大きさ。</param>
 /// <param name="Cells">弾性体を解いている格子の数。</param>
 /// <param name="Particles">弾性体を表す粒子の数。粒子を使わない解き方では 0。</param>
-/// <param name="PotentialEnergy">重力の位置エネルギー。一様な重力の分は、原点の高さを 0 とする。</param>
+/// <param name="PotentialEnergy">重力の位置エネルギー。一様な重力の分は、原点の高さを 0 とする。ミクロでは、粒子どうしの力の位置エネルギー。</param>
 /// <param name="Heat">摩擦と弾まない衝突で失われ、熱になった運動エネルギー。</param>
 public sealed record WorldReport(double KineticEnergy, double ElasticEnergy, double MassError, double MomentumError, double AngularMomentumError, double EnergyError, long Cells, long Particles = 0,
     double PotentialEnergy = 0, double Heat = 0)
 {
+    /// <summary>粒子の、全体の流れを除いた運動から求めた温度 [K]。粒子の無いシーンでは null。</summary>
+    public double? Temperature { get; init; }
+    /// <summary>粒子が容器の壁を押す圧力 [Pa]。容器が無ければ null。</summary>
+    public double? Pressure { get; init; }
     public double TotalEnergy => KineticEnergy + ElasticEnergy + PotentialEnergy + Heat;
 }
 
