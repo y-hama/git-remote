@@ -89,22 +89,28 @@ public struct GprLoad<T> where T : unmanaged, INumber<T>
 public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, INumber<T> where TReal : struct, IReal<T>
 {
     private readonly Accelerator accelerator;
+    /// <summary>
+    /// 1回のカーネル呼び出しで解く格子の数。CPU では呼び出しの手間が大きいため、まとめて解く。
+    /// 格子ごとの計算は変わらないので、結果は同じになる。
+    /// </summary>
+    private readonly int blockSize;
+    private const int CpuBlockSize = 256;
     private readonly GprGrid grid;
     private readonly ContinuumUnits units;
     private readonly int bodyCount;
     private readonly T step;
     private readonly MemoryBuffer1D<GprMaterial<T>, Stride1D.Dense> materials;
     private readonly MemoryBuffer1D<GprCell<T>, Stride1D.Dense> cells;
-    private readonly Action<Index1D, GprGrid, ArrayView<GprMaterial<T>>, ArrayView<GprState<T>>, ArrayView<GprCell<T>>> divide, refresh;
-    private readonly Action<Index1D, GprGrid, ArrayView<GprCell<T>>> orient, surface, edge;
-    private readonly Action<Index1D, GprGrid, int, ArrayView<GprCell<T>>> oppose;
-    private readonly Action<Index1D, GprGrid, int, T, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>> touch;
-    private readonly Action<Index1D, GprGrid, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>, ArrayView<GprLoad<T>>> load;
-    private readonly Action<Index1D, GprGrid, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>, ArrayView<GprState<T>>, ArrayView<GprState<T>>> merge;
-    private readonly Action<Index1D, GprGrid, int, T, ArrayView<GprCell<T>>, ArrayView<GprLoad<T>>, ArrayView<GprState<T>>, ArrayView<GprState<T>>> advect;
+    private readonly Action<Index1D, int, GprGrid, ArrayView<GprMaterial<T>>, ArrayView<GprState<T>>, ArrayView<GprCell<T>>> divide, refresh;
+    private readonly Action<Index1D, int, GprGrid, ArrayView<GprCell<T>>> orient, surface, edge;
+    private readonly Action<Index1D, int, GprGrid, int, ArrayView<GprCell<T>>> oppose;
+    private readonly Action<Index1D, int, GprGrid, int, T, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>> touch;
+    private readonly Action<Index1D, int, GprGrid, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>, ArrayView<GprLoad<T>>> load;
+    private readonly Action<Index1D, int, GprGrid, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>, ArrayView<GprState<T>>, ArrayView<GprState<T>>> merge;
+    private readonly Action<Index1D, int, GprGrid, int, T, ArrayView<GprCell<T>>, ArrayView<GprLoad<T>>, ArrayView<GprState<T>>, ArrayView<GprState<T>>> advect;
     private readonly MemoryBuffer1D<GprLoad<T>, Stride1D.Dense> loads, shares;
-    private readonly Action<Index1D, GprGrid, ArrayView<GprCell<T>>, ArrayView<GprLoad<T>>, ArrayView<GprLoad<T>>> share;
-    private readonly Action<Index1D, GprGrid, T, ArrayView<GprCell<T>>, ArrayView<GprLoad<T>>, ArrayView<GprLoad<T>>, ArrayView<GprState<T>>, ArrayView<GprState<T>>> apply;
+    private readonly Action<Index1D, int, GprGrid, ArrayView<GprCell<T>>, ArrayView<GprLoad<T>>, ArrayView<GprLoad<T>>> share;
+    private readonly Action<Index1D, int, GprGrid, T, ArrayView<GprCell<T>>, ArrayView<GprLoad<T>>, ArrayView<GprLoad<T>>, ArrayView<GprState<T>>, ArrayView<GprState<T>>> apply;
     private MemoryBuffer1D<GprState<T>, Stride1D.Dense> state;
     private MemoryBuffer1D<GprState<T>, Stride1D.Dense> next, stage;
 
@@ -122,6 +128,7 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         if (initial.Length != domain.X * domain.Y * domain.Z * kinds.Count)
             throw new ArgumentException("状態の数が、格子と物体の数に合わない");
         this.accelerator = accelerator;
+        blockSize = accelerator.AcceleratorType == AcceleratorType.CPU ? CpuBlockSize : 1;
         grid = new() { X = domain.X, Y = domain.Y, Z = domain.Z, EdgeX = domain.EdgeX, EdgeY = domain.EdgeY, EdgeZ = domain.EdgeZ };
         this.units = units;
         bodyCount = kinds.Count;
@@ -140,20 +147,20 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         next = accelerator.Allocate1D<GprState<T>>(initial.Length);
         stage = accelerator.Allocate1D<GprState<T>>(initial.Length);
         cells = accelerator.Allocate1D<GprCell<T>>(initial.Length);
-        divide = accelerator.LoadAutoGroupedStreamKernel<Index1D, GprGrid, ArrayView<GprMaterial<T>>, ArrayView<GprState<T>>, ArrayView<GprCell<T>>>(DivideKernel);
-        refresh = accelerator.LoadAutoGroupedStreamKernel<Index1D, GprGrid, ArrayView<GprMaterial<T>>, ArrayView<GprState<T>>, ArrayView<GprCell<T>>>(RefreshKernel);
-        orient = accelerator.LoadAutoGroupedStreamKernel<Index1D, GprGrid, ArrayView<GprCell<T>>>(OrientKernel);
-        surface = accelerator.LoadAutoGroupedStreamKernel<Index1D, GprGrid, ArrayView<GprCell<T>>>(SurfaceKernel);
-        oppose = accelerator.LoadAutoGroupedStreamKernel<Index1D, GprGrid, int, ArrayView<GprCell<T>>>(OpposeKernel);
-        touch = accelerator.LoadAutoGroupedStreamKernel<Index1D, GprGrid, int, T, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>>(TouchKernel);
-        edge = accelerator.LoadAutoGroupedStreamKernel<Index1D, GprGrid, ArrayView<GprCell<T>>>(EdgeKernel);
-        load = accelerator.LoadAutoGroupedStreamKernel<Index1D, GprGrid, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>, ArrayView<GprLoad<T>>>(LoadKernel);
-        merge = accelerator.LoadAutoGroupedStreamKernel<Index1D, GprGrid, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>, ArrayView<GprState<T>>, ArrayView<GprState<T>>>(MergeKernel);
-        advect = accelerator.LoadAutoGroupedStreamKernel<Index1D, GprGrid, int, T, ArrayView<GprCell<T>>, ArrayView<GprLoad<T>>, ArrayView<GprState<T>>, ArrayView<GprState<T>>>(AdvectKernel);
+        divide = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, GprGrid, ArrayView<GprMaterial<T>>, ArrayView<GprState<T>>, ArrayView<GprCell<T>>>(DivideBlock);
+        refresh = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, GprGrid, ArrayView<GprMaterial<T>>, ArrayView<GprState<T>>, ArrayView<GprCell<T>>>(RefreshBlock);
+        orient = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, GprGrid, ArrayView<GprCell<T>>>(OrientBlock);
+        surface = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, GprGrid, ArrayView<GprCell<T>>>(SurfaceBlock);
+        oppose = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, GprGrid, int, ArrayView<GprCell<T>>>(OpposeBlock);
+        touch = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, GprGrid, int, T, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>>(TouchBlock);
+        edge = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, GprGrid, ArrayView<GprCell<T>>>(EdgeBlock);
+        load = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, GprGrid, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>, ArrayView<GprLoad<T>>>(LoadBlock);
+        merge = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, GprGrid, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>, ArrayView<GprState<T>>, ArrayView<GprState<T>>>(MergeBlock);
+        advect = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, GprGrid, int, T, ArrayView<GprCell<T>>, ArrayView<GprLoad<T>>, ArrayView<GprState<T>>, ArrayView<GprState<T>>>(AdvectBlock);
         loads = accelerator.Allocate1D<GprLoad<T>>(initial.Length);
         shares = accelerator.Allocate1D<GprLoad<T>>(initial.Length);
-        share = accelerator.LoadAutoGroupedStreamKernel<Index1D, GprGrid, ArrayView<GprCell<T>>, ArrayView<GprLoad<T>>, ArrayView<GprLoad<T>>>(ShareKernel);
-        apply = accelerator.LoadAutoGroupedStreamKernel<Index1D, GprGrid, T, ArrayView<GprCell<T>>, ArrayView<GprLoad<T>>, ArrayView<GprLoad<T>>, ArrayView<GprState<T>>, ArrayView<GprState<T>>>(ApplyKernel);
+        share = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, GprGrid, ArrayView<GprCell<T>>, ArrayView<GprLoad<T>>, ArrayView<GprLoad<T>>>(ShareBlock);
+        apply = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, GprGrid, T, ArrayView<GprCell<T>>, ArrayView<GprLoad<T>>, ArrayView<GprLoad<T>>, ArrayView<GprState<T>>, ArrayView<GprState<T>>>(ApplyBlock);
     }
 
     /// <summary>領域の中で物体が占める格子の、初めの状態。</summary>
@@ -189,23 +196,23 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         for (var i = 0; i < count; i++)
         {
             // 表面の位置を止めたまま、力による変化を中点法で求める。
-            var length = (int)state.Length;
-            divide(length, grid, materials.View, state.View, cells.View);
-            orient(length, grid, cells.View);
-            surface(length, grid, cells.View);
+            var blocks = ((int)state.Length + blockSize - 1) / blockSize;
+            divide(blocks, blockSize, grid, materials.View, state.View, cells.View);
+            orient(blocks, blockSize, grid, cells.View);
+            surface(blocks, blockSize, grid, cells.View);
             if (bodyCount > 1)
-                oppose(length, grid, bodyCount, cells.View);
+                oppose(blocks, blockSize, grid, bodyCount, cells.View);
             Push(T.Zero, step * TReal.From(0.5), stage);
-            refresh(length, grid, materials.View, stage.View, cells.View);
+            refresh(blocks, blockSize, grid, materials.View, stage.View, cells.View);
             Push(step * TReal.From(0.5), step, stage);
-            merge(length, grid, materials.View, cells.View, stage.View, next.View);
+            merge(blocks, blockSize, grid, materials.View, cells.View, stage.View, next.View);
 
             // 物体を1方向ずつ動かす。順番をステップごとに逆にして、順番による偏りを打ち消す。
             for (var k = 0; k < 3; k++)
             {
-                divide(length, grid, materials.View, next.View, cells.View);
-                orient(length, grid, cells.View);
-                advect(length, grid, Steps % 2 == 0 ? k : 2 - k, step, cells.View, loads.View, next.View, stage.View);
+                divide(blocks, blockSize, grid, materials.View, next.View, cells.View);
+                orient(blocks, blockSize, grid, cells.View);
+                advect(blocks, blockSize, grid, Steps % 2 == 0 ? k : 2 - k, step, cells.View, loads.View, next.View, stage.View);
                 (next, stage) = (stage, next);
             }
             (state, next) = (next, state);
@@ -218,13 +225,13 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
     /// <param name="ahead">表面の位置を求めた時から、cells の値の時刻までの時間。</param>
     private void Push(T ahead, T dt, MemoryBuffer1D<GprState<T>, Stride1D.Dense> to)
     {
-        var length = (int)state.Length;
-        edge(length, grid, cells.View);
+        var blocks = ((int)state.Length + blockSize - 1) / blockSize;
+        edge(blocks, blockSize, grid, cells.View);
         if (bodyCount > 1)
-            touch(length, grid, bodyCount, ahead, materials.View, cells.View);
-        load(length, grid, materials.View, cells.View, loads.View);
-        share(length, grid, cells.View, loads.View, shares.View);
-        apply(length, grid, dt, cells.View, loads.View, shares.View, state.View, to.View);
+            touch(blocks, blockSize, grid, bodyCount, ahead, materials.View, cells.View);
+        load(blocks, blockSize, grid, materials.View, cells.View, loads.View);
+        share(blocks, blockSize, grid, cells.View, loads.View, shares.View);
+        apply(blocks, blockSize, grid, dt, cells.View, loads.View, shares.View, state.View, to.View);
     }
 
     public IEnumerable<MaterialSample> Samples()
@@ -269,7 +276,14 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
     private Vector3D Center(int i) => new Vector3D(i % grid.X + 0.5, i / grid.X % grid.Y + 0.5, i / (grid.X * grid.Y) + 0.5) * units.Length;
     private static Vector3D ToVector(Vec3<T> v) => new(TReal.ToDouble(v.X), TReal.ToDouble(v.Y), TReal.ToDouble(v.Z));
 
-    private static void DivideKernel(Index1D index, GprGrid grid, ArrayView<GprMaterial<T>> materials, ArrayView<GprState<T>> states, ArrayView<GprCell<T>> cells)
+    private static void DivideBlock(Index1D block, int size, GprGrid grid, ArrayView<GprMaterial<T>> materials, ArrayView<GprState<T>> states, ArrayView<GprCell<T>> cells)
+    {
+        var end = IntrinsicMath.Min((block + 1) * size, cells.IntLength);
+        for (var i = block * size; i < end; i++)
+            DivideKernel(i, grid, materials, states, cells);
+    }
+
+    private static void DivideKernel(int index, GprGrid grid, ArrayView<GprMaterial<T>> materials, ArrayView<GprState<T>> states, ArrayView<GprCell<T>> cells)
     {
         cells[index] = Divide(states[index], materials[index / grid.Cells]);
     }
@@ -284,8 +298,15 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         return c;
     }
 
+    private static void RefreshBlock(Index1D block, int size, GprGrid grid, ArrayView<GprMaterial<T>> materials, ArrayView<GprState<T>> states, ArrayView<GprCell<T>> cells)
+    {
+        var end = IntrinsicMath.Min((block + 1) * size, cells.IntLength);
+        for (var i = block * size; i < end; i++)
+            RefreshKernel(i, grid, materials, states, cells);
+    }
+
     /// <summary>力を受けた後の値に置き換える。物体はまだ動いていないので、質量と表面の位置は変わらない。</summary>
-    private static void RefreshKernel(Index1D index, GprGrid grid, ArrayView<GprMaterial<T>> materials, ArrayView<GprState<T>> states, ArrayView<GprCell<T>> cells)
+    private static void RefreshKernel(int index, GprGrid grid, ArrayView<GprMaterial<T>> materials, ArrayView<GprState<T>> states, ArrayView<GprCell<T>> cells)
     {
         var c = Divide(states[index], materials[index / grid.Cells]);
         cells[index].Energy = c.Energy;
@@ -293,10 +314,17 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         cells[index].Distortion = c.Distortion;
     }
 
+    private static void OrientBlock(Index1D block, int size, GprGrid grid, ArrayView<GprCell<T>> all)
+    {
+        var end = IntrinsicMath.Min((block + 1) * size, all.IntLength);
+        for (var i = block * size; i < end; i++)
+            OrientKernel(i, grid, all);
+    }
+
     /// <summary>
     /// 表面の格子で、表面を平面とみなして向きと位置を求める（PLIC）。Facing と Cut だけを書くので、隣の格子の計算とは干渉しない。
     /// </summary>
-    private static void OrientKernel(Index1D index, GprGrid grid, ArrayView<GprCell<T>> all)
+    private static void OrientKernel(int index, GprGrid grid, ArrayView<GprCell<T>> all)
     {
         int body = index / grid.Cells, i = index % grid.Cells, x = i % grid.X, y = i / grid.X % grid.Y, z = i / (grid.X * grid.Y);
         var fill = all[index].Fill;
@@ -368,8 +396,15 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         return sum;
     }
 
+    private static void SurfaceBlock(Index1D block, int size, GprGrid grid, ArrayView<GprCell<T>> all)
+    {
+        var end = IntrinsicMath.Min((block + 1) * size, all.IntLength);
+        for (var i = block * size; i < end; i++)
+            SurfaceKernel(i, grid, all);
+    }
+
     /// <summary>格子の中の表面の面積と向き。閉じた形なので、6面のうち物体が占める面積の差がそのまま表面になる。</summary>
-    private static void SurfaceKernel(Index1D index, GprGrid grid, ArrayView<GprCell<T>> all)
+    private static void SurfaceKernel(int index, GprGrid grid, ArrayView<GprCell<T>> all)
     {
         int body = index / grid.Cells, i = index % grid.Cells, x = i % grid.X, y = i / grid.X % grid.Y, z = i / (grid.X * grid.Y);
         if (all[index].Fill == T.Zero)
@@ -415,8 +450,15 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         return (facing * near, n, gap);
     }
 
+    private static void OpposeBlock(Index1D block, int size, GprGrid grid, int bodyCount, ArrayView<GprCell<T>> all)
+    {
+        var end = IntrinsicMath.Min((block + 1) * size, all.IntLength);
+        for (var i = block * size; i < end; i++)
+            OpposeKernel(i, grid, bodyCount, all);
+    }
+
     /// <summary>周りの27格子にある、他の物体の表面の面積のうち、自分と向かい合う分の和。</summary>
-    private static void OpposeKernel(Index1D index, GprGrid grid, int bodyCount, ArrayView<GprCell<T>> all)
+    private static void OpposeKernel(int index, GprGrid grid, int bodyCount, ArrayView<GprCell<T>> all)
     {
         int body = index / grid.Cells, i = index % grid.Cells, x = i % grid.X, y = i / grid.X % grid.Y, z = i / (grid.X * grid.Y);
         var own = all[index].Surface;
@@ -434,6 +476,13 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         all[index].Opposite = sum / T.Max(size, TReal.From(1e-4));
     }
 
+    private static void TouchBlock(Index1D block, int size, GprGrid grid, int bodyCount, T ahead, ArrayView<GprMaterial<T>> materials, ArrayView<GprCell<T>> all)
+    {
+        var end = IntrinsicMath.Min((block + 1) * size, all.IntLength);
+        for (var i = block * size; i < end; i++)
+            TouchKernel(i, grid, bodyCount, ahead, materials, all);
+    }
+
     /// <summary>
     /// 他の物体から受ける力。向かい合う表面の組ごとに、2つの物体のリーマン問題を解き、押し合う時だけ働かせる。
     /// </summary>
@@ -442,7 +491,7 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
     /// 表面の間のすき間は、格子の中の表面の位置から求める。すき間は、押し合う力を弱め、重なりは強める。
     /// </remarks>
     /// <param name="ahead">表面の位置を求めた時からの経過時間。</param>
-    private static void TouchKernel(Index1D index, GprGrid grid, int bodyCount, T ahead, ArrayView<GprMaterial<T>> materials, ArrayView<GprCell<T>> all)
+    private static void TouchKernel(int index, GprGrid grid, int bodyCount, T ahead, ArrayView<GprMaterial<T>> materials, ArrayView<GprCell<T>> all)
     {
         int body = index / grid.Cells, i = index % grid.Cells, x = i % grid.X, y = i / grid.X % grid.Y, z = i / (grid.X * grid.Y);
         var own = all[index];
@@ -507,11 +556,18 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         return c.EdgeVelocity + (n * (along / material.LongitudinalSpeed) + (pull - n * along) * (T.One / material.ShearSpeed)) * (T.One / material.Density);
     }
 
+    private static void MergeBlock(Index1D block, int size, GprGrid grid, ArrayView<GprMaterial<T>> materials, ArrayView<GprCell<T>> all, ArrayView<GprState<T>> from, ArrayView<GprState<T>> to)
+    {
+        var end = IntrinsicMath.Min((block + 1) * size, all.IntLength);
+        for (var i = block * size; i < end; i++)
+            MergeKernel(i, grid, materials, all, from, to);
+    }
+
     /// <summary>
     /// 物体がごくわずかしか占めない格子の運動量、エネルギー、変形を、表面の内側の隣と交換して、速度と変形をそろえる。
     /// </summary>
     /// <remarks>質量がごく小さい格子では、丸め誤差だけで速度が大きくずれるため。交換なので、和は変わらない。</remarks>
-    private static void MergeKernel(Index1D index, GprGrid grid, ArrayView<GprMaterial<T>> materials, ArrayView<GprCell<T>> all, ArrayView<GprState<T>> from, ArrayView<GprState<T>> to)
+    private static void MergeKernel(int index, GprGrid grid, ArrayView<GprMaterial<T>> materials, ArrayView<GprCell<T>> all, ArrayView<GprState<T>> from, ArrayView<GprState<T>> to)
     {
         int body = index / grid.Cells, i = index % grid.Cells, x = i % grid.X, y = i / grid.X % grid.Y, z = i / (grid.X * grid.Y);
         var q = from[index];
@@ -551,8 +607,15 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         return n * TReal.From(side) < T.Zero ? thin * n * n / length2 : T.Zero;
     }
 
+    private static void EdgeBlock(Index1D block, int size, GprGrid grid, ArrayView<GprCell<T>> all)
+    {
+        var end = IntrinsicMath.Min((block + 1) * size, all.IntLength);
+        for (var i = block * size; i < end; i++)
+            EdgeKernel(i, grid, all);
+    }
+
     /// <summary>表面の格子で、内側の隣との差を延ばして、表面の位置での速度と変形を求める。</summary>
-    private static void EdgeKernel(Index1D index, GprGrid grid, ArrayView<GprCell<T>> all)
+    private static void EdgeKernel(int index, GprGrid grid, ArrayView<GprCell<T>> all)
     {
         int body = index / grid.Cells, i = index % grid.Cells, x = i % grid.X, y = i / grid.X % grid.Y, z = i / (grid.X * grid.Y);
         if (all[index].Mass == T.Zero)
@@ -615,8 +678,15 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
 
     private static T Unknown => TReal.From(1e6);
 
+    private static void LoadBlock(Index1D block, int size, GprGrid grid, ArrayView<GprMaterial<T>> materials, ArrayView<GprCell<T>> all, ArrayView<GprLoad<T>> loads)
+    {
+        var end = IntrinsicMath.Min((block + 1) * size, all.IntLength);
+        for (var i = block * size; i < end; i++)
+            LoadKernel(i, grid, materials, all, loads);
+    }
+
     /// <summary>内部の応力と表面の力から、力と速度の勾配を求める。</summary>
-    private static void LoadKernel(Index1D index, GprGrid grid, ArrayView<GprMaterial<T>> materials, ArrayView<GprCell<T>> all, ArrayView<GprLoad<T>> loads)
+    private static void LoadKernel(int index, GprGrid grid, ArrayView<GprMaterial<T>> materials, ArrayView<GprCell<T>> all, ArrayView<GprLoad<T>> loads)
     {
         int body = index / grid.Cells, i = index % grid.Cells, x = i % grid.X, y = i / grid.X % grid.Y, z = i / (grid.X * grid.Y);
         var material = materials[body];
@@ -655,8 +725,15 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         loads[index] = load;
     }
 
+    private static void AdvectBlock(Index1D block, int size, GprGrid grid, int axis, T dt, ArrayView<GprCell<T>> all, ArrayView<GprLoad<T>> loads, ArrayView<GprState<T>> from, ArrayView<GprState<T>> to)
+    {
+        var end = IntrinsicMath.Min((block + 1) * size, all.IntLength);
+        for (var i = block * size; i < end; i++)
+            AdvectKernel(i, grid, axis, dt, all, loads, from, to);
+    }
+
     /// <summary>物体を axis の方向に1ステップ動かす。</summary>
-    private static void AdvectKernel(Index1D index, GprGrid grid, int axis, T dt, ArrayView<GprCell<T>> all, ArrayView<GprLoad<T>> loads, ArrayView<GprState<T>> from, ArrayView<GprState<T>> to)
+    private static void AdvectKernel(int index, GprGrid grid, int axis, T dt, ArrayView<GprCell<T>> all, ArrayView<GprLoad<T>> loads, ArrayView<GprState<T>> from, ArrayView<GprState<T>> to)
     {
         int body = index / grid.Cells, i = index % grid.Cells, x = i % grid.X, y = i / grid.X % grid.Y, z = i / (grid.X * grid.Y);
         var cells = all.SubView(body * grid.Cells, grid.Cells);
@@ -703,6 +780,13 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         return new() { Mass = moved, Momentum = q.Velocity * moved, Energy = q.Energy * moved, Distortion = q.Distortion * moved };
     }
 
+    private static void ShareBlock(Index1D block, int size, GprGrid grid, ArrayView<GprCell<T>> all, ArrayView<GprLoad<T>> loads, ArrayView<GprLoad<T>> shares)
+    {
+        var end = IntrinsicMath.Min((block + 1) * size, all.IntLength);
+        for (var i = block * size; i < end; i++)
+            ShareKernel(i, grid, all, loads, shares);
+    }
+
     /// <summary>
     /// 物体がわずかしか占めない格子で、力の余りを周りの格子へ配る分を求める（流束の再配分）。
     /// </summary>
@@ -711,7 +795,7 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
     /// 余った力を質量に応じて周りへ配る。配るだけなので、運動量と全エネルギーの和は変わらない。
     /// Force と Power は配る量（質量あたり）、Gradient は周りの平均の勾配を表す。
     /// </remarks>
-    private static void ShareKernel(Index1D index, GprGrid grid, ArrayView<GprCell<T>> all, ArrayView<GprLoad<T>> loads, ArrayView<GprLoad<T>> shares)
+    private static void ShareKernel(int index, GprGrid grid, ArrayView<GprCell<T>> all, ArrayView<GprLoad<T>> loads, ArrayView<GprLoad<T>> shares)
     {
         int body = index / grid.Cells, i = index % grid.Cells, x = i % grid.X, y = i / grid.X % grid.Y, z = i / (grid.X * grid.Y);
         shares[index] = new();
@@ -748,8 +832,15 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
     /// <summary>力を自分で受け止める割合。格子の半分以上を占めていれば 1。</summary>
     private static T Hold(GprCell<T> c) => T.Min(T.One, c.Fill * TReal.From(2));
 
+    private static void ApplyBlock(Index1D block, int size, GprGrid grid, T dt, ArrayView<GprCell<T>> all, ArrayView<GprLoad<T>> loads, ArrayView<GprLoad<T>> shares, ArrayView<GprState<T>> from, ArrayView<GprState<T>> to)
+    {
+        var end = IntrinsicMath.Min((block + 1) * size, all.IntLength);
+        for (var i = block * size; i < end; i++)
+            ApplyKernel(i, grid, dt, all, loads, shares, from, to);
+    }
+
     /// <summary>from に力と変形を加えて to に書く。</summary>
-    private static void ApplyKernel(Index1D index, GprGrid grid, T dt, ArrayView<GprCell<T>> all, ArrayView<GprLoad<T>> loads, ArrayView<GprLoad<T>> shares, ArrayView<GprState<T>> from, ArrayView<GprState<T>> to)
+    private static void ApplyKernel(int index, GprGrid grid, T dt, ArrayView<GprCell<T>> all, ArrayView<GprLoad<T>> loads, ArrayView<GprLoad<T>> shares, ArrayView<GprState<T>> from, ArrayView<GprState<T>> to)
     {
         int body = index / grid.Cells, i = index % grid.Cells, x = i % grid.X, y = i / grid.X % grid.Y, z = i / (grid.X * grid.Y);
         var (c, q) = (all[index], from[index]);
