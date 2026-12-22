@@ -73,6 +73,11 @@
         @L[running ? "Running" : s?.State == RunStateData.RunPaused ? "Paused" : "Stopped"]
         <span class="number">t = @(s is null ? "0" : s.Time.ToString("0.000")) s</span>
     </span>
+    <div class="run-buttons" role="toolbar" aria-label="@L["Simulation"]">
+        @Icon("quick-play", "Play", "M4 2.5v11l9-5.5z", Action.Play, s is not null && !running)
+        @Icon("quick-pause", "Pause", "M4 3h3v10H4zM9 3h3v10H9z", Action.Pause, running)
+        @Icon("quick-reset", "Reset", "M3 3h2v10H3zM13 3v10L6 8z", Action.Reset, s is not null && s.State != RunStateData.RunStopped)
+    </div>
 </nav>
 @if (open is not null)
 {
@@ -93,6 +98,12 @@
 
     private RenderFragment Item(string id, string key, Func<Task> action, bool enabled = true) =>
         @<button role="menuitem" data-testid="@id" disabled="@(!enabled)" @onclick="() => Run(action)">@L[key]</button>;
+
+    /// <summary>メニューを開かずに押せる、実行制御のボタン。</summary>
+    private RenderFragment Icon(string id, string key, string path, Action action, bool enabled) =>
+        @<button data-testid="@id" title="@L[key]" aria-label="@L[key]" disabled="@(!enabled)" @onclick="() => Run(() => App.Control(action))">
+            <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="@path" /></svg>
+        </button>;
 
     private RenderFragment Item(string id, string key, System.Action action, bool enabled = true) =>
         Item(id, key, () => { action(); return Task.CompletedTask; }, enabled);
