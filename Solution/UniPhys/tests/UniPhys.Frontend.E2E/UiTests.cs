@@ -278,6 +278,31 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
     }
 
     [Fact]
+    public async Task Run_buttons_work_without_opening_the_menu()
+    {
+        var page = await app.Open();
+        var (play, pause, reset, state) = (page.GetByTestId("quick-play"), page.GetByTestId("quick-pause"), page.GetByTestId("quick-reset"), page.GetByTestId("run-state"));
+        await Expect(play).ToBeEnabledAsync();
+        await Expect(pause).ToBeDisabledAsync();
+        await Expect(reset).ToBeDisabledAsync();
+        await play.ClickAsync();
+        await Expect(state).ToContainTextAsync("実行中");
+        await Expect(play).ToBeDisabledAsync();
+        await pause.ClickAsync();
+        await Expect(state).ToContainTextAsync("一時停止中");
+        await Expect(pause).ToBeDisabledAsync();
+        await reset.ClickAsync();
+        await Expect(state).ToContainTextAsync("停止（時刻0）");
+        await Expect(reset).ToBeDisabledAsync();
+        if (Environment.GetEnvironmentVariable("SHOT") is { } shot)
+        {
+            await play.ClickAsync();
+            await page.ScreenshotAsync(new() { Path = shot });
+        }
+        await page.CloseAsync();
+    }
+
+    [Fact]
     public async Task Paused_edit_asks_before_returning_to_time_zero()
     {
         var page = await app.Open();
