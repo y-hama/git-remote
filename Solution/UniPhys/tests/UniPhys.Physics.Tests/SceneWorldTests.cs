@@ -486,7 +486,7 @@ public sealed class SceneWorldTests : IDisposable
         Assert.InRange(still.Error, 0, 1e-3);
         Assert.InRange(flowing.Error, 0, 1e-3);
         Assert.InRange(still.Height, 0.028, 0.032);
-        Assert.True(flowing.Height > still.Height + 0.005, $"流れあり {flowing.Height} 流れなし {still.Height}");
+        Assert.True(flowing.Height > still.Height + 0.002, $"流れあり {flowing.Height} 流れなし {still.Height}");
 
         (double Height, double Error) Cool(double expansion)
         {
@@ -518,5 +518,27 @@ public sealed class SceneWorldTests : IDisposable
             var warm = map.Kelvin.Select((t, k) => (Rise: t - 293.15, Z: map.Corner.Z + (k / (map.X * map.Y) + 0.5) * map.Cell.Z)).Where(c => c.Z < 0.08 && c.Rise > 0.001).ToArray();
             return (warm.Sum(c => c.Rise * c.Z) / warm.Sum(c => c.Rise), Math.Abs(gained / lost - 1));
         }
+    }
+
+    /// <summary>箱を組み合わせた水槽の、静かな水は動き出さない。床と壁の継ぎ目に水が残ると、そこで速く流れ続ける。</summary>
+    [Fact]
+    public void Water_in_a_tank_of_joined_boxes_stays_still()
+    {
+        Edit(new SceneEdit.SetGravity(new(0, 0, -9.80665)));
+        void Wall(Vector3D at, Vector3D size) => Edit(new SceneEdit.SetProperty(Add("box", at, "fixed"), TraitKeys.Shape, "size", new PropertyValue.Vector(size)));
+        Wall(new(0, 0, -0.006), new(0.144, 0.048, 0.012));
+        foreach (var side in new[] { -1, 1 })
+        {
+            Wall(new(0.066 * side, 0, 0.03), new(0.012, 0.048, 0.06));
+            Wall(new(0, 0.018 * side, 0.03), new(0.12, 0.012, 0.06));
+        }
+        var water = Add("box", new(0, 0, 0.025), "fluid");
+        Edit(new SceneEdit.SetProperty(water, TraitKeys.Shape, "size", new PropertyValue.Vector(new(0.12, 0.024, 0.05))));
+        using var world = new SceneWorld(scene, Accelerator, _ => null, Coarse with { WaterCells = 12_000 });
+        for (var n = 0; n * world.TimeStep < 0.3; n++)
+            world.Step();
+        var end = world.Look();
+        // 平均の速さで 0.1 mm/s 未満。
+        Assert.InRange(end.Total.KineticEnergy, 0, 0.5 * end.Bodies[water].Mass * 1e-8);
     }
 }

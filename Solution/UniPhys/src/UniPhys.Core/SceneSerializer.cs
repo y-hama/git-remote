@@ -41,6 +41,7 @@ public static class SceneSerializer
                 ["showAxes"] = scene.View.ShowAxes,
                 ["ambientLight"] = scene.View.AmbientLight,
                 ["showHeat"] = scene.View.ShowHeat,
+                ["heatRange"] = scene.View.HeatRange is { } range ? new JsonArray(range.Low, range.High) : null,
                 ["freeCamera"] = new JsonObject
                 {
                     ["target"] = Write(free.Target), ["distance"] = free.Distance,
@@ -81,6 +82,8 @@ public static class SceneSerializer
                 // 後から加えた項目なので、無いファイルも読む。
                 AmbientLight = view["ambientLight"] is not null && Get<bool>(view, "ambientLight"),
                 ShowHeat = view["showHeat"] is not null && Get<bool>(view, "showHeat"),
+                HeatRange = view["heatRange"] is null ? null : view["heatRange"] is JsonArray { Count: 2 } ends && (double?)ends[0] is >= 0 and var low && (double?)ends[1] is < double.PositiveInfinity and var high && low < high ? (low, high)
+                    : throw Fail("温度の色の範囲が正しくありません", "The temperature color range is invalid"),
             });
 
             // 後から加えた項目なので、無いファイルも読む。

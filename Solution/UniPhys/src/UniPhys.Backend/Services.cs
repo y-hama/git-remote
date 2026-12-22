@@ -184,6 +184,12 @@ public sealed class ViewApi(Engine engine) : ViewService.ViewServiceBase
             if (r.HasShowGrid) view = view with { ShowGrid = r.ShowGrid };
             if (r.HasShowAxes) view = view with { ShowAxes = r.ShowAxes };
             if (r.HasAmbientLight) view = view with { AmbientLight = r.AmbientLight };
+            if (r.HeatRange is { } range)
+            {
+                if (!(range.Low >= 0 && range.High >= range.Low && double.IsFinite(range.High)))
+                    return new EditOutcome(EditStatus.Invalid, new(null, null, new("上の端は、下の端より高い温度にしてください", "The upper end must be hotter than the lower end"))).ToProto();
+                view = view with { HeatRange = range.High > range.Low ? (range.Low, range.High) : null };
+            }
             if (r.HasShowHeat) view = view with { ShowHeat = r.ShowHeat };
             e.Session.SetView(view);
             if (r.HasSelection)
@@ -335,7 +341,7 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
                 status.Physics.HighestTemperature = hottest;
             if (s.Scene.View.ShowHeat && world.Heat is { } heat)
             {
-                var scale = new HeatScale { Low = heat.Low, High = heat.High };
+                var scale = new HeatScale { Low = heat.Range(s.Scene.View).Low, High = heat.Range(s.Scene.View).High };
                 for (var k = 0; k <= 16; k++)
                     scale.Colors.Add(HeatColors.Of(k / 16f) is var c ? $"rgb({c.X * 255:0} {c.Y * 255:0} {c.Z * 255:0})" : "");
                 status.Physics.HeatScale = scale;

@@ -204,7 +204,11 @@
   <data name="StatParticlesWaveNote" xml:space="preserve"><value>物質の波が表す粒子の数と、波を解いている格子の数です。色は波の位相、濃さは粒子が見つかりやすい所を表します。</value></data>
   <data name="MeanTemperature" xml:space="preserve"><value>平均の温度</value></data>
   <data name="HighestTemperature" xml:space="preserve"><value>最高の温度</value></data>
-  <data name="StatTemperatureNote" xml:space="preserve"><value>温度を計算するのは、「熱」の特性を付けた剛体と動かない物体です。物体ごとの温度は、選ぶと右の「現在の状態」に出ます</value></data>
+  <data name="StatTemperatureNote" xml:space="preserve"><value>温度を計算するのは、「熱」の特性を付けた、弾性体のほかの物体です。物体ごとの温度は、選ぶと右の「現在の状態」に出ます</value></data>
   <data name="ShowHeat" xml:space="preserve"><value>温度を色で表示</value></data>
   <data name="ShowHeatHint" xml:space="preserve"><value>「熱」の特性を付けた物体を、温度を表す色で描きます。値は再生すると出ます</value></data>
+  <data name="HeatRangeAuto" xml:space="preserve"><value>色の範囲を自動で決める</value></data>
+  <data name="HeatRangeAutoHint" xml:space="preserve"><value>再生を始めてからの、最も低い温度と最も高い温度に合わせます。外すと数値で決められます</value></data>
+  <data name="HeatRangeHigh" xml:space="preserve"><value>色の上の端</value></data>
+  <data name="HeatRangeLow" xml:space="preserve"><value>色の下の端</value></data>
 </root>

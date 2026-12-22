@@ -15,4 +15,8 @@ public sealed record TemperatureGrid(int X, int Y, int Z, Vector3D Corner, Vecto
 /// <summary>温度を計算する物体の、ある時刻の温度の分布。</summary>
 /// <param name="Low">再生を始めてから今までで、最も低い温度 [K]。色分けの下の端に使う。</param>
 /// <param name="High">再生を始めてから今までで、最も高い温度 [K]。</param>
-public sealed record HeatMap(double Low, double High, ImmutableDictionary<Guid, TemperatureGrid> Bodies);
+public sealed record HeatMap(double Low, double High, ImmutableDictionary<Guid, TemperatureGrid> Bodies)
+{
+    /// <summary>色分けの範囲 [K]。</summary>
+    public (double Low, double High) Range(ViewSettings view) => view.HeatRange ?? (Low, High);
+}

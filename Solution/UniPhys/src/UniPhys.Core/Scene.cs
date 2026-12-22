@@ -48,6 +48,8 @@ public sealed record ViewSettings(FreeCamera FreeCamera)
     public bool AmbientLight { get; init; }
     /// <summary>温度を計算する物体を、温度を表す色で描く。</summary>
     public bool ShowHeat { get; init; }
+    /// <summary>温度の色の範囲 [K]。null なら、再生を始めてからの最低と最高の温度に合わせる。</summary>
+    public (double Low, double High)? HeatRange { get; init; }
 }
 
 /// <summary>弾性体の解き方。Mpm は、ニュートン力学による検証用で、Gpr の結果と見比べるために使う。</summary>

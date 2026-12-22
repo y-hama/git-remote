@@ -15,6 +15,10 @@
     "showAxes": false,
     "ambientLight": true,
     "showHeat": true,
+    "heatRange": [
+      293.15,
+      308.15
+    ],
     "freeCamera": {
       "target": [
         0,
@@ -23,7 +27,7 @@
       ],
       "distance": 0.23,
       "azimuth": -1.45,
-      "elevation": 0.2,
+      "elevation": 0.12,
       "fov": 0.785
     }
   },
