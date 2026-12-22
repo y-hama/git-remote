@@ -1,0 +1,171 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Normal",
+  "view": {
+    "activeCamera": null,
+    "showGrid": true,
+    "showAxes": false,
+    "ambientLight": true,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        0
+      ],
+      "distance": 1.6,
+      "azimuth": -1.2,
+      "elevation": 0.7,
+      "fov": 0.785
+    }
+  },
+  "nodes": [
+    {
+      "type": "object",
+      "id": "00000001-0000-0000-0000-000000000000",
+      "name": "ゴム球01",
+      "position": [
+        -0.25,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 0.1
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.75,
+              0.16,
+              0.1
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "elastic",
+            "velocity": [
+              3,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000002-0000-0000-0000-000000000000",
+      "name": "ゴム球02",
+      "position": [
+        0.25,
+        0.04,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 0.1
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.1,
+              0.3,
+              0.75
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "elastic",
+            "velocity": [
+              -3,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000003-0000-0000-0000-000000000000",
+      "name": "照明",
+      "position": [
+        -0.5,
+        -1,
+        1.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "light",
+          "values": {
+            "kind": "point",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "intensity": 0.5
+          }
+        }
+      ]
+    }
+  ]
+}

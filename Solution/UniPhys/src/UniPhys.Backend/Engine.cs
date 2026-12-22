@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using UniPhys.Compute;
 using UniPhys.Core;
+using UniPhys.Physics.Continuum;
 using UniPhys.Rendering;
 
 namespace UniPhys.Backend;
@@ -9,6 +10,12 @@ namespace UniPhys.Backend;
 /// <summary>ある瞬間の全状態の写し。不変なので、描画や配信がそのまま読める。</summary>
 public sealed record EngineState(Scene Scene, long Revision, RunState Run, long Step, double Time, double TimeStep, double TimeScale)
 {
+    /// <summary>物理で動いた物体を今の位置に置いたシーン。画面に出すのはこちらで、Scene は時刻0の設定のままである。</summary>
+    public Scene Shown { get; init; } = Scene;
+    /// <summary>動いた物体の状態。まだ動かしていなければ null。</summary>
+    public WorldView? World { get; init; }
+    /// <summary>計算を続けられずに止まった理由。</summary>
+    public LocalizedText? Halt { get; init; }
     public Guid? Selection { get; init; }
     public GizmoMode GizmoMode { get; init; }
     public int Width { get; init; } = 1280;
@@ -40,7 +47,7 @@ public sealed class Engine : IDisposable
     private readonly BlockingCollection<Action> commands = [];
     private readonly CancellationTokenSource stop = new();
     private readonly Thread simulation, rendering, encoding;
-    private readonly SimulationSession session = new(Scene.Create(SceneScale.Normal));
+    private readonly SimulationSession session;
     private readonly RenderLoad load = new();
     private readonly Queue<double> shown = new();
     private readonly Stopwatch clock = Stopwatch.StartNew();
@@ -66,6 +73,7 @@ public sealed class Engine : IDisposable
     {
         this.devices = devices;
         Meshes = meshes;
+        session = new(Scene.Create(SceneScale.Normal), scene => new SceneWorld(scene, devices.AcceleratorFor(DeviceRole.Physics), path => meshes.Find(path)?.Mesh));
         saved = session.Scene;
         renderDevice = devices.DeviceFor(DeviceRole.Rendering).Id;
         state = new(session.Scene, session.Revision, session.State, 0, 0, session.TimeStep, 1);
@@ -161,6 +169,7 @@ public sealed class Engine : IDisposable
         simulation.Join();
         rendering.Join();
         encoding.Join();
+        session.Reset();
     }
 
     private void Guard(Action loop)
@@ -183,6 +192,7 @@ public sealed class Engine : IDisposable
         double origin = 0, start = clock.Elapsed.TotalSeconds, rate = 0, measured = 0;
         long measuredStep = 0;
         var pacing = (Run: RunState.Stopped, Scale: 1.0);
+        var published = 0.0;
         while (true)
         {
             var running = session.State == RunState.Running;
@@ -213,8 +223,13 @@ public sealed class Engine : IDisposable
                 rate = (session.Step - measuredStep) / (now - measured);
                 (measured, measuredStep, stepsPerSecond) = (now, session.Step, rate);
             }
-            if (session.Step != before)
+            // 状態を読み出すのにも時間がかかるので、画面に出せる速さを超えては読まない。計算の結果には影響しない。
+            now = clock.Elapsed.TotalSeconds;
+            if (session.Step != before && (now - published >= 1.0 / 60 || session.State != RunState.Running))
+            {
                 Publish();
+                published = now;
+            }
         }
     }
 
@@ -225,11 +240,14 @@ public sealed class Engine : IDisposable
     {
         view ??= state;
         var scene = session.Scene;
+        var world = session.Look();
         if (view.Selection is { } selected && !scene.Nodes.ContainsKey(selected))
             view = view with { Selection = null };
         state = view = view with
         {
-            Scene = scene, Revision = session.Revision, Run = session.State, Step = session.Step, Time = session.Time, TimeScale = session.TimeScale,
+            Scene = scene, World = world, Halt = session.Halt, TimeStep = session.TimeStep,
+            Shown = world is null ? scene : ReferenceEquals(scene, view.Scene) && ReferenceEquals(world, view.World) ? view.Shown : world.Place(scene),
+            Revision = session.Revision, Run = session.State, Step = session.Step, Time = session.Time, TimeScale = session.TimeScale,
             Dirty = !ReferenceEquals(scene.Nodes, saved.Nodes) || scene.Roots != saved.Roots, StepsPerSecond = stepsPerSecond,
         };
         changed.Set();
@@ -249,9 +267,9 @@ public sealed class Engine : IDisposable
                     p.Result.SetResult(tracer!.Pick(p.Frame.Scene, p.Frame.Camera, p.Frame.Width, p.Frame.Height, p.X, p.Y));
 
                 var s = state;
-                var camera = Camera.Of(s.Scene);
-                var handle = s.Run == RunState.Running ? null : Gizmo.For(s.Scene, s.Selection, s.GizmoMode);
-                var next = ((object)s.Scene.Nodes, camera, s.Width, s.Height, s.Step, renderDevice, s.Scene.View.ShowGrid, s.Scene.View.ShowAxes, s.Scene.View.AmbientLight, handle);
+                var camera = Camera.Of(s.Shown);
+                var handle = s.Run == RunState.Running ? null : Gizmo.For(s.Shown, s.Selection, s.GizmoMode);
+                var next = ((object)s.Shown.Nodes, camera, s.Width, s.Height, s.Step, renderDevice, s.Scene.View.ShowGrid, s.Scene.View.ShowAxes, s.Scene.View.AmbientLight, handle);
                 if (next.Equals(last))
                 {
                     lock (load)
@@ -278,11 +296,11 @@ public sealed class Engine : IDisposable
                     tracer?.Dispose();
                     tracer = new(devices.Accelerator(devices.Devices.First(d => d.Id == next.renderDevice)), Meshes.Find);
                 }
-                var image = tracer!.Render(s.Scene, camera, s.Width, s.Height, handle, recycled.TryTake(out var bytes) ? bytes : null);
+                var image = tracer!.Render(s.Shown, camera, s.Width, s.Height, handle, recycled.TryTake(out var bytes) ? bytes : null);
                 last = next;
                 lock (history)
                 {
-                    history.Enqueue(new(++number, s.Scene, camera, s.Width, s.Height));
+                    history.Enqueue(new(++number, s.Shown, camera, s.Width, s.Height));
                     if (history.Count > KeptFrames)
                         history.Dequeue();
                 }
@@ -353,7 +371,7 @@ public sealed class Engine : IDisposable
                 return null;
             if (engine.Find(number) is not { } frame)
                 return null;
-            if (GizmoDrag.Begin(Session.Scene, id, View.GizmoMode, frame.Camera, x, y, frame.Width, frame.Height) is not { } drag)
+            if (GizmoDrag.Begin(View.Shown, id, View.GizmoMode, frame.Camera, x, y, frame.Width, frame.Height) is not { } drag)
                 return null;
             if (!Session.CanEdit)
                 return new(EditStatus.NotEditable);

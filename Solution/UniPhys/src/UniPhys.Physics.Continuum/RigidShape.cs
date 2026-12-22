@@ -26,6 +26,7 @@ internal sealed class RigidShape
     public List<(Vector3D Position, double Mass, double Volume)> Elements { get; } = [];
     public List<SurfacePoint> Surface { get; } = [];
     public Vector3D Center { get; }
+    public double CellSize => h;
     public double Radius { get; }
 
     public RigidShape(ContinuumBody body, double cellSize)
@@ -107,14 +108,25 @@ internal sealed class RigidShape
     private void FindElements()
     {
         var volume = h * h * h;
-        for (var k = 0; k < nz; k++)
-        for (var j = 0; j < ny; j++)
-        for (var i = 0; i < nx; i++)
+        InLayers(Elements, 0, nz, (k, found) =>
         {
-            var (center, fill) = body.Share(Node(i, j, k), h);
-            if (fill > 0)
-                Elements.Add((center, fill * volume * body.Material.Density, fill * volume));
-        }
+            for (var j = 0; j < ny; j++)
+            for (var i = 0; i < nx; i++)
+            {
+                var (center, fill) = body.Share(Node(i, j, k), h);
+                if (fill > 0)
+                    found.Add((center, fill * volume * body.Material.Density, fill * volume));
+            }
+        });
+    }
+
+    /// <summary>層ごとに並列に調べ、層の順に並べる。並列に動かしても順番が変わらない。</summary>
+    private static void InLayers<TItem>(List<TItem> to, int from, int end, Action<int, List<TItem>> look)
+    {
+        var layers = new List<TItem>[end - from];
+        Parallel.For(from, end, k => look(k, layers[k - from] = []));
+        foreach (var layer in layers)
+            to.AddRange(layer);
     }
 
     /// <summary>内側の点と外側の点の間の、表面の位置。</summary>
@@ -150,24 +162,26 @@ internal sealed class RigidShape
 
     private void FindSurface()
     {
-        for (var k = 1; k < nz - 1; k++)
-        for (var j = 1; j < ny - 1; j++)
-        for (var i = 1; i < nx - 1; i++)
+        InLayers(Surface, 1, nz - 1, (k, found) =>
         {
-            var here = inside[Index(i, j, k)];
-            for (var axis = 0; axis < 3; axis++)
+            for (var j = 1; j < ny - 1; j++)
+            for (var i = 1; i < nx - 1; i++)
             {
-                var (i2, j2, k2) = (i + (axis == 0 ? 1 : 0), j + (axis == 1 ? 1 : 0), k + (axis == 2 ? 1 : 0));
-                if (here == inside[Index(i2, j2, k2)])
-                    continue;
-                var (from, to) = (Node(i, j, k), Node(i2, j2, k2));
-                var p = here ? Crossing(from, to) : Crossing(to, from);
-                var rough = Rough(p);
-                var n = NormalAt(p, rough);
-                // axis に沿う線は断面積 h² ごとに1本あるので、向きの成分を掛けて足すと表面積になる。
-                Surface.Add(new(p, n, h * h * Math.Abs(axis == 0 ? n.X : axis == 1 ? n.Y : n.Z)));
+                var here = inside[Index(i, j, k)];
+                for (var axis = 0; axis < 3; axis++)
+                {
+                    var (i2, j2, k2) = (i + (axis == 0 ? 1 : 0), j + (axis == 1 ? 1 : 0), k + (axis == 2 ? 1 : 0));
+                    if (here == inside[Index(i2, j2, k2)])
+                        continue;
+                    var (from, to) = (Node(i, j, k), Node(i2, j2, k2));
+                    var p = here ? Crossing(from, to) : Crossing(to, from);
+                    var rough = Rough(p);
+                    var n = NormalAt(p, rough);
+                    // axis に沿う線は断面積 h² ごとに1本あるので、向きの成分を掛けて足すと表面積になる。
+                    found.Add(new(p, n, h * h * Math.Abs(axis == 0 ? n.X : axis == 1 ? n.Y : n.Z)));
+                }
             }
-        }
+        });
         if (Surface.Count == 0)
             throw new ArgumentException("物体が格子より小さく、形を表せない");
     }

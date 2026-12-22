@@ -1,0 +1,367 @@
+using ILGPU.Runtime;
+using UniPhys.Core;
+
+namespace UniPhys.Physics.Continuum;
+
+/// <summary>弾性体1つを、初めの姿勢からの移動と回転、保存量で表したもの。SI 単位、角運動量は原点のまわり。</summary>
+/// <param name="Center">重心の位置。</param>
+/// <param name="Turn">初めの向きからの回転。物体全体の平均の角速度を積み重ねたもの。</param>
+public sealed record ElasticBodyState(Vector3D Center, QuaternionD Turn, Vector3D AngularVelocity, ConservedTotals Totals);
+
+/// <summary>
+/// 広い空間を動き回る弾性体を GPR で解く。格子は物体の周りだけに置き、物体とともに移す。
+/// </summary>
+/// <remarks>
+/// すべての格子は、1つの大きな格子の一部を切り取ったものとする。格子の単位で移すので、移しても値は変わらない。
+/// 近づいた物体は同じ領域で解き、離れたら分ける。
+/// 回らずに飛ぶだけの、変形していない物体は、一様な移動が GPR の厳密な解なので、他の物体に近づくまで格子を使わない。
+/// </remarks>
+public sealed class ElasticField : IDisposable
+{
+    /// <summary>物体から領域の端までの、作り直す時の幅と、作り直しを始める幅。格子の数で表す。</summary>
+    private const int wide = 6, narrow = 3;
+    /// <summary>同じ領域にまとめる距離と、分ける距離。</summary>
+    private const int join = 4, part = 8;
+    /// <summary>物体の位置を調べて領域を見直す間隔。1ステップに動くのは格子の 1/4 以下。</summary>
+    private const int interval = 4;
+
+    /// <summary>格子の単位で表した範囲。High は含まない。</summary>
+    private readonly record struct Box((int X, int Y, int Z) Low, (int X, int Y, int Z) High)
+    {
+        public Box Union(Box b) => new((Math.Min(Low.X, b.Low.X), Math.Min(Low.Y, b.Low.Y), Math.Min(Low.Z, b.Low.Z)),
+            (Math.Max(High.X, b.High.X), Math.Max(High.Y, b.High.Y), Math.Max(High.Z, b.High.Z)));
+        public Box Grow(int n) => new((Low.X - n, Low.Y - n, Low.Z - n), (High.X + n, High.Y + n, High.Z + n));
+        /// <summary>2つの範囲の間の、最も離れた軸での格子の数。</summary>
+        public int Gap(Box b) => Math.Max(Between(Low.X, High.X, b.Low.X, b.High.X), Math.Max(Between(Low.Y, High.Y, b.Low.Y, b.High.Y), Between(Low.Z, High.Z, b.Low.Z, b.High.Z)));
+        private static int Between(int low, int high, int otherLow, int otherHigh) => Math.Max(otherLow - high, low - otherHigh);
+        public bool Holds(Box b) => Low.X <= b.Low.X && Low.Y <= b.Low.Y && Low.Z <= b.Low.Z && High.X >= b.High.X && High.Y >= b.High.Y && High.Z >= b.High.Z;
+    }
+
+    private sealed class Body(ContinuumBody shape, Vector3D velocity, double mass, Vector3D center, Matrix inertia, double measured)
+    {
+        public ContinuumBody Shape { get; } = shape;
+        /// <summary>格子を使わずに動かしている間の速度。</summary>
+        public Vector3D Velocity { get; } = velocity;
+        public double Mass { get; } = mass;
+        public Vector3D Start { get; } = center;
+        public Matrix Inertia { get; } = inertia;
+        /// <summary>Measure が返す角速度の、正しい角速度に対する比。表面の格子では、質量の中心が格子の中心より内側にあるため、1 より小さい。</summary>
+        public double Measured { get; } = measured;
+        /// <summary>最後に調べた時の向き、角速度、時刻。</summary>
+        public QuaternionD Turn = QuaternionD.Identity;
+        public Vector3D Angular;
+        public long Seen;
+    }
+
+    /// <summary>1つの領域と、その中の物体。Solver が null なら、物体は1つで、格子を使わずに動かしている。</summary>
+    private sealed record Region(int[] Members, Box Area, GprSolver<float, Fp32>? Solver);
+
+    private readonly Accelerator accelerator;
+    private readonly ContinuumUnits units;
+    private readonly double courant;
+    private readonly Body[] bodies;
+    private List<Region> regions;
+
+    /// <param name="cellSize">格子の幅 [m]。すべての物体で共通。</param>
+    /// <param name="spins">物体ごとに、初めから回っているか。</param>
+    public ElasticField(Accelerator accelerator, IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<bool> spins, double cellSize)
+    {
+        this.accelerator = accelerator;
+        units = new(cellSize, bodies.Max(b => b.Material.LongitudinalSpeed), bodies.Max(b => b.Material.Density));
+        // 物体の移動の分だけ、弾性波だけの時より刻みを短くする。
+        var fastest = bodies.Max(b => Corners(b).Max(p => b.Velocity(p).Length));
+        courant = 0.25 / (1 + fastest / units.Speed);
+        TimeStep = courant * units.Time;
+        this.bodies = [.. bodies.Select(b =>
+        {
+            var area = Cover(b);
+            var cells = Fill(b, area);
+            var m = Measure(cells, 0, area);
+            // 角速度 1 で回したら、いくつと測れるか。
+            var axis = Vector3D.One * (1 / Math.Sqrt(3) / units.Time);
+            var probe = Measure(Fill(new ContinuumBody(b.Material, b.Contains, b.Min, b.Max, p => Vector3D.Cross(axis, p - m.Center)), area), 0, area);
+            var measured = Vector3D.Dot(probe.Angular, axis) / Vector3D.Dot(axis, axis);
+            return new Body(b, b.Velocity(m.Center), m.Totals.Mass, m.Center, m.Inertia, measured);
+        })];
+        regions = [.. Enumerable.Range(0, bodies.Count).Select(i => new Region([i], default, null))];
+        for (var i = 0; i < bodies.Count; i++)
+            if (spins[i])
+                regions[i] = Build([i], []);
+        foreach (var r in regions.Where(r => r.Solver is not null))
+            foreach (var (i, m) in Observe(r))
+                this.bodies[i].Angular = m.Angular;
+        Arrange();
+    }
+
+    public double TimeStep { get; }
+    public double CellSize => units.Length;
+    public long Steps { get; private set; }
+    /// <summary>物体を解いている格子の数。</summary>
+    public long Cells => regions.Sum(r => r.Solver is null ? 0L : Count(r.Area) * r.Members.Length);
+    /// <summary>計算が壊れて、値が有限でなくなったか。</summary>
+    public bool Failed { get; private set; }
+
+    public void Dispose()
+    {
+        foreach (var r in regions)
+            r.Solver?.Dispose();
+    }
+
+    public void Step()
+    {
+        foreach (var r in regions)
+            r.Solver?.Step();
+        Steps++;
+        if (Steps % interval == 0)
+            Arrange();
+    }
+
+    /// <summary>物体ごとの、今の状態。</summary>
+    public ElasticBodyState[] Look()
+    {
+        var result = new ElasticBodyState[bodies.Length];
+        foreach (var r in regions)
+        {
+            if (r.Solver is null)
+            {
+                var b = bodies[r.Members[0]];
+                var center = b.Start + b.Velocity * Time;
+                result[r.Members[0]] = new(center, b.Turn, Vector3D.Zero,
+                    new(b.Mass, b.Velocity * b.Mass, Vector3D.Cross(center, b.Velocity) * b.Mass, Vector3D.Dot(b.Velocity, b.Velocity) / 2 * b.Mass, 0));
+                continue;
+            }
+            foreach (var (i, m) in Observe(r))
+                result[i] = new(m.Center, Turned(bodies[i], m.Angular), m.Angular, m.Totals);
+        }
+        return result;
+    }
+
+    /// <summary>球の中に入っている、物体の表面に近い格子の中心。球が物体から離れていれば空。</summary>
+    public IEnumerable<Vector3D> Near(int body, Vector3D center, double radius)
+    {
+        var r = regions.First(r => r.Members.Contains(body));
+        var b = bodies[body];
+        if (r.Solver is null)
+        {
+            var shift = b.Velocity * Time;
+            var (low, high) = (b.Shape.Min + shift, b.Shape.Max + shift);
+            var closest = new Vector3D(Math.Clamp(center.X, low.X, high.X), Math.Clamp(center.Y, low.Y, high.Y), Math.Clamp(center.Z, low.Z, high.Z));
+            if ((closest - center).Length > radius + 2 * units.Length)
+                yield break;
+            regions[regions.IndexOf(r)] = r = Build([body], []);
+        }
+        var cells = r.Solver!.Read();
+        var (nx, ny, nz) = Size(r.Area);
+        var first = Array.IndexOf(r.Members, body) * nx * ny * nz;
+        for (var i = 0; i < nx * ny * nz; i++)
+        {
+            if (cells[first + i].Mass <= 0)
+                continue;
+            var p = At(r.Area, i);
+            if ((p - center).Length < radius + units.Length)
+                yield return p;
+        }
+    }
+
+    private double Time => Steps * TimeStep;
+
+    private static IEnumerable<Vector3D> Corners(ContinuumBody b) =>
+        Enumerable.Range(0, 8).Select(i => new Vector3D((i & 1) == 0 ? b.Min.X : b.Max.X, (i & 2) == 0 ? b.Min.Y : b.Max.Y, (i & 4) == 0 ? b.Min.Z : b.Max.Z));
+
+    private static (int X, int Y, int Z) Size(Box b) => (b.High.X - b.Low.X, b.High.Y - b.Low.Y, b.High.Z - b.Low.Z);
+    private static long Count(Box b) => (long)(b.High.X - b.Low.X) * (b.High.Y - b.Low.Y) * (b.High.Z - b.Low.Z);
+    private ContinuumGrid GridOf(Box b) => new(b.High.X - b.Low.X, b.High.Y - b.Low.Y, b.High.Z - b.Low.Z, units.Length);
+
+    private Vector3D At(Box area, int cell)
+    {
+        var (nx, ny, _) = Size(area);
+        return new Vector3D(area.Low.X + cell % nx + 0.5, area.Low.Y + cell / nx % ny + 0.5, area.Low.Z + cell / (nx * ny) + 0.5) * units.Length;
+    }
+
+    /// <summary>物体を囲む範囲。</summary>
+    private Box Cover(ContinuumBody b)
+    {
+        int Low(double v) => (int)Math.Floor(v / units.Length);
+        int High(double v) => (int)Math.Ceiling(v / units.Length);
+        return new((Low(b.Min.X), Low(b.Min.Y), Low(b.Min.Z)), (High(b.Max.X), High(b.Max.Y), High(b.Max.Z)));
+    }
+
+    /// <summary>格子を使わずに動かしている物体の、今の形。</summary>
+    private ContinuumBody Moved(Body b)
+    {
+        var shift = b.Velocity * Time;
+        return b.Shape with { Contains = p => b.Shape.Contains(p - shift), Min = b.Shape.Min + shift, Max = b.Shape.Max + shift, Velocity = p => b.Shape.Velocity(p - shift) };
+    }
+
+    private readonly record struct Measured(Vector3D Center, Vector3D Angular, ConservedTotals Totals, Box Box, Matrix Inertia);
+
+    private IEnumerable<(int Body, Measured Values)> Observe(Region r)
+    {
+        var cells = r.Solver!.Read();
+        var n = (int)Count(r.Area);
+        for (var k = 0; k < r.Members.Length; k++)
+        {
+            var m = Measure(cells, k * n, r.Area);
+            // 桁違いに飛んだ値も、間もなく有限でなくなる。
+            if (!double.IsFinite(m.Totals.Energy) || !m.Center.IsFinite)
+                Failed = true;
+            yield return (r.Members[k], m with { Angular = m.Angular * (1 / bodies[r.Members[k]].Measured) });
+        }
+    }
+
+    /// <summary>cells の first から始まる1物体分の、重心、角速度、保存量、範囲。</summary>
+    private Measured Measure(GprState<float>[] cells, int first, Box area)
+    {
+        var (nx, ny, nz) = Size(area);
+        var (mass, middle, momentum, spin, kinetic, energy) = (0.0, Vector3D.Zero, Vector3D.Zero, Vector3D.Zero, 0.0, 0.0);
+        var inertia = new Matrix();
+        var (low, high) = ((X: int.MaxValue, Y: int.MaxValue, Z: int.MaxValue), (X: int.MinValue, Y: int.MinValue, Z: int.MinValue));
+        // 桁落ちを避けるため、領域の中の座標で足し、最後にワールド座標へ直す。
+        for (var k = 0; k < nz; k++)
+        for (var j = 0; j < ny; j++)
+        for (var i = 0; i < nx; i++)
+        {
+            ref var q = ref cells[first + (k * ny + j) * nx + i];
+            if (q.Mass == 0)
+                continue;
+            var p = new Vector3D(i + 0.5, j + 0.5, k + 0.5);
+            var v = new Vector3D(q.Momentum.X, q.Momentum.Y, q.Momentum.Z);
+            mass += q.Mass;
+            middle += p * q.Mass;
+            momentum += v;
+            spin += Vector3D.Cross(p, v);
+            kinetic += Vector3D.Dot(v, v) / (2 * q.Mass);
+            energy += q.Energy;
+            inertia += Matrix.Inertia(p, q.Mass, q.Mass / 6);
+            low = (Math.Min(low.X, i), Math.Min(low.Y, j), Math.Min(low.Z, k));
+            high = (Math.Max(high.X, i + 1), Math.Max(high.Y, j + 1), Math.Max(high.Z, k + 1));
+        }
+        middle *= 1 / mass;
+        var own = inertia + Matrix.Inertia(middle, -mass, 0);
+        spin -= Vector3D.Cross(middle, momentum);
+        // 格子の中の回転による角運動量は状態に無いので、ここでは慣性からもその分を除く。
+        var turning = (own + new Matrix(-mass / 6, -mass / 6, -mass / 6, 0, 0, 0)).Inverse() * spin;
+        var (length, speed) = (units.Length, units.Speed);
+        var center = (new Vector3D(area.Low.X, area.Low.Y, area.Low.Z) + middle) * length;
+        var p1 = momentum * (units.Mass * speed);
+        var totals = new ConservedTotals(mass * units.Mass, p1, Vector3D.Cross(center, p1) + spin * (units.Mass * speed * length),
+            kinetic * units.Mass * speed * speed, (energy - kinetic) * units.Mass * speed * speed);
+        var box = new Box((area.Low.X + low.X, area.Low.Y + low.Y, area.Low.Z + low.Z), (area.Low.X + high.X, area.Low.Y + high.Y, area.Low.Z + high.Z));
+        return new(center, turning * (speed / length), totals, box, own);
+    }
+
+    /// <summary>前に調べた時から今までの、平均の角速度で回した向き。</summary>
+    private QuaternionD Turned(Body b, Vector3D angular)
+    {
+        var turn = (b.Angular + angular) * ((Steps - b.Seen) * TimeStep / 2);
+        var angle = turn.Length;
+        return angle < 1e-300 ? b.Turn : (QuaternionD.FromAxisAngle(turn, angle) * b.Turn).Normalized();
+    }
+
+    /// <summary>物体の位置を調べ、必要なら領域を作り直す。</summary>
+    private void Arrange()
+    {
+        var boxes = new Box[bodies.Length];
+        foreach (var r in regions)
+        {
+            if (r.Solver is null)
+            {
+                boxes[r.Members[0]] = Cover(Moved(bodies[r.Members[0]]));
+                continue;
+            }
+            foreach (var (i, m) in Observe(r))
+            {
+                bodies[i].Turn = Turned(bodies[i], m.Angular);
+                (bodies[i].Angular, bodies[i].Seen, boxes[i]) = (m.Angular, Steps, m.Box);
+            }
+        }
+        if (Failed)
+            return;
+        var home = new int[bodies.Length];
+        for (var r = 0; r < regions.Count; r++)
+            foreach (var i in regions[r].Members)
+                home[i] = r;
+        // 近い物体どうしをまとめる。境目で作り直しを繰り返さないよう、すでに同じ領域にある物体は、より離れるまで分けない。
+        var group = Enumerable.Range(0, bodies.Length).ToArray();
+        for (var a = 0; a < bodies.Length; a++)
+        for (var b = a + 1; b < bodies.Length; b++)
+            if (group[a] != group[b] && boxes[a].Gap(boxes[b]) < (home[a] == home[b] ? part : join))
+            {
+                var (from, to) = (group[b], group[a]);
+                for (var i = 0; i < group.Length; i++)
+                    if (group[i] == from)
+                        group[i] = to;
+            }
+        var next = new List<Region>();
+        foreach (var members in Enumerable.Range(0, bodies.Length).GroupBy(i => group[i]).Select(g => g.ToArray()))
+        {
+            var old = regions[home[members[0]]];
+            var same = old.Members.SequenceEqual(members);
+            var fits = old.Solver is null ? members.Length == 1 : old.Area.Holds(members.Select(i => boxes[i]).Aggregate((a, b) => a.Union(b)).Grow(narrow));
+            next.Add(same && fits ? old : Build(members, boxes));
+        }
+        foreach (var r in regions.Except(next))
+            r.Solver?.Dispose();
+        regions = next;
+    }
+
+    /// <summary>物体を、今の領域の状態を写した新しい領域に入れる。boxes は今の範囲で、格子を使っていない物体だけなら空でよい。</summary>
+    private Region Build(int[] members, Box[] boxes)
+    {
+        var area = members.Select(i => boxes.Length > 0 ? boxes[i] : Cover(Moved(bodies[i]))).Aggregate((a, b) => a.Union(b)).Grow(wide);
+        var (nx, ny, nz) = Size(area);
+        var n = checked((int)Count(area));
+        var states = new GprState<float>[checked(n * members.Length)];
+        foreach (var source in regions.Where(r => r.Members.Any(members.Contains)))
+        {
+            var cells = source.Solver?.Read();
+            var (ox, oy, oz) = Size(source.Area);
+            foreach (var i in source.Members.Where(members.Contains))
+            {
+                var to = Array.IndexOf(members, i) * n;
+                if (cells is null)
+                {
+                    Place(bodies[i], area, states.AsSpan(to, n));
+                    bodies[i].Seen = Steps;
+                    continue;
+                }
+                var from = Array.IndexOf(source.Members, i) * ox * oy * oz;
+                var (dx, dy, dz) = (source.Area.Low.X - area.Low.X, source.Area.Low.Y - area.Low.Y, source.Area.Low.Z - area.Low.Z);
+                for (var z = Math.Max(0, -dz); z < Math.Min(oz, nz - dz); z++)
+                for (var y = Math.Max(0, -dy); y < Math.Min(oy, ny - dy); y++)
+                {
+                    var (x, end) = (Math.Max(0, -dx), Math.Min(ox, nx - dx));
+                    cells.AsSpan(from + (z * oy + y) * ox + x, end - x).CopyTo(states.AsSpan(to + ((z + dz) * ny + y + dy) * nx + x + dx));
+                }
+            }
+        }
+        return new(members, area, new(accelerator, GridOf(area), [.. members.Select(i => bodies[i].Shape.Material)], units, states, courant));
+    }
+
+    /// <summary>領域の中で物体が占める格子の状態。</summary>
+    private GprState<float>[] Fill(ContinuumBody b, Box area)
+    {
+        var origin = new Vector3D(area.Low.X, area.Low.Y, area.Low.Z) * units.Length;
+        return GprSolver<float, Fp32>.Fill(b with
+        {
+            Contains = p => b.Contains(p + origin), Min = b.Min - origin, Max = b.Max - origin, Velocity = p => b.Velocity(p + origin),
+        }, GridOf(area), units);
+    }
+
+    /// <summary>格子を使わずに動かしていた物体を、今の位置の格子に置く。</summary>
+    private void Place(Body b, Box area, Span<GprState<float>> to)
+    {
+        var cells = Fill(Moved(b), area);
+        // 表面の格子を占める割合は点で数えるため、置く位置によって質量がわずかに変わる。表面の格子で調整し、合計を初めの値に合わせる。
+        var full = b.Shape.Material.Density / units.Density * (1 - 1e-6);
+        var (mass, surface) = (0.0, 0.0);
+        foreach (var q in cells)
+        {
+            mass += q.Mass;
+            surface += q.Mass < full ? q.Mass : 0;
+        }
+        var factor = surface > 0 ? (float)(1 + (b.Mass / units.Mass - mass) / surface) : 1;
+        for (var i = 0; i < cells.Length; i++)
+            to[i] = cells[i].Mass < full ? cells[i] * factor : cells[i];
+    }
+}

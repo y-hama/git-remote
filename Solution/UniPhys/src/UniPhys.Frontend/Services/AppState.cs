@@ -89,6 +89,7 @@ public sealed class AppState : BackgroundService
     private async Task Receive(StatusData status)
     {
         var reconnected = !Connected;
+        var halted = status.Halt is not null && Status?.Halt is null;
         Status = status;
         if (reconnected || Scene is null || Scene.Revision != status.Revision)
             await RefreshScene();
@@ -96,6 +97,8 @@ public sealed class AppState : BackgroundService
         if (reconnected)
             Selected = status.Selection.Length > 0 ? [status.Selection] : [];
         Selected = Selected.RemoveAll(id => Node(id) is null);
+        if (halted)
+            Notify(L[status.Halt], true);
         var now = DateTime.UtcNow;
         Samples = Samples.Enqueue(new(now, status.ActualFps, status.Occupancy));
         while (now - Samples.Peek().At > TimeSpan.FromSeconds(60))
@@ -177,8 +180,8 @@ public sealed class AppState : BackgroundService
 
     public Task SetView(ViewRequest request) => Call(view.SetViewAsync(request));
 
-    public Task Control(ControlRequest.Types.Action action, double timeScale = 1) =>
-        Call(simulation.ControlAsync(new() { Action = action, TimeScale = timeScale }));
+    public async Task Control(ControlRequest.Types.Action action, double timeScale = 1) =>
+        Report(await Call(simulation.ControlAsync(new() { Action = action, TimeScale = timeScale })));
 
     /// <summary>新しいオブジェクトを加えて選択する。</summary>
     public async Task Add(string name, IEnumerable<string> traits, bool group = false, params (string Trait, string Property, string Value)[] values)

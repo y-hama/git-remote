@@ -147,15 +147,16 @@ public sealed class SimulationApi(Engine engine) : SimulationService.SimulationS
     public override Task<Result> Control(ControlRequest request, ServerCallContext context) => engine.Invoke(e =>
     {
         e.EndDrag();
+        ValidationError? error = null;
         switch (request.Action)
         {
-            case ControlRequest.Types.Action.Play: e.Session.Play(); break;
+            case ControlRequest.Types.Action.Play: error = e.Session.Play(); break;
             case ControlRequest.Types.Action.Pause: e.Session.Pause(); break;
-            case ControlRequest.Types.Action.Step: e.Session.StepOnce(); break;
+            case ControlRequest.Types.Action.Step: error = e.Session.StepOnce(); break;
             case ControlRequest.Types.Action.Reset: e.Session.Reset(); break;
             case ControlRequest.Types.Action.TimeScale: e.Session.SetTimeScale(request.TimeScale); break;
         }
-        return new Result();
+        return error is null ? new Result() : new EditOutcome(EditStatus.Invalid, error).ToProto();
     });
 }
 
@@ -287,12 +288,33 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
         };
         if (s.Selection is { } id && s.Scene.Nodes.ContainsKey(id))
         {
-            var pose = s.Scene.WorldPose(id);
-            StateItem Item(string ja, string en, Vector3D v, Dimension dimension) =>
-                new() { Name = new() { Ja = ja, En = en }, Values = { v.X, v.Y, v.Z }, Unit = Units.Display(dimension, s.Scene.Scale).ToProto() };
-            status.SelectionState.Add(Item("位置（ワールド）", "Position (world)", pose.Position, Dimension.Length));
-            status.SelectionState.Add(Item("回転（ワールド）", "Rotation (world)", pose.Rotation.ToEuler(), Dimension.Angle));
+            var pose = s.Shown.WorldPose(id);
+            // 値がまだ無い時も項目は送り、再生の前後で行の数が変わらないようにする。
+            void Item(string ja, string en, Dimension dimension, params double[] values) => status.SelectionState.Add(
+                new StateItem { Name = new() { Ja = ja, En = en }, Values = { values }, Unit = Units.Display(dimension, s.Scene.Scale).ToProto() });
+            void Vector(string ja, string en, Dimension dimension, Vector3D? v) => Item(ja, en, dimension, v is { } a ? [a.X, a.Y, a.Z] : []);
+            void Number(string ja, string en, Dimension dimension, double? v) => Item(ja, en, dimension, v is { } a ? [a] : []);
+            Vector("位置（ワールド）", "Position (world)", Dimension.Length, pose.Position);
+            Vector("回転（ワールド）", "Rotation (world)", Dimension.Angle, pose.Rotation.ToEuler());
+            var body = s.World?.Bodies.GetValueOrDefault(id);
+            var moves = s.Scene.Nodes[id] is SceneGroup { Unified: true } || (s.Scene.Nodes[id] as SceneObject) is { } o && o.Trait(TraitKeys.Shape) is not null && o.Trait(TraitKeys.Dynamics) is not null;
+            if (moves)
+            {
+                Vector("速度", "Velocity", Dimension.Velocity, body?.Velocity);
+                Vector("角速度", "Angular velocity", Dimension.AngularVelocity, body?.AngularVelocity);
+                Number("質量", "Mass", Dimension.Mass, body?.Mass);
+                Number("運動エネルギー", "Kinetic energy", Dimension.Energy, body?.KineticEnergy);
+                Number("弾性エネルギー", "Elastic energy", Dimension.Energy, body?.ElasticEnergy);
+            }
         }
+        if (s.World?.Total is { } t)
+            status.Physics = new()
+            {
+                KineticEnergy = t.KineticEnergy, ElasticEnergy = t.ElasticEnergy, EnergyUnit = Units.Display(Dimension.Energy, s.Scene.Scale).ToProto(),
+                MassError = t.MassError, MomentumError = t.MomentumError, AngularMomentumError = t.AngularMomentumError, EnergyError = t.EnergyError, Cells = t.Cells,
+            };
+        if (s.Halt is { } halt)
+            status.Halt = halt.ToProto();
         return status;
     }
 }

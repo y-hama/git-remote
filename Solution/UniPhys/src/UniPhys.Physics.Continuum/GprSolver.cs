@@ -75,6 +75,8 @@ public struct GprLoad<T> where T : unmanaged, INumber<T>
     public Mat3<T> Gradient;
     /// <summary>格子の下側の3つの面が、それぞれ面に垂直に動く速度。面の両側に物体が無ければ Unknown。</summary>
     public Vec3<T> Face;
+    /// <summary>面の力の組が物体を回そうとする偶力のうち、この格子の分。応力は対称なので、正しくは 0 である。</summary>
+    public Vec3<T> Turn;
 }
 
 /// <summary>
@@ -588,13 +590,18 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
                     continue;
                 var d = Divide(states[at], material);
                 var mass = share * c.Mass * d.Mass / (c.Mass + d.Mass);
-                q.Momentum += (d.Velocity - c.Velocity) * mass;
-                q.Energy += (d.Energy - c.Energy) * mass;
+                // 運動量は、隣と結ぶ向きの成分だけを交換する。横向きも交換すると、回転する物体の隣どうしの正しい速度の差まで消えて、回転の勢いが失われる。
+                var push = Unit(axis) * (Component(d.Velocity - c.Velocity, axis) * mass);
+                q.Momentum += push;
+                q.Energy += Vec3<T>.Dot(push, d.Velocity + c.Velocity) * TReal.From(0.5) + (Internal(d) - Internal(c)) * mass;
                 q.Distortion += (d.Distortion + c.Distortion * -T.One) * mass;
             }
         }
         to[index] = q;
     }
+
+    /// <summary>質量あたりの全エネルギーから、運動エネルギーを除いた値。</summary>
+    private static T Internal(GprCell<T> c) => c.Energy - Vec3<T>.Dot(c.Velocity, c.Velocity) * TReal.From(0.5);
 
     /// <summary>薄い格子が、axis の方向の side の側の隣とまとまる割合。</summary>
     private static T Share(GprCell<T> c, int axis, int side)
@@ -712,6 +719,7 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
             var (tAbove, vAbove) = Face(center, d, Extrapolate(b, center, d, half, axis), Extrapolate(center, d, e, -half, axis), axis, material);
             var (lower, upper) = (Aperture(b, center, axis), Aperture(center, d, axis));
             load.Force += tAbove * upper - tBelow * lower;
+            load.Turn += Vec3<T>.Cross(Unit(axis), tAbove * upper + tBelow * lower) * -half;
             load.Power += Vec3<T>.Dot(tAbove, vAbove) * upper - Vec3<T>.Dot(tBelow, vBelow) * lower;
             load.Gradient += Mat3<T>.Outer(vAbove * upper - vBelow * lower, Unit(axis));
         }
@@ -788,45 +796,83 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
     }
 
     /// <summary>
-    /// 物体がわずかしか占めない格子で、力の余りを周りの格子へ配る分を求める（流束の再配分）。
+    /// 物体がわずかしか占めない格子の力の余りを、周りの格子へ配る分を求める（流束の再配分）。面の力の組が生む偶力も、ここで打ち消す。
     /// </summary>
     /// <remarks>
-    /// 薄い層は軽く、力をそのまま受けると1ステップで速度が大きく変わって計算が壊れる。そこで周りの27格子の平均の加速度に寄せ、
-    /// 余った力を質量に応じて周りへ配る。配るだけなので、運動量と全エネルギーの和は変わらない。
-    /// Force と Power は配る量（質量あたり）、Gradient は周りの平均の勾配を表す。
+    /// 薄い層は軽く、力をそのまま受けると1ステップで速度が大きく変わって計算が壊れる。そこで周りの27格子の平均の加速度に寄せ、余った力を周りへ配る。
+    /// 周りの格子が1つの剛体として受けるように「平行移動 ＋ 回転」の加速度で配るので、運動量、角運動量、全エネルギーの和が変わらない。
+    /// 質量に比例させるだけでは、力の働く位置がずれて、回転の勢いが失われる。
+    /// Force は加速度、Turn は角加速度、Power は質量あたりの内部エネルギーの増え方、Gradient は周りの平均の勾配を表す。
     /// </remarks>
     private static void ShareKernel(int index, GprGrid grid, ArrayView<GprCell<T>> all, ArrayView<GprLoad<T>> loads, ArrayView<GprLoad<T>> shares)
     {
         int body = index / grid.Cells, i = index % grid.Cells, x = i % grid.X, y = i / grid.X % grid.Y, z = i / (grid.X * grid.Y);
         shares[index] = new();
         var c = all[index];
-        var keep = Hold(c);
-        if (c.Mass == T.Zero || keep >= T.One)
+        if (c.Mass == T.Zero)
             return;
+        var keep = Hold(c);
         var (cells, own) = (all.SubView(body * grid.Cells, grid.Cells), loads.SubView(body * grid.Cells, grid.Cells));
         var sum = new GprLoad<T>();
         var (mass, fill) = (T.Zero, T.Zero);
+        Vec3<T> moment = new(), momentum = new(), spin = new();
+        T xx = T.Zero, yy = T.Zero, zz = T.Zero, xy = T.Zero, yz = T.Zero, zx = T.Zero;
         for (var k = 0; k < 27; k++)
         {
             int px = x + k % 3 - 1, py = y + k / 3 % 3 - 1, pz = z + k / 9 - 1;
             var at = At(grid, px, py, pz);
             if (at < 0 || cells[at].Mass == T.Zero)
                 continue;
+            var (m, r) = (cells[at].Mass, Around(k));
+            var p = Flip(cells[at].Velocity, Sides(grid, px, py, pz)) * m;
+            mass += m;
+            moment += r * m;
+            momentum += p;
+            spin += Vec3<T>.Cross(r, p);
+            xx += m * r.X * r.X; yy += m * r.Y * r.Y; zz += m * r.Z * r.Z;
+            xy += m * r.X * r.Y; yz += m * r.Y * r.Z; zx += m * r.Z * r.X;
+            if (keep >= T.One)
+                continue;
             var d = Reflect(own[at], grid, px, py, pz);
             sum.Force += d.Force;
             sum.Power += d.Power;
             sum.Gradient += d.Gradient;
-            mass += cells[at].Mass;
             fill += cells[at].Fill;
         }
         var load = loads[index];
-        var part = (T.One - keep) / mass;
-        shares[index] = new()
+        var (force, power) = (new Vec3<T>(), T.Zero);
+        if (keep < T.One)
         {
-            Force = (load.Force - sum.Force * (c.Mass / mass)) * part,
-            Power = (load.Power - sum.Power * (c.Mass / mass)) * part,
-            Gradient = sum.Gradient * (T.One / fill),
-        };
+            force = (load.Force - sum.Force * (c.Mass / mass)) * (T.One - keep);
+            power = (load.Power - sum.Power * (c.Mass / mass)) * (T.One - keep);
+            shares[index].Gradient = sum.Gradient * (T.One / fill);
+        }
+        // 重心のまわりの慣性モーメントで、偶力を角加速度に直す。
+        var mean = moment * (T.One / mass);
+        xx -= mean.X * moment.X; yy -= mean.Y * moment.Y; zz -= mean.Z * moment.Z;
+        xy -= mean.X * moment.Y; yz -= mean.Y * moment.Z; zx -= mean.Z * moment.X;
+        var turn = Solve(yy + zz, zz + xx, xx + yy, -xy, -yz, -zx, load.Turn * -T.One - Vec3<T>.Cross(mean, force));
+        var push = force * (T.One / mass) - Vec3<T>.Cross(turn, mean);
+        shares[index].Force = push;
+        shares[index].Turn = turn;
+        shares[index].Power = (power - Vec3<T>.Dot(push, momentum) - Vec3<T>.Dot(turn, spin)) * (T.One / mass);
+    }
+
+    /// <summary>27格子のうち k 番目の、中央から見た位置。</summary>
+    private static Vec3<T> Around(int k) => new(TReal.From(k % 3 - 1), TReal.From(k / 3 % 3 - 1), TReal.From(k / 9 - 1));
+
+    /// <summary>対称な行列の連立1次方程式を解く。物体が1点や1直線に集まっていて回せない時は 0。</summary>
+    private static Vec3<T> Solve(T xx, T yy, T zz, T xy, T yz, T zx, Vec3<T> b)
+    {
+        T cx = yy * zz - yz * yz, cy = yz * zx - xy * zz, cz = xy * yz - yy * zx;
+        var determinant = xx * cx + xy * cy + zx * cz;
+        var size = xx + yy + zz;
+        if (determinant <= size * size * size * TReal.From(1e-4))
+            return new();
+        var scale = T.One / determinant;
+        return new((cx * b.X + cy * b.Y + cz * b.Z) * scale,
+            (cy * b.X + (xx * zz - zx * zx) * b.Y + (xy * zx - xx * yz) * b.Z) * scale,
+            (cz * b.X + (xy * zx - xx * yz) * b.Y + (xx * yy - xy * xy) * b.Z) * scale);
     }
 
     /// <summary>力を自分で受け止める割合。格子の半分以上を占めていれば 1。</summary>
@@ -850,6 +896,7 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
             var (load, own) = (loads[index], shares[index]);
             var (force, power) = (load.Force, load.Power);
             var mass = T.Zero;
+            Vec3<T> moment = new(), momentum = new(), spin = new();
             for (var k = 0; k < 27; k++)
             {
                 int px = x + k % 3 - 1, py = y + k / 3 % 3 - 1, pz = z + k / 9 - 1;
@@ -857,12 +904,20 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
                 if (at < 0 || cells[at].Mass == T.Zero)
                     continue;
                 var d = Reflect(given[at], grid, px, py, pz);
-                force += d.Force * c.Mass;
-                power += d.Power * c.Mass;
+                var r = Around(k);
+                // 配る側から見ると、この格子は −r の位置にある。
+                var push = (d.Force - Vec3<T>.Cross(d.Turn, r)) * c.Mass;
+                force += push;
+                power += Vec3<T>.Dot(push, c.Velocity) + d.Power * c.Mass;
+                var p = Flip(cells[at].Velocity, Sides(grid, px, py, pz)) * cells[at].Mass;
                 mass += cells[at].Mass;
+                moment += r * cells[at].Mass;
+                momentum += p;
+                spin += Vec3<T>.Cross(r, p);
             }
-            force -= own.Force * mass;
-            power -= own.Power * mass;
+            // 配った合計を、自分の分から引く。
+            force -= own.Force * mass + Vec3<T>.Cross(own.Turn, moment);
+            power -= own.Power * mass + Vec3<T>.Dot(own.Force, momentum) + Vec3<T>.Dot(own.Turn, spin);
             q.Momentum += force * dt;
             q.Energy += power * dt;
             // DA/Dt = −A ∇v。
@@ -898,9 +953,14 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
     /// <summary>領域の外の位置 (x, y, z) にある時は、鏡に映した値。</summary>
     private static GprLoad<T> Reflect(GprLoad<T> q, GprGrid grid, int x, int y, int z)
     {
-        var s = new Vec3<T>(grid.IsMirrored(0, x) ? -T.One : T.One, grid.IsMirrored(1, y) ? -T.One : T.One, grid.IsMirrored(2, z) ? -T.One : T.One);
-        return new() { Force = Flip(q.Force, s), Power = q.Power, Gradient = Flip(q.Gradient, s) };
+        var s = Sides(grid, x, y, z);
+        // 回転の向きは、鏡に映すと、鏡に垂直な軸のまわりだけが変わらない。
+        return new() { Force = Flip(q.Force, s), Power = q.Power, Gradient = Flip(q.Gradient, s), Turn = Flip(q.Turn, s) * (s.X * s.Y * s.Z) };
     }
+
+    /// <summary>位置 (x, y, z) が鏡の向こうにある軸では −1、ほかは 1。</summary>
+    private static Vec3<T> Sides(GprGrid grid, int x, int y, int z)
+        => new(grid.IsMirrored(0, x) ? -T.One : T.One, grid.IsMirrored(1, y) ? -T.One : T.One, grid.IsMirrored(2, z) ? -T.One : T.One);
 
     private static Vec3<T> Flip(Vec3<T> v, Vec3<T> s) => new(v.X * s.X, v.Y * s.Y, v.Z * s.Z);
 

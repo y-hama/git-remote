@@ -6,7 +6,7 @@ public enum SceneScale { Micro, Normal, Macro }
 
 public readonly record struct LocalizedText(string Ja, string En);
 
-public enum Dimension { None, Length, Velocity, AngularVelocity, Density, Stress, Angle }
+public enum Dimension { None, Length, Velocity, AngularVelocity, Density, Stress, Angle, Mass, Energy }
 
 /// <summary>画面に出す単位。表示値 = SI 値 / SiPerUnit。</summary>
 public readonly record struct DisplayUnit(string Symbol, double SiPerUnit);
@@ -31,6 +31,8 @@ public static class Units
         (Dimension.AngularVelocity, _) => new("rad/s", 1),
         (Dimension.Density, _) => new("kg/m³", 1),
         (Dimension.Stress, _) => new("Pa", 1),
+        (Dimension.Mass, _) => new("kg", 1),
+        (Dimension.Energy, _) => new("J", 1),
         (Dimension.Angle, _) => new("°", Math.PI / 180),
         _ => new("", 1),
     };

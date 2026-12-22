@@ -134,4 +134,16 @@
   <data name="GizmoMove" xml:space="preserve"><value>Move (1)</value></data>
   <data name="GizmoRotate" xml:space="preserve"><value>Rotate (2)</value></data>
   <data name="GizmoScale" xml:space="preserve"><value>Scale (3)</value></data>
+  <data name="Cells" xml:space="preserve"><value>Cells</value></data>
+  <data name="KineticEnergy" xml:space="preserve"><value>Kinetic</value></data>
+  <data name="ElasticEnergy" xml:space="preserve"><value>Elastic</value></data>
+  <data name="TotalEnergy" xml:space="preserve"><value>Total</value></data>
+  <data name="MassError" xml:space="preserve"><value>Mass</value></data>
+  <data name="MomentumError" xml:space="preserve"><value>Momentum</value></data>
+  <data name="AngularMomentumError" xml:space="preserve"><value>Angular momentum</value></data>
+  <data name="EnergyError" xml:space="preserve"><value>Total energy</value></data>
+  <data name="PhysicsNotStarted" xml:space="preserve"><value>Play to see values</value></data>
+  <data name="StatParticlesNote" xml:space="preserve"><value>Cells used to solve the elastic bodies. Distant bodies that neither deform nor rotate are moved without cells.</value></data>
+  <data name="StatEnergyNote" xml:space="preserve"><value>Totals of the moving bodies. Elastic energy includes the vibration left inside bodies after a collision.</value></data>
+  <data name="StatErrorsNote" xml:space="preserve"><value>How far conserved quantities have drifted since time zero. Closer to 0 is more accurate.</value></data>
 </root>

@@ -134,4 +134,16 @@
   <data name="GizmoMove" xml:space="preserve"><value>移動 (1)</value></data>
   <data name="GizmoRotate" xml:space="preserve"><value>回転 (2)</value></data>
   <data name="GizmoScale" xml:space="preserve"><value>拡縮 (3)</value></data>
+  <data name="Cells" xml:space="preserve"><value>格子の数</value></data>
+  <data name="KineticEnergy" xml:space="preserve"><value>運動エネルギー</value></data>
+  <data name="ElasticEnergy" xml:space="preserve"><value>弾性エネルギー</value></data>
+  <data name="TotalEnergy" xml:space="preserve"><value>合計</value></data>
+  <data name="MassError" xml:space="preserve"><value>質量</value></data>
+  <data name="MomentumError" xml:space="preserve"><value>運動量</value></data>
+  <data name="AngularMomentumError" xml:space="preserve"><value>角運動量</value></data>
+  <data name="EnergyError" xml:space="preserve"><value>全エネルギー</value></data>
+  <data name="PhysicsNotStarted" xml:space="preserve"><value>再生すると値が出ます</value></data>
+  <data name="StatParticlesNote" xml:space="preserve"><value>弾性体を解いている格子の数です。変形も回転もしていない、離れた物体は、格子を使わずに動かします。</value></data>
+  <data name="StatEnergyNote" xml:space="preserve"><value>動く物体の合計です。弾性エネルギーには、ぶつかった後に物体の中に残る振動も含まれます。</value></data>
+  <data name="StatErrorsNote" xml:space="preserve"><value>本来は変わらない量が、時刻0からどれだけずれたかを表します。0 に近いほど正確です。</value></data>
 </root>

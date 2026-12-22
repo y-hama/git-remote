@@ -144,6 +144,85 @@ public sealed class ApiTests : IDisposable
         Assert.Equal((RunStateData.RunStopped, 0L), (call.ResponseStream.Current.State, call.ResponseStream.Current.Step));
     }
 
+    private Task<Result> Control(ControlRequest.Types.Action action) => backend.Simulation.ControlAsync(new() { Action = action }).ResponseAsync;
+
+    private async Task<StatusData> ReadStatus(Func<StatusData, bool> condition)
+    {
+        using var call = backend.Stream.Status(new(), cancellationToken: timeout.Token);
+        await foreach (var status in call.ResponseStream.ReadAllAsync(timeout.Token))
+            if (condition(status))
+                return status;
+        throw new InvalidOperationException("配信が終わった");
+    }
+
+    private async Task<string> AddBall(string model, double x, double speed)
+    {
+        var id = await backend.AddShape();
+        EditItem Set(string trait, string property, Value value) => new() { SetProperty = new() { Id = id, Trait = trait, Property = property, Value = value } };
+        var result = await backend.Edit(false, MoveTo(id, x), new EditItem { AddTrait = new() { Id = id, Trait = "dynamics" } }, Set("shape", "radius", new() { Real = 0.1 }),
+            Set("dynamics", "model", new() { Text = model }), Set("dynamics", "velocity", new() { Vector = new() { X = speed } }));
+        Assert.Equal(Status.Applied, result.Status);
+        return id;
+    }
+
+    [Fact]
+    public async Task Playing_moves_objects_and_reset_puts_them_back()
+    {
+        var id = await AddBall("rigid", -0.3, 2);
+        await AddBall("rigid", 0.3, 0);
+        await backend.View.SetViewAsync(new() { Width = 160, Height = 90, Selection = id });
+        var before = await ReadStatus(s => s.Selection == id);
+        Assert.Null(before.Physics);
+
+        Assert.Equal(Status.Applied, (await Control(ControlRequest.Types.Action.Play)).Status);
+        // 0.2 秒でぶつかり、同じ質量なので、当たった側はほぼ止まる。
+        var after = await ReadStatus(s => s.Time > 0.4);
+        Assert.Equal(before.SelectionState.Count, after.SelectionState.Count);
+        Assert.InRange(after.SelectionState.Single(i => i.Name.En == "Position (world)").Values[0], 0.05, 0.15);
+        Assert.InRange(after.SelectionState.Single(i => i.Name.En == "Velocity").Values[0], -0.1, 0.1);
+        Assert.InRange(after.Physics.EnergyError, -0.01, 0.01);
+        Assert.InRange(after.Physics.MomentumError, 0, 1e-6);
+        // 保存する設定は、時刻0のままである。
+        Assert.Equal(-0.3, (await backend.Scene.GetSceneAsync(new())).Nodes.Single(n => n.Id == id).Position.X);
+
+        await Control(ControlRequest.Types.Action.Reset);
+        var reset = await ReadStatus(s => s.State == RunStateData.RunStopped);
+        Assert.Equal((-0.3, 0.0), (reset.SelectionState[0].Values[0], reset.Time));
+        Assert.Null(reset.Physics);
+    }
+
+    /// <summary>剛体と弾性体が触れる直前で止まる。止まる時刻と位置は、描画の速さによらない。</summary>
+    [Fact]
+    public async Task Unsupported_contact_halts_at_the_same_state_at_any_frame_rate()
+    {
+        var id = await AddBall("rigid", -0.13, 1);
+        await AddBall("elastic", 0.13, -1);
+        var ends = new List<(long, double, long)>();
+        foreach (var fps in (int[])[15, 60])
+        {
+            await backend.View.SetViewAsync(new() { Width = 160, Height = 90, Fps = fps, Selection = id });
+            await Control(ControlRequest.Types.Action.Play);
+            var end = await ReadStatus(s => s.Halt is not null);
+            Assert.Equal(RunStateData.RunPaused, end.State);
+            ends.Add((end.Step, end.SelectionState[0].Values[0], end.Physics.Cells));
+            Assert.Equal(end.Halt.Ja, (await Control(ControlRequest.Types.Action.Play)).Message.Ja);
+            await Control(ControlRequest.Types.Action.Reset);
+            Assert.Null((await ReadStatus(s => s.State == RunStateData.RunStopped)).Halt);
+        }
+        Assert.Equal(ends[0], ends[1]);
+    }
+
+    [Fact]
+    public async Task Overlapping_objects_are_refused_with_the_reason()
+    {
+        await AddBall("rigid", 0, 0);
+        await AddBall("rigid", 0.1, 0);
+        var result = await Control(ControlRequest.Types.Action.Play);
+        Assert.Equal(Status.Invalid, result.Status);
+        Assert.NotEmpty(result.Message.Ja);
+        Assert.Equal(RunStateData.RunStopped, (await ReadStatus(_ => true)).State);
+    }
+
     [Fact]
     public async Task Running_time_follows_the_wall_clock_and_time_scale()
     {

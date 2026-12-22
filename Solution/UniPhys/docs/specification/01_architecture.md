@@ -10,7 +10,7 @@
 | `UniPhys.Core` | なし | シーン、特性、スキーマ、検査、状態遷移 |
 | `UniPhys.Compute` | ILGPU | デバイス、役割割当、計測 |
 | `UniPhys.Physics.Common` | Core, Compute | FP32/FP64 共通の数値型、連続体の入力・単位・保存量、ソルバの共通の窓口 |
-| `UniPhys.Physics.Continuum` | Physics.Common | GPR 連続体のソルバ |
+| `UniPhys.Physics.Continuum` | Physics.Common | GPR 連続体と剛体極限のソルバ、シーンの物体の組み立て（`SceneWorld`） |
 | `UniPhys.Physics.Validation` | Physics.Common | 検証用 MPM、理論値、合格基準の測り方 |
 | `UniPhys.Rendering` | Core, Compute | カメラ、交差、各レイヤー |
 | `UniPhys.Backend` | 上のすべて | ホスト、API、描画ループ、画像圧縮 |
@@ -35,7 +35,8 @@
 ## スレッド
 
 - **シミュレーション**: 物理状態を変更できる唯一のスレッド。編集コマンドも待ち行列に入れてここで実行する。
-- **描画**: 状態の写しを読むだけで、変更しない。
+- **描画**: 状態の写しを読むだけで、変更しない。写しは毎秒60回までに限って作る。
+- 物理と描画は、同じデバイスを使う時も、アクセラレータ（命令の列）を分ける。別々のスレッドから同時に使うため。
 - **圧縮・配信**: 送信が詰まったら古い画像を捨てる。物理と描画を待たせない。
 
 ## 起動

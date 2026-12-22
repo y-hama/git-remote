@@ -1,0 +1,45 @@
+using System.Collections.Immutable;
+
+namespace UniPhys.Core;
+
+/// <summary>1つの物体、または「一体」グループの、今の状態。SI 単位。</summary>
+public sealed record BodyReport(Vector3D Velocity, Vector3D AngularVelocity, double Mass, double KineticEnergy, double ElasticEnergy);
+
+/// <summary>系全体の量と、保存則の破れ。</summary>
+/// <param name="MassError">質量の変化 ÷ 時刻0の値。</param>
+/// <param name="MomentumError">運動量の変化 ÷ 時刻0の各物体の運動量の大きさの和。</param>
+/// <param name="AngularMomentumError">角運動量の変化 ÷ 時刻0の各物体の角運動量の大きさの和。</param>
+/// <param name="EnergyError">全エネルギーの変化 ÷ 時刻0の値。</param>
+/// <param name="Cells">物体を解いている格子の数。</param>
+public sealed record WorldReport(double KineticEnergy, double ElasticEnergy, double MassError, double MomentumError, double AngularMomentumError, double EnergyError, long Cells);
+
+/// <summary>ある時刻の、動いた物体の姿勢（ワールド座標）と状態の写し。</summary>
+public sealed record WorldView(ImmutableDictionary<Guid, Pose> Poses, ImmutableDictionary<Guid, BodyReport> Bodies, WorldReport Total)
+{
+    /// <summary>時刻0のシーンの物体を、今の位置に置いたもの。</summary>
+    public Scene Place(Scene scene)
+    {
+        foreach (var (id, pose) in Poses)
+            if (scene.Nodes.TryGetValue(id, out var node))
+                scene = scene.Set(node with { Pose = node.Parent is { } parent ? scene.WorldPose(parent).Inverse() * pose : pose });
+        return scene;
+    }
+}
+
+/// <summary>シーンから作った、時間とともに変わる物理の状態。シミュレーションスレッドだけから使う。</summary>
+public interface IWorld : IDisposable
+{
+    /// <summary>1ステップの長さ [s]。途中で変わらない。</summary>
+    double TimeStep { get; }
+    /// <summary>これ以上正しく計算できない理由。計算を続けられる間は null。</summary>
+    LocalizedText? Halt { get; }
+    void Step();
+    /// <summary>今の状態の写し。何度呼んでも、その後の計算の結果は変わらない。</summary>
+    WorldView Look();
+}
+
+/// <summary>シーンを物理で動かせない理由を伝える。</summary>
+public sealed class WorldException(ValidationError error) : Exception(error.Message.En)
+{
+    public ValidationError Error { get; } = error;
+}
