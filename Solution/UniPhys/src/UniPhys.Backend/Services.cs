@@ -329,6 +329,8 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
                 if (a is { Value: { } value, Bound: { } bound })
                     (item.Value, item.Bound) = (value, bound);
                 status.Physics.Approximations.Add(item);
+                if (a.Value >= a.Bound && a.Advice is { } advice)
+                    status.Physics.Advice ??= advice.ToProto();
             }
         }
         if (s.Output is { } output)

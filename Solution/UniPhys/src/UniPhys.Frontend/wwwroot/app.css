@@ -95,7 +95,7 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .info { display: grid; grid-template-columns: 160px 330px 230px; gap: 8px; padding: 0 0 6px; width: max-content; align-items: start; }
 .info dl > div { padding: 1px 8px; gap: 8px; }
 .info dt { flex: none; }
-.info.physics { grid-template-columns: 270px 480px; } .info.physics.wide { grid-template-columns: 780px; }
+.info.physics { grid-template-columns: 270px 480px; } .info.physics.wide { display: block; width: auto; min-width: 560px; max-width: 900px; }
 .info .note { margin: 0; padding: 4px 8px; color: var(--muted); font-size: 12px; line-height: 1.4; }
 .series-1 { --series: #338ced; } .series-2 { --series: #e76624; } .series-3 { --series: #00a888; } .series-4 { --series: #d28e05; } .series-5 { --series: #d1589f; }
 .key { display: inline-block; width: 10px; height: 3px; margin-right: 6px; vertical-align: middle; background: var(--series); }
@@ -106,7 +106,8 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .physics-chart figcaption { height: 20px; padding-left: 66px; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .gravity { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 8px; padding: 2px 8px 6px; } .gravity select { min-width: 0; width: 100%; } .gravity .field { grid-column: 1 / -1; padding: 0; }
 .method { display: flex; align-items: center; gap: 8px; padding: 2px 8px 6px; } .method select { width: 300px; }
-.physics table { border-collapse: collapse; margin-left: 8px; } .physics th { text-align: left; color: var(--muted); font-weight: normal; } .physics th, .physics td { padding: 1px 16px 1px 0; white-space: nowrap; }
+.physics table { border-collapse: collapse; margin-left: 8px; } .physics th { text-align: left; color: var(--muted); font-weight: normal; } .physics th, .physics td { padding: 1px 16px 1px 0; vertical-align: top; }
+.physics table { table-layout: fixed; width: calc(100% - 8px); } .physics th:nth-child(1) { width: 24%; } .physics th:nth-child(2) { width: 28%; } .physics th:nth-child(3) { width: 130px; } .physics td:nth-child(3) { white-space: nowrap; font-variant-numeric: tabular-nums; } .physics td.over { color: var(--warning); }
 .info dd { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chart { margin: 0 0 6px; width: 230px; position: relative; padding-right: 50px; }
 .chart figcaption { color: var(--muted); white-space: nowrap; overflow: hidden; margin-right: -50px; } .chart strong { display: inline-block; min-width: 7ch; text-align: right; color: var(--text); margin: 0 4px; font-variant-numeric: tabular-nums; }

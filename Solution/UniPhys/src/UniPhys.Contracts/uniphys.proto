@@ -252,6 +252,7 @@ message PhysicsData {
   double potential_energy = 11;
   double heat = 12;   // 摩擦と弾まない衝突で失われた運動エネルギー
   double total_energy = 13;
+  Text advice = 40;   // 使っている近似が合わない時に勧めること
 }
 // 使っている近似。value が bound より小さければ、省いた効果は無視できる。値で判断しないものは無し
 message ApproximationData { Text target = 1; Text limit = 2; Text basis = 3; optional double value = 4; optional double bound = 5; }

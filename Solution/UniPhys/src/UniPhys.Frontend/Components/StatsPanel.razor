@@ -20,6 +20,10 @@
                 {
                     <span class="warning" data-testid="halt" title="@L[halt]">⚠ @L[halt]</span>
                 }
+                else if (s.Physics?.Advice is { } advice)
+                {
+                    <span class="warning" data-testid="advice" title="@L[advice]">⚠ @L[advice]</span>
+                }
                 else if (s.Overloaded)
                 {
                     <span class="warning" data-testid="overloaded" title="@L["Overloaded"]">⚠ @L["Overloaded"]</span>
@@ -83,12 +87,13 @@
                                 else
                                 {
                                     <table data-testid="approximations">
-                                        <thead><tr><th>@L["ApproximationTarget"]</th><th>@L["ApproximationLimit"]</th><th>@L["ApproximationBasis"]</th></tr></thead>
+                                        <thead><tr><th>@L["ApproximationTarget"]</th><th>@L["ApproximationLimit"]</th><th>@L["ApproximationValue"]</th><th>@L["ApproximationBasis"]</th></tr></thead>
                                         <tbody>
                                             @foreach (var a in s.Physics.Approximations)
                                             {
                                                 <tr><td>@L[a.Target]</td><td>@L[a.Limit]</td>
-                                                    <td>@L[a.Basis]@if (a.HasValue) { <text> = @Numbers.Text(a.Value) @(a.Value < a.Bound ? "<" : "⚠ ≥") @Numbers.Text(a.Bound)</text> }</td></tr>
+                                                    <td class="@(a.HasValue && a.Value >= a.Bound ? "over" : "")">@(a.HasValue ? $"{(a.Value < a.Bound ? "" : "⚠ ")}{Numbers.Text(a.Value)} {(a.Value < a.Bound ? "<" : "≥")} {Numbers.Text(a.Bound)}" : "—")</td>
+                                                    <td>@L[a.Basis]</td></tr>
                                             }
                                         </tbody>
                                     </table>

@@ -26,7 +26,13 @@ public sealed class SceneWorld : IWorld
     /// <summary>1つの剛体の表面の、格子の数の上限。</summary>
     private const double maxSurface = 60_000;
 
-    private sealed record Item(SceneObject Node, BodyShape Shape, ContinuumBody Body, bool Spins, Guid? Group);
+    private sealed record Item(SceneObject Node, BodyShape Shape, ContinuumBody Body, bool Spins, Guid? Group)
+    {
+        public string Model => Node.Trait(TraitKeys.Dynamics)!.Text("model");
+        /// <summary>剛体としたら見込まれる変形 ÷ 大きさ。「自動」では、時刻0の配置から見積もった衝突も含める。</summary>
+        public double Deformation { get; init; }
+    }
+
 
     private readonly Item[] elastic, rigid;
     private readonly IElasticField? field;
@@ -49,10 +55,15 @@ public sealed class SceneWorld : IWorld
         detail ??= WorldDetail.For(accelerator);
         var items = scene.InTreeOrder().OfType<SceneObject>().Select(n => Read(scene, n, meshes)).OfType<Item>().ToArray();
         CheckOverlap(items);
-        elastic = [.. items.Where(i => i.Group is null && i.Node.Trait(TraitKeys.Dynamics)!.Text("model") == "elastic")];
+        gravity = scene.Gravity;
+        var all = items.Select(i => (i.Body, i.Shape)).ToArray();
+        items = [.. items.Select((i, k) => i.Body.Fixed ? i : i with
+        {
+            Deformation = Math.Max(RigidLimit.OfWeight(i.Body, i.Shape, gravity.Length), i.Model == "auto" ? RigidLimit.OfImpact(i.Body, RigidLimit.FastestImpact(all, k, gravity)) : 0),
+        })];
+        elastic = [.. items.Where(i => i.Group is null && (i.Model == "elastic" || i.Model == "auto" && i.Body.Pivot is null && i.Deformation >= RigidLimit.Bound))];
         rigid = [.. items.Except(elastic)];
 
-        gravity = scene.Gravity;
         if (rigid.Length > 0)
         {
             var sizes = rigid.Select(i =>
@@ -167,6 +178,23 @@ public sealed class SceneWorld : IWorld
         if (rigid.Length > 0)
             yield return new(new($"剛体（{rigid.Length}個）", $"Rigid bodies ({rigid.Length})"), new("剛体極限（硬さ → ∞）", "Rigid limit (stiffness → ∞)"),
                 new("最も速い物体の速さ ÷ 光速", "Fastest body ÷ speed of light"), fastest / light, 0.01);
+        var bending = rigid.Index().Where(r => !r.Item.Body.Fixed).Select(r => (r.Item, Ratio: Math.Max(r.Item.Deformation, RigidLimit.OfImpact(r.Item.Body, solids!.StrongestImpact(r.Index))))).ToArray();
+        if (bending.Length > 0)
+        {
+            var (worst, ratio) = bending.MaxBy(r => r.Ratio);
+            yield return new(new("剛体の、省いた変形", "Neglected deformation of rigid bodies"), new("変形しない（硬さ → ∞）", "No deformation (stiffness → ∞)"),
+                new($"ヤング率、重さ、ぶつかった速さから見積もった変形 ÷ 大きさ。最大は「{worst.Node.Name}」", $"Deformation ÷ size estimated from Young's modulus, weight and impact speed; largest for \"{worst.Node.Name}\""), ratio, RigidLimit.Bound)
+            {
+                Advice = new($"「{worst.Node.Name}」は剛体とみなすには柔らかすぎます。「変形」を「弾性体」にするか、ヤング率を見直してください", $"\"{worst.Node.Name}\" is too soft to be treated as rigid. Set its deformation to Elastic, or its Young's modulus to that of the real material"),
+            };
+        }
+        var chosen = elastic.Concat(rigid).Where(i => i.Model == "auto").ToArray();
+        if (chosen.Length > 0)
+        {
+            var soft = chosen.Count(i => elastic.Contains(i));
+            yield return new(new($"変形を「自動」とした物体（{chosen.Length}個）", $"Bodies with automatic deformation ({chosen.Length})"), new($"弾性体 {soft}個、剛体 {chosen.Length - soft}個", $"{soft} elastic, {chosen.Length - soft} rigid"),
+                new($"見込まれる変形 ÷ 大きさ が {RigidLimit.Bound} 以上なら弾性体。「一体」グループの中と、支点で留めた物体は剛体", $"Elastic if the expected deformation ÷ size is {RigidLimit.Bound} or more; rigid inside unified groups and on pivots"));
+        }
         if (gravity != Vector3D.Zero)
             yield return new(new("一様な重力", "Uniform gravity"), new("遠くの大きな天体の引力を一様とみなす", "Pull of a large distant body taken as uniform"), new("シーンの設定", "Scene setting"));
         if (solids is { DeepestPotential: > 0 and var depth })
@@ -211,7 +239,7 @@ public sealed class SceneWorld : IWorld
         var body = new ContinuumBody(material, shape.Contains, shape.Min, shape.Max, p => velocity + Vector3D.Cross(spin, p - shape.Center))
         {
             Exact = shape.Exact, Contact = new(dynamics.Real("friction"), dynamics.Real("restitution")), Fixed = dynamics.Text("model") == "fixed",
-            Pivot = dynamics.Text("model") == "rigid" && dynamics.Text("support") == "pivot" ? world.Transform(dynamics.Vector("pivot")) : null,
+            Pivot = dynamics.Text("model") is "rigid" or "auto" && dynamics.Text("support") == "pivot" ? world.Transform(dynamics.Vector("pivot")) : null,
         };
         return new(node, shape, body, spin.Length > 0, group);
     }
