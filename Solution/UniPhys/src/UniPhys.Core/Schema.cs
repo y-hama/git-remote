@@ -117,7 +117,7 @@ public static class SchemaCatalog
             Choice("kind", new("種類", "Kind"), new("物理には影響しない照明", "Light that does not affect physics"), false, "point",
                 new("point", new("点", "Point")), new("directional", new("平行光（−Z 方向）", "Directional (along −Z)"))),
             Color("color", Vector3D.One),
-            new("intensity", PropertyType.Real, new("強さ", "Intensity"), new("相対的な明るさ", "Relative brightness"))
+            new("intensity", PropertyType.Real, new("強さ", "Intensity"), new("点は代表長さの5倍（ノーマルでは 5 m）離れた面での明るさで、距離の2乗に反比例する。平行光は距離によらない", "Point: brightness at five characteristic lengths (5 m at normal scale), falling with the square of distance. Directional: independent of distance"))
             {
                 Min = 0, Max = 1000, Default = _ => new PropertyValue.Real(1),
             },

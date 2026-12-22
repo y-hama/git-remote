@@ -74,4 +74,20 @@ public class IntersectionTests
         }
         Assert.InRange(hits, 200, 600);
     }
+
+    [Fact]
+    public void Torus_is_hit_on_the_near_side_at_its_outer_edge()
+    {
+        // 外周では、境界の球と表面が接する。丸め誤差で内側から始まったと誤ると、裏側に当たってしまう。
+        var random = new Random(1);
+        for (var i = 0; i < 20000; i++)
+        {
+            var eye = new Float3(16f + random.NextSingle(), random.NextSingle() - 0.5f, random.NextSingle() - 0.5f);
+            var angle = random.NextSingle() * 0.6f - 0.3f;
+            var edge = new Float3(1.4f * MathF.Cos(angle), 1.4f * MathF.Sin(angle), 0.002f * (random.NextSingle() - 0.5f));
+            var shape = new ShapeData { Kind = ShapeKind.Torus, Minor = 0.4f, R0 = new(1f, 0f, 0f), R1 = new(0f, 1f, 0f), R2 = new(0f, 0f, 1f), T = eye };
+            var hit = Intersection.Intersect(shape, (edge - eye).Normalized(), default, default);
+            Assert.InRange(hit.T, 0f, (edge - eye).Length() + 0.1f);
+        }
+    }
 }

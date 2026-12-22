@@ -56,6 +56,7 @@
         <hr />
         @Choice(L["ShowGrid"], App.Scene?.ShowGrid == true, () => App.SetView(new() { ShowGrid = App.Scene?.ShowGrid != true }))
         @Choice(L["ShowAxes"], App.Scene?.ShowAxes == true, () => App.SetView(new() { ShowAxes = App.Scene?.ShowAxes != true }))
+        @Choice(L["AmbientLight"], App.Scene?.AmbientLight == true, () => App.SetView(new() { AmbientLight = App.Scene?.AmbientLight != true }))
         @Later("Quality", "M2")
         @Later("FieldLayers", "M4")
         <hr />

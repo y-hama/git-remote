@@ -5,6 +5,7 @@
     <h2>@L["SceneInfo"]</h2>
     <div class="scroll">
         <h3>@L["Display"]</h3>
+        <label class="check" title="@L["AmbientLightHint"]"><input type="checkbox" data-testid="ambient-light" checked="@(App.Scene?.AmbientLight)" @onchange="e => App.SetView(new() { AmbientLight = (bool)e.Value! })" />@L["AmbientLight"]</label>
         <label class="check"><input type="checkbox" data-testid="show-grid" checked="@(App.Scene?.ShowGrid)" @onchange="e => App.SetView(new() { ShowGrid = (bool)e.Value! })" />@L["ShowGrid"]</label>
         <label class="check"><input type="checkbox" data-testid="show-axes" checked="@(App.Scene?.ShowAxes)" @onchange="e => App.SetView(new() { ShowAxes = (bool)e.Value! })" />@L["ShowAxes"]</label>
         <dl><div><dt>@L["Scale"]</dt><dd data-testid="scale-name">@L[App.Scene?.Scale switch { Scale.Micro => "ScaleMicro", Scale.Macro => "ScaleMacro", _ => "ScaleNormal" }]</dd></div></dl>
