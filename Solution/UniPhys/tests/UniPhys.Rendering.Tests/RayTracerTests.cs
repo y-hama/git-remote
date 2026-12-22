@@ -182,6 +182,63 @@ public class RayTracerTests(RayTracerFixture fixture) : IClassFixture<RayTracerF
         Assert.All(Enumerable.Range(0, width * height), i => Assert.True(IsObject(image, i)));
     }
 
+    /// <summary>帯に分けて描いた画像は、一度に描いた画像とすべての画素が一致する。継ぎ目は無い。</summary>
+    [Fact]
+    public void Image_drawn_in_bands_equals_the_whole()
+    {
+        var scene = With("sphere");
+        scene = scene with { View = scene.View with { ShowAxes = true, ShowGrid = true, AmbientLight = true } };
+        var camera = Camera.Of(scene);
+        var whole = fixture.Tracer.Render(scene, camera, 200, 120);
+        var bands = new LargeImage(scene, camera, 200, 120, bandRays: 200 * 7);
+        var count = 1;
+        while (bands.Next(fixture.Tracer))
+            count++;
+        Assert.Equal(18, count);
+        Assert.Equal(whole.Rgba, bands.Result.Rgba);
+    }
+
+    /// <summary>1画素を分けて描いても、物体の大きさ、面の明るさ、補助線の濃さは変わらず、輪郭だけが滑らかになる。</summary>
+    [Fact]
+    public void Supersampling_smooths_edges_only()
+    {
+        var scene = With("sphere");
+        scene = scene with { View = scene.View with { ShowAxes = false, ShowGrid = true, AmbientLight = true } };
+        var camera = Camera.Of(scene);
+        Image Draw(int samples)
+        {
+            var image = new LargeImage(scene, camera, 240, 160, samples);
+            while (image.Next(fixture.Tracer)) { }
+            return image.Result;
+        }
+        var (rough, fine) = (Draw(1), Draw(4));
+        var differences = Enumerable.Range(0, rough.Rgba.Length).Select(i => Math.Abs(rough.Rgba[i] - fine.Rgba[i])).ToArray();
+        Assert.InRange(differences.Average(), 0.01, 2.5);
+        Assert.InRange(Math.Abs(rough.Rgba.Average(b => b) - fine.Rgba.Average(b => b)), 0, 0.5);
+        var middle = (80 * 240 + 120) * 4;
+        Assert.InRange(differences[middle], 0, 1);
+        Assert.True(differences.Max() > 40);
+    }
+
+    /// <summary>縦横比を変えても、元の範囲がすべて入り、縮尺の基準の側は変わらない。</summary>
+    [Theory]
+    [InlineData(1280, 720, 1)]
+    [InlineData(1280, 720, 9.0 / 16)]
+    [InlineData(1280, 720, 21.0 / 9)]
+    [InlineData(600, 900, 16.0 / 9)]
+    [InlineData(600, 900, 2.0 / 3)]
+    public void Contained_view_covers_the_original_range(int width, int height, double aspect)
+    {
+        var camera = Camera.Of(Scene.Create(SceneScale.Normal));
+        var (w, h) = aspect >= 1 ? (3840, (int)Math.Round(3840 / aspect)) : ((int)Math.Round(3840 * aspect), 3840);
+        var wide = camera.Contain(width, height, aspect);
+        Assert.Equal((camera.Position, camera.Forward, camera.Up), (wide.Position, wide.Forward, wide.Up));
+        var (x, y) = (camera.PixelSize(width, height) * width, camera.PixelSize(width, height) * height);
+        var (x1, y1) = (wide.PixelSize(w, h) * w, wide.PixelSize(w, h) * h);
+        Assert.True(x1 >= x * 0.999 && y1 >= y * 0.999);
+        Assert.InRange(Math.Min(x1 / x, y1 / y), 0.999, 1.001);
+    }
+
     [Fact]
     public void Thick_torus_is_drawn_to_its_outer_edge()
     {
