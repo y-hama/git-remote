@@ -6,7 +6,11 @@ namespace UniPhys.Physics;
 /// <summary>弾性体1つを、初めの姿勢からの移動と回転、保存量で表したもの。SI 単位、角運動量は原点のまわり。</summary>
 /// <param name="Center">重心の位置。</param>
 /// <param name="Turn">初めの向きからの回転。物体全体の平均の角速度を積み重ねたもの。</param>
-public sealed record ElasticBodyState(Vector3D Center, QuaternionD Turn, Vector3D AngularVelocity, ConservedTotals Totals);
+public sealed record ElasticBodyState(Vector3D Center, QuaternionD Turn, Vector3D AngularVelocity, ConservedTotals Totals)
+{
+    /// <summary>今の表面。まだ計算せずに動かしている、変形していない物体では null。</summary>
+    public Surface? Surface { get; init; }
+}
 
 /// <summary>広い空間を動き回り、ぶつかり合う弾性体の計算。</summary>
 public interface IElasticField : IDisposable
@@ -30,4 +34,5 @@ public interface IElasticField : IDisposable
 
 /// <param name="spins">物体ごとに、初めから回っているか。</param>
 /// <param name="cellSize">格子の幅 [m]。すべての物体で共通。</param>
-public delegate IElasticField ElasticFieldFactory(Accelerator accelerator, IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<bool> spins, double cellSize);
+/// <param name="outlines">描画のための、物体ごとの時刻0の表面。無ければ表面を求めない。</param>
+public delegate IElasticField ElasticFieldFactory(Accelerator accelerator, IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<bool> spins, double cellSize, IReadOnlyList<Surface>? outlines);

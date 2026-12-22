@@ -57,7 +57,9 @@ public sealed class SceneWorld : IWorld
             foreach (var i in elastic)
                 if (i.Shape.HalfThickness < 3 * size)
                     throw Fail(i, "は、他の弾性体に比べて小さいか薄すぎるため、同じ細かさの格子で計算できません", "is too small or thin compared with the other elastic bodies to be computed on the same grid");
-            field = (createField ?? ((a, bodies, spins, h) => new ElasticField(a, bodies, spins, h)))(accelerator, [.. elastic.Select(i => i.Body)], [.. elastic.Select(i => i.Spins)], size);
+            // 描画のための表面。
+            Surface[] outlines = [.. elastic.Select(i => BodySurface.Of(i.Node, scene.WorldPose(i.Node.Id), meshes, size))];
+            field = (createField ?? ((a, bodies, spins, h, surfaces) => new ElasticField(a, bodies, spins, h, surfaces)))(accelerator, [.. elastic.Select(i => i.Body)], [.. elastic.Select(i => i.Spins)], size, outlines);
         }
         if (rigid.Length > 0)
         {
@@ -121,6 +123,7 @@ public sealed class SceneWorld : IWorld
             poses[elastic[i].Node.Id] = new(state.Center + state.Turn.Rotate(from.Position - centers[i]), (state.Turn * from.Rotation).Normalized());
             bodies[elastic[i].Node.Id] = new(t.Momentum * (1 / t.Mass), state.AngularVelocity, t.Mass, t.KineticEnergy, t.ElasticEnergy);
         }
+        var surfaces = Enumerable.Range(0, elastic.Length).Where(i => states[i].Surface is not null).ToImmutableDictionary(i => elastic[i].Node.Id, i => states[i].Surface!);
         var parts = solids?.Totals() ?? [];
         for (var i = 0; i < rigid.Length; i++)
         {
@@ -137,6 +140,7 @@ public sealed class SceneWorld : IWorld
         }
         var view = new WorldView(poses.ToImmutable(), bodies.ToImmutable(), Report([.. states.Select(x => x.Totals), .. parts]))
         {
+            Surfaces = surfaces,
             Approximations = [.. Approximations(bodies.Values.Select(b => b.Velocity.Length).DefaultIfEmpty(0).Max())],
         };
         seen = (steps, view);

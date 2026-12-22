@@ -49,12 +49,16 @@ public struct BvhNode
 public struct TriangleData
 {
     public Float3 A, E1, E2;
+    /// <summary>角ごとの法線。滑らかな面に使う。平らな面では 0。</summary>
+    public Float3 NormalA, NormalB, NormalC;
 }
 
 public struct Hit
 {
     public float T;
     public Float3 Normal;
+    /// <summary>明るさの計算に使う、滑らかにつないだ法線。無ければ 0 で、Normal を使う。</summary>
+    public Float3 Smooth;
 }
 
 /// <summary>光線と単位形状の交差。カーネルと CPU のどちらからも呼べる。</summary>
@@ -83,6 +87,7 @@ public static class Intersection
             return hit;
         hit.T = (hit.T + shift) / scale;
         hit.Normal = shape.NormalToWorld(hit.Normal);
+        hit.Smooth = shape.NormalToWorld(hit.Smooth);
         return hit;
     }
 
@@ -259,7 +264,7 @@ public static class Intersection
                 var t = Float3.Dot(tri.E2, q) / det;
                 // 隣り合う三角形の継ぎ目から向こうが見えないよう、わずかに広げる。
                 if (u >= -1e-6f && v >= -1e-6f && u + v <= 1f + 1e-6f && t > min && t < best.T)
-                    best = new() { T = t, Normal = Float3.Cross(tri.E1, tri.E2) };
+                    best = new() { T = t, Normal = Float3.Cross(tri.E1, tri.E2), Smooth = tri.NormalA * (1f - u - v) + tri.NormalB * u + tri.NormalC * v };
             }
             i++;
         }

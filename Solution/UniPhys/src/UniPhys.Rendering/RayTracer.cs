@@ -38,6 +38,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
     private readonly Input<LightData> lightInput = new(accelerator);
     private readonly Input<BvhNode> nodeInput = new(accelerator);
     private readonly Input<TriangleData> triangleInput = new(accelerator);
+    private readonly Dictionary<Guid, SurfaceBvh> deformed = [];
     private readonly MemoryBuffer1D<int, Stride1D.Dense> picked = accelerator.Allocate1D<int>(1);
     private MemoryBuffer1D<uint, Stride1D.Dense>? color;
     private MemoryBuffer1D<float, Stride1D.Dense>? depth;
@@ -48,14 +49,15 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
     public (TimeSpan Compute, TimeSpan Transfer) LastTimes { get; private set; }
 
     /// <summary>物体を描き、シーンの表示設定に従う補助線と、ハンドルを重ねる。</summary>
+    /// <param name="surfaces">変形した物体の、今の表面。元の形の代わりに描く。</param>
     /// <param name="reuse">使い終えた画像の領域。大きさが同じなら書き込み先に使う。</param>
-    public Image Render(Scene scene, Camera camera, int width, int height, Gizmo? gizmo = null, byte[]? reuse = null)
+    public Image Render(Scene scene, Camera camera, int width, int height, Gizmo? gizmo = null, byte[]? reuse = null, IReadOnlyDictionary<Guid, Surface>? surfaces = null)
     {
         var start = Stopwatch.GetTimestamp();
         var pixels = width * height;
         Resize(pixels);
         var blocks = (pixels + blockSize - 1) / blockSize;
-        var (shapes, _, lights, nodes, triangles) = Prepare(scene, camera);
+        var (shapes, _, lights, nodes, triangles) = Prepare(scene, camera, surfaces);
         var view = new CameraData(camera, width, height);
         trace(blocks, blockSize, view, shapeInput.Upload(shapes), lightInput.Upload(lights), nodeInput.Upload(nodes), triangleInput.Upload(triangles), color!.View, depth!.View, normal!.View);
         // 重ね合わせまでデバイスで行い、読み出しと圧縮を1枚で済ませる。
@@ -75,11 +77,11 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
     }
 
     /// <summary>画素を通る光線が最初に当たる物体。画像と同じ光線を1本だけ追う。</summary>
-    public Guid? Pick(Scene scene, Camera camera, int width, int height, int x, int y)
+    public Guid? Pick(Scene scene, Camera camera, int width, int height, int x, int y, IReadOnlyDictionary<Guid, Surface>? surfaces = null)
     {
         if (x < 0 || y < 0 || x >= width || y >= height)
             return null;
-        var (shapes, objects, _, nodes, triangles) = Prepare(scene, camera);
+        var (shapes, objects, _, nodes, triangles) = Prepare(scene, camera, surfaces);
         pick(1, new(camera, width, height), y * width + x, shapeInput.Upload(shapes), nodeInput.Upload(nodes), triangleInput.Upload(triangles), picked.View);
         accelerator.Synchronize();
         var i = picked.GetAsArray1D()[0];
@@ -115,8 +117,11 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
         staging = accelerator.AllocatePageLocked1D<uint>(pixels);
     }
 
-    private (List<ShapeData>, List<Guid>, List<LightData>, List<BvhNode>, List<TriangleData>) Prepare(Scene scene, Camera camera)
+    private (List<ShapeData>, List<Guid>, List<LightData>, List<BvhNode>, List<TriangleData>) Prepare(Scene scene, Camera camera, IReadOnlyDictionary<Guid, Surface>? surfaces)
     {
+        // 無くなった表面の BVH は捨てる。
+        foreach (var id in deformed.Keys.Where(id => surfaces?.ContainsKey(id) != true).ToList())
+            deformed.Remove(id);
         var shapes = new List<ShapeData>();
         var objects = new List<Guid>();
         var lights = new List<LightData>();
@@ -147,8 +152,17 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
 
             var data = new ShapeData { Color = Float3.From(node.Trait(TraitKeys.Appearance)?.Vector("color") ?? new(0.8, 0.8, 0.8)) };
             Vector3D half;
+            var scale = node.Scale;
             switch (shape.Text("kind"))
             {
+                case var _ when surfaces?.GetValueOrDefault(node.Id) is { } surface:
+                    if (!deformed.TryGetValue(node.Id, out var bvh) || !ReferenceEquals(bvh.Layout, surface.Layout))
+                        deformed[node.Id] = bvh = new(surface);
+                    bvh.Update(surface);
+                    (data.Kind, data.FirstNode, data.NodeCount) = (ShapeKind.Mesh, nodes.Count, bvh.Nodes.Count);
+                    Append(bvh.Nodes, bvh.Triangles);
+                    (half, scale, pose) = (Vector3D.One * bvh.Radius, Vector3D.One, new(bvh.Center, QuaternionD.Identity));
+                    break;
                 case "sphere":
                     data.Kind = ShapeKind.Sphere;
                     half = Vector3D.One * shape.Real("radius");
@@ -172,16 +186,13 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
                     if (!offsets.TryGetValue(mesh, out var first))
                     {
                         offsets.Add(mesh, first = nodes.Count);
-                        var firstTriangle = triangles.Count;
-                        foreach (var n in mesh.Nodes)
-                            nodes.Add(n with { Skip = n.Skip + first, FirstTriangle = n.FirstTriangle + firstTriangle });
-                        triangles.AddRange(mesh.Triangles);
+                        Append(mesh.Nodes, mesh.Triangles);
                     }
                     (data.Kind, data.FirstNode, data.NodeCount) = (ShapeKind.Mesh, first, mesh.Nodes.Count);
                     half = Vector3D.One * mesh.Radius;
                     break;
             }
-            half = new(half.X * node.Scale.X, half.Y * node.Scale.Y, half.Z * node.Scale.Z);
+            half = new(half.X * scale.X, half.Y * scale.Y, half.Z * scale.Z);
             // 逆変換の行。差は FP64 で取り、FP32 にするのは最後だけにする。
             var offset = camera.Position - pose.Position;
             Vector3D Row(Vector3D axis, double h) => pose.Rotation.Rotate(axis) * (1 / h);
@@ -204,6 +215,14 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
         if (scene.View.AmbientLight)
             lights.Add(new() { Kind = LightKind.Ambient });
         return (shapes, objects, lights, nodes, triangles);
+
+        void Append(IReadOnlyList<BvhNode> addedNodes, IReadOnlyList<TriangleData> addedTriangles)
+        {
+            var (first, firstTriangle) = (nodes.Count, triangles.Count);
+            foreach (var n in addedNodes)
+                nodes.Add(n with { Skip = n.Skip + first, FirstTriangle = n.FirstTriangle + firstTriangle });
+            triangles.AddRange(addedTriangles);
+        }
     }
 
     private static (Hit Hit, int Id) Nearest(Float3 d, ArrayView<ShapeData> shapes, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles)
@@ -264,8 +283,12 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
             return;
         }
         var n = best.Normal.Normalized();
+        var shade = Float3.Dot(best.Smooth, best.Smooth) > 0f ? best.Smooth.Normalized() : n;
         if (Float3.Dot(n, d) > 0f)
+        {
             n *= -1f;
+            shade *= -1f;
+        }
         normal[index] = n;
         var p = d * best.T;
         // 影の光線は、丸め誤差で自分自身に当たらないよう、画素の幅より小さくずらして始める。
@@ -277,14 +300,14 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
             if (l.Kind == LightKind.Ambient)
             {
                 // 上からの柔らかい光と、視点からの光。どの向きの面も暗くならず、形も分かる。
-                var ambient = 0.4f + 0.2f * n.Z - 0.3f * Float3.Dot(n, d);
+                var ambient = 0.4f + 0.2f * shade.Z - 0.3f * Float3.Dot(shade, d);
                 light += new Float3(ambient, ambient, ambient);
                 continue;
             }
             var to = l.Kind == LightKind.Directional ? l.Vector : l.Vector - start;
             var distance = l.Kind == LightKind.Directional ? Intersection.Miss : to.Length();
             to = to.Normalized();
-            var facing = Float3.Dot(n, to);
+            var facing = Float3.Dot(shade, to);
             if (facing <= 0f || Occluded(start, to, distance, l.Owner, shapes, nodes, triangles))
                 continue;
             light += l.Color * (l.Kind == LightKind.Directional ? facing : facing * l.RangeSquared / (distance * distance));

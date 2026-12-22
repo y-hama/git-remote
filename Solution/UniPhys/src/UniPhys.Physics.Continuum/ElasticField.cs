@@ -46,6 +46,9 @@ public sealed class ElasticField : IElasticField
         public QuaternionD Turn = QuaternionD.Identity;
         public Vector3D Angular;
         public long Seen;
+        /// <summary>時刻0の表面と、格子に入ってからの表面。</summary>
+        public Surface? Outline;
+        public SurfaceMotion? Motion;
     }
 
     /// <summary>1つの領域と、その中の物体。Solver が null なら、物体は1つで、格子を使わずに動かしている。</summary>
@@ -59,7 +62,8 @@ public sealed class ElasticField : IElasticField
 
     /// <param name="cellSize">格子の幅 [m]。すべての物体で共通。</param>
     /// <param name="spins">物体ごとに、初めから回っているか。</param>
-    public ElasticField(Accelerator accelerator, IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<bool> spins, double cellSize)
+    /// <param name="outlines">描画のための、物体ごとの時刻0の表面。無ければ表面を求めない。</param>
+    public ElasticField(Accelerator accelerator, IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<bool> spins, double cellSize, IReadOnlyList<Surface>? outlines = null)
     {
         this.accelerator = accelerator;
         units = new(cellSize, bodies.Max(b => b.Material.LongitudinalSpeed), bodies.Max(b => b.Material.Density));
@@ -78,6 +82,8 @@ public sealed class ElasticField : IElasticField
             var measured = Vector3D.Dot(probe.Angular, axis) / Vector3D.Dot(axis, axis);
             return new Body(b, b.Velocity(m.Center), m.Totals.Mass, m.Center, m.Inertia, measured);
         })];
+        for (var i = 0; i < outlines?.Count; i++)
+            this.bodies[i].Outline = outlines[i];
         regions = [.. Enumerable.Range(0, bodies.Count).Select(i => new Region([i], default, null))];
         for (var i = 0; i < bodies.Count; i++)
             if (spins[i])
@@ -128,7 +134,7 @@ public sealed class ElasticField : IElasticField
                 continue;
             }
             foreach (var (i, m) in Observe(r))
-                result[i] = new(m.Center, Turned(bodies[i], m.Angular), m.Angular, m.Totals);
+                result[i] = new(m.Center, Turned(bodies[i], m.Angular), m.Angular, m.Totals) { Surface = bodies[i].Motion?.At(Steps * courant) };
         }
         return result;
     }
@@ -192,9 +198,10 @@ public sealed class ElasticField : IElasticField
 
     private readonly record struct Measured(Vector3D Center, Vector3D Angular, ConservedTotals Totals, Box Box, Matrix Inertia);
 
-    private IEnumerable<(int Body, Measured Values)> Observe(Region r)
+    private IEnumerable<(int Body, Measured Values)> Observe(Region r) => Observe(r, r.Solver!.Read());
+
+    private IEnumerable<(int Body, Measured Values)> Observe(Region r, GprState<float>[] cells)
     {
-        var cells = r.Solver!.Read();
         var n = (int)Count(r.Area);
         for (var k = 0; k < r.Members.Length; k++)
         {
@@ -266,10 +273,13 @@ public sealed class ElasticField : IElasticField
                 boxes[r.Members[0]] = Cover(Moved(bodies[r.Members[0]]));
                 continue;
             }
-            foreach (var (i, m) in Observe(r))
+            var cells = r.Solver.Read();
+            foreach (var (i, m) in Observe(r, cells))
             {
                 bodies[i].Turn = Turned(bodies[i], m.Angular);
                 (bodies[i].Angular, bodies[i].Seen, boxes[i]) = (m.Angular, Steps, m.Box);
+                var n = (int)Count(r.Area);
+                bodies[i].Motion?.Advance(new BodyCells(cells, Array.IndexOf(r.Members, i) * n, r.Area.Low, Size(r.Area)).At, Steps * courant);
             }
         }
         if (Failed)
@@ -320,6 +330,8 @@ public sealed class ElasticField : IElasticField
                 {
                     Place(bodies[i], area, states.AsSpan(to, n));
                     bodies[i].Seen = Steps;
+                    if (bodies[i].Outline is { } outline)
+                        bodies[i].Motion = new(outline, bodies[i].Shape, bodies[i].Velocity * Time, units, Steps * courant);
                     continue;
                 }
                 var from = Array.IndexOf(source.Members, i) * ox * oy * oz;
