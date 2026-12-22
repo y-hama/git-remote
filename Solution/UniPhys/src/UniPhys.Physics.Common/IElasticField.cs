@@ -25,14 +25,19 @@ public interface IElasticField : IDisposable
     long Particles { get; }
     /// <summary>計算が壊れて、値が有限でなくなったか。</summary>
     bool Failed { get; }
+    /// <summary>1ステップ進める。触れる相手の剛体も、同じだけ進める。</summary>
     void Step();
     /// <summary>物体ごとの、今の状態。</summary>
     ElasticBodyState[] Look();
-    /// <summary>球の中に入っている、物体の表面に近い点。球が物体から離れていれば空。</summary>
-    IEnumerable<Vector3D> Near(int body, Vector3D center, double radius);
+    /// <summary>摩擦で熱になったエネルギー。剛体との摩擦も含む。</summary>
+    double Heat { get; }
+    /// <summary>一様な重力から受けた、運動量と原点のまわりの角運動量。</summary>
+    (Vector3D Momentum, Vector3D Angular) Outside { get; }
 }
 
 /// <param name="spins">物体ごとに、初めから回っているか。</param>
 /// <param name="cellSize">格子の幅 [m]。すべての物体で共通。</param>
 /// <param name="outlines">描画のための、物体ごとの時刻0の表面。無ければ表面を求めない。</param>
-public delegate IElasticField ElasticFieldFactory(Accelerator accelerator, IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<bool> spins, double cellSize, IReadOnlyList<Surface>? outlines);
+/// <param name="gravity">一様な重力加速度 [m/s²]。</param>
+/// <param name="obstacles">触れる相手の剛体。無ければ null。</param>
+public delegate IElasticField ElasticFieldFactory(Accelerator accelerator, IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<bool> spins, double cellSize, IReadOnlyList<Surface>? outlines, Vector3D gravity, IObstacles? obstacles);

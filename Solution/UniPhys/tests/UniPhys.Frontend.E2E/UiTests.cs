@@ -340,16 +340,11 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
     {
         var page = await app.Open();
         await Add(page, "Sphere");
-        await Add(page, "Sphere");
         var scene = await app.Scenes.GetSceneAsync(new());
-        var (first, second) = (scene.Nodes[0].Id, scene.Nodes[1].Id);
-        IEnumerable<EditItem> Ball(string id, string model, double x, double speed)
-        {
-            EditItem Set(string trait, string property, Value value) => new() { SetProperty = new() { Id = id, Trait = trait, Property = property, Value = value } };
-            return [new() { SetTransform = new() { Id = id, Position = new() { X = x } } }, Set("shape", "radius", new() { Real = 0.3 }),
-                Set("dynamics", "model", new() { Text = model }), Set("dynamics", "velocity", new() { Vector = new() { X = speed } })];
-        }
-        var moved = await app.Scenes.EditAsync(new() { Edits = { Ball(first, "elastic", 0.5, 0), Ball(second, "rigid", -0.5, 2) }, BaseRevision = scene.Revision });
+        var ball = scene.Nodes[0].Id;
+        EditItem Set(string trait, string property, Value value) => new() { SetProperty = new() { Id = ball, Trait = trait, Property = property, Value = value } };
+        // 落ちる速さが弾性波よりずっと速くなり、計算できなくなって止まる。
+        var moved = await app.Scenes.EditAsync(new() { Edits = { Set("shape", "radius", new() { Real = 0.3 }), Set("dynamics", "model", new() { Text = "elastic" }), new EditItem { SetGravity = new() { Z = -1e5 } } }, BaseRevision = scene.Revision });
         Assert.Equal(UniPhys.Contracts.Status.Applied, moved.Status);
         var state = page.GetByTestId("current-state");
         await Expect(state).ToContainTextAsync("—");
@@ -357,12 +352,12 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         await Expect(page.GetByTestId("info-EnergyError")).ToHaveTextAsync("—");
 
         await page.GetByTestId("quick-play").ClickAsync();
-        await Expect(page.GetByTestId("halt")).ToContainTextAsync("触れました", new() { Timeout = 20_000 });
+        await Expect(page.GetByTestId("halt")).ToContainTextAsync("計算が不安定", new() { Timeout = 20_000 });
         await Expect(page.GetByTestId("run-state")).ToContainTextAsync("一時停止中");
         await Expect(page.GetByTestId("info-EnergyError")).ToContainTextAsync("%");
         await Expect(state).ToContainTextAsync("運動エネルギー");
         await Expect(state).Not.ToContainTextAsync("—");
-        Assert.Equal(-0.5, (await app.Scenes.GetSceneAsync(new())).Nodes[1].Position.X);
+        Assert.Equal(0, (await app.Scenes.GetSceneAsync(new())).Nodes[0].Position.Z);
 
         if (Environment.GetEnvironmentVariable("SHOT") is { } shot)
             await page.ScreenshotAsync(new() { Path = shot });
@@ -400,6 +395,9 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         await page.GetByTestId("StatApproximation").ClickAsync();
         await page.GetByTestId("method").SelectOptionAsync("Mpm");
         await Expect(page.GetByTestId("method")).ToHaveValueAsync("Mpm");
+        // 画面の選択はすぐ変わる。サーバーへ届くまでを待つ。
+        for (var i = 0; i < 100 && (await app.Scenes.GetSceneAsync(new())).Method != Method.Mpm; i++)
+            await Task.Delay(50);
         Assert.Equal(Method.Mpm, (await app.Scenes.GetSceneAsync(new())).Method);
 
         await page.GetByTestId("quick-play").ClickAsync();

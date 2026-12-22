@@ -86,7 +86,7 @@ public sealed class Engine : IDisposable
         this.devices = devices;
         Meshes = meshes;
         session = new(Scene.Create(SceneScale.Normal), scene => new SceneWorld(scene, devices.AcceleratorFor(DeviceRole.Physics), path => meshes.Find(path)?.Mesh,
-            createField: scene.Method == ElasticMethod.Mpm ? (accelerator, bodies, spins, size, outlines) => new MpmField(accelerator, bodies, spins, size, outlines) : null));
+            createField: scene.Method == ElasticMethod.Mpm ? (accelerator, bodies, spins, size, outlines, gravity, solids) => new MpmField(accelerator, bodies, spins, size, outlines, gravity, solids) : null));
         saved = session.Scene;
         renderDevice = devices.DeviceFor(DeviceRole.Rendering).Id;
         state = new(session.Scene, session.Revision, session.State, 0, 0, session.TimeStep, 1);

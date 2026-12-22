@@ -172,7 +172,7 @@ public static class SchemaCatalog
             },
             new("friction", PropertyType.Real, new("摩擦係数", "Friction coefficient"), new("触れた相手との幾何平均を使う。静止と動の区別はしない。鋼どうしは約 0.6、氷の上は約 0.05", "Combined with the other body by the geometric mean; static and kinetic are equal. About 0.6 for steel on steel, 0.05 on ice"))
             {
-                Min = 0, RequiresReset = true, VisibleWhen = ("model", ["rigid", "fixed"]), Default = _ => new PropertyValue.Real(0.3),
+                Min = 0, RequiresReset = true, Default = _ => new PropertyValue.Real(0.3),
             },
             new("restitution", PropertyType.Real, new("反発係数", "Restitution"), new("ぶつかった後の速さ ÷ 前の速さ。1 ならエネルギーを失わない", "Speed after an impact ÷ speed before; 1 loses no energy"))
             {
