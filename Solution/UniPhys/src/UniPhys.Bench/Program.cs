@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 using UniPhys.Bench;
 using UniPhys.Compute;
 
-// 実機のデバイスと物理の計算の速さを調べ、結果を Markdown の表で出力する。`verify [格子の数]` で、物理の合格基準（docs/plan/M1.md）、`fluid [格子の数]` で流体の合格基準（docs/plan/M2.md）、`micro [ステップの数]` でミクロの合格基準（docs/plan/M3.md）、`micro melt` で融点、`micro waves` で波動関数だけを測る。
+// 実機のデバイスと物理の計算の速さを調べ、結果を Markdown の表で出力する。`verify [格子の数]` で、物理の合格基準（docs/plan/M1.md）、`fluid [格子の数]` で流体の合格基準（docs/plan/M2.md）、`micro [ステップの数]` でミクロの合格基準（docs/plan/M3.md）、`micro melt` で融点、`micro waves` で波動関数だけ、`field` で電磁気の合格基準（docs/plan/M5.md）を測る。
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 if (args is ["verify", ..])
 {
@@ -27,6 +27,11 @@ if (args is ["micro", "waves"])
 if (args is ["micro", "melt"])
 {
     MicroVerification.Melt();
+    return;
+}
+if (args is ["field"])
+{
+    FieldVerification.Run();
     return;
 }
 if (args is ["micro", ..])
