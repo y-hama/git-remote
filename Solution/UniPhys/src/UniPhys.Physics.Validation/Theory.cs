@@ -63,6 +63,22 @@ public static class Theory
     public const double HertzMiddleShare = 0.5205;
 
     /// <summary>
+    /// 静止した流体が一様な力で動き出す、2枚の壁の間の流れの速さ。落ち着いた後の中央の速さを1とする。
+    /// </summary>
+    /// <param name="y">中央からの距離 ÷ 壁の間の距離の半分。</param>
+    /// <param name="time">動粘性率 × 時刻 ÷（壁の間の距離の半分）²。</param>
+    public static double StartingChannelFlow(double y, double time)
+    {
+        var speed = 1 - y * y;
+        for (var n = 0; n < 50; n++)
+        {
+            var k = (n + 0.5) * Math.PI;
+            speed -= 4 * (n % 2 == 0 ? 1 : -1) / (k * k * k) * Math.Cos(k * y) * Math.Exp(-k * k * time);
+        }
+        return speed;
+    }
+
+    /// <summary>
     /// 力を受けずに回る一様な直方体の、時刻 time の向き。物体とともに回る座標での、オイラーの運動方程式を十分に細かく解く。
     /// </summary>
     /// <param name="halfSides">辺の長さの半分。</param>

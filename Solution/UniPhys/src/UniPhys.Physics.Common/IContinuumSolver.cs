@@ -23,3 +23,10 @@ public delegate IContinuumSolver ContinuumSolverFactory(ContinuumGrid grid, IRea
 /// <param name="gravity">一様な重力加速度 [m/s²]。</param>
 /// <param name="obstacles">触れる相手の剛体。</param>
 public delegate IContinuumSolver ContactSolverFactory(ContinuumGrid grid, IReadOnlyList<ContinuumBody> bodies, Vector3D gravity, IObstacles obstacles);
+
+/// <summary>領域を満たす流体のソルバ。</summary>
+public interface IFluidSolver : IContinuumSolver
+{
+    /// <summary>格子ごとの状態。</summary>
+    FluidPoint[] Read();
+}

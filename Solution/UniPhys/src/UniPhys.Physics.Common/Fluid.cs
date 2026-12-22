@@ -1,0 +1,49 @@
+using UniPhys.Core;
+
+namespace UniPhys.Physics;
+
+/// <summary>
+/// 流体（SI 単位）。気体と液体を1つの状態方程式 p = (γ − 1) ρ e − γ P∞ で表す（stiffened gas）。
+/// </summary>
+/// <param name="Density">基準の状態の密度。</param>
+/// <param name="Pressure">基準の状態の圧力。</param>
+/// <param name="Gamma">1 + グリュナイゼン係数。理想気体では比熱比になる。</param>
+/// <param name="SoundSpeed">基準の状態の音速。P∞ はここから決まり、理想気体では 0 になる。</param>
+/// <param name="Viscosity">粘性率 μ。</param>
+public sealed record FluidMaterial(double Density, double Pressure, double Gamma, double SoundSpeed, double Viscosity)
+{
+    /// <summary>20 ℃、1気圧の水。グリュナイゼン係数は、熱膨張率 2.07e-4 /K と比熱 4182 J/(kg·K) から求めた。</summary>
+    public static readonly FluidMaterial Water = new(998.2, 101325, 1.109, 1482, 1.002e-3);
+
+    public static FluidMaterial IdealGas(double density, double pressure, double gamma, double viscosity) =>
+        new(density, pressure, gamma, Math.Sqrt(gamma * pressure / density), viscosity);
+
+    /// <summary>
+    /// ひずみが緩和するより速い変化で現れる、横波の速さ。ρ cs² = p + P∞ とする。
+    /// </summary>
+    /// <remarks>
+    /// 気体では分子運動論の値 ρ cs² = p に一致する。粘りの無い流体はひずみを持たないので 0。
+    /// 緩和時間は θ = μ / (ρ cs²) になり、θ より十分に遅い流れは cs によらず Navier–Stokes 方程式に従う。
+    /// </remarks>
+    public double ShearSpeed => Viscosity == 0 ? 0 : SoundSpeed / Math.Sqrt(Gamma);
+    public double LongitudinalSpeed => Math.Sqrt(SoundSpeed * SoundSpeed + ShearSpeed * ShearSpeed * 4 / 3);
+}
+
+/// <summary>1つの点の流体の状態（SI 単位）。</summary>
+/// <param name="Pressure">基準の圧力との差。</param>
+public readonly record struct FluidPoint(double Density, double Pressure, Vector3D Velocity);
+
+public enum FluidEdge
+{
+    /// <summary>反対側の端とつながる。</summary>
+    Periodic,
+    /// <summary>動かない壁。壁に触れた流体は止まる。</summary>
+    Wall,
+}
+
+/// <summary>流体で満たされた計算領域。原点が下側の角で、一辺 CellSize の立方体の格子に分ける。</summary>
+public sealed record FluidGrid(int X, int Y, int Z, double CellSize, FluidEdge EdgeX = FluidEdge.Periodic, FluidEdge EdgeY = FluidEdge.Periodic, FluidEdge EdgeZ = FluidEdge.Periodic)
+{
+    public int Cells => X * Y * Z;
+    public Vector3D Center(int index) => new Vector3D(index % X + 0.5, index / X % Y + 0.5, index / (X * Y) + 0.5) * CellSize;
+}

@@ -164,7 +164,7 @@ public sealed class SceneWorldTests : IDisposable
         Assert.InRange(end.Total.MomentumError, 0, 5e-5);
         // 半径4格子の粗い格子での確認。角運動量の合格基準（半径32格子で 0.5%）は UniPhys.Bench で測る。
         Assert.InRange(end.Total.AngularMomentumError, 0, mpm ? 2e-2 : 1e-2);
-        Assert.InRange(end.Total.EnergyError, mpm ? -0.35 : -5e-3, 5e-3);
+        Assert.InRange(end.Total.EnergyError, mpm ? -0.35 : -1e-4, mpm ? 5e-3 : 1e-4);
     }
 
     /// <summary>床の上を滑るゴムの箱は、摩擦係数 × 重力で遅くなり、失った分が熱になる。</summary>

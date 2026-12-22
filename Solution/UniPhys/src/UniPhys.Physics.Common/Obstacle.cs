@@ -174,6 +174,8 @@ public sealed class ObstacleBuffer<T, TReal> : IDisposable where T : unmanaged, 
     private readonly ContinuumUnits units;
     private readonly Vector3D origin, extent;
     private readonly Obstacle<T>[] all, values;
+    /// <summary>剛体ごとの、前の1ステップに押されて変わった速度と角速度。押された向きが前と逆なら 0 にする。</summary>
+    private readonly (Vector3D Velocity, Vector3D Angular, Vector3D Last)[] kicks;
     private readonly long[] read;
     private readonly MemoryBuffer1D<Obstacle<T>, Stride1D.Dense> buffer;
     private readonly MemoryBuffer1D<T, Stride1D.Dense> samples;
@@ -186,6 +188,7 @@ public sealed class ObstacleBuffer<T, TReal> : IDisposable where T : unmanaged, 
         (this.source, this.units, this.origin, this.extent) = (source, units, origin, extent);
         var count = source?.Forms.Count ?? 0;
         var distances = new List<T>();
+        kicks = new (Vector3D, Vector3D, Vector3D)[count];
         (all, values) = (new Obstacle<T>[count], new Obstacle<T>[Math.Max(1, count)]);
         for (var i = 0; i < count; i++)
         {
@@ -213,7 +216,11 @@ public sealed class ObstacleBuffer<T, TReal> : IDisposable where T : unmanaged, 
     /// <summary>摩擦で熱になったエネルギー [J]。</summary>
     public double Heat { get; private set; }
 
-    /// <summary>領域に届いている剛体の、今の位置と速度を渡す。</summary>
+    /// <summary>領域に届いている剛体の、今の位置と、これからの1ステップの真ん中での速度を渡す。</summary>
+    /// <remarks>
+    /// 剛体のエネルギーは「力積 × ステップの前後の平均の速度」だけ変わる。弾性体が受け取る仕事を同じ速度で計算しないと、
+    /// その差だけエネルギーが増える。真ん中の速度は、前のステップの変わり方が続くとみなして求める。
+    /// </remarks>
     public void Send()
     {
         near.Clear();
@@ -223,13 +230,16 @@ public sealed class ObstacleBuffer<T, TReal> : IDisposable where T : unmanaged, 
             var p = state.Pose.Position - origin;
             var apart = p - new Vector3D(Math.Clamp(p.X, 0, extent.X), Math.Clamp(p.Y, 0, extent.Y), Math.Clamp(p.Z, 0, extent.Z));
             if (apart.Length > source.Forms[i].Radius + units.Length)
+            {
+                kicks[i] = default;
                 continue;
+            }
             ref var o = ref values[near.Count];
             o = all[i];
             near.Add(i);
             o.Center = Vector((state.Pose.Position - origin) * (1 / units.Length));
-            o.Velocity = Vector(state.Velocity * (1 / units.Speed));
-            o.Angular = Vector(state.Angular * units.Time);
+            o.Velocity = Vector((state.Velocity + kicks[i].Velocity * 0.5) * (1 / units.Speed));
+            o.Angular = Vector((state.Angular + kicks[i].Angular * 0.5) * units.Time);
             var (x, y, z) = (state.Pose.Rotation.Rotate(Vector3D.UnitX), state.Pose.Rotation.Rotate(Vector3D.UnitY), state.Pose.Rotation.Rotate(Vector3D.UnitZ));
             o.Axes = new()
             {
@@ -253,8 +263,18 @@ public sealed class ObstacleBuffer<T, TReal> : IDisposable where T : unmanaged, 
         {
             Vector3D At(int k) => new(read[i * Channels + k], read[i * Channels + k + 1], read[i * Channels + k + 2]);
             var (impulse, turn) = (At(0) * momentum, At(3) * (momentum * units.Length));
-            if (impulse != Vector3D.Zero || turn != Vector3D.Zero)
-                source!.Push(near[i], impulse, source.State(near[i]).Pose.Position, turn);
+            ref var kick = ref kicks[near[i]];
+            if (impulse == Vector3D.Zero && turn == Vector3D.Zero)
+            {
+                kick = default;
+                continue;
+            }
+            var before = source!.State(near[i]);
+            source.Push(near[i], impulse, before.Pose.Position, turn);
+            var after = source.State(near[i]);
+            // 押される向きが1ステップごとに入れ替わる時は、変わり方が続くとみなせない。
+            var steady = Vector3D.Dot(impulse, kick.Last) > 0;
+            kick = (steady ? after.Velocity - before.Velocity : default, steady ? after.Angular - before.Angular : default, impulse);
         }
     }
 
