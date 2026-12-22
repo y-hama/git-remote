@@ -1,9 +1,11 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Text.Json;
 using UniPhys.Compute;
 using UniPhys.Core;
 using UniPhys.Physics.Continuum;
 using UniPhys.Physics.Validation;
+using UniPhys.Recording;
 using UniPhys.Rendering;
 
 namespace UniPhys.Backend;
@@ -24,6 +26,9 @@ public sealed record EngineState(Scene Scene, long Revision, RunState Run, long 
     public bool Dirty { get; init; }
     public string? Path { get; init; }
     public double StepsPerSecond { get; init; }
+    /// <summary>出力する画像の縦横比。画面には、その範囲がすべて入るように描く。null なら普段の範囲。</summary>
+    public double? PreviewAspect { get; init; }
+    public OutputState? Output { get; init; }
 }
 
 public sealed record RenderedFrame(long Number, int Width, int Height, long Revision, double Time, byte[] Jpeg);
@@ -59,6 +64,12 @@ public sealed class Engine : IDisposable
     private readonly ConcurrentBag<byte[]> recycled = [];
     // 圧縮中の1枚と、次の1枚まで。これ以上先に描くと、操作への反応が遅れる。
     private readonly SemaphoreSlim slots = new(2);
+    /// <summary>静止画と録画のために、描画スレッドで行う処理。続きがあれば true を返す。</summary>
+    private readonly ConcurrentQueue<Func<RayTracer, bool>> outputs = new();
+    /// <summary>時刻0からの状態の履歴。CSV に出すため。</summary>
+    private readonly List<SeriesRow> series = [];
+    private Recorder? recorder;
+    private long outputId;
 
     private volatile EngineState state;
     private volatile RenderedFrame? frame;
@@ -194,9 +205,13 @@ public sealed class Engine : IDisposable
         double origin = 0, start = clock.Elapsed.TotalSeconds, rate = 0, measured = 0;
         long measuredStep = 0;
         var pacing = (Run: RunState.Stopped, Scale: 1.0);
-        var published = 0.0;
         while (true)
         {
+            if (recorder is { } r)
+            {
+                Record(r);
+                continue;
+            }
             var running = session.State == RunState.Running;
             // 実行中は壁時計に合わせて次のステップまで、それ以外は指示が来るまで待つ。
             var wait = running ? (int)Math.Clamp((start + (session.Time + session.TimeStep - origin) / session.TimeScale - clock.Elapsed.TotalSeconds) * 1000, 0, 50) : -1;
@@ -235,6 +250,49 @@ public sealed class Engine : IDisposable
         }
     }
 
+    /// <summary>録画を少し進める。時計には合わせず、できるだけ速く計算する。</summary>
+    private void Record(Recorder r)
+    {
+        while (commands.TryTake(out var command))
+            command();
+        var limit = clock.Elapsed.TotalSeconds + 0.05;
+        var (waiting, ended) = r.Advance(() => clock.Elapsed.TotalSeconds >= limit);
+        if (ended)
+        {
+            session.Pause();
+            recorder = null;
+            var output = view.Output!;
+            var halt = session.Halt;
+            Publish();
+            _ = Finish();
+            async Task Finish()
+            {
+                var error = await r.FinishAsync();
+                Report(output.Id, o => o with { Phase = error is null ? OutputPhase.Done : OutputPhase.Failed, Message = error ?? halt });
+            }
+            return;
+        }
+        if (waiting && commands.TryTake(out var next, 50, stop.Token))
+            next();
+        var now = clock.Elapsed.TotalSeconds;
+        if (now - published >= 0.1)
+        {
+            Publish();
+            published = now;
+        }
+    }
+
+    /// <summary>出力の進み具合を変える。別の出力が始まっていたら何もしない。どのスレッドからでも呼べる。</summary>
+    private void Report(long id, Func<OutputState, OutputState> change) => commands.Add(() =>
+    {
+        if (view.Output is { } o && o.Id == id)
+        {
+            view = view with { Output = change(o) };
+            Publish();
+        }
+    });
+
+    private double published;
     private double stepsPerSecond;
     private EngineState view = null!;
 
@@ -243,6 +301,7 @@ public sealed class Engine : IDisposable
         view ??= state;
         var scene = session.Scene;
         var world = session.Look();
+        Remember(world);
         if (view.Selection is { } selected && !scene.Nodes.ContainsKey(selected))
             view = view with { Selection = null };
         state = view = view with
@@ -255,8 +314,37 @@ public sealed class Engine : IDisposable
         changed.Set();
     }
 
+    private void Remember(WorldView? world)
+    {
+        lock (series)
+        {
+            if (world is null || series.Count > 0 && session.Step < series[^1].Step)
+                series.Clear();
+            if (world is null || series.Count > 0 && session.Step == series[^1].Step)
+                return;
+            series.Add(new(session.Step, session.Time, world with { Surfaces = world.Surfaces.Clear(), Approximations = [] }));
+            // 長く動かした時は1つおきに間引き、全体の形を残す。
+            const int most = 20_000;
+            if (series.Count > most)
+            {
+                var kept = series.Where((_, i) => i % 2 == 0 || i == most).ToList();
+                series.Clear();
+                series.AddRange(kept);
+            }
+        }
+    }
+
+    /// <summary>時刻0からの状態の履歴。画面に出した時刻だけを含む。</summary>
+    public SeriesRow[] Series()
+    {
+        lock (series)
+            return [.. series];
+    }
+
     private void Render()
     {
+        // 画面と画像の大きさが違うと、描くたびにデバイスの領域を取り直すことになるので、出力には別のものを使う。
+        RayTracer? output = null;
         RayTracer? tracer = null;
         try
         {
@@ -267,9 +355,23 @@ public sealed class Engine : IDisposable
             {
                 while (picks.TryDequeue(out var p))
                     p.Result.SetResult(tracer!.Pick(p.Frame.Scene, p.Frame.Camera, p.Frame.Width, p.Frame.Height, p.X, p.Y, p.Frame.Surfaces));
+                if (outputs.TryPeek(out var job))
+                {
+                    output ??= new(devices.Accelerator(devices.Devices.First(d => d.Id == renderDevice)), Meshes.Find);
+                    if (!job(output))
+                        outputs.TryDequeue(out _);
+                    changed.Set();   // 残りがあれば、画面を1枚描いた後に待たずに続ける。
+                }
+                else if (output is not null && state.Output?.Phase != OutputPhase.Working)
+                {
+                    output.Dispose();
+                    output = null;
+                }
 
                 var s = state;
                 var camera = Camera.Of(s.Shown);
+                if (s.PreviewAspect is { } aspect)
+                    camera = camera.Contain(s.Width, s.Height, aspect).Contain(aspect, 1, (double)s.Width / s.Height);
                 var handle = s.Run == RunState.Running ? null : Gizmo.For(s.Shown, s.Selection, s.GizmoMode);
                 var next = ((object)s.Shown.Nodes, camera, s.Width, s.Height, s.Step, renderDevice, s.Scene.View.ShowGrid, s.Scene.View.ShowAxes, s.Scene.View.AmbientLight, handle);
                 if (next.Equals(last))
@@ -312,6 +414,7 @@ public sealed class Engine : IDisposable
         }
         finally
         {
+            output?.Dispose();
             tracer?.Dispose();
         }
     }
@@ -352,6 +455,107 @@ public sealed class Engine : IDisposable
     {
         public SimulationSession Session => engine.session;
         public EngineState View { get => engine.view ??= engine.state; set => engine.view = value; }
+
+        /// <summary>静止画の保存か録画の途中か。</summary>
+        public bool Busy => View.Output?.Phase == OutputPhase.Working;
+        public bool Recording => engine.recorder is not null || View.Output is { Kind: OutputKind.Recording, Phase: OutputPhase.Working };
+
+        private OutputState Begin(OutputKind kind, string path)
+        {
+            var output = new OutputState(++engine.outputId, kind, OutputPhase.Working, 0, path);
+            View = View with { Output = output, PreviewAspect = null };
+            return output;
+        }
+
+        /// <summary>今の状態を画像に保存し始める。物理の状態は読むだけで、変えない。</summary>
+        public void SaveStill(string path, int width, int height, int samples)
+        {
+            var s = View;
+            var output = Begin(OutputKind.Still, path);
+            var camera = Camera.Of(s.Shown).Contain(s.Width, s.Height, (double)width / height);
+            LargeImage? image = null;
+            engine.outputs.Enqueue(tracer =>
+            {
+                try
+                {
+                    // 中止したら、残りの帯は描かない。
+                    if (engine.state.Output is not { Phase: OutputPhase.Working } o || o.Id != output.Id)
+                        return false;
+                    image ??= new(s.Shown, camera, width, height, samples, s.World?.Surfaces);
+                    var more = image.Next(tracer);
+                    var progress = image.Progress * 0.9;
+                    engine.Report(output.Id, o => o with { Progress = progress });
+                    if (more)
+                        return true;
+                    _ = Task.Run(() => Write(image.Result));
+                }
+                catch (Exception e)
+                {
+                    Fail(e);
+                }
+                return false;
+            });
+            engine.changed.Set();
+
+            void Fail(Exception e) => engine.Report(output.Id, o => o with { Phase = OutputPhase.Failed, Message = new($"画像を保存できませんでした: {e.Message}", $"Could not save the image: {e.Message}") });
+
+            void Write(Rendering.Image result)
+            {
+                try
+                {
+                    ImageEncoder.Save(result, path);
+                    var c = camera;
+                    double[] Array(Vector3D v) => [v.X, v.Y, v.Z];
+                    var note = new
+                    {
+                        time = s.Time, step = s.Step, scale = s.Scene.Scale.ToString(), scene = s.Path, width, height, samplesPerPixel = samples * samples,
+                        camera = new { position = Array(c.Position), forward = Array(c.Forward), up = Array(c.Up), fov = c.Fov },
+                        approximations = s.World?.Approximations.Select(a => new { target = a.Target.En, limit = a.Limit.En, value = a.Value, bound = a.Bound }).ToArray() ?? [],
+                    };
+                    File.WriteAllText(path + ".json", JsonSerializer.Serialize(note, new JsonSerializerOptions { WriteIndented = true }));
+                    engine.Report(output.Id, o => o with { Phase = OutputPhase.Done, Progress = 1 });
+                }
+                catch (Exception e)
+                {
+                    Fail(e);
+                }
+            }
+        }
+
+        /// <summary>今の時刻から録画を始める。始められない時は、その理由を返す。</summary>
+        public ValidationError? StartRecording(RecordingSettings settings, string encoder)
+        {
+            engine.drag = null;
+            if (Session.Play() is { } error)
+                return error;
+            var output = Begin(OutputKind.Recording, settings.Path);
+            try
+            {
+                engine.recorder = new(settings, Session, (View.Width, View.Height), encoder, job =>
+                {
+                    engine.outputs.Enqueue(job);
+                    engine.changed.Set();
+                }, progress => engine.Report(output.Id, o => o with { Progress = Math.Max(o.Progress, progress) }), () => engine.commands.Add(() => { }));
+                return null;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or VideoException)
+            {
+                Session.Pause();
+                View = View with { Output = null };
+                return new(null, null, new("ファイルに保存できません", "Cannot save the file"));
+            }
+        }
+
+        /// <summary>録画は、そこまでの動画を残して終える。静止画は保存しない。</summary>
+        public void CancelOutput()
+        {
+            if (!Busy)
+                return;
+            if (View.Output!.Kind == OutputKind.Still)
+                View = View with { Output = null };
+            else
+                engine.recorder?.Cancel();
+        }
 
         public void Replace(Scene scene, string? path)
         {

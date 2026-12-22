@@ -55,7 +55,7 @@ public sealed record Camera(Vector3D Position, Vector3D Right, Vector3D Up, Vect
     /// width×height で見えている範囲をすべて含むように、縦横比が aspect（幅÷高さ）の画像の視野を決める。
     /// 位置と向きは変えず、足りない方向だけを広げるので、物体の形は引き伸ばされない。
     /// </summary>
-    public Camera Contain(int width, int height, double aspect)
+    public Camera Contain(double width, double height, double aspect)
     {
         var s = Math.Tan(Fov / 2) / Math.Min(width, height);
         var ty = Math.Max(height * s, width * s / aspect);
