@@ -20,8 +20,8 @@ public sealed record WaveGrid(int X, int Y, int Z, Vector3D Spacing)
 /// <param name="Interaction">粒子どうしの相互作用のエネルギー (g/2)∫|ψ|⁴。</param>
 public readonly record struct WaveTotals(double Norm, double Kinetic, double Potential, double Interaction)
 {
-    /// <summary>運動量の合計。</summary>
-    public Vector3D Momentum { get; init; }
+    /// <summary>成分ごとの粒子の数、運動エネルギー（回る見方の分を除く）、運動量。</summary>
+    public (double Norm, double Kinetic, Vector3D Momentum)[] Parts { get; init; } = [];
     public double Energy => Kinetic + Potential + Interaction;
     /// <summary>化学ポテンシャル。粒子を1つ加えるのに要るエネルギー。</summary>
     public double Chemical => (Kinetic + Potential + 2 * Interaction) / Norm;
@@ -110,8 +110,9 @@ public sealed class WaveSolver : IDisposable
     /// 温度と化学ポテンシャルが決まった周りとやり取りしながら、時間 dt を steps 回進める（確率的 GPE）。
     /// 減衰と同時にゆらぎを加え、波の成分ごとのエネルギーが温度に合うようにする（揺動散逸定理）。
     /// </summary>
+    /// <param name="second">2番目の成分の化学ポテンシャル。省けば1番目と同じ。</param>
     /// <param name="damping">周りとのやり取りの速さ。つり合った後の状態はこの値によらない。</param>
-    public void Thermalize(double temperature, double chemical, double damping, double dt, int steps, int seed = 1)
+    public void Thermalize(double temperature, double chemical, double damping, double dt, int steps, int seed = 1, double? second = null)
     {
         // ゆらぎを半分ずつ前後に加えると、時間刻みによる誤差が2次になる。
         var size = (float)Math.Sqrt(damping * temperature * dt / 2 / grid.Cell);
@@ -119,7 +120,7 @@ public sealed class WaveSolver : IDisposable
         for (var i = 0; i < steps; i++)
         {
             shake(count, blockSize, wave.View, size, (uint)seed, shaken++);
-            Advance(damping * dt, dt, 1, chemical);
+            Advance(damping * dt, dt, 1, chemical, second);
             shake(count, blockSize, wave.View, size, (uint)seed, shaken++);
         }
         accelerator.Synchronize();
@@ -132,11 +133,11 @@ public sealed class WaveSolver : IDisposable
         return Array.ConvertAll(wave.GetAsArray1D(), w => new Complex(w.Re, w.Im));
     }
 
-    /// <summary>粒子の数。</summary>
-    public double Norm()
+    /// <summary>成分ごとの粒子の数。</summary>
+    public double[] Norms()
     {
         accelerator.Synchronize();
-        return wave.GetAsArray1D().Sum(w => (double)w.Re * w.Re + (double)w.Im * w.Im) * grid.Cell;
+        return [.. wave.GetAsArray1D().Chunk(grid.Count).Select(part => part.Sum(w => (double)w.Re * w.Re + (double)w.Im * w.Im) * grid.Cell)];
     }
 
     public void Write(IReadOnlyList<Complex> values) => wave.CopyFromCPU([.. values.Select(Wave.From)]);
@@ -159,15 +160,17 @@ public sealed class WaveSolver : IDisposable
         Transforms(0, 0, 1, 2);
         accelerator.Synchronize();
         var waves = wave.GetAsArray1D();
-        var (kinetic, momentum) = (0.0, Vector3D.Zero);
+        var parts = new (double Norm, double Kinetic, Vector3D Momentum)[components];
         for (var i = 0; i < waves.Length; i++)
         {
             var k = Number(i % grid.Count);
             var density = (double)waves[i].Re * waves[i].Re + (double)waves[i].Im * waves[i].Im;
-            (kinetic, momentum) = (kinetic + density * Vector3D.Dot(k, k) / 2, momentum + k * density);
+            density *= grid.Cell / grid.Count;
+            ref var part = ref parts[i / grid.Count];
+            part = (part.Norm + density, part.Kinetic + density * Vector3D.Dot(k, k) / 2, part.Momentum + k * density);
         }
         Write(now);
-        return new(norm * grid.Cell, kinetic * grid.Cell / grid.Count + turning, outside * grid.Cell, inside * grid.Cell) { Momentum = momentum * (grid.Cell / grid.Count) };
+        return new(norm * grid.Cell, parts.Sum(p => p.Kinetic) + turning, outside * grid.Cell, inside * grid.Cell) { Parts = parts };
     }
 
     public void Dispose()
@@ -203,7 +206,7 @@ public sealed class WaveSolver : IDisposable
         return new(Of(index % grid.X, grid.X, grid.Spacing.X), Of(index / grid.X % grid.Y, grid.Y, grid.Spacing.Y), Of(index / (grid.X * grid.Y), grid.Z, grid.Spacing.Z));
     }
 
-    private void Advance(double fade, double dt, int steps, double chemical = 0)
+    private void Advance(double fade, double dt, int steps, double chemical = 0, double? second = null)
     {
         var shape = new Shape
         {
@@ -211,7 +214,7 @@ public sealed class WaveSolver : IDisposable
             Kx = (float)(2 * Math.PI / (grid.X * grid.Spacing.X)), Ky = (float)(2 * Math.PI / (grid.Y * grid.Spacing.Y)), Kz = (float)(2 * Math.PI / (grid.Z * grid.Spacing.Z)),
             Hx = (float)(spin * grid.Spacing.X), Hy = (float)(spin * grid.Spacing.Y),
         };
-        var g = new Forces { First = (float)coupling.First, Second = (float)coupling.Second, Between = (float)coupling.Between, Chemical = (float)chemical, Components = components };
+        var g = new Forces { First = (float)coupling.First, Second = (float)coupling.Second, Between = (float)coupling.Between, Chemical = (float)chemical, Other = (float)(second ?? chemical), Components = components };
         // 続けて進める時は、隣り合う半分ずつのポテンシャルの項を1回にまとめる。その間 |ψ|² は変わらないので、結果は同じになる。
         turn(blocks, blockSize, wave.View, potential.View, g, (float)(fade / 2), (float)(dt / 2));
         for (var i = 0; i < steps; i++)
@@ -269,13 +272,13 @@ public sealed class WaveSolver : IDisposable
             if (fade > 0f)
             {
                 // 減衰がある時は、この操作の間にも密度が変わる。途中の時刻の密度を使い、刻みによる誤差を2次にする。
-                var (a, b) = (potential[i] - g.Chemical + g.First * density + g.Between * other, potential[i] - g.Chemical + g.Second * other + g.Between * density);
+                var (a, b) = (potential[i] - g.Chemical + g.First * density + g.Between * other, potential[i] - g.Other + g.Second * other + g.Between * density);
                 density *= XMath.Exp(-fade * a);
                 other *= XMath.Exp(-fade * b);
             }
             if (g.Components > 1)
-                wave[i + potential.IntLength] = v * Factor(potential[i] - g.Chemical + g.Second * other + g.Between * density, fade, dt);
-            wave[i] = w * Factor(potential[i] - g.Chemical + g.First * density + g.Between * other, fade, dt);
+                wave[i + potential.IntLength] = Turned(v, potential[i] - g.Other + g.Second * other + g.Between * density, fade, dt);
+            wave[i] = Turned(w, potential[i] - g.Chemical + g.First * density + g.Between * other, fade, dt);
         }
     }
 
@@ -290,10 +293,18 @@ public sealed class WaveSolver : IDisposable
         }
     }
 
-    private static Wave Factor(float energy, float fade, float dt)
+    /// <summary>w に exp(−(fade + i·dt)·energy) をかける。</summary>
+    /// <remarks>
+    /// 同じ波には毎回同じ因子をかけるので、因子を丸めた誤差は打ち消し合わずにたまる。
+    /// 1 との差だけをかけて足すと、誤差は w の値ごとに変わり、たまらない。
+    /// </remarks>
+    private static Wave Turned(Wave w, float energy, float fade, float dt)
     {
+        var half = XMath.Sin(-0.5f * dt * energy);
+        var change = new Wave(-2f * half * half, XMath.Sin(-dt * energy));
+        w += w * change;
         var size = XMath.Exp(-fade * energy);
-        return new(size * XMath.Cos(-dt * energy), size * XMath.Sin(-dt * energy));
+        return new(size * w.Re, size * w.Im);
     }
 
     /// <summary>運動の項。波数 k の波に exp(−(fade + i·dt)·k²/2) をかける。</summary>
@@ -308,10 +319,11 @@ public sealed class WaveSolver : IDisposable
             var kz = (z < (s.Z + 1) / 2 ? z : z - s.Z) * s.Kz;
             // 回る見方では、−ΩL = Ωy·k_x − Ωx·k_y が加わる。
             var energy = s.UseX * kx * (0.5f * kx + (y - s.Y / 2) * s.Hy) + s.UseY * ky * (0.5f * ky - (x - s.X / 2) * s.Hx) + s.UseZ * 0.5f * kz * kz;
-            var factor = Factor(energy, fade, dt);
-            factor = new(factor.Re * s.Scale, factor.Im * s.Scale);
             for (var j = i; j < wave.IntLength; j += s.X * s.Y * s.Z)
-                wave[j] *= factor;
+            {
+                var w = Turned(wave[j], energy, fade, dt);
+                wave[j] = new(w.Re * s.Scale, w.Im * s.Scale);
+            }
         }
     }
 
@@ -326,6 +338,8 @@ public sealed class WaveSolver : IDisposable
     public struct Forces
     {
         public float First, Second, Between, Chemical;
+        /// <summary>2番目の成分の化学ポテンシャル。</summary>
+        public float Other;
         public int Components;
     }
 }

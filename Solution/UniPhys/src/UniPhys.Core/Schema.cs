@@ -290,6 +290,10 @@ public static class SchemaCatalog
             {
                 Dimension = Dimension.Length, Min = 0, RequiresReset = true, VisibleWhen = ("kind", ["condensate"]), Default = _ => new PropertyValue.Real(5.3e-9),
             },
+            new("between", PropertyType.Real, new("別の凝縮体との散乱長", "Scattering length between condensates"), new("凝縮体を2つ置いた時に使う。2乗が、それぞれの散乱長の積より大きいと、混ざらずに分かれる", "Used when there are two condensates. They separate when its square exceeds the product of their own scattering lengths"))
+            {
+                Dimension = Dimension.Length, Min = 0, RequiresReset = true, VisibleWhen = ("kind", ["condensate"]), Default = _ => new PropertyValue.Real(5.3e-9),
+            },
             new("damping", PropertyType.Real, new("周りとのやり取り", "Exchange with surroundings"), new("0 なら周りから切り離す。0 より大きいと、凝縮していない気体に触れて、つり合った状態へ近づく。実験では約 0.001〜0.03", "0 isolates the condensate; above 0 it relaxes toward equilibrium with the uncondensed gas. About 0.001 to 0.03 in experiments"))
             {
                 Min = 0, Max = 1, RequiresReset = true, VisibleWhen = ("kind", ["condensate"]), Default = _ => new PropertyValue.Real(0),

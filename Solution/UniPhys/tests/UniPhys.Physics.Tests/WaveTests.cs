@@ -113,4 +113,16 @@ public sealed class WaveTests : IDisposable
         Assert.InRange(norm, 0.95, 1.05);
         Assert.InRange(kinetic, 0.95, 1.05);
     }
+
+    /// <summary>何千ステップ進めても、丸めの誤差がたまって粒子の数が減っていくことはない。</summary>
+    [Fact]
+    public void Rounding_does_not_accumulate_over_many_steps()
+    {
+        using var solver = new WaveSolver(devices.AcceleratorFor(DeviceRole.Physics), new(64, 64, 1, new(0.2, 0.2, 1)), p => Math.Exp(-(p.X * p.X + p.Y * p.Y) / 4), p => (p.X * p.X + p.Y * p.Y) / 2, 5);
+        var before = solver.Totals();
+        solver.Step(0.005, 4000);
+        var after = solver.Totals();
+        Assert.InRange(after.Norm / before.Norm - 1, -1e-4, 1e-4);
+        Assert.InRange(after.Energy / before.Energy - 1, -5e-4, 5e-4);
+    }
 }

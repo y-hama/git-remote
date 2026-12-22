@@ -17,7 +17,8 @@ public sealed class WaveWorld : IWorld
     /// <summary>動かないとみなす向きの、波のエネルギー ÷ その向きに動き出すのに要るエネルギー の上限。</summary>
     private const double frozenBelow = 0.1;
 
-    private readonly SceneObject node;
+    /// <summary>波ごとの物体。2つなら、2成分の凝縮体。</summary>
+    private readonly SceneObject[] nodes;
     private readonly WaveSolver solver;
     private readonly SurfaceLayout layout = new([], [], 0);
     private readonly Pose frame;
@@ -28,10 +29,12 @@ public sealed class WaveWorld : IWorld
     private readonly WaveTotals first;
     private readonly double temperature, damping, spin, dt;
     private readonly double excess;
-    private double chemistry, counted;
+    /// <summary>成分ごとの、時刻0の粒子の数、周りの化学ポテンシャル、前に調べた粒子の数。</summary>
+    private readonly double[] numbers, levels;
+    private double[] counted;
     private readonly string kind;
     private readonly ImmutableArray<Approximation> approximations;
-    private readonly QuaternionD origin;
+    private readonly QuaternionD[] origins;
     private long steps;
     private (long Step, WorldView View)? seen;
 
@@ -50,9 +53,10 @@ public sealed class WaveWorld : IWorld
     {
         var objects = scene.InTreeOrder().OfType<SceneObject>().ToArray();
         var waves = objects.Where(n => n.Trait(TraitKeys.Wave) is not null).ToArray();
-        if (waves.Length > 1)
-            throw ParticleWorld.Fail(waves[1], "を動かせません。物質の波は、1つのシーンに1つだけ置けます", "cannot be simulated; a scene can contain only one matter wave");
-        node = waves[0];
+        if (waves.Length > 2 || waves.Length == 2 && waves.Any(w => w.Trait(TraitKeys.Wave)!.Text("kind") != "condensate"))
+            throw ParticleWorld.Fail(waves[^1], "を動かせません。物質の波は1つのシーンに1つ、ボース凝縮体だけは2つまで置けます", "cannot be simulated; a scene can contain one matter wave, or two condensates");
+        nodes = waves;
+        var node = waves[0];
         var containers = objects.Where(n => n.Trait(TraitKeys.Container) is not null).ToArray();
         if (containers.Length != 1)
             throw ParticleWorld.Fail(node, "を動かすには、「容器」を1つ置いてください。波は容器の中だけで計算します", "needs exactly one container; the wave is computed only inside it");
@@ -64,12 +68,19 @@ public sealed class WaveWorld : IWorld
         kind = trait.Text("kind");
         mass = Substance.WaveMass[trait.Text("particle")];
         var many = kind == "condensate";
-        var number = many ? trait.Real("count") : 1;
+        Trait[] traits = [.. nodes.Select(n => n.Trait(TraitKeys.Wave)!)];
+        // 2成分は、同じ原子の2つの状態とする。質量と、周りとのやり取りは共通になる。
+        foreach (var (key, ja, en) in ((string, string, string)[])[("particle", "粒子", "particle"), ("between", "別の凝縮体との散乱長", "scattering length between condensates"), ("damping", "周りとのやり取り", "exchange with surroundings"), ("temperature", "周りの温度", "temperature")])
+            if (traits.Length == 2 && !traits[0].Values[key].Equals(traits[1].Values[key]))
+                throw ParticleWorld.Fail(nodes[1], $"の「{ja}」を、「{node.Name}」と同じにしてください", $"must have the same {en} as \"{node.Name}\"");
+        double[] parts = [.. traits.Select(t => many ? t.Real("count") : 1)];
+        var number = parts.Sum();
         var center = back.Transform(scene.WorldPose(node.Id).Position);
-        origin = scene.WorldPose(node.Id).Rotation;
+        origins = [.. nodes.Select(n => scene.WorldPose(n.Id).Rotation)];
         if (Outside(center, inner))
             throw ParticleWorld.Fail(node, "の中心が、容器の外にあります", "has its center outside the container");
-        var number0 = back.Rotation.Rotate(trait.Vector("velocity")) * (mass / hbar);
+        Vector3D[] numbers0 = [.. traits.Select(t => back.Rotation.Rotate(t.Vector("velocity")) * (mass / hbar))];
+        var number0 = numbers0.MaxBy(k => k.Length);
         var width = trait.Vector("width");
 
         var (traps, blocks) = Fields(scene, objects, back, inner, meshes);
@@ -86,7 +97,12 @@ public sealed class WaveWorld : IWorld
             return sum + Block(p);
         }
         double Block(Vector3D p) => blocks.Sum(b => b.Contains(frame.Transform(p)) ? b.Height : 0);
-        var strength = many ? 4 * Math.PI * hbar * hbar * trait.Real("scattering") / mass : 0;
+        // 相互作用の強さ。混ざった時の平均と、最も強い組み合わせ。
+        double Strength(double length) => 4 * Math.PI * hbar * hbar * length / mass;
+        var (own, other, between) = many ? (Strength(trait.Real("scattering")), Strength(traits[^1].Real("scattering")), traits.Length == 2 ? Strength(trait.Real("between")) : 0) : (0, 0, 0);
+        var share = parts[0] / number;
+        var strength = traits.Length == 1 ? own : share * share * own + (1 - share) * (1 - share) * other + 2 * share * (1 - share) * between;
+        var strongest = Math.Max(own, Math.Max(other, between));
 
         // 薄い向きから順に、波がその向きには動けないとみなせるかを調べる。
         double[] sides = [inner.X, inner.Y, inner.Z];
@@ -100,7 +116,7 @@ public sealed class WaveWorld : IWorld
         {
             frozen = order[..n];
             // 動かない向きには最も低い状態の形で広がるので、相互作用はその密度で平均した強さになる。
-            coupling = strength * frozen.Aggregate(1.0, (f, a) => f * (hbar * Frequency(a) > BoxGap(a) ? Math.Sqrt(mass * Frequency(a) / (2 * Math.PI * hbar)) : 1.5 / sides[a]));
+            coupling = strongest * frozen.Aggregate(1.0, (f, a) => f * (hbar * Frequency(a) > BoxGap(a) ? Math.Sqrt(mass * Frequency(a) / (2 * Math.PI * hbar)) : 1.5 / sides[a]));
             double typical;
             if (many)
             {
@@ -122,6 +138,12 @@ public sealed class WaveWorld : IWorld
             var loose = many || frozen.All(a => Part(width, a) > 0.15 * sides[a]);
             if (loose && ratio < frozenBelow && frozen.All(a => Math.Abs(Part(number0, a)) < 1e-6 * number0.Length || number0.Length == 0))
                 break;
+        }
+
+        if (many && strongest > 0)
+        {
+            coupling *= strength / strongest;
+            chemical = Fill(Potential, coupling, number, sides, frozen);
         }
 
         // 最も短い波を1波長あたり5点以上で、壁の厚さを6点以上で表す。容器の外の壁の分を足して、2の累乗にする。
@@ -202,8 +224,10 @@ public sealed class WaveWorld : IWorld
                 last = reached;
             }
             var ground = rest.Read();
-            solver = new(accelerator, grid, _ => 0, Held, volume, rotation);
-            solver.Write([.. ground.Select((v, i) => v * Complex.FromPolarCoordinates(1, Vector3D.Dot(move, grid.Position(i))))]);
+            // 2成分は、1つの凝縮体の原子の一部を別の状態に移した直後とする。どちらも同じ形で重なっている。
+            var scaling = strength > 0 ? volume / strength : 0;
+            solver = new(accelerator, grid, [.. nodes.Select(_ => (Func<Vector3D, Complex>)(_ => 0))], Held, nodes.Length == 1 ? new(volume) : new(own * scaling, other * scaling, between * scaling), rotation);
+            solver.Write([.. nodes.SelectMany((_, c) => ground.Select((v, i) => v * Complex.FromPolarCoordinates(Math.Sqrt(parts[c] / number), Vector3D.Dot(numbers0[c] * length, grid.Position(i)))))]);
         }
         else
         {
@@ -212,7 +236,8 @@ public sealed class WaveWorld : IWorld
             solver.Write([.. solver.Read().Select(v => v / norm)]);
         }
         first = solver.Totals();
-        chemistry = first.Chemical;
+        numbers = counted = solver.Norms();
+        levels = [.. nodes.Select(_ => first.Chemical)];
         // 温度より高いエネルギーの波にも k_B T ずつ配られる分（本来はほとんど配られない）が、粒子の数に占める割合。
         if (temperature > 0)
             for (var i = 0; i < grid.Count; i++)
@@ -221,7 +246,7 @@ public sealed class WaveWorld : IWorld
                 var each = Vector3D.Dot(k, k) / 2;
                 excess += each > temperature ? temperature / each / number : 0;
             }
-        approximations = [.. Approximations(trait, grid, frozen, ratio, number, needed)];
+        approximations = [.. Approximations(traits, grid, frozen, ratio, number, needed)];
     }
 
     public double TimeStep { get; }
@@ -235,7 +260,7 @@ public sealed class WaveWorld : IWorld
             return;
         if (damping > 0)
         {
-            solver.Thermalize(temperature, chemistry, damping, dt, 1);
+            solver.Thermalize(temperature, levels[0], damping, dt, 1, second: levels[^1]);
             if ((steps + 1) % balance == 0)
                 Balance();
         }
@@ -247,12 +272,12 @@ public sealed class WaveWorld : IWorld
     /// <summary>粒子の数が時刻0のまま変わらないように、周りの化学ポテンシャルを合わせる。</summary>
     private void Balance()
     {
-        var number = solver.Norm();
-        var before = counted > 0 ? counted : first.Norm;
+        var now = solver.Norms();
         // 数の変わり方 dN/dt = 2γ(μ − ⟨H⟩)N から ⟨H⟩ を求め、しばらくかけて元の数に戻る値にする。
         var span = 2 * damping * dt * balance;
-        chemistry -= (Math.Log(number / before) + Math.Log(number / first.Norm) / 4) / span;
-        counted = number;
+        for (var c = 0; c < now.Length; c++)
+            levels[c] -= (Math.Log(now[c] / counted[c]) + Math.Log(now[c] / numbers[c]) / 4) / span;
+        counted = now;
     }
 
     public WorldView Look()
@@ -264,25 +289,31 @@ public sealed class WaveWorld : IWorld
             Halt = new("計算が不安定になり、続けられません", "The computation became unstable and cannot continue");
         // 回る場とともに回る見方で解いているので、見る時に回して戻す。
         var turned = new Pose(frame.Position, frame.Rotation * QuaternionD.FromAxisAngle(new(0, 0, 1), Math.IEEERemainder(spin * steps * TimeStep, 2 * Math.PI)));
-        var (middle, sum, most) = (Vector3D.Zero, 0.0, 0.0);
-        for (var i = 0; i < wave.Length; i++)
-        {
-            var density = wave[i].Real * wave[i].Real + wave[i].Imaginary * wave[i].Imaginary;
-            (middle, sum, most) = (middle + Middle(grid.Position(i)) * density, sum + density, Math.Max(most, density));
-        }
+        // 成分どうしの濃さを比べられるように、全部の成分の最大で割る。
+        var most = wave.Max(v => v.Real * v.Real + v.Imaginary * v.Imaginary);
         var scale = most > 0 ? 1 / Math.Sqrt(most) : 0;
-        var field = new WaveField(turned, size, grid.X, grid.Y, grid.Z, Array.ConvertAll(wave, v => ((float)(v.Real * scale), (float)(v.Imaginary * scale))), walls);
-        var pose = new Pose(turned.Transform(middle * (length / sum)), origin);
-        var velocity = turned.Rotation.Rotate(Middle(now.Momentum)) * (length / time / now.Norm);
-        var body = new BodyReport(velocity, Vector3D.Zero, mass * now.Norm, now.Kinetic * energy, 0);
+        var poses = ImmutableDictionary.CreateBuilder<Guid, Pose>();
+        var bodies = ImmutableDictionary.CreateBuilder<Guid, BodyReport>();
+        var surfaces = ImmutableDictionary.CreateBuilder<Guid, Surface>();
+        for (var c = 0; c < nodes.Length; c++)
+        {
+            var part = wave[(c * grid.Count)..((c + 1) * grid.Count)];
+            var (middle, sum) = (Vector3D.Zero, 0.0);
+            for (var i = 0; i < part.Length; i++)
+            {
+                var density = part[i].Real * part[i].Real + part[i].Imaginary * part[i].Imaginary;
+                (middle, sum) = (middle + Middle(grid.Position(i)) * density, sum + density);
+            }
+            var own = now.Parts[c];
+            poses[nodes[c].Id] = new(turned.Transform(middle * (length / sum)), origins[c]);
+            bodies[nodes[c].Id] = new(turned.Rotation.Rotate(Middle(own.Momentum)) * (length / time / own.Norm), Vector3D.Zero, mass * own.Norm, own.Kinetic * energy, 0);
+            surfaces[nodes[c].Id] = new(layout, []) { Wave = new(turned, size, grid.X, grid.Y, grid.Z, Array.ConvertAll(part, v => ((float)(v.Real * scale), (float)(v.Imaginary * scale))), walls) };
+        }
         var closed = damping == 0;
         // 力の場や壁から力積を受けるので、運動量と角運動量は保存しない。周りとやり取りする時は、粒子の数とエネルギーも変わる。
         var report = new WorldReport(now.Kinetic * energy, 0, closed ? now.Norm / first.Norm - 1 : double.NaN, double.NaN, double.NaN,
             closed ? (now.Energy - first.Energy) / Math.Max(Math.Abs(first.Energy), Math.Abs(now.Kinetic)) : double.NaN, grid.Count, (long)Math.Round(now.Norm), (now.Potential + now.Interaction) * energy);
-        var view = new WorldView(ImmutableDictionary<Guid, Pose>.Empty.Add(node.Id, pose), ImmutableDictionary<Guid, BodyReport>.Empty.Add(node.Id, body), report)
-        {
-            Surfaces = ImmutableDictionary<Guid, Surface>.Empty.Add(node.Id, new(layout, []) { Wave = field }), Approximations = approximations,
-        };
+        var view = new WorldView(poses.ToImmutable(), bodies.ToImmutable(), report) { Surfaces = surfaces.ToImmutable(), Approximations = approximations };
         seen = (steps, view);
         return view;
 
@@ -350,15 +381,15 @@ public sealed class WaveWorld : IWorld
         return 0;
     }
 
-    private IEnumerable<Approximation> Approximations(Trait trait, WaveGrid grid, int[] frozen, double ratio, double number, double needed)
+    private IEnumerable<Approximation> Approximations(Trait[] traits, WaveGrid grid, int[] frozen, double ratio, double number, double needed)
     {
         if (kind == "condensate")
         {
-            var a = trait.Real("scattering");
+            var a = traits.Max(t => t.Real("scattering"));
             // 動かない向きの厚さで割って、体積あたりの密度に直す。
             var cell = grid.Cell * Math.Pow(length, 3 - frozen.Length) * frozen.Aggregate(1.0, (v, axis) => v * Part(size, axis));
-            var density = solver.Read().Max(v => v.Real * v.Real + v.Imaginary * v.Imaginary) * grid.Cell / cell;
-            yield return new(new($"ボース凝縮体（{number:N0}個）", $"Condensate ({number:N0} atoms)"), new("全部の粒子が1つの波を共有する（平均場、GPE）", "All particles share one wave (mean field, GPE)"),
+            var density = solver.Read().Max(v => v.Real * v.Real + v.Imaginary * v.Imaginary) * traits.Length * grid.Cell / cell;
+            yield return new(new($"ボース凝縮体（{number:N0}個）", $"Condensate ({number:N0} atoms)"), traits.Length == 1 ? new("全部の粒子が1つの波を共有する（平均場、GPE）", "All particles share one wave (mean field, GPE)") : new("成分ごとに1つの波を共有する（平均場、GPE）。成分は入れ替わらない", "Particles of each component share one wave (mean field, GPE); atoms do not change component"),
                 new("希薄さ n a³（n は時刻0の密度の最大、a は散乱長）", "Diluteness n a³ at the initial peak density"), density * a * a * a, 1e-3);
             if (damping > 0)
                 yield return new(new("周りとのやり取り", "Exchange with the surroundings"), new("温度が一定で、場とともに回る気体と、熱と粒子をやり取りする（確率的 GPE）。粒子の数はほぼ保つ", "Exchanges heat and particles with a gas of fixed temperature that rotates with the field (stochastic GPE); the number of particles is kept nearly constant"),
