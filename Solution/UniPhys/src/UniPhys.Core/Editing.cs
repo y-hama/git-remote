@@ -1,0 +1,280 @@
+using System.Collections.Immutable;
+
+namespace UniPhys.Core;
+
+/// <summary>シーンへの編集。</summary>
+public abstract record SceneEdit
+{
+    /// <summary>特性は既定値で付ける。Id は呼び出し側が決め、追加後すぐに参照できるようにする。</summary>
+    public sealed record AddObject(Guid Id, string Name, Guid? Parent, ImmutableArray<string> Traits) : SceneEdit;
+    public sealed record AddGroup(Guid Id, string Name, Guid? Parent) : SceneEdit;
+    public sealed record Delete(ImmutableArray<Guid> Ids) : SceneEdit;
+    public sealed record Duplicate(ImmutableArray<Guid> Ids) : SceneEdit;
+    public sealed record Rename(Guid Id, string Name) : SceneEdit;
+    /// <summary>ワールド座標での位置と向きを保って親と順序を変える。Index は移動する要素を除いた並びでの位置。</summary>
+    public sealed record Move(ImmutableArray<Guid> Ids, Guid? Parent, int Index) : SceneEdit;
+    public sealed record Group(Guid Id, string Name, ImmutableArray<Guid> Ids) : SceneEdit;
+    public sealed record SetUnified(Guid Id, bool Unified) : SceneEdit;
+    public sealed record SetPose(Guid Id, Pose Pose) : SceneEdit;
+    public sealed record SetScale(Guid Id, Vector3D Scale) : SceneEdit;
+    public sealed record AddTrait(Guid Id, string Trait) : SceneEdit;
+    public sealed record RemoveTrait(Guid Id, string Trait) : SceneEdit;
+    public sealed record SetProperty(Guid Id, string Trait, string Property, PropertyValue Value) : SceneEdit;
+    /// <summary>すべて成功した時だけ適用する、ひとまとまりの編集。</summary>
+    public sealed record Batch(ImmutableArray<SceneEdit> Edits) : SceneEdit;
+}
+
+public sealed class SceneEditException(ValidationError error) : Exception(error.Message.En)
+{
+    public ValidationError Error { get; } = error;
+}
+
+public readonly record struct EditResult(Scene Scene, bool RequiresReset);
+
+public static class SceneEditor
+{
+    /// <exception cref="SceneEditException">編集を適用できない。元のシーンは変わらない。</exception>
+    public static EditResult Apply(Scene scene, SceneEdit edit)
+    {
+        var result = ApplyCore(scene, edit);
+        if (Validator.CheckScene(result.Scene).FirstOrDefault() is { } error)
+            throw new SceneEditException(error);
+        return result;
+    }
+
+    private static EditResult ApplyCore(Scene scene, SceneEdit edit)
+    {
+        switch (edit)
+        {
+            case SceneEdit.AddObject e:
+            {
+                var node = new SceneObject(e.Id, CheckName(e.Name)) { Traits = [.. e.Traits.Distinct().Select(k => FindTrait(scene, e.Id, k).CreateDefault(scene.Scale))] };
+                return new(Insert(scene, node, e.Parent), node.IsPhysical);
+            }
+            case SceneEdit.AddGroup e:
+                return new(Insert(scene, new SceneGroup(e.Id, CheckName(e.Name)), e.Parent), false);
+            case SceneEdit.Delete e:
+                return Delete(scene, e.Ids);
+            case SceneEdit.Duplicate e:
+                return Duplicate(scene, e.Ids);
+            case SceneEdit.Rename e:
+                return new(scene.Set(Find(scene, e.Id) with { Name = CheckName(e.Name) }), false);
+            case SceneEdit.Move e:
+                return Move(scene, e.Ids, e.Parent, e.Index);
+            case SceneEdit.Group e:
+                return Group(scene, e);
+            case SceneEdit.SetUnified e:
+            {
+                if (Find(scene, e.Id) is not SceneGroup group)
+                    throw Fail(e.Id, null, "グループにだけ設定できます", "Only groups can be unified");
+                return new(scene.Set(group with { Unified = e.Unified }), group.Unified != e.Unified && IsPhysical(scene, e.Id));
+            }
+            case SceneEdit.SetPose e:
+                if (!e.Pose.IsValid)
+                    throw Fail(e.Id, "pose", "位置または回転の値が正しくありません", "The position or rotation is invalid");
+                return new(scene.Set(Find(scene, e.Id) with { Pose = e.Pose with { Rotation = e.Pose.Rotation.Normalized() } }), IsPhysical(scene, e.Id));
+            case SceneEdit.SetScale e:
+                if (!e.Scale.IsFinite || Math.Min(e.Scale.X, Math.Min(e.Scale.Y, e.Scale.Z)) <= 0)
+                    throw Fail(e.Id, "scale", "拡縮は 0 より大きくしてください", "The scale must be greater than 0");
+                return new(scene.Set(FindObject(scene, e.Id) with { Scale = e.Scale }), IsPhysical(scene, e.Id));
+            case SceneEdit.AddTrait e:
+            {
+                var node = FindObject(scene, e.Id);
+                var definition = FindTrait(scene, e.Id, e.Trait);
+                if (node.Trait(e.Trait) is not null)
+                    throw Fail(e.Id, e.Trait, "この特性は既に付いています", "The object already has this trait");
+                return new(scene.Set(node with { Traits = node.Traits.Add(definition.CreateDefault(scene.Scale)) }), definition.IsPhysical);
+            }
+            case SceneEdit.RemoveTrait e:
+            {
+                var node = FindObject(scene, e.Id);
+                var trait = RequireTrait(node, e.Trait);
+                var next = scene.Set(node with { Traits = node.Traits.Remove(trait) });
+                if (e.Trait == TraitKeys.Camera && next.View.ActiveCamera == e.Id)
+                    next = next with { View = next.View with { ActiveCamera = null } };
+                return new(next, SchemaCatalog.Find(e.Trait)!.IsPhysical);
+            }
+            case SceneEdit.SetProperty e:
+            {
+                var node = FindObject(scene, e.Id);
+                var trait = RequireTrait(node, e.Trait);
+                var definition = SchemaCatalog.Find(e.Trait)!.Find(e.Property)
+                    ?? throw Fail(e.Id, $"{e.Trait}.{e.Property}", "項目が見つかりません", "Unknown property");
+                if (Validator.CheckValue(scene.Scale, definition, e.Value) is { } error)
+                    throw new SceneEditException(error with { Node = e.Id, Property = $"{e.Trait}.{e.Property}" });
+                return new(scene.Set(node with { Traits = node.Traits.Replace(trait, trait.With(e.Property, e.Value)) }), definition.RequiresReset);
+            }
+            case SceneEdit.Batch e:
+                return e.Edits.Aggregate(new EditResult(scene, false), (r, x) =>
+                {
+                    var next = ApplyCore(r.Scene, x);
+                    return new(next.Scene, r.RequiresReset || next.RequiresReset);
+                });
+            default:
+                throw new ArgumentOutOfRangeException(nameof(edit));
+        }
+    }
+
+    private static Scene Insert(Scene scene, SceneNode node, Guid? parent)
+    {
+        if (scene.Nodes.ContainsKey(node.Id))
+            throw Fail(node.Id, null, "同じ ID の要素が既にあります", "An element with the same ID already exists");
+        CheckParent(scene, parent);
+        return scene.Set(node with { Parent = parent }).SetChildren(parent, scene.ChildrenOf(parent).Add(node.Id));
+    }
+
+    private static EditResult Delete(Scene scene, ImmutableArray<Guid> ids)
+    {
+        var tops = Topmost(scene, ids);
+        var reset = tops.Any(id => IsPhysical(scene, id));
+        var removed = tops.SelectMany(scene.Subtree).Select(n => n.Id).ToHashSet();
+        foreach (var id in tops)
+        {
+            var parent = scene.Nodes[id].Parent;
+            scene = scene.SetChildren(parent, scene.ChildrenOf(parent).Remove(id));
+        }
+        scene = scene with { Nodes = scene.Nodes.RemoveRange(removed) };
+        if (scene.View.ActiveCamera is { } active && removed.Contains(active))
+            scene = scene with { View = scene.View with { ActiveCamera = null } };
+        foreach (var node in scene.Nodes.Values.OfType<SceneObject>())
+            if (node.Trait(TraitKeys.Camera) is { } camera && camera.Reference("target") is { } target && removed.Contains(target))
+                scene = scene.Set(node with { Traits = node.Traits.Replace(camera, camera.With("target", new PropertyValue.Reference(null))) });
+        return new(scene, reset);
+    }
+
+    private static EditResult Duplicate(Scene scene, ImmutableArray<Guid> ids)
+    {
+        var tops = Topmost(scene, ids);
+        var reset = tops.Any(id => IsPhysical(scene, id));
+        var map = tops.SelectMany(scene.Subtree).ToDictionary(n => n.Id, _ => Guid.NewGuid());
+        foreach (var id in tops)
+        {
+            foreach (var source in scene.Subtree(id).ToList())
+            {
+                SceneNode copy = source switch
+                {
+                    SceneGroup g => g with { Id = map[g.Id], Children = [.. g.Children.Select(c => map[c])] },
+                    // 一緒に複製した対象を注視するカメラは、複製した側を注視する。
+                    SceneObject o when o.Trait(TraitKeys.Camera) is { } camera && camera.Reference("target") is { } t && map.TryGetValue(t, out var mapped) =>
+                        o with { Id = map[o.Id], Traits = o.Traits.Replace(camera, camera.With("target", new PropertyValue.Reference(mapped))) },
+                    _ => source with { Id = map[source.Id] },
+                };
+                if (source.Id != id)
+                    copy = copy with { Parent = map[source.Parent!.Value] };
+                scene = scene.Set(copy);
+            }
+            var top = scene.Nodes[id];
+            var siblings = scene.ChildrenOf(top.Parent);
+            var name = NextName(top.Name, siblings.Select(s => scene.Nodes[s].Name));
+            scene = scene.Set(scene.Nodes[map[id]] with { Name = name })
+                .SetChildren(top.Parent, siblings.Insert(siblings.IndexOf(id) + 1, map[id]));
+        }
+        return new(scene, reset);
+    }
+
+    private static EditResult Move(Scene scene, ImmutableArray<Guid> ids, Guid? parent, int index)
+    {
+        CheckParent(scene, parent);
+        var tops = Topmost(scene, ids);
+        for (var p = parent; p is { } current; p = scene.Nodes[current].Parent)
+            if (tops.Contains(current))
+                throw Fail(current, null, "グループを自分の中へは移動できません", "A group cannot be moved into itself");
+
+        var reset = false;
+        var parentPose = parent is { } target ? scene.WorldPose(target) : Pose.Identity;
+        var before = tops.ToDictionary(id => id, id => (Pose: scene.WorldPose(id), Unified: OuterUnified(scene, scene.Nodes[id].Parent)));
+        foreach (var id in tops)
+        {
+            var old = scene.Nodes[id].Parent;
+            scene = scene.SetChildren(old, scene.ChildrenOf(old).Remove(id));
+        }
+        var siblings = scene.ChildrenOf(parent);
+        scene = scene.SetChildren(parent, siblings.InsertRange(Math.Clamp(index, 0, siblings.Length), tops));
+        foreach (var id in tops)
+        {
+            var node = scene.Nodes[id];
+            // 親が同じなら姿勢を計算し直さない。丸め誤差を溜めないため。
+            if (node.Parent != parent)
+                scene = scene.Set(node with { Parent = parent, Pose = parentPose.Inverse() * before[id].Pose });
+            reset |= before[id].Unified != OuterUnified(scene, parent) && IsPhysical(scene, id);
+        }
+        return new(scene, reset);
+    }
+
+    private static EditResult Group(Scene scene, SceneEdit.Group e)
+    {
+        var tops = Topmost(scene, e.Ids);
+        if (tops.IsEmpty)
+            throw Fail(null, null, "グループにする要素を選んでください", "Select elements to group");
+        var parent = scene.Nodes[tops[0]].Parent;
+        var index = scene.ChildrenOf(parent).Take(scene.ChildrenOf(parent).IndexOf(tops[0])).Count(id => !tops.Contains(id));
+        var center = tops.Aggregate(Vector3D.Zero, (sum, id) => sum + scene.WorldPose(id).Position) * (1.0 / tops.Length);
+        var parentPose = parent is { } p ? scene.WorldPose(p) : Pose.Identity;
+        var group = new SceneGroup(e.Id, CheckName(e.Name)) { Pose = new(parentPose.Inverse().Transform(center), QuaternionD.Identity) };
+        scene = Insert(scene, group, parent);
+        var moved = Move(scene, tops, e.Id, 0);
+        return new(Move(moved.Scene, [e.Id], parent, index).Scene, moved.RequiresReset);
+    }
+
+    /// <summary>他の選択要素の子孫を除き、ツリー順に並べる。</summary>
+    private static ImmutableArray<Guid> Topmost(Scene scene, ImmutableArray<Guid> ids)
+    {
+        var set = ids.ToHashSet();
+        foreach (var id in set)
+            Find(scene, id);
+        return [.. scene.InTreeOrder().Select(n => n.Id).Where(set.Contains).Where(id =>
+        {
+            for (var p = scene.Nodes[id].Parent; p is { } current; p = scene.Nodes[current].Parent)
+                if (set.Contains(current))
+                    return false;
+            return true;
+        })];
+    }
+
+    private static Guid? OuterUnified(Scene scene, Guid? parent) => parent is { } id ? scene.UnifiedRoot(id) : null;
+
+    private static bool IsPhysical(Scene scene, Guid id) => scene.Subtree(id).Any(n => n is SceneObject { IsPhysical: true });
+
+    private static string NextName(string name, IEnumerable<string> used)
+    {
+        var taken = used.ToHashSet();
+        var stem = name.TrimEnd("0123456789".ToCharArray());
+        var digits = name.Length - stem.Length;
+        var number = digits is > 0 and < 9 ? int.Parse(name[stem.Length..]) : 1;
+        if (digits is 0 or >= 9)
+            (stem, digits) = (name + " ", 1);
+        string candidate;
+        do candidate = stem + (++number).ToString().PadLeft(digits, '0');
+        while (taken.Contains(candidate));
+        return candidate;
+    }
+
+    private static void CheckParent(Scene scene, Guid? parent)
+    {
+        if (parent is { } id && Find(scene, id) is not SceneGroup)
+            throw Fail(id, null, "親にできるのはグループだけです", "Only groups can contain other elements");
+    }
+
+    private static string CheckName(string name) => string.IsNullOrWhiteSpace(name)
+        ? throw Fail(null, "name", "名前を入力してください", "Enter a name")
+        : name.Trim();
+
+    private static SceneNode Find(Scene scene, Guid id) => scene.Nodes.GetValueOrDefault(id)
+        ?? throw Fail(id, null, "要素が見つかりません", "The element does not exist");
+
+    private static SceneObject FindObject(Scene scene, Guid id) => Find(scene, id) as SceneObject
+        ?? throw Fail(id, null, "オブジェクトにだけ設定できます", "This applies only to objects");
+
+    private static TraitDefinition FindTrait(Scene scene, Guid id, string key)
+    {
+        var definition = SchemaCatalog.Find(key) ?? throw Fail(id, key, "特性が見つかりません", "Unknown trait");
+        return definition.Scales.Contains(scene.Scale)
+            ? definition
+            : throw Fail(id, key, "このスケールでは使えない特性です", "This trait is not available at this scale");
+    }
+
+    private static Trait RequireTrait(SceneObject node, string key) => node.Trait(key)
+        ?? throw Fail(node.Id, key, "この特性は付いていません", "The object does not have this trait");
+
+    private static SceneEditException Fail(Guid? id, string? property, string ja, string en) => new(new(id, property, new(ja, en)));
+}

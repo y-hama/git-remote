@@ -1,0 +1,219 @@
+using System.Collections.Immutable;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Unicode;
+
+namespace UniPhys.Core;
+
+public sealed class SceneFormatException(LocalizedText text, Exception? inner = null) : Exception(text.En, inner)
+{
+    public LocalizedText Text { get; } = text;
+}
+
+/// <summary>シーンと JSON（.uniphys.json）の相互変換。</summary>
+public static class SceneSerializer
+{
+    public const int CurrentVersion = 1;
+
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        WriteIndented = true,
+        NewLine = "\n",
+        Encoder = JavaScriptEncoder.Create(UnicodeRanges.All),
+    };
+
+    public static string Serialize(Scene scene)
+    {
+        var free = scene.View.FreeCamera;
+        return new JsonObject
+        {
+            ["format"] = "uniphys-scene",
+            ["version"] = CurrentVersion,
+            ["scale"] = scene.Scale.ToString(),
+            ["view"] = new JsonObject
+            {
+                ["activeCamera"] = scene.View.ActiveCamera?.ToString(),
+                ["showGrid"] = scene.View.ShowGrid,
+                ["showAxes"] = scene.View.ShowAxes,
+                ["freeCamera"] = new JsonObject
+                {
+                    ["target"] = Write(free.Target), ["distance"] = free.Distance,
+                    ["azimuth"] = free.Azimuth, ["elevation"] = free.Elevation, ["fov"] = free.Fov,
+                },
+            },
+            ["nodes"] = WriteNodes(scene, scene.Roots),
+        }.ToJsonString(Options) + "\n";
+    }
+
+    /// <exception cref="SceneFormatException">読み込めない。理由は Text に入る。</exception>
+    public static Scene Deserialize(string json)
+    {
+        try
+        {
+            var root = JsonNode.Parse(json) as JsonObject;
+            if ((string?)root?["format"] != "uniphys-scene")
+                throw Fail("UniPhys のシーンファイルではありません", "This is not a UniPhys scene file");
+            var version = Get<int>(root, "version");
+            if (version > CurrentVersion)
+                throw Fail($"新しい版（{version}）で保存されたシーンです。UniPhys を更新してください", $"The scene was saved by a newer version ({version}); update UniPhys");
+            if (version < 1)
+                throw Fail($"未対応の版（{version}）です", $"Unsupported version ({version})");
+
+            var name = Get<string>(root, "scale");
+            if (!Enum.GetNames<SceneScale>().Contains(name))
+                throw Fail($"不明なスケール「{name}」です", $"Unknown scale \"{name}\"");
+            var view = Child(root, "view");
+            var free = Child(view, "freeCamera");
+            var camera = new FreeCamera(ReadVector(free["target"]), Get<double>(free, "distance"), Get<double>(free, "azimuth"), Get<double>(free, "elevation"), Get<double>(free, "fov"));
+            if (camera.Distance <= 0 || camera.Fov is <= 0 or >= Math.PI)
+                throw Fail("自由カメラの値が正しくありません", "The free camera settings are invalid");
+            var scene = new Scene(Enum.Parse<SceneScale>(name), new ViewSettings(camera)
+            {
+                ActiveCamera = ReadId(view["activeCamera"]),
+                ShowGrid = Get<bool>(view, "showGrid"),
+                ShowAxes = Get<bool>(view, "showAxes"),
+            });
+
+            scene = ReadNodes(scene, root["nodes"], null);
+            if (scene.View.ActiveCamera is { } active && (scene.Nodes.GetValueOrDefault(active) as SceneObject)?.Trait(TraitKeys.Camera) is null)
+                throw Fail("使用中のカメラが見つかりません", "The active camera does not exist");
+            if (Validator.CheckScene(scene).FirstOrDefault() is { } error)
+                throw new SceneFormatException(error.Message);
+            return scene;
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException or KeyNotFoundException or OverflowException)
+        {
+            throw new SceneFormatException(new("シーンファイルの内容が壊れています", "The scene file is corrupted"), e);
+        }
+    }
+
+    /// <summary>一時ファイルに書いてから置き換え、失敗しても元のファイルを残す。</summary>
+    public static void Save(Scene scene, string path)
+    {
+        var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllText(temporary, Serialize(scene));
+            File.Move(temporary, path, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
+    }
+
+    public static Scene Load(string path) => Deserialize(File.ReadAllText(path));
+
+    private static JsonArray WriteNodes(Scene scene, ImmutableArray<Guid> ids) => new([.. ids.Select(id =>
+    {
+        var node = scene.Nodes[id];
+        var json = new JsonObject
+        {
+            ["type"] = node is SceneGroup ? "group" : "object",
+            ["id"] = node.Id.ToString(),
+            ["name"] = node.Name,
+            ["position"] = Write(node.Pose.Position),
+            ["rotation"] = new JsonArray(node.Pose.Rotation.X, node.Pose.Rotation.Y, node.Pose.Rotation.Z, node.Pose.Rotation.W),
+        };
+        if (node is SceneGroup group)
+        {
+            json["unified"] = group.Unified;
+            json["children"] = WriteNodes(scene, group.Children);
+        }
+        else if (node is SceneObject o)
+        {
+            json["scale"] = Write(o.Scale);
+            json["traits"] = new JsonArray([.. o.Traits.Select(t => new JsonObject
+            {
+                ["key"] = t.Key,
+                ["values"] = new JsonObject(t.Values.Select(v => KeyValuePair.Create(v.Key, Write(v.Value)))),
+            })]);
+        }
+        return json;
+    })]);
+
+    private static Scene ReadNodes(Scene scene, JsonNode? json, Guid? parent)
+    {
+        foreach (var item in Array(json))
+        {
+            var entry = item as JsonObject ?? throw new FormatException();
+            var id = ReadId(entry["id"]) ?? throw new FormatException();
+            var name = Get<string>(entry, "name");
+            var r = Array(entry["rotation"]);
+            if (r.Count != 4)
+                throw new FormatException();
+            var pose = new Pose(ReadVector(entry["position"]), new((double)r[0]!, (double)r[1]!, (double)r[2]!, (double)r[3]!));
+            if (!pose.IsValid || string.IsNullOrWhiteSpace(name))
+                throw new FormatException();
+            if (scene.Nodes.ContainsKey(id))
+                throw Fail($"ID {id} が重複しています", $"Duplicate ID {id}");
+
+            var isGroup = Get<string>(entry, "type") switch { "group" => true, "object" => false, _ => throw new FormatException() };
+            SceneNode node = isGroup
+                ? new SceneGroup(id, name) { Unified = Get<bool>(entry, "unified") }
+                : new SceneObject(id, name) { Scale = ReadScale(entry["scale"]), Traits = [.. Array(entry["traits"]).Select(t => ReadTrait(scene.Scale, name, t as JsonObject ?? throw new FormatException()))] };
+            if (node is SceneObject o && o.Traits.DistinctBy(t => t.Key).Count() != o.Traits.Length)
+                throw new FormatException();
+            scene = scene.Set(node with { Parent = parent, Pose = pose });
+            scene = scene.SetChildren(parent, scene.ChildrenOf(parent).Add(id));
+            if (isGroup)
+                scene = ReadNodes(scene, entry["children"], id);
+        }
+        return scene;
+    }
+
+    private static Trait ReadTrait(SceneScale scale, string owner, JsonObject json)
+    {
+        var key = Get<string>(json, "key");
+        var definition = SchemaCatalog.Find(key);
+        if (definition is null || !definition.Scales.Contains(scale))
+            throw Fail($"「{owner}」の特性「{key}」は使えません", $"Trait \"{key}\" of \"{owner}\" is not available");
+        var trait = definition.CreateDefault(scale);
+        foreach (var (name, value) in Child(json, "values"))
+        {
+            var property = definition.Find(name)
+                ?? throw Fail($"「{owner}」の項目「{key}.{name}」は使えません", $"Property \"{key}.{name}\" of \"{owner}\" is not available");
+            PropertyValue parsed = property.Type switch
+            {
+                PropertyType.Real => new PropertyValue.Real((double)value!),
+                PropertyType.Vector or PropertyType.Color => new PropertyValue.Vector(ReadVector(value)),
+                PropertyType.Reference => new PropertyValue.Reference(ReadId(value)),
+                _ => new PropertyValue.Text((string?)value ?? throw new FormatException()),
+            };
+            if (Validator.CheckValue(scale, property, parsed) is { } error)
+                throw Fail($"「{owner}」の{property.Name.Ja}: {error.Message.Ja}", $"{property.Name.En} of \"{owner}\": {error.Message.En}");
+            trait = trait.With(name, parsed);
+        }
+        return trait;
+    }
+
+    private static JsonNode? Write(PropertyValue value) => value switch
+    {
+        PropertyValue.Real r => r.Value,
+        PropertyValue.Text t => t.Value,
+        PropertyValue.Vector v => Write(v.Value),
+        PropertyValue.Reference r => r.Value?.ToString(),
+        _ => throw new ArgumentOutOfRangeException(nameof(value)),
+    };
+
+    private static JsonArray Write(Vector3D v) => new(v.X, v.Y, v.Z);
+
+    private static Vector3D ReadVector(JsonNode? json)
+    {
+        var a = Array(json);
+        return a.Count == 3 ? new((double)a[0]!, (double)a[1]!, (double)a[2]!) : throw new FormatException();
+    }
+
+    private static Vector3D ReadScale(JsonNode? json)
+    {
+        var v = ReadVector(json);
+        return v is { X: > 0, Y: > 0, Z: > 0 } ? v : throw new FormatException();
+    }
+
+    private static Guid? ReadId(JsonNode? json) => json is null ? null : Guid.Parse((string)json!);
+    private static JsonArray Array(JsonNode? json) => json as JsonArray ?? throw new FormatException();
+    private static JsonObject Child(JsonObject json, string key) => json[key] as JsonObject ?? throw new FormatException();
+    private static T Get<T>(JsonObject json, string key) => (json[key] ?? throw new FormatException()).GetValue<T>();
+    private static SceneFormatException Fail(string ja, string en) => new(new(ja, en));
+}

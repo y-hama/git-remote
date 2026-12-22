@@ -70,7 +70,7 @@
 クラウド環境（Ubuntu 24.04、GPU なし）での準備。2026-12-22 に動作を確認した。
 
 ```bash
-apt-get update && apt-get install -y dotnet-sdk-10.0   # 10.0.116 を確認
+Solution/UniPhys/scripts/setup-dev.sh   # .NET SDK 10（10.0.116 を確認）を導入し、依存パッケージを取得
 ```
 
 - ILGPU 1.5.3 は .NET 10 上の CPU アクセラレータでカーネルを実行できた。

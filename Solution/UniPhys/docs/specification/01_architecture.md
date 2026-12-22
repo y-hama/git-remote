@@ -16,9 +16,9 @@
 - Core は ILGPU と通信に依存しない。シーンの規則を単体で高速にテストするため。
 - Frontend が Contracts 以外を参照しないことを自動テストで確認し、責務原則（§6.1）を守る。
 - テストは `tests/`、デモシーンは `scenes/`、環境準備は `scripts/` に置く。
-- M0 のテストは `UniPhys.Core.Tests`、`UniPhys.Rendering.Tests`、`UniPhys.Api.Tests`、`UniPhys.Frontend.E2E` に分ける。
+- M0 のテストは `UniPhys.Core.Tests`、`UniPhys.Compute.Tests`、`UniPhys.Rendering.Tests`、`UniPhys.Api.Tests`、`UniPhys.Frontend.E2E` に分ける。
 
-## 通信（Q-02）
+## 通信
 
 ```text
 ブラウザ ─ Blazor の通信（操作・表示） ─┐
