@@ -17,6 +17,22 @@ public struct ShapeData
     /// <summary>トーラスの小半径（大半径を1とする）。</summary>
     public float Minor;
     public int FirstNode, NodeCount;
+    /// <summary>物体を囲む球の中心（カメラが原点、注視距離が1）と、半径の2乗。</summary>
+    public Float3 Center;
+    public float ReachSquared;
+
+    /// <summary>
+    /// start から direction（長さ1）へ進む光線が、物体を囲む球に届かないか。交点の計算を省くためのもので、当たる光線を外れとはしない。
+    /// 許容値は、球の大きさの 1% と、遠い物体で距離の計算に出る FP32 の丸め誤差の分。
+    /// </summary>
+    public readonly bool IsMissedBy(Float3 start, Float3 direction)
+    {
+        var to = Center - start;
+        var along = Float3.Dot(to, direction);
+        var far = to.LengthSquared();
+        var limit = ReachSquared * 1.01f + (far + start.LengthSquared()) * 1e-6f;
+        return far > limit && (along < 0f || far - along * along > limit);
+    }
 
     public readonly Float3 ToLocal(Float3 d) => new(Float3.Dot(R0, d), Float3.Dot(R1, d), Float3.Dot(R2, d));
     /// <summary>単位形状の座標の法線をワールド座標へ直す（正規化しない）。</summary>
