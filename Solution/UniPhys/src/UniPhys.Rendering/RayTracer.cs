@@ -44,8 +44,6 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
 
     /// <summary>光速 [m/s]。</summary>
     private const double light = 299_792_458;
-    /// <summary>速さがこの割合（光速に対する）より小さい物体は、見え方のずれが画素に出ないので、止まっているとみなす。</summary>
-    private const double slow = 1e-4;
 
     private readonly WaveHaze haze = new(accelerator);
     private readonly SlicePaint paint = new(accelerator);
@@ -194,7 +192,8 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
         var waving = surfaces?.Values.Any(s => s.Wave is not null) == true;
         foreach (var node in scene.InTreeOrder().OfType<SceneObject>())
         {
-            var pose = scene.WorldPose(node.Id);
+            var ride = Ride.Of(scene, node);
+            var pose = ride.Pose;
             if (node.Trait(TraitKeys.Light) is { } lamp)
             {
                 var directional = lamp.Text("kind") == "directional";
@@ -205,7 +204,6 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
                     Vector = Float3.From(directional ? pose.Rotation.Rotate(Vector3D.UnitZ) : (pose.Position - camera.Position) * (1 / camera.Focus)),
                     Color = Float3.From(lamp.Vector("color") * lamp.Real("intensity")),
                     RangeSquared = (float)(range * range),
-                    Owner = -1,
                 });
                 if (!directional)
                     sources.Add(node.Id, lights.Count - 1);
@@ -297,8 +295,13 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
                     half = Vector3D.One * mesh.Radius;
                     break;
             }
-            data.Speed = Float3.From(Motion(scene, node) * (1 / light));
-            Place(data, node.Id, pose, new(half.X * scale.X, half.Y * scale.Y, half.Z * scale.Z));
+            half = new(half.X * scale.X, half.Y * scale.Y, half.Z * scale.Z);
+            data.Speed = Float3.From(ride.Velocity * (1 / light));
+            if (ride.Past.IsEmpty)
+                Place(data, node.Id, pose, half);
+            // 途中で速さが変わった物体は、それぞれの動きをしていた間に光が出た所だけを描く。
+            foreach (var past in ride.Past)
+                Place(data with { Speed = Float3.From(past.Velocity * (1 / light)), Since = (float)(past.Since * light / camera.Focus), Until = (float)(past.Until * light / camera.Focus) }, node.Id, past.Pose, half);
         }
         if (scene.View.AmbientLight)
             lights.Add(new() { Kind = LightKind.Ambient });
@@ -315,12 +318,15 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
             (data.R0, data.R1, data.R2) = (Float3.From(r0 * camera.Focus), Float3.From(r1 * camera.Focus), Float3.From(r2 * camera.Focus));
             data.Center = Float3.From(offset * (-1 / camera.Focus));
             var beta = new Vector3D(data.Speed.X, data.Speed.Y, data.Speed.Z);
-            if (beta.Length < slow)
+            var moves = beta.Length >= Camera.Slow;
+            if (!moves)
                 data.Speed = default;
-            else
+            if (moves || camera.Moves)
             {
                 // 過去の光円錐の上で光線をたどる。光線は光速で時間をさかのぼるので、物体に乗った人の座標でも直線になる。
                 // 剛体は、物体に乗った人の見る形で与えられる。形が計算の結果なら、すでにワールド座標での形になっている。
+                if (!moves)
+                    beta = Vector3D.Zero;
                 var gamma = 1 / Math.Sqrt(1 - Vector3D.Dot(beta, beta));
                 var stretch = data.InWorld != 0 ? 0 : gamma * gamma / (gamma + 1);
                 Vector3D Boost(Vector3D row) => row + beta * (Vector3D.Dot(row, beta) * stretch);
@@ -338,12 +344,20 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
             // 単位形状はどれも ±1 の立方体に収まる。小半径の分だけはみ出すトーラスを除く。
             var reach = half.Length * (1 + data.Minor) / camera.Focus;
             // 動く物体は、見える所が今の場所と違う。囲む球では省けない。
-            data.ReachSquared = data.Gamma != 0f ? 1e30f : (float)(reach * reach);
+            data.ReachSquared = moves ? 1e30f : (float)(reach * reach);
+            if (moves && data.Until is > 0f and < float.PositiveInfinity)
+            {
+                // 描く間が限られていれば、その間に通った所を囲む。
+                var middle = (data.Until - data.Since) / 2;
+                data.Center -= data.Speed * (data.Since + middle);
+                reach += beta.Length * middle;
+                data.ReachSquared = (float)(reach * reach);
+            }
             if (sources.TryGetValue(id, out var source))
             {
                 // 点光源を持つ物体は自分で光り、自分の光を遮らない。
                 data.Emission = lights[source].Color;
-                lights[source] = lights[source] with { Owner = shapes.Count };
+                data.Source = source + 1;
             }
             shapes.Add(data);
             objects.Add(id);
@@ -375,15 +389,6 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
         }
     }
 
-    /// <summary>物体の速度。「一体」グループの中の物は、グループの速度で動く。</summary>
-    private static Vector3D Motion(Scene scene, SceneNode node)
-    {
-        for (SceneNode? at = node; at is not null; at = at.Parent is { } up ? scene.Nodes[up] : null)
-            if (at.Motion != Vector3D.Zero)
-                return at.Motion;
-        return Vector3D.Zero;
-    }
-
     /// <summary>start から d の向き（長さ1）へ進む光線が、最初に当たる物体。</summary>
     /// <param name="length">カメラから start までの道のり。</param>
     /// <remarks>
@@ -400,6 +405,8 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
                 continue;
             shape.T = shape.From(start, length);
             var hit = Intersection.Intersect(shape, d, nodes, triangles, nearest);
+            if (shape.IsUnseen(length + hit.T))
+                continue;
             // 面を離れる時に進む長さ（Leave）の2倍までを、重なっているとみなす。
             var at = shape.Index == 0f ? hit.T : hit.T + (length + hit.T) * camera.PixelSize * 0.1f;
             if (at < nearest)
@@ -411,20 +418,21 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
     /// <summary>start から光源までの間で、遮られずに届く光の割合。透明な物体は、反射と吸収の分だけ弱める。</summary>
     /// <param name="length">カメラから start までの道のり。光はその分だけ前に start を出た。</param>
     /// <remarks>透明な物体の表面で光が曲がる効果は含めない。水の底にできる光の網目は現れない。</remarks>
-    private static Float3 Reaching(Float3 start, Float3 direction, float distance, float length, int owner, ArrayView<ShapeData> shapes, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles)
+    private static Float3 Reaching(Float3 start, Float3 direction, float distance, float length, int source, ArrayView<ShapeData> shapes, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles)
     {
         var left = new Float3(1f, 1f, 1f);
         for (var i = 0; i < shapes.IntLength; i++)
         {
             var shape = shapes[i];
-            if (i == owner || shape.IsGuide != 0)
+            if (shape.Source == source || shape.IsGuide != 0)
                 continue;
             if (shape.IsMissedBy(start, direction))
                 continue;
             shape.T = shape.From(start, length);
             if (shape.Index == 0f)
             {
-                if (Intersection.Intersect(shape, direction, nodes, triangles, distance, any: true).T < distance)
+                var at = Intersection.Intersect(shape, direction, nodes, triangles, distance, any: shape.Until == 0f).T;
+                if (at < distance && !shape.IsUnseen(length + at))
                     return new(0f, 0f, 0f);
                 continue;
             }
@@ -433,7 +441,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
             for (var k = 0; k < MostCrossings; k++)
             {
                 var hit = Intersection.Intersect(shape, direction, nodes, triangles, distance - from);
-                if (!(from + hit.T < distance))
+                if (!(from + hit.T < distance) || shape.IsUnseen(length + from + hit.T))
                     break;
                 var along = Float3.Dot(hit.Normal.Normalized(), direction);
                 if (along > 0f)
@@ -451,7 +459,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
     /// <param name="inside">始点を囲む透明な物体の番号。無ければ −1。</param>
     /// <param name="length">カメラから始点までの道のり。画素の幅を求めるのに使う。</param>
     /// <remarks>面に当たるたびに、反射と屈折のうち割合の大きい方だけを追う。両方を追うと、光線の数が面の数だけ倍になる。</remarks>
-    private static Float3 Follow(Float3 start, Float3 d, int inside, float length, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth)
+    private static Float3 Follow(Float3 start, Float3 d, int inside, float length, float arriving, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth)
     {
         var left = new Float3(1f, 1f, 1f);
         for (var k = 0; k < MostCrossings; k++)
@@ -467,7 +475,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
                 shade = n;
             var p = start + d * hit.T;
             if (shapes[id].Index == 0f)
-                return left.Times(Shade(id, p, n * (length * camera.PixelSize * 0.5f), shade, d, length, shapes, lights, nodes, triangles, warmth));
+                return left.Times(Shade(id, p, n * (length * camera.PixelSize * 0.5f), shade, d, length, arriving, shapes, lights, nodes, triangles, warmth));
             var leaves = id == inside;
             var (from, to) = (inside >= 0 ? shapes[inside].Index : 1f, leaves ? 1f : shapes[id].Index);
             if (Optics.Reflectance(-Float3.Dot(shade, d), from, to) > 0.5f)
@@ -531,22 +539,23 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
         // 影の光線は、丸め誤差で自分自身に当たらないよう、画素の幅より小さくずらして始める。
         var (p, off) = (d * best.T, n * (best.T * camera.PixelSize * 0.5f));
         Float3 seen;
+        var arriving = camera.Shift(d);
         if (shapes[id].Index == 0f)
-            seen = Shade(id, p, off, shade, d, best.T, shapes, lights, nodes, triangles, warmth);
+            seen = Shade(id, p, off, shade, d, best.T, arriving, shapes, lights, nodes, triangles, warmth);
         else
         {
             // 最初に当たった透明な面では、反射した光と屈折した光の両方を追う。補間した法線が裏を向く縁では、元の面の法線を使う。
             var facing = Float3.Dot(shade, d) < 0f ? shade : n;
             var share = Optics.Reflectance(-Float3.Dot(facing, d), 1f, shapes[id].Index);
             var (back, on) = (Optics.Reflected(d, facing, n), Optics.Refracted(d, facing, 1f / shapes[id].Index));
-            seen = Follow(Leave(p, back, best.T, camera), back, -1, best.T, camera, shapes, lights, nodes, triangles, warmth) * share
-                + Follow(Leave(p, on, best.T, camera), on, id, best.T, camera, shapes, lights, nodes, triangles, warmth) * (1f - share);
+            seen = Follow(Leave(p, back, best.T, camera), back, -1, best.T, arriving, camera, shapes, lights, nodes, triangles, warmth) * share
+                + Follow(Leave(p, on, best.T, camera), on, id, best.T, arriving, camera, shapes, lights, nodes, triangles, warmth) * (1f - share);
         }
         color[index] = Pack(new(Srgb(seen.X), Srgb(seen.Y), Srgb(seen.Z)));
     }
 
     /// <summary>不透明な物体 id の、p にある面から d の向きの光線の側へ返る光の量。影は、同じ面に遮られないよう off だけ離れた所から調べる。</summary>
-    private static Float3 Shade(int id, Float3 p, Float3 off, Float3 shade, Float3 d, float length, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth)
+    private static Float3 Shade(int id, Float3 p, Float3 off, Float3 shade, Float3 d, float length, float arriving, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth)
     {
         if (shapes[id].HeatX > 0)
         {
@@ -555,7 +564,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
             return new(Linear(tint.X), Linear(tint.Y), Linear(tint.Z));
         }
         if (shapes[id].Gamma != 0f)
-            return ShadeMoving(id, p, off.Length(), shade, d, length, shapes, lights, nodes, triangles, warmth);
+            return ShadeMoving(id, p, off.Length(), shade, d, length, arriving, shapes, lights, nodes, triangles, warmth);
         var start = p + off;
         var light = new Float3(0f, 0f, 0f);
         for (var i = 0; i < lights.IntLength; i++)
@@ -574,7 +583,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
             var facing = Float3.Dot(shade, to);
             if (facing <= 0f)
                 continue;
-            light += l.Color.Times(Reaching(start, to, distance, length, l.Owner, shapes, nodes, triangles)) * (l.Kind == LightKind.Directional ? facing : facing * l.RangeSquared / (distance * distance));
+            light += l.Color.Times(Reaching(start, to, distance, length, i + 1, shapes, nodes, triangles)) * (l.Kind == LightKind.Directional ? facing : facing * l.RangeSquared / (distance * distance));
         }
         var c = shapes[id].Color;
         var e = shapes[id].Emission;
@@ -582,7 +591,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
     }
 
     /// <summary>動く物体の面から返る光。光の向きと強さと色を物体に乗った人の見方に直し、反射した後で、カメラの見方に戻す。</summary>
-    private static Float3 ShadeMoving(int id, Float3 p, float gap, Float3 shade, Float3 d, float length, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> table)
+    private static Float3 ShadeMoving(int id, Float3 p, float gap, Float3 shade, Float3 d, float length, float arriving, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> table)
     {
         var shape = shapes[id];
         var (beta, gamma) = (shape.Speed, shape.Gamma);
@@ -591,8 +600,8 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
         var (view, away) = Aberrated(d, beta, gamma);
         if (Float3.Dot(n, view) > 0f)
             n *= -1f;
-        // 物体から目までに、振動数は 1/away 倍になる。
-        var last = 1f / away;
+        // 物体から目までに、振動数は arriving/away 倍になる。
+        var last = arriving / away;
         var start = p + n * gap;
         var color = DopplerTable.Tinted(shape.ShiftFirst, last, last, shape.Emission, table);
         for (var i = 0; i < lights.IntLength; i++)
@@ -613,7 +622,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
                 continue;
             // 光源の見かけの広さは、振動数の倍率の2乗に反比例する。
             var strength = facing / (first * first) * (l.Kind == LightKind.Directional ? 1f : l.RangeSquared / (distance * distance));
-            var reach = Reaching(start, to, distance, length, l.Owner, shapes, nodes, triangles);
+            var reach = Reaching(start, to, distance, length, i + 1, shapes, nodes, triangles);
             if (reach.X + reach.Y + reach.Z > 0f)
                 color += DopplerTable.Tinted(shape.ShiftFirst, first * last, last, shape.Color.Times(l.Color).Times(reach) * strength, table);
         }
@@ -621,7 +630,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
     }
 
     /// <summary>to の向きから来る光を、速度 beta の人が見る向きと、その人にとっての振動数の倍率。</summary>
-    private static (Float3 To, float Factor) Aberrated(Float3 to, Float3 beta, float gamma)
+    internal static (Float3 To, float Factor) Aberrated(Float3 to, Float3 beta, float gamma)
     {
         var along = Float3.Dot(beta, to);
         var factor = gamma * (1f + along);
@@ -841,8 +850,6 @@ public struct LightData
     public LightKind Kind;
     /// <summary>点光源で、Color の明るさになる距離の2乗。</summary>
     public float RangeSquared;
-    /// <summary>この光源を持つ物体の番号。無ければ −1。</summary>
-    public int Owner;
 }
 
 /// <summary>1つの画素に重なる軸線。</summary>

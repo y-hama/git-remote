@@ -7,11 +7,30 @@ namespace UniPhys.Rendering;
 /// <param name="Owner">このカメラを持つオブジェクト。自分の内側が写らないよう、描画から除く。</param>
 public sealed record Camera(Vector3D Position, Vector3D Right, Vector3D Up, Vector3D Forward, double Fov, double Focus, Guid? Owner = null)
 {
+    /// <summary>これより遅い動き（光速に対する割合）は、見え方に影響しないとみなす。</summary>
+    public const double Slow = 1e-4;
+
+    /// <summary>観測者の速度 ÷ 光速。向き（Forward など）は、観測者と一緒に動く人から見たもの。</summary>
+    public Vector3D Speed { get; init; }
+    public bool Moves => Speed.Length >= Slow;
+
+    /// <summary>ワールド座標で to の向きを、観測者から見た向きにする（光行差）。reverse なら逆向きに直す。</summary>
+    public Vector3D Aberrated(Vector3D to, bool reverse = false)
+    {
+        if (!Moves)
+            return to;
+        var beta = reverse ? -Speed : Speed;
+        var gamma = 1 / Math.Sqrt(1 - Vector3D.Dot(beta, beta));
+        var along = Vector3D.Dot(beta, to);
+        return (to + beta * (gamma * (gamma * along / (gamma + 1) + 1))).Normalized();
+    }
+
     public static Camera Of(Scene scene)
     {
         if (scene.View.ActiveCamera is not { } id)
             return Of(scene.View.FreeCamera);
-        var pose = scene.WorldPose(id);
+        var ride = Ride.Of(scene, scene.Nodes[id]);
+        var (pose, speed) = (ride.Pose, ride.Velocity * (1 / 299_792_458.0));
         var trait = ((SceneObject)scene.Nodes[id]).Trait(TraitKeys.Camera)!;
         var fov = trait.Real("fov");
         Vector3D? gaze = trait.Text("follow") switch
@@ -21,14 +40,18 @@ public sealed record Camera(Vector3D Position, Vector3D Right, Vector3D Up, Vect
             _ => null,
         };
         if (gaze is { } g && (g - pose.Position) is { Length: > 0 } to)
-            return LookAlong(pose.Position, to.Normalized(), fov, to.Length, id);
+        {
+            // 目に見える所は、光が出た時の所で、向きも観測者の動きで変わる。
+            var seen = ride.Seen(scene, trait.Text("follow") == "lookAt" ? trait.Reference("target") : null, g) - pose.Position;
+            return LookAlong(pose.Position, (new Camera(default, default, default, default, 0, 0) { Speed = speed }).Aberrated(seen.Normalized()), fov, seen.Length, id) with { Speed = speed };
+        }
 
         // 注視するものが無ければ、自分の軸を向く。上は +Z、Z 軸を向く時だけ +Y とする。
         var axis = trait.Text("axis");
         var direction = axis[1] switch { 'x' => Vector3D.UnitX, 'y' => Vector3D.UnitY, _ => Vector3D.UnitZ } * (axis[0] == '-' ? -1 : 1);
         var forward = pose.Rotation.Rotate(direction);
         var up = pose.Rotation.Rotate(axis[1] == 'z' ? Vector3D.UnitY : Vector3D.UnitZ);
-        return new(pose.Position, Vector3D.Cross(forward, up), up, forward, fov, 8 * Units.CharacteristicLength(scene.Scale), id);
+        return new(pose.Position, Vector3D.Cross(forward, up), up, forward, fov, 8 * Units.CharacteristicLength(scene.Scale), id) { Speed = speed };
     }
 
     public static Camera Of(FreeCamera c)
@@ -66,7 +89,7 @@ public sealed record Camera(Vector3D Position, Vector3D Right, Vector3D Up, Vect
     public Vector3D Direction(double px, double py, int width, int height)
     {
         var s = PixelSize(width, height) / 2;
-        return (Right * ((2 * px - width) * s) + Up * ((height - 2 * py) * s) + Forward).Normalized();
+        return Aberrated((Right * ((2 * px - width) * s) + Up * ((height - 2 * py) * s) + Forward).Normalized(), true);
     }
 }
 
@@ -81,9 +104,20 @@ public readonly struct CameraData(Camera camera, int width, int height, int top 
     public readonly Float3 Right = Float3.From(camera.Right), Up = Float3.From(camera.Up), Forward = Float3.From(camera.Forward);
     public readonly float PixelSize = (float)camera.PixelSize(width, height);
 
+    /// <summary>観測者の速度 ÷ 光速と、ローレンツ因子 γ。止まっていれば γ を 0 とする。</summary>
+    public readonly Float3 Speed = camera.Moves ? Float3.From(camera.Speed) : default;
+    public readonly float Gamma = camera.Moves ? (float)(1 / Math.Sqrt(1 - Vector3D.Dot(camera.Speed, camera.Speed))) : 0f;
+
     /// <summary>画素の番号から、光線を通す画素座標を求める。</summary>
     public (float X, float Y) Center(int index) => (index % Width + middleX, Top + index / Width + middleY);
 
-    public Float3 Direction(float px, float py) =>
-        (Right * ((px - Width * 0.5f) * PixelSize) + Up * ((Height * 0.5f - py) * PixelSize) + Forward).Normalized();
+    /// <summary>画素座標を通る光線の向き。観測者が動く時は、光行差の分だけ直した、ワールド座標での向き。</summary>
+    public Float3 Direction(float px, float py)
+    {
+        var d = (Right * ((px - Width * 0.5f) * PixelSize) + Up * ((Height * 0.5f - py) * PixelSize) + Forward).Normalized();
+        return Gamma == 0f ? d : RayTracer.Aberrated(d, Speed * -1f, Gamma).To.Normalized();
+    }
+
+    /// <summary>ワールド座標で d の向きから来る光の振動数が、観測者には何倍に見えるか。</summary>
+    public float Shift(Float3 d) => Gamma == 0f ? 1f : Gamma * (1f + Float3.Dot(Speed, d));
 }

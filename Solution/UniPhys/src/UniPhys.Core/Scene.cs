@@ -18,6 +18,8 @@ public abstract record SceneNode(Guid Id, string Name)
     public Pose Pose { get; init; } = Pose.Identity;
     /// <summary>描く時刻での速度（ワールド座標、m/s）。計算の結果を描く時だけ入り、保存も編集もしない。</summary>
     public Vector3D Motion { get; init; }
+    /// <summary>描く時刻から見た、過去の動き（ワールド座標）。Motion のまま来たのなら空。Motion と同じく、描く時だけ入る。</summary>
+    public ImmutableArray<Passage> Past { get; init; } = [];
 }
 
 public sealed record SceneObject(Guid Id, string Name) : SceneNode(Id, Name)

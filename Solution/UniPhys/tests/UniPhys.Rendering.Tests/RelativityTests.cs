@@ -4,7 +4,7 @@ using UniPhys.Core;
 
 namespace UniPhys.Rendering.Tests;
 
-/// <summary>光速に近い速さで動く物体の見え方（M6 の L-1〜L-3）。</summary>
+/// <summary>光速に近い速さで動く物体の見え方（M6 の L-1〜L-3、L-6）。</summary>
 public sealed class RelativityTests : IDisposable
 {
     private const double light = 299_792_458;
@@ -156,5 +156,88 @@ public sealed class RelativityTests : IDisposable
         Assert.InRange(slow.B - still.B, -1, 1);
         Assert.True(near.B > near.R && near.G > still.G, $"{near} {still}");
         Assert.True(far.R > far.B && far.G < still.G && far.G > 0, $"{far} {still}");
+    }
+
+    /// <summary>速さ beta で動く観測者が +Y を向いて見た画像。観測者は原点にいる。</summary>
+    private (Image Image, Camera Camera) Look(Vector3D beta, bool ambient, params (Vector3D Position, Vector3D Size, bool Round)[] bodies)
+    {
+        var eye = Guid.NewGuid();
+        var scene = SceneEditor.Apply(Scene.Create(SceneScale.Normal), new SceneEdit.AddObject(eye, "カメラ", null, [TraitKeys.Camera])).Scene;
+        foreach (var (position, size, round) in bodies)
+        {
+            var id = Guid.NewGuid();
+            scene = SceneEditor.Apply(scene, new SceneEdit.Batch([new SceneEdit.AddObject(id, "物体", null, [TraitKeys.Shape, TraitKeys.Appearance]), new SceneEdit.SetPose(id, new(position, QuaternionD.Identity)),
+                new SceneEdit.SetProperty(id, TraitKeys.Shape, "kind", new PropertyValue.Text(round ? "sphere" : "box")), new SceneEdit.SetProperty(id, TraitKeys.Appearance, "color", new PropertyValue.Vector(Vector3D.One * 0.8)),
+                round ? new SceneEdit.SetProperty(id, TraitKeys.Shape, "radius", new PropertyValue.Real(size.X)) : new SceneEdit.SetProperty(id, TraitKeys.Shape, "size", new PropertyValue.Vector(size))])).Scene;
+        }
+        scene = scene with { Nodes = scene.Nodes.SetItem(eye, scene.Nodes[eye] with { Motion = beta * light }), View = scene.View with { ActiveCamera = eye, ShowAxes = false, ShowGrid = false, AmbientLight = ambient } };
+        var camera = Camera.Of(scene);
+        return (tracer.Render(scene, camera, width, height), camera);
+    }
+
+    /// <summary>L-6: 動く観測者には、星が進む向きへ集まって見える。tan(θ'/2) = √((1−β)/(1+β)) tan(θ/2)。</summary>
+    [Theory]
+    [InlineData(0.5, 0.6)]
+    [InlineData(0.9, 1.2)]
+    [InlineData(-0.3, 0.15)]
+    public void Stars_crowd_toward_the_direction_of_motion(double beta, double angle)
+    {
+        var (sin, cos) = Math.SinCos(angle);
+        // 進む向きの星は小さく見えるので、画素より大きく写る大きさにする。右と上で、向きによらないことも確かめる。
+        var (image, camera) = Look(new(0, beta, 0), true, (new Vector3D(sin, cos, 0) * 1000, new(24, 24, 24), true), (new Vector3D(0, cos, sin * 0.5).Normalized() * 1000, new(24, 24, 24), true));
+        double Seen(double theta) => Math.Tan(2 * Math.Atan(Math.Sqrt((1 - beta) / (1 + beta)) * Math.Tan(theta / 2)));
+        var scale = camera.PixelSize(width, height);
+        foreach (var (x, y) in new[] { (width / 2 + Seen(angle) / scale, height / 2.0), (width / 2.0, height / 2 - Seen(Math.Atan2(sin * 0.5, cos)) / scale) })
+        {
+            // 星の円の重心。
+            var (n, sx, sy) = (0, 0.0, 0.0);
+            for (var j = Math.Max(0, (int)y - 14); j < Math.Min(height, y + 14); j++)
+                for (var i = Math.Max(0, (int)x - 14); i < Math.Min(width, x + 14); i++)
+                    if (image.Rgba[4 * (j * width + i) + 1] > 0)
+                        (n, sx, sy) = (n + 1, sx + i + 0.5, sy + j + 0.5);
+            Assert.True(n > 0, $"({x}, {y})");
+            Assert.InRange(sx / n - x, -1, 1);
+            Assert.InRange(sy / n - y, -1, 1);
+        }
+    }
+
+    /// <summary>相対性原理: 止まった板へ近づく観測者にも、止まった観測者へ近づく板にも、同じ色に見える。</summary>
+    [Theory]
+    [InlineData(0.25)]
+    [InlineData(-0.25)]
+    public void Only_the_relative_motion_matters(double beta)
+    {
+        var (a, _) = Look(new(0, beta, 0), true, (new(0, 20, 0), new(30, 0.1, 30), false));
+        var (b, _) = Draw(20, true, new(0, -beta * 20, 0), new(0, -beta, 0), "box", new(30, 0.1, 30), Vector3D.One * 0.8);
+        for (var c = 0; c < 3; c++)
+        {
+            var i = 4 * (height / 2 * width + width / 2) + c;
+            Assert.True(a.Rgba[i] > 0);
+            Assert.InRange(a.Rgba[i] - b.Rgba[i], -1, 1);
+        }
+    }
+
+    /// <summary>途中で止まった球は、その光が届くまでは、動いていた時の姿で見える。</summary>
+    [Theory]
+    [InlineData(10, -1)]
+    [InlineData(100, 0)]
+    public void Change_of_motion_is_seen_after_the_light_arrives(double nanoseconds, int expected)
+    {
+        var (id, age) = (Guid.NewGuid(), nanoseconds * 1e-9);
+        var scene = SceneEditor.Apply(Scene.Create(SceneScale.Normal), new SceneEdit.Batch([new SceneEdit.AddObject(id, "球", null, [TraitKeys.Shape, TraitKeys.Appearance]), new SceneEdit.SetProperty(id, TraitKeys.Shape, "radius", new PropertyValue.Real(0.5))])).Scene;
+        var velocity = new Vector3D(0.6 * light, 0, 0);
+        // 目までの 20 m を、光は約 67 ns で進む。
+        Passage[] past = [new(Pose.Identity, Vector3D.Zero, 0, age), new(new(velocity * age, QuaternionD.Identity), velocity, age, double.PositiveInfinity)];
+        scene = scene with { Nodes = scene.Nodes.SetItem(id, scene.Nodes[id] with { Past = [.. past] }), View = scene.View with { ShowAxes = false, ShowGrid = false, AmbientLight = true, FreeCamera = new(Vector3D.Zero, 20, -Math.PI / 2, 0, 0.8) } };
+        var camera = Camera.Of(scene);
+        var (left, right, _, _) = Extent(tracer.Render(scene, camera, width, height));
+        // 動いていた球の中心は、t 秒前に −0.6c (t − age) にあった。c²t² = 20² + その2乗。
+        double Path(double t) => light * light * t * t - 400 - Math.Pow(0.6 * light * (t - age), 2);
+        var (low, high) = (age, 1e-6);
+        for (var i = 0; i < 60; i++)
+            (low, high) = Path((low + high) / 2) < 0 ? ((low + high) / 2, high) : (low, (low + high) / 2);
+        var x = expected * 0.6 * light * (low - age);
+        Assert.InRange((left + right + 1) / 2.0 - (width / 2 + x / 20 / camera.PixelSize(width, height)), -1.5, 1.5);
+        Assert.True(right > left + 3);
     }
 }
