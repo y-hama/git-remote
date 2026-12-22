@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 using UniPhys.Bench;
 using UniPhys.Compute;
 
-// 実機のデバイスを調べ、結果を Markdown の表で出力する。`verify [格子の数]` で、物理の合格基準（docs/plan/M1.md）を測る。
+// 実機のデバイスと物理の計算の速さを調べ、結果を Markdown の表で出力する。`verify [格子の数]` で、物理の合格基準（docs/plan/M1.md）を測る。
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 if (args is ["verify", ..])
 {
@@ -26,3 +26,4 @@ foreach (var device in devices.Devices)
     Console.WriteLine($"{head} {r.Fp32Gflops:F1} | {r.Fp64Gflops:F1} | {r.BandwidthGBps:F1} | {DeviceBenchmark.Classify(device, r)} | 正常 |");
 }
 Console.WriteLine($"\n物理: {devices.DeviceFor(DeviceRole.Physics).Name} / 描画: {devices.DeviceFor(DeviceRole.Rendering).Name} / 解析: {devices.DeviceFor(DeviceRole.Analysis).Name}");
+PhysicsSpeed.Run(devices);
