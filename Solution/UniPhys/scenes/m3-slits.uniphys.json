@@ -1,0 +1,251 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Micro",
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": true,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        0
+      ],
+      "distance": 4e-08,
+      "azimuth": -1.5708,
+      "elevation": 1.1,
+      "fov": 0.785
+    }
+  },
+  "timeScale": 6e-15,
+  "nodes": [
+    {
+      "type": "object",
+      "id": "00000001-0000-0000-0000-000000000000",
+      "name": "容器",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "container",
+          "values": {
+            "size": [
+              4e-08,
+              2.4000000000000003e-08,
+              3e-10
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000002-0000-0000-0000-000000000000",
+      "name": "電子の波束",
+      "position": [
+        -1e-08,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "wave",
+          "values": {
+            "kind": "packet",
+            "particle": "electron",
+            "width": [
+              2e-09,
+              2.5e-09,
+              1.0000000000000002e-10
+            ],
+            "velocity": [
+              600000.0,
+              0,
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000003-0000-0000-0000-000000000000",
+      "name": "壁（中央）",
+      "position": [
+        -2e-09,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              6e-10,
+              2e-09,
+              3e-10
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.5,
+              0.5,
+              0.5
+            ]
+          }
+        },
+        {
+          "key": "potential",
+          "values": {
+            "kind": "block",
+            "height": 1.2817413072e-18
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000004-0000-0000-0000-000000000000",
+      "name": "壁（奥）",
+      "position": [
+        -2e-09,
+        7.25e-09,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              6e-10,
+              9.5e-09,
+              3e-10
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.5,
+              0.5,
+              0.5
+            ]
+          }
+        },
+        {
+          "key": "potential",
+          "values": {
+            "kind": "block",
+            "height": 1.2817413072e-18
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000005-0000-0000-0000-000000000000",
+      "name": "壁（手前）",
+      "position": [
+        -2e-09,
+        -7.25e-09,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              6e-10,
+              9.5e-09,
+              3e-10
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.5,
+              0.5,
+              0.5
+            ]
+          }
+        },
+        {
+          "key": "potential",
+          "values": {
+            "kind": "block",
+            "height": 1.2817413072e-18
+          }
+        }
+      ]
+    }
+  ]
+}

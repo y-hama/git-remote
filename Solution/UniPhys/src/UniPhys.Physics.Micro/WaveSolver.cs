@@ -20,6 +20,8 @@ public sealed record WaveGrid(int X, int Y, int Z, Vector3D Spacing)
 /// <param name="Interaction">粒子どうしの相互作用のエネルギー (g/2)∫|ψ|⁴。</param>
 public readonly record struct WaveTotals(double Norm, double Kinetic, double Potential, double Interaction)
 {
+    /// <summary>運動量の合計。</summary>
+    public Vector3D Momentum { get; init; }
     public double Energy => Kinetic + Potential + Interaction;
     /// <summary>化学ポテンシャル。粒子を1つ加えるのに要るエネルギー。</summary>
     public double Chemical => (Kinetic + Potential + 2 * Interaction) / Norm;
@@ -81,9 +83,12 @@ public sealed class WaveSolver : IDisposable
     /// <param name="norms">成分ごとの粒子の数。</param>
     public void Relax(double dt, int steps, params double[] norms)
     {
-        for (var i = 0; i < steps; i++)
+        var together = components == 1 ? 10 : 1;
+        var level = components == 1 ? Totals().Chemical : 0;
+        // 粒子の数がほとんど変わらないように化学ポテンシャルを引いておき、数は少しおきにそろえる。
+        for (var i = 0; i < steps; i += together)
         {
-            Advance(dt, 0, 1);
+            Advance(dt, 0, Math.Min(together, steps - i), level);
             var now = Read();
             for (var c = 0; c < components; c++)
             {
@@ -92,6 +97,8 @@ public sealed class WaveSolver : IDisposable
                 foreach (var v in part)
                     sum += v.Real * v.Real + v.Imaginary * v.Imaginary;
                 var factor = Math.Sqrt(norms[c] / (sum * grid.Cell));
+                if (components == 1)
+                    level += Math.Log(factor) / (dt * Math.Min(together, steps - i));
                 foreach (ref var v in part)
                     v *= factor;
             }
@@ -125,6 +132,13 @@ public sealed class WaveSolver : IDisposable
         return Array.ConvertAll(wave.GetAsArray1D(), w => new Complex(w.Re, w.Im));
     }
 
+    /// <summary>粒子の数。</summary>
+    public double Norm()
+    {
+        accelerator.Synchronize();
+        return wave.GetAsArray1D().Sum(w => (double)w.Re * w.Re + (double)w.Im * w.Im) * grid.Cell;
+    }
+
     public void Write(IReadOnlyList<Complex> values) => wave.CopyFromCPU([.. values.Select(Wave.From)]);
 
     public WaveTotals Totals()
@@ -145,14 +159,15 @@ public sealed class WaveSolver : IDisposable
         Transforms(0, 0, 1, 2);
         accelerator.Synchronize();
         var waves = wave.GetAsArray1D();
-        double kinetic = 0;
+        var (kinetic, momentum) = (0.0, Vector3D.Zero);
         for (var i = 0; i < waves.Length; i++)
         {
             var k = Number(i % grid.Count);
-            kinetic += ((double)waves[i].Re * waves[i].Re + (double)waves[i].Im * waves[i].Im) * Vector3D.Dot(k, k) / 2;
+            var density = (double)waves[i].Re * waves[i].Re + (double)waves[i].Im * waves[i].Im;
+            (kinetic, momentum) = (kinetic + density * Vector3D.Dot(k, k) / 2, momentum + k * density);
         }
         Write(now);
-        return new(norm * grid.Cell, kinetic * grid.Cell / grid.Count + turning, outside * grid.Cell, inside * grid.Cell);
+        return new(norm * grid.Cell, kinetic * grid.Cell / grid.Count + turning, outside * grid.Cell, inside * grid.Cell) { Momentum = momentum * (grid.Cell / grid.Count) };
     }
 
     public void Dispose()
@@ -182,9 +197,9 @@ public sealed class WaveSolver : IDisposable
     }
 
     /// <summary>格子の番号に対応する波数。</summary>
-    private Vector3D Number(int index)
+    public Vector3D Number(int index)
     {
-        double Of(int i, int n, double h) => 2 * Math.PI * (i < n / 2 ? i : i - n) / (n * h);
+        double Of(int i, int n, double h) => 2 * Math.PI * (i < (n + 1) / 2 ? i : i - n) / (n * h);
         return new(Of(index % grid.X, grid.X, grid.Spacing.X), Of(index / grid.X % grid.Y, grid.Y, grid.Spacing.Y), Of(index / (grid.X * grid.Y), grid.Z, grid.Spacing.Z));
     }
 
@@ -245,12 +260,21 @@ public sealed class WaveSolver : IDisposable
             var w = wave[i];
             var density = w.Re * w.Re + w.Im * w.Im;
             var other = 0f;
+            var v = new Wave(0f, 0f);
             if (g.Components > 1)
             {
-                var v = wave[i + potential.IntLength];
+                v = wave[i + potential.IntLength];
                 other = v.Re * v.Re + v.Im * v.Im;
-                wave[i + potential.IntLength] = v * Factor(potential[i] - g.Chemical + g.Second * other + g.Between * density, fade, dt);
             }
+            if (fade > 0f)
+            {
+                // 減衰がある時は、この操作の間にも密度が変わる。途中の時刻の密度を使い、刻みによる誤差を2次にする。
+                var (a, b) = (potential[i] - g.Chemical + g.First * density + g.Between * other, potential[i] - g.Chemical + g.Second * other + g.Between * density);
+                density *= XMath.Exp(-fade * a);
+                other *= XMath.Exp(-fade * b);
+            }
+            if (g.Components > 1)
+                wave[i + potential.IntLength] = v * Factor(potential[i] - g.Chemical + g.Second * other + g.Between * density, fade, dt);
             wave[i] = w * Factor(potential[i] - g.Chemical + g.First * density + g.Between * other, fade, dt);
         }
     }
@@ -279,9 +303,9 @@ public sealed class WaveSolver : IDisposable
         for (int i = block * width; i < end; i++)
         {
             var (x, y, z) = (i % s.X, i / s.X % s.Y, i / (s.X * s.Y));
-            var kx = (x < s.X / 2 ? x : x - s.X) * s.Kx;
-            var ky = (y < s.Y / 2 ? y : y - s.Y) * s.Ky;
-            var kz = (z < s.Z / 2 ? z : z - s.Z) * s.Kz;
+            var kx = (x < (s.X + 1) / 2 ? x : x - s.X) * s.Kx;
+            var ky = (y < (s.Y + 1) / 2 ? y : y - s.Y) * s.Ky;
+            var kz = (z < (s.Z + 1) / 2 ? z : z - s.Z) * s.Kz;
             // 回る見方では、−ΩL = Ωy·k_x − Ωx·k_y が加わる。
             var energy = s.UseX * kx * (0.5f * kx + (y - s.Y / 2) * s.Hy) + s.UseY * ky * (0.5f * ky - (x - s.X / 2) * s.Hx) + s.UseZ * 0.5f * kz * kz;
             var factor = Factor(energy, fade, dt);

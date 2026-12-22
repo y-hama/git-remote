@@ -26,6 +26,12 @@ public sealed record Substance(ParticleKind[] Kinds, double[] Radii, Vector3D?[]
         ["salt"] = Salt(),
     };
 
+    /// <summary>波として動かす粒子の質量。</summary>
+    public static readonly IReadOnlyDictionary<string, double> WaveMass = new Dictionary<string, double>
+    {
+        ["electron"] = 9.1093837e-31, ["neutron"] = 1.67492750e-27, ["helium"] = 4.002602 * AtomicMass, ["sodium"] = 22.989769 * AtomicMass, ["rubidium"] = 86.909181 * AtomicMass,
+    };
+
     /// <summary>1周期の質量。</summary>
     public double CellMass => Sites.Sum(s => Kinds[s.Kind].Mass);
 
