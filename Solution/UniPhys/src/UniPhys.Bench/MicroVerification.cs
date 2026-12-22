@@ -106,7 +106,7 @@ internal static class MicroVerification
         }
     }
 
-    private static void Row(string id, string what, double value, double expected, double limit, bool relative = true)
+    public static void Row(string id, string what, double value, double expected, double limit, bool relative = true)
     {
         var difference = relative ? value / expected - 1 : value - expected;
         Console.WriteLine($"| {id} | {what} | {value:G5} | {expected:G5} | {(relative ? $"{difference:P2}" : $"{difference:G3}")} | {(relative ? $"{limit:P2}" : $"{limit:G3}")} |");
