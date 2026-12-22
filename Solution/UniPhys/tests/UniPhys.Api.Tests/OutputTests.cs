@@ -87,7 +87,7 @@ public sealed class OutputTests : IDisposable
         for (var i = 0; i < rows.Length; i++)
         {
             Assert.Equal(times[i], rows[i][0], 1e-12);
-            Assert.Equal(speed * rows[i][0], rows[i][7], 1e-9);   // 位置 X
+            Assert.Equal(speed * rows[i][0], rows[i][10], 1e-9);   // 位置 X
         }
     }
 

@@ -7,7 +7,8 @@ namespace UniPhys.Physics;
 /// <param name="Max">物体を囲む直方体の、反対側の角。</param>
 /// <param name="Center">一様に満たした時の重心。</param>
 /// <param name="HalfThickness">最も薄い所の厚さの半分。格子の幅を決めるのに使う。</param>
-public sealed record BodyShape(Func<Vector3D, bool> Contains, Vector3D Min, Vector3D Max, Vector3D Center, double HalfThickness)
+/// <param name="Exact">形を厳密に表す式と、その置き方。式が無い形（メッシュ、つぶれた球など）では null。</param>
+public sealed record BodyShape(Func<Vector3D, bool> Contains, Vector3D Min, Vector3D Max, Vector3D Center, double HalfThickness, (SolidShape Shape, Pose Pose)? Exact = null)
 {
     /// <param name="meshes">メッシュのファイル名から、読み込み済みのメッシュを返す。</param>
     /// <returns>形の特性が無いか、メッシュが選ばれていなければ null。</returns>
@@ -54,7 +55,19 @@ public sealed record BodyShape(Func<Vector3D, bool> Contains, Vector3D Min, Vect
         }
         half = new(half.X * node.Scale.X, half.Y * node.Scale.Y, half.Z * node.Scale.Z);
         var reach = shape.Text("kind") == "torus" ? new Vector3D(1 + thin, 1 + thin, thin) : Vector3D.One;
-        return Create(unit, -reach, reach, middle, half, world, thin * Math.Min(half.X, Math.Min(half.Y, half.Z)), round);
+        // 円や球は、つぶれると距離を簡単な式で表せない。
+        var even = Math.Abs(half.X - half.Y) < 1e-9 * half.X;
+        var same = even && Math.Abs(half.X - half.Z) < 1e-9 * half.X;
+        var exact = shape.Text("kind") switch
+        {
+            "box" => SolidShape.Box(half),
+            "sphere" when same => SolidShape.Sphere(half.X),
+            "cylinder" when even => SolidShape.Cylinder(half.X, half.Z),
+            "cone" when even => SolidShape.Cone(half.X, half.Z),
+            "torus" when same => SolidShape.Torus(half.X, thin * half.X),
+            _ => null,
+        };
+        return Create(unit, -reach, reach, middle, half, world, thin * Math.Min(half.X, Math.Min(half.Y, half.Z)), round) with { Exact = exact is null ? null : (exact, world) };
     }
 
     /// <param name="low">単位形状を囲む直方体。</param>

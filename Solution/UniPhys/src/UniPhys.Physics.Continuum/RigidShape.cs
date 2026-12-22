@@ -11,7 +11,7 @@ internal readonly record struct SurfacePoint(Vector3D Position, Vector3D Normal,
 /// <summary>
 /// 変形しない物体の形。質量は GPR と同じ格子に分けて持ち、表面は「内側かどうか」の境目を格子の線の上で求める。
 /// </summary>
-internal sealed class RigidShape
+internal sealed class RigidShape : RigidGeometry
 {
     /// <summary>距離を持つ範囲。表面からの距離で、格子の幅を1とする。</summary>
     private const double band = 2;
@@ -24,10 +24,15 @@ internal sealed class RigidShape
 
     /// <summary>格子の1つの中の物体。Offset は重心、Mass は質量。</summary>
     public List<(Vector3D Position, double Mass, double Volume)> Elements { get; } = [];
-    public List<SurfacePoint> Surface { get; } = [];
-    public Vector3D Center { get; }
-    public double CellSize => h;
-    public double Radius { get; }
+    public override IEnumerable<(Vector3D Position, double Mass, double Volume)> Pieces => Elements;
+    private readonly List<SurfacePoint> surface = [];
+    public override IReadOnlyList<SurfacePoint> Surface => surface;
+    public override Vector3D Center { get; }
+    public override double Scale => h;
+    public override double Radius { get; }
+    public override double Mass { get; }
+    public override Vector3D MassCenter { get; }
+    public override Matrix Inertia { get; }
 
     public RigidShape(ContinuumBody body, double cellSize)
     {
@@ -49,10 +54,29 @@ internal sealed class RigidShape
         distance = FindDistance();
         Center = (body.Min + body.Max) * 0.5;
         Radius = Surface.Max(p => (p.Position - Center).Length);
+        Mass = Elements.Sum(e => e.Mass);
+        var center = MassCenter = Elements.Aggregate(Vector3D.Zero, (sum, e) => sum + e.Position * e.Mass) * (1 / Mass);
+        Inertia = Elements.Aggregate(new Matrix(), (sum, e) => sum + Matrix.Inertia(e.Position - center, e.Mass, OwnInertia(e.Mass, e.Volume)));
+    }
+
+    /// <summary>格子の1つが、自分の重心のまわりに持つ慣性。占める部分を立方体とみなす。</summary>
+    private static double OwnInertia(double mass, double volume) => mass * Math.Pow(volume, 2.0 / 3) / 6;
+
+    public override (Vector3D Momentum, Vector3D Spin) Motion(Func<Vector3D, Vector3D> velocity, Vector3D origin)
+    {
+        var (momentum, spin) = (Vector3D.Zero, Vector3D.Zero);
+        foreach (var e in Elements)
+        {
+            var v = velocity(e.Position);
+            momentum += v * e.Mass;
+            // 格子の中の回転は、速度の場の渦から求める。
+            spin += Vector3D.Cross(e.Position - origin, v) * e.Mass + TurnAt(velocity, e.Position, 0.25 * h) * OwnInertia(e.Mass, e.Volume);
+        }
+        return (momentum, spin);
     }
 
     /// <summary>表面からの符号付きの距離（外側が正）と、外向きの単位法線。表面から離れた所では、距離の代わりに ±band 格子分を返す。</summary>
-    public (double Distance, Vector3D Normal) Look(Vector3D p)
+    public override (double Distance, Vector3D Normal) Look(Vector3D p)
     {
         double x = p.X / h - x0, y = p.Y / h - y0, z = p.Z / h - z0;
         int i = (int)Math.Floor(x), j = (int)Math.Floor(y), k = (int)Math.Floor(z);
@@ -162,7 +186,7 @@ internal sealed class RigidShape
 
     private void FindSurface()
     {
-        InLayers(Surface, 1, nz - 1, (k, found) =>
+        InLayers(surface, 1, nz - 1, (k, found) =>
         {
             for (var j = 1; j < ny - 1; j++)
             for (var i = 1; i < nx - 1; i++)

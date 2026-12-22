@@ -140,7 +140,7 @@
   <data name="EnergyError" xml:space="preserve"><value>全エネルギー</value></data>
   <data name="PhysicsNotStarted" xml:space="preserve"><value>再生すると値が出ます</value></data>
   <data name="StatParticlesNote" xml:space="preserve"><value>弾性体を解いている格子の数です。変形も回転もしていない、離れた物体は、格子を使わずに動かします。</value></data>
-  <data name="StatEnergyNote" xml:space="preserve"><value>動く物体の合計です。弾性エネルギーには、物体の中に残る振動と、GPR では計算の粘りで熱に変わった分も含まれます。</value></data>
+  <data name="StatEnergyNote" xml:space="preserve"><value>摩擦と弾まない衝突で失われた分が熱になります。合計は変わりません。</value></data>
   <data name="StatErrorsNote" xml:space="preserve"><value>本来は変わらない量が、時刻0からどれだけずれたかを表します。0 に近いほど正確です。</value></data>
   <data name="ParticleCount" xml:space="preserve"><value>粒子の数</value></data>
   <data name="ChartEnergy" xml:space="preserve"><value>エネルギーの移り変わり（横軸は時刻）</value></data>
@@ -152,6 +152,22 @@
   <data name="ApproximationTarget" xml:space="preserve"><value>対象</value></data>
   <data name="ApproximationLimit" xml:space="preserve"><value>使っている極限</value></data>
   <data name="ApproximationBasis" xml:space="preserve"><value>根拠</value></data>
+  <data name="Days" xml:space="preserve"><value>日</value></data>
+  <data name="Years" xml:space="preserve"><value>年</value></data>
+  <data name="ScaleDay" xml:space="preserve"><value>1秒で1日</value></data>
+  <data name="ScaleMonth" xml:space="preserve"><value>1秒で1か月</value></data>
+  <data name="ScaleYear" xml:space="preserve"><value>1秒で1年</value></data>
+  <data name="PotentialEnergy" xml:space="preserve"><value>重力の位置エネルギー</value></data>
+  <data name="Heat" xml:space="preserve"><value>熱になった分</value></data>
+  <data name="Gravity" xml:space="preserve"><value>重力</value></data>
+  <data name="GravityHint" xml:space="preserve"><value>遠くの大きな天体の引力を、一様とみなします。変えると時刻0に戻ります。物体どうしの引力は、この設定によらず常に計算します</value></data>
+  <data name="GravityPreset" xml:space="preserve"><value>場所</value></data>
+  <data name="GravityVector" xml:space="preserve"><value>重力加速度</value></data>
+  <data name="GravityNone" xml:space="preserve"><value>なし（何もない空間）</value></data>
+  <data name="GravityEarth" xml:space="preserve"><value>地球</value></data>
+  <data name="GravityMoon" xml:space="preserve"><value>月</value></data>
+  <data name="GravityMars" xml:space="preserve"><value>火星</value></data>
+  <data name="GravityCustom" xml:space="preserve"><value>その他</value></data>
   <data name="RecordTitle" xml:space="preserve"><value>録画の設定</value></data>
   <data name="StillTitle" xml:space="preserve"><value>高解像度画像の保存</value></data>
   <data name="RecordDuration" xml:space="preserve"><value>録画する長さ（シミュレーションの時間）[s]</value></data>

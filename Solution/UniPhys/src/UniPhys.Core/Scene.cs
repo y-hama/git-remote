@@ -60,6 +60,10 @@ public sealed record Scene(SceneScale Scale, ViewSettings View)
     public ImmutableDictionary<Guid, SceneNode> Nodes { get; init; } = ImmutableDictionary<Guid, SceneNode>.Empty;
     public ImmutableArray<Guid> Roots { get; init; } = [];
     public ElasticMethod Method { get; init; }
+    /// <summary>一様な重力加速度 [m/s²]。遠くの大きな天体の引力を、近くで一様とみなす。0 なら何もない空間。</summary>
+    public Vector3D Gravity { get; init; }
+    /// <summary>時間倍率。1秒に進める、シミュレーションの時間 [s]。</summary>
+    public double TimeScale { get; init; } = 1;
 
     public static Scene Create(SceneScale scale) => new(scale, new ViewSettings(new FreeCamera(
         Vector3D.Zero, 8 * Units.CharacteristicLength(scale), -Math.PI / 3, Math.PI / 6, Math.PI / 4)));

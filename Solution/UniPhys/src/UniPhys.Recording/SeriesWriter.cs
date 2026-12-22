@@ -18,6 +18,9 @@ public sealed class SeriesWriter : IDisposable
     [
         ("系全体の運動エネルギー", "Total kinetic energy", "J", t => t.KineticEnergy),
         ("系全体の弾性エネルギー", "Total elastic energy", "J", t => t.ElasticEnergy),
+        ("系全体の重力の位置エネルギー", "Total gravitational potential energy", "J", t => t.PotentialEnergy),
+        ("熱になったエネルギー", "Energy turned into heat", "J", t => t.Heat),
+        ("系全体のエネルギー", "Total energy", "J", t => t.TotalEnergy),
         ("質量のずれ（時刻0との比）", "Mass error (relative to t = 0)", "", t => t.MassError),
         ("運動量のずれ（時刻0との比）", "Momentum error (relative to t = 0)", "", t => t.MomentumError),
         ("角運動量のずれ（時刻0との比）", "Angular momentum error (relative to t = 0)", "", t => t.AngularMomentumError),

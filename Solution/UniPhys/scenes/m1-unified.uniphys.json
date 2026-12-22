@@ -83,6 +83,8 @@
               "key": "dynamics",
               "values": {
                 "model": "rigid",
+                "friction": 0,
+                "restitution": 1,
                 "velocity": [
                   0,
                   0,
@@ -144,6 +146,8 @@
               "key": "dynamics",
               "values": {
                 "model": "rigid",
+                "friction": 0,
+                "restitution": 1,
                 "velocity": [
                   0,
                   0,
@@ -205,6 +209,8 @@
               "key": "dynamics",
               "values": {
                 "model": "rigid",
+                "friction": 0,
+                "restitution": 1,
                 "velocity": [
                   0,
                   0,
@@ -264,6 +270,8 @@
           "key": "dynamics",
           "values": {
             "model": "rigid",
+            "friction": 0,
+            "restitution": 1,
             "velocity": [
               2,
               0,
@@ -342,6 +350,8 @@
               "key": "dynamics",
               "values": {
                 "model": "rigid",
+                "friction": 0,
+                "restitution": 1,
                 "velocity": [
                   0,
                   0,
@@ -403,6 +413,8 @@
               "key": "dynamics",
               "values": {
                 "model": "rigid",
+                "friction": 0,
+                "restitution": 1,
                 "velocity": [
                   0,
                   0,
@@ -464,6 +476,8 @@
               "key": "dynamics",
               "values": {
                 "model": "rigid",
+                "friction": 0,
+                "restitution": 1,
                 "velocity": [
                   0,
                   0,
@@ -523,6 +537,8 @@
           "key": "dynamics",
           "values": {
             "model": "rigid",
+            "friction": 0,
+            "restitution": 1,
             "velocity": [
               2,
               0,

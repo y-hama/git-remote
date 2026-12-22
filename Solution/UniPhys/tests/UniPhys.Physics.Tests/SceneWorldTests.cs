@@ -115,6 +115,32 @@ public sealed class SceneWorldTests : IDisposable
         Assert.Equal(world.Look().Bodies[a].Mass + world.Look().Bodies[b].Mass, world.Look().Bodies[group].Mass, 1e-9);
     }
 
+    /// <summary>重力で床に落ちて弾み、支点で留めた物体は揺れる。床は動かない。</summary>
+    [Fact]
+    public void Gravity_floor_and_pivot_act_on_scene_objects()
+    {
+        var floor = Add("box", new(0, 0, -0.5), "fixed", size: 0.5);
+        var ball = Add("sphere", new(0, 0, 0.3), "rigid");
+        var swing = Add("box", new(2, 0, 0), "rigid");
+        Edit(new SceneEdit.SetGravity(new(0, 0, -9.80665)), new SceneEdit.SetProperty(swing, TraitKeys.Dynamics, "support", new PropertyValue.Text("pivot")),
+            new SceneEdit.SetProperty(swing, TraitKeys.Dynamics, "pivot", new PropertyValue.Vector(new(0.3, 0, 0))));
+        using var world = World();
+        for (var i = 0; i < 240 * 3; i++)
+            world.Step();
+        var view = world.Look();
+        Assert.Equal(scene.WorldPose(floor), view.Poses[floor]);
+        Assert.InRange(view.Poses[ball].Position.Z, 0.0499, 0.15);
+        Assert.Equal(0.3, (view.Poses[swing].Position - new Vector3D(2.3, 0, 0)).Length, 1e-9);
+        Assert.True(view.Bodies[swing].AngularVelocity.Length > 0);
+        Assert.True(view.Total.Heat > 0);
+        Assert.InRange(view.Total.EnergyError, -5e-3, 5e-3);
+        Assert.InRange(view.Total.MomentumError, 0, 1e-6);
+        Assert.InRange(view.Total.AngularMomentumError, 0, 1e-3);
+
+        var soft = Add("sphere", new(0, 2, 0), "elastic");
+        Assert.Equal(soft, Assert.Throws<WorldException>(World).Error.Node);
+    }
+
     [Fact]
     public void Rigid_and_elastic_contact_stops_before_passing_through()
     {

@@ -1,0 +1,325 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Normal",
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": true,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        0
+      ],
+      "distance": 650000000000.0,
+      "azimuth": -1.2,
+      "elevation": 0.8,
+      "fov": 0.785
+    }
+  },
+  "nodes": [
+    {
+      "type": "object",
+      "id": "00000047-0000-0000-0000-000000000000",
+      "name": "太陽",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 12000000000.0
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              1,
+              0.8,
+              0.3
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "rigid",
+            "velocity": [
+              0.0544277080972051,
+              0.08604169470745729,
+              -0.0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "density": 0.27471773410585165,
+            "friction": 0,
+            "restitution": 1
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000043-0000-0000-0000-000000000000",
+      "name": "水星",
+      "position": [
+        46001201365.993835,
+        0.0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 3000000000.0
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.55,
+              0.5,
+              0.45
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "rigid",
+            "velocity": [
+              -0.0,
+              58977.295799091786,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "density": 2.918813236892532e-06,
+            "friction": 0,
+            "restitution": 1
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000044-0000-0000-0000-000000000000",
+      "name": "金星",
+      "position": [
+        -13847708411.788004,
+        106580302188.77417,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 5000000000.0
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.85,
+              0.7,
+              0.4
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "rigid",
+            "velocity": [
+              -34965.308087820245,
+              -4542.953819654922,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "density": 9.296240225997608e-06,
+            "friction": 0,
+            "restitution": 1
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000045-0000-0000-0000-000000000000",
+      "name": "地球",
+      "position": [
+        -142214370298.5088,
+        -37589661616.114235,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 5000000000.0
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.15,
+              0.35,
+              0.8
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "rigid",
+            "velocity": [
+              7739.594745878025,
+              -29281.4977796672,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "density": 1.1406061813601008e-05,
+            "friction": 0,
+            "restitution": 1
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000046-0000-0000-0000-000000000000",
+      "name": "火星",
+      "position": [
+        78108956488.80803,
+        -191319251286.04434,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 4000000000.0
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.8,
+              0.3,
+              0.15
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "rigid",
+            "velocity": [
+              24533.456944854977,
+              10016.152102543298,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "density": 2.3937027780820353e-06,
+            "friction": 0,
+            "restitution": 1
+          }
+        }
+      ]
+    }
+  ],
+  "gravity": [
+    0,
+    0,
+    0
+  ],
+  "timeScale": 2629800
+}

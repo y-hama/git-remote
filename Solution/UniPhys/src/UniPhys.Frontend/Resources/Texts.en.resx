@@ -140,7 +140,7 @@
   <data name="EnergyError" xml:space="preserve"><value>Total energy</value></data>
   <data name="PhysicsNotStarted" xml:space="preserve"><value>Play to see values</value></data>
   <data name="StatParticlesNote" xml:space="preserve"><value>Cells used to solve the elastic bodies. Distant bodies that neither deform nor rotate are moved without cells.</value></data>
-  <data name="StatEnergyNote" xml:space="preserve"><value>Totals of the moving bodies. Elastic energy includes vibration left inside bodies and, with GPR, heat from numerical viscosity.</value></data>
+  <data name="StatEnergyNote" xml:space="preserve"><value>Friction and inelastic impacts turn motion into heat; the total stays constant.</value></data>
   <data name="StatErrorsNote" xml:space="preserve"><value>How far conserved quantities have drifted since time zero. Closer to 0 is more accurate.</value></data>
   <data name="ParticleCount" xml:space="preserve"><value>Particles</value></data>
   <data name="ChartEnergy" xml:space="preserve"><value>Energy over time</value></data>
@@ -152,6 +152,22 @@
   <data name="ApproximationTarget" xml:space="preserve"><value>Target</value></data>
   <data name="ApproximationLimit" xml:space="preserve"><value>Limit in use</value></data>
   <data name="ApproximationBasis" xml:space="preserve"><value>Basis</value></data>
+  <data name="Days" xml:space="preserve"><value>days</value></data>
+  <data name="Years" xml:space="preserve"><value>years</value></data>
+  <data name="ScaleDay" xml:space="preserve"><value>1 day per second</value></data>
+  <data name="ScaleMonth" xml:space="preserve"><value>1 month per second</value></data>
+  <data name="ScaleYear" xml:space="preserve"><value>1 year per second</value></data>
+  <data name="PotentialEnergy" xml:space="preserve"><value>Gravitational</value></data>
+  <data name="Heat" xml:space="preserve"><value>Lost to heat</value></data>
+  <data name="Gravity" xml:space="preserve"><value>Gravity</value></data>
+  <data name="GravityHint" xml:space="preserve"><value>Pull of a large distant body, taken as uniform. Changing it returns to time zero. Attraction between bodies is always computed</value></data>
+  <data name="GravityPreset" xml:space="preserve"><value>Place</value></data>
+  <data name="GravityVector" xml:space="preserve"><value>Acceleration</value></data>
+  <data name="GravityNone" xml:space="preserve"><value>None (empty space)</value></data>
+  <data name="GravityEarth" xml:space="preserve"><value>Earth</value></data>
+  <data name="GravityMoon" xml:space="preserve"><value>Moon</value></data>
+  <data name="GravityMars" xml:space="preserve"><value>Mars</value></data>
+  <data name="GravityCustom" xml:space="preserve"><value>Other</value></data>
   <data name="RecordTitle" xml:space="preserve"><value>Recording settings</value></data>
   <data name="StillTitle" xml:space="preserve"><value>Save high-resolution image</value></data>
   <data name="RecordDuration" xml:space="preserve"><value>Length to record (simulation time) [s]</value></data>

@@ -24,7 +24,8 @@ public sealed class SimulationSession(Scene scene, Func<Scene, IWorld>? build = 
     public double TimeStep => world?.TimeStep ?? IdleTimeStep;
     /// <summary>誤差が溜まらないよう、足し込まずに求める。</summary>
     public double Time => Step * TimeStep;
-    public double TimeScale { get; private set; } = 1;
+    /// <summary>シーンとともに保存する。物理の結果には影響しない。</summary>
+    public double TimeScale => Scene.TimeScale;
     /// <summary>計算を続けられずに止まった理由。</summary>
     public LocalizedText? Halt => world?.Halt;
     private IWorld? world;
@@ -117,8 +118,8 @@ public sealed class SimulationSession(Scene scene, Func<Scene, IWorld>? build = 
         world = null;
     }
 
-    public void SetTimeScale(double value) => TimeScale = double.IsFinite(value) && value > 0
-        ? value
+    public void SetTimeScale(double value) => Scene = double.IsFinite(value) && value > 0
+        ? Scene with { TimeScale = value }
         : throw new ArgumentOutOfRangeException(nameof(value));
 
     /// <summary>停止中・一時停止中に1ステップだけ進める。</summary>
