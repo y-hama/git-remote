@@ -288,7 +288,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
             if (shape.IsMissedBy(start, d))
                 continue;
             shape.T += shape.ToLocal(start);
-            var hit = Intersection.Intersect(shape, d, nodes, triangles);
+            var hit = Intersection.Intersect(shape, d, nodes, triangles, best.T);
             if (hit.T < best.T)
                 (best, id) = (hit, i);
         }
@@ -310,7 +310,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
             shape.T += shape.ToLocal(start);
             if (shape.Index == 0f)
             {
-                if (Intersection.Intersect(shape, direction, nodes, triangles).T < distance)
+                if (Intersection.Intersect(shape, direction, nodes, triangles, distance, any: true).T < distance)
                     return new(0f, 0f, 0f);
                 continue;
             }
@@ -318,7 +318,7 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
             var from = 0f;
             for (var k = 0; k < MostCrossings; k++)
             {
-                var hit = Intersection.Intersect(shape, direction, nodes, triangles);
+                var hit = Intersection.Intersect(shape, direction, nodes, triangles, distance - from);
                 if (!(from + hit.T < distance))
                     break;
                 var along = Float3.Dot(hit.Normal.Normalized(), direction);

@@ -1,4 +1,7 @@
 using ILGPU;
+using ILGPU.Algorithms;
+using ILGPU.Runtime;
+using ILGPU.Runtime.CPU;
 using UniPhys.Core;
 
 namespace UniPhys.Rendering.Tests;
@@ -123,5 +126,56 @@ public class IntersectionTests
         }
         Assert.InRange(hits, 5000, 60000);
         Assert.InRange(rejected, 5000, 60000);
+    }
+
+    /// <summary>箱で空の領域を飛ばしても（R-1）、三角形をすべて調べた時と同じ所に当たる（G-15）。</summary>
+    [Fact]
+    public void Skipping_empty_space_never_changes_the_hit()
+    {
+        // 大小の凹凸がある球。凹みでは、1本の光線が何度も面を横切る。
+        const int around = 48, down = 24;
+        var points = new List<Vector3D>();
+        var faces = new List<(int A, int B, int C)>();
+        for (var j = 0; j <= down; j++)
+            for (var i = 0; i < around; i++)
+            {
+                var (a, b) = (2 * Math.PI * i / around, Math.PI * j / down);
+                points.Add(new Vector3D(Math.Sin(b) * Math.Cos(a), Math.Sin(b) * Math.Sin(a), Math.Cos(b)) * (1 + 0.4 * Math.Sin(5 * a) * Math.Sin(6 * b)));
+                if (j == down)
+                    continue;
+                var (here, next) = (j * around + i, j * around + (i + 1) % around);
+                faces.Add((here, here + around, next));
+                faces.Add((next, here + around, next + around));
+            }
+        var tree = new MeshBvh(new([.. points], [.. faces]));
+        Assert.Equal(Enumerable.Range(0, faces.Count), tree.Sources.Order());
+
+        using var context = Context.Create(b => b.CPU().EnableAlgorithms());
+        using var accelerator = context.CreateCPUAccelerator(0);
+        using var triangles = accelerator.Allocate1D(tree.Triangles.ToArray());
+        using var nodes = accelerator.Allocate1D(tree.Nodes.ToArray());
+        using var whole = accelerator.Allocate1D([tree.Nodes[0] with { FirstTriangle = 0, TriangleCount = faces.Count, Skip = 1 }]);
+        var random = new Random(1);
+        double Next() => random.NextDouble() * 2 - 1;
+        var hits = 0;
+        for (var n = 0; n < 4000; n++)
+        {
+            var start = new Vector3D(Next(), Next(), Next()) * (n % 2 == 0 ? 0.8 : 5);
+            var d = Float3.From((new Vector3D(Next(), Next(), Next()) * 0.8 - start).Normalized());
+            var shape = new ShapeData { Kind = ShapeKind.Mesh, R0 = new(1, 0, 0), R1 = new(0, 1, 0), R2 = new(0, 0, 1), T = Float3.From(start), NodeCount = tree.Nodes.Count };
+            var expected = Intersection.Intersect(shape with { NodeCount = 1 }, d, whole.View.AsContiguous(), triangles.View.AsContiguous()).T;
+            float Look(float limit, bool any) => Intersection.Intersect(shape, d, nodes.View.AsContiguous(), triangles.View.AsContiguous(), limit, any).T;
+            Assert.Equal(expected, Look(Intersection.Miss, false));
+            if (expected == Intersection.Miss)
+            {
+                Assert.Equal(Intersection.Miss, Look(3, true));
+                continue;
+            }
+            hits++;
+            Assert.Equal(expected, Look(expected * 1.01f, false));
+            Assert.True(Look(expected * 1.01f, true) <= expected * 1.01f);
+            Assert.Equal(Intersection.Miss, Look(expected * 0.99f - 1e-4f, true));
+        }
+        Assert.InRange(hits, 2000, 4000);
     }
 }
