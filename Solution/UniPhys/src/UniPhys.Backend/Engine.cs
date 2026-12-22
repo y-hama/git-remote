@@ -42,12 +42,12 @@ public sealed record RenderStats(int Fps, double ActualFps, double Occupancy, do
 /// </summary>
 public sealed class Engine : IDisposable
 {
-    private const int KeptFrames = 8;
+    private const int KeptFrames = 16;
 
     /// <summary>選択とハンドル操作のために覚えておく、描いた時の条件。</summary>
     private sealed record Drawn(long Number, Scene Scene, Camera Camera, int Width, int Height, IReadOnlyDictionary<Guid, Surface>? Surfaces);
 
-    private sealed record Drawing(long Number, Rendering.Image Image, EngineState State, (TimeSpan Compute, TimeSpan Transfer)? Times);
+    private sealed record Drawing(long Number, Rendering.Image Image, EngineState State, (TimeSpan Compute, TimeSpan Transfer)? Times, bool Refined = false);
 
     private readonly ComputeDevices devices;
     private readonly BlockingCollection<Action> commands = [];
@@ -353,6 +353,7 @@ public sealed class Engine : IDisposable
         {
             (object Nodes, Camera Camera, int Width, int Height, long Step, string Device, bool Grid, bool Axes, bool AmbientLight, Gizmo? Handle) last = default;
             long number = 0;
+            var samples = 0;
             var due = 0.0;
             while (!stop.IsCancellationRequested)
             {
@@ -377,7 +378,9 @@ public sealed class Engine : IDisposable
                     camera = camera.Contain(s.Width, s.Height, aspect).Contain(aspect, 1, (double)s.Width / s.Height);
                 var handle = s.Run == RunState.Running ? null : Gizmo.For(s.Shown, s.Selection, s.GizmoMode);
                 var next = ((object)s.Shown.Nodes, camera, s.Width, s.Height, s.Step, renderDevice, s.Scene.View.ShowGrid, s.Scene.View.ShowAxes, s.Scene.View.AmbientLight, handle);
-                if (next.Equals(last))
+                // 止まっていて画面が変わらない間は、光線を1画素に1本ずつ足して、輪郭や影を滑らかにする。
+                var refine = next.Equals(last) && s.Run != RunState.Running && s.Output?.Phase != OutputPhase.Working && samples < RayTracer.FullSamples;
+                if (next.Equals(last) && !refine)
                 {
                     lock (load)
                         stats = ReadStats();
@@ -390,12 +393,22 @@ public sealed class Engine : IDisposable
                     changed.WaitOne((int)Math.Ceiling((due - now) * 1000));
                     continue;
                 }
-                if (!slots.Wait(0))
+                // 送るのは 2、4、8、16 本になった時だけにする。
+                var send = !refine || int.IsPow2(samples + 1);
+                if (send && !slots.Wait(0))
                 {
                     changed.WaitOne(200);   // 圧縮が1枚終わると起こされる。
                     continue;
                 }
                 due = Math.Max(due + 1.0 / stats.Fps, now);
+
+                if (refine)
+                {
+                    var better = tracer!.Refine(samples++, send, s.Shown, camera, s.Width, s.Height, handle, send && recycled.TryTake(out var area) ? area : null, s.World?.Surfaces);
+                    if (better is not null)
+                        Show(better, null, true);
+                    continue;
+                }
 
                 var warmingUp = tracer is null || last.Device != next.renderDevice;
                 if (warmingUp)
@@ -404,15 +417,20 @@ public sealed class Engine : IDisposable
                     tracer = new(devices.Accelerator(devices.Devices.First(d => d.Id == next.renderDevice)), Meshes.Find);
                 }
                 var image = tracer!.Render(s.Shown, camera, s.Width, s.Height, handle, recycled.TryTake(out var bytes) ? bytes : null, s.World?.Surfaces);
-                last = next;
-                lock (history)
-                {
-                    history.Enqueue(new(++number, s.Shown, camera, s.Width, s.Height, s.World?.Surfaces));
-                    if (history.Count > KeptFrames)
-                        history.Dequeue();
-                }
+                (last, samples) = (next, 1);
                 // 最初の1枚はカーネルの準備を含むため、負荷に数えない。
-                drawings.Add(new(number, image, s, warmingUp ? null : tracer.LastTimes));
+                Show(image, warmingUp ? null : tracer.LastTimes, false);
+
+                void Show(Rendering.Image drawn, (TimeSpan, TimeSpan)? times, bool refined)
+                {
+                    lock (history)
+                    {
+                        history.Enqueue(new(++number, s.Shown, camera, s.Width, s.Height, s.World?.Surfaces));
+                        if (history.Count > KeptFrames)
+                            history.Dequeue();
+                    }
+                    drawings.Add(new(number, drawn, s, times, refined));
+                }
             }
         }
         finally
@@ -436,7 +454,8 @@ public sealed class Engine : IDisposable
             {
                 if (d.Times is { } t)
                     load.Report(t.Compute.TotalSeconds, t.Transfer.TotalSeconds, time.TotalSeconds);
-                shown.Enqueue(clock.Elapsed.TotalSeconds);
+                if (!d.Refined)
+                    shown.Enqueue(clock.Elapsed.TotalSeconds);
                 stats = ReadStats();
             }
             slots.Release();

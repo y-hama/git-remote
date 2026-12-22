@@ -20,6 +20,8 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
         accelerator.LoadAutoGroupedStreamKernel<Index1D, int, CameraData, GuideData, ArrayView<float>, ArrayView<Float3>, ArrayView<uint>>(GuideBlock);
     private readonly Action<Index1D, int, CameraData, GizmoData, ArrayView<uint>> handle =
         accelerator.LoadAutoGroupedStreamKernel<Index1D, int, CameraData, GizmoData, ArrayView<uint>>(GizmoBlock);
+    private readonly Action<Index1D, int, int, ArrayView<uint>, ArrayView<Float3>> add = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, int, ArrayView<uint>, ArrayView<Float3>>(AddBlock);
+    private readonly Action<Index1D, int, float, ArrayView<Float3>, ArrayView<uint>> average = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, float, ArrayView<Float3>, ArrayView<uint>>(AverageBlock);
     private readonly Action<Index1D, CameraData, int, ArrayView<ShapeData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<int>> pick =
         accelerator.LoadAutoGroupedStreamKernel<Index1D, CameraData, int, ArrayView<ShapeData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<int>>(PickKernel);
 
@@ -30,6 +32,9 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
     private readonly int blockSize = accelerator.AcceleratorType == AcceleratorType.CPU ? CpuBlockSize : 1;
 
     private const int CpuBlockSize = 256;
+
+    /// <summary>止まっている画面で、1画素に通す光線の数。</summary>
+    public const int FullSamples = 16;
 
     /// <summary>点光源の強さを決める距離。スケールの代表長さに対する倍率。</summary>
     private const double LightReach = 5;
@@ -43,6 +48,8 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
     private MemoryBuffer1D<uint, Stride1D.Dense>? color;
     private MemoryBuffer1D<float, Stride1D.Dense>? depth;
     private MemoryBuffer1D<Float3, Stride1D.Dense>? normal;
+    /// <summary>1画素に何本もの光線を通す時の、光の量の合計。</summary>
+    private MemoryBuffer1D<Float3, Stride1D.Dense>? sum;
     private PageLockedArray1D<uint>? staging;
 
     /// <summary>直前の Render で、計算と、画像をデバイスから読み出すのにかかった時間。</summary>
@@ -52,14 +59,29 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
     /// <param name="surfaces">変形した物体の、今の表面。元の形の代わりに描く。</param>
     /// <param name="reuse">使い終えた画像の領域。大きさが同じなら書き込み先に使う。</param>
     public Image Render(Scene scene, Camera camera, int width, int height, Gizmo? gizmo = null, byte[]? reuse = null, IReadOnlyDictionary<Guid, Surface>? surfaces = null) =>
-        Draw(scene, new(camera, width, height), camera, height, gizmo, reuse, surfaces);
+        Draw(scene, new(camera, width, height), camera, height, gizmo, reuse, surfaces)!;
+
+    /// <summary>直前の Render と同じ画面に、画素の中の別の場所を通る光線を1本ずつ加え、平均した画像にする。輪郭や影のぎざぎざが減る。</summary>
+    /// <param name="sample">何本目の光線か。Render が 0 で、1 から順に呼ぶ。</param>
+    /// <param name="read">画像を読み出すか。読み出さない時は null を返す。</param>
+    public Image? Refine(int sample, bool read, Scene scene, Camera camera, int width, int height, Gizmo? gizmo = null, byte[]? reuse = null, IReadOnlyDictionary<Guid, Surface>? surfaces = null) =>
+        Draw(scene, new(camera, width, height, shift: (Halton(sample, 2) - 0.5, Halton(sample, 3) - 0.5)), camera, height, gizmo, reuse, surfaces, sample, read);
+
+    /// <summary>0〜1 をむらなく埋める数列。</summary>
+    private static double Halton(int index, int radix)
+    {
+        var (value, place) = (0.0, 1.0);
+        for (; index > 0; index /= radix)
+            value += (place /= radix) * (index % radix);
+        return value;
+    }
 
     /// <summary>width×height の画像のうち、top 行から rows 行だけを描く。全体を一度に描いた時と同じ画素になる。</summary>
     /// <param name="lineWidth">補助線の太さ [画素]。</param>
     internal Image RenderBand(Scene scene, Camera camera, int width, int height, int top, int rows, int lineWidth, byte[]? reuse, IReadOnlyDictionary<Guid, Surface>? surfaces) =>
-        Draw(scene, new(camera, width, height, top, lineWidth), camera, rows, null, reuse, surfaces);
+        Draw(scene, new(camera, width, height, top, lineWidth), camera, rows, null, reuse, surfaces)!;
 
-    private Image Draw(Scene scene, CameraData view, Camera camera, int height, Gizmo? gizmo, byte[]? reuse, IReadOnlyDictionary<Guid, Surface>? surfaces)
+    private Image? Draw(Scene scene, CameraData view, Camera camera, int height, Gizmo? gizmo, byte[]? reuse, IReadOnlyDictionary<Guid, Surface>? surfaces, int sample = 0, bool read = true)
     {
         var width = view.Width;
         var start = Stopwatch.GetTimestamp();
@@ -67,13 +89,23 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
         Resize(pixels);
         var blocks = (pixels + blockSize - 1) / blockSize;
         var (shapes, _, lights, nodes, triangles) = Prepare(scene, camera, surfaces);
+        if (sample == 1)
+            add(blocks, blockSize, 1, color!.View, (sum ??= accelerator.Allocate1D<Float3>(pixels)).View);
         trace(blocks, blockSize, view, shapeInput.Upload(shapes), lightInput.Upload(lights), nodeInput.Upload(nodes), triangleInput.Upload(triangles), color!.View, depth!.View, normal!.View);
         // 重ね合わせまでデバイスで行い、読み出しと圧縮を1枚で済ませる。
         if (scene.View.ShowGrid || scene.View.ShowAxes)
             guide(blocks, blockSize, view, GuideData.Create(scene.View, camera), depth.View, normal.View, color.View);
         if (gizmo is not null)
             handle(blocks, blockSize, view, GizmoData.Create(gizmo, camera, width, height), color.View);
+        if (sample > 0)
+        {
+            add(blocks, blockSize, 0, color.View, sum!.View);
+            if (read)
+                average(blocks, blockSize, 1f / (sample + 1), sum.View, color.View);
+        }
         accelerator.Synchronize();
+        if (!read)
+            return null;
         var computed = Stopwatch.GetTimestamp();
 
         color.View.CopyToPageLockedAsync(staging!);
@@ -111,6 +143,8 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
         color?.Dispose();
         depth?.Dispose();
         normal?.Dispose();
+        sum?.Dispose();
+        sum = null;
         staging?.Dispose();
     }
 
@@ -446,6 +480,31 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
 
     private static Float3 AxisColor(int axis) =>
         axis == 0 ? new(0.95f, 0.3f, 0.3f) : axis == 1 ? new(0.35f, 0.8f, 0.35f) : new(0.35f, 0.55f, 1f);
+
+    private static void AddBlock(Index1D block, int size, int first, ArrayView<uint> color, ArrayView<Float3> sum)
+    {
+        var end = XMath.Min((block + 1) * size, color.IntLength);
+        for (var i = block * size; i < end; i++)
+        {
+            var c = color[i];
+            var light = new Float3(Linear(c & 255), Linear(c >> 8 & 255), Linear(c >> 16 & 255));
+            sum[i] = first != 0 ? light : sum[i] + light;
+        }
+    }
+
+    private static void AverageBlock(Index1D block, int size, float weight, ArrayView<Float3> sum, ArrayView<uint> color)
+    {
+        var end = XMath.Min((block + 1) * size, color.IntLength);
+        for (var i = block * size; i < end; i++)
+            color[i] = Pack(new(Srgb(sum[i].X * weight), Srgb(sum[i].Y * weight), Srgb(sum[i].Z * weight)));
+    }
+
+    /// <summary>画素の値が表す光の量。平均は、画素の値ではなく光の量で行う。</summary>
+    private static float Linear(uint value)
+    {
+        var v = value / 255f;
+        return v <= 0.04045f ? v / 12.92f : XMath.Pow((v + 0.055f) / 1.055f, 2.4f);
+    }
 
     private static float Srgb(float v)
     {
