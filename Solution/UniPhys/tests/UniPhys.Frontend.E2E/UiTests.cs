@@ -209,6 +209,10 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
 
         await Drag(MouseButton.Right, 90, 30);   // 注視点を中心に回るので、球は中央のまま
         await Expects(true, x, y);
+        await page.Keyboard.DownAsync("r");      // R＋左ドラッグは右ドラッグと同じ。押したのがツリーの操作の前でも効く
+        await Drag(MouseButton.Left, 100, 0);
+        await page.Keyboard.UpAsync("r");
+        await Expects(true, x, y);
         await Drag(MouseButton.Left, 100, 0);    // 球がポインタに付いて動く
         await Expects(false, x, y);
         await Expects(true, x + 100, y);
