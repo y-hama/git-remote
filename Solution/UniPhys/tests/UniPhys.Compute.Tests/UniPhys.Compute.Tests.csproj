@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/UniPhys.Compute/UniPhys.Compute.csproj" />
+  </ItemGroup>
+</Project>
