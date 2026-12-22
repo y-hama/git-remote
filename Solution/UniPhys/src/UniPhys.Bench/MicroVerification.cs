@@ -47,5 +47,31 @@ internal static class MicroVerification
         var trap = WaveScenarios.ThomasFermi(device);
         Row("H-12", "閉じ込めた BEC の化学ポテンシャル ÷ Thomas–Fermi", trap.Chemical, 1, 0.01);
         Row("H-12", "閉じ込めた BEC の半径 ÷ Thomas–Fermi", trap.Radius, 1, 0.01);
+        foreach (var (spin, strength, count) in ((double, double, int)[])[(0.85, 1000, 128), (0.9, 1000, 128), (0.9, 4000, 256)])
+        {
+            var (vortices, feynman, _, _) = WaveScenarios.Vortices(device, spin, strength, count);
+            Row("H-13", $"回る BEC の量子渦の数（回る速さはばねの振動の {spin} 倍、相互作用 {strength}）", vortices, feynman, 0.1);
+        }
+        Row("H-14", "2成分が分かれ始める g₁₂ ÷ √(g₁₁g₂₂)", Threshold(0.95, 1.05, r => WaveScenarios.Unmixing(device, r) > 10), 1, 0.025);
+        Row("H-14", "2つの井戸の片側から移れなくなる Λ", Threshold(1.9, 2.1, r => WaveScenarios.SelfTrapping(device, r) > 0), 2, 0.025);
+        var warmth = WaveScenarios.Equipartition(device);
+        Row("H-15", "温度のある波の粒子の数 ÷ 厳密な値", warmth.Norm, 1, 0.025);
+        Row("H-15", "温度のある波の運動エネルギー ÷ 厳密な値", warmth.Kinetic, 1, 0.025);
+        foreach (var chemical in (double[])[-0.5, 0.5, 1.5])
+        {
+            var (density, fraction, theory) = WaveScenarios.Condensation(device, chemical);
+            Row("H-16", $"1つの状態にそろう割合（密度 {density:F2}）", fraction, theory, 0.05, false);
+        }
+
+        // 成り立つ側と成り立たない側の境目を、二分法で挟む。
+        double Threshold(double low, double high, Func<double, bool> holds)
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                var middle = (low + high) / 2;
+                (low, high) = holds(middle) ? (low, middle) : (middle, high);
+            }
+            return (low + high) / 2;
+        }
     }
 }
