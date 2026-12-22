@@ -93,7 +93,7 @@
   <data name="StepRate" xml:space="preserve"><value>Speed</value></data>
   <data name="StepUnit" xml:space="preserve"><value>steps/s</value></data>
   <data name="FpsSelected" xml:space="preserve"><value>Frame rate (selected)</value></data>
-  <data name="FrameTimes" xml:space="preserve"><value>Per frame (compute / transfer / encode)</value></data>
+  <data name="FrameTimes" xml:space="preserve"><value>Frame (calc/send/encode)</value></data>
   <data name="FpsActual" xml:space="preserve"><value>Frame rate (actual)</value></data>
   <data name="Occupancy" xml:space="preserve"><value>Rendering load</value></data>
   <data name="PhysicsDevice" xml:space="preserve"><value>Physics device</value></data>

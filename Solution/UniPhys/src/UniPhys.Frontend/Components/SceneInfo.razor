@@ -27,7 +27,14 @@
                 @foreach (var item in App.Status!.Selection == selected.Id ? App.Status.SelectionState : [])
                 {
                     <div class="stacked"><dt>@L[item.Name] <span class="unit">[@item.Unit.Symbol]</span></dt>
-                    <dd>@string.Join(", ", item.Values.Select(v => (v / item.Unit.SiPerUnit).ToString("0.####", CultureInfo.InvariantCulture)))</dd></div>
+                    <dd class="vector">
+                        @* 成分ごとに幅を固定し、桁数が変わっても隣が動かないようにする。区切りは読み上げと写し取りのために残す。 *@
+                        @for (var i = 0; i < item.Values.Count; i++)
+                        {
+                            var text = (item.Values[i] / item.Unit.SiPerUnit).ToString("0.####", CultureInfo.InvariantCulture);
+                            <span title="@text">@text@(i < item.Values.Count - 1 ? ", " : "")</span>
+                        }
+                    </dd></div>
                 }
             </dl>
         }
