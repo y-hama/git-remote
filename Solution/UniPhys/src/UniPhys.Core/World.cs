@@ -13,6 +13,8 @@ public sealed record BodyReport(Vector3D Velocity, Vector3D AngularVelocity, dou
     public (double Move, double Stress)? Strain { get; init; }
     /// <summary>コイルの電流 [A] と、磁場の変化で生まれた電圧 [V]。コイルでない物体では null。</summary>
     public (double Current, double Voltage)? Circuit { get; init; }
+    /// <summary>荷電粒子がいる所の磁場の強さ [T]。荷電粒子でない物体では null。</summary>
+    public double? Magnetic { get; init; }
 }
 
 /// <summary>系全体の量と、保存則の破れ。</summary>
