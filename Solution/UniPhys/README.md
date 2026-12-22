@@ -55,6 +55,8 @@ scripts/run.sh scenes/m0-basic.uniphys.json
 | `scenes/m5-antenna.uniphys.json` | アンテナから出て、2つのすき間を抜ける電波 |
 | `scenes/m5-beam.uniphys.json` | アンテナを並べて、電波の向きを変える |
 | `scenes/m6-train.uniphys.json` | 光速の半分で走る列車。光の遅れ、縮み、色の変化が見える |
+| `scenes/m6-twins.uniphys.json` | 双子のパラドックス。ロケットの窓からの眺めも選べる |
+| `scenes/m6-billiards.uniphys.json` | 光速の 0.9 倍の球のビリヤード |
 
 ## ビルドとテスト
 

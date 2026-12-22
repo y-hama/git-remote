@@ -6,7 +6,7 @@ public enum SceneScale { Micro, Normal, Macro }
 
 public readonly record struct LocalizedText(string Ja, string En);
 
-public enum Dimension { None, Length, Velocity, AngularVelocity, Density, Stress, Angle, Mass, Energy, Viscosity, Temperature, Pressure, Conductivity, HeatCapacity, HeatTransfer, Expansion, LatentHeat, Volume, MagneticField, Resistivity, Voltage, Current, ElectricField, Frequency, Power, ElectricConductivity, Time }
+public enum Dimension { None, Length, Velocity, AngularVelocity, Density, Stress, Angle, Mass, Energy, Viscosity, Temperature, Pressure, Conductivity, HeatCapacity, HeatTransfer, Expansion, LatentHeat, Volume, Acceleration, MagneticField, Resistivity, Voltage, Current, ElectricField, Frequency, Power, ElectricConductivity, Time }
 
 /// <summary>画面に出す単位。表示値 = SI 値 / SiPerUnit。</summary>
 public readonly record struct DisplayUnit(string Symbol, double SiPerUnit);
@@ -42,6 +42,7 @@ public static class Units
         (Dimension.Expansion, _) => new("1/K", 1),
         (Dimension.LatentHeat, _) => new("J/kg", 1),
         (Dimension.Volume, _) => new("m³", 1),
+        (Dimension.Acceleration, _) => new("m/s²", 1),
         (Dimension.MagneticField, _) => new("T", 1),
         (Dimension.Resistivity, _) => new("Ω·m", 1),
         (Dimension.Voltage, _) => new("V", 1),
@@ -226,6 +227,10 @@ public static class SchemaCatalog
             },
             InitialVector("velocity", new("初速度", "Initial velocity"), Dimension.Velocity) with { VisibleWhen = ("model", ["auto", "elastic", "rigid", "fluid"]) },
             InitialVector("angularVelocity", new("初期角速度", "Initial angular velocity"), Dimension.AngularVelocity) with { VisibleWhen = ("model", ["auto", "elastic", "rigid"]) },
+            new("thrust", PropertyType.Vector, new("推力による加速度", "Acceleration by thrust"), new("ワールド軸で、一定の力で押し続ける時の、力 ÷ 質量。光速に近づくほど、速くなりにくい。0 でない物があるシーンは特殊相対論で解き、重力は省く", "Force ÷ mass along the world axes, applied steadily. The closer to the speed of light, the less the speed grows. Scenes using it are solved with special relativity, without gravity"))
+            {
+                Dimension = Dimension.Acceleration, RequiresReset = true, VisibleWhen = ("model", ["auto", "rigid"]), Default = _ => new PropertyValue.Vector(Vector3D.Zero),
+            },
         ]) { IsPhysical = true, Scales = [SceneScale.Normal, SceneScale.Macro] },
 
         new(TraitKeys.Heat, new("熱", "Heat"),

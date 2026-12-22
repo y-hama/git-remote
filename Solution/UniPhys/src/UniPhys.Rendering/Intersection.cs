@@ -41,6 +41,13 @@ public struct ShapeData
     public int ShiftFirst;
     /// <summary>1 なら、形がワールド座標で同時に測ったもの。0 なら、物体に乗った人の見る形で、動く向きに縮む。</summary>
     public int InWorld;
+    /// <summary>光が目に届くまでに進んだ長さがこの間にある時だけ、この動きで見える。Until が 0 なら、いつでも見える。</summary>
+    public float Since, Until;
+    /// <summary>この物体が出す光の番号に1を足したもの。光を出さない物体では 0。自分の光は遮らない。</summary>
+    public int Source;
+
+    /// <summary>光が目に届くまでに length だけ進む時に、別の動きをしていたか。</summary>
+    public readonly bool IsUnseen(float length) => Until != 0f && (length < Since || length >= Until);
 
     /// <summary>start から見えるまでに光が length だけ進む時の、光線の始点。</summary>
     public readonly Float3 From(Float3 start, float length) => T + ToLocal(start) + Drift * length;
