@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using UniPhys.Compute;
+using UniPhys.Core;
 using UniPhys.Physics;
 using UniPhys.Physics.Continuum;
 using UniPhys.Physics.Validation;
@@ -68,6 +69,33 @@ internal static class PhysicsVerification
             var r = Scenarios.Collision(Mpm, cells);
             return $"{r.ContactTime / Scenarios.CollisionTheoryTime:F4}、{r.Restitution:F4}";
         });
+    }
+
+    /// <summary>流体の合格基準（docs/plan/M2.md の G-10、G-11）を測る。</summary>
+    /// <param name="cells">代表長さ（渦の幅、壁の間の距離、管の長さ）の半分あたりの格子の数。</param>
+    public static void RunFluid(int cells)
+    {
+        using var devices = new ComputeDevices();
+        var accelerator = devices.AcceleratorFor(DeviceRole.Physics);
+        IFluidSolver Gpr(FluidGrid grid, FluidMaterial material, Func<Vector3D, FluidPoint> initial, Vector3D acceleration) =>
+            new FluidSolver<float, Fp32>(accelerator, grid, material, initial, acceleration);
+
+        Console.WriteLine($"デバイス: {devices.DeviceFor(DeviceRole.Physics).Name}、代表長さの半分あたり {cells} 格子、FP32\n");
+        Console.WriteLine("| 基準 | 値 | 所要時間 s |");
+        Console.WriteLine("| --- | --- | --- |");
+        Row("G-11 衝撃波管の密度の誤差、接触面と衝撃波のずれ（格子）", () =>
+        {
+            var (density, contact, shock) = FluidScenarios.ShockTube(Gpr, cells);
+            return $"{density:P2}、{contact:F2}・{shock:F2}";
+        });
+        Row("G-10 静水圧の誤差、残った速さ ÷ √(gh)", () => Still(FluidScenarios.Hydrostatic(Gpr, cells)));
+        Row("G-10 静水圧の誤差、生じた速さ ÷ √(gh)（本物の水）", () => Still(FluidScenarios.StillWater(Gpr, cells)));
+        Row("G-10 ポアズイユ流の誤差（流れ始め）", () => $"{FluidScenarios.Poiseuille(Gpr, cells, 0.3):P2}");
+        Row("G-10 ポアズイユ流の誤差（落ち着いた後）", () => $"{FluidScenarios.Poiseuille(Gpr, cells, 2.5):P2}");
+        foreach (var reynolds in new[] { 10, 100 })
+            Row($"G-10 Taylor–Green 渦の減衰率 ÷ 理論（レイノルズ数 {reynolds}）", () => $"{FluidScenarios.TaylorGreen(Gpr, cells, reynolds):F4}");
+
+        static string Still((double Pressure, double Speed) r) => $"{r.Pressure:P4}、{r.Speed:E1}";
     }
 
     private static void Row(string name, Func<string> measure)

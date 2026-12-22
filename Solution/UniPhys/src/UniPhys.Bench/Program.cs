@@ -2,11 +2,16 @@ using System.Runtime.InteropServices;
 using UniPhys.Bench;
 using UniPhys.Compute;
 
-// 実機のデバイスと物理の計算の速さを調べ、結果を Markdown の表で出力する。`verify [格子の数]` で、物理の合格基準（docs/plan/M1.md）を測る。
+// 実機のデバイスと物理の計算の速さを調べ、結果を Markdown の表で出力する。`verify [格子の数]` で、物理の合格基準（docs/plan/M1.md）、`fluid [格子の数]` で流体の合格基準（docs/plan/M2.md）を測る。
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 if (args is ["verify", ..])
 {
     PhysicsVerification.Run(args.Length > 1 ? int.Parse(args[1]) : 16);
+    return;
+}
+if (args is ["fluid", ..])
+{
+    PhysicsVerification.RunFluid(args.Length > 1 ? int.Parse(args[1]) : 16);
     return;
 }
 using var devices = new ComputeDevices();
