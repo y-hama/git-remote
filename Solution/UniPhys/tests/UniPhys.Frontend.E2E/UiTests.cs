@@ -282,6 +282,34 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
     }
 
     [Fact]
+    public async Task Values_keep_their_place_when_the_window_or_the_state_changes()
+    {
+        var page = await app.Open();
+        await Add(page, "Sphere");
+        // 統計の各値と、グラフの、統計欄の左上からの位置。
+        async Task<List<(float, float)>> Places()
+        {
+            var origin = (await page.GetByTestId("stats").BoundingBoxAsync())!;
+            var places = new List<(float, float)>();
+            foreach (var id in new[] { "info-Time", "info-FpsSelected", "info-RenderDevice", "chart-fps", "chart-occupancy" })
+            {
+                var box = (await page.GetByTestId(id).BoundingBoxAsync())!;
+                places.Add((box.X - origin.X, box.Y - origin.Y));
+            }
+            return places;
+        }
+        var narrow = await Places();
+        await page.SetViewportSizeAsync(1600, 900);
+        Assert.Equal(narrow, await Places());
+
+        var field = (await page.GetByTestId("position.x").BoundingBoxAsync())!.Y;
+        await page.GetByTestId("quick-play").ClickAsync();
+        await Expect(page.GetByTestId("read-only")).ToBeVisibleAsync();
+        Assert.Equal(field, (await page.GetByTestId("position.x").BoundingBoxAsync())!.Y);
+        await page.CloseAsync();
+    }
+
+    [Fact]
     public async Task Run_buttons_work_without_opening_the_menu()
     {
         var page = await app.Open();
