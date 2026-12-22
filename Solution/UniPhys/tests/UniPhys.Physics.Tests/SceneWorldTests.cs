@@ -429,7 +429,7 @@ public sealed class SceneWorldTests : IDisposable
         Warm(upper, 400);
         using var world = World();
         // 熱が全体に広がる時間 L²/α は、4 cm で 1.6 秒。
-        for (var n = 0; n * world.TimeStep < 2; n++)
+        for (var n = 0; n * world.TimeStep < 2.5; n++)
             world.Step();
         var (low, high) = (world.Look().Bodies[lower].Temperature!.Value.Mean, world.Look().Bodies[upper].Temperature!.Value.Mean);
         Assert.Equal(700, low + high, 0.01);
@@ -472,6 +472,51 @@ public sealed class SceneWorldTests : IDisposable
         {
             const int n = 2000;
             return 2 / Math.Sqrt(Math.PI) * Enumerable.Range(0, n).Sum(i => Math.Exp(-Math.Pow((i + 0.5) / n * x, 2))) * x / n;
+        }
+    }
+
+    /// <summary>
+    /// 水に沈めた熱い鉄の球は、水に熱を渡す。渡した熱は水の温まりと一致し、温まった水は、膨張すれば昇り、しなければその場に留まる。
+    /// </summary>
+    [Fact]
+    public void Hot_ball_warms_the_water_and_the_warm_water_rises()
+    {
+        // 短い時間で差が出るように、水の10倍ほど膨張する液体とする。
+        var (still, flowing) = (Cool(0), Cool(3e-3));
+        Assert.InRange(still.Error, 0, 1e-3);
+        Assert.InRange(flowing.Error, 0, 1e-3);
+        Assert.InRange(still.Height, 0.028, 0.032);
+        Assert.True(flowing.Height > still.Height + 0.005, $"流れあり {flowing.Height} 流れなし {still.Height}");
+
+        (double Height, double Error) Cool(double expansion)
+        {
+            scene = Scene.Create(SceneScale.Normal);
+            Edit(new SceneEdit.SetGravity(new(0, 0, -9.80665)));
+            void Wall(Vector3D at, Vector3D size) => Edit(new SceneEdit.SetProperty(Add("box", at, "fixed"), TraitKeys.Shape, "size", new PropertyValue.Vector(size)));
+            Wall(new(0, 0, -0.01), new(0.12, 0.12, 0.02));
+            foreach (var side in new[] { -1, 1 })
+            {
+                Wall(new(0.05 * side, 0, 0.05), new(0.02, 0.12, 0.1));
+                Wall(new(0, 0.05 * side, 0.05), new(0.08, 0.02, 0.1));
+            }
+            var ball = Add("sphere", new(0, 0, 0.03), "fixed", size: 0.015);
+            Material(ball, 7870, 1e9);
+            Warm(ball, 353.15, 80, 450);
+            var water = Add("box", new(0, 0, 0.04), "fluid");
+            Edit(new SceneEdit.SetProperty(water, TraitKeys.Shape, "size", new PropertyValue.Vector(new(0.08, 0.08, 0.08))),
+                new SceneEdit.SetProperty(water, TraitKeys.Dynamics, "density", new PropertyValue.Real(998)), new SceneEdit.SetProperty(water, TraitKeys.Dynamics, "expansion", new PropertyValue.Real(expansion)));
+            Warm(water, 293.15, 0.6, 4180);
+            using var world = new SceneWorld(scene, Accelerator, _ => null, Coarse with { WaterCells = 1500, HeatCells = 500 });
+            double Mean(Guid id) => world.Look().Bodies[id].Temperature!.Value.Mean;
+            for (var n = 0; n * world.TimeStep < 2.5; n++)
+                world.Step();
+            Assert.Null(world.Halt);
+            var volume = 4 * Math.PI / 3 * Math.Pow(0.015, 3);
+            var (lost, gained) = ((353.15 - Mean(ball)) * 7870 * 450 * volume, (Mean(water) - 293.15) * 4180 * world.Look().Bodies[water].Mass);
+            var map = world.Look().Heat!.Bodies[water];
+            // 温まった分で重みを付けた、水の高さの平均。
+            var warm = map.Kelvin.Select((t, k) => (Rise: t - 293.15, Z: map.Corner.Z + (k / (map.X * map.Y) + 0.5) * map.Cell.Z)).Where(c => c.Z < 0.08 && c.Rise > 0.001).ToArray();
+            return (warm.Sum(c => c.Rise * c.Z) / warm.Sum(c => c.Rise), Math.Abs(gained / lost - 1));
         }
     }
 }

@@ -1,0 +1,562 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Normal",
+  "method": "Gpr",
+  "gravity": [
+    0,
+    0,
+    -9.80665
+  ],
+  "timeScale": 1,
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": true,
+    "showHeat": true,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        0.024
+      ],
+      "distance": 0.23,
+      "azimuth": -1.45,
+      "elevation": 0.2,
+      "fov": 0.785
+    }
+  },
+  "nodes": [
+    {
+      "type": "object",
+      "id": "00000001-0000-0000-0000-000000000000",
+      "name": "熱い鉄の角棒",
+      "position": [
+        -0.03,
+        0,
+        -0.006
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.03,
+              0.048,
+              0.012
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.45,
+              0.2,
+              0.15
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 7870,
+            "young": 210000000000.0,
+            "poisson": 0.3,
+            "friction": 0.3,
+            "restitution": 0.1
+          }
+        },
+        {
+          "key": "heat",
+          "values": {
+            "temperature": 353.15,
+            "conductivity": 80,
+            "capacity": 450,
+            "emissivity": 0.3,
+            "surroundings": 293.15,
+            "transfer": 5
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000002-0000-0000-0000-000000000000",
+      "name": "底の左",
+      "position": [
+        -0.058499999999999996,
+        0,
+        -0.006
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.026999999999999996,
+              0.048,
+              0.012
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.3,
+              0.3,
+              0.32
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2500,
+            "young": 70000000000.0,
+            "poisson": 0.3,
+            "friction": 0.3,
+            "restitution": 0.1
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000003-0000-0000-0000-000000000000",
+      "name": "底の右",
+      "position": [
+        0.028499999999999998,
+        0,
+        -0.006
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.087,
+              0.048,
+              0.012
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.3,
+              0.3,
+              0.32
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2500,
+            "young": 70000000000.0,
+            "poisson": 0.3,
+            "friction": 0.3,
+            "restitution": 0.1
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000004-0000-0000-0000-000000000000",
+      "name": "左の壁",
+      "position": [
+        -0.066,
+        0,
+        0.03
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.012,
+              0.048,
+              0.06
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.9,
+              0.95,
+              1
+            ],
+            "material": "clear",
+            "index": 1.5,
+            "transmission": [
+              0.9,
+              0.95,
+              0.93
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2500,
+            "young": 70000000000.0,
+            "poisson": 0.3,
+            "friction": 0.3,
+            "restitution": 0.1
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000005-0000-0000-0000-000000000000",
+      "name": "右の壁",
+      "position": [
+        0.066,
+        0,
+        0.03
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.012,
+              0.048,
+              0.06
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.9,
+              0.95,
+              1
+            ],
+            "material": "clear",
+            "index": 1.5,
+            "transmission": [
+              0.9,
+              0.95,
+              0.93
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2500,
+            "young": 70000000000.0,
+            "poisson": 0.3,
+            "friction": 0.3,
+            "restitution": 0.1
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000006-0000-0000-0000-000000000000",
+      "name": "手前の壁",
+      "position": [
+        0,
+        -0.018000000000000002,
+        0.03
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.12,
+              0.012,
+              0.06
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.9,
+              0.95,
+              1
+            ],
+            "material": "clear",
+            "index": 1.5,
+            "transmission": [
+              0.9,
+              0.95,
+              0.93
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2500,
+            "young": 70000000000.0,
+            "poisson": 0.3,
+            "friction": 0.3,
+            "restitution": 0.1
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000007-0000-0000-0000-000000000000",
+      "name": "奥の壁",
+      "position": [
+        0,
+        0.018000000000000002,
+        0.03
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.12,
+              0.012,
+              0.06
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.9,
+              0.95,
+              1
+            ],
+            "material": "clear",
+            "index": 1.5,
+            "transmission": [
+              0.9,
+              0.95,
+              0.93
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2500,
+            "young": 70000000000.0,
+            "poisson": 0.3,
+            "friction": 0.3,
+            "restitution": 0.1
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000008-0000-0000-0000-000000000000",
+      "name": "水",
+      "position": [
+        0,
+        0,
+        0.025
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.12,
+              0.024,
+              0.05
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.6,
+              0.8,
+              0.95
+            ],
+            "material": "clear",
+            "index": 1.333,
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fluid",
+            "density": 998,
+            "viscosity": 0.001,
+            "expansion": 0.0003
+          }
+        },
+        {
+          "key": "heat",
+          "values": {
+            "temperature": 293.15,
+            "conductivity": 0.6,
+            "capacity": 4180,
+            "emissivity": 0.95,
+            "surroundings": 293.15,
+            "transfer": 5
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000009-0000-0000-0000-000000000000",
+      "name": "照明",
+      "position": [
+        0.1,
+        -0.3,
+        0.4
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "light",
+          "values": {
+            "kind": "point",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "intensity": 0.02
+          }
+        }
+      ]
+    }
+  ]
+}

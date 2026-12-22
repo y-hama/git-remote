@@ -233,9 +233,10 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
                 // 色の付いた面が見えるように、透明な物も不透明に描く。
                 data.Index = 0f;
                 (data.HeatX, data.HeatY, data.HeatZ, data.HeatFirst) = (map.X, map.Y, map.Z, warmth.Count);
-                var from = pose.Inverse().Transform(camera.Position) - map.Corner;
+                var frame = map.IsWorld ? Pose.Identity : pose;
+                var from = frame.Inverse().Transform(camera.Position) - map.Corner;
                 data.HeatOrigin = Float3.From(new(from.X / map.Cell.X - 0.5, from.Y / map.Cell.Y - 0.5, from.Z / map.Cell.Z - 0.5));
-                Float3 Line(Vector3D axis, double cell) => Float3.From(pose.Rotation.Rotate(axis) * (camera.Focus / cell));
+                Float3 Line(Vector3D axis, double cell) => Float3.From(frame.Rotation.Rotate(axis) * (camera.Focus / cell));
                 (data.H0, data.H1, data.H2) = (Line(Vector3D.UnitX, map.Cell.X), Line(Vector3D.UnitY, map.Cell.Y), Line(Vector3D.UnitZ, map.Cell.Z));
                 var span = heat.High - heat.Low;
                 warmth.AddRange(map.Kelvin.Select(t => span > 0 ? (float)((t - heat.Low) / span) : 0.5f));

@@ -19,8 +19,9 @@ public sealed class WaterField : IDisposable
     /// <param name="wholes">まとまって動く剛体の番号。</param>
     /// <param name="maxCells">格子の数の目安。</param>
     /// <param name="step">Run に渡す時間。</param>
-    public WaterField(Accelerator accelerator, FluidMaterial material, BodyShape shape, Vector3D velocity, Vector3D gravity, RigidSolver? solids, IReadOnlyList<(Vector3D Min, Vector3D Max, bool Fixed)> boxes, IReadOnlyList<int[]> wholes, long maxCells, double step)
+    public WaterField(Accelerator accelerator, FluidMaterial material, BodyShape shape, Vector3D velocity, Vector3D gravity, RigidSolver? solids, IReadOnlyList<(Vector3D Min, Vector3D Max, bool Fixed)> boxes, IReadOnlyList<int[]> wholes, long maxCells, double step, WaterHeat? heat = null)
     {
+        Heat = heat;
         (this.gravity, this.solids, density) = (gravity, solids, material.Density);
         double Outside(Vector3D p) => Enumerable.Range(0, boxes.Count).Select(b => solids!.Distance(b, p)).DefaultIfEmpty(1).Min();
         var (low, high) = Domain(shape, boxes);
@@ -55,8 +56,122 @@ public sealed class WaterField : IDisposable
             // 触れ合う固体の間のわずかなすき間も、初めから水に浸かっているとみなす。
             return open > 0 ? (double)wet / open : (double)within / (parts * parts * parts);
         }
-        solver = new(accelerator, grid, material, Fill, _ => velocity, gravity, bodies, longest: step);
+        solver = new(accelerator, grid, material, Fill, _ => velocity, gravity, bodies, longest: step, heat: heat);
         initial = Totals();
+        Feel();
+    }
+
+    /// <summary>熱の性質。温度を計算しなければ null。</summary>
+    public WaterHeat? Heat { get; }
+    /// <summary>格子ごとの、水の質量 [kg] と温度 [K]。</summary>
+    public (double Mass, double Temperature)[] Warmth
+    {
+        get
+        {
+            Feel();
+            return warmth;
+        }
+    }
+    /// <summary>始めてから今までで、最も低い温度と高い温度 [K]。わずかな水しか無い格子は数えない。</summary>
+    public (double Low, double High) Range
+    {
+        get
+        {
+            Feel();
+            return range;
+        }
+    }
+    public (double Mean, double Highest) Temperature
+    {
+        get
+        {
+            Feel();
+            return temperature;
+        }
+    }
+
+    /// <summary>ワールドの点 p を含み、水が半分以上を占める格子の番号。無ければ −1。</summary>
+    public int Find(Vector3D p)
+    {
+        Feel();
+        var q = (p - origin) * (1 / CellSize);
+        var (x, y, z) = ((int)Math.Floor(q.X), (int)Math.Floor(q.Y), (int)Math.Floor(q.Z));
+        if (x < 0 || y < 0 || z < 0 || x >= grid.X || y >= grid.Y || z >= grid.Z)
+            return -1;
+        var i = (z * grid.Y + y) * grid.X + x;
+        return fill[i] >= 0.5 ? i : -1;
+    }
+
+    /// <summary>格子の真ん中の、ワールドの位置。</summary>
+    public Vector3D Center(int cell) => origin + grid.Center(cell);
+
+    /// <summary>格子の水に熱を加える [J]。</summary>
+    public void Warm(int cell, double joules)
+    {
+        solver.Warm(cell, joules);
+        felt = false;
+    }
+
+    private double[] fill = [];
+    private (double Mass, double Temperature)[] warmth = [];
+    private (double Low, double High) range = (double.PositiveInfinity, double.NegativeInfinity);
+    private (double Mean, double Highest) temperature;
+    /// <summary>読み取った温度が、今のものか。</summary>
+    private bool felt;
+
+    private void Feel()
+    {
+        if (Heat is null || felt)
+            return;
+        felt = true;
+        (warmth, fill) = (solver.Temperatures(), solver.Fill());
+        var (mass, sum, highest) = (0.0, 0.0, double.NegativeInfinity);
+        for (var i = 0; i < fill.Length; i++)
+        {
+            if (!(warmth[i].Mass > 0))
+                continue;
+            (mass, sum) = (mass + warmth[i].Mass, sum + warmth[i].Mass * warmth[i].Temperature);
+            if (fill[i] < 0.5)
+                continue;
+            highest = Math.Max(highest, warmth[i].Temperature);
+            range.Low = Math.Min(range.Low, warmth[i].Temperature);
+        }
+        range.High = Math.Max(range.High, highest);
+        temperature = (sum / mass, highest);
+    }
+
+    /// <summary>描画のための温度の分布。水の無い格子には、周りの水の温度の平均を入れる。</summary>
+    public TemperatureGrid Map()
+    {
+        var known = Array.ConvertAll(Warmth, w => w.Mass > 0 ? (float)w.Temperature : float.NaN);
+        for (var i = 0; i < known.Length; i++)
+            if (fill[i] < 0.5)
+                known[i] = float.NaN;
+        for (var pass = 0; pass < 2; pass++)
+        {
+            var from = known;
+            known = [.. from];
+            Parallel.For(0, grid.Z, z =>
+            {
+                for (var i = z * grid.X * grid.Y; i < (z + 1) * grid.X * grid.Y; i++)
+                {
+                    if (!float.IsNaN(from[i]))
+                        continue;
+                    var (sum, count) = (0f, 0);
+                    for (var k = 0; k < 27; k++)
+                    {
+                        var (x, y, w) = (i % grid.X + k % 3 - 1, i / grid.X % grid.Y + k / 3 % 3 - 1, z + k / 9 - 1);
+                        if (x < 0 || y < 0 || w < 0 || x >= grid.X || y >= grid.Y || w >= grid.Z || float.IsNaN(from[(w * grid.Y + y) * grid.X + x]))
+                            continue;
+                        sum += from[(w * grid.Y + y) * grid.X + x];
+                        count++;
+                    }
+                    if (count > 0)
+                        known[i] = sum / count;
+                }
+            });
+        }
+        return new(grid.X, grid.Y, grid.Z, origin, Vector3D.One * CellSize, Array.ConvertAll(known, t => float.IsNaN(t) ? (float)Temperature.Mean : t)) { IsWorld = true };
     }
 
     private readonly ConservedTotals initial;
@@ -91,6 +206,7 @@ public sealed class WaterField : IDisposable
                 return;
             }
         }
+        felt = false;
     }
 
     /// <summary>最後に Totals を呼んだ時の、水の最大の速さ。飛び散ったわずかな水は数えない。</summary>
