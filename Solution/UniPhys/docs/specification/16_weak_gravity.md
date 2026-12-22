@@ -31,7 +31,7 @@ U = Σ G m/r        W = Σ G m v/r + G (J × r)/(2r³)
 
 ## 精度
 
-FP64 での値。`dotnet run -c Release --project src/UniPhys.Bench -- fields` で測り直せる。
+FP64 での値。`dotnet run -c Release --project src/UniPhys.Bench -- field` で測り直せる。
 
 | 基準 | 確かめたこと | 値 | 比べた値 |
 | --- | --- | --- | --- |

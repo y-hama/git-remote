@@ -28,7 +28,7 @@
 
 ## 精度
 
-FP32、4コアの CPU での値。`dotnet run -c Release --project src/UniPhys.Bench -- fields` で測り直せる。
+FP32、4コアの CPU での値。`dotnet run -c Release --project src/UniPhys.Bench -- field` で測り直せる。
 
 | 基準 | 確かめたこと | 値 |
 | --- | --- | --- |

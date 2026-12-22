@@ -60,8 +60,8 @@ internal static class FieldVerification
         var (geodetic, dragging) = GravityScenarios.GravityProbe();
         MicroVerification.Row("N-6", "人工衛星のジャイロの測地歳差 [ミリ秒角/年]", geodetic, 6604, 0.01);
         MicroVerification.Row("N-6", "人工衛星のジャイロの、慣性系の引きずり [ミリ秒角/年]", dragging, 40.8, 0.01);
-        var (power, loss) = GravityScenarios.Waves();
-        MicroVerification.Row("N-7", "重力波が運び去るエネルギー ÷ 理論値", power, 1, 0.01);
+        var (sent, loss) = GravityScenarios.Waves();
+        MicroVerification.Row("N-7", "重力波が運び去るエネルギー ÷ 理論値", sent, 1, 0.01);
         MicroVerification.Row("N-7", "軌道が失うエネルギー ÷ 重力波のエネルギー", loss, 1, 0.01);
         MicroVerification.Row("N-8", "連星の間隔が縮む速さ ÷ 理論値", GravityScenarios.Inspiral(), 1, 0.01);
     }
