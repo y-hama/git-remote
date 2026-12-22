@@ -91,6 +91,8 @@ public sealed class RigidSolver : IContinuumSolver
     private readonly double[] impacts;
     private readonly Group[] groups;
     private readonly Vector3D[] force, moment, remoteForce, remoteMoment;
+    /// <summary>離れた所からの力の反作用のうち、シーンの物体でない相手が受ける力と、原点のまわりのモーメント。</summary>
+    private (Vector3D Force, Vector3D Moment) borne;
     private List<Support> supports = [];
     /// <summary>supports を求めたステップの長さ。</summary>
     private double supportTime = 1;
@@ -295,6 +297,7 @@ public sealed class RigidSolver : IContinuumSolver
     {
         Array.Clear(moment);
         Array.Clear(remoteForce);
+        borne = default;
         Array.Clear(remoteMoment);
         (Attraction, DeepestPotential) = (0, 0);
         var center = groups.Select(g => g.Place(g.MassCenter)).ToArray();
@@ -328,6 +331,11 @@ public sealed class RigidSolver : IContinuumSolver
         }
         foreach (var (body, push, at, twist) in Remote?.Act(elapsed) ?? [])
         {
+            if (body == RemoteForces.Outside)
+            {
+                borne = (borne.Force + push, borne.Moment + twist + Vector3D.Cross(at, push));
+                continue;
+            }
             var i = parts[body].Group;
             var turned = twist + Vector3D.Cross(at - center[i], push);
             (remoteForce[i], remoteMoment[i]) = (remoteForce[i] + push, remoteMoment[i] + turned);
@@ -535,6 +543,8 @@ public sealed class RigidSolver : IContinuumSolver
     /// <summary>動かない物体と支点のある物体が離れた所から受けた力は、外が支える。</summary>
     private void LeaveRemote(double time)
     {
+        outsideMomentum -= borne.Force * time;
+        outsideAngular -= borne.Moment * time;
         for (var i = 0; i < groups.Length; i++)
         {
             if (groups[i].Lightness > 0)

@@ -3,6 +3,7 @@ using Grpc.Core.Interceptors;
 using UniPhys.Compute;
 using UniPhys.Contracts;
 using UniPhys.Core;
+using UniPhys.Physics.Continuum;
 using UniPhys.Rendering;
 using P = UniPhys.Contracts;
 
@@ -339,6 +340,19 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
                     Number("電流", "Current", Dimension.Current, body?.Circuit?.Current);
                     Number("磁場の変化で生まれた電圧", "Induced voltage", Dimension.Voltage, body?.Circuit?.Voltage);
                 }
+            }
+            // 速さは再生中に変わりうるので、行を出すかは初速度で決める。
+            if (RelativityWorld.Fits(s.Scene) && moves)
+            {
+                Number("この物体の時計", "Clock on this body", Dimension.Time, body?.Clock?.Time);
+                Number("時計の遅れ（γ 倍）", "Time dilation (γ)", Dimension.None, body?.Clock?.Gamma);
+                Number("進む向きの長さ（止まっている時を 1）", "Length along the motion (1 at rest)", Dimension.None, 1 / body?.Clock?.Gamma);
+            }
+            if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.Gas) is not null)
+            {
+                Number("圧力", "Pressure", Dimension.Pressure, body?.Gas?.Pressure);
+                Number("温度", "Temperature", Dimension.Temperature, body?.Temperature?.Mean);
+                Number("体積", "Volume", Dimension.Volume, body?.Gas?.Volume);
             }
             if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.Electromagnetism)?.Text("role") == "particle")
             {

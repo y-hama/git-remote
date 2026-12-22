@@ -11,12 +11,16 @@ public sealed record BodyReport(Vector3D Velocity, Vector3D AngularVelocity, dou
     public double? Melted { get; init; }
     /// <summary>温度のむらによる、最も大きい動き [m]（全体の移動と回転を除く）と、最も大きい相当応力 [Pa]。求めない物体では null。</summary>
     public (double Move, double Stress)? Strain { get; init; }
+    /// <summary>閉じ込めた気体の圧力 [Pa] と体積 [m³]。気体でなければ null。</summary>
+    public (double Pressure, double Volume)? Gas { get; init; }
     /// <summary>コイルの電流 [A] と、磁場の変化で生まれた電圧 [V]。コイルでない物体では null。</summary>
     public (double Current, double Voltage)? Circuit { get; init; }
     /// <summary>荷電粒子がいる所の磁場の強さ [T]。荷電粒子でない物体では null。</summary>
     public double? Magnetic { get; init; }
     /// <summary>全部のアンテナが送り出している電力 [W] の、直前の1周期の平均。アンテナでない物体では null。</summary>
     public double? Radiated { get; init; }
+    /// <summary>物体と一緒に動く時計の時刻 [s] と、その遅れ方（ローレンツ因子 γ）。光速に近い物体のシーンだけに入る。</summary>
+    public (double Time, double Gamma)? Clock { get; init; }
 }
 
 /// <summary>系全体の量と、保存則の破れ。</summary>
@@ -90,7 +94,7 @@ public sealed record WorldView(ImmutableDictionary<Guid, Pose> Poses, ImmutableD
     {
         foreach (var (id, pose) in Poses)
             if (scene.Nodes.TryGetValue(id, out var node))
-                scene = scene.Set(node with { Pose = node.Parent is { } parent ? scene.WorldPose(parent).Inverse() * pose : pose });
+                scene = scene.Set(node with { Pose = node.Parent is { } parent ? scene.WorldPose(parent).Inverse() * pose : pose, Motion = Bodies.GetValueOrDefault(id)?.Velocity ?? Vector3D.Zero });
         return scene;
     }
 }

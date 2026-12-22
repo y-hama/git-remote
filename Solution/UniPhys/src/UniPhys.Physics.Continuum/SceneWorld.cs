@@ -49,6 +49,8 @@ public sealed class SceneWorld : IWorld
     private readonly HeatField? heat;
     private readonly MagnetField? magnets;
     private readonly FieldSections sections;
+    private readonly GasField? gases;
+    private readonly SceneObject[] filled;
     /// <summary>温度を計算する剛体の番号と、計算できない物体の名前。</summary>
     private readonly int[] heated = [];
     private readonly string[] cold = [];
@@ -59,6 +61,8 @@ public sealed class SceneWorld : IWorld
     private readonly double firstPotential;
     /// <summary>物体ごとの運動量と角運動量の大きさの和の、今までの最大。</summary>
     private (double Momentum, double Angular) largest;
+    /// <summary>運動、変形、位置、熱の間でやり取りされたエネルギーの、今までの最大。揺れが初めの位置に戻った時も、基準が 0 に戻らないようにする。</summary>
+    private double exchanged;
     /// <summary>格子で表した弾性体の、時刻0の重心。</summary>
     private readonly Vector3D[] centers;
     private long steps;
@@ -88,7 +92,7 @@ public sealed class SceneWorld : IWorld
             throw Fail(elastic[0], "を計算できません。流体のあるシーンでは、弾性体はまだ動かせません。「変形」を「剛体」か「自動」にしてください", "cannot be computed; elastic bodies cannot be combined with a fluid yet. Set its deformation to Rigid or Automatic");
         rigid = [.. items.Except(elastic)];
         foreach (var node in scene.Nodes.Values.OfType<SceneObject>().Where(SceneMagnets.Is))
-            {
+        {
             if (rigid.FirstOrDefault(i => i.Node.Id == node.Id) is not { } item)
                 throw new WorldException(new(node.Id, null, new($"「{node.Name}」の「変形」を「剛体」か「動かない」にし、「力学」の特性を付けてください。磁石とコイルは、変形しない物体だけを計算できます", $"\"{node.Name}\" needs the Dynamics trait with a rigid or fixed body; magnets and coils cannot deform")));
             SceneMagnets.Check(node, item.Body.Exact is not null);
@@ -165,13 +169,19 @@ public sealed class SceneWorld : IWorld
         var magnetic = rigid.Index().Where(r => SceneMagnets.Is(r.Item.Node)).ToArray();
         if (magnetic.Length > 0)
             magnets = new([.. magnetic.Select(r => SceneMagnets.Body(r.Index, r.Item.Node, scene.WorldPose(r.Item.Node.Id)))], solids!);
+        filled = [.. scene.InTreeOrder().OfType<SceneObject>().Where(n => n.Trait(TraitKeys.Gas) is not null)];
+        var regions = filled.Select(n => Region(scene, n, meshes)).ToArray();
+        if (regions.Length > 0 && (elastic.Length > 0 || fluid is not null))
+            throw new WorldException(new(filled[0].Id, null, new($"「{filled[0].Name}」を計算できません。気体のあるシーンでは、弾性体と流体はまだ動かせません", $"\"{filled[0].Name}\" cannot be computed; a gas cannot be combined with elastic bodies or a fluid yet")));
+        if (regions.Length > 0 && solids is not null)
+            gases = new(regions, [.. rigid.Select(i => i.Shape)], solids);
         elasticPoses = [.. elastic.Select(i => scene.WorldPose(i.Node.Id))];
         // 太陽系のように遅い動きだけのシーンでは、長い刻みで進める。
         TimeStep = field?.TimeStep ?? idle;
         var states = field?.Look() ?? [];
         centers = [.. states.Select(s => s.Center)];
         first = [.. states.Select(s => s.Totals), .. solids?.Totals() ?? [], .. water is null ? Array.Empty<ConservedTotals>() : new[] { water.Totals() }];
-        firstPotential = first.Sum(t => t.Potential) + (solids?.Attraction ?? 0) + (magnets?.Energy ?? 0);
+        firstPotential = first.Sum(t => t.Potential) + (solids?.Attraction ?? 0) + (magnets?.Energy ?? 0) + (gases?.Energy ?? 0);
     }
 
     public double TimeStep { get; }
@@ -233,6 +243,8 @@ public sealed class SceneWorld : IWorld
             var h = Array.IndexOf(heated, i);
             bodies[rigid[i].Node.Id] = new(velocity, angular, parts[i].Mass, parts[i].KineticEnergy, 0) { Temperature = h >= 0 ? heat!.States[h] : null, Melted = h >= 0 ? heat!.Melted[h] : null, Strain = h >= 0 ? heat!.Strains[h] : null, Circuit = circuits.TryGetValue(i, out var c) ? c : null };
         }
+        for (var g = 0; g < (gases?.Count ?? 0); g++)
+            bodies[filled[g].Id] = new(Vector3D.Zero, Vector3D.Zero, 0, 0, 0) { Temperature = (gases!.Temperature(g), gases.Temperature(g)), Gas = (gases.Pressure(g), gases.Volumes[g]) };
         foreach (var (id, from, members) in movers)
         {
             poses[id] = solids!.Placement(members[0]) * from;
@@ -345,6 +357,21 @@ public sealed class SceneWorld : IWorld
         }
         if (sections.AnyElectric)
             yield return SceneMagnets.NoElectric;
+        if (gases is not null)
+        {
+            var sound = Enumerable.Range(0, gases.Count).Min(g => GasSpeed(filled[g], gases.Temperature(g)));
+            yield return new(new($"気体（{gases.Count}個）", $"Gas ({gases.Count})"), new("圧力がどこでも同じになる極限（音速 → ∞）。理想気体で、熱の出入りは無い（断熱）", "Uniform pressure (speed of sound → ∞); ideal gas without heat exchange (adiabatic)"),
+                new("最も速いピストンの速さ ÷ 音速（空気の仲間とみなした目安）", "Fastest piston ÷ speed of sound (taking the gas to be as heavy as air)"), gases.Fastest / sound, 0.1)
+            {
+                Advice = new("ピストンが速すぎて、気体の中の音波や衝撃波を無視できません", "The piston is too fast to neglect sound and shock waves in the gas"),
+            };
+            for (var g = 0; g < gases.Count; g++)
+                yield return new(new($"「{filled[g].Name}」の密閉", $"Seal of \"{filled[g].Name}\""), new("領域の端と、端を横切る物体との間から、気体は漏れない", "No gas leaks between the edge of the region and the bodies that cross it"),
+                    new("ピストンが領域から抜けていれば 1", "1 when the piston has left the region"), gases.Crossed[g] && gases.Open(g) == 0 ? 1 : 0, 0.5)
+                {
+                    Advice = new($"「{filled[g].Name}」からピストンが抜けました。実際には気体が漏れます。領域を高くしてください", $"The piston has left \"{filled[g].Name}\"; in reality the gas would leak. Make the region taller"),
+                };
+        }
         if (magnets is not null)
         {
             yield return new(new($"磁石（{magnets.Magnets}個）とコイル（{magnets.Coils}個）", $"Magnets ({magnets.Magnets}) and coils ({magnets.Coils})"), new("準静的極限（光がすぐに届く）。電波は出さず、磁化は変わらない", "Quasi-static limit (light arrives at once); no radio waves, magnetization is fixed"),
@@ -394,17 +421,26 @@ public sealed class SceneWorld : IWorld
         var (pushed, turned) = solids?.Outside ?? default;
         var (fallen, swept) = field?.Outside ?? water?.Outside ?? default;
         var (outMomentum, outAngular) = (pushed + fallen, turned + swept);
-        var (heat, potential) = ((solids?.Heat ?? 0) + (field?.Heat ?? 0) + (magnets?.Heat ?? 0), b.Potential + (solids?.Attraction ?? 0) + (magnets?.Energy ?? 0));
+        var (heat, potential) = ((solids?.Heat ?? 0) + (field?.Heat ?? 0) + (magnets?.Heat ?? 0), b.Potential + (solids?.Attraction ?? 0) + (magnets?.Energy ?? 0) + (gases?.Energy ?? 0));
         if (water is not null)
         {
             // 失われたエネルギーは戻らない。増えた分は、誤差として残る。
             churned = Math.Max(churned, a.KineticEnergy + firstPotential - b.KineticEnergy - potential - heat);
             heat += churned;
         }
-        var exchanged = Math.Max(Math.Max(a.KineticEnergy + a.ElasticEnergy, b.KineticEnergy + b.ElasticEnergy), Math.Max(heat, Math.Abs(potential - firstPotential)));
+        exchanged = Math.Max(exchanged, Math.Max(Math.Max(a.KineticEnergy + a.ElasticEnergy, b.KineticEnergy + b.ElasticEnergy), Math.Max(heat, Math.Abs(potential - firstPotential))));
         var change = b.KineticEnergy + b.ElasticEnergy + potential + heat - a.KineticEnergy - a.ElasticEnergy - firstPotential - (magnets?.Work ?? 0);
         return new(b.KineticEnergy, b.ElasticEnergy, b.Mass / a.Mass - 1, Ratio((b.Momentum - a.Momentum - outMomentum).Length, largest.Momentum),
             Ratio((b.AngularMomentum - a.AngularMomentum - outAngular).Length, largest.Angular), Ratio(change, exchanged), cells, field?.Particles ?? 0, potential, heat);
+    }
+
+    private static GasRegion Region(Scene scene, SceneObject node, Func<string, Mesh?> meshes)
+    {
+        var trait = node.Trait(TraitKeys.Gas)!;
+        if (node.Trait(TraitKeys.Dynamics) is not null || BodyShape.Of(node, scene.WorldPose(node.Id), meshes)?.Exact is not { Shape: { Form: { Kind: SolidKind.Box or SolidKind.Cylinder } form } } exact)
+            throw new WorldException(new(node.Id, null, new($"「{node.Name}」の形状を直方体か円柱にし、「力学」の特性を外してください。気体は、動かない領域を満たします", $"\"{node.Name}\" must be a box or cylinder without the Dynamics trait; a gas fills a region that does not move")));
+        var round = form.Kind == SolidKind.Cylinder;
+        return new(exact.Pose, round ? new(form.Size.X, form.Size.X, form.Size.Y) : form.Size, round, trait.Real("pressure"), trait.Real("temperature"), trait.Real("ratio"), trait.Real("outside"));
     }
 
     private static Item? Read(Scene scene, SceneObject node, Func<string, Mesh?> meshes)
@@ -424,6 +460,9 @@ public sealed class SceneWorld : IWorld
         };
         return new(node, shape, body, spin.Length > 0, group);
     }
+
+    /// <summary>空気と同じ重さの気体とみなした音速 [m/s]。</summary>
+    private static double GasSpeed(SceneObject gas, double temperature) => Math.Sqrt(gas.Trait(TraitKeys.Gas)!.Real("ratio") * 287 * temperature);
 
     private static double Volume(BodyShape s) => (s.Max.X - s.Min.X) * (s.Max.Y - s.Min.Y) * (s.Max.Z - s.Min.Z);
 

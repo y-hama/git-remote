@@ -32,6 +32,18 @@ public struct ShapeData
     public int HeatFirst;
     /// <summary>カメラ中心の座標から、温度の格子の番号で表した座標への変換。整数の所が格子の真ん中。</summary>
     public Float3 H0, H1, H2, HeatOrigin;
+    /// <summary>光が長さ1を進む間に、光線を逆にたどった先の時刻が過去へずれる分の、単位形状の座標での動き。止まっている物体では 0。</summary>
+    public Float3 Drift;
+    /// <summary>速度 ÷ 光速と、ローレンツ因子 γ。止まっている物体では、γ を 0 とする。</summary>
+    public Float3 Speed;
+    public float Gamma;
+    /// <summary>ドップラー効果の表の、始めの番号。</summary>
+    public int ShiftFirst;
+    /// <summary>1 なら、形がワールド座標で同時に測ったもの。0 なら、物体に乗った人の見る形で、動く向きに縮む。</summary>
+    public int InWorld;
+
+    /// <summary>start から見えるまでに光が length だけ進む時の、光線の始点。</summary>
+    public readonly Float3 From(Float3 start, float length) => T + ToLocal(start) + Drift * length;
 
     /// <summary>物体の中を length だけ進んだ後に残る光の割合。</summary>
     public readonly Float3 Remaining(float length) => new(XMath.Exp(-Absorption.X * length), XMath.Exp(-Absorption.Y * length), XMath.Exp(-Absorption.Z * length));
@@ -89,7 +101,7 @@ public static class Intersection
     /// <param name="any">limit までのどこかに当たるかだけを知りたい時は true。最も近い交点を探さずに終える。</param>
     public static Hit Intersect(in ShapeData shape, Float3 direction, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, float limit = Miss, bool any = false)
     {
-        var d = shape.ToLocal(direction);
+        var d = shape.ToLocal(direction) + shape.Drift;
         var scale = d.Length();
         d *= 1f / scale;
         // 始点を物体の中心に最も近い点へずらす。遠くの小さな物体でも桁落ちしないようにするため。

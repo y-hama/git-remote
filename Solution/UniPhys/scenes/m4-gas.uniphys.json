@@ -1,0 +1,785 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Normal",
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": true,
+    "showHeat": false,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        0.5
+      ],
+      "distance": 1.9,
+      "azimuth": -1.45,
+      "elevation": 0.15,
+      "fov": 0.785
+    }
+  },
+  "nodes": [
+    {
+      "type": "object",
+      "id": "00000001-0000-0000-0000-000000000000",
+      "name": "床",
+      "position": [
+        0,
+        0,
+        -0.01
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.7,
+              0.4,
+              0.02
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.35,
+              0.33,
+              0.3
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2000,
+            "young": 200000000000.0,
+            "poisson": 0.3,
+            "friction": 0,
+            "restitution": 0.5
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000002-0000-0000-0000-000000000000",
+      "name": "空気",
+      "position": [
+        -0.15,
+        0,
+        0.25
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.1,
+              0.1,
+              0.5
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "material": "clear",
+            "index": 1,
+            "transmission": [
+              0.9,
+              0.5,
+              0.03
+            ]
+          }
+        },
+        {
+          "key": "gas",
+          "values": {
+            "pressure": 101325,
+            "temperature": 293.15,
+            "ratio": 1.4,
+            "outside": 101325
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000003-0000-0000-0000-000000000000",
+      "name": "ピストン（空気）",
+      "position": [
+        -0.15,
+        0,
+        0.7
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.096,
+              0.096,
+              0.6
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.75,
+              0.3,
+              0.2
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "rigid",
+            "density": 7850,
+            "young": 200000000000.0,
+            "poisson": 0.3,
+            "friction": 0,
+            "restitution": 0.5
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000004-0000-0000-0000-000000000000",
+      "name": "空気の横の壁左",
+      "position": [
+        -0.22,
+        0,
+        0.3
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.04,
+              0.18,
+              0.6
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.3,
+              0.31,
+              0.33
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2500,
+            "young": 200000000000.0,
+            "poisson": 0.3,
+            "friction": 0,
+            "restitution": 0.5
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000005-0000-0000-0000-000000000000",
+      "name": "空気の横の壁右",
+      "position": [
+        -0.07999999999999999,
+        0,
+        0.3
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.04,
+              0.18,
+              0.6
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.3,
+              0.31,
+              0.33
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2500,
+            "young": 200000000000.0,
+            "poisson": 0.3,
+            "friction": 0,
+            "restitution": 0.5
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000006-0000-0000-0000-000000000000",
+      "name": "空気の奥の壁",
+      "position": [
+        -0.15,
+        0.07,
+        0.3
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.1,
+              0.04,
+              0.6
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.3,
+              0.31,
+              0.33
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2500,
+            "young": 200000000000.0,
+            "poisson": 0.3,
+            "friction": 0,
+            "restitution": 0.5
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000007-0000-0000-0000-000000000000",
+      "name": "空気の手前のガラス",
+      "position": [
+        -0.15,
+        -0.07,
+        0.3
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.1,
+              0.04,
+              0.6
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "material": "clear",
+            "index": 1.1,
+            "transmission": [
+              0.8,
+              0.95,
+              0.9
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2500,
+            "young": 200000000000.0,
+            "poisson": 0.3,
+            "friction": 0,
+            "restitution": 0.5
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000008-0000-0000-0000-000000000000",
+      "name": "アルゴン",
+      "position": [
+        0.15,
+        0,
+        0.25
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.1,
+              0.1,
+              0.5
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "material": "clear",
+            "index": 1,
+            "transmission": [
+              0.02,
+              0.4,
+              0.8
+            ]
+          }
+        },
+        {
+          "key": "gas",
+          "values": {
+            "pressure": 101325,
+            "temperature": 293.15,
+            "ratio": 1.667,
+            "outside": 101325
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000009-0000-0000-0000-000000000000",
+      "name": "ピストン（アルゴン）",
+      "position": [
+        0.15,
+        0,
+        0.7
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.096,
+              0.096,
+              0.6
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.2,
+              0.4,
+              0.75
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "rigid",
+            "density": 7850,
+            "young": 200000000000.0,
+            "poisson": 0.3,
+            "friction": 0,
+            "restitution": 0.5
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "0000000a-0000-0000-0000-000000000000",
+      "name": "アルゴンの横の壁左",
+      "position": [
+        0.07999999999999999,
+        0,
+        0.3
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.04,
+              0.18,
+              0.6
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.3,
+              0.31,
+              0.33
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2500,
+            "young": 200000000000.0,
+            "poisson": 0.3,
+            "friction": 0,
+            "restitution": 0.5
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "0000000b-0000-0000-0000-000000000000",
+      "name": "アルゴンの横の壁右",
+      "position": [
+        0.22,
+        0,
+        0.3
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.04,
+              0.18,
+              0.6
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.3,
+              0.31,
+              0.33
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2500,
+            "young": 200000000000.0,
+            "poisson": 0.3,
+            "friction": 0,
+            "restitution": 0.5
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "0000000c-0000-0000-0000-000000000000",
+      "name": "アルゴンの奥の壁",
+      "position": [
+        0.15,
+        0.07,
+        0.3
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.1,
+              0.04,
+              0.6
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.3,
+              0.31,
+              0.33
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2500,
+            "young": 200000000000.0,
+            "poisson": 0.3,
+            "friction": 0,
+            "restitution": 0.5
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "0000000d-0000-0000-0000-000000000000",
+      "name": "アルゴンの手前のガラス",
+      "position": [
+        0.15,
+        -0.07,
+        0.3
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.1,
+              0.04,
+              0.6
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "material": "clear",
+            "index": 1.1,
+            "transmission": [
+              0.8,
+              0.95,
+              0.9
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2500,
+            "young": 200000000000.0,
+            "poisson": 0.3,
+            "friction": 0,
+            "restitution": 0.5
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "000000ff-0000-0000-0000-000000000000",
+      "name": "照明",
+      "position": [
+        -0.6,
+        -1.2,
+        1.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "light",
+          "values": {
+            "kind": "point",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "intensity": 0.12
+          }
+        }
+      ]
+    }
+  ],
+  "gravity": [
+    0,
+    0,
+    -9.80665
+  ],
+  "timeScale": 1
+}
