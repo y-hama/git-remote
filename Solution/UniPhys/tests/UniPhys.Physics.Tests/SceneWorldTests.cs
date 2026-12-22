@@ -38,13 +38,15 @@ public sealed class SceneWorldTests : IDisposable
     private static void Near(Vector3D expected, Vector3D actual, double tolerance) => Assert.True((expected - actual).Length <= tolerance, $"{expected} と {actual}");
 
     /// <summary>離れた所から飛んできたゴム球が、ぶつかって離れる。領域の作成、統合、移動、分割をすべて通る。</summary>
-    [Fact]
-    public void Rubber_balls_fly_collide_and_separate()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Rubber_balls_fly_collide_and_separate(bool mpm)
     {
         var a = Add("sphere", new(-0.5, 0, 0), "elastic", new(3, 0, 0));
         var b = Add("sphere", new(0.5, 0, 0), "elastic", new(-3, 0, 0));
-        using var world = World();
-        Assert.Equal(0, world.Look().Total.Cells);
+        using var world = mpm ? new(scene, Accelerator, _ => null, Coarse, (a, bodies, spins, h) => new MpmField(a, bodies, spins, h)) : World();
+        Assert.Equal((0, 0), (world.Look().Total.Cells, world.Look().Total.Particles));
         var middle = 0.0;
         while (world.Look() is var v && (middle == 0 || v.Total.Cells > 0 && v.Poses[b].Position.X - v.Poses[a].Position.X < 0.18))
         {
@@ -59,7 +61,8 @@ public sealed class SceneWorldTests : IDisposable
         Near(Vector3D.Zero, end.Poses[a].Position + end.Poses[b].Position, 1e-3);
         Assert.InRange(end.Total.MassError, -5e-5, 5e-5);
         Assert.InRange(end.Total.MomentumError, 0, 5e-5);
-        Assert.InRange(end.Total.EnergyError, -5e-3, 5e-3);
+        // MPM は、触れる面の格子で近づく速さを打ち消すので、格子が粗いほど運動エネルギーを失う（半径6格子の反発係数は約 0.9）。
+        Assert.InRange(end.Total.EnergyError, mpm ? -0.35 : -5e-3, 5e-3);
     }
 
     /// <summary>物体とともに領域を移しても、広い1つの領域で解いた結果と変わらない。</summary>

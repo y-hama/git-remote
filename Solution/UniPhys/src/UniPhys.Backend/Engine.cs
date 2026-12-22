@@ -3,6 +3,7 @@ using System.Diagnostics;
 using UniPhys.Compute;
 using UniPhys.Core;
 using UniPhys.Physics.Continuum;
+using UniPhys.Physics.Validation;
 using UniPhys.Rendering;
 
 namespace UniPhys.Backend;
@@ -73,7 +74,8 @@ public sealed class Engine : IDisposable
     {
         this.devices = devices;
         Meshes = meshes;
-        session = new(Scene.Create(SceneScale.Normal), scene => new SceneWorld(scene, devices.AcceleratorFor(DeviceRole.Physics), path => meshes.Find(path)?.Mesh));
+        session = new(Scene.Create(SceneScale.Normal), scene => new SceneWorld(scene, devices.AcceleratorFor(DeviceRole.Physics), path => meshes.Find(path)?.Mesh,
+            createField: scene.Method == ElasticMethod.Mpm ? (accelerator, bodies, spins, size) => new MpmField(accelerator, bodies, spins, size) : null));
         saved = session.Scene;
         renderDevice = devices.DeviceFor(DeviceRole.Rendering).Id;
         state = new(session.Scene, session.Revision, session.State, 0, 0, session.TimeStep, 1);
@@ -248,7 +250,7 @@ public sealed class Engine : IDisposable
             Scene = scene, World = world, Halt = session.Halt, TimeStep = session.TimeStep,
             Shown = world is null ? scene : ReferenceEquals(scene, view.Scene) && ReferenceEquals(world, view.World) ? view.Shown : world.Place(scene),
             Revision = session.Revision, Run = session.State, Step = session.Step, Time = session.Time, TimeScale = session.TimeScale,
-            Dirty = !ReferenceEquals(scene.Nodes, saved.Nodes) || scene.Roots != saved.Roots, StepsPerSecond = stepsPerSecond,
+            Dirty = !ReferenceEquals(scene.Nodes, saved.Nodes) || scene.Roots != saved.Roots || scene.Method != saved.Method, StepsPerSecond = stepsPerSecond,
         };
         changed.Set();
     }

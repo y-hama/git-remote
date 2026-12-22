@@ -29,7 +29,7 @@ public sealed class SceneWorld : IWorld
     private sealed record Item(SceneObject Node, BodyShape Shape, ContinuumBody Body, bool Spins, Guid? Group);
 
     private readonly Item[] elastic, rigid;
-    private readonly ElasticField? field;
+    private readonly IElasticField? field;
     private readonly RigidSolver? solids;
     private readonly Pose[] elasticPoses;
     private readonly (Guid Id, Pose Pose, int[] Members)[] movers;
@@ -40,8 +40,9 @@ public sealed class SceneWorld : IWorld
     private (long Step, WorldView View)? seen;
 
     /// <param name="meshes">メッシュのファイル名から、読み込み済みのメッシュを返す。</param>
+    /// <param name="createField">弾性体の解き方。省くと GPR で解く。</param>
     /// <exception cref="WorldException">物体の大きさや配置が、計算できる範囲にない。</exception>
-    public SceneWorld(Scene scene, Accelerator accelerator, Func<string, Mesh?> meshes, WorldDetail? detail = null)
+    public SceneWorld(Scene scene, Accelerator accelerator, Func<string, Mesh?> meshes, WorldDetail? detail = null, ElasticFieldFactory? createField = null)
     {
         detail ??= WorldDetail.For(accelerator);
         var items = scene.InTreeOrder().OfType<SceneObject>().Select(n => Read(scene, n, meshes)).OfType<Item>().ToArray();
@@ -56,7 +57,7 @@ public sealed class SceneWorld : IWorld
             foreach (var i in elastic)
                 if (i.Shape.HalfThickness < 3 * size)
                     throw Fail(i, "は、他の弾性体に比べて小さいか薄すぎるため、同じ細かさの格子で計算できません", "is too small or thin compared with the other elastic bodies to be computed on the same grid");
-            field = new(accelerator, [.. elastic.Select(i => i.Body)], [.. elastic.Select(i => i.Spins)], size);
+            field = (createField ?? ((a, bodies, spins, h) => new ElasticField(a, bodies, spins, h)))(accelerator, [.. elastic.Select(i => i.Body)], [.. elastic.Select(i => i.Spins)], size);
         }
         if (rigid.Length > 0)
         {
@@ -134,9 +135,24 @@ public sealed class SceneWorld : IWorld
             var sum = members.Select(m => parts[m]).Aggregate((a, b) => a + b);
             bodies[id] = new(sum.Momentum * (1 / sum.Mass), solids.Speed(members[0]).Angular, sum.Mass, sum.KineticEnergy, 0);
         }
-        var view = new WorldView(poses.ToImmutable(), bodies.ToImmutable(), Report([.. states.Select(x => x.Totals), .. parts]));
+        var view = new WorldView(poses.ToImmutable(), bodies.ToImmutable(), Report([.. states.Select(x => x.Totals), .. parts]))
+        {
+            Approximations = [.. Approximations(bodies.Values.Select(b => b.Velocity.Length).DefaultIfEmpty(0).Max())],
+        };
         seen = (steps, view);
         return view;
+    }
+
+    private IEnumerable<Approximation> Approximations(double fastest)
+    {
+        const double light = 299_792_458;
+        if (field is not null)
+            yield return new(new($"弾性体（{elastic.Length}個）", $"Elastic bodies ({elastic.Length})"), field.Method,
+                new("最も速い物体の速さ ÷ 光速", "Fastest body ÷ speed of light"), fastest / light, 0.01);
+        if (rigid.Length > 0)
+            yield return new(new($"剛体（{rigid.Length}個）", $"Rigid bodies ({rigid.Length})"), new("剛体極限（硬さ → ∞）", "Rigid limit (stiffness → ∞)"),
+                new("「剛体」または「一体」の指定", "Set as rigid or unified"));
+        yield return new(new("すべて", "All"), new("重力と摩擦は無し", "No gravity or friction"), new("M2 で対応", "Planned for M2"));
     }
 
     /// <summary>保存則の破れ。運動量などは合計が 0 になることもあるので、時刻0の物体ごとの大きさの和を基準にする。</summary>
@@ -148,7 +164,7 @@ public sealed class SceneWorld : IWorld
         ConservedTotals a = first.Aggregate((x, y) => x + y), b = now.Aggregate((x, y) => x + y);
         static double Ratio(double change, double scale) => scale > 0 ? change / scale : 0;
         return new(b.KineticEnergy, b.ElasticEnergy, b.Mass / a.Mass - 1, Ratio((b.Momentum - a.Momentum).Length, first.Sum(t => t.Momentum.Length)),
-            Ratio((b.AngularMomentum - a.AngularMomentum).Length, first.Sum(t => t.AngularMomentum.Length)), Ratio(b.Energy - a.Energy, a.Energy), cells);
+            Ratio((b.AngularMomentum - a.AngularMomentum).Length, first.Sum(t => t.AngularMomentum.Length)), Ratio(b.Energy - a.Energy, a.Energy), cells, field?.Particles ?? 0);
     }
 
     /// <summary>触れる直前の、剛体と弾性体の名前。</summary>

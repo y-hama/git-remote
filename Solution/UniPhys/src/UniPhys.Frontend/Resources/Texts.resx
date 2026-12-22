@@ -144,6 +144,16 @@
   <data name="EnergyError" xml:space="preserve"><value>全エネルギー</value></data>
   <data name="PhysicsNotStarted" xml:space="preserve"><value>再生すると値が出ます</value></data>
   <data name="StatParticlesNote" xml:space="preserve"><value>弾性体を解いている格子の数です。変形も回転もしていない、離れた物体は、格子を使わずに動かします。</value></data>
-  <data name="StatEnergyNote" xml:space="preserve"><value>動く物体の合計です。弾性エネルギーには、ぶつかった後に物体の中に残る振動も含まれます。</value></data>
+  <data name="StatEnergyNote" xml:space="preserve"><value>動く物体の合計です。弾性エネルギーには、物体の中に残る振動と、GPR では計算の粘りで熱に変わった分も含まれます。</value></data>
   <data name="StatErrorsNote" xml:space="preserve"><value>本来は変わらない量が、時刻0からどれだけずれたかを表します。0 に近いほど正確です。</value></data>
+  <data name="ParticleCount" xml:space="preserve"><value>粒子の数</value></data>
+  <data name="ChartEnergy" xml:space="preserve"><value>エネルギーの移り変わり（横軸は時刻）</value></data>
+  <data name="ChartErrors" xml:space="preserve"><value>ずれの大きさの移り変わり（対数目盛り、横軸は時刻）</value></data>
+  <data name="Method" xml:space="preserve"><value>弾性体の解き方</value></data>
+  <data name="MethodGpr" xml:space="preserve"><value>GPR（上位の理論）</value></data>
+  <data name="MethodMpm" xml:space="preserve"><value>MPM（検証用、ニュートン力学）</value></data>
+  <data name="MethodHint" xml:space="preserve"><value>2つの解き方の結果を見比べると、計算の正しさを確かめられます。変えると時刻0に戻ります</value></data>
+  <data name="ApproximationTarget" xml:space="preserve"><value>対象</value></data>
+  <data name="ApproximationLimit" xml:space="preserve"><value>使っている極限</value></data>
+  <data name="ApproximationBasis" xml:space="preserve"><value>根拠</value></data>
 </root>

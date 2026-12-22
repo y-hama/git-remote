@@ -12,6 +12,8 @@ public sealed record Confirmation(string Title, string Message, string Accept, F
 public sealed record FileDialog(bool Save, ImmutableArray<string> Extensions, string Name, Func<string, Task> OnChoose);
 
 public sealed record Sample(DateTime At, double Fps, double Occupancy);
+/// <summary>シミュレーションの時刻と、その時の値。</summary>
+public sealed record PhysicsSample(double Time, PhysicsData Data);
 
 /// <summary>
 /// バックエンドの状態の写しと、画面だけの状態。1人で使うため、全タブで共有する。
@@ -50,6 +52,8 @@ public sealed class AppState : BackgroundService
     public DeviceList? DeviceDialog { get; private set; }
     public (string Message, bool IsError, long Id)? Notice { get; private set; }
     public ImmutableQueue<Sample> Samples { get; private set; } = [];
+    /// <summary>時刻0から今までの物理量。多くなったら1つおきに間引き、全体の形を残す。</summary>
+    public ImmutableList<PhysicsSample> History { get; private set; } = [];
 
     public ViewService.ViewServiceClient View => view;
     public StreamService.StreamServiceClient Streams => streams;
@@ -97,6 +101,16 @@ public sealed class AppState : BackgroundService
         if (reconnected)
             Selected = status.Selection.Length > 0 ? [status.Selection] : [];
         Selected = Selected.RemoveAll(id => Node(id) is null);
+        // 時刻0に戻った時と、別の計算が始まった時は、初めから取り直す。
+        if (status.Physics is null || History.Count > 0 && status.Time < History[^1].Time)
+            History = [];
+        if (status.Physics is { } physics && (History.Count == 0 || status.Time > History[^1].Time))
+        {
+            const int most = 400;
+            History = History.Add(new(status.Time, physics));
+            if (History.Count > most)
+                History = [.. History.Where((_, i) => i % 2 == 0 || i == most)];
+        }
         if (halted)
             Notify(L[status.Halt], true);
         var now = DateTime.UtcNow;

@@ -1,0 +1,55 @@
+@using System.Globalization
+@inherits AppComponent
+@* 時刻0から今までの、同じ単位の数系列。系列の名前と色は、左の一覧の行に示す。 *@
+
+<figure class="physics-chart" data-testid="@Id">
+    <svg viewBox="0 0 @W @H" role="img" aria-label="@Title" @onmousemove="e => hover = e.OffsetX" @onmouseleave="() => hover = null">
+        @for (var i = 0; i <= 2; i++)
+        {
+            var y = N(Top + i * (Bottom - Top) / 2.0);
+            <line x1="@Left" x2="@Right" y1="@y" y2="@y" class="grid" />
+            @Text(Left - 6, Top + i * (Bottom - Top) / 2.0 + 3, "end", Tick(High - i * (High - Low) / 2))
+        }
+        @Text(Left, H - 2, "start", "0 s")
+        @Text(Right, H - 2, "end", Seconds(End))
+        @for (var k = 0; k < Series.Count; k++)
+        {
+            var value = Series[k];
+            <polyline class="line series-@(k + 1)" points="@string.Join(" ", App.History.Select(p => $"{N(X(p.Time))},{N(Y(value(p.Data)))}"))" />
+        }
+        @if (Shown is { } at)
+        {
+            <line x1="@N(X(at.Time))" x2="@N(X(at.Time))" y1="@Top" y2="@Bottom" class="cross" />
+        }
+    </svg>
+    <figcaption>@(Shown is { } s ? $"{Seconds(s.Time)}: {string.Join(" / ", Series.Select(v => Label(v(s.Data))))}" : Title)</figcaption>
+</figure>
+
+@code {
+    // 幅は CSS と同じ画素数にし、ポインタの位置をそのまま座標として使えるようにする。
+    private const int W = 480, H = 106, Left = 66, Right = 472, Top = 6, Bottom = 88;
+    private double? hover;
+
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public IReadOnlyList<Func<PhysicsData, double>> Series { get; set; } = [];
+    /// <summary>縦軸を対数にし、値の大きさ（絶対値）を LogFloor 以上の範囲で描く。桁の違う値を1つの図で見比べるため。</summary>
+    [Parameter] public double? LogFloor { get; set; }
+    [Parameter, EditorRequired] public Func<double, string> Label { get; set; } = null!;
+
+    private double End => App.History.Count > 0 ? Math.Max(App.History[^1].Time, 1e-300) : 1;
+    private IEnumerable<double> Values => App.History.SelectMany(p => Series.Select(v => Scaled(v(p.Data))));
+    private double Low => LogFloor is { } f ? Math.Log10(f) : 0;
+    private double High => LogFloor is not null ? Math.Max(Low + 2, Math.Ceiling(Values.DefaultIfEmpty(Low).Max())) : Values.DefaultIfEmpty(0).Max() is > 0 and var max ? max : 1;
+    private PhysicsSample? Shown => hover is { } x && App.History.Count > 0 ? App.History.MinBy(p => Math.Abs(X(p.Time) - x)) : null;
+
+    private double Scaled(double value) => LogFloor is { } f ? Math.Log10(Math.Max(Math.Abs(value), f)) : value;
+    private double X(double time) => Left + (Right - Left) * time / End;
+    private double Y(double value) => Bottom - (Bottom - Top) * (Math.Max(Scaled(value), Low) - Low) / (High - Low);
+    private string Tick(double scaled) => Label(LogFloor is null ? scaled : Math.Pow(10, scaled));
+    /// <summary>Razor の text 要素は特別な意味を持つため、SVG の文字は文字列で作る。</summary>
+    private static MarkupString Text(double x, double y, string anchor, string text) =>
+        new($"<text x=\"{N(x)}\" y=\"{N(y)}\" class=\"tick\" text-anchor=\"{anchor}\">{System.Net.WebUtility.HtmlEncode(text)}</text>");
+    private static string Seconds(double t) => $"{t.ToString("0.####", CultureInfo.InvariantCulture)} s";
+    private static string N(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+}

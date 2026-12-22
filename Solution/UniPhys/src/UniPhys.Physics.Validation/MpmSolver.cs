@@ -70,23 +70,26 @@ public sealed class MpmSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
 
     /// <param name="courant">最も速い弾性波が1ステップに進む距離。格子の幅を1とする。</param>
     public MpmSolver(Accelerator accelerator, ContinuumGrid domain, IReadOnlyList<ContinuumBody> initial, double courant = 0.4)
+        : this(accelerator, domain, [.. initial.Select(b => b.Material)], ContinuumUnits.For(domain, initial),
+            [.. initial.SelectMany((b, i) => Fill(b, i, domain, ContinuumUnits.For(domain, initial)))], courant)
+    {
+    }
+
+    /// <summary>途中の粒子から始める。</summary>
+    public MpmSolver(Accelerator accelerator, ContinuumGrid domain, IReadOnlyList<ElasticMaterial> kinds, ContinuumUnits units, MpmParticle<T>[] points, double courant)
     {
         this.accelerator = accelerator;
         grid = new() { X = domain.X, Y = domain.Y, Z = domain.Z, EdgeX = domain.EdgeX, EdgeY = domain.EdgeY, EdgeZ = domain.EdgeZ };
-        units = ContinuumUnits.For(domain, initial);
-        bodyCount = initial.Count;
+        this.units = units;
+        bodyCount = kinds.Count;
         TimeStep = courant * units.Time;
         step = TReal.From(courant);
-
-        var points = new List<MpmParticle<T>>();
-        for (var b = 0; b < initial.Count; b++)
-            points.AddRange(Fill(initial[b], b));
-        particles = accelerator.Allocate1D(points.ToArray());
+        particles = accelerator.Allocate1D(points);
         const double volume = 1.0 / (PerCell * PerCell * PerCell);
-        bodies = accelerator.Allocate1D(initial.Select(b => new MpmBody<T>
+        bodies = accelerator.Allocate1D(kinds.Select(k => new MpmBody<T>
         {
-            Lambda = TReal.From(b.Material.Lambda / units.Stress), Shear = TReal.From(b.Material.Shear / units.Stress),
-            ParticleVolume = TReal.From(volume), ParticleMass = TReal.From(volume * b.Material.Density / units.Density),
+            Lambda = TReal.From(k.Lambda / units.Stress), Shear = TReal.From(k.Shear / units.Stress),
+            ParticleVolume = TReal.From(volume), ParticleMass = TReal.From(volume * k.Density / units.Density),
         }).ToArray());
         sums = accelerator.Allocate1D<long>((long)grid.Nodes * bodyCount * Channels);
         velocities = accelerator.Allocate1D<Vec3<T>>((long)grid.Nodes * bodyCount);
@@ -159,11 +162,12 @@ public sealed class MpmSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
 
     private static Vector3D ToVector(Vec3<T> v) => new(TReal.ToDouble(v.X), TReal.ToDouble(v.Y), TReal.ToDouble(v.Z));
 
-    private IEnumerable<MpmParticle<T>> Fill(ContinuumBody body, int index)
+    /// <summary>物体のうち、領域の中にある部分を粒子に分ける。</summary>
+    public static IEnumerable<MpmParticle<T>> Fill(ContinuumBody body, int index, ContinuumGrid domain, ContinuumUnits units)
     {
         var h = units.Length;
         (int From, int To) Range(double min, double max, int size) => (Math.Max(0, (int)Math.Floor(min / h * PerCell)), Math.Min(size * PerCell, (int)Math.Ceiling(max / h * PerCell)));
-        var (rx, ry, rz) = (Range(body.Min.X, body.Max.X, grid.X), Range(body.Min.Y, body.Max.Y, grid.Y), Range(body.Min.Z, body.Max.Z, grid.Z));
+        var (rx, ry, rz) = (Range(body.Min.X, body.Max.X, domain.X), Range(body.Min.Y, body.Max.Y, domain.Y), Range(body.Min.Z, body.Max.Z, domain.Z));
         for (var k = rz.From; k < rz.To; k++)
         for (var j = ry.From; j < ry.To; j++)
         for (var i = rx.From; i < rx.To; i++)

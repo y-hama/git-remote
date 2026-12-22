@@ -307,12 +307,21 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
                 Number("弾性エネルギー", "Elastic energy", Dimension.Energy, body?.ElasticEnergy);
             }
         }
-        if (s.World?.Total is { } t)
+        if (s.World is { Total: var t } world)
+        {
             status.Physics = new()
             {
                 KineticEnergy = t.KineticEnergy, ElasticEnergy = t.ElasticEnergy, EnergyUnit = Units.Display(Dimension.Energy, s.Scene.Scale).ToProto(),
-                MassError = t.MassError, MomentumError = t.MomentumError, AngularMomentumError = t.AngularMomentumError, EnergyError = t.EnergyError, Cells = t.Cells,
+                MassError = t.MassError, MomentumError = t.MomentumError, AngularMomentumError = t.AngularMomentumError, EnergyError = t.EnergyError, Cells = t.Cells, Particles = t.Particles,
             };
+            foreach (var a in world.Approximations)
+            {
+                var item = new ApproximationData { Target = a.Target.ToProto(), Limit = a.Limit.ToProto(), Basis = a.Basis.ToProto() };
+                if (a is { Value: { } value, Bound: { } bound })
+                    (item.Value, item.Bound) = (value, bound);
+                status.Physics.Approximations.Add(item);
+            }
+        }
         if (s.Halt is { } halt)
             status.Halt = halt.ToProto();
         return status;

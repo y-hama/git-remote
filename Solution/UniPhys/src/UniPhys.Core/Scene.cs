@@ -48,6 +48,9 @@ public sealed record ViewSettings(FreeCamera FreeCamera)
     public bool AmbientLight { get; init; }
 }
 
+/// <summary>弾性体の解き方。Mpm は、ニュートン力学による検証用で、Gpr の結果と見比べるために使う。</summary>
+public enum ElasticMethod { Gpr, Mpm }
+
 /// <summary>
 /// 時刻0のシーンの定義。不変であり、描画など他のスレッドへそのまま渡せる。
 /// 時間発展で変わる状態はここには持たない。
@@ -56,6 +59,7 @@ public sealed record Scene(SceneScale Scale, ViewSettings View)
 {
     public ImmutableDictionary<Guid, SceneNode> Nodes { get; init; } = ImmutableDictionary<Guid, SceneNode>.Empty;
     public ImmutableArray<Guid> Roots { get; init; } = [];
+    public ElasticMethod Method { get; init; }
 
     public static Scene Create(SceneScale scale) => new(scale, new ViewSettings(new FreeCamera(
         Vector3D.Zero, 8 * Units.CharacteristicLength(scale), -Math.PI / 3, Math.PI / 6, Math.PI / 4)));
