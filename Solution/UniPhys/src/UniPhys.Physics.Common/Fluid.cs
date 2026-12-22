@@ -47,3 +47,17 @@ public sealed record FluidGrid(int X, int Y, int Z, double CellSize, FluidEdge E
     public int Cells => X * Y * Z;
     public Vector3D Center(int index) => new Vector3D(index % X + 0.5, index / X % Y + 0.5, index / (X * Y) + 0.5) * CellSize;
 }
+
+/// <summary>水の熱の性質と、始めの温度。</summary>
+/// <param name="Conductivity">熱伝導率 [W/(m·K)]。</param>
+/// <param name="Capacity">1 kg を 1 K 温めるのに要る熱 [J/(kg·K)]。</param>
+/// <param name="Expansion">1 K 温まった時に体積が増える割合 [1/K]。</param>
+/// <param name="Temperature">時刻0の温度 [K]。引数は格子の中心。</param>
+/// <param name="Floor">計算領域の底の温度 [K]。null なら熱を通さない。</param>
+/// <param name="Ceiling">計算領域の天井の温度 [K]。</param>
+public sealed record WaterHeat(double Conductivity, double Capacity, double Expansion, Func<Vector3D, double> Temperature, double? Floor = null, double? Ceiling = null)
+{
+    /// <summary>水面が光として出す熱の割合と、水面の上の空気。始めの値では、水面は熱を通さない。</summary>
+    public double Emissivity { get; init; }
+    public HeatSurroundings Outside { get; init; }
+}

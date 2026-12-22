@@ -200,7 +200,7 @@ public sealed class AppState : BackgroundService
         Changed?.Invoke();
     }
 
-    public Task SetView(ViewRequest request) => Call(view.SetViewAsync(request));
+    public Task<Result?> SetView(ViewRequest request) => Call(view.SetViewAsync(request));
 
     public async Task Control(ControlRequest.Types.Action action, double timeScale = 1) =>
         Report(await Call(simulation.ControlAsync(new() { Action = action, TimeScale = timeScale })));

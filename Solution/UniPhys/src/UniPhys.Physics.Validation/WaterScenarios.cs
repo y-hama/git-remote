@@ -8,6 +8,8 @@ public delegate IFluidSolver WaterSolverFactory(FluidGrid grid, FluidMaterial ma
 /// <param name="fill">時刻0に、格子の体積のうち流体が占める割合。引数は格子の中心。固体のある所は、ソルバが除く。</param>
 public delegate IFluidSolver WaterBodySolverFactory(FluidGrid grid, FluidMaterial material, Func<Vector3D, double> fill, Func<Vector3D, Vector3D> velocity, Vector3D acceleration, IWaterBodies bodies);
 
+public delegate IFluidSolver WarmWaterSolverFactory(FluidGrid grid, FluidMaterial material, Vector3D acceleration, WaterHeat heat);
+
 /// <summary>水面のある、縮まない流体を確かめる場面。領域の一辺を 1 m とし、cells はその半分あたりの格子の数。</summary>
 public static class WaterScenarios
 {
@@ -15,6 +17,38 @@ public static class WaterScenarios
 
     /// <summary>領域を満たす流体の場面（FluidScenarios）を、縮まない流体のソルバで解けるようにする。</summary>
     public static FluidSolverFactory Filled(WaterSolverFactory create) => (grid, material, initial, acceleration) => create(grid, material, _ => 1, p => initial(p).Velocity, acceleration);
+
+    /// <summary>
+    /// 下から温めた水の層で、わずかな渦が育ち始めるレイリー数。育ちも弱まりもしない境目を、2つのレイリー数での育つ速さから求める。
+    /// </summary>
+    /// <remarks>層の幅は、最も育ちやすい渦1組の幅（波数 3.117）にほぼ等しい、厚さの2倍とする。この幅での理論値は 1708.0 で、最小の 1707.76 と 0.02% しか違わない。</remarks>
+    /// <param name="cells">層の厚さあたりの格子の数。</param>
+    public static double ConvectionOnset(WarmWaterSolverFactory create, int cells)
+    {
+        const double low = 1550, high = 1900;
+        var (a, b) = (Growth(low), Growth(high));
+        return low + (high - low) * -a / (b - a);
+
+        double Growth(double rayleigh)
+        {
+            // 厚さ、熱の広がる速さ、上下の温度差を1とし、プラントル数を水に近い 7 とする。
+            // 動きは重力と膨張率の積だけで決まる。重力を弱くすると、時間刻みを長くできる。
+            const double prandtl = 7, expansion = 1;
+            var gravity = rayleigh * prandtl / expansion;
+            double Still(double z) => 0.5 - z;
+            using var solver = create(new(2 * cells, 1, cells, 1.0 / cells, EdgeZ: FluidEdge.Wall), new(1, 0, 1, 1, prandtl), new(0, 0, -gravity),
+                new(1, 1, expansion, p => 300 + Still(p.Z) + 0.01 * Math.Sin(Math.PI * p.Z) * Math.Cos(Math.PI * p.X), 300.5, 299.5));
+            // 始めに混ざっている、早く消える動きが無くなってから測る。
+            var points = new List<(double Time, double Log)>();
+            foreach (var time in new[] { 0.15, 0.35 })
+            {
+                while (solver.Time < time)
+                    solver.Step();
+                points.Add((solver.Time, Math.Log(solver.Totals()[0].KineticEnergy) / 2));
+            }
+            return (points[1].Log - points[0].Log) / (points[1].Time - points[0].Time);
+        }
+    }
 
     /// <summary>箱の中で左右に揺れる水の、周期 ÷ 理論（微小な波）と、3周期後の揺れの大きさ ÷ 初め。</summary>
     public static (double Period, double Amplitude) Sloshing(WaterSolverFactory create, int cells)

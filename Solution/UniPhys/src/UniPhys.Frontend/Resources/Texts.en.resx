@@ -204,7 +204,11 @@
   <data name="StatParticlesWaveNote" xml:space="preserve"><value>Particles represented by the matter wave, and the grid cells that solve it. Color shows the phase of the wave; opacity shows where particles are likely to be found.</value></data>
   <data name="MeanTemperature" xml:space="preserve"><value>Mean temperature</value></data>
   <data name="HighestTemperature" xml:space="preserve"><value>Highest temperature</value></data>
-  <data name="StatTemperatureNote" xml:space="preserve"><value>Temperature is computed for rigid and fixed bodies with the Heat trait. Select a body to see its own temperature under Current state</value></data>
+  <data name="StatTemperatureNote" xml:space="preserve"><value>Temperature is computed for bodies with the Heat trait, except elastic ones. Select a body to see its own temperature under Current state</value></data>
   <data name="ShowHeat" xml:space="preserve"><value>Show temperature as color</value></data>
   <data name="ShowHeatHint" xml:space="preserve"><value>Draw bodies with the Heat trait in colors that show their temperature. Values appear once the simulation runs</value></data>
+  <data name="HeatRangeAuto" xml:space="preserve"><value>Choose the color range automatically</value></data>
+  <data name="HeatRangeAutoHint" xml:space="preserve"><value>Fits the lowest and highest temperatures since the start. Clear it to set the range by number</value></data>
+  <data name="HeatRangeHigh" xml:space="preserve"><value>Upper end of the colors</value></data>
+  <data name="HeatRangeLow" xml:space="preserve"><value>Lower end of the colors</value></data>
 </root>

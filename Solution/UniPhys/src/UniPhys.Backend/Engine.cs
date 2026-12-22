@@ -352,7 +352,7 @@ public sealed class Engine : IDisposable
         RayTracer? tracer = null;
         try
         {
-            (object Nodes, Camera Camera, int Width, int Height, long Step, string Device, bool Grid, bool Axes, bool AmbientLight, bool Heat, Gizmo? Handle) last = default;
+            (object Nodes, Camera Camera, int Width, int Height, long Step, string Device, bool Grid, bool Axes, bool AmbientLight, bool Heat, (double, double)? HeatRange, Gizmo? Handle) last = default;
             long number = 0;
             var samples = 0;
             var due = 0.0;
@@ -378,7 +378,7 @@ public sealed class Engine : IDisposable
                 if (s.PreviewAspect is { } aspect)
                     camera = camera.Contain(s.Width, s.Height, aspect).Contain(aspect, 1, (double)s.Width / s.Height);
                 var handle = s.Run == RunState.Running ? null : Gizmo.For(s.Shown, s.Selection, s.GizmoMode);
-                var next = ((object)s.Shown.Nodes, camera, s.Width, s.Height, s.Step, renderDevice, s.Scene.View.ShowGrid, s.Scene.View.ShowAxes, s.Scene.View.AmbientLight, s.Scene.View.ShowHeat, handle);
+                var next = ((object)s.Shown.Nodes, camera, s.Width, s.Height, s.Step, renderDevice, s.Scene.View.ShowGrid, s.Scene.View.ShowAxes, s.Scene.View.AmbientLight, s.Scene.View.ShowHeat, s.Scene.View.HeatRange, handle);
                 // 止まっていて画面が変わらない間は、光線を1画素に1本ずつ足して、輪郭や影を滑らかにする。
                 var refine = next.Equals(last) && s.Run != RunState.Running && s.Output?.Phase != OutputPhase.Working && samples < RayTracer.FullSamples;
                 if (next.Equals(last) && !refine)
