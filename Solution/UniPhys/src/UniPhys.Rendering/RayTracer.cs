@@ -100,8 +100,8 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
         // 重ね合わせまでデバイスで行い、読み出しと圧縮を1枚で済ませる。
         if (scene.View.ShowGrid || scene.View.ShowAxes)
             guide(blocks, blockSize, view, GuideData.Create(scene.View, camera), depth.View, normal.View, color.View);
-        if (surfaces?.Values.FirstOrDefault(s => s.Wave is not null)?.Wave is { } wave)
-            haze.Draw(blocks, blockSize, view, camera, wave, depth.View, color.View);
+        if (surfaces is not null && scene.InTreeOrder().Where(n => surfaces.GetValueOrDefault(n.Id)?.Wave is not null).ToArray() is { Length: > 0 } waves)
+            haze.Draw(blocks, blockSize, view, camera, [.. waves.Select(n => (surfaces[n.Id].Wave!, (n as SceneObject)?.Trait(TraitKeys.Appearance)?.Vector("color")))], depth.View, color.View);
         if (gizmo is not null)
             handle(blocks, blockSize, view, GizmoData.Create(gizmo, camera, width, height), color.View);
         if (sample > 0)

@@ -5,7 +5,7 @@ using UniPhys.Core;
 
 namespace UniPhys.Rendering;
 
-/// <summary>物質の波を、密度に応じた濃さのもやとして、描き終えた画像に重ねる。色の相は波の位相、灰色のもやは力の場を表す。</summary>
+/// <summary>物質の波を、密度に応じた濃さのもやとして、描き終えた画像に重ねる。1つの波では、色の相が波の位相を表す。2つの波では、物体ごとの色で描き分ける。灰色のもやは力の場を表す。</summary>
 /// <remarks>物理の光ではなく、見えない量を見せるための描き方。物体との前後関係は、画素ごとの距離で決める。</remarks>
 public sealed class WaveHaze(Accelerator accelerator) : IDisposable
 {
@@ -20,11 +20,13 @@ public sealed class WaveHaze(Accelerator accelerator) : IDisposable
     private ArrayView<WaveCell> cellView;
     private ArrayView<float> fieldView;
 
-    public void Draw(int blocks, int blockSize, CameraData view, Camera camera, WaveField wave, ArrayView<float> depth, ArrayView<uint> color)
+    /// <param name="waves">同じ格子の上の、1つか2つの波と、その物体の色。</param>
+    public void Draw(int blocks, int blockSize, CameraData view, Camera camera, (WaveField Field, Vector3D? Color)[] waves, ArrayView<float> depth, ArrayView<uint> color)
     {
+        var wave = waves[0].Field;
         if (!ReferenceEquals(sent, wave))
         {
-            cellView = cells.Upload([.. wave.Values.Select(v => new WaveCell { Re = v.Re, Im = v.Im })]);
+            cellView = cells.Upload([.. waves.SelectMany(w => w.Field.Values).Select(v => new WaveCell { Re = v.Re, Im = v.Im })]);
             fieldView = fields.Upload(wave.Fields.Length > 0 ? [.. wave.Fields] : [0f]);
             sent = wave;
         }
@@ -36,7 +38,8 @@ public sealed class WaveHaze(Accelerator accelerator) : IDisposable
         {
             R0 = Float3.From(x * camera.Focus), R1 = Float3.From(y * camera.Focus), R2 = Float3.From(z * camera.Focus),
             Origin = new((float)Vector3D.Dot(x, offset), (float)Vector3D.Dot(y, offset), (float)Vector3D.Dot(z, offset)),
-            X = wave.X, Y = wave.Y, Z = wave.Z, HasField = wave.Fields.Length > 0 ? 1 : 0,
+            X = wave.X, Y = wave.Y, Z = wave.Z, HasField = wave.Fields.Length > 0 ? 1 : 0, Count = waves.Length,
+            First = Float3.From(waves[0].Color ?? new(0.1, 0.45, 1)), Second = Float3.From(waves[^1].Color ?? new(1, 0.4, 0.05)),
             Extinction = (float)(thickness * camera.Focus / Math.Min(wave.Size.X, Math.Min(wave.Size.Y, wave.Size.Z))),
         }, cellView, fieldView, depth, color);
     }
@@ -71,12 +74,22 @@ public sealed class WaveHaze(Accelerator accelerator) : IDisposable
             for (var k = 0; k < steps && left > 0.004f; k++)
             {
                 var p = haze.Origin + to * (near + (k + 0.5f) * length);
-                var (re, im, field) = Sample(p, haze, cells, fields);
+                var (re, im, field) = Sample(p, haze, 0, cells, fields);
                 var density = re * re + im * im;
+                Float3 glow;
+                if (haze.Count == 1)
+                    glow = Hue(re, im, density) * density;
+                else
+                {
+                    var (re2, im2, _) = Sample(p, haze, haze.X * haze.Y * haze.Z, cells, fields);
+                    var other = re2 * re2 + im2 * im2;
+                    glow = haze.First * density + haze.Second * other;
+                    density += other;
+                }
                 var solid = 0.25f * XMath.Abs(field);
                 var pass = XMath.Exp(-haze.Extinction * length * (density + solid));
                 var share = left * (1f - pass) / XMath.Max(density + solid, 1e-20f);
-                light += Hue(re, im, density) * (share * density) + new Float3(0.35f, 0.35f, 0.35f) * (share * solid);
+                light += glow * share + new Float3(0.35f, 0.35f, 0.35f) * (share * solid);
                 left *= pass;
             }
             var c = color[i];
@@ -96,7 +109,7 @@ public sealed class WaveHaze(Accelerator accelerator) : IDisposable
     }
 
     /// <summary>まわりの8つの格子の値を、距離に応じて混ぜる。</summary>
-    private static (float Re, float Im, float Field) Sample(Float3 p, HazeData haze, ArrayView<WaveCell> cells, ArrayView<float> fields)
+    private static (float Re, float Im, float Field) Sample(Float3 p, HazeData haze, int first, ArrayView<WaveCell> cells, ArrayView<float> fields)
     {
         var (x, fx) = Split(p.X, haze.X);
         var (y, fy) = Split(p.Y, haze.Y);
@@ -109,7 +122,7 @@ public sealed class WaveHaze(Accelerator accelerator) : IDisposable
             if (weight == 0f)
                 continue;
             var at = ((z + l) % haze.Z * haze.Y + (y + j) % haze.Y) * haze.X + (x + i) % haze.X;
-            var c = cells[at];
+            var c = cells[first + at];
             re += weight * c.Re;
             im += weight * c.Im;
             if (haze.HasField != 0)
@@ -148,7 +161,9 @@ public struct WaveCell
 public struct HazeData
 {
     public Float3 R0, R1, R2, Origin;
-    public int X, Y, Z, HasField;
+    public int X, Y, Z, HasField, Count;
+    /// <summary>2つの波を描き分ける色。</summary>
+    public Float3 First, Second;
     /// <summary>密度が最大の所を、注視距離だけ進む時の光学的な厚さ。</summary>
     public float Extinction;
 }

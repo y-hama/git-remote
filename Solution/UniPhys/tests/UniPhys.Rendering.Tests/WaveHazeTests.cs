@@ -102,4 +102,29 @@ public sealed class WaveHazeTests : IDisposable
         Assert.True(lit > 200);
         Assert.InRange(Math.Sqrt(square / (w * h * 3)), 0, 0.01);
     }
+
+    /// <summary>2つの波は、位相によらず物体ごとの色で描き分け、重なった所では色が混ざる。</summary>
+    [Fact]
+    public void Two_waves_are_drawn_in_their_own_colors()
+    {
+        (byte, byte, byte) Pixel((float, float) first, (float, float) second)
+        {
+            Guid[] ids = [Guid.NewGuid(), Guid.NewGuid()];
+            var scene = Scene.Create(SceneScale.Micro);
+            foreach (var (id, color) in ids.Zip((Vector3D[])[new(1, 0, 0), new(0, 0, 1)]))
+                scene = SceneEditor.Apply(scene, new SceneEdit.Batch([new SceneEdit.AddObject(id, "波", null, [TraitKeys.Wave, TraitKeys.Appearance]), new SceneEdit.SetProperty(id, "appearance", "color", new PropertyValue.Vector(color))])).Scene;
+            scene = scene with { View = scene.View with { ShowAxes = false, ShowGrid = false, AmbientLight = true, FreeCamera = new(Vector3D.Zero, 10 * nm, 0, 1.57, 0.8) } };
+            var surfaces = ids.Zip([first, second]).ToDictionary(p => p.First, p => new Surface(new([], [], 0), []) { Wave = new(Pose.Identity, new(4 * nm, 4 * nm, 0.4 * nm), 8, 8, 1, [.. Enumerable.Repeat(p.Second, 64)], []) });
+            var image = tracer.Render(scene, Camera.Of(scene), width, height, surfaces: surfaces).Rgba;
+            var i = 4 * (height / 2 * width + width / 2);
+            return (image[i], image[i + 1], image[i + 2]);
+        }
+        var full = Shown(1 - Math.Exp(-3));
+        Assert.Equal((full, (byte)0, (byte)0), Pixel((1, 0), (0, 0)));
+        Assert.Equal((full, (byte)0, (byte)0), Pixel((0, 1), (0, 0)));
+        Assert.Equal(((byte)0, (byte)0, full), Pixel((0, 0), (-1, 0)));
+        var (red, _, blue) = Pixel((1, 0), (0, 1));
+        Assert.Equal(red, blue);
+        Assert.True(red > 0 && red < full);
+    }
 }
