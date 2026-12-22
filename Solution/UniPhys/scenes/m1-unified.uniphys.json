@@ -1,0 +1,577 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Normal",
+  "view": {
+    "activeCamera": null,
+    "showGrid": true,
+    "showAxes": false,
+    "ambientLight": true,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        0
+      ],
+      "distance": 4.5,
+      "azimuth": -1.2,
+      "elevation": 0.7,
+      "fov": 0.785
+    }
+  },
+  "nodes": [
+    {
+      "type": "group",
+      "id": "00000004-0000-0000-0000-000000000000",
+      "name": "一体の棒",
+      "position": [
+        0,
+        0.9,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "unified": true,
+      "children": [
+        {
+          "type": "object",
+          "id": "00000001-0000-0000-0000-000000000000",
+          "name": "部品A1",
+          "position": [
+            0,
+            -0.3,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "kind": "box",
+                "size": [
+                  0.2,
+                  0.29,
+                  0.2
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.8,
+                  0.55,
+                  0.12
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "model": "rigid",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "density": 7800
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "00000002-0000-0000-0000-000000000000",
+          "name": "部品A2",
+          "position": [
+            0,
+            0.0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "kind": "box",
+                "size": [
+                  0.2,
+                  0.29,
+                  0.2
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.8,
+                  0.55,
+                  0.12
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "model": "rigid",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "density": 7800
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "00000003-0000-0000-0000-000000000000",
+          "name": "部品A3",
+          "position": [
+            0,
+            0.3,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "kind": "box",
+                "size": [
+                  0.2,
+                  0.29,
+                  0.2
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.8,
+                  0.55,
+                  0.12
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "model": "rigid",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "density": 7800
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000005-0000-0000-0000-000000000000",
+      "name": "鋼球01",
+      "position": [
+        -1,
+        1.2,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 0.12
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.6,
+              0.62,
+              0.65
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "rigid",
+            "velocity": [
+              2,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "density": 7800
+          }
+        }
+      ]
+    },
+    {
+      "type": "group",
+      "id": "00000009-0000-0000-0000-000000000000",
+      "name": "ばらばらの棒",
+      "position": [
+        0,
+        -0.9,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "unified": false,
+      "children": [
+        {
+          "type": "object",
+          "id": "00000006-0000-0000-0000-000000000000",
+          "name": "部品B1",
+          "position": [
+            0,
+            -0.3,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "kind": "box",
+                "size": [
+                  0.2,
+                  0.29,
+                  0.2
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.3,
+                  0.55,
+                  0.35
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "model": "rigid",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "density": 7800
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "00000007-0000-0000-0000-000000000000",
+          "name": "部品B2",
+          "position": [
+            0,
+            0.0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "kind": "box",
+                "size": [
+                  0.2,
+                  0.29,
+                  0.2
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.3,
+                  0.55,
+                  0.35
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "model": "rigid",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "density": 7800
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "00000008-0000-0000-0000-000000000000",
+          "name": "部品B3",
+          "position": [
+            0,
+            0.3,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "kind": "box",
+                "size": [
+                  0.2,
+                  0.29,
+                  0.2
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.3,
+                  0.55,
+                  0.35
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "model": "rigid",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "density": 7800
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000010-0000-0000-0000-000000000000",
+      "name": "鋼球02",
+      "position": [
+        -1,
+        -0.6,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 0.12
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.6,
+              0.62,
+              0.65
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "rigid",
+            "velocity": [
+              2,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "density": 7800
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000011-0000-0000-0000-000000000000",
+      "name": "照明",
+      "position": [
+        -1.5,
+        -2,
+        3
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "light",
+          "values": {
+            "kind": "point",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "intensity": 1
+          }
+        }
+      ]
+    }
+  ]
+}

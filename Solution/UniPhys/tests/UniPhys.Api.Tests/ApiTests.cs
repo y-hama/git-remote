@@ -212,6 +212,25 @@ public sealed class ApiTests : IDisposable
         Assert.Equal(ends[0], ends[1]);
     }
 
+    public static TheoryData<string> DemoScenes()
+    {
+        var root = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(root, "UniPhys.slnx")))
+            root = Path.GetDirectoryName(root)!;
+        return [.. Directory.GetFiles(Path.Combine(root, "scenes"), "*.uniphys.json")];
+    }
+
+    [Theory]
+    [MemberData(nameof(DemoScenes))]
+    public async Task Demo_scenes_open_and_run(string path)
+    {
+        Assert.Null((await backend.Scene.LoadSceneAsync(new() { Path = path })).Message);
+        var play = await Control(ControlRequest.Types.Action.Play);
+        Assert.True(play.Status == Status.Applied, play.Message?.Ja);
+        var status = await ReadStatus(s => s.Step >= 20 && s.Physics is not null);
+        Assert.Null(status.Halt);
+    }
+
     [Fact]
     public async Task Overlapping_objects_are_refused_with_the_reason()
     {
