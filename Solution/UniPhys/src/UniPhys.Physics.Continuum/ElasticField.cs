@@ -37,7 +37,7 @@ public sealed class ElasticField : IDisposable
         public bool Holds(Box b) => Low.X <= b.Low.X && Low.Y <= b.Low.Y && Low.Z <= b.Low.Z && High.X >= b.High.X && High.Y >= b.High.Y && High.Z >= b.High.Z;
     }
 
-    private sealed class Body(ContinuumBody shape, Vector3D velocity, double mass, Vector3D center, Matrix inertia)
+    private sealed class Body(ContinuumBody shape, Vector3D velocity, double mass, Vector3D center, Matrix inertia, double measured)
     {
         public ContinuumBody Shape { get; } = shape;
         /// <summary>格子を使わずに動かしている間の速度。</summary>
@@ -45,6 +45,8 @@ public sealed class ElasticField : IDisposable
         public double Mass { get; } = mass;
         public Vector3D Start { get; } = center;
         public Matrix Inertia { get; } = inertia;
+        /// <summary>Measure が返す角速度の、正しい角速度に対する比。表面の格子では、質量の中心が格子の中心より内側にあるため、1 より小さい。</summary>
+        public double Measured { get; } = measured;
         /// <summary>最後に調べた時の向き、角速度、時刻。</summary>
         public QuaternionD Turn = QuaternionD.Identity;
         public Vector3D Angular;
@@ -75,7 +77,11 @@ public sealed class ElasticField : IDisposable
             var area = Cover(b);
             var cells = Fill(b, area);
             var m = Measure(cells, 0, area);
-            return new Body(b, b.Velocity(m.Center), m.Totals.Mass, m.Center, m.Inertia);
+            // 角速度 1 で回したら、いくつと測れるか。
+            var axis = Vector3D.One * (1 / Math.Sqrt(3) / units.Time);
+            var probe = Measure(Fill(new ContinuumBody(b.Material, b.Contains, b.Min, b.Max, p => Vector3D.Cross(axis, p - m.Center)), area), 0, area);
+            var measured = Vector3D.Dot(probe.Angular, axis) / Vector3D.Dot(axis, axis);
+            return new Body(b, b.Velocity(m.Center), m.Totals.Mass, m.Center, m.Inertia, measured);
         })];
         regions = [.. Enumerable.Range(0, bodies.Count).Select(i => new Region([i], default, null))];
         for (var i = 0; i < bodies.Count; i++)
@@ -199,7 +205,7 @@ public sealed class ElasticField : IDisposable
             // 桁違いに飛んだ値も、間もなく有限でなくなる。
             if (!double.IsFinite(m.Totals.Energy) || !m.Center.IsFinite)
                 Failed = true;
-            yield return (r.Members[k], m);
+            yield return (r.Members[k], m with { Angular = m.Angular * (1 / bodies[r.Members[k]].Measured) });
         }
     }
 
@@ -233,7 +239,7 @@ public sealed class ElasticField : IDisposable
         middle *= 1 / mass;
         var own = inertia + Matrix.Inertia(middle, -mass, 0);
         spin -= Vector3D.Cross(middle, momentum);
-        // 格子の中の回転による角運動量は状態に無いので、慣性からもその分を除く。
+        // 格子の中の回転による角運動量は状態に無いので、ここでは慣性からもその分を除く。
         var turning = (own + new Matrix(-mass / 6, -mass / 6, -mass / 6, 0, 0, 0)).Inverse() * spin;
         var (length, speed) = (units.Length, units.Speed);
         var center = (new Vector3D(area.Low.X, area.Low.Y, area.Low.Z) + middle) * length;

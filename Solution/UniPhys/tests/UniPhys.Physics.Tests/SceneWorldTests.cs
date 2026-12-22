@@ -87,7 +87,7 @@ public sealed class SceneWorldTests : IDisposable
         Near(still.AngularMomentum, moved.Totals.AngularMomentum, still.AngularMomentum.Length * 1e-9);
         Assert.Equal(still.Energy, moved.Totals.Energy, still.Energy * 1e-9);
         // 回転は剛体のように進む。
-        Assert.InRange(2 * Math.Atan2(moved.Turn.Z, moved.Turn.W) / (spin.Z * steps * field.TimeStep), 0.95, 1.02);
+        Assert.InRange(2 * Math.Atan2(moved.Turn.Z, moved.Turn.W) / (spin.Z * steps * field.TimeStep), 0.97, 1.01);
     }
 
     [Fact]

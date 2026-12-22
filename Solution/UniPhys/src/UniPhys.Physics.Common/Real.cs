@@ -48,6 +48,7 @@ public struct Vec3<T>(T x, T y, T z) where T : unmanaged, INumber<T>
     public static Vec3<T> operator -(Vec3<T> a, Vec3<T> b) => new(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
     public static Vec3<T> operator *(Vec3<T> a, T s) => new(a.X * s, a.Y * s, a.Z * s);
     public static T Dot(Vec3<T> a, Vec3<T> b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
+    public static Vec3<T> Cross(Vec3<T> a, Vec3<T> b) => new(a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X);
 }
 
 /// <summary>3×3 の行列。Mij は i 行 j 列。</summary>
