@@ -189,6 +189,18 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
                 if (!directional)
                     sources.Add(node.Id, lights.Count - 1);
             }
+            if (node.Id != camera.Owner && node.Trait(TraitKeys.Container) is { } container)
+                Frame(node.Id, pose, container.Vector("size") * 0.5);
+            if (node.Id != camera.Owner && surfaces?.GetValueOrDefault(node.Id) is { Balls.Length: > 0 } cloud)
+            {
+                foreach (var balls in BallBvh.Of(cloud))
+                {
+                    var ball = new ShapeData { Kind = ShapeKind.Balls, FirstNode = nodes.Count, NodeCount = balls.Nodes.Count, Color = Float3.From(balls.Color ?? node.Trait(TraitKeys.Appearance)?.Vector("color") ?? new(0.8, 0.8, 0.8)) };
+                    Append(balls.Nodes, balls.Items);
+                    Place(ball, node.Id, new(balls.Center, QuaternionD.Identity), Vector3D.One * balls.Radius);
+                }
+                continue;
+            }
             if (node.Id == camera.Owner || node.Trait(TraitKeys.Shape) is not { } shape)
                 continue;
 
@@ -234,7 +246,15 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
                     half = Vector3D.One * mesh.Radius;
                     break;
             }
-            half = new(half.X * scale.X, half.Y * scale.Y, half.Z * scale.Z);
+            Place(data, node.Id, pose, new(half.X * scale.X, half.Y * scale.Y, half.Z * scale.Z));
+        }
+        if (scene.View.AmbientLight)
+            lights.Add(new() { Kind = LightKind.Ambient });
+        return (shapes, objects, lights, nodes, triangles);
+
+        // 単位形状を、半分の大きさ half で pose に置く。
+        void Place(ShapeData data, Guid id, Pose pose, Vector3D half)
+        {
             // 逆変換の行。差は FP64 で取り、FP32 にするのは最後だけにする。
             var offset = camera.Position - pose.Position;
             Vector3D Row(Vector3D axis, double h) => pose.Rotation.Rotate(axis) * (1 / h);
@@ -245,18 +265,32 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
             // 単位形状はどれも ±1 の立方体に収まる。小半径の分だけはみ出すトーラスを除く。
             var reach = half.Length * (1 + data.Minor) / camera.Focus;
             data.ReachSquared = (float)(reach * reach);
-            if (sources.TryGetValue(node.Id, out var source))
+            if (sources.TryGetValue(id, out var source))
             {
                 // 点光源を持つ物体は自分で光り、自分の光を遮らない。
                 data.Emission = lights[source].Color;
                 lights[source] = lights[source] with { Owner = shapes.Count };
             }
             shapes.Add(data);
-            objects.Add(node.Id);
+            objects.Add(id);
         }
-        if (scene.View.AmbientLight)
-            lights.Add(new() { Kind = LightKind.Ambient });
-        return (shapes, objects, lights, nodes, triangles);
+
+        // 容器は、中が見えるように、縁の12本の細い棒だけを描く。
+        void Frame(Guid id, Pose pose, Vector3D half)
+        {
+            var width = 0.004 * Math.Max(half.X, Math.Max(half.Y, half.Z));
+            for (var i = 0; i < 12; i++)
+            {
+                var (a, b) = (i % 4 < 2 ? -1 : 1, i % 2 == 0 ? -1 : 1);
+                var (at, size) = (i / 4) switch
+                {
+                    0 => (new Vector3D(0, a * (half.Y + width), b * (half.Z + width)), new Vector3D(half.X + 2 * width, width, width)),
+                    1 => (new Vector3D(a * (half.X + width), 0, b * (half.Z + width)), new Vector3D(width, half.Y + 2 * width, width)),
+                    _ => (new Vector3D(a * (half.X + width), b * (half.Y + width), 0), new Vector3D(width, width, half.Z + 2 * width)),
+                };
+                Place(new() { Kind = ShapeKind.Box, Color = new(0.6f, 0.65f, 0.7f), IsGuide = 1 }, id, new(pose.Transform(at), pose.Rotation), size);
+            }
+        }
 
         void Append(IReadOnlyList<BvhNode> addedNodes, IReadOnlyList<TriangleData> addedTriangles)
         {
@@ -288,9 +322,9 @@ public sealed class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> me
     {
         for (var i = 0; i < shapes.IntLength; i++)
         {
-            if (i == owner)
-                continue;
             var shape = shapes[i];
+            if (i == owner || shape.IsGuide != 0)
+                continue;
             if (shape.IsMissedBy(start, direction))
                 continue;
             shape.T += shape.ToLocal(start);

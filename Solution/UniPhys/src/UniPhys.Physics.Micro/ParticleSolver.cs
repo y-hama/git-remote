@@ -79,6 +79,7 @@ public sealed class ParticleSolver : IDisposable
     private readonly int atoms, beads;
     private readonly MemoryBuffer1D<int, Stride1D.Dense> layers, places, owners;
     private readonly MemoryBuffer1D<Point3, Stride1D.Dense> modes;
+    private readonly MemoryBuffer1D<Bump, Stride1D.Dense> bumps;
     private readonly MemoryBuffer1D<float, Stride1D.Dense> mixing;
     private readonly MemoryBuffer1D<RingMode, Stride1D.Dense> turning;
     private uint shaken;
@@ -126,6 +127,8 @@ public sealed class ParticleSolver : IDisposable
         weights = accelerator.Allocate1D(kinds.Select(k => (float)(1 / k.Mass)).ToArray());
         pairs = accelerator.Allocate1D((from a in kinds from b in kinds select PairData.Of(a, b, cutoff)).ToArray());
         neighbors = accelerator.Allocate1D<int>(1);
+        bumps = accelerator.Allocate1D<Bump>(count);
+        bumps.MemSetToZero();
         layers = accelerator.Allocate1D<int>(count);
         places = accelerator.Allocate1D<int>(count);
         owners = accelerator.Allocate1D<int>(count);
@@ -219,6 +222,13 @@ public sealed class ParticleSolver : IDisposable
         return result;
     }
 
+    /// <summary>これまでに壁から受けた、運動量、箱の角のまわりの角運動量、壁を垂直に押した力積の大きさの合計。</summary>
+    public (Vector3D Momentum, Vector3D AngularMomentum, double Push) Outside()
+    {
+        var all = bumps.GetAsArray1D();
+        return (all.Aggregate(Vector3D.Zero, (s, b) => s + b.Kick.ToDouble()), all.Aggregate(Vector3D.Zero, (s, b) => s + b.Turn.ToDouble()), all.Sum(b => (double)b.Push));
+    }
+
     /// <summary>すべての速度を同じ割合で変える。望む温度の状態を用意するために使う。</summary>
     public void ScaleVelocities(double factor)
     {
@@ -239,7 +249,7 @@ public sealed class ParticleSolver : IDisposable
 
     public void Dispose()
     {
-        foreach (var b in (IDisposable[])[positions, listed, velocities, forces, types, counts, starts, flag, pairs, weights, sums, neighbors, charge, layers, places, owners, modes, mixing, turning])
+        foreach (var b in (IDisposable[])[positions, listed, velocities, forces, types, counts, starts, flag, pairs, weights, sums, neighbors, charge, layers, places, owners, modes, mixing, turning, bumps])
             b.Dispose();
         electric?.Dispose();
     }
@@ -254,7 +264,7 @@ public sealed class ParticleSolver : IDisposable
     private State Views => new()
     {
         Positions = positions.View, Listed = listed.View, Velocities = velocities.View, Forces = forces.View, Types = types.View, Counts = counts.View,
-        Starts = starts.View, Flag = flag.View, Neighbors = neighbors.View, Pairs = pairs.View, Weights = weights.View, Charges = charge.View, Layers = layers.View, Places = places.View, Atoms = owners.View, Modes = modes.View, Mixing = mixing.View, Turning = turning.View, Sums = sums.View,
+        Starts = starts.View, Flag = flag.View, Neighbors = neighbors.View, Pairs = pairs.View, Weights = weights.View, Charges = charge.View, Layers = layers.View, Places = places.View, Atoms = owners.View, Modes = modes.View, Bumps = bumps.View, Mixing = mixing.View, Turning = turning.View, Sums = sums.View,
     };
 
     private readonly int[] flagRead = new int[1];
@@ -381,9 +391,17 @@ public sealed class ParticleSolver : IDisposable
             var p = state.Positions[i] + v * s.TimeStep;
             if (s.Boundary == (int)ParticleBoundary.Walls)
             {
+                var before = v;
                 (p.X, v.X) = Bounce(p.X, v.X, s.Size.X);
                 (p.Y, v.Y) = Bounce(p.Y, v.Y, s.Size.Y);
                 (p.Z, v.Z) = Bounce(p.Z, v.Z, s.Size.Z);
+                var kick = (v - before) * (1f / state.Weights[state.Types[i]]);
+                if (Point3.Dot(kick, kick) > 0f)
+                    state.Bumps[i] = new()
+                    {
+                        Kick = state.Bumps[i].Kick + kick, Turn = state.Bumps[i].Turn + Point3.Cross(p, kick),
+                        Push = state.Bumps[i].Push + XMath.Abs(kick.X) + XMath.Abs(kick.Y) + XMath.Abs(kick.Z),
+                    };
             }
             state.Positions[i] = p;
             state.Velocities[i] = v;
@@ -579,6 +597,7 @@ public sealed class ParticleSolver : IDisposable
         public ArrayView<PairData> Pairs;
         public ArrayView<float> Weights, Charges, Mixing;
         public ArrayView<RingMode> Turning;
+        public ArrayView<Bump> Bumps;
         public ArrayView<PairSums> Sums;
     }
 }
@@ -595,6 +614,13 @@ public struct PairData
         var q3 = Math.Pow(size / cutoff, 6);
         return new() { Size = (float)(size * size), Well = (float)well, Shift = (float)(well * q3 * (q3 - 1)) };
     }
+}
+
+/// <summary>1つの場所の粒子が壁から受けた力積の合計。</summary>
+public struct Bump
+{
+    public Point3 Kick, Turn;
+    public float Push;
 }
 
 /// <summary>経路積分の輪の、1つの成分の進め方。</summary>
@@ -618,6 +644,7 @@ public struct Point3(float x, float y, float z)
     public static Point3 operator -(Point3 a, Point3 b) => new(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
     public static Point3 operator *(Point3 a, float s) => new(a.X * s, a.Y * s, a.Z * s);
     public static float Dot(Point3 a, Point3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
+    public static Point3 Cross(Point3 a, Point3 b) => new(a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X);
     public static Point3 From(Vector3D v) => new((float)v.X, (float)v.Y, (float)v.Z);
     public readonly Vector3D ToDouble() => new(X, Y, Z);
 }

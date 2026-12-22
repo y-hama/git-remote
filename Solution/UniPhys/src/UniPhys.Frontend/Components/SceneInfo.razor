@@ -9,6 +9,9 @@
         <label class="check"><input type="checkbox" data-testid="show-axes" checked="@(App.Scene?.ShowAxes)" @onchange="e => App.SetView(new() { ShowAxes = (bool)e.Value! })" />@L["ShowAxes"]</label>
         <dl><div><dt>@L["Scale"]</dt><dd data-testid="scale-name">@L[App.Scene?.Scale switch { Scale.Micro => "ScaleMicro", Scale.Macro => "ScaleMacro", _ => "ScaleNormal" }]</dd></div></dl>
 
+        @* 原子や量子の波では、重力は無視できるほど弱い。 *@
+        @if (App.Scene?.Scale != Scale.Micro)
+        {
         <h3>@L["Gravity"]</h3>
         <div class="gravity" title="@L["GravityHint"]">
             <label for="gravity-preset">@L["GravityPreset"]</label>
@@ -21,6 +24,7 @@
             </select>
             <ValueEditor Id="gravity" Label="@L["GravityVector"]" Unit="gravityUnit" Vector="App.Scene?.Gravity ?? new()" Disabled="Running" OnVector="(v, cancel) => App.Edit(new EditItem { SetGravity = v })" />
         </div>
+        }
 
         <h3>@L["Cameras"]</h3>
         <div role="listbox" aria-label="@L["Cameras"]">

@@ -9,6 +9,7 @@
     <ProjectReference Include="../UniPhys.Core/UniPhys.Core.csproj" />
     <ProjectReference Include="../UniPhys.Compute/UniPhys.Compute.csproj" />
     <ProjectReference Include="../UniPhys.Physics.Continuum/UniPhys.Physics.Continuum.csproj" />
+    <ProjectReference Include="../UniPhys.Physics.Micro/UniPhys.Physics.Micro.csproj" />
     <ProjectReference Include="../UniPhys.Physics.Validation/UniPhys.Physics.Validation.csproj" />
     <ProjectReference Include="../UniPhys.Recording/UniPhys.Recording.csproj" />
     <ProjectReference Include="../UniPhys.Rendering/UniPhys.Rendering.csproj" />

@@ -6,6 +6,26 @@ namespace UniPhys.Bench;
 /// <summary>ミクロの合格基準（docs/plan/M3.md）を測る。</summary>
 internal static class MicroVerification
 {
+    /// <summary>固体と液体が並んでつり合う温度を、力を打ち切る距離を変えて測り、すべてを足した時の値を見積もる（H-7）。CPU では1時間近くかかる。</summary>
+    public static void Melt()
+    {
+        using var devices = new ComputeDevices();
+        var device = devices.AcceleratorFor(DeviceRole.Physics);
+        Console.WriteLine("| 打ち切り ÷ σ | つり合った温度 | 固体の割合 |\n| --- | --- | --- |");
+        var points = new List<(double X, double Y)>();
+        foreach (var (cutoff, across, start) in ((double, int, double)[])[(3, 5, 0.62), (4, 5, 0.58), (5, 7, 0.60)])
+        {
+            var last = LiquidScenarios.Melting(device, start, cutoff, across).TakeLast(4).ToArray();
+            var temperature = last.Average(p => p.Temperature);
+            Console.WriteLine($"| {cutoff} | {temperature:F4} | {last.Average(p => p.Solid):F2} |");
+            // 打ち切った先の引力は、打ち切る距離の3乗に反比例する。
+            points.Add((Math.Pow(cutoff, -3), temperature));
+        }
+        var (x, y) = (points.Average(p => p.X), points.Average(p => p.Y));
+        var slope = points.Sum(p => (p.X - x) * (p.Y - y)) / points.Sum(p => (p.X - x) * (p.X - x));
+        Console.WriteLine($"\n打ち切らない時の見積もり: {y - slope * x:F4}（公表値 約 0.69）");
+    }
+
     public static void Run(int steps)
     {
         using var devices = new ComputeDevices();

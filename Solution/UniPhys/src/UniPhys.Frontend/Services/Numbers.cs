@@ -13,9 +13,17 @@ public static class Numbers
 
     /// <summary>時刻。長くなったら日や年で表す。</summary>
     public static string Clock(double seconds, string days, string years) =>
-        seconds < 1e5 ? $"{seconds.ToString("0.000", CultureInfo.InvariantCulture)} s"
+        seconds is > 0 and < 1e-3 ? Short(seconds)
+        : seconds < 1e5 ? $"{seconds.ToString("0.000", CultureInfo.InvariantCulture)} s"
         : seconds < 1000 * 86400 ? $"{(seconds / 86400).ToString("0.00", CultureInfo.InvariantCulture)} {days}"
         : $"{(seconds / 31_557_600).ToString("0.000", CultureInfo.InvariantCulture)} {years}";
+
+    /// <summary>1秒より短い時間。</summary>
+    public static string Short(double seconds)
+    {
+        var (unit, size) = Math.Abs(seconds) switch { >= 1e-3 or 0 => ("ms", 1e-3), >= 1e-6 => ("µs", 1e-6), >= 1e-9 => ("ns", 1e-9), >= 1e-12 => ("ps", 1e-12), _ => ("fs", 1e-15) };
+        return $"{(seconds / size).ToString("0.###", CultureInfo.InvariantCulture)} {unit}";
+    }
 
     /// <summary>ベクトルの成分。0 のはずの成分に残る丸め誤差は、0 と表す。</summary>
     public static string Component(double value) => value.ToString(Math.Abs(value) >= 1e6 ? "0.##E+0" : Digits(value), CultureInfo.InvariantCulture) is var text && text == "-0" ? "0" : text;

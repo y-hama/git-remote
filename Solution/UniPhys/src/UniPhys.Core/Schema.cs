@@ -6,7 +6,7 @@ public enum SceneScale { Micro, Normal, Macro }
 
 public readonly record struct LocalizedText(string Ja, string En);
 
-public enum Dimension { None, Length, Velocity, AngularVelocity, Density, Stress, Angle, Mass, Energy, Viscosity }
+public enum Dimension { None, Length, Velocity, AngularVelocity, Density, Stress, Angle, Mass, Energy, Viscosity, Temperature, Pressure }
 
 /// <summary>画面に出す単位。表示値 = SI 値 / SiPerUnit。</summary>
 public readonly record struct DisplayUnit(string Symbol, double SiPerUnit);
@@ -31,8 +31,13 @@ public static class Units
         (Dimension.AngularVelocity, _) => new("rad/s", 1),
         (Dimension.Density, _) => new("kg/m³", 1),
         (Dimension.Stress, _) => new("Pa", 1),
+        (Dimension.Mass, SceneScale.Micro) => new("u", 1.66053906660e-27),
         (Dimension.Mass, _) => new("kg", 1),
         (Dimension.Viscosity, _) => new("Pa·s", 1),
+        (Dimension.Energy, SceneScale.Micro) => new("eV", 1.602176634e-19),
+        (Dimension.Temperature, _) => new("K", 1),
+        (Dimension.Pressure, SceneScale.Micro) => new("MPa", 1e6),
+        (Dimension.Pressure, _) => new("Pa", 1),
         (Dimension.Energy, _) => new("J", 1),
         (Dimension.Angle, _) => new("°", Math.PI / 180),
         _ => new("", 1),
@@ -81,7 +86,7 @@ public sealed record TraitDefinition(string Key, LocalizedText Name, ImmutableAr
 
 public static class TraitKeys
 {
-    public const string Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics";
+    public const string Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics", Particles = "particles", Container = "container";
 }
 
 public static class SchemaCatalog
@@ -192,7 +197,34 @@ public static class SchemaCatalog
             },
             InitialVector("velocity", new("初速度", "Initial velocity"), Dimension.Velocity) with { VisibleWhen = ("model", ["auto", "elastic", "rigid", "fluid"]) },
             InitialVector("angularVelocity", new("初期角速度", "Initial angular velocity"), Dimension.AngularVelocity) with { VisibleWhen = ("model", ["auto", "elastic", "rigid"]) },
-        ]) { IsPhysical = true },
+        ]) { IsPhysical = true, Scales = [SceneScale.Normal, SceneScale.Macro] },
+
+        new(TraitKeys.Particles, new("粒子集団", "Particles"),
+        [
+            Choice("substance", new("物質", "Substance"), new("形状の中を満たす原子やイオン。力は、希ガスでは Lennard-Jones、塩ではそれに電気の力を加えたもの", "Atoms or ions that fill the shape. Noble gases interact by Lennard-Jones forces; salt also by electric forces"), true, "argon",
+                new("neon", new("ネオン", "Neon")), new("argon", new("アルゴン", "Argon")), new("krypton", new("クリプトン", "Krypton")), new("xenon", new("キセノン", "Xenon")),
+                new("salt", new("塩（塩化ナトリウム）", "Salt (sodium chloride)"))),
+            Choice("packing", new("詰め方", "Packing"), new("時刻0では、どちらも結晶の並びに置く。固体の密度は、絶対零度で圧力が 0 になる密度", "Both start from a crystal arrangement. The density of the solid is that at zero temperature and pressure"), true, "solid",
+                new("solid", new("固体の密度", "Density of the solid")), new("custom", new("密度を指定", "Given density"))),
+            new("density", PropertyType.Real, new("密度", "Density"), new("アルゴンの液体は約 1400、1気圧で 0 ℃ の気体は約 1.8", "About 1400 for liquid argon and 1.8 for the gas at 0 °C and 1 atm"))
+            {
+                Dimension = Dimension.Density, Min = 0, ExclusiveMin = true, RequiresReset = true, VisibleWhen = ("packing", ["custom"]), Default = _ => new PropertyValue.Real(1400),
+            },
+            new("temperature", PropertyType.Real, new("初めの温度", "Initial temperature"), new("時刻0の温度。その後の温度は、粒子の運動から決まる", "Temperature at time 0; afterwards it follows from the motion of the particles"))
+            {
+                Dimension = Dimension.Temperature, Min = 0, RequiresReset = true, Default = _ => new PropertyValue.Real(40),
+            },
+            InitialVector("velocity", new("初速度", "Initial velocity"), Dimension.Velocity),
+        ]) { IsPhysical = true, Scales = [SceneScale.Micro] },
+
+        new(TraitKeys.Container, new("容器", "Container"),
+        [
+            new("size", PropertyType.Vector, new("内側の大きさ", "Inner size"), new("粒子の中心や波が動ける範囲。壁は動かず、粒子を跳ね返す", "Region open to particle centers and waves. The walls do not move and reflect particles"))
+            {
+                Dimension = Dimension.Length, Min = 0, ExclusiveMin = true, RequiresReset = true,
+                Default = s => new PropertyValue.Vector(Vector3D.One * (5 * Units.CharacteristicLength(s))),
+            },
+        ]) { IsPhysical = true, Scales = [SceneScale.Micro] },
     ];
 
     public static TraitDefinition? Find(string key) => Traits.FirstOrDefault(t => t.Key == key);
