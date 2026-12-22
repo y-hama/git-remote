@@ -55,6 +55,8 @@ public sealed class HeatField : IDisposable
 
     /// <summary>物体ごとの、平均と最高の温度 [K]。</summary>
     public (double Mean, double Highest)[] States { get; private set; } = [];
+    /// <summary>物体ごとの、融けた割合。融けない物体では null。</summary>
+    public double?[] Melted { get; private set; } = [];
     public double MeanTemperature => solver.MeanTemperature();
     /// <summary>すべての物体を 1 K 温めるのに要る熱 [J/K]。</summary>
     public double Capacity => solver.Capacity;
@@ -92,6 +94,7 @@ public sealed class HeatField : IDisposable
     private void Read()
     {
         States = solver.Look();
+        Melted = solver.Molten();
         var now = solver.Temperatures();
         (Low, High) = (Math.Min(Low, now.Min()), Math.Max(High, now.Max()));
         Maps = [.. grids.Select((g, b) => new TemperatureGrid(g.X, g.Y, g.Z, bodies[b].Shape.Min, g.Cell, Array.ConvertAll(sources[b], s => (float)(2 * now[s.Near] - now[s.Far]))))];

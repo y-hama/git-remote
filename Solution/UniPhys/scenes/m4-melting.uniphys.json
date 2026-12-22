@@ -1,0 +1,338 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Normal",
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": true,
+    "showHeat": true,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        0.01
+      ],
+      "distance": 0.24,
+      "azimuth": -1.3,
+      "elevation": 0.4,
+      "fov": 0.785
+    }
+  },
+  "nodes": [
+    {
+      "type": "object",
+      "id": "00000001-0000-0000-0000-000000000000",
+      "name": "熱い銅板",
+      "position": [
+        0,
+        0,
+        -0.01
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.24,
+              0.08,
+              0.02
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.72,
+              0.4,
+              0.25
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 8960,
+            "young": 210000000000.0,
+            "poisson": 0.3,
+            "friction": 0.4,
+            "restitution": 0.1
+          }
+        },
+        {
+          "key": "heat",
+          "values": {
+            "temperature": 343.15,
+            "conductivity": 400,
+            "capacity": 385,
+            "emissivity": 0.9,
+            "surroundings": 293.15,
+            "transfer": 5,
+            "latent": 0,
+            "melting": 1358
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000002-0000-0000-0000-000000000000",
+      "name": "ガリウム（融ける）",
+      "position": [
+        -0.075,
+        0,
+        0.01
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.02,
+              0.02,
+              0.02
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.7,
+              0.75,
+              0.8
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 5910,
+            "young": 120000000000.0,
+            "poisson": 0.3,
+            "friction": 0.4,
+            "restitution": 0.1
+          }
+        },
+        {
+          "key": "heat",
+          "values": {
+            "temperature": 293.15,
+            "conductivity": 35,
+            "capacity": 370,
+            "emissivity": 0.3,
+            "surroundings": 293.15,
+            "transfer": 5,
+            "latent": 80160,
+            "melting": 302.9
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000003-0000-0000-0000-000000000000",
+      "name": "ガリウム（融けないとした場合）",
+      "position": [
+        -0.0,
+        0,
+        0.01
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.02,
+              0.02,
+              0.02
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.7,
+              0.75,
+              0.8
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 5910,
+            "young": 210000000000.0,
+            "poisson": 0.3,
+            "friction": 0.4,
+            "restitution": 0.1
+          }
+        },
+        {
+          "key": "heat",
+          "values": {
+            "temperature": 293.15,
+            "conductivity": 35,
+            "capacity": 370,
+            "emissivity": 0.3,
+            "surroundings": 293.15,
+            "transfer": 5,
+            "latent": 0,
+            "melting": 302.9
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000004-0000-0000-0000-000000000000",
+      "name": "氷",
+      "position": [
+        0.075,
+        0,
+        0.01
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.02,
+              0.02,
+              0.02
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.6,
+              0.8,
+              0.95
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 917,
+            "young": 70000000000.0,
+            "poisson": 0.3,
+            "friction": 0.4,
+            "restitution": 0.1
+          }
+        },
+        {
+          "key": "heat",
+          "values": {
+            "temperature": 263.15,
+            "conductivity": 2.2,
+            "capacity": 2100,
+            "emissivity": 0.3,
+            "surroundings": 293.15,
+            "transfer": 5,
+            "latent": 333600,
+            "melting": 273.15
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000009-0000-0000-0000-000000000000",
+      "name": "照明",
+      "position": [
+        -0.3,
+        -0.4,
+        0.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "light",
+          "values": {
+            "kind": "point",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "intensity": 0.02
+          }
+        }
+      ]
+    }
+  ],
+  "gravity": [
+    0,
+    0,
+    -9.80665
+  ],
+  "timeScale": 1
+}

@@ -153,7 +153,7 @@ public sealed class SceneWorld : IWorld
             heat = new(accelerator, [.. heated.Select(k =>
             {
                 var (node, trait) = (rigid[k].Node, rigid[k].Node.Trait(TraitKeys.Heat)!);
-                return new HeatedBody(k, BodyShape.Of(node, Pose.Identity, meshes)!, scene.WorldPose(node.Id), new(rigid[k].Body.Material.Density, trait.Real("conductivity"), trait.Real("capacity"), trait.Real("emissivity")),
+                return new HeatedBody(k, BodyShape.Of(node, Pose.Identity, meshes)!, scene.WorldPose(node.Id), new(rigid[k].Body.Material.Density, trait.Real("conductivity"), trait.Real("capacity"), trait.Real("emissivity")) { Latent = trait.Real("latent"), Melting = trait.Real("melting") },
                     trait.Real("temperature"), new(trait.Real("surroundings"), trait.Real("transfer")));
             })], solids!, detail.HeatCells, water);
         var magnetic = rigid.Index().Where(r => r.Item.Node.Trait(TraitKeys.Electromagnetism) is not null).ToArray();
@@ -224,7 +224,8 @@ public sealed class SceneWorld : IWorld
         for (var i = 0; i < rigid.Length; i++)
         {
             var (velocity, angular) = solids!.Speed(i);
-            bodies[rigid[i].Node.Id] = new(velocity, angular, parts[i].Mass, parts[i].KineticEnergy, 0) { Temperature = Array.IndexOf(heated, i) is >= 0 and var h ? heat!.States[h] : null, Circuit = circuits.TryGetValue(i, out var c) ? c : null };
+            var h = Array.IndexOf(heated, i);
+            bodies[rigid[i].Node.Id] = new(velocity, angular, parts[i].Mass, parts[i].KineticEnergy, 0) { Temperature = h >= 0 ? heat!.States[h] : null, Melted = h >= 0 ? heat!.Melted[h] : null, Circuit = circuits.TryGetValue(i, out var c) ? c : null };
         }
         foreach (var (id, from, members) in movers)
         {
@@ -316,8 +317,17 @@ public sealed class SceneWorld : IWorld
         }
         if (heat is not null)
         {
-            yield return new(new($"熱（{heated.Length}個）", $"Heat ({heated.Length})"), new("熱がすぐに流れ始める極限（フーリエの法則）。温度による膨張や融解は扱わない", "Limit of heat that starts to flow at once (Fourier's law); no expansion or melting"),
+            yield return new(new($"熱（{heated.Length}個）", $"Heat ({heated.Length})"), new("熱がすぐに流れ始める極限（フーリエの法則）。温度による膨張は扱わない", "Limit of heat that starts to flow at once (Fourier's law); no expansion"),
                 new("固体の中で熱の流れが整う時間（約 10 ピコ秒）÷ 格子1つに熱が広がる時間", "Time for heat flow to settle in a solid (about 10 ps) ÷ time for heat to cross a cell"), 1e-11 / heat.FastestSpread, 0.01);
+            if (heat.Melted.Index().MaxBy(m => m.Item ?? -1) is { Item: { } part } most)
+            {
+                var name = rigid[heated[most.Index]].Node.Name;
+                yield return new(new("融けた物の形", "Shape of melted bodies"), new("融けた所も流れ落ちず、固体と同じ形のまま動くとみなす。密度、比熱、熱伝導率は、固体と液体で同じ", "Melted parts do not flow and move with the solid; density, specific heat and conductivity stay those of the solid"),
+                    new($"融けた割合。最大は「{name}」", $"Melted share; largest for \"{name}\""), part, 0.1)
+                {
+                    Advice = new($"「{name}」は実際には融けて流れ、形が変わります。温度と、融けるのにかかる時間の目安だけを見てください", $"In reality \"{name}\" would flow and change shape; only its temperature and melting time are meaningful"),
+                };
+            }
             yield return new(new("触れ合う物の間の熱", "Heat between touching bodies"), new("すき間なく触れるとみなす。点や線で触れる所は、格子1つほどの広さで触れるとみなす", "Perfect contact; point and line contacts are as wide as about one cell"),
                 new("実際の面はざらついていて、これより伝わりにくい", "Real surfaces are rough and conduct less"));
         }

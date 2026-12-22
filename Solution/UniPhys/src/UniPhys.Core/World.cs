@@ -7,6 +7,8 @@ public sealed record BodyReport(Vector3D Velocity, Vector3D AngularVelocity, dou
 {
     /// <summary>平均と最高の温度 [K]。温度を計算しない物体では null。</summary>
     public (double Mean, double Highest)? Temperature { get; init; }
+    /// <summary>融けた割合。融けない物体では null。</summary>
+    public double? Melted { get; init; }
     /// <summary>コイルの電流 [A] と、磁場の変化で生まれた電圧 [V]。コイルでない物体では null。</summary>
     public (double Current, double Voltage)? Circuit { get; init; }
 }

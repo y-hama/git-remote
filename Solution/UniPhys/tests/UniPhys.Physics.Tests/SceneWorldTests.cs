@@ -418,6 +418,32 @@ public sealed class SceneWorldTests : IDisposable
         Assert.True(end.Bodies[box].Temperature!.Value.Highest > end.Bodies[box].Temperature!.Value.Mean);
     }
 
+    /// <summary>熱い台に載せた物は、融けている間は融ける温度のままで、台が失った熱は、温度と融解に使われた熱に等しい。</summary>
+    [Fact]
+    public void Body_on_a_hot_floor_melts_at_its_melting_point()
+    {
+        const double latent = 2000;
+        var floor = Add("box", new(0, 0, -0.05), "fixed", size: 0.1);
+        var box = Add("box", new(0, 0, 0.05), "fixed", size: 0.1);
+        Material(floor, 1000, 1e9);
+        Material(box, 1000, 1e9);
+        Warm(floor, 320, 4000);
+        Warm(box, 300, 4000);
+        foreach (var (key, value) in new[] { ("latent", latent), ("melting", 300) })
+            Edit(new SceneEdit.SetProperty(box, TraitKeys.Heat, key, new PropertyValue.Real(value)));
+        using var world = World();
+        Assert.Equal(0, world.Look().Bodies[box].Melted);
+        Assert.Null(world.Look().Bodies[floor].Melted);
+        while (world.Look() is { Bodies: var b } && b[box].Melted < 0.5)
+        {
+            Assert.InRange(b[box].Temperature!.Value.Mean, 299.99, 310);
+            Assert.InRange((320 - b[floor].Temperature!.Value.Mean) * 400 - (b[box].Temperature!.Value.Mean - 300) * 400 - b[box].Melted!.Value * latent, -5, 5);
+            for (var n = 0; n < 10; n++)
+                world.Step();
+        }
+        Assert.Contains(world.Look().Approximations, a => a.Target.En == "Shape of melted bodies" && a.Advice is not null);
+    }
+
     /// <summary>熱い箱を冷たい箱に載せると、触れた面を通って同じ温度に近づく。離れていれば変わらない。</summary>
     [Theory]
     [InlineData(0, true)]
