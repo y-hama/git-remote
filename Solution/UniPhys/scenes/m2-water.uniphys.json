@@ -469,7 +469,7 @@
     {
       "type": "object",
       "id": "00000009-0000-0000-0000-000000000000",
-      "name": "発泡スチロールの球",
+      "name": "バルサ材の球",
       "position": [
         -0.4,
         0,
@@ -508,7 +508,7 @@
           "key": "dynamics",
           "values": {
             "model": "rigid",
-            "density": 50,
+            "density": 160,
             "friction": 0.3,
             "restitution": 0.3,
             "velocity": [
@@ -521,7 +521,7 @@
               0,
               0
             ],
-            "young": 5000000.0
+            "young": 3000000000.0
           }
         }
       ]
