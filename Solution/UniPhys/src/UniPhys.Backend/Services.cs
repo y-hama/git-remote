@@ -313,7 +313,7 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
             Vector("位置（ワールド）", "Position (world)", Dimension.Length, pose.Position);
             Vector("回転（ワールド）", "Rotation (world)", Dimension.Angle, pose.Rotation.ToEuler());
             var body = s.World?.Bodies.GetValueOrDefault(id);
-            var moves = s.Scene.Nodes[id] is SceneGroup { Unified: true } || (s.Scene.Nodes[id] as SceneObject) is { } o && o.Trait(TraitKeys.Shape) is not null && o.Trait(TraitKeys.Dynamics) is not null;
+            var moves = s.Scene.Nodes[id] is SceneGroup { Unified: true } || (s.Scene.Nodes[id] as SceneObject) is { } o && o.Trait(TraitKeys.Shape) is not null && o.Trait(TraitKeys.Dynamics) is not null && o.Trait(TraitKeys.Electromagnetism)?.Text("role") != "particle";
             if (moves)
             {
                 Vector("速度", "Velocity", Dimension.Velocity, body?.Velocity);
@@ -331,6 +331,13 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
                     Number("電流", "Current", Dimension.Current, body?.Circuit?.Current);
                     Number("磁場の変化で生まれた電圧", "Induced voltage", Dimension.Voltage, body?.Circuit?.Voltage);
                 }
+            }
+            if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.Electromagnetism)?.Text("role") == "particle")
+            {
+                Vector("速度", "Velocity", Dimension.Velocity, body?.Velocity);
+                Number("速さ", "Speed", Dimension.Velocity, body?.Velocity.Length);
+                Number("運動エネルギー", "Kinetic energy", Dimension.Energy, body?.KineticEnergy);
+                Number("その場所の磁場", "Magnetic field there", Dimension.MagneticField, body?.Magnetic);
             }
         }
         if (s.World is { Total: var t } world)

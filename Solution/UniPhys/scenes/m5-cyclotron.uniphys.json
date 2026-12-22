@@ -1,0 +1,343 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Normal",
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": true,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        0
+      ],
+      "distance": 0.36,
+      "azimuth": -1.4,
+      "elevation": 0.75,
+      "fov": 0.785
+    }
+  },
+  "nodes": [
+    {
+      "type": "object",
+      "id": "00000001-0000-0000-0000-000000000000",
+      "name": "下のコイル",
+      "position": [
+        0,
+        0,
+        -0.05
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "torus",
+            "majorRadius": 0.1,
+            "minorRadius": 0.006
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.8,
+              0.45,
+              0.25
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 8960,
+            "young": 120000000000.0,
+            "poisson": 0.34,
+            "friction": 0.3,
+            "restitution": 0.2
+          }
+        },
+        {
+          "key": "electromagnetism",
+          "values": {
+            "role": "coil",
+            "turns": 100,
+            "resistivity": 1.68e-08,
+            "voltage": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000002-0000-0000-0000-000000000000",
+      "name": "上のコイル",
+      "position": [
+        0,
+        0,
+        0.05
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "torus",
+            "majorRadius": 0.1,
+            "minorRadius": 0.006
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.8,
+              0.45,
+              0.25
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 8960,
+            "young": 120000000000.0,
+            "poisson": 0.34,
+            "friction": 0.3,
+            "restitution": 0.2
+          }
+        },
+        {
+          "key": "electromagnetism",
+          "values": {
+            "role": "coil",
+            "turns": 100,
+            "resistivity": 1.68e-08,
+            "voltage": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000003-0000-0000-0000-000000000000",
+      "name": "遅い電子",
+      "position": [
+        0.015,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 0.003
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.2,
+              0.55,
+              0.95
+            ]
+          }
+        },
+        {
+          "key": "electromagnetism",
+          "values": {
+            "role": "particle",
+            "particle": "electron",
+            "velocity": [
+              0,
+              3050000.0,
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000004-0000-0000-0000-000000000000",
+      "name": "速さが2倍の電子",
+      "position": [
+        0.03,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 0.003
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.25,
+              0.8,
+              0.45
+            ]
+          }
+        },
+        {
+          "key": "electromagnetism",
+          "values": {
+            "role": "particle",
+            "particle": "electron",
+            "velocity": [
+              0,
+              6100000.0,
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000005-0000-0000-0000-000000000000",
+      "name": "速さが3倍の電子",
+      "position": [
+        0.045,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 0.003
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.95,
+              0.75,
+              0.2
+            ]
+          }
+        },
+        {
+          "key": "electromagnetism",
+          "values": {
+            "role": "particle",
+            "particle": "electron",
+            "velocity": [
+              0,
+              9150000.0,
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000006-0000-0000-0000-000000000000",
+      "name": "照明",
+      "position": [
+        -0.15,
+        -0.25,
+        0.35
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "light",
+          "values": {
+            "kind": "point",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "intensity": 0.004
+          }
+        }
+      ]
+    }
+  ],
+  "gravity": [
+    0,
+    0,
+    0
+  ],
+  "timeScale": 1e-08
+}
