@@ -425,6 +425,7 @@ src/
   UniPhys.Backend/          ASP.NET Core ホスト、描画ループ、画像圧縮
   UniPhys.Frontend/         Blazor Server
   UniPhys.Physics.Common/   物理ソルバ共通の数値型、単位、保存量
+  UniPhys.Physics.Continuum/ GPR 連続体のソルバ
   UniPhys.Physics.Validation/ 検証用 MPM、理論値、合格基準の測り方
   UniPhys.Bench/            実機のデバイスの計測、物理の合格基準の測定
 tests/
@@ -445,7 +446,7 @@ config/                     Common.props（共通のビルド設定）、Package
 
 ```
 src/
-  UniPhys.Physics.*/        Continuum(GPR), EM, Gravity(Weak/NR/Background), Quantum(GPE), MD, Thermo（M1 以降）
+  UniPhys.Physics.*/        EM, Gravity(Weak/NR/Background), Quantum(GPE), MD, Thermo（M1 以降）
   UniPhys.Recording/        mp4・CSV（M2）
 ```
 
