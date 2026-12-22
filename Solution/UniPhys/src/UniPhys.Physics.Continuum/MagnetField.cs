@@ -6,7 +6,7 @@ namespace UniPhys.Physics.Continuum;
 /// <summary>剛体に、触れ合いと引力のほかに働く力。</summary>
 public interface IRemoteForces
 {
-    /// <summary>物体が time だけ動いた後に呼ばれる。今の配置で物体が受ける力と、点 At のまわりのモーメントを返す。</summary>
+    /// <summary>物体が time だけ動いた後に呼ばれる。今の配置で物体が受ける力と、点 At のまわりのモーメントを返す。物体の番号は RigidSolver のものか、RemoteForces.Outside。</summary>
     IReadOnlyList<(int Body, Vector3D Force, Vector3D At, Vector3D Moment)> Act(double time);
 
     /// <summary>力の変化を追える、最も長い時間刻み。</summary>
