@@ -6,7 +6,7 @@ public enum SceneScale { Micro, Normal, Macro }
 
 public readonly record struct LocalizedText(string Ja, string En);
 
-public enum Dimension { None, Length, Velocity, AngularVelocity, Density, Stress, Angle, Mass, Energy, Viscosity, Temperature, Pressure }
+public enum Dimension { None, Length, Velocity, AngularVelocity, Density, Stress, Angle, Mass, Energy, Viscosity, Temperature, Pressure, Conductivity, HeatCapacity, HeatTransfer }
 
 /// <summary>画面に出す単位。表示値 = SI 値 / SiPerUnit。</summary>
 public readonly record struct DisplayUnit(string Symbol, double SiPerUnit);
@@ -36,6 +36,9 @@ public static class Units
         (Dimension.Viscosity, _) => new("Pa·s", 1),
         (Dimension.Energy, SceneScale.Micro) => new("eV", 1.602176634e-19),
         (Dimension.Temperature, _) => new("K", 1),
+        (Dimension.Conductivity, _) => new("W/(m·K)", 1),
+        (Dimension.HeatCapacity, _) => new("J/(kg·K)", 1),
+        (Dimension.HeatTransfer, _) => new("W/(m²·K)", 1),
         (Dimension.Pressure, SceneScale.Micro) => new("MPa", 1e6),
         (Dimension.Pressure, _) => new("Pa", 1),
         (Dimension.Energy, _) => new("J", 1),
@@ -86,7 +89,7 @@ public sealed record TraitDefinition(string Key, LocalizedText Name, ImmutableAr
 
 public static class TraitKeys
 {
-    public const string Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics", Particles = "particles", Container = "container";
+    public const string Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics", Heat = "heat", Particles = "particles", Container = "container";
 }
 
 public static class SchemaCatalog
@@ -208,6 +211,34 @@ public static class SchemaCatalog
             InitialVector("velocity", new("初速度", "Initial velocity"), Dimension.Velocity) with { VisibleWhen = ("model", ["auto", "elastic", "rigid", "fluid"]) },
             InitialVector("angularVelocity", new("初期角速度", "Initial angular velocity"), Dimension.AngularVelocity) with { VisibleWhen = ("model", ["auto", "elastic", "rigid"]) },
         ]) { IsPhysical = true, Scales = [SceneScale.Normal, SceneScale.Macro] },
+
+        new(TraitKeys.Heat, new("熱", "Heat"),
+        [
+            new("temperature", PropertyType.Real, new("初めの温度", "Initial temperature"), new("時刻0の、物体の全体の温度。20 ℃ は 293.15 K", "Temperature of the whole body at time 0; 20 °C is 293.15 K"))
+            {
+                Dimension = Dimension.Temperature, Min = 0, RequiresReset = true, Default = _ => new PropertyValue.Real(293.15),
+            },
+            new("conductivity", PropertyType.Real, new("熱伝導率", "Thermal conductivity"), new("熱の伝わりやすさ。銅は約 400、鉄は約 80、ガラスは約 1、木は約 0.15", "About 400 for copper, 80 for iron, 1 for glass and 0.15 for wood"))
+            {
+                Dimension = Dimension.Conductivity, Min = 0, ExclusiveMin = true, RequiresReset = true, Default = _ => new PropertyValue.Real(80),
+            },
+            new("capacity", PropertyType.Real, new("比熱", "Specific heat"), new("1 kg を 1 K 温めるのに要る熱。銅は約 385、鉄は約 450、ガラスは約 800、木は約 1700", "Heat needed to warm 1 kg by 1 K: about 385 for copper, 450 for iron, 800 for glass and 1700 for wood"))
+            {
+                Dimension = Dimension.HeatCapacity, Min = 0, ExclusiveMin = true, RequiresReset = true, Default = _ => new PropertyValue.Real(450),
+            },
+            new("emissivity", PropertyType.Real, new("放射率", "Emissivity"), new("表面が熱を光として出す割合。真っ黒な物は 1、磨いた金属は約 0.05、0 なら出さない", "Share of heat radiated by the surface compared with a black body; about 0.05 for polished metal, 0 for none"))
+            {
+                Min = 0, Max = 1, RequiresReset = true, Default = _ => new PropertyValue.Real(0.9),
+            },
+            new("surroundings", PropertyType.Real, new("周りの温度", "Temperature of the surroundings"), new("物体を遠くで囲む壁と、触れている空気の温度", "Temperature of the distant walls and of the air around the body"))
+            {
+                Dimension = Dimension.Temperature, Min = 0, RequiresReset = true, Default = _ => new PropertyValue.Real(293.15),
+            },
+            new("transfer", PropertyType.Real, new("空気への伝わりやすさ", "Heat transfer to air"), new("表面から空気などへ逃げる熱。真空なら 0、静かな空気は約 5〜10、風は約 10〜100", "Heat carried off by air: 0 in vacuum, about 5 to 10 in still air and 10 to 100 in wind"))
+            {
+                Dimension = Dimension.HeatTransfer, Min = 0, RequiresReset = true, Default = _ => new PropertyValue.Real(0),
+            },
+        ]) { IsPhysical = true, Scales = [SceneScale.Normal] },
 
         new(TraitKeys.Particles, new("粒子集団", "Particles"),
         [

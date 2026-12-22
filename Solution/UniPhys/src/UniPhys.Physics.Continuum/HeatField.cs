@@ -1,0 +1,141 @@
+using ILGPU.Runtime;
+using UniPhys.Core;
+
+namespace UniPhys.Physics.Continuum;
+
+/// <summary>温度を計算する剛体。</summary>
+/// <param name="Index">RigidSolver での番号。</param>
+/// <param name="Shape">物体に固定した座標での形。</param>
+/// <param name="Start">時刻0の位置と向き。</param>
+public sealed record HeatedBody(int Index, BodyShape Shape, Pose Start, HeatMaterial Material, double Temperature, HeatSurroundings Outside);
+
+/// <summary>シーンの剛体の温度。物体に固定した格子で解き、触れ合う所の伝導と、摩擦や衝突で出た熱を加える。</summary>
+public sealed class HeatField : IDisposable
+{
+    /// <summary>物体の厚さの半分を、幾つの格子に分けるか。</summary>
+    private const int cellsAcross = 8;
+    /// <summary>表面がこれより近ければ、触れているとみなす。格子の幅を1とする。</summary>
+    private const double near = 0.02;
+    /// <summary>熱を進める間隔 [s]。熱が広がるのは動きよりずっと遅いので、動きの1ステップごとには解かない。</summary>
+    private const double interval = 1.0 / 60;
+
+    private readonly HeatedBody[] bodies;
+    private readonly HeatGrid[] grids;
+    private readonly HeatSolver<float, Fp32> solver;
+    private readonly RigidSolver solids;
+    private readonly Dictionary<int, int> places;
+    private readonly Dictionary<(int, int), (Pose Pose, List<(int, int, double)> Touching)> pairs = [];
+    private double waiting;
+
+    /// <param name="maxCells">すべての物体の、格子の数の目安。</param>
+    public HeatField(Accelerator accelerator, IReadOnlyList<HeatedBody> bodies, RigidSolver solids, long maxCells)
+    {
+        (this.bodies, this.solids) = ([.. bodies], solids);
+        places = bodies.Index().ToDictionary(b => b.Item.Index, b => b.Index);
+        grids = [.. bodies.Select(b => Divide(b.Shape, (double)maxCells / bodies.Count))];
+        solver = new(accelerator, [.. bodies.Select((b, i) => new HeatBody(grids[i], p => b.Shape.Contains(b.Shape.Min + p) ? b.Material : null, _ => b.Temperature, b.Outside))]);
+        solids.KeepsHeat = true;
+        Meet();
+        States = solver.Look();
+    }
+
+    /// <summary>物体ごとの、平均と最高の温度 [K]。</summary>
+    public (double Mean, double Highest)[] States { get; private set; }
+    public double MeanTemperature => solver.MeanTemperature();
+    /// <summary>時刻0から増えた、物体が持つ熱 [J]。</summary>
+    public double Gained => solver.Heat();
+    public long Cells => solver.CellCount;
+    /// <summary>熱が格子1つに広がる時間のうち、最も短いもの [s]。</summary>
+    public double FastestSpread => bodies.Select((b, i) => Math.Pow(Math.Min(grids[i].Cell.X, Math.Min(grids[i].Cell.Y, grids[i].Cell.Z)), 2) / b.Material.Diffusivity).Min();
+    /// <summary>触れ合っている面の広さの合計 [m²]。</summary>
+    public double TouchingArea => pairs.Values.Sum(p => p.Touching.Sum(t => t.Item3));
+
+    /// <summary>剛体が time だけ進んだ後に呼ぶ。</summary>
+    public void Run(double time)
+    {
+        waiting += time;
+        if (waiting < interval * (1 - 1e-9))
+            return;
+        Meet();
+        foreach (var (a, b, point, heat) in solids.TakeHeat())
+        {
+            // 触れた所で出た熱は、熱の染み込みやすさ √(kρc) の割合で両方へ分かれる。温度を計算しない相手の分は、ここには入らない。
+            var (ka, kb) = (Pull(a), Pull(b));
+            Give(a, point, ka + kb > 0 ? heat * (kb == 0 ? 0.5 : ka / (ka + kb)) : 0);
+            Give(b, point, ka + kb > 0 ? heat * (ka == 0 ? 0.5 : kb / (ka + kb)) : 0);
+        }
+        solver.Step(waiting);
+        waiting = 0;
+        States = solver.Look();
+    }
+
+    public void Dispose() => solver.Dispose();
+
+    private double Pull(int index) => places.TryGetValue(index, out var b) ? Math.Sqrt(bodies[b].Material.Conductivity * bodies[b].Material.Density * bodies[b].Material.Capacity) : 0;
+
+    private Pose Place(int b) => solids.Placement(bodies[b].Index) * bodies[b].Start;
+
+    private void Give(int index, Vector3D point, double heat)
+    {
+        if (heat == 0 || !places.TryGetValue(index, out var b))
+            return;
+        var p = Place(b).Inverse().Transform(point) - bodies[b].Shape.Min;
+        var cell = solver.Find(b, p);
+        // 点は表面にあるので、丸めで格子の外に出ることがある。その時は、最も近い表面に加える。
+        if (cell < 0)
+            cell = solver.Start(b) + solver.Patches(b).MinBy(s => (s.Point - p).Length).Cell;
+        solver.Add(cell, heat);
+    }
+
+    /// <summary>触れ合っている表面を探す。</summary>
+    private void Meet()
+    {
+        var changed = false;
+        for (var a = 0; a < bodies.Length; a++)
+            for (var b = a + 1; b < bodies.Length; b++)
+            {
+                var ((ca, ra), (cb, rb)) = (solids.Bounds(bodies[a].Index), solids.Bounds(bodies[b].Index));
+                if ((ca - cb).Length > (ra + rb) * 1.01)
+                {
+                    changed |= pairs.Remove((a, b));
+                    continue;
+                }
+                // 細かい格子の側の表面から、相手の中を調べる。
+                var (from, to) = Size(a) <= Size(b) ? (a, b) : (b, a);
+                var relative = Place(to).Inverse() * Place(from);
+                if (pairs.TryGetValue((a, b), out var last) && Same(last.Pose, relative, Size(from), ra + rb))
+                    continue;
+                var touching = new List<(int, int, double)>();
+                foreach (var s in solver.Patches(from))
+                {
+                    var p = relative.Transform(s.Point + bodies[from].Shape.Min + s.Normal * (near * Size(from)));
+                    if (!bodies[to].Shape.Contains(p))
+                        continue;
+                    if (solver.Find(to, p - bodies[to].Shape.Min) is >= 0 and var other)
+                        touching.Add((solver.Start(from) + s.Cell, other, s.Area));
+                }
+                changed |= touching.Count > 0 || last.Touching is { Count: > 0 };
+                pairs[(a, b)] = (relative, touching);
+            }
+        if (changed)
+            solver.Touch([.. pairs.Values.SelectMany(p => p.Touching)]);
+    }
+
+    private double Size(int b) => Math.Min(grids[b].Cell.X, Math.Min(grids[b].Cell.Y, grids[b].Cell.Z));
+
+    /// <summary>前に調べた時から、格子の幅の 1/1000 も動いていないか。</summary>
+    private static bool Same(Pose a, Pose b, double size, double reach) =>
+        (a.Position - b.Position).Length < 1e-3 * size && (a.Rotation.Rotate(Vector3D.UnitX) - b.Rotation.Rotate(Vector3D.UnitX)).Length * reach < 1e-3 * size
+        && (a.Rotation.Rotate(Vector3D.UnitY) - b.Rotation.Rotate(Vector3D.UnitY)).Length * reach < 1e-3 * size;
+
+    /// <summary>形をちょうど覆う格子。平らな面が格子の面に重なるので、直方体は誤差なく表せる。</summary>
+    private static HeatGrid Divide(BodyShape shape, double most)
+    {
+        var side = shape.Max - shape.Min;
+        // 薄い板でも、厚さの向きに2つは置く。
+        var size = Math.Min(shape.HalfThickness, Math.Max(shape.HalfThickness / cellsAcross, Math.Cbrt(side.X * side.Y * side.Z / most)));
+        int Count(double length) => Math.Max(2, (int)Math.Round(length / size));
+        var (x, y, z) = (Count(side.X), Count(side.Y), Count(side.Z));
+        return new(x, y, z, new Vector3D(side.X / x, side.Y / y, side.Z / z));
+    }
+}

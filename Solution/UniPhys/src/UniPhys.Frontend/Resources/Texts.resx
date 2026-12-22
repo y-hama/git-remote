@@ -202,4 +202,7 @@
   <data name="Pressure" xml:space="preserve"><value>壁を押す圧力</value></data>
   <data name="PerSecond" xml:space="preserve"><value>1秒に {0}</value></data>
   <data name="StatParticlesMicroNote" xml:space="preserve"><value>原子やイオンの数と、その運動から求めた温度、容器の壁を押す圧力です。圧力は、しばらくの間の平均です。</value></data>
+  <data name="MeanTemperature" xml:space="preserve"><value>平均の温度</value></data>
+  <data name="HighestTemperature" xml:space="preserve"><value>最高の温度</value></data>
+  <data name="StatTemperatureNote" xml:space="preserve"><value>温度を計算するのは、「熱」の特性を付けた剛体と動かない物体です。物体ごとの温度は、選ぶと右の「現在の状態」に出ます</value></data>
 </root>

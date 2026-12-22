@@ -3,7 +3,11 @@ using System.Collections.Immutable;
 namespace UniPhys.Core;
 
 /// <summary>1つの物体、または「一体」グループの、今の状態。SI 単位。</summary>
-public sealed record BodyReport(Vector3D Velocity, Vector3D AngularVelocity, double Mass, double KineticEnergy, double ElasticEnergy);
+public sealed record BodyReport(Vector3D Velocity, Vector3D AngularVelocity, double Mass, double KineticEnergy, double ElasticEnergy)
+{
+    /// <summary>平均と最高の温度 [K]。温度を計算しない物体では null。</summary>
+    public (double Mean, double Highest)? Temperature { get; init; }
+}
 
 /// <summary>系全体の量と、保存則の破れ。</summary>
 /// <param name="MassError">質量の変化 ÷ 時刻0の値。</param>
@@ -17,8 +21,10 @@ public sealed record BodyReport(Vector3D Velocity, Vector3D AngularVelocity, dou
 public sealed record WorldReport(double KineticEnergy, double ElasticEnergy, double MassError, double MomentumError, double AngularMomentumError, double EnergyError, long Cells, long Particles = 0,
     double PotentialEnergy = 0, double Heat = 0)
 {
-    /// <summary>粒子の、全体の流れを除いた運動から求めた温度 [K]。粒子の無いシーンでは null。</summary>
+    /// <summary>粒子の、全体の流れを除いた運動から求めた温度か、温度を計算する物体の、熱容量の重みを付けた平均の温度 [K]。どちらも無ければ null。</summary>
     public double? Temperature { get; init; }
+    /// <summary>温度を計算する物体の、最も熱い所の温度 [K]。</summary>
+    public double? HighestTemperature { get; init; }
     /// <summary>粒子が容器の壁を押す圧力 [Pa]。容器が無ければ null。</summary>
     public double? Pressure { get; init; }
     public double TotalEnergy => KineticEnergy + ElasticEnergy + PotentialEnergy + Heat;

@@ -14,7 +14,7 @@ public sealed class HeatTests : IDisposable
     public void Dispose() => devices.Dispose();
 
     private HeatSolver<float, Fp32> Solver(HeatGrid grid, Func<Vector3D, HeatMaterial?> material, Func<Vector3D, double> temperature, HeatSurroundings outside = default) =>
-        new(devices.AcceleratorFor(DeviceRole.Physics), grid, material, temperature, outside);
+        new(devices.AcceleratorFor(DeviceRole.Physics), [new(grid, material, temperature, outside)]);
 
     [Fact]
     public void Uneven_temperature_in_a_plate_fades_as_in_theory()
@@ -55,10 +55,10 @@ public sealed class HeatTests : IDisposable
                 if (1 - root / Math.Tan(root) < biot) low = root; else high = root;
             }
             // 中心を囲む8つの格子の、中心からの距離での値。
-            var at = low * Math.Sqrt(3) / 2 * grid.CellSize / radius;
+            var at = low * Math.Sqrt(3) / 2 * grid.Cell.X / radius;
             expected += 4 * (Math.Sin(low) - low * Math.Cos(low)) / (2 * low - Math.Sin(2 * low)) * Math.Exp(-low * low * fourier) * Math.Sin(at) / at;
         }
-        Assert.Equal(expected, (ball.Temperatures()[grid.Index(cells / 2, cells / 2, cells / 2)] - 300) / 100, 0.01);
+        Assert.Equal(expected, (ball.Temperatures(0)[grid.Index(cells / 2, cells / 2, cells / 2)] - 300) / 100, 0.01);
     }
 
     [Fact]
@@ -102,12 +102,58 @@ public sealed class HeatTests : IDisposable
         const int cells = 16;
         var middle = Vector3D.One * 0.05;
         using var body = Solver(new(cells, cells, cells, 0.1 / cells), p => (p - middle).Length < 0.045 ? p.X < 0.05 ? Iron : Glass : null, p => p.Y < 0.05 ? 1000 : 300);
-        double Moved() => body.Temperatures().Where(double.IsFinite).Max();
+        double Moved() => body.Temperatures().Max();
         var hottest = Moved();
         for (var n = 0; n < 1000; n++)
             body.Step(0.5);
         Assert.True(Moved() < hottest - 100);
         // 高温の半分から低温の半分へ、温度差の半分だけ熱が移る。
         Assert.InRange(Math.Abs(body.Heat()) / (body.Capacity / 2 * 350), 0, 1e-4);
+    }
+
+    /// <summary>触れ合う2つの物体は、1つの物を2色に塗り分けた時と同じように熱を伝える。触れた面からは、外へ熱が出ない。</summary>
+    [Fact]
+    public void Bodies_in_contact_conduct_like_one_piece()
+    {
+        const int cells = 24;
+        const double size = 0.005;
+        var outside = new HeatSurroundings(300, 50);
+        HeatBody Bar(int length, HeatMaterial material, double temperature) => new(new(length, 3, 3, size), _ => material, _ => temperature, outside);
+        using var one = Solver(new(cells, 3, 3, size), p => p.X < cells / 2 * size ? Copper : Glass, p => p.X < cells / 2 * size ? 400 : 300, outside);
+        using var two = new HeatSolver<float, Fp32>(devices.AcceleratorFor(DeviceRole.Physics), [Bar(cells / 2, Copper, 400), Bar(cells / 2, Glass, 300)]);
+        two.Touch([.. Enumerable.Range(0, 9).Select(k => (two.Find(0, new Vector3D(cells / 2 - 0.5, k % 3 + 0.5, k / 3 + 0.5) * size), two.Find(1, new Vector3D(0.5, k % 3 + 0.5, k / 3 + 0.5) * size), size * size))]);
+        for (var n = 0; n < 50; n++)
+        {
+            one.Step(5);
+            two.Step(5);
+        }
+        var (whole, halves) = (one.Temperatures(0), two.Temperatures(0).Concat(two.Temperatures(1)).ToArray());
+        for (var x = 0; x < cells; x++)
+            Assert.Equal(whole[cells * 4 + x], halves[x < cells / 2 ? cells / 2 * 4 + x : cells / 2 * 9 + cells / 2 * 4 + x - cells / 2], 0.02);
+        Assert.InRange(whole[cells * 4 + cells / 2 + 1], 305, 395);
+    }
+
+    /// <summary>格子に沿った箱も、斜めに切った箱も、表面の面積が合う。</summary>
+    [Fact]
+    public void Surface_area_of_a_shape_is_right()
+    {
+        double Area(HeatGrid grid, Func<Vector3D, bool> inside) => new HeatShape(new(grid, p => inside(p) ? Iron : null, _ => 300, default)).Patches.Sum(p => p.Area);
+        Assert.Equal(2 * (6 * 4 + 4 * 2 + 2 * 6), Area(new(12, 5, 7, new Vector3D(6 / 12.0, 4 / 5.0, 2 / 7.0)), p => p.X > 0 && p.X < 6 && p.Y > 0 && p.Y < 4 && p.Z > 0 && p.Z < 2), 1e-6);
+        Assert.InRange(Area(new(20, 20, 20, 0.11), p => (p - Vector3D.One * 1.1).Length < 1) / (4 * Math.PI), 0.985, 1.01);
+        var turn = QuaternionD.FromAxisAngle(new Vector3D(1, 2, 3).Normalized(), 0.5);
+        // 辺を含む格子では、2つの面を1つの平らな面とみなす分だけ足りない。
+        Assert.InRange(Area(new(24, 24, 24, 0.15), p => turn.Rotate(p - Vector3D.One * 1.8) is var q && Math.Max(Math.Abs(q.X), Math.Max(Math.Abs(q.Y), Math.Abs(q.Z))) < 1) / 24, 0.93, 1.02);
+    }
+
+    /// <summary>加えた熱は、すべて物体の熱になる。</summary>
+    [Fact]
+    public void Heat_that_is_added_stays_in_the_body()
+    {
+        using var body = Solver(new(6, 6, 6, 0.01), _ => Iron, _ => 300);
+        body.Add(body.Find(0, new(0.005, 0.005, 0.005)), 1000);
+        for (var n = 0; n < 20; n++)
+            body.Step(0.1);
+        Assert.Equal(1000, body.Heat(), 0.1);
+        Assert.Equal(300 + 1000 / body.Capacity, body.MeanTemperature(), 1e-3);
     }
 }
