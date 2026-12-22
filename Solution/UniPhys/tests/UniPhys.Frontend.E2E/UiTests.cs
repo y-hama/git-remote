@@ -33,6 +33,19 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
     private async Task<NodeData> Get(string name) => (await app.Scenes.GetSceneAsync(new())).Nodes.Single(n => n.Name == name);
 
     /// <summary>最新のシーンが領域の実寸で表示されるまで待ち、画面の中央の位置を返す。</summary>
+    /// <summary>操作の結果が画像に写るまで待つ。変化がなければ新しい画像は届かないため、しばらく届かなくなったら写ったとみなす。</summary>
+    private static async Task Still(IPage page)
+    {
+        // CPU では1枚の描画に1秒近くかかることがある。
+        for (var (last, quiet) = ("", 0); quiet < 12; quiet++)
+        {
+            var frame = await page.Locator("canvas").GetAttributeAsync("data-frame") ?? "";
+            if (frame != last)
+                (last, quiet) = (frame, 0);
+            await page.WaitForTimeoutAsync(100);
+        }
+    }
+
     private async Task<(float X, float Y)> Settle(IPage page)
     {
         var revision = (await app.Scenes.GetSceneAsync(new())).Revision;
@@ -169,8 +182,7 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         // クリックで球が選ばれるかどうかで、球が写っている場所を確かめる。
         async Task Expects(bool hit, float px, float py)
         {
-            await Settle(page);
-            await page.WaitForTimeoutAsync(400);
+            await Still(page);
             await page.GetByTestId("tree").Locator(".tail").ClickAsync();
             await Expect(page.GetByTestId("object-name")).ToHaveCountAsync(0);
             await page.Mouse.ClickAsync(px, py);
@@ -207,6 +219,26 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         await page.WaitForTimeoutAsync(500);
         await page.Keyboard.UpAsync("d");
         await Expects(false, x, y);
+        await page.CloseAsync();
+    }
+
+    /// <summary>左ボタンの返事が届く前に終わる、素早いドラッグでも、動かした分だけ視点が動くこと。</summary>
+    [Fact]
+    public async Task Quick_drag_is_not_lost()
+    {
+        var page = await app.Open();
+        await Add(page, "Sphere");
+        await page.GetByTestId("tree").Locator(".tail").ClickAsync();
+        await Expect(page.GetByTestId("object-name")).ToHaveCountAsync(0);
+        var (x, y) = await Settle(page);
+        await page.WaitForTimeoutAsync(300);
+        await page.Mouse.MoveAsync(x, y);
+        await page.Mouse.DownAsync();
+        await page.Mouse.MoveAsync(x + 100, y);
+        await page.Mouse.UpAsync();
+        await Still(page);
+        await page.Mouse.ClickAsync(x + 100, y);
+        await Expect(page.GetByTestId("object-name")).ToHaveTextAsync("球体01");
         await page.CloseAsync();
     }
 

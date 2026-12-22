@@ -11,6 +11,8 @@ export function create(host) {
     const context = canvas.getContext('2d');
     let socket, frame = null, closed = false, sizeTimer, wanted = null;
     let drag = null, queued = {}, scheduled = false;
+    // 左ボタンの返事が届く前に終わったドラッグの移動量。
+    let missed = null;
     const held = new Set();
     let walked = 0;
 
@@ -85,14 +87,23 @@ export function create(host) {
         queued = {};
     }
 
+    // 前に送った位置からの移動を送る。
+    function slide(mode) {
+        queue(mode, { dx: drag.last.x - drag.sent.x, dy: drag.last.y - drag.sent.y });
+        drag.sent = drag.last;
+    }
+
     function onPress(mode) {
         if (!drag) {
             // 返事の前にボタンが離された。
             if (mode === 'gizmo') send({ type: 'release' });
+            else if (mode === 'pan' && missed) queue('pan', missed);
+            missed = null;
             return;
         }
         drag.mode = mode;
         if (mode === 'gizmo') queue('gizmo', drag.last);
+        else if (mode === 'pan' && drag.moved) slide(mode);
     }
 
     host.addEventListener('pointerdown', e => {
@@ -104,6 +115,7 @@ export function create(host) {
         const at = pixel(e);
         // 左はハンドルをつかめたかの返事を待ち、つかめなければ平行移動にする。
         const mode = ['pending', 'walk', 'orbit'][e.button];
+        missed = null;
         drag = { start: at, last: at, sent: at, moved: false, mode, frame: frame.number };
         if (mode === 'pending') send({ type: 'press', frame: frame.number, ...at });
     });
@@ -116,10 +128,7 @@ export function create(host) {
         if (!drag.moved && Math.hypot(at.x - drag.start.x, at.y - drag.start.y) <= threshold && drag.mode !== 'gizmo') return;
         drag.moved = true;
         if (drag.mode === 'gizmo') queue('gizmo', at);
-        else if (drag.mode === 'pan' || drag.mode === 'walk' || drag.mode === 'orbit') {
-            queue(drag.mode, { dx: at.x - drag.sent.x, dy: at.y - drag.sent.y });
-            drag.sent = at;
-        }
+        else if (drag.mode === 'pan' || drag.mode === 'walk' || drag.mode === 'orbit') slide(drag.mode);
     });
 
     host.addEventListener('pointerup', () => {
@@ -127,6 +136,7 @@ export function create(host) {
         flush();
         if (drag.mode === 'gizmo') send({ type: 'release' });
         else if (!drag.moved && (drag.mode === 'pan' || drag.mode === 'pending')) send({ type: 'click', frame: drag.frame, ...drag.start });
+        else if (drag.mode === 'pending') missed = { dx: drag.last.x - drag.sent.x, dy: drag.last.y - drag.sent.y };
         drag = null;
     });
 
