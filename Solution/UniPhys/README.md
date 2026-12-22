@@ -14,17 +14,18 @@
 
 ## 起動
 
-```powershell
-# Windows
-powershell -ExecutionPolicy Bypass -File run.ps1 scenes\m0-basic.uniphys.json
+Windows では、`build.bat` でビルド、`run.bat` でビルドと起動をします。どちらもダブルクリックで動きます。
+
+```bat
+run.bat scenes\m0-basic.uniphys.json
 ```
 
 ```bash
 # Linux
-./run.sh scenes/m0-basic.uniphys.json
+scripts/run.sh scenes/m0-basic.uniphys.json
 ```
 
-シーンを省くと、空のシーンで始まります。GPU を使わない場合は `-Cpu`（Linux は `UNIPHYS_CPU=1`）を付けます。
+シーンを省くと、空のシーンで始まります。シーンファイルを `run.bat` にドラッグ＆ドロップしても開けます。GPU を使わない場合は `-Cpu`（Linux は `UNIPHYS_CPU=1`）を付けます。
 
 ## デモシーン
 

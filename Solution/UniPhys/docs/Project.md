@@ -21,10 +21,15 @@ root/
 ├── src/
 ├── tests/
 ├── scenes/
-├── scripts/
+├── scripts/             起動処理、環境準備
+├── config/              共通のビルド設定、パッケージ版
+├── .gitignore などの Git 関連ファイル
+├── UniPhys.slnx
+├── UniPhys.code-workspace
+├── build.bat
+├── run.bat
 ├── CLAUDE.md            AIエージェント向けの入口
-├── README.md
-└── UniPhys.code-workspace
+└── README.md
 ```
 
 > テストは1件当たり現実的な時間(30秒以内)で完了するように設計し、その通り実行すること。
@@ -400,7 +405,7 @@ root/
   └ 画面（§7）、入力転送、レイヤー合成表示、グラフ、i18n
 ```
 
-- 起動は1コマンド（`run.ps1` / `run.sh`）で両プロセスを起動しブラウザを開く。
+- 起動は1コマンド（Windows は `run.bat`、Linux は `scripts/run.sh`）で両プロセスを起動しブラウザを開く。
 - 別プロセスとする理由: バックエンド単体のヘッドレステスト、境界（API 契約）の明確化。
 
 ### 6.3 ソリューション構成（案）
@@ -681,7 +686,7 @@ scenes/                   デモシーン（マイルストーンごと）
 
 ### 10.4 起動方法（成果物の要件）
 
-- `run.ps1`（Windows）/ `run.sh`（Linux）でバックエンドとフロントエンドを起動し、ブラウザで画面を開く。
+- `run.bat`（Windows）/ `scripts/run.sh`（Linux）でバックエンドとフロントエンドを起動し、ブラウザで画面を開く。
 - 前提ソフト（.NET 10 SDK、FFmpeg、GPU ドライバ）は README に明記し、不足時は起動時に警告する。
 
 ---
@@ -740,6 +745,7 @@ scenes/                   デモシーン（マイルストーンごと）
 | D-30 | 画像圧縮は SkiaSharp を使う。物理画像は JPEG、透過が必要な補助線・ハンドルは PNG。 |
 | D-31 | （廃止。D-32 で置き換え）CI は GitHub Actions とし、`.github/workflows/uniphys.yml` に置く。 |
 | D-32 | GitHub Actions による自動テストは使わない。テストは Claude が作業環境で実行し、全件の合格を確かめてから `feature/UniPhys` へマージする。 |
+| D-33 | 直下に置くファイルは、Git 関連ファイル、`.slnx`、`.code-workspace`、`build.bat`、`run.bat`、`CLAUDE.md`、`README.md` だけとする。それ以外は用途別のフォルダに置く。 |
 
 ---
 
@@ -788,3 +794,4 @@ scenes/                   デモシーン（マイルストーンごと）
 | 1.3 | 2026-12-22 | 計画・詳細仕様・引き継ぎ手順の文書を `docs/plan`、`docs/specification` に追加し、フォルダ構成と §0.1 に反映。要件・設計の変更なし。 |
 | 1.4 | 2026-12-22 | M0 着手前の設計判断を記録（D-28〜D-31）。§6.2、§6.6 を更新。 |
 | 1.5 | 2026-12-22 | GitHub Actions の自動テストを廃止（D-32）。§9.1、§10.1 を更新。 |
+| 1.6 | 2026-12-22 | 直下に置くファイルを限定（D-33）。フォルダ構成、§6.2、§10.4 を更新。 |
