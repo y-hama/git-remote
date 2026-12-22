@@ -9,7 +9,7 @@ gRPC で定義する（D-29）。ここでは分担と約束事を決め、個�
 | `ViewService` | カメラ選択、自由カメラ操作、表示設定、表示領域の実寸、選択、ハンドル操作 | M0 |
 | `StreamService` | 画像、状態と時系列の配信 | M0 |
 | `DeviceService` | デバイス一覧、役割割当、性能ティア | M0 |
-| `RecordingService` / `StillService` | 録画と CSV / 高解像度静止画 | M2 |
+| `OutputService` | 録画、CSV、高解像度静止画、出力する範囲の枠 | M2 |
 
 ## 約束事
 

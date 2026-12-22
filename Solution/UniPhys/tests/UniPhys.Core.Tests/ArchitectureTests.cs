@@ -13,6 +13,7 @@ public class ArchitectureTests
     [InlineData("UniPhys.Physics.Common", "UniPhys.Core,UniPhys.Compute")]
     [InlineData("UniPhys.Physics.Continuum", "UniPhys.Physics.Common")]
     [InlineData("UniPhys.Physics.Validation", "UniPhys.Physics.Common")]
+    [InlineData("UniPhys.Recording", "UniPhys.Core")]
     [InlineData("UniPhys.Frontend", "UniPhys.Contracts")]
     public void Project_references_only_allowed_projects(string project, string allowed)
     {
