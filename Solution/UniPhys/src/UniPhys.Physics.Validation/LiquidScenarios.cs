@@ -117,4 +117,69 @@ public static class LiquidScenarios
         var heat = 1.5 / (1 - freedom / 2 * (t2 / (t1 * t1) - 1));
         return new(t1, energy / count, pressure / count, (last.Energy - first.Energy) / Math.Abs(first.Energy), last.Momentum.Length / (n * Math.Sqrt(3 * t1)), v4 / (v2 * v2) * 0.6, diffusion, heat, integral);
     }
+
+    /// <summary>
+    /// 真空に置いた厚い板の片側を融かし、エネルギー一定で動かす。固体と液体が並んで残れば、温度はひとりでに融点に落ち着く。
+    /// 表面の外は真空なので、圧力はほぼ 0 である。
+    /// </summary>
+    /// <param name="start">初めの温度。融点より高くても低くても、同じ値に近づく。</param>
+    /// <param name="cutoff">力を打ち切る距離。表面があるため、打ち切った先の分を後から足せない。</param>
+    /// <returns>時間を8つに分けた、区間ごとの平均の温度と、結晶のままの粒子の割合。</returns>
+    public static IEnumerable<(double Temperature, double Solid)> Melting(Accelerator accelerator, double start, double cutoff = 3, int across = 5, int thick = 14, int steps = 24_000)
+    {
+        const double density = 0.963, dt = 0.004;
+        const int every = 20, parts = 8;
+        var spacing = Math.Cbrt(4 / density);
+        var length = 2 * thick * spacing;
+        // 結晶の1周期の並びを、縦に長い板に広げる。
+        var unit = Crystal(1, density, 0);
+        var random = new Random(3);
+        double Gauss() => Math.Sqrt(-2 * Math.Log(1 - random.NextDouble())) * Math.Cos(2 * Math.PI * random.NextDouble());
+        var particles = (from x in Enumerable.Range(0, across) from y in Enumerable.Range(0, across) from z in Enumerable.Range(0, thick) from u in unit
+                         select new Particle(u.Position + new Vector3D(x, y, z) * spacing + new Vector3D(0, 0, length / 4), new(Gauss(), Gauss(), Gauss()))).ToArray();
+        var n = particles.Length;
+        using var solver = new ParticleSolver(accelerator, [new(1, 1, 1)], particles, new(across * spacing, across * spacing, length), ParticleBoundary.Periodic, dt, cutoff);
+        void Hold(int time, double lower, double upper)
+        {
+            for (var i = 0; i < time; i += every)
+            {
+                solver.Step(every);
+                var now = solver.Read();
+                bool Top(Particle p) => p.Position.Z > length / 2;
+                double Factor(bool top, double target) => Math.Sqrt(3 * target / now.Where(p => Top(p) == top).Average(p => Vector3D.Dot(p.Velocity, p.Velocity)));
+                var (a, b) = (Factor(false, lower), Factor(true, upper));
+                var next = now.Select(p => p.Velocity * (Top(p) ? b : a)).ToArray();
+                // 上下で違う割合をかけると板全体が動き出すので、その分を引く。
+                var drift = next.Aggregate(Vector3D.Zero, (s, v) => s + v) * (1.0 / n);
+                solver.SetVelocities([.. next.Select(v => v - drift)]);
+            }
+        }
+        Hold(2_500, 0.5, 1.6);
+        Hold(1_500, start, start);
+        for (var part = 0; part < parts; part++)
+        {
+            var mean = Enumerable.Range(0, steps / parts / every).Average(_ => { solver.Step(every); return Temperature(solver.Totals(), n); });
+            yield return (mean, Solid(solver.Read(), spacing));
+        }
+
+        // 周りの12個ほどの向きがそろっているか。結晶では、最も近い粒子と反対側にも必ず粒子がある（中心対称）。
+        double Solid(Particle[] all, double cell)
+        {
+            var (count, reach, width) = (0, 1.2 * cell / Math.Sqrt(2), across * cell);
+            foreach (var p in all)
+            {
+                var around = all.Select(q =>
+                {
+                    var d = q.Position - p.Position;
+                    return new Vector3D(d.X - width * Math.Round(d.X / width), d.Y - width * Math.Round(d.Y / width), d.Z);
+                }).Where(d => d.Length > 0 && d.Length < reach).ToArray();
+                if (around.Length < 11)
+                    continue;
+                var paired = around.Count(d => around.Any(e => (d + e).Length < 0.35));
+                if (paired >= 10)
+                    count++;
+            }
+            return (double)count / n;
+        }
+    }
 }

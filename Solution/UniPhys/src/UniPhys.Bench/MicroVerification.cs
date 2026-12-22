@@ -32,5 +32,20 @@ internal static class MicroVerification
         var (cold, warm) = (LiquidScenarios.Measure(device, 0.82, 0.8, steps: steps), LiquidScenarios.Measure(device, 0.82, 0.9, steps: steps));
         var slope = 1.5 + (warm.Energy - cold.Energy) / (warm.Temperature - cold.Temperature);
         Row("H-6", "比熱（ゆらぎ。比べる値は温度の差から）", (cold.HeatCapacity + warm.HeatCapacity) / 2, slope, 0.05);
+        Console.WriteLine("\n波動関数\n");
+        Console.WriteLine("| # | 確かめたこと | 結果 | 比べる値 | 差 | 合格とする差 |");
+        Console.WriteLine("| --- | --- | --- | --- | --- | --- |");
+        var free = WaveScenarios.FreePacket(device);
+        Row("H-10", "自由な波束の広がり ÷ 理論", free.Width, 1, 0.001);
+        var coherent = WaveScenarios.CoherentState(device);
+        Row("H-10", "コヒーレント状態の軌道のずれ ÷ 振れ幅", coherent.Path, 0, 0.001, false);
+        foreach (var (height, thick) in ((double, double)[])[(2.5, 0.75), (1.5, 1.5), (3, 0.25)])
+        {
+            var (passed, theory) = WaveScenarios.Tunneling(device, 2, height, thick);
+            Row("H-11", $"壁を通り抜ける割合（波のエネルギー 2、壁の高さ {height}、厚さ {thick}）", passed, theory, 0.005, false);
+        }
+        var trap = WaveScenarios.ThomasFermi(device);
+        Row("H-12", "閉じ込めた BEC の化学ポテンシャル ÷ Thomas–Fermi", trap.Chemical, 1, 0.01);
+        Row("H-12", "閉じ込めた BEC の半径 ÷ Thomas–Fermi", trap.Radius, 1, 0.01);
     }
 }

@@ -11,7 +11,7 @@
 | `UniPhys.Compute` | ILGPU | デバイス、役割割当、計測 |
 | `UniPhys.Physics.Common` | Core, Compute | FP32/FP64 共通の数値型、連続体の入力・単位・保存量、ソルバの共通の窓口 |
 | `UniPhys.Physics.Continuum` | Physics.Common | GPR 連続体と剛体極限のソルバ、シーンの物体の組み立て（`SceneWorld`） |
-| `UniPhys.Physics.Micro` | Physics.Common | ミクロのソルバ（分子動力学） |
+| `UniPhys.Physics.Micro` | Physics.Common | ミクロのソルバ（分子動力学、波動関数） |
 | `UniPhys.Physics.Validation` | Physics.Common, Physics.Micro | 検証用 MPM、理論値、合格基準の測り方 |
 | `UniPhys.Rendering` | Core, Compute | カメラ、交差、各レイヤー |
 | `UniPhys.Recording` | Core | フレームの時刻、FFmpeg への受け渡し、CSV |

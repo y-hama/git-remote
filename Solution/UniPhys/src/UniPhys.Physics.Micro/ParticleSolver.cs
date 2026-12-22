@@ -160,6 +160,15 @@ public sealed class ParticleSolver : IDisposable
         velocities.CopyFromCPU(v);
     }
 
+    /// <summary>速度を、初めに渡した順番で入れ替える。</summary>
+    public void SetVelocities(IReadOnlyList<Vector3D> values)
+    {
+        var v = new Point3[count];
+        for (var i = 0; i < count; i++)
+            v[i] = Point3.From(values[order[i]]);
+        velocities.CopyFromCPU(v);
+    }
+
     public void Dispose()
     {
         foreach (var b in (IDisposable[])[positions, listed, velocities, forces, types, counts, starts, flag, pairs, weights, sums, neighbors])
