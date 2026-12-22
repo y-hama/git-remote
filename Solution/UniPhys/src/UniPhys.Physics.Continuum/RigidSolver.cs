@@ -90,7 +90,7 @@ public sealed class RigidSolver : IContinuumSolver
     private readonly Part[] parts;
     private readonly double[] impacts;
     private readonly Group[] groups;
-    private readonly Vector3D[] force, moment;
+    private readonly Vector3D[] force, moment, remoteForce, remoteMoment;
     private List<Support> supports = [];
     /// <summary>supports を求めたステップの長さ。</summary>
     private double supportTime = 1;
@@ -118,13 +118,25 @@ public sealed class RigidSolver : IContinuumSolver
         parts = [.. bodies.Select((b, i) => new Part(RigidGeometry.Of(b, cellSizes[i]), group?[i] ?? i, b.Material.Young / (1 - b.Material.Poisson * b.Material.Poisson), b.Contact))];
         impacts = new double[parts.Length];
         groups = [.. Enumerable.Range(0, parts.Max(p => p.Group) + 1).Select(g => MakeGroup(g, bodies))];
-        (force, moment) = (new Vector3D[groups.Length], new Vector3D[groups.Length]);
-        FindForces();
+        (force, moment, remoteForce, remoteMoment) = (new Vector3D[groups.Length], new Vector3D[groups.Length], new Vector3D[groups.Length], new Vector3D[groups.Length]);
+        FindForces(0);
         TimeStep = NextStep(longestStep).Step;
         NaturalTime = FindNaturalTime();
     }
 
     public double TimeStep { get; private set; }
+
+    /// <summary>磁石の力など、触れ合いと引力のほかに働く力。</summary>
+    public IRemoteForces? Remote
+    {
+        get;
+        set
+        {
+            field = value;
+            FindForces(0);
+        }
+    }
+
     /// <summary>時刻0の配置で、最も速い動きが目に見えて進む時間。すれ違い、引き合い、回転のうち最も短いもの。動く物が無ければ無限大。</summary>
     public double NaturalTime { get; }
     /// <summary>物体どうしの引力の位置エネルギー。</summary>
@@ -278,9 +290,12 @@ public sealed class RigidSolver : IContinuumSolver
     /// 物体どうしの引力は、質点の項に、形からくる四重極の項（慣性モーメントで決まる）を加える。
     /// 力もモーメントも1つの位置エネルギーの傾きなので、運動量、角運動量、エネルギーが保たれる。
     /// </remarks>
-    private void FindForces()
+    /// <param name="elapsed">前に求めてから、物体が動いた時間。</param>
+    private void FindForces(double elapsed)
     {
         Array.Clear(moment);
+        Array.Clear(remoteForce);
+        Array.Clear(remoteMoment);
         (Attraction, DeepestPotential) = (0, 0);
         var center = groups.Select(g => g.Place(g.MassCenter)).ToArray();
         for (var i = 0; i < groups.Length; i++)
@@ -310,6 +325,14 @@ public sealed class RigidSolver : IContinuumSolver
             }
             force[a] -= pull;
             force[b] += pull;
+        }
+        foreach (var (body, push, at, twist) in Remote?.Act(elapsed) ?? [])
+        {
+            var i = parts[body].Group;
+            var turned = twist + Vector3D.Cross(at - center[i], push);
+            (remoteForce[i], remoteMoment[i]) = (remoteForce[i] + push, remoteMoment[i] + turned);
+            if (groups[i].Moves)
+                (force[i], moment[i]) = (force[i] + push, moment[i] + turned);
         }
         // 支点のある物体では、重心にかかる力が支点のまわりのモーメントになる。
         for (var i = 0; i < groups.Length; i++)
@@ -354,7 +377,7 @@ public sealed class RigidSolver : IContinuumSolver
     /// <summary>次の時間刻みと、その間に触れるかもしれない物体の組。</summary>
     private (double Step, List<Pair> Pairs) NextStep(double limit)
     {
-        var step = limit;
+        var step = Math.Min(limit, Remote?.LongestStep ?? limit);
         for (var i = 0; i < groups.Length; i++)
         {
             var g = groups[i];
@@ -491,7 +514,9 @@ public sealed class RigidSolver : IContinuumSolver
         foreach (var s in supports)
             Account(s.A, s.B, s.Impulse, (from[s.A] + groups[s.A].Motion.Position) * 0.5 + s.ArmA, (from[s.B] + groups[s.B].Motion.Position) * 0.5 + s.ArmB);
         var (oldForce, oldMoment) = (force.ToArray(), moment.ToArray());
-        FindForces();
+        LeaveRemote(time / 2);
+        FindForces(time);
+        LeaveRemote(time / 2);
         for (var i = 0; i < groups.Length; i++)
             Push(groups[i], (force[i] - oldForce[i]) * (time / 2), (moment[i] - oldMoment[i]) * (time / 2));
         AccountPinned(pinned);
@@ -505,6 +530,18 @@ public sealed class RigidSolver : IContinuumSolver
             return;
         outsideMomentum += freeA ? -impulse : impulse;
         outsideAngular += freeA ? -Vector3D.Cross(atA, impulse) : Vector3D.Cross(atB, impulse);
+    }
+
+    /// <summary>動かない物体と支点のある物体が離れた所から受けた力は、外が支える。</summary>
+    private void LeaveRemote(double time)
+    {
+        for (var i = 0; i < groups.Length; i++)
+        {
+            if (groups[i].Lightness > 0)
+                continue;
+            outsideMomentum -= remoteForce[i] * time;
+            outsideAngular -= (remoteMoment[i] + Vector3D.Cross(groups[i].Place(groups[i].MassCenter), remoteForce[i])) * time;
+        }
     }
 
     /// <summary>支点のある物体の運動量の変化は、支点の力が決める。</summary>

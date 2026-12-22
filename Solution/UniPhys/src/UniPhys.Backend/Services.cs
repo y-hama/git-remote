@@ -326,6 +326,11 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
                     Number("平均の温度", "Mean temperature", Dimension.Temperature, body?.Temperature?.Mean);
                     Number("最高の温度", "Highest temperature", Dimension.Temperature, body?.Temperature?.Highest);
                 }
+                if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.Electromagnetism)?.Text("role") == "coil")
+                {
+                    Number("電流", "Current", Dimension.Current, body?.Circuit?.Current);
+                    Number("磁場の変化で生まれた電圧", "Induced voltage", Dimension.Voltage, body?.Circuit?.Voltage);
+                }
             }
         }
         if (s.World is { Total: var t } world)

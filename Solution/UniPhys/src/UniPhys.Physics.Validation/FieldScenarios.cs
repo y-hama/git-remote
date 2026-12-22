@@ -196,4 +196,138 @@ public static class FieldScenarios
         var exact = 1 / Complex.Sqrt(new Complex(omega * omega, omega * sigma)).Imaginary;
         return (far - near) / Math.Log(a.Magnitude / b.Magnitude) / exact;
     }
+
+    /// <summary>なめらかに 1 へ近づく、強さの変化。</summary>
+    private static double Rise(double t, double width) => t >= width ? 1 : (1 - Math.Cos(Math.PI * t / width)) / 2;
+
+    /// <summary>Maxwell 方程式で、±1 の電荷を置いて電波が去った後に、片方が受ける力 ÷ クーロンの法則。</summary>
+    /// <param name="apart">2つの電荷の距離（格子の数）。</param>
+    public static double Coulomb(Accelerator accelerator, int apart = 16, int size = 60)
+    {
+        var grid = new FieldGrid(size, size, size, 1, Free);
+        var (middle, from, to) = (size / 2, (size - apart) / 2, (size + apart) / 2);
+        using var solver = new MaxwellSolver(accelerator, grid, currents: [.. Enumerable.Range(from, apart).Select(x => new FieldCurrent(0, grid.Index(x, middle, middle), 1))]);
+        const double width = 40;
+        solver.Step((int)(3 * size / solver.TimeStep), t => t < width ? Math.PI / (2 * width) * Math.Sin(Math.PI * t / width) : 0);
+        var electric = solver.Read().Electric;
+        // 電荷をはさむ2つの辺の電場を平均すると、その電荷自身が作る電場は打ち消し合う。
+        return -(electric[grid.Index(to - 1, middle, middle)] + electric[grid.Index(to, middle, middle)]) / 2 * (4 * Math.PI * apart * apart);
+    }
+
+    /// <summary>Maxwell 方程式で、正方形の輪に一定の電流を流し続けた時の、中心の磁場 ÷ ビオ–サバールの法則。</summary>
+    public static double SquareLoop(Accelerator accelerator, int size = 60, int side = 15)
+    {
+        var grid = new FieldGrid(size, size, size, 1, Free);
+        var (low, high, z) = ((size - side) / 2, (size - side) / 2 + side, size / 2);
+        var wire = Enumerable.Range(low, side).SelectMany(i => (FieldCurrent[])[new(0, grid.Index(i, low, z), 1), new(1, grid.Index(high, i, z), 1), new(0, grid.Index(i, high, z), -1), new(1, grid.Index(low, i, z), -1)]);
+        using var solver = new MaxwellSolver(accelerator, grid, currents: [.. wire]);
+        solver.Step((int)(3 * size / solver.TimeStep), t => Rise(t, 60));
+        return solver.Read().Magnetic[2 * grid.Count + grid.Index(low + side / 2, low + side / 2, z)] / (2 * Math.Sqrt(2) / (Math.PI * side));
+    }
+
+    /// <summary>輪の電流の磁場と、軸の上の厳密解との差の最大の割合。輪は斜めに置く。</summary>
+    public static double LoopAxis()
+    {
+        var loop = new CurrentLoop(new(0.1, -0.2, 0.3), new Vector3D(1, 2, 3).Normalized(), 0.05);
+        // 軸からわずかに外れた点で測り、楕円積分の式そのものを確かめる。
+        var aside = Vector3D.Cross(loop.Normal, Vector3D.UnitX).Normalized() * (loop.Radius * 1e-3);
+        return Enumerable.Range(-20, 41).Select(i => i * 0.01).Max(z =>
+            Math.Abs(Vector3D.Dot(loop.Magnetic(loop.Center + loop.Normal * z + aside), loop.Normal) / (Electromagnetism.Permeability * 0.05 * 0.05 / (2 * Math.Pow(0.05 * 0.05 + z * z, 1.5))) - 1));
+    }
+
+    /// <summary>輪を通り抜ける小さな磁石が起こす電圧の、厳密解との差の最大 ÷ 電圧の最大。</summary>
+    public static double Faraday()
+    {
+        // 直径 4 mm、長さ 4 mm、磁化 1 T の磁石を、半径 5 cm の輪に 2 m/s で通す。
+        const double size = 0.002, radius = 0.05, speed = 2, dt = 1e-4;
+        var magnet = Magnet(size, 2 * size, 1 / Electromagnetism.Permeability, 8);
+        var coil = new CurrentLoop(Vector3D.Zero, Vector3D.UnitZ, radius);
+        double Flux(double t) => magnet.Sum(m => coil.Flux(m with { Center = m.Center + new Vector3D(0, 0, speed * t) }));
+        var moment = Math.PI * size * size * 2 * size / Electromagnetism.Permeability;
+        // 抵抗の大きな回路の電流から、電圧を求める。
+        var circuit = new Circuits([1e6], [0]);
+        double[,] self = { { coil.SelfOfWire(0.0005) } };
+        var (worst, largest, before) = (0.0, 0.0, Flux(-0.1));
+        for (var t = -0.1; t < 0.1; t += dt)
+        {
+            var after = Flux(t + dt);
+            var voltage = circuit.Step((self, [before]), (self, [after]), dt)[0] * 1e6;
+            before = after;
+            var z = speed * (t + dt / 2);
+            var exact = 1.5 * Electromagnetism.Permeability * moment * radius * radius * z * speed / Math.Pow(radius * radius + z * z, 2.5);
+            // 電流は1刻みごとに入れ替わるので、刻みの真ん中の値で比べる。
+            (worst, largest) = (Math.Max(worst, Math.Abs(voltage - exact)), Math.Max(largest, Math.Abs(exact)));
+        }
+        return worst / largest;
+    }
+
+    /// <summary>軸の向きに一様に磁化した円柱の磁石を、側面を流れる電流の輪で表す。</summary>
+    /// <param name="magnetization">磁化 [A/m]。</param>
+    public static CurrentLoop[] Magnet(double radius, double length, double magnetization, int loops) =>
+        [.. Enumerable.Range(0, loops).Select(i => new CurrentLoop(new(0, 0, length * ((i + 0.5) / loops - 0.5)), Vector3D.UnitZ, radius, magnetization * length / loops))];
+
+    /// <summary>銅の輪を通って落ちる磁石の、エネルギーの収支のずれ ÷ 出た熱と、輪が無い時より遅くなった割合。</summary>
+    public static (double Energy, double Slower) FallingMagnet(double dt = 1e-4)
+    {
+        // 直径 1 cm、長さ 1 cm、磁化 1.2 T の磁石を、半径 7 mm、太さ 2 mm の銅の輪に落とす。
+        var magnet = Magnet(0.005, 0.01, 1.2 / Electromagnetism.Permeability, 8);
+        var ring = new CurrentLoop(Vector3D.Zero, Vector3D.UnitZ, 0.007);
+        const double mass = 7500 * Math.PI * 0.005 * 0.005 * 0.01, gravity = 9.80665;
+        double[,] self = { { ring.SelfOfWire(0.001) } };
+        var circuit = new Circuits([1.68e-8 * 2 * Math.PI * 0.007 / (Math.PI * 1e-6)], [0]);
+        double Flux(double z) => magnet.Sum(m => ring.Flux(m with { Center = m.Center + new Vector3D(0, 0, z) }));
+        double Force(double z) => magnet.Sum(m => (m with { Center = m.Center + new Vector3D(0, 0, z) }).Push(ring).Force.Z);
+        const double start = 0.03, end = -0.03;
+        var (height, speed, time, flux) = (start, 0.0, 0.0, Flux(start));
+        while (height > end)
+        {
+            // 動きと電流を、刻みの真ん中の値でそろえる。
+            var (next, faster, now) = (height, speed, flux);
+            var kept = circuit.Current[0];
+            var middle = kept;
+            for (var i = 0; i < 4; i++)
+            {
+                faster = speed + dt * (middle * Force((height + next) / 2) / mass - gravity);
+                next = height + dt * (speed + faster) / 2;
+                now = Flux(next);
+                var r = 1.68e-8 * 2 * Math.PI * 0.007 / (Math.PI * 1e-6);
+                middle = kept + (flux - now - dt * r * kept) / (2 * (self[0, 0] + dt * r / 2));
+            }
+            circuit.Step((self, [flux]), (self, [now]), dt);
+            (height, speed, flux, time) = (next, faster, now, time + dt);
+        }
+        var lost = mass * (gravity * (start - height) - speed * speed / 2) - circuit.Energy(self);
+        return (lost / circuit.Heat - 1, time / Math.Sqrt(2 * (start - height) / gravity) - 1);
+    }
+
+    /// <summary>磁場の中で回る粒子の、軌道の半径と周期 ÷ 厳密解。速さは光速の speed 倍。</summary>
+    public static (double Radius, double Period) Cyclotron(double speed, int steps = 100)
+    {
+        const double mass = 9.1093837139e-31, charge = -1.602176634e-19, field = 0.01;
+        var (v, gamma) = (speed * Electromagnetism.LightSpeed, 1 / Math.Sqrt(1 - speed * speed));
+        var (radius, period) = (gamma * mass * v / (-charge * field), 2 * Math.PI * gamma * mass / (-charge * field));
+        var particle = ChargedParticle.Moving(Vector3D.Zero, new(v, 0, 0), mass, charge);
+        var (low, high, turned, last, previous) = (0.0, 0.0, 0, 0.0, 0.0);
+        var dt = period / steps;
+        for (var i = 1; i <= 10 * steps + steps / 2; i++)
+        {
+            particle = particle.Step(_ => (Vector3D.Zero, new(0, 0, field)), dt);
+            (low, high) = (Math.Min(low, particle.Position.Y), Math.Max(high, particle.Position.Y));
+            if (previous < 0 && particle.Position.X >= 0)
+                (turned, last) = (turned + 1, dt * (i - particle.Position.X / (particle.Position.X - previous)));
+            previous = particle.Position.X;
+        }
+        return ((high - low) / 2 / radius, last / turned / period);
+    }
+
+    /// <summary>直交する電場と磁場の中で、止まっていた粒子が流れる速さ ÷ E/B。</summary>
+    public static double Drift()
+    {
+        const double mass = 9.1093837139e-31, charge = 1.602176634e-19;
+        var particle = ChargedParticle.Moving(Vector3D.Zero, Vector3D.Zero, mass, charge);
+        var dt = 2 * Math.PI * mass / (charge * 0.01) / 100;
+        for (var i = 0; i < 1000; i++)
+            particle = particle.Step(_ => (new(0, 1000, 0), new(0, 0, 0.01)), dt);
+        return particle.Position.X / (1000 * dt) / 1e5;
+    }
 }

@@ -11,7 +11,7 @@ public class ArchitectureTests
     [InlineData("UniPhys.Compute", "")]
     [InlineData("UniPhys.Rendering", "UniPhys.Core,UniPhys.Compute")]
     [InlineData("UniPhys.Physics.Common", "UniPhys.Core,UniPhys.Compute")]
-    [InlineData("UniPhys.Physics.Continuum", "UniPhys.Physics.Common")]
+    [InlineData("UniPhys.Physics.Continuum", "UniPhys.Physics.Common,UniPhys.Physics.Fields")]
     [InlineData("UniPhys.Physics.Micro", "UniPhys.Physics.Common")]
     [InlineData("UniPhys.Physics.Fields", "UniPhys.Physics.Common")]
     [InlineData("UniPhys.Physics.Validation", "UniPhys.Physics.Common,UniPhys.Physics.Fields,UniPhys.Physics.Micro")]
