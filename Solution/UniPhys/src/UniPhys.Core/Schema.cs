@@ -260,8 +260,14 @@ public static class SchemaCatalog
 
         new(TraitKeys.Electromagnetism, new("電磁気", "Electromagnetism"),
         [
-            Choice("role", new("種類", "Kind"), new("磁石は円柱、コイルはトーラスの形にする。どちらも「力学」が要る", "A magnet must be a cylinder and a coil a torus; both need the Dynamics trait"), true, "magnet",
-                new("magnet", new("磁石", "Magnet")), new("coil", new("コイル、金属の輪", "Coil or metal ring"))),
+            Choice("role", new("種類", "Kind"), new("磁石は円柱、コイルはトーラスの形にし、「力学」も付ける。荷電粒子があるシーンでは、ほかの物体は止まったままになる", "A magnet must be a cylinder and a coil a torus, both with the Dynamics trait. Other bodies stay still in a scene with charged particles"), true, "magnet",
+                new("magnet", new("磁石", "Magnet")), new("coil", new("コイル、金属の輪", "Coil or metal ring")), new("particle", new("荷電粒子", "Charged particle"))),
+            Choice("particle", new("粒子", "Particle"), new("飛ばす粒子。形状は目印で、大きさは運動に影響しない", "Particle to launch; its shape is only a marker and does not affect the motion"), true, "electron",
+                new("electron", new("電子（−1）", "Electron (−1)")), new("positron", new("陽電子（＋1）", "Positron (+1)")), new("proton", new("陽子（＋1）", "Proton (+1)")), new("alpha", new("アルファ粒子（＋2）", "Alpha particle (+2)"))) with { VisibleWhen = ("role", ["particle"]) },
+            new("velocity", PropertyType.Vector, new("初速度", "Initial velocity"), new("ワールド軸で測る。光速（299,792,458 m/s）より小さくする", "Along the world axes; below the speed of light (299,792,458 m/s)"))
+            {
+                Dimension = Dimension.Velocity, RequiresReset = true, VisibleWhen = ("role", ["particle"]), Default = _ => new PropertyValue.Vector(new(1e6, 0, 0)),
+            },
             new("remanence", PropertyType.Real, new("磁石の強さ", "Remanence"), new("残留磁束密度。＋Z（青の軸）の向きが N 極。負にすると逆になる。ネオジム磁石は約 1.2、フェライト磁石は約 0.4", "Remanent flux density; north faces +Z (blue axis), or −Z if negative. About 1.2 for neodymium and 0.4 for ferrite"))
             {
                 Dimension = Dimension.MagneticField, RequiresReset = true, VisibleWhen = ("role", ["magnet"]), Default = _ => new PropertyValue.Real(1.2),

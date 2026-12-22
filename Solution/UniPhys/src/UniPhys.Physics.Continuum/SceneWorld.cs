@@ -87,7 +87,11 @@ public sealed class SceneWorld : IWorld
             throw Fail(elastic[0], "を計算できません。流体のあるシーンでは、弾性体はまだ動かせません。「変形」を「剛体」か「自動」にしてください", "cannot be computed; elastic bodies cannot be combined with a fluid yet. Set its deformation to Rigid or Automatic");
         rigid = [.. items.Except(elastic)];
         foreach (var node in scene.Nodes.Values.OfType<SceneObject>().Where(n => n.Trait(TraitKeys.Electromagnetism) is not null))
-            CheckMagnetism(node, rigid.FirstOrDefault(i => i.Node.Id == node.Id));
+            {
+            if (rigid.FirstOrDefault(i => i.Node.Id == node.Id) is not { } item)
+                throw new WorldException(new(node.Id, null, new($"「{node.Name}」の「変形」を「剛体」か「動かない」にし、「力学」の特性を付けてください。磁石とコイルは、変形しない物体だけを計算できます", $"\"{node.Name}\" needs the Dynamics trait with a rigid or fixed body; magnets and coils cannot deform")));
+            SceneMagnets.Check(node, item.Body.Exact is not null);
+        }
 
         if (rigid.Length > 0)
         {
@@ -158,7 +162,7 @@ public sealed class SceneWorld : IWorld
             })], solids!, detail.HeatCells, water);
         var magnetic = rigid.Index().Where(r => r.Item.Node.Trait(TraitKeys.Electromagnetism) is not null).ToArray();
         if (magnetic.Length > 0)
-            magnets = new([.. magnetic.Select(r => Magnetic(r.Index, r.Item, scene.WorldPose(r.Item.Node.Id)))], solids!);
+            magnets = new([.. magnetic.Select(r => SceneMagnets.Body(r.Index, r.Item.Node, scene.WorldPose(r.Item.Node.Id)))], solids!);
         elasticPoses = [.. elastic.Select(i => scene.WorldPose(i.Node.Id))];
         // 太陽系のように遅い動きだけのシーンでは、長い刻みで進める。
         TimeStep = field?.TimeStep ?? idle;
@@ -409,27 +413,6 @@ public sealed class SceneWorld : IWorld
             Pivot = dynamics.Text("model") is "rigid" or "auto" && dynamics.Text("support") == "pivot" ? world.Transform(dynamics.Vector("pivot")) : null,
         };
         return new(node, shape, body, spin.Length > 0, group);
-    }
-
-    /// <summary>磁石とコイルは、場を厳密に求められる形だけを扱う。</summary>
-    private static void CheckMagnetism(SceneObject node, Item? item)
-    {
-        var magnet = node.Trait(TraitKeys.Electromagnetism)!.Text("role") == "magnet";
-        LocalizedText? problem =
-            item is null ? new("の「変形」を「剛体」か「固定」にし、「力学」の特性を付けてください。磁石とコイルは、変形しない物体だけを計算できます", "needs the Dynamics trait with a rigid or fixed body; magnets and coils cannot deform")
-            : item.Body.Exact is null || node.Trait(TraitKeys.Shape)?.Text("kind") != (magnet ? "cylinder" : "torus")
-                ? magnet ? new("を磁石にするには、形状を「円柱」にしてください（つぶれた円柱は使えません）", "must be a circular cylinder to be a magnet") : new("をコイルにするには、形状を「トーラス」にしてください（つぶれた輪は使えません）", "must be a circular torus to be a coil")
-            : null;
-        if (problem is not null)
-            throw new WorldException(new(node.Id, null, new($"「{node.Name}」{problem.Value.Ja}", $"\"{node.Name}\" {problem.Value.En}")));
-    }
-
-    private static MagneticBody Magnetic(int index, Item item, Pose pose)
-    {
-        var (shape, trait, scale) = (item.Node.Trait(TraitKeys.Shape)!, item.Node.Trait(TraitKeys.Electromagnetism)!, item.Node.Scale);
-        return trait.Text("role") == "magnet"
-            ? MagneticBody.Magnet(index, pose, shape.Real("radius") * scale.X, shape.Real("height") * scale.Z, trait.Real("remanence"))
-            : MagneticBody.Coil(index, pose, shape.Real("majorRadius") * scale.X, shape.Real("minorRadius") * scale.X, trait.Real("turns"), trait.Real("resistivity"), trait.Real("voltage"));
     }
 
     private static double Volume(BodyShape s) => (s.Max.X - s.Min.X) * (s.Max.Y - s.Min.Y) * (s.Max.Z - s.Min.Z);
