@@ -6,7 +6,7 @@ public enum SceneScale { Micro, Normal, Macro }
 
 public readonly record struct LocalizedText(string Ja, string En);
 
-public enum Dimension { None, Length, Velocity, AngularVelocity, Density, Stress, Angle, Mass, Energy, Viscosity, Temperature, Pressure, Conductivity, HeatCapacity, HeatTransfer, Expansion, LatentHeat, MagneticField, Resistivity, Voltage, Current }
+public enum Dimension { None, Length, Velocity, AngularVelocity, Density, Stress, Angle, Mass, Energy, Viscosity, Temperature, Pressure, Conductivity, HeatCapacity, HeatTransfer, Expansion, LatentHeat, MagneticField, Resistivity, Voltage, Current, ElectricField, Frequency, Power, ElectricConductivity }
 
 /// <summary>画面に出す単位。表示値 = SI 値 / SiPerUnit。</summary>
 public readonly record struct DisplayUnit(string Symbol, double SiPerUnit);
@@ -45,6 +45,10 @@ public static class Units
         (Dimension.Resistivity, _) => new("Ω·m", 1),
         (Dimension.Voltage, _) => new("V", 1),
         (Dimension.Current, _) => new("A", 1),
+        (Dimension.ElectricField, _) => new("V/m", 1),
+        (Dimension.Frequency, _) => new("Hz", 1),
+        (Dimension.Power, _) => new("W", 1),
+        (Dimension.ElectricConductivity, _) => new("S/m", 1),
         (Dimension.Pressure, SceneScale.Micro) => new("MPa", 1e6),
         (Dimension.Pressure, _) => new("Pa", 1),
         (Dimension.Energy, _) => new("J", 1),
@@ -95,7 +99,7 @@ public sealed record TraitDefinition(string Key, LocalizedText Name, ImmutableAr
 
 public static class TraitKeys
 {
-    public const string Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics", Heat = "heat", Electromagnetism = "electromagnetism", Particles = "particles", Container = "container", Wave = "wave", Potential = "potential";
+    public const string Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics", Heat = "heat", Electromagnetism = "electromagnetism", Particles = "particles", Container = "container", Wave = "wave", Potential = "potential", FieldSlice = "fieldSlice";
 }
 
 public static class SchemaCatalog
@@ -264,8 +268,9 @@ public static class SchemaCatalog
 
         new(TraitKeys.Electromagnetism, new("電磁気", "Electromagnetism"),
         [
-            Choice("role", new("種類", "Kind"), new("磁石は円柱、コイルはトーラスの形にし、「力学」も付ける。荷電粒子があるシーンでは、ほかの物体は止まったままになる", "A magnet must be a cylinder and a coil a torus, both with the Dynamics trait. Other bodies stay still in a scene with charged particles"), true, "magnet",
-                new("magnet", new("磁石", "Magnet")), new("coil", new("コイル、金属の輪", "Coil or metal ring")), new("particle", new("荷電粒子", "Charged particle"))),
+            Choice("role", new("種類", "Kind"), new("磁石は円柱、コイルはトーラスの形にし、「力学」も付ける。荷電粒子かアンテナがあるシーンでは、ほかの物体は止まったままになる", "A magnet must be a cylinder and a coil a torus, both with the Dynamics trait. Other bodies stay still in a scene with charged particles or antennas"), true, "magnet",
+                new("magnet", new("磁石", "Magnet")), new("coil", new("コイル、金属の輪", "Coil or metal ring")), new("particle", new("荷電粒子", "Charged particle")),
+                new("antenna", new("アンテナ", "Antenna")), new("matter", new("電波を通す物、反射する物", "Matter that passes or reflects radio waves"))),
             Choice("particle", new("粒子", "Particle"), new("飛ばす粒子。形状は目印で、大きさは運動に影響しない", "Particle to launch; its shape is only a marker and does not affect the motion"), true, "electron",
                 new("electron", new("電子（−1）", "Electron (−1)")), new("positron", new("陽電子（＋1）", "Positron (+1)")), new("proton", new("陽子（＋1）", "Proton (+1)")), new("alpha", new("アルファ粒子（＋2）", "Alpha particle (+2)"))) with { VisibleWhen = ("role", ["particle"]) },
             new("velocity", PropertyType.Vector, new("初速度", "Initial velocity"), new("ワールド軸で測る。光速（299,792,458 m/s）より小さくする", "Along the world axes; below the speed of light (299,792,458 m/s)"))
@@ -287,6 +292,44 @@ public static class SchemaCatalog
             new("voltage", PropertyType.Real, new("電池の電圧", "Battery voltage"), new("コイルにつないだ電池。0 なら、両端をつないだだけの輪になる。正の時、電流は＋Z の向きに磁場を作る", "Battery connected to the coil; 0 closes the loop without one. A positive voltage makes a field along +Z"))
             {
                 Dimension = Dimension.Voltage, RequiresReset = true, VisibleWhen = ("role", ["coil"]), Default = _ => new PropertyValue.Real(0),
+            },
+            new("frequency", PropertyType.Real, new("周波数", "Frequency"), new("アンテナの電流が1秒に振動する回数。電波の波長は 299,792,458 m/s ÷ 周波数で、1 GHz なら約 30 cm。シーンの中のアンテナは、すべて同じ値にする", "The wavelength is 299,792,458 m/s divided by it, about 30 cm at 1 GHz; all antennas in a scene share one value"))
+            {
+                Dimension = Dimension.Frequency, Min = 0, ExclusiveMin = true, RequiresReset = true, VisibleWhen = ("role", ["antenna"]), Default = _ => new PropertyValue.Real(1e9),
+            },
+            new("current", PropertyType.Real, new("電流の振幅", "Current amplitude"), new("円柱の形にしたアンテナの、真ん中に流れる電流。長さが波長の半分を超える時は、最も大きい所の電流", "At the middle of the cylinder; for antennas longer than half a wavelength, at the largest point"))
+            {
+                Dimension = Dimension.Current, Min = 0, RequiresReset = true, VisibleWhen = ("role", ["antenna"]), Default = _ => new PropertyValue.Real(1),
+            },
+            new("phase", PropertyType.Real, new("位相の遅れ", "Phase delay"), new("ほかのアンテナより、振動をどれだけ遅らせるか。1周期は 360°。並べたアンテナでずらすと、電波の進む向きが変わる", "360° is one period; delaying neighbouring antennas steers the beam"))
+            {
+                Dimension = Dimension.Angle, RequiresReset = true, VisibleWhen = ("role", ["antenna"]), Default = _ => new PropertyValue.Real(0),
+            },
+            new("permittivity", PropertyType.Real, new("比誘電率", "Relative permittivity"), new("この値の平方根だけ、電波が遅くなる。空気は約 1、テフロンは 2.1、ガラスは約 5、水は約 80", "Radio waves slow down by its square root; about 1 for air, 2.1 for PTFE, 5 for glass and 80 for water"))
+            {
+                Min = 1, RequiresReset = true, VisibleWhen = ("role", ["matter"]), Default = _ => new PropertyValue.Real(1),
+            },
+            new("conductivity", PropertyType.Real, new("導電率", "Conductivity"), new("電気の通しやすさ。銅は 6.0e7、海水は約 5。大きいと電波を反射し、中くらいだと吸収して熱になる", "6.0e7 for copper and about 5 for sea water; large values reflect radio waves and moderate ones absorb them"))
+            {
+                Dimension = Dimension.ElectricConductivity, Min = 0, RequiresReset = true, VisibleWhen = ("role", ["matter"]), Default = _ => new PropertyValue.Real(5.95e7),
+            },
+        ]) { IsPhysical = true, Scales = [SceneScale.Normal] },
+
+        new(TraitKeys.FieldSlice, new("場の断面", "Field section"),
+        [
+            Choice("quantity", new("表示する場", "Field"), new("この面の上の場を、色で表す。物理には影響しない。電場は、アンテナか荷電粒子のあるシーンで計算する", "Shown in color on this plane without affecting the physics; the electric field is computed in scenes with antennas or charged particles"), true, "magnetic",
+                new("magnetic", new("磁場", "Magnetic field")), new("electric", new("電場", "Electric field"))),
+            Choice("component", new("表し方", "Shown as"), new("向きを選ぶと、その向きの成分を、正なら橙、負なら青で表す", "A direction shows that component, orange when positive and blue when negative"), true, "strength",
+                new("strength", new("強さ", "Strength")), new("x", new("横（X）の向き", "Across (X)")), new("y", new("縦（Y）の向き", "Up (Y)")), new("z", new("面に垂直（Z）の向き", "Out of the plane (Z)"))),
+            SliceLength("width", new("横の長さ", "Width"), new("X（赤の軸）の向きの長さ", "Along X (red)")),
+            SliceLength("height", new("縦の長さ", "Height"), new("Y（緑の軸）の向きの長さ", "Along Y (green)")),
+            new("fullMagnetic", PropertyType.Real, new("最も濃くする強さ", "Strength of the full color"), new("これより強い所は、同じ色になる。0 なら自動", "Stronger places get the same color; 0 for automatic"))
+            {
+                Dimension = Dimension.MagneticField, Min = 0, RequiresReset = true, VisibleWhen = ("quantity", ["magnetic"]), Default = _ => new PropertyValue.Real(0),
+            },
+            new("fullElectric", PropertyType.Real, new("最も濃くする強さ", "Strength of the full color"), new("これより強い所は、同じ色になる。0 なら自動", "Stronger places get the same color; 0 for automatic"))
+            {
+                Dimension = Dimension.ElectricField, Min = 0, RequiresReset = true, VisibleWhen = ("quantity", ["electric"]), Default = _ => new PropertyValue.Real(0),
             },
         ]) { IsPhysical = true, Scales = [SceneScale.Normal] },
 
@@ -383,6 +426,12 @@ public static class SchemaCatalog
             Dimension = Dimension.Length, Min = 0, ExclusiveMin = true, RequiresReset = true,
             VisibleWhen = ("kind", [.. shapes]),
             Default = s => new PropertyValue.Real(factor * Units.CharacteristicLength(s)),
+        };
+
+    private static PropertyDefinition SliceLength(string key, LocalizedText name, LocalizedText description) =>
+        new(key, PropertyType.Real, name, description)
+        {
+            Dimension = Dimension.Length, Min = 0, ExclusiveMin = true, RequiresReset = true, Default = s => new PropertyValue.Real(Units.CharacteristicLength(s)),
         };
 
     private static PropertyDefinition Color(string key, Vector3D value) =>

@@ -32,7 +32,14 @@ public sealed record FieldGrid(int X, int Y, int Z, double Spacing, (FieldEdge X
 public readonly record struct FieldMatter(double Permittivity = 1, double Permeability = 1, double Conductivity = 0);
 
 /// <summary>電流を流す格子の辺。Density は、流れの強さが 1 の時の電流密度。</summary>
-public readonly record struct FieldCurrent(int Axis, int Cell, double Density);
+public readonly record struct FieldCurrent(int Axis, int Cell, double Density)
+{
+    /// <summary>2つ目の時間の変化に従う分。向きや時期の違う電流を、一度に流せる。</summary>
+    public double Second { get; init; }
+}
+
+/// <summary>場を調べる点と、その値。</summary>
+public record struct FieldPoint(float X, float Y, float Z);
 
 /// <summary>ある時刻の場。成分ごとに、格子の数だけ並ぶ。磁束密度は、電場と同じ時刻の値。</summary>
 public sealed record FieldState(float[] Electric, float[] Magnetic, double ElectricEnergy, double MagneticEnergy, double Heat)
@@ -59,7 +66,8 @@ public sealed class MaxwellSolver : IDisposable
     private readonly Action<Index1D, FieldShape, FieldViews> turnMagnetic;
     private readonly Action<Index1D, FieldShape, FieldViews, float> turnElectric;
     private readonly Action<Index1D, ArrayView<int>, ArrayView<float>, ArrayView<float>> remember;
-    private readonly Action<Index1D, ArrayView<int>, ArrayView<float>, ArrayView<float>, ArrayView<float>, ArrayView<float>, float> drive;
+    private readonly Action<Index1D, ArrayView<int>, ArrayView<float>, ArrayView<float>, ArrayView<float>, ArrayView<float>, float, float> drive;
+    private readonly Action<Index1D, FieldShape, FieldViews, ArrayView<FieldPoint>, ArrayView<FieldPoint>, int> probe;
     private readonly double[] permittivity;
 
     /// <param name="matter">格子の中心の物質。端の吸収する層の中は、真空にする。</param>
@@ -116,12 +124,13 @@ public sealed class MaxwellSolver : IDisposable
         magneticMemory = accelerator.Allocate1D(new float[Math.Max(1, shape.MemorySize)]);
         profile = accelerator.Allocate1D(Absorber());
         edges = accelerator.Allocate1D(this.currents.Length == 0 ? [0] : this.currents.Select(j => j.Axis * n + j.Cell).ToArray());
-        density = accelerator.Allocate1D(this.currents.Length == 0 ? [0f] : this.currents.Select(j => (float)j.Density).ToArray());
+        density = accelerator.Allocate1D(this.currents.Length == 0 ? [0f] : this.currents.SelectMany(j => new[] { (float)j.Density, (float)j.Second }).ToArray());
         before = accelerator.Allocate1D(new float[Math.Max(1, 2 * this.currents.Length)]);
         turnMagnetic = accelerator.LoadAutoGroupedStreamKernel<Index1D, FieldShape, FieldViews>(TurnMagnetic);
         turnElectric = accelerator.LoadAutoGroupedStreamKernel<Index1D, FieldShape, FieldViews, float>(TurnElectric);
         remember = accelerator.LoadAutoGroupedStreamKernel<Index1D, ArrayView<int>, ArrayView<float>, ArrayView<float>>(Remember);
-        drive = accelerator.LoadAutoGroupedStreamKernel<Index1D, ArrayView<int>, ArrayView<float>, ArrayView<float>, ArrayView<float>, ArrayView<float>, float>(Drive);
+        drive = accelerator.LoadAutoGroupedStreamKernel<Index1D, ArrayView<int>, ArrayView<float>, ArrayView<float>, ArrayView<float>, ArrayView<float>, float, float>(Drive);
+        probe = accelerator.LoadAutoGroupedStreamKernel<Index1D, FieldShape, FieldViews, ArrayView<FieldPoint>, ArrayView<FieldPoint>, int>(Probe);
 
         FieldMatter At(int x, int y, int z) => cells[grid.Index((x + grid.X) % grid.X, (y + grid.Y) % grid.Y, (z + grid.Z) % grid.Z)];
 
@@ -143,9 +152,10 @@ public sealed class MaxwellSolver : IDisposable
 
     /// <summary>時間を steps 回進める。</summary>
     /// <param name="current">時刻ごとの電流の強さ。</param>
-    public void Step(int steps = 1, Func<double, double>? current = null)
+    /// <param name="second">2つ目の時間の変化。</param>
+    public void Step(int steps = 1, Func<double, double>? current = null, Func<double, double>? second = null)
     {
-        var views = new FieldViews(electric.View, magnetic.View, keep.View, gain.View, stiffness.View, conductivity.View, heat.View, electricMemory.View, magneticMemory.View, profile.View);
+        var views = Views;
         for (var i = 0; i < steps; i++)
         {
             turnMagnetic(blocks, shape with { Block = blockSize }, views);
@@ -153,7 +163,7 @@ public sealed class MaxwellSolver : IDisposable
                 remember(currents.Length, edges.View, electric.View, before.View);
             turnElectric(blocks, shape with { Block = blockSize }, views, (float)TimeStep);
             if (currents.Length > 0)
-                drive(currents.Length, edges.View, density.View, gain.View, electric.View, before.View, (float)(TimeStep * (current?.Invoke(Time + TimeStep / 2) ?? 0)));
+                drive(currents.Length, edges.View, density.View, gain.View, electric.View, before.View, (float)(TimeStep * (current?.Invoke(Time + TimeStep / 2) ?? 0)), (float)(TimeStep * (second?.Invoke(Time + TimeStep / 2) ?? 0)));
             Steps++;
         }
         accelerator.Synchronize();
@@ -162,7 +172,22 @@ public sealed class MaxwellSolver : IDisposable
     /// <summary>電流が場にした仕事の合計。</summary>
     public double Work => currents.Length == 0 ? 0 : before.GetAsArray1D().Skip(currents.Length).Sum(w => (double)w) * Math.Pow(grid.Spacing, 3);
 
-    /// <summary>今の場を読む。エネルギーは、吸収する層の中では正しくない。</summary>
+    private FieldViews Views => new(electric.View, magnetic.View, keep.View, gain.View, stiffness.View, conductivity.View, heat.View, electricMemory.View, magneticMemory.View, profile.View);
+
+    /// <summary>吸収する層の外の、好きな点の場を調べる。まわりの8つの値を、距離に応じて混ぜる。</summary>
+    /// <param name="electricField">電場なら true、磁束密度なら false。磁束密度も、電場と同じ時刻の値にする。</param>
+    public FieldPoint[] Probe(FieldPoint[] at, bool electricField)
+    {
+        if (at.Length == 0)
+            return [];
+        using var points = accelerator.Allocate1D(at);
+        using var values = accelerator.Allocate1D<FieldPoint>(at.Length);
+        probe(at.Length, shape, Views, points.View, values.View, electricField ? 1 : 0);
+        accelerator.Synchronize();
+        return values.GetAsArray1D();
+    }
+
+    /// <summary>今の場を読む。エネルギーには、吸収する層の中を含めない。</summary>
     public FieldState Read()
     {
         var (e, b, h, nu) = (electric.GetAsArray1D(), magnetic.GetAsArray1D(), heat.GetAsArray1D(), stiffness.GetAsArray1D());
@@ -172,6 +197,7 @@ public sealed class MaxwellSolver : IDisposable
         for (var i = 0; i < n; i++)
         {
             var (x, y, z) = (i % grid.X, i / grid.X % grid.Y, i / (grid.X * grid.Y));
+            var inside = Clear(x, grid.X, grid.Edges.X) && Clear(y, grid.Y, grid.Edges.Y) && Clear(z, grid.Z, grid.Edges.Z);
             // 磁場は半刻み前の値。次の値との平均で電場の時刻に合わせ、エネルギーは積で数える。
             var dx = Ahead(2, y, grid.Y, grid.X, shape.RingY) - Ahead(1, z, grid.Z, grid.X * grid.Y, shape.RingZ);
             var dy = Ahead(0, z, grid.Z, grid.X * grid.Y, shape.RingZ) - Ahead(2, x, grid.X, 1, shape.RingX);
@@ -190,11 +216,15 @@ public sealed class MaxwellSolver : IDisposable
             void Turn(int component, double change)
             {
                 var k = component * n + i;
+                synchronized[k] = (float)(b[k] - change / 2);
+                if (!inside)
+                    return;
                 electricEnergy += permittivity[k] * e[k] * e[k] / 2;
                 magneticEnergy += nu[k] * b[k] * (b[k] - change) / 2;
-                synchronized[k] = (float)(b[k] - change / 2);
             }
         }
+        static bool Clear(int at, int count, FieldEdge edge) => edge != FieldEdge.Open || at >= Layer && at < count - Layer;
+
         return new(e, synchronized, electricEnergy * volume, magneticEnergy * volume, h.Sum(q => (double)q) * volume);
     }
 
@@ -232,74 +262,75 @@ public sealed class MaxwellSolver : IDisposable
         return values;
     }
 
+    // 大きな構造体を格子ごとに何度も渡すと、CPU ではその写しに時間の大半を使う。使う配列だけを渡す。
+
     /// <summary>∂B/∂t = −∇×E。</summary>
     private static void TurnMagnetic(Index1D block, FieldShape s, FieldViews v)
     {
-        var (b, n) = (v.Magnetic, s.Count);
+        var (b, e, memory, profile, n, ratio) = (v.Magnetic, v.Electric, v.MagneticMemory, v.Profile, s.Count, s.Ratio);
         var end = IntrinsicMath.Min((block + 1) * s.Block, n);
         for (int i = block * s.Block; i < end; i++)
         {
             var (x, y, z) = (s.AlongX(i), s.AlongY(i), s.AlongZ(i));
-            b[i] -= Ahead(v, s, y, 2 * n + i, 0) - Ahead(v, s, z, n + i, 0);
-            b[n + i] -= Ahead(v, s, z, i, 1) - Ahead(v, s, x, 2 * n + i, 0);
-            b[2 * n + i] -= Ahead(v, s, x, n + i, 1) - Ahead(v, s, y, i, 1);
+            b[i] -= Ahead(e, memory, profile, ratio, y, 2 * n + i, 0) - Ahead(e, memory, profile, ratio, z, n + i, 0);
+            b[n + i] -= Ahead(e, memory, profile, ratio, z, i, 1) - Ahead(e, memory, profile, ratio, x, 2 * n + i, 0);
+            b[2 * n + i] -= Ahead(e, memory, profile, ratio, x, n + i, 1) - Ahead(e, memory, profile, ratio, y, i, 1);
         }
     }
 
     /// <summary>ε ∂E/∂t = ∇×(B/μ) − σE。</summary>
     private static void TurnElectric(Index1D block, FieldShape s, FieldViews v, float dt)
     {
-        var n = s.Count;
+        var (b, nu, memory, profile, n, ratio) = (v.Magnetic, v.Stiffness, v.ElectricMemory, v.Profile, s.Count, s.Ratio);
+        var (e, keep, gain, conductivity, heat) = (v.Electric, v.Keep, v.Gain, v.Conductivity, v.Heat);
         var end = IntrinsicMath.Min((block + 1) * s.Block, n);
         for (int i = block * s.Block; i < end; i++)
         {
             var (x, y, z) = (s.AlongX(i), s.AlongY(i), s.AlongZ(i));
-            var ex = Behind(v, s, y, 2 * n + i, 0) - Behind(v, s, z, n + i, 0);
-            var ey = Behind(v, s, z, i, 1) - Behind(v, s, x, 2 * n + i, 0);
-            var ez = Behind(v, s, x, n + i, 1) - Behind(v, s, y, i, 1);
+            var ex = Behind(b, nu, memory, profile, ratio, y, 2 * n + i, 0) - Behind(b, nu, memory, profile, ratio, z, n + i, 0);
+            var ey = Behind(b, nu, memory, profile, ratio, z, i, 1) - Behind(b, nu, memory, profile, ratio, x, 2 * n + i, 0);
+            var ez = Behind(b, nu, memory, profile, ratio, x, n + i, 1) - Behind(b, nu, memory, profile, ratio, y, i, 1);
             float warm = 0;
             if (!y.OnWall && !z.OnWall)
-                warm += Turn(v, i, ex, dt);
+                warm += Turn(e, keep, gain, conductivity, i, ex, dt);
             if (!x.OnWall && !z.OnWall)
-                warm += Turn(v, n + i, ey, dt);
+                warm += Turn(e, keep, gain, conductivity, n + i, ey, dt);
             if (!x.OnWall && !y.OnWall)
-                warm += Turn(v, 2 * n + i, ez, dt);
+                warm += Turn(e, keep, gain, conductivity, 2 * n + i, ez, dt);
             if (warm > 0)
-                v.Heat[i] += warm;
+                heat[i] += warm;
         }
     }
 
     /// <summary>電場の成分を1つ進め、出た熱を返す。</summary>
-    private static float Turn(FieldViews v, int k, float curl, float dt)
+    private static float Turn(ArrayView<float> electric, ArrayView<float> keep, ArrayView<float> gain, ArrayView<float> conductivity, int k, float curl, float dt)
     {
-        var old = v.Electric[k];
-        var now = v.Keep[k] * old + v.Gain[k] * curl;
-        v.Electric[k] = now;
-        return v.Conductivity[k] * dt * (old + now) * (old + now) / 4;
+        var old = electric[k];
+        var now = keep[k] * old + gain[k] * curl;
+        electric[k] = now;
+        return conductivity[k] * dt * (old + now) * (old + now) / 4;
     }
 
     /// <summary>電場の、次の格子との差。</summary>
-    private static float Ahead(FieldViews v, FieldShape s, FieldAxis axis, int here, int which)
+    private static float Ahead(ArrayView<float> electric, ArrayView<float> memory, ArrayView<float> profile, float ratio, FieldAxis axis, int here, int which)
     {
-        var next = axis.At + 1 < axis.Count ? v.Electric[here + axis.Stride] : axis.Ring != 0 ? v.Electric[here - (axis.Count - 1) * axis.Stride] : 0;
-        return Absorb(v.MagneticMemory, v.Profile, (next - v.Electric[here]) * s.Ratio, axis, which, 0);
+        var next = axis.At + 1 < axis.Count ? electric[here + axis.Stride] : axis.Ring != 0 ? electric[here - (axis.Count - 1) * axis.Stride] : 0;
+        var slope = (next - electric[here]) * ratio;
+        return axis.Clear ? slope : Absorb(memory, profile, slope, axis, which, 0);
     }
 
     /// <summary>磁場 B/μ の、前の格子との差。</summary>
-    private static float Behind(FieldViews v, FieldShape s, FieldAxis axis, int here, int which)
+    private static float Behind(ArrayView<float> magnetic, ArrayView<float> stiffness, ArrayView<float> memory, ArrayView<float> profile, float ratio, FieldAxis axis, int here, int which)
     {
         var back = axis.At > 0 ? here - axis.Stride : axis.Ring != 0 ? here + (axis.Count - 1) * axis.Stride : here;
-        return Absorb(v.ElectricMemory, v.Profile, (v.Stiffness[here] * v.Magnetic[here] - v.Stiffness[back] * v.Magnetic[back]) * s.Ratio, axis, which, 1);
+        var slope = (stiffness[here] * magnetic[here] - stiffness[back] * magnetic[back]) * ratio;
+        return axis.Clear ? slope : Absorb(memory, profile, slope, axis, which, 1);
     }
 
     /// <summary>吸収する層の中で、微分を引き伸ばす。</summary>
     private static float Absorb(ArrayView<float> memory, ArrayView<float> profile, float slope, FieldAxis axis, int which, int kind)
     {
-        if (axis.Layer == 0)
-            return slope;
         var slot = axis.At < Layer ? axis.At : axis.At - (axis.Count - 2 * Layer);
-        if (axis.At >= Layer && slot < Layer)
-            return slope;
         var cell = 2 * (axis.Place * 2 * Layer + slot) + which + axis.Layer - 1;
         var row = 2 * (kind * 2 * Layer + slot);
         var kept = profile[row] * memory[cell] + profile[row + 1] * slope;
@@ -309,11 +340,49 @@ public sealed class MaxwellSolver : IDisposable
 
     private static void Remember(Index1D i, ArrayView<int> edges, ArrayView<float> electric, ArrayView<float> before) => before[i] = electric[edges[i]];
 
-    private static void Drive(Index1D i, ArrayView<int> edges, ArrayView<float> density, ArrayView<float> gain, ArrayView<float> electric, ArrayView<float> before, float amount)
+    private static void Drive(Index1D i, ArrayView<int> edges, ArrayView<float> density, ArrayView<float> gain, ArrayView<float> electric, ArrayView<float> before, float amount, float second)
     {
-        var (k, flow) = (edges[i], density[i] * amount);
+        var (k, flow) = (edges[i], density[2 * i] * amount + density[2 * i + 1] * second);
         electric[k] -= gain[k] * flow;
         before[edges.IntLength + i] -= flow * (before[i] + electric[k]) / 2;
+    }
+
+    private static void Probe(Index1D i, FieldShape s, FieldViews v, ArrayView<FieldPoint> at, ArrayView<FieldPoint> values, int electric)
+    {
+        var p = at[i];
+        // 電場は辺の真ん中、磁束密度は面の真ん中にある。
+        var (a, b) = electric != 0 ? (0.5f, 0f) : (0f, 0.5f);
+        values[i] = new(Mix(s, v, p.X - a, p.Y - b, p.Z - b, 0, electric), Mix(s, v, p.X - b, p.Y - a, p.Z - b, 1, electric), Mix(s, v, p.X - b, p.Y - b, p.Z - a, 2, electric));
+    }
+
+    private static float Mix(FieldShape s, FieldViews v, float x, float y, float z, int component, int electric)
+    {
+        var (i, j, k) = ((int)MathF.Floor(x), (int)MathF.Floor(y), (int)MathF.Floor(z));
+        var (fx, fy, fz) = (x - i, y - j, z - k);
+        var total = 0f;
+        for (var c = 0; c < 8; c++)
+        {
+            var (dx, dy, dz) = (c & 1, c >> 1 & 1, c >> 2);
+            var weight = (dx == 0 ? 1f - fx : fx) * (dy == 0 ? 1f - fy : fy) * (dz == 0 ? 1f - fz : fz);
+            var here = Fold(i + dx, s.X) + s.X * (Fold(j + dy, s.Y) + s.Y * Fold(k + dz, s.Z));
+            total += weight * (electric != 0 ? v.Electric[component * s.Count + here] : Now(s, v, component, here));
+        }
+        return total;
+    }
+
+    private static int Fold(int i, int count) => (i % count + count) % count;
+
+    /// <summary>電場と同じ時刻の磁束密度。計算で持っている値は半刻み前のもの。</summary>
+    private static float Now(FieldShape s, FieldViews v, int component, int i)
+    {
+        var (u, w) = ((component + 1) % 3, (component + 2) % 3);
+        return v.Magnetic[component * s.Count + i] - (Rise(s, v, s.Along(u, i), w * s.Count + i) - Rise(s, v, s.Along(w, i), u * s.Count + i)) / 2;
+    }
+
+    private static float Rise(FieldShape s, FieldViews v, FieldAxis axis, int here)
+    {
+        var next = axis.At + 1 < axis.Count ? v.Electric[here + axis.Stride] : axis.Ring != 0 ? v.Electric[here - (axis.Count - 1) * axis.Stride] : 0;
+        return (next - v.Electric[here]) * s.Ratio;
     }
 }
 
@@ -376,6 +445,9 @@ public readonly record struct FieldShape
 public readonly record struct FieldAxis(int At, int Count, int Stride, int Ring, int Layer, int Place)
 {
     public bool OnWall => At == 0 && Ring == 0;
+
+    /// <summary>吸収する層の外にあるか。</summary>
+    public bool Clear => Layer == 0 || At >= MaxwellSolver.Layer && At < Count - MaxwellSolver.Layer;
 
     /// <summary>1つ手前の格子の番号。端では、つながっていれば反対側、そうでなければ自分。</summary>
     public int Back(int i) => At > 0 ? i - Stride : Ring != 0 ? i + (Count - 1) * Stride : i;

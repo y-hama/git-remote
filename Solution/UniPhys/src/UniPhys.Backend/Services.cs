@@ -313,7 +313,7 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
             Vector("位置（ワールド）", "Position (world)", Dimension.Length, pose.Position);
             Vector("回転（ワールド）", "Rotation (world)", Dimension.Angle, pose.Rotation.ToEuler());
             var body = s.World?.Bodies.GetValueOrDefault(id);
-            var moves = s.Scene.Nodes[id] is SceneGroup { Unified: true } || (s.Scene.Nodes[id] as SceneObject) is { } o && o.Trait(TraitKeys.Shape) is not null && o.Trait(TraitKeys.Dynamics) is not null && o.Trait(TraitKeys.Electromagnetism)?.Text("role") != "particle";
+            var moves = s.Scene.Nodes[id] is SceneGroup { Unified: true } || (s.Scene.Nodes[id] as SceneObject) is { } o && o.Trait(TraitKeys.Shape) is not null && o.Trait(TraitKeys.Dynamics) is not null && o.Trait(TraitKeys.Electromagnetism)?.Text("role") is not ("particle" or "antenna");
             if (moves)
             {
                 Vector("速度", "Velocity", Dimension.Velocity, body?.Velocity);
@@ -347,6 +347,10 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
                 Number("運動エネルギー", "Kinetic energy", Dimension.Energy, body?.KineticEnergy);
                 Number("その場所の磁場", "Magnetic field there", Dimension.MagneticField, body?.Magnetic);
             }
+            if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.Electromagnetism)?.Text("role") == "antenna")
+                Number("送り出す電力（全アンテナの合計）", "Radiated power (all antennas)", Dimension.Power, body?.Radiated);
+            if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.FieldSlice) is { } section)
+                Number("最も濃い色の強さ", "Strength of the full color", section.Text("quantity") == "electric" ? Dimension.ElectricField : Dimension.MagneticField, s.World?.Surfaces.GetValueOrDefault(id)?.Slice?.Full);
         }
         if (s.World is { Total: var t } world)
         {

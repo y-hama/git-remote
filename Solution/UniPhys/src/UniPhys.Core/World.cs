@@ -15,6 +15,8 @@ public sealed record BodyReport(Vector3D Velocity, Vector3D AngularVelocity, dou
     public (double Current, double Voltage)? Circuit { get; init; }
     /// <summary>荷電粒子がいる所の磁場の強さ [T]。荷電粒子でない物体では null。</summary>
     public double? Magnetic { get; init; }
+    /// <summary>全部のアンテナが送り出している電力 [W] の、直前の1周期の平均。アンテナでない物体では null。</summary>
+    public double? Radiated { get; init; }
 }
 
 /// <summary>系全体の量と、保存則の破れ。</summary>
@@ -24,7 +26,7 @@ public sealed record BodyReport(Vector3D Velocity, Vector3D AngularVelocity, dou
 /// <param name="EnergyError">全エネルギーの変化 ÷ やり取りされたエネルギーの大きさ。</param>
 /// <param name="Cells">弾性体を解いている格子の数。</param>
 /// <param name="Particles">弾性体を表す粒子の数。粒子を使わない解き方では 0。</param>
-/// <param name="PotentialEnergy">重力と磁石の位置エネルギーと、コイルの電流が持つ磁場のエネルギー。一様な重力の分は、原点の高さを 0 とする。ミクロでは、粒子どうしの力の位置エネルギー。</param>
+/// <param name="PotentialEnergy">重力と磁石の位置エネルギーと、コイルの電流が持つ磁場のエネルギー。アンテナのあるシーンでは、電波の場のエネルギー。一様な重力の分は、原点の高さを 0 とする。ミクロでは、粒子どうしの力の位置エネルギー。</param>
 /// <param name="Heat">摩擦と弾まない衝突で失われた運動エネルギーと、コイルの抵抗で熱になったエネルギー。</param>
 public sealed record WorldReport(double KineticEnergy, double ElasticEnergy, double MassError, double MomentumError, double AngularMomentumError, double EnergyError, long Cells, long Particles = 0,
     double PotentialEnergy = 0, double Heat = 0)

@@ -16,6 +16,13 @@ public sealed record BallKind(int Count, double Radius, Vector3D? Color = null);
 /// <param name="Fields">外から与えた力の場の強さ。大きさの最大を1とする。場が無ければ空。</param>
 public sealed record WaveField(Pose Pose, Vector3D Size, int X, int Y, int Z, (float Re, float Im)[] Values, float[] Fields);
 
+/// <summary>電場か磁場を、平らな面の上で調べた、ある時刻の値。</summary>
+/// <param name="Pose">面の中心と向き。面は Pose の X と Y の向きに広がる。</param>
+/// <param name="Values">色の濃さ。1 か −1 で最も濃い。X、Y の順に速く変わる。</param>
+/// <param name="Full">最も濃い色にする強さ。電場は V/m、磁場は T。</param>
+/// <param name="Signed">正と負を別の色にするか。強さだけを表す時は false。</param>
+public sealed record FieldSlice(Pose Pose, double Width, double Height, int X, int Y, float[] Values, double Full, bool Signed);
+
 /// <summary>変形した物体の、ある時刻の表面。ワールド座標、SI 単位。</summary>
 public sealed record Surface(SurfaceLayout Layout, Vector3D[] Vertices)
 {
@@ -24,6 +31,9 @@ public sealed record Surface(SurfaceLayout Layout, Vector3D[] Vertices)
 
     /// <summary>面ではなく、もやとして描く波。</summary>
     public WaveField? Wave { get; init; }
+
+    /// <summary>場の強さを色で表す面。</summary>
+    public FieldSlice? Slice { get; init; }
 
     /// <summary>法線の番号ごとの、外向きの法線。周りの三角形の面積で重みを付けた平均。</summary>
     public Vector3D[] Normals()
