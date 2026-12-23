@@ -24,15 +24,16 @@ public sealed class StarGlow(Accelerator accelerator) : IDisposable
     private MemoryBuffer1D<int, Stride1D.Dense>? sums;
 
     /// <param name="groups">星の位置（ワールド座標）と色。</param>
-    public void Draw(int blocks, int blockSize, CameraData view, Camera camera, IReadOnlyList<(Vector3D[] Stars, Vector3D Color)> groups, ArrayView<float> depth, ArrayView<uint> color)
+    public void Draw(int blocks, int blockSize, CameraData view, Camera camera, IReadOnlyList<(Surface Stars, Vector3D Color)> groups, ArrayView<float> depth, ArrayView<uint> color)
     {
-        var stars = new List<GlowData>(groups.Sum(g => g.Stars.Length));
-        foreach (var (places, tint) in groups)
+        var stars = new List<GlowData>(groups.Sum(g => g.Stars.Vertices.Length));
+        foreach (var (surface, tint) in groups)
         {
+            var (places, tints) = (surface.Vertices, surface.Tints);
             // 数が多いほど1つを暗くし、全体の明るさが大きく変わらないようにする。
             var strength = Math.Min(2, 0.8 * Math.Sqrt(3000.0 / places.Length));
-            var light = Float3.From(tint * strength);
-            stars.AddRange(places.Select(p => new GlowData { Place = Float3.From((p - camera.Position) * (1 / camera.Focus)), Light = light }));
+            var light = tint * strength;
+            stars.AddRange(places.Select((p, i) => new GlowData { Place = Float3.From((p - camera.Position) * (1 / camera.Focus)), Light = Float3.From(tints.Length > 0 ? new(light.X * tints[i].X, light.Y * tints[i].Y, light.Z * tints[i].Z) : light) }));
         }
         if (stars.Count == 0)
             return;

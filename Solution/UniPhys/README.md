@@ -78,6 +78,8 @@ scripts/run.sh scenes/m0-basic.uniphys.json
 | `scenes/m8-gas.uniphys.json` | M87 の中心のブラックホールのまわりで乱れる気体と、その電波 |
 | `scenes/m8-galaxies.uniphys.json` | 2つの銀河がぶつかり、星の尾を引きながら1つになる。1秒で 3000 万年 |
 | `scenes/m8-cluster.uniphys.json` | 2つの星団が引き合い、すり抜けながら混ざる。1秒で 100 万年 |
+| `scenes/m8-web.uniphys.json` | 宇宙の一部で、物質が引き合い、銀河の集まりと網目模様ができる。1秒で 10 億年 |
+| `scenes/m8-expansion.uniphys.json` | 同じ宇宙が、始まりの頃から 16 倍に広がる様子 |
 
 ## ビルドとテスト
 
