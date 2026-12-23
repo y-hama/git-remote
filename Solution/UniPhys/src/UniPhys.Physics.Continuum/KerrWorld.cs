@@ -129,7 +129,7 @@ public sealed class KerrWorld : IWorld
             new(moving.Sum(b => b.Kinetic * b.Mass) * light * light, 0, 0, 0, moving.Select(b => b.TurnError).DefaultIfEmpty().Max(), moving.Select(b => b.EnergyError).DefaultIfEmpty().Max(), 0,
                 PotentialEnergy: moving.Sum(b => (b.Energy - 1 - b.Kinetic) * b.Mass) * light * light))
         {
-            Surfaces = gas is null ? ImmutableDictionary<Guid, Surface>.Empty : ImmutableDictionary<Guid, Surface>.Empty.Add(home, gas.Look()),
+            Surfaces = ImmutableDictionary<Guid, Surface>.Empty.Add(home, (gas?.Look() ?? new(new([], [], 0), [])) with { Age = Time }),
             Approximations = [.. Approximations(moving)],
             Interval = TimeStep,
         };
@@ -141,7 +141,10 @@ public sealed class KerrWorld : IWorld
     {
         yield return new(new("時空", "Spacetime"), new($"回転するブラックホールの厳密解（Kerr 時空）。GM/c² = {unit:G4} m", $"The exact solution for a spinning black hole (Kerr); GM/c² = {unit:G4} m"), new("ほかの物体の重さで時空は変わらないとみなす。物体の質量の和 ÷ ブラックホールの質量", "Other bodies do not change it; their total mass ÷ mass of the hole"), bodies.Sum(b => b.Mass) / mass, 1e-3);
         if (disk)
-            yield return new(new("降着円盤", "Accretion disk"), new("薄く、不透明で、いつも同じ明るさの円盤（Page–Thorne の解）。物体は、抵抗を受けずに通り抜ける", "A thin, opaque, steady disk (Page–Thorne); bodies pass through it without drag"), new("円盤の最も熱い所の温度は、設定した値", "The hottest temperature is the one you set"));
+        {
+            yield return new(new("降着円盤", "Accretion disk"), new("薄く、平均の明るさがいつも同じ円盤（Page–Thorne の解）。物体は、抵抗を受けずに通り抜ける", "A thin disk with a steady average brightness (Page–Thorne); bodies pass through it without drag"), new("円盤の最も熱い所の温度は、設定した値", "The hottest temperature is the one you set"));
+            yield return new(new("見せ方の調整", "Adjustments for looks"), new("円盤の乱れの模様は乱数で作ったもので、流れの計算結果ではない。光のずれを 1 より小さくした円盤と、光のにじみは、見やすさや映画らしさのための表現", "The turbulent pattern is random, not a computed flow. A light shift below 1 and the glare are for looks"), new("乱れの模様 0、円盤の濃さ 1000、光のずれ 1、にじみ 0 で、理論どおりの明るさと色になる。物体の動きには影響しない", "Pattern 0, opacity 1000, shift 1 and glare 0 give the theoretical brightness and color; motion is not affected"));
+        }
         if (gas is not null)
         {
             yield return new(new("気体の流れ", "Gas flow"), new("軸のまわりに一様で、電気抵抗が無く、光を出しても冷えない気体（一般相対論的な磁気流体）", "Axisymmetric, perfectly conducting gas that does not cool by radiating (general relativistic magnetohydrodynamics)"), new("気体の重さで時空は変わらないとみなす。気体の質量 ÷ ブラックホールの質量", "The gas does not change the spacetime; its mass ÷ mass of the hole"), gas.Weight(unit, mass), 1e-3);

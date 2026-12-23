@@ -1,0 +1,69 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Macro",
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": false,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        0
+      ],
+      "distance": 249500160000.0,
+      "azimuth": -1.5707963267948966,
+      "elevation": 0.35,
+      "fov": 0.75
+    }
+  },
+  "nodes": [
+    {
+      "type": "object",
+      "id": "00000001-0000-0000-0000-000000000000",
+      "name": "ブラックホール",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "blackHole",
+          "values": {
+            "mass": 8e+36,
+            "spin": 0.9,
+            "disk": "thin",
+            "diskRadius": 20,
+            "diskTemperature": 4500,
+            "diskShift": 0,
+            "diskDetail": 1,
+            "diskDepth": 2,
+            "sky": "stars",
+            "glare": 0.6,
+            "fabric": "net"
+          }
+        }
+      ]
+    }
+  ],
+  "gravity": [
+    0,
+    0,
+    0
+  ],
+  "timeScale": 300
+}
