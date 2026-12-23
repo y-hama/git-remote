@@ -78,6 +78,7 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .field label { color: var(--muted); }
 .choices { margin-bottom: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
 .choices label { display: flex; align-items: center; gap: 6px; }
+.choices input { margin: 0; }
 .choices span { color: var(--muted); }
 .field input[type=color] { width: 60px; height: 26px; padding: 2px; }
 .inputs { display: flex; gap: 4px; } .inputs input { flex: 1; width: 0; padding: 2px 4px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; }
