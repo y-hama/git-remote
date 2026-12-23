@@ -1,3 +1,4 @@
+using System.Numerics;
 using UniPhys.Core;
 
 namespace UniPhys.Physics.Continuum;
@@ -64,28 +65,37 @@ internal sealed class Linkage
     private readonly Place[] places;
     private readonly int[] members;
     private readonly Lever[] levers;
+    private readonly (Move First, Move Second)[] moves;
     private readonly Dictionary<int, Move[][]> replies = [];
     // 対角を 1 にそろえた K = J M⁻¹ Jᵀ を、軸を選びながら L Lᵀ に分けたもの。
     private readonly double[] scale;
     private readonly int[] order;
-    private readonly double[,] lower;
+    private readonly double[][] lower;
     /// <summary>互いに独立な条件の数。輪になったつなぎ方では、条件の一部が重なる。</summary>
     private readonly int rank;
 
     /// <param name="places">すべてのまとまり。最後は Place.Space。</param>
     /// <param name="members">この組で動くまとまりの番号。</param>
-    /// <param name="levers">関節が許さない動き。</param>
-    public Linkage(Place[] places, int[] members, Lever[] levers)
+    /// <param name="levers">関節が許さない動き。後ろに、抵抗を受ける動きを続ける。</param>
+    /// <param name="give">抵抗を受ける動きの、力積1つで残る速さ。抵抗が無限に強ければ 0 で、許さない動きと同じになる。</param>
+    public Linkage(Place[] places, int[] members, Lever[] levers, double[]? give = null)
     {
         (this.places, this.members, this.levers) = (places, members, levers);
+        Hard = levers.Length - (give?.Length ?? 0);
         var n = levers.Length;
-        var k = new double[n, n];
+        // それぞれの条件の単位の力積で、両側のまとまりが動く速さ。
+        moves = [.. levers.Select(l => (Of(l.First, l.Force, l.TurnFirst), Of(l.Second, l.Force, l.TurnSecond)))];
+        Move Of(int g, Vector3D force, Vector3D turn) => new(force * places[g].Lightness, places[g].Inverse * turn);
+        var k = new double[n][];
         for (var i = 0; i < n; i++)
-        for (var j = 0; j <= i; j++)
-            k[i, j] = k[j, i] = Free(levers[i], levers[j]);
-        scale = [.. Enumerable.Range(0, n).Select(i => k[i, i] > 0 ? 1 / Math.Sqrt(k[i, i]) : 0)];
+        {
+            k[i] = new double[n];
+            for (var j = 0; j <= i; j++)
+                k[i][j] = k[j][i] = Free(i, j) + (i == j && i >= Hard ? give![i - Hard] : 0);
+        }
+        scale = [.. Enumerable.Range(0, n).Select(i => k[i][i] > 0 ? 1 / Math.Sqrt(k[i][i]) : 0)];
         order = [.. Enumerable.Range(0, n)];
-        lower = new double[n, n];
+        lower = [.. order.Select(i => new double[n])];
         var rest = new double[n];
         for (var i = 0; i < n; i++)
             rest[i] = scale[i] > 0 ? 1 : 0;
@@ -98,57 +108,63 @@ internal sealed class Linkage
             if (rest[order[best]] < 1e-9)
                 break;
             (order[rank], order[best]) = (order[best], order[rank]);
-            for (var c = 0; c < rank; c++)
-                (lower[rank, c], lower[best, c]) = (lower[best, c], lower[rank, c]);
-            var p = order[rank];
-            var pivot = lower[rank, rank] = Math.Sqrt(rest[p]);
+            (lower[rank], lower[best]) = (lower[best], lower[rank]);
+            var (p, own) = (order[rank], lower[rank]);
+            var pivot = own[rank] = Math.Sqrt(rest[p]);
             for (var i = rank + 1; i < n; i++)
             {
-                var q = order[i];
-                var sum = k[p, q] * scale[p] * scale[q];
-                for (var c = 0; c < rank; c++)
-                    sum -= lower[rank, c] * lower[i, c];
-                lower[i, rank] = sum / pivot;
-                rest[q] -= lower[i, rank] * lower[i, rank];
+                var (q, row) = (order[i], lower[i]);
+                row[rank] = (k[p][q] * scale[p] * scale[q] - Dot(own, row, rank)) / pivot;
+                rest[q] -= row[rank] * row[rank];
             }
         }
     }
 
+    /// <summary>a と b の、初めの count 個の成分の内積。</summary>
+    private static double Dot(double[] a, double[] b, int count)
+    {
+        var (sum, i, wide) = (Vector<double>.Zero, 0, Vector<double>.Count);
+        for (; i <= count - wide; i += wide)
+            sum += new Vector<double>(a, i) * new Vector<double>(b, i);
+        var total = Vector.Sum(sum);
+        for (; i < count; i++)
+            total += a[i] * b[i];
+        return total;
+    }
+
     public IReadOnlyList<Lever> Levers => levers;
+    /// <summary>levers のうち、関節が許さない動きの数。</summary>
+    public int Hard { get; }
     public IReadOnlyList<int> Members => members;
 
     /// <summary>独立な条件だけの、最も大きい値。</summary>
-    public double Largest(double[] values) => Enumerable.Range(0, rank).Select(i => Math.Abs(values[order[i]])).DefaultIfEmpty(0).Max();
+    public double Largest(double[] values) => Enumerable.Range(0, rank).Where(i => order[i] < Hard).Select(i => Math.Abs(values[order[i]])).DefaultIfEmpty(0).Max();
 
-    /// <summary>関節が無いとした時の、b の力積で動く a の成分。</summary>
-    private double Free(in Lever a, in Lever b)
+    /// <summary>関節が無いとした時の、条件 b の単位の力積で動く、条件 a の成分。</summary>
+    private double Free(int a, int b)
     {
-        double Side(int g, Vector3D force, Vector3D turn, Vector3D other, Vector3D spun) =>
-            Vector3D.Dot(force, other) * places[g].Lightness + Vector3D.Dot(turn, places[g].Inverse * spun);
+        var (l, m) = (levers[a], levers[b]);
         var sum = 0.0;
-        if (a.First == b.First) sum += Side(a.First, a.Force, a.TurnFirst, b.Force, b.TurnFirst);
-        if (a.First == b.Second) sum -= Side(a.First, a.Force, a.TurnFirst, b.Force, b.TurnSecond);
-        if (a.Second == b.First) sum -= Side(a.Second, a.Force, a.TurnSecond, b.Force, b.TurnFirst);
-        if (a.Second == b.Second) sum += Side(a.Second, a.Force, a.TurnSecond, b.Force, b.TurnSecond);
+        if (l.First == m.First) sum += Along(l.Force, l.TurnFirst, moves[b].First);
+        if (l.First == m.Second) sum -= Along(l.Force, l.TurnFirst, moves[b].Second);
+        if (l.Second == m.First) sum -= Along(l.Force, l.TurnSecond, moves[b].First);
+        if (l.Second == m.Second) sum += Along(l.Force, l.TurnSecond, moves[b].Second);
         return sum;
     }
+
+    private static double Along(Vector3D force, Vector3D turn, in Move move) => Vector3D.Dot(force, move.Velocity) + Vector3D.Dot(turn, move.Angular);
 
     /// <summary>K x = right を解く。重なった条件の力積は 0 とする。</summary>
     public double[] Solve(double[] right)
     {
         var y = new double[rank];
         for (var i = 0; i < rank; i++)
-        {
-            var sum = right[order[i]] * scale[order[i]];
-            for (var c = 0; c < i; c++)
-                sum -= lower[i, c] * y[c];
-            y[i] = sum / lower[i, i];
-        }
+            y[i] = (right[order[i]] * scale[order[i]] - Dot(lower[i], y, i)) / lower[i][i];
         for (var i = rank - 1; i >= 0; i--)
         {
-            for (var r = i + 1; r < rank; r++)
-                y[i] -= lower[r, i] * y[r];
-            y[i] /= lower[i, i];
+            y[i] /= lower[i][i];
+            for (var c = 0; c < i; c++)
+                y[c] -= lower[i][c] * y[i];
         }
         var x = new double[levers.Length];
         for (var i = 0; i < rank; i++)
@@ -167,8 +183,14 @@ internal sealed class Linkage
         {
             var velocity = i < 3 ? axes[i] * places[body].Lightness : Vector3D.Zero;
             var angular = i < 3 ? Vector3D.Zero : places[body].Inverse * axes[i - 3];
-            var push = Solve([.. levers.Select(l => (l.First == body ? Vector3D.Dot(l.Force, velocity) + Vector3D.Dot(l.TurnFirst, angular) : 0)
-                - (l.Second == body ? Vector3D.Dot(l.Force, velocity) + Vector3D.Dot(l.TurnSecond, angular) : 0))]);
+            var start = new Move(velocity, angular);
+            var right = new double[levers.Length];
+            for (var k = 0; k < right.Length; k++)
+            {
+                var l = levers[k];
+                right[k] = (l.First == body ? Along(l.Force, l.TurnFirst, start) : 0) - (l.Second == body ? Along(l.Force, l.TurnSecond, start) : 0);
+            }
+            var push = Solve(right);
             made[i] = [.. members.Select(m =>
             {
                 var (force, turn) = Sum(m, push);
@@ -266,27 +288,35 @@ internal sealed class Speeds
         angular[body] += places[body].Inverse * turn;
     }
 
-    /// <summary>触れた点を向き way に単位の力積で押し合った時の、近づく速さの変化。</summary>
-    public double Softness(int a, Vector3D armA, int b, Vector3D armB, Vector3D way) => Softness(a, armA, b, armB, way, way);
+    /// <summary>触れた点を力積 p で押し合った時に、互いの速度が G p だけ変わる行列 G。</summary>
+    public Matrix Give(int a, Vector3D armA, int b, Vector3D armB)
+    {
+        // 動きの変化は力積に比例するので、止まった状態から1回だけ押してみる。
+        var trial = chain[a] is null && chain[b] is null ? null : new Speeds(places, chain, new Vector3D[places.Length], new Vector3D[places.Length]);
+        Vector3D Push(Vector3D way)
+        {
+            if (trial is null)
+                return way * (places[a].Lightness + places[b].Lightness) + Vector3D.Cross(places[a].Inverse * Vector3D.Cross(armA, way), armA) + Vector3D.Cross(places[b].Inverse * Vector3D.Cross(armB, way), armB);
+            Array.Clear(trial.velocity);
+            Array.Clear(trial.angular);
+            trial.Kick(a, armA, b, armB, way);
+            return trial.Slip(a, armA, b, armB);
+        }
+        var (x, y, z) = (Push(Vector3D.UnitX), Push(Vector3D.UnitY), Push(Vector3D.UnitZ));
+        return new(x.X, y.Y, z.Z, (x.Y + y.X) / 2, (y.Z + z.Y) / 2, (z.X + x.Z) / 2);
+    }
 
-    /// <summary>向き way の単位の力積で変わる、向き look の速さ。</summary>
-    public double Softness(int a, Vector3D armA, int b, Vector3D armB, Vector3D look, Vector3D way) =>
-        Softness(new(a, b, default, look, default, Vector3D.Cross(armA, look), Vector3D.Cross(armB, look)), new(a, b, default, way, default, Vector3D.Cross(armA, way), Vector3D.Cross(armB, way)));
-
-    public double Softness(in Lever l) => Softness(l, l);
+    /// <summary>力積1つで変わる速さ。</summary>
+    public double Softness(in Lever l)
+    {
+        if (chain[l.First] is null && chain[l.Second] is null)
+            return Free(l);
+        var trial = new Speeds(places, chain, new Vector3D[places.Length], new Vector3D[places.Length]);
+        trial.Kick(l, 1);
+        return trial.Rate(l);
+    }
 
     /// <summary>関節が無いとした時の、同じ値。</summary>
     public double Free(in Lever l) => Vector3D.Dot(l.Force, l.Force) * (places[l.First].Lightness + places[l.Second].Lightness)
         + Vector3D.Dot(l.TurnFirst, places[l.First].Inverse * l.TurnFirst) + Vector3D.Dot(l.TurnSecond, places[l.Second].Inverse * l.TurnSecond);
-
-    private double Softness(in Lever look, in Lever way)
-    {
-        if (chain[way.First] is null && chain[way.Second] is null)
-            return Vector3D.Dot(look.Force, way.Force) * (places[way.First].Lightness + places[way.Second].Lightness)
-                + Vector3D.Dot(look.TurnFirst, places[way.First].Inverse * way.TurnFirst) + Vector3D.Dot(look.TurnSecond, places[way.Second].Inverse * way.TurnSecond);
-        // 動きの変化は力積に比例するので、止まった状態から1回だけ押してみる。
-        var trial = new Speeds(places, chain, new Vector3D[places.Length], new Vector3D[places.Length]);
-        trial.Kick(way, 1);
-        return trial.Rate(look);
-    }
 }

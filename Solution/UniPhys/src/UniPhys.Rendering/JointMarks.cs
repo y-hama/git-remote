@@ -10,7 +10,7 @@ namespace UniPhys.Rendering;
 public sealed class JointMarks(Accelerator accelerator) : IDisposable
 {
     /// <summary>画面の短辺に対する、印の輪の半径。</summary>
-    private const double screenSize = 0.026;
+    private const double screenSize = 0.018;
     private const int around = 20;
 
     private readonly Action<Index1D, int, CameraData, ArrayView<MarkData>, ArrayView<MarkLine>, ArrayView<uint>> draw =

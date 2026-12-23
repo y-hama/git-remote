@@ -362,6 +362,35 @@ public sealed class ApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Objects_are_joined_in_one_call_and_swing()
+    {
+        string bar = Guid.NewGuid().ToString(), arm = Guid.NewGuid().ToString();
+        EditItem Set(string id, string trait, string property, Value value) => new() { SetProperty = new() { Id = id, Trait = trait, Property = property, Value = value } };
+        EditItem Box(string id) => new() { AddNode = new() { Id = id, Name = "棒", Traits = { "shape", "dynamics" } } };
+        await backend.Edit(false, Box(bar), Set(bar, "shape", "kind", new() { Text = "box" }), Set(bar, "dynamics", "model", new() { Text = "fixed" }),
+            Box(arm), Set(arm, "shape", "kind", new() { Text = "box" }), MoveTo(arm, 1), new EditItem { SetGravity = new() { Z = -9.8 } });
+        async Task<ConnectResult> Connect(params string[] ids) => await backend.Scene.ConnectAsync(new() { Ids = { ids }, Kind = "hinge", Name = "関節", BaseRevision = (await backend.Scene.GetSceneAsync(new())).Revision });
+        var made = await Connect(arm);
+        Assert.True(made.Result.Status == Status.Applied, made.Result.Message?.Ja);
+        var joint = Assert.Single(made.Joints);
+        var node = (await backend.Scene.GetSceneAsync(new())).Nodes.Single(n => n.Id == joint);
+        Assert.Equal(("関節01", 0.5), (node.Name, Math.Round(node.Position.X, 2)));
+        Assert.Contains("ありません", (await Connect(arm)).Result.Message.Ja);
+        Assert.Equal(Status.Invalid, (await Connect(arm, bar)).Result.Status);
+
+        await backend.View.SetViewAsync(new() { Selection = joint });
+        var play = await backend.Simulation.ControlAsync(new() { Action = ControlRequest.Types.Action.Play });
+        Assert.True(play.Status == Status.Applied, play.Message?.Ja);
+        using var call = backend.Stream.Status(new(), cancellationToken: timeout.Token);
+        while (await call.ResponseStream.MoveNext(timeout.Token) && call.ResponseStream.Current is var now)
+        {
+            Assert.Null(now.Halt);
+            if (now.SelectionState.SingleOrDefault(i => i.Name.Ja == "回った角度") is { Values.Count: 1 } turned && Math.Abs(turned.Values[0]) > 0.3)
+                return;
+        }
+    }
+
+    [Fact]
     public async Task A_ball_falls_through_the_hole_of_a_saved_outline()
     {
         var file = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.stl");

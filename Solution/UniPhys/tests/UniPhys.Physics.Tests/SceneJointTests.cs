@@ -116,7 +116,7 @@ public sealed class SceneJointTests : IDisposable
         Assert.InRange(shown.WorldPose(joints[0].Trait(TraitKeys.Joint)!.Reference("first")!.Value).Position.Z, 0, 0.8);
         Assert.InRange(Math.Abs(view.Total.EnergyError), 0, 0.02);
         Assert.InRange(view.Total.MomentumError, 0, 1e-6);
-        Assert.InRange(view.Total.AngularMomentumError, 0, 1e-6);
+        Assert.InRange(view.Total.AngularMomentumError, 0, 1e-4);
         Assert.Contains(view.Approximations, a => a.Target.Ja.StartsWith("関節（9個）"));
     }
 

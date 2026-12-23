@@ -110,7 +110,8 @@ public static class JointPlanner
             var number = Enumerable.Range(1, int.MaxValue).First(i => !used.Contains($"{name}{i:00}"));
             used.Add($"{name}{number:00}");
             var (id, parent) = (Guid.NewGuid(), Shared(scene, first.Node.Id, second.Node.Id));
-            var world = new Pose(m.Point, Facing(Axis(kind, m, first, second)));
+            var (point, axis) = Place(kind, m, first, second);
+            var world = new Pose(point, Facing(axis));
             made.Add(id);
             edits.Add(new SceneEdit.AddObject(id, $"{name}{number:00}", parent, [TraitKeys.Joint]));
             edits.Add(new SceneEdit.SetPose(id, parent is { } p ? scene.WorldPose(p).Inverse() * world : world));
@@ -219,8 +220,8 @@ public static class JointPlanner
         return second ? (m.Second, m.First) : (m.First, m.Second);
     }
 
-    /// <summary>関節の Z 軸。</summary>
-    private static Vector3D Axis(string kind, Meeting m, Piece first, Piece second)
+    /// <summary>関節の位置と Z 軸。</summary>
+    private static (Vector3D Point, Vector3D Axis) Place(string kind, Meeting m, Piece first, Piece second)
     {
         var (from, to) = m.First == first ? (m.A, m.B) : (m.B, m.A);
         // 腕や脚の伸びる向き。動かない物は、大きさも置き方もさまざまなので、関節から相手への向きを使う。
@@ -229,23 +230,39 @@ public static class JointPlanner
             along = Vector3D.UnitZ;
         along = Tidy(along.Normalized(), first, second);
         if (kind != "hinge")
-            return along;
-        // 車輪のような平たい円は、自分の軸で回る。
+            return (m.Point, along);
+        // 車輪のような平たい円は、面で触れていれば、自分の軸で回る。相手から半分はみ出していても、車輪の中心を通る軸にする。
+        // 縁で触れている時は、車輪とは見ない。
         foreach (var piece in new[] { second, first })
-            if (piece.Node.Trait(TraitKeys.Shape) is { } shape && Flat(shape, piece.Node.Scale) && piece.Pose.Rotation.Rotate(Vector3D.UnitZ) is var axle
-                && (m.Point - piece.Shape.Center) is var off && (off - axle * Vector3D.Dot(off, axle)).Length < 0.1 * piece.Size)
-                return Vector3D.Dot(axle, along) < 0 ? -axle : axle;
+            if (WheelRadius(piece) is { } radius)
+            {
+                var axle = piece.Pose.Rotation.Rotate(Vector3D.UnitZ);
+                var middle = piece.Shape.Center + axle * Vector3D.Dot(m.Point - piece.Shape.Center, axle);
+                if ((m.Point - middle).Length < 0.75 * radius)
+                {
+                    // 左右の車輪で軸の向きをそろえる。同じ速さのモーターで、同じ向きに進むように。
+                    var way = Math.Abs(axle.X) > 0.7 ? axle.X : Math.Abs(axle.Y) > 0.5 ? axle.Y : axle.Z;
+                    return (middle, way < 0 ? -axle : axle);
+                }
+            }
         // ひじやひざは、伸びる向きに垂直で、水平な軸で曲がる。
         var side = Math.Abs(along.Y) < 0.9 ? Vector3D.UnitY : Vector3D.UnitX;
-        return (side - along * Vector3D.Dot(side, along)).Normalized();
+        return (m.Point, (side - along * Vector3D.Dot(side, along)).Normalized());
     }
 
-    private static bool Flat(Trait shape, Vector3D scale) => shape.Text("kind") switch
+    /// <summary>車輪とみなせる平たい円の半径。ほかの形では null。</summary>
+    private static double? WheelRadius(Piece piece)
     {
-        "torus" => true,
-        "cylinder" => shape.Real("height") * scale.Z < shape.Real("radius") * Math.Min(scale.X, scale.Y),
-        _ => false,
-    };
+        if (piece.Node.Trait(TraitKeys.Shape) is not { } shape)
+            return null;
+        var wide = Math.Min(piece.Node.Scale.X, piece.Node.Scale.Y);
+        return shape.Text("kind") switch
+        {
+            "torus" => (shape.Real("majorRadius") + shape.Real("minorRadius")) * wide,
+            "cylinder" when shape.Real("height") * piece.Node.Scale.Z < shape.Real("radius") * wide => shape.Real("radius") * wide,
+            _ => null,
+        };
+    }
 
     /// <summary>物体の軸とほぼ同じ向きなら、その軸にそろえる。</summary>
     private static Vector3D Tidy(Vector3D way, Piece first, Piece second)
