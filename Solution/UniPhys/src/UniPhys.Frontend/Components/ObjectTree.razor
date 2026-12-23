@@ -40,6 +40,8 @@
             {
                 <button data-testid="@($"context-joint-{kind}")" title="@L["JoinHint"]" @onclick="() => { menu = null; App.Connect(kind); }">@L[text]</button>
             }
+            <button data-testid="context-fix" title="@L["FixHint"]" @onclick="() => Fix(true)">@L["FixJoints"]</button>
+            <button data-testid="context-unfix" title="@L["FixHint"]" @onclick="() => Fix(false)">@L["UnfixJoints"]</button>
         }
         @if (App.PrimaryNode is { IsGroup: true } group)
         {
@@ -141,6 +143,7 @@ else if (adding)
 
     private Task Delete() => Close(App.Edit(new EditItem { Delete = new() { Ids = { App.Selected } } }));
     private Task Duplicate() => Close(App.Edit(new EditItem { Duplicate = new() { Ids = { App.Selected } } }));
+    private Task Fix(bool value) => Close(App.Edit(new EditItem { FixJoints = new() { Ids = { App.Selected }, Value = value } }));
     private Task Group() => Close(App.Edit(new EditItem { Group = new() { Id = Guid.NewGuid().ToString(), Name = L["Group"], Ids = { App.Selected } } }));
 
     private Task Rename(string id, string? name)
