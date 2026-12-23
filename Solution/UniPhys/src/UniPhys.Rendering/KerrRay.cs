@@ -33,6 +33,8 @@ public struct KerrData
     public float DiskHeight;
     /// <summary>円盤の最も熱い所の温度。色の表の単位。</summary>
     public float DiskHot;
+    /// <summary>ジェットの明るさ。0 なら描かない。</summary>
+    public float JetGlow;
     /// <summary>1 なら、背景に星空を描く。</summary>
     public int Sky;
     /// <summary>これより内側へ入った光線は、もう外へ出ず、何にも当たらない。</summary>

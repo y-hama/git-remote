@@ -11,6 +11,9 @@ public sealed partial class RayTracer
     private Action<Index1D, int, CameraData, KerrData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<float>, ArrayView<Float3>, ArrayView<float>, ArrayView<Float3>>? bent;
     private Action<Index1D, CameraData, KerrData, int, ArrayView<ShapeData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<int>>? bentPick;
 
+    /// <summary>「ジェットの明るさ」が 1 で、上限で回る時に、根元のあたりの明るさが、円盤の最も明るい所と同じくらいになる値。</summary>
+    private const double jetScale = 60;
+
     /// <summary>ブラックホールの特性を持つ、最初のオブジェクト。無ければ null。</summary>
     private static SceneObject? Hole(Scene scene) => scene.InTreeOrder().OfType<SceneObject>().FirstOrDefault(n => n.Trait(TraitKeys.BlackHole) is not null);
 
@@ -48,6 +51,10 @@ public sealed partial class RayTracer
             // 画面の明るさは、止まって見た時の最も熱い所に合わせる。
             (hole.DiskInner, hole.DiskOuter, hole.Exposure) = ((float)(disk.Inner * mass), (float)(outer * mass), (float)(1 / DopplerTable.Brightest(hottest / DopplerTable.White)));
         }
+        else
+            hole.DiskDetail = (float)trait.Real("diskDetail");
+        if (gas is null && spin != 0)
+            hole.JetGlow = (float)(jetScale * trait.Real("jet"));
         if (gas is not null)
         {
             (hole.GasRadial, hole.GasPolar, hole.GasFirst, hole.GasLow, hole.GasStep) = (gas.Radial, gas.Polar, warmth.Count, (float)gas.First, (float)gas.Step);
@@ -65,6 +72,8 @@ public sealed partial class RayTracer
             // 星の見える向きが、もう変わらない所まで追う。
             hole.Far = Math.Max(hole.Far, (float)(300 * mass));
         }
+        if (hole.JetGlow > 0f)
+            hole.Far = Math.Max(hole.Far, (float)(200 * mass));
         return KerrRay.Begin(hole, new(Vector3D.Dot(x, from), Vector3D.Dot(y, from), Vector3D.Dot(z, from)), mass, -spin * mass) ?? hole with { Mass = -1f };
     }
 
@@ -217,6 +226,8 @@ public sealed partial class RayTracer
                 id = -1;
                 break;
             }
+            if (hole.JetGlow > 0f)
+                sheet = PolarJet.Through(sheet, last, ray, step, camera.Shift(d), begin, jitter, hole, table);
             // 円盤の面（z = 0）を横切ったか。横切る所は、両端の位置と速さをつなぐ3次式で求める。
             var disk = 2f;
             var radius = 0f;

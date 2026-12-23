@@ -452,6 +452,10 @@ public static class SchemaCatalog
             {
                 Min = 0, Max = 0.5, EditableWhileRunning = true, VisibleWhen = ("disk", ["thin"]), Default = _ => new PropertyValue.Real(0.1),
             },
+            new("jet", PropertyType.Real, new("ジェットの明るさ", "Brightness of the jets"), new("回転するブラックホールの両極から、磁場に乗って光に近い速さで噴き出すガスの光。形、速さ、回転が速いほど強くなる割合は理論（Blandford–Znajek）で決まり、回転が 0 なら出ない。光る電子の量は分かっていないので、明るさをここで決める", "Light of gas thrown from the poles of a spinning hole along its magnetic field at nearly the speed of light. The shape, speed, and growth with spin follow theory (Blandford–Znajek); without spin there is none. How many electrons glow is unknown, so the brightness is set here"))
+            {
+                EditableWhileRunning = true, Min = 0, Max = 100, VisibleWhen = ("disk", ["none", "thin"]), Default = _ => new PropertyValue.Real(0),
+            },
             Choice("sky", new("背景の星空", "Starry sky"), new("星の光も、ブラックホールのそばで曲がる。星の位置、明るさ、色は実際の観測値（約11万8千個）。天の川の光は、知られている星と塵の分布から計算したもの", "Starlight bends near the hole too; about 118,000 real stars, with a Milky Way computed from the known distribution of stars and dust"), false, "stars",
                 new("stars", new("描く", "Shown")), new("none", new("描かない", "Hidden"))) with { EditableWhileRunning = true, VisibleWhen = ("disk", ["none", "thin"]) },
             new("exposure", PropertyType.Real, new("露出", "Exposure"), new("カメラが光を集める量。明るすぎる所と暗い所の差は、映画のフィルムと同じようになだらかに縮めて見せる。0 なら、縮めずに、光の量をそのまま表す", "Light gathered by the camera; the range of brightness is compressed as on film. 0 shows the light as it is"))

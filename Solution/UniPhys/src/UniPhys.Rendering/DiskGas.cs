@@ -171,7 +171,7 @@ public static class DiskGas
     }
 
     /// <summary>格子の点に置いた乱数を、滑らかにつないだもの。y は period ごとに同じ値に戻る。</summary>
-    private static float Noise(float x, float y, float z, int period, int seed)
+    internal static float Noise(float x, float y, float z, int period, int seed)
     {
         var (fx, fy, fz) = (XMath.Floor(x), XMath.Floor(y), XMath.Floor(z));
         var (i, j, k) = ((int)fx, (int)fy, (int)fz);
