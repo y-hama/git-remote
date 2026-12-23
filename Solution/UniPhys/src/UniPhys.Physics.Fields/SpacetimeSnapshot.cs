@@ -88,7 +88,7 @@ public sealed class SpacetimeSnapshot
                 flipped[d] = mirrored[d] && place[d] < 0;
                 var index = grid.IndexOf(flipped[d] ? -place[d] : place[d]);
                 var at = index - grid.Offset(0, mirrored[d]) + SpacetimeSolver.Ghost;
-                first[d] = Math.Clamp((int)Math.Floor(at) - width / 2 + 1, 0, shape.N - width);
+                first[d] = Math.Clamp((int)Math.Floor(at) - width / 2 + 1, 0, (d == 0 ? shape.N : d == 1 ? shape.NY : shape.NZ) - width);
                 (share[d], slope[d]) = Weights(at - first[d], 1 / grid.Map(index).First);
             }
             corner = shape.At(first[0], first[1], first[2]);

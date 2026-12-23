@@ -66,7 +66,7 @@ public static class SpacetimeScenarios
         using var solver = new SpacetimeSolver(accelerator, new(cells, finest, reach, 0, true, true, true), Holes((1, Vector3D.Zero)));
         solver.Advance(time);
         var state = solver.Read();
-        return [.. Enumerable.Range(0, cells).Select(i =>
+        return [.. Enumerable.Range(0, cells / 2).Select(i =>
         {
             // 軸にいちばん近い列。軸からのずれは、向きを使って除く。
             var (p, v) = (solver.Center(i, 0, 0), state(i, 0, 0));
@@ -96,7 +96,7 @@ public static class SpacetimeScenarios
         var data = new PunctureData(holes);
         using var solver = new SpacetimeSolver(accelerator, grid, data.At);
         var (middle, down) = (grid.MirrorY ? 0 : grid.Cells / 2, grid.MirrorZ ? 0 : grid.Cells / 2);
-        var at = Enumerable.Range(0, grid.Cells).MinBy(i => Math.Abs(solver.Center(i, middle, down).X - radius));
+        var at = Enumerable.Range(0, grid.Count(grid.MirrorX)).MinBy(i => Math.Abs(solver.Center(i, middle, down).X - radius));
         var place = solver.Center(at, middle, down).Length;
         List<Moment> moments = [];
         var (first, whole) = (holes[0].Position, (Horizon?)null);

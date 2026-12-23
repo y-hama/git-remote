@@ -6,7 +6,7 @@ using UniPhys.Core;
 namespace UniPhys.Physics.Fields;
 
 /// <summary>3つの向きに共通の格子。中央は細かく等間隔で、遠くへ行くほど粗い。</summary>
-/// <param name="Cells">1つの向きの格子の数。Mirror の向きでは、正の側だけの数。</param>
+/// <param name="Cells">1つの向きの、端から端までの格子の数（偶数）。Mirror の向きでは、その半分だけを計算する。</param>
 /// <param name="Finest">中央の格子の幅。</param>
 /// <param name="Reach">中心から外側の端までの距離。</param>
 /// <param name="Core">ほぼ等間隔にする範囲の、中心からの距離。</param>
@@ -14,11 +14,10 @@ namespace UniPhys.Physics.Fields;
 public sealed record SpacetimeGrid(int Cells, double Finest, double Reach, double Core = 0, bool MirrorX = false, bool MirrorY = false, bool MirrorZ = false)
 {
     /// <summary>格子1つごとに幅が広がる割合。0 なら等間隔。</summary>
-    public double Growth { get; } = Fit(Cells, Finest, Reach, Core, MirrorX);
+    public double Growth { get; } = Fit(Cells / 2, Finest, Reach, Core);
 
-    private static double Fit(int cells, double finest, double reach, double core, bool mirror)
+    private static double Fit(int half, double finest, double reach, double core)
     {
-        var half = mirror ? cells : cells / 2.0;
         if (finest * half >= reach)
             return 0;
         var (low, high) = (1e-6, 1.0);
@@ -41,6 +40,9 @@ public sealed record SpacetimeGrid(int Cells, double Finest, double Reach, doubl
 
     /// <summary>格子の中心から数えた番号（半端も可）の位置と、番号で微分した値、2回微分した値。</summary>
     public (double Place, double First, double Second) Map(double index) => Growth == 0 ? (index * Finest, Finest, 0) : Place(index, Growth, Finest, Core);
+
+    /// <summary>1つの向きの、計算する格子の数。</summary>
+    public int Count(bool mirror) => mirror ? Cells / 2 : Cells;
 
     /// <summary>ある位置の、中心から数えた番号（半端も可）。</summary>
     public double IndexOf(double place)
@@ -102,16 +104,17 @@ public sealed class SpacetimeSolver : IDisposable
     public SpacetimeSolver(Accelerator accelerator, SpacetimeGrid grid, Func<Vector3D, SpacetimePoint> start, double slowing = 2, double damping = 0.02, double smoothing = 0.1, bool wide = true)
     {
         (this.accelerator, this.grid) = (accelerator, grid);
-        var n = grid.Cells + 2 * Ghost;
+        var (nx, ny, nz) = (grid.Count(grid.MirrorX) + 2 * Ghost, grid.Count(grid.MirrorY) + 2 * Ghost, grid.Count(grid.MirrorZ) + 2 * Ghost);
+        var n = Math.Max(nx, Math.Max(ny, nz));
         // CPU では、差分で読む場所が近くに集まるように、量を x の行ごとに並べる。
-        var rows = wide && accelerator.AcceleratorType == AcceleratorType.CPU && grid.Cells >= 2 * Vector256<float>.Count;
+        var rows = wide && accelerator.AcceleratorType == AcceleratorType.CPU && nx - 2 * Ghost >= Vector256<float>.Count;
         shape = new()
         {
-            N = n, Part = rows ? n : n * n * n, Row = rows ? Parts * n : n, Plane = rows ? Parts * n * n : n * n,
+            N = nx, NY = ny, NZ = nz, Line = n, Part = rows ? nx : nx * ny * nz, Row = rows ? Parts * nx : nx, Plane = rows ? Parts * nx * ny : nx * ny,
             Block = accelerator.AcceleratorType == AcceleratorType.CPU ? 64 : 1, Slowing = (float)slowing, Damping = (float)damping, Smoothing = (float)smoothing,
             MirrorX = grid.MirrorX ? 1 : 0, MirrorY = grid.MirrorY ? 1 : 0, MirrorZ = grid.MirrorZ ? 1 : 0,
         };
-        count = n * n * n;
+        count = nx * ny * nz;
         blocks = (count + shape.Block - 1) / shape.Block;
         table = Pinned(9 * n);
         for (var d = 0; d < 3; d++)
@@ -140,11 +143,11 @@ public sealed class SpacetimeSolver : IDisposable
     /// <summary>初めの値。計量の体積を 1、曲率の跡を 0 にし、Γ̃ を計量の差分から求める。</summary>
     private float[] Begin(Func<Vector3D, SpacetimePoint> start)
     {
-        var (n, u) = (shape.N, Pinned(Parts * count));
-        Parallel.For(0, n, k =>
+        var (n, u) = (shape.Line, Pinned(Parts * count));
+        Parallel.For(0, shape.NZ, k =>
         {
-            for (var j = 0; j < n; j++)
-                for (var i = 0; i < n; i++)
+            for (var j = 0; j < shape.NY; j++)
+                for (var i = 0; i < shape.N; i++)
                 {
                     var p = start(Place(i, j, k));
                     var g = p.Shape;
@@ -154,17 +157,17 @@ public sealed class SpacetimeSolver : IDisposable
                         u[q * shape.Part + shape.At(i, j, k)] = (float)v[q];
                 }
         });
-        Parallel.For(0, n, k =>
+        Parallel.For(0, shape.NZ, k =>
         {
-            for (var j = 0; j < n; j++)
-                for (var i = 0; i < n; i++)
+            for (var j = 0; j < shape.NY; j++)
+                for (var i = 0; i < shape.N; i++)
                     SpacetimeKernels.Restore<One, ArrayOne>(new(u), shape.Part, shape.At(i, j, k));
         });
         Fill(u);
-        Parallel.For(3, n - 3, k =>
+        Parallel.For(3, shape.NZ - 3, k =>
         {
-            for (var j = 3; j < n - 3; j++)
-                for (var i = 3; i < n - 3; i++)
+            for (var j = 3; j < shape.NY - 3; j++)
+                for (var i = 3; i < shape.N - 3; i++)
                 {
                     var (at, part) = (shape.At(i, j, k), shape.Part);
                     var gamma = SpacetimeRate<One>.Connect(new Near<One, ArrayOne>(new(u), shape, at, new(table[n + i]), new(table[4 * n + j]), new(table[7 * n + k]), new(0), new(0), new(0)));
@@ -188,11 +191,14 @@ public sealed class SpacetimeSolver : IDisposable
     public Vector3D Center(int i, int j, int k) => Place(i + Ghost, j + Ghost, k + Ghost);
 
     public static long[] T=new long[3];
+    /// <summary>対称な面の向こう側を埋める時の、面に沿う行の並びの数。</summary>
+    private int Planes(int direction) => direction == 2 ? shape.NY : shape.NZ;
+
     private void Fill(float[] u)
     {
         for (var d = 0; d < 3; d++)
             if (Mirrored(d))
-                Parallel.For(0, shape.N, plane => SpacetimeKernels.Mirror<One, ArrayOne>(new(u), shape, d, plane));
+                Parallel.For(0, Planes(d), plane => SpacetimeKernels.Mirror<One, ArrayOne>(new(u), shape, d, plane));
     }
 
     public void Step(double dt)
@@ -220,7 +226,7 @@ public sealed class SpacetimeSolver : IDisposable
                 restore!(blocks, shape, u);
                 for (var d = 0; d < 3; d++)
                     if (Mirrored(d))
-                        mirror!(shape.N, shape, d, u);
+                        mirror!(Planes(d), shape, d, u);
                 (buffers[1], buffers[3]) = (buffers[3], buffers[1]);
             }
             (buffers[0], buffers[2]) = (buffers[2], buffers[0]);
@@ -232,14 +238,14 @@ public sealed class SpacetimeSolver : IDisposable
     /// <summary>1つの段を、x の向きに8個ずつまとめて計算する。</summary>
     private void Wide(float weight, float reach, bool last)
     {
-        var (n, size) = (shape.N, Vector256<float>.Count);
+        var (n, end, size) = (shape.Line, shape.N, Vector256<float>.Count);
         var (now, stage, sum, next) = (lanes![0], lanes[1], lanes[2], lanes[3]);
         var step = new SpacetimeStage<Eight, ArraySource>(shape, weight, reach, ArraySource.Of(table), ArraySource.Of(now), ArraySource.Of(stage), ArraySource.Of(sum), ArraySource.Of(next));
         var edge = new SpacetimeStage<One, ArrayOne>(shape, weight, reach, new(table), new(now), new(stage), new(sum), new(next));
         var result = last ? sum : next;var t0=System.Diagnostics.Stopwatch.GetTimestamp();
-        Parallel.For(shape.MirrorZ != 0 ? Ghost : 0, n, () => Pinned(RowJet<Eight, ArraySource>.Slots * n), (k, _, row) =>
+        Parallel.For(shape.MirrorZ != 0 ? Ghost : 0, shape.NZ, () => Pinned(RowJet<Eight, ArraySource>.Slots * n), (k, _, row) =>
         {
-            for (var j = shape.MirrorY != 0 ? Ghost : 0; j < n; j++)
+            for (var j = shape.MirrorY != 0 ? Ghost : 0; j < shape.NY; j++)
             {
                 var inside = SpacetimeKernels.Inside(shape, Ghost, j, k, Ghost);
                 float y = table[3 * n + j], z = table[6 * n + k], dy = table[4 * n + j], dz = table[7 * n + k];
@@ -247,10 +253,10 @@ public sealed class SpacetimeSolver : IDisposable
                 if (inside)
                     for (var part = 0; part < Parts; part++)
                         step.Differ(part, j, k, ArraySource.Of(row), size, ys, zs);
-                for (var i = Ghost; i < n - Ghost; i += size)
+                for (var i = Ghost; i < end - Ghost; i += size)
                 {
                     // 最後の組は、前の組と重ねて、はみ出さないようにする。
-                    var at = Math.Min(i, n - Ghost - size);
+                    var at = Math.Min(i, end - Ghost - size);
                     var fresh = new Eight(Vector256.CreateSequence((float)(at - i), 1f));
                     if (inside)
                         step.Inner(at, j, k, ArraySource.Of(row), fresh);
@@ -259,17 +265,17 @@ public sealed class SpacetimeSolver : IDisposable
                 }
                 for (var i = shape.MirrorX != 0 ? Ghost : 0; i < Ghost; i++)
                     edge.Outer(i, j, k, (new(y), new(dy)), (new(z), new(dz)), new(0));
-                for (var i = n - Ghost; i < n; i++)
+                for (var i = end - Ghost; i < end; i++)
                     edge.Outer(i, j, k, (new(y), new(dy)), (new(z), new(dz)), new(0));
             }
             return row;
         }, _ => { });
         var t1=System.Diagnostics.Stopwatch.GetTimestamp();
-        Parallel.For(0, n, k =>
+        Parallel.For(0, shape.NZ, k =>
         {
-            for (var j = 0; j < n; j++)
-                for (var i = 0; i < n; i += size)
-                    SpacetimeKernels.Restore<Eight, ArraySource>(ArraySource.Of(result), shape.Part, shape.At(Math.Min(i, n - size), j, k));
+            for (var j = 0; j < shape.NY; j++)
+                for (var i = 0; i < end; i += size)
+                    SpacetimeKernels.Restore<Eight, ArraySource>(ArraySource.Of(result), shape.Part, shape.At(Math.Min(i, end - size), j, k));
         });
         var t2=System.Diagnostics.Stopwatch.GetTimestamp();Fill(result);var t3=System.Diagnostics.Stopwatch.GetTimestamp();T[0]+=t1-t0;T[1]+=t2-t1;T[2]+=t3-t2;
     }
@@ -289,7 +295,7 @@ public sealed class SpacetimeSolver : IDisposable
     {
         accelerator.Synchronize();
         var u = lanes?[0] ?? buffers[0].GetAsArray1D();
-        var n = shape.N;
+        var n = shape.Line;
         return (i, j, k) =>
         {
             (i, j, k) = (i + Ghost, j + Ghost, k + Ghost);
@@ -330,8 +336,8 @@ public sealed class SpacetimeSolver : IDisposable
 /// <summary>カーネルに渡す格子の大きさと係数。</summary>
 public struct SpacetimeShape
 {
-    /// <summary>端の余分も含めた、1つの向きの格子の数。</summary>
-    public int N;
+    /// <summary>端の余分も含めた、x、y、z の向きの格子の数と、その最大。</summary>
+    public int N, NY, NZ, Line;
     /// <summary>値の並びの中の、量、y、z の向きの間隔。</summary>
     public int Part, Row, Plane;
     public int Block, MirrorX, MirrorY, MirrorZ;

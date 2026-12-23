@@ -133,7 +133,7 @@ public sealed class MergerWorld : IWorld
             merged?.Mass * mass, merged?.Turn, merged is null ? null : whole * mass - merged.Mass * mass);
         var view = new WorldView(ImmutableDictionary<Guid, Pose>.Empty.Add(node.Id, pose),
             ImmutableDictionary<Guid, BodyReport>.Empty.Add(node.Id, new(Vector3D.Zero, Vector3D.Zero, whole * mass, 0, 0) { Merger = report }),
-            new(0, 0, 0, double.NaN, double.NaN, double.NaN, solver.Grid.Cells * solver.Grid.Cells * solver.Grid.Cells, 2, 0))
+            new(0, 0, 0, double.NaN, double.NaN, double.NaN, solver.Grid.Cells * solver.Grid.Count(solver.Grid.MirrorY) * solver.Grid.Count(true), 2, 0))
         {
             Surfaces = ImmutableDictionary<Guid, Surface>.Empty.Add(node.Id, surface),
             Approximations = [.. Approximations()],
@@ -145,14 +145,15 @@ public sealed class MergerWorld : IWorld
     /// <summary>軌道の面の上の、外へ出ていく重力波。離れても見えるよう、距離を掛けた値を色にする。</summary>
     private FieldSlice Waves()
     {
-        var (n, at, grid) = (solver.Grid.Cells, solver.Waves(), solver.Grid);
-        var values = new float[n * n];
-        Parallel.For(0, n, j =>
+        var (at, grid) = (solver.Waves(), solver.Grid);
+        var (n, rows) = (grid.Cells, grid.Count(grid.MirrorY));
+        var values = new float[n * rows];
+        Parallel.For(0, rows, j =>
         {
             for (var i = 0; i < n; i++)
             {
                 var r = solver.Center(i, j, 0).Length;
-                if (i is > 0 && i < n - 1 && j < n - 1 && r > near / 2)
+                if (i is > 0 && i < n - 1 && j < rows - 1 && r > near / 2)
                     values[j * n + i] = (float)(at(i, j, 0).Plus * r / full * Math.Clamp((r - near / 2) / (near / 2), 0, 1));
             }
         });
@@ -165,7 +166,7 @@ public sealed class MergerWorld : IWorld
         {
             for (var i = 0; i < side; i++)
             {
-                var (x, y) = (Math.Clamp((int)Math.Floor(across[i]), 0, n - 2), Math.Clamp((int)Math.Floor(along[j]), 0, n - 2));
+                var (x, y) = (Math.Clamp((int)Math.Floor(across[i]), 0, n - 2), Math.Clamp((int)Math.Floor(along[j]), 0, rows - 2));
                 var (a, b) = ((float)Math.Clamp(across[i] - x, 0, 1), (float)Math.Clamp(along[j] - y, 0, 1));
                 var value = (1 - b) * ((1 - a) * values[y * n + x] + a * values[y * n + x + 1]) + b * ((1 - a) * values[(y + 1) * n + x] + a * values[(y + 1) * n + x + 1]);
                 picture[j * side + i] = Math.Clamp(value, -1, 1);

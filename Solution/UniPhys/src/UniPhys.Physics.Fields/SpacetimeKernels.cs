@@ -514,7 +514,7 @@ internal readonly struct SpacetimeStage<V, S>(SpacetimeShape shape, float weight
     /// <summary>内側の点。</summary>
     public void Inner(int i, int j, int k)
     {
-        var (n, at) = (shape.N, shape.At(i, j, k));
+        var (n, at) = (shape.Line, shape.At(i, j, k));
         var near = new Near<V, S>(stage, shape, at, axis.At(n + i), axis.At(4 * n + j), axis.At(7 * n + k), axis.At(2 * n + i), axis.At(5 * n + j), axis.At(8 * n + k));
         var d = SpacetimeRate<V>.Of(near, shape);
         var shift = SpacetimeRate<V>.Vector(near, SpacetimeSolver.Shift);
@@ -547,7 +547,7 @@ internal readonly struct SpacetimeStage<V, S>(SpacetimeShape shape, float weight
     /// <param name="fresh">負の所は、sum に足さない（もう足してある）。</param>
     public void Inner(int i, int j, int k, S row, V fresh)
     {
-        var (n, at) = (shape.N, shape.At(i, j, k));
+        var (n, at) = (shape.Line, shape.At(i, j, k));
         var jet = new RowJet<V, S>(stage, row, shape.Part, at, i, n);
         var d = SpacetimeRate<V>.Of(jet, shape);
         Put(0, d.Chi + jet.Carried(0), at, fresh);
@@ -579,18 +579,18 @@ internal readonly struct SpacetimeStage<V, S>(SpacetimeShape shape, float weight
     /// <param name="y">y の向きの番号の微分 dη/dy と、その2回目。z も同じ。</param>
     public void Differ(int part, int j, int k, S row, int size, (V First, V Second) y, (V First, V Second) z)
     {
-        var n = shape.N;
+        var (n, end) = (shape.Line, shape.N);
         var (c, slot) = (part * shape.Part + shape.At(0, j, k), 3 * part * n);
         // x の向きの微分をもう一度とるので、y と z の向きの微分は、両端で2つずつ広く求める。
-        for (var step = 1; step < n - 1; step += size)
+        for (var step = 1; step < end - 1; step += size)
         {
-            var i = Math.Min(step, n - 1 - size);
+            var i = Math.Min(step, end - 1 - size);
             row.Put(slot + n + i, y.First * Near<V, S>.Slope(stage, c + i, shape.Row));
             row.Put(slot + 2 * n + i, z.First * Near<V, S>.Slope(stage, c + i, shape.Plane));
         }
-        for (var step = 3; step < n - 3; step += size)
+        for (var step = 3; step < end - 3; step += size)
         {
-            var i = Math.Min(step, n - 3 - size);
+            var i = Math.Min(step, end - 3 - size);
             row.Put(slot + i, axis.At(n + i) * Near<V, S>.Slope(stage, c + i, 1));
         }
         Carry(part, c, row, size, y.First, z.First);
@@ -600,12 +600,12 @@ internal readonly struct SpacetimeStage<V, S>(SpacetimeShape shape, float weight
 
     private void Carry(int part, int c, S row, int size, V y, V z)
     {
-        var n = shape.N;
+        var (n, end) = (shape.Line, shape.N);
         var shift = (SpacetimeSolver.Shift - part) * shape.Part + c;
         var smoothing = shape.Smoothing;
-        for (var step = 3; step < n - 3; step += size)
+        for (var step = 3; step < end - 3; step += size)
         {
-            var i = Math.Min(step, n - 3 - size);
+            var i = Math.Min(step, end - 3 - size);
             row.Put((RowJet<V, S>.Carries + part) * n + i,
                 Near<V, S>.Along(stage, c + i, 1, axis.At(n + i), stage.At(shift + i), smoothing)
                 + Near<V, S>.Along(stage, c + i, shape.Row, y, stage.At(shift + shape.Part + i), smoothing)
@@ -615,12 +615,12 @@ internal readonly struct SpacetimeStage<V, S>(SpacetimeShape shape, float weight
 
     private void Curves(int part, int c, S row, int size, (V First, V Second) y, (V First, V Second) z)
     {
-        var n = shape.N;
+        var (n, end) = (shape.Line, shape.N);
         var (first, slot) = (3 * part * n, (RowJet<V, S>.Seconds + 6 * RowJet<V, S>.Order(part)) * n);
         V yy = y.First * y.First, zz = z.First * z.First, yz = y.First * z.First, by = y.Second / y.First, bz = z.Second / z.First;
-        for (var step = 3; step < n - 3; step += size)
+        for (var step = 3; step < end - 3; step += size)
         {
-            var i = Math.Min(step, n - 3 - size);
+            var i = Math.Min(step, end - 3 - size);
             var ax = axis.At(n + i);
             row.Put(slot + i, ax * ax * Near<V, S>.Curve(stage, c + i, 1) + axis.At(2 * n + i) / ax * row.At(first + i));
             row.Put(slot + n + i, ax * Near<V, S>.Slope(row, first + n + i, 1));
@@ -628,9 +628,9 @@ internal readonly struct SpacetimeStage<V, S>(SpacetimeShape shape, float weight
             row.Put(slot + 3 * n + i, yy * Near<V, S>.Curve(stage, c + i, shape.Row) + by * row.At(first + n + i));
             row.Put(slot + 5 * n + i, zz * Near<V, S>.Curve(stage, c + i, shape.Plane) + bz * row.At(first + 2 * n + i));
         }
-        for (var step = 3; step < n - 3; step += size)
+        for (var step = 3; step < end - 3; step += size)
         {
-            var i = Math.Min(step, n - 3 - size);
+            var i = Math.Min(step, end - 3 - size);
             row.Put(slot + 4 * n + i, yz * Near<V, S>.Cross(stage, c + i, shape.Row, shape.Plane));
         }
     }
@@ -639,7 +639,7 @@ internal readonly struct SpacetimeStage<V, S>(SpacetimeShape shape, float weight
     /// <param name="y">y の位置と、番号の微分。z も同じ。</param>
     public void Outer(int i, int j, int k, (V Place, V First) y, (V Place, V First) z, V fresh)
     {
-        var (n, at) = (shape.N, shape.At(i, j, k));
+        var (n, at) = (shape.Line, shape.At(i, j, k));
         var x = axis.At(i);
         var scale = V.Of(-1f) / V.Sqrt(x * x + y.Place * y.Place + z.Place * z.Place);
         V ax = x * axis.At(n + i), ay = y.Place * y.First, az = z.Place * z.First;
@@ -648,13 +648,13 @@ internal readonly struct SpacetimeStage<V, S>(SpacetimeShape shape, float weight
             // α、K、χ は光の √2 倍、ほかは光の速さで伝わる。
             var speed = q == SpacetimeSolver.Lapse || q == SpacetimeSolver.Bend || q == SpacetimeSolver.Chi ? 1.41421356f : 1f;
             var c = q * shape.Part + at;
-            Put(q, scale * (ax * Side(c, 1, i) + ay * Side(c, shape.Row, j) + az * Side(c, shape.Plane, k) + stage.At(c)) * speed, at, fresh);
+            Put(q, scale * (ax * Side(c, 1, i, shape.N) + ay * Side(c, shape.Row, j, shape.NY) + az * Side(c, shape.Plane, k, shape.NZ) + stage.At(c)) * speed, at, fresh);
         }
     }
 
     /// <summary>端の近くの1回の微分。内側だけの値を使う2次の差分。</summary>
-    private V Side(int c, int stride, int i) =>
-        i >= shape.N - 3 ? stage.At(c) * 1.5f - stage.At(c - stride) * 2f + stage.At(c - 2 * stride) * 0.5f
+    private V Side(int c, int stride, int i, int count) =>
+        i >= count - 3 ? stage.At(c) * 1.5f - stage.At(c - stride) * 2f + stage.At(c - 2 * stride) * 0.5f
         : i < 3 ? stage.At(c) * -1.5f + stage.At(c + stride) * 2f - stage.At(c + 2 * stride) * 0.5f
         : (stage.At(c + stride) - stage.At(c - stride)) * 0.5f;
 }
@@ -666,16 +666,16 @@ internal static class SpacetimeKernels
 
     /// <summary>margin 個の端の層より内側か。対称な面の側では、面の向こうの3層だけを除く。</summary>
     public static bool Inside(SpacetimeShape s, int i, int j, int k, int margin) =>
-        i >= (s.MirrorX != 0 ? 3 : margin) && j >= (s.MirrorY != 0 ? 3 : margin) && k >= (s.MirrorZ != 0 ? 3 : margin) && i < s.N - margin && j < s.N - margin && k < s.N - margin;
+        i >= (s.MirrorX != 0 ? 3 : margin) && j >= (s.MirrorY != 0 ? 3 : margin) && k >= (s.MirrorZ != 0 ? 3 : margin) && i < s.N - margin && j < s.NY - margin && k < s.NZ - margin;
 
     public static void Derive(Index1D block, SpacetimeShape s, float weight, float reach, ArrayView<float> axis, ArrayView<float> now, ArrayView<float> stage, ArrayView<float> sum, ArrayView<float> next)
     {
-        var n = s.N;
+        int n = s.Line, plane = s.N * s.NY;
         var step = new SpacetimeStage<One, ViewSource>(s, weight, reach, new(axis), new(now), new(stage), new(sum), new(next));
-        var end = XMath.Min((block + 1) * s.Block, n * n * n);
+        var end = XMath.Min((block + 1) * s.Block, s.N * s.NY * s.NZ);
         for (int c = block * s.Block; c < end; c++)
         {
-            int i = c % n, j = c / n % n, k = c / (n * n);
+            int i = c % s.N, j = c / s.N % s.NY, k = c / plane;
             if (Inside(s, i, j, k, 3))
                 step.Inner(i, j, k);
             else if (Inside(s, i, j, k, 0))
@@ -685,10 +685,10 @@ internal static class SpacetimeKernels
 
     public static void Restore(Index1D block, SpacetimeShape s, ArrayView<float> u)
     {
-        var n = s.N;
-        var end = XMath.Min((block + 1) * s.Block, n * n * n);
+        var plane = s.N * s.NY;
+        var end = XMath.Min((block + 1) * s.Block, s.N * s.NY * s.NZ);
         for (int c = block * s.Block; c < end; c++)
-            Restore<One, ViewSource>(new(u), s.Part, s.At(c % n, c / n % n, c / (n * n)));
+            Restore<One, ViewSource>(new(u), s.Part, s.At(c % s.N, c / s.N % s.NY, c / plane));
     }
 
     /// <summary>計量の体積を 1、曲率の跡を 0 に戻し、χ と α が 0 より下へ行かないようにする。</summary>
@@ -733,10 +733,11 @@ internal static class SpacetimeKernels
     {
         var stride = direction == 0 ? 1 : direction == 1 ? s.Row : s.Plane;
         var (a, b) = (direction == 2 ? s.Row : s.Plane, direction == 0 ? s.Row : 1);
+        var length = direction == 0 ? s.NY : s.N;
         for (var q = 0; q < SpacetimeSolver.Parts; q++)
         {
             var sign = Sign(q, direction);
-            for (var i = 0; i < s.N; i++)
+            for (var i = 0; i < length; i++)
             {
                 var line = q * s.Part + plane * a + i * b;
                 for (var g = 0; g < 3; g++)
