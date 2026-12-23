@@ -46,6 +46,21 @@ public sealed record GasFlow(int Radial, int Polar, double First, double Step, G
 /// <param name="Flow">その間の位置の変わり方 ÷ 光速。X は軸から離れる向き、Y は軸のまわりを回る向き、Z は軸の向き。</param>
 public readonly record struct GasCell(double Electrons, double Heat, double Field, double Time, Vector3D Flow);
 
+/// <summary>軸のまわりに一様な噴流の、ある時刻の状態。長さは、吹き出し口の半径を1とする。</summary>
+/// <param name="Pose">吹き出し口の中心と向き。噴流は Pose の Z の向きに出る。</param>
+/// <param name="Radius">吹き出し口の半径 [m]。</param>
+/// <param name="Both">反対の向きにも、同じ噴流が出るか。</param>
+/// <param name="Across">軸から外の向きの、格子の数。</param>
+/// <param name="Along">軸に沿う向きの、格子の数。</param>
+/// <param name="Spacing">格子の幅。</param>
+/// <param name="Cells">格子ごとの値。軸から外の向きの順に速く変わる。</param>
+public sealed record JetFlow(Pose Pose, double Radius, bool Both, int Across, int Along, double Spacing, JetCell[] Cells);
+
+/// <param name="Glow">気体と一緒に動く人が見た、長さ1あたりに出す電波の強さ。</param>
+/// <param name="Out">軸から離れる向きの、速度 × ローレンツ因子 ÷ 光速。</param>
+/// <param name="Ahead">軸に沿う向きの、同じ値。</param>
+public readonly record struct JetCell(float Glow, float Out, float Ahead);
+
 /// <summary>変形した物体の、ある時刻の表面。ワールド座標、SI 単位。</summary>
 public sealed record Surface(SurfaceLayout Layout, Vector3D[] Vertices)
 {
@@ -69,6 +84,9 @@ public sealed record Surface(SurfaceLayout Layout, Vector3D[] Vertices)
 
     /// <summary>ブラックホールのまわりの、電波を出す気体。</summary>
     public GasFlow? Gas { get; init; }
+
+    /// <summary>電波を出す、光速に近い噴流。</summary>
+    public JetFlow? Jet { get; init; }
 
     /// <summary>法線の番号ごとの、外向きの法線。周りの三角形の面積で重みを付けた平均。</summary>
     public Vector3D[] Normals()

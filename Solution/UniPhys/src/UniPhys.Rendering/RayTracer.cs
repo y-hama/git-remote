@@ -48,6 +48,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     private readonly WaveHaze haze = new(accelerator);
     private readonly SlicePaint paint = new(accelerator);
     private readonly Film film = new(accelerator);
+    private readonly JetGlow jet = new(accelerator);
     /// <summary>画面の値に直す前の、光の量。ブラックホールのあるシーンだけで使う。</summary>
     private MemoryBuffer1D<Float3, Stride1D.Dense>? raw;
     /// <summary>星空の表。</summary>
@@ -141,6 +142,9 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             guide(blocks, blockSize, view, GuideData.Create(scene.View, camera), depth.View, normal.View, color.View);
         if (surfaces is not null && scene.InTreeOrder().Where(n => surfaces.GetValueOrDefault(n.Id)?.Wave is not null).ToArray() is { Length: > 0 } waves)
             haze.Draw(blocks, blockSize, view, camera, [.. waves.Select(n => (surfaces[n.Id].Wave!, (n as SceneObject)?.Trait(TraitKeys.Appearance)?.Vector("color")))], depth.View, color.View);
+        foreach (var source in scene.InTreeOrder().OfType<SceneObject>())
+            if (surfaces?.GetValueOrDefault(source.Id)?.Jet is { } flow)
+                jet.Draw(blocks, blockSize, view, camera, flow, source.Trait(TraitKeys.Jet)?.Real("bright") ?? 1, depth.View, color.View);
         if (surfaces is not null && scene.InTreeOrder().Select(n => surfaces.GetValueOrDefault(n.Id)?.Slice).OfType<FieldSlice>().ToArray() is { Length: > 0 } slices)
             paint.Draw(blocks, blockSize, view, camera, slices, depth.View, color.View);
         if (surfaces is not null && scene.InTreeOrder().OfType<SceneObject>().Where(n => surfaces.GetValueOrDefault(n.Id)?.Shines == true).ToArray() is { Length: > 0 } stars)
@@ -197,6 +201,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     {
         haze.Dispose();
         paint.Dispose();
+        jet.Dispose();
         raw?.Dispose();
         starry?.Dispose();
         glow.Dispose();
