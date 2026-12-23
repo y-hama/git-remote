@@ -15,6 +15,7 @@ service SceneService {
   rpc InsertGroup(InsertGroupRequest) returns (Result);  // 保存したグループを、シーンに加える
   rpc SaveHull(SaveNodeRequest) returns (Result);        // グループの凸包を、メッシュ（STL、OBJ）として保存する
   rpc SaveOutline(SaveNodeRequest) returns (Result);     // グループの外側の面を、凹みも残して、メッシュとして保存する
+  rpc Connect(ConnectRequest) returns (ConnectResult);   // 選んだ物を関節でつなぐ。位置と軸は形から決める
   rpc ListFiles(ListFilesRequest) returns (FileList);
 }
 
@@ -93,6 +94,7 @@ message PropertySchema {
   repeated Option options = 9;
   string visible_when_key = 10;
   repeated string visible_when_values = 11;
+  Text empty = 13;   // 参照で、何も選んでいない時に出す文言。無ければ「なし」
   bool editable_while_running = 12;   // 特性の editable_while_running が false でも、この項目だけは変えられる
 }
 message Option { string key = 1; Text name = 2; }
@@ -138,6 +140,15 @@ message InsertGroupRequest {
   int64 base_revision = 3;
   bool allow_reset = 4;
 }
+// ids は、つなぐ物。1つなら最も近い物と、2つならその2つを、グループなら中の隣り合う物どうしをつなぐ
+message ConnectRequest {
+  repeated string ids = 1;
+  string kind = 2;   // 関節の種類。特性「関節」の kind の値
+  string name = 3;   // 加える関節の名前。後ろに番号を付ける
+  int64 base_revision = 4;
+  bool allow_reset = 5;
+}
+message ConnectResult { Result result = 1; repeated string joints = 2; }   // joints は、加えた関節の ID
 message ListFilesRequest { string directory = 1; repeated string extensions = 2; bool parts = 3; }   // parts は、グループやメッシュを置く共通のフォルダを開く
 message FileList { string directory = 1; string parent = 2; repeated FileEntry entries = 3; Text error = 4; }
 message FileEntry { string name = 1; string path = 2; bool is_directory = 3; }

@@ -201,6 +201,24 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
         }
     }
 
+    public override async Task<ConnectResult> Connect(ConnectRequest request, ServerCallContext context)
+    {
+        var (scene, ids) = (engine.State.Scene, request.Ids.Select(Mapping.ParseId).ToArray());
+        SceneEdit edit;
+        System.Collections.Immutable.ImmutableArray<Guid> joints;
+        try
+        {
+            // 形を調べるのに時間がかかるので、シミュレーションの外で決める。その間にシーンが変わったら、版番号で分かる。
+            (edit, joints) = JointPlanner.Connect(scene, ids, request.Kind, request.Name, file => engine.Meshes.Find(file)?.Mesh);
+        }
+        catch (SceneEditException e)
+        {
+            return new() { Result = Mapping.Invalid(e.Error.Message) };
+        }
+        var result = await engine.Invoke(e => e.Recording ? Recording : e.Session.Edit(edit, request.BaseRevision, request.AllowReset).ToProto());
+        return new() { Result = result, Joints = { joints.Select(j => j.ToString()) } };
+    }
+
     private static void LoadMeshes(Engine engine, Scene scene)
     {
         foreach (var node in scene.Nodes.Values.OfType<SceneObject>())
@@ -449,6 +467,13 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
                     Number("電流", "Current", Dimension.Current, body?.Circuit?.Current);
                     Number("磁場の変化で生まれた電圧", "Induced voltage", Dimension.Voltage, body?.Circuit?.Voltage);
                 }
+            }
+            if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.Joint) is { } joint)
+            {
+                var slides = joint.Text("kind") == "slide";
+                Number(slides ? "動いた距離" : joint.Text("kind") == "ball" ? "軸の傾き" : "回った角度", slides ? "Distance moved" : joint.Text("kind") == "ball" ? "Tilt of the axis" : "Angle turned", slides ? Dimension.Length : Dimension.Angle, body?.Joint?.Value);
+                Number("関節にかかる力", "Force on the joint", Dimension.Force, body?.Joint?.Force);
+                Number("関節をひねる力", "Twist on the joint", Dimension.Torque, body?.Joint?.Torque);
             }
             // 速さは再生中に変わりうるので、行を出すかは初速度で決める。
             if (OrbitWorld.Fits(s.Scene) && moves)

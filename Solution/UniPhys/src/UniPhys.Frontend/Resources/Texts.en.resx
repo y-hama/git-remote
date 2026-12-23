@@ -227,4 +227,10 @@
   <data name="SaveOutline" xml:space="preserve"><value>Save outline mesh…</value></data>
   <data name="SaveOutlineHint" xml:space="preserve"><value>Merges the whole group into one shape, keeping dents and holes, and saves it as STL or OBJ</value></data>
   <data name="OutlineSaved" xml:space="preserve"><value>Outline mesh saved. Add it with Add &gt; Mesh….</value></data>
+  <data name="Joint" xml:space="preserve"><value>Joint</value></data>
+  <data name="JoinHinge" xml:space="preserve"><value>Join with a hinge (elbow, wheel)</value></data>
+  <data name="JoinBall" xml:space="preserve"><value>Join with a ball joint (shoulder)</value></data>
+  <data name="JoinSlide" xml:space="preserve"><value>Join with a slider (piston)</value></data>
+  <data name="JoinHint" xml:space="preserve"><value>With one object, joins it to the nearest one; with two (Ctrl+click), joins those; with a group, joins all neighbors in it</value></data>
+  <data name="Joined" xml:space="preserve"><value>Added {0} joint(s). Press Play to see them move. Change the kind or the range in the Joint tab.</value></data>
 </root>
