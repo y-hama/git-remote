@@ -62,9 +62,12 @@ public static class SpaceShape
 }
 
 /// <summary>網の置き方。長さは注視距離を1とし、カメラを原点とする。</summary>
+/// <remarks>整数の Spokes が間に無いと、ILGPU が並びの同じ別の型と取り違えて、OpenCL のコードを作れない。</remarks>
 public struct NetData
 {
     public Float3 Center, AxisX, AxisY, AxisZ;
+    /// <summary>筋の数。</summary>
+    public int Spokes;
     /// <summary>GM/c²。</summary>
     public float Mass;
     /// <summary>一周の半径の範囲と、地平面からエルゴ球の端までの本当の距離 [GM/c²]。</summary>
@@ -86,6 +89,7 @@ public sealed class SpaceNet(Accelerator accelerator) : IDisposable
         Float3 Axis(Vector3D v) => Float3.From(pose.Rotation.Rotate(v));
         var net = new NetData
         {
+            Spokes = 32,
             Center = Float3.From((pose.Position - camera.Position) * (1 / camera.Focus)), AxisX = Axis(Vector3D.UnitX), AxisY = Axis(Vector3D.UnitY), AxisZ = Axis(Vector3D.UnitZ), Mass = (float)(mass / camera.Focus),
             Inner = (float)SpaceShape.Around(1 + Math.Sqrt(1 - spin * spin), spin), Outer = (float)SpaceShape.Around(SpaceShape.Outer, spin),
         };
@@ -156,7 +160,7 @@ public sealed class SpaceNet(Accelerator accelerator) : IDisposable
                     var around = XMath.Sqrt(p.X * p.X + p.Y * p.Y);
                     if (around > net.Inner && depth[i] > far * net.Mass)
                     {
-                        var (tint, cover) = Cloth(p, around, d, far * camera.PixelSize, net, table);
+                        var tint = Cloth(p, around, d, far * camera.PixelSize, net, table, out var cover);
                         seen += tint * (cover * left);
                         left *= 1f - cover;
                     }
@@ -174,9 +178,9 @@ public sealed class SpaceNet(Accelerator accelerator) : IDisposable
     /// <summary>網からの高さ。</summary>
     private static float Above(Float3 p, NetData net, ArrayView<float> table) => p.Z - At(XMath.Sqrt(p.X * p.X + p.Y * p.Y), 0, net, table);
 
-    /// <summary>網の上の点の色と濃さ。</summary>
+    /// <summary>網の上の点の色。</summary>
     /// <param name="pixel">そこでの1画素の幅。</param>
-    private static (Float3, float) Cloth(Float3 p, float around, Float3 d, float pixel, NetData net, ArrayView<float> table)
+    private static Float3 Cloth(Float3 p, float around, Float3 d, float pixel, NetData net, ArrayView<float> table, out float cover)
     {
         var slip = 1e-3f * around;
         var slope = (At(around + slip, 0, net, table) - At(around - slip, 0, net, table)) / (2f * slip);
@@ -185,10 +189,10 @@ public sealed class SpaceNet(Accelerator accelerator) : IDisposable
         // 輪は、本当の距離で 2 GM/c² ごと。筋は、空間と一緒に引きずられる。
         var length = At(around, 1, net, table);
         var ring = Gap(length / 2f) * 2f;
-        var spoke = Gap((XMath.Atan2(p.Y, p.X) - At(around, 2, net, table)) / (2f * XMath.PI) * 32f) * (2f * XMath.PI / 32f) * around;
+        var spoke = Gap((XMath.Atan2(p.Y, p.X) - At(around, 2, net, table)) / (2f * XMath.PI) * net.Spokes) * (2f * XMath.PI / net.Spokes) * around;
         var line = XMath.Clamp(1.4f - XMath.Min(ring, spoke) / width, 0f, 1f);
         // 筋が画素より細かく並ぶ所では、一様な濃さにする。
-        var crowded = XMath.Clamp(2f * XMath.PI / 32f * around / (4f * width), 0f, 1f);
+        var crowded = XMath.Clamp(2f * XMath.PI / net.Spokes * around / (4f * width), 0f, 1f);
         line = line * crowded + 0.35f * (1f - crowded);
         var clock = At(around, 3, net, table);
         // 時計が進む所は青緑、遅れる所は紫から赤。
@@ -198,7 +202,8 @@ public sealed class SpaceNet(Accelerator accelerator) : IDisposable
         var limit = net.Ergo > 0.05f ? XMath.Clamp(2f - XMath.Abs(length - net.Ergo) / width, 0f, 1f) : 0f;
         tint = Mix(Mix(tint, new(1f, 0.85f, 0.2f), limit), new(1f, 0.2f, 0.1f), edge);
         var fade = XMath.Clamp((net.Outer - around) / 4f, 0f, 1f);
-        return (tint, XMath.Max(0.1f + 0.72f * line, 0.95f * XMath.Max(edge, limit)) * fade);
+        cover = XMath.Max(0.1f + 0.72f * line, 0.95f * XMath.Max(edge, limit)) * fade;
+        return tint;
     }
 
     /// <summary>最も近い整数までの差。</summary>

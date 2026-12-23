@@ -43,6 +43,22 @@ public sealed class BlackHoleLooksTests : IDisposable
         }
     }
 
+    /// <summary>網は、選んだ時だけ画像に重なり、帯に分けて描いても同じ画像になる。</summary>
+    [Fact]
+    public void Net_is_drawn_when_chosen()
+    {
+        const int width = 120, height = 80;
+        (Scene Scene, Guid Id) With(string fabric) => Hole(("fabric", new PropertyValue.Text(fabric)), ("spin", new PropertyValue.Real(0.9)), ("glare", new PropertyValue.Real(0)));
+        var bare = tracer.Render(With("none").Scene, eye, width, height).Rgba;
+        var whole = tracer.Render(With("net").Scene, eye, width, height).Rgba;
+        Assert.InRange(Enumerable.Range(0, width * height).Count(i => !bare.AsSpan(4 * i, 4).SequenceEqual(whole.AsSpan(4 * i, 4))), width * height / 20, width * height);
+        var bands = new LargeImage(With("net").Scene, eye, width, height, bandRays: width * 30);
+        while (bands.Next(tracer))
+        {
+        }
+        Assert.Equal(whole, bands.Result.Rgba);
+    }
+
     /// <summary>にじみのある画像を帯に分けて描いても、1枚で描いた時とほとんど同じになる。</summary>
     [Fact]
     public void Glare_has_no_seams_between_bands()
