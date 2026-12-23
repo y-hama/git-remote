@@ -92,6 +92,13 @@ public struct WaterLinks<T> where T : unmanaged, INumber<T>
     public ArrayView<T> Diagonal;
 }
 
+/// <summary>圧力の連立方程式を解く途中の値。</summary>
+public struct WaterSearch<T> where T : unmanaged, INumber<T>
+{
+    /// <summary>解、残り、対角で割った残り、その像、探す向き、その像。</summary>
+    public ArrayView<T> Solution, Residual, Shaped, Image, Direction, Sweep;
+}
+
 public struct WaterRules<T> where T : unmanaged, INumber<T>
 {
     public int X, Y, Z;
@@ -153,7 +160,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     /// <summary>粘性の連立方程式を解くための、残り、探す向き、その像と、先に加えておく圧力と重力の分。</summary>
     private readonly MemoryBuffer1D<Vec3<T>, Stride1D.Dense> lag, heading, drag, lead;
     private readonly MemoryBuffer1D<WaterState<T>, Stride1D.Dense> start;
-    private readonly MemoryBuffer1D<T, Stride1D.Dense> pressure, residual, direction, image, sums;
+    private readonly MemoryBuffer1D<T, Stride1D.Dense> pressure, residual, shaped, direction, sweep, image, sums, pair;
     private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>, ArrayView<WaterState<T>>, ArrayView<WaterCell<T>>> shape;
     private readonly Action<Index1D, int, WaterRules<T>, ArrayView<WaterCell<T>>, ArrayView<WaterState<T>>> begin;
     private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>, int, int, T, ArrayView<WaterCell<T>>, ArrayView<Vec3<T>>, ArrayView<WaterState<T>>, ArrayView<WaterState<T>>, ArrayView<WaterState<T>>> advect;
@@ -165,8 +172,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>, T, ArrayView<WaterCell<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>> predict;
     private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>, WaterLinks<T>, T, T, T, ArrayView<WaterCell<T>>, ArrayView<Vec3<T>>, ArrayView<WaterPush<T>>, ArrayView<T>, ArrayView<T>> prepare;
     private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>, WaterLinks<T>, ArrayView<WaterPush<T>>, ArrayView<T>, ArrayView<T>, ArrayView<T>> apply;
-    private readonly Action<Index1D, int, WaterLinks<T>, T, ArrayView<T>, ArrayView<T>> aim;
-    private readonly Action<Index1D, int, WaterLinks<T>, T, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>> descend;
+    private readonly Action<Index1D, int, WaterLinks<T>, T, T, WaterSearch<T>, ArrayView<T>> descend;
     private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>, ArrayView<WaterCell<T>>, WaterLinks<T>> weave;
     private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>, T, ArrayView<WaterCell<T>>, ArrayView<T>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<WaterState<T>>> correct;
     private readonly Action<Index1D, int, WaterRules<T>, ArrayView<Vec3<T>>, ArrayView<T>> fastest;
@@ -264,9 +270,12 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         lead = accelerator.Allocate1D<Vec3<T>>(grid.Cells);
         pressure = accelerator.Allocate1D(new T[grid.Cells]);
         residual = accelerator.Allocate1D<T>(grid.Cells);
-        direction = accelerator.Allocate1D<T>(grid.Cells);
+        shaped = accelerator.Allocate1D<T>(grid.Cells);
+        direction = accelerator.Allocate1D(new T[grid.Cells]);
+        sweep = accelerator.Allocate1D(new T[grid.Cells]);
         image = accelerator.Allocate1D<T>(grid.Cells);
         sums = accelerator.Allocate1D<T>(blocks);
+        pair = accelerator.Allocate1D<T>(2 * blocks);
         shape = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterRules<T>, WaterSolids<T>, ArrayView<WaterState<T>>, ArrayView<WaterCell<T>>>(ShapeBlock);
         begin = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterRules<T>, ArrayView<WaterCell<T>>, ArrayView<WaterState<T>>>(BeginBlock);
         advect = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterRules<T>, WaterSolids<T>, int, int, T, ArrayView<WaterCell<T>>, ArrayView<Vec3<T>>, ArrayView<WaterState<T>>, ArrayView<WaterState<T>>, ArrayView<WaterState<T>>>(AdvectBlock);
@@ -278,8 +287,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         predict = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterRules<T>, WaterSolids<T>, T, ArrayView<WaterCell<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>>(PredictBlock);
         prepare = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterRules<T>, WaterSolids<T>, WaterLinks<T>, T, T, T, ArrayView<WaterCell<T>>, ArrayView<Vec3<T>>, ArrayView<WaterPush<T>>, ArrayView<T>, ArrayView<T>>(PrepareBlock);
         apply = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterRules<T>, WaterSolids<T>, WaterLinks<T>, ArrayView<WaterPush<T>>, ArrayView<T>, ArrayView<T>, ArrayView<T>>(ApplyBlock);
-        aim = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterLinks<T>, T, ArrayView<T>, ArrayView<T>>(AimBlock);
-        descend = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterLinks<T>, T, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>>(DescendBlock);
+        descend = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterLinks<T>, T, T, WaterSearch<T>, ArrayView<T>>(DescendBlock);
         weave = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterRules<T>, WaterSolids<T>, ArrayView<WaterCell<T>>, WaterLinks<T>>(WeaveBlock);
         correct = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterRules<T>, WaterSolids<T>, T, ArrayView<WaterCell<T>>, ArrayView<T>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<WaterState<T>>>(CorrectBlock);
         fastest = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterRules<T>, ArrayView<Vec3<T>>, ArrayView<T>>(FastestBlock);
@@ -638,6 +646,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     private static bool Moves(WaterBody body) => body.Lightness > 0 || body.Softness.Trace > 0;
 
     /// <summary>圧力の連立1次方程式を、前処理つきの共役勾配法で解く。</summary>
+    /// <remarks>1回の繰り返しに要る2つの内積を、同時に求める（Chronopoulos–Gear の並べ方）。求まる値は普通の並べ方と同じで、GPU の計算を待つ回数が半分になる。</remarks>
     private void Solve(double limit)
     {
         if (isFull)
@@ -645,24 +654,31 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             // 水面が無いと圧力は差しか決まらず、押し出す先も無い。丸めで残る、体積の変化の合計を除いてから解く。
             Center(residual);
         }
-        // residual には、圧力の初めの見積もりでの残りが入っている。
-        descend(blocks, blockSize, links, T.Zero, direction.View, image.View, pressure.View, residual.View, sums.View);
-        var rate = Sum();
-        aim(blocks, blockSize, links, T.Zero, residual.View, direction.View);
+        var search = new WaterSearch<T> { Solution = pressure.View, Residual = residual.View, Shaped = shaped.View, Image = image.View, Direction = direction.View, Sweep = sweep.View };
         var goal = limit * limit * grid.Cells / 6;
-        for (var i = 0; i < MostIterations && rate > goal; i++)
+        // residual には、圧力の初めの見積もりでの残りが入っている。
+        var (rate, curve) = Advance(0, 0);
+        var step = rate / curve;
+        var keep = 0.0;
+        // curve が正でなければ、丸めの範囲まで解けている。
+        for (var i = 0; i < MostIterations && rate > goal && curve > 0; i++)
         {
-            Reply(direction);
-            apply(blocks, blockSize, rules, solids, links, replies.View, direction.View, image.View, sums.View);
-            var curve = Sum();
-            // 丸めの範囲まで解けた。
-            if (!(curve > 0))
-                break;
-            descend(blocks, blockSize, links, TReal.From(rate / curve), direction.View, image.View, pressure.View, residual.View, sums.View);
-            var now = Sum();
-            aim(blocks, blockSize, links, TReal.From(now / rate), residual.View, direction.View);
+            var (now, bend) = Advance(step, keep);
+            keep = now / rate;
+            curve = bend - keep * now / step;
+            step = now / curve;
             rate = now;
             Iterations++;
+        }
+
+        // 解と残りを step だけ進め、残りの大きさと、次の向きの内積を返す。
+        (double Rate, double Curve) Advance(double step, double keep)
+        {
+            descend(blocks, blockSize, links, TReal.From(step), TReal.From(keep), search, pair.View.SubView(0, blocks));
+            Reply(shaped);
+            apply(blocks, blockSize, rules, solids, links, replies.View, shaped.View, image.View, pair.View.SubView(blocks, blocks));
+            var parts = pair.GetAsArray1D();
+            return (parts.Take(blocks).Sum(TReal.ToDouble), parts.Skip(blocks).Sum(TReal.ToDouble));
         }
         // 決まらない一定の値がたまって、差が丸めに埋もれないようにする。
         if (isFull)
@@ -737,7 +753,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
 
     public void Dispose()
     {
-        foreach (var buffer in new IDisposable[] { state, next, start, cells, faces, velocity, change, nearby, lag, heading, drag, lead, pressure, residual, direction, image, sums, motions, distances, gaps, still, grips, weights, pushes, replies, given })
+        foreach (var buffer in new IDisposable[] { state, next, start, cells, faces, velocity, change, nearby, lag, heading, drag, lead, pressure, residual, shaped, direction, sweep, image, sums, pair, motions, distances, gaps, still, grips, weights, pushes, replies, given })
             buffer.Dispose();
     }
 
@@ -1654,20 +1670,27 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
 
     private static Vec3<T> Turned(WaterPush<T> change, Vec3<T> arm) => change.Linear + Vec3<T>.Cross(change.Angular, arm);
 
-    /// <summary>解 p と残り r を進め、残りの大きさを合計する。</summary>
-    private static void DescendBlock(Index1D block, int size, WaterLinks<T> links, T step, ArrayView<T> d, ArrayView<T> q, ArrayView<T> p, ArrayView<T> r, ArrayView<T> sums)
+    /// <summary>探す向きを直し、解と残りを step だけ進め、残りの大きさを合計する。step が 0 なら、残りの大きさだけを求める。</summary>
+    private static void DescendBlock(Index1D block, int size, WaterLinks<T> links, T step, T keep, WaterSearch<T> at, ArrayView<T> sums)
     {
-        var (sum, end) = (T.Zero, IntrinsicMath.Min((block + 1) * size, p.IntLength));
+        var (sum, end) = (T.Zero, IntrinsicMath.Min((block + 1) * size, at.Solution.IntLength));
         for (var i = block * size; i < end; i++)
         {
             if (links.Diagonal[i] <= T.Zero)
+            {
+                at.Shaped[i] = T.Zero;
                 continue;
+            }
             if (step != T.Zero)
             {
-                p[i] += d[i] * step;
-                r[i] -= q[i] * step;
+                // keep が 0 の時は、前に解いた時の値が残っているので、使わない。
+                at.Direction[i] = keep == T.Zero ? at.Shaped[i] : at.Shaped[i] + at.Direction[i] * keep;
+                at.Sweep[i] = keep == T.Zero ? at.Image[i] : at.Image[i] + at.Sweep[i] * keep;
+                at.Solution[i] += at.Direction[i] * step;
+                at.Residual[i] -= at.Sweep[i] * step;
             }
-            sum += r[i] * r[i] / links.Diagonal[i];
+            at.Shaped[i] = at.Residual[i] / links.Diagonal[i];
+            sum += at.Residual[i] * at.Shaped[i];
         }
         sums[block] = sum;
     }
@@ -1688,16 +1711,6 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         for (var i = block * size; i < end; i++)
             if (IsWet(cells[i]))
                 r[i] += by;
-    }
-
-    private static void AimBlock(Index1D block, int size, WaterLinks<T> links, T keep, ArrayView<T> r, ArrayView<T> d)
-    {
-        var end = IntrinsicMath.Min((block + 1) * size, d.IntLength);
-        for (var i = block * size; i < end; i++)
-        {
-            var next = links.Diagonal[i] > T.Zero ? r[i] / links.Diagonal[i] : T.Zero;
-            d[i] = keep == T.Zero ? next : next + d[i] * keep;
-        }
     }
 
     private static void CorrectBlock(Index1D block, int size, WaterRules<T> rules, WaterSolids<T> solids, T dt, ArrayView<WaterCell<T>> cells, ArrayView<T> p, ArrayView<Vec3<T>> velocity, ArrayView<Vec3<T>> faces, ArrayView<WaterState<T>> to)
