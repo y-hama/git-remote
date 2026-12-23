@@ -129,6 +129,8 @@ public sealed class Engine : IDisposable
             return new JetWorld(scene, physics);
         if (MergerWorld.Fits(scene))
             return new MergerWorld(scene, physics);
+        if (NeutronStarWorld.Fits(scene))
+            return new NeutronStarWorld(scene, physics);
         if (UniverseWorld.Fits(scene))
             return new UniverseWorld(scene, physics);
         if (StarWorld.Fits(scene))
