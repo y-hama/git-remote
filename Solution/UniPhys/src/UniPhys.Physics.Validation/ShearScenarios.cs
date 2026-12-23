@@ -51,7 +51,7 @@ public static class ShearScenarios
             // 回る座標での速さを、4元速度に直す。
             var g = space.At(p.X, p.Y);
             var up = 1 / Math.Sqrt(-(g[0, 0] + 2 * g[0, 3] * v.Z + Vector3D.Dot(v, v)));
-            return new(1, pressure / (ratio - 1), CurvedScenarios.Relative(space, p.X, p.Y, v * up), new(field * size * cos, field, field * size * aside * cos));
+            return new(1, pressure / (ratio - 1), CurvedSpace.Relative(space, p.X, p.Y, v * up), new(field * size * cos, field, field * size * aside * cos));
         }
         using var solver = new CurvedPlasmaSolver(accelerator, space, grid, Start, ratio);
         double Size()

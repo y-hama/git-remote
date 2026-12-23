@@ -112,7 +112,7 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
     private readonly Action<Index1D, int, GprGrid, ArrayView<GprCell<T>>> orient, surface, edge;
     private readonly Action<Index1D, int, GprGrid, int, ArrayView<GprCell<T>>> oppose;
     private readonly Action<Index1D, int, GprGrid, Contacts, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>, ArrayView<Obstacle<T>>, ArrayView<T>, ArrayView<long>> touch;
-    private readonly Action<Index1D, int, GprGrid, Vec3<T>, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>, ArrayView<GprLoad<T>>> load;
+    private readonly Action<Index1D, int, GprGrid, ArrayView<PullField<T>>, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>, ArrayView<GprLoad<T>>> load;
     private readonly Action<Index1D, int, GprGrid, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>, ArrayView<GprState<T>>, ArrayView<GprState<T>>> merge;
     private readonly Action<Index1D, int, GprGrid, int, T, ArrayView<GprCell<T>>, ArrayView<GprLoad<T>>, ArrayView<GprState<T>>, ArrayView<GprState<T>>> advect;
     private readonly MemoryBuffer1D<GprLoad<T>, Stride1D.Dense> loads, shares;
@@ -121,7 +121,7 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
     private MemoryBuffer1D<GprState<T>, Stride1D.Dense> state;
     private MemoryBuffer1D<GprState<T>, Stride1D.Dense> next, stage;
     private readonly ObstacleBuffer<T, TReal> obstacles;
-    private readonly Vec3<T> gravity;
+    private readonly MemoryBuffer1D<PullField<T>, Stride1D.Dense> pulls;
     private readonly bool rough;
 
     /// <summary>触れ合いを調べる範囲と時刻。</summary>
@@ -152,8 +152,7 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         grid = new() { X = domain.X, Y = domain.Y, Z = domain.Z, EdgeX = domain.EdgeX, EdgeY = domain.EdgeY, EdgeZ = domain.EdgeZ };
         this.units = units;
         this.obstacles = obstacles;
-        var g = gravity * (units.Time / units.Speed);
-        this.gravity = new(TReal.From(g.X), TReal.From(g.Y), TReal.From(g.Z));
+        pulls = accelerator.Allocate1D(kinds.Select(_ => PullField<T>.From<TReal>(units, gravity)).ToArray());
         rough = friction.Count(f => f > 0) > 1;
         bodyCount = kinds.Count;
         TimeStep = courant * units.Time;
@@ -179,7 +178,7 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         oppose = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, GprGrid, int, ArrayView<GprCell<T>>>(OpposeBlock);
         touch = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, GprGrid, Contacts, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>, ArrayView<Obstacle<T>>, ArrayView<T>, ArrayView<long>>(TouchBlock);
         edge = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, GprGrid, ArrayView<GprCell<T>>>(EdgeBlock);
-        load = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, GprGrid, Vec3<T>, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>, ArrayView<GprLoad<T>>>(LoadBlock);
+        load = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, GprGrid, ArrayView<PullField<T>>, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>, ArrayView<GprLoad<T>>>(LoadBlock);
         merge = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, GprGrid, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>, ArrayView<GprState<T>>, ArrayView<GprState<T>>>(MergeBlock);
         advect = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, GprGrid, int, T, ArrayView<GprCell<T>>, ArrayView<GprLoad<T>>, ArrayView<GprState<T>>, ArrayView<GprState<T>>>(AdvectBlock);
         loads = accelerator.Allocate1D<GprLoad<T>>(initial.Length);
@@ -220,6 +219,9 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
     public double Heat => obstacles.Heat;
 
     public void Step(int count = 1) => Step(count, 1);
+
+    /// <summary>これからのステップでの、物体ごとの重力（一様な重力と、他の物体の引力の和）を決める。</summary>
+    public void Pull(PullField<T>[] fields) => pulls.CopyFromCPU(fields);
 
     /// <param name="fraction">1ステップの長さ。TimeStep を1とする。剛体は動かさない。</param>
     public void Step(int count, double fraction)
@@ -266,7 +268,7 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         edge(blocks, blockSize, grid, cells.View);
         if (bodyCount > 1 || obstacles.Count > 0)
             touch(blocks, blockSize, grid, new(bodyCount, obstacles.Count, ahead, counted), materials.View, cells.View, obstacles.View, obstacles.Samples, obstacles.Sums);
-        load(blocks, blockSize, grid, gravity, materials.View, cells.View, loads.View);
+        load(blocks, blockSize, grid, pulls.View, materials.View, cells.View, loads.View);
         share(blocks, blockSize, grid, cells.View, loads.View, shares.View);
         apply(blocks, blockSize, grid, dt, cells.View, loads.View, shares.View, state.View, to.View);
     }
@@ -302,6 +304,7 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
     public void Dispose()
     {
         materials.Dispose();
+        pulls.Dispose();
         state.Dispose();
         next.Dispose();
         stage.Dispose();
@@ -855,15 +858,15 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
 
     private static T Unknown => TReal.From(1e6);
 
-    private static void LoadBlock(Index1D block, int size, GprGrid grid, Vec3<T> gravity, ArrayView<GprMaterial<T>> materials, ArrayView<GprCell<T>> all, ArrayView<GprLoad<T>> loads)
+    private static void LoadBlock(Index1D block, int size, GprGrid grid, ArrayView<PullField<T>> pulls, ArrayView<GprMaterial<T>> materials, ArrayView<GprCell<T>> all, ArrayView<GprLoad<T>> loads)
     {
         var end = IntrinsicMath.Min((block + 1) * size, all.IntLength);
         for (var i = block * size; i < end; i++)
-            LoadKernel(i, grid, gravity, materials, all, loads);
+            LoadKernel(i, grid, pulls, materials, all, loads);
     }
 
     /// <summary>内部の応力、表面の力、重力から、力と速度の勾配を求める。</summary>
-    private static void LoadKernel(int index, GprGrid grid, Vec3<T> gravity, ArrayView<GprMaterial<T>> materials, ArrayView<GprCell<T>> all, ArrayView<GprLoad<T>> loads)
+    private static void LoadKernel(int index, GprGrid grid, ArrayView<PullField<T>> pulls, ArrayView<GprMaterial<T>> materials, ArrayView<GprCell<T>> all, ArrayView<GprLoad<T>> loads)
     {
         int body = index / grid.Cells, i = index % grid.Cells, x = i % grid.X, y = i / grid.X % grid.Y, z = i / (grid.X * grid.Y);
         var material = materials[body];
@@ -894,6 +897,7 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
             load.Gradient += Mat3<T>.Outer(vAbove * upper - vBelow * lower, Unit(axis));
         }
         // 表面にかかる力は、接触の力だけである。真空に面した表面では 0 になる。
+        var gravity = pulls[body].At(new(TReal.From(x) + half, TReal.From(y) + half, TReal.From(z) + half));
         load.Force += center.Push + gravity * center.Mass;
         load.Power += center.Power + Vec3<T>.Dot(gravity, center.Velocity) * center.Mass;
         load.Turn -= center.Couple;

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# UniPhys を起動し、専用の画面で開く。画面を閉じると、すべて終わる。使い方: scripts/run.sh [シーンファイル]
+# ビルド済みの UniPhys を起動し、専用の画面で開く。ビルドはしない（scripts/build.sh で行う）。画面を閉じると、すべて終わる。使い方: scripts/run.sh [シーンファイル]
 #   UNIPHYS_BROWSER で使うブラウザ（Chrome 系）を指定する。UNIPHYS_NO_BROWSER=1 でブラウザを開かず、UNIPHYS_CPU=1 で GPU を使わない。
 set -euo pipefail
 scene=""
@@ -27,9 +27,18 @@ wait_port() {
   return 1
 }
 
-echo "ビルドしています…"
+# ビルドが済むと、プロジェクトごとに印のファイルの時刻が新しくなる。
 for project in Backend Frontend; do
-  dotnet build "src/UniPhys.$project" -c Release -v quiet --nologo
+  stamp="src/UniPhys.$project/bin/Release/net10.0/built.stamp"
+  if [ ! -e "$stamp" ]; then
+    echo "エラー: まだビルドされていません。先に scripts/build.sh を実行してください。" >&2
+    exit 1
+  fi
+  if [ -n "$(find src config \( -name bin -o -name obj \) -prune -o -type f ! -name "*.user" -newer "$stamp" -print -quit)" ]; then
+    echo "注意: 前回のビルドの後に、ソースが変わっています。新しい内容を使うには、Ctrl+C で止めて scripts/build.sh を実行してください。" >&2
+    if [ -t 0 ]; then read -r -p "前回ビルドしたまま起動するには、Enter を押してください: " _; fi
+    break
+  fi
 done
 
 backend_port=$(free_port 5210)

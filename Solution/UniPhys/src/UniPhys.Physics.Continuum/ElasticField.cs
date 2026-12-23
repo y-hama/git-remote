@@ -10,6 +10,7 @@ namespace UniPhys.Physics.Continuum;
 /// すべての格子は、1つの大きな格子の一部を切り取ったものとする。格子の単位で移すので、移しても値は変わらない。
 /// 近づいた物体は同じ領域で解き、離れたら分ける。
 /// 回らずに飛ぶだけの、変形していない物体は、一様な移動（重力の下では放物線）が GPR の厳密な解なので、他の物体に近づくまで格子を使わない。
+/// 他の物体の引力は、場所による違い（潮汐力）が物体を変形させたり回したりするまで、重心の動きにだけ加える。
 /// 剛体は外のソルバが動かし、1ステップごとに位置と速度を受け取って、力積を返す。
 /// </remarks>
 public sealed class ElasticField : IElasticField
@@ -22,6 +23,8 @@ public sealed class ElasticField : IElasticField
     private const int interval = 4;
     /// <summary>1ステップを分ける数の上限。これを超える速さでは、表面が1回に数格子も動き、触れたことを見落とす。</summary>
     private const int mostParts = 16;
+    /// <summary>潮汐力による変形（ひずみ）と、回って動いた距離（格子の数）。どちらかがこれを超えたら、離れていても格子で解く。</summary>
+    private const double strained = 1e-4, twisted = 0.01;
 
     /// <summary>格子の単位で表した範囲。High は含まない。</summary>
     private readonly record struct Box((int X, int Y, int Z) Low, (int X, int Y, int Z) High)
@@ -35,14 +38,17 @@ public sealed class ElasticField : IElasticField
         public bool Holds(Box b) => Low.X <= b.Low.X && Low.Y <= b.Low.Y && Low.Z <= b.Low.Z && High.X >= b.High.X && High.Y >= b.High.Y && High.Z >= b.High.Z;
     }
 
-    private sealed class Body(ContinuumBody shape, Vector3D velocity, double mass, Vector3D center, Matrix inertia, double measured)
+    private sealed class Body(ContinuumBody shape, Coasting coasting, double mass, Vector3D center, Matrix inertia, double measured)
     {
         public ContinuumBody Shape { get; } = shape;
-        /// <summary>時刻0の速度。格子を使わない間は、重力だけで変わる。</summary>
-        public Vector3D Velocity { get; } = velocity;
+        /// <summary>格子を使わない間の動き。</summary>
+        public Coasting Coasting { get; } = coasting;
         public double Mass { get; } = mass;
         public Vector3D Start { get; } = center;
+        /// <summary>重心のまわりの慣性モーメント [kg m²]。変形していない時の値。</summary>
         public Matrix Inertia { get; } = inertia;
+        /// <summary>重心から見た、物体を囲む球の半径。</summary>
+        public double Radius { get; } = Corners(shape).Max(p => (p - center).Length);
         /// <summary>Measure が返す角速度の、正しい角速度に対する比。表面の格子では、質量の中心が格子の中心より内側にあるため、1 より小さい。</summary>
         public double Measured { get; } = measured;
         /// <summary>最後に調べた時の向き、角速度、時刻。</summary>
@@ -64,6 +70,7 @@ public sealed class ElasticField : IElasticField
     private readonly double courant;
     private readonly Vector3D gravity;
     private readonly IObstacles? obstacles;
+    private readonly MutualPull pull;
     /// <summary>時間刻みを決めた時に見込んだ、最も速い点の速さと、今の速さ。弾性波の速さを1とする。</summary>
     private readonly double expected;
     private double fastest;
@@ -80,6 +87,7 @@ public sealed class ElasticField : IElasticField
         Vector3D gravity = default, IObstacles? obstacles = null)
     {
         (this.accelerator, this.gravity, this.obstacles) = (accelerator, gravity, obstacles);
+        pull = new(obstacles, gravity);
         units = new(cellSize, bodies.Max(b => b.Material.LongitudinalSpeed), bodies.Max(b => b.Material.Density));
         // 物体の移動の分だけ、弾性波だけの時より刻みを短くする。
         expected = fastest = Math.Max(bodies.Max(b => Corners(b).Max(p => b.Velocity(p).Length)) / units.Speed, Rushing());
@@ -94,7 +102,7 @@ public sealed class ElasticField : IElasticField
             var axis = Vector3D.One * (1 / Math.Sqrt(3) / units.Time);
             var probe = Measure(Fill(new ContinuumBody(b.Material, b.Contains, b.Min, b.Max, p => Vector3D.Cross(axis, p - m.Center)), area), 0, area);
             var measured = Vector3D.Dot(probe.Angular, axis) / Vector3D.Dot(axis, axis);
-            return new Body(b, b.Velocity(m.Center), m.Totals.Mass, m.Center, m.Inertia, measured);
+            return new Body(b, new(b.Velocity(m.Center), gravity), m.Totals.Mass, m.Center, m.Inertia, measured);
         })];
         for (var i = 0; i < outlines?.Count; i++)
             this.bodies[i].Outline = outlines[i];
@@ -136,13 +144,20 @@ public sealed class ElasticField : IElasticField
         }
         for (var i = 0; i < parts; i++)
         {
-            foreach (var r in regions)
-                r.Solver?.Step(1, 1.0 / parts);
-            obstacles?.Advance(TimeStep / parts);
+            foreach (var r in regions.Where(r => r.Solver is not null))
+            {
+                if (pull.Active)
+                    r.Solver!.Pull([.. r.Members.Select(k => PullField<float>.From<Fp32>(units, gravity + pull.Acceleration(k), pull.Center(k, TimeStep / parts) - Origin(r.Area), pull.Tide(k)))]);
+                r.Solver!.Step(1, 1.0 / parts);
+            }
+            pull.Advance(TimeStep / parts);
         }
+        if (pull.Active)
+            foreach (var i in regions.Where(r => r.Solver is null).Select(r => r.Members[0]))
+                bodies[i].Coasting.Step(pull.Acceleration(i), Turning(bodies[i], pull.Moment(i)), TimeStep);
         Steps++;
         if (parts > 1 || Steps % interval == 0)
-            Arrange();
+            Arrange(parts > 1);
     }
 
     public double Heat => heat + regions.Sum(r => r.Solver?.Heat ?? 0);
@@ -173,30 +188,48 @@ public sealed class ElasticField : IElasticField
         return s.Velocity.Length + s.Angular.Length * obstacles.Forms[i].Radius;
     }) / units.Speed;
 
+    public (double Energy, double Depth) Attraction { get; private set; }
+
+    /// <summary>モーメントが与える角加速度。</summary>
+    private static Vector3D Turning(Body b, Vector3D moment) => b.Inertia.Inverse() * moment;
+
     /// <summary>物体ごとの、今の状態。</summary>
     public ElasticBodyState[] Look()
     {
+        var sources = new Attractor[bodies.Length];
         var result = new ElasticBodyState[bodies.Length];
         foreach (var r in regions)
         {
             if (r.Solver is null)
             {
                 var b = bodies[r.Members[0]];
-                var (center, v) = (b.Start + Shift(b), Speed(b));
-                result[r.Members[0]] = new(center, b.Turn, Vector3D.Zero,
-                    new(b.Mass, v * b.Mass, Vector3D.Cross(center, v) * b.Mass, Vector3D.Dot(v, v) / 2 * b.Mass, 0) { Potential = -b.Mass * Vector3D.Dot(gravity, center) });
+                var (center, v, turning) = (b.Start + Shift(b), Speed(b), b.Coasting.Spin);
+                var spin = b.Inertia * turning;
+                sources[r.Members[0]] = Source(b, center, v);
+                result[r.Members[0]] = new(center, b.Turn, turning,
+                    new(b.Mass, v * b.Mass, Vector3D.Cross(center, v) * b.Mass + spin, (Vector3D.Dot(v, v) * b.Mass + Vector3D.Dot(turning, spin)) / 2, 0) { Potential = -b.Mass * Vector3D.Dot(gravity, center) });
                 continue;
             }
             foreach (var (i, m) in Observe(r))
+            {
+                sources[i] = Source(m, bodies[i]);
                 result[i] = new(m.Center, Turned(bodies[i], m.Angular), m.Angular, m.Totals with { Potential = -m.Totals.Mass * Vector3D.Dot(gravity, m.Center) }) { Surface = bodies[i].Motion?.At(Steps * courant) };
+            }
         }
+        Attraction = MutualPull.Look(sources, obstacles);
         return result;
     }
 
     private double Time => Steps * TimeStep;
     /// <summary>格子を使わずに動かしている物体の、時刻0からの移動と、今の速度。</summary>
-    private Vector3D Shift(Body b) => b.Velocity * Time + gravity * (Time * Time / 2);
-    private Vector3D Speed(Body b) => b.Velocity + gravity * Time;
+    private Vector3D Shift(Body b) => b.Coasting.Shift(Time);
+    private Vector3D Speed(Body b) => b.Coasting.Speed(Time);
+
+    private static Attractor Source(Body b, Vector3D center, Vector3D velocity) => new(0, b.Mass, center, velocity, b.Inertia, b.Radius);
+    private static Attractor Source(Measured m, Body b) => new(0, m.Totals.Mass, m.Center, m.Totals.Momentum * (1 / m.Totals.Mass), m.Inertia, b.Radius);
+
+    /// <summary>領域の座標の原点。</summary>
+    private Vector3D Origin(Box area) => new Vector3D(area.Low.X, area.Low.Y, area.Low.Z) * units.Length;
 
     private static IEnumerable<Vector3D> Corners(ContinuumBody b) =>
         Enumerable.Range(0, 8).Select(i => new Vector3D((i & 1) == 0 ? b.Min.X : b.Max.X, (i & 2) == 0 ? b.Min.Y : b.Max.Y, (i & 4) == 0 ? b.Min.Z : b.Max.Z));
@@ -222,8 +255,13 @@ public sealed class ElasticField : IElasticField
     /// <summary>格子を使わずに動かしている物体の、今の形。</summary>
     private ContinuumBody Moved(Body b)
     {
-        var (shift, gained) = (Shift(b), gravity * Time);
-        return b.Shape with { Contains = p => b.Shape.Contains(p - shift), Min = b.Shape.Min + shift, Max = b.Shape.Max + shift, Velocity = p => b.Shape.Velocity(p - shift) + gained };
+        var (shift, gained, spin) = (Shift(b), b.Coasting.Gained(Time), b.Coasting.Spin);
+        var center = b.Start + shift;
+        return b.Shape with
+        {
+            Contains = p => b.Shape.Contains(p - shift), Min = b.Shape.Min + shift, Max = b.Shape.Max + shift,
+            Velocity = p => b.Shape.Velocity(p - shift) + gained + Vector3D.Cross(spin, p - center),
+        };
     }
 
     private readonly record struct Measured(Vector3D Center, Vector3D Angular, ConservedTotals Totals, Box Box, Matrix Inertia, double Fastest);
@@ -283,7 +321,7 @@ public sealed class ElasticField : IElasticField
         var totals = new ConservedTotals(mass * units.Mass, p1, Vector3D.Cross(center, p1) + spin * (units.Mass * speed * length),
             kinetic * units.Mass * speed * speed, (energy - kinetic) * units.Mass * speed * speed);
         var box = new Box((area.Low.X + low.X, area.Low.Y + low.Y, area.Low.Z + low.Z), (area.Low.X + high.X, area.Low.Y + high.Y, area.Low.Z + high.Z));
-        return new(center, turning * (speed / length), totals, box, own, Math.Sqrt(most));
+        return new(center, turning * (speed / length), totals, box, own * (units.Mass * length * length), Math.Sqrt(most));
     }
 
     /// <summary>前に調べた時から今までの、平均の角速度で回した向き。</summary>
@@ -295,9 +333,11 @@ public sealed class ElasticField : IElasticField
     }
 
     /// <summary>物体の位置を調べ、必要なら領域を作り直す。</summary>
-    private void Arrange()
+    /// <param name="split">1ステップを分けている間は、毎回調べる。</param>
+    private void Arrange(bool split = false)
     {
         var boxes = new Box[bodies.Length];
+        var sources = new Attractor[bodies.Length];
         fastest = 0;
         foreach (var r in regions)
         {
@@ -307,7 +347,8 @@ public sealed class ElasticField : IElasticField
                 boxes[r.Members[0]] = Cover(Moved(free));
                 fastest = Math.Max(fastest, Speed(free).Length / units.Speed);
                 Follow(free, free.Start + Shift(free));
-                free.Seen = Steps;
+                (free.Angular, free.Seen) = (free.Coasting.Spin, Steps);
+                sources[r.Members[0]] = Source(free, free.Middle, Speed(free));
                 continue;
             }
             var cells = r.Solver.Read();
@@ -317,12 +358,14 @@ public sealed class ElasticField : IElasticField
                 fastest = Math.Max(fastest, m.Fastest);
                 Follow(bodies[i], m.Center);
                 (bodies[i].Angular, bodies[i].Seen, boxes[i]) = (m.Angular, Steps, m.Box);
+                sources[i] = Source(m, bodies[i]);
                 var n = (int)Count(r.Area);
                 bodies[i].Motion?.Advance(new BodyCells(cells, Array.IndexOf(r.Members, i) * n, r.Area.Low, Size(r.Area)).At, Steps * courant);
             }
         }
         if (Failed)
             return;
+        pull.Update(sources, TimeStep * (split ? 1 : interval));
         var home = new int[bodies.Length];
         for (var r = 0; r < regions.Count; r++)
             foreach (var i in regions[r].Members)
@@ -343,7 +386,7 @@ public sealed class ElasticField : IElasticField
         {
             var old = regions[home[members[0]]];
             var same = old.Members.SequenceEqual(members);
-            var fits = old.Solver is null ? members.Length == 1 && !Beside(boxes[members[0]]) : old.Area.Holds(members.Select(i => boxes[i]).Aggregate((a, b) => a.Union(b)).Grow(narrow));
+            var fits = old.Solver is null ? members.Length == 1 && !Beside(boxes[members[0]]) && !Bent(members[0]) : old.Area.Holds(members.Select(i => boxes[i]).Aggregate((a, b) => a.Union(b)).Grow(narrow));
             next.Add(same && fits ? old : Build(members, boxes));
         }
         foreach (var r in regions.Except(next))
@@ -359,6 +402,13 @@ public sealed class ElasticField : IElasticField
     {
         b.Swept += (b.Middle + center) * ((Steps - b.Seen) * TimeStep / 2);
         b.Middle = center;
+    }
+
+    /// <summary>潮汐力による変形か回転を、無視できなくなったか。</summary>
+    private bool Bent(int index)
+    {
+        var b = bodies[index];
+        return pull.Active && pull.Strain(index, b.Shape.Material) > strained || b.Coasting.Twist.Length * b.Radius > twisted * units.Length;
     }
 
     /// <summary>剛体が、次に調べるまでに触れうる所にあるか。</summary>
@@ -406,7 +456,7 @@ public sealed class ElasticField : IElasticField
                 }
             }
         }
-        var origin = new Vector3D(area.Low.X, area.Low.Y, area.Low.Z) * units.Length;
+        var origin = Origin(area);
         return new(members, area, new(accelerator, GridOf(area), [.. members.Select(i => bodies[i].Shape.Material)], units, states, courant,
             [.. members.Select(i => bodies[i].Shape.Contact.Friction)], gravity, new(accelerator, units, obstacles, origin, new Vector3D(nx, ny, nz) * units.Length)));
     }
@@ -414,7 +464,7 @@ public sealed class ElasticField : IElasticField
     /// <summary>領域の中で物体が占める格子の状態。</summary>
     private GprState<float>[] Fill(ContinuumBody b, Box area)
     {
-        var origin = new Vector3D(area.Low.X, area.Low.Y, area.Low.Z) * units.Length;
+        var origin = Origin(area);
         return GprSolver<float, Fp32>.Fill(b with
         {
             Contains = p => b.Contains(p + origin), Min = b.Min - origin, Max = b.Max - origin, Velocity = p => b.Velocity(p + origin),

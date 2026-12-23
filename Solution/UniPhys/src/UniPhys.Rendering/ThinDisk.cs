@@ -1,3 +1,5 @@
+using UniPhys.Core;
+
 namespace UniPhys.Rendering;
 
 /// <summary>
@@ -8,14 +10,7 @@ namespace UniPhys.Rendering;
 public sealed class ThinDisk(double spin)
 {
     /// <summary>最も内側の安定な円軌道の半径。円盤はここで終わる。</summary>
-    public double Inner { get; } = InnermostStable(spin);
-
-    public static double InnermostStable(double a)
-    {
-        var z1 = 1 + Math.Cbrt(1 - a * a) * (Math.Cbrt(1 + a) + Math.Cbrt(1 - a));
-        var z2 = Math.Sqrt(3 * a * a + z1 * z1);
-        return 3 + z2 - Math.Sign(a) * Math.Sqrt((3 - z1) * (3 + z1 + 2 * z2));
-    }
+    public double Inner { get; } = new KerrSpace(spin).InnermostStable;
 
     /// <summary>円軌道の、質量あたりのエネルギー。</summary>
     public static double Energy(double a, double r) => (1 - 2 / r + a / Math.Pow(r, 1.5)) / Math.Sqrt(1 - 3 / r + 2 * a / Math.Pow(r, 1.5));
