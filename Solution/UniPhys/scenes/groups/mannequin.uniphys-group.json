@@ -2023,7 +2023,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.043,
+                    "radius": 0.045,
                     "size": [
                       1,
                       1,
@@ -2076,7 +2076,7 @@
               "position": [
                 0,
                 0,
-                1.54
+                1.503
               ],
               "rotation": [
                 0,
@@ -2094,11 +2094,11 @@
                   "key": "shape",
                   "values": {
                     "file": "",
-                    "height": 0.06,
+                    "height": 0.03,
                     "kind": "cylinder",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.033,
+                    "radius": 0.028,
                     "size": [
                       1,
                       1,
@@ -2132,7 +2132,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 2922.956,
+                    "density": 8120.15,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -2187,7 +2187,7 @@
               "position": [
                 0,
                 0,
-                1.6735
+                1.6235
               ],
               "rotation": [
                 0,
@@ -2279,7 +2279,7 @@
               "position": [
                 0,
                 0,
-                1.655
+                1.605
               ],
               "rotation": [
                 0,
@@ -2371,7 +2371,7 @@
               "position": [
                 0,
                 0,
-                1.692
+                1.642
               ],
               "rotation": [
                 0,
@@ -3911,7 +3911,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.026,
+                    "radius": 0.031,
                     "size": [
                       1,
                       1,
@@ -3964,7 +3964,7 @@
               "position": [
                 0,
                 0.217,
-                0.8125
+                0.79
               ],
               "rotation": [
                 1,
@@ -3982,11 +3982,11 @@
                   "key": "shape",
                   "values": {
                     "file": "",
-                    "height": 0.04499999999999993,
+                    "height": 0.05999999999999994,
                     "kind": "cylinder",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.032,
+                    "radius": 0.043,
                     "size": [
                       1,
                       1,
@@ -4020,7 +4020,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 954.014,
+                    "density": 492.803,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -4056,7 +4056,7 @@
               "position": [
                 0,
                 0.217,
-                0.835
+                0.82
               ],
               "rotation": [
                 0,
@@ -4078,7 +4078,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.032,
+                    "radius": 0.043,
                     "size": [
                       1,
                       1,
@@ -4112,7 +4112,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 954.014,
+                    "density": 492.803,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -4148,7 +4148,7 @@
               "position": [
                 0,
                 0.217,
-                0.79
+                0.76
               ],
               "rotation": [
                 0,
@@ -4170,7 +4170,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.032,
+                    "radius": 0.043,
                     "size": [
                       1,
                       1,
@@ -4204,7 +4204,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 954.014,
+                    "density": 492.803,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -5244,7 +5244,7 @@
                 "kind": "sphere",
                 "majorRadius": 0.5,
                 "minorRadius": 0.2,
-                "radius": 0.037,
+                "radius": 0.043,
                 "size": [
                   1,
                   1,
@@ -5278,7 +5278,7 @@
                   0
                 ],
                 "charge": 0,
-                "density": 1413.929,
+                "density": 900.798,
                 "expansion": 0.000207,
                 "friction": 0.6,
                 "model": "rigid",
@@ -5312,9 +5312,9 @@
           "id": "a0000001-0000-0000-0000-000000000092",
           "name": "左足",
           "position": [
-            0.045,
+            0.05,
             0.095,
-            0.025
+            0.0325
           ],
           "rotation": [
             0,
@@ -5338,9 +5338,9 @@
                 "minorRadius": 0.2,
                 "radius": 0.5,
                 "size": [
-                  0.24,
-                  0.09,
-                  0.05
+                  0.275,
+                  0.115,
+                  0.065
                 ]
               }
             },
@@ -5370,7 +5370,7 @@
                   0
                 ],
                 "charge": 0,
-                "density": 925.926,
+                "density": 632.411,
                 "expansion": 0.000207,
                 "friction": 0.9,
                 "model": "rigid",
@@ -6852,7 +6852,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.026,
+                    "radius": 0.031,
                     "size": [
                       1,
                       1,
@@ -6905,7 +6905,7 @@
               "position": [
                 0,
                 -0.217,
-                0.8125
+                0.79
               ],
               "rotation": [
                 1,
@@ -6923,11 +6923,11 @@
                   "key": "shape",
                   "values": {
                     "file": "",
-                    "height": 0.04499999999999993,
+                    "height": 0.05999999999999994,
                     "kind": "cylinder",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.032,
+                    "radius": 0.043,
                     "size": [
                       1,
                       1,
@@ -6961,7 +6961,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 954.014,
+                    "density": 492.803,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -6997,7 +6997,7 @@
               "position": [
                 0,
                 -0.217,
-                0.835
+                0.82
               ],
               "rotation": [
                 0,
@@ -7019,7 +7019,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.032,
+                    "radius": 0.043,
                     "size": [
                       1,
                       1,
@@ -7053,7 +7053,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 954.014,
+                    "density": 492.803,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -7089,7 +7089,7 @@
               "position": [
                 0,
                 -0.217,
-                0.79
+                0.76
               ],
               "rotation": [
                 0,
@@ -7111,7 +7111,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.032,
+                    "radius": 0.043,
                     "size": [
                       1,
                       1,
@@ -7145,7 +7145,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 954.014,
+                    "density": 492.803,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -8185,7 +8185,7 @@
                 "kind": "sphere",
                 "majorRadius": 0.5,
                 "minorRadius": 0.2,
-                "radius": 0.037,
+                "radius": 0.043,
                 "size": [
                   1,
                   1,
@@ -8219,7 +8219,7 @@
                   0
                 ],
                 "charge": 0,
-                "density": 1413.929,
+                "density": 900.798,
                 "expansion": 0.000207,
                 "friction": 0.6,
                 "model": "rigid",
@@ -8253,9 +8253,9 @@
           "id": "a0000001-0000-0000-0000-000000000150",
           "name": "右足",
           "position": [
-            0.045,
+            0.05,
             -0.095,
-            0.025
+            0.0325
           ],
           "rotation": [
             0,
@@ -8279,9 +8279,9 @@
                 "minorRadius": 0.2,
                 "radius": 0.5,
                 "size": [
-                  0.24,
-                  0.09,
-                  0.05
+                  0.275,
+                  0.115,
+                  0.065
                 ]
               }
             },
@@ -8311,7 +8311,7 @@
                   0
                 ],
                 "charge": 0,
-                "density": 925.926,
+                "density": 632.411,
                 "expansion": 0.000207,
                 "friction": 0.9,
                 "model": "rigid",
@@ -8679,7 +8679,7 @@
               "position": [
                 0,
                 0,
-                1.57
+                1.51
               ],
               "rotation": [
                 0,
