@@ -185,6 +185,33 @@ public static class OutlineMesh
                     for (var x = 0; x < size[0]; x++)
                         inside[x + size[0] * (y + size[1] * z)] = bridge.Contains(At(low[0] + x, low[1] + y, low[2] + z));
             });
+            KeepLinks();
+        }
+
+        /// <summary>2つの形をつなぐ所と、そこから続く所だけを残す。つなぎ目から離れた、形そのものの凹みは埋めない。</summary>
+        private void KeepLinks()
+        {
+            var kept = new bool[inside.Length];
+            var queue = new Queue<int>();
+            int[] stride = [1, size[0], size[0] * size[1]];
+            for (var i = 0; i < inside.Length; i++)
+                if (inside[i] && bridge.Links(At(low[0] + i % size[0], low[1] + i / stride[1] % size[1], low[2] + i / stride[2])))
+                {
+                    kept[i] = true;
+                    queue.Enqueue(i);
+                }
+            while (queue.TryDequeue(out var i))
+                for (var a = 0; a < 3; a++)
+                {
+                    var at = i / stride[a] % size[a];
+                    foreach (var (next, there) in new[] { (i - stride[a], at > 0), (i + stride[a], at + 1 < size[a]) })
+                        if (there && inside[next] && !kept[next])
+                        {
+                            kept[next] = true;
+                            queue.Enqueue(next);
+                        }
+                }
+            kept.CopyTo(inside, 0);
         }
 
         private Vector3D At(double x, double y, double z) => new(origin[0] + x * step, origin[1] + y * step, origin[2] + z * step);
@@ -193,8 +220,11 @@ public static class OutlineMesh
         public void Cast(int a, List<Crossing>?[] found)
         {
             var (u, v) = ((a + 1) % 3, (a + 2) % 3);
-            var at = new int[3];
-            for (at[v] = 0; at[v] < size[v]; at[v]++)
+            // 線ごとに別の場所へ書くので、並べて調べてよい。
+            Parallel.For(0, size[v], row =>
+            {
+                var at = new int[3];
+                at[v] = row;
                 for (at[u] = 0; at[u] < size[u]; at[u]++)
                 {
                     Vector3D Point(double n)
@@ -213,7 +243,7 @@ public static class OutlineMesh
                         {
                             var (from, to) = ((double)n - 1, (double)n);
                             if (n > 0 && n < size[a])
-                                for (var i = 0; i < 16; i++)
+                                for (var i = 0; i < 10; i++)
                                 {
                                     var middle = (from + to) / 2;
                                     if (bridge.Contains(Point(middle)) == before)
@@ -222,11 +252,16 @@ public static class OutlineMesh
                                         to = middle;
                                 }
                             var place = (from + to) / 2;
-                            (found[low[u] + at[u] + count[u] * (low[v] + at[v])] ??= []).Add(new(origin[a] + (low[a] + place) * step, now, bridge.Normal(Point(place))));
+                            var normal = bridge.Normal(Point(place));
+                            // 球の跡でない境は、どちらかの形の面と重なるか、その中にある。形の面だけが残るよう、内側へ引く。
+                            if (normal is null)
+                                place += now ? 0.1 : -0.1;
+                            (found[low[u] + at[u] + count[u] * (low[v] + at[v])] ??= []).Add(new(origin[a] + (low[a] + place) * step, now, normal ?? default));
                         }
                         before = now;
                     }
                 }
+            });
         }
     }
 

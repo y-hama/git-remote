@@ -3,8 +3,6 @@ namespace UniPhys.Core;
 /// <summary>物体それぞれの形を残したまま、隣り合う物体の間だけを丸い面でつないだメッシュ。離れた物体も、最も近い物とつながる。</summary>
 public static class JoinedMesh
 {
-    /// <summary>触れている物体の間を丸める球の半径 [2つの物体の半径の平均]。</summary>
-    private const double rounding = 1;
     /// <summary>触れているとみなすすき間 [細い方の物体の半径]。</summary>
     private const double touching = 0.01;
 
@@ -22,10 +20,11 @@ public static class JoinedMesh
             var (i, j, gap, middle) = pair;
             var (thin, thick) = (Math.Min(widths[i], widths[j]), Math.Max(widths[i], widths[j]));
             // 触れている所は、2つの太さの平均に合わせて丸める。離れている時は、半径 thin の2つの球を細い首でつなぐ大きさにする。
-            var radius = Math.Max(strength * (rounding * Math.Sqrt(thin * thick) + gap + gap * gap / (4 * thin)), 2 * step);
+            var radius = Math.Max(strength * (Math.Sqrt(thin * thick) + gap + gap * gap / (4 * thin)), 2 * step);
             var size = (Vector3D.Max(trees[i].High, trees[j].High) - Vector3D.Min(trees[i].Low, trees[j].Low)).Length;
+            var both = new NearestSurface(Together([parts[i], parts[j]]));
             for (; radius < 4 * size; radius *= 1.4)
-                if (new Bridge(trees[i], trees[j], radius, step) is var bridge && (gap == 0 || !bridge.Empty && bridge.Contains(middle)))
+                if (new Bridge(both, trees[i], trees[j], radius, step) is var bridge && (gap == 0 || !bridge.Empty && bridge.Contains(middle)))
                     return (Bridge: bridge.Empty ? null : bridge, Hull: (Mesh?)null);
             // 遠く離れた細い物は、2つを包む凸包でつなぐ。
             return (Bridge: null, Hull: ConvexHull.Of([.. parts[i].Vertices, .. parts[j].Vertices]));
@@ -113,8 +112,9 @@ public static class JoinedMesh
             p = a.Of(q)!.Value;
         }
         var gap = (p - q).Length;
-        // 平らな面が向き合う時は、同じくらい近い所の真ん中を使う。
+        // 平らな面が向き合う時は、同じくらい近い所の真ん中を使う。輪と棒のように、真ん中が形の中に入る時は使わない。
         Vector3D[] facing = [.. from.Where(v => v.Gap <= gap + close).Select(v => (v.At + b.Of(v.At)!.Value) * 0.5), .. back.Where(v => v.Gap <= gap + close).Select(v => (v.At + a.Of(v.At)!.Value) * 0.5), (p + q) * 0.5];
-        return (gap, facing.Aggregate(Vector3D.Zero, (sum, v) => sum + v) * (1.0 / facing.Length));
+        var middle = facing.Aggregate(Vector3D.Zero, (sum, v) => sum + v) * (1.0 / facing.Length);
+        return (gap, a.Contains(middle) || b.Contains(middle) ? (p + q) * 0.5 : middle);
     }
 }

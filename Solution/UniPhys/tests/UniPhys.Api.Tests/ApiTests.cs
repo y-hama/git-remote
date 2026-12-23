@@ -437,6 +437,11 @@ public sealed class ApiTests : IDisposable
             Assert.Equal("腕 2", (await Save()).GroupFile);
             Assert.Equal(["棒 2.stl", "棒.stl"], Directory.GetFiles(Path.Combine(folder.FullName, "腕.parts")).Select(Path.GetFileName).Order(StringComparer.Ordinal));
 
+            // なめらかにつなぐ時は、関節があっても1つのメッシュになる。
+            var joined = await backend.Scene.SaveJoinedAsync(new() { Id = group, Path = Path.Combine(folder.FullName, "つなぎ") });
+            Assert.Equal((Status.Applied, ""), (joined.Status, joined.GroupFile));
+            Assert.Equal(2, Core.MeshFile.Load(Path.Combine(folder.FullName, "つなぎ.stl")).Fill().Volume, 1);
+
             await backend.Scene.NewSceneAsync(new() { Scale = Scale.Normal });
             var inserted = await backend.Scene.InsertGroupAsync(new() { Path = Path.Combine(folder.FullName, "腕.uniphys-group.json"), Id = Guid.NewGuid().ToString(), BaseRevision = (await backend.Scene.GetSceneAsync(new())).Revision });
             Assert.True(inserted.Status == Status.Applied, inserted.Message?.Ja);

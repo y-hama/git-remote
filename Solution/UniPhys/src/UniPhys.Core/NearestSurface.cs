@@ -1,7 +1,7 @@
 namespace UniPhys.Core;
 
 /// <summary>三角形の集まりの上で、ある点に最も近い点を探す木。点の集まりは、つぶれた三角形として扱う。</summary>
-internal sealed class NearestSurface
+public sealed class NearestSurface
 {
     private const int leaf = 4;
     private readonly Vector3D[] vertices;
