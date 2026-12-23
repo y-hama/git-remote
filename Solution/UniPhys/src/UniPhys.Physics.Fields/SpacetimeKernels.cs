@@ -20,6 +20,8 @@ internal interface ILane<V> where V : struct, ILane<V>
     static abstract V Sqrt(V value);
     /// <summary>v が 0 以上なら a、負なら b。</summary>
     static abstract V Choose(V v, V a, V b);
+    /// <summary>すべて負か。</summary>
+    static abstract bool Below(V v);
 }
 
 /// <summary>番号の場所から、実数を読み書きする元。</summary>
@@ -42,6 +44,7 @@ internal readonly struct One(float value) : ILane<One>
     public static One Of(float value) => new(value);
     public static One Sqrt(One value) => new(XMath.Sqrt(value.Value));
     public static One Choose(One v, One a, One b) => v.Value >= 0f ? a : b;
+    public static bool Below(One v) => v.Value < 0f;
 }
 
 internal readonly struct ViewSource(ArrayView<float> view) : ISource<One>
@@ -65,6 +68,7 @@ internal readonly struct Eight(Vector256<float> value) : ILane<Eight>
     public static Eight Of(float value) => new(Vector256.Create(value));
     public static Eight Sqrt(Eight value) => new(Vector256.Sqrt(value.Value));
     public static Eight Choose(Eight v, Eight a, Eight b) => new(Vector256.ConditionalSelect(Vector256.GreaterThanOrEqual(v.Value, Vector256<float>.Zero), a.Value, b.Value));
+    public static bool Below(Eight v) => Vector256.LessThanAll(v.Value, Vector256<float>.Zero);
 }
 
 /// <summary>固定した配列の、続いた8個を読む。範囲は、呼ぶ側が保証する。</summary>
@@ -517,6 +521,11 @@ internal readonly struct SpacetimeStage<V, S>(SpacetimeShape shape, float weight
         var (n, at) = (shape.Line, shape.At(i, j, k));
         var near = new Near<V, S>(stage, shape, at, axis.At(n + i), axis.At(4 * n + j), axis.At(7 * n + k), axis.At(2 * n + i), axis.At(5 * n + j), axis.At(8 * n + k));
         var d = SpacetimeRate<V>.Of(near, shape);
+        if (shape.Slots > SpacetimeSolver.Parts)
+        {
+            d = GasRate<V>.Weigh(d, near, shape.Index);
+            Flow(i, j, k, axis.At(4 * n + j), axis.At(7 * n + k), V.Of(0f));
+        }
         var shift = SpacetimeRate<V>.Vector(near, SpacetimeSolver.Shift);
         var fresh = V.Of(0f);
         Put(0, d.Chi + near.Carried(0, shift, shape.Smoothing), at, fresh);
@@ -544,12 +553,18 @@ internal readonly struct SpacetimeStage<V, S>(SpacetimeShape shape, float weight
     }
 
     /// <summary>内側の、続いた点。微分は row に求めてある。</summary>
+    /// <param name="ay">y の向きの番号の微分。az も同じ。</param>
     /// <param name="fresh">負の所は、sum に足さない（もう足してある）。</param>
-    public void Inner(int i, int j, int k, S row, V fresh)
+    public void Inner(int i, int j, int k, S row, V ay, V az, V fresh)
     {
         var (n, at) = (shape.Line, shape.At(i, j, k));
         var jet = new RowJet<V, S>(stage, row, shape.Part, at, i, n);
         var d = SpacetimeRate<V>.Of(jet, shape);
+        if (shape.Slots > SpacetimeSolver.Parts)
+        {
+            d = GasRate<V>.Weigh(d, jet, shape.Index);
+            Flow(i, j, k, ay, az, fresh);
+        }
         Put(0, d.Chi + jet.Carried(0), at, fresh);
         Put(1, d.Metric.XX + jet.Carried(1), at, fresh);
         Put(2, d.Metric.XY + jet.Carried(2), at, fresh);
@@ -572,6 +587,27 @@ internal readonly struct SpacetimeStage<V, S>(SpacetimeShape shape, float weight
         Put(19, d.Shift.X + jet.Carried(19), at, fresh);
         Put(20, d.Shift.Y + jet.Carried(20), at, fresh);
         Put(21, d.Shift.Z + jet.Carried(21), at, fresh);
+    }
+
+    /// <summary>気体の変化。</summary>
+    private void Flow(int i, int j, int k, V ay, V az, V fresh)
+    {
+        var (at, ax, none) = (shape.At(i, j, k), axis.At(shape.Line + i), V.Of(0f));
+        // 流れを求めるのに使う範囲に、埋めた気体しか無い所は、変わらない。
+        var there = GasRate<V>.Densest(stage, shape, at) + shape.Floor * -1.001f;
+        if (V.Below(there))
+        {
+            for (var q = 0; q < 5; q++)
+                Put(SpacetimeSolver.Kept + q, none, at, fresh);
+            return;
+        }
+        // 2回の微分は使わない。
+        var d = GasRate<V>.Of(stage, new Near<V, S>(stage, shape, at, ax, ay, az, none, none, none), shape, at, new(ax, ay, az));
+        Put(SpacetimeSolver.Kept, V.Choose(there, d.Mass, none), at, fresh);
+        Put(SpacetimeSolver.Kept + 1, V.Choose(there, d.Push.X, none), at, fresh);
+        Put(SpacetimeSolver.Kept + 2, V.Choose(there, d.Push.Y, none), at, fresh);
+        Put(SpacetimeSolver.Kept + 3, V.Choose(there, d.Push.Z, none), at, fresh);
+        Put(SpacetimeSolver.Kept + 4, V.Choose(there, d.Energy, none), at, fresh);
     }
 
     /// <summary>x の向きの1行について、1つの量の微分を row へ書く。</summary>
@@ -650,6 +686,9 @@ internal readonly struct SpacetimeStage<V, S>(SpacetimeShape shape, float weight
             var c = q * shape.Part + at;
             Put(q, scale * (ax * Side(c, 1, i, shape.N) + ay * Side(c, shape.Row, j, shape.NY) + az * Side(c, shape.Plane, k, shape.NZ) + stage.At(c)) * speed, at, fresh);
         }
+        // 気体は、端まで届かないとみなす。
+        for (var q = SpacetimeSolver.Kept; q < shape.Slots - 5; q++)
+            Put(q, V.Of(0f), at, fresh);
     }
 
     /// <summary>端の近くの1回の微分。内側だけの値を使う2次の差分。</summary>
@@ -688,7 +727,12 @@ internal static class SpacetimeKernels
         var plane = s.N * s.NY;
         var end = XMath.Min((block + 1) * s.Block, s.N * s.NY * s.NZ);
         for (int c = block * s.Block; c < end; c++)
-            Restore<One, ViewSource>(new(u), s.Part, s.At(c % s.N, c / s.N % s.NY, c / plane));
+        {
+            var at = s.At(c % s.N, c / s.N % s.NY, c / plane);
+            Restore<One, ViewSource>(new(u), s.Part, at);
+            if (s.Slots > SpacetimeSolver.Parts)
+                GasRate<One>.Recover(new ViewSource(u), s, at);
+        }
     }
 
     /// <summary>計量の体積を 1、曲率の跡を 0 に戻し、χ と α が 0 より下へ行かないようにする。</summary>
@@ -734,7 +778,7 @@ internal static class SpacetimeKernels
         var stride = direction == 0 ? 1 : direction == 1 ? s.Row : s.Plane;
         var (a, b) = (direction == 2 ? s.Row : s.Plane, direction == 0 ? s.Row : 1);
         var length = direction == 0 ? s.NY : s.N;
-        for (var q = 0; q < SpacetimeSolver.Parts; q++)
+        for (var q = 0; q < s.Slots; q++)
         {
             var sign = Sign(q, direction);
             for (var i = 0; i < length; i++)
@@ -756,7 +800,7 @@ internal static class SpacetimeKernels
             var odd = tensor == 1 ? direction != 2 : tensor == 2 ? direction != 1 : tensor == 4 && direction != 0;
             return odd ? -1f : 1f;
         }
-        var vector = part >= 14 && part <= 16 ? part - 14 : part >= 19 ? part - 19 : -1;
+        var vector = part >= 14 && part <= 16 ? part - 14 : part >= 19 && part <= 21 ? part - 19 : part >= 23 && part <= 25 ? part - 23 : part >= 28 && part <= 30 ? part - 28 : -1;
         return vector == direction ? -1f : 1f;
     }
 }
