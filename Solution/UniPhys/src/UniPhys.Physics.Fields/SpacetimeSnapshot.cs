@@ -57,6 +57,19 @@ public sealed class SpacetimeSnapshot
         return new(metric, inverse, slopes, bend, trace);
     }
 
+    /// <summary>ある場所の時空と気体。格子の細かさを変えて、計算を続ける時に使う。</summary>
+    public SpacetimePoint Point(Vector3D p)
+    {
+        var at = At(p);
+        double[] Six(int part, double one) => [one + at.Value(part), at.Value(part + 1), at.Value(part + 2), one + at.Value(part + 3), at.Value(part + 4), one + at.Value(part + 5)];
+        Vector3D Three(int part, Func<int, double> of) => new(of(part), of(part + 1), of(part + 2));
+        return new(1 + at.Value(SpacetimeSolver.Chi), Six(SpacetimeSolver.Metric, 1), 1 + at.Value(SpacetimeSolver.Lapse), Three(SpacetimeSolver.Shift, at.Value), at.Value(SpacetimeSolver.Bend), Six(SpacetimeSolver.Strain, 0), at.Value(SpacetimeSolver.Theta))
+        {
+            // 気体は衝撃波や表面で急に変わるので、まわりの8点の範囲を超えないようにする。
+            Gas = shape.Slots > SpacetimeSolver.Parts ? new GasPoint(at.Limited(SpacetimeSolver.Gas), at.Limited(SpacetimeSolver.Gas + 4), Three(SpacetimeSolver.Gas + 1, at.Limited)) : null,
+        };
+    }
+
     private static double[,] Matrix(Func<int, double> of)
     {
         double xx = of(0), xy = of(1), xz = of(2), yy = of(3), yz = of(4), zz = of(5);
@@ -109,6 +122,18 @@ public sealed class SpacetimeSnapshot
         }
 
         public double Value(int part) => Sign(part) * Sum(part, share[0], share[1], share[2]);
+
+        /// <summary>まわりの8点の最小と最大の間におさめた値。</summary>
+        public double Limited(int part)
+        {
+            var (low, high) = (double.PositiveInfinity, double.NegativeInfinity);
+            for (var c = 0; c < 8; c++)
+            {
+                var v = Sign(part) * owner.u[part * owner.shape.Part + corner + owner.shape.At(width / 2 - 1 + (c & 1), width / 2 - 1 + (c >> 1 & 1), width / 2 - 1 + (c >> 2))];
+                (low, high) = (Math.Min(low, v), Math.Max(high, v));
+            }
+            return Math.Clamp(Value(part), low, high);
+        }
 
         public double Slope(int part, int direction) =>
             Sign(part) * (flipped[direction] ? -1 : 1) * Sum(part, direction == 0 ? slope[0] : share[0], direction == 1 ? slope[1] : share[1], direction == 2 ? slope[2] : share[2]);

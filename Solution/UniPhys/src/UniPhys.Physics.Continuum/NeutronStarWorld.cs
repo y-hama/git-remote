@@ -34,7 +34,7 @@ public sealed class NeutronStarWorld : IWorld
     public NeutronStarWorld(Scene scene, Accelerator accelerator)
     {
         node = Nodes(scene).First();
-        if (scene.InTreeOrder().OfType<SceneObject>().FirstOrDefault(n => n.Id != node.Id && (n.Trait(TraitKeys.NeutronStar) ?? n.Trait(TraitKeys.Universe) ?? n.Trait(TraitKeys.Stars) ?? n.Trait(TraitKeys.BlackHole) ?? n.Trait(TraitKeys.Dynamics)) is not null) is { } other)
+        if (scene.InTreeOrder().OfType<SceneObject>().FirstOrDefault(n => n.Id != node.Id && (n.Trait(TraitKeys.NeutronStar) ?? n.Trait(TraitKeys.StarPair) ?? n.Trait(TraitKeys.Universe) ?? n.Trait(TraitKeys.Stars) ?? n.Trait(TraitKeys.BlackHole) ?? n.Trait(TraitKeys.Dynamics)) is not null) is { } other)
             throw new WorldException(new(other.Id, null, new($"「{other.Name}」は、「中性子星」と同じシーンでは動かせません", $"\"{other.Name}\" cannot move in a scene with a neutron star")));
         (pose, setting) = (scene.WorldPose(node.Id), NeutronStar.Of(node.Trait(TraitKeys.NeutronStar)!));
         star = setting.Star;
