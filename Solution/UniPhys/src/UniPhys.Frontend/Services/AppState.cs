@@ -233,6 +233,52 @@ public sealed class AppState : BackgroundService
         await Run(false);
     }
 
+    /// <summary>次に開く、プロパティのタブ（特性のキー）。</summary>
+    private string? nextTab;
+
+    /// <summary>開くよう頼まれたタブを、1回だけ返す。</summary>
+    public string? TakeTab() => Interlocked.Exchange(ref nextTab, null);
+
+    /// <summary>選んだ物を関節でつなぎ、加えた関節を選択する。相手、位置、軸はバックエンドが決める。</summary>
+    public Task Connect(string kind) => Connect([.. Selected], kind, false);
+
+    private async Task Connect(string[] ids, string kind, bool allowReset)
+    {
+        ConnectResult answer;
+        try
+        {
+            answer = await scenes.ConnectAsync(new() { Ids = { ids }, Kind = kind, Name = L["Joint"], BaseRevision = Scene?.Revision ?? 0, AllowReset = allowReset });
+            await RefreshScene();
+        }
+        catch (RpcException e)
+        {
+            logger.LogError(e, "関節を加えられませんでした");
+            Notify(e.Status.Detail, true);
+            return;
+        }
+        switch (answer.Result.Status)
+        {
+            case Contracts.Status.ResetRequired:
+                Confirm(new(L["ResetTitle"], L["ResetMessage"], L["ResetAndEdit"], () => Connect(ids, kind, true)));
+                break;
+            case Contracts.Status.Applied:
+                nextTab = "joint";
+                Selected = [.. answer.Joints];
+                await SetView(new() { Selection = Selected.LastOrDefault() ?? "" });
+                Notify(string.Format(L["Joined"], answer.Joints.Count), false);
+                break;
+            case Contracts.Status.Stale:
+                Notify(L["Stale"], true);
+                break;
+            case Contracts.Status.NotEditable:
+                Notify(L["RunningReadOnly"], true);
+                break;
+            default:
+                Report(answer.Result);
+                break;
+        }
+    }
+
     // ---- ファイル ----
 
     public void New(Scale scale) => IfSaved(() => Call(scenes.NewSceneAsync(new() { Scale = scale })));

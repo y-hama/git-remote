@@ -1,5 +1,6 @@
 @inherits AppComponent
 
+@{ tab = App.TakeTab() ?? tab; }
 <section class="panel property-panel" data-testid="properties">
     @* 実行中の注記は見出しの行に置く。再生と一時停止で、下の入力欄が上下しないようにするため。 *@
     <h2 class="heading">@L["Properties"]
@@ -55,7 +56,7 @@
             else
             {
                 var definition = Find(schema, current.Key);
-                @foreach (var property in definition.Properties.Where(p => IsVisible(p, current)))
+                @foreach (var property in definition.Properties.Where(p => IsVisible(p, current, definition)))
                 {
                     <PropertyField @key="@($"{node.Id}/{current.Key}/{property.Key}")" Node="@node.Id" Trait="current" Property="property" Live="definition.EditableWhileRunning || property.EditableWhileRunning" />
                 }
@@ -77,8 +78,9 @@
     private bool PartlyLive(NodeData node) => Current(node) is { } trait && App.Schema is { } schema && Find(schema, trait.Key).Properties.Any(p => p.EditableWhileRunning);
     private bool Live(NodeData node) => Current(node) is { } trait && App.Schema is { } schema && Find(schema, trait.Key).EditableWhileRunning;
 
-    private static bool IsVisible(PropertySchema p, TraitData trait) =>
-        p.VisibleWhenKey.Length == 0 || p.VisibleWhenValues.Contains(trait.Values[p.VisibleWhenKey].Text);
+    /// <summary>条件になる項目そのものが隠れている時は、この項目も隠す。</summary>
+    private static bool IsVisible(PropertySchema p, TraitData trait, TraitSchema definition) =>
+        p.VisibleWhenKey.Length == 0 || p.VisibleWhenValues.Contains(trait.Values[p.VisibleWhenKey].Text) && IsVisible(definition.Properties.First(q => q.Key == p.VisibleWhenKey), trait, definition);
 
     private Task<Result?> Transform(TransformEdit edit, Action cancel) => App.Edit([new EditItem { SetTransform = edit }], cancel);
 

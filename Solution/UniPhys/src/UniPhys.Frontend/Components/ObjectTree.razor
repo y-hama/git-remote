@@ -26,15 +26,24 @@
 @if (menu is { } at)
 {
     <div class="backdrop" @onclick="() => menu = null" @oncontextmenu="() => menu = null" @oncontextmenu:preventDefault></div>
-    <div class="popup context" style="left:@(at.X)px;top:min(@(at.Y)px, max(4px, 100vh - 530px))" data-testid="context">
+    <div class="popup context" style="left:@(at.X)px;top:min(@(at.Y)px, max(4px, 100vh - 640px))" data-testid="context">
         @AddItems
         <hr />
         <button @onclick="Delete" data-testid="context-delete">@L["Delete"]</button>
         <button @onclick="Duplicate">@L["Duplicate"]</button>
         <button @onclick="() => { (renaming, menu) = (App.Primary, null); }" data-testid="context-rename">@L["Rename"]</button>
         <button @onclick="Group" data-testid="context-group">@L["MakeGroup"]</button>
+        @if (App.Scene?.Scale == Scale.Normal)
+        {
+            <hr />
+            @foreach (var (kind, text) in JointKinds)
+            {
+                <button data-testid="@($"context-joint-{kind}")" title="@L["JoinHint"]" @onclick="() => { menu = null; App.Connect(kind); }">@L[text]</button>
+            }
+        }
         @if (App.PrimaryNode is { IsGroup: true } group)
         {
+            <hr />
             <button data-testid="context-unified" @onclick="() => Close(App.Edit(new EditItem { SetUnified = new() { Id = group.Id, Value = !group.Unified } }))">@(group.Unified ? "✓ " : "")@L["Unified"]</button>
             <hr />
             <button data-testid="context-save-group" @onclick="() => { menu = null; App.SaveGroup(group); }">@L["SaveGroup"]</button>
@@ -49,6 +58,7 @@ else if (adding)
 }
 
 @code {
+    private static readonly (string Kind, string Text)[] JointKinds = [("hinge", "JoinHinge"), ("ball", "JoinBall"), ("slide", "JoinSlide")];
     private static readonly string[] Shapes = ["Sphere", "Box", "Cylinder", "Cone", "Torus"];
     private readonly HashSet<string> collapsed = [];
     private bool adding;

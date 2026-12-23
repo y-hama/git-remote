@@ -46,6 +46,7 @@ public sealed class SceneWorld : IWorld
     private double churned;
     private readonly IElasticField? field;
     private readonly RigidSolver? solids;
+    private readonly (SceneObject Node, RigidJoint Joint, Pose Start)[] joints = [];
     private readonly HeatField? heat;
     private readonly MagnetField? magnets;
     private readonly ChargeField? charges;
@@ -60,6 +61,8 @@ public sealed class SceneWorld : IWorld
     private readonly string[] cold = [];
     private readonly Vector3D gravity;
     private readonly Pose[] elasticPoses;
+    /// <summary>「一体」グループの中に置いた関節。</summary>
+    private readonly HashSet<Guid> grouped;
     private readonly (Guid Id, Pose Pose, int[] Members)[] movers;
     private readonly ConservedTotals[] first;
     private readonly double firstPotential;
@@ -86,17 +89,21 @@ public sealed class SceneWorld : IWorld
             throw Fail(liquids[1], "を計算できません。流体は、1つのシーンに1つだけ置けます", "cannot be computed; a scene can contain only one fluid");
         fluid = liquids.FirstOrDefault();
         items = [.. items.Except(liquids)];
-        CheckOverlap(items);
+        var joined = SceneJoints.Joined(scene);
+        CheckOverlap(items, Passing(scene));
         gravity = scene.Gravity;
         var all = items.Select(i => (i.Body, i.Shape)).ToArray();
         items = [.. items.Select((i, k) => i.Body.Fixed ? i : i with
         {
             Deformation = Math.Max(RigidLimit.OfWeight(i.Body, i.Shape, gravity.Length), i.Model == "auto" ? RigidLimit.OfImpact(i.Body, RigidLimit.FastestImpact(all, k, gravity)) : 0),
         })];
-        elastic = [.. items.Where(i => i.Group is null && (i.Model == "elastic" || fluid is null && i.Model == "auto" && i.Body.Pivot is null && !SceneMagnets.Is(i.Node) && i.Deformation >= RigidLimit.Bound))];
+        elastic = [.. items.Where(i => i.Group is null && (i.Model == "elastic" || fluid is null && i.Model == "auto" && i.Body.Pivot is null && !joined.Contains(i.Node.Id) && !SceneMagnets.Is(i.Node) && i.Deformation >= RigidLimit.Bound))];
         if (fluid is not null && elastic.Length > 0)
             throw Fail(elastic[0], "を計算できません。流体のあるシーンでは、弾性体はまだ動かせません。「変形」を「剛体」か「自動」にしてください", "cannot be computed; elastic bodies cannot be combined with a fluid yet. Set its deformation to Rigid or Automatic");
         rigid = [.. items.Except(elastic)];
+        joints = [.. SceneJoints.Read(scene, [.. rigid.Select(i => (i.Node.Id, i.Group))]).Select(j => (j.Node, j.Joint, scene.WorldPose(j.Node.Id)))];
+        if (fluid is not null && joints.Length > 0)
+            throw SceneJoints.Fail(joints[0].Node, "を計算できません。流体のあるシーンでは、関節はまだ使えません", "cannot be computed; joints cannot be combined with a fluid yet");
         foreach (var node in scene.Nodes.Values.OfType<SceneObject>().Where(SceneMagnets.Is))
         {
             if (items.FirstOrDefault(i => i.Node.Id == node.Id) is not { } item)
@@ -119,7 +126,7 @@ public sealed class SceneWorld : IWorld
             // 「一体」グループごとに番号を付ける。グループに入っていない剛体は、それぞれ別にする。
             var keys = rigid.Select(i => i.Group ?? i.Node.Id).ToList();
             var order = keys.Distinct().ToList();
-            solids = new([.. rigid.Select(i => i.Body)], sizes, [.. keys.Select(k => order.IndexOf(k))], gravity);
+            solids = new([.. rigid.Select(i => i.Body)], sizes, [.. keys.Select(k => order.IndexOf(k))], gravity, joints: [.. joints.Select(j => j.Joint)]);
             remote = new(solids, rigid.Length);
             movers = [.. order.Select(id => (id, scene.WorldPose(id), Enumerable.Range(0, keys.Count).Where(k => keys[k] == id).ToArray()))];
         }
@@ -191,6 +198,7 @@ public sealed class SceneWorld : IWorld
             throw new WorldException(new(filled[0].Id, null, new($"「{filled[0].Name}」を計算できません。気体のあるシーンでは、弾性体と流体はまだ動かせません", $"\"{filled[0].Name}\" cannot be computed; a gas cannot be combined with elastic bodies or a fluid yet")));
         if (regions.Length > 0 && solids is not null)
             gases = new(regions, [.. rigid.Select(i => i.Shape)], solids);
+        grouped = [.. joints.Select(j => j.Node.Id).Where(id => scene.UnifiedRoot(id) is not null)];
         elasticPoses = [.. elastic.Select(i => scene.WorldPose(i.Node.Id))];
         // 太陽系のように遅い動きだけのシーンでは、長い刻みで進める。
         TimeStep = field?.TimeStep ?? idle;
@@ -280,6 +288,15 @@ public sealed class SceneWorld : IWorld
             var sum = members.Select(m => parts[m]).Aggregate((a, b) => a + b);
             bodies[id] = new(sum.Momentum * (1 / sum.Mass), solids.Speed(members[0]).Angular, sum.Mass, sum.KineticEnergy, 0);
         }
+        for (var k = 0; k < joints.Length; k++)
+        {
+            var (node, joint, start) = joints[k];
+            var state = solids!.JointAt(k);
+            bodies[node.Id] = new(Vector3D.Zero, Vector3D.Zero, 0, 0, 0) { Joint = new(state.Value, state.Force, state.Torque) };
+            // 「一体」グループの中に置いた関節は、グループと一緒に動く。
+            if (!grouped.Contains(node.Id))
+                poses[node.Id] = joint.First == RigidJoint.Space ? start : solids.Placement(joint.First) * start;
+        }
         var view = new WorldView(poses.ToImmutable(), bodies.ToImmutable(), Report([.. states.Select(x => x.Totals), .. parts, .. water is null ? Array.Empty<ConservedTotals>() : new[] { liquid }]) with { Temperature = Warmth()?.Mean, HighestTemperature = Warmth()?.Highest })
         {
             Surfaces = surfaces.AddRange(sections.Look((at, electric) => electric ? charges?.Field(at, volumes) : magnets?.Field(at) ?? new Vector3D[at.Length])),
@@ -331,7 +348,7 @@ public sealed class SceneWorld : IWorld
             var soft = chosen.Count(i => elastic.Contains(i));
             yield return new(new($"変形を「自動」とした物体（{chosen.Length}個）", $"Bodies with automatic deformation ({chosen.Length})"), new($"弾性体 {soft}個、剛体 {chosen.Length - soft}個", $"{soft} elastic, {chosen.Length - soft} rigid"),
                 fluid is not null ? new("流体のあるシーンでは、すべて剛体とする", "All are rigid in a scene with a fluid")
-                    : new($"見込まれる変形 ÷ 大きさ が {RigidLimit.Bound} 以上なら弾性体。「一体」グループの中と、支点で留めた物体は剛体", $"Elastic if the expected deformation ÷ size is {RigidLimit.Bound} or more; rigid inside unified groups and on pivots"));
+                    : new($"見込まれる変形 ÷ 大きさ が {RigidLimit.Bound} 以上なら弾性体。「一体」グループの中と、支点や関節で留めた物体は剛体", $"Elastic if the expected deformation ÷ size is {RigidLimit.Bound} or more; rigid inside unified groups, on pivots and at joints"));
         }
         if (water is not null)
         {
@@ -436,6 +453,12 @@ public sealed class SceneWorld : IWorld
                 new("重力の深さ Φ ÷ c²", "Potential Φ ÷ c²"), depth / (light * light), 1e-5);
         if (rigid.Length > 0)
             yield return new(new("剛体どうしの接触", "Contacts between rigid bodies"), new("クーロンの摩擦と、反発係数で表した衝突", "Coulomb friction and impacts with a restitution coefficient"), new("物体の設定", "Object settings"));
+        if (joints.Length > 0)
+        {
+            yield return new(new($"関節（{joints.Length}個）", $"Joints ({joints.Length})"), new("遊びもたわみも無く、壊れない。範囲の端では跳ね返らずに止まる", "No play or bending, and never breaks; stops at the end of its range without bouncing"), new("物体の設定", "Object settings"));
+            if (joints.Any(j => !j.Joint.Collides))
+                yield return new(new("関節でつないだ物どうしの接触", "Contact between joined bodies"), new("すり抜ける。互いの引力も省く", "They pass through each other, and their mutual attraction is left out"), new("関節の設定。ほかの物とはぶつかる", "Joint settings; both still collide with everything else"));
+        }
         if (field is not null)
         {
             var (most, (name, firm)) = (pressed.Max(), Softest());
@@ -478,7 +501,7 @@ public sealed class SceneWorld : IWorld
             heat += churned;
         }
         exchanged = Math.Max(exchanged, Math.Max(Math.Max(a.KineticEnergy + a.ElasticEnergy, b.KineticEnergy + b.ElasticEnergy), Math.Max(heat, Math.Abs(potential - firstPotential))));
-        var change = b.KineticEnergy + b.ElasticEnergy + potential + heat - a.KineticEnergy - a.ElasticEnergy - firstPotential - (magnets?.Work ?? 0);
+        var change = b.KineticEnergy + b.ElasticEnergy + potential + heat - a.KineticEnergy - a.ElasticEnergy - firstPotential - (magnets?.Work ?? 0) - (solids?.Work ?? 0);
         return new(b.KineticEnergy, b.ElasticEnergy, b.Mass / a.Mass - 1, Ratio((b.Momentum - a.Momentum - outMomentum).Length, largest.Momentum),
             Ratio((b.AngularMomentum - a.AngularMomentum - outAngular).Length, largest.Angular), Ratio(change, exchanged), cells, field?.Particles ?? 0, potential, heat);
     }
@@ -517,14 +540,26 @@ public sealed class SceneWorld : IWorld
 
     private static WorldException Fail(Item item, string ja, string en) => new(new(item.Node.Id, null, new($"「{item.Node.Name}」{ja}", $"\"{item.Node.Name}\" {en}")));
 
+    /// <summary>関節でつなぎ、ぶつからせない物の組。どちらの順でも引ける。</summary>
+    private static HashSet<(Guid, Guid)> Passing(Scene scene)
+    {
+        var made = new HashSet<(Guid, Guid)>();
+        foreach (var trait in scene.Nodes.Values.OfType<SceneObject>().Select(n => n.Trait(TraitKeys.Joint)).OfType<Trait>())
+            if (trait.Text("contact") == "pass" && trait.Reference("first") is { } a && trait.Reference("second") is { } b)
+                made.UnionWith([(Mover(a), Mover(b)), (Mover(b), Mover(a))]);
+        return made;
+        Guid Mover(Guid id) => scene.UnifiedRoot(id) ?? id;
+    }
+
     /// <summary>初めから重なっている物体は、押し合う力を決められない。触れているだけなら構わない。</summary>
-    private static void CheckOverlap(Item[] items)
+    /// <param name="passing">すり抜けてよい物の組（「一体」グループなら、グループの ID）。</param>
+    private static void CheckOverlap(Item[] items, HashSet<(Guid, Guid)> passing)
     {
         for (var a = 0; a < items.Length; a++)
         for (var b = a + 1; b < items.Length; b++)
         {
             var (x, y) = (items[a], items[b]);
-            if (x.Body.Fixed && y.Body.Fixed || x.Group is { } g && g == y.Group)
+            if (x.Body.Fixed && y.Body.Fixed || x.Group is { } g && g == y.Group || passing.Contains((x.Group ?? x.Node.Id, y.Group ?? y.Node.Id)))
                 continue;
             var low = new Vector3D(Math.Max(x.Shape.Min.X, y.Shape.Min.X), Math.Max(x.Shape.Min.Y, y.Shape.Min.Y), Math.Max(x.Shape.Min.Z, y.Shape.Min.Z));
             var side = new Vector3D(Math.Min(x.Shape.Max.X, y.Shape.Max.X), Math.Min(x.Shape.Max.Y, y.Shape.Max.Y), Math.Min(x.Shape.Max.Z, y.Shape.Max.Z)) - low;

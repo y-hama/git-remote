@@ -52,6 +52,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     /// <summary>画面の値に直す前の、光の量。ブラックホールのあるシーンだけで使う。</summary>
     private MemoryBuffer1D<Float3, Stride1D.Dense>? raw;
     private readonly StarGlow glow = new(accelerator);
+    private readonly JointMarks marks = new(accelerator);
     private readonly Input<ShapeData> shapeInput = new(accelerator);
     private readonly Input<LightData> lightInput = new(accelerator);
     private readonly Input<BvhNode> nodeInput = new(accelerator);
@@ -72,14 +73,15 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     /// <summary>物体を描き、シーンの表示設定に従う補助線と、ハンドルを重ねる。</summary>
     /// <param name="surfaces">変形した物体の、今の表面。元の形の代わりに描く。</param>
     /// <param name="reuse">使い終えた画像の領域。大きさが同じなら書き込み先に使う。</param>
-    public Image Render(Scene scene, Camera camera, int width, int height, Gizmo? gizmo = null, byte[]? reuse = null, IReadOnlyDictionary<Guid, Surface>? surfaces = null, HeatMap? heat = null) =>
-        Draw(scene, new(camera, width, height), camera, height, gizmo, reuse, surfaces, heat)!;
+    /// <param name="joints">関節の印を重ねるか。</param>
+    public Image Render(Scene scene, Camera camera, int width, int height, Gizmo? gizmo = null, byte[]? reuse = null, IReadOnlyDictionary<Guid, Surface>? surfaces = null, HeatMap? heat = null, bool joints = false) =>
+        Draw(scene, new(camera, width, height), camera, height, gizmo, reuse, surfaces, heat, joints: joints)!;
 
     /// <summary>直前の Render と同じ画面に、画素の中の別の場所を通る光線を1本ずつ加え、平均した画像にする。輪郭や影のぎざぎざが減る。</summary>
     /// <param name="sample">何本目の光線か。Render が 0 で、1 から順に呼ぶ。</param>
     /// <param name="read">画像を読み出すか。読み出さない時は null を返す。</param>
-    public Image? Refine(int sample, bool read, Scene scene, Camera camera, int width, int height, Gizmo? gizmo = null, byte[]? reuse = null, IReadOnlyDictionary<Guid, Surface>? surfaces = null, HeatMap? heat = null) =>
-        Draw(scene, new(camera, width, height, shift: (Halton(sample, 2) - 0.5, Halton(sample, 3) - 0.5)), camera, height, gizmo, reuse, surfaces, heat, sample, read);
+    public Image? Refine(int sample, bool read, Scene scene, Camera camera, int width, int height, Gizmo? gizmo = null, byte[]? reuse = null, IReadOnlyDictionary<Guid, Surface>? surfaces = null, HeatMap? heat = null, bool joints = false) =>
+        Draw(scene, new(camera, width, height, shift: (Halton(sample, 2) - 0.5, Halton(sample, 3) - 0.5)), camera, height, gizmo, reuse, surfaces, heat, sample, read, joints);
 
     /// <summary>0〜1 をむらなく埋める数列。</summary>
     private static double Halton(int index, int radix)
@@ -95,7 +97,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     internal Image RenderBand(Scene scene, Camera camera, int width, int height, int top, int rows, int lineWidth, byte[]? reuse, IReadOnlyDictionary<Guid, Surface>? surfaces, HeatMap? heat = null) =>
         Draw(scene, new(camera, width, height, top, lineWidth), camera, rows, null, reuse, surfaces, heat)!;
 
-    private Image? Draw(Scene scene, CameraData view, Camera camera, int height, Gizmo? gizmo, byte[]? reuse, IReadOnlyDictionary<Guid, Surface>? surfaces, HeatMap? heat, int sample = 0, bool read = true)
+    private Image? Draw(Scene scene, CameraData view, Camera camera, int height, Gizmo? gizmo, byte[]? reuse, IReadOnlyDictionary<Guid, Surface>? surfaces, HeatMap? heat, int sample = 0, bool read = true, bool joints = false)
     {
         var width = view.Width;
         var start = Stopwatch.GetTimestamp();
@@ -154,6 +156,8 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             paint.Draw(blocks, blockSize, view, camera, slices, depth.View, color.View);
         if (surfaces is not null && scene.InTreeOrder().OfType<SceneObject>().Where(n => surfaces.GetValueOrDefault(n.Id)?.Shines == true).ToArray() is { Length: > 0 } stars)
             glow.Draw(blocks, blockSize, view, camera, [.. stars.Select(n => (surfaces[n.Id], n.Trait(TraitKeys.Appearance)?.Vector("color") ?? new(0.8, 0.8, 0.8)))], depth.View, color.View);
+        if (joints && hole is null && lenses.Count == 0)
+            marks.Draw(blocks, blockSize, view, camera, scene, color.View);
         if (gizmo is not null)
             handle(blocks, blockSize, view, GizmoData.Create(gizmo, camera, width, height), color.View);
         if (sample > 0)
@@ -210,6 +214,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         net.Dispose();
         raw?.Dispose();
         glow.Dispose();
+        marks.Dispose();
         shapeInput.Dispose();
         lensInput.Dispose();
         lightInput.Dispose();
@@ -914,7 +919,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     internal static uint Pack(Float3 c) =>
         (uint)(c.X * 255f + 0.5f) | (uint)(c.Y * 255f + 0.5f) << 8 | (uint)(c.Z * 255f + 0.5f) << 16 | 0xff000000u;
 
-    private static uint Blend(uint below, Float3 c, float a) =>
+    internal static uint Blend(uint below, Float3 c, float a) =>
         Pack(new Float3((below & 255) / 255f, (below >> 8 & 255) / 255f, (below >> 16 & 255) / 255f) * (1f - a) + c * a);
 }
 
