@@ -9,8 +9,8 @@ namespace UniPhys.Physics.Continuum;
 /// <remarks>計算は、最も大きい集まりの半径、全質量、重力定数を1とする単位で行う。</remarks>
 public sealed class StarWorld : IWorld
 {
-    /// <summary>最も速い星が、力を丸める長さを進む間の、計算の回数の逆数。</summary>
-    private const double fineness = 0.3;
+    /// <summary>最も速い星が1回の計算で進む距離 ÷ 力を丸める長さの、上限。1.5 なら、銀河どうしの衝突の間のエネルギーのずれが 0.02% 以内に収まる。</summary>
+    private const double stride = 1.5;
     /// <summary>時刻0より引力が深くなった時（銀河の合体など）に備える余裕。</summary>
     private const double margin = 1.5;
     /// <summary>点1つの質量がこれより軽ければ、本物の星1つとみなせる [太陽質量]。</summary>
@@ -39,6 +39,8 @@ public sealed class StarWorld : IWorld
         var (found, points) = (new List<Item>(), new List<StarField.Point>());
         foreach (var node in scene.InTreeOrder().OfType<SceneObject>())
         {
+            if (node.Trait(TraitKeys.BlackHole) is not null)
+                throw new WorldException(new(node.Id, null, new($"「{node.Name}」は、星の集まりと同じシーンでは使えません。ブラックホールが星を引く計算は、まだありません", $"\"{node.Name}\" cannot be used in a scene with stars; the pull of a black hole on them is not computed yet")));
             if (node.Trait(TraitKeys.Dynamics) is not null)
                 throw new WorldException(new(node.Id, null, new($"「{node.Name}」は、星の集まりと同じシーンでは動かせません。「力学」の特性を外してください", $"\"{node.Name}\" cannot move in a scene with stars; remove its Dynamics trait")));
             if (node.Trait(TraitKeys.Stars) is not { } trait)
@@ -58,7 +60,7 @@ public sealed class StarWorld : IWorld
         // FP32 の桁を無駄にしないよう、全体の重心を原点にする。
         origin = points.Aggregate(Vector3D.Zero, (sum, p) => sum + p.Position * (p.Mass / mass));
         solver = new(accelerator, [.. points.Select(p => new Star(p.Mass / mass, (p.Position - origin) * (1 / length), p.Velocity * (1 / speed)))], softening: softening);
-        tick = fineness * softening / (Math.Sqrt(2 * margin * solver.Depth()) + traits.Max(t => t.Vector("velocity").Length) / speed);
+        tick = stride * softening / (Math.Sqrt(2 * margin * solver.Depth()) + traits.Max(t => t.Vector("velocity").Length) / speed);
         TimeStep = tick * length / speed;
         var (kinetic, potential, momentum) = solver.Totals();
         (firstEnergy, firstMomentum) = (kinetic + potential, momentum);

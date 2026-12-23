@@ -367,6 +367,13 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
                 Number("星の速さのばらつき", "Spread of star speeds", Dimension.Velocity, body?.Stars?.Spread);
                 Number("点1つの質量（太陽を 1）", "Mass of one point (Sun = 1)", Dimension.None, body?.Stars?.PointMass / StarField.Sun);
             }
+            if (KerrWorld.Fits(s.Scene) && moves)
+            {
+                Number("この物体の時計", "Clock on this body", Dimension.Time, body?.Clock?.Time);
+                Number("時計の遅れ（重力と動き）", "Time dilation (gravity and motion)", Dimension.None, body?.Clock?.Gamma);
+                Number("ブラックホールの中心からの半径 r", "Radius r from the black hole", Dimension.Length, body?.Geodesic?.Radius);
+                Number("エネルギー ÷ mc²（1 未満なら逃げられない）", "Energy ÷ mc² (bound below 1)", Dimension.None, body?.Geodesic?.Energy);
+            }
             if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.Gas) is not null)
             {
                 Number("圧力", "Pressure", Dimension.Pressure, body?.Gas?.Pressure);

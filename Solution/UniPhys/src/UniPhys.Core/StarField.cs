@@ -80,9 +80,9 @@ public static class StarField
         return result;
     }
 
-    /// <summary>星を、同じ大きさの球として描く。本物の星は小さすぎて見えないので、集まりの大きさに合わせる。</summary>
+    /// <summary>光る点の集まり。クリックで選べるよう、星の間隔くらいの球の当たり判定を付ける。</summary>
     public static Surface Draw(SceneObject node, Vector3D[] stars) =>
-        new(empty, stars) { Balls = [new(stars.Length, 0.25 * node.Trait(TraitKeys.Stars)!.Real("radius") / Math.Sqrt(stars.Length))] };
+        new(empty, stars) { Balls = [new(stars.Length, node.Trait(TraitKeys.Stars)!.Real("radius") / Math.Sqrt(stars.Length))], Shines = true };
 
     private static readonly SurfaceLayout empty = new([], [], 0);
 

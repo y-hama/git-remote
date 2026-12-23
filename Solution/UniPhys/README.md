@@ -59,6 +59,10 @@ scripts/run.sh scenes/m0-basic.uniphys.json
 | `scenes/m6-billiards.uniphys.json` | 光速の 0.9 倍の球のビリヤード |
 | `scenes/m7-binary.uniphys.json` | 回り合う2つの中性子星。軌道の向きが回り、花びらの模様を描く |
 | `scenes/m7-merger.uniphys.json` | 重力波を出して、渦を描きながら近づく中性子星 |
+| `scenes/m8-blackhole.uniphys.json` | ブラックホールと降着円盤。奥の球が、曲がった光で伸びて2つに見える |
+| `scenes/m8-orbits.uniphys.json` | ブラックホールのまわりを回る球と、落ちていく球 |
+| `scenes/m8-galaxies.uniphys.json` | 2つの銀河がぶつかり、星の尾を引きながら1つになる。1秒で 3000 万年 |
+| `scenes/m8-cluster.uniphys.json` | 2つの星団が引き合い、すり抜けながら混ざる。1秒で 100 万年 |
 
 ## ビルドとテスト
 

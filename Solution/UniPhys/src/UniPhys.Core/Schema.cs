@@ -13,6 +13,9 @@ public readonly record struct DisplayUnit(string Symbol, double SiPerUnit);
 
 public static class Units
 {
+    /// <summary>質量 1 kg あたりの、重力半径 GM/c² [m]。</summary>
+    public const double GravitationalRadius = 6.6743e-11 / (299_792_458.0 * 299_792_458.0);
+
     /// <summary>スケールの代表長さ [m]。寸法の既定値に使う。</summary>
     public static double CharacteristicLength(SceneScale scale) => scale switch
     {
@@ -105,7 +108,7 @@ public sealed record TraitDefinition(string Key, LocalizedText Name, ImmutableAr
 
 public static class TraitKeys
 {
-    public const string Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics", Heat = "heat", Electromagnetism = "electromagnetism", Particles = "particles", Container = "container", Wave = "wave", Potential = "potential", Gas = "gas", FieldSlice = "fieldSlice", Stars = "stars";
+    public const string Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics", Heat = "heat", Electromagnetism = "electromagnetism", Particles = "particles", Container = "container", Wave = "wave", Potential = "potential", Gas = "gas", BlackHole = "blackHole", FieldSlice = "fieldSlice", Stars = "stars";
 }
 
 public static class SchemaCatalog
@@ -369,6 +372,28 @@ public static class SchemaCatalog
                 Dimension = Dimension.ElectricConductivity, Min = 0, RequiresReset = true, VisibleWhen = ("role", ["matter"]), Default = _ => new PropertyValue.Real(5.95e7),
             },
         ]) { IsPhysical = true, Scales = [SceneScale.Normal] },
+
+        new(TraitKeys.BlackHole, new("ブラックホール", "Black hole"),
+        [
+            new("mass", PropertyType.Real, new("質量", "Mass"), new("太陽は 1.99e30 kg、天の川の中心のブラックホールは約 8.6e36 kg", "The Sun is 1.99e30 kg; the black hole at the center of the Milky Way is about 8.6e36 kg"))
+            {
+                Dimension = Dimension.Mass, Min = 0, ExclusiveMin = true, RequiresReset = true, Default = _ => new PropertyValue.Real(1.989e30),
+            },
+            new("spin", PropertyType.Real, new("回転の速さ", "Spin"), new("回転できる上限を 1 とした角運動量。回転軸は、オブジェクトの Z 軸（青）。負なら逆に回る", "Angular momentum with the maximum as 1, about the object's Z axis (blue); negative spins backward"))
+            {
+                Min = -0.998, Max = 0.998, RequiresReset = true, Default = _ => new PropertyValue.Real(0),
+            },
+            Choice("disk", new("降着円盤", "Accretion disk"), new("落ち込みながら光るガスの円盤。回転軸に垂直な面を、+Z から見て左回りに回る", "A disk of glowing, infalling gas in the plane normal to the axis, turning counterclockwise seen from +Z"), false, "none",
+                new("none", new("なし", "None")), new("thin", new("薄い円盤", "Thin disk"))),
+            new("diskRadius", PropertyType.Real, new("円盤の外側の半径", "Outer radius of the disk"), new("重力半径 GM/c² の何倍か。内側は、最も内側の安定な円軌道で決まる", "In units of the gravitational radius GM/c²; the inner edge is the innermost stable circular orbit"))
+            {
+                Min = 2, VisibleWhen = ("disk", ["thin"]), Default = _ => new PropertyValue.Real(20),
+            },
+            new("diskTemperature", PropertyType.Real, new("円盤の最も熱い所の温度", "Hottest temperature of the disk"), new("色は、この温度と、ガスの動きと重力による光のずれで決まる。明るさは、画面で見える範囲に合わせる", "Sets the color together with the shifts by motion and gravity; the brightness is scaled to the screen"))
+            {
+                Dimension = Dimension.Temperature, Min = 500, Max = 1e5, VisibleWhen = ("disk", ["thin"]), Default = _ => new PropertyValue.Real(6000),
+            },
+        ]) { IsPhysical = true, Scales = [SceneScale.Normal, SceneScale.Macro] },
 
         new(TraitKeys.FieldSlice, new("場の断面", "Field section"),
         [
