@@ -268,6 +268,109 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         await page.CloseAsync();
     }
 
+    /// <summary>何もない所でも物の上でも、ダブルクリックで初めの視点に戻る。ハンドルの上では戻らない。</summary>
+    [Fact]
+    public async Task Double_click_returns_to_the_first_view()
+    {
+        var page = await app.Open();
+        await Add(page, "Sphere");
+        await page.GetByTestId("tree").Locator(".tail").ClickAsync();
+        await Expect(page.GetByTestId("object-name")).ToHaveCountAsync(0);
+        var (x, y) = await Settle(page);
+        async Task Pan()
+        {
+            await page.WaitForTimeoutAsync(300);
+            await page.Mouse.MoveAsync(x, y);
+            await page.Mouse.DownAsync();
+            await page.Mouse.MoveAsync(x + 100, y, new() { Steps = 6 });
+            await page.Mouse.UpAsync();
+            await Still(page);
+        }
+        await Pan();
+        await page.Mouse.DblClickAsync(x - 100, y + 60);
+        await Still(page);
+        await page.Mouse.ClickAsync(x, y);   // 球は中央に戻っている
+        await Expect(page.GetByTestId("object-name")).ToHaveTextAsync("球体01");
+
+        await page.GetByTestId("tree").Locator(".tail").ClickAsync();
+        await Expect(page.GetByTestId("object-name")).ToHaveCountAsync(0);
+        await Pan();
+        await page.Mouse.ClickAsync(x + 100, y);
+        await Expect(page.GetByTestId("object-name")).ToHaveTextAsync("球体01");
+        await Still(page);
+        var frame = await page.Locator("canvas").GetAttributeAsync("data-frame");
+        var length = (float)((await page.Locator("canvas").BoundingBoxAsync())!.Height * 0.16 * 0.866);
+        await page.Mouse.DblClickAsync(x + 100, y - length / 2, new() { Delay = 200 });
+        await Still(page);
+        Assert.Equal(frame, await page.Locator("canvas").GetAttributeAsync("data-frame"));
+        await page.CloseAsync();
+    }
+
+    /// <summary>別の物を選んでもタブが変わらず、その特性が無い物を挟んでも戻る。直しかけの値は、次の物に移らない。</summary>
+    [Fact]
+    public async Task Property_tab_is_kept_when_another_object_is_selected()
+    {
+        var page = await app.Open();
+        await Add(page, "Sphere");
+        await Add(page, "Box");
+        await Add(page, "Camera");
+        await Node(page, "球体01").ClickAsync();
+        await page.GetByTestId("tab-dynamics").ClickAsync();
+        await page.GetByTestId("dynamics.density").FillAsync("-1");
+        await page.GetByTestId("dynamics.density").PressAsync("Enter");
+        await Expect(page.GetByTestId("dynamics.density-error")).ToBeVisibleAsync();
+        await Node(page, "直方体01").ClickAsync();
+        await Expect(page.GetByTestId("object-name")).ToHaveTextAsync("直方体01");
+        await Expect(page.GetByTestId("tab-dynamics")).ToHaveAttributeAsync("aria-selected", "true");
+        await Expect(page.GetByTestId("dynamics.density")).ToHaveValueAsync("1000");
+        await Expect(page.GetByTestId("dynamics.density-error")).ToHaveCountAsync(0);
+        await page.GetByTestId("dynamics.density").FillAsync("500");
+        await page.GetByTestId("dynamics.density").PressAsync("Enter");
+        await Expect(page.GetByTestId("title")).ToContainTextAsync("*");
+
+        await Node(page, "カメラ01").ClickAsync();
+        await Expect(page.GetByTestId("position.x")).ToBeVisibleAsync();
+        await page.GetByTestId("position.x").FillAsync("abc");
+        await page.GetByTestId("position.x").PressAsync("Enter");
+        await Expect(page.GetByTestId("position-error")).ToBeVisibleAsync();
+        await page.GetByTestId("tree").Locator(".tail").ClickAsync();
+        await Expect(page.GetByTestId("object-name")).ToHaveCountAsync(0);
+        await Node(page, "球体01").ClickAsync();
+        await Expect(page.GetByTestId("dynamics.density")).ToHaveValueAsync("1000");
+        await Node(page, "直方体01").ClickAsync();
+        await Expect(page.GetByTestId("dynamics.density")).ToHaveValueAsync("500");
+        await page.CloseAsync();
+    }
+
+    /// <summary>実行中に、カメラの注視する物を変えると、止まらずに画面が変わる。物理の項目は変えられないまま。</summary>
+    [Fact]
+    public async Task Camera_target_is_changed_while_running()
+    {
+        var page = await app.Open();
+        await Add(page, "Sphere");
+        await Add(page, "Box");
+        await page.GetByTestId("position.x").FillAsync("3");   // 重なったままでは再生できない
+        await page.GetByTestId("position.x").PressAsync("Enter");
+        await Expect(page.GetByTestId("current-state")).ToContainTextAsync("3, 0, 0");
+        await Add(page, "Camera");
+        var box = (await Get("直方体01")).Id;
+        await page.GetByTestId("quick-play").ClickAsync();
+        await Expect(page.GetByTestId("read-only")).ToBeVisibleAsync();
+        await page.GetByTestId("tab-camera").ClickAsync();
+        await Expect(page.GetByTestId("read-only")).ToHaveCountAsync(0);
+        await page.GetByTestId("camera.follow").SelectOptionAsync("lookAt");
+        await page.GetByTestId("camera.target").SelectOptionAsync(box);
+        for (var i = 0; i < 100 && (await Get("カメラ01")).Traits.Single(t => t.Key == "camera").Values["target"].Reference != box; i++)
+            await Task.Delay(50);
+        Assert.Equal(box, (await Get("カメラ01")).Traits.Single(t => t.Key == "camera").Values["target"].Reference);
+        await Expect(page.GetByTestId("run-state")).ToContainTextAsync("実行中");
+        await Expect(page.GetByTestId("trait-remove")).ToBeDisabledAsync();
+        await Node(page, "球体01").ClickAsync();
+        await page.GetByTestId("tab-dynamics").ClickAsync();
+        await Expect(page.GetByTestId("dynamics.density")).ToBeDisabledAsync();
+        await page.CloseAsync();
+    }
+
     /// <summary>左ボタンの返事が届く前に終わる、素早いドラッグでも、動かした分だけ視点が動くこと。</summary>
     [Fact]
     public async Task Quick_drag_is_not_lost()

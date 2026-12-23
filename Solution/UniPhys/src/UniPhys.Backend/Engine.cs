@@ -47,6 +47,20 @@ public sealed class Engine : IDisposable
 {
     private const int KeptFrames = 16;
 
+    /// <summary>計算が始まる前に見せる、ブラックホールのまわりの気体。描画のスレッドだけが使う。</summary>
+    private (Trait Hole, IReadOnlyDictionary<Guid, Surface> Surfaces)? still;
+
+    /// <summary>計算で形や状態が決まる物の、今の状態。</summary>
+    private IReadOnlyDictionary<Guid, Surface>? Surfaces(EngineState s)
+    {
+        if (s.World is not null || s.Shown.InTreeOrder().OfType<SceneObject>().FirstOrDefault(n => n.Trait(TraitKeys.BlackHole)?.Text("disk") == "gas") is not { } hole)
+            return s.Surfaces;
+        var trait = hole.Trait(TraitKeys.BlackHole)!;
+        if (still?.Hole != trait || !still.Value.Surfaces.ContainsKey(hole.Id))
+            still = (trait, new Dictionary<Guid, Surface> { [hole.Id] = KerrGas.Still(trait, devices.AcceleratorFor(DeviceRole.Rendering)) });
+        return still.Value.Surfaces;
+    }
+
     /// <summary>選択とハンドル操作のために覚えておく、描いた時の条件。</summary>
     private sealed record Drawn(long Number, Scene Scene, Camera Camera, int Width, int Height, IReadOnlyDictionary<Guid, Surface>? Surfaces);
 
@@ -88,7 +102,7 @@ public sealed class Engine : IDisposable
     {
         this.devices = devices;
         Meshes = meshes;
-        session = new(Scene.Create(SceneScale.Normal), scene => scene.Scale == SceneScale.Micro ? MicroWorld.Create(scene, devices.AcceleratorFor(DeviceRole.Physics), path => meshes.Find(path)?.Mesh) : StarWorld.Fits(scene) ? new StarWorld(scene, devices.AcceleratorFor(DeviceRole.Physics)) : KerrWorld.Fits(scene) ? new KerrWorld(scene, path => meshes.Find(path)?.Mesh) : AntennaWorld.Fits(scene) ? new AntennaWorld(scene) : RadioWorld.Fits(scene) ? new RadioWorld(scene, devices.AcceleratorFor(DeviceRole.Physics), path => meshes.Find(path)?.Mesh) : ChargeWorld.Fits(scene) ? new ChargeWorld(scene, path => meshes.Find(path)?.Mesh) : OrbitWorld.Fits(scene) ? new OrbitWorld(scene) : RelativityWorld.Fits(scene) ? new RelativityWorld(scene, path => meshes.Find(path)?.Mesh) : new SceneWorld(scene, devices.AcceleratorFor(DeviceRole.Physics), path => meshes.Find(path)?.Mesh,
+        session = new(Scene.Create(SceneScale.Normal), scene => scene.Scale == SceneScale.Micro ? MicroWorld.Create(scene, devices.AcceleratorFor(DeviceRole.Physics), path => meshes.Find(path)?.Mesh) : StarWorld.Fits(scene) ? new StarWorld(scene, devices.AcceleratorFor(DeviceRole.Physics)) : KerrWorld.Fits(scene) ? new KerrWorld(scene, path => meshes.Find(path)?.Mesh, () => devices.AcceleratorFor(DeviceRole.Physics)) : AntennaWorld.Fits(scene) ? new AntennaWorld(scene) : RadioWorld.Fits(scene) ? new RadioWorld(scene, devices.AcceleratorFor(DeviceRole.Physics), path => meshes.Find(path)?.Mesh) : ChargeWorld.Fits(scene) ? new ChargeWorld(scene, path => meshes.Find(path)?.Mesh) : OrbitWorld.Fits(scene) ? new OrbitWorld(scene) : RelativityWorld.Fits(scene) ? new RelativityWorld(scene, path => meshes.Find(path)?.Mesh) : new SceneWorld(scene, devices.AcceleratorFor(DeviceRole.Physics), path => meshes.Find(path)?.Mesh,
             createField: scene.Method == ElasticMethod.Mpm ? (accelerator, bodies, spins, size, outlines, gravity, solids) => new MpmField(accelerator, bodies, spins, size, outlines, gravity, solids) : null));
         saved = session.Scene;
         renderDevice = devices.DeviceFor(DeviceRole.Rendering).Id;
@@ -407,7 +421,7 @@ public sealed class Engine : IDisposable
 
                 if (refine)
                 {
-                    var better = tracer!.Refine(samples++, send, s.Shown, camera, s.Width, s.Height, handle, send && recycled.TryTake(out var area) ? area : null, s.Surfaces, s.World?.Heat);
+                    var better = tracer!.Refine(samples++, send, s.Shown, camera, s.Width, s.Height, handle, send && recycled.TryTake(out var area) ? area : null, Surfaces(s), s.World?.Heat);
                     if (better is not null)
                         Show(better, null, true);
                     continue;
@@ -419,7 +433,7 @@ public sealed class Engine : IDisposable
                     tracer?.Dispose();
                     tracer = new(devices.Accelerator(devices.Devices.First(d => d.Id == next.renderDevice)), Meshes.Find);
                 }
-                var image = tracer!.Render(s.Shown, camera, s.Width, s.Height, handle, recycled.TryTake(out var bytes) ? bytes : null, s.Surfaces, s.World?.Heat);
+                var image = tracer!.Render(s.Shown, camera, s.Width, s.Height, handle, recycled.TryTake(out var bytes) ? bytes : null, Surfaces(s), s.World?.Heat);
                 (last, samples) = (next, 1);
                 // 最初の1枚はカーネルの準備を含むため、負荷に数えない。
                 Show(image, warmingUp ? null : tracer.LastTimes, false);
@@ -428,7 +442,7 @@ public sealed class Engine : IDisposable
                 {
                     lock (history)
                     {
-                        history.Enqueue(new(++number, s.Shown, camera, s.Width, s.Height, s.Surfaces));
+                        history.Enqueue(new(++number, s.Shown, camera, s.Width, s.Height, Surfaces(s)));
                         if (history.Count > KeptFrames)
                             history.Dequeue();
                     }
@@ -506,7 +520,7 @@ public sealed class Engine : IDisposable
                     // 中止したら、残りの帯は描かない。
                     if (engine.state.Output is not { Phase: OutputPhase.Working } o || o.Id != output.Id)
                         return false;
-                    image ??= new(s.Shown, camera, width, height, samples, s.Surfaces, heat: s.World?.Heat);
+                    image ??= new(s.Shown, camera, width, height, samples, engine.Surfaces(s), heat: s.World?.Heat);
                     var more = image.Next(tracer);
                     var progress = image.Progress * 0.9;
                     engine.Report(output.Id, o => o with { Progress = progress });
@@ -594,6 +608,15 @@ public sealed class Engine : IDisposable
         {
             engine.saved = scene;
             View = View with { Path = path };
+        }
+
+        /// <summary>シーンを開いた時か最後に保存した時の、カメラの選択と自由カメラに戻す。補助線などの表示は変えない。</summary>
+        public void RestoreView()
+        {
+            var (home, scene) = (engine.saved.View, Session.Scene);
+            // そのカメラを消した後なら、自由カメラにする。
+            var camera = home.ActiveCamera is { } id && (scene.Nodes.GetValueOrDefault(id) as SceneObject)?.Trait(TraitKeys.Camera) is not null ? home.ActiveCamera : null;
+            Session.SetView(scene.View with { ActiveCamera = camera, FreeCamera = home.FreeCamera });
         }
 
         public EditOutcome? BeginDrag(long number, double x, double y)

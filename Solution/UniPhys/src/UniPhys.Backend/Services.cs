@@ -116,6 +116,8 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
                 }
         return engine.Invoke(e =>
         {
+            if (e.Recording)
+                return Recording;
             var edits = request.Edits.SelectMany(i => Mapping.ToCore(i, e.Session.Scene));
             return e.Session.Edit(new SceneEdit.Batch([.. edits]), request.BaseRevision, request.AllowReset).ToProto();
         });
@@ -290,6 +292,11 @@ public sealed class ViewApi(Engine engine) : ViewService.ViewServiceBase
 
     public override Task<Result> MoveCamera(CameraInput input, ServerCallContext context) => engine.Invoke(e =>
     {
+        if (input.Kind == CameraInput.Types.Kind.Home)
+        {
+            e.RestoreView();
+            return new Result();
+        }
         var view = e.Session.Scene.View;
         if (view.ActiveCamera is not null || !double.IsFinite(input.Dx) || !double.IsFinite(input.Dy))
             return Ignored;

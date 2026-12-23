@@ -1,0 +1,68 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Macro",
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": false,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        0
+      ],
+      "distance": 576121513678226.0,
+      "azimuth": -1.5707963267948966,
+      "elevation": 1.27,
+      "fov": 0.6
+    }
+  },
+  "nodes": [
+    {
+      "type": "object",
+      "id": "00000001-0000-0000-0000-000000000000",
+      "name": "M87 の中心のブラックホール",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "blackHole",
+          "values": {
+            "mass": 1.293e+40,
+            "spin": 0.9375,
+            "disk": "gas",
+            "diskRadius": 20,
+            "diskTemperature": 6000,
+            "gasDensity": 2e-14,
+            "gasField": 0.1,
+            "gasGrid": "normal",
+            "radio": 86000000000.0,
+            "radioFull": 30000000000.0
+          }
+        }
+      ]
+    }
+  ],
+  "gravity": [
+    0,
+    0,
+    0
+  ],
+  "timeScale": 320000.0
+}

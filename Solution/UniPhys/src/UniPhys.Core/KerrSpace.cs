@@ -115,6 +115,17 @@ public readonly record struct KerrSpace(double Spin)
         return (lapse, around * spin, Row(Vector3D.UnitX), Row(Vector3D.UnitY), Row(Vector3D.UnitZ));
     }
 
+    /// <summary>+Z から見て左回りの円軌道のうち、最も内側の安定なものの半径。</summary>
+    public double InnermostStable
+    {
+        get
+        {
+            var z1 = 1 + Math.Cbrt(1 - Spin * Spin) * (Math.Cbrt(1 + Spin) + Math.Cbrt(1 - Spin));
+            var z2 = Math.Sqrt(3 * Spin * Spin + z1 * z1);
+            return 3 + z2 - Math.Sign(Spin) * Math.Sqrt((3 - z1) * (3 + z1 + 2 * z2));
+        }
+    }
+
     /// <summary>赤道面の円軌道の角速度。向きは回転と同じ（sign = 1）か逆（−1）。</summary>
     public double Orbit(double r, int sign) => sign / (r * Math.Sqrt(r) + sign * Spin);
 }

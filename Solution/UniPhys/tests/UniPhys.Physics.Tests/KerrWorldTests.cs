@@ -33,7 +33,7 @@ public sealed class KerrWorldTests
         // 遠くの人の座標では、赤道面の点は中心から √(r² + a²) だけ離れている。
         var far = Math.Sqrt(r * r + spin * spin);
         var (scene, id) = Orbiting(spin, new(far, 0, 0), new(0, far * rate, 0));
-        using var world = new KerrWorld(scene, _ => null);
+        using var world = new KerrWorld(scene, _ => null, () => throw new InvalidOperationException());
         var steps = 2000;
         for (var i = 0; i < steps; i++)
             world.Step();
@@ -55,7 +55,7 @@ public sealed class KerrWorldTests
     public void Constants_of_motion(double spin)
     {
         var (scene, id) = Orbiting(spin, new(12, 0, 3), new(0.02, 0.26, 0.17));
-        using var world = new KerrWorld(scene, _ => null);
+        using var world = new KerrWorld(scene, _ => null, () => throw new InvalidOperationException());
         var space = new KerrSpace(spin);
         double Carter()
         {
@@ -93,7 +93,7 @@ public sealed class KerrWorldTests
             advance += 2 * Math.PI / n / Math.Sqrt(1 - (6 + 2 * e * Math.Cos((i + 0.5) * Math.PI / n)) / p);
         // 遠点から始める。dφ/dt = L (1 − 2/r) / (E r²)。
         var (scene, id) = Orbiting(0, new(20, 0, 0), new(0, turn * 0.9 / (energy * 20), 0));
-        using var world = new KerrWorld(scene, _ => null);
+        using var world = new KerrWorld(scene, _ => null, () => throw new InvalidOperationException());
         Assert.Equal(1, world.Look().Bodies[id].Geodesic!.Value.Energy / energy, 1e-12);
         // 次の遠点は、中心へ向かう速さが 0 になる所。
         double Rising() => world.Look() is var v ? Vector3D.Dot(v.Poses[id].Position, v.Bodies[id].Velocity) / (unit * light) : 0;
@@ -121,7 +121,7 @@ public sealed class KerrWorldTests
     public void Falls_and_freezes()
     {
         var (scene, id) = Orbiting(0, new(10, 0, 0), Vector3D.Zero);
-        using var world = new KerrWorld(scene, _ => null);
+        using var world = new KerrWorld(scene, _ => null, () => throw new InvalidOperationException());
         for (var i = 0; i < 2000; i++)
             world.Step();
         var view = world.Look();
@@ -137,7 +137,7 @@ public sealed class KerrWorldTests
     public void Drags_a_falling_body()
     {
         var (scene, id) = Orbiting(0.9, new(6, 0, 0), Vector3D.Zero);
-        using var world = new KerrWorld(scene, _ => null);
+        using var world = new KerrWorld(scene, _ => null, () => throw new InvalidOperationException());
         for (var i = 0; i < 1500; i++)
             world.Step();
         var body = world.Look();
@@ -153,7 +153,7 @@ public sealed class KerrWorldTests
         var rate = new KerrSpace(0).Orbit(10, 1);
         var (scene, id) = Orbiting(0, new(10, 0, 0), new(0, 10 * rate, 0), 3e5);
         scene = scene with { View = scene.View with { FreeCamera = scene.View.FreeCamera with { Distance = 40 * unit } } };
-        using var world = new KerrWorld(scene, _ => null);
+        using var world = new KerrWorld(scene, _ => null, () => throw new InvalidOperationException());
         for (var i = 0; i < 100; i++)
             world.Step();
         var now = 100 * world.TimeStep;
@@ -171,6 +171,6 @@ public sealed class KerrWorldTests
     public void Rejects_a_body_faster_than_light()
     {
         var (scene, _) = Orbiting(0, new(3, 0, 0), new(0, 0.7, 0));
-        Assert.Equal("dynamics.velocity", Assert.Throws<WorldException>(() => new KerrWorld(scene, _ => null)).Error.Property);
+        Assert.Equal("dynamics.velocity", Assert.Throws<WorldException>(() => new KerrWorld(scene, _ => null, () => throw new InvalidOperationException())).Error.Property);
     }
 }

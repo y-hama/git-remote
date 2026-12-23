@@ -9,13 +9,13 @@ namespace UniPhys.Rendering;
 public sealed partial class RayTracer
 {
     private Action<Index1D, int, CameraData, KerrData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<uint>, ArrayView<float>, ArrayView<Float3>>? bent;
-    private Action<Index1D, CameraData, KerrData, int, ArrayView<ShapeData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<int>>? bentPick;
+    private Action<Index1D, CameraData, KerrData, int, ArrayView<ShapeData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<int>>? bentPick;
 
     /// <summary>ブラックホールの特性を持つ、最初のオブジェクト。無ければ null。</summary>
     private static SceneObject? Hole(Scene scene) => scene.InTreeOrder().OfType<SceneObject>().FirstOrDefault(n => n.Trait(TraitKeys.BlackHole) is not null);
 
     /// <summary>カーネルに渡すブラックホール。カメラが、止まっていられないほど近くにある時は、質量を負にして返す（何も見えない）。</summary>
-    private static KerrData Curve(Scene scene, SceneObject node, Camera camera, List<ShapeData> shapes, List<float> warmth)
+    private static KerrData Curve(Scene scene, SceneObject node, Camera camera, List<ShapeData> shapes, List<float> warmth, GasFlow? gas)
     {
         var trait = node.Trait(TraitKeys.BlackHole)!;
         var pose = scene.WorldPose(node.Id);
@@ -41,11 +41,17 @@ public sealed partial class RayTracer
             // 画面の明るさは、止まって見た時の最も熱い所に合わせる。
             (hole.DiskInner, hole.DiskOuter, hole.Exposure) = ((float)(disk.Inner * mass), (float)(outer * mass), (float)(1 / DopplerTable.Brightest(hottest / DopplerTable.White)));
         }
+        if (gas is not null)
+        {
+            (hole.GasRadial, hole.GasPolar, hole.GasFirst, hole.GasLow, hole.GasStep) = (gas.Radial, gas.Polar, warmth.Count, (float)gas.First, (float)gas.Step);
+            hole.GasOuter = (float)(Math.Exp(gas.First + (gas.Radial - 1) * gas.Step) * mass);
+            warmth.AddRange(GasGlow.Table(gas, new(-spin), camera.Focus));
+        }
         // 外から来た光は、回転と同じ向きに回る光の軌道より内側へ入ると、必ず落ちる。逆向きに回る軌道（最大で 4GM/c²）より外で離れていく光は、戻らない。
         var orbit = 2 * mass * (1 + Math.Cos(2.0 / 3 * Math.Acos(-Math.Abs(spin))));
-        hole.Lost = Math.Max(hole.Horizon * 1.0005f, 0.999f * Math.Min((float)orbit, Math.Min(inner, hole.DiskOuter > 0f ? hole.DiskInner : inner)));
+        hole.Lost = gas is not null ? hole.Horizon * 1.02f : Math.Max(hole.Horizon * 1.0005f, 0.999f * Math.Min((float)orbit, Math.Min(inner, hole.DiskOuter > 0f ? hole.DiskInner : inner)));
         // 囲む球の無い物体があれば、道すじがほぼまっすぐになるまでたどる。
-        hole.Far = Math.Max((float)(5 * mass), Math.Max(outside < 1e14f ? outside : (float)(2e4 * mass), hole.DiskOuter));
+        hole.Far = Math.Max((float)(5 * mass), Math.Max(outside < 1e14f ? outside : (float)(2e4 * mass), Math.Max(hole.DiskOuter, hole.GasOuter)));
         return KerrRay.Begin(hole, new(Vector3D.Dot(x, from), Vector3D.Dot(y, from), Vector3D.Dot(z, from)), mass, -spin * mass) ?? hole with { Mass = -1f };
     }
 
@@ -152,20 +158,23 @@ public sealed partial class RayTracer
     /// <param name="depth">物体に当たった所の、重力の深さ。円盤では、当たった半径。</param>
     /// <param name="turn">回転軸のまわりの、変わらない角運動量。</param>
     /// <param name="momentum">物体に当たった所の、光の運動量。</param>
-    private readonly struct End(int id, Hit hit, Float3 from, Float3 direction, float length, float depth, float turn, Float3 momentum)
+    /// <param name="gas">途中の気体が出した電波と、残った割合。</param>
+    private readonly struct End(int id, Hit hit, Float3 from, Float3 direction, float length, float depth, float turn, Float3 momentum, GasGlow.Sum gas)
     {
         public readonly int Id = id;
         public readonly Hit Hit = hit;
         public readonly Float3 From = from, Direction = direction;
         public readonly float Length = length, Depth = depth, Turn = turn;
         public readonly Float3 Momentum = momentum;
+        public readonly GasGlow.Sum Gas = gas;
     }
 
-    private static End Travel(Float3 d, CameraData camera, KerrData hole, ArrayView<ShapeData> shapes, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles)
+    private static End Travel(Float3 d, CameraData camera, KerrData hole, ArrayView<ShapeData> shapes, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> table)
     {
         var (id, found, from, direction) = (-3, new Hit { T = Intersection.Miss }, new Float3(0f, 0f, 0f), d);
         var (length, depth) = (0f, 0f);
         var impulse = new Float3(0f, 0f, 0f);
+        var gas = new GasGlow.Sum(0f, 1f);
         var ray = new KerrRay(hole.Start, hole.P0 + hole.P1 * d.X + hole.P2 * d.Y + hole.P3 * d.Z, 0f, KerrRay.RadiusAt(hole.Start, hole.Spin));
         var (x, p) = (ray.X, ray.P);
         var turn = x.X * p.Y - x.Y * p.X;
@@ -182,6 +191,14 @@ public sealed partial class RayTracer
             r = ray.Radius;
             from = next;
             next = new(Intersection.Miss, 0f, 0f);
+            if (hole.GasRadial > 0 && XMath.Min(before, r) < hole.GasOuter)
+                gas = GasGlow.Through(gas, last, ray, step, camera.Shift(d), hole, table);
+            // 気体が濃くて、もう奥が見えない。
+            if (gas.Left < 1e-3f)
+            {
+                id = -1;
+                break;
+            }
             // 円盤の面（z = 0）を横切ったか。横切る所は、両端の位置と速さをつなぐ3次式で求める。
             var disk = 2f;
             if (hole.DiskOuter > 0f && start.Z * x.Z <= 0f && start.Z != x.Z)
@@ -227,7 +244,7 @@ public sealed partial class RayTracer
                 break;
             }
         }
-        return new(id, found, from, direction, length, depth, turn, impulse);
+        return new(id, found, from, direction, length, depth, turn, impulse, gas);
     }
 
     /// <summary>1歩の間の、始めから share の割合だけ進んだ所の位置。</summary>
@@ -269,8 +286,8 @@ public sealed partial class RayTracer
         return heat > 1e-3f ? DopplerTable.Tinted(hole.ShiftFirst, heat, heat, new(hole.Exposure, hole.Exposure, hole.Exposure), table) : new(0f, 0f, 0f);
     }
 
-    private static void BentPickKernel(Index1D index, CameraData camera, KerrData hole, int pixel, ArrayView<ShapeData> shapes, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<int> result) =>
-        result[index] = Travel(Ray(camera, pixel), camera, hole, shapes, nodes, triangles).Id;
+    private static void BentPickKernel(Index1D index, CameraData camera, KerrData hole, int pixel, ArrayView<ShapeData> shapes, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> table, ArrayView<int> result) =>
+        result[index] = Travel(Ray(camera, pixel), camera, hole, shapes, nodes, triangles, table).Id;
 
     private static void BentBlock(Index1D block, int size, CameraData camera, KerrData hole, ArrayView<ShapeData> shapes, ArrayView<LightData> lights,
         ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth, ArrayView<uint> color, ArrayView<float> depth, ArrayView<Float3> normal)
@@ -284,7 +301,7 @@ public sealed partial class RayTracer
         ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth, ArrayView<uint> color, ArrayView<float> depth, ArrayView<Float3> normal)
     {
         var d = Ray(camera, index);
-        var end = Travel(d, camera, hole, shapes, nodes, triangles);
+        var end = Travel(d, camera, hole, shapes, nodes, triangles, warmth);
         var seen = new Float3(0f, 0f, 0f);
         depth[index] = Intersection.Miss;
         if (end.Id == -2)
@@ -304,6 +321,9 @@ public sealed partial class RayTracer
             // 物体の近くでは、照明の光はまっすぐ進むとみなす。
             seen = Shade(end.Id, end.From + end.Direction * end.Hit.T, n * (length * camera.PixelSize * 0.5f), shade, end.Direction, length, arriving, shapes, lights, nodes, triangles, warmth);
         }
-        color[index] = Pack(new(Srgb(seen.X), Srgb(seen.Y), Srgb(seen.Z)));
+        // 電波の強さを表す色を、後ろの物に重ねる。
+        var glow = GasGlow.Color(end.Gas.Glow);
+        seen *= end.Gas.Left;
+        color[index] = Pack(new(XMath.Min(Srgb(seen.X) + glow.X, 1f), XMath.Min(Srgb(seen.Y) + glow.Y, 1f), XMath.Min(Srgb(seen.Z) + glow.Z, 1f)));
     }
 }

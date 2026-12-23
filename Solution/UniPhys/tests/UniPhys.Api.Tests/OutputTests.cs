@@ -116,6 +116,9 @@ public sealed class OutputTests : IDisposable
         await backend.Output.StartRecordingAsync(new() { Path = File("a"), Duration = 1000, Speed = 1, Width = 160, Height = 90, Fps = 30, Samples = 1 });
         await Wait(s => s.Time > 0.2);
         Assert.Equal(Status.Invalid, (await backend.Simulation.ControlAsync(new() { Action = ControlRequest.Types.Action.Reset })).Status);
+        // 録画の途中で見え方が変わらないよう、カメラの値も変えられない。
+        var scene = await backend.Scene.GetSceneAsync(new());
+        Assert.Equal(Status.Invalid, (await backend.Scene.EditAsync(new() { BaseRevision = scene.Revision, Edits = { new EditItem { SetProperty = new() { Id = scene.Nodes[0].Id, Trait = "camera", Property = "fov", Value = new() { Real = 1 } } } } })).Status);
         await backend.Output.CancelAsync(new());
         Assert.Equal(OutputPhaseData.OutputDone, (await Finished()).Phase);
         Assert.InRange(int.Parse(Run("ffprobe", "-v", "error", "-count_frames", "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", File("a.mp4"))), 5, 10_000);
