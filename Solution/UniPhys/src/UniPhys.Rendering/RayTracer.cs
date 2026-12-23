@@ -162,7 +162,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         foreach (var source in scene.InTreeOrder().OfType<SceneObject>())
             if (surfaces?.GetValueOrDefault(source.Id)?.Jet is { } flow)
                 jet.Draw(blocks, blockSize, view, camera, flow, source.Trait(TraitKeys.Jet)?.Real("bright") ?? 1, depth.View, color.View);
-        if (surfaces is not null && scene.InTreeOrder().Select(n => surfaces.GetValueOrDefault(n.Id)?.Slice).OfType<FieldSlice>().ToArray() is { Length: > 0 } slices)
+        if (surfaces is not null && scene.InTreeOrder().Select(n => surfaces.GetValueOrDefault(n.Id) is { } look ? look.Plasma?.Picture(((SceneObject)n).Trait(TraitKeys.Plasma)!) ?? look.Slice : null).OfType<FieldSlice>().ToArray() is { Length: > 0 } slices)
             paint.Draw(blocks, blockSize, view, camera, slices, depth.View, color.View);
         if (surfaces is not null && scene.InTreeOrder().OfType<SceneObject>().Where(n => surfaces.GetValueOrDefault(n.Id)?.Shines == true).ToArray() is { Length: > 0 } stars)
             glow.Draw(blocks, blockSize, view, camera, [.. stars.Select(n => (surfaces[n.Id], n.Trait(TraitKeys.Appearance)?.Vector("color") ?? new(0.8, 0.8, 0.8)))], depth.View, color.View);
@@ -298,6 +298,11 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             }
             if (node.Id != camera.Owner && node.Trait(TraitKeys.Container) is { } container)
                 Frame(node.Id, pose, container.Vector("size") * 0.5);
+            if (node.Trait(TraitKeys.Plasma) is { } sheet)
+            {
+                Frame(node.Id, pose, new(sheet.Real("size") / 2, sheet.Real("size") / 2, 0));
+                continue;
+            }
             if (node.Trait(TraitKeys.FieldSlice) is { } section)
             {
                 Frame(node.Id, pose, new(section.Real("width") / 2, section.Real("height") / 2, 0));

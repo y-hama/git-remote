@@ -25,6 +25,10 @@ public sealed record FieldSlice(Pose Pose, double Width, double Height, int X, i
 {
     /// <summary>面を等分したマス目ごとの矢印。無ければ null。</summary>
     public FieldArrows? Arrows { get; init; }
+    /// <summary>値を、面を等分したマス目の真ん中の値とみなし、0 から 1 までを、暗い紫から黄までの透けない色で表すか。</summary>
+    public bool Solid { get; init; }
+    /// <summary>等高線を引く値と、線の間隔。値は、マス目の角の (X + 1) × (Y + 1) 点。無ければ null。</summary>
+    public (float[] Values, double Step)? Contours { get; init; }
 }
 
 /// <summary>方位磁針のように、場の向きを示す矢印の並び。</summary>
@@ -57,6 +61,29 @@ public readonly record struct GasCell(double Electrons, double Heat, double Fiel
 /// <param name="Cells">格子ごとの値。軸から外の向きの順に速く変わる。</param>
 public sealed record JetFlow(Pose Pose, double Radius, bool Both, int Across, int Along, double Spacing, JetCell[] Cells);
 
+/// <summary>奥行きの向きに一様な、磁場を持つ気体の、ある時刻の状態。密度、温度、磁場は、始めの代表値を1とする。</summary>
+/// <param name="Pose">正方形の中心と向き。正方形は Pose の X と Y の向きに広がる。</param>
+/// <param name="Size">1辺の長さ [m]。</param>
+/// <param name="Side">1辺の格子の数。</param>
+/// <param name="Cells">格子ごとの値。X の順に速く変わる。</param>
+/// <param name="Flux">格子の角の、磁力線に沿って変わらない値（ベクトルポテンシャル）。(Side + 1)² 点。</param>
+public sealed record PlasmaSheet(Pose Pose, double Size, int Side, PlasmaCell[] Cells, float[] Flux)
+{
+    /// <summary>磁力線の数の目安。代表値の磁場が正方形を横切る時の数。</summary>
+    private const int lines = 24;
+
+    /// <summary>特性の設定に合わせて、色と磁力線で表す。</summary>
+    public FieldSlice Picture(Trait trait)
+    {
+        var (shown, span) = (trait.Text("display"), Math.Log(trait.Real("span")));
+        var values = Array.ConvertAll(Cells, c => (shown switch { "temperature" => c.Temperature, "pressure" => c.Density * c.Temperature, "field" => c.Field, _ => c.Density }) is var q && q > 0
+            ? (float)Math.Clamp(0.5 + Math.Log(q) / (2 * span), 0, 1) : 0f);
+        return new(Pose, Size, Size, Side, Side, values, 1, false) { Solid = true, Contours = trait.Text("lines") == "show" ? (Flux, 1.0 / lines) : null };
+    }
+}
+
+public readonly record struct PlasmaCell(float Density, float Temperature, float Field);
+
 /// <param name="Glow">気体と一緒に動く人が見た、長さ1あたりに出す電波の強さ。</param>
 /// <param name="Out">軸から離れる向きの、速度 × ローレンツ因子 ÷ 光速。</param>
 /// <param name="Ahead">軸に沿う向きの、同じ値。</param>
@@ -88,6 +115,9 @@ public sealed record Surface(SurfaceLayout Layout, Vector3D[] Vertices)
 
     /// <summary>電波を出す、光速に近い噴流。</summary>
     public JetFlow? Jet { get; init; }
+
+    /// <summary>磁場を持つ気体。</summary>
+    public PlasmaSheet? Plasma { get; init; }
 
     /// <summary>法線の番号ごとの、外向きの法線。周りの三角形の面積で重みを付けた平均。</summary>
     public Vector3D[] Normals()

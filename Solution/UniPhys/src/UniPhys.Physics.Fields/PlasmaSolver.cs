@@ -116,7 +116,27 @@ public sealed class PlasmaSolver : IDisposable
         read(blocks, shape, new PlasmaViews(fluid.View, magnetic.View, state.View, flux.View, field.View, (float)gamma));
         accelerator.Synchronize();
         var (w, n) = (state.GetAsArray1D(), grid.Count);
-        return [.. Enumerable.Range(0, n).Select(i => new PlasmaState(w[i], new(w[n + i], w[2 * n + i], w[3 * n + i]), w[4 * n + i], new(w[5 * n + i], w[6 * n + i], w[7 * n + i])))];
+        var found = new PlasmaState[n];
+        for (var i = 0; i < n; i++)
+            found[i] = new(w[i], new(w[n + i], w[2 * n + i], w[3 * n + i]), w[4 * n + i], new(w[5 * n + i], w[6 * n + i], w[7 * n + i]));
+        return found;
+    }
+
+    /// <summary>奥行きの向きに一様な時の、格子の角でのベクトルポテンシャルの z 成分。X + 1 × Y + 1 点。磁力線は、この値の等高線になる。</summary>
+    /// <remarks>面を貫く磁場の湧き出しが 0 なので、どの順に足しても同じ値になる。</remarks>
+    public float[] Potential()
+    {
+        var (b, nx, ny, h) = (magnetic.GetAsArray1D(), grid.X, grid.Y, grid.Spacing);
+        var a = new double[(nx + 1) * (ny + 1)];
+        for (var j = 0; j <= ny; j++)
+        for (var i = 0; i <= nx; i++)
+            if (j > 0 && i < nx)
+                a[j * (nx + 1) + i] = a[(j - 1) * (nx + 1) + i] + h * b[(j - 1) * nx + i];
+            else if (j < ny && i > 0)
+                a[j * (nx + 1) + i] = a[j * (nx + 1) + i - 1] - h * b[grid.Count + j * nx + i - 1];
+            else if (i > 0)
+                a[^1] = 2 * a[^(nx + 2)] - a[^(2 * nx + 3)];
+        return Array.ConvertAll(a, v => (float)v);
     }
 
     /// <summary>質量、運動量、エネルギーの合計と、磁場の湧き出しの最大 × 格子の幅。</summary>
