@@ -57,6 +57,8 @@ scripts/run.sh scenes/m0-basic.uniphys.json
 | `scenes/m6-train.uniphys.json` | 光速の半分で走る列車。光の遅れ、縮み、色の変化が見える |
 | `scenes/m6-twins.uniphys.json` | 双子のパラドックス。ロケットの窓からの眺めも選べる |
 | `scenes/m6-billiards.uniphys.json` | 光速の 0.9 倍の球のビリヤード |
+| `scenes/m8-blackhole.uniphys.json` | ブラックホールと降着円盤。奥の球が、曲がった光で伸びて2つに見える |
+| `scenes/m8-orbits.uniphys.json` | ブラックホールのまわりを回る球と、落ちていく球 |
 
 ## ビルドとテスト
 

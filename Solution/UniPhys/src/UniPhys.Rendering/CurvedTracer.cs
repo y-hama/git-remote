@@ -191,7 +191,7 @@ public sealed partial class RayTracer
             }
             if (!(r > hole.Lost))
                 break;
-            if (r > hole.Far && Float3.Dot(x, p) > 0f)
+            if (r > hole.Far && r > before)
             {
                 id = -1;
                 break;
