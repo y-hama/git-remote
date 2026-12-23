@@ -49,9 +49,9 @@ scripts/run.sh scenes/m0-basic.uniphys.json
 | `scenes/m2-blocks.uniphys.json` | 積み木に鉄球を当てて崩す（重力、摩擦、反発） |
 | `scenes/m2-pendulum.uniphys.json` | 5つ並んだ振り子。端の球が当たると、反対側の1つが上がる |
 | `scenes/m2-joints.uniphys.json` | 関節でつないだ人形、モーターで走る車、重りの付いた鎖 |
-| `scenes/m2-car.uniphys.json` | 運転できる車。再生し、描画領域をクリックして、矢印キー（前後、左右）とスペースキー（ブレーキ）で操作する |
-| `scenes/m2-quadruped.uniphys.json` | 四足歩行ロボット。車と同じ操作で、歩いて向きを変える |
-| `scenes/m2-mannequin.uniphys.json` | 人の関節の可動範囲を持つマネキン。関節を選び、再生中に「目指す角度」を変えると動く |
+| `scenes/m2-car.uniphys.json` | 目のある丸い車。再生し、描画領域をクリックして、矢印キー（前後、左右）とスペースキー（ブレーキ）で操作する |
+| `scenes/m2-quadruped.uniphys.json` | しっぽを振る子犬の四足歩行ロボット。車と同じ操作で、歩いて向きを変える |
+| `scenes/m2-mannequin.uniphys.json` | 人の関節の可動範囲を持つ、芽の生えた人形のマネキン。関節を選び、再生中に「目指す角度」を変えると動く |
 | `scenes/m2-lights.uniphys.json` | 形のまま光る照明（天井の板、輪、球）と、縁のぼけた影 |
 | `scenes/m2-indirect.uniphys.json` | 跳ね返った光（間接光）。白い箱と球に、赤と緑の壁の色が映る |
 | `scenes/m2-slope.uniphys.json` | 斜面を滑る箱、転がる球・円柱・輪、摩擦で止まる箱 |
@@ -94,6 +94,8 @@ scripts/run.sh scenes/m0-basic.uniphys.json
 | `scenes/m9-headon.uniphys.json` | 止まって始まる2つのブラックホールが、引き合って正面からぶつかる |
 | `scenes/m9-star.uniphys.json` | 太陽の 1.4 倍の重さで半径 14 km の中性子星が、膨らんだり縮んだりする |
 | `scenes/m9-collapse.uniphys.json` | 重すぎる中性子星がつぶれて、ブラックホールになる |
+| `scenes/m9-tide.uniphys.json` | 太陽と同じ星が、天の川の中心くらいの重さのブラックホールに近づき、引き裂かれて細い筋になる |
+| `scenes/m9-starcrash.uniphys.json` | 大きさの違う2つの星がぶつかり、気体を飛ばしながら1つになる |
 
 ## ビルドとテスト
 

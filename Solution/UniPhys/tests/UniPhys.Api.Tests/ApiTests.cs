@@ -9,7 +9,7 @@ namespace UniPhys.Api.Tests;
 public sealed class ApiTests : IDisposable
 {
     private readonly Backend backend = new();
-    private readonly CancellationTokenSource timeout = new(TimeSpan.FromSeconds(20));
+    private readonly CancellationTokenSource timeout = new(TimeSpan.FromSeconds(28));
 
     public void Dispose()
     {

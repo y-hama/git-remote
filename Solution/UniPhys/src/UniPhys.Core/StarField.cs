@@ -68,7 +68,7 @@ public static class StarField
         return stars.Text("kind") == "disk" ? stars.Real("radius") / diskHalf * Math.Pow(count, -0.28) : stars.Real("radius") / plummerHalf / Math.Sqrt(count);
     }
 
-    /// <summary>まだ動かしていないシーンに描く、星の集まり、宇宙の始まりの並び、合体するブラックホール、中性子星。どれも無ければ null。</summary>
+    /// <summary>まだ動かしていないシーンに描く、星の集まり、宇宙の始まりの並び、合体するブラックホール、中性子星、気体の星。どれも無ければ null。</summary>
     public static IReadOnlyDictionary<Guid, Surface>? Preview(Scene scene)
     {
         Dictionary<Guid, Surface>? result = null;
@@ -83,6 +83,8 @@ public static class StarField
             (result ??= [])[node.Id] = Merger.Preview(node, scene.WorldPose(node.Id));
         foreach (var node in scene.Nodes.Values.OfType<SceneObject>().Where(n => n.Trait(TraitKeys.NeutronStar) is not null))
             (result ??= [])[node.Id] = NeutronStar.Preview(node, scene.WorldPose(node.Id));
+        foreach (var node in scene.Nodes.Values.OfType<SceneObject>().Where(n => n.Trait(TraitKeys.GasStar) is not null))
+            (result ??= [])[node.Id] = GasStar.Preview(node, scene.WorldPose(node.Id));
         return result;
     }
 
