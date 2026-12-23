@@ -98,6 +98,11 @@ public static class GroupShape
                 var reach = Vector3D.One * (2.5 * stars.Real("radius"));
                 yield return (pose.Position - reach, pose.Position + reach, false);
             }
+            else if (node.Trait(TraitKeys.GasStar) is { } gas)
+            {
+                var reach = Vector3D.One * gas.Real("radius");
+                yield return (pose.Position - reach, pose.Position + reach, false);
+            }
             else if (node.Trait(TraitKeys.Merger) is { } holes)
             {
                 var merger = Merger.Of(holes);

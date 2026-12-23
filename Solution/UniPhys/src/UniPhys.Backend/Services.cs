@@ -564,6 +564,16 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
                 Number("合体した後の自転（限界を 1）", "Spin after the merger (limit = 1)", Dimension.None, pair?.Turn);
                 Number("重力波になった質量（太陽を 1）", "Mass turned into waves (Sun = 1)", Dimension.None, pair?.Lost / StarField.Sun);
             }
+            if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.GasStar) is { } gas)
+            {
+                var (star, mass) = (body?.GasStar, gas.Real("mass") / 100);
+                Vector("速度", "Velocity", Dimension.Velocity, body?.Velocity);
+                Number("星としてまとまっている分（%）", "Still held together as a star (%)", Dimension.None, star?.Whole / mass);
+                Number("ブラックホールに捕まった分（%）", "Caught by the black hole (%)", Dimension.None, star?.Caught / mass);
+                Number("ブラックホールに落ちた分（%）", "Fallen into the black hole (%)", Dimension.None, star?.Swallowed / mass);
+                Number("最も濃い所の密度", "Highest density", Dimension.Density, star?.Density);
+                Number("最も熱い所の温度", "Highest temperature", Dimension.Temperature, star?.Heat);
+            }
             if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.NeutronStar) is not null)
             {
                 var star = body?.NeutronStar;

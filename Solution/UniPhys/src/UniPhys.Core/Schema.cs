@@ -121,7 +121,7 @@ public sealed record TraitDefinition(string Key, LocalizedText Name, ImmutableAr
 
 public static class TraitKeys
 {
-    public const string Jet = "jet", Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics", Heat = "heat", Electromagnetism = "electromagnetism", Particles = "particles", Container = "container", Wave = "wave", Potential = "potential", Gas = "gas", BlackHole = "blackHole", FieldSlice = "fieldSlice", Stars = "stars", Universe = "universe", Merger = "merger", NeutronStar = "neutronStar", Joint = "joint";
+    public const string Jet = "jet", Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics", Heat = "heat", Electromagnetism = "electromagnetism", Particles = "particles", Container = "container", Wave = "wave", Potential = "potential", Gas = "gas", BlackHole = "blackHole", FieldSlice = "fieldSlice", Stars = "stars", Universe = "universe", Merger = "merger", NeutronStar = "neutronStar", GasStar = "gasStar", Joint = "joint";
 }
 
 public static class SchemaCatalog
@@ -403,6 +403,24 @@ public static class SchemaCatalog
                 Min = 0, Max = 0.99, RequiresReset = true, VisibleWhen = ("kind", ["disk"]), Default = _ => new PropertyValue.Real(0.8),
             },
             InitialVector("velocity", new("初速度", "Initial velocity"), Dimension.Velocity),
+        ]) { IsPhysical = true, Scales = [SceneScale.Macro] },
+
+        new(TraitKeys.GasStar, new("気体の星", "Star of gas"),
+        [
+            new("mass", PropertyType.Real, new("質量", "Mass"), new("太陽を 1 とする。「ブラックホール」を付けた物があれば、その重力の中を動く。ブラックホールの 100 分の 1 より軽くする", "In units of the Sun. The star moves in the gravity of an object with the Black hole trait, which must be at least 100 times heavier"))
+            {
+                Dimension = Dimension.Mass, Unit = new("M☉", StarField.Sun), Min = 0, ExclusiveMin = true, RequiresReset = true, Default = _ => new PropertyValue.Real(StarField.Sun),
+            },
+            new("radius", PropertyType.Real, new("半径", "Radius"), new("太陽を 1 とする（約 70 万 km）。中の密度と圧力は、自分の重力とつり合うように決まる", "In units of the Sun (about 700,000 km). The density and pressure inside follow from balance with its own gravity"))
+            {
+                Dimension = Dimension.Length, Unit = new("R☉", GasStar.Sun), Min = 0, ExclusiveMin = true, RequiresReset = true, Default = _ => new PropertyValue.Real(GasStar.Sun),
+            },
+            InitialVector("velocity", new("初速度", "Initial velocity"), Dimension.Velocity) with { VisibleWhen = null },
+            InitialVector("angularVelocity", new("自転の角速度", "Angular velocity"), Dimension.AngularVelocity) with { VisibleWhen = null },
+            new("count", PropertyType.Real, new("粒の数", "Number of grains"), new("星の気体を表す粒の数。多いほど、細い流れまで正確で、遅い。計算の時間は、多い時は数の2乗に比例する", "Grains that carry the gas. More of them resolve thinner streams and take longer; the time grows with the square of a large number"))
+            {
+                Min = 500, Max = 50_000, RequiresReset = true, Default = _ => new PropertyValue.Real(5000),
+            },
         ]) { IsPhysical = true, Scales = [SceneScale.Macro] },
 
         new(TraitKeys.Jet, new("宇宙ジェット", "Relativistic jet"),

@@ -21,6 +21,8 @@ public sealed record BodyReport(Vector3D Velocity, Vector3D AngularVelocity, dou
     public MergerReport? Merger { get; init; }
     /// <summary>中性子星の今の姿。ほかの物では null。</summary>
     public NeutronStarReport? NeutronStar { get; init; }
+    /// <summary>気体の星の今の姿。ほかの物では null。</summary>
+    public GasStarReport? GasStar { get; init; }
     /// <summary>噴流の先端までの距離 [m] と、最も速い所のローレンツ因子。</summary>
     public (double Reach, double Gamma)? Jet { get; init; }
     /// <summary>閉じ込めた気体の圧力 [Pa] と体積 [m³]。気体でなければ null。</summary>
@@ -88,6 +90,14 @@ public sealed record MergerReport(double Distance, double? First, double? Second
 /// <param name="Clock">中心の時計の進み。遠くの時計を 1 とする。ブラックホールになった後は null。</param>
 /// <param name="Hole">ブラックホールになった後の質量 [kg]。それまでは null。</param>
 public sealed record NeutronStarReport(double Radius, double? Density, double? Clock, double? Hole);
+
+/// <summary>気体の星の、今の行き先ごとの質量 [kg]。どれにも入らない分は、離れて遠くへ飛んでいく。</summary>
+/// <param name="Whole">自分の重力でまとまっている分。</param>
+/// <param name="Caught">星から離れ、ブラックホールの重力に捕まっている分。</param>
+/// <param name="Swallowed">ブラックホールに落ちた分。</param>
+/// <param name="Density">最も濃い所の密度 [kg/m³]。</param>
+/// <param name="Heat">最も熱い所の温度 [K]。水素とヘリウムの、完全に電離した気体とみなす。</param>
+public sealed record GasStarReport(double Whole, double Caught, double Swallowed, double Density, double Heat);
 
 /// <summary>星の集まりの、今の広がりと動き。暗黒物質は含まない。</summary>
 /// <param name="HalfRadius">重心から測った、半分の星が入る半径 [m]。</param>
