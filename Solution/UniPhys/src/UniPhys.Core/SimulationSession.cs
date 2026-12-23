@@ -37,7 +37,7 @@ public sealed class SimulationSession(Scene scene, Func<Scene, IWorld>? build = 
 
     public EditOutcome Edit(SceneEdit edit, long baseRevision, bool allowReset = false)
     {
-        if (!CanEdit)
+        if (!CanEdit && !IsViewOnly(edit))
             return new(EditStatus.NotEditable);
         if (baseRevision != Revision)
             return new(EditStatus.Stale);
@@ -60,6 +60,14 @@ public sealed class SimulationSession(Scene scene, Func<Scene, IWorld>? build = 
         Revision++;
         return new(EditStatus.Applied);
     }
+
+    /// <summary>カメラの設定のように、見え方だけを変える編集か。物理の結果に影響しないので、実行中でも受け付ける。</summary>
+    private static bool IsViewOnly(SceneEdit edit) => edit switch
+    {
+        SceneEdit.Batch { Edits: [_, ..] edits } => edits.All(IsViewOnly),
+        SceneEdit.SetProperty p => SchemaCatalog.Find(p.Trait)?.EditableWhileRunning == true,
+        _ => false,
+    };
 
     /// <summary>カメラや補助線など、物理に関わらない表示の変更。実行中でもできる。</summary>
     public void SetView(ViewSettings view)

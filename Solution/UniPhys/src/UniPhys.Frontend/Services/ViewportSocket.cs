@@ -103,6 +103,8 @@ public static class ViewportSocket
     private static async Task ReceiveInputs(WebSocket socket, AppState app, SemaphoreSlim ready, SemaphoreSlim sending, CancellationToken stop)
     {
         var buffer = new byte[4096];
+        // 最後に押したのがハンドルの上か。
+        var onHandle = false;
         while (true)
         {
             var message = await socket.ReceiveAsync(buffer, stop);
@@ -122,6 +124,7 @@ public static class ViewportSocket
                     var begin = await app.View.DragGizmoAsync(new() { Phase = GizmoInput.Types.Phase.Begin, Frame = input.Frame, X = input.X, Y = input.Y }, cancellationToken: stop);
                     var grabbed = begin.Status == Contracts.Status.Applied;
                     // つかめない時も、ハンドルの上なら視点は動かさない。
+                    onHandle = grabbed || begin.Status == Contracts.Status.ResetRequired;
                     var blocked = begin.Status is Contracts.Status.ResetRequired or Contracts.Status.NotEditable;
                     if (begin.Status == Contracts.Status.ResetRequired)
                         app.Confirm(new(app.L["ResetTitle"], app.L["ResetMessage"], app.L["ResetOnly"], () => app.Control(ControlRequest.Types.Action.Reset)));
@@ -150,6 +153,10 @@ public static class ViewportSocket
                     var result = await app.View.MoveCameraAsync(new() { Kind = kind, Dx = input.Dx, Dy = input.Dy }, cancellationToken: stop);
                     if (result.Status == Contracts.Status.Ignored)
                         app.Notify(app.L["FreeCameraOnly"], false);
+                    break;
+                case "home":
+                    if (!onHandle)
+                        await app.View.MoveCameraAsync(new() { Kind = CameraInput.Types.Kind.Home }, cancellationToken: stop);
                     break;
                 case "mode":
                     await app.SetView(new() { Gizmo = (GizmoKind)Math.Clamp((int)input.X, 0, 2) });

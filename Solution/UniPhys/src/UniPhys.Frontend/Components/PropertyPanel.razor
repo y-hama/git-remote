@@ -3,7 +3,7 @@
 <section class="panel property-panel" data-testid="properties">
     @* 実行中の注記は見出しの行に置く。再生と一時停止で、下の入力欄が上下しないようにするため。 *@
     <h2 class="heading">@L["Properties"]
-        @if (App.PrimaryNode is not null && !App.CanEdit)
+        @if (App.PrimaryNode is { } shown && !App.CanEdit && !Live(shown))
         {
             <span class="note" data-testid="read-only" title="@L["RunningReadOnly"]">@L["RunningReadOnly"]</span>
         }
@@ -44,11 +44,11 @@
                     <label class="check"><input type="checkbox" disabled="@(!App.CanEdit)" checked="@node.Unified" data-testid="unified"
                         @onchange="e => App.Edit(new EditItem { SetUnified = new() { Id = node.Id, Value = (bool)e.Value! } })" />@L["Unified"]</label>
                 }
-                <ValueEditor Id="position" Label="@L["Position"]" Unit="schema.Length" Vector="node.Position" Disabled="!App.CanEdit" OnVector="(v, c) => Transform(new() { Id = node.Id, Position = v }, c)" />
-                <ValueEditor Id="rotation" Label="@L["Rotation"]" Unit="schema.Angle" Vector="node.Euler" Disabled="!App.CanEdit" OnVector="(v, c) => Transform(new() { Id = node.Id, Euler = v }, c)" />
+                <ValueEditor @key="@($"{node.Id}/position")" Id="position" Label="@L["Position"]" Unit="schema.Length" Vector="node.Position" Disabled="!App.CanEdit" OnVector="(v, c) => Transform(new() { Id = node.Id, Position = v }, c)" />
+                <ValueEditor @key="@($"{node.Id}/rotation")" Id="rotation" Label="@L["Rotation"]" Unit="schema.Angle" Vector="node.Euler" Disabled="!App.CanEdit" OnVector="(v, c) => Transform(new() { Id = node.Id, Euler = v }, c)" />
                 @if (node.Scale is not null)
                 {
-                    <ValueEditor Id="scale" Label="@L["ScaleFactor"]" Unit="One" Vector="node.Scale" Disabled="!App.CanEdit" OnVector="(v, c) => Transform(new() { Id = node.Id, Scale = v }, c)" />
+                    <ValueEditor @key="@($"{node.Id}/scale")" Id="scale" Label="@L["ScaleFactor"]" Unit="One" Vector="node.Scale" Disabled="!App.CanEdit" OnVector="(v, c) => Transform(new() { Id = node.Id, Scale = v }, c)" />
                 }
             }
             else
@@ -56,7 +56,7 @@
                 var definition = Find(schema, current.Key);
                 @foreach (var property in definition.Properties.Where(p => IsVisible(p, current)))
                 {
-                    <PropertyField @key="@($"{node.Id}/{current.Key}/{property.Key}")" Node="@node.Id" Trait="current" Property="property" />
+                    <PropertyField @key="@($"{node.Id}/{current.Key}/{property.Key}")" Node="@node.Id" Trait="current" Property="property" Live="definition.EditableWhileRunning" />
                 }
                 <button class="danger" data-testid="trait-remove" disabled="@(!App.CanEdit)" @onclick="() => App.Edit(new EditItem { RemoveTrait = new() { Id = node.Id, Trait = current.Key } })">@L["RemoveTrait"]</button>
             }
@@ -66,10 +66,14 @@
 
 @code {
     private static readonly UnitData One = new() { SiPerUnit = 1 };
-    private string tab = "", choice = "";
+    /// <summary>最後に開いたタブ。選んだ物を変えても保ち、その特性が無い物では「配置」を出す。</summary>
+    private string tab = "";
+    private string choice = "";
 
     private TraitData? Current(NodeData node) => node.Traits.FirstOrDefault(t => t.Key == tab);
     private static TraitSchema Find(Schema schema, string key) => schema.Traits.First(t => t.Key == key);
+
+    private bool Live(NodeData node) => Current(node) is { } trait && App.Schema is { } schema && Find(schema, trait.Key).EditableWhileRunning;
 
     private static bool IsVisible(PropertySchema p, TraitData trait) =>
         p.VisibleWhenKey.Length == 0 || p.VisibleWhenValues.Contains(trait.Values[p.VisibleWhenKey].Text);
