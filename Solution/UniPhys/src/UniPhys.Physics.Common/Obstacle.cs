@@ -53,6 +53,8 @@ public interface IObstacles
 public struct Obstacle<T> where T : unmanaged, INumber<T>
 {
     public int Kind;
+    /// <summary>IObstacles での番号。</summary>
+    public int Id;
     public Vec3<T> Size, Center, Velocity, Angular;
     /// <summary>形の座標から、領域の座標への回転。</summary>
     public Mat3<T> Axes;
@@ -207,7 +209,7 @@ public sealed class ObstacleBuffer<T, TReal> : IDisposable where T : unmanaged, 
         {
             var form = source!.Forms[i];
             ref var o = ref all[i];
-            (o.Kind, o.Size, o.Friction) = ((int)form.Kind, Vector(form.Size * (1 / units.Length)), TReal.From(form.Friction));
+            (o.Kind, o.Id, o.Size, o.Friction) = ((int)form.Kind, i, Vector(form.Size * (1 / units.Length)), TReal.From(form.Friction));
             if (form.Samples is not { } s)
                 continue;
             (o.First, o.X, o.Y, o.Z, o.Low, o.Density) = (distances.Count, s.X, s.Y, s.Z, Vector(s.Low * (1 / units.Length)), TReal.From(units.Length / s.Spacing));

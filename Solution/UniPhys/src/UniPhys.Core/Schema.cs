@@ -236,6 +236,10 @@ public static class SchemaCatalog
             {
                 Dimension = Dimension.Viscosity, Min = 0, RequiresReset = true, VisibleWhen = ("model", ["fluid"]), Default = _ => new PropertyValue.Real(0.001),
             },
+            new("thickening", PropertyType.Real, new("粘りが10倍になる冷え方", "Cooling that thickens tenfold"), new("この温度だけ冷えると、粘性率が10倍になり、温まると減る。「粘性率」は「熱」の特性の「初めの温度」での値になる。溶岩は約 60 K、溶けたガラスは約 150 K、蜂蜜は約 20 K。0 なら温度で変わらない", "Cooling by this much makes the fluid ten times as viscous, and warming reverses it. The viscosity is the value at the initial temperature of the Heat trait. About 60 K for lava, 150 K for molten glass and 20 K for honey; 0 for no change"))
+            {
+                Dimension = Dimension.Temperature, Min = 0, RequiresReset = true, VisibleWhen = ("model", ["fluid"]), Default = _ => new PropertyValue.Real(0),
+            },
             new("expansion", PropertyType.Real, new("温まった時の膨張率", "Thermal expansion"), new("1 K 温まった時に体積が増える割合。「熱」の特性を付けると、温かい所が浮いて対流が起きる。水は 20 ℃ で約 0.0002、60 ℃ で約 0.0005", "Growth in volume per kelvin. With the Heat trait, warm fluid rises and convects. About 0.0002 for water at 20 °C and 0.0005 at 60 °C"))
             {
                 Dimension = Dimension.Expansion, Min = 0, RequiresReset = true, VisibleWhen = ("model", ["fluid"]), Default = _ => new PropertyValue.Real(2.07e-4),

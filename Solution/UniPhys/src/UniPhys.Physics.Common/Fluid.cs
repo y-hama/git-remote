@@ -59,5 +59,7 @@ public sealed record WaterHeat(double Conductivity, double Capacity, double Expa
 {
     /// <summary>水面が光として出す熱の割合と、水面の上の空気。始めの値では、水面は熱を通さない。</summary>
     public double Emissivity { get; init; }
+    /// <summary>粘性率が10倍になる、温度の下がり方 [K] と、FluidMaterial の粘性率になる温度 [K]。null なら、粘性率は温度によらない。</summary>
+    public (double Tenfold, double Temperature)? Thickening { get; init; }
     public HeatSurroundings Outside { get; init; }
 }
