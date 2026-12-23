@@ -32,10 +32,13 @@ public sealed class SlicePaint(Accelerator accelerator) : IDisposable
                 Origin = new((float)Vector3D.Dot(x, from), (float)Vector3D.Dot(y, from), (float)Vector3D.Dot(z, from)),
                 X = s.X, Y = s.Y, First = numbers.Count, Signed = s.Signed ? 1 : 0,
                 ArrowX = s.Arrows?.X ?? 0, ArrowY = s.Arrows?.Y ?? 0, FirstArrow = numbers.Count + s.Values.Length, Shape = (float)(s.Width / s.Height), Size = (float)(s.Width / camera.Focus),
+                Solid = s.Solid ? 1 : 0, FirstLine = numbers.Count + s.Values.Length + 3 * (s.Arrows?.Items.Length ?? 0), Lines = s.Contours is { } drawn ? (float)(1 / drawn.Step) : 0,
             });
             numbers.AddRange(s.Values);
             if (s.Arrows is { } needles)
                 numbers.AddRange(needles.Items.SelectMany(n => new[] { n.X, n.Y, n.Opacity }));
+            if (s.Contours is { } contours)
+                numbers.AddRange(contours.Values);
         }
         draw(blocks, blockSize, view, places.Upload(all), values.Upload(numbers), depth, color);
     }
@@ -73,15 +76,20 @@ public sealed class SlicePaint(Accelerator accelerator) : IDisposable
                 var (u, v) = (s.Origin.X + best * Float3.Dot(s.R0, d), s.Origin.Y + best * Float3.Dot(s.R1, d));
                 if (!(XMath.Abs(u) <= 1f && XMath.Abs(v) <= 1f))
                     continue;
-                var value = Sample(s, u, v, values);
-                var hide = strongest * XMath.Min(XMath.Abs(value), 1f);
-                var paint = s.Signed == 0 ? new Float3(0.15f, 0.85f, 0.6f) : value > 0f ? new Float3(1f, 0.35f, 0.04f) : new Float3(0.05f, 0.35f, 1f);
+                var value = s.Solid != 0 ? Middle(s, u, v, values) : Sample(s.X, s.Y, s.First, u, v, values);
+                var hide = s.Solid != 0 ? 1f : strongest * XMath.Min(XMath.Abs(value), 1f);
+                var paint = s.Solid != 0 ? Warm(value) : s.Signed == 0 ? new Float3(0.15f, 0.85f, 0.6f) : value > 0f ? new Float3(1f, 0.35f, 0.04f) : new Float3(0.05f, 0.35f, 1f);
                 light = light * (1f - hide) + paint * hide;
+                // 画素1つが面の上で覆う幅。斜めから見ると広がる。
+                var pixel = best * camera.PixelSize / XMath.Max(XMath.Abs(Float3.Dot(s.R2, d)), 0.05f) / s.Size;
+                if (s.Lines > 0f)
+                {
+                    var line = 0.55f * Contour(s, u, v, pixel, values);
+                    light = light * (1f - line) + new Float3(0.75f, 0.85f, 1f) * line;
+                }
                 if (s.ArrowX > 0)
                 {
-                    // 画素1つが面の上で覆う幅。斜めから見ると広がる。
-                    var slant = XMath.Max(XMath.Abs(Float3.Dot(s.R2, d)), 0.05f);
-                    var arrow = 0.9f * Arrow(s, u, v, best * camera.PixelSize / slant / s.Size, values);
+                    var arrow = 0.9f * Arrow(s, u, v, pixel, values);
                     light = light * (1f - arrow) + new Float3(0.9f, 0.9f, 0.9f) * arrow;
                 }
                 touched = true;
@@ -116,14 +124,48 @@ public sealed class SlicePaint(Accelerator accelerator) : IDisposable
     }
 
     /// <summary>まわりの4つの値を、距離に応じて混ぜる。値は、面の端から端までを等分した点にある。</summary>
-    private static float Sample(SliceData s, float u, float v, ArrayView<float> values)
+    private static float Sample(int nx, int ny, int first, float u, float v, ArrayView<float> values) => Mixed(nx, ny, first, (u + 1f) * 0.5f * (nx - 1), (v + 1f) * 0.5f * (ny - 1), values);
+
+    /// <summary>同じく、値がマス目の真ん中にある時。端では、最も近い値のままにする。</summary>
+    private static float Middle(SliceData s, float u, float v, ArrayView<float> values) =>
+        Mixed(s.X, s.Y, s.First, XMath.Clamp((u + 1f) * 0.5f * s.X - 0.5f, 0f, s.X - 1f), XMath.Clamp((v + 1f) * 0.5f * s.Y - 0.5f, 0f, s.Y - 1f), values);
+
+    private static float Mixed(int nx, int ny, int first, float x, float y, ArrayView<float> values)
     {
-        var (x, y) = ((u + 1f) * 0.5f * (s.X - 1), (v + 1f) * 0.5f * (s.Y - 1));
-        var (i, j) = (XMath.Clamp((int)x, 0, s.X - 2), XMath.Clamp((int)y, 0, s.Y - 2));
+        var (i, j) = (XMath.Clamp((int)x, 0, nx - 2), XMath.Clamp((int)y, 0, ny - 2));
         var (fx, fy) = (x - i, y - j);
-        var at = s.First + j * s.X + i;
-        return (values[at] * (1f - fx) + values[at + 1] * fx) * (1f - fy) + (values[at + s.X] * (1f - fx) + values[at + s.X + 1] * fx) * fy;
+        var at = first + j * nx + i;
+        return (values[at] * (1f - fx) + values[at + 1] * fx) * (1f - fy) + (values[at + nx] * (1f - fx) + values[at + nx + 1] * fx) * fy;
     }
+
+    /// <summary>等高線が画素を覆う割合。線の太さは約 1.3 画素。</summary>
+    /// <param name="pixel">画素の幅 ÷ 面の横の長さ。</param>
+    private static float Contour(SliceData s, float u, float v, float pixel, ArrayView<float> values)
+    {
+        // 格子の幅より細かい差をとると、線の太さが格子ごとに変わって見える。
+        var (du, dv) = (XMath.Max(2f * pixel, 2f / s.X), XMath.Max(2f * pixel * s.Shape, 2f / s.Y));
+        var (gx, gy) = ((Level(s, u + du, v, values) - Level(s, u - du, v, values)) * pixel / du, (Level(s, u, v + dv, values) - Level(s, u, v - dv, values)) * pixel * s.Shape / dv);
+        var change = XMath.Sqrt(gx * gx + gy * gy);
+        var here = Level(s, u, v, values) + 0.5f;
+        var away = XMath.Abs(here - XMath.Floor(here) - 0.5f);
+        // 線が画素より混む所では、線を薄くして模様が出ないようにする。
+        return XMath.Clamp(1.15f - away / XMath.Max(change, 1e-9f), 0f, 1f) * XMath.Clamp(2f - 6f * change, 0f, 1f);
+    }
+
+    /// <summary>等高線の値 ÷ 線の間隔。</summary>
+    private static float Level(SliceData s, float u, float v, ArrayView<float> values) =>
+        Sample(s.X + 1, s.Y + 1, s.FirstLine, XMath.Clamp(u, -1f, 1f), XMath.Clamp(v, -1f, 1f), values) * s.Lines;
+
+    /// <summary>暗い紫から、橙を通って、黄までの色（inferno を多項式で近似したもの）。</summary>
+    private static Float3 Warm(float t)
+    {
+        t = XMath.Clamp(t, 0f, 1f);
+        var c = new Float3(0.0002f, 0.0017f, -0.0195f) + (new Float3(0.1065f, 0.5640f, 3.9327f) + (new Float3(11.6025f, -3.9729f, -15.9424f) + (new Float3(-41.7040f, 17.4364f, 44.3541f)
+            + (new Float3(77.1629f, -33.4024f, -81.8073f) + (new Float3(-71.3194f, 32.6261f, 73.2095f) + new Float3(25.1311f, -12.2427f, -23.0703f) * t) * t) * t) * t) * t) * t;
+        return new(Shine(c.X), Shine(c.Y), Shine(c.Z));
+    }
+
+    private static float Shine(float srgb) => RayTracer.Linear((uint)(XMath.Clamp(srgb, 0f, 1f) * 255f + 0.5f));
 }
 
 /// <summary>断面の置き方。行 R0 と R1 は、カメラ中心の座標から、面の端が ±1 になる座標への変換。R2 は面に垂直な向き。</summary>
@@ -135,4 +177,7 @@ public struct SliceData
     public int ArrowX, ArrowY, FirstArrow;
     /// <summary>横 ÷ 縦の長さと、横の長さ ÷ 注視距離。</summary>
     public float Shape, Size;
+    /// <summary>透けない色で塗るか。等高線の値の始まりと、値1あたりの線の数。線が無ければ 0。</summary>
+    public int Solid, FirstLine;
+    public float Lines;
 }

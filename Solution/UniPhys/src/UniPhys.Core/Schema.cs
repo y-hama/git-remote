@@ -121,7 +121,7 @@ public sealed record TraitDefinition(string Key, LocalizedText Name, ImmutableAr
 
 public static class TraitKeys
 {
-    public const string Jet = "jet", Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics", Heat = "heat", Electromagnetism = "electromagnetism", Particles = "particles", Container = "container", Wave = "wave", Potential = "potential", Gas = "gas", BlackHole = "blackHole", FieldSlice = "fieldSlice", Stars = "stars", Universe = "universe", Merger = "merger", NeutronStar = "neutronStar", Joint = "joint";
+    public const string Jet = "jet", Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics", Heat = "heat", Electromagnetism = "electromagnetism", Particles = "particles", Container = "container", Wave = "wave", Potential = "potential", Gas = "gas", BlackHole = "blackHole", FieldSlice = "fieldSlice", Stars = "stars", Universe = "universe", Merger = "merger", NeutronStar = "neutronStar", Joint = "joint", Plasma = "plasma";
 }
 
 public static class SchemaCatalog
@@ -435,6 +435,46 @@ public static class SchemaCatalog
             {
                 EditableWhileRunning = true, Min = 0.01, Max = 100, Default = _ => new PropertyValue.Real(1),
             },
+        ]) { IsPhysical = true, Scales = [SceneScale.Macro] },
+
+        new(TraitKeys.Plasma, new("磁場を持つ気体", "Magnetized gas"),
+        [
+            Choice("start", new("始めの様子", "Initial state"), new("電子と原子核に分かれた水素の気体。磁力線は気体と一緒に動き、曲げられると元に戻ろうとする。奥行きの向きには一様とする", "Hydrogen split into electrons and nuclei. Field lines move with the gas and resist bending. Everything is uniform along the depth"), true, "vortex",
+                new("vortex", new("渦のぶつかり合い（Orszag–Tang）", "Colliding vortices (Orszag–Tang)")), new("shear", new("すれ違う流れ", "Shearing flows")), new("blast", new("爆発", "Explosion"))),
+            new("size", PropertyType.Real, new("1辺の長さ", "Side length"), new("X（赤の軸）と Y（緑の軸）の向きに広がる正方形", "A square along X (red) and Y (green)"))
+            {
+                Dimension = Dimension.Length, Unit = new("km", 1e3), Min = 0, ExclusiveMin = true, RequiresReset = true, Default = _ => new PropertyValue.Real(1e7),
+            },
+            new("number", PropertyType.Real, new("陽子の数（1 cm³ あたり）", "Protons per cm³"), new("太陽のコロナは約 10⁹、星と星の間は約 1", "About 10⁹ in the solar corona and 1 between the stars"))
+            {
+                Min = 0, ExclusiveMin = true, RequiresReset = true, Default = _ => new PropertyValue.Real(1e9),
+            },
+            new("temperature", PropertyType.Real, new("温度", "Temperature"), new("太陽のコロナは約 100 万 K。約 1 万 K より低いと、水素は電子と原子核に分かれない", "About a million K in the solar corona; below about 10,000 K hydrogen is not split"))
+            {
+                Dimension = Dimension.Temperature, Min = 1e4, RequiresReset = true, Default = _ => new PropertyValue.Real(1e6),
+            },
+            new("speed", PropertyType.Real, new("流れの速さ", "Flow speed"), new("渦では、縦と横それぞれの最も速い所の速さ。すれ違う流れでは、それぞれの流れの速さ", "The top speed across and up for vortices; the speed of each stream for shearing flows"))
+            {
+                Dimension = Dimension.Velocity, Unit = new("km/s", 1e3), Min = 0, ExclusiveMin = true, RequiresReset = true, VisibleWhen = ("start", ["vortex", "shear"]), Default = _ => new PropertyValue.Real(1.66e5),
+            },
+            new("field", PropertyType.Real, new("磁場の強さ", "Magnetic field"), new("強いほど、磁力線が流れを抑える。太陽のコロナは 1〜100 G、星と星の間は約 5 μG", "A stronger field holds the flow back; 1–100 G in the solar corona and about 5 μG between the stars"))
+            {
+                Dimension = Dimension.MagneticField, Unit = new("G", 1e-4), Min = 0, RequiresReset = true, Default = _ => new PropertyValue.Real(1.45e-4),
+            },
+            new("hot", PropertyType.Real, new("爆発する所の温度 ÷ まわりの温度", "Temperature of the explosion ÷ surroundings"), new("真ん中の、半径が1辺の 1/10 の円の中だけを熱くする", "Only a circle at the center, a tenth of the side in radius, is heated"))
+            {
+                Min = 1, Max = 1000, RequiresReset = true, VisibleWhen = ("start", ["blast"]), Default = _ => new PropertyValue.Real(100),
+            },
+            Choice("grid", new("格子の細かさ", "Grid"), new("細かいほど、細い渦や衝撃波まで解ける。1段階で、計算は約 8 倍になる", "Finer grids resolve smaller eddies and shocks; each step costs about 8 times more"), true, "normal",
+                new("coarse", new("粗い（1辺 128）", "Coarse (128 per side)")), new("normal", new("標準（256）", "Normal (256)")), new("fine", new("細かい（512）", "Fine (512)")), new("finest", new("とても細かい（1024）", "Finest (1024)"))),
+            Choice("display", new("色で表す量", "Quantity in color"), new("暗い紫が小さく、橙から黄が大きい。目に見える色ではない", "Dark purple is small, orange to yellow is large. These are not visible colors"), false, "density",
+                new("density", new("密度", "Density")), new("temperature", new("温度", "Temperature")), new("pressure", new("圧力", "Pressure")), new("field", new("磁場の強さ", "Magnetic field strength"))) with { EditableWhileRunning = true },
+            new("span", PropertyType.Real, new("色の範囲（倍）", "Range of colors (times)"), new("始めの値の 1/この値 から この値 倍までを、色の端から端までにする", "The colors run from 1/this to this many times the initial value"))
+            {
+                EditableWhileRunning = true, Min = 1.01, Max = 1e6, Default = _ => new PropertyValue.Real(4),
+            },
+            Choice("lines", new("磁力線", "Field lines"), new("計算した磁場の、隣り合う線の間を通る磁束がどこも同じになるように引く。線が混むほど磁場が強い", "Drawn so that equal flux passes between neighboring lines; closer lines mean a stronger field"), false, "show",
+                new("show", new("表示する", "Show")), new("hide", new("表示しない", "Hide"))) with { EditableWhileRunning = true },
         ]) { IsPhysical = true, Scales = [SceneScale.Macro] },
 
         new(TraitKeys.Universe, new("膨張する宇宙", "Expanding universe"),

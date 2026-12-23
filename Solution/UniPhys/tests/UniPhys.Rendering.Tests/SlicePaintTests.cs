@@ -54,6 +54,30 @@ public sealed class SlicePaintTests : IDisposable
         Assert.True(strength.G > strength.R && strength.G > strength.B, $"{strength}");
     }
 
+    /// <summary>磁場を持つ気体は、大きい値ほど明るい透けない色で描き、磁力線を、値が線の間隔の整数倍の所に引く。</summary>
+    [Fact]
+    public void Plasma_is_painted_by_quantity_with_lines_along_the_field()
+    {
+        const int side = 16;
+        var id = Guid.NewGuid();
+        // 左半分は密度 1/4、右半分は 4。磁束は Y に比例し、線は横向きになる。
+        var sheet = new PlasmaSheet(Pose.Identity, 8, side, [.. Enumerable.Range(0, side * side).Select(i => new PlasmaCell(i % side < side / 2 ? 0.25f : 4f, 1, 1))], [.. Enumerable.Range(0, (side + 1) * (side + 1)).Select(i => (i / (side + 1)) / (float)side / 4)]);
+        byte[] Draw(string lines)
+        {
+            var scene = SceneEditor.Apply(Scene.Create(SceneScale.Macro), new SceneEdit.Batch([new SceneEdit.AddObject(id, "気体", null, [TraitKeys.Plasma]), new SceneEdit.SetProperty(id, TraitKeys.Plasma, "lines", new PropertyValue.Text(lines))])).Scene;
+            scene = scene with { View = scene.View with { ShowAxes = false, ShowGrid = false, FreeCamera = new(Vector3D.Zero, 10, -Math.PI / 2, Math.PI / 2 * 0.999, 0.8) } };
+            return tracer.Render(scene, Camera.Of(scene), width, height, surfaces: new Dictionary<Guid, Surface> { [id] = new(new([], [], 0), []) { Plasma = sheet } }).Rgba;
+        }
+        var (plain, lined) = (Draw("hide"), Draw("show"));
+        int Light(byte[] image, int x, int y) => image[4 * (y * width + x)] + image[4 * (y * width + x) + 1] + image[4 * (y * width + x) + 2];
+        Assert.True(Light(plain, width / 2 + 10, height / 2) > 400);
+        Assert.True(Light(plain, width / 2 - 10, height / 2) < 20);
+        // 左の暗い側で、明るくなった行。磁束は 0 から 1/4 まで変わるので、間隔 1/24 の線は、端を除いて5本。
+        var bright = Enumerable.Range(1, height - 2).Where(y => Light(lined, width / 2 - 10, y) > 60 && Light(lined, width / 2 - 10, y) >= Light(lined, width / 2 - 10, y - 1) && Light(lined, width / 2 - 10, y) > Light(lined, width / 2 - 10, y + 1)).ToArray();
+        Assert.InRange(bright.Length, 5, 7);
+        Assert.All(bright, y => Assert.Equal(Light(lined, width / 2 - 10, y), Light(lined, width / 2 - 14, y), 12.0));
+    }
+
     /// <summary>矢印は、場の向きに細くとがる。面から外れる場では消える。</summary>
     [Fact]
     public void Arrow_points_along_the_field()

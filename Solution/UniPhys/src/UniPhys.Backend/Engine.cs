@@ -47,7 +47,7 @@ public sealed class Engine : IDisposable
 {
     private const int KeptFrames = 16;
 
-    /// <summary>計算が始まる前に見せる、ブラックホールのまわりの気体。描画のスレッドだけが使う。</summary>
+    /// <summary>計算が始まる前に見せる、ブラックホールのまわりの気体か、磁場を持つ気体。描画のスレッドだけが使う。</summary>
     private (Trait Hole, IReadOnlyDictionary<Guid, Surface> Surfaces)? still;
 
     /// <summary>計算で形や状態が決まる物の、今の状態。</summary>
@@ -55,6 +55,13 @@ public sealed class Engine : IDisposable
     {
         if (s.World is null && s.Shown.InTreeOrder().OfType<SceneObject>().FirstOrDefault(n => n.Trait(TraitKeys.Jet) is not null) is { } jet)
             return new Dictionary<Guid, Surface> { [jet.Id] = JetWorld.Still(jet, s.Shown.WorldPose(jet.Id)) };
+        if (s.World is null && s.Shown.InTreeOrder().OfType<SceneObject>().FirstOrDefault(n => n.Trait(TraitKeys.Plasma) is not null) is { } plasma)
+        {
+            var start = plasma.Trait(TraitKeys.Plasma)!;
+            if (still?.Hole != start || !still.Value.Surfaces.TryGetValue(plasma.Id, out var before) || before.Plasma!.Pose != s.Shown.WorldPose(plasma.Id))
+                still = (start, new Dictionary<Guid, Surface> { [plasma.Id] = PlasmaWorld.Still(plasma, s.Shown.WorldPose(plasma.Id)) });
+            return still.Value.Surfaces;
+        }
         if (s.World is not null || s.Shown.InTreeOrder().OfType<SceneObject>().FirstOrDefault(n => n.Trait(TraitKeys.BlackHole)?.Text("disk") == "gas") is not { } hole)
             return s.Surfaces;
         var trait = hole.Trait(TraitKeys.BlackHole)!;
@@ -126,6 +133,8 @@ public sealed class Engine : IDisposable
             return MicroWorld.Create(scene, physics, Find);
         if (JetWorld.Fits(scene))
             return new JetWorld(scene, physics);
+        if (PlasmaWorld.Fits(scene))
+            return new PlasmaWorld(scene, physics);
         if (MergerWorld.Fits(scene))
             return new MergerWorld(scene, physics);
         if (NeutronStarWorld.Fits(scene))
