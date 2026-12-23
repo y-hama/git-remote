@@ -27,4 +27,14 @@ public static class StarStart
         // κ₁ が大きすぎると、星の中で拘束条件のずれが育つ。0.1 では、星もブラックホールも保たれる。
         return new(accelerator, grid, Of(star, push), slowing: 1, damping: 0.1, gas: new(star.Index, floor, star.Stiffness * Math.Pow(floor, star.Index - 1)));
     }
+
+    /// <summary>ぶつかる2つの星を解くソルバ。上下に対称とみなして、半分だけを計算する。</summary>
+    public static SpacetimeSolver Solve(Accelerator accelerator, StarPair pair, StarPairData data)
+    {
+        var large = Math.Max(pair.First.Even, pair.Second.Even);
+        // 2つとも入る範囲を等間隔にし、波が離れていく所まで、外へ広げる。
+        var grid = SpacetimeGrid.Fitted(pair.Cells, 100, Math.Max(pair.FirstPlace.Length, pair.SecondPlace.Length) + large, large, 0.12, false);
+        var floor = Math.Max(pair.First.Density, pair.Second.Density) * 1e-7;
+        return new(accelerator, grid, data.At, slowing: 1, damping: 0.1, gas: new(pair.First.Index, floor, pair.First.Stiffness * Math.Pow(floor, pair.First.Index - 1)));
+    }
 }

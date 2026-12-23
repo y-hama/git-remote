@@ -145,6 +145,8 @@ public sealed class Engine : IDisposable
             return new PlasmaWorld(scene, physics);
         if (MergerWorld.Fits(scene))
             return new MergerWorld(scene, physics);
+        if (StarPairWorld.Fits(scene))
+            return new StarPairWorld(scene, physics);
         if (NeutronStarWorld.Fits(scene))
             return new NeutronStarWorld(scene, physics);
         if (GasStarWorld.Fits(scene))

@@ -30,6 +30,28 @@ public sealed class RelativisticStar
         layers = [.. all.Select(l => l with { Even = l.Even * even, Slowing = l.Slowing + slowing })];
     }
 
+    /// <summary>質量が mass の、つぶれない星。</summary>
+    /// <exception cref="ArgumentOutOfRangeException">支えられる最も重い星より重い。</exception>
+    public static RelativisticStar Of(double mass)
+    {
+        // 質量は、中心の密度が 3.1e-3 までは、密度とともに増える。その先の星は、つぶれる。
+        var (low, high) = (new RelativisticStar(1e-5), new RelativisticStar(3.1e-3));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(mass, high.Mass);
+        ArgumentOutOfRangeException.ThrowIfLessThan(mass, low.Mass);
+        while (true)
+        {
+            // 両端を結ぶ直線と、真ん中とを、交互に使って狭める。
+            var guess = low.Density + (high.Density - low.Density) * Math.Clamp((mass - low.Mass) / (high.Mass - low.Mass), 0.05, 0.95);
+            foreach (var density in new[] { guess, 0 })
+            {
+                var star = new RelativisticStar(density > 0 ? density : (low.Density + high.Density) / 2);
+                if (Math.Abs(star.Mass / mass - 1) < 1e-6)
+                    return star;
+                (low, high) = star.Mass < mass ? (star, high) : (low, star);
+            }
+        }
+    }
+
     public double Density { get; }
     public double Stiffness { get; }
     public double Index { get; }

@@ -129,7 +129,7 @@ public sealed record TraitDefinition(string Key, LocalizedText Name, ImmutableAr
 
 public static class TraitKeys
 {
-    public const string Jet = "jet", Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics", Heat = "heat", Electromagnetism = "electromagnetism", Particles = "particles", Container = "container", Wave = "wave", Potential = "potential", Gas = "gas", BlackHole = "blackHole", FieldSlice = "fieldSlice", Stars = "stars", Universe = "universe", Merger = "merger", NeutronStar = "neutronStar", GasStar = "gasStar", Joint = "joint", Plasma = "plasma";
+    public const string Jet = "jet", Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics", Heat = "heat", Electromagnetism = "electromagnetism", Particles = "particles", Container = "container", Wave = "wave", Potential = "potential", Gas = "gas", BlackHole = "blackHole", FieldSlice = "fieldSlice", Stars = "stars", Universe = "universe", Merger = "merger", NeutronStar = "neutronStar", StarPair = "starPair", GasStar = "gasStar", Joint = "joint", Plasma = "plasma";
 }
 
 public static class SchemaCatalog
@@ -581,6 +581,22 @@ public static class SchemaCatalog
                 new("coarse", new("粗い", "Coarse")), new("standard", new("標準", "Standard")), new("fine", new("細かい", "Fine"))),
             Choice("display", new("見せ方", "View"), new("表面を見るか、中心を通る面で切って、中の密度を見るか", "Show the surface, or the density inside on a plane through the center"), true, "inside",
                 new("inside", new("切り口の密度", "Density on a cut")), new("surface", new("表面", "Surface"))),
+        ]) { IsPhysical = true, Scales = [SceneScale.Macro] },
+
+        new(TraitKeys.StarPair, new("ぶつかる中性子星", "Colliding neutron stars"),
+        [
+            Solar("first", new("1つめの質量", "First mass"), new("太陽の 1.6 倍まで。重いほど小さく固い。2つの和が大きいと、ぶつかった後につぶれてブラックホールになる", "Up to 1.6 suns; heavier stars are smaller and denser. If the sum is large, the merged star collapses into a black hole"), 1.4) with { Min = 0.5 * StarField.Sun, Max = 1.6 * StarField.Sun },
+            Solar("second", new("2つめの質量", "Second mass"), new("1つめより軽いと、ぶつかる時に引き伸ばされて、尾を引く", "If lighter than the first, it is drawn out into a tail"), 1.4) with { Min = 0.5 * StarField.Sun, Max = 1.6 * StarField.Sun },
+            Choice("motion", new("始めの動き", "Initial motion"), new("回り合いながら近づくか、止まった所から落ちて正面からぶつかるか", "Spiral together, or fall from rest and collide head-on"), true, "orbit",
+                new("orbit", new("回り合う", "Orbiting")), new("still", new("止まっている", "At rest"))),
+            new("apart", PropertyType.Real, new("始めの間隔", "Initial distance"), new("中心から中心まで。広いほど、ぶつかるまでの周回が増え、計算が長くなる。星が触れ合うほど狭い値は、触れない間隔に広げる", "Between the centers. A larger distance takes more orbits and longer to compute; stars that would touch are moved apart"))
+            {
+                Dimension = Dimension.Length, Unit = new("km", 1000), Min = 2e4, Max = 8e4, RequiresReset = true, Default = _ => new PropertyValue.Real(4e4),
+            },
+            Choice("grid", new("計算の細かさ", "Fineness of the grid"), new("細かいほど正確で、遅い。「標準」は「粗い」の約2倍、「細かい」は約8倍の時間がかかる", "A finer grid is more accurate and slower: standard takes about 2 times and fine about 8 times as long as coarse"), true, "standard",
+                new("coarse", new("粗い", "Coarse")), new("standard", new("標準", "Standard")), new("fine", new("細かい", "Fine"))),
+            Choice("display", new("見せ方", "View"), new("軌道の面で切って中の密度を見るか、表面を見るか、外へ出ていく重力波を見るか", "Show the density on the plane of the orbit, the surfaces, or the outgoing gravitational waves"), true, "inside",
+                new("inside", new("切り口の密度", "Density on a cut")), new("surface", new("表面", "Surface")), new("waves", new("表面と重力波", "Surface and gravitational waves"))),
         ]) { IsPhysical = true, Scales = [SceneScale.Macro] },
 
         new(TraitKeys.Electromagnetism, new("電磁気", "Electromagnetism"),
