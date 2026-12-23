@@ -3,6 +3,9 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using UniPhys.Contracts;
 
+// どのテストもシミュレータを丸ごと動かして全部のコアを使うので、同時に動かすと時間切れになる。
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
+
 namespace UniPhys.Api.Tests;
 
 /// <summary>テストごとに新しいバックエンドを CPU で起動する。</summary>

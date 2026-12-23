@@ -129,16 +129,48 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
         return Applied;
     }));
 
-    public override Task<Result> SaveHull(SaveNodeRequest request, ServerCallContext context) => Task.FromResult(SaveNode(request, [".stl", ".obj"], (scene, id, path) =>
-    {
-        MeshFile.Save(GroupShape.Hull(SceneEditor.Extract(scene, id), file => engine.Meshes.Load(file).Mesh), path);
-        return AtStart();
-    }));
+    public override Task<Result> SaveHull(SaveNodeRequest request, ServerCallContext context) => Task.FromResult(SaveMesh(request, true));
 
-    public override Task<Result> SaveOutline(SaveNodeRequest request, ServerCallContext context) => Task.FromResult(SaveNode(request, [".stl", ".obj"], (scene, id, path) =>
+    public override Task<Result> SaveOutline(SaveNodeRequest request, ServerCallContext context) => Task.FromResult(SaveMesh(request, false));
+
+    private Result SaveMesh(SaveNodeRequest request, bool hull) => SaveNode(request, [".stl", ".obj"], (scene, id, path) =>
     {
-        var (mesh, thin) = GroupShape.Outline(SceneEditor.Extract(scene, id), file => engine.Meshes.Load(file).Mesh);
+        Core.Mesh Load(string file) => engine.Meshes.Load(file).Mesh;
+        var part = SceneEditor.Extract(scene, id);
+        if (JointedShape.Of(part, hull, Load) is var (parts, build))
+            return SaveJointed(parts, build, path);
+        var (mesh, thin) = hull ? (GroupShape.Hull(part, Load), []) : GroupShape.Outline(part, Load);
         MeshFile.Save(mesh, path);
+        return AtStart(thin);
+    });
+
+    /// <summary>部分ごとのメッシュを1つのフォルダに書き、それらを関節でつなぐグループのファイルを隣に書く。</summary>
+    /// <remarks>画面で上書きを確かめるのは path だけなので、ここで書くファイルは、まだ無い名前にする。</remarks>
+    private Result SaveJointed(JointedPart[] parts, Func<IReadOnlyList<string>, Scene> build, string path)
+    {
+        var (stem, extension) = (Path.Combine(Path.GetDirectoryName(path)!, Path.GetFileNameWithoutExtension(path)), Path.GetExtension(path));
+        string Group(string s) => s + ".uniphys-group.json";
+        string Folder(string s) => s + ".parts";
+        var free = Enumerable.Range(1, int.MaxValue).Select(i => i == 1 ? stem : $"{stem} {i}").First(s => !File.Exists(Group(s)) && !Path.Exists(Folder(s)));
+        Directory.CreateDirectory(Folder(free));
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var files = new List<string>();
+        foreach (var p in parts)
+        {
+            var name = string.Concat(p.Node.Name.Select(c => char.IsControl(c) || "/\\:*?\"<>|".Contains(c) ? '_' : c));
+            var file = Enumerable.Range(1, int.MaxValue).Select(i => i == 1 ? name : $"{name} {i}").First(used.Add) + extension;
+            files.Add(Path.Combine(Folder(free), file));
+            MeshFile.Save(p.Mesh, files[^1]);
+        }
+        SceneSerializer.SaveGroup(build(files), Group(free));
+        var result = AtStart([.. parts.SelectMany(p => p.Thin)]);
+        result.GroupFile = Path.GetFileName(free);
+        return result;
+    }
+
+    /// <param name="thin">薄すぎて欠けているおそれのある物の名前。</param>
+    private Result AtStart(IReadOnlyList<string> thin)
+    {
         var result = AtStart();
         if (thin.Count > 0)
         {
@@ -146,7 +178,7 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
             result.Message = new() { Ja = $"全体に比べて薄すぎ、欠けているおそれのある物があります: {names}。{result.Message?.Ja}", En = $"Too thin compared with the whole, so parts may be missing: {names}. {result.Message?.En}" };
         }
         return result;
-    }));
+    }
 
     /// <summary>時刻0の形を保存した時の結果。動かした後なら、今の形ではないことを知らせる。</summary>
     private Result AtStart() => engine.State.Step == 0 ? new() : new() { Message = new() { Ja = "形は、時刻0のものです。", En = "The shape is the one at time 0." } };
@@ -248,8 +280,8 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
 
     public override Task<FileList> ListFiles(ListFilesRequest request, ServerCallContext context)
     {
-        var directory = request.Parts ? PartsFolder() : request.Directory.Length > 0 ? Path.GetFullPath(request.Directory)
-            : engine.State.Path is { } current ? Path.GetDirectoryName(current)!
+        var directory = request.Parts ? PartsFolder() : request.Directory.Length > 0 ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(request.Directory))
+            : engine.State.Path is { } current && Path.GetDirectoryName(current) is { } own && Directory.Exists(own) ? own
             : configuration["folder"] is { Length: > 0 } folder && Directory.Exists(folder) ? Path.GetFullPath(folder)
             : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var list = new FileList { Directory = directory, Parent = Path.GetDirectoryName(directory) ?? "" };
@@ -531,6 +563,15 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
                 Number("合体した後の質量（太陽を 1）", "Mass after the merger (Sun = 1)", Dimension.None, pair?.Whole / StarField.Sun);
                 Number("合体した後の自転（限界を 1）", "Spin after the merger (limit = 1)", Dimension.None, pair?.Turn);
                 Number("重力波になった質量（太陽を 1）", "Mass turned into waves (Sun = 1)", Dimension.None, pair?.Lost / StarField.Sun);
+            }
+            if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.NeutronStar) is not null)
+            {
+                var star = body?.NeutronStar;
+                Number("始めの質量（太陽を 1）", "Initial mass (Sun = 1)", Dimension.None, body?.Mass / StarField.Sun);
+                Number("半径（表面積から）", "Radius (from the area)", Dimension.Length, star?.Radius);
+                Number("中心の密度", "Density at the center", Dimension.Density, star?.Density);
+                Number("中心の時計の進み（遠くを 1）", "Pace of a clock at the center (far away = 1)", Dimension.None, star?.Clock);
+                Number("ブラックホールの質量（太陽を 1）", "Mass of the black hole (Sun = 1)", Dimension.None, star?.Hole / StarField.Sun);
             }
             if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.Gas) is not null)
             {

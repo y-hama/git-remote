@@ -5,7 +5,7 @@
     <div class="tools">
         <button disabled="@(string.IsNullOrEmpty(list?.Parent))" title="@L["ParentFolder"]" @onclick="() => Show(list!.Parent)">↑</button>
         <input class="wide" data-testid="folder" value="@list?.Directory" aria-label="@L["Open"]" @onchange="e => Show(e.Value!.ToString()!)" />
-        @if (Dialog.Parts || Dialog.Extensions == AppState.MeshFiles)
+        @if (Dialog.Parts)
         {
             <button data-testid="parts-folder" title="@L["PartsFolderHint"]" @onclick="ShowParts">@L["PartsFolder"]</button>
         }
@@ -40,6 +40,15 @@
     protected override async Task OnInitializedAsync()
     {
         name = Dialog.Name;
+        // 区切りまで含めて切り出し、ドライブの直下（C:\）も正しく開く。
+        if (Dialog.Current[..(Dialog.Current.LastIndexOfAny(['/', '\\']) + 1)] is { Length: > 0 } folder)
+        {
+            await Show(folder);
+            if (list?.Entries.FirstOrDefault(e => !e.IsDirectory && e.Path == Dialog.Current) is { } current)
+                name = current.Name;
+            if (list is { Error: null })
+                return;
+        }
         await (Dialog.Parts ? ShowParts() : Show(""));
     }
 
