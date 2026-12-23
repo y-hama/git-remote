@@ -122,6 +122,33 @@ public static class JointPlanner
         return (new SceneEdit.Batch([.. edits]), made.ToImmutable());
     }
 
+    /// <summary>グループの物体を、関節でつながれた物ごとに分ける。関節の付いていない物は、最も近い部分に含める。</summary>
+    /// <param name="joined">関節がつなぐ、物か「一体」グループ。</param>
+    internal static (Guid Key, List<SceneObject> Nodes)[] Divide(Scene scene, IReadOnlySet<Guid> joined, Func<string, Mesh?> meshes)
+    {
+        var parts = scene.InTreeOrder().OfType<SceneObject>().Where(GroupShape.HasShape)
+            .Select(n => (Key: scene.UnifiedRoot(n.Id) ?? n.Id, Piece: new Piece(n, scene.WorldPose(n.Id), BodyShape.Of(n, scene.WorldPose(n.Id), meshes)!, meshes)))
+            .GroupBy(p => p.Key).Select(g => new Part { Key = g.Key, Pieces = [.. g.Select(p => p.Piece)] }).ToArray();
+        var made = parts.Where(p => joined.Contains(p.Key)).ToDictionary(p => p.Key, p => new List<Part> { p });
+        if (joined.FirstOrDefault(k => !made.ContainsKey(k)) is var lost && lost != default)
+            throw new MeshFormatException(new($"関節がつなぐ「{scene.Nodes[lost].Name}」に、形がありません", $"\"{scene.Nodes[lost].Name}\", joined by a joint, has no shape"));
+        // 近い物から順に加える。いくつかの物を挟んで触れている物も、触れている側に入る。
+        var rest = parts.Where(p => !joined.Contains(p.Key))
+            .ToDictionary(p => p, p => made.Select(m => (m.Key, Near: Rank(Meet(p, m.Value[0])))).MinBy(m => m.Near));
+        while (rest.Count > 0)
+        {
+            var (next, to) = rest.MinBy(r => r.Value.Near);
+            rest.Remove(next);
+            made[to.Key].Add(next);
+            foreach (var other in rest.Keys.ToArray())
+                if (Rank(Meet(other, next)) is var near && near.CompareTo(rest[other].Near) < 0)
+                    rest[other] = (to.Key, near);
+        }
+        return [.. made.Select(m => (m.Key, m.Value.SelectMany(p => p.Pieces).Select(p => p.Node).ToList()))];
+
+        static (double, double) Rank(Meeting m) => (m.Gap, -m.Area);
+    }
+
     private static Part[] Parts(Scene scene, Func<string, Mesh?> meshes)
     {
         var pieces = new List<(Guid Key, Piece Piece)>();
