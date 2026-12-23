@@ -129,6 +129,8 @@ public sealed class ElasticField : IElasticField
     public long Particles => 0;
     /// <summary>計算が壊れて、値が有限でなくなったか。</summary>
     public bool Failed { get; private set; }
+    /// <summary>状態を壊す前に止めた。今の状態はまだ正しく読める。</summary>
+    public bool Rushed { get; private set; }
     public bool Crushed { get; private set; }
 
     public void Dispose()
@@ -147,7 +149,7 @@ public sealed class ElasticField : IElasticField
         var hasty = !solving && courant * fastest > finest;
         if (parts > mostParts || hasty && courant * fastest > join / 2 && bodies.Length + (obstacles?.Forms.Count ?? 0) > 1)
         {
-            Failed = true;
+            Failed = Rushed = true;
             return;
         }
         if (pull.Active)

@@ -27,6 +27,8 @@ public interface IElasticField : IDisposable
     long Particles { get; }
     /// <summary>計算が壊れて、値が有限でなくなったか。</summary>
     bool Failed { get; }
+    /// <summary>状態を壊す前に止めた。今の状態はまだ正しく読める。</summary>
+    bool Rushed => false;
     /// <summary>重さの割に柔らかすぎる物体がぶつかり、その先の変形を計算できないか。</summary>
     bool Crushed { get; }
     /// <summary>1ステップ進める。触れる相手の剛体も、同じだけ進める。</summary>

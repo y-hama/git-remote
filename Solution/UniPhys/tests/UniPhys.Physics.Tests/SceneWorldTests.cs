@@ -66,6 +66,32 @@ public sealed class SceneWorldTests : IDisposable
         Assert.InRange(end.Total.EnergyError, mpm ? -0.35 : -5e-3, 5e-3);
     }
 
+    /// <summary>落ちる速さが速すぎて止まった時の状態は、途中で状態を読んだ回数によらない。</summary>
+    [Fact]
+    public void Halted_state_does_not_depend_on_how_often_it_is_read()
+    {
+        var ball = Add("sphere", Vector3D.Zero, "elastic");
+        Add("sphere", new(5, 0, 0), "elastic");
+        Edit(new SceneEdit.SetGravity(new(0, 0, -1e5)));
+        (long, Vector3D) End(int every)
+        {
+            using var world = World();
+            world.Look();
+            var steps = 0L;
+            while (world.Halt is null)
+            {
+                world.Step();
+                if (++steps % every == 0)
+                    world.Look();
+            }
+            return (steps, world.Look().Poses[ball].Position);
+        }
+        var often = End(1);
+        Assert.InRange(often.Item1, 2, 9999);
+        Assert.True(often.Item2.Z < 0);
+        Assert.Equal(often, End(10_000));
+    }
+
     /// <summary>物体とともに領域を移しても、広い1つの領域で解いた結果と変わらない。</summary>
     [Fact]
     public void Moving_the_grid_with_the_body_does_not_change_the_result()
