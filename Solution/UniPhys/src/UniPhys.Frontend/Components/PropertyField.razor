@@ -39,7 +39,7 @@
             else
             {
                 <span class="path" title="@value.Text">@value.Text.Split('/', '\\')[^1]</span>
-                <button data-testid="@id" disabled="@(!CanEdit)" @onclick="() => App.ShowFiles(new(false, AppState.MeshFiles, string.Empty, path => Set(new() { Text = path })))">@L["Browse"]</button>
+                <button data-testid="@id" disabled="@(!CanEdit)" @onclick="() => App.ShowFiles(new(false, AppState.MeshFiles, string.Empty, path => Set(new() { Text = path }), true, value.Text))">@L["Browse"]</button>
             }
         </div>
         break;
