@@ -504,10 +504,6 @@ public static class SchemaCatalog
             {
                 Min = 0, Max = 0.5, EditableWhileRunning = true, VisibleWhen = ("disk", ["thin"]), Default = _ => new PropertyValue.Real(0.1),
             },
-            new("jet", PropertyType.Real, new("ジェットの明るさ", "Brightness of the jets"), new("回転するブラックホールの両極から、磁場に乗って光に近い速さで噴き出すガスの光。形、速さ、回転が速いほど強くなる割合は理論（Blandford–Znajek）で決まり、回転が 0 なら出ない。光る電子の量は分かっていないので、明るさをここで決める", "Light of gas thrown from the poles of a spinning hole along its magnetic field at nearly the speed of light. The shape, speed, and growth with spin follow theory (Blandford–Znajek); without spin there is none. How many electrons glow is unknown, so the brightness is set here"))
-            {
-                EditableWhileRunning = true, Min = 0, Max = 100, VisibleWhen = ("disk", ["none", "thin"]), Default = _ => new PropertyValue.Real(0),
-            },
             Choice("sky", new("背景の星空", "Starry sky"), new("星の光も、ブラックホールのそばで曲がる。星の位置、明るさ、色は実際の観測値（約11万8千個）。天の川の光は、知られている星と塵の分布から計算したもの", "Starlight bends near the hole too; about 118,000 real stars, with a Milky Way computed from the known distribution of stars and dust"), false, "stars",
                 new("stars", new("描く", "Shown")), new("none", new("描かない", "Hidden"))) with { EditableWhileRunning = true, VisibleWhen = ("disk", ["none", "thin"]) },
             new("exposure", PropertyType.Real, new("露出", "Exposure"), new("カメラが光を集める量。明るすぎる所と暗い所の差は、映画のフィルムと同じようになだらかに縮めて見せる。0 なら、縮めずに、光の量をそのまま表す", "Light gathered by the camera; the range of brightness is compressed as on film. 0 shows the light as it is"))
@@ -522,6 +518,12 @@ public static class SchemaCatalog
             {
                 Min = 0, Max = 1, RequiresReset = true, VisibleWhen = ("disk", ["gas"]), Default = _ => new PropertyValue.Real(0.1),
             },
+            Choice("gasLines", new("始めの磁力線の形", "Initial field lines"), new("閉じた輪では、磁場は気体の中だけにある。開いた形では、磁力線がブラックホールを貫いて上下へ広がる。ブラックホールが回っていれば、磁力線がねじられて、両極からジェットが噴き出す", "Closed loops stay inside the gas. Open lines pass through the hole and spread up and down; a spinning hole twists them and throws out jets from its poles"), true, "loops",
+                new("loops", new("気体の中の閉じた輪", "Closed loops in the gas")), new("open", new("ブラックホールを貫く", "Open, through the hole"))) with { VisibleWhen = ("disk", ["gas"]) },
+            new("jetElectrons", PropertyType.Real, new("ジェットの電子 ÷ 運ぶエネルギー", "Jet electrons ÷ carried energy"), new("磁場が外へ運び出すエネルギーのうち、光速近くまで加速された電子が持つ割合。どう加速されるかは分かっていないので、ここで決める。電波の明るさだけに影響し、流れ方は変わらない", "Share of the energy carried outward by the field that is held by electrons accelerated to nearly the speed of light. The acceleration is not understood, so it is set here; it changes only the brightness, not the flow"))
+            {
+                EditableWhileRunning = true, Min = 0, Max = 1, VisibleWhen = ("disk", ["gas"]), Default = _ => new PropertyValue.Real(0),
+            },
             Choice("gasGrid", new("格子の細かさ", "Grid"), new("細かいほど、細い渦まで解ける。1段階で、計算は約 8 倍（細かさ 2 倍）になる", "Finer grids resolve smaller eddies; doubling the fineness costs about 8 times more"), true, "normal",
                 new("coarse", new("粗い（48 × 32）", "Coarse (48 × 32)")), new("normal", new("標準（96 × 64）", "Normal (96 × 64)")), new("fine", new("細かい（192 × 128）", "Fine (192 × 128)"))) with { VisibleWhen = ("disk", ["gas"]) },
             new("radio", PropertyType.Real, new("見る電波の周波数", "Observed radio frequency"), new("電波望遠鏡 EHT がブラックホールの影を撮った周波数は 230 GHz（2.3e11 Hz）", "The Event Horizon Telescope imaged black hole shadows at 230 GHz (2.3e11 Hz)"))
@@ -532,6 +534,8 @@ public static class SchemaCatalog
             {
                 EditableWhileRunning = true, Dimension = Dimension.Temperature, Min = 1e3, Max = 1e14, VisibleWhen = ("disk", ["gas"]), Default = _ => new PropertyValue.Real(3e10),
             },
+            Choice("radioScale", new("電波の強さの表し方", "Scale of the radio colors"), new("ジェットは円盤の近くより何桁も暗いので、桁で表すと全体が見える。電波望遠鏡のジェットの図も、多くは桁で表している", "Jets are orders of magnitude fainter than the gas near the hole; a logarithmic scale shows both, as in most radio images of jets"), false, "linear",
+                new("linear", new("強さに比例", "Proportional")), new("digits", new("桁（対数）", "Logarithmic"))) with { EditableWhileRunning = true, VisibleWhen = ("disk", ["gas"]) },
         ]) { IsPhysical = true, Scales = [SceneScale.Normal, SceneScale.Macro] },
 
         new(TraitKeys.FieldSlice, new("場の断面", "Field section"),
