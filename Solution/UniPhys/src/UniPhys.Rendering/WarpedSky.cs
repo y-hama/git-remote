@@ -477,11 +477,17 @@ public sealed partial class WarpedSky(Accelerator accelerator, bool wide = true)
     private static (Float4 Found, bool Ready) Between(int node, int wide, float u, float v, int gap, float pixel, ArrayView<Float4> coarse)
     {
         var none = new Float4(new Float3(0f, 0f, 1f), 0f);
-        var lit = 0;
-        for (var j = 0; j < 2; j++)
-            for (var i = 0; i < 2; i++)
-                lit += coarse[node + i + j * wide].Shift > 0f ? 1 : 0;
-        if (lit == 0)
+        var (lit, about) = (0, 0);
+        for (var j = -1; j < 3; j++)
+            for (var i = -1; i < 3; i++)
+            {
+                var seen = coarse[node + i + j * wide].Shift > 0f ? 1 : 0;
+                about += seen;
+                if ((i | j) >= 0 && i < 2 && j < 2)
+                    lit += seen;
+            }
+        // 2つの影の間には、細い光の筋が残る。すぐ近くに光がある所では、影の中も調べる。
+        if (about == 0)
             return (none, true);
         if (lit < 4)
             return (none, false);

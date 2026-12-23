@@ -26,6 +26,29 @@ public sealed class JointMotorTests
             solver.Run(1.0 / 240);
     }
 
+    /// <summary>モーターが姿勢を保つ間に、1つ飛ばした部品どうしが触れていても、計算は壊れない。押し付けるモーターは、強さの上限までで止まる。</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(0.3)]
+    [InlineData(-0.3)]
+    public void Parts_held_by_motors_can_touch_each_other(double angle)
+    {
+        var rod = SolidShape.Box(new(0.25, 0.05, 0.05));
+        ContinuumBody Part(double x, double z)
+        {
+            var pose = new Pose(new(x, 0, z), QuaternionD.Identity);
+            return new(new(density, 1e10, 0.3), p => rod.Look(p - pose.Position).Distance < 0, pose.Position - new Vector3D(0.25, 0.05, 0.05), pose.Position + new Vector3D(0.25, 0.05, 0.05), _ => Vector3D.Zero) { Exact = (rod, pose), Contact = new(0.5, 0) };
+        }
+        // 1つ目と3つ目は、端の面が触れている。2つ目は、その上に渡してある。
+        RigidJoint Hold(int first, double x, double target) => new(JointKind.Hinge, first, first + 1, new(x, 0, 0.1), Vector3D.UnitY) { Motor = new JointMotor.Placing(target, 4, 50) };
+        using var s = new RigidSolver([Part(0, 0), Part(0.25, 0.2), Part(0.5 + 1e-6, 0)], [0.01, 0.01, 0.01], joints: [Hold(0, 0.1, 0), Hold(1, 0.4, angle)]);
+        Run(s, 1);
+        Assert.InRange(s.Totals().Sum(t => t.KineticEnergy), 0, 1e-3);
+        Assert.True(s.Totals().Aggregate((a, b) => a + b).Momentum.Length < 1e-9);
+        for (var i = 0; i < 2; i++)
+            Assert.InRange(Math.Abs(s.JointAt(i).Effort), 0, 50 * (1 + 1e-9));
+    }
+
     [Fact]
     public void Constant_torque_gives_constant_angular_acceleration()
     {
