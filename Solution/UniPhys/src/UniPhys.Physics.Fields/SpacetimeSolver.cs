@@ -119,7 +119,7 @@ public sealed class SpacetimeSolver : IDisposable
     /// <param name="damping">拘束条件のずれを弱める強さ κ₁。弱すぎると、動くブラックホールの中心で生まれたずれが積もり、計算が壊れる。</param>
     /// <param name="smoothing">格子の幅ほどの細かい波を消す強さ。</param>
     /// <param name="wide">CPU で、8個ずつまとめて計算する。結果は同じで、速さだけが違う。</param>
-    public SpacetimeSolver(Accelerator accelerator, SpacetimeGrid grid, Func<Vector3D, SpacetimePoint> start, double slowing = 2, double damping = 0.3, double smoothing = 0.1, bool wide = true)
+    public SpacetimeSolver(Accelerator accelerator, SpacetimeGrid grid, Func<Vector3D, SpacetimePoint> start, double slowing = 2, double damping = 1, double smoothing = 0.1, bool wide = true)
     {
         (this.accelerator, this.grid) = (accelerator, grid);
         var (nx, ny, nz) = (grid.Count(grid.MirrorX) + 2 * Ghost, grid.Count(grid.MirrorY) + 2 * Ghost, grid.Count(grid.MirrorZ) + 2 * Ghost);

@@ -82,6 +82,23 @@ public static class SpacetimeScenarios
     /// <summary>近くを回り合うところから始める、同じ重さの2つのブラックホール（QC-0、Baker ほか 2002）。全質量はほぼ 1。</summary>
     public static Puncture[] Binary { get; } = [new(0.453, new(1.1685, 0, 0), new(0, 0.3331, 0)), new(0.453, new(-1.1685, 0, 0), new(0, -0.3331, 0))];
 
+    /// <summary>QC-0 が合体した後の自転と、失った質量の割合。cells は端から端までの格子の数。</summary>
+    public static (double Turn, double Lost) Merge(Accelerator accelerator, int cells)
+    {
+        var data = new PunctureData(Binary);
+        using var solver = new SpacetimeSolver(accelerator, new(cells, 5.76 / cells, 32, 1.4, MirrorZ: true, Depth: 0.2), data.At);
+        solver.Advance(40);
+        var whole = Horizon.Find(solver.Snapshot(), Vector3D.Zero, Horizon.Sphere(1.2));
+        return whole is null ? (double.NaN, double.NaN) : (whole.Turn, 1 - whole.Mass / data.Mass);
+    }
+
+    /// <summary>止まって始まる2つが正面からぶつかった後の、鳴り終わりの角振動数と弱まる速さ。波の山が測る場所を過ぎてから読む。</summary>
+    public static (double Turn, double Fade) HeadOn(Accelerator accelerator, int cells = 112)
+    {
+        var (_, moments) = Collide(accelerator, new(cells, 13.44 / cells, 50, 1.5, true, true, true), Still(3), 18, 75, 1, false);
+        return Ringdown([.. moments.Where(m => m.Time > 48).Select(m => (m.Time, m.Wave.Plus))]);
+    }
+
     /// <summary>止まって始まる、同じ重さの2つのブラックホール。</summary>
     public static Puncture[] Still(double apart) => [new(0.5, new(0, 0, apart / 2)), new(0.5, new(0, 0, -apart / 2))];
 
@@ -91,7 +108,7 @@ public static class SpacetimeScenarios
     public sealed record Moment(double Time, (double Plus, double Cross) Wave, Vector3D First, Horizon? Whole);
 
     /// <summary>ブラックホールの衝突を解く。radius は、波を測る距離。</summary>
-    public static (double Radius, IReadOnlyList<Moment> Moments) Collide(Accelerator accelerator, SpacetimeGrid grid, Puncture[] holes, double radius, double end, double pause = 0.5, bool horizons = true, double damping = 0.3)
+    public static (double Radius, IReadOnlyList<Moment> Moments) Collide(Accelerator accelerator, SpacetimeGrid grid, Puncture[] holes, double radius, double end, double pause = 0.5, bool horizons = true, double damping = 1)
     {
         var data = new PunctureData(holes);
         using var solver = new SpacetimeSolver(accelerator, grid, data.At, damping: damping);
@@ -116,17 +133,30 @@ public static class SpacetimeScenarios
         return (place, moments);
     }
 
-    /// <summary>鳴り終わりの波の、角振動数と弱まる速さ。隣り合う3つの値の関係から求める。</summary>
+    /// <summary>鳴り終わりの波の、角振動数と弱まる速さ。e^{−γt} (a cos ωt + b sin ωt) との差の2乗和が最も小さくなる組。</summary>
     public static (double Turn, double Fade) Ringdown(IReadOnlyList<(double Time, double Wave)> signal)
     {
-        double aa = 0, ab = 0, bb = 0, ay = 0, by = 0;
-        for (var i = 1; i < signal.Count - 1; i++)
+        double Miss(double turn, double fade)
         {
-            double a = signal[i].Wave, b = signal[i - 1].Wave, y = signal[i + 1].Wave;
-            (aa, ab, bb, ay, by) = (aa + a * a, ab + a * b, bb + b * b, ay + a * y, by + b * y);
+            double cc = 0, cs = 0, ss = 0, cy = 0, sy = 0, yy = 0;
+            foreach (var (time, y) in signal)
+            {
+                var t = time - signal[0].Time;
+                var (c, s) = (Math.Exp(-fade * t) * Math.Cos(turn * t), Math.Exp(-fade * t) * Math.Sin(turn * t));
+                (cc, cs, ss, cy, sy, yy) = (cc + c * c, cs + c * s, ss + s * s, cy + c * y, sy + s * y, yy + y * y);
+            }
+            // 振幅 a、b は、差の2乗和が最も小さくなる値に決まる。
+            return yy - (cy * cy * ss - 2 * cy * sy * cs + sy * sy * cc) / (cc * ss - cs * cs);
         }
-        var size = aa * bb - ab * ab;
-        double p = (ay * bb - by * ab) / size, q = (by * aa - ay * ab) / size, step = signal[1].Time - signal[0].Time;
-        return (Math.Acos(Math.Clamp(p / (2 * Math.Sqrt(-q)), -1, 1)) / step, -Math.Log(-q) / (2 * step));
+        var (best, step) = ((Turn: 0.35, Fade: 0.08), 0.02);
+        for (; step > 1e-6; step /= 2)
+            for (var moved = true; moved;)
+            {
+                moved = false;
+                foreach (var (dt, df) in ((double, double)[])[(step, 0), (-step, 0), (0, step), (0, -step)])
+                    if (Miss(best.Turn + dt, best.Fade + df) < Miss(best.Turn, best.Fade))
+                        (best, moved) = ((best.Turn + dt, best.Fade + df), true);
+            }
+        return best;
     }
 }

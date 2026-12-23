@@ -10,7 +10,7 @@ namespace UniPhys.Physics.Continuum;
 public sealed class MergerWorld : IWorld
 {
     /// <summary>計算する範囲の端までの距離、地平面を探し直す間隔。</summary>
-    private const double reach = 40, search = 1;
+    private const double reach = 32, search = 1;
     /// <summary>外へ行くほど格子の幅を広げる割合。大きいほど中央を細かくできるが、遠くの波が粗くなる。</summary>
     private const double widening = 0.2;
     /// <summary>波を描く面の1辺の点の数。</summary>
@@ -167,14 +167,24 @@ public sealed class MergerWorld : IWorld
         {
             for (var i = 0; i < side; i++)
             {
-                var (x, y) = (Math.Clamp((int)Math.Floor(across[i]), 0, n - 2), Math.Clamp((int)Math.Floor(along[j]), 0, rows - 2));
-                var (a, b) = ((float)Math.Clamp(across[i] - x, 0, 1), (float)Math.Clamp(along[j] - y, 0, 1));
-                var value = (1 - b) * ((1 - a) * values[y * n + x] + a * values[y * n + x + 1]) + b * ((1 - a) * values[(y + 1) * n + x] + a * values[(y + 1) * n + x + 1]);
+                var (x, y) = (Weights(across[i], n), Weights(along[j], rows));
+                var value = 0f;
+                for (var b = 0; b < 4; b++)
+                    for (var a = 0; a < 4; a++)
+                        value += x.Share[a] * y.Share[b] * values[(y.First + b) * n + x.First + a];
                 picture[j * side + i] = Math.Clamp(value, -1, 1);
             }
         });
         var size = 2 * merger.Range * merger.Unit;
         return new(pose, size, size, side, side, picture, full, true);
+    }
+
+    /// <summary>4つの点を滑らかにつなぐ重み（Catmull–Rom）。</summary>
+    private static (int First, float[] Share) Weights(double at, int count)
+    {
+        var first = Math.Clamp((int)Math.Floor(at) - 1, 0, count - 4);
+        var t = (float)Math.Clamp(at - first - 1, 0, 1);
+        return (first, [t * (t * (2 - t) - 1) / 2, (t * t * (3 * t - 5) + 2) / 2, t * (t * (4 - 3 * t) + 1) / 2, t * t * (t - 1) / 2]);
     }
 
     private IEnumerable<Approximation> Approximations()
