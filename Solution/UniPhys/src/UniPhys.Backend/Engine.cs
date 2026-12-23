@@ -48,7 +48,7 @@ public sealed class Engine : IDisposable
 {
     private const int KeptFrames = 16;
 
-    /// <summary>計算が始まる前に見せる、ブラックホールのまわりの気体か、磁場を持つ気体。描画のスレッドだけが使う。</summary>
+    /// <summary>計算が始まる前に見せる、ブラックホールのまわりの気体、磁場を持つ気体、合体するブラックホールの本当の見え方。描画のスレッドだけが使う。</summary>
     private (Trait Hole, IReadOnlyDictionary<Guid, Surface> Surfaces)? still;
 
     /// <summary>計算で形や状態が決まる物の、今の状態。</summary>
@@ -61,6 +61,13 @@ public sealed class Engine : IDisposable
             var start = plasma.Trait(TraitKeys.Plasma)!;
             if (still?.Hole != start || !still.Value.Surfaces.TryGetValue(plasma.Id, out var before) || before.Plasma!.Pose != s.Shown.WorldPose(plasma.Id))
                 still = (start, new Dictionary<Guid, Surface> { [plasma.Id] = PlasmaWorld.Still(plasma, s.Shown.WorldPose(plasma.Id)) });
+            return still.Value.Surfaces;
+        }
+        if (s.World is null && s.Shown.InTreeOrder().OfType<SceneObject>().FirstOrDefault(n => n.Trait(TraitKeys.Merger)?.Text("display") == "sky") is { } pair)
+        {
+            var (start, pose) = (pair.Trait(TraitKeys.Merger)!, s.Shown.WorldPose(pair.Id));
+            if (still?.Hole != start || !still.Value.Surfaces.TryGetValue(pair.Id, out var before) || before.Warp!.Pose != pose)
+                still = (start, new Dictionary<Guid, Surface> { [pair.Id] = MergerWorld.Still(pair, pose)! });
             return still.Value.Surfaces;
         }
         if (s.World is not null || s.Shown.InTreeOrder().OfType<SceneObject>().FirstOrDefault(n => n.Trait(TraitKeys.BlackHole)?.Text("disk") == "gas") is not { } hole)
@@ -414,7 +421,7 @@ public sealed class Engine : IDisposable
         RayTracer? tracer = null;
         try
         {
-            (object Nodes, Camera Camera, int Width, int Height, long Step, string Device, bool Grid, bool Axes, bool AmbientLight, bool IndirectLight, bool Heat, (double, double)? HeatRange, Gizmo? Handle, bool Joints) last = default;
+            (object Nodes, Camera Camera, int Width, int Height, long Step, string Device, bool Grid, bool Axes, bool AmbientLight, bool IndirectLight, bool Heat, (double, double)? HeatRange, double? Glow, Gizmo? Handle, bool Joints) last = default;
             long number = 0;
             var samples = 0;
             var due = 0.0;
@@ -442,7 +449,7 @@ public sealed class Engine : IDisposable
                 var handle = s.Run == RunState.Running ? null : Gizmo.For(s.Shown, s.Selection, s.GizmoMode);
                 // 関節の印は、ハンドルと同じく、動かしている間は出さない。
                 var joints = s.Run != RunState.Running;
-                var next = ((object)s.Shown.Nodes, camera, s.Width, s.Height, s.Step, renderDevice, s.Scene.View.ShowGrid, s.Scene.View.ShowAxes, s.Scene.View.AmbientLight, s.Scene.View.IndirectLight, s.Scene.View.ShowHeat, s.Scene.View.HeatRange, handle, joints);
+                var next = ((object)s.Shown.Nodes, camera, s.Width, s.Height, s.Step, renderDevice, s.Scene.View.ShowGrid, s.Scene.View.ShowAxes, s.Scene.View.AmbientLight, s.Scene.View.IndirectLight, s.Scene.View.ShowHeat, s.Scene.View.HeatRange, s.Scene.View.Glow, handle, joints);
                 // 止まっていて画面が変わらない間は、光線を1画素に1本ずつ足して、輪郭や影を滑らかにする。
                 var refine = next.Equals(last) && s.Run != RunState.Running && s.Output?.Phase != OutputPhase.Working && samples < (s.Scene.View.IndirectLight ? RayTracer.IndirectSamples : RayTracer.FullSamples);
                 if (next.Equals(last) && !refine)

@@ -60,6 +60,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     private MemoryBuffer1D<Float3, Stride1D.Dense>? raw;
     /// <summary>星空の表。</summary>
     private MemoryBuffer1D<float, Stride1D.Dense>? starry;
+    private WarpedSky? warped;
     private readonly StarGlow glow = new(accelerator);
     private readonly JointMarks marks = new(accelerator);
     private readonly Input<ShapeData> shapeInput = new(accelerator);
@@ -114,14 +115,21 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         Resize(pixels);
         var blocks = (pixels + blockSize - 1) / blockSize;
         var lenses = Lenses(scene, camera, view.PixelSize);
-        var (shapes, _, lights, nodes, triangles, warmth) = Prepare(scene, camera, surfaces, scene.View.ShowHeat ? heat : null, lenses.Count > 0, rays);
+        var (shapes, _, lights, nodes, triangles, warmth) = Prepare(scene, camera, surfaces, scene.View.ShowHeat || scene.View.Glow is not null ? heat : null, lenses.Count > 0, rays);
         // 間接光は、それまでに求めた分の平均を使うので、初めの画像ほどざらつく。途中で初めの画像を捨てて、足し直す。
-        var indirect = scene.View.IndirectLight && !camera.Moves && lenses.Count == 0 && Hole(scene) is null && lights.Any(l => l.Kind != LightKind.Ambient);
+        var indirect = scene.View.IndirectLight && !camera.Moves && lenses.Count == 0 && Hole(scene) is null && (lights.Any(l => l.Kind != LightKind.Ambient) || shapes.Any(s => s.Glow > 0f));
         var restart = !indirect ? 0 : sample >= 64 ? 64 : sample >= 16 ? 16 : 0;
         if (sample == 1)
             add(blocks, blockSize, 1, color!.View, (sum ??= accelerator.Allocate1D<Float3>(pixels)).View);
         var hole = Hole(scene);
-        if (lenses.Count > 0)
+        var warp = surfaces?.Values.FirstOrDefault(s => s.Warp is not null)?.Warp;
+        if (warp is not null)
+        {
+            warped ??= new(accelerator);
+            warped.Draw(blocks, blockSize, view, camera, warp, Light(pixels));
+            film.Draw(blocks, blockSize, 1, raw!.View, color!.View);
+        }
+        else if (lenses.Count > 0)
         {
             lensed ??= accelerator.LoadAutoGroupedStreamKernel<Index1D, int, CameraData, ArrayView<LensData>, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<uint>, ArrayView<float>, ArrayView<Float3>>(LensedBlock);
             lensed(blocks, blockSize, view, lensInput.Upload(lenses), shapeInput.Upload(shapes), lightInput.Upload(lights), nodeInput.Upload(nodes), triangleInput.Upload(triangles), warmthInput.Upload(warmth), color!.View, depth!.View, normal!.View);
@@ -138,35 +146,31 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             var curve = Curve(scene, hole, camera, shapes, warmth, surfaces?.GetValueOrDefault(hole.Id));
             bent ??= accelerator.LoadAutoGroupedStreamKernel<Index1D, int, CameraData, KerrData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<float>, ArrayView<Float3>, ArrayView<float>, ArrayView<Float3>>(BentBlock);
             var (things, lamps, tree, faces, tables) = (shapeInput.Upload(shapes), lightInput.Upload(lights), nodeInput.Upload(nodes), triangleInput.Upload(triangles), warmthInput.Upload(warmth));
-            if (raw?.Length != pixels)
-            {
-                raw?.Dispose();
-                raw = accelerator.Allocate1D<Float3>(pixels);
-            }
+            Light(pixels);
             if (curve.Sky != 0 && starry?.Length == 1)
             {
                 starry.Dispose();
                 starry = null;
             }
-            bent(blocks, blockSize, view, curve, things, lamps, tree, faces, tables, (starry ??= accelerator.Allocate1D(curve.Sky != 0 ? Starlight.Table : [0f])).View, raw.View, depth!.View, normal!.View);
+            bent(blocks, blockSize, view, curve, things, lamps, tree, faces, tables, (starry ??= accelerator.Allocate1D(curve.Sky != 0 ? Starlight.Table : [0f])).View, raw!.View, depth!.View, normal!.View);
             // 電波の強さを表す色は、そのまま見せる。
             var exposure = hole.Trait(TraitKeys.BlackHole)!.Text("disk") == "gas" ? 0f : (float)hole.Trait(TraitKeys.BlackHole)!.Real("exposure");
-            film.Draw(blocks, blockSize, exposure, raw.View, color!.View);
+            film.Draw(blocks, blockSize, exposure, raw!.View, color!.View);
         }
         // 重ね合わせまでデバイスで行い、読み出しと圧縮を1枚で済ませる。
         // 補助線はまっすぐな光線で描くので、空間が曲がる所では、物体と位置が合わない。
-        if (hole is null && lenses.Count == 0 && (scene.View.ShowGrid || scene.View.ShowAxes))
-            guide(blocks, blockSize, view, GuideData.Create(scene.View, camera), depth.View, normal.View, color.View);
+        if (warp is null && hole is null && lenses.Count == 0 && (scene.View.ShowGrid || scene.View.ShowAxes))
+            guide(blocks, blockSize, view, GuideData.Create(scene.View, camera), depth!.View, normal!.View, color.View);
         if (surfaces is not null && scene.InTreeOrder().Where(n => surfaces.GetValueOrDefault(n.Id)?.Wave is not null).ToArray() is { Length: > 0 } waves)
-            haze.Draw(blocks, blockSize, view, camera, [.. waves.Select(n => (surfaces[n.Id].Wave!, (n as SceneObject)?.Trait(TraitKeys.Appearance)?.Vector("color")))], depth.View, color.View);
+            haze.Draw(blocks, blockSize, view, camera, [.. waves.Select(n => (surfaces[n.Id].Wave!, (n as SceneObject)?.Trait(TraitKeys.Appearance)?.Vector("color")))], depth!.View, color.View);
         foreach (var source in scene.InTreeOrder().OfType<SceneObject>())
             if (surfaces?.GetValueOrDefault(source.Id)?.Jet is { } flow)
-                jet.Draw(blocks, blockSize, view, camera, flow, source.Trait(TraitKeys.Jet)?.Real("bright") ?? 1, depth.View, color.View);
+                jet.Draw(blocks, blockSize, view, camera, flow, source.Trait(TraitKeys.Jet)?.Real("bright") ?? 1, depth!.View, color.View);
         if (surfaces is not null && scene.InTreeOrder().Select(n => surfaces.GetValueOrDefault(n.Id) is { } look ? look.Plasma?.Picture(((SceneObject)n).Trait(TraitKeys.Plasma)!) ?? look.Slice : null).OfType<FieldSlice>().ToArray() is { Length: > 0 } slices)
-            paint.Draw(blocks, blockSize, view, camera, slices, depth.View, color.View);
+            paint.Draw(blocks, blockSize, view, camera, slices, depth!.View, color.View);
         if (surfaces is not null && scene.InTreeOrder().OfType<SceneObject>().Where(n => surfaces.GetValueOrDefault(n.Id)?.Shines == true).ToArray() is { Length: > 0 } stars)
-            glow.Draw(blocks, blockSize, view, camera, [.. stars.Select(n => (surfaces[n.Id], n.Trait(TraitKeys.Appearance)?.Vector("color") ?? new(0.8, 0.8, 0.8)))], depth.View, color.View);
-        if (joints && hole is null && lenses.Count == 0)
+            glow.Draw(blocks, blockSize, view, camera, [.. stars.Select(n => (surfaces[n.Id], n.Trait(TraitKeys.Appearance)?.Vector("color") ?? new(0.8, 0.8, 0.8)))], depth!.View, color.View);
+        if (joints && warp is null && hole is null && lenses.Count == 0)
             marks.Draw(blocks, blockSize, view, camera, scene, color.View);
         if (gizmo is not null)
             handle(blocks, blockSize, view, GizmoData.Create(gizmo, camera, width, height), color.View);
@@ -221,6 +225,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         haze.Dispose();
         paint.Dispose();
         jet.Dispose();
+        warped?.Dispose();
         raw?.Dispose();
         starry?.Dispose();
         glow.Dispose();
@@ -245,6 +250,17 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         bounced?.Dispose();
         bounced = null;
         staging?.Dispose();
+    }
+
+    /// <summary>色にする前の光を入れる場所。</summary>
+    private ArrayView<Float3> Light(int pixels)
+    {
+        if (raw?.Length != pixels)
+        {
+            raw?.Dispose();
+            raw = accelerator.Allocate1D<Float3>(pixels);
+        }
+        return raw.View;
     }
 
     private void Resize(int pixels)
@@ -342,18 +358,33 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
                 double Loss(double share) => -Math.Log(Math.Clamp(share, 1e-30, 1)) * camera.Focus;
                 (data.Index, data.Absorption) = ((float)looks.Real("index"), Float3.From(new(Loss(left.X), Loss(left.Y), Loss(left.Z))));
             }
-            if (heat?.Bodies.GetValueOrDefault(node.Id) is { } map)
+            // 再生する前は、物体の全体が初めの温度にある。
+            var known = heat?.Bodies.GetValueOrDefault(node.Id);
+            if (!scene.View.ShowHeat && scene.View.Glow is { } brightest && !picking && data.Index == 0f && node.Trait(TraitKeys.Heat) is { } warm
+                && (known ?? new(1, 1, 1, Vector3D.Zero, Vector3D.One, [(float)warm.Real("temperature")])) is var glowing)
+            {
+                Chart(glowing, t => t / DopplerTable.White);
+                data.Glow = (float)(warm.Real("emissivity") / DopplerTable.Brightest(brightest / DopplerTable.White));
+                data.ShiftFirst = Tints();
+            }
+            else if (scene.View.ShowHeat && known is { } map)
             {
                 // 色の付いた面が見えるように、透明な物も不透明に描く。
                 data.Index = 0f;
+                var (low, high) = heat!.Range(scene.View);
+                Chart(map, t => high > low ? (t - low) / (high - low) : 0.5);
+            }
+
+            // 温度の分布を、格子の値を value で直して渡す。
+            void Chart(TemperatureGrid map, Func<double, double> value)
+            {
                 (data.HeatX, data.HeatY, data.HeatZ, data.HeatFirst) = (map.X, map.Y, map.Z, warmth.Count);
                 var frame = map.IsWorld ? Pose.Identity : pose;
                 var from = frame.Inverse().Transform(camera.Position) - map.Corner;
                 data.HeatOrigin = Float3.From(new(from.X / map.Cell.X - 0.5, from.Y / map.Cell.Y - 0.5, from.Z / map.Cell.Z - 0.5));
                 Float3 Line(Vector3D axis, double cell) => Float3.From(frame.Rotation.Rotate(axis) * (camera.Focus / cell));
                 (data.H0, data.H1, data.H2) = (Line(Vector3D.UnitX, map.Cell.X), Line(Vector3D.UnitY, map.Cell.Y), Line(Vector3D.UnitZ, map.Cell.Z));
-                var (low, high) = heat.Range(scene.View);
-                warmth.AddRange(map.Kelvin.Select(t => high > low ? (float)((t - low) / (high - low)) : 0.5f));
+                warmth.AddRange(map.Kelvin.Select(t => (float)value(t)));
             }
             Vector3D half;
             var scale = node.Scale;
@@ -457,6 +488,17 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             lights[index] = lamp;
         }
 
+        // 温度と振動数の変化を、色へ直す表の始めの番号。
+        int Tints()
+        {
+            if (shift < 0)
+            {
+                shift = warmth.Count;
+                warmth.AddRange(DopplerTable.Values);
+            }
+            return shift;
+        }
+
         // 単位形状を、半分の大きさ half で pose に置く。
         void Place(ShapeData data, Guid id, Pose pose, Vector3D half)
         {
@@ -484,12 +526,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
                 data.T = Float3.From(new(Vector3D.Dot(b0, offset), Vector3D.Dot(b1, offset), Vector3D.Dot(b2, offset)));
                 (data.R0, data.R1, data.R2) = (Float3.From(b0 * camera.Focus), Float3.From(b1 * camera.Focus), Float3.From(b2 * camera.Focus));
                 data.Drift = Float3.From(new Vector3D(Vector3D.Dot(b0, beta), Vector3D.Dot(b1, beta), Vector3D.Dot(b2, beta)) * camera.Focus);
-                if (shift < 0)
-                {
-                    shift = warmth.Count;
-                    warmth.AddRange(DopplerTable.Values);
-                }
-                (data.Gamma, data.ShiftFirst) = ((float)gamma, shift);
+                (data.Gamma, data.ShiftFirst) = ((float)gamma, Tints());
             }
             // 単位形状はどれも ±1 の立方体に収まる。小半径の分だけはみ出すトーラスを除く。
             var reach = half.Length * (1 + data.Minor) / camera.Focus;
@@ -761,7 +798,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     /// <summary>不透明な物体 id の、p にある面から d の向きの光線の側へ返る光の量。影は、同じ面に遮られないよう off だけ離れた所から調べる。</summary>
     private static Float3 Shade(int id, Float3 p, Float3 off, Float3 shade, Float3 d, float length, float arriving, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth)
     {
-        if (shapes[id].HeatX > 0)
+        if (shapes[id].HeatX > 0 && shapes[id].Glow == 0f)
         {
             // 陰影を付けると、色から温度を読めなくなる。
             var tint = HeatColors.Of(Warmth(shapes[id], p, warmth));
@@ -778,7 +815,8 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         }
         var c = shapes[id].Color;
         var e = shapes[id].Emission;
-        return c.Times(light) + e;
+        // 熱で出る光は、明るすぎて表せない所でも、色合いを保つ。
+        return shapes[id].Glow > 0f ? Kept(c.Times(light) + e + Glowing(shapes[id], p, warmth)) : c.Times(light) + e;
     }
 
     /// <summary>光源が、物体 id の start にある、法線 shade の面を直接照らす光の量。見やすくするための環境光は含めない。</summary>
@@ -894,6 +932,16 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         var factor = gamma * (1f + along);
         return ((to + beta * (gamma * (gamma * along / (gamma + 1f) + 1f))) * (1f / factor), factor);
     }
+
+    /// <summary>熱い面の p から出る光。放射率 × 黒体の光で、最も明るく写す温度の黒体を1とする。</summary>
+    private static Float3 Glowing(ShapeData shape, Float3 p, ArrayView<float> table)
+    {
+        var heat = XMath.Max(Warmth(shape, p, table), 0f);
+        return heat > 0.02f ? DopplerTable.Tinted(shape.ShiftFirst, heat, heat, new(shape.Glow, shape.Glow, shape.Glow), table) : new(0f, 0f, 0f);
+    }
+
+    /// <summary>画面に出せない明るさの光を、赤・緑・青の比を保って、最も明るい色にする。</summary>
+    private static Float3 Kept(Float3 light) => light * (1f / XMath.Max(1f, XMath.Max(light.X, XMath.Max(light.Y, light.Z))));
 
     /// <summary>p での温度を、周りの8つの格子から求める。色分けの範囲を 0〜1 とした値。</summary>
     private static float Warmth(ShapeData shape, Float3 p, ArrayView<float> warmth)

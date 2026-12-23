@@ -30,6 +30,8 @@ public struct ShapeData
     public int HeatX, HeatY, HeatZ;
     /// <summary>温度の格子の、始めの番号。</summary>
     public int HeatFirst;
+    /// <summary>温度の格子の値から、熱で出る光の強さへの倍率。0 なら、光ではなく、温度を表す色で描く。</summary>
+    public float Glow;
     /// <summary>カメラ中心の座標から、温度の格子の番号で表した座標への変換。整数の所が格子の真ん中。</summary>
     public Float3 H0, H1, H2, HeatOrigin;
     /// <summary>光が長さ1を進む間に、光線を逆にたどった先の時刻が過去へずれる分の、単位形状の座標での動き。止まっている物体では 0。</summary>
