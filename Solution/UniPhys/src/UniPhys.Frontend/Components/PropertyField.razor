@@ -16,7 +16,7 @@
             @if (Property.Kind == PropertyKind.KindChoice)
             {
                 <select id="@id" data-testid="@id" disabled="@(!CanEdit)" value="@value.Text" @key="version" @onchange="e => Set(new() { Text = e.Value!.ToString()! })">
-                    @foreach (var option in Property.Options)
+                    @foreach (var option in Property.Options.Where(IsOpen))
                     {
                         <option value="@option.Key">@L[option.Name]</option>
                     }
@@ -49,6 +49,10 @@
     [Parameter, EditorRequired] public string Node { get; set; } = "";
     [Parameter, EditorRequired] public TraitData Trait { get; set; } = null!;
     [Parameter, EditorRequired] public PropertySchema Property { get; set; } = null!;
+
+    /// <summary>選んだ物の特性で、使える選択肢か。</summary>
+    private bool IsOpen(Option option) => App.Scene!.Nodes.FirstOrDefault(n => n.Id == Node) is not { } node
+        || (option.Needs.Length == 0 || node.Traits.Any(t => t.Key == option.Needs)) && !node.Traits.Any(t => option.Excludes.Contains(t.Key));
 
     /// <summary>実行中でも変えられる項目か。録画中は変えられない。</summary>
     [Parameter] public bool Live { get; set; }

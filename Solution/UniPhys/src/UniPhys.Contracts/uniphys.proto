@@ -100,7 +100,12 @@ message PropertySchema {
   Text empty = 13;   // 参照で、何も選んでいない時に出す文言。無ければ「なし」
   bool editable_while_running = 12;   // 特性の editable_while_running が false でも、この項目だけは変えられる
 }
-message Option { string key = 1; Text name = 2; }
+message Option {
+  string key = 1;
+  Text name = 2;
+  string needs = 3;               // この特性を持つオブジェクトだけが選べる。空なら、どれでも
+  repeated string excludes = 4;   // この特性を持つオブジェクトは選べない
+}
 
 // ---- シーン ----
 
@@ -128,6 +133,7 @@ message SceneData {
   bool show_axes = 6;
   string path = 7;
   bool ambient_light = 8;
+  bool indirect_light = 14;   // 物体に当たって跳ね返った光も描く
   bool show_heat = 11;
   HeatRange heat_range = 12;   // 無ければ自動
   Method method = 9;
@@ -214,6 +220,7 @@ message ViewRequest {   // 指定した項目だけを変える
   optional int32 fps = 8;
   optional double occupancy_limit = 9;
   optional bool ambient_light = 10;
+  optional bool indirect_light = 13;
   optional bool show_heat = 11;   // 温度を表す色で描く
   HeatRange heat_range = 12;      // low = high なら自動に戻す
 }
