@@ -10,7 +10,8 @@ namespace UniPhys.Frontend.Services;
 public sealed record Confirmation(string Title, string Message, string Accept, Func<Task> OnAccept, Action? OnCancel = null);
 
 /// <param name="Parts">グループやメッシュを置く、共通のフォルダを初めに開く。</param>
-public sealed record FileDialog(bool Save, ImmutableArray<string> Extensions, string Name, Func<string, Task> OnChoose, bool Parts = false);
+/// <param name="Current">今使っているファイル。あれば、そのフォルダを初めに開き、そのファイルを選んでおく。</param>
+public sealed record FileDialog(bool Save, ImmutableArray<string> Extensions, string Name, Func<string, Task> OnChoose, bool Parts = false, string Current = "");
 
 public sealed record Sample(DateTime At, double Fps, double Occupancy);
 /// <summary>シミュレーションの時刻と、その時の値。</summary>

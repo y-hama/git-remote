@@ -86,7 +86,7 @@ else if (adding)
     private static readonly string[] ShapeTraits = ["shape", "appearance", "dynamics"], CameraTraits = ["camera"], LightTraits = ["light"];
 
     public static void AddMesh(AppState app) => app.ShowFiles(new(false, AppState.MeshFiles, "", path =>
-        app.Add(System.IO.Path.GetFileNameWithoutExtension(path), ShapeTraits, false, ("shape", "file", path), ("shape", "kind", "mesh"))));
+        app.Add(System.IO.Path.GetFileNameWithoutExtension(path), ShapeTraits, false, ("shape", "file", path), ("shape", "kind", "mesh")), true));
 
     private RenderFragment Level(string parent, int depth) => @<text>
         @foreach (var node in App.Children(parent))

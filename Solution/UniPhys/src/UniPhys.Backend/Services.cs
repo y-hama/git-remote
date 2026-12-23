@@ -280,8 +280,8 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
 
     public override Task<FileList> ListFiles(ListFilesRequest request, ServerCallContext context)
     {
-        var directory = request.Parts ? PartsFolder() : request.Directory.Length > 0 ? Path.GetFullPath(request.Directory)
-            : engine.State.Path is { } current ? Path.GetDirectoryName(current)!
+        var directory = request.Parts ? PartsFolder() : request.Directory.Length > 0 ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(request.Directory))
+            : engine.State.Path is { } current && Path.GetDirectoryName(current) is { } own && Directory.Exists(own) ? own
             : configuration["folder"] is { Length: > 0 } folder && Directory.Exists(folder) ? Path.GetFullPath(folder)
             : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var list = new FileList { Directory = directory, Parent = Path.GetDirectoryName(directory) ?? "" };
