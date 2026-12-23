@@ -633,6 +633,11 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     {
         var shape = shapes[id];
         var (beta, gamma) = (shape.Speed, shape.Gamma);
+        if (shape.SpeedTurn.LengthSquared() > 0f)
+        {
+            beta += shape.SpeedTurn * shape.Share(length);
+            gamma = 1f / XMath.Sqrt(1f - beta.LengthSquared());
+        }
         // 縮んで見える形の法線を、物体に乗った人の見る形の法線に戻す。
         var n = (shade - beta * (Float3.Dot(beta, shade) * gamma / (gamma + 1f))).Normalized();
         var (view, away) = Aberrated(d, beta, gamma);
