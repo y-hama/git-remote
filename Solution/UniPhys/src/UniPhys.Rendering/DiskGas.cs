@@ -19,7 +19,7 @@ public static class DiskGas
     /// <summary>Noise − 0.5 の大きさの平均。乱れの平均を 0 にするために引く。</summary>
     private const float Mean = 0.1515f;
     /// <summary>1回の区切りの長さ ÷ 厚み。区切りの位置は画素ごとにずらすので、止まっている間に重ね描きすると、区切りの跡は消える。</summary>
-    private const float stride = 0.3f;
+    private const float stride = 0.45f;
     /// <summary>中心の光のうち、円盤の表面をかすめる向きに届いて散らされる割合の目安。</summary>
     private const float scattered = 0.2f;
 
@@ -82,10 +82,13 @@ public static class DiskGas
         var spent = past - (KerrRay.Lag(radius, hole) - begin);
         var slow = 1f / (r * XMath.Sqrt(r));
         var rate = 1f / (1f / slow + spin);
-        var thickness = Uneven(r, XMath.Atan2(place.Y, place.X), up, rate, hole.Age - spent / m, spent * camera.PixelSize / m, 8, hole);
         var layer = XMath.Exp(-0.5f * up * up);
-        var dense = hole.DiskDepth * 0.39894f / height * layer * thickness;
-        var depth = dense * way / m;
+        var usual = hole.DiskDepth * 0.39894f / height * layer * way / m;
+        // 画像への効き目が小さい所（手前に隠れた所、薄い所）では、細かい渦を省く。
+        var worth = sum.Left * XMath.Min(4f * usual, 1f);
+        var octaves = worth > 0.3f ? 8 : worth > 0.1f ? 6 : worth > 0.03f ? 4 : 3;
+        var thickness = Uneven(r, XMath.Atan2(place.Y, place.X), up, rate, hole.Age - spent / m, spent * camera.PixelSize / m, octaves, hole);
+        var depth = usual * thickness;
         if (depth < 1e-5f)
             return sum;
         // 上の面までの光学的な厚さ。深い所ほど熱い（灰色大気の式）。
@@ -103,10 +106,10 @@ public static class DiskGas
         var glow = heat > 1e-3f ? DopplerTable.Tinted(hole.ShiftFirst, heat, heat, new(hole.Exposure, hole.Exposure, hole.Exposure), table) : new(0f, 0f, 0f);
         // 中心のまぶしい所から来る光が、ガスの中の電子に散らされる分。手前の濃いガスの陰では暗い。
         var weight = sum.Left * (1f - pass);
-        if (weight > 0.004f)
+        if (weight > 0.01f)
         {
             var inward = r - 0.9f * height;
-            var shade = hole.DiskDepth * 0.39894f * XMath.Exp(-0.5f * up * up * 1.1f) * Uneven(inward, XMath.Atan2(place.Y, place.X), up * 1.05f, 1f / (inward * XMath.Sqrt(inward) + spin), hole.Age - spent / m, spent * camera.PixelSize / m, 4, hole);
+            var shade = hole.DiskDepth * 0.39894f * XMath.Exp(-0.5f * up * up * 1.1f) * Uneven(inward, XMath.Atan2(place.Y, place.X), up * 1.05f, 1f / (inward * XMath.Sqrt(inward) + spin), hole.Age - spent / m, spent * camera.PixelSize / m, 3, hole);
             var near = 1.6f * hole.DiskInner / m;
             var lit = scattered * near * near / (r * r + near * near) * XMath.Exp(-0.35f * shade);
             glow += DopplerTable.Tinted(hole.ShiftFirst, factor * hole.DiskHot, factor * hole.DiskHot, new(hole.Exposure, hole.Exposure, hole.Exposure), table) * lit;
