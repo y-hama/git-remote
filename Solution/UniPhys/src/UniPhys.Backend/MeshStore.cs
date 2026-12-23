@@ -29,4 +29,13 @@ public sealed class MeshStore
 
     /// <summary>描画用。読み込み済みのものだけを返し、ファイルには触れない。</summary>
     public MeshBvh? Find(string path) => cache.TryGetValue(path, out var entry) ? entry.Mesh : null;
+
+    /// <summary>シーンで使うメッシュをすべて読み込む。</summary>
+    /// <exception cref="MeshFormatException">読み込めない。</exception>
+    public void LoadAll(Scene scene)
+    {
+        foreach (var node in scene.Nodes.Values.OfType<SceneObject>())
+            if (node.Trait(TraitKeys.Shape) is { } shape && shape.Text("kind") == "mesh" && shape.Text("file") is { Length: > 0 } mesh)
+                Load(mesh);
+    }
 }

@@ -16,7 +16,7 @@
 | `UniPhys.Physics.Validation` | Physics.Common, Physics.Fields, Physics.Micro | 検証用 MPM、理論値、合格基準の測り方 |
 | `UniPhys.Rendering` | Core, Compute | カメラ、交差、各レイヤー |
 | `UniPhys.Recording` | Core | フレームの時刻、FFmpeg への受け渡し、CSV |
-| `UniPhys.Backend` | 上のすべて | ホスト、API、描画ループ、画像圧縮 |
+| `UniPhys.Backend` | 上のすべて | ホスト、API、描画ループ、画像圧縮、デモの速さの計測 |
 | `UniPhys.Frontend` | Contracts のみ | 画面 |
 | `UniPhys.Bench` | Compute, Physics.Continuum, Physics.Validation | 実機のデバイスの計測、物理の合格基準の測定 |
 
@@ -46,7 +46,7 @@
 
 ビルドは `build.bat`（Linux は `scripts/build.sh`）、起動は `run.bat`（Linux は `scripts/run.sh`）と分ける（D-140）。起動の処理はビルドをしない。
 
-Windows は `run.bat`（中身は `scripts/run.ps1`）、Linux は `scripts/run.sh` が次を行う。引数でシーンファイルを渡せる。
+Windows は `run.bat`（中身は `scripts/run.ps1`）、Linux は `scripts/run.sh` が次を行う。引数でシーンファイルを渡せる。`run.bat -Speed`（Linux は `scripts/run.sh --speed`）は、2 までを行った後、画面を開かずにデモの速さを測って終わる（D-125、`SpeedTest`）。表は、計算の設定と同じフォルダの `speed.md` にも残す。
 
 1. 前提ソフトを確認し、不足は警告する。.NET が無い時だけ中止する。
 2. ビルドの状態を調べる。Backend と Frontend は、ビルドに成功するたびに出力先の `built.stamp` の時刻を新しくする（Visual Studio や `dotnet build` でも同じ）。
