@@ -178,6 +178,23 @@ public sealed partial class RigidSolver
         })], rows);
     }
 
+    /// <summary>関節をたどって a から b へ行く道の、モーターの付いた関節。つながっていないか、輪があれば無し。</summary>
+    private IEnumerable<Joint> MotorsBetween(int a, int b)
+    {
+        if (islands.FirstOrDefault(i => i.Members.Contains(a) && i.Members.Contains(b)) is not { Depth: { } depth } island)
+            yield break;
+        while (a != b)
+        {
+            // 根から遠い方を、根へ1つ戻す。
+            if (depth[a] < depth[b])
+                (a, b) = (b, a);
+            var up = island.Joints.Select(k => joints[k]).First(j => j.A == a && depth[j.B] == depth[a] - 1 || j.B == a && depth[j.A] == depth[a] - 1);
+            if (up.Motor is not null)
+                yield return up;
+            a = up.A == a ? up.B : up.A;
+        }
+    }
+
     /// <summary>速さを決めるモーターで、範囲の端にもブレーキにも邪魔されないもの。</summary>
     private Row? Firm(Joint j, double time)
     {

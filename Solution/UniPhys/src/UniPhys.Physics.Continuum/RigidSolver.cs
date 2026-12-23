@@ -561,7 +561,15 @@ public sealed partial class RigidSolver : IContinuumSolver
         while (true)
         {
             var (damped, rows) = Damped(time, weak);
-            var (tried, driven) = (MakeSupports(damped, held, time, start), MakeDrives(damped, rows, time, near));
+            var tried = MakeSupports(damped, held, time, start);
+            // 触れた2つの間のモーターがすべて動きを決めていると、押し合っても離れられない。力の上限のある反復に回す。
+            var jammed = tried.Where(s => s.NormalMass == 0).SelectMany(s => MotorsBetween(s.A, s.B)).Where(j => !weak.Contains(j)).ToArray();
+            if (jammed.Length > 0)
+            {
+                weak = [.. weak, .. jammed];
+                continue;
+            }
+            var driven = MakeDrives(damped, rows, time, near);
             solved = (tried, driven, Solve(damped, rows, tried, driven, time, start));
             var motors = driven.Where(d => d.Kind == DriveKind.Motor).ToArray();
             // 直接解いたモーターが強さの上限を超えたら、上限のある反復に回して解き直す。
@@ -739,13 +747,16 @@ public sealed partial class RigidSolver : IContinuumSolver
             var closing = Vector3D.Dot(start[a].Velocity + Vector3D.Cross(start[a].Angular, ra) - start[b].Velocity - Vector3D.Cross(start[b].Angular, rb), t.Normal);
             var give = now.Give(a, ra, b, rb);
             double Soft(Vector3D d, Vector3D e) => Vector3D.Dot(d, give * e);
+            // 関節とモーターに止められて動けない向きには、力積を加えない。
+            var least = 1e-6 * (ga.Lightness + gb.Lightness);
+            double Mass(double soft) => soft > least ? 1 / soft : 0;
             var (uu, vv, uv) = (Soft(u, u), Soft(v, v), Soft(u, v));
             var s = new Support
             {
                 First = m.First, Second = m.Second, A = a, B = b, Point = t.Point, ArmA = ra, ArmB = rb, Normal = t.Normal, U = u, V = v, Scale = Scale(m),
                 Bound = Math.Max(0, 2 * t.Gap / time - closing), Overlap = Math.Max(0, -t.Gap - 0.1 * touch * Scale(m)),
                 Friction = Math.Sqrt(parts[m.First].Rule.Friction * parts[m.Second].Rule.Friction),
-                NormalMass = 1 / Soft(t.Normal, t.Normal), SlideMass = 1 / ((uu + vv) / 2 + Math.Sqrt((uu - vv) * (uu - vv) / 4 + uv * uv)),
+                NormalMass = Mass(Soft(t.Normal, t.Normal)), SlideMass = Mass((uu + vv) / 2 + Math.Sqrt((uu - vv) * (uu - vv) / 4 + uv * uv)),
             };
             // 前のステップの力積から始めると、積み重なった物体でもすぐに収束する。
             var near = supports.Where(o => o.First == s.First && o.Second == s.Second && (o.Point - s.Point).Length < 0.05 * s.Scale).MinBy(o => (o.Point - s.Point).Length);
@@ -833,7 +844,7 @@ public sealed partial class RigidSolver : IContinuumSolver
             return (move, turn);
         var shift = new Speeds(Places(), Chains(Links()), move, turn);
         foreach (var s in held)
-            (s.Lift, s.LiftMass) = (0, 1 / Vector3D.Dot(s.Normal, shift.Give(s.A, s.ArmA, s.B, s.ArmB) * s.Normal));
+            (s.Lift, s.LiftMass) = (0, Vector3D.Dot(s.Normal, shift.Give(s.A, s.ArmA, s.B, s.ArmB) * s.Normal) is var soft && soft > 1e-6 * (groups[s.A].Lightness + groups[s.B].Lightness) ? 1 / soft : 0);
         for (var sweep = 0; sweep < 20; sweep++)
             foreach (var s in held)
             {
