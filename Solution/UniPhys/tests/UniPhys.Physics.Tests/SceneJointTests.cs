@@ -227,4 +227,66 @@ public sealed class SceneJointTests : IDisposable
         Assert.False(part.Nodes.ContainsKey(outside[0].Id));
         Assert.Equal(20, SceneSerializer.DeserializeGroup(SceneSerializer.SerializeGroup(part)).Nodes.Count);
     }
+
+    /// <summary>関節のあるグループをメッシュにすると、部分ごとに分かれ、関節の位置、軸、範囲、モーターが残り、元と同じように動く。</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Meshed_group_keeps_its_joints_and_swings_like_the_original(bool hull)
+    {
+        var group = Guid.NewGuid();
+        var turn = QuaternionD.FromAxisAngle(Vector3D.UnitZ, 0.4);
+        var scene = Apply(Empty, new SceneEdit.AddGroup(group, "腕", null), new SceneEdit.SetPose(group, new(new(1, 2, 0), turn)));
+        (scene, var stand) = Box(scene, "台", new(0, 0, 1), new(0.2, 0.2, 0.2), group);
+        (scene, var upper) = Box(scene, "上腕", new(0.4, 0, 1), new(0.6, 0.1, 0.1), group);
+        var hand = Guid.NewGuid();
+        scene = Apply(scene, new SceneEdit.SetProperty(stand, TraitKeys.Dynamics, "model", new PropertyValue.Text("fixed")), new SceneEdit.AddGroup(hand, "前腕", group), new SceneEdit.SetUnified(hand, true));
+        (scene, _) = Box(scene, "骨", new(0.9, 0, 1), new(0.4, 0.1, 0.1), hand);
+        (scene, var palm) = Box(scene, "手", new(1.15, 0, 1), new(0.1, 0.2, 0.1), hand);
+        (scene, var joints) = Join(scene, "hinge", group);
+        Assert.Equal(2, joints.Length);
+        var elbow = joints.Single(j => Pair(scene, j).Contains("上腕") && !Pair(scene, j).Contains("台"));
+        scene = Apply(scene, new SceneEdit.SetProperty(elbow.Id, TraitKeys.Joint, "turnRange", new PropertyValue.Text("limited")), new SceneEdit.SetProperty(elbow.Id, TraitKeys.Joint, "high", new PropertyValue.Real(0.3)));
+        // 関節も「力学」も無い飾りは、触れている上腕に入る。
+        (scene, var badge) = Box(scene, "飾り", new(0.4, 0, 1.06), new(0.05, 0.05, 0.02), group);
+        scene = Apply(scene, new SceneEdit.RemoveTrait(badge, TraitKeys.Dynamics));
+
+        var (parts, build) = JointedShape.Of(SceneEditor.Extract(scene, group), hull, Find)!.Value;
+        Assert.Equal(["台", "上腕", "前腕"], parts.Select(p => p.Node.Name));
+        foreach (var p in parts)
+            files[p.Node.Name] = p.Mesh;
+        var made = SceneSerializer.DeserializeGroup(SceneSerializer.SerializeGroup(build([.. parts.Select(p => p.Node.Name)])));
+        Assert.Equal(6, made.Nodes.Count);
+        foreach (var j in joints)
+        {
+            var (before, after) = (scene.WorldPose(j.Id), made.WorldPose(j.Id));
+            Near(before.Position, after.Position);
+            Near(Axis(scene, j), after.Rotation.Rotate(Vector3D.UnitZ));
+        }
+        Assert.Equal(0.3, ((SceneObject)made.Nodes[elbow.Id]).Trait(TraitKeys.Joint)!.Real("high"));
+        // 密度の違う物を1つにまとめても、質量は変わらない。
+        var heavy = JointedShape.Of(SceneEditor.Extract(Apply(scene, new SceneEdit.SetProperty(palm, TraitKeys.Dynamics, "density", new PropertyValue.Real(3000))), group), hull, Find)!.Value.Parts.Single(p => p.Node.Name == "前腕");
+        Assert.Equal(0.4 * 0.01 * 1000 + 0.002 * 3000, heavy.Node.Trait(TraitKeys.Dynamics)!.Real("density") * heavy.Mesh.Fill().Volume, 0.02);
+
+        made = Apply(made, new SceneEdit.SetGravity(new(0, 0, -9.80665)));
+        using var first = new SceneWorld(scene, Accelerator, Find);
+        using var second = new SceneWorld(made, Accelerator, Find);
+        for (var i = 0; i < 90; i++)
+        {
+            first.Step();
+            second.Step();
+        }
+        Assert.Equal(first.TimeStep, second.TimeStep, 1e-12);
+        var (a, b) = (first.Look(), second.Look());
+        foreach (var j in joints)
+            Assert.Equal(a.Bodies[j.Id].Joint!.Value, b.Bodies[j.Id].Joint!.Value, hull ? 0.15 : 0.02);
+        Assert.True(Math.Abs(a.Bodies[joints.Single(j => j.Id != elbow.Id).Id].Joint!.Value) > 0.3);
+    }
+
+    [Fact]
+    public void Group_without_joints_is_still_one_mesh()
+    {
+        var (scene, group) = Doll();
+        Assert.Null(JointedShape.Of(SceneEditor.Extract(scene, group), false, Find));
+    }
 }

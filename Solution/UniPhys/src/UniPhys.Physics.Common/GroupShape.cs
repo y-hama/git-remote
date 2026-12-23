@@ -10,12 +10,16 @@ public static class GroupShape
     /// <exception cref="MeshFormatException">形を持つ物体が無い。</exception>
     public static Mesh Hull(Scene part, Func<string, Mesh?> meshes)
     {
-        var back = part.WorldPose(part.Roots[0]).Inverse();
-        Vector3D[] points = [.. part.Nodes.Values.OfType<SceneObject>().Where(HasShape)
+        return Centered(Hull(part, Solids(part), part.WorldPose(part.Roots[0]), meshes));
+    }
+
+    /// <param name="axes">座標の原点と向き。</param>
+    internal static Mesh Hull(Scene part, IReadOnlyList<SceneObject> nodes, Pose axes, Func<string, Mesh?> meshes)
+    {
+        var back = axes.Inverse();
+        Vector3D[] points = [.. nodes
             .SelectMany(o => BodySurface.Of(o, back * part.WorldPose(o.Id), meshes, double.PositiveInfinity).Vertices)];
-        if (points.Length == 0)
-            throw NoShape();
-        return Centered(ConvexHull.Of(points));
+        return ConvexHull.Of(points);
     }
 
     /// <summary>グループの物体をすべて合わせた外側の面。凹みや穴も残す。座標は、グループの軸に沿い、重心を原点とする。</summary>
@@ -24,20 +28,32 @@ public static class GroupShape
     /// <exception cref="MeshFormatException">形を持つ物体が無い。</exception>
     public static (Mesh Mesh, IReadOnlyList<string> Thin) Outline(Scene part, Func<string, Mesh?> meshes)
     {
+        var (mesh, thin) = Outline(part, Solids(part), part.WorldPose(part.Roots[0]), meshes);
+        return (Centered(mesh), thin);
+    }
+
+    /// <param name="axes">座標の原点と向き。</param>
+    internal static (Mesh Mesh, IReadOnlyList<string> Thin) Outline(Scene part, IReadOnlyList<SceneObject> nodes, Pose axes, Func<string, Mesh?> meshes)
+    {
         const int coarse = 192, fine = 384;
-        var back = part.WorldPose(part.Roots[0]).Inverse();
-        var nodes = part.Nodes.Values.OfType<SceneObject>().Where(HasShape).ToArray();
-        if (nodes.Length == 0)
-            throw NoShape();
-        Mesh[] parts = [.. nodes.Select(o => BodySurface.Of(o, back * part.WorldPose(o.Id), meshes, double.PositiveInfinity)).Select(s => new Mesh(s.Vertices, s.Layout.Triangles))];
+        var back = axes.Inverse();
+        Mesh[] parts = [.. nodes.Select(o => Solid(o, back * part.WorldPose(o.Id), meshes))];
         var thickness = nodes.Select(o => 2 * BodyShape.Of(o, part.WorldPose(o.Id), meshes)!.HalfThickness).ToArray();
         var points = parts.SelectMany(p => p.Vertices);
         var size = Math.Max(points.Max(p => p.X) - points.Min(p => p.X), Math.Max(points.Max(p => p.Y) - points.Min(p => p.Y), points.Max(p => p.Z) - points.Min(p => p.Z)));
         // 薄い物体があれば、その厚さに格子が3つ入るまで細かくする。
         var step = Math.Clamp(thickness.Min() / 3, size / fine, size / coarse);
-        var mesh = Centered(OutlineMesh.Of(parts, step));
-        return (mesh, [.. nodes.Where((_, i) => thickness[i] < 1.8 * step).Select(o => o.Name)]);
+        return (OutlineMesh.Of(parts, step), [.. nodes.Where((_, i) => thickness[i] < 1.8 * step).Select(o => o.Name)]);
     }
+
+    /// <summary>物体1つの表面。</summary>
+    internal static Mesh Solid(SceneObject node, Pose pose, Func<string, Mesh?> meshes)
+    {
+        var made = BodySurface.Of(node, pose, meshes, double.PositiveInfinity);
+        return new(made.Vertices, made.Layout.Triangles);
+    }
+
+    private static SceneObject[] Solids(Scene part) => part.Nodes.Values.OfType<SceneObject>().Where(HasShape).ToArray() is { Length: > 0 } nodes ? nodes : throw NoShape();
 
     private static Mesh Centered(Mesh mesh)
     {
@@ -70,7 +86,7 @@ public static class GroupShape
         return new(shift, 0, 0);
     }
 
-    private static bool HasShape(SceneObject node) => node.Trait(TraitKeys.Shape) is { } shape && (shape.Text("kind") != "mesh" || shape.Text("file").Length > 0);
+    internal static bool HasShape(SceneObject node) => node.Trait(TraitKeys.Shape) is { } shape && (shape.Text("kind") != "mesh" || shape.Text("file").Length > 0);
 
     private static IEnumerable<(Vector3D Min, Vector3D Max, bool Fixed)> Boxes(Scene scene, Func<string, Mesh?> meshes)
     {
