@@ -24,7 +24,7 @@ public sealed class GasGlowTests : IDisposable
     {
         var id = Guid.NewGuid();
         var scene = SceneEditor.Apply(Scene.Create(SceneScale.Macro), new SceneEdit.Batch([new SceneEdit.AddObject(id, "ブラックホール", null, [TraitKeys.BlackHole]),
-            new SceneEdit.SetProperty(id, TraitKeys.BlackHole, "mass", new PropertyValue.Real(rg / Units.GravitationalRadius)), new SceneEdit.SetProperty(id, TraitKeys.BlackHole, "disk", new PropertyValue.Text("gas")), new SceneEdit.SetProperty(id, TraitKeys.BlackHole, "sky", new PropertyValue.Text("none"))])).Scene;
+            new SceneEdit.SetProperty(id, TraitKeys.BlackHole, "mass", new PropertyValue.Real(rg / Units.GravitationalRadius)), new SceneEdit.SetProperty(id, TraitKeys.BlackHole, "disk", new PropertyValue.Text("gas")), new SceneEdit.SetProperty(id, TraitKeys.BlackHole, "sky", new PropertyValue.Text("none")), new SceneEdit.SetProperty(id, TraitKeys.BlackHole, "exposure", new PropertyValue.Real(0))])).Scene;
         const int radial = 200, polar = 8;
         var (low, step) = (Math.Log(5), Math.Log(1000 / 5.0) / radial);
         var cells = Enumerable.Range(0, radial * polar).Select(c =>
@@ -40,6 +40,26 @@ public sealed class GasGlowTests : IDisposable
         var image = tracer.Render(scene, camera, size, size, surfaces: surfaces);
         // 赤は、輝度温度の半分で最も明るくなる。
         return image.Rgba[4 * (size / 2 * size + size / 2)] / 510.0;
+    }
+
+    /// <summary>加速された電子の電波は、1個ずつの厳密な式（シンクロトロン関数）を、エネルギーの分布で足したものと合う。</summary>
+    [Fact]
+    public void Accelerated_electrons_follow_the_exact_sum()
+    {
+        const double energy = 1e-3, turning = 1e6, nu = 1e11, electron = 9.1093837e-31, charge = 1.602176634e-19;
+        // F(x) = x ∫ₓ^∞ K_{5/3}(t) dt。K_{5/3}(t) = ∫ exp(−t cosh s) cosh(5s/3) ds を使うと、内側の積分は exp(−x cosh s) / cosh s になる。
+        double F(double x) => x * Enumerable.Range(0, 600).Sum(i => (i == 0 ? 0.5 : 1) * Math.Exp(-x * Math.Cosh(0.02 * i)) * Math.Cosh(5.0 / 3 * 0.02 * i) / Math.Cosh(0.02 * i)) * 0.02;
+        var count = energy * 0.2 * Math.Pow(10, 0.2) / (electron * light * light);
+        var sum = 0.0;
+        const double step = 0.02;
+        for (var ln = Math.Log(10); ln < Math.Log(1e6); ln += step)
+        {
+            var gamma = Math.Exp(ln + step / 2);
+            sum += count * Math.Pow(gamma, -1.2) * step * F(nu / (1.5 * gamma * gamma * turning));
+        }
+        // 1個あたり、√3 e³B / (4πε₀ mc) の F 倍。向きで割る。
+        var exact = sum * Math.Sqrt(3) * charge * charge * 2 * Math.PI * turning / (4 * Math.PI * 8.8541878e-12 * light) / (4 * Math.PI);
+        Assert.Equal(1, GasGlow.Accelerated(energy, turning, nu) / exact, 0.01);
     }
 
     /// <summary>N-12: 濃くて透けない気体の輝度温度は、電子の温度を重力の分だけ下げた値になる。</summary>

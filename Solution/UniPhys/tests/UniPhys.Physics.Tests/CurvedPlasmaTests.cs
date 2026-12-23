@@ -14,6 +14,15 @@ public sealed class CurvedPlasmaTests : IDisposable
 
     private ILGPU.Runtime.Accelerator Accelerator => devices.AcceleratorFor(DeviceRole.Physics);
 
+    /// <summary>M8 の N-16: 回るブラックホールを貫く磁場は、理論（Blandford–Znajek）の強さで、エネルギーを外へ運び出す。回らなければ、運び出さない。</summary>
+    [Fact]
+    public void Spinning_hole_drives_jets()
+    {
+        var (power, expected) = JetScenarios.Power(Accelerator, 0.9375, 48, 32, 60);
+        Assert.InRange(power / expected, 0.75, 1.25);
+        Assert.InRange(JetScenarios.Power(Accelerator, 0, 48, 32, 30).Power / expected, -0.05, 0.05);
+    }
+
     [Fact]
     public void Shock_tube_in_flat_space_matches_the_exact_states() => Assert.InRange(CurvedScenarios.ShockTube(Accelerator, 400), 0, 0.02);
 

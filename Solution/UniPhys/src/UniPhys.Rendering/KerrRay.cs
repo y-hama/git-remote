@@ -29,6 +29,10 @@ public struct KerrData
     public float Exposure;
     /// <summary>円盤の光のずれの強さ、乱れの強さ、光学的な厚さ、模様が進んだ時間 [GM/c³]。</summary>
     public float DiskShift, DiskDetail, DiskDepth, Age;
+    /// <summary>円盤の厚みの上限 [GM/c²]。0 なら、厚みの無い面として描く。</summary>
+    public float DiskHeight;
+    /// <summary>円盤の最も熱い所の温度。色の表の単位。</summary>
+    public float DiskHot;
     /// <summary>1 なら、背景に星空を描く。</summary>
     public int Sky;
     /// <summary>これより内側へ入った光線は、もう外へ出ず、何にも当たらない。</summary>
@@ -39,6 +43,8 @@ public struct KerrData
     public float ShellInner, ShellOuter;
     /// <summary>電波を出す気体の格子。半径の向きの数が 0 なら、気体は無い。格子の値は、色の表の GasFirst から GasGlow.Parts 個ずつ並べる。</summary>
     public int GasRadial, GasPolar, GasFirst;
+    /// <summary>1 なら、電波の強さの桁を色で表す。</summary>
+    public int GasDigits;
     /// <summary>最も内側の格子の真ん中の ln r（重力半径を1とする）、隣の格子との差、外側の端の半径（注視距離を1とする）。</summary>
     public float GasLow, GasStep, GasOuter;
 
