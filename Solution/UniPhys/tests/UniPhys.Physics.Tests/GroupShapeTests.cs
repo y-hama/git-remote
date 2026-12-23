@@ -54,12 +54,38 @@ public class GroupShapeTests
     }
 
     [Fact]
+    public void Outline_keeps_the_waist_of_a_dumbbell_and_the_hole_of_a_ring()
+    {
+        var group = Guid.NewGuid();
+        var scene = Apply(Scene.Create(SceneScale.Normal), [new SceneEdit.AddGroup(group, "輪と球", null),
+            .. Add(Guid.NewGuid(), group, "torus", new(0, 0, 0), ("majorRadius", 1), ("minorRadius", 0.25)), .. Add(Guid.NewGuid(), group, "sphere", new(0, 0, 2), ("radius", 0.5)),
+            new SceneEdit.SetPose(group, new(new(5, 6, 7), QuaternionD.FromAxisAngle(new(1, 1, 0), 0.8)))]);
+        var (mesh, thin) = GroupShape.Outline(SceneEditor.Extract(scene, group), _ => null);
+        Assert.Empty(thin);
+        var exact = 2 * Math.PI * Math.PI * 0.0625 + 4.0 / 3 * Math.PI * 0.125;
+        Assert.InRange(mesh.Fill().Volume / exact, 0.98, 1);
+        Assert.True(mesh.Fill().Center.Length < 1e-9);
+        // 離れた球（2）と、穴の開いた輪（0）の、頂点 − 辺 + 面の和。
+        Assert.Equal(2, mesh.Vertices.Length - mesh.Triangles.Length / 2);
+    }
+
+    [Fact]
+    public void Outline_warns_about_parts_thinner_than_the_grid()
+    {
+        Guid group = Guid.NewGuid(), foil = Guid.NewGuid();
+        var scene = Apply(Scene.Create(SceneScale.Normal), [new SceneEdit.AddGroup(group, "箔", null), .. Add(Guid.NewGuid(), group, "box", new(0, 0, 0)), .. Add(foil, group, "box", new(3, 0, 0)),
+            new SceneEdit.SetProperty(foil, TraitKeys.Shape, "size", new PropertyValue.Vector(new(1, 1, 1e-4))), new SceneEdit.Rename(foil, "薄い箔")]);
+        Assert.Equal(["薄い箔"], GroupShape.Outline(SceneEditor.Extract(scene, group), _ => null).Thin);
+    }
+
+    [Fact]
     public void Group_without_shapes_has_no_hull()
     {
         var group = Guid.NewGuid();
         var scene = Apply(Scene.Create(SceneScale.Normal), new SceneEdit.AddGroup(group, "空", null), new SceneEdit.AddObject(Guid.NewGuid(), "カメラ", group, [TraitKeys.Camera]));
         var part = SceneEditor.Extract(scene, group);
         Assert.Contains("形", Assert.Throws<MeshFormatException>(() => GroupShape.Hull(part, _ => null)).Text.Ja);
+        Assert.Throws<MeshFormatException>(() => GroupShape.Outline(part, _ => null));
         Assert.Equal(Vector3D.Zero, GroupShape.FreePlace(scene, part, _ => null));
     }
 

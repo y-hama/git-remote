@@ -224,4 +224,7 @@
   <data name="HullSaved" xml:space="preserve"><value>凸包メッシュを保存しました。「追加」の「メッシュ…」から加えられます。</value></data>
   <data name="PartsFolder" xml:space="preserve"><value>部品フォルダ</value></data>
   <data name="PartsFolderHint" xml:space="preserve"><value>保存したグループと凸包メッシュを置く、どのシーンからも使うフォルダ</value></data>
+  <data name="SaveOutline" xml:space="preserve"><value>輪郭メッシュを保存…</value></data>
+  <data name="SaveOutlineHint" xml:space="preserve"><value>グループの全部を1つにまとめ、凹みや穴も残した形を、STL か OBJ で保存します</value></data>
+  <data name="OutlineSaved" xml:space="preserve"><value>輪郭メッシュを保存しました。「追加」の「メッシュ…」から加えられます。</value></data>
 </root>

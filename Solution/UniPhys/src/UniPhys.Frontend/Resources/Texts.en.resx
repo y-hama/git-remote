@@ -224,4 +224,7 @@
   <data name="HullSaved" xml:space="preserve"><value>Convex hull saved. Add it with Add &gt; Mesh….</value></data>
   <data name="PartsFolder" xml:space="preserve"><value>Parts folder</value></data>
   <data name="PartsFolderHint" xml:space="preserve"><value>Folder shared by all scenes for saved groups and convex hull meshes</value></data>
+  <data name="SaveOutline" xml:space="preserve"><value>Save outline mesh…</value></data>
+  <data name="SaveOutlineHint" xml:space="preserve"><value>Merges the whole group into one shape, keeping dents and holes, and saves it as STL or OBJ</value></data>
+  <data name="OutlineSaved" xml:space="preserve"><value>Outline mesh saved. Add it with Add &gt; Mesh….</value></data>
 </root>
