@@ -46,6 +46,7 @@ public static class Mapping
                         PropertyType.Reference => PropertyKind.KindReference, _ => PropertyKind.KindFile,
                     },
                 };
+                if (p.Empty is { } empty) property.Empty = empty.ToProto();
                 if (double.IsFinite(p.Min)) property.Min = p.Min;
                 if (double.IsFinite(p.Max)) property.Max = p.Max;
                 property.Options.Add(p.Options.Select(o => new Option { Key = o.Key, Name = o.Name.ToProto() }));

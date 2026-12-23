@@ -25,7 +25,7 @@
             else if (Property.Kind == PropertyKind.KindReference)
             {
                 <select id="@id" data-testid="@id" disabled="@(!CanEdit)" value="@value.Reference" @key="version" @onchange="e => Set(new() { Reference = e.Value!.ToString()! })">
-                    <option value="">@L["None"]</option>
+                    <option value="">@(Property.Empty is { } empty ? L[empty] : L["None"])</option>
                     @foreach (var node in App.Scene!.Nodes.Where(n => n.Id != Node))
                     {
                         <option value="@node.Id">@node.Name</option>

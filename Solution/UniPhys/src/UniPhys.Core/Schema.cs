@@ -6,7 +6,7 @@ public enum SceneScale { Micro, Normal, Macro }
 
 public readonly record struct LocalizedText(string Ja, string En);
 
-public enum Dimension { None, Length, Velocity, AngularVelocity, Density, Stress, Angle, Mass, Energy, Viscosity, Temperature, Pressure, Conductivity, HeatCapacity, HeatTransfer, Expansion, LatentHeat, Volume, Acceleration, MagneticField, Resistivity, Voltage, Current, ElectricField, Frequency, Power, ElectricConductivity, Time, Charge }
+public enum Dimension { None, Length, Velocity, AngularVelocity, Density, Stress, Angle, Mass, Energy, Viscosity, Temperature, Pressure, Conductivity, HeatCapacity, HeatTransfer, Expansion, LatentHeat, Volume, Acceleration, MagneticField, Resistivity, Voltage, Current, ElectricField, Frequency, Power, ElectricConductivity, Time, Charge, Force, Torque, AngularDamping, LinearDamping }
 
 /// <summary>画面に出す単位。表示値 = SI 値 / SiPerUnit。</summary>
 public readonly record struct DisplayUnit(string Symbol, double SiPerUnit);
@@ -55,6 +55,10 @@ public static class Units
         (Dimension.Power, _) => new("W", 1),
         (Dimension.Time, _) => new("s", 1),
         (Dimension.Charge, _) => new("C", 1),
+        (Dimension.Force, _) => new("N", 1),
+        (Dimension.Torque, _) => new("N·m", 1),
+        (Dimension.AngularDamping, _) => new("N·m·s", 1),
+        (Dimension.LinearDamping, _) => new("N·s/m", 1),
         (Dimension.ElectricConductivity, _) => new("S/m", 1),
         (Dimension.Pressure, SceneScale.Micro) => new("MPa", 1e6),
         (Dimension.Pressure, _) => new("Pa", 1),
@@ -93,7 +97,9 @@ public sealed record PropertyDefinition(string Key, PropertyType Type, Localized
     public DisplayUnit? Unit { get; init; }
     public DisplayUnit Display(SceneScale scale) => Unit ?? Units.Display(Dimension, scale);
     public ImmutableArray<ChoiceOption> Options { get; init; } = [];
-    /// <summary>この項目が意味を持つ条件。同じ特性の選択項目が、いずれかの値である時。</summary>
+    /// <summary>参照する物を選んでいない時に出す文言。null なら「なし」。</summary>
+    public LocalizedText? Empty { get; init; }
+    /// <summary>この項目が意味を持つ条件。同じ特性の選択項目が意味を持ち、いずれかの値である時。</summary>
     public (string Key, ImmutableArray<string> Values)? VisibleWhen { get; init; }
     public required Func<SceneScale, PropertyValue> Default { get; init; }
     /// <summary>この項目が書かれていないファイルを読む時の値。null なら Default。既定を変えても、保存済みのシーンの動きを変えないために使う。</summary>
@@ -115,7 +121,7 @@ public sealed record TraitDefinition(string Key, LocalizedText Name, ImmutableAr
 
 public static class TraitKeys
 {
-    public const string Jet = "jet", Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics", Heat = "heat", Electromagnetism = "electromagnetism", Particles = "particles", Container = "container", Wave = "wave", Potential = "potential", Gas = "gas", BlackHole = "blackHole", FieldSlice = "fieldSlice", Stars = "stars", Universe = "universe", Merger = "merger";
+    public const string Jet = "jet", Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics", Heat = "heat", Electromagnetism = "electromagnetism", Particles = "particles", Container = "container", Wave = "wave", Potential = "potential", Gas = "gas", BlackHole = "blackHole", FieldSlice = "fieldSlice", Stars = "stars", Universe = "universe", Merger = "merger", Joint = "joint";
 }
 
 public static class SchemaCatalog
@@ -251,6 +257,70 @@ public static class SchemaCatalog
             Choice("trail", new("通った道", "Trail"), new("重力で回り合う天体が通った所に、小さな点を残す。軌道の向きが回る様子が分かる。ほかの物体では何も残らない", "Leaves small dots along the path of bodies orbiting by gravity, showing how the orbit turns; other bodies leave nothing"), true, "none",
                 new("none", new("残さない", "None")), new("dots", new("点で残す", "Dots"))) with { VisibleWhen = ("model", ["auto", "rigid"]) },
         ]) { IsPhysical = true, Scales = [SceneScale.Normal, SceneScale.Macro] },
+
+        new(TraitKeys.Joint, new("関節", "Joint"),
+        [
+            Choice("kind", new("種類", "Kind"), new("ちょうつがいは、このオブジェクトの Z 軸のまわりにだけ回る（ひじ、ひざ、車輪）。玉は、どの向きにも回る（肩、股）。スライドは、Z 軸に沿ってだけ動く（ピストン、引き出し）", "A hinge turns only about the Z axis of this object (elbow, knee, wheel). A ball turns in every direction (shoulder, hip). A slider moves only along the Z axis (piston, drawer)"), true, "hinge",
+                new("hinge", new("ちょうつがい（ひじ、車輪）", "Hinge (elbow, wheel)")), new("ball", new("玉（肩）", "Ball (shoulder)")), new("slide", new("スライド（ピストン）", "Slider (piston)"))),
+            Joined("first", new("つなぐ物 1", "Object 1")),
+            Joined("second", new("つなぐ物 2", "Object 2")),
+            Choice("turnRange", new("動く範囲", "Range"), new("時刻0の角度を 0° とする", "The angle at time 0 is 0°"), true, "free",
+                new("free", new("限らない", "Unlimited")), new("limited", new("限る", "Limited"))) with { VisibleWhen = ("kind", ["hinge"]) },
+            new("low", PropertyType.Real, new("回る範囲の下の端", "Lowest angle"), new("Z 軸の先から見て、つなぐ物 2 が時計回りに動ける角度。0 以下にする", "How far object 2 may turn clockwise seen from the tip of the Z axis; 0 or less"))
+            {
+                Dimension = Dimension.Angle, Min = -4 * Math.PI, Max = 0, RequiresReset = true, VisibleWhen = ("turnRange", ["limited"]), Default = _ => new PropertyValue.Real(-Math.PI / 4),
+            },
+            new("high", PropertyType.Real, new("回る範囲の上の端", "Highest angle"), new("Z 軸の先から見て、つなぐ物 2 が反時計回りに動ける角度。0 以上にする", "How far object 2 may turn counterclockwise seen from the tip of the Z axis; 0 or more"))
+            {
+                Dimension = Dimension.Angle, Min = 0, Max = 4 * Math.PI, RequiresReset = true, VisibleWhen = ("turnRange", ["limited"]), Default = _ => new PropertyValue.Real(Math.PI / 4),
+            },
+            Choice("coneRange", new("動く範囲", "Range"), new("Z 軸が、時刻0の向きから傾ける角度。ねじれは限らない", "How far the Z axis may tilt from its direction at time 0; twisting is not limited"), true, "free",
+                new("free", new("限らない", "Unlimited")), new("limited", new("限る", "Limited"))) with { VisibleWhen = ("kind", ["ball"]) },
+            new("cone", PropertyType.Real, new("傾く角度の上限", "Largest tilt"), new("どの向きにも、この角度まで傾く", "The same in every direction"))
+            {
+                Dimension = Dimension.Angle, Min = Math.PI / 180, Max = Math.PI * 179 / 180, RequiresReset = true, VisibleWhen = ("coneRange", ["limited"]), Default = _ => new PropertyValue.Real(Math.PI / 4),
+            },
+            Choice("shiftRange", new("動く範囲", "Range"), new("時刻0の位置を 0 とする", "The position at time 0 is 0"), true, "free",
+                new("free", new("限らない", "Unlimited")), new("limited", new("限る", "Limited"))) with { VisibleWhen = ("kind", ["slide"]) },
+            new("near", PropertyType.Real, new("動く範囲の下の端", "Lowest position"), new("つなぐ物 2 が、Z 軸と逆の向きに動ける距離。0 以下にする", "How far object 2 may move against the Z axis; 0 or less"))
+            {
+                Dimension = Dimension.Length, Max = 0, RequiresReset = true, VisibleWhen = ("shiftRange", ["limited"]), Default = _ => new PropertyValue.Real(-0.5),
+            },
+            new("far", PropertyType.Real, new("動く範囲の上の端", "Highest position"), new("つなぐ物 2 が、Z 軸の向きに動ける距離。0 以上にする", "How far object 2 may move along the Z axis; 0 or more"))
+            {
+                Dimension = Dimension.Length, Min = 0, RequiresReset = true, VisibleWhen = ("shiftRange", ["limited"]), Default = _ => new PropertyValue.Real(0.5),
+            },
+            Choice("turnMotor", new("モーター", "Motor"), new("決めた速さで回し続ける。速さを 0 にすると、その場で止めるブレーキになる", "Keeps turning at a set speed; a speed of 0 makes it a brake"), true, "off",
+                new("off", new("なし", "None")), new("on", new("あり", "On"))) with { VisibleWhen = ("kind", ["hinge"]) },
+            new("speed", PropertyType.Real, new("モーターの速さ", "Motor speed"), new("つなぐ物 1 から見た、つなぐ物 2 の速さ。正なら、Z 軸の先から見て反時計回り", "Speed of object 2 relative to object 1; positive is counterclockwise seen from the tip of the Z axis"))
+            {
+                Dimension = Dimension.AngularVelocity, RequiresReset = true, VisibleWhen = ("turnMotor", ["on"]), Default = _ => new PropertyValue.Real(Math.PI),
+            },
+            new("torque", PropertyType.Real, new("モーターの強さ", "Motor torque"), new("出せるトルクの上限。足りなければ、速さに届かない", "Largest torque; the speed is not reached if it is too small"))
+            {
+                Dimension = Dimension.Torque, Min = 0, RequiresReset = true, VisibleWhen = ("turnMotor", ["on"]), Default = _ => new PropertyValue.Real(100),
+            },
+            Choice("shiftMotor", new("モーター", "Motor"), new("決めた速さで動かし続ける。速さを 0 にすると、その場で止めるブレーキになる", "Keeps moving at a set speed; a speed of 0 makes it a brake"), true, "off",
+                new("off", new("なし", "None")), new("on", new("あり", "On"))) with { VisibleWhen = ("kind", ["slide"]) },
+            new("shiftSpeed", PropertyType.Real, new("モーターの速さ", "Motor speed"), new("つなぐ物 1 から見た、つなぐ物 2 の速さ。正なら Z 軸の向き", "Speed of object 2 relative to object 1; positive is along the Z axis"))
+            {
+                Dimension = Dimension.Velocity, RequiresReset = true, VisibleWhen = ("shiftMotor", ["on"]), Default = _ => new PropertyValue.Real(0.5),
+            },
+            new("force", PropertyType.Real, new("モーターの強さ", "Motor force"), new("出せる力の上限。足りなければ、速さに届かない", "Largest force; the speed is not reached if it is too small"))
+            {
+                Dimension = Dimension.Force, Min = 0, RequiresReset = true, VisibleWhen = ("shiftMotor", ["on"]), Default = _ => new PropertyValue.Real(1000),
+            },
+            new("damping", PropertyType.Real, new("動きにくさ", "Damping"), new("回る速さに比例する抵抗。失った動きは熱になる", "Resistance proportional to the turning speed; the lost motion becomes heat"))
+            {
+                Dimension = Dimension.AngularDamping, Min = 0, RequiresReset = true, VisibleWhen = ("kind", ["hinge", "ball"]), Default = _ => new PropertyValue.Real(0),
+            },
+            new("shiftDamping", PropertyType.Real, new("動きにくさ", "Damping"), new("動く速さに比例する抵抗。失った動きは熱になる", "Resistance proportional to the speed; the lost motion becomes heat"))
+            {
+                Dimension = Dimension.LinearDamping, Min = 0, RequiresReset = true, VisibleWhen = ("kind", ["slide"]), Default = _ => new PropertyValue.Real(0),
+            },
+            Choice("contact", new("つないだ物どうし", "Joined objects"), new("関節の所では形が重なりやすいので、ふつうはすり抜けさせる。ほかの物とは、どちらでもぶつかる", "Shapes often overlap at a joint, so joined objects normally pass through each other. Both still collide with everything else"), true, "pass",
+                new("pass", new("すり抜ける", "Pass through each other")), new("collide", new("ぶつかる", "Collide"))),
+        ]) { IsPhysical = true, Scales = [SceneScale.Normal] },
 
         new(TraitKeys.Heat, new("熱", "Heat"),
         [
@@ -643,6 +713,12 @@ public static class SchemaCatalog
         new(key, PropertyType.Real, name, description)
         {
             Dimension = Dimension.Mass, Unit = new("M☉", StarField.Sun), Min = 0, ExclusiveMin = true, RequiresReset = true, Default = _ => new PropertyValue.Real(suns * StarField.Sun),
+        };
+
+    private static PropertyDefinition Joined(string key, LocalizedText name) =>
+        new(key, PropertyType.Reference, name, new("「形状」と「力学」を持つ物体か、「一体」グループ。空間に固定すると、相手は動かない点になる", "An object with a shape and dynamics, or a unified group. When fixed in space, the other side is a point that does not move"))
+        {
+            RequiresReset = true, Empty = new("空間に固定", "Fixed in space"), Default = _ => new PropertyValue.Reference(null),
         };
 
     private static PropertyDefinition Turning(string key, LocalizedText name) =>
