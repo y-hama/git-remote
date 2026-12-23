@@ -218,14 +218,14 @@
   <data name="HeatRangeLow" xml:space="preserve"><value>Lower end of the colors</value></data>
   <data name="SaveGroup" xml:space="preserve"><value>Save group…</value></data>
   <data name="SaveHull" xml:space="preserve"><value>Save convex hull mesh…</value></data>
-  <data name="SaveHullHint" xml:space="preserve"><value>Wraps the whole group in the smallest shape without dents and saves it as STL or OBJ</value></data>
+  <data name="SaveHullHint" xml:space="preserve"><value>Wraps the whole group in the smallest shape without dents and saves it as STL or OBJ. With joints, each jointed part becomes its own mesh and the joints are kept</value></data>
   <data name="GroupFile" xml:space="preserve"><value>Saved group…</value></data>
   <data name="GroupSaved" xml:space="preserve"><value>Group saved. Add as many copies as you like with Add &gt; Saved group…</value></data>
   <data name="HullSaved" xml:space="preserve"><value>Convex hull saved. Add it with Add &gt; Mesh….</value></data>
   <data name="PartsFolder" xml:space="preserve"><value>Parts folder</value></data>
   <data name="PartsFolderHint" xml:space="preserve"><value>Folder shared by all scenes for saved groups and convex hull meshes</value></data>
   <data name="SaveOutline" xml:space="preserve"><value>Save outline mesh…</value></data>
-  <data name="SaveOutlineHint" xml:space="preserve"><value>Merges the whole group into one shape, keeping dents and holes, and saves it as STL or OBJ</value></data>
+  <data name="SaveOutlineHint" xml:space="preserve"><value>Merges the whole group into one shape, keeping dents and holes, and saves it as STL or OBJ. With joints, each jointed part becomes its own mesh and the joints are kept</value></data>
   <data name="OutlineSaved" xml:space="preserve"><value>Outline mesh saved. Add it with Add &gt; Mesh….</value></data>
   <data name="Joint" xml:space="preserve"><value>Joint</value></data>
   <data name="JoinHinge" xml:space="preserve"><value>Join with a hinge (elbow, wheel)</value></data>
@@ -233,4 +233,5 @@
   <data name="JoinSlide" xml:space="preserve"><value>Join with a slider (piston)</value></data>
   <data name="JoinHint" xml:space="preserve"><value>With one object, joins it to the nearest one; with two (Ctrl+click), joins those; with a group, joins all neighbors in it</value></data>
   <data name="Joined" xml:space="preserve"><value>Added {0} joint(s). Press Play to see them move. Change the kind or the range in the Joint tab.</value></data>
+  <data name="JointedSaved" xml:space="preserve"><value>Saved one mesh for each jointed part, in a group named "{0}". Add it with Add → Saved group…; its joints keep working.</value></data>
 </root>

@@ -218,14 +218,14 @@
   <data name="HeatRangeLow" xml:space="preserve"><value>色の下の端</value></data>
   <data name="SaveGroup" xml:space="preserve"><value>グループを保存…</value></data>
   <data name="SaveHull" xml:space="preserve"><value>凸包メッシュを保存…</value></data>
-  <data name="SaveHullHint" xml:space="preserve"><value>グループの全部を包む、へこみの無い形を作り、STL か OBJ で保存します</value></data>
+  <data name="SaveHullHint" xml:space="preserve"><value>グループの全部を包む、へこみの無い形を作り、STL か OBJ で保存します。関節があれば、関節で分かれる部分ごとに作り、関節も残します</value></data>
   <data name="GroupFile" xml:space="preserve"><value>保存したグループ…</value></data>
   <data name="GroupSaved" xml:space="preserve"><value>グループを保存しました。「追加」の「保存したグループ…」から、何個でも加えられます</value></data>
   <data name="HullSaved" xml:space="preserve"><value>凸包メッシュを保存しました。「追加」の「メッシュ…」から加えられます。</value></data>
   <data name="PartsFolder" xml:space="preserve"><value>部品フォルダ</value></data>
   <data name="PartsFolderHint" xml:space="preserve"><value>保存したグループと凸包メッシュを置く、どのシーンからも使うフォルダ</value></data>
   <data name="SaveOutline" xml:space="preserve"><value>輪郭メッシュを保存…</value></data>
-  <data name="SaveOutlineHint" xml:space="preserve"><value>グループの全部を1つにまとめ、凹みや穴も残した形を、STL か OBJ で保存します</value></data>
+  <data name="SaveOutlineHint" xml:space="preserve"><value>グループの全部を1つにまとめ、凹みや穴も残した形を、STL か OBJ で保存します。関節があれば、関節で分かれる部分ごとに作り、関節も残します</value></data>
   <data name="OutlineSaved" xml:space="preserve"><value>輪郭メッシュを保存しました。「追加」の「メッシュ…」から加えられます。</value></data>
   <data name="Joint" xml:space="preserve"><value>関節</value></data>
   <data name="JoinHinge" xml:space="preserve"><value>ちょうつがいでつなぐ（ひじ、車輪）</value></data>
@@ -233,4 +233,5 @@
   <data name="JoinSlide" xml:space="preserve"><value>スライドでつなぐ（ピストン）</value></data>
   <data name="JoinHint" xml:space="preserve"><value>1つ選ぶと最も近い物と、Ctrl を押しながら2つ選ぶとその2つを、グループを選ぶと中の隣り合う物を全部つなぎます</value></data>
   <data name="Joined" xml:space="preserve"><value>関節を {0} 個加えました。再生すると動きます。種類や動く範囲は、「関節」のタブで変えられます。</value></data>
+  <data name="JointedSaved" xml:space="preserve"><value>関節で分かれる部分ごとにメッシュにして、「{0}」という名前のグループで保存しました。「追加」の「保存したグループ…」から加えると、関節もそのまま動きます。</value></data>
 </root>

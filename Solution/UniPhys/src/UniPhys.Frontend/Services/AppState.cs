@@ -351,7 +351,7 @@ public sealed class AppState : BackgroundService
     private void Finish(Result? result, string done)
     {
         if (result?.Status == Contracts.Status.Applied)
-            Notify(L[done] + (result.Message is { } note ? " " + L[note] : ""), false);
+            Notify((result.GroupFile is { Length: > 0 } group ? string.Format(L["JointedSaved"], group) : L[done]) + (result.Message is { } note ? " " + L[note] : ""), false);
         else
             Report(result);
     }

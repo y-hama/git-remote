@@ -390,6 +390,53 @@ public sealed class ApiTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Jointed_group_is_meshed_part_by_part_and_moves_in_another_scene(bool hull)
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            string group = Guid.NewGuid().ToString(), bar = Guid.NewGuid().ToString(), arm = Guid.NewGuid().ToString();
+            EditItem Set(string id, string trait, string property, Value value) => new() { SetProperty = new() { Id = id, Trait = trait, Property = property, Value = value } };
+            // 同じ名前の部品も、別のファイルになる。
+            EditItem Box(string id) => new() { AddNode = new() { Id = id, Name = "棒", Parent = group, Traits = { "shape", "dynamics" } } };
+            await backend.Edit(false, new EditItem { AddNode = new() { Id = group, Name = "腕", IsGroup = true } }, Box(bar), Set(bar, "shape", "kind", new() { Text = "box" }), Set(bar, "dynamics", "model", new() { Text = "fixed" }),
+                Box(arm), Set(arm, "shape", "kind", new() { Text = "box" }), MoveTo(arm, 1));
+            var made = await backend.Scene.ConnectAsync(new() { Ids = { group }, Kind = "hinge", Name = "関節", BaseRevision = (await backend.Scene.GetSceneAsync(new())).Revision });
+            Assert.Single(made.Joints);
+            var request = new SaveNodeRequest { Id = group, Path = Path.Combine(folder.FullName, "腕.stl") };
+            async Task<Result> Save() => hull ? await backend.Scene.SaveHullAsync(request) : await backend.Scene.SaveOutlineAsync(request);
+            var saved = await Save();
+            Assert.Equal((Status.Applied, "腕"), (saved.Status, saved.GroupFile));
+            // 前に保存した物は、黙って書き換えない。
+            Assert.Equal("腕 2", (await Save()).GroupFile);
+            Assert.Equal(["棒 2.stl", "棒.stl"], Directory.GetFiles(Path.Combine(folder.FullName, "腕.parts")).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+
+            await backend.Scene.NewSceneAsync(new() { Scale = Scale.Normal });
+            var inserted = await backend.Scene.InsertGroupAsync(new() { Path = Path.Combine(folder.FullName, "腕.uniphys-group.json"), Id = Guid.NewGuid().ToString(), BaseRevision = (await backend.Scene.GetSceneAsync(new())).Revision });
+            Assert.True(inserted.Status == Status.Applied, inserted.Message?.Ja);
+            await backend.Edit(false, new EditItem { SetGravity = new() { Z = -9.8 } });
+            var nodes = (await backend.Scene.GetSceneAsync(new())).Nodes;
+            Assert.Equal(4, nodes.Count);
+            await backend.View.SetViewAsync(new() { Selection = nodes.Single(n => n.Name == "関節01").Id });
+            var play = await backend.Simulation.ControlAsync(new() { Action = ControlRequest.Types.Action.Play });
+            Assert.True(play.Status == Status.Applied, play.Message?.Ja);
+            using var call = backend.Stream.Status(new(), cancellationToken: timeout.Token);
+            while (await call.ResponseStream.MoveNext(timeout.Token) && call.ResponseStream.Current is var now)
+            {
+                Assert.Null(now.Halt);
+                if (now.SelectionState.SingleOrDefault(i => i.Name.Ja == "回った角度") is { Values.Count: 1 } turned && Math.Abs(turned.Values[0]) > 0.3)
+                    return;
+            }
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
+    }
+
     [Fact]
     public async Task A_ball_falls_through_the_hole_of_a_saved_outline()
     {
