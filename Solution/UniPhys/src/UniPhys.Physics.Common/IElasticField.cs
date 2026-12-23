@@ -10,6 +10,8 @@ public sealed record ElasticBodyState(Vector3D Center, QuaternionD Turn, Vector3
 {
     /// <summary>今の表面。まだ計算せずに動かしている、変形していない物体では null。</summary>
     public Surface? Surface { get; init; }
+    /// <summary>重心のまわりの慣性モーメント。</summary>
+    public Matrix Inertia { get; init; }
 }
 
 /// <summary>広い空間を動き回り、ぶつかり合う弾性体の計算。</summary>
@@ -25,6 +27,8 @@ public interface IElasticField : IDisposable
     long Particles { get; }
     /// <summary>計算が壊れて、値が有限でなくなったか。</summary>
     bool Failed { get; }
+    /// <summary>重さの割に柔らかすぎる物体がぶつかり、その先の変形を計算できないか。</summary>
+    bool Crushed { get; }
     /// <summary>1ステップ進める。触れる相手の剛体も、同じだけ進める。</summary>
     void Step();
     /// <summary>物体ごとの、今の状態。</summary>

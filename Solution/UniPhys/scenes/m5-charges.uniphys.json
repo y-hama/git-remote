@@ -1,0 +1,396 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Normal",
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": true,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        0
+      ],
+      "distance": 4,
+      "azimuth": -1.5708,
+      "elevation": 0.25,
+      "fov": 0.785
+    }
+  },
+  "nodes": [
+    {
+      "type": "object",
+      "id": "00000071-0000-0000-0000-000000000000",
+      "name": "ゴムの玉（＋）",
+      "position": [
+        -0.25,
+        0,
+        1.2
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 0.05
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              1,
+              0.55,
+              0.2
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "friction": 0.3,
+            "poisson": 0.3,
+            "model": "elastic",
+            "density": 1000,
+            "young": 1000000.0,
+            "charge": 5e-07
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000072-0000-0000-0000-000000000000",
+      "name": "ゴムの玉（−）",
+      "position": [
+        0.25,
+        0,
+        1.2
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 0.05
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.5,
+              0.275,
+              0.1
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "friction": 0.3,
+            "poisson": 0.3,
+            "model": "elastic",
+            "density": 1000,
+            "young": 1000000.0,
+            "charge": -5e-07
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000073-0000-0000-0000-000000000000",
+      "name": "剛体の玉（＋）",
+      "position": [
+        -0.25,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 0.05
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.45,
+              0.6,
+              0.85
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "friction": 0.3,
+            "poisson": 0.3,
+            "model": "rigid",
+            "density": 1000,
+            "young": 1000000.0,
+            "charge": 5e-07
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000074-0000-0000-0000-000000000000",
+      "name": "剛体の玉（−）",
+      "position": [
+        0.25,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 0.05
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.225,
+              0.3,
+              0.425
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "friction": 0.3,
+            "poisson": 0.3,
+            "model": "rigid",
+            "density": 1000,
+            "young": 1000000.0,
+            "charge": -5e-07
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000075-0000-0000-0000-000000000000",
+      "name": "退け合うゴムの玉（＋）",
+      "position": [
+        -0.25,
+        0,
+        -1.2
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 0.05
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.4,
+              0.8,
+              0.45
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "friction": 0.3,
+            "poisson": 0.3,
+            "model": "elastic",
+            "density": 1000,
+            "young": 1000000.0,
+            "charge": 5e-07
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000076-0000-0000-0000-000000000000",
+      "name": "退け合うゴムの玉（＋）",
+      "position": [
+        0.25,
+        0,
+        -1.2
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 0.05
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.4,
+              0.8,
+              0.45
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "friction": 0.3,
+            "poisson": 0.3,
+            "model": "elastic",
+            "density": 1000,
+            "young": 1000000.0,
+            "charge": 5e-07
+          }
+        }
+      ]
+    }
+  ],
+  "gravity": [
+    0,
+    0,
+    0
+  ],
+  "timeScale": 1
+}

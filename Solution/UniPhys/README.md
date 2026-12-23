@@ -51,6 +51,7 @@ scripts/run.sh scenes/m0-basic.uniphys.json
 | `scenes/m2-slope.uniphys.json` | 斜面を滑る箱、転がる球・円柱・輪、摩擦で止まる箱 |
 | `scenes/m2-planets.uniphys.json` | 水星から火星までの軌道。1秒で約1か月進む。球の大きさだけ広げてある |
 | `scenes/m2-asteroids.uniphys.json` | 止まっていた小惑星が、互いの引力で近づいてぶつかる。2つは弾性体、1つは剛体。1秒で10分進む |
+| `scenes/m2-attraction.uniphys.json` | 同じ質量の弾性体の組と剛体の組が、互いの引力で同じように近づいてぶつかる |
 | `scenes/m2-rubber.uniphys.json` | 弾むゴム球、柔らかい台に落ちる鉄球、摩擦で止まるゴムの箱。10分の1のスロー |
 | `scenes/m2-auto.uniphys.json` | 鉄、木、柔らかいゴムの球を落とす。剛体と弾性体が自動で選ばれる。10分の1のスロー |
 | `scenes/m2-water.uniphys.json` | 崩れる水の柱が、木の箱を押し流す。10分の1のスロー |
@@ -61,6 +62,7 @@ scripts/run.sh scenes/m0-basic.uniphys.json
 | `scenes/m4-melting.uniphys.json` | 融けるガリウム |
 | `scenes/m4-gas.uniphys.json` | 気体を閉じ込めた筒の上で揺れるおもり |
 | `scenes/m5-magnet.uniphys.json` | 銅の輪の中を、ゆっくり落ちる磁石 |
+| `scenes/m5-charges.uniphys.json` | 帯電したゴムの玉と剛体の玉が、電気の力で引き合い、退け合う |
 | `scenes/m5-cyclotron.uniphys.json` | 磁場の中で円を描く電子 |
 | `scenes/m5-antenna.uniphys.json` | アンテナから出て、2つのすき間を抜ける電波 |
 | `scenes/m5-beam.uniphys.json` | アンテナを並べて、電波の向きを変える |

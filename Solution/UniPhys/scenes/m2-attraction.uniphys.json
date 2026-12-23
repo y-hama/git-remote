@@ -1,0 +1,272 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Normal",
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": true,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        0
+      ],
+      "distance": 13,
+      "azimuth": -1.5708,
+      "elevation": 0.25,
+      "fov": 0.785
+    }
+  },
+  "nodes": [
+    {
+      "type": "object",
+      "id": "00000061-0000-0000-0000-000000000000",
+      "name": "弾性体1",
+      "position": [
+        -1,
+        0,
+        3
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 0.5
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              1,
+              0.55,
+              0.2
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "friction": 0.3,
+            "poisson": 0.3,
+            "model": "elastic",
+            "density": 1000000000.0,
+            "young": 10000000000.0
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000062-0000-0000-0000-000000000000",
+      "name": "弾性体2",
+      "position": [
+        1,
+        0,
+        3
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 0.5
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              1,
+              0.55,
+              0.2
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "friction": 0.3,
+            "poisson": 0.3,
+            "model": "elastic",
+            "density": 1000000000.0,
+            "young": 10000000000.0
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000063-0000-0000-0000-000000000000",
+      "name": "剛体1",
+      "position": [
+        -1,
+        0,
+        -3
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 0.5
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.45,
+              0.6,
+              0.85
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "friction": 0.3,
+            "poisson": 0.3,
+            "model": "rigid",
+            "density": 1000000000.0,
+            "young": 10000000000.0,
+            "restitution": 0.8
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000064-0000-0000-0000-000000000000",
+      "name": "剛体2",
+      "position": [
+        1,
+        0,
+        -3
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 0.5
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.45,
+              0.6,
+              0.85
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "friction": 0.3,
+            "poisson": 0.3,
+            "model": "rigid",
+            "density": 1000000000.0,
+            "young": 10000000000.0,
+            "restitution": 0.8
+          }
+        }
+      ]
+    }
+  ],
+  "gravity": [
+    0,
+    0,
+    0
+  ],
+  "timeScale": 1
+}
