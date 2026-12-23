@@ -63,7 +63,7 @@ public static class SpacetimeScenarios
     /// <summary>1つのブラックホールの x 軸の上の値。面積から決めた半径 R と、時計の進み α。</summary>
     public static IReadOnlyList<(double X, double Radius, double Lapse, double Theta)> Settle(Accelerator accelerator, int cells, double finest, double time, double reach = 40)
     {
-        using var solver = new SpacetimeSolver(accelerator, new(cells, finest, reach, true, true, true), Holes((1, Vector3D.Zero)));
+        using var solver = new SpacetimeSolver(accelerator, new(cells, finest, reach, 0, true, true, true), Holes((1, Vector3D.Zero)));
         solver.Advance(time);
         var state = solver.Read();
         return [.. Enumerable.Range(0, cells).Select(i =>
@@ -79,18 +79,54 @@ public static class SpacetimeScenarios
         })];
     }
 
-    /// <summary>止まった同じ重さの2つのブラックホール（全質量 1）の正面衝突。赤道面の x 軸の上で、時刻ごとの Ψ4 × 距離。</summary>
-    public static (double Radius, IReadOnlyList<(double Time, double Wave, double Lapse)> Signal) Collide(Accelerator accelerator, int cells, double finest, double apart, double radius, double end, double reach = 60)
+    /// <summary>近くを回り合うところから始める、同じ重さの2つのブラックホール（QC-0、Baker ほか 2002）。全質量はほぼ 1。</summary>
+    public static Puncture[] Binary { get; } = [new(0.453, new(1.1685, 0, 0), new(0, 0.3331, 0)), new(0.453, new(-1.1685, 0, 0), new(0, -0.3331, 0))];
+
+    /// <summary>止まって始まる、同じ重さの2つのブラックホール。</summary>
+    public static Puncture[] Still(double apart) => [new(0.5, new(0, 0, apart / 2)), new(0.5, new(0, 0, -apart / 2))];
+
+    /// <summary>ブラックホールの衝突の、時刻ごとの値。</summary>
+    /// <param name="Wave">x 軸の上で測った Ψ4 × 距離。</param>
+    /// <param name="Whole">全体を囲む地平面。まだ無ければ null。</param>
+    public sealed record Moment(double Time, (double Plus, double Cross) Wave, Vector3D First, Horizon? Whole);
+
+    /// <summary>ブラックホールの衝突を解く。radius は、波を測る距離。</summary>
+    public static (double Radius, IReadOnlyList<Moment> Moments) Collide(Accelerator accelerator, SpacetimeGrid grid, Puncture[] holes, double radius, double end, double pause = 0.5, bool horizons = true)
     {
-        using var solver = new SpacetimeSolver(accelerator, new(cells, finest, reach, true, true, true), Holes((0.5, new(0, 0, apart / 2)), (0.5, new(0, 0, -apart / 2))));
-        var at = Enumerable.Range(0, cells).MinBy(i => Math.Abs(solver.Center(i, 0, 0).X - radius));
-        var place = solver.Center(at, 0, 0).Length;
-        List<(double, double, double)> signal = [];
-        while (solver.Time < end)
+        var data = new PunctureData(holes);
+        using var solver = new SpacetimeSolver(accelerator, grid, data.At);
+        var (middle, down) = (grid.MirrorY ? 0 : grid.Cells / 2, grid.MirrorZ ? 0 : grid.Cells / 2);
+        var at = Enumerable.Range(0, grid.Cells).MinBy(i => Math.Abs(solver.Center(i, middle, down).X - radius));
+        var place = solver.Center(at, middle, down).Length;
+        List<Moment> moments = [];
+        var (first, whole) = (holes[0].Position, (Horizon?)null);
+        while (solver.Time < end - 1e-6)
         {
-            solver.Advance(solver.Time + 0.5);
-            signal.Add((solver.Time, solver.Waves()(at, 0, 0).Plus * place, solver.Read()(0, 0, 0).Lapse));
+            // ブラックホールの中心は、座標の流れに乗って動く。
+            var before = solver.Snapshot().Shift(first);
+            solver.Advance(solver.Time + pause);
+            var space = solver.Snapshot();
+            var guess = first - before * pause;
+            first -= (before + space.Shift(guess)) * (pause / 2);
+            var wave = solver.Waves()(at, middle, down);
+            if (horizons && solver.Time > 5)
+                whole = Horizon.Find(space, Vector3D.Zero, whole?.Shape ?? Horizon.Sphere(1.2));
+            moments.Add(new(solver.Time, (wave.Plus * place, wave.Cross * place), first, whole));
         }
-        return (place, signal);
+        return (place, moments);
+    }
+
+    /// <summary>鳴り終わりの波の、角振動数と弱まる速さ。隣り合う3つの値の関係から求める。</summary>
+    public static (double Turn, double Fade) Ringdown(IReadOnlyList<(double Time, double Wave)> signal)
+    {
+        double aa = 0, ab = 0, bb = 0, ay = 0, by = 0;
+        for (var i = 1; i < signal.Count - 1; i++)
+        {
+            double a = signal[i].Wave, b = signal[i - 1].Wave, y = signal[i + 1].Wave;
+            (aa, ab, bb, ay, by) = (aa + a * a, ab + a * b, bb + b * b, ay + a * y, by + b * y);
+        }
+        var size = aa * bb - ab * ab;
+        double p = (ay * bb - by * ab) / size, q = (by * aa - ay * ab) / size, step = signal[1].Time - signal[0].Time;
+        return (Math.Acos(Math.Clamp(p / (2 * Math.Sqrt(-q)), -1, 1)) / step, -Math.Log(-q) / (2 * step));
     }
 }

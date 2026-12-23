@@ -746,7 +746,7 @@ internal static class SpacetimeKernels
     }
 
     /// <summary>裏返した時の符号。その向きの添字を1つだけ持つ成分は、逆になる。</summary>
-    private static float Sign(int part, int direction)
+    public static float Sign(int part, int direction)
     {
         var tensor = part >= 1 && part <= 6 ? part - 1 : part >= 8 && part <= 13 ? part - 8 : -1;
         if (tensor >= 0)

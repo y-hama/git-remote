@@ -5,32 +5,51 @@ using UniPhys.Core;
 
 namespace UniPhys.Physics.Fields;
 
-/// <summary>3つの向きに共通の格子。中央は細かく、遠くは粗い。</summary>
+/// <summary>3つの向きに共通の格子。中央は細かく等間隔で、遠くへ行くほど粗い。</summary>
 /// <param name="Cells">1つの向きの格子の数。Mirror の向きでは、正の側だけの数。</param>
 /// <param name="Finest">中央の格子の幅。</param>
 /// <param name="Reach">中心から外側の端までの距離。</param>
+/// <param name="Core">ほぼ等間隔にする範囲の、中心からの距離。</param>
 /// <param name="MirrorX">x = 0 の面で裏返しに対称とみなし、正の側だけを解く。</param>
-public sealed record SpacetimeGrid(int Cells, double Finest, double Reach, bool MirrorX = false, bool MirrorY = false, bool MirrorZ = false)
+public sealed record SpacetimeGrid(int Cells, double Finest, double Reach, double Core = 0, bool MirrorX = false, bool MirrorY = false, bool MirrorZ = false)
 {
-    /// <summary>幅の広がり方。位置 = Finest × sinh(格子の番号 × 広がり) ÷ 広がり。</summary>
-    private double Growth { get; } = Stretch(Cells, Finest, Reach, MirrorX);
+    /// <summary>格子1つごとに幅が広がる割合。0 なら等間隔。</summary>
+    public double Growth { get; } = Fit(Cells, Finest, Reach, Core, MirrorX);
 
-    private static double Stretch(int cells, double finest, double reach, bool mirror)
+    private static double Fit(int cells, double finest, double reach, double core, bool mirror)
     {
         var half = mirror ? cells : cells / 2.0;
         if (finest * half >= reach)
             return 0;
-        var (low, high) = (0.0, 50 / half);
-        for (var i = 0; i < 100; i++)
-            (low, high) = finest * Math.Sinh((low + high) / 2 * half) * 2 / (low + high) < reach ? ((low + high) / 2, high) : (low, (low + high) / 2);
+        var (low, high) = (1e-6, 1.0);
+        for (var i = 0; i < 60; i++)
+        {
+            var middle = (low + high) / 2;
+            (low, high) = Place(half, middle, finest, core).Place < reach ? (middle, high) : (low, middle);
+        }
         return low;
     }
 
-    /// <summary>格子の中心から数えた番号（半端も可）の位置と、番号で微分した値、2回微分した値。</summary>
-    public (double Place, double First, double Second) Map(double index)
+    /// <summary>位置 = h (ξ + (e^{g(ξ−c)} − e^{−g(ξ+c)}) / g)。c は Core の番号で、g は Growth。</summary>
+    private static (double Place, double First, double Second) Place(double index, double growth, double finest, double core)
     {
-        var x = index * Growth;
-        return Growth == 0 ? (index * Finest, Finest, 0) : (Finest * Math.Sinh(x) / Growth, Finest * Math.Cosh(x), Finest * Math.Sinh(x) * Growth);
+        var c = core / finest;
+        var h = finest / (1 + 2 * Math.Exp(-growth * c));
+        double up = Math.Exp(growth * (index - c)), down = Math.Exp(-growth * (index + c));
+        return (h * (index + (up - down) / growth), h * (1 + up + down), h * growth * (up - down));
+    }
+
+    /// <summary>格子の中心から数えた番号（半端も可）の位置と、番号で微分した値、2回微分した値。</summary>
+    public (double Place, double First, double Second) Map(double index) => Growth == 0 ? (index * Finest, Finest, 0) : Place(index, Growth, Finest, Core);
+
+    /// <summary>ある位置の、中心から数えた番号（半端も可）。</summary>
+    public double IndexOf(double place)
+    {
+        // 位置は番号とともに必ず増えるので、範囲を半分ずつ狭める。
+        var (low, high) = (-(double)Cells, (double)Cells);
+        for (var i = 0; i < 60; i++)
+            (low, high) = Map((low + high) / 2).Place < place ? ((low + high) / 2, high) : (low, (low + high) / 2);
+        return low;
     }
 
     /// <summary>格子の番号の、中心から数えた値。</summary>
@@ -159,7 +178,7 @@ public sealed class SpacetimeSolver : IDisposable
     public SpacetimeGrid Grid => grid;
     public double Time { get; private set; }
     /// <summary>計算できる最も長い刻み。</summary>
-    public double LongestStep => 0.25 * grid.Finest;
+    public double LongestStep => 0.4 * grid.Finest;
 
     private bool Mirrored(int direction) => direction == 0 ? grid.MirrorX : direction == 1 ? grid.MirrorY : grid.MirrorZ;
 
@@ -278,6 +297,13 @@ public sealed class SpacetimeSolver : IDisposable
             var wave = SpacetimeRate<One>.Wave(near, new(new(table[i]), new(table[3 * n + j]), new(table[6 * n + k])));
             return (wave.X.Value, wave.Y.Value);
         };
+    }
+
+    /// <summary>今の時空の写しをとる。</summary>
+    public SpacetimeSnapshot Snapshot()
+    {
+        accelerator.Synchronize();
+        return new(grid, shape, lanes?[0].ToArray() ?? buffers[0].GetAsArray1D(), Time);
     }
 
     /// <summary>格子の中心の値を読む。引数は番号で、並びは x が最も速く変わる。</summary>
