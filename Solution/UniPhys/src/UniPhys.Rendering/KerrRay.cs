@@ -33,6 +33,10 @@ public struct KerrData
     public float Far;
     /// <summary>物体がある半径の範囲。この外では、当たるかどうかを調べない。</summary>
     public float ShellInner, ShellOuter;
+    /// <summary>電波を出す気体の格子。半径の向きの数が 0 なら、気体は無い。格子の値は、色の表の GasFirst から GasGlow.Parts 個ずつ並べる。</summary>
+    public int GasRadial, GasPolar, GasFirst;
+    /// <summary>最も内側の格子の真ん中の ln r（重力半径を1とする）、隣の格子との差、外側の端の半径（注視距離を1とする）。</summary>
+    public float GasLow, GasStep, GasOuter;
 
     /// <summary>ブラックホールの軸での成分に直す。</summary>
     public readonly Float3 ToHole(Float3 v) => new(Float3.Dot(AxisX, v), Float3.Dot(AxisY, v), Float3.Dot(AxisZ, v));

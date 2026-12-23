@@ -59,6 +59,7 @@ scripts/run.sh scenes/m0-basic.uniphys.json
 | `scenes/m6-billiards.uniphys.json` | 光速の 0.9 倍の球のビリヤード |
 | `scenes/m8-blackhole.uniphys.json` | ブラックホールと降着円盤。奥の球が、曲がった光で伸びて2つに見える |
 | `scenes/m8-orbits.uniphys.json` | ブラックホールのまわりを回る球と、落ちていく球 |
+| `scenes/m8-gas.uniphys.json` | M87 の中心のブラックホールのまわりで乱れる気体と、その電波 |
 
 ## ビルドとテスト
 

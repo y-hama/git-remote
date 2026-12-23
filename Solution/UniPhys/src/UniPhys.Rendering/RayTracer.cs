@@ -105,7 +105,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             trace(blocks, blockSize, view, shapeInput.Upload(shapes), lightInput.Upload(lights), nodeInput.Upload(nodes), triangleInput.Upload(triangles), warmthInput.Upload(warmth), color!.View, depth!.View, normal!.View);
         else
         {
-            var curve = Curve(scene, hole, camera, shapes, warmth);
+            var curve = Curve(scene, hole, camera, shapes, warmth, surfaces?.GetValueOrDefault(hole.Id)?.Gas);
             bent ??= accelerator.LoadAutoGroupedStreamKernel<Index1D, int, CameraData, KerrData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<uint>, ArrayView<float>, ArrayView<Float3>>(BentBlock);
             bent(blocks, blockSize, view, curve, shapeInput.Upload(shapes), lightInput.Upload(lights), nodeInput.Upload(nodes), triangleInput.Upload(triangles), warmthInput.Upload(warmth), color!.View, depth!.View, normal!.View);
         }
@@ -149,9 +149,9 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             pick(1, new(camera, width, height), y * width + x, shapeInput.Upload(shapes), nodeInput.Upload(nodes), triangleInput.Upload(triangles), picked.View);
         else
         {
-            var curve = Curve(scene, hole, camera, shapes, warmth);
-            bentPick ??= accelerator.LoadAutoGroupedStreamKernel<Index1D, CameraData, KerrData, int, ArrayView<ShapeData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<int>>(BentPickKernel);
-            bentPick(1, new(camera, width, height), curve, y * width + x, shapeInput.Upload(shapes), nodeInput.Upload(nodes), triangleInput.Upload(triangles), picked.View);
+            var curve = Curve(scene, hole, camera, shapes, warmth, surfaces?.GetValueOrDefault(hole.Id)?.Gas);
+            bentPick ??= accelerator.LoadAutoGroupedStreamKernel<Index1D, CameraData, KerrData, int, ArrayView<ShapeData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<int>>(BentPickKernel);
+            bentPick(1, new(camera, width, height), curve, y * width + x, shapeInput.Upload(shapes), nodeInput.Upload(nodes), triangleInput.Upload(triangles), warmthInput.Upload(warmth), picked.View);
         }
         accelerator.Synchronize();
         var i = picked.GetAsArray1D()[0];

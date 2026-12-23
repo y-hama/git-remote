@@ -356,7 +356,7 @@ public static class SchemaCatalog
                 Min = -0.998, Max = 0.998, RequiresReset = true, Default = _ => new PropertyValue.Real(0),
             },
             Choice("disk", new("降着円盤", "Accretion disk"), new("落ち込みながら光るガスの円盤。回転軸に垂直な面を、+Z から見て左回りに回る", "A disk of glowing, infalling gas in the plane normal to the axis, turning counterclockwise seen from +Z"), false, "none",
-                new("none", new("なし", "None")), new("thin", new("薄い円盤", "Thin disk"))),
+                new("none", new("なし", "None")), new("thin", new("薄い円盤（光）", "Thin disk (light)")), new("gas", new("気体の流れを計算する（電波）", "Computed gas flow (radio)"))),
             new("diskRadius", PropertyType.Real, new("円盤の外側の半径", "Outer radius of the disk"), new("重力半径 GM/c² の何倍か。内側は、最も内側の安定な円軌道で決まる", "In units of the gravitational radius GM/c²; the inner edge is the innermost stable circular orbit"))
             {
                 Min = 2, VisibleWhen = ("disk", ["thin"]), Default = _ => new PropertyValue.Real(20),
@@ -364,6 +364,24 @@ public static class SchemaCatalog
             new("diskTemperature", PropertyType.Real, new("円盤の最も熱い所の温度", "Hottest temperature of the disk"), new("色は、この温度と、ガスの動きと重力による光のずれで決まる。明るさは、画面で見える範囲に合わせる", "Sets the color together with the shifts by motion and gravity; the brightness is scaled to the screen"))
             {
                 Dimension = Dimension.Temperature, Min = 500, Max = 1e5, VisibleWhen = ("disk", ["thin"]), Default = _ => new PropertyValue.Real(6000),
+            },
+            new("gasDensity", PropertyType.Real, new("気体の最も濃い所の密度", "Highest density of the gas"), new("始めの値。電波の明るさと透け方を決める。流れ方には影響しない。M87 の中心では 1e-17〜1e-14 kg/m³ と見積もられている", "Initial value; sets the brightness and opacity of the radio waves, not the flow; estimated at 1e-17 to 1e-14 kg/m³ at the center of M87"))
+            {
+                Dimension = Dimension.Density, Min = 0, ExclusiveMin = true, RequiresReset = true, VisibleWhen = ("disk", ["gas"]), Default = _ => new PropertyValue.Real(1e-15),
+            },
+            new("gasField", PropertyType.Real, new("始めの磁場の強さ", "Initial magnetic field"), new("気体の熱のエネルギーに対する、磁場のエネルギーの割合。磁場が、気体を乱して落ち込ませる。弱いほど、乱れを解くのに細かい格子が要る。0 なら、気体は輪のまま回り続ける", "Magnetic energy relative to the thermal energy; the field stirs the gas and makes it fall in; weaker fields need finer grids. At 0 the gas keeps circling as a ring"))
+            {
+                Min = 0, Max = 1, RequiresReset = true, VisibleWhen = ("disk", ["gas"]), Default = _ => new PropertyValue.Real(0.1),
+            },
+            Choice("gasGrid", new("格子の細かさ", "Grid"), new("細かいほど、細い渦まで解ける。1段階で、計算は約 8 倍（細かさ 2 倍）になる", "Finer grids resolve smaller eddies; doubling the fineness costs about 8 times more"), true, "normal",
+                new("coarse", new("粗い（48 × 32）", "Coarse (48 × 32)")), new("normal", new("標準（96 × 64）", "Normal (96 × 64)")), new("fine", new("細かい（192 × 128）", "Fine (192 × 128)"))) with { VisibleWhen = ("disk", ["gas"]) },
+            new("radio", PropertyType.Real, new("見る電波の周波数", "Observed radio frequency"), new("電波望遠鏡 EHT がブラックホールの影を撮った周波数は 230 GHz（2.3e11 Hz）", "The Event Horizon Telescope imaged black hole shadows at 230 GHz (2.3e11 Hz)"))
+            {
+                Dimension = Dimension.Frequency, Min = 1e9, Max = 1e13, VisibleWhen = ("disk", ["gas"]), Default = _ => new PropertyValue.Real(2.3e11),
+            },
+            new("radioFull", PropertyType.Real, new("最も明るい色にする電波の強さ", "Radio strength of the brightest color"), new("輝度温度（同じ強さの電波を出す黒体の温度）で表す", "As a brightness temperature"))
+            {
+                Dimension = Dimension.Temperature, Min = 1e3, Max = 1e14, VisibleWhen = ("disk", ["gas"]), Default = _ => new PropertyValue.Real(3e10),
             },
         ]) { IsPhysical = true, Scales = [SceneScale.Normal, SceneScale.Macro] },
 
