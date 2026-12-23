@@ -107,6 +107,49 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
     }
 
     [Fact]
+    public async Task Groups_and_hulls_are_saved_and_added_from_the_parts_folder()
+    {
+        var page = await app.Open();
+        await Add(page, "Sphere");
+        await Context(page, Node(page, "球体01"), "group");
+        await Expect(page.GetByTestId("node")).ToHaveCountAsync(2);
+        async Task Save(string action, string name, string done)
+        {
+            await Context(page, Node(page, "グループ").First, action);
+            await Expect(page.GetByTestId("folder")).ToHaveValueAsync(app.Parts);
+            await Expect(page.GetByTestId("file-name")).ToHaveValueAsync("グループ");
+            await page.GetByTestId("file-name").FillAsync(name);
+            await page.GetByTestId("file-accept").ClickAsync();
+            await Expect(page.GetByTestId("notice")).ToContainTextAsync(done);
+        }
+        await Save("save-group", "玉", "グループを保存しました");
+        await Save("save-hull", "包み", "凸包メッシュを保存しました");
+        await Save("save-outline", "輪郭", "輪郭メッシュを保存しました");
+        Assert.Equal(["包み.stl", "玉.uniphys-group.json", "輪郭.stl"], Directory.GetFiles(app.Parts).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+
+        async Task Choose(string name)
+        {
+            await page.GetByTestId("entry").Filter(new() { HasText = name }).ClickAsync();
+            await page.GetByTestId("file-accept").ClickAsync();
+        }
+        for (var count = 4; count <= 6; count += 2)
+        {
+            await page.GetByTestId("add").ClickAsync();
+            await page.GetByTestId("add-GroupFile").ClickAsync();
+            await Choose("玉");
+            await Expect(page.GetByTestId("node")).ToHaveCountAsync(count);
+        }
+        await Expect(page.GetByTestId("object-name")).ToHaveTextAsync("グループ 3");
+        await page.GetByTestId("tree").Locator(".tail").ClickAsync();
+        await page.GetByTestId("add").ClickAsync();
+        await page.GetByTestId("add-Mesh").ClickAsync();
+        await page.GetByTestId("parts-folder").ClickAsync();
+        await Choose("包み");
+        await Expect(page.GetByTestId("node")).ToHaveCountAsync(7);
+        await page.CloseAsync();
+    }
+
+    [Fact]
     public async Task Properties_are_edited_validated_and_traits_added()
     {
         var page = await app.Open();
@@ -479,14 +522,14 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
     {
         var page = await app.Open();
         await Add(page, "Sphere");
-        var id = (await app.Scenes.GetSceneAsync(new())).Nodes[0].Id;
         await page.GetByTestId("gravity-preset").SelectOptionAsync("GravityMoon");
         await Expect(page.GetByTestId("gravity.z")).ToHaveValueAsync("-1.62");
         await page.GetByTestId("gravity.x").FillAsync("0.5");
         await page.GetByTestId("gravity.x").PressAsync("Enter");
         await Expect(page.GetByTestId("gravity-preset")).ToHaveValueAsync("GravityCustom");
         Assert.Equal((0.5, -1.62), ((await app.Scenes.GetSceneAsync(new())).Gravity.X, (await app.Scenes.GetSceneAsync(new())).Gravity.Z));
-        await app.Scenes.EditAsync(new() { BaseRevision = (await app.Scenes.GetSceneAsync(new())).Revision, Edits = { new EditItem { SetProperty = new() { Id = id, Trait = "dynamics", Property = "model", Value = new() { Text = "rigid" } } } } });
+        await page.GetByTestId("tab-dynamics").ClickAsync();
+        await Expect(page.GetByTestId("dynamics.model")).ToHaveValueAsync("rigid");
         await page.GetByTestId("StatEnergy").ClickAsync();
         await page.GetByTestId("quick-play").ClickAsync();
         await Expect(page.GetByTestId("info-PotentialEnergy")).ToContainTextAsync("-");

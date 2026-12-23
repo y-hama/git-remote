@@ -1,0 +1,96 @@
+using UniPhys.Core;
+
+namespace UniPhys.Physics;
+
+/// <summary>グループ全体の形。SceneEditor.Extract で取り出したグループについて調べる。</summary>
+public static class GroupShape
+{
+    /// <summary>グループの物体をすべて包む凸包。座標は、グループの軸に沿い、重心を原点とする。丸い面は、内側に接する細かい多角形で表す。</summary>
+    /// <param name="meshes">メッシュのファイル名から、読み込んだメッシュを返す。</param>
+    /// <exception cref="MeshFormatException">形を持つ物体が無い。</exception>
+    public static Mesh Hull(Scene part, Func<string, Mesh?> meshes)
+    {
+        var back = part.WorldPose(part.Roots[0]).Inverse();
+        Vector3D[] points = [.. part.Nodes.Values.OfType<SceneObject>().Where(HasShape)
+            .SelectMany(o => BodySurface.Of(o, back * part.WorldPose(o.Id), meshes, double.PositiveInfinity).Vertices)];
+        if (points.Length == 0)
+            throw NoShape();
+        return Centered(ConvexHull.Of(points));
+    }
+
+    /// <summary>グループの物体をすべて合わせた外側の面。凹みや穴も残す。座標は、グループの軸に沿い、重心を原点とする。</summary>
+    /// <param name="meshes">メッシュのファイル名から、読み込んだメッシュを返す。</param>
+    /// <returns>メッシュと、格子より薄くて形が崩れているおそれのある物体の名前。</returns>
+    /// <exception cref="MeshFormatException">形を持つ物体が無い。</exception>
+    public static (Mesh Mesh, IReadOnlyList<string> Thin) Outline(Scene part, Func<string, Mesh?> meshes)
+    {
+        const int coarse = 192, fine = 384;
+        var back = part.WorldPose(part.Roots[0]).Inverse();
+        var nodes = part.Nodes.Values.OfType<SceneObject>().Where(HasShape).ToArray();
+        if (nodes.Length == 0)
+            throw NoShape();
+        Mesh[] parts = [.. nodes.Select(o => BodySurface.Of(o, back * part.WorldPose(o.Id), meshes, double.PositiveInfinity)).Select(s => new Mesh(s.Vertices, s.Layout.Triangles))];
+        var thickness = nodes.Select(o => 2 * BodyShape.Of(o, part.WorldPose(o.Id), meshes)!.HalfThickness).ToArray();
+        var points = parts.SelectMany(p => p.Vertices);
+        var size = Math.Max(points.Max(p => p.X) - points.Min(p => p.X), Math.Max(points.Max(p => p.Y) - points.Min(p => p.Y), points.Max(p => p.Z) - points.Min(p => p.Z)));
+        // 薄い物体があれば、その厚さに格子が3つ入るまで細かくする。
+        var step = Math.Clamp(thickness.Min() / 3, size / fine, size / coarse);
+        var mesh = Centered(OutlineMesh.Of(parts, step));
+        return (mesh, [.. nodes.Where((_, i) => thickness[i] < 1.8 * step).Select(o => o.Name)]);
+    }
+
+    private static Mesh Centered(Mesh mesh)
+    {
+        var center = mesh.Fill().Center;
+        return mesh with { Vertices = [.. mesh.Vertices.Select(v => v - center)] };
+    }
+
+    private static MeshFormatException NoShape() => new(new("このグループには、形を持つ物体がありません", "The group has no object with a shape"));
+
+    /// <summary>保存した時の位置から X の向きへ、ほかの物体と重ならない所までのずれ。重なっていなければ 0。</summary>
+    /// <remarks>物体を囲む直方体で調べる。床のように、グループより大きい動かない物体は数えない。</remarks>
+    public static Vector3D FreePlace(Scene scene, Scene part, Func<string, Mesh?> meshes)
+    {
+        (Vector3D Min, Vector3D Max)[] ours = [.. Boxes(part, meshes).Select(b => (b.Min, b.Max))];
+        if (ours.Length == 0)
+            return Vector3D.Zero;
+        var size = (new Vector3D(ours.Max(b => b.Max.X), ours.Max(b => b.Max.Y), ours.Max(b => b.Max.Z)) - new Vector3D(ours.Min(b => b.Min.X), ours.Min(b => b.Min.Y), ours.Min(b => b.Min.Z)));
+        // 触れているだけの物は、丸め誤差があっても重なりとしない。
+        var touch = 1e-6 * size.Length;
+        var others = Boxes(scene, meshes).Where(b => !(b.Fixed && (b.Max - b.Min).Length > size.Length + touch)).ToArray();
+        var shift = 0.0;
+        for (var moved = true; moved;)
+        {
+            moved = false;
+            foreach (var a in ours)
+                foreach (var b in others)
+                    if (a.Min.X + shift < b.Max.X - touch && a.Max.X + shift > b.Min.X + touch && a.Min.Y < b.Max.Y - touch && a.Max.Y > b.Min.Y + touch && a.Min.Z < b.Max.Z - touch && a.Max.Z > b.Min.Z + touch)
+                        (shift, moved) = (b.Max.X - a.Min.X + 0.1 * size.X, true);
+        }
+        return new(shift, 0, 0);
+    }
+
+    private static bool HasShape(SceneObject node) => node.Trait(TraitKeys.Shape) is { } shape && (shape.Text("kind") != "mesh" || shape.Text("file").Length > 0);
+
+    private static IEnumerable<(Vector3D Min, Vector3D Max, bool Fixed)> Boxes(Scene scene, Func<string, Mesh?> meshes)
+    {
+        foreach (var node in scene.Nodes.Values.OfType<SceneObject>())
+        {
+            var pose = scene.WorldPose(node.Id);
+            if (node.Trait(TraitKeys.Stars) is { } stars)
+            {
+                var reach = Vector3D.One * (2.5 * stars.Real("radius"));
+                yield return (pose.Position - reach, pose.Position + reach, false);
+            }
+            else if (node.Trait(TraitKeys.Merger) is { } holes)
+            {
+                var merger = Merger.Of(holes);
+                var reach = Vector3D.One * (merger.Range * merger.Unit);
+                yield return (pose.Position - reach, pose.Position + reach, false);
+            }
+            // 気体と力の場は、ほかの物体と重ねて置く。
+            else if (HasShape(node) && node.Trait(TraitKeys.Gas) is null && node.Trait(TraitKeys.Potential) is null && BodyShape.Of(node, pose, meshes) is { } shape)
+                yield return (shape.Min, shape.Max, node.Trait(TraitKeys.Dynamics)?.Text("model") == "fixed");
+        }
+    }
+}

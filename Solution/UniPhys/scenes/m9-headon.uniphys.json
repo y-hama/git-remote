@@ -1,0 +1,72 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Macro",
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": true,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        0
+      ],
+      "distance": 2879418.824197743,
+      "azimuth": -1.2,
+      "elevation": 0.35,
+      "fov": 0.785
+    }
+  },
+  "gravity": [
+    0,
+    0,
+    0
+  ],
+  "timeScale": 0.001,
+  "nodes": [
+    {
+      "type": "object",
+      "id": "00000001-0000-0000-0000-000000000000",
+      "name": "正面衝突するブラックホール",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.35,
+              0.3,
+              0.5
+            ]
+          }
+        },
+        {
+          "key": "merger",
+          "values": {
+            "motion": "still",
+            "apart": 5,
+            "first": 5.965229612094153e+31,
+            "second": 5.965229612094153e+31
+          }
+        }
+      ]
+    }
+  ]
+}

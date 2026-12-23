@@ -216,4 +216,15 @@
   <data name="HeatRangeAutoHint" xml:space="preserve"><value>再生を始めてからの、最も低い温度と最も高い温度に合わせます。外すと数値で決められます</value></data>
   <data name="HeatRangeHigh" xml:space="preserve"><value>色の上の端</value></data>
   <data name="HeatRangeLow" xml:space="preserve"><value>色の下の端</value></data>
+  <data name="SaveGroup" xml:space="preserve"><value>グループを保存…</value></data>
+  <data name="SaveHull" xml:space="preserve"><value>凸包メッシュを保存…</value></data>
+  <data name="SaveHullHint" xml:space="preserve"><value>グループの全部を包む、へこみの無い形を作り、STL か OBJ で保存します</value></data>
+  <data name="GroupFile" xml:space="preserve"><value>保存したグループ…</value></data>
+  <data name="GroupSaved" xml:space="preserve"><value>グループを保存しました。「追加」の「保存したグループ…」から、何個でも加えられます</value></data>
+  <data name="HullSaved" xml:space="preserve"><value>凸包メッシュを保存しました。「追加」の「メッシュ…」から加えられます。</value></data>
+  <data name="PartsFolder" xml:space="preserve"><value>部品フォルダ</value></data>
+  <data name="PartsFolderHint" xml:space="preserve"><value>保存したグループと凸包メッシュを置く、どのシーンからも使うフォルダ</value></data>
+  <data name="SaveOutline" xml:space="preserve"><value>輪郭メッシュを保存…</value></data>
+  <data name="SaveOutlineHint" xml:space="preserve"><value>グループの全部を1つにまとめ、凹みや穴も残した形を、STL か OBJ で保存します</value></data>
+  <data name="OutlineSaved" xml:space="preserve"><value>輪郭メッシュを保存しました。「追加」の「メッシュ…」から加えられます。</value></data>
 </root>

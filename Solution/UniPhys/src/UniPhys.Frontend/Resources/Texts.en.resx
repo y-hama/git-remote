@@ -216,4 +216,15 @@
   <data name="HeatRangeAutoHint" xml:space="preserve"><value>Fits the lowest and highest temperatures since the start. Clear it to set the range by number</value></data>
   <data name="HeatRangeHigh" xml:space="preserve"><value>Upper end of the colors</value></data>
   <data name="HeatRangeLow" xml:space="preserve"><value>Lower end of the colors</value></data>
+  <data name="SaveGroup" xml:space="preserve"><value>Save group…</value></data>
+  <data name="SaveHull" xml:space="preserve"><value>Save convex hull mesh…</value></data>
+  <data name="SaveHullHint" xml:space="preserve"><value>Wraps the whole group in the smallest shape without dents and saves it as STL or OBJ</value></data>
+  <data name="GroupFile" xml:space="preserve"><value>Saved group…</value></data>
+  <data name="GroupSaved" xml:space="preserve"><value>Group saved. Add as many copies as you like with Add &gt; Saved group…</value></data>
+  <data name="HullSaved" xml:space="preserve"><value>Convex hull saved. Add it with Add &gt; Mesh….</value></data>
+  <data name="PartsFolder" xml:space="preserve"><value>Parts folder</value></data>
+  <data name="PartsFolderHint" xml:space="preserve"><value>Folder shared by all scenes for saved groups and convex hull meshes</value></data>
+  <data name="SaveOutline" xml:space="preserve"><value>Save outline mesh…</value></data>
+  <data name="SaveOutlineHint" xml:space="preserve"><value>Merges the whole group into one shape, keeping dents and holes, and saves it as STL or OBJ</value></data>
+  <data name="OutlineSaved" xml:space="preserve"><value>Outline mesh saved. Add it with Add &gt; Mesh….</value></data>
 </root>

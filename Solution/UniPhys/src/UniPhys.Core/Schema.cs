@@ -96,6 +96,8 @@ public sealed record PropertyDefinition(string Key, PropertyType Type, Localized
     /// <summary>この項目が意味を持つ条件。同じ特性の選択項目が、いずれかの値である時。</summary>
     public (string Key, ImmutableArray<string> Values)? VisibleWhen { get; init; }
     public required Func<SceneScale, PropertyValue> Default { get; init; }
+    /// <summary>この項目が書かれていないファイルを読む時の値。null なら Default。既定を変えても、保存済みのシーンの動きを変えないために使う。</summary>
+    public PropertyValue? WhenMissing { get; init; }
 }
 
 public sealed record TraitDefinition(string Key, LocalizedText Name, ImmutableArray<PropertyDefinition> Properties)
@@ -113,7 +115,7 @@ public sealed record TraitDefinition(string Key, LocalizedText Name, ImmutableAr
 
 public static class TraitKeys
 {
-    public const string Jet = "jet", Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics", Heat = "heat", Electromagnetism = "electromagnetism", Particles = "particles", Container = "container", Wave = "wave", Potential = "potential", Gas = "gas", BlackHole = "blackHole", FieldSlice = "fieldSlice", Stars = "stars";
+    public const string Jet = "jet", Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics", Heat = "heat", Electromagnetism = "electromagnetism", Particles = "particles", Container = "container", Wave = "wave", Potential = "potential", Gas = "gas", BlackHole = "blackHole", FieldSlice = "fieldSlice", Stars = "stars", Universe = "universe", Merger = "merger";
 }
 
 public static class SchemaCatalog
@@ -201,9 +203,9 @@ public static class SchemaCatalog
                 Dimension = Dimension.Density, Min = 0, ExclusiveMin = true, RequiresReset = true,
                 Default = _ => new PropertyValue.Real(1000),
             },
-            Choice("model", new("変形", "Deformation"), new("剛体は、硬さを無限大とした極限として解く。動かない物体は、さらに質量も無限大とした極限。流体は縮まない液体で、形状は時刻0に液体がある所を表す。自動では、硬さ、重さ、ぶつかる速さから見込まれる変形が大きさの1%より小さい物体を、剛体として解く", "A rigid body is the limit of infinite stiffness; a fixed one is also the limit of infinite mass. A fluid is an incompressible liquid that fills the shape at time 0. Automatic treats a body as rigid when its expected deformation is below 1% of its size"), true, "auto",
+            Choice("model", new("変形", "Deformation"), new("剛体は、硬さを無限大とした極限として解く。動かない物体は、さらに質量も無限大とした極限。流体は縮まない液体で、形状は時刻0に液体がある所を表す。自動では、硬さ、重さ、ぶつかる速さから見込まれる変形が大きさの1%より小さい物体を、剛体として解く", "A rigid body is the limit of infinite stiffness; a fixed one is also the limit of infinite mass. A fluid is an incompressible liquid that fills the shape at time 0. Automatic treats a body as rigid when its expected deformation is below 1% of its size"), true, "rigid",
                 new("auto", new("自動", "Automatic")), new("elastic", new("弾性体", "Elastic")), new("rigid", new("剛体", "Rigid")), new("fixed", new("動かない（床や壁）", "Fixed (floor or wall)")),
-                new("fluid", new("流体（水など）", "Fluid (such as water)"))),
+                new("fluid", new("流体（水など）", "Fluid (such as water)"))) with { WhenMissing = new PropertyValue.Text("auto") },
             new("young", PropertyType.Real, new("ヤング率", "Young's modulus"), new("引っ張りに対する硬さ。ゴムは約 1e6、鋼は約 2e11", "Stiffness against stretching; about 1e6 for rubber and 2e11 for steel"))
             {
                 Dimension = Dimension.Stress, Min = 0, ExclusiveMin = true, RequiresReset = true, VisibleWhen = ("model", ["auto", "elastic", "rigid", "fixed"]),
@@ -363,6 +365,58 @@ public static class SchemaCatalog
             {
                 EditableWhileRunning = true, Min = 0.01, Max = 100, Default = _ => new PropertyValue.Real(1),
             },
+        ]) { IsPhysical = true, Scales = [SceneScale.Macro] },
+
+        new(TraitKeys.Universe, new("膨張する宇宙", "Expanding universe"),
+        [
+            Choice("display", new("見せ方", "View"), new("膨張そのものを見るか、膨張を除いて、物質が集まる模様を見るか。計算は同じ", "Watch the expansion itself, or leave it out to see how matter gathers. The computation is the same"), true, "pattern",
+                new("pattern", new("膨張を除いた模様", "Pattern without the expansion")), new("expansion", new("膨張する様子", "Expansion"))),
+            new("radius", PropertyType.Real, new("現在の半径", "Radius today"), new("宇宙から切り取る球の、現在の大きさ。観測できる宇宙は約 465 億光年。5 億光年までなら、銀河の網目模様がよく見える", "Present size of the sphere cut out of the universe; the observable universe is about 46.5 billion light-years"))
+            {
+                Dimension = Dimension.Length, Unit = new("光年 (ly)", StarField.LightYear), Min = 0, ExclusiveMin = true, RequiresReset = true, Default = _ => new PropertyValue.Real(2.5e8 * StarField.LightYear),
+            },
+            new("count", PropertyType.Real, new("点の数（およそ）", "Number of points (about)"), new("多いほど細かい模様が見える。計算の時間は、数の2乗に比例する", "More points show finer patterns. The computing time grows with the square of the number"))
+            {
+                Min = 50, Max = 200_000, RequiresReset = true, Default = _ => new PropertyValue.Real(8000),
+            },
+            new("hubble", PropertyType.Real, new("ハッブル定数", "Hubble constant"), new("現在の膨張の速さ。326 万光年離れるごとに、遠ざかる速さが何 km/s 増えるか。観測では 67〜73", "Present rate of expansion; measured values are 67 to 73"))
+            {
+                Dimension = Dimension.Frequency, Unit = new("km/s/Mpc", 1e3 / Cosmology.Megaparsec), Min = 0, ExclusiveMin = true, RequiresReset = true, Default = _ => new PropertyValue.Real(67.7e3 / Cosmology.Megaparsec),
+            },
+            new("matter", PropertyType.Real, new("物質の割合 Ωm", "Share of matter Ωm"), new("原子と暗黒物質の和。1 なら、暗黒エネルギーの無い平らな宇宙", "Atoms and dark matter together"))
+            {
+                Min = 0.01, Max = 10, RequiresReset = true, Default = _ => new PropertyValue.Real(0.31),
+            },
+            new("darkEnergy", PropertyType.Real, new("暗黒エネルギーの割合 ΩΛ", "Share of dark energy ΩΛ"), new("膨張を速める働き。0 にすると、膨張は遅くなり続ける。物質との和が 1 なら、空間は平ら", "Speeds up the expansion; with 0 the expansion keeps slowing down. Space is flat when it adds up to 1 with matter"))
+            {
+                Min = 0, Max = 2, RequiresReset = true, Default = _ => new PropertyValue.Real(0.69),
+            },
+            new("lumps", PropertyType.Real, new("むらの強さ σ8", "Strength of the lumps σ8"), new("観測では約 0.81。0 なら完全に一様で、膨張だけが起きる", "Measured to be about 0.81; with 0 everything is uniform and only expands"))
+            {
+                Min = 0, Max = 3, RequiresReset = true, Default = _ => new PropertyValue.Real(0.81),
+            },
+            new("redshift", PropertyType.Real, new("始まりの赤方偏移", "Starting redshift"), new("始める時の宇宙の大きさは、現在の 1 ÷（1 + 赤方偏移）", "The universe starts at 1 ÷ (1 + redshift) of its present size"))
+            {
+                Min = 1, Max = 100, RequiresReset = true, Default = _ => new PropertyValue.Real(15),
+            },
+        ]) { IsPhysical = true, Scales = [SceneScale.Macro] },
+
+        new(TraitKeys.Merger, new("合体するブラックホール", "Merging black holes"),
+        [
+            Solar("first", new("1つめの質量", "First mass"), new("太陽の何倍か。軌道の形は、2つの質量の比だけで決まる。全体の質量を増やすと、大きさと時間が同じ割合で伸びる", "In suns. The shape of the orbit depends only on the ratio of the masses; the total mass stretches lengths and times alike"), 36),
+            Solar("second", new("2つめの質量", "Second mass"), new("1つめとの差が大きいほど、細かい格子が要る", "The more it differs from the first, the finer the grid must be"), 29),
+            Choice("motion", new("始めの動き", "Initial motion"), new("回り合いながら近づくか、止まった所から落ちて正面からぶつかるか", "Spiral together, or fall from rest and collide head-on"), true, "orbit",
+                new("orbit", new("回り合う", "Orbiting")), new("still", new("止まっている", "At rest"))),
+            new("apart", PropertyType.Real, new("始めの間隔 ÷ (GM/c²)", "Initial distance ÷ (GM/c²)"), new("M は2つの質量の和。GM/c² は、太陽の質量なら約 1.48 km。広いほど合体までの周回が増え、計算が長くなる", "M is the sum of the masses; GM/c² is about 1.48 km for one solar mass. The farther, the more turns before the merger and the longer the computation"))
+            {
+                Min = 2, Max = 12, RequiresReset = true, Default = _ => new PropertyValue.Real(4),
+            },
+            Turning("firstSpin", new("1つめの自転", "First spin")),
+            Turning("secondSpin", new("2つめの自転", "Second spin")),
+            Choice("grid", new("計算の細かさ", "Fineness of the grid"), new("細かいほど正確で、遅い。「標準」は「粗い」の約2倍、「細かい」は約8倍の時間がかかる", "A finer grid is more accurate and slower: standard takes about 2 times and fine about 8 times as long as coarse"), true, "standard",
+                new("coarse", new("粗い", "Coarse")), new("standard", new("標準", "Standard")), new("fine", new("細かい", "Fine"))),
+            Choice("display", new("重力波", "Gravitational waves"), new("軌道の面の上に、外へ出ていく重力波を色で描く", "Paint the outgoing gravitational waves on the plane of the orbit"), true, "waves",
+                new("waves", new("描く", "Drawn")), new("none", new("描かない", "Hidden"))),
         ]) { IsPhysical = true, Scales = [SceneScale.Macro] },
 
         new(TraitKeys.Electromagnetism, new("電磁気", "Electromagnetism"),
@@ -574,6 +628,18 @@ public static class SchemaCatalog
     ];
 
     public static TraitDefinition? Find(string key) => Traits.FirstOrDefault(t => t.Key == key);
+
+    private static PropertyDefinition Solar(string key, LocalizedText name, LocalizedText description, double suns) =>
+        new(key, PropertyType.Real, name, description)
+        {
+            Dimension = Dimension.Mass, Unit = new("M☉", StarField.Sun), Min = 0, ExclusiveMin = true, RequiresReset = true, Default = _ => new PropertyValue.Real(suns * StarField.Sun),
+        };
+
+    private static PropertyDefinition Turning(string key, LocalizedText name) =>
+        new(key, PropertyType.Real, name, new("限界を 1 とする速さ。軸は軌道の面に垂直で、負にすると軌道と逆に回る", "1 is the limit. The axis is perpendicular to the orbit; a negative value turns against it"))
+        {
+            Min = -0.8, Max = 0.8, RequiresReset = true, Default = _ => new PropertyValue.Real(0),
+        };
 
     private static PropertyDefinition Choice(string key, LocalizedText name, LocalizedText description, bool reset, string value, params ChoiceOption[] options) =>
         new(key, PropertyType.Choice, name, description)

@@ -11,6 +11,10 @@ service SceneService {
   rpc LoadScene(PathRequest) returns (Result);
   rpc SaveScene(PathRequest) returns (Result);
   rpc Edit(EditRequest) returns (Result);
+  rpc SaveGroup(SaveNodeRequest) returns (Result);       // グループを、シーンとは別のファイルに保存する
+  rpc InsertGroup(InsertGroupRequest) returns (Result);  // 保存したグループを、シーンに加える
+  rpc SaveHull(SaveNodeRequest) returns (Result);        // グループの凸包を、メッシュ（STL、OBJ）として保存する
+  rpc SaveOutline(SaveNodeRequest) returns (Result);     // グループの外側の面を、凹みも残して、メッシュとして保存する
   rpc ListFiles(ListFilesRequest) returns (FileList);
 }
 
@@ -127,7 +131,14 @@ message SceneData {
 
 message NewSceneRequest { Scale scale = 1; }
 message PathRequest { string path = 1; }
-message ListFilesRequest { string directory = 1; repeated string extensions = 2; }
+message SaveNodeRequest { string id = 1; string path = 2; }
+message InsertGroupRequest {
+  string path = 1;
+  string id = 2;   // 加えたグループに付ける ID
+  int64 base_revision = 3;
+  bool allow_reset = 4;
+}
+message ListFilesRequest { string directory = 1; repeated string extensions = 2; bool parts = 3; }   // parts は、グループやメッシュを置く共通のフォルダを開く
 message FileList { string directory = 1; string parent = 2; repeated FileEntry entries = 3; Text error = 4; }
 message FileEntry { string name = 1; string path = 2; bool is_directory = 3; }
 

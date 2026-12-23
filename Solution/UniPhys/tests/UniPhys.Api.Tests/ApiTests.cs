@@ -317,6 +317,86 @@ public sealed class ApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Saved_groups_and_hulls_are_added_to_another_scene_and_run()
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            string group = Guid.NewGuid().ToString(), left = Guid.NewGuid().ToString(), right = Guid.NewGuid().ToString();
+            EditItem Ball(string id) => new() { AddNode = new() { Id = id, Name = "球", Parent = group, Traits = { "shape", "dynamics" } } };
+            Assert.Equal(Status.Applied, (await backend.Edit(false, new EditItem { AddNode = new() { Id = group, Name = "ダンベル", IsGroup = true } },
+                Ball(left), Ball(right), MoveTo(right, 1.5), new EditItem { SetUnified = new() { Id = group, Value = true } })).Status);
+            string saved = Path.Combine(folder.FullName, "ダンベル"), hull = Path.Combine(folder.FullName, "包.obj");
+            Assert.Equal(Status.Applied, (await backend.Scene.SaveGroupAsync(new() { Id = group, Path = saved })).Status);
+            Assert.Equal(Status.Applied, (await backend.Scene.SaveHullAsync(new() { Id = group, Path = hull })).Status);
+            Assert.Equal(Status.Invalid, (await backend.Scene.SaveGroupAsync(new() { Id = left, Path = saved })).Status);
+            Assert.Equal(["ダンベル.uniphys-group.json", "包.obj"], folder.GetFiles().Select(f => f.Name).Order(StringComparer.Ordinal));
+
+            await backend.Scene.NewSceneAsync(new() { Scale = Scale.Normal });
+            async Task<Result> Insert(string id, bool reset) => await backend.Scene.InsertGroupAsync(new() { Path = saved + ".uniphys-group.json", Id = id, BaseRevision = (await backend.Scene.GetSceneAsync(new())).Revision, AllowReset = reset });
+            for (var i = 0; i < 3; i++)
+                Assert.Equal(Status.Applied, (await Insert(Guid.NewGuid().ToString(), false)).Status);
+            var wrapped = Guid.NewGuid().ToString();
+            Assert.Equal(Status.Applied, (await backend.Edit(false, new EditItem { AddNode = new() { Id = wrapped, Name = "包", Traits = { "shape", "dynamics" } } },
+                new EditItem { SetProperty = new() { Id = wrapped, Trait = "shape", Property = "file", Value = new() { Text = hull } } },
+                new EditItem { SetProperty = new() { Id = wrapped, Trait = "shape", Property = "kind", Value = new() { Text = "mesh" } } },
+                new EditItem { SetTransform = new() { Id = wrapped, Position = new() { Z = 5 } } })).Status);
+            await backend.View.SetViewAsync(new() { Selection = wrapped });
+
+            // 並べて置いたので、重なっていると言われずに動き始める。
+            var step = await backend.Simulation.ControlAsync(new() { Action = ControlRequest.Types.Action.Step });
+            Assert.True(step.Status == Status.Applied, step.Message?.Ja);
+            using var call = backend.Stream.Status(new(), cancellationToken: timeout.Token);
+            Assert.True(await call.ResponseStream.MoveNext(timeout.Token));
+            var mass = call.ResponseStream.Current.SelectionState.Single(i => i.Name.En == "Mass").Values.Single();
+            Assert.Equal(1000 * (Math.PI * 0.25 * 1.5 + Math.PI / 6), mass, 0.03 * mass);
+
+            Assert.Equal(Status.ResetRequired, (await Insert(Guid.NewGuid().ToString(), false)).Status);
+            Assert.Equal(Status.Applied, (await Insert(Guid.NewGuid().ToString(), true)).Status);
+            Assert.Equal(4 * 3 + 1, (await backend.Scene.GetSceneAsync(new())).Nodes.Count);
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
+    }
+
+    [Fact]
+    public async Task A_ball_falls_through_the_hole_of_a_saved_outline()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.stl");
+        try
+        {
+            string group = Guid.NewGuid().ToString(), torus = Guid.NewGuid().ToString(), ring = Guid.NewGuid().ToString(), ball = Guid.NewGuid().ToString();
+            EditItem Set(string id, string trait, string property, Value value) => new() { SetProperty = new() { Id = id, Trait = trait, Property = property, Value = value } };
+            EditItem Body(string id, string parent) => new() { AddNode = new() { Id = id, Name = "物体", Parent = parent, Traits = { "shape", "dynamics" } } };
+            Assert.Equal(Status.Applied, (await backend.Edit(false, new EditItem { AddNode = new() { Id = group, Name = "輪", IsGroup = true } }, Body(torus, group),
+                Set(torus, "shape", "kind", new() { Text = "torus" }), Set(torus, "shape", "majorRadius", new() { Real = 0.8 }))).Status);
+            Assert.Equal(Status.Applied, (await backend.Scene.SaveOutlineAsync(new() { Id = group, Path = file })).Status);
+
+            await backend.Scene.NewSceneAsync(new() { Scale = Scale.Normal });
+            Assert.Equal(Status.Applied, (await backend.Edit(false, Body(ring, ""), Set(ring, "shape", "file", new() { Text = file }), Set(ring, "shape", "kind", new() { Text = "mesh" }), Set(ring, "dynamics", "model", new() { Text = "fixed" }),
+                Body(ball, ""), Set(ball, "shape", "radius", new() { Real = 0.3 }), Set(ball, "dynamics", "model", new() { Text = "rigid" }),
+                new EditItem { SetTransform = new() { Id = ball, Position = new() { Z = 0.8 } } }, new EditItem { SetGravity = new() { Z = -9.8 } })).Status);
+            await backend.View.SetViewAsync(new() { Selection = ball });
+            var play = await backend.Simulation.ControlAsync(new() { Action = ControlRequest.Types.Action.Play });
+            Assert.True(play.Status == Status.Applied, play.Message?.Ja);
+            using var call = backend.Stream.Status(new(), cancellationToken: timeout.Token);
+            // 凸包なら、穴がふさがっていて上で止まる。
+            while (await call.ResponseStream.MoveNext(timeout.Token) && call.ResponseStream.Current is var now)
+            {
+                Assert.Null(now.Halt);
+                if (now.SelectionState.Single(i => i.Name.En == "Position (world)").Values[2] < -1)
+                    return;
+            }
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    [Fact]
     public async Task Save_list_and_load()
     {
         var directory = Directory.CreateTempSubdirectory();

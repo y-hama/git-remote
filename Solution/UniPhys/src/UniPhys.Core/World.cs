@@ -15,7 +15,10 @@ public sealed record BodyReport(Vector3D Velocity, Vector3D AngularVelocity, dou
     public OrbitReport? Orbit { get; init; }
     /// <summary>星の集まりの今の姿。星の集まりでなければ null。</summary>
     public StarsReport? Stars { get; init; }
-
+    /// <summary>膨張する宇宙の今の姿。宇宙でなければ null。</summary>
+    public UniverseReport? Universe { get; init; }
+    /// <summary>合体するブラックホールの今の姿。ほかの物では null。</summary>
+    public MergerReport? Merger { get; init; }
     /// <summary>噴流の先端までの距離 [m] と、最も速い所のローレンツ因子。</summary>
     public (double Reach, double Gamma)? Jet { get; init; }
     /// <summary>閉じ込めた気体の圧力 [Pa] と体積 [m³]。気体でなければ null。</summary>
@@ -53,6 +56,21 @@ public readonly record struct Passage(Pose Pose, Vector3D Velocity, double Since
 /// <param name="Tilt">自転の軸が、始めから傾いた角 [rad]。</param>
 /// <param name="Waves">シーン全体が重力波として送り出している電力 [W]。</param>
 public sealed record OrbitReport(double Delay, double Distance, double Eccentricity, double Turned, double Tilt, double Waves);
+
+/// <summary>膨張する宇宙の今の姿。</summary>
+/// <param name="Age">宇宙の始まりからの時間 [s]。</param>
+/// <param name="Scale">大きさの倍率。現在の宇宙を1とする。</param>
+/// <param name="Rate">膨張の速さ [1/s]。</param>
+/// <param name="Edge">球の端が遠ざかる速さ [m/s]。</param>
+/// <param name="Difference">点の広がりから測った倍率と、Friedmann 方程式の倍率の差の割合。</param>
+public sealed record UniverseReport(double Age, double Scale, double Rate, double Edge, double Difference);
+
+/// <summary>合体する2つのブラックホールの今の姿。質量は、地平面の面積と自転から求めた値 [kg]。</summary>
+/// <param name="Distance">2つの中心の、計算の座標での距離 [m]。合体した後は 0。</param>
+/// <param name="First">1つめの質量。合体した後は null。Second も同じ。</param>
+/// <param name="Whole">合体した後の質量と、自転の速さ（1 が限界）。合体する前は null。</param>
+/// <param name="Lost">重力波になって失われた質量 [kg]。始めの全質量との差。</param>
+public sealed record MergerReport(double Distance, double? First, double? Second, double? Whole, double? Turn, double? Lost);
 
 /// <summary>星の集まりの、今の広がりと動き。暗黒物質は含まない。</summary>
 /// <param name="HalfRadius">重心から測った、半分の星が入る半径 [m]。</param>

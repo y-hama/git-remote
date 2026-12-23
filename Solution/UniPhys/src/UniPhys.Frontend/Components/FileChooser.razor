@@ -5,6 +5,10 @@
     <div class="tools">
         <button disabled="@(string.IsNullOrEmpty(list?.Parent))" title="@L["ParentFolder"]" @onclick="() => Show(list!.Parent)">↑</button>
         <input class="wide" data-testid="folder" value="@list?.Directory" aria-label="@L["Open"]" @onchange="e => Show(e.Value!.ToString()!)" />
+        @if (Dialog.Parts || Dialog.Extensions == AppState.MeshFiles)
+        {
+            <button data-testid="parts-folder" title="@L["PartsFolderHint"]" @onclick="ShowParts">@L["PartsFolder"]</button>
+        }
     </div>
     <div class="scroll entries">
         @if (list?.Error is { } error)
@@ -36,10 +40,12 @@
     protected override async Task OnInitializedAsync()
     {
         name = Dialog.Name;
-        await Show("");
+        await (Dialog.Parts ? ShowParts() : Show(""));
     }
 
     private async Task Show(string directory) => list = await App.List(directory, Dialog.Extensions) ?? list;
+
+    private async Task ShowParts() => list = await App.List("", Dialog.Extensions, true) ?? list;
 
     private Task Pick(FileEntry entry)
     {

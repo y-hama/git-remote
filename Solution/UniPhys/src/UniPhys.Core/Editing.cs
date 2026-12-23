@@ -14,6 +14,10 @@ public abstract record SceneEdit
     /// <summary>ワールド座標での位置と向きを保って親と順序を変える。Index は移動する要素を除いた並びでの位置。</summary>
     public sealed record Move(ImmutableArray<Guid> Ids, Guid? Parent, int Index) : SceneEdit;
     public sealed record Group(Guid Id, string Name, ImmutableArray<Guid> Ids) : SceneEdit;
+    /// <summary>Extract で取り出したグループを、ツリーの最上位に加える。何度加えても別の物になるよう、ID は付け直す。</summary>
+    /// <param name="Id">加えたグループの ID。</param>
+    /// <param name="Offset">保存した時の位置からのずれ（ワールド座標、m）。</param>
+    public sealed record InsertGroup(Guid Id, Scene Part, Vector3D Offset) : SceneEdit;
     public sealed record SetUnified(Guid Id, bool Unified) : SceneEdit;
     public sealed record SetPose(Guid Id, Pose Pose) : SceneEdit;
     public sealed record SetScale(Guid Id, Vector3D Scale) : SceneEdit;
@@ -65,6 +69,8 @@ public static class SceneEditor
                 return Move(scene, e.Ids, e.Parent, e.Index);
             case SceneEdit.Group e:
                 return Group(scene, e);
+            case SceneEdit.InsertGroup e:
+                return InsertGroup(scene, e);
             case SceneEdit.SetUnified e:
             {
                 if (Find(scene, e.Id) is not SceneGroup group)
@@ -157,20 +163,8 @@ public static class SceneEditor
         var map = tops.SelectMany(scene.Subtree).ToDictionary(n => n.Id, _ => Guid.NewGuid());
         foreach (var id in tops)
         {
-            foreach (var source in scene.Subtree(id).ToList())
-            {
-                SceneNode copy = source switch
-                {
-                    SceneGroup g => g with { Id = map[g.Id], Children = [.. g.Children.Select(c => map[c])] },
-                    // 一緒に複製した対象を注視するカメラは、複製した側を注視する。
-                    SceneObject o when o.Trait(TraitKeys.Camera) is { } camera && camera.Reference("target") is { } t && map.TryGetValue(t, out var mapped) =>
-                        o with { Id = map[o.Id], Traits = o.Traits.Replace(camera, camera.With("target", new PropertyValue.Reference(mapped))) },
-                    _ => source with { Id = map[source.Id] },
-                };
-                if (source.Id != id)
-                    copy = copy with { Parent = map[source.Parent!.Value] };
+            foreach (var copy in Copy(scene, id, map).ToList())
                 scene = scene.Set(copy);
-            }
             var top = scene.Nodes[id];
             var siblings = scene.ChildrenOf(top.Parent);
             var name = NextName(top.Name, siblings.Select(s => scene.Nodes[s].Name));
@@ -178,6 +172,56 @@ public static class SceneEditor
                 .SetChildren(top.Parent, siblings.Insert(siblings.IndexOf(id) + 1, map[id]));
         }
         return new(scene, reset);
+    }
+
+    /// <summary>子孫を含めて、ID だけを map のとおりに変えた写し。一番上の親は変えない。</summary>
+    private static IEnumerable<SceneNode> Copy(Scene scene, Guid root, Dictionary<Guid, Guid> map) => scene.Subtree(root).Select(source =>
+    {
+        SceneNode copy = source switch
+        {
+            SceneGroup g => g with { Id = map[g.Id], Children = [.. g.Children.Select(c => map[c])] },
+            // 一緒に写した対象を注視するカメラは、写した側を注視する。
+            SceneObject o when o.Trait(TraitKeys.Camera) is { } camera && camera.Reference("target") is { } t && map.TryGetValue(t, out var mapped) =>
+                o with { Id = map[o.Id], Traits = o.Traits.Replace(camera, camera.With("target", new PropertyValue.Reference(mapped))) },
+            _ => source with { Id = map[source.Id] },
+        };
+        return source.Id == root ? copy : copy with { Parent = map[source.Parent!.Value] };
+    });
+
+    /// <summary>グループを、それだけを持つシーンとして取り出す。位置と向きはワールド座標のまま。</summary>
+    /// <exception cref="SceneEditException">グループではない。</exception>
+    public static Scene Extract(Scene scene, Guid id)
+    {
+        if (Find(scene, id) is not SceneGroup)
+            throw Fail(id, null, "グループを選んでください", "Select a group");
+        var part = Scene.Create(scene.Scale) with { Roots = [id] };
+        foreach (var node in scene.Subtree(id))
+            part = part.Set(node);
+        part = part.Set(part.Nodes[id] with { Parent = null, Pose = scene.WorldPose(id) });
+        // グループの外にある注視対象は、持ち出せない。
+        foreach (var node in part.Nodes.Values.OfType<SceneObject>())
+            if (node.Trait(TraitKeys.Camera) is { } camera && camera.Reference("target") is { } target && !part.Nodes.ContainsKey(target))
+                part = part.Set(node with { Traits = node.Traits.Replace(camera, camera.With("target", new PropertyValue.Reference(null))) });
+        return part;
+    }
+
+    private static EditResult InsertGroup(Scene scene, SceneEdit.InsertGroup e)
+    {
+        var part = e.Part;
+        if (part.Scale != scene.Scale)
+            throw Fail(null, null, "スケール（ミクロ、ノーマル、マクロ）の違うシーンで保存したグループは読み込めません", "The group was saved in a scene of a different scale (micro, normal or macro)");
+        var root = part.Roots[0];
+        var map = part.Subtree(root).ToDictionary(n => n.Id, _ => Guid.NewGuid());
+        map[root] = e.Id;
+        if (scene.Nodes.ContainsKey(e.Id))
+            throw Fail(e.Id, null, "同じ ID の要素が既にあります", "An element with the same ID already exists");
+        foreach (var copy in Copy(part, root, map))
+            scene = scene.Set(copy);
+        var top = scene.Nodes[e.Id];
+        var used = scene.Roots.Select(id => scene.Nodes[id].Name).ToHashSet();
+        scene = scene.Set(top with { Name = used.Contains(top.Name) ? NextName(top.Name, used) : top.Name, Pose = top.Pose with { Position = top.Pose.Position + e.Offset } })
+            .SetChildren(null, scene.Roots.Add(e.Id));
+        return new(scene, IsPhysical(scene, e.Id));
     }
 
     private static EditResult Move(Scene scene, ImmutableArray<Guid> ids, Guid? parent, int index)

@@ -23,12 +23,14 @@ public sealed class AppFixture : IAsyncLifetime
     /// <summary>専用の画面で起動した時のように、画面を閉じるとフロントエンドも終える。</summary>
     public bool ExitWithWindow { get; init; }
     public string Folder => folder.FullName;
+    /// <summary>グループやメッシュを置く、共通のフォルダ。</summary>
+    public string Parts => Path.Combine(Folder, "parts");
     public Process Frontend => processes[1];
 
     public async Task InitializeAsync()
     {
         int backend = FreePort(), frontend = FreePort();
-        Start("Backend", $"--port={backend}", "--cpu=true", $"--folder={Folder}");
+        Start("Backend", $"--port={backend}", "--cpu=true", $"--folder={Folder}", $"--parts={Parts}");
         await WaitPort(backend);
         Start("Frontend", $"--port={frontend}", $"--backend=http://127.0.0.1:{backend}", $"--exit-with-window={ExitWithWindow}");
         await WaitPort(frontend);

@@ -34,6 +34,11 @@ if (args is ["field"])
     FieldVerification.Run();
     return;
 }
+if (args is ["merger"])
+{
+    MergerVerification.Run();
+    return;
+}
 if (args is ["micro", ..])
 {
     MicroVerification.Run(args.Length > 1 ? int.Parse(args[1]) : 48_000);
