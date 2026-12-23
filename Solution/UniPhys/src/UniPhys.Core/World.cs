@@ -25,6 +25,8 @@ public sealed record BodyReport(Vector3D Velocity, Vector3D AngularVelocity, dou
     public GasStarReport? GasStar { get; init; }
     /// <summary>噴流の先端までの距離 [m] と、最も速い所のローレンツ因子。</summary>
     public (double Reach, double Gamma)? Jet { get; init; }
+    /// <summary>磁場を持つ気体の、最も速い流れ [m/s]、最も高い温度 [K]、最も強い磁場 [T]。ほかの物では null。</summary>
+    public (double Speed, double Temperature, double Field)? Plasma { get; init; }
     /// <summary>閉じ込めた気体の圧力 [Pa] と体積 [m³]。気体でなければ null。</summary>
     public (double Pressure, double Volume)? Gas { get; init; }
     /// <summary>コイルの電流 [A] と、磁場の変化で生まれた電圧 [V]。コイルでない物体では null。</summary>

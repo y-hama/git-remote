@@ -65,6 +65,8 @@ public static class FreeCameraControl
             return 1.5 * gas.Real("radius");
         if (node.Trait(TraitKeys.Jet) is { } jet)
             return jet.Real("length") * jet.Real("radius");
+        if (node.Trait(TraitKeys.Plasma) is { } plasma)
+            return 0.6 * plasma.Real("size");
         if (node.Trait(TraitKeys.Universe) is { } universe)
             return universe.Real("radius");
         if (node.Trait(TraitKeys.Merger) is { } merger)

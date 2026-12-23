@@ -43,6 +43,9 @@ internal static class FieldVerification
         foreach (var cells in (int[])[64, 128])
             MicroVerification.Row("K-14", $"Orszag–Tang 渦の圧力の、{cells}² 格子と {2 * cells}² 格子の差の平均（公表値との比較は保留）", PlasmaScenarios.Refinement(device, cells), 0, 0.05, false);
         MicroVerification.Row("K-15", "磁場のある衝撃波管の、一様な所の値のずれの最大", PlasmaScenarios.ShockTube(device), 0, 0.01, false);
+        foreach (var cells in (int[])[32, 64])
+            MicroVerification.Row("K-21", $"すれ違う流れの境目で、最も速く育つ波の育つ速さ × a ÷ U（波長あたり {cells} 格子）", PlasmaScenarios.Growth(device, cells), 0.1897, 0.05);
+        MicroVerification.Row("K-22", "磁力線を伝わる波が流れの 1.1 倍の速さの時の、同じ値（0 より小さければ、揺れは弱まる）", Math.Max(0, PlasmaScenarios.Held(device, 64)), 0, 0.05 * 0.1897, false);
         foreach (var cells in (int[])[200, 400, 800])
             MicroVerification.Row("L-8", $"光速の 0.71 倍で噴き出す衝撃波管の、一様な所の値のずれの最大（{cells} 格子）", RelativisticScenarios.ShockTube(device, cells).Worst, 0, 0.01, false);
         foreach (var (shear, ahead) in (ReadOnlySpan<(bool, bool)>)[(true, true), (true, false), (false, true), (false, false)])

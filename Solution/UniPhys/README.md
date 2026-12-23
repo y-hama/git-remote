@@ -72,6 +72,7 @@ scripts/run.sh scenes/m0-basic.uniphys.json
 | `scenes/m5-cyclotron.uniphys.json` | 磁場の中で円を描く電子 |
 | `scenes/m5-antenna.uniphys.json` | アンテナから出て、2つのすき間を抜ける電波 |
 | `scenes/m5-beam.uniphys.json` | アンテナを並べて、電波の向きを変える |
+| `scenes/m5-vortex.uniphys.json`、`m5-shear`、`m5-blast` | 磁場を持つ気体（渦のぶつかり合い、すれ違う流れ、磁力線に沿って伸びる爆発）。磁力線も見える |
 | `scenes/m6-train.uniphys.json` | 光速の半分で走る列車。光の遅れ、縮み、色の変化が見える |
 | `scenes/m6-twins.uniphys.json` | 双子のパラドックス。ロケットの窓からの眺めも選べる |
 | `scenes/m6-billiards.uniphys.json` | 光速の 0.9 倍の球のビリヤード |
