@@ -61,6 +61,8 @@ public static class FreeCameraControl
     {
         if (node.Trait(TraitKeys.Stars) is { } stars)
             return 2.5 * stars.Real("radius");
+        if (node.Trait(TraitKeys.Universe) is { } universe)
+            return universe.Real("radius");
         if (node.Trait(TraitKeys.Shape) is not { } shape)
             return 0;
         var size = shape.Text("kind") switch

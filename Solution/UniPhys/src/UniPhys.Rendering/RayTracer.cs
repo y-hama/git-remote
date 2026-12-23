@@ -153,7 +153,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         if (surfaces is not null && scene.InTreeOrder().Select(n => surfaces.GetValueOrDefault(n.Id)?.Slice).OfType<FieldSlice>().ToArray() is { Length: > 0 } slices)
             paint.Draw(blocks, blockSize, view, camera, slices, depth.View, color.View);
         if (surfaces is not null && scene.InTreeOrder().OfType<SceneObject>().Where(n => surfaces.GetValueOrDefault(n.Id)?.Shines == true).ToArray() is { Length: > 0 } stars)
-            glow.Draw(blocks, blockSize, view, camera, [.. stars.Select(n => (surfaces[n.Id].Vertices, n.Trait(TraitKeys.Appearance)?.Vector("color") ?? new(0.8, 0.8, 0.8)))], depth.View, color.View);
+            glow.Draw(blocks, blockSize, view, camera, [.. stars.Select(n => (surfaces[n.Id], n.Trait(TraitKeys.Appearance)?.Vector("color") ?? new(0.8, 0.8, 0.8)))], depth.View, color.View);
         if (gizmo is not null)
             handle(blocks, blockSize, view, GizmoData.Create(gizmo, camera, width, height), color.View);
         if (sample > 0)
