@@ -53,6 +53,8 @@ public sealed class Engine : IDisposable
     /// <summary>計算で形や状態が決まる物の、今の状態。</summary>
     private IReadOnlyDictionary<Guid, Surface>? Surfaces(EngineState s)
     {
+        if (s.World is null && s.Shown.InTreeOrder().OfType<SceneObject>().FirstOrDefault(n => n.Trait(TraitKeys.Jet) is not null) is { } jet)
+            return new Dictionary<Guid, Surface> { [jet.Id] = JetWorld.Still(jet, s.Shown.WorldPose(jet.Id)) };
         if (s.World is not null || s.Shown.InTreeOrder().OfType<SceneObject>().FirstOrDefault(n => n.Trait(TraitKeys.BlackHole)?.Text("disk") == "gas") is not { } hole)
             return s.Surfaces;
         var trait = hole.Trait(TraitKeys.BlackHole)!;
@@ -102,7 +104,7 @@ public sealed class Engine : IDisposable
     {
         this.devices = devices;
         Meshes = meshes;
-        session = new(Scene.Create(SceneScale.Normal), scene => scene.Scale == SceneScale.Micro ? MicroWorld.Create(scene, devices.AcceleratorFor(DeviceRole.Physics), path => meshes.Find(path)?.Mesh) : StarWorld.Fits(scene) ? new StarWorld(scene, devices.AcceleratorFor(DeviceRole.Physics)) : KerrWorld.Fits(scene) ? new KerrWorld(scene, path => meshes.Find(path)?.Mesh, () => devices.AcceleratorFor(DeviceRole.Physics)) : AntennaWorld.Fits(scene) ? new AntennaWorld(scene) : RadioWorld.Fits(scene) ? new RadioWorld(scene, devices.AcceleratorFor(DeviceRole.Physics), path => meshes.Find(path)?.Mesh) : ChargeWorld.Fits(scene) ? new ChargeWorld(scene, path => meshes.Find(path)?.Mesh) : OrbitWorld.Fits(scene) ? new OrbitWorld(scene) : RelativityWorld.Fits(scene) ? new RelativityWorld(scene, path => meshes.Find(path)?.Mesh) : new SceneWorld(scene, devices.AcceleratorFor(DeviceRole.Physics), path => meshes.Find(path)?.Mesh,
+        session = new(Scene.Create(SceneScale.Normal), scene => scene.Scale == SceneScale.Micro ? MicroWorld.Create(scene, devices.AcceleratorFor(DeviceRole.Physics), path => meshes.Find(path)?.Mesh) : JetWorld.Fits(scene) ? new JetWorld(scene, devices.AcceleratorFor(DeviceRole.Physics)) : StarWorld.Fits(scene) ? new StarWorld(scene, devices.AcceleratorFor(DeviceRole.Physics)) : KerrWorld.Fits(scene) ? new KerrWorld(scene, path => meshes.Find(path)?.Mesh, () => devices.AcceleratorFor(DeviceRole.Physics)) : AntennaWorld.Fits(scene) ? new AntennaWorld(scene) : RadioWorld.Fits(scene) ? new RadioWorld(scene, devices.AcceleratorFor(DeviceRole.Physics), path => meshes.Find(path)?.Mesh) : ChargeWorld.Fits(scene) ? new ChargeWorld(scene, path => meshes.Find(path)?.Mesh) : OrbitWorld.Fits(scene) ? new OrbitWorld(scene) : RelativityWorld.Fits(scene) ? new RelativityWorld(scene, path => meshes.Find(path)?.Mesh) : new SceneWorld(scene, devices.AcceleratorFor(DeviceRole.Physics), path => meshes.Find(path)?.Mesh,
             createField: scene.Method == ElasticMethod.Mpm ? (accelerator, bodies, spins, size, outlines, gravity, solids) => new MpmField(accelerator, bodies, spins, size, outlines, gravity, solids) : null));
         saved = session.Scene;
         renderDevice = devices.DeviceFor(DeviceRole.Rendering).Id;
