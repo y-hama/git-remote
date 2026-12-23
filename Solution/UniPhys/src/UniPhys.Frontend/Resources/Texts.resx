@@ -240,7 +240,10 @@
   <data name="JoinBall" xml:space="preserve"><value>玉の関節でつなぐ（肩）</value></data>
   <data name="JoinSlide" xml:space="preserve"><value>スライドでつなぐ（ピストン）</value></data>
   <data name="JoinHint" xml:space="preserve"><value>1つ選ぶと最も近い物と、Ctrl を押しながら2つ選ぶとその2つを、グループを選ぶと中の隣り合う物を全部つなぎます</value></data>
-  <data name="Joined" xml:space="preserve"><value>関節を {0} 個加えました。再生すると動きます。種類や動く範囲は、「関節」のタブで変えられます。</value></data>
+  <data name="FixJoints" xml:space="preserve"><value>関節をフィックスする（一緒に動かす）</value></data>
+  <data name="UnfixJoints" xml:space="preserve"><value>フィックスを外す（別々に動かす）</value></data>
+  <data name="FixHint" xml:space="preserve"><value>フィックスすると、再生前に物を動かした時、つないだ物も、関節の向きと範囲に従って一緒に動きます。グループを選ぶと、中の関節をまとめて切り替えます</value></data>
+  <data name="Joined" xml:space="preserve"><value>関節を {0} 個加えました。再生すると動きます。種類や動く範囲は、「関節」のタブで変えられます。右クリックの「関節をフィックスする」で、つないだ物を一緒に動かせます。</value></data>
   <data name="JointedSaved" xml:space="preserve"><value>関節で分かれる部分ごとにメッシュにして、「{0}」という名前のグループで保存しました。「追加」の「保存したグループ…」から加えると、関節もそのまま動きます。</value></data>
   <data name="Samples" xml:space="preserve"><value>サンプル</value></data>
   <data name="PadHint" xml:space="preserve"><value>関節のモーターの操作。描画領域をクリックした後は、矢印キーとスペースキーでも操作できます</value></data>

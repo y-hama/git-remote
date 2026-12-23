@@ -30,7 +30,7 @@ public static class SceneJoints
             throw Fail(node, "は、同じ物、または同じ「一体」グループの中の物どうしをつないでいます。別の物を選んでください", "joins an object to itself or to a member of the same unified group; select another object");
         var pose = scene.WorldPose(node.Id);
         var kind = trait.Text("kind") switch { "hinge" => JointKind.Hinge, "ball" => JointKind.Ball, _ => JointKind.Slide };
-        return (node, new RigidJoint(kind, first, second, pose.Position, pose.Rotation.Rotate(Vector3D.UnitZ))
+        var made = new RigidJoint(kind, first, second, pose.Position, pose.Rotation.Rotate(Vector3D.UnitZ))
         {
             Range = kind switch
             {
@@ -39,10 +39,16 @@ public static class SceneJoints
                 JointKind.Slide when trait.Text("shiftRange") == "limited" => (trait.Real("near"), trait.Real("far")),
                 _ => null,
             },
+            Start = kind == JointKind.Ball ? 0 : trait.Real(kind == JointKind.Slide ? "shiftStart" : "turnStart"),
+            SecondAxis = kind == JointKind.Ball ? (pose.Rotation * JointPoser.Lean(trait)).Rotate(Vector3D.UnitZ) : null,
             Motor = Motor(trait, default),
             Damping = trait.Real(kind == JointKind.Slide ? "shiftDamping" : "damping"),
             Collides = trait.Text("contact") == "collide",
-        });
+        };
+        // 計算の誤差で端をわずかに越えた分は、許す。
+        if (kind != JointKind.Ball && made.Range is { } range && (made.Start < range.Low - 1e-9 || made.Start > range.High + 1e-9))
+            throw Fail(node, "の時刻0の角度か位置が、動く範囲の外にあります。範囲を広げるか、「時刻0の角度」か「時刻0の位置」を範囲の中にしてください", "starts outside its range; widen the range, or change its angle or position at time 0");
+        return (node, made);
 
         int Find(string side)
         {

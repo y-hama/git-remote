@@ -187,8 +187,11 @@ message EditItem {
     PropertyEdit set_property = 11;
     Method set_method = 12;
     Vec3 set_gravity = 13;
+    FixJoints fix_joints = 14;
   }
 }
+// 選んだ関節、選んだグループの中の関節、選んだ物につながる関節の「フィックス」を、まとめて切り替える
+message FixJoints { repeated string ids = 1; bool value = 2; }
 message AddNode { string id = 1; string name = 2; string parent = 3; bool is_group = 4; repeated string traits = 5; }
 message IdList { repeated string ids = 1; }
 message NameEdit { string id = 1; string name = 2; }

@@ -240,7 +240,10 @@
   <data name="JoinBall" xml:space="preserve"><value>Join with a ball joint (shoulder)</value></data>
   <data name="JoinSlide" xml:space="preserve"><value>Join with a slider (piston)</value></data>
   <data name="JoinHint" xml:space="preserve"><value>With one object, joins it to the nearest one; with two (Ctrl+click), joins those; with a group, joins all neighbors in it</value></data>
-  <data name="Joined" xml:space="preserve"><value>Added {0} joint(s). Press Play to see them move. Change the kind or the range in the Joint tab.</value></data>
+  <data name="FixJoints" xml:space="preserve"><value>Fix joints (move together)</value></data>
+  <data name="UnfixJoints" xml:space="preserve"><value>Unfix joints (move separately)</value></data>
+  <data name="FixHint" xml:space="preserve"><value>With joints fixed, moving an object before playing also moves the objects joined to it, the way the joints and their ranges allow. Select a group to switch all its joints</value></data>
+  <data name="Joined" xml:space="preserve"><value>Added {0} joint(s). Press Play to see them move. Change the kind or the range in the Joint tab. Right-click and choose Fix joints to move the joined objects together.</value></data>
   <data name="JointedSaved" xml:space="preserve"><value>Saved one mesh for each jointed part, in a group named "{0}". Add it with Add → Saved group…; its joints keep working.</value></data>
   <data name="Samples" xml:space="preserve"><value>Samples</value></data>
   <data name="PadHint" xml:space="preserve"><value>Drives the joint motors. After clicking the view, the arrow keys and the space key work too</value></data>
