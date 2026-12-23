@@ -58,6 +58,28 @@ public sealed partial class RayTracer
     {
         Vector3D To(Float3 v) => new(v.X * axes.X.X + v.Y * axes.X.Y + v.Z * axes.X.Z, v.X * axes.Y.X + v.Y * axes.Y.Y + v.Z * axes.Y.Z, v.X * axes.Z.X + v.Y * axes.Z.Y + v.Z * axes.Z.Z);
         Float3 From(Vector3D v) => Float3.From(axes.X * v.X + axes.Y * v.Y + axes.Z * v.Z);
+        var back = new KerrSpace(-space.Spin);
+        // Speed は順に書き換えるので、元の値を取っておく。
+        var speeds = shapes.Select(s => To(s.Speed)).ToArray();
+        // 区間の真ん中から終わり（古い方）までの、速度の変わり方。
+        Vector3D? Bend(int i)
+        {
+            var own = shapes[i];
+            Vector3D? Beside(int j, bool joined) => joined && speeds[j].Length > 0 ? (speeds[j] - speeds[i]) * ((own.Until - own.Since) / (own.Until - own.Since + shapes[j].Until - shapes[j].Since)) : null;
+            var older = i + 1 < shapes.Count && shapes[i + 1] is var o && float.IsFinite(o.Until) ? Beside(i + 1, o.Since == own.Until) : null;
+            var newer = i > 0 ? Beside(i - 1, shapes[i - 1].Until == own.Since) : null;
+            return older is { } a && newer is { } b ? (a - b) * 0.5 : older ?? newer * -1;
+        }
+        // その場での動き。光より速ければ null。
+        (double Time, Vector3D Flow, Vector3D Speed)? Motion(Vector3D at, Vector3D velocity)
+        {
+            if (space.Rate(at, velocity) is not { } rate)
+                return null;
+            var (lapse, shift, x, y, z) = space.Local(at);
+            var moved = velocity + shift;
+            var (time, flow) = back.ToRegular(at, rate, velocity * -rate);
+            return (time, flow, new Vector3D(Vector3D.Dot(x, moved), Vector3D.Dot(y, moved), Vector3D.Dot(z, moved)) * (1 / lapse));
+        }
         for (var i = 0; i < shapes.Count; i++)
         {
             var s = shapes[i];
@@ -70,7 +92,7 @@ public sealed partial class RayTracer
             var (r, reach) = (space.Radius(at), Math.Min(Math.Sqrt(s.ReachSquared), 1e14) / mass);
             if (!(r > space.Horizon + 1e-7) || s.ReachSquared < 1e29f && reach > 0.5 * r && !moves)
                 continue;
-            var velocity = To(s.Speed);
+            var velocity = speeds[i];
             var (lapse, shift, x, y, z) = space.Local(at);
             var moved = velocity + shift;
             var speed = new Vector3D(Vector3D.Dot(x, moved), Vector3D.Dot(y, moved), Vector3D.Dot(z, moved)) * (1 / lapse);
@@ -78,14 +100,13 @@ public sealed partial class RayTracer
             if (speed.Length > 0.99999)
                 speed *= 0.99999 / speed.Length;
             var gamma = 1 / Math.Sqrt(1 - Vector3D.Dot(speed, speed));
-            var old = To(s.Speed);
             Float3 Row(Float3 row)
             {
                 // Prepare が掛けた、平らな時空での縮みを外してから、この場所の縮みを掛ける。
                 var v = To(row);
                 var g = (double)s.Gamma;
                 if (s.InWorld == 0)
-                    v -= old * (Vector3D.Dot(v, old) * g / (g + 1));
+                    v -= velocity * (Vector3D.Dot(v, velocity) * g / (g + 1));
                 v += speed * (Vector3D.Dot(v, speed) * gamma * gamma / (gamma + 1));
                 return From(x * v.X + y * v.Y + z * v.Z);
             }
@@ -94,8 +115,15 @@ public sealed partial class RayTracer
             s.Drift = s.ToLocal(s.Speed);
             // 遠くの人の時刻の進みと、位置の変わり方。描く光は時間をさかのぼるので、逆にする。
             var rate = gamma / lapse;
-            var (time, flow) = new KerrSpace(-space.Spin).ToRegular(at, rate, velocity * -rate);
+            var (time, flow) = back.ToRegular(at, rate, velocity * -rate);
             (s.FlowTime, s.Flow) = ((float)time, Float3.From(flow));
+            if (ends && moves && Bend(i) is { } bend)
+            {
+                // 両端での動きを、隣の区間の速さから求める。
+                var half = velocity * ((s.Until - s.Since) / 2 / mass);
+                if (Motion(at + half, velocity - bend) is { } first && Motion(at - half, velocity + bend) is { } last)
+                    (s.FlowTurn, s.FlowTimeTurn, s.SpeedTurn) = (Float3.From(last.Flow - first.Flow), (float)(last.Time - first.Time), From(last.Speed - first.Speed));
+            }
             (s.Speed, s.Gamma) = (From(speed), (float)gamma);
             shapes[i] = s;
         }
@@ -178,6 +206,8 @@ public sealed partial class RayTracer
                 var (hit, other) = Nearest(from, direction, length, camera, shapes, nodes, triangles, size * XMath.Min(disk, 1f), pace);
                 if (other >= 0)
                 {
+                    // これより後は、光が出た時刻までの時間として使う。
+                    length += hit.T * pace;
                     impulse = last.P + (p - last.P) * (hit.T / size);
                     var place = hole.ToHole(from + direction * hit.T - hole.Center);
                     (id, found, depth) = (other, hit, KerrRay.Depth(place, KerrRay.RadiusAt(place, hole.Spin), hole));
@@ -262,13 +292,15 @@ public sealed partial class RayTracer
         if (end.Id >= 0)
         {
             var (n, shade) = Facing(end.Hit, end.Direction);
-            var length = end.Length + end.Hit.T;
+            var length = end.Length;
             (depth[index], normal[index]) = (length, n);
             // 光を出した時の振動数を、物体と一緒に動く人が測ったもの。
             var shape = shapes[end.Id];
-            var sent = shape.FlowTime > 0f ? hole.Energy * shape.FlowTime - Float3.Dot(end.Momentum, shape.Flow) : hole.Energy / XMath.Sqrt(XMath.Max(1f - end.Depth, 1e-6f));
+            var share = shape.Share(length);
+            var sent = shape.FlowTime > 0f ? hole.Energy * (shape.FlowTime + shape.FlowTimeTurn * share) - Float3.Dot(end.Momentum, shape.Flow + shape.FlowTurn * share) : hole.Energy / XMath.Sqrt(XMath.Max(1f - end.Depth, 1e-6f));
+            var speed = shape.Speed + shape.SpeedTurn * share;
             // Shade は、動きによる振動数の変わり方を自分で掛けるので、先に割っておく。
-            var arriving = camera.Shift(d) / sent * Aberrated(end.Direction, shape.Speed, shape.Gamma).Factor;
+            var arriving = camera.Shift(d) / sent * Aberrated(end.Direction, speed, 1f / XMath.Sqrt(1f - speed.LengthSquared())).Factor;
             // 物体の近くでは、照明の光はまっすぐ進むとみなす。
             seen = Shade(end.Id, end.From + end.Direction * end.Hit.T, n * (length * camera.PixelSize * 0.5f), shade, end.Direction, length, arriving, shapes, lights, nodes, triangles, warmth);
         }
