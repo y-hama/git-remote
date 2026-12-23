@@ -12,7 +12,7 @@ public sealed class WaterField : IDisposable
     private readonly FluidGrid grid;
     private readonly Vector3D origin, gravity;
     private readonly RigidSolver? solids;
-    private readonly double density;
+    private readonly double density, viscosity;
 
     /// <param name="shape">時刻0に水が占める所。剛体と重なる所は除く。</param>
     /// <param name="boxes">剛体ごとの、時刻0に物体を囲む直方体と、動かないか。</param>
@@ -22,7 +22,7 @@ public sealed class WaterField : IDisposable
     public WaterField(Accelerator accelerator, FluidMaterial material, BodyShape shape, Vector3D velocity, Vector3D gravity, RigidSolver? solids, IReadOnlyList<(Vector3D Min, Vector3D Max, bool Fixed)> boxes, IReadOnlyList<int[]> wholes, long maxCells, double step, WaterHeat? heat = null)
     {
         Heat = heat;
-        (this.gravity, this.solids, density) = (gravity, solids, material.Density);
+        (this.gravity, this.solids, density, viscosity) = (gravity, solids, material.Density, material.Viscosity);
         double Outside(Vector3D p) => Enumerable.Range(0, boxes.Count).Select(b => solids!.Distance(b, p)).DefaultIfEmpty(1).Min();
         var (low, high) = Domain(shape, boxes);
         CellSize = Math.Cbrt((high.X - low.X) * (high.Y - low.Y) * (high.Z - low.Z) / maxCells);
@@ -63,6 +63,8 @@ public sealed class WaterField : IDisposable
 
     /// <summary>熱の性質。温度を計算しなければ null。</summary>
     public WaterHeat? Heat { get; }
+    /// <summary>今までで最も冷えた所の粘性率 ÷ 計算で表せる最も大きい粘性率。1 を超える所は、実際より流れやすい。</summary>
+    public double Thickness => Heat?.Thickening is { } law ? viscosity * Math.Pow(10, (law.Temperature - Range.Low) / law.Tenfold) * solver.TimeStep / (density * CellSize * CellSize) / WaterSolver<float, Fp32>.Thickest : 0;
     /// <summary>格子ごとの、水の質量 [kg] と温度 [K]。</summary>
     public (double Mass, double Temperature)[] Warmth
     {

@@ -3,14 +3,14 @@ using UniPhys.Core;
 
 namespace UniPhys.Physics.Continuum;
 
-/// <summary>温度を計算する剛体。</summary>
-/// <param name="Index">RigidSolver での番号。</param>
+/// <summary>温度を計算する物体。</summary>
+/// <param name="Index">RigidSolver での番号。弾性体では、剛体の数 + IElasticField での番号。</param>
 /// <param name="Shape">物体に固定した座標での形。</param>
 /// <param name="Elastic">熱による変形と応力を求めるための、硬さ。</param>
 /// <param name="Start">時刻0の位置と向き。</param>
 public sealed record HeatedBody(int Index, BodyShape Shape, Pose Start, HeatMaterial Material, double Temperature, HeatSurroundings Outside, ElasticMaterial Elastic);
 
-/// <summary>シーンの剛体の温度。物体に固定した格子で解き、触れ合う所の伝導と、摩擦や衝突で出た熱を加える。</summary>
+/// <summary>シーンの剛体と弾性体の温度。物体に固定した格子で解き、触れ合う所の伝導と、摩擦や衝突で出た熱を加える。</summary>
 public sealed class HeatField : IDisposable
 {
     /// <summary>物体の厚さの半分を、幾つの格子に分けるか。</summary>
@@ -32,6 +32,13 @@ public sealed class HeatField : IDisposable
     private readonly Dictionary<int, int> places;
     private readonly Dictionary<(int, int), (Pose Pose, List<(int, int, double)> Touching)> pairs = [];
     private readonly WaterField? water;
+    /// <summary>弾性体の計算と、その初めの重心。剛体の数 rigid から先の番号が、弾性体を表す。</summary>
+    private readonly IElasticField? soft;
+    private readonly int rigid;
+    private readonly Vector3D[] middles;
+    /// <summary>弾性体の摩擦で出て、まだ加えていない熱。物体の番号と、最も近い格子の番号で分ける。</summary>
+    private readonly Dictionary<(int Body, int Cell), double> rubbed = [];
+    private readonly Dictionary<(int Body, int Cell), int> skins = [];
     /// <summary>物体ごとの、熱による変形。求めない物体では null。</summary>
     private readonly ThermalStress<float, Fp32>?[] stresses;
     private (double, double)?[]? strains;
@@ -44,8 +51,12 @@ public sealed class HeatField : IDisposable
     private readonly (int Near, int Far)[][] sources;
 
     /// <param name="maxCells">すべての物体の、格子の数の目安。</param>
-    public HeatField(Accelerator accelerator, IReadOnlyList<HeatedBody> bodies, RigidSolver solids, long maxCells, WaterField? water = null)
+    public HeatField(Accelerator accelerator, IReadOnlyList<HeatedBody> bodies, RigidSolver solids, long maxCells, WaterField? water = null, IElasticField? soft = null, int rigid = int.MaxValue)
     {
+        (this.soft, this.rigid) = (soft, rigid);
+        middles = [.. bodies.Select(b => b.Index >= rigid ? soft!.Place(b.Index - rigid).Center : default)];
+        if (soft is not null)
+            soft.KeepsHeat = true;
         (this.bodies, this.solids, this.water) = ([.. bodies], solids, water?.Heat is null ? null : water);
         places = bodies.Index().ToDictionary(b => b.Item.Index, b => b.Index);
         grids = [.. bodies.Select(b => Divide(b.Shape, (double)maxCells / bodies.Count))];
@@ -109,17 +120,31 @@ public sealed class HeatField : IDisposable
     public void Run(double time)
     {
         waiting += time;
+        foreach (var (body, solid, other, point, heat) in soft?.TakeHeat() ?? [])
+        {
+            var (first, second) = (rigid + body, solid >= 0 ? solid : rigid + other);
+            var share = Share(first, second);
+            Keep(first, point, heat * share.First);
+            Keep(second, point, heat * share.Second);
+        }
         // 水の動きの変化は速いので、熱が進む間隔ごとに調べ直す。
         if (waiting < interval * (1 - 1e-9))
             return;
         Meet();
         foreach (var (a, b, point, heat) in solids.TakeHeat())
         {
-            // 触れた所で出た熱は、熱の染み込みやすさ √(kρc) の割合で両方へ分かれる。温度を計算しない相手の分は、ここには入らない。
-            var (ka, kb) = (Pull(a), Pull(b));
-            Give(a, point, ka + kb > 0 ? heat * (kb == 0 ? 0.5 : ka / (ka + kb)) : 0);
-            Give(b, point, ka + kb > 0 ? heat * (ka == 0 ? 0.5 : kb / (ka + kb)) : 0);
+            var share = Share(a, b);
+            Give(a, point, heat * share.First);
+            Give(b, point, heat * share.Second);
         }
+        foreach (var (at, heat) in rubbed)
+        {
+            // 摩擦の熱は表面で出る。最も近い表面の格子に加える。
+            if (!skins.TryGetValue(at, out var skin))
+                skins[at] = skin = solver.Patches(at.Body).MinBy(s => (s.Point - grids[at.Body].Center(at.Cell)).Length).Cell;
+            solver.Add(solver.Start(at.Body) + skin, heat);
+        }
+        rubbed.Clear();
         Bathe(waiting);
         solver.Step(waiting);
         waiting = 0;
@@ -174,7 +199,42 @@ public sealed class HeatField : IDisposable
 
     private double Pull(int index) => places.TryGetValue(index, out var b) ? Math.Sqrt(bodies[b].Material.Conductivity * bodies[b].Material.Density * bodies[b].Material.Capacity) : 0;
 
-    private Pose Place(int b) => solids.Placement(bodies[b].Index) * bodies[b].Start;
+    private Pose Place(int b)
+    {
+        if (bodies[b].Index < rigid)
+            return solids.Placement(bodies[b].Index) * bodies[b].Start;
+        var (center, turn) = soft!.Place(bodies[b].Index - rigid);
+        return new Pose(center - turn.Rotate(middles[b]), turn) * bodies[b].Start;
+    }
+
+    /// <summary>物体を囲む球。</summary>
+    private (Vector3D Center, double Radius) Bounds(int b)
+    {
+        var (low, high) = (bodies[b].Shape.Min, bodies[b].Shape.Max);
+        return bodies[b].Index < rigid ? solids.Bounds(bodies[b].Index) : (Place(b).Transform((low + high) * 0.5), (high - low).Length / 2);
+    }
+
+    /// <summary>触れた所で出た熱の、2つの物体の取り分。熱の染み込みやすさ √(kρc) の割合。温度を計算しない相手との間では、半分だけを受け取る。</summary>
+    private (double First, double Second) Share(int a, int b)
+    {
+        var (ka, kb) = (Pull(a), Pull(b));
+        return (ka == 0 ? 0 : kb == 0 ? 0.5 : ka / (ka + kb), kb == 0 ? 0 : ka == 0 ? 0.5 : kb / (ka + kb));
+    }
+
+    /// <summary>弾性体の摩擦で出た熱を、物体に固定した格子の番号で覚える。物体は、まとめて加える時までに動くため。</summary>
+    /// <remarks>熱は弾性体の格子1つの広さから出る。真ん中だけに加えると、2つの格子の幅の違いで縞ができるので、27点に分ける。</remarks>
+    private void Keep(int index, Vector3D point, double heat)
+    {
+        if (heat == 0 || !places.TryGetValue(index, out var b))
+            return;
+        var (back, g) = (Place(b).Inverse(), grids[b]);
+        for (var k = 0; k < 27; k++)
+        {
+            var p = back.Transform(point + new Vector3D(k % 3 - 1, k / 3 % 3 - 1, k / 9 - 1) * (soft!.CellSize / 3)) - bodies[b].Shape.Min;
+            var cell = g.Index(Math.Clamp((int)(p.X / g.Cell.X), 0, g.X - 1), Math.Clamp((int)(p.Y / g.Cell.Y), 0, g.Y - 1), Math.Clamp((int)(p.Z / g.Cell.Z), 0, g.Z - 1));
+            rubbed[(b, cell)] = rubbed.GetValueOrDefault((b, cell)) + heat / 27;
+        }
+    }
 
     private void Give(int index, Vector3D point, double heat)
     {
@@ -195,7 +255,7 @@ public sealed class HeatField : IDisposable
         for (var a = 0; a < bodies.Length; a++)
             for (var b = a + 1; b < bodies.Length; b++)
             {
-                var ((ca, ra), (cb, rb)) = (solids.Bounds(bodies[a].Index), solids.Bounds(bodies[b].Index));
+                var ((ca, ra), (cb, rb)) = (Bounds(a), Bounds(b));
                 if ((ca - cb).Length > (ra + rb) * 1.01)
                 {
                     changed |= pairs.Remove((a, b));
