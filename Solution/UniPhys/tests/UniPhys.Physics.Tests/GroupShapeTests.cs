@@ -70,6 +70,24 @@ public class GroupShapeTests
     }
 
     [Fact]
+    public void Joined_mesh_connects_subgroups_along_joints()
+    {
+        // 左の部品は、接する2つの球のグループ。右の球とは、関節でつながる。
+        Guid group = Guid.NewGuid(), pair = Guid.NewGuid(), left = Guid.NewGuid(), right = Guid.NewGuid(), joint = Guid.NewGuid();
+        var scene = Apply(Scene.Create(SceneScale.Normal), [new SceneEdit.AddGroup(group, "腕", null), new SceneEdit.AddGroup(pair, "左", group),
+            .. Add(left, pair, "sphere", new(0, 0, 0), ("radius", 0.5)), .. Add(Guid.NewGuid(), pair, "sphere", new(0, 0.9, 0), ("radius", 0.5)), .. Add(right, group, "sphere", new(1.3, 0, 0), ("radius", 0.5)),
+            new SceneEdit.AddObject(joint, "関節", group, [TraitKeys.Joint]),
+            new SceneEdit.SetProperty(joint, TraitKeys.Joint, "first", new PropertyValue.Reference(left)), new SceneEdit.SetProperty(joint, TraitKeys.Joint, "second", new PropertyValue.Reference(right))]);
+        var part = SceneEditor.Extract(scene, group);
+        var (mesh, thin) = GroupShape.Joined(part, _ => null);
+        Assert.Empty(thin);
+        Assert.Equal(2, mesh.Vertices.Length - mesh.Triangles.Length / 2);
+        Assert.True(mesh.Fill().Center.Length < 1e-9);
+        var volume = mesh.Fill().Volume;
+        Assert.InRange(volume, 1.02 * GroupShape.Outline(part, _ => null).Mesh.Fill().Volume, 0.95 * GroupShape.Hull(part, _ => null).Fill().Volume);
+    }
+
+    [Fact]
     public void Outline_warns_about_parts_thinner_than_the_grid()
     {
         Guid group = Guid.NewGuid(), foil = Guid.NewGuid();
@@ -86,6 +104,7 @@ public class GroupShapeTests
         var part = SceneEditor.Extract(scene, group);
         Assert.Contains("形", Assert.Throws<MeshFormatException>(() => GroupShape.Hull(part, _ => null)).Text.Ja);
         Assert.Throws<MeshFormatException>(() => GroupShape.Outline(part, _ => null));
+        Assert.Throws<MeshFormatException>(() => GroupShape.Joined(part, _ => null));
         Assert.Equal(Vector3D.Zero, GroupShape.FreePlace(scene, part, _ => null));
     }
 

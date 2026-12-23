@@ -15,6 +15,7 @@ service SceneService {
   rpc InsertGroup(InsertGroupRequest) returns (Result);  // 保存したグループを、シーンに加える
   rpc SaveHull(SaveNodeRequest) returns (Result);        // グループの凸包を、メッシュ（STL、OBJ）として保存する。関節があれば、部分ごとのメッシュと、それらをつなぐグループを保存する
   rpc SaveOutline(SaveNodeRequest) returns (Result);     // グループの外側の面を、凹みも残して、メッシュとして保存する。関節がある時は SaveHull と同じ
+  rpc SaveJoined(SaveNodeRequest) returns (Result);      // グループの物体の間を丸い面でつなぎ、1つのメッシュとして保存する。関節は残らない
   rpc Connect(ConnectRequest) returns (ConnectResult);   // 選んだ物を関節でつなぐ。位置と軸は形から決める
   rpc ListFiles(ListFilesRequest) returns (FileList);
   rpc ListSamples(Empty) returns (SampleList);   // 初めから用意したグループ。InsertGroup で加える

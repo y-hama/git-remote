@@ -35,6 +35,45 @@ public static class GroupShape
     /// <param name="axes">座標の原点と向き。</param>
     internal static (Mesh Mesh, IReadOnlyList<string> Thin) Outline(Scene part, IReadOnlyList<SceneObject> nodes, Pose axes, Func<string, Mesh?> meshes)
     {
+        var (parts, step, thin) = Prepare(part, nodes, axes, meshes);
+        return (OutlineMesh.Of(parts, step), thin);
+    }
+
+    /// <summary>グループの物体それぞれの形を残したまま、物体どうしの間を丸い面でつないだ、1つの面。座標は、グループの軸に沿い、重心を原点とする。</summary>
+    /// <remarks>
+    /// つなぐのは、触れている物どうし、関節でつながる物どうしと、全体を1つにするのに必要な、最も近い物どうし。
+    /// グループの中のグループは、1つの物体とみなす。
+    /// </remarks>
+    /// <param name="strength">つなぐ太さの倍率。</param>
+    /// <returns>Outline と同じ。</returns>
+    /// <exception cref="MeshFormatException">形を持つ物体が無い。</exception>
+    public static (Mesh Mesh, IReadOnlyList<string> Thin) Joined(Scene part, Func<string, Mesh?> meshes, double strength = 1)
+    {
+        var nodes = Solids(part);
+        // 物体が2つ以上に分かれる所まで降り、そのすぐ下の1つずつを物体とみなす。
+        Guid[] Path(Guid id)
+        {
+            var path = new List<Guid>();
+            for (Guid? at = id; at is { } here; at = part.Nodes[here].Parent)
+                path.Insert(0, here);
+            return [.. path];
+        }
+        var paths = nodes.Select(n => Path(n.Id)).ToArray();
+        var level = 0;
+        while (level < paths.Min(p => p.Length) - 1 && paths.All(p => p[level] == paths[0][level]))
+            level++;
+        var keys = paths.Select(p => p[level]).Distinct().ToList();
+        int Index(Guid? id) => id is { } there && Path(there) is var path && path.Length > level ? keys.IndexOf(path[level]) : -1;
+        var links = part.Nodes.Values.OfType<SceneObject>().Select(n => n.Trait(TraitKeys.Joint)).OfType<Trait>()
+            .Select(j => (A: Index(j.Reference("first")), B: Index(j.Reference("second")))).Where(l => l.A >= 0 && l.B >= 0).ToArray();
+        var (parts, step, thin) = Prepare(part, nodes, part.WorldPose(part.Roots[0]), meshes);
+        Mesh[][] objects = [.. keys.Select(k => parts.Where((_, i) => paths[i][level] == k).ToArray())];
+        return (Centered(JoinedMesh.Of(objects, step, links, strength)), thin);
+    }
+
+    /// <summary>物体ごとのメッシュと、写し取る格子の幅と、格子より薄い物体の名前。</summary>
+    private static (Mesh[] Parts, double Step, IReadOnlyList<string> Thin) Prepare(Scene part, IReadOnlyList<SceneObject> nodes, Pose axes, Func<string, Mesh?> meshes)
+    {
         const int coarse = 192, fine = 384;
         var back = axes.Inverse();
         Mesh[] parts = [.. nodes.Select(o => Solid(o, back * part.WorldPose(o.Id), meshes))];
@@ -43,7 +82,7 @@ public static class GroupShape
         var size = Math.Max(points.Max(p => p.X) - points.Min(p => p.X), Math.Max(points.Max(p => p.Y) - points.Min(p => p.Y), points.Max(p => p.Z) - points.Min(p => p.Z)));
         // 薄い物体があれば、その厚さに格子が3つ入るまで細かくする。
         var step = Math.Clamp(thickness.Min() / 3, size / fine, size / coarse);
-        return (OutlineMesh.Of(parts, step), [.. nodes.Where((_, i) => thickness[i] < 1.8 * step).Select(o => o.Name)]);
+        return (parts, step, [.. nodes.Where((_, i) => thickness[i] < 1.8 * step).Select(o => o.Name)]);
     }
 
     /// <summary>物体1つの表面。</summary>
