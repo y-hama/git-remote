@@ -93,7 +93,8 @@ internal sealed class Bridge
                 for (var i = 0; i < 8; i++)
                     Next(i);
         }
-        else if (Corner(center, half, 2 * reach) is var (corner, _, _) && !shape.Contains(corner))
+        // 2つの形が対称に並ぶと、中心の並びは立方体の境にちょうど重なる。隣も含めて見て、見落とさないようにする。
+        else if (Corner(center, 1.5 * half, 2 * reach) is var (corner, _, _) && !shape.Contains(corner))
             points.Add(corner);
     }
 

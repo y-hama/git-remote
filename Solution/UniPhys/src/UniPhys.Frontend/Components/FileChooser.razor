@@ -26,6 +26,17 @@
         }
     </div>
     <div class="field"><label for="file-name">@L["FileName"]</label><input id="file-name" class="wide" data-testid="file-name" @bind="name" @bind:event="oninput" readonly="@(!Dialog.Save)" /></div>
+    @if (Dialog.Choice is { } choice)
+    {
+        <div class="choices" role="radiogroup" aria-label="@L[choice.Label]">
+            <span>@L[choice.Label]</span>
+            @for (var i = 0; i < choice.Options.Length; i++)
+            {
+                var index = i;
+                <label><input type="radio" name="file-choice" data-testid="@($"file-choice-{index}")" checked="@(choice.Index == index)" @onchange="() => choice.Index = index" /> @L[choice.Options[index]]</label>
+            }
+        </div>
+    }
     <div class="buttons">
         <button @onclick="() => App.ShowFiles(null)">@L["Cancel"]</button>
         <button class="primary" data-testid="file-accept" disabled="@(string.IsNullOrWhiteSpace(name) || list is null)" @onclick="Accept">@L["Ok"]</button>

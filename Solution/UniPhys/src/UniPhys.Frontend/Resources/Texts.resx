@@ -233,6 +233,10 @@
   <data name="SaveOutlineHint" xml:space="preserve"><value>グループの全部を1つにまとめ、凹みや穴も残した形を、STL か OBJ で保存します。関節があれば、関節で分かれる部分ごとに作り、関節も残します</value></data>
   <data name="SaveJoined" xml:space="preserve"><value>なめらかにつないだメッシュを保存…</value></data>
   <data name="SaveJoinedHint" xml:space="preserve"><value>物体それぞれの形を残したまま、物体どうしの間を丸い面でつなぎ、1つの形として STL か OBJ で保存します。離れた物もつながります。関節は残りません</value></data>
+  <data name="JoinWidth" xml:space="preserve"><value>つなぐ太さ</value></data>
+  <data name="JoinWidthThin" xml:space="preserve"><value>細め</value></data>
+  <data name="JoinWidthNormal" xml:space="preserve"><value>標準</value></data>
+  <data name="JoinWidthThick" xml:space="preserve"><value>太め</value></data>
   <data name="JoinedSaved" xml:space="preserve"><value>つないだメッシュを保存しました。「追加」の「メッシュ…」から加えられます。</value></data>
   <data name="OutlineSaved" xml:space="preserve"><value>輪郭メッシュを保存しました。「追加」の「メッシュ…」から加えられます。</value></data>
   <data name="Joint" xml:space="preserve"><value>関節</value></data>

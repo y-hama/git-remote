@@ -11,7 +11,14 @@ public sealed record Confirmation(string Title, string Message, string Accept, F
 
 /// <param name="Parts">グループやメッシュを置く、共通のフォルダを初めに開く。</param>
 /// <param name="Current">今使っているファイル。あれば、そのフォルダを初めに開き、そのファイルを選んでおく。</param>
-public sealed record FileDialog(bool Save, ImmutableArray<string> Extensions, string Name, Func<string, Task> OnChoose, bool Parts = false, string Current = "");
+public sealed record FileDialog(bool Save, ImmutableArray<string> Extensions, string Name, Func<string, Task> OnChoose, bool Parts = false, string Current = "", FileChoice? Choice = null);
+
+/// <summary>保存の画面で、名前と一緒に選ぶ項目。</summary>
+/// <param name="Options">選択肢の文言のキー。</param>
+public sealed record FileChoice(string Label, ImmutableArray<string> Options, int Initial)
+{
+    public int Index { get; set; } = Initial;
+}
 
 public sealed record LoadSample(DateTime At, double Fps, double Occupancy);
 /// <summary>シミュレーションの時刻と、その時の値。</summary>
@@ -332,10 +339,16 @@ public sealed class AppState : BackgroundService
     public void SaveHull(NodeData group) => ShowFiles(new(true, MeshFiles, FileName(group.Name), async path =>
         Finish(await Call(scenes.SaveHullAsync(new() { Id = group.Id, Path = path })), "HullSaved"), true));
 
-    /// <summary>グループの外側の面を、凹みも残してメッシュとして保存する。</summary>
-    public void SaveJoined(NodeData group) => ShowFiles(new(true, MeshFiles, FileName(group.Name), async path =>
-        Finish(await Call(scenes.SaveJoinedAsync(new() { Id = group.Id, Path = path })), "JoinedSaved"), true));
+    /// <summary>グループの物体どうしの間をなめらかにつなぎ、1つのメッシュとして保存する。</summary>
+    public void SaveJoined(NodeData group)
+    {
+        JoinWidth[] widths = [JoinWidth.Thin, JoinWidth.Normal, JoinWidth.Thick];
+        var width = new FileChoice("JoinWidth", [.. widths.Select(w => $"JoinWidth{w}")], 1);
+        ShowFiles(new(true, MeshFiles, FileName(group.Name), async path =>
+            Finish(await Call(scenes.SaveJoinedAsync(new() { Id = group.Id, Path = path, Width = widths[width.Index] })), "JoinedSaved"), true, Choice: width));
+    }
 
+    /// <summary>グループの外側の面を、凹みも残してメッシュとして保存する。</summary>
     public void SaveOutline(NodeData group) => ShowFiles(new(true, MeshFiles, FileName(group.Name), async path =>
         Finish(await Call(scenes.SaveOutlineAsync(new() { Id = group.Id, Path = path })), "OutlineSaved"), true));
 

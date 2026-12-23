@@ -139,6 +139,13 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
             await Expect(page.GetByTestId("folder")).ToHaveValueAsync(app.Parts);
             await Expect(page.GetByTestId("file-name")).ToHaveValueAsync("グループ");
             await page.GetByTestId("file-name").FillAsync(name);
+            // つなぐ太さは、なめらかにつなぐ時だけ選べる。初めは標準。
+            await Expect(page.GetByTestId("file-choice-2")).ToHaveCountAsync(action == "save-joined" ? 1 : 0);
+            if (action == "save-joined")
+            {
+                await Expect(page.GetByTestId("file-choice-1")).ToBeCheckedAsync();
+                await page.GetByTestId("file-choice-2").CheckAsync();
+            }
             await page.GetByTestId("file-accept").ClickAsync();
             // 輪郭を作る計算は、混んだ環境では数秒かかる。
             await Expect(page.GetByTestId("notice")).ToContainTextAsync(done, new() { Timeout = 15_000 });
