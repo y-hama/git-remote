@@ -100,6 +100,8 @@ public sealed record TraitDefinition(string Key, LocalizedText Name, ImmutableAr
     public ImmutableHashSet<SceneScale> Scales { get; init; } = [.. Enum.GetValues<SceneScale>()];
     /// <summary>この特性を持つオブジェクトは物理状態に関わる。</summary>
     public bool IsPhysical { get; init; }
+    /// <summary>見え方だけに関わり、実行中でも値を変えられる。</summary>
+    public bool EditableWhileRunning { get; init; }
 
     public PropertyDefinition? Find(string key) => Properties.FirstOrDefault(p => p.Key == key);
     public Trait CreateDefault(SceneScale scale) =>
@@ -187,7 +189,7 @@ public static class SchemaCatalog
             {
                 Dimension = Dimension.Length, VisibleWhen = ("follow", ["point"]), Default = _ => new PropertyValue.Vector(Vector3D.Zero),
             },
-        ]),
+        ]) { EditableWhileRunning = true },
 
         new(TraitKeys.Dynamics, new("力学", "Dynamics"),
         [
