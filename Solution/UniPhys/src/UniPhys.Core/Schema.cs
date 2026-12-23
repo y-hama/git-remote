@@ -563,8 +563,8 @@ public static class SchemaCatalog
             Turning("secondSpin", new("2つめの自転", "Second spin")),
             Choice("grid", new("計算の細かさ", "Fineness of the grid"), new("細かいほど正確で、遅い。「標準」は「粗い」の約2倍、「細かい」は約8倍の時間がかかる", "A finer grid is more accurate and slower: standard takes about 2 times and fine about 8 times as long as coarse"), true, "standard",
                 new("coarse", new("粗い", "Coarse")), new("standard", new("標準", "Standard")), new("fine", new("細かい", "Fine"))),
-            Choice("display", new("重力波", "Gravitational waves"), new("軌道の面の上に、外へ出ていく重力波を色で描く", "Paint the outgoing gravitational waves on the plane of the orbit"), true, "waves",
-                new("waves", new("描く", "Drawn")), new("none", new("描かない", "Hidden"))),
+            Choice("display", new("見せ方", "View"), new("ブラックホールに色を付けて動きを見るか、本当の見え方にするか。本当の見え方では、真っ黒な影と、そのまわりでゆがむ星空を、計算した時空の中の光の道すじから描く。写るのは、少し前にそばを通った光", "Paint the holes to follow their motion, or show how they would really look: black shadows and the distorted stars around them, from light paths in the computed spacetime. The light seen passed the holes a moment ago"), true, "waves",
+                new("waves", new("色を付け、重力波も描く", "Painted, with gravitational waves")), new("none", new("色を付ける", "Painted")), new("sky", new("本当の見え方（星空）", "True appearance with stars"))),
         ]) { IsPhysical = true, Scales = [SceneScale.Macro] },
 
         new(TraitKeys.NeutronStar, new("中性子星", "Neutron star"),
