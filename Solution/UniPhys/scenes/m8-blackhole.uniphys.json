@@ -51,7 +51,7 @@
             "diskTemperature": 4500.0,
             "diskShift": 1,
             "diskDetail": 1,
-            "diskDepth": 8,
+            "diskDepth": 16,
             "sky": "stars",
             "diskPower": 0.12,
             "exposure": 1.4

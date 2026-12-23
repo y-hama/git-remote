@@ -16,6 +16,8 @@ public static class DiskGas
     private const float reach = 3f;
     /// <summary>むらが入れ替わるまでの時間 [GM/c³]。</summary>
     private const float Life = 60f;
+    /// <summary>Noise − 0.5 の大きさの平均。乱れの平均を 0 にするために引く。</summary>
+    private const float Mean = 0.1515f;
     /// <summary>1回の区切りの長さ ÷ 厚み。区切りの位置は画素ごとにずらすので、止まっている間に重ね描きすると、区切りの跡は消える。</summary>
     private const float stride = 0.3f;
     /// <summary>中心の光のうち、円盤の表面をかすめる向きに届いて散らされる割合の目安。</summary>
@@ -118,34 +120,38 @@ public static class DiskGas
         if (hole.DiskDetail <= 0f)
             return 1f;
         var depth = XMath.Log(r);
-        var (sum, square) = (0f, 0f);
+        var (sum, square, spreads) = (0f, 0f, 0f);
         for (var layer = 0; layer < 2; layer++)
         {
-            var phase = time / Life + layer * 0.5f + DiskPattern.Seeds;
+            var phase = time / Life + layer * 0.5f + DiskPattern.Seeds + 1;
             var turn = XMath.Floor(phase);
             var age = phase - turn;
             var weight = 1f - XMath.Abs(2f * age - 1f);
             if (weight >= 0.02f)
             {
                 var spun = rate * (age + 0.25f) * Life;
-                sum += weight * Turbulence(depth, (angle - spun) / (2f * XMath.PI), up, 1.5f * spun / (2f * XMath.PI), pixel / r, octaves, ((int)turn % DiskPattern.Seeds) * 2 + layer);
+                var (bump, power) = Turbulence(depth, (angle - spun) / (2f * XMath.PI), up, 1.5f * spun / (2f * XMath.PI), pixel / r, octaves, ((int)turn % DiskPattern.Seeds) * 2 + layer);
+                sum += weight * bump;
+                spreads += weight * weight * power;
                 square += weight * weight;
             }
         }
-        var bumps = sum / XMath.Sqrt(XMath.Max(square, 1e-6f));
+        // 2つのむらが入れ替わる間も、むらの強さと平均の濃さが変わらないようにする。
+        square = XMath.Max(square, 1e-6f);
+        var bumps = sum / XMath.Sqrt(square);
         // 外の縁では、濃い所だけが残って、ちぎれるように終わる。
         var edge = XMath.Clamp((r - 0.55f * hole.DiskOuter / hole.Mass) / (0.45f * hole.DiskOuter / hole.Mass), 0f, 1f);
         var spread = 6f * hole.DiskDetail;
-        return XMath.Exp(spread * bumps - 0.07f * spread * spread - 5f * edge * edge);
+        return XMath.Exp(spread * bumps - 0.5f * spread * spread * spreads / square - 5f * edge * edge);
     }
 
-    /// <summary>平均 0 の乱れ。大きな渦が小さな渦を運ぶので、座標そのものも、大きな乱れでゆがめる。</summary>
-    private static float Turbulence(float depth, float around, float up, float shear, float width, int octaves, int seed)
+    /// <summary>平均 0 の乱れと、その分散。大きな渦が小さな渦を運ぶので、座標そのものも、大きな乱れでゆがめる。</summary>
+    private static (float Value, float Power) Turbulence(float depth, float around, float up, float shear, float width, int octaves, int seed)
     {
         var bend = Noise(depth * 5f, around * 4f, up * 0.4f, 4, seed * 16 + 9) - 0.5f;
         depth += 0.10f * bend;
         around += 0.05f * (Noise(depth * 6f + 3.7f, around * 5f, up * 0.4f, 5, seed * 16 + 10) - 0.5f);
-        var (sum, size) = (0f, 1f);
+        var (sum, size, power) = (0f, 1f, 0f);
         var (rings, spokes, tall) = (5f, 3, 0.55f);
         var fine = 1f;
         // 画素より細かい渦は足さない。
@@ -154,13 +160,14 @@ public static class DiskGas
             fine = XMath.Clamp(1.8f - (rings + spokes * shear) * width * 1.1f, 0f, 1f);
             var n = Noise(depth * rings, around * spokes, up * tall, spokes, seed * 16 + octave) - 0.5f;
             // 小さな渦では、磁場に沿った細い筋にする。
-            sum += size * fine * (octave < 2 ? 2f * n : 1f - 4f * XMath.Abs(n) - 0.15f);
+            sum += size * fine * (octave < 2 ? 2f * n : 4f * (Mean - XMath.Abs(n)));
+            power += size * size * fine * fine * (octave < 2 ? 0.137f : 0.180f);
             size *= 0.72f;
             rings *= 2.03f;
             spokes *= 2;
             tall *= 1.7f;
         }
-        return sum * 0.55f;
+        return (sum * 0.55f, power * 0.55f * 0.55f);
     }
 
     /// <summary>格子の点に置いた乱数を、滑らかにつないだもの。y は period ごとに同じ値に戻る。</summary>

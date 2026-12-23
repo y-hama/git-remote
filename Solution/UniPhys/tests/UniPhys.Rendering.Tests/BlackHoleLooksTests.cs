@@ -114,5 +114,8 @@ public sealed class BlackHoleLooksTests : IDisposable
         byte[] At(double age) => tracer.Render(moving, eye, width, height, surfaces: new Dictionary<Guid, Surface> { [id] = new(new([], [], 0), []) { Age = age } }).Rgba;
         Assert.Equal(At(10), At(10));
         Assert.NotEqual(At(10), At(15));
+        // 時間の桁を落とすために巻き戻す所でも、絵が飛ばない。
+        Assert.Equal(At(0), At(2 * 90 * 64));
+        Assert.InRange(At(0).Zip(At(2 * 90 * 64 - 0.01), (a, b) => Math.Abs(a - b)).Average(), 0, 1);
     }
 }

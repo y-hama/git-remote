@@ -41,8 +41,8 @@ public sealed partial class RayTracer
             // 光の圧力が重力を支える円盤の厚み（Shakura–Sunyaev）。落ちるガスの質量のうち、最も内側の軌道までに失う分が光になる。
             hole.DiskHot = (float)(hottest / DopplerTable.White);
             hole.DiskHeight = (float)(1.5 * trait.Real("diskPower") / (1 - ThinDisk.Energy(spin, disk.Inner)));
-            // 桁を失わないよう、模様が一巡する時間で割った余りにする。
-            hole.Age = (float)((state?.Age ?? 0) % (DiskPattern.Life * DiskPattern.Seeds));
+            // 桁を失わないよう、薄い面と厚い円盤の模様が、どちらも一巡する時間で割った余りにする。
+            hole.Age = (float)((state?.Age ?? 0) % (2 * DiskPattern.Life * DiskPattern.Seeds));
             hole.DiskFirst = warmth.Count;
             warmth.AddRange(disk.Temperatures(outer, KerrRay.DiskSize).Select(t => (float)(t * hottest / DopplerTable.White)));
             // 画面の明るさは、止まって見た時の最も熱い所に合わせる。
