@@ -492,6 +492,16 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
                 Number("計算と膨張の式のずれ", "Difference from the Friedmann equation", Dimension.None, body?.Universe?.Difference);
                 Number("球の中の質量", "Mass in the sphere", Dimension.Mass, body?.Mass);
             }
+            if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.Merger) is not null)
+            {
+                var pair = body?.Merger;
+                Number("2つの間隔", "Distance between the holes", Dimension.Length, pair?.Distance);
+                Number("1つめの質量（太陽を 1）", "First mass (Sun = 1)", Dimension.None, pair?.First / StarField.Sun);
+                Number("2つめの質量（太陽を 1）", "Second mass (Sun = 1)", Dimension.None, pair?.Second / StarField.Sun);
+                Number("合体した後の質量（太陽を 1）", "Mass after the merger (Sun = 1)", Dimension.None, pair?.Whole / StarField.Sun);
+                Number("合体した後の自転（限界を 1）", "Spin after the merger (limit = 1)", Dimension.None, pair?.Turn);
+                Number("重力波になった質量（太陽を 1）", "Mass turned into waves (Sun = 1)", Dimension.None, pair?.Lost / StarField.Sun);
+            }
             if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.Gas) is not null)
             {
                 Number("圧力", "Pressure", Dimension.Pressure, body?.Gas?.Pressure);

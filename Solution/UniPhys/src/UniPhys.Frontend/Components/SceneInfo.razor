@@ -58,7 +58,7 @@
             <dl data-testid="current-state">
                 @foreach (var item in App.Status!.Selection == selected.Id ? App.Status.SelectionState : [])
                 {
-                    <div class="stacked"><dt>@L[item.Name] <span class="unit">[@item.Unit.Symbol]</span></dt>
+                    <div class="stacked"><dt>@L[item.Name] @if (item.Unit.Symbol.Length > 0) { <span class="unit">[@item.Unit.Symbol]</span> }</dt>
                     <dd class="vector">
                         @if (item.Values.Count == 0)
                         {
