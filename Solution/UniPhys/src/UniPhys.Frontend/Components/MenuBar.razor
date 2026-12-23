@@ -70,6 +70,7 @@
         @Choice(L["ShowGrid"], App.Scene?.ShowGrid == true, () => App.SetView(new() { ShowGrid = App.Scene?.ShowGrid != true }))
         @Choice(L["ShowAxes"], App.Scene?.ShowAxes == true, () => App.SetView(new() { ShowAxes = App.Scene?.ShowAxes != true }))
         @Choice(L["AmbientLight"], App.Scene?.AmbientLight == true, () => App.SetView(new() { AmbientLight = App.Scene?.AmbientLight != true }))
+        @Choice(L["IndirectLight"], App.Scene?.IndirectLight == true, () => App.SetView(new() { IndirectLight = App.Scene?.IndirectLight != true }))
         @Choice(L["ShowHeat"], App.Scene?.ShowHeat == true, () => App.SetView(new() { ShowHeat = App.Scene?.ShowHeat != true }))
         <hr />
         <div class="caption">@L["Language"]</div>

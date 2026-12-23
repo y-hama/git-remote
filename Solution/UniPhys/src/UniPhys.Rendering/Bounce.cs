@@ -1,0 +1,130 @@
+using System.Runtime.CompilerServices;
+using ILGPU;
+using ILGPU.Algorithms;
+using ILGPU.Runtime;
+
+namespace UniPhys.Rendering;
+
+/// <summary>間接光。物体に当たって跳ね返った光が、ほかの物体を照らす分を、光線を何度も跳ね返らせて求める。</summary>
+public sealed partial class RayTracer
+{
+    /// <summary>1画素から1枚ごとに追う光の道すじの数。画面と、画素を分けずに保存する画像。</summary>
+    internal const int Paths = 4, SavedPaths = 256;
+
+    /// <summary>光の道すじが物体の表面に当たる回数の上限。明るさへの影響が無くなるよう、十分に大きくする。</summary>
+    private const int MostHits = 64;
+
+    /// <summary>この回数より多く跳ね返った道すじは、残りの光の割合に応じた確率で終える。</summary>
+    private const int SureBounces = 2;
+
+    private Action<Index1D, int, CameraData, int, int, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<Float3>>? bounce;
+    private Action<Index1D, int, float, ArrayView<Float3>, ArrayView<uint>>? brighten;
+    /// <summary>止まっている間に求めた、間接光の合計。</summary>
+    private MemoryBuffer1D<Float3, Stride1D.Dense>? bounced;
+
+    /// <summary>描き終えた直接の光に、間接光を加える。間接光には、同じ画面で今までに求めた分の平均を使う。</summary>
+    /// <param name="sample">同じ画面の何枚目か。0 なら、求めた分を捨てて始める。</param>
+    private void AddBounced(int blocks, CameraData view, int sample, int paths, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> table)
+    {
+        bounce ??= accelerator.LoadAutoGroupedStreamKernel<Index1D, int, CameraData, int, int, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<Float3>>(BounceBlock);
+        brighten ??= accelerator.LoadAutoGroupedStreamKernel<Index1D, int, float, ArrayView<Float3>, ArrayView<uint>>(BrightenBlock);
+        bounced ??= accelerator.Allocate1D<Float3>(color!.Length);
+        bounce(blocks, blockSize, view, sample, paths, shapes, lights, nodes, triangles, table, bounced.View);
+        brighten(blocks, blockSize, 1f / (sample + 1), bounced.View, color!.View);
+    }
+
+    private static void BounceBlock(Index1D block, int size, CameraData camera, int sample, int paths, ArrayView<ShapeData> shapes, ArrayView<LightData> lights,
+        ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> table, ArrayView<Float3> sum)
+    {
+        var end = XMath.Min((block + 1) * size, sum.IntLength);
+        for (var i = block * size; i < end; i++)
+        {
+            var seed = AreaLight.Mixed((uint)(i + camera.Top * camera.Width) + 0x51633e2du);
+            var light = new Float3(0f, 0f, 0f);
+            for (var k = 0; k < paths; k++)
+                light += Path(Ray(camera, i), sample * paths + k, seed, camera, shapes, lights, nodes, triangles, table);
+            light *= 1f / paths;
+            sum[i] = sample == 0 ? light : sum[i] + light;
+        }
+    }
+
+    private static void BrightenBlock(Index1D block, int size, float weight, ArrayView<Float3> sum, ArrayView<uint> color)
+    {
+        var end = XMath.Min((block + 1) * size, color.IntLength);
+        for (var i = block * size; i < end; i++)
+        {
+            var c = color[i];
+            var light = new Float3(Linear(c & 255), Linear(c >> 8 & 255), Linear(c >> 16 & 255)) + sum[i] * weight;
+            color[i] = Pack(new(Srgb(light.X), Srgb(light.Y), Srgb(light.Z)));
+        }
+    }
+
+    /// <summary>カメラから d の向きへ光を逆にたどり、2つ以上の面で跳ね返って届く光の量を求める。</summary>
+    /// <param name="k">何本目の道すじか。</param>
+    /// <remarks>
+    /// 光源が直接照らす分は、面に当たるたびに光源へ光線を飛ばして足す。だから、光源そのものに当たった時の光は足さない。
+    /// 光速に近い物体と、温度を色で表した物体からは、間接光を求めない。
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Float3 Path(Float3 d, int k, uint seed, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> table)
+    {
+        var (start, left, light) = (new Float3(0f, 0f, 0f), new Float3(1f, 1f, 1f), new Float3(0f, 0f, 0f));
+        var (inside, length, bounces, on) = (-1, 0f, 0, 1);
+        for (var step = 0; step < MostHits && on != 0; step++)
+        {
+            var (hit, id) = Nearest(start, d, length, camera, shapes, nodes, triangles);
+            on = id >= 0 ? 1 : 0;
+            if (on != 0)
+            {
+                ref var shape = ref shapes[id];
+                length += hit.T;
+                if (inside >= 0)
+                    left = left.Times(shapes[inside].Remaining(hit.T));
+                var (n, shade) = Facing(hit, d);
+                if (Float3.Dot(shade, d) >= 0f)
+                    shade = n;
+                var p = start + d * hit.T;
+                // 初めの面では、むらなく並ぶ向きを選ぶ。同じ列を次の面にも使うと、向きどうしが連動して、何本足しても正しい値に近づかない。
+                var chance = AreaLight.Mixed(AreaLight.Mixed(seed + (uint)k) + (uint)step * 0x9E3779B9u);
+                var (u, v) = AreaLight.Spread(step == 0 ? k : 0, step == 0 ? seed : chance);
+                if (shape.IsGuide != 0 && bounces > 0)
+                    // 容器の縁の棒は、見やすくするための物なので、光を遮らない。
+                    start = Leave(p, d, length, camera);
+                else if (shape.Index != 0f)
+                {
+                    // 反射と屈折のどちらを追うかを、その割合の確率で選ぶ。
+                    var leaves = id == inside;
+                    var (from, to) = (inside >= 0 ? shapes[inside].Index : 1f, leaves ? 1f : shape.Index);
+                    var back = u < Optics.Reflectance(-Float3.Dot(shade, d), from, to);
+                    d = back ? Optics.Reflected(d, shade, n) : Optics.Refracted(d, shade, from / to);
+                    inside = back ? inside : leaves ? -1 : id;
+                    start = Leave(p, d, length, camera);
+                }
+                else if (shape.HeatX > 0 || shape.Gamma != 0f)
+                    on = 0;
+                else
+                {
+                    // 道のりは跳ね返るたびに延びるので、カメラからの距離で決める。
+                    start = p + n * (p.Length() * camera.PixelSize * 0.5f);
+                    left = left.Times(shape.Color);
+                    // 最初の面を光源が直接照らす分は、もう描いてある。
+                    if (bounces > 0)
+                        light += left.Times(Gather(id, start, shade, length, 2, shapes, lights, nodes, triangles, table));
+                    bounces++;
+                    // 傾きの余弦に比例して次の向きを選ぶと、届いた光の平均が、そのまま面の明るさになる。
+                    var (wide, turn) = (XMath.Sqrt(u), 2f * XMath.PI * v);
+                    d = AreaLight.Turned(shade, wide * XMath.Cos(turn), wide * XMath.Sin(turn), XMath.Sqrt(XMath.Max(0f, 1f - u))).Normalized();
+                    // 滑らかにつないだ法線では、面の裏へ向かうことがある。
+                    on = Float3.Dot(d, n) > 0f ? 1 : 0;
+                    if (bounces > SureBounces)
+                    {
+                        var keep = XMath.Min(1f, XMath.Max(left.X, XMath.Max(left.Y, left.Z)));
+                        on = (AreaLight.Mixed(chance + 0x2545F491u) >> 8) * (1f / (1 << 24)) < keep ? on : 0;
+                        left *= 1f / XMath.Max(keep, 1e-6f);
+                    }
+                }
+            }
+        }
+        return light;
+    }
+}

@@ -338,6 +338,7 @@ public sealed class ViewApi(Engine engine) : ViewService.ViewServiceBase
             if (r.HasShowGrid) view = view with { ShowGrid = r.ShowGrid };
             if (r.HasShowAxes) view = view with { ShowAxes = r.ShowAxes };
             if (r.HasAmbientLight) view = view with { AmbientLight = r.AmbientLight };
+            if (r.HasIndirectLight) view = view with { IndirectLight = r.IndirectLight };
             if (r.HeatRange is { } range)
             {
                 if (!(range.Low >= 0 && range.High >= range.Low && double.IsFinite(range.High)))

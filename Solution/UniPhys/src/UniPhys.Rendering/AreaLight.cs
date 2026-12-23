@@ -268,7 +268,7 @@ public static class AreaLight
     public static uint Seed(Float3 p, int light) =>
         Mixed(Interop.FloatAsInt(p.X) + Mixed(Interop.FloatAsInt(p.Y) + Mixed(Interop.FloatAsInt(p.Z) + (uint)light * 0x9E3779B9u)));
 
-    private static uint Mixed(uint x)
+    internal static uint Mixed(uint x)
     {
         x = (x ^ x >> 16) * 0x7feb352du;
         x = (x ^ x >> 15) * 0x846ca68bu;
@@ -291,7 +291,7 @@ public static class AreaLight
     }
 
     /// <summary>軸 w のまわりの座標 (x, y, z) を、w を Z 軸とする向きに置いたもの。</summary>
-    private static Float3 Turned(Float3 w, float x, float y, float z)
+    internal static Float3 Turned(Float3 w, float x, float y, float z)
     {
         var s = w.Z >= 0f ? 1f : -1f;
         var a = -1f / (s + w.Z);

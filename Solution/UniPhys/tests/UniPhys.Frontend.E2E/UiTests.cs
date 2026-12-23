@@ -219,6 +219,9 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         await Expect(page.GetByTestId("ambient-light")).Not.ToBeCheckedAsync();
         await page.GetByTestId("ambient-light").CheckAsync();
         await Expect(page.GetByTestId("ambient-light")).ToBeCheckedAsync();
+        await Expect(page.GetByTestId("indirect-light")).Not.ToBeCheckedAsync();
+        await page.GetByTestId("indirect-light").CheckAsync();
+        await Expect(page.GetByTestId("indirect-light")).ToBeCheckedAsync();
 
         await page.GetByTestId("trait-choice").SelectOptionAsync("camera");
         await page.GetByTestId("trait-add").ClickAsync();

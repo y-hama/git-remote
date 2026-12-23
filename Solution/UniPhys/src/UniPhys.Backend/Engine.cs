@@ -402,7 +402,7 @@ public sealed class Engine : IDisposable
         RayTracer? tracer = null;
         try
         {
-            (object Nodes, Camera Camera, int Width, int Height, long Step, string Device, bool Grid, bool Axes, bool AmbientLight, bool Heat, (double, double)? HeatRange, Gizmo? Handle, bool Joints) last = default;
+            (object Nodes, Camera Camera, int Width, int Height, long Step, string Device, bool Grid, bool Axes, bool AmbientLight, bool IndirectLight, bool Heat, (double, double)? HeatRange, Gizmo? Handle, bool Joints) last = default;
             long number = 0;
             var samples = 0;
             var due = 0.0;
@@ -430,9 +430,9 @@ public sealed class Engine : IDisposable
                 var handle = s.Run == RunState.Running ? null : Gizmo.For(s.Shown, s.Selection, s.GizmoMode);
                 // 関節の印は、ハンドルと同じく、動かしている間は出さない。
                 var joints = s.Run != RunState.Running;
-                var next = ((object)s.Shown.Nodes, camera, s.Width, s.Height, s.Step, renderDevice, s.Scene.View.ShowGrid, s.Scene.View.ShowAxes, s.Scene.View.AmbientLight, s.Scene.View.ShowHeat, s.Scene.View.HeatRange, handle, joints);
+                var next = ((object)s.Shown.Nodes, camera, s.Width, s.Height, s.Step, renderDevice, s.Scene.View.ShowGrid, s.Scene.View.ShowAxes, s.Scene.View.AmbientLight, s.Scene.View.IndirectLight, s.Scene.View.ShowHeat, s.Scene.View.HeatRange, handle, joints);
                 // 止まっていて画面が変わらない間は、光線を1画素に1本ずつ足して、輪郭や影を滑らかにする。
-                var refine = next.Equals(last) && s.Run != RunState.Running && s.Output?.Phase != OutputPhase.Working && samples < RayTracer.FullSamples;
+                var refine = next.Equals(last) && s.Run != RunState.Running && s.Output?.Phase != OutputPhase.Working && samples < (s.Scene.View.IndirectLight ? RayTracer.IndirectSamples : RayTracer.FullSamples);
                 if (next.Equals(last) && !refine)
                 {
                     lock (load)
@@ -446,7 +446,7 @@ public sealed class Engine : IDisposable
                     changed.WaitOne((int)Math.Ceiling((due - now) * 1000));
                     continue;
                 }
-                // 送るのは 2、4、8、16 本になった時だけにする。
+                // 送るのは 2、4、8 本のように倍になった時だけにする。
                 var send = !refine || int.IsPow2(samples + 1);
                 if (send && !slots.Wait(0))
                 {

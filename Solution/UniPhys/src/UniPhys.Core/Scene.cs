@@ -50,6 +50,9 @@ public sealed record ViewSettings(FreeCamera FreeCamera)
     public bool ShowAxes { get; init; } = true;
     /// <summary>環境光による表示。全体を見渡すための光を加える。false なら光源だけで描く。</summary>
     public bool AmbientLight { get; init; }
+
+    /// <summary>物体に当たって跳ね返った光が、ほかの物体を照らす分も描くか。</summary>
+    public bool IndirectLight { get; init; }
     /// <summary>温度を計算する物体を、温度を表す色で描く。</summary>
     public bool ShowHeat { get; init; }
     /// <summary>温度の色の範囲 [K]。null なら、再生を始めてからの最低と最高の温度に合わせる。</summary>

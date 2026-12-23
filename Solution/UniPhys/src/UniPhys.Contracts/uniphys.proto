@@ -131,6 +131,7 @@ message SceneData {
   bool show_axes = 6;
   string path = 7;
   bool ambient_light = 8;
+  bool indirect_light = 13;   // 物体に当たって跳ね返った光も描く
   bool show_heat = 11;
   HeatRange heat_range = 12;   // 無ければ自動
   Method method = 9;
@@ -212,6 +213,7 @@ message ViewRequest {   // 指定した項目だけを変える
   optional int32 fps = 8;
   optional double occupancy_limit = 9;
   optional bool ambient_light = 10;
+  optional bool indirect_light = 13;
   optional bool show_heat = 11;   // 温度を表す色で描く
   HeatRange heat_range = 12;      // low = high なら自動に戻す
 }
