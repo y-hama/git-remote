@@ -107,6 +107,48 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
     }
 
     [Fact]
+    public async Task Groups_and_hulls_are_saved_and_added_from_the_parts_folder()
+    {
+        var page = await app.Open();
+        await Add(page, "Sphere");
+        await Context(page, Node(page, "球体01"), "group");
+        await Expect(page.GetByTestId("node")).ToHaveCountAsync(2);
+        async Task Save(string action, string name, string done)
+        {
+            await Context(page, Node(page, "グループ").First, action);
+            await Expect(page.GetByTestId("folder")).ToHaveValueAsync(app.Parts);
+            await Expect(page.GetByTestId("file-name")).ToHaveValueAsync("グループ");
+            await page.GetByTestId("file-name").FillAsync(name);
+            await page.GetByTestId("file-accept").ClickAsync();
+            await Expect(page.GetByTestId("notice")).ToContainTextAsync(done);
+        }
+        await Save("save-group", "玉", "グループを保存しました");
+        await Save("save-hull", "包み", "凸包メッシュを保存しました");
+        Assert.Equal(["包み.stl", "玉.uniphys-group.json"], Directory.GetFiles(app.Parts).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+
+        async Task Choose(string name)
+        {
+            await page.GetByTestId("entry").Filter(new() { HasText = name }).ClickAsync();
+            await page.GetByTestId("file-accept").ClickAsync();
+        }
+        for (var count = 4; count <= 6; count += 2)
+        {
+            await page.GetByTestId("add").ClickAsync();
+            await page.GetByTestId("add-GroupFile").ClickAsync();
+            await Choose("玉");
+            await Expect(page.GetByTestId("node")).ToHaveCountAsync(count);
+        }
+        await Expect(page.GetByTestId("object-name")).ToHaveTextAsync("グループ 3");
+        await page.GetByTestId("tree").Locator(".tail").ClickAsync();
+        await page.GetByTestId("add").ClickAsync();
+        await page.GetByTestId("add-Mesh").ClickAsync();
+        await page.GetByTestId("parts-folder").ClickAsync();
+        await Choose("包み");
+        await Expect(page.GetByTestId("node")).ToHaveCountAsync(7);
+        await page.CloseAsync();
+    }
+
+    [Fact]
     public async Task Properties_are_edited_validated_and_traits_added()
     {
         var page = await app.Open();
