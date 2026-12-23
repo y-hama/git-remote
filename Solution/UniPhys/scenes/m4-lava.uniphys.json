@@ -1,0 +1,465 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Normal",
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": true,
+    "showHeat": true,
+    "freeCamera": {
+      "target": [
+        0.0,
+        0.0,
+        0.02
+      ],
+      "distance": 0.75,
+      "azimuth": -1.15,
+      "elevation": 0.65,
+      "fov": 0.785
+    },
+    "heatRange": [
+      900,
+      1450
+    ]
+  },
+  "gravity": [
+    0,
+    0,
+    -9.80665
+  ],
+  "timeScale": 1,
+  "nodes": [
+    {
+      "type": "object",
+      "id": "00000001-0000-0000-0000-000000000000",
+      "name": "溶岩",
+      "position": [
+        -0.189247,
+        0.0,
+        0.109021
+      ],
+      "rotation": [
+        0,
+        0.12186934340514748,
+        0,
+        0.992546151641322
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.12,
+              0.14,
+              0.09
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.5,
+              0.2,
+              0.1
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fluid",
+            "density": 2700,
+            "viscosity": 40,
+            "thickening": 60,
+            "expansion": 3e-05
+          }
+        },
+        {
+          "key": "heat",
+          "values": {
+            "temperature": 1450,
+            "conductivity": 2,
+            "capacity": 1200,
+            "emissivity": 0.95,
+            "surroundings": 293.15,
+            "transfer": 20
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000002-0000-0000-0000-000000000000",
+      "name": "斜面",
+      "position": [
+        -0.003629,
+        0.0,
+        -0.014554
+      ],
+      "rotation": [
+        0,
+        0.12186934340514748,
+        0,
+        0.992546151641322
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.66,
+              0.22,
+              0.06
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.16,
+              0.15,
+              0.15
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2700,
+            "young": 50000000000.0,
+            "poisson": 0.25,
+            "friction": 0.5,
+            "restitution": 0.1
+          }
+        },
+        {
+          "key": "heat",
+          "values": {
+            "temperature": 293.15,
+            "conductivity": 2,
+            "capacity": 900,
+            "emissivity": 0.9,
+            "surroundings": 293.15,
+            "transfer": 10
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000003-0000-0000-0000-000000000000",
+      "name": "左の岩壁",
+      "position": [
+        0.009677,
+        0.095,
+        0.038812
+      ],
+      "rotation": [
+        0,
+        0.12186934340514748,
+        0,
+        0.992546151641322
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.66,
+              0.03,
+              0.05
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.16,
+              0.15,
+              0.15
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2700,
+            "young": 50000000000.0,
+            "poisson": 0.25,
+            "friction": 0.5,
+            "restitution": 0.1
+          }
+        },
+        {
+          "key": "heat",
+          "values": {
+            "temperature": 293.15,
+            "conductivity": 2,
+            "capacity": 900,
+            "emissivity": 0.9,
+            "surroundings": 293.15,
+            "transfer": 10
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000004-0000-0000-0000-000000000000",
+      "name": "右の岩壁",
+      "position": [
+        0.009677,
+        -0.095,
+        0.038812
+      ],
+      "rotation": [
+        0,
+        0.12186934340514748,
+        0,
+        0.992546151641322
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.66,
+              0.03,
+              0.05
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.16,
+              0.15,
+              0.15
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2700,
+            "young": 50000000000.0,
+            "poisson": 0.25,
+            "friction": 0.5,
+            "restitution": 0.1
+          }
+        },
+        {
+          "key": "heat",
+          "values": {
+            "temperature": 293.15,
+            "conductivity": 2,
+            "capacity": 900,
+            "emissivity": 0.9,
+            "surroundings": 293.15,
+            "transfer": 10
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000005-0000-0000-0000-000000000000",
+      "name": "上の岩壁",
+      "position": [
+        -0.278993,
+        0.0,
+        0.121091
+      ],
+      "rotation": [
+        0,
+        0.12186934340514748,
+        0,
+        0.992546151641322
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.03,
+              0.16,
+              0.09
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.16,
+              0.15,
+              0.15
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2700,
+            "young": 50000000000.0,
+            "poisson": 0.25,
+            "friction": 0.5,
+            "restitution": 0.1
+          }
+        },
+        {
+          "key": "heat",
+          "values": {
+            "temperature": 293.15,
+            "conductivity": 2,
+            "capacity": 900,
+            "emissivity": 0.9,
+            "surroundings": 293.15,
+            "transfer": 10
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000006-0000-0000-0000-000000000000",
+      "name": "下の岩壁",
+      "position": [
+        0.300766,
+        0.0,
+        -0.033765
+      ],
+      "rotation": [
+        0,
+        0.12186934340514748,
+        0,
+        0.992546151641322
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.03,
+              0.16,
+              0.05
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.16,
+              0.15,
+              0.15
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2700,
+            "young": 50000000000.0,
+            "poisson": 0.25,
+            "friction": 0.5,
+            "restitution": 0.1
+          }
+        },
+        {
+          "key": "heat",
+          "values": {
+            "temperature": 293.15,
+            "conductivity": 2,
+            "capacity": 900,
+            "emissivity": 0.9,
+            "surroundings": 293.15,
+            "transfer": 10
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000007-0000-0000-0000-000000000000",
+      "name": "照明",
+      "position": [
+        -0.1,
+        -0.4,
+        0.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "light",
+          "values": {
+            "kind": "point",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "intensity": 0.3
+          }
+        }
+      ]
+    }
+  ]
+}

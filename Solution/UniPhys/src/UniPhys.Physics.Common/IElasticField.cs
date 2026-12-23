@@ -37,6 +37,16 @@ public interface IElasticField : IDisposable
     ElasticBodyState[] Look();
     /// <summary>摩擦で熱になったエネルギー。剛体との摩擦も含む。</summary>
     double Heat { get; }
+    /// <summary>摩擦の熱が出た場所を覚えておくか。覚えた分は TakeHeat で受け取る。</summary>
+    bool KeepsHeat { get => false; set { } }
+    /// <summary>前に呼んだ後に、弾性体の表面で出た熱。Rigid は触れた剛体の番号、Soft は触れた弾性体の番号で、当てはまらない方は −1。</summary>
+    IReadOnlyList<(int Body, int Rigid, int Soft, Vector3D Point, double Heat)> TakeHeat() => [];
+    /// <summary>重心の位置と、初めの向きからの回転。物体の位置を最後に調べた時の値。</summary>
+    (Vector3D Center, QuaternionD Turn) Place(int body)
+    {
+        var state = Look()[body];
+        return (state.Center, state.Turn);
+    }
     /// <summary>一様な重力から受けた、運動量と原点のまわりの角運動量。</summary>
     (Vector3D Momentum, Vector3D Angular) Outside { get; }
     /// <summary>最後に Look を呼んだ時の、弾性体が関わる引力の位置エネルギーと、最も深い重力ポテンシャルの大きさ [m²/s²]。</summary>

@@ -64,7 +64,9 @@ scripts/run.sh scenes/m0-basic.uniphys.json
 | `scenes/m3-argon.uniphys.json`、`m3-salt`、`m3-mixture` | 原子の集まり（アルゴン、塩など） |
 | `scenes/m3-slits.uniphys.json`、`m3-tunnel`、`m3-vortex` | 物質の波（2つのすき間、壁のすり抜け、回る凝縮体の渦） |
 | `scenes/m4-heat.uniphys.json` | 熱い鉄板に載せた銅、鉄、ガラスの温まり方 |
+| `scenes/m4-rubber.uniphys.json` | 床を滑るゴムの箱と、摩擦の熱でできる跡 |
 | `scenes/m4-convection.uniphys.json` | 温まって昇る水 |
+| `scenes/m4-lava.uniphys.json` | 長さ 60 cm の岩の溝を流れ下り、冷えて粘る溶岩 |
 | `scenes/m4-melting.uniphys.json` | 融けるガリウム |
 | `scenes/m4-gas.uniphys.json` | 気体を閉じ込めた筒の上で揺れるおもり |
 | `scenes/m5-magnet.uniphys.json` | 銅の輪の中を、ゆっくり落ちる磁石 |

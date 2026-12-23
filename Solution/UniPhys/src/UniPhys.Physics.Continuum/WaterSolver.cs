@@ -26,6 +26,8 @@ public struct WaterCell<T> where T : unmanaged, INumber<T>
     public T Cut;
     /// <summary>基準からの温度の差 [K]。</summary>
     public T Warmth;
+    /// <summary>粘性率の、決めた温度での値に対する比。</summary>
+    public T Thickness;
 }
 
 /// <summary>格子のうち、固体に塞がれていない部分。</summary>
@@ -105,6 +107,11 @@ public struct WaterRules<T> where T : unmanaged, INumber<T>
     public T Transfer, Glow, Outside, Reference;
     /// <summary>格子の真ん中から面までの熱の通りにくさ [m²·K/W] と、熱の流れ [W/m²] から単位時間の温度の変化への換算。</summary>
     public T Depth, Exchange;
+    /// <summary>1 K 冷えた時に粘性率の対数が増える量と、粘性率を決めた温度（基準からの差）。</summary>
+    public T Stiffening, Thin;
+
+    public readonly T Thickness<TReal>(T warmth) where TReal : struct, IReal<T> =>
+        Stiffening == T.Zero ? T.One : TReal.Exp(T.Min(TReal.From(23), T.Max(TReal.From(-23), (Thin - warmth) * Stiffening)));
 
     public readonly int Index(int x, int y, int z) => (z * Y + y) * X + x;
     public readonly int Size(int axis) => axis == 0 ? X : axis == 1 ? Y : Z;
@@ -129,6 +136,8 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     private const int MostIterations = 1000;
     /// <summary>1ステップに粘性が伝わる広さの上限。格子の面積を1とする。陰的に解くので 1/6 を超えてもよいが、変化の途中の精度のために抑える。</summary>
     private const double MostDiffusion = 1;
+    /// <summary>冷えて粘る所で、1ステップに粘性が伝わる広さの上限。これより粘る所は、この粘りとみなす。連立方程式を単精度で解けるようにするため。</summary>
+    public const double Thickest = 1000;
     private readonly int blockSize, blocks;
     private readonly FluidGrid grid;
     private readonly ContinuumUnits units;
@@ -236,6 +245,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             Diffusivity = TReal.From(diffusivity), Expansion = TReal.From(heat?.Expansion ?? 0),
             HasFloor = heat?.Floor is null ? 0 : 1, Floor = TReal.From((heat?.Floor ?? 0) - reference),
             HasCeiling = heat?.Ceiling is null ? 0 : 1, Ceiling = TReal.From((heat?.Ceiling ?? 0) - reference),
+            Stiffening = TReal.From(heat?.Thickening is { } law ? Math.Log(10) / law.Tenfold : 0), Thin = TReal.From((heat?.Thickening?.Temperature ?? 0) - reference),
             Transfer = TReal.From(heat?.Outside.Transfer ?? 0), Glow = TReal.From((heat?.Emissivity ?? 0) * HeatMaterial.Radiation),
             Outside = TReal.From((heat?.Outside.Temperature ?? 0) - reference), Reference = TReal.From(reference),
             Depth = TReal.From(heat is null ? 0 : units.Length / 2 / heat.Conductivity), Exchange = TReal.From(heat is null ? 0 : units.Time / (material.Density * heat.Capacity * units.Length)),
@@ -746,6 +756,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
                 cells[i] = new() { Mass = states[i].Mass, Room = solids.Gaps[i].Volume, Fill = T.One, Velocity = states[i].Mass > T.Zero ? states[i].Momentum * (T.One / states[i].Mass) : new(), Warmth = states[i].Mass > T.Zero ? states[i].Heat / states[i].Mass : T.Zero };
             else
                 cells[i] = Shape(states[i], Room(solids, i), Facing(states, rules, solids, i));
+            cells[i].Thickness = rules.Thickness<TReal>(cells[i].Warmth);
         }
     }
 
@@ -1016,14 +1027,16 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             if (c.Fill <= T.Zero)
                 continue;
             int x = i % rules.X, y = i / rules.X % rules.Y, z = i / (rules.X * rules.Y);
-            var (sum, own, rate) = (new Vec3<T>(), T.Zero, rules.Viscosity * dt);
+            var (sum, own, rate) = (new Vec3<T>(), T.Zero, T.Min(TReal.From(Thickest), rules.Viscosity * dt * c.Thickness));
             for (var k = 0; k < 6; k++)
             {
                 var axis = k / 2;
                 if (rules.IsFlat(axis))
                     continue;
                 var at = Neighbor(rules, x, y, z, axis, k % 2 * 2 - 1);
-                var open = Area(solids, rules, x, y, z, axis, k % 2) * rate;
+                // 粘りの違う所の間では、力がつり合うように調和平均を使う。
+                var next = at < 0 || cells[at].Thickness == c.Thickness ? rate : T.Min(TReal.From(Thickest), rules.Viscosity * dt * cells[at].Thickness);
+                var open = Area(solids, rules, x, y, z, axis, k % 2) * (next == rate ? rate : next * rate * TReal.From(2) / (next + rate));
                 // 壁までの距離は、隣の格子の半分。水面には力がかからない。
                 var grip = at < 0 ? open * TReal.From(2) : open * T.Min(c.Fill, cells[at].Fill) / Apart(solids, rules, i, at, axis, k % 2 * 2 - 1);
                 own += grip;
