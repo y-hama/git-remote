@@ -39,12 +39,7 @@ public static class SceneJoints
                 JointKind.Slide when trait.Text("shiftRange") == "limited" => (trait.Real("near"), trait.Real("far")),
                 _ => null,
             },
-            Motor = kind switch
-            {
-                JointKind.Hinge when trait.Text("turnMotor") == "on" => (trait.Real("speed"), trait.Real("torque")),
-                JointKind.Slide when trait.Text("shiftMotor") == "on" => (trait.Real("shiftSpeed"), trait.Real("force")),
-                _ => null,
-            },
+            Motor = Motor(trait, default),
             Damping = trait.Real(kind == JointKind.Slide ? "shiftDamping" : "damping"),
             Collides = trait.Text("contact") == "collide",
         });
@@ -65,6 +60,27 @@ public static class SceneJoints
             };
         }
     })];
+
+    /// <summary>今の設定と操作での、関節のモーター。</summary>
+    public static JointMotor? Motor(Trait trait, Controls controls)
+    {
+        var slides = trait.Text("kind") == "slide";
+        if (trait.Text("kind") == "ball")
+            return null;
+        var share = trait.Real("byDrive") * controls.Drive + trait.Real("bySteer") * controls.Steer;
+        share = trait.Text("control") switch { "none" => 1, "size" => Math.Min(Math.Abs(share), 1), _ => Math.Clamp(share, -1, 1) };
+        return trait.Text(slides ? "shiftMotor" : "turnMotor") switch
+        {
+            "on" => slides ? new JointMotor.Turning(trait.Real("shiftSpeed") * share, trait.Real("force")) : new JointMotor.Turning(trait.Real("speed") * share, trait.Real("torque")),
+            "place" => slides ? new JointMotor.Placing(trait.Real("shiftTarget") * share, trait.Real("shiftPace"), trait.Real("force")) : new JointMotor.Placing(trait.Real("angle") * share, trait.Real("pace"), trait.Real("torque")),
+            "swing" => new JointMotor.Swinging(trait.Real("middle"), trait.Real("reach") * share, trait.Real("period"), trait.Real("phase"), trait.Text("sides") == "one", trait.Real("pace"), trait.Real("torque")),
+            "push" => new JointMotor.Pushing(trait.Real(slides ? "shiftApplied" : "applied") * share),
+            _ => null,
+        };
+    }
+
+    /// <summary>今の操作での、ブレーキのトルクの上限。</summary>
+    public static double Brake(Trait trait, Controls controls) => trait.Text("kind") == "hinge" ? trait.Real("brake") * controls.Brake : 0;
 
     internal static WorldException Fail(SceneObject node, string ja, string en) => new(new(node.Id, null, new($"「{node.Name}」{ja}", $"\"{node.Name}\" {en}")));
 }

@@ -28,6 +28,7 @@ public sealed record EngineState(Scene Scene, long Revision, RunState Run, long 
     public int Height { get; init; } = 720;
     public bool Dirty { get; init; }
     public string? Path { get; init; }
+    public Controls Controls { get; init; }
     public double StepsPerSecond { get; init; }
     /// <summary>出力する画像の縦横比。画面には、その範囲がすべて入るように描く。null なら普段の範囲。</summary>
     public double? PreviewAspect { get; init; }
@@ -363,7 +364,7 @@ public sealed class Engine : IDisposable
             Scene = scene, World = world, Halt = session.Halt, TimeStep = session.TimeStep,
             Shown = world is null ? scene : ReferenceEquals(scene, view.Scene) && ReferenceEquals(world, view.World) ? view.Shown : world.Place(scene),
             Revision = session.Revision, Run = session.State, Step = session.Step, Time = session.Time, TimeScale = session.TimeScale,
-            Dirty = !ReferenceEquals(scene.Nodes, saved.Nodes) || scene.Roots != saved.Roots || scene.Method != saved.Method || scene.Gravity != saved.Gravity, StepsPerSecond = stepsPerSecond,
+            Dirty = !ReferenceEquals(scene.Nodes, saved.Nodes) || scene.Roots != saved.Roots || scene.Method != saved.Method || scene.Gravity != saved.Gravity, StepsPerSecond = stepsPerSecond, Controls = session.Controls,
         };
         changed.Set();
     }

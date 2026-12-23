@@ -12,7 +12,7 @@ namespace UniPhys.Frontend.Services;
 /// </summary>
 public static class ViewportSocket
 {
-    private sealed record Input(string Type, double X, double Y, double Dx, double Dy, long Frame, int Width, int Height);
+    private sealed record Input(string Type, double X, double Y, double Dx, double Dy, long Frame, int Width, int Height, double Drive, double Steer, double Brake);
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -43,6 +43,8 @@ public static class ViewportSocket
         finally
         {
             window.Disconnected();
+            // 押したまま画面が閉じても、走り続けないようにする。
+            _ = app.Operate(new());
         }
     }
 
@@ -157,6 +159,9 @@ public static class ViewportSocket
                 case "home":
                     if (!onHandle)
                         await app.View.MoveCameraAsync(new() { Kind = CameraInput.Types.Kind.Home }, cancellationToken: stop);
+                    break;
+                case "operate":
+                    await app.Operate(new() { Drive = input.Drive, Steer = input.Steer, Brake = input.Brake });
                     break;
                 case "mode":
                     await app.SetView(new() { Gizmo = (GizmoKind)Math.Clamp((int)input.X, 0, 2) });

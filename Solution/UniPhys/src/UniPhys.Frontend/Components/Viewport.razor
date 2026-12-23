@@ -16,6 +16,16 @@
             <span>@Kelvin(scale.Low)</span>
         </div>
     }
+    @if (App.Scene?.Operable == true)
+    {
+        <div class="pad" data-testid="pad" title="@L["PadHint"]">
+            @Key("ArrowUp", "↑", "Forward", App.Status?.Controls?.Drive > 0)
+            @Key("ArrowLeft", "←", "Left", App.Status?.Controls?.Steer > 0)
+            @Key("ArrowDown", "↓", "Back", App.Status?.Controls?.Drive < 0)
+            @Key("ArrowRight", "→", "Right", App.Status?.Controls?.Steer < 0)
+            @Key("Space", L["Brake"], "Brake", App.Status?.Controls?.Brake > 0)
+        </div>
+    }
     <OutputProgress />
     <div class="modes">
         @foreach (var (kind, key) in Modes)
@@ -30,6 +40,10 @@
     private static string Kelvin(double value) => $"{value.ToString(value < 1000 ? "0.0" : "0", System.Globalization.CultureInfo.InvariantCulture)} K";
 
     private static readonly (GizmoKind, string)[] Modes = [(GizmoKind.GizmoMove, "GizmoMove"), (GizmoKind.GizmoRotate, "GizmoRotate"), (GizmoKind.GizmoScale, "GizmoScale")];
+    /// <summary>押している間だけ働く、操作のボタン。押したことは viewport.js が、同じキーと合わせて送る。</summary>
+    private RenderFragment Key(string key, string text, string name, bool on) =>
+        @<button data-pad="@key" class="@key" tabindex="-1" aria-label="@L[name]" aria-pressed="@(on ? "true" : "false")">@text</button>;
+
     private ElementReference element;
     private IJSObjectReference? viewport;
 

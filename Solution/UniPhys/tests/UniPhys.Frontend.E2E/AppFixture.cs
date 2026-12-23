@@ -29,6 +29,8 @@ public sealed class AppFixture : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
+        Directory.CreateDirectory(Path.Combine(Folder, "groups"));
+        File.Copy(Path.Combine(Root.FullName, "scenes", "groups", "car.uniphys-group.json"), Path.Combine(Folder, "groups", "car.uniphys-group.json"));
         int backend = FreePort(), frontend = FreePort();
         Start("Backend", $"--port={backend}", "--cpu=true", $"--folder={Folder}", $"--parts={Parts}");
         await WaitPort(backend);
@@ -71,13 +73,21 @@ public sealed class AppFixture : IAsyncLifetime
         folder.Delete(true);
     }
 
+    private static DirectoryInfo Root
+    {
+        get
+        {
+            var root = new DirectoryInfo(AppContext.BaseDirectory);
+            while (!File.Exists(Path.Combine(root!.FullName, "UniPhys.slnx")))
+                root = root.Parent;
+            return root;
+        }
+    }
+
     private void Start(string name, params string[] arguments)
     {
-        var root = new DirectoryInfo(AppContext.BaseDirectory);
-        var configuration = root.Parent!.Name;
-        while (!File.Exists(Path.Combine(root!.FullName, "UniPhys.slnx")))
-            root = root.Parent;
-        var project = Path.Combine(root.FullName, "src", $"UniPhys.{name}");
+        var configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
+        var project = Path.Combine(Root.FullName, "src", $"UniPhys.{name}");
         var info = new ProcessStartInfo("dotnet") { WorkingDirectory = project };
         info.ArgumentList.Add(Path.Combine(project, "bin", configuration, "net10.0", $"UniPhys.{name}.dll"));
         foreach (var argument in arguments)
