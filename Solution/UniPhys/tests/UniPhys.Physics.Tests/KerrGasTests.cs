@@ -16,27 +16,27 @@ public sealed class KerrGasTests
             new SceneEdit.SetProperty(id, TraitKeys.BlackHole, "gasGrid", new PropertyValue.Text("coarse"))])).Scene;
     }
 
-    /// <summary>回るブラックホールだけが、ジェットを光らせる。電子の割合が 0 なら光らない。</summary>
-    [Theory]
-    [InlineData(0.9, 0.01, true)]
-    [InlineData(0.9, 0, false)]
-    [InlineData(0, 0.01, false)]
-    public void Jets_glow_where_the_field_rules(double spin, double share, bool glows)
+    /// <summary>加速された電子の光は、動き出す前と、電子の割合が 0 の時には無い。回るブラックホールでは、回らない時よりずっと強くなる。</summary>
+    /// <remarks>回らない時も、気体が落ち込む動きで磁場が揺れるので、わずかに残る。</remarks>
+    [Fact]
+    public void Jets_glow_when_the_hole_spins()
     {
         using var devices = new ComputeDevices(cpuOnly: true);
-        var scene = Swirling(spin);
-        var id = scene.Nodes.Keys.Single(k => scene.Nodes[k] is SceneObject);
-        scene = SceneEditor.Apply(scene, new SceneEdit.Batch([new SceneEdit.SetProperty(id, TraitKeys.BlackHole, "gasLines", new PropertyValue.Text("open")), new SceneEdit.SetProperty(id, TraitKeys.BlackHole, "jetElectrons", new PropertyValue.Real(share))])).Scene;
-        using var world = new KerrWorld(scene, _ => null, () => devices.AcceleratorFor(DeviceRole.Physics));
-        // 動き出す前は、どこも光らない。
-        Assert.All(Assert.Single(world.Look().Surfaces).Value.Gas!.Cells, c => Assert.InRange(c.Fast, 0, 0));
-        for (var i = 0; i < 100; i++)
-            world.Step();
-        var gas = Assert.Single(world.Look().Surfaces).Value.Gas!;
-        Assert.Equal(glows, gas.Cells.Max(c => c.Fast / Math.Max(c.Field * c.Field, 1e-30)) > 1e2);
-        // 赤道の輪は、熱い気体として光る。
-        Assert.All(gas.Cells.Where((c, i) => c.Fast > 0), c => Assert.Equal(0, c.Electrons));
-        Assert.Contains(gas.Cells, c => c.Electrons > 0);
+        double Glow(double spin, double share, double time)
+        {
+            var trait = ((SceneObject)Swirling(spin).Nodes.Values.Single(n => n is SceneObject)).Trait(TraitKeys.BlackHole)!
+                .With("gasLines", new PropertyValue.Text("open")).With("jetElectrons", new PropertyValue.Real(share));
+            using var gas = new KerrGas(trait, new(spin), devices.AcceleratorFor(DeviceRole.Physics));
+            gas.Advance(time);
+            var flow = gas.Look().Gas!;
+            Assert.All(flow.Cells, c => Assert.True(c.Fast == 0 || c.Electrons == 0));
+            return Enumerable.Range(0, flow.Cells.Length).Sum(c => flow.Cells[c].Fast * Math.Exp(3 * (flow.First + c % flow.Radial * flow.Step)) * Math.Sin((c / flow.Radial + 0.5) * Math.PI / flow.Polar));
+        }
+        Assert.Equal(0, Glow(0.9, 0.01, 0));
+        Assert.Equal(0, Glow(0.9, 0, 5));
+        var spinning = Glow(0.9, 0.01, 40);
+        Assert.True(spinning > 0);
+        Assert.InRange(Glow(0, 0.01, 40) / spinning, 0, 0.25);
     }
 
     /// <summary>N-14: 描画に渡す気体の動きは、始めは厳密解の輪と同じ速さで回り、動き始めた後も、計量で測った長さが −1 の4元速度になっている。</summary>

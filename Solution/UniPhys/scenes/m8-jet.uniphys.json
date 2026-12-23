@@ -13,7 +13,7 @@
         0,
         0
       ],
-      "distance": 1248263234400000.0,
+      "distance": 686544778920000.0,
       "azimuth": -1.5707963267948966,
       "elevation": 0.5,
       "fov": 0.8
@@ -53,9 +53,10 @@
             "gasField": 0.1,
             "gasGrid": "normal",
             "radio": 86000000000.0,
-            "radioFull": 30000000000.0,
+            "radioFull": 20000000000.0,
             "gasLines": "open",
-            "jetElectrons": 0.01
+            "jetElectrons": 0.3,
+            "radioScale": "digits"
           }
         }
       ]
