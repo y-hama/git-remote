@@ -7,7 +7,7 @@ namespace UniPhys.Physics.Validation;
 /// 広い空間を動き回る弾性体を、検証用の MPM で解く。粒子が形と変形を持つので、格子は近い物体のまとまりごとに置き直すだけでよい。
 /// </summary>
 /// <remarks>
-/// 検証のための比較なので、解き方は GPR の側（ElasticField）とコードを共有しない。
+/// 検証のための比較なので、解き方は GPR の側（ElasticField）とコードを共有しない。外から決まる物（剛体と、物体どうしの引力）だけは共通にする。
 /// 他の物体に近づくまで、変形も回転もしていない物体は、計算せずに等速（重力の下では放物線）で動かす。
 /// </remarks>
 public sealed class MpmField : IElasticField
@@ -31,8 +31,10 @@ public sealed class MpmField : IElasticField
     private sealed class Body(ContinuumBody shape)
     {
         public ContinuumBody Shape { get; } = shape;
-        public Vector3D Velocity, Start, Middle, Swept;
-        public double Mass;
+        public required Coasting Coasting;
+        public Vector3D Start, Middle, Swept;
+        public double Mass, Radius;
+        public Matrix Inertia;
         public QuaternionD Turn = QuaternionD.Identity;
         public Vector3D Angular;
         public long Seen;
@@ -50,6 +52,7 @@ public sealed class MpmField : IElasticField
     private readonly Body[] bodies;
     private readonly Vector3D gravity;
     private readonly IObstacles? obstacles;
+    private readonly MutualPull pull;
     /// <summary>時間刻みを決めた時に見込んだ速さと、最も速い物体の今の速さ。弾性波の速さを1とする。</summary>
     private readonly double expected;
     private double fastest, heat;
@@ -63,11 +66,12 @@ public sealed class MpmField : IElasticField
         Vector3D gravity = default, IObstacles? obstacles = null)
     {
         (this.accelerator, this.gravity, this.obstacles) = (accelerator, gravity, obstacles);
+        pull = new(obstacles, gravity);
         units = new(cellSize, bodies.Max(b => b.Material.LongitudinalSpeed), bodies.Max(b => b.Material.Density));
         expected = fastest = Math.Max(Rushing(), bodies.Max(b => Enumerable.Range(0, 8).Max(i => b.Velocity(new((i & 1) == 0 ? b.Min.X : b.Max.X, (i & 2) == 0 ? b.Min.Y : b.Max.Y, (i & 4) == 0 ? b.Min.Z : b.Max.Z)).Length)) / units.Speed);
         courant = 0.4 / (1 + expected);
         TimeStep = courant * units.Time;
-        this.bodies = [.. bodies.Select((b, i) => new Body(b) { Outline = outlines?[i] })];
+        this.bodies = [.. bodies.Select((b, i) => new Body(b) { Outline = outlines?[i], Coasting = new(Vector3D.Zero, gravity) })];
         regions = [.. Enumerable.Range(0, bodies.Count).Select(i => new Region([i], default, new(0, 0, 0, cellSize), null))];
         for (var i = 0; i < bodies.Count; i++)
         {
@@ -75,7 +79,8 @@ public sealed class MpmField : IElasticField
             var region = Build([i]);
             var m = Observe(region)[0];
             var b = this.bodies[i];
-            (b.Mass, b.Start, b.Middle, b.Velocity, b.Angular) = (m.Totals.Mass, m.Center, m.Center, bodies[i].Velocity(m.Center), m.Angular);
+            (b.Mass, b.Start, b.Middle, b.Coasting, b.Angular, b.Inertia) = (m.Totals.Mass, m.Center, m.Center, new(bodies[i].Velocity(m.Center), gravity), m.Angular, m.Inertia);
+            b.Radius = (bodies[i].Max - bodies[i].Min).Length / 2;
             if (spins[i])
                 regions[i] = region;
             else
@@ -109,13 +114,21 @@ public sealed class MpmField : IElasticField
         }
         for (var i = 0; i < parts; i++)
         {
-            foreach (var r in regions)
-                r.Solver?.Step(1, 1.0 / parts);
-            obstacles?.Advance(TimeStep / parts);
+            foreach (var r in regions.Where(r => r.Solver is not null))
+            {
+                if (pull.Active)
+                    r.Solver!.Pull([.. r.Members.Select(k => PullField<float>.From<Fp32>(units, gravity + pull.Acceleration(k),
+                        pull.Center(k, TimeStep / parts) - new Vector3D(r.Origin.X, r.Origin.Y, r.Origin.Z) * units.Length, pull.Tide(k)))]);
+                r.Solver!.Step(1, 1.0 / parts);
+            }
+            pull.Advance(TimeStep / parts);
         }
+        if (pull.Active)
+            foreach (var i in regions.Where(r => r.Solver is null).Select(r => r.Members[0]))
+                bodies[i].Coasting.Step(pull.Acceleration(i), bodies[i].Inertia.Inverse() * pull.Moment(i), TimeStep);
         steps++;
         if (parts > 1 || steps % interval == 0)
-            Arrange();
+            Arrange(parts > 1);
     }
 
     public double Heat => heat + regions.Sum(r => r.Solver?.Heat ?? 0);
@@ -140,7 +153,14 @@ public sealed class MpmField : IElasticField
     }
 
     /// <summary>計算せずに動かしている物体の、時刻0からの移動。</summary>
-    private Vector3D Shift(Body b) => b.Velocity * Time + gravity * (Time * Time / 2);
+    private Vector3D Shift(Body b) => b.Coasting.Shift(Time);
+
+    /// <summary>潮汐力による変形（ひずみ 0.01%）か回転（格子の 1%）を、無視できなくなったか。</summary>
+    private bool Bent(int i)
+    {
+        var b = bodies[i];
+        return pull.Active && pull.Strain(i, b.Shape.Material) > 1e-4 || b.Coasting.Twist.Length * b.Radius > 0.01 * units.Length;
+    }
 
     /// <summary>重心の位置を時刻で積分し、今の重心まで進める。重力が原点のまわりに与える回転の勢いを数えるため。</summary>
     private void Follow(Body b, Vector3D center)
@@ -162,22 +182,33 @@ public sealed class MpmField : IElasticField
     public ElasticBodyState[] Look()
     {
         var result = new ElasticBodyState[bodies.Length];
+        var sources = new Attractor[bodies.Length];
         foreach (var r in regions)
         {
             var b = bodies[r.Members[0]];
             if (r.Solver is null)
             {
-                var (center, v) = (b.Start + Shift(b), b.Velocity + gravity * Time);
-                result[r.Members[0]] = new(center, b.Turn, Vector3D.Zero, new(b.Mass, v * b.Mass, Vector3D.Cross(center, v) * b.Mass, Vector3D.Dot(v, v) / 2 * b.Mass, 0) { Potential = -b.Mass * Vector3D.Dot(gravity, center) });
+                var (center, v, turning) = (b.Start + Shift(b), b.Coasting.Speed(Time), b.Coasting.Spin);
+                var spin = b.Inertia * turning;
+                sources[r.Members[0]] = new(0, b.Mass, center, v, b.Inertia, b.Radius);
+                result[r.Members[0]] = new(center, b.Turn, turning, new(b.Mass, v * b.Mass, Vector3D.Cross(center, v) * b.Mass + spin, (Vector3D.Dot(v, v) * b.Mass + Vector3D.Dot(turning, spin)) / 2, 0) { Potential = -b.Mass * Vector3D.Dot(gravity, center) });
                 continue;
             }
             foreach (var m in Observe(r))
+            {
+                sources[m.Body] = Source(m);
                 result[m.Body] = new(m.Center, Turned(bodies[m.Body], m.Angular), m.Angular, m.Totals with { Potential = -m.Totals.Mass * Vector3D.Dot(gravity, m.Center) }) { Surface = bodies[m.Body].Motion?.At(steps * courant) };
+            }
         }
+        Attraction = MutualPull.Look(sources, obstacles);
         return result;
     }
 
-    private sealed record Measured(int Body, Vector3D Center, Vector3D Angular, ConservedTotals Totals, Box Box);
+    public (double Energy, double Depth) Attraction { get; private set; }
+
+    private Attractor Source(Measured m) => new(0, m.Totals.Mass, m.Center, m.Totals.Momentum * (1 / m.Totals.Mass), m.Inertia, bodies[m.Body].Radius);
+
+    private sealed record Measured(int Body, Vector3D Center, Vector3D Angular, ConservedTotals Totals, Box Box, Matrix Inertia);
 
     private Measured[] Observe(Region r)
     {
@@ -205,12 +236,13 @@ public sealed class MpmField : IElasticField
             middle *= 1 / fill;
             var scale = t.Mass / fill * units.Length * units.Length;
             var spin = t.AngularMomentum - Vector3D.Cross(middle * units.Length, t.Momentum);
-            var angular = (inertia + Matrix.Inertia(middle, -fill, 0)).Inverse() * spin * (1 / scale);
+            var own = inertia + Matrix.Inertia(middle, -fill, 0);
+            var angular = own.Inverse() * spin * (1 / scale);
             if (!double.IsFinite(t.Energy) || !angular.IsFinite)
                 Failed = true;
             var corner = new Vector3D(r.Origin.X, r.Origin.Y, r.Origin.Z);
             result[k] = new(r.Members[k], origin + middle * units.Length, angular,
-                t with { AngularMomentum = t.AngularMomentum + Vector3D.Cross(origin, t.Momentum) }, new(low + corner, high + corner));
+                t with { AngularMomentum = t.AngularMomentum + Vector3D.Cross(origin, t.Momentum) }, new(low + corner, high + corner), own * scale);
         }
         return result;
     }
@@ -225,10 +257,11 @@ public sealed class MpmField : IElasticField
     private Box Cover(Body b) => new((b.Shape.Min + Shift(b)) * (1 / units.Length), (b.Shape.Max + Shift(b)) * (1 / units.Length));
 
     /// <summary>物体の位置を調べ、近い物体をまとめ、必要なら領域を置き直す。</summary>
-    private void Arrange()
+    private void Arrange(bool split = false)
     {
         var boxes = new Box[bodies.Length];
         var home = new Region[bodies.Length];
+        var sources = new Attractor[bodies.Length];
         fastest = 0;
         foreach (var r in regions)
         {
@@ -238,8 +271,10 @@ public sealed class MpmField : IElasticField
             {
                 var b = bodies[r.Members[0]];
                 boxes[r.Members[0]] = Cover(b);
-                fastest = Math.Max(fastest, (b.Velocity + gravity * Time).Length / units.Speed);
+                fastest = Math.Max(fastest, b.Coasting.Speed(Time).Length / units.Speed);
                 Follow(b, b.Start + Shift(b));
+                b.Angular = b.Coasting.Spin;
+                sources[r.Members[0]] = new(0, b.Mass, b.Middle, b.Coasting.Speed(Time), b.Inertia, b.Radius);
             }
             else
             {
@@ -250,6 +285,7 @@ public sealed class MpmField : IElasticField
                     var b = bodies[m.Body];
                     b.Turn = Turned(b, m.Angular);
                     Follow(b, m.Center);
+                    sources[m.Body] = Source(m);
                     (b.Angular, boxes[m.Body]) = (m.Angular, m.Box);
                     b.Motion?.Advance(new BodyParticles(particles.Where(p => r.Members[p.Body] == m.Body), r.Origin).At, steps * courant);
                 }
@@ -257,6 +293,7 @@ public sealed class MpmField : IElasticField
         }
         if (Failed)
             return;
+        pull.Update(sources, TimeStep * (split ? 1 : interval));
         // 近い物体をたどって、ひとまとまりにする。境目で繰り返さないよう、すでに同じ領域にある物体は、より離れるまで分けない。
         var left = Enumerable.Range(0, bodies.Length).ToList();
         var next = new List<Region>();
@@ -274,7 +311,7 @@ public sealed class MpmField : IElasticField
             members.Sort();
             var old = home[members[0]];
             var area = new Box(new(old.Origin.X, old.Origin.Y, old.Origin.Z), new(old.Origin.X + old.Grid.X, old.Origin.Y + old.Grid.Y, old.Origin.Z + old.Grid.Z));
-            var fits = old.Solver is null ? members.Count == 1 && !Beside(boxes[members[0]]) : area.Holds(members.Select(i => boxes[i]).Aggregate((a, b) => a.Union(b)), narrow);
+            var fits = old.Solver is null ? members.Count == 1 && !Beside(boxes[members[0]]) && !Bent(members[0]) : area.Holds(members.Select(i => boxes[i]).Aggregate((a, b) => a.Union(b)), narrow);
             next.Add(old.Members.SequenceEqual(members) && fits ? old : Build([.. members]));
         }
         foreach (var r in regions.Except(next))
@@ -295,13 +332,14 @@ public sealed class MpmField : IElasticField
             if (r.Solver is not null)
                 return (r.Origin, Particles: r.Solver.Particles().Where(p => p.Body == own).ToArray());
             var b = bodies[i];
-            var (shift, gained) = (Shift(b), gravity * Time);
+            var (shift, gained, spin) = (Shift(b), b.Coasting.Gained(Time), b.Coasting.Spin);
             var c = Cover(b);
             (int X, int Y, int Z) origin = ((int)Math.Floor(c.Low.X) - wide, (int)Math.Floor(c.Low.Y) - wide, (int)Math.Floor(c.Low.Z) - wide);
             var move = shift - new Vector3D(origin.X, origin.Y, origin.Z) * units.Length;
+            var center = b.Start + move;
             var moved = b.Shape with
             {
-                Contains = p => b.Shape.Contains(p - move), Min = b.Shape.Min + move, Max = b.Shape.Max + move, Velocity = p => b.Shape.Velocity(p - move) + gained,
+                Contains = p => b.Shape.Contains(p - move), Min = b.Shape.Min + move, Max = b.Shape.Max + move, Velocity = p => b.Shape.Velocity(p - move) + gained + Vector3D.Cross(spin, p - center),
             };
             b.Seen = steps;
             if (b.Outline is not null)
