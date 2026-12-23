@@ -8,7 +8,19 @@ namespace UniPhys.Api.Tests;
 /// <summary>テストごとに新しいバックエンドを CPU で起動する。</summary>
 public sealed class Backend : IDisposable
 {
-    private readonly WebApplicationFactory<Program> factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b.UseSetting("cpu", "true"));
+    /// <summary>用意したシーンと、見本のグループを置いたフォルダ。</summary>
+    private static string Scenes
+    {
+        get
+        {
+            var root = new DirectoryInfo(AppContext.BaseDirectory);
+            while (!File.Exists(Path.Combine(root!.FullName, "UniPhys.slnx")))
+                root = root.Parent;
+            return Path.Combine(root.FullName, "scenes");
+        }
+    }
+
+    private readonly WebApplicationFactory<Program> factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b.UseSetting("cpu", "true").UseSetting("folder", Scenes));
     private readonly GrpcChannel channel;
 
     public Backend()

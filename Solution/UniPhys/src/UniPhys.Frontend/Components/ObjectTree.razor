@@ -77,6 +77,16 @@ else if (adding)
         <hr />
         <button data-testid="add-Group" @onclick="() => Close(App.Add(L[GroupText], [], true))">@L["Group"]</button>
         <button data-testid="add-GroupFile" @onclick="() => { App.AddGroupFile(); return Close(Task.CompletedTask); }">@L["GroupFile"]</button>
+        @if (App.Scene?.Scale == Scale.Normal && App.Groups.Samples.Count > 0)
+        {
+            <hr />
+            <div class="caption">@L["Samples"]</div>
+            @foreach (var sample in App.Groups.Samples)
+            {
+                <button data-testid="@($"add-sample-{sample.Name.En}")" @onclick="() => Close(App.AddSample(sample))">@L[sample.Name]</button>
+            }
+            <hr />
+        }
         <button data-testid="add-Camera" @onclick="() => Close(App.Add(L[CameraText], CameraTraits))">@L["Camera"]</button>
         <button data-testid="add-Light" @onclick="() => Close(App.Add(L[LightText], LightTraits))">@L["Light"]</button>
     </text>;

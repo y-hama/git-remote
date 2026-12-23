@@ -151,6 +151,40 @@ public class SimulationSessionTests
         Assert.Equal(RunState.Running, session.State);
     }
 
+    /// <summary>関節のモーターは、実行中でも一時停止中でも、時刻0に戻さずに変えられる。つなぎ方と範囲は変えられない。</summary>
+    [Fact]
+    public void Motor_of_a_joint_can_change_without_reset()
+    {
+        var id = Guid.NewGuid();
+        var session = new SimulationSession(SceneEditor.Apply(Scene.Create(SceneScale.Normal), new SceneEdit.AddObject(id, "関節", null, [TraitKeys.Joint])).Scene);
+        session.Play();
+        session.Tick();
+        EditStatus Set(string key, PropertyValue value) => session.Edit(new SceneEdit.SetProperty(id, TraitKeys.Joint, key, value), session.Revision).Status;
+        Assert.Equal(EditStatus.Applied, Set("turnMotor", new PropertyValue.Text("place")));
+        Assert.Equal(EditStatus.Applied, Set("angle", new PropertyValue.Real(1)));
+        Assert.Equal(EditStatus.NotEditable, Set("kind", new PropertyValue.Text("ball")));
+        Assert.Equal(EditStatus.NotEditable, Set("high", new PropertyValue.Real(1)));
+        session.Pause();
+        Assert.Equal(EditStatus.Applied, Set("torque", new PropertyValue.Real(5)));
+        Assert.Equal(1, session.Step);
+    }
+
+    /// <summary>操作は範囲に収め、時刻0に戻すと無くなる。操作に従う関節があるシーンだけを、操作できるとみなす。</summary>
+    [Fact]
+    public void Controls_are_clamped_and_cleared_by_reset()
+    {
+        var id = Guid.NewGuid();
+        var scene = SceneEditor.Apply(Scene.Create(SceneScale.Normal), new SceneEdit.AddObject(id, "関節", null, [TraitKeys.Joint])).Scene;
+        Assert.False(Controls.Fits(scene));
+        Assert.True(Controls.Fits(SceneEditor.Apply(scene, new SceneEdit.SetProperty(id, TraitKeys.Joint, "control", new PropertyValue.Text("signed"))).Scene));
+        var session = new SimulationSession(scene);
+        session.Play();
+        session.Operate(new(3, -2, 5));
+        Assert.Equal(new Controls(1, -1, 1), session.Controls);
+        session.Reset();
+        Assert.Equal(default, session.Controls);
+    }
+
     [Fact]
     public void Scene_that_cannot_move_is_refused_and_stays_editable()
     {

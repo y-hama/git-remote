@@ -722,4 +722,39 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         Assert.True(File.Exists(Path.Combine(app.Folder, "movie.csv")));
         await Expect(page.GetByTestId("run-state")).ToContainTextAsync("一時停止");
     }
+
+    /// <summary>見本の車を加え、矢印キーと画面のボタンで操作する。離すと操作は終わる。再生中にモーターも変えられる。</summary>
+    [Fact]
+    public async Task Sample_car_is_added_and_operated()
+    {
+        var page = await app.Open();
+        await Expect(page.GetByTestId("pad")).ToHaveCountAsync(0);
+        await page.GetByTestId("add").ClickAsync();
+        await page.GetByTestId("add-sample-Car").ClickAsync();
+        await Expect(page.GetByTestId("pad")).ToBeVisibleAsync();
+        await page.GetByTestId("quick-play").ClickAsync();
+        await Expect(page.GetByTestId("quick-pause")).ToBeEnabledAsync();
+
+        var (forward, left) = (page.Locator("[data-pad=ArrowUp]"), page.Locator("[data-pad=ArrowLeft]"));
+        await page.GetByTestId("viewport").FocusAsync();
+        await page.Keyboard.DownAsync("ArrowUp");
+        await page.Keyboard.DownAsync("ArrowLeft");
+        await Expect(forward).ToHaveAttributeAsync("aria-pressed", "true");
+        await Expect(left).ToHaveAttributeAsync("aria-pressed", "true");
+        await page.Keyboard.UpAsync("ArrowUp");
+        await page.Keyboard.UpAsync("ArrowLeft");
+        await Expect(forward).ToHaveAttributeAsync("aria-pressed", "false");
+
+        var brake = (await page.Locator("[data-pad=Space]").BoundingBoxAsync())!;
+        await page.Mouse.MoveAsync(brake.X + 10, brake.Y + 10);
+        await page.Mouse.DownAsync();
+        await Expect(page.Locator("[data-pad=Space]")).ToHaveAttributeAsync("aria-pressed", "true");
+        await page.Mouse.UpAsync();
+        await Expect(page.Locator("[data-pad=Space]")).ToHaveAttributeAsync("aria-pressed", "false");
+
+        await Node(page, "ハンドルの軸").ClickAsync();
+        await page.GetByTestId("tab-joint").ClickAsync();
+        await Expect(page.GetByTestId("joint.angle")).ToBeEnabledAsync();
+        await Expect(page.GetByTestId("joint.low")).ToBeDisabledAsync();
+    }
 }

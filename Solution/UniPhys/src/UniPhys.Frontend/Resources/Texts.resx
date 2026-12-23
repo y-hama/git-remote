@@ -62,7 +62,7 @@
   <data name="RemoveTrait" xml:space="preserve"><value>この特性を削除</value></data>
   <data name="None" xml:space="preserve"><value>なし</value></data>
   <data name="Browse" xml:space="preserve"><value>参照…</value></data>
-  <data name="RunningLooksOnly" xml:space="preserve"><value>実行中は、見え方の項目だけ変えられます。</value></data>
+  <data name="RunningLooksOnly" xml:space="preserve"><value>実行中は、灰色でない項目だけ変えられます。</value></data>
   <data name="RunningReadOnly" xml:space="preserve"><value>実行中は編集できません。一時停止してください。</value></data>
   <data name="EnterNumber" xml:space="preserve"><value>数値を入力してください</value></data>
   <data name="CurrentValue" xml:space="preserve"><value>現在の値</value></data>
@@ -234,4 +234,11 @@
   <data name="JoinHint" xml:space="preserve"><value>1つ選ぶと最も近い物と、Ctrl を押しながら2つ選ぶとその2つを、グループを選ぶと中の隣り合う物を全部つなぎます</value></data>
   <data name="Joined" xml:space="preserve"><value>関節を {0} 個加えました。再生すると動きます。種類や動く範囲は、「関節」のタブで変えられます。</value></data>
   <data name="JointedSaved" xml:space="preserve"><value>関節で分かれる部分ごとにメッシュにして、「{0}」という名前のグループで保存しました。「追加」の「保存したグループ…」から加えると、関節もそのまま動きます。</value></data>
+  <data name="Samples" xml:space="preserve"><value>サンプル</value></data>
+  <data name="PadHint" xml:space="preserve"><value>関節のモーターの操作。描画領域をクリックした後は、矢印キーとスペースキーでも操作できます</value></data>
+  <data name="Forward" xml:space="preserve"><value>前</value></data>
+  <data name="Back" xml:space="preserve"><value>後ろ</value></data>
+  <data name="Left" xml:space="preserve"><value>左</value></data>
+  <data name="Right" xml:space="preserve"><value>右</value></data>
+  <data name="Brake" xml:space="preserve"><value>ブレーキ</value></data>
 </root>

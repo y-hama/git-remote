@@ -251,6 +251,18 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
         return new() { Result = result, Joints = { joints.Select(j => j.ToString()) } };
     }
 
+    private static readonly LocalizedText[] sampleNames = [new("マネキン", "Mannequin"), new("車", "Car"), new("四足歩行ロボット", "Four-legged robot")];
+    private static readonly string[] sampleFiles = ["mannequin", "car", "quadruped"];
+
+    /// <summary>シーンのフォルダの中の groups に置いた、初めから用意したグループ。</summary>
+    public override Task<SampleList> ListSamples(Empty request, ServerCallContext context)
+    {
+        var list = new SampleList();
+        if (configuration["folder"] is { Length: > 0 } folder)
+            list.Samples.Add(sampleFiles.Zip(sampleNames).Select(s => new Sample { Name = s.Second.ToProto(), Path = Path.GetFullPath(Path.Combine(folder, "groups", $"{s.First}.uniphys-group.json")) }).Where(s => File.Exists(s.Path)));
+        return Task.FromResult(list);
+    }
+
     private static void LoadMeshes(Engine engine, Scene scene)
     {
         foreach (var node in scene.Nodes.Values.OfType<SceneObject>())
@@ -321,6 +333,18 @@ public sealed class SimulationApi(Engine engine) : SimulationService.SimulationS
         }
         return error is null ? new Result() : new EditOutcome(EditStatus.Invalid, error).ToProto();
     });
+
+    /// <summary>車の運転などの操作。物の配置を変えないので、録画中でも受け付ける。</summary>
+    public override Task<Result> Operate(OperateRequest request, ServerCallContext context)
+    {
+        if (!double.IsFinite(request.Drive) || !double.IsFinite(request.Steer) || !double.IsFinite(request.Brake))
+            throw new ArgumentException("操作の値が正しくありません");
+        return engine.Invoke(e =>
+        {
+            e.Session.Operate(new(request.Drive, request.Steer, request.Brake));
+            return new Result();
+        });
+    }
 }
 
 public sealed class ViewApi(Engine engine) : ViewService.ViewServiceBase
@@ -460,6 +484,7 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
             Selection = s.Selection.ToProto(), Gizmo = (GizmoKind)s.GizmoMode, StepsPerSecond = s.StepsPerSecond,
             Fps = r.Fps, ComputeTime = r.Compute, TransferTime = r.Transfer, EncodeTime = r.Encode, ActualFps = r.ActualFps, Occupancy = r.Occupancy, OccupancyLimit = r.Limit, Overloaded = r.Overloaded,
             PhysicsDevice = devices.DeviceFor(DeviceRole.Physics).Name, RenderingDevice = devices.DeviceFor(DeviceRole.Rendering).Name,
+            Controls = new() { Drive = s.Controls.Drive, Steer = s.Controls.Steer, Brake = s.Controls.Brake },
             ObjectCount = s.Scene.Nodes.Values.Count(n => n is SceneObject),
         };
         if (s.Selection is { } id && s.Scene.Nodes.ContainsKey(id))
@@ -504,6 +529,11 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
             {
                 var slides = joint.Text("kind") == "slide";
                 Number(slides ? "動いた距離" : joint.Text("kind") == "ball" ? "軸の傾き" : "回った角度", slides ? "Distance moved" : joint.Text("kind") == "ball" ? "Tilt of the axis" : "Angle turned", slides ? Dimension.Length : Dimension.Angle, body?.Joint?.Value);
+                if (joint.Text("kind") != "ball")
+                {
+                    Number(slides ? "動く速さ" : "回る速さ", slides ? "Speed" : "Turning speed", slides ? Dimension.Velocity : Dimension.AngularVelocity, body?.Joint?.Speed);
+                    Number(slides ? "モーターの力" : "モーターのトルク", slides ? "Motor force" : "Motor torque", slides ? Dimension.Force : Dimension.Torque, body?.Joint?.Effort);
+                }
                 Number("関節にかかる力", "Force on the joint", Dimension.Force, body?.Joint?.Force);
                 Number("関節をひねる力", "Twist on the joint", Dimension.Torque, body?.Joint?.Torque);
             }

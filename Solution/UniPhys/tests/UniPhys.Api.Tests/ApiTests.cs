@@ -517,4 +517,33 @@ public sealed class ApiTests : IDisposable
         Assert.Equal(Status.Applied, (await backend.Devices.AssignDeviceAsync(new() { Role = 0, Device = list.Devices[0].Id })).Status);
         Assert.Equal(Status.Invalid, (await backend.Devices.AssignDeviceAsync(new() { Role = 0, Device = "none" })).Status);
     }
+
+    /// <summary>見本の3つのグループは、どれもシーンに加えられる。車に送った操作は状態に出て、時刻0に戻すと無くなる。</summary>
+    [Fact]
+    public async Task Sample_groups_are_added_and_operated()
+    {
+        var samples = (await backend.Scene.ListSamplesAsync(new())).Samples;
+        Assert.Equal(["Mannequin", "Car", "Four-legged robot"], samples.Select(s => s.Name.En));
+        foreach (var sample in samples)
+        {
+            Assert.Equal(Status.Applied, (await backend.Scene.NewSceneAsync(new() { Scale = Scale.Normal })).Status);
+            Assert.False((await backend.Scene.GetSceneAsync(new())).Operable);
+            Assert.Equal(Status.Applied, (await backend.Scene.InsertGroupAsync(new() { Path = sample.Path, Id = Guid.NewGuid().ToString(), BaseRevision = (await backend.Scene.GetSceneAsync(new())).Revision })).Status);
+            Assert.Equal(sample.Name.En != "Mannequin", (await backend.Scene.GetSceneAsync(new())).Operable);
+        }
+
+        await Assert.ThrowsAsync<RpcException>(async () => await backend.Simulation.OperateAsync(new() { Drive = double.NaN }));
+        await backend.Simulation.OperateAsync(new() { Drive = 1, Steer = -3 });
+        using var call = backend.Stream.Status(new(), cancellationToken: timeout.Token);
+        async Task Wait(Func<OperateRequest, bool> condition)
+        {
+            while (await call.ResponseStream.MoveNext(timeout.Token) && !condition(call.ResponseStream.Current.Controls))
+            {
+            }
+            Assert.True(condition(call.ResponseStream.Current.Controls));
+        }
+        await Wait(c => c.Drive == 1 && c.Steer == -1);
+        await backend.Simulation.ControlAsync(new() { Action = ControlRequest.Types.Action.Reset });
+        await Wait(c => c.Drive == 0 && c.Steer == 0);
+    }
 }

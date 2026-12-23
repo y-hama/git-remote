@@ -1,0 +1,2178 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Normal",
+  "method": "Gpr",
+  "gravity": [
+    0,
+    0,
+    -9.80665
+  ],
+  "timeScale": 1,
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": true,
+    "showHeat": false,
+    "heatRange": null,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        0.4
+      ],
+      "distance": 2.8,
+      "azimuth": -0.9,
+      "elevation": 0.3,
+      "fov": 0.7853981633974483
+    }
+  },
+  "nodes": [
+    {
+      "type": "object",
+      "id": "b0000001-0000-0000-0000-000000000001",
+      "name": "地面",
+      "position": [
+        0,
+        0,
+        -0.25
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.5,
+            "size": [
+              60,
+              60,
+              0.5
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.42,
+              0.45,
+              0.4
+            ],
+            "index": 1.333,
+            "material": "opaque",
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 2000,
+            "expansion": 0.000207,
+            "friction": 0.9,
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.1,
+            "support": "free",
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 20000000000
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "b0000003-0000-0000-0000-000000000001",
+      "name": "光",
+      "position": [
+        0,
+        0,
+        6
+      ],
+      "rotation": [
+        0.2578530957956489,
+        0.15471185747738933,
+        0,
+        0.9537169507482269
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "light",
+          "values": {
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "intensity": 1,
+            "kind": "directional"
+          }
+        }
+      ]
+    },
+    {
+      "type": "group",
+      "id": "a0000003-0000-0000-0000-000000000030",
+      "name": "四足歩行ロボット",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "unified": false,
+      "children": [
+        {
+          "type": "group",
+          "id": "a0000003-0000-0000-0000-000000000004",
+          "name": "胴体",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "unified": true,
+          "children": [
+            {
+              "type": "object",
+              "id": "a0000003-0000-0000-0000-000000000001",
+              "name": "胴",
+              "position": [
+                -0.03,
+                0,
+                0.49647379642946354
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "box",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.5,
+                    "size": [
+                      0.62,
+                      0.24,
+                      0.14
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.85,
+                      0.55,
+                      0.05
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 672.043,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "id": "a0000003-0000-0000-0000-000000000002",
+              "name": "首",
+              "position": [
+                0.36,
+                0,
+                0.5964737964294635
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "box",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.5,
+                    "size": [
+                      0.1,
+                      0.12,
+                      0.16
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.03,
+                      0.03,
+                      0.035
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 520.833,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "id": "a0000003-0000-0000-0000-000000000003",
+              "name": "頭",
+              "position": [
+                0.45,
+                0,
+                0.6764737964294636
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "box",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.5,
+                    "size": [
+                      0.2,
+                      0.16,
+                      0.12
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.85,
+                      0.55,
+                      0.05
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 390.625,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "a0000003-0000-0000-0000-000000000005",
+          "name": "左前の太もも",
+          "position": [
+            0.17131605465176367,
+            0.18,
+            0.36610534732209765
+          ],
+          "rotation": [
+            0,
+            0.24192189559966773,
+            0,
+            0.9702957262759965
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "file": "",
+                "height": 1,
+                "kind": "box",
+                "majorRadius": 0.5,
+                "minorRadius": 0.2,
+                "radius": 0.5,
+                "size": [
+                  0.055,
+                  0.05,
+                  0.27
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.03,
+                  0.03,
+                  0.035
+                ],
+                "index": 1.333,
+                "material": "opaque",
+                "transmission": [
+                  0.74,
+                  0.94,
+                  0.99
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "charge": 0,
+                "density": 1346.801,
+                "expansion": 0.000207,
+                "friction": 0.6,
+                "model": "rigid",
+                "pivot": [
+                  0,
+                  0,
+                  0
+                ],
+                "poisson": 0.3,
+                "restitution": 0.1,
+                "support": "free",
+                "thrust": [
+                  0,
+                  0,
+                  0
+                ],
+                "trail": "none",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "viscosity": 0.001,
+                "young": 20000000000
+              }
+            }
+          ]
+        },
+        {
+          "type": "group",
+          "id": "a0000003-0000-0000-0000-000000000008",
+          "name": "左前のすね",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "unified": true,
+          "children": [
+            {
+              "type": "object",
+              "id": "a0000003-0000-0000-0000-000000000006",
+              "name": "左前のすねの棒",
+              "position": [
+                0.17131605465176367,
+                0.18,
+                0.1453684491073659
+              ],
+              "rotation": [
+                -0,
+                -0.24192189559966773,
+                -0,
+                0.9702957262759965
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "box",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.5,
+                    "size": [
+                      0.035,
+                      0.035,
+                      0.23
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.35,
+                      0.37,
+                      0.4
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 1242.236,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "id": "a0000003-0000-0000-0000-000000000007",
+              "name": "左前の足先",
+              "position": [
+                0.23,
+                0.18,
+                0.035
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "sphere",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.035,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.03,
+                      0.03,
+                      0.035
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 668.172,
+                    "expansion": 0.000207,
+                    "friction": 1.2,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "a0000003-0000-0000-0000-000000000011",
+          "name": "右前の太もも",
+          "position": [
+            0.17131605465176367,
+            -0.18,
+            0.36610534732209765
+          ],
+          "rotation": [
+            0,
+            0.24192189559966773,
+            0,
+            0.9702957262759965
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "file": "",
+                "height": 1,
+                "kind": "box",
+                "majorRadius": 0.5,
+                "minorRadius": 0.2,
+                "radius": 0.5,
+                "size": [
+                  0.055,
+                  0.05,
+                  0.27
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.03,
+                  0.03,
+                  0.035
+                ],
+                "index": 1.333,
+                "material": "opaque",
+                "transmission": [
+                  0.74,
+                  0.94,
+                  0.99
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "charge": 0,
+                "density": 1346.801,
+                "expansion": 0.000207,
+                "friction": 0.6,
+                "model": "rigid",
+                "pivot": [
+                  0,
+                  0,
+                  0
+                ],
+                "poisson": 0.3,
+                "restitution": 0.1,
+                "support": "free",
+                "thrust": [
+                  0,
+                  0,
+                  0
+                ],
+                "trail": "none",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "viscosity": 0.001,
+                "young": 20000000000
+              }
+            }
+          ]
+        },
+        {
+          "type": "group",
+          "id": "a0000003-0000-0000-0000-000000000014",
+          "name": "右前のすね",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "unified": true,
+          "children": [
+            {
+              "type": "object",
+              "id": "a0000003-0000-0000-0000-000000000012",
+              "name": "右前のすねの棒",
+              "position": [
+                0.17131605465176367,
+                -0.18,
+                0.1453684491073659
+              ],
+              "rotation": [
+                -0,
+                -0.24192189559966773,
+                -0,
+                0.9702957262759965
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "box",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.5,
+                    "size": [
+                      0.035,
+                      0.035,
+                      0.23
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.35,
+                      0.37,
+                      0.4
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 1242.236,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "id": "a0000003-0000-0000-0000-000000000013",
+              "name": "右前の足先",
+              "position": [
+                0.23,
+                -0.18,
+                0.035
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "sphere",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.035,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.03,
+                      0.03,
+                      0.035
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 668.172,
+                    "expansion": 0.000207,
+                    "friction": 1.2,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "a0000003-0000-0000-0000-000000000017",
+          "name": "左後の太もも",
+          "position": [
+            -0.2886839453482364,
+            0.18,
+            0.36610534732209765
+          ],
+          "rotation": [
+            0,
+            0.24192189559966773,
+            0,
+            0.9702957262759965
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "file": "",
+                "height": 1,
+                "kind": "box",
+                "majorRadius": 0.5,
+                "minorRadius": 0.2,
+                "radius": 0.5,
+                "size": [
+                  0.055,
+                  0.05,
+                  0.27
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.03,
+                  0.03,
+                  0.035
+                ],
+                "index": 1.333,
+                "material": "opaque",
+                "transmission": [
+                  0.74,
+                  0.94,
+                  0.99
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "charge": 0,
+                "density": 1346.801,
+                "expansion": 0.000207,
+                "friction": 0.6,
+                "model": "rigid",
+                "pivot": [
+                  0,
+                  0,
+                  0
+                ],
+                "poisson": 0.3,
+                "restitution": 0.1,
+                "support": "free",
+                "thrust": [
+                  0,
+                  0,
+                  0
+                ],
+                "trail": "none",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "viscosity": 0.001,
+                "young": 20000000000
+              }
+            }
+          ]
+        },
+        {
+          "type": "group",
+          "id": "a0000003-0000-0000-0000-000000000020",
+          "name": "左後のすね",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "unified": true,
+          "children": [
+            {
+              "type": "object",
+              "id": "a0000003-0000-0000-0000-000000000018",
+              "name": "左後のすねの棒",
+              "position": [
+                -0.2886839453482364,
+                0.18,
+                0.1453684491073659
+              ],
+              "rotation": [
+                -0,
+                -0.24192189559966773,
+                -0,
+                0.9702957262759965
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "box",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.5,
+                    "size": [
+                      0.035,
+                      0.035,
+                      0.23
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.35,
+                      0.37,
+                      0.4
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 1242.236,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "id": "a0000003-0000-0000-0000-000000000019",
+              "name": "左後の足先",
+              "position": [
+                -0.23,
+                0.18,
+                0.035
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "sphere",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.035,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.03,
+                      0.03,
+                      0.035
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 668.172,
+                    "expansion": 0.000207,
+                    "friction": 1.2,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "a0000003-0000-0000-0000-000000000023",
+          "name": "右後の太もも",
+          "position": [
+            -0.2886839453482364,
+            -0.18,
+            0.36610534732209765
+          ],
+          "rotation": [
+            0,
+            0.24192189559966773,
+            0,
+            0.9702957262759965
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "file": "",
+                "height": 1,
+                "kind": "box",
+                "majorRadius": 0.5,
+                "minorRadius": 0.2,
+                "radius": 0.5,
+                "size": [
+                  0.055,
+                  0.05,
+                  0.27
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.03,
+                  0.03,
+                  0.035
+                ],
+                "index": 1.333,
+                "material": "opaque",
+                "transmission": [
+                  0.74,
+                  0.94,
+                  0.99
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "charge": 0,
+                "density": 1346.801,
+                "expansion": 0.000207,
+                "friction": 0.6,
+                "model": "rigid",
+                "pivot": [
+                  0,
+                  0,
+                  0
+                ],
+                "poisson": 0.3,
+                "restitution": 0.1,
+                "support": "free",
+                "thrust": [
+                  0,
+                  0,
+                  0
+                ],
+                "trail": "none",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "viscosity": 0.001,
+                "young": 20000000000
+              }
+            }
+          ]
+        },
+        {
+          "type": "group",
+          "id": "a0000003-0000-0000-0000-000000000026",
+          "name": "右後のすね",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "unified": true,
+          "children": [
+            {
+              "type": "object",
+              "id": "a0000003-0000-0000-0000-000000000024",
+              "name": "右後のすねの棒",
+              "position": [
+                -0.2886839453482364,
+                -0.18,
+                0.1453684491073659
+              ],
+              "rotation": [
+                -0,
+                -0.24192189559966773,
+                -0,
+                0.9702957262759965
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "box",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.5,
+                    "size": [
+                      0.035,
+                      0.035,
+                      0.23
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.35,
+                      0.37,
+                      0.4
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 1242.236,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "id": "a0000003-0000-0000-0000-000000000025",
+              "name": "右後の足先",
+              "position": [
+                -0.23,
+                -0.18,
+                0.035
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "sphere",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.035,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.03,
+                      0.03,
+                      0.035
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 668.172,
+                    "expansion": 0.000207,
+                    "friction": 1.2,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "group",
+          "id": "a0000003-0000-0000-0000-000000000029",
+          "name": "関節",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "unified": false,
+          "children": [
+            {
+              "type": "object",
+              "id": "a0000003-0000-0000-0000-000000000009",
+              "name": "左前の股",
+              "position": [
+                0.23,
+                0.18,
+                0.4764737964294635
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                -0,
+                -0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "joint",
+                  "values": {
+                    "angle": 0,
+                    "applied": 10,
+                    "brake": 0,
+                    "byDrive": 1,
+                    "bySteer": -0.7,
+                    "cone": 0.7853981633974483,
+                    "coneRange": "free",
+                    "contact": "pass",
+                    "control": "signed",
+                    "damping": 0.05,
+                    "far": 0.5,
+                    "first": "a0000003-0000-0000-0000-000000000004",
+                    "force": 1000,
+                    "high": 1.2217304763960306,
+                    "kind": "hinge",
+                    "low": -1.2217304763960306,
+                    "middle": 0,
+                    "near": -0.5,
+                    "pace": 12,
+                    "period": 0.3,
+                    "phase": 0,
+                    "reach": -0.17453292519943295,
+                    "second": "a0000003-0000-0000-0000-000000000005",
+                    "shiftApplied": 100,
+                    "shiftDamping": 0,
+                    "shiftMotor": "off",
+                    "shiftPace": 0.5,
+                    "shiftRange": "free",
+                    "shiftSpeed": 0.5,
+                    "shiftTarget": 0,
+                    "sides": "both",
+                    "speed": 3.141592653589793,
+                    "torque": 45,
+                    "turnMotor": "swing",
+                    "turnRange": "limited"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "id": "a0000003-0000-0000-0000-000000000010",
+              "name": "左前のひざ",
+              "position": [
+                0.11263210930352731,
+                0.18,
+                0.2557368982147318
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                -0,
+                -0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "joint",
+                  "values": {
+                    "angle": 0,
+                    "applied": 10,
+                    "brake": 0,
+                    "byDrive": 1,
+                    "bySteer": -0.7,
+                    "cone": 0.7853981633974483,
+                    "coneRange": "free",
+                    "contact": "pass",
+                    "control": "size",
+                    "damping": 0.05,
+                    "far": 0.5,
+                    "first": "a0000003-0000-0000-0000-000000000005",
+                    "force": 1000,
+                    "high": 0.7853981633974483,
+                    "kind": "hinge",
+                    "low": -1.9198621771937625,
+                    "middle": 0,
+                    "near": -0.5,
+                    "pace": 14,
+                    "period": 0.3,
+                    "phase": -1.5707963267948966,
+                    "reach": -0.4363323129985824,
+                    "second": "a0000003-0000-0000-0000-000000000008",
+                    "shiftApplied": 100,
+                    "shiftDamping": 0,
+                    "shiftMotor": "off",
+                    "shiftPace": 0.5,
+                    "shiftRange": "free",
+                    "shiftSpeed": 0.5,
+                    "shiftTarget": 0,
+                    "sides": "one",
+                    "speed": 3.141592653589793,
+                    "torque": 45,
+                    "turnMotor": "swing",
+                    "turnRange": "limited"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "id": "a0000003-0000-0000-0000-000000000015",
+              "name": "右前の股",
+              "position": [
+                0.23,
+                -0.18,
+                0.4764737964294635
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                -0,
+                -0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "joint",
+                  "values": {
+                    "angle": 0,
+                    "applied": 10,
+                    "brake": 0,
+                    "byDrive": 1,
+                    "bySteer": 0.7,
+                    "cone": 0.7853981633974483,
+                    "coneRange": "free",
+                    "contact": "pass",
+                    "control": "signed",
+                    "damping": 0.05,
+                    "far": 0.5,
+                    "first": "a0000003-0000-0000-0000-000000000004",
+                    "force": 1000,
+                    "high": 1.2217304763960306,
+                    "kind": "hinge",
+                    "low": -1.2217304763960306,
+                    "middle": 0,
+                    "near": -0.5,
+                    "pace": 12,
+                    "period": 0.3,
+                    "phase": 3.141592653589793,
+                    "reach": -0.17453292519943295,
+                    "second": "a0000003-0000-0000-0000-000000000011",
+                    "shiftApplied": 100,
+                    "shiftDamping": 0,
+                    "shiftMotor": "off",
+                    "shiftPace": 0.5,
+                    "shiftRange": "free",
+                    "shiftSpeed": 0.5,
+                    "shiftTarget": 0,
+                    "sides": "both",
+                    "speed": 3.141592653589793,
+                    "torque": 45,
+                    "turnMotor": "swing",
+                    "turnRange": "limited"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "id": "a0000003-0000-0000-0000-000000000016",
+              "name": "右前のひざ",
+              "position": [
+                0.11263210930352731,
+                -0.18,
+                0.2557368982147318
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                -0,
+                -0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "joint",
+                  "values": {
+                    "angle": 0,
+                    "applied": 10,
+                    "brake": 0,
+                    "byDrive": 1,
+                    "bySteer": 0.7,
+                    "cone": 0.7853981633974483,
+                    "coneRange": "free",
+                    "contact": "pass",
+                    "control": "size",
+                    "damping": 0.05,
+                    "far": 0.5,
+                    "first": "a0000003-0000-0000-0000-000000000011",
+                    "force": 1000,
+                    "high": 0.7853981633974483,
+                    "kind": "hinge",
+                    "low": -1.9198621771937625,
+                    "middle": 0,
+                    "near": -0.5,
+                    "pace": 14,
+                    "period": 0.3,
+                    "phase": 1.5707963267948966,
+                    "reach": -0.4363323129985824,
+                    "second": "a0000003-0000-0000-0000-000000000014",
+                    "shiftApplied": 100,
+                    "shiftDamping": 0,
+                    "shiftMotor": "off",
+                    "shiftPace": 0.5,
+                    "shiftRange": "free",
+                    "shiftSpeed": 0.5,
+                    "shiftTarget": 0,
+                    "sides": "one",
+                    "speed": 3.141592653589793,
+                    "torque": 45,
+                    "turnMotor": "swing",
+                    "turnRange": "limited"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "id": "a0000003-0000-0000-0000-000000000021",
+              "name": "左後の股",
+              "position": [
+                -0.23,
+                0.18,
+                0.4764737964294635
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                -0,
+                -0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "joint",
+                  "values": {
+                    "angle": 0,
+                    "applied": 10,
+                    "brake": 0,
+                    "byDrive": 1,
+                    "bySteer": -0.7,
+                    "cone": 0.7853981633974483,
+                    "coneRange": "free",
+                    "contact": "pass",
+                    "control": "signed",
+                    "damping": 0.05,
+                    "far": 0.5,
+                    "first": "a0000003-0000-0000-0000-000000000004",
+                    "force": 1000,
+                    "high": 1.2217304763960306,
+                    "kind": "hinge",
+                    "low": -1.2217304763960306,
+                    "middle": 0,
+                    "near": -0.5,
+                    "pace": 12,
+                    "period": 0.3,
+                    "phase": 3.141592653589793,
+                    "reach": -0.17453292519943295,
+                    "second": "a0000003-0000-0000-0000-000000000017",
+                    "shiftApplied": 100,
+                    "shiftDamping": 0,
+                    "shiftMotor": "off",
+                    "shiftPace": 0.5,
+                    "shiftRange": "free",
+                    "shiftSpeed": 0.5,
+                    "shiftTarget": 0,
+                    "sides": "both",
+                    "speed": 3.141592653589793,
+                    "torque": 45,
+                    "turnMotor": "swing",
+                    "turnRange": "limited"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "id": "a0000003-0000-0000-0000-000000000022",
+              "name": "左後のひざ",
+              "position": [
+                -0.3473678906964727,
+                0.18,
+                0.2557368982147318
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                -0,
+                -0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "joint",
+                  "values": {
+                    "angle": 0,
+                    "applied": 10,
+                    "brake": 0,
+                    "byDrive": 1,
+                    "bySteer": -0.7,
+                    "cone": 0.7853981633974483,
+                    "coneRange": "free",
+                    "contact": "pass",
+                    "control": "size",
+                    "damping": 0.05,
+                    "far": 0.5,
+                    "first": "a0000003-0000-0000-0000-000000000017",
+                    "force": 1000,
+                    "high": 0.7853981633974483,
+                    "kind": "hinge",
+                    "low": -1.9198621771937625,
+                    "middle": 0,
+                    "near": -0.5,
+                    "pace": 14,
+                    "period": 0.3,
+                    "phase": 1.5707963267948966,
+                    "reach": -0.4363323129985824,
+                    "second": "a0000003-0000-0000-0000-000000000020",
+                    "shiftApplied": 100,
+                    "shiftDamping": 0,
+                    "shiftMotor": "off",
+                    "shiftPace": 0.5,
+                    "shiftRange": "free",
+                    "shiftSpeed": 0.5,
+                    "shiftTarget": 0,
+                    "sides": "one",
+                    "speed": 3.141592653589793,
+                    "torque": 45,
+                    "turnMotor": "swing",
+                    "turnRange": "limited"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "id": "a0000003-0000-0000-0000-000000000027",
+              "name": "右後の股",
+              "position": [
+                -0.23,
+                -0.18,
+                0.4764737964294635
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                -0,
+                -0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "joint",
+                  "values": {
+                    "angle": 0,
+                    "applied": 10,
+                    "brake": 0,
+                    "byDrive": 1,
+                    "bySteer": 0.7,
+                    "cone": 0.7853981633974483,
+                    "coneRange": "free",
+                    "contact": "pass",
+                    "control": "signed",
+                    "damping": 0.05,
+                    "far": 0.5,
+                    "first": "a0000003-0000-0000-0000-000000000004",
+                    "force": 1000,
+                    "high": 1.2217304763960306,
+                    "kind": "hinge",
+                    "low": -1.2217304763960306,
+                    "middle": 0,
+                    "near": -0.5,
+                    "pace": 12,
+                    "period": 0.3,
+                    "phase": 0,
+                    "reach": -0.17453292519943295,
+                    "second": "a0000003-0000-0000-0000-000000000023",
+                    "shiftApplied": 100,
+                    "shiftDamping": 0,
+                    "shiftMotor": "off",
+                    "shiftPace": 0.5,
+                    "shiftRange": "free",
+                    "shiftSpeed": 0.5,
+                    "shiftTarget": 0,
+                    "sides": "both",
+                    "speed": 3.141592653589793,
+                    "torque": 45,
+                    "turnMotor": "swing",
+                    "turnRange": "limited"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "id": "a0000003-0000-0000-0000-000000000028",
+              "name": "右後のひざ",
+              "position": [
+                -0.3473678906964727,
+                -0.18,
+                0.2557368982147318
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                -0,
+                -0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "joint",
+                  "values": {
+                    "angle": 0,
+                    "applied": 10,
+                    "brake": 0,
+                    "byDrive": 1,
+                    "bySteer": 0.7,
+                    "cone": 0.7853981633974483,
+                    "coneRange": "free",
+                    "contact": "pass",
+                    "control": "size",
+                    "damping": 0.05,
+                    "far": 0.5,
+                    "first": "a0000003-0000-0000-0000-000000000023",
+                    "force": 1000,
+                    "high": 0.7853981633974483,
+                    "kind": "hinge",
+                    "low": -1.9198621771937625,
+                    "middle": 0,
+                    "near": -0.5,
+                    "pace": 14,
+                    "period": 0.3,
+                    "phase": -1.5707963267948966,
+                    "reach": -0.4363323129985824,
+                    "second": "a0000003-0000-0000-0000-000000000026",
+                    "shiftApplied": 100,
+                    "shiftDamping": 0,
+                    "shiftMotor": "off",
+                    "shiftPace": 0.5,
+                    "shiftRange": "free",
+                    "shiftSpeed": 0.5,
+                    "shiftTarget": 0,
+                    "sides": "one",
+                    "speed": 3.141592653589793,
+                    "torque": 45,
+                    "turnMotor": "swing",
+                    "turnRange": "limited"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "meshes": {}
+}
