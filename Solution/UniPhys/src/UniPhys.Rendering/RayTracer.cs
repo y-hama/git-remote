@@ -60,6 +60,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     private MemoryBuffer1D<Float3, Stride1D.Dense>? raw;
     /// <summary>星空の表。</summary>
     private MemoryBuffer1D<float, Stride1D.Dense>? starry;
+    private WarpedSky? warped;
     private readonly StarGlow glow = new(accelerator);
     private readonly JointMarks marks = new(accelerator);
     private readonly Input<ShapeData> shapeInput = new(accelerator);
@@ -121,7 +122,14 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         if (sample == 1)
             add(blocks, blockSize, 1, color!.View, (sum ??= accelerator.Allocate1D<Float3>(pixels)).View);
         var hole = Hole(scene);
-        if (lenses.Count > 0)
+        var warp = surfaces?.Values.FirstOrDefault(s => s.Warp is not null)?.Warp;
+        if (warp is not null)
+        {
+            warped ??= new(accelerator);
+            warped.Draw(blocks, blockSize, view, camera, warp, Light(pixels));
+            film.Draw(blocks, blockSize, 1, raw!.View, color!.View);
+        }
+        else if (lenses.Count > 0)
         {
             lensed ??= accelerator.LoadAutoGroupedStreamKernel<Index1D, int, CameraData, ArrayView<LensData>, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<uint>, ArrayView<float>, ArrayView<Float3>>(LensedBlock);
             lensed(blocks, blockSize, view, lensInput.Upload(lenses), shapeInput.Upload(shapes), lightInput.Upload(lights), nodeInput.Upload(nodes), triangleInput.Upload(triangles), warmthInput.Upload(warmth), color!.View, depth!.View, normal!.View);
@@ -138,35 +146,31 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             var curve = Curve(scene, hole, camera, shapes, warmth, surfaces?.GetValueOrDefault(hole.Id));
             bent ??= accelerator.LoadAutoGroupedStreamKernel<Index1D, int, CameraData, KerrData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<float>, ArrayView<Float3>, ArrayView<float>, ArrayView<Float3>>(BentBlock);
             var (things, lamps, tree, faces, tables) = (shapeInput.Upload(shapes), lightInput.Upload(lights), nodeInput.Upload(nodes), triangleInput.Upload(triangles), warmthInput.Upload(warmth));
-            if (raw?.Length != pixels)
-            {
-                raw?.Dispose();
-                raw = accelerator.Allocate1D<Float3>(pixels);
-            }
+            Light(pixels);
             if (curve.Sky != 0 && starry?.Length == 1)
             {
                 starry.Dispose();
                 starry = null;
             }
-            bent(blocks, blockSize, view, curve, things, lamps, tree, faces, tables, (starry ??= accelerator.Allocate1D(curve.Sky != 0 ? Starlight.Table : [0f])).View, raw.View, depth!.View, normal!.View);
+            bent(blocks, blockSize, view, curve, things, lamps, tree, faces, tables, (starry ??= accelerator.Allocate1D(curve.Sky != 0 ? Starlight.Table : [0f])).View, raw!.View, depth!.View, normal!.View);
             // 電波の強さを表す色は、そのまま見せる。
             var exposure = hole.Trait(TraitKeys.BlackHole)!.Text("disk") == "gas" ? 0f : (float)hole.Trait(TraitKeys.BlackHole)!.Real("exposure");
-            film.Draw(blocks, blockSize, exposure, raw.View, color!.View);
+            film.Draw(blocks, blockSize, exposure, raw!.View, color!.View);
         }
         // 重ね合わせまでデバイスで行い、読み出しと圧縮を1枚で済ませる。
         // 補助線はまっすぐな光線で描くので、空間が曲がる所では、物体と位置が合わない。
-        if (hole is null && lenses.Count == 0 && (scene.View.ShowGrid || scene.View.ShowAxes))
-            guide(blocks, blockSize, view, GuideData.Create(scene.View, camera), depth.View, normal.View, color.View);
+        if (warp is null && hole is null && lenses.Count == 0 && (scene.View.ShowGrid || scene.View.ShowAxes))
+            guide(blocks, blockSize, view, GuideData.Create(scene.View, camera), depth!.View, normal!.View, color.View);
         if (surfaces is not null && scene.InTreeOrder().Where(n => surfaces.GetValueOrDefault(n.Id)?.Wave is not null).ToArray() is { Length: > 0 } waves)
-            haze.Draw(blocks, blockSize, view, camera, [.. waves.Select(n => (surfaces[n.Id].Wave!, (n as SceneObject)?.Trait(TraitKeys.Appearance)?.Vector("color")))], depth.View, color.View);
+            haze.Draw(blocks, blockSize, view, camera, [.. waves.Select(n => (surfaces[n.Id].Wave!, (n as SceneObject)?.Trait(TraitKeys.Appearance)?.Vector("color")))], depth!.View, color.View);
         foreach (var source in scene.InTreeOrder().OfType<SceneObject>())
             if (surfaces?.GetValueOrDefault(source.Id)?.Jet is { } flow)
-                jet.Draw(blocks, blockSize, view, camera, flow, source.Trait(TraitKeys.Jet)?.Real("bright") ?? 1, depth.View, color.View);
+                jet.Draw(blocks, blockSize, view, camera, flow, source.Trait(TraitKeys.Jet)?.Real("bright") ?? 1, depth!.View, color.View);
         if (surfaces is not null && scene.InTreeOrder().Select(n => surfaces.GetValueOrDefault(n.Id) is { } look ? look.Plasma?.Picture(((SceneObject)n).Trait(TraitKeys.Plasma)!) ?? look.Slice : null).OfType<FieldSlice>().ToArray() is { Length: > 0 } slices)
-            paint.Draw(blocks, blockSize, view, camera, slices, depth.View, color.View);
+            paint.Draw(blocks, blockSize, view, camera, slices, depth!.View, color.View);
         if (surfaces is not null && scene.InTreeOrder().OfType<SceneObject>().Where(n => surfaces.GetValueOrDefault(n.Id)?.Shines == true).ToArray() is { Length: > 0 } stars)
-            glow.Draw(blocks, blockSize, view, camera, [.. stars.Select(n => (surfaces[n.Id], n.Trait(TraitKeys.Appearance)?.Vector("color") ?? new(0.8, 0.8, 0.8)))], depth.View, color.View);
-        if (joints && hole is null && lenses.Count == 0)
+            glow.Draw(blocks, blockSize, view, camera, [.. stars.Select(n => (surfaces[n.Id], n.Trait(TraitKeys.Appearance)?.Vector("color") ?? new(0.8, 0.8, 0.8)))], depth!.View, color.View);
+        if (joints && warp is null && hole is null && lenses.Count == 0)
             marks.Draw(blocks, blockSize, view, camera, scene, color.View);
         if (gizmo is not null)
             handle(blocks, blockSize, view, GizmoData.Create(gizmo, camera, width, height), color.View);
@@ -221,6 +225,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         haze.Dispose();
         paint.Dispose();
         jet.Dispose();
+        warped?.Dispose();
         raw?.Dispose();
         starry?.Dispose();
         glow.Dispose();
@@ -245,6 +250,17 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         bounced?.Dispose();
         bounced = null;
         staging?.Dispose();
+    }
+
+    /// <summary>色にする前の光を入れる場所。</summary>
+    private ArrayView<Float3> Light(int pixels)
+    {
+        if (raw?.Length != pixels)
+        {
+            raw?.Dispose();
+            raw = accelerator.Allocate1D<Float3>(pixels);
+        }
+        return raw.View;
     }
 
     private void Resize(int pixels)

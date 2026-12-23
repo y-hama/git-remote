@@ -25,6 +25,10 @@ public sealed class MergerWorld : IWorld
     private readonly double tick, whole;
     private readonly double[] start = [0, 0];
     private readonly bool waves;
+    /// <summary>本当の見え方で描く時だけ、光の道すじを決める量をためる。</summary>
+    private readonly WarpRecorder? recorder;
+    /// <summary>ためる間隔 [歩]。</summary>
+    private readonly int every;
     private readonly Vector3D[] centers;
     private readonly Horizon?[] horizons = new Horizon?[2];
     private readonly double[] masses = [0, 0];
@@ -51,13 +55,43 @@ public sealed class MergerWorld : IWorld
         var data = Prepare(pair, merger.Momentum);
         whole = data.Mass;
 
-        // 小さい方のブラックホールを解ける細かさで、2つとも入る範囲を等間隔にする。
-        var still = merger.Momentum == Vector3D.Zero && pair.All(h => h.Spin == 0);
-        solver = new(accelerator, SpacetimeGrid.Fitted(merger.Cells, reach, pair.Max(h => h.Position.Length) + 0.15, 0.2, widening, still), data.At);
+        solver = new(accelerator, Grid(merger), data.At);
         tick = solver.LongestStep;
+        every = Math.Max(1, (int)Math.Round(0.5 / tick));
+        if (trait.Text("display") == "sky")
+            (recorder = Recorder(solver.Grid, merger, whole)).Add(0, solver.Read());
         TimeStep = tick * merger.Unit / Electromagnetism.LightSpeed;
         for (var i = 0; i < 2; i++)
             start[i] = data.MassOf(i);
+    }
+
+    /// <summary>小さい方のブラックホールを解ける細かさで、2つとも入る範囲を等間隔にした格子。</summary>
+    private static SpacetimeGrid Grid(Merger merger)
+    {
+        MergerHole[] pair = [merger.First, merger.Second];
+        var still = merger.Momentum == Vector3D.Zero && pair.All(h => h.Spin == 0);
+        return SpacetimeGrid.Fitted(merger.Cells, reach, pair.Max(h => h.Position.Length) + 0.15, 0.2, widening, still);
+    }
+
+    /// <summary>角運動量は、軌道の分と自転の分の和。</summary>
+    private static WarpRecorder Recorder(SpacetimeGrid grid, Merger merger, double whole)
+    {
+        MergerHole[] pair = [merger.First, merger.Second];
+        var apart = (pair[0].Position - pair[1].Position).Length;
+        // 遠くの式は球に近い時空のものなので、2つの間隔より十分に遠い所でつなぐ。
+        return new(grid, Math.Min(8 + 1.5 * apart, 0.98 * reach / WarpedSpace.Margin), whole, apart * merger.Momentum.Y + pair.Sum(h => h.Spin * h.Mass * h.Mass));
+    }
+
+    /// <summary>まだ動かしていない時の見え方。色を付けて描く時は null。</summary>
+    public static Surface? Still(SceneObject node, Pose pose)
+    {
+        if (node.Trait(TraitKeys.Merger)!.Text("display") != "sky")
+            return null;
+        var merger = Merger.Of(node.Trait(TraitKeys.Merger)!);
+        var (data, grid) = (Prepare([merger.First, merger.Second], merger.Momentum), Grid(merger));
+        var recorder = Recorder(grid, merger, data.Mass);
+        recorder.Add(0, (i, j, k) => data.At(new(grid.Map(grid.Offset(i, grid.MirrorX), 0).Place, grid.Map(grid.Offset(j, grid.MirrorY), 1).Place, grid.Map(grid.Offset(k, grid.MirrorZ), 2).Place)));
+        return Merger.Preview(node, pose) with { Warp = recorder.Space(pose, merger.Unit, 0) };
     }
 
     /// <summary>それぞれの質量が望みの値になる、始めの時空を求める。</summary>
@@ -87,6 +121,8 @@ public sealed class MergerWorld : IWorld
         steps++;
         if (steps % 5 == 0)
             Follow(5 * tick);
+        if (steps % every == 0)
+            recorder?.Add(solver.Time, solver.Read());
     }
 
     /// <summary>ブラックホールの中心は、座標の流れに乗って動く。</summary>
@@ -129,6 +165,8 @@ public sealed class MergerWorld : IWorld
             surface = Merger.Draw(pose, merger.Unit, [.. centers.Select((c, i) => (c, horizons[i] is { } h ? (Func<Vector3D, double>)h.Radius : _ => (i == 0 ? merger.First : merger.Second).Mass / 2))]);
         if (waves && Halt is null)
             surface = surface with { Slice = Waves() };
+        if (recorder is not null)
+            surface = surface with { Warp = recorder.Space(pose, merger.Unit, solver.Time) };
         var mass = merger.Mass;
         var report = new MergerReport(merged is null ? (centers[0] - centers[1]).Length * merger.Unit : 0,
             merged is null ? (horizons[0]?.Mass ?? start[0]) * mass : null, merged is null ? (horizons[1]?.Mass ?? start[1]) * mass : null,
@@ -179,6 +217,10 @@ public sealed class MergerWorld : IWorld
             Advice = new("始めの間隔が狭すぎて、円に近い軌道になりません。間隔を広げてください", "The holes start too close for a nearly circular orbit; start them farther apart"),
         };
         yield return new(new("位置", "Positions"), new("曲がった時空には決まった座標が無いので、計算に使う座標（1+log、Γ-driver）の位置に描く。遠くでは普通の距離になる", "Curved spacetime has no unique coordinates; positions are drawn in those of the computation and become ordinary distances far away"), new("地平面の面積と質量は、座標によらない", "Areas and masses of the horizons do not depend on the coordinates"));
-        yield return new(new("見え方", "Appearance"), new("光の曲がりは描かない。地平面は光を出さず真っ黒だが、動きが見えるように、物体の色を付けて描く", "Bending of light is not drawn. The horizons give off no light and are truly black, but are painted in the object's color so that their motion can be seen"), new("重力波の色は、曲がりの強さ Ψ4 に距離を掛けたもの", "Wave colors show the curvature Ψ4 times distance"));
+        if (recorder is not null)
+            yield return new(new("見え方", "Appearance"), new("星の光の道すじを、計算した時空の中でさかのぼって追う。光が進む間のブラックホールの動きも入る。始めの少しの間は、それより前の時空が無いので、止まった像になる", "Starlight is traced backward through the computed spacetime, including the motion of the holes while the light travels. The view stands still at first because the earlier spacetime is unknown"),
+                new("格子の外は、質量と回転だけで決まる遠くの時空とみなす。表面積と角運動量でつなぐので、座標の選び方によらない", "Outside the grid, spacetime is set by mass and spin alone; the two are joined by area and angular momentum, independent of coordinates"));
+        else
+            yield return new(new("見え方", "Appearance"), new("光の曲がりは描かない。地平面は光を出さず真っ黒だが、動きが見えるように、物体の色を付けて描く", "Bending of light is not drawn. The horizons give off no light and are truly black, but are painted in the object's color so that their motion can be seen"), new("重力波の色は、曲がりの強さ Ψ4 に距離を掛けたもの", "Wave colors show the curvature Ψ4 times distance"));
     }
 }

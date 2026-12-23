@@ -90,6 +90,7 @@ scripts/run.sh scenes/m0-basic.uniphys.json
 | `scenes/m8-expansion.uniphys.json` | 同じ宇宙が、始まりの頃から 16 倍に広がる様子 |
 | `scenes/m9-merger.uniphys.json` | 回り合う2つのブラックホールが1つになり、重力波が渦を描いて広がる |
 | `scenes/m9-headon.uniphys.json` | 止まって始まる2つのブラックホールが、引き合って正面からぶつかる |
+| `scenes/m9-shadows.uniphys.json` | 回り合う2つのブラックホールの本当の見え方。黒い影のまわりで星空がゆがみ、影が1つになる |
 | `scenes/m9-star.uniphys.json` | 太陽の 1.4 倍の重さで半径 14 km の中性子星が、膨らんだり縮んだりする |
 | `scenes/m9-collapse.uniphys.json` | 重すぎる中性子星がつぶれて、ブラックホールになる |
 | `scenes/m9-tide.uniphys.json` | 太陽と同じ星が、天の川の中心くらいの重さのブラックホールに近づき、引き裂かれて細い筋になる |
