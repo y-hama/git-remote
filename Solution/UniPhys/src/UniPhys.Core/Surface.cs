@@ -116,6 +116,9 @@ public sealed record Surface(SurfaceLayout Layout, Vector3D[] Vertices)
     /// <summary>電波を出す、光速に近い噴流。</summary>
     public JetFlow? Jet { get; init; }
 
+    /// <summary>計算で求めた時空。これがあれば、物体の代わりに、時空ごしに見える星空を描く。</summary>
+    public WarpedSpace? Warp { get; init; }
+
     /// <summary>磁場を持つ気体。</summary>
     public PlasmaSheet? Plasma { get; init; }
 

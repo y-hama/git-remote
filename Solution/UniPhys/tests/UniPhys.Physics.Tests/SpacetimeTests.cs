@@ -130,9 +130,13 @@ public sealed class SpacetimeTests : IDisposable
         var id = new Guid(1, 0, 0, new byte[8]);
         SceneEdit Set(string key, PropertyValue value) => new SceneEdit.SetProperty(id, TraitKeys.Merger, key, value);
         var scene = SceneEditor.Apply(Scene.Create(SceneScale.Macro), new SceneEdit.Batch([new SceneEdit.AddObject(id, "ブラックホール", null, [TraitKeys.Merger]),
-            Set("first", new PropertyValue.Real(30 * sun)), Set("second", new PropertyValue.Real(30 * sun)), Set("apart", new PropertyValue.Real(2.5)), Set("motion", new PropertyValue.Text("still")), Set("grid", new PropertyValue.Text("coarse"))])).Scene;
+            Set("first", new PropertyValue.Real(30 * sun)), Set("second", new PropertyValue.Real(30 * sun)), Set("apart", new PropertyValue.Real(2.5)), Set("motion", new PropertyValue.Text("still")), Set("grid", new PropertyValue.Text("coarse")), Set("display", new PropertyValue.Text("sky"))])).Scene;
         using var world = new MergerWorld(scene, Accelerator);
         MergerReport Report() => world.Look().Bodies[id].Merger!;
+        WarpedSpace Warp() => world.Look().Surfaces[id].Warp!;
+        // 動かす前の見え方は、計算の始めの時空と同じ。
+        var still = MergerWorld.Still((SceneObject)scene.Nodes[id], scene.WorldPose(id))!.Warp!;
+        Assert.All(still.Frames[0].Values.Zip(Warp().Frames[0].Values), v => Assert.Equal(v.First, v.Second, 1e-4f));
         Assert.InRange(Report().First!.Value / sun, 28.5, 31.5);
         for (var i = 0; i < 150 && Report().Whole is null; i++)
             for (var k = 0; k < 10; k++)
@@ -140,6 +144,11 @@ public sealed class SpacetimeTests : IDisposable
         // できたばかりの地平面は、まわりを吸い込んで大きくなる。落ち着くまで待つ。
         for (var i = 0; i < 160; i++)
             world.Step();
+        // 光が通り抜ける時間の分までを、間をあけずにためている。
+        var (space, frames) = (Warp(), Warp().Frames);
+        Assert.InRange(frames[^1].Time - frames[0].Time, 10, 2 * space.Reach + 12);
+        Assert.All(frames.Zip(frames.Skip(1)), f => Assert.InRange(f.Second.Time - f.First.Time, 0.2, 0.8));
+        Assert.InRange(frames[^1].Time - space.Passing, space.Reach, space.Reach + 6);
         // 引き合うエネルギーの分だけ、始めから2つの質量の和より軽い。波になるのは 0.1% ほどなので、残りは計算の誤差。
         var (whole, lost) = (Report().Whole!.Value, Report().Lost!.Value);
         Assert.InRange((whole + lost) / (60 * sun), 0.88, 0.92);
