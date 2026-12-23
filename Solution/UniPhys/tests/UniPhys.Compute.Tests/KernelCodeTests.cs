@@ -22,9 +22,7 @@ public class KernelCodeTests
     [Fact]
     public void Kernels_do_not_read_stale_loop_values_on_OpenCL()
     {
-        var kernels = Directory.GetFiles(AppContext.BaseDirectory, "UniPhys.*.dll")
-            .Where(f => !Path.GetFileName(f).Contains(".Tests"))
-            .SelectMany(f => Assembly.LoadFrom(f).GetTypes()).SelectMany(Kernels).ToArray();
+        var kernels = All();
         // 探し方が壊れて、何も調べずに合格するのを防ぐ。
         Assert.True(kernels.Length > 100, $"見つかったカーネルは {kernels.Length} 個だけです");
         using var compiler = new Compiler();
@@ -38,6 +36,19 @@ public class KernelCodeTests
         using var compiler = new Compiler();
         Assert.NotEmpty(StaleReads(compiler.Source(((Delegate)Defective).Method)));
     }
+
+    [Fact]
+    public void Kernels_compile_in_any_order()
+    {
+        // シーンを開く順で、変換の順が変わる。1つの組で変換した型が、後のカーネルに影響しないこと。
+        using var compiler = new Compiler();
+        foreach (var kernel in All().Reverse())
+            Assert.NotEmpty(compiler.Source(kernel));
+    }
+
+    private static MethodInfo[] All() => [.. Directory.GetFiles(AppContext.BaseDirectory, "UniPhys.*.dll")
+        .Where(f => !Path.GetFileName(f).Contains(".Tests"))
+        .SelectMany(f => Assembly.LoadFrom(f).GetTypes()).SelectMany(Kernels)];
 
     /// <summary>箱の階層をたどるループと同じ形。continue の道すじで best が変わらない。</summary>
     private static void Defective(Index1D index, ArrayView<int> skip, ArrayView<float> values, ArrayView<float> result)
@@ -102,7 +113,7 @@ public class KernelCodeTests
     /// <summary>OpenCL のデバイスを使わずに、カーネルを OpenCL C へ変換する。</summary>
     private sealed class Compiler : IDisposable
     {
-        private readonly Context context = Context.Create(b => b.EnableAlgorithms().Optimize(OptimizationLevel.O2));
+        private readonly Context context = Context.Create(b => b.EnableAlgorithms().Optimize(OptimizationLevel.O2)).FlattenStructures();
         private readonly CLBackend backend;
 
         public Compiler() => backend = new(context, new(true, true, true, true, true), CLDeviceVendor.Intel, new(2, 0));

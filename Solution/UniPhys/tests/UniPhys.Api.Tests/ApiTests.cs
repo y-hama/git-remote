@@ -251,6 +251,17 @@ public sealed class ApiTests : IDisposable
     }
 
     [Fact]
+    public void Speed_is_measured_for_a_demo()
+    {
+        using var devices = new UniPhys.Compute.ComputeDevices(cpuOnly: true);
+        var lines = new List<string>();
+        UniPhys.Backend.SpeedTest.Run(devices, Backend.Scenes, "m1-rigid", lines.Add);
+        var cells = Assert.Single(lines, l => l.StartsWith("| m1-rigid |", StringComparison.Ordinal)).Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(7, cells.Length);
+        Assert.All(cells[3..], c => Assert.True(double.Parse(c, System.Globalization.CultureInfo.InvariantCulture) > 0));
+    }
+
+    [Fact]
     public async Task Overlapping_objects_are_refused_with_the_reason()
     {
         await AddBall("rigid", 0, 0);
