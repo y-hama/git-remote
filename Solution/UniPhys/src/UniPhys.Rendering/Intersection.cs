@@ -292,6 +292,7 @@ public static class Intersection
         var reach = limit;
         var inv = new Float3(1f / d.X, 1f / d.Y, 1f / d.Z);
         var i = first;
+        // 外れた節でも continue を使わず、1か所から次へ進む（仕様06「カーネルのループの書き方」）。
         while (i < first + count)
         {
             var node = nodes[i];
@@ -299,51 +300,51 @@ public static class Intersection
             Slab(node.Min.X, node.Max.X, o.X, inv.X, ref near, ref far);
             Slab(node.Min.Y, node.Max.Y, o.Y, inv.Y, ref near, ref far);
             Slab(node.Min.Z, node.Max.Z, o.Z, inv.Z, ref near, ref far);
-            if (near > far)
+            var next = node.Skip;
+            if (!(near > far))
             {
-                i = node.Skip;
-                continue;
-            }
-            for (var k = 0; k < node.TriangleCount; k++)
-            {
-                var tri = triangles[node.FirstTriangle + k];
-                if (balls)
+                for (var k = 0; k < node.TriangleCount; k++)
                 {
-                    // 中心に最も近い点から測り、桁落ちを防ぐ。
-                    var to = tri.A - o;
-                    var along = Float3.Dot(to, d);
-                    var off = d * along - to;
-                    var h = tri.E1.X * tri.E1.X - Float3.Dot(off, off);
-                    if (h < 0f)
-                        continue;
-                    h = XMath.Sqrt(h);
-                    var at = along - h > min ? along - h : along + h;
-                    if (at > min && at < reach)
+                    var tri = triangles[node.FirstTriangle + k];
+                    if (balls)
                     {
-                        reach = at;
-                        best = new() { T = at, Normal = off + d * (at - along) };
+                        // 中心に最も近い点から測り、桁落ちを防ぐ。
+                        var to = tri.A - o;
+                        var along = Float3.Dot(to, d);
+                        var off = d * along - to;
+                        var h = tri.E1.X * tri.E1.X - Float3.Dot(off, off);
+                        if (h < 0f)
+                            continue;
+                        h = XMath.Sqrt(h);
+                        var at = along - h > min ? along - h : along + h;
+                        if (at > min && at < reach)
+                        {
+                            reach = at;
+                            best = new() { T = at, Normal = off + d * (at - along) };
+                        }
+                        continue;
                     }
-                    continue;
+                    var p = Float3.Cross(d, tri.E2);
+                    var det = Float3.Dot(tri.E1, p);
+                    if (det == 0f)
+                        continue;
+                    var s = o - tri.A;
+                    var u = Float3.Dot(s, p) / det;
+                    var q = Float3.Cross(s, tri.E1);
+                    var v = Float3.Dot(d, q) / det;
+                    var t = Float3.Dot(tri.E2, q) / det;
+                    // 隣り合う三角形の継ぎ目から向こうが見えないよう、わずかに広げる。
+                    if (u >= -1e-6f && v >= -1e-6f && u + v <= 1f + 1e-6f && t > min && t < reach)
+                    {
+                        reach = t;
+                        best = new() { T = t, Normal = Float3.Cross(tri.E1, tri.E2), Smooth = tri.NormalA * (1f - u - v) + tri.NormalB * u + tri.NormalC * v };
+                    }
                 }
-                var p = Float3.Cross(d, tri.E2);
-                var det = Float3.Dot(tri.E1, p);
-                if (det == 0f)
-                    continue;
-                var s = o - tri.A;
-                var u = Float3.Dot(s, p) / det;
-                var q = Float3.Cross(s, tri.E1);
-                var v = Float3.Dot(d, q) / det;
-                var t = Float3.Dot(tri.E2, q) / det;
-                // 隣り合う三角形の継ぎ目から向こうが見えないよう、わずかに広げる。
-                if (u >= -1e-6f && v >= -1e-6f && u + v <= 1f + 1e-6f && t > min && t < reach)
-                {
-                    reach = t;
-                    best = new() { T = t, Normal = Float3.Cross(tri.E1, tri.E2), Smooth = tri.NormalA * (1f - u - v) + tri.NormalB * u + tri.NormalC * v };
-                }
+                if (any && best.T < Miss)
+                    return best;
+                next = i + 1;
             }
-            if (any && best.T < Miss)
-                return best;
-            i++;
+            i = next;
         }
         return best;
     }
