@@ -27,6 +27,10 @@ public struct KerrData
     /// <summary>円盤の温度の表の始めの番号と、色の表の始めの番号。円盤の明るさに掛ける値。</summary>
     public int DiskFirst, ShiftFirst;
     public float Exposure;
+    /// <summary>円盤の光のずれの強さ、乱れの強さ、光学的な厚さ、模様が進んだ時間 [GM/c³]。</summary>
+    public float DiskShift, DiskDetail, DiskDepth, Age;
+    /// <summary>1 なら、背景に星空を描く。</summary>
+    public int Sky;
     /// <summary>これより内側へ入った光線は、もう外へ出ず、何にも当たらない。</summary>
     public float Lost;
     /// <summary>これより遠くへ離れていく光線は、もう戻らず、何にも当たらない。</summary>

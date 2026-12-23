@@ -58,6 +58,9 @@ public sealed record Surface(SurfaceLayout Layout, Vector3D[] Vertices)
     /// <summary>光る点ごとの、物体の色に掛ける色。空なら、どの点も物体の色で光る。</summary>
     public Vector3D[] Tints { get; init; } = [];
 
+    /// <summary>ブラックホールのまわりで進んだ時間 [GM/c³]。円盤の模様を回すのに使う。</summary>
+    public double Age { get; init; }
+
     /// <summary>面ではなく、もやとして描く波。</summary>
     public WaveField? Wave { get; init; }
 
