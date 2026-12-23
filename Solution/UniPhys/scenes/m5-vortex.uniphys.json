@@ -59,7 +59,7 @@
             "hot": 100,
             "grid": "normal",
             "display": "density",
-            "span": 4,
+            "span": 6,
             "lines": "show"
           }
         }
