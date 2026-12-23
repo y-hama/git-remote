@@ -47,6 +47,10 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
 
     private readonly WaveHaze haze = new(accelerator);
     private readonly SlicePaint paint = new(accelerator);
+    private readonly Glare glare = new(accelerator);
+    private readonly SpaceNet net = new(accelerator);
+    /// <summary>画面の値に直す前の、光の量。ブラックホールのあるシーンだけで使う。</summary>
+    private MemoryBuffer1D<Float3, Stride1D.Dense>? raw;
     private readonly StarGlow glow = new(accelerator);
     private readonly Input<ShapeData> shapeInput = new(accelerator);
     private readonly Input<LightData> lightInput = new(accelerator);
@@ -112,10 +116,34 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             trace(blocks, blockSize, view, shapeInput.Upload(shapes), lightInput.Upload(lights), nodeInput.Upload(nodes), triangleInput.Upload(triangles), warmthInput.Upload(warmth), color!.View, depth!.View, normal!.View);
         else
         {
-            var curve = Curve(scene, hole, camera, shapes, warmth, surfaces?.GetValueOrDefault(hole.Id)?.Gas);
-            bent ??= accelerator.LoadAutoGroupedStreamKernel<Index1D, int, CameraData, KerrData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<uint>, ArrayView<float>, ArrayView<Float3>>(BentBlock);
-            bent(blocks, blockSize, view, curve, shapeInput.Upload(shapes), lightInput.Upload(lights), nodeInput.Upload(nodes), triangleInput.Upload(triangles), warmthInput.Upload(warmth), color!.View, depth!.View, normal!.View);
+            var curve = Curve(scene, hole, camera, shapes, warmth, surfaces?.GetValueOrDefault(hole.Id));
+            bent ??= accelerator.LoadAutoGroupedStreamKernel<Index1D, int, CameraData, KerrData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<Float3>, ArrayView<float>, ArrayView<Float3>>(BentBlock);
+            var (things, lamps, tree, faces, tables) = (shapeInput.Upload(shapes), lightInput.Upload(lights), nodeInput.Upload(nodes), triangleInput.Upload(triangles), warmthInput.Upload(warmth));
+            if (raw?.Length != pixels)
+            {
+                raw?.Dispose();
+                raw = accelerator.Allocate1D<Float3>(pixels);
+            }
+            bent(blocks, blockSize, view, curve, things, lamps, tree, faces, tables, raw.View, depth!.View, normal!.View);
+            // 電波の強さを表す色は、そのまま見せる。
+            var strength = hole.Trait(TraitKeys.BlackHole)!.Text("disk") == "gas" ? 0f : (float)hole.Trait(TraitKeys.BlackHole)!.Real("glare");
+            if (strength > 0f && height == view.Height)
+                glare.Spread(raw.View, width, height, small: false);
+            else if (strength > 0f)
+            {
+                // 帯に分けて描く時は、全体を小さく描いたものから、にじみを作る。
+                var small = new CameraData(camera, Glare.Shrunk(width), Glare.Shrunk(view.Height));
+                var count = small.Width * small.Height;
+                using var whole = accelerator.Allocate1D<Float3>(count);
+                using var distance = accelerator.Allocate1D<float>(count);
+                using var facing = accelerator.Allocate1D<Float3>(count);
+                bent((count + blockSize - 1) / blockSize, blockSize, small, curve, things, lamps, tree, faces, tables, whole.View, distance.View, facing.View);
+                glare.Spread(whole.View, small.Width, small.Height, small: true);
+            }
+            glare.Draw(blocks, blockSize, view, strength, raw.View, color!.View);
         }
+        if (hole?.Trait(TraitKeys.BlackHole) is { } shaped && shaped.Text("fabric") == "net")
+            net.Draw(blocks, blockSize, view, camera, scene.WorldPose(hole.Id), shaped.Real("mass") * Units.GravitationalRadius, shaped.Real("spin"), depth!.View, color!.View);
         // 重ね合わせまでデバイスで行い、読み出しと圧縮を1枚で済ませる。
         // 補助線はまっすぐな光線で描くので、空間が曲がる所では、物体と位置が合わない。
         if (hole is null && lenses.Count == 0 && (scene.View.ShowGrid || scene.View.ShowAxes))
@@ -125,7 +153,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         if (surfaces is not null && scene.InTreeOrder().Select(n => surfaces.GetValueOrDefault(n.Id)?.Slice).OfType<FieldSlice>().ToArray() is { Length: > 0 } slices)
             paint.Draw(blocks, blockSize, view, camera, slices, depth.View, color.View);
         if (surfaces is not null && scene.InTreeOrder().OfType<SceneObject>().Where(n => surfaces.GetValueOrDefault(n.Id)?.Shines == true).ToArray() is { Length: > 0 } stars)
-            glow.Draw(blocks, blockSize, view, camera, [.. stars.Select(n => (surfaces[n.Id].Vertices, n.Trait(TraitKeys.Appearance)?.Vector("color") ?? new(0.8, 0.8, 0.8)))], depth.View, color.View);
+            glow.Draw(blocks, blockSize, view, camera, [.. stars.Select(n => (surfaces[n.Id], n.Trait(TraitKeys.Appearance)?.Vector("color") ?? new(0.8, 0.8, 0.8)))], depth.View, color.View);
         if (gizmo is not null)
             handle(blocks, blockSize, view, GizmoData.Create(gizmo, camera, width, height), color.View);
         if (sample > 0)
@@ -165,7 +193,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             pick(1, view, y * width + x, shapeInput.Upload(shapes), nodeInput.Upload(nodes), triangleInput.Upload(triangles), picked.View);
         else
         {
-            var curve = Curve(scene, hole, camera, shapes, warmth, surfaces?.GetValueOrDefault(hole.Id)?.Gas);
+            var curve = Curve(scene, hole, camera, shapes, warmth, surfaces?.GetValueOrDefault(hole.Id));
             bentPick ??= accelerator.LoadAutoGroupedStreamKernel<Index1D, CameraData, KerrData, int, ArrayView<ShapeData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<int>>(BentPickKernel);
             bentPick(1, view, curve, y * width + x, shapeInput.Upload(shapes), nodeInput.Upload(nodes), triangleInput.Upload(triangles), warmthInput.Upload(warmth), picked.View);
         }
@@ -178,6 +206,9 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     {
         haze.Dispose();
         paint.Dispose();
+        glare.Dispose();
+        net.Dispose();
+        raw?.Dispose();
         glow.Dispose();
         shapeInput.Dispose();
         lensInput.Dispose();

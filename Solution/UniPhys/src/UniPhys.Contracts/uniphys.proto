@@ -92,6 +92,7 @@ message PropertySchema {
   repeated Option options = 9;
   string visible_when_key = 10;
   repeated string visible_when_values = 11;
+  bool editable_while_running = 12;   // 特性の editable_while_running が false でも、この項目だけは変えられる
 }
 message Option { string key = 1; Text name = 2; }
 

@@ -62,6 +62,7 @@
   <data name="RemoveTrait" xml:space="preserve"><value>Remove this trait</value></data>
   <data name="None" xml:space="preserve"><value>None</value></data>
   <data name="Browse" xml:space="preserve"><value>Browse…</value></data>
+  <data name="RunningLooksOnly" xml:space="preserve"><value>Only the look can be changed while running.</value></data>
   <data name="RunningReadOnly" xml:space="preserve"><value>Editing is locked while running. Pause first.</value></data>
   <data name="EnterNumber" xml:space="preserve"><value>Enter a number</value></data>
   <data name="CurrentValue" xml:space="preserve"><value>Current value</value></data>

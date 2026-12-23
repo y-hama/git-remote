@@ -198,11 +198,12 @@ public sealed class ApiTests : IDisposable
         Assert.Null(reset.Physics);
     }
 
-    /// <summary>落ちる速さが弾性波よりずっと速くなると、計算できないので止まる。止まる時刻と位置は、描画の速さによらない。</summary>
+    /// <summary>他の物体があるシーンで、落ちる速さが弾性波よりずっと速くなると、近づいたことを見落とすおそれがあるので止まる。止まる時刻と位置は、描画の速さによらない。</summary>
     [Fact]
     public async Task Too_fast_motion_halts_at_the_same_state_at_any_frame_rate()
     {
         var id = await AddBall("elastic", 0, 0);
+        await AddBall("elastic", 5, 0);
         await backend.Edit(false, new EditItem { SetGravity = new() { Z = -1e5 } });
         var ends = new List<(long, double, long)>();
         foreach (var fps in (int[])[15, 60])

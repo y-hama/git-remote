@@ -1,0 +1,71 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Macro",
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": true,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        0
+      ],
+      "distance": 3.320716395875861e+24,
+      "azimuth": -1.2,
+      "elevation": 0.35,
+      "fov": 0.785
+    }
+  },
+  "gravity": [
+    0,
+    0,
+    0
+  ],
+  "timeScale": 3.15576e+16,
+  "nodes": [
+    {
+      "type": "object",
+      "id": "00000001-0000-0000-0000-000000000000",
+      "name": "宇宙の一部",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.45,
+              0.6,
+              1
+            ]
+          }
+        },
+        {
+          "key": "universe",
+          "values": {
+            "display": "pattern",
+            "radius": 1.229894961435504e+24,
+            "count": 14000
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -23,7 +23,8 @@ public sealed class StarSolver : IDisposable
 {
     private readonly Accelerator accelerator;
     private readonly int count, block, blocks;
-    private readonly float softening2;
+    private readonly float background;
+    private float softening2;
     private readonly double gravity;
     private readonly float[] masses;
     /// <summary>CPU で力を求める時の、成分ごとに並べた位置と質量。GPU では使わない。</summary>
@@ -31,14 +32,16 @@ public sealed class StarSolver : IDisposable
     private readonly StarPoint[] scratch;
     private readonly MemoryBuffer1D<StarPoint, Stride1D.Dense> positions, velocities, forces;
     private readonly Action<Index1D, int, float, ArrayView<StarPoint>, ArrayView<StarPoint>> pull;
-    private readonly Action<Index1D, int, float, float, ArrayView<StarPoint>, ArrayView<StarPoint>, ArrayView<StarPoint>> move;
+    private readonly Action<Index1D, int, float, float, float, ArrayView<StarPoint>, ArrayView<StarPoint>, ArrayView<StarPoint>> move;
 
     /// <param name="gravity">重力定数。</param>
     /// <param name="softening">星のぼけの大きさ。星の間隔より十分小さくする。</param>
+    /// <param name="background">原点から離れる向きに、距離に比例して働く加速度の係数。暗黒エネルギーの反発を表す。</param>
     /// <param name="wide">CPU で、いくつもの組を一度に計算する命令を使う。</param>
-    public StarSolver(Accelerator accelerator, IReadOnlyList<Star> stars, double gravity = 1, double softening = 0, bool wide = true)
+    public StarSolver(Accelerator accelerator, IReadOnlyList<Star> stars, double gravity = 1, double softening = 0, bool wide = true, double background = 0)
     {
         (this.accelerator, this.gravity, count, softening2) = (accelerator, gravity, stars.Count, (float)(softening * softening));
+        this.background = (float)background;
         block = accelerator.AcceleratorType == AcceleratorType.CPU ? 64 : 1;
         blocks = (count + block - 1) / block;
         lanes = wide && accelerator.AcceleratorType == AcceleratorType.CPU ? new float[4 * Padded] : null;
@@ -49,7 +52,7 @@ public sealed class StarSolver : IDisposable
         velocities = accelerator.Allocate1D(stars.Select(s => new StarPoint((float)s.Velocity.X, (float)s.Velocity.Y, (float)s.Velocity.Z, 0)).ToArray());
         forces = accelerator.Allocate1D<StarPoint>(count);
         pull = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, float, ArrayView<StarPoint>, ArrayView<StarPoint>>(Pull);
-        move = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, float, float, ArrayView<StarPoint>, ArrayView<StarPoint>, ArrayView<StarPoint>>(Move);
+        move = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, float, float, float, ArrayView<StarPoint>, ArrayView<StarPoint>, ArrayView<StarPoint>>(Move);
         Attract();
         accelerator.Synchronize();
     }
@@ -59,14 +62,17 @@ public sealed class StarSolver : IDisposable
 
     public double Time { get; private set; }
 
+    /// <summary>星のぼけの大きさを、次のステップから変える。</summary>
+    public void Soften(double softening) => softening2 = (float)(softening * softening);
+
     /// <summary>刻み dt で steps 回進める。</summary>
     public void Step(double dt, int steps = 1)
     {
         for (var i = 0; i < steps; i++)
         {
-            move(blocks, block, (float)(dt / 2), (float)dt, positions.View, velocities.View, forces.View);
+            move(blocks, block, (float)(dt / 2), (float)dt, background, positions.View, velocities.View, forces.View);
             Attract();
-            move(blocks, block, (float)(dt / 2), 0, positions.View, velocities.View, forces.View);
+            move(blocks, block, (float)(dt / 2), 0, background, positions.View, velocities.View, forces.View);
             Time += dt;
         }
         accelerator.Synchronize();
@@ -185,13 +191,13 @@ public sealed class StarSolver : IDisposable
     }
 
     /// <summary>速度を kick の時間だけ、位置を drift の時間だけ進める。</summary>
-    private static void Move(Index1D at, int block, float kick, float drift, ArrayView<StarPoint> positions, ArrayView<StarPoint> velocities, ArrayView<StarPoint> forces)
+    private static void Move(Index1D at, int block, float kick, float drift, float background, ArrayView<StarPoint> positions, ArrayView<StarPoint> velocities, ArrayView<StarPoint> forces)
     {
         var end = IntrinsicMath.Min((at + 1) * block, positions.IntLength);
         for (int i = at * block; i < end; i++)
         {
             var (p, v, f) = (positions[i], velocities[i], forces[i]);
-            v = new(v.X + f.X * kick, v.Y + f.Y * kick, v.Z + f.Z * kick, 0);
+            v = new(v.X + (f.X + background * p.X) * kick, v.Y + (f.Y + background * p.Y) * kick, v.Z + (f.Z + background * p.Z) * kick, 0);
             velocities[i] = v;
             positions[i] = new(p.X + v.X * drift, p.Y + v.Y * drift, p.Z + v.Z * drift, p.W);
         }

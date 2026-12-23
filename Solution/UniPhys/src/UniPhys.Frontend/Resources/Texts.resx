@@ -62,6 +62,7 @@
   <data name="RemoveTrait" xml:space="preserve"><value>この特性を削除</value></data>
   <data name="None" xml:space="preserve"><value>なし</value></data>
   <data name="Browse" xml:space="preserve"><value>参照…</value></data>
+  <data name="RunningLooksOnly" xml:space="preserve"><value>実行中は、見え方の項目だけ変えられます。</value></data>
   <data name="RunningReadOnly" xml:space="preserve"><value>実行中は編集できません。一時停止してください。</value></data>
   <data name="EnterNumber" xml:space="preserve"><value>数値を入力してください</value></data>
   <data name="CurrentValue" xml:space="preserve"><value>現在の値</value></data>

@@ -466,6 +466,16 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
                 Number("ブラックホールの中心からの半径 r", "Radius r from the black hole", Dimension.Length, body?.Geodesic?.Radius);
                 Number("エネルギー ÷ mc²（1 未満なら逃げられない）", "Energy ÷ mc² (bound below 1)", Dimension.None, body?.Geodesic?.Energy);
             }
+            if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.Universe) is not null)
+            {
+                Number("宇宙の年齢（億年）", "Age of the universe (100 million years)", Dimension.None, body?.Universe?.Age / 3.15576e15);
+                Number("大きさ（現在を 1）", "Size (1 today)", Dimension.None, body?.Universe?.Scale);
+                Number("赤方偏移", "Redshift", Dimension.None, 1 / body?.Universe?.Scale - 1);
+                Number("膨張の速さ（km/s/Mpc）", "Rate of expansion (km/s/Mpc)", Dimension.None, body?.Universe?.Rate * Cosmology.Megaparsec / 1e3);
+                Number("球の端が遠ざかる速さ", "Speed of the edge", Dimension.Velocity, body?.Universe?.Edge);
+                Number("計算と膨張の式のずれ", "Difference from the Friedmann equation", Dimension.None, body?.Universe?.Difference);
+                Number("球の中の質量", "Mass in the sphere", Dimension.Mass, body?.Mass);
+            }
             if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.Gas) is not null)
             {
                 Number("圧力", "Pressure", Dimension.Pressure, body?.Gas?.Pressure);

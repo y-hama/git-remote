@@ -51,6 +51,7 @@ scripts/run.sh scenes/m0-basic.uniphys.json
 | `scenes/m2-slope.uniphys.json` | 斜面を滑る箱、転がる球・円柱・輪、摩擦で止まる箱 |
 | `scenes/m2-planets.uniphys.json` | 水星から火星までの軌道。1秒で約1か月進む。球の大きさだけ広げてある |
 | `scenes/m2-asteroids.uniphys.json` | 止まっていた小惑星が、互いの引力で近づいてぶつかる。2つは弾性体、1つは剛体。1秒で10分進む |
+| `scenes/m2-attraction.uniphys.json` | 同じ質量の弾性体の組と剛体の組が、互いの引力で同じように近づいてぶつかる |
 | `scenes/m2-rubber.uniphys.json` | 弾むゴム球、柔らかい台に落ちる鉄球、摩擦で止まるゴムの箱。10分の1のスロー |
 | `scenes/m2-auto.uniphys.json` | 鉄、木、柔らかいゴムの球を落とす。剛体と弾性体が自動で選ばれる。10分の1のスロー |
 | `scenes/m2-water.uniphys.json` | 崩れる水の柱が、木の箱を押し流す。10分の1のスロー |
@@ -61,6 +62,7 @@ scripts/run.sh scenes/m0-basic.uniphys.json
 | `scenes/m4-melting.uniphys.json` | 融けるガリウム |
 | `scenes/m4-gas.uniphys.json` | 気体を閉じ込めた筒の上で揺れるおもり |
 | `scenes/m5-magnet.uniphys.json` | 銅の輪の中を、ゆっくり落ちる磁石 |
+| `scenes/m5-charges.uniphys.json` | 帯電したゴムの玉と剛体の玉が、電気の力で引き合い、退け合う |
 | `scenes/m5-cyclotron.uniphys.json` | 磁場の中で円を描く電子 |
 | `scenes/m5-antenna.uniphys.json` | アンテナから出て、2つのすき間を抜ける電波 |
 | `scenes/m5-beam.uniphys.json` | アンテナを並べて、電波の向きを変える |
@@ -70,11 +72,14 @@ scripts/run.sh scenes/m0-basic.uniphys.json
 | `scenes/m7-binary.uniphys.json` | 回り合う2つの中性子星。軌道の向きが回り、花びらの模様を描く |
 | `scenes/m7-merger.uniphys.json` | 重力波を出して、渦を描きながら近づく中性子星 |
 | `scenes/m7-lens.uniphys.json` | 中性子星の重力で曲がる光。後ろの模様がゆがみ、小さな星が弧に見える |
-| `scenes/m8-blackhole.uniphys.json` | ブラックホールと降着円盤。奥の球が、曲がった光で伸びて2つに見える |
+| `scenes/m8-blackhole.uniphys.json` | 映画のように見せたブラックホールと降着円盤。影の上下に、曲がった光の輪が見える |
+| `scenes/m8-spacetime.uniphys.json` | 回転するブラックホールのまわりの、空間のくぼみと渦を表す網 |
 | `scenes/m8-orbits.uniphys.json` | ブラックホールのまわりを回る球と、落ちていく球 |
 | `scenes/m8-gas.uniphys.json` | M87 の中心のブラックホールのまわりで乱れる気体と、その電波 |
 | `scenes/m8-galaxies.uniphys.json` | 2つの銀河がぶつかり、星の尾を引きながら1つになる。1秒で 3000 万年 |
 | `scenes/m8-cluster.uniphys.json` | 2つの星団が引き合い、すり抜けながら混ざる。1秒で 100 万年 |
+| `scenes/m8-web.uniphys.json` | 宇宙の一部で、物質が引き合い、銀河の集まりと網目模様ができる。1秒で 10 億年 |
+| `scenes/m8-expansion.uniphys.json` | 同じ宇宙が、始まりの頃から 16 倍に広がる様子 |
 
 ## ビルドとテスト
 

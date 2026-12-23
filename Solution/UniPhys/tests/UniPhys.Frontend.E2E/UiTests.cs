@@ -485,11 +485,15 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
     {
         var page = await app.Open();
         await Add(page, "Sphere");
+        // 近づいたことを見落とすおそれがある時に止まるので、離れた所に、別の物体を置く。
+        var single = await app.Scenes.GetSceneAsync(new());
+        var ball = single.Nodes[0].Id;
+        await Add(page, "Sphere");
         var scene = await app.Scenes.GetSceneAsync(new());
-        var ball = scene.Nodes[0].Id;
+        var far = scene.Nodes.Single(n => n.Id != ball).Id;
         EditItem Set(string trait, string property, Value value) => new() { SetProperty = new() { Id = ball, Trait = trait, Property = property, Value = value } };
         // 落ちる速さが弾性波よりずっと速くなり、計算できなくなって止まる。
-        var moved = await app.Scenes.EditAsync(new() { Edits = { Set("shape", "radius", new() { Real = 0.3 }), Set("dynamics", "model", new() { Text = "elastic" }), new EditItem { SetGravity = new() { Z = -1e5 } } }, BaseRevision = scene.Revision });
+        var moved = await app.Scenes.EditAsync(new() { Edits = { Set("shape", "radius", new() { Real = 0.3 }), Set("dynamics", "model", new() { Text = "elastic" }), new EditItem { SetTransform = new() { Id = far, Position = new() { X = 5 } } }, new EditItem { SetGravity = new() { Z = -1e5 } } }, BaseRevision = scene.Revision });
         Assert.Equal(UniPhys.Contracts.Status.Applied, moved.Status);
         var state = page.GetByTestId("current-state");
         await Expect(state).ToContainTextAsync("—");
@@ -502,7 +506,7 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         await Expect(page.GetByTestId("info-EnergyError")).ToContainTextAsync("%");
         await Expect(state).ToContainTextAsync("運動エネルギー");
         await Expect(state).Not.ToContainTextAsync("—");
-        Assert.Equal(0, (await app.Scenes.GetSceneAsync(new())).Nodes[0].Position.Z);
+        Assert.Equal(0, (await app.Scenes.GetSceneAsync(new())).Nodes.Single(n => n.Id == ball).Position.Z);
 
         if (Environment.GetEnvironmentVariable("SHOT") is { } shot)
             await page.ScreenshotAsync(new() { Path = shot });

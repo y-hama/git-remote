@@ -5,7 +5,8 @@
     <h2 class="heading">@L["Properties"]
         @if (App.PrimaryNode is { } shown && !App.CanEdit && !Live(shown))
         {
-            <span class="note" data-testid="read-only" title="@L["RunningReadOnly"]">@L["RunningReadOnly"]</span>
+            var note = L[PartlyLive(shown) ? "RunningLooksOnly" : "RunningReadOnly"];
+            <span class="note" data-testid="read-only" title="@note">@note</span>
         }
     </h2>
     @if (App.PrimaryNode is not { } node || App.Schema is not { } schema)
@@ -56,7 +57,7 @@
                 var definition = Find(schema, current.Key);
                 @foreach (var property in definition.Properties.Where(p => IsVisible(p, current)))
                 {
-                    <PropertyField @key="@($"{node.Id}/{current.Key}/{property.Key}")" Node="@node.Id" Trait="current" Property="property" Live="definition.EditableWhileRunning" />
+                    <PropertyField @key="@($"{node.Id}/{current.Key}/{property.Key}")" Node="@node.Id" Trait="current" Property="property" Live="definition.EditableWhileRunning || property.EditableWhileRunning" />
                 }
                 <button class="danger" data-testid="trait-remove" disabled="@(!App.CanEdit)" @onclick="() => App.Edit(new EditItem { RemoveTrait = new() { Id = node.Id, Trait = current.Key } })">@L["RemoveTrait"]</button>
             }
@@ -73,6 +74,7 @@
     private TraitData? Current(NodeData node) => node.Traits.FirstOrDefault(t => t.Key == tab);
     private static TraitSchema Find(Schema schema, string key) => schema.Traits.First(t => t.Key == key);
 
+    private bool PartlyLive(NodeData node) => Current(node) is { } trait && App.Schema is { } schema && Find(schema, trait.Key).Properties.Any(p => p.EditableWhileRunning);
     private bool Live(NodeData node) => Current(node) is { } trait && App.Schema is { } schema && Find(schema, trait.Key).EditableWhileRunning;
 
     private static bool IsVisible(PropertySchema p, TraitData trait) =>
