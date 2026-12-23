@@ -30,6 +30,8 @@ public sealed record ContinuumBody(ElasticMaterial Material, Func<Vector3D, bool
     public ContactRule Contact { get; init; } = new();
     /// <summary>動かない（質量 → ∞ の極限）。</summary>
     public bool Fixed { get; init; }
+    /// <summary>電荷 [C]。物体の中に一様に分布し、物体の中を動かない。</summary>
+    public double Charge { get; init; }
     /// <summary>空間に留める点（支点）。物体はこの点のまわりに回る。</summary>
     public Vector3D? Pivot { get; init; }
 

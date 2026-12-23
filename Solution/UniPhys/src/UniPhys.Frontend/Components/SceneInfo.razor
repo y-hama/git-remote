@@ -68,7 +68,7 @@
                         @for (var i = 0; i < item.Values.Count; i++)
                         {
                             var value = item.Values[i] / item.Unit.SiPerUnit;
-                            var text = item.Values.Count > 1 ? Numbers.Component(value) : Numbers.Text(value);
+                            var text = item.Values.Count > 1 ? (item.Unit.Symbol.EndsWith("m/s") ? Numbers.Component(value, item.Values.Max(Math.Abs) / item.Unit.SiPerUnit) : Numbers.Component(value)) : Numbers.Text(value);
                             <span title="@text">@text@(i < item.Values.Count - 1 ? ", " : "")</span>
                         }
                     </dd></div>

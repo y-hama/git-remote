@@ -36,6 +36,17 @@ public interface IObstacles
     void Advance(double time);
     /// <summary>弾性体と引き合う剛体の、今の状態。まとまって動く物体は1つに数え、動かない物体は含まない。</summary>
     IReadOnlyList<Attractor> Attractors() => [];
+
+    /// <summary>引力、電気の力、衝突の速さを追うために、弾性体の時間刻みに課す上限 [s]。</summary>
+    double LongestStep => double.PositiveInfinity;
+    /// <summary>電気や磁気の力が、弾性体に働くか。</summary>
+    bool Reaches => false;
+    /// <summary>弾性体の、次に Advance を終えた時の置き方と動き。電気と磁気の力を求めるため。</summary>
+    void Place(int soft, Vector3D center, QuaternionD turn, Vector3D velocity, Vector3D angular)
+    {
+    }
+    /// <summary>弾性体が、これからの1ステップに受ける電気と磁気の力と、重心のまわりのモーメント。</summary>
+    (Vector3D Force, Vector3D Moment) Remote(int soft) => default;
 }
 
 /// <summary>カーネルに渡す剛体。長さは格子の幅、速さは ContinuumUnits を1とする。</summary>

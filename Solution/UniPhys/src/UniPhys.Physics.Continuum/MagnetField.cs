@@ -14,7 +14,7 @@ public interface IRemoteForces
 }
 
 /// <summary>磁石か、電気を通す輪。</summary>
-/// <param name="Index">RigidSolver での番号。</param>
+/// <param name="Index">RemoteBodies での番号。</param>
 /// <param name="Loops">時刻0の、電流の輪。磁石では、側面を回る電流を重ねて表す。</param>
 /// <param name="Size">場が大きく変わる距離。</param>
 /// <param name="Circuit">輪の抵抗、自己インダクタンス、電源の電圧。磁石では null。</param>
@@ -50,15 +50,15 @@ public sealed class MagnetField : IRemoteForces
     private const int points = 48;
 
     private readonly MagneticBody[] magnets, coils;
-    private readonly RigidSolver solids;
+    private readonly RemoteBodies holders;
     private readonly double[] voltage;
     private readonly Circuits circuits;
     private (double[,] Inductance, double[] Flux) links;
     private double[] acceleration;
 
-    public MagnetField(IReadOnlyList<MagneticBody> bodies, RigidSolver solids)
+    public MagnetField(IReadOnlyList<MagneticBody> bodies, RemoteBodies holders)
     {
-        this.solids = solids;
+        this.holders = holders;
         (magnets, coils) = ([.. bodies.Where(b => b.Circuit is null)], [.. bodies.Where(b => b.Circuit is not null)]);
         voltage = [.. coils.Select(c => c.Circuit!.Value.Voltage)];
         circuits = new([.. coils.Select(c => c.Circuit!.Value.Resistance)], new double[coils.Length]);
@@ -66,10 +66,10 @@ public sealed class MagnetField : IRemoteForces
         Thickness = coils.Select(c => c.Wire.Radius / c.Size).DefaultIfEmpty(0).Max();
         links = Link();
         Induced = new double[coils.Length];
-        solids.Remote = this;
+        holders.Add(this);
     }
 
-    /// <summary>コイルの、剛体としての番号、電流 [A]、磁場の変化で生まれた電圧 [V]。</summary>
+    /// <summary>コイルの、物体としての番号、電流 [A]、磁場の変化で生まれた電圧 [V]。</summary>
     public IEnumerable<(int Index, double Current, double Voltage)> States => coils.Select((c, i) => (c.Index, circuits.Current[i], Induced[i]));
 
     /// <summary>磁場の変化でコイルに生まれた電圧。自分の電流の変化による分も含める。</summary>
@@ -97,7 +97,7 @@ public sealed class MagnetField : IRemoteForces
             {
                 if (!Moves(b))
                     continue;
-                var speed = solids.VelocityAt(b.Index, Center(b)).Length;
+                var speed = holders.VelocityAt(b.Index, Center(b)).Length;
                 step = Math.Min(step, Math.Min(speed > 0 ? 0.025 * b.Size / speed : double.PositiveInfinity, acceleration[i] > 0 ? 0.05 * Math.Sqrt(b.Size / acceleration[i]) : double.PositiveInfinity));
             }
             return step;
@@ -115,7 +115,7 @@ public sealed class MagnetField : IRemoteForces
             for (var i = 0; i < coils.Length; i++)
                 Induced[i] = coils[i].Circuit!.Value.Resistance * middle[i] - voltage[i];
             links = now;
-            var fastest = All.Max(b => solids.VelocityAt(b.Index, Center(b)).Length / b.Size);
+            var fastest = All.Max(b => holders.VelocityAt(b.Index, Center(b)).Length / b.Size);
             foreach (var c in coils)
                 if (c.Wire.Resistivity > 0)
                     Skin = Math.Max(Skin, c.Wire.Radius * Math.Sqrt(Electromagnetism.Permeability * fastest / (2 * c.Wire.Resistivity)));
@@ -144,7 +144,7 @@ public sealed class MagnetField : IRemoteForces
             // 相手は逆向きの力を受ける。2つを合わせた角運動量も変わらない。
             total[b] = (total[b].Force - force, total[b].Moment - moment - Vector3D.Cross(center[a] - center[b], force));
         }
-        acceleration = [.. bodies.Select((b, i) => (total[i].Force * solids.Hold(b.Index).Lightness).Length)];
+        acceleration = [.. bodies.Select((b, i) => (total[i].Force * holders.Lightness(b.Index)).Length)];
         return [.. bodies.Select((b, i) => (b.Index, total[i].Force, center[i], total[i].Moment))];
     }
 
@@ -160,14 +160,14 @@ public sealed class MagnetField : IRemoteForces
     /// <summary>今の位置と電流の、輪の集まり。</summary>
     private CurrentLoop[] Loops() => [.. magnets.SelectMany(Now), .. coils.Index().SelectMany(c => Now(c.Item).Select(l => l with { Turns = l.Turns * circuits.Current[c.Index] })).Where(l => l.Turns != 0)];
 
-    private bool Moves(MagneticBody body) => solids.Hold(body.Index).Moves;
+    private bool Moves(MagneticBody body) => holders.Moves(body.Index);
 
-    private Vector3D Center(MagneticBody body) => solids.Placement(body.Index).Transform(body.Loops.Aggregate(Vector3D.Zero, (sum, l) => sum + l.Center) * (1.0 / body.Loops.Length));
+    private Vector3D Center(MagneticBody body) => holders.Placement(body.Index).Transform(body.Loops.Aggregate(Vector3D.Zero, (sum, l) => sum + l.Center) * (1.0 / body.Loops.Length));
 
     /// <summary>今の位置と向きの、電流の輪。</summary>
     private CurrentLoop[] Now(MagneticBody body)
     {
-        var place = solids.Placement(body.Index);
+        var place = holders.Placement(body.Index);
         return Array.ConvertAll(body.Loops, l => l with { Center = place.Transform(l.Center), Normal = place.Rotation.Rotate(l.Normal) });
     }
 
