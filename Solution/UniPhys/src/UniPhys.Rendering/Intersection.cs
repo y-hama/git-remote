@@ -48,6 +48,12 @@ public struct ShapeData
     /// <summary>曲がった時空での、物体の動き（Kerr–Schild 座標の4元速度。時間を逆にし、ブラックホールの軸で表す）。FlowTime が 0 なら、止まっているとみなす。</summary>
     public Float3 Flow;
     public float FlowTime;
+    /// <summary>Since から Until までの間の、Flow、FlowTime、Speed の変わり方。短い直線に分けた動きの間で、色が飛ばないようにする。</summary>
+    public Float3 FlowTurn, SpeedTurn;
+    public float FlowTimeTurn;
+
+    /// <summary>光が目に届くまでに length だけ進む時の、Since と Until の真ん中からの離れ方（−0.5〜0.5）。</summary>
+    public readonly float Share(float length) => Until > Since && Until < 1e30f ? XMath.Clamp((length - Since) / (Until - Since), 0f, 1f) - 0.5f : 0f;
 
     /// <summary>光が目に届くまでに length だけ進む時に、別の動きをしていたか。</summary>
     public readonly bool IsUnseen(float length) => Until != 0f && (length < Since || length >= Until);
