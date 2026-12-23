@@ -119,7 +119,7 @@ public sealed class Engine : IDisposable
     {
         this.devices = devices;
         Meshes = meshes;
-        session = new(Scene.Create(SceneScale.Normal), CreateWorld);
+        session = new(Scene.Create(SceneScale.Normal), scene => Worlds.Create(scene, devices.AcceleratorFor(DeviceRole.Physics), meshes));
         saved = session.Scene;
         renderDevice = devices.DeviceFor(DeviceRole.Rendering).Id;
         state = new(session.Scene, session.Revision, session.State, 0, 0, session.TimeStep, 1);
@@ -130,43 +130,6 @@ public sealed class Engine : IDisposable
         simulation.Start();
         rendering.Start();
         encoding.Start();
-    }
-
-    /// <summary>シーンに合う解き方を選ぶ。</summary>
-    private IWorld CreateWorld(Scene scene)
-    {
-        var physics = devices.AcceleratorFor(DeviceRole.Physics);
-        Mesh? Find(string path) => Meshes.Find(path)?.Mesh;
-        if (scene.Scale == SceneScale.Micro)
-            return MicroWorld.Create(scene, physics, Find);
-        if (JetWorld.Fits(scene))
-            return new JetWorld(scene, physics);
-        if (PlasmaWorld.Fits(scene))
-            return new PlasmaWorld(scene, physics);
-        if (MergerWorld.Fits(scene))
-            return new MergerWorld(scene, physics);
-        if (StarPairWorld.Fits(scene))
-            return new StarPairWorld(scene, physics);
-        if (NeutronStarWorld.Fits(scene))
-            return new NeutronStarWorld(scene, physics);
-        if (GasStarWorld.Fits(scene))
-            return new GasStarWorld(scene);
-        if (UniverseWorld.Fits(scene))
-            return new UniverseWorld(scene, physics);
-        if (StarWorld.Fits(scene))
-            return new StarWorld(scene, physics);
-        if (KerrWorld.Fits(scene))
-            return new KerrWorld(scene, Find, () => physics);
-        if (AntennaWorld.Fits(scene) || RadioWorld.Fits(scene) || ChargeWorld.Fits(scene) || OrbitWorld.Fits(scene) || RelativityWorld.Fits(scene))
-        {
-            SceneJoints.Refuse(scene);
-            return AntennaWorld.Fits(scene) ? new AntennaWorld(scene)
-                : RadioWorld.Fits(scene) ? new RadioWorld(scene, physics, Find)
-                : ChargeWorld.Fits(scene) ? new ChargeWorld(scene, Find)
-                : OrbitWorld.Fits(scene) ? new OrbitWorld(scene) : new RelativityWorld(scene, Find);
-        }
-        return new SceneWorld(scene, physics, Find,
-            createField: scene.Method == ElasticMethod.Mpm ? (accelerator, bodies, spins, size, outlines, gravity, solids) => new MpmField(accelerator, bodies, spins, size, outlines, gravity, solids) : null);
     }
 
     public MeshStore Meshes { get; }

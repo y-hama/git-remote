@@ -38,7 +38,7 @@ public sealed class ComputeDevices : IDisposable
             b.CPU(new CPUDevice(2, 1, Math.Max(1, Environment.ProcessorCount / 2)));
             if (!cpuOnly)
                 b.Cuda().OpenCL();
-        });
+        }).FlattenStructures();
         var list = new List<DeviceInfo>();
         foreach (var device in context)
         {

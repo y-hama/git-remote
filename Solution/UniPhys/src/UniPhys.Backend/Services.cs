@@ -51,7 +51,7 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
         {
             var path = Path.GetFullPath(file);
             var scene = SceneSerializer.Load(path, out var changed);
-            LoadMeshes(engine, scene);
+            engine.Meshes.LoadAll(scene);
             var replaced = await engine.Invoke(e =>
             {
                 if (e.Recording)
@@ -213,7 +213,7 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
         {
             var id = Mapping.ParseId(request.Id);
             var part = SceneSerializer.LoadGroup(Path.GetFullPath(request.Path), out var changed);
-            LoadMeshes(engine, part);
+            engine.Meshes.LoadAll(part);
             var result = await engine.Invoke(e => e.Session.Edit(new SceneEdit.InsertGroup(id, part, GroupShape.FreePlace(e.Session.Scene, part, file => engine.Meshes.Find(file)?.Mesh)), request.BaseRevision, request.AllowReset).ToProto());
             if (result.Status == P.Status.Applied)
                 result.Message = Changed(changed);
@@ -261,13 +261,6 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
         if (configuration["folder"] is { Length: > 0 } folder)
             list.Samples.Add(sampleFiles.Zip(sampleNames).Select(s => new Sample { Name = s.Second.ToProto(), Path = Path.GetFullPath(Path.Combine(folder, "groups", $"{s.First}.uniphys-group.json")) }).Where(s => File.Exists(s.Path)));
         return Task.FromResult(list);
-    }
-
-    private static void LoadMeshes(Engine engine, Scene scene)
-    {
-        foreach (var node in scene.Nodes.Values.OfType<SceneObject>())
-            if (node.Trait(TraitKeys.Shape) is { } shape && shape.Text("kind") == "mesh" && shape.Text("file") is { Length: > 0 } mesh)
-                engine.Meshes.Load(mesh);
     }
 
     private static Text? Changed(IReadOnlyList<string> meshes) => meshes.Count == 0 ? null
