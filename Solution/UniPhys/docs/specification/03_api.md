@@ -23,8 +23,8 @@ gRPC で定義する（D-29）。ここでは分担と約束事を決め、個�
 - 選択した物体の状態は、値がまだ無い項目も、値を空にして送る。再生の前後で画面の行の数を変えないため。
 - 文言は日英両方を返し、画面側で選ぶ。
 
-- グループ、凸包、輪郭の保存は `SaveGroup`、`SaveHull`、`SaveOutline`、保存したグループの追加は `InsertGroup`。`InsertGroup` は編集と同じく、元にした版番号と、リセットの了承を付ける。
-- 関節のあるグループの `SaveHull` と `SaveOutline` は、メッシュの代わりにグループのファイルを作り、その名前を `Result.group_file` で返す。
+- グループ、凸包、輪郭、なめらかにつないだメッシュの保存は `SaveGroup`、`SaveHull`、`SaveOutline`、`SaveJoined`、保存したグループの追加は `InsertGroup`。`InsertGroup` は編集と同じく、元にした版番号と、リセットの了承を付ける。
+- 関節のあるグループの `SaveHull` と `SaveOutline` は、メッシュの代わりにグループのファイルを作り、その名前を `Result.group_file` で返す。`SaveJoined` は、関節があっても1つのメッシュを作る。
 - 関節でつなぐのは `Connect`。つなぐ物の ID と種類を受け取り、相手、位置、軸をバックエンドが決めて、作った関節の ID を返す。版番号とリセットの了承は編集と同じ。
 - 用意したグループの一覧は `ListSamples`。設定 `folder` の中の `groups` にあるものを返し、`InsertGroup` で加える。
 - 関節の操作は `Operate`（前後、左右、ブレーキ）。次に呼ぶまで続く。範囲の外の値は範囲に収める。録画中も受け付ける。
