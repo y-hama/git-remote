@@ -5,7 +5,9 @@ namespace UniPhys.Physics.Continuum;
 /// <summary>剛体のソルバの物体を、弾性体が触れる相手として見せる。</summary>
 /// <param name="bodies">solids と同じ並びの物体。</param>
 /// <param name="cellSize">弾性体の格子の幅。式で表せない形の距離を、この間隔で持つ。</param>
-public sealed class RigidObstacles(RigidSolver solids, IReadOnlyList<ContinuumBody> bodies, double cellSize) : IObstacles
+/// <param name="remote">電気と磁気の力を受ける、剛体と弾性体。</param>
+/// <param name="longestStep">弾性体の時間刻みの上限 [s]。</param>
+public sealed class RigidObstacles(RigidSolver solids, IReadOnlyList<ContinuumBody> bodies, double cellSize, RemoteBodies remote, double longestStep) : IObstacles
 {
     /// <summary>初めの配置での、形の座標からワールド座標への移し方。</summary>
     private readonly Pose[] start = [.. bodies.Select(b => b.Exact?.Pose ?? new Pose((b.Min + b.Max) * 0.5, QuaternionD.Identity))];
@@ -27,6 +29,10 @@ public sealed class RigidObstacles(RigidSolver solids, IReadOnlyList<ContinuumBo
     }
 
     public void Push(int index, Vector3D impulse, Vector3D at, Vector3D turn) => solids.Push(index, impulse, at, turn);
-    public void Advance(double time) => solids.Run(time);
+    public void Advance(double time) => remote.Advance(time);
+    public double LongestStep => longestStep;
+    public bool Reaches => remote.Any;
+    public void Place(int soft, Vector3D center, QuaternionD turn, Vector3D velocity, Vector3D angular) => remote.Place(soft, center, turn, velocity, angular);
+    public (Vector3D Force, Vector3D Moment) Remote(int soft) => remote.Next(soft);
     public IReadOnlyList<Attractor> Attractors() => solids.Attractors();
 }

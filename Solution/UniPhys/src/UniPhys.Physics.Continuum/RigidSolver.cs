@@ -117,7 +117,7 @@ public sealed class RigidSolver : IContinuumSolver
         (this.courant, this.longestStep, this.gravity) = (courant, longestStep, gravity);
         parts = [.. bodies.Select((b, i) => new Part(RigidGeometry.Of(b, cellSizes[i]), group?[i] ?? i, b.Material.Young / (1 - b.Material.Poisson * b.Material.Poisson), b.Contact))];
         impacts = new double[parts.Length];
-        groups = [.. Enumerable.Range(0, parts.Max(p => p.Group) + 1).Select(g => MakeGroup(g, bodies))];
+        groups = [.. Enumerable.Range(0, parts.Select(p => p.Group).DefaultIfEmpty(-1).Max() + 1).Select(g => MakeGroup(g, bodies))];
         (force, moment, remoteForce, remoteMoment) = (new Vector3D[groups.Length], new Vector3D[groups.Length], new Vector3D[groups.Length], new Vector3D[groups.Length]);
         FindForces(0);
         TimeStep = NextStep(longestStep).Step;
@@ -339,6 +339,17 @@ public sealed class RigidSolver : IContinuumSolver
     /// <summary>動けるまとまりの、引力の源としての今の状態。Body は、まとまりの中の物体の1つ。</summary>
     public IReadOnlyList<Attractor> Attractors() =>
         [.. Enumerable.Range(0, groups.Length).Where(g => groups[g].Moves).Select(g => Attractor(g) with { Body = Array.FindIndex(parts, p => p.Group == g) })];
+
+    /// <summary>物体1つの、今の状態。Body は物体の番号。</summary>
+    public Attractor Member(int body)
+    {
+        var (shape, g) = (parts[body].Shape, groups[parts[body].Group]);
+        var center = g.Place(shape.MassCenter);
+        return new(body, shape.Mass, center, g.VelocityAt(center), shape.Inertia.Turned(g.Motion.Orientation), shape.Radius) { Angular = g.Angular };
+    }
+
+    /// <summary>2つの物体が、同じまとまりとして動くか。</summary>
+    public bool Together(int a, int b) => parts[a].Group == parts[b].Group;
 
     /// <summary>引き合う組が、互いの位置を大きく変えるまでの時間。</summary>
     private double PullTime(int a, int b)
