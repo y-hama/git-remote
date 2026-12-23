@@ -36,6 +36,16 @@ public static class Validator
                 else if (target == node.Id)
                     yield return new(node.Id, "camera.target", new("自分自身は注視対象にできません", "A camera cannot target itself"));
             }
+
+            if (node.Trait(TraitKeys.Joint) is { } joint)
+                foreach (var side in new[] { "first", "second" })
+                    if (joint.Reference(side) is { } part)
+                    {
+                        if (!scene.Nodes.ContainsKey(part))
+                            yield return new(node.Id, $"joint.{side}", new("つなぐ物が見つかりません", "The joined object does not exist"));
+                        else if (part == node.Id)
+                            yield return new(node.Id, $"joint.{side}", new("関節自身はつなげません", "A joint cannot join itself"));
+                    }
         }
     }
 

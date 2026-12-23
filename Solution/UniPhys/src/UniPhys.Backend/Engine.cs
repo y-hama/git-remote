@@ -64,7 +64,7 @@ public sealed class Engine : IDisposable
     }
 
     /// <summary>選択とハンドル操作のために覚えておく、描いた時の条件。</summary>
-    private sealed record Drawn(long Number, Scene Scene, Camera Camera, int Width, int Height, IReadOnlyDictionary<Guid, Surface>? Surfaces);
+    private sealed record Drawn(long Number, Scene Scene, Camera Camera, int Width, int Height, IReadOnlyDictionary<Guid, Surface>? Surfaces, bool Joints);
 
     private sealed record Drawing(long Number, Rendering.Image Image, EngineState State, (TimeSpan Compute, TimeSpan Transfer)? Times, bool Refined = false);
 
@@ -104,8 +104,7 @@ public sealed class Engine : IDisposable
     {
         this.devices = devices;
         Meshes = meshes;
-        session = new(Scene.Create(SceneScale.Normal), scene => scene.Scale == SceneScale.Micro ? MicroWorld.Create(scene, devices.AcceleratorFor(DeviceRole.Physics), path => meshes.Find(path)?.Mesh) : JetWorld.Fits(scene) ? new JetWorld(scene, devices.AcceleratorFor(DeviceRole.Physics)) : MergerWorld.Fits(scene) ? new MergerWorld(scene, devices.AcceleratorFor(DeviceRole.Physics)) : NeutronStarWorld.Fits(scene) ? new NeutronStarWorld(scene, devices.AcceleratorFor(DeviceRole.Physics)) : UniverseWorld.Fits(scene) ? new UniverseWorld(scene, devices.AcceleratorFor(DeviceRole.Physics)) : StarWorld.Fits(scene) ? new StarWorld(scene, devices.AcceleratorFor(DeviceRole.Physics)) : KerrWorld.Fits(scene) ? new KerrWorld(scene, path => meshes.Find(path)?.Mesh, () => devices.AcceleratorFor(DeviceRole.Physics)) : AntennaWorld.Fits(scene) ? new AntennaWorld(scene) : RadioWorld.Fits(scene) ? new RadioWorld(scene, devices.AcceleratorFor(DeviceRole.Physics), path => meshes.Find(path)?.Mesh) : ChargeWorld.Fits(scene) ? new ChargeWorld(scene, path => meshes.Find(path)?.Mesh) : OrbitWorld.Fits(scene) ? new OrbitWorld(scene) : RelativityWorld.Fits(scene) ? new RelativityWorld(scene, path => meshes.Find(path)?.Mesh) : new SceneWorld(scene, devices.AcceleratorFor(DeviceRole.Physics), path => meshes.Find(path)?.Mesh,
-            createField: scene.Method == ElasticMethod.Mpm ? (accelerator, bodies, spins, size, outlines, gravity, solids) => new MpmField(accelerator, bodies, spins, size, outlines, gravity, solids) : null));
+        session = new(Scene.Create(SceneScale.Normal), CreateWorld);
         saved = session.Scene;
         renderDevice = devices.DeviceFor(DeviceRole.Rendering).Id;
         state = new(session.Scene, session.Revision, session.State, 0, 0, session.TimeStep, 1);
@@ -116,6 +115,37 @@ public sealed class Engine : IDisposable
         simulation.Start();
         rendering.Start();
         encoding.Start();
+    }
+
+    /// <summary>シーンに合う解き方を選ぶ。</summary>
+    private IWorld CreateWorld(Scene scene)
+    {
+        var physics = devices.AcceleratorFor(DeviceRole.Physics);
+        Mesh? Find(string path) => Meshes.Find(path)?.Mesh;
+        if (scene.Scale == SceneScale.Micro)
+            return MicroWorld.Create(scene, physics, Find);
+        if (JetWorld.Fits(scene))
+            return new JetWorld(scene, physics);
+        if (MergerWorld.Fits(scene))
+            return new MergerWorld(scene, physics);
+        if (NeutronStarWorld.Fits(scene))
+            return new NeutronStarWorld(scene, physics);
+        if (UniverseWorld.Fits(scene))
+            return new UniverseWorld(scene, physics);
+        if (StarWorld.Fits(scene))
+            return new StarWorld(scene, physics);
+        if (KerrWorld.Fits(scene))
+            return new KerrWorld(scene, Find, () => physics);
+        if (AntennaWorld.Fits(scene) || RadioWorld.Fits(scene) || ChargeWorld.Fits(scene) || OrbitWorld.Fits(scene) || RelativityWorld.Fits(scene))
+        {
+            SceneJoints.Refuse(scene);
+            return AntennaWorld.Fits(scene) ? new AntennaWorld(scene)
+                : RadioWorld.Fits(scene) ? new RadioWorld(scene, physics, Find)
+                : ChargeWorld.Fits(scene) ? new ChargeWorld(scene, Find)
+                : OrbitWorld.Fits(scene) ? new OrbitWorld(scene) : new RelativityWorld(scene, Find);
+        }
+        return new SceneWorld(scene, physics, Find,
+            createField: scene.Method == ElasticMethod.Mpm ? (accelerator, bodies, spins, size, outlines, gravity, solids) => new MpmField(accelerator, bodies, spins, size, outlines, gravity, solids) : null);
     }
 
     public MeshStore Meshes { get; }
@@ -164,6 +194,8 @@ public sealed class Engine : IDisposable
     {
         if (Find(number) is not { } frame)
             return (null, true);
+        if (frame.Joints && JointMarks.Pick(frame.Scene, frame.Camera, x + 0.5, y + 0.5, frame.Width, frame.Height) is { } joint)
+            return (joint, false);
         // デバイスを使うのは描画スレッドだけにする。
         var result = new TaskCompletionSource<Guid?>(TaskCreationOptions.RunContinuationsAsynchronously);
         picks.Enqueue((frame, x, y, result));
@@ -370,7 +402,7 @@ public sealed class Engine : IDisposable
         RayTracer? tracer = null;
         try
         {
-            (object Nodes, Camera Camera, int Width, int Height, long Step, string Device, bool Grid, bool Axes, bool AmbientLight, bool Heat, (double, double)? HeatRange, Gizmo? Handle) last = default;
+            (object Nodes, Camera Camera, int Width, int Height, long Step, string Device, bool Grid, bool Axes, bool AmbientLight, bool Heat, (double, double)? HeatRange, Gizmo? Handle, bool Joints) last = default;
             long number = 0;
             var samples = 0;
             var due = 0.0;
@@ -396,7 +428,9 @@ public sealed class Engine : IDisposable
                 if (s.PreviewAspect is { } aspect)
                     camera = camera.Contain(s.Width, s.Height, aspect).Contain(aspect, 1, (double)s.Width / s.Height);
                 var handle = s.Run == RunState.Running ? null : Gizmo.For(s.Shown, s.Selection, s.GizmoMode);
-                var next = ((object)s.Shown.Nodes, camera, s.Width, s.Height, s.Step, renderDevice, s.Scene.View.ShowGrid, s.Scene.View.ShowAxes, s.Scene.View.AmbientLight, s.Scene.View.ShowHeat, s.Scene.View.HeatRange, handle);
+                // 関節の印は、ハンドルと同じく、動かしている間は出さない。
+                var joints = s.Run != RunState.Running;
+                var next = ((object)s.Shown.Nodes, camera, s.Width, s.Height, s.Step, renderDevice, s.Scene.View.ShowGrid, s.Scene.View.ShowAxes, s.Scene.View.AmbientLight, s.Scene.View.ShowHeat, s.Scene.View.HeatRange, handle, joints);
                 // 止まっていて画面が変わらない間は、光線を1画素に1本ずつ足して、輪郭や影を滑らかにする。
                 var refine = next.Equals(last) && s.Run != RunState.Running && s.Output?.Phase != OutputPhase.Working && samples < RayTracer.FullSamples;
                 if (next.Equals(last) && !refine)
@@ -423,7 +457,7 @@ public sealed class Engine : IDisposable
 
                 if (refine)
                 {
-                    var better = tracer!.Refine(samples++, send, s.Shown, camera, s.Width, s.Height, handle, send && recycled.TryTake(out var area) ? area : null, Surfaces(s), s.World?.Heat);
+                    var better = tracer!.Refine(samples++, send, s.Shown, camera, s.Width, s.Height, handle, send && recycled.TryTake(out var area) ? area : null, Surfaces(s), s.World?.Heat, joints);
                     if (better is not null)
                         Show(better, null, true);
                     continue;
@@ -435,7 +469,7 @@ public sealed class Engine : IDisposable
                     tracer?.Dispose();
                     tracer = new(devices.Accelerator(devices.Devices.First(d => d.Id == next.renderDevice)), Meshes.Find);
                 }
-                var image = tracer!.Render(s.Shown, camera, s.Width, s.Height, handle, recycled.TryTake(out var bytes) ? bytes : null, Surfaces(s), s.World?.Heat);
+                var image = tracer!.Render(s.Shown, camera, s.Width, s.Height, handle, recycled.TryTake(out var bytes) ? bytes : null, Surfaces(s), s.World?.Heat, joints);
                 (last, samples) = (next, 1);
                 // 最初の1枚はカーネルの準備を含むため、負荷に数えない。
                 Show(image, warmingUp ? null : tracer.LastTimes, false);
@@ -444,7 +478,7 @@ public sealed class Engine : IDisposable
                 {
                     lock (history)
                     {
-                        history.Enqueue(new(++number, s.Shown, camera, s.Width, s.Height, Surfaces(s)));
+                        history.Enqueue(new(++number, s.Shown, camera, s.Width, s.Height, Surfaces(s), joints));
                         if (history.Count > KeptFrames)
                             history.Dequeue();
                     }

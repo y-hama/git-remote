@@ -150,6 +150,31 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
     }
 
     [Fact]
+    public async Task Objects_are_joined_from_the_context_menu()
+    {
+        var page = await app.Open();
+        await Add(page, "Box");
+        await Add(page, "Box");
+        var scene = await app.Scenes.GetSceneAsync(new());
+        await app.Scenes.EditAsync(new() { Edits = { new EditItem { SetTransform = new() { Id = scene.Nodes[1].Id, Position = new() { X = 1 } } } }, BaseRevision = scene.Revision });
+        await Context(page, Node(page, "直方体02"), "joint-hinge");
+        await Expect(page.GetByTestId("node")).ToHaveCountAsync(3);
+        await Expect(page.GetByTestId("object-name")).ToHaveTextAsync("関節01");
+        // 種類や動く範囲をすぐ変えられるように、「関節」のタブを開いてある。
+        await Expect(page.GetByTestId("joint.kind")).ToHaveValueAsync("hinge");
+        await Expect(page.GetByTestId("joint.high")).ToHaveCountAsync(0);
+        await page.GetByTestId("joint.turnRange").SelectOptionAsync("limited");
+        await Expect(page.GetByTestId("joint.high")).ToHaveValueAsync("45");
+        await page.GetByTestId("joint.kind").SelectOptionAsync("ball");
+        await Expect(page.GetByTestId("joint.high")).ToHaveCountAsync(0);
+        await Context(page, Node(page, "直方体02"), "joint-ball");
+        await Expect(page.GetByTestId("notice")).ToContainTextAsync("ありません");
+        await page.GetByTestId("quick-play").ClickAsync();
+        await Expect(page.GetByTestId("run-state")).ToContainTextAsync("実行中");
+        await page.CloseAsync();
+    }
+
+    [Fact]
     public async Task Properties_are_edited_validated_and_traits_added()
     {
         var page = await app.Open();
