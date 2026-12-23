@@ -64,7 +64,6 @@ public sealed class SceneWorld : IWorld
     private readonly SceneObject[] filled;
     /// <summary>温度を計算する剛体の番号と、計算できない物体の名前。</summary>
     private readonly int[] heated = [];
-    private readonly string[] cold = [];
     private readonly Vector3D gravity;
     private readonly Pose[] elasticPoses;
     /// <summary>「一体」グループの中に置いた関節。</summary>
@@ -179,15 +178,15 @@ public sealed class SceneWorld : IWorld
                 .Select(i => (i.Node.Name, WaterLimit.OfTension(2 * i.Shape.HalfThickness, material.Density, gravity.Length, trait.Vector("velocity").Length)))
                 .MaxBy(x => x.Item2);
         }
-        cold = [.. elastic.Where(i => i.Node.Trait(TraitKeys.Heat) is not null).Select(i => i.Node.Name)];
-        heated = [.. rigid.Index().Where(r => r.Item.Node.Trait(TraitKeys.Heat) is not null).Select(r => r.Index)];
+        var matter = rigid.Concat(elastic).ToArray();
+        heated = [.. matter.Index().Where(r => r.Item.Node.Trait(TraitKeys.Heat) is not null).Select(r => r.Index)];
         if (heated.Length > 0)
             heat = new(accelerator, [.. heated.Select(k =>
             {
-                var (node, trait) = (rigid[k].Node, rigid[k].Node.Trait(TraitKeys.Heat)!);
-                return new HeatedBody(k, BodyShape.Of(node, Pose.Identity, meshes)!, scene.WorldPose(node.Id), new(rigid[k].Body.Material.Density, trait.Real("conductivity"), trait.Real("capacity"), trait.Real("emissivity")) { Latent = trait.Real("latent"), Melting = trait.Real("melting"), Expansion = trait.Real("linearExpansion") },
-                    trait.Real("temperature"), new(trait.Real("surroundings"), trait.Real("transfer")), rigid[k].Body.Material);
-            })], solids!, detail.HeatCells, water);
+                var (node, trait) = (matter[k].Node, matter[k].Node.Trait(TraitKeys.Heat)!);
+                return new HeatedBody(k, BodyShape.Of(node, Pose.Identity, meshes)!, scene.WorldPose(node.Id), new(matter[k].Body.Material.Density, trait.Real("conductivity"), trait.Real("capacity"), trait.Real("emissivity")) { Latent = trait.Real("latent"), Melting = trait.Real("melting"), Expansion = trait.Real("linearExpansion") },
+                    trait.Real("temperature"), new(trait.Real("surroundings"), trait.Real("transfer")), matter[k].Body.Material);
+            })], solids!, detail.HeatCells, water, field, rigid.Length);
         sections = new(scene);
         var bodies = rigid.Concat(elastic).ToArray();
         var magnetic = bodies.Index().Where(r => SceneMagnets.Is(r.Item.Node)).ToArray();
@@ -287,9 +286,10 @@ public sealed class SceneWorld : IWorld
         {
             var (state, t) = (states[i], states[i].Totals);
             var from = elasticPoses[i];
+            var h = Array.IndexOf(heated, rigid.Length + i);
             // 重心の動きだけを足し、格子で表した時の重心のずれを位置に出さない。
             poses[elastic[i].Node.Id] = new(state.Center + state.Turn.Rotate(from.Position - centers[i]), (state.Turn * from.Rotation).Normalized());
-            bodies[elastic[i].Node.Id] = new(t.Momentum * (1 / t.Mass), state.AngularVelocity, t.Mass, t.KineticEnergy, t.ElasticEnergy) { Circuit = circuits.TryGetValue(rigid.Length + i, out var c) ? c : null };
+            bodies[elastic[i].Node.Id] = new(t.Momentum * (1 / t.Mass), state.AngularVelocity, t.Mass, t.KineticEnergy, t.ElasticEnergy) { Temperature = h >= 0 ? heat!.States[h] : null, Melted = h >= 0 ? heat!.Melted[h] : null, Strain = h >= 0 ? heat!.Strains[h] : null, Circuit = circuits.TryGetValue(rigid.Length + i, out var c) ? c : null };
         }
         var liquid = water?.Totals() ?? default;
         var surfaces = Enumerable.Range(0, elastic.Length).Where(i => states[i].Surface is not null).ToImmutableDictionary(i => elastic[i].Node.Id, i => states[i].Surface!);
@@ -335,6 +335,9 @@ public sealed class SceneWorld : IWorld
         return view;
     }
 
+    /// <summary>温度を計算する、剛体と弾性体を通した番号の物体。</summary>
+    private SceneObject Warmed(int index) => (index < rigid.Length ? rigid[index] : elastic[index - rigid.Length]).Node;
+
     /// <summary>温度を計算する物すべての、熱容量で重みを付けた平均と、最高の温度 [K]。</summary>
     private (double Mean, double Highest)? Warmth()
     {
@@ -345,7 +348,7 @@ public sealed class SceneWorld : IWorld
 
     private HeatMap? Map()
     {
-        var bodies = heat is null ? ImmutableDictionary<Guid, TemperatureGrid>.Empty : heated.Index().ToImmutableDictionary(h => rigid[h.Item].Node.Id, h => heat.Maps[h.Index]);
+        var bodies = heat is null ? ImmutableDictionary<Guid, TemperatureGrid>.Empty : heated.Index().ToImmutableDictionary(h => Warmed(h.Item).Id, h => heat.Maps[h.Index]);
         if (water?.Heat is not null)
             bodies = bodies.Add(fluid!.Node.Id, water.Map());
         return bodies.IsEmpty ? null : new(Math.Min(heat?.Low ?? double.PositiveInfinity, water?.Range.Low ?? double.PositiveInfinity), Math.Max(heat?.High ?? double.NegativeInfinity, water?.Range.High ?? double.NegativeInfinity), bodies);
@@ -417,13 +420,16 @@ public sealed class SceneWorld : IWorld
                 };
             if (heat.Melted.Index().MaxBy(m => m.Item ?? -1) is { Item: { } part } most)
             {
-                var name = rigid[heated[most.Index]].Node.Name;
+                var name = Warmed(heated[most.Index]).Name;
                 yield return new(new("融けた物の形", "Shape of melted bodies"), new("融けた所も流れ落ちず、固体と同じ形のまま動くとみなす。密度、比熱、熱伝導率は、固体と液体で同じ", "Melted parts do not flow and move with the solid; density, specific heat and conductivity stay those of the solid"),
                     new($"融けた割合。最大は「{name}」", $"Melted share; largest for \"{name}\""), part, 0.1)
                 {
                     Advice = new($"「{name}」は実際には融けて流れ、形が変わります。温度と、融けるのにかかる時間の目安だけを見てください", $"In reality \"{name}\" would flow and change shape; only its temperature and melting time are meaningful"),
                 };
             }
+            if (heated.Any(k => k >= rigid.Length))
+                yield return new(new("弾性体の温度", "Temperature of elastic bodies"), new("熱は、変形していない形の中を伝わるとみなす。触れる広さも、変形していない形の重なりから求める。ひずみや振動が熱に変わる分は含まない", "Heat is conducted through the undeformed shape, whose overlap also gives the contact area; heat from strain and damped vibration is left out"),
+                    new("変形が大きいほど、実際と異なる", "Less accurate for larger deformation"));
             yield return new(new("触れ合う物の間の熱", "Heat between touching bodies"), new("すき間なく触れるとみなす。点や線で触れる所は、格子1つほどの広さで触れるとみなす", "Perfect contact; point and line contacts are as wide as about one cell"),
                 new("実際の面はざらついていて、これより伝わりにくい", "Real surfaces are rough and conduct less"));
         }
@@ -469,11 +475,6 @@ public sealed class SceneWorld : IWorld
         if (charges is not null)
             yield return new(new($"帯電した物体（{charges.Count}個）", $"Charged bodies ({charges.Count})"), new("クーロンの法則（光がすぐに届く）と四重極まで。電荷は物体の中に一様に分布して動かない（絶縁体）。動く電荷が作る磁場と、磁石から受ける力は扱わない", "Coulomb's law (light arrives at once) up to the quadrupole; charge is uniform and fixed in the body (insulator); magnetic effects of moving charges are left out"),
                 new("(最も速い物体の速さ ÷ 光速)²", "(Fastest body ÷ speed of light)²"), fastest * fastest / (light * light), 1e-4);
-        if (cold.Length > 0)
-            yield return new(new($"「{string.Join("」「", cold)}」の温度", $"Temperature of \"{string.Join("\", \"", cold)}\""), new("計算しない", "Not computed"), new("計算しない物の数", "Number of bodies left out"), cold.Length, 1)
-            {
-                Advice = new($"「{cold[0]}」の温度は計算していません。今は、弾性体のほかの物体の温度だけを計算できます", $"The temperature of \"{cold[0]}\" is not computed; elastic bodies are not supported yet"),
-            };
         if (gravity != Vector3D.Zero)
             yield return new(new("一様な重力", "Uniform gravity"), new("遠くの大きな天体の引力を一様とみなす", "Pull of a large distant body taken as uniform"), new("シーンの設定", "Scene setting"));
         if (Math.Max(solids?.DeepestPotential ?? 0, field?.Attraction.Depth ?? 0) is > 0 and var depth)

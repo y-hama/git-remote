@@ -1,0 +1,274 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Normal",
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": false,
+    "showHeat": true,
+    "freeCamera": {
+      "target": [
+        -0.05,
+        0,
+        0
+      ],
+      "distance": 1.35,
+      "azimuth": -1.4,
+      "elevation": 0.6,
+      "fov": 0.785
+    }
+  },
+  "gravity": [
+    0,
+    0,
+    -9.80665
+  ],
+  "timeScale": 1,
+  "nodes": [
+    {
+      "type": "object",
+      "id": "00000001-0000-0000-0000-000000000000",
+      "name": "コンクリートの床",
+      "position": [
+        0,
+        0,
+        -0.01
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              1.5,
+              0.6,
+              0.02
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.45,
+              0.45,
+              0.43
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2300,
+            "young": 30000000000.0,
+            "poisson": 0.2,
+            "friction": 0.6,
+            "restitution": 0.1
+          }
+        },
+        {
+          "key": "heat",
+          "values": {
+            "temperature": 293.15,
+            "conductivity": 1.5,
+            "capacity": 900,
+            "emissivity": 0.9,
+            "surroundings": 293.15,
+            "transfer": 5
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000002-0000-0000-0000-000000000000",
+      "name": "滑りにくいゴム",
+      "position": [
+        -0.55,
+        -0.13,
+        0.04
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.12,
+              0.12,
+              0.08
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.75,
+              0.16,
+              0.1
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "elastic",
+            "density": 1100,
+            "young": 100000.0,
+            "poisson": 0.45,
+            "friction": 0.9,
+            "restitution": 0.5,
+            "velocity": [
+              2,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "key": "heat",
+          "values": {
+            "temperature": 293.15,
+            "conductivity": 0.2,
+            "capacity": 1900,
+            "emissivity": 0.9,
+            "surroundings": 293.15,
+            "transfer": 5
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000003-0000-0000-0000-000000000000",
+      "name": "滑りやすいゴム",
+      "position": [
+        -0.55,
+        0.13,
+        0.04
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.12,
+              0.12,
+              0.08
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.1,
+              0.3,
+              0.75
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "elastic",
+            "density": 1100,
+            "young": 100000.0,
+            "poisson": 0.45,
+            "friction": 0.25,
+            "restitution": 0.5,
+            "velocity": [
+              2,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "key": "heat",
+          "values": {
+            "temperature": 293.15,
+            "conductivity": 0.2,
+            "capacity": 1900,
+            "emissivity": 0.9,
+            "surroundings": 293.15,
+            "transfer": 5
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000004-0000-0000-0000-000000000000",
+      "name": "照明",
+      "position": [
+        -0.4,
+        -0.9,
+        1.4
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "light",
+          "values": {
+            "kind": "point",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "intensity": 6
+          }
+        }
+      ]
+    }
+  ]
+}

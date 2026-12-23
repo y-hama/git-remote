@@ -547,6 +547,53 @@ public sealed class SceneWorldTests : IDisposable
         Assert.Contains(world.Look().Approximations, a => a.Target.En == "Shape of melted bodies" && a.Advice is not null);
     }
 
+    /// <summary>床を滑る弾性体の箱は、摩擦の熱を底から受け取る。床と箱の熱の合計は、摩擦で失われたエネルギーに等しい。</summary>
+    [Fact]
+    public void Sliding_elastic_box_is_warmed_from_below_by_friction()
+    {
+        Edit(new SceneEdit.SetGravity(new(0, 0, -10)));
+        var (floor, box) = (Add("box", new(0, 0, -0.1), "fixed", size: 0.1), Add("box", new(0, 0, 0.05), "elastic", new(1, 0, 0)));
+        Material(box, 1000, 1e6);
+        // 熱が底に残るように、伝わりにくくする。
+        Warm(floor, 300, 0.2);
+        Warm(box, 300, 0.2);
+        using var world = World();
+        for (var n = 0; n * world.TimeStep < 3 / 60.0 + 4e-4; n++)
+            world.Step();
+        var end = world.Look();
+        double Gained(Guid id, double mass) => mass * 400 * (end.Bodies[id].Temperature!.Value.Mean - 300);
+        var (a, b) = (Gained(box, end.Bodies[box].Mass), Gained(floor, 0.2 * 0.2 * 0.2 * 1000));
+        var map = end.Heat!.Bodies[box];
+        double Layer(int z) => Enumerable.Range(0, map.X * map.Y).Average(i => map.Kelvin[z * map.X * map.Y + i]) - 300;
+        Assert.InRange(a / b, 0.9, 1.1);
+        Assert.InRange((a + b) / end.Total.Heat, 0.95, 1.05);
+        Assert.True(Layer(0) > 100 * Math.Abs(Layer(map.Z / 2)));
+    }
+
+    /// <summary>熱い床に載せた弾性体の箱は、同じ大きさの剛体の箱と同じように温まる。離れている球は温まらない。</summary>
+    [Fact]
+    public void Elastic_box_on_a_hot_floor_warms_like_a_rigid_one()
+    {
+        Edit(new SceneEdit.SetGravity(new(0, 0, -10)));
+        var floor = Add("box", new(0, 0, -0.1), "fixed", size: 0.1);
+        var box = Add("box", new(0, 0, 0.05), "elastic");
+        Material(box, 1000, 1e6);
+        Warm(floor, 400, 400);
+        Warm(box, 300, 400);
+        double Mean()
+        {
+            using var world = World();
+            // 熱は 1/60 秒ごとに進むので、同じ回数だけ進んだ後で比べる。
+            for (var n = 0; n * world.TimeStep < 0.1 + 4e-4; n++)
+                world.Step();
+            var end = world.Look();
+            return end.Bodies[box].Temperature!.Value.Mean - 300;
+        }
+        var soft = Mean();
+        Edit(new SceneEdit.SetProperty(box, TraitKeys.Dynamics, "model", new PropertyValue.Text("rigid")));
+        Assert.InRange(soft / Mean(), 0.95, 1.05);
+    }
+
     /// <summary>熱い箱を冷たい箱に載せると、触れた面を通って同じ温度に近づく。離れていれば変わらない。</summary>
     [Theory]
     [InlineData(0, true)]

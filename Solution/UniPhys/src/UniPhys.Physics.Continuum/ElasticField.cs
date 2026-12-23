@@ -79,6 +79,7 @@ public sealed class ElasticField : IElasticField
     private readonly double expected;
     private double fastest;
     private double heat;
+    private List<(int Body, int Rigid, int Soft, Vector3D Point, double Heat)> warmed = [];
     private readonly Body[] bodies;
     private List<Region> regions;
 
@@ -169,6 +170,17 @@ public sealed class ElasticField : IElasticField
         if (parts > 1 || hasty || Steps % interval == 0)
             Arrange(parts > 1 || hasty);
     }
+
+    public bool KeepsHeat { get; set; }
+
+    public IReadOnlyList<(int Body, int Rigid, int Soft, Vector3D Point, double Heat)> TakeHeat()
+    {
+        var taken = warmed;
+        warmed = [];
+        return taken;
+    }
+
+    public (Vector3D Center, QuaternionD Turn) Place(int body) => (bodies[body].Middle, bodies[body].Turn);
 
     public double Heat => heat + regions.Sum(r => r.Solver?.Heat ?? 0);
 
@@ -362,6 +374,9 @@ public sealed class ElasticField : IElasticField
                 sources[r.Members[0]] = Source(free, free.Middle, Speed(free));
                 continue;
             }
+            if (KeepsHeat)
+                foreach (var (k, other, point, released) in r.Solver.TakeRubs())
+                    warmed.Add((r.Members[k], Math.Max(-1, other), other < 0 ? r.Members[-1 - other] : -1, point + Origin(r.Area), released));
             var cells = r.Solver.Read();
             foreach (var (i, m) in Observe(r, cells))
             {
