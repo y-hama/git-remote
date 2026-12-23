@@ -1,3 +1,5 @@
+using UniPhys.Core;
+
 namespace UniPhys.Physics.Fields;
 
 /// <summary>決まった時空の計量。時間と、3つめの座標（軸のまわりの角度）によらない。座標の順は (t, 1, 2, 3)。</summary>
@@ -28,6 +30,26 @@ public sealed record CurvedSpace(Func<double, double, double[,]> At)
         g[3, 3] = s2 * (sigma + spin * spin * s2 * (1 + b));
         return g;
     });
+
+    /// <summary>4元速度の空間成分から、ソルバに渡す速度（空間の流れの分を除いたもの）を求める。</summary>
+    public static Vector3D Relative(CurvedSpace space, double x, double y, Vector3D u)
+    {
+        var g = space.At(x, y);
+        var inverse = CurvedSpace.Invert(g).Inverse;
+        double[] v = [0, u.X, u.Y, u.Z];
+        double b = 0, c = 1;
+        for (var i = 1; i < 4; i++)
+        {
+            b += g[0, i] * v[i];
+            for (var j = 1; j < 4; j++)
+                c += g[i, j] * v[i] * v[j];
+        }
+        var root = Math.Sqrt(b * b - g[0, 0] * c);
+        // 地平面の内側では g_tt > 0 になるので、割り算が 0 にならない形を使う。
+        var t = b + root > 0 && g[0, 0] > -0.5 ? c / (root - b) : (b + root) / -g[0, 0];
+        var shift = -t / inverse[0, 0];
+        return new(u.X + shift * inverse[0, 1], u.Y + shift * inverse[0, 2], u.Z + shift * inverse[0, 3]);
+    }
 
     /// <summary>4×4 の対称行列の逆行列と、行列式の符号を変えた値の平方根。</summary>
     public static (double[,] Inverse, double Volume) Invert(double[,] g)

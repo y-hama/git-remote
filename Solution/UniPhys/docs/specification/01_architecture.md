@@ -44,12 +44,17 @@
 
 ## 起動
 
+ビルドは `build.bat`（Linux は `scripts/build.sh`）、起動は `run.bat`（Linux は `scripts/run.sh`）と分ける（D-140）。起動の処理はビルドをしない。
+
 Windows は `run.bat`（中身は `scripts/run.ps1`）、Linux は `scripts/run.sh` が次を行う。引数でシーンファイルを渡せる。
 
 1. 前提ソフトを確認し、不足は警告する。.NET が無い時だけ中止する。
-2. ビルドし、空きポートを選んで Backend を起動し、準備完了を待つ。
-3. Backend の接続先を渡して Frontend を起動し、専用のアプリ画面で開く（D-39）。Edge、Chrome の順に探し、どちらも無ければ普段のブラウザで開く。`UNIPHYS_BROWSER` で別の Chrome 系ブラウザを指定できる。
-4. どちらかが終了したら、もう一方も終了する。正常に終わればコンソールも閉じ、異常終了ならエラーを表示して残す。
+2. ビルドの状態を調べる。Backend と Frontend は、ビルドに成功するたびに出力先の `built.stamp` の時刻を新しくする（Visual Studio や `dotnet build` でも同じ）。
+   - `built.stamp` が無ければ、先にビルドするよう知らせて中止する。
+   - `src/` か `config/` に `built.stamp` より新しいファイルがあれば、知らせて Enter を待ち、前回ビルドしたまま起動する。入力できない環境では、知らせるだけで進む。
+3. 空きポートを選んで Backend を起動し、準備完了を待つ。
+4. Backend の接続先を渡して Frontend を起動し、専用のアプリ画面で開く（D-39）。Edge、Chrome の順に探し、どちらも無ければ普段のブラウザで開く。`UNIPHYS_BROWSER` で別の Chrome 系ブラウザを指定できる。
+5. どちらかが終了したら、もう一方も終了する。正常に終わればコンソールも閉じ、異常終了ならエラーを表示して残す。
 
 専用のアプリ画面で開いた時は、起動処理が Frontend に `--exit-with-window=true` を渡す。
 
