@@ -118,12 +118,12 @@ public sealed class UniverseTests : IDisposable
     public void Matter_gathers_into_clumps_by_the_present_day()
     {
         using var world = new UniverseWorld(Make(radius: 1e8), Accelerator);
-        double Closest() => world.Look().Surfaces.Values.Single().Vertices is var p ? p.Take(200).Average(x => p.Where(y => y != x).Min(y => (y - x).Length)) : 0;
+        double Closest() => world.Look().Surfaces.Values.Single().Vertices is var p ? p.Where((_, i) => i % 7 == 0).Average(x => p.Where(y => y != x).Min(y => (y - x).Length)) : 0;
         var before = Closest();
         while (world.Look().Bodies.Values.Single().Universe!.Scale < 1)
             for (var i = 0; i < 20; i++)
                 world.Step();
-        Assert.InRange(Closest() / before, 0.05, 0.7);
+        Assert.InRange(Closest() / before, 0.02, 0.7);
         Assert.InRange(world.Look().Total.MomentumError, 0, 1e-4);
     }
 

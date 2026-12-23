@@ -78,4 +78,20 @@ public sealed class CurvedPlasmaTests : IDisposable
 
     [Fact]
     public void Two_stars_return_after_ten_orbits() => Assert.InRange(StarScenarios.Pair(Accelerator), 0, 0.005);
+
+    /// <summary>磁気回転不安定性（MRI）の育つ速さ。合格とする差は docs/plan/M8.md の N-10。</summary>
+    [Theory]
+    [InlineData(0.5)]
+    [InlineData(0.968)]
+    [InlineData(1.4)]
+    public void Magnetic_field_makes_a_rotating_disk_unstable(double wave) => Assert.InRange(ShearScenarios.Growth(Accelerator, wave) / ShearScenarios.Rate(wave), 0.9, 1.1);
+
+    /// <summary>短い波は、磁力線の張りに抑えられて育たない。</summary>
+    [Fact]
+    public void Short_waves_stay_stable()
+    {
+        Assert.Equal(0, ShearScenarios.Rate(2));
+        Assert.InRange(ShearScenarios.Growth(Accelerator, 2), -10, 0.05);
+        Assert.Equal(0.75, ShearScenarios.Rate(Math.Sqrt(15) / 4), 9);
+    }
 }
