@@ -1,0 +1,132 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Macro",
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": true,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        0
+      ],
+      "distance": 6261300000.0,
+      "azimuth": -1.2,
+      "elevation": 0.7,
+      "fov": 0.785
+    }
+  },
+  "gravity": [
+    0,
+    0,
+    0
+  ],
+  "timeScale": 1500,
+  "nodes": [
+    {
+      "type": "object",
+      "id": "00000001-0000-0000-0000-000000000000",
+      "name": "大きい星",
+      "position": [
+        -556560000.0,
+        -139140000.0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              1.0,
+              0.5,
+              0.15
+            ]
+          }
+        },
+        {
+          "key": "gasStar",
+          "values": {
+            "mass": 1.98847e+30,
+            "radius": 695700000.0,
+            "velocity": [
+              200000.0,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "count": 4000
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000002-0000-0000-0000-000000000000",
+      "name": "小さい星",
+      "position": [
+        1113120000.0,
+        278280000.0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              1.0,
+              0.2,
+              0.08
+            ]
+          }
+        },
+        {
+          "key": "gasStar",
+          "values": {
+            "mass": 9.94235e+29,
+            "radius": 417420000.0,
+            "velocity": [
+              -400000.0,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "count": 2000
+          }
+        }
+      ]
+    }
+  ]
+}
