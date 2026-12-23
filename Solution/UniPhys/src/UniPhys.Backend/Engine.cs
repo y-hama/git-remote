@@ -18,6 +18,8 @@ public sealed record EngineState(Scene Scene, long Revision, RunState Run, long 
     public Scene Shown { get; init; } = Scene;
     /// <summary>動いた物体の状態。まだ動かしていなければ null。</summary>
     public WorldView? World { get; init; }
+    /// <summary>元の形のままでない物体の、今の表面。</summary>
+    public IReadOnlyDictionary<Guid, Surface>? Surfaces => World?.Surfaces ?? StarField.Preview(Shown);
     /// <summary>計算を続けられずに止まった理由。</summary>
     public LocalizedText? Halt { get; init; }
     public Guid? Selection { get; init; }
@@ -45,22 +47,21 @@ public sealed class Engine : IDisposable
 {
     private const int KeptFrames = 16;
 
-    /// <summary>選択とハンドル操作のために覚えておく、描いた時の条件。</summary>
     /// <summary>計算が始まる前に見せる、ブラックホールのまわりの気体。描画のスレッドだけが使う。</summary>
     private (Trait Hole, IReadOnlyDictionary<Guid, Surface> Surfaces)? still;
 
     /// <summary>計算で形や状態が決まる物の、今の状態。</summary>
     private IReadOnlyDictionary<Guid, Surface>? Surfaces(EngineState s)
     {
-        if (s.World is { } world)
-            return world.Surfaces;
-        if (!KerrWorld.Fits(s.Shown) || s.Shown.InTreeOrder().OfType<SceneObject>().First(n => n.Trait(TraitKeys.BlackHole) is not null) is not { } hole || hole.Trait(TraitKeys.BlackHole) is not { } trait || trait.Text("disk") != "gas")
-            return null;
+        if (s.World is not null || s.Shown.InTreeOrder().OfType<SceneObject>().FirstOrDefault(n => n.Trait(TraitKeys.BlackHole)?.Text("disk") == "gas") is not { } hole)
+            return s.Surfaces;
+        var trait = hole.Trait(TraitKeys.BlackHole)!;
         if (still?.Hole != trait || !still.Value.Surfaces.ContainsKey(hole.Id))
             still = (trait, new Dictionary<Guid, Surface> { [hole.Id] = KerrGas.Still(trait, devices.AcceleratorFor(DeviceRole.Rendering)) });
         return still.Value.Surfaces;
     }
 
+    /// <summary>選択とハンドル操作のために覚えておく、描いた時の条件。</summary>
     private sealed record Drawn(long Number, Scene Scene, Camera Camera, int Width, int Height, IReadOnlyDictionary<Guid, Surface>? Surfaces);
 
     private sealed record Drawing(long Number, Rendering.Image Image, EngineState State, (TimeSpan Compute, TimeSpan Transfer)? Times, bool Refined = false);
@@ -101,7 +102,7 @@ public sealed class Engine : IDisposable
     {
         this.devices = devices;
         Meshes = meshes;
-        session = new(Scene.Create(SceneScale.Normal), scene => scene.Scale == SceneScale.Micro ? MicroWorld.Create(scene, devices.AcceleratorFor(DeviceRole.Physics), path => meshes.Find(path)?.Mesh) : KerrWorld.Fits(scene) ? new KerrWorld(scene, path => meshes.Find(path)?.Mesh, () => devices.AcceleratorFor(DeviceRole.Physics)) : AntennaWorld.Fits(scene) ? new AntennaWorld(scene) : RadioWorld.Fits(scene) ? new RadioWorld(scene, devices.AcceleratorFor(DeviceRole.Physics), path => meshes.Find(path)?.Mesh) : ChargeWorld.Fits(scene) ? new ChargeWorld(scene, path => meshes.Find(path)?.Mesh) : RelativityWorld.Fits(scene) ? new RelativityWorld(scene, path => meshes.Find(path)?.Mesh) : new SceneWorld(scene, devices.AcceleratorFor(DeviceRole.Physics), path => meshes.Find(path)?.Mesh,
+        session = new(Scene.Create(SceneScale.Normal), scene => scene.Scale == SceneScale.Micro ? MicroWorld.Create(scene, devices.AcceleratorFor(DeviceRole.Physics), path => meshes.Find(path)?.Mesh) : StarWorld.Fits(scene) ? new StarWorld(scene, devices.AcceleratorFor(DeviceRole.Physics)) : KerrWorld.Fits(scene) ? new KerrWorld(scene, path => meshes.Find(path)?.Mesh, () => devices.AcceleratorFor(DeviceRole.Physics)) : AntennaWorld.Fits(scene) ? new AntennaWorld(scene) : RadioWorld.Fits(scene) ? new RadioWorld(scene, devices.AcceleratorFor(DeviceRole.Physics), path => meshes.Find(path)?.Mesh) : ChargeWorld.Fits(scene) ? new ChargeWorld(scene, path => meshes.Find(path)?.Mesh) : OrbitWorld.Fits(scene) ? new OrbitWorld(scene) : RelativityWorld.Fits(scene) ? new RelativityWorld(scene, path => meshes.Find(path)?.Mesh) : new SceneWorld(scene, devices.AcceleratorFor(DeviceRole.Physics), path => meshes.Find(path)?.Mesh,
             createField: scene.Method == ElasticMethod.Mpm ? (accelerator, bodies, spins, size, outlines, gravity, solids) => new MpmField(accelerator, bodies, spins, size, outlines, gravity, solids) : null));
         saved = session.Scene;
         renderDevice = devices.DeviceFor(DeviceRole.Rendering).Id;

@@ -86,6 +86,9 @@ public sealed record PropertyDefinition(string Key, PropertyType Type, Localized
     /// <summary>true なら Min と等しい値を許さない（半径 0 など）。</summary>
     public bool ExclusiveMin { get; init; }
     public bool RequiresReset { get; init; }
+    /// <summary>次元ごとの単位の代わりに使う単位。</summary>
+    public DisplayUnit? Unit { get; init; }
+    public DisplayUnit Display(SceneScale scale) => Unit ?? Units.Display(Dimension, scale);
     public ImmutableArray<ChoiceOption> Options { get; init; } = [];
     /// <summary>この項目が意味を持つ条件。同じ特性の選択項目が、いずれかの値である時。</summary>
     public (string Key, ImmutableArray<string> Values)? VisibleWhen { get; init; }
@@ -105,7 +108,7 @@ public sealed record TraitDefinition(string Key, LocalizedText Name, ImmutableAr
 
 public static class TraitKeys
 {
-    public const string Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics", Heat = "heat", Electromagnetism = "electromagnetism", Particles = "particles", Container = "container", Wave = "wave", Potential = "potential", Gas = "gas", BlackHole = "blackHole", FieldSlice = "fieldSlice";
+    public const string Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics", Heat = "heat", Electromagnetism = "electromagnetism", Particles = "particles", Container = "container", Wave = "wave", Potential = "potential", Gas = "gas", BlackHole = "blackHole", FieldSlice = "fieldSlice", Stars = "stars";
 }
 
 public static class SchemaCatalog
@@ -234,6 +237,8 @@ public static class SchemaCatalog
             {
                 Dimension = Dimension.Acceleration, RequiresReset = true, VisibleWhen = ("model", ["auto", "rigid"]), Default = _ => new PropertyValue.Vector(Vector3D.Zero),
             },
+            Choice("trail", new("通った道", "Trail"), new("重力で回り合う天体が通った所に、小さな点を残す。軌道の向きが回る様子が分かる。ほかの物体では何も残らない", "Leaves small dots along the path of bodies orbiting by gravity, showing how the orbit turns; other bodies leave nothing"), true, "none",
+                new("none", new("残さない", "None")), new("dots", new("点で残す", "Dots"))) with { VisibleWhen = ("model", ["auto", "rigid"]) },
         ]) { IsPhysical = true, Scales = [SceneScale.Normal, SceneScale.Macro] },
 
         new(TraitKeys.Heat, new("熱", "Heat"),
@@ -295,6 +300,29 @@ public static class SchemaCatalog
                 Dimension = Dimension.Pressure, Min = 0, RequiresReset = true, Default = _ => new PropertyValue.Real(101325),
             },
         ]) { IsPhysical = true, Scales = [SceneScale.Normal] },
+
+        new(TraitKeys.Stars, new("星の集まり", "Stars"),
+        [
+            Choice("kind", new("種類", "Kind"), new("星団では、星がばらばらな向きに飛び交ってつり合う。銀河の円盤では、星がそろって回り、まわりを暗黒物質が包む。円盤の面は Z 軸（青）に垂直", "In a cluster stars fly in all directions in balance. In a galactic disk they turn together inside a halo of dark matter; the disk is perpendicular to the Z axis (blue)"), true, "cluster",
+                new("cluster", new("星団", "Star cluster")), new("disk", new("銀河の円盤", "Galactic disk"))),
+            new("mass", PropertyType.Real, new("全体の質量", "Total mass"), new("暗黒物質も含む。球状星団は太陽の約 10 万倍、天の川銀河は約 1 兆倍", "Including dark matter; about 1e5 suns for a globular cluster and 1e12 for the Milky Way"))
+            {
+                Dimension = Dimension.Mass, Unit = new("M☉", StarField.Sun), Min = 0, ExclusiveMin = true, RequiresReset = true, Default = _ => new PropertyValue.Real(1e5 * StarField.Sun),
+            },
+            new("radius", PropertyType.Real, new("半分の星が入る半径", "Radius holding half the stars"), new("1光年は約 9.46×10¹² km。球状星団は約 10 光年、天の川銀河は約 1.5 万光年", "One light-year is about 9.46×10¹² km; about 10 light-years for a globular cluster and 15,000 for the Milky Way"))
+            {
+                Dimension = Dimension.Length, Unit = new("光年 (ly)", StarField.LightYear), Min = 0, ExclusiveMin = true, RequiresReset = true, Default = _ => new PropertyValue.Real(10 * StarField.LightYear),
+            },
+            new("count", PropertyType.Real, new("点の数", "Number of points"), new("本物の星より少ない時は、1つの点が多くの星をまとめて表す。計算の時間は、数の2乗に比例する", "With fewer points than real stars, each stands for many stars. The computing time grows with the square of the number"))
+            {
+                Min = 2, Max = 200_000, RequiresReset = true, Default = _ => new PropertyValue.Real(3000),
+            },
+            new("dark", PropertyType.Real, new("暗黒物質の割合", "Share of dark matter"), new("全体の質量のうち、光らず、重力だけを及ぼす物の割合。円盤を包む球の形に広がる。画面には描かない", "Share of the mass that does not shine and acts only by gravity. It surrounds the disk and is not drawn"))
+            {
+                Min = 0, Max = 0.99, RequiresReset = true, VisibleWhen = ("kind", ["disk"]), Default = _ => new PropertyValue.Real(0.8),
+            },
+            InitialVector("velocity", new("初速度", "Initial velocity"), Dimension.Velocity),
+        ]) { IsPhysical = true, Scales = [SceneScale.Macro] },
 
         new(TraitKeys.Electromagnetism, new("電磁気", "Electromagnetism"),
         [

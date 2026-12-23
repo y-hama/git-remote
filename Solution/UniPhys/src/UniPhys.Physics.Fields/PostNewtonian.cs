@@ -102,6 +102,7 @@ public sealed class PostNewtonianSolver
         var rates = new Rate[3][];
         rates[0] = rates[1] = rates[2] = Rates();
         // 3つの途中の時刻の変化率を、互いにつり合うまで繰り返し求める。
+        var last = double.PositiveInfinity;
         for (var round = 0; round < 50; round++)
         {
             var next = new Rate[3][];
@@ -120,13 +121,15 @@ public sealed class PostNewtonianSolver
                 }
                 next[s] = Rates();
             }
-            var still = true;
+            var moved = 0.0;
             for (var s = 0; s < 3; s++)
                 for (var i = 0; i < n; i++)
-                    still &= (next[s][i].Acceleration - rates[s][i].Acceleration).Length <= 1e-15 * next[s][i].Acceleration.Length;
+                    moved = Math.Max(moved, (next[s][i].Acceleration - rates[s][i].Acceleration).Length / Math.Max(next[s][i].Acceleration.Length, 1e-300));
             rates = next;
-            if (still)
+            // 丸めの大きさまで縮むと、それより小さくはならない。
+            if (moved <= 1e-15 || moved < 1e-13 && moved >= last / 2)
                 break;
+            last = moved;
         }
         for (var i = 0; i < n; i++)
         {

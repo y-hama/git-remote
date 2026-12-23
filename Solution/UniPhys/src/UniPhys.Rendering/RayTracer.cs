@@ -47,6 +47,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
 
     private readonly WaveHaze haze = new(accelerator);
     private readonly SlicePaint paint = new(accelerator);
+    private readonly StarGlow glow = new(accelerator);
     private readonly Input<ShapeData> shapeInput = new(accelerator);
     private readonly Input<LightData> lightInput = new(accelerator);
     private readonly Input<BvhNode> nodeInput = new(accelerator);
@@ -117,6 +118,8 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             haze.Draw(blocks, blockSize, view, camera, [.. waves.Select(n => (surfaces[n.Id].Wave!, (n as SceneObject)?.Trait(TraitKeys.Appearance)?.Vector("color")))], depth.View, color.View);
         if (surfaces is not null && scene.InTreeOrder().Select(n => surfaces.GetValueOrDefault(n.Id)?.Slice).OfType<FieldSlice>().ToArray() is { Length: > 0 } slices)
             paint.Draw(blocks, blockSize, view, camera, slices, depth.View, color.View);
+        if (surfaces is not null && scene.InTreeOrder().OfType<SceneObject>().Where(n => surfaces.GetValueOrDefault(n.Id)?.Shines == true).ToArray() is { Length: > 0 } stars)
+            glow.Draw(blocks, blockSize, view, camera, [.. stars.Select(n => (surfaces[n.Id].Vertices, n.Trait(TraitKeys.Appearance)?.Vector("color") ?? new(0.8, 0.8, 0.8)))], depth.View, color.View);
         if (gizmo is not null)
             handle(blocks, blockSize, view, GizmoData.Create(gizmo, camera, width, height), color.View);
         if (sample > 0)
@@ -143,7 +146,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     {
         if (x < 0 || y < 0 || x >= width || y >= height)
             return null;
-        var (shapes, objects, _, nodes, triangles, warmth) = Prepare(scene, camera, surfaces, null);
+        var (shapes, objects, _, nodes, triangles, warmth) = Prepare(scene, camera, surfaces, null, picking: true);
         var hole = Hole(scene);
         if (hole is null)
             pick(1, new(camera, width, height), y * width + x, shapeInput.Upload(shapes), nodeInput.Upload(nodes), triangleInput.Upload(triangles), picked.View);
@@ -162,6 +165,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     {
         haze.Dispose();
         paint.Dispose();
+        glow.Dispose();
         shapeInput.Dispose();
         lightInput.Dispose();
         nodeInput.Dispose();
@@ -192,7 +196,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         staging = accelerator.AllocatePageLocked1D<uint>(pixels);
     }
 
-    private (List<ShapeData>, List<Guid>, List<LightData>, List<BvhNode>, List<TriangleData>, List<float>) Prepare(Scene scene, Camera camera, IReadOnlyDictionary<Guid, Surface>? surfaces, HeatMap? heat)
+    private (List<ShapeData>, List<Guid>, List<LightData>, List<BvhNode>, List<TriangleData>, List<float>) Prepare(Scene scene, Camera camera, IReadOnlyDictionary<Guid, Surface>? surfaces, HeatMap? heat, bool picking = false)
     {
         // 無くなった表面の BVH は捨てる。
         foreach (var id in deformed.Keys.Where(id => surfaces?.ContainsKey(id) != true).ToList())
@@ -238,6 +242,9 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             }
             if (node.Id != camera.Owner && surfaces?.GetValueOrDefault(node.Id) is { Balls.Length: > 0 } cloud)
             {
+                // 自分で光る点は、後で画像に重ねる。球は、クリックで選ぶ時だけ使う。
+                if (cloud.Shines && !picking)
+                    continue;
                 foreach (var balls in BallBvh.Of(cloud))
                 {
                     var ball = new ShapeData { Kind = ShapeKind.Balls, FirstNode = nodes.Count, NodeCount = balls.Nodes.Count, Color = Float3.From(balls.Color ?? node.Trait(TraitKeys.Appearance)?.Vector("color") ?? new(0.8, 0.8, 0.8)) };

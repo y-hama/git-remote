@@ -16,6 +16,7 @@ public static class Numbers
         seconds is > 0 and < 1e-3 ? Short(seconds)
         : seconds < 1e5 ? $"{seconds.ToString("0.000", CultureInfo.InvariantCulture)} s"
         : seconds < 1000 * 86400 ? $"{(seconds / 86400).ToString("0.00", CultureInfo.InvariantCulture)} {days}"
+        : seconds > 1e5 * 31_557_600 ? $"{(seconds / 31_557_600).ToString("N0", CultureInfo.InvariantCulture)} {years}"
         : $"{(seconds / 31_557_600).ToString("0.000", CultureInfo.InvariantCulture)} {years}";
 
     /// <summary>1秒より短い時間。</summary>

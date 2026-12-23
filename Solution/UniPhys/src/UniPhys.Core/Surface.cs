@@ -52,6 +52,9 @@ public sealed record Surface(SurfaceLayout Layout, Vector3D[] Vertices)
     /// <summary>頂点を中心とする球の集まりとして描く時の、球の種類。頂点は種類の順に並ぶ。空なら三角形の面として描く。</summary>
     public ImmutableArray<BallKind> Balls { get; init; } = [];
 
+    /// <summary>球の中心に、自分で光る点（星）を描く。球は、クリックで選ぶ時の当たり判定に使う。</summary>
+    public bool Shines { get; init; }
+
     /// <summary>面ではなく、もやとして描く波。</summary>
     public WaveField? Wave { get; init; }
 

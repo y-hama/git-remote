@@ -200,6 +200,9 @@ public sealed class AppState : BackgroundService
         Changed?.Invoke();
     }
 
+    /// <summary>選んだ物の全体が見える所へ、カメラを動かす。</summary>
+    public Task FitView() => Call(view.MoveCameraAsync(new() { Kind = CameraInput.Types.Kind.Fit }));
+
     public Task<Result?> SetView(ViewRequest request) => Call(view.SetViewAsync(request));
 
     public async Task Control(ControlRequest.Types.Action action, double timeScale = 1) =>

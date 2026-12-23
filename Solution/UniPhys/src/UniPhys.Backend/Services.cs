@@ -213,6 +213,7 @@ public sealed class ViewApi(Engine engine) : ViewService.ViewServiceBase
         {
             CameraInput.Types.Kind.Orbit => FreeCameraControl.Orbit(view.FreeCamera, input.Dx, input.Dy, side),
             CameraInput.Types.Kind.Pan => FreeCameraControl.Pan(view.FreeCamera, input.Dx, input.Dy, side),
+            CameraInput.Types.Kind.Fit => e.View.Selection is { } chosen && e.View.Shown.Nodes.ContainsKey(chosen) ? FreeCameraControl.Fit(view.FreeCamera, e.View.Shown, chosen) : view.FreeCamera,
             CameraInput.Types.Kind.Walk => FreeCameraControl.Walk(view.FreeCamera, input.Dx, input.Dy, side),
             _ => FreeCameraControl.Zoom(view.FreeCamera, input.Dx, e.Session.Scene.Scale),
         };
@@ -342,11 +343,29 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
                 }
             }
             // 速さは再生中に変わりうるので、行を出すかは初速度で決める。
-            if (RelativityWorld.Fits(s.Scene) && moves)
+            if (OrbitWorld.Fits(s.Scene) && moves)
+            {
+                Number("この天体の時計の遅れ", "Delay of the clock on this body", Dimension.Time, body?.Orbit?.Delay);
+                Number("相手との距離", "Distance to the companion", Dimension.Length, body?.Orbit?.Distance);
+                Number("軌道の離心率", "Eccentricity of the orbit", Dimension.None, body?.Orbit?.Eccentricity);
+                Number("最も近づく点が回った角", "Turn of the closest point", Dimension.Angle, body?.Orbit?.Turned);
+                Number("自転の軸が傾いた角", "Tilt of the spin axis", Dimension.Angle, body?.Orbit?.Tilt);
+                Number("重力波が運び去る電力（全体）", "Power of gravitational waves (total)", Dimension.Power, body?.Orbit?.Waves);
+            }
+            else if (RelativityWorld.Fits(s.Scene) && moves)
             {
                 Number("この物体の時計", "Clock on this body", Dimension.Time, body?.Clock?.Time);
                 Number("時計の遅れ（γ 倍）", "Time dilation (γ)", Dimension.None, body?.Clock?.Gamma);
                 Number("進む向きの長さ（止まっている時を 1）", "Length along the motion (1 at rest)", Dimension.None, 1 / body?.Clock?.Gamma);
+            }
+            if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.Stars) is not null)
+            {
+                Vector("速度", "Velocity", Dimension.Velocity, body?.Velocity);
+                Number("質量", "Mass", Dimension.Mass, body?.Mass);
+                Number("運動エネルギー", "Kinetic energy", Dimension.Energy, body?.KineticEnergy);
+                Number("半分の星が入る半径（光年）", "Radius holding half the stars (ly)", Dimension.None, body?.Stars?.HalfRadius / StarField.LightYear);
+                Number("星の速さのばらつき", "Spread of star speeds", Dimension.Velocity, body?.Stars?.Spread);
+                Number("点1つの質量（太陽を 1）", "Mass of one point (Sun = 1)", Dimension.None, body?.Stars?.PointMass / StarField.Sun);
             }
             if (KerrWorld.Fits(s.Scene) && moves)
             {
