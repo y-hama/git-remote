@@ -49,7 +49,7 @@ public static class Mapping
                 if (p.Empty is { } empty) property.Empty = empty.ToProto();
                 if (double.IsFinite(p.Min)) property.Min = p.Min;
                 if (double.IsFinite(p.Max)) property.Max = p.Max;
-                property.Options.Add(p.Options.Select(o => new Option { Key = o.Key, Name = o.Name.ToProto() }));
+                property.Options.Add(p.Options.Select(o => new Option { Key = o.Key, Name = o.Name.ToProto(), Needs = o.Needs ?? "", Excludes = { o.Excludes } }));
                 if (p.VisibleWhen is { } condition)
                 {
                     property.VisibleWhenKey = condition.Key;

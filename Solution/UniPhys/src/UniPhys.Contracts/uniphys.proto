@@ -98,7 +98,12 @@ message PropertySchema {
   Text empty = 13;   // 参照で、何も選んでいない時に出す文言。無ければ「なし」
   bool editable_while_running = 12;   // 特性の editable_while_running が false でも、この項目だけは変えられる
 }
-message Option { string key = 1; Text name = 2; }
+message Option {
+  string key = 1;
+  Text name = 2;
+  string needs = 3;               // この特性を持つオブジェクトだけが選べる。空なら、どれでも
+  repeated string excludes = 4;   // この特性を持つオブジェクトは選べない
+}
 
 // ---- シーン ----
 

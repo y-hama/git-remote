@@ -59,6 +59,26 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         return (box.X + box.Width / 2, box.Y + box.Height / 2);
     }
 
+    /// <summary>「照明」の種類「面」は、形のある物だけで選べる。</summary>
+    [Fact]
+    public async Task Area_light_is_offered_only_to_objects_with_a_shape()
+    {
+        var page = await app.Open();
+        async Task AddLight()
+        {
+            await page.GetByTestId("trait-choice").SelectOptionAsync("light");
+            await page.GetByTestId("trait-add").ClickAsync();
+        }
+        await Add(page, "Sphere");
+        await AddLight();
+        await page.GetByTestId("light.kind").SelectOptionAsync("area");
+        await Expect(page.GetByTestId("light.kind")).ToHaveValueAsync("area");
+        await Expect(page.GetByTestId("light.kind").Locator("option")).ToHaveCountAsync(3);
+        await Add(page, "Light");
+        await page.GetByTestId("tab-light").ClickAsync();
+        await Expect(page.GetByTestId("light.kind").Locator("option")).ToHaveCountAsync(2);
+    }
+
     [Fact]
     public async Task Layout_follows_the_design_and_language_switches()
     {
