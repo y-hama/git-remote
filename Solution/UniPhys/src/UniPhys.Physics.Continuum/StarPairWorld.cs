@@ -9,7 +9,7 @@ namespace UniPhys.Physics.Continuum;
 /// <remarks>計算は、G = c = 太陽の質量 = 1 の単位で行う。軌道の面の上下は対称。</remarks>
 public sealed class StarPairWorld : IWorld
 {
-    /// <summary>絵の1辺の点の数と、星の位置と地平面を探し直す間隔。</summary>
+    /// <summary>絵の1辺の点の数と、星の位置と地平面を求め直す間隔。</summary>
     private const int side = 200;
     private const double follow = 3, search = 5;
     /// <summary>表面とみなす密度 ÷ 始めの最も濃い所の密度。</summary>
@@ -29,7 +29,7 @@ public sealed class StarPairWorld : IWorld
     private readonly Vector3D[] centers;
     private bool joined;
     private Horizon? hole;
-    private double followed, sought = double.NegativeInfinity;
+    private double followed;
     private long steps;
     private (long Step, WorldView View)? seen;
 
@@ -66,11 +66,13 @@ public sealed class StarPairWorld : IWorld
         for (var i = 0; i < parts; i++)
             solver.Step(tick / parts);
         steps++;
-        if (refined is not null || Time - followed < follow)
+        if (Time - followed < (refined is null ? follow : search))
             return;
         followed = Time;
         var read = solver.Read();
-        if (!joined)
+        if (refined is not null)
+            Search(read);
+        else if (!joined)
             Follow(read);
         else if (Slowest(read) < 0.4)
         {
@@ -78,6 +80,20 @@ public sealed class StarPairWorld : IWorld
             (refined, solver) = (Time, StarStart.Finer(accelerator, setting, old.Snapshot()));
             old.Dispose();
         }
+    }
+
+    /// <summary>できたブラックホールの地平面を求め直す。</summary>
+    private void Search(Func<int, int, int, SpacetimePoint> read)
+    {
+        if (!(Slowest(read) < 0.25))
+            return;
+        var now = solver.Snapshot();
+        if (Horizon.Find(now, Vector3D.Zero, hole?.Shape ?? Horizon.Sphere(0.6 * whole), 1e-3, 150) is not { } found)
+            return;
+        hole = found;
+        // 地平面の十分に内側の気体は、外へ影響しない。中心に積もると計算が壊れるので、取り除く。
+        Vector3D[] ways = [Vector3D.UnitX, Vector3D.UnitY, Vector3D.UnitZ, Vector3D.UnitX * -1, Vector3D.UnitY * -1];
+        solver.Still = Math.Max(0.05, 0.7 * ways.Min(w => now.Lapse(found.Center + w * found.Radius(w))));
     }
 
     private double Time => (refined ?? 0) + solver.Time;
@@ -157,12 +173,6 @@ public sealed class StarPairWorld : IWorld
         var (top, slow, rest) = Survey(read);
         if (!double.IsFinite(slow))
             Halt = new("計算が不安定になり、続けられません", "The computation became unstable and cannot continue");
-        else if (refined is not null && slow < 0.25 && Time - sought >= search)
-        {
-            sought = Time;
-            hole = Horizon.Find(solver.Snapshot(), Vector3D.Zero, hole?.Shape ?? Horizon.Sphere(0.6 * whole), 1e-3, 150) ?? hole;
-            (top, slow, rest) = Survey(read);
-        }
         Surface surface;
         if (hole is { } h)
             surface = Merger.Draw(pose, RelativisticStar.Meter, [(h.Center, h.Radius)]);
@@ -201,7 +211,7 @@ public sealed class StarPairWorld : IWorld
                 {
                     var p = read(i, j, k);
                     // NaN も伝わるように、小さい方を選ぶ。
-                    least = Math.Min(least, p.Lapse);
+                    least = Math.Min(least, double.IsFinite(p.Bend) ? p.Lapse : double.NaN);
                     var (density, flow) = (p.Gas!.Value.Density, p.Gas.Value.Flow);
                     if (density < 1e-5 * dense)
                         continue;
