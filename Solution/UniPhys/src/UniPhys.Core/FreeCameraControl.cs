@@ -73,6 +73,8 @@ public static class FreeCameraControl
             return 0.8 * Merger.Of(merger).Range * Merger.Of(merger).Unit;
         if (node.Trait(TraitKeys.NeutronStar) is { } star)
             return 1.6 * NeutronStar.Of(star).Star.Even * RelativisticStar.Meter;
+        if (node.Trait(TraitKeys.StarPair) is { } two)
+            return StarPair.Of(two).Range * RelativisticStar.Meter;
         if (node.Trait(TraitKeys.Shape) is not { } shape)
             return 0;
         var size = shape.Text("kind") switch

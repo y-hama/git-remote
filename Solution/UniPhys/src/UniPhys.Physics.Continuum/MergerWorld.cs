@@ -46,7 +46,7 @@ public sealed class MergerWorld : IWorld
     public MergerWorld(Scene scene, Accelerator accelerator)
     {
         node = Nodes(scene).First();
-        if (scene.InTreeOrder().OfType<SceneObject>().FirstOrDefault(n => n.Id != node.Id && (n.Trait(TraitKeys.Merger) ?? n.Trait(TraitKeys.NeutronStar) ?? n.Trait(TraitKeys.Universe) ?? n.Trait(TraitKeys.Stars) ?? n.Trait(TraitKeys.BlackHole) ?? n.Trait(TraitKeys.Dynamics)) is not null) is { } other)
+        if (scene.InTreeOrder().OfType<SceneObject>().FirstOrDefault(n => n.Id != node.Id && (n.Trait(TraitKeys.Merger) ?? n.Trait(TraitKeys.NeutronStar) ?? n.Trait(TraitKeys.StarPair) ?? n.Trait(TraitKeys.Universe) ?? n.Trait(TraitKeys.Stars) ?? n.Trait(TraitKeys.BlackHole) ?? n.Trait(TraitKeys.Dynamics)) is not null) is { } other)
             throw new WorldException(new(other.Id, null, new($"「{other.Name}」は、「合体するブラックホール」と同じシーンでは動かせません", $"\"{other.Name}\" cannot move in a scene with merging black holes")));
         var trait = node.Trait(TraitKeys.Merger)!;
         (pose, merger, waves) = (scene.WorldPose(node.Id), Merger.Of(trait), trait.Text("display") == "waves");
@@ -185,23 +185,8 @@ public sealed class MergerWorld : IWorld
     /// <summary>軌道の面の上の、外へ出ていく重力波。離れても見えるよう、距離を掛けた値を色にする。</summary>
     private FieldSlice Waves()
     {
-        var (at, grid) = (solver.Waves(), solver.Grid);
-        var (n, rows) = (grid.Cells, grid.Count(grid.MirrorY));
-        var values = new float[n * rows];
-        Parallel.For(0, rows, j =>
-        {
-            for (var i = 0; i < n; i++)
-            {
-                var r = solver.Center(i, j, 0).Length;
-                if (i is > 0 && i < n - 1 && j < rows - 1 && r > near / 2)
-                    values[j * n + i] = (float)(at(i, j, 0).Plus * r / full * Math.Clamp((r - near / 2) / (near / 2), 0, 1));
-            }
-        });
-        var picture = PlanePicture.Spread(grid, values, merger.Range, side);
-        for (var i = 0; i < picture.Length; i++)
-            picture[i] = Math.Clamp(picture[i], -1, 1);
         var size = 2 * merger.Range * merger.Unit;
-        return new(pose, size, size, side, side, picture, full, true);
+        return new(pose, size, size, side, side, PlanePicture.Waves(solver, 1, near, full, merger.Range, side), full, true);
     }
 
     private IEnumerable<Approximation> Approximations()

@@ -13,15 +13,22 @@ public sealed record Merger(double Mass, double Unit, MergerHole First, MergerHo
     {
         double first = trait.Real("first"), second = trait.Real("second"), apart = trait.Real("apart");
         var (a, b) = (first / (first + second), second / (first + second));
-        // ポスト・ニュートン近似（3次）の円軌道の運動量（Healy ほか 2017、ADM の座標）。q は質量の比。
-        var (q, turn) = (a / b, 163 * Math.PI * Math.PI);
-        var square = (42 * q * q + 41 * q + 42) / (16 * Math.Pow(1 + q, 2));
-        var cube = (480 * (Math.Pow(q, 4) + 1) + (turn - 2636) * (q * q * q + q) + (2 * turn - 6128) * q * q) / (128 * Math.Pow(1 + q, 4));
-        var push = a * b * Math.Sqrt(1 / apart) * (1 + 2 / apart + square / (apart * apart) + cube / (apart * apart * apart));
+        var push = Circle(a, b, apart);
         return new(first + second, (first + second) * Units.GravitationalRadius,
             new(a, new(b * apart, 0, 0), trait.Real("firstSpin")), new(b, new(-a * apart, 0, 0), trait.Real("secondSpin")),
             trait.Text("motion") == "orbit" ? new(0, push, 0) : Vector3D.Zero,
             trait.Text("grid") switch { "coarse" => 64, "fine" => 112, _ => 80 }, 20);
+    }
+
+    /// <summary>円に近い軌道を回る2つの、互いに逆向きの運動量。ポスト・ニュートン近似（3次。Healy ほか 2017、ADM の座標）。</summary>
+    /// <param name="a">1つめの質量。2つの和を 1 とする。</param>
+    /// <param name="apart">間隔 [GM/c²]。</param>
+    public static double Circle(double a, double b, double apart)
+    {
+        var (q, turn) = (a / b, 163 * Math.PI * Math.PI);
+        var square = (42 * q * q + 41 * q + 42) / (16 * Math.Pow(1 + q, 2));
+        var cube = (480 * (Math.Pow(q, 4) + 1) + (turn - 2636) * (q * q * q + q) + (2 * turn - 6128) * q * q) / (128 * Math.Pow(1 + q, 4));
+        return a * b * Math.Sqrt(1 / apart) * (1 + 2 / apart + square / (apart * apart) + cube / (apart * apart * apart));
     }
 
     /// <summary>まだ動かしていない時に描く、2つの地平面。離れて止まっている時の大きさにする。</summary>
