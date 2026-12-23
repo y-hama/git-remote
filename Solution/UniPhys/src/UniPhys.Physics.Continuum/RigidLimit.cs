@@ -19,6 +19,13 @@ public static class RigidLimit
         return Math.Max(Math.Pow(Math.PI * load * shape.HalfThickness / Stiffness(body), 2.0 / 3), 5.0 / 32 * load * length * length * length / (body.Material.Young * thick * thick));
     }
 
+    /// <summary>自分の引力で縮む変形 ÷ 大きさ。同じ体積の球の、中心の圧力 (2π/3)Gρ²R² ÷ ヤング率。</summary>
+    public static double OfOwnPull(ContinuumBody body, double mass)
+    {
+        var (density, radius) = (body.Material.Density, Math.Cbrt(3 * mass / (4 * Math.PI * body.Material.Density)));
+        return 2 * Math.PI / 3 * Newton.Constant * density * density * radius * radius / body.Material.Young;
+    }
+
     /// <summary>平らな剛体に速さ speed でぶつかった球の、最も縮んだ時の変形 ÷ 半径（ヘルツの理論）: (δ/R)^2.5 = (5π/4)ρv²/E*。</summary>
     public static double OfImpact(ContinuumBody body, double speed) => Math.Pow(1.25 * Math.PI * body.Material.Density * speed * speed / Stiffness(body), 0.4);
 

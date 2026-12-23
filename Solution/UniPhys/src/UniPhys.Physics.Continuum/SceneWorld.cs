@@ -65,6 +65,8 @@ public sealed class SceneWorld : IWorld
     private double exchanged;
     /// <summary>格子で表した弾性体の、時刻0の重心。</summary>
     private readonly Vector3D[] centers;
+    /// <summary>弾性体が、自分の引力で縮むはずの変形 ÷ 大きさ。</summary>
+    private readonly double[] pressed;
     private long steps;
     private (long Step, WorldView View)? seen;
 
@@ -179,10 +181,14 @@ public sealed class SceneWorld : IWorld
         // 太陽系のように遅い動きだけのシーンでは、長い刻みで進める。
         TimeStep = field?.TimeStep ?? idle;
         var states = field?.Look() ?? [];
+        pressed = [.. states.Select((s, i) => RigidLimit.OfOwnPull(elastic[i].Body, s.Totals.Mass))];
         centers = [.. states.Select(s => s.Center)];
         first = [.. states.Select(s => s.Totals), .. solids?.Totals() ?? [], .. water is null ? Array.Empty<ConservedTotals>() : new[] { water.Totals() }];
-        firstPotential = first.Sum(t => t.Potential) + (solids?.Attraction ?? 0) + (magnets?.Energy ?? 0) + (gases?.Energy ?? 0);
+        firstPotential = first.Sum(t => t.Potential) + PullEnergy + (magnets?.Energy ?? 0) + (gases?.Energy ?? 0);
     }
+
+    /// <summary>物体どうしの引力の位置エネルギー。</summary>
+    private double PullEnergy => (solids?.Attraction ?? 0) + (this.field?.Attraction.Energy ?? 0);
 
     public double TimeStep { get; }
     public LocalizedText? Halt { get; private set; }
@@ -398,13 +404,22 @@ public sealed class SceneWorld : IWorld
             };
         if (gravity != Vector3D.Zero)
             yield return new(new("一様な重力", "Uniform gravity"), new("遠くの大きな天体の引力を一様とみなす", "Pull of a large distant body taken as uniform"), new("シーンの設定", "Scene setting"));
-        if (solids is { DeepestPotential: > 0 and var depth })
+        if (Math.Max(solids?.DeepestPotential ?? 0, field?.Attraction.Depth ?? 0) is > 0 and var depth)
             yield return new(new("物体どうしの引力", "Attraction between bodies"), new("ニュートンの万有引力（弱い重力、低速）と四重極まで", "Newtonian gravity (weak field, low speed) up to the quadrupole"),
                 new("重力の深さ Φ ÷ c²", "Potential Φ ÷ c²"), depth / (light * light), 1e-5);
         if (rigid.Length > 0)
             yield return new(new("剛体どうしの接触", "Contacts between rigid bodies"), new("クーロンの摩擦と、反発係数で表した衝突", "Coulomb friction and impacts with a restitution coefficient"), new("物体の設定", "Object settings"));
         if (field is not null)
-            yield return new(new("弾性体", "Elastic bodies"), new("万有引力は無し", "No attraction to other bodies"), new("日常の大きさでは、重力や接触の力よりずっと小さい", "Far weaker than weight and contact forces at everyday sizes"));
+        {
+            var (most, name) = (pressed.Max(), elastic[Array.IndexOf(pressed, pressed.Max())].Node.Name);
+            yield return new(new("弾性体の、自分の引力による変形", "Deformation of elastic bodies by their own gravity"), new("無し", "None"),
+                new($"自分の引力による中心の圧力 ÷ ヤング率。最大は「{name}」", $"Central pressure of its own gravity ÷ Young's modulus; largest for \"{name}\""), most, RigidLimit.Bound)
+            {
+                Advice = new($"「{name}」は重さの割に柔らかすぎて、実際には自分の引力でつぶれます。「変形」を「剛体」にするか、ヤング率と密度を見直してください", $"\"{name}\" is too soft for its mass and would collapse under its own gravity. Set its deformation to Rigid, or review its Young's modulus and density"),
+            };
+        }
+        if (fluid is not null)
+            yield return new(new("流体と物体の間の引力", "Attraction between the fluid and bodies"), new("無し", "None"), new("日常の大きさでは、重さよりずっと小さい", "Far weaker than weight at everyday sizes"));
     }
 
     /// <summary>保存則の破れ。運動量などは合計が 0 になることもあるので、時刻0の物体ごとの大きさの和を基準にする。</summary>
@@ -421,7 +436,7 @@ public sealed class SceneWorld : IWorld
         var (pushed, turned) = solids?.Outside ?? default;
         var (fallen, swept) = field?.Outside ?? water?.Outside ?? default;
         var (outMomentum, outAngular) = (pushed + fallen, turned + swept);
-        var (heat, potential) = ((solids?.Heat ?? 0) + (field?.Heat ?? 0) + (magnets?.Heat ?? 0), b.Potential + (solids?.Attraction ?? 0) + (magnets?.Energy ?? 0) + (gases?.Energy ?? 0));
+        var (heat, potential) = ((solids?.Heat ?? 0) + (field?.Heat ?? 0) + (magnets?.Heat ?? 0), b.Potential + PullEnergy + (magnets?.Energy ?? 0) + (gases?.Energy ?? 0));
         if (water is not null)
         {
             // 失われたエネルギーは戻らない。増えた分は、誤差として残る。

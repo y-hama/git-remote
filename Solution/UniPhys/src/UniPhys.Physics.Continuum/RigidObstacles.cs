@@ -28,4 +28,5 @@ public sealed class RigidObstacles(RigidSolver solids, IReadOnlyList<ContinuumBo
 
     public void Push(int index, Vector3D impulse, Vector3D at, Vector3D turn) => solids.Push(index, impulse, at, turn);
     public void Advance(double time) => solids.Run(time);
+    public IReadOnlyList<Attractor> Attractors() => solids.Attractors();
 }
