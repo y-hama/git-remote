@@ -115,7 +115,7 @@ public sealed record TraitDefinition(string Key, LocalizedText Name, ImmutableAr
 
 public static class TraitKeys
 {
-    public const string Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics", Heat = "heat", Electromagnetism = "electromagnetism", Particles = "particles", Container = "container", Wave = "wave", Potential = "potential", Gas = "gas", BlackHole = "blackHole", FieldSlice = "fieldSlice", Stars = "stars", Universe = "universe", Merger = "merger";
+    public const string Jet = "jet", Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics", Heat = "heat", Electromagnetism = "electromagnetism", Particles = "particles", Container = "container", Wave = "wave", Potential = "potential", Gas = "gas", BlackHole = "blackHole", FieldSlice = "fieldSlice", Stars = "stars", Universe = "universe", Merger = "merger";
 }
 
 public static class SchemaCatalog
@@ -333,6 +333,38 @@ public static class SchemaCatalog
                 Min = 0, Max = 0.99, RequiresReset = true, VisibleWhen = ("kind", ["disk"]), Default = _ => new PropertyValue.Real(0.8),
             },
             InitialVector("velocity", new("初速度", "Initial velocity"), Dimension.Velocity),
+        ]) { IsPhysical = true, Scales = [SceneScale.Macro] },
+
+        new(TraitKeys.Jet, new("宇宙ジェット", "Relativistic jet"),
+        [
+            new("radius", PropertyType.Real, new("吹き出し口の半径", "Radius of the nozzle"), new("噴流は、オブジェクトの Z 軸（青）の向きに出る。1光年は約 9.46×10¹² km。電波銀河の噴流は、太さが数十〜数千光年", "The jet leaves along the object's Z axis (blue). One light-year is about 9.46×10¹² km; jets of radio galaxies are tens to thousands of light-years wide"))
+            {
+                Dimension = Dimension.Length, Unit = new("光年 (ly)", StarField.LightYear), Min = 0, ExclusiveMin = true, RequiresReset = true, Default = _ => new PropertyValue.Real(100 * StarField.LightYear),
+            },
+            new("gamma", PropertyType.Real, new("噴流のローレンツ因子", "Lorentz factor of the jet"), new("速さは 光速 × √(1 − 1/γ²)。2 で光速の 87%、7 で 99%。銀河の中心の噴流は 3〜20 くらい", "The speed is c·√(1 − 1/γ²): 87% of light at 2, 99% at 7. Jets from galaxies have about 3 to 20"))
+            {
+                Min = 1.05, Max = 15, RequiresReset = true, Default = _ => new PropertyValue.Real(5),
+            },
+            new("light", PropertyType.Real, new("噴流の密度 ÷ まわりの密度", "Density of the jet ÷ surroundings"), new("軽いほど、先端で押し戻されたガスが、噴流のまわりに大きな繭（コクーン）を作る", "A lighter jet inflates a wider cocoon of gas thrown back from its head"))
+            {
+                Min = 1e-3, Max = 100, RequiresReset = true, Default = _ => new PropertyValue.Real(0.01),
+            },
+            new("mach", PropertyType.Real, new("噴流の速さ ÷ 噴流の中の音の速さ", "Mach number of the jet"), new("小さいほど、噴流のガスが熱い。まわりのガスの圧力は、吹き出し口の圧力と同じとする", "Smaller means hotter gas; the surroundings share the pressure of the nozzle"))
+            {
+                Min = 1.7, Max = 50, RequiresReset = true, Default = _ => new PropertyValue.Real(6),
+            },
+            Choice("sides", new("出る向き", "Direction"), new("両側に出すと、こちらへ向かう側が明るく、遠ざかる側が暗く見える（ビーミング）", "With both, the side coming toward you looks bright and the receding one dim (beaming)"), true, "both",
+                new("both", new("両側", "Both sides")), new("one", new("片側（＋Z）", "One side (+Z)"))),
+            new("length", PropertyType.Real, new("計算する長さ", "Computed length"), new("片側の長さ。吹き出し口の半径の何倍か。先へ出たガスは、そのまま出ていく", "Length of one side in radii of the nozzle; gas beyond it leaves"))
+            {
+                Min = 10, Max = 200, RequiresReset = true, Default = _ => new PropertyValue.Real(40),
+            },
+            Choice("grid", new("格子の細かさ", "Grid"), new("細かいほど、細い渦や衝撃波まで解ける。1段階で、計算は約 8 倍になる", "Finer grids resolve smaller eddies and shocks; each step costs about 8 times more"), true, "normal",
+                new("coarse", new("粗い（半径あたり 4）", "Coarse (4 per radius)")), new("normal", new("標準（8）", "Normal (8)")), new("fine", new("細かい（16）", "Fine (16)"))),
+            new("bright", PropertyType.Real, new("表示の明るさ", "Display brightness"), new("画面の明るさに掛ける値。計算には影響しない", "Multiplies the brightness on the screen; no effect on the computation"))
+            {
+                EditableWhileRunning = true, Min = 0.01, Max = 100, Default = _ => new PropertyValue.Real(1),
+            },
         ]) { IsPhysical = true, Scales = [SceneScale.Macro] },
 
         new(TraitKeys.Universe, new("膨張する宇宙", "Expanding universe"),

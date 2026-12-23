@@ -114,4 +114,69 @@ public static class RelativisticScenarios
         }
         return (solver.Read()[0].Gamma, 1 / Math.Sqrt(1 - low * low), Math.Sqrt(1 + time * time));
     }
+
+    /// <summary>円柱の形の熱い気体が、まわりへ広がる。軸のまわりに一様とした計算と、同じ物を直線の座標の2次元で解いた計算を比べる。</summary>
+    /// <returns>軸からの距離ごとの、軸対称の計算の密度と圧力と、直線の座標での平均とのずれ（最大の値に対する割合の平均）。</returns>
+    public static (double Density, double Pressure) CylinderBlast(Accelerator accelerator, int cells = 100, double time = 0.4)
+    {
+        static RelativisticState Start(double r) => r < 0.4 ? new(4, Vector3D.Zero, 8) : new(1, Vector3D.Zero, 0.1);
+        var open = (FieldEdge.Open, FieldEdge.Open, FieldEdge.Open);
+        var h = 1.0 / cells;
+        // 境目の格子は、面積で平均した値から始める。
+        RelativisticState Mean(Func<double, double, double> away)
+        {
+            var inside = 0;
+            for (var a = 0; a < 16; a++)
+                for (var b = 0; b < 16; b++)
+                    inside += away((a + 0.5) / 16 - 0.5, (b + 0.5) / 16 - 0.5) < 0.4 ? 1 : 0;
+            var (x, y) = (Start(0), Start(1));
+            return new(y.Density + (x.Density - y.Density) * inside / 256, Vector3D.Zero, y.Pressure + (x.Pressure - y.Pressure) * inside / 256);
+        }
+        using var round = new RelativisticSolver(accelerator, new(cells, 1, 1, h, open), new(5.0 / 3), p => Mean((a, _) => p.X + a * h), nozzle: new(0, 0));
+        using var flat = new RelativisticSolver(accelerator, new(2 * cells, 2 * cells, 1, h, open), new(5.0 / 3), p => Mean((a, b) => Math.Sqrt(Math.Pow(p.X - 1 + a * h, 2) + Math.Pow(p.Y - 1 + b * h, 2))));
+        round.Advance(time);
+        flat.Advance(time);
+        var (thin, wide) = (round.Read(), flat.Read());
+        var sums = new (double Density, double Pressure, int Count)[cells];
+        for (var i = 0; i < wide.Length; i++)
+        {
+            var r = Math.Sqrt(Math.Pow((i % (2 * cells) + 0.5) * h - 1, 2) + Math.Pow((i / (2 * cells) + 0.5) * h - 1, 2));
+            if ((int)(r / h) is var k && k < cells)
+                sums[k] = (sums[k].Density + wide[i].Density, sums[k].Pressure + wide[i].Pressure, sums[k].Count + 1);
+        }
+        return (Enumerable.Range(0, cells).Average(k => Math.Abs(thin[k].Density - sums[k].Density / sums[k].Count)) / thin.Max(s => s.Density),
+            Enumerable.Range(0, cells).Average(k => Math.Abs(thin[k].Pressure - sums[k].Pressure / sums[k].Count)) / thin.Max(s => s.Pressure));
+    }
+
+    /// <summary>細い噴流が、止まった気体を押し分けて進む。先端の速さを、先端の両側で運動量がつり合うとした値（Martí ほか 1997）と比べる。</summary>
+    /// <param name="gamma">噴流のローレンツ因子。</param>
+    /// <param name="light">噴流の密度 ÷ まわりの密度。</param>
+    /// <param name="mach">噴流の速さ ÷ 噴流の中の音の速さ。</param>
+    /// <param name="cells">噴流の半径あたりの格子の数。</param>
+    public static (double Speed, double Expected) JetHead(Accelerator accelerator, double gamma, double light, double mach, int cells = 8, double until = 12)
+    {
+        const double ratio = 5.0 / 3;
+        var speed = Math.Sqrt(1 - 1 / (gamma * gamma));
+        // 音の速さから圧力を求める。まわりの圧力も同じとする。
+        var sound = Math.Pow(speed / mach, 2);
+        var pressure = light * sound / (ratio * (1 - sound / (ratio - 1)));
+        double Heavy(double density) => density + ratio / (ratio - 1) * pressure;
+        var balance = Heavy(light) * gamma * gamma / Heavy(1);
+        var expected = speed * Math.Sqrt(balance) / (1 + Math.Sqrt(balance));
+        var grid = new FieldGrid(6 * cells, (int)(1.3 * until) * cells, 1, 1.0 / cells, (FieldEdge.Open, FieldEdge.Open, FieldEdge.Open));
+        using var solver = new RelativisticSolver(accelerator, grid, new(ratio), p => p.X < 1 && p.Y < 2.0 / cells ? new(light, new(0, speed, 0), pressure) : new(1, Vector3D.Zero, pressure), nozzle: new(cells, 2));
+        double Head()
+        {
+            var shares = solver.Shares();
+            for (var k = grid.Y - 1; k > 0; k--)
+                if (shares[grid.Index(0, k, 0)] > 0.5)
+                    return (k + 1) * grid.Spacing;
+            return 0;
+        }
+        var end = until / expected;
+        solver.Advance(end / 3);
+        var from = Head();
+        solver.Advance(end);
+        return ((Head() - from) / (end * 2 / 3), expected);
+    }
 }

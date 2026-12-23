@@ -19,6 +19,8 @@ public sealed record BodyReport(Vector3D Velocity, Vector3D AngularVelocity, dou
     public UniverseReport? Universe { get; init; }
     /// <summary>合体するブラックホールの今の姿。ほかの物では null。</summary>
     public MergerReport? Merger { get; init; }
+    /// <summary>噴流の先端までの距離 [m] と、最も速い所のローレンツ因子。</summary>
+    public (double Reach, double Gamma)? Jet { get; init; }
     /// <summary>閉じ込めた気体の圧力 [Pa] と体積 [m³]。気体でなければ null。</summary>
     public (double Pressure, double Volume)? Gas { get; init; }
     /// <summary>コイルの電流 [A] と、磁場の変化で生まれた電圧 [V]。コイルでない物体では null。</summary>
