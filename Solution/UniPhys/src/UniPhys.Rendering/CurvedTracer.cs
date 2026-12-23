@@ -193,6 +193,12 @@ public sealed partial class RayTracer
             next = new(Intersection.Miss, 0f, 0f);
             if (hole.GasRadial > 0 && XMath.Min(before, r) < hole.GasOuter)
                 gas = GasGlow.Through(gas, last, ray, step, camera.Shift(d), hole, table);
+            // 気体が濃くて、もう奥が見えない。
+            if (gas.Left < 1e-3f)
+            {
+                id = -1;
+                break;
+            }
             // 円盤の面（z = 0）を横切ったか。横切る所は、両端の位置と速さをつなぐ3次式で求める。
             var disk = 2f;
             if (hole.DiskOuter > 0f && start.Z * x.Z <= 0f && start.Z != x.Z)

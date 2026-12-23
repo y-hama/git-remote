@@ -46,6 +46,21 @@ public sealed class Engine : IDisposable
     private const int KeptFrames = 16;
 
     /// <summary>選択とハンドル操作のために覚えておく、描いた時の条件。</summary>
+    /// <summary>計算が始まる前に見せる、ブラックホールのまわりの気体。描画のスレッドだけが使う。</summary>
+    private (Trait Hole, IReadOnlyDictionary<Guid, Surface> Surfaces)? still;
+
+    /// <summary>計算で形や状態が決まる物の、今の状態。</summary>
+    private IReadOnlyDictionary<Guid, Surface>? Surfaces(EngineState s)
+    {
+        if (s.World is { } world)
+            return world.Surfaces;
+        if (!KerrWorld.Fits(s.Shown) || s.Shown.InTreeOrder().OfType<SceneObject>().First(n => n.Trait(TraitKeys.BlackHole) is not null) is not { } hole || hole.Trait(TraitKeys.BlackHole) is not { } trait || trait.Text("disk") != "gas")
+            return null;
+        if (still?.Hole != trait || !still.Value.Surfaces.ContainsKey(hole.Id))
+            still = (trait, new Dictionary<Guid, Surface> { [hole.Id] = KerrGas.Still(trait, devices.AcceleratorFor(DeviceRole.Rendering)) });
+        return still.Value.Surfaces;
+    }
+
     private sealed record Drawn(long Number, Scene Scene, Camera Camera, int Width, int Height, IReadOnlyDictionary<Guid, Surface>? Surfaces);
 
     private sealed record Drawing(long Number, Rendering.Image Image, EngineState State, (TimeSpan Compute, TimeSpan Transfer)? Times, bool Refined = false);
@@ -405,7 +420,7 @@ public sealed class Engine : IDisposable
 
                 if (refine)
                 {
-                    var better = tracer!.Refine(samples++, send, s.Shown, camera, s.Width, s.Height, handle, send && recycled.TryTake(out var area) ? area : null, s.World?.Surfaces, s.World?.Heat);
+                    var better = tracer!.Refine(samples++, send, s.Shown, camera, s.Width, s.Height, handle, send && recycled.TryTake(out var area) ? area : null, Surfaces(s), s.World?.Heat);
                     if (better is not null)
                         Show(better, null, true);
                     continue;
@@ -417,7 +432,7 @@ public sealed class Engine : IDisposable
                     tracer?.Dispose();
                     tracer = new(devices.Accelerator(devices.Devices.First(d => d.Id == next.renderDevice)), Meshes.Find);
                 }
-                var image = tracer!.Render(s.Shown, camera, s.Width, s.Height, handle, recycled.TryTake(out var bytes) ? bytes : null, s.World?.Surfaces, s.World?.Heat);
+                var image = tracer!.Render(s.Shown, camera, s.Width, s.Height, handle, recycled.TryTake(out var bytes) ? bytes : null, Surfaces(s), s.World?.Heat);
                 (last, samples) = (next, 1);
                 // 最初の1枚はカーネルの準備を含むため、負荷に数えない。
                 Show(image, warmingUp ? null : tracer.LastTimes, false);
@@ -426,7 +441,7 @@ public sealed class Engine : IDisposable
                 {
                     lock (history)
                     {
-                        history.Enqueue(new(++number, s.Shown, camera, s.Width, s.Height, s.World?.Surfaces));
+                        history.Enqueue(new(++number, s.Shown, camera, s.Width, s.Height, Surfaces(s)));
                         if (history.Count > KeptFrames)
                             history.Dequeue();
                     }
@@ -504,7 +519,7 @@ public sealed class Engine : IDisposable
                     // 中止したら、残りの帯は描かない。
                     if (engine.state.Output is not { Phase: OutputPhase.Working } o || o.Id != output.Id)
                         return false;
-                    image ??= new(s.Shown, camera, width, height, samples, s.World?.Surfaces, heat: s.World?.Heat);
+                    image ??= new(s.Shown, camera, width, height, samples, engine.Surfaces(s), heat: s.World?.Heat);
                     var more = image.Next(tracer);
                     var progress = image.Progress * 0.9;
                     engine.Report(output.Id, o => o with { Progress = progress });

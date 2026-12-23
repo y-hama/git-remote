@@ -10,7 +10,7 @@ namespace UniPhys.Rendering;
 /// </summary>
 public static class GasGlow
 {
-    /// <summary>1つの格子の値の数。出す電波の強さ、周波数の比、温度、気体の動き（時間と3つの向き）。</summary>
+    /// <summary>1つの格子の値の数。出す電波の強さ、周波数の比 x の 1/12 乗、温度、気体の動き（時間と3つの向き）。</summary>
     public const int Parts = 7;
     /// <summary>光線の1歩を、気体の中で分ける数。</summary>
     public const int Fineness = 4;
@@ -48,7 +48,7 @@ public static class GasGlow
                 return;
             var strength = charge * charge / (4 * Math.PI * vacuum) * cell.Electrons / (Math.Sqrt(3) * light * Bessel(1 / cell.Heat));
             table[c * Parts] = (float)(strength * light * light / (2 * boltzmann * gas.Frequency) * length / gas.Full);
-            table[c * Parts + 1] = (float)(2 * gas.Frequency / (3 * turning * cell.Heat * cell.Heat));
+            table[c * Parts + 1] = (float)Math.Pow(2 * gas.Frequency / (3 * turning * cell.Heat * cell.Heat), 1.0 / 12);
         });
         return table;
     }
@@ -68,10 +68,9 @@ public static class GasGlow
         }
     }
 
-    /// <summary>すべての向きに平均したシンクロトロン放射の、周波数による変わり方（Mahadevan ほか 1996）。x は、電子の温度と磁場で決まる周波数との比。</summary>
-    internal static float Spectrum(float x)
+    /// <summary>すべての向きに平均したシンクロトロン放射の、周波数による変わり方（Mahadevan ほか 1996）。root は、電子の温度と磁場で決まる周波数との比 x の 1/12 乗。</summary>
+    internal static float Spectrum(float root)
     {
-        var root = XMath.Pow(x, 1f / 12f);
         var (two, three) = (root * root, root * root * root);
         return 4.0505f / two * (1f + 0.4f / three + 0.5316f / (three * three)) * XMath.Exp(-1.8899f * two * two);
     }
@@ -110,12 +109,13 @@ public static class GasGlow
                 continue;
             // 温度と磁場が大きく違う格子が隣り合うので、値ではなく、それぞれの格子が出す電波の間をつなぐ。
             var (emitted, depth) = (0f, 0f);
+            var higher = XMath.Exp(XMath.Log(shifted) * (1f / 12f));
             for (var n = 0; n < 4; n++)
             {
                 var cell = first + (n & 1) * Parts + (n >> 1) * row;
                 if (!(table[cell] > 0f))
                     continue;
-                var part = table[cell] * Spectrum(table[cell + 1] * shifted) * ((n & 1) == 0 ? 1f - di : di) * (n < 2 ? 1f - dj : dj);
+                var part = table[cell] * Spectrum(table[cell + 1] * higher) * ((n & 1) == 0 ? 1f - di : di) * (n < 2 ? 1f - dj : dj);
                 emitted += part;
                 // 吸収の割合は、出す電波が黒体の強さを超えないこと（キルヒホッフの法則）で決まる。
                 depth += part / table[cell + 2];

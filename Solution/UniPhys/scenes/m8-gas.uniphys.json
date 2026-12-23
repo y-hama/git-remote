@@ -52,7 +52,7 @@
             "gasDensity": 2e-14,
             "gasField": 0.1,
             "gasGrid": "normal",
-            "radio": 230000000000.0,
+            "radio": 86000000000.0,
             "radioFull": 30000000000.0
           }
         }

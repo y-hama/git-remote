@@ -60,6 +60,13 @@ public sealed class KerrGas : IDisposable
         mass = solver.Totals().Mass;
     }
 
+    /// <summary>始めの状態。</summary>
+    public static Surface Still(Trait trait, Accelerator accelerator)
+    {
+        using var gas = new KerrGas(trait, new(trait.Real("spin")), accelerator);
+        return gas.Look();
+    }
+
     /// <summary>落ち込んだ気体の質量 ÷ 始めの質量。</summary>
     public double Fallen { get; private set; }
     /// <summary>気体の質量 [ブラックホールの質量を1とする]。</summary>
