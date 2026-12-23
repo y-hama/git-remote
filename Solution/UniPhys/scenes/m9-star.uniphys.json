@@ -1,0 +1,70 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Macro",
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": true,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        0
+      ],
+      "distance": 62000.0,
+      "azimuth": -1.2,
+      "elevation": 0.75,
+      "fov": 0.785
+    }
+  },
+  "gravity": [
+    0,
+    0,
+    0
+  ],
+  "timeScale": 0.0001,
+  "nodes": [
+    {
+      "type": "object",
+      "id": "00000001-0000-0000-0000-000000000000",
+      "name": "中性子星",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.5,
+              0.6,
+              1.0
+            ]
+          }
+        },
+        {
+          "key": "neutronStar",
+          "values": {
+            "density": 7.9e+17,
+            "push": 0.03
+          }
+        }
+      ]
+    }
+  ]
+}

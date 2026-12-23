@@ -19,6 +19,8 @@ public sealed record BodyReport(Vector3D Velocity, Vector3D AngularVelocity, dou
     public UniverseReport? Universe { get; init; }
     /// <summary>合体するブラックホールの今の姿。ほかの物では null。</summary>
     public MergerReport? Merger { get; init; }
+    /// <summary>中性子星の今の姿。ほかの物では null。</summary>
+    public NeutronStarReport? NeutronStar { get; init; }
     /// <summary>噴流の先端までの距離 [m] と、最も速い所のローレンツ因子。</summary>
     public (double Reach, double Gamma)? Jet { get; init; }
     /// <summary>閉じ込めた気体の圧力 [Pa] と体積 [m³]。気体でなければ null。</summary>
@@ -79,6 +81,13 @@ public sealed record UniverseReport(double Age, double Scale, double Rate, doubl
 /// <param name="Whole">合体した後の質量と、自転の速さ（1 が限界）。合体する前は null。</param>
 /// <param name="Lost">重力波になって失われた質量 [kg]。始めの全質量との差。</param>
 public sealed record MergerReport(double Distance, double? First, double? Second, double? Whole, double? Turn, double? Lost);
+
+/// <summary>中性子星の今の姿。</summary>
+/// <param name="Radius">表面積から求めた半径 [m]。ブラックホールになった後は、地平面の値。</param>
+/// <param name="Density">中心の、粒子の質量の密度 [kg/m³]。ブラックホールになった後は null。</param>
+/// <param name="Clock">中心の時計の進み。遠くの時計を 1 とする。ブラックホールになった後は null。</param>
+/// <param name="Hole">ブラックホールになった後の質量 [kg]。それまでは null。</param>
+public sealed record NeutronStarReport(double Radius, double? Density, double? Clock, double? Hole);
 
 /// <summary>星の集まりの、今の広がりと動き。暗黒物質は含まない。</summary>
 /// <param name="HalfRadius">重心から測った、半分の星が入る半径 [m]。</param>

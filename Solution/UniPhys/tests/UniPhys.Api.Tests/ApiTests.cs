@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Grpc.Core;
 using SkiaSharp;
 using UniPhys.Contracts;
@@ -254,13 +255,14 @@ public sealed class ApiTests : IDisposable
     public async Task Running_time_follows_the_wall_clock_and_time_scale()
     {
         await backend.Simulation.ControlAsync(new() { Action = ControlRequest.Types.Action.TimeScale, TimeScale = 2 });
-        using var call = backend.Stream.Status(new(), cancellationToken: timeout.Token);
         await backend.Simulation.ControlAsync(new() { Action = ControlRequest.Types.Action.Play });
+        // 再生の準備にかかる時間を除くため、動き出してからの進みを測る。
+        var first = await ReadStatus(s => s.Time > 0);
+        var clock = Stopwatch.StartNew();
         await Task.Delay(1500);
-        await backend.Simulation.ControlAsync(new() { Action = ControlRequest.Types.Action.Pause });
-        while (await call.ResponseStream.MoveNext(timeout.Token) && call.ResponseStream.Current.State != RunStateData.RunPaused) { }
+        var last = await ReadStatus(_ => true);
         // 混んだ環境でも通るよう、幅を持たせる。
-        Assert.InRange(call.ResponseStream.Current.Time, 1.5, 4.5);
+        Assert.InRange((last.Time - first.Time) / clock.Elapsed.TotalSeconds, 1, 3);
     }
 
     [Fact]

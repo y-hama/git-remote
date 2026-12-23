@@ -120,7 +120,8 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
             await Expect(page.GetByTestId("file-name")).ToHaveValueAsync("グループ");
             await page.GetByTestId("file-name").FillAsync(name);
             await page.GetByTestId("file-accept").ClickAsync();
-            await Expect(page.GetByTestId("notice")).ToContainTextAsync(done);
+            // 輪郭を作る計算は、混んだ環境では数秒かかる。
+            await Expect(page.GetByTestId("notice")).ToContainTextAsync(done, new() { Timeout = 15_000 });
         }
         await Save("save-group", "玉", "グループを保存しました");
         await Save("save-hull", "包み", "凸包メッシュを保存しました");

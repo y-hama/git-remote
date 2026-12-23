@@ -84,7 +84,21 @@ public sealed record SpacetimeGrid(int Cells, double Finest, double Reach, doubl
 /// <param name="Bend">外部曲率の跡 K̂。</param>
 /// <param name="Strain">外部曲率の残り Ã。並びは Shape と同じ。</param>
 /// <param name="Theta">拘束条件のずれ Θ。正しい解では 0。</param>
-public sealed record SpacetimePoint(double Shrink, double[] Shape, double Lapse, Vector3D Shift, double Bend, double[] Strain, double Theta);
+public sealed record SpacetimePoint(double Shrink, double[] Shape, double Lapse, Vector3D Shift, double Bend, double[] Strain, double Theta)
+{
+    /// <summary>そこにある気体。無ければ null。</summary>
+    public GasPoint? Gas { get; init; }
+}
+
+/// <summary>1点の気体。単位は時空と同じ（G = c = 1）。</summary>
+/// <param name="Density">気体と一緒に動く人が測る、粒子の質量の密度。</param>
+/// <param name="Flow">ローレンツ因子 × 速度（座標の成分、上付き）。</param>
+public readonly record struct GasPoint(double Density, double Pressure, Vector3D Flow);
+
+/// <summary>気体の性質。圧力 = (Index − 1) × 密度 × 内部エネルギー。</summary>
+/// <param name="Floor">これより薄い所は、何も無いのと同じとみなし、この密度の冷たい気体で埋める。</param>
+/// <param name="Cold">最も冷たい時の、圧力 ÷ 密度。</param>
+public sealed record GasLaw(double Index, double Floor, double Cold);
 
 /// <summary>
 /// 真空のアインシュタイン方程式を解き、時空そのものの時間変化を求める。ブラックホールの衝突や重力波に使う。
@@ -98,12 +112,14 @@ public sealed class SpacetimeSolver : IDisposable
 {
     internal const int Parts = 22, Ghost = 3;
     // 並び: χ、γ̃ 6個、K̂、Ã 6個、Γ̃ 3個、Θ、α、β 3個。
+    /// <summary>気体がある時に加わる量。保存される量（質量、運動量 3個、エネルギー）と、そこから求めた密度、流れ 3個、圧力。</summary>
+    internal const int Kept = 22, Gas = 27, GasParts = 10;
     internal const int Chi = 0, Metric = 1, Bend = 7, Strain = 8, Gamma = 14, Theta = 17, Lapse = 18, Shift = 19;
 
     private readonly Accelerator accelerator;
     private readonly SpacetimeGrid grid;
     private readonly SpacetimeShape shape;
-    private readonly int count, blocks;
+    private readonly int count, blocks, slots;
     /// <summary>向きごとの、位置、番号の微分 dξ/dx、d²ξ/dx²。</summary>
     private readonly float[] table;
     /// <summary>CPU で、8個ずつ計算する時の値。並びは now、stage、sum、next。</summary>
@@ -118,19 +134,22 @@ public sealed class SpacetimeSolver : IDisposable
     /// <param name="slowing">座標の流れを抑える強さ η。全質量の逆数の 2 倍くらいにする。</param>
     /// <param name="damping">拘束条件のずれを弱める強さ κ₁。弱すぎると、動くブラックホールの中心で生まれたずれが積もり、計算が壊れる。</param>
     /// <param name="smoothing">格子の幅ほどの細かい波を消す強さ。</param>
+    /// <param name="gas">時空と一緒に動く気体の性質。null なら、何も無い空間。</param>
     /// <param name="wide">CPU で、8個ずつまとめて計算する。結果は同じで、速さだけが違う。</param>
-    public SpacetimeSolver(Accelerator accelerator, SpacetimeGrid grid, Func<Vector3D, SpacetimePoint> start, double slowing = 2, double damping = 1, double smoothing = 0.1, bool wide = true)
+    public SpacetimeSolver(Accelerator accelerator, SpacetimeGrid grid, Func<Vector3D, SpacetimePoint> start, double slowing = 2, double damping = 1, double smoothing = 0.1, bool wide = true, GasLaw? gas = null)
     {
         (this.accelerator, this.grid) = (accelerator, grid);
         var (nx, ny, nz) = (grid.Count(grid.MirrorX) + 2 * Ghost, grid.Count(grid.MirrorY) + 2 * Ghost, grid.Count(grid.MirrorZ) + 2 * Ghost);
         var n = Math.Max(nx, Math.Max(ny, nz));
         // CPU では、差分で読む場所が近くに集まるように、量を x の行ごとに並べる。
+        slots = Parts + (gas is null ? 0 : GasParts);
         var rows = wide && accelerator.AcceleratorType == AcceleratorType.CPU && nx - 2 * Ghost >= Vector256<float>.Count;
         shape = new()
         {
-            N = nx, NY = ny, NZ = nz, Line = n, Part = rows ? nx : nx * ny * nz, Row = rows ? Parts * nx : nx, Plane = rows ? Parts * nx * ny : nx * ny,
+            N = nx, NY = ny, NZ = nz, Line = n, Part = rows ? nx : nx * ny * nz, Row = rows ? slots * nx : nx, Plane = rows ? slots * nx * ny : nx * ny,
             Block = accelerator.AcceleratorType == AcceleratorType.CPU ? 64 : 1, Slowing = (float)slowing, Damping = (float)damping, Smoothing = (float)smoothing,
             MirrorX = grid.MirrorX ? 1 : 0, MirrorY = grid.MirrorY ? 1 : 0, MirrorZ = grid.MirrorZ ? 1 : 0,
+            Slots = slots, Index = (float)(gas?.Index ?? 0), Floor = (float)(gas?.Floor ?? 0), Cold = (float)(gas?.Cold ?? 0),
         };
         count = nx * ny * nz;
         blocks = (count + shape.Block - 1) / shape.Block;
@@ -145,12 +164,12 @@ public sealed class SpacetimeSolver : IDisposable
         var u = Begin(start);
         if (rows)
         {
-            lanes = [u, Pinned(Parts * count), Pinned(Parts * count), Pinned(Parts * count)];
+            lanes = [u, Pinned(slots * count), Pinned(slots * count), Pinned(slots * count)];
             u.CopyTo(lanes[1], 0);
             return;
         }
         axis = accelerator.Allocate1D(table);
-        buffers = [accelerator.Allocate1D(u), accelerator.Allocate1D(u), accelerator.Allocate1D<float>(Parts * count), accelerator.Allocate1D<float>(Parts * count)];
+        buffers = [accelerator.Allocate1D(u), accelerator.Allocate1D(u), accelerator.Allocate1D<float>(slots * count), accelerator.Allocate1D<float>(slots * count)];
         mirror = accelerator.LoadAutoGroupedStreamKernel<Index1D, SpacetimeShape, int, ArrayView<float>>(SpacetimeKernels.Mirror);
         derive = accelerator.LoadAutoGroupedStreamKernel<Index1D, SpacetimeShape, float, float, ArrayView<float>, ArrayView<float>, ArrayView<float>, ArrayView<float>, ArrayView<float>>(SpacetimeKernels.Derive);
         restore = accelerator.LoadAutoGroupedStreamKernel<Index1D, SpacetimeShape, ArrayView<float>>(SpacetimeKernels.Restore);
@@ -161,7 +180,7 @@ public sealed class SpacetimeSolver : IDisposable
     /// <summary>初めの値。計量の体積を 1、曲率の跡を 0 にし、Γ̃ を計量の差分から求める。</summary>
     private float[] Begin(Func<Vector3D, SpacetimePoint> start)
     {
-        var (n, u) = (shape.Line, Pinned(Parts * count));
+        var (n, u) = (shape.Line, Pinned(slots * count));
         Parallel.For(0, shape.NZ, k =>
         {
             for (var j = 0; j < shape.NY; j++)
@@ -171,15 +190,26 @@ public sealed class SpacetimeSolver : IDisposable
                     var g = p.Shape;
                     var size = Math.Cbrt(g[0] * (g[3] * g[5] - g[4] * g[4]) - g[1] * (g[1] * g[5] - g[4] * g[2]) + g[2] * (g[1] * g[4] - g[3] * g[2]));
                     double[] v = [p.Shrink - 1, g[0] / size - 1, g[1] / size, g[2] / size, g[3] / size - 1, g[4] / size, g[5] / size - 1, p.Bend, .. p.Strain, 0, 0, 0, p.Theta, p.Lapse - 1, p.Shift.X, p.Shift.Y, p.Shift.Z];
+                    var at = shape.At(i, j, k);
                     for (var q = 0; q < Parts; q++)
-                        u[q * shape.Part + shape.At(i, j, k)] = (float)v[q];
+                        u[q * shape.Part + at] = (float)v[q];
+                    if (slots == Parts)
+                        continue;
+                    var gas = p.Gas ?? new(0, 0, Vector3D.Zero);
+                    double[] w = [gas.Density, gas.Flow.X, gas.Flow.Y, gas.Flow.Z, gas.Pressure];
+                    for (var q = 0; q < w.Length; q++)
+                        u[(Gas + q) * shape.Part + at] = (float)w[q];
                 }
         });
         Parallel.For(0, shape.NZ, k =>
         {
             for (var j = 0; j < shape.NY; j++)
                 for (var i = 0; i < shape.N; i++)
+                {
                     SpacetimeKernels.Restore<One, ArrayOne>(new(u), shape.Part, shape.At(i, j, k));
+                    if (slots > Parts)
+                        GasRate<One>.Store(new ArrayOne(u), shape, shape.At(i, j, k));
+                }
         });
         Fill(u);
         Parallel.For(3, shape.NZ - 3, k =>
@@ -208,7 +238,6 @@ public sealed class SpacetimeSolver : IDisposable
     /// <summary>格子の中心の位置。</summary>
     public Vector3D Center(int i, int j, int k) => Place(i + Ghost, j + Ghost, k + Ghost);
 
-    public static long[] T=new long[3];
     /// <summary>対称な面の向こう側を埋める時の、面に沿う行の並びの数。</summary>
     private int Planes(int direction) => direction == 2 ? shape.NY : shape.NZ;
 
@@ -260,7 +289,7 @@ public sealed class SpacetimeSolver : IDisposable
         var (now, stage, sum, next) = (lanes![0], lanes[1], lanes[2], lanes[3]);
         var step = new SpacetimeStage<Eight, ArraySource>(shape, weight, reach, ArraySource.Of(table), ArraySource.Of(now), ArraySource.Of(stage), ArraySource.Of(sum), ArraySource.Of(next));
         var edge = new SpacetimeStage<One, ArrayOne>(shape, weight, reach, new(table), new(now), new(stage), new(sum), new(next));
-        var result = last ? sum : next;var t0=System.Diagnostics.Stopwatch.GetTimestamp();
+        var result = last ? sum : next;
         Parallel.For(shape.MirrorZ != 0 ? Ghost : 0, shape.NZ, () => Pinned(RowJet<Eight, ArraySource>.Slots * n), (k, _, row) =>
         {
             for (var j = shape.MirrorY != 0 ? Ghost : 0; j < shape.NY; j++)
@@ -277,7 +306,7 @@ public sealed class SpacetimeSolver : IDisposable
                     var at = Math.Min(i, end - Ghost - size);
                     var fresh = new Eight(Vector256.CreateSequence((float)(at - i), 1f));
                     if (inside)
-                        step.Inner(at, j, k, ArraySource.Of(row), fresh);
+                        step.Inner(at, j, k, ArraySource.Of(row), ys.Item1, zs.Item1, fresh);
                     else
                         step.Outer(at, j, k, (Eight.Of(y), Eight.Of(dy)), (Eight.Of(z), Eight.Of(dz)), fresh);
                 }
@@ -288,14 +317,18 @@ public sealed class SpacetimeSolver : IDisposable
             }
             return row;
         }, _ => { });
-        var t1=System.Diagnostics.Stopwatch.GetTimestamp();
         Parallel.For(0, shape.NZ, k =>
         {
             for (var j = 0; j < shape.NY; j++)
                 for (var i = 0; i < end; i += size)
-                    SpacetimeKernels.Restore<Eight, ArraySource>(ArraySource.Of(result), shape.Part, shape.At(Math.Min(i, end - size), j, k));
+                {
+                    var at = shape.At(Math.Min(i, end - size), j, k);
+                    SpacetimeKernels.Restore<Eight, ArraySource>(ArraySource.Of(result), shape.Part, at);
+                    if (slots > Parts)
+                        GasRate<Eight>.Recover(ArraySource.Of(result), shape, at);
+                }
         });
-        var t2=System.Diagnostics.Stopwatch.GetTimestamp();Fill(result);var t3=System.Diagnostics.Stopwatch.GetTimestamp();T[0]+=t1-t0;T[1]+=t2-t1;T[2]+=t3-t2;
+        Fill(result);
     }
 
     /// <summary>時刻 end まで、できるだけ長い刻みで進める。</summary>
@@ -339,7 +372,10 @@ public sealed class SpacetimeSolver : IDisposable
         {
             var at = shape.At(i + Ghost, j + Ghost, k + Ghost);
             double V(int part) => u[part * shape.Part + at];
-            return new(1 + V(Chi), [1 + V(1), V(2), V(3), 1 + V(4), V(5), 1 + V(6)], 1 + V(Lapse), new(V(Shift), V(Shift + 1), V(Shift + 2)), V(Bend), [V(8), V(9), V(10), V(11), V(12), V(13)], V(Theta));
+            return new(1 + V(Chi), [1 + V(1), V(2), V(3), 1 + V(4), V(5), 1 + V(6)], 1 + V(Lapse), new(V(Shift), V(Shift + 1), V(Shift + 2)), V(Bend), [V(8), V(9), V(10), V(11), V(12), V(13)], V(Theta))
+            {
+                Gas = slots > Parts ? new GasPoint(V(Gas), V(Gas + 4), new(V(Gas + 1), V(Gas + 2), V(Gas + 3))) : null,
+            };
         };
     }
 
@@ -360,6 +396,10 @@ public struct SpacetimeShape
     public int Part, Row, Plane;
     public int Block, MirrorX, MirrorY, MirrorZ;
     public float Slowing, Damping, Smoothing;
+    /// <summary>1点が持つ量の数。気体がある時は SpacetimeSolver.Parts より多い。</summary>
+    public int Slots;
+    /// <summary>気体の性質。GasLaw と同じ。</summary>
+    public float Index, Floor, Cold;
 
     public readonly int At(int i, int j, int k) => k * Plane + j * Row + i;
 }
