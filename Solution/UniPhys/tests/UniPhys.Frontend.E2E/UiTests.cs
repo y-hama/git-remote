@@ -124,7 +124,8 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         }
         await Save("save-group", "玉", "グループを保存しました");
         await Save("save-hull", "包み", "凸包メッシュを保存しました");
-        Assert.Equal(["包み.stl", "玉.uniphys-group.json"], Directory.GetFiles(app.Parts).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        await Save("save-outline", "輪郭", "輪郭メッシュを保存しました");
+        Assert.Equal(["包み.stl", "玉.uniphys-group.json", "輪郭.stl"], Directory.GetFiles(app.Parts).Select(Path.GetFileName).Order(StringComparer.Ordinal));
 
         async Task Choose(string name)
         {
