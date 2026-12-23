@@ -11,10 +11,11 @@ public sealed class SceneFormatException(LocalizedText text, Exception? inner = 
     public LocalizedText Text { get; } = text;
 }
 
-/// <summary>シーンと JSON（.uniphys.json）の相互変換。</summary>
+/// <summary>シーン（.uniphys.json）とグループ（.uniphys-group.json）の、JSON との相互変換。</summary>
 public static class SceneSerializer
 {
     public const int CurrentVersion = 1;
+    private const string sceneFormat = "uniphys-scene", groupFormat = "uniphys-group";
 
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -28,7 +29,7 @@ public static class SceneSerializer
         var free = scene.View.FreeCamera;
         return new JsonObject
         {
-            ["format"] = "uniphys-scene",
+            ["format"] = sceneFormat,
             ["version"] = CurrentVersion,
             ["scale"] = scene.Scale.ToString(),
             ["method"] = scene.Method.ToString(),
@@ -52,66 +53,104 @@ public static class SceneSerializer
         }.ToJsonString(Options) + "\n";
     }
 
+    /// <param name="part">SceneEditor.Extract で取り出したグループ。</param>
+    public static string SerializeGroup(Scene part) => new JsonObject
+    {
+        ["format"] = groupFormat,
+        ["version"] = CurrentVersion,
+        ["scale"] = part.Scale.ToString(),
+        ["nodes"] = WriteNodes(part, part.Roots),
+    }.ToJsonString(Options) + "\n";
+
+    /// <summary>1つのグループだけを持つシーンとして読む。</summary>
     /// <exception cref="SceneFormatException">読み込めない。理由は Text に入る。</exception>
-    public static Scene Deserialize(string json)
+    public static Scene DeserializeGroup(string json) => Guarded(() =>
+    {
+        var (root, scale) = ReadHeader(json, groupFormat);
+        var part = ReadNodes(Scene.Create(scale), root["nodes"], null);
+        if (part.Roots.Length != 1 || part.Nodes[part.Roots[0]] is not SceneGroup)
+            throw new FormatException();
+        return Checked(part);
+    });
+
+    /// <exception cref="SceneFormatException">読み込めない。理由は Text に入る。</exception>
+    public static Scene Deserialize(string json) => Guarded(() =>
+    {
+        var (root, scale) = ReadHeader(json, sceneFormat);
+        var view = Child(root, "view");
+        var free = Child(view, "freeCamera");
+        var camera = new FreeCamera(ReadVector(free["target"]), Get<double>(free, "distance"), Get<double>(free, "azimuth"), Get<double>(free, "elevation"), Get<double>(free, "fov"));
+        if (camera.Distance <= 0 || camera.Fov is <= 0 or >= Math.PI)
+            throw Fail("自由カメラの値が正しくありません", "The free camera settings are invalid");
+        var scene = new Scene(scale, new ViewSettings(camera)
+        {
+            ActiveCamera = ReadId(view["activeCamera"]),
+            ShowGrid = Get<bool>(view, "showGrid"),
+            ShowAxes = Get<bool>(view, "showAxes"),
+            // 後から加えた項目なので、無いファイルも読む。
+            AmbientLight = view["ambientLight"] is not null && Get<bool>(view, "ambientLight"),
+            ShowHeat = view["showHeat"] is not null && Get<bool>(view, "showHeat"),
+            HeatRange = view["heatRange"] is null ? null : view["heatRange"] is JsonArray { Count: 2 } ends && (double?)ends[0] is >= 0 and var low && (double?)ends[1] is < double.PositiveInfinity and var high && low < high ? (low, high)
+                : throw Fail("温度の色の範囲が正しくありません", "The temperature color range is invalid"),
+        });
+
+        // 後から加えた項目なので、無いファイルも読む。
+        if (root["method"] is not null)
+            scene = scene with
+            {
+                Method = Get<string>(root, "method") is var method && Enum.GetNames<ElasticMethod>().Contains(method) ? Enum.Parse<ElasticMethod>(method)
+                    : throw Fail($"不明な解き方「{method}」です", $"Unknown method \"{method}\""),
+            };
+        if (root["gravity"] is not null)
+            scene = scene with { Gravity = ReadVector(root["gravity"]) };
+        if (root["timeScale"] is not null)
+            scene = scene with { TimeScale = Get<double>(root, "timeScale") is > 0 and < double.PositiveInfinity and var rate ? rate : throw Fail("時間倍率の値が正しくありません", "The time scale is invalid") };
+        scene = ReadNodes(scene, root["nodes"], null);
+        if (scene.View.ActiveCamera is { } active && (scene.Nodes.GetValueOrDefault(active) as SceneObject)?.Trait(TraitKeys.Camera) is null)
+            throw Fail("使用中のカメラが見つかりません", "The active camera does not exist");
+        return Checked(scene);
+    });
+
+    private static (JsonObject Root, SceneScale Scale) ReadHeader(string json, string format)
+    {
+        var root = JsonNode.Parse(json) as JsonObject;
+        if ((string?)root?["format"] != format)
+            throw format == groupFormat ? Fail("UniPhys のグループのファイルではありません", "This is not a UniPhys group file")
+                : Fail("UniPhys のシーンファイルではありません", "This is not a UniPhys scene file");
+        var version = Get<int>(root, "version");
+        if (version > CurrentVersion)
+            throw Fail($"新しい版（{version}）で保存されたファイルです。UniPhys を更新してください", $"The file was saved by a newer version ({version}); update UniPhys");
+        if (version < 1)
+            throw Fail($"未対応の版（{version}）です", $"Unsupported version ({version})");
+        var name = Get<string>(root, "scale");
+        if (!Enum.GetNames<SceneScale>().Contains(name))
+            throw Fail($"不明なスケール「{name}」です", $"Unknown scale \"{name}\"");
+        return (root, Enum.Parse<SceneScale>(name));
+    }
+
+    private static Scene Checked(Scene scene) =>
+        Validator.CheckScene(scene).FirstOrDefault() is { } error ? throw new SceneFormatException(error.Message) : scene;
+
+    private static Scene Guarded(Func<Scene> read)
     {
         try
         {
-            var root = JsonNode.Parse(json) as JsonObject;
-            if ((string?)root?["format"] != "uniphys-scene")
-                throw Fail("UniPhys のシーンファイルではありません", "This is not a UniPhys scene file");
-            var version = Get<int>(root, "version");
-            if (version > CurrentVersion)
-                throw Fail($"新しい版（{version}）で保存されたシーンです。UniPhys を更新してください", $"The scene was saved by a newer version ({version}); update UniPhys");
-            if (version < 1)
-                throw Fail($"未対応の版（{version}）です", $"Unsupported version ({version})");
-
-            var name = Get<string>(root, "scale");
-            if (!Enum.GetNames<SceneScale>().Contains(name))
-                throw Fail($"不明なスケール「{name}」です", $"Unknown scale \"{name}\"");
-            var view = Child(root, "view");
-            var free = Child(view, "freeCamera");
-            var camera = new FreeCamera(ReadVector(free["target"]), Get<double>(free, "distance"), Get<double>(free, "azimuth"), Get<double>(free, "elevation"), Get<double>(free, "fov"));
-            if (camera.Distance <= 0 || camera.Fov is <= 0 or >= Math.PI)
-                throw Fail("自由カメラの値が正しくありません", "The free camera settings are invalid");
-            var scene = new Scene(Enum.Parse<SceneScale>(name), new ViewSettings(camera)
-            {
-                ActiveCamera = ReadId(view["activeCamera"]),
-                ShowGrid = Get<bool>(view, "showGrid"),
-                ShowAxes = Get<bool>(view, "showAxes"),
-                // 後から加えた項目なので、無いファイルも読む。
-                AmbientLight = view["ambientLight"] is not null && Get<bool>(view, "ambientLight"),
-                ShowHeat = view["showHeat"] is not null && Get<bool>(view, "showHeat"),
-                HeatRange = view["heatRange"] is null ? null : view["heatRange"] is JsonArray { Count: 2 } ends && (double?)ends[0] is >= 0 and var low && (double?)ends[1] is < double.PositiveInfinity and var high && low < high ? (low, high)
-                    : throw Fail("温度の色の範囲が正しくありません", "The temperature color range is invalid"),
-            });
-
-            // 後から加えた項目なので、無いファイルも読む。
-            if (root["method"] is not null)
-                scene = scene with
-                {
-                    Method = Get<string>(root, "method") is var method && Enum.GetNames<ElasticMethod>().Contains(method) ? Enum.Parse<ElasticMethod>(method)
-                        : throw Fail($"不明な解き方「{method}」です", $"Unknown method \"{method}\""),
-                };
-            if (root["gravity"] is not null)
-                scene = scene with { Gravity = ReadVector(root["gravity"]) };
-            if (root["timeScale"] is not null)
-                scene = scene with { TimeScale = Get<double>(root, "timeScale") is > 0 and < double.PositiveInfinity and var rate ? rate : throw Fail("時間倍率の値が正しくありません", "The time scale is invalid") };
-            scene = ReadNodes(scene, root["nodes"], null);
-            if (scene.View.ActiveCamera is { } active && (scene.Nodes.GetValueOrDefault(active) as SceneObject)?.Trait(TraitKeys.Camera) is null)
-                throw Fail("使用中のカメラが見つかりません", "The active camera does not exist");
-            if (Validator.CheckScene(scene).FirstOrDefault() is { } error)
-                throw new SceneFormatException(error.Message);
-            return scene;
+            return read();
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException or KeyNotFoundException or OverflowException)
         {
-            throw new SceneFormatException(new("シーンファイルの内容が壊れています", "The scene file is corrupted"), e);
+            throw new SceneFormatException(new("ファイルの内容が壊れています", "The file is corrupted"), e);
         }
     }
 
     /// <summary>一時ファイルに書いてから置き換え、失敗しても元のファイルを残す。メッシュは相対パスとハッシュで書く。</summary>
-    public static void Save(Scene scene, string path)
+    public static void Save(Scene scene, string path) => Write(scene, path, Serialize);
+
+    /// <summary>グループを、シーンとは別のファイルに書く。</summary>
+    /// <param name="part">SceneEditor.Extract で取り出したグループ。</param>
+    public static void SaveGroup(Scene part, string path) => Write(part, path, SerializeGroup);
+
+    private static void Write(Scene scene, string path, Func<Scene, string> serialize)
     {
         var folder = Path.GetDirectoryName(Path.GetFullPath(path))!;
         var hashes = new JsonObject();
@@ -125,7 +164,7 @@ public static class SceneSerializer
         var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
         try
         {
-            var json = (JsonObject)JsonNode.Parse(Serialize(scene))!;
+            var json = (JsonObject)JsonNode.Parse(serialize(scene))!;
             json["meshes"] = hashes;
             File.WriteAllText(temporary, json.ToJsonString(Options) + "\n");
             File.Move(temporary, path, overwrite: true);
@@ -138,10 +177,16 @@ public static class SceneSerializer
 
     /// <summary>読み込んだシーンのメッシュは絶対パスになる。</summary>
     /// <param name="changedMeshes">保存した時と内容が変わっているメッシュ。</param>
-    public static Scene Load(string path, out IReadOnlyList<string> changedMeshes)
+    public static Scene Load(string path, out IReadOnlyList<string> changedMeshes) => Read(path, Deserialize, out changedMeshes);
+
+    /// <summary>1つのグループだけを持つシーンとして読む。</summary>
+    /// <param name="changedMeshes">保存した時と内容が変わっているメッシュ。</param>
+    public static Scene LoadGroup(string path, out IReadOnlyList<string> changedMeshes) => Read(path, DeserializeGroup, out changedMeshes);
+
+    private static Scene Read(string path, Func<string, Scene> deserialize, out IReadOnlyList<string> changedMeshes)
     {
         var json = File.ReadAllText(path);
-        var scene = Deserialize(json);
+        var scene = deserialize(json);
         var folder = Path.GetDirectoryName(Path.GetFullPath(path))!;
         var hashes = JsonNode.Parse(json)!["meshes"] as JsonObject;
         var changed = new List<string>();
