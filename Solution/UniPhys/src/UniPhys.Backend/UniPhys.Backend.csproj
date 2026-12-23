@@ -14,4 +14,8 @@
     <ProjectReference Include="../UniPhys.Recording/UniPhys.Recording.csproj" />
     <ProjectReference Include="../UniPhys.Rendering/UniPhys.Rendering.csproj" />
   </ItemGroup>
+  <!-- 起動処理（scripts/run.*）が、ビルドの後にソースが変わったかを見分けるための印。 -->
+  <Target Name="MarkBuilt" AfterTargets="Build">
+    <Touch Files="$(OutDir)built.stamp" AlwaysCreate="true" />
+  </Target>
 </Project>
