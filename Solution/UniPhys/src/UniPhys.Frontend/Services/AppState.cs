@@ -9,7 +9,8 @@ namespace UniPhys.Frontend.Services;
 /// <summary>確認の表示。Accept を選ぶと処理を続ける。</summary>
 public sealed record Confirmation(string Title, string Message, string Accept, Func<Task> OnAccept, Action? OnCancel = null);
 
-public sealed record FileDialog(bool Save, ImmutableArray<string> Extensions, string Name, Func<string, Task> OnChoose);
+/// <param name="Parts">グループやメッシュを置く、共通のフォルダを初めに開く。</param>
+public sealed record FileDialog(bool Save, ImmutableArray<string> Extensions, string Name, Func<string, Task> OnChoose, bool Parts = false);
 
 public sealed record Sample(DateTime At, double Fps, double Occupancy);
 /// <summary>シミュレーションの時刻と、その時の値。</summary>
@@ -21,7 +22,7 @@ public sealed record PhysicsSample(double Time, PhysicsData Data);
 /// </summary>
 public sealed class AppState : BackgroundService
 {
-    public static readonly ImmutableArray<string> SceneFiles = [".uniphys.json"], MeshFiles = [".stl", ".obj"];
+    public static readonly ImmutableArray<string> SceneFiles = [".uniphys.json"], MeshFiles = [".stl", ".obj"], GroupFiles = [".uniphys-group.json"];
 
     private readonly SceneService.SceneServiceClient scenes;
     private readonly SimulationService.SimulationServiceClient simulation;
@@ -263,11 +264,59 @@ public sealed class AppState : BackgroundService
             Report(result);
     }
 
-    public async Task<FileList?> List(string directory, IEnumerable<string> extensions)
+    // ---- グループ ----
+
+    public void SaveGroup(NodeData group) => ShowFiles(new(true, GroupFiles, FileName(group.Name), async path =>
+        Finish(await Call(scenes.SaveGroupAsync(new() { Id = group.Id, Path = path })), "GroupSaved"), true));
+
+    /// <summary>グループの凸包を作り、メッシュとして保存する。</summary>
+    public void SaveHull(NodeData group) => ShowFiles(new(true, MeshFiles, FileName(group.Name), async path =>
+        Finish(await Call(scenes.SaveHullAsync(new() { Id = group.Id, Path = path })), "HullSaved"), true));
+
+    /// <summary>保存したグループをシーンに加えて選択する。</summary>
+    public void AddGroupFile() => ShowFiles(new(false, GroupFiles, "", path => InsertGroup(path, false), true));
+
+    private async Task InsertGroup(string path, bool allowReset)
+    {
+        var id = Guid.NewGuid().ToString();
+        var result = await Call(scenes.InsertGroupAsync(new() { Path = path, Id = id, BaseRevision = Scene?.Revision ?? 0, AllowReset = allowReset }));
+        switch (result?.Status)
+        {
+            case Contracts.Status.ResetRequired:
+                Confirm(new(L["ResetTitle"], L["ResetMessage"], L["ResetAndEdit"], () => InsertGroup(path, true)));
+                break;
+            case Contracts.Status.Applied:
+                await Select(id);
+                Report(result);
+                break;
+            case Contracts.Status.Stale:
+                Notify(L["Stale"], true);
+                break;
+            case Contracts.Status.NotEditable:
+                Notify(L["RunningReadOnly"], true);
+                break;
+            default:
+                Report(result);
+                break;
+        }
+    }
+
+    private void Finish(Result? result, string done)
+    {
+        if (result?.Status == Contracts.Status.Applied)
+            Notify(L[done] + (result.Message is { } note ? " " + L[note] : ""), false);
+        else
+            Report(result);
+    }
+
+    /// <summary>ファイル名に使えない文字を置き換える。</summary>
+    private static string FileName(string name) => string.Concat(name.Select(c => char.IsControl(c) || "/\\:*?\"<>|".Contains(c) ? '_' : c));
+
+    public async Task<FileList?> List(string directory, IEnumerable<string> extensions, bool parts = false)
     {
         try
         {
-            return await scenes.ListFilesAsync(new() { Directory = directory, Extensions = { extensions } });
+            return await scenes.ListFilesAsync(new() { Directory = directory, Extensions = { extensions }, Parts = parts });
         }
         catch (RpcException e)
         {

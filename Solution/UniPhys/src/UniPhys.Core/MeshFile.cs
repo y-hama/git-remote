@@ -4,14 +4,31 @@ using System.Text;
 namespace UniPhys.Core;
 
 /// <summary>三角形メッシュ。座標は m、三角形は外側から見て反時計回り。</summary>
-public sealed record Mesh(Vector3D[] Vertices, (int A, int B, int C)[] Triangles);
+public sealed record Mesh(Vector3D[] Vertices, (int A, int B, int C)[] Triangles)
+{
+    /// <summary>囲む体積と、一様に満たした時の重心。</summary>
+    public (double Volume, Vector3D Center) Fill()
+    {
+        // 桁落ちを避けるため、頂点の1つを基準にする。
+        var origin = Vertices[0];
+        var (volume, sum) = (0.0, Vector3D.Zero);
+        foreach (var t in Triangles)
+        {
+            var (a, b, c) = (Vertices[t.A] - origin, Vertices[t.B] - origin, Vertices[t.C] - origin);
+            var part = Vector3D.Dot(a, Vector3D.Cross(b, c)) / 6;
+            volume += part;
+            sum += (a + b + c) * (part / 4);
+        }
+        return (volume, origin + sum * (1 / volume));
+    }
+}
 
 public sealed class MeshFormatException(LocalizedText text, Exception? inner = null) : Exception(text.En, inner)
 {
     public LocalizedText Text { get; } = text;
 }
 
-/// <summary>STL（バイナリ・テキスト）と OBJ の読込。物質で満たせるよう、閉じたメッシュだけを受け付ける。</summary>
+/// <summary>STL（バイナリ・テキスト）と OBJ の読込と保存。物質で満たせるよう、閉じたメッシュだけを受け付ける。</summary>
 public static class MeshFile
 {
     /// <exception cref="MeshFormatException">読み込めない、または閉じていない。</exception>
@@ -21,6 +38,57 @@ public static class MeshFile
         ".obj" => ParseObj(File.ReadAllText(path)),
         _ => throw Fail("STL または OBJ ファイルを選んでください", "Choose an STL or OBJ file"),
     };
+
+    /// <summary>拡張子が .obj なら OBJ、それ以外はバイナリ STL で書く。一時ファイルに書いてから置き換える。</summary>
+    public static void Save(Mesh mesh, string path)
+    {
+        var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllBytes(temporary, Path.GetExtension(path).Equals(".obj", StringComparison.OrdinalIgnoreCase) ? WriteObj(mesh) : WriteStl(mesh));
+            File.Move(temporary, path, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
+    }
+
+    private static byte[] WriteObj(Mesh mesh)
+    {
+        var text = new StringBuilder("# UniPhys (m)\n");
+        foreach (var v in mesh.Vertices)
+            text.Append(CultureInfo.InvariantCulture, $"v {v.X:R} {v.Y:R} {v.Z:R}\n");
+        foreach (var (a, b, c) in mesh.Triangles)
+            text.Append(CultureInfo.InvariantCulture, $"f {a + 1} {b + 1} {c + 1}\n");
+        return Encoding.UTF8.GetBytes(text.ToString());
+    }
+
+    private static byte[] WriteStl(Mesh mesh)
+    {
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        writer.Write(new byte[80]);
+        writer.Write((uint)mesh.Triangles.Length);
+        void Write(Vector3D v)
+        {
+            writer.Write((float)v.X);
+            writer.Write((float)v.Y);
+            writer.Write((float)v.Z);
+        }
+        foreach (var t in mesh.Triangles)
+        {
+            var (a, b, c) = (mesh.Vertices[t.A], mesh.Vertices[t.B], mesh.Vertices[t.C]);
+            var normal = Vector3D.Cross(b - a, c - a);
+            Write(normal.Length > 0 ? normal.Normalized() : Vector3D.Zero);
+            Write(a);
+            Write(b);
+            Write(c);
+            writer.Write((ushort)0);
+        }
+        writer.Flush();
+        return stream.ToArray();
+    }
 
     public static Mesh ParseStl(byte[] data)
     {
