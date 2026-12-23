@@ -16,6 +16,7 @@ public interface IReal<T>
     static abstract int ToInt(T value);
     static abstract long ToLong(T value);
     static abstract T Sqrt(T value);
+    static abstract T Exp(T value);
 }
 
 public readonly struct Fp32 : IReal<float>
@@ -27,6 +28,7 @@ public readonly struct Fp32 : IReal<float>
     public static int ToInt(float value) => (int)value;
     public static long ToLong(float value) => (long)value;
     public static float Sqrt(float value) => XMath.Sqrt(value);
+    public static float Exp(float value) => XMath.Exp(value);
 }
 
 public readonly struct Fp64 : IReal<double>
@@ -38,6 +40,7 @@ public readonly struct Fp64 : IReal<double>
     public static int ToInt(double value) => (int)value;
     public static long ToLong(double value) => (long)value;
     public static double Sqrt(double value) => XMath.Sqrt(value);
+    public static double Exp(double value) => XMath.Exp(value);
 }
 
 public struct Vec3<T>(T x, T y, T z) where T : unmanaged, INumber<T>

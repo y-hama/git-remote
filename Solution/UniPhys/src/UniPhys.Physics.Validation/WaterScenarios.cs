@@ -50,6 +50,29 @@ public static class WaterScenarios
         }
     }
 
+    /// <summary>
+    /// 温度で粘りが変わる流体が、温度の違う2枚の壁の間を流れる速さの分布。理論との差の2乗平均を、理論の2乗平均で割った値を返す。
+    /// </summary>
+    /// <remarks>粘りは、熱い壁のそばで、冷たい壁のそばの 1/10。力のつり合い μ u' = g(c − z) を積分した値と比べる。</remarks>
+    public static double ThickeningFlow(WarmWaterSolverFactory create, int cells)
+    {
+        using var solver = create(new(1, 1, cells, 1.0 / cells, EdgeZ: FluidEdge.Wall), new(1, 0, 1, 1, 1), new(1, 0, 0),
+            new(1, 1, 0, p => 300 + p.Z, 300, 301) { Thickening = (1, 300) });
+        while (solver.Time < 2)
+            solver.Step();
+        const int parts = 200;
+        var (rate, step) = (Math.Log(10), 1.0 / (cells * parts));
+        double Sum(double end, Func<double, double> f) => Enumerable.Range(0, (int)Math.Round(end / step)).Sum(i => f((i + 0.5) * step)) * step;
+        var middle = Sum(1, z => z * Math.Exp(rate * z)) / Sum(1, z => Math.Exp(rate * z));
+        var (error, size) = (0.0, 0.0);
+        foreach (var s in solver.Samples())
+        {
+            var right = Sum(s.Position.Z, z => (middle - z) * Math.Exp(rate * z));
+            (error, size) = (error + Math.Pow(s.Velocity.X - right, 2), size + right * right);
+        }
+        return Math.Sqrt(error / size);
+    }
+
     /// <summary>箱の中で左右に揺れる水の、周期 ÷ 理論（微小な波）と、3周期後の揺れの大きさ ÷ 初め。</summary>
     public static (double Period, double Amplitude) Sloshing(WaterSolverFactory create, int cells)
     {

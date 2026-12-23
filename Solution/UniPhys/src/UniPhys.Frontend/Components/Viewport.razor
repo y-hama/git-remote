@@ -39,7 +39,7 @@
     /// <summary>数字は5桁まで。幅の狭い範囲でも、上と下の端の違いが見えるようにする。</summary>
     /// <summary>目盛りの端の温度。差が小さい時は、違いが分かるだけの桁を出す。</summary>
     private static string Kelvin(double value, HeatScale scale) =>
-        value.ToString($"F{(scale.High > scale.Low ? Math.Clamp(1 - (int)Math.Floor(Math.Log10(scale.High - scale.Low)), value < 1000 ? 1 : 0, 5) : value < 1000 ? 1 : 0)}", System.Globalization.CultureInfo.InvariantCulture) + " K";
+        value.ToString($"F{(scale.High > scale.Low ? Math.Clamp(1 - (int)Math.Floor(Math.Log10(scale.High - scale.Low)), scale.High < 1000 ? 1 : 0, 5) : scale.High < 1000 ? 1 : 0)}", System.Globalization.CultureInfo.InvariantCulture) + " K";
 
     private static readonly (GizmoKind, string)[] Modes = [(GizmoKind.GizmoMove, "GizmoMove"), (GizmoKind.GizmoRotate, "GizmoRotate"), (GizmoKind.GizmoScale, "GizmoScale")];
     /// <summary>押している間だけ働く、操作のボタン。押したことは viewport.js が、同じキーと合わせて送る。</summary>

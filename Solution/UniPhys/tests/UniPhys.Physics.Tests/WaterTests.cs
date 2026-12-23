@@ -25,6 +25,15 @@ public sealed class WaterTests : IDisposable
     [Fact]
     public void Convection_starts_at_the_critical_rayleigh_number() => Assert.InRange(WaterScenarios.ConvectionOnset(Warm, 12) / 1707.76, 0.97, 1.03);
 
+    /// <summary>温度で粘りが10倍違う流れの速さの分布は、理論と合い、格子を細かくすると近づく（基準 J-11）。</summary>
+    [Fact]
+    public void Flow_with_temperature_dependent_viscosity_matches_theory()
+    {
+        var (coarse, fine) = (WaterScenarios.ThickeningFlow(Warm, 8), WaterScenarios.ThickeningFlow(Warm, 16));
+        Assert.InRange(fine, 0, 0.02);
+        Assert.InRange(coarse, 1.8 * fine, 1);
+    }
+
     [Fact]
     public void Vortices_decay_at_the_rate_of_viscosity() => Assert.InRange(FluidScenarios.TaylorGreen(WaterScenarios.Filled(Single), 8), 0.97, 1.03);
 

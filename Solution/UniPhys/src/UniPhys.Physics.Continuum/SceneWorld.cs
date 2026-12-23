@@ -163,6 +163,7 @@ public sealed class SceneWorld : IWorld
                 fluid.Node.Trait(TraitKeys.Heat) is not { } warm ? null : new(warm.Real("conductivity"), warm.Real("capacity"), trait.Real("expansion"), _ => warm.Real("temperature"))
                 {
                     Emissivity = warm.Real("emissivity"), Outside = new(warm.Real("surroundings"), warm.Real("transfer")),
+                    Thickening = trait.Real("thickening") is > 0 and var tenfold ? (tenfold, warm.Real("temperature")) : null,
                 });
             foreach (var i in rigid)
                 if (i.Shape.HalfThickness < water.CellSize * (i.Body.Fixed ? 0.75 : 1.5))
@@ -393,8 +394,14 @@ public sealed class SceneWorld : IWorld
             {
                 Advice = new($"「{finest.Name}」は小さすぎるか重力が弱すぎて、水の表面張力を無視できません。水の丸まりや、水面に浮く動きは再現されません", $"\"{finest.Name}\" is too small, or gravity too weak, to neglect the surface tension of water; rounding of the water and floating on its skin are not reproduced"),
             };
+            if (water.Thickness is > 0 and var thick)
+                yield return new(new("冷えると粘る流体", "Fluid that thickens as it cools"), new("粘性率は、温度が決めた分だけ下がるたびに10倍になる。固まる時に出る熱と、固体としての硬さは含まない", "Tenfold viscosity for each given drop in temperature; no heat of solidification and no stiffness of the solid"),
+                    new("最も冷えた所の粘性率 ÷ 計算で表せる最も大きい粘性率", "Viscosity at the coldest point ÷ largest that can be computed"), thick, 1)
+                {
+                    Advice = new("最も冷えた所の粘りは、計算できる上限を超えています。固まったはずの所も、実際より速く流れます", "The coldest part is thicker than can be computed and creeps faster than in reality"),
+                };
             if (water.Heat is { } warm)
-                yield return new(new("流体の温度", "Temperature of the fluid"), new("膨張は、浮き沈みにだけ効くとみなす（ブシネスク近似）。粘性率と膨張率は温度で変わらず、蒸発、沸騰、凍結は扱わない", "Expansion acts only through buoyancy (Boussinesq); constant viscosity and expansion; no evaporation, boiling or freezing"),
+                yield return new(new("流体の温度", "Temperature of the fluid"), new("膨張は、浮き沈みにだけ効くとみなす（ブシネスク近似）。膨張率は温度で変わらず、蒸発、沸騰、凍結は扱わない", "Expansion acts only through buoyancy (Boussinesq); constant expansion; no evaporation, boiling or freezing"),
                     new("膨張率 × 今までの温度の幅", "Expansion × range of temperature so far"), warm.Expansion * (water.Range.High - water.Range.Low), WaterLimit.SwellingBound)
                 {
                     Advice = new("温度の差が大きすぎて、水が膨らんで体積が増える動きを無視できません", "The temperature range is too large to neglect the growth in volume of the fluid"),
