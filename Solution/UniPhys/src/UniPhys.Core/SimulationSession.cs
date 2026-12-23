@@ -28,6 +28,8 @@ public sealed class SimulationSession(Scene scene, Func<Scene, IWorld>? build = 
     public double TimeScale => Scene.TimeScale;
     /// <summary>計算を続けられずに止まった理由。</summary>
     public LocalizedText? Halt => world?.Halt;
+    /// <summary>再生中の操作。時刻0に戻すと、何もしていない状態に戻る。</summary>
+    public Controls Controls { get; private set; }
     private IWorld? world;
 
     /// <summary>動いた物体の今の状態。時刻0で、まだ物理の状態を作っていなければ null。</summary>
@@ -37,7 +39,7 @@ public sealed class SimulationSession(Scene scene, Func<Scene, IWorld>? build = 
 
     public EditOutcome Edit(SceneEdit edit, long baseRevision, bool allowReset = false)
     {
-        if (!CanEdit && !IsViewOnly(edit))
+        if (!CanEdit && !IsLive(edit))
             return new(EditStatus.NotEditable);
         if (baseRevision != Revision)
             return new(EditStatus.Stale);
@@ -57,14 +59,15 @@ public sealed class SimulationSession(Scene scene, Func<Scene, IWorld>? build = 
             Reset();
         }
         Scene = result.Scene;
+        world?.Adapt(Scene);
         Revision++;
         return new(EditStatus.Applied);
     }
 
-    /// <summary>カメラの設定のように、見え方だけを変える編集か。物理の結果に影響しないので、実行中でも受け付ける。</summary>
-    private static bool IsViewOnly(SceneEdit edit) => edit switch
+    /// <summary>実行中でも受け付ける編集か。見え方だけを変えるカメラの設定などと、関節のモーター。</summary>
+    private static bool IsLive(SceneEdit edit) => edit switch
     {
-        SceneEdit.Batch { Edits: [_, ..] edits } => edits.All(IsViewOnly),
+        SceneEdit.Batch { Edits: [_, ..] edits } => edits.All(IsLive),
         SceneEdit.SetProperty p => SchemaCatalog.Find(p.Trait) is { } trait && (trait.EditableWhileRunning || trait.Properties.FirstOrDefault(q => q.Key == p.Property)?.EditableWhileRunning == true),
         _ => false,
     };
@@ -75,6 +78,12 @@ public sealed class SimulationSession(Scene scene, Func<Scene, IWorld>? build = 
         if (view.ActiveCamera is { } id && (Scene.Nodes.GetValueOrDefault(id) as SceneObject)?.Trait(TraitKeys.Camera) is null)
             throw new ArgumentException("カメラ特性を持つオブジェクトではない", nameof(view));
         Scene = Scene with { View = view };
+    }
+
+    public void Operate(Controls controls)
+    {
+        Controls = controls.Clamped();
+        world?.Operate(Controls);
     }
 
     /// <summary>別のシーンに置き換え、時刻0で停止する。</summary>
@@ -98,7 +107,11 @@ public sealed class SimulationSession(Scene scene, Func<Scene, IWorld>? build = 
     {
         try
         {
-            world ??= build?.Invoke(Scene);
+            if (world is null)
+            {
+                world = build?.Invoke(Scene);
+                world?.Operate(Controls);
+            }
             if (world?.Halt is not { } halt)
                 return null;
             // まだ進めていなければ、作った状態を残さない。停止中の編集を、次に反映させるため。
@@ -122,6 +135,7 @@ public sealed class SimulationSession(Scene scene, Func<Scene, IWorld>? build = 
     {
         State = RunState.Stopped;
         Step = 0;
+        Controls = default;
         world?.Dispose();
         world = null;
     }

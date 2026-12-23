@@ -2,6 +2,8 @@
 const CLICK_DISTANCE = 4;
 // 押している間の移動。配列によらないよう、キーの位置で判定する。
 const WALK_KEYS = { KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0] };
+// 関節のモーターとブレーキの操作。押している間だけ働く。[前後, 左右, ブレーキ]
+const PAD_KEYS = { ArrowUp: [1, 0, 0], ArrowDown: [-1, 0, 0], ArrowLeft: [0, 1, 0], ArrowRight: [0, -1, 0], Space: [0, 0, 1] };
 const MODE_KEYS = { Digit1: 0, Digit2: 1, Digit3: 2 };
 // 1秒に動く量。画面の短辺に対する割合。
 const WALK_SPEED = 0.8;
@@ -17,6 +19,9 @@ export function create(host) {
     let clicks = 0;
     const held = new Set();
     let walked = 0;
+    // 押している操作。キーは押した名前、ボタンはポインターの番号で覚える。
+    const pads = new Map();
+    let operated = '0,0,0';
     // R を押しながらの左ドラッグは、右ドラッグと同じ。別の欄を操作した直後でも効くよう、画面全体で押下を見る。
     let turning = false;
     const keys = new AbortController();
@@ -25,6 +30,15 @@ export function create(host) {
     addEventListener('blur', () => turning = false, { signal: keys.signal });
 
     const send = message => { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message)); };
+
+    function operate() {
+        const sum = [0, 0, 0];
+        for (const code of new Set(pads.values()))
+            PAD_KEYS[code].forEach((v, i) => sum[i] += v);
+        if (operated === String(sum)) return;
+        operated = String(sum);
+        send({ type: 'operate', drive: sum[0], steer: sum[1], brake: sum[2] });
+    }
 
     function connect() {
         socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/viewport`);
@@ -115,6 +129,19 @@ export function create(host) {
     }
 
     host.addEventListener('pointerdown', e => {
+        const pad = e.target.closest?.('[data-pad]');
+        if (!pad) return;
+        // 押したまま外へ出ても、離すまで続ける。キーの操作も続けられるよう、描画領域に合わせておく。
+        e.preventDefault();
+        host.focus();
+        pad.setPointerCapture(e.pointerId);
+        pads.set(e.pointerId, pad.dataset.pad);
+        operate();
+    });
+    for (const end of ['pointerup', 'pointercancel', 'lostpointercapture'])
+        host.addEventListener(end, e => { if (pads.delete(e.pointerId)) operate(); });
+
+    host.addEventListener('pointerdown', e => {
         if (e.target !== canvas && e.target !== host || !frame) return;
         if (e.button > 2) return;
         e.preventDefault();
@@ -175,6 +202,10 @@ export function create(host) {
         if (e.key === 'Escape') cancel();
         else if (e.ctrlKey || e.metaKey || e.altKey) return;
         else if (e.code in MODE_KEYS) send({ type: 'mode', x: MODE_KEYS[e.code] });
+        else if (e.code in PAD_KEYS) {
+            pads.set(e.code, e.code);
+            operate();
+        }
         else if (e.code in WALK_KEYS) {
             if (held.size === 0) {
                 walked = performance.now();
@@ -186,9 +217,16 @@ export function create(host) {
         e.preventDefault();
     });
 
-    host.addEventListener('keyup', e => held.delete(e.code));
+    host.addEventListener('keyup', e => {
+        held.delete(e.code);
+        if (pads.delete(e.code)) operate();
+    });
     // 押したまま別の場所へ移ると、離したことが届かない。
-    host.addEventListener('blur', () => held.clear());
+    host.addEventListener('blur', () => {
+        held.clear();
+        pads.clear();
+        operate();
+    });
     host.addEventListener('contextmenu', e => e.preventDefault());
 
     function walk(now) {

@@ -17,10 +17,12 @@ service SceneService {
   rpc SaveOutline(SaveNodeRequest) returns (Result);     // グループの外側の面を、凹みも残して、メッシュとして保存する。関節がある時は SaveHull と同じ
   rpc Connect(ConnectRequest) returns (ConnectResult);   // 選んだ物を関節でつなぐ。位置と軸は形から決める
   rpc ListFiles(ListFilesRequest) returns (FileList);
+  rpc ListSamples(Empty) returns (SampleList);   // 初めから用意したグループ。InsertGroup で加える
 }
 
 service SimulationService {
   rpc Control(ControlRequest) returns (Result);
+  rpc Operate(OperateRequest) returns (Result);   // 関節のモーターとブレーキを操作する。次に呼ぶまで、その操作が続く
 }
 
 service ViewService {
@@ -131,11 +133,12 @@ message SceneData {
   bool show_axes = 6;
   string path = 7;
   bool ambient_light = 8;
-  bool indirect_light = 13;   // 物体に当たって跳ね返った光も描く
+  bool indirect_light = 14;   // 物体に当たって跳ね返った光も描く
   bool show_heat = 11;
   HeatRange heat_range = 12;   // 無ければ自動
   Method method = 9;
   Vec3 gravity = 10;   // 一様な重力加速度 [m/s²]
+  bool operable = 13;   // 操作に従う関節がある
 }
 
 message NewSceneRequest { Scale scale = 1; }
@@ -158,6 +161,8 @@ message ConnectRequest {
 message ConnectResult { Result result = 1; repeated string joints = 2; }   // joints は、加えた関節の ID
 message ListFilesRequest { string directory = 1; repeated string extensions = 2; bool parts = 3; }   // parts は、グループやメッシュを置く共通のフォルダを開く
 message FileList { string directory = 1; string parent = 2; repeated FileEntry entries = 3; Text error = 4; }
+message SampleList { repeated Sample samples = 1; }
+message Sample { Text name = 1; string path = 2; }
 message FileEntry { string name = 1; string path = 2; bool is_directory = 3; }
 
 message EditRequest {
@@ -199,6 +204,8 @@ message ControlRequest {
   Action action = 1;
   double time_scale = 2;
 }
+
+message OperateRequest { double drive = 1; double steer = 2; double brake = 3; }   // drive は前、steer は左を正とする −1〜1。brake は 0〜1
 
 enum GizmoKind { GIZMO_MOVE = 0; GIZMO_ROTATE = 1; GIZMO_SCALE = 2; }
 
@@ -269,6 +276,7 @@ message StatusData {
   double transfer_time = 23;
   double encode_time = 24;
   PhysicsData physics = 25;   // 一度も動かしていなければ無し
+  OperateRequest controls = 27;   // 今の操作
   Text halt = 26;             // 計算を続けられずに止まった理由
   OutputData output = 60;     // 最後に始めた静止画の保存か録画
 }

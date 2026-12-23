@@ -99,7 +99,7 @@ public sealed record PropertyDefinition(string Key, PropertyType Type, Localized
     /// <summary>true なら Min と等しい値を許さない（半径 0 など）。</summary>
     public bool ExclusiveMin { get; init; }
     public bool RequiresReset { get; init; }
-    /// <summary>見え方だけに関わり、実行中でも値を変えられる。特性の全体がそうなら、特性のほうに書く。</summary>
+    /// <summary>実行中でも値を変えられる。見え方だけに関わる項目と、関節のモーターの項目。特性の全体がそうなら、特性のほうに書く。</summary>
     public bool EditableWhileRunning { get; init; }
     /// <summary>次元ごとの単位の代わりに使う単位。</summary>
     public DisplayUnit? Unit { get; init; }
@@ -300,26 +300,32 @@ public static class SchemaCatalog
             {
                 Dimension = Dimension.Length, Min = 0, RequiresReset = true, VisibleWhen = ("shiftRange", ["limited"]), Default = _ => new PropertyValue.Real(0.5),
             },
-            Choice("turnMotor", new("モーター", "Motor"), new("決めた速さで回し続ける。速さを 0 にすると、その場で止めるブレーキになる", "Keeps turning at a set speed; a speed of 0 makes it a brake"), true, "off",
-                new("off", new("なし", "None")), new("on", new("あり", "On"))) with { VisibleWhen = ("kind", ["hinge"]) },
-            new("speed", PropertyType.Real, new("モーターの速さ", "Motor speed"), new("つなぐ物 1 から見た、つなぐ物 2 の速さ。正なら、Z 軸の先から見て反時計回り", "Speed of object 2 relative to object 1; positive is counterclockwise seen from the tip of the Z axis"))
-            {
-                Dimension = Dimension.AngularVelocity, RequiresReset = true, VisibleWhen = ("turnMotor", ["on"]), Default = _ => new PropertyValue.Real(Math.PI),
-            },
-            new("torque", PropertyType.Real, new("モーターの強さ", "Motor torque"), new("出せるトルクの上限。足りなければ、速さに届かない", "Largest torque; the speed is not reached if it is too small"))
-            {
-                Dimension = Dimension.Torque, Min = 0, RequiresReset = true, VisibleWhen = ("turnMotor", ["on"]), Default = _ => new PropertyValue.Real(100),
-            },
-            Choice("shiftMotor", new("モーター", "Motor"), new("決めた速さで動かし続ける。速さを 0 にすると、その場で止めるブレーキになる", "Keeps moving at a set speed; a speed of 0 makes it a brake"), true, "off",
-                new("off", new("なし", "None")), new("on", new("あり", "On"))) with { VisibleWhen = ("kind", ["slide"]) },
-            new("shiftSpeed", PropertyType.Real, new("モーターの速さ", "Motor speed"), new("つなぐ物 1 から見た、つなぐ物 2 の速さ。正なら Z 軸の向き", "Speed of object 2 relative to object 1; positive is along the Z axis"))
-            {
-                Dimension = Dimension.Velocity, RequiresReset = true, VisibleWhen = ("shiftMotor", ["on"]), Default = _ => new PropertyValue.Real(0.5),
-            },
-            new("force", PropertyType.Real, new("モーターの強さ", "Motor force"), new("出せる力の上限。足りなければ、速さに届かない", "Largest force; the speed is not reached if it is too small"))
-            {
-                Dimension = Dimension.Force, Min = 0, RequiresReset = true, VisibleWhen = ("shiftMotor", ["on"]), Default = _ => new PropertyValue.Real(1000),
-            },
+            Choice("turnMotor", new("モーター", "Motor"), new("軸を回す力の与え方。どれも、つなぐ物 1 と 2 に逆向きの力を加える。再生中にも変えられる", "How the axis is driven; objects 1 and 2 are always pushed in opposite directions. Can be changed while running"), false, "off",
+                new("off", new("なし", "None")), new("on", new("速さを決める", "Set speed")), new("place", new("角度を決める", "Set angle")), new("swing", new("往復させる", "Swing back and forth")), new("push", new("トルクを決める", "Set torque"))) with { VisibleWhen = ("kind", ["hinge"]), EditableWhileRunning = true },
+            Drive("speed", new("モーターの速さ", "Motor speed"), new("つなぐ物 1 から見た、つなぐ物 2 の速さ。正なら、Z 軸の先から見て反時計回り。0 なら、その場で止めるブレーキになる", "Speed of object 2 relative to object 1; positive is counterclockwise seen from the tip of the Z axis. 0 makes it a brake"),
+                Dimension.AngularVelocity, Math.PI, "turnMotor", "on"),
+            Drive("angle", new("目指す角度", "Target angle"), new("時刻0の角度を 0° とする。着いた後は、その角度を保つ", "The angle at time 0 is 0°; held once reached"), Dimension.Angle, 0, "turnMotor", "place") with { Min = -4 * Math.PI, Max = 4 * Math.PI },
+            Drive("middle", new("往復の中心", "Middle of the swing"), new("時刻0の角度を 0° とする", "The angle at time 0 is 0°"), Dimension.Angle, 0, "turnMotor", "swing") with { Min = -4 * Math.PI, Max = 4 * Math.PI },
+            Drive("reach", new("往復の幅", "Reach of the swing"), new("中心から端までの角度。負にすると、逆の向きから始まる", "Angle from the middle to an end; negative starts the other way"), Dimension.Angle, Math.PI / 6, "turnMotor", "swing") with { Min = -4 * Math.PI, Max = 4 * Math.PI },
+            Drive("period", new("往復の周期", "Period of the swing"), new("1往復にかかる時間", "Time of one full swing"), Dimension.Time, 1, "turnMotor", "swing") with { Min = 0.01 },
+            Drive("phase", new("往復の遅れ", "Delay of the swing"), new("1周期を 360° とした遅れ。周期の同じ関節どうしを、ずらして動かす時に使う", "Delay with one period as 360°, to stagger joints of the same period"), Dimension.Angle, 0, "turnMotor", "swing") with { Min = -2 * Math.PI, Max = 2 * Math.PI },
+            Choice("sides", new("往復の仕方", "Shape of the swing"), new("片側だけにすると、残りの半周期は中心で止まる", "One side rests in the middle for the other half of the period"), false, "both",
+                new("both", new("両側に振る", "Both sides")), new("one", new("片側だけに振る", "One side"))) with { VisibleWhen = ("turnMotor", ["swing"]), EditableWhileRunning = true },
+            Drive("pace", new("速さの上限", "Largest speed"), new("目指す角度まで動く時の、最も速い速さ", "Fastest speed towards the target angle"), Dimension.AngularVelocity, 2 * Math.PI, "turnMotor", "place", "swing") with { Min = 0 },
+            Drive("torque", new("モーターの強さ", "Motor torque"), new("出せるトルクの上限。足りなければ、速さや角度に届かない", "Largest torque; the speed or angle is not reached if it is too small"), Dimension.Torque, 100, "turnMotor", "on", "place", "swing") with { Min = 0 },
+            Drive("applied", new("加えるトルク", "Applied torque"), new("正なら、つなぐ物 2 を、Z 軸の先から見て反時計回りに回す。速さは、抵抗と釣り合うまで上がる", "Positive turns object 2 counterclockwise seen from the tip of the Z axis; the speed rises until resistance balances it"), Dimension.Torque, 10, "turnMotor", "push"),
+            Choice("shiftMotor", new("モーター", "Motor"), new("軸に沿って動かす力の与え方。どれも、つなぐ物 1 と 2 に逆向きの力を加える。再生中にも変えられる", "How the slider is driven; objects 1 and 2 are always pushed in opposite directions. Can be changed while running"), false, "off",
+                new("off", new("なし", "None")), new("on", new("速さを決める", "Set speed")), new("place", new("位置を決める", "Set position")), new("push", new("力を決める", "Set force"))) with { VisibleWhen = ("kind", ["slide"]), EditableWhileRunning = true },
+            Drive("shiftSpeed", new("モーターの速さ", "Motor speed"), new("つなぐ物 1 から見た、つなぐ物 2 の速さ。正なら Z 軸の向き。0 なら、その場で止めるブレーキになる", "Speed of object 2 relative to object 1; positive is along the Z axis. 0 makes it a brake"), Dimension.Velocity, 0.5, "shiftMotor", "on"),
+            Drive("shiftTarget", new("目指す位置", "Target position"), new("時刻0の位置を 0 とする。着いた後は、その位置を保つ", "The position at time 0 is 0; held once reached"), Dimension.Length, 0, "shiftMotor", "place"),
+            Drive("shiftPace", new("速さの上限", "Largest speed"), new("目指す位置まで動く時の、最も速い速さ", "Fastest speed towards the target position"), Dimension.Velocity, 0.5, "shiftMotor", "place") with { Min = 0 },
+            Drive("force", new("モーターの強さ", "Motor force"), new("出せる力の上限。足りなければ、速さや位置に届かない", "Largest force; the speed or position is not reached if it is too small"), Dimension.Force, 1000, "shiftMotor", "on", "place") with { Min = 0 },
+            Drive("shiftApplied", new("加える力", "Applied force"), new("正なら、つなぐ物 2 を Z 軸の向きに押す", "Positive pushes object 2 along the Z axis"), Dimension.Force, 100, "shiftMotor", "push"),
+            Choice("control", new("再生中の操作", "Operation while running"), new("描画領域の矢印キーや、操作のボタンで、モーターを動かす。操作の量（−1〜1）を、モーターの速さ、角度、往復の幅、トルクに掛ける", "Drives the motor with the arrow keys in the view or the control buttons. The input (−1 to 1) multiplies the speed, angle, reach or torque of the motor"), false, "none",
+                new("none", new("しない", "None")), new("signed", new("する", "Yes")), new("size", new("する（逆の操作でも、同じ向きに動かす）", "Yes (same direction for opposite inputs)"))) with { VisibleWhen = ("kind", ["hinge", "slide"]), EditableWhileRunning = true },
+            Drive("byDrive", new("前後の操作の効き", "Effect of forward / back"), new("前（↑）の操作でのモーターの割合。後ろ（↓）では逆になる", "Share of the motor for forward (↑); reversed for back (↓)"), Dimension.None, 1, "control", "signed", "size") with { Min = -1, Max = 1 },
+            Drive("bySteer", new("左右の操作の効き", "Effect of left / right"), new("左（←）の操作でのモーターの割合。右（→）では逆になる。前後の分と足し合わせる", "Share of the motor for left (←); reversed for right (→). Added to the forward / back share"), Dimension.None, 0, "control", "signed", "size") with { Min = -1, Max = 1 },
+            Drive("brake", new("ブレーキの強さ", "Brake torque"), new("ブレーキ（スペースキー）を操作した時に、回転を止めるトルクの上限。0 ならブレーキは無い", "Largest torque that stops the turning when the brake (space key) is used; 0 for no brake"), Dimension.Torque, 0, "kind", "hinge") with { Min = 0 },
             new("damping", PropertyType.Real, new("動きにくさ", "Damping"), new("回る速さに比例する抵抗。失った動きは熱になる", "Resistance proportional to the turning speed; the lost motion becomes heat"))
             {
                 Dimension = Dimension.AngularDamping, Min = 0, RequiresReset = true, VisibleWhen = ("kind", ["hinge", "ball"]), Default = _ => new PropertyValue.Real(0),
@@ -758,6 +764,10 @@ public static class SchemaCatalog
         {
             Options = [.. options], RequiresReset = reset, Default = _ => new PropertyValue.Text(value),
         };
+
+    /// <summary>関節を動かす値。物の配置は変えないので、再生中にも変えられ、時刻0に戻さない。</summary>
+    private static PropertyDefinition Drive(string key, LocalizedText name, LocalizedText description, Dimension dimension, double value, string when, params string[] values) =>
+        new(key, PropertyType.Real, name, description) { Dimension = dimension, EditableWhileRunning = true, VisibleWhen = (when, [.. values]), Default = _ => new PropertyValue.Real(value) };
 
     private static PropertyDefinition Length(string key, LocalizedText name, LocalizedText description, double factor, params string[] shapes) =>
         new(key, PropertyType.Real, name, description)
