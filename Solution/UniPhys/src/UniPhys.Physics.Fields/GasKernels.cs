@@ -8,26 +8,56 @@ internal static class GasRate<V> where V : struct, ILane<V>
 {
     private const float eighth = 25.1327412f;
 
+    // ILGPU 1.5.3 は、同じ数の実数が並ぶ型を、中の構造が違っても同じ型と取り違えることがある（仕様06）。
+    // ほかのカーネルの平らな型とぶつからないよう、ここの型は、中に別の構造体を持たせない。
+
     /// <summary>気体と一緒に動く人が測る密度と圧力、ローレンツ因子 × 速度。</summary>
     private struct Gas
     {
         public V Density, Pressure;
-        public Triple<V> Flow;
+        private V x, y, z;
+
+        public Triple<V> Flow
+        {
+            readonly get => new(x, y, z);
+            set => (x, y, z) = (value.X, value.Y, value.Z);
+        }
     }
 
     /// <summary>ある場所の時空。Lapse は α、Chi は χ。</summary>
     private struct Space
     {
         public V Chi, Lapse;
-        public Triple<V> Shift;
-        public Sym<V> Metric;
+        private V x, y, z, xx, xy, xz, yy, yz, zz;
+
+        public Triple<V> Shift
+        {
+            readonly get => new(x, y, z);
+            set => (x, y, z) = (value.X, value.Y, value.Z);
+        }
+
+        public Sym<V> Metric
+        {
+            readonly get => new(xx, xy, xz, yy, yz, zz);
+            set
+            {
+                (xx, xy, xz) = (value.XX, value.XY, value.XZ);
+                (yy, yz, zz) = (value.YY, value.YZ, value.ZZ);
+            }
+        }
     }
 
     /// <summary>√γ を掛けた、保存される量か、その変化か、その流れ。</summary>
     public struct Kept
     {
         public V Mass, Energy;
-        public Triple<V> Push;
+        private V x, y, z;
+
+        public Triple<V> Push
+        {
+            readonly get => new(x, y, z);
+            set => (x, y, z) = (value.X, value.Y, value.Z);
+        }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -63,7 +93,7 @@ internal static class GasRate<V> where V : struct, ILane<V>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Space Here<S>(S u, int part, int c) where S : struct, ISource<V>
     {
-        Space s;
+        Space s = default;
         s.Chi = u.At(c) + 1f;
         s.Metric = new Sym<V>(u.At(part + c), u.At(2 * part + c), u.At(3 * part + c), u.At(4 * part + c), u.At(5 * part + c), u.At(6 * part + c)).Raised();
         s.Lapse = u.At(18 * part + c) + 1f;
@@ -78,7 +108,7 @@ internal static class GasRate<V> where V : struct, ILane<V>
         V square = Triple<V>.Dot(g.Flow, low), swift = V.Sqrt(square + 1f), size = Volume(s.Chi);
         var hot = g.Pressure * (index / (index - 1f));
         var heavy = g.Density + hot;
-        Kept k;
+        Kept k = default;
         k.Mass = size * g.Density * swift;
         k.Push = low * (size * heavy * swift);
         // ρhW² − p − ρW を、桁落ちしない形にしたもの。W² = 1 + z²、W − 1 = z² / (W + 1)。
@@ -89,7 +119,7 @@ internal static class GasRate<V> where V : struct, ILane<V>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Gas Read<S>(S u, int part, int c) where S : struct, ISource<V>
     {
-        Gas g;
+        Gas g = default;
         g.Density = u.At(SpacetimeSolver.Gas * part + c);
         g.Flow = new(u.At((SpacetimeSolver.Gas + 1) * part + c), u.At((SpacetimeSolver.Gas + 2) * part + c), u.At((SpacetimeSolver.Gas + 3) * part + c));
         g.Pressure = u.At((SpacetimeSolver.Gas + 4) * part + c);
@@ -116,7 +146,7 @@ internal static class GasRate<V> where V : struct, ILane<V>
     private static Gas Filled(in Gas g, V lapse, SpacetimeShape shape)
     {
         var there = Smaller(g.Density - V.Of(shape.Floor), lapse - V.Of(0.05f));
-        Gas f;
+        Gas f = default;
         f.Density = V.Choose(there, g.Density, V.Of(shape.Floor));
         f.Pressure = Larger(V.Choose(there, g.Pressure, V.Of(0f)), f.Density * shape.Cold);
         V none = V.Of(0f);
@@ -149,28 +179,22 @@ internal static class GasRate<V> where V : struct, ILane<V>
         var pressure = energy * (shape.Index - 1f);
         for (var turn = 0; turn < 8; turn++)
         {
-            var (q, swift) = Swift(total + pressure, square);
+            var whole = total + pressure;
+            V q = square / (whole * whole), swift = one / V.Sqrt(one - q);
             var heat = Heat(mass, energy, pressure, q, swift);
             var next = heat * mass / swift * (shape.Index - 1f);
             // f(p) = p(ρ, ε) − p の傾きは、ほぼ v² c² − 1。
             var sound = next * shape.Index / (mass / swift + next * (shape.Index / (shape.Index - 1f)));
             pressure = Larger(pressure + (next - pressure) / (one - q * sound), mass * shape.Cold * 0.01f);
         }
-        var (_, w) = Swift(total + pressure, square);
-        Gas g;
+        var last = total + pressure;
+        var w = one / V.Sqrt(one - square / (last * last));
+        Gas g = default;
         g.Density = mass / w;
         g.Pressure = pressure;
-        g.Flow = up * (cut * w / (total + pressure));
+        g.Flow = up * (cut * w / last);
         g = Filled(g, s.Lapse, shape);
         Write(u, part, c, g, Pack(g, s, shape.Index));
-    }
-
-    /// <summary>速さの2乗と、ローレンツ因子。</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static (V Square, V Swift) Swift(V whole, V push)
-    {
-        var square = push / (whole * whole);
-        return (square, V.Of(1f) / V.Sqrt(V.Of(1f) - square));
     }
 
     /// <summary>粒子の質量あたりの内部エネルギー (τ + D(1 − W) + p(1 − W²)) / (D W)。</summary>
@@ -207,22 +231,32 @@ internal static class GasRate<V> where V : struct, ILane<V>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Kept Add(in Kept a, in Kept b, V share)
     {
-        Kept k;
+        Kept k = default;
         k.Mass = a.Mass + b.Mass * share;
         k.Energy = a.Energy + b.Energy * share;
         k.Push = a.Push + b.Push * share;
         return k;
     }
 
+    private static Kept Times(in Kept a, V share)
+    {
+        Kept k = default;
+        k.Mass = a.Mass * share;
+        k.Energy = a.Energy * share;
+        k.Push = a.Push * share;
+        return k;
+    }
+
     /// <summary>時空の曲がりが、気体を引く力と、気体にする仕事。</summary>
     private static Kept Source<S>(S u, in Near<V, S> near, SpacetimeShape shape, int c) where S : struct, ISource<V>
     {
-        var (s, g) = (Here(u, shape.Part, c), Read(u, shape.Part, c));
+        var s = Here(u, shape.Part, c);
+        var g = Read(u, shape.Part, c);
         var over = V.Of(1f) / s.Chi;
         var low = s.Metric * g.Flow * over;
         V square = Triple<V>.Dot(g.Flow, low), swift = V.Sqrt(square + 1f), size = Volume(s.Chi);
         var heavy = g.Density + g.Pressure * (shape.Index / (shape.Index - 1f));
-        Triple<V> chi = near.First(SpacetimeSolver.Chi), lapse = near.First(SpacetimeSolver.Lapse), f = g.Flow;
+        Triple<V> chi = near.First(SpacetimeSolver.Chi), lapse = near.First(SpacetimeSolver.Lapse), f = new(g.Flow.X, g.Flow.Y, g.Flow.Z);
         // S^{ik} ∂γ_{ik} / 2。体積が 1 の計量では、圧力の分は χ の変化だけになる。
         var metric = (near.First(1) * (f.X * f.X) + near.First(4) * (f.Y * f.Y) + near.First(6) * (f.Z * f.Z)
             + (near.First(2) * (f.X * f.Y) + near.First(3) * (f.X * f.Z) + near.First(5) * (f.Y * f.Z)) * 2f) * (heavy * over)
@@ -230,7 +264,7 @@ internal static class GasRate<V> where V : struct, ILane<V>
         var shift = near.First(19) * low.X + near.First(20) * low.Y + near.First(21) * low.Z;
         V energy = heavy * (square + 1f) - g.Pressure, whole = near.Value(SpacetimeSolver.Bend) + near.Value(SpacetimeSolver.Theta) * 2f;
         var strain = new Sym<V>(near.Value(8), near.Value(9), near.Value(10), near.Value(11), near.Value(12), near.Value(13));
-        Kept k;
+        Kept k = default;
         k.Mass = V.Of(0f);
         k.Push = (metric * (s.Lapse * 0.5f) + shift * (heavy * swift) - lapse * energy) * size;
         k.Energy = size * (s.Lapse * (heavy * Form(strain, f) * over + whole * (heavy * square * (1f / 3f) + g.Pressure)) - Triple<V>.Dot(f, lapse) * (heavy * swift));
@@ -242,12 +276,11 @@ internal static class GasRate<V> where V : struct, ILane<V>
     {
         var s = Between(u, shape.Part, c, stride);
         Gas a = Side(u, shape, c, stride), b = Side(u, shape, c + stride, -stride);
-        var up = s.Metric.Inverse();
-        V wide = (direction == 0 ? up.XX : direction == 1 ? up.YY : up.ZZ) * s.Chi;
-        var (left, slow, fast) = Flux(a, s, wide, shape.Index, direction, out var before);
-        var (right, slower, faster) = Flux(b, s, wide, shape.Index, direction, out var after);
-        V low = Smaller(Smaller(slow, slower), V.Of(0f)), high = Larger(Larger(fast, faster), V.Of(0f)), share = V.Of(1f) / (high - low + 1e-12f);
-        var k = Add(Add(default, left, high * share), right, low * share * -1f);
+        var way = new Triple<V>(V.Of(direction == 0 ? 1f : 0f), V.Of(direction == 1 ? 1f : 0f), V.Of(direction == 2 ? 1f : 0f));
+        Kept before = Pack(a, s, shape.Index), after = Pack(b, s, shape.Index);
+        Triple<V> near = Speeds(a, s, way, shape.Index), far = Speeds(b, s, way, shape.Index);
+        V low = Smaller(Smaller(near.X, far.X), V.Of(0f)), high = Larger(Larger(near.Y, far.Y), V.Of(0f)), share = V.Of(1f) / (high - low + 1e-12f);
+        var k = Add(Times(Flux(before, a, s, way), high * share), Flux(after, b, s, way), low * share * -1f);
         V mix = high * low * share;
         return Add(Add(k, after, mix), before, mix * -1f);
     }
@@ -255,7 +288,7 @@ internal static class GasRate<V> where V : struct, ILane<V>
     /// <summary>c と、その次の点の境の時空（4次の補間）。</summary>
     private static Space Between<S>(S u, int part, int c, int s) where S : struct, ISource<V>
     {
-        Space f;
+        Space f = default;
         f.Chi = Middle(u, c, s) + 1f;
         f.Metric = new Sym<V>(Middle(u, part + c, s), Middle(u, 2 * part + c, s), Middle(u, 3 * part + c, s), Middle(u, 4 * part + c, s), Middle(u, 5 * part + c, s), Middle(u, 6 * part + c, s)).Raised();
         f.Lapse = Middle(u, 18 * part + c, s) + 1f;
@@ -274,7 +307,7 @@ internal static class GasRate<V> where V : struct, ILane<V>
     {
         var part = shape.Part;
         var at = SpacetimeSolver.Gas * part + c;
-        Gas g;
+        Gas g = default;
         g.Density = Joined(u, at, s);
         g.Flow = new(Joined(u, at + part, s), Joined(u, at + 2 * part, s), Joined(u, at + 3 * part, s));
         g.Pressure = Joined(u, at + 4 * part, s);
@@ -310,28 +343,27 @@ internal static class GasRate<V> where V : struct, ILane<V>
         return gap * over * over + 1f;
     }
 
-    /// <summary>direction の向きの流れと、音が伝わる最も遅い速さと速い速さ。</summary>
-    /// <param name="wide">γ の逆行列の、その向きの対角の成分。</param>
-    private static (Kept Flux, V Slow, V Fast) Flux(in Gas g, in Space s, V wide, float index, int direction, out Kept kept)
+    /// <summary>way の向きの、保存される量の流れ。</summary>
+    /// <param name="way">その向きの成分だけが 1。</param>
+    private static Kept Flux(in Kept kept, in Gas g, in Space s, in Triple<V> way)
     {
-        kept = Pack(g, s, index);
-        var over = V.Of(1f) / s.Chi;
-        V square = Form(s.Metric, g.Flow) * over, swift = V.Sqrt(square + 1f), size = Volume(s.Chi);
-        V along = (direction == 0 ? g.Flow.X : direction == 1 ? g.Flow.Y : g.Flow.Z) / swift, shift = direction == 0 ? s.Shift.X : direction == 1 ? s.Shift.Y : s.Shift.Z;
-        V carry = s.Lapse * along - shift, press = size * s.Lapse * g.Pressure;
-        var k = Add(default, kept, carry);
-        k.Energy += press * along;
-        if (direction == 0)
-            k.Push.X += press;
-        else if (direction == 1)
-            k.Push.Y += press;
-        else
-            k.Push.Z += press;
+        var swift = V.Sqrt(Form(s.Metric, g.Flow) / s.Chi + 1f);
+        V along = Triple<V>.Dot(g.Flow, way) / swift, carry = s.Lapse * along - Triple<V>.Dot(s.Shift, way), press = Volume(s.Chi) * s.Lapse * g.Pressure;
+        Kept k = default;
+        k.Mass = kept.Mass * carry;
+        k.Energy = kept.Energy * carry + press * along;
+        k.Push = kept.Push * carry + way * press;
+        return k;
+    }
 
+    /// <summary>way の向きに音が伝わる、最も遅い速さ（X）と速い速さ（Y）。</summary>
+    private static Triple<V> Speeds(in Gas g, in Space s, in Triple<V> way, float index)
+    {
+        V square = Form(s.Metric, g.Flow) / s.Chi, one = V.Of(1f), along = Triple<V>.Dot(g.Flow, way) / V.Sqrt(square + 1f);
         var sound = g.Pressure * index / (g.Density + g.Pressure * (index / (index - 1f)));
-        V rest = V.Of(1f) / (square + 1f), still = V.Of(1f) - sound, bound = V.Of(1f) - (V.Of(1f) - rest) * sound;
-        V middle = along * still, half = V.Sqrt(Larger(sound * rest * (wide * bound - along * along * still), V.Of(0f)));
-        var scale = s.Lapse / bound;
-        return (k, scale * (middle - half) - shift, scale * (middle + half) - shift);
+        V rest = one / (square + 1f), still = one - sound, bound = one - (one - rest) * sound;
+        V middle = along * still, half = V.Sqrt(Larger(sound * rest * (Form(s.Metric.Inverse(), way) * s.Chi * bound - along * along * still), V.Of(0f)));
+        V scale = s.Lapse / bound, shift = Triple<V>.Dot(s.Shift, way);
+        return new(scale * (middle - half) - shift, scale * (middle + half) - shift, V.Of(0f));
     }
 }

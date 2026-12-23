@@ -29,7 +29,8 @@ public sealed class MergerWorld : IWorld
     private readonly Horizon?[] horizons = new Horizon?[2];
     private readonly double[] masses = [0, 0];
     private Horizon? merged;
-    private double sought = double.NegativeInfinity;
+    /// <summary>地平面を最後に探した時刻。始めの質量はわかっているので、始めは探さない。</summary>
+    private double sought;
     private long steps;
     private (long Step, WorldView View)? seen;
 

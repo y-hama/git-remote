@@ -77,6 +77,34 @@ public sealed class RelativisticTests : IDisposable
         Assert.All(solver.Read(), s => Assert.True(s.Density > 0 && s.Velocity.Length < 1));
     }
 
+    /// <summary>L-11: 軸のまわりに一様とした計算は、同じ流れを直線の座標で解いたものと合う。</summary>
+    [Fact]
+    public void Round_flow_matches_the_flat_one()
+    {
+        var (density, pressure) = RelativisticScenarios.CylinderBlast(Accelerator);
+        Assert.InRange(density, 0, 0.01);
+        Assert.InRange(pressure, 0, 0.01);
+    }
+
+    /// <summary>L-12: 噴流の先端は、両側の運動量がつり合う速さで進む。</summary>
+    [Theory]
+    [InlineData(7, 0.01, 6)]
+    [InlineData(2, 0.1, 6)]
+    public void Head_of_a_jet_advances_at_the_balanced_speed(double gamma, double light, double mach)
+    {
+        var (speed, expected) = RelativisticScenarios.JetHead(Accelerator, gamma, light, mach);
+        Assert.InRange(speed / expected, 0.8, 1.2);
+    }
+
+    /// <summary>静かな気体は、軸のまわりに一様とした計算でも静かなままで、質量も変わらない。</summary>
+    [Fact]
+    public void Still_gas_stays_still_around_the_axis()
+    {
+        using var solver = new RelativisticSolver(Accelerator, new(16, 16, 1, 1.0 / 16, (FieldEdge.Open, FieldEdge.Open, FieldEdge.Open)), new(5.0 / 3), _ => new(1, Vector3D.Zero, 0.1), nozzle: new(0, 0));
+        solver.Advance(2);
+        Assert.All(solver.Read(), s => Assert.True(s.Velocity.Length < 1e-5 && Math.Abs(s.Density - 1) < 1e-5));
+    }
+
     [Fact]
     public void Matter_with_sound_faster_than_light_is_refused() => Assert.Throws<ArgumentException>(() =>
         new RelativisticSolver(Accelerator, new(8, 1, 1, 1, (FieldEdge.Periodic, FieldEdge.Periodic, FieldEdge.Periodic)), new(1.4, 1, 0.9, 0.5), _ => new(1, Vector3D.Zero, 0)));
