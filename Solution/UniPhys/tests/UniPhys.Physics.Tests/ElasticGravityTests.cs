@@ -231,4 +231,21 @@ public sealed class ElasticGravityTests : IDisposable
         var speed = Math.Sqrt(2 * Newton.Constant * (hard.Bodies[c].Mass + hard.Bodies[d].Mass) * (1 / gap - 0.5));
         Assert.Equal(1, (hard.Bodies[c].Velocity.X - hard.Bodies[d].Velocity.X) / speed, 5e-3);
     }
+
+    /// <summary>初めの設定のままの弾性体（約 500 kg、2 m 間隔）も、触れる直前まで格子を使わずに落ちる。残りのすき間で計算が急に重くなって、止まって見えることがない。</summary>
+    [Fact]
+    public void Default_bodies_stay_off_the_grid_until_they_touch()
+    {
+        var a = Add("sphere", Vector3D.Zero, "elastic", 0.5, 1000, 1e6);
+        var b = Add("sphere", new(1.05, 0, 0), "elastic", 0.5, 1000, 1e6);
+        using var world = World();
+        var limit = 5_000_000;
+        while (world.Look().Total.Cells == 0 && limit > 0)
+            for (var i = 0; i < 500; i++, limit--)
+                world.Step();
+        var v = world.Look();
+        Assert.True(limit > 0);
+        Assert.InRange((v.Poses[b].Position - v.Poses[a].Position).Length, 0.999, 1.005);
+        Assert.True(v.Bodies[a].Velocity.X > 0 && v.Bodies[b].Velocity.X < 0);
+    }
 }

@@ -51,6 +51,8 @@ public sealed class ElasticField : IElasticField
         public Matrix Inertia { get; } = inertia;
         /// <summary>重心から見た、物体を囲む球の半径。</summary>
         public double Radius { get; } = Corners(shape).Max(p => (p - center).Length);
+        /// <summary>触れうるかを調べる時の、物体を囲む球の半径。球では、球そのものの半径。</summary>
+        public double Reach { get; } = shape.Exact is { Shape.Form.Kind: SolidKind.Sphere } ? (shape.Max.X - shape.Min.X) / 2 : Corners(shape).Max(p => (p - center).Length);
         /// <summary>Measure が返す角速度の、正しい角速度に対する比。表面の格子では、質量の中心が格子の中心より内側にあるため、1 より小さい。</summary>
         public double Measured { get; } = measured;
         /// <summary>最後に調べた時の向き、角速度、時刻。</summary>
@@ -382,7 +384,7 @@ public sealed class ElasticField : IElasticField
         var group = Enumerable.Range(0, bodies.Length).ToArray();
         for (var a = 0; a < bodies.Length; a++)
         for (var b = a + 1; b < bodies.Length; b++)
-            if (group[a] != group[b] && boxes[a].Gap(boxes[b]) < (home[a] == home[b] ? part : join))
+            if (group[a] != group[b] && (regions[home[a]].Solver is null && regions[home[b]].Solver is null ? Touching(a, b) : boxes[a].Gap(boxes[b]) < (home[a] == home[b] ? part : join)))
             {
                 var (from, to) = (group[b], group[a]);
                 for (var i = 0; i < group.Length; i++)
@@ -394,7 +396,7 @@ public sealed class ElasticField : IElasticField
         {
             var old = regions[home[members[0]]];
             var same = old.Members.SequenceEqual(members);
-            var fits = old.Solver is null ? members.Length == 1 && !Beside(boxes[members[0]]) && !Bent(members[0]) : old.Area.Holds(members.Select(i => boxes[i]).Aggregate((a, b) => a.Union(b)).Grow(narrow));
+            var fits = old.Solver is null ? members.Length == 1 && !Beside(members[0], sources[members[0]]) && !Bent(members[0]) : old.Area.Holds(members.Select(i => boxes[i]).Aggregate((a, b) => a.Union(b)).Grow(narrow));
             next.Add(same && fits ? old : Build(members, boxes));
         }
         foreach (var r in regions.Except(next))
@@ -419,17 +421,36 @@ public sealed class ElasticField : IElasticField
         return pull.Active && pull.Strain(index, b.Shape.Material) > strained || b.Coasting.Twist.Length * b.Radius > twisted * units.Length;
     }
 
-    /// <summary>剛体が、次に調べるまでに触れうる所にあるか。</summary>
-    private bool Beside(Box box) => obstacles is not null && Enumerable.Range(0, obstacles.Forms.Count).Any(i => Reach(box, i) < join * units.Length);
+    /// <summary>次に調べるまでに縮まりうる距離 [m]。余裕を2倍とり、引力と丸めの分を加える。</summary>
+    private double Closing(double speed) => (2 * speed + gravity.Length * interval * TimeStep) * interval * TimeStep + 0.01 * units.Length;
 
-    /// <summary>範囲を囲む球から、剛体の表面までの距離。</summary>
-    private double Reach(Box box, int obstacle)
+    /// <summary>格子を使わずに動かしている2つの物体が、次に調べるまでに触れうるか。</summary>
+    /// <remarks>
+    /// 触れるまでの動きは格子が無くても厳密に解けるので、触れる直前まで格子を使わない。ゆっくり近づく物体では、格子1つ分のすき間を詰めるのにも、
+    /// 弾性波の刻みで何百万ステップもかかる。すき間は、物体を囲む球と直方体の、離れている方で見積もる。
+    /// </remarks>
+    private bool Touching(int a, int b)
     {
-        var (low, high) = (new Vector3D(box.Low.X, box.Low.Y, box.Low.Z) * units.Length, new Vector3D(box.High.X, box.High.Y, box.High.Z) * units.Length);
-        var (form, state) = (obstacles!.Forms[obstacle], obstacles.State(obstacle));
-        var (center, radius) = ((low + high) * 0.5, (high - low).Length / 2);
-        // 式で表した形は表面まで、他は囲む球までの距離を使う。
-        return form.Distance(state.Pose.Inverse().Transform(center)) - radius;
+        var (x, y) = (bodies[a], bodies[b]);
+        var (p, q) = (Shift(x), Shift(y));
+        double Between(double low, double high, double otherLow, double otherHigh) => Math.Max(otherLow - high, low - otherHigh);
+        var (min, max, low, high) = (x.Shape.Min + p, x.Shape.Max + p, y.Shape.Min + q, y.Shape.Max + q);
+        var gap = Math.Max((x.Middle - y.Middle).Length - x.Reach - y.Reach,
+            Math.Max(Between(min.X, max.X, low.X, high.X), Math.Max(Between(min.Y, max.Y, low.Y, high.Y), Between(min.Z, max.Z, low.Z, high.Z))));
+        return gap < Closing((Speed(x) - Speed(y)).Length);
+    }
+
+    /// <summary>剛体が、次に調べるまでに触れうる所にあるか。</summary>
+    private bool Beside(int body, in Attractor now)
+    {
+        for (var i = 0; i < obstacles?.Forms.Count; i++)
+        {
+            var (form, state) = (obstacles.Forms[i], obstacles.State(i));
+            // 式で表した形は表面まで、他は囲む球までの距離を使う。
+            if (form.Distance(state.Pose.Inverse().Transform(now.Center)) - bodies[body].Reach < Closing((state.Velocity - now.Velocity).Length + state.Angular.Length * form.Radius))
+                return true;
+        }
+        return false;
     }
 
     /// <summary>物体を、今の領域の状態を写した新しい領域に入れる。boxes は今の範囲で、格子を使っていない物体だけなら空でよい。</summary>
