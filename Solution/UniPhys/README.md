@@ -14,16 +14,25 @@
 
 ## 起動
 
-Windows では、`build.bat` でビルド、`run.bat` でビルドと起動をします。どちらもダブルクリックで動きます。
+ビルドと起動は別のコマンドです。初めて使う時と、新しい版を取り込んだ後は、先にビルドします。
+
+| 用途 | Windows（ダブルクリックでも動く） | Linux |
+| --- | --- | --- |
+| ビルドだけ | `build.bat` | `scripts/build.sh` |
+| 起動だけ | `run.bat` | `scripts/run.sh` |
+
+一度もビルドしていない時は、起動せずに知らせます。ビルドの後にソースが変わっている時も知らせ、Enter を押すと前回ビルドしたまま起動します。ビルドは、UniPhys の画面を閉じてから行ってください。
 
 画面は、専用のウィンドウ（Edge または Chrome のアプリ表示）で開きます。画面を閉じると、計算もコンソールも終わります。未保存の変更がある時は、閉じる前に確認が出ます。
 
 ```bat
+build.bat
 run.bat scenes\m0-basic.uniphys.json
 ```
 
 ```bash
 # Linux
+scripts/build.sh
 scripts/run.sh scenes/m0-basic.uniphys.json
 ```
 
