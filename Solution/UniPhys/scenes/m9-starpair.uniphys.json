@@ -60,7 +60,9 @@
         {
           "key": "starPair",
           "values": {
-            "apart": 35000.0
+            "first": 3.1815e+30,
+            "second": 3.1815e+30,
+            "apart": 30000.0
           }
         }
       ]
