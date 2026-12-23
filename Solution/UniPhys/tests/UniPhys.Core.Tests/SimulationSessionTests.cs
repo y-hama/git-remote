@@ -143,7 +143,7 @@ public class SimulationSessionTests
         var session = new SimulationSession(SceneEditor.Apply(Scene.Create(SceneScale.Macro), new SceneEdit.AddObject(id, "ブラックホール", null, [TraitKeys.BlackHole])).Scene);
         session.Play();
         EditStatus Set(string key, PropertyValue value) => session.Edit(new SceneEdit.SetProperty(id, TraitKeys.BlackHole, key, value), session.Revision).Status;
-        Assert.Equal(EditStatus.Applied, Set("fabric", new PropertyValue.Text("net")));
+        Assert.Equal(EditStatus.Applied, Set("exposure", new PropertyValue.Real(2)));
         Assert.Equal(EditStatus.Applied, Set("diskShift", new PropertyValue.Real(0.5)));
         Assert.Equal(EditStatus.NotEditable, Set("mass", new PropertyValue.Real(1e31)));
         Assert.Equal(EditStatus.NotEditable, Set("spin", new PropertyValue.Real(0.5)));

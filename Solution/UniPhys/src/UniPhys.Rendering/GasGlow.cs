@@ -43,6 +43,15 @@ public static class GasGlow
             (table[c * Parts + 3], table[c * Parts + 4], table[c * Parts + 5], table[c * Parts + 6]) = ((float)time, (float)(flow.X * k + flow.Y * s), (float)(flow.Y * k - flow.X * s), (float)flow.Z);
             table[c * Parts + 2] = (float)(cell.Heat * electron * light * light / boltzmann / gas.Full);
             var turning = charge * cell.Field / (2 * Math.PI * electron);
+            if (cell.Fast > 0 && cell.Field > 0)
+            {
+                // 周波数の比の代わりに負の値を入れて、熱い気体の電波と区別する。
+                table[c * Parts] = (float)(Accelerated(cell.Fast, turning, gas.Frequency) * light * light / (2 * boltzmann * gas.Frequency * gas.Frequency) * length / gas.Full);
+                table[c * Parts + 1] = -1;
+                // 電波を吸う時に限界になる明るさは、この周波数の電波を出す電子のエネルギーの 1/3 くらい。
+                table[c * Parts + 2] = (float)(Math.Sqrt(Math.Max(1, 2 * gas.Frequency / (3 * turning))) * electron * light * light / (3 * boltzmann) / gas.Full);
+                return;
+            }
             // 冷たい電子や磁場の無い所からは、この周波数の電波は出ない。
             if (cell.Electrons <= 0 || cell.Heat < 0.05 || cell.Field <= 0)
                 return;
@@ -51,6 +60,30 @@ public static class GasGlow
             table[c * Parts + 1] = (float)Math.Pow(2 * gas.Frequency / (3 * turning * cell.Heat * cell.Heat), 1.0 / 12);
         });
         return table;
+    }
+
+    /// <summary>加速された電子の、エネルギーの分布 E^(−p) の指数と、最も低いエネルギー ÷ mc²。電波の強さは、周波数の −(p − 1)/2 = −0.6 乗に比例する。</summary>
+    private const double power = 2.2, lowest = 10;
+
+    /// <summary>加速された電子のシンクロトロン放射。単位体積、立体角、周波数あたりの強さ（Rybicki と Lightman の式 6.36。磁場に垂直に見た時）。</summary>
+    /// <param name="energy">電子のエネルギーの密度 [J/m³]。</param>
+    /// <param name="turning">磁場の中を回る周波数 eB / 2πm [Hz]。</param>
+    public static double Accelerated(double energy, double turning, double frequency)
+    {
+        var count = energy * (power - 2) * Math.Pow(lowest, power - 2) / (electron * light * light);
+        // e²/4πε₀c × √3 × 回る周波数 ÷ 2 が、1個あたりの強さの単位になる。
+        return charge * charge / (4 * Math.PI * vacuum * light) * Math.Sqrt(3) * turning * count / (2 * (power + 1))
+            * Gamma(power / 4 + 19.0 / 12) * Gamma(power / 4 - 1.0 / 12) * Math.Pow(frequency / (3 * turning), -(power - 1) / 2);
+    }
+
+    /// <summary>ガンマ関数。</summary>
+    private static double Gamma(double x)
+    {
+        // 大きい x では、スターリングの式がよく合う。
+        var small = 1.0;
+        for (; x < 12; x++)
+            small *= x;
+        return Math.Sqrt(2 * Math.PI / x) * Math.Pow(x / Math.E, x) * (1 + 1 / (12 * x) + 1 / (288 * x * x)) / small;
     }
 
     /// <summary>変形ベッセル関数 K₂。</summary>
@@ -107,6 +140,8 @@ public static class GasGlow
             var shifted = (hole.Energy * time - Float3.Dot(p, flow)) / shift;
             if (!(shifted > 1e-3f))
                 continue;
+            // まっすぐ向かってくる時の下限は、約 1 / 2γ。地平面のすぐ近くの引き算の丸めで、それより小さくしない。
+            shifted = XMath.Max(shifted, 0.5f / time);
             // 温度と磁場が大きく違う格子が隣り合うので、値ではなく、それぞれの格子が出す電波の間をつなぐ。
             var (emitted, depth) = (0f, 0f);
             var higher = XMath.Exp(XMath.Log(shifted) * (1f / 12f));
@@ -115,7 +150,8 @@ public static class GasGlow
                 var cell = first + (n & 1) * Parts + (n >> 1) * row;
                 if (!(table[cell] > 0f))
                     continue;
-                var part = table[cell] * Spectrum(table[cell + 1] * higher) * ((n & 1) == 0 ? 1f - di : di) * (n < 2 ? 1f - dj : dj);
+                // 加速された電子では j ∝ ν^−0.6 で、熱い気体の式と同じ形にすると、振動数の比の −1.6 乗になる。
+                var part = table[cell] * (table[cell + 1] < 0f ? XMath.Exp(-19.2f * XMath.Log(higher)) : Spectrum(table[cell + 1] * higher)) * ((n & 1) == 0 ? 1f - di : di) * (n < 2 ? 1f - dj : dj);
                 emitted += part;
                 // 吸収の割合は、出す電波が黒体の強さを超えないこと（キルヒホッフの法則）で決まる。
                 depth += part / table[cell + 2];
@@ -132,6 +168,12 @@ public static class GasGlow
 
     private static float At(ArrayView<float> table, int first, int part, int row, float w00, float w10, float w01, float w11) =>
         table[first + part] * w00 + table[first + Parts + part] * w10 + table[first + row + part] * w01 + table[first + row + Parts + part] * w11;
+
+    /// <summary>桁で表す時の、最も明るい色と、見え始める強さの比。</summary>
+    private const float range = 1000f;
+
+    /// <summary>電波の強さの桁を、色の濃さに直す。</summary>
+    public static float Digits(float glow) => XMath.Log(1f + glow * range) / XMath.Log(range);
 
     /// <summary>電波の強さを表す色。弱い順に、黒、赤、橙、黄、白。画面の値（sRGB）。</summary>
     public static Float3 Color(float glow) => new(XMath.Clamp(2f * glow, 0f, 1f), XMath.Clamp(2f * glow - 0.5f, 0f, 1f), XMath.Clamp(2f * glow - 1f, 0f, 1f));

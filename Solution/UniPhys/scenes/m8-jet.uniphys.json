@@ -13,17 +13,17 @@
         0,
         0
       ],
-      "distance": 249500160000.0,
+      "distance": 686544778920000.0,
       "azimuth": -1.5707963267948966,
-      "elevation": 0.35,
-      "fov": 0.75
+      "elevation": 0.5,
+      "fov": 0.8
     }
   },
   "nodes": [
     {
       "type": "object",
       "id": "00000001-0000-0000-0000-000000000000",
-      "name": "ブラックホール",
+      "name": "M87 の中心のブラックホール",
       "position": [
         0,
         0,
@@ -31,9 +31,9 @@
       ],
       "rotation": [
         0,
+        -0.3007057995042731,
         0,
-        0,
-        1
+        0.9537169507482269
       ],
       "scale": [
         1,
@@ -44,17 +44,19 @@
         {
           "key": "blackHole",
           "values": {
-            "mass": 8e+36,
-            "spin": 0.9,
-            "disk": "thin",
+            "mass": 1.293e+40,
+            "spin": 0.9375,
+            "disk": "gas",
             "diskRadius": 20,
-            "diskTemperature": 4500,
-            "diskShift": 0,
-            "diskDetail": 1,
-            "diskDepth": 2,
-            "sky": "stars",
-            "glare": 0.6,
-            "fabric": "net"
+            "diskTemperature": 6000,
+            "gasDensity": 2e-14,
+            "gasField": 0.1,
+            "gasGrid": "normal",
+            "radio": 86000000000.0,
+            "radioFull": 20000000000.0,
+            "gasLines": "open",
+            "jetElectrons": 0.3,
+            "radioScale": "digits"
           }
         }
       ]
@@ -65,5 +67,5 @@
     0,
     0
   ],
-  "timeScale": 300
+  "timeScale": 320000.0
 }
