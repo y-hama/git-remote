@@ -57,6 +57,10 @@ public sealed record ViewSettings(FreeCamera FreeCamera)
     public bool ShowHeat { get; init; }
     /// <summary>温度の色の範囲 [K]。null なら、再生を始めてからの最低と最高の温度に合わせる。</summary>
     public (double Low, double High)? HeatRange { get; init; }
+    /// <summary>熱い物が出す光を描く時の、最も明るく写す温度 [K]。null なら描かない。</summary>
+    public double? Glow { get; init; }
+    /// <summary>最も明るく写す温度に使える値か。これより冷たい物の光は、色の表で表せない。</summary>
+    public static bool CanGlow(double kelvin) => kelvin is >= 300 and <= 100_000;
 }
 
 /// <summary>弾性体の解き方。Mpm は、ニュートン力学による検証用で、Gpr の結果と見比べるために使う。</summary>

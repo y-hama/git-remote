@@ -63,6 +63,7 @@ public sealed partial class RayTracer
     /// <param name="k">何本目の道すじか。</param>
     /// <remarks>
     /// 光源が直接照らす分は、面に当たるたびに光源へ光線を飛ばして足す。だから、光源そのものに当たった時の光は足さない。
+    /// 熱い物が出す光は、道すじがその物に当たった時に足す。
     /// 光速に近い物体と、温度を色で表した物体からは、間接光を求めない。
     /// </remarks>
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -100,10 +101,13 @@ public sealed partial class RayTracer
                     inside = back ? inside : leaves ? -1 : id;
                     start = Leave(p, d, length, camera);
                 }
-                else if (shape.HeatX > 0 || shape.Gamma != 0f)
+                else if (shape.HeatX > 0 && shape.Glow == 0f || shape.Gamma != 0f)
                     on = 0;
                 else
                 {
+                    // 熱い物の光は、光線が当たった時に足す。最初の面から出る分は、もう描いてある。
+                    if (shape.Glow > 0f && bounces > 0)
+                        light += left.Times(Glowing(shape, p, table));
                     // 道のりは跳ね返るたびに延びるので、カメラからの距離で決める。
                     start = p + n * (p.Length() * camera.PixelSize * 0.5f);
                     left = left.Times(shape.Color);

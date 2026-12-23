@@ -71,6 +71,7 @@
         @Choice(L["ShowAxes"], App.Scene?.ShowAxes == true, () => App.SetView(new() { ShowAxes = App.Scene?.ShowAxes != true }))
         @Choice(L["AmbientLight"], App.Scene?.AmbientLight == true, () => App.SetView(new() { AmbientLight = App.Scene?.AmbientLight != true }))
         @Choice(L["IndirectLight"], App.Scene?.IndirectLight == true, () => App.SetView(new() { IndirectLight = App.Scene?.IndirectLight != true }))
+        @Choice(L["Glow"], App.Scene?.Glow > 0, () => App.SetView(new() { Glow = App.Scene?.Glow > 0 ? 0 : 1500 }))
         @Choice(L["ShowHeat"], App.Scene?.ShowHeat == true, () => App.SetView(new() { ShowHeat = App.Scene?.ShowHeat != true }))
         <hr />
         <div class="caption">@L["Language"]</div>

@@ -82,6 +82,16 @@ public sealed class ApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Glow_is_set_shown_in_the_scene_and_checked()
+    {
+        Assert.Equal(Status.Ok, (await backend.View.SetViewAsync(new() { Glow = 1500 })).Status);
+        Assert.Equal(Status.Invalid, (await backend.View.SetViewAsync(new() { Glow = 10 })).Status);
+        Assert.Equal(1500, (await backend.Scene.GetSceneAsync(new())).Glow);
+        await backend.View.SetViewAsync(new() { Glow = 0 });
+        Assert.Equal(0, (await backend.Scene.GetSceneAsync(new())).Glow);
+    }
+
+    [Fact]
     public async Task Draws_at_the_selected_rate_while_running()
     {
         await backend.View.SetViewAsync(new() { Width = 160, Height = 90, Fps = 60 });

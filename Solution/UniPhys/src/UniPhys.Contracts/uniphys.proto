@@ -136,6 +136,7 @@ message SceneData {
   bool indirect_light = 14;   // 物体に当たって跳ね返った光も描く
   bool show_heat = 11;
   HeatRange heat_range = 12;   // 無ければ自動
+  double glow = 15;   // 熱い物が出す光の、最も明るく写す温度 [K]。0 なら描かない
   Method method = 9;
   Vec3 gravity = 10;   // 一様な重力加速度 [m/s²]
   bool operable = 13;   // 操作に従う関節がある
@@ -223,6 +224,7 @@ message ViewRequest {   // 指定した項目だけを変える
   optional bool indirect_light = 13;
   optional bool show_heat = 11;   // 温度を表す色で描く
   HeatRange heat_range = 12;      // low = high なら自動に戻す
+  optional double glow = 14;      // 0 なら描かない
 }
 message CameraInput {
   enum Kind { ORBIT = 0; PAN = 1; ZOOM = 2; WALK = 3; FIT = 4; HOME = 5; }   // WALK は dx が右、dy の負が前。FIT は、選んだ物の全体を画面に収める。HOME は、シーンを開いた時か最後に保存した時の視点に戻す
