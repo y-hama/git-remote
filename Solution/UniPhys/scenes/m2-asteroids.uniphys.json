@@ -1,0 +1,213 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Normal",
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": true,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        110000.00000000001
+      ],
+      "distance": 900000.0,
+      "azimuth": -1.35,
+      "elevation": 0.25,
+      "fov": 0.785
+    }
+  },
+  "nodes": [
+    {
+      "type": "object",
+      "id": "00000051-0000-0000-0000-000000000000",
+      "name": "岩の小惑星1（弾性体）",
+      "position": [
+        -220000.00000000003,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 100000.0
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              1,
+              0.55,
+              0.2
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "elastic",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "density": 3000.0,
+            "friction": 0,
+            "restitution": 1,
+            "young": 50000000000.0,
+            "poisson": 0.25
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000052-0000-0000-0000-000000000000",
+      "name": "岩の小惑星2（弾性体）",
+      "position": [
+        220000.00000000003,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 100000.0
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.3,
+              0.6,
+              1
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "elastic",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "density": 3000.0,
+            "friction": 0,
+            "restitution": 1,
+            "young": 50000000000.0,
+            "poisson": 0.25
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000053-0000-0000-0000-000000000000",
+      "name": "鉄の小惑星（剛体）",
+      "position": [
+        0,
+        0,
+        360000.0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 50000.0
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.75,
+              0.75,
+              0.78
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "rigid",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "density": 7800.0,
+            "friction": 0,
+            "restitution": 1,
+            "young": 200000000000.0,
+            "poisson": 0.25
+          }
+        }
+      ]
+    }
+  ],
+  "gravity": [
+    0,
+    0,
+    0
+  ],
+  "timeScale": 600
+}

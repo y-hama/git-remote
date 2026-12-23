@@ -33,6 +33,8 @@ public interface IElasticField : IDisposable
     double Heat { get; }
     /// <summary>一様な重力から受けた、運動量と原点のまわりの角運動量。</summary>
     (Vector3D Momentum, Vector3D Angular) Outside { get; }
+    /// <summary>最後に Look を呼んだ時の、弾性体が関わる引力の位置エネルギーと、最も深い重力ポテンシャルの大きさ [m²/s²]。</summary>
+    (double Energy, double Depth) Attraction { get; }
 }
 
 /// <param name="spins">物体ごとに、初めから回っているか。</param>
