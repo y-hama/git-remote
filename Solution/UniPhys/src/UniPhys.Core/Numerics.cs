@@ -21,6 +21,11 @@ public readonly record struct Vector3D(double X, double Y, double Z)
     public static double Dot(Vector3D a, Vector3D b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
     public static Vector3D Cross(Vector3D a, Vector3D b) =>
         new(a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X);
+
+    /// <summary>成分ごとの小さい方。</summary>
+    public static Vector3D Min(Vector3D a, Vector3D b) => new(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Min(a.Z, b.Z));
+    /// <summary>成分ごとの大きい方。</summary>
+    public static Vector3D Max(Vector3D a, Vector3D b) => new(Math.Max(a.X, b.X), Math.Max(a.Y, b.Y), Math.Max(a.Z, b.Z));
 }
 
 public readonly record struct QuaternionD(double X, double Y, double Z, double W)

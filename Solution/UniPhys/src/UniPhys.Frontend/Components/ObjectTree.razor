@@ -26,7 +26,7 @@
 @if (menu is { } at)
 {
     <div class="backdrop" @onclick="() => menu = null" @oncontextmenu="() => menu = null" @oncontextmenu:preventDefault></div>
-    <div class="popup context" style="left:@(at.X)px;top:min(@(at.Y)px, max(4px, 100vh - 640px))" data-testid="context">
+    <div class="popup context" style="left:@(at.X)px;top:min(@(at.Y)px, max(4px, 100vh - 672px))" data-testid="context">
         @AddItems
         <hr />
         <button @onclick="Delete" data-testid="context-delete">@L["Delete"]</button>
@@ -49,6 +49,7 @@
             <button data-testid="context-save-group" @onclick="() => { menu = null; App.SaveGroup(group); }">@L["SaveGroup"]</button>
             <button data-testid="context-save-hull" title="@L["SaveHullHint"]" @onclick="() => { menu = null; App.SaveHull(group); }">@L["SaveHull"]</button>
             <button data-testid="context-save-outline" title="@L["SaveOutlineHint"]" @onclick="() => { menu = null; App.SaveOutline(group); }">@L["SaveOutline"]</button>
+            <button data-testid="context-save-joined" title="@L["SaveJoinedHint"]" @onclick="() => { menu = null; App.SaveJoined(group); }">@L["SaveJoined"]</button>
         }
     </div>
 }

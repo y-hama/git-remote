@@ -333,6 +333,9 @@ public sealed class AppState : BackgroundService
         Finish(await Call(scenes.SaveHullAsync(new() { Id = group.Id, Path = path })), "HullSaved"), true));
 
     /// <summary>グループの外側の面を、凹みも残してメッシュとして保存する。</summary>
+    public void SaveJoined(NodeData group) => ShowFiles(new(true, MeshFiles, FileName(group.Name), async path =>
+        Finish(await Call(scenes.SaveJoinedAsync(new() { Id = group.Id, Path = path })), "JoinedSaved"), true));
+
     public void SaveOutline(NodeData group) => ShowFiles(new(true, MeshFiles, FileName(group.Name), async path =>
         Finish(await Call(scenes.SaveOutlineAsync(new() { Id = group.Id, Path = path })), "OutlineSaved"), true));
 

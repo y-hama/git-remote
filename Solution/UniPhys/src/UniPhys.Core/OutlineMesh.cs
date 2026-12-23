@@ -12,6 +12,9 @@ public static class OutlineMesh
     /// <summary>平らな所の三角形をまとめる時に許すずれ [格子の幅]。</summary>
     private const double merged = 0.1;
 
+    /// <summary>なめらかにつなぐ面がある時の merged。くぼんだ丸い面は、三角形が大きいと、ざらついて見える。</summary>
+    private const double mergedSmooth = 0.04;
+
     /// <summary>置く点が、区画からはみ出してよい長さ [格子の幅]。斜めの辺や角が隣の区画にある時、区画の中に留めると、辺が欠けて見える。</summary>
     private const double slack = 1;
 
@@ -21,7 +24,10 @@ public static class OutlineMesh
     /// <param name="parts">形ごとのメッシュ。閉じていて、外側から見て反時計回りのもの。</param>
     /// <param name="step">格子の幅。これより薄い所や細い所は、表せないことがある。</param>
     /// <exception cref="MeshFormatException">体積が無い。</exception>
-    public static Mesh Of(IReadOnlyList<Mesh> parts, double step)
+    public static Mesh Of(IReadOnlyList<Mesh> parts, double step) => Of(parts, step, []);
+
+    /// <param name="bridges">形の間を埋める部分。どれも、すべての形を囲む直方体に収まるもの。</param>
+    internal static Mesh Of(IReadOnlyList<Mesh> parts, double step, IReadOnlyList<Bridge> bridges)
     {
         var points = parts.SelectMany(p => p.Vertices);
         var (low, high) = (new Vector3D(points.Min(p => p.X), points.Min(p => p.Y), points.Min(p => p.Z)), new Vector3D(points.Max(p => p.X), points.Max(p => p.Y), points.Max(p => p.Z)));
@@ -31,10 +37,11 @@ public static class OutlineMesh
         int Node(int x, int y, int z) => x + count[0] * (y + count[1] * z);
 
         var inside = new bool[count[0] * count[1] * count[2]];
+        var fills = bridges.Select(b => new Fill(b, origin, count, step)).ToArray();
         var lines = new Crossing[3][][];
         for (var a = 0; a < 3; a++)
         {
-            lines[a] = Cast(parts, a, origin, count, step);
+            lines[a] = Cast(parts, fills, a, origin, count, step);
             var (u, v) = ((a + 1) % 3, (a + 2) % 3);
             var at = new int[3];
             for (var k = 0; k < count[v]; k++)
@@ -100,11 +107,11 @@ public static class OutlineMesh
         }
         if (triangles.Count == 0)
             throw new MeshFormatException(new("体積の無い形からは、輪郭のメッシュを作れません", "An outline mesh needs a shape with volume"));
-        return MeshSimplifier.Merge(new([.. vertices], [.. triangles]), merged * step);
+        return MeshSimplifier.Merge(new([.. vertices], [.. triangles]), (bridges.Count > 0 ? mergedSmooth : merged) * step);
     }
 
     /// <summary>軸 a に沿う格子の線ごとに、どれかの形の中にある区間を、入る所と出る所の組にして並べる。</summary>
-    private static Crossing[][] Cast(IReadOnlyList<Mesh> parts, int a, double[] origin, int[] count, double step)
+    private static Crossing[][] Cast(IReadOnlyList<Mesh> parts, IReadOnlyList<Fill> fills, int a, double[] origin, int[] count, double step)
     {
         var (u, v) = ((a + 1) % 3, (a + 2) % 3);
         var found = new List<Crossing>?[count[u] * count[v]];
@@ -129,6 +136,8 @@ public static class OutlineMesh
                         (found[j + count[u] * k] ??= []).Add(new(depth, Along(normal, a) < 0, normal.Normalized()));
                     }
             }
+        foreach (var fill in fills)
+            fill.Cast(a, found);
 
         return [.. found.Select(list =>
         {
@@ -153,6 +162,72 @@ public static class OutlineMesh
             }
             return line.ToArray();
         })];
+    }
+
+    /// <summary>形の間を埋める部分を、格子の点で調べたもの。</summary>
+    private sealed class Fill
+    {
+        private readonly Bridge bridge;
+        private readonly double[] origin;
+        private readonly int[] count, low, size;
+        private readonly double step;
+        private readonly bool[] inside;
+
+        public Fill(Bridge bridge, double[] origin, int[] count, double step)
+        {
+            (this.bridge, this.origin, this.count, this.step) = (bridge, origin, count, step);
+            low = [.. Enumerable.Range(0, 3).Select(a => Math.Max(0, (int)Math.Ceiling((Along(bridge.Low, a) - origin[a]) / step)))];
+            size = [.. Enumerable.Range(0, 3).Select(a => Math.Max(0, Math.Min(count[a] - 1, (int)Math.Floor((Along(bridge.High, a) - origin[a]) / step)) - low[a] + 1))];
+            inside = new bool[size[0] * size[1] * size[2]];
+            Parallel.For(0, size[2], z =>
+            {
+                for (var y = 0; y < size[1]; y++)
+                    for (var x = 0; x < size[0]; x++)
+                        inside[x + size[0] * (y + size[1] * z)] = bridge.Contains(At(low[0] + x, low[1] + y, low[2] + z));
+            });
+        }
+
+        private Vector3D At(double x, double y, double z) => new(origin[0] + x * step, origin[1] + y * step, origin[2] + z * step);
+
+        /// <summary>軸 a に沿う線が、埋める部分に入る所と出る所を加える。</summary>
+        public void Cast(int a, List<Crossing>?[] found)
+        {
+            var (u, v) = ((a + 1) % 3, (a + 2) % 3);
+            var at = new int[3];
+            for (at[v] = 0; at[v] < size[v]; at[v]++)
+                for (at[u] = 0; at[u] < size[u]; at[u]++)
+                {
+                    Vector3D Point(double n)
+                    {
+                        var p = new double[3];
+                        (p[a], p[u], p[v]) = (low[a] + n, low[u] + at[u], low[v] + at[v]);
+                        return At(p[0], p[1], p[2]);
+                    }
+                    // 調べた範囲の外は、埋めないものとして閉じる。そこはどちらかの形の中なので、見えない。
+                    var before = false;
+                    for (var n = 0; n <= size[a]; n++)
+                    {
+                        at[a] = n;
+                        var now = n < size[a] && inside[at[0] + size[0] * (at[1] + size[1] * at[2])];
+                        if (before != now)
+                        {
+                            var (from, to) = ((double)n - 1, (double)n);
+                            if (n > 0 && n < size[a])
+                                for (var i = 0; i < 16; i++)
+                                {
+                                    var middle = (from + to) / 2;
+                                    if (bridge.Contains(Point(middle)) == before)
+                                        from = middle;
+                                    else
+                                        to = middle;
+                                }
+                            var place = (from + to) / 2;
+                            (found[low[u] + at[u] + count[u] * (low[v] + at[v])] ??= []).Add(new(origin[a] + (low[a] + place) * step, now, bridge.Normal(Point(place))));
+                        }
+                        before = now;
+                    }
+                }
+        }
     }
 
     private static double Along(Vector3D v, int axis) => axis switch { 0 => v.X, 1 => v.Y, _ => v.Z };
