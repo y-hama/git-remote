@@ -447,7 +447,7 @@ src/
   UniPhys.Bench/            実機のデバイスの計測、物理の合格基準の測定
 tests/
   UniPhys.Core.Tests/       シーンモデル、編集、保存形式、依存規則、本節との一致
-  UniPhys.Compute.Tests/    デバイス管理、CPU アクセラレータ
+  UniPhys.Compute.Tests/    デバイス管理、CPU アクセラレータ、全カーネルの OpenCL 用の変換結果
   UniPhys.Rendering.Tests/  交点、像の形、ハンドル
   UniPhys.Physics.Tests/    検証シナリオ（§9）— CPU アクセラレータ
   UniPhys.Api.Tests/        バックエンドの API

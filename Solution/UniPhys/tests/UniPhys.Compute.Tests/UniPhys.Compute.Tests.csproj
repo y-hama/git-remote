@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="../../src/UniPhys.Compute/UniPhys.Compute.csproj" />
+    <!-- KernelCodeTests が、すべてのカーネルの変換結果を調べるため。 -->
+    <ProjectReference Include="../../src/UniPhys.Physics.Continuum/UniPhys.Physics.Continuum.csproj" />
+    <ProjectReference Include="../../src/UniPhys.Physics.Validation/UniPhys.Physics.Validation.csproj" />
+    <ProjectReference Include="../../src/UniPhys.Rendering/UniPhys.Rendering.csproj" />
   </ItemGroup>
 </Project>
