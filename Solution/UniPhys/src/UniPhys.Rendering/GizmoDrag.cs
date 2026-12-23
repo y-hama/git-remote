@@ -2,7 +2,7 @@ using UniPhys.Core;
 
 namespace UniPhys.Rendering;
 
-/// <summary>ハンドルの1回のドラッグ。常に開始時からの変化で求めるので、途中の通知が抜けても結果は同じになる。</summary>
+/// <summary>ハンドルの1回のドラッグ。常に開始時からの変化で求めるので、途中の通知が抜けても、配置の結果は同じになる。</summary>
 public sealed class GizmoDrag
 {
     private readonly Scene scene;
@@ -10,15 +10,20 @@ public sealed class GizmoDrag
     private readonly Camera camera;
     private readonly int axis, width, height;
     private readonly double start, size;
+    private double last;
 
     private GizmoDrag(Scene scene, Guid node, Gizmo gizmo, int axis, Camera camera, double px, double py, int width, int height)
     {
         (this.scene, Node, this.gizmo, this.axis, this.camera, this.width, this.height) = (scene, node, gizmo, axis, camera, width, height);
         size = gizmo.Size(camera);
-        start = Measure(px, py) ?? 0;
+        start = last = Measure(px, py) ?? 0;
     }
 
     public Guid Node { get; }
+    /// <summary>最後の Update での、対象のワールド座標での目標。拡縮では変わらない。</summary>
+    public Pose Target { get; private set; }
+    /// <summary>最後の Update までに回した軸と角度。1周を超えても数え続ける。回転でなければ null。</summary>
+    public (Vector3D Axis, double Angle)? Spin { get; private set; }
 
     /// <summary>画素の位置にハンドルがあればドラッグを始める。</summary>
     public static GizmoDrag? Begin(Scene scene, Guid node, GizmoMode mode, Camera camera, double px, double py, int width, int height) =>
@@ -40,9 +45,15 @@ public sealed class GizmoDrag
             return new SceneEdit.SetScale(Node, axis switch { 0 => s with { X = s.X * factor }, 1 => s with { Y = s.Y * factor }, _ => s with { Z = s.Z * factor } });
         }
         var world = scene.WorldPose(Node);
+        if (gizmo.Mode == GizmoMode.Rotate)
+        {
+            last = current += 2 * Math.PI * Math.Round((last - current) / (2 * Math.PI));
+            Spin = (a, current - start);
+        }
         var moved = gizmo.Mode == GizmoMode.Move
             ? world with { Position = world.Position + a * (current - start) }
-            : world with { Rotation = (QuaternionD.FromAxisAngle(a, current - start) * world.Rotation).Normalized() };
+            : new(gizmo.Center + QuaternionD.FromAxisAngle(a, current - start).Rotate(world.Position - gizmo.Center), (QuaternionD.FromAxisAngle(a, current - start) * world.Rotation).Normalized());
+        Target = moved;
         return new SceneEdit.SetPose(Node, node.Parent is { } parent ? scene.WorldPose(parent).Inverse() * moved : moved);
     }
 

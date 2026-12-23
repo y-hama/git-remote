@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using UniPhys.Compute;
 using UniPhys.Core;
+using UniPhys.Physics;
 using UniPhys.Physics.Continuum;
 using UniPhys.Physics.Micro;
 using UniPhys.Physics.Validation;
@@ -112,8 +113,9 @@ public sealed class Engine : IDisposable
     private TaskCompletionSource nextFrame = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Scene saved;
     private GizmoDrag? drag;
-    private Pose dragPose;
-    private Vector3D dragScale;
+    private Scene? dragFrom;
+    /// <summary>掴んだ物に、フィックスした関節でつながった物を付いてこさせる計算。無ければ null。</summary>
+    private JointPoser? poser;
 
     public Engine(ComputeDevices devices, MeshStore meshes)
     {
@@ -688,11 +690,13 @@ public sealed class Engine : IDisposable
             if (Session.State == RunState.Paused && SceneEditor.Apply(Session.Scene, new SceneEdit.SetPose(id, node.Pose)).RequiresReset)
                 return new(EditStatus.ResetRequired);
             engine.drag = drag;
-            (engine.dragPose, engine.dragScale) = (node.Pose, (node as SceneObject)?.Scale ?? Vector3D.One);
+            engine.dragFrom = Session.Scene;
+            engine.poser = View.GizmoMode == GizmoMode.Scale ? null : JointPoser.Of(Session.Scene, id, View.GizmoMode == GizmoMode.Rotate, file => engine.Meshes.Find(file)?.Mesh);
             return new(EditStatus.Applied);
         }
 
-        public EditOutcome? ContinueDrag(double x, double y) => engine.drag?.Update(x, y) is { } edit ? Session.Edit(edit, Session.Revision) : null;
+        public EditOutcome? ContinueDrag(double x, double y) => engine.drag is { } drag && drag.Update(x, y) is { } edit
+            ? Session.Edit(engine.poser?.To(drag.Target, drag.Spin) ?? edit, Session.Revision) : null;
 
         public void EndDrag() => engine.drag = null;
 
@@ -701,9 +705,19 @@ public sealed class Engine : IDisposable
             if (engine.drag is not { } drag)
                 return;
             engine.drag = null;
-            var edits = new List<SceneEdit> { new SceneEdit.SetPose(drag.Node, engine.dragPose) };
-            if (Session.Scene.Nodes.GetValueOrDefault(drag.Node) is SceneObject)
-                edits.Add(new SceneEdit.SetScale(drag.Node, engine.dragScale));
+            var edits = new List<SceneEdit>();
+            foreach (var before in engine.dragFrom!.Nodes.Values)
+            {
+                if (Session.Scene.Nodes.GetValueOrDefault(before.Id) is not { } now || now == before)
+                    continue;
+                edits.Add(new SceneEdit.SetPose(before.Id, before.Pose));
+                if (before is not SceneObject o)
+                    continue;
+                edits.Add(new SceneEdit.SetScale(o.Id, o.Scale));
+                // つながった関節の、時刻0の角度も戻す。
+                if (o.Trait(TraitKeys.Joint) is { } joint)
+                    edits.AddRange(joint.Values.Where(v => ((SceneObject)now).Trait(TraitKeys.Joint)?.Values[v.Key] != v.Value).Select(v => new SceneEdit.SetProperty(o.Id, TraitKeys.Joint, v.Key, v.Value)));
+            }
             Session.Edit(new SceneEdit.Batch([.. edits]), Session.Revision);
         }
     }

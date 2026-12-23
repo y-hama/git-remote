@@ -118,8 +118,17 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
         {
             if (e.Recording)
                 return Recording;
-            var edits = request.Edits.SelectMany(i => Mapping.ToCore(i, e.Session.Scene));
-            return e.Session.Edit(new SceneEdit.Batch([.. edits]), request.BaseRevision, request.AllowReset).ToProto();
+            SceneEdit[] edits;
+            try
+            {
+                edits = [.. request.Edits.SelectMany(i => Mapping.ToCore(i, e.Session.Scene))];
+            }
+            catch (SceneEditException error)
+            {
+                return Mapping.Invalid(error.Error.Message);
+            }
+            var edit = JointPoser.Follow(e.Session.Scene, new SceneEdit.Batch([.. edits]), file => engine.Meshes.Find(file)?.Mesh);
+            return e.Session.Edit(edit, request.BaseRevision, request.AllowReset).ToProto();
         });
     }
 

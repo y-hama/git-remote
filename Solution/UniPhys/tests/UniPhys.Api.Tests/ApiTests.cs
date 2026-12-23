@@ -373,6 +373,50 @@ public sealed class ApiTests : IDisposable
         }
     }
 
+    /// <summary>フィックスすると、数値でもハンドルでも、つないだ物が一緒に動き、取り消すと全部が元に戻る。</summary>
+    [Fact]
+    public async Task Fixed_joints_move_joined_objects_together()
+    {
+        string post = Guid.NewGuid().ToString(), arm = Guid.NewGuid().ToString();
+        EditItem Set(string id, string trait, string property, Value value) => new() { SetProperty = new() { Id = id, Trait = trait, Property = property, Value = value } };
+        EditItem Box(string id) => new() { AddNode = new() { Id = id, Name = "箱", Traits = { "shape", "dynamics" } } };
+        await backend.Edit(false, Box(post), Set(post, "shape", "kind", new() { Text = "box" }), Set(post, "dynamics", "density", new() { Real = 5000 }), Box(arm), Set(arm, "shape", "kind", new() { Text = "box" }), MoveTo(arm, 1));
+        async Task<NodeData> Node(string id) => (await backend.Scene.GetSceneAsync(new())).Nodes.Single(n => n.Id == id);
+        EditItem Fix(string id, bool value) => new() { FixJoints = new() { Ids = { id }, Value = value } };
+        Assert.Contains("関節がありません", (await backend.Edit(false, Fix(arm, true))).Message.Ja);
+        var made = await backend.Scene.ConnectAsync(new() { Ids = { arm, post }, Kind = "hinge", Name = "関節", BaseRevision = (await backend.Scene.GetSceneAsync(new())).Revision });
+        var joint = Assert.Single(made.Joints);
+        Assert.Equal(Status.Applied, (await backend.Edit(false, Fix(arm, true), Set(joint, "joint", "turnRange", new() { Text = "limited" }))).Status);
+
+        EditItem Turn(string id, double y) => new() { SetTransform = new() { Id = id, Euler = new() { Y = y } } };
+        await backend.Edit(false, Turn(arm, 1.2));
+        var bent = await Node(arm);
+        Assert.Equal((0.5 + 0.5 * Math.Cos(Math.PI / 4), Math.PI / 4), (bent.Position.X, bent.Euler.Y), (a, b) => Math.Abs(a.Item1 - b.Item1) + Math.Abs(a.Item2 - b.Item2) < 1e-3);
+        await backend.Edit(false, MoveTo(post, 2));
+        Assert.Equal(bent.Position.X + 2, (await Node(arm)).Position.X, 1e-9);
+        await backend.Edit(false, MoveTo(post, 0));
+
+        // 支えの箱のハンドルを引く。
+        var before = (await backend.Scene.GetSceneAsync(new())).Nodes;
+        await backend.View.SetViewAsync(new() { Width = 200, Height = 200, Selection = post });
+        var frame = await ReadFrame(f => f.Width == 200 && Any(f, IsHandle));
+        for (var y = 85; ; y--)
+        {
+            Assert.True(y > 20);
+            if ((await backend.View.DragGizmoAsync(new() { Phase = GizmoInput.Types.Phase.Begin, Frame = frame.Number, X = 100, Y = y })).Status == Status.Applied)
+                break;
+        }
+        await backend.View.DragGizmoAsync(new() { Phase = GizmoInput.Types.Phase.Move, X = 100, Y = 40 });
+        var (movedPost, movedArm) = (await Node(post), await Node(arm));
+        Assert.True(movedPost.Position.Z > 0.2);
+        Assert.Equal(before.Single(n => n.Id == arm).Position.Z + movedPost.Position.Z, movedArm.Position.Z, 1e-9);
+        await backend.View.DragGizmoAsync(new() { Phase = GizmoInput.Types.Phase.Cancel });
+        Assert.Equal(before, (await backend.Scene.GetSceneAsync(new())).Nodes);
+
+        await backend.Edit(false, Fix(joint, false), MoveTo(arm, 5));
+        Assert.Equal(before.Single(n => n.Id == post), await Node(post));
+    }
+
     [Fact]
     public async Task Objects_are_joined_in_one_call_and_swing()
     {
