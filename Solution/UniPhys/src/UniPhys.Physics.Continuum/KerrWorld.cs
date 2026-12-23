@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using ILGPU.Runtime;
 using UniPhys.Core;
 
 namespace UniPhys.Physics.Continuum;
@@ -23,6 +24,9 @@ public sealed class KerrWorld : IWorld
     /// <summary>重力半径 GM/c² [m] と、質量 [kg]。</summary>
     private readonly double unit, mass;
     private readonly bool disk;
+    private readonly Guid home;
+    /// <summary>計算する気体。無ければ null。</summary>
+    private readonly KerrGas? gas;
     private readonly Body[] bodies;
     private readonly double history;
     private long steps;
@@ -32,8 +36,9 @@ public sealed class KerrWorld : IWorld
 
     private static IEnumerable<SceneObject> Holes(Scene scene) => scene.InTreeOrder().OfType<SceneObject>().Where(n => n.Trait(TraitKeys.BlackHole) is not null);
 
+    /// <param name="accelerator">気体の流れを計算するデバイス。</param>
     /// <exception cref="WorldException">一緒に解けない物があるか、物体が光より速く動くか、地平面の中にある。</exception>
-    public KerrWorld(Scene scene, Func<string, Mesh?> meshes)
+    public KerrWorld(Scene scene, Func<string, Mesh?> meshes, Func<Accelerator> accelerator)
     {
         static WorldException Fail(SceneNode node, string? key, string ja, string en) => new(new(node.Id, key, new($"「{node.Name}」{ja}", $"\"{node.Name}\" {en}")));
         var nodes = Holes(scene).ToArray();
@@ -42,10 +47,12 @@ public sealed class KerrWorld : IWorld
         var trait = nodes[0].Trait(TraitKeys.BlackHole)!;
         if (scene.Gravity != Vector3D.Zero)
             throw Fail(nodes[0], null, "のあるシーンでは、シーン情報の重力を「なし」にしてください", "needs the scene gravity set to none");
-        (hole, mass, space, disk) = (scene.WorldPose(nodes[0].Id), trait.Real("mass"), new(trait.Real("spin")), trait.Text("disk") != "none");
+        (hole, mass, space, disk) = (scene.WorldPose(nodes[0].Id), trait.Real("mass"), new(trait.Real("spin")), trait.Text("disk") == "thin");
+        home = nodes[0].Id;
         unit = mass * Units.GravitationalRadius;
         var second = unit / light;
-        TimeStep = Math.Min(longest, share * second);
+        // 大きなブラックホールのまわりでは時間がゆっくり進むので、時間倍率に合わせて1ステップを長くする。
+        TimeStep = Math.Min(longest * scene.TimeScale, share * second);
         if (scene.InTreeOrder().OfType<SceneObject>().FirstOrDefault(n => n.Trait(TraitKeys.Gas) is not null || n.Trait(TraitKeys.Electromagnetism) is not null) is { } other)
             throw Fail(other, null, "を計算できません。ブラックホールのあるシーンでは、気体と電磁気はまだ扱えません", "cannot be computed; gases and electromagnetism cannot be combined with a black hole yet");
         // 光が届くまでの遅れを描けるよう、カメラまでの距離に合わせて過去を持つ。後で視点を2倍まで遠ざけてもよい。
@@ -71,6 +78,8 @@ public sealed class KerrWorld : IWorld
             var volume = BodySurface.Of(node, n.Pose, meshes, n.Shape.HalfThickness).Volume();
             return new Body(space, node, n.Pose, n.Shape, moves, dynamics.Real("density") * volume, dynamics.Vector("angularVelocity") * second, from, velocity, unit, history);
         })];
+        if (trait.Text("disk") == "gas")
+            gas = new(trait, space, accelerator());
         Halt = Touching();
     }
 
@@ -82,9 +91,7 @@ public sealed class KerrWorld : IWorld
     private Vector3D ToHole(Vector3D p) => hole.Rotation.Conjugate().Rotate(p - hole.Position) * (1 / unit);
     private Vector3D FromHole(Vector3D x) => hole.Position + hole.Rotation.Rotate(x) * unit;
 
-    public void Dispose()
-    {
-    }
+    public void Dispose() => gas?.Dispose();
 
     public void Step()
     {
@@ -93,6 +100,7 @@ public sealed class KerrWorld : IWorld
         steps++;
         foreach (var b in bodies)
             b.Advance(Time);
+        gas?.Advance(Time);
         Halt = Touching();
     }
 
@@ -121,6 +129,7 @@ public sealed class KerrWorld : IWorld
             new(moving.Sum(b => b.Kinetic * b.Mass) * light * light, 0, 0, 0, moving.Select(b => b.TurnError).DefaultIfEmpty().Max(), moving.Select(b => b.EnergyError).DefaultIfEmpty().Max(), 0,
                 PotentialEnergy: moving.Sum(b => (b.Energy - 1 - b.Kinetic) * b.Mass) * light * light))
         {
+            Surfaces = gas is null ? ImmutableDictionary<Guid, Surface>.Empty : ImmutableDictionary<Guid, Surface>.Empty.Add(home, gas.Look()),
             Approximations = [.. Approximations(moving)],
             Interval = TimeStep,
         };
@@ -133,6 +142,12 @@ public sealed class KerrWorld : IWorld
         yield return new(new("時空", "Spacetime"), new($"回転するブラックホールの厳密解（Kerr 時空）。GM/c² = {unit:G4} m", $"The exact solution for a spinning black hole (Kerr); GM/c² = {unit:G4} m"), new("ほかの物体の重さで時空は変わらないとみなす。物体の質量の和 ÷ ブラックホールの質量", "Other bodies do not change it; their total mass ÷ mass of the hole"), bodies.Sum(b => b.Mass) / mass, 1e-3);
         if (disk)
             yield return new(new("降着円盤", "Accretion disk"), new("薄く、不透明で、いつも同じ明るさの円盤（Page–Thorne の解）。物体は、抵抗を受けずに通り抜ける", "A thin, opaque, steady disk (Page–Thorne); bodies pass through it without drag"), new("円盤の最も熱い所の温度は、設定した値", "The hottest temperature is the one you set"));
+        if (gas is not null)
+        {
+            yield return new(new("気体の流れ", "Gas flow"), new("軸のまわりに一様で、電気抵抗が無く、光を出しても冷えない気体（一般相対論的な磁気流体）", "Axisymmetric, perfectly conducting gas that does not cool by radiating (general relativistic magnetohydrodynamics)"), new("気体の重さで時空は変わらないとみなす。気体の質量 ÷ ブラックホールの質量", "The gas does not change the spacetime; its mass ÷ mass of the hole"), gas.Weight(unit, mass), 1e-3);
+            yield return new(new("気体が出す電波", "Radio waves from the gas"), new($"磁場の中で回る熱い電子が出す電波（シンクロトロン放射）。電子の温度は陽子の 1/{KerrGas.Colder:0} とする", $"Synchrotron waves from hot electrons in the magnetic field; electrons at 1/{KerrGas.Colder:0} of the proton temperature"), new("薄い気体では陽子と電子の温度が揃わない。この割合は観測でもよく分かっていない。色は、電波の強さを表す", "Protons and electrons do not share one temperature in thin gas and the ratio is poorly known; colors show radio strength"));
+            yield return new(new("光が届くまでの気体の動き", "Gas motion while light travels"), new("省く。今の流れを、すべての場所で同時に見たように描く", "Neglected; the whole flow is drawn at one moment"), new("地平面のすぐ近くでは、光が横切る間に流れが進むので、模様の位置が少しずれる。明るさの平均にはほとんど影響しない", "Close to the horizon the flow moves on while light crosses it, so patterns shift slightly; the average brightness hardly changes"));
+        }
         yield return new(new("光", "Light"), new("曲がった時空の光の道すじを、1画素ごとにたどる。物体を照らす光だけは、まっすぐ進むとみなす", "The bent path of light is traced for each pixel; only the light from lamps travels straight"), new("照明の位置は、見やすさのために選ぶもの", "Lamps are placed for visibility"));
         if (moving.Length == 0)
             yield break;

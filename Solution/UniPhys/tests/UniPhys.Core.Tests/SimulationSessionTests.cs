@@ -40,6 +40,23 @@ public class SimulationSessionTests
         Assert.False(session.Scene.View.ShowGrid);
     }
 
+    /// <summary>カメラの値は実行中でも変えられる。物理に関わる編集と一緒に送っても、抜け道にはならない。</summary>
+    [Fact]
+    public void Camera_settings_are_editable_while_running()
+    {
+        var eye = Guid.NewGuid();
+        var session = new SimulationSession(SceneEditor.Apply(Create(RunState.Stopped).Scene, new SceneEdit.AddObject(eye, "カメラ", null, [TraitKeys.Camera])).Scene);
+        session.Play();
+        session.Tick();
+        SceneEdit follow = new SceneEdit.SetProperty(eye, TraitKeys.Camera, "follow", new PropertyValue.Text("lookAt")), target = new SceneEdit.SetProperty(eye, TraitKeys.Camera, "target", new PropertyValue.Reference(Ball));
+        Assert.Equal(EditStatus.Applied, session.Edit(new SceneEdit.Batch([follow, target]), session.Revision).Status);
+        Assert.Equal(Ball, ((SceneObject)session.Scene.Nodes[eye]).Trait(TraitKeys.Camera)!.Reference("target"));
+        Assert.Equal((RunState.Running, 1L), (session.State, session.Step));
+
+        foreach (var edit in new[] { new SceneEdit.Batch([target, Physical]), new SceneEdit.Batch([]), new SceneEdit.RemoveTrait(eye, TraitKeys.Camera), new SceneEdit.SetProperty(Ball, TraitKeys.Shape, "radius", new PropertyValue.Real(2)), Cosmetic })
+            Assert.Equal(EditStatus.NotEditable, session.Edit(edit, session.Revision).Status);
+    }
+
     [Fact]
     public void Accepted_reset_returns_to_time_zero_and_applies_edit()
     {

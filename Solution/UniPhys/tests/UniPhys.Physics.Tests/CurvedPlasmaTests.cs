@@ -42,7 +42,7 @@ public sealed class CurvedPlasmaTests : IDisposable
     [Fact]
     public void Orbiting_torus_stays_in_balance()
     {
-        using var solver = new CurvedScenarios.Torus().Solver(Accelerator, 48, 32);
+        using var solver = new GasTorus().Solver(Accelerator, 48, 32);
         var (before, first) = (solver.Read(), solver.Totals());
         solver.Advance(30);
         var (after, last) = (solver.Read(), solver.Totals());
@@ -57,7 +57,7 @@ public sealed class CurvedPlasmaTests : IDisposable
     [Fact]
     public void Magnetised_torus_creates_no_magnetic_charge()
     {
-        using var solver = new CurvedScenarios.Torus().Solver(Accelerator, 32, 24, 8, strength: 0.05, unevenness: 0.04);
+        using var solver = new GasTorus().Solver(Accelerator, 32, 24, 8, strength: 0.05, unevenness: 0.04);
         var before = solver.Totals();
         solver.Advance(3);
         var after = solver.Totals();

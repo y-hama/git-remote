@@ -273,6 +273,49 @@ public sealed class ApiTests : IDisposable
         Assert.Equal(Status.Ignored, (await backend.View.MoveCameraAsync(new() { Kind = CameraInput.Types.Kind.Orbit, Dx = 10 })).Status);
     }
 
+    /// <summary>初めの視点は、新しいシーンの視点か、最後に保存した時の視点。実行中でも戻り、時刻と補助線は変わらない。</summary>
+    [Fact]
+    public async Task Home_returns_to_the_view_of_the_saved_scene()
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            var id = Guid.NewGuid().ToString();
+            await backend.Edit(false, new EditItem { AddNode = new() { Id = id, Name = "カメラ", Traits = { "camera" } } });
+            async Task Move(CameraInput.Types.Kind kind, double dx = 0) => Assert.Equal(Status.Applied, (await backend.View.MoveCameraAsync(new() { Kind = kind, Dx = dx })).Status);
+            async Task<CameraKey> Camera() => await backend.Output.GetCameraAsync(new());
+            async Task<string> Active() => (await backend.Scene.GetSceneAsync(new())).ActiveCamera;
+            var first = await Camera();
+            await Move(CameraInput.Types.Kind.Orbit, 50);
+            await Move(CameraInput.Types.Kind.Pan, 30);
+            await Move(CameraInput.Types.Kind.Zoom, 3);
+            Assert.NotEqual(first, await Camera());
+            await backend.View.SetViewAsync(new() { ActiveCamera = id, ShowGrid = false });
+            await backend.Simulation.ControlAsync(new() { Action = ControlRequest.Types.Action.Play });
+            await Move(CameraInput.Types.Kind.Home);
+            Assert.Equal((first, ""), (await Camera(), await Active()));
+            Assert.False((await backend.Scene.GetSceneAsync(new())).ShowGrid);
+            await backend.Simulation.ControlAsync(new() { Action = ControlRequest.Types.Action.Reset });
+
+            await Move(CameraInput.Types.Kind.Orbit, 50);
+            var second = await Camera();
+            await backend.View.SetViewAsync(new() { ActiveCamera = id });
+            await backend.Scene.SaveSceneAsync(new() { Path = Path.Combine(folder.FullName, "a") });
+            await backend.View.SetViewAsync(new() { ActiveCamera = "" });
+            await Move(CameraInput.Types.Kind.Orbit, 50);
+            await Move(CameraInput.Types.Kind.Home);
+            Assert.Equal((second, id), (await Camera(), await Active()));
+            // 保存した時のカメラを消した後は、自由カメラに戻る。
+            await backend.Edit(false, new EditItem { Delete = new() { Ids = { id } } });
+            await Move(CameraInput.Types.Kind.Home);
+            Assert.Equal("", await Active());
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
+    }
+
     [Fact]
     public async Task Save_list_and_load()
     {
