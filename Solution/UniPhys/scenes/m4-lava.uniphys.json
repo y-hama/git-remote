@@ -6,8 +6,8 @@
     "activeCamera": null,
     "showGrid": false,
     "showAxes": false,
-    "ambientLight": true,
-    "showHeat": true,
+    "ambientLight": false,
+    "showHeat": false,
     "freeCamera": {
       "target": [
         0.0,
@@ -22,7 +22,9 @@
     "heatRange": [
       900,
       1450
-    ]
+    ],
+    "indirectLight": true,
+    "glow": 1400
   },
   "gravity": [
     0,
@@ -67,8 +69,8 @@
           "key": "appearance",
           "values": {
             "color": [
-              0.5,
-              0.2,
+              0.12,
+              0.1,
               0.1
             ]
           }
@@ -132,9 +134,9 @@
           "key": "appearance",
           "values": {
             "color": [
-              0.16,
-              0.15,
-              0.15
+              0.42,
+              0.38,
+              0.35
             ]
           }
         },
@@ -198,9 +200,9 @@
           "key": "appearance",
           "values": {
             "color": [
-              0.16,
-              0.15,
-              0.15
+              0.42,
+              0.38,
+              0.35
             ]
           }
         },
@@ -264,9 +266,9 @@
           "key": "appearance",
           "values": {
             "color": [
-              0.16,
-              0.15,
-              0.15
+              0.42,
+              0.38,
+              0.35
             ]
           }
         },
@@ -330,9 +332,9 @@
           "key": "appearance",
           "values": {
             "color": [
-              0.16,
-              0.15,
-              0.15
+              0.42,
+              0.38,
+              0.35
             ]
           }
         },
@@ -396,9 +398,9 @@
           "key": "appearance",
           "values": {
             "color": [
-              0.16,
-              0.15,
-              0.15
+              0.42,
+              0.38,
+              0.35
             ]
           }
         },
@@ -456,7 +458,7 @@
               1,
               1
             ],
-            "intensity": 0.3
+            "intensity": 0.0025
           }
         }
       ]

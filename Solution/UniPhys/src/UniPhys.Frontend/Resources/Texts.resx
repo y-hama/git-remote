@@ -214,6 +214,9 @@
   <data name="StatTemperatureNote" xml:space="preserve"><value>温度を計算するのは、「熱」の特性を付けた、弾性体のほかの物体です。物体ごとの温度は、選ぶと右の「現在の状態」に出ます</value></data>
   <data name="ShowHeat" xml:space="preserve"><value>温度を色で表示</value></data>
   <data name="ShowHeatHint" xml:space="preserve"><value>「熱」の特性を付けた物体を、温度を表す色で描きます。値は再生すると出ます</value></data>
+  <data name="Glow" xml:space="preserve"><value>熱い物の光の表示</value></data>
+  <data name="GlowHint" xml:space="preserve"><value>熱い物が出す光を、温度と放射率から求めて描きます。色は黒体放射の式どおりです。「間接光の表示」と一緒に使うと、周りの物も照らします。透明な物と、光速に近い物では描きません</value></data>
+  <data name="GlowKelvin" xml:space="preserve"><value>最も明るく写す温度</value></data>
   <data name="HeatRangeAuto" xml:space="preserve"><value>色の範囲を自動で決める</value></data>
   <data name="HeatRangeAutoHint" xml:space="preserve"><value>再生を始めてからの、最も低い温度と最も高い温度に合わせます。外すと数値で決められます</value></data>
   <data name="HeatRangeHigh" xml:space="preserve"><value>色の上の端</value></data>

@@ -44,6 +44,7 @@ public static class SceneSerializer
                 ["indirectLight"] = scene.View.IndirectLight,
                 ["showHeat"] = scene.View.ShowHeat,
                 ["heatRange"] = scene.View.HeatRange is { } range ? new JsonArray(range.Low, range.High) : null,
+                ["glow"] = scene.View.Glow,
                 ["freeCamera"] = new JsonObject
                 {
                     ["target"] = Write(free.Target), ["distance"] = free.Distance,
@@ -94,6 +95,8 @@ public static class SceneSerializer
             ShowHeat = view["showHeat"] is not null && Get<bool>(view, "showHeat"),
             HeatRange = view["heatRange"] is null ? null : view["heatRange"] is JsonArray { Count: 2 } ends && (double?)ends[0] is >= 0 and var low && (double?)ends[1] is < double.PositiveInfinity and var high && low < high ? (low, high)
                 : throw Fail("温度の色の範囲が正しくありません", "The temperature color range is invalid"),
+            Glow = view["glow"] is null ? null : view["glow"] is JsonValue glow && glow.TryGetValue<double>(out var kelvin) && ViewSettings.CanGlow(kelvin) ? kelvin
+                : throw Fail("最も明るく写す温度が正しくありません", "The temperature shown brightest is invalid"),
         });
 
         // 後から加えた項目なので、無いファイルも読む。
