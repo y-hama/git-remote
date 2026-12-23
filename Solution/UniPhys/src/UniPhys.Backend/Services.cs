@@ -3,6 +3,7 @@ using Grpc.Core.Interceptors;
 using UniPhys.Compute;
 using UniPhys.Contracts;
 using UniPhys.Core;
+using UniPhys.Physics;
 using UniPhys.Physics.Continuum;
 using UniPhys.Rendering;
 using P = UniPhys.Contracts;
@@ -50,9 +51,7 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
         {
             var path = Path.GetFullPath(file);
             var scene = SceneSerializer.Load(path, out var changed);
-            foreach (var node in scene.Nodes.Values.OfType<SceneObject>())
-                if (node.Trait(TraitKeys.Shape) is { } shape && shape.Text("kind") == "mesh" && shape.Text("file") is { Length: > 0 } mesh)
-                    engine.Meshes.Load(mesh);
+            LoadMeshes(engine, scene);
             var replaced = await engine.Invoke(e =>
             {
                 if (e.Recording)
@@ -62,10 +61,7 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
             });
             if (!replaced)
                 return Recording;
-            if (changed.Count == 0)
-                return Applied;
-            var names = string.Join(", ", changed);
-            return new() { Message = new() { Ja = $"保存した後に変更されたメッシュがあります: {names}", En = $"Meshes changed since the scene was saved: {names}" } };
+            return new() { Message = Changed(changed) };
         }
         catch (SceneFormatException e)
         {
@@ -127,9 +123,98 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
         });
     }
 
+    public override Task<Result> SaveGroup(SaveNodeRequest request, ServerCallContext context) => Task.FromResult(SaveNode(request, [".uniphys-group.json"], (scene, id, path) =>
+    {
+        SceneSerializer.SaveGroup(SceneEditor.Extract(scene, id), path);
+        return Applied;
+    }));
+
+    public override Task<Result> SaveHull(SaveNodeRequest request, ServerCallContext context) => Task.FromResult(SaveNode(request, [".stl", ".obj"], (scene, id, path) =>
+    {
+        MeshFile.Save(GroupShape.Hull(SceneEditor.Extract(scene, id), file => engine.Meshes.Load(file).Mesh), path);
+        return engine.State.Step == 0 ? Applied : new() { Message = new() { Ja = "形は、時刻0のものです。", En = "The shape is the one at time 0." } };
+    }));
+
+    /// <param name="extensions">付けられる拡張子。どれも付いていなければ、1つめを付ける。</param>
+    private Result SaveNode(SaveNodeRequest request, string[] extensions, Func<Scene, Guid, string, Result> save)
+    {
+        var path = Path.GetFullPath(request.Path);
+        if (!extensions.Any(x => path.EndsWith(x, StringComparison.OrdinalIgnoreCase)))
+            path += extensions[0];
+        try
+        {
+            return save(engine.State.Scene, Mapping.ParseId(request.Id), path);
+        }
+        catch (SceneEditException e)
+        {
+            return Mapping.Invalid(e.Error.Message);
+        }
+        catch (MeshFormatException e)
+        {
+            return Mapping.Invalid(e.Text);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return Mapping.Invalid(new("ファイルに保存できません", "Cannot save the file"));
+        }
+    }
+
+    public override async Task<Result> InsertGroup(InsertGroupRequest request, ServerCallContext context)
+    {
+        try
+        {
+            var id = Mapping.ParseId(request.Id);
+            var part = SceneSerializer.LoadGroup(Path.GetFullPath(request.Path), out var changed);
+            LoadMeshes(engine, part);
+            var result = await engine.Invoke(e => e.Session.Edit(new SceneEdit.InsertGroup(id, part, GroupShape.FreePlace(e.Session.Scene, part, file => engine.Meshes.Find(file)?.Mesh)), request.BaseRevision, request.AllowReset).ToProto());
+            if (result.Status == P.Status.Applied)
+                result.Message = Changed(changed);
+            return result;
+        }
+        catch (SceneFormatException e)
+        {
+            return Mapping.Invalid(e.Text);
+        }
+        catch (MeshFormatException e)
+        {
+            return Mapping.Invalid(e.Text);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return Mapping.Invalid(new("ファイルを開けません", "Cannot open the file"));
+        }
+    }
+
+    private static void LoadMeshes(Engine engine, Scene scene)
+    {
+        foreach (var node in scene.Nodes.Values.OfType<SceneObject>())
+            if (node.Trait(TraitKeys.Shape) is { } shape && shape.Text("kind") == "mesh" && shape.Text("file") is { Length: > 0 } mesh)
+                engine.Meshes.Load(mesh);
+    }
+
+    private static Text? Changed(IReadOnlyList<string> meshes) => meshes.Count == 0 ? null
+        : new() { Ja = $"保存した後に変更されたメッシュがあります: {string.Join(", ", meshes)}", En = $"Meshes changed since the file was saved: {string.Join(", ", meshes)}" };
+
+    /// <summary>どのシーンからも使うグループやメッシュを置くフォルダ。無ければ作る。</summary>
+    private string PartsFolder()
+    {
+        var documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        var folder = configuration["parts"] is { Length: > 0 } chosen ? Path.GetFullPath(chosen)
+            : Path.Combine(documents.Length > 0 ? documents : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "UniPhys", "parts");
+        try
+        {
+            Directory.CreateDirectory(folder);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // 作れない時は、一覧を出す所で「開けません」と伝える。
+        }
+        return folder;
+    }
+
     public override Task<FileList> ListFiles(ListFilesRequest request, ServerCallContext context)
     {
-        var directory = request.Directory.Length > 0 ? Path.GetFullPath(request.Directory)
+        var directory = request.Parts ? PartsFolder() : request.Directory.Length > 0 ? Path.GetFullPath(request.Directory)
             : engine.State.Path is { } current ? Path.GetDirectoryName(current)!
             : configuration["folder"] is { Length: > 0 } folder && Directory.Exists(folder) ? Path.GetFullPath(folder)
             : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);

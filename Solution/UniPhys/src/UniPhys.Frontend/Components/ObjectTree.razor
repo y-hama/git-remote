@@ -26,7 +26,7 @@
 @if (menu is { } at)
 {
     <div class="backdrop" @onclick="() => menu = null" @oncontextmenu="() => menu = null" @oncontextmenu:preventDefault></div>
-    <div class="popup context" style="left:@(at.X)px;top:@(at.Y)px" data-testid="context">
+    <div class="popup context" style="left:@(at.X)px;top:min(@(at.Y)px, max(4px, 100vh - 500px))" data-testid="context">
         @AddItems
         <hr />
         <button @onclick="Delete" data-testid="context-delete">@L["Delete"]</button>
@@ -36,6 +36,9 @@
         @if (App.PrimaryNode is { IsGroup: true } group)
         {
             <button data-testid="context-unified" @onclick="() => Close(App.Edit(new EditItem { SetUnified = new() { Id = group.Id, Value = !group.Unified } }))">@(group.Unified ? "✓ " : "")@L["Unified"]</button>
+            <hr />
+            <button data-testid="context-save-group" @onclick="() => { menu = null; App.SaveGroup(group); }">@L["SaveGroup"]</button>
+            <button data-testid="context-save-hull" title="@L["SaveHullHint"]" @onclick="() => { menu = null; App.SaveHull(group); }">@L["SaveHull"]</button>
         }
     </div>
 }
@@ -62,6 +65,7 @@ else if (adding)
         <button data-testid="add-Mesh" @onclick="() => { AddMesh(App); return Close(Task.CompletedTask); }">@L["Mesh"]</button>
         <hr />
         <button data-testid="add-Group" @onclick="() => Close(App.Add(L[GroupText], [], true))">@L["Group"]</button>
+        <button data-testid="add-GroupFile" @onclick="() => { App.AddGroupFile(); return Close(Task.CompletedTask); }">@L["GroupFile"]</button>
         <button data-testid="add-Camera" @onclick="() => Close(App.Add(L[CameraText], CameraTraits))">@L["Camera"]</button>
         <button data-testid="add-Light" @onclick="() => Close(App.Add(L[LightText], LightTraits))">@L["Light"]</button>
     </text>;
