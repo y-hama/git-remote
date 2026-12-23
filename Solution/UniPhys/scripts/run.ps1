@@ -1,4 +1,4 @@
-﻿# UniPhys を起動し、専用の画面で開く。画面を閉じると、すべて終わる。直下の run.bat から呼ばれる。使い方: run.bat [シーンファイル] [-Cpu] [-NoBrowser]
+﻿# ビルド済みの UniPhys を起動し、専用の画面で開く。ビルドはしない（build.bat で行う）。画面を閉じると、すべて終わる。直下の run.bat から呼ばれる。使い方: run.bat [シーンファイル] [-Cpu] [-NoBrowser]
 param([string]$Scene = "", [switch]$Cpu, [switch]$NoBrowser)
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -52,10 +52,18 @@ function Start-Part([string]$Name, [string[]]$Arguments) {
     return $process
 }
 
-Write-Host "ビルドしています…"
-foreach ($project in "Backend", "Frontend") {
-    dotnet build "src/UniPhys.$project" -c Release -v quiet --nologo
-    if ($LASTEXITCODE -ne 0) { exit 1 }
+# ビルドが済むと、プロジェクトごとに印のファイルの時刻が新しくなる。
+$stamps = foreach ($project in "Backend", "Frontend") { Get-Item "src/UniPhys.$project/bin/Release/net10.0/built.stamp" -ErrorAction SilentlyContinue }
+if (@($stamps).Count -lt 2) {
+    Write-Host "エラー: まだビルドされていません。先に build.bat を実行してください。" -ForegroundColor Red
+    exit 1
+}
+$built = ($stamps | Sort-Object LastWriteTimeUtc)[0].LastWriteTimeUtc
+$changed = Get-ChildItem src, config -Recurse -File |
+    Where-Object { $_.LastWriteTimeUtc -gt $built -and $_.FullName -notmatch '[\\/](bin|obj)[\\/]|\.user$' } | Select-Object -First 1
+if ($changed) {
+    Write-Host "注意: 前回のビルドの後に、ソースが変わっています。新しい内容を使うには、この画面を閉じて build.bat を実行してください。" -ForegroundColor Yellow
+    if (-not [Console]::IsInputRedirected) { $null = Read-Host "前回ビルドしたまま起動するには、Enter を押してください" }
 }
 
 $backend = $null; $frontend = $null; $window = $null
