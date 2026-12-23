@@ -18,7 +18,7 @@ public sealed record Merger(double Mass, double Unit, MergerHole First, MergerHo
         return new(first + second, (first + second) * Units.GravitationalRadius,
             new(a, new(b * apart, 0, 0), trait.Real("firstSpin")), new(b, new(-a * apart, 0, 0), trait.Real("secondSpin")),
             trait.Text("motion") == "orbit" ? new(0, push, 0) : Vector3D.Zero,
-            trait.Text("grid") switch { "coarse" => 48, "fine" => 96, _ => 64 }, 30);
+            trait.Text("grid") switch { "coarse" => 64, "fine" => 112, _ => 80 }, 25);
     }
 
     /// <summary>まだ動かしていない時に描く、2つの地平面。離れて止まっている時の大きさにする。</summary>

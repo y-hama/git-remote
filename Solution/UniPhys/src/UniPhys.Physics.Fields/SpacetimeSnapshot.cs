@@ -86,10 +86,10 @@ public sealed class SpacetimeSnapshot
             for (var d = 0; d < 3; d++)
             {
                 flipped[d] = mirrored[d] && place[d] < 0;
-                var index = grid.IndexOf(flipped[d] ? -place[d] : place[d]);
+                var index = grid.IndexOf(flipped[d] ? -place[d] : place[d], d);
                 var at = index - grid.Offset(0, mirrored[d]) + SpacetimeSolver.Ghost;
                 first[d] = Math.Clamp((int)Math.Floor(at) - width / 2 + 1, 0, (d == 0 ? shape.N : d == 1 ? shape.NY : shape.NZ) - width);
-                (share[d], slope[d]) = Weights(at - first[d], 1 / grid.Map(index).First);
+                (share[d], slope[d]) = Weights(at - first[d], 1 / grid.Map(index, d).First);
             }
             corner = shape.At(first[0], first[1], first[2]);
         }

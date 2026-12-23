@@ -13,7 +13,7 @@
         0,
         0
       ],
-      "distance": 3647263.843983808,
+      "distance": 5000000.0,
       "azimuth": -1.2,
       "elevation": 0.6,
       "fov": 0.785
@@ -51,16 +51,16 @@
           "key": "appearance",
           "values": {
             "color": [
-              0,
-              0,
-              0
+              0.35,
+              0.3,
+              0.5
             ]
           }
         },
         {
           "key": "merger",
           "values": {
-            "apart": 4
+            "apart": 3
           }
         }
       ]

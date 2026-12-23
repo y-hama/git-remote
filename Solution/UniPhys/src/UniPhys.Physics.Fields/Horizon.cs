@@ -38,7 +38,7 @@ public sealed record Horizon(Vector3D Center, double[] Shape, double Area, doubl
 
     /// <summary>center のまわりの地平面を探す。無ければ null。</summary>
     /// <param name="start">始めに調べる形。前の時刻の形を渡すと速い。</param>
-    public static Horizon? Find(SpacetimeSnapshot space, Vector3D center, double[] start, double tolerance = 1e-4, int most = 400)
+    public static Horizon? Find(SpacetimeSnapshot space, Vector3D center, double[] start, double tolerance = 1e-4, int most = 100)
     {
         var shape = (double[])start.Clone();
         var points = directions.Value;
@@ -57,7 +57,8 @@ public sealed record Horizon(Vector3D Center, double[] Shape, double Area, doubl
                 for (var q = 0; q < Count; q++)
                     push[q] += point.Weight * light.Push * point.Values[q];
             }
-            if (worst < tolerance)
+            // 形の細かさと格子の間の読み方で決まるずれは残るので、形を変える向きの成分だけで、収まったかを見る。
+            if (worst < 0.05 && push.Max(Math.Abs) < tolerance * size)
                 return new(center, shape, found.Sum(f => f.Point.Weight * f.Light.Area), found.Sum(f => f.Point.Weight * f.Light.Area * f.Light.Spin) / (8 * Math.PI));
             for (var l = 0; l <= degree; l++)
                 for (var m = -l; m <= l; m++)

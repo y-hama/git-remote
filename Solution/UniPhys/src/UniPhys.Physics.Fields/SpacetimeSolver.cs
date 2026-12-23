@@ -10,11 +10,15 @@ namespace UniPhys.Physics.Fields;
 /// <param name="Finest">中央の格子の幅。</param>
 /// <param name="Reach">中心から外側の端までの距離。</param>
 /// <param name="Core">ほぼ等間隔にする範囲の、中心からの距離。</param>
+/// <param name="Depth">z の向きの Core。負なら、ほかの向きと同じ。</param>
 /// <param name="MirrorX">x = 0 の面で裏返しに対称とみなし、正の側だけを解く。</param>
-public sealed record SpacetimeGrid(int Cells, double Finest, double Reach, double Core = 0, bool MirrorX = false, bool MirrorY = false, bool MirrorZ = false)
+public sealed record SpacetimeGrid(int Cells, double Finest, double Reach, double Core = 0, bool MirrorX = false, bool MirrorY = false, bool MirrorZ = false, double Depth = -1)
 {
-    /// <summary>格子1つごとに幅が広がる割合。0 なら等間隔。</summary>
+    private double DepthCore => Depth < 0 ? Core : Depth;
+
+    /// <summary>格子1つごとに幅が広がる割合。0 なら等間隔。GrowthZ は z の向き。</summary>
     public double Growth { get; } = Fit(Cells / 2, Finest, Reach, Core);
+    public double GrowthZ { get; } = Fit(Cells / 2, Finest, Reach, Depth < 0 ? Core : Depth);
 
     private static double Fit(int half, double finest, double reach, double core)
     {
@@ -39,18 +43,32 @@ public sealed record SpacetimeGrid(int Cells, double Finest, double Reach, doubl
     }
 
     /// <summary>格子の中心から数えた番号（半端も可）の位置と、番号で微分した値、2回微分した値。</summary>
-    public (double Place, double First, double Second) Map(double index) => Growth == 0 ? (index * Finest, Finest, 0) : Place(index, Growth, Finest, Core);
+    /// <param name="direction">x、y、z の順に 0、1、2。</param>
+    public (double Place, double First, double Second) Map(double index, int direction)
+    {
+        var (growth, core) = direction == 2 ? (GrowthZ, DepthCore) : (Growth, Core);
+        return growth == 0 ? (index * Finest, Finest, 0) : Place(index, growth, Finest, core);
+    }
+
+    /// <summary>x と y の向きの、隣の格子との幅の違いが growth になるように、中央の幅を決めた格子。</summary>
+    public static SpacetimeGrid Fitted(int cells, double reach, double core, double depth, double growth, bool mirrorY)
+    {
+        var (low, high) = (reach / cells * 1e-3, 2 * reach / cells);
+        for (var i = 0; i < 60; i++)
+            (low, high) = new SpacetimeGrid(cells, (low + high) / 2, reach, core).Growth > growth ? ((low + high) / 2, high) : (low, (low + high) / 2);
+        return new(cells, high, reach, core, MirrorY: mirrorY, MirrorZ: true, Depth: depth);
+    }
 
     /// <summary>1つの向きの、計算する格子の数。</summary>
     public int Count(bool mirror) => mirror ? Cells / 2 : Cells;
 
     /// <summary>ある位置の、中心から数えた番号（半端も可）。</summary>
-    public double IndexOf(double place)
+    public double IndexOf(double place, int direction)
     {
         // 位置は番号とともに必ず増えるので、範囲を半分ずつ狭める。
         var (low, high) = (-(double)Cells, (double)Cells);
         for (var i = 0; i < 60; i++)
-            (low, high) = Map((low + high) / 2).Place < place ? ((low + high) / 2, high) : (low, (low + high) / 2);
+            (low, high) = Map((low + high) / 2, direction).Place < place ? ((low + high) / 2, high) : (low, (low + high) / 2);
         return low;
     }
 
@@ -98,10 +116,10 @@ public sealed class SpacetimeSolver : IDisposable
 
     /// <param name="start">初めの時空。引数は位置。Shape と Strain は、体積 1、跡 0 に直して使う。</param>
     /// <param name="slowing">座標の流れを抑える強さ η。全質量の逆数の 2 倍くらいにする。</param>
-    /// <param name="damping">拘束条件のずれを弱める強さ κ₁。</param>
+    /// <param name="damping">拘束条件のずれを弱める強さ κ₁。弱すぎると、動くブラックホールの中心で生まれたずれが積もり、計算が壊れる。</param>
     /// <param name="smoothing">格子の幅ほどの細かい波を消す強さ。</param>
     /// <param name="wide">CPU で、8個ずつまとめて計算する。結果は同じで、速さだけが違う。</param>
-    public SpacetimeSolver(Accelerator accelerator, SpacetimeGrid grid, Func<Vector3D, SpacetimePoint> start, double slowing = 2, double damping = 0.02, double smoothing = 0.1, bool wide = true)
+    public SpacetimeSolver(Accelerator accelerator, SpacetimeGrid grid, Func<Vector3D, SpacetimePoint> start, double slowing = 2, double damping = 0.3, double smoothing = 0.1, bool wide = true)
     {
         (this.accelerator, this.grid) = (accelerator, grid);
         var (nx, ny, nz) = (grid.Count(grid.MirrorX) + 2 * Ghost, grid.Count(grid.MirrorY) + 2 * Ghost, grid.Count(grid.MirrorZ) + 2 * Ghost);
@@ -120,7 +138,7 @@ public sealed class SpacetimeSolver : IDisposable
         for (var d = 0; d < 3; d++)
             for (var i = 0; i < n; i++)
             {
-                var (place, first, second) = grid.Map(grid.Offset(i - Ghost, Mirrored(d)));
+                var (place, first, second) = grid.Map(grid.Offset(i - Ghost, Mirrored(d)), d);
                 (table[3 * d * n + i], table[(3 * d + 1) * n + i], table[(3 * d + 2) * n + i]) = ((float)place, (float)(1 / first), (float)(-second / (first * first * first)));
             }
 
@@ -185,7 +203,7 @@ public sealed class SpacetimeSolver : IDisposable
 
     private bool Mirrored(int direction) => direction == 0 ? grid.MirrorX : direction == 1 ? grid.MirrorY : grid.MirrorZ;
 
-    private Vector3D Place(int i, int j, int k) => new(grid.Map(grid.Offset(i - Ghost, grid.MirrorX)).Place, grid.Map(grid.Offset(j - Ghost, grid.MirrorY)).Place, grid.Map(grid.Offset(k - Ghost, grid.MirrorZ)).Place);
+    private Vector3D Place(int i, int j, int k) => new(grid.Map(grid.Offset(i - Ghost, grid.MirrorX), 0).Place, grid.Map(grid.Offset(j - Ghost, grid.MirrorY), 1).Place, grid.Map(grid.Offset(k - Ghost, grid.MirrorZ), 2).Place);
 
     /// <summary>格子の中心の位置。</summary>
     public Vector3D Center(int i, int j, int k) => Place(i + Ghost, j + Ghost, k + Ghost);

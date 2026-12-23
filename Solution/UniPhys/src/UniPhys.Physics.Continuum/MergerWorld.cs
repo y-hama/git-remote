@@ -9,8 +9,11 @@ namespace UniPhys.Physics.Continuum;
 /// <remarks>計算は、G = c = 全質量 = 1 の単位で行う。自転の軸は軌道の面に垂直なので、面の上下は対称。</remarks>
 public sealed class MergerWorld : IWorld
 {
-    /// <summary>計算する範囲の端までの距離、地平面を探し直す間隔、波を描く面の1辺の点の数。</summary>
-    private const double reach = 60, search = 1;
+    /// <summary>計算する範囲の端までの距離、地平面を探し直す間隔。</summary>
+    private const double reach = 40, search = 1;
+    /// <summary>外へ行くほど格子の幅を広げる割合。大きいほど中央を細かくできるが、遠くの波が粗くなる。</summary>
+    private const double widening = 0.2;
+    /// <summary>波を描く面の1辺の点の数。</summary>
     private const int side = 160;
     /// <summary>波を最も濃い色で描く、Ψ4 × 距離。これより近い所では、波ではなく、ブラックホールのまわりの曲がりそのものなので描かない。</summary>
     private const double full = 0.02, near = 6;
@@ -49,9 +52,7 @@ public sealed class MergerWorld : IWorld
 
         // 小さい方のブラックホールを解ける細かさで、2つとも入る範囲を等間隔にする。
         var still = merger.Momentum == Vector3D.Zero && pair.All(h => h.Spin == 0);
-        var core = pair.Max(h => h.Position.Length) + 0.5;
-        var finest = core / (0.27 * merger.Cells);
-        solver = new(accelerator, new(merger.Cells, finest, reach, core, MirrorY: still, MirrorZ: true), data.At);
+        solver = new(accelerator, SpacetimeGrid.Fitted(merger.Cells, reach, pair.Max(h => h.Position.Length) + 0.15, 0.2, widening, still), data.At);
         tick = solver.LongestStep;
         TimeStep = tick * merger.Unit / Electromagnetism.LightSpeed;
         for (var i = 0; i < 2; i++)
@@ -160,8 +161,8 @@ public sealed class MergerWorld : IWorld
         // 格子の間隔は場所で違うので、等間隔の点へ読み直す。
         var picture = new float[side * side];
         var places = Enumerable.Range(0, side).Select(i => ((i + 0.5) / side * 2 - 1) * merger.Range).ToArray();
-        var across = places.Select(p => grid.IndexOf(p) - grid.Offset(0, false)).ToArray();
-        var along = places.Select(p => grid.IndexOf(grid.MirrorY ? Math.Abs(p) : p) - grid.Offset(0, grid.MirrorY)).ToArray();
+        var across = places.Select(p => grid.IndexOf(p, 0) - grid.Offset(0, false)).ToArray();
+        var along = places.Select(p => grid.IndexOf(grid.MirrorY ? Math.Abs(p) : p, 1) - grid.Offset(0, grid.MirrorY)).ToArray();
         Parallel.For(0, side, j =>
         {
             for (var i = 0; i < side; i++)
@@ -179,7 +180,7 @@ public sealed class MergerWorld : IWorld
     private IEnumerable<Approximation> Approximations()
     {
         yield return new(new("時空", "Spacetime"), new("何も無い空間のアインシュタイン方程式を、近似せずに格子の上で解く（Z4c 法）", "The vacuum Einstein equations are solved on a grid without approximation (Z4c)"),
-            new("格子の幅 ÷ 小さい方のブラックホールの質量（GM/c²）", "Grid spacing ÷ mass of the smaller hole (GM/c²)"), solver.Grid.Finest / Math.Min(merger.First.Mass, merger.Second.Mass), 0.5)
+            new("格子の幅 ÷ 小さい方のブラックホールの質量（GM/c²）", "Grid spacing ÷ mass of the smaller hole (GM/c²)"), solver.Grid.Finest / Math.Min(merger.First.Mass, merger.Second.Mass), 0.25)
         {
             Advice = new("ブラックホールの大きさに対して、格子が粗すぎます。「計算の細かさ」を上げるか、始めの間隔を狭くするか、質量の差を小さくしてください", "The grid is too coarse for the black holes; use a finer grid, start them closer, or make their masses more alike"),
         };
@@ -189,6 +190,6 @@ public sealed class MergerWorld : IWorld
             Advice = new("始めの間隔が狭すぎて、円に近い軌道になりません。間隔を広げてください", "The holes start too close for a nearly circular orbit; start them farther apart"),
         };
         yield return new(new("位置", "Positions"), new("曲がった時空には決まった座標が無いので、計算に使う座標（1+log、Γ-driver）の位置に描く。遠くでは普通の距離になる", "Curved spacetime has no unique coordinates; positions are drawn in those of the computation and become ordinary distances far away"), new("地平面の面積と質量は、座標によらない", "Areas and masses of the horizons do not depend on the coordinates"));
-        yield return new(new("見え方", "Appearance"), new("光の曲がりは描かず、地平面を黒い面で表す", "Bending of light is not drawn; the horizons appear as black surfaces"), new("重力波の色は、曲がりの強さ Ψ4 に距離を掛けたもの", "Wave colors show the curvature Ψ4 times distance"));
+        yield return new(new("見え方", "Appearance"), new("光の曲がりは描かない。地平面は光を出さず真っ黒だが、動きが見えるように、物体の色を付けて描く", "Bending of light is not drawn. The horizons give off no light and are truly black, but are painted in the object's color so that their motion can be seen"), new("重力波の色は、曲がりの強さ Ψ4 に距離を掛けたもの", "Wave colors show the curvature Ψ4 times distance"));
     }
 }

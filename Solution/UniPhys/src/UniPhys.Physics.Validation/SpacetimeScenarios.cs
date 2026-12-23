@@ -91,10 +91,10 @@ public static class SpacetimeScenarios
     public sealed record Moment(double Time, (double Plus, double Cross) Wave, Vector3D First, Horizon? Whole);
 
     /// <summary>ブラックホールの衝突を解く。radius は、波を測る距離。</summary>
-    public static (double Radius, IReadOnlyList<Moment> Moments) Collide(Accelerator accelerator, SpacetimeGrid grid, Puncture[] holes, double radius, double end, double pause = 0.5, bool horizons = true)
+    public static (double Radius, IReadOnlyList<Moment> Moments) Collide(Accelerator accelerator, SpacetimeGrid grid, Puncture[] holes, double radius, double end, double pause = 0.5, bool horizons = true, double damping = 0.3)
     {
         var data = new PunctureData(holes);
-        using var solver = new SpacetimeSolver(accelerator, grid, data.At);
+        using var solver = new SpacetimeSolver(accelerator, grid, data.At, damping: damping);
         var (middle, down) = (grid.MirrorY ? 0 : grid.Cells / 2, grid.MirrorZ ? 0 : grid.Cells / 2);
         var at = Enumerable.Range(0, grid.Count(grid.MirrorX)).MinBy(i => Math.Abs(solver.Center(i, middle, down).X - radius));
         var place = solver.Center(at, middle, down).Length;
@@ -109,7 +109,7 @@ public static class SpacetimeScenarios
             var guess = first - before * pause;
             first -= (before + space.Shift(guess)) * (pause / 2);
             var wave = solver.Waves()(at, middle, down);
-            if (horizons && solver.Time > 5)
+            if (horizons && solver.Time > 20)
                 whole = Horizon.Find(space, Vector3D.Zero, whole?.Shape ?? Horizon.Sphere(1.2));
             moments.Add(new(solver.Time, (wave.Plus * place, wave.Cross * place), first, whole));
         }

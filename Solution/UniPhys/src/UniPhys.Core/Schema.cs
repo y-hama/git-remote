@@ -379,7 +379,7 @@ public static class SchemaCatalog
             },
             Turning("firstSpin", new("1つめの自転", "First spin")),
             Turning("secondSpin", new("2つめの自転", "Second spin")),
-            Choice("grid", new("計算の細かさ", "Fineness of the grid"), new("細かいほど正確で、遅い。「粗い」から「標準」へは約4倍、「細かい」へは約 16 倍の時間がかかる", "A finer grid is more accurate and slower: standard takes about 4 times and fine about 16 times as long as coarse"), true, "standard",
+            Choice("grid", new("計算の細かさ", "Fineness of the grid"), new("細かいほど正確で、遅い。「標準」は「粗い」の約2倍、「細かい」は約8倍の時間がかかる", "A finer grid is more accurate and slower: standard takes about 2 times and fine about 8 times as long as coarse"), true, "standard",
                 new("coarse", new("粗い", "Coarse")), new("standard", new("標準", "Standard")), new("fine", new("細かい", "Fine"))),
             Choice("display", new("重力波", "Gravitational waves"), new("軌道の面の上に、外へ出ていく重力波を色で描く", "Paint the outgoing gravitational waves on the plane of the orbit"), true, "waves",
                 new("waves", new("描く", "Drawn")), new("none", new("描かない", "Hidden"))),
