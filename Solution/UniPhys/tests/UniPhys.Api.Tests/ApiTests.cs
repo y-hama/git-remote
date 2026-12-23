@@ -362,6 +362,41 @@ public sealed class ApiTests : IDisposable
     }
 
     [Fact]
+    public async Task A_ball_falls_through_the_hole_of_a_saved_outline()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.stl");
+        try
+        {
+            string group = Guid.NewGuid().ToString(), torus = Guid.NewGuid().ToString(), ring = Guid.NewGuid().ToString(), ball = Guid.NewGuid().ToString();
+            EditItem Set(string id, string trait, string property, Value value) => new() { SetProperty = new() { Id = id, Trait = trait, Property = property, Value = value } };
+            EditItem Body(string id, string parent) => new() { AddNode = new() { Id = id, Name = "物体", Parent = parent, Traits = { "shape", "dynamics" } } };
+            Assert.Equal(Status.Applied, (await backend.Edit(false, new EditItem { AddNode = new() { Id = group, Name = "輪", IsGroup = true } }, Body(torus, group),
+                Set(torus, "shape", "kind", new() { Text = "torus" }), Set(torus, "shape", "majorRadius", new() { Real = 0.8 }))).Status);
+            Assert.Equal(Status.Applied, (await backend.Scene.SaveOutlineAsync(new() { Id = group, Path = file })).Status);
+
+            await backend.Scene.NewSceneAsync(new() { Scale = Scale.Normal });
+            Assert.Equal(Status.Applied, (await backend.Edit(false, Body(ring, ""), Set(ring, "shape", "file", new() { Text = file }), Set(ring, "shape", "kind", new() { Text = "mesh" }), Set(ring, "dynamics", "model", new() { Text = "fixed" }),
+                Body(ball, ""), Set(ball, "shape", "radius", new() { Real = 0.3 }), Set(ball, "dynamics", "model", new() { Text = "rigid" }),
+                new EditItem { SetTransform = new() { Id = ball, Position = new() { Z = 0.8 } } }, new EditItem { SetGravity = new() { Z = -9.8 } })).Status);
+            await backend.View.SetViewAsync(new() { Selection = ball });
+            var play = await backend.Simulation.ControlAsync(new() { Action = ControlRequest.Types.Action.Play });
+            Assert.True(play.Status == Status.Applied, play.Message?.Ja);
+            using var call = backend.Stream.Status(new(), cancellationToken: timeout.Token);
+            // 凸包なら、穴がふさがっていて上で止まる。
+            while (await call.ResponseStream.MoveNext(timeout.Token) && call.ResponseStream.Current is var now)
+            {
+                Assert.Null(now.Halt);
+                if (now.SelectionState.Single(i => i.Name.En == "Position (world)").Values[2] < -1)
+                    return;
+            }
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    [Fact]
     public async Task Save_list_and_load()
     {
         var directory = Directory.CreateTempSubdirectory();
