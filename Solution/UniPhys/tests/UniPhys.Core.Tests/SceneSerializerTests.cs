@@ -13,7 +13,7 @@ public class SceneSerializerTests
             new SceneEdit.AddObject(camera, "カメラ", null, [TraitKeys.Camera]),
             new SceneEdit.SetProperty(camera, TraitKeys.Camera, "target", new PropertyValue.Reference(ball)),
         ])).Scene;
-        return scene with { Method = ElasticMethod.Mpm, View = scene.View with { ActiveCamera = camera, ShowGrid = false, AmbientLight = true, IndirectLight = true, ShowHeat = true, HeatRange = (280, 350.5) } };
+        return scene with { Method = ElasticMethod.Mpm, View = scene.View with { ActiveCamera = camera, ShowGrid = false, AmbientLight = true, IndirectLight = true, ShowHeat = true, HeatRange = (280, 350.5), Glow = 1500 } };
     }
 
     [Fact]

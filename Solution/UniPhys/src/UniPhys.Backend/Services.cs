@@ -369,6 +369,12 @@ public sealed class ViewApi(Engine engine) : ViewService.ViewServiceBase
                     return new EditOutcome(EditStatus.Invalid, new(null, null, new("上の端は、下の端より高い温度にしてください", "The upper end must be hotter than the lower end"))).ToProto();
                 view = view with { HeatRange = range.High > range.Low ? (range.Low, range.High) : null };
             }
+            if (r.HasGlow)
+            {
+                if (r.Glow != 0 && !ViewSettings.CanGlow(r.Glow))
+                    return new EditOutcome(EditStatus.Invalid, new(null, null, new("最も明るく写す温度は、300 K から 100000 K までにしてください", "The temperature shown brightest must be from 300 K to 100000 K"))).ToProto();
+                view = view with { Glow = r.Glow > 0 ? r.Glow : null };
+            }
             if (r.HasShowHeat) view = view with { ShowHeat = r.ShowHeat };
             e.Session.SetView(view);
             if (r.HasSelection)

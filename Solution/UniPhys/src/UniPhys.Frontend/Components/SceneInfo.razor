@@ -23,6 +23,16 @@
                     </div>
                 }
             }
+            else
+            {
+                <label class="check" title="@L["GlowHint"]"><input type="checkbox" data-testid="glow" checked="@(App.Scene?.Glow > 0)" @onchange="e => App.SetView(new() { Glow = (bool)e.Value! ? 1500 : 0 })" />@L["Glow"]</label>
+                @if (App.Scene?.Glow > 0)
+                {
+                    <div class="gravity">
+                        <ValueEditor Id="glow-kelvin" Label="@L["GlowKelvin"]" Unit="kelvin" Real="App.Scene.Glow" OnReal="(v, cancel) => SetGlow(v)" />
+                    </div>
+                }
+            }
         }
         <dl><div><dt>@L["Scale"]</dt><dd data-testid="scale-name">@L[App.Scene?.Scale switch { Scale.Micro => "ScaleMicro", Scale.Macro => "ScaleMacro", _ => "ScaleNormal" }]</dd></div></dl>
 
@@ -88,6 +98,12 @@
     private static readonly UnitData kelvin = new() { Symbol = "K", SiPerUnit = 1 };
     /// <summary>手で決め始める時の範囲。今の目盛りと同じにし、まだ無ければ 0〜100 ℃ とする。</summary>
     private HeatRange Seen => App.Status?.Physics?.HeatScale is { } scale && scale.High > scale.Low ? new() { Low = scale.Low, High = scale.High } : new() { Low = 273.15, High = 373.15 };
+    private async Task<Result?> SetGlow(double brightest)
+    {
+        // 0 は「描かない」を表すので、誤りとして扱われる値にする。
+        var result = await App.SetView(new() { Glow = brightest == 0 ? -1 : brightest });
+        return result?.Status == Contracts.Status.Applied ? null : result;
+    }
     private async Task<Result?> SetRange(double low, double high)
     {
         // 端が同じ値は「自動」を表すので、誤りとして扱われるように、逆の順にする。

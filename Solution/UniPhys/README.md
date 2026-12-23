@@ -66,7 +66,7 @@ scripts/run.sh scenes/m0-basic.uniphys.json
 | `scenes/m4-heat.uniphys.json` | 熱い鉄板に載せた銅、鉄、ガラスの温まり方 |
 | `scenes/m4-rubber.uniphys.json` | 床を滑るゴムの箱と、摩擦の熱でできる跡 |
 | `scenes/m4-convection.uniphys.json` | 温まって昇る水 |
-| `scenes/m4-lava.uniphys.json` | 長さ 60 cm の岩の溝を流れ下り、冷えて粘る溶岩 |
+| `scenes/m4-lava.uniphys.json` | 長さ 60 cm の岩の溝を流れ下り、冷えて粘る溶岩。熱で光る |
 | `scenes/m4-melting.uniphys.json` | 融けるガリウム |
 | `scenes/m4-gas.uniphys.json` | 気体を閉じ込めた筒の上で揺れるおもり |
 | `scenes/m5-magnet.uniphys.json` | 銅の輪の中を、ゆっくり落ちる磁石 |
