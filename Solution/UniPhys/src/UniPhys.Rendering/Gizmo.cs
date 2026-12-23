@@ -5,7 +5,7 @@ namespace UniPhys.Rendering;
 
 public enum GizmoMode { Move, Rotate, Scale }
 
-/// <summary>選択対象に重ねるハンドル。軸は X, Y, Z の順。移動と回転はワールド軸、拡縮は対象の軸に沿う。</summary>
+/// <summary>選択対象に重ねるハンドル。軸は X, Y, Z の順。移動と回転はワールド軸、拡縮は対象の軸に沿う。フィックスした関節の回転は、関節の軸に沿う。</summary>
 public sealed record Gizmo(GizmoMode Mode, Vector3D Center, Vector3D AxisX, Vector3D AxisY, Vector3D AxisZ)
 {
     /// <summary>画面の短辺に対するハンドルの長さ。</summary>
@@ -15,8 +15,8 @@ public sealed record Gizmo(GizmoMode Mode, Vector3D Center, Vector3D AxisX, Vect
     {
         if (selection is not { } id || !scene.Nodes.TryGetValue(id, out var node) || (mode == GizmoMode.Scale && node is SceneGroup))
             return null;
-        var pose = scene.WorldPose(id);
-        return mode == GizmoMode.Scale
+        var pose = scene.WorldPose(id) with { Position = scene.HandlePoint(id) };
+        return mode == GizmoMode.Scale || mode == GizmoMode.Rotate && node is SceneObject { IsFixedJoint: true }
             ? new(mode, pose.Position, pose.Rotation.Rotate(Vector3D.UnitX), pose.Rotation.Rotate(Vector3D.UnitY), pose.Rotation.Rotate(Vector3D.UnitZ))
             : new(mode, pose.Position, Vector3D.UnitX, Vector3D.UnitY, Vector3D.UnitZ);
     }

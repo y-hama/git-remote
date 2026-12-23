@@ -1,5 +1,6 @@
 using UniPhys.Contracts;
 using UniPhys.Core;
+using UniPhys.Physics;
 using P = UniPhys.Contracts;
 
 namespace UniPhys.Backend;
@@ -170,6 +171,15 @@ public static class Mapping
             case EditItem.KindOneofCase.SetProperty when item.SetProperty is var p:
                 yield return new SceneEdit.SetProperty(ParseId(p.Id), p.Trait, p.Property, ToCore(p.Value));
                 break;
+            case EditItem.KindOneofCase.FixJoints when item.FixJoints is var f:
+            {
+                var joints = JointPoser.Touching(scene, Ids(f.Ids));
+                if (joints.Count == 0)
+                    throw new SceneEditException(new(null, null, new("選んだ物に、関節がありません。先に関節でつないでください", "The selection has no joints. Join the objects first")));
+                foreach (var joint in joints)
+                    yield return new SceneEdit.SetProperty(joint, TraitKeys.Joint, "fix", new PropertyValue.Text(f.Value ? "on" : "off"));
+                break;
+            }
             default:
                 throw new FormatException("編集の内容がありません");
         }

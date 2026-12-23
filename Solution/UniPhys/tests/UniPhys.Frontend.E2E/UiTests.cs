@@ -196,6 +196,30 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
     }
 
     [Fact]
+    public async Task Fixed_joint_moves_the_joined_object_from_the_panel()
+    {
+        var page = await app.Open();
+        await Add(page, "Box");
+        await Add(page, "Box");
+        var scene = await app.Scenes.GetSceneAsync(new());
+        await app.Scenes.EditAsync(new() { Edits = { new EditItem { SetTransform = new() { Id = scene.Nodes[1].Id, Position = new() { X = 1 } } } }, BaseRevision = scene.Revision });
+        await Context(page, Node(page, "直方体02"), "joint-hinge");
+        await Expect(page.GetByTestId("joint.fix")).ToHaveValueAsync("off");
+        await Context(page, Node(page, "関節01"), "fix");
+        await Expect(page.GetByTestId("joint.fix")).ToHaveValueAsync("on");
+        await page.GetByTestId("joint.turnRange").SelectOptionAsync("limited");
+        await page.GetByTestId("joint.turnStart").FillAsync("90");
+        await page.GetByTestId("joint.turnStart").PressAsync("Enter");
+        await Expect(page.GetByTestId("joint.turnStart")).ToHaveValueAsync("45");
+        var turned = (await app.Scenes.GetSceneAsync(new())).Nodes.Single(n => n.Name == "直方体02");
+        Assert.Equal(Math.PI / 4, Math.Abs(turned.Euler.Y), 1e-6);
+        await Context(page, Node(page, "直方体02"), "unfix");
+        await Node(page, "関節01").ClickAsync();
+        await Expect(page.GetByTestId("joint.fix")).ToHaveValueAsync("off");
+        await page.CloseAsync();
+    }
+
+    [Fact]
     public async Task Properties_are_edited_validated_and_traits_added()
     {
         var page = await app.Open();
