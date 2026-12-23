@@ -72,8 +72,7 @@ scripts/run.sh scenes/m0-basic.uniphys.json
 | `scenes/m7-binary.uniphys.json` | 回り合う2つの中性子星。軌道の向きが回り、花びらの模様を描く |
 | `scenes/m7-merger.uniphys.json` | 重力波を出して、渦を描きながら近づく中性子星 |
 | `scenes/m7-lens.uniphys.json` | 中性子星の重力で曲がる光。後ろの模様がゆがみ、小さな星が弧に見える |
-| `scenes/m8-blackhole.uniphys.json` | 映画のように見せたブラックホールと降着円盤。影の上下に、曲がった光の輪が見える |
-| `scenes/m8-spacetime.uniphys.json` | 回転するブラックホールのまわりの、空間のくぼみと渦を表す網 |
+| `scenes/m8-blackhole.uniphys.json` | ブラックホールと、厚みのある降着円盤。本物の星空と天の川が、影のまわりで弧に曲がる |
 | `scenes/m8-orbits.uniphys.json` | ブラックホールのまわりを回る球と、落ちていく球 |
 | `scenes/m8-gas.uniphys.json` | M87 の中心のブラックホールのまわりで乱れる気体と、その電波 |
 | `scenes/m8-galaxies.uniphys.json` | 2つの銀河がぶつかり、星の尾を引きながら1つになる。1秒で 3000 万年 |

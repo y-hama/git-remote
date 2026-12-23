@@ -28,7 +28,7 @@ public sealed class BlackHoleTests : IDisposable
     }
 
     /// <summary>見やすさのための効果を外し、理論と比べられるようにする。</summary>
-    private static SceneEdit[] Plain(Guid id) => [.. new (string, PropertyValue)[] { ("sky", new PropertyValue.Text("none")), ("glare", new PropertyValue.Real(0)), ("diskDetail", new PropertyValue.Real(0)), ("diskDepth", new PropertyValue.Real(1000)) }
+    private static SceneEdit[] Plain(Guid id) => [.. new (string, PropertyValue)[] { ("sky", new PropertyValue.Text("none")), ("exposure", new PropertyValue.Real(0)), ("diskPower", new PropertyValue.Real(0)), ("diskDetail", new PropertyValue.Real(0)), ("diskDepth", new PropertyValue.Real(1000)) }
         .Select(p => new SceneEdit.SetProperty(id, TraitKeys.BlackHole, p.Item1, p.Item2))];
 
     private static Camera Eye(double distance, double inclination, double fov)

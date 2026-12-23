@@ -3,7 +3,7 @@ using UniPhys.Core;
 
 namespace UniPhys.Rendering.Tests;
 
-/// <summary>ブラックホールの見た目の設定と、時空の形の網。</summary>
+/// <summary>ブラックホールの見た目の設定と、厚みのある円盤。</summary>
 public sealed class BlackHoleLooksTests : IDisposable
 {
     private readonly ComputeDevices devices = new(cpuOnly: true);
@@ -27,55 +27,70 @@ public sealed class BlackHoleLooksTests : IDisposable
 
     private static readonly Camera eye = new(new(0, -45000, 5000), Vector3D.UnitX, new Vector3D(0, 5, 45).Normalized(), new Vector3D(0, 45, -5).Normalized(), 0.8, 45277);
 
-    /// <summary>M8 の N-15: 回らないブラックホールの網の形は、Flamm の放物面 z = √(8(r − 2)) になり、網の上の距離は、本当の距離になる。</summary>
+    /// <summary>厚みのある円盤を帯に分けて描いても、同じ画像になる。</summary>
     [Fact]
-    public void Net_is_the_Flamm_paraboloid()
-    {
-        var table = SpaceShape.Table(0);
-        for (var i = 1; i < SpaceShape.Size; i += 10)
-        {
-            var r = 2 + Math.Pow((double)i / (SpaceShape.Size - 1), 2) * (SpaceShape.Outer - 2);
-            Assert.Equal(Math.Sqrt(8 * (r - 2)), table[i, 0] - table[0, 0], 1e-3);
-            // ∫ dr / √(1 − 2/r)
-            Assert.Equal(Math.Sqrt(r * (r - 2)) + 2 * Math.Log((Math.Sqrt(r) + Math.Sqrt(r - 2)) / Math.Sqrt(2)), table[i, 1], 1e-3);
-            Assert.Equal(Math.Sqrt(1 - 2 / r), table[i, 3], 1e-6);
-            Assert.Equal(0, table[i, 2]);
-        }
-    }
-
-    /// <summary>網は、選んだ時だけ画像に重なり、帯に分けて描いても同じ画像になる。</summary>
-    [Fact]
-    public void Net_is_drawn_when_chosen()
+    public void Thick_disk_is_the_same_in_bands()
     {
         const int width = 120, height = 80;
-        (Scene Scene, Guid Id) With(string fabric) => Hole(("fabric", new PropertyValue.Text(fabric)), ("spin", new PropertyValue.Real(0.9)), ("glare", new PropertyValue.Real(0)));
-        var bare = tracer.Render(With("none").Scene, eye, width, height).Rgba;
-        var whole = tracer.Render(With("net").Scene, eye, width, height).Rgba;
-        Assert.InRange(Enumerable.Range(0, width * height).Count(i => !bare.AsSpan(4 * i, 4).SequenceEqual(whole.AsSpan(4 * i, 4))), width * height / 20, width * height);
-        var bands = new LargeImage(With("net").Scene, eye, width, height, bandRays: width * 30);
+        var (scene, _) = Hole(("spin", new PropertyValue.Real(0.9)), ("diskPower", new PropertyValue.Real(0.2)));
+        var whole = tracer.Render(scene, eye, width, height).Rgba;
+        var bands = new LargeImage(scene, eye, width, height, bandRays: width * 30);
         while (bands.Next(tracer))
         {
         }
         Assert.Equal(whole, bands.Result.Rgba);
     }
 
-    /// <summary>にじみのある画像を帯に分けて描いても、1枚で描いた時とほとんど同じになる。</summary>
+    /// <summary>円盤が明るいほど、光の圧力で厚くなり、真横から見た時に広い高さを占める。</summary>
     [Fact]
-    public void Glare_has_no_seams_between_bands()
+    public void Brighter_disks_are_thicker()
     {
-        const int width = 160, height = 100;
-        var (scene, id) = Hole(("glare", new PropertyValue.Real(1)));
-        var surfaces = new Dictionary<Guid, Surface> { [id] = new(new([], [], 0), []) { Age = 20 } };
-        var whole = tracer.Render(scene, eye, width, height, surfaces: surfaces);
-        var bands = new LargeImage(scene, eye, width, height, surfaces: surfaces, bandRays: width * 30);
-        while (bands.Next(tracer))
+        const int width = 120, height = 80;
+        var level = new Camera(new(0, -45000, 0), Vector3D.UnitX, Vector3D.UnitZ, Vector3D.UnitY, 0.8, 45000);
+        int Lit(double power)
         {
+            var (scene, _) = Hole(("diskPower", new PropertyValue.Real(power)), ("diskDetail", new PropertyValue.Real(0)), ("sky", new PropertyValue.Text("none")));
+            var image = tracer.Render(scene, level, width, height).Rgba;
+            // 中心の像を避けて、外側の列だけを数える。
+            return Enumerable.Range(0, height).Count(y => image[4 * (y * width + 20)] > 40);
         }
-        var gap = whole.Rgba.Zip(bands.Result.Rgba, (a, b) => Math.Abs(a - b)).ToArray();
-        Assert.InRange(gap.Average(), 0, 1);
-        // 帯の境目の両側で、にじみの明るさが飛ばない。
-        double Row(byte[] rgba, int y) => rgba.Skip(y * width * 4).Take(width * 4).Average(v => (double)v);
-        Assert.InRange((Row(bands.Result.Rgba, 30) - Row(bands.Result.Rgba, 29)) - (Row(whole.Rgba, 30) - Row(whole.Rgba, 29)), -0.5, 0.5);
+        var (thin, thick) = (Lit(0.05), Lit(0.3));
+        Assert.True(thin >= 1 && thick > 1.5 * thin, $"{thin} {thick}");
+    }
+
+    /// <summary>回転軸を視線のまわりに傾けると、画像も同じだけ傾く。</summary>
+    [Fact]
+    public void Tilting_the_hole_tilts_the_picture()
+    {
+        const int size = 100;
+        var (scene, id) = Hole(("spin", new PropertyValue.Real(0.9)), ("sky", new PropertyValue.Text("none")), ("diskDetail", new PropertyValue.Real(0)));
+        var level = new Camera(new(0, -45000, 0), Vector3D.UnitX, Vector3D.UnitZ, Vector3D.UnitY, 0.8, 45000);
+        var upright = tracer.Render(scene, level, size, size).Rgba;
+        var pose = scene.Nodes[id].Pose;
+        var tilted = SceneEditor.Apply(scene, new SceneEdit.SetPose(id, pose with { Rotation = QuaternionD.FromAxisAngle(Vector3D.UnitY, Math.PI / 2) })).Scene;
+        // 回転軸が z から x へ倒れる。
+        var turned = tracer.Render(tilted, level, size, size).Rgba;
+        double Gap(Func<int, int, int> place) => Enumerable.Range(0, size * size).Average(i => (double)Math.Abs(upright[4 * i] - turned[4 * place(i % size, i / size)]));
+        var (moved, still) = (Gap((x, y) => x * size + size - 1 - y), Gap((x, y) => y * size + x));
+        Assert.True(still > 3 && moved < 0.2 * still, $"{moved} {still}");
+    }
+
+    /// <summary>星空の星は、実際の星表の位置と明るさにある。最も明るいシリウスと、次のカノープスで確かめる。</summary>
+    [Fact]
+    public void Stars_are_the_real_ones()
+    {
+        const int start = 1536 * 768 * 3 + 6 * 48 * 48 + 1;
+        var sky = Starlight.Table;
+        var found = Enumerable.Range(0, (sky.Length - start) / 5).Select(i => sky.AsSpan(start + 5 * i, 5).ToArray()).DistinctBy(s => (s[0], s[1], s[2])).OrderByDescending(s => s[3]).ToArray();
+        Assert.InRange(found.Length, 110_000, 119_000);
+        // 銀河座標（銀経、銀緯）と、等級。
+        foreach (var (rank, along, above, magnitude) in new[] { (0, 227.23, -8.89, -1.44), (1, 261.21, -25.29, -0.62) })
+        {
+            var (l, b) = (along * Math.PI / 180, above * Math.PI / 180);
+            var way = new Vector3D(Math.Cos(b) * Math.Cos(l), Math.Cos(b) * Math.Sin(l), Math.Sin(b));
+            Assert.InRange((new Vector3D(found[rank][0], found[rank][1], found[rank][2]) - way).Length, 0, 2e-3);
+            Assert.Equal(Math.Pow(10, -0.4 * (magnitude + 1.44)), found[rank][3] / found[0][3], 0.02);
+        }
     }
 
     /// <summary>光のずれを 0 にすると左右の明るさが揃い、1 では近づく側（左）が明るい。円盤の模様は、時間とともに回る。</summary>
@@ -85,7 +100,7 @@ public sealed class BlackHoleLooksTests : IDisposable
         const int width = 120, height = 80;
         (double Left, double Right) Sides(double shift)
         {
-            var (scene, _) = Hole(("diskShift", new PropertyValue.Real(shift)), ("diskDetail", new PropertyValue.Real(0)), ("sky", new PropertyValue.Text("none")), ("glare", new PropertyValue.Real(0)));
+            var (scene, _) = Hole(("diskShift", new PropertyValue.Real(shift)), ("diskDetail", new PropertyValue.Real(0)), ("sky", new PropertyValue.Text("none")), ("exposure", new PropertyValue.Real(0)), ("diskPower", new PropertyValue.Real(0)));
             var image = tracer.Render(scene, eye, width, height);
             double Sum(int from) => Enumerable.Range(0, width * height).Where(i => i % width / (width / 2) == from).Sum(i => (double)image.Rgba[4 * i]);
             return (Sum(0), Sum(1));

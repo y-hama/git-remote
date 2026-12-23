@@ -24,7 +24,7 @@ public sealed class GasGlowTests : IDisposable
     {
         var id = Guid.NewGuid();
         var scene = SceneEditor.Apply(Scene.Create(SceneScale.Macro), new SceneEdit.Batch([new SceneEdit.AddObject(id, "ブラックホール", null, [TraitKeys.BlackHole]),
-            new SceneEdit.SetProperty(id, TraitKeys.BlackHole, "mass", new PropertyValue.Real(rg / Units.GravitationalRadius)), new SceneEdit.SetProperty(id, TraitKeys.BlackHole, "disk", new PropertyValue.Text("gas")), new SceneEdit.SetProperty(id, TraitKeys.BlackHole, "sky", new PropertyValue.Text("none"))])).Scene;
+            new SceneEdit.SetProperty(id, TraitKeys.BlackHole, "mass", new PropertyValue.Real(rg / Units.GravitationalRadius)), new SceneEdit.SetProperty(id, TraitKeys.BlackHole, "disk", new PropertyValue.Text("gas")), new SceneEdit.SetProperty(id, TraitKeys.BlackHole, "sky", new PropertyValue.Text("none")), new SceneEdit.SetProperty(id, TraitKeys.BlackHole, "exposure", new PropertyValue.Real(0))])).Scene;
         const int radial = 200, polar = 8;
         var (low, step) = (Math.Log(5), Math.Log(1000 / 5.0) / radial);
         var cells = Enumerable.Range(0, radial * polar).Select(c =>

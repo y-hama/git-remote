@@ -452,7 +452,7 @@ public static class SchemaCatalog
             {
                 Min = 0, Max = 0.5, EditableWhileRunning = true, VisibleWhen = ("disk", ["thin"]), Default = _ => new PropertyValue.Real(0.1),
             },
-            Choice("sky", new("背景の星空", "Starry sky"), new("星の光も、ブラックホールのそばで曲がる。星の並びは乱数で作ったもの", "Starlight bends near the hole too; the stars are placed at random"), false, "stars",
+            Choice("sky", new("背景の星空", "Starry sky"), new("星の光も、ブラックホールのそばで曲がる。星の位置、明るさ、色は実際の観測値（約11万8千個）。天の川の光は、知られている星と塵の分布から計算したもの", "Starlight bends near the hole too; about 118,000 real stars, with a Milky Way computed from the known distribution of stars and dust"), false, "stars",
                 new("stars", new("描く", "Shown")), new("none", new("描かない", "Hidden"))) with { EditableWhileRunning = true, VisibleWhen = ("disk", ["none", "thin"]) },
             new("exposure", PropertyType.Real, new("露出", "Exposure"), new("カメラが光を集める量。明るすぎる所と暗い所の差は、映画のフィルムと同じようになだらかに縮めて見せる。0 なら、縮めずに、光の量をそのまま表す", "Light gathered by the camera; the range of brightness is compressed as on film. 0 shows the light as it is"))
             {
