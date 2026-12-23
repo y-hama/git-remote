@@ -34,6 +34,8 @@ public interface IObstacles
     void Push(int index, Vector3D impulse, Vector3D at, Vector3D turn);
     /// <summary>剛体を time だけ進める。</summary>
     void Advance(double time);
+    /// <summary>弾性体と引き合う剛体の、今の状態。まとまって動く物体は1つに数え、動かない物体は含まない。</summary>
+    IReadOnlyList<Attractor> Attractors() => [];
 }
 
 /// <summary>カーネルに渡す剛体。長さは格子の幅、速さは ContinuumUnits を1とする。</summary>

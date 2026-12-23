@@ -19,8 +19,6 @@ public sealed class RigidSolver : IContinuumSolver
     private const int maxImpacts = 64;
     /// <summary>接触の力積を求める反復の回数の上限。</summary>
     private const int maxSweeps = 60;
-    /// <summary>万有引力定数 [m³/(kg s²)]（CODATA 2022）。</summary>
-    private const double newton = 6.67430e-11;
 
     private sealed record Part(RigidGeometry Shape, int Group, double Modulus, ContactRule Rule);
 
@@ -288,10 +286,6 @@ public sealed class RigidSolver : IContinuumSolver
     }
 
     /// <summary>今の位置で、触れ合いの他に各まとまりが受ける力と、重心のまわりのモーメント。</summary>
-    /// <remarks>
-    /// 物体どうしの引力は、質点の項に、形からくる四重極の項（慣性モーメントで決まる）を加える。
-    /// 力もモーメントも1つの位置エネルギーの傾きなので、運動量、角運動量、エネルギーが保たれる。
-    /// </remarks>
     /// <param name="elapsed">前に求めてから、物体が動いた時間。</param>
     private void FindForces(double elapsed)
     {
@@ -300,34 +294,21 @@ public sealed class RigidSolver : IContinuumSolver
         borne = default;
         Array.Clear(remoteMoment);
         (Attraction, DeepestPotential) = (0, 0);
-        var center = groups.Select(g => g.Place(g.MassCenter)).ToArray();
+        var bodies = groups.Select((_, i) => Attractor(i)).ToArray();
+        var center = bodies.Select(b => b.Center).ToArray();
         for (var i = 0; i < groups.Length; i++)
             force[i] = groups[i].Moves ? gravity * groups[i].Mass : Vector3D.Zero;
         for (var a = 0; a < groups.Length; a++)
         for (var b = a + 1; b < groups.Length; b++)
         {
-            var (ga, gb) = (groups[a], groups[b]);
-            if (!ga.Moves || !gb.Moves)
+            if (!groups[a].Moves || !groups[b].Moves)
                 continue;
-            var line = center[b] - center[a];
-            var r = line.Length;
-            var n = line * (1 / r);
-            var pull = n * (-newton * ga.Mass * gb.Mass / (r * r));
-            Attraction -= newton * ga.Mass * gb.Mass / r;
+            var (pull, first, second, energy) = Newton.Pull(bodies[a], bodies[b]);
+            Attraction += energy;
             // 物体の表面での深さも含める。
-            DeepestPotential = Math.Max(DeepestPotential, newton * Math.Max(ga.Mass / ga.Radius, gb.Mass / gb.Radius));
-            foreach (var (own, i, other) in new[] { (ga, a, gb), (gb, b, ga) })
-            {
-                var strength = newton * other.Mass / (r * r * r);
-                var q = own.Motion.Orientation;
-                var along = q.Rotate(own.Inertia * q.Conjugate().Rotate(n));
-                var (trace, project) = (own.Inertia.Trace, Vector3D.Dot(n, along));
-                Attraction -= strength / 2 * (trace - 3 * project);
-                pull += (n * (15 * project - 3 * trace) - along * 6) * (strength / (2 * r));
-                moment[i] += Vector3D.Cross(n, along) * (3 * strength);
-            }
-            force[a] -= pull;
-            force[b] += pull;
+            DeepestPotential = Math.Max(DeepestPotential, Math.Max(Newton.Depth(bodies[a]), Newton.Depth(bodies[b])));
+            (force[a], force[b]) = (force[a] - pull, force[b] + pull);
+            (moment[a], moment[b]) = (moment[a] + first, moment[b] + second);
         }
         foreach (var (body, push, at, twist) in Remote?.Act(elapsed) ?? [])
         {
@@ -348,6 +329,17 @@ public sealed class RigidSolver : IContinuumSolver
                 moment[i] += Vector3D.Cross(center[i] - groups[i].Motion.Position, force[i]);
     }
 
+    private Attractor Attractor(int group)
+    {
+        var g = groups[group];
+        var center = g.Place(g.MassCenter);
+        return new(group, g.Mass, center, g.VelocityAt(center), g.Inertia.Turned(g.Motion.Orientation), g.Radius);
+    }
+
+    /// <summary>動けるまとまりの、引力の源としての今の状態。Body は、まとまりの中の物体の1つ。</summary>
+    public IReadOnlyList<Attractor> Attractors() =>
+        [.. Enumerable.Range(0, groups.Length).Where(g => groups[g].Moves).Select(g => Attractor(g) with { Body = Array.FindIndex(parts, p => p.Group == g) })];
+
     /// <summary>引き合う組が、互いの位置を大きく変えるまでの時間。</summary>
     private double PullTime(int a, int b)
     {
@@ -355,7 +347,7 @@ public sealed class RigidSolver : IContinuumSolver
         if (!ga.Moves || !gb.Moves)
             return double.PositiveInfinity;
         var r = (ga.Place(ga.MassCenter) - gb.Place(gb.MassCenter)).Length;
-        return Math.Sqrt(r * r * r / (newton * (ga.Mass + gb.Mass)));
+        return Math.Sqrt(r * r * r / (Newton.Constant * (ga.Mass + gb.Mass)));
     }
 
     private double FindNaturalTime()

@@ -68,13 +68,13 @@ public sealed class MpmSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
     private readonly MemoryBuffer1D<Vec3<T>, Stride1D.Dense> velocities;
     private readonly T step;
     private readonly Action<Index1D, MpmGrid, T, ArrayView<MpmParticle<T>>, ArrayView<MpmBody<T>>, ArrayView<long>> toGrid;
-    private readonly Action<Index1D, MpmGrid, Contacts, ArrayView<long>, ArrayView<MpmBody<T>>, ArrayView<Obstacle<T>>, ArrayView<T>, ArrayView<long>, ArrayView<Vec3<T>>> updateGrid;
+    private readonly Action<Index1D, MpmGrid, Contacts, ArrayView<PullField<T>>, ArrayView<long>, ArrayView<MpmBody<T>>, ArrayView<Obstacle<T>>, ArrayView<T>, ArrayView<long>, ArrayView<Vec3<T>>> updateGrid;
     private readonly ObstacleBuffer<T, TReal> obstacles;
-    private readonly Vec3<T> gravity;
+    private readonly MemoryBuffer1D<PullField<T>, Stride1D.Dense> pulls;
     private readonly bool rough;
 
-    /// <param name="Gain">重力が1ステップに与える速度。</param>
-    public readonly record struct Contacts(int Bodies, int Obstacles, Vec3<T> Gain);
+    /// <param name="Time">1ステップの長さ。</param>
+    public readonly record struct Contacts(int Bodies, int Obstacles, T Time);
     private readonly Action<Index1D, MpmGrid, T, ArrayView<Vec3<T>>, ArrayView<MpmParticle<T>>> toParticles;
 
     /// <param name="courant">最も速い弾性波が1ステップに進む距離。格子の幅を1とする。</param>
@@ -90,8 +90,7 @@ public sealed class MpmSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         IReadOnlyList<double> friction, Vector3D gravity, ObstacleBuffer<T, TReal> obstacles)
     {
         this.obstacles = obstacles;
-        var g = gravity * (units.Time / units.Speed);
-        this.gravity = new(TReal.From(g.X), TReal.From(g.Y), TReal.From(g.Z));
+        pulls = accelerator.Allocate1D(kinds.Select(_ => PullField<T>.From<TReal>(units, gravity)).ToArray());
         rough = friction.Count(f => f > 0) > 1;
         this.accelerator = accelerator;
         grid = new() { X = domain.X, Y = domain.Y, Z = domain.Z, EdgeX = domain.EdgeX, EdgeY = domain.EdgeY, EdgeZ = domain.EdgeZ };
@@ -110,7 +109,7 @@ public sealed class MpmSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         sums = accelerator.Allocate1D<long>((long)grid.Nodes * bodyCount * Channels);
         velocities = accelerator.Allocate1D<Vec3<T>>((long)grid.Nodes * bodyCount);
         toGrid = accelerator.LoadAutoGroupedStreamKernel<Index1D, MpmGrid, T, ArrayView<MpmParticle<T>>, ArrayView<MpmBody<T>>, ArrayView<long>>(ToGridKernel);
-        updateGrid = accelerator.LoadAutoGroupedStreamKernel<Index1D, MpmGrid, Contacts, ArrayView<long>, ArrayView<MpmBody<T>>, ArrayView<Obstacle<T>>, ArrayView<T>, ArrayView<long>, ArrayView<Vec3<T>>>(UpdateGridKernel);
+        updateGrid = accelerator.LoadAutoGroupedStreamKernel<Index1D, MpmGrid, Contacts, ArrayView<PullField<T>>, ArrayView<long>, ArrayView<MpmBody<T>>, ArrayView<Obstacle<T>>, ArrayView<T>, ArrayView<long>, ArrayView<Vec3<T>>>(UpdateGridKernel);
         toParticles = accelerator.LoadAutoGroupedStreamKernel<Index1D, MpmGrid, T, ArrayView<Vec3<T>>, ArrayView<MpmParticle<T>>>(ToParticlesKernel);
     }
 
@@ -124,6 +123,9 @@ public sealed class MpmSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
 
     public void Step(int count = 1) => Step(count, 1);
 
+    /// <summary>これからのステップでの、物体ごとの重力（一様な重力と、他の物体の引力の和）を決める。</summary>
+    public void Pull(PullField<T>[] fields) => pulls.CopyFromCPU(fields);
+
     /// <param name="fraction">1ステップの長さ。TimeStep を1とする。剛体は動かさない。</param>
     public void Step(int count, double fraction)
     {
@@ -133,7 +135,7 @@ public sealed class MpmSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
             obstacles.Send();
             sums.MemSetToZero();
             toGrid((int)particles.Length, grid, step, particles.View, bodies.View, sums.View);
-            updateGrid(grid.Nodes, grid, new(bodyCount, obstacles.Count, gravity * step), sums.View, bodies.View, obstacles.View, obstacles.Samples, obstacles.Sums, velocities.View);
+            updateGrid(grid.Nodes, grid, new(bodyCount, obstacles.Count, step), pulls.View, sums.View, bodies.View, obstacles.View, obstacles.Samples, obstacles.Sums, velocities.View);
             if (obstacles.Count > 0 || rough)
                 obstacles.React();
             toParticles((int)particles.Length, grid, step, velocities.View, particles.View);
@@ -181,6 +183,7 @@ public sealed class MpmSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
     public void Dispose()
     {
         particles.Dispose();
+        pulls.Dispose();
         bodies.Dispose();
         sums.Dispose();
         velocities.Dispose();
@@ -287,7 +290,7 @@ public sealed class MpmSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
     private static Vec3<T> Momentum(ArrayView<long> sums, int at) =>
         new Vec3<T>(TReal.From(sums[at + 2]), TReal.From(sums[at + 3]), TReal.From(sums[at + 4])) * TReal.From(1 / FixedPoint);
 
-    private static void UpdateGridKernel(Index1D index, MpmGrid grid, Contacts range, ArrayView<long> sums, ArrayView<MpmBody<T>> bodies,
+    private static void UpdateGridKernel(Index1D index, MpmGrid grid, Contacts range, ArrayView<PullField<T>> pulls, ArrayView<long> sums, ArrayView<MpmBody<T>> bodies,
         ArrayView<Obstacle<T>> obstacles, ArrayView<T> samples, ArrayView<long> reactions, ArrayView<Vec3<T>> velocities)
     {
         int node = index, x = node % grid.X, y = node / grid.X % grid.Y, z = node / (grid.X * grid.Y);
@@ -296,7 +299,7 @@ public sealed class MpmSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
             var at = (b * grid.Nodes + node) * Channels;
             var v = new Vec3<T>();
             if (sums[at] > 0)
-                v = Momentum(sums, at) * (T.One / (TReal.From(sums[at]) * TReal.From(1 / FixedPoint))) + range.Gain;
+                v = Momentum(sums, at) * (T.One / (TReal.From(sums[at]) * TReal.From(1 / FixedPoint))) + pulls[b].At(new(TReal.From(x), TReal.From(y), TReal.From(z))) * range.Time;
             if (grid.EdgeX == Edge.Mirror && x == 0) v.X = T.Zero;
             if (grid.EdgeY == Edge.Mirror && y == 0) v.Y = T.Zero;
             if (grid.EdgeZ == Edge.Mirror && z == 0) v.Z = T.Zero;

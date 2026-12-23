@@ -31,6 +31,21 @@ public sealed record FieldSlice(Pose Pose, double Width, double Height, int X, i
 /// <param name="Items">面の横と縦の向きの成分と、濃さ。場が面に沿っていれば、向きの長さは 1。面に垂直なら 0。X、Y の順に速く変わる。</param>
 public sealed record FieldArrows(int X, int Y, (float X, float Y, float Opacity)[] Items);
 
+/// <summary>ブラックホールのまわりの気体の、ある時刻の状態。軸のまわりには一様。格子は、半径 r の対数と、軸からの角度 θ を等間隔に切る。</summary>
+/// <param name="First">最も内側の格子の真ん中の ln(r ÷ 重力半径)。</param>
+/// <param name="Step">隣の格子までの ln r の差。</param>
+/// <param name="Cells">格子ごとの値。半径の向きの順に速く変わる。</param>
+/// <param name="Frequency">見る電波の周波数 [Hz]。</param>
+/// <param name="Full">最も明るい色で表す、電波の輝度温度 [K]。</param>
+public sealed record GasFlow(int Radial, int Polar, double First, double Step, GasCell[] Cells, double Frequency, double Full);
+
+/// <param name="Electrons">気体と一緒に動く人が測った、電子の数の密度 [1/m³]。</param>
+/// <param name="Heat">電子の温度 kT ÷ mc²。</param>
+/// <param name="Field">気体と一緒に動く人が測った、磁場の強さ [T]。</param>
+/// <param name="Time">気体の時計が1進む間の、遠くの人の時刻の進み。</param>
+/// <param name="Flow">その間の位置の変わり方 ÷ 光速。X は軸から離れる向き、Y は軸のまわりを回る向き、Z は軸の向き。</param>
+public readonly record struct GasCell(double Electrons, double Heat, double Field, double Time, Vector3D Flow);
+
 /// <summary>変形した物体の、ある時刻の表面。ワールド座標、SI 単位。</summary>
 public sealed record Surface(SurfaceLayout Layout, Vector3D[] Vertices)
 {
@@ -48,6 +63,9 @@ public sealed record Surface(SurfaceLayout Layout, Vector3D[] Vertices)
 
     /// <summary>場の強さを色で表す面。</summary>
     public FieldSlice? Slice { get; init; }
+
+    /// <summary>ブラックホールのまわりの、電波を出す気体。</summary>
+    public GasFlow? Gas { get; init; }
 
     /// <summary>法線の番号ごとの、外向きの法線。周りの三角形の面積で重みを付けた平均。</summary>
     public Vector3D[] Normals()
