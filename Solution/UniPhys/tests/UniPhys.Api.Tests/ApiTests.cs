@@ -44,12 +44,14 @@ public sealed class ApiTests : IDisposable
         await backend.View.SetViewAsync(new() { Width = 1280, Height = 720, Fps = 60 });
         await backend.Simulation.ControlAsync(new() { Action = ControlRequest.Types.Action.Play });
         using var call = backend.Stream.Status(new(), cancellationToken: timeout.Token);
-        var end = DateTime.UtcNow.AddSeconds(4);
+        // 最初の1枚は描画の準備を含むため、負荷に数えない。準備にかかる時間は機械によって違うので、警告が出るまで待ち、その後も fps が変わらないことを見る。
+        var end = DateTime.UtcNow.AddSeconds(20);
         var overloaded = false;
         while (DateTime.UtcNow < end && await call.ResponseStream.MoveNext(timeout.Token))
         {
             Assert.Equal(60, call.ResponseStream.Current.Fps);
-            overloaded |= call.ResponseStream.Current.Overloaded;
+            if (!overloaded && call.ResponseStream.Current.Overloaded)
+                (overloaded, end) = (true, DateTime.UtcNow.AddSeconds(2));
         }
         Assert.True(overloaded);
     }

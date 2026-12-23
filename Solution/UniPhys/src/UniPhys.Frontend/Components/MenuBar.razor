@@ -44,7 +44,7 @@
         {
             @Choice($"×{scale}", s?.TimeScale == scale, () => App.Control(Action.TimeScale, scale))
         }
-        @foreach (var (key, scale) in new[] { ("ScaleDay", 86_400.0), ("ScaleMonth", 2_629_800), ("ScaleYear", 31_557_600) })
+        @foreach (var (key, scale) in new[] { ("ScaleDay", 86_400.0), ("ScaleMonth", 2_629_800), ("ScaleYear", 31_557_600), ("ScaleMillion", 31_557_600e6), ("ScaleTenMillion", 31_557_600e7), ("ScaleHundredMillion", 31_557_600e8) }.Where(x => x.Item2 < 1e10 || App.Scene?.Scale == Scale.Macro))
         {
             @Choice(L[key], s?.TimeScale == scale, () => App.Control(Action.TimeScale, scale))
         }
@@ -66,6 +66,7 @@
             @Choice($"{limit * 100:0}%", Math.Abs((s?.OccupancyLimit ?? 0) - limit) < 1e-9, () => App.SetView(new() { OccupancyLimit = limit }))
         }
         <hr />
+        @Item("fit", "FitView", () => App.FitView(), s?.Selection is { Length: > 0 })
         @Choice(L["ShowGrid"], App.Scene?.ShowGrid == true, () => App.SetView(new() { ShowGrid = App.Scene?.ShowGrid != true }))
         @Choice(L["ShowAxes"], App.Scene?.ShowAxes == true, () => App.SetView(new() { ShowAxes = App.Scene?.ShowAxes != true }))
         @Choice(L["AmbientLight"], App.Scene?.AmbientLight == true, () => App.SetView(new() { AmbientLight = App.Scene?.AmbientLight != true }))

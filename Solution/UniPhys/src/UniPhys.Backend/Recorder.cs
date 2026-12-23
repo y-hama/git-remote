@@ -160,7 +160,7 @@ public sealed class Recorder
         {
             try
             {
-                image ??= new(placed, camera, settings.Width, settings.Height, settings.Samples, world?.Surfaces, recycled.TryTake(out var bytes) ? bytes : null, heat: world?.Heat);
+                image ??= new(placed, camera, settings.Width, settings.Height, settings.Samples, world?.Surfaces ?? StarField.Preview(placed), recycled.TryTake(out var bytes) ? bytes : null, heat: world?.Heat);
                 if (failure is null && image.Next(tracer))
                     return true;
                 images.Add(image.Result);
