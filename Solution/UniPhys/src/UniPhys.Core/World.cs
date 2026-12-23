@@ -21,6 +21,7 @@ public sealed record BodyReport(Vector3D Velocity, Vector3D AngularVelocity, dou
     public MergerReport? Merger { get; init; }
     /// <summary>中性子星の今の姿。ほかの物では null。</summary>
     public NeutronStarReport? NeutronStar { get; init; }
+    public StarPairReport? StarPair { get; init; }
     /// <summary>気体の星の今の姿。ほかの物では null。</summary>
     public GasStarReport? GasStar { get; init; }
     /// <summary>噴流の先端までの距離 [m] と、最も速い所のローレンツ因子。</summary>
@@ -111,6 +112,15 @@ public sealed record MergerReport(double Distance, double? First, double? Second
 /// <param name="Clock">中心の時計の進み。遠くの時計を 1 とする。ブラックホールになった後は null。</param>
 /// <param name="Hole">ブラックホールになった後の質量 [kg]。それまでは null。</param>
 public sealed record NeutronStarReport(double Radius, double? Density, double? Clock, double? Hole);
+
+/// <summary>「ぶつかる中性子星」の状態。</summary>
+/// <param name="Distance">2つの星の、最も濃い所の間の、座標の上の距離。1つになった後は 0。</param>
+/// <param name="Density">最も濃い所の密度。ブラックホールができた後は、その外での値。</param>
+/// <param name="Clock">最も遅い時計の進み。</param>
+/// <param name="Hole">できたブラックホールの質量。</param>
+/// <param name="Turn">その自転（限界を 1）。</param>
+/// <param name="Rest">ブラックホールの外に残っている気体の質量。</param>
+public sealed record StarPairReport(double Distance, double Density, double Clock, double? Hole, double? Turn, double Rest);
 
 /// <summary>気体の星の、今の行き先ごとの質量 [kg]。どれにも入らない分は、離れて遠くへ飛んでいく。</summary>
 /// <param name="Whole">自分の重力でまとまっている分。</param>

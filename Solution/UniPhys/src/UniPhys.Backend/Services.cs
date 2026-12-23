@@ -626,6 +626,16 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
                 Number("最も濃い所の密度", "Highest density", Dimension.Density, star?.Density);
                 Number("最も熱い所の温度", "Highest temperature", Dimension.Temperature, star?.Heat);
             }
+            if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.StarPair) is not null)
+            {
+                var pair = body?.StarPair;
+                Number("2つの間隔", "Distance between the stars", Dimension.Length, pair?.Distance);
+                Number("最も濃い所の密度", "Highest density", Dimension.Density, pair?.Density);
+                Number("最も遅い時計の進み（遠くを 1）", "Pace of the slowest clock (far away = 1)", Dimension.None, pair?.Clock);
+                Number("できたブラックホールの質量（太陽を 1）", "Mass of the black hole (Sun = 1)", Dimension.None, pair?.Hole / StarField.Sun);
+                Number("ブラックホールの自転（限界を 1）", "Spin of the black hole (limit = 1)", Dimension.None, pair?.Turn);
+                Number("外に残る気体の質量（太陽を 1）", "Mass of the gas outside (Sun = 1)", Dimension.None, pair?.Rest / StarField.Sun);
+            }
             if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.NeutronStar) is not null)
             {
                 var star = body?.NeutronStar;

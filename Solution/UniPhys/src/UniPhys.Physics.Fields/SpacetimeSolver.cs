@@ -118,7 +118,7 @@ public sealed class SpacetimeSolver : IDisposable
 
     private readonly Accelerator accelerator;
     private readonly SpacetimeGrid grid;
-    private readonly SpacetimeShape shape;
+    private SpacetimeShape shape;
     private readonly int count, blocks, slots;
     /// <summary>向きごとの、位置、番号の微分 dξ/dx、d²ξ/dx²。</summary>
     private readonly float[] table;
@@ -149,7 +149,7 @@ public sealed class SpacetimeSolver : IDisposable
             N = nx, NY = ny, NZ = nz, Line = n, Part = rows ? nx : nx * ny * nz, Row = rows ? slots * nx : nx, Plane = rows ? slots * nx * ny : nx * ny,
             Block = accelerator.AcceleratorType == AcceleratorType.CPU ? 64 : 1, Slowing = (float)slowing, Damping = (float)damping, Smoothing = (float)smoothing,
             MirrorX = grid.MirrorX ? 1 : 0, MirrorY = grid.MirrorY ? 1 : 0, MirrorZ = grid.MirrorZ ? 1 : 0,
-            Slots = slots, Index = (float)(gas?.Index ?? 0), Floor = (float)(gas?.Floor ?? 0), Cold = (float)(gas?.Cold ?? 0),
+            Slots = slots, Index = (float)(gas?.Index ?? 0), Floor = (float)(gas?.Floor ?? 0), Cold = (float)(gas?.Cold ?? 0), Still = 0.05f,
         };
         count = nx * ny * nz;
         blocks = (count + shape.Block - 1) / shape.Block;
@@ -228,6 +228,8 @@ public sealed class SpacetimeSolver : IDisposable
 
     public SpacetimeGrid Grid => grid;
     public double Time { get; private set; }
+    /// <summary>時計の進みがこれより遅い所の気体は、取り除く。地平面の中だけに収まる値にする。</summary>
+    public double Still { get => shape.Still; set => shape.Still = (float)value; }
     /// <summary>計算できる最も長い刻み。</summary>
     public double LongestStep => 0.4 * grid.Finest;
 
@@ -400,6 +402,8 @@ public struct SpacetimeShape
     public int Slots;
     /// <summary>気体の性質。GasLaw と同じ。</summary>
     public float Index, Floor, Cold;
+    /// <summary>時計の進みがこれより遅い所の気体は、取り除く。</summary>
+    public float Still;
 
     public readonly int At(int i, int j, int k) => k * Plane + j * Row + i;
 }

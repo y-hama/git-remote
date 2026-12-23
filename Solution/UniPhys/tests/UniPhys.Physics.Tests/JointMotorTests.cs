@@ -211,6 +211,23 @@ public sealed class JointMotorTests
         });
     }
 
+    /// <summary>歩いている途中で操作を急に変えても、四足歩行ロボットは転ばない。</summary>
+    [Theory]
+    [InlineData(1, 0, 1, -1)]
+    [InlineData(-1, 0, 1, 0)]
+    [InlineData(0.6, 1, -0.6, -1)]
+    public void Quadruped_stays_up_when_the_controls_change_suddenly(double drive, double steer, double nextDrive, double nextSteer)
+    {
+        var scene = Load("quadruped");
+        var body = Named(scene, "胴体").Id;
+        With(scene, world =>
+        {
+            Run(world, 1.7, new(drive, steer, 0));
+            Run(world, 2.5, new(nextDrive, nextSteer, 0));
+            Assert.True(world.Look().Poses[body].Rotation.Rotate(Vector3D.UnitZ).Z > 0.9);
+        });
+    }
+
     /// <summary>マネキンは自分の関節の力だけで立ち、再生中に変えた角度へ腕を上げる。</summary>
     [Fact]
     public void Mannequin_stands_and_takes_a_pose_while_running()

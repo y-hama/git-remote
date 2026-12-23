@@ -80,7 +80,7 @@ public sealed class PlasmaWorld : IWorld
         var sheets = Sheets(scene).ToArray();
         if (sheets.Length > 1)
             throw new WorldException(new(sheets[1].Id, null, new($"「{sheets[1].Name}」を計算できません。磁場を持つ気体は、1つのシーンに1つだけ置けます", $"\"{sheets[1].Name}\" cannot be computed; a scene can hold only one magnetized gas")));
-        string[] others = [TraitKeys.BlackHole, TraitKeys.Stars, TraitKeys.Dynamics, TraitKeys.Universe, TraitKeys.Merger, TraitKeys.NeutronStar, TraitKeys.Jet];
+        string[] others = [TraitKeys.BlackHole, TraitKeys.Stars, TraitKeys.Dynamics, TraitKeys.Universe, TraitKeys.Merger, TraitKeys.NeutronStar, TraitKeys.StarPair, TraitKeys.Jet];
         if (scene.InTreeOrder().OfType<SceneObject>().FirstOrDefault(n => others.Any(k => n.Trait(k) is not null)) is { } other)
             throw new WorldException(new(other.Id, null, new($"「{other.Name}」は、磁場を持つ気体と同じシーンでは計算できません", $"\"{other.Name}\" cannot be computed in a scene with a magnetized gas")));
         node = sheets[0];
