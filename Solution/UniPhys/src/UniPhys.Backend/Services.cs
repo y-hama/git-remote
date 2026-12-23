@@ -568,6 +568,12 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
                 Number("噴流の先端までの距離（光年）", "Distance to the head of the jet (ly)", Dimension.None, body?.Jet?.Reach / StarField.LightYear);
                 Number("最も速い所のローレンツ因子", "Largest Lorentz factor", Dimension.None, body?.Jet?.Gamma);
             }
+            if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.Plasma) is not null)
+            {
+                Number("最も速い流れ", "Fastest flow", Dimension.Velocity, body?.Plasma?.Speed);
+                Number("最も高い温度", "Highest temperature", Dimension.Temperature, body?.Plasma?.Temperature);
+                Number("最も強い磁場", "Strongest magnetic field", Dimension.MagneticField, body?.Plasma?.Field);
+            }
             if (KerrWorld.Fits(s.Scene) && moves)
             {
                 Number("この物体の時計", "Clock on this body", Dimension.Time, body?.Clock?.Time);

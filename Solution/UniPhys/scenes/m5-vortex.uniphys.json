@@ -1,0 +1,69 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Macro",
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": false,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        0
+      ],
+      "distance": 13800000.0,
+      "azimuth": -1.5707963,
+      "elevation": 0.0,
+      "fov": 0.785
+    }
+  },
+  "gravity": [
+    0,
+    0,
+    0
+  ],
+  "timeScale": 8.0,
+  "nodes": [
+    {
+      "type": "object",
+      "id": "00000001-0000-0000-0000-000000000000",
+      "name": "磁場を持つ気体の渦",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0.70710678,
+        0,
+        0,
+        0.70710678
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "plasma",
+          "values": {
+            "start": "vortex",
+            "size": 10000000.0,
+            "number": 1000000000.0,
+            "temperature": 1000000.0,
+            "speed": 166000.0,
+            "field": 0.000145,
+            "hot": 100,
+            "grid": "normal",
+            "display": "density",
+            "span": 6,
+            "lines": "show"
+          }
+        }
+      ]
+    }
+  ]
+}

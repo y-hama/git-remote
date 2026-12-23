@@ -81,6 +81,45 @@ public static class PlasmaScenarios
             potential: p => new(0, 0, field * (Math.Cos(4 * Math.PI * p.X) / (4 * Math.PI) + Math.Cos(2 * Math.PI * p.Y) / (2 * Math.PI))));
     }
 
+    /// <summary>反対向きにすれ違う流れ u = U tanh(y/a) の境目に、最も速く育つ波（ka = 0.4446）を小さく与えた時の、境目を横切る揺れの速さ ÷ U。時刻は a ÷ U を 1 とする。</summary>
+    /// <remarks>磁場が無い時に育つ速さは、縮まない流体の理論で 0.1897（Michalke 1964）。流れの速さを音速の 0.1 倍にして比べる。流れに沿う磁力線を伝わる波が U より速ければ、育たない。</remarks>
+    /// <param name="cells">波長あたりの格子の数。</param>
+    /// <param name="field">磁力線を伝わる波の速さ ÷ U。</param>
+    public static double[] Shear(Accelerator accelerator, double[] times, int cells = 64, double field = 0)
+    {
+        const double flow = 0.1, wave = 2 * Math.PI, thick = 0.4446 / wave;
+        // 境目を2つ置いて、上下の端をつなぐ。波の揺れは境目から e^(−ky) で弱まるので、1波長離せば互いに影響しない。
+        using var solver = new PlasmaSolver(accelerator, new(cells, 2 * cells, 1, 1.0 / cells, Ring), p =>
+        {
+            var (low, high) = (p.Y - 0.5, p.Y - 1.5);
+            var push = 0.001 * flow * Math.Sin(wave * p.X) * (Math.Exp(-wave * Math.Abs(low)) + Math.Exp(-wave * Math.Abs(high)));
+            return new(1, new(flow * (Math.Tanh(low / thick) - Math.Tanh(high / thick) - 1), push, 0), 0.6, new(field * flow, 0, 0));
+        });
+        return Array.ConvertAll(times, t =>
+        {
+            solver.Advance(t * thick / flow);
+            var state = solver.Read();
+            double a = 0, b = 0;
+            for (var i = 0; i < cells; i++)
+            {
+                var v = (state[(cells / 2 - 1) * cells + i].Velocity.Y + state[cells / 2 * cells + i].Velocity.Y) / 2;
+                var (sin, cos) = Math.SinCos(wave * (i + 0.5) / cells);
+                (a, b) = (a + v * sin, b + v * cos);
+            }
+            return 2 * Math.Sqrt(a * a + b * b) / cells / flow;
+        });
+    }
+
+    /// <summary>最も速く育つ波の、育つ速さ × a ÷ U。初めの形が、育つ形に落ち着いてから測る。</summary>
+    public static double Growth(Accelerator accelerator, int cells) => Shear(accelerator, [16, 28], cells) is var v ? Math.Log(v[1] / v[0]) / 12 : 0;
+
+    /// <summary>磁力線を伝わる波が流れより速い時の、同じ値。揺れは行ったり来たりするので、始めの頃と終わりの頃の、最も大きい揺れを比べる。</summary>
+    public static double Held(Accelerator accelerator, int cells)
+    {
+        var sizes = Shear(accelerator, [2, 4, 6, 8, 22, 24, 26, 28], cells, 1.1);
+        return Math.Log(sizes[4..].Max() / sizes[..4].Max()) / 20;
+    }
+
     /// <summary>Orszag–Tang の渦の時刻 0.5 の圧力を、格子の数を倍にした時の圧力と比べた、差の平均 ÷ 圧力の平均。</summary>
     public static double Refinement(Accelerator accelerator, int cells)
     {
