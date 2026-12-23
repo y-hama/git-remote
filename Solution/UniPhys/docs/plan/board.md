@@ -9,7 +9,7 @@
 | 最終更新 | 2026-12-23 |
 | マイルストーン | M1 技術検証（進行中） |
 | 進行中のタスク | M8（気体の円盤と M7-T05 は並行の担当） |
-| 作業ブランチ | `feature/UniPhys-claude/m8-kerr`、`feature/UniPhys-claude/m8-stars` |
+| 作業ブランチ | `feature/UniPhys-claude/m8-cinema`、`feature/UniPhys-claude/m8-stars` |
 | 確認してほしいこと | [review.md](review.md) にまとめてある。起動の前に `build.bat`（Linux は `scripts/build.sh`）が要る（D-140） |
 | 次の一手 | M1 の細かい格子での測り直し。M9 の計算部分（アインシュタイン方程式を直接解く）。M2 の残りは、ユーザの実機確認（M2-T11） |
 | 待っていること | なし |
@@ -177,4 +177,5 @@
 | M8-T04 | 星の集まり（N 体）の計算とシーン | — |  | 完了 | 「星の集まり」の特性（D-110、D-111、デモ m8-galaxies、m8-cluster、R-52、R-53） |
 | M8-T05 | 計算した気体を円盤として描く | T01, T03 |  | 完了 | N-12〜N-14 に合格（D-103、D-104、デモ m8-gas、R-62） |
 | M8-T06 | 膨張する宇宙 | — |  | 完了 | N-11 に合格（[仕様19](../specification/19_universe.md)、D-112、デモ m8-web、m8-expansion、R-54） |
+| M8-T08 | 円盤の見せ方と、時空の形の網 | T01 |  | 完了 | ユーザの指摘（2026-12-23）。N-15 に合格（D-106、D-107、デモ m8-blackhole、m8-spacetime、R-60、R-64） |
 | M8-T07 | デモと実機確認 | T01〜T06 | 要 | 未着手 | |

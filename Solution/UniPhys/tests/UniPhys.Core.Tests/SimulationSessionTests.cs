@@ -135,6 +135,22 @@ public class SimulationSessionTests
         Assert.Null(session.Halt);
     }
 
+    /// <summary>ブラックホールの見せ方は実行中でも変えられ、質量や回転は変えられない。</summary>
+    [Fact]
+    public void Looks_of_a_black_hole_can_change_while_running()
+    {
+        var id = Guid.NewGuid();
+        var session = new SimulationSession(SceneEditor.Apply(Scene.Create(SceneScale.Macro), new SceneEdit.AddObject(id, "ブラックホール", null, [TraitKeys.BlackHole])).Scene);
+        session.Play();
+        EditStatus Set(string key, PropertyValue value) => session.Edit(new SceneEdit.SetProperty(id, TraitKeys.BlackHole, key, value), session.Revision).Status;
+        Assert.Equal(EditStatus.Applied, Set("fabric", new PropertyValue.Text("net")));
+        Assert.Equal(EditStatus.Applied, Set("diskShift", new PropertyValue.Real(0.5)));
+        Assert.Equal(EditStatus.NotEditable, Set("mass", new PropertyValue.Real(1e31)));
+        Assert.Equal(EditStatus.NotEditable, Set("spin", new PropertyValue.Real(0.5)));
+        Assert.Equal(EditStatus.NotEditable, Set("disk", new PropertyValue.Text("thin")));
+        Assert.Equal(RunState.Running, session.State);
+    }
+
     [Fact]
     public void Scene_that_cannot_move_is_refused_and_stays_editable()
     {

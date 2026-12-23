@@ -65,7 +65,7 @@ public sealed class SimulationSession(Scene scene, Func<Scene, IWorld>? build = 
     private static bool IsViewOnly(SceneEdit edit) => edit switch
     {
         SceneEdit.Batch { Edits: [_, ..] edits } => edits.All(IsViewOnly),
-        SceneEdit.SetProperty p => SchemaCatalog.Find(p.Trait)?.EditableWhileRunning == true,
+        SceneEdit.SetProperty p => SchemaCatalog.Find(p.Trait) is { } trait && (trait.EditableWhileRunning || trait.Properties.FirstOrDefault(q => q.Key == p.Property)?.EditableWhileRunning == true),
         _ => false,
     };
 

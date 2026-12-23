@@ -87,6 +87,8 @@ public sealed record PropertyDefinition(string Key, PropertyType Type, Localized
     /// <summary>true なら Min と等しい値を許さない（半径 0 など）。</summary>
     public bool ExclusiveMin { get; init; }
     public bool RequiresReset { get; init; }
+    /// <summary>見え方だけに関わり、実行中でも値を変えられる。特性の全体がそうなら、特性のほうに書く。</summary>
+    public bool EditableWhileRunning { get; init; }
     /// <summary>次元ごとの単位の代わりに使う単位。</summary>
     public DisplayUnit? Unit { get; init; }
     public DisplayUnit Display(SceneScale scale) => Unit ?? Units.Display(Dimension, scale);
@@ -446,12 +448,32 @@ public static class SchemaCatalog
                 new("none", new("なし", "None")), new("thin", new("薄い円盤（光）", "Thin disk (light)")), new("gas", new("気体の流れを計算する（電波）", "Computed gas flow (radio)"))),
             new("diskRadius", PropertyType.Real, new("円盤の外側の半径", "Outer radius of the disk"), new("重力半径 GM/c² の何倍か。内側は、最も内側の安定な円軌道で決まる", "In units of the gravitational radius GM/c²; the inner edge is the innermost stable circular orbit"))
             {
-                Min = 2, VisibleWhen = ("disk", ["thin"]), Default = _ => new PropertyValue.Real(20),
+                EditableWhileRunning = true, Min = 2, VisibleWhen = ("disk", ["thin"]), Default = _ => new PropertyValue.Real(20),
             },
             new("diskTemperature", PropertyType.Real, new("円盤の最も熱い所の温度", "Hottest temperature of the disk"), new("色は、この温度と、ガスの動きと重力による光のずれで決まる。明るさは、画面で見える範囲に合わせる", "Sets the color together with the shifts by motion and gravity; the brightness is scaled to the screen"))
             {
-                Dimension = Dimension.Temperature, Min = 500, Max = 1e5, VisibleWhen = ("disk", ["thin"]), Default = _ => new PropertyValue.Real(6000),
+                EditableWhileRunning = true, Dimension = Dimension.Temperature, Min = 500, Max = 1e5, VisibleWhen = ("disk", ["thin"]), Default = _ => new PropertyValue.Real(6000),
             },
+            new("diskShift", PropertyType.Real, new("光のずれの強さ", "Strength of the light shift"), new("ガスの動きと重力で、光の色と明るさがずれる強さ。1 が物理法則どおりで、近づく側が青白く明るい。0 にすると、映画「インターステラー」と同じく左右の差が無くなる", "How much motion and gravity shift the light. 1 follows physics and brightens the approaching side; 0 removes the difference, as in the film Interstellar"))
+            {
+                EditableWhileRunning = true, Min = 0, Max = 1, VisibleWhen = ("disk", ["thin"]), Default = _ => new PropertyValue.Real(1),
+            },
+            new("diskDetail", PropertyType.Real, new("乱れの模様", "Turbulent pattern"), new("円盤の濃さと温度のむら。むらは、内側ほど速く回るガスに引き伸ばされて、細い筋になる。むらの形は乱数で作ったもので、計算した結果ではない。0 なら、むらの無い円盤の理論どおりになる", "Uneven density and temperature, drawn out into thin streaks because inner gas orbits faster. The pattern is random, not computed; 0 gives the smooth theoretical disk"))
+            {
+                EditableWhileRunning = true, Min = 0, Max = 1, VisibleWhen = ("disk", ["thin"]), Default = _ => new PropertyValue.Real(0.8),
+            },
+            new("diskDepth", PropertyType.Real, new("円盤の濃さ", "Opacity of the disk"), new("真上から見た時の光学的な厚さ。1 くらいだと奥が透けて見え、10 より大きいと透けない", "Optical depth seen face on; about 1 lets the light behind through, above 10 is opaque"))
+            {
+                EditableWhileRunning = true, Min = 0.01, Max = 1000, VisibleWhen = ("disk", ["thin"]), Default = _ => new PropertyValue.Real(3),
+            },
+            Choice("sky", new("背景の星空", "Starry sky"), new("星の光も、ブラックホールのそばで曲がる。星の並びは乱数で作ったもの", "Starlight bends near the hole too; the stars are placed at random"), false, "stars",
+                new("stars", new("描く", "Shown")), new("none", new("描かない", "Hidden"))) with { EditableWhileRunning = true, VisibleWhen = ("disk", ["none", "thin"]) },
+            new("glare", PropertyType.Real, new("光のにじみ", "Glare"), new("明るい光が、カメラのレンズの中で周りににじむ強さ。0 より大きい時は、明るすぎる所の色も、フィルムのようになだらかに残す。0 なら、光の量をそのまま表す", "How much bright light spreads inside the camera lens. Above 0, very bright parts also keep their color as film does; 0 shows the amount of light as it is"))
+            {
+                EditableWhileRunning = true, Min = 0, Max = 1, VisibleWhen = ("disk", ["none", "thin"]), Default = _ => new PropertyValue.Real(0.4),
+            },
+            Choice("fabric", new("時空の形", "Shape of spacetime"), new("赤道面の空間の曲がりを、くぼんだ網として重ねて描く。網の上の長さが、その場で測った本当の長さになる。渦は、回転に空間が引きずられる様子、色は時間の遅れを表す。質量や回転を変えると、形が変わる", "Overlays the curved space of the equatorial plane as a sunken net whose lengths are the true local ones. The swirl shows space dragged by the spin, the color shows slowed time; change the mass or spin to reshape it"), false, "none",
+                new("none", new("描かない", "Hidden")), new("net", new("くぼんだ網", "Sunken net"))) with { EditableWhileRunning = true },
             new("gasDensity", PropertyType.Real, new("気体の最も濃い所の密度", "Highest density of the gas"), new("始めの値。電波の明るさと透け方を決める。流れ方には影響しない。M87 の中心では 1e-17〜1e-14 kg/m³ と見積もられている", "Initial value; sets the brightness and opacity of the radio waves, not the flow; estimated at 1e-17 to 1e-14 kg/m³ at the center of M87"))
             {
                 Dimension = Dimension.Density, Min = 0, ExclusiveMin = true, RequiresReset = true, VisibleWhen = ("disk", ["gas"]), Default = _ => new PropertyValue.Real(1e-15),
@@ -464,11 +486,11 @@ public static class SchemaCatalog
                 new("coarse", new("粗い（48 × 32）", "Coarse (48 × 32)")), new("normal", new("標準（96 × 64）", "Normal (96 × 64)")), new("fine", new("細かい（192 × 128）", "Fine (192 × 128)"))) with { VisibleWhen = ("disk", ["gas"]) },
             new("radio", PropertyType.Real, new("見る電波の周波数", "Observed radio frequency"), new("電波望遠鏡 EHT がブラックホールの影を撮った周波数は 230 GHz（2.3e11 Hz）", "The Event Horizon Telescope imaged black hole shadows at 230 GHz (2.3e11 Hz)"))
             {
-                Dimension = Dimension.Frequency, Min = 1e9, Max = 1e13, VisibleWhen = ("disk", ["gas"]), Default = _ => new PropertyValue.Real(2.3e11),
+                EditableWhileRunning = true, Dimension = Dimension.Frequency, Min = 1e9, Max = 1e13, VisibleWhen = ("disk", ["gas"]), Default = _ => new PropertyValue.Real(2.3e11),
             },
             new("radioFull", PropertyType.Real, new("最も明るい色にする電波の強さ", "Radio strength of the brightest color"), new("輝度温度（同じ強さの電波を出す黒体の温度）で表す", "As a brightness temperature"))
             {
-                Dimension = Dimension.Temperature, Min = 1e3, Max = 1e14, VisibleWhen = ("disk", ["gas"]), Default = _ => new PropertyValue.Real(3e10),
+                EditableWhileRunning = true, Dimension = Dimension.Temperature, Min = 1e3, Max = 1e14, VisibleWhen = ("disk", ["gas"]), Default = _ => new PropertyValue.Real(3e10),
             },
         ]) { IsPhysical = true, Scales = [SceneScale.Normal, SceneScale.Macro] },
 

@@ -24,8 +24,12 @@ public sealed class BlackHoleTests : IDisposable
     {
         var id = Guid.NewGuid();
         return SceneEditor.Apply(Scene.Create(SceneScale.Macro), new SceneEdit.Batch([new SceneEdit.AddObject(id, "ブラックホール", null, [TraitKeys.BlackHole]),
-            new SceneEdit.SetProperty(id, TraitKeys.BlackHole, "mass", new PropertyValue.Real(1000 / Units.GravitationalRadius)), new SceneEdit.SetProperty(id, TraitKeys.BlackHole, "spin", new PropertyValue.Real(spin)), .. more])).Scene;
+            new SceneEdit.SetProperty(id, TraitKeys.BlackHole, "mass", new PropertyValue.Real(1000 / Units.GravitationalRadius)), new SceneEdit.SetProperty(id, TraitKeys.BlackHole, "spin", new PropertyValue.Real(spin)), .. Plain(id), .. more])).Scene;
     }
+
+    /// <summary>見やすさのための効果を外し、理論と比べられるようにする。</summary>
+    private static SceneEdit[] Plain(Guid id) => [.. new (string, PropertyValue)[] { ("sky", new PropertyValue.Text("none")), ("glare", new PropertyValue.Real(0)), ("diskDetail", new PropertyValue.Real(0)), ("diskDepth", new PropertyValue.Real(1000)) }
+        .Select(p => new SceneEdit.SetProperty(id, TraitKeys.BlackHole, p.Item1, p.Item2))];
 
     private static Camera Eye(double distance, double inclination, double fov)
     {

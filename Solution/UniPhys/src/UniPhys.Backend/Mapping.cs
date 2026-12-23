@@ -37,7 +37,7 @@ public static class Mapping
             {
                 var property = new PropertySchema
                 {
-                    Key = p.Key, Name = p.Name.ToProto(), Description = p.Description.ToProto(), RequiresReset = p.RequiresReset,
+                    Key = p.Key, Name = p.Name.ToProto(), Description = p.Description.ToProto(), RequiresReset = p.RequiresReset, EditableWhileRunning = p.EditableWhileRunning,
                     Unit = p.Display(scale).ToProto(),
                     Kind = p.Type switch
                     {
