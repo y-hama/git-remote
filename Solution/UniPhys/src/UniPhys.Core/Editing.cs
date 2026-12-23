@@ -140,6 +140,9 @@ public static class SceneEditor
     private static EditResult Delete(Scene scene, ImmutableArray<Guid> ids)
     {
         var tops = Topmost(scene, ids);
+        // つなぐ物を失った関節も消す。残すと、もう片方の物が空間に留まってしまう。
+        var lost = tops.SelectMany(scene.Subtree).Select(n => n.Id).ToHashSet();
+        tops = Topmost(scene, [.. tops, .. scene.Nodes.Values.Where(n => Joined(n).Any(lost.Contains)).Select(n => n.Id)]);
         var reset = tops.Any(id => IsPhysical(scene, id));
         var removed = tops.SelectMany(scene.Subtree).Select(n => n.Id).ToHashSet();
         foreach (var id in tops)
@@ -151,9 +154,27 @@ public static class SceneEditor
         if (scene.View.ActiveCamera is { } active && removed.Contains(active))
             scene = scene with { View = scene.View with { ActiveCamera = null } };
         foreach (var node in scene.Nodes.Values.OfType<SceneObject>())
-            if (node.Trait(TraitKeys.Camera) is { } camera && camera.Reference("target") is { } target && removed.Contains(target))
-                scene = scene.Set(node with { Traits = node.Traits.Replace(camera, camera.With("target", new PropertyValue.Reference(null))) });
+            scene = scene.Set(Redirect(node, id => removed.Contains(id) ? null : id));
         return new(scene, reset);
+    }
+
+    /// <summary>関節がつないでいる物。関節でなければ空。</summary>
+    private static IEnumerable<Guid> Joined(SceneNode node) =>
+        (node as SceneObject)?.Trait(TraitKeys.Joint) is { } joint ? new[] { joint.Reference("first"), joint.Reference("second") }.OfType<Guid>() : [];
+
+    /// <summary>ほかの物を指す項目（カメラの注視対象、関節がつなぐ物）を、to のとおりに変える。</summary>
+    private static SceneObject Redirect(SceneObject node, Func<Guid, Guid?> to)
+    {
+        foreach (var trait in node.Traits)
+        {
+            var next = trait;
+            foreach (var (key, value) in trait.Values)
+                if (value is PropertyValue.Reference { Value: { } id } && to(id) != id)
+                    next = next.With(key, new PropertyValue.Reference(to(id)));
+            if (next != trait)
+                node = node with { Traits = node.Traits.Replace(trait, next) };
+        }
+        return node;
     }
 
     private static EditResult Duplicate(Scene scene, ImmutableArray<Guid> ids)
@@ -180,10 +201,9 @@ public static class SceneEditor
         SceneNode copy = source switch
         {
             SceneGroup g => g with { Id = map[g.Id], Children = [.. g.Children.Select(c => map[c])] },
-            // 一緒に写した対象を注視するカメラは、写した側を注視する。
-            SceneObject o when o.Trait(TraitKeys.Camera) is { } camera && camera.Reference("target") is { } t && map.TryGetValue(t, out var mapped) =>
-                o with { Id = map[o.Id], Traits = o.Traits.Replace(camera, camera.With("target", new PropertyValue.Reference(mapped))) },
-            _ => source with { Id = map[source.Id] },
+            // 一緒に写した物を指すカメラと関節は、写した側を指す。
+            SceneObject o => Redirect(o, id => map.GetValueOrDefault(id, id)) with { Id = map[o.Id] },
+            _ => throw new ArgumentOutOfRangeException(nameof(root)),
         };
         return source.Id == root ? copy : copy with { Parent = map[source.Parent!.Value] };
     });
@@ -198,10 +218,11 @@ public static class SceneEditor
         foreach (var node in scene.Subtree(id))
             part = part.Set(node);
         part = part.Set(part.Nodes[id] with { Parent = null, Pose = scene.WorldPose(id) });
-        // グループの外にある注視対象は、持ち出せない。
+        // グループの外にある注視対象は、持ち出せない。外の物とつなぐ関節は、グループに含めない。
+        if (part.Nodes.Values.Where(n => Joined(n).Any(j => !scene.Subtree(id).Any(m => m.Id == j))).Select(n => n.Id).ToImmutableArray() is { IsEmpty: false } outside)
+            part = Delete(part, outside).Scene;
         foreach (var node in part.Nodes.Values.OfType<SceneObject>())
-            if (node.Trait(TraitKeys.Camera) is { } camera && camera.Reference("target") is { } target && !part.Nodes.ContainsKey(target))
-                part = part.Set(node with { Traits = node.Traits.Replace(camera, camera.With("target", new PropertyValue.Reference(null))) });
+            part = part.Set(Redirect(node, target => part.Nodes.ContainsKey(target) ? target : null));
         return part;
     }
 

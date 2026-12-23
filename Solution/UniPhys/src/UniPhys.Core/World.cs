@@ -23,6 +23,8 @@ public sealed record BodyReport(Vector3D Velocity, Vector3D AngularVelocity, dou
     public (double Pressure, double Volume)? Gas { get; init; }
     /// <summary>コイルの電流 [A] と、磁場の変化で生まれた電圧 [V]。コイルでない物体では null。</summary>
     public (double Current, double Voltage)? Circuit { get; init; }
+    /// <summary>関節の今の状態。関節でなければ null。</summary>
+    public JointReport? Joint { get; init; }
     /// <summary>荷電粒子がいる所の磁場の強さ [T]。荷電粒子でない物体では null。</summary>
     public double? Magnetic { get; init; }
     /// <summary>全部のアンテナが送り出している電力 [W] の、直前の1周期の平均。アンテナでない物体では null。</summary>
@@ -34,6 +36,12 @@ public sealed record BodyReport(Vector3D Velocity, Vector3D AngularVelocity, dou
     /// <summary>過去の動き。新しい順。今の速さのまま来たのなら空。光が届くまでの遅れを描くのに使う。</summary>
     public ImmutableArray<Passage> Past { get; init; } = [];
 }
+
+/// <summary>関節の今の状態。</summary>
+/// <param name="Value">時刻0から動いた角度 [rad]。スライドでは距離 [m]。玉の関節では、軸の傾き。</param>
+/// <param name="Force">関節が物体を引き止めている力 [N]。</param>
+/// <param name="Torque">関節が物体の向きを保っている、力のモーメント [N·m]。</param>
+public sealed record JointReport(double Value, double Force, double Torque);
 
 /// <summary>過去のある間の、まっすぐな動き。</summary>
 /// <param name="Pose">その動きを今まで延ばした時の、今の姿勢（ワールド座標）。</param>
