@@ -6,7 +6,7 @@ public enum SceneScale { Micro, Normal, Macro }
 
 public readonly record struct LocalizedText(string Ja, string En);
 
-public enum Dimension { None, Length, Velocity, AngularVelocity, Density, Stress, Angle, Mass, Energy, Viscosity, Temperature, Pressure, Conductivity, HeatCapacity, HeatTransfer, Expansion, LatentHeat, Volume, Acceleration, MagneticField, Resistivity, Voltage, Current, ElectricField, Frequency, Power, ElectricConductivity, Time }
+public enum Dimension { None, Length, Velocity, AngularVelocity, Density, Stress, Angle, Mass, Energy, Viscosity, Temperature, Pressure, Conductivity, HeatCapacity, HeatTransfer, Expansion, LatentHeat, Volume, Acceleration, MagneticField, Resistivity, Voltage, Current, ElectricField, Frequency, Power, ElectricConductivity, Time, Charge }
 
 /// <summary>画面に出す単位。表示値 = SI 値 / SiPerUnit。</summary>
 public readonly record struct DisplayUnit(string Symbol, double SiPerUnit);
@@ -54,6 +54,7 @@ public static class Units
         (Dimension.Frequency, _) => new("Hz", 1),
         (Dimension.Power, _) => new("W", 1),
         (Dimension.Time, _) => new("s", 1),
+        (Dimension.Charge, _) => new("C", 1),
         (Dimension.ElectricConductivity, _) => new("S/m", 1),
         (Dimension.Pressure, SceneScale.Micro) => new("MPa", 1e6),
         (Dimension.Pressure, _) => new("Pa", 1),
@@ -224,6 +225,10 @@ public static class SchemaCatalog
             new("restitution", PropertyType.Real, new("反発係数", "Restitution"), new("ぶつかった後の速さ ÷ 前の速さ。1 ならエネルギーを失わない", "Speed after an impact ÷ speed before; 1 loses no energy"))
             {
                 Min = 0, Max = 1, RequiresReset = true, VisibleWhen = ("model", ["auto", "rigid", "fixed"]), Default = _ => new PropertyValue.Real(0.8),
+            },
+            new("charge", PropertyType.Real, new("電荷", "Charge"), new("帯電した物体どうしは、材質によらず、同じ符号なら退け合い、逆なら引き合う。電荷は物体の中に一様に分布するとみなす。こすった風船は約 1e-7、静電気の実験の大きな球で約 1e-5", "Charged bodies repel if the signs are equal and attract otherwise, whatever they are made of; uniform inside the body. About 1e-7 for a rubbed balloon and 1e-5 for a large laboratory sphere"))
+            {
+                Dimension = Dimension.Charge, RequiresReset = true, VisibleWhen = ("model", ["auto", "elastic", "rigid", "fixed"]), Default = _ => new PropertyValue.Real(0),
             },
             Choice("support", new("支え", "Support"), new("支点で留めると、その点のまわりにだけ回る。「一体」グループの中に支点が2つあれば、2点を結ぶ軸のまわりに回る", "A pivot keeps one point in place so the body only turns about it. Two pivots in a unified group make an axis"), true, "free",
                 new("free", new("なし", "None")), new("pivot", new("支点で留める", "Pivot"))) with { VisibleWhen = ("model", ["auto", "rigid"]) },

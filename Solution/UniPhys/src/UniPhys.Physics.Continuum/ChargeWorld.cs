@@ -20,6 +20,8 @@ public sealed class ChargeWorld : IWorld
     private readonly bool[] caught;
     private readonly BodyShape[] walls;
     private readonly CurrentLoop[] loops;
+    /// <summary>帯電した、止まっている物体。</summary>
+    private readonly (Attractor Source, double Volume)[] charged;
     private readonly FieldSections sections;
     /// <summary>磁石とコイルは動かないので、磁場の断面は1回だけ求める。</summary>
     private readonly Dictionary<Vector3D[], Vector3D[]> magnetic = [];
@@ -52,6 +54,8 @@ public sealed class ChargeWorld : IWorld
         caught = new bool[items.Length];
         others = objects.Any(n => !IsParticle(n) && n.Trait(TraitKeys.Dynamics) is { } d && d.Text("model") != "fixed");
         walls = [.. objects.Where(n => !IsParticle(n)).Select(n => BodyShape.Of(n, scene.WorldPose(n.Id), meshes)).OfType<BodyShape>()];
+        charged = [.. objects.Where(n => !IsParticle(n) && n.Trait(TraitKeys.Dynamics) is { } d && d.Text("model") != "fluid" && d.Real("charge") != 0)
+            .Select(n => BodyShape.Of(n, scene.WorldPose(n.Id), meshes) is { } shape ? ChargeField.Spread(shape, n.Trait(TraitKeys.Dynamics)!.Real("charge")) : default).Where(c => c.Volume > 0)];
         // 電池をつないだコイルには、粒子を放つずっと前から一定の電流が流れているとみなす。
         var bodies = objects.Where(SceneMagnets.Is).Select(n =>
         {
@@ -107,6 +111,11 @@ public sealed class ChargeWorld : IWorld
             step = 2 * Math.PI * p.Gamma * p.Mass / (Math.Abs(p.Charge) * b) / fineness;
         if (p.Velocity.Length is > 0 and var speed && walls.Length + loops.Length > 0)
             step = Math.Min(step, 4 * nearest / speed / fineness);
+        foreach (var (source, _) in charged)
+        {
+            var r = (p.Position - source.Center).Length;
+            step = Math.Min(step, 4 * Math.Sqrt(4 * Math.PI * Electromagnetism.Permittivity * r * r * r * p.Mass / Math.Abs(p.Charge * source.Mass)) / fineness);
+        }
         for (var k = 0; k < particles.Length; k++)
         {
             if (k == i || caught[k])
@@ -131,7 +140,7 @@ public sealed class ChargeWorld : IWorld
         {
             if (caught[i])
                 continue;
-            var electric = Vector3D.Zero;
+            var electric = Static(middle[i]);
             for (var k = 0; k < particles.Length; k++)
                 if (k != i && !caught[k])
                     electric += Electromagnetism.Coulomb(before[k].Charge, middle[i] - middle[k]);
@@ -151,9 +160,12 @@ public sealed class ChargeWorld : IWorld
             }
     }
 
+    /// <summary>帯電した物体が作る電場。</summary>
+    private Vector3D Static(Vector3D at) => charged.Aggregate(Vector3D.Zero, (sum, c) => sum + ChargeField.Field(c.Source, c.Volume, at));
+
     private Vector3D Magnetic(Vector3D at) => CurrentLoop.Sum(loops, at);
 
-    /// <summary>電場は粒子が、磁場は磁石とコイルが作る分だけを数える。</summary>
+    /// <summary>電場は粒子と帯電した物体が、磁場は磁石とコイルが作る分だけを数える。</summary>
     private Vector3D[] Field(Vector3D[] at, bool electric)
     {
         if (!electric && magnetic.TryGetValue(at, out var known))
@@ -164,16 +176,19 @@ public sealed class ChargeWorld : IWorld
             if (!electric)
                 found[i] = Magnetic(at[i]);
             else
+            {
+                found[i] = Static(at[i]);
                 foreach (var (k, p) in particles.Index())
                     if (!caught[k] && at[i] != p.Position)
                         found[i] += Electromagnetism.Coulomb(p.Charge, at[i] - p.Position);
+            }
         });
         return electric ? found : magnetic[at] = found;
     }
 
     private double Potential()
     {
-        var total = 0.0;
+        var total = particles.Where((_, i) => !caught[i]).Sum(p => charged.Sum(c => ChargeField.Potential(c.Source, p.Charge, p.Position)));
         for (var a = 0; a < particles.Length; a++)
             for (var b = 0; b < a; b++)
                 if (!caught[a] && !caught[b])

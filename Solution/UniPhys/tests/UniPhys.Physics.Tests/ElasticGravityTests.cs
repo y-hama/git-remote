@@ -182,4 +182,53 @@ public sealed class ElasticGravityTests : IDisposable
         var own = world.Look().Approximations.Single(a => a.Target.En.EndsWith("their own gravity"));
         Assert.Equal(expected, own.Value > own.Bound);
     }
+
+    /// <summary>同じ質量なら、柔らかさによらず、触れるまで剛体と同じ速さで近づく。触れた後の変形を計算できない時は、理由を伝えて止まる。</summary>
+    [Theory]
+    [InlineData(1e9, false)]
+    [InlineData(1e12, false)]
+    [InlineData(1e14, false)]
+    [InlineData(1e9, true)]
+    public void Heavy_soft_bodies_fall_together_like_rigid_ones(double density, bool mpm)
+    {
+        (double Time, WorldView View) Fall(string model, SceneWorld? world, Guid a, Guid b)
+        {
+            using (world)
+            {
+                var time = 0.0;
+                while (world!.Halt is null && (world.Look().Poses[b].Position - world.Look().Poses[a].Position).Length > 1.3)
+                {
+                    world.Step();
+                    time += world.TimeStep;
+                }
+                Assert.Null(world.Halt);
+                var view = world.Look();
+                while (model == "elastic" && world.Halt is null)
+                {
+                    world.Step();
+                    Assert.True(world.Look().Poses[a].Position.IsFinite);
+                    Assert.True((world.Look().Poses[b].Position - world.Look().Poses[a].Position).Length > 0.7);
+                }
+                if (model == "elastic")
+                    Assert.Contains("重さの割に柔らかすぎる", world.Halt!.Value.Ja);
+                return (time, view);
+            }
+        }
+        (double, WorldView, Guid, Guid) Run(string model)
+        {
+            scene = Scene.Create(SceneScale.Normal);
+            var (a, b) = (Add("sphere", Vector3D.Zero, model, 0.5, density, 1e6), Add("sphere", new(2, 0, 0), model, 0.5, density, 1e6));
+            var (time, view) = Fall(model, World(mpm), a, b);
+            return (time, view, a, b);
+        }
+        var (_, soft, a, b) = Run("elastic");
+        var apart = (soft.Poses[b].Position - soft.Poses[a].Position).Length;
+        // 止まった所から落ちた速さは、質量と距離だけで決まる。
+        var expected = Math.Sqrt(2 * Newton.Constant * (soft.Bodies[a].Mass + soft.Bodies[b].Mass) * (1 / apart - 0.5));
+        Assert.Equal(1, (soft.Bodies[a].Velocity.X - soft.Bodies[b].Velocity.X) / expected, 5e-3);
+        var (_, hard, c, d) = Run("rigid");
+        var gap = (hard.Poses[d].Position - hard.Poses[c].Position).Length;
+        var speed = Math.Sqrt(2 * Newton.Constant * (hard.Bodies[c].Mass + hard.Bodies[d].Mass) * (1 / gap - 0.5));
+        Assert.Equal(1, (hard.Bodies[c].Velocity.X - hard.Bodies[d].Velocity.X) / speed, 5e-3);
+    }
 }

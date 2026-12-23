@@ -48,6 +48,10 @@ public sealed class SceneWorld : IWorld
     private readonly RigidSolver? solids;
     private readonly HeatField? heat;
     private readonly MagnetField? magnets;
+    private readonly ChargeField? charges;
+    private readonly double[] volumes = [];
+    /// <summary>電気と磁気の力を受ける物体。番号は、rigid の後に elastic を続ける。</summary>
+    private readonly RemoteBodies? remote;
     private readonly FieldSections sections;
     private readonly GasField? gases;
     private readonly SceneObject[] filled;
@@ -95,12 +99,12 @@ public sealed class SceneWorld : IWorld
         rigid = [.. items.Except(elastic)];
         foreach (var node in scene.Nodes.Values.OfType<SceneObject>().Where(SceneMagnets.Is))
         {
-            if (rigid.FirstOrDefault(i => i.Node.Id == node.Id) is not { } item)
-                throw new WorldException(new(node.Id, null, new($"「{node.Name}」の「変形」を「剛体」か「動かない」にし、「力学」の特性を付けてください。磁石とコイルは、変形しない物体だけを計算できます", $"\"{node.Name}\" needs the Dynamics trait with a rigid or fixed body; magnets and coils cannot deform")));
+            if (items.FirstOrDefault(i => i.Node.Id == node.Id) is not { } item)
+                throw new WorldException(new(node.Id, null, new($"「{node.Name}」に「力学」の特性を付け、「変形」を「流体」以外にしてください。磁石とコイルは、質量を持つ物体として計算します", $"\"{node.Name}\" needs the Dynamics trait and must not be a fluid; magnets and coils are bodies with mass")));
             SceneMagnets.Check(node, item.Body.Exact is not null);
         }
 
-        if (rigid.Length > 0)
+        if (rigid.Length + elastic.Length > 0)
         {
             var sizes = rigid.Select(i =>
             {
@@ -116,6 +120,7 @@ public sealed class SceneWorld : IWorld
             var keys = rigid.Select(i => i.Group ?? i.Node.Id).ToList();
             var order = keys.Distinct().ToList();
             solids = new([.. rigid.Select(i => i.Body)], sizes, [.. keys.Select(k => order.IndexOf(k))], gravity);
+            remote = new(solids, rigid.Length);
             movers = [.. order.Select(id => (id, scene.WorldPose(id), Enumerable.Range(0, keys.Count).Where(k => keys[k] == id).ToArray()))];
         }
         else
@@ -132,7 +137,9 @@ public sealed class SceneWorld : IWorld
                     throw Fail(i, "は、弾性体の格子に比べて小さいか薄すぎるため、弾性体と触れる計算ができません", "is too small or thin compared with the grid of the elastic bodies to compute contact with them");
             // 描画のための表面。
             Surface[] outlines = [.. elastic.Select(i => BodySurface.Of(i.Node, scene.WorldPose(i.Node.Id), meshes, size))];
-            field = (createField ?? ((a, bodies, spins, h, surfaces, g, solid) => new ElasticField(a, bodies, spins, h, surfaces, g, solid)))(accelerator, [.. elastic.Select(i => i.Body)], [.. elastic.Select(i => i.Spins)], size, outlines, gravity, solids is null ? null : new RigidObstacles(solids, [.. rigid.Select(i => i.Body)], size));
+            field = (createField ?? ((a, bodies, spins, h, surfaces, g, solid) => new ElasticField(a, bodies, spins, h, surfaces, g, solid)))(accelerator, [.. elastic.Select(i => i.Body)], [.. elastic.Select(i => i.Spins)], size, outlines, gravity,
+                new RigidObstacles(solids!, [.. rigid.Select(i => i.Body)], size, remote!, RigidLimit.LongestStep(all)));
+            remote!.Start(field.Look().Select(s => new Attractor(0, s.Totals.Mass, s.Center, s.Totals.Momentum * (1 / s.Totals.Mass), s.Inertia, 0) { Angular = s.AngularVelocity }));
         }
         var idle = solids is { NaturalTime: < double.PositiveInfinity and var natural } ? Math.Max(SimulationSession.IdleTimeStep, 0.01 * natural) : SimulationSession.IdleTimeStep;
         if (fluid is not null)
@@ -168,9 +175,16 @@ public sealed class SceneWorld : IWorld
                     trait.Real("temperature"), new(trait.Real("surroundings"), trait.Real("transfer")), rigid[k].Body.Material);
             })], solids!, detail.HeatCells, water);
         sections = new(scene);
-        var magnetic = rigid.Index().Where(r => SceneMagnets.Is(r.Item.Node)).ToArray();
+        var bodies = rigid.Concat(elastic).ToArray();
+        var magnetic = bodies.Index().Where(r => SceneMagnets.Is(r.Item.Node)).ToArray();
         if (magnetic.Length > 0)
-            magnets = new([.. magnetic.Select(r => SceneMagnets.Body(r.Index, r.Item.Node, scene.WorldPose(r.Item.Node.Id)))], solids!);
+            magnets = new([.. magnetic.Select(r => SceneMagnets.Body(r.Index, r.Item.Node, scene.WorldPose(r.Item.Node.Id)))], remote!);
+        var charged = bodies.Index().Where(r => r.Item.Body.Charge != 0).ToArray();
+        if (charged.Length > 0)
+        {
+            charges = new([.. charged.Select(r => (r.Index, r.Item.Body.Charge))], remote!);
+            volumes = [.. charged.Select(r => remote!.Look(r.Index).Mass / r.Item.Body.Material.Density)];
+        }
         filled = [.. scene.InTreeOrder().OfType<SceneObject>().Where(n => n.Trait(TraitKeys.Gas) is not null)];
         var regions = filled.Select(n => Region(scene, n, meshes)).ToArray();
         if (regions.Length > 0 && (elastic.Length > 0 || fluid is not null))
@@ -184,7 +198,7 @@ public sealed class SceneWorld : IWorld
         pressed = [.. states.Select((s, i) => RigidLimit.OfOwnPull(elastic[i].Body, s.Totals.Mass))];
         centers = [.. states.Select(s => s.Center)];
         first = [.. states.Select(s => s.Totals), .. solids?.Totals() ?? [], .. water is null ? Array.Empty<ConservedTotals>() : new[] { water.Totals() }];
-        firstPotential = first.Sum(t => t.Potential) + PullEnergy + (magnets?.Energy ?? 0) + (gases?.Energy ?? 0);
+        firstPotential = first.Sum(t => t.Potential) + PullEnergy + (charges?.Energy ?? 0) + (magnets?.Energy ?? 0) + (gases?.Energy ?? 0);
     }
 
     /// <summary>物体どうしの引力の位置エネルギー。</summary>
@@ -214,24 +228,32 @@ public sealed class SceneWorld : IWorld
             solids?.Run(TimeStep);
         heat?.Run(TimeStep);
         steps++;
-        if (field?.Failed == true || water?.Failed == true)
+        if (field?.Crushed == true || field?.Failed == true && pressed.Max() > RigidLimit.Bound)
+        {
+            var (name, firm) = Softest();
+            Halt = new($"「{name}」が、重さの割に柔らかすぎる状態でぶつかりました。この先の変形は計算できません。ヤング率を {firm:G2} Pa 以上にするか、「変形」を「剛体」にしてください",
+                $"\"{name}\" collided while too soft for its mass, and its further deformation cannot be computed. Raise its Young's modulus to {firm:G2} Pa or more, or set its deformation to Rigid");
+        }
+        else if (field?.Failed == true || water?.Failed == true)
             Halt = new("計算が不安定になり、続けられません。速さや硬さの違いが大きすぎる可能性があります", "The computation became unstable and cannot continue; speeds or stiffnesses may differ too much");
     }
 
     public WorldView Look()
     {
-        if (seen is { } s && s.Step == steps)
+        // 計算が壊れた後は、最後に読んだ、壊れる前の状態を返す。
+        if (seen is { } s && (s.Step == steps || field?.Failed == true))
             return s.View;
         var poses = ImmutableDictionary.CreateBuilder<Guid, Pose>();
         var bodies = ImmutableDictionary.CreateBuilder<Guid, BodyReport>();
         var states = field?.Look() ?? [];
+        var circuits = magnets?.States.ToDictionary(c => c.Index, c => (c.Current, c.Voltage)) ?? [];
         for (var i = 0; i < elastic.Length; i++)
         {
             var (state, t) = (states[i], states[i].Totals);
             var from = elasticPoses[i];
             // 重心の動きだけを足し、格子で表した時の重心のずれを位置に出さない。
             poses[elastic[i].Node.Id] = new(state.Center + state.Turn.Rotate(from.Position - centers[i]), (state.Turn * from.Rotation).Normalized());
-            bodies[elastic[i].Node.Id] = new(t.Momentum * (1 / t.Mass), state.AngularVelocity, t.Mass, t.KineticEnergy, t.ElasticEnergy);
+            bodies[elastic[i].Node.Id] = new(t.Momentum * (1 / t.Mass), state.AngularVelocity, t.Mass, t.KineticEnergy, t.ElasticEnergy) { Circuit = circuits.TryGetValue(rigid.Length + i, out var c) ? c : null };
         }
         var liquid = water?.Totals() ?? default;
         var surfaces = Enumerable.Range(0, elastic.Length).Where(i => states[i].Surface is not null).ToImmutableDictionary(i => elastic[i].Node.Id, i => states[i].Surface!);
@@ -242,7 +264,6 @@ public sealed class SceneWorld : IWorld
             bodies[fluid.Node.Id] = new(liquid.Momentum * (1 / liquid.Mass), Vector3D.Zero, liquid.Mass, liquid.KineticEnergy, 0) { Temperature = water.Heat is null ? null : water.Temperature };
         }
         var parts = solids?.Totals() ?? [];
-        var circuits = magnets?.States.ToDictionary(c => c.Index, c => (c.Current, c.Voltage)) ?? [];
         for (var i = 0; i < rigid.Length; i++)
         {
             var (velocity, angular) = solids!.Speed(i);
@@ -261,7 +282,7 @@ public sealed class SceneWorld : IWorld
         }
         var view = new WorldView(poses.ToImmutable(), bodies.ToImmutable(), Report([.. states.Select(x => x.Totals), .. parts, .. water is null ? Array.Empty<ConservedTotals>() : new[] { liquid }]) with { Temperature = Warmth()?.Mean, HighestTemperature = Warmth()?.Highest })
         {
-            Surfaces = surfaces.AddRange(sections.Look((at, electric) => electric ? null : magnets?.Field(at) ?? new Vector3D[at.Length])),
+            Surfaces = surfaces.AddRange(sections.Look((at, electric) => electric ? charges?.Field(at, volumes) : magnets?.Field(at) ?? new Vector3D[at.Length])),
             Heat = Map(),
             Approximations = [.. Approximations(bodies.Values.Select(b => b.Velocity.Length).DefaultIfEmpty(0).Max())],
         };
@@ -361,7 +382,7 @@ public sealed class SceneWorld : IWorld
             yield return new(new("触れ合う物の間の熱", "Heat between touching bodies"), new("すき間なく触れるとみなす。点や線で触れる所は、格子1つほどの広さで触れるとみなす", "Perfect contact; point and line contacts are as wide as about one cell"),
                 new("実際の面はざらついていて、これより伝わりにくい", "Real surfaces are rough and conduct less"));
         }
-        if (sections.AnyElectric)
+        if (sections.AnyElectric && charges is null)
             yield return SceneMagnets.NoElectric;
         if (gases is not null)
         {
@@ -395,8 +416,14 @@ public sealed class SceneWorld : IWorld
                     Advice = new("輪が太すぎて、流れる電流と力がずれるおそれがあります。小半径を小さくすると正確になります", "The ring is too thick for its current and force to be accurate; reduce its minor radius"),
                 };
             }
+            if (elastic.Any(i => SceneMagnets.Is(i.Node)))
+                yield return new(new("変形する磁石とコイル", "Magnets and coils that deform"), new("磁場は、変形する前の形で求める。力は、合計とモーメントを保って物体の各部に分ける", "The field is that of the undeformed shape; the force is spread over the body, keeping its sum and moment"),
+                    new("物体の設定", "Object settings"));
             yield return new(new("磁石に引かれる物", "Bodies attracted by magnets"), new("鉄の板や、輪でない金属に流れる渦電流は扱わない", "Iron and eddy currents in metal other than rings are left out"), new("磁石とコイルどうしの間だけに力が働く", "Forces act only among magnets and coils"));
         }
+        if (charges is not null)
+            yield return new(new($"帯電した物体（{charges.Count}個）", $"Charged bodies ({charges.Count})"), new("クーロンの法則（光がすぐに届く）と四重極まで。電荷は物体の中に一様に分布して動かない（絶縁体）。動く電荷が作る磁場と、磁石から受ける力は扱わない", "Coulomb's law (light arrives at once) up to the quadrupole; charge is uniform and fixed in the body (insulator); magnetic effects of moving charges are left out"),
+                new("(最も速い物体の速さ ÷ 光速)²", "(Fastest body ÷ speed of light)²"), fastest * fastest / (light * light), 1e-4);
         if (cold.Length > 0)
             yield return new(new($"「{string.Join("」「", cold)}」の温度", $"Temperature of \"{string.Join("\", \"", cold)}\""), new("計算しない", "Not computed"), new("計算しない物の数", "Number of bodies left out"), cold.Length, 1)
             {
@@ -411,15 +438,22 @@ public sealed class SceneWorld : IWorld
             yield return new(new("剛体どうしの接触", "Contacts between rigid bodies"), new("クーロンの摩擦と、反発係数で表した衝突", "Coulomb friction and impacts with a restitution coefficient"), new("物体の設定", "Object settings"));
         if (field is not null)
         {
-            var (most, name) = (pressed.Max(), elastic[Array.IndexOf(pressed, pressed.Max())].Node.Name);
+            var (most, (name, firm)) = (pressed.Max(), Softest());
             yield return new(new("弾性体の、自分の引力による変形", "Deformation of elastic bodies by their own gravity"), new("無し", "None"),
                 new($"自分の引力による中心の圧力 ÷ ヤング率。最大は「{name}」", $"Central pressure of its own gravity ÷ Young's modulus; largest for \"{name}\""), most, RigidLimit.Bound)
             {
-                Advice = new($"「{name}」は重さの割に柔らかすぎて、実際には自分の引力でつぶれます。「変形」を「剛体」にするか、ヤング率と密度を見直してください", $"\"{name}\" is too soft for its mass and would collapse under its own gravity. Set its deformation to Rigid, or review its Young's modulus and density"),
+                Advice = new($"「{name}」は重さの割に柔らかすぎて、実際には自分の引力でつぶれます。引力で近づく動きは正しく計算しますが、形は保たれるとみなします。ぶつかる所まで見るには、ヤング率を {firm:G2} Pa 以上にしてください", $"\"{name}\" is too soft for its mass and would collapse under its own gravity. Its fall towards other bodies is correct, but its shape is assumed to hold. For collisions, raise its Young's modulus to {firm:G2} Pa or more"),
             };
         }
         if (fluid is not null)
             yield return new(new("流体と物体の間の引力", "Attraction between the fluid and bodies"), new("無し", "None"), new("日常の大きさでは、重さよりずっと小さい", "Far weaker than weight at everyday sizes"));
+    }
+
+    /// <summary>重さの割に最も柔らかい弾性体の名前と、自分の引力に耐えるのに要るヤング率 [Pa]。</summary>
+    private (string Name, double Young) Softest()
+    {
+        var i = Array.IndexOf(pressed, pressed.Max());
+        return (elastic[i].Node.Name, elastic[i].Body.Material.Young * pressed[i] / RigidLimit.Bound);
     }
 
     /// <summary>保存則の破れ。運動量などは合計が 0 になることもあるので、時刻0の物体ごとの大きさの和を基準にする。</summary>
@@ -436,7 +470,7 @@ public sealed class SceneWorld : IWorld
         var (pushed, turned) = solids?.Outside ?? default;
         var (fallen, swept) = field?.Outside ?? water?.Outside ?? default;
         var (outMomentum, outAngular) = (pushed + fallen, turned + swept);
-        var (heat, potential) = ((solids?.Heat ?? 0) + (field?.Heat ?? 0) + (magnets?.Heat ?? 0), b.Potential + PullEnergy + (magnets?.Energy ?? 0) + (gases?.Energy ?? 0));
+        var (heat, potential) = ((solids?.Heat ?? 0) + (field?.Heat ?? 0) + (magnets?.Heat ?? 0), b.Potential + PullEnergy + (charges?.Energy ?? 0) + (magnets?.Energy ?? 0) + (gases?.Energy ?? 0));
         if (water is not null)
         {
             // 失われたエネルギーは戻らない。増えた分は、誤差として残る。
@@ -470,7 +504,7 @@ public sealed class SceneWorld : IWorld
         var world = scene.WorldPose(node.Id);
         var body = new ContinuumBody(material, shape.Contains, shape.Min, shape.Max, p => velocity + Vector3D.Cross(spin, p - shape.Center))
         {
-            Exact = shape.Exact, Contact = new(dynamics.Real("friction"), dynamics.Real("restitution")), Fixed = dynamics.Text("model") == "fixed",
+            Charge = dynamics.Real("charge"), Exact = shape.Exact, Contact = new(dynamics.Real("friction"), dynamics.Real("restitution")), Fixed = dynamics.Text("model") == "fixed",
             Pivot = dynamics.Text("model") is "rigid" or "auto" && dynamics.Text("support") == "pivot" ? world.Transform(dynamics.Vector("pivot")) : null,
         };
         return new(node, shape, body, spin.Length > 0, group);
