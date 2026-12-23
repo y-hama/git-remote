@@ -43,7 +43,7 @@ public static class Validator
     {
         if (!double.IsFinite(value))
             return new("数値を入力してください", "Enter a finite number");
-        var unit = Units.Display(d.Dimension, scale);
+        var unit = d.Display(scale);
         string Show(double v) => $"{v / unit.SiPerUnit:G6} {unit.Symbol}".TrimEnd();
         if (d.ExclusiveMin && value <= d.Min)
             return new($"{Show(d.Min)} より大きくしてください", $"Must be greater than {Show(d.Min)}");

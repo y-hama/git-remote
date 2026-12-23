@@ -7,33 +7,8 @@ namespace UniPhys.Physics.Validation;
 /// <summary>星の集まりの検証に使う場面。重力定数、全質量、Plummer 球の大きさを1とする単位。</summary>
 public static class StarScenarios
 {
-    /// <summary>つり合った星団（Plummer 球）。位置と速度を、分布の式から引く（Aarseth–Hénon–Wielen 1974）。</summary>
-    public static Star[] Plummer(int count, int seed = 1)
-    {
-        var dice = new Random(seed);
-        Vector3D Any(double length)
-        {
-            var (z, angle) = (2 * dice.NextDouble() - 1, 2 * Math.PI * dice.NextDouble());
-            var side = Math.Sqrt(1 - z * z);
-            return length * new Vector3D(side * Math.Cos(angle), side * Math.Sin(angle), z);
-        }
-        var stars = new Star[count];
-        for (var i = 0; i < count; i++)
-        {
-            // 内側にある質量の割合を等間隔に取り、星の数による偏りを減らす。ごく遠くの星は除く。
-            var inside = (i + 0.5) / count * 0.999;
-            var r = 1 / Math.Sqrt(Math.Pow(inside, -2.0 / 3) - 1);
-            double share;
-            do
-                share = dice.NextDouble();
-            while (0.1 * dice.NextDouble() > share * share * Math.Pow(1 - share * share, 3.5));
-            stars[i] = new(1.0 / count, Any(r), Any(share * Math.Sqrt(2) * Math.Pow(1 + r * r, -0.25)));
-        }
-        var (center, drift) = (Vector3D.Zero, Vector3D.Zero);
-        foreach (var s in stars)
-            (center, drift) = (center + s.Position * s.Mass, drift + s.Velocity * s.Mass);
-        return [.. stars.Select(s => s with { Position = s.Position - center, Velocity = s.Velocity - drift })];
-    }
+    /// <summary>つり合った星団（Plummer 球）。</summary>
+    public static Star[] Plummer(int count, int seed = 1) => [.. StarField.Cluster(count, seed).Select(p => new Star(p.Mass, p.Position, p.Velocity))];
 
     /// <summary>星団を time だけ進めた時の、2 × 運動エネルギー ÷ 位置エネルギーの大きさ（つり合っていれば 1）の時間の平均、エネルギーのずれ、半分の質量が入る半径 ÷ 理論値の時間の平均。</summary>
     public static (double Virial, double Energy, double HalfRadius) Cluster(Accelerator accelerator, int count = 4096, double time = 10)

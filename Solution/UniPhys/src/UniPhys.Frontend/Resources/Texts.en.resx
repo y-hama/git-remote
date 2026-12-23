@@ -67,6 +67,10 @@
   <data name="CurrentValue" xml:space="preserve"><value>Current value</value></data>
   <data name="SceneInfo" xml:space="preserve"><value>Scene</value></data>
   <data name="Display" xml:space="preserve"><value>Display</value></data>
+  <data name="FitView" xml:space="preserve"><value>Fit the selection</value></data>
+  <data name="ScaleMillion" xml:space="preserve"><value>1 million years per second</value></data>
+  <data name="ScaleTenMillion" xml:space="preserve"><value>10 million years per second</value></data>
+  <data name="ScaleHundredMillion" xml:space="preserve"><value>100 million years per second</value></data>
   <data name="ShowGrid" xml:space="preserve"><value>Show grid</value></data>
   <data name="ShowAxes" xml:space="preserve"><value>Show axes</value></data>
   <data name="AmbientLight" xml:space="preserve"><value>Ambient lighting</value></data>

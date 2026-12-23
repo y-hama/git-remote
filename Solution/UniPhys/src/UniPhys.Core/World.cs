@@ -13,6 +13,8 @@ public sealed record BodyReport(Vector3D Velocity, Vector3D AngularVelocity, dou
     public (double Move, double Stress)? Strain { get; init; }
     /// <summary>重力で回り合う天体の、軌道と時計。天体のシーンでなければ null。</summary>
     public OrbitReport? Orbit { get; init; }
+    /// <summary>星の集まりの今の姿。星の集まりでなければ null。</summary>
+    public StarsReport? Stars { get; init; }
     /// <summary>閉じ込めた気体の圧力 [Pa] と体積 [m³]。気体でなければ null。</summary>
     public (double Pressure, double Volume)? Gas { get; init; }
     /// <summary>コイルの電流 [A] と、磁場の変化で生まれた電圧 [V]。コイルでない物体では null。</summary>
@@ -46,6 +48,12 @@ public readonly record struct Passage(Pose Pose, Vector3D Velocity, double Since
 /// <param name="Tilt">自転の軸が、始めから傾いた角 [rad]。</param>
 /// <param name="Waves">シーン全体が重力波として送り出している電力 [W]。</param>
 public sealed record OrbitReport(double Delay, double Distance, double Eccentricity, double Turned, double Tilt, double Waves);
+
+/// <summary>星の集まりの、今の広がりと動き。暗黒物質は含まない。</summary>
+/// <param name="HalfRadius">重心から測った、半分の星が入る半径 [m]。</param>
+/// <param name="Spread">重心から見た星の速さの、2乗の平均の平方根 [m/s]。</param>
+/// <param name="PointMass">1つの点が表す質量 [kg]。</param>
+public sealed record StarsReport(double HalfRadius, double Spread, double PointMass);
 
 /// <summary>系全体の量と、保存則の破れ。</summary>
 /// <param name="MassError">質量の変化 ÷ 時刻0の値。</param>

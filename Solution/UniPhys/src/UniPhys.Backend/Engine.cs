@@ -18,6 +18,8 @@ public sealed record EngineState(Scene Scene, long Revision, RunState Run, long 
     public Scene Shown { get; init; } = Scene;
     /// <summary>動いた物体の状態。まだ動かしていなければ null。</summary>
     public WorldView? World { get; init; }
+    /// <summary>元の形のままでない物体の、今の表面。</summary>
+    public IReadOnlyDictionary<Guid, Surface>? Surfaces => World?.Surfaces ?? StarField.Preview(Shown);
     /// <summary>計算を続けられずに止まった理由。</summary>
     public LocalizedText? Halt { get; init; }
     public Guid? Selection { get; init; }
@@ -86,7 +88,7 @@ public sealed class Engine : IDisposable
     {
         this.devices = devices;
         Meshes = meshes;
-        session = new(Scene.Create(SceneScale.Normal), scene => scene.Scale == SceneScale.Micro ? MicroWorld.Create(scene, devices.AcceleratorFor(DeviceRole.Physics), path => meshes.Find(path)?.Mesh) : AntennaWorld.Fits(scene) ? new AntennaWorld(scene) : RadioWorld.Fits(scene) ? new RadioWorld(scene, devices.AcceleratorFor(DeviceRole.Physics), path => meshes.Find(path)?.Mesh) : ChargeWorld.Fits(scene) ? new ChargeWorld(scene, path => meshes.Find(path)?.Mesh) : OrbitWorld.Fits(scene) ? new OrbitWorld(scene) : RelativityWorld.Fits(scene) ? new RelativityWorld(scene, path => meshes.Find(path)?.Mesh) : new SceneWorld(scene, devices.AcceleratorFor(DeviceRole.Physics), path => meshes.Find(path)?.Mesh,
+        session = new(Scene.Create(SceneScale.Normal), scene => scene.Scale == SceneScale.Micro ? MicroWorld.Create(scene, devices.AcceleratorFor(DeviceRole.Physics), path => meshes.Find(path)?.Mesh) : StarWorld.Fits(scene) ? new StarWorld(scene, devices.AcceleratorFor(DeviceRole.Physics)) : AntennaWorld.Fits(scene) ? new AntennaWorld(scene) : RadioWorld.Fits(scene) ? new RadioWorld(scene, devices.AcceleratorFor(DeviceRole.Physics), path => meshes.Find(path)?.Mesh) : ChargeWorld.Fits(scene) ? new ChargeWorld(scene, path => meshes.Find(path)?.Mesh) : OrbitWorld.Fits(scene) ? new OrbitWorld(scene) : RelativityWorld.Fits(scene) ? new RelativityWorld(scene, path => meshes.Find(path)?.Mesh) : new SceneWorld(scene, devices.AcceleratorFor(DeviceRole.Physics), path => meshes.Find(path)?.Mesh,
             createField: scene.Method == ElasticMethod.Mpm ? (accelerator, bodies, spins, size, outlines, gravity, solids) => new MpmField(accelerator, bodies, spins, size, outlines, gravity, solids) : null));
         saved = session.Scene;
         renderDevice = devices.DeviceFor(DeviceRole.Rendering).Id;
@@ -405,7 +407,7 @@ public sealed class Engine : IDisposable
 
                 if (refine)
                 {
-                    var better = tracer!.Refine(samples++, send, s.Shown, camera, s.Width, s.Height, handle, send && recycled.TryTake(out var area) ? area : null, s.World?.Surfaces, s.World?.Heat);
+                    var better = tracer!.Refine(samples++, send, s.Shown, camera, s.Width, s.Height, handle, send && recycled.TryTake(out var area) ? area : null, s.Surfaces, s.World?.Heat);
                     if (better is not null)
                         Show(better, null, true);
                     continue;
@@ -417,7 +419,7 @@ public sealed class Engine : IDisposable
                     tracer?.Dispose();
                     tracer = new(devices.Accelerator(devices.Devices.First(d => d.Id == next.renderDevice)), Meshes.Find);
                 }
-                var image = tracer!.Render(s.Shown, camera, s.Width, s.Height, handle, recycled.TryTake(out var bytes) ? bytes : null, s.World?.Surfaces, s.World?.Heat);
+                var image = tracer!.Render(s.Shown, camera, s.Width, s.Height, handle, recycled.TryTake(out var bytes) ? bytes : null, s.Surfaces, s.World?.Heat);
                 (last, samples) = (next, 1);
                 // 最初の1枚はカーネルの準備を含むため、負荷に数えない。
                 Show(image, warmingUp ? null : tracer.LastTimes, false);
@@ -426,7 +428,7 @@ public sealed class Engine : IDisposable
                 {
                     lock (history)
                     {
-                        history.Enqueue(new(++number, s.Shown, camera, s.Width, s.Height, s.World?.Surfaces));
+                        history.Enqueue(new(++number, s.Shown, camera, s.Width, s.Height, s.Surfaces));
                         if (history.Count > KeptFrames)
                             history.Dequeue();
                     }
@@ -504,7 +506,7 @@ public sealed class Engine : IDisposable
                     // 中止したら、残りの帯は描かない。
                     if (engine.state.Output is not { Phase: OutputPhase.Working } o || o.Id != output.Id)
                         return false;
-                    image ??= new(s.Shown, camera, width, height, samples, s.World?.Surfaces, heat: s.World?.Heat);
+                    image ??= new(s.Shown, camera, width, height, samples, s.Surfaces, heat: s.World?.Heat);
                     var more = image.Next(tracer);
                     var progress = image.Progress * 0.9;
                     engine.Report(output.Id, o => o with { Progress = progress });

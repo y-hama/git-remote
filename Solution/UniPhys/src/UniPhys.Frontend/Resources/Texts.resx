@@ -67,6 +67,10 @@
   <data name="CurrentValue" xml:space="preserve"><value>現在の値</value></data>
   <data name="SceneInfo" xml:space="preserve"><value>シーン情報</value></data>
   <data name="Display" xml:space="preserve"><value>表示設定</value></data>
+  <data name="FitView" xml:space="preserve"><value>選んだ物を画面に収める</value></data>
+  <data name="ScaleMillion" xml:space="preserve"><value>1秒で100万年</value></data>
+  <data name="ScaleTenMillion" xml:space="preserve"><value>1秒で1000万年</value></data>
+  <data name="ScaleHundredMillion" xml:space="preserve"><value>1秒で1億年</value></data>
   <data name="ShowGrid" xml:space="preserve"><value>グリッドの表示</value></data>
   <data name="ShowAxes" xml:space="preserve"><value>軸線の表示</value></data>
   <data name="AmbientLight" xml:space="preserve"><value>環境光による表示</value></data>

@@ -40,6 +40,37 @@ public static class FreeCameraControl
     public static FreeCamera Zoom(FreeCamera c, double steps, SceneScale scale)
     {
         var unit = Units.CharacteristicLength(scale);
-        return c with { Distance = Math.Clamp(c.Distance * Math.Pow(0.9, steps), 1e-3 * unit, 1e6 * unit) };
+        // マクロでは、中性子星から銀河の集まりまでを見る。
+        var farthest = scale == SceneScale.Macro ? 1e18 : 1e6;
+        return c with { Distance = Math.Clamp(c.Distance * Math.Pow(0.9, steps), (scale == SceneScale.Macro ? 1e-9 : 1e-3) * unit, farthest * unit) };
+    }
+
+    /// <summary>向きを変えずに、物体の全体が画面に収まる所へ動く。</summary>
+    public static FreeCamera Fit(FreeCamera c, Scene scene, Guid id)
+    {
+        var parts = scene.Subtree(id).OfType<SceneObject>().Select(n => (scene.WorldPose(n.Id).Position, Reach: Reach(n))).ToArray();
+        if (parts.Length == 0)
+            return c;
+        var middle = parts.Aggregate(Vector3D.Zero, (sum, p) => sum + p.Position) * (1.0 / parts.Length);
+        var reach = parts.Max(p => (p.Position - middle).Length + p.Reach);
+        return c with { Target = middle, Distance = 1.1 * (reach > 0 ? reach : Units.CharacteristicLength(scene.Scale)) / Math.Sin(Math.Min(c.Fov, 3) / 2) };
+    }
+
+    /// <summary>物体の中心から端までの、おおよその長さ。形が無ければ 0。</summary>
+    private static double Reach(SceneObject node)
+    {
+        if (node.Trait(TraitKeys.Stars) is { } stars)
+            return 2.5 * stars.Real("radius");
+        if (node.Trait(TraitKeys.Shape) is not { } shape)
+            return 0;
+        var size = shape.Text("kind") switch
+        {
+            "sphere" => shape.Real("radius"),
+            "box" => shape.Vector("size").Length / 2,
+            "cylinder" or "cone" => Math.Sqrt(shape.Real("radius") * shape.Real("radius") + shape.Real("height") * shape.Real("height") / 4),
+            "torus" => shape.Real("majorRadius") + shape.Real("minorRadius"),
+            _ => Units.CharacteristicLength(SceneScale.Normal),
+        };
+        return size * Math.Max(Math.Abs(node.Scale.X), Math.Max(Math.Abs(node.Scale.Y), Math.Abs(node.Scale.Z)));
     }
 }

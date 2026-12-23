@@ -1,3 +1,5 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
 using ILGPU;
 using ILGPU.Algorithms;
 using ILGPU.Runtime;
@@ -22,17 +24,23 @@ public sealed class StarSolver : IDisposable
     private readonly float softening2;
     private readonly double gravity;
     private readonly float[] masses;
+    /// <summary>CPU で力を求める時の、成分ごとに並べた位置と質量。GPU では使わない。</summary>
+    private readonly float[]? lanes;
+    private readonly StarPoint[] scratch;
     private readonly MemoryBuffer1D<StarPoint, Stride1D.Dense> positions, velocities, forces;
     private readonly Action<Index1D, int, float, ArrayView<StarPoint>, ArrayView<StarPoint>> pull;
     private readonly Action<Index1D, int, float, float, ArrayView<StarPoint>, ArrayView<StarPoint>, ArrayView<StarPoint>> move;
 
     /// <param name="gravity">重力定数。</param>
     /// <param name="softening">星のぼけの大きさ。星の間隔より十分小さくする。</param>
-    public StarSolver(Accelerator accelerator, IReadOnlyList<Star> stars, double gravity = 1, double softening = 0)
+    /// <param name="wide">CPU で、いくつもの組を一度に計算する命令を使う。</param>
+    public StarSolver(Accelerator accelerator, IReadOnlyList<Star> stars, double gravity = 1, double softening = 0, bool wide = true)
     {
         (this.accelerator, this.gravity, count, softening2) = (accelerator, gravity, stars.Count, (float)(softening * softening));
         block = accelerator.AcceleratorType == AcceleratorType.CPU ? 64 : 1;
         blocks = (count + block - 1) / block;
+        lanes = wide && accelerator.AcceleratorType == AcceleratorType.CPU ? new float[4 * Padded] : null;
+        scratch = new StarPoint[lanes is null ? 0 : count];
         masses = [.. stars.Select(s => (float)s.Mass)];
         // 力の計算では、質量に重力定数を掛けた値を使う。
         positions = accelerator.Allocate1D(stars.Select(s => new StarPoint((float)s.Position.X, (float)s.Position.Y, (float)s.Position.Z, (float)(gravity * s.Mass))).ToArray());
@@ -40,9 +48,12 @@ public sealed class StarSolver : IDisposable
         forces = accelerator.Allocate1D<StarPoint>(count);
         pull = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, float, ArrayView<StarPoint>, ArrayView<StarPoint>>(Pull);
         move = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, float, float, ArrayView<StarPoint>, ArrayView<StarPoint>, ArrayView<StarPoint>>(Move);
-        pull(blocks, block, softening2, positions.View, forces.View);
+        Attract();
         accelerator.Synchronize();
     }
+
+    /// <summary>命令の幅の倍数に切り上げた、星の数。</summary>
+    private int Padded => (count + Vector<float>.Count - 1) / Vector<float>.Count * Vector<float>.Count;
 
     public double Time { get; private set; }
 
@@ -52,7 +63,7 @@ public sealed class StarSolver : IDisposable
         for (var i = 0; i < steps; i++)
         {
             move(blocks, block, (float)(dt / 2), (float)dt, positions.View, velocities.View, forces.View);
-            pull(blocks, block, softening2, positions.View, forces.View);
+            Attract();
             move(blocks, block, (float)(dt / 2), 0, positions.View, velocities.View, forces.View);
             Time += dt;
         }
@@ -63,6 +74,55 @@ public sealed class StarSolver : IDisposable
     {
         var (x, v) = (positions.GetAsArray1D(), velocities.GetAsArray1D());
         return [.. x.Select((p, i) => new Star(masses[i], new(p.X, p.Y, p.Z), new(v[i].X, v[i].Y, v[i].Z)))];
+    }
+
+    /// <summary>最も深い所の、重力ポテンシャルの大きさ。</summary>
+    public double Depth() => forces.GetAsArray1D().Max(f => f.W);
+
+    private void Attract()
+    {
+        if (lanes is null)
+        {
+            pull(blocks, block, softening2, positions.View, forces.View);
+            return;
+        }
+        accelerator.Synchronize();
+        positions.View.CopyToCPU(scratch);
+        // 余った所の質量は 0 なので、力に加わらない。
+        var n = Padded;
+        for (var i = 0; i < count; i++)
+            (lanes[i], lanes[n + i], lanes[2 * n + i], lanes[3 * n + i]) = (scratch[i].X, scratch[i].Y, scratch[i].Z, scratch[i].W);
+        Parallel.For(0, blocks, at =>
+        {
+            var parts = MemoryMarshal.Cast<float, Vector<float>>(lanes.AsSpan());
+            var m = parts.Length / 4;
+            var px = parts[..m];
+            var py = parts.Slice(m, m);
+            var pz = parts.Slice(2 * m, m);
+            var pw = parts.Slice(3 * m, m);
+            var soft = new Vector<float>(softening2);
+            for (var i = at * block; i < Math.Min((at + 1) * block, count); i++)
+            {
+                var (ox, oy, oz) = (new Vector<float>(lanes[i]), new Vector<float>(lanes[n + i]), new Vector<float>(lanes[2 * n + i]));
+                Vector<float> x = default, y = default, z = default, potential = default;
+                for (var j = 0; j < px.Length; j++)
+                {
+                    var (dx, dy, dz) = (px[j] - ox, py[j] - oy, pz[j] - oz);
+                    var square = dx * dx + dy * dy + dz * dz;
+                    var whole = square + soft;
+                    // 自分自身（同じ位置）からは、力もエネルギーも受けない。
+                    var near = Vector.ConditionalSelect(Vector.Equals(square, Vector<float>.Zero), Vector<float>.Zero, Vector<float>.One / Vector.SquareRoot(whole));
+                    var u = pw[j] * near;
+                    var strength = u * near * near;
+                    x += dx * strength;
+                    y += dy * strength;
+                    z += dz * strength;
+                    potential += u;
+                }
+                scratch[i] = new(Vector.Sum(x), Vector.Sum(y), Vector.Sum(z), Vector.Sum(potential));
+            }
+        });
+        forces.View.CopyFromCPU(scratch);
     }
 
     /// <summary>運動エネルギー、引力の位置エネルギー、運動量。</summary>
