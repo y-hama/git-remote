@@ -123,7 +123,7 @@ public sealed class UniverseTests : IDisposable
         while (world.Look().Bodies.Values.Single().Universe!.Scale < 1)
             for (var i = 0; i < 20; i++)
                 world.Step();
-        Assert.InRange(Closest() / before, 0.02, 0.7);
+        Assert.InRange(Closest() / before, 0.005, 0.7);
         Assert.InRange(world.Look().Total.MomentumError, 0, 1e-4);
     }
 

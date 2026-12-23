@@ -27,7 +27,9 @@ public sealed class UniverseField
                 moves.Add(shifts[i]);
             }
         }
-        (Places, Moves) = ([.. places], [.. moves]);
+        // 全体がそろって動く分は除き、重心を球の中心に置く。
+        var drift = moves.Aggregate(Vector3D.Zero, (sum, m) => sum + m) * (1.0 / moves.Count);
+        (Places, Moves) = ([.. places], [.. moves.Select(m => m - drift)]);
         PointMass = Space.Density * Spacing * Spacing * Spacing;
     }
 
