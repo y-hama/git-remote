@@ -143,7 +143,7 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         await page.GetByTestId("tree").Locator(".tail").ClickAsync();
         await page.GetByTestId("add").ClickAsync();
         await page.GetByTestId("add-Mesh").ClickAsync();
-        await page.GetByTestId("parts-folder").ClickAsync();
+        await Expect(page.GetByTestId("folder")).ToHaveValueAsync(app.Parts);
         await Choose("包み");
         await Expect(page.GetByTestId("node")).ToHaveCountAsync(7);
         await page.CloseAsync();
@@ -622,21 +622,37 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
     [Fact]
     public async Task Scene_with_mesh_is_saved_and_reopened()
     {
-        File.WriteAllText(Path.Combine(app.Folder, "四面体.obj"), "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 3 2\nf 1 2 4\nf 1 4 3\nf 2 3 4\n");
-        File.WriteAllText(Path.Combine(app.Folder, "穴あき.obj"), "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n");
+        var meshes = Directory.CreateDirectory(Path.Combine(app.Folder, "meshes")).FullName;
+        File.WriteAllText(Path.Combine(meshes, "四面体.obj"), "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 3 2\nf 1 2 4\nf 1 4 3\nf 2 3 4\n");
+        File.WriteAllText(Path.Combine(meshes, "穴あき.obj"), "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n");
         var page = await app.Open();
         async Task Choose(string name)
         {
             await page.GetByTestId("entry").Filter(new() { HasText = name }).ClickAsync();
             await page.GetByTestId("file-accept").ClickAsync();
         }
-        await Menu(page, "File", "import-mesh");
-        await Choose("穴あき");
+        async Task Import(string name)
+        {
+            await Menu(page, "File", "import-mesh");
+            await Expect(page.GetByTestId("folder")).ToHaveValueAsync(app.Parts);
+            await page.GetByTestId("folder").FillAsync(meshes);
+            await page.GetByTestId("folder").PressAsync("Enter");
+            await Choose(name);
+        }
+        await Import("穴あき");
         await Expect(page.GetByTestId("notice")).ToContainTextAsync("閉じていない");
-        await Menu(page, "File", "import-mesh");
-        await Choose("四面体");
+        await Import("四面体");
         await Expect(Node(page, "四面体01")).ToBeVisibleAsync();
         await Expect(page.GetByTestId("title")).ToContainTextAsync("*");
+
+        // 使っているメッシュを選び直す時は、そのフォルダを開き、そのファイルを選んでおく。
+        await page.GetByTestId("tab-shape").ClickAsync();
+        await page.GetByTestId("shape.file").ClickAsync();
+        await Expect(page.GetByTestId("folder")).ToHaveValueAsync(meshes);
+        await Expect(page.GetByTestId("file-name")).ToHaveValueAsync("四面体.obj");
+        await page.GetByTestId("parts-folder").ClickAsync();
+        await Expect(page.GetByTestId("folder")).ToHaveValueAsync(app.Parts);
+        await page.GetByTestId("files").GetByText("キャンセル").ClickAsync();
 
         await Menu(page, "File", "save-as");
         await page.GetByTestId("file-name").FillAsync("保存試験");
@@ -646,6 +662,7 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         await Expect(page.GetByTestId("node")).ToHaveCountAsync(0);
         await Menu(page, "File", "open");
         await page.GetByTestId("confirm-accept").ClickAsync();
+        await Expect(page.GetByTestId("folder")).ToHaveValueAsync(app.Folder);
         await Choose("保存試験");
         await Expect(Node(page, "四面体01")).ToBeVisibleAsync();
         await page.CloseAsync();
