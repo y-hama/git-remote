@@ -1,3 +1,7 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
 using ILGPU;
 using ILGPU.Algorithms;
 using ILGPU.Runtime;
@@ -22,17 +26,23 @@ public sealed class StarSolver : IDisposable
     private readonly float softening2;
     private readonly double gravity;
     private readonly float[] masses;
+    /// <summary>CPU で力を求める時の、成分ごとに並べた位置と質量。GPU では使わない。</summary>
+    private readonly float[]? lanes;
+    private readonly StarPoint[] scratch;
     private readonly MemoryBuffer1D<StarPoint, Stride1D.Dense> positions, velocities, forces;
     private readonly Action<Index1D, int, float, ArrayView<StarPoint>, ArrayView<StarPoint>> pull;
     private readonly Action<Index1D, int, float, float, ArrayView<StarPoint>, ArrayView<StarPoint>, ArrayView<StarPoint>> move;
 
     /// <param name="gravity">重力定数。</param>
     /// <param name="softening">星のぼけの大きさ。星の間隔より十分小さくする。</param>
-    public StarSolver(Accelerator accelerator, IReadOnlyList<Star> stars, double gravity = 1, double softening = 0)
+    /// <param name="wide">CPU で、いくつもの組を一度に計算する命令を使う。</param>
+    public StarSolver(Accelerator accelerator, IReadOnlyList<Star> stars, double gravity = 1, double softening = 0, bool wide = true)
     {
         (this.accelerator, this.gravity, count, softening2) = (accelerator, gravity, stars.Count, (float)(softening * softening));
         block = accelerator.AcceleratorType == AcceleratorType.CPU ? 64 : 1;
         blocks = (count + block - 1) / block;
+        lanes = wide && accelerator.AcceleratorType == AcceleratorType.CPU ? new float[4 * Padded] : null;
+        scratch = new StarPoint[lanes is null ? 0 : count];
         masses = [.. stars.Select(s => (float)s.Mass)];
         // 力の計算では、質量に重力定数を掛けた値を使う。
         positions = accelerator.Allocate1D(stars.Select(s => new StarPoint((float)s.Position.X, (float)s.Position.Y, (float)s.Position.Z, (float)(gravity * s.Mass))).ToArray());
@@ -40,9 +50,12 @@ public sealed class StarSolver : IDisposable
         forces = accelerator.Allocate1D<StarPoint>(count);
         pull = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, float, ArrayView<StarPoint>, ArrayView<StarPoint>>(Pull);
         move = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, float, float, ArrayView<StarPoint>, ArrayView<StarPoint>, ArrayView<StarPoint>>(Move);
-        pull(blocks, block, softening2, positions.View, forces.View);
+        Attract();
         accelerator.Synchronize();
     }
+
+    /// <summary>命令の幅の倍数に切り上げた、星の数。</summary>
+    private int Padded => (count + Vector512<float>.Count - 1) / Vector512<float>.Count * Vector512<float>.Count;
 
     public double Time { get; private set; }
 
@@ -52,7 +65,7 @@ public sealed class StarSolver : IDisposable
         for (var i = 0; i < steps; i++)
         {
             move(blocks, block, (float)(dt / 2), (float)dt, positions.View, velocities.View, forces.View);
-            pull(blocks, block, softening2, positions.View, forces.View);
+            Attract();
             move(blocks, block, (float)(dt / 2), 0, positions.View, velocities.View, forces.View);
             Time += dt;
         }
@@ -64,6 +77,65 @@ public sealed class StarSolver : IDisposable
         var (x, v) = (positions.GetAsArray1D(), velocities.GetAsArray1D());
         return [.. x.Select((p, i) => new Star(masses[i], new(p.X, p.Y, p.Z), new(v[i].X, v[i].Y, v[i].Z)))];
     }
+
+    /// <summary>最も深い所の、重力ポテンシャルの大きさ。</summary>
+    public double Depth() => forces.GetAsArray1D().Max(f => f.W);
+
+    private void Attract()
+    {
+        if (lanes is null)
+        {
+            pull(blocks, block, softening2, positions.View, forces.View);
+            return;
+        }
+        accelerator.Synchronize();
+        positions.View.CopyToCPU(scratch);
+        // 余った所の質量は 0 なので、力に加わらない。
+        var n = Padded;
+        for (var i = 0; i < count; i++)
+            (lanes[i], lanes[n + i], lanes[2 * n + i], lanes[3 * n + i]) = (scratch[i].X, scratch[i].Y, scratch[i].Z, scratch[i].W);
+        Parallel.For(0, blocks, at =>
+        {
+            var parts = MemoryMarshal.Cast<float, Vector512<float>>(lanes.AsSpan());
+            var m = parts.Length / 4;
+            var px = parts[..m];
+            var py = parts.Slice(m, m);
+            var pz = parts.Slice(2 * m, m);
+            var pw = parts.Slice(3 * m, m);
+            var (soft, half, three) = (Vector512.Create(softening2), Vector512.Create(0.5f), Vector512.Create(3f));
+            for (var i = at * block; i < Math.Min((at + 1) * block, count); i++)
+            {
+                var (ox, oy, oz) = (Vector512.Create(lanes[i]), Vector512.Create(lanes[n + i]), Vector512.Create(lanes[2 * n + i]));
+                Vector512<float> x = default, y = default, z = default, potential = default;
+                for (var j = 0; j < px.Length; j++)
+                {
+                    var (dx, dy, dz) = (px[j] - ox, py[j] - oy, pz[j] - oz);
+                    var square = Vector512.MultiplyAddEstimate(dx, dx, Vector512.MultiplyAddEstimate(dy, dy, dz * dz));
+                    var whole = square + soft;
+                    // 平方根の逆数の近似値を、ニュートン法で1回直すと、FP32 の桁まで合う。
+                    var guess = Guess(whole);
+                    var near = half * guess * (three - whole * guess * guess);
+                    // 自分自身（同じ位置）からは、力もエネルギーも受けない。
+                    near = Vector512.ConditionalSelect(Vector512.Equals(square, Vector512<float>.Zero), Vector512<float>.Zero, near);
+                    var u = pw[j] * near;
+                    var strength = u * near * near;
+                    x = Vector512.MultiplyAddEstimate(dx, strength, x);
+                    y = Vector512.MultiplyAddEstimate(dy, strength, y);
+                    z = Vector512.MultiplyAddEstimate(dz, strength, z);
+                    potential += u;
+                }
+                scratch[i] = new(Vector512.Sum(x), Vector512.Sum(y), Vector512.Sum(z), Vector512.Sum(potential));
+            }
+        });
+        forces.View.CopyFromCPU(scratch);
+    }
+
+    /// <summary>平方根の逆数の近似値。専用の命令があれば使う。</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector512<float> Guess(Vector512<float> v) =>
+        Avx512F.IsSupported ? Avx512F.ReciprocalSqrt14(v)
+        : Avx.IsSupported ? Vector512.Create(Avx.ReciprocalSqrt(v.GetLower()), Avx.ReciprocalSqrt(v.GetUpper()))
+        : Vector512<float>.One / Vector512.Sqrt(v);
 
     /// <summary>運動エネルギー、引力の位置エネルギー、運動量。</summary>
     public (double Kinetic, double Potential, Vector3D Momentum) Totals()
