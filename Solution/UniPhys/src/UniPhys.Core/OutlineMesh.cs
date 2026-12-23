@@ -176,8 +176,9 @@ public static class OutlineMesh
         public Fill(Bridge bridge, double[] origin, int[] count, double step)
         {
             (this.bridge, this.origin, this.count, this.step) = (bridge, origin, count, step);
-            low = [.. Enumerable.Range(0, 3).Select(a => Math.Max(0, (int)Math.Ceiling((Along(bridge.Low, a) - origin[a]) / step)))];
-            size = [.. Enumerable.Range(0, 3).Select(a => Math.Max(0, Math.Min(count[a] - 1, (int)Math.Floor((Along(bridge.High, a) - origin[a]) / step)) - low[a] + 1))];
+            // 形の外の点まで1つ広げて調べ、端の面も、正しい位置で切る。
+            low = [.. Enumerable.Range(0, 3).Select(a => Math.Max(0, (int)Math.Floor((Along(bridge.Low, a) - origin[a]) / step)))];
+            size = [.. Enumerable.Range(0, 3).Select(a => Math.Max(0, Math.Min(count[a] - 1, (int)Math.Ceiling((Along(bridge.High, a) - origin[a]) / step)) - low[a] + 1))];
             inside = new bool[size[0] * size[1] * size[2]];
             Parallel.For(0, size[2], z =>
             {

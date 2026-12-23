@@ -40,6 +40,17 @@ public class JoinedMeshTests
     private static int Euler(Mesh mesh) => mesh.Vertices.Length - mesh.Triangles.Length / 2;
 
     [Fact]
+    public void Faces_at_the_edge_of_the_filled_part_stay_in_place()
+    {
+        // 重なる2つの箱でできた物に、下から棒をつなぐ。埋める所は、箱の前後の面にも届く。
+        const double step = 3.0 / 128;
+        var mesh = JoinedMesh.Of([[Box(new(-1, -0.5, 0), new(1, 0.5, 0.8)), Box(new(-0.8, -0.5, 0.1), new(0.8, 0.5, 0.9))], [Box(new(-0.3, -0.3, -2), new(0.3, 0.3, 0))]], step, strength: 2);
+        AssertClosed(mesh);
+        Assert.InRange(mesh.Vertices.Max(v => Math.Abs(v.Y)), 0.5 - 0.15 * step, 0.5 + 0.15 * step);
+        Assert.InRange(mesh.Vertices.Max(v => Math.Abs(v.X)), 1 - 0.15 * step, 1 + 0.15 * step);
+    }
+
+    [Fact]
     public void Separate_balls_are_joined_by_the_trace_of_a_rolling_ball()
     {
         const double gap = 0.6, step = 4.6 / 128;

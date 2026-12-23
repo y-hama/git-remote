@@ -142,9 +142,9 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
 
     public override Task<Result> SaveOutline(SaveNodeRequest request, ServerCallContext context) => Task.FromResult(SaveMesh(request, false));
 
-    public override Task<Result> SaveJoined(SaveNodeRequest request, ServerCallContext context) => Task.FromResult(SaveNode(request, [".stl", ".obj"], (scene, id, path) =>
+    public override Task<Result> SaveJoined(SaveJoinedRequest request, ServerCallContext context) => Task.FromResult(SaveNode(new() { Id = request.Id, Path = request.Path }, [".stl", ".obj"], (scene, id, path) =>
     {
-        var (mesh, thin) = GroupShape.Joined(SceneEditor.Extract(scene, id), file => engine.Meshes.Load(file).Mesh);
+        var (mesh, thin) = GroupShape.Joined(SceneEditor.Extract(scene, id), file => engine.Meshes.Load(file).Mesh, request.Width switch { JoinWidth.Thin => 0.5, JoinWidth.Thick => 2, _ => 1 });
         MeshFile.Save(mesh, path);
         return AtStart(thin);
     }));

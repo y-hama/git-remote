@@ -457,6 +457,31 @@ public sealed class ApiTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task Width_of_the_joins_is_chosen_when_saving()
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            string group = Guid.NewGuid().ToString(), other = Guid.NewGuid().ToString();
+            EditItem[] Box(string id) => [new() { AddNode = new() { Id = id, Name = "箱", Parent = group, Traits = { "shape" } } }, new() { SetProperty = new() { Id = id, Trait = "shape", Property = "kind", Value = new() { Text = "box" } } }];
+            await backend.Edit(false, [new EditItem { AddNode = new() { Id = group, Name = "組", IsGroup = true } }, .. Box(Guid.NewGuid().ToString()), .. Box(other), MoveTo(other, 1.6)]);
+            async Task<double> Volume(JoinWidth width)
+            {
+                var path = Path.Combine(folder.FullName, $"{width}.stl");
+                Assert.Equal(Status.Applied, (await backend.Scene.SaveJoinedAsync(new() { Id = group, Path = path, Width = width })).Status);
+                return Core.MeshFile.Load(path).Fill().Volume;
+            }
+            var (thin, normal, thick) = (await Volume(JoinWidth.Thin), await Volume(JoinWidth.Normal), await Volume(JoinWidth.Thick));
+            // 2つを包む凸包の体積は 2.6。
+            Assert.True(2 < thin && 1.005 * thin < normal && 1.005 * normal < thick && thick < 2.6, $"{thin} {normal} {thick}");
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

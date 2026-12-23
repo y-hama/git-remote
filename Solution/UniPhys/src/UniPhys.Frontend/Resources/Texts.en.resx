@@ -233,6 +233,10 @@
   <data name="SaveOutlineHint" xml:space="preserve"><value>Merges the whole group into one shape, keeping dents and holes, and saves it as STL or OBJ. With joints, each jointed part becomes its own mesh and the joints are kept</value></data>
   <data name="SaveJoined" xml:space="preserve"><value>Save smoothly joined mesh…</value></data>
   <data name="SaveJoinedHint" xml:space="preserve"><value>Keeps the shape of each object, joins the objects with rounded surfaces, and saves one shape as STL or OBJ. Separate objects are joined too. Joints are not kept</value></data>
+  <data name="JoinWidth" xml:space="preserve"><value>Width of the joins</value></data>
+  <data name="JoinWidthThin" xml:space="preserve"><value>Thin</value></data>
+  <data name="JoinWidthNormal" xml:space="preserve"><value>Normal</value></data>
+  <data name="JoinWidthThick" xml:space="preserve"><value>Thick</value></data>
   <data name="JoinedSaved" xml:space="preserve"><value>Joined mesh saved. Add it with Add &gt; Mesh….</value></data>
   <data name="OutlineSaved" xml:space="preserve"><value>Outline mesh saved. Add it with Add &gt; Mesh….</value></data>
   <data name="Joint" xml:space="preserve"><value>Joint</value></data>
