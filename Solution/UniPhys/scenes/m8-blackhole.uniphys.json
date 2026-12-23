@@ -48,13 +48,13 @@
             "spin": 0.6,
             "disk": "thin",
             "diskRadius": 20,
-            "diskTemperature": 4500,
-            "diskShift": 0,
+            "diskTemperature": 5500,
+            "diskShift": 1,
             "diskDetail": 1,
-            "diskDepth": 2,
+            "diskDepth": 8,
             "sky": "stars",
-            "glare": 0.6,
-            "fabric": "none"
+            "diskPower": 0.12,
+            "exposure": 1.2
           }
         }
       ]

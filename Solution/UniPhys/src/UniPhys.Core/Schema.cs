@@ -414,14 +414,16 @@ public static class SchemaCatalog
             {
                 EditableWhileRunning = true, Min = 0.01, Max = 1000, VisibleWhen = ("disk", ["thin"]), Default = _ => new PropertyValue.Real(3),
             },
+            new("diskPower", PropertyType.Real, new("円盤の明るさ ÷ 限界の明るさ", "Luminosity ÷ Eddington limit"), new("限界は、光の圧力でガスが吹き飛ぶ明るさ（エディントン光度）。明るい円盤ほど、光の圧力で厚くふくらむ。0 なら、厚みの無い面として描く", "Relative to the brightness at which light blows the gas away; brighter disks are puffed up by light. 0 draws a surface without thickness"))
+            {
+                Min = 0, Max = 0.5, EditableWhileRunning = true, VisibleWhen = ("disk", ["thin"]), Default = _ => new PropertyValue.Real(0.1),
+            },
             Choice("sky", new("背景の星空", "Starry sky"), new("星の光も、ブラックホールのそばで曲がる。星の並びは乱数で作ったもの", "Starlight bends near the hole too; the stars are placed at random"), false, "stars",
                 new("stars", new("描く", "Shown")), new("none", new("描かない", "Hidden"))) with { EditableWhileRunning = true, VisibleWhen = ("disk", ["none", "thin"]) },
-            new("glare", PropertyType.Real, new("光のにじみ", "Glare"), new("明るい光が、カメラのレンズの中で周りににじむ強さ。0 より大きい時は、明るすぎる所の色も、フィルムのようになだらかに残す。0 なら、光の量をそのまま表す", "How much bright light spreads inside the camera lens. Above 0, very bright parts also keep their color as film does; 0 shows the amount of light as it is"))
+            new("exposure", PropertyType.Real, new("露出", "Exposure"), new("カメラが光を集める量。明るすぎる所と暗い所の差は、映画のフィルムと同じようになだらかに縮めて見せる。0 なら、縮めずに、光の量をそのまま表す", "Light gathered by the camera; the range of brightness is compressed as on film. 0 shows the light as it is"))
             {
-                EditableWhileRunning = true, Min = 0, Max = 1, VisibleWhen = ("disk", ["none", "thin"]), Default = _ => new PropertyValue.Real(0.4),
+                EditableWhileRunning = true, Min = 0, Max = 100, VisibleWhen = ("disk", ["none", "thin"]), Default = _ => new PropertyValue.Real(1),
             },
-            Choice("fabric", new("時空の形", "Shape of spacetime"), new("赤道面の空間の曲がりを、くぼんだ網として重ねて描く。網の上の長さが、その場で測った本当の長さになる。渦は、回転に空間が引きずられる様子、色は時間の遅れを表す。質量や回転を変えると、形が変わる", "Overlays the curved space of the equatorial plane as a sunken net whose lengths are the true local ones. The swirl shows space dragged by the spin, the color shows slowed time; change the mass or spin to reshape it"), false, "none",
-                new("none", new("描かない", "Hidden")), new("net", new("くぼんだ網", "Sunken net"))) with { EditableWhileRunning = true },
             new("gasDensity", PropertyType.Real, new("気体の最も濃い所の密度", "Highest density of the gas"), new("始めの値。電波の明るさと透け方を決める。流れ方には影響しない。M87 の中心では 1e-17〜1e-14 kg/m³ と見積もられている", "Initial value; sets the brightness and opacity of the radio waves, not the flow; estimated at 1e-17 to 1e-14 kg/m³ at the center of M87"))
             {
                 Dimension = Dimension.Density, Min = 0, ExclusiveMin = true, RequiresReset = true, VisibleWhen = ("disk", ["gas"]), Default = _ => new PropertyValue.Real(1e-15),
