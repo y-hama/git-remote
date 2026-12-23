@@ -22,7 +22,9 @@ public sealed partial class RigidSolver
         public required Vector3D Axis { get; init; }
         public required Vector3D U { get; init; }
         public required Vector3D V { get; init; }
-        /// <summary>時刻0から動いた角度か距離。何回も回った時は、回った数だけ増える。</summary>
+        /// <summary>傾きを測る、B の側の軸。</summary>
+        public required Vector3D Mate { get; init; }
+        /// <summary>今の角度か距離。何回も回った時は、回った数だけ増える。</summary>
         public double Value;
         public (double Force, double Torque) Load;
         public JointMotor? Motor;
@@ -81,7 +83,9 @@ public sealed partial class RigidSolver
         var axis = setup.Axis.Normalized();
         var u = Vector3D.Cross(axis, Math.Abs(axis.X) < 0.7 ? Vector3D.UnitX : Vector3D.UnitY).Normalized();
         var reach = Math.Min(Size(a), Size(b));
-        return new() { Setup = setup, A = a, B = b, Reach = double.IsFinite(reach) ? reach : 1, Axis = axis, U = u, V = Vector3D.Cross(axis, u), Motor = setup.Motor, Brake = setup.Brake };
+        var mate = setup.SecondAxis?.Normalized() ?? axis;
+        return new() { Setup = setup, A = a, B = b, Reach = double.IsFinite(reach) ? reach : 1, Axis = axis, U = u, V = Vector3D.Cross(axis, u), Mate = mate,
+            Value = setup.Kind == JointKind.Ball ? Math.Atan2(Vector3D.Cross(axis, mate).Length, Vector3D.Dot(axis, mate)) : setup.Start, Motor = setup.Motor, Brake = setup.Brake };
     }
 
     private Island[] FindIslands()
@@ -260,13 +264,13 @@ public sealed partial class RigidSolver
         switch (j.Setup.Kind)
         {
             case JointKind.Slide:
-                return Vector3D.Dot(PointOf(j.B, j.Setup.Point) - PointOf(j.A, j.Setup.Point), turnA.Rotate(j.Axis));
+                return j.Setup.Start + Vector3D.Dot(PointOf(j.B, j.Setup.Point) - PointOf(j.A, j.Setup.Point), turnA.Rotate(j.Axis));
             case JointKind.Ball:
-                var (from, to) = (turnA.Rotate(j.Axis), turnB.Rotate(j.Axis));
+                var (from, to) = (turnA.Rotate(j.Axis), turnB.Rotate(j.Mate));
                 return Math.Atan2(Vector3D.Cross(from, to).Length, Vector3D.Dot(from, to));
             default:
                 var q = turnA.Conjugate() * turnB;
-                var angle = 2 * Math.Atan2(q.X * j.Axis.X + q.Y * j.Axis.Y + q.Z * j.Axis.Z, q.W);
+                var angle = j.Setup.Start + 2 * Math.Atan2(q.X * j.Axis.X + q.Y * j.Axis.Y + q.Z * j.Axis.Z, q.W);
                 // 前の値に最も近い回転の数を選ぶ。
                 return angle + 2 * Math.PI * Math.Round((j.Value - angle) / (2 * Math.PI));
         }
@@ -287,7 +291,7 @@ public sealed partial class RigidSolver
             return LeverOf(j, at, axis, default);
         if (j.Setup.Kind == JointKind.Hinge)
             return LeverOf(j, at, default, axis);
-        var tilt = Vector3D.Cross(axis, TurnOf(j.B).Rotate(j.Axis));
+        var tilt = Vector3D.Cross(axis, TurnOf(j.B).Rotate(j.Mate));
         return tilt.Length < 1e-9 ? null : LeverOf(j, at, default, tilt.Normalized());
     }
 

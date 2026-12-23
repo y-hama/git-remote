@@ -58,8 +58,12 @@ public sealed record RigidJoint(JointKind Kind, int First, int Second, Vector3D 
 {
     public const int Space = -1;
 
-    /// <summary>動ける範囲。Hinge では角度 [rad]、Slide では距離 [m]。時刻0を 0 とする。Ball では High だけを使い、軸が傾ける角度とする。null なら限らない。</summary>
+    /// <summary>動ける範囲。Hinge では角度 [rad]、Slide では距離 [m]。0 は、時刻0から Start だけ戻った所。Ball では High だけを使い、軸が傾ける角度とする。null なら限らない。</summary>
     public (double Low, double High)? Range { get; init; }
+    /// <summary>時刻0の角度か距離。Ball では使わない。</summary>
+    public double Start { get; init; }
+    /// <summary>Ball で傾きを測る時の、Second の側の軸。時刻0のもの。null なら Axis と同じで、傾いていない。</summary>
+    public Vector3D? SecondAxis { get; init; }
     /// <summary>動きに比例する抵抗。Hinge と Ball では [N·m·s]、Slide では [N·s/m]。</summary>
     public double Damping { get; init; }
     /// <summary>初めのモーター。動いている間も RigidSolver.SetMotor で変えられる。Ball には無い。</summary>
@@ -71,7 +75,7 @@ public sealed record RigidJoint(JointKind Kind, int First, int Second, Vector3D 
 }
 
 /// <summary>関節の今の状態。</summary>
-/// <param name="Value">時刻0から動いた角度 [rad] か距離 [m]。Ball では、軸の傾き。</param>
+/// <param name="Value">RigidJoint.Range と同じ 0 から測った、角度 [rad] か距離 [m]。Ball では、軸の傾き。</param>
 /// <param name="Force">関節の点が受けている力 [N]。</param>
 /// <param name="Torque">関節が、動ける向きのほかに受けている力のモーメント [N·m]。</param>
 public readonly record struct JointState(double Value, double Force, double Torque)

@@ -33,5 +33,9 @@ public class JointMarkTests(RayTracerFixture fixture) : IClassFixture<RayTracerF
         Assert.All(changed, i => Assert.InRange(Math.Abs(i % W + 0.5 - x) + Math.Abs(i / W + 0.5 - y), 0, 40));
         Assert.Equal(joint, JointMarks.Pick(scene, camera, x, y, W, H));
         Assert.Null(JointMarks.Pick(scene, camera, x + 20, y, W, H));
+
+        // フィックスすると、印が緑になる。
+        var green = fixture.Tracer.Render(SceneEditor.Apply(scene, new SceneEdit.SetProperty(joint, TraitKeys.Joint, "fix", new PropertyValue.Text("on"))).Scene, camera, W, H, joints: true).Rgba;
+        Assert.InRange(changed.Count(i => green[4 * i + 1] > green[4 * i] + 30), changed.Length / 2, changed.Length);
     }
 }

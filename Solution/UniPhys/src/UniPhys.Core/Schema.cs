@@ -278,7 +278,22 @@ public static class SchemaCatalog
                 new("hinge", new("ちょうつがい（ひじ、車輪）", "Hinge (elbow, wheel)")), new("ball", new("玉（肩）", "Ball (shoulder)")), new("slide", new("スライド（ピストン）", "Slider (piston)"))),
             Joined("first", new("つなぐ物 1", "Object 1")),
             Joined("second", new("つなぐ物 2", "Object 2")),
-            Choice("turnRange", new("動く範囲", "Range"), new("時刻0の角度を 0° とする", "The angle at time 0 is 0°"), true, "free",
+            Choice("fix", new("フィックス", "Fix"), new("再生前に物を動かした時の動き方。入れると、つないだ物も、この関節の向きと範囲に従って一緒に動き、範囲の外には動かない。再生中の動きは変わらない", "How objects move when you place them before playing. When on, the joined objects move together, only the way this joint allows and never past its range. The simulation itself is not affected"), false, "off",
+                new("off", new("切（別々に動かせる）", "Off (move separately)")), new("on", new("入（つないだ物も一緒に動く）", "On (joined objects move together)"))),
+            new("turnStart", PropertyType.Real, new("時刻0の角度", "Angle at time 0"), new("動く範囲とモーターの角度を測る 0° から見た、時刻0の角度。フィックスを入れていれば、書き換えるとつないだ物が回る", "Angle at time 0 measured from the 0° of the range and the motor. With Fix on, changing it turns the joined object"))
+            {
+                Dimension = Dimension.Angle, RequiresReset = true, VisibleWhen = ("kind", ["hinge"]), Default = _ => new PropertyValue.Real(0),
+            },
+            new("shiftStart", PropertyType.Real, new("時刻0の位置", "Position at time 0"), new("動く範囲とモーターの位置を測る 0 から見た、時刻0の位置。フィックスを入れていれば、書き換えるとつないだ物が動く", "Position at time 0 measured from the 0 of the range and the motor. With Fix on, changing it moves the joined object"))
+            {
+                Dimension = Dimension.Length, RequiresReset = true, VisibleWhen = ("kind", ["slide"]), Default = _ => new PropertyValue.Real(0),
+            },
+            // 玉の向きは3つの角度では分かりにくいので、画面には出さない。物を動かすと決まる。
+            new("lean", PropertyType.Vector, new("時刻0の傾き", "Tilt at time 0"), new("つないだ時の向きからの、つなぐ物 2 の回転（軸 × 角度、関節の座標）", "Rotation of object 2 from its joined direction (axis × angle, in joint coordinates)"))
+            {
+                Dimension = Dimension.Angle, RequiresReset = true, VisibleWhen = ("kind", []), Default = _ => new PropertyValue.Vector(Vector3D.Zero),
+            },
+            Choice("turnRange", new("動く範囲", "Range"), new("つないだ時の向きを 0° とする。今の向きは「時刻0の角度」", "The angle when joined is 0°; see Angle at time 0 for the current one"), true, "free",
                 new("free", new("限らない", "Unlimited")), new("limited", new("限る", "Limited"))) with { VisibleWhen = ("kind", ["hinge"]) },
             new("low", PropertyType.Real, new("回る範囲の下の端", "Lowest angle"), new("Z 軸の先から見て、つなぐ物 2 が時計回りに動ける角度。0 以下にする", "How far object 2 may turn clockwise seen from the tip of the Z axis; 0 or less"))
             {
@@ -288,13 +303,13 @@ public static class SchemaCatalog
             {
                 Dimension = Dimension.Angle, Min = 0, Max = 4 * Math.PI, RequiresReset = true, VisibleWhen = ("turnRange", ["limited"]), Default = _ => new PropertyValue.Real(Math.PI / 4),
             },
-            Choice("coneRange", new("動く範囲", "Range"), new("Z 軸が、時刻0の向きから傾ける角度。ねじれは限らない", "How far the Z axis may tilt from its direction at time 0; twisting is not limited"), true, "free",
+            Choice("coneRange", new("動く範囲", "Range"), new("Z 軸が、つないだ時の向きから傾ける角度。ねじれは限らない", "How far the Z axis may tilt from its direction when joined; twisting is not limited"), true, "free",
                 new("free", new("限らない", "Unlimited")), new("limited", new("限る", "Limited"))) with { VisibleWhen = ("kind", ["ball"]) },
             new("cone", PropertyType.Real, new("傾く角度の上限", "Largest tilt"), new("どの向きにも、この角度まで傾く", "The same in every direction"))
             {
                 Dimension = Dimension.Angle, Min = Math.PI / 180, Max = Math.PI * 179 / 180, RequiresReset = true, VisibleWhen = ("coneRange", ["limited"]), Default = _ => new PropertyValue.Real(Math.PI / 4),
             },
-            Choice("shiftRange", new("動く範囲", "Range"), new("時刻0の位置を 0 とする", "The position at time 0 is 0"), true, "free",
+            Choice("shiftRange", new("動く範囲", "Range"), new("つないだ時の位置を 0 とする。今の位置は「時刻0の位置」", "The position when joined is 0; see Position at time 0 for the current one"), true, "free",
                 new("free", new("限らない", "Unlimited")), new("limited", new("限る", "Limited"))) with { VisibleWhen = ("kind", ["slide"]) },
             new("near", PropertyType.Real, new("動く範囲の下の端", "Lowest position"), new("つなぐ物 2 が、Z 軸と逆の向きに動ける距離。0 以下にする", "How far object 2 may move against the Z axis; 0 or less"))
             {
@@ -308,8 +323,8 @@ public static class SchemaCatalog
                 new("off", new("なし", "None")), new("on", new("速さを決める", "Set speed")), new("place", new("角度を決める", "Set angle")), new("swing", new("往復させる", "Swing back and forth")), new("push", new("トルクを決める", "Set torque"))) with { VisibleWhen = ("kind", ["hinge"]), EditableWhileRunning = true },
             Drive("speed", new("モーターの速さ", "Motor speed"), new("つなぐ物 1 から見た、つなぐ物 2 の速さ。正なら、Z 軸の先から見て反時計回り。0 なら、その場で止めるブレーキになる", "Speed of object 2 relative to object 1; positive is counterclockwise seen from the tip of the Z axis. 0 makes it a brake"),
                 Dimension.AngularVelocity, Math.PI, "turnMotor", "on"),
-            Drive("angle", new("目指す角度", "Target angle"), new("時刻0の角度を 0° とする。着いた後は、その角度を保つ", "The angle at time 0 is 0°; held once reached"), Dimension.Angle, 0, "turnMotor", "place") with { Min = -4 * Math.PI, Max = 4 * Math.PI },
-            Drive("middle", new("往復の中心", "Middle of the swing"), new("時刻0の角度を 0° とする", "The angle at time 0 is 0°"), Dimension.Angle, 0, "turnMotor", "swing") with { Min = -4 * Math.PI, Max = 4 * Math.PI },
+            Drive("angle", new("目指す角度", "Target angle"), new("つないだ時の角度を 0° とする。着いた後は、その角度を保つ", "The angle when joined is 0°; held once reached"), Dimension.Angle, 0, "turnMotor", "place") with { Min = -4 * Math.PI, Max = 4 * Math.PI },
+            Drive("middle", new("往復の中心", "Middle of the swing"), new("つないだ時の角度を 0° とする", "The angle when joined is 0°"), Dimension.Angle, 0, "turnMotor", "swing") with { Min = -4 * Math.PI, Max = 4 * Math.PI },
             Drive("reach", new("往復の幅", "Reach of the swing"), new("中心から端までの角度。負にすると、逆の向きから始まる", "Angle from the middle to an end; negative starts the other way"), Dimension.Angle, Math.PI / 6, "turnMotor", "swing") with { Min = -4 * Math.PI, Max = 4 * Math.PI },
             Drive("period", new("往復の周期", "Period of the swing"), new("1往復にかかる時間", "Time of one full swing"), Dimension.Time, 1, "turnMotor", "swing") with { Min = 0.01 },
             Drive("phase", new("往復の遅れ", "Delay of the swing"), new("1周期を 360° とした遅れ。周期の同じ関節どうしを、ずらして動かす時に使う", "Delay with one period as 360°, to stagger joints of the same period"), Dimension.Angle, 0, "turnMotor", "swing") with { Min = -2 * Math.PI, Max = 2 * Math.PI },
@@ -321,7 +336,7 @@ public static class SchemaCatalog
             Choice("shiftMotor", new("モーター", "Motor"), new("軸に沿って動かす力の与え方。どれも、つなぐ物 1 と 2 に逆向きの力を加える。再生中にも変えられる", "How the slider is driven; objects 1 and 2 are always pushed in opposite directions. Can be changed while running"), false, "off",
                 new("off", new("なし", "None")), new("on", new("速さを決める", "Set speed")), new("place", new("位置を決める", "Set position")), new("push", new("力を決める", "Set force"))) with { VisibleWhen = ("kind", ["slide"]), EditableWhileRunning = true },
             Drive("shiftSpeed", new("モーターの速さ", "Motor speed"), new("つなぐ物 1 から見た、つなぐ物 2 の速さ。正なら Z 軸の向き。0 なら、その場で止めるブレーキになる", "Speed of object 2 relative to object 1; positive is along the Z axis. 0 makes it a brake"), Dimension.Velocity, 0.5, "shiftMotor", "on"),
-            Drive("shiftTarget", new("目指す位置", "Target position"), new("時刻0の位置を 0 とする。着いた後は、その位置を保つ", "The position at time 0 is 0; held once reached"), Dimension.Length, 0, "shiftMotor", "place"),
+            Drive("shiftTarget", new("目指す位置", "Target position"), new("つないだ時の位置を 0 とする。着いた後は、その位置を保つ", "The position when joined is 0; held once reached"), Dimension.Length, 0, "shiftMotor", "place"),
             Drive("shiftPace", new("速さの上限", "Largest speed"), new("目指す位置まで動く時の、最も速い速さ", "Fastest speed towards the target position"), Dimension.Velocity, 0.5, "shiftMotor", "place") with { Min = 0 },
             Drive("force", new("モーターの強さ", "Motor force"), new("出せる力の上限。足りなければ、速さや位置に届かない", "Largest force; the speed or position is not reached if it is too small"), Dimension.Force, 1000, "shiftMotor", "on", "place") with { Min = 0 },
             Drive("shiftApplied", new("加える力", "Applied force"), new("正なら、つなぐ物 2 を Z 軸の向きに押す", "Positive pushes object 2 along the Z axis"), Dimension.Force, 100, "shiftMotor", "push"),

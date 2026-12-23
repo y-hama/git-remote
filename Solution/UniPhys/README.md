@@ -52,7 +52,7 @@ scripts/run.sh scenes/m0-basic.uniphys.json
 | `scenes/m2-joints.uniphys.json` | 関節でつないだ人形、モーターで走る車、重りの付いた鎖 |
 | `scenes/m2-car.uniphys.json` | 目のある丸い車。再生し、描画領域をクリックして、矢印キー（前後、左右）とスペースキー（ブレーキ）で操作する |
 | `scenes/m2-quadruped.uniphys.json` | しっぽを振る子犬の四足歩行ロボット。車と同じ操作で、歩いて向きを変える |
-| `scenes/m2-mannequin.uniphys.json` | 人の関節の可動範囲を持つ、芽の生えた人形のマネキン。関節を選び、再生中に「目指す角度」を変えると動く |
+| `scenes/m2-mannequin.uniphys.json` | 人の関節の可動範囲を持つ、芽の生えた人形のマネキン。関節を選び、再生中に「目指す角度」を変えると動く。再生前に、部品を回したり引いたりして、姿勢を付けられる |
 | `scenes/m2-lights.uniphys.json` | 形のまま光る照明（天井の板、輪、球）と、縁のぼけた影 |
 | `scenes/m2-indirect.uniphys.json` | 跳ね返った光（間接光）。白い箱と球に、赤と緑の壁の色が映る |
 | `scenes/m2-slope.uniphys.json` | 斜面を滑る箱、転がる球・円柱・輪、摩擦で止まる箱 |

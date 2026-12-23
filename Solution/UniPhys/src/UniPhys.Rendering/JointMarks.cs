@@ -5,7 +5,7 @@ using UniPhys.Core;
 
 namespace UniPhys.Rendering;
 
-/// <summary>関節の位置と軸を示す印。物体の中に隠れるので、手前に重ねて描く。物理には影響しない。</summary>
+/// <summary>関節の位置と軸を示す印。物体の中に隠れるので、手前に重ねて描く。フィックスした関節は緑、ほかは橙色。物理には影響しない。</summary>
 /// <remarks>ちょうつがいは輪とそれを貫く軸、玉は3つの輪、スライドは両端に矢じりのある軸。つないだ物の中心へ、細い線を引く。</remarks>
 public sealed class JointMarks(Accelerator accelerator) : IDisposable
 {
@@ -52,8 +52,8 @@ public sealed class JointMarks(Accelerator accelerator) : IDisposable
                 if (trait.Reference(side) is { } id && scene.Nodes.GetValueOrDefault(id) is { } part && (part as SceneObject)?.Trait(TraitKeys.Dynamics)?.Text("model") != "fixed")
                 {
                     var start = all.Count;
-                    all.Add(new() { From = At(pose.Position), To = At(scene.WorldPose(id).Position), HalfWidth = 0.6f, Opacity = 0.55f });
-                    Close(start);
+                    all.Add(new() { From = At(pose.Position), To = At(scene.HandlePoint(id)), HalfWidth = 0.6f, Opacity = 0.55f });
+                    Close(start, node.IsFixedJoint);
                 }
             var first = all.Count;
             void Add(Vector3D a, Vector3D b) => all.Add(new() { From = At(pose.Transform(a * size)), To = At(pose.Transform(b * size)), HalfWidth = 1.5f, Opacity = 0.95f });
@@ -85,16 +85,16 @@ public sealed class JointMarks(Accelerator accelerator) : IDisposable
                     Add(z * -1.7, z * 1.7);
                     break;
             }
-            Close(first);
+            Close(first, node.IsFixedJoint);
         }
         return (groups, all);
 
         // 線の組を囲む球。離れた画素では、線を1本ずつ調べずに済ませる。
-        void Close(int start)
+        void Close(int start, bool isFixed)
         {
             var own = all.Skip(start).ToArray();
             var center = own.Aggregate(new Float3(), (sum, l) => sum + l.From + l.To) * (0.5f / own.Length);
-            groups.Add(new() { Middle = center, Reach = own.Max(l => Math.Max((l.From - center).Length(), (l.To - center).Length())), Start = start, End = all.Count });
+            groups.Add(new() { Middle = center, Reach = own.Max(l => Math.Max((l.From - center).Length(), (l.To - center).Length())), Start = start, End = all.Count, Color = isFixed ? new(0.25f, 0.95f, 0.45f) : new(1f, 0.62f, 0.1f) });
         }
     }
 
@@ -106,6 +106,7 @@ public sealed class JointMarks(Accelerator accelerator) : IDisposable
             var (px, py) = camera.Center(i);
             var d = camera.Direction(px, py);
             var alpha = 0f;
+            var tone = new Float3();
             for (var m = 0; m < marks.IntLength; m++)
             {
                 var mark = marks[m];
@@ -113,10 +114,14 @@ public sealed class JointMarks(Accelerator accelerator) : IDisposable
                 var reach = mark.Reach + 3f * camera.PixelSize * mark.Middle.Length();
                 var near = (d * along - mark.Middle).LengthSquared() <= reach * reach;
                 for (var k = near ? mark.Start : mark.End; k < mark.End; k++)
-                    alpha = XMath.Max(alpha, Cover(lines[k], d, camera.PixelSize));
+                {
+                    var cover = Cover(lines[k], d, camera.PixelSize);
+                    if (cover > alpha)
+                        (alpha, tone) = (cover, mark.Color);
+                }
             }
             if (alpha > 0f)
-                color[i] = RayTracer.Blend(color[i], new(1f, 0.62f, 0.1f), alpha);
+                color[i] = RayTracer.Blend(color[i], tone, alpha);
         }
     }
 
@@ -144,7 +149,7 @@ public sealed class JointMarks(Accelerator accelerator) : IDisposable
 /// <summary>1つの印の、線の範囲と、線を囲む球。長さは注視距離を1とし、カメラを原点とする。</summary>
 public struct MarkData
 {
-    public Float3 Middle;
+    public Float3 Middle, Color;
     public float Reach;
     public int Start, End;
 }

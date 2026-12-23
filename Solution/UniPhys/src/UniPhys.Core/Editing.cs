@@ -48,6 +48,10 @@ public static class SceneEditor
         return result;
     }
 
+    /// <summary>ひとまとまりの編集の途中の状態を求める。シーン全体の整合は調べない。</summary>
+    /// <exception cref="SceneEditException">編集を適用できない。</exception>
+    public static Scene ApplyPart(Scene scene, SceneEdit edit) => ApplyCore(scene, edit).Scene;
+
     private static EditResult ApplyCore(Scene scene, SceneEdit edit)
     {
         switch (edit)

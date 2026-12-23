@@ -29,6 +29,8 @@ public sealed record SceneObject(Guid Id, string Name) : SceneNode(Id, Name)
     public ImmutableArray<Trait> Traits { get; init; } = [];
 
     public Trait? Trait(string key) => Traits.FirstOrDefault(t => t.Key == key);
+    /// <summary>つないだ物を一緒に動かす関節か。</summary>
+    public bool IsFixedJoint => Trait(TraitKeys.Joint)?.Text("fix") == "on";
     public bool IsPhysical => Traits.Any(t => SchemaCatalog.Find(t.Key)!.IsPhysical);
 }
 
@@ -116,6 +118,19 @@ public sealed record Scene(SceneScale Scale, ViewSettings View)
             if (Nodes[c] is SceneGroup { Unified: true })
                 result = c;
         return result;
+    }
+
+    /// <summary>ハンドルを出す点。フィックスした関節でつないだ「一体」グループは、原点が物から離れていることがあるので、中の物の真ん中とする。</summary>
+    public Vector3D HandlePoint(Guid id)
+    {
+        if (Nodes[id] is SceneGroup { Unified: true } && Nodes.Values.Any(n => n is SceneObject { IsFixedJoint: true } joint
+            && new[] { "first", "second" }.Any(side => joint.Trait(TraitKeys.Joint)!.Reference(side) is { } to && Nodes.ContainsKey(to) && (to == id || UnifiedRoot(to) == id))))
+        {
+            var parts = Subtree(id).OfType<SceneObject>().Where(n => n.Trait(TraitKeys.Shape) is not null).Select(n => WorldPose(n.Id).Position).ToArray();
+            if (parts.Length > 0)
+                return parts.Aggregate((a, b) => a + b) * (1.0 / parts.Length);
+        }
+        return WorldPose(id).Position;
     }
 
     internal Scene Set(SceneNode node) => this with { Nodes = Nodes.SetItem(node.Id, node) };

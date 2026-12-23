@@ -84,6 +84,38 @@ public class GizmoTests(RayTracerFixture fixture) : IClassFixture<RayTracerFixtu
         Assert.True((rotated.Rotate(probe) - expected.Rotate(probe)).Length < 1e-9);
     }
 
+    /// <summary>1周を超えて回しても、角度を数え続ける。範囲のある関節を、反対の端へ飛ばさないため。</summary>
+    [Fact]
+    public void Turning_past_half_a_round_keeps_counting()
+    {
+        var scene = Sample();
+        var camera = Camera.Of(new FreeCamera(new(1, 0, 0), 8, 0.7, 0.9, Math.PI / 4));
+        var gizmo = Gizmo.For(scene, Ball, GizmoMode.Rotate)!;
+        (double X, double Y) On(double angle) => Project(camera, gizmo.Center + new Vector3D(Math.Cos(angle), Math.Sin(angle), 0) * gizmo.Size(camera));
+        var from = On(0.7);
+        var drag = GizmoDrag.Begin(scene, Ball, GizmoMode.Rotate, camera, from.X, from.Y, W, H)!;
+        for (var turned = 0.5; turned <= 8; turned += 0.5)
+        {
+            var at = On(0.7 + turned);
+            drag.Update(at.X, at.Y);
+            Assert.Equal(turned, drag.Spin!.Value.Angle, 1e-9);
+        }
+    }
+
+    /// <summary>フィックスした関節の回転の輪は、関節の軸に合わせる。</summary>
+    [Theory]
+    [InlineData("on")]
+    [InlineData("off")]
+    public void Fixed_joint_is_turned_about_its_own_axis(string fix)
+    {
+        var joint = Guid.NewGuid();
+        var turn = QuaternionD.FromAxisAngle(new(1, 1, 0), 0.8);
+        var scene = SceneEditor.Apply(Sample(), new SceneEdit.Batch([new SceneEdit.AddObject(joint, "関節", null, [TraitKeys.Joint]), new SceneEdit.SetPose(joint, new(default, turn)),
+            new SceneEdit.SetProperty(joint, TraitKeys.Joint, "fix", new PropertyValue.Text(fix))])).Scene;
+        var axis = Gizmo.For(scene, joint, GizmoMode.Rotate)!.AxisZ;
+        Assert.True((axis - (fix == "on" ? turn.Rotate(Vector3D.UnitZ) : Vector3D.UnitZ)).Length < 1e-12);
+    }
+
     [Fact]
     public void Edge_on_ring_turns_the_near_side_with_the_pointer()
     {
