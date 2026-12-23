@@ -1,6 +1,9 @@
 @inherits AppComponent
 
-@{ tab = App.TakeTab() ?? tab; }
+@{
+    if (App.WantedTab is var wanted && wanted.Number != followed)
+        (followed, tab) = wanted;
+}
 <section class="panel property-panel" data-testid="properties">
     @* 実行中の注記は見出しの行に置く。再生と一時停止で、下の入力欄が上下しないようにするため。 *@
     <h2 class="heading">@L["Properties"]
@@ -70,7 +73,15 @@
     private static readonly UnitData One = new() { SiPerUnit = 1 };
     /// <summary>最後に開いたタブ。選んだ物を変えても保ち、その特性が無い物では「配置」を出す。</summary>
     private string tab = "";
+    /// <summary>従い終えた App.WantedTab の番号。</summary>
+    private int followed;
     private string choice = "";
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        followed = App.WantedTab.Number;
+    }
 
     private TraitData? Current(NodeData node) => node.Traits.FirstOrDefault(t => t.Key == tab);
     private static TraitSchema Find(Schema schema, string key) => schema.Traits.First(t => t.Key == key);

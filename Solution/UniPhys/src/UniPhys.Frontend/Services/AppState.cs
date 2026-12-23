@@ -233,11 +233,8 @@ public sealed class AppState : BackgroundService
         await Run(false);
     }
 
-    /// <summary>次に開く、プロパティのタブ（特性のキー）。</summary>
-    private string? nextTab;
-
-    /// <summary>開くよう頼まれたタブを、1回だけ返す。</summary>
-    public string? TakeTab() => Interlocked.Exchange(ref nextTab, null);
+    /// <summary>開いてほしいプロパティのタブと、頼んだ回数。同じ状態を複数の画面が見るので、画面ごとに、自分がまだ従っていないかを回数で見分ける。</summary>
+    public (int Number, string Trait) WantedTab { get; private set; }
 
     /// <summary>選んだ物を関節でつなぎ、加えた関節を選択する。相手、位置、軸はバックエンドが決める。</summary>
     public Task Connect(string kind) => Connect([.. Selected], kind, false);
@@ -262,7 +259,7 @@ public sealed class AppState : BackgroundService
                 Confirm(new(L["ResetTitle"], L["ResetMessage"], L["ResetAndEdit"], () => Connect(ids, kind, true)));
                 break;
             case Contracts.Status.Applied:
-                nextTab = "joint";
+                WantedTab = (WantedTab.Number + 1, "joint");
                 Selected = [.. answer.Joints];
                 await SetView(new() { Selection = Selected.LastOrDefault() ?? "" });
                 Notify(string.Format(L["Joined"], answer.Joints.Count), false);
