@@ -192,7 +192,7 @@ public sealed class RigidJointTests
     {
         var wheel = SolidShape.Cylinder(0.3, 0.05);
         var moment = wheel.Inertia.ZZ * wheel.Volume * density;
-        using var s = Solver(default, [Body(wheel, At(0, 0, 0))], new RigidJoint(JointKind.Hinge, RigidJoint.Space, 0, default, Vector3D.UnitZ) { Motor = (12, 10 * moment) });
+        using var s = Solver(default, [Body(wheel, At(0, 0, 0))], new RigidJoint(JointKind.Hinge, RigidJoint.Space, 0, default, Vector3D.UnitZ) { Motor = new JointMotor.Turning(12, 10 * moment) });
         for (var i = 0; i < 120; i++)
             s.Run(1.0 / 240);
         Assert.Equal(5, s.Speed(0).Angular.Z, 1e-9);
@@ -211,7 +211,7 @@ public sealed class RigidJointTests
     {
         var rod = SolidShape.Box(new(0.25, 0.02, 0.02));
         var needed = rod.Volume * density * g * 0.25;
-        using var s = Solver(down, [Body(rod, At(0.25, 0, 0))], new RigidJoint(JointKind.Hinge, RigidJoint.Space, 0, default, Vector3D.UnitY) { Motor = (0, needed * share) });
+        using var s = Solver(down, [Body(rod, At(0.25, 0, 0))], new RigidJoint(JointKind.Hinge, RigidJoint.Space, 0, default, Vector3D.UnitY) { Motor = new JointMotor.Turning(0, needed * share) });
         for (var i = 0; i < 240; i++)
             s.Run(1.0 / 240);
         if (holds) Assert.InRange(Math.Abs(s.JointAt(0).Value), 0, 1e-9);
