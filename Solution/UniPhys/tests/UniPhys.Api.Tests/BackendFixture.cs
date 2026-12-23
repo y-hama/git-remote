@@ -12,7 +12,7 @@ namespace UniPhys.Api.Tests;
 public sealed class Backend : IDisposable
 {
     /// <summary>用意したシーンと、見本のグループを置いたフォルダ。</summary>
-    private static string Scenes
+    internal static string Scenes
     {
         get
         {

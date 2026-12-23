@@ -28,6 +28,11 @@ builder.Services.AddSingleton<MeshStore>();
 builder.Services.AddSingleton<Engine>();
 
 var app = builder.Build();
+if (builder.Configuration["speed"] is { } only)
+{
+    SpeedTest.RunToFile(app.Services.GetRequiredService<ComputeDevices>(), builder.Configuration["folder"] ?? "scenes", only);
+    return;
+}
 app.MapGet("/health", () => "ok");
 app.MapGrpcService<SceneApi>();
 app.MapGrpcService<SimulationApi>();
