@@ -1,0 +1,114 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Macro",
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": true,
+    "freeCamera": {
+      "target": [
+        147069124650.39566,
+        33939028765.47592,
+        0
+      ],
+      "distance": 1018170862964.2777,
+      "azimuth": -1.5,
+      "elevation": 1.0,
+      "fov": 0.785
+    }
+  },
+  "gravity": [
+    0,
+    0,
+    0
+  ],
+  "timeScale": 1500,
+  "nodes": [
+    {
+      "type": "object",
+      "id": "00000001-0000-0000-0000-000000000000",
+      "name": "ブラックホール",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "blackHole",
+          "values": {
+            "mass": 8.550421e+36,
+            "spin": 0,
+            "disk": "none",
+            "diskRadius": 7.5,
+            "diskTemperature": 6500
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000002-0000-0000-0000-000000000000",
+      "name": "太陽と同じ星",
+      "position": [
+        534517325674.64215,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              1.0,
+              0.45,
+              0.12
+            ]
+          }
+        },
+        {
+          "key": "gasStar",
+          "values": {
+            "mass": 1.98847e+30,
+            "radius": 695700000.0,
+            "velocity": [
+              -376479.3436971459,
+              18486215.654619858,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "count": 5000
+          }
+        }
+      ]
+    }
+  ]
+}
