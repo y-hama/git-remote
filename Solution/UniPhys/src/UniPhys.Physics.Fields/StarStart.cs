@@ -34,7 +34,19 @@ public static class StarStart
         var large = Math.Max(pair.First.Even, pair.Second.Even);
         // 2つとも入る範囲を等間隔にし、波が離れていく所まで、外へ広げる。
         var grid = SpacetimeGrid.Fitted(pair.Cells, 100, Math.Max(pair.FirstPlace.Length, pair.SecondPlace.Length) + large, large, 0.12, false);
+        return Solve(accelerator, pair, grid, data.At);
+    }
+
+    /// <summary>つぶれ始めた所から、中央を細かくした格子で続きを解くソルバ。できるブラックホールは、始めの星よりずっと小さい。</summary>
+    public static SpacetimeSolver Finer(Accelerator accelerator, StarPair pair, SpacetimeSnapshot now)
+    {
+        var core = 1.4 * pair.Mass;
+        return Solve(accelerator, pair, SpacetimeGrid.Fitted(pair.Cells, 100, core, core, 0.16, false), now.Point);
+    }
+
+    private static SpacetimeSolver Solve(Accelerator accelerator, StarPair pair, SpacetimeGrid grid, Func<Vector3D, SpacetimePoint> start)
+    {
         var floor = Math.Max(pair.First.Density, pair.Second.Density) * 1e-7;
-        return new(accelerator, grid, data.At, slowing: 1, damping: 0.1, gas: new(pair.First.Index, floor, pair.First.Stiffness * Math.Pow(floor, pair.First.Index - 1)));
+        return new(accelerator, grid, start, slowing: 1, damping: 0.1, gas: new(pair.First.Index, floor, pair.First.Stiffness * Math.Pow(floor, pair.First.Index - 1)));
     }
 }

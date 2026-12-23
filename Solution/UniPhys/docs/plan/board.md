@@ -209,3 +209,4 @@
 | M9-T04 | 時空と一緒に動く気体、中性子星 | T01 |  | 完了 | Q-7〜Q-9 に合格（[仕様20](../specification/20_numerical_relativity.md)、デモ m9-star、m9-collapse、R-56） |
 | M9-T05 | 強い重力の中の変形する物体 | T04 |  | 未着手 | |
 | M9-T06 | 引き裂かれる星、ぶつかる星 | — |  | 完了 | Q-10〜Q-13 に合格（[仕様21](../specification/21_star_disruption.md)、D-115、デモ m9-tide、m9-starcrash、R-57） |
+| M9-T07 | ぶつかる2つの中性子星 | T04 |  | 完了 | Q-17〜Q-19 に合格（[仕様20](../specification/20_numerical_relativity.md)、D-117、デモ m9-starpair、m9-starhole、R-59） |

@@ -122,8 +122,9 @@ public sealed class StarPairData
         get
         {
             // 格子の端では u = 0 なので、2つの距離で読んで、1/r の項だけを取り出す。
-            var (near, far) = (3 * wide, 6 * wide);
-            return stars.Sum(s => s.Own.Star.Mass / s.Around) + 2 * (grid.Read(u, new(near, 0, 0)) - grid.Read(u, new(far, 0, 0))) / (1 / near - 1 / far);
+            double Term(double near) => 4 * near * (grid.Read(u, new(near, 0, 0)) - grid.Read(u, new(2 * near, 0, 0)));
+            // 曲がりのエネルギーは星の外にも広がり、近くで読むと 1/r に比例して足りない。もう1つの距離と合わせて、その分を除く。
+            return stars.Sum(s => s.Own.Star.Mass / s.Around) + 2 * Term(6 * wide) - Term(3 * wide);
         }
     }
 

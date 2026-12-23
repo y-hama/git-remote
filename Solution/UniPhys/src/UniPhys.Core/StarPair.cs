@@ -11,7 +11,7 @@ public sealed record StarPair(RelativisticStar First, RelativisticStar Second, d
     public Vector3D FirstPlace => new(Second.Mass / Mass * Apart, 0, 0);
     public Vector3D SecondPlace => new(-First.Mass / Mass * Apart, 0, 0);
     /// <summary>絵を描く範囲の、中心からの距離。</summary>
-    public double Range => View == "waves" ? 60 : 1.1 * (Math.Max(FirstPlace.Length, SecondPlace.Length) + Math.Max(First.Even, Second.Even));
+    public double Range => View == "waves" ? 60 : 1.4 * (Math.Max(FirstPlace.Length, SecondPlace.Length) + Math.Max(First.Even, Second.Even));
 
     public static StarPair Of(Trait trait)
     {

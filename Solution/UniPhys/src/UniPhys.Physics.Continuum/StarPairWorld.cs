@@ -20,7 +20,10 @@ public sealed class StarPairWorld : IWorld
     private readonly SceneObject node;
     private readonly Pose pose;
     private readonly StarPair setting;
-    private readonly SpacetimeSolver solver;
+    private readonly Accelerator accelerator;
+    private SpacetimeSolver solver;
+    /// <summary>計算の格子を細かくした時刻。</summary>
+    private double? refined;
     private readonly double tick, whole, dense;
     /// <summary>2つの星の、密度の重みを付けた中心。</summary>
     private readonly Vector3D[] centers;
@@ -44,6 +47,7 @@ public sealed class StarPairWorld : IWorld
         (pose, setting) = (scene.WorldPose(node.Id), StarPair.Of(node.Trait(TraitKeys.StarPair)!));
         var data = new StarPairData([new(setting.First, setting.FirstPlace, setting.Push), new(setting.Second, setting.SecondPlace, setting.Push * -1)], 64);
         (whole, dense, centers) = (data.Mass, Math.Max(setting.First.Density, setting.Second.Density), [setting.FirstPlace, setting.SecondPlace]);
+        this.accelerator = accelerator;
         solver = StarStart.Solve(accelerator, setting, data);
         tick = solver.LongestStep;
         TimeStep = tick * RelativisticStar.Second;
@@ -58,16 +62,39 @@ public sealed class StarPairWorld : IWorld
     {
         if (Halt is not null)
             return;
-        solver.Step(tick);
+        var parts = (int)Math.Ceiling(tick / solver.LongestStep - 1e-9);
+        for (var i = 0; i < parts; i++)
+            solver.Step(tick / parts);
         steps++;
-        if (!joined && solver.Time - followed >= follow)
-            Follow(solver.Read());
+        if (refined is not null || Time - followed < follow)
+            return;
+        followed = Time;
+        var read = solver.Read();
+        if (!joined)
+            Follow(read);
+        else if (Slowest(read) < 0.4)
+        {
+            var old = solver;
+            (refined, solver) = (Time, StarStart.Finer(accelerator, setting, old.Snapshot()));
+            old.Dispose();
+        }
+    }
+
+    private double Time => (refined ?? 0) + solver.Time;
+
+    /// <summary>最も遅い時計の進み。</summary>
+    private double Slowest(Func<int, int, int, SpacetimePoint> read)
+    {
+        var (n, least) = (solver.Grid.Cells, 1.0);
+        for (var j = 0; j < n; j++)
+            for (var i = 0; i < n; i++)
+                least = Math.Min(least, read(i, j, 0).Lapse);
+        return least;
     }
 
     /// <summary>気体のある所を、近い方の星に分けて、それぞれの中心を求め直す。</summary>
     private void Follow(Func<int, int, int, SpacetimePoint> read)
     {
-        followed = solver.Time;
         var n = solver.Grid.Cells;
         var (sums, weights) = (new Vector3D[] { default, default }, new double[2]);
         for (var j = 0; j < n; j++)
@@ -130,9 +157,9 @@ public sealed class StarPairWorld : IWorld
         var (top, slow, rest) = Survey(read);
         if (!double.IsFinite(slow))
             Halt = new("計算が不安定になり、続けられません", "The computation became unstable and cannot continue");
-        else if (joined && slow < 0.25 && solver.Time - sought >= search)
+        else if (refined is not null && slow < 0.25 && Time - sought >= search)
         {
-            sought = solver.Time;
+            sought = Time;
             hole = Horizon.Find(solver.Snapshot(), Vector3D.Zero, hole?.Shape ?? Horizon.Sphere(0.6 * whole), 1e-3, 150) ?? hole;
             (top, slow, rest) = Survey(read);
         }
@@ -201,12 +228,14 @@ public sealed class StarPairWorld : IWorld
             picture = PlanePicture.Waves(solver, whole, 6 * whole, full, range, side);
         else
         {
+            // これより薄い気体は、ほとんど見えなくする。
+            const double thin = 1e-4;
             var n = solver.Grid.Cells;
             var values = new float[n * n];
             Parallel.For(0, n, j =>
             {
                 for (var i = 0; i < n; i++)
-                    values[j * n + i] = (float)Math.Cbrt(Math.Max(read(i, j, 0).Gas!.Value.Density / dense - 1e-5, 0));
+                    values[j * n + i] = (float)(Math.Cbrt(read(i, j, 0).Gas!.Value.Density / dense + thin) - Math.Cbrt(thin));
             });
             picture = PlanePicture.Spread(solver.Grid, values, range, side);
             for (var i = 0; i < picture.Length; i++)
