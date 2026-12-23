@@ -500,6 +500,11 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
                 Number("星の速さのばらつき", "Spread of star speeds", Dimension.Velocity, body?.Stars?.Spread);
                 Number("点1つの質量（太陽を 1）", "Mass of one point (Sun = 1)", Dimension.None, body?.Stars?.PointMass / StarField.Sun);
             }
+            if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.Jet) is not null)
+            {
+                Number("噴流の先端までの距離（光年）", "Distance to the head of the jet (ly)", Dimension.None, body?.Jet?.Reach / StarField.LightYear);
+                Number("最も速い所のローレンツ因子", "Largest Lorentz factor", Dimension.None, body?.Jet?.Gamma);
+            }
             if (KerrWorld.Fits(s.Scene) && moves)
             {
                 Number("この物体の時計", "Clock on this body", Dimension.Time, body?.Clock?.Time);

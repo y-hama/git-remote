@@ -53,6 +53,8 @@ public sealed class Engine : IDisposable
     /// <summary>計算で形や状態が決まる物の、今の状態。</summary>
     private IReadOnlyDictionary<Guid, Surface>? Surfaces(EngineState s)
     {
+        if (s.World is null && s.Shown.InTreeOrder().OfType<SceneObject>().FirstOrDefault(n => n.Trait(TraitKeys.Jet) is not null) is { } jet)
+            return new Dictionary<Guid, Surface> { [jet.Id] = JetWorld.Still(jet, s.Shown.WorldPose(jet.Id)) };
         if (s.World is not null || s.Shown.InTreeOrder().OfType<SceneObject>().FirstOrDefault(n => n.Trait(TraitKeys.BlackHole)?.Text("disk") == "gas") is not { } hole)
             return s.Surfaces;
         var trait = hole.Trait(TraitKeys.BlackHole)!;
@@ -122,6 +124,8 @@ public sealed class Engine : IDisposable
         Mesh? Find(string path) => Meshes.Find(path)?.Mesh;
         if (scene.Scale == SceneScale.Micro)
             return MicroWorld.Create(scene, physics, Find);
+        if (JetWorld.Fits(scene))
+            return new JetWorld(scene, physics);
         if (MergerWorld.Fits(scene))
             return new MergerWorld(scene, physics);
         if (UniverseWorld.Fits(scene))

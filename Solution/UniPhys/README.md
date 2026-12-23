@@ -48,6 +48,7 @@ scripts/run.sh scenes/m0-basic.uniphys.json
 | `scenes/m1-rubber.uniphys.json` | 中心を少し外したゴム球の衝突。CPU では1秒に数ステップの、ごく遅いスロー再生になる |
 | `scenes/m2-blocks.uniphys.json` | 積み木に鉄球を当てて崩す（重力、摩擦、反発） |
 | `scenes/m2-pendulum.uniphys.json` | 5つ並んだ振り子。端の球が当たると、反対側の1つが上がる |
+| `scenes/m2-joints.uniphys.json` | 関節でつないだ人形、モーターで走る車、重りの付いた鎖 |
 | `scenes/m2-slope.uniphys.json` | 斜面を滑る箱、転がる球・円柱・輪、摩擦で止まる箱 |
 | `scenes/m2-planets.uniphys.json` | 水星から火星までの軌道。1秒で約1か月進む。球の大きさだけ広げてある |
 | `scenes/m2-asteroids.uniphys.json` | 止まっていた小惑星が、互いの引力で近づいてぶつかる。2つは弾性体、1つは剛体。1秒で10分進む |
@@ -69,6 +70,7 @@ scripts/run.sh scenes/m0-basic.uniphys.json
 | `scenes/m6-train.uniphys.json` | 光速の半分で走る列車。光の遅れ、縮み、色の変化が見える |
 | `scenes/m6-twins.uniphys.json` | 双子のパラドックス。ロケットの窓からの眺めも選べる |
 | `scenes/m6-billiards.uniphys.json` | 光速の 0.9 倍の球のビリヤード |
+| `scenes/m6-jet.uniphys.json` | 銀河の中心から、光に近い速さで数千光年伸びるガスの噴流（電波の強さで色を付ける） |
 | `scenes/m7-binary.uniphys.json` | 回り合う2つの中性子星。軌道の向きが回り、花びらの模様を描く |
 | `scenes/m7-merger.uniphys.json` | 重力波を出して、渦を描きながら近づく中性子星 |
 | `scenes/m7-lens.uniphys.json` | 中性子星の重力で曲がる光。後ろの模様がゆがみ、小さな星が弧に見える |

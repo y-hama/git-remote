@@ -25,6 +25,14 @@ public readonly record struct RelativisticMatter(double HeatRatio, double Densit
     public double LongitudinalSpeed => Math.Sqrt(Bulk / Density + 4 * ShearSpeed * ShearSpeed / 3);
 }
 
+/// <summary>軸のまわりに一様な流れの、吹き出し口。軸に沿う端の、この数の格子の値を、始めのまま保つ。</summary>
+/// <param name="Radius">軸から外の向きの、格子の数。0 なら、吹き出し口は無い。</param>
+/// <param name="Depth">軸に沿う向きの、格子の数。</param>
+public readonly record struct RelativisticNozzle(int Radius, int Depth)
+{
+    public bool Holds(int x, int y) => x < Radius && y < Depth;
+}
+
 /// <summary>
 /// 特殊相対論の連続体を解く。速さが光速に近くても、熱や応力のエネルギーが質量と同じくらい大きくても成り立つ。
 /// 質量、運動量、エネルギーは、格子の間の流れの差で進めるので、合計が変わらない。流れは、流体では HLLC 法、固体では HLL 法で求める。空間、時間とも2次精度。
@@ -50,9 +58,12 @@ public sealed class RelativisticSolver : IDisposable
 
     /// <param name="grid">端は Periodic か、流れがそのまま出ていく Open。</param>
     /// <param name="start">初めの状態。引数は場所。</param>
+    /// <param name="nozzle">軸のまわりに一様な流れを解く時の、吹き出し口。null なら、直線の座標で解く。</param>
     /// <param name="shape">固体の、変形していない時の場所への写像。null なら、今の場所と同じ。動く物では、止まっている人から見て縮んでいない形になるので、物質とともに動く人には伸びて見える。</param>
-    public RelativisticSolver(Accelerator accelerator, FieldGrid grid, RelativisticMatter matter, Func<Vector3D, RelativisticState> start, Func<Vector3D, Vector3D>? shape = null)
+    public RelativisticSolver(Accelerator accelerator, FieldGrid grid, RelativisticMatter matter, Func<Vector3D, RelativisticState> start, Func<Vector3D, Vector3D>? shape = null, RelativisticNozzle? nozzle = null)
     {
+        if (nozzle is not null && (matter.ShearSpeed > 0 || grid.Z != 1 || grid.Edges.X != FieldEdge.Open || grid.Edges.Y != FieldEdge.Open))
+            throw new ArgumentException("軸のまわりに一様な流れは、流体だけを、X を軸からの距離、Y を軸に沿う位置とする開いた格子で解けます。");
         if (grid.Edges.X == FieldEdge.Conductor || grid.Edges.Y == FieldEdge.Conductor || grid.Edges.Z == FieldEdge.Conductor)
             throw new ArgumentException("電気を通す壁には対応していません。");
         if (matter.HeatRatio is not (> 1 and <= 2) || matter.LongitudinalSpeed >= 1)
@@ -61,9 +72,9 @@ public sealed class RelativisticSolver : IDisposable
         var blockSize = accelerator.AcceleratorType == AcceleratorType.CPU ? 256 : 1;
         this.shape = new FieldShape(grid, 0) with { Block = blockSize };
         blocks = (grid.Count + blockSize - 1) / blockSize;
-        this.matter = new((float)matter.HeatRatio, (float)(matter.Bulk / matter.HeatRatio), (float)(matter.Bulk / (matter.HeatRatio - 1) / matter.Density), (float)(matter.ShearSpeed * matter.ShearSpeed));
+        this.matter = new((float)matter.HeatRatio, (float)(matter.Bulk / matter.HeatRatio), (float)(matter.Bulk / (matter.HeatRatio - 1) / matter.Density), (float)(matter.ShearSpeed * matter.ShearSpeed), nozzle is null ? 0 : 1, nozzle?.Radius ?? 0, nozzle?.Depth ?? 0);
         var (n, h) = (grid.Count, grid.Spacing);
-        var (u, a, w) = (new float[5 * n], new float[matter.ShearSpeed > 0 ? 9 * n : 9], new float[5 * n]);
+        var (u, a, w) = (new float[5 * n], new float[matter.ShearSpeed > 0 ? 9 * n : nozzle is null ? 9 : n], new float[5 * n]);
         for (var i = 0; i < n; i++)
         {
             var corner = h * new Vector3D(i % grid.X, i / grid.X % grid.Y, i / (grid.X * grid.Y));
@@ -87,6 +98,8 @@ public sealed class RelativisticSolver : IDisposable
             var all = energy + more.Own + p;
             var momentum = all * g * g * s.Velocity + push;
             u[i] = (float)(rho * g);
+            if (nozzle is { } mouth && mouth.Holds(i % grid.X, i / grid.X % grid.Y))
+                a[i] = u[i];
             // 静止質量の分を先に引き、残りのエネルギーが丸めで失われないようにする。
             u[4 * n + i] = (float)(all * g * g - p + more.Moving - rho * g);
             for (var axis = 0; axis < 3; axis++)
@@ -180,6 +193,14 @@ public sealed class RelativisticSolver : IDisposable
         })];
     }
 
+    /// <summary>格子ごとの、吹き出し口から出た物質の割合。吹き出し口のある流れだけで使う。</summary>
+    public float[] Shares()
+    {
+        accelerator.Synchronize();
+        var (tagged, all) = (map.GetAsArray1D(), matterFlow.GetAsArray1D());
+        return [.. tagged.Select((v, i) => Math.Clamp(v / all[i], 0, 1))];
+    }
+
     /// <summary>静止質量、運動量、エネルギー（静止質量の分を除く）の合計。</summary>
     public (double Mass, Vector3D Momentum, double Energy) Totals()
     {
@@ -204,7 +225,10 @@ public sealed class RelativisticSolver : IDisposable
     /// <param name="Stiff">体積弾性率 ÷ γ。気体では 0。</param>
     /// <param name="Rest">変形していない時のエネルギーを 0 とするために引く、質量あたりのエネルギー。</param>
     /// <param name="Shear">横波の速さの2乗。流体では 0。</param>
-    public readonly record struct Substance(float HeatRatio, float Stiff, float Rest, float Shear);
+    /// <param name="Round">1 なら、X を軸からの距離とする、軸のまわりに一様な流れ。Y の始めの端は、鏡に映したように流れを跳ね返す。</param>
+    /// <param name="Mouth">値を保つ、吹き出し口の格子の数。軸から外の向き。</param>
+    /// <param name="Throat">同じく、軸に沿う向き。</param>
+    public readonly record struct Substance(float HeatRatio, float Stiff, float Rest, float Shear, int Round, int Mouth, int Throat);
 
     /// <summary>カーネルに渡す配列。State は、密度、速度 × ローレンツ因子、圧力の順。</summary>
     public readonly record struct Views(ArrayView<float> Matter, ArrayView<float> Map, ArrayView<float> State, ArrayView<float> Flux);
@@ -395,8 +419,21 @@ public sealed class RelativisticSolver : IDisposable
                     var back = along.Back(i);
                     left = Look(v, m, n, axis, s.Along(axis, back).Back(back), back, i, 0.5f);
                     right = Look(v, m, n, axis, back, i, along.Next(i), -0.5f);
+                    if (m.Round != 0 && axis == 1 && back == i)
+                    {
+                        // 鏡の面。向こう側では、同じ流れが逆向きに進んでいる。
+                        left = right;
+                        left.U = -right.U;
+                    }
                 }
                 Store(v, n, i, axis, m, left, right);
+                if (m.Round != 0)
+                {
+                    // 吹き出し口から出た物質の割合は、流れと一緒に運ばれる。
+                    var (to, back) = (axis * flows * n + i, along.Back(i));
+                    var through = v.Flux[to];
+                    v.Flux[to + 5 * n] = through * (through > 0 ? Share(v, along.Count == 1 ? i : s.Along(axis, back).Back(back), back, i, 0.5f) : Share(v, back, i, along.Next(i), -0.5f));
+                }
             }
     }
 
@@ -504,6 +541,13 @@ public sealed class RelativisticSolver : IDisposable
     private static Float3x Mapped(ArrayView<float> map, int n, int axis, int back, int here, int next, float offset) => new(
         Value(map, axis * n, back, here, next, offset), Value(map, (3 + axis) * n, back, here, next, offset), Value(map, (6 + axis) * n, back, here, next, offset));
 
+    private static float Share(Views v, int back, int here, int next, float offset)
+    {
+        var middle = v.Map[here] / v.Matter[here];
+        var (a, b) = (middle - v.Map[back] / v.Matter[back], v.Map[next] / v.Matter[next] - middle);
+        return a * b > 0 ? middle + offset * (2 * a * b / (a + b)) : middle;
+    }
+
     private static float Value(ArrayView<float> state, int part, int back, int here, int next, float offset)
     {
         var middle = state[part + here];
@@ -518,35 +562,52 @@ public sealed class RelativisticSolver : IDisposable
         var n = s.Count;
         var end = IntrinsicMath.Min((block + 1) * s.Block, n);
         for (int i = block * s.Block; i < end; i++)
+            if (m.Round == 0 || i % s.X >= m.Mouth || i / s.X >= m.Throat)
+                Change(i, s, m, v, before, pace);
+    }
+
+    private static void Change(int i, FieldShape s, Substance m, Views v, Views before, Pace pace)
+    {
+        var n = s.Count;
+        float tagged = 0, mass = 0, x = 0, y = 0, z = 0, energy = 0;
+        for (var axis = 0; axis < 3; axis++)
         {
-            float mass = 0, x = 0, y = 0, z = 0, energy = 0;
-            for (var axis = 0; axis < 3; axis++)
-            {
-                // 開いた端では、最後の面の流れを、1つ手前の面と同じとみなす。
-                var (from, next) = (axis * flows * n, s.Along(axis, i).Next(i));
-                mass += v.Flux[from + next] - v.Flux[from + i];
-                energy += v.Flux[from + 4 * n + next] - v.Flux[from + 4 * n + i];
-                var normal = v.Flux[from + n + next] - v.Flux[from + n + i];
-                var first = v.Flux[from + 2 * n + next] - v.Flux[from + 2 * n + i];
-                var second = v.Flux[from + 3 * n + next] - v.Flux[from + 3 * n + i];
-                x += axis == 0 ? normal : axis == 1 ? second : first;
-                y += axis == 1 ? normal : axis == 2 ? second : first;
-                z += axis == 2 ? normal : axis == 0 ? second : first;
-                // どの場所の物質かを表す写像の勾配は、その軸に沿う流れだけで変わる。
-                if (m.Shear > 0)
-                    for (var k = 0; k < 3; k++)
-                        Mix(v.Map, before.Map, (3 * k + axis) * n + i, (v.Flux[from + (5 + k) * n + next] - v.Flux[from + (5 + k) * n + i]) * pace.Ratio, pace.Keep);
-            }
-            // 力は静止質量に比例し、仕事の分だけエネルギーが増える。
-            var held = v.Matter[i];
-            var gamma = XMath.Sqrt(1 + v.State[n + i] * v.State[n + i] + v.State[2 * n + i] * v.State[2 * n + i] + v.State[3 * n + i] * v.State[3 * n + i]);
-            var work = (pace.PushX * v.State[n + i] + pace.PushY * v.State[2 * n + i] + pace.PushZ * v.State[3 * n + i]) / gamma;
-            Mix(v.Matter, before.Matter, i, mass * pace.Ratio, pace.Keep);
-            Mix(v.Matter, before.Matter, n + i, x * pace.Ratio - held * pace.PushX, pace.Keep);
-            Mix(v.Matter, before.Matter, 2 * n + i, y * pace.Ratio - held * pace.PushY, pace.Keep);
-            Mix(v.Matter, before.Matter, 3 * n + i, z * pace.Ratio - held * pace.PushZ, pace.Keep);
-            Mix(v.Matter, before.Matter, 4 * n + i, energy * pace.Ratio - held * work, pace.Keep);
+            // 開いた端では、最後の面の流れを、1つ手前の面と同じとみなす。
+            var (from, next) = (axis * flows * n, s.Along(axis, i).Next(i));
+            // 軸から離れる向きでは、面の広さが距離に比例する。
+            float wide = 1, narrow = 1;
+            if (m.Round != 0 && axis == 0)
+                (wide, narrow) = ((i % s.X + 1) / (i % s.X + 0.5f), i % s.X / (i % s.X + 0.5f));
+            mass += wide * v.Flux[from + next] - narrow * v.Flux[from + i];
+            energy += wide * v.Flux[from + 4 * n + next] - narrow * v.Flux[from + 4 * n + i];
+            var normal = wide * v.Flux[from + n + next] - narrow * v.Flux[from + n + i];
+            var first = wide * v.Flux[from + 2 * n + next] - narrow * v.Flux[from + 2 * n + i];
+            var second = wide * v.Flux[from + 3 * n + next] - narrow * v.Flux[from + 3 * n + i];
+            x += axis == 0 ? normal : axis == 1 ? second : first;
+            y += axis == 1 ? normal : axis == 2 ? second : first;
+            z += axis == 2 ? normal : axis == 0 ? second : first;
+            if (m.Round != 0)
+                tagged += wide * v.Flux[from + 5 * n + next] - narrow * v.Flux[from + 5 * n + i];
+            // どの場所の物質かを表す写像の勾配は、その軸に沿う流れだけで変わる。
+            if (m.Shear > 0)
+                for (var k = 0; k < 3; k++)
+                    Mix(v.Map, before.Map, (3 * k + axis) * n + i, (v.Flux[from + (5 + k) * n + next] - v.Flux[from + (5 + k) * n + i]) * pace.Ratio, pace.Keep);
         }
+        if (m.Round != 0)
+        {
+            // 横から押す圧力が、外へ押し出す分。静かな所では、面の広さの違いとちょうど打ち消し合う。
+            x -= v.State[4 * n + i] / (i % s.X + 0.5f);
+            Mix(v.Map, before.Map, i, tagged * pace.Ratio, pace.Keep);
+        }
+        // 力は静止質量に比例し、仕事の分だけエネルギーが増える。
+        var held = v.Matter[i];
+        var gamma = XMath.Sqrt(1 + v.State[n + i] * v.State[n + i] + v.State[2 * n + i] * v.State[2 * n + i] + v.State[3 * n + i] * v.State[3 * n + i]);
+        var work = (pace.PushX * v.State[n + i] + pace.PushY * v.State[2 * n + i] + pace.PushZ * v.State[3 * n + i]) / gamma;
+        Mix(v.Matter, before.Matter, i, mass * pace.Ratio, pace.Keep);
+        Mix(v.Matter, before.Matter, n + i, x * pace.Ratio - held * pace.PushX, pace.Keep);
+        Mix(v.Matter, before.Matter, 2 * n + i, y * pace.Ratio - held * pace.PushY, pace.Keep);
+        Mix(v.Matter, before.Matter, 3 * n + i, z * pace.Ratio - held * pace.PushZ, pace.Keep);
+        Mix(v.Matter, before.Matter, 4 * n + i, energy * pace.Ratio - held * work, pace.Keep);
     }
 
     private static void Mix(ArrayView<float> now, ArrayView<float> before, int k, float change, float keep) => now[k] = keep * before[k] + (1 - keep) * (now[k] - change);
