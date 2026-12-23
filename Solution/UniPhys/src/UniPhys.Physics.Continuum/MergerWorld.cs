@@ -41,7 +41,7 @@ public sealed class MergerWorld : IWorld
     public MergerWorld(Scene scene, Accelerator accelerator)
     {
         node = Nodes(scene).First();
-        if (scene.InTreeOrder().OfType<SceneObject>().FirstOrDefault(n => n.Id != node.Id && (n.Trait(TraitKeys.Merger) ?? n.Trait(TraitKeys.Universe) ?? n.Trait(TraitKeys.Stars) ?? n.Trait(TraitKeys.BlackHole) ?? n.Trait(TraitKeys.Dynamics)) is not null) is { } other)
+        if (scene.InTreeOrder().OfType<SceneObject>().FirstOrDefault(n => n.Id != node.Id && (n.Trait(TraitKeys.Merger) ?? n.Trait(TraitKeys.NeutronStar) ?? n.Trait(TraitKeys.Universe) ?? n.Trait(TraitKeys.Stars) ?? n.Trait(TraitKeys.BlackHole) ?? n.Trait(TraitKeys.Dynamics)) is not null) is { } other)
             throw new WorldException(new(other.Id, null, new($"「{other.Name}」は、「合体するブラックホール」と同じシーンでは動かせません", $"\"{other.Name}\" cannot move in a scene with merging black holes")));
         var trait = node.Trait(TraitKeys.Merger)!;
         (pose, merger, waves) = (scene.WorldPose(node.Id), Merger.Of(trait), trait.Text("display") == "waves");
@@ -158,33 +158,11 @@ public sealed class MergerWorld : IWorld
                     values[j * n + i] = (float)(at(i, j, 0).Plus * r / full * Math.Clamp((r - near / 2) / (near / 2), 0, 1));
             }
         });
-        // 格子の間隔は場所で違うので、等間隔の点へ読み直す。
-        var picture = new float[side * side];
-        var places = Enumerable.Range(0, side).Select(i => ((i + 0.5) / side * 2 - 1) * merger.Range).ToArray();
-        var across = places.Select(p => grid.IndexOf(p, 0) - grid.Offset(0, false)).ToArray();
-        var along = places.Select(p => grid.IndexOf(grid.MirrorY ? Math.Abs(p) : p, 1) - grid.Offset(0, grid.MirrorY)).ToArray();
-        Parallel.For(0, side, j =>
-        {
-            for (var i = 0; i < side; i++)
-            {
-                var (x, y) = (Weights(across[i], n), Weights(along[j], rows));
-                var value = 0f;
-                for (var b = 0; b < 4; b++)
-                    for (var a = 0; a < 4; a++)
-                        value += x.Share[a] * y.Share[b] * values[(y.First + b) * n + x.First + a];
-                picture[j * side + i] = Math.Clamp(value, -1, 1);
-            }
-        });
+        var picture = PlanePicture.Spread(grid, values, merger.Range, side);
+        for (var i = 0; i < picture.Length; i++)
+            picture[i] = Math.Clamp(picture[i], -1, 1);
         var size = 2 * merger.Range * merger.Unit;
         return new(pose, size, size, side, side, picture, full, true);
-    }
-
-    /// <summary>4つの点を滑らかにつなぐ重み（Catmull–Rom）。</summary>
-    private static (int First, float[] Share) Weights(double at, int count)
-    {
-        var first = Math.Clamp((int)Math.Floor(at) - 1, 0, count - 4);
-        var t = (float)Math.Clamp(at - first - 1, 0, 1);
-        return (first, [t * (t * (2 - t) - 1) / 2, (t * t * (3 * t - 5) + 2) / 2, t * (t * (4 - 3 * t) + 1) / 2, t * t * (t - 1) / 2]);
     }
 
     private IEnumerable<Approximation> Approximations()

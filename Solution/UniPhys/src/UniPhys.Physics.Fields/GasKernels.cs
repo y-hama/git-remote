@@ -115,7 +115,7 @@ internal static class GasRate<V> where V : struct, ILane<V>
     /// <remarks>時計がほとんど止まった所は、必ず地平面の中にある。そこの気体は外へ影響しないので、密度が限りなく増える前に取り除く。</remarks>
     private static Gas Filled(in Gas g, V lapse, SpacetimeShape shape)
     {
-        var there = Smaller(g.Density - V.Of(shape.Floor), lapse - V.Of(GasTest.Cut));
+        var there = Smaller(g.Density - V.Of(shape.Floor), lapse - V.Of(0.05f));
         Gas f;
         f.Density = V.Choose(there, g.Density, V.Of(shape.Floor));
         f.Pressure = Larger(V.Choose(there, g.Pressure, V.Of(0f)), f.Density * shape.Cold);
@@ -335,4 +335,3 @@ internal static class GasRate<V> where V : struct, ILane<V>
         return (k, scale * (middle - half) - shift, scale * (middle + half) - shift);
     }
 }
-internal static class GasTest { public static readonly float Cut=float.Parse(Environment.GetEnvironmentVariable("CUT")??"0.05"); }

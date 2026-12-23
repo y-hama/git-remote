@@ -88,6 +88,11 @@ public static class GroupShape
                 var reach = Vector3D.One * (merger.Range * merger.Unit);
                 yield return (pose.Position - reach, pose.Position + reach, false);
             }
+            else if (node.Trait(TraitKeys.NeutronStar) is { } dense)
+            {
+                var reach = Vector3D.One * (1.6 * NeutronStar.Of(dense).Star.Even * RelativisticStar.Meter);
+                yield return (pose.Position - reach, pose.Position + reach, false);
+            }
             // 気体と力の場は、ほかの物体と重ねて置く。
             else if (HasShape(node) && node.Trait(TraitKeys.Gas) is null && node.Trait(TraitKeys.Potential) is null && BodyShape.Of(node, pose, meshes) is { } shape)
                 yield return (shape.Min, shape.Max, node.Trait(TraitKeys.Dynamics)?.Text("model") == "fixed");

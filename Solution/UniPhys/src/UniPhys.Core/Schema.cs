@@ -115,7 +115,7 @@ public sealed record TraitDefinition(string Key, LocalizedText Name, ImmutableAr
 
 public static class TraitKeys
 {
-    public const string Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics", Heat = "heat", Electromagnetism = "electromagnetism", Particles = "particles", Container = "container", Wave = "wave", Potential = "potential", Gas = "gas", BlackHole = "blackHole", FieldSlice = "fieldSlice", Stars = "stars", Universe = "universe", Merger = "merger";
+    public const string Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics", Heat = "heat", Electromagnetism = "electromagnetism", Particles = "particles", Container = "container", Wave = "wave", Potential = "potential", Gas = "gas", BlackHole = "blackHole", FieldSlice = "fieldSlice", Stars = "stars", Universe = "universe", Merger = "merger", NeutronStar = "neutronStar";
 }
 
 public static class SchemaCatalog
@@ -385,6 +385,22 @@ public static class SchemaCatalog
                 new("coarse", new("粗い", "Coarse")), new("standard", new("標準", "Standard")), new("fine", new("細かい", "Fine"))),
             Choice("display", new("重力波", "Gravitational waves"), new("軌道の面の上に、外へ出ていく重力波を色で描く", "Paint the outgoing gravitational waves on the plane of the orbit"), true, "waves",
                 new("waves", new("描く", "Drawn")), new("none", new("描かない", "Hidden"))),
+        ]) { IsPhysical = true, Scales = [SceneScale.Macro] },
+
+        new(TraitKeys.NeutronStar, new("中性子星", "Neutron star"),
+        [
+            new("density", PropertyType.Real, new("中心の密度", "Density at the center"), new("星の重さと大きさは、これだけで決まる。約 19.8 より大きいと、圧力で支えきれず、つぶれてブラックホールになるか、膨らんで軽い星に変わる", "Decides the mass and the size of the star. Above about 19.8 the pressure cannot hold it up: it collapses into a black hole or swells into a lighter star"))
+            {
+                Dimension = Dimension.Density, Unit = new("10¹⁷ kg/m³", 1e17), Min = 1e17, Max = 1e19, RequiresReset = true, Default = _ => new PropertyValue.Real(7.9e17),
+            },
+            new("push", PropertyType.Real, new("始めに押す速さ", "Initial push"), new("表面での速さを、光速の何 % かで表す。正なら外向き、負なら内向き。星は膨らんだり縮んだりをくり返す", "Speed at the surface in percent of light speed, outward if positive. The star then swells and shrinks in turn"))
+            {
+                Unit = new("%", 0.01), Min = -0.2, Max = 0.2, RequiresReset = true, Default = _ => new PropertyValue.Real(0.01),
+            },
+            Choice("grid", new("計算の細かさ", "Fineness of the grid"), new("細かいほど正確で、遅い。「標準」は「粗い」の約3倍、「細かい」は約16倍の時間がかかる", "A finer grid is more accurate and slower: standard takes about 3 times and fine about 16 times as long as coarse"), true, "standard",
+                new("coarse", new("粗い", "Coarse")), new("standard", new("標準", "Standard")), new("fine", new("細かい", "Fine"))),
+            Choice("display", new("見せ方", "View"), new("表面を見るか、中心を通る面で切って、中の密度を見るか", "Show the surface, or the density inside on a plane through the center"), true, "inside",
+                new("inside", new("切り口の密度", "Density on a cut")), new("surface", new("表面", "Surface"))),
         ]) { IsPhysical = true, Scales = [SceneScale.Macro] },
 
         new(TraitKeys.Electromagnetism, new("電磁気", "Electromagnetism"),

@@ -502,6 +502,15 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
                 Number("合体した後の自転（限界を 1）", "Spin after the merger (limit = 1)", Dimension.None, pair?.Turn);
                 Number("重力波になった質量（太陽を 1）", "Mass turned into waves (Sun = 1)", Dimension.None, pair?.Lost / StarField.Sun);
             }
+            if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.NeutronStar) is not null)
+            {
+                var star = body?.NeutronStar;
+                Number("始めの質量（太陽を 1）", "Initial mass (Sun = 1)", Dimension.None, body?.Mass / StarField.Sun);
+                Number("半径（表面積から）", "Radius (from the area)", Dimension.Length, star?.Radius);
+                Number("中心の密度", "Density at the center", Dimension.Density, star?.Density);
+                Number("中心の時計の進み（遠くを 1）", "Pace of a clock at the center (far away = 1)", Dimension.None, star?.Clock);
+                Number("ブラックホールの質量（太陽を 1）", "Mass of the black hole (Sun = 1)", Dimension.None, star?.Hole / StarField.Sun);
+            }
             if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.Gas) is not null)
             {
                 Number("圧力", "Pressure", Dimension.Pressure, body?.Gas?.Pressure);

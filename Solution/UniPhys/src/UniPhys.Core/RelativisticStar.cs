@@ -1,11 +1,12 @@
-using UniPhys.Core;
-
-namespace UniPhys.Physics.Fields;
+namespace UniPhys.Core;
 
 /// <summary>自分の重力と圧力が釣り合った、回らない星（Tolman–Oppenheimer–Volkoff の解）。単位は G = c = 太陽の質量 = 1。</summary>
 /// <remarks>圧力 = Stiffness × 密度^Index。中の値は、中心から外へ積分して求める。</remarks>
 public sealed class RelativisticStar
 {
+    /// <summary>この単位の長さ [m]、時間 [s]、密度 [kg/m³]。</summary>
+    public const double Meter = StarField.Sun * Units.GravitationalRadius, Second = Meter / 299_792_458.0, Dense = StarField.Sun / (Meter * Meter * Meter);
+
     private const int steps = 20_000;
 
     /// <summary>中心から表面までの、等しい間隔の値。Even は、空間が曲がっていない時と同じ角の測り方になる座標（等方座標）での半径。</summary>
@@ -39,9 +40,9 @@ public sealed class RelativisticStar
     public double Even => layers[^1].Even;
 
     /// <summary>圧力から求めた、粒子の質量の密度。</summary>
-    private double Dense(double pressure) => Math.Pow(Math.Max(pressure, 0) / Stiffness, 1 / Index);
+    private double Thick(double pressure) => Math.Pow(Math.Max(pressure, 0) / Stiffness, 1 / Index);
 
-    private double Energy(double pressure) => Dense(pressure) + pressure / (Index - 1);
+    private double Energy(double pressure) => Thick(pressure) + pressure / (Index - 1);
 
     /// <summary>中心から外へ積分する。圧力が 0 になる所か、count 回で止める。</summary>
     private (double Radius, double Mass) Integrate(double h, int count, List<(double Radius, double Even, double Mass, double Pressure, double Slowing)>? all = null)
@@ -94,19 +95,8 @@ public sealed class RelativisticStar
         var pressure = Mix(a.Pressure, b.Pressure);
         // 中心では、半径の比 r ÷ even が一定になる。
         var ratio = Mix(low == 0 ? b.Radius / b.Even : a.Radius / a.Even, b.Radius / b.Even);
-        return (Math.Sqrt(ratio), Math.Exp(Mix(a.Slowing, b.Slowing)), Dense(pressure), pressure);
+        return (Math.Sqrt(ratio), Math.Exp(Mix(a.Slowing, b.Slowing)), Thick(pressure), pressure);
     }
-
-    /// <summary>始めの時空と気体。push は、星を外向きに押す速さ（表面で、光速を 1）。負なら押し縮める。</summary>
-    public Func<Vector3D, SpacetimePoint> Start(double push = 0) => p =>
-    {
-        var radius = Math.Max(p.Length, 1e-9);
-        var (stretch, lapse, density, pressure) = At(radius);
-        return new(Math.Pow(stretch, -4), [1, 0, 0, 1, 0, 1], lapse, Vector3D.Zero, 0, [0, 0, 0, 0, 0, 0], 0)
-        {
-            Gas = new(density, pressure, density > 0 ? p * (push * Math.Sin(Math.PI / 2 * radius / Even) / (radius * stretch * stretch)) : Vector3D.Zero),
-        };
-    };
 
     /// <summary>膨らんだり縮んだりする揺れの角振動数の2乗。小さな揺れの式（Chandrasekhar）の解。負なら、つぶれる。</summary>
     /// <param name="nodes">星の中で揺れが 0 になる面の数。0 が最も遅い揺れ。</param>
