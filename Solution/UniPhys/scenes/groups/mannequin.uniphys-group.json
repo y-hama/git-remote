@@ -5,7 +5,7 @@
   "nodes": [
     {
       "type": "group",
-      "id": "a0000001-0000-0000-0000-000000000155",
+      "id": "a0000001-0000-0000-0000-000000000158",
       "name": "マネキン",
       "position": [
         0,
@@ -22,7 +22,7 @@
       "children": [
         {
           "type": "group",
-          "id": "a0000001-0000-0000-0000-000000000004",
+          "id": "a0000001-0000-0000-0000-000000000007",
           "name": "骨盤",
           "position": [
             0,
@@ -100,7 +100,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 1098.022,
+                    "density": 1397.482,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -192,7 +192,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 1098.022,
+                    "density": 1397.482,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -284,7 +284,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 1098.022,
+                    "density": 1397.482,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -312,12 +312,180 @@
                   }
                 }
               ]
+            },
+            {
+              "type": "object",
+              "id": "a0000001-0000-0000-0000-000000000004",
+              "name": "骨盤（ふくらみ）",
+              "position": [
+                0,
+                0,
+                0.985
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                0,
+                0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 0.116,
+                    "kind": "cylinder",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.1,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "id": "a0000001-0000-0000-0000-000000000005",
+              "name": "骨盤の端1（ふくらみ）",
+              "position": [
+                0,
+                -0.058,
+                0.985
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "sphere",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.1,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "id": "a0000001-0000-0000-0000-000000000006",
+              "name": "骨盤の端2（ふくらみ）",
+              "position": [
+                0,
+                0.058,
+                0.985
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "sphere",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.1,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                }
+              ]
             }
           ]
         },
         {
           "type": "object",
-          "id": "a0000001-0000-0000-0000-000000000005",
+          "id": "a0000001-0000-0000-0000-000000000008",
           "name": "腰の玉",
           "position": [
             0,
@@ -409,7 +577,7 @@
         },
         {
           "type": "group",
-          "id": "a0000001-0000-0000-0000-000000000012",
+          "id": "a0000001-0000-0000-0000-000000000015",
           "name": "腹",
           "position": [
             0,
@@ -426,7 +594,7 @@
           "children": [
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000006",
+              "id": "a0000001-0000-0000-0000-000000000009",
               "name": "腹の芯",
               "position": [
                 0,
@@ -518,7 +686,7 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000007",
+              "id": "a0000001-0000-0000-0000-000000000010",
               "name": "腹の芯の端1",
               "position": [
                 0,
@@ -610,7 +778,7 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000008",
+              "id": "a0000001-0000-0000-0000-000000000011",
               "name": "腹の芯の端2",
               "position": [
                 0,
@@ -702,7 +870,7 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000009",
+              "id": "a0000001-0000-0000-0000-000000000012",
               "name": "腹（ふくらみ）",
               "position": [
                 0,
@@ -758,7 +926,7 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000010",
+              "id": "a0000001-0000-0000-0000-000000000013",
               "name": "腹の端1（ふくらみ）",
               "position": [
                 0,
@@ -814,7 +982,7 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000011",
+              "id": "a0000001-0000-0000-0000-000000000014",
               "name": "腹の端2（ふくらみ）",
               "position": [
                 0,
@@ -872,7 +1040,7 @@
         },
         {
           "type": "group",
-          "id": "a0000001-0000-0000-0000-000000000022",
+          "id": "a0000001-0000-0000-0000-000000000025",
           "name": "胸",
           "position": [
             0,
@@ -889,12 +1057,12 @@
           "children": [
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000013",
+              "id": "a0000001-0000-0000-0000-000000000016",
               "name": "胸の板",
               "position": [
                 0,
                 0,
-                1.31
+                1.305
               ],
               "rotation": [
                 0,
@@ -918,9 +1086,9 @@
                     "minorRadius": 0.2,
                     "radius": 0.5,
                     "size": [
-                      0.2,
-                      0.144,
-                      0.12
+                      0.188,
+                      0.128,
+                      0.114
                     ]
                   }
                 },
@@ -950,283 +1118,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 461.972,
-                    "expansion": 0.000207,
-                    "friction": 0.6,
-                    "model": "rigid",
-                    "pivot": [
-                      0,
-                      0,
-                      0
-                    ],
-                    "poisson": 0.3,
-                    "restitution": 0.1,
-                    "support": "free",
-                    "thrust": [
-                      0,
-                      0,
-                      0
-                    ],
-                    "trail": "none",
-                    "velocity": [
-                      0,
-                      0,
-                      0
-                    ],
-                    "viscosity": 0.001,
-                    "young": 20000000000
-                  }
-                }
-              ]
-            },
-            {
-              "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000014",
-              "name": "胸の板の縁1",
-              "position": [
-                0,
-                0.072,
-                1.31
-              ],
-              "rotation": [
-                0,
-                0,
-                0,
-                1
-              ],
-              "scale": [
-                1,
-                1,
-                1
-              ],
-              "traits": [
-                {
-                  "key": "shape",
-                  "values": {
-                    "file": "",
-                    "height": 0.1200000000000001,
-                    "kind": "cylinder",
-                    "majorRadius": 0.5,
-                    "minorRadius": 0.2,
-                    "radius": 0.1,
-                    "size": [
-                      1,
-                      1,
-                      1
-                    ]
-                  }
-                },
-                {
-                  "key": "appearance",
-                  "values": {
-                    "color": [
-                      0.52,
-                      0.52,
-                      0.52
-                    ],
-                    "index": 1.333,
-                    "material": "opaque",
-                    "transmission": [
-                      0.74,
-                      0.94,
-                      0.99
-                    ]
-                  }
-                },
-                {
-                  "key": "dynamics",
-                  "values": {
-                    "angularVelocity": [
-                      0,
-                      0,
-                      0
-                    ],
-                    "charge": 0,
-                    "density": 461.972,
-                    "expansion": 0.000207,
-                    "friction": 0.6,
-                    "model": "rigid",
-                    "pivot": [
-                      0,
-                      0,
-                      0
-                    ],
-                    "poisson": 0.3,
-                    "restitution": 0.1,
-                    "support": "free",
-                    "thrust": [
-                      0,
-                      0,
-                      0
-                    ],
-                    "trail": "none",
-                    "velocity": [
-                      0,
-                      0,
-                      0
-                    ],
-                    "viscosity": 0.001,
-                    "young": 20000000000
-                  }
-                }
-              ]
-            },
-            {
-              "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000015",
-              "name": "胸の板の縁1の端1",
-              "position": [
-                0,
-                0.072,
-                1.25
-              ],
-              "rotation": [
-                0,
-                0,
-                0,
-                1
-              ],
-              "scale": [
-                1,
-                1,
-                1
-              ],
-              "traits": [
-                {
-                  "key": "shape",
-                  "values": {
-                    "file": "",
-                    "height": 1,
-                    "kind": "sphere",
-                    "majorRadius": 0.5,
-                    "minorRadius": 0.2,
-                    "radius": 0.1,
-                    "size": [
-                      1,
-                      1,
-                      1
-                    ]
-                  }
-                },
-                {
-                  "key": "appearance",
-                  "values": {
-                    "color": [
-                      0.52,
-                      0.52,
-                      0.52
-                    ],
-                    "index": 1.333,
-                    "material": "opaque",
-                    "transmission": [
-                      0.74,
-                      0.94,
-                      0.99
-                    ]
-                  }
-                },
-                {
-                  "key": "dynamics",
-                  "values": {
-                    "angularVelocity": [
-                      0,
-                      0,
-                      0
-                    ],
-                    "charge": 0,
-                    "density": 461.972,
-                    "expansion": 0.000207,
-                    "friction": 0.6,
-                    "model": "rigid",
-                    "pivot": [
-                      0,
-                      0,
-                      0
-                    ],
-                    "poisson": 0.3,
-                    "restitution": 0.1,
-                    "support": "free",
-                    "thrust": [
-                      0,
-                      0,
-                      0
-                    ],
-                    "trail": "none",
-                    "velocity": [
-                      0,
-                      0,
-                      0
-                    ],
-                    "viscosity": 0.001,
-                    "young": 20000000000
-                  }
-                }
-              ]
-            },
-            {
-              "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000016",
-              "name": "胸の板の縁1の端2",
-              "position": [
-                0,
-                0.072,
-                1.37
-              ],
-              "rotation": [
-                0,
-                0,
-                0,
-                1
-              ],
-              "scale": [
-                1,
-                1,
-                1
-              ],
-              "traits": [
-                {
-                  "key": "shape",
-                  "values": {
-                    "file": "",
-                    "height": 1,
-                    "kind": "sphere",
-                    "majorRadius": 0.5,
-                    "minorRadius": 0.2,
-                    "radius": 0.1,
-                    "size": [
-                      1,
-                      1,
-                      1
-                    ]
-                  }
-                },
-                {
-                  "key": "appearance",
-                  "values": {
-                    "color": [
-                      0.52,
-                      0.52,
-                      0.52
-                    ],
-                    "index": 1.333,
-                    "material": "opaque",
-                    "transmission": [
-                      0.74,
-                      0.94,
-                      0.99
-                    ]
-                  }
-                },
-                {
-                  "key": "dynamics",
-                  "values": {
-                    "angularVelocity": [
-                      0,
-                      0,
-                      0
-                    ],
-                    "charge": 0,
-                    "density": 461.972,
+                    "density": 431.961,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -1258,11 +1150,11 @@
             {
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000017",
-              "name": "胸の板の縁2",
+              "name": "胸の板の縁1",
               "position": [
                 0,
-                -0.072,
-                1.31
+                0.064,
+                1.305
               ],
               "rotation": [
                 0,
@@ -1280,11 +1172,11 @@
                   "key": "shape",
                   "values": {
                     "file": "",
-                    "height": 0.1200000000000001,
+                    "height": 0.11399999999999988,
                     "kind": "cylinder",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.1,
+                    "radius": 0.094,
                     "size": [
                       1,
                       1,
@@ -1318,7 +1210,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 461.972,
+                    "density": 431.961,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -1350,11 +1242,11 @@
             {
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000018",
-              "name": "胸の板の縁2の端1",
+              "name": "胸の板の縁1の端1",
               "position": [
                 0,
-                -0.072,
-                1.25
+                0.064,
+                1.248
               ],
               "rotation": [
                 0,
@@ -1376,7 +1268,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.1,
+                    "radius": 0.094,
                     "size": [
                       1,
                       1,
@@ -1410,7 +1302,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 461.972,
+                    "density": 431.961,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -1442,11 +1334,11 @@
             {
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000019",
-              "name": "胸の板の縁2の端2",
+              "name": "胸の板の縁1の端2",
               "position": [
                 0,
-                -0.072,
-                1.37
+                0.064,
+                1.3619999999999999
               ],
               "rotation": [
                 0,
@@ -1468,7 +1360,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.1,
+                    "radius": 0.094,
                     "size": [
                       1,
                       1,
@@ -1502,7 +1394,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 461.972,
+                    "density": 431.961,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -1534,17 +1426,17 @@
             {
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000020",
-              "name": "胸の板の縁3",
+              "name": "胸の板の縁2",
               "position": [
                 0,
-                0,
-                1.37
+                -0.064,
+                1.305
               ],
               "rotation": [
-                -0.7071067811865475,
                 0,
                 0,
-                0.7071067811865476
+                0,
+                1
               ],
               "scale": [
                 1,
@@ -1556,11 +1448,11 @@
                   "key": "shape",
                   "values": {
                     "file": "",
-                    "height": 0.144,
+                    "height": 0.11399999999999988,
                     "kind": "cylinder",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.1,
+                    "radius": 0.094,
                     "size": [
                       1,
                       1,
@@ -1594,7 +1486,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 461.972,
+                    "density": 431.961,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -1626,17 +1518,17 @@
             {
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000021",
-              "name": "胸の板の縁4",
+              "name": "胸の板の縁2の端1",
               "position": [
                 0,
-                0,
-                1.25
+                -0.064,
+                1.248
               ],
               "rotation": [
-                -0.7071067811865475,
                 0,
                 0,
-                0.7071067811865476
+                0,
+                1
               ],
               "scale": [
                 1,
@@ -1648,11 +1540,11 @@
                   "key": "shape",
                   "values": {
                     "file": "",
-                    "height": 0.144,
-                    "kind": "cylinder",
+                    "height": 1,
+                    "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.1,
+                    "radius": 0.094,
                     "size": [
                       1,
                       1,
@@ -1686,7 +1578,283 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 461.972,
+                    "density": 431.961,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "id": "a0000001-0000-0000-0000-000000000022",
+              "name": "胸の板の縁2の端2",
+              "position": [
+                0,
+                -0.064,
+                1.3619999999999999
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "sphere",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.094,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 431.961,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "id": "a0000001-0000-0000-0000-000000000023",
+              "name": "胸の板の縁3",
+              "position": [
+                0,
+                0,
+                1.3619999999999999
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                0,
+                0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 0.128,
+                    "kind": "cylinder",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.094,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 431.961,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "id": "a0000001-0000-0000-0000-000000000024",
+              "name": "胸の板の縁4",
+              "position": [
+                0,
+                0,
+                1.248
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                0,
+                0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 0.128,
+                    "kind": "cylinder",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.094,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 431.961,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -1719,7 +1887,7 @@
         },
         {
           "type": "group",
-          "id": "a0000001-0000-0000-0000-000000000028",
+          "id": "a0000001-0000-0000-0000-000000000031",
           "name": "首の玉",
           "position": [
             0,
@@ -1736,12 +1904,12 @@
           "children": [
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000026",
+              "id": "a0000001-0000-0000-0000-000000000029",
               "name": "首の玉の芯",
               "position": [
                 0,
                 0,
-                1.5
+                1.485
               ],
               "rotation": [
                 0,
@@ -1828,12 +1996,12 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000027",
+              "id": "a0000001-0000-0000-0000-000000000030",
               "name": "首の玉（ふくらみ）",
               "position": [
                 0,
                 0,
-                1.5
+                1.485
               ],
               "rotation": [
                 0,
@@ -1886,7 +2054,7 @@
         },
         {
           "type": "group",
-          "id": "a0000001-0000-0000-0000-000000000030",
+          "id": "a0000001-0000-0000-0000-000000000033",
           "name": "首",
           "position": [
             0,
@@ -1903,12 +2071,12 @@
           "children": [
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000029",
+              "id": "a0000001-0000-0000-0000-000000000032",
               "name": "首の芯",
               "position": [
                 0,
                 0,
-                1.55
+                1.54
               ],
               "rotation": [
                 0,
@@ -1926,11 +2094,11 @@
                   "key": "shape",
                   "values": {
                     "file": "",
-                    "height": 0.05,
+                    "height": 0.06,
                     "kind": "cylinder",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.036,
+                    "radius": 0.033,
                     "size": [
                       1,
                       1,
@@ -1964,7 +2132,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 2947.314,
+                    "density": 2922.956,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -1997,7 +2165,7 @@
         },
         {
           "type": "group",
-          "id": "a0000001-0000-0000-0000-000000000034",
+          "id": "a0000001-0000-0000-0000-000000000037",
           "name": "頭",
           "position": [
             0,
@@ -2014,12 +2182,12 @@
           "children": [
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000031",
+              "id": "a0000001-0000-0000-0000-000000000034",
               "name": "頭の芯",
               "position": [
                 0,
                 0,
-                1.685
+                1.6735
               ],
               "rotation": [
                 0,
@@ -2037,11 +2205,11 @@
                   "key": "shape",
                   "values": {
                     "file": "",
-                    "height": 0.040000000000000036,
+                    "height": 0.03699999999999992,
                     "kind": "cylinder",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.095,
+                    "radius": 0.088,
                     "size": [
                       1,
                       1,
@@ -2075,7 +2243,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 529.047,
+                    "density": 544.692,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -2106,12 +2274,12 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000032",
+              "id": "a0000001-0000-0000-0000-000000000035",
               "name": "頭の芯の端1",
               "position": [
                 0,
                 0,
-                1.665
+                1.655
               ],
               "rotation": [
                 0,
@@ -2133,7 +2301,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.095,
+                    "radius": 0.088,
                     "size": [
                       1,
                       1,
@@ -2167,7 +2335,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 529.047,
+                    "density": 544.692,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -2198,12 +2366,12 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000033",
+              "id": "a0000001-0000-0000-0000-000000000036",
               "name": "頭の芯の端2",
               "position": [
                 0,
                 0,
-                1.705
+                1.692
               ],
               "rotation": [
                 0,
@@ -2225,7 +2393,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.095,
+                    "radius": 0.088,
                     "size": [
                       1,
                       1,
@@ -2259,7 +2427,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 529.047,
+                    "density": 544.692,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -2292,7 +2460,7 @@
         },
         {
           "type": "group",
-          "id": "a0000001-0000-0000-0000-000000000040",
+          "id": "a0000001-0000-0000-0000-000000000043",
           "name": "左肩の玉",
           "position": [
             0,
@@ -2309,11 +2477,11 @@
           "children": [
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000038",
+              "id": "a0000001-0000-0000-0000-000000000041",
               "name": "左肩の玉の芯",
               "position": [
                 0,
-                0.235,
+                0.217,
                 1.43
               ],
               "rotation": [
@@ -2336,7 +2504,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.035,
+                    "radius": 0.033,
                     "size": [
                       1,
                       1,
@@ -2370,7 +2538,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 3897.672,
+                    "density": 3985.849,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -2401,11 +2569,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000039",
+              "id": "a0000001-0000-0000-0000-000000000042",
               "name": "左肩の玉（ふくらみ）",
               "position": [
                 0,
-                0.235,
+                0.217,
                 1.43
               ],
               "rotation": [
@@ -2428,7 +2596,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.055,
+                    "radius": 0.05,
                     "size": [
                       1,
                       1,
@@ -2459,7 +2627,7 @@
         },
         {
           "type": "group",
-          "id": "a0000001-0000-0000-0000-000000000042",
+          "id": "a0000001-0000-0000-0000-000000000045",
           "name": "左上腕（上）",
           "position": [
             0,
@@ -2476,11 +2644,11 @@
           "children": [
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000041",
+              "id": "a0000001-0000-0000-0000-000000000044",
               "name": "左上腕（上）の芯",
               "position": [
                 0,
-                0.235,
+                0.217,
                 1.375
               ],
               "rotation": [
@@ -2570,7 +2738,7 @@
         },
         {
           "type": "group",
-          "id": "a0000001-0000-0000-0000-000000000049",
+          "id": "a0000001-0000-0000-0000-000000000052",
           "name": "左上腕（下）",
           "position": [
             0,
@@ -2587,11 +2755,11 @@
           "children": [
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000043",
+              "id": "a0000001-0000-0000-0000-000000000046",
               "name": "左上腕の芯",
               "position": [
                 0,
-                0.235,
+                0.217,
                 1.26
               ],
               "rotation": [
@@ -2614,7 +2782,7 @@
                     "kind": "cylinder",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.042,
+                    "radius": 0.039,
                     "size": [
                       1,
                       1,
@@ -2648,7 +2816,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 688.732,
+                    "density": 659.139,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -2679,11 +2847,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000044",
+              "id": "a0000001-0000-0000-0000-000000000047",
               "name": "左上腕の芯の端1",
               "position": [
                 0,
-                0.235,
+                0.217,
                 1.335
               ],
               "rotation": [
@@ -2706,7 +2874,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.042,
+                    "radius": 0.039,
                     "size": [
                       1,
                       1,
@@ -2740,7 +2908,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 688.732,
+                    "density": 659.139,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -2771,11 +2939,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000045",
+              "id": "a0000001-0000-0000-0000-000000000048",
               "name": "左上腕の芯の端2",
               "position": [
                 0,
-                0.235,
+                0.217,
                 1.185
               ],
               "rotation": [
@@ -2798,7 +2966,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.042,
+                    "radius": 0.039,
                     "size": [
                       1,
                       1,
@@ -2832,7 +3000,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 688.732,
+                    "density": 659.139,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -2863,11 +3031,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000046",
+              "id": "a0000001-0000-0000-0000-000000000049",
               "name": "左上腕（ふくらみ）",
               "position": [
                 0,
-                0.235,
+                0.217,
                 1.3675
               ],
               "rotation": [
@@ -2890,7 +3058,7 @@
                     "kind": "cylinder",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.042,
+                    "radius": 0.039,
                     "size": [
                       1,
                       1,
@@ -2919,11 +3087,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000047",
+              "id": "a0000001-0000-0000-0000-000000000050",
               "name": "左上腕の端1（ふくらみ）",
               "position": [
                 0,
-                0.235,
+                0.217,
                 1.4
               ],
               "rotation": [
@@ -2946,7 +3114,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.042,
+                    "radius": 0.039,
                     "size": [
                       1,
                       1,
@@ -2975,11 +3143,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000048",
+              "id": "a0000001-0000-0000-0000-000000000051",
               "name": "左上腕の端2（ふくらみ）",
               "position": [
                 0,
-                0.235,
+                0.217,
                 1.335
               ],
               "rotation": [
@@ -3002,7 +3170,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.042,
+                    "radius": 0.039,
                     "size": [
                       1,
                       1,
@@ -3033,7 +3201,7 @@
         },
         {
           "type": "group",
-          "id": "a0000001-0000-0000-0000-000000000056",
+          "id": "a0000001-0000-0000-0000-000000000059",
           "name": "左前腕（上）",
           "position": [
             0,
@@ -3050,11 +3218,11 @@
           "children": [
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000050",
+              "id": "a0000001-0000-0000-0000-000000000053",
               "name": "左前腕の芯",
               "position": [
                 0,
-                0.235,
+                0.217,
                 1.0475
               ],
               "rotation": [
@@ -3077,7 +3245,7 @@
                     "kind": "cylinder",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.036,
+                    "radius": 0.034,
                     "size": [
                       1,
                       1,
@@ -3111,7 +3279,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 713.389,
+                    "density": 817.885,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -3142,11 +3310,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000051",
+              "id": "a0000001-0000-0000-0000-000000000054",
               "name": "左前腕の芯の端1",
               "position": [
                 0,
-                0.235,
+                0.217,
                 1.12
               ],
               "rotation": [
@@ -3169,7 +3337,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.036,
+                    "radius": 0.034,
                     "size": [
                       1,
                       1,
@@ -3203,7 +3371,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 713.389,
+                    "density": 817.885,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -3234,11 +3402,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000052",
+              "id": "a0000001-0000-0000-0000-000000000055",
               "name": "左前腕の芯の端2",
               "position": [
                 0,
-                0.235,
+                0.217,
                 0.975
               ],
               "rotation": [
@@ -3261,7 +3429,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.036,
+                    "radius": 0.034,
                     "size": [
                       1,
                       1,
@@ -3295,7 +3463,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 713.389,
+                    "density": 817.885,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -3326,11 +3494,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000053",
+              "id": "a0000001-0000-0000-0000-000000000056",
               "name": "左前腕（ふくらみ）",
               "position": [
                 0,
-                0.235,
+                0.217,
                 0.95
               ],
               "rotation": [
@@ -3353,7 +3521,7 @@
                     "kind": "cylinder",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.036,
+                    "radius": 0.034,
                     "size": [
                       1,
                       1,
@@ -3382,11 +3550,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000054",
+              "id": "a0000001-0000-0000-0000-000000000057",
               "name": "左前腕の端1（ふくらみ）",
               "position": [
                 0,
-                0.235,
+                0.217,
                 0.975
               ],
               "rotation": [
@@ -3409,7 +3577,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.036,
+                    "radius": 0.034,
                     "size": [
                       1,
                       1,
@@ -3438,11 +3606,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000055",
+              "id": "a0000001-0000-0000-0000-000000000058",
               "name": "左前腕の端2（ふくらみ）",
               "position": [
                 0,
-                0.235,
+                0.217,
                 0.925
               ],
               "rotation": [
@@ -3465,7 +3633,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.036,
+                    "radius": 0.034,
                     "size": [
                       1,
                       1,
@@ -3496,7 +3664,7 @@
         },
         {
           "type": "group",
-          "id": "a0000001-0000-0000-0000-000000000058",
+          "id": "a0000001-0000-0000-0000-000000000061",
           "name": "左前腕（下）",
           "position": [
             0,
@@ -3513,11 +3681,11 @@
           "children": [
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000057",
+              "id": "a0000001-0000-0000-0000-000000000060",
               "name": "左前腕（下）の芯",
               "position": [
                 0,
-                0.235,
+                0.217,
                 0.925
               ],
               "rotation": [
@@ -3607,7 +3775,7 @@
         },
         {
           "type": "group",
-          "id": "a0000001-0000-0000-0000-000000000061",
+          "id": "a0000001-0000-0000-0000-000000000064",
           "name": "左手首の玉",
           "position": [
             0,
@@ -3624,11 +3792,11 @@
           "children": [
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000059",
+              "id": "a0000001-0000-0000-0000-000000000062",
               "name": "左手首の玉の芯",
               "position": [
                 0,
-                0.235,
+                0.217,
                 0.885
               ],
               "rotation": [
@@ -3716,11 +3884,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000060",
+              "id": "a0000001-0000-0000-0000-000000000063",
               "name": "左手首の玉（ふくらみ）",
               "position": [
                 0,
-                0.235,
+                0.217,
                 0.885
               ],
               "rotation": [
@@ -3774,7 +3942,7 @@
         },
         {
           "type": "group",
-          "id": "a0000001-0000-0000-0000-000000000065",
+          "id": "a0000001-0000-0000-0000-000000000068",
           "name": "左手",
           "position": [
             0,
@@ -3791,11 +3959,11 @@
           "children": [
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000062",
+              "id": "a0000001-0000-0000-0000-000000000065",
               "name": "左手の芯",
               "position": [
                 0,
-                0.235,
+                0.217,
                 0.8125
               ],
               "rotation": [
@@ -3883,11 +4051,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000063",
+              "id": "a0000001-0000-0000-0000-000000000066",
               "name": "左手の芯の端1",
               "position": [
                 0,
-                0.235,
+                0.217,
                 0.835
               ],
               "rotation": [
@@ -3975,11 +4143,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000064",
+              "id": "a0000001-0000-0000-0000-000000000067",
               "name": "左手の芯の端2",
               "position": [
                 0,
-                0.235,
+                0.217,
                 0.79
               ],
               "rotation": [
@@ -4069,7 +4237,7 @@
         },
         {
           "type": "group",
-          "id": "a0000001-0000-0000-0000-000000000074",
+          "id": "a0000001-0000-0000-0000-000000000077",
           "name": "左股の玉",
           "position": [
             0,
@@ -4086,7 +4254,7 @@
           "children": [
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000073",
+              "id": "a0000001-0000-0000-0000-000000000076",
               "name": "左股の玉の芯",
               "position": [
                 0,
@@ -4180,7 +4348,7 @@
         },
         {
           "type": "group",
-          "id": "a0000001-0000-0000-0000-000000000076",
+          "id": "a0000001-0000-0000-0000-000000000079",
           "name": "左太もも（上）",
           "position": [
             0,
@@ -4197,7 +4365,7 @@
           "children": [
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000075",
+              "id": "a0000001-0000-0000-0000-000000000078",
               "name": "左太もも（上）の芯",
               "position": [
                 0,
@@ -4258,7 +4426,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 13055.679,
+                    "density": 16785.873,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -4291,7 +4459,7 @@
         },
         {
           "type": "group",
-          "id": "a0000001-0000-0000-0000-000000000083",
+          "id": "a0000001-0000-0000-0000-000000000086",
           "name": "左太もも（下）",
           "position": [
             0,
@@ -4308,7 +4476,7 @@
           "children": [
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000077",
+              "id": "a0000001-0000-0000-0000-000000000080",
               "name": "左太ももの芯",
               "position": [
                 0,
@@ -4369,7 +4537,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 748.466,
+                    "density": 984.823,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -4400,7 +4568,7 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000078",
+              "id": "a0000001-0000-0000-0000-000000000081",
               "name": "左太ももの芯の端1",
               "position": [
                 0,
@@ -4461,7 +4629,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 748.466,
+                    "density": 984.823,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -4492,7 +4660,7 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000079",
+              "id": "a0000001-0000-0000-0000-000000000082",
               "name": "左太ももの芯の端2",
               "position": [
                 0,
@@ -4553,7 +4721,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 748.466,
+                    "density": 984.823,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -4584,12 +4752,12 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000080",
+              "id": "a0000001-0000-0000-0000-000000000083",
               "name": "左太もも（ふくらみ）",
               "position": [
                 0,
                 0.095,
-                0.81
+                0.7125
               ],
               "rotation": [
                 1,
@@ -4607,11 +4775,11 @@
                   "key": "shape",
                   "values": {
                     "file": "",
-                    "height": 0.14,
+                    "height": 0.33499999999999996,
                     "kind": "cylinder",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.066,
+                    "radius": 0.071,
                     "size": [
                       1,
                       1,
@@ -4640,7 +4808,7 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000081",
+              "id": "a0000001-0000-0000-0000-000000000084",
               "name": "左太ももの端1（ふくらみ）",
               "position": [
                 0,
@@ -4667,7 +4835,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.066,
+                    "radius": 0.071,
                     "size": [
                       1,
                       1,
@@ -4696,12 +4864,12 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000082",
+              "id": "a0000001-0000-0000-0000-000000000085",
               "name": "左太ももの端2（ふくらみ）",
               "position": [
                 0,
                 0.095,
-                0.74
+                0.545
               ],
               "rotation": [
                 0,
@@ -4723,7 +4891,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.066,
+                    "radius": 0.071,
                     "size": [
                       1,
                       1,
@@ -4754,7 +4922,7 @@
         },
         {
           "type": "group",
-          "id": "a0000001-0000-0000-0000-000000000087",
+          "id": "a0000001-0000-0000-0000-000000000090",
           "name": "左すね",
           "position": [
             0,
@@ -4771,7 +4939,7 @@
           "children": [
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000084",
+              "id": "a0000001-0000-0000-0000-000000000087",
               "name": "左すねの芯",
               "position": [
                 0,
@@ -4798,7 +4966,7 @@
                     "kind": "cylinder",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.052,
+                    "radius": 0.056,
                     "size": [
                       1,
                       1,
@@ -4832,7 +5000,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 1000.28,
+                    "density": 1075.001,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -4863,7 +5031,7 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000085",
+              "id": "a0000001-0000-0000-0000-000000000088",
               "name": "左すねの芯の端1",
               "position": [
                 0,
@@ -4890,7 +5058,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.052,
+                    "radius": 0.056,
                     "size": [
                       1,
                       1,
@@ -4924,7 +5092,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 1000.28,
+                    "density": 1075.001,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -4955,7 +5123,7 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000086",
+              "id": "a0000001-0000-0000-0000-000000000089",
               "name": "左すねの芯の端2",
               "position": [
                 0,
@@ -4982,7 +5150,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.052,
+                    "radius": 0.056,
                     "size": [
                       1,
                       1,
@@ -5016,7 +5184,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 1000.28,
+                    "density": 1075.001,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -5049,7 +5217,7 @@
         },
         {
           "type": "object",
-          "id": "a0000001-0000-0000-0000-000000000088",
+          "id": "a0000001-0000-0000-0000-000000000091",
           "name": "左足首の玉",
           "position": [
             0,
@@ -5141,7 +5309,7 @@
         },
         {
           "type": "object",
-          "id": "a0000001-0000-0000-0000-000000000089",
+          "id": "a0000001-0000-0000-0000-000000000092",
           "name": "左足",
           "position": [
             0.045,
@@ -5233,7 +5401,7 @@
         },
         {
           "type": "group",
-          "id": "a0000001-0000-0000-0000-000000000098",
+          "id": "a0000001-0000-0000-0000-000000000101",
           "name": "右肩の玉",
           "position": [
             0,
@@ -5250,11 +5418,11 @@
           "children": [
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000096",
+              "id": "a0000001-0000-0000-0000-000000000099",
               "name": "右肩の玉の芯",
               "position": [
                 0,
-                -0.235,
+                -0.217,
                 1.43
               ],
               "rotation": [
@@ -5277,7 +5445,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.035,
+                    "radius": 0.033,
                     "size": [
                       1,
                       1,
@@ -5311,7 +5479,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 3897.672,
+                    "density": 3985.849,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -5342,11 +5510,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000097",
+              "id": "a0000001-0000-0000-0000-000000000100",
               "name": "右肩の玉（ふくらみ）",
               "position": [
                 0,
-                -0.235,
+                -0.217,
                 1.43
               ],
               "rotation": [
@@ -5369,7 +5537,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.055,
+                    "radius": 0.05,
                     "size": [
                       1,
                       1,
@@ -5400,7 +5568,7 @@
         },
         {
           "type": "group",
-          "id": "a0000001-0000-0000-0000-000000000100",
+          "id": "a0000001-0000-0000-0000-000000000103",
           "name": "右上腕（上）",
           "position": [
             0,
@@ -5417,11 +5585,11 @@
           "children": [
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000099",
+              "id": "a0000001-0000-0000-0000-000000000102",
               "name": "右上腕（上）の芯",
               "position": [
                 0,
-                -0.235,
+                -0.217,
                 1.375
               ],
               "rotation": [
@@ -5511,7 +5679,7 @@
         },
         {
           "type": "group",
-          "id": "a0000001-0000-0000-0000-000000000107",
+          "id": "a0000001-0000-0000-0000-000000000110",
           "name": "右上腕（下）",
           "position": [
             0,
@@ -5528,11 +5696,11 @@
           "children": [
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000101",
+              "id": "a0000001-0000-0000-0000-000000000104",
               "name": "右上腕の芯",
               "position": [
                 0,
-                -0.235,
+                -0.217,
                 1.26
               ],
               "rotation": [
@@ -5555,7 +5723,7 @@
                     "kind": "cylinder",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.042,
+                    "radius": 0.039,
                     "size": [
                       1,
                       1,
@@ -5589,7 +5757,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 688.732,
+                    "density": 659.139,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -5620,11 +5788,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000102",
+              "id": "a0000001-0000-0000-0000-000000000105",
               "name": "右上腕の芯の端1",
               "position": [
                 0,
-                -0.235,
+                -0.217,
                 1.335
               ],
               "rotation": [
@@ -5647,7 +5815,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.042,
+                    "radius": 0.039,
                     "size": [
                       1,
                       1,
@@ -5681,7 +5849,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 688.732,
+                    "density": 659.139,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -5712,11 +5880,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000103",
+              "id": "a0000001-0000-0000-0000-000000000106",
               "name": "右上腕の芯の端2",
               "position": [
                 0,
-                -0.235,
+                -0.217,
                 1.185
               ],
               "rotation": [
@@ -5739,7 +5907,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.042,
+                    "radius": 0.039,
                     "size": [
                       1,
                       1,
@@ -5773,7 +5941,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 688.732,
+                    "density": 659.139,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -5804,11 +5972,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000104",
+              "id": "a0000001-0000-0000-0000-000000000107",
               "name": "右上腕（ふくらみ）",
               "position": [
                 0,
-                -0.235,
+                -0.217,
                 1.3675
               ],
               "rotation": [
@@ -5831,7 +5999,7 @@
                     "kind": "cylinder",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.042,
+                    "radius": 0.039,
                     "size": [
                       1,
                       1,
@@ -5860,11 +6028,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000105",
+              "id": "a0000001-0000-0000-0000-000000000108",
               "name": "右上腕の端1（ふくらみ）",
               "position": [
                 0,
-                -0.235,
+                -0.217,
                 1.4
               ],
               "rotation": [
@@ -5887,7 +6055,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.042,
+                    "radius": 0.039,
                     "size": [
                       1,
                       1,
@@ -5916,11 +6084,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000106",
+              "id": "a0000001-0000-0000-0000-000000000109",
               "name": "右上腕の端2（ふくらみ）",
               "position": [
                 0,
-                -0.235,
+                -0.217,
                 1.335
               ],
               "rotation": [
@@ -5943,7 +6111,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.042,
+                    "radius": 0.039,
                     "size": [
                       1,
                       1,
@@ -5974,7 +6142,7 @@
         },
         {
           "type": "group",
-          "id": "a0000001-0000-0000-0000-000000000114",
+          "id": "a0000001-0000-0000-0000-000000000117",
           "name": "右前腕（上）",
           "position": [
             0,
@@ -5991,11 +6159,11 @@
           "children": [
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000108",
+              "id": "a0000001-0000-0000-0000-000000000111",
               "name": "右前腕の芯",
               "position": [
                 0,
-                -0.235,
+                -0.217,
                 1.0475
               ],
               "rotation": [
@@ -6018,7 +6186,7 @@
                     "kind": "cylinder",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.036,
+                    "radius": 0.034,
                     "size": [
                       1,
                       1,
@@ -6052,7 +6220,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 713.389,
+                    "density": 817.885,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -6083,11 +6251,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000109",
+              "id": "a0000001-0000-0000-0000-000000000112",
               "name": "右前腕の芯の端1",
               "position": [
                 0,
-                -0.235,
+                -0.217,
                 1.12
               ],
               "rotation": [
@@ -6110,7 +6278,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.036,
+                    "radius": 0.034,
                     "size": [
                       1,
                       1,
@@ -6144,7 +6312,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 713.389,
+                    "density": 817.885,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -6175,11 +6343,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000110",
+              "id": "a0000001-0000-0000-0000-000000000113",
               "name": "右前腕の芯の端2",
               "position": [
                 0,
-                -0.235,
+                -0.217,
                 0.975
               ],
               "rotation": [
@@ -6202,7 +6370,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.036,
+                    "radius": 0.034,
                     "size": [
                       1,
                       1,
@@ -6236,7 +6404,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 713.389,
+                    "density": 817.885,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -6267,11 +6435,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000111",
+              "id": "a0000001-0000-0000-0000-000000000114",
               "name": "右前腕（ふくらみ）",
               "position": [
                 0,
-                -0.235,
+                -0.217,
                 0.95
               ],
               "rotation": [
@@ -6294,7 +6462,7 @@
                     "kind": "cylinder",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.036,
+                    "radius": 0.034,
                     "size": [
                       1,
                       1,
@@ -6323,11 +6491,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000112",
+              "id": "a0000001-0000-0000-0000-000000000115",
               "name": "右前腕の端1（ふくらみ）",
               "position": [
                 0,
-                -0.235,
+                -0.217,
                 0.975
               ],
               "rotation": [
@@ -6350,7 +6518,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.036,
+                    "radius": 0.034,
                     "size": [
                       1,
                       1,
@@ -6379,11 +6547,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000113",
+              "id": "a0000001-0000-0000-0000-000000000116",
               "name": "右前腕の端2（ふくらみ）",
               "position": [
                 0,
-                -0.235,
+                -0.217,
                 0.925
               ],
               "rotation": [
@@ -6406,7 +6574,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.036,
+                    "radius": 0.034,
                     "size": [
                       1,
                       1,
@@ -6437,7 +6605,7 @@
         },
         {
           "type": "group",
-          "id": "a0000001-0000-0000-0000-000000000116",
+          "id": "a0000001-0000-0000-0000-000000000119",
           "name": "右前腕（下）",
           "position": [
             0,
@@ -6454,11 +6622,11 @@
           "children": [
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000115",
+              "id": "a0000001-0000-0000-0000-000000000118",
               "name": "右前腕（下）の芯",
               "position": [
                 0,
-                -0.235,
+                -0.217,
                 0.925
               ],
               "rotation": [
@@ -6548,7 +6716,7 @@
         },
         {
           "type": "group",
-          "id": "a0000001-0000-0000-0000-000000000119",
+          "id": "a0000001-0000-0000-0000-000000000122",
           "name": "右手首の玉",
           "position": [
             0,
@@ -6565,11 +6733,11 @@
           "children": [
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000117",
+              "id": "a0000001-0000-0000-0000-000000000120",
               "name": "右手首の玉の芯",
               "position": [
                 0,
-                -0.235,
+                -0.217,
                 0.885
               ],
               "rotation": [
@@ -6657,11 +6825,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000118",
+              "id": "a0000001-0000-0000-0000-000000000121",
               "name": "右手首の玉（ふくらみ）",
               "position": [
                 0,
-                -0.235,
+                -0.217,
                 0.885
               ],
               "rotation": [
@@ -6715,7 +6883,7 @@
         },
         {
           "type": "group",
-          "id": "a0000001-0000-0000-0000-000000000123",
+          "id": "a0000001-0000-0000-0000-000000000126",
           "name": "右手",
           "position": [
             0,
@@ -6732,11 +6900,11 @@
           "children": [
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000120",
+              "id": "a0000001-0000-0000-0000-000000000123",
               "name": "右手の芯",
               "position": [
                 0,
-                -0.235,
+                -0.217,
                 0.8125
               ],
               "rotation": [
@@ -6824,11 +6992,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000121",
+              "id": "a0000001-0000-0000-0000-000000000124",
               "name": "右手の芯の端1",
               "position": [
                 0,
-                -0.235,
+                -0.217,
                 0.835
               ],
               "rotation": [
@@ -6916,11 +7084,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000122",
+              "id": "a0000001-0000-0000-0000-000000000125",
               "name": "右手の芯の端2",
               "position": [
                 0,
-                -0.235,
+                -0.217,
                 0.79
               ],
               "rotation": [
@@ -7010,7 +7178,7 @@
         },
         {
           "type": "group",
-          "id": "a0000001-0000-0000-0000-000000000132",
+          "id": "a0000001-0000-0000-0000-000000000135",
           "name": "右股の玉",
           "position": [
             0,
@@ -7027,7 +7195,7 @@
           "children": [
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000131",
+              "id": "a0000001-0000-0000-0000-000000000134",
               "name": "右股の玉の芯",
               "position": [
                 0,
@@ -7121,7 +7289,7 @@
         },
         {
           "type": "group",
-          "id": "a0000001-0000-0000-0000-000000000134",
+          "id": "a0000001-0000-0000-0000-000000000137",
           "name": "右太もも（上）",
           "position": [
             0,
@@ -7138,7 +7306,7 @@
           "children": [
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000133",
+              "id": "a0000001-0000-0000-0000-000000000136",
               "name": "右太もも（上）の芯",
               "position": [
                 0,
@@ -7199,7 +7367,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 13055.679,
+                    "density": 16785.873,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -7232,7 +7400,7 @@
         },
         {
           "type": "group",
-          "id": "a0000001-0000-0000-0000-000000000141",
+          "id": "a0000001-0000-0000-0000-000000000144",
           "name": "右太もも（下）",
           "position": [
             0,
@@ -7249,7 +7417,7 @@
           "children": [
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000135",
+              "id": "a0000001-0000-0000-0000-000000000138",
               "name": "右太ももの芯",
               "position": [
                 0,
@@ -7310,7 +7478,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 748.466,
+                    "density": 984.823,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -7341,7 +7509,7 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000136",
+              "id": "a0000001-0000-0000-0000-000000000139",
               "name": "右太ももの芯の端1",
               "position": [
                 0,
@@ -7402,7 +7570,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 748.466,
+                    "density": 984.823,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -7433,7 +7601,7 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000137",
+              "id": "a0000001-0000-0000-0000-000000000140",
               "name": "右太ももの芯の端2",
               "position": [
                 0,
@@ -7494,7 +7662,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 748.466,
+                    "density": 984.823,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -7525,12 +7693,12 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000138",
+              "id": "a0000001-0000-0000-0000-000000000141",
               "name": "右太もも（ふくらみ）",
               "position": [
                 0,
                 -0.095,
-                0.81
+                0.7125
               ],
               "rotation": [
                 1,
@@ -7548,11 +7716,11 @@
                   "key": "shape",
                   "values": {
                     "file": "",
-                    "height": 0.14,
+                    "height": 0.33499999999999996,
                     "kind": "cylinder",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.066,
+                    "radius": 0.071,
                     "size": [
                       1,
                       1,
@@ -7581,7 +7749,7 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000139",
+              "id": "a0000001-0000-0000-0000-000000000142",
               "name": "右太ももの端1（ふくらみ）",
               "position": [
                 0,
@@ -7608,7 +7776,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.066,
+                    "radius": 0.071,
                     "size": [
                       1,
                       1,
@@ -7637,12 +7805,12 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000140",
+              "id": "a0000001-0000-0000-0000-000000000143",
               "name": "右太ももの端2（ふくらみ）",
               "position": [
                 0,
                 -0.095,
-                0.74
+                0.545
               ],
               "rotation": [
                 0,
@@ -7664,7 +7832,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.066,
+                    "radius": 0.071,
                     "size": [
                       1,
                       1,
@@ -7695,7 +7863,7 @@
         },
         {
           "type": "group",
-          "id": "a0000001-0000-0000-0000-000000000145",
+          "id": "a0000001-0000-0000-0000-000000000148",
           "name": "右すね",
           "position": [
             0,
@@ -7712,7 +7880,7 @@
           "children": [
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000142",
+              "id": "a0000001-0000-0000-0000-000000000145",
               "name": "右すねの芯",
               "position": [
                 0,
@@ -7739,7 +7907,7 @@
                     "kind": "cylinder",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.052,
+                    "radius": 0.056,
                     "size": [
                       1,
                       1,
@@ -7773,7 +7941,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 1000.28,
+                    "density": 1075.001,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -7804,7 +7972,7 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000143",
+              "id": "a0000001-0000-0000-0000-000000000146",
               "name": "右すねの芯の端1",
               "position": [
                 0,
@@ -7831,7 +7999,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.052,
+                    "radius": 0.056,
                     "size": [
                       1,
                       1,
@@ -7865,7 +8033,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 1000.28,
+                    "density": 1075.001,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -7896,7 +8064,7 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000144",
+              "id": "a0000001-0000-0000-0000-000000000147",
               "name": "右すねの芯の端2",
               "position": [
                 0,
@@ -7923,7 +8091,7 @@
                     "kind": "sphere",
                     "majorRadius": 0.5,
                     "minorRadius": 0.2,
-                    "radius": 0.052,
+                    "radius": 0.056,
                     "size": [
                       1,
                       1,
@@ -7957,7 +8125,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 1000.28,
+                    "density": 1075.001,
                     "expansion": 0.000207,
                     "friction": 0.6,
                     "model": "rigid",
@@ -7990,7 +8158,7 @@
         },
         {
           "type": "object",
-          "id": "a0000001-0000-0000-0000-000000000146",
+          "id": "a0000001-0000-0000-0000-000000000149",
           "name": "右足首の玉",
           "position": [
             0,
@@ -8082,7 +8250,7 @@
         },
         {
           "type": "object",
-          "id": "a0000001-0000-0000-0000-000000000147",
+          "id": "a0000001-0000-0000-0000-000000000150",
           "name": "右足",
           "position": [
             0.045,
@@ -8174,7 +8342,7 @@
         },
         {
           "type": "group",
-          "id": "a0000001-0000-0000-0000-000000000154",
+          "id": "a0000001-0000-0000-0000-000000000157",
           "name": "関節",
           "position": [
             0,
@@ -8191,7 +8359,7 @@
           "children": [
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000023",
+              "id": "a0000001-0000-0000-0000-000000000026",
               "name": "腰（前後に曲げる）",
               "position": [
                 0,
@@ -8224,7 +8392,7 @@
                     "control": "none",
                     "damping": 0.2,
                     "far": 0.5,
-                    "first": "a0000001-0000-0000-0000-000000000004",
+                    "first": "a0000001-0000-0000-0000-000000000007",
                     "force": 1000,
                     "high": 1.2217304763960306,
                     "kind": "hinge",
@@ -8235,7 +8403,7 @@
                     "period": 1,
                     "phase": 0,
                     "reach": 0.5235987755982988,
-                    "second": "a0000001-0000-0000-0000-000000000005",
+                    "second": "a0000001-0000-0000-0000-000000000008",
                     "shiftApplied": 100,
                     "shiftDamping": 0,
                     "shiftMotor": "off",
@@ -8254,7 +8422,7 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000024",
+              "id": "a0000001-0000-0000-0000-000000000027",
               "name": "腰（横に曲げる）",
               "position": [
                 0,
@@ -8287,7 +8455,7 @@
                     "control": "none",
                     "damping": 0.2,
                     "far": 0.5,
-                    "first": "a0000001-0000-0000-0000-000000000005",
+                    "first": "a0000001-0000-0000-0000-000000000008",
                     "force": 1000,
                     "high": 0.5235987755982988,
                     "kind": "hinge",
@@ -8298,7 +8466,7 @@
                     "period": 1,
                     "phase": 0,
                     "reach": 0.5235987755982988,
-                    "second": "a0000001-0000-0000-0000-000000000012",
+                    "second": "a0000001-0000-0000-0000-000000000015",
                     "shiftApplied": 100,
                     "shiftDamping": 0,
                     "shiftMotor": "off",
@@ -8317,7 +8485,7 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000025",
+              "id": "a0000001-0000-0000-0000-000000000028",
               "name": "腰（ひねる）",
               "position": [
                 0,
@@ -8350,7 +8518,7 @@
                     "control": "none",
                     "damping": 0.2,
                     "far": 0.5,
-                    "first": "a0000001-0000-0000-0000-000000000012",
+                    "first": "a0000001-0000-0000-0000-000000000015",
                     "force": 1000,
                     "high": 0.6981317007977318,
                     "kind": "hinge",
@@ -8361,7 +8529,7 @@
                     "period": 1,
                     "phase": 0,
                     "reach": 0.5235987755982988,
-                    "second": "a0000001-0000-0000-0000-000000000022",
+                    "second": "a0000001-0000-0000-0000-000000000025",
                     "shiftApplied": 100,
                     "shiftDamping": 0,
                     "shiftMotor": "off",
@@ -8380,12 +8548,12 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000035",
+              "id": "a0000001-0000-0000-0000-000000000038",
               "name": "首（うなずく）",
               "position": [
                 0,
                 0,
-                1.5
+                1.485
               ],
               "rotation": [
                 -0.7071067811865475,
@@ -8413,7 +8581,7 @@
                     "control": "none",
                     "damping": 0.2,
                     "far": 0.5,
-                    "first": "a0000001-0000-0000-0000-000000000022",
+                    "first": "a0000001-0000-0000-0000-000000000025",
                     "force": 1000,
                     "high": 0.8726646259971648,
                     "kind": "hinge",
@@ -8424,7 +8592,7 @@
                     "period": 1,
                     "phase": 0,
                     "reach": 0.5235987755982988,
-                    "second": "a0000001-0000-0000-0000-000000000028",
+                    "second": "a0000001-0000-0000-0000-000000000031",
                     "shiftApplied": 100,
                     "shiftDamping": 0,
                     "shiftMotor": "off",
@@ -8443,12 +8611,12 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000036",
+              "id": "a0000001-0000-0000-0000-000000000039",
               "name": "首（かしげる）",
               "position": [
                 0,
                 0,
-                1.5
+                1.485
               ],
               "rotation": [
                 0,
@@ -8476,7 +8644,7 @@
                     "control": "none",
                     "damping": 0.2,
                     "far": 0.5,
-                    "first": "a0000001-0000-0000-0000-000000000028",
+                    "first": "a0000001-0000-0000-0000-000000000031",
                     "force": 1000,
                     "high": 0.6981317007977318,
                     "kind": "hinge",
@@ -8487,7 +8655,7 @@
                     "period": 1,
                     "phase": 0,
                     "reach": 0.5235987755982988,
-                    "second": "a0000001-0000-0000-0000-000000000030",
+                    "second": "a0000001-0000-0000-0000-000000000033",
                     "shiftApplied": 100,
                     "shiftDamping": 0,
                     "shiftMotor": "off",
@@ -8506,7 +8674,7 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000037",
+              "id": "a0000001-0000-0000-0000-000000000040",
               "name": "首（振り向く）",
               "position": [
                 0,
@@ -8539,7 +8707,7 @@
                     "control": "none",
                     "damping": 0.02,
                     "far": 0.5,
-                    "first": "a0000001-0000-0000-0000-000000000030",
+                    "first": "a0000001-0000-0000-0000-000000000033",
                     "force": 1000,
                     "high": 1.3089969389957472,
                     "kind": "hinge",
@@ -8550,7 +8718,7 @@
                     "period": 1,
                     "phase": 0,
                     "reach": 0.5235987755982988,
-                    "second": "a0000001-0000-0000-0000-000000000034",
+                    "second": "a0000001-0000-0000-0000-000000000037",
                     "shiftApplied": 100,
                     "shiftDamping": 0,
                     "shiftMotor": "off",
@@ -8569,11 +8737,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000066",
+              "id": "a0000001-0000-0000-0000-000000000069",
               "name": "左肩（前後に上げる）",
               "position": [
                 0,
-                0.235,
+                0.217,
                 1.43
               ],
               "rotation": [
@@ -8602,7 +8770,7 @@
                     "control": "none",
                     "damping": 0.2,
                     "far": 0.5,
-                    "first": "a0000001-0000-0000-0000-000000000022",
+                    "first": "a0000001-0000-0000-0000-000000000025",
                     "force": 1000,
                     "high": 0.8726646259971648,
                     "kind": "hinge",
@@ -8613,7 +8781,7 @@
                     "period": 1,
                     "phase": 0,
                     "reach": 0.5235987755982988,
-                    "second": "a0000001-0000-0000-0000-000000000040",
+                    "second": "a0000001-0000-0000-0000-000000000043",
                     "shiftApplied": 100,
                     "shiftDamping": 0,
                     "shiftMotor": "off",
@@ -8632,11 +8800,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000067",
+              "id": "a0000001-0000-0000-0000-000000000070",
               "name": "左肩（横に開く）",
               "position": [
                 0,
-                0.235,
+                0.217,
                 1.43
               ],
               "rotation": [
@@ -8665,7 +8833,7 @@
                     "control": "none",
                     "damping": 0.2,
                     "far": 0.5,
-                    "first": "a0000001-0000-0000-0000-000000000040",
+                    "first": "a0000001-0000-0000-0000-000000000043",
                     "force": 1000,
                     "high": 2.6179938779914944,
                     "kind": "hinge",
@@ -8676,7 +8844,7 @@
                     "period": 1,
                     "phase": 0,
                     "reach": 0.5235987755982988,
-                    "second": "a0000001-0000-0000-0000-000000000042",
+                    "second": "a0000001-0000-0000-0000-000000000045",
                     "shiftApplied": 100,
                     "shiftDamping": 0,
                     "shiftMotor": "off",
@@ -8695,11 +8863,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000068",
+              "id": "a0000001-0000-0000-0000-000000000071",
               "name": "左肩（腕をひねる）",
               "position": [
                 0,
-                0.235,
+                0.217,
                 1.36
               ],
               "rotation": [
@@ -8728,7 +8896,7 @@
                     "control": "none",
                     "damping": 0.2,
                     "far": 0.5,
-                    "first": "a0000001-0000-0000-0000-000000000042",
+                    "first": "a0000001-0000-0000-0000-000000000045",
                     "force": 1000,
                     "high": 1.3962634015954636,
                     "kind": "hinge",
@@ -8739,7 +8907,7 @@
                     "period": 1,
                     "phase": 0,
                     "reach": 0.5235987755982988,
-                    "second": "a0000001-0000-0000-0000-000000000049",
+                    "second": "a0000001-0000-0000-0000-000000000052",
                     "shiftApplied": 100,
                     "shiftDamping": 0,
                     "shiftMotor": "off",
@@ -8758,11 +8926,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000069",
+              "id": "a0000001-0000-0000-0000-000000000072",
               "name": "左ひじ（曲げる）",
               "position": [
                 0,
-                0.235,
+                0.217,
                 1.15
               ],
               "rotation": [
@@ -8791,7 +8959,7 @@
                     "control": "none",
                     "damping": 0.2,
                     "far": 0.5,
-                    "first": "a0000001-0000-0000-0000-000000000049",
+                    "first": "a0000001-0000-0000-0000-000000000052",
                     "force": 1000,
                     "high": 0.05235987755982989,
                     "kind": "hinge",
@@ -8802,7 +8970,7 @@
                     "period": 1,
                     "phase": 0,
                     "reach": 0.5235987755982988,
-                    "second": "a0000001-0000-0000-0000-000000000056",
+                    "second": "a0000001-0000-0000-0000-000000000059",
                     "shiftApplied": 100,
                     "shiftDamping": 0,
                     "shiftMotor": "off",
@@ -8821,11 +8989,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000070",
+              "id": "a0000001-0000-0000-0000-000000000073",
               "name": "左前腕（ひねる）",
               "position": [
                 0,
-                0.235,
+                0.217,
                 0.95
               ],
               "rotation": [
@@ -8854,7 +9022,7 @@
                     "control": "none",
                     "damping": 0.02,
                     "far": 0.5,
-                    "first": "a0000001-0000-0000-0000-000000000056",
+                    "first": "a0000001-0000-0000-0000-000000000059",
                     "force": 1000,
                     "high": 1.3962634015954636,
                     "kind": "hinge",
@@ -8865,7 +9033,7 @@
                     "period": 1,
                     "phase": 0,
                     "reach": 0.5235987755982988,
-                    "second": "a0000001-0000-0000-0000-000000000058",
+                    "second": "a0000001-0000-0000-0000-000000000061",
                     "shiftApplied": 100,
                     "shiftDamping": 0,
                     "shiftMotor": "off",
@@ -8884,11 +9052,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000071",
+              "id": "a0000001-0000-0000-0000-000000000074",
               "name": "左手首（曲げる）",
               "position": [
                 0,
-                0.235,
+                0.217,
                 0.885
               ],
               "rotation": [
@@ -8917,7 +9085,7 @@
                     "control": "none",
                     "damping": 0.02,
                     "far": 0.5,
-                    "first": "a0000001-0000-0000-0000-000000000058",
+                    "first": "a0000001-0000-0000-0000-000000000061",
                     "force": 1000,
                     "high": 1.3089969389957472,
                     "kind": "hinge",
@@ -8928,7 +9096,7 @@
                     "period": 1,
                     "phase": 0,
                     "reach": 0.5235987755982988,
-                    "second": "a0000001-0000-0000-0000-000000000061",
+                    "second": "a0000001-0000-0000-0000-000000000064",
                     "shiftApplied": 100,
                     "shiftDamping": 0,
                     "shiftMotor": "off",
@@ -8947,11 +9115,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000072",
+              "id": "a0000001-0000-0000-0000-000000000075",
               "name": "左手首（横に振る）",
               "position": [
                 0,
-                0.235,
+                0.217,
                 0.885
               ],
               "rotation": [
@@ -8980,7 +9148,7 @@
                     "control": "none",
                     "damping": 0.02,
                     "far": 0.5,
-                    "first": "a0000001-0000-0000-0000-000000000061",
+                    "first": "a0000001-0000-0000-0000-000000000064",
                     "force": 1000,
                     "high": 0.6108652381980153,
                     "kind": "hinge",
@@ -8991,7 +9159,7 @@
                     "period": 1,
                     "phase": 0,
                     "reach": 0.5235987755982988,
-                    "second": "a0000001-0000-0000-0000-000000000065",
+                    "second": "a0000001-0000-0000-0000-000000000068",
                     "shiftApplied": 100,
                     "shiftDamping": 0,
                     "shiftMotor": "off",
@@ -9010,7 +9178,7 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000090",
+              "id": "a0000001-0000-0000-0000-000000000093",
               "name": "左股（前後に上げる）",
               "position": [
                 0,
@@ -9043,7 +9211,7 @@
                     "control": "none",
                     "damping": 0.2,
                     "far": 0.5,
-                    "first": "a0000001-0000-0000-0000-000000000004",
+                    "first": "a0000001-0000-0000-0000-000000000007",
                     "force": 1000,
                     "high": 0.3490658503988659,
                     "kind": "hinge",
@@ -9054,7 +9222,7 @@
                     "period": 1,
                     "phase": 0,
                     "reach": 0.5235987755982988,
-                    "second": "a0000001-0000-0000-0000-000000000074",
+                    "second": "a0000001-0000-0000-0000-000000000077",
                     "shiftApplied": 100,
                     "shiftDamping": 0,
                     "shiftMotor": "off",
@@ -9073,7 +9241,7 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000091",
+              "id": "a0000001-0000-0000-0000-000000000094",
               "name": "左股（横に開く）",
               "position": [
                 0,
@@ -9106,7 +9274,7 @@
                     "control": "none",
                     "damping": 0.2,
                     "far": 0.5,
-                    "first": "a0000001-0000-0000-0000-000000000074",
+                    "first": "a0000001-0000-0000-0000-000000000077",
                     "force": 1000,
                     "high": 0.7853981633974483,
                     "kind": "hinge",
@@ -9117,7 +9285,7 @@
                     "period": 1,
                     "phase": 0,
                     "reach": 0.5235987755982988,
-                    "second": "a0000001-0000-0000-0000-000000000076",
+                    "second": "a0000001-0000-0000-0000-000000000079",
                     "shiftApplied": 100,
                     "shiftDamping": 0,
                     "shiftMotor": "off",
@@ -9136,7 +9304,7 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000092",
+              "id": "a0000001-0000-0000-0000-000000000095",
               "name": "左股（脚をひねる）",
               "position": [
                 0,
@@ -9169,7 +9337,7 @@
                     "control": "none",
                     "damping": 0.2,
                     "far": 0.5,
-                    "first": "a0000001-0000-0000-0000-000000000076",
+                    "first": "a0000001-0000-0000-0000-000000000079",
                     "force": 1000,
                     "high": 0.7853981633974483,
                     "kind": "hinge",
@@ -9180,7 +9348,7 @@
                     "period": 1,
                     "phase": 0,
                     "reach": 0.5235987755982988,
-                    "second": "a0000001-0000-0000-0000-000000000083",
+                    "second": "a0000001-0000-0000-0000-000000000086",
                     "shiftApplied": 100,
                     "shiftDamping": 0,
                     "shiftMotor": "off",
@@ -9199,7 +9367,7 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000093",
+              "id": "a0000001-0000-0000-0000-000000000096",
               "name": "左ひざ（曲げる）",
               "position": [
                 0,
@@ -9232,7 +9400,7 @@
                     "control": "none",
                     "damping": 0.2,
                     "far": 0.5,
-                    "first": "a0000001-0000-0000-0000-000000000083",
+                    "first": "a0000001-0000-0000-0000-000000000086",
                     "force": 1000,
                     "high": 2.443460952792061,
                     "kind": "hinge",
@@ -9243,7 +9411,7 @@
                     "period": 1,
                     "phase": 0,
                     "reach": 0.5235987755982988,
-                    "second": "a0000001-0000-0000-0000-000000000087",
+                    "second": "a0000001-0000-0000-0000-000000000090",
                     "shiftApplied": 100,
                     "shiftDamping": 0,
                     "shiftMotor": "off",
@@ -9262,7 +9430,7 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000094",
+              "id": "a0000001-0000-0000-0000-000000000097",
               "name": "左足首（曲げる）",
               "position": [
                 0,
@@ -9295,7 +9463,7 @@
                     "control": "none",
                     "damping": 0.2,
                     "far": 0.5,
-                    "first": "a0000001-0000-0000-0000-000000000087",
+                    "first": "a0000001-0000-0000-0000-000000000090",
                     "force": 1000,
                     "high": 0.8726646259971648,
                     "kind": "hinge",
@@ -9306,7 +9474,7 @@
                     "period": 1,
                     "phase": 0,
                     "reach": 0.5235987755982988,
-                    "second": "a0000001-0000-0000-0000-000000000088",
+                    "second": "a0000001-0000-0000-0000-000000000091",
                     "shiftApplied": 100,
                     "shiftDamping": 0,
                     "shiftMotor": "off",
@@ -9325,7 +9493,7 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000095",
+              "id": "a0000001-0000-0000-0000-000000000098",
               "name": "左足首（横に傾ける）",
               "position": [
                 0,
@@ -9358,7 +9526,7 @@
                     "control": "none",
                     "damping": 0.2,
                     "far": 0.5,
-                    "first": "a0000001-0000-0000-0000-000000000088",
+                    "first": "a0000001-0000-0000-0000-000000000091",
                     "force": 1000,
                     "high": 0.6108652381980153,
                     "kind": "hinge",
@@ -9369,7 +9537,7 @@
                     "period": 1,
                     "phase": 0,
                     "reach": 0.5235987755982988,
-                    "second": "a0000001-0000-0000-0000-000000000089",
+                    "second": "a0000001-0000-0000-0000-000000000092",
                     "shiftApplied": 100,
                     "shiftDamping": 0,
                     "shiftMotor": "off",
@@ -9388,11 +9556,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000124",
+              "id": "a0000001-0000-0000-0000-000000000127",
               "name": "右肩（前後に上げる）",
               "position": [
                 0,
-                -0.235,
+                -0.217,
                 1.43
               ],
               "rotation": [
@@ -9421,7 +9589,7 @@
                     "control": "none",
                     "damping": 0.2,
                     "far": 0.5,
-                    "first": "a0000001-0000-0000-0000-000000000022",
+                    "first": "a0000001-0000-0000-0000-000000000025",
                     "force": 1000,
                     "high": 0.8726646259971648,
                     "kind": "hinge",
@@ -9432,7 +9600,7 @@
                     "period": 1,
                     "phase": 0,
                     "reach": 0.5235987755982988,
-                    "second": "a0000001-0000-0000-0000-000000000098",
+                    "second": "a0000001-0000-0000-0000-000000000101",
                     "shiftApplied": 100,
                     "shiftDamping": 0,
                     "shiftMotor": "off",
@@ -9451,11 +9619,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000125",
+              "id": "a0000001-0000-0000-0000-000000000128",
               "name": "右肩（横に開く）",
               "position": [
                 0,
-                -0.235,
+                -0.217,
                 1.43
               ],
               "rotation": [
@@ -9484,7 +9652,7 @@
                     "control": "none",
                     "damping": 0.2,
                     "far": 0.5,
-                    "first": "a0000001-0000-0000-0000-000000000098",
+                    "first": "a0000001-0000-0000-0000-000000000101",
                     "force": 1000,
                     "high": 0.17453292519943295,
                     "kind": "hinge",
@@ -9495,7 +9663,7 @@
                     "period": 1,
                     "phase": 0,
                     "reach": 0.5235987755982988,
-                    "second": "a0000001-0000-0000-0000-000000000100",
+                    "second": "a0000001-0000-0000-0000-000000000103",
                     "shiftApplied": 100,
                     "shiftDamping": 0,
                     "shiftMotor": "off",
@@ -9514,11 +9682,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000126",
+              "id": "a0000001-0000-0000-0000-000000000129",
               "name": "右肩（腕をひねる）",
               "position": [
                 0,
-                -0.235,
+                -0.217,
                 1.36
               ],
               "rotation": [
@@ -9547,7 +9715,7 @@
                     "control": "none",
                     "damping": 0.2,
                     "far": 0.5,
-                    "first": "a0000001-0000-0000-0000-000000000100",
+                    "first": "a0000001-0000-0000-0000-000000000103",
                     "force": 1000,
                     "high": 1.3962634015954636,
                     "kind": "hinge",
@@ -9558,7 +9726,7 @@
                     "period": 1,
                     "phase": 0,
                     "reach": 0.5235987755982988,
-                    "second": "a0000001-0000-0000-0000-000000000107",
+                    "second": "a0000001-0000-0000-0000-000000000110",
                     "shiftApplied": 100,
                     "shiftDamping": 0,
                     "shiftMotor": "off",
@@ -9577,11 +9745,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000127",
+              "id": "a0000001-0000-0000-0000-000000000130",
               "name": "右ひじ（曲げる）",
               "position": [
                 0,
-                -0.235,
+                -0.217,
                 1.15
               ],
               "rotation": [
@@ -9610,7 +9778,7 @@
                     "control": "none",
                     "damping": 0.2,
                     "far": 0.5,
-                    "first": "a0000001-0000-0000-0000-000000000107",
+                    "first": "a0000001-0000-0000-0000-000000000110",
                     "force": 1000,
                     "high": 0.05235987755982989,
                     "kind": "hinge",
@@ -9621,7 +9789,7 @@
                     "period": 1,
                     "phase": 0,
                     "reach": 0.5235987755982988,
-                    "second": "a0000001-0000-0000-0000-000000000114",
+                    "second": "a0000001-0000-0000-0000-000000000117",
                     "shiftApplied": 100,
                     "shiftDamping": 0,
                     "shiftMotor": "off",
@@ -9640,11 +9808,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000128",
+              "id": "a0000001-0000-0000-0000-000000000131",
               "name": "右前腕（ひねる）",
               "position": [
                 0,
-                -0.235,
+                -0.217,
                 0.95
               ],
               "rotation": [
@@ -9673,7 +9841,7 @@
                     "control": "none",
                     "damping": 0.02,
                     "far": 0.5,
-                    "first": "a0000001-0000-0000-0000-000000000114",
+                    "first": "a0000001-0000-0000-0000-000000000117",
                     "force": 1000,
                     "high": 1.3962634015954636,
                     "kind": "hinge",
@@ -9684,7 +9852,7 @@
                     "period": 1,
                     "phase": 0,
                     "reach": 0.5235987755982988,
-                    "second": "a0000001-0000-0000-0000-000000000116",
+                    "second": "a0000001-0000-0000-0000-000000000119",
                     "shiftApplied": 100,
                     "shiftDamping": 0,
                     "shiftMotor": "off",
@@ -9703,11 +9871,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000129",
+              "id": "a0000001-0000-0000-0000-000000000132",
               "name": "右手首（曲げる）",
               "position": [
                 0,
-                -0.235,
+                -0.217,
                 0.885
               ],
               "rotation": [
@@ -9736,7 +9904,7 @@
                     "control": "none",
                     "damping": 0.02,
                     "far": 0.5,
-                    "first": "a0000001-0000-0000-0000-000000000116",
+                    "first": "a0000001-0000-0000-0000-000000000119",
                     "force": 1000,
                     "high": 1.2217304763960306,
                     "kind": "hinge",
@@ -9747,7 +9915,7 @@
                     "period": 1,
                     "phase": 0,
                     "reach": 0.5235987755982988,
-                    "second": "a0000001-0000-0000-0000-000000000119",
+                    "second": "a0000001-0000-0000-0000-000000000122",
                     "shiftApplied": 100,
                     "shiftDamping": 0,
                     "shiftMotor": "off",
@@ -9766,11 +9934,11 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000130",
+              "id": "a0000001-0000-0000-0000-000000000133",
               "name": "右手首（横に振る）",
               "position": [
                 0,
-                -0.235,
+                -0.217,
                 0.885
               ],
               "rotation": [
@@ -9799,7 +9967,7 @@
                     "control": "none",
                     "damping": 0.02,
                     "far": 0.5,
-                    "first": "a0000001-0000-0000-0000-000000000119",
+                    "first": "a0000001-0000-0000-0000-000000000122",
                     "force": 1000,
                     "high": 0.6108652381980153,
                     "kind": "hinge",
@@ -9810,7 +9978,7 @@
                     "period": 1,
                     "phase": 0,
                     "reach": 0.5235987755982988,
-                    "second": "a0000001-0000-0000-0000-000000000123",
+                    "second": "a0000001-0000-0000-0000-000000000126",
                     "shiftApplied": 100,
                     "shiftDamping": 0,
                     "shiftMotor": "off",
@@ -9829,7 +9997,7 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000148",
+              "id": "a0000001-0000-0000-0000-000000000151",
               "name": "右股（前後に上げる）",
               "position": [
                 0,
@@ -9862,7 +10030,7 @@
                     "control": "none",
                     "damping": 0.2,
                     "far": 0.5,
-                    "first": "a0000001-0000-0000-0000-000000000004",
+                    "first": "a0000001-0000-0000-0000-000000000007",
                     "force": 1000,
                     "high": 0.3490658503988659,
                     "kind": "hinge",
@@ -9873,7 +10041,7 @@
                     "period": 1,
                     "phase": 0,
                     "reach": 0.5235987755982988,
-                    "second": "a0000001-0000-0000-0000-000000000132",
+                    "second": "a0000001-0000-0000-0000-000000000135",
                     "shiftApplied": 100,
                     "shiftDamping": 0,
                     "shiftMotor": "off",
@@ -9892,7 +10060,7 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000149",
+              "id": "a0000001-0000-0000-0000-000000000152",
               "name": "右股（横に開く）",
               "position": [
                 0,
@@ -9925,7 +10093,7 @@
                     "control": "none",
                     "damping": 0.2,
                     "far": 0.5,
-                    "first": "a0000001-0000-0000-0000-000000000132",
+                    "first": "a0000001-0000-0000-0000-000000000135",
                     "force": 1000,
                     "high": 0.4363323129985824,
                     "kind": "hinge",
@@ -9936,7 +10104,7 @@
                     "period": 1,
                     "phase": 0,
                     "reach": 0.5235987755982988,
-                    "second": "a0000001-0000-0000-0000-000000000134",
+                    "second": "a0000001-0000-0000-0000-000000000137",
                     "shiftApplied": 100,
                     "shiftDamping": 0,
                     "shiftMotor": "off",
@@ -9955,7 +10123,7 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000150",
+              "id": "a0000001-0000-0000-0000-000000000153",
               "name": "右股（脚をひねる）",
               "position": [
                 0,
@@ -9988,7 +10156,7 @@
                     "control": "none",
                     "damping": 0.2,
                     "far": 0.5,
-                    "first": "a0000001-0000-0000-0000-000000000134",
+                    "first": "a0000001-0000-0000-0000-000000000137",
                     "force": 1000,
                     "high": 0.6981317007977318,
                     "kind": "hinge",
@@ -9999,7 +10167,7 @@
                     "period": 1,
                     "phase": 0,
                     "reach": 0.5235987755982988,
-                    "second": "a0000001-0000-0000-0000-000000000141",
+                    "second": "a0000001-0000-0000-0000-000000000144",
                     "shiftApplied": 100,
                     "shiftDamping": 0,
                     "shiftMotor": "off",
@@ -10018,7 +10186,7 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000151",
+              "id": "a0000001-0000-0000-0000-000000000154",
               "name": "右ひざ（曲げる）",
               "position": [
                 0,
@@ -10051,7 +10219,7 @@
                     "control": "none",
                     "damping": 0.2,
                     "far": 0.5,
-                    "first": "a0000001-0000-0000-0000-000000000141",
+                    "first": "a0000001-0000-0000-0000-000000000144",
                     "force": 1000,
                     "high": 2.443460952792061,
                     "kind": "hinge",
@@ -10062,7 +10230,7 @@
                     "period": 1,
                     "phase": 0,
                     "reach": 0.5235987755982988,
-                    "second": "a0000001-0000-0000-0000-000000000145",
+                    "second": "a0000001-0000-0000-0000-000000000148",
                     "shiftApplied": 100,
                     "shiftDamping": 0,
                     "shiftMotor": "off",
@@ -10081,7 +10249,7 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000152",
+              "id": "a0000001-0000-0000-0000-000000000155",
               "name": "右足首（曲げる）",
               "position": [
                 0,
@@ -10114,7 +10282,7 @@
                     "control": "none",
                     "damping": 0.2,
                     "far": 0.5,
-                    "first": "a0000001-0000-0000-0000-000000000145",
+                    "first": "a0000001-0000-0000-0000-000000000148",
                     "force": 1000,
                     "high": 0.8726646259971648,
                     "kind": "hinge",
@@ -10125,7 +10293,7 @@
                     "period": 1,
                     "phase": 0,
                     "reach": 0.5235987755982988,
-                    "second": "a0000001-0000-0000-0000-000000000146",
+                    "second": "a0000001-0000-0000-0000-000000000149",
                     "shiftApplied": 100,
                     "shiftDamping": 0,
                     "shiftMotor": "off",
@@ -10144,7 +10312,7 @@
             },
             {
               "type": "object",
-              "id": "a0000001-0000-0000-0000-000000000153",
+              "id": "a0000001-0000-0000-0000-000000000156",
               "name": "右足首（横に傾ける）",
               "position": [
                 0,
@@ -10177,7 +10345,7 @@
                     "control": "none",
                     "damping": 0.2,
                     "far": 0.5,
-                    "first": "a0000001-0000-0000-0000-000000000146",
+                    "first": "a0000001-0000-0000-0000-000000000149",
                     "force": 1000,
                     "high": 0.3490658503988659,
                     "kind": "hinge",
@@ -10188,7 +10356,7 @@
                     "period": 1,
                     "phase": 0,
                     "reach": 0.5235987755982988,
-                    "second": "a0000001-0000-0000-0000-000000000147",
+                    "second": "a0000001-0000-0000-0000-000000000150",
                     "shiftApplied": 100,
                     "shiftDamping": 0,
                     "shiftMotor": "off",
