@@ -610,6 +610,15 @@ public sealed class Engine : IDisposable
             View = View with { Path = path };
         }
 
+        /// <summary>シーンを開いた時か最後に保存した時の、カメラの選択と自由カメラに戻す。補助線などの表示は変えない。</summary>
+        public void RestoreView()
+        {
+            var (home, scene) = (engine.saved.View, Session.Scene);
+            // そのカメラを消した後なら、自由カメラにする。
+            var camera = home.ActiveCamera is { } id && (scene.Nodes.GetValueOrDefault(id) as SceneObject)?.Trait(TraitKeys.Camera) is not null ? home.ActiveCamera : null;
+            Session.SetView(scene.View with { ActiveCamera = camera, FreeCamera = home.FreeCamera });
+        }
+
         public EditOutcome? BeginDrag(long number, double x, double y)
         {
             if (View.Selection is not { } id)

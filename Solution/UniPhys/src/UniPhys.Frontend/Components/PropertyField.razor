@@ -5,17 +5,17 @@
 @switch (Property.Kind)
 {
     case PropertyKind.KindReal:
-        <ValueEditor Id="@id" Label="@L[Property.Name]" Title="@L[Property.Description]" Unit="Property.Unit" Real="value.Real" Disabled="!App.CanEdit" OnReal="(v, c) => Set(new() { Real = v }, c)" />
+        <ValueEditor Id="@id" Label="@L[Property.Name]" Title="@L[Property.Description]" Unit="Property.Unit" Real="value.Real" Disabled="!CanEdit" OnReal="(v, c) => Set(new() { Real = v }, c)" />
         break;
     case PropertyKind.KindVector:
-        <ValueEditor Id="@id" Label="@L[Property.Name]" Title="@L[Property.Description]" Unit="Property.Unit" Vector="value.Vector" Disabled="!App.CanEdit" OnVector="(v, c) => Set(new() { Vector = v }, c)" />
+        <ValueEditor Id="@id" Label="@L[Property.Name]" Title="@L[Property.Description]" Unit="Property.Unit" Vector="value.Vector" Disabled="!CanEdit" OnVector="(v, c) => Set(new() { Vector = v }, c)" />
         break;
     default:
         <div class="field" title="@L[Property.Description]">
             <label for="@id">@L[Property.Name]</label>
             @if (Property.Kind == PropertyKind.KindChoice)
             {
-                <select id="@id" data-testid="@id" disabled="@(!App.CanEdit)" value="@value.Text" @key="version" @onchange="e => Set(new() { Text = e.Value!.ToString()! })">
+                <select id="@id" data-testid="@id" disabled="@(!CanEdit)" value="@value.Text" @key="version" @onchange="e => Set(new() { Text = e.Value!.ToString()! })">
                     @foreach (var option in Property.Options)
                     {
                         <option value="@option.Key">@L[option.Name]</option>
@@ -24,7 +24,7 @@
             }
             else if (Property.Kind == PropertyKind.KindReference)
             {
-                <select id="@id" data-testid="@id" disabled="@(!App.CanEdit)" value="@value.Reference" @key="version" @onchange="e => Set(new() { Reference = e.Value!.ToString()! })">
+                <select id="@id" data-testid="@id" disabled="@(!CanEdit)" value="@value.Reference" @key="version" @onchange="e => Set(new() { Reference = e.Value!.ToString()! })">
                     <option value="">@L["None"]</option>
                     @foreach (var node in App.Scene!.Nodes.Where(n => n.Id != Node))
                     {
@@ -34,12 +34,12 @@
             }
             else if (Property.Kind == PropertyKind.KindColor)
             {
-                <input type="color" id="@id" data-testid="@id" disabled="@(!App.CanEdit)" value="@ToHex(value.Vector)" @key="version" @onchange="e => Set(new() { Vector = FromHex(e.Value!.ToString()!) })" />
+                <input type="color" id="@id" data-testid="@id" disabled="@(!CanEdit)" value="@ToHex(value.Vector)" @key="version" @onchange="e => Set(new() { Vector = FromHex(e.Value!.ToString()!) })" />
             }
             else
             {
                 <span class="path" title="@value.Text">@value.Text.Split('/', '\\')[^1]</span>
-                <button data-testid="@id" disabled="@(!App.CanEdit)" @onclick="() => App.ShowFiles(new(false, AppState.MeshFiles, string.Empty, path => Set(new() { Text = path })))">@L["Browse"]</button>
+                <button data-testid="@id" disabled="@(!CanEdit)" @onclick="() => App.ShowFiles(new(false, AppState.MeshFiles, string.Empty, path => Set(new() { Text = path })))">@L["Browse"]</button>
             }
         </div>
         break;
@@ -49,6 +49,11 @@
     [Parameter, EditorRequired] public string Node { get; set; } = "";
     [Parameter, EditorRequired] public TraitData Trait { get; set; } = null!;
     [Parameter, EditorRequired] public PropertySchema Property { get; set; } = null!;
+
+    /// <summary>実行中でも変えられる項目か。録画中は変えられない。</summary>
+    [Parameter] public bool Live { get; set; }
+
+    private bool CanEdit => App.CanEdit || Live && App.Connected && App.Status?.Output is not { Kind: OutputKindData.OutputRecording, Phase: OutputPhaseData.OutputWorking };
 
     /// <summary>取り消しや不合格の時に、入力欄を作り直して元の値へ戻すための番号。</summary>
     private int version;

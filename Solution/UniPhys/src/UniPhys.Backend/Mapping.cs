@@ -32,12 +32,12 @@ public static class Mapping
         var schema = new Schema { Length = Units.Display(Dimension.Length, scale).ToProto(), Angle = Units.Display(Dimension.Angle, scale).ToProto() };
         foreach (var t in SchemaCatalog.Traits.Where(t => t.Scales.Contains(scale)))
         {
-            var trait = new TraitSchema { Key = t.Key, Name = t.Name.ToProto(), IsPhysical = t.IsPhysical };
+            var trait = new TraitSchema { Key = t.Key, Name = t.Name.ToProto(), IsPhysical = t.IsPhysical, EditableWhileRunning = t.EditableWhileRunning };
             foreach (var p in t.Properties)
             {
                 var property = new PropertySchema
                 {
-                    Key = p.Key, Name = p.Name.ToProto(), Description = p.Description.ToProto(), RequiresReset = p.RequiresReset,
+                    Key = p.Key, Name = p.Name.ToProto(), Description = p.Description.ToProto(), RequiresReset = p.RequiresReset, EditableWhileRunning = p.EditableWhileRunning,
                     Unit = p.Display(scale).ToProto(),
                     Kind = p.Type switch
                     {

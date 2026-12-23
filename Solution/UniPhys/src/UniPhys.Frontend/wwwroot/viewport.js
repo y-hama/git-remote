@@ -13,6 +13,8 @@ export function create(host) {
     let drag = null, queued = {}, scheduled = false;
     // 左ボタンの返事が届く前に終わったドラッグの移動量。
     let missed = null;
+    // 続けてクリックした回数。ドラッグや他のボタンを挟むと 0 に戻る。
+    let clicks = 0;
     const held = new Set();
     let walked = 0;
     // R を押しながらの左ドラッグは、右ドラッグと同じ。別の欄を操作した直後でも効くよう、画面全体で押下を見る。
@@ -140,10 +142,18 @@ export function create(host) {
     host.addEventListener('pointerup', () => {
         if (!drag) return;
         flush();
+        const clicked = !drag.moved && (drag.mode === 'pan' || drag.mode === 'pending');
+        clicks = clicked ? clicks + 1 : 0;
         if (drag.mode === 'gizmo') send({ type: 'release' });
-        else if (!drag.moved && (drag.mode === 'pan' || drag.mode === 'pending')) send({ type: 'click', frame: drag.frame, ...drag.start });
+        else if (clicked) send({ type: 'click', frame: drag.frame, ...drag.start });
         else if (drag.mode === 'pending') missed = { dx: drag.last.x - drag.sent.x, dy: drag.last.y - drag.sent.y };
         drag = null;
+    });
+
+    // 初めの視点に戻す。2回の間隔は OS の設定に従う。
+    host.addEventListener('dblclick', () => {
+        if (clicks >= 2) send({ type: 'home' });
+        clicks = 0;
     });
 
     host.addEventListener('pointercancel', cancel);
