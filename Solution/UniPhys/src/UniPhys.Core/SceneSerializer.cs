@@ -285,6 +285,9 @@ public static class SceneSerializer
         if (definition is null || !definition.Scales.Contains(scale))
             throw Fail($"「{owner}」の特性「{key}」は使えません", $"Trait \"{key}\" of \"{owner}\" is not available");
         var trait = definition.CreateDefault(scale);
+        foreach (var property in definition.Properties)
+            if (property.WhenMissing is { } old)
+                trait = trait.With(property.Key, old);
         foreach (var (name, value) in Child(json, "values"))
         {
             if (retired.Contains((key, name)))

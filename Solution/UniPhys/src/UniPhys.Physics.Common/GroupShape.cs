@@ -14,11 +14,38 @@ public static class GroupShape
         Vector3D[] points = [.. part.Nodes.Values.OfType<SceneObject>().Where(HasShape)
             .SelectMany(o => BodySurface.Of(o, back * part.WorldPose(o.Id), meshes, double.PositiveInfinity).Vertices)];
         if (points.Length == 0)
-            throw new MeshFormatException(new("このグループには、形を持つ物体がありません", "The group has no object with a shape"));
-        var hull = ConvexHull.Of(points);
-        var center = hull.Fill().Center;
-        return hull with { Vertices = [.. hull.Vertices.Select(v => v - center)] };
+            throw NoShape();
+        return Centered(ConvexHull.Of(points));
     }
+
+    /// <summary>グループの物体をすべて合わせた外側の面。凹みや穴も残す。座標は、グループの軸に沿い、重心を原点とする。</summary>
+    /// <param name="meshes">メッシュのファイル名から、読み込んだメッシュを返す。</param>
+    /// <returns>メッシュと、格子より薄くて形が崩れているおそれのある物体の名前。</returns>
+    /// <exception cref="MeshFormatException">形を持つ物体が無い。</exception>
+    public static (Mesh Mesh, IReadOnlyList<string> Thin) Outline(Scene part, Func<string, Mesh?> meshes)
+    {
+        const int coarse = 192, fine = 384;
+        var back = part.WorldPose(part.Roots[0]).Inverse();
+        var nodes = part.Nodes.Values.OfType<SceneObject>().Where(HasShape).ToArray();
+        if (nodes.Length == 0)
+            throw NoShape();
+        Mesh[] parts = [.. nodes.Select(o => BodySurface.Of(o, back * part.WorldPose(o.Id), meshes, double.PositiveInfinity)).Select(s => new Mesh(s.Vertices, s.Layout.Triangles))];
+        var thickness = nodes.Select(o => 2 * BodyShape.Of(o, part.WorldPose(o.Id), meshes)!.HalfThickness).ToArray();
+        var points = parts.SelectMany(p => p.Vertices);
+        var size = Math.Max(points.Max(p => p.X) - points.Min(p => p.X), Math.Max(points.Max(p => p.Y) - points.Min(p => p.Y), points.Max(p => p.Z) - points.Min(p => p.Z)));
+        // 薄い物体があれば、その厚さに格子が3つ入るまで細かくする。
+        var step = Math.Clamp(thickness.Min() / 3, size / fine, size / coarse);
+        var mesh = Centered(OutlineMesh.Of(parts, step));
+        return (mesh, [.. nodes.Where((_, i) => thickness[i] < 1.8 * step).Select(o => o.Name)]);
+    }
+
+    private static Mesh Centered(Mesh mesh)
+    {
+        var center = mesh.Fill().Center;
+        return mesh with { Vertices = [.. mesh.Vertices.Select(v => v - center)] };
+    }
+
+    private static MeshFormatException NoShape() => new(new("このグループには、形を持つ物体がありません", "The group has no object with a shape"));
 
     /// <summary>保存した時の位置から X の向きへ、ほかの物体と重ならない所までのずれ。重なっていなければ 0。</summary>
     /// <remarks>物体を囲む直方体で調べる。床のように、グループより大きい動かない物体は数えない。</remarks>

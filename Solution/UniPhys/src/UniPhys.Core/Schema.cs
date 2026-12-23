@@ -96,6 +96,8 @@ public sealed record PropertyDefinition(string Key, PropertyType Type, Localized
     /// <summary>この項目が意味を持つ条件。同じ特性の選択項目が、いずれかの値である時。</summary>
     public (string Key, ImmutableArray<string> Values)? VisibleWhen { get; init; }
     public required Func<SceneScale, PropertyValue> Default { get; init; }
+    /// <summary>この項目が書かれていないファイルを読む時の値。null なら Default。既定を変えても、保存済みのシーンの動きを変えないために使う。</summary>
+    public PropertyValue? WhenMissing { get; init; }
 }
 
 public sealed record TraitDefinition(string Key, LocalizedText Name, ImmutableArray<PropertyDefinition> Properties)
@@ -201,9 +203,9 @@ public static class SchemaCatalog
                 Dimension = Dimension.Density, Min = 0, ExclusiveMin = true, RequiresReset = true,
                 Default = _ => new PropertyValue.Real(1000),
             },
-            Choice("model", new("変形", "Deformation"), new("剛体は、硬さを無限大とした極限として解く。動かない物体は、さらに質量も無限大とした極限。流体は縮まない液体で、形状は時刻0に液体がある所を表す。自動では、硬さ、重さ、ぶつかる速さから見込まれる変形が大きさの1%より小さい物体を、剛体として解く", "A rigid body is the limit of infinite stiffness; a fixed one is also the limit of infinite mass. A fluid is an incompressible liquid that fills the shape at time 0. Automatic treats a body as rigid when its expected deformation is below 1% of its size"), true, "auto",
+            Choice("model", new("変形", "Deformation"), new("剛体は、硬さを無限大とした極限として解く。動かない物体は、さらに質量も無限大とした極限。流体は縮まない液体で、形状は時刻0に液体がある所を表す。自動では、硬さ、重さ、ぶつかる速さから見込まれる変形が大きさの1%より小さい物体を、剛体として解く", "A rigid body is the limit of infinite stiffness; a fixed one is also the limit of infinite mass. A fluid is an incompressible liquid that fills the shape at time 0. Automatic treats a body as rigid when its expected deformation is below 1% of its size"), true, "rigid",
                 new("auto", new("自動", "Automatic")), new("elastic", new("弾性体", "Elastic")), new("rigid", new("剛体", "Rigid")), new("fixed", new("動かない（床や壁）", "Fixed (floor or wall)")),
-                new("fluid", new("流体（水など）", "Fluid (such as water)"))),
+                new("fluid", new("流体（水など）", "Fluid (such as water)"))) with { WhenMissing = new PropertyValue.Text("auto") },
             new("young", PropertyType.Real, new("ヤング率", "Young's modulus"), new("引っ張りに対する硬さ。ゴムは約 1e6、鋼は約 2e11", "Stiffness against stretching; about 1e6 for rubber and 2e11 for steel"))
             {
                 Dimension = Dimension.Stress, Min = 0, ExclusiveMin = true, RequiresReset = true, VisibleWhen = ("model", ["auto", "elastic", "rigid", "fixed"]),

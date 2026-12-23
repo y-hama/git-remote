@@ -132,8 +132,24 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
     public override Task<Result> SaveHull(SaveNodeRequest request, ServerCallContext context) => Task.FromResult(SaveNode(request, [".stl", ".obj"], (scene, id, path) =>
     {
         MeshFile.Save(GroupShape.Hull(SceneEditor.Extract(scene, id), file => engine.Meshes.Load(file).Mesh), path);
-        return engine.State.Step == 0 ? Applied : new() { Message = new() { Ja = "形は、時刻0のものです。", En = "The shape is the one at time 0." } };
+        return AtStart();
     }));
+
+    public override Task<Result> SaveOutline(SaveNodeRequest request, ServerCallContext context) => Task.FromResult(SaveNode(request, [".stl", ".obj"], (scene, id, path) =>
+    {
+        var (mesh, thin) = GroupShape.Outline(SceneEditor.Extract(scene, id), file => engine.Meshes.Load(file).Mesh);
+        MeshFile.Save(mesh, path);
+        var result = AtStart();
+        if (thin.Count > 0)
+        {
+            var names = string.Join(", ", thin);
+            result.Message = new() { Ja = $"全体に比べて薄すぎ、欠けているおそれのある物があります: {names}。{result.Message?.Ja}", En = $"Too thin compared with the whole, so parts may be missing: {names}. {result.Message?.En}" };
+        }
+        return result;
+    }));
+
+    /// <summary>時刻0の形を保存した時の結果。動かした後なら、今の形ではないことを知らせる。</summary>
+    private Result AtStart() => engine.State.Step == 0 ? new() : new() { Message = new() { Ja = "形は、時刻0のものです。", En = "The shape is the one at time 0." } };
 
     /// <param name="extensions">付けられる拡張子。どれも付いていなければ、1つめを付ける。</param>
     private Result SaveNode(SaveNodeRequest request, string[] extensions, Func<Scene, Guid, string, Result> save)

@@ -17,6 +17,7 @@ public class SchemaTests
                 AssertText(p.Name);
                 AssertText(p.Description);
                 Assert.Null(Validator.CheckValue(scale, p, p.Default(scale)));
+                Assert.True(p.WhenMissing is null || Validator.CheckValue(scale, p, p.WhenMissing) is null);
                 Assert.Equal(p.Type == PropertyType.Choice, !p.Options.IsEmpty);
                 Assert.All(p.Options, o => AssertText(o.Name));
                 Assert.True(p.Dimension == Dimension.None || Units.Display(p.Dimension, scale).Symbol != "");

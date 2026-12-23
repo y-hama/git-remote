@@ -273,6 +273,10 @@ public sealed class AppState : BackgroundService
     public void SaveHull(NodeData group) => ShowFiles(new(true, MeshFiles, FileName(group.Name), async path =>
         Finish(await Call(scenes.SaveHullAsync(new() { Id = group.Id, Path = path })), "HullSaved"), true));
 
+    /// <summary>グループの外側の面を、凹みも残してメッシュとして保存する。</summary>
+    public void SaveOutline(NodeData group) => ShowFiles(new(true, MeshFiles, FileName(group.Name), async path =>
+        Finish(await Call(scenes.SaveOutlineAsync(new() { Id = group.Id, Path = path })), "OutlineSaved"), true));
+
     /// <summary>保存したグループをシーンに加えて選択する。</summary>
     public void AddGroupFile() => ShowFiles(new(false, GroupFiles, "", path => InsertGroup(path, false), true));
 

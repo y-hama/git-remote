@@ -14,6 +14,7 @@ service SceneService {
   rpc SaveGroup(SaveNodeRequest) returns (Result);       // グループを、シーンとは別のファイルに保存する
   rpc InsertGroup(InsertGroupRequest) returns (Result);  // 保存したグループを、シーンに加える
   rpc SaveHull(SaveNodeRequest) returns (Result);        // グループの凸包を、メッシュ（STL、OBJ）として保存する
+  rpc SaveOutline(SaveNodeRequest) returns (Result);     // グループの外側の面を、凹みも残して、メッシュとして保存する
   rpc ListFiles(ListFilesRequest) returns (FileList);
 }
 

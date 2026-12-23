@@ -62,6 +62,19 @@ public class SceneSerializerTests
         Assert.Equal(ElasticMethod.Gpr, SceneSerializer.Deserialize(json.Replace("  \"method\": \"Mpm\",\n", "")).Method);
     }
 
+    /// <summary>新しい物体は剛体。保存した値はそのまま、書かれていない古いファイルは「自動」のまま読む。</summary>
+    [Fact]
+    public void New_bodies_are_rigid_and_saved_ones_keep_their_deformation()
+    {
+        static string Model(Scene scene) => scene.InTreeOrder().OfType<SceneObject>().Select(n => n.Trait(TraitKeys.Dynamics)).Single(t => t is not null)!.Text("model");
+        var json = SceneSerializer.Serialize(Sample());
+        Assert.Equal(("rigid", "rigid"), (Model(Sample()), Model(SceneSerializer.Deserialize(json))));
+        Assert.Equal("auto", Model(SceneSerializer.Deserialize(json.Replace("\"model\": \"rigid\"", "\"model\": \"auto\""))));
+        var old = System.Text.RegularExpressions.Regex.Replace(json, "\\s*\"model\": \"rigid\",", "");
+        Assert.DoesNotContain("\"model\"", old);
+        Assert.Equal("auto", Model(SceneSerializer.Deserialize(old)));
+    }
+
     [Theory]
     [InlineData("\"version\": 1", "\"version\": 2")]
     [InlineData("\"version\": 1", "\"version\": \"x\"")]
