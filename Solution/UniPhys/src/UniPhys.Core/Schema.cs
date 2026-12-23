@@ -110,7 +110,7 @@ public sealed record TraitDefinition(string Key, LocalizedText Name, ImmutableAr
 
 public static class TraitKeys
 {
-    public const string Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics", Heat = "heat", Electromagnetism = "electromagnetism", Particles = "particles", Container = "container", Wave = "wave", Potential = "potential", Gas = "gas", BlackHole = "blackHole", FieldSlice = "fieldSlice", Stars = "stars", Universe = "universe";
+    public const string Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics", Heat = "heat", Electromagnetism = "electromagnetism", Particles = "particles", Container = "container", Wave = "wave", Potential = "potential", Gas = "gas", BlackHole = "blackHole", FieldSlice = "fieldSlice", Stars = "stars", Universe = "universe", Merger = "merger";
 }
 
 public static class SchemaCatalog
@@ -360,6 +360,24 @@ public static class SchemaCatalog
             },
         ]) { IsPhysical = true, Scales = [SceneScale.Macro] },
 
+        new(TraitKeys.Merger, new("合体するブラックホール", "Merging black holes"),
+        [
+            Solar("first", new("1つめの質量", "First mass"), new("太陽の何倍か。軌道の形は、2つの質量の比だけで決まる。全体の質量を増やすと、大きさと時間が同じ割合で伸びる", "In suns. The shape of the orbit depends only on the ratio of the masses; the total mass stretches lengths and times alike"), 36),
+            Solar("second", new("2つめの質量", "Second mass"), new("1つめとの差が大きいほど、細かい格子が要る", "The more it differs from the first, the finer the grid must be"), 29),
+            Choice("motion", new("始めの動き", "Initial motion"), new("回り合いながら近づくか、止まった所から落ちて正面からぶつかるか", "Spiral together, or fall from rest and collide head-on"), true, "orbit",
+                new("orbit", new("回り合う", "Orbiting")), new("still", new("止まっている", "At rest"))),
+            new("apart", PropertyType.Real, new("始めの間隔 ÷ (GM/c²)", "Initial distance ÷ (GM/c²)"), new("M は2つの質量の和。GM/c² は、太陽の質量なら約 1.48 km。広いほど合体までの周回が増え、計算が長くなる", "M is the sum of the masses; GM/c² is about 1.48 km for one solar mass. The farther, the more turns before the merger and the longer the computation"))
+            {
+                Min = 2, Max = 12, RequiresReset = true, Default = _ => new PropertyValue.Real(4),
+            },
+            Turning("firstSpin", new("1つめの自転", "First spin")),
+            Turning("secondSpin", new("2つめの自転", "Second spin")),
+            Choice("grid", new("計算の細かさ", "Fineness of the grid"), new("細かいほど正確で、遅い。「粗い」から「標準」へは約4倍、「細かい」へは約 16 倍の時間がかかる", "A finer grid is more accurate and slower: standard takes about 4 times and fine about 16 times as long as coarse"), true, "standard",
+                new("coarse", new("粗い", "Coarse")), new("standard", new("標準", "Standard")), new("fine", new("細かい", "Fine"))),
+            Choice("display", new("重力波", "Gravitational waves"), new("軌道の面の上に、外へ出ていく重力波を色で描く", "Paint the outgoing gravitational waves on the plane of the orbit"), true, "waves",
+                new("waves", new("描く", "Drawn")), new("none", new("描かない", "Hidden"))),
+        ]) { IsPhysical = true, Scales = [SceneScale.Macro] },
+
         new(TraitKeys.Electromagnetism, new("電磁気", "Electromagnetism"),
         [
             Choice("role", new("種類", "Kind"), new("磁石は円柱、コイルはトーラスの形にし、「力学」も付ける。荷電粒子かアンテナがあるシーンでは、ほかの物体は止まったままになる", "A magnet must be a cylinder and a coil a torus, both with the Dynamics trait. Other bodies stay still in a scene with charged particles or antennas"), true, "magnet",
@@ -549,6 +567,18 @@ public static class SchemaCatalog
     ];
 
     public static TraitDefinition? Find(string key) => Traits.FirstOrDefault(t => t.Key == key);
+
+    private static PropertyDefinition Solar(string key, LocalizedText name, LocalizedText description, double suns) =>
+        new(key, PropertyType.Real, name, description)
+        {
+            Dimension = Dimension.Mass, Unit = new("M☉", StarField.Sun), Min = 0, ExclusiveMin = true, RequiresReset = true, Default = _ => new PropertyValue.Real(suns * StarField.Sun),
+        };
+
+    private static PropertyDefinition Turning(string key, LocalizedText name) =>
+        new(key, PropertyType.Real, name, new("限界を 1 とする速さ。軸は軌道の面に垂直で、負にすると軌道と逆に回る", "1 is the limit. The axis is perpendicular to the orbit; a negative value turns against it"))
+        {
+            Min = -0.8, Max = 0.8, RequiresReset = true, Default = _ => new PropertyValue.Real(0),
+        };
 
     private static PropertyDefinition Choice(string key, LocalizedText name, LocalizedText description, bool reset, string value, params ChoiceOption[] options) =>
         new(key, PropertyType.Choice, name, description)
