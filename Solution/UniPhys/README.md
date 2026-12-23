@@ -80,6 +80,8 @@ scripts/run.sh scenes/m0-basic.uniphys.json
 | `scenes/m8-cluster.uniphys.json` | 2つの星団が引き合い、すり抜けながら混ざる。1秒で 100 万年 |
 | `scenes/m8-web.uniphys.json` | 宇宙の一部で、物質が引き合い、銀河の集まりと網目模様ができる。1秒で 10 億年 |
 | `scenes/m8-expansion.uniphys.json` | 同じ宇宙が、始まりの頃から 16 倍に広がる様子 |
+| `scenes/m9-merger.uniphys.json` | 回り合う2つのブラックホールが1つになり、重力波が渦を描いて広がる |
+| `scenes/m9-headon.uniphys.json` | 止まって始まる2つのブラックホールが、引き合って正面からぶつかる |
 
 ## ビルドとテスト
 

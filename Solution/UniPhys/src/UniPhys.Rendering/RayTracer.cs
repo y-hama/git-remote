@@ -293,7 +293,10 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             // 計算が始まった後の波と力の場は、もやとして描く。
             if (node.Trait(TraitKeys.Wave) is not null || waving && node.Trait(TraitKeys.Potential) is not null)
                 continue;
-            if (node.Id == camera.Owner || node.Trait(TraitKeys.Shape) is not { } shape)
+            // 計算が作った面（ブラックホールの地平面など）は、形状が無くても描く。
+            var made = surfaces?.GetValueOrDefault(node.Id)?.Layout.Triangles.Length > 0;
+            var shape = node.Trait(TraitKeys.Shape);
+            if (node.Id == camera.Owner || shape is null && !made)
                 continue;
 
             var looks = node.Trait(TraitKeys.Appearance);
@@ -319,7 +322,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             }
             Vector3D half;
             var scale = node.Scale;
-            switch (shape.Text("kind"))
+            switch (shape?.Text("kind"))
             {
                 case var _ when surfaces?.GetValueOrDefault(node.Id) is { } surface:
                     if (!deformed.TryGetValue(node.Id, out var bvh) || !ReferenceEquals(bvh.Layout, surface.Layout))
@@ -347,7 +350,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
                     half = Vector3D.One * shape.Real("majorRadius");
                     break;
                 default:
-                    if (meshes(shape.Text("file")) is not { } mesh)
+                    if (meshes(shape!.Text("file")) is not { } mesh)
                         continue;
                     if (!offsets.TryGetValue(mesh, out var first))
                     {
