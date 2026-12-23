@@ -25,12 +25,16 @@ public sealed partial class RigidSolver
         /// <summary>時刻0から動いた角度か距離。何回も回った時は、回った数だけ増える。</summary>
         public double Value;
         public (double Force, double Torque) Load;
-        /// <summary>前のステップでの、モーターと範囲の両端の力。次のステップの反復を、ここから始める。</summary>
-        public readonly double[] Held = new double[3];
+        public JointMotor? Motor;
+        public double Brake;
+        /// <summary>振れるモーターの位相 [rad]。周期を途中で変えても、角度が飛ばないように足し込む。</summary>
+        public double Clock;
+        /// <summary>前のステップでの、モーター、範囲の両端、ブレーキの力。次のステップの反復を、ここから始める。</summary>
+        public readonly double[] Held = new double[4];
     }
 
-    /// <summary>Damping は、関節の条件と一緒に直接解く。ほかは、触れ合いの力積と同じ反復で求める。</summary>
-    private enum DriveKind { Motor, Damping, End }
+    /// <summary>Damping と、強さに余裕のある Motor は、関節の条件と一緒に直接解く。ほかは、触れ合いの力積と同じ反復で求める。</summary>
+    private enum DriveKind { Motor, Brake, Damping, End }
 
     /// <summary>関節が動ける向きに働く、抵抗、モーター、範囲の端の力積。</summary>
     private sealed class Drive
@@ -43,9 +47,9 @@ public sealed partial class RigidSolver
         public double Softness { get; init; }
         /// <summary>ステップの始めの速さ。</summary>
         public required double Start { get; init; }
-        /// <summary>Motor では目指す速さ、End では許す速さ。</summary>
+        /// <summary>Motor では目指す速さ（トルクを決めたモーターでは無限大）、End では許す速さ。Brake では 0。</summary>
         public double Aim { get; init; }
-        /// <summary>Motor が1ステップに出せる力積の上限。</summary>
+        /// <summary>Motor と Brake が1ステップに出せる力積の上限。</summary>
         public double Most { get; init; }
         /// <summary>収束を調べる時の、力積の大きさの目安。</summary>
         public double Scale { get; init; }
@@ -54,10 +58,19 @@ public sealed partial class RigidSolver
         /// <summary>今の速さ now から、力積を条件に合う値へ直したもの。</summary>
         public double Next(double now) => Kind switch
         {
-            DriveKind.Motor => Math.Clamp(Push + (Aim - now) / Softness, -Most, Most),
+            DriveKind.Motor or DriveKind.Brake => Math.Clamp(Push + (Aim - now) / Softness, -Most, Most),
             _ => Math.Max(0, Push - (now + Aim) / Softness),
         };
     }
+
+    /// <summary>関節のモーターとブレーキを変える。次のステップから効く。</summary>
+    public void SetMotor(int joint, JointMotor? motor, double brake) => (joints[joint].Motor, joints[joint].Brake) = (motor, brake);
+
+    /// <summary>関節でつながって一緒に動く、まとまりと関節の番号の組。Depth は、輪が無い時の、まとまりごとの根からの深さ。</summary>
+    private sealed record Island(int[] Members, int[] Joints, int[]? Depth);
+
+    /// <summary>前のステップで強さが足りなかったモーター。</summary>
+    private HashSet<Joint> weak = [];
 
     private Joint MakeJoint(RigidJoint setup)
     {
@@ -68,10 +81,10 @@ public sealed partial class RigidSolver
         var axis = setup.Axis.Normalized();
         var u = Vector3D.Cross(axis, Math.Abs(axis.X) < 0.7 ? Vector3D.UnitX : Vector3D.UnitY).Normalized();
         var reach = Math.Min(Size(a), Size(b));
-        return new() { Setup = setup, A = a, B = b, Reach = double.IsFinite(reach) ? reach : 1, Axis = axis, U = u, V = Vector3D.Cross(axis, u) };
+        return new() { Setup = setup, A = a, B = b, Reach = double.IsFinite(reach) ? reach : 1, Axis = axis, U = u, V = Vector3D.Cross(axis, u), Motor = setup.Motor, Brake = setup.Brake };
     }
 
-    private (int[], int[])[] FindIslands()
+    private Island[] FindIslands()
     {
         var root = Enumerable.Range(0, groups.Length).ToArray();
         int Root(int g) => root[g] == g ? g : root[g] = Root(root[g]);
@@ -81,7 +94,30 @@ public sealed partial class RigidSolver
                 root[Root(j.A)] = Root(j.B);
         // 動かない物どうしをつないだ関節は、何もしない。
         return [.. joints.Index().Where(j => Moves(j.Item.A) || Moves(j.Item.B)).GroupBy(j => Root(Moves(j.Item.A) ? j.Item.A : j.Item.B))
-            .Select(i => (Enumerable.Range(0, groups.Length).Where(g => Moves(g) && Root(g) == i.Key).ToArray(), i.Select(j => j.Index).ToArray()))];
+            .Select(i =>
+            {
+                int[] members = [.. Enumerable.Range(0, groups.Length).Where(g => Moves(g) && Root(g) == i.Key)];
+                return new Island(members, [.. i.Select(j => j.Index)], Depths(members, [.. i.Select(j => j.Item)]));
+            })];
+
+        // 動く物どうしが輪にならず、動かない物とのつながりも1つまでなら、条件は互いに独立になる。
+        int[]? Depths(int[] members, Joint[] own)
+        {
+            var anchors = own.Where(j => !Moves(j.A) || !Moves(j.B)).ToArray();
+            if (own.Length - anchors.Length != members.Length - 1 || anchors.Length > 1 || members.Any(m => groups[m].Pinned))
+                return null;
+            var depth = new int[groups.Length + 1];
+            var next = new Queue<int>([anchors is [var a] ? Moves(a.A) ? a.A : a.B : members[0]]);
+            depth[next.Peek()] = 1;
+            while (next.TryDequeue(out var at))
+                foreach (var j in own.Where(j => j.A == at || j.B == at))
+                    if ((j.A == at ? j.B : j.A) is var other && Moves(other) && depth[other] == 0)
+                    {
+                        depth[other] = depth[at] + 1;
+                        next.Enqueue(other);
+                    }
+            return depth;
+        }
     }
 
     private Linkage.Place[] Places() => [.. groups.Select(g => new Linkage.Place(g.Motion.Position, g.Motion.Orientation, g.Lightness, g.Moves ? g.InverseInertia.Turned(g.Motion.Orientation) : new())), Linkage.Place.Space];
@@ -94,7 +130,7 @@ public sealed partial class RigidSolver
         if (islands.Length == 0)
             return links = [];
         var places = Places();
-        return links = [.. islands.Select(i => new Linkage(places, i.Members, [.. i.Joints.SelectMany(j => Levers(joints[j]))]))];
+        return links = [.. islands.Select(i => new Linkage(places, i.Members, [.. i.Joints.SelectMany(j => Levers(joints[j]))], depth: i.Depth))];
     }
 
     private Linkage?[] Chains(Linkage[] now)
@@ -109,27 +145,47 @@ public sealed partial class RigidSolver
     /// <summary>今の速度。</summary>
     private Speeds Now() => Now(Links());
 
-    private Speeds Now(Linkage[] own) => new(Places(), Chains(own), [.. groups.Select(g => g.Moves ? g.Velocity : Vector3D.Zero), Vector3D.Zero], [.. groups.Select(g => g.Moves ? g.Angular : Vector3D.Zero), Vector3D.Zero]);
+    private Speeds Now(Linkage[] own, IReadOnlySet<int>? watch = null) => new(Places(), Chains(own), [.. groups.Select(g => g.Moves ? g.Velocity : Vector3D.Zero), Vector3D.Zero], [.. groups.Select(g => g.Moves ? g.Angular : Vector3D.Zero), Vector3D.Zero], watch);
 
-    /// <summary>関節の条件に、time の間に働く抵抗を加えたもの。抵抗は、ステップの前後の速さの平均に比例する。</summary>
-    private Linkage[] Damped(double time)
+    /// <summary>関節の条件と一緒に直接解く、抵抗とモーター。Aim は、モーターが目指す速さ。</summary>
+    private readonly record struct Row(DriveKind Kind, Joint Joint, Lever Lever, double Aim);
+
+    /// <summary>関節の条件に、time の間に働く抵抗と、強さに余裕のあるモーターを加えたもの。抵抗は、ステップの前後の速さの平均に比例する。</summary>
+    /// <param name="weak">強さが足りないので、直接は解かないモーター。</param>
+    private (Linkage[] Links, Row[][] Rows) Damped(double time, HashSet<Joint> weak)
     {
         var hard = Links();
-        if (joints.All(j => j.Setup.Damping == 0))
-            return hard;
+        var rows = islands.Select(_ => Array.Empty<Row>()).ToArray();
+        if (joints.All(j => j.Setup.Damping == 0 && j.Motor is null))
+            return (hard, rows);
         var places = Places();
-        return [.. islands.Select((island, i) =>
+        return ([.. islands.Select((island, i) =>
         {
-            var (levers, give) = (new List<Lever>(hard[i].Levers), new List<double>());
-            foreach (var j in island.Joints.Select(k => joints[k]).Where(j => j.Setup.Damping > 0))
+            var made = new List<(Row Row, double Give)>();
+            foreach (var j in island.Joints.Select(k => joints[k]))
             {
-                Lever[] ways = j.Setup.Kind == JointKind.Ball
-                    ? [.. new[] { Vector3D.UnitX, Vector3D.UnitY, Vector3D.UnitZ }.Select(axis => LeverOf(j, PointOf(j.B, j.Setup.Point), default, axis))] : [Way(j)!.Value];
-                levers.AddRange(ways);
-                give.AddRange(ways.Select(_ => 2 / (j.Setup.Damping * time)));
+                if (j.Setup.Damping > 0)
+                {
+                    Lever[] ways = j.Setup.Kind == JointKind.Ball
+                        ? [.. new[] { Vector3D.UnitX, Vector3D.UnitY, Vector3D.UnitZ }.Select(axis => LeverOf(j, PointOf(j.B, j.Setup.Point), default, axis))] : [Way(j)!.Value];
+                    made.AddRange(ways.Select(w => (new Row(DriveKind.Damping, j, w, 0), 2 / (j.Setup.Damping * time))));
+                }
+                if (island.Depth is not null && !weak.Contains(j) && Firm(j, time) is { } motor)
+                    made.Add((motor, 0));
             }
-            return give.Count == 0 ? hard[i] : new Linkage(places, island.Members, [.. levers], [.. give]);
-        })];
+            rows[i] = [.. made.Select(m => m.Row)];
+            return made.Count == 0 ? hard[i] : new Linkage(places, island.Members, [.. hard[i].Levers, .. rows[i].Select(r => r.Lever)], [.. made.Select(m => m.Give)], island.Depth);
+        })], rows);
+    }
+
+    /// <summary>速さを決めるモーターで、範囲の端にもブレーキにも邪魔されないもの。</summary>
+    private Row? Firm(Joint j, double time)
+    {
+        if (j.Setup.Kind == JointKind.Ball || j.Brake > 0 || j.Motor is not { Most: > 0 } motor || motor is JointMotor.Pushing || Way(j) is not { } way)
+            return null;
+        var aim = motor.Aim(j.Value, j.Clock);
+        var travel = 2 * (Math.Abs(Rate(way)) + Math.Abs(aim)) * time + EndGap(j);
+        return j.Setup.Range is { } range && (j.Value - travel < range.Low || j.Value + travel > range.High) ? null : new(DriveKind.Motor, j, way, aim);
     }
 
     private Vector3D CenterOf(int group) => group < groups.Length ? groups[group].Motion.Position : Vector3D.Zero;
@@ -221,7 +277,7 @@ public sealed partial class RigidSolver
     /// <summary>範囲の端までの残りと、端から離れる向き。</summary>
     private IEnumerable<(Joint Joint, int Slot, Lever Lever, double Gap)> Ends()
     {
-        foreach (var (_, own) in islands)
+        foreach (var (_, own, _) in islands)
         foreach (var j in own.Select(k => joints[k]))
             if (j.Setup.Range is { } range && Way(j) is { } way)
             {
@@ -230,6 +286,8 @@ public sealed partial class RigidSolver
                 yield return (j, 2, way.Reversed(), range.High - j.Value);
             }
     }
+
+    private double SpeedOf(Joint j) => Way(j) is { } way ? Rate(way) : 0;
 
     private double EndGap(Joint j) => j.Setup.Kind == JointKind.Slide ? endTouch * j.Reach : endTouch;
 
@@ -280,8 +338,8 @@ public sealed partial class RigidSolver
     /// 支える力積、モーターなどの力積、関節の力積を求めて加える。関節の力積は、動いた後の位置が関節の条件を満たすように決める。
     /// 食い込みを戻す移動と回転と、関節の力積を返す。
     /// </summary>
-    /// <param name="own">関節の条件と抵抗。求めた抵抗の力積は、drives に加える。</param>
-    private (Vector3D[] Move, Vector3D[] Turn, double[][] Bonds) Solve(Linkage[] own, List<Support> held, List<Drive> drives, double time, (Motion Motion, Vector3D Velocity, Vector3D Angular)[] start)
+    /// <param name="own">関節の条件と、rows の抵抗とモーター。求めた rows の力積は、drives に加える。</param>
+    private (Vector3D[] Move, Vector3D[] Turn, double[][] Bonds) Solve(Linkage[] own, Row[][] rows, List<Support> held, List<Drive> drives, double time, (Motion Motion, Vector3D Velocity, Vector3D Angular)[] start)
     {
         if (islands.Length == 0)
         {
@@ -294,7 +352,7 @@ public sealed partial class RigidSolver
         var targets = own.Select((l, i) =>
         {
             var miss = Misses(islands[i].Joints);
-            return l.Levers.Select((lever, k) => (k < l.Hard ? -2 * miss[k] / time : 0) - StartRate(lever)).ToArray();
+            return l.Levers.Select((lever, k) => k >= l.Hard && rows[i][k - l.Hard] is { Kind: DriveKind.Motor } motor ? motor.Aim : (k < l.Hard ? -2 * miss[k] / time : 0) - StartRate(lever)).ToArray();
         }).ToArray();
         double StartRate(in Lever l)
         {
@@ -319,7 +377,10 @@ public sealed partial class RigidSolver
             {
                 for (var i = 0; i < own.Length; i++)
                     for (var k = own[i].Hard; k < bonds[i].Length; k++)
-                        drives.Add(new() { Kind = DriveKind.Damping, Lever = own[i].Levers[k], Start = StartRate(own[i].Levers[k]), Push = bonds[i][k] });
+                    {
+                        var (kind, joint, lever, _) = rows[i][k - own[i].Hard];
+                        drives.Add(new() { Kind = kind, Lever = lever, Start = StartRate(lever), Push = bonds[i][k], Memory = kind == DriveKind.Motor ? (joint, 0) : null, Most = kind == DriveKind.Motor ? joint.Motor!.Most * time : 0 });
+                    }
                 return (move, turn, [.. bonds.Select((b, i) => b[..own[i].Hard])]);
             }
             for (var i = 0; i < groups.Length; i++)
@@ -330,8 +391,10 @@ public sealed partial class RigidSolver
         }
     }
 
-    private List<Drive> MakeDrives(Linkage[] damped, double time)
+    /// <param name="near">遠く見えたが、このステップで着くと分かった範囲の端。</param>
+    private List<Drive> MakeDrives(Linkage[] damped, Row[][] rows, double time, HashSet<(Joint, int)> near)
     {
+        var firm = rows.SelectMany(r => r).Where(r => r.Kind == DriveKind.Motor).Select(r => r.Joint).ToHashSet();
         var made = new List<Drive>();
         if (islands.Length == 0)
             return made;
@@ -349,14 +412,31 @@ public sealed partial class RigidSolver
                 Memory = (joint, slot), Push = most > 0 ? Math.Clamp(joint.Held[slot] * time, -most, most) : joint.Held[slot] * time,
             });
         }
-        foreach (var (_, own) in islands)
+        foreach (var (_, own, _) in islands)
         foreach (var j in own.Select(k => joints[k]))
-            if (j.Setup.Motor is { } motor && Way(j) is { } way)
-                Add(DriveKind.Motor, j, 0, way, motor.Speed, motor.Most * time);
-        foreach (var (joint, slot, lever, gap) in Ends())
+        {
+            if (j.Setup.Kind == JointKind.Ball || Way(j) is not { } way)
+                continue;
+            if (j.Motor is { Most: > 0 } motor && !firm.Contains(j))
+                Add(DriveKind.Motor, j, 0, way, motor.Aim(j.Value, j.Clock), motor.Most * time);
+            if (j.Brake > 0)
+                Add(DriveKind.Brake, j, 3, way, 0, j.Brake * time);
+        }
+        foreach (var (joint, slot, lever, gap) in Ends().Where(e => near.Contains((e.Joint, e.Slot)) || e.Gap <= Soon(e.Joint, e.Lever, time)))
             // 速く近づく時は、端に着く時刻までしか進めないので、ここでは残りを超えない速さだけを決める。
             Add(DriveKind.End, joint, slot, lever, Math.Max(0, 2 * gap / time + before.Rate(lever)));
         return made;
+    }
+
+    /// <summary>この残りより近い端だけを、初めから条件に入れる。</summary>
+    private double Soon(Joint joint, in Lever lever, double time) => 3 * Math.Abs(Rate(lever)) * time + 10 * EndGap(joint);
+
+    /// <summary>条件に入れなかった範囲の端のうち、このステップで通り過ぎるもの。</summary>
+    private IEnumerable<(Joint, int)> Passed(List<Drive> drives, double time)
+    {
+        var before = Before();
+        var kept = drives.Where(d => d.Kind == DriveKind.End).Select(d => (d.Memory!.Value.Joint, d.Memory.Value.Slot)).ToHashSet();
+        return Ends().Where(e => !kept.Contains((e.Joint, e.Slot)) && (before.Rate(e.Lever) + Rate(e.Lever)) / 2 * time < -e.Gap).Select(e => (e.Joint, e.Slot));
     }
 
     /// <summary>力を加える前の速度。このステップの始めのもの。</summary>

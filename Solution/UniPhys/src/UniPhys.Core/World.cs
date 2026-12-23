@@ -47,7 +47,26 @@ public sealed record BodyReport(Vector3D Velocity, Vector3D AngularVelocity, dou
 /// <param name="Value">時刻0から動いた角度 [rad]。スライドでは距離 [m]。玉の関節では、軸の傾き。</param>
 /// <param name="Force">関節が物体を引き止めている力 [N]。</param>
 /// <param name="Torque">関節が物体の向きを保っている、力のモーメント [N·m]。</param>
-public sealed record JointReport(double Value, double Force, double Torque);
+public sealed record JointReport(double Value, double Force, double Torque)
+{
+    /// <summary>モーターが出しているトルク [N·m]。スライドでは力 [N]。</summary>
+    public double Effort { get; init; }
+    /// <summary>回る速さ [rad/s]。スライドでは動く速さ [m/s]。</summary>
+    public double Speed { get; init; }
+}
+
+/// <summary>再生中の操作の量。関節のモーターが従う。</summary>
+/// <param name="Drive">前を正とする、−1 から 1。</param>
+/// <param name="Steer">左を正とする、−1 から 1。</param>
+/// <param name="Brake">0 から 1。</param>
+public readonly record struct Controls(double Drive, double Steer, double Brake)
+{
+    public Controls Clamped() => new(Math.Clamp(Drive, -1, 1), Math.Clamp(Steer, -1, 1), Math.Clamp(Brake, 0, 1));
+
+    /// <summary>操作に従う関節があるか。</summary>
+    public static bool Fits(Scene scene) => scene.Nodes.Values.OfType<SceneObject>().Any(n =>
+        n.Trait(TraitKeys.Joint) is { } j && j.Text("kind") != "ball" && (j.Text("control") != "none" || j.Text("kind") == "hinge" && j.Real("brake") > 0));
+}
 
 /// <summary>過去のある間の、まっすぐな動き。</summary>
 /// <param name="Pose">その動きを今まで延ばした時の、今の姿勢（ワールド座標）。</param>
@@ -194,6 +213,14 @@ public interface IWorld : IDisposable
     void Step();
     /// <summary>今の状態の写し。何度呼んでも、その後の計算の結果は変わらない。</summary>
     WorldView Look();
+    /// <summary>計算の途中で、関節のモーターなど、実行中に変えられる項目を変えた後のシーンに合わせる。</summary>
+    void Adapt(Scene scene)
+    {
+    }
+    /// <summary>次のステップから、操作に従う。</summary>
+    void Operate(Controls controls)
+    {
+    }
 }
 
 /// <summary>シーンを物理で動かせない理由を伝える。</summary>

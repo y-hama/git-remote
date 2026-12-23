@@ -59,6 +59,26 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         return (box.X + box.Width / 2, box.Y + box.Height / 2);
     }
 
+    /// <summary>「照明」の種類「面」は、形のある物だけで選べる。</summary>
+    [Fact]
+    public async Task Area_light_is_offered_only_to_objects_with_a_shape()
+    {
+        var page = await app.Open();
+        async Task AddLight()
+        {
+            await page.GetByTestId("trait-choice").SelectOptionAsync("light");
+            await page.GetByTestId("trait-add").ClickAsync();
+        }
+        await Add(page, "Sphere");
+        await AddLight();
+        await page.GetByTestId("light.kind").SelectOptionAsync("area");
+        await Expect(page.GetByTestId("light.kind")).ToHaveValueAsync("area");
+        await Expect(page.GetByTestId("light.kind").Locator("option")).ToHaveCountAsync(3);
+        await Add(page, "Light");
+        await page.GetByTestId("tab-light").ClickAsync();
+        await Expect(page.GetByTestId("light.kind").Locator("option")).ToHaveCountAsync(2);
+    }
+
     [Fact]
     public async Task Layout_follows_the_design_and_language_switches()
     {
@@ -199,6 +219,9 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         await Expect(page.GetByTestId("ambient-light")).Not.ToBeCheckedAsync();
         await page.GetByTestId("ambient-light").CheckAsync();
         await Expect(page.GetByTestId("ambient-light")).ToBeCheckedAsync();
+        await Expect(page.GetByTestId("indirect-light")).Not.ToBeCheckedAsync();
+        await page.GetByTestId("indirect-light").CheckAsync();
+        await Expect(page.GetByTestId("indirect-light")).ToBeCheckedAsync();
 
         await page.GetByTestId("trait-choice").SelectOptionAsync("camera");
         await page.GetByTestId("trait-add").ClickAsync();
@@ -722,5 +745,40 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         Assert.True(new FileInfo(Path.Combine(app.Folder, "movie.mp4")).Length > 1000);
         Assert.True(File.Exists(Path.Combine(app.Folder, "movie.csv")));
         await Expect(page.GetByTestId("run-state")).ToContainTextAsync("一時停止");
+    }
+
+    /// <summary>見本の車を加え、矢印キーと画面のボタンで操作する。離すと操作は終わる。再生中にモーターも変えられる。</summary>
+    [Fact]
+    public async Task Sample_car_is_added_and_operated()
+    {
+        var page = await app.Open();
+        await Expect(page.GetByTestId("pad")).ToHaveCountAsync(0);
+        await page.GetByTestId("add").ClickAsync();
+        await page.GetByTestId("add-sample-Car").ClickAsync();
+        await Expect(page.GetByTestId("pad")).ToBeVisibleAsync();
+        await page.GetByTestId("quick-play").ClickAsync();
+        await Expect(page.GetByTestId("quick-pause")).ToBeEnabledAsync();
+
+        var (forward, left) = (page.Locator("[data-pad=ArrowUp]"), page.Locator("[data-pad=ArrowLeft]"));
+        await page.GetByTestId("viewport").FocusAsync();
+        await page.Keyboard.DownAsync("ArrowUp");
+        await page.Keyboard.DownAsync("ArrowLeft");
+        await Expect(forward).ToHaveAttributeAsync("aria-pressed", "true");
+        await Expect(left).ToHaveAttributeAsync("aria-pressed", "true");
+        await page.Keyboard.UpAsync("ArrowUp");
+        await page.Keyboard.UpAsync("ArrowLeft");
+        await Expect(forward).ToHaveAttributeAsync("aria-pressed", "false");
+
+        var brake = (await page.Locator("[data-pad=Space]").BoundingBoxAsync())!;
+        await page.Mouse.MoveAsync(brake.X + 10, brake.Y + 10);
+        await page.Mouse.DownAsync();
+        await Expect(page.Locator("[data-pad=Space]")).ToHaveAttributeAsync("aria-pressed", "true");
+        await page.Mouse.UpAsync();
+        await Expect(page.Locator("[data-pad=Space]")).ToHaveAttributeAsync("aria-pressed", "false");
+
+        await Node(page, "ハンドルの軸").ClickAsync();
+        await page.GetByTestId("tab-joint").ClickAsync();
+        await Expect(page.GetByTestId("joint.angle")).ToBeEnabledAsync();
+        await Expect(page.GetByTestId("joint.low")).ToBeDisabledAsync();
     }
 }

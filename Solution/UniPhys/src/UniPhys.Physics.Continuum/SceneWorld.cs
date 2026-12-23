@@ -47,6 +47,12 @@ public sealed class SceneWorld : IWorld
     private readonly IElasticField? field;
     private readonly RigidSolver? solids;
     private readonly (SceneObject Node, RigidJoint Joint, Pose Start)[] joints = [];
+    /// <summary>関節の特性の、今の値。モーターの項目は、再生中にも変わる。</summary>
+    private Trait[] drives = [];
+    /// <summary>画面からの操作と、それを少しずつ追う、関節に伝える操作。</summary>
+    private Controls wanted, acting;
+    /// <summary>操作を 0 から 1 まで変えるのにかかる時間 [s]。ペダルやハンドルを、瞬間に動かせないのと同じ。</summary>
+    private const double reaction = 0.2;
     private readonly HeatField? heat;
     private readonly MagnetField? magnets;
     private readonly ChargeField? charges;
@@ -102,6 +108,7 @@ public sealed class SceneWorld : IWorld
             throw Fail(elastic[0], "を計算できません。流体のあるシーンでは、弾性体はまだ動かせません。「変形」を「剛体」か「自動」にしてください", "cannot be computed; elastic bodies cannot be combined with a fluid yet. Set its deformation to Rigid or Automatic");
         rigid = [.. items.Except(elastic)];
         joints = [.. SceneJoints.Read(scene, [.. rigid.Select(i => (i.Node.Id, i.Group))]).Select(j => (j.Node, j.Joint, scene.WorldPose(j.Node.Id)))];
+        drives = [.. joints.Select(j => j.Node.Trait(TraitKeys.Joint)!)];
         if (fluid is not null && joints.Length > 0)
             throw SceneJoints.Fail(joints[0].Node, "を計算できません。流体のあるシーンでは、関節はまだ使えません", "cannot be computed; joints cannot be combined with a fluid yet");
         foreach (var node in scene.Nodes.Values.OfType<SceneObject>().Where(SceneMagnets.Is))
@@ -223,10 +230,31 @@ public sealed class SceneWorld : IWorld
         solids?.Dispose();
     }
 
+    public void Adapt(Scene scene)
+    {
+        drives = [.. joints.Select((j, k) => (scene.Nodes.GetValueOrDefault(j.Node.Id) as SceneObject)?.Trait(TraitKeys.Joint) ?? drives[k])];
+        DriveJoints();
+    }
+
+    public void Operate(Controls controls) => wanted = controls;
+
+    private void DriveJoints()
+    {
+        for (var k = 0; k < drives.Length; k++)
+            solids!.SetMotor(k, SceneJoints.Motor(drives[k], acting), SceneJoints.Brake(drives[k], acting));
+    }
+
     public void Step()
     {
         if (Halt is not null)
             return;
+        if (acting != wanted)
+        {
+            var most = TimeStep / reaction;
+            double Follow(double from, double to) => from + Math.Clamp(to - from, -most, most);
+            acting = new(Follow(acting.Drive, wanted.Drive), Follow(acting.Steer, wanted.Steer), Follow(acting.Brake, wanted.Brake));
+            DriveJoints();
+        }
         // 弾性体があれば、剛体も一緒に進む。
         if (field is not null)
             field.Step();
@@ -248,8 +276,8 @@ public sealed class SceneWorld : IWorld
 
     public WorldView Look()
     {
-        // 計算が壊れた後は、最後に読んだ、壊れる前の状態を返す。
-        if (seen is { } s && (s.Step == steps || field?.Failed == true))
+        // 計算が壊れた後は、最後に読んだ、壊れる前の状態を返す。速すぎて止めた時は壊れていないので、止まった時の状態を読む。
+        if (seen is { } s && (s.Step == steps || field is { Failed: true, Rushed: false }))
             return s.View;
         var poses = ImmutableDictionary.CreateBuilder<Guid, Pose>();
         var bodies = ImmutableDictionary.CreateBuilder<Guid, BodyReport>();
@@ -292,7 +320,7 @@ public sealed class SceneWorld : IWorld
         {
             var (node, joint, start) = joints[k];
             var state = solids!.JointAt(k);
-            bodies[node.Id] = new(Vector3D.Zero, Vector3D.Zero, 0, 0, 0) { Joint = new(state.Value, state.Force, state.Torque) };
+            bodies[node.Id] = new(Vector3D.Zero, Vector3D.Zero, 0, 0, 0) { Joint = new(state.Value, state.Force, state.Torque) { Effort = state.Effort, Speed = state.Speed } };
             // 「一体」グループの中に置いた関節は、グループと一緒に動く。
             if (!grouped.Contains(node.Id))
                 poses[node.Id] = joint.First == RigidJoint.Space ? start : solids.Placement(joint.First) * start;

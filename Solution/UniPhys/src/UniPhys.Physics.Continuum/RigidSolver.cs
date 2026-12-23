@@ -95,8 +95,7 @@ public sealed partial class RigidSolver : IContinuumSolver
     private readonly Joint[] joints;
     /// <summary>関節で直接つながった、まとまりの組。小さい番号を先にする。Collides は、ぶつかり合うか。</summary>
     private readonly Dictionary<(int, int), bool> joined = [];
-    /// <summary>関節でつながって一緒に動く、まとまりと関節の番号の組。</summary>
-    private readonly (int[] Members, int[] Joints)[] islands = [];
+    private readonly Island[] islands = [];
     /// <summary>今の配置での、関節の条件。物体が動いたら作り直す。</summary>
     private Linkage[]? links;
     /// <summary>離れた所からの力の反作用のうち、シーンの物体でない相手が受ける力と、原点のまわりのモーメント。</summary>
@@ -170,7 +169,7 @@ public sealed partial class RigidSolver : IContinuumSolver
     public double Heat { get; private set; }
     /// <summary>関節のモーターがした仕事の合計。動きを止めた分は負になる。</summary>
     public double Work { get; private set; }
-    public JointState JointAt(int joint) => new(joints[joint].Value, joints[joint].Load.Force, joints[joint].Load.Torque);
+    public JointState JointAt(int joint) => new(joints[joint].Value, joints[joint].Load.Force, joints[joint].Load.Torque) { Effort = joints[joint].Held[0], Speed = SpeedOf(joints[joint]) };
     /// <summary>熱が出た場所を覚えておくか。覚えた分は TakeHeat で受け取る。</summary>
     public bool KeepsHeat { get; set; }
 
@@ -431,7 +430,7 @@ public sealed partial class RigidSolver : IContinuumSolver
             for (var j = i + 1; j < groups.Length; j++)
                 step = Math.Min(step, 0.004 * PullTime(i, j));
         }
-        foreach (var (members, own) in islands)
+        foreach (var (members, own, _) in islands)
         foreach (var i in members)
         {
             var g = groups[i];
@@ -453,6 +452,9 @@ public sealed partial class RigidSolver : IContinuumSolver
             var pull = Math.Max(force[parts[a].Group].Length / ga.Mass, force[parts[b].Group].Length / gb.Mass);
             var speed = (ga.VelocityAt(place[a].Center) - gb.VelocityAt(place[b].Center)).Length + place[a].Turn + place[b].Turn + pull * step;
             var apart = (place[a].Center - place[b].Center).Length - parts[a].Shape.Radius - parts[b].Shape.Radius;
+            // 床のような大きな物は、囲む球では大きすぎる。小さい方の球の中心から、大きい方の表面までの距離でも調べる。
+            if (apart < 0)
+                apart = Math.Max(apart, parts[a].Shape.Radius < parts[b].Shape.Radius ? Distance(b, place[a].Center) - parts[a].Shape.Radius : Distance(a, place[b].Center) - parts[b].Shape.Radius);
             var scale = Math.Min(parts[a].Shape.Scale, parts[b].Shape.Scale);
             if (speed > 0)
                 step = Math.Min(step, Math.Max(apart / 2, courant * scale) / speed);
@@ -553,10 +555,30 @@ public sealed partial class RigidSolver : IContinuumSolver
         var pinned = PinnedTotals();
         for (var i = 0; i < groups.Length; i++)
             Push(groups[i], force[i] * time, moment[i] * time);
-        var damped = Damped(time);
-        (supports, supportTime) = (MakeSupports(damped, held, time, start), time);
-        var drives = MakeDrives(damped, time);
-        var (move, turn, bonds) = Solve(damped, supports, drives, time, start);
+        var pushed = groups.Select(g => g.Motion).ToArray();
+        (List<Support> Held, List<Drive> Drives, (Vector3D[], Vector3D[], double[][]) Result) solved;
+        var near = new HashSet<(Joint, int)>();
+        while (true)
+        {
+            var (damped, rows) = Damped(time, weak);
+            var (tried, driven) = (MakeSupports(damped, held, time, start), MakeDrives(damped, rows, time, near));
+            solved = (tried, driven, Solve(damped, rows, tried, driven, time, start));
+            var motors = driven.Where(d => d.Kind == DriveKind.Motor).ToArray();
+            // 直接解いたモーターが強さの上限を超えたら、上限のある反復に回して解き直す。
+            Joint[] over = [.. motors.Where(d => Math.Abs(d.Push) > d.Most).Select(d => d.Memory!.Value.Joint)];
+            var passed = Passed(driven, time).Where(near.Add).Count();
+            if (over.Length == 0 && passed == 0)
+            {
+                weak = [.. motors.Where(d => Math.Abs(d.Push) > 0.95 * d.Most).Select(d => d.Memory!.Value.Joint)];
+                break;
+            }
+            weak = [.. weak, .. over];
+            for (var i = 0; i < groups.Length; i++)
+                groups[i].Motion = pushed[i];
+        }
+        (supports, supportTime) = (solved.Held, time);
+        var drives = solved.Drives;
+        var (move, turn, bonds) = solved.Result;
         foreach (var s in supports)
         {
             // 力積がした仕事。すべて摩擦と、弾まない接触で失われる分である。
@@ -568,7 +590,11 @@ public sealed partial class RigidSolver : IContinuumSolver
                 warmed.Add((s.First, s.Second, s.Point, lost));
         }
         foreach (var j in joints)
+        {
             Array.Clear(j.Held);
+            if (j.Motor is JointMotor.Swinging swing)
+                j.Clock += 2 * Math.PI / swing.Period * time;
+        }
         foreach (var d in drives)
         {
             if (d.Memory is { } memory)
@@ -745,7 +771,8 @@ public sealed partial class RigidSolver : IContinuumSolver
     {
         if (held.Count == 0 && drives.Count == 0)
             return;
-        var now = Now(own);
+        // 触れている点とモーターの所の速度だけを追えば、力積は決まる。
+        var now = Now(own, held.SelectMany(s => new[] { s.A, s.B }).Concat(drives.SelectMany(d => new[] { d.Lever.First, d.Lever.Second })).ToHashSet());
         for (var i = 0; i < own.Length; i++)
             now.Aim(own[i], targets[i]);
         void Add(Support s, Vector3D impulse) => now.Kick(s.A, s.ArmA, s.B, s.ArmB, impulse);
@@ -846,7 +873,7 @@ public sealed partial class RigidSolver : IContinuumSolver
         }
         var energy = Kinetic();
         var pinned = PinnedTotals();
-        var now = Now();
+        var now = Now(Links(), springs.SelectMany(s => new[] { s.A, s.B }).ToHashSet());
         var gives = springs.Select(s => now.Give(s.A, s.ArmA, s.B, s.ArmB)).ToArray();
         // 最も速い振動の、角振動数の2乗の上限。
         var dt = 0.02 / Math.Sqrt(springs.Zip(gives).Sum(s => s.First.Stiffness * Vector3D.Dot(s.First.Normal, s.Second * s.First.Normal)));

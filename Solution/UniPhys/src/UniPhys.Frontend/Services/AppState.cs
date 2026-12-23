@@ -13,7 +13,7 @@ public sealed record Confirmation(string Title, string Message, string Accept, F
 /// <param name="Current">今使っているファイル。あれば、そのフォルダを初めに開き、そのファイルを選んでおく。</param>
 public sealed record FileDialog(bool Save, ImmutableArray<string> Extensions, string Name, Func<string, Task> OnChoose, bool Parts = false, string Current = "");
 
-public sealed record Sample(DateTime At, double Fps, double Occupancy);
+public sealed record LoadSample(DateTime At, double Fps, double Occupancy);
 /// <summary>シミュレーションの時刻と、その時の値。</summary>
 public sealed record PhysicsSample(double Time, PhysicsData Data);
 
@@ -57,7 +57,7 @@ public sealed class AppState : BackgroundService
     public OutputForm OutputForm { get; } = new();
     public OutputOptions? OutputOptions { get; private set; }
     public (string Message, bool IsError, long Id)? Notice { get; private set; }
-    public ImmutableQueue<Sample> Samples { get; private set; } = [];
+    public ImmutableQueue<LoadSample> Samples { get; private set; } = [];
     /// <summary>時刻0から今までの物理量。多くなったら1つおきに間引き、全体の形を残す。</summary>
     public ImmutableList<PhysicsSample> History { get; private set; } = [];
 
@@ -138,6 +138,8 @@ public sealed class AppState : BackgroundService
             var scene = await scenes.GetSceneAsync(new());
             if (Schema is null || Scene?.Scale != scene.Scale)
                 Schema = await scenes.GetSchemaAsync(new() { Scale = scene.Scale });
+            if (Scene is null)
+                Groups = await scenes.ListSamplesAsync(new());
             Scene = scene;
         }
         finally
@@ -209,6 +211,19 @@ public sealed class AppState : BackgroundService
 
     public async Task Control(ControlRequest.Types.Action action, double timeScale = 1) =>
         Report(await Call(simulation.ControlAsync(new() { Action = action, TimeScale = timeScale })));
+
+    /// <summary>関節のモーターとブレーキを操作する。何度も送るので、シーンは取り直さない。</summary>
+    public async Task Operate(OperateRequest request)
+    {
+        try
+        {
+            await simulation.OperateAsync(request);
+        }
+        catch (RpcException e)
+        {
+            logger.LogWarning("操作を送れませんでした: {Reason}", e.Status);
+        }
+    }
 
     /// <summary>新しいオブジェクトを加えて選択する。</summary>
     public async Task Add(string name, IEnumerable<string> traits, bool group = false, params (string Trait, string Property, string Value)[] values)
@@ -323,6 +338,11 @@ public sealed class AppState : BackgroundService
 
     /// <summary>保存したグループをシーンに加えて選択する。</summary>
     public void AddGroupFile() => ShowFiles(new(false, GroupFiles, "", path => InsertGroup(path, false), true));
+
+    /// <summary>初めから用意したグループ。</summary>
+    public SampleList Groups { get; private set; } = new();
+
+    public Task AddSample(Sample sample) => InsertGroup(sample.Path, false);
 
     private async Task InsertGroup(string path, bool allowReset)
     {

@@ -29,6 +29,12 @@ public static class Validator
             if (node.Trait(TraitKeys.Shape) is { } shape && shape.Text("kind") == "torus" && shape.Real("minorRadius") >= shape.Real("majorRadius"))
                 yield return new(node.Id, "shape.minorRadius", new("小半径は大半径より小さくしてください", "The minor radius must be smaller than the major radius"));
 
+            foreach (var trait in node.Traits)
+                foreach (var property in SchemaCatalog.Find(trait.Key)!.Properties.Where(p => p.Type == PropertyType.Choice))
+                    if (property.Options.FirstOrDefault(o => o.Key == trait.Text(property.Key)) is { } option && !option.IsOpenTo(node))
+                        yield return new(node.Id, $"{trait.Key}.{property.Key}", new($"「{node.Name}」の{property.Name.Ja}「{option.Name.Ja}」は、この特性の組み合わせでは使えません。先に{property.Name.Ja}を変えてください",
+                            $"\"{option.Name.En}\" is not available for \"{node.Name}\" with this combination of traits. Change \"{property.Name.En}\" first"));
+
             if (node.Trait(TraitKeys.Camera)?.Reference("target") is { } target)
             {
                 if (!scene.Nodes.ContainsKey(target))

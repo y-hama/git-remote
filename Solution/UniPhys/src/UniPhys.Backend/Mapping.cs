@@ -49,7 +49,7 @@ public static class Mapping
                 if (p.Empty is { } empty) property.Empty = empty.ToProto();
                 if (double.IsFinite(p.Min)) property.Min = p.Min;
                 if (double.IsFinite(p.Max)) property.Max = p.Max;
-                property.Options.Add(p.Options.Select(o => new Option { Key = o.Key, Name = o.Name.ToProto() }));
+                property.Options.Add(p.Options.Select(o => new Option { Key = o.Key, Name = o.Name.ToProto(), Needs = o.Needs ?? "", Excludes = { o.Excludes } }));
                 if (p.VisibleWhen is { } condition)
                 {
                     property.VisibleWhenKey = condition.Key;
@@ -68,7 +68,7 @@ public static class Mapping
         var data = new SceneData
         {
             Revision = state.Revision, Scale = scene.Scale.ToProto(), ActiveCamera = scene.View.ActiveCamera.ToProto(),
-            ShowGrid = scene.View.ShowGrid, ShowAxes = scene.View.ShowAxes, AmbientLight = scene.View.AmbientLight, ShowHeat = scene.View.ShowHeat, HeatRange = scene.View.HeatRange is { } range ? new() { Low = range.Low, High = range.High } : null, Path = state.Path ?? "", Method = (Method)scene.Method, Gravity = scene.Gravity.ToProto(),
+            Operable = Controls.Fits(scene), ShowGrid = scene.View.ShowGrid, ShowAxes = scene.View.ShowAxes, AmbientLight = scene.View.AmbientLight, IndirectLight = scene.View.IndirectLight, ShowHeat = scene.View.ShowHeat, HeatRange = scene.View.HeatRange is { } range ? new() { Low = range.Low, High = range.High } : null, Path = state.Path ?? "", Method = (Method)scene.Method, Gravity = scene.Gravity.ToProto(),
         };
         foreach (var n in scene.InTreeOrder())
         {
