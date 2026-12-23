@@ -9,11 +9,11 @@
     "ambientLight": false,
     "freeCamera": {
       "target": [
-        0,
+        5e+18,
         0,
         0
       ],
-      "distance": 6.2e+19,
+      "distance": 6.5e+19,
       "azimuth": -1.5707963,
       "elevation": 0.0,
       "fov": 0.785
@@ -36,10 +36,10 @@
         0
       ],
       "rotation": [
-        0.40557978767263886,
-        0.5792279653395692,
-        0,
-        0.7071067811865476
+        0.318397,
+        0.454005,
+        0.0,
+        0.832168
       ],
       "scale": [
         1,
@@ -57,7 +57,7 @@
             "sides": "both",
             "length": 40,
             "grid": "normal",
-            "bright": 1
+            "bright": 12
           }
         }
       ]
