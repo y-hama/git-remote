@@ -40,6 +40,9 @@ public sealed record Surface(SurfaceLayout Layout, Vector3D[] Vertices)
     /// <summary>球の中心に、自分で光る点（星）を描く。球は、クリックで選ぶ時の当たり判定に使う。</summary>
     public bool Shines { get; init; }
 
+    /// <summary>光る点ごとの、物体の色に掛ける色。空なら、どの点も物体の色で光る。</summary>
+    public Vector3D[] Tints { get; init; } = [];
+
     /// <summary>面ではなく、もやとして描く波。</summary>
     public WaveField? Wave { get; init; }
 

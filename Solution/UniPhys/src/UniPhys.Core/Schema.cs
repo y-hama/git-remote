@@ -108,7 +108,7 @@ public sealed record TraitDefinition(string Key, LocalizedText Name, ImmutableAr
 
 public static class TraitKeys
 {
-    public const string Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics", Heat = "heat", Electromagnetism = "electromagnetism", Particles = "particles", Container = "container", Wave = "wave", Potential = "potential", Gas = "gas", BlackHole = "blackHole", FieldSlice = "fieldSlice", Stars = "stars";
+    public const string Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics", Heat = "heat", Electromagnetism = "electromagnetism", Particles = "particles", Container = "container", Wave = "wave", Potential = "potential", Gas = "gas", BlackHole = "blackHole", FieldSlice = "fieldSlice", Stars = "stars", Universe = "universe";
 }
 
 public static class SchemaCatalog
@@ -322,6 +322,40 @@ public static class SchemaCatalog
                 Min = 0, Max = 0.99, RequiresReset = true, VisibleWhen = ("kind", ["disk"]), Default = _ => new PropertyValue.Real(0.8),
             },
             InitialVector("velocity", new("初速度", "Initial velocity"), Dimension.Velocity),
+        ]) { IsPhysical = true, Scales = [SceneScale.Macro] },
+
+        new(TraitKeys.Universe, new("膨張する宇宙", "Expanding universe"),
+        [
+            Choice("display", new("見せ方", "View"), new("膨張そのものを見るか、膨張を除いて、物質が集まる模様を見るか。計算は同じ", "Watch the expansion itself, or leave it out to see how matter gathers. The computation is the same"), true, "pattern",
+                new("pattern", new("膨張を除いた模様", "Pattern without the expansion")), new("expansion", new("膨張する様子", "Expansion"))),
+            new("radius", PropertyType.Real, new("現在の半径", "Radius today"), new("宇宙から切り取る球の、現在の大きさ。観測できる宇宙は約 465 億光年。5 億光年までなら、銀河の網目模様がよく見える", "Present size of the sphere cut out of the universe; the observable universe is about 46.5 billion light-years"))
+            {
+                Dimension = Dimension.Length, Unit = new("光年 (ly)", StarField.LightYear), Min = 0, ExclusiveMin = true, RequiresReset = true, Default = _ => new PropertyValue.Real(2.5e8 * StarField.LightYear),
+            },
+            new("count", PropertyType.Real, new("点の数（およそ）", "Number of points (about)"), new("多いほど細かい模様が見える。計算の時間は、数の2乗に比例する", "More points show finer patterns. The computing time grows with the square of the number"))
+            {
+                Min = 50, Max = 200_000, RequiresReset = true, Default = _ => new PropertyValue.Real(8000),
+            },
+            new("hubble", PropertyType.Real, new("ハッブル定数", "Hubble constant"), new("現在の膨張の速さ。326 万光年離れるごとに、遠ざかる速さが何 km/s 増えるか。観測では 67〜73", "Present rate of expansion; measured values are 67 to 73"))
+            {
+                Dimension = Dimension.Frequency, Unit = new("km/s/Mpc", 1e3 / Cosmology.Megaparsec), Min = 0, ExclusiveMin = true, RequiresReset = true, Default = _ => new PropertyValue.Real(67.7e3 / Cosmology.Megaparsec),
+            },
+            new("matter", PropertyType.Real, new("物質の割合 Ωm", "Share of matter Ωm"), new("原子と暗黒物質の和。1 なら、暗黒エネルギーの無い平らな宇宙", "Atoms and dark matter together"))
+            {
+                Min = 0.01, Max = 10, RequiresReset = true, Default = _ => new PropertyValue.Real(0.31),
+            },
+            new("darkEnergy", PropertyType.Real, new("暗黒エネルギーの割合 ΩΛ", "Share of dark energy ΩΛ"), new("膨張を速める働き。0 にすると、膨張は遅くなり続ける。物質との和が 1 なら、空間は平ら", "Speeds up the expansion; with 0 the expansion keeps slowing down. Space is flat when it adds up to 1 with matter"))
+            {
+                Min = 0, Max = 2, RequiresReset = true, Default = _ => new PropertyValue.Real(0.69),
+            },
+            new("lumps", PropertyType.Real, new("むらの強さ σ8", "Strength of the lumps σ8"), new("観測では約 0.81。0 なら完全に一様で、膨張だけが起きる", "Measured to be about 0.81; with 0 everything is uniform and only expands"))
+            {
+                Min = 0, Max = 3, RequiresReset = true, Default = _ => new PropertyValue.Real(0.81),
+            },
+            new("redshift", PropertyType.Real, new("始まりの赤方偏移", "Starting redshift"), new("始める時の宇宙の大きさは、現在の 1 ÷（1 + 赤方偏移）", "The universe starts at 1 ÷ (1 + redshift) of its present size"))
+            {
+                Min = 1, Max = 100, RequiresReset = true, Default = _ => new PropertyValue.Real(15),
+            },
         ]) { IsPhysical = true, Scales = [SceneScale.Macro] },
 
         new(TraitKeys.Electromagnetism, new("電磁気", "Electromagnetism"),
