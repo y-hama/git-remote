@@ -98,11 +98,17 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         var pixels = width * height;
         Resize(pixels);
         var blocks = (pixels + blockSize - 1) / blockSize;
-        var (shapes, _, lights, nodes, triangles, warmth) = Prepare(scene, camera, surfaces, scene.View.ShowHeat ? heat : null);
+        var lenses = Lenses(scene, camera, view.PixelSize);
+        var (shapes, _, lights, nodes, triangles, warmth) = Prepare(scene, camera, surfaces, scene.View.ShowHeat ? heat : null, lenses.Count > 0);
         if (sample == 1)
             add(blocks, blockSize, 1, color!.View, (sum ??= accelerator.Allocate1D<Float3>(pixels)).View);
         var hole = Hole(scene);
-        if (hole is null)
+        if (lenses.Count > 0)
+        {
+            lensed ??= accelerator.LoadAutoGroupedStreamKernel<Index1D, int, CameraData, ArrayView<LensData>, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<uint>, ArrayView<float>, ArrayView<Float3>>(LensedBlock);
+            lensed(blocks, blockSize, view, lensInput.Upload(lenses), shapeInput.Upload(shapes), lightInput.Upload(lights), nodeInput.Upload(nodes), triangleInput.Upload(triangles), warmthInput.Upload(warmth), color!.View, depth!.View, normal!.View);
+        }
+        else if (hole is null)
             trace(blocks, blockSize, view, shapeInput.Upload(shapes), lightInput.Upload(lights), nodeInput.Upload(nodes), triangleInput.Upload(triangles), warmthInput.Upload(warmth), color!.View, depth!.View, normal!.View);
         else
         {
@@ -112,7 +118,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         }
         // 重ね合わせまでデバイスで行い、読み出しと圧縮を1枚で済ませる。
         // 補助線はまっすぐな光線で描くので、空間が曲がる所では、物体と位置が合わない。
-        if (hole is null && (scene.View.ShowGrid || scene.View.ShowAxes))
+        if (hole is null && lenses.Count == 0 && (scene.View.ShowGrid || scene.View.ShowAxes))
             guide(blocks, blockSize, view, GuideData.Create(scene.View, camera), depth.View, normal.View, color.View);
         if (surfaces is not null && scene.InTreeOrder().Where(n => surfaces.GetValueOrDefault(n.Id)?.Wave is not null).ToArray() is { Length: > 0 } waves)
             haze.Draw(blocks, blockSize, view, camera, [.. waves.Select(n => (surfaces[n.Id].Wave!, (n as SceneObject)?.Trait(TraitKeys.Appearance)?.Vector("color")))], depth.View, color.View);
@@ -146,15 +152,22 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     {
         if (x < 0 || y < 0 || x >= width || y >= height)
             return null;
-        var (shapes, objects, _, nodes, triangles, warmth) = Prepare(scene, camera, surfaces, null, picking: true);
+        var view = new CameraData(camera, width, height);
+        var lenses = Lenses(scene, camera, view.PixelSize);
+        var (shapes, objects, _, nodes, triangles, warmth) = Prepare(scene, camera, surfaces, null, lenses.Count > 0, picking: true);
         var hole = Hole(scene);
-        if (hole is null)
-            pick(1, new(camera, width, height), y * width + x, shapeInput.Upload(shapes), nodeInput.Upload(nodes), triangleInput.Upload(triangles), picked.View);
+        if (lenses.Count > 0)
+        {
+            lensedPick ??= accelerator.LoadAutoGroupedStreamKernel<Index1D, CameraData, ArrayView<LensData>, int, ArrayView<ShapeData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<int>>(LensedPickKernel);
+            lensedPick(1, view, lensInput.Upload(lenses), y * width + x, shapeInput.Upload(shapes), nodeInput.Upload(nodes), triangleInput.Upload(triangles), picked.View);
+        }
+        else if (hole is null)
+            pick(1, view, y * width + x, shapeInput.Upload(shapes), nodeInput.Upload(nodes), triangleInput.Upload(triangles), picked.View);
         else
         {
             var curve = Curve(scene, hole, camera, shapes, warmth, surfaces?.GetValueOrDefault(hole.Id)?.Gas);
             bentPick ??= accelerator.LoadAutoGroupedStreamKernel<Index1D, CameraData, KerrData, int, ArrayView<ShapeData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<int>>(BentPickKernel);
-            bentPick(1, new(camera, width, height), curve, y * width + x, shapeInput.Upload(shapes), nodeInput.Upload(nodes), triangleInput.Upload(triangles), warmthInput.Upload(warmth), picked.View);
+            bentPick(1, view, curve, y * width + x, shapeInput.Upload(shapes), nodeInput.Upload(nodes), triangleInput.Upload(triangles), warmthInput.Upload(warmth), picked.View);
         }
         accelerator.Synchronize();
         var i = picked.GetAsArray1D()[0];
@@ -167,6 +180,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         paint.Dispose();
         glow.Dispose();
         shapeInput.Dispose();
+        lensInput.Dispose();
         lightInput.Dispose();
         nodeInput.Dispose();
         triangleInput.Dispose();
@@ -196,7 +210,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         staging = accelerator.AllocatePageLocked1D<uint>(pixels);
     }
 
-    private (List<ShapeData>, List<Guid>, List<LightData>, List<BvhNode>, List<TriangleData>, List<float>) Prepare(Scene scene, Camera camera, IReadOnlyDictionary<Guid, Surface>? surfaces, HeatMap? heat, bool picking = false)
+    private (List<ShapeData>, List<Guid>, List<LightData>, List<BvhNode>, List<TriangleData>, List<float>) Prepare(Scene scene, Camera camera, IReadOnlyDictionary<Guid, Surface>? surfaces, HeatMap? heat, bool lensed, bool picking = false)
     {
         // 無くなった表面の BVH は捨てる。
         foreach (var id in deformed.Keys.Where(id => surfaces?.ContainsKey(id) != true).ToList())
@@ -211,7 +225,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         var sources = new Dictionary<Guid, int>();
         var shift = -1;
         // 重力でも、光の振動数がずれる。
-        var bending = Hole(scene) is not null;
+        var bending = lensed || Hole(scene) is not null;
         // 1周回ってくる像までを描く。それより何周も回った像は、細くて見えない。
         var detour = 80 * (Hole(scene)?.Trait(TraitKeys.BlackHole)!.Real("mass") ?? 0) * Units.GravitationalRadius;
         var waving = surfaces?.Values.Any(s => s.Wave is not null) == true;
@@ -328,7 +342,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             if (ride.Past.IsEmpty)
                 Place(data, node.Id, pose, half);
             // 途中で速さが変わった物体は、それぞれの動きをしていた間に光が出た所だけを描く。
-            foreach (var past in ride.Past.Where(p => !bending || Reaches(p)))
+            foreach (var past in ride.Past.Where(p => !bending || lensed || Reaches(p)))
                 Place(data with { Speed = Float3.From(past.Velocity * (1 / light)), Since = (float)(past.Since * light / camera.Focus), Until = (float)(past.Until * light / camera.Focus) }, node.Id, past.Pose, half);
         }
         if (scene.View.AmbientLight)
@@ -579,24 +593,26 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             color[index] = Pack(new(0f, 0f, 0f));
             return;
         }
-        var (n, shade) = Facing(best, d);
-        normal[index] = n;
-        // 影の光線は、丸め誤差で自分自身に当たらないよう、画素の幅より小さくずらして始める。
-        var (p, off) = (d * best.T, n * (best.T * camera.PixelSize * 0.5f));
-        Float3 seen;
-        var arriving = camera.Shift(d);
-        if (shapes[id].Index == 0f)
-            seen = Shade(id, p, off, shade, d, best.T, arriving, shapes, lights, nodes, triangles, warmth);
-        else
-        {
-            // 最初に当たった透明な面では、反射した光と屈折した光の両方を追う。補間した法線が裏を向く縁では、元の面の法線を使う。
-            var facing = Float3.Dot(shade, d) < 0f ? shade : n;
-            var share = Optics.Reflectance(-Float3.Dot(facing, d), 1f, shapes[id].Index);
-            var (back, on) = (Optics.Reflected(d, facing, n), Optics.Refracted(d, facing, 1f / shapes[id].Index));
-            seen = Follow(Leave(p, back, best.T, camera), back, -1, best.T, arriving, camera, shapes, lights, nodes, triangles, warmth) * share
-                + Follow(Leave(p, on, best.T, camera), on, id, best.T, arriving, camera, shapes, lights, nodes, triangles, warmth) * (1f - share);
-        }
+        normal[index] = Facing(best, d).Normal;
+        var seen = Lit(id, best, new(0f, 0f, 0f), d, best.T, camera.Shift(d), camera, shapes, lights, nodes, triangles, warmth);
         color[index] = Pack(new(Srgb(seen.X), Srgb(seen.Y), Srgb(seen.Z)));
+    }
+
+    /// <summary>start から d の向きの光線が最初に当たった物体 id から、カメラへ届く光の量。</summary>
+    /// <param name="length">カメラから、当たった所までの道のり。</param>
+    private static Float3 Lit(int id, Hit hit, Float3 start, Float3 d, float length, float arriving, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth)
+    {
+        var (n, shade) = Facing(hit, d);
+        // 影の光線は、丸め誤差で自分自身に当たらないよう、画素の幅より小さくずらして始める。
+        var (p, off) = (start + d * hit.T, n * (length * camera.PixelSize * 0.5f));
+        if (shapes[id].Index == 0f)
+            return Shade(id, p, off, shade, d, length, arriving, shapes, lights, nodes, triangles, warmth);
+        // 最初に当たった透明な面では、反射した光と屈折した光の両方を追う。補間した法線が裏を向く縁では、元の面の法線を使う。
+        var facing = Float3.Dot(shade, d) < 0f ? shade : n;
+        var share = Optics.Reflectance(-Float3.Dot(facing, d), 1f, shapes[id].Index);
+        var (back, on) = (Optics.Reflected(d, facing, n), Optics.Refracted(d, facing, 1f / shapes[id].Index));
+        return Follow(Leave(p, back, length, camera), back, -1, length, arriving, camera, shapes, lights, nodes, triangles, warmth) * share
+            + Follow(Leave(p, on, length, camera), on, id, length, arriving, camera, shapes, lights, nodes, triangles, warmth) * (1f - share);
     }
 
     /// <summary>不透明な物体 id の、p にある面から d の向きの光線の側へ返る光の量。影は、同じ面に遮られないよう off だけ離れた所から調べる。</summary>
