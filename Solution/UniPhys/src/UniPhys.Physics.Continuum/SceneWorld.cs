@@ -248,8 +248,8 @@ public sealed class SceneWorld : IWorld
 
     public WorldView Look()
     {
-        // 計算が壊れた後は、最後に読んだ、壊れる前の状態を返す。
-        if (seen is { } s && (s.Step == steps || field?.Failed == true))
+        // 計算が壊れた後は、最後に読んだ、壊れる前の状態を返す。速すぎて止めた時は壊れていないので、止まった時の状態を読む。
+        if (seen is { } s && (s.Step == steps || field is { Failed: true, Rushed: false }))
             return s.View;
         var poses = ImmutableDictionary.CreateBuilder<Guid, Pose>();
         var bodies = ImmutableDictionary.CreateBuilder<Guid, BodyReport>();
