@@ -40,7 +40,7 @@ public sealed class AppState : BackgroundService
     private readonly OutputService.OutputServiceClient outputs;
     private readonly IHostApplicationLifetime lifetime;
     private readonly ILogger<AppState> logger;
-    private readonly SemaphoreSlim refresh = new(1);
+    private readonly SemaphoreSlim refresh = new(1), editing = new(1);
 
     public AppState(GrpcChannel channel, IHostApplicationLifetime lifetime, ILogger<AppState> logger)
     {
@@ -173,15 +173,44 @@ public sealed class AppState : BackgroundService
         }
     }
 
-    /// <summary>編集を送る。戻り値は検査で見つかった問題。onCancel は、リセットの確認で取り消された時に呼ぶ。</summary>
-    public async Task<Result?> Edit(IEnumerable<EditItem> edits, Action? onCancel = null, bool allowReset = false)
+    /// <summary>
+    /// 編集を1つずつ順番に送る。send は、前の編集の結果が Scene に入ってから呼ぶ。
+    /// 続けて素早く編集しても、前の編集で版が進んだために断られることがないようにする。
+    /// </summary>
+    private async Task<T> InTurn<T>(Func<Task<T>> send)
     {
-        var request = new EditRequest { Edits = { edits }, BaseRevision = Scene?.Revision ?? 0, AllowReset = allowReset };
-        var result = await Call(scenes.EditAsync(request));
+        await editing.WaitAsync();
+        try
+        {
+            return await send();
+        }
+        finally
+        {
+            editing.Release();
+        }
+    }
+
+    /// <summary>編集が使われなかった回数。選択欄などの @key に入れて作り直し、選んだ値を元に戻す。</summary>
+    public int Refusals { get; private set; }
+
+    private void Refuse()
+    {
+        Refusals++;
+        Changed?.Invoke();
+    }
+
+    /// <summary>編集を送る。戻り値は検査で見つかった問題。</summary>
+    /// <param name="edits">送る直前に呼ぶ。今の値をもとに作る編集は、この中で Scene を読む。</param>
+    /// <param name="allowReset">時刻0に戻してよいか。</param>
+    public async Task<Result?> Edit(Func<IEnumerable<EditItem>> edits, bool allowReset = false)
+    {
+        var result = await InTurn(() => Call(scenes.EditAsync(new() { Edits = { edits() }, BaseRevision = Scene?.Revision ?? 0, AllowReset = allowReset })));
+        if (result?.Status is not (Contracts.Status.Applied or Contracts.Status.ResetRequired))
+            Refuse();
         switch (result?.Status)
         {
             case Contracts.Status.ResetRequired:
-                Confirm(new(L["ResetTitle"], L["ResetMessage"], L["ResetAndEdit"], () => Edit(request.Edits, onCancel, true), onCancel));
+                Confirm(new(L["ResetTitle"], L["ResetMessage"], L["ResetAndEdit"], () => Edit(edits, true), Refuse));
                 break;
             case Contracts.Status.Stale:
                 Notify(L["Stale"], true);
@@ -196,7 +225,7 @@ public sealed class AppState : BackgroundService
         return null;
     }
 
-    public Task<Result?> Edit(params EditItem[] edits) => Edit(edits, null);
+    public Task<Result?> Edit(params EditItem[] edits) => Edit(() => edits);
 
     public async Task Select(string? id, bool toggle = false)
     {
@@ -237,15 +266,17 @@ public sealed class AppState : BackgroundService
     {
         var id = Guid.NewGuid().ToString();
         var parent = PrimaryNode is { IsGroup: true } g ? g.Id : "";
-        var used = Scene?.Nodes.Select(n => n.Name).ToHashSet() ?? [];
-        var number = Enumerable.Range(1, int.MaxValue).First(i => !used.Contains($"{name}{i:00}"));
-        var add = new AddNode { Id = id, Name = $"{name}{number:00}", Parent = parent, IsGroup = group, Traits = { traits } };
+        EditRequest Request(bool allowReset)
+        {
+            var used = Scene?.Nodes.Select(n => n.Name).ToHashSet() ?? [];
+            var number = Enumerable.Range(1, int.MaxValue).First(i => !used.Contains($"{name}{i:00}"));
+            var edits = new List<EditItem> { new() { AddNode = new() { Id = id, Name = $"{name}{number:00}", Parent = parent, IsGroup = group, Traits = { traits } } } };
+            edits.AddRange(values.Select(v => new EditItem { SetProperty = new() { Id = id, Trait = v.Trait, Property = v.Property, Value = new() { Text = v.Value } } }));
+            return new() { Edits = { edits }, BaseRevision = Scene?.Revision ?? 0, AllowReset = allowReset };
+        }
         async Task Run(bool allowReset)
         {
-            var edits = new List<EditItem> { new() { AddNode = add } };
-            edits.AddRange(values.Select(v => new EditItem { SetProperty = new() { Id = id, Trait = v.Trait, Property = v.Property, Value = new() { Text = v.Value } } }));
-            var request = new EditRequest { Edits = { edits }, BaseRevision = Scene?.Revision ?? 0, AllowReset = allowReset };
-            var result = await Call(scenes.EditAsync(request));
+            var result = await InTurn(() => Call(scenes.EditAsync(Request(allowReset))));
             if (result?.Status == Contracts.Status.ResetRequired)
                 Confirm(new(L["ResetTitle"], L["ResetMessage"], L["ResetAndEdit"], () => Run(true)));
             else if (result?.Status == Contracts.Status.Applied)
@@ -267,8 +298,12 @@ public sealed class AppState : BackgroundService
         ConnectResult answer;
         try
         {
-            answer = await scenes.ConnectAsync(new() { Ids = { ids }, Kind = kind, Name = L["Joint"], BaseRevision = Scene?.Revision ?? 0, AllowReset = allowReset });
-            await RefreshScene();
+            answer = await InTurn(async () =>
+            {
+                var answer = await scenes.ConnectAsync(new() { Ids = { ids }, Kind = kind, Name = L["Joint"], BaseRevision = Scene?.Revision ?? 0, AllowReset = allowReset });
+                await RefreshScene();
+                return answer;
+            });
         }
         catch (RpcException e)
         {
@@ -363,7 +398,7 @@ public sealed class AppState : BackgroundService
     private async Task InsertGroup(string path, bool allowReset)
     {
         var id = Guid.NewGuid().ToString();
-        var result = await Call(scenes.InsertGroupAsync(new() { Path = path, Id = id, BaseRevision = Scene?.Revision ?? 0, AllowReset = allowReset }));
+        var result = await InTurn(() => Call(scenes.InsertGroupAsync(new() { Path = path, Id = id, BaseRevision = Scene?.Revision ?? 0, AllowReset = allowReset })));
         switch (result?.Status)
         {
             case Contracts.Status.ResetRequired:
