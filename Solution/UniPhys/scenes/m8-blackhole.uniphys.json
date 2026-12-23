@@ -9,14 +9,14 @@
     "ambientLight": false,
     "freeCamera": {
       "target": [
+        17822800000.0,
         0,
-        0,
-        0
+        14852300000.0
       ],
-      "distance": 249500160000.0,
-      "azimuth": -1.5707963267948966,
-      "elevation": 0.07,
-      "fov": 0.75
+      "distance": 160405000000.0,
+      "azimuth": -1.5708,
+      "elevation": 0.075,
+      "fov": 1.05
     }
   },
   "nodes": [
@@ -31,9 +31,9 @@
       ],
       "rotation": [
         0,
+        0.11320321376790672,
         0,
-        0,
-        1
+        0.9935718556765875
       ],
       "scale": [
         1,
@@ -45,16 +45,16 @@
           "key": "blackHole",
           "values": {
             "mass": 8e+36,
-            "spin": 0.6,
+            "spin": 0.8,
             "disk": "thin",
-            "diskRadius": 20,
-            "diskTemperature": 4500,
-            "diskShift": 0,
+            "diskRadius": 22.0,
+            "diskTemperature": 4500.0,
+            "diskShift": 1,
             "diskDetail": 1,
-            "diskDepth": 2,
+            "diskDepth": 16,
             "sky": "stars",
-            "glare": 0.6,
-            "fabric": "none"
+            "diskPower": 0.12,
+            "exposure": 1.4
           }
         }
       ]

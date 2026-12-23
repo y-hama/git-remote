@@ -16,6 +16,29 @@ public sealed class KerrGasTests
             new SceneEdit.SetProperty(id, TraitKeys.BlackHole, "gasGrid", new PropertyValue.Text("coarse"))])).Scene;
     }
 
+    /// <summary>加速された電子の光は、動き出す前と、電子の割合が 0 の時には無い。回るブラックホールでは、回らない時よりずっと強くなる。</summary>
+    /// <remarks>回らない時も、気体が落ち込む動きで磁場が揺れるので、わずかに残る。</remarks>
+    [Fact]
+    public void Jets_glow_when_the_hole_spins()
+    {
+        using var devices = new ComputeDevices(cpuOnly: true);
+        double Glow(double spin, double share, double time)
+        {
+            var trait = ((SceneObject)Swirling(spin).Nodes.Values.Single(n => n is SceneObject)).Trait(TraitKeys.BlackHole)!
+                .With("gasLines", new PropertyValue.Text("open")).With("jetElectrons", new PropertyValue.Real(share));
+            using var gas = new KerrGas(trait, new(spin), devices.AcceleratorFor(DeviceRole.Physics));
+            gas.Advance(time);
+            var flow = gas.Look().Gas!;
+            Assert.All(flow.Cells, c => Assert.True(c.Fast == 0 || c.Electrons == 0));
+            return Enumerable.Range(0, flow.Cells.Length).Sum(c => flow.Cells[c].Fast * Math.Exp(3 * (flow.First + c % flow.Radial * flow.Step)) * Math.Sin((c / flow.Radial + 0.5) * Math.PI / flow.Polar));
+        }
+        Assert.Equal(0, Glow(0.9, 0.01, 0));
+        Assert.Equal(0, Glow(0.9, 0, 5));
+        var spinning = Glow(0.9, 0.01, 40);
+        Assert.True(spinning > 0);
+        Assert.InRange(Glow(0, 0.01, 40) / spinning, 0, 0.25);
+    }
+
     /// <summary>N-14: 描画に渡す気体の動きは、始めは厳密解の輪と同じ速さで回り、動き始めた後も、計量で測った長さが −1 の4元速度になっている。</summary>
     [Theory]
     [InlineData(-0.9)]

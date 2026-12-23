@@ -32,6 +32,17 @@ public class SceneSerializerTests
         Assert.False(SceneSerializer.Deserialize(json).View.AmbientLight);
     }
 
+    /// <summary>無くなった項目が残っているシーンも、開ける。知らない項目は、今までどおり断る。</summary>
+    [Fact]
+    public void Retired_properties_are_skipped()
+    {
+        var scene = SceneEditor.Apply(Scene.Create(SceneScale.Macro), new SceneEdit.AddObject(Guid.NewGuid(), "ブラックホール", null, [TraitKeys.BlackHole])).Scene;
+        var json = SceneSerializer.Serialize(scene);
+        string With(string line) => json.Replace("\"exposure\":", line + " \"exposure\":");
+        Assert.Equal(json, SceneSerializer.Serialize(SceneSerializer.Deserialize(With("\"glare\": 0.5, \"fabric\": \"net\","))));
+        Assert.ThrowsAny<Exception>(() => SceneSerializer.Deserialize(With("\"unknown\": 1,")));
+    }
+
     [Fact]
     public void Gravity_and_time_scale_are_saved_and_default_when_missing()
     {

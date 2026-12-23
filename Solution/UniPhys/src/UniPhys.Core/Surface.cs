@@ -44,7 +44,8 @@ public sealed record GasFlow(int Radial, int Polar, double First, double Step, G
 /// <param name="Field">気体と一緒に動く人が測った、磁場の強さ [T]。</param>
 /// <param name="Time">気体の時計が1進む間の、遠くの人の時刻の進み。</param>
 /// <param name="Flow">その間の位置の変わり方 ÷ 光速。X は軸から離れる向き、Y は軸のまわりを回る向き、Z は軸の向き。</param>
-public readonly record struct GasCell(double Electrons, double Heat, double Field, double Time, Vector3D Flow);
+/// <param name="Fast">光速近くまで加速された電子のエネルギーの密度 [J/m³]。</param>
+public readonly record struct GasCell(double Electrons, double Heat, double Field, double Time, Vector3D Flow, double Fast = 0);
 
 /// <summary>軸のまわりに一様な噴流の、ある時刻の状態。長さは、吹き出し口の半径を1とする。</summary>
 /// <param name="Pose">吹き出し口の中心と向き。噴流は Pose の Z の向きに出る。</param>

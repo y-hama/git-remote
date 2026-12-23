@@ -275,6 +275,9 @@ public static class SceneSerializer
         return scene;
     }
 
+    /// <summary>以前の版にあって、今は無い項目。保存されたシーンに残っていても、読み飛ばす。</summary>
+    private static readonly HashSet<(string Trait, string Property)> retired = [(TraitKeys.BlackHole, "glare"), (TraitKeys.BlackHole, "fabric")];
+
     private static Trait ReadTrait(SceneScale scale, string owner, JsonObject json)
     {
         var key = Get<string>(json, "key");
@@ -287,6 +290,8 @@ public static class SceneSerializer
                 trait = trait.With(property.Key, old);
         foreach (var (name, value) in Child(json, "values"))
         {
+            if (retired.Contains((key, name)))
+                continue;
             var property = definition.Find(name)
                 ?? throw Fail($"「{owner}」の項目「{key}.{name}」は使えません", $"Property \"{key}.{name}\" of \"{owner}\" is not available");
             PropertyValue parsed = property.Type switch

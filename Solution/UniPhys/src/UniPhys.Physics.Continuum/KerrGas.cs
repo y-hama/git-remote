@@ -11,14 +11,14 @@ public sealed class KerrGas : IDisposable
     private const double light = 299_792_458;
     /// <summary>陽子の温度 ÷ 電子の温度。薄い気体では、陽子と電子がほとんどぶつからず、電子の方が冷たい。</summary>
     public const double Colder = 3;
-    /// <summary>磁場のエネルギーが質量のこの割合を超える所の気体は、計算のために足した物なので、電波を出さないとみなす。</summary>
+    /// <summary>磁場のエネルギーが質量のこの割合を超える所の気体は、計算のために足した物なので、熱い気体としては電波を出さないとみなす。</summary>
     private const double empty = 1;
     private const double proton = 1.67262192e-27, electron = 9.1093837e-31, vacuum = 1.25663706e-6;
 
     private static readonly SurfaceLayout nothing = new([], [], 0);
 
     private readonly CurvedPlasmaSolver solver;
-    private readonly double density, frequency, full, first;
+    private readonly double density, frequency, full, first, fast, least;
     /// <summary>輪の気体の、始めの質量の合計。</summary>
     private readonly double mass;
     private readonly Frame[] frames;
@@ -32,7 +32,9 @@ public sealed class KerrGas : IDisposable
         (radial, polar) = trait.Text("gasGrid") switch { "coarse" => (48, 32), "fine" => (192, 128), _ => (96, 64) };
         (density, frequency, full) = (trait.Real("gasDensity"), trait.Real("radio"), trait.Real("radioFull"));
         var torus = GasTorus.Around(space.Spin);
-        solver = torus.Solver(accelerator, radial, polar, strength: trait.Real("gasField"), far: 25.0 / 3 * torus.Inner, unevenness: 0.04);
+        var open = trait.Text("gasLines") == "open" && trait.Real("gasField") > 0;
+        (fast, least) = (trait.Real("jetElectrons"), open ? GasTorus.Denser : 1);
+        solver = torus.Solver(accelerator, radial, polar, strength: trait.Real("gasField"), far: (open ? 15 : 25.0 / 3) * torus.Inner, unevenness: 0.04, open: open);
         var curved = CurvedSpace.Kerr(space.Spin);
         first = solver.Grid.Center(0, 0, 0).X;
         frames = new Frame[radial * polar];
@@ -109,8 +111,15 @@ public sealed class KerrGas : IDisposable
                 (time, flow) = (time + frame.Columns[i].Time * u[i], flow + frame.Columns[i].Move * u[i]);
             var heat = s.Energy / 3 / s.Density * (proton / electron) / (1 + Colder);
             // 密度の下限に近い所も、同じ理由で除く。
-            var added = field > empty * s.Density || s.Density < 10 * GasTorus.Floor(first + c % radial * solver.Grid.Spacing.X);
-            cells[c] = new(added ? 0 : s.Density * density / proton, heat, Math.Sqrt(Math.Max(0, field) * density * light * light * vacuum), time, flow);
+            // 磁場が外へ運ぶエネルギー −T^r_t を、その場の長さで測ったもの。
+            var (turned, bent) = (0.0, 0.0);
+            for (var i = 0; i < 4; i++)
+                (turned, bent) = (turned + g[0, i] * u[i], bent + g[0, i] * b[i]);
+            var carried = Math.Max(0, (b[1] * bent - field * u[1] * turned) * Math.Sqrt(g[1, 1]));
+            var ruled = field > empty * s.Density;
+            var added = ruled || s.Density < 10 * least * GasTorus.Floor(first + c % radial * solver.Grid.Spacing.X);
+            var energy = Math.Max(0, field) * density * light * light;
+            cells[c] = new(added ? 0 : s.Density * density / proton, heat, Math.Sqrt(energy * vacuum), time, flow, ruled ? fast * carried * density * light * light : 0);
         });
         return new(nothing, []) { Gas = new(radial, polar, first, solver.Grid.Spacing.X, cells, frequency, full) };
     }
