@@ -26,6 +26,9 @@ public static class Numbers
         return $"{(seconds / size).ToString("0.###", CultureInfo.InvariantCulture)} {unit}";
     }
 
-    /// <summary>ベクトルの成分。0 のはずの成分に残る丸め誤差は、0 と表す。</summary>
-    public static string Component(double value) => value.ToString(Math.Abs(value) >= 1e6 ? "0.##E+0" : Digits(value), CultureInfo.InvariantCulture) is var text && text == "-0" ? "0" : text;
+    /// <summary>ベクトルの成分。速度では、どの成分も小さい時に、動き始めが見えるように指数で表す。0 のはずの成分に残る丸め誤差は、0 と表す。</summary>
+    /// <param name="largest">同じ速度の、最も大きい成分の大きさ。省くと、小さい値を 0 と表す。</param>
+    public static string Component(double value, double largest = 1) =>
+        largest is >= 1e-12 and < 0.01 ? (Math.Abs(value) < 1e-6 * largest ? "0" : value.ToString("0.##E+0", CultureInfo.InvariantCulture))
+        : value.ToString(Math.Abs(value) >= 1e6 ? "0.##E+0" : Digits(value), CultureInfo.InvariantCulture) is var text && text == "-0" ? "0" : text;
 }

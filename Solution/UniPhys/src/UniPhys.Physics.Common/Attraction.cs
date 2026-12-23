@@ -13,6 +13,9 @@ public readonly record struct Attractor(int Body, double Mass, Vector3D Center, 
 {
     /// <summary>慣性モーメントが同じ広がりを持つ球の、半径の2乗。</summary>
     public double Spread => 5 * Inertia.Trace / (6 * Mass);
+    /// <summary>初めの向きからの回転と、角速度。</summary>
+    public QuaternionD Turn { get; init; } = QuaternionD.Identity;
+    public Vector3D Angular { get; init; }
 }
 
 /// <summary>ニュートンの万有引力。質点の項に、形からくる四重極の項（慣性モーメントで決まる）を加える。</summary>
@@ -23,21 +26,22 @@ public static class Newton
     public const double Constant = 6.67430e-11;
 
     /// <summary>b が受ける力（a が受ける力はその逆向き）、それぞれの重心のまわりのモーメント、位置エネルギー。</summary>
-    public static (Vector3D Force, Vector3D MomentA, Vector3D MomentB, double Energy) Pull(in Attractor a, in Attractor b)
+    /// <param name="strength">逆2乗の力の強さ。正なら引き合う。電気の力では、質量の代わりに電荷を入れ、−1/(4πε₀) とする。</param>
+    public static (Vector3D Force, Vector3D MomentA, Vector3D MomentB, double Energy) Pull(in Attractor a, in Attractor b, double strength = Constant)
     {
         var line = b.Center - a.Center;
         var r = line.Length;
         var n = line * (1 / r);
-        var pull = n * (-Constant * a.Mass * b.Mass / (r * r));
-        var energy = -Constant * a.Mass * b.Mass / r;
+        var pull = n * (-strength * a.Mass * b.Mass / (r * r));
+        var energy = -strength * a.Mass * b.Mass / r;
         Vector3D Shape(in Attractor own, double other)
         {
-            var strength = Constant * other / (r * r * r);
+            var gradient = strength * other / (r * r * r);
             var along = own.Inertia * n;
             var (trace, project) = (own.Inertia.Trace, Vector3D.Dot(n, along));
-            energy -= strength / 2 * (trace - 3 * project);
-            pull += (n * (15 * project - 3 * trace) - along * 6) * (strength / (2 * r));
-            return Vector3D.Cross(n, along) * (3 * strength);
+            energy -= gradient / 2 * (trace - 3 * project);
+            pull += (n * (15 * project - 3 * trace) - along * 6) * (gradient / (2 * r));
+            return Vector3D.Cross(n, along) * (3 * gradient);
         }
         var (first, second) = (Shape(a, b.Mass), Shape(b, a.Mass));
         return (pull, first, second, energy);
@@ -45,6 +49,13 @@ public static class Newton
 
     /// <summary>物体の表面での、重力ポテンシャルの深さ [m²/s²]。</summary>
     public static double Depth(in Attractor a) => Constant * a.Mass / a.Radius;
+
+    /// <summary>同じ体積の球が、自分の引力を受けた時の中心の圧力 (2π/3)Gρ²R² [Pa]。</summary>
+    public static double Squeeze(double mass, double density)
+    {
+        var radius = Math.Cbrt(3 * mass / (4 * Math.PI * density));
+        return 2 * Math.PI / 3 * Constant * density * density * radius * radius;
+    }
 
     /// <summary>場所による引力の違い（潮汐力）[1/s²]。own の重心から x だけ離れた所の加速度は、重心より T·x だけ大きい。</summary>
     public static Matrix Tide(in Attractor own, in Attractor other)
@@ -64,18 +75,28 @@ public sealed class MutualPull(IObstacles? obstacles, Vector3D gravity)
 {
     private (int Body, Vector3D Force, Vector3D Moment, Vector3D At, Vector3D Velocity)[] solids = [];
     private Attractor[] bodies = [];
+    private IReadOnlyList<Attractor> hard = [];
     private Vector3D[] gained = [], moment = [];
     private Matrix[] tide = [];
     private double elapsed;
 
-    /// <summary>引き合う相手がいるか。</summary>
-    public bool Active { get; private set; }
+    /// <summary>自分の引力による中心の圧力 ÷ ヤング率 がこれを超える物体は、変形させる力を数えない。</summary>
+    /// <remarks>
+    /// 物体は、自分の引力とつり合った形で置かれたとみなし、その引力は計算しない。重くて柔らかい物体では、潮汐力に逆らって形を保つのも自分の引力なので、
+    /// 片方だけを数えると、実際には保たれる形が崩れてしまう。重心の動きと回転は変わらない。
+    /// </remarks>
+    public const double Held = 0.01;
+
+    private bool pulled;
+
+    /// <summary>離れた相手から力を受けるか。</summary>
+    public bool Active => pulled || obstacles?.Reaches == true;
 
     /// <summary>今の状態から、これから period の間の力を求める。</summary>
     public void Update(IReadOnlyList<Attractor> soft, double period)
     {
-        var hard = obstacles?.Attractors() ?? [];
-        Active = soft.Count + hard.Count > 1;
+        hard = obstacles?.Attractors() ?? [];
+        pulled = soft.Count + hard.Count > 1;
         (bodies, elapsed) = ([.. soft], 0);
         (gained, moment, tide) = (new Vector3D[bodies.Length], new Vector3D[bodies.Length], new Matrix[bodies.Length]);
         Attractor Later(Attractor a) => a with { Center = a.Center + a.Velocity * (period / 2) };
@@ -96,15 +117,42 @@ public sealed class MutualPull(IObstacles? obstacles, Vector3D gravity)
         solids = [.. hard.Select((h, i) => (h.Body, force[bodies.Length + i], turning[bodies.Length + i], h.Center, h.Velocity))];
     }
 
+    private (Vector3D Force, Vector3D Moment) Remote(int body) => obstacles?.Remote(body) ?? default;
+    private bool Holds(int body, ElasticMaterial material) => Newton.Squeeze(bodies[body].Mass, material.Density) > Held * material.Young;
+
     /// <summary>弾性体の重心の加速度。一様な重力は含まない。</summary>
-    public Vector3D Acceleration(int body) => gained[body];
-    /// <summary>弾性体の重心のまわりのモーメント。Tide を加えて解く時は、そこに含まれている。</summary>
-    public Vector3D Moment(int body) => moment[body];
-    public Matrix Tide(int body) => tide[body];
+    public Vector3D Acceleration(int body) => gained[body] + Remote(body).Force * (1 / bodies[body].Mass);
+    /// <summary>弾性体の重心のまわりのモーメント。</summary>
+    public Vector3D Moment(int body) => moment[body] + Remote(body).Moment;
+
+    /// <summary>格子や粒子で解く弾性体の、各点の加速度。電気と磁気の力は、物体の各部に、合計の力とモーメントが合うように分ける。</summary>
+    /// <param name="gravity">一様な重力加速度。</param>
+    /// <param name="origin">領域の座標の原点。</param>
+    public PullField<T> Field<T, TReal>(int body, ElasticMaterial material, ContinuumUnits units, Vector3D origin, double time) where T : unmanaged, INumber<T> where TReal : struct, IReal<T>
+    {
+        var held = Holds(body, material);
+        var turning = Remote(body).Moment + (held ? moment[body] : Vector3D.Zero);
+        return PullField<T>.From<TReal>(units, gravity + Acceleration(body), Center(body, time) - origin, held ? default : tide[body],
+            turning == Vector3D.Zero ? turning : bodies[body].Inertia.Inverse() * turning);
+    }
+
+    /// <summary>自分の引力を計算していない物体が、ぶつかって平均で 1 割ほど変形したか。その先の形は、自分の引力なしでは決まらない。</summary>
+    public bool Crushed(int body, ElasticMaterial material, in ConservedTotals now) =>
+        Holds(body, material) && (now.ElasticEnergy > 0.005 * material.Young * now.Mass / material.Density + 1e-3 * now.KineticEnergy || Struck(body, material.LongitudinalSpeed));
+
+    /// <summary>弾性波より速くぶつかったか。押される前に相手がめり込むので、変形の大きさを待たずに調べる。形は、同じ広がりの球とみなす。</summary>
+    private bool Struck(int body, double wave)
+    {
+        var own = bodies[body];
+        return bodies.Where((_, i) => i != body).Concat(hard).Any(b =>
+            (b.Velocity - own.Velocity).Length > wave && (b.Center - own.Center).Length < Math.Sqrt(b.Spread) + Math.Sqrt(own.Spread));
+    }
 
     /// <summary>潮汐力による変形（ひずみ）の見積もり。</summary>
     public double Strain(int body, ElasticMaterial material)
     {
+        if (Holds(body, material))
+            return 0;
         var t = tide[body];
         var strongest = Math.Sqrt(t.XX * t.XX + t.YY * t.YY + t.ZZ * t.ZZ + 2 * (t.XY * t.XY + t.YZ * t.YZ + t.ZX * t.ZX));
         return material.Density * strongest * bodies[body].Spread / material.Young;
@@ -114,13 +162,20 @@ public sealed class MutualPull(IObstacles? obstacles, Vector3D gravity)
     public Vector3D Center(int body, double time)
     {
         var t = elapsed + time / 2;
-        return bodies[body].Center + bodies[body].Velocity * t + (gained[body] + gravity) * (t * t / 2);
+        return bodies[body].Center + bodies[body].Velocity * t + (Acceleration(body) + gravity) * (t * t / 2);
     }
 
     /// <summary>触れる相手の剛体を、引力を加えながら time だけ進める。</summary>
     public void Advance(double time)
     {
         Push(time / 2);
+        if (obstacles?.Reaches == true)
+            for (var i = 0; i < bodies.Length; i++)
+            {
+                var (b, t) = (bodies[i], elapsed + time);
+                var turn = b.Angular * t;
+                obstacles.Place(i, Center(i, 2 * time), turn.Length < 1e-300 ? b.Turn : (QuaternionD.FromAxisAngle(turn, turn.Length) * b.Turn).Normalized(), b.Velocity + (Acceleration(i) + gravity) * t, b.Angular);
+            }
         obstacles?.Advance(time);
         elapsed += time;
         Push(time / 2);
@@ -128,7 +183,7 @@ public sealed class MutualPull(IObstacles? obstacles, Vector3D gravity)
 
     private void Push(double time)
     {
-        if (!Active)
+        if (!pulled)
             return;
         foreach (var (body, force, turn, at, velocity) in solids)
             obstacles!.Push(body, force * time, at + velocity * elapsed, turn * time);
@@ -180,14 +235,16 @@ public readonly record struct PullField<T>(Vec3<T> Uniform, Vec3<T> Center, Mat3
     public Vec3<T> At(Vec3<T> p) => Uniform + Tide * (p - Center);
 
     /// <param name="center">領域の座標での重心 [m]。</param>
-    public static PullField<T> From<TReal>(ContinuumUnits units, Vector3D acceleration, Vector3D center = default, Matrix tide = default) where TReal : struct, IReal<T>
+    /// <param name="turning">重心のまわりに、形を変えずに回す角加速度 [rad/s²]。</param>
+    public static PullField<T> From<TReal>(ContinuumUnits units, Vector3D acceleration, Vector3D center = default, Matrix tide = default, Vector3D turning = default) where TReal : struct, IReal<T>
     {
         Vec3<T> To(Vector3D v) => new(TReal.From(v.X), TReal.From(v.Y), TReal.From(v.Z));
         var t = tide * (units.Time * units.Time);
-        var (xy, yz, zx) = (TReal.From(t.XY), TReal.From(t.YZ), TReal.From(t.ZX));
+        var a = turning * (units.Time * units.Time);
         return new(To(acceleration * (units.Time / units.Speed)), To(center * (1 / units.Length)), new()
         {
-            M00 = TReal.From(t.XX), M11 = TReal.From(t.YY), M22 = TReal.From(t.ZZ), M01 = xy, M10 = xy, M12 = yz, M21 = yz, M02 = zx, M20 = zx,
+            M00 = TReal.From(t.XX), M11 = TReal.From(t.YY), M22 = TReal.From(t.ZZ), 
+            M01 = TReal.From(t.XY - a.Z), M10 = TReal.From(t.XY + a.Z), M12 = TReal.From(t.YZ - a.X), M21 = TReal.From(t.YZ + a.X), M02 = TReal.From(t.ZX + a.Y), M20 = TReal.From(t.ZX - a.Y),
         });
     }
 }
