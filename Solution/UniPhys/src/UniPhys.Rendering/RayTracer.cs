@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using ILGPU;
 using ILGPU.Algorithms;
@@ -39,8 +40,14 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     /// <summary>止まっている画面で、1画素に通す光線の数。</summary>
     public const int FullSamples = 16;
 
+    /// <summary>間接光を描く時の、1画素に通す光線の数。向きがばらばらな光を平均するので、多く要る。</summary>
+    public const int IndirectSamples = 256;
+
     /// <summary>点光源の強さを決める距離。スケールの代表長さに対する倍率。</summary>
     private const double LightReach = 5;
+
+    /// <summary>1つの所から、光る面へ飛ばす光線の数。画面と、画素を分けずに保存する画像。</summary>
+    private const int LightRays = 16, SavedLightRays = 64;
 
     /// <summary>光速 [m/s]。</summary>
     private const double light = 299_792_458;
@@ -97,9 +104,9 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     /// <summary>width×height の画像のうち、top 行から rows 行だけを描く。全体を一度に描いた時と同じ画素になる。</summary>
     /// <param name="lineWidth">補助線の太さ [画素]。</param>
     internal Image RenderBand(Scene scene, Camera camera, int width, int height, int top, int rows, int lineWidth, byte[]? reuse, IReadOnlyDictionary<Guid, Surface>? surfaces, HeatMap? heat = null) =>
-        Draw(scene, new(camera, width, height, top, lineWidth), camera, rows, null, reuse, surfaces, heat)!;
+        Draw(scene, new(camera, width, height, top, lineWidth), camera, rows, null, reuse, surfaces, heat, rays: Math.Max(LightRays, SavedLightRays / (lineWidth * lineWidth)), paths: Math.Max(Paths, SavedPaths / (lineWidth * lineWidth)))!;
 
-    private Image? Draw(Scene scene, CameraData view, Camera camera, int height, Gizmo? gizmo, byte[]? reuse, IReadOnlyDictionary<Guid, Surface>? surfaces, HeatMap? heat, int sample = 0, bool read = true, bool joints = false)
+    private Image? Draw(Scene scene, CameraData view, Camera camera, int height, Gizmo? gizmo, byte[]? reuse, IReadOnlyDictionary<Guid, Surface>? surfaces, HeatMap? heat, int sample = 0, bool read = true, bool joints = false, int rays = LightRays, int paths = Paths)
     {
         var width = view.Width;
         var start = Stopwatch.GetTimestamp();
@@ -107,7 +114,10 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         Resize(pixels);
         var blocks = (pixels + blockSize - 1) / blockSize;
         var lenses = Lenses(scene, camera, view.PixelSize);
-        var (shapes, _, lights, nodes, triangles, warmth) = Prepare(scene, camera, surfaces, scene.View.ShowHeat ? heat : null, lenses.Count > 0);
+        var (shapes, _, lights, nodes, triangles, warmth) = Prepare(scene, camera, surfaces, scene.View.ShowHeat ? heat : null, lenses.Count > 0, rays);
+        // 間接光は、それまでに求めた分の平均を使うので、初めの画像ほどざらつく。途中で初めの画像を捨てて、足し直す。
+        var indirect = scene.View.IndirectLight && !camera.Moves && lenses.Count == 0 && Hole(scene) is null && lights.Any(l => l.Kind != LightKind.Ambient);
+        var restart = !indirect ? 0 : sample >= 64 ? 64 : sample >= 16 ? 16 : 0;
         if (sample == 1)
             add(blocks, blockSize, 1, color!.View, (sum ??= accelerator.Allocate1D<Float3>(pixels)).View);
         var hole = Hole(scene);
@@ -117,7 +127,12 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             lensed(blocks, blockSize, view, lensInput.Upload(lenses), shapeInput.Upload(shapes), lightInput.Upload(lights), nodeInput.Upload(nodes), triangleInput.Upload(triangles), warmthInput.Upload(warmth), color!.View, depth!.View, normal!.View);
         }
         else if (hole is null)
-            trace(blocks, blockSize, view, shapeInput.Upload(shapes), lightInput.Upload(lights), nodeInput.Upload(nodes), triangleInput.Upload(triangles), warmthInput.Upload(warmth), color!.View, depth!.View, normal!.View);
+        {
+            var (things, lamps, tree, faces, tables) = (shapeInput.Upload(shapes), lightInput.Upload(lights), nodeInput.Upload(nodes), triangleInput.Upload(triangles), warmthInput.Upload(warmth));
+            trace(blocks, blockSize, view, things, lamps, tree, faces, tables, color!.View, depth!.View, normal!.View);
+            if (indirect)
+                AddBounced(blocks, view, sample, paths, things, lamps, tree, faces, tables);
+        }
         else
         {
             var curve = Curve(scene, hole, camera, shapes, warmth, surfaces?.GetValueOrDefault(hole.Id));
@@ -157,9 +172,9 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             handle(blocks, blockSize, view, GizmoData.Create(gizmo, camera, width, height), color.View);
         if (sample > 0)
         {
-            add(blocks, blockSize, 0, color.View, sum!.View);
+            add(blocks, blockSize, sample == restart ? 1 : 0, color.View, sum!.View);
             if (read)
-                average(blocks, blockSize, 1f / (sample + 1), sum.View, color.View);
+                average(blocks, blockSize, 1f / (sample - restart + 1), sum.View, color.View);
         }
         accelerator.Synchronize();
         if (!read)
@@ -227,6 +242,8 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         normal?.Dispose();
         sum?.Dispose();
         sum = null;
+        bounced?.Dispose();
+        bounced = null;
         staging?.Dispose();
     }
 
@@ -241,7 +258,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         staging = accelerator.AllocatePageLocked1D<uint>(pixels);
     }
 
-    private (List<ShapeData>, List<Guid>, List<LightData>, List<BvhNode>, List<TriangleData>, List<float>) Prepare(Scene scene, Camera camera, IReadOnlyDictionary<Guid, Surface>? surfaces, HeatMap? heat, bool lensed, bool picking = false)
+    private (List<ShapeData>, List<Guid>, List<LightData>, List<BvhNode>, List<TriangleData>, List<float>) Prepare(Scene scene, Camera camera, IReadOnlyDictionary<Guid, Surface>? surfaces, HeatMap? heat, bool lensed, int rays = 0, bool picking = false)
     {
         // 無くなった表面の BVH は捨てる。
         foreach (var id in deformed.Keys.Where(id => surfaces?.ContainsKey(id) != true).ToList())
@@ -252,8 +269,9 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         var nodes = new List<BvhNode>();
         var triangles = new List<TriangleData>();
         var warmth = new List<float>();
-        var offsets = new Dictionary<MeshBvh, int>();
+        var offsets = new Dictionary<MeshBvh, (int Node, int Triangle)>();
         var sources = new Dictionary<Guid, int>();
+        rays = AreaLight.Rays(scene.Nodes.Values.OfType<SceneObject>().Count(n => n.Trait(TraitKeys.Light)?.Text("kind") == "area"), rays);
         var shift = -1;
         // 重力でも、光の振動数がずれる。
         var bending = lensed || Hole(scene) is not null;
@@ -270,7 +288,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
                 var range = LightReach * Units.CharacteristicLength(scene.Scale) / camera.Focus;
                 lights.Add(new()
                 {
-                    Kind = directional ? LightKind.Directional : LightKind.Point,
+                    Kind = directional ? LightKind.Directional : lamp.Text("kind") == "area" ? LightKind.Area : LightKind.Point,
                     Vector = Float3.From(directional ? pose.Rotation.Rotate(Vector3D.UnitZ) : (pose.Position - camera.Position) * (1 / camera.Focus)),
                     Color = Float3.From(lamp.Vector("color") * lamp.Real("intensity")),
                     RangeSquared = (float)(range * range),
@@ -311,12 +329,14 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             // 計算が作った面（ブラックホールの地平面など）は、形状が無くても描く。
             var made = surfaces?.GetValueOrDefault(node.Id)?.Layout.Triangles.Length > 0;
             var shape = node.Trait(TraitKeys.Shape);
-            if (node.Id == camera.Owner || shape is null && !made)
+            var shines = sources.TryGetValue(node.Id, out var own) && lights[own].Kind == LightKind.Area;
+            if (node.Id == camera.Owner && !shines || shape is null && !made)
                 continue;
 
             var looks = node.Trait(TraitKeys.Appearance);
             var data = new ShapeData { Color = Float3.From(looks?.Vector("color") ?? new(0.8, 0.8, 0.8)) };
-            if (looks?.Text("material") == "clear")
+            // 自分で光る面は、光を通さない。
+            if (looks?.Text("material") == "clear" && !shines)
             {
                 var left = looks.Vector("transmission");
                 double Loss(double share) => -Math.Log(Math.Clamp(share, 1e-30, 1)) * camera.Focus;
@@ -337,6 +357,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             }
             Vector3D half;
             var scale = node.Scale;
+            var (firstTriangle, faces) = (0, (IReadOnlyList<TriangleData>)[]);
             switch (shape?.Text("kind"))
             {
                 case var _ when surfaces?.GetValueOrDefault(node.Id) is { } surface:
@@ -344,6 +365,8 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
                         deformed[node.Id] = bvh = new(surface);
                     bvh.Update(surface);
                     (data.Kind, data.FirstNode, data.NodeCount, data.InWorld) = (ShapeKind.Mesh, nodes.Count, bvh.Nodes.Count, 1);
+                    firstTriangle = triangles.Count;
+                    faces = bvh.Triangles;
                     Append(bvh.Nodes, bvh.Triangles);
                     (half, scale, pose) = (Vector3D.One * bvh.Radius, Vector3D.One, new(bvh.Center, QuaternionD.Identity));
                     break;
@@ -369,14 +392,19 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
                         continue;
                     if (!offsets.TryGetValue(mesh, out var first))
                     {
-                        offsets.Add(mesh, first = nodes.Count);
+                        offsets.Add(mesh, first = (nodes.Count, triangles.Count));
                         Append(mesh.Nodes, mesh.Triangles);
                     }
-                    (data.Kind, data.FirstNode, data.NodeCount) = (ShapeKind.Mesh, first, mesh.Nodes.Count);
+                    (data.Kind, data.FirstNode, data.NodeCount) = (ShapeKind.Mesh, first.Node, mesh.Nodes.Count);
+                    (firstTriangle, faces) = (first.Triangle, mesh.Triangles);
                     half = Vector3D.One * mesh.Radius;
                     break;
             }
             half = new(half.X * scale.X, half.Y * scale.Y, half.Z * scale.Z);
+            if (shines)
+                Shine(own, data, pose, half, firstTriangle, faces);
+            if (node.Id == camera.Owner)
+                continue;
             data.Speed = Float3.From(ride.Velocity * (1 / light));
             if (ride.Past.IsEmpty)
                 Place(data, node.Id, pose, half);
@@ -396,6 +424,37 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
                 return p.Since * light < a.Length + detour;
             var b = p.Pose.Position - p.Velocity * p.Until - camera.Position;
             return p.Until * light > Math.Min(a.Length, b.Length) - 2 * detour / 80 && p.Since * light < Math.Max(a.Length, b.Length) + detour;
+        }
+
+        // 光源 index を、半分の大きさ half で pose に置いた単位形状の、表面の全体が光る物にする。
+        void Shine(int index, ShapeData data, Pose pose, Vector3D half, int firstTriangle, IReadOnlyList<TriangleData> faces)
+        {
+            var size = half * (1 / camera.Focus);
+            var lamp = lights[index];
+            lamp.Vector = Float3.From((pose.Position - camera.Position) * (1 / camera.Focus));
+            (lamp.AxisX, lamp.AxisY, lamp.AxisZ) = (Float3.From(pose.Rotation.Rotate(Vector3D.UnitX) * size.X), Float3.From(pose.Rotation.Rotate(Vector3D.UnitY) * size.Y), Float3.From(pose.Rotation.Rotate(Vector3D.UnitZ) * size.Z));
+            (lamp.Shape, lamp.Minor, lamp.FirstNode, lamp.NodeCount) = (data.Kind, data.Minor, data.FirstNode, data.NodeCount);
+            var (area, side) = (0.0, 0.0);
+            (lamp.FirstTriangle, lamp.FirstArea) = (firstTriangle, warmth.Count);
+            if (data.Kind == ShapeKind.Mesh)
+                (area, lamp.TriangleCount) = AreaLight.Sort(faces, size, warmth);
+            else
+                (area, side) = AreaLight.Area(data.Kind, size, data.Minor);
+            if (!(area > 0))
+                return;
+            (lamp.Area, lamp.Side, lamp.Base) = ((float)area, (float)side, (float)(Math.PI * size.X * size.Y));
+            lamp.Volume = (float)(size.X * size.Y * size.Z);
+            // 単位形状はどれも ±1 の立方体に、メッシュは半径1の球に収まる。
+            lamp.Reach = (float)(data.Kind switch
+            {
+                ShapeKind.Box => size.Length,
+                ShapeKind.Cylinder or ShapeKind.Cone => Math.Sqrt(Math.Pow(Math.Max(size.X, size.Y), 2) + size.Z * size.Z),
+                _ => Math.Max(size.X, Math.Max(size.Y, size.Z)) * (1 + data.Minor),
+            });
+            // 出す光の合計を、同じ強さの点の光源と同じにする。どの向きにも同じ輝度の面から出る光は、面積 × 輝度 × π。
+            lamp.Radiance = (float)(4 * lamp.RangeSquared / area);
+            lamp.Rays = rays;
+            lights[index] = lamp;
         }
 
         // 単位形状を、半分の大きさ half で pose に置く。
@@ -446,8 +505,8 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             }
             if (sources.TryGetValue(id, out var source))
             {
-                // 点光源を持つ物体は自分で光り、自分の光を遮らない。
-                data.Emission = lights[source].Color;
+                // 点か面の光源を持つ物体は自分で光り、自分の光を遮らない。面の光源は、その輝度のとおりに光る。
+                data.Emission = lights[source].Color * (lights[source].Kind == LightKind.Area ? MathF.PI * lights[source].Radiance : 1f);
                 data.Source = source + 1;
             }
             shapes.Add(data);
@@ -515,12 +574,17 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
 
     /// <summary>start から光源までの間で、遮られずに届く光の割合。透明な物体は、反射と吸収の分だけ弱める。</summary>
     /// <param name="length">カメラから start までの道のり。光はその分だけ前に start を出た。</param>
+    /// <param name="near">間に入りうる物体（<see cref="Between"/>）。</param>
     /// <remarks>透明な物体の表面で光が曲がる効果は含めない。水の底にできる光の網目は現れない。</remarks>
-    private static Float3 Reaching(Float3 start, Float3 direction, float distance, float length, int source, ArrayView<ShapeData> shapes, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles)
+    private static Float3 Reaching(Float3 start, Float3 direction, float distance, float length, int source, ulong near, ArrayView<ShapeData> shapes, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles)
     {
         var left = new Float3(1f, 1f, 1f);
+        if (near == 0ul && shapes.IntLength <= 64)
+            return left;
         for (var i = 0; i < shapes.IntLength; i++)
         {
+            if (i < 64 && (near >> i & 1ul) == 0ul)
+                continue;
             var shape = shapes[i];
             if (shape.Source == source || shape.IsGuide != 0)
                 continue;
@@ -551,6 +615,45 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             }
         }
         return left;
+    }
+
+    /// <summary>start と、光る面 l を囲む球との間に入りうる物体。i 番目の物体を下から i 番目のビットで表す。65個目からは調べない。</summary>
+    /// <param name="own">start のある物体。へこみの無い形なら、外側の面から出る光線を遮らない。</param>
+    /// <param name="n">start のある面の、光を受ける側を向く法線。</param>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ulong Between(Float3 start, Float3 n, LightData l, int source, int own, ArrayView<ShapeData> shapes)
+    {
+        var to = l.Vector - start;
+        var far = to.Length();
+        var (sin, reach) = (l.Reach / far, far + l.Reach);
+        var cos = XMath.Sqrt(XMath.Max(0f, 1f - sin * sin));
+        var found = 0ul;
+        for (var i = 0; i < XMath.Min(64, shapes.IntLength); i++)
+        {
+            ref var shape = ref shapes[i];
+            var away = shape.Center - start;
+            var square = away.LengthSquared();
+            var size = shape.ReachSquared * 1.02f + (square + start.LengthSquared()) * 2e-6f;
+            var blocks = shape.Source != source && shape.IsGuide == 0 && !(i == own && shape.Gamma == 0f && shape.Kind <= ShapeKind.Cone && Float3.Dot(away, n) < 0f);
+            if (blocks && square > size && sin < 1f)
+            {
+                // 2つの球が、start から見て重なるか。
+                var distance = XMath.Sqrt(square);
+                var other = XMath.Sqrt(size) / distance;
+                blocks = distance * (1f - other) < reach && Float3.Dot(away, to) / (distance * far) > cos * XMath.Sqrt(1f - other * other) - sin * other - 1e-5f;
+            }
+            found |= blocks ? 1ul << i : 0ul;
+        }
+        return found;
+    }
+
+    /// <summary>画面に直接写る光る面の色。カメラが表せるより明るい時は、色合いを保って、最も明るい色にする。</summary>
+    private static Float3 Dazzling(Float3 seen, int id, ArrayView<ShapeData> shapes, ArrayView<LightData> lights)
+    {
+        var source = shapes[id].Source - 1;
+        if (source < 0 || lights[source].Kind != LightKind.Area)
+            return seen;
+        return seen * (1f / XMath.Max(1f, XMath.Max(seen.X, XMath.Max(seen.Y, seen.Z))));
     }
 
     /// <summary>透明な物体を横切りながら光線を追い、見える光の量を求める。</summary>
@@ -634,6 +737,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         }
         normal[index] = Facing(best, d).Normal;
         var seen = Lit(id, best, new(0f, 0f, 0f), d, best.T, camera.Shift(d), camera, shapes, lights, nodes, triangles, warmth);
+        seen = Dazzling(seen, id, shapes, lights);
         color[index] = Pack(new(Srgb(seen.X), Srgb(seen.Y), Srgb(seen.Z)));
     }
 
@@ -665,16 +769,32 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         }
         if (shapes[id].Gamma != 0f)
             return ShadeMoving(id, p, off.Length(), shade, d, length, arriving, shapes, lights, nodes, triangles, warmth);
-        var start = p + off;
+        var light = Gather(id, p + off, shade, length, int.MaxValue, shapes, lights, nodes, triangles, warmth);
+        if (lights.IntLength > 0 && lights[lights.IntLength - 1].Kind == LightKind.Ambient)
+        {
+            // 上からの柔らかい光と、視点からの光。どの向きの面も暗くならず、形も分かる。
+            var ambient = 0.4f + 0.2f * shade.Z - 0.3f * Float3.Dot(shade, d);
+            light += new Float3(ambient, ambient, ambient);
+        }
+        var c = shapes[id].Color;
+        var e = shapes[id].Emission;
+        return c.Times(light) + e;
+    }
+
+    /// <summary>光源が、物体 id の start にある、法線 shade の面を直接照らす光の量。見やすくするための環境光は含めない。</summary>
+    /// <param name="most">1つの光る面へ飛ばす光線の数の上限。2以上。</param>
+    private static Float3 Gather(int id, Float3 start, Float3 shade, float length, int most, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth)
+    {
         var light = new Float3(0f, 0f, 0f);
         for (var i = 0; i < lights.IntLength; i++)
         {
             var l = lights[i];
             if (l.Kind == LightKind.Ambient)
+                continue;
+            l.Rays = XMath.Min(l.Rays, most);
+            if (l.Kind == LightKind.Area)
             {
-                // 上からの柔らかい光と、視点からの光。どの向きの面も暗くならず、形も分かる。
-                var ambient = 0.4f + 0.2f * shade.Z - 0.3f * Float3.Dot(shade, d);
-                light += new Float3(ambient, ambient, ambient);
+                light += l.Color.Times(Spread(id, i, l, start, shade, length, shapes, nodes, triangles, warmth));
                 continue;
             }
             var to = l.Kind == LightKind.Directional ? l.Vector : l.Vector - start;
@@ -683,11 +803,28 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             var facing = Float3.Dot(shade, to);
             if (facing <= 0f)
                 continue;
-            light += l.Color.Times(Reaching(start, to, distance, length, i + 1, shapes, nodes, triangles)) * (l.Kind == LightKind.Directional ? facing : facing * l.RangeSquared / (distance * distance));
+            light += l.Color.Times(Reaching(start, to, distance, length, i + 1, ulong.MaxValue, shapes, nodes, triangles)) * (l.Kind == LightKind.Directional ? facing : facing * l.RangeSquared / (distance * distance));
         }
-        var c = shapes[id].Color;
-        var e = shapes[id].Emission;
-        return c.Times(light) + e;
+        return light;
+    }
+
+    /// <summary>光る面 l が、長さ1の法線 shade の面を照らす光の量。色は掛けていない。</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Float3 Spread(int id, int index, LightData l, Float3 start, Float3 shade, float length, ArrayView<ShapeData> shapes, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> table)
+    {
+        var light = new Float3(0f, 0f, 0f);
+        // 光る面が、同じ物体のほかの所を照らす光は含めない。
+        if (shapes[id].Source == index + 1)
+            return light;
+        var (view, seed, near) = (AreaLight.See(l, start, table), AreaLight.Seed(start, index), Between(start, shade, l, index + 1, id, shapes));
+        for (var k = 0; k < l.Rays; k++)
+        {
+            var ray = AreaLight.Ray(l, view, start, shade, k, seed, nodes, triangles, table);
+            var facing = ray.Reaches != 0 ? Float3.Dot(shade, ray.To) : 0f;
+            if (facing > 0f)
+                light += Reaching(start, ray.To, ray.Distance, length, index + 1, near, shapes, nodes, triangles) * (ray.Weight * facing);
+        }
+        return light;
     }
 
     /// <summary>動く物体の面から返る光。光の向きと強さと色を物体に乗った人の見方に直し、反射した後で、カメラの見方に戻す。</summary>
@@ -718,6 +855,22 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
                 color += DopplerTable.Tinted(shape.ShiftFirst, last, last, shape.Color * (0.4f + 0.2f * n.Z - 0.3f * Float3.Dot(n, view)), table);
                 continue;
             }
+            if (l.Kind == LightKind.Area)
+            {
+                if (shape.Source == i + 1)
+                    continue;
+                var (wide, seed, near) = (AreaLight.See(l, start, table), AreaLight.Seed(start, i), Between(start, n, l, i + 1, id, shapes));
+                for (var k = 0; k < l.Rays; k++)
+                {
+                    var ray = AreaLight.Ray(l, wide, start, n, k, seed, nodes, triangles, table);
+                    var (from, shifted) = Aberrated(ray.To, beta, gamma);
+                    var tilt = ray.Reaches != 0 ? Float3.Dot(n, from) : 0f;
+                    if (tilt > 0f)
+                        color += DopplerTable.Tinted(shape.ShiftFirst, shifted * last, last,
+                            shape.Color.Times(l.Color).Times(Reaching(start, ray.To, ray.Distance, length, i + 1, near, shapes, nodes, triangles)) * (tilt * ray.Weight / (shifted * shifted)), table);
+                }
+                continue;
+            }
             var to = l.Kind == LightKind.Directional ? l.Vector : l.Vector - start;
             var distance = l.Kind == LightKind.Directional ? Intersection.Miss : to.Length();
             to = to.Normalized();
@@ -727,7 +880,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
                 continue;
             // 光源の見かけの広さは、振動数の倍率の2乗に反比例する。
             var strength = facing / (first * first) * (l.Kind == LightKind.Directional ? 1f : l.RangeSquared / (distance * distance));
-            var reach = Reaching(start, to, distance, length, i + 1, shapes, nodes, triangles);
+            var reach = Reaching(start, to, distance, length, i + 1, ulong.MaxValue, shapes, nodes, triangles);
             if (reach.X + reach.Y + reach.Z > 0f)
                 color += DopplerTable.Tinted(shape.ShiftFirst, first * last, last, shape.Color.Times(l.Color).Times(reach) * strength, table);
         }
@@ -945,16 +1098,49 @@ internal sealed class Input<T>(Accelerator accelerator) : IDisposable where T : 
     public void Dispose() => buffer?.Dispose();
 }
 
-public enum LightKind { Point, Directional, Ambient }
+public enum LightKind { Point, Directional, Ambient, Area }
 
 public struct LightData
 {
-    /// <summary>平行光では光源へ向かう向き、点光源では位置（カメラが原点、注視距離が1）。</summary>
+    /// <summary>平行光では光源へ向かう向き、点と面の光源では位置（カメラが原点、注視距離が1）。</summary>
     public Float3 Vector;
     public Float3 Color;
     public LightKind Kind;
-    /// <summary>点光源で、Color の明るさになる距離の2乗。</summary>
+    /// <summary>点と面の光源で、Color の明るさになる距離の2乗。</summary>
     public float RangeSquared;
+
+    // ここから下は、面の光源だけで使う。光る形は、今いる所にある単位形状（ShapeData と同じ）で表す。
+    public ShapeKind Shape;
+    /// <summary>単位形状の X・Y・Z 軸の、長さ1あたりの向きと大きさ。互いに垂直。</summary>
+    public Float3 AxisX, AxisY, AxisZ;
+    /// <summary>トーラスの小半径（大半径を1とする）。</summary>
+    public float Minor;
+    public int FirstNode, NodeCount, FirstTriangle, TriangleCount;
+    /// <summary>メッシュの三角形を選ぶための表（<see cref="AreaLight.Sort"/>）の、始めの番号。</summary>
+    public int FirstArea;
+    /// <summary>表面積と、そのうち円柱と円錐の側面、底面1つの面積。</summary>
+    public float Area, Side, Base;
+    /// <summary>単位形状に対する体積の倍率。</summary>
+    public float Volume;
+    /// <summary>物体を囲む球の半径。</summary>
+    public float Reach;
+    /// <summary>Color を1とした時の輝度。</summary>
+    public float Radiance;
+    /// <summary>1つの所から光る面へ飛ばす光線の数。</summary>
+    public int Rays;
+
+    public readonly Float3 ToWorld(Float3 v) => AxisX * v.X + AxisY * v.Y + AxisZ * v.Z;
+    public readonly Float3 ToLocal(Float3 v) => new(Float3.Dot(AxisX, v) / AxisX.LengthSquared(), Float3.Dot(AxisY, v) / AxisY.LengthSquared(), Float3.Dot(AxisZ, v) / AxisZ.LengthSquared());
+    /// <summary>物体の向きに合わせた座標。大きさは変えない。</summary>
+    public readonly Float3 Along(Float3 v) => new(Float3.Dot(AxisX, v) / AxisX.Length(), Float3.Dot(AxisY, v) / AxisY.Length(), Float3.Dot(AxisZ, v) / AxisZ.Length());
+    /// <summary>単位形状での面の向き（長さは面積）を、ワールド座標に直す。</summary>
+    public readonly Float3 Outward(Float3 n) => AxisX * (n.X * Volume / AxisX.LengthSquared()) + AxisY * (n.Y * Volume / AxisY.LengthSquared()) + AxisZ * (n.Z * Volume / AxisZ.LengthSquared());
+    /// <summary>start から出る光線との交点を調べるための形。</summary>
+    public readonly ShapeData AsShape(Float3 start) => new()
+    {
+        Kind = Shape, Minor = Minor, FirstNode = FirstNode, NodeCount = NodeCount, T = ToLocal(start - Vector),
+        R0 = AxisX * (1f / AxisX.LengthSquared()), R1 = AxisY * (1f / AxisY.LengthSquared()), R2 = AxisZ * (1f / AxisZ.LengthSquared()),
+    };
 }
 
 /// <summary>1つの画素に重なる軸線。</summary>

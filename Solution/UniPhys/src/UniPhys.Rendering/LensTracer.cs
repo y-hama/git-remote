@@ -263,6 +263,7 @@ public sealed partial class RayTracer
             var slowed = LensRay.Clock(LensRay.Pull(p, still, seen.Length, lenses).Depth) / LensRay.Clock(LensRay.Pull(still, still, 0f, lenses).Depth);
             var light = Lit(seen.Id, seen.Hit, seen.From, seen.Direction, seen.Length, camera.Shift(d) * slowed, camera, shapes, lights, nodes, triangles, warmth);
             (depth[i], normal[i]) = (seen.Length, Facing(seen.Hit, seen.Direction).Normal);
+            light = Dazzling(light, seen.Id, shapes, lights);
             color[i] = Pack(new(Srgb(light.X), Srgb(light.Y), Srgb(light.Z)));
         }
     }

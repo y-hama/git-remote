@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Numerics;
 using UniPhys.Core;
 
@@ -14,6 +15,43 @@ public enum JointKind
     Slide,
 }
 
+/// <summary>関節の軸を動かすモーター。角度は Hinge のもので、Slide では距離と力に読み替える。</summary>
+/// <param name="Most">出せるトルク [N·m] か力 [N] の上限。</param>
+public abstract record JointMotor(double Most)
+{
+    /// <summary>角度を合わせるモーターが、残りの角度を 1/e まで縮める時間 [s]。</summary>
+    internal const double Settling = 0.05;
+
+    /// <summary>決めた速さ [rad/s] で動かす。</summary>
+    public sealed record Turning(double Speed, double Most) : JointMotor(Most);
+    /// <summary>決めた角度 [rad] まで、Fastest [rad/s] 以下の速さで動かし、そこで保つ。</summary>
+    public sealed record Placing(double Angle, double Fastest, double Most) : JointMotor(Most);
+    /// <summary>角度 Middle を中心に、Reach [rad] の幅で、Period [s] ごとに往復させる。</summary>
+    /// <param name="Phase">周期の中での遅れ [rad]。同じ周期の関節どうしは、この差を保って動く。</param>
+    /// <param name="OneSided">Reach の側にだけ振り、残りの半周期は Middle で止まる。</param>
+    public sealed record Swinging(double Middle, double Reach, double Period, double Phase, bool OneSided, double Fastest, double Most) : JointMotor(Most);
+    /// <summary>決めたトルク [N·m] を加え続ける。速さは、釣り合うまで上がる。</summary>
+    public sealed record Pushing(double Torque) : JointMotor(Math.Abs(Torque));
+
+    /// <summary>今の角度 value から、1ステップの後に目指す速さ。</summary>
+    /// <param name="clock">振れる動きの、時刻0からの位相 [rad]。</param>
+    internal double Aim(double value, double clock) => this switch
+    {
+        Turning t => t.Speed,
+        Placing p => Math.Clamp((p.Angle - value) / Settling, -p.Fastest, p.Fastest),
+        Swinging s => Swing(s, value, clock),
+        Pushing p => p.Torque >= 0 ? double.PositiveInfinity : double.NegativeInfinity,
+        _ => throw new ArgumentOutOfRangeException(nameof(value)),
+    };
+
+    private static double Swing(Swinging s, double value, double clock)
+    {
+        var (sin, cos) = Math.SinCos(clock - s.Phase);
+        var (at, speed) = s.OneSided && sin <= 0 ? (s.Middle, 0) : (s.Middle + s.Reach * sin, s.Reach * cos * 2 * Math.PI / s.Period);
+        return Math.Clamp(speed + (at - value) / Settling, -s.Fastest, s.Fastest);
+    }
+}
+
 /// <summary>2つの物体をつなぐ関節。位置と軸は、時刻0のワールド座標。</summary>
 /// <param name="First">1つ目の物体の番号。空間に留める時は RigidJoint.Space。Second も同じ。</param>
 public sealed record RigidJoint(JointKind Kind, int First, int Second, Vector3D Point, Vector3D Axis)
@@ -24,8 +62,10 @@ public sealed record RigidJoint(JointKind Kind, int First, int Second, Vector3D 
     public (double Low, double High)? Range { get; init; }
     /// <summary>動きに比例する抵抗。Hinge と Ball では [N·m·s]、Slide では [N·s/m]。</summary>
     public double Damping { get; init; }
-    /// <summary>目指す速さと、出せる力の上限。Hinge では [rad/s] と [N·m]、Slide では [m/s] と [N]。Ball には無い。</summary>
-    public (double Speed, double Most)? Motor { get; init; }
+    /// <summary>初めのモーター。動いている間も RigidSolver.SetMotor で変えられる。Ball には無い。</summary>
+    public JointMotor? Motor { get; init; }
+    /// <summary>動きを止めるブレーキの、トルク [N·m] か力 [N] の上限。これも RigidSolver.SetMotor で変えられる。</summary>
+    public double Brake { get; init; }
     /// <summary>つないだ物体どうしを、ぶつからせるか。</summary>
     public bool Collides { get; init; }
 }
@@ -34,7 +74,13 @@ public sealed record RigidJoint(JointKind Kind, int First, int Second, Vector3D 
 /// <param name="Value">時刻0から動いた角度 [rad] か距離 [m]。Ball では、軸の傾き。</param>
 /// <param name="Force">関節の点が受けている力 [N]。</param>
 /// <param name="Torque">関節が、動ける向きのほかに受けている力のモーメント [N·m]。</param>
-public readonly record struct JointState(double Value, double Force, double Torque);
+public readonly record struct JointState(double Value, double Force, double Torque)
+{
+    /// <summary>モーターが出しているトルク [N·m] か力 [N]。</summary>
+    public double Effort { get; init; }
+    /// <summary>Second の、First から見た速さ [rad/s] か [m/s]。Ball では、軸が傾く速さ。</summary>
+    public double Speed { get; init; }
+}
 
 /// <summary>2つのまとまりの、向かい合う動きの1成分。点 At に、向き Force の力と Torque のモーメントを、Second には正、First には負の向きに加える。</summary>
 internal readonly record struct Lever(int First, int Second, Vector3D At, Vector3D Force, Vector3D Torque, Vector3D TurnFirst, Vector3D TurnSecond)
@@ -67,18 +113,20 @@ internal sealed class Linkage
     private readonly Lever[] levers;
     private readonly (Move First, Move Second)[] moves;
     private readonly Dictionary<int, Move[][]> replies = [];
-    // 対角を 1 にそろえた K = J M⁻¹ Jᵀ を、軸を選びながら L Lᵀ に分けたもの。
+    // 対角を 1 にそろえた K = J M⁻¹ Jᵀ を L Lᵀ に分けたもの。order は、条件を消していく順番。
     private readonly double[] scale;
     private readonly int[] order;
-    private readonly double[][] lower;
-    /// <summary>互いに独立な条件の数。輪になったつなぎ方では、条件の一部が重なる。</summary>
-    private readonly int rank;
+    /// <summary>L の列。Rows は、対角より下で 0 でない行（order での番号）。</summary>
+    private readonly (double Pivot, int[] Rows, double[] Values)[] columns;
+    /// <summary>まとまりごとの、力を及ぼす条件の番号。</summary>
+    private readonly Dictionary<int, List<int>> touching;
 
     /// <param name="places">すべてのまとまり。最後は Place.Space。</param>
     /// <param name="members">この組で動くまとまりの番号。</param>
-    /// <param name="levers">関節が許さない動き。後ろに、抵抗を受ける動きを続ける。</param>
-    /// <param name="give">抵抗を受ける動きの、力積1つで残る速さ。抵抗が無限に強ければ 0 で、許さない動きと同じになる。</param>
-    public Linkage(Place[] places, int[] members, Lever[] levers, double[]? give = null)
+    /// <param name="levers">関節が許さない動き。後ろに、抵抗を受ける動きと、モーターが速さを決める動きを続ける。</param>
+    /// <param name="give">後ろに続けた動きの、力積1つで残る速さ。抵抗が無限に強ければ 0 で、許さない動きと同じになる。</param>
+    /// <param name="depth">つなぎ方に輪が無い時の、まとまりごとの、根から数えた関節の数。輪があれば null。</param>
+    public Linkage(Place[] places, int[] members, Lever[] levers, double[]? give = null, int[]? depth = null)
     {
         (this.places, this.members, this.levers) = (places, members, levers);
         Hard = levers.Length - (give?.Length ?? 0);
@@ -86,20 +134,82 @@ internal sealed class Linkage
         // それぞれの条件の単位の力積で、両側のまとまりが動く速さ。
         moves = [.. levers.Select(l => (Of(l.First, l.Force, l.TurnFirst), Of(l.Second, l.Force, l.TurnSecond)))];
         Move Of(int g, Vector3D force, Vector3D turn) => new(force * places[g].Lightness, places[g].Inverse * turn);
-        var k = new double[n][];
+        touching = members.ToDictionary(m => m, _ => new List<int>());
         for (var i = 0; i < n; i++)
         {
-            k[i] = new double[n];
-            for (var j = 0; j <= i; j++)
-                k[i][j] = k[j][i] = Free(i, j) + (i == j && i >= Hard ? give![i - Hard] : 0);
+            touching.GetValueOrDefault(levers[i].First)?.Add(i);
+            touching.GetValueOrDefault(levers[i].Second)?.Add(i);
         }
-        scale = [.. Enumerable.Range(0, n).Select(i => k[i][i] > 0 ? 1 / Math.Sqrt(k[i][i]) : 0)];
+        double Stiff(int i, int j) => Free(i, j) + (i == j && i >= Hard ? give![i - Hard] : 0);
+        scale = [.. Enumerable.Range(0, n).Select(i => Stiff(i, i) is > 0 and var k ? 1 / Math.Sqrt(k) : 0)];
         order = [.. Enumerable.Range(0, n)];
-        lower = [.. order.Select(i => new double[n])];
-        var rest = new double[n];
+        columns = new (double, int[], double[])[n];
         for (var i = 0; i < n; i++)
-            rest[i] = scale[i] > 0 ? 1 : 0;
-        for (; rank < n; rank++)
+            columns[i] = (0, [], []);
+        var full = ArrayPool<double>.Shared.Rent(n * n);
+        try
+        {
+            if (depth is null)
+                Pivoted(Stiff, full);
+            else
+                Tree(Stiff, full, depth);
+        }
+        finally
+        {
+            ArrayPool<double>.Shared.Return(full);
+        }
+    }
+
+    /// <summary>つなぎ方に輪が無い時。先の関節から順に消せば、隣り合う関節の条件どうしの所だけが 0 でなく、条件の数に比例する手間で済む。</summary>
+    private void Tree(Func<int, int, double> stiff, double[] full, int[] depth)
+    {
+        var n = levers.Length;
+        int Far(in Lever l) => depth[l.First] > depth[l.Second] ? l.First : l.Second;
+        Array.Sort([.. order.Select(i => (-depth[Far(levers[i])], i))], order);
+        var place = new int[n];
+        for (var i = 0; i < n; i++)
+            place[order[i]] = i;
+        for (var i = 0; i < n; i++)
+        {
+            // 先の側のまとまりにつながる関節は、もう消えている。残りは、根の側で隣り合うものだけ。
+            var l = levers[order[i]];
+            var far = Far(l);
+            var near = far == l.First ? l.Second : l.First;
+            int[] rows = [.. touching[touching.ContainsKey(near) ? near : far].Select(k => place[k]).Where(k => k > i).Order()];
+            columns[i] = (0, rows, new double[rows.Length]);
+            full[i * n + i] = stiff(order[i], order[i]) * scale[order[i]] * scale[order[i]];
+            foreach (var r in rows)
+                full[r * n + i] = stiff(order[r], order[i]) * scale[order[r]] * scale[order[i]];
+        }
+        for (var i = 0; i < n; i++)
+        {
+            var (_, rows, values) = columns[i];
+            if (!(full[i * n + i] > 1e-12))
+            {
+                columns[i] = (0, [], []);
+                continue;
+            }
+            var pivot = Math.Sqrt(full[i * n + i]);
+            for (var a = 0; a < rows.Length; a++)
+            {
+                values[a] = full[rows[a] * n + i] / pivot;
+                for (var b = 0; b <= a; b++)
+                    full[rows[a] * n + rows[b]] -= values[a] * values[b];
+            }
+            columns[i] = (pivot, rows, values);
+        }
+    }
+
+    /// <summary>輪になったつなぎ方では、条件の一部が重なる。軸を選びながら分け、重なった条件は省く。</summary>
+    private void Pivoted(Func<int, int, double> stiff, double[] full)
+    {
+        var n = levers.Length;
+        for (var i = 0; i < n; i++)
+            for (var j = 0; j <= i; j++)
+                full[i * n + j] = full[j * n + i] = stiff(i, j);
+        var lower = order.Select(_ => new double[n]).ToArray();
+        var rest = scale.Select(s => s > 0 ? 1.0 : 0).ToArray();
+        for (var rank = 0; rank < n; rank++)
         {
             var best = rank;
             for (var i = rank + 1; i < n; i++)
@@ -114,9 +224,14 @@ internal sealed class Linkage
             for (var i = rank + 1; i < n; i++)
             {
                 var (q, row) = (order[i], lower[i]);
-                row[rank] = (k[p][q] * scale[p] * scale[q] - Dot(own, row, rank)) / pivot;
+                row[rank] = (full[p * n + q] * scale[p] * scale[q] - Dot(own, row, rank)) / pivot;
                 rest[q] -= row[rank] * row[rank];
             }
+        }
+        for (var c = 0; c < n && lower[c][c] > 0; c++)
+        {
+            int[] rows = [.. Enumerable.Range(c + 1, n - c - 1).Where(r => lower[r][r] > 0)];
+            columns[c] = (lower[c][c], rows, [.. rows.Select(r => lower[r][c])]);
         }
     }
 
@@ -138,7 +253,7 @@ internal sealed class Linkage
     public IReadOnlyList<int> Members => members;
 
     /// <summary>独立な条件だけの、最も大きい値。</summary>
-    public double Largest(double[] values) => Enumerable.Range(0, rank).Where(i => order[i] < Hard).Select(i => Math.Abs(values[order[i]])).DefaultIfEmpty(0).Max();
+    public double Largest(double[] values) => Enumerable.Range(0, order.Length).Where(i => columns[i].Pivot > 0 && order[i] < Hard).Select(i => Math.Abs(values[order[i]])).DefaultIfEmpty(0).Max();
 
     /// <summary>関節が無いとした時の、条件 b の単位の力積で動く、条件 a の成分。</summary>
     private double Free(int a, int b)
@@ -157,19 +272,36 @@ internal sealed class Linkage
     /// <summary>K x = right を解く。重なった条件の力積は 0 とする。</summary>
     public double[] Solve(double[] right)
     {
-        var y = new double[rank];
-        for (var i = 0; i < rank; i++)
-            y[i] = (right[order[i]] * scale[order[i]] - Dot(lower[i], y, i)) / lower[i][i];
-        for (var i = rank - 1; i >= 0; i--)
+        var n = levers.Length;
+        var y = new double[n];
+        for (var i = 0; i < n; i++)
+            y[i] = right[order[i]] * scale[order[i]];
+        for (var i = 0; i < n; i++)
         {
-            y[i] /= lower[i][i];
-            for (var c = 0; c < i; c++)
-                y[c] -= lower[i][c] * y[i];
+            var (pivot, rows, values) = columns[i];
+            if (pivot == 0)
+            {
+                y[i] = 0;
+                continue;
+            }
+            var x = y[i] /= pivot;
+            for (var k = 0; k < rows.Length; k++)
+                y[rows[k]] -= values[k] * x;
         }
-        var x = new double[levers.Length];
-        for (var i = 0; i < rank; i++)
-            x[order[i]] = y[i] * scale[order[i]];
-        return x;
+        for (var i = n - 1; i >= 0; i--)
+        {
+            var (pivot, rows, values) = columns[i];
+            if (pivot == 0)
+                continue;
+            var x = y[i];
+            for (var k = 0; k < rows.Length; k++)
+                x -= values[k] * y[rows[k]];
+            y[i] = x / pivot;
+        }
+        var push = new double[n];
+        for (var i = 0; i < n; i++)
+            push[order[i]] = y[i] * scale[order[i]];
+        return push;
     }
 
     /// <summary>まとまり body の中心に、力積と角力積の単位の成分（X・Y・Z、X・Y・Z の順）を加えた時の、members のそれぞれの動き。</summary>
@@ -185,7 +317,7 @@ internal sealed class Linkage
             var angular = i < 3 ? Vector3D.Zero : places[body].Inverse * axes[i - 3];
             var start = new Move(velocity, angular);
             var right = new double[levers.Length];
-            for (var k = 0; k < right.Length; k++)
+            foreach (var k in touching[body])
             {
                 var l = levers[k];
                 right[k] = (l.First == body ? Along(l.Force, l.TurnFirst, start) : 0) - (l.Second == body ? Along(l.Force, l.TurnSecond, start) : 0);
@@ -205,7 +337,7 @@ internal sealed class Linkage
     public (Vector3D Impulse, Vector3D Turn) Sum(int body, double[] push)
     {
         var (force, turn) = (Vector3D.Zero, Vector3D.Zero);
-        for (var i = 0; i < levers.Length; i++)
+        foreach (var i in touching[body])
         {
             if (levers[i].First == body)
                 (force, turn) = (force - levers[i].Force * push[i], turn - levers[i].TurnFirst * push[i]);
@@ -216,7 +348,8 @@ internal sealed class Linkage
     }
 
     /// <summary>まとまり body に力積と角力積を加えた時の動きを、関節を通して動く物も含めて、速度と角速度に足す。</summary>
-    public void Kick(int body, Vector3D impulse, Vector3D turn, Vector3D[] velocity, Vector3D[] angular)
+    /// <param name="watched">速度を足す物の、members での番号。</param>
+    public void Kick(int body, Vector3D impulse, Vector3D turn, Vector3D[] velocity, Vector3D[] angular, int[] watched)
     {
         var reply = Reply(body);
         ReadOnlySpan<double> parts = [impulse.X, impulse.Y, impulse.Z, turn.X, turn.Y, turn.Z];
@@ -224,7 +357,7 @@ internal sealed class Linkage
         {
             if (parts[i] == 0)
                 continue;
-            for (var m = 0; m < members.Length; m++)
+            foreach (var m in watched)
             {
                 velocity[members[m]] += reply[i][m].Velocity * parts[i];
                 angular[members[m]] += reply[i][m].Angular * parts[i];
@@ -239,11 +372,17 @@ internal sealed class Speeds
     private readonly Linkage.Place[] places;
     private readonly Linkage?[] chain;
     private readonly Vector3D[] velocity, angular;
+    private readonly Dictionary<Linkage, int[]> watched = [];
 
     /// <param name="places">すべてのまとまり。最後は、空間に固定した相手。</param>
     /// <param name="chain">まとまりごとの、関節でつながった組。無ければ null。</param>
-    public Speeds(Linkage.Place[] places, Linkage?[] chain, Vector3D[] velocity, Vector3D[] angular) =>
+    /// <param name="watch">速度を使うまとまり。省くと、すべての速度を追う。</param>
+    public Speeds(Linkage.Place[] places, Linkage?[] chain, Vector3D[] velocity, Vector3D[] angular, IReadOnlySet<int>? watch = null)
+    {
         (this.places, this.chain, this.velocity, this.angular) = (places, chain, velocity, angular);
+        foreach (var links in chain.OfType<Linkage>().Distinct())
+            watched[links] = [.. links.Members.Index().Where(m => watch?.Contains(m.Item) ?? true).Select(m => m.Index)];
+    }
 
     /// <summary>関節が許さない動きの成分が target になるまで、関節の力積を加える。</summary>
     public void Aim(Linkage links, double[]? target)
@@ -281,7 +420,7 @@ internal sealed class Speeds
     {
         if (chain[body] is { } links)
         {
-            links.Kick(body, impulse, turn, velocity, angular);
+            links.Kick(body, impulse, turn, velocity, angular, watched[links]);
             return;
         }
         velocity[body] += impulse * places[body].Lightness;
@@ -292,7 +431,7 @@ internal sealed class Speeds
     public Matrix Give(int a, Vector3D armA, int b, Vector3D armB)
     {
         // 動きの変化は力積に比例するので、止まった状態から1回だけ押してみる。
-        var trial = chain[a] is null && chain[b] is null ? null : new Speeds(places, chain, new Vector3D[places.Length], new Vector3D[places.Length]);
+        var trial = chain[a] is null && chain[b] is null ? null : new Speeds(places, chain, new Vector3D[places.Length], new Vector3D[places.Length], new HashSet<int> { a, b });
         Vector3D Push(Vector3D way)
         {
             if (trial is null)
@@ -311,7 +450,7 @@ internal sealed class Speeds
     {
         if (chain[l.First] is null && chain[l.Second] is null)
             return Free(l);
-        var trial = new Speeds(places, chain, new Vector3D[places.Length], new Vector3D[places.Length]);
+        var trial = new Speeds(places, chain, new Vector3D[places.Length], new Vector3D[places.Length], new HashSet<int> { l.First, l.Second });
         trial.Kick(l, 1);
         return trial.Rate(l);
     }

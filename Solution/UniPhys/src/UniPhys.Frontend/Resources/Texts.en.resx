@@ -62,7 +62,7 @@
   <data name="RemoveTrait" xml:space="preserve"><value>Remove this trait</value></data>
   <data name="None" xml:space="preserve"><value>None</value></data>
   <data name="Browse" xml:space="preserve"><value>Browse…</value></data>
-  <data name="RunningLooksOnly" xml:space="preserve"><value>Only the look can be changed while running.</value></data>
+  <data name="RunningLooksOnly" xml:space="preserve"><value>Only the enabled fields can be changed while running.</value></data>
   <data name="RunningReadOnly" xml:space="preserve"><value>Editing is locked while running. Pause first.</value></data>
   <data name="EnterNumber" xml:space="preserve"><value>Enter a number</value></data>
   <data name="CurrentValue" xml:space="preserve"><value>Current value</value></data>
@@ -76,6 +76,8 @@
   <data name="ShowAxes" xml:space="preserve"><value>Show axes</value></data>
   <data name="AmbientLight" xml:space="preserve"><value>Ambient lighting</value></data>
   <data name="AmbientLightHint" xml:space="preserve"><value>Adds light so the whole scene is visible. When off, only light sources illuminate the scene. Does not affect physics</value></data>
+  <data name="IndirectLight" xml:space="preserve"><value>Indirect lighting</value></data>
+  <data name="IndirectLightHint" xml:space="preserve"><value>Also draws light that bounces off objects and illuminates others. Grainy while running; smooths out within seconds when stopped. Does not affect physics</value></data>
   <data name="Scale" xml:space="preserve"><value>Scale</value></data>
   <data name="Cameras" xml:space="preserve"><value>Cameras</value></data>
   <data name="FreeCamera" xml:space="preserve"><value>Free camera</value></data>
@@ -234,4 +236,11 @@
   <data name="JoinHint" xml:space="preserve"><value>With one object, joins it to the nearest one; with two (Ctrl+click), joins those; with a group, joins all neighbors in it</value></data>
   <data name="Joined" xml:space="preserve"><value>Added {0} joint(s). Press Play to see them move. Change the kind or the range in the Joint tab.</value></data>
   <data name="JointedSaved" xml:space="preserve"><value>Saved one mesh for each jointed part, in a group named "{0}". Add it with Add → Saved group…; its joints keep working.</value></data>
+  <data name="Samples" xml:space="preserve"><value>Samples</value></data>
+  <data name="PadHint" xml:space="preserve"><value>Drives the joint motors. After clicking the view, the arrow keys and the space key work too</value></data>
+  <data name="Forward" xml:space="preserve"><value>Forward</value></data>
+  <data name="Back" xml:space="preserve"><value>Back</value></data>
+  <data name="Left" xml:space="preserve"><value>Left</value></data>
+  <data name="Right" xml:space="preserve"><value>Right</value></data>
+  <data name="Brake" xml:space="preserve"><value>Brake</value></data>
 </root>
