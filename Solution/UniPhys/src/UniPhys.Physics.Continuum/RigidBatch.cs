@@ -585,6 +585,8 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         (at.MoveAt, at.TurnAt, at.TreeAt) = (Take(bodies * 7), Take(bodies * 12), Take(bodies * BatchSize.Tree));
         (at.ContactAt, at.SpringAt, at.RowAt) = (Take(contacts * BatchSize.Contact), Take(at.Springs * BatchSize.Spring), Take(at.Rows * (12 + 6 * span)));
         (at.DrivenAt, at.PointAt, at.EdgeAt) = (Take(drives * BatchSize.Driven), Take(BatchSize.MostPoints * BatchSize.Point), Take(BatchSize.MostEdges * 12));
+        at.Dense = Math.Min(at.Rows, BatchSize.MostDense);
+        at.PairAt = Take(at.Dense * (2 * at.Dense + 4));
         at.WorkSize = next;
         next = 0;
         (at.FlagWhole, at.TreeWhole) = (Take(4 * (bodies + 1)), Take(bodies * BatchTree<T, TReal, KernelMemory>.WholeSize));

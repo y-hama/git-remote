@@ -15,6 +15,8 @@ public struct BatchLayout
     public int Contacts, Springs, Rows;
     /// <summary>1つの力積で動く物の数の上限。</summary>
     public int Span;
+    /// <summary>力積の行どうしの効き方を、行列で持つ時の、行の数の上限。</summary>
+    public int Dense;
 
     // 変わらない性質（すべての世界で共有する）。
     public int BodyAt, PartAt, JointAt;
@@ -23,7 +25,7 @@ public struct BatchLayout
     public int MotionAt, DriveAt, SumAt, OldAt;
     public int WeakWhole, CountWhole, OldWhole;
     // 途中の計算に使う場所。
-    public int StartAt, PushedAt, SpeedAt, FirstSpeedAt, ShiftAt, MoveAt, LoadAt, TurnAt, TreeAt, ContactAt, SpringAt, RowAt, DrivenAt, PointAt, EdgeAt;
+    public int StartAt, PushedAt, SpeedAt, FirstSpeedAt, ShiftAt, MoveAt, LoadAt, TurnAt, TreeAt, ContactAt, SpringAt, RowAt, DrivenAt, PointAt, EdgeAt, PairAt;
     public int FlagWhole, TreeWhole, ContactWhole, SpringWhole, RowWhole, DrivenWhole, PointWhole;
     public int StateSize, StateWholeSize, WorkSize, WorkWholeSize;
 }
@@ -50,6 +52,8 @@ internal static class BatchSize
     public const int MostPoints = 96;
     /// <summary>稜線どうしの向きを調べる時に、片側で覚える線の数の上限。</summary>
     public const int MostEdges = 12;
+    /// <summary>これより行が多い時は、連立方程式を解くより、1つずつ直す方が速い。</summary>
+    public const int MostDense = 48;
 }
 
 /// <summary>データの読み書きの仕方。</summary>

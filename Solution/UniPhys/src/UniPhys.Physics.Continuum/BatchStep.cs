@@ -21,7 +21,7 @@ public enum BatchFailure
 /// 物理の法則、時間刻みの決め方、衝突と摩擦の扱いは RigidSolver と同じ。違うのは、関節の連立方程式の解き方（BatchTree）と、決まった大きさの場所だけを使うこと、
 /// FP32 でも動くように丸めの分だけ緩めた収束の判定。関節の輪と、物体どうしの引力は扱わない。
 /// </remarks>
-internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<T> where TReal : struct, IReal<T> where TMemory : struct, IBatchMemory
+internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<T> where TReal : struct, IReal<T> where TMemory : struct, IBatchMemory
 {
     private const int maxImpacts = 64, maxSweeps = 60, maxDrivenSweeps = 200, maxCorrections = 12;
     /// <summary>状態の合計の並び。</summary>
@@ -886,6 +886,8 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
             if (again)
                 continue;
             MakeDrives(c, time, count, drives);
+            if (Pairs(c, count * 3 + drives))
+                MakePairs(c, count * 3 + drives);
             Settle(c, time, count, drives);
             again = Overrun(c, time, count, drives);
         }
@@ -1111,6 +1113,19 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
         SolveAll(c, true);
         for (var i = 0; i < c.At.Bodies * 6; i++)
             c.W(c.At.SpeedAt + i, c.W(c.At.LoadAt + i));
+        if (!(Pairs(c, count * 3 + drives) && Balance(c, count, drives, first)))
+            Repeat(c, count, drives, first);
+        for (var i = 0; i < count; i++)
+            for (var k = 0; k < 3; k++)
+                PushRow(c, i * 3 + k, c.W(Contact(c, i) + 15 + k));
+        for (var d = 0; d < drives; d++)
+            PushRow(c, count * 3 + d, c.W(Driven(c, d) + 5));
+    }
+
+    /// <summary>連立方程式にするには行が多い時や、解けない時に、力積を1つずつ直して求める。</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void Repeat(in BatchCell<T, TMemory> c, int count, int drives, bool first)
+    {
         var speeds = c.At.SpeedAt;
         for (var i = 0; i < count; i++)
             for (var k = 0; k < 3; k++)
@@ -1125,11 +1140,6 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
         if (first && shared)
             Sweep(c, count, drives, maxSweeps, true);
         Sweep(c, count, drives, count == 0 ? maxDrivenSweeps : first ? maxSweeps : maxSweeps / 4, false);
-        for (var i = 0; i < count; i++)
-            for (var k = 0; k < 3; k++)
-                PushRow(c, i * 3 + k, c.W(Contact(c, i) + 15 + k));
-        for (var d = 0; d < drives; d++)
-            PushRow(c, count * 3 + d, c.W(Driven(c, d) + 5));
     }
 
     /// <summary>力の配分を先に決める点か。関節でつながった物が、動かない物に触れる所。</summary>
