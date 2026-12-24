@@ -1272,6 +1272,8 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
             c.W(at + 12, Softness(c, i * 3 + 1, i * 3 + 2));
         }
         var energy = Kinetic(c);
+        // 繰り返しの中で何度も読み書きする値は、手元の変数に取り出した並びから読む。
+        var work = c.Numbers;
         // 最も速い振動の、角振動数の2乗の上限から決める。
         var dt = N(0.02) / TReal.Sqrt(fastest);
         var speeds = c.At.RateAt;
@@ -1287,41 +1289,41 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
             {
                 var at = Spring(c, i);
                 var closing = -Rate(c, i * 3, speeds);
-                var depth = c.W(at + 5) + closing * h;
+                var depth = work[at + 5] + closing * h;
                 // 戻る時の力は e² 倍なので、同じ精度を保てる刻みは、その平方根だけ大きい。
                 if (depth > T.Zero || closing > T.Zero)
-                    active += c.W(at + 13) * (closing > T.Zero ? T.One : c.W(at + 4));
-                c.W(at + 5, depth);
-                c.W(at + 6, closing);
-                busy |= depth > T.Zero || closing > N(0.25) * c.W(Contact(c, c.WI(c.At.SpringWhole + i)) + 8);
+                    active += work[at + 13] * (closing > T.Zero ? T.One : work[at + 4]);
+                work[at + 5] = depth;
+                work[at + 6] = closing;
+                busy |= depth > T.Zero || closing > N(0.25) * work[Contact(c, c.WI(c.At.SpringWhole + i)) + 8];
             }
             var idle = busy;
             for (var i = 0; i < springs && busy; i++)
             {
                 var at = Spring(c, i);
-                var (depth, loading) = (c.W(at + 5), c.W(at + 6) > T.Zero);
-                var push = depth > T.Zero ? c.W(at + 3) * depth * h * (loading ? T.One : c.W(at + 4)) : T.Zero;
+                var (depth, loading) = (work[at + 5], work[at + 6] > T.Zero);
+                var push = depth > T.Zero ? work[at + 3] * depth * h * (loading ? T.One : work[at + 4]) : T.Zero;
                 // 離れた所からもう一度縮む時は、触れた所から数え直す。
                 if (push == T.Zero && (depth > T.Zero || !loading))
-                    c.W(at + 5, T.Zero);
+                    work[at + 5] = T.Zero;
                 // 近づくばねも、速さを変えるほどの力もなければ、この後は何も変わらない。
                 // 反発の無いばねは、離れる速さが 0 になると、縮んだまま残り続ける。
-                var least = N(0.25) * c.W(Contact(c, c.WI(c.At.SpringWhole + i)) + 8);
-                idle &= !loading && push * c.W(at + 13) <= c.W(at + 3) * least * N(1e-6);
+                var least = N(0.25) * work[Contact(c, c.WI(c.At.SpringWhole + i)) + 8];
+                idle &= !loading && push * work[at + 13] <= work[at + 3] * least * N(1e-6);
                 if (push > T.Zero)
                 {
                     var (u, v) = KickThenSlip(c, i * 3, push, speeds);
-                    c.W(at + 7, c.W(at + 7) + push);
-                    var friction = c.W(Contact(c, c.WI(c.At.SpringWhole + i)) + 12);
+                    work[at + 7] = work[at + 7] + push;
+                    var friction = work[Contact(c, c.WI(c.At.SpringWhole + i)) + 12];
                     var speed = TReal.Sqrt(u * u + v * v);
                     if (friction > T.Zero && speed > T.Zero)
                     {
                         (u, v) = (u / speed, v / speed);
-                        var soft = u * u * c.W(at + 10) + v * v * c.W(at + 11) + N(2) * u * v * c.W(at + 12);
+                        var soft = u * u * work[at + 10] + v * v * work[at + 11] + N(2) * u * v * work[at + 12];
                         var slow = -T.Min(friction * push, speed / soft);
                         KickSlip(c, i * 3, u * slow, v * slow, speeds);
-                        c.W(at + 8, c.W(at + 8) + u * slow);
-                        c.W(at + 9, c.W(at + 9) + v * slow);
+                        work[at + 8] = work[at + 8] + u * slow;
+                        work[at + 9] = work[at + 9] + v * slow;
                     }
                 }
             }

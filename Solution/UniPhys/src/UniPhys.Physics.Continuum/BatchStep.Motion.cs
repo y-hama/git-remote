@@ -460,10 +460,14 @@ internal static partial class BatchStep<T, TReal, TMemory>
         return sum;
     }
 
+    // ここから4つは、衝突のばね計算が何百回も繰り返して呼ぶ。GPU では、c の項目は読むたびに遅いメモリを読むので、
+    // 繰り返しに入る前に Strip に取り出し、レジスタに置く。
+
     /// <summary>行の向きの速さ。rates は、自由度の速さの場所。</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static T Rate(in BatchCell<T, TMemory> c, int row, int rates)
     {
+        var work = c.Numbers;
         var at = Row(c, row) + 3;
         var sum = T.Zero;
         for (var side = 0; side < 2; side++)
@@ -473,7 +477,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
                 continue;
             var start = rates + TreeStart(c, RowBody(c, row, side));
             for (var i = 0; i < count; i++)
-                sum += c.W(at + i) * c.W(start + i);
+                sum += work[at + i] * work[start + i];
             at += count;
         }
         return sum;
@@ -485,6 +489,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
     {
         if (push == T.Zero)
             return;
+        var work = c.Numbers;
         var at = Row(c, row) + 3 + c.At.RowSpan;
         for (var side = 0; side < 2; side++)
         {
@@ -493,7 +498,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
                 continue;
             var start = rates + TreeStart(c, RowBody(c, row, side));
             for (var i = 0; i < count; i++)
-                c.W(start + i, c.W(start + i) + c.W(at + i) * push);
+                work[start + i] += work[at + i] * push;
             at += count;
         }
     }
@@ -505,7 +510,8 @@ internal static partial class BatchStep<T, TReal, TMemory>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static (T U, T V) KickThenSlip(in BatchCell<T, TMemory> c, int row, T push, int rates)
     {
-        int at = Row(c, row) + 3, next = Row(c, row + 1) + 3, last = Row(c, row + 2) + 3, span = c.At.RowSpan, offset = 0;
+        var work = c.Numbers;
+        int at = Row(c, row) + 3 + c.At.RowSpan, next = Row(c, row + 1) + 3, last = Row(c, row + 2) + 3, offset = 0;
         T u = T.Zero, v = T.Zero;
         for (var side = 0; side < 2; side++)
         {
@@ -515,10 +521,10 @@ internal static partial class BatchStep<T, TReal, TMemory>
             var start = rates + TreeStart(c, RowBody(c, row, side));
             for (var i = 0; i < count; i++)
             {
-                var speed = c.W(start + i) + c.W(at + span + offset + i) * push;
-                c.W(start + i, speed);
-                u += c.W(next + offset + i) * speed;
-                v += c.W(last + offset + i) * speed;
+                var speed = work[start + i] + work[at + offset + i] * push;
+                work[start + i] = speed;
+                u += work[next + offset + i] * speed;
+                v += work[last + offset + i] * speed;
             }
             offset += count;
         }
@@ -529,6 +535,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void KickSlip(in BatchCell<T, TMemory> c, int row, T first, T second, int rates)
     {
+        var work = c.Numbers;
         int next = Row(c, row + 1) + 3 + c.At.RowSpan, last = Row(c, row + 2) + 3 + c.At.RowSpan, offset = 0;
         for (var side = 0; side < 2; side++)
         {
@@ -537,7 +544,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
                 continue;
             var start = rates + TreeStart(c, RowBody(c, row, side));
             for (var i = 0; i < count; i++)
-                c.W(start + i, c.W(start + i) + c.W(next + offset + i) * first + c.W(last + offset + i) * second);
+                work[start + i] = work[start + i] + work[next + offset + i] * first + work[last + offset + i] * second;
             offset += count;
         }
     }

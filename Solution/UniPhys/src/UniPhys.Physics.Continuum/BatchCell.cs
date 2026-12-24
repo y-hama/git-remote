@@ -78,6 +78,19 @@ public readonly struct DirectMemory : IBatchMemory
     public static unsafe ref TItem At<TItem>(ArrayView<TItem> view, long pointer, long index) where TItem : unmanaged => ref ((TItem*)pointer)[index];
 }
 
+/// <summary>1つの世界の、同じ種類の値の並び。</summary>
+internal readonly struct Strip<T, TMemory>(ArrayView<T> view, long pointer, long start, long stride) where T : unmanaged where TMemory : struct, IBatchMemory
+{
+    private readonly ArrayView<T> view = view;
+    private readonly long pointer = pointer, start = start, stride = stride;
+
+    public ref T this[int i]
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => ref TMemory.At(view, pointer, start + i * stride);
+    }
+}
+
 /// <summary>1つの世界から見た、データの全体。</summary>
 internal struct BatchCell<T, TMemory> where T : unmanaged, INumber<T> where TMemory : struct, IBatchMemory
 {
@@ -107,6 +120,8 @@ internal struct BatchCell<T, TMemory> where T : unmanaged, INumber<T> where TMem
     public readonly int SI(int i) => TMemory.At(StateWhole, StateWholePointer, StateWholeStart + i * Stride);
     public readonly void SI(int i, int v) => TMemory.At(StateWhole, StateWholePointer, StateWholeStart + i * Stride) = v;
     public readonly T W(int i) => TMemory.At(Work, WorkPointer, WorkStart + i * Stride);
+    /// <summary>途中の値の並びを、手元の変数に取り出すためのもの。何度も読み書きする繰り返しで使う。</summary>
+    public readonly Strip<T, TMemory> Numbers => new(Work, WorkPointer, WorkStart, Stride);
     public readonly void W(int i, T v) => TMemory.At(Work, WorkPointer, WorkStart + i * Stride) = v;
     public readonly int WI(int i) => TMemory.At(WorkWhole, WorkWholePointer, WorkWholeStart + i * Stride);
     public readonly void WI(int i, int v) => TMemory.At(WorkWhole, WorkWholePointer, WorkWholeStart + i * Stride) = v;
