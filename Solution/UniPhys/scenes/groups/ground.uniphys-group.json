@@ -1,0 +1,100 @@
+{
+  "format": "uniphys-group",
+  "version": 1,
+  "scale": "Normal",
+  "nodes": [
+    {
+      "type": "object",
+      "id": "a0000004-0000-0000-0000-000000000001",
+      "name": "地面",
+      "position": [
+        0,
+        0,
+        -0.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.5,
+            "size": [
+              1000,
+              1000,
+              1
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.16,
+              0.17,
+              0.18
+            ],
+            "index": 1.333,
+            "material": "opaque",
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 2000,
+            "expansion": 0.000207,
+            "friction": 0.9,
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.1,
+            "support": "free",
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 20000000000
+          }
+        }
+      ]
+    }
+  ],
+  "meshes": {}
+}

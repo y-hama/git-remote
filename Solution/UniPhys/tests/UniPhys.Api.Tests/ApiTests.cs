@@ -615,18 +615,18 @@ public sealed class ApiTests : IDisposable
         Assert.Equal(Status.Invalid, (await backend.Devices.AssignDeviceAsync(new() { Role = 0, Device = "none" })).Status);
     }
 
-    /// <summary>見本の3つのグループは、どれもシーンに加えられる。車に送った操作は状態に出て、時刻0に戻すと無くなる。</summary>
+    /// <summary>見本は、どれもシーンに加えられる。車に送った操作は状態に出て、時刻0に戻すと無くなる。</summary>
     [Fact]
     public async Task Sample_groups_are_added_and_operated()
     {
         var samples = (await backend.Scene.ListSamplesAsync(new())).Samples;
-        Assert.Equal(["Mannequin", "Car", "Four-legged robot"], samples.Select(s => s.Name.En));
+        Assert.Equal(["Mannequin", "Car", "Four-legged robot", "Ground"], samples.Select(s => s.Name.En));
         foreach (var sample in samples)
         {
             Assert.Equal(Status.Applied, (await backend.Scene.NewSceneAsync(new() { Scale = Scale.Normal })).Status);
             Assert.False((await backend.Scene.GetSceneAsync(new())).Operable);
             Assert.Equal(Status.Applied, (await backend.Scene.InsertGroupAsync(new() { Path = sample.Path, Id = Guid.NewGuid().ToString(), BaseRevision = (await backend.Scene.GetSceneAsync(new())).Revision })).Status);
-            Assert.Equal(sample.Name.En != "Mannequin", (await backend.Scene.GetSceneAsync(new())).Operable);
+            Assert.Equal(sample.Name.En is "Car" or "Four-legged robot", (await backend.Scene.GetSceneAsync(new())).Operable);
         }
 
         await Assert.ThrowsAsync<RpcException>(async () => await backend.Simulation.OperateAsync(new() { Drive = double.NaN }));
