@@ -36,7 +36,8 @@ public static class StateLayout
 /// <summary>物のつながり全体の、動きの変え方。Joints の後に、関節ごとの角度 [rad] か距離 [m] の変化が続く。</summary>
 public static class ChangeLayout
 {
-    public const int Lift = 0, Velocity = 1, Angular = 4, Joints = 7;
+    /// <summary>Turn は、body の重心を通る鉛直な軸のまわりの、全体の向きの変化 [rad]（左回りが正）。</summary>
+    public const int Lift = 0, Velocity = 1, Angular = 4, Turn = 7, Joints = 8;
 }
 
 /// <summary>学習などのために、RigidBatch の状態を、デバイスのメモリの中だけで読み書きするカーネル。</summary>
@@ -222,6 +223,20 @@ internal static class BatchExchange<T, TReal> where T : unmanaged, INumber<T> wh
         var velocity = new Vec3<T>(TReal.FromFloat(changes[own + 1]), TReal.FromFloat(changes[own + 2]), TReal.FromFloat(changes[own + 3]));
         var angular = new Vec3<T>(TReal.FromFloat(changes[own + 4]), TReal.FromFloat(changes[own + 5]), TReal.FromFloat(changes[own + 6]));
         var middle = Center(c, body);
+        var facing = TReal.FromFloat(changes[own + ChangeLayout.Turn] * 0.5f);
+        if (facing != T.Zero)
+        {
+            var q = new Quat<T>(T.Zero, T.Zero, TReal.Sin(facing), TReal.Cos(facing));
+            for (var i = start; i < end; i++)
+            {
+                var to = Motion(c, i);
+                c.SV(to, middle + q.Rotate(Center(c, i) - middle));
+                c.SV(to + 3, Zero);
+                c.SQ(to + 6, Normalized(q * c.SQ(to + 6)));
+                c.SV(to + 10, q.Rotate(c.SV(to + 10)));
+                c.SV(to + 13, q.Rotate(c.SV(to + 13)));
+            }
+        }
         c.SI(c.At.CountWhole + BatchStep<T, TReal, KernelMemory>.Fresh, 1);
         for (var i = start; i < end; i++)
         {
