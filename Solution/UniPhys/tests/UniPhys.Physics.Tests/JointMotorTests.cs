@@ -280,4 +280,30 @@ public sealed class JointMotorTests
         var twice = SceneEditor.Apply(scene, new SceneEdit.InsertGroup(Guid.NewGuid(), part, GroupShape.FreePlace(scene, part, _ => null))).Scene;
         With(twice, world => Run(world, 0.05));
     }
+
+    /// <summary>見本の地面は、先に置いた物の下に、上の面を z = 0 にして入る。端のほうでも、見本を支える。</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(480)]
+    public void Sample_ground_supports_the_samples(double x)
+    {
+        Scene Part(string file) => SceneSerializer.LoadGroup(Path.Combine(Scenes(), "groups", $"{file}.uniphys-group.json"), out _);
+        var (ground, mannequin) = (Part("ground"), Part("mannequin"));
+        Guid id = Guid.NewGuid(), figure = Guid.NewGuid();
+        var scene = SceneEditor.Apply(Scene.Create(SceneScale.Normal) with { Gravity = new(0, 0, -9.80665) }, new SceneEdit.InsertGroup(figure, mannequin, new(x, x, -0.001))).Scene;
+        var offset = GroupShape.FreePlace(scene, ground, _ => null);
+        Assert.Equal(Vector3D.Zero, offset);
+        scene = SceneEditor.Apply(scene, new SceneEdit.InsertGroup(id, ground, offset)).Scene;
+        scene = SceneEditor.Apply(scene, new SceneEdit.SetPose(figure, new(new(x, x, 0), QuaternionD.Identity))).Scene;
+        var box = (SceneObject)scene.Nodes[id];
+        Assert.Equal(new(1000, 1000, 1), box.Trait(TraitKeys.Shape)!.Vector("size"));
+        Assert.Equal(0, box.Pose.Position.Z + 0.5);
+        var chest = Named(scene, "胸").Id;
+        With(scene, world =>
+        {
+            var before = world.Look().Poses[chest].Position;
+            Run(world, 1);
+            Assert.True((world.Look().Poses[chest].Position - before).Length < 0.01);
+        });
+    }
 }

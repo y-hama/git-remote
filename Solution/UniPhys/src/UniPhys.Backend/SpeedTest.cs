@@ -129,6 +129,9 @@ public static class SpeedTest
             var memory = batch.BytesPerWorld * worlds;
             for (var w = 0; w < worlds; w++)
                 batch.Operate(w, new(1 - w % 5 * 0.5, w % 3 - 1, 0));
+            // 初めの1歩は、計算のプログラムの準備（変換）の時間が入るので、時間を測る前に進める。
+            batch.Step();
+            batch.Wait();
             var clock = Stopwatch.StartNew();
             var (steps, start) = (0, 0.0);
             // 操作が効き、物が動いている状態で測る。初めの半分は数えない。
