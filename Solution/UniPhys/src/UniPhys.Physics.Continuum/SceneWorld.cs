@@ -27,7 +27,7 @@ public sealed class SceneWorld : IWorld
     /// <summary>1つの剛体の表面の、格子の数の上限。</summary>
     private const double maxSurface = 60_000;
 
-    private sealed record Item(SceneObject Node, BodyShape Shape, ContinuumBody Body, bool Spins, Guid? Group)
+    internal sealed record Item(SceneObject Node, BodyShape Shape, ContinuumBody Body, bool Spins, Guid? Group)
     {
         public string Model => Node.Trait(TraitKeys.Dynamics)!.Text("model");
         /// <summary>剛体としたら見込まれる変形 ÷ 大きさ。「自動」では、時刻0の配置から見積もった衝突も含める。</summary>
@@ -238,6 +238,14 @@ public sealed class SceneWorld : IWorld
 
     public void Operate(Controls controls) => wanted = controls;
 
+    /// <summary>関節に伝える操作を、画面からの操作へ、time の間に動ける分だけ近づける。</summary>
+    internal static Controls Follow(Controls acting, Controls wanted, double time)
+    {
+        var most = time / reaction;
+        double Near(double from, double to) => from + Math.Clamp(to - from, -most, most);
+        return new(Near(acting.Drive, wanted.Drive), Near(acting.Steer, wanted.Steer), Near(acting.Brake, wanted.Brake));
+    }
+
     private void DriveJoints()
     {
         for (var k = 0; k < drives.Length; k++)
@@ -250,9 +258,7 @@ public sealed class SceneWorld : IWorld
             return;
         if (acting != wanted)
         {
-            var most = TimeStep / reaction;
-            double Follow(double from, double to) => from + Math.Clamp(to - from, -most, most);
-            acting = new(Follow(acting.Drive, wanted.Drive), Follow(acting.Steer, wanted.Steer), Follow(acting.Brake, wanted.Brake));
+            acting = Follow(acting, wanted, TimeStep);
             DriveJoints();
         }
         // 弾性体があれば、剛体も一緒に進む。
@@ -551,7 +557,7 @@ public sealed class SceneWorld : IWorld
         return new(exact.Pose, round ? new(form.Size.X, form.Size.X, form.Size.Y) : form.Size, round, trait.Real("pressure"), trait.Real("temperature"), trait.Real("ratio"), trait.Real("outside"));
     }
 
-    private static Item? Read(Scene scene, SceneObject node, Func<string, Mesh?> meshes)
+    internal static Item? Read(Scene scene, SceneObject node, Func<string, Mesh?> meshes)
     {
         if (node.Trait(TraitKeys.Dynamics) is not { } dynamics || BodyShape.Of(node, scene.WorldPose(node.Id), meshes) is not { } shape)
             return null;

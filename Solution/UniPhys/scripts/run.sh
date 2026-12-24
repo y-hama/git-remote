@@ -2,11 +2,12 @@
 # ビルド済みの UniPhys を起動し、専用の画面で開く。ビルドはしない（scripts/build.sh で行う）。画面を閉じると、すべて終わる。使い方: scripts/run.sh [シーンファイル]
 #   UNIPHYS_BROWSER で使うブラウザ（Chrome 系）を指定する。UNIPHYS_NO_BROWSER=1 でブラウザを開かず、UNIPHYS_CPU=1 で GPU を使わない。
 # 画面を開かずに、デモの速さを測る: scripts/run.sh --speed [シーンの名前の一部]
+# 同じデモをたくさん並べた時の速さを測る: scripts/run.sh --many [シーンの名前の一部]
 set -euo pipefail
 scene=""
 speed=""
-if [ "${1:-}" = "--speed" ]; then
-  speed=1
+if [ "${1:-}" = "--speed" ] || [ "${1:-}" = "--many" ]; then
+  speed="${1#--}"
   only="${2:-}"
   set --
 fi
@@ -50,7 +51,7 @@ done
 
 if [ -n "$speed" ]; then
   exec dotnet src/UniPhys.Backend/bin/Release/net10.0/UniPhys.Backend.dll \
-    --contentRoot="$PWD/src/UniPhys.Backend" --folder="$PWD/scenes" --cpu="$([ "${UNIPHYS_CPU:-}" = 1 ] && echo true || echo false)" --speed="$only"
+    --contentRoot="$PWD/src/UniPhys.Backend" --folder="$PWD/scenes" --cpu="$([ "${UNIPHYS_CPU:-}" = 1 ] && echo true || echo false)" "--$speed=$only"
 fi
 
 backend_port=$(free_port 5210)

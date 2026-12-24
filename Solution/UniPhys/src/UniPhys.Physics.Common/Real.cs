@@ -12,11 +12,19 @@ public interface IReal<T>
     static abstract T From(double value);
     static abstract T From(int value);
     static abstract T From(long value);
+    /// <summary>FP64 を使えない GPU でも動くように、FP64 を経ずに変える。</summary>
+    static abstract T FromFloat(float value);
+    static abstract float ToFloat(T value);
     static abstract double ToDouble(T value);
     static abstract int ToInt(T value);
     static abstract long ToLong(T value);
     static abstract T Sqrt(T value);
     static abstract T Exp(T value);
+    static abstract T Sin(T value);
+    static abstract T Cos(T value);
+    static abstract T Atan2(T y, T x);
+    /// <summary>1 と、次に大きい数との差。</summary>
+    static abstract T Epsilon { get; }
 }
 
 public readonly struct Fp32 : IReal<float>
@@ -24,11 +32,17 @@ public readonly struct Fp32 : IReal<float>
     public static float From(double value) => (float)value;
     public static float From(int value) => value;
     public static float From(long value) => value;
+    public static float FromFloat(float value) => value;
+    public static float ToFloat(float value) => value;
     public static double ToDouble(float value) => value;
     public static int ToInt(float value) => (int)value;
     public static long ToLong(float value) => (long)value;
     public static float Sqrt(float value) => XMath.Sqrt(value);
     public static float Exp(float value) => XMath.Exp(value);
+    public static float Sin(float value) => XMath.Sin(value);
+    public static float Cos(float value) => XMath.Cos(value);
+    public static float Atan2(float y, float x) => XMath.Atan2(y, x);
+    public static float Epsilon => 1.1920929e-7f;
 }
 
 public readonly struct Fp64 : IReal<double>
@@ -36,11 +50,17 @@ public readonly struct Fp64 : IReal<double>
     public static double From(double value) => value;
     public static double From(int value) => value;
     public static double From(long value) => value;
+    public static double FromFloat(float value) => value;
+    public static float ToFloat(double value) => (float)value;
     public static double ToDouble(double value) => value;
     public static int ToInt(double value) => (int)value;
     public static long ToLong(double value) => (long)value;
     public static double Sqrt(double value) => XMath.Sqrt(value);
     public static double Exp(double value) => XMath.Exp(value);
+    public static double Sin(double value) => XMath.Sin(value);
+    public static double Cos(double value) => XMath.Cos(value);
+    public static double Atan2(double y, double x) => XMath.Atan2(y, x);
+    public static double Epsilon => 2.220446049250313e-16;
 }
 
 public struct Vec3<T>(T x, T y, T z) where T : unmanaged, INumber<T>
@@ -52,6 +72,32 @@ public struct Vec3<T>(T x, T y, T z) where T : unmanaged, INumber<T>
     public static Vec3<T> operator *(Vec3<T> a, T s) => new(a.X * s, a.Y * s, a.Z * s);
     public static T Dot(Vec3<T> a, Vec3<T> b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
     public static Vec3<T> Cross(Vec3<T> a, Vec3<T> b) => new(a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X);
+}
+
+/// <summary>回転を表す四元数。</summary>
+public struct Quat<T>(T x, T y, T z, T w) where T : unmanaged, INumber<T>
+{
+    public T X = x, Y = y, Z = z, W = w;
+
+    /// <summary>b の回転の後に a の回転を行う合成。</summary>
+    public static Quat<T> operator *(Quat<T> a, Quat<T> b) => new(
+        a.W * b.X + a.X * b.W + a.Y * b.Z - a.Z * b.Y,
+        a.W * b.Y - a.X * b.Z + a.Y * b.W + a.Z * b.X,
+        a.W * b.Z + a.X * b.Y - a.Y * b.X + a.Z * b.W,
+        a.W * b.W - a.X * b.X - a.Y * b.Y - a.Z * b.Z);
+
+    public static Quat<T> operator +(Quat<T> a, Quat<T> b) => new(a.X + b.X, a.Y + b.Y, a.Z + b.Z, a.W + b.W);
+    public static Quat<T> operator *(Quat<T> a, T s) => new(a.X * s, a.Y * s, a.Z * s, a.W * s);
+    public readonly T Square => X * X + Y * Y + Z * Z + W * W;
+    public readonly Quat<T> Conjugate() => new(-X, -Y, -Z, W);
+
+    public readonly Vec3<T> Rotate(Vec3<T> v)
+    {
+        var u = new Vec3<T>(X, Y, Z);
+        var t = Vec3<T>.Cross(u, v);
+        t += t;
+        return v + t * W + Vec3<T>.Cross(u, t);
+    }
 }
 
 /// <summary>3×3 の行列。Mij は i 行 j 列。</summary>
