@@ -1,8 +1,10 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using ILGPU.Runtime;
 using UniPhys.Compute;
 using UniPhys.Core;
+using UniPhys.Physics.Continuum;
 using UniPhys.Rendering;
 
 namespace UniPhys.Backend;
@@ -82,17 +84,95 @@ public static class SpeedTest
         return string.Create(CultureInfo.InvariantCulture, $"{ready:F1} | {each * 1000:G3} | {world.TimeStep:G3} | {(steps == 0 ? "停止" : (world.TimeStep / each / scene.TimeScale).ToString("G3", CultureInfo.InvariantCulture))} | {drawing * 1000:F0} | {1 / drawing:F1}");
     }
 
-    /// <summary>測りながら画面に出し、ファイルにも残す。</summary>
-    public static void RunToFile(ComputeDevices devices, string folder, string only)
+    /// <summary>剛体と関節だけのシーンを、同じ世界をたくさん並べて動かし、合計の速さを測る。</summary>
+    /// <param name="budget">1行を測る時間 [s]。</param>
+    /// <param name="largest">並べる世界の数の上限。</param>
+    public static void RunMany(ComputeDevices devices, string folder, string only, Action<string> write, double budget = 2, int largest = 16384)
     {
+        var accelerator = devices.AcceleratorFor(DeviceRole.Physics);
+        write($"物理: {devices.DeviceFor(DeviceRole.Physics).Name}、CPU: {Environment.ProcessorCount} スレッド");
+        write("");
+        write("同じシーンの世界を並べ、世界ごとに違う操作を与えて動かす。「合計の速さ」は、すべての世界で進んだ時間の合計が、かかった時間の何倍か。");
+        write("");
+        write("| シーン | 世界の数 | 1ステップ ms | 1秒に進む歩数（全世界） | 合計の速さ（倍） | メモリ MB |");
+        write("| --- | --- | --- | --- | --- | --- |");
+        foreach (var file in Directory.GetFiles(folder, "*.uniphys.json").Order(StringComparer.Ordinal))
+        {
+            var name = Path.GetFileName(file).Replace(".uniphys.json", "");
+            if (!name.Contains(only, StringComparison.OrdinalIgnoreCase))
+                continue;
+            try
+            {
+                var scene = SceneSerializer.Load(file, out _);
+                var meshes = new MeshStore();
+                meshes.LoadAll(scene);
+                MeasureMany(scene, accelerator, meshes, name, write, budget, largest);
+            }
+            catch (BatchException e)
+            {
+                write($"| {name} | 対象外: {e.Message} | | | | |");
+            }
+            catch (Exception e)
+            {
+                // 1つのシーンの不具合で、残りの計測を止めない。
+                write($"| {name} | 失敗: {e.Message.ReplaceLineEndings(" ")} | | | | |");
+            }
+        }
+    }
+
+    private static void MeasureMany(Scene scene, Accelerator accelerator, MeshStore meshes, string name, Action<string> write, double budget, int largest)
+    {
+        var contacts = 0;
+        for (var worlds = 1; worlds <= largest;)
+        {
+            using var batch = new SceneBatch(scene, accelerator, path => meshes.Find(path)?.Mesh, worlds, contacts);
+            var memory = batch.BytesPerWorld * worlds;
+            for (var w = 0; w < worlds; w++)
+                batch.Operate(w, new(1 - w % 5 * 0.5, w % 3 - 1, 0));
+            var clock = Stopwatch.StartNew();
+            var (steps, start) = (0, 0.0);
+            // 操作が効き、物が動いている状態で測る。初めの半分は数えない。
+            var skipped = 0;
+            for (var each = 0.0; clock.Elapsed.TotalSeconds + each < 1.5 * budget || steps == 0; steps++)
+            {
+                var before = clock.Elapsed.TotalSeconds;
+                batch.Step();
+                batch.Wait();
+                each = clock.Elapsed.TotalSeconds - before;
+                if (skipped == 0 && clock.Elapsed.TotalSeconds > 0.5 * budget)
+                    (skipped, start) = (steps + 1, clock.Elapsed.TotalSeconds);
+            }
+            var step = steps > skipped ? (clock.Elapsed.TotalSeconds - start) / (steps - skipped) : clock.Elapsed.TotalSeconds / steps;
+            if (batch.Failure.HasFlag(BatchFailure.TooManyContacts))
+            {
+                // 触れる点を覚える場所が足りなかった。増やして、同じ数で測り直す。
+                contacts = 2 * Math.Max(contacts, batch.ContactLimit);
+                continue;
+            }
+            if (batch.Failure != BatchFailure.None)
+                throw new InvalidOperationException($"計算を続けられなくなりました（{batch.Failure}）");
+            write(string.Create(CultureInfo.InvariantCulture, $"| {name} | {worlds} | {step * 1000:G3} | {worlds / step:N0} | {worlds * batch.TimeStep / step:G3} | {memory / 1e6:F0} |"));
+            // Windows は、1回の計算が2秒を超えると GPU を止める。次の数で超えそうな時と、メモリの半分を超える時は、ここで終える。
+            if (step * 4 > 1 || memory * 4 > Math.Min(accelerator.MemorySize / 2, 8L << 30))
+                break;
+            worlds *= 4;
+        }
+    }
+
+    /// <summary>測りながら画面に出し、ファイルにも残す。</summary>
+    /// <param name="many">同じ世界をたくさん並べた時の速さを測るか。</param>
+    public static void RunToFile(ComputeDevices devices, string folder, string only, bool many = false)
+    {
+        var path = many ? Path.Combine(Path.GetDirectoryName(DefaultPath)!, "many.md") : DefaultPath;
+        Action<ComputeDevices, string, string, Action<string>> run = many ? (d, f, o, w) => RunMany(d, f, o, w) : Run;
         Console.OutputEncoding = Encoding.UTF8;
-        Directory.CreateDirectory(Path.GetDirectoryName(DefaultPath)!);
-        using (var file = new StreamWriter(DefaultPath, false, new UTF8Encoding(true)) { AutoFlush = true })
-            Run(devices, folder, only, line =>
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        using (var file = new StreamWriter(path, false, new UTF8Encoding(true)) { AutoFlush = true })
+            run(devices, folder, only, line =>
             {
                 Console.WriteLine(line);
                 file.WriteLine(line);
             });
-        Console.WriteLine($"\n同じ表を {DefaultPath} に保存しました。");
+        Console.WriteLine($"\n同じ表を {path} に保存しました。");
     }
 }

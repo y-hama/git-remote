@@ -1,0 +1,94 @@
+using ILGPU.Runtime;
+using UniPhys.Core;
+
+namespace UniPhys.Physics.Continuum;
+
+/// <summary>1つのシーンを写した世界を、たくさん同時に動かす。操作は世界ごとに変えられる。</summary>
+public sealed class SceneBatch : IDisposable
+{
+    /// <summary>これより強い、物体どうしの引力による加速度 [m/s²] があるシーンは、引力を省けないので扱わない。</summary>
+    private const double pull = 1e-6;
+
+    private readonly RigidBatch<float, Fp32> solver;
+    private readonly (SceneObject Node, int Joint)[] joints;
+    private readonly (Guid Id, Pose Pose, int Body)[] movers;
+    private readonly Controls[] wanted, acting;
+
+    /// <param name="contacts">1つの世界で同時に触れる点の数の上限。0 なら、物の数から決める。</param>
+    /// <exception cref="BatchException">まだ同時に動かせない物がある。</exception>
+    /// <exception cref="WorldException">つなげない物を指す関節がある。</exception>
+    public SceneBatch(Scene scene, Accelerator accelerator, Func<string, Mesh?> meshes, int worlds, int contacts = 0)
+    {
+        foreach (var node in scene.InTreeOrder().OfType<SceneObject>())
+        {
+            if (node.Trait(TraitKeys.Dynamics) is { } dynamics && dynamics.Text("model") is not ("rigid" or "fixed"))
+                throw new BatchException($"「{node.Name}」の「変形」を「剛体」にしてください。同時に動かせるのは、まだ剛体だけです");
+            if (node.Trait(TraitKeys.Dynamics) is { } charged && charged.Real("charge") != 0 || SceneMagnets.Is(node) || node.Trait(TraitKeys.Gas) is not null || node.Trait(TraitKeys.Heat) is not null)
+                throw new BatchException($"「{node.Name}」にある、電気、磁石、気体、温度の計算は、まだ同時に動かせません");
+        }
+        var items = scene.InTreeOrder().OfType<SceneObject>().Select(n => SceneWorld.Read(scene, n, meshes)).OfType<SceneWorld.Item>().ToArray();
+        var keys = items.Select(i => i.Group ?? i.Node.Id).ToList();
+        var order = keys.Distinct().ToList();
+        var links = SceneJoints.Read(scene, [.. items.Select(i => (i.Node.Id, i.Group))]);
+        ContinuumBody[] bodies = [.. items.Select(i => i.Body)];
+        int[] group = [.. keys.Select(k => order.IndexOf(k))];
+        CheckPull(bodies, group);
+        solver = new(accelerator, worlds, bodies, group, scene.Gravity, [.. links.Select(l => l.Joint)], contacts);
+        joints = [.. links.Select((l, i) => (l.Node, i))];
+        movers = [.. order.Select(id => (id, scene.WorldPose(id), keys.IndexOf(id)))];
+        (wanted, acting) = (new Controls[worlds], new Controls[worlds]);
+    }
+
+    public int Worlds => solver.Worlds;
+    public long BytesPerWorld => solver.BytesPerWorld;
+    /// <summary>1つの世界で同時に触れる点の数の上限。</summary>
+    public int ContactLimit => solver.ContactLimit;
+    public double TimeStep => SimulationSession.IdleTimeStep;
+
+    public void Dispose() => solver.Dispose();
+
+    /// <summary>関節に伝える操作を変える。シーンを画面で動かす時と同じく、少しずつ効く。</summary>
+    public void Operate(int world, Controls controls) => wanted[world] = controls;
+
+    /// <summary>すべての世界を1ステップ進める。GPU では、終わるのを待たない。</summary>
+    public void Step()
+    {
+        for (var w = 0; w < Worlds; w++)
+        {
+            if (acting[w] == wanted[w])
+                continue;
+            acting[w] = SceneWorld.Follow(acting[w], wanted[w], TimeStep);
+            foreach (var (node, joint) in joints)
+                solver.SetMotor(w, joint, SceneJoints.Motor(node.Trait(TraitKeys.Joint)!, acting[w]), SceneJoints.Brake(node.Trait(TraitKeys.Joint)!, acting[w]));
+        }
+        solver.Step(TimeStep);
+    }
+
+    /// <summary>頼んだ計算がすべて終わるまで待つ。</summary>
+    public void Wait() => solver.Wait();
+
+    /// <summary>物体と「一体」グループの、今の位置と向き。</summary>
+    public IEnumerable<(Guid Id, Pose Pose)> Poses(int world) => movers.Select(m => (m.Id, solver.Placement(world, m.Body) * m.Pose));
+
+    /// <summary>関節の、今の角度か距離。</summary>
+    public double Joint(int world, Guid id) => solver.JointAt(world, joints.First(j => j.Node.Id == id).Joint).Value;
+
+    /// <summary>計算を止めた世界の理由をまとめたもの。</summary>
+    public BatchFailure Failure => Enumerable.Range(0, Worlds).Aggregate(BatchFailure.None, (all, w) => all | solver.Failure(w));
+    /// <summary>今までに、1つの世界で同時に触れた点の数の最大。</summary>
+    public int MostContacts => Enumerable.Range(0, Worlds).Max(solver.MostContacts);
+
+    private static void CheckPull(ContinuumBody[] bodies, int[] group)
+    {
+        for (var a = 0; a < bodies.Length; a++)
+            for (var b = 0; b < bodies.Length; b++)
+            {
+                // 固定した物体は、引力を及ぼさない（仕様08）。
+                if (group[a] == group[b] || bodies[a].Fixed || bodies[b].Fixed || bodies[a].Exact is not { } own || bodies[b].Exact is not { } other)
+                    continue;
+                var far = Math.Max((own.Pose.Position - other.Pose.Position).Length, own.Shape.Scale + other.Shape.Scale);
+                if (Newton.Constant * bodies[a].Material.Density * own.Shape.Volume / (far * far) > pull)
+                    throw new BatchException("物体どうしの引力が効くシーンは、まだ同時に動かせません");
+            }
+    }
+}

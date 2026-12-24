@@ -1,0 +1,496 @@
+using System.Numerics;
+using ILGPU;
+using ILGPU.Runtime;
+using UniPhys.Core;
+
+namespace UniPhys.Physics.Continuum;
+
+/// <summary>同時に動かす計算では、まだ扱えない物がある。</summary>
+public sealed class BatchException(string message) : Exception(message);
+
+/// <summary>同じ剛体と関節の世界を、たくさん同時に動かす。物理の法則は RigidSolver と同じ（仕様08「たくさんの世界を同時に動かす」）。</summary>
+/// <remarks>
+/// 物体の形、重さ、つなぎ方はすべての世界で同じ。位置、速さ、モーターは世界ごとに変えられる。
+/// GPU では1つの処理が1つの世界を受け持つ。CPU では、スレッドで分けて同じ計算を直接呼ぶ。
+/// </remarks>
+public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INumber<T> where TReal : struct, IReal<T>
+{
+    private readonly record struct Member(RigidGeometry Shape, ContinuumBody Body, int Group);
+
+    /// <summary>まとまって動く物。</summary>
+    private sealed class Group
+    {
+        public required double Mass { get; init; }
+        public required Vector3D Origin { get; init; }
+        public required Matrix Inertia { get; init; }
+        public required double Radius { get; init; }
+        public required bool Still { get; init; }
+        public required Vector3D[] Pivots { get; init; }
+        public required Vector3D Momentum { get; init; }
+        public required Vector3D Spin { get; init; }
+    }
+
+    /// <summary>関節。A と B は、まとまりの番号。動かない側は −1。</summary>
+    private sealed record Link(RigidJoint Setup, int A, int B, int Number);
+
+    private readonly Accelerator accelerator;
+    private readonly BatchData<T> data;
+    private readonly BatchLayout at;
+    private readonly Vector3D gravity;
+    private readonly MemoryBuffer1D<T, Stride1D.Dense> constants, state, orders, work;
+    private readonly MemoryBuffer1D<int, Stride1D.Dense> wholes, stateWholes, workWholes;
+    private readonly Action<Index1D, BatchData<T>, Vec3<T>, T>? step;
+    /// <summary>物体が属するまとまりの、計算での番号（動かない物は at.Bodies）と、時刻0の中心。</summary>
+    private readonly (int Body, Vector3D Origin, Vector3D Center)[] parts;
+    /// <summary>関節の番号から、計算での番号へ。</summary>
+    private readonly int[] joints;
+    private readonly double[] masses, reach;
+    private readonly Matrix[] inertias;
+    private readonly T[] mirror;
+    private readonly int[] mirrorWhole;
+    private readonly T[] first, firstOrders, mirrorOrders;
+    private readonly int[] firstWhole;
+    /// <summary>手元の写しが、デバイスの状態と同じか。Edited は、手元で変えて、まだ送っていないか。</summary>
+    private bool current = true, edited, ordered = true;
+
+    public int Worlds { get; }
+    /// <summary>1つの世界で同時に触れる点の数の上限。</summary>
+    public int ContactLimit { get; }
+    /// <summary>世界1つが使うメモリ [バイト]。</summary>
+    public long BytesPerWorld { get; }
+
+    /// <param name="group">物体ごとの、「一体として扱う」グループの番号（0 から）。省くと、物体は別々に動く。</param>
+    /// <param name="contacts">1つの世界で同時に触れる点の数の上限。0 なら、物の数から決める。</param>
+    /// <param name="kernel">CPU でも、GPU と同じデータの並べ方とカーネルを使う。遅いので、確認だけに使う。</param>
+    /// <exception cref="BatchException">まだ扱えない形やつなぎ方がある。</exception>
+    public RigidBatch(Accelerator accelerator, int worlds, IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<int>? group = null, Vector3D gravity = default, IReadOnlyList<RigidJoint>? joints = null, int contacts = 0, bool kernel = false)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(worlds, 1);
+        (this.accelerator, this.gravity, Worlds) = (accelerator, gravity, worlds);
+        foreach (var b in bodies)
+            if (b.Exact is null)
+                throw new BatchException("球、直方体、円柱、円錐、トーラスのほかの形は、まだ同時に動かせません");
+        Member[] members = [.. bodies.Select((b, i) => new Member(RigidGeometry.Of(b, 1), b, group?[i] ?? i))];
+        Group[] groups = [.. Enumerable.Range(0, members.Select(m => m.Group).DefaultIfEmpty(-1).Max() + 1).Select(g => MakeGroup([.. members.Where(m => m.Group == g)]))];
+        var links = MakeLinks(groups, members, joints ?? []);
+        var (order, parent) = Arrange(groups, links);
+        var place = new int[groups.Length];
+        Array.Fill(place, order.Length);
+        for (var i = 0; i < order.Length; i++)
+            place[order[i]] = i;
+        int Place(int g) => g < 0 ? order.Length : place[g];
+
+        // 組の始まりと終わり。
+        var (start, end) = (new int[order.Length], new int[order.Length]);
+        for (var i = 0; i < order.Length; i++)
+            start[i] = parent[i] is { } p && Other(p, order[i]) is >= 0 and var other && place[other] < order.Length ? start[place[other]] : i;
+        for (var i = order.Length - 1; i >= 0; i--)
+            end[i] = i + 1 < order.Length && start[i + 1] == start[i] ? end[i + 1] : i + 1;
+
+        // 物体を、まとまりごとに続けて並べる。
+        int[] sorted = [.. Enumerable.Range(0, members.Length).OrderBy(i => members[i].Group)];
+        (int From, int To) Range(int g) => (Array.FindIndex(sorted, i => members[i].Group == g), Array.FindLastIndex(sorted, i => members[i].Group == g) + 1);
+        var apart = links.Where(l => !l.Setup.Collides).SelectMany(l => new[] { (l.A, l.B), (l.B, l.A) }).ToHashSet();
+        var pairs = new List<int[]>();
+        var span = 1;
+        for (var a = 0; a < groups.Length; a++)
+            for (var b = a + 1; b < groups.Length; b++)
+            {
+                if (groups[a].Still && groups[b].Still || apart.Contains((a, b)))
+                    continue;
+                // 1つ目は、必ず動く物にする。
+                var (p, q) = groups[a].Still ? (b, a) : (a, b);
+                var ((p0, p1), (q0, q1)) = (Range(p), Range(q));
+                pairs.Add([place[p], place[q], p0, p1, q0, q1]);
+                int Size(int g) => place[g] < order.Length ? end[place[g]] - start[place[g]] : 0;
+                span = Math.Max(span, place[q] < order.Length && start[place[p]] == start[place[q]] ? Size(p) : Size(p) + Size(q));
+            }
+        for (var i = 0; i < order.Length; i++)
+            span = Math.Max(span, end[i] - start[i]);
+
+        var n = order.Length;
+        // 円の面は、平らに触れると輪郭に沿って多くの点で支える。
+        bool Round(int g) => members.Any(m => m.Group == g && m.Body.Exact!.Value.Shape.Form.Kind is SolidKind.Cylinder or SolidKind.Cone or SolidKind.Torus);
+        var most = contacts > 0 ? contacts : pairs.Count == 0 ? 1 : 32 + order.Sum(g => Round(g) ? 20 : 8);
+        var drives = Enumerable.Range(0, n).Sum(i => parent[i] is not { } j ? 0 : j.Setup.Kind == JointKind.Ball ? j.Setup.Range is null ? 0 : 1 : 4);
+        ContactLimit = most;
+        at = Lay(n, sorted.Length, pairs.Count, most, drives, span);
+        // カーネルの中では、データの番号を 32 ビットの整数で数える。
+        if ((long)Math.Max(at.WorkSize, at.StateSize) * worlds > int.MaxValue)
+            throw new BatchException($"世界の数が多すぎます。{int.MaxValue / Math.Max(at.WorkSize, at.StateSize)} 個までにしてください");
+
+        var constant = new double[at.JointAt + n * BatchSize.Joint + 1];
+        var whole = new int[at.PairWhole + pairs.Count * BatchSize.PairWhole + 1];
+        var own = new double[at.StateSize];
+        var command = new double[n * BatchSize.Order];
+        (firstWhole, this.joints) = (new int[at.StateWholeSize], new int[joints?.Count ?? 0]);
+        Array.Fill(this.joints, -1);
+        for (var i = 0; i < n; i++)
+        {
+            var g = groups[order[i]];
+            var j = parent[i];
+            // 関節のまわりの揺れの速さを決める長さ。
+            var swing = links.Where(l => l.A == order[i] || l.B == order[i]).Select(l => (l.Setup.Point - g.Origin).Length)
+                .Select(d => d + 0.15 * g.Radius * g.Radius / Math.Max(d, 1e-3 * g.Radius)).DefaultIfEmpty(g.Radius).Max();
+            Put(constant, at.BodyAt + i * BatchSize.Body, [1 / g.Mass, g.Mass, .. Values(g.Inertia.Inverse()), .. Values(g.Inertia), g.Radius, swing]);
+            var root = j is null ? n : Place(Other(j, order[i]));
+            int[] about = [root, j is null ? -1 : (int)j.Setup.Kind, j is null ? n : Place(j.A), j is null ? n : Place(j.B), start[i], end[i], j?.Setup.Range is null ? 0 : 1, j?.Number ?? -1];
+            about.CopyTo(whole, at.BodyWhole + i * BatchSize.BodyWhole);
+            Put(own, at.MotionAt + i * BatchSize.Motion, [.. Values(g.Origin), 0, 0, 0, 0, 0, 0, 1, .. Values(g.Momentum), .. Values(g.Spin)]);
+            if (j is null)
+                continue;
+            if (j.Number >= 0)
+                this.joints[j.Number] = i;
+            var (axis, mate, u, v) = Axes(j.Setup);
+            Vector3D From(int side) => side >= 0 && place[side] < n ? groups[side].Origin : Vector3D.Zero;
+            double Size(int side) => side >= 0 && place[side] < n ? (j.Setup.Point - groups[side].Origin).Length + groups[side].Radius : double.PositiveInfinity;
+            var range = j.Setup.Range ?? default;
+            Put(constant, at.JointAt + i * BatchSize.Joint, [.. Values(j.Setup.Point - From(j.A)), .. Values(j.Setup.Point - From(j.B)), .. Values(axis), .. Values(u), .. Values(v), .. Values(mate),
+                j.Setup.Start, range.Low, range.High, j.Setup.Damping, Math.Min(Size(j.A), Size(j.B))]);
+            own[at.DriveAt + i * BatchSize.Drive] = j.Setup.Kind == JointKind.Ball ? Math.Atan2(Vector3D.Cross(axis, mate).Length, Vector3D.Dot(axis, mate)) : j.Setup.Start;
+            Describe(j.Setup.Motor, j.Setup.Brake).CopyTo(command, i * BatchSize.Order);
+        }
+        parts = new (int, Vector3D, Vector3D)[members.Length];
+        for (var k = 0; k < sorted.Length; k++)
+        {
+            var (shape, body, g) = members[sorted[k]];
+            var (solid, pose) = body.Exact!.Value;
+            var moving = place[g] < n;
+            parts[sorted[k]] = (place[g], moving ? groups[g].Origin : Vector3D.Zero, shape.MassCenter);
+            var q = pose.Rotation.Normalized();
+            Put(constant, at.PartAt + k * BatchSize.Part, [.. Values(pose.Position - parts[sorted[k]].Origin), q.X, q.Y, q.Z, q.W, .. Values(solid.Form.Size), solid.Scale, solid.Radius,
+                body.Material.Young / (1 - body.Material.Poisson * body.Material.Poisson), body.Contact.Friction, body.Contact.Restitution]);
+            (whole[at.PartWhole + k * 2], whole[at.PartWhole + k * 2 + 1]) = ((int)solid.Form.Kind, place[g]);
+        }
+        for (var k = 0; k < pairs.Count; k++)
+            pairs[k].CopyTo(whole, at.PairWhole + k * BatchSize.PairWhole);
+        own[at.SumAt + BatchStep<T, TReal, KernelMemory>.SupportTime] = 1;
+        (first, firstOrders) = ([.. own.Select(TReal.From)], [.. command.Select(TReal.From)]);
+        (masses, reach) = ([.. order.Select(g => groups[g].Mass)], [.. order.Select(g => groups[g].Radius)]);
+        inertias = [.. order.Select(g => groups[g].Inertia)];
+
+        var direct = accelerator.AcceleratorType == AcceleratorType.CPU && !kernel;
+        mirrorOrders = new T[Math.Max(1, (long)firstOrders.Length * worlds)];
+        (mirror, mirrorWhole) = (new T[(long)at.StateSize * worlds], new int[(long)at.StateWholeSize * worlds]);
+        constants = accelerator.Allocate1D(constant.Select(TReal.From).ToArray());
+        wholes = accelerator.Allocate1D(whole);
+        state = accelerator.Allocate1D<T>(mirror.LongLength);
+        orders = accelerator.Allocate1D<T>(mirrorOrders.LongLength);
+        stateWholes = accelerator.Allocate1D<int>(mirrorWhole.LongLength);
+        work = accelerator.Allocate1D<T>((long)at.WorkSize * worlds);
+        workWholes = accelerator.Allocate1D<int>((long)at.WorkWholeSize * worlds);
+        BytesPerWorld = (long)(at.StateSize + firstOrders.Length + at.WorkSize) * Interop.SizeOf<T>() + (at.StateWholeSize + at.WorkWholeSize) * sizeof(int);
+        data = new()
+        {
+            Fixed = constants.View, FixedWhole = wholes.View, State = state.View, StateWhole = stateWholes.View, Orders = orders.View, Work = work.View, WorkWhole = workWholes.View,
+            At = at, Worlds = worlds, Mixed = direct ? 0 : 1,
+            FixedPointer = Pointer(constants), StatePointer = Pointer(state), OrderPointer = Pointer(orders), WorkPointer = Pointer(work),
+            FixedWholePointer = Pointer(wholes), StateWholePointer = Pointer(stateWholes), WorkWholePointer = Pointer(workWholes),
+        };
+        if (!direct)
+            step = accelerator.LoadAutoGroupedStreamKernel<Index1D, BatchData<T>, Vec3<T>, T>(BatchStep<T, TReal, KernelMemory>.Kernel);
+        for (var w = 0; w < worlds; w++)
+            Reset(w);
+    }
+
+    public void Dispose()
+    {
+        foreach (var buffer in new MemoryBuffer[] { constants, state, orders, work, wholes, stateWholes, workWholes })
+            buffer.Dispose();
+    }
+
+    /// <summary>すべての世界を time [s] だけ進める。GPU では、終わるのを待たない。</summary>
+    public void Step(double time)
+    {
+        Send();
+        current = false;
+        var pull = new Vec3<T>(TReal.From(gravity.X), TReal.From(gravity.Y), TReal.From(gravity.Z));
+        if (step is not null)
+            step(Worlds, data, pull, TReal.From(time));
+        else
+            Parallel.For(0, Worlds, w => BatchStep<T, TReal, DirectMemory>.Take(BatchCell<T, DirectMemory>.Of(data, w), pull, TReal.From(time)));
+    }
+
+    /// <summary>頼んだ計算がすべて終わるまで待つ。</summary>
+    public void Wait() => accelerator.Synchronize();
+
+    /// <summary>世界を時刻0の状態に戻す。</summary>
+    public void Reset(int world)
+    {
+        Edit();
+        for (var i = 0; i < at.StateSize; i++)
+            mirror[Index(world, i, at.StateSize)] = first[i];
+        for (var i = 0; i < at.StateWholeSize; i++)
+            mirrorWhole[Index(world, i, at.StateWholeSize)] = firstWhole[i];
+        for (var i = 0; i < firstOrders.Length; i++)
+            mirrorOrders[Index(world, i, firstOrders.Length)] = firstOrders[i];
+        ordered = true;
+    }
+
+    /// <summary>物体が属するまとまりを、今の位置から動かし、速度を変える。関節でつないだ物は、すべて同じだけ動かすこと。</summary>
+    /// <param name="move">今の位置に続けて行う移動と回転。</param>
+    public void Move(int world, int body, Pose move, Vector3D velocity, Vector3D angular)
+    {
+        var b = parts[body].Body;
+        if (b >= at.Bodies)
+            throw new ArgumentException("動かない物体は動かせない");
+        Edit();
+        var from = at.MotionAt + b * BatchSize.Motion;
+        var pose = move * Motion(world, b);
+        Put(world, from, [.. Values(pose.Position), 0, 0, 0, pose.Rotation.X, pose.Rotation.Y, pose.Rotation.Z, pose.Rotation.W, .. Values(velocity * masses[b]), .. Values(inertias[b].Turned(pose.Rotation) * angular)]);
+    }
+
+    /// <summary>関節のモーターとブレーキを変える。次の Step から効く。物の状態は送り直さないので、毎ステップ変えてもよい。</summary>
+    public void SetMotor(int world, int joint, JointMotor? motor, double brake)
+    {
+        var values = Describe(motor, brake);
+        for (var i = 0; i < values.Length; i++)
+            mirrorOrders[Index(world, joints[joint] * BatchSize.Order + i, firstOrders.Length)] = TReal.From(values[i]);
+        ordered = true;
+    }
+
+    /// <summary>物体の、初めの位置から今の位置への移動と回転。</summary>
+    public Pose Placement(int world, int body)
+    {
+        var (b, origin, _) = parts[body];
+        if (b >= at.Bodies)
+            return Pose.Identity;
+        var pose = Motion(world, b);
+        return new(pose.Position - pose.Rotation.Rotate(origin), pose.Rotation);
+    }
+
+    /// <summary>物体の重心の速度と、属するまとまりの角速度。</summary>
+    public (Vector3D Velocity, Vector3D Angular) Speed(int world, int body)
+    {
+        var (b, origin, center) = parts[body];
+        if (b >= at.Bodies)
+            return default;
+        var (velocity, angular) = Speeds(world, b);
+        return (velocity + Vector3D.Cross(angular, Motion(world, b).Rotation.Rotate(center - origin)), angular);
+    }
+
+    public JointState JointAt(int world, int joint)
+    {
+        var from = at.DriveAt + joints[joint] * BatchSize.Drive;
+        return new(Get(world, from), 0, 0) { Effort = Get(world, from + 2) };
+    }
+
+    public double Time(int world) => Get(world, at.SumAt + BatchStep<T, TReal, KernelMemory>.Time);
+    /// <summary>摩擦と衝突、関節の抵抗と範囲の端で失われ、熱になった運動エネルギー。</summary>
+    public double Heat(int world) => Get(world, at.SumAt + BatchStep<T, TReal, KernelMemory>.Heat);
+    /// <summary>関節のモーターがした仕事の合計。</summary>
+    public double Work(int world) => Get(world, at.SumAt + BatchStep<T, TReal, KernelMemory>.Work);
+    /// <summary>今までに、同時に触れた点の数の最大。</summary>
+    public int MostContacts(int world) => Count(world, BatchStep<T, TReal, KernelMemory>.MostContacts);
+    /// <summary>計算を止めた理由。止まった世界は、それより後の時刻へ進まない。</summary>
+    public BatchFailure Failure(int world) => (BatchFailure)Count(world, BatchStep<T, TReal, KernelMemory>.Failure);
+
+    /// <summary>運動量、原点のまわりの角運動量、運動エネルギー、重力の位置エネルギー。</summary>
+    public ConservedTotals Totals(int world)
+    {
+        var sum = default(ConservedTotals);
+        for (var b = 0; b < at.Bodies; b++)
+        {
+            var pose = Motion(world, b);
+            var from = at.MotionAt + b * BatchSize.Motion;
+            var (momentum, spin) = (Vector(world, from + 10), Vector(world, from + 13));
+            var (velocity, angular) = Speeds(world, b);
+            sum += new ConservedTotals(masses[b], momentum, Vector3D.Cross(pose.Position, momentum) + spin, (Vector3D.Dot(momentum, velocity) + Vector3D.Dot(spin, angular)) / 2, 0)
+            {
+                Potential = -masses[b] * Vector3D.Dot(gravity, pose.Position),
+            };
+        }
+        return sum;
+    }
+
+    // ---- 状態の読み書き ----
+
+    private static long Pointer(MemoryBuffer buffer) => buffer.NativePtr;
+
+    private Pose Motion(int world, int b)
+    {
+        var from = at.MotionAt + b * BatchSize.Motion;
+        return new(Vector(world, from) + Vector(world, from + 3), new QuaternionD(Get(world, from + 6), Get(world, from + 7), Get(world, from + 8), Get(world, from + 9)).Normalized());
+    }
+
+    private (Vector3D Velocity, Vector3D Angular) Speeds(int world, int b)
+    {
+        var from = at.MotionAt + b * BatchSize.Motion;
+        return (Vector(world, from + 10) * (1 / masses[b]), inertias[b].Inverse().Turned(Motion(world, b).Rotation) * Vector(world, from + 13));
+    }
+
+    private long Index(int world, int i, int size) => data.Mixed != 0 ? (long)i * Worlds + world : (long)world * size + i;
+    private Vector3D Vector(int world, int i) => new(Get(world, i), Get(world, i + 1), Get(world, i + 2));
+
+    private double Get(int world, int i)
+    {
+        Fetch();
+        return TReal.ToDouble(mirror[Index(world, i, at.StateSize)]);
+    }
+
+    private int Count(int world, int i)
+    {
+        Fetch();
+        return mirrorWhole[Index(world, at.CountWhole + i, at.StateWholeSize)];
+    }
+
+    private void Put(int world, int i, IEnumerable<double> values)
+    {
+        foreach (var v in values)
+            mirror[Index(world, i++, at.StateSize)] = TReal.From(v);
+    }
+
+    private void Fetch()
+    {
+        if (current)
+            return;
+        state.CopyToCPU(mirror);
+        stateWholes.CopyToCPU(mirrorWhole);
+        current = true;
+    }
+
+    private void Edit()
+    {
+        Fetch();
+        edited = true;
+    }
+
+    private void Send()
+    {
+        if (ordered)
+            orders.CopyFromCPU(mirrorOrders);
+        ordered = false;
+        if (!edited)
+            return;
+        state.CopyFromCPU(mirror);
+        stateWholes.CopyFromCPU(mirrorWhole);
+        edited = false;
+    }
+
+    // ---- 組み立て ----
+
+    private static IEnumerable<double> Values(Vector3D v) => [v.X, v.Y, v.Z];
+    private static IEnumerable<double> Values(Matrix m) => [m.XX, m.YY, m.ZZ, m.XY, m.YZ, m.ZX];
+
+    private static void Put(double[] to, int at, IEnumerable<double> values)
+    {
+        foreach (var v in values)
+            to[at++] = v;
+    }
+
+    /// <summary>関節への指示を、BatchSize.Order の並びにする。</summary>
+    private static double[] Describe(JointMotor? motor, double brake) => motor switch
+    {
+        JointMotor.Turning m => [BatchStep<T, TReal, KernelMemory>.Turning, m.Speed, 0, 0, 0, 0, 0, m.Most, brake],
+        JointMotor.Placing m => [BatchStep<T, TReal, KernelMemory>.Placing, m.Angle, m.Fastest, 0, 0, 0, 0, m.Most, brake],
+        JointMotor.Swinging m => [BatchStep<T, TReal, KernelMemory>.Swinging, m.Middle, m.Reach, 2 * Math.PI / m.Period, m.Phase, m.OneSided ? 1 : 0, m.Fastest, m.Most, brake],
+        JointMotor.Pushing m => [BatchStep<T, TReal, KernelMemory>.Pushing, m.Torque, 0, 0, 0, 0, 0, m.Most, brake],
+        _ => [BatchStep<T, TReal, KernelMemory>.NoMotor, 0, 0, 0, 0, 0, 0, 0, brake],
+    };
+
+    private static int Other(Link link, int g) => link.A == g ? link.B : link.A;
+
+    private static (Vector3D Axis, Vector3D Mate, Vector3D U, Vector3D V) Axes(RigidJoint j)
+    {
+        var axis = j.Axis.Normalized();
+        var u = Vector3D.Cross(axis, Math.Abs(axis.X) < 0.7 ? Vector3D.UnitX : Vector3D.UnitY).Normalized();
+        return (axis, j.SecondAxis?.Normalized() ?? axis, u, Vector3D.Cross(axis, u));
+    }
+
+    private static Group MakeGroup(Member[] own)
+    {
+        var mass = own.Sum(p => p.Shape.Mass);
+        var origin = own.Aggregate(Vector3D.Zero, (sum, p) => sum + p.Shape.MassCenter * p.Shape.Mass) * (1 / mass);
+        var (momentum, spin) = (Vector3D.Zero, Vector3D.Zero);
+        foreach (var (shape, body, _) in own)
+        {
+            var (p, s) = shape.Motion(body.Velocity, origin);
+            (momentum, spin) = (momentum + p, spin + s);
+        }
+        return new()
+        {
+            Mass = mass, Origin = origin, Momentum = momentum, Spin = spin, Still = own.Any(p => p.Body.Fixed), Pivots = [.. own.Select(p => p.Body.Pivot).OfType<Vector3D>()],
+            Inertia = own.Aggregate(new Matrix(), (sum, p) => sum + p.Shape.Inertia + Matrix.Inertia(p.Shape.MassCenter - origin, p.Shape.Mass, 0)),
+            Radius = own.Max(p => (p.Shape.Center - origin).Length + p.Shape.Radius),
+        };
+    }
+
+    /// <summary>シーンの関節に、支点を表す関節を加える。支点が1つなら玉、2つならちょうつがいと同じ動きになる。</summary>
+    private static Link[] MakeLinks(Group[] groups, Member[] members, IReadOnlyList<RigidJoint> joints)
+    {
+        int Side(int body) => body == RigidJoint.Space ? -1 : members[body].Group;
+        bool Moves(int g) => g >= 0 && !groups[g].Still;
+        var links = joints.Select((j, i) => new Link(j, Side(j.First), Side(j.Second), i)).Where(l => Moves(l.A) || Moves(l.B)).ToList();
+        for (var g = 0; g < groups.Length; g++)
+        {
+            if (groups[g] is not { Still: false, Pivots: [var pivot, ..] pivots } own)
+                continue;
+            var axes = pivots.Select(p => p - pivot).Where(d => d.Length > 1e-6 * own.Radius).Select(d => d.Normalized()).ToList();
+            if (axes.Any(a => Vector3D.Cross(a, axes[0]).Length > 1e-6))
+                throw new BatchException("一直線に並ばない3つの支点で留めた物は、まだ同時に動かせません");
+            links.Add(new(new(axes.Count == 0 ? JointKind.Ball : JointKind.Hinge, RigidJoint.Space, 0, pivot, axes.Count == 0 ? Vector3D.UnitZ : axes[0]) { Collides = true }, -1, g, -1));
+        }
+        return [.. links];
+    }
+
+    /// <summary>動く物を、関節でつながった組ごとに、根から順に並べる。それぞれの物の、根の側の関節も返す。</summary>
+    private static (int[] Order, Link?[] Parent) Arrange(Group[] groups, Link[] links)
+    {
+        bool Moves(int g) => g >= 0 && !groups[g].Still;
+        var (order, parent) = (new List<int>(), new List<Link?>());
+        var used = new HashSet<Link>();
+        var seen = new HashSet<int>();
+        void Grow(int g, Link? from)
+        {
+            if (!seen.Add(g))
+                throw new BatchException("輪になった関節のつなぎ方は、まだ同時に動かせません");
+            order.Add(g);
+            parent.Add(from);
+            foreach (var l in links.Where(l => (l.A == g || l.B == g) && used.Add(l)))
+                Grow(Moves(Other(l, g)) ? Other(l, g) : throw new BatchException("動かない物や空間に2か所以上でつながった組は、まだ同時に動かせません"), l);
+        }
+        // 動かない物につながった組は、そこを根にする。
+        foreach (var l in links.Where(l => !Moves(l.A) || !Moves(l.B)))
+            if (used.Add(l))
+                Grow(Moves(l.A) ? l.A : l.B, l);
+        for (var g = 0; g < groups.Length; g++)
+            if (Moves(g) && !seen.Contains(g))
+                Grow(g, null);
+        return ([.. order], [.. parent]);
+    }
+
+    private static BatchLayout Lay(int bodies, int parts, int pairs, int contacts, int drives, int span)
+    {
+        var at = new BatchLayout { Bodies = bodies, Pairs = pairs, Contacts = contacts, Springs = pairs == 0 ? 1 : 2 * contacts, Span = span };
+        at.Rows = Math.Max(3 * contacts + drives, 3 * at.Springs);
+        var next = 0;
+        int Take(int size)
+        {
+            var from = next;
+            next += size;
+            return from;
+        }
+        (at.BodyAt, at.PartAt, at.JointAt) = (Take(bodies * BatchSize.Body), Take(parts * BatchSize.Part), Take(0));
+        next = 0;
+        (at.BodyWhole, at.PartWhole, at.PairWhole) = (Take(bodies * BatchSize.BodyWhole), Take(parts * BatchSize.PartWhole), Take(0));
+        next = 0;
+        (at.MotionAt, at.DriveAt, at.SumAt, at.OldAt) = (Take(bodies * BatchSize.Motion), Take(bodies * BatchSize.Drive), Take(BatchStep<T, TReal, KernelMemory>.Sums), Take(contacts * 7));
+        at.StateSize = next;
+        next = 0;
+        (at.WeakWhole, at.CountWhole, at.OldWhole) = (Take(bodies), Take(BatchStep<T, TReal, KernelMemory>.Counts), Take(contacts * 2));
+        at.StateWholeSize = next;
+        next = 0;
+        var six = (bodies + 1) * 6;
+        (at.StartAt, at.PushedAt, at.SpeedAt, at.FirstSpeedAt, at.ShiftAt, at.LoadAt) = (Take(six), Take(six), Take(six), Take(six), Take(six), Take(six));
+        (at.MoveAt, at.TurnAt, at.TreeAt) = (Take(bodies * 7), Take(bodies * 12), Take(bodies * BatchSize.Tree));
+        (at.ContactAt, at.SpringAt, at.RowAt) = (Take(contacts * BatchSize.Contact), Take(at.Springs * BatchSize.Spring), Take(at.Rows * (12 + 6 * span)));
+        (at.DrivenAt, at.PointAt, at.EdgeAt) = (Take(drives * BatchSize.Driven), Take(BatchSize.MostPoints * BatchSize.Point), Take(BatchSize.MostEdges * 12));
+        at.WorkSize = next;
+        next = 0;
+        (at.FlagWhole, at.TreeWhole) = (Take(4 * (bodies + 1)), Take(bodies * BatchTree<T, TReal, KernelMemory>.WholeSize));
+        (at.ContactWhole, at.SpringWhole, at.RowWhole) = (Take(contacts * BatchSize.ContactWhole), Take(at.Springs * BatchSize.SpringWhole), Take(at.Rows * 2));
+        (at.DrivenWhole, at.PointWhole) = (Take(drives * BatchSize.DrivenWhole), Take(3 * BatchSize.MostPoints));
+        at.WorkWholeSize = next;
+        return at;
+    }
+}

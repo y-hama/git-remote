@@ -33,6 +33,11 @@ if (builder.Configuration["speed"] is { } only)
     SpeedTest.RunToFile(app.Services.GetRequiredService<ComputeDevices>(), builder.Configuration["folder"] ?? "scenes", only);
     return;
 }
+if (builder.Configuration["many"] is { } part)
+{
+    SpeedTest.RunToFile(app.Services.GetRequiredService<ComputeDevices>(), builder.Configuration["folder"] ?? "scenes", part, many: true);
+    return;
+}
 app.MapGet("/health", () => "ok");
 app.MapGrpcService<SceneApi>();
 app.MapGrpcService<SimulationApi>();
