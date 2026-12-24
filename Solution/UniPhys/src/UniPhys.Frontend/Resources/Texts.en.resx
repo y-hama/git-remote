@@ -297,6 +297,29 @@
   <data name="LearningSave" xml:space="preserve"><value>Save…</value></data>
   <data name="LearningSaved" xml:space="preserve"><value>Saved the unit and the code</value></data>
   <data name="LearningFileHint" xml:space="preserve"><value>The unit, code and run settings as one file</value></data>
+  <data name="LearningResultName" xml:space="preserve"><value>result</value></data>
+  <data name="LearningResultSave" xml:space="preserve"><value>Save result…</value></data>
+  <data name="LearningResultSaveHint" xml:space="preserve"><value>Save what has been learned, with the unit and code</value></data>
+  <data name="LearningResultSaved" xml:space="preserve"><value>Saved the learned result</value></data>
+  <data name="LearningResultLoad" xml:space="preserve"><value>Run a learned result…</value></data>
+  <data name="LearningResultLoadHint" xml:space="preserve"><value>Load a saved result and let the body in this scene act on its own</value></data>
+  <data name="LearningAutonomy" xml:space="preserve"><value>Acting on its own (not training)</value></data>
+  <data name="LearningAutonomyHint" xml:space="preserve"><value>You can move lights. Moving a body starts over</value></data>
+  <data name="LearningAutonomyStarted" xml:space="preserve"><value>Running the learned result. You can move lights while it runs</value></data>
+  <data name="LearningAutonomyStop" xml:space="preserve"><value>Stop</value></data>
+  <data name="LearningAutonomyFailed" xml:space="preserve"><value>Cannot run in this scene</value></data>
+  <data name="LearningResults" xml:space="preserve"><value>Learned results…</value></data>
+  <data name="LearningResultsHint" xml:space="preserve"><value>Pick a learned result and run it in this scene. The learned body is added if missing</value></data>
+  <data name="LearningResultsTitle" xml:space="preserve"><value>Learned results</value></data>
+  <data name="LearningResultsNone" xml:space="preserve"><value>None yet. Running a learning keeps the latest and the best result</value></data>
+  <data name="LearningResultsNote" xml:space="preserve"><value>A learned result holds what was learned up to then. Each run keeps the latest and the best. Score is the mean reward; higher is better</value></data>
+  <data name="LearningResultsRound" xml:space="preserve"><value>Updates</value></data>
+  <data name="LearningResultsScore" xml:space="preserve"><value>Score</value></data>
+  <data name="LearningResultsBest" xml:space="preserve"><value>Best</value></data>
+  <data name="LearningResultsRun" xml:space="preserve"><value>Run</value></data>
+  <data name="LearningResultsOpen" xml:space="preserve"><value>Open a file…</value></data>
+  <data name="LearningResultsClose" xml:space="preserve"><value>Close</value></data>
+  <data name="LearningResultsLatest" xml:space="preserve"><value>Latest</value></data>
   <data name="StructurePropertyName" xml:space="preserve"><value>{0}: {1}</value></data>
   <data name="Times" xml:space="preserve"><value> (factor)</value></data>
   <data name="Mixed" xml:space="preserve"><value> (differs by part)</value></data>

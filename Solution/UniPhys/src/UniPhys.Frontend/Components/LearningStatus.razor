@@ -15,6 +15,29 @@
             <button aria-pressed="@(l.Watching ? "true" : "false")" data-testid="learning-watch" title="@L["LearningWatchHint"]"
                     @onclick="() => App.LearningAct(l.Watching ? LearningAction.LearningUnwatch : LearningAction.LearningWatch)">@L["LearningWatch"]</button>
         }
+        @if (l.Recorded)
+        {
+            <button data-testid="learning-results" title="@L["LearningResultsHint"]" @onclick="App.ShowResults">@L["LearningResults"]</button>
+        }
+        @if (l.Rounds > 0)
+        {
+            <button data-testid="result-save" title="@L["LearningResultSaveHint"]" @onclick="App.SaveResult">@L["LearningResultSave"]</button>
+        }
         <button data-testid="learning-stop" @onclick="() => App.LearningAct(LearningAction.LearningStop)">@L["LearningStop"]</button>
+    </div>
+}
+
+@if (App.Status?.Learning is { Editing: false, Autonomous: true } a)
+{
+    <div class="learning-status autonomy" data-testid="autonomy-status">
+        @if (a.AutonomyError.Length > 0)
+        {
+            <span class="error">@L["LearningAutonomyFailed"]: @a.AutonomyError</span>
+        }
+        else
+        {
+            <span title="@L["LearningAutonomyHint"]">@L["LearningAutonomy"]</span>
+        }
+        <button data-testid="autonomy-stop" @onclick="() => App.LearningAct(LearningAction.LearningStopAutonomy)">@L["LearningAutonomyStop"]</button>
     </div>
 }

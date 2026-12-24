@@ -30,7 +30,7 @@ public sealed record PhysicsSample(double Time, PhysicsData Data);
 /// </summary>
 public sealed class AppState : BackgroundService
 {
-    public static readonly ImmutableArray<string> SceneFiles = [".uniphys.json"], MeshFiles = [".stl", ".obj"], GroupFiles = [".uniphys-group.json"], LearningFiles = [".uniphys-learn.json"];
+    public static readonly ImmutableArray<string> SceneFiles = [".uniphys.json"], MeshFiles = [".stl", ".obj"], GroupFiles = [".uniphys-group.json"], LearningFiles = [".uniphys-learn.json"], ResultFiles = [".uniphys-policy.json"];
 
     private readonly SceneService.SceneServiceClient scenes;
     private readonly SimulationService.SimulationServiceClient simulation;
@@ -181,6 +181,48 @@ public sealed class AppState : BackgroundService
             logger.LogWarning("コードを調べられませんでした: {Reason}", e.Status);
             return null;
         }
+    }
+
+    /// <summary>学習結果の一覧。開いていなければ null。</summary>
+    public ResultList? Results { get; private set; }
+
+    public async Task ShowResults()
+    {
+        try
+        {
+            Results = await learning.ListResultsAsync(new());
+        }
+        catch (RpcException e)
+        {
+            logger.LogWarning("学習結果の一覧を取得できませんでした: {Reason}", e.Status);
+        }
+        Changed?.Invoke();
+    }
+
+    public void CloseResults()
+    {
+        Results = null;
+        Changed?.Invoke();
+    }
+
+    public async Task RunResult(string path)
+    {
+        Results = null;
+        if (Report(await Call(learning.LoadResultAsync(new() { Path = path }))))
+            Notify(L["LearningAutonomyStarted"], false);
+        Changed?.Invoke();
+    }
+
+    public void SaveResult() => ShowFiles(new(true, ResultFiles, L["LearningResultName"], async path =>
+    {
+        if (Report(await Call(learning.SaveResultAsync(new() { Path = path }))))
+            Notify(L["LearningResultSaved"], false);
+    }));
+
+    public void LoadResult()
+    {
+        Results = null;
+        ShowFiles(new(false, ResultFiles, "", RunResult));
     }
 
     public async Task<bool> SaveSetup(LearningSetupData setup)

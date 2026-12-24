@@ -297,6 +297,29 @@
   <data name="LearningSave" xml:space="preserve"><value>保存…</value></data>
   <data name="LearningSaved" xml:space="preserve"><value>ユニットとコードを保存しました</value></data>
   <data name="LearningFileHint" xml:space="preserve"><value>ユニット、コード、回し方を1組のファイルにする</value></data>
+  <data name="LearningResultName" xml:space="preserve"><value>学習結果</value></data>
+  <data name="LearningResultSave" xml:space="preserve"><value>結果を保存…</value></data>
+  <data name="LearningResultSaveHint" xml:space="preserve"><value>今までに学んだ結果を、ユニット、コードと一緒に保存する</value></data>
+  <data name="LearningResultSaved" xml:space="preserve"><value>学習結果を保存しました</value></data>
+  <data name="LearningResultLoad" xml:space="preserve"><value>学習結果で動かす…</value></data>
+  <data name="LearningResultLoadHint" xml:space="preserve"><value>保存した学習結果を読み込み、このシーンの体を自律で動かす</value></data>
+  <data name="LearningAutonomy" xml:space="preserve"><value>自律動作中（学習はしていません）</value></data>
+  <data name="LearningAutonomyHint" xml:space="preserve"><value>明かりは動かせます。物を動かすと、初めから動きます</value></data>
+  <data name="LearningAutonomyStarted" xml:space="preserve"><value>学習結果で動かし始めました。明かりは、動かしている間も置き直せます</value></data>
+  <data name="LearningAutonomyStop" xml:space="preserve"><value>自律動作を止める</value></data>
+  <data name="LearningAutonomyFailed" xml:space="preserve"><value>このシーンでは動かせません</value></data>
+  <data name="LearningResults" xml:space="preserve"><value>学習結果…</value></data>
+  <data name="LearningResultsHint" xml:space="preserve"><value>記録した学習結果を選んで、このシーンで動かす。学んだ物がシーンに無ければ呼び出す</value></data>
+  <data name="LearningResultsTitle" xml:space="preserve"><value>学習結果</value></data>
+  <data name="LearningResultsNone" xml:space="preserve"><value>まだありません。学習を実行すると、最新と一番成績のよい学習結果を自動で残します</value></data>
+  <data name="LearningResultsNote" xml:space="preserve"><value>学習結果は、その時点まで学んだ中身です。学習を実行するごとに、最新と一番成績のよいものの2つを残します。成績は報酬の平均で、大きいほどよい値です</value></data>
+  <data name="LearningResultsRound" xml:space="preserve"><value>学習回数</value></data>
+  <data name="LearningResultsScore" xml:space="preserve"><value>成績</value></data>
+  <data name="LearningResultsBest" xml:space="preserve"><value>一番よい</value></data>
+  <data name="LearningResultsRun" xml:space="preserve"><value>動かす</value></data>
+  <data name="LearningResultsOpen" xml:space="preserve"><value>ファイルから開く…</value></data>
+  <data name="LearningResultsClose" xml:space="preserve"><value>閉じる</value></data>
+  <data name="LearningResultsLatest" xml:space="preserve"><value>最新</value></data>
   <data name="StructurePropertyName" xml:space="preserve"><value>{0}の{1}</value></data>
   <data name="Times" xml:space="preserve"><value>（倍率）</value></data>
   <data name="Mixed" xml:space="preserve"><value>（部品ごとに違う）</value></data>
