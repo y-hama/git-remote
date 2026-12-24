@@ -464,7 +464,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
     // 繰り返しに入る前に Strip に取り出し、レジスタに置く。
 
     /// <summary>行の向きの速さ。rates は、自由度の速さの場所。</summary>
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static T Rate(in BatchCell<T, TMemory> c, int row, int rates)
     {
         var work = c.Numbers;
@@ -484,7 +484,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
     }
 
     /// <summary>行の力積を加えた分だけ、自由度の速さを変える。</summary>
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void Kick(in BatchCell<T, TMemory> c, int row, T push, int rates)
     {
         if (push == T.Zero)
@@ -507,7 +507,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
     // 1つの点の法線と接線の3行は、同じ物の組に加わるので、自由度の並びが同じ。
 
     /// <summary>行 row の力積を加え、続く2つの行（接線）の速さを返す。</summary>
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static (T U, T V) KickThenSlip(in BatchCell<T, TMemory> c, int row, T push, int rates)
     {
         var work = c.Numbers;
@@ -532,7 +532,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
     }
 
     /// <summary>行 row + 1 と row + 2（接線）の力積を、まとめて加える。</summary>
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void KickSlip(in BatchCell<T, TMemory> c, int row, T first, T second, int rates)
     {
         var work = c.Numbers;
