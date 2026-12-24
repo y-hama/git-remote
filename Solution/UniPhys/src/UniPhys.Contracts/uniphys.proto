@@ -36,6 +36,7 @@ service LearningService {
   rpc Assist(AssistRequest) returns (AssistReply);   // コードのエディタの支援
   rpc SaveResult(PathRequest) returns (Result);      // 学習中の最新の結果を保存する
   rpc LoadResult(PathRequest) returns (Result);      // 学習結果を読み込み、普段のシーンの体を自律で動かす
+  rpc ListResults(Empty) returns (ResultList);       // 学習中に記録した学習結果の一覧
 }
 service ViewService {
   rpc SetView(ViewRequest) returns (Result);
@@ -189,7 +190,12 @@ message LearningData {
   string error = 8;
   bool autonomous = 9;          // 読み込んだ結果で、普段のシーンを動かしている
   string autonomy_error = 10;
+  bool recorded = 11;           // 今の学習の学習結果を記録した
 }
+
+message ResultList { repeated ResultRun runs = 1; }
+message ResultRun { string name = 1; repeated ResultEntry results = 2; }   // 学習を1回実行した分。最新と一番よいもの
+message ResultEntry { string path = 1; int64 round = 2; double score = 3; bool best = 4; }
 
 message NewSceneRequest { Scale scale = 1; }
 message PathRequest { string path = 1; }

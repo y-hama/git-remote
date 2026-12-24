@@ -143,6 +143,11 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
         {
             before = await frame.GetAttributeAsync("data-frame");
             await page.GetByTestId("result-load").ClickAsync();
+            var results = page.GetByTestId("results-dialog");
+            // 学習を止めた時に、学習結果が記録されている。
+            await Expect(results.GetByTestId("results-run").First).ToBeVisibleAsync(new() { Timeout = 30000 });
+            await Shot(page, "7-学習結果の一覧");
+            await results.GetByTestId("results-open").ClickAsync();
             await page.GetByTestId("entry").Filter(new() { HasText = "結果の保存" }).ClickAsync();
             await page.GetByTestId("file-accept").ClickAsync();
             var autonomy = page.GetByTestId("autonomy-status");
@@ -151,6 +156,25 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
             await Shot(page, "6-自律動作");
             await page.GetByTestId("autonomy-stop").ClickAsync();
             await Expect(autonomy).ToHaveCountAsync(0);
+
+            // 一覧から選んでも動く。
+            await page.GetByTestId("result-load").ClickAsync();
+            await results.GetByTestId("results-run").First.ClickAsync();
+            await Expect(autonomy).ToContainTextAsync("自律動作中", new() { Timeout = 30000 });
+            await page.GetByTestId("autonomy-stop").ClickAsync();
+
+            // ロボットの無いシーンでは、学んだロボットを呼び出して動かす。
+            var robot = page.GetByTestId("node").Filter(new() { HasText = "四足歩行ロボット" });
+            await robot.First.ClickAsync();
+            await page.GetByTestId("delete").ClickAsync();
+            await Expect(robot).ToHaveCountAsync(0);
+            await Shot(page, "8-ロボットを消したシーン");
+            await page.GetByTestId("result-load").ClickAsync();
+            await results.GetByTestId("results-run").First.ClickAsync();
+            await Expect(autonomy).ToContainTextAsync("自律動作中", new() { Timeout = 30000 });
+            await Expect(robot.First).ToBeVisibleAsync();
+            await Shot(page, "9-呼び出して自律動作");
+            await page.GetByTestId("autonomy-stop").ClickAsync();
         }
         finally
         {

@@ -12,6 +12,9 @@ namespace UniPhys.Learning;
 /// <param name="Statistics">観測をそろえる値。</param>
 public sealed record LearnedPolicy(LearningSetup Setup, float[] Weights, float[] Statistics)
 {
+    /// <summary>学習した回数。</summary>
+    public long Round { get; init; }
+
     private const string format = "uniphys-policy";
 
     public void Save(string path)
@@ -27,6 +30,7 @@ public sealed record LearnedPolicy(LearningSetup Setup, float[] Weights, float[]
         {
             ["format"] = format,
             ["version"] = 1,
+            ["round"] = Round,
             ["setup"] = JsonNode.Parse(SceneSerializer.Serialize(Setup.Unit with { Learning = Setup })),
             ["weights"] = Pack(Weights),
             ["statistics"] = Pack(Statistics),
@@ -50,7 +54,7 @@ public sealed record LearnedPolicy(LearningSetup Setup, float[] Weights, float[]
                 var bytes = Convert.FromBase64String(text);
                 return [.. Enumerable.Range(0, bytes.Length / sizeof(float)).Select(i => BinaryPrimitives.ReadSingleLittleEndian(bytes.AsSpan(i * sizeof(float))))];
             }
-            return new(setup, Unpack((string)root["weights"]!), Unpack((string)root["statistics"]!));
+            return new(setup, Unpack((string)root["weights"]!), Unpack((string)root["statistics"]!)) { Round = (long?)root["round"] ?? 0 };
         }
         catch (Exception e) when (e is JsonException or FormatException or InvalidOperationException or NullReferenceException)
         {

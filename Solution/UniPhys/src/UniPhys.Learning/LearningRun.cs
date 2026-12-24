@@ -29,13 +29,15 @@ public sealed class LearningRun : IDisposable
     private volatile Scene? placed;
     private volatile LearningProgress progress = new();
 
-    private sealed record Latest(float[] Weights, float[] Statistics);
+    private sealed record Latest(float[] Weights, float[] Statistics, long Round);
 
     /// <param name="moved">実行世界が動くたびに呼ぶ。</param>
     /// <exception cref="UserCodeException">コードをコンパイルできないか、設定が正しくない。</exception>
     /// <exception cref="UniPhys.Physics.Continuum.BatchException">まだ同時に動かせない物がある。</exception>
-    public LearningRun(ComputeDevices devices, LearningSetup setup, Func<string, MeshBvh?> meshes, Action moved)
+    public LearningRun(ComputeDevices devices, LearningSetup setup, Func<string, MeshBvh?> meshes, Action moved, string? records = null, int recordEvery = RecordEvery)
     {
+        this.records = records is null ? null : new(records);
+        this.recordEvery = Math.Max(1, recordEvery);
         (this.setup, unit, Units) = (setup, setup.Unit, setup.Properties.Units);
         var (p, settings) = (setup.Properties, new PpoSettings(Seed: setup.Properties.Seed));
         try
@@ -58,9 +60,21 @@ public sealed class LearningRun : IDisposable
         acting.Start();
     }
 
+    /// <summary>何回学習するごとに、学習結果を記録するか。</summary>
+    public const int RecordEvery = 10;
+
+    private readonly LearningRecords? records;
+    private readonly int recordEvery;
+    private double rewards;
+    private int unrecorded;
+    private long rounds;
+    private volatile bool recorded;
+
     public int Units { get; }
+    /// <summary>学習結果を記録したか。</summary>
+    public bool Recorded => recorded;
     /// <summary>今までに学習した結果。まだ1回も学習していなければ null。</summary>
-    public LearnedPolicy? Result => latest is { } l ? new(setup, l.Weights, l.Statistics) : null;
+    public LearnedPolicy? Result => latest is { } l ? new(setup, l.Weights, l.Statistics) { Round = l.Round } : null;
     public LearningProgress Progress => progress;
 
     /// <summary>実行世界を動かすか。</summary>
@@ -87,6 +101,8 @@ public sealed class LearningRun : IDisposable
         stop.Cancel();
         learning.Join();
         acting.Join();
+        // 止める時に、まだ記録していない分を残す。
+        Guard(Record);
         Release();
     }
 
@@ -124,12 +140,23 @@ public sealed class LearningRun : IDisposable
             trainer.Learn();
             var read = trainer.Read();
             var (weights, statistics) = trainer.Export();
-            latest = new(weights, statistics);
+            latest = new(weights, statistics, rounds = trainer.Round);
+            rewards += read.Reward;
+            if (++unrecorded >= recordEvery)
+                Record();
             var simulated = steps * world.Time;
             if (speed > 0)
                 stop.Token.WaitHandle.WaitOne(TimeSpan.FromSeconds(Math.Max(0, simulated / speed - clock.Elapsed.TotalSeconds)));
             progress = progress with { Rounds = trainer.Round, Reward = read.Reward, Ratio = simulated / clock.Elapsed.TotalSeconds };
         }
+    }
+
+    private void Record()
+    {
+        if (records is null || unrecorded == 0 || Result is not { } result)
+            return;
+        records.Add(result, rounds, rewards / unrecorded);
+        (rewards, unrecorded, recorded) = (0, 0, true);
     }
 
     private void Act(Action moved)

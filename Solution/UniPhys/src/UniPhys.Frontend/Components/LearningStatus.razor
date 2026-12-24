@@ -15,6 +15,10 @@
             <button aria-pressed="@(l.Watching ? "true" : "false")" data-testid="learning-watch" title="@L["LearningWatchHint"]"
                     @onclick="() => App.LearningAct(l.Watching ? LearningAction.LearningUnwatch : LearningAction.LearningWatch)">@L["LearningWatch"]</button>
         }
+        @if (l.Recorded)
+        {
+            <button data-testid="learning-results" title="@L["LearningResultsHint"]" @onclick="App.ShowResults">@L["LearningResults"]</button>
+        }
         @if (l.Rounds > 0)
         {
             <button data-testid="result-save" title="@L["LearningResultSaveHint"]" @onclick="App.SaveResult">@L["LearningResultSave"]</button>

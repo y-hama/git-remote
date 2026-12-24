@@ -122,11 +122,17 @@ public static partial class UserCode
         """;
 
     /// <exception cref="UserCodeException">コンパイルできない。</exception>
-    public static IUserKernels Compile(string code, UnitNames names)
+    /// <param name="acting">学習せずに動かすだけ。Reward と Done は使わないので中身を消し、その中の名前は無くてもよい。</param>
+    public static IUserKernels Compile(string code, UnitNames names, bool acting = false)
     {
         var tree = CSharpSyntaxTree.ParseText(head + code + tail);
         var rewriter = new Names(names);
-        var root = rewriter.Visit(tree.GetRoot())!;
+        var parsed = tree.GetRoot();
+        if (acting)
+            parsed = parsed.ReplaceNodes(parsed.DescendantNodes().OfType<MethodDeclarationSyntax>().Where(m => m.Identifier.Text is "Reward" or "Done"),
+                (_, m) => m.WithBody(null).WithExpressionBody(SyntaxFactory.ArrowExpressionClause(SyntaxFactory.ParseExpression(" default")))
+                    .WithSemicolonToken(SyntaxFactory.Token(SyntaxKind.SemicolonToken)).WithTrailingTrivia(SyntaxFactory.ElasticLineFeed));
+        var root = rewriter.Visit(parsed)!;
         if (rewriter.Errors.Count > 0)
             throw new UserCodeException(string.Join('\n', rewriter.Errors));
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(f => MetadataReference.CreateFromFile(f));
