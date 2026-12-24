@@ -124,7 +124,14 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         var most = contacts > 0 ? contacts : pairs.Count == 0 ? 1 : 32 + order.Sum(g => Round(g) ? 20 : 8);
         var drives = Enumerable.Range(0, n).Sum(i => parent[i] is not { } j ? 0 : j.Setup.Kind == JointKind.Ball ? j.Setup.Range is null ? 0 : 1 : 4);
         ContactLimit = most;
-        at = Lay(n, sorted.Length, pairs.Count, most, drives, way[n], span, rowSpan);
+        // 物の組ごとに、調べる物体の組の番号の先頭を持つ。
+        var near = 0;
+        foreach (var k in Enumerable.Range(0, pairs.Count))
+        {
+            pairs[k] = [.. pairs[k], near];
+            near += (pairs[k][3] - pairs[k][2]) * (pairs[k][5] - pairs[k][4]);
+        }
+        at = Lay(n, sorted.Length, pairs.Count, most, drives, way[n], span, rowSpan, near);
         // カーネルの中では、データの番号を 32 ビットの整数で数える。
         if ((long)Math.Max(at.WorkSize, at.StateSize) * worlds > int.MaxValue)
             throw new BatchException($"世界の数が多すぎます。{int.MaxValue / Math.Max(at.WorkSize, at.StateSize)} 個までにしてください");
@@ -612,7 +619,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         return ([.. order], [.. parent]);
     }
 
-    private static BatchLayout Lay(int bodies, int parts, int pairs, int contacts, int drives, int ways, int span, int rowSpan)
+    private static BatchLayout Lay(int bodies, int parts, int pairs, int contacts, int drives, int ways, int span, int rowSpan, int near)
     {
         var at = new BatchLayout { Bodies = bodies, Pairs = pairs, Contacts = contacts, Springs = pairs == 0 ? 1 : 2 * contacts, Ways = ways, Span = span, RowSpan = rowSpan };
         at.Rows = Math.Max(3 * contacts + drives, 3 * at.Springs);
@@ -644,6 +651,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         at.Dense = Math.Min(at.Rows, BatchSize.MostDense);
         at.PairAt = Take(at.Dense * (2 * at.Dense + 4));
         at.PushAt = Take(bodies * 6);
+        at.NearAt = Take(near * 2);
         at.WorkSize = next;
         next = 0;
         at.FlagWhole = Take(2 * bodies + ways);

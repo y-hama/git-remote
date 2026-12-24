@@ -27,7 +27,7 @@ public struct BatchLayout
     public int MotionAt, DriveAt, SumAt, OldAt, KeptRateAt, OldBiasAt, OldMassAt, LoadAt, ImpactAt;
     public int WeakWhole, CountWhole, OldWhole;
     // 途中の計算に使う場所。
-    public int SpeedAt, OffsetAt, TurnAt, WholeAt, CurveAt, ForceAt, KeptAt, NeededAt, RateAt, FirstRateAt, ShiftAt, BiasAt, DampAt, AxisAt, MassAt, SplitAt, ContactAt, SpringAt, RowAt, DrivenAt, PointAt, EdgeAt, PairAt, PushAt;
+    public int SpeedAt, OffsetAt, TurnAt, WholeAt, CurveAt, ForceAt, KeptAt, NeededAt, RateAt, FirstRateAt, ShiftAt, BiasAt, DampAt, AxisAt, MassAt, SplitAt, ContactAt, SpringAt, RowAt, DrivenAt, PointAt, EdgeAt, PairAt, PushAt, NearAt;
     public int FlagWhole, ContactWhole, SpringWhole, RowWhole, DrivenWhole, PointWhole;
     public int StateSize, StateWholeSize, WorkSize, WorkWholeSize;
 }
@@ -37,7 +37,7 @@ internal static class BatchSize
 {
     /// <summary>物体1つの、変わらない性質の数。</summary>
     public const int Body = 16, Part = 15, Joint = 25;
-    public const int BodyWhole = 12, PartWhole = 2, PairWhole = 6;
+    public const int BodyWhole = 12, PartWhole = 2, PairWhole = 7;
     /// <summary>位置、位置の端数、向き、運動量、角運動量。</summary>
     public const int Motion = 16;
     /// <summary>関節1つの、今の値、位相、前の力4つ、値の端数、玉の関節の相対的な向き。</summary>
