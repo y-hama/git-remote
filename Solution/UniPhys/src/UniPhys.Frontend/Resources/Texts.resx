@@ -297,4 +297,15 @@
   <data name="LearningSave" xml:space="preserve"><value>保存…</value></data>
   <data name="LearningSaved" xml:space="preserve"><value>ユニットとコードを保存しました</value></data>
   <data name="LearningFileHint" xml:space="preserve"><value>ユニット、コード、回し方を1組のファイルにする</value></data>
+  <data name="LearningResultName" xml:space="preserve"><value>学習結果</value></data>
+  <data name="LearningResultSave" xml:space="preserve"><value>結果を保存…</value></data>
+  <data name="LearningResultSaveHint" xml:space="preserve"><value>今までに学んだ結果を、ユニット、コードと一緒に保存する</value></data>
+  <data name="LearningResultSaved" xml:space="preserve"><value>学習結果を保存しました</value></data>
+  <data name="LearningResultLoad" xml:space="preserve"><value>学習結果で動かす…</value></data>
+  <data name="LearningResultLoadHint" xml:space="preserve"><value>保存した学習結果を読み込み、このシーンの体を自律で動かす</value></data>
+  <data name="LearningAutonomy" xml:space="preserve"><value>自律動作中（学習はしていません）</value></data>
+  <data name="LearningAutonomyHint" xml:space="preserve"><value>明かりは動かせます。物を動かすと、初めから動きます</value></data>
+  <data name="LearningAutonomyStarted" xml:space="preserve"><value>学習結果で動かし始めました。明かりは、動かしている間も置き直せます</value></data>
+  <data name="LearningAutonomyStop" xml:space="preserve"><value>自律動作を止める</value></data>
+  <data name="LearningAutonomyFailed" xml:space="preserve"><value>このシーンでは動かせません</value></data>
 </root>

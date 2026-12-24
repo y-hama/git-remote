@@ -122,6 +122,7 @@ public sealed class Engine : IDisposable
     /// <summary>学習設定の画面を開いている間、普段のシーンを預かる。</summary>
     private Scene? stashed;
     private volatile LearningRun? learning;
+    private volatile PolicyRun? autonomy;
 
     private volatile EngineState state;
     private volatile RenderedFrame? frame;
@@ -157,6 +158,8 @@ public sealed class Engine : IDisposable
     public RenderedFrame? LatestFrame => frame;
     /// <summary>裏で回している学習。無ければ null。</summary>
     public LearningRun? Learning => learning;
+    /// <summary>学習結果で普段のシーンを動かしている。無ければ null。</summary>
+    public PolicyRun? Autonomy => autonomy;
     public ComputeDevices Devices => devices;
     /// <summary>画面に出すものが変わった。</summary>
     public void Redraw() => changed.Set();
@@ -244,6 +247,7 @@ public sealed class Engine : IDisposable
         rendering.Join();
         encoding.Join();
         learning?.Dispose();
+        autonomy?.Dispose();
         session.Reset();
     }
 
@@ -366,6 +370,7 @@ public sealed class Engine : IDisposable
         view ??= state;
         var scene = session.Scene;
         var world = session.Look();
+        autonomy?.Update(scene);
         Remember(world);
         if (view.Selection is { } selected && !scene.Nodes.ContainsKey(selected))
             view = view with { Selection = null };
@@ -444,6 +449,10 @@ public sealed class Engine : IDisposable
                         Shown = watching with { View = s.Scene.View with { ActiveCamera = s.Scene.View.ActiveCamera is { } a && watching.Nodes.ContainsKey(a) ? a : null } },
                         World = null, Selection = null,
                     };
+                // 学習結果で動かしている間は、普段のシーンの体を、今の姿勢で映す。
+                var self = watching is null ? autonomy?.Placed : null;
+                if (self is not null)
+                    s = s with { Shown = self with { View = s.Scene.View }, World = null };
                 var camera = Camera.Of(s.Shown);
                 if (s.PreviewAspect is { } aspect)
                     camera = camera.Contain(s.Width, s.Height, aspect).Contain(aspect, 1, (double)s.Width / s.Height);
@@ -658,6 +667,11 @@ public sealed class Engine : IDisposable
             else
                 engine.recorder?.Cancel();
         }
+
+        public PolicyRun? TakeAutonomy() => Interlocked.Exchange(ref engine.autonomy, null);
+
+        /// <summary>自律で動かすものを差し替える。前のものは返すので、呼んだ側が捨てる。</summary>
+        public PolicyRun? SetAutonomy(PolicyRun run) => Interlocked.Exchange(ref engine.autonomy, run);
 
         public LearningRun? TakeLearning() => Interlocked.Exchange(ref engine.learning, null);
 

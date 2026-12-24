@@ -129,6 +129,67 @@ public sealed class LearningApi(Engine engine) : LearningService.LearningService
         }
     }
 
+    /// <summary>学習結果のファイル。</summary>
+    public const string ResultExtension = ".uniphys-policy.json";
+
+    public override Task<Result> SaveResult(PathRequest request, ServerCallContext context)
+    {
+        if (engine.Learning?.Result is not { } result)
+            return Task.FromResult(Mapping.Invalid(new("保存できる学習結果がありません。学習を実行して、更新が1回以上進んでから保存してください", "There is no learned result yet")));
+        var path = Path.GetFullPath(request.Path);
+        if (!path.EndsWith(ResultExtension, StringComparison.OrdinalIgnoreCase))
+            path += ResultExtension;
+        try
+        {
+            result.Save(path);
+            return Task.FromResult(new Result());
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return Task.FromResult(Mapping.Invalid(new("ファイルに保存できません", "Cannot save the file")));
+        }
+    }
+
+    public override async Task<Result> LoadResult(PathRequest request, ServerCallContext context)
+    {
+        await building.WaitAsync(context.CancellationToken);
+        try
+        {
+            var policy = LearnedPolicy.Load(Path.GetFullPath(request.Path));
+            var (scene, editing, busy) = await engine.Invoke(e => (e.Session.Scene, e.View.EditingUnit, e.Busy));
+            if (editing || busy)
+                return Mapping.Invalid(new("学習設定の画面を閉じ、出力を終えてから読み込んでください", "Close the learning screen and finish the output first"));
+            engine.Meshes.LoadAll(scene);
+            var run = await Task.Run(() => new PolicyRun(engine.Devices, policy, scene, engine.Meshes.Find, engine.Redraw));
+            var before = await engine.Invoke(e =>
+            {
+                if (engine.Learning is { } watched)
+                    watched.Watching = false;
+                return e.SetAutonomy(run);
+            });
+            before?.Dispose();
+            return new();
+        }
+        catch (SceneFormatException e)
+        {
+            return Mapping.Invalid(e.Text);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return Mapping.Invalid(new("ファイルを開けません", "Cannot open the file"));
+        }
+        // 書いたコードを動かすので、どんな失敗も、理由を画面に返す。
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            var text = $"このシーンでは動かせません: {e.Message}";
+            return Mapping.Invalid(new(text, $"Cannot run in this scene: {e.Message}"));
+        }
+        finally
+        {
+            building.Release();
+        }
+    }
+
     public override async Task<LearningResult> Act(LearningRequest request, ServerCallContext context)
     {
         var done = new LearningResult { Result = new() };
@@ -143,6 +204,8 @@ public sealed class LearningApi(Engine engine) : LearningService.LearningService
                         return new LearningResult { Result = SceneApi.Recording };
                     if (request.Action == LearningAction.LearningOpen)
                     {
+                        if (e.TakeAutonomy() is { } autonomy)
+                            _ = Task.Run(autonomy.Dispose);
                         if (engine.Learning is { } run)
                             run.Watching = false;
                         e.OpenLearning();
@@ -192,7 +255,13 @@ public sealed class LearningApi(Engine engine) : LearningService.LearningService
                 stopped?.Dispose();
                 engine.Redraw();
                 return done;
+            case LearningAction.LearningStopAutonomy:
+                (await engine.Invoke(e => e.TakeAutonomy()))?.Dispose();
+                engine.Redraw();
+                return done;
             default:
+                if (request.Action == LearningAction.LearningWatch)
+                    (await engine.Invoke(e => e.TakeAutonomy()))?.Dispose();
                 if (engine.Learning is { } watched)
                     watched.Watching = request.Action == LearningAction.LearningWatch;
                 engine.Redraw();

@@ -24,6 +24,7 @@ public sealed class LearningRun : IDisposable
     private readonly Thread learning, acting;
     private readonly ManualResetEventSlim watched = new();
     private readonly Scene unit;
+    private readonly LearningSetup setup;
     private volatile Latest? latest;
     private volatile Scene? placed;
     private volatile LearningProgress progress = new();
@@ -35,7 +36,7 @@ public sealed class LearningRun : IDisposable
     /// <exception cref="UniPhys.Physics.Continuum.BatchException">まだ同時に動かせない物がある。</exception>
     public LearningRun(ComputeDevices devices, LearningSetup setup, Func<string, MeshBvh?> meshes, Action moved)
     {
-        (unit, Units) = (setup.Unit, setup.Properties.Units);
+        (this.setup, unit, Units) = (setup, setup.Unit, setup.Properties.Units);
         var (p, settings) = (setup.Properties, new PpoSettings(Seed: setup.Properties.Seed));
         try
         {
@@ -58,6 +59,8 @@ public sealed class LearningRun : IDisposable
     }
 
     public int Units { get; }
+    /// <summary>今までに学習した結果。まだ1回も学習していなければ null。</summary>
+    public LearnedPolicy? Result => latest is { } l ? new(setup, l.Weights, l.Statistics) : null;
     public LearningProgress Progress => progress;
 
     /// <summary>実行世界を動かすか。</summary>
@@ -160,7 +163,13 @@ public sealed class LearningRun : IDisposable
         }
     }
 
-    private Scene Place(IEnumerable<(Guid Id, Pose Pose)> poses)
+    private Scene Place(IEnumerable<(Guid Id, Pose Pose)> poses) => Placement.Of(unit, poses);
+}
+
+internal static class Placement
+{
+    /// <summary>物体と「一体」グループを、今の位置と向きに置いたシーン。</summary>
+    public static Scene Of(Scene unit, IEnumerable<(Guid Id, Pose Pose)> poses)
     {
         var nodes = unit.Nodes.ToBuilder();
         foreach (var (id, pose) in poses)

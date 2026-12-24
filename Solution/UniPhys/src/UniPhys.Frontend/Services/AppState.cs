@@ -30,7 +30,7 @@ public sealed record PhysicsSample(double Time, PhysicsData Data);
 /// </summary>
 public sealed class AppState : BackgroundService
 {
-    public static readonly ImmutableArray<string> SceneFiles = [".uniphys.json"], MeshFiles = [".stl", ".obj"], GroupFiles = [".uniphys-group.json"], LearningFiles = [".uniphys-learn.json"];
+    public static readonly ImmutableArray<string> SceneFiles = [".uniphys.json"], MeshFiles = [".stl", ".obj"], GroupFiles = [".uniphys-group.json"], LearningFiles = [".uniphys-learn.json"], ResultFiles = [".uniphys-policy.json"];
 
     private readonly SceneService.SceneServiceClient scenes;
     private readonly SimulationService.SimulationServiceClient simulation;
@@ -182,6 +182,18 @@ public sealed class AppState : BackgroundService
             return null;
         }
     }
+
+    public void SaveResult() => ShowFiles(new(true, ResultFiles, L["LearningResultName"], async path =>
+    {
+        if (Report(await Call(learning.SaveResultAsync(new() { Path = path }))))
+            Notify(L["LearningResultSaved"], false);
+    }));
+
+    public void LoadResult() => ShowFiles(new(false, ResultFiles, "", async path =>
+    {
+        if (Report(await Call(learning.LoadResultAsync(new() { Path = path }))))
+            Notify(L["LearningAutonomyStarted"], false);
+    }));
 
     public async Task<bool> SaveSetup(LearningSetupData setup)
     {

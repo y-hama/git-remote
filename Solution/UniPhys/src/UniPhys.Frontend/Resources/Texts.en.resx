@@ -297,4 +297,15 @@
   <data name="LearningSave" xml:space="preserve"><value>Save…</value></data>
   <data name="LearningSaved" xml:space="preserve"><value>Saved the unit and the code</value></data>
   <data name="LearningFileHint" xml:space="preserve"><value>The unit, code and run settings as one file</value></data>
+  <data name="LearningResultName" xml:space="preserve"><value>result</value></data>
+  <data name="LearningResultSave" xml:space="preserve"><value>Save result…</value></data>
+  <data name="LearningResultSaveHint" xml:space="preserve"><value>Save what has been learned, with the unit and code</value></data>
+  <data name="LearningResultSaved" xml:space="preserve"><value>Saved the learned result</value></data>
+  <data name="LearningResultLoad" xml:space="preserve"><value>Run a learned result…</value></data>
+  <data name="LearningResultLoadHint" xml:space="preserve"><value>Load a saved result and let the body in this scene act on its own</value></data>
+  <data name="LearningAutonomy" xml:space="preserve"><value>Acting on its own (not training)</value></data>
+  <data name="LearningAutonomyHint" xml:space="preserve"><value>You can move lights. Moving a body starts over</value></data>
+  <data name="LearningAutonomyStarted" xml:space="preserve"><value>Running the learned result. You can move lights while it runs</value></data>
+  <data name="LearningAutonomyStop" xml:space="preserve"><value>Stop</value></data>
+  <data name="LearningAutonomyFailed" xml:space="preserve"><value>Cannot run in this scene</value></data>
 </root>
