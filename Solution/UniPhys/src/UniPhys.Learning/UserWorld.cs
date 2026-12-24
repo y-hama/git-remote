@@ -12,7 +12,11 @@ namespace UniPhys.Learning;
 public sealed class UserWorld : ILearningWorld
 {
     private readonly SceneBatch scene;
-    private readonly CameraBatch? cameras;
+    private CameraBatch? cameras;
+    private readonly Func<CameraBatch>? eyesFor;
+    private Scene lit = null!;
+    /// <summary>試しを打ち切らず、ばらつきも加えずに動かし続ける。</summary>
+    private readonly bool free;
     private readonly IUserKernels code;
     private readonly List<MemoryBuffer> buffers = [];
     private readonly UnitLayout layout;
@@ -35,8 +39,9 @@ public sealed class UserWorld : ILearningWorld
     /// <param name="scene">ユニットのシーン。</param>
     /// <exception cref="UserCodeException">コードをコンパイルできないか、設定が正しくない。</exception>
     /// <exception cref="BatchException">まだ同時に動かせない物がある。</exception>
-    public UserWorld(Accelerator accelerator, Scene scene, string source, LearningProperties properties, Func<string, MeshBvh?> meshBvh, Func<string, Mesh?> mesh, int worlds)
+    public UserWorld(Accelerator accelerator, Scene scene, string source, LearningProperties properties, Func<string, MeshBvh?> meshBvh, Func<string, Mesh?> mesh, int worlds, bool free = false)
     {
+        this.free = free;
         if (properties.Units < 1 || properties.TrialTime <= 0 || properties.Every < 1 || properties.ImageSize is < 4 or > 256)
             throw new UserCodeException("ユニット数、試しの長さ、判断の間隔、画像の大きさを確かめてください");
         this.scene = new(scene, accelerator, mesh, worlds);
@@ -82,7 +87,9 @@ public sealed class UserWorld : ILearningWorld
             var size = imageSize * imageSize;
             if (eyes.Count > 0)
             {
-                cameras = new(accelerator, scene, this.scene.Bodies, eyes, worlds, imageSize, imageSize, meshBvh);
+                lit = scene;
+                eyesFor = () => new(accelerator, lit, this.scene.Bodies, eyes, worlds, imageSize, imageSize, meshBvh);
+                cameras = eyesFor();
                 (color, depths, poses) = (Take<uint>(cameras.Length), Take<float>(cameras.Length), Take<float>((long)worlds * this.scene.Bodies.Count * 7));
             }
             layout = new()
@@ -99,7 +106,7 @@ public sealed class UserWorld : ILearningWorld
             observationCounts = Take<int>(worlds);
 
             command = this.scene.Commander([.. chosen.Select(m => (joints[m.Joint], m.Torque != 0 ? JointControl.Torque : JointControl.Angle, 20.0, (double)m.Most))]);
-            if (setup.Variation is { } v)
+            if (!free && setup.Variation is { } v)
             {
                 var body = this.scene.Bodies[Named(names.Bodies, v.Body, "物")].Id;
                 change = this.scene.Changer(body, [.. chosen.Select(m => joints[m.Joint])]);
@@ -151,6 +158,16 @@ public sealed class UserWorld : ILearningWorld
             buffer.Dispose();
     }
 
+    /// <summary>動く物はそのままで、明かりなど、見え方だけが変わったシーンに合わせる。</summary>
+    public void Relight(Scene next)
+    {
+        if (eyesFor is null)
+            return;
+        lit = next;
+        cameras!.Dispose();
+        cameras = eyesFor();
+    }
+
     /// <summary>すべての世界を、新しい試しの初めに戻す。</summary>
     public void Restart()
     {
@@ -175,6 +192,8 @@ public sealed class UserWorld : ILearningWorld
             scene.Step();
         scene.WriteStates(unit.States);
         code.Judge(Worlds, unit, new() { Rewards = rewards, Ends = ends, LastSteps = lastSteps });
+        if (free)
+            return;
         ends.SubView(0, Worlds).CopyTo(marks);
         Renew();
     }

@@ -167,5 +167,6 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .report.error { color: var(--error); }
 .names { padding: 0 10px; white-space: pre-line; }
 .learning-status { position: absolute; top: 40px; left: 8px; display: flex; align-items: center; gap: 8px; padding: 3px 8px; background: #1b1d20e6; border: 1px solid var(--line); border-radius: 4px; z-index: 5; }
+.learning-status.autonomy { top: 76px; }
 .learning-status button[aria-pressed=true] { background: var(--accent); color: #fff; }
 .learning-status .error { color: var(--error); max-width: 40em; }

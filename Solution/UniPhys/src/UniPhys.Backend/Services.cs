@@ -511,8 +511,10 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
         };
         var run = engine.Learning;
         var progress = run?.Progress ?? new();
+        var autonomy = engine.Autonomy;
         status.Learning = new()
         {
+            Autonomous = autonomy is not null, AutonomyError = autonomy?.Error ?? "",
             Editing = s.EditingUnit, Running = run is not null && progress.Error.Length == 0, Watching = run?.Watching == true,
             Rounds = progress.Rounds, Reward = progress.Reward, Ratio = progress.Ratio, Units = run?.Units ?? 0, Error = progress.Error,
         };
