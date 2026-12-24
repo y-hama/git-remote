@@ -931,14 +931,38 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
             var (way, at) = (c.At.BiasAt + Way(c, b), c.At.WholeAt + b * 10);
             var mass = c.W(at);
             var center = c.WV(at + 1) + (push - Velocity(c, b) * mass) * (half * time);
-            c.WV(c.At.KeptAt + b * 6, push + (c.WV(way) + gravity * mass) * time);
-            c.WV(c.At.KeptAt + b * 6 + 3, twist + (c.WV(way + 3) + Vec3<T>.Cross(center, gravity)) * time);
+            // 速さは真ん中の値の質量の行列で解いたので、始めの値で数えた運動量との差も足し戻す。
+            var (moved, turned) = (Unsolved(c, b, Way(c, b)), Unsolved(c, b, Way(c, b) + 3));
+            c.WV(c.At.KeptAt + b * 6, push + moved + (c.WV(way) + gravity * mass) * time);
+            c.WV(c.At.KeptAt + b * 6 + 3, twist + turned + (c.WV(way + 3) + Vec3<T>.Cross(center, gravity)) * time);
         }
         Travel(c, gravity, time);
         Pose(c);
         Gather(c);
         Carry(c, c.At.RateAt);
         KeepMomentum(c);
+    }
+
+    /// <summary>根の3つの自由度（first から）について、真ん中の値と始めの値の質量の行列の差が、速さの変化に掛かる分。</summary>
+    private static Vec3<T> Unsolved(in BatchCell<T, TMemory> c, int b, int first) =>
+        new(Unsolved1(c, b, first), Unsolved1(c, b, first + 1), Unsolved1(c, b, first + 2));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static T Unsolved1(in BatchCell<T, TMemory> c, int b, int i)
+    {
+        var sum = T.Zero;
+        for (var j = TreeStart(c, b); j < TreeEnd(c, b); j++)
+        {
+            var (far, near) = i > j ? (i, j) : (j, i);
+            var way = far;
+            while (way > near)
+                way = Next(c, way);
+            if (way != near)
+                continue;
+            var at = Mass(c, far, near);
+            sum += (c.W(at) - c.S(c.At.OldMassAt + (at - c.At.MassAt))) * (c.W(c.At.RateAt + j) - c.W(c.At.FirstRateAt + j));
+        }
+        return sum;
     }
 
     /// <summary>モーターの力を覚え、強さの上限に近いモーターを、次も反復で解くと決める。</summary>
