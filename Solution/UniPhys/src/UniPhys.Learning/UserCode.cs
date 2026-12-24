@@ -14,7 +14,7 @@ public sealed record UnitNames(IReadOnlyList<string> Bodies, IReadOnlyList<strin
 
 /// <summary>画面で書いたコードを、カーネルを持つアセンブリにする。</summary>
 /// <remarks>書いたコードは、この PC でそのまま実行される。信用できないシーンのコードは動かさないこと。</remarks>
-public static class UserCode
+public static partial class UserCode
 {
     /// <summary>新しく作る学習設定の、初めのコード。何を学ばせるかは、ユーザが書く。</summary>
     public const string Template = """
@@ -54,7 +54,7 @@ public static class UserCode
         }
         """;
 
-    private const string head = """
+    internal const string head = """
         using System;
         using ILGPU;
         using ILGPU.Algorithms;
@@ -68,7 +68,7 @@ public static class UserCode
 
         """;
 
-    private const string tail = """
+    internal const string tail = """
 
         #line default
             private Action<Index1D, ImageViews> image;

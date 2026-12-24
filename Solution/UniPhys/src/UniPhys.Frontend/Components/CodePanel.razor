@@ -1,8 +1,11 @@
 @inherits AppComponent
+@implements IAsyncDisposable
+@inject IJSRuntime Js
 @* 学習設定の画面の「コード」。左に C# のコード、右に使える物の名前と、確かめた結果。 *@
 
 <main class="code-panel">
-    <textarea data-testid="learning-source" spellcheck="false" wrap="off" @onchange="e => Change(e.Value?.ToString() ?? string.Empty)" value="@App.Setup?.Code"></textarea>
+    @* 中身は editor.js が作る。 *@
+    <div class="editor" @ref="element" data-testid="learning-source"></div>
     <section class="panel">
         <h2>@L["LearningCheckTitle"]</h2>
         <div class="tools"><button class="wide" data-testid="learning-check" disabled="@App.Preparing" @onclick="() => App.LearningAct(LearningAction.LearningCheck)">@L[App.Preparing ? "LearningPreparing" : "LearningCheck"]</button></div>
@@ -55,11 +58,51 @@
     private IEnumerable<(string, IEnumerable<string>)> Names => App.Setup is { } s
         ? [("LearningBodies", s.Bodies), ("LearningJoints", s.Joints), ("LearningCameras", s.Cameras)] : [];
 
-    private async Task Change(string code)
+    private ElementReference element;
+    private DotNetObjectReference<CodePanel>? self;
+    private IJSObjectReference? editor;
+    /// <summary>エディタと最後に合わせたコード。描き直しのたびに送ると、打っている途中の字が消える。</summary>
+    private string shown = "";
+
+    protected override async Task OnAfterRenderAsync(bool first)
+    {
+        if (editor is null && first && App.Setup is { } setup)
+        {
+            await using var module = await Js.InvokeAsync<IJSObjectReference>("import", "./editor.js");
+            self = DotNetObjectReference.Create(this);
+            editor = await module.InvokeAsync<IJSObjectReference>("create", element, self, shown = setup.Code, false);
+        }
+        else if (editor is not null && App.Setup is { } now && now.Code != shown)
+            await editor.InvokeVoidAsync("set", shown = now.Code);
+    }
+
+    [JSInvokable]
+    public Task<string?> Assist(string kind, string code, int offset, string text) => App.Assist(kind, code, offset, text);
+
+    public async ValueTask DisposeAsync()
+    {
+        Dispose();
+        try
+        {
+            if (editor is not null)
+            {
+                await editor.InvokeVoidAsync("dispose");
+                await editor.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+            // 画面が先に閉じた。ブラウザ側は既に無い。
+        }
+        self?.Dispose();
+    }
+
+    [JSInvokable]
+    public async Task Change(string code)
     {
         if (App.Setup is not { } setup)
             return;
-        setup.Code = code;
+        setup.Code = shown = code;
         await App.SaveSetup(setup);
     }
 }

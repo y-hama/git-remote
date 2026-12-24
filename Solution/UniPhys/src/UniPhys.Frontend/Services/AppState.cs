@@ -169,6 +169,20 @@ public sealed class AppState : BackgroundService
         Changed?.Invoke();
     }));
 
+    /// <summary>コードのエディタの支援。結果は JSON のまま画面の部品に渡す。</summary>
+    public async Task<string?> Assist(string kind, string code, int offset, string text)
+    {
+        try
+        {
+            return (await learning.AssistAsync(new() { Kind = kind, Code = code, Offset = offset, Text = text })).Json;
+        }
+        catch (RpcException e)
+        {
+            logger.LogWarning("コードを調べられませんでした: {Reason}", e.Status);
+            return null;
+        }
+    }
+
     public async Task<bool> SaveSetup(LearningSetupData setup)
     {
         Setup = setup;

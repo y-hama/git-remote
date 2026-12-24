@@ -37,10 +37,20 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
         }
     }
 
+    /// <summary>エディタの中身を入れ替え、続きを打てるように末尾へ移る。打つと括弧が補われるので、直接入れる。</summary>
+    private static async Task Replace(IPage page, string text)
+    {
+        await page.GetByTestId("learning-source").Locator(".view-lines").ClickAsync();
+        await page.EvaluateAsync("text => document.querySelector('[data-testid=learning-source]').load(text)", text.ReplaceLineEndings("\n"));
+        await page.Keyboard.PressAsync("Control+End");
+    }
+
     [Fact]
     public async Task 学習設定でコードを書いて実行し_進捗表示を切り替える()
     {
         var page = await app.Open();
+        page.Console += (_, m) => Console.WriteLine("CONSOLE " + m.Type + " " + m.Text);
+        page.PageError += (_, m) => Console.WriteLine("CONSOLE pageerror " + m);
         await app.Scenes.LoadSceneAsync(new() { Path = Path.Combine(AppFixture.Root.FullName, "scenes", "m2-quadruped.uniphys.json") });
         await page.SetViewportSizeAsync(1280, 720);
         await Expect(page.GetByTestId("node").First).ToBeVisibleAsync();
@@ -52,12 +62,35 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
 
         await page.GetByTestId("learning-tab-code").ClickAsync();
         var source = page.GetByTestId("learning-source");
-        await source.FillAsync(Code.Replace("左前の股\", reach", "無い関節\", reach"));
-        await source.BlurAsync();
+        await Expect(source.Locator(".monaco-editor")).ToBeVisibleAsync(new() { Timeout = 30000 });
+        await Replace(page, Code.Replace("左前の股\", reach", "無い関節\", reach"));
+        // 無い名前は、打った所に間違いとして出る。
+        await Expect(source).ToHaveAttributeAsync("data-errors", "1", new() { Timeout = 30000 });
+        await Shot(page, "3-間違い");
         await page.GetByTestId("learning-check").ClickAsync();
         await Expect(page.GetByTestId("learning-report")).ToContainTextAsync("無い関節", new() { Timeout = 30000 });
-        await source.FillAsync(Code);
-        await source.BlurAsync();
+        await Replace(page, Code);
+        await Expect(source).ToHaveAttributeAsync("data-errors", "0", new() { Timeout = 30000 });
+
+        // 入力候補（物の名前、型のメンバー）と、引数の説明。
+        await Replace(page, "static float Reward(Unit u) => u.Body(\"");
+        await page.Keyboard.PressAsync("Control+Space");
+        var suggest = page.Locator(".suggest-widget.visible");
+        await Expect(suggest).ToContainTextAsync("胴体");
+        await Shot(page, "3-名前の候補");
+        await page.Keyboard.PressAsync("Escape");
+        await Replace(page, "static void Image(Pixels p, ref Features f)\n{\n    p");
+        await page.Keyboard.TypeAsync(".");
+        await Expect(suggest).ToContainTextAsync("Find");
+        await Shot(page, "3-候補");
+        await page.Keyboard.TypeAsync("Fin");
+        await page.Keyboard.PressAsync("Enter");
+        await page.Keyboard.TypeAsync("(");
+        await Expect(page.Locator(".parameter-hints-widget")).ToContainTextAsync("tolerance");
+        await Shot(page, "3-引数");
+        await page.Keyboard.PressAsync("Escape");
+        await Replace(page, Code);
+        await Expect(source).ToHaveAttributeAsync("data-errors", "0", new() { Timeout = 30000 });
         await page.GetByTestId("learning-check").ClickAsync();
         await Expect(page.GetByTestId("learning-report")).ToContainTextAsync("方策に見せる値（4個）", new() { Timeout = 30000 });
         await Shot(page, "3-コード");
@@ -68,13 +101,12 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
         await page.GetByTestId("file-accept").ClickAsync();
         await Expect(page.GetByTestId("files")).ToHaveCountAsync(0);
         var file = Path.Combine(AppFixture.Root.FullName, "scenes", "組の保存.uniphys-learn.json");
-        await source.FillAsync("// 消した");
-        await source.BlurAsync();
+        await Replace(page, "// 消した");
         await page.GetByTestId("learning-load").ClickAsync();
         await page.GetByTestId("file-name").WaitForAsync();
         await page.GetByTestId("entry").Filter(new() { HasText = "組の保存" }).ClickAsync();
         await page.GetByTestId("file-accept").ClickAsync();
-        await Expect(source).ToHaveValueAsync(Code.ReplaceLineEndings("\n"));
+        await page.WaitForFunctionAsync("code => document.querySelector('[data-testid=learning-source]').value() === code", Code.ReplaceLineEndings("\n"));
         File.Delete(file);
 
         foreach (var (id, value) in new[] { ("units", "8"), ("image", "8") })
