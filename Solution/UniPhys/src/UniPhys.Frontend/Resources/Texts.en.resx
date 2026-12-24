@@ -297,4 +297,25 @@
   <data name="LearningSave" xml:space="preserve"><value>Save…</value></data>
   <data name="LearningSaved" xml:space="preserve"><value>Saved the unit and the code</value></data>
   <data name="LearningFileHint" xml:space="preserve"><value>The unit, code and run settings as one file</value></data>
+  <data name="StructurePropertyName" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="Times" xml:space="preserve"><value> (factor)</value></data>
+  <data name="Mixed" xml:space="preserve"><value> (differs by part)</value></data>
+  <data name="ScaledHint" xml:space="preserve"><value>Parts have different values, so this scales them and keeps their ratios</value></data>
+  <data name="EditStructure" xml:space="preserve"><value>Edit structure</value></data>
+  <data name="FinishEditing" xml:space="preserve"><value>Finish editing</value></data>
+  <data name="NoStructureProperties" xml:space="preserve"><value>No adjustable properties. Add them with Edit structure</value></data>
+  <data name="ChooseStructureProperties" xml:space="preserve"><value>Choose adjustable properties</value></data>
+  <data name="ChooseStructureHint" xml:space="preserve"><value>Checked items become properties of this structure. You can change them later with Edit structure</value></data>
+  <data name="PartCount" xml:space="preserve"><value>({0} parts)</value></data>
+  <data name="Publish" xml:space="preserve"><value>Expose on the structure</value></data>
+  <data name="PublishHint" xml:space="preserve"><value>Make this value of this part adjustable from the structure</value></data>
+  <data name="PublishedForAll" xml:space="preserve"><value>Already exposed for all parts</value></data>
+  <data name="EditingStructure" xml:space="preserve"><value>Editing structure &quot;{0}&quot;</value></data>
+  <data name="MakeStructure" xml:space="preserve"><value>Make a structure</value></data>
+  <data name="MakeStructureHint" xml:space="preserve"><value>Treat the selection as one object</value></data>
+  <data name="DissolveStructure" xml:space="preserve"><value>Turn back into a group</value></data>
+  <data name="DissolveStructureHint" xml:space="preserve"><value>The adjustable property settings are removed</value></data>
+  <data name="AddToStructure" xml:space="preserve"><value>Add to &quot;{0}&quot;</value></data>
+  <data name="Structure" xml:space="preserve"><value>Structure</value></data>
+  <data name="Done" xml:space="preserve"><value>Done</value></data>
 </root>

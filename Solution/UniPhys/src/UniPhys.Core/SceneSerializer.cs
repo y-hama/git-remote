@@ -259,6 +259,12 @@ public static class SceneSerializer
         if (node is SceneGroup group)
         {
             json["unified"] = group.Unified;
+            if (group.Structure is { } info)
+                json["structure"] = new JsonArray([.. info.Properties.Select(p => new JsonObject
+                {
+                    ["id"] = p.Id.ToString(), ["name"] = p.Name, ["trait"] = p.Trait, ["property"] = p.Property, ["all"] = p.All,
+                    ["targets"] = new JsonArray([.. p.Targets.Select(t => (JsonNode)t.ToString())]), ["scaled"] = p.Scaled, ["factor"] = p.Factor,
+                })]);
             json["children"] = WriteNodes(scene, group.Children);
         }
         else if (node is SceneObject o)
@@ -291,7 +297,7 @@ public static class SceneSerializer
 
             var isGroup = Get<string>(entry, "type") switch { "group" => true, "object" => false, _ => throw new FormatException() };
             SceneNode node = isGroup
-                ? new SceneGroup(id, name) { Unified = Get<bool>(entry, "unified") }
+                ? new SceneGroup(id, name) { Unified = Get<bool>(entry, "unified"), Structure = entry["structure"] is { } s ? ReadStructure(s) : null }
                 : new SceneObject(id, name) { Scale = ReadScale(entry["scale"]), Traits = [.. Array(entry["traits"]).Select(t => ReadTrait(scene.Scale, name, t as JsonObject ?? throw new FormatException()))] };
             if (node is SceneObject o && o.Traits.DistinctBy(t => t.Key).Count() != o.Traits.Length)
                 throw new FormatException();
@@ -302,6 +308,15 @@ public static class SceneSerializer
         }
         return scene;
     }
+
+    private static StructureInfo ReadStructure(JsonNode json) => new([.. Array(json).Select(item =>
+    {
+        var p = item as JsonObject ?? throw new FormatException();
+        var property = new StructureProperty(ReadId(p["id"]) ?? throw new FormatException(), Get<string>(p, "name"), Get<string>(p, "trait"), Get<string>(p, "property"),
+            Get<bool>(p, "all"), [.. Array(p["targets"]).Select(t => ReadId(t) ?? throw new FormatException())], Get<bool>(p, "scaled"), Get<double>(p, "factor"));
+        return SchemaCatalog.Find(property.Trait)?.Find(property.Property) is { } definition && Structures.CanExpose(definition) && property.Factor is > 0 and < double.PositiveInfinity
+            ? property : throw new FormatException();
+    })]);
 
     /// <summary>以前の版にあって、今は無い項目。保存されたシーンに残っていても、読み飛ばす。</summary>
     private static readonly HashSet<(string Trait, string Property)> retired = [(TraitKeys.BlackHole, "glare"), (TraitKeys.BlackHole, "fabric")];

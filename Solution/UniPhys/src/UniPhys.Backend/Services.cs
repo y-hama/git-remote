@@ -392,6 +392,8 @@ public sealed class ViewApi(Engine engine) : ViewService.ViewServiceBase
             e.Session.SetView(view);
             if (r.HasSelection)
                 e.View = e.View with { Selection = Mapping.ParseOptionalId(r.Selection) };
+            if (r.HasEditingStructure)
+                e.View = e.View with { EditingStructure = Mapping.ParseOptionalId(r.EditingStructure) };
             if (r.HasGizmo)
                 e.View = e.View with { GizmoMode = (GizmoMode)r.Gizmo };
             if (r.HasWidth && r.HasHeight)
@@ -428,7 +430,13 @@ public sealed class ViewApi(Engine engine) : ViewService.ViewServiceBase
         var (id, expired) = await engine.PickAsync(request.Frame, request.X, request.Y);
         if (expired)
             return Ignored;
-        await engine.Invoke(e => e.View = e.View with { Selection = id });
+        // Structure の中の物を押すと、Structure が選ばれる。編集画面では、開いている Structure の中を選ぶ。
+        await engine.Invoke(e =>
+        {
+            if (id is { } picked && e.Session.Scene.Nodes.ContainsKey(picked))
+                id = Structures.SelectionFor(e.Session.Scene, picked, e.View.EditingStructure);
+            return e.View = e.View with { Selection = id };
+        });
         return new() { Node = id.ToProto() };
     }
 
@@ -502,7 +510,7 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
         var status = new StatusData
         {
             State = (RunStateData)s.Run, Revision = s.Revision, Time = s.Time, Step = s.Step, TimeStep = s.TimeStep, TimeScale = s.TimeScale, Dirty = s.Dirty,
-            Selection = s.Selection.ToProto(), Gizmo = (GizmoKind)s.GizmoMode, StepsPerSecond = s.StepsPerSecond,
+            EditingStructure = s.EditingStructure.ToProto(), Selection = s.Selection.ToProto(), Gizmo = (GizmoKind)s.GizmoMode, StepsPerSecond = s.StepsPerSecond,
             Fps = r.Fps, ComputeTime = r.Compute, TransferTime = r.Transfer, EncodeTime = r.Encode, ActualFps = r.ActualFps, Occupancy = r.Occupancy, OccupancyLimit = r.Limit, Overloaded = r.Overloaded,
             PhysicsDevice = devices.DeviceFor(DeviceRole.Physics).Name, RenderingDevice = devices.DeviceFor(DeviceRole.Rendering).Name,
             Pad = UniPhys.Core.Controls.Shown(s.Scene, s.Selection),

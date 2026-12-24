@@ -34,6 +34,21 @@
                 <button data-testid="trait-add" disabled="@(!App.CanEdit || available.All(t => t.Key != choice))" @onclick="() => AddTrait(node.Id)">@L["Add"]</button>
             </div>
         }
+        @if (node.Structure is not null)
+        {
+            <div class="scroll form">
+                <StructurePanel Node="node" />
+                <details>
+                    <summary>@L["Transform"]</summary>
+                    <ValueEditor @key="@($"{node.Id}/position")" Id="position" Label="@L["Position"]" Unit="schema.Length" Vector="node.Position" Disabled="!App.CanEdit" OnVector="change => Transform(node.Id, n => new() { Position = change(n.Position) })" />
+                    <ValueEditor @key="@($"{node.Id}/rotation")" Id="rotation" Label="@L["Rotation"]" Unit="schema.Angle" Vector="node.Euler" Disabled="!App.CanEdit" OnVector="change => Transform(node.Id, n => new() { Euler = change(n.Euler) })" />
+                    <label class="check"><input type="checkbox" disabled="@(!App.CanEdit)" checked="@node.Unified" @key="App.Refusals" data-testid="unified"
+                        @onchange="e => App.Edit(new EditItem { SetUnified = new() { Id = node.Id, Value = (bool)e.Value! } })" />@L["Unified"]</label>
+                </details>
+            </div>
+        }
+        else
+        {
         <div class="tabs" role="tablist">
             <button role="tab" aria-selected="@(Current(node) is null ? "true" : "false")" @onclick="@(() => tab = "")">@L["Transform"]</button>
             @foreach (var trait in node.Traits)
@@ -66,6 +81,7 @@
                 <button class="danger" data-testid="trait-remove" disabled="@(!App.CanEdit)" @onclick="() => App.Edit(new EditItem { RemoveTrait = new() { Id = node.Id, Trait = current.Key } })">@L["RemoveTrait"]</button>
             }
         </div>
+        }
     }
 </section>
 

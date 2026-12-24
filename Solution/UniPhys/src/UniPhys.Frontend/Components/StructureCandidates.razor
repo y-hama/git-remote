@@ -1,0 +1,27 @@
+@inherits AppComponent
+@* Structure の調整できる項目を、チェックで選ぶ一覧。チェックした項目は、その項目を持つすべての部品が対象になる。 *@
+
+@if (Node.Structure is { } structure && App.Schema is { } schema)
+{
+    <div class="candidates" data-testid="candidates">
+        @foreach (var group in structure.Candidates.GroupBy(c => c.Trait))
+        {
+            var trait = schema.Traits.First(t => t.Key == group.Key);
+            <div class="caption">@L[trait.Name]</div>
+            @foreach (var c in group)
+            {
+                var property = trait.Properties.First(p => p.Key == c.Property);
+                var exposed = structure.Properties.FirstOrDefault(p => p.All && p.Trait == c.Trait && p.Property == c.Property);
+                <label class="check" title="@L[property.Description]">
+                    <input type="checkbox" data-testid="@($"candidate-{c.Trait}.{c.Property}")" checked="@(exposed is not null)" disabled="@(!App.CanEdit)" @key="(c.Trait, c.Property, App.Refusals)"
+                           @onchange="_ => exposed is null ? App.Expose(Node.Id, App.StructurePropertyName(c.Trait, c.Property), c.Trait, c.Property) : App.Unexpose(Node.Id, exposed.Id)" />
+                    @L[property.Name] <span class="count">@string.Format(L["PartCount"], c.Count)</span>
+                </label>
+            }
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public NodeData Node { get; set; } = null!;
+}

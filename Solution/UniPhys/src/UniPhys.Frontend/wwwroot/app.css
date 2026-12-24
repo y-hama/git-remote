@@ -166,3 +166,11 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .learning-status { position: absolute; top: 40px; left: 8px; display: flex; align-items: center; gap: 8px; padding: 3px 8px; background: #1b1d20e6; border: 1px solid var(--line); border-radius: 4px; z-index: 5; }
 .learning-status button[aria-pressed=true] { background: var(--accent); color: #fff; }
 .learning-status .error { color: var(--error); max-width: 40em; }
+
+.structure-head { display: flex; align-items: center; gap: 6px; padding: 4px 0 8px; } .structure-head button { margin-left: auto; }
+.structure-name { display: flex; gap: 4px; margin-bottom: 2px; } .structure-name input { flex: 1; }
+.candidates .caption { color: var(--muted); font-size: 11px; padding: 6px 0 2px; } .candidates .check { padding: 0 0 2px 4px; } .count { color: var(--muted); font-size: 11px; }
+.structure-dialog { display: flex; flex-direction: column; max-height: 86vh; } .structure-dialog .candidates { overflow: auto; min-height: 0; flex: 1; margin-bottom: 10px; }
+.publish { display: flex; align-items: center; justify-content: flex-end; margin: -4px 0 8px; gap: 4px; font-size: 11px; color: var(--muted); }
+.editing-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding: 2px 8px 6px; color: var(--focus); }
+.structure-banner { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 10px; padding: 4px 10px; background: #26292de8; border: 1px solid var(--focus); border-radius: 6px; white-space: nowrap; }

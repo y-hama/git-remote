@@ -831,8 +831,12 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         await Expect(page.GetByTestId("pad")).ToHaveCountAsync(0);
         await page.GetByTestId("add").ClickAsync();
         await page.GetByTestId("add-sample-Car").ClickAsync();
+        // 一覧では1つの行になり、部品は Structure の編集画面で選ぶ。
+        await Expect(Node(page, "ハンドルの軸")).ToHaveCountAsync(0);
         await Node(page, "車").First.ClickAsync();
         await Expect(page.GetByTestId("pad")).ToBeVisibleAsync();
+        await Node(page, "車").First.ClickAsync(new() { Button = MouseButton.Right });
+        await page.GetByTestId("context-structure-edit").ClickAsync();
         await page.GetByTestId("quick-play").ClickAsync();
         await Expect(page.GetByTestId("quick-pause")).ToBeEnabledAsync();
 
@@ -857,6 +861,46 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         await page.GetByTestId("tab-joint").ClickAsync();
         await Expect(page.GetByTestId("joint.angle")).ToBeEnabledAsync();
         await Expect(page.GetByTestId("joint.low")).ToBeDisabledAsync();
+    }
+
+    /// <summary>選んだ物を Structure にして、調整する項目を選び、編集画面で部品を足し引きする。</summary>
+    [Fact]
+    public async Task Structure_is_made_adjusted_and_edited()
+    {
+        var page = await app.Open();
+        foreach (var shape in new[] { "add-Box", "add-Sphere" })
+        {
+            await page.GetByTestId("add").ClickAsync();
+            await page.GetByTestId(shape).ClickAsync();
+        }
+        await Expect(page.GetByTestId("node")).ToHaveCountAsync(2);
+        await page.GetByTestId("node").First.ClickAsync(new() { Modifiers = [KeyboardModifier.Control] });
+        await page.GetByTestId("node").First.ClickAsync(new() { Button = MouseButton.Right });
+        await page.GetByTestId("context-structure").ClickAsync();
+        await page.GetByTestId("candidate-dynamics.density").CheckAsync();
+        await page.GetByTestId("structure-done").ClickAsync();
+        await Expect(page.GetByTestId("node")).ToHaveCountAsync(1);
+        await Expect(page.GetByTestId("structure-property")).ToHaveCountAsync(1);
+
+        await page.GetByTestId("structure-edit").ClickAsync();
+        await Expect(page.GetByTestId("structure-banner")).ToBeVisibleAsync();
+        await Expect(page.GetByTestId("node")).ToHaveCountAsync(3);
+        await page.GetByTestId("add").ClickAsync();
+        await page.GetByTestId("add-Cylinder").ClickAsync();
+        await Expect(page.GetByTestId("node")).ToHaveCountAsync(4);
+        await page.GetByTestId("tab-dynamics").ClickAsync();
+        await Expect(page.GetByTestId("publish-dynamics.density")).ToBeCheckedAsync();
+        await page.GetByTestId("publish-dynamics.friction").CheckAsync();
+        await page.GetByTestId("delete").ClickAsync();
+        await Expect(page.GetByTestId("node")).ToHaveCountAsync(3);
+        await page.GetByTestId("banner-structure-close").ClickAsync();
+        await Expect(page.GetByTestId("node")).ToHaveCountAsync(1);
+        await Expect(page.GetByTestId("structure-property")).ToHaveCountAsync(1);
+
+        // Structure を選んだまま加えた物は、中に入らない。
+        await page.GetByTestId("add").ClickAsync();
+        await page.GetByTestId("add-Box").ClickAsync();
+        await Expect(page.GetByTestId("node")).ToHaveCountAsync(2);
     }
 
     /// <summary>車に付けたカメラの映像が並び、押すとその視点に切り替わる。一覧のボタンで消せる。</summary>

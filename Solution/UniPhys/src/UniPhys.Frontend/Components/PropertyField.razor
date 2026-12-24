@@ -45,10 +45,33 @@
         break;
 }
 
+@if (Publishable is { } structure)
+{
+    var all = structure.Structure.Properties.Any(p => p.All && p.Trait == Trait.Key && p.Property == Property.Key);
+    var own = structure.Structure.Properties.FirstOrDefault(p => !p.All && p.Trait == Trait.Key && p.Property == Property.Key && p.Targets.Contains(Node));
+    <label class="publish" title="@L[all ? "PublishedForAll" : "PublishHint"]">
+        <input type="checkbox" data-testid="@($"publish-{id}")" checked="@(all || own is not null)" disabled="@(!App.CanEdit || all)" @key="App.Refusals"
+               @onchange="_ => own is null ? App.Expose(structure.Id, PublishedName, Trait.Key, Property.Key, Node) : App.Unexpose(structure.Id, own.Id)" />@L["Publish"]
+    </label>
+}
+
 @code {
     [Parameter, EditorRequired] public string Node { get; set; } = "";
     [Parameter, EditorRequired] public TraitData Trait { get; set; } = null!;
     [Parameter, EditorRequired] public PropertySchema Property { get; set; } = null!;
+
+    /// <summary>この項目を調整できる項目にできる時の、編集中の Structure。</summary>
+    private NodeData? Publishable => Property.Kind is PropertyKind.KindReal or PropertyKind.KindChoice or PropertyKind.KindColor && App.Editing is { } editing && Inside(editing.Id) ? editing : null;
+
+    private bool Inside(string structure)
+    {
+        for (var node = App.Node(Node); node is not null; node = App.Node(node.Parent))
+            if (node.Id == structure)
+                return true;
+        return false;
+    }
+
+    private string PublishedName => string.Format(L["StructurePropertyName"], App.Node(Node)!.Name, L[Property.Name]);
 
     /// <summary>選んだ物の特性で、使える選択肢か。</summary>
     private bool IsOpen(Option option) => App.Scene!.Nodes.FirstOrDefault(n => n.Id == Node) is not { } node
@@ -68,13 +91,13 @@
         App.Edit(() => [new EditItem { SetProperty = new() { Id = Node, Trait = Trait.Key, Property = Property.Key, Value = value() } }]);
 
     // 色の値は線形 RGB、画面の色選択は sRGB。
-    private static string ToHex(Vec3 v)
+    internal static string ToHex(Vec3 v)
     {
         static int Channel(double x) => (int)Math.Round(255 * (x <= 0.0031308 ? 12.92 * x : 1.055 * Math.Pow(x, 1 / 2.4) - 0.055));
         return $"#{Channel(v.X):x2}{Channel(v.Y):x2}{Channel(v.Z):x2}";
     }
 
-    private static Vec3 FromHex(string hex)
+    internal static Vec3 FromHex(string hex)
     {
         double Channel(int i)
         {

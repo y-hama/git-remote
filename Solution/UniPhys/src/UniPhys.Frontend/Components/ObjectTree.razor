@@ -14,12 +14,27 @@
         <button data-testid="duplicate" disabled="@(!CanChange)" @onclick="Duplicate">@L["Duplicate"]</button>
     </div>
     <div class="scroll" role="tree" @onclick="() => App.Select(null)">
+        @if (App.Editing is { } open)
+        {
+            <div class="editing-bar" @onclick:stopPropagation>
+                <span>@string.Format(L["EditingStructure"], open.Name)</span>
+                <button class="primary" data-testid="tree-structure-close" @onclick="App.CloseStructure">@L["FinishEditing"]</button>
+            </div>
+        }
         @if (App.Scene is { Nodes.Count: 0 })
         {
             <p class="hint">@L["Empty"]</p>
         }
-        @Level("", 0)
-        <div class="tail" @ondragover:preventDefault @ondrop="@(() => Drop("", null))"></div>
+        @if (App.Editing is { } edited)
+        {
+            @Row(edited, edited.Parent, 0)
+            <div class="tail" @ondragover:preventDefault @ondrop="@(() => Drop(edited.Id, null))"></div>
+        }
+        else
+        {
+            @Level("", 0)
+            <div class="tail" @ondragover:preventDefault @ondrop="@(() => Drop("", null))"></div>
+        }
     </div>
 </section>
 
@@ -42,6 +57,23 @@
             }
             <button data-testid="context-fix" title="@L["FixHint"]" @onclick="() => Fix(true)">@L["FixJoints"]</button>
             <button data-testid="context-unfix" title="@L["FixHint"]" @onclick="() => Fix(false)">@L["UnfixJoints"]</button>
+        }
+        <hr />
+        @if (App.PrimaryNode is { Structure: not null } chosen && App.Selected.Length == 1)
+        {
+            @if (App.Editing?.Id != chosen.Id)
+            {
+                <button data-testid="context-structure-edit" @onclick="() => { menu = null; return App.OpenStructure(chosen.Id); }">@L["EditStructure"]</button>
+            }
+            <button data-testid="context-structure-remove" title="@L["DissolveStructureHint"]" @onclick="() => Close(App.Edit(new EditItem { SetStructure = new() { Id = chosen.Id, Value = false } }))">@L["DissolveStructure"]</button>
+        }
+        else
+        {
+            <button data-testid="context-structure" title="@L["MakeStructureHint"]" @onclick="() => { menu = null; return App.MakeStructure(L[StructureText]); }">@L["MakeStructure"]</button>
+            @if (Target is { } target)
+            {
+                <button data-testid="context-structure-take" @onclick="() => Close(App.Edit(new EditItem { Move = new() { Ids = { App.Selected.Where(i => i != target.Id) }, Parent = target.Id, Index = App.Children(target.Id).Count() } }))">@string.Format(L["AddToStructure"], target.Name)</button>
+            }
         }
         @if (App.PrimaryNode is { IsGroup: true } group)
         {
@@ -69,6 +101,9 @@ else if (adding)
     private string? renaming, over;
     private string[] dragging = [];
 
+    /// <summary>ほかの物と一緒に選んだ Structure が1つだけの時の、その Structure。</summary>
+    private NodeData? Target => App.Selected.Length > 1 && App.Selected.Select(App.Node).Where(n => n?.Structure is not null).ToList() is [var one] ? one : null;
+
     private bool CanChange => App.CanEdit && App.Selected.Length > 0;
 
     private RenderFragment AddItems => @<text>
@@ -95,7 +130,7 @@ else if (adding)
     </text>;
 
     // Razor の属性の中では引用符を使いにくいため、名前を付けておく。
-    private const string ShapeKey = "shape", KindKey = "kind", GroupText = "Group", CameraText = "Camera", LightText = "Light";
+    private const string ShapeKey = "shape", KindKey = "kind", StructureText = "Structure", GroupText = "Group", CameraText = "Camera", LightText = "Light";
     private static readonly string[] ShapeTraits = ["shape", "appearance", "dynamics"], CameraTraits = ["camera"], LightTraits = ["light"];
 
     public static void AddMesh(AppState app) => app.ShowFiles(new(false, AppState.MeshFiles, "", path =>
@@ -105,6 +140,14 @@ else if (adding)
         @foreach (var node in App.Children(parent))
         {
             <div class="gap @(over == node.Id + "^" ? "over" : "")" @ondragover:preventDefault @ondragenter="@(() => over = node.Id + "^")" @ondrop="() => Drop(parent, node.Id)"></div>
+            @Row(node, parent, depth)
+        }
+    </text>;
+
+    /// <summary>Structure は1つの行にまとめ、中の物は編集画面でだけ出す。</summary>
+    private bool Open(NodeData node) => node.IsGroup && (node.Structure is null || App.Editing?.Id == node.Id) && !collapsed.Contains(node.Id);
+
+    private RenderFragment Row(NodeData node, string parent, int depth) => @<text>
             <div @key="node.Id" class="row @(App.Selected.Contains(node.Id) ? "selected" : "") @(over == node.Id ? "over" : "")" style="padding-left:@(depth * 16 + 6)px"
                  role="treeitem" aria-selected="@(App.Selected.Contains(node.Id) ? "true" : "false")" data-testid="node" data-id="@node.Id" draggable="@(App.CanEdit ? "true" : "false")"
                  @onclick="e => App.Select(node.Id, e.CtrlKey || e.MetaKey)" @onclick:stopPropagation
@@ -112,7 +155,11 @@ else if (adding)
                  @oncontextmenu="e => OpenMenu(node.Id, e)" @oncontextmenu:preventDefault
                  @ondragstart="() => dragging = App.Selected.Contains(node.Id) ? [.. App.Selected] : [node.Id]" @ondragend="() => { dragging = []; over = null; }"
                  @ondragover:preventDefault @ondragenter="() => over = node.IsGroup ? node.Id : null" @ondrop="() => DropOn(node)">
-                @if (node.IsGroup)
+                @if (node.Structure is not null)
+                {
+                    <span class="badge" title="Structure">▣</span>
+                }
+                @if (node.IsGroup && (node.Structure is null || App.Editing?.Id == node.Id))
                 {
                     <button class="twist" aria-label="@L["Group"]" @onclick="() => { if (!collapsed.Remove(node.Id)) collapsed.Add(node.Id); }" @onclick:stopPropagation>@(collapsed.Contains(node.Id) ? "▸" : "▾")</button>
                 }
@@ -129,11 +176,10 @@ else if (adding)
                     }
                 }
             </div>
-            @if (node.IsGroup && !collapsed.Contains(node.Id))
+            @if (Open(node))
             {
                 @Level(node.Id, depth + 1)
             }
-        }
     </text>;
 
     private Task Close(Task action)

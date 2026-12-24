@@ -1,0 +1,88 @@
+@inherits AppComponent
+@* 選んだ Structure の、調整できる項目。編集画面では、項目の追加と削除もできる。 *@
+
+@if (Node.Structure is { } structure && App.Schema is not null)
+{
+    var editing = App.Editing?.Id == Node.Id;
+    <div class="structure" data-testid="structure-panel">
+        <div class="structure-head">
+            <span class="badge">▣</span> Structure
+            @if (editing)
+            {
+                <button data-testid="structure-close" class="primary" @onclick="App.CloseStructure">@L["FinishEditing"]</button>
+            }
+            else
+            {
+                <button data-testid="structure-edit" disabled="@(!App.CanEdit)" @onclick="() => App.OpenStructure(Node.Id)">@L["EditStructure"]</button>
+            }
+        </div>
+        @if (structure.Properties.Count == 0)
+        {
+            <p class="hint">@L["NoStructureProperties"]</p>
+        }
+        @foreach (var p in structure.Properties)
+        {
+            var schema = Find(p.Trait, p.Property);
+            var id = $"structure-{p.Id}";
+            var label = (editing ? App.StructurePropertyName(p.Trait, p.Property) : p.Name) + (p.Scaled ? L["Times"] : p.Mixed ? L["Mixed"] : "");
+            <div class="structure-property" @key="p.Id" data-testid="structure-property">
+                @if (editing)
+                {
+                    <div class="structure-name">
+                        <input value="@p.Name" aria-label="@L["Rename"]" disabled="@(!App.CanEdit)" @onchange="e => Rename(p.Id, e.Value?.ToString())" />
+                        <button data-testid="structure-remove-property" title="@L["Delete"]" disabled="@(!App.CanEdit)" @onclick="() => App.Unexpose(Node.Id, p.Id)">✕</button>
+                    </div>
+                }
+                @if (p.Value is not null)
+                {
+                    @if (p.Scaled)
+                    {
+                        <ValueEditor Id="@id" Label="@label" Title="@L["ScaledHint"]" Unit="One" Real="p.Value.Real" Disabled="!App.CanEdit" OnReal="v => Set(p.Id, new() { Real = v })" />
+                    }
+                    else if (schema.Kind == PropertyKind.KindReal)
+                    {
+                        <ValueEditor Id="@id" Label="@label" Title="@L[schema.Description]" Unit="schema.Unit" Real="p.Value.Real" Disabled="!App.CanEdit" OnReal="v => Set(p.Id, new() { Real = v })" />
+                    }
+                    else
+                    {
+                        <div class="field" title="@L[schema.Description]">
+                            <label for="@id">@label</label>
+                            @if (schema.Kind == PropertyKind.KindColor)
+                            {
+                                <input type="color" id="@id" data-testid="structure-color" disabled="@(!App.CanEdit)" value="@PropertyField.ToHex(p.Value.Vector)" @key="App.Refusals" @onchange="e => Set(p.Id, new() { Vector = PropertyField.FromHex(e.Value!.ToString()!) })" />
+                            }
+                            else
+                            {
+                                <select id="@id" disabled="@(!App.CanEdit)" value="@p.Value.Text" @key="App.Refusals" @onchange="e => Set(p.Id, new() { Text = e.Value!.ToString()! })">
+                                    @foreach (var option in schema.Options)
+                                    {
+                                        <option value="@option.Key">@L[option.Name]</option>
+                                    }
+                                </select>
+                            }
+                        </div>
+                    }
+                }
+            </div>
+        }
+        @if (editing)
+        {
+            <details class="structure-add">
+                <summary data-testid="structure-add">@L["ChooseStructureProperties"]</summary>
+                <StructureCandidates Node="Node" />
+            </details>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public NodeData Node { get; set; } = null!;
+
+    private static readonly UnitData One = new() { SiPerUnit = 1 };
+
+    private PropertySchema Find(string trait, string property) => App.Schema!.Traits.First(t => t.Key == trait).Properties.First(p => p.Key == property);
+
+    private Task<Result?> Set(string id, Value value) => App.Edit(new EditItem { SetStructureValue = new() { Structure = Node.Id, Id = id, Value = value } });
+
+    private Task<Result?> Rename(string id, string? name) => App.Edit(new EditItem { RenameStructureProperty = new() { Structure = Node.Id, Id = id, Name = name ?? "" } });
+}

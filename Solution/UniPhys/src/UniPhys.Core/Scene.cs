@@ -39,6 +39,8 @@ public sealed record SceneGroup(Guid Id, string Name) : SceneNode(Id, Name)
     public ImmutableArray<Guid> Children { get; init; } = [];
     /// <summary>「一体として扱う」。</summary>
     public bool Unified { get; init; }
+    /// <summary>1つの塊（Structure）として扱う時の情報。普通のグループなら null。</summary>
+    public StructureInfo? Structure { get; init; }
 }
 
 /// <summary>常設の自由カメラ。注視点を中心に回る。角度はラジアン。</summary>

@@ -19,6 +19,14 @@ public abstract record SceneEdit
     /// <param name="Offset">保存した時の位置からのずれ（ワールド座標、m）。</param>
     public sealed record InsertGroup(Guid Id, Scene Part, Vector3D Offset) : SceneEdit;
     public sealed record SetUnified(Guid Id, bool Unified) : SceneEdit;
+    /// <summary>グループを Structure にする。false なら普通のグループに戻し、調整できる項目は捨てる。</summary>
+    public sealed record SetStructure(Guid Id, bool On) : SceneEdit;
+    /// <summary>調整できる項目を加える。Targets が空なら、すべての部品が対象。</summary>
+    public sealed record AddStructureProperty(Guid Structure, Guid Id, string Name, string Trait, string Property, ImmutableArray<Guid> Targets) : SceneEdit;
+    public sealed record RemoveStructureProperty(Guid Structure, Guid Id) : SceneEdit;
+    public sealed record RenameStructureProperty(Guid Structure, Guid Id, string Name) : SceneEdit;
+    /// <summary>調整できる項目の値を、対象の部品に書き込む。倍率で調整する項目では、値は新しい倍率（実数）。</summary>
+    public sealed record SetStructureValue(Guid Structure, Guid Id, PropertyValue Value) : SceneEdit;
     public sealed record SetPose(Guid Id, Pose Pose) : SceneEdit;
     public sealed record SetScale(Guid Id, Vector3D Scale) : SceneEdit;
     public sealed record AddTrait(Guid Id, string Trait) : SceneEdit;
@@ -43,6 +51,7 @@ public static class SceneEditor
     public static EditResult Apply(Scene scene, SceneEdit edit)
     {
         var result = ApplyCore(scene, edit);
+        result = result with { Scene = Structures.Prune(result.Scene) };
         if (Validator.CheckScene(result.Scene).FirstOrDefault() is { } error)
             throw new SceneEditException(error);
         return result;
@@ -84,6 +93,25 @@ public static class SceneEditor
                     throw Fail(e.Id, null, "グループにだけ設定できます", "Only groups can be unified");
                 return new(scene.Set(group with { Unified = e.Unified }), group.Unified != e.Unified && IsPhysical(scene, e.Id));
             }
+            case SceneEdit.SetStructure e:
+            {
+                var group = FindGroup(scene, e.Id);
+                return new(scene.Set(group with { Structure = e.On ? group.Structure ?? StructureInfo.Empty : null }), false);
+            }
+            case SceneEdit.AddStructureProperty e:
+                return new(AddProperty(scene, e), false);
+            case SceneEdit.RemoveStructureProperty e:
+            {
+                var (group, property) = FindProperty(scene, e.Structure, e.Id);
+                return new(scene.Set(group with { Structure = new(group.Structure!.Properties.Remove(property)) }), false);
+            }
+            case SceneEdit.RenameStructureProperty e:
+            {
+                var (group, property) = FindProperty(scene, e.Structure, e.Id);
+                return new(scene.Set(group with { Structure = new(group.Structure!.Properties.Replace(property, property with { Name = CheckName(e.Name) })) }), false);
+            }
+            case SceneEdit.SetStructureValue e:
+                return SetStructureValue(scene, e);
             case SceneEdit.SetMethod e:
                 return new(scene with { Method = e.Method }, scene.Method != e.Method);
             case SceneEdit.SetGravity e:
@@ -138,6 +166,54 @@ public static class SceneEditor
             default:
                 throw new ArgumentOutOfRangeException(nameof(edit));
         }
+    }
+
+    private static Scene AddProperty(Scene scene, SceneEdit.AddStructureProperty e)
+    {
+        var group = FindGroup(scene, e.Structure);
+        var info = group.Structure ?? throw Fail(e.Structure, null, "Structure ではありません", "This is not a structure");
+        var definition = SchemaCatalog.Find(e.Trait)?.Find(e.Property);
+        if (definition is null || !Structures.CanExpose(definition))
+            throw Fail(e.Structure, $"{e.Trait}.{e.Property}", "この項目は、調整できる項目にできません", "This property cannot be exposed");
+        if (info.Properties.Any(p => p.Id == e.Id))
+            throw Fail(e.Structure, null, "同じ ID の項目が既にあります", "A property with the same ID already exists");
+        var property = new StructureProperty(e.Id, CheckName(e.Name), e.Trait, e.Property, e.Targets.IsEmpty, e.Targets);
+        var targets = Structures.Targets(scene, e.Structure, property).ToList();
+        if (targets.Count == 0)
+            throw Fail(e.Structure, $"{e.Trait}.{e.Property}", "この項目を持つ部品がありません", "No part has this property");
+        // 部品ごとに値が違う数値は、同じ値にそろえると作りが壊れるので、倍率で調整する。
+        var scaled = targets.Select(t => t.Trait(e.Trait)!.Values[e.Property]).OfType<PropertyValue.Real>().Distinct().Count() > 1;
+        return scene.Set(group with { Structure = new(info.Properties.Add(property with { Scaled = scaled })) });
+    }
+
+    private static EditResult SetStructureValue(Scene scene, SceneEdit.SetStructureValue e)
+    {
+        var (group, property) = FindProperty(scene, e.Structure, e.Id);
+        var ratio = 1.0;
+        if (property.Scaled)
+        {
+            if (e.Value is not PropertyValue.Real { Value: > 0 and < double.PositiveInfinity } factor)
+                throw Fail(e.Structure, null, "倍率は 0 より大きくしてください", "The factor must be greater than 0");
+            ratio = factor.Value / property.Factor;
+            scene = scene.Set(group with { Structure = new(group.Structure!.Properties.Replace(property, property with { Factor = factor.Value })) });
+        }
+        var result = new EditResult(scene, false);
+        foreach (var part in Structures.Targets(scene, e.Structure, property).ToList())
+        {
+            var value = property.Scaled ? new PropertyValue.Real(part.Trait(property.Trait)!.Real(property.Property) * ratio) : e.Value;
+            var next = ApplyCore(result.Scene, new SceneEdit.SetProperty(part.Id, property.Trait, property.Property, value));
+            result = new(next.Scene, result.RequiresReset || next.RequiresReset);
+        }
+        return result;
+    }
+
+    private static SceneGroup FindGroup(Scene scene, Guid id) => Find(scene, id) as SceneGroup
+        ?? throw Fail(id, null, "グループを選んでください", "Select a group");
+
+    private static (SceneGroup, StructureProperty) FindProperty(Scene scene, Guid structure, Guid id)
+    {
+        var group = FindGroup(scene, structure);
+        return (group, group.Structure?.Properties.FirstOrDefault(p => p.Id == id) ?? throw Fail(structure, null, "項目が見つかりません", "Unknown property"));
     }
 
     private static Scene Insert(Scene scene, SceneNode node, Guid? parent)
@@ -211,7 +287,11 @@ public static class SceneEditor
     {
         SceneNode copy = source switch
         {
-            SceneGroup g => g with { Id = map[g.Id], Children = [.. g.Children.Select(c => map[c])] },
+            SceneGroup g => g with
+            {
+                Id = map[g.Id], Children = [.. g.Children.Select(c => map[c])],
+                Structure = g.Structure is { } info ? new([.. info.Properties.Select(p => p with { Targets = [.. p.Targets.Select(t => map.GetValueOrDefault(t, t))] })]) : null,
+            },
             // 一緒に写した物を指すカメラと関節は、写した側を指す。
             SceneObject o => Redirect(o, id => map.GetValueOrDefault(id, id)) with { Id = map[o.Id] },
             _ => throw new ArgumentOutOfRangeException(nameof(root)),

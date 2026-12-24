@@ -81,7 +81,11 @@ public static class Mapping
             if (n is SceneObject eye && eye.Trait(TraitKeys.Camera) is not null)
                 node.CameraLabel = scene.CameraLabel(n.Id);
             if (n is SceneGroup g)
+            {
                 (node.IsGroup, node.Unified) = (true, g.Unified);
+                if (g.Structure is { } info)
+                    node.Structure = ToProto(scene, g.Id, info);
+            }
             if (n is SceneObject o)
             {
                 node.Scale = o.Scale.ToProto();
@@ -95,6 +99,23 @@ public static class Mapping
             }
             data.Nodes.Add(node);
         }
+        return data;
+    }
+
+    private static StructureData ToProto(Scene scene, Guid structure, StructureInfo info)
+    {
+        var data = new StructureData();
+        foreach (var p in info.Properties)
+        {
+            var values = Structures.Targets(scene, structure, p).Select(t => t.Trait(p.Trait)!.Values[p.Property]).ToList();
+            data.Properties.Add(new StructurePropertyData
+            {
+                Id = p.Id.ToString(), Name = p.Name, Trait = p.Trait, Property = p.Property, All = p.All, Targets = { p.Targets.Select(t => t.ToString()) },
+                Scaled = p.Scaled, Mixed = !p.Scaled && values.Distinct().Count() > 1,
+                Value = p.Scaled ? new() { Real = p.Factor } : values.Count > 0 ? ToProto(values[0]) : null,
+            });
+        }
+        data.Candidates.Add(Structures.Candidates(scene, structure).Select(c => new StructureCandidate { Trait = c.Trait, Property = c.Property, Count = c.Count }));
         return data;
     }
 
@@ -182,6 +203,21 @@ public static class Mapping
                     yield return new SceneEdit.SetProperty(joint, TraitKeys.Joint, "fix", new PropertyValue.Text(f.Value ? "on" : "off"));
                 break;
             }
+            case EditItem.KindOneofCase.SetStructure:
+                yield return new SceneEdit.SetStructure(ParseId(item.SetStructure.Id), item.SetStructure.Value);
+                break;
+            case EditItem.KindOneofCase.AddStructureProperty when item.AddStructureProperty is var p:
+                yield return new SceneEdit.AddStructureProperty(ParseId(p.Structure), ParseId(p.Id), p.Name, p.Trait, p.Property, Ids(p.Targets));
+                break;
+            case EditItem.KindOneofCase.RemoveStructureProperty when item.RemoveStructureProperty is var p:
+                yield return new SceneEdit.RemoveStructureProperty(ParseId(p.Structure), ParseId(p.Id));
+                break;
+            case EditItem.KindOneofCase.RenameStructureProperty when item.RenameStructureProperty is var p:
+                yield return new SceneEdit.RenameStructureProperty(ParseId(p.Structure), ParseId(p.Id), p.Name);
+                break;
+            case EditItem.KindOneofCase.SetStructureValue when item.SetStructureValue is var p:
+                yield return new SceneEdit.SetStructureValue(ParseId(p.Structure), ParseId(p.Id), ToCore(p.Value));
+                break;
             default:
                 throw new FormatException("編集の内容がありません");
         }

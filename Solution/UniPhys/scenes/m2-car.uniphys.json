@@ -172,6 +172,58 @@
         0,
         1
       ],
+      "structure": [
+        {
+          "id": "a0000009-0000-0000-0000-000000000006",
+          "name": "車の色",
+          "trait": "appearance",
+          "property": "color",
+          "all": true,
+          "targets": [],
+          "scaled": false,
+          "factor": 1
+        },
+        {
+          "id": "a0000009-0000-0000-0000-000000000007",
+          "name": "駆動の力",
+          "trait": "joint",
+          "property": "applied",
+          "all": true,
+          "targets": [],
+          "scaled": false,
+          "factor": 1
+        },
+        {
+          "id": "a0000009-0000-0000-0000-000000000008",
+          "name": "ブレーキの強さ",
+          "trait": "joint",
+          "property": "brake",
+          "all": true,
+          "targets": [],
+          "scaled": true,
+          "factor": 1
+        },
+        {
+          "id": "a0000009-0000-0000-0000-000000000009",
+          "name": "密度",
+          "trait": "dynamics",
+          "property": "density",
+          "all": true,
+          "targets": [],
+          "scaled": true,
+          "factor": 1
+        },
+        {
+          "id": "a0000009-0000-0000-0000-000000000010",
+          "name": "摩擦係数",
+          "trait": "dynamics",
+          "property": "friction",
+          "all": true,
+          "targets": [],
+          "scaled": true,
+          "factor": 1
+        }
+      ],
       "unified": false,
       "children": [
         {

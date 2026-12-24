@@ -4,6 +4,13 @@
 
 <section class="viewport" @ref="element" tabindex="0" data-testid="viewport">
     <canvas></canvas>
+    @if (App.Editing is { } edited)
+    {
+        <div class="structure-banner" data-testid="structure-banner">
+            <span>@string.Format(L["EditingStructure"], edited.Name)</span>
+            <button class="primary" data-testid="banner-structure-close" @onclick="App.CloseStructure">@L["FinishEditing"]</button>
+        </div>
+    }
     @if (App.OutputDialog is not null)
     {
         <div class="output-frame" data-testid="output-frame" style="--ratio: @App.OutputForm.Ratio.ToString(System.Globalization.CultureInfo.InvariantCulture)"></div>

@@ -376,11 +376,80 @@ public sealed class AppState : BackgroundService
         }
     }
 
+    // ---- Structure ----
+
+    /// <summary>編集画面で開いている Structure。開いていなければ null。</summary>
+    public NodeData? Editing => Status?.EditingStructure is { Length: > 0 } id ? Node(id) : null;
+
+    /// <summary>作ったばかりの Structure。調整できる項目を選ぶ画面を出す。</summary>
+    public string? ChoosingStructure { get; private set; }
+
+    public void ChooseStructureProperties(string? id)
+    {
+        ChoosingStructure = id;
+        Changed?.Invoke();
+    }
+
+    /// <summary>選んだ物を1つの Structure にまとめ、調整できる項目を選ぶ画面を出す。</summary>
+    public async Task MakeStructure(string name)
+    {
+        var single = Selected.Length == 1 && PrimaryNode is { IsGroup: true };
+        var id = single ? Selected[0] : Guid.NewGuid().ToString();
+        List<EditItem> edits = [];
+        if (!single)
+        {
+            var used = Scene?.Nodes.Select(n => n.Name).ToHashSet() ?? [];
+            var number = Enumerable.Range(1, int.MaxValue).First(i => !used.Contains($"{name}{i:00}"));
+            edits.Add(new() { Group = new() { Id = id, Name = $"{name}{number:00}", Ids = { Selected } } });
+        }
+        edits.Add(new() { SetStructure = new() { Id = id, Value = true } });
+        if (await Edit([.. edits]) is null && Confirmation is null)
+        {
+            // 状態の通知より先に、作った Structure を選べるようにする。
+            await RefreshScene();
+            await Select(id);
+            ChooseStructureProperties(id);
+        }
+    }
+
+    public async Task OpenStructure(string id)
+    {
+        await SetView(new() { EditingStructure = id });
+        // 状態の通知を待たずに、続く操作が正しい所に加わるようにする。
+        if (Status is not null)
+            Status.EditingStructure = id;
+        await Select(id);
+        await FitView();
+    }
+
+    public async Task CloseStructure()
+    {
+        var id = Status?.EditingStructure ?? "";
+        await SetView(new() { EditingStructure = "" });
+        if (Status is not null)
+            Status.EditingStructure = "";
+        if (Node(id) is not null)
+            await Select(id);
+    }
+
+    /// <summary>調整できる項目の名前。「関節の強さ」のように、特性と項目の名前を合わせる。</summary>
+    public string StructurePropertyName(string trait, string property)
+    {
+        var t = Schema!.Traits.First(x => x.Key == trait);
+        return string.Format(L["StructurePropertyName"], L[t.Name], L[t.Properties.First(p => p.Key == property).Name]);
+    }
+
+    public Task<Result?> Expose(string structure, string name, string trait, string property, params string[] targets) =>
+        Edit(new EditItem { AddStructureProperty = new() { Structure = structure, Id = Guid.NewGuid().ToString(), Name = name, Trait = trait, Property = property, Targets = { targets } } });
+
+    public Task<Result?> Unexpose(string structure, string id) => Edit(new EditItem { RemoveStructureProperty = new() { Structure = structure, Id = id } });
+
     /// <summary>新しいオブジェクトを加えて選択する。</summary>
     public async Task Add(string name, IEnumerable<string> traits, bool group = false, params (string Trait, string Property, string Value)[] values)
     {
         var id = Guid.NewGuid().ToString();
-        var parent = PrimaryNode is { IsGroup: true } g ? g.Id : "";
+        // 編集画面で加えた物は、開いている Structure に入れる。
+        var parent = PrimaryNode is { IsGroup: true } g && (g.Structure is null || g.Id == Editing?.Id) ? g.Id : Editing?.Id ?? "";
         EditRequest Request(bool allowReset)
         {
             var used = Scene?.Nodes.Select(n => n.Name).ToHashSet() ?? [];
@@ -520,6 +589,10 @@ public sealed class AppState : BackgroundService
                 Confirm(new(L["ResetTitle"], L["ResetMessage"], L["ResetAndEdit"], () => InsertGroup(path, true)));
                 break;
             case Contracts.Status.Applied:
+                // 編集画面で加えた物は、開いている Structure に入れる。
+                await RefreshScene();
+                if (Editing is { } editing)
+                    await Edit(new EditItem { Move = new() { Ids = { id }, Parent = editing.Id, Index = Children(editing.Id).Count() } });
                 await Select(id);
                 Report(result);
                 break;

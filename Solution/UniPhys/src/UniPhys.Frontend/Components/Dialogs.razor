@@ -23,6 +23,17 @@
         <div class="buttons"><button @onclick="App.HideDevices">@L["Close"]</button></div>
     </div></div>
 }
+@if (App.ChoosingStructure is { } chosen && App.Node(chosen) is { Structure: not null } made)
+{
+    <div class="modal"><div class="dialog structure-dialog" role="dialog" aria-modal="true" data-testid="structure-dialog">
+        <h2>@L["ChooseStructureProperties"]</h2>
+        <div class="field"><label for="structure-name">@L["Name"]</label>
+            <input id="structure-name" data-testid="structure-name" value="@made.Name" @onchange="e => App.Edit(new EditItem { Rename = new() { Id = made.Id, Name = e.Value?.ToString() ?? string.Empty } })" /></div>
+        <p class="hint">@L["ChooseStructureHint"]</p>
+        <StructureCandidates Node="made" />
+        <div class="buttons"><button class="primary" data-testid="structure-done" @onclick="() => App.ChooseStructureProperties(null)">@L["Done"]</button></div>
+    </div></div>
+}
 @if (App.Confirmation is { } c)
 {
     <div class="modal"><div class="dialog" role="alertdialog" aria-modal="true" data-testid="confirm">

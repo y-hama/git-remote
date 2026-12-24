@@ -25,6 +25,8 @@ public sealed record EngineState(Scene Scene, long Revision, RunState Run, long 
     /// <summary>計算を続けられずに止まった理由。</summary>
     public LocalizedText? Halt { get; init; }
     public Guid? Selection { get; init; }
+    /// <summary>編集画面で開いている Structure。画面には、これと照明とカメラだけを描く。</summary>
+    public Guid? EditingStructure { get; init; }
     public GizmoMode GizmoMode { get; init; }
     public int Width { get; init; } = 1280;
     public int Height { get; init; } = 720;
@@ -369,6 +371,8 @@ public sealed class Engine : IDisposable
         Remember(world);
         if (view.Selection is { } selected && !scene.Nodes.ContainsKey(selected))
             view = view with { Selection = null };
+        if (view.EditingStructure is { } edited && (scene.Nodes.GetValueOrDefault(edited) as SceneGroup)?.Structure is null)
+            view = view with { EditingStructure = null };
         state = view = view with
         {
             Scene = scene, World = world, Halt = session.Halt, TimeStep = session.TimeStep,
@@ -414,6 +418,7 @@ public sealed class Engine : IDisposable
         CameraMonitors? monitors = null;
         try
         {
+            (Scene? Source, Guid Structure, Scene? Result) isolated = default;
             (object Nodes, Camera Camera, int Width, int Height, long Step, string Device, bool Grid, bool Axes, bool AmbientLight, bool IndirectLight, bool Heat, (double, double)? HeatRange, double? Glow, Gizmo? Handle, bool Joints) last = default;
             long number = 0;
             var samples = 0;
@@ -444,6 +449,13 @@ public sealed class Engine : IDisposable
                         Shown = watching with { View = s.Scene.View with { ActiveCamera = s.Scene.View.ActiveCamera is { } a && watching.Nodes.ContainsKey(a) ? a : null } },
                         World = null, Selection = null,
                     };
+                else if (s.EditingStructure is { } editing)
+                {
+                    // 同じシーンには同じ写しを使い、止まっている間の描き足しを続ける。
+                    if (!ReferenceEquals(isolated.Source, s.Shown) || isolated.Structure != editing)
+                        isolated = (s.Shown, editing, Structures.Isolate(s.Shown, editing));
+                    s = s with { Shown = isolated.Result! };
+                }
                 var camera = Camera.Of(s.Shown);
                 if (s.PreviewAspect is { } aspect)
                     camera = camera.Contain(s.Width, s.Height, aspect).Contain(aspect, 1, (double)s.Width / s.Height);

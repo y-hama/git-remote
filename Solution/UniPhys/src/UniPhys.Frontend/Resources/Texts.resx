@@ -297,4 +297,25 @@
   <data name="LearningSave" xml:space="preserve"><value>保存…</value></data>
   <data name="LearningSaved" xml:space="preserve"><value>ユニットとコードを保存しました</value></data>
   <data name="LearningFileHint" xml:space="preserve"><value>ユニット、コード、回し方を1組のファイルにする</value></data>
+  <data name="StructurePropertyName" xml:space="preserve"><value>{0}の{1}</value></data>
+  <data name="Times" xml:space="preserve"><value>（倍率）</value></data>
+  <data name="Mixed" xml:space="preserve"><value>（部品ごとに違う）</value></data>
+  <data name="ScaledHint" xml:space="preserve"><value>部品ごとに値が違うので、比を保ったまま倍率で調整します</value></data>
+  <data name="EditStructure" xml:space="preserve"><value>Structureを編集</value></data>
+  <data name="FinishEditing" xml:space="preserve"><value>編集を終える</value></data>
+  <data name="NoStructureProperties" xml:space="preserve"><value>調整できる項目はありません。「Structureを編集」で追加できます</value></data>
+  <data name="ChooseStructureProperties" xml:space="preserve"><value>調整できる項目を選ぶ</value></data>
+  <data name="ChooseStructureHint" xml:space="preserve"><value>チェックした項目は、このStructureのプロパティとして、まとめて調整できます。後から「Structureを編集」で変えられます</value></data>
+  <data name="PartCount" xml:space="preserve"><value>（部品{0}個）</value></data>
+  <data name="Publish" xml:space="preserve"><value>Structureのプロパティにする</value></data>
+  <data name="PublishHint" xml:space="preserve"><value>この部品のこの項目を、Structureから調整できるようにします</value></data>
+  <data name="PublishedForAll" xml:space="preserve"><value>すべての部品の項目として公開中です</value></data>
+  <data name="EditingStructure" xml:space="preserve"><value>Structure「{0}」を編集中</value></data>
+  <data name="MakeStructure" xml:space="preserve"><value>Structureにする</value></data>
+  <data name="MakeStructureHint" xml:space="preserve"><value>選んだ物を、1つの塊として扱います</value></data>
+  <data name="DissolveStructure" xml:space="preserve"><value>普通のグループに戻す</value></data>
+  <data name="DissolveStructureHint" xml:space="preserve"><value>調整できる項目の設定は消えます</value></data>
+  <data name="AddToStructure" xml:space="preserve"><value>「{0}」に加える</value></data>
+  <data name="Structure" xml:space="preserve"><value>Structure</value></data>
+  <data name="Done" xml:space="preserve"><value>完了</value></data>
 </root>

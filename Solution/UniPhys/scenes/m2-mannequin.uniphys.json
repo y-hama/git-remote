@@ -172,6 +172,58 @@
         0,
         1
       ],
+      "structure": [
+        {
+          "id": "a0000009-0000-0000-0000-000000000001",
+          "name": "体の色",
+          "trait": "appearance",
+          "property": "color",
+          "all": true,
+          "targets": [],
+          "scaled": false,
+          "factor": 1
+        },
+        {
+          "id": "a0000009-0000-0000-0000-000000000002",
+          "name": "関節の強さ",
+          "trait": "joint",
+          "property": "torque",
+          "all": true,
+          "targets": [],
+          "scaled": true,
+          "factor": 1
+        },
+        {
+          "id": "a0000009-0000-0000-0000-000000000003",
+          "name": "関節の動きにくさ",
+          "trait": "joint",
+          "property": "damping",
+          "all": true,
+          "targets": [],
+          "scaled": true,
+          "factor": 1
+        },
+        {
+          "id": "a0000009-0000-0000-0000-000000000004",
+          "name": "体の密度",
+          "trait": "dynamics",
+          "property": "density",
+          "all": true,
+          "targets": [],
+          "scaled": true,
+          "factor": 1
+        },
+        {
+          "id": "a0000009-0000-0000-0000-000000000005",
+          "name": "摩擦係数",
+          "trait": "dynamics",
+          "property": "friction",
+          "all": true,
+          "targets": [],
+          "scaled": true,
+          "factor": 1
+        }
+      ],
       "unified": false,
       "children": [
         {
