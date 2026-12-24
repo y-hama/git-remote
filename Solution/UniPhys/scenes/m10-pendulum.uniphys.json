@@ -255,7 +255,7 @@
       "name": "軸受け",
       "position": [
         0,
-        0.05,
+        0.055,
         1
       ],
       "rotation": [
@@ -274,7 +274,7 @@
           "key": "shape",
           "values": {
             "file": "",
-            "height": 0.1,
+            "height": 0.08,
             "kind": "cylinder",
             "majorRadius": 0.5,
             "minorRadius": 0.2,
