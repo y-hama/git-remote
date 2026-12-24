@@ -44,6 +44,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
     private readonly (int Body, Vector3D Origin, Vector3D Center)[] parts;
     /// <summary>関節の番号から、計算での番号へ。</summary>
     private readonly int[] joints;
+    private readonly (RigidJoint Setup, Vector3D Axis, Vector3D Mate)[] axes;
     private readonly double[] masses, reach;
     private readonly Matrix[] inertias;
     private readonly T[] mirror;
@@ -134,6 +135,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         var command = new double[n * BatchSize.Order];
         (firstWhole, this.joints) = (new int[at.StateWholeSize], new int[joints?.Count ?? 0]);
         Array.Fill(this.joints, -1);
+        axes = new (RigidJoint, Vector3D, Vector3D)[this.joints.Length];
         for (var i = 0; i < n; i++)
         {
             var g = groups[order[i]];
@@ -153,6 +155,8 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
             if (j.Number >= 0)
                 this.joints[j.Number] = i;
             var (axis, mate, u, v) = Axes(j.Setup);
+            if (j.Number >= 0)
+                axes[j.Number] = (j.Setup, axis, mate);
             Vector3D From(int side) => side >= 0 && place[side] < n ? groups[side].Origin : Vector3D.Zero;
             double Size(int side) => side >= 0 && place[side] < n ? (j.Setup.Point - groups[side].Origin).Length + groups[side].Radius : double.PositiveInfinity;
             var range = j.Setup.Range ?? default;
@@ -295,8 +299,41 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
     {
         var from = at.DriveAt + joints[joint] * BatchSize.Drive;
         var load = at.LoadAt + joints[joint] * 2;
-        return new(Get(world, from), Get(world, load), Get(world, load + 1)) { Effort = Get(world, from + 2) };
+        return new(Get(world, from), Get(world, load), Get(world, load + 1)) { Effort = Get(world, from + 2), Speed = SpeedOf(world, joint) };
     }
+
+    /// <summary>Second の、First から見た速さ。Ball では、軸が傾く速さ。</summary>
+    private double SpeedOf(int world, int joint)
+    {
+        var (setup, axis, mate) = axes[joint];
+        (QuaternionD Turn, Vector3D Velocity, Vector3D Angular, Vector3D Center) Of(int b)
+        {
+            if (b < 0)
+                return (QuaternionD.Identity, default, default, default);
+            var (velocity, angular) = Speed(world, b);
+            var placed = Placement(world, b);
+            return (placed.Rotation, velocity, angular, placed.Transform(parts[b].Center));
+        }
+        var (first, second) = (Of(setup.First), Of(setup.Second));
+        var along = first.Turn.Rotate(axis);
+        if (setup.Kind == JointKind.Slide)
+        {
+            var point = setup.Second < 0 ? setup.Point : Placement(world, setup.Second).Transform(setup.Point);
+            Vector3D At((QuaternionD Turn, Vector3D Velocity, Vector3D Angular, Vector3D Center) s) => s.Velocity + Vector3D.Cross(s.Angular, point - s.Center);
+            return Vector3D.Dot(along, At(second) - At(first));
+        }
+        if (setup.Kind == JointKind.Ball)
+        {
+            var tilt = Vector3D.Cross(along, second.Turn.Rotate(mate));
+            if (tilt.Length < 1e-9)
+                return 0;
+            along = tilt.Normalized();
+        }
+        return Vector3D.Dot(along, second.Angular - first.Angular);
+    }
+
+    /// <summary>物体が今までにぶつかった、最も速い速さ（面に垂直な向き）。</summary>
+    public double StrongestImpact(int world, int body) => parts[body].Body < at.Bodies ? Get(world, at.ImpactAt + parts[body].Body) : 0;
 
     public double Time(int world) => Get(world, at.SumAt + BatchStep<T, TReal, KernelMemory>.Time);
     /// <summary>摩擦と衝突、関節の抵抗と範囲の端で失われ、熱になった運動エネルギー。</summary>
@@ -590,6 +627,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         (at.MotionAt, at.DriveAt, at.SumAt, at.OldAt) = (Take(bodies * BatchSize.Motion), Take(bodies * BatchSize.Drive), Take(BatchStep<T, TReal, KernelMemory>.Sums), Take(contacts * 7));
         (at.KeptRateAt, at.OldBiasAt, at.OldMassAt) = (Take(ways), Take(ways), Take(ways * span));
         at.LoadAt = Take(bodies * 2);
+        at.ImpactAt = Take(bodies);
         at.StateSize = next;
         next = 0;
         (at.WeakWhole, at.CountWhole, at.OldWhole) = (Take(bodies), Take(BatchStep<T, TReal, KernelMemory>.Counts), Take(contacts * 2));

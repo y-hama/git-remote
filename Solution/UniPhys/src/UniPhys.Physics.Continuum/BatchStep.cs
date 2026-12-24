@@ -1211,6 +1211,13 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
             var (at, contact) = (Spring(c, i), c.WI(c.At.SpringWhole + i));
             var whole = ContactWhole(c, contact);
             SetPoint(c, i * 3, BodyOf(c, c.WI(whole)), BodyOf(c, c.WI(whole + 1)), c.WV(at), c.WV(Contact(c, contact) + 3));
+            var hit = -Rate(c, i * 3, c.At.RateAt);
+            for (var side = 0; side < 2; side++)
+            {
+                var one = BodyOf(c, c.WI(whole + side));
+                if (Moves(c, one))
+                    c.S(c.At.ImpactAt + one, T.Max(c.S(c.At.ImpactAt + one), hit));
+            }
             // 強さの比だけが結果に効くので、最も硬いばねを1とする。
             c.W(at + 3, c.W(at + 3) / hardest);
             // このばねの角振動数の2乗。終わりの判定にも使う。
