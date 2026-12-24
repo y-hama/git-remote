@@ -498,6 +498,50 @@ internal static partial class BatchStep<T, TReal, TMemory>
         }
     }
 
+    // 次の2つは、ばねの計算で続けて呼ぶ Kick と Rate をまとめたもの。同じ値を何度も読み書きしないだけで、結果は変わらない。
+    // 1つの点の法線と接線の3行は、同じ物の組に加わるので、自由度の並びが同じ。
+
+    /// <summary>行 row の力積を加え、続く2つの行（接線）の速さを返す。</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static (T U, T V) KickThenSlip(in BatchCell<T, TMemory> c, int row, T push, int rates)
+    {
+        int at = Row(c, row) + 3, next = Row(c, row + 1) + 3, last = Row(c, row + 2) + 3, span = c.At.RowSpan, offset = 0;
+        T u = T.Zero, v = T.Zero;
+        for (var side = 0; side < 2; side++)
+        {
+            var count = RowWays(c, row, side);
+            if (count == 0)
+                continue;
+            var start = rates + TreeStart(c, RowBody(c, row, side));
+            for (var i = 0; i < count; i++)
+            {
+                var speed = c.W(start + i) + c.W(at + span + offset + i) * push;
+                c.W(start + i, speed);
+                u += c.W(next + offset + i) * speed;
+                v += c.W(last + offset + i) * speed;
+            }
+            offset += count;
+        }
+        return (u, v);
+    }
+
+    /// <summary>行 row + 1 と row + 2（接線）の力積を、まとめて加える。</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void KickSlip(in BatchCell<T, TMemory> c, int row, T first, T second, int rates)
+    {
+        int next = Row(c, row + 1) + 3 + c.At.RowSpan, last = Row(c, row + 2) + 3 + c.At.RowSpan, offset = 0;
+        for (var side = 0; side < 2; side++)
+        {
+            var count = RowWays(c, row, side);
+            if (count == 0)
+                continue;
+            var start = rates + TreeStart(c, RowBody(c, row, side));
+            for (var i = 0; i < count; i++)
+                c.W(start + i, c.W(start + i) + c.W(next + offset + i) * first + c.W(last + offset + i) * second);
+            offset += count;
+        }
+    }
+
     /// <summary>行 from の力積1つで変わる、行 row の速さ。どの物に加わる行の組でもよい。</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static T Softness(in BatchCell<T, TMemory> c, int row, int from)
