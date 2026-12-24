@@ -256,4 +256,6 @@
   <data name="Left" xml:space="preserve"><value>左</value></data>
   <data name="Right" xml:space="preserve"><value>右</value></data>
   <data name="Brake" xml:space="preserve"><value>ブレーキ</value></data>
+  <data name="MonitorHint"><value>物に付けたカメラの映像。押すと、そのカメラから見た画面に切り替える</value></data>
+  <data name="MonitorToggle"><value>映像を描画領域に並べる</value></data>
 </root>

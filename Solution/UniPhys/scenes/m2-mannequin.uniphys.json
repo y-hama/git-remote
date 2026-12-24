@@ -19,13 +19,13 @@
     "heatRange": null,
     "freeCamera": {
       "target": [
+        0.7,
         0,
-        0,
-        0.92
+        0.9
       ],
-      "distance": 3.2,
-      "azimuth": 0.5,
-      "elevation": 0.12,
+      "distance": 4,
+      "azimuth": 1.1,
+      "elevation": 0.15,
       "fov": 0.7853981633974483
     }
   },
@@ -2606,6 +2606,86 @@
                     ],
                     "viscosity": 0.001,
                     "young": 20000000000
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "id": "a0000001-0000-0000-0000-000000000159",
+              "name": "左目のカメラ",
+              "position": [
+                0.084,
+                0.032,
+                1.64
+              ],
+              "rotation": [
+                0,
+                0.13052619222005157,
+                0,
+                0.9914448613738104
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "camera",
+                  "values": {
+                    "axis": "\u002Bx",
+                    "follow": "attitude",
+                    "fov": 1.3089969389957472,
+                    "height": 240,
+                    "monitor": "on",
+                    "point": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "target": null,
+                    "width": 320
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "id": "a0000001-0000-0000-0000-000000000160",
+              "name": "右目のカメラ",
+              "position": [
+                0.084,
+                -0.032,
+                1.64
+              ],
+              "rotation": [
+                0,
+                0.13052619222005157,
+                0,
+                0.9914448613738104
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "camera",
+                  "values": {
+                    "axis": "\u002Bx",
+                    "follow": "attitude",
+                    "fov": 1.3089969389957472,
+                    "height": 240,
+                    "monitor": "on",
+                    "point": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "target": null,
+                    "width": 320
                   }
                 }
               ]
@@ -10560,6 +10640,374 @@
               ]
             }
           ]
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "b0000002-0000-0000-0000-000000000001",
+      "name": "台",
+      "position": [
+        1.7,
+        0,
+        0.4
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.5,
+            "size": [
+              0.6,
+              1.6,
+              0.8
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.42,
+              0.43,
+              0.45
+            ],
+            "index": 1.333,
+            "material": "opaque",
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 69.444,
+            "expansion": 0.000207,
+            "friction": 0.6,
+            "model": "rigid",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.1,
+            "support": "free",
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 20000000000
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "b0000002-0000-0000-0000-000000000002",
+      "name": "箱1",
+      "position": [
+        1.6,
+        0.45,
+        0.95
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.5,
+            "size": [
+              0.3,
+              0.3,
+              0.3
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.42,
+              0.43,
+              0.45
+            ],
+            "index": 1.333,
+            "material": "opaque",
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 69.444,
+            "expansion": 0.000207,
+            "friction": 0.6,
+            "model": "rigid",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.1,
+            "support": "free",
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 20000000000
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "b0000002-0000-0000-0000-000000000003",
+      "name": "球1",
+      "position": [
+        1.6,
+        0,
+        0.95
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "sphere",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.15,
+            "size": [
+              0.6,
+              0.6,
+              0.6
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.42,
+              0.43,
+              0.45
+            ],
+            "index": 1.333,
+            "material": "opaque",
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 69.444,
+            "expansion": 0.000207,
+            "friction": 0.6,
+            "model": "rigid",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.1,
+            "support": "free",
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 20000000000
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "b0000002-0000-0000-0000-000000000004",
+      "name": "円柱1",
+      "position": [
+        1.6,
+        -0.45,
+        0.95
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 0.3,
+            "kind": "cylinder",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.12,
+            "size": [
+              0.6,
+              0.6,
+              0.6
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.42,
+              0.43,
+              0.45
+            ],
+            "index": 1.333,
+            "material": "opaque",
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 69.444,
+            "expansion": 0.000207,
+            "friction": 0.6,
+            "model": "rigid",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.1,
+            "support": "free",
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 20000000000
+          }
         }
       ]
     }

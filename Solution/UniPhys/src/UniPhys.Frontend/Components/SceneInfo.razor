@@ -58,7 +58,14 @@
             @Camera("", L["FreeCamera"])
             @foreach (var node in App.Scene?.Nodes.Where(n => n.Traits.Any(t => t.Key == "camera")) ?? [])
             {
-                @Camera(node.Id, node.Name)
+                <div class="camera-row">
+                    @Camera(node.Id, node.Name)
+                    @{ var on = node.Traits.First(t => t.Key == "camera").Values["monitor"].Text == "on"; }
+                    <button class="watch" data-testid="watch" title="@L["MonitorToggle"]" aria-label="@L["MonitorToggle"]" aria-pressed="@(on ? "true" : "false")" disabled="@Recording"
+                            @onclick='() => App.Edit(new EditItem { SetProperty = new() { Id = node.Id, Trait = "camera", Property = "monitor", Value = new() { Text = on ? "off" : "on" } } })'>
+                        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M1.5 3h13v8.5h-13zM5 14h6" /></svg>
+                    </button>
+                </div>
             }
         </div>
 
@@ -111,6 +118,7 @@
         return result?.Status == Contracts.Status.Applied ? null : result;
     }
     private static readonly UnitData gravityUnit = new() { Symbol = "m/s²", SiPerUnit = 1 };
+    private bool Recording => App.Status?.Output is { Kind: OutputKindData.OutputRecording, Phase: OutputPhaseData.OutputWorking };
     private bool Running => App.Status?.State == RunStateData.RunRunning;
     private string Preset => App.Scene?.Gravity is { } g && (g.X != 0 || g.Y != 0 || Presets.All(p => p.Down != -g.Z)) ? "GravityCustom" : Presets.First(p => p.Down == -(App.Scene?.Gravity?.Z ?? 0)).Key;
     private Task ChoosePreset(string key) => App.Edit(new EditItem { SetGravity = new() { Z = -Presets.First(p => p.Key == key).Down } });
