@@ -97,7 +97,14 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         (int From, int To) Range(int g) => (Array.FindIndex(sorted, i => members[i].Group == g), Array.FindLastIndex(sorted, i => members[i].Group == g) + 1);
         var apart = links.Where(l => !l.Setup.Collides).SelectMany(l => new[] { (l.A, l.B), (l.B, l.A) }).ToHashSet();
         var pairs = new List<int[]>();
-        var span = 1;
+        // 自由度を、根から順に数える。
+        int Ways(int i) => parent[i] is not { } j ? 6 : j.Setup.Kind == JointKind.Ball ? 3 : 1;
+        var way = new int[order.Length + 1];
+        for (var i = 0; i < order.Length; i++)
+            way[i + 1] = way[i] + Ways(i);
+        int Tree(int g) => place[g] < order.Length ? way[end[place[g]]] - way[start[place[g]]] : 0;
+        var span = order.Select(Tree).DefaultIfEmpty(1).Max();
+        var rowSpan = span;
         for (var a = 0; a < groups.Length; a++)
             for (var b = a + 1; b < groups.Length; b++)
             {
@@ -107,11 +114,8 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
                 var (p, q) = groups[a].Still ? (b, a) : (a, b);
                 var ((p0, p1), (q0, q1)) = (Range(p), Range(q));
                 pairs.Add([place[p], place[q], p0, p1, q0, q1]);
-                int Size(int g) => place[g] < order.Length ? end[place[g]] - start[place[g]] : 0;
-                span = Math.Max(span, place[q] < order.Length && start[place[p]] == start[place[q]] ? Size(p) : Size(p) + Size(q));
+                rowSpan = Math.Max(rowSpan, place[q] < order.Length && start[place[p]] == start[place[q]] ? Tree(p) : Tree(p) + Tree(q));
             }
-        for (var i = 0; i < order.Length; i++)
-            span = Math.Max(span, end[i] - start[i]);
 
         var n = order.Length;
         // 円の面は、平らに触れると輪郭に沿って多くの点で支える。
@@ -119,7 +123,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         var most = contacts > 0 ? contacts : pairs.Count == 0 ? 1 : 32 + order.Sum(g => Round(g) ? 20 : 8);
         var drives = Enumerable.Range(0, n).Sum(i => parent[i] is not { } j ? 0 : j.Setup.Kind == JointKind.Ball ? j.Setup.Range is null ? 0 : 1 : 4);
         ContactLimit = most;
-        at = Lay(n, sorted.Length, pairs.Count, most, drives, span);
+        at = Lay(n, sorted.Length, pairs.Count, most, drives, way[n], span, rowSpan);
         // カーネルの中では、データの番号を 32 ビットの整数で数える。
         if ((long)Math.Max(at.WorkSize, at.StateSize) * worlds > int.MaxValue)
             throw new BatchException($"世界の数が多すぎます。{int.MaxValue / Math.Max(at.WorkSize, at.StateSize)} 個までにしてください");
@@ -139,7 +143,9 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
                 .Select(d => d + 0.15 * g.Radius * g.Radius / Math.Max(d, 1e-3 * g.Radius)).DefaultIfEmpty(g.Radius).Max();
             Put(constant, at.BodyAt + i * BatchSize.Body, [1 / g.Mass, g.Mass, .. Values(g.Inertia.Inverse()), .. Values(g.Inertia), g.Radius, swing]);
             var root = j is null ? n : Place(Other(j, order[i]));
-            int[] about = [root, j is null ? -1 : (int)j.Setup.Kind, j is null ? n : Place(j.A), j is null ? n : Place(j.B), start[i], end[i], j?.Setup.Range is null ? 0 : 1, j?.Number ?? -1];
+            int[] about = [root, j is null ? -1 : (int)j.Setup.Kind, j is null ? n : Place(j.A), j is null ? n : Place(j.B), start[i], end[i], j?.Setup.Range is null ? 0 : 1, j?.Number ?? -1, way[i], Ways(i), way[start[i]], way[end[i]]];
+            for (var k = way[i]; k < way[i + 1]; k++)
+                (whole[at.WayWhole + k * 2], whole[at.WayWhole + k * 2 + 1]) = (k > way[i] ? k - 1 : root < n ? way[root + 1] - 1 : -1, way[start[i]]);
             about.CopyTo(whole, at.BodyWhole + i * BatchSize.BodyWhole);
             Put(own, at.MotionAt + i * BatchSize.Motion, [.. Values(g.Origin), 0, 0, 0, 0, 0, 0, 1, .. Values(g.Momentum), .. Values(g.Spin)]);
             if (j is null)
@@ -152,6 +158,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
             var range = j.Setup.Range ?? default;
             Put(constant, at.JointAt + i * BatchSize.Joint, [.. Values(j.Setup.Point - From(j.A)), .. Values(j.Setup.Point - From(j.B)), .. Values(axis), .. Values(u), .. Values(v), .. Values(mate),
                 j.Setup.Start, range.Low, range.High, j.Setup.Damping, Math.Min(Size(j.A), Size(j.B))]);
+            own[at.DriveAt + i * BatchSize.Drive + 10] = 1;
             own[at.DriveAt + i * BatchSize.Drive] = j.Setup.Kind == JointKind.Ball ? Math.Atan2(Vector3D.Cross(axis, mate).Length, Vector3D.Dot(axis, mate)) : j.Setup.Start;
             Describe(j.Setup.Motor, j.Setup.Brake).CopyTo(command, i * BatchSize.Order);
         }
@@ -170,6 +177,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         for (var k = 0; k < pairs.Count; k++)
             pairs[k].CopyTo(whole, at.PairWhole + k * BatchSize.PairWhole);
         own[at.SumAt + BatchStep<T, TReal, KernelMemory>.SupportTime] = 1;
+        firstWhole[at.CountWhole + BatchStep<T, TReal, KernelMemory>.Fresh] = 1;
         (first, firstOrders) = ([.. own.Select(TReal.From)], [.. command.Select(TReal.From)]);
         (masses, reach) = ([.. order.Select(g => groups[g].Mass)], [.. order.Select(g => groups[g].Radius)]);
         inertias = [.. order.Select(g => groups[g].Inertia)];
@@ -244,6 +252,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         var from = at.MotionAt + b * BatchSize.Motion;
         var pose = move * Motion(world, b);
         Put(world, from, [.. Values(pose.Position), 0, 0, 0, pose.Rotation.X, pose.Rotation.Y, pose.Rotation.Z, pose.Rotation.W, .. Values(velocity * masses[b]), .. Values(inertias[b].Turned(pose.Rotation) * angular)]);
+        mirrorWhole[Index(world, at.CountWhole + BatchStep<T, TReal, KernelMemory>.Fresh, at.StateWholeSize)] = 1;
     }
 
     /// <summary>関節のモーターとブレーキを変える。次の Step から効く。物の状態は送り直さないので、毎ステップ変えてもよい。</summary>
@@ -559,9 +568,9 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         return ([.. order], [.. parent]);
     }
 
-    private static BatchLayout Lay(int bodies, int parts, int pairs, int contacts, int drives, int span)
+    private static BatchLayout Lay(int bodies, int parts, int pairs, int contacts, int drives, int ways, int span, int rowSpan)
     {
-        var at = new BatchLayout { Bodies = bodies, Pairs = pairs, Contacts = contacts, Springs = pairs == 0 ? 1 : 2 * contacts, Span = span };
+        var at = new BatchLayout { Bodies = bodies, Pairs = pairs, Contacts = contacts, Springs = pairs == 0 ? 1 : 2 * contacts, Ways = ways, Span = span, RowSpan = rowSpan };
         at.Rows = Math.Max(3 * contacts + drives, 3 * at.Springs);
         var next = 0;
         int Take(int size)
@@ -572,24 +581,25 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         }
         (at.BodyAt, at.PartAt, at.JointAt) = (Take(bodies * BatchSize.Body), Take(parts * BatchSize.Part), Take(0));
         next = 0;
-        (at.BodyWhole, at.PartWhole, at.PairWhole) = (Take(bodies * BatchSize.BodyWhole), Take(parts * BatchSize.PartWhole), Take(0));
+        (at.BodyWhole, at.PartWhole, at.WayWhole, at.PairWhole) = (Take(bodies * BatchSize.BodyWhole), Take(parts * BatchSize.PartWhole), Take(ways * 2), Take(0));
         next = 0;
         (at.MotionAt, at.DriveAt, at.SumAt, at.OldAt) = (Take(bodies * BatchSize.Motion), Take(bodies * BatchSize.Drive), Take(BatchStep<T, TReal, KernelMemory>.Sums), Take(contacts * 7));
+        (at.KeptRateAt, at.OldBiasAt) = (Take(ways), Take(ways));
         at.StateSize = next;
         next = 0;
         (at.WeakWhole, at.CountWhole, at.OldWhole) = (Take(bodies), Take(BatchStep<T, TReal, KernelMemory>.Counts), Take(contacts * 2));
         at.StateWholeSize = next;
         next = 0;
-        var six = (bodies + 1) * 6;
-        (at.StartAt, at.PushedAt, at.SpeedAt, at.FirstSpeedAt, at.ShiftAt, at.LoadAt) = (Take(six), Take(six), Take(six), Take(six), Take(six), Take(six));
-        (at.MoveAt, at.TurnAt, at.TreeAt) = (Take(bodies * 7), Take(bodies * 12), Take(bodies * BatchSize.Tree));
-        (at.ContactAt, at.SpringAt, at.RowAt) = (Take(contacts * BatchSize.Contact), Take(at.Springs * BatchSize.Spring), Take(at.Rows * (12 + 6 * span)));
+        (at.SpeedAt, at.OffsetAt, at.TurnAt, at.WholeAt, at.CurveAt, at.ForceAt) = (Take((bodies + 1) * 6), Take(bodies * 3), Take(bodies * 12), Take(bodies * 10), Take(bodies * 6), Take(bodies * 6));
+        (at.KeptAt, at.NeededAt, at.RateAt, at.FirstRateAt, at.ShiftAt, at.BiasAt, at.DampAt) = (Take(bodies * 6), Take(bodies), Take(ways), Take(ways), Take(ways), Take(ways), Take(ways));
+        (at.AxisAt, at.MassAt, at.SplitAt) = (Take(ways * 6), Take(ways * span), Take(ways * span));
+        (at.ContactAt, at.SpringAt, at.RowAt) = (Take(contacts * BatchSize.Contact), Take(at.Springs * BatchSize.Spring), Take(at.Rows * (3 + 2 * rowSpan)));
         (at.DrivenAt, at.PointAt, at.EdgeAt) = (Take(drives * BatchSize.Driven), Take(BatchSize.MostPoints * BatchSize.Point), Take(BatchSize.MostEdges * 12));
         at.Dense = Math.Min(at.Rows, BatchSize.MostDense);
         at.PairAt = Take(at.Dense * (2 * at.Dense + 4));
         at.WorkSize = next;
         next = 0;
-        (at.FlagWhole, at.TreeWhole) = (Take(4 * (bodies + 1)), Take(bodies * BatchTree<T, TReal, KernelMemory>.WholeSize));
+        at.FlagWhole = Take(2 * bodies + ways);
         (at.ContactWhole, at.SpringWhole, at.RowWhole) = (Take(contacts * BatchSize.ContactWhole), Take(at.Springs * BatchSize.SpringWhole), Take(at.Rows * 2));
         (at.DrivenWhole, at.PointWhole) = (Take(drives * BatchSize.DrivenWhole), Take(3 * BatchSize.MostPoints));
         at.WorkWholeSize = next;

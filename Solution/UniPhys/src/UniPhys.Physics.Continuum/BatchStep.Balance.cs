@@ -5,7 +5,7 @@ namespace UniPhys.Physics.Continuum;
 
 /// <summary>力積の行が少ない時に、行どうしの効き方を小さな行列にまとめて解く。</summary>
 /// <remarks>
-/// 行 j の力積1つで、行 i の速さは A[i, j] だけ変わる。A を先に求めれば、物の動きを毎回計算し直さずに、行の数だけの連立方程式で力積が決まる。
+/// 行 j の力積1つで、行 i の速さは A[i, j] だけ変わる。A を先に求めれば、速さを毎回計算し直さずに、行の数だけの連立方程式で力積が決まる。
 /// </remarks>
 internal static partial class BatchStep<T, TReal, TMemory>
 {
@@ -14,33 +14,12 @@ internal static partial class BatchStep<T, TReal, TMemory>
 
     // 行列 A と、解く途中の行列の後に、行ごとの値を並べる。
     private static int Pair(in BatchCell<T, TMemory> c, int rows, int i, int j) => c.At.PairAt + i * rows + j;
-    private static int Solved(in BatchCell<T, TMemory> c, int rows, int i, int j) => c.At.PairAt + (rows + i) * rows + j;
+    private static int Equation(in BatchCell<T, TMemory> c, int rows, int i, int j) => c.At.PairAt + (rows + i) * rows + j;
     /// <summary>行ごとの値。0: 力積が無い時の速さ、1: 力積、2: 今の速さ、3: 式の右辺。</summary>
     private static int Line(in BatchCell<T, TMemory> c, int rows, int kind, int i) => c.At.PairAt + (2 * rows + kind) * rows + i;
 
     /// <summary>行どうしの効き方を、小さな行列で持てるか。</summary>
     private static bool Pairs(in BatchCell<T, TMemory> c, int rows) => rows <= c.At.Dense;
-
-    /// <summary>行 from の力積1つで変わる、行 row の速さ。どの物に加わる行の組でもよい。</summary>
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static T Coupling(in BatchCell<T, TMemory> c, int row, int from)
-    {
-        int at = Row(c, row), reply = Row(c, from) + 12, a = c.WI(c.At.RowWhole + from * 2), b = c.WI(c.At.RowWhole + from * 2 + 1);
-        var sum = T.Zero;
-        for (var side = 0; side < 2; side++)
-        {
-            var g = c.WI(c.At.RowWhole + row * 2 + side);
-            if (!Moves(c, g))
-                continue;
-            var start = Start(c, g);
-            var first = Moves(c, a) && Start(c, a) == start;
-            if (!first && !(Moves(c, b) && Start(c, b) == start))
-                continue;
-            var skip = !first && Moves(c, a) ? End(c, a) - Start(c, a) : 0;
-            sum += BatchTree<T, TReal, TMemory>.Along(c, at + side * 6, reply + (skip + g - start) * 6);
-        }
-        return sum;
-    }
 
     /// <summary>行列 A を求める。</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -49,17 +28,10 @@ internal static partial class BatchStep<T, TReal, TMemory>
         for (var i = 0; i < rows; i++)
             for (var j = 0; j <= i; j++)
             {
-                var value = Coupling(c, i, j);
+                var value = Softness(c, i, j);
                 c.W(Pair(c, rows, i, j), value);
                 c.W(Pair(c, rows, j, i), value);
             }
-    }
-
-    /// <summary>行 i の力積を push だけ増やした時の、すべての行の速さの変化を加える。</summary>
-    private static void Spread(in BatchCell<T, TMemory> c, int rows, int kind, int i, T push)
-    {
-        for (var j = 0; j < rows; j++)
-            c.W(Line(c, rows, kind, j), c.W(Line(c, rows, kind, j)) + c.W(Pair(c, rows, i, j)) * push);
     }
 
     /// <summary>解く時に足す、わずかな柔らかさ。力の配分が1つに決まらない時も、連立方程式が解けるようにする。</summary>
@@ -67,7 +39,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
 
     /// <summary>
     /// 支える力積、摩擦、モーターなどの力積を、条件をすべて満たすようにまとめて求める（半平滑ニュートン法）。解は Contact と Driven に置く。
-    /// SpeedAt に、力積が無い時の速度を置いておく。解けなければ偽を返し、何も変えない。
+    /// RateAt に、力積が無い時の速さを置いておく。解けなければ偽を返し、何も変えない。
     /// </summary>
     /// <remarks>
     /// 押しているか、滑っているかを仮に決めると、残りは連立1次方程式になる。解いた答えで決め直し、変わらなくなれば正確な解である。
@@ -75,16 +47,16 @@ internal static partial class BatchStep<T, TReal, TMemory>
     /// 次に、その配分に最も近い、沈まない解へ直す。
     /// </remarks>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static bool Balance(in BatchCell<T, TMemory> c, int count, int drives, bool first)
+    private static bool Balance(in BatchCell<T, TMemory> c, int count, int drives)
     {
         var rows = count * 3 + drives;
         for (var i = 0; i < rows; i++)
         {
-            c.W(Line(c, rows, 0, i), Rate(c, i, c.At.SpeedAt));
+            c.W(Line(c, rows, 0, i), Rate(c, i, c.At.RateAt));
             c.W(Line(c, rows, 1, i), i < count * 3 ? c.W(Contact(c, i / 3) + 15 + i % 3) : c.W(Driven(c, i - count * 3) + 5));
         }
         FindRates(c, rows);
-        var soft = first && count > 0;
+        var soft = count > 0;
         for (var round = 0; round < maxBalances; round++)
         {
             for (var i = 0; i < count; i++)
@@ -122,7 +94,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
     private static void Known(in BatchCell<T, TMemory> c, int rows, int row, T value)
     {
         for (var j = 0; j < rows; j++)
-            c.W(Solved(c, rows, row, j), j == row ? T.One : T.Zero);
+            c.W(Equation(c, rows, row, j), j == row ? T.One : T.Zero);
         c.W(Line(c, rows, 3, row), value);
     }
 
@@ -130,8 +102,8 @@ internal static partial class BatchStep<T, TReal, TMemory>
     private static void Aimed(in BatchCell<T, TMemory> c, int rows, int row, T goal, T mass, T give, bool soft)
     {
         for (var j = 0; j < rows; j++)
-            c.W(Solved(c, rows, row, j), c.W(Pair(c, rows, row, j)) * mass);
-        c.W(Solved(c, rows, row, row), c.W(Solved(c, rows, row, row)) + give);
+            c.W(Equation(c, rows, row, j), c.W(Pair(c, rows, row, j)) * mass);
+        c.W(Equation(c, rows, row, row), c.W(Equation(c, rows, row, row)) + give);
         c.W(Line(c, rows, 3, row), (goal - c.W(Line(c, rows, 0, row))) * mass + (soft ? T.Zero : give * c.W(Line(c, rows, 1, row))));
     }
 
@@ -180,15 +152,15 @@ internal static partial class BatchStep<T, TReal, TMemory>
         for (var j = 0; j < rows; j++)
         {
             T a = mass * c.W(Pair(c, rows, row + 1, j)), b = mass * c.W(Pair(c, rows, row + 2, j));
-            c.W(Solved(c, rows, row + 1, j), uu * a + uv * b);
-            c.W(Solved(c, rows, row + 2, j), uv * a + vv * b);
+            c.W(Equation(c, rows, row + 1, j), uu * a + uv * b);
+            c.W(Equation(c, rows, row + 2, j), uv * a + vv * b);
         }
-        c.W(Solved(c, rows, row + 1, row), c.W(Solved(c, rows, row + 1, row)) - friction * u);
-        c.W(Solved(c, rows, row + 2, row), c.W(Solved(c, rows, row + 2, row)) - friction * v);
-        c.W(Solved(c, rows, row + 1, row + 1), c.W(Solved(c, rows, row + 1, row + 1)) + T.One - uu);
-        c.W(Solved(c, rows, row + 1, row + 2), c.W(Solved(c, rows, row + 1, row + 2)) - uv);
-        c.W(Solved(c, rows, row + 2, row + 1), c.W(Solved(c, rows, row + 2, row + 1)) - uv);
-        c.W(Solved(c, rows, row + 2, row + 2), c.W(Solved(c, rows, row + 2, row + 2)) + T.One - vv);
+        c.W(Equation(c, rows, row + 1, row), c.W(Equation(c, rows, row + 1, row)) - friction * u);
+        c.W(Equation(c, rows, row + 2, row), c.W(Equation(c, rows, row + 2, row)) - friction * v);
+        c.W(Equation(c, rows, row + 1, row + 1), c.W(Equation(c, rows, row + 1, row + 1)) + T.One - uu);
+        c.W(Equation(c, rows, row + 1, row + 2), c.W(Equation(c, rows, row + 1, row + 2)) - uv);
+        c.W(Equation(c, rows, row + 2, row + 1), c.W(Equation(c, rows, row + 2, row + 1)) - uv);
+        c.W(Equation(c, rows, row + 2, row + 2), c.W(Equation(c, rows, row + 2, row + 2)) + T.One - vv);
         T su = mass * c.W(Line(c, rows, 0, row + 1)), sv = mass * c.W(Line(c, rows, 0, row + 2));
         c.W(Line(c, rows, 3, row + 1), -(uu * su + uv * sv));
         c.W(Line(c, rows, 3, row + 2), -(uv * su + vv * sv));
@@ -249,32 +221,32 @@ internal static partial class BatchStep<T, TReal, TMemory>
     {
         for (var k = 0; k < rows; k++)
         {
-            var (best, large) = (k, T.Abs(c.W(Solved(c, rows, k, k))));
+            var (best, large) = (k, T.Abs(c.W(Equation(c, rows, k, k))));
             for (var i = k + 1; i < rows; i++)
-                if (T.Abs(c.W(Solved(c, rows, i, k))) > large)
-                    (best, large) = (i, T.Abs(c.W(Solved(c, rows, i, k))));
+                if (T.Abs(c.W(Equation(c, rows, i, k))) > large)
+                    (best, large) = (i, T.Abs(c.W(Equation(c, rows, i, k))));
             if (!(large > N(1e-20)))
                 return false;
             if (best != k)
             {
                 for (var j = k; j < rows; j++)
                 {
-                    var kept = c.W(Solved(c, rows, k, j));
-                    c.W(Solved(c, rows, k, j), c.W(Solved(c, rows, best, j)));
-                    c.W(Solved(c, rows, best, j), kept);
+                    var kept = c.W(Equation(c, rows, k, j));
+                    c.W(Equation(c, rows, k, j), c.W(Equation(c, rows, best, j)));
+                    c.W(Equation(c, rows, best, j), kept);
                 }
                 var last = c.W(Line(c, rows, 3, k));
                 c.W(Line(c, rows, 3, k), c.W(Line(c, rows, 3, best)));
                 c.W(Line(c, rows, 3, best), last);
             }
-            var one = T.One / c.W(Solved(c, rows, k, k));
+            var one = T.One / c.W(Equation(c, rows, k, k));
             for (var i = k + 1; i < rows; i++)
             {
-                var share = c.W(Solved(c, rows, i, k)) * one;
+                var share = c.W(Equation(c, rows, i, k)) * one;
                 if (share == T.Zero)
                     continue;
                 for (var j = k + 1; j < rows; j++)
-                    c.W(Solved(c, rows, i, j), c.W(Solved(c, rows, i, j)) - share * c.W(Solved(c, rows, k, j)));
+                    c.W(Equation(c, rows, i, j), c.W(Equation(c, rows, i, j)) - share * c.W(Equation(c, rows, k, j)));
                 c.W(Line(c, rows, 3, i), c.W(Line(c, rows, 3, i)) - share * c.W(Line(c, rows, 3, k)));
             }
         }
@@ -282,8 +254,8 @@ internal static partial class BatchStep<T, TReal, TMemory>
         {
             var sum = c.W(Line(c, rows, 3, i));
             for (var j = i + 1; j < rows; j++)
-                sum -= c.W(Solved(c, rows, i, j)) * c.W(Line(c, rows, 1, j));
-            c.W(Line(c, rows, 1, i), sum / c.W(Solved(c, rows, i, i)));
+                sum -= c.W(Equation(c, rows, i, j)) * c.W(Line(c, rows, 1, j));
+            c.W(Line(c, rows, 1, i), sum / c.W(Equation(c, rows, i, i)));
         }
         return true;
     }

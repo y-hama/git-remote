@@ -222,6 +222,7 @@ internal static class BatchExchange<T, TReal> where T : unmanaged, INumber<T> wh
         var velocity = new Vec3<T>(TReal.FromFloat(changes[own + 1]), TReal.FromFloat(changes[own + 2]), TReal.FromFloat(changes[own + 3]));
         var angular = new Vec3<T>(TReal.FromFloat(changes[own + 4]), TReal.FromFloat(changes[own + 5]), TReal.FromFloat(changes[own + 6]));
         var middle = Center(c, body);
+        c.SI(c.At.CountWhole + BatchStep<T, TReal, KernelMemory>.Fresh, 1);
         for (var i = start; i < end; i++)
         {
             var at = Motion(c, i);
