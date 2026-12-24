@@ -13,18 +13,22 @@ public struct BatchLayout
     public int Pairs;
     /// <summary>触れる点、衝突のばね、力積の行の数の上限。</summary>
     public int Contacts, Springs, Rows;
-    /// <summary>1つの力積で動く物の数の上限。</summary>
-    public int Span;
+    /// <summary>自由度（独立に動ける向き）の数と、1つの組と、1つの力積で動く組の、自由度の数の上限。</summary>
+    public int Ways, Span, RowSpan;
+    /// <summary>力積の行どうしの効き方を、行列で持つ時の、行の数の上限。</summary>
+    public int Dense;
+    /// <summary>速さの内訳を測る時だけ使う。1 は姿勢と質量の行列まで、2 は触れる点を探すまでで止め、状態を進めない。0 は普通に進める。</summary>
+    public int Stage;
 
     // 変わらない性質（すべての世界で共有する）。
     public int BodyAt, PartAt, JointAt;
-    public int BodyWhole, PartWhole, PairWhole;
+    public int BodyWhole, PartWhole, PairWhole, WayWhole;
     // 状態。
-    public int MotionAt, DriveAt, SumAt, OldAt;
+    public int MotionAt, DriveAt, SumAt, OldAt, KeptRateAt, OldBiasAt, OldMassAt, LoadAt, ImpactAt;
     public int WeakWhole, CountWhole, OldWhole;
     // 途中の計算に使う場所。
-    public int StartAt, PushedAt, SpeedAt, FirstSpeedAt, ShiftAt, MoveAt, LoadAt, TurnAt, TreeAt, ContactAt, SpringAt, RowAt, DrivenAt, PointAt, EdgeAt;
-    public int FlagWhole, TreeWhole, ContactWhole, SpringWhole, RowWhole, DrivenWhole, PointWhole;
+    public int SpeedAt, OffsetAt, TurnAt, WholeAt, CurveAt, ForceAt, KeptAt, NeededAt, RateAt, FirstRateAt, ShiftAt, BiasAt, DampAt, AxisAt, MassAt, SplitAt, ContactAt, SpringAt, RowAt, DrivenAt, PointAt, EdgeAt, PairAt, PushAt;
+    public int FlagWhole, ContactWhole, SpringWhole, RowWhole, DrivenWhole, PointWhole;
     public int StateSize, StateWholeSize, WorkSize, WorkWholeSize;
 }
 
@@ -33,23 +37,21 @@ internal static class BatchSize
 {
     /// <summary>物体1つの、変わらない性質の数。</summary>
     public const int Body = 16, Part = 15, Joint = 25;
-    public const int BodyWhole = 8, PartWhole = 2, PairWhole = 6;
+    public const int BodyWhole = 12, PartWhole = 2, PairWhole = 6;
     /// <summary>位置、位置の端数、向き、運動量、角運動量。</summary>
     public const int Motion = 16;
-    /// <summary>関節1つの、今の値、位相、前の力4つ。</summary>
-    public const int Drive = 6;
+    /// <summary>関節1つの、今の値、位相、前の力4つ、値の端数、玉の関節の相対的な向き。</summary>
+    public const int Drive = 11;
     /// <summary>関節1つへの指示。モーターの種類、設定6つ、力の上限、ブレーキ。</summary>
     public const int Order = 9;
-    /// <summary>関節1つの条件の行の数の上限。</summary>
-    public const int MostRows = 7;
-    /// <summary>21（6×6 の分解）と、行ごとの、子と親の向き12、行どうしの分解、条件の値、力積、途中の値、残る速さ、初めの動き、残さない力積。</summary>
-    public const int Tree = 21 + MostRows * 12 + MostRows * (MostRows + 1) / 2 + MostRows * 6;
     public const int Contact = 21, Spring = 15, Driven = 9, Point = 10;
     public const int ContactWhole = 5, SpringWhole = 1, DrivenWhole = 4;
     /// <summary>1組の物体の間で、途中に持つ点の数の上限。</summary>
     public const int MostPoints = 96;
     /// <summary>稜線どうしの向きを調べる時に、片側で覚える線の数の上限。</summary>
     public const int MostEdges = 12;
+    /// <summary>これより行が多い時は、連立方程式を解くより、1つずつ直す方が速い。</summary>
+    public const int MostDense = 48;
 }
 
 /// <summary>データの読み書きの仕方。</summary>

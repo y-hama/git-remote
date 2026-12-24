@@ -12,7 +12,7 @@ namespace UniPhys.Physics.Continuum;
 /// 重力で押し付けられている接触では、離れず食い込まない力積を、クーロンの摩擦とともに解く。
 /// 関節は、ばねで近似せず、ずれが 0 になる力積を直接解く。1ステップの後の位置と速度の両方が関節の条件を満たす（RATTLE 法）。
 /// </remarks>
-public sealed partial class RigidSolver : IContinuumSolver
+public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
 {
     /// <summary>触れているとみなすすき間。物体の厚さの半分（格子で表した形では格子の幅）を1とする。</summary>
     private const double touch = 1e-3;

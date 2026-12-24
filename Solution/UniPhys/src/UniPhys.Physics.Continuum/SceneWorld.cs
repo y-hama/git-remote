@@ -46,6 +46,8 @@ public sealed class SceneWorld : IWorld
     private double churned;
     private readonly IElasticField? field;
     private readonly RigidSolver? solids;
+    /// <summary>剛体の動き。関節があり、ほかの物理と組み合わせないシーンでは <see cref="ScreenBatch"/>、ほかは <see cref="solids"/>。</summary>
+    private readonly IRigidMotion? motion;
     private readonly (SceneObject Node, RigidJoint Joint, Pose Start)[] joints = [];
     /// <summary>関節の特性の、今の値。モーターの項目は、再生中にも変わる。</summary>
     private Trait[] drives = [];
@@ -135,8 +137,15 @@ public sealed class SceneWorld : IWorld
             // 「一体」グループごとに番号を付ける。グループに入っていない剛体は、それぞれ別にする。
             var keys = rigid.Select(i => i.Group ?? i.Node.Id).ToList();
             var order = keys.Distinct().ToList();
-            solids = new([.. rigid.Select(i => i.Body)], sizes, [.. keys.Select(k => order.IndexOf(k))], gravity, joints: [.. joints.Select(j => j.Joint)]);
-            remote = new(solids, rigid.Length);
+            ContinuumBody[] own = [.. rigid.Select(i => i.Body)];
+            int[] group = [.. keys.Select(k => order.IndexOf(k))];
+            motion = Jointed(scene, own, group, gravity);
+            if (motion is null)
+            {
+                solids = new(own, sizes, group, gravity, joints: [.. joints.Select(j => j.Joint)]);
+                remote = new(solids, rigid.Length);
+                motion = solids;
+            }
             movers = [.. order.Select(id => (id, scene.WorldPose(id), Enumerable.Range(0, keys.Count).Where(k => keys[k] == id).ToArray()))];
         }
         else
@@ -157,7 +166,7 @@ public sealed class SceneWorld : IWorld
                 new RigidObstacles(solids!, [.. rigid.Select(i => i.Body)], size, remote!, RigidLimit.LongestStep(all)));
             remote!.Start(field.Look().Select(s => new Attractor(0, s.Totals.Mass, s.Center, s.Totals.Momentum * (1 / s.Totals.Mass), s.Inertia, 0) { Angular = s.AngularVelocity }));
         }
-        var idle = solids is { NaturalTime: < double.PositiveInfinity and var natural } ? Math.Max(SimulationSession.IdleTimeStep, 0.01 * natural) : SimulationSession.IdleTimeStep;
+        var idle = motion is { NaturalTime: < double.PositiveInfinity and var natural } ? Math.Max(SimulationSession.IdleTimeStep, 0.01 * natural) : SimulationSession.IdleTimeStep;
         if (fluid is not null)
         {
             var trait = fluid.Node.Trait(TraitKeys.Dynamics)!;
@@ -215,12 +224,12 @@ public sealed class SceneWorld : IWorld
         var states = field?.Look() ?? [];
         pressed = [.. states.Select((s, i) => RigidLimit.OfOwnPull(elastic[i].Body, s.Totals.Mass))];
         centers = [.. states.Select(s => s.Center)];
-        first = [.. states.Select(s => s.Totals), .. solids?.Totals() ?? [], .. water is null ? Array.Empty<ConservedTotals>() : new[] { water.Totals() }];
+        first = [.. states.Select(s => s.Totals), .. motion?.Totals() ?? [], .. water is null ? Array.Empty<ConservedTotals>() : new[] { water.Totals() }];
         firstPotential = first.Sum(t => t.Potential) + PullEnergy + (charges?.Energy ?? 0) + (magnets?.Energy ?? 0) + (gases?.Energy ?? 0);
     }
 
     /// <summary>物体どうしの引力の位置エネルギー。</summary>
-    private double PullEnergy => (solids?.Attraction ?? 0) + (this.field?.Attraction.Energy ?? 0);
+    private double PullEnergy => (motion?.Attraction ?? 0) + (this.field?.Attraction.Energy ?? 0);
 
     public double TimeStep { get; }
     public LocalizedText? Halt { get; private set; }
@@ -230,7 +239,7 @@ public sealed class SceneWorld : IWorld
         field?.Dispose();
         water?.Dispose();
         heat?.Dispose();
-        solids?.Dispose();
+        motion?.Dispose();
     }
 
     public void Adapt(Scene scene)
@@ -252,12 +261,29 @@ public sealed class SceneWorld : IWorld
         return new(Near(acting.Drive, wanted.Drive), Near(acting.Steer, wanted.Steer), Near(acting.Brake, wanted.Brake), wanted.Target);
     }
 
+    /// <summary>関節のあるシーンで、剛体のほかの物理が無ければ、たくさんの世界と同じ計算で動かす。扱えなければ null。</summary>
+    private ScreenBatch? Jointed(Scene scene, ContinuumBody[] bodies, int[] group, Vector3D gravity)
+    {
+        if (joints.Length == 0 || fluid is not null || elastic.Length > 0 || scene.Nodes.Values.OfType<SceneObject>().Any(n => SceneMagnets.Is(n)
+            || n.Trait(TraitKeys.Gas) is not null || n.Trait(TraitKeys.Heat) is not null || n.Trait(TraitKeys.Dynamics) is { } d && d.Real("charge") != 0))
+            return null;
+        try
+        {
+            SceneBatch.CheckPull(bodies, group);
+            return new(bodies, group, gravity, [.. joints.Select(j => j.Joint)]);
+        }
+        catch (BatchException)
+        {
+            return null;
+        }
+    }
+
     private void DriveJoints()
     {
         for (var k = 0; k < drives.Length; k++)
-            {
+        {
             var mine = acting.For(owners[k]);
-            solids!.SetMotor(k, SceneJoints.Motor(drives[k], mine), SceneJoints.Brake(drives[k], mine));
+            motion!.SetMotor(k, SceneJoints.Motor(drives[k], mine), SceneJoints.Brake(drives[k], mine));
         }
     }
 
@@ -276,7 +302,7 @@ public sealed class SceneWorld : IWorld
         else if (water is not null)
             water.Run(TimeStep);
         else
-            solids?.Run(TimeStep);
+            motion?.Run(TimeStep);
         heat?.Run(TimeStep);
         steps++;
         if (field?.Crushed == true || field?.Failed == true && pressed.Max() > RigidLimit.Bound)
@@ -285,6 +311,10 @@ public sealed class SceneWorld : IWorld
             Halt = new($"「{name}」が、重さの割に柔らかすぎる状態でぶつかりました。この先の変形は計算できません。ヤング率を {firm:G2} Pa 以上にするか、「変形」を「剛体」にしてください",
                 $"\"{name}\" collided while too soft for its mass, and its further deformation cannot be computed. Raise its Young's modulus to {firm:G2} Pa or more, or set its deformation to Rigid");
         }
+        else if (motion is ScreenBatch { Failure: not BatchFailure.None } screen)
+            Halt = screen.Failure.HasFlag(BatchFailure.TooManyContacts)
+                ? new("同時に触れる点が多すぎて、計算を続けられません", "Too many simultaneous contact points; the computation cannot continue")
+                : new("計算が不安定になり、続けられません", "The computation became unstable and cannot continue");
         else if (field?.Failed == true || water?.Failed == true)
             Halt = new("計算が不安定になり、続けられません。速さや硬さの違いが大きすぎる可能性があります", "The computation became unstable and cannot continue; speeds or stiffnesses may differ too much");
     }
@@ -315,10 +345,10 @@ public sealed class SceneWorld : IWorld
                 surfaces = surfaces.Add(fluid.Node.Id, top);
             bodies[fluid.Node.Id] = new(liquid.Momentum * (1 / liquid.Mass), Vector3D.Zero, liquid.Mass, liquid.KineticEnergy, 0) { Temperature = water.Heat is null ? null : water.Temperature };
         }
-        var parts = solids?.Totals() ?? [];
+        var parts = motion?.Totals() ?? [];
         for (var i = 0; i < rigid.Length; i++)
         {
-            var (velocity, angular) = solids!.Speed(i);
+            var (velocity, angular) = motion!.Speed(i);
             var h = Array.IndexOf(heated, i);
             bodies[rigid[i].Node.Id] = new(velocity, angular, parts[i].Mass, parts[i].KineticEnergy, 0) { Temperature = h >= 0 ? heat!.States[h] : null, Melted = h >= 0 ? heat!.Melted[h] : null, Strain = h >= 0 ? heat!.Strains[h] : null, Circuit = circuits.TryGetValue(i, out var c) ? c : null };
         }
@@ -326,20 +356,20 @@ public sealed class SceneWorld : IWorld
             bodies[filled[g].Id] = new(Vector3D.Zero, Vector3D.Zero, 0, 0, 0) { Temperature = (gases!.Temperature(g), gases.Temperature(g)), Gas = (gases.Pressure(g), gases.Volumes[g]) };
         foreach (var (id, from, members) in movers)
         {
-            poses[id] = solids!.Placement(members[0]) * from;
+            poses[id] = motion!.Placement(members[0]) * from;
             if (bodies.ContainsKey(id))
                 continue;
             var sum = members.Select(m => parts[m]).Aggregate((a, b) => a + b);
-            bodies[id] = new(sum.Momentum * (1 / sum.Mass), solids.Speed(members[0]).Angular, sum.Mass, sum.KineticEnergy, 0);
+            bodies[id] = new(sum.Momentum * (1 / sum.Mass), motion.Speed(members[0]).Angular, sum.Mass, sum.KineticEnergy, 0);
         }
         for (var k = 0; k < joints.Length; k++)
         {
             var (node, joint, start) = joints[k];
-            var state = solids!.JointAt(k);
+            var state = motion!.JointAt(k);
             bodies[node.Id] = new(Vector3D.Zero, Vector3D.Zero, 0, 0, 0) { Joint = new(state.Value, state.Force, state.Torque) { Effort = state.Effort, Speed = state.Speed } };
             // 「一体」グループの中に置いた関節は、グループと一緒に動く。
             if (!grouped.Contains(node.Id))
-                poses[node.Id] = joint.First == RigidJoint.Space ? start : solids.Placement(joint.First) * start;
+                poses[node.Id] = joint.First == RigidJoint.Space ? start : motion.Placement(joint.First) * start;
         }
         var view = new WorldView(poses.ToImmutable(), bodies.ToImmutable(), Report([.. states.Select(x => x.Totals), .. parts, .. water is null ? Array.Empty<ConservedTotals>() : new[] { liquid }]) with { Temperature = Warmth()?.Mean, HighestTemperature = Warmth()?.Highest })
         {
@@ -379,7 +409,7 @@ public sealed class SceneWorld : IWorld
         if (rigid.Length > 0)
             yield return new(new($"剛体（{rigid.Length}個）", $"Rigid bodies ({rigid.Length})"), new("剛体極限（硬さ → ∞）", "Rigid limit (stiffness → ∞)"),
                 new("最も速い物体の速さ ÷ 光速", "Fastest body ÷ speed of light"), fastest / light, 0.01);
-        var bending = rigid.Index().Where(r => !r.Item.Body.Fixed).Select(r => (r.Item, Ratio: Math.Max(r.Item.Deformation, RigidLimit.OfImpact(r.Item.Body, solids!.StrongestImpact(r.Index))))).ToArray();
+        var bending = rigid.Index().Where(r => !r.Item.Body.Fixed).Select(r => (r.Item, Ratio: Math.Max(r.Item.Deformation, RigidLimit.OfImpact(r.Item.Body, motion!.StrongestImpact(r.Index))))).ToArray();
         if (bending.Length > 0)
         {
             var (worst, ratio) = bending.MaxBy(r => r.Ratio);
@@ -499,7 +529,7 @@ public sealed class SceneWorld : IWorld
                 new("(最も速い物体の速さ ÷ 光速)²", "(Fastest body ÷ speed of light)²"), fastest * fastest / (light * light), 1e-4);
         if (gravity != Vector3D.Zero)
             yield return new(new("一様な重力", "Uniform gravity"), new("遠くの大きな天体の引力を一様とみなす", "Pull of a large distant body taken as uniform"), new("シーンの設定", "Scene setting"));
-        if (Math.Max(solids?.DeepestPotential ?? 0, field?.Attraction.Depth ?? 0) is > 0 and var depth)
+        if (Math.Max(motion?.DeepestPotential ?? 0, field?.Attraction.Depth ?? 0) is > 0 and var depth)
             yield return new(new("物体どうしの引力", "Attraction between bodies"), new("ニュートンの万有引力（弱い重力、低速）と四重極まで", "Newtonian gravity (weak field, low speed) up to the quadrupole"),
                 new("重力の深さ Φ ÷ c²", "Potential Φ ÷ c²"), depth / (light * light), 1e-5);
         if (rigid.Length > 0)
@@ -541,10 +571,10 @@ public sealed class SceneWorld : IWorld
         // 時刻0で止まっていた物体は、動き出した後の大きさを基準にする。また止まった時に基準が 0 に戻らないよう、今までで最も大きかった値を使う。
         largest = (Math.Max(largest.Momentum, Math.Max(first.Sum(t => t.Momentum.Length), now.Sum(t => t.Momentum.Length))),
             Math.Max(largest.Angular, Math.Max(first.Sum(t => t.AngularMomentum.Length), now.Sum(t => t.AngularMomentum.Length))));
-        var (pushed, turned) = solids?.Outside ?? default;
+        var (pushed, turned) = motion?.Outside ?? default;
         var (fallen, swept) = field?.Outside ?? water?.Outside ?? default;
         var (outMomentum, outAngular) = (pushed + fallen, turned + swept);
-        var (heat, potential) = ((solids?.Heat ?? 0) + (field?.Heat ?? 0) + (magnets?.Heat ?? 0), b.Potential + PullEnergy + (charges?.Energy ?? 0) + (magnets?.Energy ?? 0) + (gases?.Energy ?? 0));
+        var (heat, potential) = ((motion?.Heat ?? 0) + (field?.Heat ?? 0) + (magnets?.Heat ?? 0), b.Potential + PullEnergy + (charges?.Energy ?? 0) + (magnets?.Energy ?? 0) + (gases?.Energy ?? 0));
         if (water is not null)
         {
             // 失われたエネルギーは戻らない。増えた分は、誤差として残る。
@@ -552,7 +582,7 @@ public sealed class SceneWorld : IWorld
             heat += churned;
         }
         exchanged = Math.Max(exchanged, Math.Max(Math.Max(a.KineticEnergy + a.ElasticEnergy, b.KineticEnergy + b.ElasticEnergy), Math.Max(heat, Math.Abs(potential - firstPotential))));
-        var change = b.KineticEnergy + b.ElasticEnergy + potential + heat - a.KineticEnergy - a.ElasticEnergy - firstPotential - (magnets?.Work ?? 0) - (solids?.Work ?? 0);
+        var change = b.KineticEnergy + b.ElasticEnergy + potential + heat - a.KineticEnergy - a.ElasticEnergy - firstPotential - (magnets?.Work ?? 0) - (motion?.Work ?? 0);
         return new(b.KineticEnergy, b.ElasticEnergy, b.Mass / a.Mass - 1, Ratio((b.Momentum - a.Momentum - outMomentum).Length, largest.Momentum),
             Ratio((b.AngularMomentum - a.AngularMomentum - outAngular).Length, largest.Angular), Ratio(change, exchanged), cells, field?.Particles ?? 0, potential, heat);
     }
