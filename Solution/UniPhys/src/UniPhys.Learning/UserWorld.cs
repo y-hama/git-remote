@@ -33,7 +33,7 @@ public sealed class UserWorld : ILearningWorld
     private readonly Action<Index1D, Restarts, ArrayView<int>, ArrayView<int>, ArrayView<float>, ArrayView<float>> renew;
     private readonly Action<Index1D, int, int, int, ArrayView<float>, ArrayView<float>, ArrayView<float>> join;
     private readonly ArrayView<Move> moves;
-    private readonly (float Joint, float Lift, float Speed) vary;
+    private readonly (float Joint, float Lift, float Speed, float Turn) vary;
     private uint restarts;
 
     /// <param name="scene">ユニットのシーン。</param>
@@ -111,7 +111,7 @@ public sealed class UserWorld : ILearningWorld
                 var body = this.scene.Bodies[Named(names.Bodies, v.Body, "物")].Id;
                 change = this.scene.Changer(body, [.. chosen.Select(m => joints[m.Joint])]);
                 changes = Take<float>((long)worlds * (ChangeLayout.Joints + Actions));
-                vary = (v.Joint, v.Lift, v.Speed);
+                vary = (v.Joint, v.Lift, v.Speed, v.Turn);
             }
             this.scene.WriteStates(unit.States);
             unit.States.SubView(0, state).CopyTo(unit.First);
@@ -227,7 +227,7 @@ public sealed class UserWorld : ILearningWorld
     private void Renew()
     {
         scene.Reset(marks);
-        var about = new Restarts { Actions = unit.Layout.Actions, Seed = (uint)seed, Time = restarts++, Joint = vary.Joint, Lift = vary.Lift, Speed = vary.Speed, Vary = change is null ? 0 : 1 };
+        var about = new Restarts { Actions = unit.Layout.Actions, Seed = (uint)seed, Time = restarts++, Joint = vary.Joint, Lift = vary.Lift, Speed = vary.Speed, Turn = vary.Turn, Vary = change is null ? 0 : 1 };
         renew(Worlds, about, marks, unit.Ages, unit.Actions, change is null ? unit.Before : changes);
         change?.Invoke(marks, changes);
         scene.WriteStates(unit.States);
@@ -263,6 +263,7 @@ public sealed class UserWorld : ILearningWorld
             var both = 2 * one - 1;
             changes[world * size + i] = i == ChangeLayout.Lift ? one * r.Lift
                 : i >= ChangeLayout.Joints ? both * r.Joint
+                : i == ChangeLayout.Turn ? both * r.Turn
                 : i < ChangeLayout.Velocity + 2 ? both * r.Speed : 0;
         }
     }
@@ -284,6 +285,6 @@ public sealed class UserWorld : ILearningWorld
     {
         public int Actions, Vary;
         public uint Seed, Time;
-        public float Joint, Lift, Speed;
+        public float Joint, Lift, Speed, Turn;
     }
 }

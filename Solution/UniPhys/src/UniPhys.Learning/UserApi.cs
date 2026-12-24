@@ -184,14 +184,14 @@ public struct Pixels
 public sealed class Setup
 {
     internal readonly List<(string Joint, bool Torque, float Reach, float Most)> Moves = [];
-    internal (string Body, float Joint, float Lift, float Speed)? Variation;
+    internal (string Body, float Joint, float Lift, float Speed, float Turn)? Variation;
 
     /// <summary>角度で動かす。行動の ±1 が、時刻0の角度から ±reach [rad] に当たる。出してよいトルクは most [N·m] まで。</summary>
     public void Angle(string joint, float reach, float most) => Moves.Add((joint, false, reach, most));
     /// <summary>トルクで動かす。行動の ±1 が ±most [N·m] に当たる。</summary>
     public void Torque(string joint, float most) => Moves.Add((joint, true, most, most));
-    /// <summary>やり直すたびに、body とつながった物の、動かす関節の角度を ±joint [rad]、高さを 0〜lift [m]、速さを ±speed [m/s] ばらつかせる。</summary>
-    public void Vary(string body, float joint = 0, float lift = 0, float speed = 0) => Variation = (body, joint, lift, speed);
+    /// <summary>やり直すたびに、body とつながった物の、動かす関節の角度を ±joint [rad]、高さを 0〜lift [m]、速さを ±speed [m/s]、向き（鉛直な軸のまわり）を ±turn [rad] ばらつかせる。</summary>
+    public void Vary(string body, float joint = 0, float lift = 0, float speed = 0, float turn = 0) => Variation = (body, joint, lift, speed, turn);
 }
 
 /// <summary>書いたコードをカーネルにしたもの。コンパイルしたアセンブリの中で作る。</summary>

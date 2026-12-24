@@ -410,7 +410,7 @@ public sealed class RigidBatchTests : IDisposable
         var write = s.StateWriter([1, 2, 3, 4], [0, 1]);
         var change = s.Changer(1, [0, 1]);
         using var marked = Accelerator.Allocate1D(new[] { 0, 1 });
-        float[] own = [0.5f, 1, 2, 3, 0.4f, 0.5f, 0.6f, 0.7f, 0.9f];
+        float[] own = [0.5f, 1, 2, 3, 0.4f, 0.5f, 0.6f, 0, 0.7f, 0.9f];
         using var changes = Accelerator.Allocate1D((float[])[.. own, .. own]);
         using var states = Accelerator.Allocate1D<float>(2 * StateLayout.Size(4, 2));
         for (var i = 0; i < 30; i++)
