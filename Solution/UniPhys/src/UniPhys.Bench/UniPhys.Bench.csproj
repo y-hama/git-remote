@@ -4,6 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../UniPhys.Compute/UniPhys.Compute.csproj" />
+    <ProjectReference Include="../UniPhys.Learning/UniPhys.Learning.csproj" />
     <ProjectReference Include="../UniPhys.Physics.Continuum/UniPhys.Physics.Continuum.csproj" />
     <ProjectReference Include="../UniPhys.Physics.Validation/UniPhys.Physics.Validation.csproj" />
   </ItemGroup>
