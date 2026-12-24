@@ -52,6 +52,11 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
     private readonly int[] firstWhole;
     /// <summary>手元の写しが、デバイスの状態と同じか。Edited は、手元で変えて、まだ送っていないか。</summary>
     private bool current = true, edited, ordered = true;
+    /// <summary>指示を、デバイスの中だけで変えたか。手元の写しの方が古い。</summary>
+    private bool commanded;
+    private readonly List<MemoryBuffer> kept = [];
+    private Action<Index1D, BatchData<T>, ArrayView<int>, ArrayView<T>, ArrayView<int>, ArrayView<T>>? restore;
+    private (ArrayView<T> State, ArrayView<int> Whole, ArrayView<T> Orders) origin;
 
     public int Worlds { get; }
     /// <summary>1つの世界で同時に触れる点の数の上限。</summary>
@@ -195,7 +200,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
 
     public void Dispose()
     {
-        foreach (var buffer in new MemoryBuffer[] { constants, state, orders, work, wholes, stateWholes, workWholes })
+        foreach (var buffer in kept.Concat([constants, state, orders, work, wholes, stateWholes, workWholes]))
             buffer.Dispose();
     }
 
@@ -222,6 +227,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
             mirror[Index(world, i, at.StateSize)] = first[i];
         for (var i = 0; i < at.StateWholeSize; i++)
             mirrorWhole[Index(world, i, at.StateWholeSize)] = firstWhole[i];
+        FetchOrders();
         for (var i = 0; i < firstOrders.Length; i++)
             mirrorOrders[Index(world, i, firstOrders.Length)] = firstOrders[i];
         ordered = true;
@@ -244,6 +250,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
     public void SetMotor(int world, int joint, JointMotor? motor, double brake)
     {
         var values = Describe(motor, brake);
+        FetchOrders();
         for (var i = 0; i < values.Length; i++)
             mirrorOrders[Index(world, joints[joint] * BatchSize.Order + i, firstOrders.Length)] = TReal.From(values[i]);
         ordered = true;
@@ -258,6 +265,9 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         var pose = Motion(world, b);
         return new(pose.Position - pose.Rotation.Rotate(origin), pose.Rotation);
     }
+
+    /// <summary>物体が属するまとまりの、時刻0での重心。</summary>
+    public Vector3D Center(int body) => parts[body].Origin;
 
     /// <summary>物体の重心の速度と、属するまとまりの角速度。</summary>
     public (Vector3D Velocity, Vector3D Angular) Speed(int world, int body)
@@ -301,6 +311,59 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
             };
         }
         return sum;
+    }
+
+    // ---- デバイスのメモリの中だけでのやり取り ----
+
+    /// <summary>物体の姿勢（属するまとまりの重心の位置と、時刻0からの回転）を、[世界][物体] の順に、float 7個ずつ（位置3つ、四元数 x, y, z, w）で書くもの。</summary>
+    /// <param name="bodies">書く順に並べた物体の番号。動かない物は含められない。</param>
+    /// <remarks>返した Action は、命令を送るだけで、終わるのを待たない。</remarks>
+    public Action<ArrayView<float>> PoseWriter(IReadOnlyList<int> bodies)
+    {
+        if (bodies.Any(b => parts[b].Body >= at.Bodies))
+            throw new ArgumentException("動かない物体の姿勢は書けない");
+        var slots = Keep(bodies.Select(b => parts[b].Body).ToArray());
+        var kernel = accelerator.LoadAutoGroupedStreamKernel<Index1D, BatchData<T>, ArrayView<int>, ArrayView<float>>(BatchExchange<T, TReal>.Poses);
+        return to =>
+        {
+            Send();
+            kernel(Worlds * bodies.Count, data, slots, to);
+        };
+    }
+
+    /// <summary>印（0 以外）の付いた世界を、時刻0に戻す。終わるのを待たない。</summary>
+    public void Reset(ArrayView<int> marked)
+    {
+        if (restore is null)
+        {
+            restore = accelerator.LoadAutoGroupedStreamKernel<Index1D, BatchData<T>, ArrayView<int>, ArrayView<T>, ArrayView<int>, ArrayView<T>>(BatchExchange<T, TReal>.Restore);
+            origin = (Keep(first), Keep(firstWhole), Keep(firstOrders.Length == 0 ? [T.Zero] : firstOrders));
+        }
+        Send();
+        restore(Worlds, data, marked, origin.State, origin.Whole, origin.Orders);
+        (current, commanded) = (false, true);
+    }
+
+    /// <summary>関節ごとの行動を、モーターへの指示にするもの。[世界][関節] の順に渡す。次の Step から効き、変えるまで続く。</summary>
+    /// <param name="joints">関節の番号、行動の受け方、角度を追う速さの上限 [rad/s]、トルクの上限 [N·m]。</param>
+    public Action<ArrayView<JointGoal>> Commander(IReadOnlyList<(int Joint, JointControl Control, double Fastest, double Most)> joints)
+    {
+        var slots = Keep(joints.SelectMany(j => new[] { this.joints[j.Joint], (int)j.Control }).ToArray());
+        var limits = Keep(joints.SelectMany(j => new[] { (float)j.Fastest, (float)j.Most }).ToArray());
+        var kernel = accelerator.LoadAutoGroupedStreamKernel<Index1D, BatchData<T>, ArrayView<int>, ArrayView<float>, ArrayView<JointGoal>>(BatchExchange<T, TReal>.Command);
+        return goals =>
+        {
+            Send();
+            kernel(Worlds * joints.Count, data, slots, limits, goals);
+            commanded = true;
+        };
+    }
+
+    private ArrayView<TItem> Keep<TItem>(TItem[] values) where TItem : unmanaged
+    {
+        var buffer = accelerator.Allocate1D(values);
+        kept.Add(buffer);
+        return buffer.View;
     }
 
     // ---- 状態の読み書き ----
@@ -347,6 +410,13 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         state.CopyToCPU(mirror);
         stateWholes.CopyToCPU(mirrorWhole);
         current = true;
+    }
+
+    private void FetchOrders()
+    {
+        if (commanded)
+            orders.CopyToCPU(mirrorOrders);
+        commanded = false;
     }
 
     private void Edit()
