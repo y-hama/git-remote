@@ -37,6 +37,27 @@ public sealed class ApiTests : IDisposable
     /// <summary>ハンドルの X 軸の赤。</summary>
     private static bool IsHandle(SKColor c) => c.Red > 170 && c.Green < 110 && c.Blue < 110;
 
+    /// <summary>「映像を並べる」にしたカメラの映像が、画面と一緒に届き、付いている物と一緒に動く。実行中でも切り替えられる。</summary>
+    [Fact]
+    public async Task Pictures_from_mounted_cameras_come_with_the_frame()
+    {
+        await backend.View.SetViewAsync(new() { Width = 64, Height = 48 });
+        Assert.Equal(Status.Applied, (await backend.Scene.LoadSceneAsync(new() { Path = Path.Combine(Backend.Scenes, "m2-car.uniphys.json") })).Status);
+        var before = await ReadFrame(f => f.Cameras.Count > 0);
+        Assert.Equal(["前のカメラ", "後ろのカメラ"], before.Cameras.Select(c => c.Name));
+        using (var image = SKBitmap.Decode(before.Cameras[0].Image.ToByteArray()))
+            Assert.Equal((320, 240, 320, 240), (image.Width, image.Height, before.Cameras[0].Width, before.Cameras[0].Height));
+
+        await backend.Simulation.ControlAsync(new() { Action = ControlRequest.Types.Action.Play });
+        await backend.Simulation.OperateAsync(new() { Drive = 1, Steer = 1 });
+        await ReadFrame(f => f.Time > 0.5 && f.Cameras.Count == 2 && f.Cameras.Zip(before.Cameras).All(c => !c.First.Image.Equals(c.Second.Image)));
+
+        var hide = new EditItem { SetProperty = new() { Id = before.Cameras[0].Id, Trait = "camera", Property = "monitor", Value = new() { Text = "off" } } };
+        Assert.Equal(Status.Applied, (await backend.Edit(false, hide)).Status);
+        var after = await ReadFrame(f => f.Cameras.Count == 1);
+        Assert.Equal(before.Cameras[1].Id, after.Cameras[0].Id);
+    }
+
     [Fact]
     public async Task Selected_frame_rate_is_kept_under_heavy_load()
     {

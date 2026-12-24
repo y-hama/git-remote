@@ -59,6 +59,8 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .row:hover { background: var(--raised); }
 .row.selected { background: var(--accent); color: #fff; }
 .row.over { border-color: var(--focus); }
+.camera-row { display: flex; align-items: center; padding-right: 8px; } .camera-row .row { flex: 1; }
+.watch { padding: 2px 4px; display: flex; background: none; border-color: transparent; color: var(--muted); } .watch[aria-pressed=true] { background: var(--accent); color: #fff; }
 .gap { height: 4px; margin: -2px 0; position: relative; z-index: 1; } .gap.over { background: var(--focus); }
 .tail { min-height: 30px; }
 .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -130,6 +132,10 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .pad { position: absolute; left: 12px; bottom: 12px; display: grid; grid-template: "x up y" 40px "left down right" 40px "brake brake brake" 32px / 40px 40px 40px; gap: 4px; touch-action: none; user-select: none; }
 .pad button { padding: 0; background: #26292dd9; } .pad button[aria-pressed=true] { background: var(--accent); color: #fff; }
 .pad .ArrowUp { grid-area: up; } .pad .ArrowLeft { grid-area: left; } .pad .ArrowDown { grid-area: down; } .pad .ArrowRight { grid-area: right; } .pad .Space { grid-area: brake; }
+.monitors { position: absolute; right: 12px; bottom: 12px; max-width: calc(100% - 176px); display: flex; flex-wrap: wrap-reverse; justify-content: flex-end; align-items: flex-end; gap: 6px; }
+.monitors button { padding: 0; display: grid; background: #26292dd9; overflow: hidden; }
+.monitors canvas { width: clamp(120px, 24cqw, 320px); height: auto; }
+.monitors span { width: 0; min-width: 100%; padding: 1px 6px; font-size: 11px; text-align: left; overflow: hidden; text-overflow: ellipsis; }
 .output-frame { position: absolute; inset: 0; margin: auto; width: min(100cqw, 100cqh * var(--ratio)); aspect-ratio: var(--ratio); box-sizing: border-box; border: 2px solid var(--focus); box-shadow: 0 0 0 100vmax #0009; pointer-events: none; }
 .output { position: fixed; z-index: 30; top: 70px; right: 4px; width: 254px; max-height: calc(100vh - 100px); overflow: auto; box-shadow: 0 6px 20px #0008; }
 .output .check { padding: 0 0 8px; } .output .inputs { align-items: center; margin-bottom: 4px; } .output p { margin: 0 0 10px; }

@@ -463,6 +463,7 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
                 {
                     Number = f.Number, Width = f.Width, Height = f.Height, Revision = f.Revision, Time = f.Time,
                     Image = Google.Protobuf.UnsafeByteOperations.UnsafeWrap(f.Jpeg),
+                    Cameras = { f.Cameras.Select(c => new CameraPicture { Id = c.Camera.ToString(), Name = c.Name, Width = c.Image.Width, Height = c.Image.Height, Image = Google.Protobuf.UnsafeByteOperations.UnsafeWrap(c.Jpeg) }) },
                 }, stop.Token);
             }
         }

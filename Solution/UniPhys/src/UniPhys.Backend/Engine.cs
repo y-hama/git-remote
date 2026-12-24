@@ -36,7 +36,18 @@ public sealed record EngineState(Scene Scene, long Revision, RunState Run, long 
     public OutputState? Output { get; init; }
 }
 
-public sealed record RenderedFrame(long Number, int Width, int Height, long Revision, double Time, byte[] Jpeg);
+public sealed record RenderedFrame(long Number, int Width, int Height, long Revision, double Time, byte[] Jpeg, IReadOnlyList<CameraShot> Cameras);
+
+/// <summary>物に付けたカメラの映像。圧縮は、送る時に1度だけ行う。</summary>
+public sealed class CameraShot(Guid camera, string name, Rendering.Image image)
+{
+    private readonly Lazy<byte[]> jpeg = new(() => ImageEncoder.Jpeg(image));
+
+    public Guid Camera => camera;
+    public string Name => name;
+    public Rendering.Image Image => image;
+    public byte[] Jpeg => jpeg.Value;
+}
 
 /// <summary>描画についての数値の写し。時間は1枚あたり [s]。</summary>
 public sealed record RenderStats(int Fps, double ActualFps, double Occupancy, double Limit, bool Overloaded, double Compute, double Transfer, double Encode);
@@ -82,7 +93,7 @@ public sealed class Engine : IDisposable
     /// <summary>選択とハンドル操作のために覚えておく、描いた時の条件。</summary>
     private sealed record Drawn(long Number, Scene Scene, Camera Camera, int Width, int Height, IReadOnlyDictionary<Guid, Surface>? Surfaces, bool Joints);
 
-    private sealed record Drawing(long Number, Rendering.Image Image, EngineState State, (TimeSpan Compute, TimeSpan Transfer)? Times, bool Refined = false);
+    private sealed record Drawing(long Number, Rendering.Image Image, EngineState State, (TimeSpan Compute, TimeSpan Transfer)? Times, IReadOnlyList<CameraShot> Cameras, bool Refined = false);
 
     private readonly ComputeDevices devices;
     private readonly BlockingCollection<Action> commands = [];
@@ -386,6 +397,7 @@ public sealed class Engine : IDisposable
         // 画面と画像の大きさが違うと、描くたびにデバイスの領域を取り直すことになるので、出力には別のものを使う。
         RayTracer? output = null;
         RayTracer? tracer = null;
+        CameraMonitors? monitors = null;
         try
         {
             (object Nodes, Camera Camera, int Width, int Height, long Step, string Device, bool Grid, bool Axes, bool AmbientLight, bool IndirectLight, bool Heat, (double, double)? HeatRange, double? Glow, Gizmo? Handle, bool Joints) last = default;
@@ -453,12 +465,16 @@ public sealed class Engine : IDisposable
                 if (warmingUp)
                 {
                     tracer?.Dispose();
-                    tracer = new(devices.Accelerator(devices.Devices.First(d => d.Id == next.renderDevice)), Meshes.Find);
+                    monitors?.Dispose();
+                    var accelerator = devices.Accelerator(devices.Devices.First(d => d.Id == next.renderDevice));
+                    (tracer, monitors) = (new(accelerator, Meshes.Find), new(accelerator, Meshes.Find));
                 }
                 var image = tracer!.Render(s.Shown, camera, s.Width, s.Height, handle, recycled.TryTake(out var bytes) ? bytes : null, Surfaces(s), s.World?.Heat, joints);
                 (last, samples) = (next, 1);
                 // 最初の1枚はカーネルの準備を含むため、負荷に数えない。
-                Show(image, warmingUp ? null : tracer.LastTimes, false);
+                var (compute, transfer) = tracer.LastTimes;
+                var extra = monitors!.Update(s, Surfaces(s));
+                Show(image, warmingUp ? null : (compute + extra.Compute, transfer + extra.Transfer), false);
 
                 void Show(Rendering.Image drawn, (TimeSpan, TimeSpan)? times, bool refined)
                 {
@@ -468,13 +484,14 @@ public sealed class Engine : IDisposable
                         if (history.Count > KeptFrames)
                             history.Dequeue();
                     }
-                    drawings.Add(new(number, drawn, s, times, refined));
+                    drawings.Add(new(number, drawn, s, times, monitors!.Shots, refined));
                 }
             }
         }
         finally
         {
             output?.Dispose();
+            monitors?.Dispose();
             tracer?.Dispose();
         }
     }
@@ -485,9 +502,11 @@ public sealed class Engine : IDisposable
         {
             var start = Stopwatch.GetTimestamp();
             var jpeg = ImageEncoder.Jpeg(d.Image);
+            foreach (var shot in d.Cameras)
+                _ = shot.Jpeg;
             var time = Stopwatch.GetElapsedTime(start);
             recycled.Add(d.Image.Rgba);
-            frame = new(d.Number, d.Image.Width, d.Image.Height, d.State.Revision, d.State.Time, jpeg);
+            frame = new(d.Number, d.Image.Width, d.Image.Height, d.State.Revision, d.State.Time, jpeg, d.Cameras);
             Interlocked.Exchange(ref nextFrame, new(TaskCreationOptions.RunContinuationsAsynchronously)).SetResult();
             lock (load)
             {

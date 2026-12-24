@@ -47,7 +47,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     private const double LightReach = 5;
 
     /// <summary>1つの所から、光る面へ飛ばす光線の数。画面と、画素を分けずに保存する画像。</summary>
-    private const int LightRays = 16, SavedLightRays = 64;
+    internal const int LightRays = 16, SavedLightRays = 64;
 
     /// <summary>光速 [m/s]。</summary>
     private const double light = 299_792_458;
@@ -274,7 +274,12 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         staging = accelerator.AllocatePageLocked1D<uint>(pixels);
     }
 
-    private (List<ShapeData>, List<Guid>, List<LightData>, List<BvhNode>, List<TriangleData>, List<float>) Prepare(Scene scene, Camera camera, IReadOnlyDictionary<Guid, Surface>? surfaces, HeatMap? heat, bool lensed, int rays = 0, bool picking = false)
+    private (List<ShapeData>, List<Guid>, List<LightData>, List<BvhNode>, List<TriangleData>, List<float>) Prepare(Scene scene, Camera camera, IReadOnlyDictionary<Guid, Surface>? surfaces, HeatMap? heat, bool lensed, int rays = 0, bool picking = false) =>
+        Prepare(meshes, deformed, scene, camera, surfaces, heat, lensed, rays, picking);
+
+    /// <summary>シーンの物体と光源を、カメラを原点とするカーネルの入力にする。</summary>
+    /// <param name="deformed">変形した表面の BVH。描くたびに同じものを渡すと、作り直さずに済む。</param>
+    internal static (List<ShapeData>, List<Guid>, List<LightData>, List<BvhNode>, List<TriangleData>, List<float>) Prepare(Func<string, MeshBvh?> meshes, Dictionary<Guid, SurfaceBvh> deformed, Scene scene, Camera camera, IReadOnlyDictionary<Guid, Surface>? surfaces, HeatMap? heat, bool lensed, int rays, bool picking)
     {
         // 無くなった表面の BVH は捨てる。
         foreach (var id in deformed.Keys.Where(id => surfaces?.ContainsKey(id) != true).ToList())
@@ -583,7 +588,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     /// <remarks>
     /// 水と、水が触れる壁のように、透明な面と不透明な面が重なる時は、不透明な面に当てる。丸め誤差で前後が入れ替わると、画素ごとに違う面が見えてしまう。
     /// </remarks>
-    private static (Hit Hit, int Id) Nearest(Float3 start, Float3 d, float length, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, float limit = Intersection.Miss, float pace = 1f)
+    internal static (Hit Hit, int Id) Nearest(Float3 start, Float3 d, float length, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, float limit = Intersection.Miss, float pace = 1f)
     {
         var best = new Hit { T = Intersection.Miss };
         var (id, nearest) = (-1, limit);
@@ -685,7 +690,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     }
 
     /// <summary>画面に直接写る光る面の色。カメラが表せるより明るい時は、色合いを保って、最も明るい色にする。</summary>
-    private static Float3 Dazzling(Float3 seen, int id, ArrayView<ShapeData> shapes, ArrayView<LightData> lights)
+    internal static Float3 Dazzling(Float3 seen, int id, ArrayView<ShapeData> shapes, ArrayView<LightData> lights)
     {
         var source = shapes[id].Source - 1;
         if (source < 0 || lights[source].Kind != LightKind.Area)
@@ -780,7 +785,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
 
     /// <summary>start から d の向きの光線が最初に当たった物体 id から、カメラへ届く光の量。</summary>
     /// <param name="length">カメラから、当たった所までの道のり。</param>
-    private static Float3 Lit(int id, Hit hit, Float3 start, Float3 d, float length, float arriving, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth)
+    internal static Float3 Lit(int id, Hit hit, Float3 start, Float3 d, float length, float arriving, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth)
     {
         var (n, shade) = Facing(hit, d);
         // 影の光線は、丸め誤差で自分自身に当たらないよう、画素の幅より小さくずらして始める。
