@@ -33,6 +33,7 @@ service LearningService {
   rpc Act(LearningRequest) returns (LearningResult);
   rpc Save(PathRequest) returns (Result);   // ユニット、コード、回し方を1つのファイルに保存する
   rpc Load(PathRequest) returns (Result);
+  rpc Assist(AssistRequest) returns (AssistReply);   // コードのエディタの支援
 }
 service ViewService {
   rpc SetView(ViewRequest) returns (Result);
@@ -170,6 +171,9 @@ message LearningSetupData {
 // OPEN は設定の画面を開き（編集の対象がユニットになる）、CLOSE は閉じる。RECOPY は今のシーンからユニットを作り直す。
 // CHECK はコードを1ユニットで確かめる。RUN は学習を始めて画面を閉じる。WATCH と UNWATCH は進捗表示の切り替え
 enum LearningAction { LEARNING_OPEN = 0; LEARNING_CLOSE = 1; LEARNING_RECOPY = 2; LEARNING_CHECK = 3; LEARNING_RUN = 4; LEARNING_STOP = 5; LEARNING_WATCH = 6; LEARNING_UNWATCH = 7; }
+// kind は complete、signature、hover、check、tokens、definition、rename、format。offset はコードの先頭からの文字数
+message AssistRequest { string kind = 1; string code = 2; int32 offset = 3; string text = 4; }
+message AssistReply { string json = 1; }
 message LearningRequest { LearningAction action = 1; }
 message LearningResult { Result result = 1; string report = 2; }
 message LearningData {

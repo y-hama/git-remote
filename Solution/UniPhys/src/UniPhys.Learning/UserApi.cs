@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using ILGPU;
 using ILGPU.Algorithms;
 using ILGPU.Runtime;
@@ -44,11 +45,23 @@ public struct UnitLayout
 /// <summary>1つのユニット。物、関節、カメラは、画面で書いた名前で指す（番号に置き換えてコンパイルする）。</summary>
 public struct Unit
 {
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public ArrayView<float> States, First, Actions, Before, Seen;
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public ArrayView<int> Ages;
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public UnitLayout Layout;
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public int World;
 
+    /// <summary>名前の物の、今の様子。名前はコンパイルの時に番号に置き換える。</summary>
+    public readonly BodyState Body(string name) => default;
+    /// <summary>名前の関節の、今の角度、速さ、トルク。</summary>
+    public readonly JointState Joint(string name) => default;
+    /// <summary>名前のカメラの画像から、Image で取り出した feature 番目の値。</summary>
+    public readonly float Camera(string name, int feature) => 0;
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public readonly BodyState Body(int body)
     {
         int at = World * Layout.State + body * StateLayout.Body, start = body * StateLayout.Body;
@@ -63,6 +76,7 @@ public struct Unit
         };
     }
 
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public readonly JointState Joint(int joint)
     {
         int own = Layout.Bodies * StateLayout.Body + joint * StateLayout.Joint, at = World * Layout.State + own;
@@ -70,6 +84,7 @@ public struct Unit
     }
 
     /// <summary>カメラの画像から、Image で取り出した値。</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public readonly float Camera(int camera, int feature) => Seen[(World * Layout.Cameras + camera) * Layout.Features + feature];
     /// <summary>前に選んだ行動。</summary>
     public readonly float Action(int action) => Actions[World * Layout.Actions + action];
@@ -84,7 +99,9 @@ public struct Unit
 public struct Observation
 {
     public const int Most = 256;
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public ArrayView<float> To;
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public int Start, Count;
 
     public void Add(float value)
@@ -103,7 +120,9 @@ public struct Observation
 public struct Features
 {
     public const int Most = 16;
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public ArrayView<float> To;
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public int Start, Count;
 
     public void Add(float value)
@@ -123,9 +142,13 @@ public struct Blob
 /// <summary>カメラ1台の画像。x は左から、y は上から数える。</summary>
 public struct Pixels
 {
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public ArrayView<uint> Color;
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public ArrayView<float> Depths;
-    public int Start, Width, Height;
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public int Start;
+    public int Width, Height;
     /// <summary>何番目のカメラか。</summary>
     public int Camera;
 
@@ -184,6 +207,7 @@ public interface IUserKernels
 
 public struct ImageViews
 {
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public ArrayView<uint> Color;
     public ArrayView<float> Depths, To;
     public ArrayView<int> Counts;

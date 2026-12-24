@@ -5,7 +5,9 @@ using UniPhys.Frontend.Services;
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(k => k.ListenLocalhost(builder.Configuration.GetValue("port", 5200)));
 builder.WebHost.UseStaticWebAssets();
-builder.Services.AddRazorComponents().AddInteractiveServerComponents();
+builder.Services.AddRazorComponents().AddInteractiveServerComponents()
+    // コードのエディタは、書いたコードの全体を送ってくる。
+    .AddHubOptions(o => o.MaximumReceiveMessageSize = 1024 * 1024);
 builder.Services.AddSingleton(_ => GrpcChannel.ForAddress(builder.Configuration["backend"] ?? "http://127.0.0.1:5210", new()
 {
     // 8K の画像でも受け取れるよう、大きさの上限を外す。相手は同じ PC の自分のバックエンドだけ。

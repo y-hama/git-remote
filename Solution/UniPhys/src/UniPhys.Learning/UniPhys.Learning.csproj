@@ -2,10 +2,14 @@
   <PropertyGroup>
     <!-- CPU で、行列の積を SIMD で直接計算する（Algebra.cs）。 -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- コードのエディタに、型と関数の説明を出す（CodeAssist.cs）。 -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591;CS1573;CS1572;CS1574;CS1734</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <!-- 画面で書いたコードをコンパイルする（UserCode.cs）。 -->
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
     <ProjectReference Include="../UniPhys.Rendering/UniPhys.Rendering.csproj" />
     <ProjectReference Include="../UniPhys.Compute/UniPhys.Compute.csproj" />
     <ProjectReference Include="../UniPhys.Physics.Continuum/UniPhys.Physics.Continuum.csproj" />

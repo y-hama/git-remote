@@ -22,8 +22,7 @@ public sealed class LearningApi(Engine engine) : LearningService.LearningService
         var data = new LearningSetupData { Code = setup.Code, Units = p.Units, Speed = p.Speed, TrialTime = p.TrialTime, Every = p.Every, ImageSize = p.ImageSize, Seed = p.Seed };
         try
         {
-            using var accelerator = engine.Devices.CreateCpuAccelerator();
-            var names = UserWorld.NamesOf(accelerator, setup.Unit, f => engine.Meshes.Find(f)?.Mesh);
+            var names = Names(setup.Unit);
             data.Bodies.Add(names.Bodies);
             data.Joints.Add(names.Joints);
             data.Cameras.Add(names.Cameras);
@@ -49,6 +48,35 @@ public sealed class LearningApi(Engine engine) : LearningService.LearningService
                 e.SetSetup(after);
             return new Result();
         });
+    }
+
+    /// <summary>直前に調べたユニットの名前。打つたびに世界を作らないように覚えておく。</summary>
+    private static (Scene Unit, UnitNames Names)? known;
+
+    private UnitNames Names(Scene unit)
+    {
+        if (known is { } k && ReferenceEquals(k.Unit.Nodes, unit.Nodes))
+            return k.Names;
+        using var accelerator = engine.Devices.CreateCpuAccelerator();
+        var names = UserWorld.NamesOf(accelerator, unit, f => engine.Meshes.Find(f)?.Mesh);
+        known = (unit, names);
+        return names;
+    }
+
+    public override async Task<AssistReply> Assist(AssistRequest request, ServerCallContext context)
+    {
+        var unit = await engine.Invoke(e => e.LearningSetup.Unit);
+        UnitNames names;
+        try
+        {
+            names = Names(unit);
+        }
+        // 学習できないユニットでも、コードの支援は続ける。理由は Get が画面に出す。
+        catch (Exception e) when (e is BatchException or WorldException)
+        {
+            names = new([], [], []);
+        }
+        return new() { Json = CodeAssist.Answer(request.Kind, request.Code, request.Offset, request.Text, names) };
     }
 
     /// <summary>ユニット、コード、回し方の組のファイル。中身は、学習設定を持つシーンと同じ形式。</summary>
