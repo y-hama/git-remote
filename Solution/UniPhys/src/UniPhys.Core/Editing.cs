@@ -120,7 +120,11 @@ public static class SceneEditor
                     ?? throw Fail(e.Id, $"{e.Trait}.{e.Property}", "項目が見つかりません", "Unknown property");
                 if (Validator.CheckValue(scene.Scale, definition, e.Value) is { } error)
                     throw new SceneEditException(error with { Node = e.Id, Property = $"{e.Trait}.{e.Property}" });
-                return new(scene.Set(node with { Traits = node.Traits.Replace(trait, trait.With(e.Property, e.Value)) }), definition.RequiresReset);
+                var changed = trait.With(e.Property, e.Value);
+                // 既定値のままのヤング率は、「変形」に合わせて替える。
+                if (e.Trait == TraitKeys.Dynamics && e.Property == "model" && trait.Real("young") == SchemaCatalog.DefaultYoung(trait.Text("model")))
+                    changed = changed.With("young", new PropertyValue.Real(SchemaCatalog.DefaultYoung(((PropertyValue.Text)e.Value).Value)));
+                return new(scene.Set(node with { Traits = node.Traits.Replace(trait, changed) }), definition.RequiresReset);
             }
             case SceneEdit.Batch e:
                 return e.Edits.Aggregate(new EditResult(scene, false), (r, x) =>
