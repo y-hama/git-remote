@@ -294,7 +294,8 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
     public JointState JointAt(int world, int joint)
     {
         var from = at.DriveAt + joints[joint] * BatchSize.Drive;
-        return new(Get(world, from), 0, 0) { Effort = Get(world, from + 2) };
+        var load = at.LoadAt + joints[joint] * 2;
+        return new(Get(world, from), Get(world, load), Get(world, load + 1)) { Effort = Get(world, from + 2) };
     }
 
     public double Time(int world) => Get(world, at.SumAt + BatchStep<T, TReal, KernelMemory>.Time);
@@ -588,6 +589,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         next = 0;
         (at.MotionAt, at.DriveAt, at.SumAt, at.OldAt) = (Take(bodies * BatchSize.Motion), Take(bodies * BatchSize.Drive), Take(BatchStep<T, TReal, KernelMemory>.Sums), Take(contacts * 7));
         (at.KeptRateAt, at.OldBiasAt, at.OldMassAt) = (Take(ways), Take(ways), Take(ways * span));
+        at.LoadAt = Take(bodies * 2);
         at.StateSize = next;
         next = 0;
         (at.WeakWhole, at.CountWhole, at.OldWhole) = (Take(bodies), Take(BatchStep<T, TReal, KernelMemory>.Counts), Take(contacts * 2));
@@ -600,6 +602,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         (at.DrivenAt, at.PointAt, at.EdgeAt) = (Take(drives * BatchSize.Driven), Take(BatchSize.MostPoints * BatchSize.Point), Take(BatchSize.MostEdges * 12));
         at.Dense = Math.Min(at.Rows, BatchSize.MostDense);
         at.PairAt = Take(at.Dense * (2 * at.Dense + 4));
+        at.PushAt = Take(bodies * 6);
         at.WorkSize = next;
         next = 0;
         at.FlagWhole = Take(2 * bodies + ways);

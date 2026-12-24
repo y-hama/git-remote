@@ -394,6 +394,8 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
         var pull = Length(gravity);
         var remaining = time;
         var impacts = 0;
+        for (var i = 0; i < c.At.Bodies * 6; i++)
+            c.W(c.At.PushAt + i, T.Zero);
         if (c.SI(c.At.CountWhole + Fresh) != 0)
             Begin(c);
         else
@@ -472,6 +474,7 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
         c.S(c.At.SumAt + Time, now);
         c.S(c.At.SumAt + TimeRest, added - (now - begun));
         c.SI(c.At.CountWhole + Steps, c.SI(c.At.CountWhole + Steps) + 1);
+        Loads(c, gravity, time);
         Keep(c);
         var energy = Kinetic(c);
         if (!(energy < Large))
@@ -873,6 +876,7 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
             // 力積がした仕事。すべて摩擦と、弾まない接触で失われる分である。
             for (var k = 0; k < 3; k++)
                 heat -= c.W(at + 15 + k) * (Rate(c, i * 3 + k, c.At.FirstRateAt) + Rate(c, i * 3 + k, c.At.RateAt)) * half;
+            Pushed(c, i, c.W(at + 15), c.W(at + 16), c.W(at + 17));
             var old = c.At.OldAt + i * 7;
             c.SV(old, c.WV(at));
             c.S(old + 3, c.W(at + 15));
@@ -967,6 +971,73 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
             sum += (c.W(at) - c.S(c.At.OldMassAt + (at - c.At.MassAt))) * (c.W(c.At.RateAt + j) - c.W(c.At.FirstRateAt + j));
         }
         return sum;
+    }
+
+    private static void Pushed(in BatchCell<T, TMemory> c, int contact, T push, T u, T v) => Pushed(c, contact, contact, push, u, v);
+
+    /// <summary>触れる点で加えた力積を、両側の物に、重心のまわりのモーメントと合わせて足す。関節が受ける力を求める時に使う。</summary>
+    /// <param name="row">向きを置いた行の組の番号。</param>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void Pushed(in BatchCell<T, TMemory> c, int contact, int row, T push, T u, T v)
+    {
+        var whole = ContactWhole(c, contact);
+        int a = BodyOf(c, c.WI(whole)), b = BodyOf(c, c.WI(whole + 1));
+        var whole3 = c.WV(Row(c, row * 3)) * push + c.WV(Row(c, row * 3 + 1)) * u + c.WV(Row(c, row * 3 + 2)) * v;
+        var arm = c.WV(Contact(c, contact) + 3);
+        if (Moves(c, a))
+        {
+            var at = c.At.PushAt + a * 6;
+            c.WV(at, c.WV(at) - whole3);
+            c.WV(at + 3, c.WV(at + 3) - Vec3<T>.Cross(arm, whole3));
+        }
+        if (Moves(c, b))
+        {
+            var at = c.At.PushAt + b * 6;
+            c.WV(at, c.WV(at) + whole3);
+            c.WV(at + 3, c.WV(at + 3) + Vec3<T>.Cross(arm - Between(c, a, b), whole3));
+        }
+    }
+
+    /// <summary>
+    /// 関節が受ける力とトルクの大きさ。関節から先の物の運動量の変化から、重力と触れる点の力積を引いた残りのうち、関節が自由に動く向きを除いた分。
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void Loads(in BatchCell<T, TMemory> c, Vec3<T> gravity, T time)
+    {
+        var each = T.One / time;
+        for (var b = 0; b < c.At.Bodies; b++)
+        {
+            var (at, to) = (c.At.MotionAt + b * motion, c.At.PushAt + b * 6);
+            var mass = c.F(c.At.BodyAt + b * body + 1);
+            c.WV(to, Velocity(c, b) * mass - c.SV(at + 10) - gravity * (mass * time) - c.WV(to));
+            c.WV(to + 3, TurnBy(c, b, Angular(c, b)) - c.SV(at + 13) - c.WV(to + 3));
+        }
+        for (var b = c.At.Bodies - 1; b >= 0; b--)
+        {
+            var (to, root) = (c.At.PushAt + b * 6, Root(c, b));
+            var (force, moment) = (c.WV(to), c.WV(to + 3));
+            if (Moves(c, root))
+            {
+                var up = c.At.PushAt + root * 6;
+                c.WV(up, c.WV(up) + force);
+                c.WV(up + 3, c.WV(up + 3) + moment + Vec3<T>.Cross(Between(c, root, b), force));
+            }
+            var kind = Joint(c, b);
+            if (kind < 0)
+                continue;
+            var j = JointAt(c, b);
+            var arm = Turn(c, b).Rotate(c.FV(Second(c, b) == b ? j + 3 : j));
+            var torque = moment - Vec3<T>.Cross(arm, force);
+            var along = Turn(c, root).Rotate(c.FV(j + 6));
+            if (kind == ball)
+                torque = Zero;
+            else if (kind == hinge)
+                torque -= along * Vec3<T>.Dot(torque, along);
+            else
+                force -= along * Vec3<T>.Dot(force, along);
+            c.S(c.At.LoadAt + b * 2, Length(force) * each);
+            c.S(c.At.LoadAt + b * 2 + 1, Length(torque) * each);
+        }
     }
 
     /// <summary>モーターの力を覚え、強さの上限に近いモーターを、次も反復で解くと決める。</summary>
@@ -1198,6 +1269,13 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
                 }
             }
             busy &= !idle;
+        }
+        for (var i = 0; i < springs; i++)
+        {
+            var at = Spring(c, i);
+            var contact = c.WI(c.At.SpringWhole + i);
+            // ばねの行は、ばねの番号で置いている。
+            Pushed(c, contact, i, c.W(at + 7), c.W(at + 8), c.W(at + 9));
         }
         Carry(c, c.At.RateAt);
         AddTo(c, Heat, energy - Kinetic(c));
