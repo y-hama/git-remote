@@ -331,6 +331,36 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         };
     }
 
+    /// <summary>世界ごとの状態を、StateLayout の並びで書くもの。</summary>
+    public Action<ArrayView<float>> StateWriter(IReadOnlyList<int> bodies, IReadOnlyList<int> joints)
+    {
+        if (bodies.Any(b => parts[b].Body >= at.Bodies))
+            throw new ArgumentException("動かない物体の状態は書けない");
+        var (slots, links) = (Keep(bodies.Select(b => parts[b].Body).ToArray()), Keep(joints.Select(j => this.joints[j]).ToArray()));
+        var kernel = accelerator.LoadAutoGroupedStreamKernel<Index1D, BatchData<T>, ArrayView<int>, ArrayView<int>, ArrayView<float>>(BatchExchange<T, TReal>.States);
+        return to =>
+        {
+            Send();
+            kernel(Worlds * (bodies.Count + joints.Count + 1), data, slots, links, to);
+        };
+    }
+
+    /// <summary>印（0 以外）の付いた世界で、物体 body とつながった物すべての、姿勢と動きを変えるもの。[世界] ごとに ChangeLayout の並びで渡す。</summary>
+    public Action<ArrayView<int>, ArrayView<float>> Changer(int body, IReadOnlyList<int> joints)
+    {
+        var own = parts[body].Body;
+        if (own >= at.Bodies)
+            throw new ArgumentException("動かない物体の動きは変えられない");
+        var links = Keep(joints.Select(j => this.joints[j]).ToArray());
+        var kernel = accelerator.LoadAutoGroupedStreamKernel<Index1D, BatchData<T>, int, ArrayView<int>, ArrayView<int>, ArrayView<float>>(BatchExchange<T, TReal>.Change);
+        return (marked, changes) =>
+        {
+            Send();
+            kernel(Worlds, data, own, links, marked, changes);
+            current = false;
+        };
+    }
+
     /// <summary>印（0 以外）の付いた世界を、時刻0に戻す。終わるのを待たない。</summary>
     public void Reset(ArrayView<int> marked)
     {

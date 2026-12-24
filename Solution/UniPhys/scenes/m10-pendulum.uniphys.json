@@ -1,0 +1,613 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Normal",
+  "method": "Gpr",
+  "gravity": [
+    0,
+    0,
+    -9.80665
+  ],
+  "timeScale": 1,
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": true,
+    "indirectLight": false,
+    "showHeat": false,
+    "heatRange": null,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        0.95
+      ],
+      "distance": 2.6,
+      "azimuth": -1.35,
+      "elevation": 0.12,
+      "fov": 0.7853981633974483
+    }
+  },
+  "nodes": [
+    {
+      "type": "object",
+      "id": "d0000001-0000-0000-0000-000000000001",
+      "name": "地面",
+      "position": [
+        0,
+        0,
+        -0.25
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.5,
+            "size": [
+              60,
+              60,
+              0.5
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.16,
+              0.17,
+              0.18
+            ],
+            "index": 1.333,
+            "material": "opaque",
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 2000,
+            "expansion": 0.000207,
+            "friction": 0.9,
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.1,
+            "support": "free",
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 20000000000
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "d0000001-0000-0000-0000-000000000008",
+      "name": "光",
+      "position": [
+        0,
+        0,
+        6
+      ],
+      "rotation": [
+        0.2578530957956489,
+        0.15471185747738933,
+        0,
+        0.9537169507482269
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "light",
+          "values": {
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "intensity": 1,
+            "kind": "directional"
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "d0000001-0000-0000-0000-000000000002",
+      "name": "支柱",
+      "position": [
+        0,
+        0.12,
+        0.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 0.25,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.045,
+            "size": [
+              0.06,
+              0.06,
+              1.12
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.3,
+              0.32,
+              0.35
+            ],
+            "index": 1.333,
+            "material": "opaque",
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 7850,
+            "expansion": 0.000207,
+            "friction": 0.6,
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.1,
+            "support": "free",
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 20000000000
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "d0000001-0000-0000-0000-000000000003",
+      "name": "軸受け",
+      "position": [
+        0,
+        0.05,
+        1
+      ],
+      "rotation": [
+        0.7071067811865476,
+        0,
+        0,
+        0.7071067811865476
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 0.1,
+            "kind": "cylinder",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.02,
+            "size": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.55,
+              0.57,
+              0.6
+            ],
+            "index": 1.333,
+            "material": "opaque",
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 7850,
+            "expansion": 0.000207,
+            "friction": 0.6,
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.1,
+            "support": "free",
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 20000000000
+          }
+        }
+      ]
+    },
+    {
+      "type": "group",
+      "id": "d0000001-0000-0000-0000-000000000004",
+      "name": "振り子",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "unified": true,
+      "children": [
+        {
+          "type": "object",
+          "id": "d0000001-0000-0000-0000-000000000005",
+          "name": "棒",
+          "position": [
+            0,
+            0,
+            0.75
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "file": "",
+                "height": 0.5,
+                "kind": "cylinder",
+                "majorRadius": 0.5,
+                "minorRadius": 0.2,
+                "radius": 0.01,
+                "size": [
+                  1,
+                  1,
+                  1
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.85,
+                  0.85,
+                  0.87
+                ],
+                "index": 1.333,
+                "material": "opaque",
+                "transmission": [
+                  0.74,
+                  0.94,
+                  0.99
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "charge": 0,
+                "density": 7850,
+                "expansion": 0.000207,
+                "friction": 0.6,
+                "model": "rigid",
+                "pivot": [
+                  0,
+                  0,
+                  0
+                ],
+                "poisson": 0.3,
+                "restitution": 0.1,
+                "support": "free",
+                "thrust": [
+                  0,
+                  0,
+                  0
+                ],
+                "trail": "none",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "viscosity": 0.001,
+                "young": 20000000000
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "d0000001-0000-0000-0000-000000000006",
+          "name": "おもり",
+          "position": [
+            0,
+            0,
+            0.5
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "file": "",
+                "height": 0.25,
+                "kind": "sphere",
+                "majorRadius": 0.5,
+                "minorRadius": 0.2,
+                "radius": 0.04,
+                "size": [
+                  1,
+                  1,
+                  1
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.85,
+                  0.35,
+                  0.12
+                ],
+                "index": 1.333,
+                "material": "opaque",
+                "transmission": [
+                  0.74,
+                  0.94,
+                  0.99
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "charge": 0,
+                "density": 7850,
+                "expansion": 0.000207,
+                "friction": 0.6,
+                "model": "rigid",
+                "pivot": [
+                  0,
+                  0,
+                  0
+                ],
+                "poisson": 0.3,
+                "restitution": 0.1,
+                "support": "free",
+                "thrust": [
+                  0,
+                  0,
+                  0
+                ],
+                "trail": "none",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "viscosity": 0.001,
+                "young": 20000000000
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "d0000001-0000-0000-0000-000000000007",
+      "name": "回る軸",
+      "position": [
+        0,
+        0,
+        1
+      ],
+      "rotation": [
+        -0.7071067811865475,
+        0,
+        0,
+        0.7071067811865476
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "joint",
+          "values": {
+            "angle": 0,
+            "applied": 10,
+            "brake": 0,
+            "byDrive": 0,
+            "bySteer": 0,
+            "cone": 0.7853981633974483,
+            "coneRange": "free",
+            "contact": "pass",
+            "control": "signed",
+            "damping": 0,
+            "far": 0.5,
+            "first": "d0000001-0000-0000-0000-000000000002",
+            "fix": "on",
+            "force": 1000,
+            "high": 1.2217304763960306,
+            "kind": "hinge",
+            "low": -1.2217304763960306,
+            "middle": 0,
+            "near": -0.5,
+            "pace": 12,
+            "period": 0.24,
+            "phase": 0,
+            "reach": -0.15707963267948966,
+            "second": "d0000001-0000-0000-0000-000000000004",
+            "shiftApplied": 100,
+            "shiftDamping": 0,
+            "shiftMotor": "off",
+            "shiftPace": 0.5,
+            "shiftRange": "free",
+            "shiftSpeed": 0.5,
+            "shiftTarget": 0,
+            "sides": "both",
+            "speed": 3.141592653589793,
+            "torque": 45,
+            "turnMotor": "off",
+            "turnRange": "free"
+          }
+        }
+      ]
+    }
+  ],
+  "meshes": {}
+}
