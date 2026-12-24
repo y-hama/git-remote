@@ -225,7 +225,9 @@ public sealed class RigidBatchTests : IDisposable
     public void Matches_the_solver_for_one_world(string name)
     {
         var (gravity, bodies, joints, time) = scenes[name];
-        using var one = new RigidSolver(bodies, [.. bodies.Select(_ => 0.01)], gravity: gravity, joints: joints);
+        // 画面の計算。関節のある場面は、画面も同じ解き方を使う（ScreenBatch）。
+        using IRigidMotion one = joints.Length > 0 ? new ScreenBatch(bodies, [.. bodies.Select((_, i) => i)], gravity, joints)
+            : new RigidSolver(bodies, [.. bodies.Select(_ => 0.01)], gravity: gravity, joints: joints);
         using var many = new RigidBatch<double, Fp64>(Accelerator, 2, bodies, gravity: gravity, joints: joints);
         // GPU と同じ、世界の順に混ぜたデータの並べ方でも、答えは変わらない。
         using var mixed = new RigidBatch<double, Fp64>(Accelerator, 2, bodies, gravity: gravity, joints: joints, kernel: true);
@@ -249,6 +251,30 @@ public sealed class RigidBatchTests : IDisposable
         }
         Assert.Equal(one.Heat, many.Heat(1), 1e-4);
         Assert.Equal(one.Work, many.Work(1), 1e-4);
+    }
+
+    /// <summary>関節を力積で解く RigidSolver と、角度そのもので解くこの計算は、解き方が別でも、刻みを細かくすると同じ答えに近づく。</summary>
+    [Theory]
+    [InlineData("二重振り子")]
+    [InlineData("円すい形の範囲")]
+    [InlineData("往復するモーター")]
+    [InlineData("腕で箱を押す")]
+    public void Both_ways_to_solve_joints_agree_as_the_step_shrinks(string name)
+    {
+        var (gravity, bodies, joints, time) = scenes[name];
+        double Apart(double dt)
+        {
+            using var one = new RigidSolver(bodies, [.. bodies.Select(_ => 0.01)], gravity: gravity, joints: joints);
+            using var many = new RigidBatch<double, Fp64>(Accelerator, 1, bodies, gravity: gravity, joints: joints);
+            for (var i = 0; i < Math.Round(time / dt); i++)
+            {
+                one.Run(dt);
+                many.Step(dt);
+            }
+            return Enumerable.Range(0, bodies.Length).Max(b => (one.Speed(b).Velocity - many.Speed(0, b).Velocity).Length);
+        }
+        var (usual, fine) = (Apart(step), Apart(step / 16));
+        Assert.True(fine < usual / 4, $"{usual} → {fine}");
     }
 
     // ---- 世界ごとの違い ----
@@ -369,6 +395,72 @@ public sealed class RigidBatchTests : IDisposable
         Steps();
         for (var w = 0; w < 3; w++)
             Assert.Equal(host.Placement(w, 2), device.Placement(w, 2));
+    }
+
+    /// <summary>GPU の中で書いた状態が、CPU で読んだ値と合う。動きを変えても、関節のつなぎ目は離れない。</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void States_and_changes_on_the_device_keep_the_joints(bool kernel)
+    {
+        ContinuumBody[] bodies = [Floor(0.5), Body(rod, At(0, 0, 1)), Body(rod, At(0.5, 0, 1)), Body(rod, At(1, 0, 1)), Body(SolidShape.Sphere(0.1), At(3, 0, 0.1))];
+        // 3つ目のつなぎは、物の順を逆にして、角度の向きの扱いも確かめる。
+        RigidJoint[] joints = [new(JointKind.Hinge, 1, 2, new(0.25, 0, 1), Vector3D.UnitY), new(JointKind.Hinge, 3, 2, new(0.75, 0, 1), Vector3D.UnitZ) { Range = (-0.4, 0.4) }];
+        using var s = new RigidBatch<float, Fp32>(Accelerator, 2, bodies, gravity: down, joints: joints, kernel: kernel);
+        var write = s.StateWriter([1, 2, 3, 4], [0, 1]);
+        var change = s.Changer(1, [0, 1]);
+        using var marked = Accelerator.Allocate1D(new[] { 0, 1 });
+        float[] own = [0.5f, 1, 2, 3, 0.4f, 0.5f, 0.6f, 0.7f, 0.9f];
+        using var changes = Accelerator.Allocate1D((float[])[.. own, .. own]);
+        using var states = Accelerator.Allocate1D<float>(2 * StateLayout.Size(4, 2));
+        for (var i = 0; i < 30; i++)
+            s.Step(step);
+        double[] before = [s.JointAt(1, 0).Value, s.JointAt(1, 1).Value];
+        var height = s.Placement(1, 1).Transform(s.Center(1)).Z;
+        var speed = s.Speed(1, 1).Velocity;
+        change(marked.View, changes.View);
+        Assert.Equal(before[0], s.JointAt(0, 0).Value, 1e-6);
+        Assert.Equal(before[0] + 0.7, s.JointAt(1, 0).Value, 1e-5);
+        // 動ける範囲で止まる。
+        Assert.Equal(0.4, s.JointAt(1, 1).Value, 1e-5);
+        Assert.Equal(height + 0.5, s.Placement(1, 1).Transform(s.Center(1)).Z, 1e-5);
+        Assert.InRange((s.Speed(1, 1).Velocity - speed - new Vector3D(1, 2, 3)).Length, 0, 1e-5);
+        void Check()
+        {
+            write(states.View);
+            Accelerator.Synchronize();
+            var read = states.GetAsArray1D();
+            for (var w = 0; w < 2; w++)
+            {
+                for (var k = 0; k < 4; k++)
+                {
+                    var at = w * StateLayout.Size(4, 2) + k * StateLayout.Body;
+                    var (velocity, angular) = s.Speed(w, k + 1);
+                    Vector3D V(int i) => new(read[at + i], read[at + i + 1], read[at + i + 2]);
+                    Assert.InRange((V(0) - s.Placement(w, k + 1).Transform(s.Center(k + 1))).Length, 0, 1e-5);
+                    Assert.InRange((V(StateLayout.Velocity) - velocity).Length, 0, 1e-4);
+                    Assert.InRange((V(StateLayout.Angular) - angular).Length, 0, 1e-4);
+                    // 床に置いた球は、重さの分だけ押される。
+                    if (k == 3)
+                        Close(SolidShape.Sphere(0.1).Volume * Scenarios.Steel.Density * g, read[at + StateLayout.Touch], 0.01);
+                }
+                for (var j = 0; j < 2; j++)
+                {
+                    var at = w * StateLayout.Size(4, 2) + 4 * StateLayout.Body + j * StateLayout.Joint;
+                    var (a, b) = (joints[j].First, joints[j].Second);
+                    var axis = s.Placement(w, a).Rotation.Rotate(joints[j].Axis);
+                    Assert.Equal(s.JointAt(w, j).Value, read[at], 1e-6);
+                    Assert.Equal(Vector3D.Dot(axis, s.Speed(w, b).Angular - s.Speed(w, a).Angular), read[at + StateLayout.Rate], 1e-4);
+                    // つなぎ目の点は、どちらの物から見ても同じ所にある。
+                    Assert.InRange((s.Placement(w, a).Transform(joints[j].Point) - s.Placement(w, b).Transform(joints[j].Point)).Length, 0, 1e-5);
+                }
+                Assert.Equal(0, read[(w + 1) * StateLayout.Size(4, 2) - 1]);
+            }
+        }
+        Check();
+        for (var i = 0; i < 5; i++)
+            s.Step(step);
+        Check();
     }
 
     // ---- 画面のシーン ----

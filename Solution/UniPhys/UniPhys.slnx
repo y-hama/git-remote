@@ -6,6 +6,7 @@
     <Project Path="src/UniPhys.Contracts/UniPhys.Contracts.csproj" />
     <Project Path="src/UniPhys.Core/UniPhys.Core.csproj" />
     <Project Path="src/UniPhys.Frontend/UniPhys.Frontend.csproj" />
+    <Project Path="src/UniPhys.Learning/UniPhys.Learning.csproj" />
     <Project Path="src/UniPhys.Physics.Common/UniPhys.Physics.Common.csproj" />
     <Project Path="src/UniPhys.Physics.Continuum/UniPhys.Physics.Continuum.csproj" />
     <Project Path="src/UniPhys.Physics.Micro/UniPhys.Physics.Micro.csproj" />
@@ -19,6 +20,7 @@
     <Project Path="tests/UniPhys.Compute.Tests/UniPhys.Compute.Tests.csproj" />
     <Project Path="tests/UniPhys.Core.Tests/UniPhys.Core.Tests.csproj" />
     <Project Path="tests/UniPhys.Frontend.E2E/UniPhys.Frontend.E2E.csproj" />
+    <Project Path="tests/UniPhys.Learning.Tests/UniPhys.Learning.Tests.csproj" />
     <Project Path="tests/UniPhys.Physics.Tests/UniPhys.Physics.Tests.csproj" />
     <Project Path="tests/UniPhys.Rendering.Tests/UniPhys.Rendering.Tests.csproj" />
   </Folder>

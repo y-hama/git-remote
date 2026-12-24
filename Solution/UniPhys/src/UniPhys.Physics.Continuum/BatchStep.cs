@@ -18,15 +18,15 @@ public enum BatchFailure
 
 /// <summary>1つの世界を進める計算。GPU では1つの処理が1つの世界を受け持つ。</summary>
 /// <remarks>
-/// 物理の法則、時間刻みの決め方、衝突と摩擦の扱いは RigidSolver と同じ。違うのは、関節の連立方程式の解き方（BatchTree）と、決まった大きさの場所だけを使うこと、
+/// 物理の法則、時間刻みの決め方、衝突と摩擦の扱いは RigidSolver と同じ。違うのは、関節の連立方程式の解き方（BatchStep.Motion）と、決まった大きさの場所だけを使うこと、
 /// FP32 でも動くように丸めの分だけ緩めた収束の判定。関節の輪と、物体どうしの引力は扱わない。
 /// </remarks>
-internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<T> where TReal : struct, IReal<T> where TMemory : struct, IBatchMemory
+internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<T> where TReal : struct, IReal<T> where TMemory : struct, IBatchMemory
 {
-    private const int maxImpacts = 64, maxSweeps = 60, maxDrivenSweeps = 200, maxCorrections = 12;
+    private const int maxImpacts = 64, maxSweeps = 60, maxDrivenSweeps = 200;
     /// <summary>状態の合計の並び。</summary>
-    public const int Time = 0, Heat = 1, Work = 2, SupportTime = 3, LastStep = 4, TimeRest = 5, Sums = 6;
-    public const int Steps = 0, Failure = 1, OldCount = 2, MostContacts = 3, Counts = 4;
+    public const int Time = 0, Heat = 1, Work = 2, SupportTime = 3, LastStep = 4, TimeRest = 5, BiasTime = 6, Sums = 7;
+    public const int Steps = 0, Failure = 1, OldCount = 2, MostContacts = 3, Fresh = 4, Counts = 5;
     /// <summary>関節の種類。JointKind と同じ順。</summary>
     private const int hinge = (int)JointKind.Hinge, ball = (int)JointKind.Ball, slide = (int)JointKind.Slide;
     /// <summary>モーターの種類。</summary>
@@ -89,106 +89,18 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
         c.W(to + 5, (z.X + x.Z) * half);
     }
 
-    /// <summary>今の向きでの慣性。</summary>
-    private static void Orient(in BatchCell<T, TMemory> c)
-    {
-        for (var b = 0; b < c.At.Bodies; b++)
-        {
-            var q = Turn(c, b);
-            Turned(c, c.At.BodyAt + b * body + 2, q, c.At.TurnAt + b * 12);
-            Turned(c, c.At.BodyAt + b * body + 8, q, c.At.TurnAt + b * 12 + 6);
-        }
-    }
-
-    /// <summary>運動量から、今の速度を求める。</summary>
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void FindSpeeds(in BatchCell<T, TMemory> c)
-    {
-        for (var b = 0; b < c.At.Bodies; b++)
-        {
-            var at = c.At.MotionAt + b * motion;
-            c.WV(Speed(c, b), c.SV(at + 10) * Lightness(c, b));
-            c.WV(Speed(c, b) + 3, InverseTurn(c, b, c.SV(at + 13)));
-        }
-        c.WV(Speed(c, c.At.Bodies), Zero);
-        c.WV(Speed(c, c.At.Bodies) + 3, Zero);
-    }
-
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static T Kinetic(in BatchCell<T, TMemory> c)
     {
         var sum = T.Zero;
         for (var b = 0; b < c.At.Bodies; b++)
-        {
-            var at = c.At.MotionAt + b * motion;
-            sum += Vec3<T>.Dot(c.SV(at + 10), Velocity(c, b)) + Vec3<T>.Dot(c.SV(at + 13), Angular(c, b));
-        }
+            sum += Vec3<T>.Dot(Velocity(c, b), Velocity(c, b)) * c.F(c.At.BodyAt + b * body + 1) + Vec3<T>.Dot(Angular(c, b), TurnBy(c, b, Angular(c, b)));
         return sum * N(0.5);
-    }
-
-    private static void Push(in BatchCell<T, TMemory> c, int b, Vec3<T> impulse, Vec3<T> turn)
-    {
-        if (!Moves(c, b))
-            return;
-        var at = c.At.MotionAt + b * motion;
-        c.SV(at + 10, c.SV(at + 10) + impulse);
-        c.SV(at + 13, c.SV(at + 13) + turn);
     }
 
     private static void AddTo(in BatchCell<T, TMemory> c, int sum, T value) => c.S(c.At.SumAt + sum, c.S(c.At.SumAt + sum) + value);
 
     // ---- 関節 ----
-
-    /// <summary>関節の条件の1成分を、子と親の側の行に直す。at は、2つ目の物の中心から見た点。</summary>
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void SetRow(in BatchCell<T, TMemory> c, int b, int row, Vec3<T> at, Vec3<T> force, Vec3<T> torque)
-    {
-        var (first, second) = (First(c, b), Second(c, b));
-        var turn = Vec3<T>.Cross(at, force) + torque;
-        var back = (Vec3<T>.Cross(at + Between(c, first, second), force) + torque) * -T.One;
-        var isSecond = second == b;
-        int own = BatchTree<T, TReal, TMemory>.Child(c, b, row), other = BatchTree<T, TReal, TMemory>.Parent(c, b, row);
-        c.WV(isSecond ? own : other, force);
-        c.WV((isSecond ? own : other) + 3, turn);
-        c.WV(isSecond ? other : own, force * -T.One);
-        c.WV((isSecond ? other : own) + 3, back);
-    }
-
-    private static T RateOf(in BatchCell<T, TMemory> c, int b, int row, int speeds)
-    {
-        var root = c.FI(c.At.BodyWhole + b * bodyWhole);
-        return BatchTree<T, TReal, TMemory>.Along(c, BatchTree<T, TReal, TMemory>.Child(c, b, row), speeds + b * 6) + (Moves(c, root) ? BatchTree<T, TReal, TMemory>.Along(c, BatchTree<T, TReal, TMemory>.Parent(c, b, row), speeds + root * 6) : T.Zero);
-    }
-
-    /// <summary>動ける向き。Ball では、傾きが増える向き。傾いていなければ Found が偽。</summary>
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static (Vec3<T> Force, Vec3<T> Torque, bool Found) Way(in BatchCell<T, TMemory> c, int b)
-    {
-        var j = JointAt(c, b);
-        var axis = Turn(c, First(c, b)).Rotate(c.FV(j + 6));
-        if (Joint(c, b) == slide)
-            return (axis, Zero, true);
-        if (Joint(c, b) == hinge)
-            return (Zero, axis, true);
-        var tilt = Vec3<T>.Cross(axis, Turn(c, Second(c, b)).Rotate(c.FV(j + 15)));
-        var length = Length(tilt);
-        return length < N(1e-6) ? (Zero, Zero, false) : (Zero, tilt * (T.One / length), true);
-    }
-
-    /// <summary>今の速度での、動ける向きの速さ。</summary>
-    private static T WayRate(in BatchCell<T, TMemory> c, int b)
-    {
-        var (force, torque, found) = Way(c, b);
-        return found ? LeverRate(c, b, force, torque, c.At.SpeedAt) : T.Zero;
-    }
-
-    private static T LeverRate(in BatchCell<T, TMemory> c, int b, Vec3<T> force, Vec3<T> torque, int speeds)
-    {
-        var (first, second) = (First(c, b), Second(c, b));
-        var at = Turn(c, second).Rotate(c.FV(JointAt(c, b) + 3));
-        int p = speeds + first * 6, q = speeds + second * 6;
-        return Vec3<T>.Dot(force, c.WV(q) - c.WV(p)) + Vec3<T>.Dot(Vec3<T>.Cross(at, force) + torque, c.WV(q + 3)) - Vec3<T>.Dot(Vec3<T>.Cross(at + Between(c, first, second), force) + torque, c.WV(p + 3));
-    }
 
     private static T EndGap(in BatchCell<T, TMemory> c, int b) => T.Max(N(1e-5), N(32) * TReal.Epsilon) * (Joint(c, b) == slide ? c.F(JointAt(c, b) + 22) : T.One);
 
@@ -221,7 +133,7 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
     private static bool Weak(in BatchCell<T, TMemory> c, int b) => c.SI(c.At.WeakWhole + b) != 0;
     private static bool HasMotor(in BatchCell<T, TMemory> c, int b) => Joint(c, b) >= 0 && Joint(c, b) != ball && Motor(c, b) != NoMotor && c.O(b, 7) > T.Zero;
 
-    /// <summary>関節の条件と一緒に直接解くモーターか。速さを決めるモーターで、強さに余裕があり、範囲の端にもブレーキにも邪魔されないもの。</summary>
+    /// <summary>速さを決めてしまい、要った力を後で調べるモーターか。速さを決めるモーターで、強さに余裕があり、範囲の端にもブレーキにも邪魔されないもの。</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static bool Firm(in BatchCell<T, TMemory> c, int b, T time)
     {
@@ -230,306 +142,85 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
         if (!Bounded(c, b))
             return true;
         var value = c.S(DriveAt(c, b));
-        var travel = N(2) * (T.Abs(WayRate(c, b)) + T.Abs(Aim(c, b))) * time + EndGap(c, b);
+        var travel = N(2) * (T.Abs(WayRate(c, b, c.At.FirstRateAt)) + T.Abs(Aim(c, b))) * time + EndGap(c, b);
         return value - travel >= c.F(JointAt(c, b) + 19) && value + travel <= c.F(JointAt(c, b) + 20);
     }
 
-    /// <summary>今の配置での関節の条件を並べて、分解する。</summary>
-    /// <param name="time">0 なら、関節の条件だけ。正なら、その間に働く抵抗と、強さに余裕のあるモーターも加える。</param>
+    /// <summary>この後の time の間、速さを決めてしまう自由度に印を付け、抵抗を並べる。</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void Link(in BatchCell<T, TMemory> c, T time)
+    private static void Lock(in BatchCell<T, TMemory> c, T time)
     {
         for (var b = 0; b < c.At.Bodies; b++)
-        {
-            var kind = Joint(c, b);
-            var whole = BatchTree<T, TReal, TMemory>.Whole(c, b);
-            var (rows, hard, motor) = (0, 0, -1);
-            if (kind >= 0)
+            for (var i = Way(c, b); i < Way(c, b) + Ways(c, b); i++)
             {
-                var j = JointAt(c, b);
-                var (turnA, turnB) = (Turn(c, First(c, b)), Turn(c, Second(c, b)));
-                var at = turnB.Rotate(c.FV(j + 3));
-                var reach = c.F(j + 22);
-                if (kind == slide)
-                {
-                    SetRow(c, b, 0, at, turnA.Rotate(c.FV(j + 9)), Zero);
-                    SetRow(c, b, 1, at, turnA.Rotate(c.FV(j + 12)), Zero);
-                    for (var i = 0; i < 3; i++)
-                        SetRow(c, b, 2 + i, at, Zero, turnA.Rotate(Unit(i)) * reach);
-                    hard = 5;
-                }
-                else
-                {
-                    for (var i = 0; i < 3; i++)
-                        SetRow(c, b, i, at, Unit(i), Zero);
-                    hard = 3;
-                    if (kind == hinge)
-                    {
-                        var along = turnB.Rotate(c.FV(j + 6));
-                        SetRow(c, b, 3, at, Zero, Vec3<T>.Cross(along, turnA.Rotate(c.FV(j + 9))) * reach);
-                        SetRow(c, b, 4, at, Zero, Vec3<T>.Cross(along, turnA.Rotate(c.FV(j + 12))) * reach);
-                        hard = 5;
-                    }
-                }
-                rows = hard;
-                for (var i = 0; i < hard; i++)
-                    c.W(BatchTree<T, TReal, TMemory>.Give(c, b, i), T.Zero);
-                if (time > T.Zero)
-                {
-                    var damping = c.F(j + 21);
-                    var (force, torque, _) = Way(c, b);
-                    if (damping > T.Zero)
-                    {
-                        for (var i = 0; i < (kind == ball ? 3 : 1); i++)
-                        {
-                            SetRow(c, b, rows, at, kind == ball ? Zero : force, kind == ball ? Unit(i) : torque);
-                            c.W(BatchTree<T, TReal, TMemory>.Give(c, b, rows), N(2) / (damping * time));
-                            rows++;
-                        }
-                    }
-                    if (Firm(c, b, time))
-                    {
-                        motor = rows;
-                        SetRow(c, b, rows, at, force, torque);
-                        c.W(BatchTree<T, TReal, TMemory>.Give(c, b, rows), T.Zero);
-                        rows++;
-                    }
-                }
+                c.WI(Locked(c, i), Joint(c, b) >= 0 && Firm(c, b, time) ? 1 : 0);
+                c.W(c.At.DampAt + i, Joint(c, b) >= 0 ? c.F(JointAt(c, b) + 21) : T.Zero);
             }
-            c.WI(whole, rows);
-            c.WI(whole + 1, hard);
-            c.WI(whole + 2, motor);
-        }
-        BatchTree<T, TReal, TMemory>.Factor(c, 0, c.At.Bodies);
     }
 
-    /// <summary>関節の条件からのずれ [m] を、行の場所 to に置く。moved なら、MoveAt の動きの後のずれ。最も大きいずれと、関節の大きさの比を返す。</summary>
+    /// <summary>触れ合いが無い時の、time の後の自由度の速さを RateAt に求める。</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static T Misses(in BatchCell<T, TMemory> c, int b, bool moved, out T m0, out T m1, out T m2, out T m3, out T m4)
+    private static void Coast(in BatchCell<T, TMemory> c, T time)
     {
-        var j = JointAt(c, b);
-        var (first, second) = (First(c, b), Second(c, b));
-        var (turnA, turnB) = (moved ? MovedTurn(c, first) : Turn(c, first), moved ? MovedTurn(c, second) : Turn(c, second));
-        var apart = Between(c, first, second);
-        if (moved)
-            apart += MovedShift(c, second) - MovedShift(c, first);
-        apart = apart + turnB.Rotate(c.FV(j + 3)) - turnA.Rotate(c.FV(j));
-        var reach = c.F(j + 22);
-        (m0, m1, m2, m3, m4) = (apart.X, apart.Y, apart.Z, T.Zero, T.Zero);
-        if (Joint(c, b) == slide)
-        {
-            var q = turnA.Conjugate() * turnB;
-            var twice = q.W < T.Zero ? N(-2) * reach : N(2) * reach;
-            (m0, m1, m2, m3, m4) = (Vec3<T>.Dot(apart, turnA.Rotate(c.FV(j + 9))), Vec3<T>.Dot(apart, turnA.Rotate(c.FV(j + 12))), twice * q.X, twice * q.Y, twice * q.Z);
-        }
-        else if (Joint(c, b) == hinge)
-        {
-            var along = turnB.Rotate(c.FV(j + 6));
-            (m3, m4) = (reach * Vec3<T>.Dot(along, turnA.Rotate(c.FV(j + 9))), reach * Vec3<T>.Dot(along, turnA.Rotate(c.FV(j + 12))));
-        }
-        return T.Max(T.Max(T.Max(T.Abs(m0), T.Abs(m1)), T.Abs(m2)), T.Max(T.Abs(m3), T.Abs(m4))) / reach;
-    }
-
-    /// <summary>関節の今の角度か距離。何回も回った時は、回った数だけ増える。</summary>
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void Follow(in BatchCell<T, TMemory> c)
-    {
+        var x = c.At.RateAt;
+        for (var b = 0; b < c.At.Bodies; b++)
+            for (var i = Way(c, b); i < Way(c, b) + Ways(c, b); i++)
+            {
+                var push = c.W(c.At.BiasAt + i) + c.W(c.At.DampAt + i) * c.W(c.At.FirstRateAt + i);
+                if (HasMotor(c, b) && Motor(c, b) == Pushing)
+                    push -= c.O(b, 1);
+                c.W(x + i, -push * time);
+            }
+        // 速さを決めた自由度の動きが、ほかの自由度に及ぼす力。
         for (var b = 0; b < c.At.Bodies; b++)
         {
-            if (Joint(c, b) < 0)
+            var k = Way(c, b);
+            if (Joint(c, b) < 0 || c.WI(Locked(c, k)) == 0)
                 continue;
-            var j = JointAt(c, b);
-            var (turnA, turnB) = (Turn(c, First(c, b)), Turn(c, Second(c, b)));
-            var axis = c.FV(j + 6);
-            T value;
-            if (Joint(c, b) == slide)
-                value = c.F(j + 18) + Vec3<T>.Dot(Between(c, First(c, b), Second(c, b)) + turnB.Rotate(c.FV(j + 3)) - turnA.Rotate(c.FV(j)), turnA.Rotate(axis));
-            else if (Joint(c, b) == ball)
-            {
-                var (from, to) = (turnA.Rotate(axis), turnB.Rotate(c.FV(j + 15)));
-                value = TReal.Atan2(Length(Vec3<T>.Cross(from, to)), Vec3<T>.Dot(from, to));
-            }
-            else
-            {
-                var q = turnA.Conjugate() * turnB;
-                value = c.F(j + 18) + N(2) * TReal.Atan2(q.X * axis.X + q.Y * axis.Y + q.Z * axis.Z, q.W);
-                // 前の値に最も近い回転の数を選ぶ。
-                value += N(2 * Math.PI) * Round((c.S(DriveAt(c, b)) - value) / N(2 * Math.PI));
-            }
-            c.S(DriveAt(c, b), value);
+            var change = Aim(c, b) - c.W(c.At.FirstRateAt + k);
+            for (var i = TreeStart(c, b); i < TreeEnd(c, b); i++)
+                if (c.WI(Locked(c, i)) == 0)
+                    c.W(x + i, c.W(x + i) - Coupled(c, i, k) * change);
         }
-    }
-
-    private static T Round(T v) => TReal.From(TReal.ToInt(v < T.Zero ? v - N(0.5) : v + N(0.5)));
-
-    /// <summary>1つの組の連立方程式を、すべての組について解く。LoadAt の力積を、同じ場所の動きに変える。</summary>
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void SolveAll(in BatchCell<T, TMemory> c, bool aimed)
-    {
-        var b = 0;
-        while (b < c.At.Bodies)
-        {
-            var end = End(c, b);
-            BatchTree<T, TReal, TMemory>.Solve(c, b, end, c.At.LoadAt + b * 6, aimed);
-            b = end;
-        }
-    }
-
-    /// <summary>今の運動量を LoadAt に置く。</summary>
-    private static void LoadMomentum(in BatchCell<T, TMemory> c)
-    {
         for (var b = 0; b < c.At.Bodies; b++)
-        {
-            var at = c.At.MotionAt + b * motion;
-            c.WV(c.At.LoadAt + b * 6, c.SV(at + 10));
-            c.WV(c.At.LoadAt + b * 6 + 3, c.SV(at + 13));
-        }
+            if (Joint(c, b) >= 0 && c.WI(Locked(c, Way(c, b))) != 0)
+                c.W(x + Way(c, b), Aim(c, b) - c.W(c.At.FirstRateAt + Way(c, b)));
+        for (var b = 0; b < c.At.Bodies; b = End(c, b))
+            Solve(c, TreeStart(c, b), TreeEnd(c, b), x + TreeStart(c, b));
+        for (var i = 0; i < c.At.Ways; i++)
+            c.W(x + i, c.W(x + i) + c.W(c.At.FirstRateAt + i));
     }
 
-    /// <summary>求めた関節の力積のうち、count 行までを、share 倍して運動量に加える。</summary>
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void PushBonds(in BatchCell<T, TMemory> c, bool all, T share)
+    /// <summary>質量の行列の要素。一方がもう一方の根の側に無ければ 0。</summary>
+    private static T Coupled(in BatchCell<T, TMemory> c, int i, int j)
     {
-        for (var b = 0; b < c.At.Bodies; b++)
+        var (far, near) = i > j ? (i, j) : (j, i);
+        var way = far;
+        while (way > near)
+            way = Next(c, way);
+        return way == near ? c.W(Mass(c, far, near)) : T.Zero;
+    }
+
+    /// <summary>速さを決めた自由度 k を、その速さにするために、モーターが加えた力積。</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static T Needed(in BatchCell<T, TMemory> c, int b, T time, int count, int drives)
+    {
+        int k = Way(c, b), start = TreeStart(c, b);
+        var sum = (c.W(c.At.BiasAt + k) + c.W(c.At.DampAt + k) * (c.W(c.At.FirstRateAt + k) + c.W(c.At.RateAt + k)) * N(0.5)) * time;
+        for (var i = start; i < TreeEnd(c, b); i++)
+            sum += Coupled(c, i, k) * (c.W(c.At.RateAt + i) - c.W(c.At.FirstRateAt + i));
+        for (var row = 0; row < count * 3 + drives; row++)
         {
-            var rows = c.WI(BatchTree<T, TReal, TMemory>.Whole(c, b) + (all ? 0 : 1));
-            var root = c.FI(c.At.BodyWhole + b * bodyWhole);
-            for (var i = 0; i < rows; i++)
+            var push = row < count * 3 ? c.W(Contact(c, row / 3) + 15 + row % 3) : c.W(Driven(c, row - count * 3) + 5);
+            var at = Row(c, row) + 3;
+            for (var side = 0; side < 2 && push != T.Zero; side++)
             {
-                var push = c.W(BatchTree<T, TReal, TMemory>.Bond(c, b, i)) * share;
-                int own = BatchTree<T, TReal, TMemory>.Child(c, b, i), other = BatchTree<T, TReal, TMemory>.Parent(c, b, i);
-                Push(c, b, c.WV(own) * push, c.WV(own + 3) * push);
-                Push(c, root, c.WV(other) * push, c.WV(other + 3) * push);
+                if (RowWays(c, row, side) > 0 && TreeStart(c, RowBody(c, row, side)) == start)
+                    sum -= c.W(at + k - start) * push;
+                at += RowWays(c, row, side);
             }
-        }
-    }
-
-    /// <summary>今の配置で、関節が許さない速度を無くす。Link(0) の後に使う。</summary>
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void CloseSpeeds(in BatchCell<T, TMemory> c)
-    {
-        for (var b = 0; b < c.At.Bodies; b++)
-            for (var i = 0; i < c.WI(BatchTree<T, TReal, TMemory>.Whole(c, b)); i++)
-                c.W(BatchTree<T, TReal, TMemory>.Target(c, b, i), T.Zero);
-        LoadMomentum(c);
-        SolveAll(c, true);
-        PushBonds(c, true, T.One);
-        FindSpeeds(c);
-    }
-
-    // ---- 力積の行 ----
-
-    private static int Row(in BatchCell<T, TMemory> c, int row) => c.At.RowAt + row * (12 + c.At.Span * 6);
-
-    /// <summary>物 a と b に加わる力積1つの行と、それによる動きを求める。</summary>
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void SetPush(in BatchCell<T, TMemory> c, int row, int a, Vec3<T> forceA, Vec3<T> turnA, int b, Vec3<T> forceB, Vec3<T> turnB)
-    {
-        var at = Row(c, row);
-        c.WI(c.At.RowWhole + row * 2, a);
-        c.WI(c.At.RowWhole + row * 2 + 1, b);
-        c.WV(at, forceA);
-        c.WV(at + 3, turnA);
-        c.WV(at + 6, forceB);
-        c.WV(at + 9, turnB);
-        var to = at + 12;
-        var together = Moves(c, a) && Moves(c, b) && Start(c, a) == Start(c, b);
-        if (Moves(c, a))
-            to = Reply(c, a, at, together ? b : -1, at + 6, to);
-        if (Moves(c, b) && !together)
-            Reply(c, b, at + 6, -1, 0, to);
-    }
-
-    /// <summary>物 a（と、同じ組の b）に力積を加えた時の、組の全体の動きを to に置く。続きの場所を返す。</summary>
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int Reply(in BatchCell<T, TMemory> c, int a, int push, int b, int second, int to)
-    {
-        var (start, end) = (Start(c, a), End(c, a));
-        for (var i = 0; i < (end - start) * 6; i++)
-            c.W(to + i, T.Zero);
-        for (var i = 0; i < 6; i++)
-            c.W(to + (a - start) * 6 + i, c.W(push + i));
-        if (b >= 0)
-            for (var i = 0; i < 6; i++)
-                c.W(to + (b - start) * 6 + i, c.W(to + (b - start) * 6 + i) + c.W(second + i));
-        BatchTree<T, TReal, TMemory>.Reply(c, start, end, to, a, b >= 0 ? b : a, c.At.FlagWhole + c.At.Bodies + 1);
-        return to + (end - start) * 6;
-    }
-
-    /// <summary>行の向きの、speeds での速さ。</summary>
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static T Rate(in BatchCell<T, TMemory> c, int row, int speeds)
-    {
-        int at = Row(c, row), a = c.WI(c.At.RowWhole + row * 2), b = c.WI(c.At.RowWhole + row * 2 + 1);
-        var sum = T.Zero;
-        if (Moves(c, a))
-            sum += BatchTree<T, TReal, TMemory>.Along(c, at, speeds + a * 6);
-        if (Moves(c, b))
-            sum += BatchTree<T, TReal, TMemory>.Along(c, at + 6, speeds + b * 6);
-        return sum;
-    }
-
-    /// <summary>行 from の力積1つで変わる、行 row の速さ。from と row は、同じ2つの物に加わる。</summary>
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static T Softness(in BatchCell<T, TMemory> c, int row, int from)
-    {
-        int at = Row(c, row), reply = Row(c, from) + 12, a = c.WI(c.At.RowWhole + row * 2), b = c.WI(c.At.RowWhole + row * 2 + 1);
-        var sum = T.Zero;
-        if (Moves(c, a))
-            sum += BatchTree<T, TReal, TMemory>.Along(c, at, reply + (a - Start(c, a)) * 6);
-        if (Moves(c, b))
-        {
-            var skip = Moves(c, a) && Start(c, a) != Start(c, b) ? End(c, a) - Start(c, a) : 0;
-            sum += BatchTree<T, TReal, TMemory>.Along(c, at + 6, reply + (skip + b - Start(c, b)) * 6);
         }
         return sum;
-    }
-
-    /// <summary>力積を加え、速さを使う物の speeds を変える。</summary>
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void Kick(in BatchCell<T, TMemory> c, int row, T push, int speeds)
-    {
-        if (push == T.Zero)
-            return;
-        int reply = Row(c, row) + 12, a = c.WI(c.At.RowWhole + row * 2), b = c.WI(c.At.RowWhole + row * 2 + 1);
-        for (var side = 0; side < 2; side++)
-        {
-            var g = side == 0 ? a : b;
-            if (Moves(c, g) && (side == 0 || !Moves(c, a) || Start(c, a) != Start(c, b)))
-            {
-                for (var m = Start(c, g); m < End(c, g); m++, reply += 6)
-                    if (c.WI(c.At.FlagWhole + m) != 0)
-                        for (var i = 0; i < 6; i++)
-                            c.W(speeds + m * 6 + i, c.W(speeds + m * 6 + i) + c.W(reply + i) * push);
-            }
-        }
-    }
-
-    /// <summary>行の力積を、運動量に加える。</summary>
-    private static void PushRow(in BatchCell<T, TMemory> c, int row, T push)
-    {
-        var at = Row(c, row);
-        Push(c, c.WI(c.At.RowWhole + row * 2), c.WV(at) * push, c.WV(at + 3) * push);
-        Push(c, c.WI(c.At.RowWhole + row * 2 + 1), c.WV(at + 6) * push, c.WV(at + 9) * push);
-    }
-
-    private static void ClearWatch(in BatchCell<T, TMemory> c)
-    {
-        for (var i = 0; i < 2 * (c.At.Bodies + 1); i++)
-            c.WI(c.At.FlagWhole + i, 0);
-    }
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void Watch(in BatchCell<T, TMemory> c, int b)
-    {
-        c.WI(c.At.FlagWhole + b, 1);
-        // 根からそこまでの物の動きも、求める途中で要る。
-        var need = c.At.FlagWhole + c.At.Bodies + 1;
-        while (Moves(c, b) && c.WI(need + b) == 0)
-        {
-            c.WI(need + b, 1);
-            b = Joint(c, b) < 0 ? c.At.Bodies : c.FI(c.At.BodyWhole + b * bodyWhole);
-        }
     }
 
     // ---- 触れる点 ----
@@ -686,19 +377,6 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
         return Vec3<T>.Dot(c.WV(vb) + Vec3<T>.Cross(c.WV(vb + 3), arm - Between(c, a, b)) - c.WV(va) - Vec3<T>.Cross(c.WV(va + 3), arm), c.WV(at + 3));
     }
 
-    /// <summary>点 arm（a の中心から測る）で a と b が向き合う、法線と2つの接線の行を作る。</summary>
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void SetPoint(in BatchCell<T, TMemory> c, int row, int a, int b, Vec3<T> arm, Vec3<T> normal)
-    {
-        var (u, v) = BatchContacts<T, TReal, TMemory>.Plane(normal);
-        var other = arm - Between(c, a, b);
-        for (var i = 0; i < 3; i++)
-        {
-            var way = i == 0 ? normal : i == 1 ? u : v;
-            SetPush(c, row + i, a, way * -T.One, Vec3<T>.Cross(arm, way) * -T.One, b, way, Vec3<T>.Cross(other, way));
-        }
-    }
-
     /// <summary>触れているとみなす、位置のずれ。物の大きさに対する割合。</summary>
     private static T Slack => N(0.1) * Touch;
     /// <summary>支える力の配分を決める時の、触れた点の柔らかさ。触れた点での動きやすさに対する割合。</summary>
@@ -716,14 +394,28 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
         var pull = Length(gravity);
         var remaining = time;
         var impacts = 0;
-        Orient(c);
-        FindSpeeds(c);
-        // 前のステップの終わりから向きは変わっていないが、途中の値は世界の間で使い回さないので作り直す。
-        Link(c, T.Zero);
+        for (var i = 0; i < c.At.Bodies * 6; i++)
+            c.W(c.At.PushAt + i, T.Zero);
+        if (c.SI(c.At.CountWhole + Fresh) != 0)
+            Begin(c);
+        else
+        {
+            for (var i = 0; i < c.At.Ways; i++)
+                c.W(c.At.RateAt + i, c.S(c.At.KeptRateAt + i));
+            Pose(c);
+            Gather(c);
+            Carry(c, c.At.RateAt);
+        }
+        // 1度の移動ごとに、質量の行列は1回だけ求める。衝突では向きが変わらない。
+        MakeMass(c);
+        if (c.At.Stage == 1)
+            return;
         while (remaining > time * N(1e-6) && c.SI(c.At.CountWhole + Failure) == 0)
         {
             var step = NextStep(c, pull, remaining);
             var count = FindContacts(c, pull, step);
+            if (c.At.Stage == 2)
+                return;
             // 速く近づく点は、触れる時刻まで進めてから衝突として解く。遅い点は、食い込まないように支える。
             var (hit, held) = (false, 0);
             for (var i = 0; i < count; i++)
@@ -749,7 +441,7 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
                     {
                         if (!HasEnd(c, b, side))
                             continue;
-                        var closing = (side == 0 ? -T.One : T.One) * WayRate(c, b);
+                        var closing = (side == 0 ? -T.One : T.One) * WayRate(c, b, c.At.RateAt);
                         if (closing <= T.Max(N(1e-9), N(64) * TReal.Epsilon))
                             continue;
                         var gap = Left(c, b, side);
@@ -771,6 +463,7 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
             else
             {
                 Advance(c, gravity, step, count);
+                MakeMass(c);
                 remaining -= step;
                 impacts = 0;
                 c.S(c.At.SumAt + LastStep, step);
@@ -781,12 +474,14 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
         c.S(c.At.SumAt + Time, now);
         c.S(c.At.SumAt + TimeRest, added - (now - begun));
         c.SI(c.At.CountWhole + Steps, c.SI(c.At.CountWhole + Steps) + 1);
+        Loads(c, gravity, time);
+        Keep(c);
         var energy = Kinetic(c);
         if (!(energy < Large))
             Fail(c, BatchFailure.NotFinite);
     }
 
-    private static bool HasEnd(in BatchCell<T, TMemory> c, int b, int side) => Joint(c, b) >= 0 && Bounded(c, b) && (side == 1 || Joint(c, b) != ball) && Way(c, b).Found;
+    private static bool HasEnd(in BatchCell<T, TMemory> c, int b, int side) => Joint(c, b) >= 0 && Bounded(c, b) && (side == 1 || Joint(c, b) != ball) && (Joint(c, b) != ball || Tilt(c, b).Found);
 
     /// <summary>範囲の端までの残り。</summary>
     private static T Left(in BatchCell<T, TMemory> c, int b, int side) => side == 0 ? c.S(DriveAt(c, b)) - c.F(JointAt(c, b) + 19) : c.F(JointAt(c, b) + 20) - c.S(DriveAt(c, b));
@@ -802,35 +497,7 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
         c.WI(DrivenWhole(c, count) + 2, slot);
         c.W(Driven(c, count) + 2, aim);
         c.W(Driven(c, count) + 3, most);
-        Watch(c, First(c, b));
-        Watch(c, Second(c, b));
         return count + 1;
-    }
-
-    /// <summary>関節の動ける向きの行。範囲の上の端では、逆の向きにする。</summary>
-    private static void SetDrive(in BatchCell<T, TMemory> c, int row, int b, bool reversed)
-    {
-        var (force, torque, _) = Way(c, b);
-        if (reversed)
-            (force, torque) = (force * -T.One, torque * -T.One);
-        var (first, second) = (First(c, b), Second(c, b));
-        var at = Turn(c, second).Rotate(c.FV(JointAt(c, b) + 3));
-        SetPush(c, row, first, force * -T.One, (Vec3<T>.Cross(at + Between(c, first, second), force) + torque) * -T.One, second, force, Vec3<T>.Cross(at, force) + torque);
-    }
-
-    /// <summary>関節が無いとした時の、行の力積1つで変わる速さ。</summary>
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static T FreeSoftness(in BatchCell<T, TMemory> c, int row)
-    {
-        int at = Row(c, row), a = c.WI(c.At.RowWhole + row * 2), b = c.WI(c.At.RowWhole + row * 2 + 1);
-        var sum = T.Zero;
-        for (var side = 0; side < 2; side++)
-        {
-            var g = side == 0 ? a : b;
-            if (Moves(c, g))
-                sum += Vec3<T>.Dot(c.WV(at + side * 6), c.WV(at + side * 6)) * Lightness(c, g) + Vec3<T>.Dot(c.WV(at + side * 6 + 3), InverseTurn(c, g, c.WV(at + side * 6 + 3)));
-        }
-        return sum;
     }
 
     /// <summary>
@@ -839,21 +506,29 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void Advance(in BatchCell<T, TMemory> c, Vec3<T> gravity, T time, int found)
     {
-        var n = c.At.Bodies;
-        for (var i = 0; i < (n + 1) * 6; i++)
-            c.W(c.At.FirstSpeedAt + i, c.W(c.At.SpeedAt + i));
-        for (var b = 0; b < n; b++)
+        MakeBias(c, gravity, c.At.BiasAt);
+        // 1つ前の刻みの値から、刻みの真ん中での値を推し量る（2次の Adams–Bashforth 法）。衝突で速さが変わった後は、推し量らない。
+        var before = c.S(c.At.SumAt + BiasTime);
+        var ahead = before > T.Zero ? T.Min(T.One, time / before) * N(0.5) : T.Zero;
+        for (var i = 0; i < c.At.Ways; i++)
         {
-            var at = c.At.MotionAt + b * motion;
-            var start = c.At.StartAt + b * 6;
-            c.WV(start, c.SV(at + 10));
-            c.WV(start + 3, c.SV(at + 13));
-            Push(c, b, gravity * (c.F(c.At.BodyAt + b * body + 1) * time), Zero);
-            c.WV(c.At.PushedAt + b * 6, c.SV(at + 10));
-            c.WV(c.At.PushedAt + b * 6 + 3, c.SV(at + 13));
-            c.WI(c.At.FlagWhole + 2 * (n + 1) + b * 2, 0);
-            c.WI(c.At.FlagWhole + 2 * (n + 1) + b * 2 + 1, 0);
+            c.W(c.At.FirstRateAt + i, c.W(c.At.RateAt + i));
+            var now = c.W(c.At.BiasAt + i);
+            c.W(c.At.BiasAt + i, now + (now - c.S(c.At.OldBiasAt + i)) * ahead);
+            c.S(c.At.OldBiasAt + i, now);
         }
+        // 質量の行列も、同じく刻みの真ん中の値にする。始めの値のままでは、二重振り子などのエネルギーが刻みに比例してずれる。
+        for (var i = 0; i < c.At.Ways; i++)
+            for (var j = i; j >= 0; j = Next(c, j))
+            {
+                var now = c.W(Mass(c, i, j));
+                var old = c.At.OldMassAt + (Mass(c, i, j) - c.At.MassAt);
+                c.W(Mass(c, i, j), now + (now - c.S(old)) * ahead);
+                c.S(old, now);
+            }
+        c.S(c.At.SumAt + BiasTime, time);
+        for (var b = 0; b < c.At.Bodies * 2; b++)
+            c.WI(c.At.FlagWhole + b, 0);
         // 支える点だけを前に詰める。
         var count = 0;
         for (var i = 0; i < found; i++)
@@ -874,10 +549,10 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
         for (var again = true; again;)
         {
             again = false;
-            Restore(c);
-            FindSpeeds(c);
-            Link(c, time);
-            drives = ListDrives(c, time, count);
+            Lock(c, time);
+            Factor(c, time);
+            Coast(c, time);
+            drives = ListDrives(c, time);
             MakeSupports(c, time, count);
             for (var i = 0; i < count; i++)
                 // 触れた2つの間のモーターがすべて動きを決めていると、押し合っても離れられない。力の上限のある反復に回す。
@@ -886,20 +561,13 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
             if (again)
                 continue;
             MakeDrives(c, time, count, drives);
-            Settle(c, time, count, drives);
+            if (Pairs(c, count * 3 + drives))
+                MakePairs(c, count * 3 + drives);
+            Hold(c, count, drives);
+            Separate(c, count);
             again = Overrun(c, time, count, drives);
         }
-        Finish(c, time, count, drives);
-    }
-
-    /// <summary>重力だけを加えた運動量に戻す。</summary>
-    private static void Restore(in BatchCell<T, TMemory> c)
-    {
-        for (var b = 0; b < c.At.Bodies; b++)
-        {
-            c.SV(c.At.MotionAt + b * motion + 10, c.WV(c.At.PushedAt + b * 6));
-            c.SV(c.At.MotionAt + b * motion + 13, c.WV(c.At.PushedAt + b * 6 + 3));
-        }
+        Finish(c, gravity, time, count, drives);
     }
 
     private static void Weaken(in BatchCell<T, TMemory> c, int b) => c.SI(c.At.WeakWhole + b, 1);
@@ -915,7 +583,7 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
         {
             // 番号は、根に近いほど小さい。大きい方を、根へ1つ戻す。
             var far = a > b ? a : b;
-            if (c.WI(BatchTree<T, TReal, TMemory>.Whole(c, far) + 2) >= 0)
+            if (Joint(c, far) >= 0 && c.WI(Locked(c, Way(c, far))) != 0)
             {
                 Weaken(c, far);
                 loosened = true;
@@ -930,21 +598,14 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int ListDrives(in BatchCell<T, TMemory> c, T time, int count)
+    private static int ListDrives(in BatchCell<T, TMemory> c, T time)
     {
-        ClearWatch(c);
-        for (var i = 0; i < count; i++)
-        {
-            Watch(c, BodyOf(c, c.WI(ContactWhole(c, i))));
-            Watch(c, BodyOf(c, c.WI(ContactWhole(c, i) + 1)));
-        }
         var drives = 0;
         for (var b = 0; b < c.At.Bodies; b++)
         {
             if (Joint(c, b) < 0)
                 continue;
-            var firm = c.WI(BatchTree<T, TReal, TMemory>.Whole(c, b) + 2) >= 0;
-            if (HasMotor(c, b) && !firm)
+            if (HasMotor(c, b) && Motor(c, b) != Pushing && c.WI(Locked(c, Way(c, b))) == 0)
                 drives = AddDrive(c, drives, motorDrive, b, 0, Aim(c, b), c.O(b, 7) * time);
             if (Joint(c, b) == hinge && c.O(b, 8) > T.Zero)
                 drives = AddDrive(c, drives, brakeDrive, b, 3, T.Zero, c.O(b, 8) * time);
@@ -954,7 +615,7 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
                     continue;
                 // この残りより近い端だけを、初めから条件に入れる。
                 var gap = Left(c, b, side);
-                if (c.WI(c.At.FlagWhole + 2 * (c.At.Bodies + 1) + b * 2 + side) != 0 || gap <= N(3) * T.Abs(WayRate(c, b)) * time + N(10) * EndGap(c, b))
+                if (c.WI(c.At.FlagWhole + b * 2 + side) != 0 || gap <= N(3) * T.Abs(WayRate(c, b, c.At.FirstRateAt)) * time + N(10) * EndGap(c, b))
                     drives = AddDrive(c, drives, endDrive, b, 1 + side, gap, T.Zero);
             }
         }
@@ -970,7 +631,7 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
             int p = c.WI(whole), q = c.WI(whole + 1), a = BodyOf(c, p), b = BodyOf(c, q);
             var (arm, normal, scale) = (c.WV(at), c.WV(at + 3), c.W(at + 9));
             SetPoint(c, i * 3, a, b, arm, normal);
-            var closing = -Rate(c, i * 3, c.At.FirstSpeedAt);
+            var closing = -Rate(c, i * 3, c.At.FirstRateAt);
             T uu = Softness(c, i * 3 + 1, i * 3 + 1), vv = Softness(c, i * 3 + 2, i * 3 + 2), uv = Softness(c, i * 3 + 1, i * 3 + 2), nn = Softness(c, i * 3, i * 3);
             var half = N(0.5);
             var most = (uu + vv) * half + TReal.Sqrt((uu - vv) * (uu - vv) * half * half + uv * uv);
@@ -1001,8 +662,8 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
                 slide = c.SV(c.At.OldAt + near * 7 + 4) * share;
             }
             c.W(at + 15, push);
-            c.W(at + 16, Vec3<T>.Dot(slide, c.WV(Row(c, i * 3 + 1) + 6)));
-            c.W(at + 17, Vec3<T>.Dot(slide, c.WV(Row(c, i * 3 + 2) + 6)));
+            c.W(at + 16, Vec3<T>.Dot(slide, c.WV(Row(c, i * 3 + 1))));
+            c.W(at + 17, Vec3<T>.Dot(slide, c.WV(Row(c, i * 3 + 2))));
         }
     }
 
@@ -1015,9 +676,9 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
             int kind = c.WI(whole), b = c.WI(whole + 1), slot = c.WI(whole + 2);
             SetDrive(c, row, b, slot == 2);
             var softness = Softness(c, row, row);
-            // ほかの関節に止められて、動けない向き。
-            var stuck = !(softness > T.Max(N(1e-12), N(64) * TReal.Epsilon) * FreeSoftness(c, row));
-            var start = Rate(c, row, c.At.FirstSpeedAt);
+            // モーターが動きを決めている向き。
+            var stuck = !(softness > T.Zero);
+            var start = Rate(c, row, c.At.FirstRateAt);
             c.W(at, stuck ? T.Zero : T.One / softness);
             c.W(at + 1, start);
             // 速く近づく時は、端に着く時刻までしか進めないので、ここでは残りを超えない速さだけを決める。
@@ -1031,7 +692,7 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
     }
 
     /// <summary>行の力積を1つ、条件に合う値へ直したもの。</summary>
-    private static T Next(in BatchCell<T, TMemory> c, int d, T now)
+    private static T Judge(in BatchCell<T, TMemory> c, int d, T now)
     {
         var at = Driven(c, d);
         T mass = c.W(at), push = c.W(at + 5), most = c.W(at + 3);
@@ -1039,79 +700,32 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
     }
 
     /// <summary>
-    /// 支える力積、モーターなどの力積、関節の力積を求めて加える。関節の力積は、動いた後の位置が関節の条件を満たすように決める。
-    /// </summary>
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void Settle(in BatchCell<T, TMemory> c, T time, int count, int drives)
-    {
-        var n = c.At.Bodies;
-        // ステップの前後の平均の速度で動くので、後の速度を2倍だけ直すと、位置がその分だけ直る。
-        for (var b = 0; b < n; b++)
-        {
-            var whole = BatchTree<T, TReal, TMemory>.Whole(c, b);
-            int rows = c.WI(whole), hard = c.WI(whole + 1);
-            if (rows == 0)
-                continue;
-            Misses(c, b, false, out var m0, out var m1, out var m2, out var m3, out var m4);
-            for (var i = 0; i < rows; i++)
-            {
-                var begun = RateOf(c, b, i, c.At.FirstSpeedAt);
-                c.W(BatchTree<T, TReal, TMemory>.Begun(c, b, i), begun);
-                var miss = i == 0 ? m0 : i == 1 ? m1 : i == 2 ? m2 : i == 3 ? m3 : m4;
-                c.W(BatchTree<T, TReal, TMemory>.Target(c, b, i), i == c.WI(whole + 2) ? Aim(c, b) : i < hard ? N(-2) * miss / time - begun : -begun);
-            }
-        }
-        var last = Large;
-        for (var round = 0; round <= maxCorrections; round++)
-        {
-            if (round > 0)
-                Restore(c);
-            Hold(c, count, drives, round == 0);
-            LoadMomentum(c);
-            SolveAll(c, true);
-            PushBonds(c, true, T.One);
-            FindSpeeds(c);
-            Separate(c, count);
-            var worst = T.Zero;
-            for (var b = 0; b < n; b++)
-                TryMove(c, b, time);
-            for (var b = 0; b < n; b++)
-                if (Joint(c, b) >= 0)
-                    worst = T.Max(worst, Misses(c, b, true, out _, out _, out _, out _, out _));
-            // 丸めの誤差より小さくはならない。減らなくなったら終える。
-            if (worst <= T.Max(N(1e-11), N(4) * TReal.Epsilon) || worst > last * N(0.5) && worst <= N(256) * TReal.Epsilon)
-                break;
-            last = worst;
-            for (var b = 0; b < n; b++)
-            {
-                if (Joint(c, b) < 0)
-                    continue;
-                Misses(c, b, true, out var m0, out var m1, out var m2, out var m3, out var m4);
-                for (var i = 0; i < c.WI(BatchTree<T, TReal, TMemory>.Whole(c, b) + 1); i++)
-                {
-                    var target = BatchTree<T, TReal, TMemory>.Target(c, b, i);
-                    c.W(target, c.W(target) - N(2) * (i == 0 ? m0 : i == 1 ? m1 : i == 2 ? m2 : i == 3 ? m3 : m4) / time);
-                }
-            }
-        }
-    }
-
-    /// <summary>
-    /// 支える力積と摩擦を、1点ずつ順に直しながら、すべての点で条件を満たすまで繰り返し（射影ガウス・ザイデル法）、運動量に加える。
+    /// 支える力積、摩擦、モーターなどの力積を求めて、RateAt の速さに加える。RateAt には、触れ合いが無い時の速さを置いておく。
     /// 法線の向き: 力積は 0 以上で、離れる点では 0。接線の向き: 力積は 摩擦係数 × 法線の力積 以下で、滑る点では滑りと逆を向く。
     /// </summary>
-    /// <param name="first">ステップの初めなら、支える力の配分から決める。</param>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void Hold(in BatchCell<T, TMemory> c, int count, int drives, bool first)
+    private static void Hold(in BatchCell<T, TMemory> c, int count, int drives)
     {
         if (count + drives == 0)
             return;
-        // 関節の条件を満たす、触れ合いの力積が無い時の速度から始める。
-        LoadMomentum(c);
-        SolveAll(c, true);
-        for (var i = 0; i < c.At.Bodies * 6; i++)
-            c.W(c.At.SpeedAt + i, c.W(c.At.LoadAt + i));
-        var speeds = c.At.SpeedAt;
+        if (!(Pairs(c, count * 3 + drives) && Balance(c, count, drives)))
+        {
+            Repeat(c, count, drives);
+            return;
+        }
+        for (var i = 0; i < count; i++)
+            for (var k = 0; k < 3; k++)
+                Kick(c, i * 3 + k, c.W(Contact(c, i) + 15 + k), c.At.RateAt);
+        for (var d = 0; d < drives; d++)
+            Kick(c, count * 3 + d, c.W(Driven(c, d) + 5), c.At.RateAt);
+    }
+
+    /// <summary>連立方程式にするには行が多い時や、解けない時に、力積を1つずつ直して求める。</summary>
+    /// <remarks>支える力と摩擦を、1点ずつ順に直しながら、すべての点で条件を満たすまで繰り返す（射影ガウス・ザイデル法）。</remarks>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void Repeat(in BatchCell<T, TMemory> c, int count, int drives)
+    {
+        var speeds = c.At.RateAt;
         for (var i = 0; i < count; i++)
             for (var k = 0; k < 3; k++)
                 Kick(c, i * 3 + k, c.W(Contact(c, i) + 15 + k), speeds);
@@ -1122,14 +736,9 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
         var shared = false;
         for (var i = 0; i < count; i++)
             shared |= Shares(c, i);
-        if (first && shared)
+        if (shared)
             Sweep(c, count, drives, maxSweeps, true);
-        Sweep(c, count, drives, count == 0 ? maxDrivenSweeps : first ? maxSweeps : maxSweeps / 4, false);
-        for (var i = 0; i < count; i++)
-            for (var k = 0; k < 3; k++)
-                PushRow(c, i * 3 + k, c.W(Contact(c, i) + 15 + k));
-        for (var d = 0; d < drives; d++)
-            PushRow(c, count * 3 + d, c.W(Driven(c, d) + 5));
+        Sweep(c, count, drives, count == 0 ? maxDrivenSweeps : maxSweeps, false);
     }
 
     /// <summary>力の配分を先に決める点か。関節でつながった物が、動かない物に触れる所。</summary>
@@ -1142,12 +751,12 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
     /// <summary>関節で、何かにつながっているか。</summary>
     private static bool Linked(in BatchCell<T, TMemory> c, int b) => Joint(c, b) >= 0 || c.FI(c.At.BodyWhole + b * bodyWhole + 5) - Start(c, b) > 1;
 
-    /// <summary>触れた点とモーターなどの力積を、順に直しながら、変わらなくなるまで繰り返す。速度は SpeedAt に持つ。</summary>
+    /// <summary>触れた点とモーターなどの力積を、順に直しながら、変わらなくなるまで繰り返す。速さは RateAt に持つ。</summary>
     /// <param name="soft">配分を決める点を、力積の大きさに比例してわずかに沈ませるか。</param>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void Sweep(in BatchCell<T, TMemory> c, int count, int drives, int most, bool soft)
     {
-        var speeds = c.At.SpeedAt;
+        var speeds = c.At.RateAt;
         for (var sweep = 0; sweep < most; sweep++)
         {
             var (change, size) = (T.Zero, T.Zero);
@@ -1182,7 +791,7 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
             {
                 var at = Driven(c, d);
                 var old = c.W(at + 5);
-                var push = Next(c, d, Rate(c, count * 3 + d, speeds));
+                var push = Judge(c, d, Rate(c, count * 3 + d, speeds));
                 settled &= T.Abs(push - old) <= T.Max(N(1e-9), N(16) * TReal.Epsilon) * T.Max(T.Abs(push), c.W(at + 4));
                 Kick(c, count * 3 + d, push - old, speeds);
                 c.W(at + 5, push);
@@ -1196,7 +805,7 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void Separate(in BatchCell<T, TMemory> c, int count)
     {
-        for (var i = 0; i < (c.At.Bodies + 1) * 6; i++)
+        for (var i = 0; i < c.At.Ways; i++)
             c.W(c.At.ShiftAt + i, T.Zero);
         var deep = false;
         for (var i = 0; i < count; i++)
@@ -1215,73 +824,26 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
                 Kick(c, i * 3, lift - old, c.At.ShiftAt);
                 c.W(at + 18, lift);
             }
-        // 触れていない物も、関節を通して動く。
-        for (var i = 0; i < (c.At.Bodies + 1) * 6; i++)
-            c.W(c.At.LoadAt + i, T.Zero);
-        for (var i = 0; i < count; i++)
-            for (var side = 0; side < 2; side++)
-            {
-                var b = c.WI(c.At.RowWhole + i * 6 + side);
-                if (Moves(c, b))
-                    for (var k = 0; k < 6; k++)
-                        c.W(c.At.LoadAt + b * 6 + k, c.W(c.At.LoadAt + b * 6 + k) + c.W(Row(c, i * 3) + side * 6 + k) * c.W(Contact(c, i) + 18));
-            }
-        SolveAll(c, false);
-        for (var i = 0; i < c.At.Bodies * 6; i++)
-            c.W(c.At.ShiftAt + i, c.W(c.At.LoadAt + i));
     }
 
     // ---- 移動 ----
 
-    private static Quat<T> MovedTurn(in BatchCell<T, TMemory> c, int b) => Moves(c, b) ? c.WQ(c.At.MoveAt + b * 7 + 3) : new(T.Zero, T.Zero, T.Zero, T.One);
-    private static Vec3<T> MovedShift(in BatchCell<T, TMemory> c, int b) => Moves(c, b) ? c.WV(c.At.MoveAt + b * 7) : Zero;
-
-    /// <summary>ステップの前後の平均の速度で動かした時の、移動と、その後の向き。食い込みを戻す分も加える。</summary>
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void TryMove(in BatchCell<T, TMemory> c, int b, T time)
-    {
-        var at = c.At.MotionAt + b * motion;
-        var start = c.At.StartAt + b * 6;
-        var half = N(0.5);
-        c.WV(c.At.MoveAt + b * 7, (c.SV(at + 10) + c.WV(start)) * (half * Lightness(c, b) * time) + c.WV(c.At.ShiftAt + b * 6));
-        // 角運動量を保って回る動きを、4次の Runge–Kutta 法で解く。
-        var spin = (c.SV(at + 13) + c.WV(start + 3)) * half;
-        var from = c.SQ(at + 6);
-        var k1 = Spin(c, b, from, spin);
-        var k2 = Spin(c, b, Along(from, k1, time * half), spin);
-        var k3 = Spin(c, b, Along(from, k2, time * half), spin);
-        var k4 = Spin(c, b, Along(from, k3, time), spin);
-        var q = Along(from, k1 + k2 * N(2) + k3 * N(2) + k4, time / N(6));
-        var extra = c.WV(c.At.ShiftAt + b * 6 + 3);
-        c.WQ(c.At.MoveAt + b * 7 + 3, Along(q, new Quat<T>(extra.X, extra.Y, extra.Z, T.Zero) * q, T.One));
-    }
-
-    /// <summary>角運動量 spin で回る時の、ω q。</summary>
-    private static Quat<T> Spin(in BatchCell<T, TMemory> c, int b, Quat<T> q, Vec3<T> spin)
-    {
-        var w = q.Rotate(FixedTurn(c, c.At.BodyAt + b * body + 2, q.Conjugate().Rotate(spin)));
-        return new Quat<T>(w.X, w.Y, w.Z, T.Zero) * q;
-    }
-
-    /// <summary>dq/dt = rate / 2 のまま time だけ進め、長さを 1 に戻す。</summary>
-    private static Quat<T> Along(Quat<T> q, Quat<T> rate, T time)
-    {
-        var next = q + rate * (time * N(0.5));
-        return next * (T.One / TReal.Sqrt(next.Square));
-    }
-
-    /// <summary>動ける強さを超えたモーターと、このステップで通り過ぎる範囲の端を、反復に加える。解き直しが要れば真。</summary>
+    /// <summary>決めた速さに要る力が、モーターの強さを超えた時と、範囲の端を通り過ぎる時に、条件を加えて真を返す。</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static bool Overrun(in BatchCell<T, TMemory> c, T time, int count, int drives)
     {
         var again = false;
         for (var b = 0; b < c.At.Bodies; b++)
         {
-            var row = Joint(c, b) < 0 ? -1 : c.WI(BatchTree<T, TReal, TMemory>.Whole(c, b) + 2);
-            if (row >= 0 && T.Abs(c.W(BatchTree<T, TReal, TMemory>.Bond(c, b, row))) > c.O(b, 7) * time)
+            if (Joint(c, b) >= 0 && c.WI(Locked(c, Way(c, b))) != 0)
             {
-                Weaken(c, b);
-                again = true;
+                var push = Needed(c, b, time, count, drives);
+                c.W(c.At.NeededAt + b, push);
+                if (T.Abs(push) > c.O(b, 7) * time)
+                {
+                    Weaken(c, b);
+                    again = true;
+                }
             }
             for (var side = 0; side < 2; side++)
             {
@@ -1290,12 +852,11 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
                     known = c.WI(DrivenWhole(c, d) + 1) == b && c.WI(DrivenWhole(c, d) + 2) == 1 + side;
                 if (known)
                     continue;
-                var (force, torque, _) = Way(c, b);
-                var rate = (LeverRate(c, b, force, torque, c.At.FirstSpeedAt) + LeverRate(c, b, force, torque, c.At.SpeedAt)) * N(0.5) * (side == 0 ? T.One : -T.One);
+                var rate = (WayRate(c, b, c.At.FirstRateAt) + WayRate(c, b, c.At.RateAt)) * N(0.5) * (side == 0 ? T.One : -T.One);
                 // 端の手前で丸めの分だけ越えるのは、次のステップで直す。
                 if (rate * time < -T.Max(Left(c, b, side), T.Zero) - N(0.1) * EndGap(c, b))
                 {
-                    c.WI(c.At.FlagWhole + 2 * (c.At.Bodies + 1) + b * 2 + side, 1);
+                    c.WI(c.At.FlagWhole + b * 2 + side, 1);
                     again = true;
                 }
             }
@@ -1305,7 +866,7 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
 
     /// <summary>決まった力積で動かし、熱と仕事を数え、動いた後の配置で関節の条件を満たす。</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void Finish(in BatchCell<T, TMemory> c, T time, int count, int drives)
+    private static void Finish(in BatchCell<T, TMemory> c, Vec3<T> gravity, T time, int count, int drives)
     {
         var half = N(0.5);
         T heat = T.Zero, work = T.Zero;
@@ -1314,11 +875,12 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
             var at = Contact(c, i);
             // 力積がした仕事。すべて摩擦と、弾まない接触で失われる分である。
             for (var k = 0; k < 3; k++)
-                heat -= c.W(at + 15 + k) * (Rate(c, i * 3 + k, c.At.FirstSpeedAt) + Rate(c, i * 3 + k, c.At.SpeedAt)) * half;
+                heat -= c.W(at + 15 + k) * (Rate(c, i * 3 + k, c.At.FirstRateAt) + Rate(c, i * 3 + k, c.At.RateAt)) * half;
+            Pushed(c, i, c.W(at + 15), c.W(at + 16), c.W(at + 17));
             var old = c.At.OldAt + i * 7;
             c.SV(old, c.WV(at));
             c.S(old + 3, c.W(at + 15));
-            c.SV(old + 4, c.WV(Row(c, i * 3 + 1) + 6) * c.W(at + 16) + c.WV(Row(c, i * 3 + 2) + 6) * c.W(at + 17));
+            c.SV(old + 4, c.WV(Row(c, i * 3 + 1)) * c.W(at + 16) + c.WV(Row(c, i * 3 + 2)) * c.W(at + 17));
             c.SI(c.At.OldWhole + i * 2, c.WI(ContactWhole(c, i)));
             c.SI(c.At.OldWhole + i * 2 + 1, c.WI(ContactWhole(c, i) + 1));
         }
@@ -1332,18 +894,15 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
             for (var i = 0; i < 4; i++)
                 c.S(at + 2 + i, T.Zero);
             Weigh(c, b, T.Zero, time);
-            var whole = BatchTree<T, TReal, TMemory>.Whole(c, b);
-            for (var i = c.WI(whole + 1); i < c.WI(whole); i++)
+            for (var i = Way(c, b); i < Way(c, b) + Ways(c, b); i++)
             {
-                var push = c.W(BatchTree<T, TReal, TMemory>.Bond(c, b, i));
-                var done = push * (c.W(BatchTree<T, TReal, TMemory>.Begun(c, b, i)) + RateOf(c, b, i, c.At.SpeedAt)) * half;
-                if (i != c.WI(whole + 2))
-                    heat -= done;
-                else
-                {
-                    work += done;
-                    Weigh(c, b, push, time);
-                }
+                var mean = (c.W(c.At.FirstRateAt + i) + c.W(c.At.RateAt + i)) * half;
+                heat += c.W(c.At.DampAt + i) * mean * mean * time;
+                if (c.WI(Locked(c, i)) == 0 && !(HasMotor(c, b) && Motor(c, b) == Pushing))
+                    continue;
+                var push = c.WI(Locked(c, i)) != 0 ? c.W(c.At.NeededAt + b) : c.O(b, 1) * time;
+                work += push * mean;
+                Weigh(c, b, push, time);
             }
             if (Motor(c, b) == Swinging)
             {
@@ -1356,7 +915,7 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
         {
             int at = Driven(c, d), kind = c.WI(DrivenWhole(c, d)), b = c.WI(DrivenWhole(c, d) + 1);
             var push = c.W(at + 5);
-            var done = push * (c.W(at + 1) + Rate(c, count * 3 + d, c.At.SpeedAt)) * half;
+            var done = push * (c.W(at + 1) + Rate(c, count * 3 + d, c.At.RateAt)) * half;
             if (kind == motorDrive)
             {
                 work += done;
@@ -1370,23 +929,115 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
         }
         AddTo(c, Heat, heat);
         AddTo(c, Work, work);
-        // 位置を決めた関節の力積のうち、前半だけを残す。後半は、動いた後の配置で決め直す。
-        PushBonds(c, false, -half);
+        // 空間に浮いた組の、全体の運動量。関節やモーターの力は、組の中で打ち消し合う。
+        Carry(c, c.At.RateAt);
+        for (var b = 0; b < c.At.Bodies; b = End(c, b))
+        {
+            if (!Floats(c, b))
+                continue;
+            var (push, twist) = Total(c, b);
+            var (way, at) = (c.At.BiasAt + Way(c, b), c.At.WholeAt + b * 10);
+            var mass = c.W(at);
+            var center = c.WV(at + 1) + (push - Velocity(c, b) * mass) * (half * time);
+            // 速さは真ん中の値の質量の行列で解いたので、始めの値で数えた運動量との差も足し戻す。
+            var (moved, turned) = (Unsolved(c, b, Way(c, b)), Unsolved(c, b, Way(c, b) + 3));
+            c.WV(c.At.KeptAt + b * 6, push + moved + (c.WV(way) + gravity * mass) * time);
+            c.WV(c.At.KeptAt + b * 6 + 3, twist + turned + (c.WV(way + 3) + Vec3<T>.Cross(center, gravity)) * time);
+        }
+        Travel(c, gravity, time);
+        Pose(c);
+        Gather(c);
+        Carry(c, c.At.RateAt);
+        KeepMomentum(c);
+    }
+
+    /// <summary>根の3つの自由度（first から）について、真ん中の値と始めの値の質量の行列の差が、速さの変化に掛かる分。</summary>
+    private static Vec3<T> Unsolved(in BatchCell<T, TMemory> c, int b, int first) =>
+        new(Unsolved1(c, b, first), Unsolved1(c, b, first + 1), Unsolved1(c, b, first + 2));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static T Unsolved1(in BatchCell<T, TMemory> c, int b, int i)
+    {
+        var sum = T.Zero;
+        for (var j = TreeStart(c, b); j < TreeEnd(c, b); j++)
+        {
+            var (far, near) = i > j ? (i, j) : (j, i);
+            var way = far;
+            while (way > near)
+                way = Next(c, way);
+            if (way != near)
+                continue;
+            var at = Mass(c, far, near);
+            sum += (c.W(at) - c.S(c.At.OldMassAt + (at - c.At.MassAt))) * (c.W(c.At.RateAt + j) - c.W(c.At.FirstRateAt + j));
+        }
+        return sum;
+    }
+
+    private static void Pushed(in BatchCell<T, TMemory> c, int contact, T push, T u, T v) => Pushed(c, contact, contact, push, u, v);
+
+    /// <summary>触れる点で加えた力積を、両側の物に、重心のまわりのモーメントと合わせて足す。関節が受ける力を求める時に使う。</summary>
+    /// <param name="row">向きを置いた行の組の番号。</param>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void Pushed(in BatchCell<T, TMemory> c, int contact, int row, T push, T u, T v)
+    {
+        var whole = ContactWhole(c, contact);
+        int a = BodyOf(c, c.WI(whole)), b = BodyOf(c, c.WI(whole + 1));
+        var whole3 = c.WV(Row(c, row * 3)) * push + c.WV(Row(c, row * 3 + 1)) * u + c.WV(Row(c, row * 3 + 2)) * v;
+        var arm = c.WV(Contact(c, contact) + 3);
+        if (Moves(c, a))
+        {
+            var at = c.At.PushAt + a * 6;
+            c.WV(at, c.WV(at) - whole3);
+            c.WV(at + 3, c.WV(at + 3) - Vec3<T>.Cross(arm, whole3));
+        }
+        if (Moves(c, b))
+        {
+            var at = c.At.PushAt + b * 6;
+            c.WV(at, c.WV(at) + whole3);
+            c.WV(at + 3, c.WV(at + 3) + Vec3<T>.Cross(arm - Between(c, a, b), whole3));
+        }
+    }
+
+    /// <summary>
+    /// 関節が受ける力とトルクの大きさ。関節から先の物の運動量の変化から、重力と触れる点の力積を引いた残りのうち、関節が自由に動く向きを除いた分。
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void Loads(in BatchCell<T, TMemory> c, Vec3<T> gravity, T time)
+    {
+        var each = T.One / time;
         for (var b = 0; b < c.At.Bodies; b++)
         {
-            var at = c.At.MotionAt + b * motion;
-            // 小さい移動を足す時に失う端数を、別に持つ。
-            var (from, shift) = (c.SV(at), c.SV(at + 3) + c.WV(c.At.MoveAt + b * 7));
-            var to = from + shift;
-            c.SV(at, to);
-            c.SV(at + 3, shift - (to - from));
-            c.SQ(at + 6, c.WQ(c.At.MoveAt + b * 7 + 3));
+            var (at, to) = (c.At.MotionAt + b * motion, c.At.PushAt + b * 6);
+            var mass = c.F(c.At.BodyAt + b * body + 1);
+            c.WV(to, Velocity(c, b) * mass - c.SV(at + 10) - gravity * (mass * time) - c.WV(to));
+            c.WV(to + 3, TurnBy(c, b, Angular(c, b)) - c.SV(at + 13) - c.WV(to + 3));
         }
-        Orient(c);
-        FindSpeeds(c);
-        Follow(c);
-        Link(c, T.Zero);
-        CloseSpeeds(c);
+        for (var b = c.At.Bodies - 1; b >= 0; b--)
+        {
+            var (to, root) = (c.At.PushAt + b * 6, Root(c, b));
+            var (force, moment) = (c.WV(to), c.WV(to + 3));
+            if (Moves(c, root))
+            {
+                var up = c.At.PushAt + root * 6;
+                c.WV(up, c.WV(up) + force);
+                c.WV(up + 3, c.WV(up + 3) + moment + Vec3<T>.Cross(Between(c, root, b), force));
+            }
+            var kind = Joint(c, b);
+            if (kind < 0)
+                continue;
+            var j = JointAt(c, b);
+            var arm = Turn(c, b).Rotate(c.FV(Second(c, b) == b ? j + 3 : j));
+            var torque = moment - Vec3<T>.Cross(arm, force);
+            var along = Turn(c, root).Rotate(c.FV(j + 6));
+            if (kind == ball)
+                torque = Zero;
+            else if (kind == hinge)
+                torque -= along * Vec3<T>.Dot(torque, along);
+            else
+                force -= along * Vec3<T>.Dot(force, along);
+            c.S(c.At.LoadAt + b * 2, Length(force) * each);
+            c.S(c.At.LoadAt + b * 2 + 1, Length(torque) * each);
+        }
     }
 
     /// <summary>モーターの力を覚え、強さの上限に近いモーターを、次も反復で解くと決める。</summary>
@@ -1398,22 +1049,32 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
 
     // ---- 衝突 ----
 
+    /// <summary>衝突の間は、抵抗もモーターも働く時間が無いとして、力積への応え方を求める。</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void Free(in BatchCell<T, TMemory> c)
+    {
+        for (var i = 0; i < c.At.Ways; i++)
+            c.WI(Locked(c, i), 0);
+        Factor(c, T.Zero);
+        c.S(c.At.SumAt + BiasTime, T.Zero);
+    }
+
     /// <summary>範囲の端に当たった動きを、跳ね返さずに止める。</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void StopAtEnds(in BatchCell<T, TMemory> c)
     {
         var energy = Kinetic(c);
-        ClearWatch(c);
+        Free(c);
         var drives = 0;
         for (var b = 0; b < c.At.Bodies; b++)
             for (var side = 0; side < 2; side++)
-                if (HasEnd(c, b, side) && Left(c, b, side) <= EndGap(c, b) && (side == 0 ? -T.One : T.One) * WayRate(c, b) > T.Max(N(1e-9), N(64) * TReal.Epsilon))
+                if (HasEnd(c, b, side) && Left(c, b, side) <= EndGap(c, b) && (side == 0 ? -T.One : T.One) * WayRate(c, b, c.At.RateAt) > T.Max(N(1e-9), N(64) * TReal.Epsilon))
                     drives = AddDrive(c, drives, endDrive, b, 1 + side, T.Zero, T.Zero);
         for (var d = 0; d < drives; d++)
         {
             SetDrive(c, d, c.WI(DrivenWhole(c, d) + 1), c.WI(DrivenWhole(c, d) + 2) == 2);
             var softness = Softness(c, d, d);
-            c.W(Driven(c, d), softness > T.Max(N(1e-12), N(64) * TReal.Epsilon) * FreeSoftness(c, d) ? T.One / softness : T.Zero);
+            c.W(Driven(c, d), softness > T.Zero ? T.One / softness : T.Zero);
             c.W(Driven(c, d) + 5, T.Zero);
         }
         for (var sweep = 0; sweep < maxDrivenSweeps; sweep++)
@@ -1422,18 +1083,15 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
             for (var d = 0; d < drives; d++)
             {
                 var old = c.W(Driven(c, d) + 5);
-                var push = Next(c, d, Rate(c, d, c.At.SpeedAt));
-                Kick(c, d, push - old, c.At.SpeedAt);
+                var push = Judge(c, d, Rate(c, d, c.At.RateAt));
+                Kick(c, d, push - old, c.At.RateAt);
                 settled &= T.Abs(push - old) <= T.Max(N(1e-10), N(16) * TReal.Epsilon) * push;
                 c.W(Driven(c, d) + 5, push);
             }
             if (settled)
                 break;
         }
-        for (var d = 0; d < drives; d++)
-            PushRow(c, d, c.W(Driven(c, d) + 5));
-        FindSpeeds(c);
-        CloseSpeeds(c);
+        Carry(c, c.At.RateAt);
         AddTo(c, Heat, energy - Kinetic(c));
     }
 
@@ -1533,14 +1191,12 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
                 springs = AddSprings(c, springs, from, to);
             from = to;
         }
-        ClearWatch(c);
+        Free(c);
         var hardest = T.Zero;
         for (var i = 0; i < springs; i++)
         {
             var (at, whole) = (Spring(c, i), ContactWhole(c, c.WI(c.At.SpringWhole + i)));
             int p = PartAt(c, c.WI(whole)), q = PartAt(c, c.WI(whole + 1));
-            Watch(c, BodyOf(c, c.WI(whole)));
-            Watch(c, BodyOf(c, c.WI(whole + 1)));
             // 蓄えるエネルギーは柔らかい方ほど多いので、その割合で e² を平均する。
             T ea = c.F(p + 12), eb = c.F(q + 12), share = eb / (ea + eb);
             c.W(at + 4, share * c.F(p + 14) * c.F(p + 14) + (T.One - share) * c.F(q + 14) * c.F(q + 14));
@@ -1555,9 +1211,18 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
             var (at, contact) = (Spring(c, i), c.WI(c.At.SpringWhole + i));
             var whole = ContactWhole(c, contact);
             SetPoint(c, i * 3, BodyOf(c, c.WI(whole)), BodyOf(c, c.WI(whole + 1)), c.WV(at), c.WV(Contact(c, contact) + 3));
+            var hit = -Rate(c, i * 3, c.At.RateAt);
+            for (var side = 0; side < 2; side++)
+            {
+                var one = BodyOf(c, c.WI(whole + side));
+                if (Moves(c, one))
+                    c.S(c.At.ImpactAt + one, T.Max(c.S(c.At.ImpactAt + one), hit));
+            }
             // 強さの比だけが結果に効くので、最も硬いばねを1とする。
             c.W(at + 3, c.W(at + 3) / hardest);
-            fastest += c.W(at + 3) * Softness(c, i * 3, i * 3);
+            // このばねの角振動数の2乗。終わりの判定にも使う。
+            c.W(at + 13, c.W(at + 3) * Softness(c, i * 3, i * 3));
+            fastest += c.W(at + 13);
             c.W(at + 10, Softness(c, i * 3 + 1, i * 3 + 1));
             c.W(at + 11, Softness(c, i * 3 + 2, i * 3 + 2));
             c.W(at + 12, Softness(c, i * 3 + 1, i * 3 + 2));
@@ -1565,7 +1230,7 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
         var energy = Kinetic(c);
         // 最も速い振動の、角振動数の2乗の上限から決める。
         var dt = N(0.02) / TReal.Sqrt(fastest);
-        var speeds = c.At.SpeedAt;
+        var speeds = c.At.RateAt;
         var busy = springs > 0;
         for (var k = 0; k < 100_000 && busy; k++)
         {
@@ -1579,6 +1244,7 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
                 c.W(at + 6, closing);
                 busy |= depth > T.Zero || closing > N(0.25) * c.W(Contact(c, c.WI(c.At.SpringWhole + i)) + 8);
             }
+            var idle = busy;
             for (var i = 0; i < springs && busy; i++)
             {
                 var at = Spring(c, i);
@@ -1587,6 +1253,10 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
                 // 離れた所からもう一度縮む時は、触れた所から数え直す。
                 if (push == T.Zero && (depth > T.Zero || !loading))
                     c.W(at + 5, T.Zero);
+                // 近づくばねも、速さを変えるほどの力もなければ、この後は何も変わらない。
+                // 反発の無いばねは、離れる速さが 0 になると、縮んだまま残り続ける。
+                var least = N(0.25) * c.W(Contact(c, c.WI(c.At.SpringWhole + i)) + 8);
+                idle &= !loading && push * c.W(at + 13) <= c.W(at + 3) * least * N(1e-6);
                 if (push > T.Zero)
                 {
                     Kick(c, i * 3, push, speeds);
@@ -1605,12 +1275,16 @@ internal static class BatchStep<T, TReal, TMemory> where T : unmanaged, INumber<
                     }
                 }
             }
+            busy &= !idle;
         }
         for (var i = 0; i < springs; i++)
-            for (var k = 0; k < 3; k++)
-                PushRow(c, i * 3 + k, c.W(Spring(c, i) + 7 + k));
-        FindSpeeds(c);
-        CloseSpeeds(c);
+        {
+            var at = Spring(c, i);
+            var contact = c.WI(c.At.SpringWhole + i);
+            // ばねの行は、ばねの番号で置いている。
+            Pushed(c, contact, i, c.W(at + 7), c.W(at + 8), c.W(at + 9));
+        }
+        Carry(c, c.At.RateAt);
         AddTo(c, Heat, energy - Kinetic(c));
     }
 }

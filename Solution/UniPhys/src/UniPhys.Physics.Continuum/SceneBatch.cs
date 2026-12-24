@@ -14,6 +14,7 @@ public sealed class SceneBatch : IDisposable
     private readonly (SceneObject Node, int Joint)[] joints;
     private readonly (Guid Id, Pose Pose, int Body)[] movers;
     private readonly Action<ArrayView<float>> writePoses;
+    private readonly Action<ArrayView<float>> writeStates;
     private readonly Controls[] wanted, acting;
 
     /// <param name="contacts">1つの世界で同時に触れる点の数の上限。0 なら、物の数から決める。</param>
@@ -41,6 +42,8 @@ public sealed class SceneBatch : IDisposable
         var moving = movers.Where(m => !Enumerable.Range(0, items.Length).Any(i => keys[i] == m.Id && bodies[i].Fixed)).ToArray();
         Bodies = [.. moving.Select(m => (m.Id, new Pose(solver.Center(m.Body), QuaternionD.Identity)))];
         writePoses = moving.Length == 0 ? _ => { } : solver.PoseWriter([.. moving.Select(m => m.Body)]);
+        Joints = [.. joints.Select(j => j.Node.Id)];
+        writeStates = solver.StateWriter([.. moving.Select(m => m.Body)], [.. joints.Select(j => j.Joint)]);
         (wanted, acting) = (new Controls[worlds], new Controls[worlds]);
     }
 
@@ -75,6 +78,16 @@ public sealed class SceneBatch : IDisposable
     /// <summary>Bodies の順の今の姿勢を、[世界][物] の順に float 7個ずつ、デバイスのメモリに書く。終わるのを待たない。</summary>
     public void WritePoses(ArrayView<float> to) => writePoses(to);
 
+    /// <summary>関節の ID。WriteStates が書く順。</summary>
+    public IReadOnlyList<Guid> Joints { get; }
+
+    /// <summary>世界ごとに、Bodies と Joints の順の状態を、StateLayout の並びで書く。終わるのを待たない。</summary>
+    public void WriteStates(ArrayView<float> to) => writeStates(to);
+
+    /// <summary>印の付いた世界で、物 body とつながった物すべての、姿勢と動きを変えるもの。[世界] ごとに ChangeLayout の並び（関節は joints の順）で渡す。</summary>
+    public Action<ArrayView<int>, ArrayView<float>> Changer(Guid body, IReadOnlyList<Guid> joints) =>
+        solver.Changer(movers.First(m => m.Id == body).Body, [.. joints.Select(id => this.joints.First(j => j.Node.Id == id).Joint)]);
+
     /// <summary>印（0 以外）の付いた世界を、時刻0に戻す。終わるのを待たない。</summary>
     public void Reset(ArrayView<int> marked) => solver.Reset(marked);
 
@@ -84,6 +97,9 @@ public sealed class SceneBatch : IDisposable
 
     /// <summary>頼んだ計算がすべて終わるまで待つ。</summary>
     public void Wait() => solver.Wait();
+
+    /// <summary>速さの内訳を測る時だけ使う。1 は姿勢と質量の行列まで、2 は触れる点を探すまでで止める。0 で普通に戻る。</summary>
+    public int Stage { set => solver.Stage = value; }
 
     /// <summary>物体と「一体」グループの、今の位置と向き。</summary>
     public IEnumerable<(Guid Id, Pose Pose)> Poses(int world) => movers.Select(m => (m.Id, solver.Placement(world, m.Body) * m.Pose));
@@ -96,7 +112,7 @@ public sealed class SceneBatch : IDisposable
     /// <summary>今までに、1つの世界で同時に触れた点の数の最大。</summary>
     public int MostContacts => Enumerable.Range(0, Worlds).Max(solver.MostContacts);
 
-    private static void CheckPull(ContinuumBody[] bodies, int[] group)
+    internal static void CheckPull(ContinuumBody[] bodies, int[] group)
     {
         for (var a = 0; a < bodies.Length; a++)
             for (var b = 0; b < bodies.Length; b++)
