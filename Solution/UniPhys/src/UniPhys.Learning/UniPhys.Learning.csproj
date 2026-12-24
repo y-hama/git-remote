@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- CPU で、行列の積を SIMD で直接計算する（Algebra.cs）。 -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../UniPhys.Compute/UniPhys.Compute.csproj" />
+    <ProjectReference Include="../UniPhys.Physics.Continuum/UniPhys.Physics.Continuum.csproj" />
+  </ItemGroup>
+</Project>
