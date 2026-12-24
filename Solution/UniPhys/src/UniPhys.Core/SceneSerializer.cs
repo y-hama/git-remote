@@ -64,13 +64,13 @@ public static class SceneSerializer
         ["nodes"] = WriteNodes(part, part.Roots),
     }.ToJsonString(Options) + "\n";
 
-    /// <summary>1つのグループだけを持つシーンとして読む。</summary>
+    /// <summary>1つのグループか、1つの物体だけを持つシーンとして読む。</summary>
     /// <exception cref="SceneFormatException">読み込めない。理由は Text に入る。</exception>
     public static Scene DeserializeGroup(string json) => Guarded(() =>
     {
         var (root, scale) = ReadHeader(json, groupFormat);
         var part = ReadNodes(Scene.Create(scale), root["nodes"], null);
-        if (part.Roots.Length != 1 || part.Nodes[part.Roots[0]] is not SceneGroup)
+        if (part.Roots.Length != 1)
             throw new FormatException();
         return Checked(part);
     });
@@ -184,7 +184,7 @@ public static class SceneSerializer
     /// <param name="changedMeshes">保存した時と内容が変わっているメッシュ。</param>
     public static Scene Load(string path, out IReadOnlyList<string> changedMeshes) => Read(path, Deserialize, out changedMeshes);
 
-    /// <summary>1つのグループだけを持つシーンとして読む。</summary>
+    /// <summary>1つのグループか、1つの物体だけを持つシーンとして読む。</summary>
     /// <param name="changedMeshes">保存した時と内容が変わっているメッシュ。</param>
     public static Scene LoadGroup(string path, out IReadOnlyList<string> changedMeshes) => Read(path, DeserializeGroup, out changedMeshes);
 

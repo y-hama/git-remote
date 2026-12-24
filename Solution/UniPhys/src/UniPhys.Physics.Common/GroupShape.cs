@@ -103,10 +103,10 @@ public static class GroupShape
     private static MeshFormatException NoShape() => new(new("このグループには、形を持つ物体がありません", "The group has no object with a shape"));
 
     /// <summary>保存した時の位置から X の向きへ、ほかの物体と重ならない所までのずれ。重なっていなければ 0。</summary>
-    /// <remarks>物体を囲む直方体で調べる。床のように、グループより大きい動かない物体は数えない。</remarks>
+    /// <remarks>物体を囲む直方体で調べる。床のように、相手より大きい動かない物体は、置く側でも置かれる側でも数えない。</remarks>
     public static Vector3D FreePlace(Scene scene, Scene part, Func<string, Mesh?> meshes)
     {
-        (Vector3D Min, Vector3D Max)[] ours = [.. Boxes(part, meshes).Select(b => (b.Min, b.Max))];
+        var ours = Boxes(part, meshes).ToArray();
         if (ours.Length == 0)
             return Vector3D.Zero;
         var size = (new Vector3D(ours.Max(b => b.Max.X), ours.Max(b => b.Max.Y), ours.Max(b => b.Max.Z)) - new Vector3D(ours.Min(b => b.Min.X), ours.Min(b => b.Min.Y), ours.Min(b => b.Min.Z)));
@@ -119,7 +119,7 @@ public static class GroupShape
             moved = false;
             foreach (var a in ours)
                 foreach (var b in others)
-                    if (a.Min.X + shift < b.Max.X - touch && a.Max.X + shift > b.Min.X + touch && a.Min.Y < b.Max.Y - touch && a.Max.Y > b.Min.Y + touch && a.Min.Z < b.Max.Z - touch && a.Max.Z > b.Min.Z + touch)
+                    if (!(a.Fixed && (a.Max - a.Min).Length > (b.Max - b.Min).Length + touch) && a.Min.X + shift < b.Max.X - touch && a.Max.X + shift > b.Min.X + touch && a.Min.Y < b.Max.Y - touch && a.Max.Y > b.Min.Y + touch && a.Min.Z < b.Max.Z - touch && a.Max.Z > b.Min.Z + touch)
                         (shift, moved) = (b.Max.X - a.Min.X + 0.1 * size.X, true);
         }
         return new(shift, 0, 0);

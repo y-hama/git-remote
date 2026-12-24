@@ -267,10 +267,10 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
         return new() { Result = result, Joints = { joints.Select(j => j.ToString()) } };
     }
 
-    private static readonly LocalizedText[] sampleNames = [new("マネキン", "Mannequin"), new("車", "Car"), new("四足歩行ロボット", "Four-legged robot")];
-    private static readonly string[] sampleFiles = ["mannequin", "car", "quadruped"];
+    private static readonly LocalizedText[] sampleNames = [new("マネキン", "Mannequin"), new("車", "Car"), new("四足歩行ロボット", "Four-legged robot"), new("地面", "Ground")];
+    private static readonly string[] sampleFiles = ["mannequin", "car", "quadruped", "ground"];
 
-    /// <summary>シーンのフォルダの中の groups に置いた、初めから用意したグループ。</summary>
+    /// <summary>シーンのフォルダの中の groups に置いた、初めから用意したグループと物体。</summary>
     public override Task<SampleList> ListSamples(Empty request, ServerCallContext context)
     {
         var list = new SampleList();
