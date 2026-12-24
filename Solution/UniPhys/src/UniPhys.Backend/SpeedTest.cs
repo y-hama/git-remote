@@ -170,7 +170,7 @@ public static class SpeedTest
     private static void Examine(Scene scene, Accelerator accelerator, MeshStore meshes, string name, Action<string> write, double budget, int largest)
     {
         var steps = budget >= 1 ? 120 : 10;
-        int[] sizes = largest >= 64 ? [.. new[] { 64, 1024 }.Where(n => n <= largest)] : [largest];
+        int[] sizes = largest >= 64 ? [.. new[] { 64, 1024, 4096 }.Where(n => n <= largest)] : [largest];
         write("");
         write($"原因の切り分け（{name}）。時刻0から {steps} ステップ進めた後の、{steps} ステップを測る。");
         write("");
@@ -180,7 +180,8 @@ public static class SpeedTest
         {
             (string Name, bool Same, bool Together, int Group, int Rounds)[] cases = [("通常", false, false, -1, 0), ("全部の世界に同じ操作", true, false, -1, 0),
                 ("世界ごとにまとめて並べる", false, true, -1, 0), ("衝突をまとめて解かない", false, false, -1, 1), ("前の方式", false, false, 0, 1)];
-            foreach (var (label, same, together, group, rounds) in cases)
+            // 4,096 個は時間がかかるので、差が大きく出る条件だけ測る。
+            foreach (var (label, same, together, group, rounds) in worlds > 1024 ? cases[..3] : cases)
             {
                 using var batch = new SceneBatch(scene, accelerator, path => meshes.Find(path)?.Mesh, worlds, 0, together, group, rounds);
                 void Start()
