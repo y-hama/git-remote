@@ -112,7 +112,7 @@ public sealed class SceneBatch : IDisposable
     /// <summary>今までに、1つの世界で同時に触れた点の数の最大。</summary>
     public int MostContacts => Enumerable.Range(0, Worlds).Max(solver.MostContacts);
 
-    private static void CheckPull(ContinuumBody[] bodies, int[] group)
+    internal static void CheckPull(ContinuumBody[] bodies, int[] group)
     {
         for (var a = 0; a < bodies.Length; a++)
             for (var b = 0; b < bodies.Length; b++)

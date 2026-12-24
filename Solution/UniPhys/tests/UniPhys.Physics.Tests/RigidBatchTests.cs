@@ -225,7 +225,9 @@ public sealed class RigidBatchTests : IDisposable
     public void Matches_the_solver_for_one_world(string name)
     {
         var (gravity, bodies, joints, time) = scenes[name];
-        using var one = new RigidSolver(bodies, [.. bodies.Select(_ => 0.01)], gravity: gravity, joints: joints);
+        // 画面の計算。関節のある場面は、画面も同じ解き方を使う（ScreenBatch）。
+        using IRigidMotion one = joints.Length > 0 ? new ScreenBatch(bodies, [.. bodies.Select((_, i) => i)], gravity, joints)
+            : new RigidSolver(bodies, [.. bodies.Select(_ => 0.01)], gravity: gravity, joints: joints);
         using var many = new RigidBatch<double, Fp64>(Accelerator, 2, bodies, gravity: gravity, joints: joints);
         // GPU と同じ、世界の順に混ぜたデータの並べ方でも、答えは変わらない。
         using var mixed = new RigidBatch<double, Fp64>(Accelerator, 2, bodies, gravity: gravity, joints: joints, kernel: true);
@@ -249,6 +251,30 @@ public sealed class RigidBatchTests : IDisposable
         }
         Assert.Equal(one.Heat, many.Heat(1), 1e-4);
         Assert.Equal(one.Work, many.Work(1), 1e-4);
+    }
+
+    /// <summary>関節を力積で解く RigidSolver と、角度そのもので解くこの計算は、解き方が別でも、刻みを細かくすると同じ答えに近づく。</summary>
+    [Theory]
+    [InlineData("二重振り子")]
+    [InlineData("円すい形の範囲")]
+    [InlineData("往復するモーター")]
+    [InlineData("腕で箱を押す")]
+    public void Both_ways_to_solve_joints_agree_as_the_step_shrinks(string name)
+    {
+        var (gravity, bodies, joints, time) = scenes[name];
+        double Apart(double dt)
+        {
+            using var one = new RigidSolver(bodies, [.. bodies.Select(_ => 0.01)], gravity: gravity, joints: joints);
+            using var many = new RigidBatch<double, Fp64>(Accelerator, 1, bodies, gravity: gravity, joints: joints);
+            for (var i = 0; i < Math.Round(time / dt); i++)
+            {
+                one.Run(dt);
+                many.Step(dt);
+            }
+            return Enumerable.Range(0, bodies.Length).Max(b => (one.Speed(b).Velocity - many.Speed(0, b).Velocity).Length);
+        }
+        var (usual, fine) = (Apart(step), Apart(step / 16));
+        Assert.True(fine < usual / 4, $"{usual} → {fine}");
     }
 
     // ---- 世界ごとの違い ----
