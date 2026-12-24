@@ -16,7 +16,7 @@
             <span>@Kelvin(scale.Low, scale)</span>
         </div>
     }
-    @if (App.Scene?.Operable == true)
+    @if (App.Status?.Pad == true)
     {
         <div class="pad" data-testid="pad" title="@L["PadHint"]">
             @Key("ArrowUp", "↑", "Forward", App.Status?.Controls?.Drive > 0)

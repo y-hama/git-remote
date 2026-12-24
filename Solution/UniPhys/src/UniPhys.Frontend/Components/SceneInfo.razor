@@ -59,7 +59,7 @@
             @foreach (var node in App.Scene?.Nodes.Where(n => n.Traits.Any(t => t.Key == "camera")) ?? [])
             {
                 <div class="camera-row">
-                    @Camera(node.Id, node.Name)
+                    @Camera(node.Id, node.CameraLabel)
                     @{ var on = node.Traits.First(t => t.Key == "camera").Values["monitor"].Text == "on"; }
                     <button class="watch" data-testid="watch" title="@L["MonitorToggle"]" aria-label="@L["MonitorToggle"]" aria-pressed="@(on ? "true" : "false")" disabled="@Recording"
                             @onclick='() => App.Edit(new EditItem { SetProperty = new() { Id = node.Id, Trait = "camera", Property = "monitor", Value = new() { Text = on ? "off" : "on" } } })'>

@@ -124,6 +124,7 @@ message NodeData {
   Vec3 euler = 7;   // ワールド軸 X, Y, Z の順に回す角度 [rad]。親からの相対
   Vec3 scale = 8;
   repeated TraitData traits = 9;
+  string camera_label = 10;   // カメラの一覧に出す名前
 }
 message SceneData {
   int64 revision = 1;
@@ -288,6 +289,7 @@ message StatusData {
   double encode_time = 24;
   PhysicsData physics = 25;   // 一度も動かしていなければ無し
   OperateRequest controls = 27;   // 今の操作
+  bool pad = 28;                   // 操作のボタンを出すか
   Text halt = 26;             // 計算を続けられずに止まった理由
   OutputData output = 60;     // 最後に始めた静止画の保存か録画
 }

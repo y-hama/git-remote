@@ -44,11 +44,12 @@ public sealed class ApiTests : IDisposable
         await backend.View.SetViewAsync(new() { Width = 64, Height = 48 });
         Assert.Equal(Status.Applied, (await backend.Scene.LoadSceneAsync(new() { Path = Path.Combine(Backend.Scenes, "m2-car.uniphys.json") })).Status);
         var before = await ReadFrame(f => f.Cameras.Count > 0);
-        Assert.Equal(["前のカメラ", "後ろのカメラ"], before.Cameras.Select(c => c.Name));
+        Assert.Equal(["車-前のカメラ", "車-後ろのカメラ"], before.Cameras.Select(c => c.Name));
         using (var image = SKBitmap.Decode(before.Cameras[0].Image.ToByteArray()))
             Assert.Equal((320, 240, 320, 240), (image.Width, image.Height, before.Cameras[0].Width, before.Cameras[0].Height));
 
         await backend.Simulation.ControlAsync(new() { Action = ControlRequest.Types.Action.Play });
+        await backend.View.SetViewAsync(new() { Selection = (await backend.Scene.GetSceneAsync(new())).Nodes.Single(n => n.Name == "車体の板").Id });
         await backend.Simulation.OperateAsync(new() { Drive = 1, Steer = 1 });
         await ReadFrame(f => f.Time > 0.5 && f.Cameras.Count == 2 && f.Cameras.Zip(before.Cameras).All(c => !c.First.Image.Equals(c.Second.Image)));
 
@@ -676,5 +677,33 @@ public sealed class ApiTests : IDisposable
         await Wait(c => c.Drive == 1 && c.Steer == -1);
         await backend.Simulation.ControlAsync(new() { Action = ControlRequest.Types.Action.Reset });
         await Wait(c => c.Drive == 0 && c.Steer == 0);
+    }
+
+    /// <summary>車を2台置くと、操作は選んでいる方だけが従う。</summary>
+    [Fact]
+    public async Task Only_the_chosen_group_is_operated()
+    {
+        var samples = (await backend.Scene.ListSamplesAsync(new())).Samples;
+        foreach (var name in new[] { "Ground", "Car", "Car" })
+            Assert.Equal(Status.Applied, (await backend.Scene.InsertGroupAsync(new() { Path = samples.Single(s => s.Name.En == name).Path, Id = Guid.NewGuid().ToString(), BaseRevision = (await backend.Scene.GetSceneAsync(new())).Revision })).Status);
+        var bodies = (await backend.Scene.GetSceneAsync(new())).Nodes.Where(n => n.Name == "車体").Select(n => n.Id).ToArray();
+        using var call = backend.Stream.Status(new(), cancellationToken: timeout.Token);
+        async Task<(double X, double Y)> Place(string id, double after)
+        {
+            await backend.View.SetViewAsync(new() { Selection = id });
+            while (await call.ResponseStream.MoveNext(timeout.Token) && !(call.ResponseStream.Current.Selection == id && call.ResponseStream.Current.Time >= after))
+            {
+            }
+            var at = call.ResponseStream.Current.SelectionState[0].Values;
+            return (at[0], at[1]);
+        }
+        var (still, moved) = (await Place(bodies[0], 0), await Place(bodies[1], 0));
+        await backend.View.SetViewAsync(new() { Width = 64, Height = 48 });
+        await backend.Simulation.OperateAsync(new() { Drive = 1 });
+        await backend.Simulation.ControlAsync(new() { Action = ControlRequest.Types.Action.Play });
+        var driven = await Place(bodies[1], 1.5);
+        var other = await Place(bodies[0], 1.5);
+        Assert.True(double.Hypot(driven.X - moved.X, driven.Y - moved.Y) > 0.3, $"{moved} → {driven}");
+        Assert.True(double.Hypot(other.X - still.X, other.Y - still.Y) < 0.05, $"{still} → {other}");
     }
 }
