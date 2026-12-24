@@ -501,6 +501,7 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
             Selection = s.Selection.ToProto(), Gizmo = (GizmoKind)s.GizmoMode, StepsPerSecond = s.StepsPerSecond,
             Fps = r.Fps, ComputeTime = r.Compute, TransferTime = r.Transfer, EncodeTime = r.Encode, ActualFps = r.ActualFps, Occupancy = r.Occupancy, OccupancyLimit = r.Limit, Overloaded = r.Overloaded,
             PhysicsDevice = devices.DeviceFor(DeviceRole.Physics).Name, RenderingDevice = devices.DeviceFor(DeviceRole.Rendering).Name,
+            Pad = UniPhys.Core.Controls.Shown(s.Scene, s.Selection),
             Controls = new() { Drive = s.Controls.Drive, Steer = s.Controls.Steer, Brake = s.Controls.Brake },
             ObjectCount = s.Scene.Nodes.Values.Count(n => n is SceneObject),
         };

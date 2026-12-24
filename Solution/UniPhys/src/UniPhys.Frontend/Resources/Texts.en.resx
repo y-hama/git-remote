@@ -250,12 +250,12 @@
   <data name="Joined" xml:space="preserve"><value>Added {0} joint(s). Press Play to see them move. Change the kind or the range in the Joint tab. Right-click and choose Fix joints to move the joined objects together.</value></data>
   <data name="JointedSaved" xml:space="preserve"><value>Saved one mesh for each jointed part, in a group named "{0}". Add it with Add → Saved group…; its joints keep working.</value></data>
   <data name="Samples" xml:space="preserve"><value>Samples</value></data>
-  <data name="PadHint" xml:space="preserve"><value>Drives the joint motors. After clicking the view, the arrow keys and the space key work too</value></data>
+  <data name="PadHint" xml:space="preserve"><value>Drives the joint motors of the selected group. After clicking the view, the arrow keys and the space key work too</value></data>
   <data name="Forward" xml:space="preserve"><value>Forward</value></data>
   <data name="Back" xml:space="preserve"><value>Back</value></data>
   <data name="Left" xml:space="preserve"><value>Left</value></data>
   <data name="Right" xml:space="preserve"><value>Right</value></data>
   <data name="Brake" xml:space="preserve"><value>Brake</value></data>
   <data name="MonitorHint"><value>Pictures from the cameras on objects. Click one to see through it in the whole view</value></data>
-  <data name="MonitorToggle"><value>Show the picture in the view</value></data>
+  <data name="MonitorToggle"><value>Show the picture in the view while the group is selected</value></data>
 </root>

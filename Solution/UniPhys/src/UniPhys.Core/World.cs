@@ -67,7 +67,12 @@ public readonly record struct Controls(double Drive, double Steer, double Brake)
     public Controls Clamped() => new(Math.Clamp(Drive, -1, 1), Math.Clamp(Steer, -1, 1), Math.Clamp(Brake, 0, 1));
 
     /// <summary>操作に従う関節があるか。</summary>
-    public static bool Fits(Scene scene) => scene.Nodes.Values.OfType<SceneObject>().Any(n =>
+    public static bool Fits(Scene scene) => Driven(scene).Any();
+
+    /// <summary>画面の操作のボタンを出すか。操作に従う関節を持つグループを選んでいる時に出す。</summary>
+    public static bool Shown(Scene scene, Guid? selection) => Driven(scene).Any(n => scene.Chosen(n.Id, selection));
+
+    private static IEnumerable<SceneObject> Driven(Scene scene) => scene.Nodes.Values.OfType<SceneObject>().Where(n =>
         n.Trait(TraitKeys.Joint) is { } j && j.Text("kind") != "ball" && (j.Text("control") != "none" || j.Text("kind") == "hinge" && j.Real("brake") > 0));
 }
 

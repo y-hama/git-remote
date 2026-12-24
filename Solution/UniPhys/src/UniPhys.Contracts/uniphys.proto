@@ -288,6 +288,7 @@ message StatusData {
   double encode_time = 24;
   PhysicsData physics = 25;   // 一度も動かしていなければ無し
   OperateRequest controls = 27;   // 今の操作
+  bool pad = 28;                   // 操作のボタンを出すか
   Text halt = 26;             // 計算を続けられずに止まった理由
   OutputData output = 60;     // 最後に始めた静止画の保存か録画
 }

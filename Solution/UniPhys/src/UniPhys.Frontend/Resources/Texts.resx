@@ -250,12 +250,12 @@
   <data name="Joined" xml:space="preserve"><value>関節を {0} 個加えました。再生すると動きます。種類や動く範囲は、「関節」のタブで変えられます。右クリックの「関節をフィックスする」で、つないだ物を一緒に動かせます。</value></data>
   <data name="JointedSaved" xml:space="preserve"><value>関節で分かれる部分ごとにメッシュにして、「{0}」という名前のグループで保存しました。「追加」の「保存したグループ…」から加えると、関節もそのまま動きます。</value></data>
   <data name="Samples" xml:space="preserve"><value>サンプル</value></data>
-  <data name="PadHint" xml:space="preserve"><value>関節のモーターの操作。描画領域をクリックした後は、矢印キーとスペースキーでも操作できます</value></data>
+  <data name="PadHint" xml:space="preserve"><value>選んでいるグループの関節のモーターの操作。描画領域をクリックした後は、矢印キーとスペースキーでも操作できます</value></data>
   <data name="Forward" xml:space="preserve"><value>前</value></data>
   <data name="Back" xml:space="preserve"><value>後ろ</value></data>
   <data name="Left" xml:space="preserve"><value>左</value></data>
   <data name="Right" xml:space="preserve"><value>右</value></data>
   <data name="Brake" xml:space="preserve"><value>ブレーキ</value></data>
   <data name="MonitorHint"><value>物に付けたカメラの映像。押すと、そのカメラから見た画面に切り替える</value></data>
-  <data name="MonitorToggle"><value>映像を描画領域に並べる</value></data>
+  <data name="MonitorToggle"><value>グループを選んでいる間、映像を描画領域に並べる</value></data>
 </root>

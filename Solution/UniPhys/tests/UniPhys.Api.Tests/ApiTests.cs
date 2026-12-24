@@ -43,6 +43,10 @@ public sealed class ApiTests : IDisposable
     {
         await backend.View.SetViewAsync(new() { Width = 64, Height = 48 });
         Assert.Equal(Status.Applied, (await backend.Scene.LoadSceneAsync(new() { Path = Path.Combine(Backend.Scenes, "m2-car.uniphys.json") })).Status);
+        // グループを選ぶまでは、映像も操作のボタンも出さない。中の部品を選んでも出る。
+        Assert.Empty((await ReadFrame(f => f.Width == 64)).Cameras);
+        var nodes = (await backend.Scene.GetSceneAsync(new())).Nodes;
+        await backend.View.SetViewAsync(new() { Selection = nodes.Single(n => n.Name == "車体の板").Id });
         var before = await ReadFrame(f => f.Cameras.Count > 0);
         Assert.Equal(["前のカメラ", "後ろのカメラ"], before.Cameras.Select(c => c.Name));
         using (var image = SKBitmap.Decode(before.Cameras[0].Image.ToByteArray()))

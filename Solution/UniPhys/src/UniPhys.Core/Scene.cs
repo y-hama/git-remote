@@ -110,6 +110,22 @@ public sealed record Scene(SceneScale Scale, ViewSettings View)
 
     public IEnumerable<SceneNode> InTreeOrder() => Roots.SelectMany(Subtree);
 
+    /// <summary>
+    /// part に付いた操作のボタンや映像を、描画領域に出すか。最も外側のグループか、その中の物を選んでいる時に出す。
+    /// グループに入っていない物のものは、いつも出す。
+    /// </summary>
+    public bool Chosen(Guid part, Guid? selection)
+    {
+        Guid Top(Guid id)
+        {
+            while (Nodes[id].Parent is { } parent)
+                id = parent;
+            return id;
+        }
+        var top = Top(part);
+        return Nodes[top] is not SceneGroup || selection is { } id && Nodes.ContainsKey(id) && Top(id) == top;
+    }
+
     /// <summary>一塊として運動する単位。最も外側の「一体」グループ。無ければ null。</summary>
     public Guid? UnifiedRoot(Guid id)
     {
