@@ -118,11 +118,18 @@ public sealed class CameraBatchTests : IDisposable
         using var poses = Device.Allocate1D<BodyPose>([BodyPose.From(new(new(0, 3.5, 0), QuaternionD.Identity)), BodyPose.From(new(new(0, 6, 0), QuaternionD.Identity))]);
         using var color = Device.Allocate1D<uint>(batch.Length);
         using var depth = Device.Allocate1D<float>(batch.Length);
+        // 選んだ世界だけを描き、ほかの世界の画像は変えない。
+        depth.MemSetToZero();
+        batch.Render(poses.View, color.View, depth.View, 1, 1);
+        Device.Synchronize();
+        var second = depth.GetAsArray1D();
+        Assert.All(second[..(33 * 21)], v => Assert.Equal(0, v));
         batch.Render(poses.View, color.View, depth.View);
         Device.Synchronize();
         var values = depth.GetAsArray1D();
         Assert.All(values[..(33 * 21)].Where(v => v != 0), v => Assert.Equal(3, v, 1e-4));
         Assert.All(values[(33 * 21)..].Where(v => v != 0), v => Assert.Equal(5.5, v, 1e-4));
+        Assert.Equal(values[(33 * 21)..], second[(33 * 21)..]);
         Assert.Contains(values, v => v == 0);
         Assert.True(values.Count(v => v == 0) < values.Length / 2 + 33 * 21 / 2);
     }

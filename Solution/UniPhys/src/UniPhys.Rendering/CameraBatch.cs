@@ -154,12 +154,23 @@ public sealed class CameraBatch : IDisposable
     /// <param name="poses">世界、物体（bodies の順）の順に並べた、今の姿勢。</param>
     /// <param name="color">RGBA 各8ビット。画面と同じ sRGB の値。</param>
     /// <param name="depth">カメラの向きに測った奥行き [m]。何も無い所は 0。</param>
-    public void Render(ArrayView<BodyPose> poses, ArrayView<uint> color, ArrayView<float> depth)
+    public void Render(ArrayView<BodyPose> poses, ArrayView<uint> color, ArrayView<float> depth) => Render(poses, color, depth, 0, Worlds);
+
+    /// <summary>first 番から count 個の世界だけを描く。配列はすべての世界の分を渡し、ほかの世界の画像は変えない。1回の命令を短く区切る時に使う。</summary>
+    public void Render(ArrayView<BodyPose> poses, ArrayView<uint> color, ArrayView<float> depth, int first, int count)
     {
         if (poses.Length != (long)Worlds * size.Bodies || color.Length != Length || depth.Length != Length)
             throw new ArgumentException("配列の長さが、世界、物体、画素の数と合わない");
-        place((Index1D)(int)views.Length, size, poses, mounted.View, shapeBodies.View, shapeCameras.View, shapes.View, lightBodies.View, lights.View, placedShapes.View, placedLights.View, views.View);
-        trace((Index1D)(int)((Length + block - 1) / block), block, size, views.View, placedShapes.View, placedLights.View, nodes.View, triangles.View, tables.View, color, depth);
+        ArgumentOutOfRangeException.ThrowIfNegative(first);
+        ArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(count, Worlds - first);
+        // 選んだ世界の分だけを切り出して渡すので、カーネルは範囲を知らなくてよい。
+        ArrayView<T> Part<T>(ArrayView<T> all, long each) where T : unmanaged => all.SubView(first * each, count * each);
+        long images = size.Cameras, pixels = images * size.Pixels;
+        var seen = Part(views.View.AsContiguous(), images);
+        var (bodies, things, lamps) = (Part(poses, size.Bodies), Part(placedShapes.View.AsContiguous(), images * size.Shapes), Part(placedLights.View.AsContiguous(), images * size.Lights));
+        place((Index1D)(int)seen.Length, size, bodies, mounted.View, shapeBodies.View, shapeCameras.View, shapes.View, lightBodies.View, lights.View, things, lamps, seen);
+        trace((Index1D)(int)((count * pixels + block - 1) / block), block, size, seen, things, lamps, nodes.View, triangles.View, tables.View, Part(color, pixels), Part(depth, pixels));
     }
 
     public void Dispose()
