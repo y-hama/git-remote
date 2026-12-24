@@ -3873,7 +3873,7 @@
             "density": 69.444,
             "expansion": 0.000207,
             "friction": 0.6,
-            "model": "rigid",
+            "model": "fixed",
             "pivot": [
               0,
               0,
@@ -3965,7 +3965,7 @@
             "density": 69.444,
             "expansion": 0.000207,
             "friction": 0.6,
-            "model": "rigid",
+            "model": "fixed",
             "pivot": [
               0,
               0,

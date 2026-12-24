@@ -857,4 +857,23 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         await Expect(page.GetByTestId("joint.angle")).ToBeEnabledAsync();
         await Expect(page.GetByTestId("joint.low")).ToBeDisabledAsync();
     }
+
+    /// <summary>車に付けたカメラの映像が並び、押すとその視点に切り替わる。一覧のボタンで消せる。</summary>
+    [Fact]
+    public async Task Pictures_from_cameras_are_shown_and_chosen()
+    {
+        var page = await app.Open();
+        await Expect(page.GetByTestId("monitor")).ToHaveCountAsync(0);
+        await page.GetByTestId("add").ClickAsync();
+        await page.GetByTestId("add-sample-Car").ClickAsync();
+        await Expect(page.GetByTestId("monitor")).ToHaveTextAsync(["前のカメラ", "後ろのカメラ"]);
+        await page.GetByTestId("monitor").Nth(1).ClickAsync();
+        var chosen = page.GetByTestId("camera").Filter(new() { HasText = "後ろのカメラ" });
+        await Expect(chosen).ToHaveAttributeAsync("aria-selected", "true");
+        var toggle = page.Locator(".camera-row").Filter(new() { HasText = "後ろのカメラ" }).GetByTestId("watch");
+        await Expect(toggle).ToHaveAttributeAsync("aria-pressed", "true");
+        await toggle.ClickAsync();
+        await Expect(page.GetByTestId("monitor")).ToHaveTextAsync(["前のカメラ"]);
+        await Expect(toggle).ToHaveAttributeAsync("aria-pressed", "false");
+    }
 }
