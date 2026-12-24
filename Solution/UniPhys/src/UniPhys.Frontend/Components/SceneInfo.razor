@@ -18,8 +18,8 @@
                 @if (range is not null)
                 {
                     <div class="gravity">
-                        <ValueEditor Id="heat-high" Label="@L["HeatRangeHigh"]" Unit="kelvin" Real="range.High" OnReal="(v, cancel) => SetRange(range.Low, v)" />
-                        <ValueEditor Id="heat-low" Label="@L["HeatRangeLow"]" Unit="kelvin" Real="range.Low" OnReal="(v, cancel) => SetRange(v, range.High)" />
+                        <ValueEditor Id="heat-high" Label="@L["HeatRangeHigh"]" Unit="kelvin" Real="range.High" OnReal="v => SetRange(range.Low, v)" />
+                        <ValueEditor Id="heat-low" Label="@L["HeatRangeLow"]" Unit="kelvin" Real="range.Low" OnReal="v => SetRange(v, range.High)" />
                     </div>
                 }
             }
@@ -29,7 +29,7 @@
                 @if (App.Scene?.Glow > 0)
                 {
                     <div class="gravity">
-                        <ValueEditor Id="glow-kelvin" Label="@L["GlowKelvin"]" Unit="kelvin" Real="App.Scene.Glow" OnReal="(v, cancel) => SetGlow(v)" />
+                        <ValueEditor Id="glow-kelvin" Label="@L["GlowKelvin"]" Unit="kelvin" Real="App.Scene.Glow" OnReal="SetGlow" />
                     </div>
                 }
             }
@@ -42,14 +42,14 @@
         <h3>@L["Gravity"]</h3>
         <div class="gravity" title="@L["GravityHint"]">
             <label for="gravity-preset">@L["GravityPreset"]</label>
-            <select id="gravity-preset" data-testid="gravity-preset" disabled="@Running" value="@Preset" @onchange="e => ChoosePreset((string)e.Value!)">
+            <select id="gravity-preset" data-testid="gravity-preset" disabled="@Running" value="@Preset" @key="App.Refusals" @onchange="e => ChoosePreset((string)e.Value!)">
                 @foreach (var (key, _) in Presets)
                 {
                     <option value="@key">@L[key]</option>
                 }
                 <option value="GravityCustom" hidden>@L["GravityCustom"]</option>
             </select>
-            <ValueEditor Id="gravity" Label="@L["GravityVector"]" Unit="gravityUnit" Vector="App.Scene?.Gravity ?? new()" Disabled="Running" OnVector="(v, cancel) => App.Edit(new EditItem { SetGravity = v })" />
+            <ValueEditor Id="gravity" Label="@L["GravityVector"]" Unit="gravityUnit" Vector="App.Scene?.Gravity ?? new()" Disabled="Running" OnVector="change => App.Edit(() => [new EditItem { SetGravity = change(App.Scene?.Gravity ?? new()) }])" />
         </div>
         }
 

@@ -5,17 +5,17 @@
 @switch (Property.Kind)
 {
     case PropertyKind.KindReal:
-        <ValueEditor Id="@id" Label="@L[Property.Name]" Title="@L[Property.Description]" Unit="Property.Unit" Real="value.Real" Disabled="!CanEdit" OnReal="(v, c) => Set(new() { Real = v }, c)" />
+        <ValueEditor Id="@id" Label="@L[Property.Name]" Title="@L[Property.Description]" Unit="Property.Unit" Real="value.Real" Disabled="!CanEdit" OnReal="v => Set(new() { Real = v })" />
         break;
     case PropertyKind.KindVector:
-        <ValueEditor Id="@id" Label="@L[Property.Name]" Title="@L[Property.Description]" Unit="Property.Unit" Vector="value.Vector" Disabled="!CanEdit" OnVector="(v, c) => Set(new() { Vector = v }, c)" />
+        <ValueEditor Id="@id" Label="@L[Property.Name]" Title="@L[Property.Description]" Unit="Property.Unit" Vector="value.Vector" Disabled="!CanEdit" OnVector="change => Change(() => new() { Vector = change(Now) })" />
         break;
     default:
         <div class="field" title="@L[Property.Description]">
             <label for="@id">@L[Property.Name]</label>
             @if (Property.Kind == PropertyKind.KindChoice)
             {
-                <select id="@id" data-testid="@id" disabled="@(!CanEdit)" value="@value.Text" @key="version" @onchange="e => Set(new() { Text = e.Value!.ToString()! })">
+                <select id="@id" data-testid="@id" disabled="@(!CanEdit)" value="@value.Text" @key="App.Refusals" @onchange="e => Set(new() { Text = e.Value!.ToString()! })">
                     @foreach (var option in Property.Options.Where(IsOpen))
                     {
                         <option value="@option.Key">@L[option.Name]</option>
@@ -24,7 +24,7 @@
             }
             else if (Property.Kind == PropertyKind.KindReference)
             {
-                <select id="@id" data-testid="@id" disabled="@(!CanEdit)" value="@value.Reference" @key="version" @onchange="e => Set(new() { Reference = e.Value!.ToString()! })">
+                <select id="@id" data-testid="@id" disabled="@(!CanEdit)" value="@value.Reference" @key="App.Refusals" @onchange="e => Set(new() { Reference = e.Value!.ToString()! })">
                     <option value="">@(Property.Empty is { } empty ? L[empty] : L["None"])</option>
                     @foreach (var node in App.Scene!.Nodes.Where(n => n.Id != Node))
                     {
@@ -34,7 +34,7 @@
             }
             else if (Property.Kind == PropertyKind.KindColor)
             {
-                <input type="color" id="@id" data-testid="@id" disabled="@(!CanEdit)" value="@ToHex(value.Vector)" @key="version" @onchange="e => Set(new() { Vector = FromHex(e.Value!.ToString()!) })" />
+                <input type="color" id="@id" data-testid="@id" disabled="@(!CanEdit)" value="@ToHex(value.Vector)" @key="App.Refusals" @onchange="e => Set(new() { Vector = FromHex(e.Value!.ToString()!) })" />
             }
             else
             {
@@ -59,18 +59,13 @@
 
     private bool CanEdit => App.CanEdit || Live && App.Connected && App.Status?.Output is not { Kind: OutputKindData.OutputRecording, Phase: OutputPhaseData.OutputWorking };
 
-    /// <summary>取り消しや不合格の時に、入力欄を作り直して元の値へ戻すための番号。</summary>
-    private int version;
+    /// <summary>描いた時ではなく、今のシーンでの値。</summary>
+    private Vec3 Now => App.Node(Node)?.Traits.FirstOrDefault(t => t.Key == Trait.Key)?.Values[Property.Key].Vector ?? new();
 
-    private Task<Result?> Set(Value value, Action cancel) =>
-        App.Edit([new EditItem { SetProperty = new() { Id = Node, Trait = Trait.Key, Property = Property.Key, Value = value } }], cancel);
+    private Task<Result?> Set(Value value) => Change(() => value);
 
-    private async Task Set(Value value)
-    {
-        void Restore() => _ = InvokeAsync(() => { version++; StateHasChanged(); });
-        if (await Set(value, Restore) is not null)
-            Restore();
-    }
+    private Task<Result?> Change(Func<Value> value) =>
+        App.Edit(() => [new EditItem { SetProperty = new() { Id = Node, Trait = Trait.Key, Property = Property.Key, Value = value() } }]);
 
     // 色の値は線形 RGB、画面の色選択は sRGB。
     private static string ToHex(Vec3 v)

@@ -46,14 +46,14 @@
             {
                 @if (node.IsGroup)
                 {
-                    <label class="check"><input type="checkbox" disabled="@(!App.CanEdit)" checked="@node.Unified" data-testid="unified"
+                    <label class="check"><input type="checkbox" disabled="@(!App.CanEdit)" checked="@node.Unified" @key="App.Refusals" data-testid="unified"
                         @onchange="e => App.Edit(new EditItem { SetUnified = new() { Id = node.Id, Value = (bool)e.Value! } })" />@L["Unified"]</label>
                 }
-                <ValueEditor @key="@($"{node.Id}/position")" Id="position" Label="@L["Position"]" Unit="schema.Length" Vector="node.Position" Disabled="!App.CanEdit" OnVector="(v, c) => Transform(new() { Id = node.Id, Position = v }, c)" />
-                <ValueEditor @key="@($"{node.Id}/rotation")" Id="rotation" Label="@L["Rotation"]" Unit="schema.Angle" Vector="node.Euler" Disabled="!App.CanEdit" OnVector="(v, c) => Transform(new() { Id = node.Id, Euler = v }, c)" />
+                <ValueEditor @key="@($"{node.Id}/position")" Id="position" Label="@L["Position"]" Unit="schema.Length" Vector="node.Position" Disabled="!App.CanEdit" OnVector="change => Transform(node.Id, n => new() { Position = change(n.Position) })" />
+                <ValueEditor @key="@($"{node.Id}/rotation")" Id="rotation" Label="@L["Rotation"]" Unit="schema.Angle" Vector="node.Euler" Disabled="!App.CanEdit" OnVector="change => Transform(node.Id, n => new() { Euler = change(n.Euler) })" />
                 @if (node.Scale is not null)
                 {
-                    <ValueEditor @key="@($"{node.Id}/scale")" Id="scale" Label="@L["ScaleFactor"]" Unit="One" Vector="node.Scale" Disabled="!App.CanEdit" OnVector="(v, c) => Transform(new() { Id = node.Id, Scale = v }, c)" />
+                    <ValueEditor @key="@($"{node.Id}/scale")" Id="scale" Label="@L["ScaleFactor"]" Unit="One" Vector="node.Scale" Disabled="!App.CanEdit" OnVector="change => Transform(node.Id, n => new() { Scale = change(n.Scale) })" />
                 }
             }
             else
@@ -93,7 +93,13 @@
     private static bool IsVisible(PropertySchema p, TraitData trait, TraitSchema definition) =>
         p.VisibleWhenKey.Length == 0 || p.VisibleWhenValues.Contains(trait.Values[p.VisibleWhenKey].Text) && IsVisible(definition.Properties.First(q => q.Key == p.VisibleWhenKey), trait, definition);
 
-    private Task<Result?> Transform(TransformEdit edit, Action cancel) => App.Edit([new EditItem { SetTransform = edit }], cancel);
+    private Task<Result?> Transform(string id, Func<NodeData, TransformEdit> change) => App.Edit(() =>
+    {
+        // 前の編集で消えた物なら、値の無い編集を送り、バックエンドに断らせる。
+        var edit = App.Node(id) is { } node ? change(node) : new();
+        edit.Id = id;
+        return [new EditItem { SetTransform = edit }];
+    });
 
     private async Task AddTrait(string id)
     {

@@ -172,8 +172,6 @@ else if (adding)
         (dragging, over) = ([], null);
         if (ids.Length == 0)
             return Task.CompletedTask;
-        var siblings = App.Children(parent).Select(n => n.Id).ToList();
-        var index = before is null ? siblings.Count : siblings.IndexOf(before);
-        return App.Edit(new EditItem { Move = new() { Ids = { ids }, Parent = parent, Index = siblings.Take(index).Count(id => !ids.Contains(id)) } });
+        return App.Edit(() => [new EditItem { Move = new() { Ids = { ids }, Parent = parent, Index = App.Children(parent).TakeWhile(n => n.Id != before).Count(n => !ids.Contains(n.Id)) } }]);
     }
 }
