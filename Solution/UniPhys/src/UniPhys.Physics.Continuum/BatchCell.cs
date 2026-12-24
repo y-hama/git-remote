@@ -19,6 +19,10 @@ public struct BatchLayout
     public int Dense;
     /// <summary>速さの内訳を測る時だけ使う。1 は姿勢と質量の行列まで、2 は触れる点を探すまでで止め、状態を進めない。0 は普通に進める。</summary>
     public int Stage;
+    /// <summary>1ステップを分けて実行する時の、今の回（0 から）と、回の数。1 なら分けない。</summary>
+    public int Round, Rounds;
+    /// <summary>次の回へ持ち越す値の置き場所。</summary>
+    public int HeldAt, HeldWhole;
 
     // 変わらない性質（すべての世界で共有する）。
     public int BodyAt, PartAt, JointAt;
