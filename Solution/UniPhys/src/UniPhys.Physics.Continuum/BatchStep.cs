@@ -1138,7 +1138,9 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
             SetPoint(c, i * 3, BodyOf(c, c.WI(whole)), BodyOf(c, c.WI(whole + 1)), c.WV(at), c.WV(Contact(c, contact) + 3));
             // 強さの比だけが結果に効くので、最も硬いばねを1とする。
             c.W(at + 3, c.W(at + 3) / hardest);
-            fastest += c.W(at + 3) * Softness(c, i * 3, i * 3);
+            // このばねの角振動数の2乗。終わりの判定にも使う。
+            c.W(at + 13, c.W(at + 3) * Softness(c, i * 3, i * 3));
+            fastest += c.W(at + 13);
             c.W(at + 10, Softness(c, i * 3 + 1, i * 3 + 1));
             c.W(at + 11, Softness(c, i * 3 + 2, i * 3 + 2));
             c.W(at + 12, Softness(c, i * 3 + 1, i * 3 + 2));
@@ -1160,6 +1162,7 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
                 c.W(at + 6, closing);
                 busy |= depth > T.Zero || closing > N(0.25) * c.W(Contact(c, c.WI(c.At.SpringWhole + i)) + 8);
             }
+            var idle = busy;
             for (var i = 0; i < springs && busy; i++)
             {
                 var at = Spring(c, i);
@@ -1168,6 +1171,10 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
                 // 離れた所からもう一度縮む時は、触れた所から数え直す。
                 if (push == T.Zero && (depth > T.Zero || !loading))
                     c.W(at + 5, T.Zero);
+                // 近づくばねも、速さを変えるほどの力もなければ、この後は何も変わらない。
+                // 反発の無いばねは、離れる速さが 0 になると、縮んだまま残り続ける。
+                var least = N(0.25) * c.W(Contact(c, c.WI(c.At.SpringWhole + i)) + 8);
+                idle &= !loading && push * c.W(at + 13) <= c.W(at + 3) * least * N(1e-6);
                 if (push > T.Zero)
                 {
                     Kick(c, i * 3, push, speeds);
@@ -1186,6 +1193,7 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
                     }
                 }
             }
+            busy &= !idle;
         }
         Carry(c, c.At.RateAt);
         AddTo(c, Heat, energy - Kinetic(c));
