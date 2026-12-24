@@ -918,13 +918,19 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
             total[i] += impulse;
         }
         Vector3D Slip(int i) => now.Slip(springs[i].A, springs[i].ArmA, springs[i].B, springs[i].ArmB);
+        // 今の刻み。効いているばねが柔らかい間は、その速さに合わせて大きくする。
+        double[] rates = [.. springs.Zip(gives).Select(s => s.First.Stiffness * Vector3D.Dot(s.First.Normal, s.Second * s.First.Normal))];
+        var h = dt;
         for (var k = 0; k < 100_000; k++)
         {
-            var busy = false;
+            var (busy, active) = (false, 0.0);
             for (var i = 0; i < springs.Count; i++)
             {
                 var closing = -Vector3D.Dot(Slip(i), springs[i].Normal);
-                (depth[i], loading[i]) = (depth[i] + closing * dt, closing > 0);
+                (depth[i], loading[i]) = (depth[i] + closing * h, closing > 0);
+                // 戻る時の力は e² 倍なので、同じ精度を保てる刻みは、その平方根だけ大きい。
+                if (depth[i] > 0 || closing > 0)
+                    active += rates[i] * (closing > 0 ? 1 : springs[i].Return);
                 busy |= depth[i] > 0 || closing > 0.25 * springs[i].Quiet;
             }
             if (!busy)
@@ -939,7 +945,7 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
                     continue;
                 }
                 var s = springs[i];
-                var push = s.Stiffness * depth[i] * dt * (loading[i] ? 1 : s.Return);
+                var push = s.Stiffness * depth[i] * h * (loading[i] ? 1 : s.Return);
                 if (push == 0)
                 {
                     depth[i] = 0;
@@ -955,6 +961,7 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
                 var way = slip * (1 / speed);
                 Kick(i, way * -Math.Min(s.Friction * push, speed / Vector3D.Dot(way, gives[i] * way)));
             }
+            h = active > 0 ? Math.Clamp(0.02 / Math.Sqrt(active), dt, 20 * dt) : dt;
         }
         for (var i = 0; i < springs.Count; i++)
         {

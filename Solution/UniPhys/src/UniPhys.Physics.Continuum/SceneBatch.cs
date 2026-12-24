@@ -111,6 +111,8 @@ public sealed class SceneBatch : IDisposable
     public BatchFailure Failure => Enumerable.Range(0, Worlds).Aggregate(BatchFailure.None, (all, w) => all | solver.Failure(w));
     /// <summary>今までに、1つの世界で同時に触れた点の数の最大。</summary>
     public int MostContacts => Enumerable.Range(0, Worlds).Max(solver.MostContacts);
+    /// <summary>今までの衝突で、ばねの計算を繰り返した回数の最大。</summary>
+    public int MostBounces => Enumerable.Range(0, Worlds).Max(solver.MostBounces);
 
     internal static void CheckPull(ContinuumBody[] bodies, int[] group)
     {

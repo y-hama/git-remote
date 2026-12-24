@@ -26,7 +26,7 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
     private const int maxImpacts = 64, maxSweeps = 60, maxDrivenSweeps = 200;
     /// <summary>状態の合計の並び。</summary>
     public const int Time = 0, Heat = 1, Work = 2, SupportTime = 3, LastStep = 4, TimeRest = 5, BiasTime = 6, Sums = 7;
-    public const int Steps = 0, Failure = 1, OldCount = 2, MostContacts = 3, Fresh = 4, Counts = 5;
+    public const int Steps = 0, Failure = 1, OldCount = 2, MostContacts = 3, Fresh = 4, MostBounce = 5, Counts = 6;
     /// <summary>関節の種類。JointKind と同じ順。</summary>
     private const int hinge = (int)JointKind.Hinge, ball = (int)JointKind.Ball, slide = (int)JointKind.Slide;
     /// <summary>モーターの種類。</summary>
@@ -1232,14 +1232,21 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
         var dt = N(0.02) / TReal.Sqrt(fastest);
         var speeds = c.At.RateAt;
         var busy = springs > 0;
-        for (var k = 0; k < 100_000 && busy; k++)
+        // 今の刻み。効いているばねが柔らかい間は、その速さに合わせて大きくする。
+        var h = dt;
+        var k = 0;
+        for (; k < 100_000 && busy; k++)
         {
             busy = false;
+            var active = T.Zero;
             for (var i = 0; i < springs; i++)
             {
                 var at = Spring(c, i);
                 var closing = -Rate(c, i * 3, speeds);
-                var depth = c.W(at + 5) + closing * dt;
+                var depth = c.W(at + 5) + closing * h;
+                // 戻る時の力は e² 倍なので、同じ精度を保てる刻みは、その平方根だけ大きい。
+                if (depth > T.Zero || closing > T.Zero)
+                    active += c.W(at + 13) * (closing > T.Zero ? T.One : c.W(at + 4));
                 c.W(at + 5, depth);
                 c.W(at + 6, closing);
                 busy |= depth > T.Zero || closing > N(0.25) * c.W(Contact(c, c.WI(c.At.SpringWhole + i)) + 8);
@@ -1249,7 +1256,7 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
             {
                 var at = Spring(c, i);
                 var (depth, loading) = (c.W(at + 5), c.W(at + 6) > T.Zero);
-                var push = depth > T.Zero ? c.W(at + 3) * depth * dt * (loading ? T.One : c.W(at + 4)) : T.Zero;
+                var push = depth > T.Zero ? c.W(at + 3) * depth * h * (loading ? T.One : c.W(at + 4)) : T.Zero;
                 // 離れた所からもう一度縮む時は、触れた所から数え直す。
                 if (push == T.Zero && (depth > T.Zero || !loading))
                     c.W(at + 5, T.Zero);
@@ -1276,6 +1283,7 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
                 }
             }
             busy &= !idle;
+            h = active > T.Zero ? T.Max(dt, T.Min(N(20) * dt, N(0.02) / TReal.Sqrt(active))) : dt;
         }
         for (var i = 0; i < springs; i++)
         {
@@ -1286,5 +1294,7 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
         }
         Carry(c, c.At.RateAt);
         AddTo(c, Heat, energy - Kinetic(c));
+        if (k > c.SI(c.At.CountWhole + MostBounce))
+            c.SI(c.At.CountWhole + MostBounce, k);
     }
 }

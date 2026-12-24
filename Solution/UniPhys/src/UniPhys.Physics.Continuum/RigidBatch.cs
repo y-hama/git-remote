@@ -342,6 +342,8 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
     public double Work(int world) => Get(world, at.SumAt + BatchStep<T, TReal, KernelMemory>.Work);
     /// <summary>今までに、同時に触れた点の数の最大。</summary>
     public int MostContacts(int world) => Count(world, BatchStep<T, TReal, KernelMemory>.MostContacts);
+    /// <summary>今までの衝突で、ばねの計算を繰り返した回数の最大。GPU の速さは、最も多い世界で決まる。</summary>
+    public int MostBounces(int world) => Count(world, BatchStep<T, TReal, KernelMemory>.MostBounce);
     /// <summary>計算を止めた理由。止まった世界は、それより後の時刻へ進まない。</summary>
     public BatchFailure Failure(int world) => (BatchFailure)Count(world, BatchStep<T, TReal, KernelMemory>.Failure);
 
