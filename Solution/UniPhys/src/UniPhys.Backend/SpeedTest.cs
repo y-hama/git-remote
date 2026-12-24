@@ -107,6 +107,7 @@ public static class SpeedTest
                 var meshes = new MeshStore();
                 meshes.LoadAll(scene);
                 MeasureMany(scene, accelerator, meshes, name, write, budget, largest);
+                Examine(scene, accelerator, meshes, name, write, budget, largest);
             }
             catch (BatchException e)
             {
@@ -163,6 +164,60 @@ public static class SpeedTest
                 break;
             worlds *= 4;
         }
+    }
+
+    /// <summary>速さの原因を切り分ける。同じ初めの状態から、条件を1つずつ変えて同じ数だけ進め、時間を比べる。</summary>
+    private static void Examine(Scene scene, Accelerator accelerator, MeshStore meshes, string name, Action<string> write, double budget, int largest)
+    {
+        var steps = budget >= 1 ? 120 : 10;
+        int[] sizes = largest >= 64 ? [.. new[] { 64, 1024 }.Where(n => n <= largest)] : [largest];
+        write("");
+        write($"原因の切り分け（{name}）。時刻0から {steps} ステップ進めた後の、{steps} ステップを測る。");
+        write("");
+        write("| 世界の数 | 条件 | 1ステップ ms | 小刻み（1ステップ、平均の世界） | 衝突の繰り返し（1ステップ、平均の世界） | 同（最も多い世界） |");
+        write("| --- | --- | --- | --- | --- | --- |");
+        foreach (var worlds in sizes)
+        {
+            (string Name, bool Same, bool Together, int Group)[] cases = [("通常", false, false, 0), ("全部の世界に同じ操作", true, false, 0), ("世界ごとにまとめて並べる", false, true, 0), ("32 個ずつの組で実行", false, false, 32)];
+            foreach (var (label, same, together, group) in cases)
+            {
+                using var batch = new SceneBatch(scene, accelerator, path => meshes.Find(path)?.Mesh, worlds, 0, together, group);
+                void Start()
+                {
+                    batch.Restart();
+                    for (var w = 0; w < worlds; w++)
+                        batch.Operate(w, same ? new(1, 0, 0) : new(1 - w % 5 * 0.5, w % 3 - 1, 0));
+                    for (var i = 0; i < steps; i++)
+                        batch.Step();
+                    batch.Wait();
+                }
+                Start();
+                var clock = Stopwatch.StartNew();
+                for (var i = 0; i < steps; i++)
+                    batch.Step();
+                batch.Wait();
+                var each = clock.Elapsed.TotalSeconds / steps;
+                // 回数は、同じ計算をもう一度して、1ステップごとに読み取って数える（時間は測らない）。
+                Start();
+                var last = Enumerable.Range(0, worlds).Select(batch.Tally).ToArray();
+                var (small, sweeps, most) = (0.0, 0.0, 0.0);
+                for (var i = 0; i < steps; i++)
+                {
+                    batch.Step();
+                    batch.Wait();
+                    var slowest = 0;
+                    for (var w = 0; w < worlds; w++)
+                    {
+                        var now = batch.Tally(w);
+                        (small, sweeps, slowest) = (small + now.SubSteps - last[w].SubSteps, sweeps + now.Sweeps - last[w].Sweeps, Math.Max(slowest, now.Sweeps - last[w].Sweeps));
+                        last[w] = now;
+                    }
+                    most += slowest;
+                }
+                write(string.Create(CultureInfo.InvariantCulture, $"| {worlds} | {label} | {each * 1000:G3} | {small / steps / worlds:G3} | {sweeps / steps / worlds:G3} | {most / steps:G3} |"));
+            }
+        }
+        write("");
     }
 
     /// <summary>ステップを stage で止めた時の、1回の時間 [s]。</summary>

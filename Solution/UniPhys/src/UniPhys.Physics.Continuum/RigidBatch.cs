@@ -68,8 +68,10 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
     /// <param name="group">物体ごとの、「一体として扱う」グループの番号（0 から）。省くと、物体は別々に動く。</param>
     /// <param name="contacts">1つの世界で同時に触れる点の数の上限。0 なら、物の数から決める。</param>
     /// <param name="kernel">CPU でも、GPU と同じデータの並べ方とカーネルを使う。遅いので、確認だけに使う。</param>
+    /// <param name="together">GPU でも、世界ごとにまとめて並べる。速さの原因を調べる時に使う。</param>
+    /// <param name="groupSize">GPU で一度に組にするスレッドの数。0 なら自動。速さの原因を調べる時に使う。</param>
     /// <exception cref="BatchException">まだ扱えない形やつなぎ方がある。</exception>
-    public RigidBatch(Accelerator accelerator, int worlds, IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<int>? group = null, Vector3D gravity = default, IReadOnlyList<RigidJoint>? joints = null, int contacts = 0, bool kernel = false)
+    public RigidBatch(Accelerator accelerator, int worlds, IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<int>? group = null, Vector3D gravity = default, IReadOnlyList<RigidJoint>? joints = null, int contacts = 0, bool kernel = false, bool together = false, int groupSize = 0)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(worlds, 1);
         (this.accelerator, this.gravity, Worlds) = (accelerator, gravity, worlds);
@@ -207,12 +209,14 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         data = new()
         {
             Fixed = constants.View, FixedWhole = wholes.View, State = state.View, StateWhole = stateWholes.View, Orders = orders.View, Work = work.View, WorkWhole = workWholes.View,
-            At = at, Worlds = worlds, Mixed = direct ? 0 : 1,
+            At = at, Worlds = worlds, Mixed = direct || together ? 0 : 1,
             FixedPointer = Pointer(constants), StatePointer = Pointer(state), OrderPointer = Pointer(orders), WorkPointer = Pointer(work),
             FixedWholePointer = Pointer(wholes), StateWholePointer = Pointer(stateWholes), WorkWholePointer = Pointer(workWholes),
         };
         if (!direct)
-            step = accelerator.LoadAutoGroupedStreamKernel<Index1D, BatchData<T>, Vec3<T>, T>(BatchStep<T, TReal, KernelMemory>.Kernel);
+            step = groupSize > 0
+                ? accelerator.LoadImplicitlyGroupedStreamKernel<Index1D, BatchData<T>, Vec3<T>, T>(BatchStep<T, TReal, KernelMemory>.Kernel, groupSize)
+                : accelerator.LoadAutoGroupedStreamKernel<Index1D, BatchData<T>, Vec3<T>, T>(BatchStep<T, TReal, KernelMemory>.Kernel);
         for (var w = 0; w < worlds; w++)
             Reset(w);
     }
@@ -351,6 +355,9 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
     public int MostContacts(int world) => Count(world, BatchStep<T, TReal, KernelMemory>.MostContacts);
     /// <summary>今までの衝突で、ばねの計算を繰り返した回数の最大。GPU の速さは、最も多い世界で決まる。</summary>
     public int MostBounces(int world) => Count(world, BatchStep<T, TReal, KernelMemory>.MostBounce);
+    /// <summary>時刻0から進めた小刻みの数、衝突を解いた回数、その中でばねの計算を繰り返した回数の合計。</summary>
+    public (int SubSteps, int Bounces, int Sweeps) Tally(int world) => (Count(world, BatchStep<T, TReal, KernelMemory>.SubSteps),
+        Count(world, BatchStep<T, TReal, KernelMemory>.BounceCalls), Count(world, BatchStep<T, TReal, KernelMemory>.BounceSweeps));
     /// <summary>計算を止めた理由。止まった世界は、それより後の時刻へ進まない。</summary>
     public BatchFailure Failure(int world) => (BatchFailure)Count(world, BatchStep<T, TReal, KernelMemory>.Failure);
 
