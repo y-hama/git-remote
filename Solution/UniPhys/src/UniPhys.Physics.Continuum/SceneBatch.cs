@@ -1,3 +1,4 @@
+using ILGPU;
 using ILGPU.Runtime;
 using UniPhys.Core;
 
@@ -12,6 +13,7 @@ public sealed class SceneBatch : IDisposable
     private readonly RigidBatch<float, Fp32> solver;
     private readonly (SceneObject Node, int Joint)[] joints;
     private readonly (Guid Id, Pose Pose, int Body)[] movers;
+    private readonly Action<ArrayView<float>> writePoses;
     private readonly Controls[] wanted, acting;
 
     /// <param name="contacts">1つの世界で同時に触れる点の数の上限。0 なら、物の数から決める。</param>
@@ -36,6 +38,9 @@ public sealed class SceneBatch : IDisposable
         solver = new(accelerator, worlds, bodies, group, scene.Gravity, [.. links.Select(l => l.Joint)], contacts);
         joints = [.. links.Select((l, i) => (l.Node, i))];
         movers = [.. order.Select(id => (id, scene.WorldPose(id), keys.IndexOf(id)))];
+        var moving = movers.Where(m => !Enumerable.Range(0, items.Length).Any(i => keys[i] == m.Id && bodies[i].Fixed)).ToArray();
+        Bodies = [.. moving.Select(m => (m.Id, new Pose(solver.Center(m.Body), QuaternionD.Identity)))];
+        writePoses = moving.Length == 0 ? _ => { } : solver.PoseWriter([.. moving.Select(m => m.Body)]);
         (wanted, acting) = (new Controls[worlds], new Controls[worlds]);
     }
 
@@ -63,6 +68,19 @@ public sealed class SceneBatch : IDisposable
         }
         solver.Step(TimeStep);
     }
+
+    /// <summary>動く物の ID と、WritePoses が書く座標系の、時刻0での姿勢（重心の位置。回転は無い）。</summary>
+    public IReadOnlyList<(Guid Id, Pose Start)> Bodies { get; }
+
+    /// <summary>Bodies の順の今の姿勢を、[世界][物] の順に float 7個ずつ、デバイスのメモリに書く。終わるのを待たない。</summary>
+    public void WritePoses(ArrayView<float> to) => writePoses(to);
+
+    /// <summary>印（0 以外）の付いた世界を、時刻0に戻す。終わるのを待たない。</summary>
+    public void Reset(ArrayView<int> marked) => solver.Reset(marked);
+
+    /// <summary>関節ごとの行動を、モーターへの指示にするもの。Operate と同じ関節には使わないこと。</summary>
+    public Action<ArrayView<JointGoal>> Commander(IReadOnlyList<(Guid Joint, JointControl Control, double Fastest, double Most)> goals) =>
+        solver.Commander([.. goals.Select(g => (joints.First(j => j.Node.Id == g.Joint).Joint, g.Control, g.Fastest, g.Most))]);
 
     /// <summary>頼んだ計算がすべて終わるまで待つ。</summary>
     public void Wait() => solver.Wait();
