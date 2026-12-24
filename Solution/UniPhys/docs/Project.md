@@ -459,7 +459,7 @@ src/
   UniPhys.Physics.Micro/    ミクロのソルバ（分子動力学、電気の力、経路積分、波動関数）
   UniPhys.Physics.Fields/   電磁場のソルバ（Maxwell 方程式、電磁誘導、荷電粒子、磁場を持つ流体）
   UniPhys.Physics.Validation/ 検証用 MPM、理論値、合格基準の測り方
-  UniPhys.Bench/            実機のデバイスの計測、物理の合格基準の測定
+  UniPhys.Bench/            実機のデバイスの計測、物理と学習の合格基準の測定
   UniPhys.Learning/         強化学習（作成中）。網、PPO、観測と報酬（[仕様22](specification/22_learning.md)）
 tests/
   UniPhys.Core.Tests/       シーンモデル、編集、保存形式、依存規則、本節との一致
