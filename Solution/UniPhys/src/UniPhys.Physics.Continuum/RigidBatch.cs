@@ -69,9 +69,10 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
     /// <param name="contacts">1つの世界で同時に触れる点の数の上限。0 なら、物の数から決める。</param>
     /// <param name="kernel">CPU でも、GPU と同じデータの並べ方とカーネルを使う。遅いので、確認だけに使う。</param>
     /// <param name="together">GPU でも、世界ごとにまとめて並べる。速さの原因を調べる時に使う。</param>
-    /// <param name="groupSize">GPU で一度に組にするスレッドの数。0 なら自動。速さの原因を調べる時に使う。</param>
+    /// <param name="groupSize">GPU で一度に組にするスレッドの数。0 なら ILGPU に任せる。-1 なら、NVIDIA の GPU では 32。</param>
+    /// <param name="rounds">1ステップを分けて実行する回の数。1 なら分けない。0 なら、カーネルを使う時は 4。</param>
     /// <exception cref="BatchException">まだ扱えない形やつなぎ方がある。</exception>
-    public RigidBatch(Accelerator accelerator, int worlds, IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<int>? group = null, Vector3D gravity = default, IReadOnlyList<RigidJoint>? joints = null, int contacts = 0, bool kernel = false, bool together = false, int groupSize = 0)
+    public RigidBatch(Accelerator accelerator, int worlds, IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<int>? group = null, Vector3D gravity = default, IReadOnlyList<RigidJoint>? joints = null, int contacts = 0, bool kernel = false, bool together = false, int groupSize = -1, int rounds = 0)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(worlds, 1);
         (this.accelerator, this.gravity, Worlds) = (accelerator, gravity, worlds);
@@ -213,6 +214,10 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
             FixedPointer = Pointer(constants), StatePointer = Pointer(state), OrderPointer = Pointer(orders), WorkPointer = Pointer(work),
             FixedWholePointer = Pointer(wholes), StateWholePointer = Pointer(stateWholes), WorkWholePointer = Pointer(workWholes),
         };
+        data.At.Rounds = direct ? 1 : rounds > 0 ? rounds : 4;
+        // 組が大きいと、速い世界が遅い世界を待つ。ノート用の GPU で、32 個ずつは自動の約 1.7 倍速かった。
+        if (groupSize < 0)
+            groupSize = accelerator.AcceleratorType == AcceleratorType.Cuda ? 32 : 0;
         if (!direct)
             step = groupSize > 0
                 ? accelerator.LoadImplicitlyGroupedStreamKernel<Index1D, BatchData<T>, Vec3<T>, T>(BatchStep<T, TReal, KernelMemory>.Kernel, groupSize)
@@ -234,7 +239,14 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         current = false;
         var pull = new Vec3<T>(TReal.From(gravity.X), TReal.From(gravity.Y), TReal.From(gravity.Z));
         if (step is not null)
-            step(Worlds, data, pull, TReal.From(time));
+        {
+            for (var round = 0; round < data.At.Rounds; round++)
+            {
+                data.At.Round = round;
+                step(Worlds, data, pull, TReal.From(time));
+            }
+            data.At.Round = 0;
+        }
         else
             Parallel.For(0, Worlds, w => BatchStep<T, TReal, DirectMemory>.Take(BatchCell<T, DirectMemory>.Of(data, w), pull, TReal.From(time)));
     }
@@ -658,12 +670,14 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         at.Dense = Math.Min(at.Rows, BatchSize.MostDense);
         at.PairAt = Take(at.Dense * (2 * at.Dense + 4));
         at.PushAt = Take(bodies * 6);
+        at.HeldAt = Take(1);
         at.NearAt = Take(near * 2);
         at.WorkSize = next;
         next = 0;
         at.FlagWhole = Take(2 * bodies + ways);
         (at.ContactWhole, at.SpringWhole, at.RowWhole) = (Take(contacts * BatchSize.ContactWhole), Take(at.Springs * BatchSize.SpringWhole), Take(at.Rows * 2));
         (at.DrivenWhole, at.PointWhole) = (Take(drives * BatchSize.DrivenWhole), Take(3 * BatchSize.MostPoints));
+        at.HeldWhole = Take(3);
         at.WorkWholeSize = next;
         return at;
     }

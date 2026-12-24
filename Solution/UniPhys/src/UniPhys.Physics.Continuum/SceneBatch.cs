@@ -20,7 +20,7 @@ public sealed class SceneBatch : IDisposable
     /// <param name="contacts">1つの世界で同時に触れる点の数の上限。0 なら、物の数から決める。</param>
     /// <exception cref="BatchException">まだ同時に動かせない物がある。</exception>
     /// <exception cref="WorldException">つなげない物を指す関節がある。</exception>
-    public SceneBatch(Scene scene, Accelerator accelerator, Func<string, Mesh?> meshes, int worlds, int contacts = 0, bool together = false, int groupSize = 0)
+    public SceneBatch(Scene scene, Accelerator accelerator, Func<string, Mesh?> meshes, int worlds, int contacts = 0, bool together = false, int groupSize = -1, int rounds = 0)
     {
         foreach (var node in scene.InTreeOrder().OfType<SceneObject>())
         {
@@ -36,7 +36,7 @@ public sealed class SceneBatch : IDisposable
         ContinuumBody[] bodies = [.. items.Select(i => i.Body)];
         int[] group = [.. keys.Select(k => order.IndexOf(k))];
         CheckPull(bodies, group);
-        solver = new(accelerator, worlds, bodies, group, scene.Gravity, [.. links.Select(l => l.Joint)], contacts, together: together, groupSize: groupSize);
+        solver = new(accelerator, worlds, bodies, group, scene.Gravity, [.. links.Select(l => l.Joint)], contacts, together: together, groupSize: groupSize, rounds: rounds);
         joints = [.. links.Select((l, i) => (l.Node, i))];
         movers = [.. order.Select(id => (id, scene.WorldPose(id), keys.IndexOf(id)))];
         var moving = movers.Where(m => !Enumerable.Range(0, items.Length).Any(i => keys[i] == m.Id && bodies[i].Fixed)).ToArray();

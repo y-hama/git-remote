@@ -407,27 +407,44 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static void Take(in BatchCell<T, TMemory> c, Vec3<T> gravity, T time)
     {
-        if (c.SI(c.At.CountWhole + Failure) != 0)
-            return;
+        // GPU では、衝突が必要になった世界はそこで止まり、次の回でそろって解く。
+        // 同じ組のスレッドが別々の時に衝突を解くと、そのたびに組の全部が待つため。回を分けても、世界ごとの計算の順は変わらない。
+        var carried = c.At.HeldWhole;
         var pull = Length(gravity);
-        var remaining = time;
-        var impacts = 0;
-        for (var i = 0; i < c.At.Bodies * 6; i++)
-            c.W(c.At.PushAt + i, T.Zero);
-        if (c.SI(c.At.CountWhole + Fresh) != 0)
-            Begin(c);
+        T remaining;
+        int impacts;
+        if (c.At.Round > 0)
+        {
+            if (c.WI(carried) == 0)
+                return;
+            c.WI(carried, 0);
+            (remaining, impacts) = (c.W(c.At.HeldAt), c.WI(carried + 1));
+            Bounce(c, c.WI(carried + 2));
+            impacts++;
+        }
         else
         {
-            for (var i = 0; i < c.At.Ways; i++)
-                c.W(c.At.RateAt + i, c.S(c.At.KeptRateAt + i));
-            Pose(c);
-            Gather(c);
-            Carry(c, c.At.RateAt);
+            c.WI(carried, 0);
+            if (c.SI(c.At.CountWhole + Failure) != 0)
+                return;
+            (remaining, impacts) = (time, 0);
+            for (var i = 0; i < c.At.Bodies * 6; i++)
+                c.W(c.At.PushAt + i, T.Zero);
+            if (c.SI(c.At.CountWhole + Fresh) != 0)
+                Begin(c);
+            else
+            {
+                for (var i = 0; i < c.At.Ways; i++)
+                    c.W(c.At.RateAt + i, c.S(c.At.KeptRateAt + i));
+                Pose(c);
+                Gather(c);
+                Carry(c, c.At.RateAt);
+            }
+            // 1度の移動ごとに、質量の行列は1回だけ求める。衝突では向きが変わらない。
+            MakeMass(c);
+            if (c.At.Stage == 1)
+                return;
         }
-        // 1度の移動ごとに、質量の行列は1回だけ求める。衝突では向きが変わらない。
-        MakeMass(c);
-        if (c.At.Stage == 1)
-            return;
         while (remaining > time * N(1e-6) && c.SI(c.At.CountWhole + Failure) == 0)
         {
             var step = NextStep(c, pull, remaining);
@@ -470,6 +487,14 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
                     }
             if (hit)
             {
+                if (c.At.Round < c.At.Rounds - 1)
+                {
+                    c.WI(carried, 1);
+                    c.WI(carried + 1, impacts);
+                    c.WI(carried + 2, count);
+                    c.W(c.At.HeldAt, remaining);
+                    return;
+                }
                 Bounce(c, count);
                 impacts++;
             }

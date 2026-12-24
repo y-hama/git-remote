@@ -178,10 +178,11 @@ public static class SpeedTest
         write("| --- | --- | --- | --- | --- | --- |");
         foreach (var worlds in sizes)
         {
-            (string Name, bool Same, bool Together, int Group)[] cases = [("通常", false, false, 0), ("全部の世界に同じ操作", true, false, 0), ("世界ごとにまとめて並べる", false, true, 0), ("32 個ずつの組で実行", false, false, 32)];
-            foreach (var (label, same, together, group) in cases)
+            (string Name, bool Same, bool Together, int Group, int Rounds)[] cases = [("通常", false, false, -1, 0), ("全部の世界に同じ操作", true, false, -1, 0),
+                ("世界ごとにまとめて並べる", false, true, -1, 0), ("衝突をまとめて解かない", false, false, -1, 1), ("前の方式", false, false, 0, 1)];
+            foreach (var (label, same, together, group, rounds) in cases)
             {
-                using var batch = new SceneBatch(scene, accelerator, path => meshes.Find(path)?.Mesh, worlds, 0, together, group);
+                using var batch = new SceneBatch(scene, accelerator, path => meshes.Find(path)?.Mesh, worlds, 0, together, group, rounds);
                 void Start()
                 {
                     batch.Restart();
