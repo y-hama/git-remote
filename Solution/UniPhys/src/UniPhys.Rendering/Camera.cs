@@ -25,10 +25,11 @@ public sealed record Camera(Vector3D Position, Vector3D Right, Vector3D Up, Vect
         return (to + beta * (gamma * (gamma * along / (gamma + 1) + 1))).Normalized();
     }
 
-    public static Camera Of(Scene scene)
+    public static Camera Of(Scene scene) => scene.View.ActiveCamera is { } id ? Of(scene, id) : Of(scene.View.FreeCamera);
+
+    /// <summary>特性「カメラ」を持つオブジェクト id から見る。</summary>
+    public static Camera Of(Scene scene, Guid id)
     {
-        if (scene.View.ActiveCamera is not { } id)
-            return Of(scene.View.FreeCamera);
         var ride = Ride.Of(scene, scene.Nodes[id]);
         var (pose, speed) = (ride.Pose, ride.Velocity * (1 / 299_792_458.0));
         var trait = ((SceneObject)scene.Nodes[id]).Trait(TraitKeys.Camera)!;
@@ -101,8 +102,10 @@ public readonly struct CameraData(Camera camera, int width, int height, int top 
 {
     private readonly float middleX = (float)(0.5 + shift.X), middleY = (float)(0.5 + shift.Y);
     public readonly int Width = width, Height = height, Top = top, LineWidth = lineWidth;
-    public readonly Float3 Right = Float3.From(camera.Right), Up = Float3.From(camera.Up), Forward = Float3.From(camera.Forward);
-    public readonly float PixelSize = (float)camera.PixelSize(width, height);
+    public Float3 Right { get; init; } = Float3.From(camera.Right);
+    public Float3 Up { get; init; } = Float3.From(camera.Up);
+    public Float3 Forward { get; init; } = Float3.From(camera.Forward);
+    public float PixelSize { get; init; } = (float)camera.PixelSize(width, height);
 
     /// <summary>観測者の速度 ÷ 光速と、ローレンツ因子 γ。止まっていれば γ を 0 とする。</summary>
     public readonly Float3 Speed = camera.Moves ? Float3.From(camera.Speed) : default;

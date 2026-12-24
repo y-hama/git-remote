@@ -26,6 +26,8 @@
             @Key("Space", L["Brake"], "Brake", App.Status?.Controls?.Brake > 0)
         </div>
     }
+    @* 中身は viewport.js が、届いた映像に合わせて作る。 *@
+    <div class="monitors" data-testid="monitors" title="@L["MonitorHint"]"></div>
     <OutputProgress />
     <div class="modes">
         @foreach (var (kind, key) in Modes)

@@ -210,6 +210,10 @@ public static class SchemaCatalog
             {
                 Dimension = Dimension.Length, VisibleWhen = ("follow", ["point"]), Default = _ => new PropertyValue.Vector(Vector3D.Zero),
             },
+            Choice("monitor", new("映像を並べる", "Show picture"), new("このカメラの映像を、描画領域の右下にいつも出す", "Always show the picture of this camera at the lower right of the view"), false, "off",
+                new("off", new("しない", "Off")), new("on", new("する", "On"))),
+            Pixels("width", new("映像の横の画素数", "Picture width"), 320),
+            Pixels("height", new("映像の縦の画素数", "Picture height"), 240),
         ]) { EditableWhileRunning = true },
 
         new(TraitKeys.Dynamics, new("力学", "Dynamics"),
@@ -856,6 +860,13 @@ public static class SchemaCatalog
         new(key, PropertyType.Choice, name, description)
         {
             Options = [.. options], RequiresReset = reset, Default = _ => new PropertyValue.Text(value),
+        };
+
+    /// <summary>画像の大きさ。小数は、近い整数とみなす。</summary>
+    private static PropertyDefinition Pixels(string key, LocalizedText name, double value) =>
+        new(key, PropertyType.Real, name, new("映像として計算する画素の数。画角は、短い辺で決まる", "Pixels computed for the picture; the field of view applies to the shorter side"))
+        {
+            Unit = new("px", 1), Min = 16, Max = 1024, Default = _ => new PropertyValue.Real(value),
         };
 
     /// <summary>関節を動かす値。物の配置は変えないので、再生中にも変えられ、時刻0に戻さない。</summary>

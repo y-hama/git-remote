@@ -2840,6 +2840,86 @@
                   }
                 }
               ]
+            },
+            {
+              "type": "object",
+              "id": "a0000002-0000-0000-0000-000000000066",
+              "name": "前のカメラ",
+              "position": [
+                1.035,
+                0,
+                0.45
+              ],
+              "rotation": [
+                0,
+                0.043619387365336,
+                0,
+                0.9990482215818578
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "camera",
+                  "values": {
+                    "axis": "\u002Bx",
+                    "follow": "attitude",
+                    "fov": 1.0471975511965976,
+                    "height": 240,
+                    "monitor": "on",
+                    "point": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "target": null,
+                    "width": 320
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "id": "a0000002-0000-0000-0000-000000000067",
+              "name": "後ろのカメラ",
+              "position": [
+                -1.035,
+                0,
+                0.45
+              ],
+              "rotation": [
+                0,
+                -0.043619387365336,
+                0,
+                0.9990482215818578
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "camera",
+                  "values": {
+                    "axis": "-x",
+                    "follow": "attitude",
+                    "fov": 1.0471975511965976,
+                    "height": 240,
+                    "monitor": "on",
+                    "point": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "target": null,
+                    "width": 320
+                  }
+                }
+              ]
             }
           ]
         },
@@ -5623,6 +5703,190 @@
         9,
         -0.51,
         0.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.5,
+            "size": [
+              0.6,
+              0.6,
+              0.6
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.42,
+              0.43,
+              0.45
+            ],
+            "index": 1.333,
+            "material": "opaque",
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 69.444,
+            "expansion": 0.000207,
+            "friction": 0.6,
+            "model": "rigid",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.1,
+            "support": "free",
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 20000000000
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "b0000002-0000-0000-0000-000000000006",
+      "name": "箱6",
+      "position": [
+        -6,
+        0.8,
+        0.3
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.5,
+            "size": [
+              0.6,
+              0.6,
+              0.6
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.42,
+              0.43,
+              0.45
+            ],
+            "index": 1.333,
+            "material": "opaque",
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 69.444,
+            "expansion": 0.000207,
+            "friction": 0.6,
+            "model": "rigid",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.1,
+            "support": "free",
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 20000000000
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "b0000002-0000-0000-0000-000000000007",
+      "name": "箱7",
+      "position": [
+        -6,
+        -0.8,
+        0.3
       ],
       "rotation": [
         0,

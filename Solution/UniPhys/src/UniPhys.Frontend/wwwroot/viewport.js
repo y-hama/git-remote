@@ -11,6 +11,7 @@ const WALK_SPEED = 0.8;
 export function create(host) {
     const canvas = host.querySelector('canvas');
     const context = canvas.getContext('2d');
+    const monitors = host.querySelector('.monitors');
     let socket, frame = null, closed = false, sizeTimer, wanted = null;
     let drag = null, queued = {}, scheduled = false;
     // 左ボタンの返事が届く前に終わったドラッグの移動量。
@@ -54,19 +55,45 @@ export function create(host) {
     async function show(buffer) {
         const length = new DataView(buffer).getInt32(0, true);
         const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, length)));
-        const image = await createImageBitmap(new Blob([new Uint8Array(buffer, 4 + length)], { type: 'image/jpeg' }));
+        let at = 4 + length;
+        const decode = size => createImageBitmap(new Blob([new Uint8Array(buffer, (at += size) - size, size)], { type: 'image/jpeg' }));
+        const [image, ...pictures] = await Promise.all([header, ...header.cameras].map(p => decode(p.length)));
         if (canvas.width !== header.width || canvas.height !== header.height) {
             canvas.width = header.width;
             canvas.height = header.height;
         }
         context.drawImage(image, 0, 0);
         image.close();
+        header.cameras.forEach((camera, i) => {
+            const screen = monitor(camera, i);
+            screen.getContext('2d').drawImage(pictures[i], 0, 0);
+            pictures[i].close();
+            screen.dataset.frame = header.number;
+        });
+        while (monitors.children.length > header.cameras.length) monitors.lastChild.remove();
         // 起動してすぐキーで動かせるようにする。
         if (!frame && document.activeElement === document.body) host.focus();
         frame = header;
         canvas.dataset.frame = header.number;
         canvas.dataset.revision = header.revision;
         place();
+    }
+
+    // i 番目の、カメラの映像を出す所。押すと、そのカメラから見た画面に切り替える。
+    function monitor({ id, name, width, height }, i) {
+        let tile = monitors.children[i];
+        if (!tile) {
+            tile = monitors.appendChild(document.createElement('button'));
+            tile.append(document.createElement('canvas'), document.createElement('span'));
+            tile.dataset.testid = 'monitor';
+            tile.tabIndex = -1;
+            tile.onclick = () => send({ type: 'camera', id: tile.dataset.camera });
+        }
+        const [screen, label] = tile.children;
+        if (screen.width !== width || screen.height !== height) [screen.width, screen.height] = [width, height];
+        if (label.textContent !== name) label.textContent = name;
+        tile.dataset.camera = id;
+        return screen;
     }
 
     // 画像の縦横比を保ち、画面の実寸に合わせて置く。
