@@ -364,7 +364,7 @@ public sealed partial class RigidSolver
     {
         if (islands.Length == 0)
         {
-            Hold(own, held, drives, [], maxSweeps);
+            Hold(own, held, drives, [], true);
             var (move, turn) = Separate(held);
             return (move, turn, []);
         }
@@ -383,7 +383,7 @@ public sealed partial class RigidSolver
         }
         for (var round = 0; ; round++)
         {
-            Hold(own, held, drives, targets, round == 0 ? maxSweeps : maxSweeps / 4);
+            Hold(own, held, drives, targets, round == 0);
             var bonds = own.Select((l, i) => Close(l, targets[i])).ToArray();
             var (move, turn) = Separate(held);
             var ended = groups.Select(g => g.Motion).ToArray();

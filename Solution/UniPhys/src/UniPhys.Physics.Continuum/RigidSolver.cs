@@ -20,6 +20,8 @@ public sealed partial class RigidSolver : IContinuumSolver
     private const int maxImpacts = 64;
     /// <summary>接触の力積を求める反復の回数の上限。</summary>
     private const int maxSweeps = 60;
+    /// <summary>支える力の配分を決める時の、触れた点の柔らかさ。触れた点での動きやすさに対する割合。</summary>
+    private const double yielding = 0.1;
     /// <summary>触れ合いが無く、関節のモーターや範囲の端だけを解く時の、同じ上限。</summary>
     private const int maxDrivenSweeps = 200;
 
@@ -82,6 +84,8 @@ public sealed partial class RigidSolver : IContinuumSolver
         /// <summary>1ステップの後に許す、近づく速さ。</summary>
         public required double Bound;
         public required double Overlap, Friction, Scale;
+        /// <summary>力の配分を先に決める点か。関節でつながった物が、動かない物に触れる所。</summary>
+        public required bool Shares;
         public double NormalMass, SlideMass, LiftMass, Push, SlideU, SlideV, Lift;
         public Vector3D Impulse => Normal * Push + U * SlideU + V * SlideV;
     }
@@ -751,10 +755,13 @@ public sealed partial class RigidSolver : IContinuumSolver
             var least = 1e-6 * (ga.Lightness + gb.Lightness);
             double Mass(double soft) => soft > least ? 1 / soft : 0;
             var (uu, vv, uv) = (Soft(u, u), Soft(v, v), Soft(u, v));
+            var shares = (ga.Hold == GroupHold.Still || gb.Hold == GroupHold.Still) && joints.Any(j => j.A == a || j.B == a || j.A == b || j.B == b);
+            // 計算の誤差で生じた隙間を本物とみなすと、4輪の車などで、重さが一部の点だけにかかってしまう。
+            var slack = shares ? 0.1 * touch * Scale(m) : 0;
             var s = new Support
             {
                 First = m.First, Second = m.Second, A = a, B = b, Point = t.Point, ArmA = ra, ArmB = rb, Normal = t.Normal, U = u, V = v, Scale = Scale(m),
-                Bound = Math.Max(0, 2 * t.Gap / time - closing), Overlap = Math.Max(0, -t.Gap - 0.1 * touch * Scale(m)),
+                Bound = Math.Max(0, 2 * Math.Max(0, t.Gap - slack) / time - closing), Overlap = Math.Max(0, -t.Gap - 0.1 * touch * Scale(m)), Shares = shares,
                 Friction = Math.Sqrt(parts[m.First].Rule.Friction * parts[m.Second].Rule.Friction),
                 NormalMass = Mass(Soft(t.Normal, t.Normal)), SlideMass = Mass((uu + vv) / 2 + Math.Sqrt((uu - vv) * (uu - vv) / 4 + uv * uv)),
             };
@@ -778,7 +785,8 @@ public sealed partial class RigidSolver : IContinuumSolver
     /// </summary>
     /// <param name="own">関節の条件と抵抗。</param>
     /// <param name="targets">own の組ごとの、それぞれの成分が取るべき値。</param>
-    private void Hold(Linkage[] own, List<Support> held, List<Drive> drives, double[][] targets, int sweeps)
+    /// <param name="first">ステップの初めなら、支える力の配分から決める。</param>
+    private void Hold(Linkage[] own, List<Support> held, List<Drive> drives, double[][] targets, bool first)
     {
         if (held.Count == 0 && drives.Count == 0)
             return;
@@ -791,7 +799,26 @@ public sealed partial class RigidSolver : IContinuumSolver
             Add(s, s.Impulse);
         foreach (var d in drives)
             now.Kick(d.Lever, d.Push);
-        for (var sweep = 0; sweep < (held.Count == 0 ? maxDrivenSweeps : sweeps); sweep++)
+        // 車の4つの車輪のように支える点が多いと、硬い物では力の配分が1つに決まらない。わずかに柔らかい時の配分を先に求め、
+        // それに最も近い、食い込まない解へ直す。本物の物体が、硬さ → ∞ の極限で落ち着く配分に近い。
+        if (first && held.Any(s => s.Shares))
+            Sweep(now, held, drives, maxSweeps, true);
+        Sweep(now, held, drives, held.Count == 0 ? maxDrivenSweeps : first ? maxSweeps : maxSweeps / 4, false);
+        foreach (var s in held)
+        {
+            PushAt(groups[s.A], s.ArmA, -s.Impulse);
+            PushAt(groups[s.B], s.ArmB, s.Impulse);
+        }
+        foreach (var d in drives)
+            Push(d.Lever, d.Push);
+    }
+
+    /// <summary>触れた点とモーターなどの力積を、順に直しながら、変わらなくなるまで繰り返す。</summary>
+    /// <param name="soft">配分を決める点を、力積の大きさに比例してわずかに沈ませるか。</param>
+    private static void Sweep(Speeds now, List<Support> held, List<Drive> drives, int most, bool soft)
+    {
+        void Add(Support s, Vector3D impulse) => now.Kick(s.A, s.ArmA, s.B, s.ArmB, impulse);
+        for (var sweep = 0; sweep < most; sweep++)
         {
             var (change, size) = (0.0, 0.0);
             for (var k = 0; k < held.Count; k++)
@@ -799,7 +826,8 @@ public sealed partial class RigidSolver : IContinuumSolver
                 // 行きと帰りで順番を逆にすると、積み重なった物体の下から上、上から下の両方へ力が早く伝わる。
                 var s = held[sweep % 2 == 0 ? k : held.Count - 1 - k];
                 Vector3D Slip() => now.Slip(s.A, s.ArmA, s.B, s.ArmB);
-                var push = Math.Max(0, s.Push - (Vector3D.Dot(Slip(), s.Normal) + s.Bound) * s.NormalMass);
+                var keep = soft && s.Shares ? 1 / (1 + yielding) : 1;
+                var push = Math.Max(0, s.Push - (Vector3D.Dot(Slip(), s.Normal) + s.Bound) * s.NormalMass) * keep;
                 change = Math.Max(change, Math.Abs(push - s.Push));
                 size = Math.Max(size, push);
                 Add(s, s.Normal * (push - s.Push));
@@ -807,10 +835,10 @@ public sealed partial class RigidSolver : IContinuumSolver
                 if (s.Friction == 0)
                     continue;
                 var slip = Slip();
-                var (u, v) = (s.SlideU - Vector3D.Dot(slip, s.U) * s.SlideMass, s.SlideV - Vector3D.Dot(slip, s.V) * s.SlideMass);
-                var (length, most) = (Math.Sqrt(u * u + v * v), s.Friction * push);
-                if (length > most)
-                    (u, v) = (u * most / length, v * most / length);
+                var (u, v) = ((s.SlideU - Vector3D.Dot(slip, s.U) * s.SlideMass) * keep, (s.SlideV - Vector3D.Dot(slip, s.V) * s.SlideMass) * keep);
+                var (length, limit) = (Math.Sqrt(u * u + v * v), s.Friction * push);
+                if (length > limit)
+                    (u, v) = (u * limit / length, v * limit / length);
                 change = Math.Max(change, Math.Max(Math.Abs(u - s.SlideU), Math.Abs(v - s.SlideV)));
                 Add(s, s.U * (u - s.SlideU) + s.V * (v - s.SlideV));
                 (s.SlideU, s.SlideV) = (u, v);
@@ -827,13 +855,6 @@ public sealed partial class RigidSolver : IContinuumSolver
             if (settled)
                 break;
         }
-        foreach (var s in held)
-        {
-            PushAt(groups[s.A], s.ArmA, -s.Impulse);
-            PushAt(groups[s.B], s.ArmB, s.Impulse);
-        }
-        foreach (var d in drives)
-            Push(d.Lever, d.Push);
     }
 
     /// <summary>丸めや曲面の近似で生じたわずかな食い込みを、速度を変えずに戻す移動と回転。</summary>
