@@ -195,4 +195,16 @@ public class SimulationSessionTests
         Assert.Equal((RunState.Stopped, 0L), (session.State, session.Step));
         Assert.Equal(EditStatus.Applied, session.Edit(Physical, session.Revision).Status);
     }
+
+    /// <summary>操作は選んだグループだけに効き、グループに入っていない関節はいつも従う。</summary>
+    [Fact]
+    public void Controls_reach_only_the_chosen_group()
+    {
+        var (first, second) = (Guid.NewGuid(), Guid.NewGuid());
+        var controls = new Controls(1, -1, 1, first);
+        Assert.Equal(controls, controls.For(first));
+        Assert.Equal(default, controls.For(second));
+        Assert.Equal(controls, controls.For(null));
+        Assert.Equal(new Controls(1, 0, 0), new Controls(1, 0, 0).For(second));
+    }
 }

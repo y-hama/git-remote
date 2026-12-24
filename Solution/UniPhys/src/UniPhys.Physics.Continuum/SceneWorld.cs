@@ -51,6 +51,8 @@ public sealed class SceneWorld : IWorld
     private Trait[] drives = [];
     /// <summary>画面からの操作と、それを少しずつ追う、関節に伝える操作。</summary>
     private Controls wanted, acting;
+    /// <summary>関節ごとの、最も外側のグループ。操作するグループの切り替えに使う。</summary>
+    private readonly Guid?[] owners = [];
     /// <summary>操作を 0 から 1 まで変えるのにかかる時間 [s]。ペダルやハンドルを、瞬間に動かせないのと同じ。</summary>
     private const double reaction = 0.2;
     private readonly HeatField? heat;
@@ -108,6 +110,7 @@ public sealed class SceneWorld : IWorld
         rigid = [.. items.Except(elastic)];
         joints = [.. SceneJoints.Read(scene, [.. rigid.Select(i => (i.Node.Id, i.Group))]).Select(j => (j.Node, j.Joint, scene.WorldPose(j.Node.Id)))];
         drives = [.. joints.Select(j => j.Node.Trait(TraitKeys.Joint)!)];
+        owners = [.. joints.Select(j => scene.TopGroup(j.Node.Id))];
         if (fluid is not null && joints.Length > 0)
             throw SceneJoints.Fail(joints[0].Node, "を計算できません。流体のあるシーンでは、関節はまだ使えません", "cannot be computed; joints cannot be combined with a fluid yet");
         foreach (var node in scene.Nodes.Values.OfType<SceneObject>().Where(SceneMagnets.Is))
@@ -241,15 +244,21 @@ public sealed class SceneWorld : IWorld
     /// <summary>関節に伝える操作を、画面からの操作へ、time の間に動ける分だけ近づける。</summary>
     internal static Controls Follow(Controls acting, Controls wanted, double time)
     {
+        // 操作するグループが替わったら、前のグループに向けた量は引き継がない。
+        if (acting.Target != wanted.Target)
+            acting = default;
         var most = time / reaction;
         double Near(double from, double to) => from + Math.Clamp(to - from, -most, most);
-        return new(Near(acting.Drive, wanted.Drive), Near(acting.Steer, wanted.Steer), Near(acting.Brake, wanted.Brake));
+        return new(Near(acting.Drive, wanted.Drive), Near(acting.Steer, wanted.Steer), Near(acting.Brake, wanted.Brake), wanted.Target);
     }
 
     private void DriveJoints()
     {
         for (var k = 0; k < drives.Length; k++)
-            solids!.SetMotor(k, SceneJoints.Motor(drives[k], acting), SceneJoints.Brake(drives[k], acting));
+            {
+            var mine = acting.For(owners[k]);
+            solids!.SetMotor(k, SceneJoints.Motor(drives[k], mine), SceneJoints.Brake(drives[k], mine));
+        }
     }
 
     public void Step()

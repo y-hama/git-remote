@@ -350,7 +350,9 @@ public sealed class SimulationApi(Engine engine) : SimulationService.SimulationS
             throw new ArgumentException("操作の値が正しくありません");
         return engine.Invoke(e =>
         {
-            e.Session.Operate(new(request.Drive, request.Steer, request.Brake));
+            // 操作は、選んでいる物のあるグループだけに効く。何も選んでいなければ、どのグループにも効かない。
+            var chosen = e.View.Selection is { } id && e.Session.Scene.Nodes.ContainsKey(id) ? e.Session.Scene.TopGroup(id) : null;
+            e.Session.Operate(new(request.Drive, request.Steer, request.Brake, chosen ?? Guid.Empty));
             return new Result();
         });
     }

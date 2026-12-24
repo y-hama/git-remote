@@ -257,5 +257,5 @@
   <data name="Right" xml:space="preserve"><value>Right</value></data>
   <data name="Brake" xml:space="preserve"><value>Brake</value></data>
   <data name="MonitorHint"><value>Pictures from the cameras on objects. Click one to see through it in the whole view</value></data>
-  <data name="MonitorToggle"><value>Show the picture in the view while the group is selected</value></data>
+  <data name="MonitorToggle"><value>Show the picture in the view</value></data>
 </root>

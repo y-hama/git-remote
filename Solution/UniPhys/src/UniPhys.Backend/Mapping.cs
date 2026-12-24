@@ -78,6 +78,8 @@ public static class Mapping
                 Id = n.Id.ToString(), Name = n.Name, Parent = n.Parent.ToProto(),
                 Position = n.Pose.Position.ToProto(), Euler = n.Pose.Rotation.ToEuler().ToProto(),
             };
+            if (n is SceneObject eye && eye.Trait(TraitKeys.Camera) is not null)
+                node.CameraLabel = scene.CameraLabel(n.Id);
             if (n is SceneGroup g)
                 (node.IsGroup, node.Unified) = (true, g.Unified);
             if (n is SceneObject o)

@@ -124,6 +124,7 @@ message NodeData {
   Vec3 euler = 7;   // ワールド軸 X, Y, Z の順に回す角度 [rad]。親からの相対
   Vec3 scale = 8;
   repeated TraitData traits = 9;
+  string camera_label = 10;   // カメラの一覧に出す名前
 }
 message SceneData {
   int64 revision = 1;

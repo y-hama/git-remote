@@ -62,15 +62,23 @@ public sealed record JointReport(double Value, double Force, double Torque)
 /// <param name="Drive">前を正とする、−1 から 1。</param>
 /// <param name="Steer">左を正とする、−1 から 1。</param>
 /// <param name="Brake">0 から 1。</param>
-public readonly record struct Controls(double Drive, double Steer, double Brake)
+/// <param name="Target">操作するグループ（最も外側のもの）。ほかのグループの関節には、操作を 0 として伝える。null はすべて。グループに入っていない関節は、いつも従う。</param>
+public readonly record struct Controls(double Drive, double Steer, double Brake, Guid? Target = null)
 {
-    public Controls Clamped() => new(Math.Clamp(Drive, -1, 1), Math.Clamp(Steer, -1, 1), Math.Clamp(Brake, 0, 1));
+    public Controls Clamped() => new(Math.Clamp(Drive, -1, 1), Math.Clamp(Steer, -1, 1), Math.Clamp(Brake, 0, 1), Target);
+
+    /// <summary>top（<see cref="Scene.TopGroup"/>）の関節に伝える操作。</summary>
+    public Controls For(Guid? top) => top is null || Target is null || top == Target ? this : default;
 
     /// <summary>操作に従う関節があるか。</summary>
     public static bool Fits(Scene scene) => Driven(scene).Any();
 
     /// <summary>画面の操作のボタンを出すか。操作に従う関節を持つグループを選んでいる時に出す。</summary>
-    public static bool Shown(Scene scene, Guid? selection) => Driven(scene).Any(n => scene.Chosen(n.Id, selection));
+    public static bool Shown(Scene scene, Guid? selection)
+    {
+        var chosen = selection is { } id && scene.Nodes.ContainsKey(id) ? scene.TopGroup(id) : null;
+        return Driven(scene).Any(n => scene.TopGroup(n.Id) is not { } top || top == chosen);
+    }
 
     private static IEnumerable<SceneObject> Driven(Scene scene) => scene.Nodes.Values.OfType<SceneObject>().Where(n =>
         n.Trait(TraitKeys.Joint) is { } j && j.Text("kind") != "ball" && (j.Text("control") != "none" || j.Text("kind") == "hinge" && j.Real("brake") > 0));
