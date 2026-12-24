@@ -460,12 +460,14 @@ src/
   UniPhys.Physics.Fields/   電磁場のソルバ（Maxwell 方程式、電磁誘導、荷電粒子、磁場を持つ流体）
   UniPhys.Physics.Validation/ 検証用 MPM、理論値、合格基準の測り方
   UniPhys.Bench/            実機のデバイスの計測、物理の合格基準の測定
+  UniPhys.Learning/         強化学習（作成中）。網、PPO、観測と報酬（[仕様22](specification/22_learning.md)）
 tests/
   UniPhys.Core.Tests/       シーンモデル、編集、保存形式、依存規則、本節との一致
   UniPhys.Compute.Tests/    デバイス管理、CPU アクセラレータ、全カーネルの OpenCL 用の変換結果
   UniPhys.Rendering.Tests/  交点、像の形、ハンドル
   UniPhys.Physics.Tests/    検証シナリオ（§9）— CPU アクセラレータ
   UniPhys.Api.Tests/        バックエンドの API
+  UniPhys.Learning.Tests/   学習の計算と、観測と報酬の決まり
   UniPhys.Frontend.E2E/     Playwright による画面の操作
 scenes/                     デモシーン（マイルストーンごと）。groups/ は「追加」に並べる、用意したグループ
 scripts/                    run.ps1（run.bat の本体）、build.sh と run.sh（Linux 用）、setup-dev.sh（開発環境の準備）、make-sky.py（星空の表の作成）
