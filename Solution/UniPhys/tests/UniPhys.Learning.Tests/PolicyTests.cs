@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using UniPhys.Compute;
 using UniPhys.Core;
 
@@ -21,7 +22,7 @@ public sealed class PolicyTests : IDisposable
         static void Setup(Setup s) => s.Angle("左前の股", reach: 0.3f, most: 45);
         static void Image(Pixels p, ref Features f) => f.Add(p.R(0, 0));
         static void Observe(Unit u, ref Observation o) => o.Add(u.Joint("左前の股").Angle, u.Camera("頭のカメラ", 0));
-        static float Reward(Unit u) => 0;
+        static float Reward(Unit u) => u.Body("球1").Position.X;
         static bool Done(Unit u) => true;
         """;
 
@@ -61,6 +62,51 @@ public sealed class PolicyTests : IDisposable
         finally
         {
             File.Delete(file);
+        }
+    }
+
+    [Fact]
+    public async Task 学習中に記録し_ロボットのないシーンに呼び出して動かす()
+    {
+        var folder = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var setup = new LearningSetup(Quadruped(), Code, new(4, ImageSize: 4));
+            using (var run = new LearningRun(devices, setup, _ => null, () => { }, Path.Combine(folder, "a"), recordEvery: 1))
+                while (!run.Recorded || run.Progress.Rounds < 3)
+                {
+                    Assert.Equal("", run.Progress.Error);
+                    await Task.Delay(50);
+                }
+            var (at, results) = Assert.Single(LearningRecords.List(folder));
+            // 何回記録しても、残るのは最新と一番よいものの2つ。
+            Assert.Equal([false, true], results.Select(r => r.Best));
+            Assert.Equal(3, Directory.GetFiles(at).Length);
+            var policy = LearnedPolicy.Load(Path.Combine(at, results[0].File));
+            Assert.Equal(results[0].Round, policy.Round);
+
+            // ロボットも、Reward が指す箱も無い、床だけのシーン。
+            var unit = Quadruped();
+            var session = new SimulationSession(unit);
+            var others = unit.Roots.Where(id => unit.Nodes[id].Name is not "地面").ToImmutableArray();
+            Assert.Equal(EditStatus.Applied, session.Edit(new SceneEdit.Delete(others), session.Revision).Status);
+            using var accelerator = devices.CreateCpuAccelerator();
+            var part = Assert.Single(Deployment.Missing(accelerator, policy, session.Scene, _ => null));
+            var added = session.Edit(new SceneEdit.InsertGroup(Guid.NewGuid(), part, Vector3D.Zero), session.Revision);
+            Assert.Equal(EditStatus.Applied, added.Status);
+            Assert.Empty(Deployment.Missing(accelerator, policy, session.Scene, _ => null));
+
+            var moves = 0;
+            using var acting = new PolicyRun(devices, policy, session.Scene, _ => null, () => Interlocked.Increment(ref moves));
+            while (Volatile.Read(ref moves) < 3)
+            {
+                Assert.Equal("", acting.Error);
+                await Task.Delay(20);
+            }
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
         }
     }
 }

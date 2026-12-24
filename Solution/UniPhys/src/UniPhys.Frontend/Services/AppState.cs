@@ -183,17 +183,47 @@ public sealed class AppState : BackgroundService
         }
     }
 
+    /// <summary>学習結果の一覧。開いていなければ null。</summary>
+    public ResultList? Results { get; private set; }
+
+    public async Task ShowResults()
+    {
+        try
+        {
+            Results = await learning.ListResultsAsync(new());
+        }
+        catch (RpcException e)
+        {
+            logger.LogWarning("学習結果の一覧を取得できませんでした: {Reason}", e.Status);
+        }
+        Changed?.Invoke();
+    }
+
+    public void CloseResults()
+    {
+        Results = null;
+        Changed?.Invoke();
+    }
+
+    public async Task RunResult(string path)
+    {
+        Results = null;
+        if (Report(await Call(learning.LoadResultAsync(new() { Path = path }))))
+            Notify(L["LearningAutonomyStarted"], false);
+        Changed?.Invoke();
+    }
+
     public void SaveResult() => ShowFiles(new(true, ResultFiles, L["LearningResultName"], async path =>
     {
         if (Report(await Call(learning.SaveResultAsync(new() { Path = path }))))
             Notify(L["LearningResultSaved"], false);
     }));
 
-    public void LoadResult() => ShowFiles(new(false, ResultFiles, "", async path =>
+    public void LoadResult()
     {
-        if (Report(await Call(learning.LoadResultAsync(new() { Path = path }))))
-            Notify(L["LearningAutonomyStarted"], false);
-    }));
+        Results = null;
+        ShowFiles(new(false, ResultFiles, "", RunResult));
+    }
 
     public async Task<bool> SaveSetup(LearningSetupData setup)
     {

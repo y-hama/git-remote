@@ -4,3 +4,4 @@ obj/
 TestResults/
 *.user
 logs/
+scenes/results/

@@ -3,6 +3,7 @@ using Grpc.Core;
 using UniPhys.Contracts;
 using UniPhys.Core;
 using UniPhys.Learning;
+using UniPhys.Physics;
 using UniPhys.Physics.Continuum;
 using ILGPU.Runtime;
 using P = UniPhys.Contracts;
@@ -10,7 +11,7 @@ using P = UniPhys.Contracts;
 namespace UniPhys.Backend;
 
 /// <summary>学習設定の画面と、裏で回す学習。</summary>
-public sealed class LearningApi(Engine engine) : LearningService.LearningServiceBase
+public sealed class LearningApi(Engine engine, IConfiguration configuration) : LearningService.LearningServiceBase
 {
     // コンパイルと世界の準備は時間がかかるので、1つずつ行う。
     private static readonly SemaphoreSlim building = new(1);
@@ -132,6 +133,25 @@ public sealed class LearningApi(Engine engine) : LearningService.LearningService
     /// <summary>学習結果のファイル。</summary>
     public const string ResultExtension = ".uniphys-policy.json";
 
+    /// <summary>学習中の学習結果を記録するフォルダ。</summary>
+    private string RecordsRoot => Path.GetFullPath(Path.Combine(configuration["folder"] is { Length: > 0 } folder ? folder : "scenes", "results"));
+
+    private static readonly SemaphoreSlim recording = new(1);
+
+    public override async Task<ResultList> ListResults(Empty request, ServerCallContext context)
+    {
+        await recording.WaitAsync(context.CancellationToken);
+        recording.Release();
+        var list = new ResultList();
+        list.Runs.Add(LearningRecords.List(RecordsRoot).Select(r =>
+        {
+            var run = new ResultRun { Name = Path.GetFileName(r.Folder) };
+            run.Results.Add(r.Results.Select(e => new ResultEntry { Path = Path.Combine(r.Folder, e.File), Round = e.Round, Score = e.Score, Best = e.Best }));
+            return run;
+        }));
+        return list;
+    }
+
     public override Task<Result> SaveResult(PathRequest request, ServerCallContext context)
     {
         if (engine.Learning?.Result is not { } result)
@@ -160,6 +180,30 @@ public sealed class LearningApi(Engine engine) : LearningService.LearningService
             if (editing || busy)
                 return Mapping.Invalid(new("学習設定の画面を閉じ、出力を終えてから読み込んでください", "Close the learning screen and finish the output first"));
             engine.Meshes.LoadAll(scene);
+            engine.Meshes.LoadAll(policy.Setup.Unit);
+            // 学んだ物がシーンに無ければ、ほかの物と重ならない所へ呼び出す。
+            var parts = await Task.Run(() =>
+            {
+                using var accelerator = engine.Devices.CreateCpuAccelerator();
+                return Deployment.Missing(accelerator, policy, scene, f => engine.Meshes.Find(f)?.Mesh);
+            });
+            if (parts.Count > 0)
+            {
+                var added = await engine.Invoke(e =>
+                {
+                    foreach (var part in parts)
+                    {
+                        var place = GroupShape.FreePlace(e.Session.Scene, part, f => engine.Meshes.Find(f)?.Mesh);
+                        var outcome = e.Session.Edit(new SceneEdit.InsertGroup(Guid.NewGuid(), part, place), e.Session.Revision, true).ToProto();
+                        if (outcome.Status != P.Status.Applied)
+                            return outcome;
+                    }
+                    return new Result();
+                });
+                if (added.Status != P.Status.Applied)
+                    return added;
+                scene = await engine.Invoke(e => e.Session.Scene);
+            }
             var run = await Task.Run(() => new PolicyRun(engine.Devices, policy, scene, engine.Meshes.Find, engine.Redraw));
             var before = await engine.Invoke(e =>
             {
@@ -230,7 +274,8 @@ public sealed class LearningApi(Engine engine) : LearningService.LearningService
                         // 前の学習を先に終え、デバイスのメモリを空ける。
                         var before = await engine.Invoke(e => e.TakeLearning());
                         before?.Dispose();
-                        var run = await Task.Run(() => new LearningRun(engine.Devices, setup, engine.Meshes.Find, engine.Redraw));
+                        var run = await Task.Run(() => new LearningRun(engine.Devices, setup, engine.Meshes.Find, engine.Redraw,
+                            Path.Combine(RecordsRoot, DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture))));
                         await engine.Invoke(e =>
                         {
                             e.SetLearning(run)?.Dispose();
@@ -251,8 +296,16 @@ public sealed class LearningApi(Engine engine) : LearningService.LearningService
                     building.Release();
                 }
             case LearningAction.LearningStop:
-                var stopped = await engine.Invoke(e => e.TakeLearning());
-                stopped?.Dispose();
+                // 止める時に学習結果を書き終えるまで、一覧を返さない。
+                await recording.WaitAsync();
+                try
+                {
+                    (await engine.Invoke(e => e.TakeLearning()))?.Dispose();
+                }
+                finally
+                {
+                    recording.Release();
+                }
                 engine.Redraw();
                 return done;
             case LearningAction.LearningStopAutonomy:

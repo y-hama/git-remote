@@ -54,7 +54,7 @@ public sealed class UserWorld : ILearningWorld
             var eyes = objects.Where(n => n.Trait(TraitKeys.Camera) is not null).Select(n => n.Id).ToList();
             var joints = this.scene.Joints;
             var names = Names(scene, this.scene);
-            code = UserCode.Compile(source, names);
+            code = UserCode.Compile(source, names, free);
             var setup = new Setup();
             code.Setup(setup);
             if (setup.Moves.Count == 0)

@@ -1,6 +1,8 @@
 @inherits AppComponent
 
 <OutputPanel />
+<ResultsDialog />
+
 @if (App.FileDialog is { } files)
 {
     <FileChooser @key="files" Dialog="files" />
