@@ -443,9 +443,10 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
 
     private ArrayView<TItem> Keep<TItem>(TItem[] values) where TItem : unmanaged
     {
-        var buffer = accelerator.Allocate1D(values);
+        // 長さ 0 の配列は確保できないので、1つ分を確保して長さ 0 の範囲を返す（関節の無いシーン）。
+        var buffer = accelerator.Allocate1D(values.Length == 0 ? new TItem[1] : values);
         kept.Add(buffer);
-        return buffer.View;
+        return buffer.View.SubView(0, values.Length);
     }
 
     // ---- 状態の読み書き ----

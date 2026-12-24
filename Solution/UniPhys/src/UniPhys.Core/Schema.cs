@@ -134,6 +134,12 @@ public static class TraitKeys
 
 public static class SchemaCatalog
 {
+    /// <summary>「力学」の「変形」ごとの、ヤング率の既定値 [Pa]。</summary>
+    /// <remarks>
+    /// 剛体と動かない物は、硬さを無限大とする解き方なので、硬い材料の値にする。衝突ではヤング率の比が効き、
+    /// ゴム並みの物と硬い物が混ざると、ばねの計算の繰り返しが大きく増える。弾性体はゴム並みにする（硬いほど時間刻みが短くなる）。
+    /// </remarks>
+    public static double DefaultYoung(string model) => model == "elastic" ? 1e6 : 1e11;
     public static readonly ImmutableArray<TraitDefinition> Traits =
     [
         new(TraitKeys.Shape, new("形状", "Shape"),
@@ -226,10 +232,10 @@ public static class SchemaCatalog
             Choice("model", new("変形", "Deformation"), new("剛体は、硬さを無限大とした極限として解く。動かない物体は、さらに質量も無限大とした極限。流体は縮まない液体で、形状は時刻0に液体がある所を表す。自動では、硬さ、重さ、ぶつかる速さから見込まれる変形が大きさの1%より小さい物体を、剛体として解く", "A rigid body is the limit of infinite stiffness; a fixed one is also the limit of infinite mass. A fluid is an incompressible liquid that fills the shape at time 0. Automatic treats a body as rigid when its expected deformation is below 1% of its size"), true, "rigid",
                 new("auto", new("自動", "Automatic")), new("elastic", new("弾性体", "Elastic")), new("rigid", new("剛体", "Rigid")), new("fixed", new("動かない（床や壁）", "Fixed (floor or wall)")),
                 new("fluid", new("流体（水など）", "Fluid (such as water)"))) with { WhenMissing = new PropertyValue.Text("auto") },
-            new("young", PropertyType.Real, new("ヤング率", "Young's modulus"), new("引っ張りに対する硬さ。ゴムは約 1e6、鋼は約 2e11", "Stiffness against stretching; about 1e6 for rubber and 2e11 for steel"))
+            new("young", PropertyType.Real, new("ヤング率", "Young's modulus"), new("引っ張りに対する硬さ。ゴムは約 1e6、鋼は約 2e11。「変形」を切り替えると、既定値のままの時は、切り替えた先の既定値（弾性体は 1e6、ほかは 1e11）になる", "Stiffness against stretching; about 1e6 for rubber and 2e11 for steel. Changing the deformation replaces an untouched default with that of the new choice (1e6 for elastic, 1e11 otherwise)"))
             {
                 Dimension = Dimension.Stress, Min = 0, ExclusiveMin = true, RequiresReset = true, VisibleWhen = ("model", ["auto", "elastic", "rigid", "fixed"]),
-                Default = _ => new PropertyValue.Real(1e6),
+                Default = _ => new PropertyValue.Real(DefaultYoung("rigid")), WhenMissing = new PropertyValue.Real(1e6),
             },
             new("poisson", PropertyType.Real, new("ポアソン比", "Poisson's ratio"), new("引っ張った時に横へ縮む割合", "Sideways contraction when stretched"))
             {

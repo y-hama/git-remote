@@ -27,6 +27,19 @@ public class SceneEditorTests
     private static void AssertClose(Vector3D expected, Vector3D actual) => Assert.True((expected - actual).Length < 1e-12, $"{expected} != {actual}");
 
     [Fact]
+    public void Untouched_young_follows_the_deformation()
+    {
+        var scene = Apply(Sample(), new SceneEdit.AddTrait(A, TraitKeys.Dynamics));
+        double Young(Scene s) => ((SceneObject)s.Nodes[A]).Trait(TraitKeys.Dynamics)!.Real("young");
+        SceneEdit Model(string value) => new SceneEdit.SetProperty(A, TraitKeys.Dynamics, "model", new PropertyValue.Text(value));
+        Assert.Equal(1e11, Young(scene));
+        Assert.Equal(1e6, Young(Apply(scene, Model("elastic"))));
+        Assert.Equal(1e11, Young(Apply(scene, Model("elastic"), Model("rigid"))));
+        var set = Apply(scene, new SceneEdit.SetProperty(A, TraitKeys.Dynamics, "young", new PropertyValue.Real(3e9)));
+        Assert.Equal(3e9, Young(Apply(set, Model("elastic"))));
+    }
+
+    [Fact]
     public void World_pose_combines_group_and_object() => AssertClose(new(1, 3, 3), Sample().WorldPose(A).Position);
 
     [Fact]
