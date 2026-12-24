@@ -26,7 +26,9 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
     private const int maxImpacts = 64, maxSweeps = 60, maxDrivenSweeps = 200;
     /// <summary>状態の合計の並び。</summary>
     public const int Time = 0, Heat = 1, Work = 2, SupportTime = 3, LastStep = 4, TimeRest = 5, BiasTime = 6, Sums = 7;
-    public const int Steps = 0, Failure = 1, OldCount = 2, MostContacts = 3, Fresh = 4, MostBounce = 5, Counts = 6;
+    public const int Steps = 0, Failure = 1, OldCount = 2, MostContacts = 3, Fresh = 4, MostBounce = 5, Counts = 9;
+    // 時刻0からの合計。速さの原因を調べる時に使う。
+    public const int SubSteps = 6, BounceCalls = 7, BounceSweeps = 8;
     /// <summary>関節の種類。JointKind と同じ順。</summary>
     private const int hinge = (int)JointKind.Hinge, ball = (int)JointKind.Ball, slide = (int)JointKind.Slide;
     /// <summary>モーターの種類。</summary>
@@ -478,6 +480,7 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
             }
             else
             {
+                c.SI(c.At.CountWhole + SubSteps, c.SI(c.At.CountWhole + SubSteps) + 1);
                 Advance(c, gravity, step, count);
                 MakeMass(c);
                 remaining -= step;
@@ -1310,6 +1313,8 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
         }
         Carry(c, c.At.RateAt);
         AddTo(c, Heat, energy - Kinetic(c));
+        c.SI(c.At.CountWhole + BounceCalls, c.SI(c.At.CountWhole + BounceCalls) + 1);
+        c.SI(c.At.CountWhole + BounceSweeps, c.SI(c.At.CountWhole + BounceSweeps) + k);
         if (k > c.SI(c.At.CountWhole + MostBounce))
             c.SI(c.At.CountWhole + MostBounce, k);
     }

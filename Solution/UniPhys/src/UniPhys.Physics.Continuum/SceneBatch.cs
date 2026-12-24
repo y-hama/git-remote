@@ -20,7 +20,7 @@ public sealed class SceneBatch : IDisposable
     /// <param name="contacts">1つの世界で同時に触れる点の数の上限。0 なら、物の数から決める。</param>
     /// <exception cref="BatchException">まだ同時に動かせない物がある。</exception>
     /// <exception cref="WorldException">つなげない物を指す関節がある。</exception>
-    public SceneBatch(Scene scene, Accelerator accelerator, Func<string, Mesh?> meshes, int worlds, int contacts = 0)
+    public SceneBatch(Scene scene, Accelerator accelerator, Func<string, Mesh?> meshes, int worlds, int contacts = 0, bool together = false, int groupSize = 0)
     {
         foreach (var node in scene.InTreeOrder().OfType<SceneObject>())
         {
@@ -36,7 +36,7 @@ public sealed class SceneBatch : IDisposable
         ContinuumBody[] bodies = [.. items.Select(i => i.Body)];
         int[] group = [.. keys.Select(k => order.IndexOf(k))];
         CheckPull(bodies, group);
-        solver = new(accelerator, worlds, bodies, group, scene.Gravity, [.. links.Select(l => l.Joint)], contacts);
+        solver = new(accelerator, worlds, bodies, group, scene.Gravity, [.. links.Select(l => l.Joint)], contacts, together: together, groupSize: groupSize);
         joints = [.. links.Select((l, i) => (l.Node, i))];
         movers = [.. order.Select(id => (id, scene.WorldPose(id), keys.IndexOf(id)))];
         var moving = movers.Where(m => !Enumerable.Range(0, items.Length).Any(i => keys[i] == m.Id && bodies[i].Fixed)).ToArray();
@@ -57,6 +57,19 @@ public sealed class SceneBatch : IDisposable
 
     /// <summary>関節に伝える操作を変える。シーンを画面で動かす時と同じく、少しずつ効く。</summary>
     public void Operate(int world, Controls controls) => wanted[world] = controls;
+
+    /// <summary>すべての世界を時刻0に戻し、操作も離す。</summary>
+    public void Restart()
+    {
+        for (var w = 0; w < Worlds; w++)
+        {
+            solver.Reset(w);
+            (wanted[w], acting[w]) = (default, default);
+        }
+    }
+
+    /// <inheritdoc cref="RigidBatch{T, TReal}.Tally"/>
+    public (int SubSteps, int Bounces, int Sweeps) Tally(int world) => solver.Tally(world);
 
     /// <summary>すべての世界を1ステップ進める。GPU では、終わるのを待たない。</summary>
     public void Step()
