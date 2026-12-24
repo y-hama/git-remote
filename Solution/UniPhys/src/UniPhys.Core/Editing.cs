@@ -59,6 +59,9 @@ public static class SceneEditor
             case SceneEdit.AddObject e:
             {
                 var node = new SceneObject(e.Id, CheckName(e.Name)) { Traits = [.. e.Traits.Distinct().Select(k => FindTrait(scene, e.Id, k).CreateDefault(scene.Scale))] };
+                // 照明は、床や物体に埋もれないように、高い所へ置く。形のある物に付けた時は、ほかの物体と同じ原点。
+                if (e.Traits.Contains(TraitKeys.Light) && !e.Traits.Contains(TraitKeys.Shape))
+                    node = node with { Pose = new(new(0, 0, 10 * Units.CharacteristicLength(scene.Scale)), QuaternionD.Identity) };
                 return new(Insert(scene, node, e.Parent), node.IsPhysical);
             }
             case SceneEdit.AddGroup e:

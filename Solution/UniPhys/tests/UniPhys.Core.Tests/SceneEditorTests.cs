@@ -27,6 +27,16 @@ public class SceneEditorTests
     private static void AssertClose(Vector3D expected, Vector3D actual) => Assert.True((expected - actual).Length < 1e-12, $"{expected} != {actual}");
 
     [Fact]
+    public void Added_lamp_starts_high_above_the_origin()
+    {
+        var scene = Apply(Scene.Create(SceneScale.Normal),
+            new SceneEdit.AddObject(A, "照明01", null, [TraitKeys.Light]),
+            new SceneEdit.AddObject(B, "光る球", null, [TraitKeys.Shape, TraitKeys.Light]));
+        AssertClose(new(0, 0, 10), scene.Nodes[A].Pose.Position);
+        AssertClose(Vector3D.Zero, scene.Nodes[B].Pose.Position);
+    }
+
+    [Fact]
     public void Untouched_young_follows_the_deformation()
     {
         var scene = Apply(Sample(), new SceneEdit.AddTrait(A, TraitKeys.Dynamics));
