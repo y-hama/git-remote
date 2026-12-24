@@ -275,6 +275,50 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         await page.CloseAsync();
     }
 
+    /// <summary>前の編集の結果を待たずに続けて編集しても、断られず、前の変更も消えない。</summary>
+    [Fact]
+    public async Task Edits_in_quick_succession_are_all_applied()
+    {
+        var page = await app.Open();
+        await Add(page, "Sphere");
+        const string change = """
+            values => {
+                for (const [id, value] of values) {
+                    const input = document.querySelector(`[data-testid="${id}"]`);
+                    input.value = value;
+                    input.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+            }
+            """;
+        await page.EvaluateAsync(change, new[] { new[] { "position.x", "1" }, ["position.y", "2"], ["position.z", "3"], ["gravity.x", "4"], ["gravity.y", "5"] });
+        await Expect(page.GetByTestId("gravity.y")).ToHaveValueAsync("5");
+        await Expect(page.GetByTestId("current-state")).ToContainTextAsync("1, 2, 3");
+        var scene = await app.Scenes.GetSceneAsync(new());
+        Assert.Equal((1, 2, 3), (scene.Nodes[0].Position.X, scene.Nodes[0].Position.Y, scene.Nodes[0].Position.Z));
+        Assert.Equal((4, 5), (scene.Gravity.X, scene.Gravity.Y));
+        // 前の欄が確定しても、次の欄に入力を続けられる。
+        await page.GetByTestId("position.x").FillAsync("6");
+        await page.GetByTestId("position.x").PressAsync("Tab");
+        await Expect(page.GetByTestId("current-state")).ToContainTextAsync("6, 2, 3");
+        await Expect(page.GetByTestId("position.y")).ToBeFocusedAsync();
+        await page.CloseAsync();
+    }
+
+    /// <summary>使われなかった編集の値は、選択欄に残らない。</summary>
+    [Fact]
+    public async Task Refused_choice_returns_to_the_current_value()
+    {
+        var page = await app.Open();
+        await Add(page, "Sphere");
+        await page.GetByTestId("gravity-preset").SelectOptionAsync("GravityMoon");
+        await Expect(page.GetByTestId("gravity.z")).ToHaveValueAsync("-1.62");
+        await app.Simulation.ControlAsync(new() { Action = ControlRequest.Types.Action.Step });
+        await page.GetByTestId("gravity-preset").SelectOptionAsync("GravityMars");
+        await page.GetByTestId("confirm-cancel").ClickAsync();
+        await Expect(page.GetByTestId("gravity-preset")).ToHaveValueAsync("GravityMoon");
+        await page.CloseAsync();
+    }
+
     [Fact]
     public async Task Viewport_orbits_and_keeps_square_pixels_when_resized()
     {

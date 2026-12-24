@@ -8,7 +8,7 @@
         @for (var n = 0; n < Values.Length; n++)
         {
             var i = n;
-            <input @key="(i, version)" id="@(i == 0 ? Id : null)" data-testid="@(Vector is null ? Id : $"{Id}.{"xyz"[i]}")" inputmode="decimal" autocomplete="off" disabled="@Disabled"
+            <input @key="(i, versions[i])" id="@(i == 0 ? Id : null)" data-testid="@(Vector is null ? Id : $"{Id}.{"xyz"[i]}")" inputmode="decimal" autocomplete="off" disabled="@Disabled"
                    aria-label="@(Vector is null ? null : $"{Label} {"XYZ"[i]}")" aria-invalid="@(error is null ? "false" : "true")"
                    value="@(drafts[i] ?? Show(Values[i]))" @onchange="e => Commit(i, e.Value?.ToString() ?? string.Empty)" />
         }
@@ -27,13 +27,15 @@
     [Parameter] public double Real { get; set; }
     [Parameter] public Vec3? Vector { get; set; }
     [Parameter] public bool Disabled { get; set; }
-    [Parameter] public Func<double, Action, Task<Result?>>? OnReal { get; set; }
-    [Parameter] public Func<Vec3, Action, Task<Result?>>? OnVector { get; set; }
+    [Parameter] public Func<double, Task<Result?>>? OnReal { get; set; }
+    /// <summary>変えた成分だけを今の値に入れる関数を渡す。続けて別の成分を変えた時に、前の変更を消さないため。</summary>
+    [Parameter] public Func<Func<Vec3, Vec3>, Task<Result?>>? OnVector { get; set; }
 
     /// <summary>不合格になった入力。直せるように残す。</summary>
     private readonly string?[] drafts = new string?[3];
     private string? error;
-    private int version;
+    /// <summary>成分ごとの番号。確定した欄だけを作り直し、次に入力している欄の文字とカーソルを残す。</summary>
+    private readonly int[] versions = new int[3];
 
     private double[] Values => Vector is { } v ? [v.X, v.Y, v.Z] : [Real];
 
@@ -48,7 +50,7 @@
     {
         if (text == Show(Values[index]))
         {
-            Restore();
+            Restore(index);
             return;
         }
         if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
@@ -56,23 +58,20 @@
             (drafts[index], error) = (text, L["EnterNumber"]);
             return;
         }
-        var values = Values;
-        values[index] = number * Unit.SiPerUnit;
+        var value = number * Unit.SiPerUnit;
         var result = Vector is null
-            ? await OnReal!(values[0], Cancel)
-            : await OnVector!(new() { X = values[0], Y = values[1], Z = values[2] }, Cancel);
+            ? await OnReal!(value)
+            : await OnVector!(v => new() { X = index == 0 ? value : v.X, Y = index == 1 ? value : v.Y, Z = index == 2 ? value : v.Z });
         if (result is null)
-            Restore();
+            Restore(index);
         else
             (drafts[index], error) = (text, L[result.Message]);
     }
 
-    private void Cancel() => _ = InvokeAsync(() => { Restore(); StateHasChanged(); });
-
-    private void Restore()
+    private void Restore(int index)
     {
         Array.Clear(drafts);
         error = null;
-        version++;
+        versions[index]++;
     }
 }

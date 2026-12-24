@@ -85,7 +85,7 @@
                                 @if (!Micro)
                                 {
                                 <label class="method" title="@L["MethodHint"]">@L["Method"]
-                                    <select data-testid="method" disabled="@(s.State == RunStateData.RunRunning)" value="@App.Scene?.Method" @onchange="e => App.Edit(new EditItem { SetMethod = Enum.Parse<Method>((string)e.Value!) })">
+                                    <select data-testid="method" disabled="@(s.State == RunStateData.RunRunning)" value="@App.Scene?.Method" @key="App.Refusals" @onchange="e => App.Edit(new EditItem { SetMethod = Enum.Parse<Method>((string)e.Value!) })">
                                         <option value="@Method.Gpr">@L["MethodGpr"]</option>
                                         <option value="@Method.Mpm">@L["MethodMpm"]</option>
                                     </select></label>
