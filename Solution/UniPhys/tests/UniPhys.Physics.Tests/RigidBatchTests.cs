@@ -302,6 +302,75 @@ public sealed class RigidBatchTests : IDisposable
         Assert.Throws<BatchException>(() => Single(default, three, [.. new[] { (0, 1), (1, 2), (2, 0) }.Select(p => new RigidJoint(JointKind.Ball, p.Item1, p.Item2, default, Vector3D.UnitX))]));
     }
 
+    // ---- デバイスのメモリの中だけでのやり取り（docs/plan/M10.md の L-1） ----
+
+    /// <summary>行動、やり直し、姿勢の読み出しを、CPU から行った時と、GPU の中だけで行った時とで比べる。</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Exchange_on_the_device_equals_the_one_from_the_host(bool kernel)
+    {
+        ContinuumBody[] bodies = [Floor(0.5), Body(rod, At(0.25, 0, 1)), Body(rod, At(0.75, 0, 1)), Body(SolidShape.Sphere(0.1), At(2, 0, 0.5))];
+        RigidJoint[] joints = [new(JointKind.Hinge, -1, 1, new(0, 0, 1), Vector3D.UnitY), new(JointKind.Hinge, 1, 2, new(0.5, 0, 1), Vector3D.UnitY)];
+        RigidBatch<float, Fp32> New() => new(Accelerator, 3, bodies, gravity: down, joints: joints, kernel: kernel);
+        using var host = New();
+        using var device = New();
+        var command = device.Commander([(0, JointControl.Angle, 4, 100), (1, JointControl.Torque, 0, 3)]);
+        var write = device.PoseWriter([3, 1, 2]);
+        using var goals = Accelerator.Allocate1D(Enumerable.Range(0, 3).SelectMany(w => new JointGoal[] { new() { Angle = 0.2f * w, Torque = 60 + 100 * w }, new() { Torque = 2 - 3 * w } }).ToArray());
+        using var marked = Accelerator.Allocate1D(new[] { 0, 1, 0 });
+        using var poses = Accelerator.Allocate1D<float>(3 * 3 * 7);
+        void Command()
+        {
+            command(goals.View);
+            for (var w = 0; w < 3; w++)
+            {
+                // 上限を超えた分は、切り捨てられる。
+                host.SetMotor(w, 0, new JointMotor.Placing(0.2f * w, 4, Math.Min(100, 60 + 100 * w)), 0);
+                host.SetMotor(w, 1, new JointMotor.Pushing(Math.Max(-3, 2 - 3 * w)), 0);
+            }
+        }
+        void Steps()
+        {
+            for (var i = 0; i < 60; i++)
+            {
+                host.Step(step);
+                device.Step(step);
+            }
+        }
+        Command();
+        Steps();
+        device.Reset(marked.View);
+        host.Reset(1);
+        Steps();
+        Command();
+        Steps();
+        write(poses.View);
+        Accelerator.Synchronize();
+        var read = poses.GetAsArray1D();
+        for (var w = 0; w < 3; w++)
+        {
+            Assert.Equal(w == 1 ? 0.5 : 0.75, device.Time(w), 1e-6);
+            for (var k = 0; k < 3; k++)
+            {
+                var b = new[] { 3, 1, 2 }[k];
+                Assert.Equal(host.Placement(w, b), device.Placement(w, b));
+                Assert.Equal(host.Speed(w, b), device.Speed(w, b));
+                var at = read.AsSpan((w * 3 + k) * 7, 7);
+                var pose = new Pose(new(at[0], at[1], at[2]), new QuaternionD(at[3], at[4], at[5], at[6]).Normalized());
+                // 重心は、初めの重心を動かした所にある。
+                Assert.InRange((device.Placement(w, b).Transform(device.Center(b)) - pose.Position).Length, 0, 1e-6);
+                Assert.InRange((device.Placement(w, b).Rotation.Rotate(Vector3D.UnitX) - pose.Rotation.Rotate(Vector3D.UnitX)).Length, 0, 1e-6);
+            }
+        }
+        // 手元から1つの世界の指示を変えても、GPU の中で決めたほかの世界の指示は残る。
+        device.SetMotor(0, 0, null, 0);
+        host.SetMotor(0, 0, null, 0);
+        Steps();
+        for (var w = 0; w < 3; w++)
+            Assert.Equal(host.Placement(w, 2), device.Placement(w, 2));
+    }
+
     // ---- 画面のシーン ----
 
     private static Scene Load(string name)

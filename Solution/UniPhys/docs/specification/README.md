@@ -26,6 +26,7 @@
 | 19 | [膨張する宇宙](19_universe.md) | §4.6 | M8（N-11） |
 | 20 | [数値相対論](20_numerical_relativity.md) | §4.2、§4.6 | M9-T01、T02、T04 |
 | 21 | [引き裂かれる星、ぶつかる星](21_star_disruption.md) | §10.2 | M9-T06 |
+| 22 | [学習](22_learning.md) | §2.1、§10 | M10 |
 | — | [要件の対応表](traceability.md) | §2.1、§2.6 | 全段階 |
 | — | [未決事項](open_questions.md) | §12 | 随時更新 |
 

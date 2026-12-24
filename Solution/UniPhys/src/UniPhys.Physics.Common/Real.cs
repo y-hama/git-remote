@@ -12,6 +12,9 @@ public interface IReal<T>
     static abstract T From(double value);
     static abstract T From(int value);
     static abstract T From(long value);
+    /// <summary>FP64 を使えない GPU でも動くように、FP64 を経ずに変える。</summary>
+    static abstract T FromFloat(float value);
+    static abstract float ToFloat(T value);
     static abstract double ToDouble(T value);
     static abstract int ToInt(T value);
     static abstract long ToLong(T value);
@@ -29,6 +32,8 @@ public readonly struct Fp32 : IReal<float>
     public static float From(double value) => (float)value;
     public static float From(int value) => value;
     public static float From(long value) => value;
+    public static float FromFloat(float value) => value;
+    public static float ToFloat(float value) => value;
     public static double ToDouble(float value) => value;
     public static int ToInt(float value) => (int)value;
     public static long ToLong(float value) => (long)value;
@@ -45,6 +50,8 @@ public readonly struct Fp64 : IReal<double>
     public static double From(double value) => value;
     public static double From(int value) => value;
     public static double From(long value) => value;
+    public static double FromFloat(float value) => value;
+    public static float ToFloat(double value) => (float)value;
     public static double ToDouble(double value) => value;
     public static int ToInt(double value) => (int)value;
     public static long ToLong(double value) => (long)value;
