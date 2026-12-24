@@ -1,0 +1,42 @@
+@inherits AppComponent
+@using System.Globalization
+@* 学習設定の画面の上の帯。ユニット（下の普段の画面で編集する）とコードを切り替え、回し方を決めて実行する。 *@
+
+<nav class="menubar learning-bar" data-testid="learning-bar">
+    <button data-testid="learning-close" @onclick="() => App.LearningAct(LearningAction.LearningClose)">← @L["LearningBack"]</button>
+    <strong>@L["LearningOpen"]</strong>
+    <button aria-pressed="@(App.CodeTab ? "false" : "true")" data-testid="learning-tab-unit" @onclick="() => App.ShowTab(false)">@L["LearningUnit"]</button>
+    <button aria-pressed="@(App.CodeTab ? "true" : "false")" data-testid="learning-tab-code" @onclick="() => App.ShowTab(true)">@L["LearningCode"]</button>
+    @if (!App.CodeTab)
+    {
+        <button data-testid="learning-recopy" title="@L["LearningRecopyHint"]" @onclick="() => App.LearningAct(LearningAction.LearningRecopy)">@L["LearningRecopy"]</button>
+    }
+    <button data-testid="learning-load" title="@L["LearningFileHint"]" @onclick="App.LoadLearning">@L["LearningLoad"]</button>
+    <button data-testid="learning-save" title="@L["LearningFileHint"]" @onclick="App.SaveLearning">@L["LearningSave"]</button>
+    <span class="spacer"></span>
+    @if (App.Setup is { } s)
+    {
+        @Number("units", "LearningUnits", s.Units, v => s.Units = (int)v)
+        @Number("speed", "LearningSpeed", s.Speed, v => s.Speed = v)
+        @Number("trial", "LearningTrial", s.TrialTime, v => s.TrialTime = v)
+        @Number("every", "LearningEvery", s.Every, v => s.Every = (int)v)
+        @Number("image", "LearningImage", s.ImageSize, v => s.ImageSize = (int)v)
+        @Number("seed", "LearningSeed", s.Seed, v => s.Seed = (int)v)
+        <button class="run" data-testid="learning-run" disabled="@App.Preparing" @onclick="() => App.LearningAct(LearningAction.LearningRun)">▶ @L[App.Preparing ? "LearningPreparing" : "LearningRun"]</button>
+    }
+</nav>
+
+@code {
+    private RenderFragment Number(string id, string key, double value, Action<double> set) =>
+        @<label title="@L[key + "Hint"]">@L[key]<input data-testid="@($"learning-{id}")" inputmode="decimal" value="@value.ToString(CultureInfo.InvariantCulture)" @onchange="e => Change(e, set)" /></label>;
+
+    private async Task Change(ChangeEventArgs e, Action<double> set)
+    {
+        if (App.Setup is not { } now || !double.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
+            return;
+        var before = now.Clone();
+        set(value);
+        if (!await App.SaveSetup(now))
+            await App.SaveSetup(before);
+    }
+}

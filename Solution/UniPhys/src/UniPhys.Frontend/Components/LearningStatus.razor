@@ -1,0 +1,20 @@
+@inherits AppComponent
+@using System.Globalization
+@* 裏で学習している間、描画領域の上に出す。進捗表示をオンにすると、最新の方策で動くユニットを映す。 *@
+
+@if (App.Status?.Learning is { Editing: false } l && (l.Running || l.Error.Length > 0))
+{
+    <div class="learning-status" data-testid="learning-status">
+        @if (l.Error.Length > 0)
+        {
+            <span class="error">@L["LearningFailed"]: @l.Error</span>
+        }
+        else
+        {
+            <span>@string.Format(L["LearningProgress"], l.Units, l.Rounds, l.Reward.ToString("0.###", CultureInfo.InvariantCulture), l.Ratio.ToString("0.##", CultureInfo.InvariantCulture))</span>
+            <button aria-pressed="@(l.Watching ? "true" : "false")" data-testid="learning-watch" title="@L["LearningWatchHint"]"
+                    @onclick="() => App.LearningAct(l.Watching ? LearningAction.LearningUnwatch : LearningAction.LearningWatch)">@L["LearningWatch"]</button>
+        }
+        <button data-testid="learning-stop" @onclick="() => App.LearningAct(LearningAction.LearningStop)">@L["LearningStop"]</button>
+    </div>
+}

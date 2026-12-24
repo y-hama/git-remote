@@ -75,7 +75,7 @@ public sealed class AppFixture : IAsyncLifetime
         folder.Delete(true);
     }
 
-    private static DirectoryInfo Root
+    public static DirectoryInfo Root
     {
         get
         {

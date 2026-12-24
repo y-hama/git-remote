@@ -1,0 +1,65 @@
+@inherits AppComponent
+@* 学習設定の画面の「コード」。左に C# のコード、右に使える物の名前と、確かめた結果。 *@
+
+<main class="code-panel">
+    <textarea data-testid="learning-source" spellcheck="false" wrap="off" @onchange="e => Change(e.Value?.ToString() ?? string.Empty)" value="@App.Setup?.Code"></textarea>
+    <section class="panel">
+        <h2>@L["LearningCheckTitle"]</h2>
+        <div class="tools"><button class="wide" data-testid="learning-check" disabled="@App.Preparing" @onclick="() => App.LearningAct(LearningAction.LearningCheck)">@L[App.Preparing ? "LearningPreparing" : "LearningCheck"]</button></div>
+        <div class="scroll">
+            @if (App.CodeReport is { } report)
+            {
+                <pre class="report @(report.IsError ? "error" : "")" data-testid="learning-report">@report.Text</pre>
+            }
+            <h3>@L["LearningNames"]</h3>
+            <p class="hint">@L["LearningNamesHint"]</p>
+            @if (App.Setup?.Reason is { } reason)
+            {
+                <p class="warning">@L[reason]</p>
+            }
+            @foreach (var (key, names) in Names)
+            {
+                <h3>@L[key]</h3>
+                <div class="names">@string.Join("\n", names)</div>
+            }
+            <h3>@L["LearningApi"]</h3>
+            <pre class="report">@Api</pre>
+        </div>
+    </section>
+</main>
+
+@code {
+    private const string Api = """
+        Setup(Setup s)
+          s.Angle(関節, reach, most)
+          s.Torque(関節, most)
+          s.Vary(体, joint, lift, speed)
+
+        Unit u
+          u.Body(物).Position / .Start
+                    .Velocity / .Angular
+                    .Down / .Up / .Touches
+                    .Force / .Local(v)
+          u.Joint(関節).Angle / .Rate / .Torque
+          u.Camera(カメラ, 番号)
+          u.Action(i) / u.ActionChange(i)
+          u.ActionCount / u.Time
+
+        Pixels p
+          p.Width / p.Height
+          p.R(x,y) / .G / .B / .Depth(x,y)
+          p.Find(r, g, b).X / .Y / .Size / .Depth
+          p.Camera
+        """;
+
+    private IEnumerable<(string, IEnumerable<string>)> Names => App.Setup is { } s
+        ? [("LearningBodies", s.Bodies), ("LearningJoints", s.Joints), ("LearningCameras", s.Cameras)] : [];
+
+    private async Task Change(string code)
+    {
+        if (App.Setup is not { } setup)
+            return;
+        setup.Code = code;
+        await App.SaveSetup(setup);
+    }
+}

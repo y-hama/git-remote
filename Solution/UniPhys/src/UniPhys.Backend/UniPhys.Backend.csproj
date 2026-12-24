@@ -7,6 +7,7 @@
   <ItemGroup>
     <ProjectReference Include="../UniPhys.Contracts/UniPhys.Contracts.csproj" />
     <ProjectReference Include="../UniPhys.Core/UniPhys.Core.csproj" />
+    <ProjectReference Include="../UniPhys.Learning/UniPhys.Learning.csproj" />
     <ProjectReference Include="../UniPhys.Compute/UniPhys.Compute.csproj" />
     <ProjectReference Include="../UniPhys.Physics.Continuum/UniPhys.Physics.Continuum.csproj" />
     <ProjectReference Include="../UniPhys.Physics.Micro/UniPhys.Physics.Micro.csproj" />

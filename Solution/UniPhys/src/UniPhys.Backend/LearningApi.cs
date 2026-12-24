@@ -1,0 +1,196 @@
+using System.Globalization;
+using Grpc.Core;
+using UniPhys.Contracts;
+using UniPhys.Core;
+using UniPhys.Learning;
+using UniPhys.Physics.Continuum;
+using ILGPU.Runtime;
+using P = UniPhys.Contracts;
+
+namespace UniPhys.Backend;
+
+/// <summary>学習設定の画面と、裏で回す学習。</summary>
+public sealed class LearningApi(Engine engine) : LearningService.LearningServiceBase
+{
+    // コンパイルと世界の準備は時間がかかるので、1つずつ行う。
+    private static readonly SemaphoreSlim building = new(1);
+
+    public override async Task<LearningSetupData> Get(Empty request, ServerCallContext context)
+    {
+        var setup = await engine.Invoke(e => e.LearningSetup);
+        var p = setup.Properties;
+        var data = new LearningSetupData { Code = setup.Code, Units = p.Units, Speed = p.Speed, TrialTime = p.TrialTime, Every = p.Every, ImageSize = p.ImageSize, Seed = p.Seed };
+        try
+        {
+            using var accelerator = engine.Devices.CreateCpuAccelerator();
+            var names = UserWorld.NamesOf(accelerator, setup.Unit, f => engine.Meshes.Find(f)?.Mesh);
+            data.Bodies.Add(names.Bodies);
+            data.Joints.Add(names.Joints);
+            data.Cameras.Add(names.Cameras);
+        }
+        // 学習できないユニットは、理由を画面に出す。
+        catch (Exception e) when (e is BatchException or WorldException)
+        {
+            data.Reason = new() { Ja = e.Message, En = e.Message };
+        }
+        return data;
+    }
+
+    public override Task<Result> Set(LearningSetupData r, ServerCallContext context)
+    {
+        if (r.Units is < 1 or > 65536 || !(r.TrialTime is > 0 and <= 3600) || !(r.Speed is >= 0 and < double.PositiveInfinity) || r.Every is < 1 or > 1000 || r.ImageSize is < 4 or > 256)
+            return Task.FromResult(Mapping.Invalid(new("ユニット数は 1〜65536、試しの長さは 3600 秒まで、判断の間隔は 1〜1000、画像は 4〜256 画素にしてください",
+                "Units 1-65536, trial up to 3600 s, interval 1-1000, image 4-256 pixels")));
+        return engine.Invoke(e =>
+        {
+            var before = e.LearningSetup;
+            var after = before with { Code = r.Code.ReplaceLineEndings("\n"), Properties = new(r.Units, r.Speed, r.TrialTime, r.Every, r.ImageSize, r.Seed) };
+            if (after != before)
+                e.SetSetup(after);
+            return new Result();
+        });
+    }
+
+    /// <summary>ユニット、コード、回し方の組のファイル。中身は、学習設定を持つシーンと同じ形式。</summary>
+    public const string Extension = ".uniphys-learn.json";
+
+    public override async Task<Result> Save(PathRequest request, ServerCallContext context)
+    {
+        var path = Path.GetFullPath(request.Path);
+        if (!path.EndsWith(Extension, StringComparison.OrdinalIgnoreCase))
+            path += Extension;
+        var setup = await engine.Invoke(e => e.LearningSetup);
+        try
+        {
+            SceneSerializer.Save(setup.Unit with { Learning = setup }, path);
+            return new();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return Mapping.Invalid(new("ファイルに保存できません", "Cannot save the file"));
+        }
+    }
+
+    public override async Task<Result> Load(PathRequest request, ServerCallContext context)
+    {
+        try
+        {
+            var path = Path.GetFullPath(request.Path);
+            if (SceneSerializer.Load(path, out var changed).Learning is not { } setup)
+                return Mapping.Invalid(new("学習設定のファイルではありません", "This is not a learning setup file"));
+            engine.Meshes.LoadAll(setup.Unit);
+            return await engine.Invoke(e =>
+            {
+                if (e.Busy)
+                    return SceneApi.Recording;
+                e.LoadLearning(setup);
+                return new Result();
+            });
+        }
+        catch (SceneFormatException e)
+        {
+            return Mapping.Invalid(e.Text);
+        }
+        catch (MeshFormatException e)
+        {
+            return Mapping.Invalid(e.Text);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return Mapping.Invalid(new("ファイルを開けません", "Cannot open the file"));
+        }
+    }
+
+    public override async Task<LearningResult> Act(LearningRequest request, ServerCallContext context)
+    {
+        var done = new LearningResult { Result = new() };
+        switch (request.Action)
+        {
+            case LearningAction.LearningOpen:
+            case LearningAction.LearningClose:
+            case LearningAction.LearningRecopy:
+                return await engine.Invoke(e =>
+                {
+                    if (e.Busy)
+                        return new LearningResult { Result = SceneApi.Recording };
+                    if (request.Action == LearningAction.LearningOpen)
+                    {
+                        if (engine.Learning is { } run)
+                            run.Watching = false;
+                        e.OpenLearning();
+                    }
+                    else if (request.Action == LearningAction.LearningClose)
+                        e.CloseLearning();
+                    else
+                        e.RecopyUnit();
+                    return done;
+                });
+            case LearningAction.LearningCheck:
+            case LearningAction.LearningRun:
+                await building.WaitAsync(context.CancellationToken);
+                try
+                {
+                    var setup = await engine.Invoke(e => e.LearningSetup);
+                    engine.Meshes.LoadAll(setup.Unit);
+                    if (request.Action == LearningAction.LearningCheck)
+                        done.Report = await Task.Run(() => Check(setup));
+                    else
+                    {
+                        // 前の学習を先に終え、デバイスのメモリを空ける。
+                        var before = await engine.Invoke(e => e.TakeLearning());
+                        before?.Dispose();
+                        var run = await Task.Run(() => new LearningRun(engine.Devices, setup, engine.Meshes.Find, engine.Redraw));
+                        await engine.Invoke(e =>
+                        {
+                            e.SetLearning(run)?.Dispose();
+                            e.CloseLearning();
+                            return true;
+                        });
+                    }
+                    return done;
+                }
+                // 書いたコードは CPU でも動くので、どんな失敗も、理由を画面に返す。
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    var text = e is MeshFormatException m ? m.Text.Ja : e.InnerException is { } inner ? $"{e.Message}\n{inner.Message}" : e.Message;
+                    return new() { Result = Mapping.Invalid(new(text, text)) };
+                }
+                finally
+                {
+                    building.Release();
+                }
+            case LearningAction.LearningStop:
+                var stopped = await engine.Invoke(e => e.TakeLearning());
+                stopped?.Dispose();
+                engine.Redraw();
+                return done;
+            default:
+                if (engine.Learning is { } watched)
+                    watched.Watching = request.Action == LearningAction.LearningWatch;
+                engine.Redraw();
+                return done;
+        }
+    }
+
+    /// <summary>1ユニットだけを CPU で作り、今の値を文にする。</summary>
+    private string Check(LearningSetup setup)
+    {
+        using var accelerator = engine.Devices.CreateCpuAccelerator();
+        using var world = new UserWorld(accelerator, setup.Unit, setup.Code, setup.Properties, engine.Meshes.Find, f => engine.Meshes.Find(f)?.Mesh, 1);
+        var (observations, features) = world.Look();
+        using var actions = accelerator.Allocate1D<float>(world.Actions);
+        using var rewards = accelerator.Allocate1D<float>(1);
+        using var ends = accelerator.Allocate1D<int>(1);
+        actions.MemSetToZero();
+        world.Act(actions.View, rewards.View, ends.View);
+        accelerator.Synchronize();
+        static string List(IEnumerable<float> values) => string.Join(", ", values.Select(v => v.ToString("0.###", CultureInfo.InvariantCulture)));
+        return string.Join('\n',
+        [
+            $"行動の数: {world.Actions}　判断の間隔: {world.Time:0.####} s",
+            $"方策に見せる値（{observations.Length}個）: {List(observations)}",
+            .. features.Select((f, i) => $"カメラ{i}の画像から取り出した値: {List(f)}"),
+            $"行動が 0 の時の、1回目の報酬: {List(rewards.GetAsArray1D())}",
+        ]);
+    }
+}

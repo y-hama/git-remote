@@ -68,6 +68,19 @@ public sealed record ViewSettings(FreeCamera FreeCamera)
 /// <summary>弾性体の解き方。Mpm は、ニュートン力学による検証用で、Gpr の結果と見比べるために使う。</summary>
 public enum ElasticMethod { Gpr, Mpm }
 
+/// <summary>学習の回し方。</summary>
+/// <param name="Units">同時に並べるユニット（世界）の数。</param>
+/// <param name="Speed">1つの世界の実時間比の目標。0 は上限なし。</param>
+/// <param name="TrialTime">1回の試しの長さ [s]。</param>
+/// <param name="Every">方策を呼ぶ間隔。物理のステップの数。</param>
+/// <param name="ImageSize">学習で使うカメラの画像の、一辺の画素の数。</param>
+public sealed record LearningProperties(int Units = 256, double Speed = 0, double TrialTime = 10, int Every = 5, int ImageSize = 32, int Seed = 1);
+
+/// <summary>学習設定。何を学ばせるかは、すべてユーザが決める。</summary>
+/// <param name="Unit">ユニット（学習させる環境の物の配置）。学習設定を持たないシーン。</param>
+/// <param name="Code">観測、報酬、打ち切る条件などを書いた C# のコード。</param>
+public sealed record LearningSetup(Scene Unit, string Code, LearningProperties Properties);
+
 /// <summary>
 /// 時刻0のシーンの定義。不変であり、描画など他のスレッドへそのまま渡せる。
 /// 時間発展で変わる状態はここには持たない。
@@ -81,6 +94,8 @@ public sealed record Scene(SceneScale Scale, ViewSettings View)
     public Vector3D Gravity { get; init; }
     /// <summary>時間倍率。1秒に進める、シミュレーションの時間 [s]。</summary>
     public double TimeScale { get; init; } = 1;
+    /// <summary>学習設定。まだ作っていなければ null。</summary>
+    public LearningSetup? Learning { get; init; }
 
     public static Scene Create(SceneScale scale) => new(scale, new ViewSettings(new FreeCamera(
         Vector3D.Zero, 8 * Units.CharacteristicLength(scale), -Math.PI / 3, Math.PI / 6, Math.PI / 4)))

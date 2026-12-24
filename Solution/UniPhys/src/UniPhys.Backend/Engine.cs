@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using UniPhys.Compute;
 using UniPhys.Core;
+using UniPhys.Learning;
 using UniPhys.Physics;
 using UniPhys.Physics.Continuum;
 using UniPhys.Physics.Micro;
@@ -33,6 +34,8 @@ public sealed record EngineState(Scene Scene, long Revision, RunState Run, long 
     public double StepsPerSecond { get; init; }
     /// <summary>出力する画像の縦横比。画面には、その範囲がすべて入るように描く。null なら普段の範囲。</summary>
     public double? PreviewAspect { get; init; }
+    /// <summary>学習設定の画面を開いていて、編集の対象がユニットか。</summary>
+    public bool EditingUnit { get; init; }
     public OutputState? Output { get; init; }
 }
 
@@ -116,6 +119,9 @@ public sealed class Engine : IDisposable
     private readonly List<SeriesRow> series = [];
     private Recorder? recorder;
     private long outputId;
+    /// <summary>学習設定の画面を開いている間、普段のシーンを預かる。</summary>
+    private Scene? stashed;
+    private volatile LearningRun? learning;
 
     private volatile EngineState state;
     private volatile RenderedFrame? frame;
@@ -149,6 +155,11 @@ public sealed class Engine : IDisposable
     public EngineState State => state;
     public RenderStats Stats => stats;
     public RenderedFrame? LatestFrame => frame;
+    /// <summary>裏で回している学習。無ければ null。</summary>
+    public LearningRun? Learning => learning;
+    public ComputeDevices Devices => devices;
+    /// <summary>画面に出すものが変わった。</summary>
+    public void Redraw() => changed.Set();
 
     /// <summary>スレッドが例外で止まった時に完了する。ホストはこれを受けて終了する。</summary>
     public TaskCompletionSource<Exception> Failed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -189,6 +200,8 @@ public sealed class Engine : IDisposable
     /// <summary>number のフレームで画素に写っている物体。そのフレームが古すぎる時は expired。</summary>
     public async Task<(Guid? Node, bool Expired)> PickAsync(long number, int x, int y)
     {
+        if (learning?.Watching == true)
+            return (null, false);
         if (Find(number) is not { } frame)
             return (null, true);
         if (frame.Joints && JointMarks.Pick(frame.Scene, frame.Camera, x + 0.5, y + 0.5, frame.Width, frame.Height) is { } joint)
@@ -230,6 +243,7 @@ public sealed class Engine : IDisposable
         simulation.Join();
         rendering.Join();
         encoding.Join();
+        learning?.Dispose();
         session.Reset();
     }
 
@@ -360,7 +374,7 @@ public sealed class Engine : IDisposable
             Scene = scene, World = world, Halt = session.Halt, TimeStep = session.TimeStep,
             Shown = world is null ? scene : ReferenceEquals(scene, view.Scene) && ReferenceEquals(world, view.World) ? view.Shown : world.Place(scene),
             Revision = session.Revision, Run = session.State, Step = session.Step, Time = session.Time, TimeScale = session.TimeScale,
-            Dirty = !ReferenceEquals(scene.Nodes, saved.Nodes) || scene.Roots != saved.Roots || scene.Method != saved.Method || scene.Gravity != saved.Gravity, StepsPerSecond = stepsPerSecond, Controls = session.Controls,
+            Dirty = !ReferenceEquals(scene.Nodes, saved.Nodes) || scene.Roots != saved.Roots || scene.Method != saved.Method || scene.Gravity != saved.Gravity || scene.Learning != saved.Learning, StepsPerSecond = stepsPerSecond, Controls = session.Controls,
         };
         changed.Set();
     }
@@ -422,12 +436,20 @@ public sealed class Engine : IDisposable
                 }
 
                 var s = state;
+                // 進捗表示の間は、学習の実行世界を、普段の視点から映す。
+                var watching = learning?.Placed;
+                if (watching is not null)
+                    s = s with
+                    {
+                        Shown = watching with { View = s.Scene.View with { ActiveCamera = s.Scene.View.ActiveCamera is { } a && watching.Nodes.ContainsKey(a) ? a : null } },
+                        World = null, Selection = null,
+                    };
                 var camera = Camera.Of(s.Shown);
                 if (s.PreviewAspect is { } aspect)
                     camera = camera.Contain(s.Width, s.Height, aspect).Contain(aspect, 1, (double)s.Width / s.Height);
                 var handle = s.Run == RunState.Running ? null : Gizmo.For(s.Shown, s.Selection, s.GizmoMode);
                 // 関節の印は、ハンドルと同じく、動かしている間は出さない。
-                var joints = s.Run != RunState.Running;
+                var joints = s.Run != RunState.Running && watching is null;
                 var next = ((object)s.Shown.Nodes, camera, s.Width, s.Height, s.Step, renderDevice, s.Scene.View.ShowGrid, s.Scene.View.ShowAxes, s.Scene.View.AmbientLight, s.Scene.View.IndirectLight, s.Scene.View.ShowHeat, s.Scene.View.HeatRange, s.Scene.View.Glow, handle, joints);
                 // 止まっていて画面が変わらない間は、光線を1画素に1本ずつ足して、輪郭や影を滑らかにする。
                 var refine = next.Equals(last) && s.Run != RunState.Running && s.Output?.Phase != OutputPhase.Working && samples < (s.Scene.View.IndirectLight ? RayTracer.IndirectSamples : RayTracer.FullSamples);
@@ -637,8 +659,90 @@ public sealed class Engine : IDisposable
                 engine.recorder?.Cancel();
         }
 
+        public LearningRun? TakeLearning() => Interlocked.Exchange(ref engine.learning, null);
+
+        /// <summary>学習を差し替える。前のものは返すので、呼んだ側が別のスレッドで捨てる。</summary>
+        public LearningRun? SetLearning(LearningRun run) => Interlocked.Exchange(ref engine.learning, run);
+
+        /// <summary>普段のシーン。学習設定の画面を開いている間は、預かっているもの。</summary>
+        public Scene MainScene => engine.stashed ?? Session.Scene;
+
+        private static LearningSetup Fresh(Scene main) => new(main with { Learning = null }, UserCode.Template, new());
+
+        /// <summary>学習設定。まだ無ければ、今のシーンを写したユニットと、空のコード。</summary>
+        public LearningSetup LearningSetup
+        {
+            get
+            {
+                var setup = MainScene.Learning ?? Fresh(MainScene);
+                return engine.stashed is null ? setup : setup with { Unit = Session.Scene with { Learning = null } };
+            }
+        }
+
+        public void SetSetup(LearningSetup setup)
+        {
+            if (engine.stashed is { } main)
+                engine.stashed = main with { Learning = setup };
+            else
+            {
+                // 普段のシーンの物理の状態を変えないよう、そのまま差し替える。
+                Session.SetLearning(setup);
+            }
+        }
+
+        public void OpenLearning()
+        {
+            if (engine.stashed is not null)
+                return;
+            var main = Session.Scene;
+            main = main with { Learning = main.Learning ?? Fresh(main) };
+            engine.drag = null;
+            Session.Load(main.Learning.Unit);
+            engine.stashed = main;
+            View = View with { Selection = null, EditingUnit = true };
+        }
+
+        public void CloseLearning()
+        {
+            if (engine.stashed is not { } main)
+                return;
+            var unit = Session.Scene;
+            engine.drag = null;
+            engine.stashed = null;
+            // 何も変えていなければ、ユニットは同じものにする（未保存とみなさないように）。
+            Session.Load(main with { Learning = main.Learning! with { Unit = unit with { Learning = null } } });
+            View = View with { Selection = null, EditingUnit = false };
+        }
+
+        /// <summary>読み込んだ学習設定に差し替える。開いていれば、編集の対象も読み込んだユニットにする。</summary>
+        public void LoadLearning(LearningSetup setup)
+        {
+            if (engine.stashed is not { } main)
+            {
+                Session.SetLearning(setup);
+                return;
+            }
+            engine.drag = null;
+            engine.stashed = main with { Learning = setup };
+            Session.Load(setup.Unit);
+            View = View with { Selection = null };
+        }
+
+        public void RecopyUnit()
+        {
+            if (engine.stashed is not { } main)
+                return;
+            engine.drag = null;
+            Session.Load(main with { Learning = null });
+            View = View with { Selection = null };
+        }
+
         public void Replace(Scene scene, string? path)
         {
+            engine.stashed = null;
+            if (TakeLearning() is { } old)
+                _ = Task.Run(old.Dispose);
+            View = View with { EditingUnit = false };
             Session.Load(scene);
             engine.saved = scene;
             engine.drag = null;
@@ -662,7 +766,7 @@ public sealed class Engine : IDisposable
 
         public EditOutcome? BeginDrag(long number, double x, double y)
         {
-            if (View.Selection is not { } id)
+            if (engine.learning?.Watching == true || View.Selection is not { } id)
                 return null;
             if (engine.Find(number) is not { } frame)
                 return null;

@@ -1,0 +1,270 @@
+using ILGPU;
+using ILGPU.Algorithms;
+using ILGPU.Runtime;
+using UniPhys.Core;
+using UniPhys.Physics;
+using UniPhys.Physics.Continuum;
+using UniPhys.Rendering;
+
+namespace UniPhys.Learning;
+
+/// <summary>ユニットを並べた世界に、画面で書いたコードの観測、報酬、打ち切る条件を付けて、学ぶ相手にする。</summary>
+public sealed class UserWorld : ILearningWorld
+{
+    private readonly SceneBatch scene;
+    private readonly CameraBatch? cameras;
+    private readonly IUserKernels code;
+    private readonly List<MemoryBuffer> buffers = [];
+    private readonly UnitLayout layout;
+    private readonly Unit unit;
+    private readonly int lastSteps, every, imageSize, seed;
+    private readonly ArrayView<float> poses, depths, observed;
+    private readonly ArrayView<uint> color;
+    private readonly ArrayView<int> marks, featureCounts, observationCounts;
+    private readonly ArrayView<JointGoal> goals;
+    private readonly ArrayView<float> changes;
+    private readonly Action<ArrayView<JointGoal>> command;
+    private readonly Action<ArrayView<int>, ArrayView<float>>? change;
+    private readonly Action<Index1D, int, int, ArrayView<Move>, ArrayView<float>, ArrayView<float>, ArrayView<JointGoal>> aim;
+    private readonly Action<Index1D, Restarts, ArrayView<int>, ArrayView<int>, ArrayView<float>, ArrayView<float>> renew;
+    private readonly Action<Index1D, int, int, int, ArrayView<float>, ArrayView<float>, ArrayView<float>> join;
+    private readonly ArrayView<Move> moves;
+    private readonly (float Joint, float Lift, float Speed) vary;
+    private uint restarts;
+
+    /// <param name="scene">ユニットのシーン。</param>
+    /// <exception cref="UserCodeException">コードをコンパイルできないか、設定が正しくない。</exception>
+    /// <exception cref="BatchException">まだ同時に動かせない物がある。</exception>
+    public UserWorld(Accelerator accelerator, Scene scene, string source, LearningProperties properties, Func<string, MeshBvh?> meshBvh, Func<string, Mesh?> mesh, int worlds)
+    {
+        if (properties.Units < 1 || properties.TrialTime <= 0 || properties.Every < 1 || properties.ImageSize is < 4 or > 256)
+            throw new UserCodeException("ユニット数、試しの長さ、判断の間隔、画像の大きさを確かめてください");
+        this.scene = new(scene, accelerator, mesh, worlds);
+        try
+        {
+            (every, imageSize, seed) = (properties.Every, properties.ImageSize, properties.Seed);
+            var step = every * this.scene.TimeStep;
+            lastSteps = Math.Max(1, (int)Math.Round(properties.TrialTime / step));
+            var objects = scene.InTreeOrder().OfType<SceneObject>().ToList();
+            var eyes = objects.Where(n => n.Trait(TraitKeys.Camera) is not null).Select(n => n.Id).ToList();
+            var joints = this.scene.Joints;
+            var names = Names(scene, this.scene);
+            code = UserCode.Compile(source, names);
+            var setup = new Setup();
+            code.Setup(setup);
+            if (setup.Moves.Count == 0)
+                throw new UserCodeException("Setup で、動かす関節を1つ以上決めてください（s.Angle か s.Torque）");
+            int Named(IReadOnlyList<string> list, string name, string kind) =>
+                list.Count(n => n == name) == 1 ? list.ToList().IndexOf(name) : throw new UserCodeException($"Setup: 「{name}」という{kind}が、ユニットに1つだけある必要があります。あるのは: {string.Join("、", list)}");
+            var chosen = setup.Moves.Select((m, i) => new Move
+            {
+                Joint = Named(names.Joints, m.Joint, "関節"), Action = i, Torque = m.Torque ? 1 : 0, Reach = m.Reach, Most = m.Most,
+            }).ToArray();
+            Actions = chosen.Length;
+
+            var launcher = new Launcher(accelerator, false);
+            code.Load(launcher);
+            aim = launcher.Load<int, int, ArrayView<Move>, ArrayView<float>, ArrayView<float>, ArrayView<JointGoal>>(AimKernel);
+            renew = launcher.Load<Restarts, ArrayView<int>, ArrayView<int>, ArrayView<float>, ArrayView<float>>(RenewKernel);
+            join = launcher.Load<int, int, int, ArrayView<float>, ArrayView<float>, ArrayView<float>>(JoinKernel);
+
+            ArrayView<T> Take<T>(long count) where T : unmanaged
+            {
+                var buffer = accelerator.Allocate1D<T>(Math.Max(1, count));
+                buffer.MemSetToZero();
+                buffers.Add(buffer);
+                return buffer.View;
+            }
+            var state = StateLayout.Size(this.scene.Bodies.Count, joints.Count);
+            moves = Take<Move>(Actions);
+            moves.CopyFromCPU(chosen);
+            (marks, goals) = (Take<int>(worlds), Take<JointGoal>((long)worlds * Actions));
+            var size = imageSize * imageSize;
+            if (eyes.Count > 0)
+            {
+                cameras = new(accelerator, scene, this.scene.Bodies, eyes, worlds, imageSize, imageSize, meshBvh);
+                (color, depths, poses) = (Take<uint>(cameras.Length), Take<float>(cameras.Length), Take<float>((long)worlds * this.scene.Bodies.Count * 7));
+            }
+            layout = new()
+            {
+                Bodies = this.scene.Bodies.Count, Joints = joints.Count, State = state, Actions = Actions, Cameras = eyes.Count, Features = Features.Most, Time = (float)step,
+            };
+            unit = new()
+            {
+                States = Take<float>((long)worlds * state), First = Take<float>(state), Actions = Take<float>((long)worlds * Actions), Before = Take<float>((long)worlds * Actions),
+                Seen = Take<float>((long)worlds * eyes.Count * Features.Most), Ages = Take<int>((long)worlds * 2), Layout = layout,
+            };
+            featureCounts = Take<int>((long)worlds * eyes.Count);
+            observed = Take<float>((long)worlds * Observation.Most);
+            observationCounts = Take<int>(worlds);
+
+            command = this.scene.Commander([.. chosen.Select(m => (joints[m.Joint], m.Torque != 0 ? JointControl.Torque : JointControl.Angle, 20.0, (double)m.Most))]);
+            if (setup.Variation is { } v)
+            {
+                var body = this.scene.Bodies[Named(names.Bodies, v.Body, "物")].Id;
+                change = this.scene.Changer(body, [.. chosen.Select(m => joints[m.Joint])]);
+                changes = Take<float>((long)worlds * (ChangeLayout.Joints + Actions));
+                vary = (v.Joint, v.Lift, v.Speed);
+            }
+            this.scene.WriteStates(unit.States);
+            unit.States.SubView(0, state).CopyTo(unit.First);
+            Restart();
+            See();
+            var counts = observationCounts.GetAsArray();
+            Observations = counts[0];
+            if (Observations is 0 or > Observation.Most)
+                throw new UserCodeException(Observations == 0 ? "Observe で、方策に見せる値を1つ以上 Add してください" : $"Observe の値は {Observation.Most} 個までです");
+            if (eyes.Count > 0 && featureCounts.GetAsArray().Max() > Features.Most)
+                throw new UserCodeException($"Image で取り出す値は、画像ごとに {Features.Most} 個までです");
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
+    }
+
+    private static UnitNames Names(Scene scene, SceneBatch batch) => new([.. batch.Bodies.Select(b => scene.Nodes[b.Id].Name)], [.. batch.Joints.Select(j => scene.Nodes[j].Name)],
+        [.. scene.InTreeOrder().OfType<SceneObject>().Where(n => n.Trait(TraitKeys.Camera) is not null).Select(n => n.Name)]);
+
+    /// <summary>コードで指せる物、関節、カメラの名前。</summary>
+    /// <exception cref="BatchException">まだ同時に動かせない物がある。</exception>
+    public static UnitNames NamesOf(Accelerator accelerator, Scene scene, Func<string, Mesh?> mesh)
+    {
+        using var batch = new SceneBatch(scene, accelerator, mesh, 1);
+        return Names(scene, batch);
+    }
+
+    public int Worlds => scene.Worlds;
+    public int Observations { get; }
+    /// <summary>評価する側には、見せる値に加えて、状態のすべてを渡す。</summary>
+    public int States => Observations + layout.State;
+    public int Actions { get; }
+    /// <summary>1回の判断の時間 [s]。</summary>
+    public double Time => layout.Time;
+
+    public void Dispose()
+    {
+        cameras?.Dispose();
+        scene.Dispose();
+        foreach (var buffer in buffers)
+            buffer.Dispose();
+    }
+
+    /// <summary>すべての世界を、新しい試しの初めに戻す。</summary>
+    public void Restart()
+    {
+        marks.CopyFromCPU(Enumerable.Repeat(1, Worlds).ToArray());
+        Renew();
+    }
+
+    public void Observe(ArrayView<float> observations, ArrayView<float> states)
+    {
+        See();
+        join(Worlds * Observations, Observations, Observation.Most, 0, observed, default, observations);
+        join(Worlds * States, Observations, Observation.Most, layout.State, observed, unit.States, states);
+    }
+
+    public void Act(ArrayView<float> actions, ArrayView<float> rewards, ArrayView<int> ends)
+    {
+        aim(Worlds * Actions, Actions, layout.Bodies * StateLayout.Body, moves, unit.First, actions, goals);
+        unit.Actions.CopyTo(unit.Before);
+        actions.SubView(0, Worlds * Actions).CopyTo(unit.Actions);
+        command(goals);
+        for (var i = 0; i < every; i++)
+            scene.Step();
+        scene.WriteStates(unit.States);
+        code.Judge(Worlds, unit, new() { Rewards = rewards, Ends = ends, LastSteps = lastSteps });
+        ends.SubView(0, Worlds).CopyTo(marks);
+        Renew();
+    }
+
+    /// <summary>1つ目の世界の、今の様子。画面に出す。</summary>
+    public IEnumerable<(Guid Id, Pose Pose)> Poses() => scene.Poses(0);
+
+    /// <summary>1つ目の世界の、観測と、画像から取り出した値。</summary>
+    public (float[] Observations, float[][] Features) Look()
+    {
+        See();
+        var seen = observed.SubView(0, Observations).GetAsArray();
+        if (cameras is null)
+            return (seen, []);
+        var all = unit.Seen.SubView(0, (long)layout.Cameras * Features.Most).GetAsArray();
+        var counts = featureCounts.SubView(0, layout.Cameras).GetAsArray();
+        return (seen, [.. counts.Select((n, i) => all.Skip(i * Features.Most).Take(n).ToArray())]);
+    }
+
+    private void See()
+    {
+        if (cameras is not null)
+        {
+            scene.WritePoses(poses);
+            cameras.Render(poses.Cast<BodyPose>(), color, depths);
+            code.Image(Worlds * layout.Cameras, new() { Color = color, Depths = depths, To = unit.Seen, Counts = featureCounts, Width = imageSize, Height = imageSize, Cameras = layout.Cameras });
+        }
+        code.Observe(Worlds, unit, observed, observationCounts);
+    }
+
+    private void Renew()
+    {
+        scene.Reset(marks);
+        var about = new Restarts { Actions = unit.Layout.Actions, Seed = (uint)seed, Time = restarts++, Joint = vary.Joint, Lift = vary.Lift, Speed = vary.Speed, Vary = change is null ? 0 : 1 };
+        renew(Worlds, about, marks, unit.Ages, unit.Actions, change is null ? unit.Before : changes);
+        change?.Invoke(marks, changes);
+        scene.WriteStates(unit.States);
+    }
+
+    // ---- カーネル ----
+
+    private static void AimKernel(Index1D index, int actions, int jointsAt, ArrayView<Move> moves, ArrayView<float> first, ArrayView<float> chosen, ArrayView<JointGoal> goals)
+    {
+        var m = moves[index % actions];
+        var action = XMath.Clamp(chosen[index / actions * actions + m.Action], -1f, 1f);
+        if (m.Torque != 0)
+            goals[index] = new() { Torque = action * m.Reach };
+        else
+            goals[index] = new() { Angle = first[jointsAt + m.Joint * StateLayout.Joint] + action * m.Reach, Torque = m.Most };
+    }
+
+    private static void RenewKernel(Index1D world, Restarts r, ArrayView<int> marks, ArrayView<int> ages, ArrayView<float> actions, ArrayView<float> changes)
+    {
+        if (marks[world] == 0)
+            return;
+        ages[world * 2] = 0;
+        ages[world * 2 + 1]++;
+        for (var i = 0; i < r.Actions; i++)
+            actions[world * r.Actions + i] = 0;
+        if (r.Vary == 0)
+            return;
+        var size = ChangeLayout.Joints + r.Actions;
+        var seed = Randomness.Mix(r.Seed, (uint)(int)world, r.Time);
+        for (var i = 0; i < size; i++)
+        {
+            var one = Randomness.Uniform(Randomness.Mix(seed, (uint)i, 2));
+            var both = 2 * one - 1;
+            changes[world * size + i] = i == ChangeLayout.Lift ? one * r.Lift
+                : i >= ChangeLayout.Joints ? both * r.Joint
+                : i < ChangeLayout.Velocity + 2 ? both * r.Speed : 0;
+        }
+    }
+
+    /// <summary>世界ごとに、見せる値と、状態を並べる。</summary>
+    private static void JoinKernel(Index1D index, int seen, int stride, int state, ArrayView<float> observed, ArrayView<float> states, ArrayView<float> to)
+    {
+        int width = seen + state, world = index / width, i = index % width;
+        to[index] = i < seen ? observed[world * stride + i] : states[world * state + i - seen];
+    }
+
+    public struct Move
+    {
+        public int Joint, Action, Torque;
+        public float Reach, Most;
+    }
+
+    public struct Restarts
+    {
+        public int Actions, Vary;
+        public uint Seed, Time;
+        public float Joint, Lift, Speed;
+    }
+}

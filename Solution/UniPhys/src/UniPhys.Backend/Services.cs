@@ -80,6 +80,8 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
     public override async Task<Result> SaveScene(PathRequest request, ServerCallContext context)
     {
         const string extension = ".uniphys.json";
+        if (engine.State.EditingUnit)
+            return Mapping.Invalid(new("学習設定の画面を閉じてから保存してください", "Close the learning screen before saving"));
         var path = Path.GetFullPath(request.Path);
         if (!path.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
             path += extension;
@@ -506,6 +508,13 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
             Pad = UniPhys.Core.Controls.Shown(s.Scene, s.Selection),
             Controls = new() { Drive = s.Controls.Drive, Steer = s.Controls.Steer, Brake = s.Controls.Brake },
             ObjectCount = s.Scene.Nodes.Values.Count(n => n is SceneObject),
+        };
+        var run = engine.Learning;
+        var progress = run?.Progress ?? new();
+        status.Learning = new()
+        {
+            Editing = s.EditingUnit, Running = run is not null && progress.Error.Length == 0, Watching = run?.Watching == true,
+            Rounds = progress.Rounds, Reward = progress.Reward, Ratio = progress.Ratio, Units = run?.Units ?? 0, Error = progress.Error,
         };
         if (s.Selection is { } id && s.Scene.Nodes.ContainsKey(id))
         {

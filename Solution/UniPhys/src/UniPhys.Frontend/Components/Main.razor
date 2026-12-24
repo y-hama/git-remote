@@ -12,8 +12,20 @@ else
     @* 閉じると終わる画面では、未保存の変更があれば閉じる前にブラウザが確認する。 *@
     <div class="shell" data-unsaved="@(Window.Enabled && App.Status?.Dirty == true && !App.Exited)">
         <header class="title" data-testid="title">UniPhys — @App.FileTitle@(App.Status?.Dirty == true ? " *" : "")</header>
-        <MenuBar />
-        <main class="columns">
+        @if (App.Status?.Learning?.Editing == true)
+        {
+            <LearningBar />
+        }
+        else
+        {
+            <MenuBar />
+        }
+        @if (App.Status?.Learning?.Editing == true && App.CodeTab)
+        {
+            <CodePanel />
+        }
+        @* 描画領域は作り直さないよう、隠すだけにする。 *@
+        <main class="columns @(App.Status?.Learning?.Editing == true && App.CodeTab ? "hidden" : "")">
             <div class="column left">
                 <ObjectTree />
                 <div class="split-h" data-split="--tree"></div>

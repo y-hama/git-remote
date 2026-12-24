@@ -3,6 +3,10 @@
 <section class="panel scene-panel" data-testid="scene-info">
     <h2>@L["SceneInfo"]</h2>
     <div class="scroll">
+        @if (App.Status?.Learning?.Editing != true)
+        {
+            <div class="tools"><button class="wide" data-testid="learning-open" title="@L["LearningOpenHint"]" disabled="@(Recording || App.Scene?.Scale != Scale.Normal)" @onclick="() => App.LearningAct(LearningAction.LearningOpen)">@L["LearningOpen"]</button></div>
+        }
         <h3>@L["Display"]</h3>
         <label class="check" title="@L["AmbientLightHint"]"><input type="checkbox" data-testid="ambient-light" checked="@(App.Scene?.AmbientLight)" @onchange="e => App.SetView(new() { AmbientLight = (bool)e.Value! })" />@L["AmbientLight"]</label>
         <label class="check" title="@L["IndirectLightHint"]"><input type="checkbox" data-testid="indirect-light" checked="@(App.Scene?.IndirectLight)" @onchange="e => App.SetView(new() { IndirectLight = (bool)e.Value! })" />@L["IndirectLight"]</label>

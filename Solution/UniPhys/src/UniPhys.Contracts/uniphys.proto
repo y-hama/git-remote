@@ -26,6 +26,14 @@ service SimulationService {
   rpc Operate(OperateRequest) returns (Result);   // 関節のモーターとブレーキを操作する。次に呼ぶまで、その操作が続く
 }
 
+// 学習設定（仕様22）
+service LearningService {
+  rpc Get(Empty) returns (LearningSetupData);
+  rpc Set(LearningSetupData) returns (Result);
+  rpc Act(LearningRequest) returns (LearningResult);
+  rpc Save(PathRequest) returns (Result);   // ユニット、コード、回し方を1つのファイルに保存する
+  rpc Load(PathRequest) returns (Result);
+}
 service ViewService {
   rpc SetView(ViewRequest) returns (Result);
   rpc MoveCamera(CameraInput) returns (Result);
@@ -142,6 +150,37 @@ message SceneData {
   Method method = 9;
   Vec3 gravity = 10;   // 一様な重力加速度 [m/s²]
   bool operable = 13;   // 操作に従う関節がある
+}
+
+// code と回し方。何を学ばせるかは、ユーザが決める
+message LearningSetupData {
+  string code = 1;
+  int32 units = 2;        // 並べるユニットの数
+  double speed = 3;       // 1つの世界の実時間比の目標。0 は上限なし
+  double trial_time = 4;  // 1回の試しの長さ [s]
+  int32 every = 5;        // 方策を呼ぶ間隔（物理のステップ数）
+  int32 image_size = 6;
+  int32 seed = 7;
+  // ここから下は Get だけが返す。コードで指せる名前。調べられない時は reason
+  repeated string bodies = 8;
+  repeated string joints = 9;
+  repeated string cameras = 10;
+  Text reason = 11;
+}
+// OPEN は設定の画面を開き（編集の対象がユニットになる）、CLOSE は閉じる。RECOPY は今のシーンからユニットを作り直す。
+// CHECK はコードを1ユニットで確かめる。RUN は学習を始めて画面を閉じる。WATCH と UNWATCH は進捗表示の切り替え
+enum LearningAction { LEARNING_OPEN = 0; LEARNING_CLOSE = 1; LEARNING_RECOPY = 2; LEARNING_CHECK = 3; LEARNING_RUN = 4; LEARNING_STOP = 5; LEARNING_WATCH = 6; LEARNING_UNWATCH = 7; }
+message LearningRequest { LearningAction action = 1; }
+message LearningResult { Result result = 1; string report = 2; }
+message LearningData {
+  bool editing = 1;
+  bool running = 2;
+  bool watching = 3;
+  int64 rounds = 4;
+  double reward = 5;   // 最後の回の、1回の判断の報酬の平均
+  double ratio = 6;    // 1つの世界の実時間比
+  int32 units = 7;
+  string error = 8;
 }
 
 message NewSceneRequest { Scale scale = 1; }
@@ -291,6 +330,7 @@ message StatusData {
   OperateRequest controls = 27;   // 今の操作
   bool pad = 28;                   // 操作のボタンを出すか
   Text halt = 26;             // 計算を続けられずに止まった理由
+  LearningData learning = 29;
   OutputData output = 60;     // 最後に始めた静止画の保存か録画
 }
 // 系全体のエネルギーと、保存則の破れ（時刻0の値に対する比）

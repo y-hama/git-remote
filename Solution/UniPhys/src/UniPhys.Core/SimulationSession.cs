@@ -87,6 +87,9 @@ public sealed class SimulationSession(Scene scene, Func<Scene, IWorld>? build = 
     }
 
     /// <summary>別のシーンに置き換え、時刻0で停止する。</summary>
+    /// <summary>学習設定だけを差し替える。物理の計算には関わらないので、実行中でも状態を変えない。</summary>
+    public void SetLearning(LearningSetup setup) => Scene = Scene with { Learning = setup };
+
     public void Load(Scene next)
     {
         Reset();

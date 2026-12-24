@@ -30,7 +30,7 @@ public sealed record PhysicsSample(double Time, PhysicsData Data);
 /// </summary>
 public sealed class AppState : BackgroundService
 {
-    public static readonly ImmutableArray<string> SceneFiles = [".uniphys.json"], MeshFiles = [".stl", ".obj"], GroupFiles = [".uniphys-group.json"];
+    public static readonly ImmutableArray<string> SceneFiles = [".uniphys.json"], MeshFiles = [".stl", ".obj"], GroupFiles = [".uniphys-group.json"], LearningFiles = [".uniphys-learn.json"];
 
     private readonly SceneService.SceneServiceClient scenes;
     private readonly SimulationService.SimulationServiceClient simulation;
@@ -38,6 +38,7 @@ public sealed class AppState : BackgroundService
     private readonly StreamService.StreamServiceClient streams;
     private readonly DeviceService.DeviceServiceClient devices;
     private readonly OutputService.OutputServiceClient outputs;
+    private readonly LearningService.LearningServiceClient learning;
     private readonly IHostApplicationLifetime lifetime;
     private readonly ILogger<AppState> logger;
     private readonly SemaphoreSlim refresh = new(1), editing = new(1);
@@ -45,6 +46,7 @@ public sealed class AppState : BackgroundService
     public AppState(GrpcChannel channel, IHostApplicationLifetime lifetime, ILogger<AppState> logger)
     {
         (scenes, simulation, view, streams, devices, outputs) = (new(channel), new(channel), new(channel), new(channel), new(channel), new(channel));
+        learning = new(channel);
         (this.lifetime, this.logger) = (lifetime, logger);
     }
 
@@ -69,6 +71,115 @@ public sealed class AppState : BackgroundService
     public ImmutableList<PhysicsSample> History { get; private set; } = [];
 
     public ViewService.ViewServiceClient View => view;
+
+    /// <summary>学習設定の画面で編集中のコードと回し方。画面を開いていない時は null。</summary>
+    public LearningSetupData? Setup { get; private set; }
+    /// <summary>学習設定の画面のタブがコードか。false ならユニット。</summary>
+    public bool CodeTab { get; private set; }
+    /// <summary>確かめた結果か、できなかった理由。</summary>
+    public (string Text, bool IsError)? CodeReport { get; private set; }
+    /// <summary>コンパイルや世界の準備を待っている。</summary>
+    public bool Preparing { get; private set; }
+
+    public async Task ShowTab(bool code)
+    {
+        // ユニットを直した後は、コードで指せる名前が変わる。
+        if (code && !CodeTab)
+            await LoadSetup();
+        CodeTab = code;
+        Changed?.Invoke();
+    }
+
+    public async Task LearningAct(LearningAction action)
+    {
+        var slow = action is LearningAction.LearningCheck or LearningAction.LearningRun;
+        if (slow && Preparing)
+            return;
+        try
+        {
+            if (slow)
+            {
+                (Preparing, CodeReport) = (true, null);
+                Changed?.Invoke();
+                if (Setup is { } edited && !await SaveSetup(edited))
+                    return;
+            }
+            if (action == LearningAction.LearningClose && Setup is { } last)
+                await SaveSetup(last);
+            var answer = await learning.ActAsync(new() { Action = action });
+            await RefreshScene();
+            if (answer.Result.Status != Contracts.Status.Applied)
+            {
+                CodeReport = (L[answer.Result.Message], true);
+                if (action == LearningAction.LearningRun)
+                    CodeTab = true;
+                else if (!slow)
+                    Notify(CodeReport.Value.Text, true);
+            }
+            else if (action == LearningAction.LearningCheck)
+                CodeReport = (answer.Report, false);
+            else if (action is LearningAction.LearningOpen or LearningAction.LearningRecopy)
+            {
+                Selected = [];
+                CodeReport = null;
+            }
+            else if (action is LearningAction.LearningClose or LearningAction.LearningRun)
+            {
+                (Selected, Setup, CodeTab, CodeReport) = ([], null, false, null);
+                if (action == LearningAction.LearningRun)
+                    Notify(L["LearningStarted"], false);
+            }
+            if (action == LearningAction.LearningOpen && answer.Result.Status == Contracts.Status.Applied)
+                Setup = await learning.GetAsync(new());
+        }
+        catch (RpcException e)
+        {
+            logger.LogError(e, "学習の呼び出しに失敗しました");
+            Notify(e.Status.Detail, true);
+        }
+        finally
+        {
+            if (slow)
+                Preparing = false;
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>画面を読み込み直した時などに、開いている学習設定を取り直す。</summary>
+    private async Task LoadSetup()
+    {
+        Setup = await learning.GetAsync(new());
+        Changed?.Invoke();
+    }
+
+    public void SaveLearning() => ShowFiles(new(true, LearningFiles, L["LearningUnit"], async path =>
+    {
+        if (Setup is { } now && !await SaveSetup(now))
+            return;
+        if (Report(await Call(learning.SaveAsync(new() { Path = path }))))
+            Notify(L["LearningSaved"], false);
+    }));
+
+    public void LoadLearning() => ShowFiles(new(false, LearningFiles, "", async path =>
+    {
+        if (!Report(await Call(learning.LoadAsync(new() { Path = path }))))
+            return;
+        (Selected, CodeReport) = ([], null);
+        Setup = await learning.GetAsync(new());
+        Changed?.Invoke();
+    }));
+
+    public async Task<bool> SaveSetup(LearningSetupData setup)
+    {
+        Setup = setup;
+        var result = await Call(learning.SetAsync(setup));
+        if (result?.Status == Contracts.Status.Invalid)
+        {
+            Notify(L[result.Message], true);
+            Setup = await learning.GetAsync(new());
+        }
+        return result?.Status == Contracts.Status.Applied;
+    }
     public StreamService.StreamServiceClient Streams => streams;
     public bool CanEdit => Connected && Status is not null && Status.State != RunStateData.RunRunning;
     /// <summary>プロパティやハンドルの対象。状態の配信は最大0.1秒遅れるため、画面側で最後に選んだものを使う。</summary>
@@ -112,6 +223,10 @@ public sealed class AppState : BackgroundService
         if (reconnected || Scene is null || Scene.Revision != status.Revision)
             await RefreshScene();
         Connected = true;
+        if (status.Learning?.Editing == true && Setup is null && !Preparing)
+            await LoadSetup();
+        else if (status.Learning?.Editing == false && !Preparing)
+            Setup = null;
         if (reconnected)
             Selected = status.Selection.Length > 0 ? [status.Selection] : [];
         Selected = Selected.RemoveAll(id => Node(id) is null);
@@ -461,10 +576,12 @@ public sealed class AppState : BackgroundService
             _ = action();
     }
 
-    private void Report(Result? result)
+    /// <summary>理由があれば知らせる。できたら true。</summary>
+    private bool Report(Result? result)
     {
         if (result?.Message is { } message)
             Notify(L[message], true);
+        return result?.Status == Contracts.Status.Applied;
     }
 
     // ---- 静止画、録画、CSV ----

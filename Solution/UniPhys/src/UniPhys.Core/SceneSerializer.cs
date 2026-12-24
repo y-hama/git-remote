@@ -24,10 +24,12 @@ public static class SceneSerializer
         Encoder = JavaScriptEncoder.Create(UnicodeRanges.All),
     };
 
-    public static string Serialize(Scene scene)
+    public static string Serialize(Scene scene) => Write(scene).ToJsonString(Options) + "\n";
+
+    private static JsonObject Write(Scene scene)
     {
         var free = scene.View.FreeCamera;
-        return new JsonObject
+        var root = new JsonObject
         {
             ["format"] = sceneFormat,
             ["version"] = CurrentVersion,
@@ -52,7 +54,21 @@ public static class SceneSerializer
                 },
             },
             ["nodes"] = WriteNodes(scene, scene.Roots),
-        }.ToJsonString(Options) + "\n";
+        };
+        if (scene.Learning is { } learning)
+            root["learning"] = new JsonObject
+            {
+                ["unit"] = Write(learning.Unit with { Learning = null }),
+                // 差分を読みやすいよう、行ごとに書く。
+                ["code"] = new JsonArray([.. learning.Code.ReplaceLineEndings("\n").Split('\n').Select(l => (JsonNode)l!)]),
+                ["units"] = learning.Properties.Units,
+                ["speed"] = learning.Properties.Speed,
+                ["trialTime"] = learning.Properties.TrialTime,
+                ["every"] = learning.Properties.Every,
+                ["imageSize"] = learning.Properties.ImageSize,
+                ["seed"] = learning.Properties.Seed,
+            };
+        return root;
     }
 
     /// <param name="part">SceneEditor.Extract で取り出したグループ。</param>
@@ -111,6 +127,13 @@ public static class SceneSerializer
         if (root["timeScale"] is not null)
             scene = scene with { TimeScale = Get<double>(root, "timeScale") is > 0 and < double.PositiveInfinity and var rate ? rate : throw Fail("時間倍率の値が正しくありません", "The time scale is invalid") };
         scene = ReadNodes(scene, root["nodes"], null);
+        if (root["learning"] is JsonObject learning)
+            scene = scene with
+            {
+                Learning = new(Deserialize(Child(learning, "unit").ToJsonString()),
+                    string.Join('\n', (learning["code"] as JsonArray ?? []).Select(l => (string?)l ?? "")),
+                    new(Get<int>(learning, "units"), Get<double>(learning, "speed"), Get<double>(learning, "trialTime"), Get<int>(learning, "every"), Get<int>(learning, "imageSize"), Get<int>(learning, "seed"))),
+            };
         if (scene.View.ActiveCamera is { } active && (scene.Nodes.GetValueOrDefault(active) as SceneObject)?.Trait(TraitKeys.Camera) is null)
             throw Fail("使用中のカメラが見つかりません", "The active camera does not exist");
         return Checked(scene);

@@ -258,4 +258,43 @@
   <data name="Brake" xml:space="preserve"><value>ブレーキ</value></data>
   <data name="MonitorHint"><value>物に付けたカメラの映像。押すと、そのカメラから見た画面に切り替える</value></data>
   <data name="MonitorToggle"><value>映像を描画領域に並べる</value></data>
+  <data name="LearningOpen" xml:space="preserve"><value>学習設定</value></data>
+  <data name="LearningOpenHint" xml:space="preserve"><value>学習させる環境（ユニット）の配置と、コードを書く画面を開く</value></data>
+  <data name="LearningBack" xml:space="preserve"><value>シーンに戻る</value></data>
+  <data name="LearningUnit" xml:space="preserve"><value>ユニット</value></data>
+  <data name="LearningCode" xml:space="preserve"><value>コード</value></data>
+  <data name="LearningRecopy" xml:space="preserve"><value>今のシーンから写し直す</value></data>
+  <data name="LearningRecopyHint" xml:space="preserve"><value>ユニットを捨てて、普段のシーンの写しにする</value></data>
+  <data name="LearningUnits" xml:space="preserve"><value>ユニット数</value></data>
+  <data name="LearningUnitsHint" xml:space="preserve"><value>同時に学習させるユニットの数</value></data>
+  <data name="LearningSpeed" xml:space="preserve"><value>速さ</value></data>
+  <data name="LearningSpeedHint" xml:space="preserve"><value>1つのユニットの実時間比の目標。0 は上限なし</value></data>
+  <data name="LearningTrial" xml:space="preserve"><value>試し[s]</value></data>
+  <data name="LearningTrialHint" xml:space="preserve"><value>1回の試しの長さ</value></data>
+  <data name="LearningEvery" xml:space="preserve"><value>間隔</value></data>
+  <data name="LearningEveryHint" xml:space="preserve"><value>行動を決める間隔。物理のステップ数（1ステップは 1/240 秒）</value></data>
+  <data name="LearningImage" xml:space="preserve"><value>画像</value></data>
+  <data name="LearningImageHint" xml:space="preserve"><value>学習で使うカメラの画像の、一辺の画素の数</value></data>
+  <data name="LearningSeed" xml:space="preserve"><value>種</value></data>
+  <data name="LearningSeedHint" xml:space="preserve"><value>乱数の種</value></data>
+  <data name="LearningRun" xml:space="preserve"><value>実行</value></data>
+  <data name="LearningPreparing" xml:space="preserve"><value>準備中…</value></data>
+  <data name="LearningStarted" xml:space="preserve"><value>学習を始めました。「進捗表示」で、最新の結果で動くユニットを見られます</value></data>
+  <data name="LearningCheckTitle" xml:space="preserve"><value>1ユニットで確かめる</value></data>
+  <data name="LearningCheck" xml:space="preserve"><value>確かめる</value></data>
+  <data name="LearningNames" xml:space="preserve"><value>コードで使える名前</value></data>
+  <data name="LearningNamesHint" xml:space="preserve"><value>名前を二重引用符で囲んで指します</value></data>
+  <data name="LearningBodies" xml:space="preserve"><value>物</value></data>
+  <data name="LearningJoints" xml:space="preserve"><value>関節</value></data>
+  <data name="LearningCameras" xml:space="preserve"><value>カメラ</value></data>
+  <data name="LearningApi" xml:space="preserve"><value>使える関数</value></data>
+  <data name="LearningProgress" xml:space="preserve"><value>学習中  {0} ユニット  更新 {1} 回  報酬 {2}  実時間比 ×{3}</value></data>
+  <data name="LearningWatch" xml:space="preserve"><value>進捗表示</value></data>
+  <data name="LearningWatchHint" xml:space="preserve"><value>オンの間は、最新の結果で動くユニットを映す。オフにすると普段の画面に戻る</value></data>
+  <data name="LearningStop" xml:space="preserve"><value>学習を止める</value></data>
+  <data name="LearningFailed" xml:space="preserve"><value>学習が止まりました</value></data>
+  <data name="LearningLoad" xml:space="preserve"><value>読み込む…</value></data>
+  <data name="LearningSave" xml:space="preserve"><value>保存…</value></data>
+  <data name="LearningSaved" xml:space="preserve"><value>ユニットとコードを保存しました</value></data>
+  <data name="LearningFileHint" xml:space="preserve"><value>ユニット、コード、回し方を1組のファイルにする</value></data>
 </root>

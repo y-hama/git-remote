@@ -62,6 +62,20 @@ public sealed class ComputeDevices : IDisposable
             return physics.TryGetValue(id, out var own) ? own : physics[id] = accelerators[id].Device.CreateAccelerator(context);
     }
 
+    /// <summary>役割のデバイスに、命令の列を分けたアクセラレータを新しく作る。呼んだ側が捨てる。</summary>
+    public Accelerator CreateAccelerator(DeviceRole role)
+    {
+        lock (physics)
+            return accelerators[roles[role]].Device.CreateAccelerator(context);
+    }
+
+    /// <summary>CPU のアクセラレータを新しく作る。呼んだ側が捨てる。</summary>
+    public Accelerator CreateCpuAccelerator()
+    {
+        lock (physics)
+            return accelerators[Devices.First(d => d.Kind == DeviceKind.Cpu).Id].Device.CreateAccelerator(context);
+    }
+
     public Accelerator Accelerator(DeviceInfo device) => accelerators[device.Id];
 
     /// <summary>役割を割り当てる。無くなった、または使えないデバイスなら false を返し、割当を変えない。</summary>

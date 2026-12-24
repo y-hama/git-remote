@@ -9,7 +9,7 @@ namespace UniPhys.Learning;
 /// CPU では、スレッドで分けて同じ関数を直接呼ぶ。学習は短いカーネルを何度も呼ぶので、ILGPU の CPU 用の準備の時間の方が長くなるため。
 /// </summary>
 /// <param name="kernel">CPU でも、GPU と同じカーネルとして動かす。遅いので、確認だけに使う。</param>
-internal sealed class Launcher(Accelerator accelerator, bool kernel)
+public sealed class Launcher(Accelerator accelerator, bool kernel)
 {
     /// <summary>これより少ない番号は、スレッドに分けない。</summary>
     private const int small = 4096;
@@ -31,6 +31,9 @@ internal sealed class Launcher(Accelerator accelerator, bool kernel)
 
     /// <summary>カーネルを C# の関数として直接呼ぶか。</summary>
     public bool Direct { get; } = accelerator.AcceleratorType == AcceleratorType.CPU && !kernel;
+
+    public Action<Index1D, T1> Load<T1>(Action<Index1D, T1> body) where T1 : struct =>
+        Direct ? (count, a) => Run(count, at => body(at, a)) : accelerator.LoadAutoGroupedStreamKernel(body);
 
     public Action<Index1D, T1, T2> Load<T1, T2>(Action<Index1D, T1, T2> body) where T1 : struct where T2 : struct =>
         Direct ? (count, a, b) => Run(count, at => body(at, a, b)) : accelerator.LoadAutoGroupedStreamKernel(body);

@@ -137,6 +137,16 @@ public sealed class PpoTrainer : IDisposable
         Round++;
     }
 
+    /// <summary>方策の重みと、観測をそろえる値の写し。</summary>
+    public (float[] Weights, float[] Statistics) Export() => (policy.Weights.GetAsArray(), policyInputs.Statistics.GetAsArray());
+
+    /// <summary>同じ形の方策の写しを受け取る。</summary>
+    public void Import((float[] Weights, float[] Statistics) from)
+    {
+        policy.Weights.CopyFromCPU(from.Weights);
+        policyInputs.Statistics.CopyFromCPU(from.Statistics);
+    }
+
     /// <summary>試す動きを付けずに、今の方策の行動を求める。</summary>
     /// <param name="rows">世界の数。集める時の世界の数まで。</param>
     public void Decide(ArrayView<float> observation, ArrayView<float> to, int rows)

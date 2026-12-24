@@ -1,0 +1,173 @@
+using System.Diagnostics;
+using ILGPU.Runtime;
+using UniPhys.Compute;
+using UniPhys.Core;
+using UniPhys.Rendering;
+
+namespace UniPhys.Learning;
+
+/// <summary>学習の進み具合。</summary>
+/// <param name="Rounds">学習した回数。</param>
+/// <param name="Reward">最後の回の、1回の判断で得た報酬の平均。</param>
+/// <param name="Ratio">1つの世界の実時間比。</param>
+public sealed record LearningProgress(long Rounds = 0, double Reward = 0, double Ratio = 0, string Error = "");
+
+/// <summary>
+/// 学習世界を裏で回し続ける。見ている間は、別の1つの世界（実行世界）を実時間で動かし、最新の方策を写して使う。
+/// </summary>
+public sealed class LearningRun : IDisposable
+{
+    private readonly CancellationTokenSource stop = new();
+    private readonly Accelerator training, showing;
+    private readonly UserWorld world, shown;
+    private readonly PpoTrainer trainer, follower;
+    private readonly Thread learning, acting;
+    private readonly ManualResetEventSlim watched = new();
+    private readonly Scene unit;
+    private volatile Latest? latest;
+    private volatile Scene? placed;
+    private volatile LearningProgress progress = new();
+
+    private sealed record Latest(float[] Weights, float[] Statistics);
+
+    /// <param name="moved">実行世界が動くたびに呼ぶ。</param>
+    /// <exception cref="UserCodeException">コードをコンパイルできないか、設定が正しくない。</exception>
+    /// <exception cref="UniPhys.Physics.Continuum.BatchException">まだ同時に動かせない物がある。</exception>
+    public LearningRun(ComputeDevices devices, LearningSetup setup, Func<string, MeshBvh?> meshes, Action moved)
+    {
+        (unit, Units) = (setup.Unit, setup.Properties.Units);
+        var (p, settings) = (setup.Properties, new PpoSettings(Seed: setup.Properties.Seed));
+        try
+        {
+            training = devices.CreateAccelerator(DeviceRole.Physics);
+            showing = devices.CreateCpuAccelerator();
+            world = new(training, unit, setup.Code, p, meshes, f => meshes(f)?.Mesh, p.Units);
+            trainer = new(training, world, settings);
+            shown = new(showing, unit, setup.Code, p, meshes, f => meshes(f)?.Mesh, 1);
+            follower = new(showing, shown, settings with { Steps = settings.Batches });
+        }
+        catch
+        {
+            Release();
+            throw;
+        }
+        learning = new(() => Guard(() => Learn(p.Speed, settings.Steps))) { IsBackground = true, Name = "Learning", Priority = ThreadPriority.BelowNormal };
+        acting = new(() => Guard(() => Act(moved))) { IsBackground = true, Name = "LearnedWorld" };
+        learning.Start();
+        acting.Start();
+    }
+
+    public int Units { get; }
+    public LearningProgress Progress => progress;
+
+    /// <summary>実行世界を動かすか。</summary>
+    public bool Watching
+    {
+        get => watched.IsSet;
+        set
+        {
+            if (value)
+                watched.Set();
+            else
+            {
+                watched.Reset();
+                placed = null;
+            }
+        }
+    }
+
+    /// <summary>実行世界の今のシーン。見ていない時は null。</summary>
+    public Scene? Placed => watched.IsSet ? placed : null;
+
+    public void Dispose()
+    {
+        stop.Cancel();
+        learning.Join();
+        acting.Join();
+        Release();
+    }
+
+    private void Release()
+    {
+        follower?.Dispose();
+        trainer?.Dispose();
+        shown?.Dispose();
+        world?.Dispose();
+        showing?.Dispose();
+        training?.Dispose();
+    }
+
+    private void Guard(Action loop)
+    {
+        try
+        {
+            loop();
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        {
+        }
+        catch (Exception e)
+        {
+            progress = progress with { Error = e.Message };
+        }
+    }
+
+    private void Learn(double speed, int steps)
+    {
+        var clock = Stopwatch.StartNew();
+        while (!stop.IsCancellationRequested)
+        {
+            clock.Restart();
+            trainer.Learn();
+            var read = trainer.Read();
+            var (weights, statistics) = trainer.Export();
+            latest = new(weights, statistics);
+            var simulated = steps * world.Time;
+            if (speed > 0)
+                stop.Token.WaitHandle.WaitOne(TimeSpan.FromSeconds(Math.Max(0, simulated / speed - clock.Elapsed.TotalSeconds)));
+            progress = progress with { Rounds = trainer.Round, Reward = read.Reward, Ratio = simulated / clock.Elapsed.TotalSeconds };
+        }
+    }
+
+    private void Act(Action moved)
+    {
+        using var observed = showing.Allocate1D<float>(shown.Observations);
+        using var states = showing.Allocate1D<float>(shown.States);
+        using var actions = showing.Allocate1D<float>(shown.Actions);
+        using var rewards = showing.Allocate1D<float>(1);
+        using var ends = showing.Allocate1D<int>(1);
+        Latest? used = null;
+        var clock = Stopwatch.StartNew();
+        var due = 0.0;
+        while (!stop.IsCancellationRequested)
+        {
+            if (!watched.IsSet)
+            {
+                watched.Wait(stop.Token);
+                shown.Restart();
+                due = clock.Elapsed.TotalSeconds;
+            }
+            if (latest is { } now && now != used)
+                follower.Import(((used = now).Weights, now.Statistics));
+            shown.Observe(observed.View, states.View);
+            follower.Decide(observed.View, actions.View, 1);
+            shown.Act(actions.View, rewards.View, ends.View);
+            showing.Synchronize();
+            placed = Place(shown.Poses());
+            moved();
+            due = Math.Max(due + shown.Time, clock.Elapsed.TotalSeconds - 0.25);
+            stop.Token.WaitHandle.WaitOne(TimeSpan.FromSeconds(Math.Max(0, due - clock.Elapsed.TotalSeconds)));
+        }
+    }
+
+    private Scene Place(IEnumerable<(Guid Id, Pose Pose)> poses)
+    {
+        var nodes = unit.Nodes.ToBuilder();
+        foreach (var (id, pose) in poses)
+        {
+            var node = unit.Nodes[id];
+            nodes[id] = node with { Pose = node.Parent is { } parent ? unit.WorldPose(parent).Inverse() * pose : pose };
+        }
+        return unit with { Nodes = nodes.ToImmutable() };
+    }
+}
