@@ -59,8 +59,8 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .row:hover { background: var(--raised); }
 .row.selected { background: var(--accent); color: #fff; }
 .row.over { border-color: var(--focus); }
-.camera-row { display: flex; align-items: center; padding-right: 8px; } .camera-row .row { flex: 1; }
-.watch { padding: 2px 4px; display: flex; background: none; border-color: transparent; color: var(--muted); } .watch[aria-pressed=true] { background: var(--accent); color: #fff; }
+.camera-row { display: flex; align-items: center; padding-right: 8px; } .camera-row .row { flex: 1; min-width: 0; height: auto; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.watch { flex: none; padding: 2px 4px; display: flex; background: none; border-color: transparent; color: var(--muted); } .watch[aria-pressed=true] { background: var(--accent); color: #fff; }
 .gap { height: 4px; margin: -2px 0; position: relative; z-index: 1; } .gap.over { background: var(--focus); }
 .tail { min-height: 30px; }
 .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

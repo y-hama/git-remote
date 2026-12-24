@@ -831,6 +831,7 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         await Expect(page.GetByTestId("pad")).ToHaveCountAsync(0);
         await page.GetByTestId("add").ClickAsync();
         await page.GetByTestId("add-sample-Car").ClickAsync();
+        await Node(page, "車").First.ClickAsync();
         await Expect(page.GetByTestId("pad")).ToBeVisibleAsync();
         await page.GetByTestId("quick-play").ClickAsync();
         await Expect(page.GetByTestId("quick-pause")).ToBeEnabledAsync();
@@ -866,14 +867,18 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         await Expect(page.GetByTestId("monitor")).ToHaveCountAsync(0);
         await page.GetByTestId("add").ClickAsync();
         await page.GetByTestId("add-sample-Car").ClickAsync();
-        await Expect(page.GetByTestId("monitor")).ToHaveTextAsync(["前のカメラ", "後ろのカメラ"]);
+        await Expect(page.GetByTestId("monitor")).ToHaveTextAsync(["車-前のカメラ", "車-後ろのカメラ"]);
+        // 同じ見本を2台置いても、どちらのカメラか分かる。
+        await page.GetByTestId("add").ClickAsync();
+        await page.GetByTestId("add-sample-Car").ClickAsync();
+        await Expect(page.GetByTestId("monitor")).ToHaveTextAsync(["車-前のカメラ", "車-後ろのカメラ", "車 2-前のカメラ", "車 2-後ろのカメラ"]);
         await page.GetByTestId("monitor").Nth(1).ClickAsync();
-        var chosen = page.GetByTestId("camera").Filter(new() { HasText = "後ろのカメラ" });
+        var chosen = page.GetByTestId("camera").Filter(new() { HasText = "車-後ろのカメラ" });
         await Expect(chosen).ToHaveAttributeAsync("aria-selected", "true");
-        var toggle = page.Locator(".camera-row").Filter(new() { HasText = "後ろのカメラ" }).GetByTestId("watch");
+        var toggle = page.Locator(".camera-row").Filter(new() { HasText = "車-後ろのカメラ" }).GetByTestId("watch");
         await Expect(toggle).ToHaveAttributeAsync("aria-pressed", "true");
         await toggle.ClickAsync();
-        await Expect(page.GetByTestId("monitor")).ToHaveTextAsync(["前のカメラ"]);
+        await Expect(page.GetByTestId("monitor")).ToHaveTextAsync(["車-前のカメラ", "車 2-前のカメラ", "車 2-後ろのカメラ"]);
         await Expect(toggle).ToHaveAttributeAsync("aria-pressed", "false");
     }
 }

@@ -110,6 +110,26 @@ public sealed record Scene(SceneScale Scale, ViewSettings View)
 
     public IEnumerable<SceneNode> InTreeOrder() => Roots.SelectMany(Subtree);
 
+    /// <summary>id を含む、最も外側のグループ。どのグループにも入っていなければ null。</summary>
+    public Guid? TopGroup(Guid id)
+    {
+        var top = id;
+        while (Nodes[top].Parent is { } parent)
+            top = parent;
+        return Nodes[top] is SceneGroup ? top : null;
+    }
+
+    /// <summary>カメラの一覧と映像に出す名前。グループに入っていれば「グループ名-カメラ名」。同じ名前のグループが複数あれば、一覧の順の番号を付けて区別する。</summary>
+    public string CameraLabel(Guid id)
+    {
+        var name = Nodes[id].Name;
+        if (TopGroup(id) is not { } top)
+            return name;
+        var group = Nodes[top].Name;
+        var same = Roots.Where(r => Nodes[r] is SceneGroup && Nodes[r].Name == group).ToList();
+        return $"{group}{(same.Count > 1 ? $"({same.IndexOf(top) + 1})" : "")}-{name}";
+    }
+
     /// <summary>一塊として運動する単位。最も外側の「一体」グループ。無ければ null。</summary>
     public Guid? UnifiedRoot(Guid id)
     {
