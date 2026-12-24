@@ -312,7 +312,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
                 var value = c.W(Mass(c, i, j));
                 if (time > T.Zero && (c.WI(Locked(c, i)) != 0 || c.WI(Locked(c, j)) != 0))
                     value = i == j ? T.One : T.Zero;
-                else if (i == j)
+                else if (i == j && time > T.Zero)
                     value += c.W(c.At.DampAt + i) * time * N(0.5);
                 c.W(Split(c, i, j), value);
             }
@@ -587,7 +587,9 @@ internal static partial class BatchStep<T, TReal, TMemory>
                 var move = Moved(c, way, half);
                 // 運動量は O のまわりで数えるので、O が動いた分と、その間に重力が動いた先で働いた分を直す。
                 var weight = gravity * (c.W(c.At.WholeAt + b * 10) * half);
-                c.WV(c.At.KeptAt + b * 6 + 3, c.WV(c.At.KeptAt + b * 6 + 3) - Vec3<T>.Cross(move, c.WV(c.At.KeptAt + b * 6) - weight));
+                // 物が1つだけなら O は重心のままで、直す分は無い（丸めの誤差を足すと、止まっている向きが回り出す）。
+                if (End(c, b) > b + 1)
+                    c.WV(c.At.KeptAt + b * 6 + 3, c.WV(c.At.KeptAt + b * 6 + 3) - Vec3<T>.Cross(move, c.WV(c.At.KeptAt + b * 6) - weight));
                 var (from, shift) = (c.SV(at), c.SV(at + 3) + move);
                 var to = from + shift;
                 c.SV(at, to);
