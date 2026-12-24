@@ -584,7 +584,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         (at.BodyWhole, at.PartWhole, at.WayWhole, at.PairWhole) = (Take(bodies * BatchSize.BodyWhole), Take(parts * BatchSize.PartWhole), Take(ways * 2), Take(0));
         next = 0;
         (at.MotionAt, at.DriveAt, at.SumAt, at.OldAt) = (Take(bodies * BatchSize.Motion), Take(bodies * BatchSize.Drive), Take(BatchStep<T, TReal, KernelMemory>.Sums), Take(contacts * 7));
-        (at.KeptRateAt, at.OldBiasAt) = (Take(ways), Take(ways));
+        (at.KeptRateAt, at.OldBiasAt, at.OldMassAt) = (Take(ways), Take(ways), Take(ways * span));
         at.StateSize = next;
         next = 0;
         (at.WeakWhole, at.CountWhole, at.OldWhole) = (Take(bodies), Take(BatchStep<T, TReal, KernelMemory>.Counts), Take(contacts * 2));

@@ -510,6 +510,15 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
             c.W(c.At.BiasAt + i, now + (now - c.S(c.At.OldBiasAt + i)) * ahead);
             c.S(c.At.OldBiasAt + i, now);
         }
+        // 質量の行列も、同じく刻みの真ん中の値にする。始めの値のままでは、二重振り子などのエネルギーが刻みに比例してずれる。
+        for (var i = 0; i < c.At.Ways; i++)
+            for (var j = i; j >= 0; j = Next(c, j))
+            {
+                var now = c.W(Mass(c, i, j));
+                var old = c.At.OldMassAt + (Mass(c, i, j) - c.At.MassAt);
+                c.W(Mass(c, i, j), now + (now - c.S(old)) * ahead);
+                c.S(old, now);
+            }
         c.S(c.At.SumAt + BiasTime, time);
         for (var b = 0; b < c.At.Bodies * 2; b++)
             c.WI(c.At.FlagWhole + b, 0);

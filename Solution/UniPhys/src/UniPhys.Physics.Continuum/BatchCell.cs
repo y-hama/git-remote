@@ -22,7 +22,7 @@ public struct BatchLayout
     public int BodyAt, PartAt, JointAt;
     public int BodyWhole, PartWhole, PairWhole, WayWhole;
     // 状態。
-    public int MotionAt, DriveAt, SumAt, OldAt, KeptRateAt, OldBiasAt;
+    public int MotionAt, DriveAt, SumAt, OldAt, KeptRateAt, OldBiasAt, OldMassAt;
     public int WeakWhole, CountWhole, OldWhole;
     // 途中の計算に使う場所。
     public int SpeedAt, OffsetAt, TurnAt, WholeAt, CurveAt, ForceAt, KeptAt, NeededAt, RateAt, FirstRateAt, ShiftAt, BiasAt, DampAt, AxisAt, MassAt, SplitAt, ContactAt, SpringAt, RowAt, DrivenAt, PointAt, EdgeAt, PairAt;
