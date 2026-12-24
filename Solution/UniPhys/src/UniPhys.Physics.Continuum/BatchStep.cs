@@ -1310,17 +1310,16 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
                 idle &= !loading && push * c.W(at + 13) <= c.W(at + 3) * least * N(1e-6);
                 if (push > T.Zero)
                 {
-                    Kick(c, i * 3, push, speeds);
+                    var (u, v) = KickThenSlip(c, i * 3, push, speeds);
                     c.W(at + 7, c.W(at + 7) + push);
-                    T u = Rate(c, i * 3 + 1, speeds), v = Rate(c, i * 3 + 2, speeds), friction = c.W(Contact(c, c.WI(c.At.SpringWhole + i)) + 12);
+                    var friction = c.W(Contact(c, c.WI(c.At.SpringWhole + i)) + 12);
                     var speed = TReal.Sqrt(u * u + v * v);
                     if (friction > T.Zero && speed > T.Zero)
                     {
                         (u, v) = (u / speed, v / speed);
                         var soft = u * u * c.W(at + 10) + v * v * c.W(at + 11) + N(2) * u * v * c.W(at + 12);
                         var slow = -T.Min(friction * push, speed / soft);
-                        Kick(c, i * 3 + 1, u * slow, speeds);
-                        Kick(c, i * 3 + 2, v * slow, speeds);
+                        KickSlip(c, i * 3, u * slow, v * slow, speeds);
                         c.W(at + 8, c.W(at + 8) + u * slow);
                         c.W(at + 9, c.W(at + 9) + v * slow);
                     }
