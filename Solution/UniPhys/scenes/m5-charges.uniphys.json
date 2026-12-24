@@ -197,7 +197,7 @@
             "poisson": 0.3,
             "model": "rigid",
             "density": 1000,
-            "young": 1000000.0,
+            "young": 100000000000.0,
             "charge": 5e-07
           }
         }
@@ -258,7 +258,7 @@
             "poisson": 0.3,
             "model": "rigid",
             "density": 1000,
-            "young": 1000000.0,
+            "young": 100000000000.0,
             "charge": -5e-07
           }
         }

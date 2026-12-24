@@ -331,6 +331,7 @@
           "key": "dynamics",
           "values": {
             "model": "rigid",
+            "young": 100000000000.0,
             "density": 600,
             "friction": 0.5,
             "restitution": 0.4
@@ -380,6 +381,7 @@
           "key": "dynamics",
           "values": {
             "model": "rigid",
+            "young": 100000000000.0,
             "density": 600,
             "friction": 0.5,
             "restitution": 0.4
@@ -430,6 +432,7 @@
           "key": "dynamics",
           "values": {
             "model": "rigid",
+            "young": 100000000000.0,
             "density": 600,
             "friction": 0.5,
             "restitution": 0.4
@@ -480,6 +483,7 @@
           "key": "dynamics",
           "values": {
             "model": "rigid",
+            "young": 100000000000.0,
             "density": 600,
             "friction": 0.5,
             "restitution": 0.4
