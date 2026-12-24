@@ -17,6 +17,8 @@ public struct BatchLayout
     public int Ways, Span, RowSpan;
     /// <summary>力積の行どうしの効き方を、行列で持つ時の、行の数の上限。</summary>
     public int Dense;
+    /// <summary>速さの内訳を測る時だけ使う。1 は姿勢と質量の行列まで、2 は触れる点を探すまでで止め、状態を進めない。0 は普通に進める。</summary>
+    public int Stage;
 
     // 変わらない性質（すべての世界で共有する）。
     public int BodyAt, PartAt, JointAt;

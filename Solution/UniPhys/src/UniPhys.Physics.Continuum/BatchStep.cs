@@ -406,10 +406,14 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
         }
         // 1度の移動ごとに、質量の行列は1回だけ求める。衝突では向きが変わらない。
         MakeMass(c);
+        if (c.At.Stage == 1)
+            return;
         while (remaining > time * N(1e-6) && c.SI(c.At.CountWhole + Failure) == 0)
         {
             var step = NextStep(c, pull, remaining);
             var count = FindContacts(c, pull, step);
+            if (c.At.Stage == 2)
+                return;
             // 速く近づく点は、触れる時刻まで進めてから衝突として解く。遅い点は、食い込まないように支える。
             var (hit, held) = (false, 0);
             for (var i = 0; i < count; i++)

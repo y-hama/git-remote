@@ -34,7 +34,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
     private sealed record Link(RigidJoint Setup, int A, int B, int Number);
 
     private readonly Accelerator accelerator;
-    private readonly BatchData<T> data;
+    private BatchData<T> data;
     private readonly BatchLayout at;
     private readonly Vector3D gravity;
     private readonly MemoryBuffer1D<T, Stride1D.Dense> constants, state, orders, work;
@@ -226,6 +226,9 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
 
     /// <summary>頼んだ計算がすべて終わるまで待つ。</summary>
     public void Wait() => accelerator.Synchronize();
+
+    /// <summary>速さの内訳を測る時に、1ステップを途中で止める（<see cref="BatchLayout.Stage"/>）。</summary>
+    public int Stage { set => data.At.Stage = value; }
 
     /// <summary>世界を時刻0の状態に戻す。</summary>
     public void Reset(int world)

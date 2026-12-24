@@ -98,6 +98,9 @@ public sealed class SceneBatch : IDisposable
     /// <summary>頼んだ計算がすべて終わるまで待つ。</summary>
     public void Wait() => solver.Wait();
 
+    /// <summary>速さの内訳を測る時だけ使う。1 は姿勢と質量の行列まで、2 は触れる点を探すまでで止める。0 で普通に戻る。</summary>
+    public int Stage { set => solver.Stage = value; }
+
     /// <summary>物体と「一体」グループの、今の位置と向き。</summary>
     public IEnumerable<(Guid Id, Pose Pose)> Poses(int world) => movers.Select(m => (m.Id, solver.Placement(world, m.Body) * m.Pose));
 

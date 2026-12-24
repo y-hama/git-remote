@@ -94,8 +94,8 @@ public static class SpeedTest
         write("");
         write("同じシーンの世界を並べ、世界ごとに違う操作を与えて動かす。「合計の速さ」は、すべての世界で進んだ時間の合計が、かかった時間の何倍か。");
         write("");
-        write("| シーン | 世界の数 | 1ステップ ms | 1秒に進む歩数（全世界） | 合計の速さ（倍） | メモリ MB |");
-        write("| --- | --- | --- | --- | --- | --- |");
+        write("| シーン | 世界の数 | 1ステップ ms | 1秒に進む歩数（全世界） | 合計の速さ（倍） | メモリ MB | 内訳: 姿勢と質量 ms | 内訳: 接触を探す ms | 内訳: 力を解く・衝突ほか ms |");
+        write("| --- | --- | --- | --- | --- | --- | --- | --- | --- |");
         foreach (var file in Directory.GetFiles(folder, "*.uniphys.json").Order(StringComparer.Ordinal))
         {
             var name = Path.GetFileName(file).Replace(".uniphys.json", "");
@@ -110,12 +110,12 @@ public static class SpeedTest
             }
             catch (BatchException e)
             {
-                write($"| {name} | 対象外: {e.Message} | | | | |");
+                write($"| {name} | 対象外: {e.Message} | | | | | | | |");
             }
             catch (Exception e)
             {
                 // 1つのシーンの不具合で、残りの計測を止めない。
-                write($"| {name} | 失敗: {e.Message.ReplaceLineEndings(" ")} | | | | |");
+                write($"| {name} | 失敗: {e.Message.ReplaceLineEndings(" ")} | | | | | | | |");
             }
         }
     }
@@ -154,12 +154,35 @@ public static class SpeedTest
             }
             if (batch.Failure != BatchFailure.None)
                 throw new InvalidOperationException($"計算を続けられなくなりました（{batch.Failure}）");
-            write(string.Create(CultureInfo.InvariantCulture, $"| {name} | {worlds} | {step * 1000:G3} | {worlds / step:N0} | {worlds * batch.TimeStep / step:G3} | {memory / 1e6:F0} |"));
+            // 同じ状態のまま、ステップを途中で止めて繰り返し、どこに時間がかかるかを分ける。
+            var pose = Partial(batch, 1, budget / 4);
+            var find = Partial(batch, 2, budget / 4);
+            write(string.Create(CultureInfo.InvariantCulture, $"| {name} | {worlds} | {step * 1000:G3} | {worlds / step:N0} | {worlds * batch.TimeStep / step:G3} | {memory / 1e6:F0} | {pose * 1000:G3} | {Math.Max(0, find - pose) * 1000:G3} | {Math.Max(0, step - find) * 1000:G3} |"));
             // Windows は、1回の計算が2秒を超えると GPU を止める。次の数で超えそうな時と、メモリの半分を超える時は、ここで終える。
             if (step * 4 > 1 || memory * 4 > Math.Min(accelerator.MemorySize / 2, 8L << 30))
                 break;
             worlds *= 4;
         }
+    }
+
+    /// <summary>ステップを stage で止めた時の、1回の時間 [s]。</summary>
+    private static double Partial(SceneBatch batch, int stage, double budget)
+    {
+        batch.Stage = stage;
+        batch.Step();
+        batch.Wait();
+        var clock = Stopwatch.StartNew();
+        var steps = 0;
+        do
+        {
+            batch.Step();
+            batch.Wait();
+            steps++;
+        }
+        while (clock.Elapsed.TotalSeconds < budget);
+        var each = clock.Elapsed.TotalSeconds / steps;
+        batch.Stage = 0;
+        return each;
     }
 
     /// <summary>測りながら画面に出し、ファイルにも残す。</summary>
