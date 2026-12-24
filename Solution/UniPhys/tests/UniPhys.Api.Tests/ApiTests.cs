@@ -283,6 +283,19 @@ public sealed class ApiTests : IDisposable
     }
 
     [Fact]
+    public void Speed_of_many_worlds_is_measured_and_other_physics_is_named()
+    {
+        using var devices = new UniPhys.Compute.ComputeDevices(cpuOnly: true);
+        var lines = new List<string>();
+        UniPhys.Backend.SpeedTest.RunMany(devices, Backend.Scenes, "m2-quadruped", lines.Add, 0.3, 4);
+        var rows = lines.Where(l => l.StartsWith("| m2-quadruped |", StringComparison.Ordinal)).Select(l => l.Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)).ToArray();
+        Assert.Equal(["1", "4"], rows.Select(r => r[1]));
+        Assert.All(rows, r => Assert.All(r[2..], c => Assert.True(double.Parse(c, System.Globalization.CultureInfo.InvariantCulture) >= 0)));
+        UniPhys.Backend.SpeedTest.RunMany(devices, Backend.Scenes, "m4-gas", lines.Add, 0.3, 4);
+        Assert.Contains("対象外", lines[^1]);
+    }
+
+    [Fact]
     public async Task Overlapping_objects_are_refused_with_the_reason()
     {
         await AddBall("rigid", 0, 0);

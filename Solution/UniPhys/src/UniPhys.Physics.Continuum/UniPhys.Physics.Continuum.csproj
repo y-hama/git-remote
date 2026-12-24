@@ -1,4 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- CPU で、たくさんの世界のデータを番地で直接読み書きする（BatchCell.cs）。 -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../UniPhys.Physics.Common/UniPhys.Physics.Common.csproj" />
     <ProjectReference Include="../UniPhys.Physics.Fields/UniPhys.Physics.Fields.csproj" />

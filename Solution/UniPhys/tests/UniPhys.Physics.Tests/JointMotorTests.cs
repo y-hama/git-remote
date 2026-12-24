@@ -192,6 +192,24 @@ public sealed class JointMotorTests
         });
     }
 
+    /// <summary>曲がりながら走り出しても、内側の後輪に重さがかからなくなって空回りすることが無い。</summary>
+    [Fact]
+    public void Turning_car_keeps_its_weight_on_every_wheel()
+    {
+        var scene = Load("car");
+        Guid body = Named(scene, "車体").Id, inner = Named(scene, "左後輪").Id;
+        With(scene, world =>
+        {
+            Run(world, 0.3, new(1, 0.5, 0));
+            var poses = world.Look().Poses;
+            var turned = (poses[body].Rotation.Conjugate() * poses[inner].Rotation).Normalized();
+            // 半径 0.3 m の車輪。内側は、車体の中央より少し短い道を通る。
+            var rolled = 0.3 * 2 * Math.Atan2(turned.Y, turned.W);
+            var gone = (poses[body].Position - scene.WorldPose(body).Position).Length;
+            Assert.InRange(rolled / gone, 0.8, 1.02);
+        });
+    }
+
     [Fact]
     public void Quadruped_walks_by_friction_and_turns()
     {

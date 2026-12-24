@@ -7,6 +7,7 @@ using ILGPU.Backends.OpenCL;
 using ILGPU.Runtime;
 using ILGPU.Runtime.OpenCL;
 using UniPhys.Physics;
+using UniPhys.Physics.Continuum;
 
 namespace UniPhys.Compute.Tests;
 
@@ -75,7 +76,7 @@ public class KernelCodeTests
         var methods = Find(type);
         if (methods.Length == 0 || !type.ContainsGenericParameters)
             return methods;
-        return Find(type.MakeGenericType([.. type.GetGenericArguments().Select(a => a.Name == "T" ? typeof(float) : typeof(Fp32))]));
+        return Find(type.MakeGenericType([.. type.GetGenericArguments().Select(a => a.Name switch { "T" => typeof(float), "TMemory" => typeof(KernelMemory), _ => typeof(Fp32) })]));
 
         static MethodInfo[] Find(Type t) => [.. t.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
             .Where(m => m.ReturnType == typeof(void) && m.GetParameters() is [{ ParameterType: var first }, ..] && (first == typeof(Index1D) || first == typeof(Index2D) || first == typeof(Index3D)))];

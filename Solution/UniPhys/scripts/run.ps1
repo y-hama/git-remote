@@ -1,6 +1,7 @@
 ﻿# ビルド済みの UniPhys を起動し、専用の画面で開く。ビルドはしない（build.bat で行う）。画面を閉じると、すべて終わる。直下の run.bat から呼ばれる。使い方: run.bat [シーンファイル] [-Cpu] [-NoBrowser]
 # 画面を開かずに、デモの速さを測る: run.bat -Speed [シーンの名前の一部] [-Cpu]
-param([string]$Scene = "", [switch]$Cpu, [switch]$NoBrowser, [switch]$Speed)
+# 同じデモをたくさん並べた時の速さを測る: run.bat -Many [シーンの名前の一部] [-Cpu]
+param([string]$Scene = "", [switch]$Cpu, [switch]$NoBrowser, [switch]$Speed, [switch]$Many)
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
@@ -11,7 +12,7 @@ if (-not (Get-Command dotnet -ErrorAction SilentlyContinue) -or -not (dotnet --l
 if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
     Write-Host "注意: FFmpeg が見つかりません。録画（M2 以降）で必要です。" -ForegroundColor Yellow
 }
-if ($Scene -and -not $Speed) { $Scene = (Resolve-Path $Scene).Path }
+if ($Scene -and -not $Speed -and -not $Many) { $Scene = (Resolve-Path $Scene).Path }
 $root = Split-Path $PSScriptRoot
 Set-Location $root
 
@@ -67,8 +68,8 @@ if ($changed) {
     if (-not [Console]::IsInputRedirected) { $null = Read-Host "前回ビルドしたまま起動するには、Enter を押してください" }
 }
 
-if ($Speed) {
-    & dotnet "src/UniPhys.Backend/bin/Release/net10.0/UniPhys.Backend.dll" "--contentRoot=$root/src/UniPhys.Backend" "--folder=$root/scenes" "--cpu=$($Cpu.IsPresent)" "--speed=$Scene"
+if ($Speed -or $Many) {
+    & dotnet "src/UniPhys.Backend/bin/Release/net10.0/UniPhys.Backend.dll" "--contentRoot=$root/src/UniPhys.Backend" "--folder=$root/scenes" "--cpu=$($Cpu.IsPresent)" "--$(if ($Many) { 'many' } else { 'speed' })=$Scene"
     exit $LASTEXITCODE
 }
 
