@@ -292,12 +292,22 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
             var at = c.At.PairWhole + k * BatchSize.PairWhole;
             int a = c.FI(at), b = c.FI(at + 1);
             var (far, fast) = NearBodies(c, a, b, pull * step);
+            var near = c.At.NearAt + c.FI(at + 6) * 2;
             if (far > T.Zero && far * N(0.5) >= fast * step)
+            {
+                // 調べていない印。近づく速さは負にならない。
+                if (c.FI(at + 2) < c.FI(at + 3) && c.FI(at + 4) < c.FI(at + 5))
+                    c.W(near + 1, -T.One);
                 continue;
+            }
             for (var p = c.FI(at + 2); p < c.FI(at + 3); p++)
-                for (var q = c.FI(at + 4); q < c.FI(at + 5); q++)
+                for (var q = c.FI(at + 4); q < c.FI(at + 5); q++, near += 2)
                 {
-                    var (apart, speed, scale) = Near(c, a, b, p, q, pull * step);
+                    var (apart, closest, scale) = Near(c, a, b, p, q, T.Zero);
+                    // すき間と速さは、続く接触探しでも使う。
+                    c.W(near, apart);
+                    c.W(near + 1, closest);
+                    var speed = closest + pull * step;
                     if (speed > T.Zero)
                         step = T.Min(step, T.Max(apart * N(0.5), N(0.25) * scale) / speed);
                     if (pull > T.Zero && apart < N(0.25) * scale)
@@ -324,10 +334,16 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
             var (far, fast) = NearBodies(c, a, b, pull * step);
             if (far > fast * step + Touch * c.F(c.At.BodyAt + (Moves(c, a) ? a : b) * body + 14))
                 continue;
+            var near = c.At.NearAt + c.FI(pair + 6) * 2;
+            var known = c.FI(pair + 2) < c.FI(pair + 3) && c.FI(pair + 4) < c.FI(pair + 5) && c.W(near + 1) >= T.Zero;
             for (var p = c.FI(pair + 2); p < c.FI(pair + 3); p++)
-                for (var q = c.FI(pair + 4); q < c.FI(pair + 5); q++)
+                for (var q = c.FI(pair + 4); q < c.FI(pair + 5); q++, near += 2)
                 {
-                    var (apart, speed, scale) = Near(c, a, b, p, q, pull * step);
+                    T apart, speed, scale;
+                    if (known)
+                        (apart, speed, scale) = (c.W(near), c.W(near + 1) + pull * step, T.Min(c.F(PartAt(c, p) + 10), c.F(PartAt(c, q) + 10)));
+                    else
+                        (apart, speed, scale) = Near(c, a, b, p, q, pull * step);
                     var margin = speed * step + Touch * scale;
                     if (apart > margin)
                         continue;

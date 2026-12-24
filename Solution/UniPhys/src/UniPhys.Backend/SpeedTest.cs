@@ -94,7 +94,7 @@ public static class SpeedTest
         write("");
         write("同じシーンの世界を並べ、世界ごとに違う操作を与えて動かす。「合計の速さ」は、すべての世界で進んだ時間の合計が、かかった時間の何倍か。");
         write("");
-        write("| シーン | 世界の数 | 1ステップ ms | 1秒に進む歩数（全世界） | 合計の速さ（倍） | メモリ MB | 内訳: 姿勢と質量 ms | 内訳: 接触を探す ms | 内訳: 力を解く・衝突ほか ms | 衝突の繰り返し（最大） |");
+        write("| シーン | 世界の数 | 1ステップ ms | 1秒に進む歩数（全世界） | 合計の速さ（倍） | メモリ MB | 内訳: 姿勢と質量 ms | 内訳: 最初の接触探し ms | 内訳: 残り（力を解く・衝突・2回目からの小刻み）ms | 衝突の繰り返し（最大） |");
         write("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
         foreach (var file in Directory.GetFiles(folder, "*.uniphys.json").Order(StringComparer.Ordinal))
         {
