@@ -338,4 +338,6 @@
   <data name="SlowLightNote" xml:space="preserve"><value>実際とは違う見え方：光の速さを {0} m/s にしています</value></data>
   <data name="Timeline" xml:space="preserve"><value>時刻</value></data>
   <data name="TimelineNow" xml:space="preserve"><value>今へ</value></data>
+  <data name="Denoise" xml:space="preserve"><value>ざらつきと輪郭の粗さを消す</value></data>
+  <data name="DenoiseHint" xml:space="preserve"><value>輪郭の画素に光線を足し、間接光のざらつきを均します。切ると、均す前の画像と比べられます。保存する静止画には使いません</value></data>
 </root>

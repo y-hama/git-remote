@@ -34,7 +34,7 @@ public sealed class CameraMonitors(Accelerator accelerator, Func<string, MeshBvh
             // 初めの1枚はカーネルの準備を含むため、負荷に数えない。
             var ready = tracer is not null;
             tracer ??= new(accelerator, meshes);
-            var image = tracer.Render(scene, Camera.Of(scene, node.Id), (int)Math.Round(camera.Real("width")), (int)Math.Round(camera.Real("height")), surfaces: surfaces, heat: s.World?.Heat);
+            var image = tracer.Render(scene, Camera.Of(scene, node.Id), (int)Math.Round(camera.Real("width")), (int)Math.Round(camera.Real("height")), surfaces: surfaces, heat: s.World?.Heat, smooth: scene.View.Denoise);
             shots.Add(new(node.Id, scene.CameraLabel(node.Id), image));
             if (ready)
                 (compute, transfer) = (compute + tracer.LastTimes.Compute, transfer + tracer.LastTimes.Transfer);

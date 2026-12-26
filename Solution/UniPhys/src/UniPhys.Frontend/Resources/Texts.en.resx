@@ -338,4 +338,6 @@
   <data name="SlowLightNote" xml:space="preserve"><value>Not how it really looks: the speed of light is {0} m/s</value></data>
   <data name="Timeline" xml:space="preserve"><value>Time</value></data>
   <data name="TimelineNow" xml:space="preserve"><value>Now</value></data>
+  <data name="Denoise" xml:space="preserve"><value>Remove noise and jagged edges</value></data>
+  <data name="DenoiseHint" xml:space="preserve"><value>Adds rays at outlines and smooths the noise of indirect light. Turn off to compare. Not used for saved stills</value></data>
 </root>

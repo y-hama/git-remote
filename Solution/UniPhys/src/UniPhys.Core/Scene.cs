@@ -61,6 +61,8 @@ public sealed record ViewSettings(FreeCamera FreeCamera)
     public bool ShowHeat { get; init; }
     /// <summary>選んだ物の通り道と、別の時刻の姿を重ねるか。</summary>
     public bool ShowTrail { get; init; }
+    /// <summary>画面の輪郭と、間接光のざらつきを消すか。高解像度の静止画には使わない。</summary>
+    public bool Denoise { get; init; } = true;
     /// <summary>見え方の光の速さ [m/s]。null なら実際の値。動きの計算には使わない。</summary>
     public double? LightSpeed { get; init; }
     /// <summary>温度の色の範囲 [K]。null なら、再生を始めてからの最低と最高の温度に合わせる。</summary>

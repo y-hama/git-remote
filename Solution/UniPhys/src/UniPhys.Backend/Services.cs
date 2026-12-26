@@ -389,6 +389,7 @@ public sealed class ViewApi(Engine engine) : ViewService.ViewServiceBase
                 view = view with { Glow = r.Glow > 0 ? r.Glow : null };
             }
             if (r.HasShowHeat) view = view with { ShowHeat = r.ShowHeat };
+            if (r.HasDenoise) view = view with { Denoise = r.Denoise };
             if (r.HasShowTrail) view = view with { ShowTrail = r.ShowTrail };
             if (r.HasLightSpeed)
             {

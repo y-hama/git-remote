@@ -47,6 +47,7 @@ public static class SceneSerializer
                 ["heatRange"] = scene.View.HeatRange is { } range ? new JsonArray(range.Low, range.High) : null,
                 ["glow"] = scene.View.Glow,
                 ["showTrail"] = scene.View.ShowTrail,
+                ["denoise"] = scene.View.Denoise,
                 ["lightSpeed"] = scene.View.LightSpeed,
                 ["freeCamera"] = new JsonObject
                 {
@@ -108,6 +109,7 @@ public static class SceneSerializer
             // 後から加えた項目なので、無いファイルも読む。
             AmbientLight = view["ambientLight"] is not null && Get<bool>(view, "ambientLight"),
             IndirectLight = view["indirectLight"] is not null && Get<bool>(view, "indirectLight"),
+            Denoise = view["denoise"] is null || Get<bool>(view, "denoise"),
             ShowTrail = view["showTrail"] is not null && Get<bool>(view, "showTrail"),
             LightSpeed = view["lightSpeed"] is null ? null : Get<double>(view, "lightSpeed") is >= 1 and < Spacetime.LightSpeed and var slowed ? slowed
                 : throw Fail("光の速さの値が正しくありません", "The speed of light is invalid"),

@@ -24,13 +24,17 @@ public sealed partial class RayTracer
 
     /// <summary>描き終えた直接の光に、間接光を加える。間接光には、同じ画面で今までに求めた分の平均を使う。</summary>
     /// <param name="sample">同じ画面の何枚目か。0 なら、求めた分を捨てて始める。</param>
-    private void AddBounced(int blocks, CameraData view, int sample, int paths, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> table)
+    private void AddBounced(int blocks, CameraData view, int sample, int paths, int passes, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> table)
     {
         bounce ??= accelerator.LoadAutoGroupedStreamKernel<Index1D, int, CameraData, int, int, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<Float3>>(BounceBlock);
         brighten ??= accelerator.LoadAutoGroupedStreamKernel<Index1D, int, float, ArrayView<Float3>, ArrayView<uint>>(BrightenBlock);
         bounced ??= accelerator.Allocate1D<Float3>(color!.Length);
         bounce(blocks, blockSize, view, sample, paths, shapes, lights, nodes, triangles, table, bounced.View);
-        brighten(blocks, blockSize, 1f / (sample + 1), bounced.View, color!.View);
+        var weight = 1f / (sample + 1);
+        if (passes == 0)
+            brighten(blocks, blockSize, weight, bounced.View, color!.View);
+        else
+            brighten(blocks, blockSize, 1f, Soften(blocks, view, weight, passes), color!.View);
     }
 
     private static void BounceBlock(Index1D block, int size, CameraData camera, int sample, int paths, ArrayView<ShapeData> shapes, ArrayView<LightData> lights,
