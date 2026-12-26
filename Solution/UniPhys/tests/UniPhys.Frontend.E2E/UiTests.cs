@@ -605,6 +605,76 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         await page.CloseAsync();
     }
 
+    /// <summary>現れる時刻と消える時刻を付けて再生し、過去の時刻へ戻り、世界線と遅い光の見え方を重ねる。SHOTS に書くフォルダがあれば、画面を保存する。</summary>
+    [Fact]
+    public async Task Past_times_the_world_line_and_slow_light_can_be_viewed()
+    {
+        var shots = Environment.GetEnvironmentVariable("SHOTS");
+        var context = await app.Open();
+        if (shots is not null)
+            await context.SetViewportSizeAsync(1500, 900);
+        var page = context;
+        async Task Shoot(string name)
+        {
+            if (shots is null)
+                return;
+            await page.WaitForTimeoutAsync(6000);
+            await page.ScreenshotAsync(new() { Path = Path.Combine(shots, name + ".png") });
+        }
+        await Add(page, "Box");
+        await Add(page, "Sphere");
+        await Add(page, "Sphere");
+        await Add(page, "Box");
+        var scene = await app.Scenes.GetSceneAsync(new());
+        var (floor, ball, late, post) = (scene.Nodes[0].Id, scene.Nodes[1].Id, scene.Nodes[2].Id, scene.Nodes[3].Id);
+        EditItem Set(string id, string trait, string property, Value value) => new() { SetProperty = new() { Id = id, Trait = trait, Property = property, Value = value } };
+        EditItem Move(string id, double x, double y, double z) => new() { SetTransform = new() { Id = id, Position = new() { X = x, Y = y, Z = z } } };
+        EditItem Give(string id, string trait) => new() { AddTrait = new() { Id = id, Trait = trait } };
+        var edited = await app.Scenes.EditAsync(new()
+        {
+            BaseRevision = scene.Revision,
+            Edits =
+            {
+                new EditItem { SetGravity = new() { Z = -9.80665 } },
+                Set(floor, "shape", "size", new() { Vector = new() { X = 3, Y = 1.6, Z = 0.1 } }), Move(floor, 0, 0, -0.05),
+                Set(floor, "dynamics", "model", new() { Text = "fixed" }),
+                Set(ball, "shape", "radius", new() { Real = 0.12 }), Move(ball, -1.2, 0, 0.6), Set(ball, "dynamics", "velocity", new() { Vector = new() { X = 1.2, Z = 2.5 } }),
+                Set(ball, "appearance", "color", new() { Vector = new() { X = 0.8, Y = 0.15, Z = 0.1 } }),
+                Set(late, "shape", "radius", new() { Real = 0.15 }), Move(late, 0.5, 0.5, 0.5),
+                Give(late, "lifetime"), Set(late, "lifetime", "appear", new() { Real = 0.5 }),
+                Set(late, "appearance", "color", new() { Vector = new() { X = 0.1, Y = 0.6, Z = 0.2 } }),
+                Set(post, "shape", "size", new() { Vector = new() { X = 0.12, Y = 0.12, Z = 0.8 } }), Move(post, -0.2, 0.55, 0.4),
+                Set(post, "dynamics", "model", new() { Text = "fixed" }),
+                Give(post, "lifetime"), Set(post, "lifetime", "end", new() { Text = "at" }), Set(post, "lifetime", "disappear", new() { Real = 1 }),
+            },
+        });
+        Assert.True(edited.Status == UniPhys.Contracts.Status.Applied, edited.ToString());
+        await app.View.SetViewAsync(new() { AmbientLight = true });
+        await page.GetByTestId("node").Nth(1).ClickAsync();
+        await page.GetByTestId("quick-play").ClickAsync();
+        var slider = page.GetByTestId("timeline-slider");
+        await Expect(slider).ToBeVisibleAsync();
+        await page.WaitForTimeoutAsync(1800);
+        await page.GetByTestId("quick-pause").ClickAsync();
+        await Shoot("1-now");
+        await slider.FillAsync("0.3");
+        await Expect(page.GetByTestId("timeline-time")).ToHaveTextAsync("0.30 s");
+        await Shoot("2-past");
+        await page.GetByTestId("show-trail").CheckAsync();
+        await page.GetByTestId("timeline-now").ClickAsync();
+        await Expect(page.GetByTestId("timeline-now")).ToBeDisabledAsync();
+        await Shoot("3-trail");
+        await page.GetByTestId("light-speed").SelectOptionAsync("3");
+        await Expect(page.GetByTestId("slow-light-note")).ToBeVisibleAsync();
+        await Shoot("4-slow-light");
+        await page.GetByTestId("light-speed").SelectOptionAsync("0");
+        await Expect(page.GetByTestId("slow-light-note")).ToHaveCountAsync(0);
+        await page.GetByTestId("show-trail").UncheckAsync();
+        await page.GetByTestId("quick-reset").ClickAsync();
+        await Expect(slider).ToHaveCountAsync(0);
+        await page.CloseAsync();
+    }
+
     /// <summary>剛体の球が動き、弾性体に触れる直前で止まり、理由が出る。</summary>
     [Fact]
     public async Task Playing_moves_the_object_and_shows_the_state_and_why_it_stopped()

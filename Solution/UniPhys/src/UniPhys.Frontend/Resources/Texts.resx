@@ -330,4 +330,12 @@
   <data name="AddToStructure" xml:space="preserve"><value>「{0}」に加える</value></data>
   <data name="Structure" xml:space="preserve"><value>Structure</value></data>
   <data name="Done" xml:space="preserve"><value>完了</value></data>
+  <data name="ShowTrail" xml:space="preserve"><value>世界線と別の時刻の姿</value></data>
+  <data name="ShowTrailHint" xml:space="preserve"><value>選んだ物の通り道を線で、別の時刻の姿を透けた姿で重ねます（橙は過去、青は表示の時刻より後）</value></data>
+  <data name="LightSpeed" xml:space="preserve"><value>見え方の光の速さ</value></data>
+  <data name="LightSpeedHint" xml:space="preserve"><value>光の速さを遅くした見え方にします。光が届くまでの遅れや色の変化が見えます。動きの計算は変わりません</value></data>
+  <data name="LightSpeedReal" xml:space="preserve"><value>実際の値</value></data>
+  <data name="SlowLightNote" xml:space="preserve"><value>実際とは違う見え方：光の速さを {0} m/s にしています</value></data>
+  <data name="Timeline" xml:space="preserve"><value>時刻</value></data>
+  <data name="TimelineNow" xml:space="preserve"><value>今へ</value></data>
 </root>

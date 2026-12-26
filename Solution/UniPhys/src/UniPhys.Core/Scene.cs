@@ -59,6 +59,10 @@ public sealed record ViewSettings(FreeCamera FreeCamera)
     public bool IndirectLight { get; init; }
     /// <summary>温度を計算する物体を、温度を表す色で描く。</summary>
     public bool ShowHeat { get; init; }
+    /// <summary>選んだ物の通り道と、別の時刻の姿を重ねるか。</summary>
+    public bool ShowTrail { get; init; }
+    /// <summary>見え方の光の速さ [m/s]。null なら実際の値。動きの計算には使わない。</summary>
+    public double? LightSpeed { get; init; }
     /// <summary>温度の色の範囲 [K]。null なら、再生を始めてからの最低と最高の温度に合わせる。</summary>
     public (double Low, double High)? HeatRange { get; init; }
     /// <summary>熱い物が出す光を描く時の、最も明るく写す温度 [K]。null なら描かない。</summary>

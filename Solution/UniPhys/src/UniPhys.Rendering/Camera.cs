@@ -31,7 +31,7 @@ public sealed record Camera(Vector3D Position, Vector3D Right, Vector3D Up, Vect
     public static Camera Of(Scene scene, Guid id)
     {
         var ride = Ride.Of(scene, scene.Nodes[id]);
-        var (pose, speed) = (ride.Pose, ride.Velocity * (1 / 299_792_458.0));
+        var (pose, speed) = (ride.Pose, ride.Velocity * (1 / (scene.View.LightSpeed ?? Spacetime.LightSpeed)));
         var trait = ((SceneObject)scene.Nodes[id]).Trait(TraitKeys.Camera)!;
         var fov = trait.Real("fov");
         Vector3D? gaze = trait.Text("follow") switch

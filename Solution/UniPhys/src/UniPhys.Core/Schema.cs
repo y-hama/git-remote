@@ -112,7 +112,7 @@ public sealed record TraitDefinition(string Key, LocalizedText Name, ImmutableAr
 
 public static class TraitKeys
 {
-    public const string Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics", Heat = "heat", Electromagnetism = "electromagnetism", Gas = "gas", FieldSlice = "fieldSlice", Joint = "joint";
+    public const string Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics", Heat = "heat", Electromagnetism = "electromagnetism", Gas = "gas", Lifetime = "lifetime", FieldSlice = "fieldSlice", Joint = "joint";
 }
 
 public static class SchemaCatalog
@@ -145,6 +145,20 @@ public static class SchemaCatalog
             {
                 RequiresReset = true, VisibleWhen = ("kind", ["mesh"]),
                 Default = new PropertyValue.Text(""),
+            },
+        ]) { IsPhysical = true },
+
+        new(TraitKeys.Lifetime, new("時間", "Time"),
+        [
+            new("appear", PropertyType.Real, new("現れる時刻", "Appears at"), new("この時刻より前は、無い。描かず、当たらず、力も及ぼさない", "Before this time it does not exist: it is not drawn, does not collide and exerts no force"))
+            {
+                Dimension = Dimension.Time, Min = 0, RequiresReset = true, Default = new PropertyValue.Real(0),
+            },
+            Choice("end", new("消える", "Disappears"), new("ある時刻から後は、無くすか", "Whether it stops existing after some time"), true, "never",
+                new("never", new("しない", "Never")), new("at", new("する", "At a time"))),
+            new("disappear", PropertyType.Real, new("消える時刻", "Disappears at"), new("現れる時刻より後にする", "Must be after the time it appears"))
+            {
+                Dimension = Dimension.Time, Min = 0, ExclusiveMin = true, RequiresReset = true, VisibleWhen = ("end", ["at"]), Default = new PropertyValue.Real(5),
             },
         ]) { IsPhysical = true },
 

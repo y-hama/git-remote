@@ -74,7 +74,7 @@ public sealed class SceneWorld : IWorld
     private readonly HashSet<Guid> grouped;
     private readonly (Guid Id, Pose Pose, int[] Members)[] movers;
     private readonly ConservedTotals[] first;
-    private readonly double firstPotential;
+    private double firstPotential;
     /// <summary>物体ごとの運動量と角運動量の大きさの和の、今までの最大。</summary>
     private (double Momentum, double Angular) largest;
     /// <summary>運動、変形、位置、熱の間でやり取りされたエネルギーの、今までの最大。揺れが初めの位置に戻った時も、基準が 0 に戻らないようにする。</summary>
@@ -83,6 +83,8 @@ public sealed class SceneWorld : IWorld
     private readonly Vector3D[] centers;
     /// <summary>弾性体が、自分の引力で縮むはずの変形 ÷ 大きさ。</summary>
     private readonly double[] pressed;
+    /// <summary>剛体が時空にある時刻の範囲。</summary>
+    private readonly Lifetime[] lifetimes = [];
     private long steps;
     private (long Step, WorldView View)? seen;
 
@@ -100,13 +102,14 @@ public sealed class SceneWorld : IWorld
         items = [.. items.Except(liquids)];
         var joined = SceneJoints.Joined(scene);
         CheckOverlap(items, Passing(scene));
+        CheckLifetimes(scene, items, fluid);
         gravity = scene.Gravity;
         var all = items.Select(i => (i.Body, i.Shape)).ToArray();
         items = [.. items.Select((i, k) => i.Body.Fixed ? i : i with
         {
             Deformation = Math.Max(RigidLimit.OfWeight(i.Body, i.Shape, gravity.Length), i.Model == "auto" ? RigidLimit.OfImpact(i.Body, RigidLimit.FastestImpact(all, k, gravity)) : 0),
         })];
-        elastic = [.. items.Where(i => i.Group is null && (i.Model == "elastic" || fluid is null && i.Model == "auto" && i.Body.Pivot is null && !joined.Contains(i.Node.Id) && !SceneMagnets.Is(i.Node) && i.Deformation >= RigidLimit.Bound))];
+        elastic = [.. items.Where(i => i.Group is null && (i.Model == "elastic" || fluid is null && i.Model == "auto" && i.Body.Pivot is null && Lifetime.Of(i.Node) == Lifetime.Always && !joined.Contains(i.Node.Id) && !SceneMagnets.Is(i.Node) && i.Deformation >= RigidLimit.Bound))];
         if (fluid is not null && elastic.Length > 0)
             throw Fail(elastic[0], "を計算できません。流体のあるシーンでは、弾性体はまだ動かせません。「変形」を「剛体」か「自動」にしてください", "cannot be computed; elastic bodies cannot be combined with a fluid yet. Set its deformation to Rigid or Automatic");
         rigid = [.. items.Except(elastic)];
@@ -226,6 +229,8 @@ public sealed class SceneWorld : IWorld
         centers = [.. states.Select(s => s.Center)];
         first = [.. states.Select(s => s.Totals), .. motion?.Totals() ?? [], .. water is null ? Array.Empty<ConservedTotals>() : new[] { water.Totals() }];
         firstPotential = first.Sum(t => t.Potential) + PullEnergy + (charges?.Energy ?? 0) + (magnets?.Energy ?? 0) + (gases?.Energy ?? 0);
+        lifetimes = [.. rigid.Select(i => Lifetime.Of(i.Node))];
+        Appear(0);
     }
 
     /// <summary>物体どうしの引力の位置エネルギー。</summary>
@@ -291,6 +296,7 @@ public sealed class SceneWorld : IWorld
     {
         if (Halt is not null)
             return;
+        Appear(steps * TimeStep);
         if (acting != wanted)
         {
             acting = Follow(acting, wanted, TimeStep);
@@ -317,6 +323,51 @@ public sealed class SceneWorld : IWorld
                 : new("計算が不安定になり、続けられません", "The computation became unstable and cannot continue");
         else if (field?.Failed == true || water?.Failed == true)
             Halt = new("計算が不安定になり、続けられません。速さや硬さの違いが大きすぎる可能性があります", "The computation became unstable and cannot continue; speeds or stiffnesses may differ too much");
+    }
+
+    /// <summary>time の時に無い剛体を除き、現れた剛体を加える。出入りした分は、保存則の基準にも足し引きする。</summary>
+    private void Appear(double time)
+    {
+        for (var i = 0; i < lifetimes.Length; i++)
+        {
+            var present = lifetimes[i].Contains(time);
+            if (lifetimes[i] == Lifetime.Always || present == Present(i))
+                continue;
+            var (before, pull) = (solids!.Totals(), PullEnergy);
+            solids.SetPresent(i, present);
+            var after = solids.Totals();
+            for (var k = 0; k < after.Length; k++)
+            {
+                var (a, b, f) = (before[k], after[k], first[k]);
+                first[k] = new(f.Mass + b.Mass - a.Mass, f.Momentum + (b.Momentum - a.Momentum), f.AngularMomentum + (b.AngularMomentum - a.AngularMomentum),
+                    f.KineticEnergy + b.KineticEnergy - a.KineticEnergy, f.ElasticEnergy) { Potential = f.Potential + b.Potential - a.Potential };
+                firstPotential += b.Potential - a.Potential;
+            }
+            firstPotential += PullEnergy - pull;
+        }
+    }
+
+    /// <summary>剛体が、今の計算に加わっているか。</summary>
+    private bool Present(int body) => solids!.Present(body);
+
+    /// <summary>現れたり消えたりする物は、今は剛体の動きとだけ組み合わせる。</summary>
+    private static void CheckLifetimes(Scene scene, Item[] items, Item? fluid)
+    {
+        var timed = items.Where(i => Lifetime.Of(i.Node) != Lifetime.Always).ToArray();
+        if (timed.Length == 0)
+            return;
+        var other = fluid is not null ? ("流体", "a fluid")
+            : items.Any(i => i.Model == "elastic") ? ("弾性体", "elastic bodies")
+            : scene.Nodes.Values.OfType<SceneObject>().Any(n => n.Trait(TraitKeys.Joint) is not null) ? ("関節", "joints")
+            : items.Any(i => i.Node.Trait(TraitKeys.Heat) is not null) ? ("温度の計算", "heat")
+            : items.Any(i => SceneMagnets.Is(i.Node) || i.Body.Charge != 0) ? ("磁石や電荷", "magnets or charges")
+            : scene.Nodes.Values.OfType<SceneObject>().Any(n => n.Trait(TraitKeys.Gas) is not null) ? ("気体", "a gas")
+            : default;
+        if (other != default)
+            throw Fail(timed[0], $"を計算できません。現れたり消えたりする物と、{other.Item1}は、まだ同じシーンで動かせません", $"cannot be computed; things that appear or disappear cannot be combined with {other.Item2} yet");
+        foreach (var group in items.Where(i => i.Group is not null).GroupBy(i => i.Group))
+            if (group.Select(i => Lifetime.Of(i.Node)).Distinct().Count() > 1)
+                throw Fail(group.First(), "を計算できません。「一体」グループの中の物は、現れる時刻と消える時刻を同じにしてください", "cannot be computed; bodies in a unified group must appear and disappear at the same times");
     }
 
     public WorldView Look()
@@ -348,6 +399,9 @@ public sealed class SceneWorld : IWorld
         var parts = motion?.Totals() ?? [];
         for (var i = 0; i < rigid.Length; i++)
         {
+            // 今は無い物体の状態は出さない。
+            if (lifetimes[i] != Lifetime.Always && !Present(i))
+                continue;
             var (velocity, angular) = motion!.Speed(i);
             var h = Array.IndexOf(heated, i);
             bodies[rigid[i].Node.Id] = new(velocity, angular, parts[i].Mass, parts[i].KineticEnergy, 0) { Temperature = h >= 0 ? heat!.States[h] : null, Melted = h >= 0 ? heat!.Melted[h] : null, Strain = h >= 0 ? heat!.Strains[h] : null, Circuit = circuits.TryGetValue(i, out var c) ? c : null };
@@ -358,6 +412,8 @@ public sealed class SceneWorld : IWorld
         {
             poses[id] = motion!.Placement(members[0]) * from;
             if (bodies.ContainsKey(id))
+                continue;
+            if (lifetimes[members[0]] != Lifetime.Always && !Present(members[0]))
                 continue;
             var sum = members.Select(m => parts[m]).Aggregate((a, b) => a + b);
             bodies[id] = new(sum.Momentum * (1 / sum.Mass), motion.Speed(members[0]).Angular, sum.Mass, sum.KineticEnergy, 0);
@@ -583,7 +639,7 @@ public sealed class SceneWorld : IWorld
         }
         exchanged = Math.Max(exchanged, Math.Max(Math.Max(a.KineticEnergy + a.ElasticEnergy, b.KineticEnergy + b.ElasticEnergy), Math.Max(heat, Math.Abs(potential - firstPotential))));
         var change = b.KineticEnergy + b.ElasticEnergy + potential + heat - a.KineticEnergy - a.ElasticEnergy - firstPotential - (magnets?.Work ?? 0) - (motion?.Work ?? 0);
-        return new(b.KineticEnergy, b.ElasticEnergy, b.Mass / a.Mass - 1, Ratio((b.Momentum - a.Momentum - outMomentum).Length, largest.Momentum),
+        return new(b.KineticEnergy, b.ElasticEnergy, a.Mass > 0 ? b.Mass / a.Mass - 1 : 0, Ratio((b.Momentum - a.Momentum - outMomentum).Length, largest.Momentum),
             Ratio((b.AngularMomentum - a.AngularMomentum - outAngular).Length, largest.Angular), Ratio(change, exchanged), cells, field?.Particles ?? 0, potential, heat);
     }
 
@@ -640,7 +696,7 @@ public sealed class SceneWorld : IWorld
         for (var b = a + 1; b < items.Length; b++)
         {
             var (x, y) = (items[a], items[b]);
-            if (x.Body.Fixed && y.Body.Fixed || x.Group is { } g && g == y.Group || passing.Contains((x.Group ?? x.Node.Id, y.Group ?? y.Node.Id)))
+            if (x.Body.Fixed && y.Body.Fixed || !Lifetime.Of(x.Node).Overlaps(Lifetime.Of(y.Node)) || x.Group is { } g && g == y.Group || passing.Contains((x.Group ?? x.Node.Id, y.Group ?? y.Node.Id)))
                 continue;
             var low = new Vector3D(Math.Max(x.Shape.Min.X, y.Shape.Min.X), Math.Max(x.Shape.Min.Y, y.Shape.Min.Y), Math.Max(x.Shape.Min.Z, y.Shape.Min.Z));
             var side = new Vector3D(Math.Min(x.Shape.Max.X, y.Shape.Max.X), Math.Min(x.Shape.Max.Y, y.Shape.Max.Y), Math.Min(x.Shape.Max.Z, y.Shape.Max.Z)) - low;

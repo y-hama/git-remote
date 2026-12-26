@@ -59,7 +59,7 @@ public static class Mapping
         var data = new SceneData
         {
             Revision = state.Revision, ActiveCamera = scene.View.ActiveCamera.ToProto(),
-            Operable = Controls.Fits(scene), ShowGrid = scene.View.ShowGrid, ShowAxes = scene.View.ShowAxes, AmbientLight = scene.View.AmbientLight, IndirectLight = scene.View.IndirectLight, ShowHeat = scene.View.ShowHeat, Glow = scene.View.Glow ?? 0, HeatRange = scene.View.HeatRange is { } range ? new() { Low = range.Low, High = range.High } : null, Path = state.Path ?? "", Method = (Method)scene.Method, Gravity = scene.Gravity.ToProto(),
+            Operable = Controls.Fits(scene), ShowGrid = scene.View.ShowGrid, ShowAxes = scene.View.ShowAxes, AmbientLight = scene.View.AmbientLight, IndirectLight = scene.View.IndirectLight, ShowHeat = scene.View.ShowHeat, ShowTrail = scene.View.ShowTrail, LightSpeed = scene.View.LightSpeed ?? 0, Glow = scene.View.Glow ?? 0, HeatRange = scene.View.HeatRange is { } range ? new() { Low = range.Low, High = range.High } : null, Path = state.Path ?? "", Method = (Method)scene.Method, Gravity = scene.Gravity.ToProto(),
         };
         foreach (var n in scene.InTreeOrder())
         {

@@ -6,10 +6,9 @@ namespace UniPhys.Rendering;
 /// <summary>物体の、描く時刻での姿勢（ワールド座標）、速度、過去の動き。動く物体の子は、親に乗って動く。</summary>
 public readonly record struct Ride(Pose Pose, Vector3D Velocity, ImmutableArray<Passage> Past)
 {
-    private const double light = 299_792_458;
-
     public static Ride Of(Scene scene, SceneNode node)
     {
+        var light = scene.View.LightSpeed ?? Spacetime.LightSpeed;
         var pose = scene.WorldPose(node.Id);
         for (SceneNode? at = node; at is not null; at = at.Parent is { } up ? scene.Nodes[up] : null)
         {
@@ -41,6 +40,7 @@ public readonly record struct Ride(Pose Pose, Vector3D Velocity, ImmutableArray<
         var ride = Of(scene, scene.Nodes[id]);
         var eye = Pose.Position;
         var past = ride.Past.IsEmpty ? [new Passage(ride.Pose, ride.Velocity, 0, double.PositiveInfinity)] : ride.Past;
+        var light = scene.View.LightSpeed ?? Spacetime.LightSpeed;
         foreach (var p in past)
         {
             // |away − v t| = c t を満たす、t 秒前。

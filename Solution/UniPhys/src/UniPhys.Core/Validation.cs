@@ -29,6 +29,9 @@ public static class Validator
             if (node.Trait(TraitKeys.Shape) is { } shape && shape.Text("kind") == "torus" && shape.Real("minorRadius") >= shape.Real("majorRadius"))
                 yield return new(node.Id, "shape.minorRadius", new("小半径は大半径より小さくしてください", "The minor radius must be smaller than the major radius"));
 
+            if (node.Trait(TraitKeys.Lifetime) is { } time && time.Text("end") == "at" && time.Real("disappear") <= time.Real("appear"))
+                yield return new(node.Id, "lifetime.disappear", new("消える時刻は、現れる時刻より後にしてください", "The time it disappears must be after the time it appears"));
+
             foreach (var trait in node.Traits)
                 foreach (var property in SchemaCatalog.Find(trait.Key)!.Properties.Where(p => p.Type == PropertyType.Choice))
                     if (property.Options.FirstOrDefault(o => o.Key == trait.Text(property.Key)) is { } option && !option.IsOpenTo(node))

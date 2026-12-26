@@ -44,7 +44,9 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
         public required GroupHold Hold { get; init; }
         public Motion Motion;
 
-        public bool Moves => Hold != GroupHold.Still;
+        /// <summary>今は時空に無い。描かず、当たらず、力を及ぼさず、動かない。</summary>
+        public bool Absent { get; set; }
+        public bool Moves => !Absent && Hold != GroupHold.Still;
         public bool Pinned => Hold == GroupHold.Pinned;
         /// <summary>変形していない時の位置から、今の位置へ。</summary>
         public Vector3D Place(Vector3D p) => Motion.Position + Motion.Orientation.Rotate(p - Origin);
@@ -204,6 +206,21 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
     /// <summary>ちょうど time だけ進める。他のソルバや表示の時刻に合わせる時に使う。</summary>
     public void Run(double time) => Take(time);
 
+    /// <summary>物体が、今あるか。</summary>
+    public bool Present(int body) => !groups[parts[body].Group].Absent;
+
+    /// <summary>物体（の属するまとまり）を、現れさせるか、消す。</summary>
+    public void SetPresent(int body, bool present)
+    {
+        var g = groups[parts[body].Group];
+        if (g.Absent == !present)
+            return;
+        g.Absent = !present;
+        supports = [];
+        FindForces(0);
+        TimeStep = NextStep(longestStep).Step;
+    }
+
     /// <summary>物体の、初めの位置から今の位置への移動と回転。</summary>
     public Pose Placement(int body) => groups[parts[body].Group].Placement;
 
@@ -258,6 +275,8 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
     public ConservedTotals[] Totals() => [.. parts.Select(p =>
     {
         var g = groups[p.Group];
+        if (g.Absent)
+            return default;
         var center = g.Place(p.Shape.MassCenter);
         var (velocity, q) = (g.VelocityAt(center), g.Motion.Orientation);
         var angular = g.Angular;
@@ -273,6 +292,7 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
     public IEnumerable<MaterialSample> Samples()
     {
         for (var i = 0; i < parts.Length; i++)
+        if (Present(i))
         foreach (var (position, mass, volume) in parts[i].Shape.Pieces)
         {
             var at = groups[parts[i].Group].Place(position);
@@ -450,7 +470,7 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
         for (var b = a + 1; b < parts.Length; b++)
         {
             var (ga, gb) = (groups[parts[a].Group], groups[parts[b].Group]);
-            if (ga == gb || !ga.Moves && !gb.Moves || joined.TryGetValue((Math.Min(parts[a].Group, parts[b].Group), Math.Max(parts[a].Group, parts[b].Group)), out var collides) && !collides)
+            if (ga == gb || ga.Absent || gb.Absent || !ga.Moves && !gb.Moves || joined.TryGetValue((Math.Min(parts[a].Group, parts[b].Group), Math.Max(parts[a].Group, parts[b].Group)), out var collides) && !collides)
                 continue;
             // 積み重なった物体は同じ重力を受けるので、差ではなく大きい方を使う。
             var pull = Math.Max(force[parts[a].Group].Length / ga.Mass, force[parts[b].Group].Length / gb.Mass);

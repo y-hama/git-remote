@@ -15,6 +15,8 @@ public static class Worlds
         if (AntennaWorld.Fits(scene) || RadioWorld.Fits(scene) || ChargeWorld.Fits(scene))
         {
             SceneJoints.Refuse(scene);
+            if (scene.Nodes.Values.OfType<SceneObject>().FirstOrDefault(n => Lifetime.Of(n) != Lifetime.Always) is { } timed)
+                throw new WorldException(new(timed.Id, null, new($"「{timed.Name}」を計算できません。電磁気の計算では、現れたり消えたりする物はまだ扱えません", $"\"{timed.Name}\" cannot be computed; things that appear or disappear are not supported with electromagnetism yet")));
             return AntennaWorld.Fits(scene) ? new AntennaWorld(scene)
                 : RadioWorld.Fits(scene) ? new RadioWorld(scene, physics, Find)
                 : new ChargeWorld(scene, Find);

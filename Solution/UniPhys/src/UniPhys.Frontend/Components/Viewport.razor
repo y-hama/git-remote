@@ -37,6 +37,21 @@
     <div class="monitors" data-testid="monitors" title="@L["MonitorHint"]"></div>
     <OutputProgress />
     <LearningStatus />
+    @if (App.Scene is { LightSpeed: > 0 } slowed)
+    {
+        <div class="slow-light" data-testid="slow-light-note">@string.Format(L["SlowLightNote"], slowed.LightSpeed.ToString("G3", System.Globalization.CultureInfo.InvariantCulture))</div>
+    }
+    @if (App.Status is { HistoryEnd: > 0 } status && status.HistoryEnd > status.HistoryStart)
+    {
+        var shown = status.HasViewTime ? status.ViewTime : status.Time;
+        <div class="timeline" data-testid="timeline">
+            <label for="timeline">@L["Timeline"]</label>
+            <input id="timeline" type="range" data-testid="timeline-slider" min="@Number(status.HistoryStart)" max="@Number(status.HistoryEnd)" step="any" value="@Number(shown)"
+                   @oninput="e => Look((string)e.Value!, status.HistoryEnd)" />
+            <span data-testid="timeline-time">@($"{shown:0.00} s")</span>
+            <button data-testid="timeline-now" disabled="@(!status.HasViewTime)" @onclick="() => App.SetView(new() { ViewTime = -1 })">@L["TimelineNow"]</button>
+        </div>
+    }
     <div class="modes">
         @foreach (var (kind, key) in Modes)
         {
@@ -50,6 +65,11 @@
     /// <summary>目盛りの端の温度。差が小さい時は、違いが分かるだけの桁を出す。</summary>
     private static string Kelvin(double value, HeatScale scale) =>
         value.ToString($"F{(scale.High > scale.Low ? Math.Clamp(1 - (int)Math.Floor(Math.Log10(scale.High - scale.Low)), scale.High < 1000 ? 1 : 0, 5) : scale.High < 1000 ? 1 : 0)}", System.Globalization.CultureInfo.InvariantCulture) + " K";
+
+    private static string Number(double value) => value.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+    /// <summary>つまみを右の端まで動かしたら、今の表示に戻る。</summary>
+    private Task Look(string text, double end) =>
+        double.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, out var time) ? App.SetView(new() { ViewTime = time >= end - 1e-3 * end ? -1 : time }) : Task.CompletedTask;
 
     private static readonly (GizmoKind, string)[] Modes = [(GizmoKind.GizmoMove, "GizmoMove"), (GizmoKind.GizmoRotate, "GizmoRotate"), (GizmoKind.GizmoScale, "GizmoScale")];
     /// <summary>押している間だけ働く、操作のボタン。押したことは viewport.js が、同じキーと合わせて送る。</summary>

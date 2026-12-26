@@ -37,6 +37,47 @@ public sealed class SceneWorldTests : IDisposable
 
     private static void Near(Vector3D expected, Vector3D actual, double tolerance) => Assert.True((expected - actual).Length <= tolerance, $"{expected} と {actual}");
 
+    private void Timed(Guid id, double appear, double? disappear = null)
+    {
+        Edit(new SceneEdit.AddTrait(id, TraitKeys.Lifetime), new SceneEdit.SetProperty(id, TraitKeys.Lifetime, "appear", new PropertyValue.Real(appear)));
+        if (disappear is { } end)
+            Edit(new SceneEdit.SetProperty(id, TraitKeys.Lifetime, "end", new PropertyValue.Text("at")), new SceneEdit.SetProperty(id, TraitKeys.Lifetime, "disappear", new PropertyValue.Real(end)));
+    }
+
+    /// <summary>向かい合う2つの球の片方が、ぶつかる前に消えれば、素通りする。現れる前の球は、動かない。</summary>
+    [Fact]
+    public void A_body_collides_only_while_it_exists()
+    {
+        scene = scene with { Gravity = Vector3D.Zero };
+        var a = Add("sphere", new(-0.5, 0, 0), "rigid", new(5, 0, 0));
+        var b = Add("sphere", new(0.5, 0, 0), "rigid");
+        var c = Add("sphere", new(0, 1, 0), "rigid", new(1, 0, 0));
+        Timed(b, 0, 0.05);
+        Timed(c, 0.2);
+        using var world = World();
+        while (world.Look().Poses[a].Position.X < 0.8)
+        {
+            world.Step();
+            var view = world.Look();
+            Assert.True(Math.Abs(view.Total.MomentumError) < 1e-6 && Math.Abs(view.Total.EnergyError) < 1e-6, $"{view.Total}");
+        }
+        var end = world.Look();
+        Assert.Equal(5, end.Bodies[a].Velocity.X, 6);
+        Assert.False(end.Bodies.ContainsKey(b));
+        // c は 0.2 秒より後の分だけ進む。
+        var elapsed = (0.8 + 0.5) / 5;
+        Assert.InRange(end.Poses[c].Position.X, elapsed - 0.2 - 0.05, elapsed - 0.2 + 0.05);
+    }
+
+    [Fact]
+    public void Things_that_appear_or_disappear_are_refused_with_elastic_bodies()
+    {
+        var a = Add("sphere", new(-0.5, 0, 0), "rigid");
+        Add("sphere", new(0.5, 0, 0), "elastic");
+        Timed(a, 1);
+        Assert.Contains("appear", Assert.Throws<WorldException>(() => World()).Error.Message.En);
+    }
+
     /// <summary>離れた所から飛んできたゴム球が、ぶつかって離れる。領域の作成、統合、移動、分割をすべて通る。</summary>
     [Theory]
     [InlineData(false)]

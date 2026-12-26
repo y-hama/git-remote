@@ -389,6 +389,20 @@ public sealed class ViewApi(Engine engine) : ViewService.ViewServiceBase
                 view = view with { Glow = r.Glow > 0 ? r.Glow : null };
             }
             if (r.HasShowHeat) view = view with { ShowHeat = r.ShowHeat };
+            if (r.HasShowTrail) view = view with { ShowTrail = r.ShowTrail };
+            if (r.HasLightSpeed)
+            {
+                if (r.LightSpeed != 0 && !(r.LightSpeed >= 1 && r.LightSpeed < Spacetime.LightSpeed))
+                    return new EditOutcome(EditStatus.Invalid, new(null, null, new("光の速さは、1 m/s 以上で、実際の値より小さくしてください", "The speed of light must be at least 1 m/s and below the real value"))).ToProto();
+                view = view with { LightSpeed = r.LightSpeed > 0 ? r.LightSpeed : null };
+            }
+            if (r.HasViewTime)
+            {
+                // 過去を見る間は、再生を止める。
+                if (r.ViewTime >= 0 && e.Session.State == RunState.Running)
+                    e.Session.Pause();
+                e.ViewTime(r.ViewTime >= 0 ? r.ViewTime : null);
+            }
             e.Session.SetView(view);
             if (r.HasSelection)
                 e.View = e.View with { Selection = Mapping.ParseOptionalId(r.Selection) };
@@ -510,13 +524,15 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
         var status = new StatusData
         {
             State = (RunStateData)s.Run, Revision = s.Revision, Time = s.Time, Step = s.Step, TimeStep = s.TimeStep, TimeScale = s.TimeScale, Dirty = s.Dirty,
-            EditingStructure = s.EditingStructure.ToProto(), Selection = s.Selection.ToProto(), Gizmo = (GizmoKind)s.GizmoMode, StepsPerSecond = s.StepsPerSecond,
+            HistoryStart = s.History.Start, HistoryEnd = s.History.End, EditingStructure = s.EditingStructure.ToProto(), Selection = s.Selection.ToProto(), Gizmo = (GizmoKind)s.GizmoMode, StepsPerSecond = s.StepsPerSecond,
             Fps = r.Fps, ComputeTime = r.Compute, TransferTime = r.Transfer, EncodeTime = r.Encode, ActualFps = r.ActualFps, Occupancy = r.Occupancy, OccupancyLimit = r.Limit, Overloaded = r.Overloaded,
             PhysicsDevice = devices.DeviceFor(DeviceRole.Physics).Name, RenderingDevice = devices.DeviceFor(DeviceRole.Rendering).Name,
             Pad = UniPhys.Core.Controls.Shown(s.Scene, s.Selection),
             Controls = new() { Drive = s.Controls.Drive, Steer = s.Controls.Steer, Brake = s.Controls.Brake },
             ObjectCount = s.Scene.Nodes.Values.Count(n => n is SceneObject),
         };
+        if (s.ViewTime is { } viewed)
+            status.ViewTime = viewed;
         var run = engine.Learning;
         var progress = run?.Progress ?? new();
         var autonomy = engine.Autonomy;

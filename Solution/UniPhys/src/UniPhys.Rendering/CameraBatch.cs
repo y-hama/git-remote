@@ -86,7 +86,7 @@ public sealed class CameraBatch : IDisposable
         Vector3D In(int body, Vector3D direction) => Rest(body).Inverse().Rotation.Rotate(direction);
 
         // 原点にカメラを置いて求めた値は、時刻0のワールド座標で表した形になる。それを、付いている物体の座標に直す。
-        var plain = scene with { View = scene.View with { ShowHeat = false, Glow = null } };
+        var plain = scene with { View = scene.View with { ShowHeat = false, Glow = null, LightSpeed = null } };
         var (data, owners, lamps, tree, faces, table) = RayTracer.Prepare(meshes, [], plain, new(default, Vector3D.UnitX, Vector3D.UnitY, -Vector3D.UnitZ, 1, 1), null, null, RayTracer.LightRays, false);
         var carriers = owners.Select(Body).ToArray();
         for (var i = 0; i < data.Count; i++)

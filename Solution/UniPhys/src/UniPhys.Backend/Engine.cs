@@ -20,7 +20,13 @@ public sealed record EngineState(Scene Scene, long Revision, RunState Run, long 
     /// <summary>動いた物体の状態。まだ動かしていなければ null。</summary>
     public WorldView? World { get; init; }
     /// <summary>元の形のままでない物体の、今の表面。</summary>
-    public IReadOnlyDictionary<Guid, Surface>? Surfaces => World?.Surfaces;
+    public IReadOnlyDictionary<Guid, Surface>? Surfaces => ShownSurfaces ?? World?.Surfaces;
+    /// <summary>別の時刻の姿を加えた時の表面。</summary>
+    public IReadOnlyDictionary<Guid, Surface>? ShownSurfaces { get; init; }
+    /// <summary>過去の時刻を見ている時の、その時刻 [s]。null なら今。World と Shown は、その時刻のもの。</summary>
+    public double? ViewTime { get; init; }
+    /// <summary>戻って見られる時刻の範囲 [s]。</summary>
+    public (double Start, double End) History { get; init; }
     /// <summary>計算を続けられずに止まった理由。</summary>
     public LocalizedText? Halt { get; init; }
     public Guid? Selection { get; init; }
@@ -89,6 +95,10 @@ public sealed class Engine : IDisposable
     /// <summary>時刻0からの状態の履歴。CSV に出すため。</summary>
     private readonly List<SeriesRow> series = [];
     private Recorder? recorder;
+    /// <summary>過去の時刻を見るための、状態の履歴。シミュレーションスレッドだけが使う。</summary>
+    private readonly History record = new();
+    /// <summary>Shown を作った時の条件。同じなら作り直さない。</summary>
+    private (Scene? Scene, WorldView? World, double? ViewTime, Guid? Trail) composed;
     private long outputId;
     /// <summary>学習設定の画面を開いている間、普段のシーンを預かる。</summary>
     private Scene? stashed;
@@ -347,14 +357,49 @@ public sealed class Engine : IDisposable
             view = view with { Selection = null };
         if (view.EditingStructure is { } edited && (scene.Nodes.GetValueOrDefault(edited) as SceneGroup)?.Structure is null)
             view = view with { EditingStructure = null };
+        if (world is null)
+            record.Clear();
+        else
+            record.Add(session.Time, world with { Approximations = [] });
+        // 再生やステップで時刻が進んだら、今の表示に戻る。
+        if (world is null || session.State == RunState.Running || session.Step != view.Step)
+            view = view with { ViewTime = null };
+        var key = (scene, world, view.ViewTime, scene.View.ShowTrail ? view.Selection : null);
+        if (key != composed || !ReferenceEquals(key.scene, composed.Scene) || !ReferenceEquals(key.world, composed.World))
+        {
+            composed = key;
+            Compose(scene, world);
+        }
         state = view = view with
         {
-            Scene = scene, World = world, Halt = session.Halt, TimeStep = session.TimeStep,
-            Shown = world is null ? scene : ReferenceEquals(scene, view.Scene) && ReferenceEquals(world, view.World) ? view.Shown : world.Place(scene),
+            Scene = scene, Halt = session.Halt, TimeStep = session.TimeStep, History = (record.First, record.Last),
             Revision = session.Revision, Run = session.State, Step = session.Step, Time = session.Time, TimeScale = session.TimeScale,
             Dirty = !ReferenceEquals(scene.Nodes, saved.Nodes) || scene.Roots != saved.Roots || scene.Method != saved.Method || scene.Gravity != saved.Gravity || scene.Learning != saved.Learning, StepsPerSecond = stepsPerSecond, Controls = session.Controls,
         };
         changed.Set();
+    }
+
+    /// <summary>画面に出すシーンを作る。</summary>
+    private void Compose(Scene scene, WorldView? world)
+    {
+        if (world is null)
+        {
+            view = view with { World = null, Shown = scene, ShownSurfaces = null };
+            return;
+        }
+        var time = view.ViewTime ?? session.Time;
+        // 過去の時刻を見る時は、覚えた状態を使う。使っている近似の表示は、今のものを出す。
+        var seen = view.ViewTime is { } past && record.At(past) is { } then ? then with { Approximations = world.Approximations } : world;
+        var shownScene = Spacetime.Present(seen.Place(scene), time);
+        var surfaces = seen.Surfaces;
+        if (scene.View.LightSpeed is not null)
+            shownScene = Spacetime.Delayed(shownScene, scene, record, time, Camera.Of(shownScene).Position);
+        if (scene.View.ShowTrail && view.Selection is { } chosen && scene.Nodes.ContainsKey(chosen))
+        {
+            var width = 0.0025 * (shownScene.WorldPose(chosen).Position - Camera.Of(shownScene).Position).Length;
+            shownScene = Spacetime.WithTrail(shownScene, scene, record, chosen, time, Math.Max(width, 1e-4), ref surfaces);
+        }
+        view = view with { World = seen, Shown = shownScene, ShownSurfaces = ReferenceEquals(surfaces, seen.Surfaces) ? null : surfaces };
     }
 
     private void Remember(WorldView? world)
@@ -437,9 +482,9 @@ public sealed class Engine : IDisposable
                 var camera = Camera.Of(s.Shown);
                 if (s.PreviewAspect is { } aspect)
                     camera = camera.Contain(s.Width, s.Height, aspect).Contain(aspect, 1, (double)s.Width / s.Height);
-                var handle = s.Run == RunState.Running ? null : Gizmo.For(s.Shown, s.Selection, s.GizmoMode);
+                var handle = s.Run == RunState.Running || s.ViewTime is not null ? null : Gizmo.For(s.Shown, s.Selection, s.GizmoMode);
                 // 関節の印は、ハンドルと同じく、動かしている間は出さない。
-                var joints = s.Run != RunState.Running && watching is null;
+                var joints = s.Run != RunState.Running && s.ViewTime is null && watching is null;
                 var next = ((object)s.Shown.Nodes, camera, s.Width, s.Height, s.Step, renderDevice, s.Scene.View.ShowGrid, s.Scene.View.ShowAxes, s.Scene.View.AmbientLight, s.Scene.View.IndirectLight, s.Scene.View.ShowHeat, s.Scene.View.HeatRange, s.Scene.View.Glow, handle, joints);
                 // 止まっていて画面が変わらない間は、光線を1画素に1本ずつ足して、輪郭や影を滑らかにする。
                 var refine = next.Equals(last) && s.Run != RunState.Running && s.Output?.Phase != OutputPhase.Working && samples < (s.Scene.View.IndirectLight ? RayTracer.IndirectSamples : RayTracer.FullSamples);
@@ -550,6 +595,10 @@ public sealed class Engine : IDisposable
 
         /// <summary>静止画の保存か録画の途中か。</summary>
         public bool Busy => View.Output?.Phase == OutputPhase.Working;
+        /// <summary>過去の時刻を見る。null なら今に戻る。</summary>
+        public void ViewTime(double? time) =>
+            View = View with { ViewTime = time is { } t && engine.record.Count > 0 ? Math.Clamp(t, engine.record.First, engine.record.Last) : null, Step = Session.Step };
+
         public bool Recording => engine.recorder is not null || View.Output is { Kind: OutputKind.Recording, Phase: OutputPhase.Working };
 
         private OutputState Begin(OutputKind kind, string path)
@@ -600,7 +649,7 @@ public sealed class Engine : IDisposable
                     double[] Array(Vector3D v) => [v.X, v.Y, v.Z];
                     var note = new
                     {
-                        time = s.Time, step = s.Step, scene = s.Path, width, height, samplesPerPixel = samples * samples,
+                        time = s.ViewTime ?? s.Time, step = s.Step, scene = s.Path, width, height, samplesPerPixel = samples * samples,
                         camera = new { position = Array(c.Position), forward = Array(c.Forward), up = Array(c.Up), fov = c.Fov },
                         approximations = s.World?.Approximations.Select(a => new { target = a.Target.En, limit = a.Limit.En, value = a.Value, bound = a.Bound }).ToArray() ?? [],
                     };

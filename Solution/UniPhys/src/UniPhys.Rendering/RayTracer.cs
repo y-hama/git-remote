@@ -49,9 +49,6 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     /// <summary>1つの所から、光る面へ飛ばす光線の数。画面と、画素を分けずに保存する画像。</summary>
     internal const int LightRays = 16, SavedLightRays = 64;
 
-    /// <summary>光速 [m/s]。</summary>
-    private const double light = 299_792_458;
-
     private readonly SlicePaint paint = new(accelerator);
     private readonly Film film = new(accelerator);
     private readonly JointMarks marks = new(accelerator);
@@ -203,6 +200,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         // 無くなった表面の BVH は捨てる。
         foreach (var id in deformed.Keys.Where(id => surfaces?.ContainsKey(id) != true).ToList())
             deformed.Remove(id);
+        var light = scene.View.LightSpeed ?? Spacetime.LightSpeed;
         var shapes = new List<ShapeData>();
         var objects = new List<Guid>();
         var lights = new List<LightData>();
@@ -245,6 +243,9 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
 
             var looks = node.Trait(TraitKeys.Appearance);
             var data = new ShapeData { Color = Float3.From(looks?.Vector("color") ?? new(0.8, 0.8, 0.8)) };
+            // 別の時刻の姿。後ろが透けるように、色を重ねるだけにする。
+            if (looks?.Text("material") == "veil")
+                data.IsGuide = 2;
             // 自分で光る面は、光を通さない。
             if (looks?.Text("material") == "clear" && !shines)
             {
@@ -485,7 +486,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         {
             // 過去の動きの多くは、光がここを通る時刻と重ならない。全体を読む前に省く。
             ref var kept = ref shapes[i];
-            if (kept.Until != 0f && (length > kept.Until || length + limit * pace < kept.Since))
+            if (kept.IsGuide == 2 || kept.Until != 0f && (length > kept.Until || length + limit * pace < kept.Since))
                 continue;
             var shape = kept;
             if (shape.IsMissedBy(start, d))
@@ -661,15 +662,35 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         var d = Ray(camera, index);
         var (best, id) = Nearest(new(0f, 0f, 0f), d, 0f, camera, shapes, nodes, triangles);
         depth[index] = best.T;
-        if (id < 0)
+        var seen = new Float3(0f, 0f, 0f);
+        if (id >= 0)
         {
-            color[index] = Pack(new(0f, 0f, 0f));
-            return;
+            normal[index] = Facing(best, d).Normal;
+            seen = Lit(id, best, new(0f, 0f, 0f), d, best.T, camera.Shift(d), camera, shapes, lights, nodes, triangles, warmth);
+            seen = Dazzling(seen, id, shapes, lights);
         }
-        normal[index] = Facing(best, d).Normal;
-        var seen = Lit(id, best, new(0f, 0f, 0f), d, best.T, camera.Shift(d), camera, shapes, lights, nodes, triangles, warmth);
-        seen = Dazzling(seen, id, shapes, lights);
+        seen = Veiled(seen, d, best.T, shapes, nodes, triangles);
         color[index] = Pack(new(Srgb(seen.X), Srgb(seen.Y), Srgb(seen.Z)));
+    }
+
+    /// <summary>seen の手前にある、別の時刻の姿を、透けるように重ねる。輪郭ほど濃くして、形を分かりやすくする。</summary>
+    private static Float3 Veiled(Float3 seen, Float3 d, float limit, ArrayView<ShapeData> shapes, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles)
+    {
+        for (var i = 0; i < shapes.IntLength; i++)
+        {
+            if (shapes[i].IsGuide != 2)
+                continue;
+            var shape = shapes[i];
+            if (shape.IsMissedBy(new(0f, 0f, 0f), d))
+                continue;
+            shape.T = shape.From(new(0f, 0f, 0f), 0f);
+            var hit = Intersection.Intersect(shape, d, nodes, triangles, limit);
+            if (!(hit.T < limit))
+                continue;
+            var share = 0.2f + 0.5f * (1f - XMath.Abs(Float3.Dot(hit.Normal.Normalized(), d)));
+            seen = seen * (1f - share) + shape.Color * share;
+        }
+        return seen;
     }
 
     /// <summary>start から d の向きの光線が最初に当たった物体 id から、カメラへ届く光の量。</summary>

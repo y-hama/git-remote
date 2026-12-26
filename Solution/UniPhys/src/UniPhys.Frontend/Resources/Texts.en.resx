@@ -330,4 +330,12 @@
   <data name="AddToStructure" xml:space="preserve"><value>Add to &quot;{0}&quot;</value></data>
   <data name="Structure" xml:space="preserve"><value>Structure</value></data>
   <data name="Done" xml:space="preserve"><value>Done</value></data>
+  <data name="ShowTrail" xml:space="preserve"><value>World line and other times</value></data>
+  <data name="ShowTrailHint" xml:space="preserve"><value>Draws the path of the selected object as a line, and its shape at other times as see-through copies (orange: past, blue: after the shown time)</value></data>
+  <data name="LightSpeed" xml:space="preserve"><value>Speed of light in the view</value></data>
+  <data name="LightSpeedHint" xml:space="preserve"><value>Shows the view as if light were slow: delays and colour shifts become visible. Motion is not affected</value></data>
+  <data name="LightSpeedReal" xml:space="preserve"><value>Real value</value></data>
+  <data name="SlowLightNote" xml:space="preserve"><value>Not how it really looks: the speed of light is {0} m/s</value></data>
+  <data name="Timeline" xml:space="preserve"><value>Time</value></data>
+  <data name="TimelineNow" xml:space="preserve"><value>Now</value></data>
 </root>

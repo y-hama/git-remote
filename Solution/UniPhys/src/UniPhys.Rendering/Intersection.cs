@@ -17,7 +17,7 @@ public struct ShapeData
     /// <summary>トーラスの小半径（大半径を1とする）。</summary>
     public float Minor;
     public int FirstNode, NodeCount;
-    /// <summary>1 なら、範囲を示すだけの物で、影を落とさない。</summary>
+    /// <summary>1 なら、範囲を示すだけの物で、影を落とさない。2 なら、別の時刻の姿で、後ろが透けて見えるように重ねるだけ。</summary>
     public int IsGuide;
     /// <summary>物体を囲む球の中心（カメラが原点、注視距離が1）と、半径の2乗。</summary>
     public Float3 Center;

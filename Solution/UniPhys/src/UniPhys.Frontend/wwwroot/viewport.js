@@ -226,7 +226,8 @@ export function create(host) {
     }, { passive: false });
 
     host.addEventListener('keydown', e => {
-        if (e.key === 'Escape') cancel();
+        if (e.target.closest?.('.timeline')) return;   // 時刻のつまみは、矢印のキーで動かせる。
+        else if (e.key === 'Escape') cancel();
         else if (e.ctrlKey || e.metaKey || e.altKey) return;
         else if (e.code in MODE_KEYS) send({ type: 'mode', x: MODE_KEYS[e.code] });
         else if (e.code in PAD_KEYS) {
