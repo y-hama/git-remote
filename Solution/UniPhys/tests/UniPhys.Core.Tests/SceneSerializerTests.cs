@@ -70,7 +70,6 @@ public class SceneSerializerTests
     [InlineData("\"version\": 1", "\"version\": 2")]
     [InlineData("\"version\": 1", "\"version\": \"x\"")]
     [InlineData("\"uniphys-scene\"", "\"other\"")]
-    [InlineData("\"Macro\"", "\"7\"")]
     [InlineData("\"Mpm\"", "\"7\"")]
     [InlineData("\"dynamics\"", "\"magic\"")]
     [InlineData("\"density\": 1000", "\"density\": -1")]

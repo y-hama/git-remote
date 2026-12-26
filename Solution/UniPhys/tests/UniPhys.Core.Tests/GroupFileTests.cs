@@ -55,11 +55,10 @@ public class GroupFileTests
     }
 
     [Fact]
-    public void Wrong_scale_and_wrong_kinds_of_files_are_rejected()
+    public void Wrong_kinds_of_files_are_rejected()
     {
         var scene = Sample();
         Assert.Throws<SceneEditException>(() => SceneEditor.Extract(scene, Ball));
-        Assert.Throws<SceneEditException>(() => SceneEditor.Apply(Scene.Create(), new SceneEdit.InsertGroup(Guid.NewGuid(), Saved(scene), Vector3D.Zero)));
         var group = SceneSerializer.SerializeGroup(SceneEditor.Extract(scene, Group));
         Assert.Contains("シーン", Assert.Throws<SceneFormatException>(() => SceneSerializer.Deserialize(group)).Text.Ja);
         Assert.Contains("グループ", Assert.Throws<SceneFormatException>(() => SceneSerializer.DeserializeGroup(SceneSerializer.Serialize(scene))).Text.Ja);

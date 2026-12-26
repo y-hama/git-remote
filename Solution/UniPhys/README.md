@@ -63,8 +63,6 @@ scripts/run.sh scenes/m0-basic.uniphys.json
 | `scenes/m2-rubber.uniphys.json` | 弾むゴム球、柔らかい台に落ちる鉄球、摩擦で止まるゴムの箱。10分の1のスロー |
 | `scenes/m2-auto.uniphys.json` | 鉄、木、柔らかいゴムの球を落とす。剛体と弾性体が自動で選ばれる。10分の1のスロー |
 | `scenes/m2-water.uniphys.json` | 崩れる水の柱が、木の箱を押し流す。10分の1のスロー |
-| `scenes/m3-argon.uniphys.json`、`m3-salt`、`m3-mixture` | 原子の集まり（アルゴン、塩など） |
-| `scenes/m3-slits.uniphys.json`、`m3-tunnel`、`m3-vortex` | 物質の波（2つのすき間、壁のすり抜け、回る凝縮体の渦） |
 | `scenes/m4-heat.uniphys.json` | 熱い鉄板に載せた銅、鉄、ガラスの温まり方 |
 | `scenes/m4-rubber.uniphys.json` | 床を滑るゴムの箱と、摩擦の熱でできる跡 |
 | `scenes/m4-convection.uniphys.json` | 温まって昇る水 |
@@ -76,31 +74,6 @@ scripts/run.sh scenes/m0-basic.uniphys.json
 | `scenes/m5-cyclotron.uniphys.json` | 磁場の中で円を描く電子 |
 | `scenes/m5-antenna.uniphys.json` | アンテナから出て、2つのすき間を抜ける電波 |
 | `scenes/m5-beam.uniphys.json` | アンテナを並べて、電波の向きを変える |
-| `scenes/m5-vortex.uniphys.json`、`m5-shear`、`m5-blast` | 磁場を持つ気体（渦のぶつかり合い、すれ違う流れ、磁力線に沿って伸びる爆発）。磁力線も見える |
-| `scenes/m6-train.uniphys.json` | 光速の半分で走る列車。光の遅れ、縮み、色の変化が見える |
-| `scenes/m6-twins.uniphys.json` | 双子のパラドックス。ロケットの窓からの眺めも選べる |
-| `scenes/m6-billiards.uniphys.json` | 光速の 0.9 倍の球のビリヤード |
-| `scenes/m6-jet.uniphys.json` | 銀河の中心から、光に近い速さで数千光年伸びるガスの噴流（電波の強さで色を付ける） |
-| `scenes/m7-binary.uniphys.json` | 回り合う2つの中性子星。軌道の向きが回り、花びらの模様を描く |
-| `scenes/m7-merger.uniphys.json` | 重力波を出して、渦を描きながら近づく中性子星 |
-| `scenes/m7-lens.uniphys.json` | 中性子星の重力で曲がる光。後ろの模様がゆがみ、小さな星が弧に見える |
-| `scenes/m8-blackhole.uniphys.json` | ブラックホールと、厚みのある降着円盤。本物の星空と天の川が、影のまわりで弧に曲がる |
-| `scenes/m8-jet.uniphys.json` | 回るブラックホールが磁力線をねじり、両極から噴き出すジェット（計算した流れが出す電波） |
-| `scenes/m8-orbits.uniphys.json` | ブラックホールのまわりを回る球と、落ちていく球 |
-| `scenes/m8-gas.uniphys.json` | M87 の中心のブラックホールのまわりで乱れる気体と、その電波 |
-| `scenes/m8-galaxies.uniphys.json` | 2つの銀河がぶつかり、星の尾を引きながら1つになる。1秒で 3000 万年 |
-| `scenes/m8-cluster.uniphys.json` | 2つの星団が引き合い、すり抜けながら混ざる。1秒で 100 万年 |
-| `scenes/m8-web.uniphys.json` | 宇宙の一部で、物質が引き合い、銀河の集まりと網目模様ができる。1秒で 10 億年 |
-| `scenes/m8-expansion.uniphys.json` | 同じ宇宙が、始まりの頃から 16 倍に広がる様子 |
-| `scenes/m9-merger.uniphys.json` | 回り合う2つのブラックホールが1つになり、重力波が渦を描いて広がる |
-| `scenes/m9-headon.uniphys.json` | 止まって始まる2つのブラックホールが、引き合って正面からぶつかる |
-| `scenes/m9-shadows.uniphys.json` | 回り合う2つのブラックホールの本当の見え方。黒い影のまわりで星空がゆがみ、影が1つになる |
-| `scenes/m9-star.uniphys.json` | 太陽の 1.4 倍の重さで半径 14 km の中性子星が、膨らんだり縮んだりする |
-| `scenes/m9-collapse.uniphys.json` | 重すぎる中性子星がつぶれて、ブラックホールになる |
-| `scenes/m9-starpair.uniphys.json` | 2つの中性子星が回りながら近づいてぶつかり、渦の腕を伸ばして1つになり、ブラックホールになる |
-| `scenes/m9-starhole.uniphys.json` | 2つの中性子星が正面からぶつかり、つぶれてブラックホールになる |
-| `scenes/m9-tide.uniphys.json` | 太陽と同じ星が、天の川の中心くらいの重さのブラックホールに近づき、引き裂かれて細い筋になる |
-| `scenes/m9-starcrash.uniphys.json` | 大きさの違う2つの星がぶつかり、気体を飛ばしながら1つになる |
 
 ## ビルドとテスト
 
