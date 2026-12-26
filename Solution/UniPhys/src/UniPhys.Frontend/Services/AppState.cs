@@ -314,8 +314,7 @@ public sealed class AppState : BackgroundService
         try
         {
             var scene = await scenes.GetSceneAsync(new());
-            if (Schema is null || Scene?.Scale != scene.Scale)
-                Schema = await scenes.GetSchemaAsync(new() { Scale = scene.Scale });
+            Schema ??= await scenes.GetSchemaAsync(new());
             if (Scene is null)
                 Groups = await scenes.ListSamplesAsync(new());
             Scene = scene;
@@ -576,7 +575,7 @@ public sealed class AppState : BackgroundService
 
     // ---- ファイル ----
 
-    public void New(Scale scale) => IfSaved(() => Call(scenes.NewSceneAsync(new() { Scale = scale })));
+    public void New() => IfSaved(() => Call(scenes.NewSceneAsync(new())));
 
     public void Open() => IfSaved(() =>
     {

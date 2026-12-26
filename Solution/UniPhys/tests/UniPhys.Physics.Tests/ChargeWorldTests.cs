@@ -7,7 +7,7 @@ namespace UniPhys.Physics.Tests;
 /// <summary>シーンに置いた荷電粒子。</summary>
 public sealed class ChargeWorldTests
 {
-    private Scene scene = Scene.Create(SceneScale.Normal);
+    private Scene scene = Scene.Create();
 
     private void Edit(params SceneEdit[] edits) => scene = SceneEditor.Apply(scene, new SceneEdit.Batch([.. edits])).Scene;
 

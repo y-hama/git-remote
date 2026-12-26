@@ -91,7 +91,7 @@ public sealed class CameraBatchTests : IDisposable
         SceneEdit At(int id, double x, double y, double z) => new SceneEdit.SetPose(Id(id), new(new(x, y, z), QuaternionD.Identity));
         PropertyValue Text(string v) => new PropertyValue.Text(v);
         PropertyValue Real(double v) => new PropertyValue.Real(v);
-        var scene = SceneEditor.Apply(Scene.Create(SceneScale.Normal), new SceneEdit.Batch([
+        var scene = SceneEditor.Apply(Scene.Create(), new SceneEdit.Batch([
             new SceneEdit.AddObject(Id(1), "床", null, [TraitKeys.Shape]), Set(1, TraitKeys.Shape, "kind", Text("box")), Set(1, TraitKeys.Shape, "size", new PropertyValue.Vector(new(8, 8, 0.2))), At(1, 0, 0, -0.1),
             new SceneEdit.AddObject(Id(2), "メッシュ", null, [TraitKeys.Shape]), Set(2, TraitKeys.Shape, "kind", Text("mesh")), Set(2, TraitKeys.Shape, "file", Text("cube.obj")), At(2, 0, 0, 0.8),
             new SceneEdit.AddObject(Id(3), "ガラス", null, [TraitKeys.Shape, TraitKeys.Appearance]), Set(3, TraitKeys.Shape, "kind", Text("sphere")), Set(3, TraitKeys.Shape, "radius", Real(0.4)), Set(3, TraitKeys.Appearance, "material", Text("clear")), At(3, 0.4, -1.2, 0.6),
@@ -109,7 +109,7 @@ public sealed class CameraBatchTests : IDisposable
     public void Depth_is_measured_along_the_view_in_meters()
     {
         var (wall, eye) = (Guid.NewGuid(), Guid.NewGuid());
-        var scene = SceneEditor.Apply(Scene.Create(SceneScale.Normal), new SceneEdit.Batch([
+        var scene = SceneEditor.Apply(Scene.Create(), new SceneEdit.Batch([
             new SceneEdit.AddObject(wall, "壁", null, [TraitKeys.Shape]), new SceneEdit.SetProperty(wall, TraitKeys.Shape, "kind", new PropertyValue.Text("box")),
             new SceneEdit.SetProperty(wall, TraitKeys.Shape, "size", new PropertyValue.Vector(new(2, 1, 20))), new SceneEdit.SetPose(wall, new(new(0, 3.5, 0), QuaternionD.Identity)),
             new SceneEdit.AddObject(eye, "カメラ", null, [TraitKeys.Camera]),

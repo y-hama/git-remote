@@ -24,7 +24,7 @@ public sealed class RelativityTests : IDisposable
     private (Image Image, Camera Camera) Draw(double distance, bool ambient, Vector3D position, Vector3D beta, string kind, Vector3D size, Vector3D color, Vector3D? sun = null)
     {
         var id = Guid.NewGuid();
-        var scene = Scene.Create(SceneScale.Normal);
+        var scene = Scene.Create();
         scene = SceneEditor.Apply(scene, new SceneEdit.Batch([new SceneEdit.AddObject(id, "物体", null, [TraitKeys.Shape, TraitKeys.Appearance]), new SceneEdit.SetPose(id, new(position, QuaternionD.Identity)),
             new SceneEdit.SetProperty(id, TraitKeys.Shape, "kind", new PropertyValue.Text(kind)), new SceneEdit.SetProperty(id, TraitKeys.Appearance, "color", new PropertyValue.Vector(color)),
             kind == "sphere" ? new SceneEdit.SetProperty(id, TraitKeys.Shape, "radius", new PropertyValue.Real(size.X)) : new SceneEdit.SetProperty(id, TraitKeys.Shape, "size", new PropertyValue.Vector(size))])).Scene;
@@ -162,7 +162,7 @@ public sealed class RelativityTests : IDisposable
     private (Image Image, Camera Camera) Look(Vector3D beta, bool ambient, params (Vector3D Position, Vector3D Size, bool Round)[] bodies)
     {
         var eye = Guid.NewGuid();
-        var scene = SceneEditor.Apply(Scene.Create(SceneScale.Normal), new SceneEdit.AddObject(eye, "カメラ", null, [TraitKeys.Camera])).Scene;
+        var scene = SceneEditor.Apply(Scene.Create(), new SceneEdit.AddObject(eye, "カメラ", null, [TraitKeys.Camera])).Scene;
         foreach (var (position, size, round) in bodies)
         {
             var id = Guid.NewGuid();
@@ -224,7 +224,7 @@ public sealed class RelativityTests : IDisposable
     public void Change_of_motion_is_seen_after_the_light_arrives(double nanoseconds, int expected)
     {
         var (id, age) = (Guid.NewGuid(), nanoseconds * 1e-9);
-        var scene = SceneEditor.Apply(Scene.Create(SceneScale.Normal), new SceneEdit.Batch([new SceneEdit.AddObject(id, "球", null, [TraitKeys.Shape, TraitKeys.Appearance]), new SceneEdit.SetProperty(id, TraitKeys.Shape, "radius", new PropertyValue.Real(0.5))])).Scene;
+        var scene = SceneEditor.Apply(Scene.Create(), new SceneEdit.Batch([new SceneEdit.AddObject(id, "球", null, [TraitKeys.Shape, TraitKeys.Appearance]), new SceneEdit.SetProperty(id, TraitKeys.Shape, "radius", new PropertyValue.Real(0.5))])).Scene;
         var velocity = new Vector3D(0.6 * light, 0, 0);
         // 目までの 20 m を、光は約 67 ns で進む。
         Passage[] past = [new(Pose.Identity, Vector3D.Zero, 0, age), new(new(velocity * age, QuaternionD.Identity), velocity, age, double.PositiveInfinity)];

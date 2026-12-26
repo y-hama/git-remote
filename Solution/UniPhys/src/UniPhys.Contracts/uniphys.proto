@@ -72,7 +72,6 @@ message Vec3 { double x = 1; double y = 2; double z = 3; }
 // 弾性体の解き方。MPM は、ニュートン力学による検証用
 enum Method { METHOD_GPR = 0; METHOD_MPM = 1; }
 
-enum Scale { SCALE_NORMAL = 0; SCALE_MICRO = 1; SCALE_MACRO = 2; }
 
 enum Status {
   STATUS_APPLIED = 0;
@@ -93,7 +92,7 @@ message Result {
 
 // ---- スキーマ ----
 
-message SchemaRequest { Scale scale = 1; }
+message SchemaRequest {}
 message Schema { repeated TraitSchema traits = 1; UnitData length = 2; UnitData angle = 3; }
 message UnitData { string symbol = 1; double si_per_unit = 2; }
 message TraitSchema { string key = 1; Text name = 2; repeated PropertySchema properties = 3; bool is_physical = 4; bool editable_while_running = 5; }
@@ -141,7 +140,6 @@ message NodeData {
 }
 message SceneData {
   int64 revision = 1;
-  Scale scale = 2;
   repeated NodeData nodes = 3;   // ツリーの表示順。親が先
   string active_camera = 4;      // 空なら自由カメラ
   bool show_grid = 5;
@@ -198,7 +196,7 @@ message ResultList { repeated ResultRun runs = 1; }
 message ResultRun { string name = 1; repeated ResultEntry results = 2; }   // 学習を1回実行した分。最新と一番よいもの
 message ResultEntry { string path = 1; int64 round = 2; double score = 3; bool best = 4; }
 
-message NewSceneRequest { Scale scale = 1; }
+message NewSceneRequest {}
 message PathRequest { string path = 1; }
 message SaveNodeRequest { string id = 1; string path = 2; }
 message SaveJoinedRequest { string id = 1; string path = 2; JoinWidth width = 3; }

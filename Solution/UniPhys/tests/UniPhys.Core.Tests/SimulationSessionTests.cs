@@ -8,7 +8,7 @@ public class SimulationSessionTests
 
     private static SimulationSession Create(RunState state)
     {
-        var session = new SimulationSession(SceneEditor.Apply(Scene.Create(SceneScale.Normal),
+        var session = new SimulationSession(SceneEditor.Apply(Scene.Create(),
             new SceneEdit.AddObject(Ball, "球", null, [TraitKeys.Shape, TraitKeys.Appearance])).Scene);
         if (state != RunState.Stopped)
         {
@@ -135,28 +135,12 @@ public class SimulationSessionTests
         Assert.Null(session.Halt);
     }
 
-    /// <summary>ブラックホールの見せ方は実行中でも変えられ、質量や回転は変えられない。</summary>
-    [Fact]
-    public void Looks_of_a_black_hole_can_change_while_running()
-    {
-        var id = Guid.NewGuid();
-        var session = new SimulationSession(SceneEditor.Apply(Scene.Create(SceneScale.Macro), new SceneEdit.AddObject(id, "ブラックホール", null, [TraitKeys.BlackHole])).Scene);
-        session.Play();
-        EditStatus Set(string key, PropertyValue value) => session.Edit(new SceneEdit.SetProperty(id, TraitKeys.BlackHole, key, value), session.Revision).Status;
-        Assert.Equal(EditStatus.Applied, Set("exposure", new PropertyValue.Real(2)));
-        Assert.Equal(EditStatus.Applied, Set("diskShift", new PropertyValue.Real(0.5)));
-        Assert.Equal(EditStatus.NotEditable, Set("mass", new PropertyValue.Real(1e31)));
-        Assert.Equal(EditStatus.NotEditable, Set("spin", new PropertyValue.Real(0.5)));
-        Assert.Equal(EditStatus.NotEditable, Set("disk", new PropertyValue.Text("thin")));
-        Assert.Equal(RunState.Running, session.State);
-    }
-
     /// <summary>関節のモーターは、実行中でも一時停止中でも、時刻0に戻さずに変えられる。つなぎ方と範囲は変えられない。</summary>
     [Fact]
     public void Motor_of_a_joint_can_change_without_reset()
     {
         var id = Guid.NewGuid();
-        var session = new SimulationSession(SceneEditor.Apply(Scene.Create(SceneScale.Normal), new SceneEdit.AddObject(id, "関節", null, [TraitKeys.Joint])).Scene);
+        var session = new SimulationSession(SceneEditor.Apply(Scene.Create(), new SceneEdit.AddObject(id, "関節", null, [TraitKeys.Joint])).Scene);
         session.Play();
         session.Tick();
         EditStatus Set(string key, PropertyValue value) => session.Edit(new SceneEdit.SetProperty(id, TraitKeys.Joint, key, value), session.Revision).Status;
@@ -174,7 +158,7 @@ public class SimulationSessionTests
     public void Controls_are_clamped_and_cleared_by_reset()
     {
         var id = Guid.NewGuid();
-        var scene = SceneEditor.Apply(Scene.Create(SceneScale.Normal), new SceneEdit.AddObject(id, "関節", null, [TraitKeys.Joint])).Scene;
+        var scene = SceneEditor.Apply(Scene.Create(), new SceneEdit.AddObject(id, "関節", null, [TraitKeys.Joint])).Scene;
         Assert.False(Controls.Fits(scene));
         Assert.True(Controls.Fits(SceneEditor.Apply(scene, new SceneEdit.SetProperty(id, TraitKeys.Joint, "control", new PropertyValue.Text("signed"))).Scene));
         var session = new SimulationSession(scene);

@@ -74,8 +74,6 @@ public sealed class CameraBatch : IDisposable
         ArgumentOutOfRangeException.ThrowIfLessThan(cameras.Count, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
-        if (scene.Scale != SceneScale.Normal)
-            throw new ArgumentException("剛体のシーンだけを描ける", nameof(scene));
         var numbers = bodies.Select((b, i) => (b.Node, i)).ToDictionary(b => b.Node, b => b.i);
         int Body(Guid id)
         {
@@ -89,7 +87,7 @@ public sealed class CameraBatch : IDisposable
 
         // 原点にカメラを置いて求めた値は、時刻0のワールド座標で表した形になる。それを、付いている物体の座標に直す。
         var plain = scene with { View = scene.View with { ShowHeat = false, Glow = null } };
-        var (data, owners, lamps, tree, faces, table) = RayTracer.Prepare(meshes, [], plain, new(default, Vector3D.UnitX, Vector3D.UnitY, -Vector3D.UnitZ, 1, 1), null, null, false, RayTracer.LightRays, false);
+        var (data, owners, lamps, tree, faces, table) = RayTracer.Prepare(meshes, [], plain, new(default, Vector3D.UnitX, Vector3D.UnitY, -Vector3D.UnitZ, 1, 1), null, null, RayTracer.LightRays, false);
         var carriers = owners.Select(Body).ToArray();
         for (var i = 0; i < data.Count; i++)
         {

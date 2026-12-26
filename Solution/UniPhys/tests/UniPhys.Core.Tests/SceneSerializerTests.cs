@@ -5,7 +5,7 @@ public class SceneSerializerTests
     private static Scene Sample()
     {
         Guid group = Guid.NewGuid(), ball = Guid.NewGuid(), camera = Guid.NewGuid();
-        var scene = SceneEditor.Apply(Scene.Create(SceneScale.Macro), new SceneEdit.Batch([
+        var scene = SceneEditor.Apply(Scene.Create(), new SceneEdit.Batch([
             new SceneEdit.AddGroup(group, "グループ<A>", null),
             new SceneEdit.SetUnified(group, true),
             new SceneEdit.AddObject(ball, "球", group, [TraitKeys.Dynamics, TraitKeys.Shape]),
@@ -32,17 +32,6 @@ public class SceneSerializerTests
         Assert.DoesNotContain("indirectLight", json);
         Assert.False(SceneSerializer.Deserialize(json).View.AmbientLight);
         Assert.False(SceneSerializer.Deserialize(json).View.IndirectLight);
-    }
-
-    /// <summary>無くなった項目が残っているシーンも、開ける。知らない項目は、今までどおり断る。</summary>
-    [Fact]
-    public void Retired_properties_are_skipped()
-    {
-        var scene = SceneEditor.Apply(Scene.Create(SceneScale.Macro), new SceneEdit.AddObject(Guid.NewGuid(), "ブラックホール", null, [TraitKeys.BlackHole])).Scene;
-        var json = SceneSerializer.Serialize(scene);
-        string With(string line) => json.Replace("\"exposure\":", line + " \"exposure\":");
-        Assert.Equal(json, SceneSerializer.Serialize(SceneSerializer.Deserialize(With("\"glare\": 0.5, \"fabric\": \"net\","))));
-        Assert.ThrowsAny<Exception>(() => SceneSerializer.Deserialize(With("\"unknown\": 1,")));
     }
 
     [Fact]
@@ -107,7 +96,7 @@ public class SceneSerializerTests
             var mesh = Path.Combine(from.CreateSubdirectory("meshes").FullName, "形.obj");
             File.WriteAllText(mesh, "v 0 0 0");
             var id = Guid.NewGuid();
-            var scene = SceneEditor.Apply(Scene.Create(SceneScale.Normal), new SceneEdit.Batch([
+            var scene = SceneEditor.Apply(Scene.Create(), new SceneEdit.Batch([
                 new SceneEdit.AddObject(id, "物体", null, [TraitKeys.Shape]),
                 new SceneEdit.SetProperty(id, TraitKeys.Shape, "file", new PropertyValue.Text(mesh)),
             ])).Scene;

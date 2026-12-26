@@ -6,9 +6,6 @@
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <data name="File" xml:space="preserve"><value>ファイル</value></data>
   <data name="New" xml:space="preserve"><value>新規シーン</value></data>
-  <data name="ScaleMicro" xml:space="preserve"><value>ミクロ（nm〜μm）</value></data>
-  <data name="ScaleNormal" xml:space="preserve"><value>ノーマル（mm〜太陽系）</value></data>
-  <data name="ScaleMacro" xml:space="preserve"><value>マクロ（星団〜ブラックホール）</value></data>
   <data name="Open" xml:space="preserve"><value>開く…</value></data>
   <data name="Save" xml:space="preserve"><value>保存</value></data>
   <data name="SaveAs" xml:space="preserve"><value>名前を付けて保存…</value></data>
@@ -69,16 +66,12 @@
   <data name="SceneInfo" xml:space="preserve"><value>シーン情報</value></data>
   <data name="Display" xml:space="preserve"><value>表示設定</value></data>
   <data name="FitView" xml:space="preserve"><value>選んだ物を画面に収める</value></data>
-  <data name="ScaleMillion" xml:space="preserve"><value>1秒で100万年</value></data>
-  <data name="ScaleTenMillion" xml:space="preserve"><value>1秒で1000万年</value></data>
-  <data name="ScaleHundredMillion" xml:space="preserve"><value>1秒で1億年</value></data>
   <data name="ShowGrid" xml:space="preserve"><value>グリッドの表示</value></data>
   <data name="ShowAxes" xml:space="preserve"><value>軸線の表示</value></data>
   <data name="AmbientLight" xml:space="preserve"><value>環境光による表示</value></data>
   <data name="AmbientLightHint" xml:space="preserve"><value>全体を見渡すための光を加えます。無効にすると、光源の光だけで描きます。物理には影響しません</value></data>
   <data name="IndirectLight" xml:space="preserve"><value>間接光の表示</value></data>
   <data name="IndirectLightHint" xml:space="preserve"><value>物体に当たって跳ね返った光が、ほかの物体を照らす分も描きます。動いている間はざらつき、止めると数秒で滑らかになります。物理には影響しません</value></data>
-  <data name="Scale" xml:space="preserve"><value>スケール</value></data>
   <data name="Cameras" xml:space="preserve"><value>カメラ</value></data>
   <data name="FreeCamera" xml:space="preserve"><value>自由カメラ</value></data>
   <data name="CurrentState" xml:space="preserve"><value>現在の状態</value></data>
@@ -161,9 +154,6 @@
   <data name="ApproximationBasis" xml:space="preserve"><value>値の意味、根拠</value></data>
   <data name="Days" xml:space="preserve"><value>日</value></data>
   <data name="Years" xml:space="preserve"><value>年</value></data>
-  <data name="ScaleDay" xml:space="preserve"><value>1秒で1日</value></data>
-  <data name="ScaleMonth" xml:space="preserve"><value>1秒で1か月</value></data>
-  <data name="ScaleYear" xml:space="preserve"><value>1秒で1年</value></data>
   <data name="PotentialEnergy" xml:space="preserve"><value>重力の位置エネルギー</value></data>
   <data name="Heat" xml:space="preserve"><value>熱になった分</value></data>
   <data name="Gravity" xml:space="preserve"><value>重力</value></data>
@@ -206,7 +196,6 @@
   <data name="VideoFps" xml:space="preserve"><value>動画の fps</value></data>
   <data name="Temperature" xml:space="preserve"><value>温度</value></data>
   <data name="Pressure" xml:space="preserve"><value>壁を押す圧力</value></data>
-  <data name="PerSecond" xml:space="preserve"><value>1秒に {0}</value></data>
   <data name="StatParticlesMicroNote" xml:space="preserve"><value>原子やイオンの数と、その運動から求めた温度、容器の壁を押す圧力です。圧力は、しばらくの間の平均です。</value></data>
   <data name="StatParticlesWaveNote" xml:space="preserve"><value>物質の波が表す粒子の数と、波を解いている格子の数です。色は波の位相、濃さは粒子が見つかりやすい所を表します。</value></data>
   <data name="MeanTemperature" xml:space="preserve"><value>平均の温度</value></data>

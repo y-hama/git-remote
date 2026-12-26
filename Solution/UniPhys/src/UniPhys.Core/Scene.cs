@@ -87,7 +87,7 @@ public sealed record LearningSetup(Scene Unit, string Code, LearningProperties P
 /// 時刻0のシーンの定義。不変であり、描画など他のスレッドへそのまま渡せる。
 /// 時間発展で変わる状態はここには持たない。
 /// </summary>
-public sealed record Scene(SceneScale Scale, ViewSettings View)
+public sealed record Scene(ViewSettings View)
 {
     public ImmutableDictionary<Guid, SceneNode> Nodes { get; init; } = ImmutableDictionary<Guid, SceneNode>.Empty;
     public ImmutableArray<Guid> Roots { get; init; } = [];
@@ -99,12 +99,7 @@ public sealed record Scene(SceneScale Scale, ViewSettings View)
     /// <summary>学習設定。まだ作っていなければ null。</summary>
     public LearningSetup? Learning { get; init; }
 
-    public static Scene Create(SceneScale scale) => new(scale, new ViewSettings(new FreeCamera(
-        Vector3D.Zero, 8 * Units.CharacteristicLength(scale), -Math.PI / 3, Math.PI / 6, Math.PI / 4)))
-    {
-        // 原子は1兆分の1秒の間に大きく動く。
-        TimeScale = scale == SceneScale.Micro ? 1e-12 : 1,
-    };
+    public static Scene Create() => new(new ViewSettings(new FreeCamera(Vector3D.Zero, 8, -Math.PI / 3, Math.PI / 6, Math.PI / 4)));
 
     public ImmutableArray<Guid> ChildrenOf(Guid? parent) => parent is { } id ? ((SceneGroup)Nodes[id]).Children : Roots;
 

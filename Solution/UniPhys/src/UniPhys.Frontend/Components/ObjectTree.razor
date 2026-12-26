@@ -48,8 +48,6 @@
         <button @onclick="Duplicate">@L["Duplicate"]</button>
         <button @onclick="() => { (renaming, menu) = (App.Primary, null); }" data-testid="context-rename">@L["Rename"]</button>
         <button @onclick="Group" data-testid="context-group">@L["MakeGroup"]</button>
-        @if (App.Scene?.Scale == Scale.Normal)
-        {
             <hr />
             @foreach (var (kind, text) in JointKinds)
             {
@@ -57,7 +55,6 @@
             }
             <button data-testid="context-fix" title="@L["FixHint"]" @onclick="() => Fix(true)">@L["FixJoints"]</button>
             <button data-testid="context-unfix" title="@L["FixHint"]" @onclick="() => Fix(false)">@L["UnfixJoints"]</button>
-        }
         <hr />
         @if (App.PrimaryNode is { Structure: not null } chosen && App.Selected.Length == 1)
         {
@@ -115,7 +112,7 @@ else if (adding)
         <hr />
         <button data-testid="add-Group" @onclick="() => Close(App.Add(L[GroupText], [], true))">@L["Group"]</button>
         <button data-testid="add-GroupFile" @onclick="() => { App.AddGroupFile(); return Close(Task.CompletedTask); }">@L["GroupFile"]</button>
-        @if (App.Scene?.Scale == Scale.Normal && App.Groups.Samples.Count > 0)
+        @if (App.Groups.Samples.Count > 0)
         {
             <hr />
             <div class="caption">@L["Samples"]</div>

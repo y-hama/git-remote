@@ -19,7 +19,7 @@ public class GroupShapeTests
     private static Scene Dumbbell(out Guid group)
     {
         group = Guid.NewGuid();
-        return Apply(Scene.Create(SceneScale.Normal), [new SceneEdit.AddGroup(group, "ダンベル", null),
+        return Apply(Scene.Create(), [new SceneEdit.AddGroup(group, "ダンベル", null),
             .. Add(Guid.NewGuid(), group, "sphere", new(-1, 0, 0), ("radius", 0.5)), .. Add(Guid.NewGuid(), group, "sphere", new(2, 0, 0), ("radius", 0.5)),
             new SceneEdit.SetPose(group, new(new(5, 6, 7), QuaternionD.FromAxisAngle(new(1, 1, 0), 0.8)))]);
     }
@@ -44,7 +44,7 @@ public class GroupShapeTests
     {
         var group = Guid.NewGuid();
         var mesh = Guid.NewGuid();
-        var scene = Apply(Scene.Create(SceneScale.Normal), [new SceneEdit.AddGroup(group, "全部", null),
+        var scene = Apply(Scene.Create(), [new SceneEdit.AddGroup(group, "全部", null),
             .. Add(Guid.NewGuid(), group, "box", new(0, 0, 0)), .. Add(Guid.NewGuid(), group, "cylinder", new(3, 0, 0)), .. Add(Guid.NewGuid(), group, "cone", new(0, 3, 0)),
             .. Add(Guid.NewGuid(), group, "torus", new(3, 3, 0)), .. Add(mesh, group, "mesh", new(0, 0, 5)), new SceneEdit.SetProperty(mesh, TraitKeys.Shape, "file", new PropertyValue.Text("塔"))]);
         var tower = MeshFile.ParseObj("v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 3 2\nf 1 2 4\nf 1 4 3\nf 2 3 4\n");
@@ -57,7 +57,7 @@ public class GroupShapeTests
     public void Outline_keeps_the_waist_of_a_dumbbell_and_the_hole_of_a_ring()
     {
         var group = Guid.NewGuid();
-        var scene = Apply(Scene.Create(SceneScale.Normal), [new SceneEdit.AddGroup(group, "輪と球", null),
+        var scene = Apply(Scene.Create(), [new SceneEdit.AddGroup(group, "輪と球", null),
             .. Add(Guid.NewGuid(), group, "torus", new(0, 0, 0), ("majorRadius", 1), ("minorRadius", 0.25)), .. Add(Guid.NewGuid(), group, "sphere", new(0, 0, 2), ("radius", 0.5)),
             new SceneEdit.SetPose(group, new(new(5, 6, 7), QuaternionD.FromAxisAngle(new(1, 1, 0), 0.8)))]);
         var (mesh, thin) = GroupShape.Outline(SceneEditor.Extract(scene, group), _ => null);
@@ -74,7 +74,7 @@ public class GroupShapeTests
     {
         // 左の部品は、接する2つの球のグループ。右の球とは、関節でつながる。
         Guid group = Guid.NewGuid(), pair = Guid.NewGuid(), left = Guid.NewGuid(), right = Guid.NewGuid(), joint = Guid.NewGuid();
-        var scene = Apply(Scene.Create(SceneScale.Normal), [new SceneEdit.AddGroup(group, "腕", null), new SceneEdit.AddGroup(pair, "左", group),
+        var scene = Apply(Scene.Create(), [new SceneEdit.AddGroup(group, "腕", null), new SceneEdit.AddGroup(pair, "左", group),
             .. Add(left, pair, "sphere", new(0, 0, 0), ("radius", 0.5)), .. Add(Guid.NewGuid(), pair, "sphere", new(0, 0.9, 0), ("radius", 0.5)), .. Add(right, group, "sphere", new(1.3, 0, 0), ("radius", 0.5)),
             new SceneEdit.AddObject(joint, "関節", group, [TraitKeys.Joint]),
             new SceneEdit.SetProperty(joint, TraitKeys.Joint, "first", new PropertyValue.Reference(left)), new SceneEdit.SetProperty(joint, TraitKeys.Joint, "second", new PropertyValue.Reference(right))]);
@@ -91,7 +91,7 @@ public class GroupShapeTests
     public void Outline_warns_about_parts_thinner_than_the_grid()
     {
         Guid group = Guid.NewGuid(), foil = Guid.NewGuid();
-        var scene = Apply(Scene.Create(SceneScale.Normal), [new SceneEdit.AddGroup(group, "箔", null), .. Add(Guid.NewGuid(), group, "box", new(0, 0, 0)), .. Add(foil, group, "box", new(3, 0, 0)),
+        var scene = Apply(Scene.Create(), [new SceneEdit.AddGroup(group, "箔", null), .. Add(Guid.NewGuid(), group, "box", new(0, 0, 0)), .. Add(foil, group, "box", new(3, 0, 0)),
             new SceneEdit.SetProperty(foil, TraitKeys.Shape, "size", new PropertyValue.Vector(new(1, 1, 1e-4))), new SceneEdit.Rename(foil, "薄い箔")]);
         Assert.Equal(["薄い箔"], GroupShape.Outline(SceneEditor.Extract(scene, group), _ => null).Thin);
     }
@@ -100,7 +100,7 @@ public class GroupShapeTests
     public void Group_without_shapes_has_no_hull()
     {
         var group = Guid.NewGuid();
-        var scene = Apply(Scene.Create(SceneScale.Normal), new SceneEdit.AddGroup(group, "空", null), new SceneEdit.AddObject(Guid.NewGuid(), "カメラ", group, [TraitKeys.Camera]));
+        var scene = Apply(Scene.Create(), new SceneEdit.AddGroup(group, "空", null), new SceneEdit.AddObject(Guid.NewGuid(), "カメラ", group, [TraitKeys.Camera]));
         var part = SceneEditor.Extract(scene, group);
         Assert.Contains("形", Assert.Throws<MeshFormatException>(() => GroupShape.Hull(part, _ => null)).Text.Ja);
         Assert.Throws<MeshFormatException>(() => GroupShape.Outline(part, _ => null));
@@ -112,10 +112,10 @@ public class GroupShapeTests
     public void Copies_are_placed_side_by_side_on_the_floor()
     {
         Guid group = Guid.NewGuid(), floor = Guid.NewGuid();
-        var scene = Apply(Scene.Create(SceneScale.Normal), [new SceneEdit.AddGroup(group, "柱", null), .. Add(Guid.NewGuid(), group, "box", new(0, 0, 0.5))]);
+        var scene = Apply(Scene.Create(), [new SceneEdit.AddGroup(group, "柱", null), .. Add(Guid.NewGuid(), group, "box", new(0, 0, 0.5))]);
         var part = SceneEditor.Extract(scene, group);
         // 床にわずかに沈んでいても、床の外へは動かさない。
-        scene = Apply(Scene.Create(SceneScale.Normal), [.. Add(floor, null, "box", new(0, 0, -0.49)),
+        scene = Apply(Scene.Create(), [.. Add(floor, null, "box", new(0, 0, -0.49)),
             new SceneEdit.SetProperty(floor, TraitKeys.Shape, "size", new PropertyValue.Vector(new(20, 20, 1))), new SceneEdit.SetProperty(floor, TraitKeys.Dynamics, "model", new PropertyValue.Text("fixed"))]);
         var places = new List<double>();
         for (var i = 0; i < 3; i++)

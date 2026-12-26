@@ -32,7 +32,7 @@ public static class JointedShape
         Scene Build(IReadOnlyList<string> files)
         {
             var top = part.Nodes[root];
-            var scene = SceneEditor.Apply(Scene.Create(part.Scale), new SceneEdit.Batch([new SceneEdit.AddGroup(root, top.Name, null), new SceneEdit.SetPose(root, top.Pose)])).Scene;
+            var scene = SceneEditor.Apply(Scene.Create(), new SceneEdit.Batch([new SceneEdit.AddGroup(root, top.Name, null), new SceneEdit.SetPose(root, top.Pose)])).Scene;
             var target = groups.Zip(made).ToDictionary(g => g.First.Key, g => g.Second.Node.Id);
             void Add(SceneObject node)
             {

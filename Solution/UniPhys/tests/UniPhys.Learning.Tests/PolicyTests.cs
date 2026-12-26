@@ -57,7 +57,7 @@ public sealed class PolicyTests : IDisposable
                 await Task.Delay(20);
             }
             Assert.NotNull(acting.Placed);
-            Assert.Throws<UserCodeException>(() => new PolicyRun(devices, loaded, Scene.Create(SceneScale.Normal), _ => null, () => { }).Dispose());
+            Assert.Throws<UserCodeException>(() => new PolicyRun(devices, loaded, Scene.Create(), _ => null, () => { }).Dispose());
         }
         finally
         {

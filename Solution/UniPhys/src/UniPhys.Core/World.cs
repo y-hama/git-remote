@@ -11,23 +11,6 @@ public sealed record BodyReport(Vector3D Velocity, Vector3D AngularVelocity, dou
     public double? Melted { get; init; }
     /// <summary>温度のむらによる、最も大きい動き [m]（全体の移動と回転を除く）と、最も大きい相当応力 [Pa]。求めない物体では null。</summary>
     public (double Move, double Stress)? Strain { get; init; }
-    /// <summary>重力で回り合う天体の、軌道と時計。天体のシーンでなければ null。</summary>
-    public OrbitReport? Orbit { get; init; }
-    /// <summary>星の集まりの今の姿。星の集まりでなければ null。</summary>
-    public StarsReport? Stars { get; init; }
-    /// <summary>膨張する宇宙の今の姿。宇宙でなければ null。</summary>
-    public UniverseReport? Universe { get; init; }
-    /// <summary>合体するブラックホールの今の姿。ほかの物では null。</summary>
-    public MergerReport? Merger { get; init; }
-    /// <summary>中性子星の今の姿。ほかの物では null。</summary>
-    public NeutronStarReport? NeutronStar { get; init; }
-    public StarPairReport? StarPair { get; init; }
-    /// <summary>気体の星の今の姿。ほかの物では null。</summary>
-    public GasStarReport? GasStar { get; init; }
-    /// <summary>噴流の先端までの距離 [m] と、最も速い所のローレンツ因子。</summary>
-    public (double Reach, double Gamma)? Jet { get; init; }
-    /// <summary>磁場を持つ気体の、最も速い流れ [m/s]、最も高い温度 [K]、最も強い磁場 [T]。ほかの物では null。</summary>
-    public (double Speed, double Temperature, double Field)? Plasma { get; init; }
     /// <summary>閉じ込めた気体の圧力 [Pa] と体積 [m³]。気体でなければ null。</summary>
     public (double Pressure, double Volume)? Gas { get; init; }
     /// <summary>コイルの電流 [A] と、磁場の変化で生まれた電圧 [V]。コイルでない物体では null。</summary>
@@ -38,10 +21,6 @@ public sealed record BodyReport(Vector3D Velocity, Vector3D AngularVelocity, dou
     public double? Magnetic { get; init; }
     /// <summary>全部のアンテナが送り出している電力 [W] の、直前の1周期の平均。アンテナでない物体では null。</summary>
     public double? Radiated { get; init; }
-    /// <summary>物体と一緒に動く時計の時刻 [s] と、その遅れ方（ローレンツ因子 γ）。光速に近い物体と、ブラックホールのシーンだけに入る。</summary>
-    public (double Time, double Gamma)? Clock { get; init; }
-    /// <summary>ブラックホールのまわりの物体の、中心からの半径 r [m]、変わらないエネルギー ÷ 静止エネルギー、回転軸のまわりの角運動量 ÷ 質量 [m²/s]。ほかのシーンでは null。</summary>
-    public (double Radius, double Energy, double Turn)? Geodesic { get; init; }
     /// <summary>過去の動き。新しい順。今の速さのまま来たのなら空。光が届くまでの遅れを描くのに使う。</summary>
     public ImmutableArray<Passage> Past { get; init; } = [];
 }
@@ -94,60 +73,6 @@ public readonly record struct Passage(Pose Pose, Vector3D Velocity, double Since
     /// <summary>time 秒後に見た時の、同じ動き。</summary>
     public Passage After(double time) => new(new(Pose.Position + Velocity * time, Pose.Rotation), Velocity, Since == 0 ? 0 : Since + time, Until + time);
 }
-
-/// <summary>重力で回り合う天体の、今の軌道と時計。</summary>
-/// <param name="Delay">天体とともに動く時計の、遠くで止まっている時計に対する遅れ [s]。</param>
-/// <param name="Distance">最も強く引く相手との距離 [m]。</param>
-/// <param name="Eccentricity">その相手のまわりの軌道の離心率。</param>
-/// <param name="Turned">相手に最も近づく点の向きが、始めから回った角 [rad]。</param>
-/// <param name="Tilt">自転の軸が、始めから傾いた角 [rad]。</param>
-/// <param name="Waves">シーン全体が重力波として送り出している電力 [W]。</param>
-public sealed record OrbitReport(double Delay, double Distance, double Eccentricity, double Turned, double Tilt, double Waves);
-
-/// <summary>膨張する宇宙の今の姿。</summary>
-/// <param name="Age">宇宙の始まりからの時間 [s]。</param>
-/// <param name="Scale">大きさの倍率。現在の宇宙を1とする。</param>
-/// <param name="Rate">膨張の速さ [1/s]。</param>
-/// <param name="Edge">球の端が遠ざかる速さ [m/s]。</param>
-/// <param name="Difference">点の広がりから測った倍率と、Friedmann 方程式の倍率の差の割合。</param>
-public sealed record UniverseReport(double Age, double Scale, double Rate, double Edge, double Difference);
-
-/// <summary>合体する2つのブラックホールの今の姿。質量は、地平面の面積と自転から求めた値 [kg]。</summary>
-/// <param name="Distance">2つの中心の、計算の座標での距離 [m]。合体した後は 0。</param>
-/// <param name="First">1つめの質量。合体した後は null。Second も同じ。</param>
-/// <param name="Whole">合体した後の質量と、自転の速さ（1 が限界）。合体する前は null。</param>
-/// <param name="Lost">重力波になって失われた質量 [kg]。始めの全質量との差。</param>
-public sealed record MergerReport(double Distance, double? First, double? Second, double? Whole, double? Turn, double? Lost);
-
-/// <summary>中性子星の今の姿。</summary>
-/// <param name="Radius">表面積から求めた半径 [m]。ブラックホールになった後は、地平面の値。</param>
-/// <param name="Density">中心の、粒子の質量の密度 [kg/m³]。ブラックホールになった後は null。</param>
-/// <param name="Clock">中心の時計の進み。遠くの時計を 1 とする。ブラックホールになった後は null。</param>
-/// <param name="Hole">ブラックホールになった後の質量 [kg]。それまでは null。</param>
-public sealed record NeutronStarReport(double Radius, double? Density, double? Clock, double? Hole);
-
-/// <summary>「ぶつかる中性子星」の状態。</summary>
-/// <param name="Distance">2つの星の、最も濃い所の間の、座標の上の距離。1つになった後は 0。</param>
-/// <param name="Density">最も濃い所の密度。ブラックホールができた後は、その外での値。</param>
-/// <param name="Clock">最も遅い時計の進み。</param>
-/// <param name="Hole">できたブラックホールの質量。</param>
-/// <param name="Turn">その自転（限界を 1）。</param>
-/// <param name="Rest">ブラックホールの外に残っている気体の質量。</param>
-public sealed record StarPairReport(double Distance, double Density, double Clock, double? Hole, double? Turn, double Rest);
-
-/// <summary>気体の星の、今の行き先ごとの質量 [kg]。どれにも入らない分は、離れて遠くへ飛んでいく。</summary>
-/// <param name="Whole">自分の重力でまとまっている分。</param>
-/// <param name="Caught">星から離れ、ブラックホールの重力に捕まっている分。</param>
-/// <param name="Swallowed">ブラックホールに落ちた分。</param>
-/// <param name="Density">最も濃い所の密度 [kg/m³]。</param>
-/// <param name="Heat">最も熱い所の温度 [K]。水素とヘリウムの、完全に電離した気体とみなす。</param>
-public sealed record GasStarReport(double Whole, double Caught, double Swallowed, double Density, double Heat);
-
-/// <summary>星の集まりの、今の広がりと動き。暗黒物質は含まない。</summary>
-/// <param name="HalfRadius">重心から測った、半分の星が入る半径 [m]。</param>
-/// <param name="Spread">重心から見た星の速さの、2乗の平均の平方根 [m/s]。</param>
-/// <param name="PointMass">1つの点が表す質量 [kg]。</param>
-public sealed record StarsReport(double HalfRadius, double Spread, double PointMass);
 
 /// <summary>系全体の量と、保存則の破れ。</summary>
 /// <param name="MassError">質量の変化 ÷ 時刻0の値。</param>

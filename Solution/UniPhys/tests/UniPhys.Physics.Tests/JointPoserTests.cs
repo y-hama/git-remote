@@ -84,7 +84,7 @@ public sealed class JointPoserTests
     /// <summary>胴（重い）、上腕、前腕を、肩の玉と、ひじのちょうつがいでつないだもの。</summary>
     private static (Scene Scene, Guid Body, Guid Upper, Guid Fore, Guid Shoulder, Guid Elbow) Arm(double? cone = null, double? bend = null)
     {
-        var (s, body) = Box(Scene.Create(SceneScale.Normal), new(0, 0, 1), new(0.4, 0.4, 1));
+        var (s, body) = Box(Scene.Create(), new(0, 0, 1), new(0.4, 0.4, 1));
         (s, var upper) = Box(s, new(0.4, 0, 1.4), new(0.4, 0.1, 0.1));
         (s, var fore) = Box(s, new(0.8, 0, 1.4), new(0.4, 0.1, 0.1));
         (s, var shoulder) = Join(s, "ball", body, upper, new(0.2, 0, 1.4), Vector3D.UnitX, cone);
@@ -169,7 +169,7 @@ public sealed class JointPoserTests
     [Fact]
     public void Anchored_chain_stops_where_it_is_taut()
     {
-        var s = Scene.Create(SceneScale.Normal);
+        var s = Scene.Create();
         var (links, last) = (new List<Guid>(), (Guid?)null);
         for (var i = 0; i < 4; i++)
         {
@@ -190,7 +190,7 @@ public sealed class JointPoserTests
     [Fact]
     public void Slider_moves_along_its_axis_within_its_range()
     {
-        var (s, desk) = Box(Scene.Create(SceneScale.Normal), default, new(1, 1, 1), still: true);
+        var (s, desk) = Box(Scene.Create(), default, new(1, 1, 1), still: true);
         (s, var drawer) = Box(s, new(0.2, 0, 0), new(0.5, 0.5, 0.2));
         (s, var joint) = Join(s, "slide", desk, drawer, default, Vector3D.UnitX, 0.4);
         var t = Move(s, drawer, new(0.25, 3, -2));
@@ -241,7 +241,7 @@ public sealed class JointPoserTests
     [Fact]
     public void Closed_loop_moves_as_a_mechanism()
     {
-        var (s, ground) = Box(Scene.Create(SceneScale.Normal), new(0, 0, -0.5), new(4, 1, 1), still: true);
+        var (s, ground) = Box(Scene.Create(), new(0, 0, -0.5), new(4, 1, 1), still: true);
         (s, var left) = Box(s, new(-1, 0, 0.5), new(0.1, 0.1, 1));
         (s, var right) = Box(s, new(1, 0, 0.5), new(0.1, 0.1, 1));
         (s, var top) = Box(s, new(0, 0, 1), new(2, 0.1, 0.1));
@@ -264,7 +264,7 @@ public sealed class JointPoserTests
     public void Groups_move_as_bodies()
     {
         var group = Guid.NewGuid();
-        var s = Apply(Scene.Create(SceneScale.Normal), new SceneEdit.AddGroup(group, "腕", null), new SceneEdit.SetPose(group, new(new(0, 0, 5), QuaternionD.FromAxisAngle(Vector3D.UnitZ, Math.PI / 2))));
+        var s = Apply(Scene.Create(), new SceneEdit.AddGroup(group, "腕", null), new SceneEdit.SetPose(group, new(new(0, 0, 5), QuaternionD.FromAxisAngle(Vector3D.UnitZ, Math.PI / 2))));
         (s, var a) = Box(s, new(0.5, 0, 0), new(1, 0.1, 0.1), group);
         (s, var b) = Box(s, new(1, 0, 0.2), new(0.1, 0.1, 0.3), group);
         s = Apply(s, new SceneEdit.SetUnified(group, true));
@@ -300,7 +300,7 @@ public sealed class JointPoserTests
         Assert.Equal(s.Nodes[body].Pose, t.Nodes[body].Pose);
 
         // 空間に留めた所を動かすと、吊った物が付いてくる。
-        (s, var bob) = Box(Scene.Create(SceneScale.Normal), new(0, 0, -1), new(0.2, 0.2, 0.2));
+        (s, var bob) = Box(Scene.Create(), new(0, 0, -1), new(0.2, 0.2, 0.2));
         (s, var hook) = Join(s, "ball", null, bob, default, Vector3D.UnitZ);
         t = Move(s, hook, new(1, 2, 3));
         Near(new(1, 2, 2), t.WorldPose(bob).Position);
@@ -312,7 +312,7 @@ public sealed class JointPoserTests
     [Fact]
     public void Wheel_pulled_by_its_center_carries_the_car()
     {
-        var (s, car) = Box(Scene.Create(SceneScale.Normal), new(0, 0, 0.5), new(2, 1, 0.5));
+        var (s, car) = Box(Scene.Create(), new(0, 0, 0.5), new(2, 1, 0.5));
         (s, var wheel) = Box(s, new(0.7, 0.6, 0.3), new(0.6, 0.1, 0.6));
         (s, var axle) = Join(s, "hinge", car, wheel, new(0.7, 0.6, 0.3001), Vector3D.UnitY);
         var t = Move(s, wheel, new(3, 1, 0));
@@ -327,7 +327,7 @@ public sealed class JointPoserTests
     public void Range_is_kept_from_the_joined_pose_when_played(string kind)
     {
         using var devices = new ComputeDevices(cpuOnly: true);
-        var (s, wall) = Box(Apply(Scene.Create(SceneScale.Normal), new SceneEdit.SetGravity(new(0, 0, -9.80665))), new(-0.5, 0, 0), new(1, 1, 1), still: true);
+        var (s, wall) = Box(Apply(Scene.Create(), new SceneEdit.SetGravity(new(0, 0, -9.80665))), new(-0.5, 0, 0), new(1, 1, 1), still: true);
         (s, var bar) = Box(s, new(0.5, 0, 0), new(1, 0.1, 0.1));
         (s, var joint) = Join(s, kind, wall, bar, default, kind == "ball" ? Vector3D.UnitX : Vector3D.UnitY, 40 * degree);
         s = Turn(s, bar, Vector3D.UnitY, -25 * degree);

@@ -3,7 +3,4 @@
     <ProjectReference Include="../UniPhys.Core/UniPhys.Core.csproj" />
     <ProjectReference Include="../UniPhys.Compute/UniPhys.Compute.csproj" />
   </ItemGroup>
-  <ItemGroup>
-    <EmbeddedResource Include="Sky/sky.bin.gz" LogicalName="sky.bin.gz" />
-  </ItemGroup>
 </Project>

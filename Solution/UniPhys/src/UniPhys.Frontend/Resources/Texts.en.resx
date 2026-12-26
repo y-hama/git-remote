@@ -6,9 +6,6 @@
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <data name="File" xml:space="preserve"><value>File</value></data>
   <data name="New" xml:space="preserve"><value>New scene</value></data>
-  <data name="ScaleMicro" xml:space="preserve"><value>Micro (nm to μm)</value></data>
-  <data name="ScaleNormal" xml:space="preserve"><value>Normal (mm to solar system)</value></data>
-  <data name="ScaleMacro" xml:space="preserve"><value>Macro (clusters to black holes)</value></data>
   <data name="Open" xml:space="preserve"><value>Open…</value></data>
   <data name="Save" xml:space="preserve"><value>Save</value></data>
   <data name="SaveAs" xml:space="preserve"><value>Save as…</value></data>
@@ -69,16 +66,12 @@
   <data name="SceneInfo" xml:space="preserve"><value>Scene</value></data>
   <data name="Display" xml:space="preserve"><value>Display</value></data>
   <data name="FitView" xml:space="preserve"><value>Fit the selection</value></data>
-  <data name="ScaleMillion" xml:space="preserve"><value>1 million years per second</value></data>
-  <data name="ScaleTenMillion" xml:space="preserve"><value>10 million years per second</value></data>
-  <data name="ScaleHundredMillion" xml:space="preserve"><value>100 million years per second</value></data>
   <data name="ShowGrid" xml:space="preserve"><value>Show grid</value></data>
   <data name="ShowAxes" xml:space="preserve"><value>Show axes</value></data>
   <data name="AmbientLight" xml:space="preserve"><value>Ambient lighting</value></data>
   <data name="AmbientLightHint" xml:space="preserve"><value>Adds light so the whole scene is visible. When off, only light sources illuminate the scene. Does not affect physics</value></data>
   <data name="IndirectLight" xml:space="preserve"><value>Indirect lighting</value></data>
   <data name="IndirectLightHint" xml:space="preserve"><value>Also draws light that bounces off objects and illuminates others. Grainy while running; smooths out within seconds when stopped. Does not affect physics</value></data>
-  <data name="Scale" xml:space="preserve"><value>Scale</value></data>
   <data name="Cameras" xml:space="preserve"><value>Cameras</value></data>
   <data name="FreeCamera" xml:space="preserve"><value>Free camera</value></data>
   <data name="CurrentState" xml:space="preserve"><value>Current state</value></data>
@@ -161,9 +154,6 @@
   <data name="ApproximationBasis" xml:space="preserve"><value>Meaning, basis</value></data>
   <data name="Days" xml:space="preserve"><value>days</value></data>
   <data name="Years" xml:space="preserve"><value>years</value></data>
-  <data name="ScaleDay" xml:space="preserve"><value>1 day per second</value></data>
-  <data name="ScaleMonth" xml:space="preserve"><value>1 month per second</value></data>
-  <data name="ScaleYear" xml:space="preserve"><value>1 year per second</value></data>
   <data name="PotentialEnergy" xml:space="preserve"><value>Gravitational</value></data>
   <data name="Heat" xml:space="preserve"><value>Lost to heat</value></data>
   <data name="Gravity" xml:space="preserve"><value>Gravity</value></data>
@@ -206,7 +196,6 @@
   <data name="VideoFps" xml:space="preserve"><value>Video frame rate</value></data>
   <data name="Temperature" xml:space="preserve"><value>Temperature</value></data>
   <data name="Pressure" xml:space="preserve"><value>Pressure on the walls</value></data>
-  <data name="PerSecond" xml:space="preserve"><value>{0} per second</value></data>
   <data name="StatParticlesMicroNote" xml:space="preserve"><value>Atoms or ions, the temperature of their motion, and their pressure on the container walls averaged over a short time.</value></data>
   <data name="StatParticlesWaveNote" xml:space="preserve"><value>Particles represented by the matter wave, and the grid cells that solve it. Color shows the phase of the wave; opacity shows where particles are likely to be found.</value></data>
   <data name="MeanTemperature" xml:space="preserve"><value>Mean temperature</value></data>

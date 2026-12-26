@@ -31,7 +31,7 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
     private static readonly Result Applied = new();
     internal static Result Recording => Mapping.Invalid(new("録画中は操作できません。録画を中止してください", "Not available while recording. Stop the recording first"));
 
-    public override Task<Schema> GetSchema(SchemaRequest request, ServerCallContext context) => Task.FromResult(Mapping.ToSchema(request.Scale.ToCore()));
+    public override Task<Schema> GetSchema(SchemaRequest request, ServerCallContext context) => Task.FromResult(Mapping.ToSchema());
 
     public override Task<SceneData> GetScene(Empty request, ServerCallContext context) => Task.FromResult(Mapping.ToProto(engine.State));
 
@@ -39,7 +39,7 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
     {
         if (e.Recording)
             return Recording;
-        e.Replace(Scene.Create(request.Scale.ToCore()), null);
+        e.Replace(Scene.Create(), null);
         return Applied;
     });
 
@@ -419,7 +419,7 @@ public sealed class ViewApi(Engine engine) : ViewService.ViewServiceBase
             CameraInput.Types.Kind.Pan => FreeCameraControl.Pan(view.FreeCamera, input.Dx, input.Dy, side),
             CameraInput.Types.Kind.Fit => e.View.Selection is { } chosen && e.View.Shown.Nodes.ContainsKey(chosen) ? FreeCameraControl.Fit(view.FreeCamera, e.View.Shown, chosen) : view.FreeCamera,
             CameraInput.Types.Kind.Walk => FreeCameraControl.Walk(view.FreeCamera, input.Dx, input.Dy, side),
-            _ => FreeCameraControl.Zoom(view.FreeCamera, input.Dx, e.Session.Scene.Scale),
+            _ => FreeCameraControl.Zoom(view.FreeCamera, input.Dx),
         };
         e.Session.SetView(view with { FreeCamera = camera });
         return new Result();
@@ -531,7 +531,7 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
             var pose = s.Shown.WorldPose(id);
             // 値がまだ無い時も項目は送り、再生の前後で行の数が変わらないようにする。
             void Item(string ja, string en, Dimension dimension, params double[] values) => status.SelectionState.Add(
-                new StateItem { Name = new() { Ja = ja, En = en }, Values = { values }, Unit = Units.Display(dimension, s.Scene.Scale).ToProto() });
+                new StateItem { Name = new() { Ja = ja, En = en }, Values = { values }, Unit = Units.Display(dimension).ToProto() });
             void Vector(string ja, string en, Dimension dimension, Vector3D? v) => Item(ja, en, dimension, v is { } a ? [a.X, a.Y, a.Z] : []);
             void Number(string ja, string en, Dimension dimension, double? v) => Item(ja, en, dimension, v is { } a ? [a] : []);
             Vector("位置（ワールド）", "Position (world)", Dimension.Length, pose.Position);
@@ -576,98 +576,6 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
                 Number("関節にかかる力", "Force on the joint", Dimension.Force, body?.Joint?.Force);
                 Number("関節をひねる力", "Twist on the joint", Dimension.Torque, body?.Joint?.Torque);
             }
-            // 速さは再生中に変わりうるので、行を出すかは初速度で決める。
-            if (OrbitWorld.Fits(s.Scene) && moves)
-            {
-                Number("この天体の時計の遅れ", "Delay of the clock on this body", Dimension.Time, body?.Orbit?.Delay);
-                Number("相手との距離", "Distance to the companion", Dimension.Length, body?.Orbit?.Distance);
-                Number("軌道の離心率", "Eccentricity of the orbit", Dimension.None, body?.Orbit?.Eccentricity);
-                Number("最も近づく点が回った角", "Turn of the closest point", Dimension.Angle, body?.Orbit?.Turned);
-                Number("自転の軸が傾いた角", "Tilt of the spin axis", Dimension.Angle, body?.Orbit?.Tilt);
-                Number("重力波が運び去る電力（全体）", "Power of gravitational waves (total)", Dimension.Power, body?.Orbit?.Waves);
-            }
-            else if (RelativityWorld.Fits(s.Scene) && moves)
-            {
-                Number("この物体の時計", "Clock on this body", Dimension.Time, body?.Clock?.Time);
-                Number("時計の遅れ（γ 倍）", "Time dilation (γ)", Dimension.None, body?.Clock?.Gamma);
-                Number("進む向きの長さ（止まっている時を 1）", "Length along the motion (1 at rest)", Dimension.None, 1 / body?.Clock?.Gamma);
-            }
-            if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.Stars) is not null)
-            {
-                Vector("速度", "Velocity", Dimension.Velocity, body?.Velocity);
-                Number("質量", "Mass", Dimension.Mass, body?.Mass);
-                Number("運動エネルギー", "Kinetic energy", Dimension.Energy, body?.KineticEnergy);
-                Number("半分の星が入る半径（光年）", "Radius holding half the stars (ly)", Dimension.None, body?.Stars?.HalfRadius / StarField.LightYear);
-                Number("星の速さのばらつき", "Spread of star speeds", Dimension.Velocity, body?.Stars?.Spread);
-                Number("点1つの質量（太陽を 1）", "Mass of one point (Sun = 1)", Dimension.None, body?.Stars?.PointMass / StarField.Sun);
-            }
-            if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.Jet) is not null)
-            {
-                Number("噴流の先端までの距離（光年）", "Distance to the head of the jet (ly)", Dimension.None, body?.Jet?.Reach / StarField.LightYear);
-                Number("最も速い所のローレンツ因子", "Largest Lorentz factor", Dimension.None, body?.Jet?.Gamma);
-            }
-            if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.Plasma) is not null)
-            {
-                Number("最も速い流れ", "Fastest flow", Dimension.Velocity, body?.Plasma?.Speed);
-                Number("最も高い温度", "Highest temperature", Dimension.Temperature, body?.Plasma?.Temperature);
-                Number("最も強い磁場", "Strongest magnetic field", Dimension.MagneticField, body?.Plasma?.Field);
-            }
-            if (KerrWorld.Fits(s.Scene) && moves)
-            {
-                Number("この物体の時計", "Clock on this body", Dimension.Time, body?.Clock?.Time);
-                Number("時計の遅れ（重力と動き）", "Time dilation (gravity and motion)", Dimension.None, body?.Clock?.Gamma);
-                Number("ブラックホールの中心からの半径 r", "Radius r from the black hole", Dimension.Length, body?.Geodesic?.Radius);
-                Number("エネルギー ÷ mc²（1 未満なら逃げられない）", "Energy ÷ mc² (bound below 1)", Dimension.None, body?.Geodesic?.Energy);
-            }
-            if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.Universe) is not null)
-            {
-                Number("宇宙の年齢（億年）", "Age of the universe (100 million years)", Dimension.None, body?.Universe?.Age / 3.15576e15);
-                Number("大きさ（現在を 1）", "Size (1 today)", Dimension.None, body?.Universe?.Scale);
-                Number("赤方偏移", "Redshift", Dimension.None, 1 / body?.Universe?.Scale - 1);
-                Number("膨張の速さ（km/s/Mpc）", "Rate of expansion (km/s/Mpc)", Dimension.None, body?.Universe?.Rate * Cosmology.Megaparsec / 1e3);
-                Number("球の端が遠ざかる速さ", "Speed of the edge", Dimension.Velocity, body?.Universe?.Edge);
-                Number("計算と膨張の式のずれ", "Difference from the Friedmann equation", Dimension.None, body?.Universe?.Difference);
-                Number("球の中の質量", "Mass in the sphere", Dimension.Mass, body?.Mass);
-            }
-            if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.Merger) is not null)
-            {
-                var pair = body?.Merger;
-                Number("2つの間隔", "Distance between the holes", Dimension.Length, pair?.Distance);
-                Number("1つめの質量（太陽を 1）", "First mass (Sun = 1)", Dimension.None, pair?.First / StarField.Sun);
-                Number("2つめの質量（太陽を 1）", "Second mass (Sun = 1)", Dimension.None, pair?.Second / StarField.Sun);
-                Number("合体した後の質量（太陽を 1）", "Mass after the merger (Sun = 1)", Dimension.None, pair?.Whole / StarField.Sun);
-                Number("合体した後の自転（限界を 1）", "Spin after the merger (limit = 1)", Dimension.None, pair?.Turn);
-                Number("重力波になった質量（太陽を 1）", "Mass turned into waves (Sun = 1)", Dimension.None, pair?.Lost / StarField.Sun);
-            }
-            if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.GasStar) is { } gas)
-            {
-                var (star, mass) = (body?.GasStar, gas.Real("mass") / 100);
-                Vector("速度", "Velocity", Dimension.Velocity, body?.Velocity);
-                Number("星としてまとまっている分（%）", "Still held together as a star (%)", Dimension.None, star?.Whole / mass);
-                Number("ブラックホールに捕まった分（%）", "Caught by the black hole (%)", Dimension.None, star?.Caught / mass);
-                Number("ブラックホールに落ちた分（%）", "Fallen into the black hole (%)", Dimension.None, star?.Swallowed / mass);
-                Number("最も濃い所の密度", "Highest density", Dimension.Density, star?.Density);
-                Number("最も熱い所の温度", "Highest temperature", Dimension.Temperature, star?.Heat);
-            }
-            if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.StarPair) is not null)
-            {
-                var pair = body?.StarPair;
-                Number("2つの間隔", "Distance between the stars", Dimension.Length, pair?.Distance);
-                Number("最も濃い所の密度", "Highest density", Dimension.Density, pair?.Density);
-                Number("最も遅い時計の進み（遠くを 1）", "Pace of the slowest clock (far away = 1)", Dimension.None, pair?.Clock);
-                Number("できたブラックホールの質量（太陽を 1）", "Mass of the black hole (Sun = 1)", Dimension.None, pair?.Hole / StarField.Sun);
-                Number("ブラックホールの自転（限界を 1）", "Spin of the black hole (limit = 1)", Dimension.None, pair?.Turn);
-                Number("外に残る気体の質量（太陽を 1）", "Mass of the gas outside (Sun = 1)", Dimension.None, pair?.Rest / StarField.Sun);
-            }
-            if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.NeutronStar) is not null)
-            {
-                var star = body?.NeutronStar;
-                Number("始めの質量（太陽を 1）", "Initial mass (Sun = 1)", Dimension.None, body?.Mass / StarField.Sun);
-                Number("半径（表面積から）", "Radius (from the area)", Dimension.Length, star?.Radius);
-                Number("中心の密度", "Density at the center", Dimension.Density, star?.Density);
-                Number("中心の時計の進み（遠くを 1）", "Pace of a clock at the center (far away = 1)", Dimension.None, star?.Clock);
-                Number("ブラックホールの質量（太陽を 1）", "Mass of the black hole (Sun = 1)", Dimension.None, star?.Hole / StarField.Sun);
-            }
             if ((s.Scene.Nodes[id] as SceneObject)?.Trait(TraitKeys.Gas) is not null)
             {
                 Number("圧力", "Pressure", Dimension.Pressure, body?.Gas?.Pressure);
@@ -690,7 +598,7 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
         {
             status.Physics = new()
             {
-                KineticEnergy = t.KineticEnergy, ElasticEnergy = t.ElasticEnergy, EnergyUnit = Units.Display(Dimension.Energy, s.Scene.Scale).ToProto(),
+                KineticEnergy = t.KineticEnergy, ElasticEnergy = t.ElasticEnergy, EnergyUnit = Units.Display(Dimension.Energy).ToProto(),
                 MassError = t.MassError, MomentumError = t.MomentumError, AngularMomentumError = t.AngularMomentumError, EnergyError = t.EnergyError, PotentialEnergy = t.PotentialEnergy, Heat = t.Heat, TotalEnergy = t.TotalEnergy, Cells = t.Cells, Particles = t.Particles,
             };
             if (t.Temperature is { } kelvin)
@@ -705,7 +613,7 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
                 status.Physics.HeatScale = scale;
             }
             if (t.Pressure is { } pressure)
-                (status.Physics.Pressure, status.Physics.PressureUnit) = (pressure, Units.Display(Dimension.Pressure, s.Scene.Scale).ToProto());
+                (status.Physics.Pressure, status.Physics.PressureUnit) = (pressure, Units.Display(Dimension.Pressure).ToProto());
             foreach (var a in world.Approximations)
             {
                 var item = new ApproximationData { Target = a.Target.ToProto(), Limit = a.Limit.ToProto(), Basis = a.Basis.ToProto() };

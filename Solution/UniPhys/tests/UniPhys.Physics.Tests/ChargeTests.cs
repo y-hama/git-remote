@@ -12,7 +12,7 @@ public sealed class ChargeTests : IDisposable
     private const double k = 1 / (4 * Math.PI * Electromagnetism.Permittivity);
     private static readonly WorldDetail Coarse = new(4, 60_000);
     private readonly ComputeDevices devices = new(cpuOnly: true);
-    private Scene scene = Scene.Create(SceneScale.Normal);
+    private Scene scene = Scene.Create();
 
     public void Dispose() => devices.Dispose();
 
@@ -70,7 +70,7 @@ public sealed class ChargeTests : IDisposable
     {
         double Spin(string model)
         {
-            scene = Scene.Create(SceneScale.Normal);
+            scene = Scene.Create();
             var rod = Add("cylinder", Vector3D.Zero, model, 3e-6, 0.02, 0.16, tilt: Math.PI / 4);
             Add("sphere", new(0.4, 0, 0), "fixed", -3e-6);
             using var world = World();
@@ -93,7 +93,7 @@ public sealed class ChargeTests : IDisposable
         const int frames = 5;
         (double Moved, double Speed, WorldReport Total) Run(string first, string second)
         {
-            scene = Scene.Create(SceneScale.Normal);
+            scene = Scene.Create();
             (string, string, double)[] rubber = [("dynamics", "density", 3700), ("electromagnetism", "remanence", 0.4)];
             var a = Add("cylinder", Vector3D.Zero, first, 0, 0.01, 0.01, "magnet", values: rubber);
             var b = Add("cylinder", new(0, 0, 0.04), second, 0, 0.01, 0.01, "magnet", values: rubber);

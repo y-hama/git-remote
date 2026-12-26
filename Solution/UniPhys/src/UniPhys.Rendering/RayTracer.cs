@@ -52,16 +52,8 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     /// <summary>光速 [m/s]。</summary>
     private const double light = 299_792_458;
 
-    private readonly WaveHaze haze = new(accelerator);
     private readonly SlicePaint paint = new(accelerator);
     private readonly Film film = new(accelerator);
-    private readonly JetGlow jet = new(accelerator);
-    /// <summary>画面の値に直す前の、光の量。ブラックホールのあるシーンだけで使う。</summary>
-    private MemoryBuffer1D<Float3, Stride1D.Dense>? raw;
-    /// <summary>星空の表。</summary>
-    private MemoryBuffer1D<float, Stride1D.Dense>? starry;
-    private WarpedSky? warped;
-    private readonly StarGlow glow = new(accelerator);
     private readonly JointMarks marks = new(accelerator);
     private readonly Input<ShapeData> shapeInput = new(accelerator);
     private readonly Input<LightData> lightInput = new(accelerator);
@@ -114,63 +106,22 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         var pixels = width * height;
         Resize(pixels);
         var blocks = (pixels + blockSize - 1) / blockSize;
-        var lenses = Lenses(scene, camera, view.PixelSize);
-        var (shapes, _, lights, nodes, triangles, warmth) = Prepare(scene, camera, surfaces, scene.View.ShowHeat || scene.View.Glow is not null ? heat : null, lenses.Count > 0, rays);
+        var (shapes, _, lights, nodes, triangles, warmth) = Prepare(scene, camera, surfaces, scene.View.ShowHeat || scene.View.Glow is not null ? heat : null, rays);
         // 間接光は、それまでに求めた分の平均を使うので、初めの画像ほどざらつく。途中で初めの画像を捨てて、足し直す。
-        var indirect = scene.View.IndirectLight && !camera.Moves && lenses.Count == 0 && Hole(scene) is null && (lights.Any(l => l.Kind != LightKind.Ambient) || shapes.Any(s => s.Glow > 0f));
+        var indirect = scene.View.IndirectLight && !camera.Moves && (lights.Any(l => l.Kind != LightKind.Ambient) || shapes.Any(s => s.Glow > 0f));
         var restart = !indirect ? 0 : sample >= 64 ? 64 : sample >= 16 ? 16 : 0;
         if (sample == 1)
             add(blocks, blockSize, 1, color!.View, (sum ??= accelerator.Allocate1D<Float3>(pixels)).View);
-        var hole = Hole(scene);
-        var warp = surfaces?.Values.FirstOrDefault(s => s.Warp is not null)?.Warp;
-        if (warp is not null)
-        {
-            warped ??= new(accelerator);
-            warped.Draw(blocks, blockSize, view, camera, warp, Light(pixels));
-            film.Draw(blocks, blockSize, 1, raw!.View, color!.View);
-        }
-        else if (lenses.Count > 0)
-        {
-            lensed ??= accelerator.LoadAutoGroupedStreamKernel<Index1D, int, CameraData, ArrayView<LensData>, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<uint>, ArrayView<float>, ArrayView<Float3>>(LensedBlock);
-            lensed(blocks, blockSize, view, lensInput.Upload(lenses), shapeInput.Upload(shapes), lightInput.Upload(lights), nodeInput.Upload(nodes), triangleInput.Upload(triangles), warmthInput.Upload(warmth), color!.View, depth!.View, normal!.View);
-        }
-        else if (hole is null)
-        {
-            var (things, lamps, tree, faces, tables) = (shapeInput.Upload(shapes), lightInput.Upload(lights), nodeInput.Upload(nodes), triangleInput.Upload(triangles), warmthInput.Upload(warmth));
-            trace(blocks, blockSize, view, things, lamps, tree, faces, tables, color!.View, depth!.View, normal!.View);
-            if (indirect)
-                AddBounced(blocks, view, sample, paths, things, lamps, tree, faces, tables);
-        }
-        else
-        {
-            var curve = Curve(scene, hole, camera, shapes, warmth, surfaces?.GetValueOrDefault(hole.Id));
-            bent ??= accelerator.LoadAutoGroupedStreamKernel<Index1D, int, CameraData, KerrData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<float>, ArrayView<Float3>, ArrayView<float>, ArrayView<Float3>>(BentBlock);
-            var (things, lamps, tree, faces, tables) = (shapeInput.Upload(shapes), lightInput.Upload(lights), nodeInput.Upload(nodes), triangleInput.Upload(triangles), warmthInput.Upload(warmth));
-            Light(pixels);
-            if (curve.Sky != 0 && starry?.Length == 1)
-            {
-                starry.Dispose();
-                starry = null;
-            }
-            bent(blocks, blockSize, view, curve, things, lamps, tree, faces, tables, (starry ??= accelerator.Allocate1D(curve.Sky != 0 ? Starlight.Table : [0f])).View, raw!.View, depth!.View, normal!.View);
-            // 電波の強さを表す色は、そのまま見せる。
-            var exposure = hole.Trait(TraitKeys.BlackHole)!.Text("disk") == "gas" ? 0f : (float)hole.Trait(TraitKeys.BlackHole)!.Real("exposure");
-            film.Draw(blocks, blockSize, exposure, raw!.View, color!.View);
-        }
+        var (things, lamps, tree, faces, tables) = (shapeInput.Upload(shapes), lightInput.Upload(lights), nodeInput.Upload(nodes), triangleInput.Upload(triangles), warmthInput.Upload(warmth));
+        trace(blocks, blockSize, view, things, lamps, tree, faces, tables, color!.View, depth!.View, normal!.View);
+        if (indirect)
+            AddBounced(blocks, view, sample, paths, things, lamps, tree, faces, tables);
         // 重ね合わせまでデバイスで行い、読み出しと圧縮を1枚で済ませる。
-        // 補助線はまっすぐな光線で描くので、空間が曲がる所では、物体と位置が合わない。
-        if (warp is null && hole is null && lenses.Count == 0 && (scene.View.ShowGrid || scene.View.ShowAxes))
+        if (scene.View.ShowGrid || scene.View.ShowAxes)
             guide(blocks, blockSize, view, GuideData.Create(scene.View, camera), depth!.View, normal!.View, color.View);
-        if (surfaces is not null && scene.InTreeOrder().Where(n => surfaces.GetValueOrDefault(n.Id)?.Wave is not null).ToArray() is { Length: > 0 } waves)
-            haze.Draw(blocks, blockSize, view, camera, [.. waves.Select(n => (surfaces[n.Id].Wave!, (n as SceneObject)?.Trait(TraitKeys.Appearance)?.Vector("color")))], depth!.View, color.View);
-        foreach (var source in scene.InTreeOrder().OfType<SceneObject>())
-            if (surfaces?.GetValueOrDefault(source.Id)?.Jet is { } flow)
-                jet.Draw(blocks, blockSize, view, camera, flow, source.Trait(TraitKeys.Jet)?.Real("bright") ?? 1, depth!.View, color.View);
-        if (surfaces is not null && scene.InTreeOrder().Select(n => surfaces.GetValueOrDefault(n.Id) is { } look ? look.Plasma?.Picture(((SceneObject)n).Trait(TraitKeys.Plasma)!) ?? look.Slice : null).OfType<FieldSlice>().ToArray() is { Length: > 0 } slices)
+        if (surfaces is not null && scene.InTreeOrder().Select(n => surfaces.GetValueOrDefault(n.Id)?.Slice).OfType<FieldSlice>().ToArray() is { Length: > 0 } slices)
             paint.Draw(blocks, blockSize, view, camera, slices, depth!.View, color.View);
-        if (surfaces is not null && scene.InTreeOrder().OfType<SceneObject>().Where(n => surfaces.GetValueOrDefault(n.Id)?.Shines == true).ToArray() is { Length: > 0 } stars)
-            glow.Draw(blocks, blockSize, view, camera, [.. stars.Select(n => (surfaces[n.Id], n.Trait(TraitKeys.Appearance)?.Vector("color") ?? new(0.8, 0.8, 0.8)))], depth!.View, color.View);
-        if (joints && warp is null && hole is null && lenses.Count == 0)
+        if (joints)
             marks.Draw(blocks, blockSize, view, camera, scene, color.View);
         if (gizmo is not null)
             handle(blocks, blockSize, view, GizmoData.Create(gizmo, camera, width, height), color.View);
@@ -199,39 +150,18 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         if (x < 0 || y < 0 || x >= width || y >= height)
             return null;
         var view = new CameraData(camera, width, height);
-        var lenses = Lenses(scene, camera, view.PixelSize);
-        var (shapes, objects, _, nodes, triangles, warmth) = Prepare(scene, camera, surfaces, null, lenses.Count > 0, picking: true);
-        var hole = Hole(scene);
-        if (lenses.Count > 0)
-        {
-            lensedPick ??= accelerator.LoadAutoGroupedStreamKernel<Index1D, CameraData, ArrayView<LensData>, int, ArrayView<ShapeData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<int>>(LensedPickKernel);
-            lensedPick(1, view, lensInput.Upload(lenses), y * width + x, shapeInput.Upload(shapes), nodeInput.Upload(nodes), triangleInput.Upload(triangles), picked.View);
-        }
-        else if (hole is null)
-            pick(1, view, y * width + x, shapeInput.Upload(shapes), nodeInput.Upload(nodes), triangleInput.Upload(triangles), picked.View);
-        else
-        {
-            var curve = Curve(scene, hole, camera, shapes, warmth, surfaces?.GetValueOrDefault(hole.Id));
-            bentPick ??= accelerator.LoadAutoGroupedStreamKernel<Index1D, CameraData, KerrData, int, ArrayView<ShapeData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<int>>(BentPickKernel);
-            bentPick(1, view, curve, y * width + x, shapeInput.Upload(shapes), nodeInput.Upload(nodes), triangleInput.Upload(triangles), warmthInput.Upload(warmth), picked.View);
-        }
+        var (shapes, objects, _, nodes, triangles, _) = Prepare(scene, camera, surfaces, null, picking: true);
+        pick(1, view, y * width + x, shapeInput.Upload(shapes), nodeInput.Upload(nodes), triangleInput.Upload(triangles), picked.View);
         accelerator.Synchronize();
         var i = picked.GetAsArray1D()[0];
-        return i < -1 ? hole!.Id : i < 0 ? null : objects[i];
+        return i < 0 ? null : objects[i];
     }
 
     public void Dispose()
     {
-        haze.Dispose();
         paint.Dispose();
-        jet.Dispose();
-        warped?.Dispose();
-        raw?.Dispose();
-        starry?.Dispose();
-        glow.Dispose();
         marks.Dispose();
         shapeInput.Dispose();
-        lensInput.Dispose();
         lightInput.Dispose();
         nodeInput.Dispose();
         triangleInput.Dispose();
@@ -252,17 +182,6 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         staging?.Dispose();
     }
 
-    /// <summary>色にする前の光を入れる場所。</summary>
-    private ArrayView<Float3> Light(int pixels)
-    {
-        if (raw?.Length != pixels)
-        {
-            raw?.Dispose();
-            raw = accelerator.Allocate1D<Float3>(pixels);
-        }
-        return raw.View;
-    }
-
     private void Resize(int pixels)
     {
         if (color?.Length == pixels)
@@ -274,12 +193,12 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         staging = accelerator.AllocatePageLocked1D<uint>(pixels);
     }
 
-    private (List<ShapeData>, List<Guid>, List<LightData>, List<BvhNode>, List<TriangleData>, List<float>) Prepare(Scene scene, Camera camera, IReadOnlyDictionary<Guid, Surface>? surfaces, HeatMap? heat, bool lensed, int rays = 0, bool picking = false) =>
-        Prepare(meshes, deformed, scene, camera, surfaces, heat, lensed, rays, picking);
+    private (List<ShapeData>, List<Guid>, List<LightData>, List<BvhNode>, List<TriangleData>, List<float>) Prepare(Scene scene, Camera camera, IReadOnlyDictionary<Guid, Surface>? surfaces, HeatMap? heat, int rays = 0, bool picking = false) =>
+        Prepare(meshes, deformed, scene, camera, surfaces, heat, rays, picking);
 
     /// <summary>シーンの物体と光源を、カメラを原点とするカーネルの入力にする。</summary>
     /// <param name="deformed">変形した表面の BVH。描くたびに同じものを渡すと、作り直さずに済む。</param>
-    internal static (List<ShapeData>, List<Guid>, List<LightData>, List<BvhNode>, List<TriangleData>, List<float>) Prepare(Func<string, MeshBvh?> meshes, Dictionary<Guid, SurfaceBvh> deformed, Scene scene, Camera camera, IReadOnlyDictionary<Guid, Surface>? surfaces, HeatMap? heat, bool lensed, int rays, bool picking)
+    internal static (List<ShapeData>, List<Guid>, List<LightData>, List<BvhNode>, List<TriangleData>, List<float>) Prepare(Func<string, MeshBvh?> meshes, Dictionary<Guid, SurfaceBvh> deformed, Scene scene, Camera camera, IReadOnlyDictionary<Guid, Surface>? surfaces, HeatMap? heat, int rays, bool picking)
     {
         // 無くなった表面の BVH は捨てる。
         foreach (var id in deformed.Keys.Where(id => surfaces?.ContainsKey(id) != true).ToList())
@@ -294,11 +213,6 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         var sources = new Dictionary<Guid, int>();
         rays = AreaLight.Rays(scene.Nodes.Values.OfType<SceneObject>().Count(n => n.Trait(TraitKeys.Light)?.Text("kind") == "area"), rays);
         var shift = -1;
-        // 重力でも、光の振動数がずれる。
-        var bending = lensed || Hole(scene) is not null;
-        // 1周回ってくる像までを描く。それより何周も回った像は、細くて見えない。
-        var detour = 80 * (Hole(scene)?.Trait(TraitKeys.BlackHole)!.Real("mass") ?? 0) * Units.GravitationalRadius;
-        var waving = surfaces?.Values.Any(s => s.Wave is not null) == true;
         foreach (var node in scene.InTreeOrder().OfType<SceneObject>())
         {
             var ride = Ride.Of(scene, node);
@@ -306,7 +220,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             if (node.Trait(TraitKeys.Light) is { } lamp)
             {
                 var directional = lamp.Text("kind") == "directional";
-                var range = LightReach * Units.CharacteristicLength(scene.Scale) / camera.Focus;
+                var range = LightReach * 1 / camera.Focus;
                 lights.Add(new()
                 {
                     Kind = directional ? LightKind.Directional : lamp.Text("kind") == "area" ? LightKind.Area : LightKind.Point,
@@ -317,37 +231,12 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
                 if (!directional)
                     sources.Add(node.Id, lights.Count - 1);
             }
-            if (node.Id != camera.Owner && node.Trait(TraitKeys.Container) is { } container)
-                Frame(node.Id, pose, container.Vector("size") * 0.5);
-            if (node.Trait(TraitKeys.Plasma) is { } sheet)
-            {
-                Frame(node.Id, pose, new(sheet.Real("size") / 2, sheet.Real("size") / 2, 0));
-                continue;
-            }
             if (node.Trait(TraitKeys.FieldSlice) is { } section)
             {
                 Frame(node.Id, pose, new(section.Real("width") / 2, section.Real("height") / 2, 0));
                 continue;
             }
-            if (node.Id != camera.Owner && surfaces?.GetValueOrDefault(node.Id) is { Balls.Length: > 0 } cloud)
-            {
-                // 自分で光る点は、後で画像に重ねる。球は、クリックで選ぶ時だけ使う。
-                if (cloud.Shines && !picking)
-                    continue;
-                foreach (var balls in BallBvh.Of(cloud))
-                {
-                    var ball = new ShapeData { Kind = ShapeKind.Balls, FirstNode = nodes.Count, NodeCount = balls.Nodes.Count, Color = Float3.From(balls.Color ?? node.Trait(TraitKeys.Appearance)?.Vector("color") ?? new(0.8, 0.8, 0.8)) };
-                    Append(balls.Nodes, balls.Items);
-                    Place(ball, node.Id, new(balls.Center, QuaternionD.Identity), Vector3D.One * balls.Radius);
-                }
-                continue;
-            }
-            if (node.Id != camera.Owner && !waving && node.Trait(TraitKeys.Wave) is { } matter && matter.Text("kind") == "packet")
-                Place(new() { Kind = ShapeKind.Sphere, Color = Float3.From(node.Trait(TraitKeys.Appearance)?.Vector("color") ?? new(0.8, 0.8, 0.8)) }, node.Id, pose, matter.Vector("width"));
-            // 計算が始まった後の波と力の場は、もやとして描く。
-            if (node.Trait(TraitKeys.Wave) is not null || waving && node.Trait(TraitKeys.Potential) is not null)
-                continue;
-            // 計算が作った面（ブラックホールの地平面など）は、形状が無くても描く。
+            // 計算が作った面は、形状が無くても描く。
             var made = surfaces?.GetValueOrDefault(node.Id)?.Layout.Triangles.Length > 0;
             var shape = node.Trait(TraitKeys.Shape);
             var shines = sources.TryGetValue(node.Id, out var own) && lights[own].Kind == LightKind.Area;
@@ -445,21 +334,21 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             if (ride.Past.IsEmpty)
                 Place(data, node.Id, pose, half);
             // 途中で速さが変わった物体は、それぞれの動きをしていた間に光が出た所だけを描く。
-            foreach (var past in ride.Past.Where(p => !bending || lensed || Reaches(p)))
+            foreach (var past in ride.Past.Where(p => camera.Moves || Reaches(p)))
                 Place(data with { Speed = Float3.From(past.Velocity * (1 / light)), Since = (float)(past.Since * light / camera.Focus), Until = (float)(past.Until * light / camera.Focus) }, node.Id, past.Pose, half);
         }
         if (scene.View.AmbientLight)
             lights.Add(new() { Kind = LightKind.Ambient });
         return (shapes, objects, lights, nodes, triangles, warmth);
 
-        // その動きをしていた間に出た光が、今カメラに届きうるか。ブラックホールのまわりを回り込む光は、まっすぐ来る光より遅れる。
+        // その動きをしていた間に出た光が、今カメラに届きうるか。
         bool Reaches(Passage p)
         {
             var a = p.Pose.Position - p.Velocity * p.Since - camera.Position;
             if (double.IsInfinity(p.Until))
-                return p.Since * light < a.Length + detour;
+                return p.Since * light < a.Length;
             var b = p.Pose.Position - p.Velocity * p.Until - camera.Position;
-            return p.Until * light > Math.Min(a.Length, b.Length) - 2 * detour / 80 && p.Since * light < Math.Max(a.Length, b.Length) + detour;
+            return p.Until * light > Math.Min(a.Length, b.Length) && p.Since * light < Math.Max(a.Length, b.Length);
         }
 
         // 光源 index を、半分の大きさ half で pose に置いた単位形状の、表面の全体が光る物にする。
@@ -518,7 +407,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             var moves = beta.Length >= Camera.Slow;
             if (!moves)
                 data.Speed = default;
-            if (moves || camera.Moves || bending)
+            if (moves || camera.Moves)
             {
                 // 過去の光円錐の上で光線をたどる。光線は光速で時間をさかのぼるので、物体に乗った人の座標でも直線になる。
                 // 剛体は、物体に乗った人の見る形で与えられる。形が計算の結果なら、すでにワールド座標での形になっている。

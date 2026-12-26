@@ -47,7 +47,7 @@ public sealed class AppFixture : IAsyncLifetime
     public async Task<IPage> Open()
     {
         await Simulation.ControlAsync(new() { Action = ControlRequest.Types.Action.Reset });
-        await Scenes.NewSceneAsync(new() { Scale = Scale.Normal });
+        await Scenes.NewSceneAsync(new());
         await View.SetViewAsync(new() { Gizmo = GizmoKind.GizmoMove, Fps = 30 });
         // browser.NewPageAsync のページは、閉じると閉じる前の処理をせずに破棄される。
         var context = await browser.NewContextAsync(new() { ViewportSize = new() { Width = 1000, Height = 640 } });

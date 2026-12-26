@@ -5,13 +5,13 @@ public sealed record ValidationError(Guid? Node, string? Property, LocalizedText
 
 public static class Validator
 {
-    public static ValidationError? CheckValue(SceneScale scale, PropertyDefinition definition, PropertyValue value)
+    public static ValidationError? CheckValue(PropertyDefinition definition, PropertyValue value)
     {
         LocalizedText? message = (definition.Type, value) switch
         {
-            (PropertyType.Real, PropertyValue.Real r) => CheckRange(scale, definition, r.Value),
+            (PropertyType.Real, PropertyValue.Real r) => CheckRange(definition, r.Value),
             (PropertyType.Vector or PropertyType.Color, PropertyValue.Vector v) =>
-                CheckRange(scale, definition, v.Value.X) ?? CheckRange(scale, definition, v.Value.Y) ?? CheckRange(scale, definition, v.Value.Z),
+                CheckRange(definition, v.Value.X) ?? CheckRange(definition, v.Value.Y) ?? CheckRange(definition, v.Value.Z),
             (PropertyType.Choice, PropertyValue.Text t) => definition.Options.Any(o => o.Key == t.Value)
                 ? null
                 : new LocalizedText($"「{t.Value}」は選択肢にありません", $"\"{t.Value}\" is not a valid option"),
@@ -55,11 +55,11 @@ public static class Validator
         }
     }
 
-    private static LocalizedText? CheckRange(SceneScale scale, PropertyDefinition d, double value)
+    private static LocalizedText? CheckRange(PropertyDefinition d, double value)
     {
         if (!double.IsFinite(value))
             return new("数値を入力してください", "Enter a finite number");
-        var unit = d.Display(scale);
+        var unit = d.Shown;
         string Show(double v) => $"{v / unit.SiPerUnit:G6} {unit.Symbol}".TrimEnd();
         if (d.ExclusiveMin && value <= d.Min)
             return new($"{Show(d.Min)} より大きくしてください", $"Must be greater than {Show(d.Min)}");

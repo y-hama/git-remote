@@ -2,10 +2,8 @@ namespace UniPhys.Core.Tests;
 
 public class SchemaTests
 {
-    public static TheoryData<SceneScale> Scales => [.. Enum.GetValues<SceneScale>()];
-
-    [Theory, MemberData(nameof(Scales))]
-    public void Every_property_is_complete_and_has_valid_default(SceneScale scale)
+    [Fact]
+    public void Every_property_is_complete_and_has_valid_default()
     {
         Assert.Distinct(SchemaCatalog.Traits.Select(t => t.Key));
         foreach (var trait in SchemaCatalog.Traits)
@@ -16,11 +14,11 @@ public class SchemaTests
             {
                 AssertText(p.Name);
                 AssertText(p.Description);
-                Assert.Null(Validator.CheckValue(scale, p, p.Default(scale)));
-                Assert.True(p.WhenMissing is null || Validator.CheckValue(scale, p, p.WhenMissing) is null);
+                Assert.Null(Validator.CheckValue(p, p.Default));
+                Assert.True(p.WhenMissing is null || Validator.CheckValue(p, p.WhenMissing) is null);
                 Assert.Equal(p.Type == PropertyType.Choice, !p.Options.IsEmpty);
                 Assert.All(p.Options, o => AssertText(o.Name));
-                Assert.True(p.Dimension == Dimension.None || Units.Display(p.Dimension, scale).Symbol != "");
+                Assert.True(p.Dimension == Dimension.None || Units.Display(p.Dimension).Symbol != "");
                 Assert.True(!p.RequiresReset || trait.IsPhysical);
                 if (p.VisibleWhen is { } condition)
                     Assert.Subset(trait.Find(condition.Key)!.Options.Select(o => o.Key).ToHashSet(), condition.Values.ToHashSet());

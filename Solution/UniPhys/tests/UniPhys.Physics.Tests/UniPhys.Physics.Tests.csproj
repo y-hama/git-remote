@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="../../src/UniPhys.Physics.Continuum/UniPhys.Physics.Continuum.csproj" />
-    <ProjectReference Include="../../src/UniPhys.Physics.Micro/UniPhys.Physics.Micro.csproj" />
     <ProjectReference Include="../../src/UniPhys.Physics.Fields/UniPhys.Physics.Fields.csproj" />
     <ProjectReference Include="../../src/UniPhys.Physics.Validation/UniPhys.Physics.Validation.csproj" />
   </ItemGroup>

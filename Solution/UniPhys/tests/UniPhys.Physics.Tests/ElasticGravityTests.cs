@@ -11,7 +11,7 @@ public sealed class ElasticGravityTests : IDisposable
 {
     private static readonly WorldDetail Coarse = new(4, 60_000);
     private readonly ComputeDevices devices = new(cpuOnly: true);
-    private Scene scene = Scene.Create(SceneScale.Normal);
+    private Scene scene = Scene.Create();
 
     public void Dispose() => devices.Dispose();
 
@@ -147,7 +147,7 @@ public sealed class ElasticGravityTests : IDisposable
         const double density = 3000, apart = 6e5;
         (double Spin, WorldView View, double Time, double Cells) Run(string model, double? time)
         {
-            scene = Scene.Create(SceneScale.Normal);
+            scene = Scene.Create();
             var rod = Add("cylinder", Vector3D.Zero, model, 4e4, density, 5e10, height: 2.4e5);
             Add("sphere", new(apart, 0, 0), "rigid", 2e5, density, 5e10);
             using var world = World(mpm);
@@ -216,7 +216,7 @@ public sealed class ElasticGravityTests : IDisposable
         }
         (double, WorldView, Guid, Guid) Run(string model)
         {
-            scene = Scene.Create(SceneScale.Normal);
+            scene = Scene.Create();
             var (a, b) = (Add("sphere", Vector3D.Zero, model, 0.5, density, 1e6), Add("sphere", new(2, 0, 0), model, 0.5, density, 1e6));
             var (time, view) = Fall(model, World(mpm), a, b);
             return (time, view, a, b);

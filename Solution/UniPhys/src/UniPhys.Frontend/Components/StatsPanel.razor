@@ -54,14 +54,14 @@
                     {
                         case "StatParticles":
                             <dl>@Row("ObjectCount", s.ObjectCount.ToString()) @Row("Cells", s.Physics?.Cells.ToString("N0")) @Row("ParticleCount", s.Physics?.Particles.ToString("N0")) @Row("Temperature", s.Physics is { HasTemperature: true } warm ? $"{warm.Temperature:0.0} K" : null) @Row("Pressure", s.Physics is { HasPressure: true } pushed ? $"{Numbers.Text(pushed.Pressure / pushed.PressureUnit.SiPerUnit)} {pushed.PressureUnit.Symbol}" : null)</dl>
-                            <p class="note">@(s.Physics is null ? L["PhysicsNotStarted"] : L[!Micro ? "StatParticlesNote" : s.Physics.HasTemperature ? "StatParticlesMicroNote" : "StatParticlesWaveNote"])</p>
+                            <p class="note">@(s.Physics is null ? L["PhysicsNotStarted"] : L["StatParticlesNote"])</p>
                             break;
                         case "StatTemperature":
                             <dl>
                                 @Row("MeanTemperature", s.Physics is { HasTemperature: true } mean ? $"{mean.Temperature:0.00} K" : null)
                                 @Row("HighestTemperature", s.Physics is { HasHighestTemperature: true } high ? $"{high.HighestTemperature:0.00} K" : null)
                             </dl>
-                            <p class="note">@(s.Physics is null ? L["PhysicsNotStarted"] : L[!Micro ? "StatTemperatureNote" : s.Physics.HasTemperature ? "StatParticlesMicroNote" : "StatParticlesWaveNote"])</p>
+                            <p class="note">@(s.Physics is null ? L["PhysicsNotStarted"] : L["StatTemperatureNote"])</p>
                             break;
                         case "StatEnergy":
                             <dl>
@@ -82,14 +82,11 @@
                             break;
                         default:
                             <div>
-                                @if (!Micro)
-                                {
                                 <label class="method" title="@L["MethodHint"]">@L["Method"]
                                     <select data-testid="method" disabled="@(s.State == RunStateData.RunRunning)" value="@App.Scene?.Method" @key="App.Refusals" @onchange="e => App.Edit(new EditItem { SetMethod = Enum.Parse<Method>((string)e.Value!) })">
                                         <option value="@Method.Gpr">@L["MethodGpr"]</option>
                                         <option value="@Method.Mpm">@L["MethodMpm"]</option>
                                     </select></label>
-                                }
                                 @if (s.Physics is null)
                                 {
                                     <p class="note">@L["PhysicsNotStarted"]</p>
@@ -121,8 +118,6 @@
     private static readonly (string Key, string? From)[] Tabs =
         [("StatParticles", null), ("StatEnergy", null), ("StatTemperature", null), ("StatErrors", null), ("StatApproximation", null), ("StatSimulation", null)];
     private string tab = "StatSimulation";
-
-    private bool Micro => App.Scene?.Scale == Scale.Micro;
 
     private string? Energy(double? value) => value is { } v && App.Status?.Physics is { } p ? $"{Numbers.Text(v / p.EnergyUnit.SiPerUnit)} {p.EnergyUnit.Symbol}" : null;
     private static string? Percent(double? ratio) => ratio is { } r && double.IsFinite(r) ? $"{r * 100:+0.0000;-0.0000;0.0000} %" : null;

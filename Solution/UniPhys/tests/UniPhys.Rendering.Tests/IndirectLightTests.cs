@@ -20,7 +20,7 @@ public class IndirectLightTests(AreaLightFixture fixture) : IClassFixture<AreaLi
 
     private static Scene Of(bool indirect, params SceneEdit[] edits)
     {
-        var scene = SceneEditor.Apply(Scene.Create(SceneScale.Normal), new SceneEdit.Batch([.. edits])).Scene;
+        var scene = SceneEditor.Apply(Scene.Create(), new SceneEdit.Batch([.. edits])).Scene;
         return scene with { View = scene.View with { ShowGrid = false, ShowAxes = false, AmbientLight = false, IndirectLight = indirect } };
     }
 

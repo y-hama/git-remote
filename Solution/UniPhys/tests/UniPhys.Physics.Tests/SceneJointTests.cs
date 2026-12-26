@@ -15,7 +15,7 @@ public sealed class SceneJointTests : IDisposable
     private Mesh? Find(string file) => files.GetValueOrDefault(file);
 
     private static Scene Apply(Scene scene, params SceneEdit[] edits) => SceneEditor.Apply(scene, new SceneEdit.Batch([.. edits])).Scene;
-    private static Scene Empty => Apply(Scene.Create(SceneScale.Normal), new SceneEdit.SetGravity(new(0, 0, -9.80665)));
+    private static Scene Empty => Apply(Scene.Create(), new SceneEdit.SetGravity(new(0, 0, -9.80665)));
 
     private static (Scene, Guid) Add(Scene scene, string name, Vector3D at, Guid? parent, string kind, params (string Key, PropertyValue Value)[] shape)
     {
@@ -126,7 +126,7 @@ public sealed class SceneJointTests : IDisposable
     {
         // L 字の部品を1つのメッシュにする。
         var source = Guid.NewGuid();
-        var model = Apply(Scene.Create(SceneScale.Normal), new SceneEdit.AddGroup(source, "L", null));
+        var model = Apply(Scene.Create(), new SceneEdit.AddGroup(source, "L", null));
         (model, _) = Box(model, "縦", new(0, 0, 0), new(0.12, 0.12, 0.6), source);
         (model, _) = Box(model, "横", new(0.15, 0, -0.24), new(0.42, 0.12, 0.12), source);
         files["L"] = GroupShape.Outline(SceneEditor.Extract(model, source), Find).Mesh;
@@ -163,7 +163,7 @@ public sealed class SceneJointTests : IDisposable
     [Fact]
     public void Elastic_ball_pushes_a_jointed_arm()
     {
-        var scene = Scene.Create(SceneScale.Normal);
+        var scene = Scene.Create();
         (scene, var arm) = Box(scene, "腕", new(0, 0, -0.5), new(0.2, 0.4, 1));
         (scene, var ball) = Add(scene, "球", new(-0.45, 0, -0.8), null, "sphere", ("radius", new PropertyValue.Real(0.3)));
         var hinge = Guid.NewGuid();

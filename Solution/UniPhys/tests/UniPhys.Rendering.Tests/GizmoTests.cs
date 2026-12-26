@@ -7,7 +7,7 @@ public class GizmoTests(RayTracerFixture fixture) : IClassFixture<RayTracerFixtu
     private const int W = 200, H = 160;
     private static readonly Guid Ball = Guid.NewGuid(), Group = Guid.NewGuid();
 
-    private static Scene Sample() => SceneEditor.Apply(Scene.Create(SceneScale.Normal), new SceneEdit.Batch([
+    private static Scene Sample() => SceneEditor.Apply(Scene.Create(), new SceneEdit.Batch([
         new SceneEdit.AddGroup(Group, "グループ", null),
         new SceneEdit.SetPose(Group, new(new(1, 0, 0), QuaternionD.FromAxisAngle(Vector3D.UnitZ, 0.5))),
         new SceneEdit.AddObject(Ball, "球", Group, [TraitKeys.Shape]),
@@ -30,7 +30,7 @@ public class GizmoTests(RayTracerFixture fixture) : IClassFixture<RayTracerFixtu
         var scene = Sample();
         var camera = Camera.Of(scene);
         var gizmo = Gizmo.For(scene, Ball, mode)!;
-        var empty = Scene.Create(SceneScale.Normal);
+        var empty = Scene.Create();
         empty = empty with { View = empty.View with { ShowGrid = false, ShowAxes = false } };
         var image = fixture.Tracer.Render(empty, camera, W, H, gizmo).Rgba;
         var axes = new HashSet<int>();

@@ -290,7 +290,7 @@ public sealed class JointMotorTests
         Scene Part(string file) => SceneSerializer.LoadGroup(Path.Combine(Scenes(), "groups", $"{file}.uniphys-group.json"), out _);
         var (ground, mannequin) = (Part("ground"), Part("mannequin"));
         Guid id = Guid.NewGuid(), figure = Guid.NewGuid();
-        var scene = SceneEditor.Apply(Scene.Create(SceneScale.Normal) with { Gravity = new(0, 0, -9.80665) }, new SceneEdit.InsertGroup(figure, mannequin, new(x, x, -0.001))).Scene;
+        var scene = SceneEditor.Apply(Scene.Create() with { Gravity = new(0, 0, -9.80665) }, new SceneEdit.InsertGroup(figure, mannequin, new(x, x, -0.001))).Scene;
         var offset = GroupShape.FreePlace(scene, ground, _ => null);
         Assert.Equal(Vector3D.Zero, offset);
         scene = SceneEditor.Apply(scene, new SceneEdit.InsertGroup(id, ground, offset)).Scene;

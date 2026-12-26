@@ -18,7 +18,7 @@ public class GlowTests(AreaLightFixture fixture) : IClassFixture<AreaLightFixtur
 
     private static Scene Of(double brightest, bool indirect, params SceneEdit[] edits)
     {
-        var scene = SceneEditor.Apply(Scene.Create(SceneScale.Normal), new SceneEdit.Batch([.. edits])).Scene;
+        var scene = SceneEditor.Apply(Scene.Create(), new SceneEdit.Batch([.. edits])).Scene;
         return scene with { View = scene.View with { ShowGrid = false, ShowAxes = false, AmbientLight = false, IndirectLight = indirect, Glow = brightest } };
     }
 

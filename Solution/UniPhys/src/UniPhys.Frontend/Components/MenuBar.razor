@@ -9,10 +9,7 @@
 }
 <nav class="menubar" data-testid="menubar">
     @Menu("File", @<text>
-        <div class="caption">@L["New"]</div>
-        @Item("new-micro", "ScaleMicro", () => App.New(Scale.Micro))
-        @Item("new-normal", "ScaleNormal", () => App.New(Scale.Normal))
-        @Item("new-macro", "ScaleMacro", () => App.New(Scale.Macro))
+        @Item("new-scene", "New", () => App.New())
         <hr />
         @Item("open", "Open", App.Open)
         @Item("save", "Save", App.Save)
@@ -31,23 +28,9 @@
         @Item("reset", "Reset", () => App.Control(Action.Reset), s?.State != RunStateData.RunStopped)
         <hr />
         <div class="caption">@L["TimeScale"]</div>
-        @if (App.Scene?.Scale == Scale.Micro)
-        {
-            @foreach (var scale in new[] { 1e-15, 1e-14, 1e-13, 1e-12, 1e-11, 1e-10, 1e-9, 1e-6, 1e-3 })
-            {
-                @Choice(string.Format(L["PerSecond"], Numbers.Short(scale)), s?.TimeScale == scale, () => App.Control(Action.TimeScale, scale))
-            }
-        }
-        else
-        {
         @foreach (var scale in new[] { 1e-4, 1e-3, 0.01, 0.1, 0.5, 1, 2, 10, 100, 1e4 })
         {
             @Choice($"×{scale}", s?.TimeScale == scale, () => App.Control(Action.TimeScale, scale))
-        }
-        @foreach (var (key, scale) in new[] { ("ScaleDay", 86_400.0), ("ScaleMonth", 2_629_800), ("ScaleYear", 31_557_600), ("ScaleMillion", 31_557_600e6), ("ScaleTenMillion", 31_557_600e7), ("ScaleHundredMillion", 31_557_600e8) }.Where(x => x.Item2 < 1e10 || App.Scene?.Scale == Scale.Macro))
-        {
-            @Choice(L[key], s?.TimeScale == scale, () => App.Control(Action.TimeScale, scale))
-        }
         }
     </text>)
     @Menu("Recording", @<text>

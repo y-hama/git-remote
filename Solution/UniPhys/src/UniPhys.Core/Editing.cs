@@ -67,10 +67,10 @@ public static class SceneEditor
         {
             case SceneEdit.AddObject e:
             {
-                var node = new SceneObject(e.Id, CheckName(e.Name)) { Traits = [.. e.Traits.Distinct().Select(k => FindTrait(scene, e.Id, k).CreateDefault(scene.Scale))] };
+                var node = new SceneObject(e.Id, CheckName(e.Name)) { Traits = [.. e.Traits.Distinct().Select(k => FindTrait(scene, e.Id, k).CreateDefault())] };
                 // 照明は、床や物体に埋もれないように、高い所へ置く。形のある物に付けた時は、ほかの物体と同じ原点。
                 if (e.Traits.Contains(TraitKeys.Light) && !e.Traits.Contains(TraitKeys.Shape))
-                    node = node with { Pose = new(new(0, 0, 10 * Units.CharacteristicLength(scene.Scale)), QuaternionD.Identity) };
+                    node = node with { Pose = new(new(0, 0, 10), QuaternionD.Identity) };
                 return new(Insert(scene, node, e.Parent), node.IsPhysical);
             }
             case SceneEdit.AddGroup e:
@@ -132,7 +132,7 @@ public static class SceneEditor
                 var definition = FindTrait(scene, e.Id, e.Trait);
                 if (node.Trait(e.Trait) is not null)
                     throw Fail(e.Id, e.Trait, "この特性は既に付いています", "The object already has this trait");
-                return new(scene.Set(node with { Traits = node.Traits.Add(definition.CreateDefault(scene.Scale)) }), definition.IsPhysical);
+                return new(scene.Set(node with { Traits = node.Traits.Add(definition.CreateDefault()) }), definition.IsPhysical);
             }
             case SceneEdit.RemoveTrait e:
             {
@@ -149,7 +149,7 @@ public static class SceneEditor
                 var trait = RequireTrait(node, e.Trait);
                 var definition = SchemaCatalog.Find(e.Trait)!.Find(e.Property)
                     ?? throw Fail(e.Id, $"{e.Trait}.{e.Property}", "項目が見つかりません", "Unknown property");
-                if (Validator.CheckValue(scene.Scale, definition, e.Value) is { } error)
+                if (Validator.CheckValue(definition, e.Value) is { } error)
                     throw new SceneEditException(error with { Node = e.Id, Property = $"{e.Trait}.{e.Property}" });
                 var changed = trait.With(e.Property, e.Value);
                 // 既定値のままのヤング率は、「変形」に合わせて替える。
@@ -305,7 +305,7 @@ public static class SceneEditor
     {
         if (Find(scene, id) is not SceneGroup)
             throw Fail(id, null, "グループを選んでください", "Select a group");
-        var part = Scene.Create(scene.Scale) with { Roots = [id] };
+        var part = Scene.Create() with { Roots = [id] };
         foreach (var node in scene.Subtree(id))
             part = part.Set(node);
         part = part.Set(part.Nodes[id] with { Parent = null, Pose = scene.WorldPose(id) });
@@ -320,8 +320,6 @@ public static class SceneEditor
     private static EditResult InsertGroup(Scene scene, SceneEdit.InsertGroup e)
     {
         var part = e.Part;
-        if (part.Scale != scene.Scale)
-            throw Fail(null, null, "スケール（ミクロ、ノーマル、マクロ）の違うシーンで保存したグループは読み込めません", "The group was saved in a scene of a different scale (micro, normal or macro)");
         var root = part.Roots[0];
         var map = part.Subtree(root).ToDictionary(n => n.Id, _ => Guid.NewGuid());
         map[root] = e.Id;
@@ -432,9 +430,7 @@ public static class SceneEditor
     private static TraitDefinition FindTrait(Scene scene, Guid id, string key)
     {
         var definition = SchemaCatalog.Find(key) ?? throw Fail(id, key, "特性が見つかりません", "Unknown trait");
-        return definition.Scales.Contains(scene.Scale)
-            ? definition
-            : throw Fail(id, key, "このスケールでは使えない特性です", "This trait is not available at this scale");
+        return definition;
     }
 
     private static Trait RequireTrait(SceneObject node, string key) => node.Trait(key)

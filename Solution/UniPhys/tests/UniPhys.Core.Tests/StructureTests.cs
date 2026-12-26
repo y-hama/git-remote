@@ -11,7 +11,7 @@ public class StructureTests
 
     private static Scene Make()
     {
-        var scene = Scene.Create(SceneScale.Normal);
+        var scene = Scene.Create();
         scene = Apply(scene, new SceneEdit.AddGroup(Body, "体", null));
         foreach (var (id, name) in new[] { (A, "腕"), (B, "足") })
             scene = Apply(scene, new SceneEdit.AddObject(id, name, Body, ["shape", "appearance", "dynamics"]));
@@ -66,7 +66,7 @@ public class StructureTests
 
         var part = SceneSerializer.DeserializeGroup(SceneSerializer.SerializeGroup(SceneEditor.Extract(scene, Body)));
         var inserted = Guid.NewGuid();
-        var loaded = Apply(Scene.Create(SceneScale.Normal), new SceneEdit.InsertGroup(inserted, part, Vector3D.Zero));
+        var loaded = Apply(Scene.Create(), new SceneEdit.InsertGroup(inserted, part, Vector3D.Zero));
         Assert.Equal(((SceneGroup)loaded.Nodes[inserted]).Children[0], Assert.Single(Property(loaded, inserted).Targets));
         Assert.Equal(A, Assert.Single(Property(SceneSerializer.Deserialize(SceneSerializer.Serialize(scene)), Body).Targets));
     }

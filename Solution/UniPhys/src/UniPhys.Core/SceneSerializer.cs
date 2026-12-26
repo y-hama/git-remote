@@ -33,7 +33,6 @@ public static class SceneSerializer
         {
             ["format"] = sceneFormat,
             ["version"] = CurrentVersion,
-            ["scale"] = scene.Scale.ToString(),
             ["method"] = scene.Method.ToString(),
             ["gravity"] = Write(scene.Gravity),
             ["timeScale"] = scene.TimeScale,
@@ -76,7 +75,6 @@ public static class SceneSerializer
     {
         ["format"] = groupFormat,
         ["version"] = CurrentVersion,
-        ["scale"] = part.Scale.ToString(),
         ["nodes"] = WriteNodes(part, part.Roots),
     }.ToJsonString(Options) + "\n";
 
@@ -84,8 +82,8 @@ public static class SceneSerializer
     /// <exception cref="SceneFormatException">読み込めない。理由は Text に入る。</exception>
     public static Scene DeserializeGroup(string json) => Guarded(() =>
     {
-        var (root, scale) = ReadHeader(json, groupFormat);
-        var part = ReadNodes(Scene.Create(scale), root["nodes"], null);
+        var root = ReadHeader(json, groupFormat);
+        var part = ReadNodes(Scene.Create(), root["nodes"], null);
         if (part.Roots.Length != 1)
             throw new FormatException();
         return Checked(part);
@@ -94,13 +92,13 @@ public static class SceneSerializer
     /// <exception cref="SceneFormatException">読み込めない。理由は Text に入る。</exception>
     public static Scene Deserialize(string json) => Guarded(() =>
     {
-        var (root, scale) = ReadHeader(json, sceneFormat);
+        var root = ReadHeader(json, sceneFormat);
         var view = Child(root, "view");
         var free = Child(view, "freeCamera");
         var camera = new FreeCamera(ReadVector(free["target"]), Get<double>(free, "distance"), Get<double>(free, "azimuth"), Get<double>(free, "elevation"), Get<double>(free, "fov"));
         if (camera.Distance <= 0 || camera.Fov is <= 0 or >= Math.PI)
             throw Fail("自由カメラの値が正しくありません", "The free camera settings are invalid");
-        var scene = new Scene(scale, new ViewSettings(camera)
+        var scene = new Scene(new ViewSettings(camera)
         {
             ActiveCamera = ReadId(view["activeCamera"]),
             ShowGrid = Get<bool>(view, "showGrid"),
@@ -139,7 +137,7 @@ public static class SceneSerializer
         return Checked(scene);
     });
 
-    private static (JsonObject Root, SceneScale Scale) ReadHeader(string json, string format)
+    private static JsonObject ReadHeader(string json, string format)
     {
         var root = JsonNode.Parse(json) as JsonObject;
         if ((string?)root?["format"] != format)
@@ -150,10 +148,7 @@ public static class SceneSerializer
             throw Fail($"新しい版（{version}）で保存されたファイルです。UniPhys を更新してください", $"The file was saved by a newer version ({version}); update UniPhys");
         if (version < 1)
             throw Fail($"未対応の版（{version}）です", $"Unsupported version ({version})");
-        var name = Get<string>(root, "scale");
-        if (!Enum.GetNames<SceneScale>().Contains(name))
-            throw Fail($"不明なスケール「{name}」です", $"Unknown scale \"{name}\"");
-        return (root, Enum.Parse<SceneScale>(name));
+        return root;
     }
 
     private static Scene Checked(Scene scene) =>
@@ -298,7 +293,7 @@ public static class SceneSerializer
             var isGroup = Get<string>(entry, "type") switch { "group" => true, "object" => false, _ => throw new FormatException() };
             SceneNode node = isGroup
                 ? new SceneGroup(id, name) { Unified = Get<bool>(entry, "unified"), Structure = entry["structure"] is { } s ? ReadStructure(s) : null }
-                : new SceneObject(id, name) { Scale = ReadScale(entry["scale"]), Traits = [.. Array(entry["traits"]).Select(t => ReadTrait(scene.Scale, name, t as JsonObject ?? throw new FormatException()))] };
+                : new SceneObject(id, name) { Scale = ReadScale(entry["scale"]), Traits = [.. Array(entry["traits"]).Select(t => ReadTrait(name, t as JsonObject ?? throw new FormatException()))] };
             if (node is SceneObject o && o.Traits.DistinctBy(t => t.Key).Count() != o.Traits.Length)
                 throw new FormatException();
             scene = scene.Set(node with { Parent = parent, Pose = pose });
@@ -318,23 +313,18 @@ public static class SceneSerializer
             ? property : throw new FormatException();
     })]);
 
-    /// <summary>以前の版にあって、今は無い項目。保存されたシーンに残っていても、読み飛ばす。</summary>
-    private static readonly HashSet<(string Trait, string Property)> retired = [(TraitKeys.BlackHole, "glare"), (TraitKeys.BlackHole, "fabric")];
-
-    private static Trait ReadTrait(SceneScale scale, string owner, JsonObject json)
+    private static Trait ReadTrait(string owner, JsonObject json)
     {
         var key = Get<string>(json, "key");
         var definition = SchemaCatalog.Find(key);
-        if (definition is null || !definition.Scales.Contains(scale))
+        if (definition is null)
             throw Fail($"「{owner}」の特性「{key}」は使えません", $"Trait \"{key}\" of \"{owner}\" is not available");
-        var trait = definition.CreateDefault(scale);
+        var trait = definition.CreateDefault();
         foreach (var property in definition.Properties)
             if (property.WhenMissing is { } old)
                 trait = trait.With(property.Key, old);
         foreach (var (name, value) in Child(json, "values"))
         {
-            if (retired.Contains((key, name)))
-                continue;
             var property = definition.Find(name)
                 ?? throw Fail($"「{owner}」の項目「{key}.{name}」は使えません", $"Property \"{key}.{name}\" of \"{owner}\" is not available");
             PropertyValue parsed = property.Type switch
@@ -344,7 +334,7 @@ public static class SceneSerializer
                 PropertyType.Reference => new PropertyValue.Reference(ReadId(value)),
                 _ => new PropertyValue.Text((string?)value ?? throw new FormatException()),
             };
-            if (Validator.CheckValue(scale, property, parsed) is { } error)
+            if (Validator.CheckValue(property, parsed) is { } error)
                 throw Fail($"「{owner}」の{property.Name.Ja}: {error.Message.Ja}", $"{property.Name.En} of \"{owner}\": {error.Message.En}");
             trait = trait.With(name, parsed);
         }

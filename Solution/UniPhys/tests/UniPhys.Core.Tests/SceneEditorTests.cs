@@ -16,7 +16,7 @@ public class SceneEditorTests
         Assert.Throws<SceneEditException>(() => SceneEditor.Apply(scene, edit)).Error;
 
     /// <summary>グループ G の中に A、直下に B とカメラ。</summary>
-    private static Scene Sample() => Apply(Scene.Create(SceneScale.Normal),
+    private static Scene Sample() => Apply(Scene.Create(),
         new SceneEdit.AddGroup(G, "グループ", null),
         new SceneEdit.AddObject(A, "球体01", G, [TraitKeys.Shape]),
         new SceneEdit.AddObject(B, "直方体01", null, [TraitKeys.Shape]),
@@ -29,7 +29,7 @@ public class SceneEditorTests
     [Fact]
     public void Added_lamp_starts_high_above_the_origin()
     {
-        var scene = Apply(Scene.Create(SceneScale.Normal),
+        var scene = Apply(Scene.Create(),
             new SceneEdit.AddObject(A, "照明01", null, [TraitKeys.Light]),
             new SceneEdit.AddObject(B, "光る球", null, [TraitKeys.Shape, TraitKeys.Light]));
         AssertClose(new(0, 0, 10), scene.Nodes[A].Pose.Position);
@@ -185,7 +185,7 @@ public class CameraAndRotationTests
     {
         var c = new FreeCamera(Vector3D.Zero, 8, 0, 0, 1);
         Assert.Equal(Math.PI / 2, FreeCameraControl.Orbit(c, 0, 1e6, 100).Elevation);
-        Assert.Equal(1e6, FreeCameraControl.Zoom(c, -1e4, SceneScale.Normal).Distance);
-        Assert.Equal(c.Distance, FreeCameraControl.Zoom(FreeCameraControl.Zoom(c, 3, SceneScale.Normal), -3, SceneScale.Normal).Distance, 9);
+        Assert.Equal(1e6, FreeCameraControl.Zoom(c, -1e4).Distance);
+        Assert.Equal(c.Distance, FreeCameraControl.Zoom(FreeCameraControl.Zoom(c, 3), -3).Distance, 9);
     }
 }

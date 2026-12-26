@@ -19,7 +19,7 @@ public sealed class SurfaceTests : IDisposable
     {
         var id = Guid.NewGuid();
         SceneEdit Set(string key, PropertyValue value) => new SceneEdit.SetProperty(id, TraitKeys.Shape, key, value);
-        return (SceneObject)SceneEditor.Apply(Scene.Create(SceneScale.Normal), new SceneEdit.Batch([
+        return (SceneObject)SceneEditor.Apply(Scene.Create(), new SceneEdit.Batch([
             new SceneEdit.AddObject(id, kind, null, [TraitKeys.Shape]), Set("kind", new PropertyValue.Text(kind)),
             Set("radius", new PropertyValue.Real(1)), Set("height", new PropertyValue.Real(2)), Set("size", new PropertyValue.Vector(new(2, 1, 0.5))),
             Set("majorRadius", new PropertyValue.Real(1)), Set("minorRadius", new PropertyValue.Real(0.4)), new SceneEdit.SetScale(id, scale)])).Scene.Nodes[id];

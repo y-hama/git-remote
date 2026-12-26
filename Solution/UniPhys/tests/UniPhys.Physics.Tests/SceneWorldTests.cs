@@ -11,7 +11,7 @@ public sealed class SceneWorldTests : IDisposable
 {
     private static readonly WorldDetail Coarse = new(4, 60_000);
     private readonly ComputeDevices devices = new(cpuOnly: true);
-    private Scene scene = Scene.Create(SceneScale.Normal);
+    private Scene scene = Scene.Create();
 
     public void Dispose() => devices.Dispose();
 
@@ -272,7 +272,7 @@ public sealed class SceneWorldTests : IDisposable
         var c = Add("sphere", new(0.05, 0.05, 0), "elastic");
         Assert.Equal(c, Assert.Throws<WorldException>(World).Error.Node);
 
-        scene = Scene.Create(SceneScale.Normal);
+        scene = Scene.Create();
         var thin = Add("box", Vector3D.Zero, "rigid");
         Edit(new SceneEdit.SetScale(thin, new(1, 1, 1e-4)));
         Assert.Equal(thin, Assert.Throws<WorldException>(World).Error.Node);
@@ -666,7 +666,7 @@ public sealed class SceneWorldTests : IDisposable
 
         (double Height, double Error) Cool(double expansion)
         {
-            scene = Scene.Create(SceneScale.Normal);
+            scene = Scene.Create();
             Edit(new SceneEdit.SetGravity(new(0, 0, -9.80665)));
             void Wall(Vector3D at, Vector3D size) => Edit(new SceneEdit.SetProperty(Add("box", at, "fixed"), TraitKeys.Shape, "size", new PropertyValue.Vector(size)));
             Wall(new(0, 0, -0.01), new(0.12, 0.12, 0.02));

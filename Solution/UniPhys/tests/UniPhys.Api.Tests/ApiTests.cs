@@ -80,11 +80,11 @@ public sealed class ApiTests : IDisposable
     }
 
     [Fact]
-    public async Task Schema_is_localized_and_filtered_by_scale()
+    public async Task Schema_is_localized()
     {
-        var schema = await backend.Scene.GetSchemaAsync(new() { Scale = Scale.Micro });
+        var schema = await backend.Scene.GetSchemaAsync(new());
         var radius = schema.Traits.Single(t => t.Key == "shape").Properties.Single(p => p.Key == "radius");
-        Assert.Equal(("半径", "Radius", "nm"), (radius.Name.Ja, radius.Name.En, radius.Unit.Symbol));
+        Assert.Equal(("半径", "Radius", "m"), (radius.Name.Ja, radius.Name.En, radius.Unit.Symbol));
         Assert.True(radius.HasMin);
         Assert.False(radius.HasMax);
     }
@@ -390,7 +390,7 @@ public sealed class ApiTests : IDisposable
             Assert.Equal(Status.Invalid, (await backend.Scene.SaveGroupAsync(new() { Id = left, Path = saved })).Status);
             Assert.Equal(["ダンベル.uniphys-group.json", "包.obj"], folder.GetFiles().Select(f => f.Name).Order(StringComparer.Ordinal));
 
-            await backend.Scene.NewSceneAsync(new() { Scale = Scale.Normal });
+            await backend.Scene.NewSceneAsync(new());
             async Task<Result> Insert(string id, bool reset) => await backend.Scene.InsertGroupAsync(new() { Path = saved + ".uniphys-group.json", Id = id, BaseRevision = (await backend.Scene.GetSceneAsync(new())).Revision, AllowReset = reset });
             for (var i = 0; i < 3; i++)
                 Assert.Equal(Status.Applied, (await Insert(Guid.NewGuid().ToString(), false)).Status);
@@ -546,7 +546,7 @@ public sealed class ApiTests : IDisposable
             Assert.Equal((Status.Applied, ""), (joined.Status, joined.GroupFile));
             Assert.Equal(2, Core.MeshFile.Load(Path.Combine(folder.FullName, "つなぎ.stl")).Fill().Volume, 1);
 
-            await backend.Scene.NewSceneAsync(new() { Scale = Scale.Normal });
+            await backend.Scene.NewSceneAsync(new());
             var inserted = await backend.Scene.InsertGroupAsync(new() { Path = Path.Combine(folder.FullName, "腕.uniphys-group.json"), Id = Guid.NewGuid().ToString(), BaseRevision = (await backend.Scene.GetSceneAsync(new())).Revision });
             Assert.True(inserted.Status == Status.Applied, inserted.Message?.Ja);
             await backend.Edit(false, new EditItem { SetGravity = new() { Z = -9.8 } });
@@ -582,7 +582,7 @@ public sealed class ApiTests : IDisposable
                 Set(torus, "shape", "kind", new() { Text = "torus" }), Set(torus, "shape", "majorRadius", new() { Real = 0.8 }))).Status);
             Assert.Equal(Status.Applied, (await backend.Scene.SaveOutlineAsync(new() { Id = group, Path = file })).Status);
 
-            await backend.Scene.NewSceneAsync(new() { Scale = Scale.Normal });
+            await backend.Scene.NewSceneAsync(new());
             Assert.Equal(Status.Applied, (await backend.Edit(false, Body(ring, ""), Set(ring, "shape", "file", new() { Text = file }), Set(ring, "shape", "kind", new() { Text = "mesh" }), Set(ring, "dynamics", "model", new() { Text = "fixed" }),
                 Body(ball, ""), Set(ball, "shape", "radius", new() { Real = 0.3 }), Set(ball, "dynamics", "model", new() { Text = "rigid" }),
                 new EditItem { SetTransform = new() { Id = ball, Position = new() { Z = 0.8 } } }, new EditItem { SetGravity = new() { Z = -9.8 } })).Status);
@@ -613,7 +613,7 @@ public sealed class ApiTests : IDisposable
             await backend.AddShape("cone");
             var path = Path.Combine(directory.FullName, "試験");
             Assert.Equal(Status.Applied, (await backend.Scene.SaveSceneAsync(new() { Path = path })).Status);
-            await backend.Scene.NewSceneAsync(new() { Scale = Scale.Macro });
+            await backend.Scene.NewSceneAsync(new());
             Assert.Empty((await backend.Scene.GetSceneAsync(new())).Nodes);
 
             var list = await backend.Scene.ListFilesAsync(new() { Directory = directory.FullName, Extensions = { ".uniphys.json" } });
@@ -621,7 +621,7 @@ public sealed class ApiTests : IDisposable
             Assert.Equal("試験.uniphys.json", entry.Name);
             Assert.Equal(Status.Applied, (await backend.Scene.LoadSceneAsync(new() { Path = entry.Path })).Status);
             var scene = await backend.Scene.GetSceneAsync(new());
-            Assert.Equal((Scale.Normal, "cone", entry.Path), (scene.Scale, Assert.Single(scene.Nodes).Name, scene.Path));
+            Assert.Equal(("cone", entry.Path), (Assert.Single(scene.Nodes).Name, scene.Path));
             Assert.Equal(Status.Invalid, (await backend.Scene.LoadSceneAsync(new() { Path = path + ".none" })).Status);
         }
         finally
@@ -658,7 +658,7 @@ public sealed class ApiTests : IDisposable
         Assert.Equal(["Mannequin", "Car", "Four-legged robot", "Ground"], samples.Select(s => s.Name.En));
         foreach (var sample in samples)
         {
-            Assert.Equal(Status.Applied, (await backend.Scene.NewSceneAsync(new() { Scale = Scale.Normal })).Status);
+            Assert.Equal(Status.Applied, (await backend.Scene.NewSceneAsync(new())).Status);
             Assert.False((await backend.Scene.GetSceneAsync(new())).Operable);
             Assert.Equal(Status.Applied, (await backend.Scene.InsertGroupAsync(new() { Path = sample.Path, Id = Guid.NewGuid().ToString(), BaseRevision = (await backend.Scene.GetSceneAsync(new())).Revision })).Status);
             Assert.Equal(sample.Name.En is "Car" or "Four-legged robot", (await backend.Scene.GetSceneAsync(new())).Operable);

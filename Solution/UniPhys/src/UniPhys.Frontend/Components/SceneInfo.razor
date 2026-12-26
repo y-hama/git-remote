@@ -5,16 +5,14 @@
     <div class="scroll">
         @if (App.Status?.Learning?.Editing != true)
         {
-            <div class="tools"><button class="wide" data-testid="learning-open" title="@L["LearningOpenHint"]" disabled="@(Recording || App.Scene?.Scale != Scale.Normal)" @onclick="() => App.LearningAct(LearningAction.LearningOpen)">@L["LearningOpen"]</button></div>
-            <div class="tools"><button class="wide" data-testid="result-load" title="@L["LearningResultsHint"]" disabled="@(Recording || App.Scene?.Scale != Scale.Normal)" @onclick="App.ShowResults">@L["LearningResults"]</button></div>
+            <div class="tools"><button class="wide" data-testid="learning-open" title="@L["LearningOpenHint"]" disabled="@(Recording)" @onclick="() => App.LearningAct(LearningAction.LearningOpen)">@L["LearningOpen"]</button></div>
+            <div class="tools"><button class="wide" data-testid="result-load" title="@L["LearningResultsHint"]" disabled="@(Recording)" @onclick="App.ShowResults">@L["LearningResults"]</button></div>
         }
         <h3>@L["Display"]</h3>
         <label class="check" title="@L["AmbientLightHint"]"><input type="checkbox" data-testid="ambient-light" checked="@(App.Scene?.AmbientLight)" @onchange="e => App.SetView(new() { AmbientLight = (bool)e.Value! })" />@L["AmbientLight"]</label>
         <label class="check" title="@L["IndirectLightHint"]"><input type="checkbox" data-testid="indirect-light" checked="@(App.Scene?.IndirectLight)" @onchange="e => App.SetView(new() { IndirectLight = (bool)e.Value! })" />@L["IndirectLight"]</label>
         <label class="check"><input type="checkbox" data-testid="show-grid" checked="@(App.Scene?.ShowGrid)" @onchange="e => App.SetView(new() { ShowGrid = (bool)e.Value! })" />@L["ShowGrid"]</label>
         <label class="check"><input type="checkbox" data-testid="show-axes" checked="@(App.Scene?.ShowAxes)" @onchange="e => App.SetView(new() { ShowAxes = (bool)e.Value! })" />@L["ShowAxes"]</label>
-        @if (App.Scene?.Scale == Scale.Normal)
-        {
         <label class="check" title="@L["ShowHeatHint"]"><input type="checkbox" data-testid="show-heat" checked="@(App.Scene?.ShowHeat)" @onchange="e => App.SetView(new() { ShowHeat = (bool)e.Value! })" />@L["ShowHeat"]</label>
             @if (App.Scene?.ShowHeat == true)
             {
@@ -38,12 +36,7 @@
                     </div>
                 }
             }
-        }
-        <dl><div><dt>@L["Scale"]</dt><dd data-testid="scale-name">@L[App.Scene?.Scale switch { Scale.Micro => "ScaleMicro", Scale.Macro => "ScaleMacro", _ => "ScaleNormal" }]</dd></div></dl>
 
-        @* 原子や量子の波では、重力は無視できるほど弱い。 *@
-        @if (App.Scene?.Scale != Scale.Micro)
-        {
         <h3>@L["Gravity"]</h3>
         <div class="gravity" title="@L["GravityHint"]">
             <label for="gravity-preset">@L["GravityPreset"]</label>
@@ -56,7 +49,6 @@
             </select>
             <ValueEditor Id="gravity" Label="@L["GravityVector"]" Unit="gravityUnit" Vector="App.Scene?.Gravity ?? new()" Disabled="Running" OnVector="change => App.Edit(() => [new EditItem { SetGravity = change(App.Scene?.Gravity ?? new()) }])" />
         </div>
-        }
 
         <h3>@L["Cameras"]</h3>
         <div role="listbox" aria-label="@L["Cameras"]">

@@ -7,7 +7,7 @@ public class GroupFileTests
     private static Scene Apply(Scene scene, params SceneEdit[] edits) => SceneEditor.Apply(scene, new SceneEdit.Batch([.. edits])).Scene;
 
     /// <summary>回したグループの中のグループ。中に、球と、2つのカメラ。</summary>
-    private static Scene Sample() => Apply(Scene.Create(SceneScale.Normal),
+    private static Scene Sample() => Apply(Scene.Create(),
         new SceneEdit.AddGroup(Outer, "外", null),
         new SceneEdit.SetPose(Outer, new(new(1, 2, 3), QuaternionD.FromAxisAngle(Vector3D.UnitZ, 1))),
         new SceneEdit.AddGroup(Group, "ロボット", Outer),
@@ -30,7 +30,7 @@ public class GroupFileTests
     {
         var original = Sample();
         var part = Saved(original);
-        var scene = Scene.Create(SceneScale.Normal);
+        var scene = Scene.Create();
         Guid[] ids = [Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()];
         for (var i = 0; i < ids.Length; i++)
         {
@@ -59,7 +59,7 @@ public class GroupFileTests
     {
         var scene = Sample();
         Assert.Throws<SceneEditException>(() => SceneEditor.Extract(scene, Ball));
-        Assert.Throws<SceneEditException>(() => SceneEditor.Apply(Scene.Create(SceneScale.Macro), new SceneEdit.InsertGroup(Guid.NewGuid(), Saved(scene), Vector3D.Zero)));
+        Assert.Throws<SceneEditException>(() => SceneEditor.Apply(Scene.Create(), new SceneEdit.InsertGroup(Guid.NewGuid(), Saved(scene), Vector3D.Zero)));
         var group = SceneSerializer.SerializeGroup(SceneEditor.Extract(scene, Group));
         Assert.Contains("シーン", Assert.Throws<SceneFormatException>(() => SceneSerializer.Deserialize(group)).Text.Ja);
         Assert.Contains("グループ", Assert.Throws<SceneFormatException>(() => SceneSerializer.DeserializeGroup(SceneSerializer.Serialize(scene))).Text.Ja);

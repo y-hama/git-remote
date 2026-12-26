@@ -11,7 +11,7 @@ public sealed class RadioWorldTests : IDisposable
     /// <summary>周波数 1 GHz の波長。</summary>
     private const double wave = Electromagnetism.LightSpeed / 1e9;
     private readonly ComputeDevices devices = new(cpuOnly: true);
-    private Scene scene = Scene.Create(SceneScale.Normal);
+    private Scene scene = Scene.Create();
 
     public void Dispose() => devices.Dispose();
 

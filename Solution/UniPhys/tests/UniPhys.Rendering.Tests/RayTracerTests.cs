@@ -44,7 +44,7 @@ public class RayTracerTests(RayTracerFixture fixture) : IClassFixture<RayTracerF
 {
     private static readonly Guid Target = Guid.NewGuid();
 
-    private static Scene With(string shape, Vector3D position = default, Action<List<SceneEdit>>? more = null, SceneScale scale = SceneScale.Normal)
+    private static Scene With(string shape, Vector3D position = default, Action<List<SceneEdit>>? more = null)
     {
         var edits = new List<SceneEdit>
         {
@@ -53,7 +53,7 @@ public class RayTracerTests(RayTracerFixture fixture) : IClassFixture<RayTracerF
             new SceneEdit.SetPose(Target, new(position, QuaternionD.Identity)),
         };
         more?.Invoke(edits);
-        return SceneEditor.Apply(Scene.Create(scale), new SceneEdit.Batch([.. edits])).Scene;
+        return SceneEditor.Apply(Scene.Create(), new SceneEdit.Batch([.. edits])).Scene;
     }
 
     /// <summary>補助線を消した画像。背景は黒で、環境光があれば物体は必ず黒より明るい。</summary>
@@ -75,9 +75,8 @@ public class RayTracerTests(RayTracerFixture fixture) : IClassFixture<RayTracerF
     [InlineData(144, 256)]
     public void Sphere_is_round_and_same_size_at_any_aspect_ratio(int width, int height)
     {
-        foreach (var scale in Enum.GetValues<SceneScale>())
         {
-            var scene = With("sphere", scale: scale);
+            var scene = With("sphere");
             var b = Bounds(Plain(scene, Camera.Of(scene), width, height));
             int w = b.Right - b.Left + 1, h = b.Bottom - b.Top + 1;
             Assert.InRange(w - h, -1, 1);
@@ -229,7 +228,7 @@ public class RayTracerTests(RayTracerFixture fixture) : IClassFixture<RayTracerF
     [InlineData(600, 900, 2.0 / 3)]
     public void Contained_view_covers_the_original_range(int width, int height, double aspect)
     {
-        var camera = Camera.Of(Scene.Create(SceneScale.Normal));
+        var camera = Camera.Of(Scene.Create());
         var (w, h) = aspect >= 1 ? (3840, (int)Math.Round(3840 / aspect)) : ((int)Math.Round(3840 * aspect), 3840);
         var wide = camera.Contain(width, height, aspect);
         Assert.Equal((camera.Position, camera.Forward, camera.Up), (wide.Position, wide.Forward, wide.Up));
@@ -503,7 +502,7 @@ public class RayTracerTests(RayTracerFixture fixture) : IClassFixture<RayTracerF
         // 直方体の上の面の高さを変える。Z 軸だけは面を貫くので、その列を除く。
         int[] Change(double? top)
         {
-            var scene = top is { } z ? With("box", new(0, 0, z - 0.5)) : Scene.Create(SceneScale.Normal);
+            var scene = top is { } z ? With("box", new(0, 0, z - 0.5)) : Scene.Create();
             scene = scene with { View = scene.View with { ShowGrid = true, ShowAxes = true, AmbientLight = true } };
             var plain = Plain(scene, camera, size, size);
             var guided = fixture.Tracer.Render(scene, camera, size, size);
@@ -528,7 +527,7 @@ public class RayTracerTests(RayTracerFixture fixture) : IClassFixture<RayTracerF
     public void Nearer_axis_covers_the_farther_one_when_they_overlap()
     {
         // 視点が YZ 平面の上の斜め下にあるため、手前へ伸びる −Y（薄い緑）と、奥の +Z（青）が同じ列に写る。
-        var scene = Scene.Create(SceneScale.Normal);
+        var scene = Scene.Create();
         var camera = Camera.Of(new FreeCamera(Vector3D.Zero, 4, -Math.PI / 2, -0.5, Math.PI / 4));
         var image = fixture.Tracer.Render(scene with { View = scene.View with { ShowGrid = false, ShowAxes = true } }, camera, 129, 129);
         var pixel = 4 * (40 * 129 + 64);

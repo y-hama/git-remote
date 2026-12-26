@@ -46,7 +46,7 @@ public class AreaLightTests(AreaLightFixture fixture) : IClassFixture<AreaLightF
     private static Scene Lit(string shape, Pose pose, Vector3D scale, double intensity, params SceneEdit[] more)
     {
         var mesh = shape.EndsWith(".obj", StringComparison.Ordinal);
-        return SceneEditor.Apply(Scene.Create(SceneScale.Normal), new SceneEdit.Batch([
+        return SceneEditor.Apply(Scene.Create(), new SceneEdit.Batch([
             new SceneEdit.AddObject(Floor, "床", null, [TraitKeys.Shape, TraitKeys.Appearance]), Set(Floor, TraitKeys.Shape, "kind", "box"), Set(Floor, TraitKeys.Shape, "size", new Vector3D(40, 40, 1)),
             Set(Floor, TraitKeys.Appearance, "color", Vector3D.One), new SceneEdit.SetPose(Floor, new(new(0, 0, -0.5), QuaternionD.Identity)),
             new SceneEdit.AddObject(Lamp, "光", null, [TraitKeys.Shape, TraitKeys.Light]), Set(Lamp, TraitKeys.Shape, "kind", mesh ? "mesh" : shape), Set(Lamp, TraitKeys.Shape, "file", mesh ? shape : ""),

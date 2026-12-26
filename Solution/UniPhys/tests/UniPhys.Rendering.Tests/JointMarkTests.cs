@@ -14,7 +14,7 @@ public class JointMarkTests(RayTracerFixture fixture) : IClassFixture<RayTracerF
     public void Marks_are_seen_through_objects_and_can_be_picked(string kind)
     {
         Guid ball = Guid.NewGuid(), joint = Guid.NewGuid();
-        var scene = SceneEditor.Apply(Scene.Create(SceneScale.Normal), new SceneEdit.Batch([
+        var scene = SceneEditor.Apply(Scene.Create(), new SceneEdit.Batch([
             new SceneEdit.AddObject(ball, "球", null, [TraitKeys.Shape, TraitKeys.Dynamics]),
             new SceneEdit.AddObject(joint, "関節", null, [TraitKeys.Joint]),
             new SceneEdit.SetPose(joint, new(new(0.1, 0, 0), QuaternionD.FromAxisAngle(Vector3D.UnitX, 0.6))),

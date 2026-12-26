@@ -132,34 +132,8 @@ public static class GroupShape
         foreach (var node in scene.Nodes.Values.OfType<SceneObject>())
         {
             var pose = scene.WorldPose(node.Id);
-            if (node.Trait(TraitKeys.Stars) is { } stars)
-            {
-                var reach = Vector3D.One * (2.5 * stars.Real("radius"));
-                yield return (pose.Position - reach, pose.Position + reach, false);
-            }
-            else if (node.Trait(TraitKeys.GasStar) is { } gas)
-            {
-                var reach = Vector3D.One * gas.Real("radius");
-                yield return (pose.Position - reach, pose.Position + reach, false);
-            }
-            else if (node.Trait(TraitKeys.Merger) is { } holes)
-            {
-                var merger = Merger.Of(holes);
-                var reach = Vector3D.One * (merger.Range * merger.Unit);
-                yield return (pose.Position - reach, pose.Position + reach, false);
-            }
-            else if (node.Trait(TraitKeys.NeutronStar) is { } dense)
-            {
-                var reach = Vector3D.One * (1.6 * NeutronStar.Of(dense).Star.Even * RelativisticStar.Meter);
-                yield return (pose.Position - reach, pose.Position + reach, false);
-            }
-            else if (node.Trait(TraitKeys.StarPair) is { } two)
-            {
-                var reach = Vector3D.One * (StarPair.Of(two).Range * RelativisticStar.Meter);
-                yield return (pose.Position - reach, pose.Position + reach, false);
-            }
-            // 気体と力の場は、ほかの物体と重ねて置く。
-            else if (HasShape(node) && node.Trait(TraitKeys.Gas) is null && node.Trait(TraitKeys.Potential) is null && BodyShape.Of(node, pose, meshes) is { } shape)
+            // 気体は、ほかの物体と重ねて置く。
+            if (HasShape(node) && node.Trait(TraitKeys.Gas) is null && BodyShape.Of(node, pose, meshes) is { } shape)
                 yield return (shape.Min, shape.Max, node.Trait(TraitKeys.Dynamics)?.Text("model") == "fixed");
         }
     }

@@ -52,7 +52,7 @@ public sealed record Camera(Vector3D Position, Vector3D Right, Vector3D Up, Vect
         var direction = axis[1] switch { 'x' => Vector3D.UnitX, 'y' => Vector3D.UnitY, _ => Vector3D.UnitZ } * (axis[0] == '-' ? -1 : 1);
         var forward = pose.Rotation.Rotate(direction);
         var up = pose.Rotation.Rotate(axis[1] == 'z' ? Vector3D.UnitY : Vector3D.UnitZ);
-        return new(pose.Position, Vector3D.Cross(forward, up), up, forward, fov, 8 * Units.CharacteristicLength(scene.Scale), id) { Speed = speed };
+        return new(pose.Position, Vector3D.Cross(forward, up), up, forward, fov, 8, id) { Speed = speed };
     }
 
     public static Camera Of(FreeCamera c)

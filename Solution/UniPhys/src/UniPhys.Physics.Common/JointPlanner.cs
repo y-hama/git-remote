@@ -54,8 +54,6 @@ public static class JointPlanner
     /// <exception cref="SceneEditException">つなぐ相手が無い。</exception>
     public static (SceneEdit Edit, ImmutableArray<Guid> Joints) Connect(Scene scene, IReadOnlyList<Guid> ids, string kind, string name, Func<string, Mesh?> meshes)
     {
-        if (scene.Scale != SceneScale.Normal)
-            throw Fail("関節は、ノーマルのシーンだけで使えます", "Joints are available only in normal-scale scenes");
         var all = Parts(scene, meshes);
         var chosen = ids.Where(scene.Nodes.ContainsKey).SelectMany(scene.Subtree).Select(n => scene.UnifiedRoot(n.Id) ?? n.Id).ToHashSet();
         var picked = all.Where(p => chosen.Contains(p.Key)).ToArray();

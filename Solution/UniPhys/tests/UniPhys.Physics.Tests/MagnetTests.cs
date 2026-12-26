@@ -9,7 +9,7 @@ namespace UniPhys.Physics.Tests;
 public sealed class MagnetTests : IDisposable
 {
     private readonly ComputeDevices devices = new(cpuOnly: true);
-    private Scene scene = Scene.Create(SceneScale.Normal);
+    private Scene scene = Scene.Create();
 
     public void Dispose() => devices.Dispose();
 

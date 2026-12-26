@@ -14,24 +14,14 @@ public static class Mapping
     public static UnitData ToProto(this DisplayUnit u) => new() { Symbol = u.Symbol, SiPerUnit = u.SiPerUnit };
     public static string ToProto(this Guid? id) => id?.ToString() ?? "";
 
-    public static P.Scale ToProto(this SceneScale s) => s switch
-    {
-        SceneScale.Micro => P.Scale.Micro, SceneScale.Macro => P.Scale.Macro, _ => P.Scale.Normal,
-    };
-
-    public static SceneScale ToCore(this P.Scale s) => s switch
-    {
-        P.Scale.Micro => SceneScale.Micro, P.Scale.Macro => SceneScale.Macro, _ => SceneScale.Normal,
-    };
-
     /// <exception cref="FormatException">GUID でない。</exception>
     public static Guid ParseId(string id) => Guid.Parse(id);
     public static Guid? ParseOptionalId(string id) => id.Length == 0 ? null : Guid.Parse(id);
 
-    public static Schema ToSchema(SceneScale scale)
+    public static Schema ToSchema()
     {
-        var schema = new Schema { Length = Units.Display(Dimension.Length, scale).ToProto(), Angle = Units.Display(Dimension.Angle, scale).ToProto() };
-        foreach (var t in SchemaCatalog.Traits.Where(t => t.Scales.Contains(scale)))
+        var schema = new Schema { Length = Units.Display(Dimension.Length).ToProto(), Angle = Units.Display(Dimension.Angle).ToProto() };
+        foreach (var t in SchemaCatalog.Traits)
         {
             var trait = new TraitSchema { Key = t.Key, Name = t.Name.ToProto(), IsPhysical = t.IsPhysical, EditableWhileRunning = t.EditableWhileRunning };
             foreach (var p in t.Properties)
@@ -39,7 +29,7 @@ public static class Mapping
                 var property = new PropertySchema
                 {
                     Key = p.Key, Name = p.Name.ToProto(), Description = p.Description.ToProto(), RequiresReset = p.RequiresReset, EditableWhileRunning = p.EditableWhileRunning,
-                    Unit = p.Display(scale).ToProto(),
+                    Unit = p.Shown.ToProto(),
                     Kind = p.Type switch
                     {
                         PropertyType.Real => PropertyKind.KindReal, PropertyType.Choice => PropertyKind.KindChoice,
@@ -68,7 +58,7 @@ public static class Mapping
         var scene = state.Scene;
         var data = new SceneData
         {
-            Revision = state.Revision, Scale = scene.Scale.ToProto(), ActiveCamera = scene.View.ActiveCamera.ToProto(),
+            Revision = state.Revision, ActiveCamera = scene.View.ActiveCamera.ToProto(),
             Operable = Controls.Fits(scene), ShowGrid = scene.View.ShowGrid, ShowAxes = scene.View.ShowAxes, AmbientLight = scene.View.AmbientLight, IndirectLight = scene.View.IndirectLight, ShowHeat = scene.View.ShowHeat, Glow = scene.View.Glow ?? 0, HeatRange = scene.View.HeatRange is { } range ? new() { Low = range.Low, High = range.High } : null, Path = state.Path ?? "", Method = (Method)scene.Method, Gravity = scene.Gravity.ToProto(),
         };
         foreach (var n in scene.InTreeOrder())
