@@ -155,6 +155,50 @@ public sealed class LearningApi(Engine engine, IConfiguration configuration) : L
         return list;
     }
 
+    /// <summary>画面の幅より細かい点は見えないので、記録はこの点数までにまとめて返す。</summary>
+    private const int comparedPoints = 240;
+
+    public override Task<Comparison> CompareResults(CompareRequest request, ServerCallContext context)
+    {
+        var comparison = new Comparison();
+        var setups = new List<LearningSetup>();
+        foreach (var name in request.Runs)
+        {
+            // 名前は記録のフォルダの中だけを指す。
+            var folder = Path.Combine(RecordsRoot, Path.GetFileName(name));
+            LearnedPolicy policy;
+            try
+            {
+                policy = LearnedPolicy.Load(Path.Combine(folder, LearningRecords.Latest));
+            }
+            catch (Exception e) when (e is SceneFormatException or IOException or UnauthorizedAccessException)
+            {
+                continue;
+            }
+            var run = new ComparedRun { Name = Path.GetFileName(name), Title = RecordedResult.TitleOf(policy.Setup.Code) };
+            var history = LearningComparison.Read(folder, comparedPoints);
+            run.Rounds.Add(history.Select(p => p.Round));
+            run.Rewards.Add(history.Select(p => p.Reward));
+            run.Ended.Add(history.Select(p => p.Ended));
+            if (setups.Count > 0)
+                run.Changes.Add(LearningComparison.Difference(setups[0].Code, policy.Setup.Code));
+            comparison.Runs.Add(run);
+            setups.Add(policy.Setup);
+        }
+        void Setting(string key, Func<LearningSetup, IFormattable> value)
+        {
+            var setting = new ComparedSetting { Key = key };
+            setting.Values.Add(setups.Select(s => value(s).ToString(null, CultureInfo.InvariantCulture)));
+            comparison.Settings.Add(setting);
+        }
+        Setting("units", s => s.Properties.Units);
+        Setting("trialTime", s => s.Properties.TrialTime);
+        Setting("every", s => s.Properties.Every);
+        Setting("imageSize", s => s.Properties.ImageSize);
+        Setting("seed", s => s.Properties.Seed);
+        return Task.FromResult(comparison);
+    }
+
     public override Task<Result> SetSource(PathRequest request, ServerCallContext context)
     {
         var path = request.Path.Length == 0 ? "" : Path.GetFullPath(request.Path);

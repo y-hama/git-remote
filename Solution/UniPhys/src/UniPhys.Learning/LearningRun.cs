@@ -37,7 +37,7 @@ public sealed class LearningRun : IDisposable
     /// <exception cref="UniPhys.Physics.Continuum.BatchException">まだ同時に動かせない物がある。</exception>
     public LearningRun(ComputeDevices devices, LearningSetup setup, Func<string, MeshBvh?> meshes, Action moved, string? records = null, int recordEvery = RecordEvery, LearnedPolicy? from = null)
     {
-        this.records = records is null ? null : new(records);
+        (folder, this.records) = (records, records is null ? null : new(records));
         this.recordEvery = Math.Max(1, recordEvery);
         (this.setup, unit, Units) = (setup, setup.Unit, setup.Properties.Units);
         var (p, settings) = (setup.Properties, new PpoSettings(Seed: setup.Properties.Seed));
@@ -71,6 +71,7 @@ public sealed class LearningRun : IDisposable
     public const int RecordEvery = 10;
 
     private readonly LearningRecords? records;
+    private readonly string? folder;
     private readonly int recordEvery;
     private double rewards;
     private int unrecorded;
@@ -149,6 +150,8 @@ public sealed class LearningRun : IDisposable
             var (weights, statistics) = trainer.Export();
             latest = new(weights, statistics, rounds = trainer.Round);
             rewards += read.Reward;
+            if (folder is not null)
+                LearningComparison.Append(folder, new(rounds, read.Reward, read.Ended));
             if (++unrecorded >= recordEvery)
                 Record();
             var simulated = steps * world.Time;

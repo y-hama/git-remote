@@ -210,6 +210,11 @@ public sealed class AppState : BackgroundService
         try
         {
             Results = await learning.ListResultsAsync(new());
+            // 一覧から消えた学習は、選択から外す。
+            for (var i = 0; i < Compared.Length; i++)
+                if (Compared[i] is { } name && !Results.Runs.Any(r => r.Name == name))
+                    Compared[i] = null;
+            await LoadComparison();
         }
         catch (RpcException e)
         {
@@ -232,6 +237,39 @@ public sealed class AppState : BackgroundService
         (Results, PickingSource) = (null, false);
         if (Report(await Call(learning.SetSourceAsync(new() { Path = path }))) && Setup is { } now)
             now.Source = path.Length == 0 ? "" : (await learning.GetAsync(new())).Source;
+        Changed?.Invoke();
+    }
+
+    /// <summary>一度に見比べられる数。系列の色の数と同じ。</summary>
+    public const int ComparedMost = 5;
+
+    /// <summary>見比べる学習。添字が系列の色で、外しても、残りの色は変わらない。</summary>
+    public string?[] Compared { get; } = new string?[ComparedMost];
+    /// <summary>見比べている学習の記録。何も選んでいなければ null。</summary>
+    public Comparison? Comparison { get; private set; }
+
+    public async Task Compare(string name, bool on)
+    {
+        var at = Array.IndexOf(Compared, on ? null : name);
+        if (at < 0 || on && Compared.Contains(name))
+            return;
+        Compared[at] = on ? name : null;
+        await LoadComparison();
+    }
+
+    /// <summary>選んだ学習の記録を読み直す。学習中のものは、点が増える。</summary>
+    public async Task LoadComparison()
+    {
+        var request = new CompareRequest();
+        request.Runs.Add(Compared.OfType<string>());
+        try
+        {
+            Comparison = request.Runs.Count == 0 ? null : await learning.CompareResultsAsync(request);
+        }
+        catch (RpcException e)
+        {
+            logger.LogWarning("学習結果の記録を取得できませんでした: {Reason}", e.Status);
+        }
         Changed?.Invoke();
     }
 

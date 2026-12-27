@@ -1,0 +1,139 @@
+@inherits AppComponent
+@using System.Globalization
+@* 選んだ学習の、成績と打ち切りの移り変わりと、設定とコードの違い。系列の色は、一覧で選んだ順の場所で決まる。 *@
+
+<section class="compare-view" data-testid="compare-view">
+    @Chart("compare-reward", L["CompareReward"], r => r.Rewards, "0.####")
+    @Chart("compare-ended", L["CompareEnded"], r => r.Ended.Select(v => v * 100), "0.##")
+    <div class="compare-actions">
+        <span class="note">@L["CompareNote"]</span>
+        <button data-testid="compare-reload" @onclick="App.LoadComparison">@L["CompareReload"]</button>
+    </div>
+    <table data-testid="compare-settings">
+        <tr>
+            <th></th>
+            @foreach (var run in Data.Runs)
+            {
+                <th><span class="key series-@Slot(run)"></span>@Short(run)</th>
+            }
+        </tr>
+        @foreach (var setting in Data.Settings)
+        {
+            var differs = setting.Values.Distinct().Count() > 1;
+            <tr class="@(differs ? "differs" : "")">
+                <td>@L["Compare_" + setting.Key]@(differs ? " ≠" : "")</td>
+                @foreach (var value in setting.Values)
+                {
+                    <td>@value</td>
+                }
+            </tr>
+        }
+    </table>
+    @if (Data.Runs.Count > 1)
+    {
+        @if (Data.Runs.Skip(1).All(r => r.Changes.Count == 0))
+        {
+            <p class="note" data-testid="compare-same-code">@L["CompareSameCode"]</p>
+        }
+        else
+        {
+            <p class="warning" data-testid="compare-code-differs">@L["CompareCodeDiffers"]</p>
+            @foreach (var run in Data.Runs.Skip(1).Where(r => r.Changes.Count > 0))
+            {
+                <details open>
+                    <summary><span class="key series-@Slot(run)"></span>@string.Format(L["CompareChanges"], Short(run), Short(Data.Runs[0]))</summary>
+                    <pre data-testid="compare-changes">@string.Join('\n', run.Changes)</pre>
+                </details>
+            }
+        }
+    }
+</section>
+
+@code {
+    // 幅は CSS と同じ画素数にし、ポインタの位置をそのまま座標として使えるようにする。
+    private const int W = 640, H = 170, Left = 58, Right = 632, Top = 8, Bottom = 150;
+    private long? hover;
+
+    [Parameter, EditorRequired] public Comparison Data { get; set; } = null!;
+
+    private int Slot(ComparedRun run) => Array.IndexOf(App.Compared, run.Name) + 1;
+
+    /// <summary>実行した日時（月日と時刻）と、段階の名前。</summary>
+    private static string Short(ComparedRun run)
+    {
+        var at = DateTime.TryParseExact(run.Name, "yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time)
+            ? time.ToString("MM/dd HH:mm", CultureInfo.InvariantCulture) : run.Name;
+        return run.Title.Length == 0 ? at : $"{at} {(run.Title.Length > 20 ? run.Title[..20] + "…" : run.Title)}";
+    }
+
+    private RenderFragment Chart(string id, string title, Func<ComparedRun, IEnumerable<double>> values, string format) => __builder =>
+    {
+        var series = Data.Runs.Select(r => (Run: r, Points: r.Rounds.Zip(values(r)).ToList())).ToList();
+        var all = series.SelectMany(s => s.Points).ToList();
+        var last = Math.Max(1, all.Select(p => p.First).DefaultIfEmpty(1).Max());
+        var low = Math.Min(0, all.Select(p => p.Second).DefaultIfEmpty(0).Min());
+        var high = all.Select(p => p.Second).DefaultIfEmpty(1).Max();
+        high = high > low ? high : low + 1;
+        double X(double round) => Left + (Right - Left) * round / last;
+        double Y(double value) => Bottom - (Bottom - Top) * (value - low) / (high - low);
+        <figure class="compare-chart" data-testid="@id">
+            <figcaption>@title</figcaption>
+            <svg viewBox="0 0 @W @H" role="img" aria-label="@title" @onmousemove="e => hover = (long)Math.Round(Math.Clamp((e.OffsetX - Left) / (Right - Left), 0, 1) * last)" @onmouseleave="() => hover = null">
+                @for (var i = 0; i <= 2; i++)
+                {
+                    var value = low + (high - low) * i / 2;
+                    <line x1="@Left" x2="@Right" y1="@N(Y(value))" y2="@N(Y(value))" class="grid" />
+                    @Text(Left - 6, Y(value) + 3, "end", value.ToString("0.###", CultureInfo.InvariantCulture))
+                }
+                @Text(Left, H - 4, "start", "0")
+                @Text(Right, H - 4, "end", string.Format(L["CompareRounds"], last))
+                @foreach (var (run, points) in series)
+                {
+                    <polyline class="line series-@Slot(run)" points="@string.Join(" ", points.Select(p => $"{N(X(p.First))},{N(Y(p.Second))}"))" />
+                    @if (points.Count == 1)
+                    {
+                        <circle class="dot series-@Slot(run)" cx="@N(X(points[0].First))" cy="@N(Y(points[0].Second))" r="4" />
+                    }
+                }
+                @if (hover is { } at)
+                {
+                    <line x1="@N(X(at))" x2="@N(X(at))" y1="@Top" y2="@Bottom" class="cross" />
+                }
+            </svg>
+            <ul>
+                @foreach (var (run, points) in series)
+                {
+                    <li>
+                        <span class="key series-@Slot(run)"></span><span class="name">@Short(run)</span>
+                        @if (points.Count == 0)
+                        {
+                            <span class="note">@L["CompareNoHistory"]</span>
+                        }
+                        else
+                        {
+                            // 重ねた回がこの学習の記録より先なら、値は示さない。
+                            var near = hover is { } h ? points.MinBy(p => Math.Abs(p.First - h)) : points[^1];
+                            var beyond = hover > points[^1].First;
+                            <strong>@(beyond ? "—" : near.Second.ToString(format, CultureInfo.InvariantCulture))</strong>
+                            <span class="note">@(beyond ? "" : string.Format(L["CompareRounds"], near.First))</span>
+                        }
+                    </li>
+                }
+            </ul>
+        </figure>
+    };
+
+    // Razor は <text> を別の意味に使うので、SVG の文字はここで作る。
+    private static RenderFragment Text(double x, double y, string anchor, string content) => b =>
+    {
+        b.OpenElement(0, "text");
+        b.AddAttribute(1, "x", N(x));
+        b.AddAttribute(2, "y", N(y));
+        b.AddAttribute(3, "text-anchor", anchor);
+        b.AddAttribute(4, "class", "tick");
+        b.AddContent(5, content);
+        b.CloseElement();
+    };
+
+    private static string N(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
+}
