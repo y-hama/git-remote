@@ -34,6 +34,8 @@ public struct BatchLayout
     // 変わらない性質（すべての世界で共有する）。
     public int BodyAt, PartAt, JointAt;
     public int BodyWhole, PartWhole, PairWhole, WayWhole;
+    /// <summary>条件で現れる・動くきまりの数と、置き場所（性質、整数の性質、状態）。</summary>
+    public int Rules, RuleAt, RuleWhole, RuleStateAt;
     // 状態。
     public int MotionAt, DriveAt, SumAt, OldAt, KeptRateAt, OldBiasAt, OldMassAt, LoadAt, ImpactAt;
     public int WeakWhole, CountWhole, OldWhole;
@@ -51,6 +53,8 @@ internal static class BatchSize
     public const int BodyWhole = 12, PartWhole = 2, PairWhole = 7;
     /// <summary>水の直方体の角2つと密度。物体ごとの、点の先頭、数、付加質量。点ごとの、位置と面積の向き。</summary>
     public const int Water = 7, Wet = 3, Sample = 6;
+    /// <summary>きまり1つの、性質、整数の性質、状態の数。</summary>
+    public const int Rule = 17, RuleWhole = 11, RuleState = 19;
     /// <summary>位置、位置の端数、向き、運動量、角運動量。</summary>
     public const int Motion = 16;
     /// <summary>関節1つの、今の値、位相、前の力4つ、値の端数、玉の関節の相対的な向き。</summary>

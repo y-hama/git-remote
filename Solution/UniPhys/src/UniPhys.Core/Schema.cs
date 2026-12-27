@@ -112,7 +112,7 @@ public sealed record TraitDefinition(string Key, LocalizedText Name, ImmutableAr
 
 public static class TraitKeys
 {
-    public const string Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics", Heat = "heat", Electromagnetism = "electromagnetism", Gas = "gas", Lifetime = "lifetime", FieldSlice = "fieldSlice", Joint = "joint";
+    public const string Shape = "shape", Appearance = "appearance", Light = "light", Camera = "camera", Dynamics = "dynamics", Heat = "heat", Electromagnetism = "electromagnetism", Gas = "gas", Lifetime = "lifetime", FieldSlice = "fieldSlice", Joint = "joint", Presence = "presence", Motion = "motion";
 }
 
 public static class SchemaCatalog
@@ -160,6 +160,43 @@ public static class SchemaCatalog
             {
                 Dimension = Dimension.Time, Min = 0, ExclusiveMin = true, RequiresReset = true, VisibleWhen = ("end", ["at"]), Default = new PropertyValue.Real(5),
             },
+        ]) { IsPhysical = true },
+
+        new(TraitKeys.Presence, new("条件で現れる・消える", "Appear or disappear"),
+        [
+            Choice("effect", new("すること", "Effect"), new("条件が成り立った時にすること", "What happens when the condition holds"), true, "appear",
+                new("appear", new("現れる", "Appear")), new("disappear", new("消える", "Disappear"))),
+            .. Condition(),
+            Choice("latch", new("条件が外れた後", "After the condition ends"), new("元に戻すか、そのままにするか", "Whether to revert or stay"), true, "once",
+                new("once", new("そのまま", "Stay")), new("while", new("元に戻す", "Revert"))),
+        ]) { IsPhysical = true },
+
+        new(TraitKeys.Motion, new("条件で動く", "Move by a rule"),
+        [
+            Choice("action", new("動き方", "Action"), new("条件が成り立つ間の動き。照明やカメラのように、力学の無い物も動かせる", "How it moves while the condition holds; works for lights and cameras too"), true, "keep",
+                new("keep", new("相手と距離を保つ", "Keep a distance")), new("follow", new("今の位置関係のまま付いていく", "Follow with the same offset")), new("point", new("決めた位置へ向かう", "Go to a point"))),
+            .. Condition(),
+            new("gap", PropertyType.Real, new("保つ距離", "Kept distance"), new("相手からの水平の距離", "Horizontal distance from the target"))
+            {
+                Dimension = Dimension.Length, Min = 0, RequiresReset = true, VisibleWhen = ("action", ["keep"]), Default = new PropertyValue.Real(2),
+            },
+            Choice("side", new("いる側", "Side"), new("相手から見て、どちら側にいるか。「進む先」は、相手が進むと先へ逃げる", "Which side of the target to stay on; Ahead flees in the direction the target moves"), true, "ahead",
+                new("ahead", new("進む先（逃げる）", "Ahead (flee)")), new("behind", new("後ろ（追いかける）", "Behind (chase)")), new("current", new("今いる側", "Current side")))
+                with { VisibleWhen = ("action", ["keep"]) },
+            new("point", PropertyType.Vector, new("行き先", "Destination"), new("ワールド座標。高さも使う", "World coordinates, including height"))
+            {
+                Dimension = Dimension.Length, RequiresReset = true, VisibleWhen = ("action", ["point"]), Default = new PropertyValue.Vector(Vector3D.Zero),
+            },
+            new("smooth", PropertyType.Real, new("向きを変える滑らかさ", "Smoothing time"), new("向きや距離の変化に追いつくまでの時間の目安。大きいほどゆっくり曲がる。0 ならすぐ変える", "Time taken to catch up with changes of direction and distance; 0 for immediately"))
+            {
+                Dimension = Dimension.Time, Min = 0, RequiresReset = true, VisibleWhen = ("action", ["keep"]), Default = new PropertyValue.Real(0.5),
+            },
+            new("speed", PropertyType.Real, new("速さの上限", "Speed limit"), new("0 なら上限なし", "0 for no limit"))
+            {
+                Dimension = Dimension.Velocity, Min = 0, RequiresReset = true, Default = new PropertyValue.Real(0),
+            },
+            Choice("face", new("相手の方を向く", "Face the target"), new("前（+X）を相手へ向ける", "Turn +X toward the target"), true, "off",
+                new("off", new("向かない", "Off")), new("on", new("向く", "On"))),
         ]) { IsPhysical = true },
 
         new(TraitKeys.Appearance, new("外観", "Appearance"),
@@ -501,6 +538,25 @@ public static class SchemaCatalog
         {
             RequiresReset = true, Empty = new("空間に固定", "Fixed in space"), Default = new PropertyValue.Reference(null),
         };
+
+    /// <summary>「現れる・消える」と「動く」で共通の、条件の項目。</summary>
+    private static PropertyDefinition[] Condition() =>
+    [
+        Choice("when", new("条件", "When"), new("いつそうするか。相手との距離は、水平に測る", "When to do it; distances are horizontal"), true, "always",
+            new("always", new("いつも", "Always")), new("near", new("相手が近い", "Target is near")), new("far", new("相手が遠い", "Target is far")), new("after", new("時刻を過ぎた", "After a time"))),
+        new("target", PropertyType.Reference, new("相手", "Target"), new("距離を測り、付いていく物。関節でつないだ体は、グループか胴体を選ぶ", "Object to measure from and follow; for a jointed body choose its group or torso"))
+        {
+            RequiresReset = true, Empty = new("選んでいない", "Not chosen"), Default = new PropertyValue.Reference(null),
+        },
+        new("distance", PropertyType.Real, new("条件の距離", "Condition distance"), new("これより近い、または遠い時", "Nearer or farther than this"))
+        {
+            Dimension = Dimension.Length, Min = 0, RequiresReset = true, VisibleWhen = ("when", ["near", "far"]), Default = new PropertyValue.Real(2),
+        },
+        new("time", PropertyType.Real, new("条件の時刻", "Condition time"), new("この時刻から後", "From this time on"))
+        {
+            Dimension = Dimension.Time, Min = 0, RequiresReset = true, VisibleWhen = ("when", ["after"]), Default = new PropertyValue.Real(1),
+        },
+    ];
 
     private static PropertyDefinition Turning(string key, LocalizedText name) =>
         new(key, PropertyType.Real, name, new("限界を 1 とする速さ。軸は軌道の面に垂直で、負にすると軌道と逆に回る", "1 is the limit. The axis is perpendicular to the orbit; a negative value turns against it"))

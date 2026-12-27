@@ -20,6 +20,8 @@ public struct BodyState
     /// <summary>ほかの物に押されている力の合計 [N]。</summary>
     public float Force;
     public readonly bool Touches => Force > 1;
+    /// <summary>今あるか。「条件で現れる・消える」で消えている間は false で、位置は意味を持たない。</summary>
+    public readonly bool Present => Position.Z > -5000;
     /// <summary>この物から見た、下の向き。傾いていなければ (0, 0, −1)。</summary>
     public readonly Vec3<float> Down => Turn.Conjugate().Rotate(new(0, 0, -1));
     /// <summary>この物の上の向き。傾いていなければ Z が 1。</summary>

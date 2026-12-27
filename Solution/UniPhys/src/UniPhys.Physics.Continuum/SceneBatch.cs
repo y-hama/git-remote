@@ -32,16 +32,19 @@ public sealed class SceneBatch : IDisposable
         }
         var items = scene.InTreeOrder().OfType<SceneObject>().Where(n => n.Trait(TraitKeys.Dynamics)?.Text("model") != "fluid").Select(n => SceneWorld.Read(scene, n, meshes)).OfType<SceneWorld.Item>().ToArray();
         var keys = items.Select(i => i.Group ?? i.Node.Id).ToList();
-        var order = keys.Distinct().ToList();
         var links = SceneJoints.Read(scene, [.. items.Select(i => (i.Node.Id, i.Group))]);
-        ContinuumBody[] bodies = [.. items.Select(i => i.Body)];
+        List<ContinuumBody> list = [.. items.Select(i => i.Body)];
+        CheckPull([.. list], [.. keys.Select(k => keys.IndexOf(k))]);
+        var rules = SceneRules.Read(scene, [.. items.Select(i => i.Node.Id)], keys, list);
+        ContinuumBody[] bodies = [.. list];
+        var order = keys.Distinct().ToList();
         int[] group = [.. keys.Select(k => order.IndexOf(k))];
-        CheckPull(bodies, group);
-        solver = new(accelerator, worlds, bodies, group, scene.Gravity, [.. links.Select(l => l.Joint)], contacts, together: together, groupSize: groupSize, rounds: rounds, water: water);
+        solver = new(accelerator, worlds, bodies, group, scene.Gravity, [.. links.Select(l => l.Joint)], contacts, together: together, groupSize: groupSize, rounds: rounds, water: water, rules: rules);
+        solver.Settle();
         Underwater = water;
         joints = [.. links.Select((l, i) => (l.Node, i))];
         movers = [.. order.Select(id => (id, scene.WorldPose(id), keys.IndexOf(id)))];
-        var moving = movers.Where(m => !Enumerable.Range(0, items.Length).Any(i => keys[i] == m.Id && bodies[i].Fixed)).ToArray();
+        var moving = movers.Where(m => !Enumerable.Range(0, bodies.Length).Any(i => keys[i] == m.Id && bodies[i].Fixed)).ToArray();
         Bodies = [.. moving.Select(m => (m.Id, new Pose(solver.Center(m.Body), QuaternionD.Identity)))];
         writePoses = moving.Length == 0 ? _ => { } : solver.PoseWriter([.. moving.Select(m => m.Body)]);
         Joints = [.. joints.Select(j => j.Node.Id)];
@@ -83,6 +86,7 @@ public sealed class SceneBatch : IDisposable
             solver.Reset(w);
             (wanted[w], acting[w]) = (default, default);
         }
+        solver.Settle();
     }
 
     /// <inheritdoc cref="RigidBatch{T, TReal}.Tally"/>
@@ -124,6 +128,9 @@ public sealed class SceneBatch : IDisposable
     /// <summary>関節ごとの行動を、モーターへの指示にするもの。Operate と同じ関節には使わないこと。</summary>
     public Action<ArrayView<JointGoal>> Commander(IReadOnlyList<(Guid Joint, JointControl Control, double Fastest, double Most)> goals) =>
         solver.Commander([.. goals.Select(g => (joints.First(j => j.Node.Id == g.Joint).Joint, g.Control, g.Fastest, g.Most))]);
+
+    /// <summary>世界を戻したり、物を置き直したりした後に、条件で現れる・動く物を合わせる。</summary>
+    public void Settle() => solver.Settle();
 
     /// <summary>頼んだ計算がすべて終わるまで待つ。</summary>
     public void Wait() => solver.Wait();
