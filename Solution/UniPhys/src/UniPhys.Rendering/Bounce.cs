@@ -125,8 +125,15 @@ public sealed partial class RayTracer
                     var odds = shape.Finish == SurfaceFinish.Metal && shape.Mirrors ? 1f : XMath.Max(share.X, XMath.Max(share.Y, share.Z));
                     if (odds > 0f && (AreaLight.Mixed(chance + 0x6C8E9CF5u) >> 8) * (1f / (1 << 24)) < odds)
                     {
+                        var to = Optics.Reflected(d, shade, n);
+                        if (shape.Rough > 0f && shape.Mirrors)
+                        {
+                            var (a, b) = AreaLight.Spread(0, AreaLight.Mixed(chance + 0x1B873593u));
+                            (to, share) = Scattered(shape, shade, d * -1f, a, b);
+                            on = Float3.Dot(to, n) > 0f ? 1 : 0;
+                        }
                         left = left.Times(share) * (1f / odds);
-                        d = Optics.Reflected(d, shade, n);
+                        d = to;
                         start = Leave(p, d, length, camera);
                         mirrored = 1;
                         continue;

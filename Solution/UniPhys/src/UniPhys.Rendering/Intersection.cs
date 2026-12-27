@@ -33,6 +33,8 @@ public struct ShapeData
     public SurfaceFinish Finish;
     /// <summary>つやの面の、表の塗膜の屈折率。</summary>
     public float Coat;
+    /// <summary>映る面の、細かい鏡の向きの分布の幅（GGX の α）。0 なら、平らな鏡。</summary>
+    public float Rough;
     /// <summary>温度の色で描く時の、温度の格子の数。描かない時は 0。</summary>
     public int HeatX, HeatY, HeatZ;
     /// <summary>温度の格子の、始めの番号。</summary>

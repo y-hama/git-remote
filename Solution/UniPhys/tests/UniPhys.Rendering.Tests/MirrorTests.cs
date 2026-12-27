@@ -50,11 +50,14 @@ public sealed class MirrorTests : IDisposable
     [InlineData("metal", 0.6, 0.5, 0.3)]
     // 屈折率 1.5 の塗膜は、正面で 4% を返す。
     [InlineData("glossy", 0, 5, 0.2)]
-    public void Front_face_reflects_the_expected_share(string finish, double color, double lamp, double expected)
+    // 粗さがごく小さければ、面の光源の映り込みは鏡と同じになる。面の光る色は、強さの 25 倍。
+    [InlineData("metal", 0.6, 0.02, 0.3, 0.02, "area")]
+    public void Front_face_reflects_the_expected_share(string finish, double color, double lamp, double expected, double roughness = 0, string kind = "point")
     {
+        var wall = Guid.NewGuid();
         var scene = Build(false,
-            Box(Guid.NewGuid(), new(0, 0.25, 0), new(6, 0.5, 6), Vector3D.One * color, finish),
-            Lamp(Guid.NewGuid(), "point", new(0, -12, 0), 1, lamp));
+            Box(wall, new(0, 0.25, 0), new(6, 0.5, 6), Vector3D.One * color, finish).Append(Set(wall, TraitKeys.Appearance, "roughness", roughness)),
+            Lamp(Guid.NewGuid(), kind, new(0, -12, 0), 1, lamp));
         var image = tracer.Render(scene, Camera.Of(new FreeCamera(Vector3D.Zero, 8, -Math.PI / 2, 0, 0.1)), 33, 33);
         Assert.Equal(expected, Linear(image.Rgba[4 * (16 * 33 + 16)]), 0.005);
     }
@@ -90,5 +93,40 @@ public sealed class MirrorTests : IDisposable
             Box(Guid.NewGuid(), new(0, -10, 0), new(6, 0.5, 6), Vector3D.One, "metal"));
         var image = tracer.Render(scene, Camera.Of(new FreeCamera(Vector3D.Zero, 8, -Math.PI / 2, 0, 0.1)), 9, 9);
         Assert.Equal(0, image.Rgba[4 * 40]);
+    }
+
+    /// <summary>ざらついた金属の板を、真上の平行光で真上から見る。ハイライトの明るさは、色 × 強さ ÷ (4α²)（α は粗さの2乗）。</summary>
+    [Theory]
+    [InlineData(0.5, 0.2, 0.5, 0.4)]
+    [InlineData(0.7, 0.6, 1, 0.6247)]
+    public void Highlight_of_a_directional_light_matches_the_formula(double roughness, double color, double intensity, double expected)
+    {
+        Guid floor = Guid.NewGuid(), sun = Guid.NewGuid();
+        var scene = Build(false,
+            Box(floor, new(0, 0, -0.5), new(6, 6, 1), Vector3D.One * color, "metal").Append(Set(floor, TraitKeys.Appearance, "roughness", roughness)),
+            [new SceneEdit.AddObject(sun, "平行光", null, [TraitKeys.Light]), Set(sun, TraitKeys.Light, "kind", "directional"), Set(sun, TraitKeys.Light, "intensity", intensity)]);
+        var image = tracer.Render(scene, Camera.Of(new FreeCamera(Vector3D.Zero, 8, -Math.PI / 2, Math.PI / 2 - 0.0001, 0.01)), 9, 9);
+        Assert.Equal(expected, Linear(image.Rgba[4 * 40]), 0.006);
+    }
+
+    /// <summary>面の光源のハイライトは、光源へ飛ばす光線（粗さ 0.2 以上）と、映り込みの光線（それ未満）のどちらで求めても、同じ明るさになる。</summary>
+    [Fact]
+    public void Area_light_highlight_is_the_same_by_both_methods()
+    {
+        double Mean(double roughness)
+        {
+            var floor = Guid.NewGuid();
+            var scene = Build(false,
+                Box(floor, new(0, 0, -0.5), new(8, 8, 1), Vector3D.One * 0.8, "metal").Append(Set(floor, TraitKeys.Appearance, "roughness", roughness)),
+                Lamp(Guid.NewGuid(), "area", new(0, 2, 2), 0.6, 0.03));
+            var camera = Camera.Of(new FreeCamera(Vector3D.Zero, 2.8, -Math.PI / 2, Math.PI / 4, 0.7));
+            var image = tracer.Render(scene, camera, 48, 48);
+            for (var i = 1; i < 16; i++)
+                image = tracer.Refine(i, i == 15, scene, camera, 48, 48) ?? image;
+            return Enumerable.Range(0, 48 * 48).Average(i => Linear(image.Rgba[4 * i]));
+        }
+        var (near, wide) = (Mean(0.199), Mean(0.201));
+        Assert.True(wide > 0.01, $"{wide}");
+        Assert.InRange(near / wide, 0.95, 1.05);
     }
 }

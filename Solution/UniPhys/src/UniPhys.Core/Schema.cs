@@ -207,6 +207,10 @@ public static class SchemaCatalog
             Choice("finish", new("表面の仕上げ", "Surface finish"), new("つやと金属の面には、周りの物と面の光源が映る", "Glossy and metal surfaces reflect the objects and area lights around them"), false, "matte",
                 new("matte", new("つや消し", "Matte")), new("glossy", new("つや（塗装、樹脂、磨いた石）", "Glossy (paint, plastic, polished stone)")), new("metal", new("金属、鏡", "Metal, mirror")))
                 with { VisibleWhen = ("material", ["opaque"]) },
+            new("roughness", PropertyType.Real, new("粗さ", "Roughness"), new("0 は鏡のように映る。大きいほど映り込みがぼけ、光源のハイライトが広がる", "0 reflects like a mirror; higher values blur reflections and widen the highlights of lights"))
+            {
+                Min = 0, Max = 1, VisibleWhen = ("finish", ["glossy", "metal"]), Default = new PropertyValue.Real(0),
+            },
             new("coatIndex", PropertyType.Real, new("つやの屈折率", "Index of the glossy coat"), new("大きいほど強く映る。塗装や樹脂は約 1.5、ダイヤモンドは 2.42", "Higher reflects more; about 1.5 for paint and plastic, 2.42 for diamond"))
             {
                 Min = 1, Max = 4, VisibleWhen = ("finish", ["glossy"]), Default = new PropertyValue.Real(1.5),

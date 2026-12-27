@@ -268,6 +268,10 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             }
             else if (looks?.Text("finish") is "glossy" or "metal" && !shines)
                 (data.Finish, data.Coat) = (looks.Text("finish") == "metal" ? SurfaceFinish.Metal : SurfaceFinish.Glossy, (float)looks.Real("coatIndex"));
+
+            // 分布の幅は、粗さの2乗にする。値の変わり方が、見た目の変わり方にそろう。
+            if (data.Finish != SurfaceFinish.Matte && looks!.Real("roughness") is var roughness and > 0)
+                data.Rough = (float)Math.Max(0.002, roughness * roughness);
             // 再生する前は、物体の全体が初めの温度にある。
             var known = heat?.Bodies.GetValueOrDefault(node.Id);
             if (!scene.View.ShowHeat && scene.View.Glow is { } brightest && !picking && data.Index == 0f && node.Trait(TraitKeys.Heat) is { } warm
@@ -607,7 +611,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     /// <param name="inside">始点を囲む透明な物体の番号。無ければ −1。</param>
     /// <param name="length">カメラから始点までの道のり。画素の幅を求めるのに使う。</param>
     /// <remarks>面に当たるたびに、反射と屈折のうち割合の大きい方だけを追う。両方を追うと、光線の数が面の数だけ倍になる。</remarks>
-    private static Float3 Follow(Float3 start, Float3 d, int inside, float length, float arriving, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth)
+    private static Float3 Follow(Float3 start, Float3 d, int inside, float length, float arriving, int hide, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth)
     {
         var left = new Float3(1f, 1f, 1f);
         var light = new Float3(0f, 0f, 0f);
@@ -626,16 +630,35 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             if (shapes[id].Index == 0f)
             {
                 var share = shapes[id].Mirrored(-Float3.Dot(shade, d));
+                var rough = shapes[id].Mirrors ? shapes[id].Rough : 0f;
+                var off = n * (length * camera.PixelSize * 0.5f);
+                if (rough > 0f)
+                    light += left.Times(Highlights(id, p + off, shade, d * -1f, length, shapes, lights, nodes, triangles, warmth));
                 // 金属は、光をすべて表で返す。色の付いた光は出ない。
                 if (shapes[id].Finish != SurfaceFinish.Metal)
-                    light += left.Times(new Float3(1f, 1f, 1f) - share).Times(Shade(id, p, n * (length * camera.PixelSize * 0.5f), shade, d, length, arriving, shapes, lights, nodes, triangles, warmth));
+                {
+                    var seen = Shade(id, p, off, shade, d, length, arriving, shapes, lights, nodes, triangles, warmth);
+                    if (Counted(id, hide, shapes, lights))
+                        seen -= shapes[id].Emission;
+                    light += left.Times(new Float3(1f, 1f, 1f) - share).Times(seen);
+                }
                 if (!shapes[id].Mirrors)
                     break;
+                var to1 = new Float3(0f, 0f, 0f);
+                if (rough > 0f)
+                {
+                    // 2つ目より先のざらついた面では、光線を1本だけ選んで追う。
+                    var (u, w) = AreaLight.Spread(k, AreaLight.Seed(p, 101));
+                    (to1, share) = Scattered(shapes[id], shade, d * -1f, u, w);
+                    if (!(Float3.Dot(to1, n) > 0f))
+                        break;
+                    hide = Hidden(rough);
+                }
                 left = left.Times(share);
                 // 画面の値の1段より小さくなった反射は、追わない。
                 if (XMath.Max(left.X, XMath.Max(left.Y, left.Z)) < 1f / 1024f)
                     break;
-                d = Optics.Reflected(d, shade, n);
+                d = rough > 0f ? to1 : Optics.Reflected(d, shade, n);
                 start = Leave(p, d, length, camera);
                 continue;
             }
@@ -741,16 +764,18 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         if (shapes[id].Index == 0f)
         {
             // 映る面は、この光線をもう一度たどりながら、反射した先を足していく。
+            if (shapes[id].Mirrors && shapes[id].Rough > 0f)
+                return Blurred(id, p, n, Float3.Dot(shade, d) < 0f ? shade : n, d, length, arriving, camera, shapes, lights, nodes, triangles, warmth);
             return shapes[id].Mirrors
-                ? Follow(start, d, -1, length - hit.T, arriving, camera, shapes, lights, nodes, triangles, warmth)
+                ? Follow(start, d, -1, length - hit.T, arriving, ShowLamps, camera, shapes, lights, nodes, triangles, warmth)
                 : Shade(id, p, off, shade, d, length, arriving, shapes, lights, nodes, triangles, warmth);
         }
         // 最初に当たった透明な面では、反射した光と屈折した光の両方を追う。補間した法線が裏を向く縁では、元の面の法線を使う。
         var facing = Float3.Dot(shade, d) < 0f ? shade : n;
         var share = Optics.Reflectance(-Float3.Dot(facing, d), 1f, shapes[id].Index);
         var (back, on) = (Optics.Reflected(d, facing, n), Optics.Refracted(d, facing, 1f / shapes[id].Index));
-        return Follow(Leave(p, back, length, camera), back, -1, length, arriving, camera, shapes, lights, nodes, triangles, warmth) * share
-            + Follow(Leave(p, on, length, camera), on, id, length, arriving, camera, shapes, lights, nodes, triangles, warmth) * (1f - share);
+        return Follow(Leave(p, back, length, camera), back, -1, length, arriving, ShowLamps, camera, shapes, lights, nodes, triangles, warmth) * share
+            + Follow(Leave(p, on, length, camera), on, id, length, arriving, ShowLamps, camera, shapes, lights, nodes, triangles, warmth) * (1f - share);
     }
 
     /// <summary>不透明な物体 id の、p にある面から d の向きの光線の側へ返る光の量。影は、同じ面に遮られないよう off だけ離れた所から調べる。</summary>
