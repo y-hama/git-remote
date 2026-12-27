@@ -56,9 +56,15 @@ public sealed class LearningRun : IDisposable
                 : Trainers.Create(training, world, p.Method, p.Seed);
             shown = new(showing, unit, setup.Code, p, meshes, f => meshes(f)?.Mesh, 1);
             follower = Trainers.Follower(showing, shown, p.Method, p.Seed);
+            // 引き継ぐ学習結果を指定しなければ、動かす体が持つ、学んだ動きから始める。
+            Func<string, string>? trained = null;
+            if (from is null && Skills.Inherit(showing, unit, setup.Code, f => meshes(f)?.Mesh) is { } own)
+                (from, trained, Inherited) = (own.Policy, own.Trained, own.Title);
             if (from is not null)
             {
-                Transfer.Continue(trainer, world, showing, from, meshes, p.Method);
+                if (trained is not null && from.Setup.Properties.Method != p.Method)
+                    throw new UserCodeException($"体が持つ「{Inherited}」は {LearningMethods.Title(from.Setup.Properties.Method)} で学んだ動きです。手法を合わせるか、体の「学んだ動きを外す」を選んでから、学習してください");
+                Transfer.Continue(trainer, world, showing, from, meshes, p.Method, trained);
                 var (weights, statistics) = trainer.Export();
                 latest = new(weights, statistics, 0);
             }
@@ -88,6 +94,8 @@ public sealed class LearningRun : IDisposable
     private volatile bool recorded;
 
     public int Units { get; }
+    /// <summary>体が持つ学んだ動きから学習を始めた時の、その説明。</summary>
+    public string Inherited { get; } = "";
     /// <summary>決めた回数の学習を終えたか。</summary>
     public bool Finished => progress.Rounds >= limit;
     /// <summary>流体で学ぶ時に、1回の学習で集める判断の数。</summary>

@@ -19,6 +19,14 @@ public sealed record LearnedPolicy(LearningSetup Setup, float[] Weights, float[]
 
     public void Save(string path)
     {
+        // 書いている途中で失敗しても、前のファイルを壊さない。
+        File.WriteAllText(path + ".tmp", ToJson(indented: true));
+        File.Move(path + ".tmp", path, true);
+    }
+
+    /// <summary>ファイルと同じ中身の JSON。体に持たせる時にも使う。</summary>
+    public string ToJson(bool indented = false)
+    {
         static string Pack(float[] values)
         {
             var bytes = new byte[values.Length * sizeof(float)];
@@ -31,22 +39,26 @@ public sealed record LearnedPolicy(LearningSetup Setup, float[] Weights, float[]
             ["format"] = format,
             ["version"] = 1,
             ["round"] = Round,
-            ["setup"] = JsonNode.Parse(SceneSerializer.Serialize(Setup.Unit with { Learning = Setup })),
+            ["setup"] = JsonNode.Parse(SceneSerializer.Serialize(SceneEditor.WithoutSkills(Setup.Unit) with { Learning = Setup with { Unit = SceneEditor.WithoutSkills(Setup.Unit) } })),
             ["weights"] = Pack(Weights),
             ["statistics"] = Pack(Statistics),
         };
-        // 書いている途中で失敗しても、前のファイルを壊さない。
-        File.WriteAllText(path + ".tmp", root.ToJsonString(new() { WriteIndented = true, Encoder = JavaScriptEncoder.Create(UnicodeRanges.All) }));
-        File.Move(path + ".tmp", path, true);
+        return root.ToJsonString(new() { WriteIndented = indented, Encoder = JavaScriptEncoder.Create(UnicodeRanges.All) });
     }
 
     /// <exception cref="SceneFormatException">学習結果のファイルではないか、壊れている。</exception>
     public static LearnedPolicy Load(string path)
     {
+        return Parse(File.ReadAllText(path));
+    }
+
+    /// <exception cref="SceneFormatException">学習結果の中身ではないか、壊れている。</exception>
+    public static LearnedPolicy Parse(string json)
+    {
         var broken = new LocalizedText("学習結果のファイルではないか、壊れています", "This is not a learned result file, or it is broken");
         try
         {
-            var root = JsonNode.Parse(File.ReadAllText(path));
+            var root = JsonNode.Parse(json);
             if ((string?)root?["format"] != format || SceneSerializer.Deserialize(root["setup"]!.ToJsonString()).Learning is not { } setup)
                 throw new SceneFormatException(broken);
             static float[] Unpack(string text)

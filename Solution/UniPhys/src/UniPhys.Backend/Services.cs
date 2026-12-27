@@ -5,6 +5,7 @@ using Grpc.Core.Interceptors;
 using UniPhys.Compute;
 using UniPhys.Contracts;
 using UniPhys.Core;
+using UniPhys.Learning;
 using UniPhys.Physics;
 using UniPhys.Physics.Continuum;
 using UniPhys.Rendering;
@@ -484,7 +485,47 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
 
 public sealed class SimulationApi(Engine engine) : SimulationService.SimulationServiceBase
 {
-    public override Task<Result> Control(ControlRequest request, ServerCallContext context) => engine.Invoke(e =>
+    public override async Task<Result> Control(ControlRequest request, ServerCallContext context)
+    {
+        // 学んだ動きを持つ体があるシーンは、再生すると、体が自分で動く。一時停止やリセットで終わる。
+        if (request.Action == ControlRequest.Types.Action.Play
+            && await engine.Invoke(e => e.View.EditingUnit || e.Recording || e.Session.Scene.Nodes.Values.All(n => n.Skill is null) ? null : e.Session.Scene) is { } skilled)
+            return await Move(skilled);
+        if (request.Action is ControlRequest.Types.Action.Pause or ControlRequest.Types.Action.Reset or ControlRequest.Types.Action.Step
+            && await engine.Invoke(e => e.Recording ? null : e.TakeAutonomy()) is { } moving)
+        {
+            moving.Dispose();
+            engine.Redraw();
+        }
+        return await engine.Invoke(e => Simulate(e, request));
+    }
+
+    private async Task<Result> Move(Scene scene)
+    {
+        if (engine.Autonomy is { Error.Length: 0 })
+            return new();
+        try
+        {
+            engine.Meshes.LoadAll(scene);
+            var run = await Task.Run(() => new PolicyRun(engine.Devices, scene, engine.Meshes.Find, engine.Redraw));
+            var before = await engine.Invoke(e =>
+            {
+                e.Session.Reset();
+                if (engine.Learning is { } watched)
+                    watched.Watching = false;
+                return e.SetAutonomy(run);
+            });
+            before?.Dispose();
+            return new();
+        }
+        // 書いたコードは CPU でも動くので、どんな失敗も、理由を画面に返す。
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return Mapping.Invalid(new($"学んだ動きで動かせません: {e.Message}", $"Cannot move with the learned behavior: {e.Message}"));
+        }
+    }
+
+    private static Result Simulate(Engine.EngineEditor e, ControlRequest request)
     {
         if (e.Recording)
             return SceneApi.Recording;
@@ -499,7 +540,7 @@ public sealed class SimulationApi(Engine engine) : SimulationService.SimulationS
             case ControlRequest.Types.Action.TimeScale: e.Session.SetTimeScale(request.TimeScale); break;
         }
         return error is null ? new Result() : new EditOutcome(EditStatus.Invalid, error).ToProto();
-    });
+    }
 
     /// <summary>車の運転などの操作。物の配置を変えないので、録画中でも受け付ける。</summary>
     public override Task<Result> Operate(OperateRequest request, ServerCallContext context)
@@ -698,7 +739,7 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
             Recorded = engine.Learning?.Recorded ?? false, Autonomous = autonomy is not null, AutonomyError = autonomy?.Error ?? "",
             Editing = s.EditingUnit, Running = run is not null && progress.Error.Length == 0, Watching = run?.Watching == true,
             Rounds = progress.Rounds, Reward = progress.Reward, Ratio = progress.Ratio, Units = run?.Units ?? 0,
-            Error = progress.Error.Length > 0 ? progress.Error : engine.Plan?.Error ?? "", Plan = engine.Plan?.Status ?? "",
+            Error = progress.Error.Length > 0 ? progress.Error : engine.Plan?.Error ?? "", Plan = engine.Plan?.Status ?? "", Inherited = run?.Inherited ?? "",
         };
         if (autonomy?.Check is { } check)
             status.Learning.Check = new() { Time = check.Time, Fluid = check.Fluid, Formula = check.Formula, Apart = check.Apart, Turn = check.Turn };
