@@ -306,6 +306,12 @@
   <data name="LearningResultsRun" xml:space="preserve"><value>Run</value></data>
   <data name="LearningResultsOpen" xml:space="preserve"><value>Open a file…</value></data>
   <data name="LearningResultsClose" xml:space="preserve"><value>Close</value></data>
+  <data name="LearningSource" xml:space="preserve"><value>Continue from…</value></data>
+  <data name="LearningSourceHint" xml:space="preserve"><value>Pick the result of the previous stage and keep learning from it</value></data>
+  <data name="LearningSourceClear" xml:space="preserve"><value>Do not carry over; learn from scratch</value></data>
+  <data name="LearningSourceTitle" xml:space="preserve"><value>Result to continue from</value></data>
+  <data name="LearningSourceNote" xml:space="preserve"><value>The next run starts from the chosen policy. The action joints and the number of observed values must match. The reward and the unit may differ</value></data>
+  <data name="LearningSourcePick" xml:space="preserve"><value>Use</value></data>
   <data name="LearningResultsLatest" xml:space="preserve"><value>Latest</value></data>
   <data name="StructurePropertyName" xml:space="preserve"><value>{0}: {1}</value></data>
   <data name="Times" xml:space="preserve"><value> (factor)</value></data>

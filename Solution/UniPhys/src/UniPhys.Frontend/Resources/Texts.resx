@@ -306,6 +306,12 @@
   <data name="LearningResultsRun" xml:space="preserve"><value>動かす</value></data>
   <data name="LearningResultsOpen" xml:space="preserve"><value>ファイルから開く…</value></data>
   <data name="LearningResultsClose" xml:space="preserve"><value>閉じる</value></data>
+  <data name="LearningSource" xml:space="preserve"><value>引き継ぐ…</value></data>
+  <data name="LearningSourceHint" xml:space="preserve"><value>前の段階の学習結果を選び、その続きから学ぶ</value></data>
+  <data name="LearningSourceClear" xml:space="preserve"><value>引き継がずに、初めから学ぶ</value></data>
+  <data name="LearningSourceTitle" xml:space="preserve"><value>引き継ぐ学習結果</value></data>
+  <data name="LearningSourceNote" xml:space="preserve"><value>選んだ学習結果の方策から、次の学習を始めます。行動で動かす関節と、方策に見せる値の数が同じ時に引き継げます。報酬やユニットは違ってかまいません</value></data>
+  <data name="LearningSourcePick" xml:space="preserve"><value>引き継ぐ</value></data>
   <data name="LearningResultsLatest" xml:space="preserve"><value>最新</value></data>
   <data name="StructurePropertyName" xml:space="preserve"><value>{0}の{1}</value></data>
   <data name="Times" xml:space="preserve"><value>（倍率）</value></data>

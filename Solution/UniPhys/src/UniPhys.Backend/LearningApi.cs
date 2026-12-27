@@ -20,7 +20,7 @@ public sealed class LearningApi(Engine engine, IConfiguration configuration) : L
     {
         var setup = await engine.Invoke(e => e.LearningSetup);
         var p = setup.Properties;
-        var data = new LearningSetupData { Code = setup.Code, Units = p.Units, Speed = p.Speed, TrialTime = p.TrialTime, Every = p.Every, ImageSize = p.ImageSize, Seed = p.Seed };
+        var data = new LearningSetupData { Code = setup.Code, Units = p.Units, Speed = p.Speed, TrialTime = p.TrialTime, Every = p.Every, ImageSize = p.ImageSize, Seed = p.Seed, Source = engine.LearningSource };
         try
         {
             var names = Names(setup.Unit);
@@ -149,10 +149,30 @@ public sealed class LearningApi(Engine engine, IConfiguration configuration) : L
         list.Runs.Add(LearningRecords.List(RecordsRoot).Select(r =>
         {
             var run = new ResultRun { Name = Path.GetFileName(r.Folder) };
-            run.Results.Add(r.Results.Select(e => new ResultEntry { Path = Path.Combine(r.Folder, e.File), Round = e.Round, Score = e.Score, Best = e.Best }));
+            run.Results.Add(r.Results.Select(e => new ResultEntry { Path = Path.Combine(r.Folder, e.File), Round = e.Round, Score = e.Score, Best = e.Best, Title = e.Title }));
             return run;
         }));
         return list;
+    }
+
+    public override Task<Result> SetSource(PathRequest request, ServerCallContext context)
+    {
+        var path = request.Path.Length == 0 ? "" : Path.GetFullPath(request.Path);
+        try
+        {
+            if (path.Length > 0)
+                LearnedPolicy.Load(path);
+            engine.LearningSource = path;
+            return Task.FromResult(new Result());
+        }
+        catch (SceneFormatException e)
+        {
+            return Task.FromResult(Mapping.Invalid(e.Text));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return Task.FromResult(Mapping.Invalid(new("ファイルを開けません", "Cannot open the file")));
+        }
     }
 
     public override Task<Result> SaveResult(PathRequest request, ServerCallContext context)
@@ -274,11 +294,14 @@ public sealed class LearningApi(Engine engine, IConfiguration configuration) : L
                         done.Report = await Task.Run(() => Check(setup));
                     else
                     {
+                        var from = engine.LearningSource is { Length: > 0 } source ? LearnedPolicy.Load(source) : null;
+                        if (from is not null)
+                            engine.Meshes.LoadAll(from.Setup.Unit);
                         // 前の学習を先に終え、デバイスのメモリを空ける。
                         var before = await engine.Invoke(e => e.TakeLearning());
                         before?.Dispose();
                         var run = await Task.Run(() => new LearningRun(engine.Devices, setup, engine.Meshes.Find, engine.Redraw,
-                            Path.Combine(RecordsRoot, DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture))));
+                            Path.Combine(RecordsRoot, DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture)), from: from));
                         await engine.Invoke(e =>
                         {
                             e.SetLearning(run)?.Dispose();
@@ -291,7 +314,7 @@ public sealed class LearningApi(Engine engine, IConfiguration configuration) : L
                 // 書いたコードは CPU でも動くので、どんな失敗も、理由を画面に返す。
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
-                    var text = e is MeshFormatException m ? m.Text.Ja : e.InnerException is { } inner ? $"{e.Message}\n{inner.Message}" : e.Message;
+                    var text = e is MeshFormatException m ? m.Text.Ja : e is SceneFormatException f ? f.Text.Ja : e.InnerException is { } inner ? $"{e.Message}\n{inner.Message}" : e.Message;
                     return new() { Result = Mapping.Invalid(new(text, text)) };
                 }
                 finally

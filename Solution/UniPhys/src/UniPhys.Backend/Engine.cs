@@ -70,6 +70,10 @@ public sealed record RenderStats(int Fps, double ActualFps, double Occupancy, do
 /// </summary>
 public sealed class Engine : IDisposable
 {
+    private volatile string learningSource = "";
+    /// <summary>次の学習が引き継ぐ学習結果のファイル。空なら初めから学ぶ。</summary>
+    public string LearningSource { get => learningSource; set => learningSource = value; }
+
     private const int KeptFrames = 16;
 
     /// <summary>選択とハンドル操作のために覚えておく、描いた時の条件。</summary>
