@@ -55,7 +55,7 @@ public sealed class RigidJointTests
         using var jointed = Solver(default, bodies, held);
         using var free = Solver(default, bodies, held with { Motor = null });
         using var whole = new RigidSolver(bodies, [0.01, 0.01], [0, 0], joints: []);
-        var (push, turn) = (new[] { new Vector3D(0, 0, 0.3), default }, new Vector3D[2]);
+        var (push, turn) = (new[] { new Vector3D(0, 0, 0.3), default }, new[] { new Vector3D(0, 0.05, 0), default });
         (Vector3D[] Velocity, Vector3D[] Angular) Respond(RigidSolver solver, int[] ids, Vector3D[] impulses, Vector3D[] turns)
         {
             var (v, w) = (new Vector3D[ids.Length], new Vector3D[ids.Length]);
@@ -63,7 +63,7 @@ public sealed class RigidJointTests
             return (v, w);
         }
         // 一体の方は、同じ力積を、全体の重心への力積とモーメントにして加える。
-        var one = Respond(whole, [0], [push[0]], [Vector3D.Cross(new(-0.1, 0, 0), push[0])]);
+        var one = Respond(whole, [0], [push[0]], [turn[0] + Vector3D.Cross(new(-0.1, 0, 0), push[0])]);
         var (v, w) = Respond(jointed, [0, 1], push, turn);
         for (var i = 0; i < 2; i++)
         {
@@ -73,7 +73,7 @@ public sealed class RigidJointTests
         }
         var loose = Respond(free, [0, 1], push, turn);
         // 折れ曲がれる時は、一体の物とは違う動きになる。
-        Assert.True((loose.Velocity[0] - v[0]).Length > 0.005);
+        Assert.True((loose.Angular[0] - loose.Angular[1]).Length > 0.1);
         // 関節が許さない向きには、ずれない。
         Vector3D End(int i) => loose.Velocity[i] + Vector3D.Cross(loose.Angular[i], new(i == 0 ? 0.1 : -0.1, 0, 0));
         Assert.InRange((End(0) - End(1)).Length, 0, 1e-9);
