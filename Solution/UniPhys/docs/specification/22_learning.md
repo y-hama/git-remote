@@ -126,7 +126,7 @@ Project.md §2.1 F-25、F-26 と D-222〜D-225 の具体。体の動かし方を
 - `setup` は計画のファイルからの相対パス。`from` を省くと直前の段階、空の文字列なら引き継がない。前のどの段階からも引き継げる。
 - 画面: 学習設定の「計画を実行…」。段階を順に裏で学び、決めた回数で次へ進む。進み具合に「2/3 段階の名前」を出す。「停止」で計画ごと止まる。結果は `scenes/results/<日時>-<段階の番号>/` に残る。
 - コマンド: `dotnet run --project src/UniPhys.Bench -c Release -- learning <計画のファイル> [ユニット数] [ppo|sac]`。段階ごとに、探る動きを付けない 100 回の試しで、打ち切りの回数と報酬の平均を出す。段階に `check`（試しだけに使う学習設定）を書くと、その `Done` を不合格の条件にできる。見せる値と行動は `setup` と同じにする。
-- 例: `scenes/learning/pendulum.uniphys-plan.json`（振り子を立てる。L-4）、`stand-quadruped.uniphys-plan.json`（立つ）。
+- 例: `scenes/learning/pendulum.uniphys-plan.json`（振り子を立てる。L-4。`128 sac` を付けると CPU 4コアで約10分、2026-12-27 に 100 回の試しで打ち切り 0。PPO ではこの回数は未確認）、`stand-quadruped.uniphys-plan.json`（立つ）。
 - `See` の無いコードは、カメラがあっても画像を描かない。
 - 適用した例（四足歩行ロボット、`scenes/learning/apply-quadruped.uniphys-plan.json`）: 安定して歩く（値 35 個）→ 目指す方向へ進む（まとまり `goal` 2 個を足す）→ 壁を避ける（壁を置き、まとまり `eyes` 32 個を足す）。
 

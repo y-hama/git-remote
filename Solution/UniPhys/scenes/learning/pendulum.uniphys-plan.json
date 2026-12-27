@@ -1,5 +1,5 @@
 {
   "stages": [
-    {"name": "振り子を立てる", "setup": "pendulum.uniphys-learn.json", "rounds": 200, "check": "pendulum-check.uniphys-learn.json"}
+    {"name": "振り子を立てる", "setup": "pendulum.uniphys-learn.json", "rounds": 120, "check": "pendulum-check.uniphys-learn.json"}
   ]
 }
