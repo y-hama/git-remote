@@ -18,6 +18,17 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         await Expect(page.GetByTestId("node")).ToHaveCountAsync(count + 1);
     }
 
+    /// <summary>画面を通さずに物を X の位置へ動かし、画面がそれを受け取るまで待つ。</summary>
+    /// <remarks>受け取る前に画面から編集すると、古いシーンへの編集として断られる。</remarks>
+    private async Task MoveOutside(IPage page, string name, double x)
+    {
+        var scene = await app.Scenes.GetSceneAsync(new());
+        var moved = await app.Scenes.EditAsync(new() { Edits = { new EditItem { SetTransform = new() { Id = scene.Nodes.Single(n => n.Name == name).Id, Position = new() { X = x } } } }, BaseRevision = scene.Revision });
+        Assert.Equal(UniPhys.Contracts.Status.Applied, moved.Status);
+        await Node(page, name).ClickAsync();
+        await Expect(page.GetByTestId("position.x")).ToHaveValueAsync(x.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
     private static async Task Context(IPage page, ILocator node, string action)
     {
         await node.ClickAsync(new() { Button = MouseButton.Right });
@@ -221,8 +232,7 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         var page = await app.Open();
         await Add(page, "Box");
         await Add(page, "Box");
-        var scene = await app.Scenes.GetSceneAsync(new());
-        await app.Scenes.EditAsync(new() { Edits = { new EditItem { SetTransform = new() { Id = scene.Nodes[1].Id, Position = new() { X = 1 } } } }, BaseRevision = scene.Revision });
+        await MoveOutside(page, "直方体02", 1);
         await Context(page, Node(page, "直方体02"), "joint-hinge");
         await Expect(page.GetByTestId("node")).ToHaveCountAsync(3);
         await Expect(page.GetByTestId("object-name")).ToHaveTextAsync("関節01");
@@ -246,8 +256,7 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         var page = await app.Open();
         await Add(page, "Box");
         await Add(page, "Box");
-        var scene = await app.Scenes.GetSceneAsync(new());
-        await app.Scenes.EditAsync(new() { Edits = { new EditItem { SetTransform = new() { Id = scene.Nodes[1].Id, Position = new() { X = 1 } } } }, BaseRevision = scene.Revision });
+        await MoveOutside(page, "直方体02", 1);
         await Context(page, Node(page, "直方体02"), "joint-hinge");
         await Expect(page.GetByTestId("joint.fix")).ToHaveValueAsync("off");
         await Context(page, Node(page, "関節01"), "fix");
