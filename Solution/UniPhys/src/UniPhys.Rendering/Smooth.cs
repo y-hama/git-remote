@@ -10,72 +10,26 @@ public sealed partial class RayTracer
     /// <summary>隣の画素との色の差（0〜255）がこれより大きければ、輪郭とみなす。</summary>
     private const int EdgeContrast = 8;
 
-    private Action<Index1D, int, int, ArrayView<uint>, ArrayView<int>, ArrayView<int>>? mark;
+    private Action<Index1D, int, int, ArrayView<ShapeData>, ArrayView<uint>, ArrayView<int>, ArrayView<int>>? mark;
     private Action<Index1D, int, CameraData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<int>, ArrayView<uint>>? supersample;
     private Action<Index1D, int, int, float, CameraData, ArrayView<Float3>, ArrayView<int>, ArrayView<float>, ArrayView<Float3>, ArrayView<Float3>>? soften;
     private MemoryBuffer1D<int, Stride1D.Dense>? edges;
-    private MemoryBuffer1D<uint, Stride1D.Dense>? grain;
-    private Action<Index1D, int, int, ArrayView<ShapeData>, ArrayView<int>, ArrayView<uint>, ArrayView<uint>>? despeckle;
 
-    /// <summary>これより滑らかな面（分布の幅 α）は、映り込みがほぼ鏡のようにくっきりするので、ざらつきを除かない。</summary>
+    /// <summary>これより滑らかな面（分布の幅 α）は、映り込みがほぼ鏡のようにくっきりするので、ノイズを除かない。</summary>
     private const float GrainyFrom = 0.005f;
     private MemoryBuffer1D<Float3, Stride1D.Dense>? softA, softB;
-
-    /// <summary>ざらついた面に残る、周りから飛び抜けた画素を、まわりの画素の値の範囲に収める。</summary>
-    /// <remarks>平均ではないので、輪郭や映り込みの境目はぼけない。止まっている画面に光線を足した画像と、保存する静止画には使わない。</remarks>
-    private void Despeckle(int blocks, int width, ArrayView<ShapeData> shapes)
-    {
-        despeckle ??= accelerator.LoadAutoGroupedStreamKernel<Index1D, int, int, ArrayView<ShapeData>, ArrayView<int>, ArrayView<uint>, ArrayView<uint>>(DespeckleBlock);
-        grain ??= accelerator.Allocate1D<uint>(color!.Length);
-        color!.View.CopyTo(grain.View);
-        despeckle(blocks, blockSize, width, shapes, ids!.View, grain.View, color.View);
-    }
-
-    private static void DespeckleBlock(Index1D block, int size, int width, ArrayView<ShapeData> shapes, ArrayView<int> ids, ArrayView<uint> from, ArrayView<uint> color)
-    {
-        for (var n = 0; n < size; n++)
-        {
-            var i = Blocks.Pixel(block, n, size, color.IntLength);
-            if (i >= color.IntLength)
-                break;
-            var id = ids[i];
-            var (x, rows) = (i % width, color.IntLength / width);
-            if (id < 0 || !(shapes[id].Rough >= GrainyFrom) || x == 0 || x == width - 1 || i < width || i / width >= rows - 1)
-                continue;
-            var pixel = 0xff000000u;
-            for (var shift = 0; shift < 24; shift += 8)
-            {
-                // まわりの8画素の、2番目に小さい値から2番目に大きい値までに収める。ほかの物体の画素は、真ん中の画素の値とする。
-                var (low, next, high, second) = (255u, 255u, 0u, 0u);
-                for (var a = 0; a < 9; a++)
-                {
-                    if (a == 4)
-                        continue;
-                    var one = Value(i + (a / 3 - 1) * width + a % 3 - 1, i, id, shift, ids, from);
-                    (low, next) = one < low ? (one, low) : (low, XMath.Min(next, one));
-                    (high, second) = one > high ? (one, high) : (high, XMath.Max(second, one));
-                }
-                var own = from[i] >> shift & 255u;
-                pixel |= XMath.Clamp(own, next, second) << shift;
-            }
-            color[i] = pixel;
-        }
-    }
-
-    private static uint Value(int at, int middle, int id, int shift, ArrayView<int> ids, ArrayView<uint> color) =>
-        color[ids[at] == id ? at : middle] >> shift & 255u;
 
     /// <summary>輪郭の画素を、画素の中の8か所を通る光線との平均にする。階段状の輪郭と、細い物の途切れが無くなる。</summary>
     private void SmoothEdges(int blocks, CameraData view, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> table)
     {
-        mark ??= accelerator.LoadAutoGroupedStreamKernel<Index1D, int, int, ArrayView<uint>, ArrayView<int>, ArrayView<int>>(MarkBlock);
+        mark ??= accelerator.LoadAutoGroupedStreamKernel<Index1D, int, int, ArrayView<ShapeData>, ArrayView<uint>, ArrayView<int>, ArrayView<int>>(MarkBlock);
         supersample ??= accelerator.LoadAutoGroupedStreamKernel<Index1D, int, CameraData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<int>, ArrayView<uint>>(SupersampleBlock);
         edges ??= accelerator.Allocate1D<int>(color!.Length);
-        mark(blocks, blockSize, view.Width, color!.View, ids!.View, edges.View);
+        mark(blocks, blockSize, view.Width, shapes, color!.View, ids!.View, edges.View);
         supersample(blocks, blockSize, view with { GlossRays = EdgeGlossRays }, shapes, lights, nodes, triangles, table, edges.View, color.View);
     }
 
-    private static void MarkBlock(Index1D block, int size, int width, ArrayView<uint> color, ArrayView<int> ids, ArrayView<int> edges)
+    private static void MarkBlock(Index1D block, int size, int width, ArrayView<ShapeData> shapes, ArrayView<uint> color, ArrayView<int> ids, ArrayView<int> edges)
     {
         for (var n = 0; n < size; n++)
         {
@@ -83,18 +37,20 @@ public sealed partial class RayTracer
             if (i >= color.IntLength)
                 break;
             var x = i % width;
-            edges[i] = x > 0 && Differs(i, i - 1, color, ids) || x < width - 1 && Differs(i, i + 1, color, ids)
-                || i >= width && Differs(i, i - width, color, ids) || i + width < color.IntLength && Differs(i, i + width, color, ids) ? 1 : 0;
+            // ざらついた面の中の色の差は、映り込みのばらつきなので、光線を足さない。足すと、ノイズを除く前の値が混ざる。物の輪郭には足す。
+            var byColor = ids[i] < 0 || !(shapes[ids[i]].Rough >= GrainyFrom);
+            edges[i] = x > 0 && Differs(i, i - 1, byColor, color, ids) || x < width - 1 && Differs(i, i + 1, byColor, color, ids)
+                || i >= width && Differs(i, i - width, byColor, color, ids) || i + width < color.IntLength && Differs(i, i + width, byColor, color, ids) ? 1 : 0;
         }
     }
 
-    private static bool Differs(int a, int b, ArrayView<uint> color, ArrayView<int> ids)
+    private static bool Differs(int a, int b, bool byColor, ArrayView<uint> color, ArrayView<int> ids)
     {
         var (p, q) = (color[a], color[b]);
         return ids[a] != ids[b]
-            || XMath.Abs((int)(p & 255) - (int)(q & 255)) > EdgeContrast
+            || byColor && (XMath.Abs((int)(p & 255) - (int)(q & 255)) > EdgeContrast
             || XMath.Abs((int)(p >> 8 & 255) - (int)(q >> 8 & 255)) > EdgeContrast
-            || XMath.Abs((int)(p >> 16 & 255) - (int)(q >> 16 & 255)) > EdgeContrast;
+            || XMath.Abs((int)(p >> 16 & 255) - (int)(q >> 16 & 255)) > EdgeContrast);
     }
 
     private static void SupersampleBlock(Index1D block, int size, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights,
