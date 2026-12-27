@@ -40,6 +40,7 @@ service LearningService {
   rpc SaveResult(PathRequest) returns (Result);      // 学習中の最新の結果を保存する
   rpc LoadResult(PathRequest) returns (Result);      // 学習結果を読み込み、普段のシーンの体を自律で動かす
   rpc ListResults(Empty) returns (ResultList);       // 学習中に記録した学習結果の一覧
+  rpc CompareResults(CompareRequest) returns (Comparison);  // 学習を実行した分ごとの記録を、見比べる
   rpc SetSource(PathRequest) returns (Result);       // 次の学習が引き継ぐ学習結果。空のパスは、初めから学ぶ
 }
 service ViewService {
@@ -219,6 +220,18 @@ message FluidCheckData {
 message ResultList { repeated ResultRun runs = 1; }
 message ResultRun { string name = 1; repeated ResultEntry results = 2; }   // 学習を1回実行した分。最新と一番よいもの
 message ResultEntry { string path = 1; int64 round = 2; double score = 3; bool best = 4; string title = 5; }  // title は、コードの先頭の説明
+
+message CompareRequest { repeated string runs = 1; }   // ResultRun の name
+message Comparison { repeated ComparedRun runs = 1; repeated ComparedSetting settings = 2; }
+message ComparedRun {
+  string name = 1;
+  string title = 2;
+  repeated int64 rounds = 3;
+  repeated double rewards = 4;
+  repeated double ended = 5;
+  repeated string changes = 6;   // 最初の学習のコードとの違い。"- " は最初だけ、"+ " はこの学習だけの行
+}
+message ComparedSetting { string key = 1; repeated string values = 2; }   // values は、runs と同じ順
 
 message NewSceneRequest {}
 message PathRequest { string path = 1; }

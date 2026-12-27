@@ -169,6 +169,13 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
             var results = page.GetByTestId("results-dialog");
             // 学習を止めた時に、学習結果が記録されている。
             await Expect(results.GetByTestId("results-run").First).ToBeVisibleAsync(new() { Timeout = 30000 });
+            // チェックを付けた学習の記録を、グラフと表で見比べる。
+            await results.GetByTestId("results-compare").First.CheckAsync();
+            await Expect(results.GetByTestId("compare-reward").Locator("polyline")).ToHaveCountAsync(1);
+            await Expect(results.GetByTestId("compare-settings")).ToBeVisibleAsync();
+            await Shot(page, "learning-compare");
+            await results.GetByTestId("results-compare").First.UncheckAsync();
+            await Expect(results.GetByTestId("compare-view")).ToHaveCountAsync(0);
             await Shot(page, "7-学習結果の一覧");
             await results.GetByTestId("results-open").ClickAsync();
             await page.GetByTestId("entry").Filter(new() { HasText = "結果の保存" }).ClickAsync();
