@@ -116,8 +116,6 @@ public sealed class SceneWorld : IWorld
         joints = [.. SceneJoints.Read(scene, [.. rigid.Select(i => (i.Node.Id, i.Group))]).Select(j => (j.Node, j.Joint, scene.WorldPose(j.Node.Id)))];
         drives = [.. joints.Select(j => j.Node.Trait(TraitKeys.Joint)!)];
         owners = [.. joints.Select(j => scene.TopGroup(j.Node.Id))];
-        if (fluid is not null && joints.Length > 0)
-            throw SceneJoints.Fail(joints[0].Node, "を計算できません。流体のあるシーンでは、関節はまだ使えません", "cannot be computed; joints cannot be combined with a fluid yet");
         foreach (var node in scene.Nodes.Values.OfType<SceneObject>().Where(SceneMagnets.Is))
         {
             if (items.FirstOrDefault(i => i.Node.Id == node.Id) is not { } item)
@@ -254,6 +252,21 @@ public sealed class SceneWorld : IWorld
     }
 
     public void Operate(Controls controls) => wanted = controls;
+
+    /// <summary>剛体か「一体」グループの、動きの中心の位置と速度、時刻0からの回転、角速度。学習結果を流体の中で動かす時に使う。</summary>
+    public (Vector3D Center, QuaternionD Turn, Vector3D Velocity, Vector3D Angular) Motion(Guid id)
+    {
+        var member = movers.First(m => m.Id == id).Members[0];
+        var (pose, hold) = (solids!.Placement(member), solids.Hold(member));
+        var center = pose.Transform(hold.Center);
+        return (center, pose.Rotation, solids.VelocityAt(member, center), solids.Speed(member).Angular);
+    }
+
+    /// <summary>関節の、今の状態。</summary>
+    public JointState Joint(Guid id) => motion!.JointAt(Array.FindIndex(joints, j => j.Node.Id == id));
+
+    /// <summary>関節のモーターを変える。画面からの操作が変わるまで有効。</summary>
+    public void Drive(Guid joint, JointMotor? motor) => motion!.SetMotor(Array.FindIndex(joints, j => j.Node.Id == joint), motor, 0);
 
     /// <summary>関節に伝える操作を、画面からの操作へ、time の間に動ける分だけ近づける。</summary>
     internal static Controls Follow(Controls acting, Controls wanted, double time)

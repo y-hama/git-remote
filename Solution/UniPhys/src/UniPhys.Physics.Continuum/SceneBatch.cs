@@ -22,21 +22,23 @@ public sealed class SceneBatch : IDisposable
     /// <exception cref="WorldException">つなげない物を指す関節がある。</exception>
     public SceneBatch(Scene scene, Accelerator accelerator, Func<string, Mesh?> meshes, int worlds, int contacts = 0, bool together = false, int groupSize = -1, int rounds = 0)
     {
+        var water = Water(scene, meshes);
         foreach (var node in scene.InTreeOrder().OfType<SceneObject>())
         {
-            if (node.Trait(TraitKeys.Dynamics) is { } dynamics && dynamics.Text("model") is not ("rigid" or "fixed"))
+            if (node.Trait(TraitKeys.Dynamics) is { } dynamics && dynamics.Text("model") is not ("rigid" or "fixed" or "fluid"))
                 throw new BatchException($"「{node.Name}」の「変形」を「剛体」にしてください。同時に動かせるのは、まだ剛体だけです");
             if (SceneMagnets.Is(node) || node.Trait(TraitKeys.Gas) is not null || node.Trait(TraitKeys.Heat) is not null)
                 throw new BatchException($"「{node.Name}」にある、磁石、気体、温度の計算は、まだ同時に動かせません");
         }
-        var items = scene.InTreeOrder().OfType<SceneObject>().Select(n => SceneWorld.Read(scene, n, meshes)).OfType<SceneWorld.Item>().ToArray();
+        var items = scene.InTreeOrder().OfType<SceneObject>().Where(n => n.Trait(TraitKeys.Dynamics)?.Text("model") != "fluid").Select(n => SceneWorld.Read(scene, n, meshes)).OfType<SceneWorld.Item>().ToArray();
         var keys = items.Select(i => i.Group ?? i.Node.Id).ToList();
         var order = keys.Distinct().ToList();
         var links = SceneJoints.Read(scene, [.. items.Select(i => (i.Node.Id, i.Group))]);
         ContinuumBody[] bodies = [.. items.Select(i => i.Body)];
         int[] group = [.. keys.Select(k => order.IndexOf(k))];
         CheckPull(bodies, group);
-        solver = new(accelerator, worlds, bodies, group, scene.Gravity, [.. links.Select(l => l.Joint)], contacts, together: together, groupSize: groupSize, rounds: rounds);
+        solver = new(accelerator, worlds, bodies, group, scene.Gravity, [.. links.Select(l => l.Joint)], contacts, together: together, groupSize: groupSize, rounds: rounds, water: water);
+        Underwater = water;
         joints = [.. links.Select((l, i) => (l.Node, i))];
         movers = [.. order.Select(id => (id, scene.WorldPose(id), keys.IndexOf(id)))];
         var moving = movers.Where(m => !Enumerable.Range(0, items.Length).Any(i => keys[i] == m.Id && bodies[i].Fixed)).ToArray();
@@ -45,6 +47,21 @@ public sealed class SceneBatch : IDisposable
         Joints = [.. joints.Select(j => j.Node.Id)];
         writeStates = solver.StateWriter([.. moving.Select(m => m.Body)], [.. joints.Select(j => j.Joint)]);
         (wanted, acting) = (new Controls[worlds], new Controls[worlds]);
+    }
+
+    /// <summary>流体の物があるシーンで使う、式の水。無ければ null。</summary>
+    public BatchWater? Underwater { get; }
+
+    /// <summary>流体の物を囲む直方体を、式の水にする。実際の流体の計算と違い、水は動かない。</summary>
+    private static BatchWater? Water(Scene scene, Func<string, Mesh?> meshes)
+    {
+        var liquids = scene.InTreeOrder().OfType<SceneObject>().Where(n => n.Trait(TraitKeys.Dynamics)?.Text("model") == "fluid").ToList();
+        if (liquids.Count == 0)
+            return null;
+        if (liquids.Count > 1)
+            throw new BatchException($"「{liquids[1].Name}」を計算できません。流体は、1つのシーンに1つだけ置けます");
+        var shape = BodyShape.Of(liquids[0], scene.WorldPose(liquids[0].Id), meshes) ?? throw new BatchException($"「{liquids[0].Name}」には「形状」が必要です");
+        return new(shape.Min, shape.Max, liquids[0].Trait(TraitKeys.Dynamics)!.Real("density"));
     }
 
     public int Worlds => solver.Worlds;

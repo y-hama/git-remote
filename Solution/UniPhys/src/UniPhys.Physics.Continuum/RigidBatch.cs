@@ -1,4 +1,4 @@
-using System.Numerics;
+﻿using System.Numerics;
 using ILGPU;
 using ILGPU.Runtime;
 using UniPhys.Core;
@@ -72,13 +72,16 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
     /// <param name="groupSize">GPU で一度に組にするスレッドの数。0 なら ILGPU に任せる。-1 なら、NVIDIA の GPU では 32。</param>
     /// <param name="rounds">1ステップを分けて実行する回の数。1 なら分けない。0 なら、カーネルを使う時は 4。</param>
     /// <exception cref="BatchException">まだ扱えない形やつなぎ方がある。</exception>
-    public RigidBatch(Accelerator accelerator, int worlds, IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<int>? group = null, Vector3D gravity = default, IReadOnlyList<RigidJoint>? joints = null, int contacts = 0, bool kernel = false, bool together = false, int groupSize = -1, int rounds = 0)
+    public RigidBatch(Accelerator accelerator, int worlds, IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<int>? group = null, Vector3D gravity = default, IReadOnlyList<RigidJoint>? joints = null, int contacts = 0, bool kernel = false, bool together = false, int groupSize = -1, int rounds = 0, BatchWater? water = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(worlds, 1);
         (this.accelerator, this.gravity, Worlds) = (accelerator, gravity, worlds);
         foreach (var b in bodies)
             if (b.Exact is null)
                 throw new BatchException("球、直方体、円柱、円錐、トーラスのほかの形は、まだ同時に動かせません");
+        // 水の中で加速する物は、周りの水も動かす分だけ重い。重さ（重力）は、水に触れている間、後で戻す。
+        if (water is not null)
+            bodies = [.. bodies.Select(b => b.Fixed ? b : b with { Material = b.Material with { Density = b.Material.Density + BatchWater.Added * water.Density } })];
         Member[] members = [.. bodies.Select((b, i) => new Member(RigidGeometry.Of(b, 1), b, group?[i] ?? i))];
         Group[] groups = [.. Enumerable.Range(0, members.Select(m => m.Group).DefaultIfEmpty(-1).Max() + 1).Select(g => MakeGroup([.. members.Where(m => m.Group == g)]))];
         var links = MakeLinks(groups, members, joints ?? []);
@@ -134,14 +137,20 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
             pairs[k] = [.. pairs[k], near];
             near += (pairs[k][3] - pairs[k][2]) * (pairs[k][5] - pairs[k][4]);
         }
-        at = Lay(n, sorted.Length, pairs.Count, most, drives, way[n], span, rowSpan, near);
-        (at.Parts, at.Charged) = (sorted.Length, bodies.Any(b => b.Charge != 0) ? 1 : 0);
+        // 物体ごとの表面の点。
+        var surfaces = sorted.Select(i => water is null ? [] : BatchWater.Surface(members[i].Body.Exact!.Value.Shape.Form.Kind, members[i].Body.Exact!.Value.Shape.Form.Size).ToArray()).ToArray();
+        at = Lay(n, sorted.Length, pairs.Count, most, drives, way[n], span, rowSpan, near, surfaces.Sum(s => s.Length));
+        (at.Parts, at.Water) = (sorted.Length, water is null ? 0 : 1);
+        at.Charged = water is not null || bodies.Any(b => b.Charge != 0) ? 1 : 0;
         // カーネルの中では、データの番号を 32 ビットの整数で数える。
         if ((long)Math.Max(at.WorkSize, at.StateSize) * worlds > int.MaxValue)
             throw new BatchException($"世界の数が多すぎます。{int.MaxValue / Math.Max(at.WorkSize, at.StateSize)} 個までにしてください");
 
-        var constant = new double[at.JointAt + n * BatchSize.Joint + 1];
+        var constant = new double[at.SampleAt + surfaces.Sum(s => s.Length) * BatchSize.Sample + 1];
         var whole = new int[at.PairWhole + pairs.Count * BatchSize.PairWhole + 1];
+        if (water is not null)
+            Put(constant, at.WaterAt, [.. Values(water.Low), .. Values(water.High), water.Density]);
+        var sample = 0;
         var own = new double[at.StateSize];
         var command = new double[n * BatchSize.Order];
         (firstWhole, this.joints) = (new int[at.StateWholeSize], new int[joints?.Count ?? 0]);
@@ -188,6 +197,11 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
             Put(constant, at.PartAt + k * BatchSize.Part, [.. Values(pose.Position - parts[sorted[k]].Origin), q.X, q.Y, q.Z, q.W, .. Values(solid.Form.Size), solid.Scale, solid.Radius,
                 body.Material.Young / (1 - body.Material.Poisson * body.Material.Poisson), body.Contact.Friction, body.Contact.Restitution, body.Charge]);
             (whole[at.PartWhole + k * 2], whole[at.PartWhole + k * 2 + 1]) = ((int)solid.Form.Kind, place[g]);
+            if (water is null)
+                continue;
+            Put(constant, at.WetAt + k * BatchSize.Wet, [sample, surfaces[k].Length, BatchWater.Added * water.Density * solid.Volume]);
+            foreach (var (point, area) in surfaces[k])
+                Put(constant, at.SampleAt + sample++ * BatchSize.Sample, [.. Values(point), .. Values(area)]);
         }
         for (var k = 0; k < pairs.Count; k++)
             pairs[k].CopyTo(whole, at.PairWhole + k * BatchSize.PairWhole);
@@ -639,7 +653,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         return ([.. order], [.. parent]);
     }
 
-    private static BatchLayout Lay(int bodies, int parts, int pairs, int contacts, int drives, int ways, int span, int rowSpan, int near)
+    private static BatchLayout Lay(int bodies, int parts, int pairs, int contacts, int drives, int ways, int span, int rowSpan, int near, int samples)
     {
         var at = new BatchLayout { Bodies = bodies, Pairs = pairs, Contacts = contacts, Springs = pairs == 0 ? 1 : 2 * contacts, Ways = ways, Span = span, RowSpan = rowSpan };
         at.Rows = Math.Max(3 * contacts + drives, 3 * at.Springs);
@@ -650,7 +664,9 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
             next += size;
             return from;
         }
-        (at.BodyAt, at.PartAt, at.JointAt) = (Take(bodies * BatchSize.Body), Take(parts * BatchSize.Part), Take(0));
+        (at.BodyAt, at.PartAt, at.JointAt) = (Take(bodies * BatchSize.Body), Take(parts * BatchSize.Part), Take(bodies * BatchSize.Joint));
+        // 水が無ければ、場所を取らない。
+        (at.WaterAt, at.WetAt, at.SampleAt) = (Take(samples > 0 ? BatchSize.Water : 0), Take(samples > 0 ? parts * BatchSize.Wet : 0), Take(0));
         next = 0;
         (at.BodyWhole, at.PartWhole, at.WayWhole, at.PairWhole) = (Take(bodies * BatchSize.BodyWhole), Take(parts * BatchSize.PartWhole), Take(ways * 2), Take(0));
         next = 0;

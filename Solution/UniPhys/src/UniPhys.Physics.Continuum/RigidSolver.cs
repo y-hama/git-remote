@@ -665,7 +665,7 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
             PushAll(links![i], bonds[i], -0.5);
             Account(links[i], bonds[i], 0.5);
         }
-        links = null;
+        (links, responding) = (null, null);
         FollowJoints();
         var (oldForce, oldMoment) = (force.ToArray(), moment.ToArray());
         LeaveRemote(time / 2);
