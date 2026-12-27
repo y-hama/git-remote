@@ -421,6 +421,44 @@ public sealed class SceneWorldTests : IDisposable
         Assert.InRange(Math.Max((jointed.Item1 - whole.Item1).Length, (jointed.Item2 - whole.Item2).Length), 0, 0.004);
     }
 
+    /// <summary>辺 0.1 m の立方体を1つ、水面が z = level の大きな式の水に置いて、time の間動かした後の高さと、下向きでない速さを返す。</summary>
+    private (double Height, double Speed) Immersed(double density, double level, double time)
+    {
+        scene = Scene.Create();
+        Edit(new SceneEdit.SetGravity(new(0, 0, -9.80665)));
+        var water = Add("box", new(0, 0, level - 50), "fluid");
+        Edit(new SceneEdit.SetProperty(water, TraitKeys.Shape, "size", new PropertyValue.Vector(new(20, 20, 100))),
+            new SceneEdit.SetProperty(water, TraitKeys.Dynamics, "density", new PropertyValue.Real(1000)));
+        var body = Add("box", Vector3D.Zero, "rigid");
+        Material(body, density, 1e10);
+        using var batch = new SceneBatch(scene, Accelerator, _ => null, 1);
+        var steps = (int)Math.Round(time / batch.TimeStep);
+        for (var k = 0; k < steps - 1; k++)
+            batch.Step();
+        var before = batch.Poses(0).Single(p => p.Id == body).Pose.Position.Z;
+        batch.Step();
+        var after = batch.Poses(0).Single(p => p.Id == body).Pose.Position.Z;
+        Assert.Equal(BatchFailure.None, batch.Failure);
+        return (after, (after - before) / batch.TimeStep);
+    }
+
+    /// <summary>たくさんの世界の式の水（仕様08）。浮力、付加質量、抵抗が理論の値になる。</summary>
+    [Fact]
+    public void Formula_water_of_many_worlds_matches_theory()
+    {
+        const double g = 9.80665;
+        // 深い所の、水と同じ密度の物は、止まったまま。
+        Assert.InRange(Immersed(1000, 10, 1).Height, -1e-4, 1e-4);
+        // 動き始めは、(浮力 − 重さ) ÷ (質量 + 付加質量)。水の半分の密度では g/2。
+        var (rise, _) = Immersed(500, 10, 0.05);
+        Assert.InRange(rise / (0.5 * g / 2 * 0.05 * 0.05), 0.95, 1.05);
+        // 沈み続けると、重さと浮力の差が抵抗とつり合う速さになる。抵抗は前の面の ½ρv² と、横の4面の摩擦。
+        var terminal = Math.Sqrt((2000 - 1000) * 0.001 * g / (0.5 * 1000 * (BatchWater.Drag * 0.01 + BatchWater.Friction * 0.04)));
+        Assert.InRange(-Immersed(2000, 10, 3).Speed / terminal, 0.98, 1.02);
+        // 水の半分の密度の物は、中心を水面にして浮かぶ。
+        Assert.InRange(Immersed(500, 0, 8).Height, -0.008, 0.008);
+    }
+
     /// <summary>水に浸かった床に置いた軽い箱は浮き上がり、重い球は床に残る。質量は変わらず、エネルギーは増えない。</summary>
     [Fact]
     public void A_light_box_on_the_floor_of_a_pool_floats_up()
