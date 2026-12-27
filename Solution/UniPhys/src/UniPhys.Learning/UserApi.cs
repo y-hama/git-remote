@@ -186,6 +186,14 @@ public sealed class Setup
     internal readonly List<(string Joint, bool Torque, float Reach, float Most)> Moves = [];
     internal (string Body, float Joint, float Lift, float Speed, float Turn)? Variation;
 
+    internal readonly List<(string[] Bodies, float X, float Y)> Scatters = [];
+
+    /// <summary>
+    /// やり直すたびに、bodies を同じだけ、前後（X）に ±x [m]、左右（Y）に ±y [m] ずらす。壁と、その陰の明かりのように、
+    /// 並びを保って置き場所を変える時は、1回の呼び出しに並べる。bodies は、動かす関節の無い物に限る。
+    /// </summary>
+    public void Scatter(float x, float y, params string[] bodies) => Scatters.Add((bodies, x, y));
+
     /// <summary>角度で動かす。行動の ±1 が、時刻0の角度から ±reach [rad] に当たる。出してよいトルクは most [N·m] まで。</summary>
     public void Angle(string joint, float reach, float most) => Moves.Add((joint, false, reach, most));
     /// <summary>トルクで動かす。行動の ±1 が ±most [N·m] に当たる。</summary>

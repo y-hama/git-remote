@@ -203,10 +203,61 @@ internal static partial class BatchStep<T, TReal, TMemory>
         }
     }
 
+    /// <summary>
+    /// 帯電した物体どうしのクーロン力を、物ごとの力と重心のまわりのモーメントにして OutsideAt に置く。電荷は各物体の中心にあるとみなし
+    /// （球では正確）、2つの外接球の半径の和より近い分は、一様に帯電した球の中と同じように距離に比例して弱める。
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void Charge(in BatchCell<T, TMemory> c)
+    {
+        for (var i = 0; i < c.At.Bodies * 6; i++)
+            c.W(c.At.OutsideAt + i, T.Zero);
+        if (c.At.Charged == 0)
+            return;
+        for (var p = 0; p < c.At.Parts; p++)
+        {
+            var (at, a) = (PartAt(c, p), BodyOf(c, p));
+            var q = c.F(at + 15);
+            if (q == T.Zero || !Moves(c, a))
+                continue;
+            var arm = Turn(c, a).Rotate(c.FV(at));
+            var force = Zero;
+            for (var o = 0; o < c.At.Parts; o++)
+            {
+                var (to, b) = (PartAt(c, o), BodyOf(c, o));
+                var other = c.F(to + 15);
+                if (other == T.Zero || a == b)
+                    continue;
+                var away = arm - Turn(c, b).Rotate(c.FV(to)) - Between(c, a, b);
+                var distance = T.Max(Length(away), c.F(at + 11) + c.F(to + 11));
+                // クーロンの定数。
+                force += away * (N(8.9875517923e9) * q * other / (distance * distance * distance));
+            }
+            var slot = c.At.OutsideAt + a * 6;
+            c.WV(slot, c.WV(slot) + force);
+            c.WV(slot + 3, c.WV(slot + 3) + Vec3<T>.Cross(arm, force));
+        }
+    }
+
+    /// <summary>組の全体に外から働く電気の力と、O のまわりのモーメント。</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static (Vec3<T> Force, Vec3<T> Moment) Outside(in BatchCell<T, TMemory> c, int start)
+    {
+        var (force, moment) = (Zero, Zero);
+        for (var b = start; b < End(c, start); b++)
+        {
+            var own = c.WV(c.At.OutsideAt + b * 6);
+            force += own;
+            moment += c.WV(c.At.OutsideAt + b * 6 + 3) + Vec3<T>.Cross(Offset(c, b), own);
+        }
+        return (force, moment);
+    }
+
     /// <summary>重力と、動いているために要る力（遠心力など）。自由度ごとに to に置く。根では、遠心力などの分を CurveAt に分けて置く。</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void MakeBias(in BatchCell<T, TMemory> c, Vec3<T> gravity, int to)
     {
+        Charge(c);
         for (var b = 0; b < c.At.Bodies; b++)
         {
             // 自由度の速さが変わらない時の、O での加速度。
@@ -229,8 +280,9 @@ internal static partial class BatchStep<T, TReal, TMemory>
             var mass = c.F(c.At.BodyAt + b * body + 1);
             var push = (flow + Vec3<T>.Cross(turn, r) + Vec3<T>.Cross(spin, velocity)) * mass;
             var twist = TurnBy(c, b, turn) + Vec3<T>.Cross(spin, TurnBy(c, b, spin)) + Vec3<T>.Cross(r, push);
-            c.WV(c.At.ForceAt + b * 6, twist);
-            c.WV(c.At.ForceAt + b * 6 + 3, push);
+            var electric = c.WV(c.At.OutsideAt + b * 6);
+            c.WV(c.At.ForceAt + b * 6, twist - c.WV(c.At.OutsideAt + b * 6 + 3) - Vec3<T>.Cross(r, electric));
+            c.WV(c.At.ForceAt + b * 6 + 3, push - electric);
         }
         for (var b = c.At.Bodies - 1; b >= 0; b--)
         {
@@ -631,6 +683,8 @@ internal static partial class BatchStep<T, TReal, TMemory>
                 var move = Moved(c, way, half);
                 // 運動量は O のまわりで数えるので、O が動いた分と、その間に重力が動いた先で働いた分を直す。
                 var weight = gravity * (c.W(c.At.WholeAt + b * 10) * half);
+                if (c.At.Charged != 0)
+                    weight += Outside(c, b).Force * half;
                 // 物が1つだけなら O は重心のままで、直す分は無い（丸めの誤差を足すと、止まっている向きが回り出す）。
                 if (End(c, b) > b + 1)
                     c.WV(c.At.KeptAt + b * 6 + 3, c.WV(c.At.KeptAt + b * 6 + 3) - Vec3<T>.Cross(move, c.WV(c.At.KeptAt + b * 6) - weight));

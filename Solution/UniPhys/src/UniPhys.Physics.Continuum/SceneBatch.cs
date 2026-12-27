@@ -26,8 +26,8 @@ public sealed class SceneBatch : IDisposable
         {
             if (node.Trait(TraitKeys.Dynamics) is { } dynamics && dynamics.Text("model") is not ("rigid" or "fixed"))
                 throw new BatchException($"「{node.Name}」の「変形」を「剛体」にしてください。同時に動かせるのは、まだ剛体だけです");
-            if (node.Trait(TraitKeys.Dynamics) is { } charged && charged.Real("charge") != 0 || SceneMagnets.Is(node) || node.Trait(TraitKeys.Gas) is not null || node.Trait(TraitKeys.Heat) is not null)
-                throw new BatchException($"「{node.Name}」にある、電気、磁石、気体、温度の計算は、まだ同時に動かせません");
+            if (SceneMagnets.Is(node) || node.Trait(TraitKeys.Gas) is not null || node.Trait(TraitKeys.Heat) is not null)
+                throw new BatchException($"「{node.Name}」にある、磁石、気体、温度の計算は、まだ同時に動かせません");
         }
         var items = scene.InTreeOrder().OfType<SceneObject>().Select(n => SceneWorld.Read(scene, n, meshes)).OfType<SceneWorld.Item>().ToArray();
         var keys = items.Select(i => i.Group ?? i.Node.Id).ToList();

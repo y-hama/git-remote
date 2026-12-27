@@ -135,6 +135,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
             near += (pairs[k][3] - pairs[k][2]) * (pairs[k][5] - pairs[k][4]);
         }
         at = Lay(n, sorted.Length, pairs.Count, most, drives, way[n], span, rowSpan, near);
+        (at.Parts, at.Charged) = (sorted.Length, bodies.Any(b => b.Charge != 0) ? 1 : 0);
         // カーネルの中では、データの番号を 32 ビットの整数で数える。
         if ((long)Math.Max(at.WorkSize, at.StateSize) * worlds > int.MaxValue)
             throw new BatchException($"世界の数が多すぎます。{int.MaxValue / Math.Max(at.WorkSize, at.StateSize)} 個までにしてください");
@@ -185,7 +186,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
             parts[sorted[k]] = (place[g], moving ? groups[g].Origin : Vector3D.Zero, shape.MassCenter);
             var q = pose.Rotation.Normalized();
             Put(constant, at.PartAt + k * BatchSize.Part, [.. Values(pose.Position - parts[sorted[k]].Origin), q.X, q.Y, q.Z, q.W, .. Values(solid.Form.Size), solid.Scale, solid.Radius,
-                body.Material.Young / (1 - body.Material.Poisson * body.Material.Poisson), body.Contact.Friction, body.Contact.Restitution]);
+                body.Material.Young / (1 - body.Material.Poisson * body.Material.Poisson), body.Contact.Friction, body.Contact.Restitution, body.Charge]);
             (whole[at.PartWhole + k * 2], whole[at.PartWhole + k * 2 + 1]) = ((int)solid.Form.Kind, place[g]);
         }
         for (var k = 0; k < pairs.Count; k++)
@@ -671,6 +672,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         at.PairAt = Take(at.Dense * (2 * at.Dense + 4));
         at.PushAt = Take(bodies * 6);
         at.HeldAt = Take(1);
+        at.OutsideAt = Take(bodies * 6);
         at.NearAt = Take(near * 2);
         at.WorkSize = next;
         next = 0;

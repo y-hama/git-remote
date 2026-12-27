@@ -56,6 +56,35 @@ public sealed class RigidBatchTests : IDisposable
 
     private static void Close(double expected, double actual, double ratio) => Assert.InRange(actual, expected - Math.Abs(expected) * ratio, expected + Math.Abs(expected) * ratio);
 
+    // ---- 電荷 ----
+
+    private static ContinuumBody Charged(Pose pose, double charge, bool still = false) => Body(SolidShape.Sphere(0.1), pose, still: still) with { Charge = charge };
+
+    /// <summary>逆の電荷の2つの球は、クーロンの法則どおりの加速度で引き合い、全体の運動量は変わらない。</summary>
+    [Fact]
+    public void Opposite_charges_attract_by_coulombs_law()
+    {
+        using var s = Single(default, [Charged(At(0, 0, 0), 1e-5), Charged(At(2, 0, 0), -1e-5)]);
+        const double time = 0.05;
+        for (var i = 0; i < Math.Round(time / step); i++)
+            s.Step(step);
+        var mass = SolidShape.Sphere(0.1).Volume * Scenarios.Steel.Density;
+        var speed = 8.9875517923e9 * 1e-10 / (2 * 2) / mass * time;
+        Close(speed, s.Speed(1, 0).Velocity.X, 0.005);
+        Close(-speed, s.Speed(1, 1).Velocity.X, 0.005);
+    }
+
+    /// <summary>動かない電荷と同じ符号の球は、離れる向きに動く。</summary>
+    [Fact]
+    public void Fixed_charge_pushes_the_same_sign_away()
+    {
+        using var s = Single(default, [Charged(At(0, 0, 0), 1e-5, still: true), Charged(At(0, 2, 0), 1e-5)]);
+        for (var i = 0; i < 12; i++)
+            s.Step(step);
+        var mass = SolidShape.Sphere(0.1).Volume * Scenarios.Steel.Density;
+        Close(8.9875517923e9 * 1e-10 / 4 / mass * 12 * step, s.Speed(1, 1).Velocity.Y, 0.005);
+    }
+
     // ---- 理論の値（FP32） ----
 
     [Fact]
@@ -410,7 +439,7 @@ public sealed class RigidBatchTests : IDisposable
         var write = s.StateWriter([1, 2, 3, 4], [0, 1]);
         var change = s.Changer(1, [0, 1]);
         using var marked = Accelerator.Allocate1D(new[] { 0, 1 });
-        float[] own = [0.5f, 1, 2, 3, 0.4f, 0.5f, 0.6f, 0, 0.7f, 0.9f];
+        float[] own = [0.5f, 1, 2, 3, 0.4f, 0.5f, 0.6f, 0, 0, 0, 0.7f, 0.9f];
         using var changes = Accelerator.Allocate1D((float[])[.. own, .. own]);
         using var states = Accelerator.Allocate1D<float>(2 * StateLayout.Size(4, 2));
         for (var i = 0; i < 30; i++)

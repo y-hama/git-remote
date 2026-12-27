@@ -987,6 +987,12 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
             var (moved, turned) = (Unsolved(c, b, Way(c, b)), Unsolved(c, b, Way(c, b) + 3));
             c.WV(c.At.KeptAt + b * 6, push + moved + (c.WV(way) + gravity * mass) * time);
             c.WV(c.At.KeptAt + b * 6 + 3, twist + turned + (c.WV(way + 3) + Vec3<T>.Cross(center, gravity)) * time);
+            if (c.At.Charged != 0)
+            {
+                var (force, moment) = Outside(c, b);
+                c.WV(c.At.KeptAt + b * 6, c.WV(c.At.KeptAt + b * 6) + force * time);
+                c.WV(c.At.KeptAt + b * 6 + 3, c.WV(c.At.KeptAt + b * 6 + 3) + moment * time);
+            }
         }
         Travel(c, gravity, time);
         Pose(c);
@@ -1055,6 +1061,11 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
             var mass = c.F(c.At.BodyAt + b * body + 1);
             c.WV(to, Velocity(c, b) * mass - c.SV(at + 10) - gravity * (mass * time) - c.WV(to));
             c.WV(to + 3, TurnBy(c, b, Angular(c, b)) - c.SV(at + 13) - c.WV(to + 3));
+            if (c.At.Charged != 0)
+            {
+                c.WV(to, c.WV(to) - c.WV(c.At.OutsideAt + b * 6) * time);
+                c.WV(to + 3, c.WV(to + 3) - c.WV(c.At.OutsideAt + b * 6 + 3) * time);
+            }
         }
         for (var b = c.At.Bodies - 1; b >= 0; b--)
         {

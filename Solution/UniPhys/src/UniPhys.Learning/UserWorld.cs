@@ -33,6 +33,9 @@ public sealed class UserWorld : ILearningWorld
     private readonly Action<Index1D, Restarts, ArrayView<int>, ArrayView<int>, ArrayView<float>, ArrayView<float>> renew;
     private readonly Action<Index1D, int, int, int, ArrayView<float>, ArrayView<float>, ArrayView<float>> join;
     private readonly ArrayView<Move> moves;
+    private readonly List<(Action<ArrayView<int>, ArrayView<float>> Change, int Set, float X, float Y)> scatters = [];
+    private readonly Action<Index1D, uint, uint, int, float, float, ArrayView<float>> strew;
+    private readonly ArrayView<float> shifts;
     private readonly (float Joint, float Lift, float Speed, float Turn) vary;
     private uint restarts;
 
@@ -72,6 +75,7 @@ public sealed class UserWorld : ILearningWorld
             aim = launcher.Load<int, int, ArrayView<Move>, ArrayView<float>, ArrayView<float>, ArrayView<JointGoal>>(AimKernel);
             renew = launcher.Load<Restarts, ArrayView<int>, ArrayView<int>, ArrayView<float>, ArrayView<float>>(RenewKernel);
             join = launcher.Load<int, int, int, ArrayView<float>, ArrayView<float>, ArrayView<float>>(JoinKernel);
+            strew = launcher.Load<uint, uint, int, float, float, ArrayView<float>>(StrewKernel);
 
             ArrayView<T> Take<T>(long count) where T : unmanaged
             {
@@ -112,6 +116,14 @@ public sealed class UserWorld : ILearningWorld
                 change = this.scene.Changer(body, [.. chosen.Select(m => joints[m.Joint])]);
                 changes = Take<float>((long)worlds * (ChangeLayout.Joints + Actions));
                 vary = (v.Joint, v.Lift, v.Speed, v.Turn);
+            }
+            if (!free)
+            {
+                foreach (var (set, (bodies, x, y)) in setup.Scatters.Index())
+                    foreach (var name in bodies)
+                        scatters.Add((this.scene.Changer(this.scene.Bodies[Named(names.Bodies, name, "物")].Id, []), set, x, y));
+                if (scatters.Count > 0)
+                    shifts = Take<float>((long)worlds * ChangeLayout.Joints);
             }
             this.scene.WriteStates(unit.States);
             unit.States.SubView(0, state).CopyTo(unit.First);
@@ -230,6 +242,12 @@ public sealed class UserWorld : ILearningWorld
         var about = new Restarts { Actions = unit.Layout.Actions, Seed = (uint)seed, Time = restarts++, Joint = vary.Joint, Lift = vary.Lift, Speed = vary.Speed, Turn = vary.Turn, Vary = change is null ? 0 : 1 };
         renew(Worlds, about, marks, unit.Ages, unit.Actions, change is null ? unit.Before : changes);
         change?.Invoke(marks, changes);
+        foreach (var (move, set, x, y) in scatters)
+        {
+            // 同じ組の物は、同じ乱数を使うので、並びが保たれる。
+            strew(Worlds, Randomness.Mix((uint)seed, (uint)set, 0x5CA7), restarts, ChangeLayout.Joints, x, y, shifts);
+            move(marks, shifts);
+        }
         scene.WriteStates(unit.States);
     }
 
@@ -266,6 +284,15 @@ public sealed class UserWorld : ILearningWorld
                 : i == ChangeLayout.Turn ? both * r.Turn
                 : i < ChangeLayout.Velocity + 2 ? both * r.Speed : 0;
         }
+    }
+
+    private static void StrewKernel(Index1D world, uint seed, uint time, int size, float x, float y, ArrayView<float> changes)
+    {
+        var at = Randomness.Mix(seed, (uint)(int)world, time);
+        for (var i = 0; i < size; i++)
+            changes[world * size + i] = 0;
+        changes[world * size + ChangeLayout.Shift] = (2 * Randomness.Uniform(Randomness.Mix(at, 0, 2)) - 1) * x;
+        changes[world * size + ChangeLayout.Shift + 1] = (2 * Randomness.Uniform(Randomness.Mix(at, 1, 2)) - 1) * y;
     }
 
     /// <summary>世界ごとに、見せる値と、状態を並べる。</summary>

@@ -37,7 +37,7 @@ public static class StateLayout
 public static class ChangeLayout
 {
     /// <summary>Turn は、body の重心を通る鉛直な軸のまわりの、全体の向きの変化 [rad]（左回りが正）。</summary>
-    public const int Lift = 0, Velocity = 1, Angular = 4, Turn = 7, Joints = 8;
+    public const int Lift = 0, Velocity = 1, Angular = 4, Turn = 7, Shift = 8, Joints = 10;
 }
 
 /// <summary>学習などのために、RigidBatch の状態を、デバイスのメモリの中だけで読み書きするカーネル。</summary>
@@ -244,6 +244,8 @@ internal static class BatchExchange<T, TReal> where T : unmanaged, INumber<T> wh
             // 全体が1つの固い物のように動くので、関節の条件を破らない。
             c.SV(at + 10, c.SV(at + 10) + (velocity + Vec3<T>.Cross(angular, Center(c, i) - middle)) * c.F(c.At.BodyAt + i * BatchSize.Body + 1));
             c.SV(at + 13, c.SV(at + 13) + Turned(c, i, 8, angular));
+            c.S(at, c.S(at) + TReal.FromFloat(changes[own + ChangeLayout.Shift]));
+            c.S(at + 1, c.S(at + 1) + TReal.FromFloat(changes[own + ChangeLayout.Shift + 1]));
             c.S(at + 2, c.S(at + 2) + lift);
         }
     }

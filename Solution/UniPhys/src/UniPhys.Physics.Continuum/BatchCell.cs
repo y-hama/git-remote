@@ -19,6 +19,10 @@ public struct BatchLayout
     public int Dense;
     /// <summary>速さの内訳を測る時だけ使う。1 は姿勢と質量の行列まで、2 は触れる点を探すまでで止め、状態を進めない。0 は普通に進める。</summary>
     public int Stage;
+    /// <summary>帯電した物体があるか。無い世界では、電気の力の計算をしない。</summary>
+    public int Charged;
+    /// <summary>物体の数。</summary>
+    public int Parts;
     /// <summary>1ステップを分けて実行する時の、今の回（0 から）と、回の数。1 なら分けない。</summary>
     public int Round, Rounds;
     /// <summary>次の回へ持ち越す値の置き場所。</summary>
@@ -31,7 +35,7 @@ public struct BatchLayout
     public int MotionAt, DriveAt, SumAt, OldAt, KeptRateAt, OldBiasAt, OldMassAt, LoadAt, ImpactAt;
     public int WeakWhole, CountWhole, OldWhole;
     // 途中の計算に使う場所。
-    public int SpeedAt, OffsetAt, TurnAt, WholeAt, CurveAt, ForceAt, KeptAt, NeededAt, RateAt, FirstRateAt, ShiftAt, BiasAt, DampAt, AxisAt, MassAt, SplitAt, ContactAt, SpringAt, RowAt, DrivenAt, PointAt, EdgeAt, PairAt, PushAt, NearAt;
+    public int SpeedAt, OffsetAt, TurnAt, WholeAt, CurveAt, ForceAt, KeptAt, NeededAt, RateAt, FirstRateAt, ShiftAt, BiasAt, DampAt, AxisAt, MassAt, SplitAt, ContactAt, SpringAt, RowAt, DrivenAt, PointAt, EdgeAt, PairAt, PushAt, NearAt, OutsideAt;
     public int FlagWhole, ContactWhole, SpringWhole, RowWhole, DrivenWhole, PointWhole;
     public int StateSize, StateWholeSize, WorkSize, WorkWholeSize;
 }
@@ -40,7 +44,7 @@ public struct BatchLayout
 internal static class BatchSize
 {
     /// <summary>物体1つの、変わらない性質の数。</summary>
-    public const int Body = 16, Part = 15, Joint = 25;
+    public const int Body = 16, Part = 16, Joint = 25;
     public const int BodyWhole = 12, PartWhole = 2, PairWhole = 7;
     /// <summary>位置、位置の端数、向き、運動量、角運動量。</summary>
     public const int Motion = 16;
