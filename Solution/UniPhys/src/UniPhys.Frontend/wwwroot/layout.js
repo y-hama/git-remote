@@ -33,6 +33,46 @@ export function start() {
     });
     addEventListener('pagehide', () => navigator.sendBeacon('/closing'));
     tips();
+    numbers();
+}
+
+// 数値の欄の共通の操作。左の札を左右に引くか、欄で上下キーを押すと、値が増減する。
+// Shift は10倍、Ctrl は10分の1。確定は、手で入力した時と同じ change で知らせる。
+function numbers() {
+    // 値の大きさに合った刻み。0.01 〜 値の100分の1の桁。
+    const stepFor = v => Math.pow(10, Math.max(-2, Math.floor(Math.log10(Math.abs(v) || 1)) - 1));
+    const scale = e => e.shiftKey ? 10 : e.ctrlKey || e.metaKey ? 0.1 : 1;
+    const write = (input, value) => input.value = String(Number(value.toPrecision(10)));
+    const commit = input => input.dispatchEvent(new Event('change', { bubbles: true }));
+    document.addEventListener('keydown', e => {
+        const input = e.target;
+        if (!(input instanceof HTMLInputElement) || !input.hasAttribute('data-number') || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+        const value = Number(input.value);
+        if (input.value.trim() === '' || !Number.isFinite(value)) return;
+        e.preventDefault();
+        write(input, value + (e.key === 'ArrowUp' ? 1 : -1) * stepFor(value) * scale(e));
+        commit(input);
+    });
+    document.addEventListener('pointerdown', down => {
+        if (down.button !== 0 || !down.target.hasAttribute?.('data-scrub')) return;
+        const input = down.target.nextElementSibling;
+        const origin = Number(input.value);
+        if (!Number.isFinite(origin)) return;
+        down.preventDefault();
+        const step = stepFor(origin);
+        let moved = false;
+        const move = e => {
+            moved = true;
+            write(input, origin + Math.round((e.clientX - down.clientX) / 4) * step * scale(e));
+        };
+        const up = () => {
+            removeEventListener('pointermove', move);
+            removeEventListener('pointerup', up);
+            if (moved && Number(input.value) !== origin) commit(input);
+        };
+        addEventListener('pointermove', move);
+        addEventListener('pointerup', up);
+    });
 }
 
 // 説明の i の印に重ねた時と、キーで選んだ時に、説明を出す。区画の外にはみ出せるように、画面に直接置く。

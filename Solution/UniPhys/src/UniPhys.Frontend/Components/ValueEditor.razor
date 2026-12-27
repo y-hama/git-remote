@@ -8,7 +8,9 @@
         @for (var n = 0; n < Values.Length; n++)
         {
             var i = n;
-            <input @key="(i, versions[i])" id="@(i == 0 ? Id : null)" data-testid="@(Vector is null ? Id : $"{Id}.{"xyz"[i]}")" inputmode="decimal" autocomplete="off" disabled="@Disabled"
+            @* 欄の左の札は、左右に引くと値が増減する（layout.js）。 *@
+            <span class="scrub @(Vector is null ? "" : $"axis-{"XYZ"[i]}")" aria-hidden="true" data-scrub="@(Disabled ? null : "")" title="@L["ScrubHint"]">@(Vector is null ? "↔" : "XYZ"[i].ToString())</span>
+            <input @key="(i, versions[i])" id="@(i == 0 ? Id : null)" data-testid="@(Vector is null ? Id : $"{Id}.{"xyz"[i]}")" inputmode="decimal" autocomplete="off" data-number disabled="@Disabled"
                    aria-label="@(Vector is null ? null : $"{Label} {"XYZ"[i]}")" aria-invalid="@(error is null ? "false" : "true")"
                    value="@(drafts[i] ?? Show(Values[i]))" @onchange="e => Commit(i, e.Value?.ToString() ?? string.Empty)" />
         }
@@ -53,7 +55,7 @@
             Restore(index);
             return;
         }
-        if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
+        if (!Numbers.TryParse(text, out var number))
         {
             (drafts[index], error) = (text, L["EnterNumber"]);
             return;

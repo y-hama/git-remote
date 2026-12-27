@@ -76,6 +76,7 @@
                 {
                     <ValueEditor @key="@($"{node.Id}/scale")" Id="scale" Label="@L["ScaleFactor"]" Unit="One" Vector="node.Scale" Disabled="!App.CanEdit" OnVector="change => Transform(node.Id, n => new() { Scale = change(n.Scale) })" />
                 }
+                <ArrangeTools />
             }
             else
             {
