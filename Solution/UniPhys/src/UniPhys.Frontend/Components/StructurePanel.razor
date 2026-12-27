@@ -45,8 +45,8 @@
                     }
                     else
                     {
-                        <div class="field" title="@L[schema.Description]">
-                            <label for="@id">@label</label>
+                        <div class="field">
+                            <label for="@id">@label<InfoMark Text="@L[schema.Description]" /></label>
                             @if (schema.Kind == PropertyKind.KindColor)
                             {
                                 <input type="color" id="@id" data-testid="structure-color" disabled="@(!App.CanEdit)" value="@PropertyField.ToHex(p.Value.Vector)" @key="App.Refusals" @onchange="e => Set(p.Id, new() { Vector = PropertyField.FromHex(e.Value!.ToString()!) })" />

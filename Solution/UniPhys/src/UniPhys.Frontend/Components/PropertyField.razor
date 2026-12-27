@@ -11,8 +11,8 @@
         <ValueEditor Id="@id" Label="@L[Property.Name]" Title="@L[Property.Description]" Unit="Property.Unit" Vector="value.Vector" Disabled="!CanEdit" OnVector="change => Change(() => new() { Vector = change(Now) })" />
         break;
     default:
-        <div class="field" title="@L[Property.Description]">
-            <label for="@id">@L[Property.Name]</label>
+        <div class="field">
+            <label for="@id">@L[Property.Name]<InfoMark Text="@L[Property.Description]" /></label>
             @if (Property.Kind == PropertyKind.KindChoice)
             {
                 <select id="@id" data-testid="@id" disabled="@(!CanEdit)" value="@value.Text" @key="App.Refusals" @onchange="e => Set(new() { Text = e.Value!.ToString()! })">
@@ -49,9 +49,9 @@
 {
     var all = structure.Structure.Properties.Any(p => p.All && p.Trait == Trait.Key && p.Property == Property.Key);
     var own = structure.Structure.Properties.FirstOrDefault(p => !p.All && p.Trait == Trait.Key && p.Property == Property.Key && p.Targets.Contains(Node));
-    <label class="publish" title="@L[all ? "PublishedForAll" : "PublishHint"]">
+    <label class="publish">
         <input type="checkbox" data-testid="@($"publish-{id}")" checked="@(all || own is not null)" disabled="@(!App.CanEdit || all)" @key="App.Refusals"
-               @onchange="_ => own is null ? App.Expose(structure.Id, PublishedName, Trait.Key, Property.Key, Node) : App.Unexpose(structure.Id, own.Id)" />@L["Publish"]
+               @onchange="_ => own is null ? App.Expose(structure.Id, PublishedName, Trait.Key, Property.Key, Node) : App.Unexpose(structure.Id, own.Id)" />@L["Publish"]<InfoMark Text="@L[all ? "PublishedForAll" : "PublishHint"]" />
     </label>
 }
 

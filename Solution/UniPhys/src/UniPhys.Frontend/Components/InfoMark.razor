@@ -1,0 +1,11 @@
+@* 項目の説明。ふだんは i の印だけを出し、重ねるか選ぶと説明が出る（出し方は layout.js）。 *@
+@if (!string.IsNullOrEmpty(Text))
+{
+    <span class="tip" data-testid="tip" data-tip="@Text" tabindex="@(Focusable ? "0" : null)" role="img" aria-label="@Text">i</span>
+}
+
+@code {
+    [Parameter] public string? Text { get; set; }
+    /// <summary>ボタンの中に置く時は、キーの移動先にしない。</summary>
+    [Parameter] public bool Focusable { get; set; } = true;
+}

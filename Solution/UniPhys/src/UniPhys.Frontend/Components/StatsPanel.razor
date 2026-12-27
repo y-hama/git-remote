@@ -4,7 +4,7 @@
     <div class="tabs fixed" role="tablist">
         @foreach (var (key, _) in Tabs)
         {
-            <button role="tab" data-testid="@key" aria-selected="@(tab == key ? "true" : "false")" @onclick="() => tab = key">@L[key]</button>
+            <button role="tab" data-testid="@key" aria-selected="@(tab == key ? "true" : "false")" @onclick="() => tab = key">@L[key]@if (Notes.Contains(key)) { <InfoMark Text="@L[key + "Note"]" Focusable="false" /> }</button>
         }
     </div>
     <div class="scroll">
@@ -54,14 +54,14 @@
                     {
                         case "StatParticles":
                             <dl>@Row("ObjectCount", s.ObjectCount.ToString()) @Row("Cells", s.Physics?.Cells.ToString("N0")) @Row("ParticleCount", s.Physics?.Particles.ToString("N0")) @Row("Temperature", s.Physics is { HasTemperature: true } warm ? $"{warm.Temperature:0.0} K" : null) @Row("Pressure", s.Physics is { HasPressure: true } pushed ? $"{Numbers.Text(pushed.Pressure / pushed.PressureUnit.SiPerUnit)} {pushed.PressureUnit.Symbol}" : null)</dl>
-                            <p class="note">@(s.Physics is null ? L["PhysicsNotStarted"] : L["StatParticlesNote"])</p>
+                            @Note()
                             break;
                         case "StatTemperature":
                             <dl>
                                 @Row("MeanTemperature", s.Physics is { HasTemperature: true } mean ? $"{mean.Temperature:0.00} K" : null)
                                 @Row("HighestTemperature", s.Physics is { HasHighestTemperature: true } high ? $"{high.HighestTemperature:0.00} K" : null)
                             </dl>
-                            <p class="note">@(s.Physics is null ? L["PhysicsNotStarted"] : L["StatTemperatureNote"])</p>
+                            @Note()
                             break;
                         case "StatEnergy":
                             <dl>
@@ -82,7 +82,7 @@
                             break;
                         default:
                             <div>
-                                <label class="method" title="@L["MethodHint"]">@L["Method"]
+                                <label class="method">@L["Method"]<InfoMark Text="@L["MethodHint"]" />
                                     <select data-testid="method" disabled="@(s.State == RunStateData.RunRunning)" value="@App.Scene?.Method" @key="App.Refusals" @onchange="e => App.Edit(new EditItem { SetMethod = Enum.Parse<Method>((string)e.Value!) })">
                                         <option value="@Method.Gpr">@L["MethodGpr"]</option>
                                         <option value="@Method.Mpm">@L["MethodMpm"]</option>
@@ -125,7 +125,16 @@
     private static readonly Func<PhysicsData, double>[] EnergySeries = [p => p.KineticEnergy, p => p.ElasticEnergy, p => p.TotalEnergy, p => p.PotentialEnergy, p => p.Heat];
     private static readonly Func<PhysicsData, double>[] ErrorSeries = [p => p.MassError, p => p.MomentumError, p => p.AngularMomentumError, p => p.EnergyError];
 
-    private RenderFragment Note() => @<p class="note">@(App.Status?.Physics is null ? L["PhysicsNotStarted"] : L[tab + "Note"])</p>;
+    private static readonly string[] Notes = ["StatParticles", "StatEnergy", "StatTemperature", "StatErrors"];
+
+    /// <summary>値が無い理由。項目の説明は、タブの i の印に入れる。</summary>
+    private RenderFragment Note() => __builder =>
+    {
+        if (App.Status?.Physics is null)
+        {
+            <p class="note">@L["PhysicsNotStarted"]</p>
+        }
+    };
 
     /// <summary>まだ値が無い時も、欄は残す。series はグラフの線の番号。</summary>
     private RenderFragment Row(string key, string? value, int series = 0) =>

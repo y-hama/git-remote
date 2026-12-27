@@ -22,7 +22,7 @@
     <span class="spacer"></span>
     @if (App.Setup is { } s)
     {
-        <label title="@L["LearningMethodHint"]">@L["LearningMethod"]<select data-testid="learning-method" value="@s.Method" @onchange="ChangeMethod">
+        <label>@L["LearningMethod"]<InfoMark Text="@L["LearningMethodHint"]" /><select data-testid="learning-method" value="@s.Method" @onchange="ChangeMethod">
             <option value="ppo">PPO</option>
             <option value="sac">SAC</option>
         </select></label>
@@ -32,7 +32,7 @@
         @Number("every", "LearningEvery", s.Every, v => s.Every = (int)v)
         @Number("image", "LearningImage", s.ImageSize, v => s.ImageSize = (int)v)
         @Number("seed", "LearningSeed", s.Seed, v => s.Seed = (int)v)
-        <label title="@L["LearningWithFluidHint"]"><input type="checkbox" style="width:auto" data-testid="learning-fluid" checked="@s.Fluid" @onchange="e => Change(e.Value is true)" />@L["LearningWithFluid"]</label>
+        <label><input type="checkbox" style="width:auto" data-testid="learning-fluid" checked="@s.Fluid" @onchange="e => Change(e.Value is true)" />@L["LearningWithFluid"]<InfoMark Text="@L["LearningWithFluidHint"]" /></label>
         <button class="run" data-testid="learning-run" disabled="@App.Preparing" @onclick="() => App.LearningAct(LearningAction.LearningRun)">▶ @L[App.Preparing ? "LearningPreparing" : "LearningRun"]</button>
     }
 </nav>
@@ -53,7 +53,7 @@
     }
 
     private RenderFragment Number(string id, string key, double value, Action<double> set) =>
-        @<label title="@L[key + "Hint"]">@L[key]<input data-testid="@($"learning-{id}")" inputmode="decimal" value="@value.ToString(CultureInfo.InvariantCulture)" @onchange="e => Change(e, set)" /></label>;
+        @<label>@L[key]<InfoMark Text="@L[key + "Hint"]" /><input data-testid="@($"learning-{id}")" inputmode="decimal" value="@value.ToString(CultureInfo.InvariantCulture)" @onchange="e => Change(e, set)" /></label>;
 
     private async Task Change(bool fluid)
     {

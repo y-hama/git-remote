@@ -23,7 +23,7 @@
         <div class="names">
             <label>@L["DisplayName"]<input data-testid="display-name" @key="@($"{node.Id}/name/{App.Refusals}")" value="@node.Name" disabled="@(!App.CanEdit)"
                 @onchange="e => App.Edit(new EditItem { Rename = new() { Id = node.Id, Name = (string)e.Value! } })" /></label>
-            <label title="@L["CodeNameHint"]">@L["CodeName"]<input data-testid="code-name" spellcheck="false" @key="@($"{node.Id}/code/{App.Refusals}")" value="@node.Code" disabled="@(!App.CanEdit)"
+            <label><span>@L["CodeName"]<InfoMark Text="@L["CodeNameHint"]" /></span><input data-testid="code-name" spellcheck="false" @key="@($"{node.Id}/code/{App.Refusals}")" value="@node.Code" disabled="@(!App.CanEdit)"
                 @onchange="e => App.Edit(new EditItem { SetCode = new() { Id = node.Id, Name = (string)e.Value! } })" /></label>
         </div>
         @if (!node.IsGroup)

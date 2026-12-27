@@ -2,8 +2,8 @@
 @using System.Globalization
 @* 数値または X・Y・Z の入力欄。値は SI で受け渡し、表示単位で見せる。 *@
 
-<div class="field @(error is null ? "" : "invalid")" title="@Title">
-    <label for="@Id">@Label @if (Unit.Symbol.Length > 0) { <span class="unit">[@Unit.Symbol]</span> }</label>
+<div class="field @(error is null ? "" : "invalid")">
+    <label for="@Id">@Label @if (Unit.Symbol.Length > 0) { <span class="unit">[@Unit.Symbol]</span> }<InfoMark Text="@Title" /></label>
     <div class="inputs">
         @for (var n = 0; n < Values.Length; n++)
         {

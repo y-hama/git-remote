@@ -404,10 +404,10 @@
   <data name="LearningWithFluid" xml:space="preserve"><value>流体で学ぶ</value></data>
   <data name="LearningWithFluidHint" xml:space="preserve"><value>水を式で表さず、実際の流体を解きながら1つのユニットで学びます。とても遅いので、「引き継ぐ」で学習結果を選んで仕上げに使います</value></data>
   <data name="CompareHint" xml:space="preserve"><value>チェックを付けると、成績の移り変わりをグラフで見比べる（5つまで）</value></data>
-  <data name="CompareReward" xml:space="preserve"><value>成績（1回の判断の報酬の平均。大きいほどよい）</value></data>
-  <data name="CompareEnded" xml:space="preserve"><value>打ち切りの割合 [%]（1回の判断で、打ち切りの条件で試しが終わった割合）</value></data>
+  <data name="CompareReward" xml:space="preserve"><value>成績</value></data>
+  <data name="CompareEnded" xml:space="preserve"><value>打ち切りの割合 [%]</value></data>
   <data name="CompareRounds" xml:space="preserve"><value>{0} 回</value></data>
-  <data name="CompareNote" xml:space="preserve"><value>横軸は学習回数。多い記録は、区間ごとの平均にまとめて描く</value></data>
+  <data name="CompareNote" xml:space="preserve"><value>多い記録は、区間ごとの平均にまとめて描く</value></data>
   <data name="CompareReload" xml:space="preserve"><value>読み直す</value></data>
   <data name="CompareNoHistory" xml:space="preserve"><value>グラフの記録がありません（この機能より前の学習）</value></data>
   <data name="CompareSameCode" xml:space="preserve"><value>コード（行動、観測、報酬、打ち切り）は同じです</value></data>
@@ -419,4 +419,7 @@
   <data name="Compare_every" xml:space="preserve"><value>判断の間隔</value></data>
   <data name="Compare_imageSize" xml:space="preserve"><value>画像の大きさ</value></data>
   <data name="Compare_seed" xml:space="preserve"><value>乱数の種</value></data>
+  <data name="CompareRewardNote" xml:space="preserve"><value>1回の判断の報酬の平均。大きいほどよい</value></data>
+  <data name="CompareEndedNote" xml:space="preserve"><value>1回の判断で、打ち切りの条件で試しが終わった割合</value></data>
+  <data name="CompareAxis" xml:space="preserve"><value>横軸は学習回数</value></data>
 </root>

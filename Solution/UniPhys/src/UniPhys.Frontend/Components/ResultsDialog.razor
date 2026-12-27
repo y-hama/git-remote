@@ -5,8 +5,11 @@
 @if (App.Results is { } list && App.FileDialog is null)
 {
     <div class="modal"><div class="dialog results @(App.Comparison is null ? "" : "comparing")" role="dialog" aria-modal="true" data-testid="results-dialog">
-        <h2>@L[App.PickingSource ? "LearningSourceTitle" : "LearningResultsTitle"]</h2>
-        <p>@(list.Runs.Count == 0 ? L["LearningResultsNone"] : L[App.PickingSource ? "LearningSourceNote" : "LearningResultsNote"])</p>
+        <h2>@L[App.PickingSource ? "LearningSourceTitle" : "LearningResultsTitle"]<InfoMark Text="@L[App.PickingSource ? "LearningSourceNote" : "LearningResultsNote"]" /></h2>
+        @if (list.Runs.Count == 0)
+        {
+            <p>@L["LearningResultsNone"]</p>
+        }
         @if (!App.PickingSource && App.Comparison is { } comparison)
         {
             <ResultsCompare Data="comparison" />
@@ -17,14 +20,14 @@
             <h3>
                 @if (!App.PickingSource)
                 {
-                    <label class="compare" title="@L["CompareHint"]">
+                    <label class="compare">
                         <input type="checkbox" data-testid="results-compare" checked="@(slot >= 0)" disabled="@(slot < 0 && App.Compared.All(n => n is not null))"
                                @onchange="e => App.Compare(run.Name, (bool)e.Value!)" />
                         @if (slot >= 0)
                         {
                             <span class="key series-@(slot + 1)"></span>
                         }
-                        @run.Name @run.Results.FirstOrDefault()?.Title
+                        @run.Name @run.Results.FirstOrDefault()?.Title<InfoMark Text="@L["CompareHint"]" />
                     </label>
                 }
                 else

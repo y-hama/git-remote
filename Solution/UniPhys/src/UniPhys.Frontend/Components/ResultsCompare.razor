@@ -3,10 +3,10 @@
 @* 選んだ学習の、成績と打ち切りの移り変わりと、設定とコードの違い。系列の色は、一覧で選んだ順の場所で決まる。 *@
 
 <section class="compare-view" data-testid="compare-view">
-    @Chart("compare-reward", L["CompareReward"], r => r.Rewards, "0.####")
-    @Chart("compare-ended", L["CompareEnded"], r => r.Ended.Select(v => v * 100), "0.##")
+    @Chart("compare-reward", L["CompareReward"], L["CompareRewardNote"], r => r.Rewards, "0.####")
+    @Chart("compare-ended", L["CompareEnded"], L["CompareEndedNote"], r => r.Ended.Select(v => v * 100), "0.##")
     <div class="compare-actions">
-        <span class="note">@L["CompareNote"]</span>
+        <span class="note">@L["CompareAxis"]<InfoMark Text="@L["CompareNote"]" /></span>
         <button data-testid="compare-reload" @onclick="App.LoadComparison">@L["CompareReload"]</button>
     </div>
     <table data-testid="compare-settings">
@@ -66,7 +66,7 @@
         return run.Title.Length == 0 ? at : $"{at} {(run.Title.Length > 20 ? run.Title[..20] + "…" : run.Title)}";
     }
 
-    private RenderFragment Chart(string id, string title, Func<ComparedRun, IEnumerable<double>> values, string format) => __builder =>
+    private RenderFragment Chart(string id, string title, string explanation, Func<ComparedRun, IEnumerable<double>> values, string format) => __builder =>
     {
         var series = Data.Runs.Select(r => (Run: r, Points: r.Rounds.Zip(values(r)).ToList())).ToList();
         var all = series.SelectMany(s => s.Points).ToList();
@@ -77,7 +77,7 @@
         double X(double round) => Left + (Right - Left) * round / last;
         double Y(double value) => Bottom - (Bottom - Top) * (value - low) / (high - low);
         <figure class="compare-chart" data-testid="@id">
-            <figcaption>@title</figcaption>
+            <figcaption>@title<InfoMark Text="@explanation" /></figcaption>
             <svg viewBox="0 0 @W @H" role="img" aria-label="@title" @onmousemove="e => hover = (long)Math.Round(Math.Clamp((e.OffsetX - Left) / (Right - Left), 0, 1) * last)" @onmouseleave="() => hover = null">
                 @for (var i = 0; i <= 2; i++)
                 {
