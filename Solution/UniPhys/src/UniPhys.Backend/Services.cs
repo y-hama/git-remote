@@ -678,6 +678,8 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
             Editing = s.EditingUnit, Running = run is not null && progress.Error.Length == 0, Watching = run?.Watching == true,
             Rounds = progress.Rounds, Reward = progress.Reward, Ratio = progress.Ratio, Units = run?.Units ?? 0, Error = progress.Error,
         };
+        if (autonomy?.Check is { } check)
+            status.Learning.Check = new() { Time = check.Time, Fluid = check.Fluid, Formula = check.Formula, Apart = check.Apart, Turn = check.Turn };
         if (s.Selection is { } id && s.Scene.Nodes.ContainsKey(id))
         {
             var pose = s.Shown.WorldPose(id);

@@ -234,4 +234,44 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
             File.Delete(result);
         }
     }
+
+    [Fact]
+    public async Task 水中の学習の進捗表示に流体と式の水の差が出る()
+    {
+        var page = await app.Open();
+        await app.Scenes.LoadSceneAsync(new() { Path = Path.Combine(AppFixture.Root.FullName, "scenes", "learning", "swimmer.uniphys-learn.json") });
+        await page.SetViewportSizeAsync(1280, 720);
+        await Expect(page.GetByTestId("node").First).ToBeVisibleAsync();
+        await Shot(page, "water-1-シーン");
+        await page.GetByTestId("learning-open").ClickAsync();
+        await page.GetByTestId("learning-units").FillAsync("8");
+        await page.GetByTestId("learning-units").BlurAsync();
+        await page.GetByTestId("learning-run").ClickAsync();
+        await Expect(page.GetByTestId("learning-status")).ToContainTextAsync(new Regex("更新 [1-9]"), new() { Timeout = 30000 });
+        // 学習結果を保存してシーンで動かすと、流体と式の水の差が下に出る。
+        await page.GetByTestId("result-save").ClickAsync();
+        await page.GetByTestId("file-name").FillAsync("泳ぎの保存");
+        await page.GetByTestId("file-accept").ClickAsync();
+        await Expect(page.GetByTestId("files")).ToHaveCountAsync(0);
+        var result = Path.Combine(AppFixture.Root.FullName, "scenes", "learning", "泳ぎの保存.uniphys-policy.json");
+        await page.GetByTestId("learning-stop").ClickAsync();
+        await Expect(page.GetByTestId("learning-status")).ToHaveCountAsync(0);
+        try
+        {
+            await page.GetByTestId("result-load").ClickAsync();
+            await page.GetByTestId("results-dialog").GetByTestId("results-open").ClickAsync();
+            await page.GetByTestId("entry").Filter(new() { HasText = "泳ぎの保存" }).ClickAsync();
+            await page.GetByTestId("file-accept").ClickAsync();
+            await Expect(page.GetByTestId("fluid-check")).ToBeVisibleAsync(new() { Timeout = 20000 });
+            // 流体の計算は CPU では実時間より遅いので、少し進んで差が出てから撮る。
+            if (Environment.GetEnvironmentVariable("UNIPHYS_SHOTS") is { Length: > 0 })
+                await Task.Delay(8000);
+            await Shot(page, "water-2-差の表示");
+            await page.GetByTestId("autonomy-stop").ClickAsync();
+        }
+        finally
+        {
+            File.Delete(result);
+        }
+    }
 }

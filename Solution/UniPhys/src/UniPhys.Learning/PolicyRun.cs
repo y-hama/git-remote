@@ -6,6 +6,14 @@ using UniPhys.Rendering;
 
 namespace UniPhys.Learning;
 
+/// <summary>実際の流体の計算と、式の水の計算の比較。</summary>
+/// <param name="Time">動かし始めてからの時間 [s]。</param>
+/// <param name="Fluid">実際の流体の中で、体の中心が始まりの所から進んだ距離 [m]。</param>
+/// <param name="Formula">式の水の中で進んだ距離 [m]。</param>
+/// <param name="Apart">2つの計算の、進んだ先のずれ [m]。</param>
+/// <param name="Turn">体の向きのずれ [rad]。</param>
+public sealed record FluidCheck(double Time, double Fluid, double Formula, double Apart, double Turn);
+
 /// <summary>
 /// 学習結果で、普段のシーンの体を自律で動かす。シーンから1つの世界を作り、学んだ時と同じコードで観測を作って、実時間で動かす。
 /// 学習はしない。報酬、打ち切り、ばらつきは使わない。
@@ -20,6 +28,7 @@ public sealed class PolicyRun : IDisposable
     private Scene wanted;
     private volatile Scene? placed;
     private volatile string error = "";
+    private volatile FluidCheck? check;
 
     /// <param name="moved">動くたびに呼ぶ。</param>
     /// <exception cref="UserCodeException">コードをこのシーンで使えないか、学習結果と合わない。</exception>
@@ -46,6 +55,8 @@ public sealed class PolicyRun : IDisposable
     public Scene? Placed => placed;
     /// <summary>動かせない理由。</summary>
     public string Error => error;
+    /// <summary>流体のあるシーンで、実際の流体の計算と、式の水の計算を比べた今の値。比べていなければ null。</summary>
+    public FluidCheck? Check => check;
 
     /// <summary>普段のシーンが変わったら呼ぶ。明かりを動かしただけなら続きから、物を変えたら初めから動かす。</summary>
     public void Update(Scene scene) => Volatile.Write(ref wanted, scene);
@@ -65,11 +76,11 @@ public sealed class PolicyRun : IDisposable
         public readonly MemoryBuffer1D<float, ILGPU.Stride1D.Dense> Observed, States, Actions, Rewards;
         public readonly MemoryBuffer1D<int, ILGPU.Stride1D.Dense> Ends;
 
-        public Running(PolicyRun run, Scene scene)
+        public Running(PolicyRun run, Scene scene, bool fluid = false)
         {
             var (setup, accelerator) = (run.policy.Setup, run.accelerator);
             var meshes = run.meshes;
-            World = new(accelerator, scene, setup.Code, setup.Properties, meshes, f => meshes(f)?.Mesh, 1, free: true);
+            World = new(accelerator, scene, setup.Code, setup.Properties, meshes, f => meshes(f)?.Mesh, 1, free: true, fluid: fluid);
             Policy = Trainers.Follower(accelerator, World, setup.Properties.Method, setup.Properties.Seed);
             var (weights, statistics) = Policy.Export();
             if (weights.Length != run.policy.Weights.Length || statistics.Length != run.policy.Statistics.Length)
@@ -86,6 +97,15 @@ public sealed class PolicyRun : IDisposable
             Ends = accelerator.Allocate1D<int>(1);
         }
 
+        /// <summary>1回分の判断と、その間の動き。</summary>
+        public void Advance(Accelerator accelerator)
+        {
+            World.Observe(Observed.View, States.View);
+            Policy.Decide(Observed.View, Actions.View, 1);
+            World.Act(Actions.View, Rewards.View, Ends.View);
+            accelerator.Synchronize();
+        }
+
         public void Dispose()
         {
             Policy.Dispose();
@@ -98,6 +118,10 @@ public sealed class PolicyRun : IDisposable
     private void Run(Running first, Action moved)
     {
         Running? running = first;
+        // 流体のあるシーンでは、実際の流体の中で動かして画面に出し、同じ方策を式の水でも動かして比べる。
+        Running? real = null;
+        (Vector3D Fluid, Vector3D Formula) start = default;
+        var elapsed = 0.0;
         var scene = Volatile.Read(ref wanted);
         var clock = Stopwatch.StartNew();
         var due = 0.0;
@@ -119,6 +143,8 @@ public sealed class PolicyRun : IDisposable
                         {
                             running?.Dispose();
                             running = null;
+                            real?.Dispose();
+                            (real, check) = (null, null);
                             running = new(this, next);
                         }
                         error = "";
@@ -136,11 +162,21 @@ public sealed class PolicyRun : IDisposable
                     stop.Token.WaitHandle.WaitOne(100);
                     continue;
                 }
-                running.World.Observe(running.Observed.View, running.States.View);
-                running.Policy.Decide(running.Observed.View, running.Actions.View, 1);
-                running.World.Act(running.Actions.View, running.Rewards.View, running.Ends.View);
-                accelerator.Synchronize();
-                placed = Placement.Of(scene, running.World.Poses());
+                if (real is null && running.World.Wet)
+                {
+                    real = new(this, scene, fluid: true);
+                    (start, elapsed) = ((real.World.Posture().Center, running.World.Posture().Center), 0);
+                }
+                running.Advance(accelerator);
+                real?.Advance(accelerator);
+                if (real is not null)
+                {
+                    var (a, b) = (real.World.Posture(), running.World.Posture());
+                    var (went, guessed) = (a.Center - start.Fluid, b.Center - start.Formula);
+                    var q = a.Turn.Conjugate() * b.Turn;
+                    check = new(elapsed += running.World.Time, went.Length, guessed.Length, (went - guessed).Length, 2 * Math.Acos(Math.Min(1, Math.Abs(q.W))));
+                }
+                placed = Placement.Of(scene, (real ?? running).World.Poses());
                 moved();
                 due = Math.Max(due + running.World.Time, clock.Elapsed.TotalSeconds - 0.25);
                 stop.Token.WaitHandle.WaitOne(TimeSpan.FromSeconds(Math.Max(0, due - clock.Elapsed.TotalSeconds)));
@@ -154,6 +190,7 @@ public sealed class PolicyRun : IDisposable
         finally
         {
             running?.Dispose();
+            real?.Dispose();
         }
     }
 
