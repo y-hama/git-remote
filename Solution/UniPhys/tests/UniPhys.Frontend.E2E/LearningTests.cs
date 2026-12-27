@@ -95,6 +95,29 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
         await Expect(page.GetByTestId("learning-report")).ToContainTextAsync("方策に見せる値（4個）", new() { Timeout = 30000 });
         await Shot(page, "3-コード");
 
+        // コードの横にユニットがあり、名前を押すと物を選べて、行動や式をコードに入れられる。
+        await Expect(page.GetByTestId("viewport")).ToBeVisibleAsync();
+        await page.GetByTestId("names-LearningJoints").GetByRole(AriaRole.Button, new() { Name = "Robot.RearLeftHip" }).Or(page.GetByTestId("names-LearningJoints").GetByRole(AriaRole.Button, new() { Name = "RearLeftHip" })).First.ClickAsync();
+        await Expect(page.GetByTestId("learning-picked")).ToContainTextAsync("RearLeftHip");
+        await Shot(page, "10-関節を選ぶ");
+        await page.GetByTestId("insert-action").ClickAsync();
+        await page.WaitForFunctionAsync("() => /s\\.Angle\\(\"[^\"]*RearLeftHip\", reach/.test(document.querySelector('[data-testid=learning-source]').value())");
+        await Expect(source).ToHaveAttributeAsync("data-errors", "0", new() { Timeout = 30000 });
+        await Shot(page, "11-行動に加えた");
+
+        // 新しいコードでは、流れの段階を押すと、無い関数の形が入る。
+        await Replace(page, "static float Reward(Unit unit) => 0;\n");
+        await Expect(page.GetByTestId("flow-0")).ToContainTextAsync("必要", new() { Timeout = 30000 });
+        await page.GetByTestId("flow-0").ClickAsync();
+        await page.WaitForFunctionAsync("() => document.querySelector('[data-testid=learning-source]').value().startsWith('static void Actions')");
+        await Expect(page.GetByTestId("flow-0")).Not.ToContainTextAsync("必要", new() { Timeout = 30000 });
+        await page.GetByTestId("names-LearningJoints").GetByRole(AriaRole.Button).First.ClickAsync();
+        await page.GetByTestId("insert-action").ClickAsync();
+        await page.WaitForFunctionAsync("() => document.querySelector('[data-testid=learning-source]').value().includes('maxTorque: 50);\\n}')");
+        await Shot(page, "12-流れから書く");
+        await Replace(page, Code);
+        await Expect(source).ToHaveAttributeAsync("data-errors", "0", new() { Timeout = 30000 });
+
         // ユニットとコードを保存し、コードを消してから読み込むと、戻る。
         await page.GetByTestId("learning-save").ClickAsync();
         await page.GetByTestId("file-name").FillAsync("組の保存");

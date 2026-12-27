@@ -177,6 +177,10 @@ message LearningSetupData {
   repeated string joints = 9;
   repeated string cameras = 10;
   Text reason = 11;
+  // bodies、joints、cameras と同じ順の、シーンの中の ID
+  repeated string body_ids = 12;
+  repeated string joint_ids = 13;
+  repeated string camera_ids = 14;
 }
 // OPEN は設定の画面を開き（編集の対象がユニットになる）、CLOSE は閉じる。RECOPY は今のシーンからユニットを作り直す。
 // CHECK はコードを1ユニットで確かめる。RUN は学習を始めて画面を閉じる。WATCH と UNWATCH は進捗表示の切り替え

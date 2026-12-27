@@ -270,7 +270,7 @@
   <data name="LearningCheckTitle" xml:space="preserve"><value>1ユニットで確かめる</value></data>
   <data name="LearningCheck" xml:space="preserve"><value>確かめる</value></data>
   <data name="LearningNames" xml:space="preserve"><value>コードで使える名前</value></data>
-  <data name="LearningNamesHint" xml:space="preserve"><value>名前を二重引用符で囲んで指します</value></data>
+  <data name="LearningNamesHint" xml:space="preserve"><value>名前を押すと、その物を選びます</value></data>
   <data name="LearningBodies" xml:space="preserve"><value>物</value></data>
   <data name="LearningJoints" xml:space="preserve"><value>関節</value></data>
   <data name="LearningCameras" xml:space="preserve"><value>カメラ</value></data>
@@ -368,4 +368,16 @@
   <data name="FixShort" xml:space="preserve"><value>フィックス</value></data>
   <data name="UnfixShort" xml:space="preserve"><value>外す</value></data>
   <data name="SaveMeshFile" xml:space="preserve"><value>メッシュをファイルに保存</value></data>
+  <data name="LearningFlow" xml:space="preserve"><value>学習の流れ</value></data>
+  <data name="LearningFlowLoop" xml:space="preserve"><value>↓ ここから下は、判断のたびに繰り返す</value></data>
+  <data name="LearningFlowGo" xml:space="preserve"><value>この関数へ移る</value></data>
+  <data name="LearningFlowAdd" xml:space="preserve"><value>この関数の形をコードに入れる</value></data>
+  <data name="LearningFlowRequired" xml:space="preserve"><value>未記入（必要）</value></data>
+  <data name="LearningFlowNone" xml:space="preserve"><value>なし</value></data>
+  <data name="LearningPickHint" xml:space="preserve"><value>右の画面で物や関節を選ぶか、下の名前を押すと、ここからコードに入れられます</value></data>
+  <data name="LearningInsertAction" xml:space="preserve"><value>行動に加える（角度で動かす）</value></data>
+  <data name="LearningInsertAngle" xml:space="preserve"><value>今の角度を読む式を入れる</value></data>
+  <data name="LearningInsertPosition" xml:space="preserve"><value>位置を読む式を入れる</value></data>
+  <data name="LearningInsertBody" xml:space="preserve"><value>この物を指す式を入れる</value></data>
+  <data name="LearningInsertCamera" xml:space="preserve"><value>画像の値を読む式を入れる</value></data>
 </root>

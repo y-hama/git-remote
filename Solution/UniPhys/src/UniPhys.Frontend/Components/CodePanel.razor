@@ -1,62 +1,136 @@
 @inherits AppComponent
 @implements IAsyncDisposable
 @inject IJSRuntime Js
-@* 学習設定の画面の「コード」。左に C# のコード、右に使える物の名前と、確かめた結果。 *@
+@using System.Text.Json
+@* 学習設定の画面の「コード」。左に学習の流れと、コードに入れられる物。右に C# のコード。ユニットは、その右の描画領域で操作できる。 *@
 
 <main class="code-panel">
-    @* 中身は editor.js が作る。 *@
-    <div class="editor" @ref="element" data-testid="learning-source"></div>
     <section class="panel">
-        <h2>@L["LearningCheckTitle"]</h2>
-        <div class="tools"><button class="wide" data-testid="learning-check" disabled="@App.Preparing" @onclick="() => App.LearningAct(LearningAction.LearningCheck)">@L[App.Preparing ? "LearningPreparing" : "LearningCheck"]</button></div>
         <div class="scroll">
+            <h2>@L["LearningFlow"]</h2>
+            <ol class="flow" data-testid="learning-flow">
+                @foreach (var (s, i) in flow.Select((s, i) => (s, i)))
+                {
+                    if (i == 2)
+                    {
+                        <li class="loop">@L["LearningFlowLoop"]</li>
+                    }
+                    <li class="@(s.Name == current ? "current" : "") @(s.Start < 0 ? "missing" : "")">
+                        <button data-testid="@($"flow-{i}")" title="@L[s.Start < 0 ? "LearningFlowAdd" : "LearningFlowGo"]" @onclick="() => Open(i)">
+                            @(i + 1). @s.Title
+                            <small><code>@s.Name</code> ・ @s.When@(s.Start < 0 ? " ・ " + L[s.Required ? "LearningFlowRequired" : "LearningFlowNone"] : "")</small>
+                        </button>
+                    </li>
+                }
+            </ol>
+
+            @if (Picked is { } picked)
+            {
+                <div class="picked" data-testid="learning-picked">
+                    <small class="hint-text">@L[picked.Kind]</small>
+                    <strong>@picked.Name</strong>
+                    @if (picked.Kind == "LearningJoints")
+                    {
+                        <button data-testid="insert-action" @onclick="() => AddAction(picked.Name)">@L["LearningInsertAction"]</button>
+                        <button data-testid="insert-read" @onclick='() => Insert($"{Unit}.Joint(\"{picked.Name}\").Angle")'>@L["LearningInsertAngle"]</button>
+                    }
+                    else if (picked.Kind == "LearningBodies")
+                    {
+                        <button data-testid="insert-read" @onclick='() => Insert($"{Unit}.Body(\"{picked.Name}\").Position")'>@L["LearningInsertPosition"]</button>
+                        <button @onclick='() => Insert($"{Unit}.Body(\"{picked.Name}\")")'>@L["LearningInsertBody"]</button>
+                    }
+                    else
+                    {
+                        <button data-testid="insert-read" @onclick='() => Insert($"{Unit}.Camera(\"{picked.Name}\", 0)")'>@L["LearningInsertCamera"]</button>
+                    }
+                </div>
+            }
+            else
+            {
+                <p class="hint">@L["LearningPickHint"]</p>
+            }
+
+            <h2>@L["LearningCheckTitle"]</h2>
+            <div class="tools"><button class="wide" data-testid="learning-check" disabled="@App.Preparing" @onclick="() => App.LearningAct(LearningAction.LearningCheck)">@L[App.Preparing ? "LearningPreparing" : "LearningCheck"]</button></div>
             @if (App.CodeReport is { } report)
             {
                 <pre class="report @(report.IsError ? "error" : "")" data-testid="learning-report">@report.Text</pre>
             }
-            <h3>@L["LearningNames"]</h3>
+
+            <h2>@L["LearningNames"]</h2>
             <p class="hint">@L["LearningNamesHint"]</p>
             @if (App.Setup?.Reason is { } reason)
             {
                 <p class="warning">@L[reason]</p>
             }
-            @foreach (var (key, names) in Names)
+            @foreach (var group in Groups)
             {
-                <h3>@L[key]</h3>
-                <div class="names">@string.Join("\n", names)</div>
+                <h3>@L[group.Key]</h3>
+                <div class="chips" data-testid="@($"names-{group.Key}")">
+                    @foreach (var (name, id) in group.Items)
+                    {
+                        <button aria-pressed="@(id == App.Primary ? "true" : "false")" @onclick="() => App.Select(id)">@name</button>
+                    }
+                </div>
             }
-            <h3>@L["LearningApi"]</h3>
+            <h2>@L["LearningApi"]</h2>
             <pre class="report">@Api</pre>
         </div>
     </section>
+    @* 中身は editor.js が作る。 *@
+    <div class="editor" @ref="element" data-testid="learning-source"></div>
 </main>
 
 @code {
     private const string Api = """
-        Setup(Setup s)
-          s.Angle(関節, reach, most)
-          s.Torque(関節, most)
-          s.Vary(体, joint, lift, speed)
+        ActionSpace actions
+          .Angle(関節, range, maxTorque)
+          .Torque(関節, maxTorque)
+        TrialStart start
+          .Randomize(体, jointAngle,
+              height, speed, heading)
+          .Shift(x, y, 物…)
 
-        Unit u
-          u.Body(物).Position / .Start
-                    .Velocity / .Angular
-                    .Down / .Up / .Touches
-                    .Force / .Local(v)
-          u.Joint(関節).Angle / .Rate / .Torque
-          u.Camera(カメラ, 番号)
-          u.Action(i) / u.ActionChange(i)
-          u.ActionCount / u.Time
+        Unit unit
+          .Body(物).Position / .Start
+              .Velocity / .Angular
+              .Forward / .Up / .Down
+              .Touches / .Force / .Local(v)
+          .Joint(関節).Angle / .Rate
+              / .Torque
+          .Camera(カメラ, 番号)
+          .Action(i) / .ActionChange(i)
+          .ActionEffort / .ActionJerk
+          .ActionCount / .Time
+        Observation observation
+          .Add(値…)
+          .AddLastActions(unit)
 
-        Pixels p
-          p.Width / p.Height
-          p.R(x,y) / .G / .B / .Depth(x,y)
-          p.Find(r, g, b).X / .Y / .Size / .Depth
-          p.Camera
+        Pixels image
+          .Width / .Height
+          .R(x,y) .G .B .Depth(x,y)
+          .Find(r, g, b).Found / .X
+              / .Y / .Size / .Depth
         """;
 
-    private IEnumerable<(string, IEnumerable<string>)> Names => App.Setup is { } s
-        ? [("LearningBodies", s.Bodies), ("LearningJoints", s.Joints), ("LearningCameras", s.Cameras)] : [];
+    private sealed record Step(string Name, string Title, string When, bool Required, string Skeleton, int Start);
+    private sealed record Spot(string? Method, string? Name, string? Kind, string? Parameter, string? Type);
+
+    private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+
+    private List<Step> flow = [];
+    private Spot spot = new(null, null, null, null, null);
+    private string? current => spot.Method;
+    private object? seen;
+
+    /// <summary>今いる関数での、ユニットの変数名。</summary>
+    private string Unit => spot.Type == "Unit" && spot.Parameter is { } p ? p : "unit";
+
+    private IEnumerable<(string Key, IEnumerable<(string Name, string Id)> Items)> Groups => App.Setup is { } s
+        ? [("LearningJoints", s.Joints.Zip(s.JointIds)), ("LearningCameras", s.Cameras.Zip(s.CameraIds)), ("LearningBodies", s.Bodies.Zip(s.BodyIds))] : [];
+
+    /// <summary>描画領域や一覧で選んでいる物の、コードでの名前。</summary>
+    private (string Kind, string Name)? Picked => Groups.SelectMany(g => g.Items.Where(i => i.Id == App.Primary).Select(i => ((string, string)?)(g.Key, i.Name))).FirstOrDefault();
 
     private ElementReference element;
     private DotNetObjectReference<CodePanel>? self;
@@ -68,16 +142,78 @@
     {
         if (editor is null && first && App.Setup is { } setup)
         {
+            seen = App.Scene;
             await using var module = await Js.InvokeAsync<IJSObjectReference>("import", "./editor.js");
             self = DotNetObjectReference.Create(this);
             editor = await module.InvokeAsync<IJSObjectReference>("create", element, self, shown = setup.Code, false);
         }
         else if (editor is not null && App.Setup is { } now && now.Code != shown)
             await editor.InvokeVoidAsync("set", shown = now.Code);
+        else if (editor is not null && !ReferenceEquals(seen, App.Scene))
+        {
+            // 横のユニットを直すと、指せる名前が変わる。
+            seen = App.Scene;
+            await App.RefreshNames();
+            await editor.InvokeVoidAsync("check");
+        }
     }
 
     [JSInvokable]
     public Task<string?> Assist(string kind, string code, int offset, string text) => App.Assist(kind, code, offset, text);
+
+    /// <summary>コードを調べ直した時に、流れの一覧を合わせる。</summary>
+    [JSInvokable]
+    public async Task Checked(string code)
+    {
+        if (await App.Assist("flow", code, 0, "") is { } json)
+            flow = JsonSerializer.Deserialize<List<Step>>(json, Web) ?? [];
+        StateHasChanged();
+    }
+
+    /// <summary>カーソルが動いた。物の名前の上なら、描画領域でもその物を選ぶ。</summary>
+    [JSInvokable]
+    public async Task Cursor(string code, int offset)
+    {
+        if (await App.Assist("at", code, offset, "") is not { } json || JsonSerializer.Deserialize<Spot>(json, Web) is not { } found)
+            return;
+        var moved = found.Name != spot.Name;
+        spot = found;
+        StateHasChanged();
+        if (moved && found.Name is { } name && Groups.SelectMany(g => g.Items).FirstOrDefault(i => i.Name == name).Id is { } id && id != App.Primary)
+            await App.Select(id);
+    }
+
+    private async Task Open(int step)
+    {
+        if (editor is null)
+            return;
+        var s = flow[step];
+        if (s.Start >= 0)
+            await editor.InvokeVoidAsync("go", s.Start);
+        else
+            await editor.InvokeVoidAsync("add", s.Skeleton, flow.Skip(step + 1).FirstOrDefault(n => n.Start >= 0)?.Start ?? -1);
+    }
+
+    private async Task Insert(string text)
+    {
+        if (editor is not null)
+            await editor.InvokeVoidAsync("insert", text);
+    }
+
+    /// <summary>選んだ関節を、行動を決める関数の終わりに加える。関数が無ければ作る。</summary>
+    private async Task AddAction(string joint)
+    {
+        if (editor is null || flow.Count == 0)
+            return;
+        var actions = flow[0];
+        var old = actions.Name == "Setup";
+        var parameter = await editor.InvokeAsync<string?>("parameter", actions.Start) ?? "actions";
+        var line = old ? $"{parameter}.Angle(\"{joint}\", reach: 0.5f, most: 50);" : $"{parameter}.Angle(\"{joint}\", range: 0.5f, maxTorque: 50);";
+        if (actions.Start >= 0)
+            await editor.InvokeVoidAsync("append", actions.Start, line);
+        else
+            await editor.InvokeVoidAsync("add", $"static void Actions(ActionSpace actions)\n{{\n    {line}\n}}\n", flow.Skip(1).FirstOrDefault(n => n.Start >= 0)?.Start ?? -1);
+    }
 
     public async ValueTask DisposeAsync()
     {

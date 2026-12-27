@@ -20,12 +20,14 @@ else
         {
             <MenuBar />
         }
-        @if (App.Status?.Learning?.Editing == true && App.CodeTab)
+        @* コードを書く間は、右にユニットを並べて、そのまま操作できるようにする。描画領域は作り直さない。 *@
+        <div class="work @(Coding ? "coding" : "")">
+        @if (Coding)
         {
             <CodePanel />
+            <div class="split-v" data-split="--unit"></div>
         }
-        @* 描画領域は作り直さないよう、隠すだけにする。 *@
-        <main class="columns @(App.Status?.Learning?.Editing == true && App.CodeTab ? "hidden" : "")">
+        <main class="columns">
             <div class="column left">
                 <ObjectTree />
                 <div class="split-h" data-split="--tree"></div>
@@ -40,6 +42,7 @@ else
             <div class="split-v" data-split="--right"></div>
             <SceneInfo />
         </main>
+        </div>
     </div>
     <Dialogs />
     @if (!App.Connected)
@@ -54,6 +57,8 @@ else
 
     [JSInvokable]
     public Task Shortcut(string command) => InvokeAsync(() => App.Shortcut(command));
+
+    private bool Coding => App.Status?.Learning?.Editing == true && App.CodeTab;
 
     protected override async Task OnAfterRenderAsync(bool first)
     {

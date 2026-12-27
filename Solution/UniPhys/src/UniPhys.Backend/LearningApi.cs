@@ -27,6 +27,9 @@ public sealed class LearningApi(Engine engine, IConfiguration configuration) : L
             data.Bodies.Add(names.Bodies);
             data.Joints.Add(names.Joints);
             data.Cameras.Add(names.Cameras);
+            data.BodyIds.Add(names.BodyIds.Select(i => i.ToString()));
+            data.JointIds.Add(names.JointIds.Select(i => i.ToString()));
+            data.CameraIds.Add(names.CameraIds.Select(i => i.ToString()));
         }
         // 学習できないユニットは、理由を画面に出す。
         catch (Exception e) when (e is BatchException or WorldException)
@@ -327,6 +330,7 @@ public sealed class LearningApi(Engine engine, IConfiguration configuration) : L
     {
         using var accelerator = engine.Devices.CreateCpuAccelerator();
         using var world = new UserWorld(accelerator, setup.Unit, setup.Code, setup.Properties, engine.Meshes.Find, f => engine.Meshes.Find(f)?.Mesh, 1);
+        var names = UserWorld.NamesOf(accelerator, setup.Unit, f => engine.Meshes.Find(f)?.Mesh);
         var (observations, features) = world.Look();
         using var actions = accelerator.Allocate1D<float>(world.Actions);
         using var rewards = accelerator.Allocate1D<float>(1);
@@ -337,10 +341,12 @@ public sealed class LearningApi(Engine engine, IConfiguration configuration) : L
         static string List(IEnumerable<float> values) => string.Join(", ", values.Select(v => v.ToString("0.###", CultureInfo.InvariantCulture)));
         return string.Join('\n',
         [
-            $"行動の数: {world.Actions}　判断の間隔: {world.Time:0.####} s",
-            $"方策に見せる値（{observations.Length}個）: {List(observations)}",
-            .. features.Select((f, i) => $"カメラ{i}の画像から取り出した値: {List(f)}"),
-            $"行動が 0 の時の、1回目の報酬: {List(rewards.GetAsArray1D())}",
+            $"① 行動（{world.Actions}個）: {string.Join(", ", world.ActionJoints)}",
+            $"判断の間隔: {world.Time:0.####} s",
+            .. features.Select((f, i) => $"③ {(i < names.Cameras.Count ? names.Cameras[i] : $"カメラ{i}")} の画像から取り出した値: {List(f)}"),
+            $"④ 方策に見せる値（{observations.Length}個）: {List(observations)}",
+            $"⑤ 行動が 0 の時の、1回目の報酬: {List(rewards.GetAsArray1D())}",
+            $"⑥ 1回目で試しを打ち切るか: {(ends.GetAsArray1D()[0] == (int)WorldEnd.Ended ? "打ち切る" : "続ける")}",
         ]);
     }
 }
