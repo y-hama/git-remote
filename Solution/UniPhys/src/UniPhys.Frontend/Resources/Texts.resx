@@ -359,7 +359,6 @@
   <data name="SaveStructure" xml:space="preserve"><value>ストラクチャーを保存…</value></data>
   <data name="StructureSaved" xml:space="preserve"><value>ストラクチャーを保存しました。共通のフォルダに保存したものは、「追加」の「ストラクチャー」に並びます</value></data>
   <data name="LearningFlow" xml:space="preserve"><value>学習の流れ</value></data>
-  <data name="LearningFlowLoop" xml:space="preserve"><value>↓ ここから下は、判断のたびに繰り返す</value></data>
   <data name="LearningFlowGo" xml:space="preserve"><value>この関数へ移る</value></data>
   <data name="LearningFlowAdd" xml:space="preserve"><value>この関数の形をコードに入れる</value></data>
   <data name="LearningFlowRequired" xml:space="preserve"><value>未記入（必要）</value></data>
@@ -370,4 +369,16 @@
   <data name="LearningInsertPosition" xml:space="preserve"><value>位置を読む式を入れる</value></data>
   <data name="LearningInsertBody" xml:space="preserve"><value>この物を指す式を入れる</value></data>
   <data name="LearningInsertCamera" xml:space="preserve"><value>画像の値を読む式を入れる</value></data>
+  <data name="FlowOnce" xml:space="preserve"><value>最初に1回</value></data>
+  <data name="FlowEachTrial" xml:space="preserve"><value>試しのたび</value></data>
+  <data name="FlowEachStep" xml:space="preserve"><value>判断のたびに繰り返す</value></data>
+  <data name="FlowWorld" xml:space="preserve"><value>ユニットの様子</value></data>
+  <data name="FlowNumbers" xml:space="preserve"><value>画像の数値</value></data>
+  <data name="FlowObservation" xml:space="preserve"><value>観測（数の並び）</value></data>
+  <data name="FlowAction" xml:space="preserve"><value>行動（1 の関節へ）</value></data>
+  <data name="FlowScore" xml:space="preserve"><value>点数（方策が学ぶ）</value></data>
+  <data name="FlowPolicy" xml:space="preserve"><value>方策（AI）が決める</value></data>
+  <data name="FlowPhysics" xml:space="preserve"><value>物理が進む</value></data>
+  <data name="FlowContinue" xml:space="preserve"><value>続ける → 3 へ ↑</value></data>
+  <data name="FlowRestart" xml:space="preserve"><value>打ち切り・時間切れ → 2 へ ↑</value></data>
 </root>

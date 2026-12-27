@@ -359,7 +359,6 @@
   <data name="SaveStructure" xml:space="preserve"><value>Save structure…</value></data>
   <data name="StructureSaved" xml:space="preserve"><value>Structure saved. Files in the shared folder are listed under Add &gt; Structures</value></data>
   <data name="LearningFlow" xml:space="preserve"><value>Learning loop</value></data>
-  <data name="LearningFlowLoop" xml:space="preserve"><value>↓ Repeated at every decision</value></data>
   <data name="LearningFlowGo" xml:space="preserve"><value>Go to this function</value></data>
   <data name="LearningFlowAdd" xml:space="preserve"><value>Insert this function</value></data>
   <data name="LearningFlowRequired" xml:space="preserve"><value>missing (required)</value></data>
@@ -370,4 +369,16 @@
   <data name="LearningInsertPosition" xml:space="preserve"><value>Insert position</value></data>
   <data name="LearningInsertBody" xml:space="preserve"><value>Insert this body</value></data>
   <data name="LearningInsertCamera" xml:space="preserve"><value>Insert camera value</value></data>
+  <data name="FlowOnce" xml:space="preserve"><value>Once</value></data>
+  <data name="FlowEachTrial" xml:space="preserve"><value>Each trial</value></data>
+  <data name="FlowEachStep" xml:space="preserve"><value>Repeats every decision</value></data>
+  <data name="FlowWorld" xml:space="preserve"><value>unit state</value></data>
+  <data name="FlowNumbers" xml:space="preserve"><value>image values</value></data>
+  <data name="FlowObservation" xml:space="preserve"><value>observation</value></data>
+  <data name="FlowAction" xml:space="preserve"><value>action (joints of 1)</value></data>
+  <data name="FlowScore" xml:space="preserve"><value>score (policy learns)</value></data>
+  <data name="FlowPolicy" xml:space="preserve"><value>Policy (AI) decides</value></data>
+  <data name="FlowPhysics" xml:space="preserve"><value>Physics step</value></data>
+  <data name="FlowContinue" xml:space="preserve"><value>continue → 3 ↑</value></data>
+  <data name="FlowRestart" xml:space="preserve"><value>done / time up → 2 ↑</value></data>
 </root>
