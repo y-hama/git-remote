@@ -13,17 +13,17 @@ public sealed record Stage(string Name, string Old, string Title, string When, b
 {
     public static readonly IReadOnlyList<Stage> All =
     [
-        new("Actions", "Setup", "行動: 何を動かすか", "最初に1回", true,
+        new("Actions", "Setup", "行動の定義: 何を動かすかを決める", "最初に1回だけ", true,
             "static void Actions(ActionSpace actions)\n{\n    // actions.Angle(\"関節の名前\", range: 0.5f, maxTorque: 50);\n}\n"),
-        new("Reset", "Setup", "始まり: どこから試すか", "試しを始めるたび", false,
+        new("Reset", "Setup", "初期状態: どの状態から試すかを決める", "試行を始めるたび", false,
             "static void Reset(TrialStart start)\n{\n    // start.Randomize(\"体の名前\", jointAngle: 0.1f);\n}\n"),
-        new("See", "Image", "目: 画像を数値にする", "判断のたび（カメラごと）", false,
+        new("See", "Image", "画像処理: カメラの画像を数値に変える", "行動を決めるたび（カメラごと）", false,
             "static void See(Pixels image, ref Features features)\n{\n    var target = image.Find(1.0f, 0.5f, 0.0f);\n    features.Add(target.X);\n}\n"),
-        new("Observe", "", "観測: 方策に何を見せるか", "判断のたび", true,
+        new("Observe", "", "観測: 方策に何を見せるかを決める", "行動を決めるたび", true,
             "static void Observe(Unit unit, ref Observation observation)\n{\n    observation.AddLastActions(unit);\n}\n"),
-        new("Reward", "", "報酬: どれだけ良かったか", "動かした後", true,
+        new("Reward", "", "報酬: どれだけ良かったかを採点する", "状態が変わった後", true,
             "static float Reward(Unit unit)\n{\n    return 0;\n}\n"),
-        new("Done", "", "打ち切り: 試しを終えるか", "動かした後", false,
+        new("Done", "", "打ち切り: 試行を終えるかを判定する", "状態が変わった後", false,
             "static bool Done(Unit unit)\n{\n    return false;\n}\n"),
     ];
 
