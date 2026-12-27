@@ -19,11 +19,11 @@
     "heatRange": null,
     "freeCamera": {
       "target": [
-        2.5,
+        3.6,
         0,
-        0.4
+        0.5
       ],
-      "distance": 8.5,
+      "distance": 12.5,
       "azimuth": -2.2,
       "elevation": 0.85,
       "fov": 0.7853981633974483
@@ -129,8 +129,8 @@
       "name": "右の負電荷",
       "code": "NegativeCharge",
       "position": [
-        1.0,
-        -2.0,
+        3.9,
+        -4.0,
         0.6
       ],
       "rotation": [
@@ -222,8 +222,8 @@
       "name": "左の正電荷",
       "code": "PositiveCharge",
       "position": [
-        1.0,
-        2.0,
+        3.9,
+        4.0,
         0.6
       ],
       "rotation": [
@@ -333,9 +333,9 @@
           "name": "明かりの台",
           "code": "LampBase",
           "position": [
-            5.1,
+            7.3,
             0,
-            0.1
+            0.9
           ],
           "rotation": [
             0,
@@ -361,7 +361,7 @@
                 "size": [
                   0.25,
                   0.25,
-                  0.2
+                  1.8
                 ]
               }
             },
@@ -426,9 +426,9 @@
           "name": "明かり",
           "code": "LampLight",
           "position": [
-            5.1,
+            7.3,
             0,
-            0.45
+            2.0
           ],
           "rotation": [
             0,
@@ -4219,7 +4219,7 @@
   "learning": {
     "units": 256,
     "speed": 0,
-    "trialTime": 16,
+    "trialTime": 24,
     "every": 5,
     "imageSize": 32,
     "seed": 1,
@@ -4244,11 +4244,11 @@
         "heatRange": null,
         "freeCamera": {
           "target": [
-            2.5,
+            3.6,
             0,
-            0.4
+            0.5
           ],
-          "distance": 8.5,
+          "distance": 12.5,
           "azimuth": -2.2,
           "elevation": 0.85,
           "fov": 0.7853981633974483
@@ -4354,8 +4354,8 @@
           "name": "右の負電荷",
           "code": "NegativeCharge",
           "position": [
-            1.0,
-            -2.0,
+            3.9,
+            -4.0,
             0.6
           ],
           "rotation": [
@@ -4447,8 +4447,8 @@
           "name": "左の正電荷",
           "code": "PositiveCharge",
           "position": [
-            1.0,
-            2.0,
+            3.9,
+            4.0,
             0.6
           ],
           "rotation": [
@@ -4558,9 +4558,9 @@
               "name": "明かりの台",
               "code": "LampBase",
               "position": [
-                5.1,
+                7.3,
                 0,
-                0.1
+                0.9
               ],
               "rotation": [
                 0,
@@ -4586,7 +4586,7 @@
                     "size": [
                       0.25,
                       0.25,
-                      0.2
+                      1.8
                     ]
                   }
                 },
@@ -4651,9 +4651,9 @@
               "name": "明かり",
               "code": "LampLight",
               "position": [
-                5.1,
+                7.3,
                 0,
-                0.45
+                2.0
               ],
               "rotation": [
                 0,
