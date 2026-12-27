@@ -38,6 +38,10 @@
         {
             <span title="@L["LearningAutonomyHint"]">@L["LearningAutonomy"]</span>
         }
+        @if (a.Check is { } c)
+        {
+            <span data-testid="fluid-check" title="@L["LearningFluidHint"]">@string.Format(CultureInfo.InvariantCulture, L["LearningFluidCheck"], c.Time.ToString("0.00", CultureInfo.InvariantCulture), c.Fluid.ToString("0.000", CultureInfo.InvariantCulture), c.Formula.ToString("0.000", CultureInfo.InvariantCulture), c.Apart.ToString("0.000", CultureInfo.InvariantCulture), (c.Turn * 180 / Math.PI).ToString("0", CultureInfo.InvariantCulture))</span>
+        }
         <button data-testid="autonomy-stop" @onclick="() => App.LearningAct(LearningAction.LearningStopAutonomy)">@L["LearningAutonomyStop"]</button>
     </div>
 }

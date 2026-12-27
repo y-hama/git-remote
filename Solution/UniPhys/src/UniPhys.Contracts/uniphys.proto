@@ -202,6 +202,15 @@ message LearningData {
   bool autonomous = 9;          // 読み込んだ結果で、普段のシーンを動かしている
   string autonomy_error = 10;
   bool recorded = 11;           // 今の学習の学習結果を記録した
+  FluidCheckData check = 12;    // 流体のあるシーンで自律で動かしている間だけ
+}
+
+message FluidCheckData {
+  double time = 1;       // 動かし始めてからの時間 [s]
+  double fluid = 2;      // 実際の流体の中で進んだ距離 [m]
+  double formula = 3;    // 式の水の中で進んだ距離 [m]
+  double apart = 4;      // 進んだ先のずれ [m]
+  double turn = 5;       // 向きのずれ [rad]
 }
 
 message ResultList { repeated ResultRun runs = 1; }

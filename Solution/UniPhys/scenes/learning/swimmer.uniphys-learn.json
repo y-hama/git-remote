@@ -1,0 +1,2092 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Normal",
+  "method": "Gpr",
+  "gravity": [
+    0,
+    0,
+    -9.80665
+  ],
+  "timeScale": 1,
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": false,
+    "indirectLight": false,
+    "showHeat": false,
+    "heatRange": null,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        0.2
+      ],
+      "distance": 3.2,
+      "azimuth": -1.9,
+      "elevation": 0.8,
+      "fov": 0.7853981633974483
+    }
+  },
+  "nodes": [
+    {
+      "type": "object",
+      "id": "c0000001-0000-0000-0000-000000000001",
+      "name": "底",
+      "code": "Floor",
+      "position": [
+        0,
+        0,
+        -0.05
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.5,
+            "size": [
+              2.6,
+              1.0,
+              0.1
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.2,
+              0.22,
+              0.25
+            ],
+            "index": 1.333,
+            "material": "opaque",
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 2000,
+            "expansion": 0.000207,
+            "friction": 0.6,
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.1,
+            "support": "free",
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 20000000000
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "c0000001-0000-0000-0000-000000000002",
+      "name": "奥の壁",
+      "code": "BackWall",
+      "position": [
+        0,
+        0.45,
+        0.2
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.5,
+            "size": [
+              2.6,
+              0.1,
+              0.4
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.3,
+              0.32,
+              0.36
+            ],
+            "index": 1.333,
+            "material": "opaque",
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 2000,
+            "expansion": 0.000207,
+            "friction": 0.6,
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.1,
+            "support": "free",
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 20000000000
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "c0000001-0000-0000-0000-000000000003",
+      "name": "手前の壁",
+      "code": "FrontWall",
+      "position": [
+        0,
+        -0.45,
+        0.05
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.5,
+            "size": [
+              2.6,
+              0.1,
+              0.1
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.3,
+              0.32,
+              0.36
+            ],
+            "index": 1.333,
+            "material": "opaque",
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 2000,
+            "expansion": 0.000207,
+            "friction": 0.6,
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.1,
+            "support": "free",
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 20000000000
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "c0000001-0000-0000-0000-000000000004",
+      "name": "左の壁",
+      "code": "LeftWall",
+      "position": [
+        -1.25,
+        0,
+        0.2
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.5,
+            "size": [
+              0.1,
+              0.8,
+              0.4
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.3,
+              0.32,
+              0.36
+            ],
+            "index": 1.333,
+            "material": "opaque",
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 2000,
+            "expansion": 0.000207,
+            "friction": 0.6,
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.1,
+            "support": "free",
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 20000000000
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "c0000001-0000-0000-0000-000000000005",
+      "name": "右の壁",
+      "code": "RightWall",
+      "position": [
+        1.25,
+        0,
+        0.2
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.5,
+            "size": [
+              0.1,
+              0.8,
+              0.4
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.3,
+              0.32,
+              0.36
+            ],
+            "index": 1.333,
+            "material": "opaque",
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 2000,
+            "expansion": 0.000207,
+            "friction": 0.6,
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.1,
+            "support": "free",
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 20000000000
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "c0000001-0000-0000-0000-000000000006",
+      "name": "水",
+      "code": "Water",
+      "position": [
+        0,
+        0,
+        0.2
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.5,
+            "size": [
+              2.4,
+              0.8,
+              0.4
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.6,
+              0.8,
+              0.95
+            ],
+            "index": 1.333,
+            "material": "clear",
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 998,
+            "expansion": 0.000207,
+            "friction": 0.6,
+            "model": "fluid",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.1,
+            "support": "free",
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 20000000000
+          }
+        }
+      ]
+    },
+    {
+      "type": "group",
+      "id": "c0000001-0000-0000-0000-000000000020",
+      "name": "泳ぐロボット",
+      "code": "Swimmer",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "unified": false,
+      "children": [
+        {
+          "type": "object",
+          "id": "c0000001-0000-0000-0000-000000000011",
+          "name": "頭",
+          "code": "Head",
+          "position": [
+            -0.4,
+            0,
+            0.2
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "file": "",
+                "height": 1,
+                "kind": "box",
+                "majorRadius": 0.5,
+                "minorRadius": 0.2,
+                "radius": 0.5,
+                "size": [
+                  0.2,
+                  0.13,
+                  0.2
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.9,
+                  0.45,
+                  0.15
+                ],
+                "index": 1.333,
+                "material": "opaque",
+                "transmission": [
+                  0.74,
+                  0.94,
+                  0.99
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "charge": 0,
+                "density": 998,
+                "expansion": 0.000207,
+                "friction": 0.6,
+                "model": "rigid",
+                "pivot": [
+                  0,
+                  0,
+                  0
+                ],
+                "poisson": 0.3,
+                "restitution": 0.1,
+                "support": "free",
+                "thrust": [
+                  0,
+                  0,
+                  0
+                ],
+                "trail": "none",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "viscosity": 0.001,
+                "young": 20000000000
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "c0000001-0000-0000-0000-000000000012",
+          "name": "胴",
+          "code": "Body",
+          "position": [
+            -0.62,
+            0,
+            0.2
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "file": "",
+                "height": 1,
+                "kind": "box",
+                "majorRadius": 0.5,
+                "minorRadius": 0.2,
+                "radius": 0.5,
+                "size": [
+                  0.18,
+                  0.12,
+                  0.2
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.85,
+                  0.65,
+                  0.2
+                ],
+                "index": 1.333,
+                "material": "opaque",
+                "transmission": [
+                  0.74,
+                  0.94,
+                  0.99
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "charge": 0,
+                "density": 998,
+                "expansion": 0.000207,
+                "friction": 0.6,
+                "model": "rigid",
+                "pivot": [
+                  0,
+                  0,
+                  0
+                ],
+                "poisson": 0.3,
+                "restitution": 0.1,
+                "support": "free",
+                "thrust": [
+                  0,
+                  0,
+                  0
+                ],
+                "trail": "none",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "viscosity": 0.001,
+                "young": 20000000000
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "c0000001-0000-0000-0000-000000000013",
+          "name": "尾",
+          "code": "Tail",
+          "position": [
+            -0.82,
+            0,
+            0.2
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "file": "",
+                "height": 1,
+                "kind": "box",
+                "majorRadius": 0.5,
+                "minorRadius": 0.2,
+                "radius": 0.5,
+                "size": [
+                  0.18,
+                  0.12,
+                  0.22
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.75,
+                  0.75,
+                  0.3
+                ],
+                "index": 1.333,
+                "material": "opaque",
+                "transmission": [
+                  0.74,
+                  0.94,
+                  0.99
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "charge": 0,
+                "density": 998,
+                "expansion": 0.000207,
+                "friction": 0.6,
+                "model": "rigid",
+                "pivot": [
+                  0,
+                  0,
+                  0
+                ],
+                "poisson": 0.3,
+                "restitution": 0.1,
+                "support": "free",
+                "thrust": [
+                  0,
+                  0,
+                  0
+                ],
+                "trail": "none",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "viscosity": 0.001,
+                "young": 20000000000
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "c0000001-0000-0000-0000-000000000014",
+          "name": "首",
+          "code": "Neck",
+          "position": [
+            -0.515,
+            0,
+            0.2
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "joint",
+              "values": {
+                "angle": 0,
+                "applied": 10,
+                "brake": 0,
+                "byDrive": 1,
+                "bySteer": -0.7,
+                "cone": 0.7853981633974483,
+                "coneRange": "free",
+                "contact": "pass",
+                "control": "signed",
+                "damping": 0.02,
+                "far": 0.5,
+                "first": "c0000001-0000-0000-0000-000000000011",
+                "fix": "on",
+                "force": 1000,
+                "high": 1.0,
+                "kind": "hinge",
+                "low": -1.0,
+                "middle": 0,
+                "near": -0.5,
+                "pace": 12,
+                "period": 0.24,
+                "phase": 0,
+                "reach": -0.15707963267948966,
+                "second": "c0000001-0000-0000-0000-000000000012",
+                "shiftApplied": 100,
+                "shiftDamping": 0,
+                "shiftMotor": "off",
+                "shiftPace": 0.5,
+                "shiftRange": "free",
+                "shiftSpeed": 0.5,
+                "shiftTarget": 0,
+                "sides": "both",
+                "speed": 6,
+                "torque": 4,
+                "turnMotor": "off",
+                "turnRange": "limited"
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "c0000001-0000-0000-0000-000000000015",
+          "name": "尾の付け根",
+          "code": "TailRoot",
+          "position": [
+            -0.72,
+            0,
+            0.2
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "joint",
+              "values": {
+                "angle": 0,
+                "applied": 10,
+                "brake": 0,
+                "byDrive": 1,
+                "bySteer": -0.7,
+                "cone": 0.7853981633974483,
+                "coneRange": "free",
+                "contact": "pass",
+                "control": "signed",
+                "damping": 0.02,
+                "far": 0.5,
+                "first": "c0000001-0000-0000-0000-000000000012",
+                "fix": "on",
+                "force": 1000,
+                "high": 1.0,
+                "kind": "hinge",
+                "low": -1.0,
+                "middle": 0,
+                "near": -0.5,
+                "pace": 12,
+                "period": 0.24,
+                "phase": 0,
+                "reach": -0.15707963267948966,
+                "second": "c0000001-0000-0000-0000-000000000013",
+                "shiftApplied": 100,
+                "shiftDamping": 0,
+                "shiftMotor": "off",
+                "shiftPace": 0.5,
+                "shiftRange": "free",
+                "shiftSpeed": 0.5,
+                "shiftTarget": 0,
+                "sides": "both",
+                "speed": 6,
+                "torque": 4,
+                "turnMotor": "off",
+                "turnRange": "limited"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "learning": {
+    "units": 256,
+    "speed": 0,
+    "trialTime": 6,
+    "every": 5,
+    "imageSize": 16,
+    "seed": 1,
+    "unit": {
+      "format": "uniphys-scene",
+      "version": 1,
+      "scale": "Normal",
+      "method": "Gpr",
+      "gravity": [
+        0,
+        0,
+        -9.80665
+      ],
+      "timeScale": 1,
+      "view": {
+        "activeCamera": null,
+        "showGrid": false,
+        "showAxes": false,
+        "ambientLight": false,
+        "indirectLight": false,
+        "showHeat": false,
+        "heatRange": null,
+        "freeCamera": {
+          "target": [
+            0,
+            0,
+            0.2
+          ],
+          "distance": 3.2,
+          "azimuth": -1.9,
+          "elevation": 0.8,
+          "fov": 0.7853981633974483
+        }
+      },
+      "nodes": [
+        {
+          "type": "object",
+          "id": "c0000001-0000-0000-0000-000000000001",
+          "name": "底",
+          "code": "Floor",
+          "position": [
+            0,
+            0,
+            -0.05
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "file": "",
+                "height": 1,
+                "kind": "box",
+                "majorRadius": 0.5,
+                "minorRadius": 0.2,
+                "radius": 0.5,
+                "size": [
+                  2.6,
+                  1.0,
+                  0.1
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.2,
+                  0.22,
+                  0.25
+                ],
+                "index": 1.333,
+                "material": "opaque",
+                "transmission": [
+                  0.74,
+                  0.94,
+                  0.99
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "charge": 0,
+                "density": 2000,
+                "expansion": 0.000207,
+                "friction": 0.6,
+                "model": "fixed",
+                "pivot": [
+                  0,
+                  0,
+                  0
+                ],
+                "poisson": 0.3,
+                "restitution": 0.1,
+                "support": "free",
+                "thrust": [
+                  0,
+                  0,
+                  0
+                ],
+                "trail": "none",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "viscosity": 0.001,
+                "young": 20000000000
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "c0000001-0000-0000-0000-000000000002",
+          "name": "奥の壁",
+          "code": "BackWall",
+          "position": [
+            0,
+            0.45,
+            0.2
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "file": "",
+                "height": 1,
+                "kind": "box",
+                "majorRadius": 0.5,
+                "minorRadius": 0.2,
+                "radius": 0.5,
+                "size": [
+                  2.6,
+                  0.1,
+                  0.4
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.3,
+                  0.32,
+                  0.36
+                ],
+                "index": 1.333,
+                "material": "opaque",
+                "transmission": [
+                  0.74,
+                  0.94,
+                  0.99
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "charge": 0,
+                "density": 2000,
+                "expansion": 0.000207,
+                "friction": 0.6,
+                "model": "fixed",
+                "pivot": [
+                  0,
+                  0,
+                  0
+                ],
+                "poisson": 0.3,
+                "restitution": 0.1,
+                "support": "free",
+                "thrust": [
+                  0,
+                  0,
+                  0
+                ],
+                "trail": "none",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "viscosity": 0.001,
+                "young": 20000000000
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "c0000001-0000-0000-0000-000000000003",
+          "name": "手前の壁",
+          "code": "FrontWall",
+          "position": [
+            0,
+            -0.45,
+            0.05
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "file": "",
+                "height": 1,
+                "kind": "box",
+                "majorRadius": 0.5,
+                "minorRadius": 0.2,
+                "radius": 0.5,
+                "size": [
+                  2.6,
+                  0.1,
+                  0.1
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.3,
+                  0.32,
+                  0.36
+                ],
+                "index": 1.333,
+                "material": "opaque",
+                "transmission": [
+                  0.74,
+                  0.94,
+                  0.99
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "charge": 0,
+                "density": 2000,
+                "expansion": 0.000207,
+                "friction": 0.6,
+                "model": "fixed",
+                "pivot": [
+                  0,
+                  0,
+                  0
+                ],
+                "poisson": 0.3,
+                "restitution": 0.1,
+                "support": "free",
+                "thrust": [
+                  0,
+                  0,
+                  0
+                ],
+                "trail": "none",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "viscosity": 0.001,
+                "young": 20000000000
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "c0000001-0000-0000-0000-000000000004",
+          "name": "左の壁",
+          "code": "LeftWall",
+          "position": [
+            -1.25,
+            0,
+            0.2
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "file": "",
+                "height": 1,
+                "kind": "box",
+                "majorRadius": 0.5,
+                "minorRadius": 0.2,
+                "radius": 0.5,
+                "size": [
+                  0.1,
+                  0.8,
+                  0.4
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.3,
+                  0.32,
+                  0.36
+                ],
+                "index": 1.333,
+                "material": "opaque",
+                "transmission": [
+                  0.74,
+                  0.94,
+                  0.99
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "charge": 0,
+                "density": 2000,
+                "expansion": 0.000207,
+                "friction": 0.6,
+                "model": "fixed",
+                "pivot": [
+                  0,
+                  0,
+                  0
+                ],
+                "poisson": 0.3,
+                "restitution": 0.1,
+                "support": "free",
+                "thrust": [
+                  0,
+                  0,
+                  0
+                ],
+                "trail": "none",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "viscosity": 0.001,
+                "young": 20000000000
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "c0000001-0000-0000-0000-000000000005",
+          "name": "右の壁",
+          "code": "RightWall",
+          "position": [
+            1.25,
+            0,
+            0.2
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "file": "",
+                "height": 1,
+                "kind": "box",
+                "majorRadius": 0.5,
+                "minorRadius": 0.2,
+                "radius": 0.5,
+                "size": [
+                  0.1,
+                  0.8,
+                  0.4
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.3,
+                  0.32,
+                  0.36
+                ],
+                "index": 1.333,
+                "material": "opaque",
+                "transmission": [
+                  0.74,
+                  0.94,
+                  0.99
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "charge": 0,
+                "density": 2000,
+                "expansion": 0.000207,
+                "friction": 0.6,
+                "model": "fixed",
+                "pivot": [
+                  0,
+                  0,
+                  0
+                ],
+                "poisson": 0.3,
+                "restitution": 0.1,
+                "support": "free",
+                "thrust": [
+                  0,
+                  0,
+                  0
+                ],
+                "trail": "none",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "viscosity": 0.001,
+                "young": 20000000000
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "c0000001-0000-0000-0000-000000000006",
+          "name": "水",
+          "code": "Water",
+          "position": [
+            0,
+            0,
+            0.2
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "file": "",
+                "height": 1,
+                "kind": "box",
+                "majorRadius": 0.5,
+                "minorRadius": 0.2,
+                "radius": 0.5,
+                "size": [
+                  2.4,
+                  0.8,
+                  0.4
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.6,
+                  0.8,
+                  0.95
+                ],
+                "index": 1.333,
+                "material": "clear",
+                "transmission": [
+                  0.74,
+                  0.94,
+                  0.99
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "charge": 0,
+                "density": 998,
+                "expansion": 0.000207,
+                "friction": 0.6,
+                "model": "fluid",
+                "pivot": [
+                  0,
+                  0,
+                  0
+                ],
+                "poisson": 0.3,
+                "restitution": 0.1,
+                "support": "free",
+                "thrust": [
+                  0,
+                  0,
+                  0
+                ],
+                "trail": "none",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "viscosity": 0.001,
+                "young": 20000000000
+              }
+            }
+          ]
+        },
+        {
+          "type": "group",
+          "id": "c0000001-0000-0000-0000-000000000020",
+          "name": "泳ぐロボット",
+          "code": "Swimmer",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "unified": false,
+          "children": [
+            {
+              "type": "object",
+              "id": "c0000001-0000-0000-0000-000000000011",
+              "name": "頭",
+              "code": "Head",
+              "position": [
+                -0.4,
+                0,
+                0.2
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "box",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.5,
+                    "size": [
+                      0.2,
+                      0.13,
+                      0.2
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.9,
+                      0.45,
+                      0.15
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 998,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "id": "c0000001-0000-0000-0000-000000000012",
+              "name": "胴",
+              "code": "Body",
+              "position": [
+                -0.62,
+                0,
+                0.2
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "box",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.5,
+                    "size": [
+                      0.18,
+                      0.12,
+                      0.2
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.85,
+                      0.65,
+                      0.2
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 998,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "id": "c0000001-0000-0000-0000-000000000013",
+              "name": "尾",
+              "code": "Tail",
+              "position": [
+                -0.82,
+                0,
+                0.2
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "box",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.5,
+                    "size": [
+                      0.18,
+                      0.12,
+                      0.22
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.75,
+                      0.75,
+                      0.3
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 998,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "id": "c0000001-0000-0000-0000-000000000014",
+              "name": "首",
+              "code": "Neck",
+              "position": [
+                -0.515,
+                0,
+                0.2
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "joint",
+                  "values": {
+                    "angle": 0,
+                    "applied": 10,
+                    "brake": 0,
+                    "byDrive": 1,
+                    "bySteer": -0.7,
+                    "cone": 0.7853981633974483,
+                    "coneRange": "free",
+                    "contact": "pass",
+                    "control": "signed",
+                    "damping": 0.02,
+                    "far": 0.5,
+                    "first": "c0000001-0000-0000-0000-000000000011",
+                    "fix": "on",
+                    "force": 1000,
+                    "high": 1.0,
+                    "kind": "hinge",
+                    "low": -1.0,
+                    "middle": 0,
+                    "near": -0.5,
+                    "pace": 12,
+                    "period": 0.24,
+                    "phase": 0,
+                    "reach": -0.15707963267948966,
+                    "second": "c0000001-0000-0000-0000-000000000012",
+                    "shiftApplied": 100,
+                    "shiftDamping": 0,
+                    "shiftMotor": "off",
+                    "shiftPace": 0.5,
+                    "shiftRange": "free",
+                    "shiftSpeed": 0.5,
+                    "shiftTarget": 0,
+                    "sides": "both",
+                    "speed": 6,
+                    "torque": 4,
+                    "turnMotor": "off",
+                    "turnRange": "limited"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "id": "c0000001-0000-0000-0000-000000000015",
+              "name": "尾の付け根",
+              "code": "TailRoot",
+              "position": [
+                -0.72,
+                0,
+                0.2
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "joint",
+                  "values": {
+                    "angle": 0,
+                    "applied": 10,
+                    "brake": 0,
+                    "byDrive": 1,
+                    "bySteer": -0.7,
+                    "cone": 0.7853981633974483,
+                    "coneRange": "free",
+                    "contact": "pass",
+                    "control": "signed",
+                    "damping": 0.02,
+                    "far": 0.5,
+                    "first": "c0000001-0000-0000-0000-000000000012",
+                    "fix": "on",
+                    "force": 1000,
+                    "high": 1.0,
+                    "kind": "hinge",
+                    "low": -1.0,
+                    "middle": 0,
+                    "near": -0.5,
+                    "pace": 12,
+                    "period": 0.24,
+                    "phase": 0,
+                    "reach": -0.15707963267948966,
+                    "second": "c0000001-0000-0000-0000-000000000013",
+                    "shiftApplied": 100,
+                    "shiftDamping": 0,
+                    "shiftMotor": "off",
+                    "shiftPace": 0.5,
+                    "shiftRange": "free",
+                    "shiftSpeed": 0.5,
+                    "shiftTarget": 0,
+                    "sides": "both",
+                    "speed": 6,
+                    "torque": 4,
+                    "turnMotor": "off",
+                    "turnRange": "limited"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "code": [
+      "// 水の中の3節のロボットが、+X の方へ泳ぐことを学びます。",
+      "// 多数の世界では水を式（浮力、抵抗、付加質量）で解きます。",
+      "// 学習結果を画面で見る時は、実際の流体でも同じ動きをさせて差を表示します。",
+      "",
+      "static void Setup(Setup s)",
+      "{",
+      "    s.Angle(\"Neck\", reach: 0.9f, most: 4);",
+      "    s.Angle(\"TailRoot\", reach: 0.9f, most: 4);",
+      "    s.Vary(\"Head\", joint: 0.2f, turn: 0.3f);",
+      "}",
+      "",
+      "static void Observe(Unit u, ref Observation o)",
+      "{",
+      "    var head = u.Body(\"Head\");",
+      "    o.Add(head.Forward);",
+      "    o.Add(head.Local(head.Velocity));",
+      "    o.Add(head.Local(head.Angular) * 0.3f);",
+      "    o.Add(u.Joint(\"Neck\").Angle, u.Joint(\"TailRoot\").Angle);",
+      "    o.Add(u.Joint(\"Neck\").Rate * 0.2f, u.Joint(\"TailRoot\").Rate * 0.2f);",
+      "    // 尾を振る周期の目安になる時計",
+      "    o.Add(XMath.Sin(u.Time * 6.2832f), XMath.Cos(u.Time * 6.2832f));",
+      "    for (var i = 0; i < u.ActionCount; i++)",
+      "        o.Add(u.Action(i));",
+      "}",
+      "",
+      "static float Reward(Unit u)",
+      "{",
+      "    var head = u.Body(\"Head\");",
+      "    float change = 0;",
+      "    for (var i = 0; i < u.ActionCount; i++)",
+      "        change += u.ActionChange(i) * u.ActionChange(i);",
+      "    // +X へ進む速さ。頭が前を向いていることと、滑らかな動きも少し評価する。",
+      "    return 4 * head.Velocity.X + 0.2f * head.Forward.X - 0.02f * change;",
+      "}",
+      "",
+      "static bool Done(Unit u)",
+      "{",
+      "    var head = u.Body(\"Head\");",
+      "    return head.Position.X > 0.95f || head.Forward.X < 0 || XMath.Abs(head.Position.Y) > 0.28f;",
+      "}"
+    ]
+  }
+}

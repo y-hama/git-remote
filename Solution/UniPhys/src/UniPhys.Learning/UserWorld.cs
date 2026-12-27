@@ -12,6 +12,7 @@ namespace UniPhys.Learning;
 public sealed class UserWorld : ILearningWorld
 {
     private readonly SceneBatch scene;
+    private readonly IUnitPhysics physics;
     private CameraBatch? cameras;
     private readonly Func<CameraBatch>? eyesFor;
     private Scene lit = null!;
@@ -42,14 +43,17 @@ public sealed class UserWorld : ILearningWorld
     /// <param name="scene">ユニットのシーン。</param>
     /// <exception cref="UserCodeException">コードをコンパイルできないか、設定が正しくない。</exception>
     /// <exception cref="BatchException">まだ同時に動かせない物がある。</exception>
-    public UserWorld(Accelerator accelerator, Scene scene, string source, LearningProperties properties, Func<string, MeshBvh?> meshBvh, Func<string, Mesh?> mesh, int worlds, bool free = false)
+    public UserWorld(Accelerator accelerator, Scene scene, string source, LearningProperties properties, Func<string, MeshBvh?> meshBvh, Func<string, Mesh?> mesh, int worlds, bool free = false, bool fluid = false)
     {
         this.free = free;
         if (properties.Units < 1 || properties.TrialTime <= 0 || properties.Every < 1 || properties.ImageSize is < 4 or > 256)
             throw new UserCodeException("ユニット数、試しの長さ、判断の間隔、画像の大きさを確かめてください");
+        if (fluid && (!free || worlds != 1))
+            throw new ArgumentException("実際の流体で解けるのは、試し直さない1つの世界だけ");
         this.scene = new(scene, accelerator, mesh, worlds);
         try
         {
+            physics = fluid ? new FluidPhysics(scene, accelerator, mesh, this.scene) : new BatchPhysics(this.scene);
             (every, imageSize, seed) = (properties.Every, properties.ImageSize, properties.Seed);
             var step = every * this.scene.TimeStep;
             lastSteps = Math.Max(1, (int)Math.Round(properties.TrialTime / step));
@@ -110,7 +114,7 @@ public sealed class UserWorld : ILearningWorld
             observed = Take<float>((long)worlds * Observation.Most);
             observationCounts = Take<int>(worlds);
 
-            command = this.scene.Commander([.. chosen.Select(m => (joints[m.Joint], m.Torque != 0 ? JointControl.Torque : JointControl.Angle, 20.0, (double)m.Most))]);
+            command = physics.Commander([.. chosen.Select(m => (joints[m.Joint], m.Torque != 0 ? JointControl.Torque : JointControl.Angle, 20.0, (double)m.Most))]);
             if (!free && setup.Variation is { } v)
             {
                 var body = this.scene.Bodies[Named(names.Bodies, v.Body, "物")].Id;
@@ -126,7 +130,7 @@ public sealed class UserWorld : ILearningWorld
                 if (scatters.Count > 0)
                     shifts = Take<float>((long)worlds * ChangeLayout.Joints);
             }
-            this.scene.WriteStates(unit.States);
+            physics.WriteStates(unit.States);
             unit.States.SubView(0, state).CopyTo(unit.First);
             Restart();
             See();
@@ -173,6 +177,7 @@ public sealed class UserWorld : ILearningWorld
     public void Dispose()
     {
         cameras?.Dispose();
+        physics?.Dispose();
         scene.Dispose();
         foreach (var buffer in buffers)
             buffer.Dispose();
@@ -209,8 +214,8 @@ public sealed class UserWorld : ILearningWorld
         actions.SubView(0, Worlds * Actions).CopyTo(unit.Actions);
         command(goals);
         for (var i = 0; i < every; i++)
-            scene.Step();
-        scene.WriteStates(unit.States);
+            physics.Step();
+        physics.WriteStates(unit.States);
         code.Judge(Worlds, unit, new() { Rewards = rewards, Ends = ends, LastSteps = lastSteps });
         if (free)
             return;
@@ -219,7 +224,26 @@ public sealed class UserWorld : ILearningWorld
     }
 
     /// <summary>1つ目の世界の、今の様子。画面に出す。</summary>
-    public IEnumerable<(Guid Id, Pose Pose)> Poses() => scene.Poses(0);
+    public IEnumerable<(Guid Id, Pose Pose)> Poses() => physics.Poses();
+
+    /// <summary>流体の物があるユニットか。ある時は、たくさんの世界では水を式で表す。</summary>
+    public bool Wet => scene.Underwater is not null;
+
+    /// <summary>1つ目の世界の、動く物の中心の平均と、1つ目の動く物の向き。2つの計算の違いを比べる時に使う。</summary>
+    public (Vector3D Center, QuaternionD Turn) Posture()
+    {
+        var states = unit.States.SubView(0, (long)scene.Bodies.Count * StateLayout.Body).GetAsArray();
+        var count = scene.Bodies.Count;
+        var (center, turn) = (Vector3D.Zero, QuaternionD.Identity);
+        for (var b = 0; b < count; b++)
+        {
+            var at = b * StateLayout.Body;
+            center += new Vector3D(states[at], states[at + 1], states[at + 2]) * (1.0 / count);
+            if (b == 0)
+                turn = new QuaternionD(states[at + StateLayout.Turn], states[at + StateLayout.Turn + 1], states[at + StateLayout.Turn + 2], states[at + StateLayout.Turn + 3]).Normalized();
+        }
+        return (center, turn);
+    }
 
     /// <summary>1つ目の世界の、観測と、画像から取り出した値。</summary>
     public (float[] Observations, float[][] Features) Look()
@@ -237,7 +261,7 @@ public sealed class UserWorld : ILearningWorld
     {
         if (cameras is not null)
         {
-            scene.WritePoses(poses);
+            physics.WritePoses(poses);
             cameras.Render(poses.Cast<BodyPose>(), color, depths);
             code.Image(Worlds * layout.Cameras, new() { Color = color, Depths = depths, To = unit.Seen, Counts = featureCounts, Width = imageSize, Height = imageSize, Cameras = layout.Cameras });
         }
@@ -246,7 +270,7 @@ public sealed class UserWorld : ILearningWorld
 
     private void Renew()
     {
-        scene.Reset(marks);
+        physics.Reset(marks);
         var about = new Restarts { Actions = unit.Layout.Actions, Seed = (uint)seed, Time = restarts++, Joint = vary.Joint, Lift = vary.Lift, Speed = vary.Speed, Turn = vary.Turn, Vary = change is null ? 0 : 1 };
         renew(Worlds, about, marks, unit.Ages, unit.Actions, change is null ? unit.Before : changes);
         change?.Invoke(marks, changes);
@@ -256,7 +280,7 @@ public sealed class UserWorld : ILearningWorld
             strew(Worlds, Randomness.Mix((uint)seed, (uint)set, 0x5CA7), restarts, ChangeLayout.Joints, x, y, shifts);
             move(marks, shifts);
         }
-        scene.WriteStates(unit.States);
+        physics.WriteStates(unit.States);
     }
 
     // ---- カーネル ----
