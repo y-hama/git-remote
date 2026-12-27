@@ -90,7 +90,7 @@ public sealed class AppState : BackgroundService
             if (Setup is not { } now)
                 return;
             latest.Code = now.Code;
-            (latest.Units, latest.Speed, latest.TrialTime, latest.Every, latest.ImageSize, latest.Seed) = (now.Units, now.Speed, now.TrialTime, now.Every, now.ImageSize, now.Seed);
+            (latest.Units, latest.Speed, latest.TrialTime, latest.Every, latest.ImageSize, latest.Seed, latest.Method) = (now.Units, now.Speed, now.TrialTime, now.Every, now.ImageSize, now.Seed, now.Method);
             Setup = latest;
             Changed?.Invoke();
         }

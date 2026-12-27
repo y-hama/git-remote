@@ -264,6 +264,8 @@
   <data name="LearningImageHint" xml:space="preserve"><value>Pixels per side of camera images used for training</value></data>
   <data name="LearningSeed" xml:space="preserve"><value>Seed</value></data>
   <data name="LearningSeedHint" xml:space="preserve"><value>Random seed</value></data>
+  <data name="LearningMethod" xml:space="preserve"><value>Method</value></data>
+  <data name="LearningMethodHint" xml:space="preserve"><value>Training method. PPO is light to compute. SAC reuses past experience and learns from fewer trials</value></data>
   <data name="LearningRun" xml:space="preserve"><value>Run</value></data>
   <data name="LearningPreparing" xml:space="preserve"><value>Preparing…</value></data>
   <data name="LearningStarted" xml:space="preserve"><value>Training started. Turn on "Show progress" to watch the latest result</value></data>

@@ -58,6 +58,41 @@ public sealed class NetworkTests : IDisposable
             Assert.InRange(found[i] - numerical[i], -1e-5 * size, 1e-5 * size);
     }
 
+    /// <summary>入力で微分した値も、数値で微分した値と一致する。SAC が、行動の良し悪しを知るのに使う。</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Input_gradient_matches_the_numerical_one(bool kernel)
+    {
+        const int rows = 4;
+        var random = new Random(5);
+        var algebra = new Algebra<double, Fp64>(Accelerator, kernel);
+        using var network = new Network<double, Fp64>(Accelerator, algebra, Shape(false), 2);
+        using var work = network.Prepare(rows, true);
+        var width = network.Shape.Inputs + 1;
+        var values = Enumerable.Range(0, rows * width).Select(i => i % width == width - 1 ? 1 : random.NextDouble() * 2 - 1).ToArray();
+        using var input = Accelerator.Allocate1D(values);
+        double Sum() => network.Forward(work, input.View, rows).GetAsArray().Sum();
+        Sum();
+        work.OutputSlope.CopyFromCPU(Enumerable.Repeat(1.0, rows * 2).ToArray());
+        network.Backward(work, rows);
+        var found = network.InputSlope(work, rows).GetAsArray();
+        const double shift = 1e-5;
+        for (var i = 0; i < rows * network.Shape.Inputs; i++)
+        {
+            var at = i / network.Shape.Inputs * width + i % network.Shape.Inputs;
+            var kept = values[at];
+            values[at] = kept + shift;
+            input.CopyFromCPU(values);
+            var high = Sum();
+            values[at] = kept - shift;
+            input.CopyFromCPU(values);
+            var numerical = (high - Sum()) / (2 * shift);
+            values[at] = kept;
+            Assert.InRange(found[i] - numerical, -1e-6, 1e-6);
+        }
+    }
+
     [Fact]
     public void Kernel_and_direct_products_agree()
     {

@@ -214,6 +214,16 @@ public sealed class Network<T, TReal> : IDisposable where T : unmanaged, INumber
         }
     }
 
+    /// <summary>直前の Backward について、損失を入力の値で微分した値。[行][Shape.Numbers]。画像の無い網だけ。</summary>
+    public ArrayView<T> InputSlope(Workspace w, int rows)
+    {
+        if (windows.Length > 0)
+            throw new InvalidOperationException("画像のある網では求めない");
+        var (inputs, outputs, _) = layers[0];
+        algebra.Multiply(new() { Rows = rows, Columns = inputs, Inner = outputs, RowA = outputs, StepA = 1, ColumnB = 1, StepB = inputs + 1 }, w.Slopes[0].View, Of(weights, layers[0]), w.Back.View);
+        return w.Back.View;
+    }
+
     private static ArrayView<T> Of(MemoryBuffer1D<T, Stride1D.Dense> buffer, (int Inputs, int Outputs, int At) layer) =>
         buffer.View.SubView(layer.At, (layer.Inputs + 1) * layer.Outputs);
 

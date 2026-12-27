@@ -264,6 +264,8 @@
   <data name="LearningImageHint" xml:space="preserve"><value>学習で使うカメラの画像の、一辺の画素の数</value></data>
   <data name="LearningSeed" xml:space="preserve"><value>種</value></data>
   <data name="LearningSeedHint" xml:space="preserve"><value>乱数の種</value></data>
+  <data name="LearningMethod" xml:space="preserve"><value>手法</value></data>
+  <data name="LearningMethodHint" xml:space="preserve"><value>学習の仕方。PPO は計算が軽い。SAC は過去の経験を繰り返し使い、少ない試行で学ぶ</value></data>
   <data name="LearningRun" xml:space="preserve"><value>実行</value></data>
   <data name="LearningPreparing" xml:space="preserve"><value>準備中…</value></data>
   <data name="LearningStarted" xml:space="preserve"><value>学習を始めました。「進捗表示」で、最新の結果で動くユニットを見られます</value></data>

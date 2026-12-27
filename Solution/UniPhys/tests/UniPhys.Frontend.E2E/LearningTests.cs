@@ -200,6 +200,20 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
             await page.GetByTestId("learning-open").ClickAsync();
             await page.GetByTestId("learning-carry-clear").ClickAsync();
             await Expect(page.GetByTestId("learning-carry-name")).ToHaveCountAsync(0);
+
+            // 学習手法は SAC に替えられ、選んだ手法はユニットと一緒に残る。
+            var method = page.GetByTestId("learning-method");
+            await Expect(method).ToHaveValueAsync("ppo");
+            await method.SelectOptionAsync("sac");
+            await Shot(page, "15-手法をSACにする");
+            await page.GetByTestId("learning-run").ClickAsync();
+            await Expect(status).ToContainTextAsync(new Regex("8 ユニット  更新 [1-9]"), new() { Timeout = 60000 });
+            await page.GetByTestId("learning-stop").ClickAsync();
+            await Expect(status).ToHaveCountAsync(0);
+            await page.GetByTestId("learning-open").ClickAsync();
+            await Expect(method).ToHaveValueAsync("sac");
+            await method.SelectOptionAsync("ppo");
+            await Expect(method).ToHaveValueAsync("ppo");
             await page.GetByTestId("learning-close").ClickAsync();
 
             // ロボットの無いシーンでは、学んだロボットを呼び出して動かす。

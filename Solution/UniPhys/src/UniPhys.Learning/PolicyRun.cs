@@ -61,7 +61,7 @@ public sealed class PolicyRun : IDisposable
     private sealed class Running : IDisposable
     {
         public readonly UserWorld World;
-        public readonly PpoTrainer Policy;
+        public readonly ITrainer Policy;
         public readonly MemoryBuffer1D<float, ILGPU.Stride1D.Dense> Observed, States, Actions, Rewards;
         public readonly MemoryBuffer1D<int, ILGPU.Stride1D.Dense> Ends;
 
@@ -70,8 +70,7 @@ public sealed class PolicyRun : IDisposable
             var (setup, accelerator) = (run.policy.Setup, run.accelerator);
             var meshes = run.meshes;
             World = new(accelerator, scene, setup.Code, setup.Properties, meshes, f => meshes(f)?.Mesh, 1, free: true);
-            var settings = new PpoSettings(Seed: setup.Properties.Seed);
-            Policy = new(accelerator, World, settings with { Steps = settings.Batches });
+            Policy = Trainers.Follower(accelerator, World, setup.Properties.Method, setup.Properties.Seed);
             var (weights, statistics) = Policy.Export();
             if (weights.Length != run.policy.Weights.Length || statistics.Length != run.policy.Statistics.Length)
             {

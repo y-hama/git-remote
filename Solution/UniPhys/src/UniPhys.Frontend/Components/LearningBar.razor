@@ -22,6 +22,10 @@
     <span class="spacer"></span>
     @if (App.Setup is { } s)
     {
+        <label title="@L["LearningMethodHint"]">@L["LearningMethod"]<select data-testid="learning-method" value="@s.Method" @onchange="ChangeMethod">
+            <option value="ppo">PPO</option>
+            <option value="sac">SAC</option>
+        </select></label>
         @Number("units", "LearningUnits", s.Units, v => s.Units = (int)v)
         @Number("speed", "LearningSpeed", s.Speed, v => s.Speed = v)
         @Number("trial", "LearningTrial", s.TrialTime, v => s.TrialTime = v)
@@ -36,6 +40,16 @@
     /// <summary>フォルダ（学習した日時）とファイルの名前。</summary>
     private static string SourceName(string path) =>
         string.Join('/', path.Split('/', '\\').TakeLast(2)).Replace(".uniphys-policy.json", "");
+
+    private async Task ChangeMethod(ChangeEventArgs e)
+    {
+        if (App.Setup is not { } now || e.Value?.ToString() is not { } method)
+            return;
+        var before = now.Clone();
+        now.Method = method;
+        if (!await App.SaveSetup(now))
+            await App.SaveSetup(before);
+    }
 
     private RenderFragment Number(string id, string key, double value, Action<double> set) =>
         @<label title="@L[key + "Hint"]">@L[key]<input data-testid="@($"learning-{id}")" inputmode="decimal" value="@value.ToString(CultureInfo.InvariantCulture)" @onchange="e => Change(e, set)" /></label>;

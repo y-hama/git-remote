@@ -15,7 +15,7 @@ public sealed class PpoTests : IDisposable
     /// 摩擦の無い床の上の物を、力で押して、原点に止める問題。x' = x + v dt、v' = v + u dt。
     /// 損失 x² + 0.1 v² + 0.1 u² の、割り引いた合計を小さくする。最適な押し方は、リカッチ方程式から正確に分かる。
     /// </summary>
-    private sealed class Sliding(int worlds) : ILearningWorld
+    internal sealed class Sliding(int worlds, float reach = 1) : ILearningWorld
     {
         public const double Step = 0.1, Discount = 0.95;
         private const int limit = 60;
@@ -45,7 +45,8 @@ public sealed class PpoTests : IDisposable
 
         public void Act(ArrayView<float> actions, ArrayView<float> rewards, ArrayView<int> ends)
         {
-            var push = actions.GetAsArray();
+            // 行動の 1 は、力 reach を表す。
+            var push = actions.GetAsArray().Select(a => a * reach).ToArray();
             var (reward, end) = (new float[worlds], new int[worlds]);
             for (var w = 0; w < worlds; w++)
             {
@@ -62,7 +63,7 @@ public sealed class PpoTests : IDisposable
     }
 
     /// <summary>リカッチ方程式を繰り返して解いた、最適な押し方 u = −(a x + b v)。</summary>
-    private static (double A, double B) Optimal()
+    internal static (double A, double B) Optimal()
     {
         const double h = Sliding.Step, g = Sliding.Discount;
         double p = 0, q = 0, r = 0, a = 0, b = 0;
@@ -76,7 +77,7 @@ public sealed class PpoTests : IDisposable
         return (a, b);
     }
 
-    private static double Cost(Func<double[], double[], double[]> decide)
+    internal static double Cost(Func<double[], double[], double[]> decide)
     {
         var starts = (from i in Enumerable.Range(0, 8) from j in Enumerable.Range(0, 8) select (X: -0.875 + 0.25 * i, V: -0.875 + 0.25 * j)).ToArray();
         double[] x = [.. starts.Select(s => s.X)], v = [.. starts.Select(s => s.V)];

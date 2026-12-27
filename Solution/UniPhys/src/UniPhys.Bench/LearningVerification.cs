@@ -13,7 +13,7 @@ namespace UniPhys.Bench;
 public static class LearningVerification
 {
     /// <summary>L-4: 下に垂れた振り子を立てることを学び、100 回の試しのうち何回、最後の2秒を立てたまま保つかを数える。</summary>
-    public static void Pendulum(string folder, int rounds = 200, int seed = 1)
+    public static void Pendulum(string folder, int rounds = 200, int seed = 1, string method = LearningMethods.Ppo, int every = 0)
     {
         using var devices = new ComputeDevices();
         var accelerator = devices.AcceleratorFor(DeviceRole.Physics);
@@ -27,47 +27,62 @@ public static class LearningVerification
             [new(Rewarded.JointAim, 1, hinge, Aim: Math.PI), new(Rewarded.JointRate, -0.005, hinge), new(Rewarded.Effort, -0.001)],
             [], new(Joint: Math.PI), Time: length);
         using var world = new TaskWorld(accelerator, new SceneBatch(scene, accelerator, _ => null, worlds), task);
-        var trainer = new PpoTrainer(accelerator, world, new(Steps: steps, Discount: 0.98, Entropy: 0, Seed: seed) { Policy = [64, 64], Critic = [64, 64] });
-        Console.WriteLine($"デバイス: {accelerator.Name}、世界 {worlds} 個、{rounds} 回の更新");
+        using ITrainer trainer = method == LearningMethods.Sac
+            ? new SacTrainer(accelerator, world, new(Discount: 0.98, Seed: seed) { Policy = [64, 64], Critic = [64, 64] })
+            : new PpoTrainer(accelerator, world, new(Steps: steps, Discount: 0.98, Entropy: 0, Seed: seed) { Policy = [64, 64], Critic = [64, 64] });
+        Console.WriteLine($"デバイス: {accelerator.Name}、手法 {LearningMethods.Title(method)}、世界 {worlds} 個、{rounds} 回の学習");
         var clock = Stopwatch.StartNew();
         for (var i = 1; i <= rounds; i++)
         {
             trainer.Learn();
-            if (i % 20 == 0)
-                Console.WriteLine($"{i} 回目（{clock.Elapsed.TotalSeconds:F0} 秒）: 報酬 {trainer.Read().Reward:F4}");
-        }
-
-        using var test = new TaskWorld(accelerator, new SceneBatch(scene, accelerator, _ => null, trials), task, 99);
-        test.Restart(true);
-        using var seen = accelerator.Allocate1D<float>(trials * 3);
-        using var teacher = accelerator.Allocate1D<float>(trials * 3);
-        using var action = accelerator.Allocate1D<float>(trials);
-        using var reward = accelerator.Allocate1D<float>(trials);
-        using var ended = accelerator.Allocate1D<int>(trials);
-        // 振り子の向き（下から測った角度の余弦）の符号を変え、真上からの余弦にする。最後の2秒で最も低い値を覚える。
-        var lowest = Enumerable.Repeat(1.0, trials).ToArray();
-        var count = (int)(length / test.Time) - 1;
-        for (var i = 0; i < count; i++)
-        {
-            test.Observe(seen.View, teacher.View);
-            if (i > count - (int)(2 / test.Time))
+            var last = i == rounds;
+            if (every > 0 ? i % every != 0 && !last : !last)
             {
-                var values = seen.GetAsArray1D();
-                for (var w = 0; w < trials; w++)
-                    lowest[w] = Math.Min(lowest[w], -values[w * 3]);
+                if (i % 20 == 0)
+                    Console.WriteLine($"{i} 回目（{clock.Elapsed.TotalSeconds:F0} 秒）: 報酬 {trainer.Read().Reward:F4}");
+                continue;
             }
-            trainer.Decide(seen.View, action.View, trials);
-            test.Act(action.View, reward.View, ended.View);
+            clock.Stop();
+            Console.WriteLine($"経験 {(long)i * trainer.Steps * worlds}（{i} 回目、学習 {clock.Elapsed.TotalSeconds:F0} 秒）: 立てた試し {Standing()}/{trials}");
+            if (!last)
+                clock.Start();
         }
-        var standing = lowest.Count(x => x > Math.Cos(Math.PI / 12));
+        var standing = Standing();
         Console.WriteLine($"L-4: 最後の2秒を真上から 15° 以内に保った試し {standing}/{trials}（基準は 95 以上）: {(standing >= 95 ? "合格" : "不合格")}");
+
+        int Standing()
+        {
+            using var test = new TaskWorld(accelerator, new SceneBatch(scene, accelerator, _ => null, trials), task, 99);
+            test.Restart(true);
+            using var seen = accelerator.Allocate1D<float>(trials * 3);
+            using var teacher = accelerator.Allocate1D<float>(trials * 3);
+            using var action = accelerator.Allocate1D<float>(trials);
+            using var reward = accelerator.Allocate1D<float>(trials);
+            using var ended = accelerator.Allocate1D<int>(trials);
+            // 振り子の向き（下から測った角度の余弦）の符号を変え、真上からの余弦にする。最後の2秒で最も低い値を覚える。
+            var lowest = Enumerable.Repeat(1.0, trials).ToArray();
+            var count = (int)(length / test.Time) - 1;
+            for (var i = 0; i < count; i++)
+            {
+                test.Observe(seen.View, teacher.View);
+                if (i > count - (int)(2 / test.Time))
+                {
+                    var values = seen.GetAsArray1D();
+                    for (var w = 0; w < trials; w++)
+                        lowest[w] = Math.Min(lowest[w], -values[w * 3]);
+                }
+                trainer.Decide(seen.View, action.View, trials);
+                test.Act(action.View, reward.View, ended.View);
+            }
+            return lowest.Count(x => x > Math.Cos(Math.PI / 12));
+        }
     }
 
     /// <summary>
     /// 立つ、歩く、光を探すを順に学ぶ。各段階は、前の段階の学習結果を引き継ぐ。段階ごとに学習結果を保存し、
     /// 探る動きを付けない 32 回の試しで、転んだ回数、進んだ距離、明かりに着いた回数を数える。
     /// </summary>
-    public static void Stages(string folder, int[] rounds, int units, string output)
+    public static void Stages(string folder, int[] rounds, int units, string output, string method = LearningMethods.Ppo, int count0 = 3)
     {
         using var devices = new ComputeDevices();
         var accelerator = devices.AcceleratorFor(DeviceRole.Physics);
@@ -75,15 +90,16 @@ public static class LearningVerification
         Console.WriteLine($"デバイス: {accelerator.Name}、ユニット {units} 個、結果の保存先 {Path.GetFullPath(output)}-stage1〜3");
         LearnedPolicy? before = null;
         string[] names = ["1-stand", "2-walk", ""];
-        for (var stage = 0; stage < names.Length; stage++)
+        for (var stage = 0; stage < Math.Min(count0, names.Length); stage++)
         {
             var file = "hidden-light-quadruped" + (names[stage].Length > 0 ? "-" + names[stage] : "") + ".uniphys-learn.json";
             var setup = SceneSerializer.Load(Path.Combine(folder, "learning", file), out _).Learning!;
-            var p = setup.Properties;
+            var p = setup.Properties with { Method = method };
+            setup = setup with { Properties = p };
             using var world = new UserWorld(accelerator, setup.Unit, setup.Code, p, _ => null, _ => null, units);
-            using var trainer = new PpoTrainer(accelerator, world, new(Seed: p.Seed));
+            using var trainer = Trainers.Create(accelerator, world, method, p.Seed);
             if (before is not null)
-                Staging.Continue(trainer, world, cpu, before, _ => null);
+                Staging.Continue(trainer, world, cpu, before, _ => null, method);
             var count = rounds[Math.Min(stage, rounds.Length - 1)];
             var clock = Stopwatch.StartNew();
             for (var i = 1; i <= count; i++)
@@ -92,7 +108,7 @@ public static class LearningVerification
                 if (i % Math.Max(1, count / 10) == 0)
                 {
                     var progress = trainer.Read();
-                    Console.WriteLine($"段階 {stage + 1}: {i}/{count} 回目（{clock.Elapsed.TotalSeconds:F0} 秒）: 報酬 {progress.Reward:F4}、打ち切った割合 {progress.Ended:F4}、広がり {progress.Spread:F2}");
+                    Console.WriteLine($"段階 {stage + 1}: 経験 {(long)i * trainer.Steps * units}、{i}/{count} 回目（{clock.Elapsed.TotalSeconds:F0} 秒）: 報酬 {progress.Reward:F4}、打ち切った割合 {progress.Ended:F4}、広がり {progress.Spread:F2}");
                 }
             }
             var (weights, statistics) = trainer.Export();
@@ -103,7 +119,7 @@ public static class LearningVerification
         }
     }
 
-    private static void Try(Accelerator accelerator, Accelerator cpu, LearningSetup setup, PpoTrainer trainer, int stage)
+    private static void Try(Accelerator accelerator, Accelerator cpu, LearningSetup setup, ITrainer trainer, int stage)
     {
         const int trials = 32;
         var p = setup.Properties;

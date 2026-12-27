@@ -73,6 +73,7 @@ public static class SceneSerializer
                 ["every"] = learning.Properties.Every,
                 ["imageSize"] = learning.Properties.ImageSize,
                 ["seed"] = learning.Properties.Seed,
+                ["method"] = learning.Properties.Method,
             };
         return root;
     }
@@ -184,12 +185,18 @@ public static class SceneSerializer
             {
                 Learning = new(Deserialize(Child(learning, "unit").ToJsonString()),
                     string.Join('\n', (learning["code"] as JsonArray ?? []).Select(l => (string?)l ?? "")),
-                    new(Get<int>(learning, "units"), Get<double>(learning, "speed"), Get<double>(learning, "trialTime"), Get<int>(learning, "every"), Get<int>(learning, "imageSize"), Get<int>(learning, "seed"))),
+                    new(Get<int>(learning, "units"), Get<double>(learning, "speed"), Get<double>(learning, "trialTime"), Get<int>(learning, "every"), Get<int>(learning, "imageSize"), Get<int>(learning, "seed"), Method(learning))),
             };
         if (scene.View.ActiveCamera is { } active && (scene.Nodes.GetValueOrDefault(active) as SceneObject)?.Trait(TraitKeys.Camera) is null)
             throw Fail("使用中のカメラが見つかりません", "The active camera does not exist");
         return Checked(scene);
     });
+
+    // 後から加えた項目なので、無いファイルは PPO として読む。
+    private static string Method(JsonObject learning) =>
+        learning["method"] is null ? LearningMethods.Ppo
+        : Get<string>(learning, "method") is var method && LearningMethods.Known(method) ? method
+        : throw Fail($"不明な学習手法「{method}」です", $"Unknown learning method \"{method}\"");
 
     private static JsonObject ReadHeader(string json, string format)
     {

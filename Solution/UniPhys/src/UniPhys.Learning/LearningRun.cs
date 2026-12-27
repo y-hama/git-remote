@@ -20,7 +20,7 @@ public sealed class LearningRun : IDisposable
     private readonly CancellationTokenSource stop = new();
     private readonly Accelerator training, showing;
     private readonly UserWorld world, shown;
-    private readonly PpoTrainer trainer, follower;
+    private readonly ITrainer trainer, follower;
     private readonly Thread learning, acting;
     private readonly ManualResetEventSlim watched = new();
     private readonly Scene unit;
@@ -40,18 +40,18 @@ public sealed class LearningRun : IDisposable
         this.records = records is null ? null : new(records);
         this.recordEvery = Math.Max(1, recordEvery);
         (this.setup, unit, Units) = (setup, setup.Unit, setup.Properties.Units);
-        var (p, settings) = (setup.Properties, new PpoSettings(Seed: setup.Properties.Seed));
+        var p = setup.Properties;
         try
         {
             training = devices.CreateAccelerator(DeviceRole.Physics);
             showing = devices.CreateCpuAccelerator();
             world = new(training, unit, setup.Code, p, meshes, f => meshes(f)?.Mesh, p.Units);
-            trainer = new(training, world, settings);
+            trainer = Trainers.Create(training, world, p.Method, p.Seed);
             shown = new(showing, unit, setup.Code, p, meshes, f => meshes(f)?.Mesh, 1);
-            follower = new(showing, shown, settings with { Steps = settings.Batches });
+            follower = Trainers.Follower(showing, shown, p.Method, p.Seed);
             if (from is not null)
             {
-                Staging.Continue(trainer, world, showing, from, meshes);
+                Staging.Continue(trainer, world, showing, from, meshes, p.Method);
                 var (weights, statistics) = trainer.Export();
                 latest = new(weights, statistics, 0);
             }
@@ -61,7 +61,7 @@ public sealed class LearningRun : IDisposable
             Release();
             throw;
         }
-        learning = new(() => Guard(() => Learn(p.Speed, settings.Steps))) { IsBackground = true, Name = "Learning", Priority = ThreadPriority.BelowNormal };
+        learning = new(() => Guard(() => Learn(p.Speed, trainer.Steps))) { IsBackground = true, Name = "Learning", Priority = ThreadPriority.BelowNormal };
         acting = new(() => Guard(() => Act(moved))) { IsBackground = true, Name = "LearnedWorld" };
         learning.Start();
         acting.Start();

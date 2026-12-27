@@ -20,7 +20,7 @@ public sealed class LearningApi(Engine engine, IConfiguration configuration) : L
     {
         var setup = await engine.Invoke(e => e.LearningSetup);
         var p = setup.Properties;
-        var data = new LearningSetupData { Code = setup.Code, Units = p.Units, Speed = p.Speed, TrialTime = p.TrialTime, Every = p.Every, ImageSize = p.ImageSize, Seed = p.Seed, Source = engine.LearningSource };
+        var data = new LearningSetupData { Code = setup.Code, Units = p.Units, Speed = p.Speed, TrialTime = p.TrialTime, Every = p.Every, ImageSize = p.ImageSize, Seed = p.Seed, Method = p.Method, Source = engine.LearningSource };
         try
         {
             var names = Names(setup.Unit);
@@ -44,10 +44,14 @@ public sealed class LearningApi(Engine engine, IConfiguration configuration) : L
         if (r.Units is < 1 or > 65536 || !(r.TrialTime is > 0 and <= 3600) || !(r.Speed is >= 0 and < double.PositiveInfinity) || r.Every is < 1 or > 1000 || r.ImageSize is < 4 or > 256)
             return Task.FromResult(Mapping.Invalid(new("ユニット数は 1〜65536、試しの長さは 3600 秒まで、判断の間隔は 1〜1000、画像は 4〜256 画素にしてください",
                 "Units 1-65536, trial up to 3600 s, interval 1-1000, image 4-256 pixels")));
+        // 古い画面からは、手法が来ない。
+        var method = r.Method.Length == 0 ? LearningMethods.Ppo : r.Method;
+        if (!LearningMethods.Known(method))
+            return Task.FromResult(Mapping.Invalid(new("不明な学習手法です", "Unknown learning method")));
         return engine.Invoke(e =>
         {
             var before = e.LearningSetup;
-            var after = before with { Code = r.Code.ReplaceLineEndings("\n"), Properties = new(r.Units, r.Speed, r.TrialTime, r.Every, r.ImageSize, r.Seed) };
+            var after = before with { Code = r.Code.ReplaceLineEndings("\n"), Properties = new(r.Units, r.Speed, r.TrialTime, r.Every, r.ImageSize, r.Seed, method) };
             if (after != before)
                 e.SetSetup(after);
             return new Result();
