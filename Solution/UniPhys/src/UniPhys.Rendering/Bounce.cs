@@ -130,7 +130,7 @@ public sealed partial class RayTracer
                         if (shape.Rough > 0f && shape.Mirrors)
                         {
                             var (a, b) = AreaLight.Spread(0, AreaLight.Mixed(chance + 0x1B873593u));
-                            (to, share) = Scattered(shape, shade, d * -1f, a, b);
+                            (to, share) = Scattered(shape, shade, d * -1f, a, b, table);
                             on = Float3.Dot(to, n) > 0f ? 1 : 0;
                         }
                         left = left.Times(share) * (1f / odds);

@@ -1,4 +1,5 @@
 using UniPhys.Compute;
+using ILGPU.Runtime;
 using UniPhys.Core;
 
 namespace UniPhys.Rendering.Tests;
@@ -95,18 +96,52 @@ public sealed class MirrorTests : IDisposable
         Assert.Equal(0, image.Rgba[4 * 40]);
     }
 
-    /// <summary>ざらついた金属の板を、真上の平行光で真上から見る。ハイライトの明るさは、色 × 強さ ÷ (4α²)（α は粗さの2乗）。</summary>
+    /// <summary>
+    /// ざらついた金属の板を、真上の平行光で真上から見る。ハイライトの明るさは、色 × 強さ ÷ (4α²)（α は粗さの2乗）の1回の反射の分を、
+    /// 細かい鏡の間で何度も反射する分 1 + 色 × (1 − E) ÷ E（E は1回で返る割合）だけ強めた値。
+    /// </summary>
     [Theory]
-    [InlineData(0.5, 0.2, 0.5, 0.4)]
-    [InlineData(0.7, 0.6, 1, 0.6247)]
-    public void Highlight_of_a_directional_light_matches_the_formula(double roughness, double color, double intensity, double expected)
+    [InlineData(0.5, 0.2, 0.5)]
+    [InlineData(0.7, 0.4, 1)]
+    public void Highlight_of_a_directional_light_matches_the_formula(double roughness, double color, double intensity)
     {
         Guid floor = Guid.NewGuid(), sun = Guid.NewGuid();
         var scene = Build(false,
             Box(floor, new(0, 0, -0.5), new(6, 6, 1), Vector3D.One * color, "metal").Append(Set(floor, TraitKeys.Appearance, "roughness", roughness)),
             [new SceneEdit.AddObject(sun, "平行光", null, [TraitKeys.Light]), Set(sun, TraitKeys.Light, "kind", "directional"), Set(sun, TraitKeys.Light, "intensity", intensity)]);
         var image = tracer.Render(scene, Camera.Of(new FreeCamera(Vector3D.Zero, 8, -Math.PI / 2, Math.PI / 2 - 0.0001, 0.01)), 9, 9);
-        Assert.Equal(expected, Linear(image.Rgba[4 * 40]), 0.006);
+        var alpha = roughness * roughness;
+        // E を、光の来る向きについての積分で求める。真上から見るので、細かい鏡の傾きは、光の向きの傾きの半分。
+        const int steps = 2000;
+        var once = 0.0;
+        for (var i = 0; i < steps; i++)
+        {
+            var angle = (i + 0.5) * Math.PI / 2 / steps;
+            var (cos, up) = (Math.Cos(angle / 2), Math.Cos(angle));
+            var spread = alpha * alpha / (Math.PI * Math.Pow(cos * cos * (alpha * alpha - 1) + 1, 2));
+            var shown = 2 * up / (up + Math.Sqrt(alpha * alpha + (1 - alpha * alpha) * up * up));
+            once += spread * shown / 4 * 2 * Math.PI * Math.Sin(angle) * Math.PI / 2 / steps;
+        }
+        var expected = color * intensity / (4 * alpha * alpha) * (1 + color * (1 - once) / once);
+        Assert.Equal(expected, Linear(image.Rgba[4 * 40]), 0.008);
+    }
+
+    /// <summary>何も吸わない粗い金属は、どの向きから見ても、どの粗さでも、受けた光をすべて返す。</summary>
+    [Theory]
+    [InlineData(0.3, 1)]
+    [InlineData(0.6, 0.7)]
+    [InlineData(1, 1)]
+    [InlineData(1, 0.3)]
+    public void Rough_white_metal_returns_all_light(double roughness, double cos)
+    {
+        using var table = devices.AcceleratorFor(DeviceRole.Rendering).Allocate1D(RayTracer.Albedo.Value);
+        var shape = new ShapeData { Finish = SurfaceFinish.Metal, Color = new(1f, 1f, 1f), Rough = (float)(roughness * roughness) };
+        var view = new Float3((float)Math.Sqrt(1 - cos * cos), 0f, (float)cos);
+        const int across = 128;
+        var sum = 0.0;
+        for (var i = 0; i < across * across; i++)
+            sum += RayTracer.Scattered(shape, new Float3(0f, 0f, 1f), view, (i % across + 0.5f) / across, (i / across + 0.5f) / across, table.View).Share.X;
+        Assert.Equal(1, sum / (across * across), 0.03);
     }
 
     /// <summary>面の光源のハイライトは、光源へ飛ばす光線（粗さ 0.2 以上）と、映り込みの光線（それ未満）のどちらで求めても、同じ明るさになる。</summary>
