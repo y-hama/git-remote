@@ -116,8 +116,6 @@ public sealed class SceneWorld : IWorld
         joints = [.. SceneJoints.Read(scene, [.. rigid.Select(i => (i.Node.Id, i.Group))]).Select(j => (j.Node, j.Joint, scene.WorldPose(j.Node.Id)))];
         drives = [.. joints.Select(j => j.Node.Trait(TraitKeys.Joint)!)];
         owners = [.. joints.Select(j => scene.TopGroup(j.Node.Id))];
-        if (fluid is not null && joints.Length > 0)
-            throw SceneJoints.Fail(joints[0].Node, "を計算できません。流体のあるシーンでは、関節はまだ使えません", "cannot be computed; joints cannot be combined with a fluid yet");
         foreach (var node in scene.Nodes.Values.OfType<SceneObject>().Where(SceneMagnets.Is))
         {
             if (items.FirstOrDefault(i => i.Node.Id == node.Id) is not { } item)

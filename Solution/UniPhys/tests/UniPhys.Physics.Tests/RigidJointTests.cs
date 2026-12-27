@@ -1,4 +1,4 @@
-using UniPhys.Core;
+﻿using UniPhys.Core;
 using UniPhys.Physics.Continuum;
 
 namespace UniPhys.Physics.Tests;
@@ -44,6 +44,39 @@ public sealed class RigidJointTests
     }
 
     private static ConservedTotals Sum(RigidSolver s) => s.Totals().Aggregate((a, b) => a + b);
+
+    /// <summary>力積への応答は、つないだ物まで含む。モーターが角度を保っていれば、2つを一体にした物と同じになる。水を解く時に使う。</summary>
+    [Fact]
+    public void Response_to_impulses_includes_the_joined_bodies()
+    {
+        var box = SolidShape.Box(new(0.1, 0.05, 0.05));
+        ContinuumBody[] bodies = [Body(box, At(-0.1, 0, 0)), Body(box, At(0.1, 0, 0))];
+        var held = new RigidJoint(JointKind.Hinge, 0, 1, default, Vector3D.UnitY) { Motor = new JointMotor.Placing(0, 1, 100) };
+        using var jointed = Solver(default, bodies, held);
+        using var free = Solver(default, bodies, held with { Motor = null });
+        using var whole = new RigidSolver(bodies, [0.01, 0.01], [0, 0], joints: []);
+        var (push, turn) = (new[] { new Vector3D(0, 0, 0.3), default }, new Vector3D[2]);
+        (Vector3D[] Velocity, Vector3D[] Angular) Respond(RigidSolver solver, int[] ids, Vector3D[] impulses, Vector3D[] turns)
+        {
+            var (v, w) = (new Vector3D[ids.Length], new Vector3D[ids.Length]);
+            solver.Respond(ids, impulses, turns, v, w, 0.01);
+            return (v, w);
+        }
+        // 一体の方は、同じ力積を、全体の重心への力積とモーメントにして加える。
+        var one = Respond(whole, [0], [push[0]], [Vector3D.Cross(new(-0.1, 0, 0), push[0])]);
+        var (v, w) = Respond(jointed, [0, 1], push, turn);
+        for (var i = 0; i < 2; i++)
+        {
+            var expected = one.Velocity[0] + Vector3D.Cross(one.Angular[0], new(i == 0 ? -0.1 : 0.1, 0, 0));
+            Assert.InRange((v[i] - expected).Length, 0, 1e-9);
+            Assert.InRange((w[i] - one.Angular[0]).Length, 0, 1e-9);
+        }
+        var loose = Respond(free, [0, 1], push, turn);
+        Assert.True((loose.Angular[0] - loose.Angular[1]).Length > 0.1);
+        // 関節が許さない向きには、ずれない。
+        Vector3D End(int i) => loose.Velocity[i] + Vector3D.Cross(loose.Angular[i], new(i == 0 ? 0.1 : -0.1, 0, 0));
+        Assert.InRange((End(0) - End(1)).Length, 0, 1e-9);
+    }
 
     /// <summary>大きく振れる二重振り子を、角度2つの運動方程式を別に解いた答えと比べる。</summary>
     [Fact]

@@ -432,8 +432,11 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             for (var i = 0; i < bodies.Count; i++)
             {
                 var b = bodies[i];
-                motion[i] = new Twist((b.Velocity + b.Acceleration * half) * (1 / units.Speed), b.Angular * units.Time) + Soften(i, pushed[i]);
+                motion[i] = new Twist((b.Velocity + b.Acceleration * half) * (1 / units.Speed), b.Angular * units.Time);
             }
+            var softened = Soften(pushed);
+            for (var i = 0; i < bodies.Count; i++)
+                motion[i] += softened[i];
             Upload();
         }
         // 圧力の初めの見積もりには、前のステップの値を、刻みの違いに合わせて使う。
@@ -452,9 +455,10 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             press(blocks, blockSize, rules, solids, cells.View, pressure.View, pushes.View);
             var squeezed = new Twist[bodies.Count];
             Receive(squeezed);
+            var softened = Soften(squeezed);
             for (var i = 0; i < bodies.Count; i++)
             {
-                motion[i] += Soften(i, squeezed[i]);
+                motion[i] += softened[i];
                 var total = pushed[i] + squeezed[i];
                 Push(i, total * share);
                 pending[i] = total * (1 - share);
@@ -487,9 +491,9 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         rub(blocks, blockSize, rules, solids, TReal.From(force), 0, cells.View, replies.View, velocity.View, drag.View, image.View, pushes.View, sums.View);
         Receive(behind);
         ease(blocks, blockSize, T.Zero, T.One, image.View, velocity.View, drag.View, velocity.View, lag.View, sums.View);
-        var rate = Sum() + behind.Select((q, i) => q.Dot(Soften(i, q))).Sum();
+        var rate = Sum() + Energy(behind);
         steer(blocks, blockSize, T.Zero, image.View, lag.View, heading.View);
-        turn = [.. behind.Select((q, i) => Soften(i, q))];
+        turn = Soften(behind);
         behind.CopyTo(weigh, 0);
         var goal = Math.Pow(1e-5 * Math.Max(fast, 1e-6), 2) * grid.Cells;
         for (var n = 0; n < MostIterations && rate > goal; n++)
@@ -510,12 +514,13 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
                 gained[i] += weigh[i] * step;
                 behind[i] += (weigh[i] + reaction[i] * -1) * -step;
             }
-            var now = Sum() + behind.Select((q, i) => q.Dot(Soften(i, q))).Sum();
+            var soft = Soften(behind);
+            var now = Sum() + behind.Select((q, i) => q.Dot(soft[i])).Sum();
             var keep = now / rate;
             steer(blocks, blockSize, TReal.From(keep), image.View, lag.View, heading.View);
             for (var i = 0; i < bodies.Count; i++)
             {
-                turn[i] = Soften(i, behind[i]) + turn[i] * keep;
+                turn[i] = soft[i] + turn[i] * keep;
                 weigh[i] = behind[i] + weigh[i] * keep;
             }
             rate = now;
@@ -542,11 +547,19 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
 
     private static Twist ToTwist(WaterPush<T> push) => new(ToVector(push.Linear), ToVector(push.Angular));
 
-    /// <summary>力積から速度の変化を求める。</summary>
-    private Twist Soften(int body, Twist push)
+    private double Energy(Twist[] pushes) => Soften(pushes).Select((s, i) => s.Dot(pushes[i])).Sum();
+
+    /// <summary>力積から速度の変化を求める。固体がつながっていれば、ほかの固体に加えた力積の分も含む。</summary>
+    private Twist[] Soften(Twist[] pushes)
     {
-        var m = motionValues[body];
-        return new(push.Linear * TReal.ToDouble(m.Lightness), ToVector(m.Softness * ToReal(push.Angular)));
+        if (others is not { Linked: true })
+            return [.. pushes.Select((q, i) => new Twist(q.Linear * TReal.ToDouble(motionValues[i].Lightness), ToVector(motionValues[i].Softness * ToReal(q.Angular))))];
+        var (impulses, turns) = (new Vector3D[pushes.Length], new Vector3D[pushes.Length]);
+        for (var i = 0; i < pushes.Length; i++)
+            (impulses[i], turns[i]) = (pushes[i].Linear * (units.Mass * units.Speed), pushes[i].Angular * (units.Mass * units.Speed * units.Length));
+        var (velocity, angular) = (new Vector3D[pushes.Length], new Vector3D[pushes.Length]);
+        others.Respond(impulses, turns, velocity, angular, Math.Max(lastStep, 1e-6) * units.Time);
+        return [.. velocity.Select((v, i) => new Twist(v * (1 / units.Speed), angular[i] * units.Time))];
     }
 
     private void Send(Twist[] values)
@@ -571,7 +584,14 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         if (bodies.Count == 0)
             return;
         press(blocks, blockSize, rules, solids, cells.View, pressures.View, pushes.View);
-        reply(bodies.Count, blocks, solids, pushes.View, replies.View);
+        if (others is { Linked: true })
+        {
+            var totals = new Twist[bodies.Count];
+            Receive(totals);
+            Send(Soften(totals));
+        }
+        else
+            reply(bodies.Count, blocks, solids, pushes.View, replies.View);
     }
 
     /// <summary>固体の位置と速度を計算デバイスへ送る。</summary>
