@@ -5,6 +5,9 @@ namespace UniPhys.Rendering;
 
 public enum ShapeKind { Sphere, Box, Cylinder, Cone, Torus, Mesh, Balls }
 
+/// <summary>不透明な面の仕上げ。</summary>
+public enum SurfaceFinish { Matte, Glossy, Metal }
+
 /// <summary>
 /// 描画する1つの物体。行 R0〜R2 と T は、カメラ中心の座標から「単位形状」の座標への変換。
 /// 単位形状: 半径1の球、±1 の立方体、半径1で z=±1 の円柱、z=−1 が半径1で z=+1 が頂点の円錐、大半径1のトーラス、半径1に収まるメッシュか球の集まり。
@@ -26,6 +29,10 @@ public struct ShapeData
     public float Index;
     /// <summary>透明な物体の中で、光が長さ1を進む間に減る割合（指数の係数）。赤・緑・青の順。</summary>
     public Float3 Absorption;
+    /// <summary>不透明な面の仕上げ。</summary>
+    public SurfaceFinish Finish;
+    /// <summary>つやの面の、表の塗膜の屈折率。</summary>
+    public float Coat;
     /// <summary>温度の色で描く時の、温度の格子の数。描かない時は 0。</summary>
     public int HeatX, HeatY, HeatZ;
     /// <summary>温度の格子の、始めの番号。</summary>
@@ -62,6 +69,26 @@ public struct ShapeData
 
     /// <summary>start から見えるまでに光が length だけ進む時の、光線の始点。</summary>
     public readonly Float3 From(Float3 start, float length) => T + ToLocal(start) + Drift * length;
+
+    /// <summary>周りが映る面か。光速に近い物体は、映り込みを描かない。</summary>
+    public readonly bool Mirrors => Finish != SurfaceFinish.Matte && Gamma == 0f;
+
+    /// <summary>不透明な面の法線との余弦が cos の向きで来た光のうち、鏡のように返る割合。赤・緑・青の順。</summary>
+    /// <remarks>金属は、色を正面の反射率とする Schlick の近似。つやは、表の塗膜のフレネルの式。</remarks>
+    public readonly Float3 Mirrored(float cos)
+    {
+        if (!Mirrors)
+            return new(0f, 0f, 0f);
+        cos = XMath.Clamp(cos, 0f, 1f);
+        if (Finish == SurfaceFinish.Glossy)
+        {
+            var share = Optics.Reflectance(cos, 1f, Coat);
+            return new(share, share, share);
+        }
+        var rest = 1f - cos;
+        var edge = rest * rest * rest * rest * rest;
+        return Color + (new Float3(1f, 1f, 1f) - Color) * edge;
+    }
 
     /// <summary>物体の中を length だけ進んだ後に残る光の割合。</summary>
     public readonly Float3 Remaining(float length) => new(XMath.Exp(-Absorption.X * length), XMath.Exp(-Absorption.Y * length), XMath.Exp(-Absorption.Z * length));

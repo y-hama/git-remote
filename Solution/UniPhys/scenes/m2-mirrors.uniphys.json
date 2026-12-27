@@ -1,0 +1,540 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Normal",
+  "gravity": [
+    0,
+    0,
+    -9.80665
+  ],
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": false,
+    "freeCamera": {
+      "target": [
+        0,
+        0.2,
+        0.45
+      ],
+      "distance": 4.3,
+      "azimuth": -1.5707963267948966,
+      "elevation": 0.27,
+      "fov": 0.66
+    },
+    "indirectLight": false
+  },
+  "nodes": [
+    {
+      "type": "object",
+      "id": "00000001-0000-0000-0000-000000000000",
+      "name": "床（つや）",
+      "position": [
+        0,
+        0,
+        -0.05
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              6,
+              5,
+              0.1
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.32,
+              0.32,
+              0.34
+            ],
+            "finish": "glossy"
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "young": 100000000000.0,
+            "density": 600,
+            "friction": 0.5,
+            "restitution": 0.4
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000002-0000-0000-0000-000000000000",
+      "name": "奥の鏡",
+      "position": [
+        0,
+        1.7,
+        0.8
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              3.2,
+              0.06,
+              1.6
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.92,
+              0.93,
+              0.95
+            ],
+            "finish": "metal"
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "young": 100000000000.0,
+            "density": 600,
+            "friction": 0.5,
+            "restitution": 0.4
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000003-0000-0000-0000-000000000000",
+      "name": "赤い壁",
+      "position": [
+        -2.0,
+        0.4,
+        0.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.08,
+              2.4,
+              1.2
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.75,
+              0.12,
+              0.1
+            ],
+            "finish": "matte"
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "young": 100000000000.0,
+            "density": 600,
+            "friction": 0.5,
+            "restitution": 0.4
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000004-0000-0000-0000-000000000000",
+      "name": "緑の壁",
+      "position": [
+        2.0,
+        0.4,
+        0.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.08,
+              2.4,
+              1.2
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.12,
+              0.6,
+              0.2
+            ],
+            "finish": "matte"
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "young": 100000000000.0,
+            "density": 600,
+            "friction": 0.5,
+            "restitution": 0.4
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000005-0000-0000-0000-000000000000",
+      "name": "金の球",
+      "position": [
+        -0.75,
+        0.35,
+        0.4
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 0.4
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              1.0,
+              0.77,
+              0.34
+            ],
+            "finish": "metal"
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "young": 100000000000.0,
+            "density": 600,
+            "friction": 0.5,
+            "restitution": 0.4
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000006-0000-0000-0000-000000000000",
+      "name": "つやの青い球",
+      "position": [
+        0.15,
+        -0.35,
+        0.3
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 0.3
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.08,
+              0.2,
+              0.75
+            ],
+            "finish": "glossy"
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "young": 100000000000.0,
+            "density": 600,
+            "friction": 0.5,
+            "restitution": 0.4
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000007-0000-0000-0000-000000000000",
+      "name": "ガラス球",
+      "position": [
+        0.95,
+        0.05,
+        0.33
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 0.33
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "material": "clear",
+            "index": 1.5,
+            "transmission": [
+              0.96,
+              0.98,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "young": 100000000000.0,
+            "density": 600,
+            "friction": 0.5,
+            "restitution": 0.4
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000008-0000-0000-0000-000000000000",
+      "name": "銀の輪",
+      "position": [
+        0.3,
+        0.75,
+        0.12
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "torus",
+            "majorRadius": 0.38,
+            "minorRadius": 0.11
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.95,
+              0.93,
+              0.88
+            ],
+            "finish": "metal"
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "young": 100000000000.0,
+            "density": 600,
+            "friction": 0.5,
+            "restitution": 0.4
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000009-0000-0000-0000-000000000000",
+      "name": "大きい面の光源",
+      "position": [
+        -1.6,
+        -1.9,
+        3.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 0.7
+          }
+        },
+        {
+          "key": "light",
+          "values": {
+            "kind": "area",
+            "color": [
+              1,
+              0.95,
+              0.88
+            ],
+            "intensity": 0.26
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000010-0000-0000-0000-000000000000",
+      "name": "青い面の光源",
+      "position": [
+        2.4,
+        -1.6,
+        2.4
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 0.45
+          }
+        },
+        {
+          "key": "light",
+          "values": {
+            "kind": "area",
+            "color": [
+              0.6,
+              0.75,
+              1
+            ],
+            "intensity": 0.08
+          }
+        }
+      ]
+    }
+  ]
+}
