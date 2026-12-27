@@ -399,4 +399,6 @@
   <data name="FlowPhysics" xml:space="preserve"><value>Physics step</value></data>
   <data name="FlowContinue" xml:space="preserve"><value>continue → 3 ↑</value></data>
   <data name="FlowRestart" xml:space="preserve"><value>done / time up → 2 ↑</value></data>
+  <data name="LearningWithFluid" xml:space="preserve"><value>Train in fluid</value></data>
+  <data name="LearningWithFluidHint" xml:space="preserve"><value>Trains one unit while solving the real fluid instead of the water formulas. Very slow: pick a learned result to carry over and use it for finishing</value></data>
 </root>

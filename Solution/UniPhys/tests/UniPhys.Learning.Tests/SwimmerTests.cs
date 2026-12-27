@@ -61,4 +61,28 @@ public sealed class SwimmerTests : IDisposable
             Assert.True(double.IsFinite(a.X) && double.IsFinite(b.X));
         }
     }
+
+    [Fact]
+    public void 学習結果を引き継いで実際の流体で追加の学習を進められる()
+    {
+        var setup = Load();
+        // 試しを2回の判断で終わらせて、流体の世界を作り直すところまで通す。
+        var properties = setup.Properties with { TrialTime = 0.04, Fluid = true };
+        using var world = new UserWorld(Accelerator, setup.Unit, setup.Code, properties, _ => null, _ => null, 1, fluid: true);
+        var (start, _) = world.Posture();
+        var settings = new PpoSettings(Steps: 4) { Policy = [16], Critic = [16] };
+        using var trainer = new PpoTrainer(Accelerator, world, settings);
+        trainer.Continue(trainer.Export());
+        trainer.Learn();
+        Assert.True(double.IsFinite(trainer.Read().Reward));
+        // 4回の判断の終わりは、2回目の試しの終わりなので、始まりの位置に戻っている。
+        Assert.True((world.Posture().Center - start).Length < 1e-4);
+    }
+
+    [Fact]
+    public void 流体で学ぶ設定は保存して読み込める()
+    {
+        var scene = Scene.Create() with { Learning = Load() with { Properties = Load().Properties with { Fluid = true } } };
+        Assert.True(SceneSerializer.Deserialize(SceneSerializer.Serialize(scene)).Learning!.Properties.Fluid);
+    }
 }

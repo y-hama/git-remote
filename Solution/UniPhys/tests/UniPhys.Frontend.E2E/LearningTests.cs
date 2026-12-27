@@ -232,6 +232,8 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
         await page.GetByTestId("learning-open").ClickAsync();
         await page.GetByTestId("learning-units").FillAsync("8");
         await page.GetByTestId("learning-units").BlurAsync();
+        await Expect(page.GetByTestId("learning-fluid")).Not.ToBeCheckedAsync();
+        await Shot(page, "water-0-学習設定");
         await page.GetByTestId("learning-run").ClickAsync();
         await Expect(page.GetByTestId("learning-status")).ToContainTextAsync(new Regex("更新 [1-9]"), new() { Timeout = 30000 });
         // 学習結果を保存してシーンで動かすと、流体と式の水の差が下に出る。
@@ -253,6 +255,10 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
             if (Environment.GetEnvironmentVariable("UNIPHYS_SHOTS") is { Length: > 0 })
                 await Task.Delay(8000);
             await Shot(page, "water-2-差の表示");
+            // 「近似」タブに、学習の水が式であることを示す。
+            await page.GetByTestId("StatApproximation").ClickAsync();
+            await Expect(page.GetByTestId("approximations")).ToContainTextAsync("学習の水");
+            await Shot(page, "water-3-近似");
             await page.GetByTestId("autonomy-stop").ClickAsync();
         }
         finally

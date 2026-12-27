@@ -20,7 +20,7 @@ public sealed class LearningApi(Engine engine, IConfiguration configuration) : L
     {
         var setup = await engine.Invoke(e => e.LearningSetup);
         var p = setup.Properties;
-        var data = new LearningSetupData { Code = setup.Code, Units = p.Units, Speed = p.Speed, TrialTime = p.TrialTime, Every = p.Every, ImageSize = p.ImageSize, Seed = p.Seed, Source = engine.LearningSource };
+        var data = new LearningSetupData { Code = setup.Code, Units = p.Units, Speed = p.Speed, TrialTime = p.TrialTime, Every = p.Every, ImageSize = p.ImageSize, Seed = p.Seed, Fluid = p.Fluid, Source = engine.LearningSource };
         try
         {
             var names = Names(setup.Unit);
@@ -47,7 +47,7 @@ public sealed class LearningApi(Engine engine, IConfiguration configuration) : L
         return engine.Invoke(e =>
         {
             var before = e.LearningSetup;
-            var after = before with { Code = r.Code.ReplaceLineEndings("\n"), Properties = new(r.Units, r.Speed, r.TrialTime, r.Every, r.ImageSize, r.Seed) };
+            var after = before with { Code = r.Code.ReplaceLineEndings("\n"), Properties = new(r.Units, r.Speed, r.TrialTime, r.Every, r.ImageSize, r.Seed, r.Fluid) };
             if (after != before)
                 e.SetSetup(after);
             return new Result();

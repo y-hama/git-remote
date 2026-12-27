@@ -33,11 +33,13 @@ internal sealed class BatchPhysics(SceneBatch batch) : IUnitPhysics
 
 /// <summary>
 /// 水を格子で解きながら、1つのユニットを動かす。状態は、たくさんの世界と同じ並び（StateLayout）で書くので、同じコードで観測を作れる。
-/// 触れている力は 0 とする。やり直しはできない。
+/// 触れている力は 0 とする。やり直す時は、シーンの初めから作り直す。
 /// </summary>
 internal sealed class FluidPhysics : IUnitPhysics
 {
-    private readonly SceneWorld world;
+    private SceneWorld world;
+    private readonly Func<SceneWorld> create;
+    private bool moved;
     private readonly SceneBatch like;
     private double owed;
 
@@ -45,7 +47,8 @@ internal sealed class FluidPhysics : IUnitPhysics
     public FluidPhysics(Scene scene, Accelerator accelerator, Func<string, Mesh?> meshes, SceneBatch like)
     {
         this.like = like;
-        world = new(scene, accelerator, meshes);
+        create = () => new(scene, accelerator, meshes);
+        world = create();
     }
 
     public void Dispose() => world.Dispose();
@@ -54,6 +57,7 @@ internal sealed class FluidPhysics : IUnitPhysics
     {
         for (owed += like.TimeStep; owed >= world.TimeStep / 2; owed -= world.TimeStep)
             world.Step();
+        moved = true;
         if (world.Halt is { } why)
             throw new BatchException(why.Ja);
     }
@@ -88,6 +92,11 @@ internal sealed class FluidPhysics : IUnitPhysics
 
     public void Reset(ArrayView<int> marked)
     {
+        if (!moved || marked.SubView(0, 1).GetAsArray()[0] == 0)
+            return;
+        world.Dispose();
+        world = create();
+        (owed, moved) = (0, false);
     }
 
     public Action<ArrayView<JointGoal>> Commander(IReadOnlyList<(Guid Joint, JointControl Control, double Fastest, double Most)> goals) => view =>

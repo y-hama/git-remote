@@ -173,6 +173,7 @@ message LearningSetupData {
   int32 every = 5;        // 方策を呼ぶ間隔（物理のステップ数）
   int32 image_size = 6;
   int32 seed = 7;
+  bool fluid = 16;       // 実際の流体を解きながら、1つのユニットで学ぶ
   // ここから下は Get だけが返す。コードで指せる名前。調べられない時は reason
   repeated string bodies = 8;
   repeated string joints = 9;

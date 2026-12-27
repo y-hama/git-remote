@@ -39,13 +39,19 @@ public sealed class LearningRun : IDisposable
     {
         this.records = records is null ? null : new(records);
         this.recordEvery = Math.Max(1, recordEvery);
-        (this.setup, unit, Units) = (setup, setup.Unit, setup.Properties.Units);
-        var (p, settings) = (setup.Properties, new PpoSettings(Seed: setup.Properties.Seed));
+        (this.setup, unit, Units) = (setup, setup.Unit, setup.Properties.Fluid ? 1 : setup.Properties.Units);
+        var p = setup.Properties;
+        var settings = new PpoSettings(Seed: p.Seed);
+        // 実際の流体は世界が1つなので、1回に長めに経験を集め、ゆっくり変える。
+        if (p.Fluid)
+            settings = settings with { Steps = FluidSteps, Rate = 3e-4 };
         try
         {
             training = devices.CreateAccelerator(DeviceRole.Physics);
             showing = devices.CreateCpuAccelerator();
-            world = new(training, unit, setup.Code, p, meshes, f => meshes(f)?.Mesh, p.Units);
+            world = new(training, unit, setup.Code, p, meshes, f => meshes(f)?.Mesh, Units, fluid: p.Fluid);
+            if (p.Fluid && !world.Wet)
+                throw new UserCodeException("「流体で学ぶ」は、流体の物があるユニットでだけ使えます");
             trainer = new(training, world, settings);
             shown = new(showing, unit, setup.Code, p, meshes, f => meshes(f)?.Mesh, 1);
             follower = new(showing, shown, settings with { Steps = settings.Batches });
@@ -78,6 +84,10 @@ public sealed class LearningRun : IDisposable
     private volatile bool recorded;
 
     public int Units { get; }
+    /// <summary>流体で学ぶ時に、1回の学習で集める判断の数。</summary>
+    private const int FluidSteps = 64;
+    /// <summary>学習する世界の水を、式で表しているか。</summary>
+    public bool FormulaWater => world.Wet && !setup.Properties.Fluid;
     /// <summary>学習結果を記録したか。</summary>
     public bool Recorded => recorded;
     /// <summary>今までに学習した結果。まだ1回も学習していなければ null。</summary>

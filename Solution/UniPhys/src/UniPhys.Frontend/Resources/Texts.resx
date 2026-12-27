@@ -399,4 +399,6 @@
   <data name="FlowPhysics" xml:space="preserve"><value>物理計算で状態が変わる</value></data>
   <data name="FlowContinue" xml:space="preserve"><value>続けるときは3に戻る ↑</value></data>
   <data name="FlowRestart" xml:space="preserve"><value>打ち切りか時間切れで2に戻る ↑</value></data>
+  <data name="LearningWithFluid" xml:space="preserve"><value>流体で学ぶ</value></data>
+  <data name="LearningWithFluidHint" xml:space="preserve"><value>水を式で表さず、実際の流体を解きながら1つのユニットで学びます。とても遅いので、「引き継ぐ」で学習結果を選んで仕上げに使います</value></data>
 </root>
