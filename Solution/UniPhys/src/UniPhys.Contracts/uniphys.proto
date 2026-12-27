@@ -42,6 +42,7 @@ service LearningService {
   rpc ListResults(Empty) returns (ResultList);       // 学習中に記録した学習結果の一覧
   rpc CompareResults(CompareRequest) returns (Comparison);  // 学習を実行した分ごとの記録を、見比べる
   rpc SetSource(PathRequest) returns (Result);       // 次の学習が引き継ぐ学習結果。空のパスは、初めから学ぶ
+  rpc RunPlan(PathRequest) returns (Result);         // 学習の計画の段階を、順に裏で学ぶ
 }
 service ViewService {
   rpc SetView(ViewRequest) returns (Result);
@@ -208,6 +209,7 @@ message LearningData {
   string autonomy_error = 10;
   bool recorded = 11;           // 今の学習の学習結果を記録した
   FluidCheckData check = 12;    // 流体のあるシーンで自律で動かしている間だけ
+  string plan = 13;             // 学習の計画を実行中の段階（番号/数 名前）。計画でなければ空
 }
 
 message FluidCheckData {

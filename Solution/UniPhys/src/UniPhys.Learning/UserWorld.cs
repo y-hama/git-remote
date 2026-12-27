@@ -111,7 +111,7 @@ public sealed class UserWorld : ILearningWorld
                 Seen = Take<float>((long)worlds * eyes.Count * Features.Most), Ages = Take<int>((long)worlds * 2), Layout = layout,
             };
             featureCounts = Take<int>((long)worlds * eyes.Count);
-            observed = Take<float>((long)worlds * Observation.Most);
+            observed = Take<float>((long)worlds * Observation.Most * 2);
             observationCounts = Take<int>(worlds);
 
             command = physics.Commander([.. chosen.Select(m => (joints[m.Joint], m.Torque != 0 ? JointControl.Torque : JointControl.Angle, 20.0, (double)m.Most))]);
@@ -169,6 +169,23 @@ public sealed class UserWorld : ILearningWorld
     {
         using var batch = new SceneBatch(scene, accelerator, mesh, 1);
         return Names(scene, batch);
+    }
+
+    /// <summary>
+    /// 方策に見せる値の呼び名。値の順。引き継ぐ時は、同じ呼び名の値を対応づける。
+    /// 呼び名は、まとまりの番号とその中の順。前の行動は、関節の名前。
+    /// </summary>
+    public IReadOnlyList<string> ObservationNames()
+    {
+        var keys = observed.SubView((long)Worlds * Observation.Most, Observations).GetAsArray();
+        var seen = new Dictionary<int, int>();
+        return [.. keys.Select(key =>
+        {
+            var group = (int)key;
+            var at = seen.GetValueOrDefault(group);
+            seen[group] = at + 1;
+            return group == Observation.LastActions ? $"@{ActionJoints[at % Actions]}#{at / Actions}" : $"{group}#{at}";
+        })];
     }
 
     public int Worlds => scene.Worlds;

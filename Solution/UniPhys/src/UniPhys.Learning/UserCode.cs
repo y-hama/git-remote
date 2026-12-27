@@ -187,6 +187,9 @@ public static partial class UserCode
         return (IUserKernels)Activator.CreateInstance(assembly.GetType("UserTask")!)!;
     }
 
+    /// <summary>まとまりの名前を、いつも同じ正の番号にする（FNV-1a）。float で正確に表せる大きさにする。</summary>
+    internal static int GroupKey(string name) => name.Length == 0 ? 0 : (int)(name.Aggregate(2166136261u, (h, c) => (h ^ c) * 16777619u) % 16000000u) + 1;
+
     private static string Describe(Diagnostic d)
     {
         var at = d.Location.GetMappedLineSpan();
@@ -201,6 +204,9 @@ public static partial class UserCode
         public override SyntaxNode? VisitInvocationExpression(InvocationExpressionSyntax node)
         {
             var visited = (InvocationExpressionSyntax)base.VisitInvocationExpression(node)!;
+            if (node.Expression is MemberAccessExpressionSyntax { Name.Identifier.Text: "Group" }
+                && visited.ArgumentList.Arguments is [{ Expression: LiteralExpressionSyntax { Token.Value: string group } text }])
+                return visited.ReplaceNode(text, SyntaxFactory.LiteralExpression(SyntaxKind.NumericLiteralExpression, SyntaxFactory.Literal(GroupKey(group))).WithTriviaFrom(text));
             if (node.Expression is not MemberAccessExpressionSyntax member || member.Name.Identifier.Text is not ("Body" or "Joint" or "Camera")
                 || visited.ArgumentList.Arguments is not [{ Expression: LiteralExpressionSyntax { Token.Value: string name } literal }, ..])
                 return visited;

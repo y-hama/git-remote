@@ -226,6 +226,46 @@ public sealed class LearningApi(Engine engine, IConfiguration configuration) : L
         }
     }
 
+    public override async Task<Result> RunPlan(PathRequest request, ServerCallContext context)
+    {
+        await building.WaitAsync(context.CancellationToken);
+        try
+        {
+            if (await engine.Invoke(e => e.Busy))
+                return SceneApi.Recording;
+            var plan = LearningPlan.Load(Path.GetFullPath(request.Path));
+            foreach (var setup in plan.Setups)
+                engine.Meshes.LoadAll(setup.Unit);
+            engine.SwapPlan(null)?.Dispose();
+            (await engine.Invoke(e => e.TakeLearning()))?.Dispose();
+            var watching = false;
+            var records = Path.Combine(RecordsRoot, DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture));
+            engine.SwapPlan(new PlanRun(engine.Devices, plan, engine.Meshes.Find, engine.Redraw, records,
+                started: run =>
+                {
+                    run.Watching = watching;
+                    engine.Invoke(e => { e.SetLearning(run)?.Dispose(); return true; }).Wait();
+                },
+                ended: () =>
+                {
+                    if (engine.Invoke(e => e.TakeLearning()).Result is not { } before)
+                        return;
+                    watching = before.Watching;
+                    before.Dispose();
+                }));
+            await engine.Invoke(e => { e.CloseLearning(); return true; });
+            return new();
+        }
+        catch (UserCodeException e)
+        {
+            return Mapping.Invalid(new(e.Message, e.Message));
+        }
+        finally
+        {
+            building.Release();
+        }
+    }
+
     public override Task<Result> SaveResult(PathRequest request, ServerCallContext context)
     {
         if (engine.Learning?.Result is not { } result)
@@ -348,7 +388,8 @@ public sealed class LearningApi(Engine engine, IConfiguration configuration) : L
                         var from = engine.LearningSource is { Length: > 0 } source ? LearnedPolicy.Load(source) : null;
                         if (from is not null)
                             engine.Meshes.LoadAll(from.Setup.Unit);
-                        // 前の学習を先に終え、デバイスのメモリを空ける。
+                        // 前の学習と計画を先に終え、デバイスのメモリを空ける。
+                        engine.SwapPlan(null)?.Dispose();
                         var before = await engine.Invoke(e => e.TakeLearning());
                         before?.Dispose();
                         var run = await Task.Run(() => new LearningRun(engine.Devices, setup, engine.Meshes.Find, engine.Redraw,
@@ -377,6 +418,7 @@ public sealed class LearningApi(Engine engine, IConfiguration configuration) : L
                 await recording.WaitAsync();
                 try
                 {
+                    engine.SwapPlan(null)?.Dispose();
                     (await engine.Invoke(e => e.TakeLearning()))?.Dispose();
                 }
                 finally

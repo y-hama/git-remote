@@ -310,6 +310,9 @@
   <data name="LearningResultsRun" xml:space="preserve"><value>Run</value></data>
   <data name="LearningResultsOpen" xml:space="preserve"><value>Open a file…</value></data>
   <data name="LearningResultsClose" xml:space="preserve"><value>Close</value></data>
+  <data name="LearningPlan" xml:space="preserve"><value>Run plan…</value></data>
+  <data name="LearningPlanHint" xml:space="preserve"><value>Pick a learning plan file and learn its stages in order, each continuing from the previous one</value></data>
+  <data name="LearningPlanStarted" xml:space="preserve"><value>Started the learning plan</value></data>
   <data name="LearningSource" xml:space="preserve"><value>Continue from…</value></data>
   <data name="LearningSourceHint" xml:space="preserve"><value>Pick the result of the previous stage and keep learning from it</value></data>
   <data name="LearningSourceClear" xml:space="preserve"><value>Do not carry over; learn from scratch</value></data>

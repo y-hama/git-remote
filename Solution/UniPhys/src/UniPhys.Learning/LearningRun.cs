@@ -35,7 +35,7 @@ public sealed class LearningRun : IDisposable
     /// <param name="from">引き継いで学習を始める、前の段階の学習結果。無ければ初めから学ぶ。</param>
     /// <exception cref="UserCodeException">コードをコンパイルできないか、設定が正しくないか、引き継ぐ学習結果と合わない。</exception>
     /// <exception cref="UniPhys.Physics.Continuum.BatchException">まだ同時に動かせない物がある。</exception>
-    public LearningRun(ComputeDevices devices, LearningSetup setup, Func<string, MeshBvh?> meshes, Action moved, string? records = null, int recordEvery = RecordEvery, LearnedPolicy? from = null)
+    public LearningRun(ComputeDevices devices, LearningSetup setup, Func<string, MeshBvh?> meshes, Action moved, string? records = null, int recordEvery = RecordEvery, LearnedPolicy? from = null, long limit = long.MaxValue)
     {
         (folder, this.records) = (records, records is null ? null : new(records));
         this.recordEvery = Math.Max(1, recordEvery);
@@ -58,7 +58,7 @@ public sealed class LearningRun : IDisposable
             follower = Trainers.Follower(showing, shown, p.Method, p.Seed);
             if (from is not null)
             {
-                Staging.Continue(trainer, world, showing, from, meshes, p.Method);
+                Transfer.Continue(trainer, world, showing, from, meshes, p.Method);
                 var (weights, statistics) = trainer.Export();
                 latest = new(weights, statistics, 0);
             }
@@ -68,6 +68,7 @@ public sealed class LearningRun : IDisposable
             Release();
             throw;
         }
+        this.limit = limit;
         learning = new(() => Guard(() => Learn(p.Speed, trainer.Steps))) { IsBackground = true, Name = "Learning", Priority = ThreadPriority.BelowNormal };
         acting = new(() => Guard(() => Act(moved))) { IsBackground = true, Name = "LearnedWorld" };
         learning.Start();
@@ -80,12 +81,15 @@ public sealed class LearningRun : IDisposable
     private readonly LearningRecords? records;
     private readonly string? folder;
     private readonly int recordEvery;
+    private readonly long limit;
     private double rewards;
     private int unrecorded;
     private long rounds;
     private volatile bool recorded;
 
     public int Units { get; }
+    /// <summary>決めた回数の学習を終えたか。</summary>
+    public bool Finished => progress.Rounds >= limit;
     /// <summary>流体で学ぶ時に、1回の学習で集める判断の数。</summary>
     private const int FluidSteps = 64;
     /// <summary>学習する世界の水を、式で表しているか。</summary>
@@ -153,7 +157,7 @@ public sealed class LearningRun : IDisposable
     private void Learn(double speed, int steps)
     {
         var clock = Stopwatch.StartNew();
-        while (!stop.IsCancellationRequested)
+        while (!stop.IsCancellationRequested && trainer.Round < limit)
         {
             clock.Restart();
             trainer.Learn();

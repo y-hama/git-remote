@@ -149,6 +149,11 @@ public sealed class Engine : IDisposable
     public RenderedFrame? LatestFrame => frame;
     /// <summary>裏で回している学習。無ければ null。</summary>
     public LearningRun? Learning => learning;
+    private PlanRun? plan;
+    /// <summary>実行中の学習の計画。</summary>
+    public PlanRun? Plan => Volatile.Read(ref plan);
+    /// <summary>実行中の学習の計画を替える。前の計画は、呼んだ側が片付ける。</summary>
+    public PlanRun? SwapPlan(PlanRun? next) => Interlocked.Exchange(ref plan, next);
     /// <summary>学習結果で普段のシーンを動かしている。無ければ null。</summary>
     public PolicyRun? Autonomy => autonomy;
     public ComputeDevices Devices => devices;
@@ -232,6 +237,8 @@ public sealed class Engine : IDisposable
 
     public void Dispose()
     {
+        // 計画は、この後に止まる処理へ頼むので、先に止める。
+        SwapPlan(null)?.Dispose();
         stop.Cancel();
         changed.Set();
         simulation.Join();

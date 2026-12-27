@@ -112,8 +112,7 @@ public sealed class PpoTrainer : ITrainer
         adapt = algebra.Launcher.Load<float, ArrayView<float>, ArrayView<float>>(AdaptKernel);
     }
 
-    /// <summary>方策の網の、初めの層の幅。</summary>
-    public int FirstWidth => settings.Policy.Count > 0 ? settings.Policy[0] : world.Actions;
+    public PolicyShape Shape => new(settings.Policy, 1, 1);
 
     /// <summary>今までに学習した回数。</summary>
     public int Round { get; private set; }

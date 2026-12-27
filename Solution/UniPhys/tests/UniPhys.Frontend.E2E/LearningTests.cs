@@ -208,6 +208,32 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
             await page.GetByTestId("learning-carry-clear").ClickAsync();
             await Expect(page.GetByTestId("learning-carry-name")).ToHaveCountAsync(0);
 
+            // 学習の計画を選ぶと、段階を順に学ぶ。
+            await page.GetByTestId("learning-save").ClickAsync();
+            await page.GetByTestId("file-name").FillAsync("計画の段階");
+            await page.GetByTestId("file-accept").ClickAsync();
+            await Expect(page.GetByTestId("files")).ToHaveCountAsync(0);
+            var stage = Path.Combine(AppFixture.Root.FullName, "scenes", "計画の段階.uniphys-learn.json");
+            var plan = Path.Combine(AppFixture.Root.FullName, "scenes", "計画の確認.uniphys-plan.json");
+            await File.WriteAllTextAsync(plan, """{"stages":[{"name":"土台","setup":"計画の段階.uniphys-learn.json","rounds":2},{"name":"応用","setup":"計画の段階.uniphys-learn.json","rounds":1000}]}""");
+            try
+            {
+                await page.GetByTestId("learning-plan").ClickAsync();
+                await page.GetByTestId("entry").Filter(new() { HasText = "計画の確認" }).ClickAsync();
+                await page.GetByTestId("file-accept").ClickAsync();
+                await Expect(page.GetByTestId("learning-plan-stage")).ToHaveTextAsync("2/2 応用", new() { Timeout = 60000 });
+                await Expect(status).ToContainTextAsync(new Regex("8 ユニット  更新 [1-9]"), new() { Timeout = 60000 });
+                await Shot(page, "16-計画の実行");
+                await page.GetByTestId("learning-stop").ClickAsync();
+                await Expect(status).ToHaveCountAsync(0);
+            }
+            finally
+            {
+                File.Delete(stage);
+                File.Delete(plan);
+            }
+            await page.GetByTestId("learning-open").ClickAsync();
+
             // 学習手法は SAC に替えられ、選んだ手法はユニットと一緒に残る。
             var method = page.GetByTestId("learning-method");
             await Expect(method).ToHaveValueAsync("ppo");

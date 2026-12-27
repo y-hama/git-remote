@@ -4,7 +4,6 @@ using ILGPU.Runtime;
 using UniPhys.Compute;
 using UniPhys.Core;
 using UniPhys.Learning;
-using UniPhys.Physics;
 using UniPhys.Physics.Continuum;
 
 namespace UniPhys.Bench;
@@ -79,91 +78,75 @@ public static class LearningVerification
     }
 
     /// <summary>
-    /// 安定して歩く、目指す方向へ進む、壁を避けるを順に学ぶ。各段階は、前の段階の学習結果を引き継ぐ。段階ごとに学習結果を保存し、
-    /// 探る動きを付けない 32 回の試しで、転んだ回数、進んだ距離、明かりに着いた回数を数える。
+    /// 学習の計画の段階を順に学ぶ。段階ごとに学習結果を保存し、探る動きを付けない 32 回の試しで、
+    /// 途中で打ち切られた回数と、1回の判断の報酬の平均を出す。何を学ぶかは、計画の学習設定が決める。
     /// </summary>
-    public static void Stages(string folder, int[] rounds, int units, string output, string method = LearningMethods.Ppo, bool standOnly = false)
+    public static void Plan(LearningPlan plan, int units, string output, string method = LearningMethods.Ppo)
     {
         using var devices = new ComputeDevices();
         var accelerator = devices.AcceleratorFor(DeviceRole.Physics);
         using var cpu = devices.CreateCpuAccelerator();
-        Console.WriteLine($"デバイス: {accelerator.Name}、ユニット {units} 個、結果の保存先 {Path.GetFullPath(output)}-stage1〜3");
-        LearnedPolicy? before = null;
-        string[] names = standOnly ? ["hidden-light-quadruped-1-stand"] : ["apply-quadruped-1-walk", "apply-quadruped-2-steer", "apply-quadruped-3-avoid"];
-        for (var stage = 0; stage < names.Length; stage++)
+        Console.WriteLine($"デバイス: {accelerator.Name}、結果の保存先 {Path.GetFullPath(output)}-段階の番号");
+        var results = new List<LearnedPolicy>();
+        foreach (var (stage, part) in plan.Stages.Index())
         {
-            var file = $"{names[stage]}.uniphys-learn.json";
-            var setup = SceneSerializer.Load(Path.Combine(folder, "learning", file), out _).Learning!;
-            var p = setup.Properties with { Method = method };
+            var setup = plan.Setups[stage];
+            var p = setup.Properties with { Method = method, Units = units > 0 ? units : setup.Properties.Units };
             setup = setup with { Properties = p };
-            using var world = new UserWorld(accelerator, setup.Unit, setup.Code, p, _ => null, _ => null, units);
+            using var world = new UserWorld(accelerator, setup.Unit, setup.Code, p, _ => null, _ => null, p.Units);
             using var trainer = Trainers.Create(accelerator, world, method, p.Seed);
-            if (before is not null)
-                Staging.Continue(trainer, world, cpu, before, _ => null, method);
-            var count = rounds[Math.Min(stage, rounds.Length - 1)];
+            if (plan.Source(stage) is >= 0 and var source)
+                Transfer.Continue(trainer, world, cpu, results[source], _ => null, method);
             var clock = Stopwatch.StartNew();
-            for (var i = 1; i <= count; i++)
+            Console.WriteLine($"段階 {stage + 1}: {part.Name}（ユニット {p.Units} 個、{part.Rounds} 回）");
+            for (var i = 1; i <= part.Rounds; i++)
             {
                 trainer.Learn();
-                if (i % Math.Max(1, count / 10) == 0)
+                if (i % Math.Max(1, part.Rounds / 10) == 0)
                 {
                     var progress = trainer.Read();
-                    Console.WriteLine($"段階 {stage + 1}: 経験 {(long)i * trainer.Steps * units}、{i}/{count} 回目（{clock.Elapsed.TotalSeconds:F0} 秒）: 報酬 {progress.Reward:F4}、打ち切った割合 {progress.Ended:F4}、広がり {progress.Spread:F2}");
+                    Console.WriteLine($"段階 {stage + 1}: 経験 {(long)i * trainer.Steps * p.Units}、{i}/{part.Rounds} 回目（{clock.Elapsed.TotalSeconds:F0} 秒）: 報酬 {progress.Reward:F4}、打ち切った割合 {progress.Ended:F4}、広がり {progress.Spread:F2}");
                 }
             }
             var (weights, statistics) = trainer.Export();
-            before = new(setup, weights, statistics) { Round = trainer.Round };
+            results.Add(new(setup, weights, statistics) { Round = trainer.Round });
             // 画面の「引き継ぐ…」と「学習結果…」の一覧に出る形で残す。
-            new LearningRecords($"{output}-stage{stage + 1}").Add(before, trainer.Round, trainer.Read().Reward);
-            Try(accelerator, cpu, setup, trainer, stage + 1);
+            new LearningRecords($"{output}-{stage + 1}").Add(results[^1], trainer.Round, trainer.Read().Reward);
+            Try(accelerator, setup, trainer, stage + 1);
         }
     }
 
-    private static void Try(Accelerator accelerator, Accelerator cpu, LearningSetup setup, ITrainer trainer, int stage)
+    private static void Try(Accelerator accelerator, LearningSetup setup, ITrainer trainer, int stage)
     {
         const int trials = 32;
         var p = setup.Properties;
         using var test = new UserWorld(accelerator, setup.Unit, setup.Code, p with { Seed = p.Seed + 99 }, _ => null, _ => null, trials);
-        var names = UserWorld.NamesOf(cpu, setup.Unit, _ => null);
-        int Named(string name) => names.Bodies.Index().Single(b => b.Item == name || b.Item.EndsWith("." + name, StringComparison.Ordinal)).Index;
-        int torso = Named("Torso"), lamp = Named("Lamp");
         using var seen = accelerator.Allocate1D<float>(trials * test.Observations);
         using var all = accelerator.Allocate1D<float>(trials * test.States);
         using var action = accelerator.Allocate1D<float>(trials * test.Actions);
         using var reward = accelerator.Allocate1D<float>(trials);
         using var ended = accelerator.Allocate1D<int>(trials);
-        var (over, fallen, reached) = (new bool[trials], new bool[trials], new bool[trials]);
-        var start = new (float X, float Y)[trials];
-        var far = new double[trials];
+        var (over, stopped) = (new bool[trials], new bool[trials]);
+        double sum = 0;
+        var count = 0;
         var steps = (int)(p.TrialTime / test.Time) - 1;
         for (var i = 0; i < steps; i++)
         {
             test.Observe(seen.View, all.View);
+            trainer.Decide(seen.View, action.View, trials);
+            test.Act(action.View, reward.View, ended.View);
             accelerator.Synchronize();
-            var values = all.GetAsArray1D();
+            var (ends, rewards) = (ended.GetAsArray1D(), reward.GetAsArray1D());
             for (var w = 0; w < trials; w++)
             {
                 if (over[w])
                     continue;
-                (float X, float Y) At(int body) => (values[w * test.States + test.Observations + body * StateLayout.Body], values[w * test.States + test.Observations + body * StateLayout.Body + 1]);
-                var me = At(torso);
-                if (i == 0)
-                    start[w] = me;
-                far[w] = Math.Sqrt(Math.Pow(me.X - start[w].X, 2) + Math.Pow(me.Y - start[w].Y, 2));
-                var light = At(lamp);
-                reached[w] |= Math.Sqrt(Math.Pow(me.X - light.X, 2) + Math.Pow(me.Y - light.Y, 2)) < 0.8;
-            }
-            trainer.Decide(seen.View, action.View, trials);
-            test.Act(action.View, reward.View, ended.View);
-            accelerator.Synchronize();
-            var ends = ended.GetAsArray1D();
-            for (var w = 0; w < trials; w++)
-            {
-                fallen[w] |= !over[w] && ends[w] == (int)WorldEnd.Ended;
-                over[w] |= ends[w] != 0;
+                (sum, count) = (sum + rewards[w], count + 1);
+                stopped[w] = ends[w] == (int)WorldEnd.Ended;
+                over[w] = ends[w] != 0;
             }
         }
-        Console.WriteLine($"段階 {stage} の試し: 転んだ {fallen.Count(x => x)}/{trials}、始まりからの距離の平均 {far.Average():F2} m、明かりの 0.8 m 以内に着いた {reached.Count(x => x)}/{trials}");
+        Console.WriteLine($"段階 {stage} の試し: 途中で打ち切り {stopped.Count(x => x)}/{trials}、1回の判断の報酬の平均 {sum / Math.Max(1, count):F4}");
     }
 
     /// <summary>L-5: 四足歩行ロボットが、指示された前向きの速さで歩くことを学び、100 回の試しで、速さの差と転んだ回数を数える。</summary>

@@ -310,6 +310,9 @@
   <data name="LearningResultsRun" xml:space="preserve"><value>動かす</value></data>
   <data name="LearningResultsOpen" xml:space="preserve"><value>ファイルから開く…</value></data>
   <data name="LearningResultsClose" xml:space="preserve"><value>閉じる</value></data>
+  <data name="LearningPlan" xml:space="preserve"><value>計画を実行…</value></data>
+  <data name="LearningPlanHint" xml:space="preserve"><value>学習の計画のファイルを選び、段階を順に学ぶ。各段階は前の段階の結果を引き継ぐ</value></data>
+  <data name="LearningPlanStarted" xml:space="preserve"><value>学習の計画を始めました</value></data>
   <data name="LearningSource" xml:space="preserve"><value>引き継ぐ…</value></data>
   <data name="LearningSourceHint" xml:space="preserve"><value>前の段階の学習結果を選び、その続きから学ぶ</value></data>
   <data name="LearningSourceClear" xml:space="preserve"><value>引き継がずに、初めから学ぶ</value></data>

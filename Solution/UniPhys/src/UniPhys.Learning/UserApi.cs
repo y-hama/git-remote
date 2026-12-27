@@ -127,13 +127,27 @@ public struct Observation
     public ArrayView<float> To;
     [EditorBrowsable(EditorBrowsableState.Never)]
     public int Start, Count;
+    private int group;
 
     public void Add(float value)
     {
+        // 値の後ろ半分に、どのまとまりの値かを書く。引き継ぐ時に、同じ意味の値を対応づける。
         if (Count < Most)
+        {
             To[Start + Count] = value;
+            To[(int)(To.Length / 2) + Start + Count] = group;
+        }
         Count++;
     }
+
+    /// <summary>
+    /// 後に続く値に、まとまりの名前を付ける。学習結果を別の学習へ引き継ぐ時は、同じ名前のまとまりの値どうしを順に対応づける。
+    /// 名前を付けていれば、まとまりを足しても、並べ替えても、外しても引き継げる。
+    /// </summary>
+    public void Group(string name) { }
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public void Group(int key) => group = key;
 
     public void Add(float a, float b) { Add(a); Add(b); }
     public void Add(float a, float b, float c) { Add(a); Add(b); Add(c); }
@@ -141,9 +155,15 @@ public struct Observation
     /// <summary>前に選んだ行動を、すべて加える。</summary>
     public void AddLastActions(Unit unit)
     {
+        var own = group;
+        group = LastActions;
         for (var i = 0; i < unit.ActionCount; i++)
             Add(unit.Action(i));
+        group = own;
     }
+
+    /// <summary>前の行動のまとまり。引き継ぐ時は、関節の名前で対応づける。</summary>
+    internal const int LastActions = -1;
 }
 
 /// <summary>画像から取り出した値を集める。</summary>

@@ -30,7 +30,7 @@ public sealed record PhysicsSample(double Time, PhysicsData Data);
 /// </summary>
 public sealed class AppState : BackgroundService
 {
-    public static readonly ImmutableArray<string> SceneFiles = [".uniphys.json"], MeshFiles = [".stl", ".obj"], GroupFiles = [".uniphys-group.json"], LearningFiles = [".uniphys-learn.json"], ResultFiles = [".uniphys-policy.json"];
+    public static readonly ImmutableArray<string> SceneFiles = [".uniphys.json"], MeshFiles = [".stl", ".obj"], GroupFiles = [".uniphys-group.json"], LearningFiles = [".uniphys-learn.json"], ResultFiles = [".uniphys-policy.json"], PlanFiles = [".uniphys-plan.json"];
 
     private readonly SceneService.SceneServiceClient scenes;
     private readonly SimulationService.SimulationServiceClient simulation;
@@ -177,6 +177,17 @@ public sealed class AppState : BackgroundService
             return;
         if (Report(await Call(learning.SaveAsync(new() { Path = path }))))
             Notify(L["LearningSaved"], false);
+    }));
+
+    public void RunPlan() => ShowFiles(new(false, PlanFiles, "", async path =>
+    {
+        if (Setup is { } now && !await SaveSetup(now))
+            return;
+        if (!Report(await Call(learning.RunPlanAsync(new() { Path = path }))))
+            return;
+        (Selected, Setup, CodeTab, CodeReport) = ([], null, false, null);
+        await RefreshScene();
+        Notify(L["LearningPlanStarted"], false);
     }));
 
     public void LoadLearning() => ShowFiles(new(false, LearningFiles, "", async path =>

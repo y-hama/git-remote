@@ -13,6 +13,7 @@
     }
     <button data-testid="learning-load" title="@L["LearningFileHint"]" @onclick="App.LoadLearning">@L["LearningLoad"]</button>
     <button data-testid="learning-save" title="@L["LearningFileHint"]" @onclick="App.SaveLearning">@L["LearningSave"]</button>
+    <button data-testid="learning-plan" title="@L["LearningPlanHint"]" @onclick="App.RunPlan">@L["LearningPlan"]</button>
     <button data-testid="learning-carry" title="@L["LearningSourceHint"]" @onclick="App.PickSource">@L["LearningSource"]</button>
     @if (App.Setup is { Source.Length: > 0 } carried)
     {

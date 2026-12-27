@@ -1,8 +1,10 @@
 using System.Runtime.InteropServices;
 using UniPhys.Bench;
 using UniPhys.Compute;
+using UniPhys.Core;
+using UniPhys.Learning;
 
-// 実機のデバイスと物理の計算の速さを調べ、結果を Markdown の表で出力する。`verify [格子の数]` で、物理の合格基準（docs/plan/M1.md）、`fluid [格子の数]` で流体の合格基準（docs/plan/M2.md）、`field` で電磁気の合格基準（docs/plan/M5.md）、`learning` で振り子の学習の合格基準（docs/plan/M10.md の L-4）、`learning quadruped [更新の回数]` で四足歩行の学習（L-5）を測る。`learning stages [段階1の回数] [段階2の回数] [段階3の回数] [ユニット数]` で、安定して歩く、目指す方向へ進む、壁を避けるを順に学ぶ。
+// 実機のデバイスと物理の計算の速さを調べ、結果を Markdown の表で出力する。`verify [格子の数]` で、物理の合格基準（docs/plan/M1.md）、`fluid [格子の数]` で流体の合格基準（docs/plan/M2.md）、`field` で電磁気の合格基準（docs/plan/M5.md）、`learning` で振り子の学習の合格基準（docs/plan/M10.md の L-4）、`learning quadruped [更新の回数]` で四足歩行の学習（L-5）を測る。`learning plan <計画のファイル> [ユニット数]` で、学習の計画の段階を順に学ぶ。
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 if (args is ["verify", ..])
 {
@@ -19,11 +21,10 @@ if (args is ["water", ..])
     PhysicsVerification.RunWater(args.Length > 1 ? int.Parse(args[1]) : 16);
     return;
 }
-if (args is ["learning", "stages", ..])
+if (args is ["learning", "plan", var file, ..])
 {
-    int Number(int at, int otherwise) => args.Length > at ? int.Parse(args[at]) : otherwise;
-    LearningVerification.Stages("scenes", [Number(2, 300), Number(3, 700), Number(4, 1500)], Number(5, 256),
-        Path.Combine("scenes", "results", $"stages-{DateTime.Now:yyyy-MM-dd_HH-mm-ss}"));
+    LearningVerification.Plan(LearningPlan.Load(file), args.Length > 3 ? int.Parse(args[3]) : 0,
+        Path.Combine("scenes", "results", $"plan-{DateTime.Now:yyyy-MM-dd_HH-mm-ss}"));
     return;
 }
 // learning compare <ppo|sac> [回数] [成績を測る間隔]: 振り子で、経験の数と時間を比べる
@@ -36,8 +37,9 @@ if (args is ["learning", "compare", var method, ..])
 if (args is ["learning", "stand", var how, ..])
 {
     var count = args.Length > 3 ? int.Parse(args[3]) : 300;
-    LearningVerification.Stages("scenes", [count], args.Length > 4 ? int.Parse(args[4]) : 256,
-        Path.Combine("scenes", "results", $"stand-{how}-{DateTime.Now:yyyy-MM-dd_HH-mm-ss}"), how, standOnly: true);
+    var setup = SceneSerializer.Load(Path.Combine("scenes", "learning", "hidden-light-quadruped-1-stand.uniphys-learn.json"), out _).Learning!;
+    LearningVerification.Plan(new LearningPlan([new("立つ", "", count)]) { Setups = [setup] }, args.Length > 4 ? int.Parse(args[4]) : 256,
+        Path.Combine("scenes", "results", $"stand-{how}-{DateTime.Now:yyyy-MM-dd_HH-mm-ss}"), how);
     return;
 }
 if (args is ["learning", "quadruped", ..])

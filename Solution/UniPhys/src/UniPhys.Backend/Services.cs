@@ -676,7 +676,8 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
         {
             Recorded = engine.Learning?.Recorded ?? false, Autonomous = autonomy is not null, AutonomyError = autonomy?.Error ?? "",
             Editing = s.EditingUnit, Running = run is not null && progress.Error.Length == 0, Watching = run?.Watching == true,
-            Rounds = progress.Rounds, Reward = progress.Reward, Ratio = progress.Ratio, Units = run?.Units ?? 0, Error = progress.Error,
+            Rounds = progress.Rounds, Reward = progress.Reward, Ratio = progress.Ratio, Units = run?.Units ?? 0,
+            Error = progress.Error.Length > 0 ? progress.Error : engine.Plan?.Error ?? "", Plan = engine.Plan?.Status ?? "",
         };
         if (autonomy?.Check is { } check)
             status.Learning.Check = new() { Time = check.Time, Fluid = check.Fluid, Formula = check.Formula, Apart = check.Apart, Turn = check.Turn };

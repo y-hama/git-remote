@@ -1,0 +1,7 @@
+{
+  "stages": [
+    { "name": "安定して歩く", "setup": "apply-quadruped-1-walk.uniphys-learn.json", "rounds": 350 },
+    { "name": "目指す方向へ進む", "setup": "apply-quadruped-2-steer.uniphys-learn.json", "rounds": 300 },
+    { "name": "壁を避ける", "setup": "apply-quadruped-3-avoid.uniphys-learn.json", "rounds": 1500 }
+  ]
+}

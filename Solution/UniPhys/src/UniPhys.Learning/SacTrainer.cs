@@ -163,7 +163,7 @@ public sealed class SacTrainer : ITrainer
         policyInputs.Statistics.CopyFromCPU(from.Statistics);
     }
 
-    public int FirstWidth => settings.Policy.Count > 0 ? settings.Policy[0] : 2 * world.Actions;
+    public PolicyShape Shape => new(settings.Policy, 2, 0);
 
     public void Continue((float[] Weights, float[] Statistics) from)
     {
