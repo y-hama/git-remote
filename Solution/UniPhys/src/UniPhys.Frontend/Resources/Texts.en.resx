@@ -425,4 +425,26 @@
   <data name="CompareRewardNote" xml:space="preserve"><value>Mean reward per decision. Higher is better</value></data>
   <data name="CompareEndedNote" xml:space="preserve"><value>Share of trials ended by Done per decision</value></data>
   <data name="CompareAxis" xml:space="preserve"><value>Horizontal axis: learning rounds</value></data>
+  <data name="Arrange" xml:space="preserve"><value>Arrange</value></data>
+  <data name="ArrangeHint" xml:space="preserve"><value>Arranges the selected objects by their bounding boxes. Ctrl+click selects more than one. A group moves as one piece.</value></data>
+  <data name="SelectedCount" xml:space="preserve"><value>{0} selected</value></data>
+  <data name="ArrangeRest" xml:space="preserve"><value>Drop onto below</value></data>
+  <data name="AlignMin" xml:space="preserve"><value>Min</value></data>
+  <data name="AlignCenter" xml:space="preserve"><value>Center</value></data>
+  <data name="AlignMax" xml:space="preserve"><value>Max</value></data>
+  <data name="AlignMinHint" xml:space="preserve"><value>Align the lower edges on this axis</value></data>
+  <data name="AlignCenterHint" xml:space="preserve"><value>Align the centers on this axis</value></data>
+  <data name="AlignMaxHint" xml:space="preserve"><value>Align the upper edges on this axis</value></data>
+  <data name="Distribute" xml:space="preserve"><value>Distribute</value></data>
+  <data name="DistributeHint" xml:space="preserve"><value>Equal gaps between the two ends (3 or more)</value></data>
+  <data name="ArrangeRow" xml:space="preserve"><value>Row</value></data>
+  <data name="ArrangeRowHint" xml:space="preserve"><value>Pack in a row along this axis</value></data>
+  <data name="ArrangeGrid" xml:space="preserve"><value>Arrange in grid</value></data>
+  <data name="ArrangeCircle" xml:space="preserve"><value>Arrange in circle</value></data>
+  <data name="Snap" xml:space="preserve"><value>Snap</value></data>
+  <data name="SnapOff" xml:space="preserve"><value>Off</value></data>
+  <data name="SnapHint" xml:space="preserve"><value>Snaps positions to this grid when dragging handles. Rotation snaps to 15°, scale to 0.1.</value></data>
+  <data name="ScrubHint" xml:space="preserve"><value>Drag to change (Shift ×10, Ctrl ×0.1). Fields also accept arrow keys and expressions</value></data>
+  <data name="FilterObjects" xml:space="preserve"><value>Filter by name</value></data>
+  <data name="Object" xml:space="preserve"><value>Object</value></data>
 </root>

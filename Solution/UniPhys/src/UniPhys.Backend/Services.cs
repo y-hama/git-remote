@@ -124,7 +124,7 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
             SceneEdit[] edits;
             try
             {
-                edits = [.. request.Edits.SelectMany(i => Mapping.ToCore(i, e.Session.Scene))];
+                edits = [.. request.Edits.SelectMany(i => i.KindCase == EditItem.KindOneofCase.Arrange ? Arrange(e.Session.Scene, i.Arrange) : Mapping.ToCore(i, e.Session.Scene))];
             }
             catch (SceneEditException error)
             {
@@ -143,6 +143,9 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
         e.EndDrag();
         return e.Session.Undo(request.Redo, request.AllowReset).ToProto();
     });
+
+    private IEnumerable<SceneEdit> Arrange(Scene scene, ArrangeEdit a) =>
+        Arrangement.Edits(scene, [.. a.Ids.Select(Mapping.ParseId)], (ArrangeKind)a.Kind, Math.Clamp(a.Axis, 0, 2), file => engine.Meshes.Find(file)?.Mesh);
 
     /// <summary>「追加」で加えた形を、今の視点に合う大きさにして、ほかの物と重ならない所へ置く編集を足す。</summary>
     private IEnumerable<SceneEdit> Placement(Scene scene, SceneEdit[] edits, IEnumerable<EditItem> items)
@@ -546,6 +549,8 @@ public sealed class ViewApi(Engine engine) : ViewService.ViewServiceBase
                 e.View = e.View with { EditingStructure = Mapping.ParseOptionalId(r.EditingStructure) };
             if (r.HasGizmo)
                 e.View = e.View with { GizmoMode = (GizmoMode)r.Gizmo };
+            if (r.HasSnap)
+                e.View = e.View with { Snap = double.IsFinite(r.Snap) ? Math.Clamp(r.Snap, 0, 1000) : 0 };
             if (r.HasWidth && r.HasHeight)
                 e.View = e.View with { Width = Math.Clamp(r.Width, 16, 7680), Height = Math.Clamp(r.Height, 16, 7680) };
             return new Result();
@@ -660,7 +665,7 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
         var status = new StatusData
         {
             State = (RunStateData)s.Run, Revision = s.Revision, Time = s.Time, Step = s.Step, TimeStep = s.TimeStep, TimeScale = s.TimeScale, Dirty = s.Dirty,
-            HistoryStart = s.History.Start, HistoryEnd = s.History.End, EditingStructure = s.EditingStructure.ToProto(), Selection = s.Selection.ToProto(), Gizmo = (GizmoKind)s.GizmoMode, StepsPerSecond = s.StepsPerSecond, CanUndo = s.CanUndo, CanRedo = s.CanRedo,
+            HistoryStart = s.History.Start, HistoryEnd = s.History.End, EditingStructure = s.EditingStructure.ToProto(), Selection = s.Selection.ToProto(), Gizmo = (GizmoKind)s.GizmoMode, Snap = s.Snap, StepsPerSecond = s.StepsPerSecond, CanUndo = s.CanUndo, CanRedo = s.CanRedo,
             Fps = r.Fps, ComputeTime = r.Compute, TransferTime = r.Transfer, EncodeTime = r.Encode, ActualFps = r.ActualFps, Occupancy = r.Occupancy, OccupancyLimit = r.Limit, Overloaded = r.Overloaded,
             PhysicsDevice = devices.DeviceFor(DeviceRole.Physics).Name, RenderingDevice = devices.DeviceFor(DeviceRole.Rendering).Name,
             Pad = UniPhys.Core.Controls.Shown(s.Scene, s.Selection),

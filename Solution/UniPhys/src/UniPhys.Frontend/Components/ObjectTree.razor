@@ -13,6 +13,9 @@
         <button data-testid="delete" disabled="@(!CanChange)" @onclick="Delete">@L["Delete"]</button>
         <button data-testid="duplicate" disabled="@(!CanChange)" @onclick="Duplicate">@L["Duplicate"]</button>
     </div>
+    <div class="tools">
+        <input type="search" class="wide" data-testid="tree-filter" placeholder="@L["FilterObjects"]" aria-label="@L["FilterObjects"]" value="@filter" @oninput="e => filter = (string)e.Value!" />
+    </div>
     <div class="scroll" role="tree" @onclick="() => App.Select(null)">
         @if (App.Editing is { } open)
         {
@@ -25,7 +28,15 @@
         {
             <p class="hint">@L["Empty"]</p>
         }
-        @if (App.Editing is { } edited)
+        @if (filter.Trim() is { Length: > 0 } word)
+        {
+            @* 絞り込みの間は、名前か英名が合う物を、階層を解いて並べる。 *@
+            @foreach (var node in Matches(word))
+            {
+                @Row(node, node.Parent, 0)
+            }
+        }
+        else if (App.Editing is { } edited)
         {
             @Row(edited, edited.Parent, 0)
             <div class="tail" @ondragover:preventDefault @ondrop="@(() => Drop(edited.Id, null))"></div>
@@ -125,6 +136,20 @@ else if (adding)
     }
 
     private readonly HashSet<string> collapsed = [];
+    private string filter = "";
+
+    private IEnumerable<NodeData> Matches(string word) => (App.Scene?.Nodes ?? []).Where(n =>
+        (n.Name.Contains(word, StringComparison.OrdinalIgnoreCase) || n.Code.Contains(word, StringComparison.OrdinalIgnoreCase)) && (App.Editing is not { } open || Inside(n, open.Id)));
+
+    private bool Inside(NodeData node, string root) => node.Id == root || App.Node(node.Parent) is { } parent && Inside(parent, root);
+
+    /// <summary>種類の印。光源、カメラ、形のある物を、名前を読まずに見分けられるようにする。</summary>
+    private static (string Mark, string Key) Kind(NodeData node) =>
+        node.IsGroup ? ("", "")
+        : node.Traits.Any(t => t.Key == "light") ? ("☀", "Light")
+        : node.Traits.Any(t => t.Key == "camera") ? ("◉", "Camera")
+        : node.Traits.Any(t => t.Key == "shape") ? ("●", "Object")
+        : ("○", "Object");
     private bool adding, addingHere;
 
     protected override void OnInitialized()
@@ -245,6 +270,10 @@ else if (adding)
                 }
                 else
                 {
+                    @if (Kind(node) is { Mark.Length: > 0 } kind)
+                    {
+                        <span class="kind kind-@kind.Key" title="@L[kind.Key]" aria-hidden="true">@kind.Mark</span>
+                    }
                     <span class="name">@node.Name</span>
                     @if (node.Unified)
                     {
@@ -252,7 +281,7 @@ else if (adding)
                     }
                 }
             </div>
-            @if (Open(node))
+            @if (Open(node) && filter.Trim().Length == 0)
             {
                 @Level(node.Id, depth + 1)
             }

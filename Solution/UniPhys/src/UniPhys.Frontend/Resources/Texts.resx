@@ -425,4 +425,26 @@
   <data name="CompareRewardNote" xml:space="preserve"><value>1回の判断の報酬の平均。大きいほどよい</value></data>
   <data name="CompareEndedNote" xml:space="preserve"><value>1回の判断で、打ち切りの条件で試しが終わった割合</value></data>
   <data name="CompareAxis" xml:space="preserve"><value>横軸は学習回数</value></data>
+  <data name="Arrange" xml:space="preserve"><value>並べる</value></data>
+  <data name="ArrangeHint" xml:space="preserve"><value>選んだ物を、囲む直方体を基準に並べます。Ctrl を押しながらクリックすると、複数を選べます。グループはひとまとまりで動きます。</value></data>
+  <data name="SelectedCount" xml:space="preserve"><value>{0} 個を選択中</value></data>
+  <data name="ArrangeRest" xml:space="preserve"><value>下に載せる</value></data>
+  <data name="AlignMin" xml:space="preserve"><value>小端</value></data>
+  <data name="AlignCenter" xml:space="preserve"><value>中央</value></data>
+  <data name="AlignMax" xml:space="preserve"><value>大端</value></data>
+  <data name="AlignMinHint" xml:space="preserve"><value>この向きの、小さい側の端をそろえる</value></data>
+  <data name="AlignCenterHint" xml:space="preserve"><value>この向きの中央をそろえる</value></data>
+  <data name="AlignMaxHint" xml:space="preserve"><value>この向きの、大きい側の端をそろえる</value></data>
+  <data name="Distribute" xml:space="preserve"><value>等間隔</value></data>
+  <data name="DistributeHint" xml:space="preserve"><value>両端を動かさず、間のすき間を同じにする（3個以上）</value></data>
+  <data name="ArrangeRow" xml:space="preserve"><value>1列</value></data>
+  <data name="ArrangeRowHint" xml:space="preserve"><value>この向きに、同じすき間で詰めて並べる</value></data>
+  <data name="ArrangeGrid" xml:space="preserve"><value>格子に並べる</value></data>
+  <data name="ArrangeCircle" xml:space="preserve"><value>円に並べる</value></data>
+  <data name="Snap" xml:space="preserve"><value>刻み</value></data>
+  <data name="SnapOff" xml:space="preserve"><value>なし</value></data>
+  <data name="SnapHint" xml:space="preserve"><value>ハンドルで動かす時に、位置を選んだ幅の目盛りにそろえます。回転は15°、拡縮は0.1刻みになります。</value></data>
+  <data name="ScrubHint" xml:space="preserve"><value>左右に引くと値が増減（Shift で10倍、Ctrl で1/10）。欄では上下キーと式の入力もできます</value></data>
+  <data name="FilterObjects" xml:space="preserve"><value>名前で絞り込む</value></data>
+  <data name="Object" xml:space="preserve"><value>物</value></data>
 </root>

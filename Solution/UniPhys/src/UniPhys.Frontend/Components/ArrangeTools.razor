@@ -1,0 +1,36 @@
+@inherits AppComponent
+@* 選んだ物を並べる操作。どの種類の物にも同じに働く。 *@
+
+<div class="arrange" data-testid="arrange">
+    <div class="caption">@L["Arrange"]<InfoMark Text="@L["ArrangeHint"]" /> <span class="unit">@string.Format(L["SelectedCount"], App.Selected.Length)</span></div>
+    <div class="arrange-row">
+        <button data-testid="arrange-rest" disabled="@(!Can(1))" @onclick="() => Run(ArrangeEdit.Types.Kind.Rest)">@L["ArrangeRest"]</button>
+    </div>
+    @if (App.Selected.Length > 1)
+    {
+        @foreach (var (axis, name) in Axes)
+        {
+            <div class="arrange-row">
+                <span class="axis axis-@name">@name</span>
+                <button data-testid="@($"arrange-min-{name}")" disabled="@(!Can(2))" title="@L["AlignMinHint"]" @onclick="() => Run(ArrangeEdit.Types.Kind.AlignMin, axis)">@L["AlignMin"]</button>
+                <button data-testid="@($"arrange-center-{name}")" disabled="@(!Can(2))" title="@L["AlignCenterHint"]" @onclick="() => Run(ArrangeEdit.Types.Kind.AlignCenter, axis)">@L["AlignCenter"]</button>
+                <button data-testid="@($"arrange-max-{name}")" disabled="@(!Can(2))" title="@L["AlignMaxHint"]" @onclick="() => Run(ArrangeEdit.Types.Kind.AlignMax, axis)">@L["AlignMax"]</button>
+                <button data-testid="@($"arrange-distribute-{name}")" disabled="@(!Can(3))" title="@L["DistributeHint"]" @onclick="() => Run(ArrangeEdit.Types.Kind.Distribute, axis)">@L["Distribute"]</button>
+                <button data-testid="@($"arrange-row-{name}")" disabled="@(!Can(2))" title="@L["ArrangeRowHint"]" @onclick="() => Run(ArrangeEdit.Types.Kind.Row, axis)">@L["ArrangeRow"]</button>
+            </div>
+        }
+        <div class="arrange-row">
+            <button data-testid="arrange-grid" disabled="@(!Can(2))" @onclick="() => Run(ArrangeEdit.Types.Kind.Grid)">@L["ArrangeGrid"]</button>
+            <button data-testid="arrange-circle" disabled="@(!Can(2))" @onclick="() => Run(ArrangeEdit.Types.Kind.Circle)">@L["ArrangeCircle"]</button>
+        </div>
+    }
+</div>
+
+@code {
+    private static readonly (int, string)[] Axes = [(0, "X"), (1, "Y"), (2, "Z")];
+
+    private bool Can(int count) => App.CanEdit && App.Selected.Length >= count;
+
+    private Task<Result?> Run(ArrangeEdit.Types.Kind kind, int axis = 0) =>
+        App.Edit(new EditItem { Arrange = new() { Ids = { App.Selected }, Kind = kind, Axis = axis } });
+}

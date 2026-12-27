@@ -33,6 +33,8 @@ public sealed record EngineState(Scene Scene, long Revision, RunState Run, long 
     /// <summary>編集画面で開いている Structure。画面には、これと照明とカメラだけを描く。</summary>
     public Guid? EditingStructure { get; init; }
     public GizmoMode GizmoMode { get; init; }
+    /// <summary>ハンドルで動かす時の刻み [m]。0 なら刻まない。</summary>
+    public double Snap { get; init; }
     public int Width { get; init; } = 1280;
     public int Height { get; init; } = 720;
     public bool Dirty { get; init; }
@@ -834,7 +836,7 @@ public sealed class Engine : IDisposable
                 return null;
             if (engine.Find(number) is not { } frame)
                 return null;
-            if (GizmoDrag.Begin(View.Shown, id, View.GizmoMode, frame.Camera, x, y, frame.Width, frame.Height) is not { } drag)
+            if (GizmoDrag.Begin(View.Shown, id, View.GizmoMode, frame.Camera, x, y, frame.Width, frame.Height, View.Snap) is not { } drag)
                 return null;
             if (!Session.CanEdit)
                 return new(EditStatus.NotEditable);
