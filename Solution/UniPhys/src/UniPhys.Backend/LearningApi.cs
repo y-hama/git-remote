@@ -318,7 +318,23 @@ public sealed class LearningApi(Engine engine, IConfiguration configuration) : L
                     return added;
                 scene = await engine.Invoke(e => e.Session.Scene);
             }
-            var run = await Task.Run(() => new PolicyRun(engine.Devices, policy, scene, engine.Meshes.Find, engine.Redraw));
+            // 学んだ動きを体に持たせる。体を保存すると一緒に付いていき、置いた先でも動く。
+            var held = await Task.Run(() =>
+            {
+                using var accelerator = engine.Devices.CreateCpuAccelerator();
+                return Skills.Attach(accelerator, policy, scene, f => engine.Meshes.Find(f)?.Mesh);
+            });
+            foreach (var (body, skill) in held)
+            {
+                var outcome = await engine.Invoke(e => e.Session.Edit(new SceneEdit.SetSkill(body, skill), e.Session.Revision, true).ToProto());
+                if (outcome.Status != P.Status.Applied)
+                    return outcome;
+            }
+            scene = await engine.Invoke(e => e.Session.Scene);
+            // まとまった体が無い学習結果は、持たせられないので、そのまま動かす。
+            var run = await Task.Run(() => held.Count > 0
+                ? new PolicyRun(engine.Devices, scene, engine.Meshes.Find, engine.Redraw)
+                : new PolicyRun(engine.Devices, policy, scene, engine.Meshes.Find, engine.Redraw));
             var before = await engine.Invoke(e =>
             {
                 if (engine.Learning is { } watched)
