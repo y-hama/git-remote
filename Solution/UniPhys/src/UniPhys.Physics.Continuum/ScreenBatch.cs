@@ -21,9 +21,13 @@ public sealed class ScreenBatch : IRigidMotion
     private readonly Vector3D momentum, angular;
 
     /// <exception cref="BatchException">この計算では、まだ扱えない。</exception>
-    public ScreenBatch(IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<int> group, Vector3D gravity, IReadOnlyList<RigidJoint> joints)
+    public ScreenBatch(IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<int> group, Vector3D gravity, IReadOnlyList<RigidJoint> joints, IReadOnlyList<BodyRule>? rules = null)
     {
-        batch = new(device.Value.Accelerator, 1, bodies, group, gravity, joints);
+        batch = new(device.Value.Accelerator, 1, bodies, group, gravity, joints, rules: rules);
+        batch.Settle();
+        // 条件で動かす物と、その「一体」の仲間は、保存する量に数えない。
+        ruled = [.. (rules ?? []).Select(r => group[r.Body])];
+        groups = [.. group];
         this.gravity = gravity;
         var still = group.Where((_, i) => bodies[i].Fixed).ToHashSet();
         parts = [.. bodies.Select((b, i) => (RigidGeometry.Of(b, 1), !still.Contains(group[i])))];
@@ -33,6 +37,9 @@ public sealed class ScreenBatch : IRigidMotion
 
     private static Vector3D Sum(ConservedTotals[] all, Func<ConservedTotals, Vector3D> of) => all.Aggregate(Vector3D.Zero, (sum, t) => sum + of(t));
 
+    private readonly HashSet<int> ruled;
+    private readonly int[] groups;
+    public bool Present(int body) => batch.Present(0, body);
     public BatchFailure Failure => batch.Failure(0);
     public double NaturalTime => double.PositiveInfinity;
     public double Attraction => 0;
@@ -59,6 +66,8 @@ public sealed class ScreenBatch : IRigidMotion
 
     public ConservedTotals[] Totals() => [.. parts.Select((p, i) =>
     {
+        if (ruled.Contains(groups[i]))
+            return default;
         var placed = Placement(i);
         var center = placed.Transform(p.Shape.MassCenter);
         var (velocity, turning) = Speed(i);
