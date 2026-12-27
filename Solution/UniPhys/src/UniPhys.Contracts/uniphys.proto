@@ -11,6 +11,7 @@ service SceneService {
   rpc LoadScene(PathRequest) returns (Result);
   rpc SaveScene(PathRequest) returns (Result);
   rpc Edit(EditRequest) returns (Result);
+  rpc Undo(UndoRequest) returns (Result);        // 直前の編集を元に戻すか、やり直す
   rpc SaveGroup(SaveNodeRequest) returns (Result);       // グループを、シーンとは別のファイルに保存する
   rpc InsertGroup(InsertGroupRequest) returns (Result);  // 保存したグループを、シーンに加える
   rpc SaveHull(SaveNodeRequest) returns (Result);        // グループの凸包を、メッシュ（STL、OBJ）として保存する。関節があれば、部分ごとのメッシュと、それらをつなぐグループを保存する
@@ -284,7 +285,9 @@ message StructureCandidate { string trait = 1; string property = 2; int32 count 
 message StructureData { repeated StructurePropertyData properties = 1; repeated StructureCandidate candidates = 2; }
 // 選んだ関節、選んだグループの中の関節、選んだ物につながる関節の「フィックス」を、まとめて切り替える
 message FixJoints { repeated string ids = 1; bool value = 2; }
-message AddNode { string id = 1; string name = 2; string parent = 3; bool is_group = 4; repeated string traits = 5; }
+// place: 一番上の階層に形のある物を加える時、今の視点に合う大きさにして、ほかの物と重ならない所に置く
+message AddNode { string id = 1; string name = 2; string parent = 3; bool is_group = 4; repeated string traits = 5; bool place = 6; }
+message UndoRequest { bool redo = 1; bool allow_reset = 2; }
 message IdList { repeated string ids = 1; }
 message NameEdit { string id = 1; string name = 2; }
 message MoveNodes { repeated string ids = 1; string parent = 2; int32 index = 3; }
@@ -389,6 +392,8 @@ message StatusData {
   optional double view_time = 31;   // 過去の時刻を表示している時の、その時刻 [s]
   double history_start = 32;   // 戻って見られる時刻の範囲 [s]。動かしていなければ、どちらも 0
   double history_end = 33;
+  bool can_undo = 34;
+  bool can_redo = 35;
   OutputData output = 60;     // 最後に始めた静止画の保存か録画
 }
 // 系全体のエネルギーと、保存則の破れ（時刻0の値に対する比）

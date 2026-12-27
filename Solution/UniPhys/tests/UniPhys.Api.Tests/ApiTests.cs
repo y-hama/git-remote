@@ -37,6 +37,25 @@ public sealed class ApiTests : IDisposable
     /// <summary>ハンドルの X 軸の赤。</summary>
     private static bool IsHandle(SKColor c) => c.Red > 170 && c.Green < 110 && c.Blue < 110;
 
+    /// <summary>「追加」で加えた形は、ほかの物と重ならず、視点が近いほど小さい。元に戻すと消える。</summary>
+    [Fact]
+    public async Task Added_shapes_do_not_overlap_and_can_be_undone()
+    {
+        EditItem Sphere(string id, string name) => new() { AddNode = new() { Id = id, Name = name, Traits = { "shape" }, Place = true } };
+        var (a, b) = (Guid.NewGuid().ToString(), Guid.NewGuid().ToString());
+        Assert.Equal(Status.Applied, (await backend.Edit(false, Sphere(a, "a"))).Status);
+        Assert.Equal(Status.Applied, (await backend.Edit(false, Sphere(b, "b"))).Status);
+        var nodes = (await backend.Scene.GetSceneAsync(new())).Nodes;
+        var (first, second) = (nodes.Single(n => n.Id == a), nodes.Single(n => n.Id == b));
+        Assert.Equal(0, first.Position.X);
+        Assert.True(second.Position.X >= first.Scale.X);
+
+        Assert.Equal(Status.Applied, (await backend.Scene.UndoAsync(new())).Status);
+        Assert.Equal([a], (await backend.Scene.GetSceneAsync(new())).Nodes.Select(n => n.Id));
+        Assert.Equal(Status.Applied, (await backend.Scene.UndoAsync(new() { Redo = true })).Status);
+        Assert.Equal(2, (await backend.Scene.GetSceneAsync(new())).Nodes.Count);
+    }
+
     /// <summary>「映像を並べる」にしたカメラの映像が、画面と一緒に届き、付いている物と一緒に動く。実行中でも切り替えられる。</summary>
     [Fact]
     public async Task Pictures_from_mounted_cameras_come_with_the_frame()

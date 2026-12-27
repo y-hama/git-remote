@@ -59,6 +59,43 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         return (box.X + box.Width / 2, box.Y + box.Height / 2);
     }
 
+    /// <summary>キー操作で、削除して、元に戻し、Esc で開いた画面を閉じられる。名前の欄では、Delete は文字を消すだけ。</summary>
+    [Fact]
+    public async Task Keys_delete_undo_and_close_dialogs()
+    {
+        var page = await app.Open();
+        await Add(page, "Sphere");
+        await page.GetByTestId("node").First.ClickAsync();
+        await page.Keyboard.PressAsync("F2");
+        await page.GetByTestId("rename").PressAsync("Delete");
+        await page.GetByTestId("rename").PressAsync("Tab");
+        await Expect(page.GetByTestId("node")).ToHaveCountAsync(1);
+        await page.GetByTestId("node").First.ClickAsync();
+        await page.Keyboard.PressAsync("Delete");
+        await Expect(page.GetByTestId("node")).ToHaveCountAsync(0);
+        await page.Keyboard.PressAsync("Control+z");
+        await Expect(page.GetByTestId("node")).ToHaveCountAsync(1);
+        await page.Keyboard.PressAsync("Control+y");
+        await Expect(page.GetByTestId("node")).ToHaveCountAsync(0);
+        await Menu(page, "Edit", "undo");
+        await Expect(page.GetByTestId("node")).ToHaveCountAsync(1);
+        await page.Keyboard.PressAsync("Control+o");
+        await Expect(page.Locator(".modal").First).ToBeVisibleAsync();
+        await page.Keyboard.PressAsync("Escape");
+        await Expect(page.Locator(".modal")).ToHaveCountAsync(0);
+    }
+
+    /// <summary>右クリックした物への操作は、低い画面でも、スクロールせずに押せる。</summary>
+    [Fact]
+    public async Task Object_actions_are_visible_in_the_context_menu_of_a_group()
+    {
+        var page = await app.Open();
+        await Add(page, "Group");
+        await page.GetByTestId("node").First.ClickAsync(new() { Button = MouseButton.Right });
+        foreach (var action in new[] { "delete", "rename", "group", "add", "structure", "save-group", "save-joined" })
+            await Expect(page.GetByTestId($"context-{action}")).ToBeInViewportAsync(new() { Ratio = 1 });
+    }
+
     /// <summary>「照明」の種類「面」は、形のある物だけで選べる。</summary>
     [Fact]
     public async Task Area_light_is_offered_only_to_objects_with_a_shape()
