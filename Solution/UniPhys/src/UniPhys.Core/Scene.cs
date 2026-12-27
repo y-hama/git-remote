@@ -11,12 +11,22 @@ public sealed record Trait(string Key, ImmutableSortedDictionary<string, Propert
     public Guid? Reference(string key) => ((PropertyValue.Reference)Values[key]).Value;
 }
 
+/// <summary>
+/// 体（物体かグループ）が持つ、学んだ動き。シーンやグループのファイルに一緒に保存し、別の所に置いても、動きが付いていく。
+/// </summary>
+/// <param name="Title">何を学んだかの説明。</param>
+/// <param name="Parts">学んだ時の、体の中の各要素のコードでの名前（Subtree の順）。名前を変えた写しでも、学んだコードが自分の体を指せる。</param>
+/// <param name="Policy">学習結果（.uniphys-policy と同じ JSON）。中身は学習の側が読む。</param>
+public sealed record Skill(string Title, ImmutableArray<string> Parts, string Policy);
+
 /// <summary>ツリーの要素。姿勢は親からの相対値。</summary>
 public abstract record SceneNode(Guid Id, string Name)
 {
     public Guid? Parent { get; init; }
     /// <summary>コーディング用の英名。</summary>
     public string Code { get; init; } = "";
+    /// <summary>学んだ動き。無ければ null。</summary>
+    public Skill? Skill { get; init; }
     public Pose Pose { get; init; } = Pose.Identity;
     /// <summary>描く時刻での速度（ワールド座標、m/s）。計算の結果を描く時だけ入り、保存も編集もしない。</summary>
     public Vector3D Motion { get; init; }

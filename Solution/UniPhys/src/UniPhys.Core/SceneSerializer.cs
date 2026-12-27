@@ -315,6 +315,13 @@ public static class SceneSerializer
             ["position"] = Write(node.Pose.Position),
             ["rotation"] = new JsonArray(node.Pose.Rotation.X, node.Pose.Rotation.Y, node.Pose.Rotation.Z, node.Pose.Rotation.W),
         };
+        if (node.Skill is { } skill)
+            json["skill"] = new JsonObject
+            {
+                ["title"] = skill.Title,
+                ["parts"] = new JsonArray([.. skill.Parts.Select(p => (JsonNode)p!)]),
+                ["policy"] = JsonNode.Parse(skill.Policy),
+            };
         if (node is SceneGroup group)
         {
             json["unified"] = group.Unified;
@@ -360,13 +367,16 @@ public static class SceneSerializer
                 : new SceneObject(id, name) { Scale = ReadScale(entry["scale"]), Traits = [.. Array(entry["traits"]).Select(t => ReadTrait(name, t as JsonObject ?? throw new FormatException()))] };
             if (node is SceneObject o && o.Traits.DistinctBy(t => t.Key).Count() != o.Traits.Length)
                 throw new FormatException();
-            scene = scene.Set(node with { Parent = parent, Pose = pose, Code = entry["code"] is null ? "" : Get<string>(entry, "code") });
+            scene = scene.Set(node with { Parent = parent, Pose = pose, Code = entry["code"] is null ? "" : Get<string>(entry, "code"), Skill = entry["skill"] is null ? null : ReadSkill(Child(entry, "skill")) });
             scene = scene.SetChildren(parent, scene.ChildrenOf(parent).Add(id));
             if (isGroup)
                 scene = ReadNodes(scene, entry["children"], id);
         }
         return scene;
     }
+
+    private static Skill ReadSkill(JsonObject json) =>
+        new(Get<string>(json, "title"), [.. Array(json["parts"]).Select(p => (string?)p ?? throw new FormatException())], Child(json, "policy").ToJsonString());
 
     private static StructureInfo ReadStructure(JsonNode json) => new([.. Array(json).Select(item =>
     {

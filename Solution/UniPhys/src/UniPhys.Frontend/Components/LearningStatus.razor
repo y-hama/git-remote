@@ -15,6 +15,10 @@
             {
                 <strong data-testid="learning-plan-stage">@l.Plan</strong>
             }
+            @if (l.Inherited.Length > 0)
+            {
+                <span data-testid="learning-inherited">@string.Format(L["SkillInherited"], l.Inherited)</span>
+            }
             <span>@string.Format(L["LearningProgress"], l.Units, l.Rounds, l.Reward.ToString("0.###", CultureInfo.InvariantCulture), l.Ratio.ToString("0.##", CultureInfo.InvariantCulture))</span>
             <button aria-pressed="@(l.Watching ? "true" : "false")" data-testid="learning-watch" title="@L["LearningWatchHint"]"
                     @onclick="() => App.LearningAct(l.Watching ? LearningAction.LearningUnwatch : LearningAction.LearningWatch)">@L["LearningWatch"]</button>
