@@ -40,9 +40,11 @@ public sealed partial class RayTracer
     private static void BounceBlock(Index1D block, int size, CameraData camera, int sample, int paths, ArrayView<ShapeData> shapes, ArrayView<LightData> lights,
         ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> table, ArrayView<Float3> sum)
     {
-        var end = XMath.Min((block + 1) * size, sum.IntLength);
-        for (var i = block * size; i < end; i++)
+        for (var n = 0; n < size; n++)
         {
+            var i = Blocks.Pixel(block, n, size, sum.IntLength);
+            if (i >= sum.IntLength)
+                break;
             var seed = AreaLight.Mixed((uint)(i + camera.Top * camera.Width) + 0x51633e2du);
             var light = new Float3(0f, 0f, 0f);
             for (var k = 0; k < paths; k++)
@@ -54,9 +56,11 @@ public sealed partial class RayTracer
 
     private static void BrightenBlock(Index1D block, int size, float weight, ArrayView<Float3> sum, ArrayView<uint> color)
     {
-        var end = XMath.Min((block + 1) * size, color.IntLength);
-        for (var i = block * size; i < end; i++)
+        for (var n = 0; n < size; n++)
         {
+            var i = Blocks.Pixel(block, n, size, color.IntLength);
+            if (i >= color.IntLength)
+                break;
             var c = color[i];
             var light = new Float3(Linear(c & 255), Linear(c >> 8 & 255), Linear(c >> 16 & 255)) + sum[i] * weight;
             color[i] = Pack(new(Srgb(light.X), Srgb(light.Y), Srgb(light.Z)));

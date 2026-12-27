@@ -503,9 +503,10 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             ref var kept = ref shapes[i];
             if (kept.IsGuide == 2 || kept.Until != 0f && (length > kept.Until || length + limit * pace < kept.Since))
                 continue;
-            var shape = kept;
-            if (shape.IsMissedBy(start, d))
+            // 大きな構造体の写しは、当たりうる物だけで作る。
+            if (kept.IsMissedBy(start, d))
                 continue;
+            var shape = kept;
             shape.T = shape.From(start, length);
             shape.Drift *= pace;
             var hit = Intersection.Intersect(shape, d, nodes, triangles, nearest);
@@ -532,11 +533,10 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         {
             if (i < 64 && (near >> i & 1ul) == 0ul)
                 continue;
-            var shape = shapes[i];
-            if (shape.Source == source || shape.IsGuide != 0)
+            ref var kept = ref shapes[i];
+            if (kept.Source == source || kept.IsGuide != 0 || kept.IsMissedBy(start, direction))
                 continue;
-            if (shape.IsMissedBy(start, direction))
-                continue;
+            var shape = kept;
             shape.T = shape.From(start, length);
             if (shape.Index == 0f)
             {
@@ -681,9 +681,13 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     private static void TraceBlock(Index1D block, int size, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights,
         ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth, ArrayView<uint> color, ArrayView<float> depth, ArrayView<Float3> normal, ArrayView<int> ids)
     {
-        var end = XMath.Min((block + 1) * size, color.IntLength);
-        for (var i = block * size; i < end; i++)
+        for (var n = 0; n < size; n++)
+        {
+            var i = Blocks.Pixel(block, n, size, color.IntLength);
+            if (i >= color.IntLength)
+                break;
             Trace(i, camera, shapes, lights, nodes, triangles, warmth, color, depth, normal, ids);
+        }
     }
 
     private static void Trace(int index, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights,
@@ -926,9 +930,13 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
 
     private static void GuideBlock(Index1D block, int size, CameraData camera, GuideData guide, ArrayView<float> depth, ArrayView<Float3> normal, ArrayView<uint> color)
     {
-        var end = XMath.Min((block + 1) * size, color.IntLength);
-        for (var i = block * size; i < end; i++)
+        for (var n = 0; n < size; n++)
+        {
+            var i = Blocks.Pixel(block, n, size, color.IntLength);
+            if (i >= color.IntLength)
+                break;
             Guide(i, camera, guide, depth, normal, color);
+        }
     }
 
     private static void Guide(int index, CameraData camera, GuideData guide, ArrayView<float> depth, ArrayView<Float3> normal, ArrayView<uint> color)
@@ -1013,9 +1021,13 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
 
     private static void GizmoBlock(Index1D block, int size, CameraData camera, GizmoData gizmo, ArrayView<uint> color)
     {
-        var end = XMath.Min((block + 1) * size, color.IntLength);
-        for (var i = block * size; i < end; i++)
+        for (var n = 0; n < size; n++)
+        {
+            var i = Blocks.Pixel(block, n, size, color.IntLength);
+            if (i >= color.IntLength)
+                break;
             DrawGizmo(i, camera, gizmo, color);
+        }
     }
 
     private static void DrawGizmo(int index, CameraData camera, GizmoData gizmo, ArrayView<uint> color)
@@ -1044,9 +1056,11 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
 
     private static void AddBlock(Index1D block, int size, int first, ArrayView<uint> color, ArrayView<Float3> sum)
     {
-        var end = XMath.Min((block + 1) * size, color.IntLength);
-        for (var i = block * size; i < end; i++)
+        for (var n = 0; n < size; n++)
         {
+            var i = Blocks.Pixel(block, n, size, color.IntLength);
+            if (i >= color.IntLength)
+                break;
             var c = color[i];
             var light = new Float3(Linear(c & 255), Linear(c >> 8 & 255), Linear(c >> 16 & 255));
             sum[i] = first != 0 ? light : sum[i] + light;
@@ -1055,9 +1069,13 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
 
     private static void AverageBlock(Index1D block, int size, float weight, ArrayView<Float3> sum, ArrayView<uint> color)
     {
-        var end = XMath.Min((block + 1) * size, color.IntLength);
-        for (var i = block * size; i < end; i++)
+        for (var n = 0; n < size; n++)
+        {
+            var i = Blocks.Pixel(block, n, size, color.IntLength);
+            if (i >= color.IntLength)
+                break;
             color[i] = Pack(new(Srgb(sum[i].X * weight), Srgb(sum[i].Y * weight), Srgb(sum[i].Z * weight)));
+        }
     }
 
     /// <summary>画素の値が表す光の量。平均は、画素の値ではなく光の量で行う。</summary>

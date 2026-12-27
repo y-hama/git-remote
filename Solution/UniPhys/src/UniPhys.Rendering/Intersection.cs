@@ -287,6 +287,8 @@ public static class Intersection
         if (h < 0f || XMath.Sqrt(h) <= min)
             return None;
         var end = XMath.Sqrt(h);
+        if (MissesRing(o, d, -end, end, minor))
+            return None;
         var start = XMath.Max(-end, min);
         // 外から入る時は必ず外側。外周では境界の球と表面が接し、丸め誤差で内側と誤るため、距離の符号に頼らない。
         var side = min > -end && TorusDistance(o + d * start, minor) < 0f ? -1f : 1f;
@@ -307,6 +309,31 @@ public static class Intersection
         var ring = XMath.Sqrt(p.X * p.X + p.Y * p.Y);
         var k = 1f - 1f / XMath.Max(ring, 1e-12f);
         return new() { T = t, Normal = new(p.X * k, p.Y * k, p.Z) };
+    }
+
+    /// <summary>
+    /// 直線 o + d t（t は low〜high）が、トーラスを囲む厚さの薄い円柱を通らないか。通らなければ、距離に沿って進むまでもなく外れる。
+    /// 進む刻みの許容値より十分に大きい余白を取るので、当たる光線を外れとはしない。
+    /// </summary>
+    private static bool MissesRing(Float3 o, Float3 d, float low, float high, float minor)
+    {
+        const float margin = 0.01f;
+        var thick = minor + margin;
+        if (d.Z == 0f)
+        {
+            if (XMath.Abs(o.Z) > thick)
+                return true;
+        }
+        else
+        {
+            var (a, b) = ((-thick - o.Z) / d.Z, (thick - o.Z) / d.Z);
+            (low, high) = (XMath.Max(low, XMath.Min(a, b)), XMath.Min(high, XMath.Max(a, b)));
+        }
+        // 残った区間の中で、軸に最も近い点が、外周より外にあるか。
+        var flat = d.X * d.X + d.Y * d.Y;
+        var at = flat > 0f ? XMath.Clamp(-(o.X * d.X + o.Y * d.Y) / flat, low, high) : low;
+        var (x, y, outer) = (o.X + d.X * at, o.Y + d.Y * at, 1f + thick);
+        return low > high || x * x + y * y > outer * outer;
     }
 
     private static float TorusDistance(Float3 p, float minor)

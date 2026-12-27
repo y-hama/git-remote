@@ -28,9 +28,11 @@ public sealed partial class RayTracer
 
     private static void MarkBlock(Index1D block, int size, int width, ArrayView<uint> color, ArrayView<int> ids, ArrayView<int> edges)
     {
-        var end = XMath.Min((block + 1) * size, color.IntLength);
-        for (var i = block * size; i < end; i++)
+        for (var n = 0; n < size; n++)
         {
+            var i = Blocks.Pixel(block, n, size, color.IntLength);
+            if (i >= color.IntLength)
+                break;
             var x = i % width;
             edges[i] = x > 0 && Differs(i, i - 1, color, ids) || x < width - 1 && Differs(i, i + 1, color, ids)
                 || i >= width && Differs(i, i - width, color, ids) || i + width < color.IntLength && Differs(i, i + width, color, ids) ? 1 : 0;
@@ -49,9 +51,11 @@ public sealed partial class RayTracer
     private static void SupersampleBlock(Index1D block, int size, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights,
         ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth, ArrayView<int> edges, ArrayView<uint> color)
     {
-        var end = XMath.Min((block + 1) * size, color.IntLength);
-        for (var i = block * size; i < end; i++)
+        for (var n = 0; n < size; n++)
         {
+            var i = Blocks.Pixel(block, n, size, color.IntLength);
+            if (i >= color.IntLength)
+                break;
             if (edges[i] == 0)
                 continue;
             var c = color[i];
