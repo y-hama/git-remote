@@ -15,6 +15,8 @@ public sealed class ScreenBatch : IRigidMotion
         return (context, context.CreateCPUAccelerator(0));
     });
 
+    internal static Accelerator Device => device.Value.Accelerator;
+
     private readonly RigidBatch<double, Fp64> batch;
     private readonly (RigidGeometry Shape, bool Moves)[] parts;
     private readonly Vector3D gravity;

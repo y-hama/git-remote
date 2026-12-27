@@ -221,6 +221,19 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
         TimeStep = NextStep(longestStep).Step;
     }
 
+    /// <summary>力を受ければ動く物体か。今は無くても、現れれば動く。</summary>
+    public bool Movable(int body) => groups[parts[body].Group].Hold != GroupHold.Still;
+
+    /// <summary>条件で動かす物体（の属するまとまり）の、位置、向き、速度を決める。</summary>
+    /// <param name="placement">初めの位置からの移動と回転。</param>
+    /// <param name="velocity">動きの中心の速度。回転の速さは 0 にする。</param>
+    public void Set(int body, Pose placement, Vector3D velocity)
+    {
+        var g = groups[parts[body].Group];
+        g.Motion = new(placement.Transform(g.Origin), placement.Rotation, velocity * g.Mass, Vector3D.Zero);
+        links = null;
+    }
+
     /// <summary>物体の、初めの位置から今の位置への移動と回転。</summary>
     public Pose Placement(int body) => groups[parts[body].Group].Placement;
 

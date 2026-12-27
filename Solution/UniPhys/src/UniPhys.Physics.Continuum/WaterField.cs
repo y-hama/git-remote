@@ -95,6 +95,8 @@ public sealed class WaterField : IDisposable
     /// <summary>ワールドの点 p を含み、水が半分以上を占める格子の番号。無ければ −1。</summary>
     public int Find(Vector3D p)
     {
+        if (Absent)
+            return -1;
         Feel();
         var q = (p - origin) * (1 / CellSize);
         var (x, y, z) = ((int)Math.Floor(q.X), (int)Math.Floor(q.Y), (int)Math.Floor(q.Z));
@@ -193,9 +195,22 @@ public sealed class WaterField : IDisposable
         }
     }
 
-    /// <summary>剛体も一緒に time だけ進める。</summary>
+    /// <summary>条件で、水が今は無い。</summary>
+    public bool Absent { get; set; }
+    private bool stale;
+
+    /// <summary>剛体も一緒に time だけ進める。水が無い間は、剛体だけを進める。</summary>
     public void Run(double time)
     {
+        if (Absent)
+        {
+            solids?.Run(time);
+            (stale, felt) = (true, false);
+            return;
+        }
+        if (stale)
+            bodies?.Refresh();
+        stale = false;
         var goal = solver.Time + time;
         for (var n = 0; goal - solver.Time > 1e-9 * time; n++)
         {
