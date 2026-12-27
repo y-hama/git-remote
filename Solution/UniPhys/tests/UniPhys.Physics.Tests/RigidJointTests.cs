@@ -72,7 +72,8 @@ public sealed class RigidJointTests
             Assert.InRange((w[i] - one.Angular[0]).Length, 0, 1e-9);
         }
         var loose = Respond(free, [0, 1], push, turn);
-        Assert.True((loose.Angular[0] - loose.Angular[1]).Length > 0.1);
+        // 折れ曲がれる時は、一体の物とは違う動きになる。
+        Assert.True((loose.Velocity[0] - v[0]).Length > 0.005);
         // 関節が許さない向きには、ずれない。
         Vector3D End(int i) => loose.Velocity[i] + Vector3D.Cross(loose.Angular[i], new(i == 0 ? 0.1 : -0.1, 0, 0));
         Assert.InRange((End(0) - End(1)).Length, 0, 1e-9);
