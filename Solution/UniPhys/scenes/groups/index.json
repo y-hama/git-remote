@@ -1,0 +1,22 @@
+[
+  {
+    "file": "mannequin",
+    "ja": "マネキン",
+    "en": "Mannequin"
+  },
+  {
+    "file": "car",
+    "ja": "車",
+    "en": "Car"
+  },
+  {
+    "file": "quadruped",
+    "ja": "四足歩行ロボット",
+    "en": "Four-legged robot"
+  },
+  {
+    "file": "ground",
+    "ja": "地面",
+    "en": "Ground"
+  }
+]

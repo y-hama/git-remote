@@ -12,7 +12,7 @@ public sealed class TransferTests : IDisposable
 
     public void Dispose() => devices.Dispose();
 
-    private static string Folder
+    internal static string Folder
     {
         get
         {
@@ -111,5 +111,35 @@ public sealed class TransferTests : IDisposable
         var e = Assert.Throws<UserCodeException>(() => LearningPlan.Load(path));
         Assert.Contains("前の段階の名前", e.Message);
         File.Delete(path);
+    }
+}
+
+/// <summary>同梱の学習の計画は、どれも読めて、学習と試しのコードをそのユニットで使える。題材ごとの確かめ方は、ファイルが持つ。</summary>
+public sealed class ShippedPlanTests
+{
+    public static TheoryData<string> Plans()
+    {
+        var files = new TheoryData<string>();
+        foreach (var file in Directory.GetFiles(TransferTests.Folder, "*" + LearningPlan.Extension))
+            files.Add(Path.GetFileName(file));
+        return files;
+    }
+
+    [Theory]
+    [MemberData(nameof(Plans))]
+    public void 同梱の計画の学習と試しは同じ見せる値と行動を持つ(string file)
+    {
+        var plan = LearningPlan.Load(Path.Combine(TransferTests.Folder, file));
+        using var devices = new ComputeDevices();
+        using var accelerator = devices.CreateCpuAccelerator();
+        foreach (var (setup, check) in plan.Setups.Zip(plan.Checks))
+        {
+            (int Observations, int Actions) Size(LearningSetup s)
+            {
+                using var world = new UserWorld(accelerator, s.Unit, s.Code, s.Properties, _ => null, _ => null, 1);
+                return (world.Observations, world.Actions);
+            }
+            Assert.Equal(Size(setup), Size(check));
+        }
     }
 }

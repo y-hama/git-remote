@@ -1,0 +1,5 @@
+{
+  "stages": [
+    {"name": "立つ", "setup": "hidden-light-quadruped-1-stand.uniphys-learn.json", "rounds": 300}
+  ]
+}

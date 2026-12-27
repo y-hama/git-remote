@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Collections.Immutable;
 using Grpc.Core;
 using Grpc.Core.Interceptors;
@@ -370,23 +371,16 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
         });
     }
 
-    private static readonly LocalizedText[] sampleNames = [new("マネキン", "Mannequin"), new("車", "Car"), new("四足歩行ロボット", "Four-legged robot"), new("地面", "Ground")];
-    private static readonly string[] sampleFiles = ["mannequin", "car", "quadruped", "ground"];
-
     /// <summary>
     /// シーンのフォルダの中の groups に置いた、初めから用意したストラクチャーと物と、
     /// 共通のフォルダに利用者が保存したストラクチャー（名前の順）。
+    /// 用意した物は、置いてあるファイルをすべて並べる。順と表示名は、同じフォルダの index.json が決める（無い物は後ろに、物の名前で並ぶ）。
     /// </summary>
     public override Task<SampleList> ListSamples(Empty request, ServerCallContext context)
     {
         var list = new SampleList();
         if (configuration["folder"] is { Length: > 0 } folder)
-            foreach (var (file, name) in sampleFiles.Zip(sampleNames))
-                if (Sample(Path.GetFullPath(Path.Combine(folder, "groups", file + groupExtension))) is { } sample)
-                {
-                    sample.Name = name.ToProto();
-                    list.Samples.Add(sample);
-                }
+            list.Samples.Add(Shipped(Path.GetFullPath(Path.Combine(folder, "groups"))));
         try
         {
             list.Samples.Add(Directory.EnumerateFiles(PartsFolder(), "*" + groupExtension).Order(StringComparer.CurrentCultureIgnoreCase)
@@ -400,6 +394,33 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
     }
 
     private const string groupExtension = ".uniphys-group.json";
+
+    private sealed record Listed(string File, string Ja, string En);
+
+    private static IEnumerable<Sample> Shipped(string folder)
+    {
+        List<Listed> index = [];
+        string[] files = [];
+        try
+        {
+            files = [.. Directory.EnumerateFiles(folder, "*" + groupExtension).Order(StringComparer.Ordinal)];
+            var path = Path.Combine(folder, "index.json");
+            if (File.Exists(path))
+                index = JsonSerializer.Deserialize<List<Listed>>(File.ReadAllText(path), new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? [];
+        }
+        // 一覧の順と表示名が読めなくても、置いてある物は並べる。
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+        }
+        int At(string file) => index.FindIndex(l => file.Equals(l.File + groupExtension, StringComparison.OrdinalIgnoreCase));
+        foreach (var file in files.OrderBy(f => At(Path.GetFileName(f)) is >= 0 and var i ? i : int.MaxValue))
+            if (Sample(file) is { } sample)
+            {
+                if (At(Path.GetFileName(file)) is >= 0 and var i)
+                    sample.Name = new() { Ja = index[i].Ja, En = index[i].En };
+                yield return sample;
+            }
+    }
 
     /// <summary>一覧の1つ。読めないファイルは null。</summary>
     private static Sample? Sample(string path)

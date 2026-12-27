@@ -31,6 +31,8 @@ public sealed class AppFixture : IAsyncLifetime
     {
         Directory.CreateDirectory(Path.Combine(Folder, "groups"));
         File.Copy(Path.Combine(Root.FullName, "scenes", "groups", "car.uniphys-group.json"), Path.Combine(Folder, "groups", "car.uniphys-group.json"));
+        // 一覧の順と表示名。
+        File.Copy(Path.Combine(Root.FullName, "scenes", "groups", "index.json"), Path.Combine(Folder, "groups", "index.json"));
         int backend = FreePort(), frontend = FreePort();
         Start("Backend", $"--port={backend}", "--cpu=true", $"--folder={Folder}", $"--parts={Parts}");
         await WaitPort(backend);

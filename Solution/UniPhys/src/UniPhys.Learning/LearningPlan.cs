@@ -10,7 +10,10 @@ namespace UniPhys.Learning;
 /// <param name="Setup">学習設定のファイル。計画のファイルからの相対パス。</param>
 /// <param name="Rounds">学習する回数。</param>
 /// <param name="From">引き継ぐ段階の名前。省くと直前の段階。空なら引き継がない。</param>
-public sealed record PlanStage(string Name, string Setup, int Rounds, string? From = null);
+/// <param name="Check">
+/// 学んだ後の試しだけに使う学習設定のファイル。省くと Setup で試す。見せる値と行動は Setup と同じにし、Done に不合格の条件を書く。
+/// </param>
+public sealed record PlanStage(string Name, string Setup, int Rounds, string? From = null, string? Check = null);
 
 /// <summary>
 /// 学習の計画。学習設定を順に学び、前の段階の学習結果を次の段階の出発点にする。
@@ -22,6 +25,9 @@ public sealed record LearningPlan(IReadOnlyList<PlanStage> Stages)
 
     /// <summary>段階ごとの学習設定。Stages と同じ順。</summary>
     public IReadOnlyList<LearningSetup> Setups { get; init; } = [];
+
+    /// <summary>段階ごとの、試しに使う学習設定。Stages と同じ順。</summary>
+    public IReadOnlyList<LearningSetup> Checks { get; init; } = [];
 
     /// <summary>index の段階が引き継ぐ段階の番号。引き継がなければ -1。</summary>
     public int Source(int index) => Stages[index].From switch
@@ -48,21 +54,27 @@ public sealed record LearningPlan(IReadOnlyList<PlanStage> Stages)
             throw new UserCodeException("学習の計画には、name、setup、rounds（1以上）を持つ段階が1つ以上必要です");
         var folder = Path.GetDirectoryName(Path.GetFullPath(path))!;
         var setups = new List<LearningSetup>();
+        var checks = new List<LearningSetup>();
         foreach (var (index, stage) in plan.Stages.Index())
         {
             if (plan.Source(index) == -2)
                 throw new UserCodeException($"段階「{stage.Name}」の from「{stage.From}」は、前の段階の名前にしてください");
-            try
+            LearningSetup Read(string file)
             {
-                setups.Add(SceneSerializer.Load(Path.Combine(folder, stage.Setup), out _).Learning
-                    ?? throw new UserCodeException($"段階「{stage.Name}」の {stage.Setup} は、学習設定のファイルではありません"));
+                try
+                {
+                    return SceneSerializer.Load(Path.Combine(folder, file), out _).Learning
+                        ?? throw new UserCodeException($"段階「{stage.Name}」の {file} は、学習設定のファイルではありません");
+                }
+                catch (Exception e) when (e is SceneFormatException or IOException or UnauthorizedAccessException)
+                {
+                    throw new UserCodeException($"段階「{stage.Name}」の {file} を読めません");
+                }
             }
-            catch (Exception e) when (e is SceneFormatException or IOException or UnauthorizedAccessException)
-            {
-                throw new UserCodeException($"段階「{stage.Name}」の {stage.Setup} を読めません");
-            }
+            setups.Add(Read(stage.Setup));
+            checks.Add(stage.Check is { Length: > 0 } check ? Read(check) : setups[^1]);
         }
-        return plan with { Setups = setups };
+        return plan with { Setups = setups, Checks = checks };
     }
 }
 
