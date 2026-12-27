@@ -34,6 +34,7 @@
       "type": "object",
       "id": "b0000001-0000-0000-0000-000000000001",
       "name": "地面",
+      "code": "Ground",
       "position": [
         0,
         0,
@@ -161,6 +162,7 @@
       "type": "group",
       "id": "a0000001-0000-0000-0000-000000000158",
       "name": "マネキン",
+      "code": "Mannequin",
       "position": [
         0,
         0,
@@ -230,6 +232,7 @@
           "type": "group",
           "id": "a0000001-0000-0000-0000-000000000007",
           "name": "骨盤",
+          "code": "Pelvis",
           "position": [
             0,
             0,
@@ -247,6 +250,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000001",
               "name": "骨盤の芯",
+              "code": "PelvisCore",
               "position": [
                 0,
                 0,
@@ -339,6 +343,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000002",
               "name": "骨盤の芯の端1",
+              "code": "PelvisCoreEnd1",
               "position": [
                 0,
                 -0.05,
@@ -431,6 +436,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000003",
               "name": "骨盤の芯の端2",
+              "code": "PelvisCoreEnd2",
               "position": [
                 0,
                 0.05,
@@ -523,6 +529,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000004",
               "name": "骨盤（ふくらみ）",
+              "code": "PelvisBulge",
               "position": [
                 0,
                 0,
@@ -579,6 +586,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000005",
               "name": "骨盤の端1（ふくらみ）",
+              "code": "PelvisEnd1Bulge",
               "position": [
                 0,
                 -0.058,
@@ -635,6 +643,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000006",
               "name": "骨盤の端2（ふくらみ）",
+              "code": "PelvisEnd2Bulge",
               "position": [
                 0,
                 0.058,
@@ -693,6 +702,7 @@
           "type": "object",
           "id": "a0000001-0000-0000-0000-000000000008",
           "name": "腰の玉",
+          "code": "WaistBall",
           "position": [
             0,
             0,
@@ -785,6 +795,7 @@
           "type": "group",
           "id": "a0000001-0000-0000-0000-000000000015",
           "name": "腹",
+          "code": "Belly",
           "position": [
             0,
             0,
@@ -802,6 +813,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000009",
               "name": "腹の芯",
+              "code": "BellyCore",
               "position": [
                 0,
                 0,
@@ -894,6 +906,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000010",
               "name": "腹の芯の端1",
+              "code": "BellyCoreEnd1",
               "position": [
                 0,
                 -0.04,
@@ -986,6 +999,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000011",
               "name": "腹の芯の端2",
+              "code": "BellyCoreEnd2",
               "position": [
                 0,
                 0.04,
@@ -1078,6 +1092,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000012",
               "name": "腹（ふくらみ）",
+              "code": "BellyBulge",
               "position": [
                 0,
                 0,
@@ -1134,6 +1149,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000013",
               "name": "腹の端1（ふくらみ）",
+              "code": "BellyEnd1Bulge",
               "position": [
                 0,
                 -0.035,
@@ -1190,6 +1206,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000014",
               "name": "腹の端2（ふくらみ）",
+              "code": "BellyEnd2Bulge",
               "position": [
                 0,
                 0.035,
@@ -1248,6 +1265,7 @@
           "type": "group",
           "id": "a0000001-0000-0000-0000-000000000025",
           "name": "胸",
+          "code": "Chest",
           "position": [
             0,
             0,
@@ -1265,6 +1283,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000016",
               "name": "胸の板",
+              "code": "ChestPlate",
               "position": [
                 0,
                 0,
@@ -1357,6 +1376,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000017",
               "name": "胸の板の縁1",
+              "code": "ChestPlateRim1",
               "position": [
                 0,
                 0.064,
@@ -1449,6 +1469,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000018",
               "name": "胸の板の縁1の端1",
+              "code": "ChestPlateRim1End1",
               "position": [
                 0,
                 0.064,
@@ -1541,6 +1562,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000019",
               "name": "胸の板の縁1の端2",
+              "code": "ChestPlateRim1End2",
               "position": [
                 0,
                 0.064,
@@ -1633,6 +1655,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000020",
               "name": "胸の板の縁2",
+              "code": "ChestPlateRim2",
               "position": [
                 0,
                 -0.064,
@@ -1725,6 +1748,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000021",
               "name": "胸の板の縁2の端1",
+              "code": "ChestPlateRim2End1",
               "position": [
                 0,
                 -0.064,
@@ -1817,6 +1841,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000022",
               "name": "胸の板の縁2の端2",
+              "code": "ChestPlateRim2End2",
               "position": [
                 0,
                 -0.064,
@@ -1909,6 +1934,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000023",
               "name": "胸の板の縁3",
+              "code": "ChestPlateRim3",
               "position": [
                 0,
                 0,
@@ -2001,6 +2027,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000024",
               "name": "胸の板の縁4",
+              "code": "ChestPlateRim4",
               "position": [
                 0,
                 0,
@@ -2095,6 +2122,7 @@
           "type": "group",
           "id": "a0000001-0000-0000-0000-000000000031",
           "name": "首の玉",
+          "code": "NeckBall",
           "position": [
             0,
             0,
@@ -2112,6 +2140,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000029",
               "name": "首の玉の芯",
+              "code": "NeckBallCore",
               "position": [
                 0,
                 0,
@@ -2204,6 +2233,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000030",
               "name": "首の玉（ふくらみ）",
+              "code": "NeckBallBulge",
               "position": [
                 0,
                 0,
@@ -2262,6 +2292,7 @@
           "type": "group",
           "id": "a0000001-0000-0000-0000-000000000033",
           "name": "首",
+          "code": "Neck",
           "position": [
             0,
             0,
@@ -2279,6 +2310,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000032",
               "name": "首の芯",
+              "code": "NeckCore",
               "position": [
                 0,
                 0,
@@ -2373,6 +2405,7 @@
           "type": "group",
           "id": "a0000001-0000-0000-0000-000000000037",
           "name": "頭",
+          "code": "Head",
           "position": [
             0,
             0,
@@ -2390,6 +2423,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000034",
               "name": "頭の芯",
+              "code": "HeadCore",
               "position": [
                 0,
                 0,
@@ -2482,6 +2516,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000035",
               "name": "頭の芯の端1",
+              "code": "HeadCoreEnd1",
               "position": [
                 0,
                 0,
@@ -2574,6 +2609,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000036",
               "name": "頭の芯の端2",
+              "code": "HeadCoreEnd2",
               "position": [
                 0,
                 0,
@@ -2666,6 +2702,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000159",
               "name": "左目のカメラ",
+              "code": "LeftEyeCamera",
               "position": [
                 0.084,
                 0.032,
@@ -2706,6 +2743,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000160",
               "name": "右目のカメラ",
+              "code": "RightEyeCamera",
               "position": [
                 0.084,
                 -0.032,
@@ -2748,6 +2786,7 @@
           "type": "group",
           "id": "a0000001-0000-0000-0000-000000000043",
           "name": "左肩の玉",
+          "code": "LeftShoulderBall",
           "position": [
             0,
             0,
@@ -2765,6 +2804,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000041",
               "name": "左肩の玉の芯",
+              "code": "LeftShoulderBallCore",
               "position": [
                 0,
                 0.217,
@@ -2857,6 +2897,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000042",
               "name": "左肩の玉（ふくらみ）",
+              "code": "LeftShoulderBallBulge",
               "position": [
                 0,
                 0.217,
@@ -2915,6 +2956,7 @@
           "type": "group",
           "id": "a0000001-0000-0000-0000-000000000045",
           "name": "左上腕（上）",
+          "code": "LeftUpperArmUpper",
           "position": [
             0,
             0,
@@ -2932,6 +2974,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000044",
               "name": "左上腕（上）の芯",
+              "code": "LeftUpperArmUpperCore",
               "position": [
                 0,
                 0.217,
@@ -3026,6 +3069,7 @@
           "type": "group",
           "id": "a0000001-0000-0000-0000-000000000052",
           "name": "左上腕（下）",
+          "code": "LeftUpperArmLower",
           "position": [
             0,
             0,
@@ -3043,6 +3087,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000046",
               "name": "左上腕の芯",
+              "code": "LeftUpperArmCore",
               "position": [
                 0,
                 0.217,
@@ -3135,6 +3180,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000047",
               "name": "左上腕の芯の端1",
+              "code": "LeftUpperArmCoreEnd1",
               "position": [
                 0,
                 0.217,
@@ -3227,6 +3273,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000048",
               "name": "左上腕の芯の端2",
+              "code": "LeftUpperArmCoreEnd2",
               "position": [
                 0,
                 0.217,
@@ -3319,6 +3366,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000049",
               "name": "左上腕（ふくらみ）",
+              "code": "LeftUpperArmBulge",
               "position": [
                 0,
                 0.217,
@@ -3375,6 +3423,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000050",
               "name": "左上腕の端1（ふくらみ）",
+              "code": "LeftUpperArmEnd1Bulge",
               "position": [
                 0,
                 0.217,
@@ -3431,6 +3480,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000051",
               "name": "左上腕の端2（ふくらみ）",
+              "code": "LeftUpperArmEnd2Bulge",
               "position": [
                 0,
                 0.217,
@@ -3489,6 +3539,7 @@
           "type": "group",
           "id": "a0000001-0000-0000-0000-000000000059",
           "name": "左前腕（上）",
+          "code": "LeftForearmUpper",
           "position": [
             0,
             0,
@@ -3506,6 +3557,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000053",
               "name": "左前腕の芯",
+              "code": "LeftForearmCore",
               "position": [
                 0,
                 0.217,
@@ -3598,6 +3650,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000054",
               "name": "左前腕の芯の端1",
+              "code": "LeftForearmCoreEnd1",
               "position": [
                 0,
                 0.217,
@@ -3690,6 +3743,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000055",
               "name": "左前腕の芯の端2",
+              "code": "LeftForearmCoreEnd2",
               "position": [
                 0,
                 0.217,
@@ -3782,6 +3836,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000056",
               "name": "左前腕（ふくらみ）",
+              "code": "LeftForearmBulge",
               "position": [
                 0,
                 0.217,
@@ -3838,6 +3893,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000057",
               "name": "左前腕の端1（ふくらみ）",
+              "code": "LeftForearmEnd1Bulge",
               "position": [
                 0,
                 0.217,
@@ -3894,6 +3950,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000058",
               "name": "左前腕の端2（ふくらみ）",
+              "code": "LeftForearmEnd2Bulge",
               "position": [
                 0,
                 0.217,
@@ -3952,6 +4009,7 @@
           "type": "group",
           "id": "a0000001-0000-0000-0000-000000000061",
           "name": "左前腕（下）",
+          "code": "LeftForearmLower",
           "position": [
             0,
             0,
@@ -3969,6 +4027,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000060",
               "name": "左前腕（下）の芯",
+              "code": "LeftForearmLowerCore",
               "position": [
                 0,
                 0.217,
@@ -4063,6 +4122,7 @@
           "type": "group",
           "id": "a0000001-0000-0000-0000-000000000064",
           "name": "左手首の玉",
+          "code": "LeftWristBall",
           "position": [
             0,
             0,
@@ -4080,6 +4140,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000062",
               "name": "左手首の玉の芯",
+              "code": "LeftWristBallCore",
               "position": [
                 0,
                 0.217,
@@ -4172,6 +4233,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000063",
               "name": "左手首の玉（ふくらみ）",
+              "code": "LeftWristBallBulge",
               "position": [
                 0,
                 0.217,
@@ -4230,6 +4292,7 @@
           "type": "group",
           "id": "a0000001-0000-0000-0000-000000000068",
           "name": "左手",
+          "code": "LeftHand",
           "position": [
             0,
             0,
@@ -4247,6 +4310,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000065",
               "name": "左手の芯",
+              "code": "LeftHandCore",
               "position": [
                 0,
                 0.217,
@@ -4339,6 +4403,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000066",
               "name": "左手の芯の端1",
+              "code": "LeftHandCoreEnd1",
               "position": [
                 0,
                 0.217,
@@ -4431,6 +4496,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000067",
               "name": "左手の芯の端2",
+              "code": "LeftHandCoreEnd2",
               "position": [
                 0,
                 0.217,
@@ -4525,6 +4591,7 @@
           "type": "group",
           "id": "a0000001-0000-0000-0000-000000000077",
           "name": "左股の玉",
+          "code": "LeftHipBall",
           "position": [
             0,
             0,
@@ -4542,6 +4609,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000076",
               "name": "左股の玉の芯",
+              "code": "LeftHipBallCore",
               "position": [
                 0,
                 0.095,
@@ -4636,6 +4704,7 @@
           "type": "group",
           "id": "a0000001-0000-0000-0000-000000000079",
           "name": "左太もも（上）",
+          "code": "LeftThighUpper",
           "position": [
             0,
             0,
@@ -4653,6 +4722,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000078",
               "name": "左太もも（上）の芯",
+              "code": "LeftThighUpperCore",
               "position": [
                 0,
                 0.095,
@@ -4747,6 +4817,7 @@
           "type": "group",
           "id": "a0000001-0000-0000-0000-000000000086",
           "name": "左太もも（下）",
+          "code": "LeftThighLower",
           "position": [
             0,
             0,
@@ -4764,6 +4835,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000080",
               "name": "左太ももの芯",
+              "code": "LeftThighCore",
               "position": [
                 0,
                 0.095,
@@ -4856,6 +4928,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000081",
               "name": "左太ももの芯の端1",
+              "code": "LeftThighCoreEnd1",
               "position": [
                 0,
                 0.095,
@@ -4948,6 +5021,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000082",
               "name": "左太ももの芯の端2",
+              "code": "LeftThighCoreEnd2",
               "position": [
                 0,
                 0.095,
@@ -5040,6 +5114,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000083",
               "name": "左太もも（ふくらみ）",
+              "code": "LeftThighBulge",
               "position": [
                 0,
                 0.095,
@@ -5096,6 +5171,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000084",
               "name": "左太ももの端1（ふくらみ）",
+              "code": "LeftThighEnd1Bulge",
               "position": [
                 0,
                 0.095,
@@ -5152,6 +5228,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000085",
               "name": "左太ももの端2（ふくらみ）",
+              "code": "LeftThighEnd2Bulge",
               "position": [
                 0,
                 0.095,
@@ -5210,6 +5287,7 @@
           "type": "group",
           "id": "a0000001-0000-0000-0000-000000000090",
           "name": "左すね",
+          "code": "LeftShin",
           "position": [
             0,
             0,
@@ -5227,6 +5305,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000087",
               "name": "左すねの芯",
+              "code": "LeftShinCore",
               "position": [
                 0,
                 0.095,
@@ -5319,6 +5398,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000088",
               "name": "左すねの芯の端1",
+              "code": "LeftShinCoreEnd1",
               "position": [
                 0,
                 0.095,
@@ -5411,6 +5491,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000089",
               "name": "左すねの芯の端2",
+              "code": "LeftShinCoreEnd2",
               "position": [
                 0,
                 0.095,
@@ -5505,6 +5586,7 @@
           "type": "object",
           "id": "a0000001-0000-0000-0000-000000000091",
           "name": "左足首の玉",
+          "code": "LeftAnkleBall",
           "position": [
             0,
             0.095,
@@ -5597,6 +5679,7 @@
           "type": "object",
           "id": "a0000001-0000-0000-0000-000000000092",
           "name": "左足",
+          "code": "LeftFoot",
           "position": [
             0.05,
             0.095,
@@ -5689,6 +5772,7 @@
           "type": "group",
           "id": "a0000001-0000-0000-0000-000000000101",
           "name": "右肩の玉",
+          "code": "RightShoulderBall",
           "position": [
             0,
             0,
@@ -5706,6 +5790,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000099",
               "name": "右肩の玉の芯",
+              "code": "RightShoulderBallCore",
               "position": [
                 0,
                 -0.217,
@@ -5798,6 +5883,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000100",
               "name": "右肩の玉（ふくらみ）",
+              "code": "RightShoulderBallBulge",
               "position": [
                 0,
                 -0.217,
@@ -5856,6 +5942,7 @@
           "type": "group",
           "id": "a0000001-0000-0000-0000-000000000103",
           "name": "右上腕（上）",
+          "code": "RightUpperArmUpper",
           "position": [
             0,
             0,
@@ -5873,6 +5960,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000102",
               "name": "右上腕（上）の芯",
+              "code": "RightUpperArmUpperCore",
               "position": [
                 0,
                 -0.217,
@@ -5967,6 +6055,7 @@
           "type": "group",
           "id": "a0000001-0000-0000-0000-000000000110",
           "name": "右上腕（下）",
+          "code": "RightUpperArmLower",
           "position": [
             0,
             0,
@@ -5984,6 +6073,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000104",
               "name": "右上腕の芯",
+              "code": "RightUpperArmCore",
               "position": [
                 0,
                 -0.217,
@@ -6076,6 +6166,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000105",
               "name": "右上腕の芯の端1",
+              "code": "RightUpperArmCoreEnd1",
               "position": [
                 0,
                 -0.217,
@@ -6168,6 +6259,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000106",
               "name": "右上腕の芯の端2",
+              "code": "RightUpperArmCoreEnd2",
               "position": [
                 0,
                 -0.217,
@@ -6260,6 +6352,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000107",
               "name": "右上腕（ふくらみ）",
+              "code": "RightUpperArmBulge",
               "position": [
                 0,
                 -0.217,
@@ -6316,6 +6409,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000108",
               "name": "右上腕の端1（ふくらみ）",
+              "code": "RightUpperArmEnd1Bulge",
               "position": [
                 0,
                 -0.217,
@@ -6372,6 +6466,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000109",
               "name": "右上腕の端2（ふくらみ）",
+              "code": "RightUpperArmEnd2Bulge",
               "position": [
                 0,
                 -0.217,
@@ -6430,6 +6525,7 @@
           "type": "group",
           "id": "a0000001-0000-0000-0000-000000000117",
           "name": "右前腕（上）",
+          "code": "RightForearmUpper",
           "position": [
             0,
             0,
@@ -6447,6 +6543,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000111",
               "name": "右前腕の芯",
+              "code": "RightForearmCore",
               "position": [
                 0,
                 -0.217,
@@ -6539,6 +6636,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000112",
               "name": "右前腕の芯の端1",
+              "code": "RightForearmCoreEnd1",
               "position": [
                 0,
                 -0.217,
@@ -6631,6 +6729,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000113",
               "name": "右前腕の芯の端2",
+              "code": "RightForearmCoreEnd2",
               "position": [
                 0,
                 -0.217,
@@ -6723,6 +6822,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000114",
               "name": "右前腕（ふくらみ）",
+              "code": "RightForearmBulge",
               "position": [
                 0,
                 -0.217,
@@ -6779,6 +6879,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000115",
               "name": "右前腕の端1（ふくらみ）",
+              "code": "RightForearmEnd1Bulge",
               "position": [
                 0,
                 -0.217,
@@ -6835,6 +6936,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000116",
               "name": "右前腕の端2（ふくらみ）",
+              "code": "RightForearmEnd2Bulge",
               "position": [
                 0,
                 -0.217,
@@ -6893,6 +6995,7 @@
           "type": "group",
           "id": "a0000001-0000-0000-0000-000000000119",
           "name": "右前腕（下）",
+          "code": "RightForearmLower",
           "position": [
             0,
             0,
@@ -6910,6 +7013,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000118",
               "name": "右前腕（下）の芯",
+              "code": "RightForearmLowerCore",
               "position": [
                 0,
                 -0.217,
@@ -7004,6 +7108,7 @@
           "type": "group",
           "id": "a0000001-0000-0000-0000-000000000122",
           "name": "右手首の玉",
+          "code": "RightWristBall",
           "position": [
             0,
             0,
@@ -7021,6 +7126,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000120",
               "name": "右手首の玉の芯",
+              "code": "RightWristBallCore",
               "position": [
                 0,
                 -0.217,
@@ -7113,6 +7219,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000121",
               "name": "右手首の玉（ふくらみ）",
+              "code": "RightWristBallBulge",
               "position": [
                 0,
                 -0.217,
@@ -7171,6 +7278,7 @@
           "type": "group",
           "id": "a0000001-0000-0000-0000-000000000126",
           "name": "右手",
+          "code": "RightHand",
           "position": [
             0,
             0,
@@ -7188,6 +7296,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000123",
               "name": "右手の芯",
+              "code": "RightHandCore",
               "position": [
                 0,
                 -0.217,
@@ -7280,6 +7389,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000124",
               "name": "右手の芯の端1",
+              "code": "RightHandCoreEnd1",
               "position": [
                 0,
                 -0.217,
@@ -7372,6 +7482,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000125",
               "name": "右手の芯の端2",
+              "code": "RightHandCoreEnd2",
               "position": [
                 0,
                 -0.217,
@@ -7466,6 +7577,7 @@
           "type": "group",
           "id": "a0000001-0000-0000-0000-000000000135",
           "name": "右股の玉",
+          "code": "RightHipBall",
           "position": [
             0,
             0,
@@ -7483,6 +7595,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000134",
               "name": "右股の玉の芯",
+              "code": "RightHipBallCore",
               "position": [
                 0,
                 -0.095,
@@ -7577,6 +7690,7 @@
           "type": "group",
           "id": "a0000001-0000-0000-0000-000000000137",
           "name": "右太もも（上）",
+          "code": "RightThighUpper",
           "position": [
             0,
             0,
@@ -7594,6 +7708,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000136",
               "name": "右太もも（上）の芯",
+              "code": "RightThighUpperCore",
               "position": [
                 0,
                 -0.095,
@@ -7688,6 +7803,7 @@
           "type": "group",
           "id": "a0000001-0000-0000-0000-000000000144",
           "name": "右太もも（下）",
+          "code": "RightThighLower",
           "position": [
             0,
             0,
@@ -7705,6 +7821,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000138",
               "name": "右太ももの芯",
+              "code": "RightThighCore",
               "position": [
                 0,
                 -0.095,
@@ -7797,6 +7914,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000139",
               "name": "右太ももの芯の端1",
+              "code": "RightThighCoreEnd1",
               "position": [
                 0,
                 -0.095,
@@ -7889,6 +8007,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000140",
               "name": "右太ももの芯の端2",
+              "code": "RightThighCoreEnd2",
               "position": [
                 0,
                 -0.095,
@@ -7981,6 +8100,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000141",
               "name": "右太もも（ふくらみ）",
+              "code": "RightThighBulge",
               "position": [
                 0,
                 -0.095,
@@ -8037,6 +8157,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000142",
               "name": "右太ももの端1（ふくらみ）",
+              "code": "RightThighEnd1Bulge",
               "position": [
                 0,
                 -0.095,
@@ -8093,6 +8214,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000143",
               "name": "右太ももの端2（ふくらみ）",
+              "code": "RightThighEnd2Bulge",
               "position": [
                 0,
                 -0.095,
@@ -8151,6 +8273,7 @@
           "type": "group",
           "id": "a0000001-0000-0000-0000-000000000148",
           "name": "右すね",
+          "code": "RightShin",
           "position": [
             0,
             0,
@@ -8168,6 +8291,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000145",
               "name": "右すねの芯",
+              "code": "RightShinCore",
               "position": [
                 0,
                 -0.095,
@@ -8260,6 +8384,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000146",
               "name": "右すねの芯の端1",
+              "code": "RightShinCoreEnd1",
               "position": [
                 0,
                 -0.095,
@@ -8352,6 +8477,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000147",
               "name": "右すねの芯の端2",
+              "code": "RightShinCoreEnd2",
               "position": [
                 0,
                 -0.095,
@@ -8446,6 +8572,7 @@
           "type": "object",
           "id": "a0000001-0000-0000-0000-000000000149",
           "name": "右足首の玉",
+          "code": "RightAnkleBall",
           "position": [
             0,
             -0.095,
@@ -8538,6 +8665,7 @@
           "type": "object",
           "id": "a0000001-0000-0000-0000-000000000150",
           "name": "右足",
+          "code": "RightFoot",
           "position": [
             0.05,
             -0.095,
@@ -8630,6 +8758,7 @@
           "type": "group",
           "id": "a0000001-0000-0000-0000-000000000157",
           "name": "関節",
+          "code": "Joints",
           "position": [
             0,
             0,
@@ -8647,6 +8776,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000026",
               "name": "腰（前後に曲げる）",
+              "code": "WaistPitch",
               "position": [
                 0,
                 0,
@@ -8711,6 +8841,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000027",
               "name": "腰（横に曲げる）",
+              "code": "WaistRoll",
               "position": [
                 0,
                 0,
@@ -8775,6 +8906,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000028",
               "name": "腰（ひねる）",
+              "code": "WaistTwist",
               "position": [
                 0,
                 0,
@@ -8839,6 +8971,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000038",
               "name": "首（うなずく）",
+              "code": "NeckNod",
               "position": [
                 0,
                 0,
@@ -8903,6 +9036,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000039",
               "name": "首（かしげる）",
+              "code": "NeckTilt",
               "position": [
                 0,
                 0,
@@ -8967,6 +9101,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000040",
               "name": "首（振り向く）",
+              "code": "NeckTurn",
               "position": [
                 0,
                 0,
@@ -9031,6 +9166,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000069",
               "name": "左肩（前後に上げる）",
+              "code": "LeftShoulderSwing",
               "position": [
                 0,
                 0.217,
@@ -9095,6 +9231,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000070",
               "name": "左肩（横に開く）",
+              "code": "LeftShoulderSpread",
               "position": [
                 0,
                 0.217,
@@ -9159,6 +9296,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000071",
               "name": "左肩（腕をひねる）",
+              "code": "LeftShoulderTwist",
               "position": [
                 0,
                 0.217,
@@ -9223,6 +9361,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000072",
               "name": "左ひじ（曲げる）",
+              "code": "LeftElbow",
               "position": [
                 0,
                 0.217,
@@ -9287,6 +9426,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000073",
               "name": "左前腕（ひねる）",
+              "code": "LeftForearmTwist",
               "position": [
                 0,
                 0.217,
@@ -9351,6 +9491,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000074",
               "name": "左手首（曲げる）",
+              "code": "LeftWrist",
               "position": [
                 0,
                 0.217,
@@ -9415,6 +9556,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000075",
               "name": "左手首（横に振る）",
+              "code": "LeftWristSway",
               "position": [
                 0,
                 0.217,
@@ -9479,6 +9621,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000093",
               "name": "左股（前後に上げる）",
+              "code": "LeftHipSwing",
               "position": [
                 0,
                 0.095,
@@ -9543,6 +9686,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000094",
               "name": "左股（横に開く）",
+              "code": "LeftHipSpread",
               "position": [
                 0,
                 0.095,
@@ -9607,6 +9751,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000095",
               "name": "左股（脚をひねる）",
+              "code": "LeftHipTwist",
               "position": [
                 0,
                 0.095,
@@ -9671,6 +9816,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000096",
               "name": "左ひざ（曲げる）",
+              "code": "LeftKnee",
               "position": [
                 0,
                 0.095,
@@ -9735,6 +9881,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000097",
               "name": "左足首（曲げる）",
+              "code": "LeftAnkle",
               "position": [
                 0,
                 0.095,
@@ -9799,6 +9946,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000098",
               "name": "左足首（横に傾ける）",
+              "code": "LeftAnkleLean",
               "position": [
                 0,
                 0.095,
@@ -9863,6 +10011,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000127",
               "name": "右肩（前後に上げる）",
+              "code": "RightShoulderSwing",
               "position": [
                 0,
                 -0.217,
@@ -9927,6 +10076,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000128",
               "name": "右肩（横に開く）",
+              "code": "RightShoulderSpread",
               "position": [
                 0,
                 -0.217,
@@ -9991,6 +10141,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000129",
               "name": "右肩（腕をひねる）",
+              "code": "RightShoulderTwist",
               "position": [
                 0,
                 -0.217,
@@ -10055,6 +10206,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000130",
               "name": "右ひじ（曲げる）",
+              "code": "RightElbow",
               "position": [
                 0,
                 -0.217,
@@ -10119,6 +10271,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000131",
               "name": "右前腕（ひねる）",
+              "code": "RightForearmTwist",
               "position": [
                 0,
                 -0.217,
@@ -10183,6 +10336,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000132",
               "name": "右手首（曲げる）",
+              "code": "RightWrist",
               "position": [
                 0,
                 -0.217,
@@ -10247,6 +10401,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000133",
               "name": "右手首（横に振る）",
+              "code": "RightWristSway",
               "position": [
                 0,
                 -0.217,
@@ -10311,6 +10466,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000151",
               "name": "右股（前後に上げる）",
+              "code": "RightHipSwing",
               "position": [
                 0,
                 -0.095,
@@ -10375,6 +10531,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000152",
               "name": "右股（横に開く）",
+              "code": "RightHipSpread",
               "position": [
                 0,
                 -0.095,
@@ -10439,6 +10596,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000153",
               "name": "右股（脚をひねる）",
+              "code": "RightHipTwist",
               "position": [
                 0,
                 -0.095,
@@ -10503,6 +10661,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000154",
               "name": "右ひざ（曲げる）",
+              "code": "RightKnee",
               "position": [
                 0,
                 -0.095,
@@ -10567,6 +10726,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000155",
               "name": "右足首（曲げる）",
+              "code": "RightAnkle",
               "position": [
                 0,
                 -0.095,
@@ -10631,6 +10791,7 @@
               "type": "object",
               "id": "a0000001-0000-0000-0000-000000000156",
               "name": "右足首（横に傾ける）",
+              "code": "RightAnkleLean",
               "position": [
                 0,
                 -0.095,

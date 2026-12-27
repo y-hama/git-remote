@@ -23,8 +23,8 @@ public sealed class UserWorldTests : IDisposable
     private const string Code = """
         static void Setup(Setup s)
         {
-            s.Angle("左前の股", reach: 0.3f, most: 45);
-            s.Vary("胴体", joint: 0.05f);
+            s.Angle("FrontLeftHip", reach: 0.3f, most: 45);
+            s.Vary("Torso", joint: 0.05f);
         }
         static void Image(Pixels p, ref Features f)
         {
@@ -36,11 +36,11 @@ public sealed class UserWorldTests : IDisposable
         }
         static void Observe(Unit u, ref Observation o)
         {
-            o.Add(u.Joint("左前の股").Angle);
-            o.Add(u.Camera("頭のカメラ", 0));
-            o.Add(u.Body("胴体").Down);
+            o.Add(u.Joint("FrontLeftHip").Angle);
+            o.Add(u.Camera("HeadCamera", 0));
+            o.Add(u.Body("Torso").Down);
         }
-        static float Reward(Unit u) => u.Body("胴体").Position.Z;
+        static float Reward(Unit u) => u.Body("Torso").Position.Z;
         static bool Done(Unit u) => u.Time > 0.03f;
         """;
 
@@ -74,9 +74,9 @@ public sealed class UserWorldTests : IDisposable
     }
 
     [Theory]
-    [InlineData("s.Angle(\"左前の股\"", "s.Angle(\"無い関節\"", "無い関節")]
-    [InlineData("u.Body(\"胴体\").Position.Z", "u.Body(\"無い物\").Position.Z", "行: ユニットに「無い物」")]
-    [InlineData("=> u.Body(\"胴体\").Position.Z", "=> nothing", "行:")]
+    [InlineData("s.Angle(\"FrontLeftHip\"", "s.Angle(\"無い関節\"", "無い関節")]
+    [InlineData("u.Body(\"Torso\").Position.Z", "u.Body(\"無い物\").Position.Z", "行: ユニットに「無い物」")]
+    [InlineData("=> u.Body(\"Torso\").Position.Z", "=> nothing", "行:")]
     public void 間違いは理由を示して断る(string from, string to, string expected)
     {
         var error = Assert.Throws<UserCodeException>(() => World(Code.Replace(from, to), 1));

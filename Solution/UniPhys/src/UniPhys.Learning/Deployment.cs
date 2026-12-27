@@ -17,9 +17,15 @@ public static class Deployment
         var setup = new Setup();
         UserCode.Compile(code, UserWorld.NamesOf(accelerator, unit, mesh), acting: true).Setup(setup);
         var moved = setup.Moves.Select(m => m.Joint).ToHashSet();
-        if (scene.Nodes.Values.OfType<SceneObject>().Any(o => o.Trait(TraitKeys.Joint) is not null && moved.Contains(o.Name)))
+        static List<SceneObject> Moved(Scene of, IEnumerable<string> names)
+        {
+            var all = of.InTreeOrder().OfType<SceneObject>().Where(o => o.Trait(TraitKeys.Joint) is not null).ToList();
+            var full = all.Select(o => CodeNames.Full(of, o.Id)).ToList();
+            return [.. names.SelectMany(n => CodeNames.Find(full, n)).Distinct().Select(i => all[i])];
+        }
+        if (Moved(scene, moved).Count > 0)
             return [];
-        var joints = unit.InTreeOrder().OfType<SceneObject>().Where(o => o.Trait(TraitKeys.Joint) is not null && moved.Contains(o.Name)).ToList();
+        var joints = Moved(unit, moved);
         if (joints.Any(j => unit.TopGroup(j.Id) is null))
             throw new UserCodeException("学んだ物を呼び出すには、ユニットで、体と関節を1つのグループにまとめてから学習してください");
         return [.. joints.Select(j => unit.TopGroup(j.Id)!.Value).Distinct().Select(g => SceneEditor.Extract(unit, g))];

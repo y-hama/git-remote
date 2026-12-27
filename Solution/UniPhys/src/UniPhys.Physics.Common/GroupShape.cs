@@ -3,7 +3,7 @@ using UniPhys.Core;
 namespace UniPhys.Physics;
 
 /// <summary>グループ全体の形。SceneEditor.Extract で取り出したグループについて調べる。</summary>
-public static class GroupShape
+public static partial class GroupShape
 {
     /// <summary>グループの物体をすべて包む凸包。座標は、グループの軸に沿い、重心を原点とする。丸い面は、内側に接する細かい多角形で表す。</summary>
     /// <param name="meshes">メッシュのファイル名から、読み込んだメッシュを返す。</param>
@@ -49,7 +49,12 @@ public static class GroupShape
     /// <exception cref="MeshFormatException">形を持つ物体が無い。</exception>
     public static (Mesh Mesh, IReadOnlyList<string> Thin) Joined(Scene part, Func<string, Mesh?> meshes, double strength = 1)
     {
-        var nodes = Solids(part);
+        var (mesh, thin) = Joined(part, Solids(part), part.WorldPose(part.Roots[0]), meshes, strength);
+        return (Centered(mesh), thin);
+    }
+
+    private static (Mesh Mesh, IReadOnlyList<string> Thin) Joined(Scene part, IReadOnlyList<SceneObject> nodes, Pose axes, Func<string, Mesh?> meshes, double strength)
+    {
         // 物体が2つ以上に分かれる所まで降り、そのすぐ下の1つずつを物体とみなす。
         Guid[] Path(Guid id)
         {
@@ -66,9 +71,9 @@ public static class GroupShape
         int Index(Guid? id) => id is { } there && Path(there) is var path && path.Length > level ? keys.IndexOf(path[level]) : -1;
         var links = part.Nodes.Values.OfType<SceneObject>().Select(n => n.Trait(TraitKeys.Joint)).OfType<Trait>()
             .Select(j => (A: Index(j.Reference("first")), B: Index(j.Reference("second")))).Where(l => l.A >= 0 && l.B >= 0).ToArray();
-        var (parts, step, thin) = Prepare(part, nodes, part.WorldPose(part.Roots[0]), meshes);
+        var (parts, step, thin) = Prepare(part, nodes, axes, meshes);
         Mesh[][] objects = [.. keys.Select(k => parts.Where((_, i) => paths[i][level] == k).ToArray())];
-        return (Centered(JoinedMesh.Of(objects, step, links, strength)), thin);
+        return (JoinedMesh.Of(objects, step, links, strength), thin);
     }
 
     /// <summary>物体ごとのメッシュと、写し取る格子の幅と、格子より薄い物体の名前。</summary>

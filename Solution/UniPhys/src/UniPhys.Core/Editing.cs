@@ -11,6 +11,11 @@ public abstract record SceneEdit
     public sealed record Delete(ImmutableArray<Guid> Ids) : SceneEdit;
     public sealed record Duplicate(ImmutableArray<Guid> Ids) : SceneEdit;
     public sealed record Rename(Guid Id, string Name) : SceneEdit;
+    public sealed record SetCode(Guid Id, string Code) : SceneEdit;
+    /// <summary>作ったメッシュを「追加」に並べる。Part の形は、Part.Meshes に持つ。</summary>
+    public sealed record AddMesh(Scene Part) : SceneEdit;
+    /// <summary>「追加」から外す。置いた物は残る。</summary>
+    public sealed record RemoveMesh(Guid Id) : SceneEdit;
     /// <summary>ワールド座標での位置と向きを保って親と順序を変える。Index は移動する要素を除いた並びでの位置。</summary>
     public sealed record Move(ImmutableArray<Guid> Ids, Guid? Parent, int Index) : SceneEdit;
     public sealed record Group(Guid Id, string Name, ImmutableArray<Guid> Ids) : SceneEdit;
@@ -51,7 +56,7 @@ public static class SceneEditor
     public static EditResult Apply(Scene scene, SceneEdit edit)
     {
         var result = ApplyCore(scene, edit);
-        result = result with { Scene = Structures.Prune(result.Scene) };
+        result = result with { Scene = CodeNames.Assign(Structures.Prune(result.Scene), scene) };
         if (Validator.CheckScene(result.Scene).FirstOrDefault() is { } error)
             throw new SceneEditException(error);
         return result;
@@ -81,6 +86,21 @@ public static class SceneEditor
                 return Duplicate(scene, e.Ids);
             case SceneEdit.Rename e:
                 return new(scene.Set(Find(scene, e.Id) with { Name = CheckName(e.Name) }), false);
+            case SceneEdit.SetCode e:
+            {
+                var node = Find(scene, e.Id);
+                var code = e.Code.Trim();
+                if (!CodeNames.IsValid(code))
+                    throw Fail(e.Id, "code", "英名は、半角の英字で始まる英数字にしてください", "The code name must be letters and digits, starting with a letter");
+                var scope = CodeNames.Scope(scene, e.Id);
+                if (scene.Nodes.Values.Any(n => n.Id != e.Id && n.Code == code && CodeNames.Scope(scene, n.Id) == scope))
+                    throw Fail(e.Id, "code", $"「{code}」は、ほかの物が使っています", $"\"{code}\" is already used");
+                return new(scene.Set(node with { Code = code }), false);
+            }
+            case SceneEdit.AddMesh e:
+                return new(AddMesh(scene, e.Part), false);
+            case SceneEdit.RemoveMesh e:
+                return new(scene with { Library = [.. scene.Library.Where(p => p.Roots[0] != e.Id)] }, false);
             case SceneEdit.Move e:
                 return Move(scene, e.Ids, e.Parent, e.Index);
             case SceneEdit.Group e:
@@ -314,7 +334,22 @@ public static class SceneEditor
             part = Delete(part, outside).Scene;
         foreach (var node in part.Nodes.Values.OfType<SceneObject>())
             part = part.Set(Redirect(node, target => part.Nodes.ContainsKey(target) ? target : null));
-        return part;
+        return part with { Meshes = SceneMeshes.Used(part).Where(scene.Meshes.ContainsKey).ToImmutableDictionary(k => k, k => scene.Meshes[k]) };
+    }
+
+    /// <summary>表示名と英名が、ほかの作ったメッシュと重ならないようにして加える。</summary>
+    private static Scene AddMesh(Scene scene, Scene part)
+    {
+        var root = part.Nodes[part.Roots[0]];
+        var names = scene.Library.Select(p => p.Nodes[p.Roots[0]].Name).ToHashSet();
+        var codes = scene.Library.Select(p => p.Nodes[p.Roots[0]].Code).ToHashSet();
+        var name = names.Contains(root.Name) ? NextName(root.Name, names) : root.Name;
+        var code = codes.Contains(root.Code) ? NextName(root.Code, codes).Replace(" ", "") : root.Code;
+        return scene with
+        {
+            Meshes = scene.Meshes.SetItems(part.Meshes),
+            Library = scene.Library.Add((part with { Meshes = ImmutableDictionary<string, Mesh>.Empty }).Set(root with { Name = name, Code = code })),
+        };
     }
 
     private static EditResult InsertGroup(Scene scene, SceneEdit.InsertGroup e)
@@ -327,6 +362,7 @@ public static class SceneEditor
             throw Fail(e.Id, null, "同じ ID の要素が既にあります", "An element with the same ID already exists");
         foreach (var copy in Copy(part, root, map))
             scene = scene.Set(copy);
+        scene = scene with { Meshes = scene.Meshes.SetItems(part.Meshes) };
         var top = scene.Nodes[e.Id];
         var used = scene.Roots.Select(id => scene.Nodes[id].Name).ToHashSet();
         scene = scene.Set(top with { Name = used.Contains(top.Name) ? NextName(top.Name, used) : top.Name, Pose = top.Pose with { Position = top.Pose.Position + e.Offset } })

@@ -374,6 +374,25 @@ public sealed class ApiTests : IDisposable
         }
     }
 
+    /// <summary>グループから作ったメッシュは一覧に並び、何個でも置けて、再生できる。</summary>
+    [Fact]
+    public async Task Meshes_made_from_a_group_are_listed_placed_and_run()
+    {
+        string group = Guid.NewGuid().ToString(), left = Guid.NewGuid().ToString(), right = Guid.NewGuid().ToString();
+        EditItem Ball(string id) => new() { AddNode = new() { Id = id, Name = "球", Parent = group, Traits = { "shape", "dynamics" } } };
+        Assert.Equal(Status.Applied, (await backend.Edit(false, new EditItem { AddNode = new() { Id = group, Name = "ダンベル", IsGroup = true } },
+            Ball(left), Ball(right), MoveTo(right, 1.5), new EditItem { SetCode = new() { Id = group, Name = "Dumbbell" } })).Status);
+        var made = await backend.Scene.MakeMeshAsync(new() { Id = group, Kind = MeshKind.MeshHull, Name = "包み", BaseRevision = (await backend.Scene.GetSceneAsync(new())).Revision });
+        Assert.Equal(Status.Applied, made.Status);
+        var mesh = Assert.Single((await backend.Scene.GetSceneAsync(new())).Meshes);
+        Assert.Equal(("包み", "DumbbellHull"), (mesh.Name, mesh.Code));
+        for (var i = 0; i < 2; i++)
+            Assert.Equal(Status.Applied, (await backend.Scene.PlaceMeshAsync(new() { Mesh = mesh.Id, Id = Guid.NewGuid().ToString(), BaseRevision = (await backend.Scene.GetSceneAsync(new())).Revision })).Status);
+        var scene = await backend.Scene.GetSceneAsync(new());
+        Assert.Equal(["DumbbellHull", "DumbbellHull2"], scene.Nodes.Where(n => n.Name.StartsWith("包み", StringComparison.Ordinal)).Select(n => n.Code));
+        Assert.Equal(Status.Applied, (await backend.Simulation.ControlAsync(new() { Action = ControlRequest.Types.Action.Step })).Status);
+    }
+
     [Fact]
     public async Task Saved_groups_and_hulls_are_added_to_another_scene_and_run()
     {

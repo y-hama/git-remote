@@ -340,4 +340,19 @@
   <data name="TimelineNow" xml:space="preserve"><value>今へ</value></data>
   <data name="Denoise" xml:space="preserve"><value>ざらつきと輪郭の粗さを消す</value></data>
   <data name="DenoiseHint" xml:space="preserve"><value>輪郭の画素に光線を足し、間接光のざらつきを均します。切ると、均す前の画像と比べられます。保存する静止画には使いません</value></data>
+  <data name="MadeMeshes" xml:space="preserve"><value>作ったメッシュ</value></data>
+  <data name="RemoveMesh" xml:space="preserve"><value>「追加」から外す（置いた物は残ります）</value></data>
+  <data name="MakeMesh" xml:space="preserve"><value>メッシュを作る</value></data>
+  <data name="MakeMeshHint" xml:space="preserve"><value>グループから1つのメッシュを作り、「追加」に並べます。何個でも置けます</value></data>
+  <data name="Hull" xml:space="preserve"><value>凸包</value></data>
+  <data name="Outline" xml:space="preserve"><value>輪郭</value></data>
+  <data name="SmoothJoin" xml:space="preserve"><value>なめらか</value></data>
+  <data name="MadeMeshHull" xml:space="preserve"><value>{0}（凸包）</value></data>
+  <data name="MadeMeshOutline" xml:space="preserve"><value>{0}（輪郭）</value></data>
+  <data name="MadeMeshJoined" xml:space="preserve"><value>{0}（なめらか）</value></data>
+  <data name="MeshMade" xml:space="preserve"><value>「{0}」を作りました。「追加」の「作ったメッシュ」から置けます。</value></data>
+  <data name="DisplayName" xml:space="preserve"><value>名前</value></data>
+  <data name="CodeName" xml:space="preserve"><value>英名</value></data>
+  <data name="CodeNameHint" xml:space="preserve"><value>コードから指す名前。半角の英字で始まる英数字</value></data>
+  <data name="MeshInScene" xml:space="preserve"><value>作ったメッシュ</value></data>
 </root>

@@ -10,8 +10,8 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
     private const string Code = """
         static void Setup(Setup s)
         {
-            s.Angle("左前の股", reach: 0.3f, most: 45);
-            s.Angle("右前の股", reach: 0.3f, most: 45);
+            s.Angle("FrontLeftHip", reach: 0.3f, most: 45);
+            s.Angle("FrontRightHip", reach: 0.3f, most: 45);
         }
         static void Image(Pixels p, ref Features f)
         {
@@ -21,8 +21,8 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
         }
         static void Observe(Unit u, ref Observation o)
         {
-            o.Add(u.Joint("左前の股").Angle, u.Joint("右前の股").Angle);
-            o.Add(u.Camera("頭のカメラ", 0), u.Camera("頭のカメラ", 1));
+            o.Add(u.Joint("FrontLeftHip").Angle, u.Joint("FrontRightHip").Angle);
+            o.Add(u.Camera("HeadCamera", 0), u.Camera("HeadCamera", 1));
         }
         static float Reward(Unit u) => 0;
         static bool Done(Unit u) => false;
@@ -63,7 +63,7 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
         await page.GetByTestId("learning-tab-code").ClickAsync();
         var source = page.GetByTestId("learning-source");
         await Expect(source.Locator(".monaco-editor")).ToBeVisibleAsync(new() { Timeout = 30000 });
-        await Replace(page, Code.Replace("左前の股\", reach", "無い関節\", reach"));
+        await Replace(page, Code.Replace("FrontLeftHip\", reach", "無い関節\", reach"));
         // 無い名前は、打った所に間違いとして出る。
         await Expect(source).ToHaveAttributeAsync("data-errors", "1", new() { Timeout = 30000 });
         await Shot(page, "3-間違い");
@@ -76,7 +76,7 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
         await Replace(page, "static float Reward(Unit u) => u.Body(\"");
         await page.Keyboard.PressAsync("Control+Space");
         var suggest = page.Locator(".suggest-widget.visible");
-        await Expect(suggest).ToContainTextAsync("胴体");
+        await Expect(suggest).ToContainTextAsync("Torso");
         await Shot(page, "3-名前の候補");
         await page.Keyboard.PressAsync("Escape");
         await Replace(page, "static void Image(Pixels p, ref Features f)\n{\n    p");

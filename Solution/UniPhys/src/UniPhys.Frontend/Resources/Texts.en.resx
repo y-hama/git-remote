@@ -340,4 +340,19 @@
   <data name="TimelineNow" xml:space="preserve"><value>Now</value></data>
   <data name="Denoise" xml:space="preserve"><value>Remove noise and jagged edges</value></data>
   <data name="DenoiseHint" xml:space="preserve"><value>Adds rays at outlines and smooths the noise of indirect light. Turn off to compare. Not used for saved stills</value></data>
+  <data name="MadeMeshes" xml:space="preserve"><value>Made meshes</value></data>
+  <data name="RemoveMesh" xml:space="preserve"><value>Remove from Add (placed objects stay)</value></data>
+  <data name="MakeMesh" xml:space="preserve"><value>Make mesh</value></data>
+  <data name="MakeMeshHint" xml:space="preserve"><value>Makes one mesh from the group and lists it under Add. Place as many as you like</value></data>
+  <data name="Hull" xml:space="preserve"><value>Hull</value></data>
+  <data name="Outline" xml:space="preserve"><value>Outline</value></data>
+  <data name="SmoothJoin" xml:space="preserve"><value>Smooth</value></data>
+  <data name="MadeMeshHull" xml:space="preserve"><value>{0} (hull)</value></data>
+  <data name="MadeMeshOutline" xml:space="preserve"><value>{0} (outline)</value></data>
+  <data name="MadeMeshJoined" xml:space="preserve"><value>{0} (smooth)</value></data>
+  <data name="MeshMade" xml:space="preserve"><value>Made "{0}". Place it from Add &gt; Made meshes.</value></data>
+  <data name="DisplayName" xml:space="preserve"><value>Name</value></data>
+  <data name="CodeName" xml:space="preserve"><value>Code name</value></data>
+  <data name="CodeNameHint" xml:space="preserve"><value>The name used in code: letters and digits, starting with a letter</value></data>
+  <data name="MeshInScene" xml:space="preserve"><value>Made mesh</value></data>
 </root>

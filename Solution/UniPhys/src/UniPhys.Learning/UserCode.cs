@@ -1,3 +1,4 @@
+using UniPhys.Core;
 using System.Reflection;
 using System.Runtime.Loader;
 using Microsoft.CodeAnalysis;
@@ -18,7 +19,7 @@ public static partial class UserCode
 {
     /// <summary>新しく作る学習設定の、初めのコード。何を学ばせるかは、ユーザが書く。</summary>
     public const string Template = """
-        // 物、関節、カメラは、ユニットの中の名前で指します。例: u.Body("胴体")、u.Joint("右ひじ")、u.Camera("左目カメラ", 0)
+        // 物、関節、カメラは、ユニットの中の名前で指します。例: u.Body("Torso")、u.Joint("RightElbow")、u.Camera("LeftEyeCamera", 0)（英名はプロパティで確かめられます）
 
         // 動かす関節と、やり直しのばらつき
         static void Setup(Setup s)
@@ -165,11 +166,11 @@ public static partial class UserCode
                 || visited.ArgumentList.Arguments is not [{ Expression: LiteralExpressionSyntax { Token.Value: string name } literal }, ..])
                 return visited;
             var (list, kind) = member.Name.Identifier.Text switch { "Body" => (names.Bodies, "物"), "Joint" => (names.Joints, "関節"), _ => (names.Cameras, "カメラ") };
-            var found = list.Select((n, i) => (n, i)).Where(x => x.n == name).Select(x => x.i).ToList();
+            var found = CodeNames.Find(list, name);
             if (found.Count != 1)
             {
                 var line = node.GetLocation().GetMappedLineSpan().StartLinePosition.Line + 1;
-                Errors.Add(found.Count == 0 ? $"{line}行: ユニットに「{name}」という{kind}がありません。あるのは: {string.Join("、", list)}" : $"{line}行: 「{name}」という{kind}が2つ以上あります。名前を変えてください");
+                Errors.Add(found.Count == 0 ? $"{line}行: ユニットに「{name}」という{kind}がありません。あるのは: {string.Join("、", list)}" : $"{line}行: 「{name}」という{kind}が2つ以上あります。「Robot2.LeftElbow」のように、Structure の英名を先に付けて指してください");
                 return visited;
             }
             var number = SyntaxFactory.LiteralExpression(SyntaxKind.NumericLiteralExpression, SyntaxFactory.Literal(found[0])).WithTriviaFrom(literal);

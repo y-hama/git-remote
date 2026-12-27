@@ -57,6 +57,10 @@ public static class SceneSerializer
             },
             ["nodes"] = WriteNodes(scene, scene.Roots),
         };
+        if (SceneMeshes.Referenced(scene) is { Count: > 0 } meshes)
+            root["geometry"] = Write(meshes);
+        if (!scene.Library.IsEmpty)
+            root["library"] = new JsonArray([.. scene.Library.Select(p => (JsonNode)WriteNodes(p, p.Roots))]);
         if (scene.Learning is { } learning)
             root["learning"] = new JsonObject
             {
@@ -74,22 +78,59 @@ public static class SceneSerializer
     }
 
     /// <param name="part">SceneEditor.Extract で取り出したグループ。</param>
-    public static string SerializeGroup(Scene part) => new JsonObject
+    public static string SerializeGroup(Scene part)
     {
-        ["format"] = groupFormat,
-        ["version"] = CurrentVersion,
-        ["nodes"] = WriteNodes(part, part.Roots),
-    }.ToJsonString(Options) + "\n";
+        var root = new JsonObject
+        {
+            ["format"] = groupFormat,
+            ["version"] = CurrentVersion,
+            ["nodes"] = WriteNodes(part, part.Roots),
+        };
+        if (SceneMeshes.Referenced(part) is { Count: > 0 } meshes)
+            root["geometry"] = Write(meshes);
+        return root.ToJsonString(Options) + "\n";
+    }
+
+    // 形は頂点が多いので、数値を1行ずつ書かず、バイト列を1つの文字列にする（小さい方の桁から）。
+    private static JsonObject Write(ImmutableSortedDictionary<string, Mesh> meshes) => new(meshes.Select(m => KeyValuePair.Create(m.Key, (JsonNode?)new JsonObject
+    {
+        ["vertices"] = Pack(m.Value.Vertices.SelectMany(v => new[] { v.X, v.Y, v.Z }).SelectMany(BitConverter.GetBytes)),
+        ["triangles"] = Pack(m.Value.Triangles.SelectMany(f => new[] { f.A, f.B, f.C }).SelectMany(BitConverter.GetBytes)),
+    })));
+
+    private static string Pack(IEnumerable<byte> bytes) => Convert.ToBase64String(bytes.ToArray());
+
+    private static Scene ReadMeshes(Scene scene, JsonNode? json)
+    {
+        if (json is null)
+            return scene;
+        foreach (var (key, value) in json as JsonObject ?? throw new FormatException())
+        {
+            var entry = value as JsonObject ?? throw new FormatException();
+            var v = Convert.FromBase64String(Get<string>(entry, "vertices"));
+            var t = Convert.FromBase64String(Get<string>(entry, "triangles"));
+            if (v.Length % 24 != 0 || t.Length % 12 != 0 || t.Length == 0)
+                throw new FormatException();
+            var vertices = Enumerable.Range(0, v.Length / 24)
+                .Select(i => new Vector3D(BitConverter.ToDouble(v, 24 * i), BitConverter.ToDouble(v, 24 * i + 8), BitConverter.ToDouble(v, 24 * i + 16))).ToArray();
+            var triangles = Enumerable.Range(0, t.Length / 12)
+                .Select(i => (A: BitConverter.ToInt32(t, 12 * i), B: BitConverter.ToInt32(t, 12 * i + 4), C: BitConverter.ToInt32(t, 12 * i + 8))).ToArray();
+            if (!vertices.All(x => x.IsFinite) || triangles.Any(f => new[] { f.A, f.B, f.C }.Any(i => i < 0 || i >= vertices.Length)))
+                throw new FormatException();
+            scene = scene with { Meshes = scene.Meshes.SetItem(key, new Mesh(vertices, triangles)) };
+        }
+        return scene;
+    }
 
     /// <summary>1つのグループか、1つの物体だけを持つシーンとして読む。</summary>
     /// <exception cref="SceneFormatException">読み込めない。理由は Text に入る。</exception>
     public static Scene DeserializeGroup(string json) => Guarded(() =>
     {
         var root = ReadHeader(json, groupFormat);
-        var part = ReadNodes(Scene.Create(), root["nodes"], null);
+        var part = ReadNodes(ReadMeshes(Scene.Create(), root["geometry"]), root["nodes"], null);
         if (part.Roots.Length != 1)
             throw new FormatException();
-        return Checked(part);
+        return Checked(CodeNames.Assign(part, part));
     });
 
     /// <exception cref="SceneFormatException">読み込めない。理由は Text に入る。</exception>
@@ -131,7 +172,13 @@ public static class SceneSerializer
             scene = scene with { Gravity = ReadVector(root["gravity"]) };
         if (root["timeScale"] is not null)
             scene = scene with { TimeScale = Get<double>(root, "timeScale") is > 0 and < double.PositiveInfinity and var rate ? rate : throw Fail("時間倍率の値が正しくありません", "The time scale is invalid") };
-        scene = ReadNodes(scene, root["nodes"], null);
+        scene = ReadNodes(ReadMeshes(scene, root["geometry"]), root["nodes"], null);
+        scene = CodeNames.Assign(scene, scene);
+        if (root["library"] is JsonNode library)
+            scene = scene with
+            {
+                Library = [.. Array(library).Select(nodes => ReadNodes(Scene.Create(), nodes, null) is { Roots.Length: 1 } p ? CodeNames.Assign(p, p) : throw new FormatException())],
+            };
         if (root["learning"] is JsonObject learning)
             scene = scene with
             {
@@ -236,7 +283,7 @@ public static class SceneSerializer
     private static Scene MapMeshFiles(Scene scene, Func<string, string> map)
     {
         foreach (var node in scene.Nodes.Values.OfType<SceneObject>())
-            if (node.Trait(TraitKeys.Shape) is { } shape && shape.Text("file") is { Length: > 0 } file)
+            if (node.Trait(TraitKeys.Shape) is { } shape && shape.Text("file") is { Length: > 0 } file && !SceneMeshes.IsKey(file))
                 scene = scene.Set(node with { Traits = node.Traits.Replace(shape, shape.With("file", new PropertyValue.Text(map(file)))) });
         return scene;
     }
@@ -255,6 +302,7 @@ public static class SceneSerializer
             ["type"] = node is SceneGroup ? "group" : "object",
             ["id"] = node.Id.ToString(),
             ["name"] = node.Name,
+            ["code"] = node.Code,
             ["position"] = Write(node.Pose.Position),
             ["rotation"] = new JsonArray(node.Pose.Rotation.X, node.Pose.Rotation.Y, node.Pose.Rotation.Z, node.Pose.Rotation.W),
         };
@@ -303,7 +351,7 @@ public static class SceneSerializer
                 : new SceneObject(id, name) { Scale = ReadScale(entry["scale"]), Traits = [.. Array(entry["traits"]).Select(t => ReadTrait(name, t as JsonObject ?? throw new FormatException()))] };
             if (node is SceneObject o && o.Traits.DistinctBy(t => t.Key).Count() != o.Traits.Length)
                 throw new FormatException();
-            scene = scene.Set(node with { Parent = parent, Pose = pose });
+            scene = scene.Set(node with { Parent = parent, Pose = pose, Code = entry["code"] is null ? "" : Get<string>(entry, "code") });
             scene = scene.SetChildren(parent, scene.ChildrenOf(parent).Add(id));
             if (isGroup)
                 scene = ReadNodes(scene, entry["children"], id);

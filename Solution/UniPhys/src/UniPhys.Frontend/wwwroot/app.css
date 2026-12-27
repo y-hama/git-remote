@@ -48,6 +48,9 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .popup button:hover:not(:disabled) { background: var(--accent); border-color: transparent; }
 .popup .caption { color: var(--muted); font-size: 11px; padding: 4px 8px 0; }
 .context { position: fixed; }
+.popup .made { display: flex; } .popup .made button:first-child { flex: 1; }
+.popup .row-buttons { display: flex; align-items: center; gap: 4px; padding: 0 4px; } .popup .row-buttons span { color: var(--muted); font-size: 12px; padding: 0 4px; }
+.names { display: flex; gap: 8px; padding: 0 10px 6px; } .names label { display: flex; flex-direction: column; flex: 1; min-width: 0; color: var(--muted); font-size: 11px; } .names input { width: 100%; min-width: 0; }
 .backdrop { position: fixed; inset: 0; z-index: 20; }
 .run-state { margin-left: auto; padding-right: 6px; color: var(--muted); } .run-state.on { color: var(--focus); }
 .run-state { white-space: nowrap; }

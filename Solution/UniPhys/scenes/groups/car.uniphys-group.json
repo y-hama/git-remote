@@ -7,6 +7,7 @@
       "type": "group",
       "id": "a0000002-0000-0000-0000-000000000065",
       "name": "車",
+      "code": "Car",
       "position": [
         0,
         0,
@@ -76,6 +77,7 @@
           "type": "group",
           "id": "a0000002-0000-0000-0000-000000000031",
           "name": "車体",
+          "code": "Body",
           "position": [
             0,
             0,
@@ -93,6 +95,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000001",
               "name": "車体の板",
+              "code": "BodyPlate",
               "position": [
                 0,
                 0,
@@ -185,6 +188,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000002",
               "name": "車体の板の縁1",
+              "code": "BodyPlateRim1",
               "position": [
                 0.9,
                 0,
@@ -277,6 +281,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000003",
               "name": "車体の板の縁1の端1",
+              "code": "BodyPlateRim1End1",
               "position": [
                 0.9,
                 -0.17,
@@ -369,6 +374,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000004",
               "name": "車体の板の縁1の端2",
+              "code": "BodyPlateRim1End2",
               "position": [
                 0.9,
                 0.17,
@@ -461,6 +467,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000005",
               "name": "車体の板の縁2",
+              "code": "BodyPlateRim2",
               "position": [
                 -0.9,
                 0,
@@ -553,6 +560,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000006",
               "name": "車体の板の縁2の端1",
+              "code": "BodyPlateRim2End1",
               "position": [
                 -0.9,
                 -0.17,
@@ -645,6 +653,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000007",
               "name": "車体の板の縁2の端2",
+              "code": "BodyPlateRim2End2",
               "position": [
                 -0.9,
                 0.17,
@@ -737,6 +746,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000008",
               "name": "車体の板の縁3",
+              "code": "BodyPlateRim3",
               "position": [
                 0,
                 0.17,
@@ -829,6 +839,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000009",
               "name": "車体の板の縁4",
+              "code": "BodyPlateRim4",
               "position": [
                 0,
                 -0.17,
@@ -921,6 +932,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000010",
               "name": "座席",
+              "code": "Seat",
               "position": [
                 -0.36,
                 0,
@@ -1013,6 +1025,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000011",
               "name": "座席の縁1",
+              "code": "SeatRim1",
               "position": [
                 -0.18999999999999997,
                 0,
@@ -1105,6 +1118,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000012",
               "name": "座席の縁1の端1",
+              "code": "SeatRim1End1",
               "position": [
                 -0.18999999999999997,
                 -0.17,
@@ -1197,6 +1211,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000013",
               "name": "座席の縁1の端2",
+              "code": "SeatRim1End2",
               "position": [
                 -0.18999999999999997,
                 0.17,
@@ -1289,6 +1304,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000014",
               "name": "座席の縁2",
+              "code": "SeatRim2",
               "position": [
                 -0.53,
                 0,
@@ -1381,6 +1397,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000015",
               "name": "座席の縁2の端1",
+              "code": "SeatRim2End1",
               "position": [
                 -0.53,
                 -0.17,
@@ -1473,6 +1490,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000016",
               "name": "座席の縁2の端2",
+              "code": "SeatRim2End2",
               "position": [
                 -0.53,
                 0.17,
@@ -1565,6 +1583,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000017",
               "name": "座席の縁3",
+              "code": "SeatRim3",
               "position": [
                 -0.36,
                 0.17,
@@ -1657,6 +1676,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000018",
               "name": "座席の縁4",
+              "code": "SeatRim4",
               "position": [
                 -0.36,
                 -0.17,
@@ -1749,6 +1769,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000019",
               "name": "背もたれ",
+              "code": "Backrest",
               "position": [
                 -0.58,
                 0,
@@ -1841,6 +1862,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000020",
               "name": "背もたれの縁1",
+              "code": "BackrestRim1",
               "position": [
                 -0.58,
                 0.17,
@@ -1933,6 +1955,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000021",
               "name": "背もたれの縁1の端1",
+              "code": "BackrestRim1End1",
               "position": [
                 -0.58,
                 0.17,
@@ -2025,6 +2048,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000022",
               "name": "背もたれの縁1の端2",
+              "code": "BackrestRim1End2",
               "position": [
                 -0.58,
                 0.17,
@@ -2117,6 +2141,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000023",
               "name": "背もたれの縁2",
+              "code": "BackrestRim2",
               "position": [
                 -0.58,
                 -0.17,
@@ -2209,6 +2234,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000024",
               "name": "背もたれの縁2の端1",
+              "code": "BackrestRim2End1",
               "position": [
                 -0.58,
                 -0.17,
@@ -2301,6 +2327,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000025",
               "name": "背もたれの縁2の端2",
+              "code": "BackrestRim2End2",
               "position": [
                 -0.58,
                 -0.17,
@@ -2393,6 +2420,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000026",
               "name": "背もたれの縁3",
+              "code": "BackrestRim3",
               "position": [
                 -0.58,
                 0,
@@ -2485,6 +2513,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000027",
               "name": "背もたれの縁4",
+              "code": "BackrestRim4",
               "position": [
                 -0.58,
                 0,
@@ -2577,6 +2606,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000028",
               "name": "ハンドルの支え",
+              "code": "SteeringSupport",
               "position": [
                 0.24,
                 0,
@@ -2669,6 +2699,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000029",
               "name": "後ろから見るカメラ",
+              "code": "ChaseCamera",
               "position": [
                 -3.9,
                 0,
@@ -2706,6 +2737,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000030",
               "name": "運転席のカメラ",
+              "code": "DriverCamera",
               "position": [
                 -0.36,
                 0,
@@ -2743,6 +2775,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000066",
               "name": "前のカメラ",
+              "code": "FrontCamera",
               "position": [
                 1.035,
                 0,
@@ -2783,6 +2816,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000067",
               "name": "後ろのカメラ",
+              "code": "RearCamera",
               "position": [
                 -1.035,
                 0,
@@ -2825,6 +2859,7 @@
           "type": "object",
           "id": "a0000002-0000-0000-0000-000000000032",
           "name": "左前の車輪の支え",
+          "code": "FrontLeftWheelSupport",
           "position": [
             0.68,
             0.38,
@@ -2917,6 +2952,7 @@
           "type": "group",
           "id": "a0000002-0000-0000-0000-000000000037",
           "name": "左前輪",
+          "code": "FrontLeftWheel",
           "position": [
             0,
             0,
@@ -2934,6 +2970,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000033",
               "name": "左前輪のタイヤ",
+              "code": "FrontLeftWheelTire",
               "position": [
                 0.68,
                 0.62,
@@ -3026,6 +3063,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000034",
               "name": "左前輪のタイヤの丸み（外）",
+              "code": "FrontLeftWheelTireOuterEdge",
               "position": [
                 0.68,
                 0.67,
@@ -3118,6 +3156,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000035",
               "name": "左前輪のタイヤの丸み（内）",
+              "code": "FrontLeftWheelTireInnerEdge",
               "position": [
                 0.68,
                 0.57,
@@ -3210,6 +3249,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000036",
               "name": "左前輪の円盤",
+              "code": "FrontLeftWheelDisc",
               "position": [
                 0.68,
                 0.62,
@@ -3304,6 +3344,7 @@
           "type": "group",
           "id": "a0000002-0000-0000-0000-000000000042",
           "name": "左後輪",
+          "code": "RearLeftWheel",
           "position": [
             0,
             0,
@@ -3321,6 +3362,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000038",
               "name": "左後輪のタイヤ",
+              "code": "RearLeftWheelTire",
               "position": [
                 -0.68,
                 0.62,
@@ -3413,6 +3455,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000039",
               "name": "左後輪のタイヤの丸み（外）",
+              "code": "RearLeftWheelTireOuterEdge",
               "position": [
                 -0.68,
                 0.67,
@@ -3505,6 +3548,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000040",
               "name": "左後輪のタイヤの丸み（内）",
+              "code": "RearLeftWheelTireInnerEdge",
               "position": [
                 -0.68,
                 0.57,
@@ -3597,6 +3641,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000041",
               "name": "左後輪の円盤",
+              "code": "RearLeftWheelDisc",
               "position": [
                 -0.68,
                 0.62,
@@ -3691,6 +3736,7 @@
           "type": "object",
           "id": "a0000002-0000-0000-0000-000000000046",
           "name": "右前の車輪の支え",
+          "code": "FrontRightWheelSupport",
           "position": [
             0.68,
             -0.38,
@@ -3783,6 +3829,7 @@
           "type": "group",
           "id": "a0000002-0000-0000-0000-000000000051",
           "name": "右前輪",
+          "code": "FrontRightWheel",
           "position": [
             0,
             0,
@@ -3800,6 +3847,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000047",
               "name": "右前輪のタイヤ",
+              "code": "FrontRightWheelTire",
               "position": [
                 0.68,
                 -0.62,
@@ -3892,6 +3940,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000048",
               "name": "右前輪のタイヤの丸み（外）",
+              "code": "FrontRightWheelTireOuterEdge",
               "position": [
                 0.68,
                 -0.57,
@@ -3984,6 +4033,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000049",
               "name": "右前輪のタイヤの丸み（内）",
+              "code": "FrontRightWheelTireInnerEdge",
               "position": [
                 0.68,
                 -0.67,
@@ -4076,6 +4126,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000050",
               "name": "右前輪の円盤",
+              "code": "FrontRightWheelDisc",
               "position": [
                 0.68,
                 -0.62,
@@ -4170,6 +4221,7 @@
           "type": "group",
           "id": "a0000002-0000-0000-0000-000000000056",
           "name": "右後輪",
+          "code": "RearRightWheel",
           "position": [
             0,
             0,
@@ -4187,6 +4239,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000052",
               "name": "右後輪のタイヤ",
+              "code": "RearRightWheelTire",
               "position": [
                 -0.68,
                 -0.62,
@@ -4279,6 +4332,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000053",
               "name": "右後輪のタイヤの丸み（外）",
+              "code": "RearRightWheelTireOuterEdge",
               "position": [
                 -0.68,
                 -0.57,
@@ -4371,6 +4425,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000054",
               "name": "右後輪のタイヤの丸み（内）",
+              "code": "RearRightWheelTireInnerEdge",
               "position": [
                 -0.68,
                 -0.67,
@@ -4463,6 +4518,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000055",
               "name": "右後輪の円盤",
+              "code": "RearRightWheelDisc",
               "position": [
                 -0.68,
                 -0.62,
@@ -4557,6 +4613,7 @@
           "type": "group",
           "id": "a0000002-0000-0000-0000-000000000062",
           "name": "ハンドル",
+          "code": "Steering",
           "position": [
             0,
             0,
@@ -4574,6 +4631,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000060",
               "name": "ハンドルの輪",
+              "code": "SteeringRing",
               "position": [
                 0.08,
                 0,
@@ -4666,6 +4724,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000061",
               "name": "ハンドルの棒",
+              "code": "SteeringBar",
               "position": [
                 0.08,
                 0,
@@ -4760,6 +4819,7 @@
           "type": "group",
           "id": "a0000002-0000-0000-0000-000000000064",
           "name": "関節",
+          "code": "Joints",
           "position": [
             0,
             0,
@@ -4777,6 +4837,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000043",
               "name": "左前輪の向き",
+              "code": "FrontLeftWheelSteer",
               "position": [
                 0.68,
                 0.38,
@@ -4841,6 +4902,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000044",
               "name": "左前輪の軸",
+              "code": "FrontLeftWheelAxle",
               "position": [
                 0.68,
                 0.62,
@@ -4905,6 +4967,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000045",
               "name": "左後輪の軸",
+              "code": "RearLeftWheelAxle",
               "position": [
                 -0.68,
                 0.62,
@@ -4969,6 +5032,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000057",
               "name": "右前輪の向き",
+              "code": "FrontRightWheelSteer",
               "position": [
                 0.68,
                 -0.38,
@@ -5033,6 +5097,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000058",
               "name": "右前輪の軸",
+              "code": "FrontRightWheelAxle",
               "position": [
                 0.68,
                 -0.62,
@@ -5097,6 +5162,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000059",
               "name": "右後輪の軸",
+              "code": "RearRightWheelAxle",
               "position": [
                 -0.68,
                 -0.62,
@@ -5161,6 +5227,7 @@
               "type": "object",
               "id": "a0000002-0000-0000-0000-000000000063",
               "name": "ハンドルの軸",
+              "code": "SteeringAxle",
               "position": [
                 0.08,
                 0,

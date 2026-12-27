@@ -60,7 +60,7 @@ public sealed class UserWorld : ILearningWorld
             if (setup.Moves.Count == 0)
                 throw new UserCodeException("Setup で、動かす関節を1つ以上決めてください（s.Angle か s.Torque）");
             int Named(IReadOnlyList<string> list, string name, string kind) =>
-                list.Count(n => n == name) == 1 ? list.ToList().IndexOf(name) : throw new UserCodeException($"Setup: 「{name}」という{kind}が、ユニットに1つだけある必要があります。あるのは: {string.Join("、", list)}");
+                CodeNames.Find(list, name) is [var one] ? one : throw new UserCodeException($"Setup: 「{name}」という{kind}が、ユニットに1つだけある必要があります。あるのは: {string.Join("、", list)}");
             var chosen = setup.Moves.Select((m, i) => new Move
             {
                 Joint = Named(names.Joints, m.Joint, "関節"), Action = i, Torque = m.Torque ? 1 : 0, Reach = m.Reach, Most = m.Most,
@@ -131,8 +131,8 @@ public sealed class UserWorld : ILearningWorld
         }
     }
 
-    private static UnitNames Names(Scene scene, SceneBatch batch) => new([.. batch.Bodies.Select(b => scene.Nodes[b.Id].Name)], [.. batch.Joints.Select(j => scene.Nodes[j].Name)],
-        [.. scene.InTreeOrder().OfType<SceneObject>().Where(n => n.Trait(TraitKeys.Camera) is not null).Select(n => n.Name)]);
+    private static UnitNames Names(Scene scene, SceneBatch batch) => new([.. batch.Bodies.Select(b => CodeNames.Full(scene, b.Id))], [.. batch.Joints.Select(j => CodeNames.Full(scene, j))],
+        [.. scene.InTreeOrder().OfType<SceneObject>().Where(n => n.Trait(TraitKeys.Camera) is not null).Select(n => CodeNames.Full(scene, n.Id))]);
 
     /// <summary>コードで指せる物、関節、カメラの名前。</summary>
     /// <exception cref="BatchException">まだ同時に動かせない物がある。</exception>

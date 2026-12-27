@@ -34,6 +34,7 @@
       "type": "object",
       "id": "b0000001-0000-0000-0000-000000000001",
       "name": "地面",
+      "code": "Ground",
       "position": [
         0,
         0,
@@ -126,6 +127,7 @@
       "type": "object",
       "id": "a0000010-0000-0000-0000-000000000009",
       "name": "目標の明かり",
+      "code": "TargetLight",
       "position": [
         3,
         0,
@@ -161,6 +163,7 @@
       "type": "group",
       "id": "a0000003-0000-0000-0000-000000000051",
       "name": "四足歩行ロボット",
+      "code": "Robot",
       "position": [
         0,
         0,
@@ -178,6 +181,7 @@
           "type": "group",
           "id": "a0000003-0000-0000-0000-000000000009",
           "name": "胴体",
+          "code": "Torso",
           "position": [
             0,
             0,
@@ -195,6 +199,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000001",
               "name": "胴",
+              "code": "Trunk",
               "position": [
                 0,
                 0,
@@ -287,6 +292,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000002",
               "name": "胴の端1",
+              "code": "TrunkEnd1",
               "position": [
                 -0.2,
                 0,
@@ -379,6 +385,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000003",
               "name": "胴の端2",
+              "code": "TrunkEnd2",
               "position": [
                 0.2,
                 0,
@@ -471,6 +478,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000004",
               "name": "首",
+              "code": "Neck",
               "position": [
                 0.29,
                 0,
@@ -563,6 +571,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000005",
               "name": "頭",
+              "code": "Head",
               "position": [
                 0.385,
                 0,
@@ -655,6 +664,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000006",
               "name": "頭の端1",
+              "code": "HeadEnd1",
               "position": [
                 0.33,
                 0,
@@ -747,6 +757,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000007",
               "name": "頭の端2",
+              "code": "HeadEnd2",
               "position": [
                 0.44,
                 0,
@@ -839,6 +850,7 @@
               "type": "object",
               "id": "a0000010-0000-0000-0000-000000000001",
               "name": "前の目",
+              "code": "FrontEye",
               "position": [
                 0.05,
                 0,
@@ -876,6 +888,7 @@
               "type": "object",
               "id": "a0000010-0000-0000-0000-000000000002",
               "name": "左の目",
+              "code": "LeftEye",
               "position": [
                 0,
                 0.05,
@@ -913,6 +926,7 @@
               "type": "object",
               "id": "a0000010-0000-0000-0000-000000000003",
               "name": "後の目",
+              "code": "RearEye",
               "position": [
                 -0.05,
                 0,
@@ -950,6 +964,7 @@
               "type": "object",
               "id": "a0000010-0000-0000-0000-000000000004",
               "name": "右の目",
+              "code": "RightEye",
               "position": [
                 0,
                 -0.05,
@@ -987,6 +1002,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000008",
               "name": "後ろから見るカメラ",
+              "code": "ChaseCamera",
               "position": [
                 -1.7,
                 0,
@@ -1026,6 +1042,7 @@
           "type": "group",
           "id": "a0000003-0000-0000-0000-000000000013",
           "name": "左前の太もも",
+          "code": "FrontLeftThigh",
           "position": [
             0,
             0,
@@ -1043,6 +1060,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000010",
               "name": "左前の太ももの芯",
+              "code": "FrontLeftThighCore",
               "position": [
                 0.17131605465176367,
                 0.18,
@@ -1135,6 +1153,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000011",
               "name": "左前の太ももの芯の端1",
+              "code": "FrontLeftThighCoreEnd1",
               "position": [
                 0.23,
                 0.18,
@@ -1227,6 +1246,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000012",
               "name": "左前の太ももの芯の端2",
+              "code": "FrontLeftThighCoreEnd2",
               "position": [
                 0.11263210930352731,
                 0.18,
@@ -1321,6 +1341,7 @@
           "type": "group",
           "id": "a0000003-0000-0000-0000-000000000017",
           "name": "左前のすね",
+          "code": "FrontLeftShin",
           "position": [
             0,
             0,
@@ -1338,6 +1359,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000014",
               "name": "左前のすねの棒",
+              "code": "FrontLeftShinBar",
               "position": [
                 0.17131605465176367,
                 0.18,
@@ -1430,6 +1452,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000015",
               "name": "左前のひざ",
+              "code": "FrontLeftKneeCap",
               "position": [
                 0.11263210930352731,
                 0.18,
@@ -1522,6 +1545,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000016",
               "name": "左前の足先",
+              "code": "FrontLeftToe",
               "position": [
                 0.23,
                 0.18,
@@ -1616,6 +1640,7 @@
           "type": "group",
           "id": "a0000003-0000-0000-0000-000000000023",
           "name": "右前の太もも",
+          "code": "FrontRightThigh",
           "position": [
             0,
             0,
@@ -1633,6 +1658,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000020",
               "name": "右前の太ももの芯",
+              "code": "FrontRightThighCore",
               "position": [
                 0.17131605465176367,
                 -0.18,
@@ -1725,6 +1751,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000021",
               "name": "右前の太ももの芯の端1",
+              "code": "FrontRightThighCoreEnd1",
               "position": [
                 0.23,
                 -0.18,
@@ -1817,6 +1844,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000022",
               "name": "右前の太ももの芯の端2",
+              "code": "FrontRightThighCoreEnd2",
               "position": [
                 0.11263210930352731,
                 -0.18,
@@ -1911,6 +1939,7 @@
           "type": "group",
           "id": "a0000003-0000-0000-0000-000000000027",
           "name": "右前のすね",
+          "code": "FrontRightShin",
           "position": [
             0,
             0,
@@ -1928,6 +1957,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000024",
               "name": "右前のすねの棒",
+              "code": "FrontRightShinBar",
               "position": [
                 0.17131605465176367,
                 -0.18,
@@ -2020,6 +2050,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000025",
               "name": "右前のひざ",
+              "code": "FrontRightKneeCap",
               "position": [
                 0.11263210930352731,
                 -0.18,
@@ -2112,6 +2143,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000026",
               "name": "右前の足先",
+              "code": "FrontRightToe",
               "position": [
                 0.23,
                 -0.18,
@@ -2206,6 +2238,7 @@
           "type": "group",
           "id": "a0000003-0000-0000-0000-000000000033",
           "name": "左後の太もも",
+          "code": "RearLeftThigh",
           "position": [
             0,
             0,
@@ -2223,6 +2256,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000030",
               "name": "左後の太ももの芯",
+              "code": "RearLeftThighCore",
               "position": [
                 -0.2886839453482364,
                 0.18,
@@ -2315,6 +2349,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000031",
               "name": "左後の太ももの芯の端1",
+              "code": "RearLeftThighCoreEnd1",
               "position": [
                 -0.23,
                 0.18,
@@ -2407,6 +2442,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000032",
               "name": "左後の太ももの芯の端2",
+              "code": "RearLeftThighCoreEnd2",
               "position": [
                 -0.3473678906964727,
                 0.18,
@@ -2501,6 +2537,7 @@
           "type": "group",
           "id": "a0000003-0000-0000-0000-000000000037",
           "name": "左後のすね",
+          "code": "RearLeftShin",
           "position": [
             0,
             0,
@@ -2518,6 +2555,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000034",
               "name": "左後のすねの棒",
+              "code": "RearLeftShinBar",
               "position": [
                 -0.2886839453482364,
                 0.18,
@@ -2610,6 +2648,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000035",
               "name": "左後のひざ",
+              "code": "RearLeftKneeCap",
               "position": [
                 -0.3473678906964727,
                 0.18,
@@ -2702,6 +2741,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000036",
               "name": "左後の足先",
+              "code": "RearLeftToe",
               "position": [
                 -0.23,
                 0.18,
@@ -2796,6 +2836,7 @@
           "type": "group",
           "id": "a0000003-0000-0000-0000-000000000043",
           "name": "右後の太もも",
+          "code": "RearRightThigh",
           "position": [
             0,
             0,
@@ -2813,6 +2854,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000040",
               "name": "右後の太ももの芯",
+              "code": "RearRightThighCore",
               "position": [
                 -0.2886839453482364,
                 -0.18,
@@ -2905,6 +2947,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000041",
               "name": "右後の太ももの芯の端1",
+              "code": "RearRightThighCoreEnd1",
               "position": [
                 -0.23,
                 -0.18,
@@ -2997,6 +3040,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000042",
               "name": "右後の太ももの芯の端2",
+              "code": "RearRightThighCoreEnd2",
               "position": [
                 -0.3473678906964727,
                 -0.18,
@@ -3091,6 +3135,7 @@
           "type": "group",
           "id": "a0000003-0000-0000-0000-000000000047",
           "name": "右後のすね",
+          "code": "RearRightShin",
           "position": [
             0,
             0,
@@ -3108,6 +3153,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000044",
               "name": "右後のすねの棒",
+              "code": "RearRightShinBar",
               "position": [
                 -0.2886839453482364,
                 -0.18,
@@ -3200,6 +3246,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000045",
               "name": "右後のひざ",
+              "code": "RearRightKneeCap",
               "position": [
                 -0.3473678906964727,
                 -0.18,
@@ -3292,6 +3339,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000046",
               "name": "右後の足先",
+              "code": "RearRightToe",
               "position": [
                 -0.23,
                 -0.18,
@@ -3386,6 +3434,7 @@
           "type": "group",
           "id": "a0000003-0000-0000-0000-000000000050",
           "name": "関節",
+          "code": "Joints",
           "position": [
             0,
             0,
@@ -3403,6 +3452,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000018",
               "name": "左前の股",
+              "code": "FrontLeftHip",
               "position": [
                 0.23,
                 0.18,
@@ -3467,6 +3517,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000019",
               "name": "左前のひざ",
+              "code": "FrontLeftKnee",
               "position": [
                 0.11263210930352731,
                 0.18,
@@ -3531,6 +3582,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000028",
               "name": "右前の股",
+              "code": "FrontRightHip",
               "position": [
                 0.23,
                 -0.18,
@@ -3595,6 +3647,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000029",
               "name": "右前のひざ",
+              "code": "FrontRightKnee",
               "position": [
                 0.11263210930352731,
                 -0.18,
@@ -3659,6 +3712,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000038",
               "name": "左後の股",
+              "code": "RearLeftHip",
               "position": [
                 -0.23,
                 0.18,
@@ -3723,6 +3777,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000039",
               "name": "左後のひざ",
+              "code": "RearLeftKnee",
               "position": [
                 -0.3473678906964727,
                 0.18,
@@ -3787,6 +3842,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000048",
               "name": "右後の股",
+              "code": "RearRightHip",
               "position": [
                 -0.23,
                 -0.18,
@@ -3851,6 +3907,7 @@
               "type": "object",
               "id": "a0000003-0000-0000-0000-000000000049",
               "name": "右後のひざ",
+              "code": "RearRightKnee",
               "position": [
                 -0.3473678906964727,
                 -0.18,
@@ -3953,6 +4010,7 @@
           "type": "object",
           "id": "b0000001-0000-0000-0000-000000000001",
           "name": "地面",
+          "code": "Ground",
           "position": [
             0,
             0,
@@ -4045,6 +4103,7 @@
           "type": "object",
           "id": "a0000010-0000-0000-0000-000000000009",
           "name": "目標の明かり",
+          "code": "TargetLight",
           "position": [
             3,
             0,
@@ -4080,6 +4139,7 @@
           "type": "group",
           "id": "a0000003-0000-0000-0000-000000000051",
           "name": "四足歩行ロボット",
+          "code": "Robot",
           "position": [
             0,
             0,
@@ -4097,6 +4157,7 @@
               "type": "group",
               "id": "a0000003-0000-0000-0000-000000000009",
               "name": "胴体",
+              "code": "Torso",
               "position": [
                 0,
                 0,
@@ -4114,6 +4175,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000001",
                   "name": "胴",
+                  "code": "Trunk",
                   "position": [
                     0,
                     0,
@@ -4206,6 +4268,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000002",
                   "name": "胴の端1",
+                  "code": "TrunkEnd1",
                   "position": [
                     -0.2,
                     0,
@@ -4298,6 +4361,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000003",
                   "name": "胴の端2",
+                  "code": "TrunkEnd2",
                   "position": [
                     0.2,
                     0,
@@ -4390,6 +4454,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000004",
                   "name": "首",
+                  "code": "Neck",
                   "position": [
                     0.29,
                     0,
@@ -4482,6 +4547,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000005",
                   "name": "頭",
+                  "code": "Head",
                   "position": [
                     0.385,
                     0,
@@ -4574,6 +4640,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000006",
                   "name": "頭の端1",
+                  "code": "HeadEnd1",
                   "position": [
                     0.33,
                     0,
@@ -4666,6 +4733,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000007",
                   "name": "頭の端2",
+                  "code": "HeadEnd2",
                   "position": [
                     0.44,
                     0,
@@ -4758,6 +4826,7 @@
                   "type": "object",
                   "id": "a0000010-0000-0000-0000-000000000001",
                   "name": "前の目",
+                  "code": "FrontEye",
                   "position": [
                     0.05,
                     0,
@@ -4795,6 +4864,7 @@
                   "type": "object",
                   "id": "a0000010-0000-0000-0000-000000000002",
                   "name": "左の目",
+                  "code": "LeftEye",
                   "position": [
                     0,
                     0.05,
@@ -4832,6 +4902,7 @@
                   "type": "object",
                   "id": "a0000010-0000-0000-0000-000000000003",
                   "name": "後の目",
+                  "code": "RearEye",
                   "position": [
                     -0.05,
                     0,
@@ -4869,6 +4940,7 @@
                   "type": "object",
                   "id": "a0000010-0000-0000-0000-000000000004",
                   "name": "右の目",
+                  "code": "RightEye",
                   "position": [
                     0,
                     -0.05,
@@ -4908,6 +4980,7 @@
               "type": "group",
               "id": "a0000003-0000-0000-0000-000000000013",
               "name": "左前の太もも",
+              "code": "FrontLeftThigh",
               "position": [
                 0,
                 0,
@@ -4925,6 +4998,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000010",
                   "name": "左前の太ももの芯",
+                  "code": "FrontLeftThighCore",
                   "position": [
                     0.17131605465176367,
                     0.18,
@@ -5017,6 +5091,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000011",
                   "name": "左前の太ももの芯の端1",
+                  "code": "FrontLeftThighCoreEnd1",
                   "position": [
                     0.23,
                     0.18,
@@ -5109,6 +5184,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000012",
                   "name": "左前の太ももの芯の端2",
+                  "code": "FrontLeftThighCoreEnd2",
                   "position": [
                     0.11263210930352731,
                     0.18,
@@ -5203,6 +5279,7 @@
               "type": "group",
               "id": "a0000003-0000-0000-0000-000000000017",
               "name": "左前のすね",
+              "code": "FrontLeftShin",
               "position": [
                 0,
                 0,
@@ -5220,6 +5297,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000014",
                   "name": "左前のすねの棒",
+                  "code": "FrontLeftShinBar",
                   "position": [
                     0.17131605465176367,
                     0.18,
@@ -5312,6 +5390,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000015",
                   "name": "左前のひざ",
+                  "code": "FrontLeftKneeCap",
                   "position": [
                     0.11263210930352731,
                     0.18,
@@ -5404,6 +5483,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000016",
                   "name": "左前の足先",
+                  "code": "FrontLeftToe",
                   "position": [
                     0.23,
                     0.18,
@@ -5498,6 +5578,7 @@
               "type": "group",
               "id": "a0000003-0000-0000-0000-000000000023",
               "name": "右前の太もも",
+              "code": "FrontRightThigh",
               "position": [
                 0,
                 0,
@@ -5515,6 +5596,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000020",
                   "name": "右前の太ももの芯",
+                  "code": "FrontRightThighCore",
                   "position": [
                     0.17131605465176367,
                     -0.18,
@@ -5607,6 +5689,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000021",
                   "name": "右前の太ももの芯の端1",
+                  "code": "FrontRightThighCoreEnd1",
                   "position": [
                     0.23,
                     -0.18,
@@ -5699,6 +5782,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000022",
                   "name": "右前の太ももの芯の端2",
+                  "code": "FrontRightThighCoreEnd2",
                   "position": [
                     0.11263210930352731,
                     -0.18,
@@ -5793,6 +5877,7 @@
               "type": "group",
               "id": "a0000003-0000-0000-0000-000000000027",
               "name": "右前のすね",
+              "code": "FrontRightShin",
               "position": [
                 0,
                 0,
@@ -5810,6 +5895,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000024",
                   "name": "右前のすねの棒",
+                  "code": "FrontRightShinBar",
                   "position": [
                     0.17131605465176367,
                     -0.18,
@@ -5902,6 +5988,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000025",
                   "name": "右前のひざ",
+                  "code": "FrontRightKneeCap",
                   "position": [
                     0.11263210930352731,
                     -0.18,
@@ -5994,6 +6081,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000026",
                   "name": "右前の足先",
+                  "code": "FrontRightToe",
                   "position": [
                     0.23,
                     -0.18,
@@ -6088,6 +6176,7 @@
               "type": "group",
               "id": "a0000003-0000-0000-0000-000000000033",
               "name": "左後の太もも",
+              "code": "RearLeftThigh",
               "position": [
                 0,
                 0,
@@ -6105,6 +6194,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000030",
                   "name": "左後の太ももの芯",
+                  "code": "RearLeftThighCore",
                   "position": [
                     -0.2886839453482364,
                     0.18,
@@ -6197,6 +6287,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000031",
                   "name": "左後の太ももの芯の端1",
+                  "code": "RearLeftThighCoreEnd1",
                   "position": [
                     -0.23,
                     0.18,
@@ -6289,6 +6380,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000032",
                   "name": "左後の太ももの芯の端2",
+                  "code": "RearLeftThighCoreEnd2",
                   "position": [
                     -0.3473678906964727,
                     0.18,
@@ -6383,6 +6475,7 @@
               "type": "group",
               "id": "a0000003-0000-0000-0000-000000000037",
               "name": "左後のすね",
+              "code": "RearLeftShin",
               "position": [
                 0,
                 0,
@@ -6400,6 +6493,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000034",
                   "name": "左後のすねの棒",
+                  "code": "RearLeftShinBar",
                   "position": [
                     -0.2886839453482364,
                     0.18,
@@ -6492,6 +6586,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000035",
                   "name": "左後のひざ",
+                  "code": "RearLeftKneeCap",
                   "position": [
                     -0.3473678906964727,
                     0.18,
@@ -6584,6 +6679,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000036",
                   "name": "左後の足先",
+                  "code": "RearLeftToe",
                   "position": [
                     -0.23,
                     0.18,
@@ -6678,6 +6774,7 @@
               "type": "group",
               "id": "a0000003-0000-0000-0000-000000000043",
               "name": "右後の太もも",
+              "code": "RearRightThigh",
               "position": [
                 0,
                 0,
@@ -6695,6 +6792,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000040",
                   "name": "右後の太ももの芯",
+                  "code": "RearRightThighCore",
                   "position": [
                     -0.2886839453482364,
                     -0.18,
@@ -6787,6 +6885,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000041",
                   "name": "右後の太ももの芯の端1",
+                  "code": "RearRightThighCoreEnd1",
                   "position": [
                     -0.23,
                     -0.18,
@@ -6879,6 +6978,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000042",
                   "name": "右後の太ももの芯の端2",
+                  "code": "RearRightThighCoreEnd2",
                   "position": [
                     -0.3473678906964727,
                     -0.18,
@@ -6973,6 +7073,7 @@
               "type": "group",
               "id": "a0000003-0000-0000-0000-000000000047",
               "name": "右後のすね",
+              "code": "RearRightShin",
               "position": [
                 0,
                 0,
@@ -6990,6 +7091,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000044",
                   "name": "右後のすねの棒",
+                  "code": "RearRightShinBar",
                   "position": [
                     -0.2886839453482364,
                     -0.18,
@@ -7082,6 +7184,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000045",
                   "name": "右後のひざ",
+                  "code": "RearRightKneeCap",
                   "position": [
                     -0.3473678906964727,
                     -0.18,
@@ -7174,6 +7277,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000046",
                   "name": "右後の足先",
+                  "code": "RearRightToe",
                   "position": [
                     -0.23,
                     -0.18,
@@ -7268,6 +7372,7 @@
               "type": "group",
               "id": "a0000003-0000-0000-0000-000000000050",
               "name": "関節",
+              "code": "Joints",
               "position": [
                 0,
                 0,
@@ -7285,6 +7390,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000018",
                   "name": "左前の股",
+                  "code": "FrontLeftHip",
                   "position": [
                     0.23,
                     0.18,
@@ -7349,6 +7455,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000019",
                   "name": "左前のひざ",
+                  "code": "FrontLeftKnee",
                   "position": [
                     0.11263210930352731,
                     0.18,
@@ -7413,6 +7520,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000028",
                   "name": "右前の股",
+                  "code": "FrontRightHip",
                   "position": [
                     0.23,
                     -0.18,
@@ -7477,6 +7585,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000029",
                   "name": "右前のひざ",
+                  "code": "FrontRightKnee",
                   "position": [
                     0.11263210930352731,
                     -0.18,
@@ -7541,6 +7650,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000038",
                   "name": "左後の股",
+                  "code": "RearLeftHip",
                   "position": [
                     -0.23,
                     0.18,
@@ -7605,6 +7715,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000039",
                   "name": "左後のひざ",
+                  "code": "RearLeftKnee",
                   "position": [
                     -0.3473678906964727,
                     0.18,
@@ -7669,6 +7780,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000048",
                   "name": "右後の股",
+                  "code": "RearRightHip",
                   "position": [
                     -0.23,
                     -0.18,
@@ -7733,6 +7845,7 @@
                   "type": "object",
                   "id": "a0000003-0000-0000-0000-000000000049",
                   "name": "右後のひざ",
+                  "code": "RearRightKnee",
                   "position": [
                     -0.3473678906964727,
                     -0.18,
@@ -7809,16 +7922,16 @@
       "",
       "static void Setup(Setup s)",
       "{",
-      "    s.Angle(\"左前の股\", reach: 0.5f, most: 45);",
-      "    s.Angle(\"左前のひざ\", reach: 0.5f, most: 45);",
-      "    s.Angle(\"右前の股\", reach: 0.5f, most: 45);",
-      "    s.Angle(\"右前のひざ\", reach: 0.5f, most: 45);",
-      "    s.Angle(\"左後の股\", reach: 0.5f, most: 45);",
-      "    s.Angle(\"左後のひざ\", reach: 0.5f, most: 45);",
-      "    s.Angle(\"右後の股\", reach: 0.5f, most: 45);",
-      "    s.Angle(\"右後のひざ\", reach: 0.5f, most: 45);",
+      "    s.Angle(\"FrontLeftHip\", reach: 0.5f, most: 45);",
+      "    s.Angle(\"FrontLeftKnee\", reach: 0.5f, most: 45);",
+      "    s.Angle(\"FrontRightHip\", reach: 0.5f, most: 45);",
+      "    s.Angle(\"FrontRightKnee\", reach: 0.5f, most: 45);",
+      "    s.Angle(\"RearLeftHip\", reach: 0.5f, most: 45);",
+      "    s.Angle(\"RearLeftKnee\", reach: 0.5f, most: 45);",
+      "    s.Angle(\"RearRightHip\", reach: 0.5f, most: 45);",
+      "    s.Angle(\"RearRightKnee\", reach: 0.5f, most: 45);",
       "    // 始まりの向きを一周分ばらつかせ、明かりがどの方向にあっても歩けるようにする。",
-      "    s.Vary(\"胴体\", joint: 0.1f, turn: 3.1416f);",
+      "    s.Vary(\"Torso\", joint: 0.1f, turn: 3.1416f);",
       "}",
       "",
       "// 目ごとに、左半分と右半分の明るさを取り出す。",
@@ -7840,8 +7953,8 @@
       "static void Observe(Unit u, ref Observation o)",
       "{",
       "    // 明るさ。全体の明るさで割り、明かりの強さや距離が違っても、方向が同じ値になるようにする。",
-      "    float a = u.Camera(\"前の目\", 0), b = u.Camera(\"前の目\", 1), c = u.Camera(\"左の目\", 0), d = u.Camera(\"左の目\", 1);",
-      "    float e = u.Camera(\"後の目\", 0), f = u.Camera(\"後の目\", 1), g = u.Camera(\"右の目\", 0), h = u.Camera(\"右の目\", 1);",
+      "    float a = u.Camera(\"FrontEye\", 0), b = u.Camera(\"FrontEye\", 1), c = u.Camera(\"LeftEye\", 0), d = u.Camera(\"LeftEye\", 1);",
+      "    float e = u.Camera(\"RearEye\", 0), f = u.Camera(\"RearEye\", 1), g = u.Camera(\"RightEye\", 0), h = u.Camera(\"RightEye\", 1);",
       "    var mean = (a + b + c + d + e + f + g + h) / 8;",
       "    var scale = 1 / (mean + 0.02f);",
       "    o.Add((a - mean) * scale, (b - mean) * scale);",
@@ -7851,19 +7964,19 @@
       "    o.Add(mean * 4);",
       "",
       "    // 体の傾きと回る速さ",
-      "    var body = u.Body(\"胴体\");",
+      "    var body = u.Body(\"Torso\");",
       "    o.Add(body.Down);",
       "    o.Add(body.Local(body.Angular));",
       "",
       "    // 関節の角度と速さ",
-      "    o.Add(u.Joint(\"左前の股\").Angle, u.Joint(\"左前のひざ\").Angle);",
-      "    o.Add(u.Joint(\"右前の股\").Angle, u.Joint(\"右前のひざ\").Angle);",
-      "    o.Add(u.Joint(\"左後の股\").Angle, u.Joint(\"左後のひざ\").Angle);",
-      "    o.Add(u.Joint(\"右後の股\").Angle, u.Joint(\"右後のひざ\").Angle);",
-      "    o.Add(u.Joint(\"左前の股\").Rate * 0.1f, u.Joint(\"左前のひざ\").Rate * 0.1f);",
-      "    o.Add(u.Joint(\"右前の股\").Rate * 0.1f, u.Joint(\"右前のひざ\").Rate * 0.1f);",
-      "    o.Add(u.Joint(\"左後の股\").Rate * 0.1f, u.Joint(\"左後のひざ\").Rate * 0.1f);",
-      "    o.Add(u.Joint(\"右後の股\").Rate * 0.1f, u.Joint(\"右後のひざ\").Rate * 0.1f);",
+      "    o.Add(u.Joint(\"FrontLeftHip\").Angle, u.Joint(\"FrontLeftKnee\").Angle);",
+      "    o.Add(u.Joint(\"FrontRightHip\").Angle, u.Joint(\"FrontRightKnee\").Angle);",
+      "    o.Add(u.Joint(\"RearLeftHip\").Angle, u.Joint(\"RearLeftKnee\").Angle);",
+      "    o.Add(u.Joint(\"RearRightHip\").Angle, u.Joint(\"RearRightKnee\").Angle);",
+      "    o.Add(u.Joint(\"FrontLeftHip\").Rate * 0.1f, u.Joint(\"FrontLeftKnee\").Rate * 0.1f);",
+      "    o.Add(u.Joint(\"FrontRightHip\").Rate * 0.1f, u.Joint(\"FrontRightKnee\").Rate * 0.1f);",
+      "    o.Add(u.Joint(\"RearLeftHip\").Rate * 0.1f, u.Joint(\"RearLeftKnee\").Rate * 0.1f);",
+      "    o.Add(u.Joint(\"RearRightHip\").Rate * 0.1f, u.Joint(\"RearRightKnee\").Rate * 0.1f);",
       "",
       "    // 前に選んだ行動",
       "    for (var i = 0; i < u.ActionCount; i++)",
@@ -7872,7 +7985,7 @@
       "",
       "static float Reward(Unit u)",
       "{",
-      "    var body = u.Body(\"胴体\");",
+      "    var body = u.Body(\"Torso\");",
       "    float dx = LightX - body.Position.X, dy = LightY - body.Position.Y;",
       "    var distance = XMath.Sqrt(dx * dx + dy * dy) + 1e-6f;",
       "    float ux = dx / distance, uy = dy / distance;",
@@ -7897,7 +8010,7 @@
       "",
       "static bool Done(Unit u)",
       "{",
-      "    var body = u.Body(\"胴体\");",
+      "    var body = u.Body(\"Torso\");",
       "    return body.Up.Z < 0.5f || body.Position.Z < body.Start.Z - 0.2f;",
       "}"
     ],

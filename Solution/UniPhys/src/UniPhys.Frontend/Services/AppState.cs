@@ -626,6 +626,41 @@ public sealed class AppState : BackgroundService
     public void SaveOutline(NodeData group) => ShowFiles(new(true, MeshFiles, FileName(group.Name), async path =>
         Finish(await Call(scenes.SaveOutlineAsync(new() { Id = group.Id, Path = path })), "OutlineSaved"), true));
 
+    /// <summary>グループからメッシュを作り、「追加」に並べる。</summary>
+    public async Task MakeMesh(NodeData group, MeshKind kind, JoinWidth width, string name)
+    {
+        var result = await InTurn(() => Call(scenes.MakeMeshAsync(new() { Id = group.Id, Kind = kind, Width = width, Name = name, BaseRevision = Scene?.Revision ?? 0 })));
+        if (result?.Status == Contracts.Status.Applied)
+        {
+            await RefreshScene();
+            Notify(string.Format(L["MeshMade"], Scene?.Meshes.LastOrDefault()?.Name ?? name) + (result.Message is { } note ? " " + L[note] : ""), false);
+        }
+        else
+            Report(result);
+    }
+
+    /// <summary>作ったメッシュをシーンに置いて選択する。</summary>
+    public async Task PlaceMesh(string mesh, bool allowReset = false)
+    {
+        var id = Guid.NewGuid().ToString();
+        var result = await InTurn(() => Call(scenes.PlaceMeshAsync(new() { Mesh = mesh, Id = id, BaseRevision = Scene?.Revision ?? 0, AllowReset = allowReset })));
+        switch (result?.Status)
+        {
+            case Contracts.Status.ResetRequired:
+                Confirm(new(L["ResetTitle"], L["ResetMessage"], L["ResetAndEdit"], () => PlaceMesh(mesh, true)));
+                break;
+            case Contracts.Status.Applied:
+                await RefreshScene();
+                if (Editing is { } editing)
+                    await Edit(new EditItem { Move = new() { Ids = { id }, Parent = editing.Id, Index = Children(editing.Id).Count() } });
+                await Select(id);
+                break;
+            default:
+                Report(result);
+                break;
+        }
+    }
+
     /// <summary>保存したグループをシーンに加えて選択する。</summary>
     public void AddGroupFile() => ShowFiles(new(false, GroupFiles, "", path => InsertGroup(path, false), true));
 

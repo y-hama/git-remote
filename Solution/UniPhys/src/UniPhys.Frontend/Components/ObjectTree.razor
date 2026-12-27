@@ -41,7 +41,23 @@
 @if (menu is { } at)
 {
     <div class="backdrop" @onclick="() => menu = null" @oncontextmenu="() => menu = null" @oncontextmenu:preventDefault></div>
-    <div class="popup context" style="left:@(at.X)px;top:min(@(at.Y)px, max(4px, 100vh - 672px))" data-testid="context">
+    <div class="popup context" style="left:@(at.X)px;top:min(@(at.Y)px, max(4px, 100vh - 752px))" data-testid="context">
+        @if (App.PrimaryNode is { IsGroup: true } meshed)
+        {
+            <div class="caption" title="@L["MakeMeshHint"]">@L["MakeMesh"]</div>
+            <div class="row-buttons">
+                <button data-testid="context-mesh-hull" title="@L["SaveHullHint"]" @onclick="() => Make(meshed, MeshKind.MeshHull)">@L["Hull"]</button>
+                <button data-testid="context-mesh-outline" title="@L["SaveOutlineHint"]" @onclick="() => Make(meshed, MeshKind.MeshOutline)">@L["Outline"]</button>
+            </div>
+            <div class="row-buttons">
+                <span>@L["SmoothJoin"]</span>
+                @foreach (var width in Widths)
+                {
+                    <button data-testid="@($"context-mesh-joined-{width}")" title="@L["SaveJoinedHint"]" @onclick="() => Make(meshed, MeshKind.MeshJoined, width)">@L[$"JoinWidth{width}"]</button>
+                }
+            </div>
+            <hr />
+        }
         @AddItems
         <hr />
         <button @onclick="Delete" data-testid="context-delete">@L["Delete"]</button>
@@ -92,6 +108,14 @@ else if (adding)
 @code {
     private static readonly (string Kind, string Text)[] JointKinds = [("hinge", "JoinHinge"), ("ball", "JoinBall"), ("slide", "JoinSlide")];
     private static readonly string[] Shapes = ["Sphere", "Box", "Cylinder", "Cone", "Torus"];
+    private static readonly JoinWidth[] Widths = [JoinWidth.Thin, JoinWidth.Normal, JoinWidth.Thick];
+
+    private Task Make(NodeData group, MeshKind kind, JoinWidth width = JoinWidth.Normal)
+    {
+        menu = null;
+        return App.MakeMesh(group, kind, width, string.Format(L[$"Made{kind}"], group.Name));
+    }
+
     private readonly HashSet<string> collapsed = [];
     private bool adding;
     private (double X, double Y)? menu;
@@ -109,6 +133,18 @@ else if (adding)
             <button data-testid="@($"add-{shape}")" @onclick="() => Close(App.Add(L[shape], ShapeTraits, false, (ShapeKey, KindKey, shape.ToLowerInvariant())))">@L[shape]</button>
         }
         <button data-testid="add-Mesh" @onclick="() => { AddMesh(App); return Close(Task.CompletedTask); }">@L["Mesh"]</button>
+        @if (App.Scene is { Meshes.Count: > 0 } scene)
+        {
+            <hr />
+            <div class="caption">@L["MadeMeshes"]</div>
+            @foreach (var mesh in scene.Meshes)
+            {
+                <div class="made">
+                    <button data-testid="@($"add-made-{mesh.Code}")" title="@mesh.Code" @onclick="() => Close(App.PlaceMesh(mesh.Id))">@mesh.Name</button>
+                    <button data-testid="@($"remove-made-{mesh.Code}")" title="@L["RemoveMesh"]" aria-label="@L["RemoveMesh"]" @onclick="() => Close(App.Edit(new EditItem { RemoveMesh = new() { Ids = { mesh.Id } } }))">×</button>
+                </div>
+            }
+        }
         <hr />
         <button data-testid="add-Group" @onclick="() => Close(App.Add(L[GroupText], [], true))">@L["Group"]</button>
         <button data-testid="add-GroupFile" @onclick="() => { App.AddGroupFile(); return Close(Task.CompletedTask); }">@L["GroupFile"]</button>

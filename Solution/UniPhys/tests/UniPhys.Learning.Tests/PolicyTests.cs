@@ -19,10 +19,10 @@ public sealed class PolicyTests : IDisposable
     }
 
     private const string Code = """
-        static void Setup(Setup s) => s.Angle("左前の股", reach: 0.3f, most: 45);
+        static void Setup(Setup s) => s.Angle("FrontLeftHip", reach: 0.3f, most: 45);
         static void Image(Pixels p, ref Features f) => f.Add(p.R(0, 0));
-        static void Observe(Unit u, ref Observation o) => o.Add(u.Joint("左前の股").Angle, u.Camera("頭のカメラ", 0));
-        static float Reward(Unit u) => u.Body("球1").Position.X;
+        static void Observe(Unit u, ref Observation o) => o.Add(u.Joint("FrontLeftHip").Angle, u.Camera("HeadCamera", 0));
+        static float Reward(Unit u) => u.Body("Sphere1").Position.X;
         static bool Done(Unit u) => true;
         """;
 

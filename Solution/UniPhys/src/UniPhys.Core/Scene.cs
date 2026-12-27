@@ -15,6 +15,8 @@ public sealed record Trait(string Key, ImmutableSortedDictionary<string, Propert
 public abstract record SceneNode(Guid Id, string Name)
 {
     public Guid? Parent { get; init; }
+    /// <summary>コーディング用の英名。</summary>
+    public string Code { get; init; } = "";
     public Pose Pose { get; init; } = Pose.Identity;
     /// <summary>描く時刻での速度（ワールド座標、m/s）。計算の結果を描く時だけ入り、保存も編集もしない。</summary>
     public Vector3D Motion { get; init; }
@@ -98,6 +100,10 @@ public sealed record Scene(ViewSettings View)
     public ImmutableDictionary<Guid, SceneNode> Nodes { get; init; } = ImmutableDictionary<Guid, SceneNode>.Empty;
     public ImmutableArray<Guid> Roots { get; init; } = [];
     public ElasticMethod Method { get; init; }
+    /// <summary>グループから作ったメッシュの形。鍵は SceneMeshes.Key。</summary>
+    public ImmutableDictionary<string, Mesh> Meshes { get; init; } = ImmutableDictionary<string, Mesh>.Empty;
+    /// <summary>作ったメッシュ。「追加」に並べ、何個でも置ける。1つにつき、置く物（1つのオブジェクトか、関節でつないだグループ）だけを持つシーン。</summary>
+    public ImmutableArray<Scene> Library { get; init; } = [];
     /// <summary>一様な重力加速度 [m/s²]。遠くの大きな天体の引力を、近くで一様とみなす。0 なら何もない空間。</summary>
     public Vector3D Gravity { get; init; }
     /// <summary>時間倍率。1秒に進める、シミュレーションの時間 [s]。</summary>

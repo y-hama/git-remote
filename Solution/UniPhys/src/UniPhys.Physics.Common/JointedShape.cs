@@ -26,13 +26,14 @@ public static class JointedShape
             return null;
         var groups = JointPlanner.Divide(part, joined, meshes);
         var back = part.WorldPose(root).Inverse();
-        var made = groups.AsParallel().AsOrdered().Select(g => Merge(part, back, g.Key, g.Nodes, hull, meshes)).ToArray();
+        var made = groups.AsParallel().AsOrdered().Select(g => Merge(part, back, g.Key, g.Nodes, Shape(part, g.Nodes, hull, meshes), meshes)).ToArray();
         return (made, Build);
 
         Scene Build(IReadOnlyList<string> files)
         {
             var top = part.Nodes[root];
             var scene = SceneEditor.Apply(Scene.Create(), new SceneEdit.Batch([new SceneEdit.AddGroup(root, top.Name, null), new SceneEdit.SetPose(root, top.Pose)])).Scene;
+            scene = SceneEditor.Apply(scene, new SceneEdit.SetCode(root, top.Code.Length > 0 ? top.Code : "Group1")).Scene;
             var target = groups.Zip(made).ToDictionary(g => g.First.Key, g => g.Second.Node.Id);
             void Add(SceneObject node)
             {
@@ -57,7 +58,12 @@ public static class JointedShape
         }
     }
 
-    private static JointedPart Merge(Scene part, Pose back, Guid key, IReadOnlyList<SceneObject> nodes, bool hull, Func<string, Mesh?> meshes)
+    private static Func<Pose, (Mesh, IReadOnlyList<string>)> Shape(Scene part, IReadOnlyList<SceneObject> nodes, bool hull, Func<string, Mesh?> meshes) =>
+        axes => hull ? (GroupShape.Hull(part, nodes, axes, meshes), []) : GroupShape.Outline(part, nodes, axes, meshes);
+
+    /// <summary>nodes を、形を shape で作った1つの物にまとめる。色や質量などは引き継ぐ。</summary>
+    /// <param name="shape">座標の原点と向きを受け取り、その座標の形を返す。</param>
+    internal static JointedPart Merge(Scene part, Pose back, Guid key, IReadOnlyList<SceneObject> nodes, Func<Pose, (Mesh, IReadOnlyList<string>)> shapeOf, Func<string, Mesh?> meshes)
     {
         var items = nodes.Select(n =>
         {
@@ -67,7 +73,7 @@ public static class JointedShape
         // 色や摩擦などは、関節でつないだ物のうち、最も大きい物のものを使う。
         var main = items.Where(i => i.Dynamics is not null && (i.Node.Id == key || part.UnifiedRoot(i.Node.Id) == key)).DefaultIfEmpty(items[0]).MaxBy(i => i.Volume);
         var axes = part.WorldPose(main.Node.Id);
-        var (mesh, thin) = hull ? (GroupShape.Hull(part, nodes, axes, meshes), []) : GroupShape.Outline(part, nodes, axes, meshes);
+        var (mesh, thin) = shapeOf(axes);
         var (whole, middle) = mesh.Fill();
         var pose = axes with { Position = axes.Transform(middle) };
         mesh = mesh with { Vertices = [.. mesh.Vertices.Select(v => v - middle)] };

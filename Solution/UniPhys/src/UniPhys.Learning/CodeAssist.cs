@@ -1,3 +1,4 @@
+using UniPhys.Core;
 using System.Text.Json;
 using System.Xml.Linq;
 using Microsoft.CodeAnalysis;
@@ -230,9 +231,9 @@ public static class CodeAssist
         {
             if (node is LiteralExpressionSyntax { Token.Value: string name } literal && Named(literal, source.Names) is { } named)
             {
-                var count = named.List.Count(n => n == name);
+                var count = CodeNames.Find(named.List, name).Count;
                 if (count != 1)
-                    Add(literal.Span, count == 0 ? $"ユニットに「{name}」という{named.Kind}がありません。あるのは: {string.Join("、", named.List)}" : $"「{name}」という{named.Kind}が2つ以上あります。名前を変えてください", true);
+                    Add(literal.Span, count == 0 ? $"ユニットに「{name}」という{named.Kind}がありません。あるのは: {string.Join("、", named.List)}" : $"「{name}」という{named.Kind}が2つ以上あります。Structure の英名を先に付けて指してください", true);
             }
             else if (node is ArrayCreationExpressionSyntax or ImplicitArrayCreationExpressionSyntax || node is BaseObjectCreationExpressionSyntax && source.Model.GetTypeInfo(node).Type is { IsReferenceType: true })
                 Add(node.Span, "配列やクラスは、GPU で動くコードでは作れません", true);

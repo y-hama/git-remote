@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Grpc.Core;
 using Grpc.Core.Interceptors;
 using UniPhys.Compute;
@@ -106,7 +107,7 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
     {
         // 時間のかかるメッシュの読込は、シミュレーションを止めないようここで済ませる。
         foreach (var p in request.Edits.Where(e => e.KindCase == EditItem.KindOneofCase.SetProperty).Select(e => e.SetProperty))
-            if (p is { Trait: TraitKeys.Shape, Property: "file", Value.Text.Length: > 0 })
+            if (p is { Trait: TraitKeys.Shape, Property: "file", Value.Text.Length: > 0 } && !SceneMeshes.IsKey(p.Value.Text))
                 try
                 {
                     p.Value.Text = Path.GetFullPath(p.Value.Text);
@@ -191,11 +192,14 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
     {
         var result = AtStart();
         if (thin.Count > 0)
-        {
-            var names = string.Join(", ", thin);
-            result.Message = new() { Ja = $"全体に比べて薄すぎ、欠けているおそれのある物があります: {names}。{result.Message?.Ja}", En = $"Too thin compared with the whole, so parts may be missing: {names}. {result.Message?.En}" };
-        }
+            result.Message = TooThin(thin, result.Message);
         return result;
+    }
+
+    private static Text TooThin(IReadOnlyList<string> thin, Text? then)
+    {
+        var names = string.Join(", ", thin);
+        return new() { Ja = $"全体に比べて薄すぎ、欠けているおそれのある物があります: {names}。{then?.Ja}", En = $"Too thin compared with the whole, so parts may be missing: {names}. {then?.En}" };
     }
 
     /// <summary>時刻0の形を保存した時の結果。動かした後なら、今の形ではないことを知らせる。</summary>
@@ -267,6 +271,51 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
         }
         var result = await engine.Invoke(e => e.Recording ? Recording : e.Session.Edit(edit, request.BaseRevision, request.AllowReset).ToProto());
         return new() { Result = result, Joints = { joints.Select(j => j.ToString()) } };
+    }
+
+    public override Task<Result> MakeMesh(MakeMeshRequest request, ServerCallContext context)
+    {
+        try
+        {
+            // 形を作るのに時間がかかるので、シミュレーションの外で作る。
+            var part = SceneEditor.Extract(engine.State.Scene, Mapping.ParseId(request.Id));
+            var (asset, thin) = GroupShape.Asset(part, (MeshMethod)request.Kind, request.Name, file => engine.Meshes.Load(file).Mesh,
+                request.Width switch { JoinWidth.Thin => 0.5, JoinWidth.Thick => 2, _ => 1 });
+            engine.Meshes.Register(asset);
+            return engine.Invoke(e =>
+            {
+                if (e.Recording)
+                    return Recording;
+                var result = e.Session.Edit(new SceneEdit.AddMesh(asset), request.BaseRevision, false).ToProto();
+                if (result.Status == P.Status.Applied && thin.Count > 0)
+                    result.Message = TooThin(thin, null);
+                return result;
+            });
+        }
+        catch (SceneEditException e)
+        {
+            return Task.FromResult(Mapping.Invalid(e.Error.Message));
+        }
+        catch (MeshFormatException e)
+        {
+            return Task.FromResult(Mapping.Invalid(e.Text));
+        }
+    }
+
+    public override Task<Result> PlaceMesh(PlaceMeshRequest request, ServerCallContext context)
+    {
+        var (mesh, id) = (Mapping.ParseId(request.Mesh), Mapping.ParseId(request.Id));
+        return engine.Invoke(e =>
+        {
+            if (e.Recording)
+                return Recording;
+            var scene = e.Session.Scene;
+            if (scene.Library.FirstOrDefault(p => p.Roots[0] == mesh) is not { } asset)
+                return Mapping.Invalid(new("作ったメッシュが見つかりません", "The mesh does not exist"));
+            var part = asset with { Meshes = SceneMeshes.Used(asset).ToImmutableDictionary(k => k, k => scene.Meshes[k]) };
+            var place = GroupShape.FreePlace(scene, part, file => engine.Meshes.Find(file)?.Mesh);
+            return e.Session.Edit(new SceneEdit.InsertGroup(id, part, place), request.BaseRevision, request.AllowReset).ToProto();
+        });
     }
 
     private static readonly LocalizedText[] sampleNames = [new("マネキン", "Mannequin"), new("車", "Car"), new("四足歩行ロボット", "Four-legged robot"), new("地面", "Ground")];

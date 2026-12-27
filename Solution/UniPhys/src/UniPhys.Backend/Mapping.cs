@@ -61,11 +61,12 @@ public static class Mapping
             Revision = state.Revision, ActiveCamera = scene.View.ActiveCamera.ToProto(),
             Operable = Controls.Fits(scene), ShowGrid = scene.View.ShowGrid, ShowAxes = scene.View.ShowAxes, AmbientLight = scene.View.AmbientLight, IndirectLight = scene.View.IndirectLight, ShowHeat = scene.View.ShowHeat, ShowTrail = scene.View.ShowTrail, Denoise = scene.View.Denoise, LightSpeed = scene.View.LightSpeed ?? 0, Glow = scene.View.Glow ?? 0, HeatRange = scene.View.HeatRange is { } range ? new() { Low = range.Low, High = range.High } : null, Path = state.Path ?? "", Method = (Method)scene.Method, Gravity = scene.Gravity.ToProto(),
         };
+        data.Meshes.Add(scene.Library.Select(p => p.Nodes[p.Roots[0]]).Select(n => new MeshData { Id = n.Id.ToString(), Name = n.Name, Code = n.Code }));
         foreach (var n in scene.InTreeOrder())
         {
             var node = new NodeData
             {
-                Id = n.Id.ToString(), Name = n.Name, Parent = n.Parent.ToProto(),
+                Id = n.Id.ToString(), Name = n.Name, Code = n.Code, Parent = n.Parent.ToProto(),
                 Position = n.Pose.Position.ToProto(), Euler = n.Pose.Rotation.ToEuler().ToProto(),
             };
             if (n is SceneObject eye && eye.Trait(TraitKeys.Camera) is not null)
@@ -146,6 +147,13 @@ public static class Mapping
                 break;
             case EditItem.KindOneofCase.Rename:
                 yield return new SceneEdit.Rename(ParseId(item.Rename.Id), item.Rename.Name);
+                break;
+            case EditItem.KindOneofCase.SetCode:
+                yield return new SceneEdit.SetCode(ParseId(item.SetCode.Id), item.SetCode.Name);
+                break;
+            case EditItem.KindOneofCase.RemoveMesh:
+                foreach (var id in Ids(item.RemoveMesh.Ids))
+                    yield return new SceneEdit.RemoveMesh(id);
                 break;
             case EditItem.KindOneofCase.Move:
                 yield return new SceneEdit.Move(Ids(item.Move.Ids), ParseOptionalId(item.Move.Parent), item.Move.Index);
