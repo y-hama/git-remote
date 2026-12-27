@@ -321,13 +321,47 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
     private static readonly LocalizedText[] sampleNames = [new("マネキン", "Mannequin"), new("車", "Car"), new("四足歩行ロボット", "Four-legged robot"), new("地面", "Ground")];
     private static readonly string[] sampleFiles = ["mannequin", "car", "quadruped", "ground"];
 
-    /// <summary>シーンのフォルダの中の groups に置いた、初めから用意したグループと物体。</summary>
+    /// <summary>
+    /// シーンのフォルダの中の groups に置いた、初めから用意したストラクチャーと物と、
+    /// 共通のフォルダに利用者が保存したストラクチャー（名前の順）。
+    /// </summary>
     public override Task<SampleList> ListSamples(Empty request, ServerCallContext context)
     {
         var list = new SampleList();
         if (configuration["folder"] is { Length: > 0 } folder)
-            list.Samples.Add(sampleFiles.Zip(sampleNames).Select(s => new Sample { Name = s.Second.ToProto(), Path = Path.GetFullPath(Path.Combine(folder, "groups", $"{s.First}.uniphys-group.json")) }).Where(s => File.Exists(s.Path)));
+            foreach (var (file, name) in sampleFiles.Zip(sampleNames))
+                if (Sample(Path.GetFullPath(Path.Combine(folder, "groups", file + groupExtension))) is { } sample)
+                {
+                    sample.Name = name.ToProto();
+                    list.Samples.Add(sample);
+                }
+        try
+        {
+            list.Samples.Add(Directory.EnumerateFiles(PartsFolder(), "*" + groupExtension).Order(StringComparer.CurrentCultureIgnoreCase)
+                .Select(Sample).OfType<Sample>().Where(s => s.Structure));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // フォルダを開けなくても、初めから用意したものは並べる。
+        }
         return Task.FromResult(list);
+    }
+
+    private const string groupExtension = ".uniphys-group.json";
+
+    /// <summary>一覧の1つ。読めないファイルは null。</summary>
+    private static Sample? Sample(string path)
+    {
+        try
+        {
+            var part = SceneSerializer.DeserializeGroup(File.ReadAllText(path));
+            var root = part.Nodes[part.Roots[0]];
+            return new() { Name = new() { Ja = root.Name, En = root.Name }, Path = path, Structure = root is SceneGroup { Structure: not null } };
+        }
+        catch (Exception e) when (e is SceneFormatException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     private static Text? Changed(IReadOnlyList<string> meshes) => meshes.Count == 0 ? null

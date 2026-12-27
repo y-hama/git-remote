@@ -23,7 +23,9 @@ public sealed class Backend : IDisposable
         }
     }
 
-    private readonly WebApplicationFactory<Program> factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b.UseSetting("cpu", "true").UseSetting("folder", Scenes));
+    private readonly WebApplicationFactory<Program> factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b.UseSetting("cpu", "true").UseSetting("folder", Scenes)
+        // 利用者のフォルダを使わないようにする。
+        .UseSetting("parts", Path.Combine(Path.GetTempPath(), "uniphys-api-parts")));
     private readonly GrpcChannel channel;
 
     public Backend()

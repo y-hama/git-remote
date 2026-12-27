@@ -698,6 +698,30 @@ public sealed class ApiTests : IDisposable
         await Wait(c => c.Drive == 0 && c.Steer == 0);
     }
 
+    /// <summary>共通のフォルダに保存したストラクチャーは、一覧に並び、読み込める。普通のグループは並ばない。</summary>
+    [Fact]
+    public async Task Saved_structures_are_listed()
+    {
+        var parts = (await backend.Scene.ListFilesAsync(new() { Parts = true })).Directory;
+        var name = "試し" + Guid.NewGuid().ToString("N");
+        string group = Guid.NewGuid().ToString(), path = Path.Combine(parts, name);
+        Assert.Equal(Status.Applied, (await backend.Edit(false, new EditItem { AddNode = new() { Id = group, Name = name, IsGroup = true } },
+            new EditItem { AddNode = new() { Id = Guid.NewGuid().ToString(), Name = "球", Parent = group, Traits = { "shape", "dynamics" } } })).Status);
+        try
+        {
+            async Task<bool> Listed() => (await backend.Scene.ListSamplesAsync(new())).Samples.Any(s => s.Name.Ja == name && s.Structure);
+            Assert.Equal(Status.Applied, (await backend.Scene.SaveGroupAsync(new() { Id = group, Path = path })).Status);
+            Assert.False(await Listed());
+            Assert.Equal(Status.Applied, (await backend.Edit(false, new EditItem { SetStructure = new() { Id = group, Value = true } })).Status);
+            Assert.Equal(Status.Applied, (await backend.Scene.SaveGroupAsync(new() { Id = group, Path = path })).Status);
+            Assert.True(await Listed());
+        }
+        finally
+        {
+            File.Delete(path + ".uniphys-group.json");
+        }
+    }
+
     /// <summary>車を2台置くと、操作は選んでいる方だけが従う。</summary>
     [Fact]
     public async Task Only_the_chosen_group_is_operated()

@@ -20,7 +20,7 @@ service SceneService {
   rpc MakeMesh(MakeMeshRequest) returns (Result);        // グループからメッシュを作り、シーンの「追加」に並べる
   rpc PlaceMesh(PlaceMeshRequest) returns (Result);      // 作ったメッシュを、シーンに置く
   rpc ListFiles(ListFilesRequest) returns (FileList);
-  rpc ListSamples(Empty) returns (SampleList);   // 初めから用意したグループ。InsertGroup で加える
+  rpc ListSamples(Empty) returns (SampleList);   // 初めから用意したものと、共通のフォルダに保存したストラクチャー。InsertGroup で加える
 }
 
 service SimulationService {
@@ -243,7 +243,7 @@ message ConnectResult { Result result = 1; repeated string joints = 2; }   // jo
 message ListFilesRequest { string directory = 1; repeated string extensions = 2; bool parts = 3; }   // parts は、グループやメッシュを置く共通のフォルダを開く
 message FileList { string directory = 1; string parent = 2; repeated FileEntry entries = 3; Text error = 4; }
 message SampleList { repeated Sample samples = 1; }
-message Sample { Text name = 1; string path = 2; }
+message Sample { Text name = 1; string path = 2; bool structure = 3; }   // structure でないものは、基本の物として並べる
 message FileEntry { string name = 1; string path = 2; bool is_directory = 3; }
 
 message EditRequest {

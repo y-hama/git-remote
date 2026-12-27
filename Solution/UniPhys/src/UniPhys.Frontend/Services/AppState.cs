@@ -316,7 +316,7 @@ public sealed class AppState : BackgroundService
             var scene = await scenes.GetSceneAsync(new());
             Schema ??= await scenes.GetSchemaAsync(new());
             if (Scene is null)
-                Groups = await scenes.ListSamplesAsync(new());
+                await RefreshSamples();
             Scene = scene;
         }
         finally
@@ -607,7 +607,16 @@ public sealed class AppState : BackgroundService
     // ---- グループ ----
 
     public void SaveGroup(NodeData group) => ShowFiles(new(true, GroupFiles, FileName(group.Name), async path =>
-        Finish(await Call(scenes.SaveGroupAsync(new() { Id = group.Id, Path = path })), "GroupSaved"), true));
+    {
+        Finish(await Call(scenes.SaveGroupAsync(new() { Id = group.Id, Path = path })), group.Structure is null ? "GroupSaved" : "StructureSaved");
+        await RefreshSamples();
+    }, true));
+
+    /// <summary>「追加」に並べる一覧を取り直す。保存したファイルは、外で増減することもある。</summary>
+    public async Task RefreshSamples()
+    {
+        Groups = await scenes.ListSamplesAsync(new());
+    }
 
     /// <summary>グループの凸包を作り、メッシュとして保存する。</summary>
     public void SaveHull(NodeData group) => ShowFiles(new(true, MeshFiles, FileName(group.Name), async path =>

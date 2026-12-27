@@ -4,7 +4,7 @@
     <h2>@L["Objects"]</h2>
     <div class="tools">
         <div class="menu">
-            <button data-testid="add" disabled="@(!App.CanEdit)" @onclick="() => adding = !adding">@L["Add"] ▾</button>
+            <button data-testid="add" disabled="@(!App.CanEdit)" @onclick="ToggleAdd">@L["Add"] ▾</button>
             @if (adding)
             {
                 <div class="popup">@AddItems</div>
@@ -93,7 +93,7 @@
             <hr />
             <button data-testid="context-unified" @onclick="() => Close(App.Edit(new EditItem { SetUnified = new() { Id = group.Id, Value = !group.Unified } }))">@(group.Unified ? "✓ " : "")@L["Unified"]</button>
             <hr />
-            <button data-testid="context-save-group" @onclick="() => { menu = null; App.SaveGroup(group); }">@L["SaveGroup"]</button>
+            <button data-testid="context-save-group" @onclick="() => { menu = null; App.SaveGroup(group); }">@L[group.Structure is null ? "SaveGroup" : "SaveStructure"]</button>
             <button data-testid="context-save-hull" title="@L["SaveHullHint"]" @onclick="() => { menu = null; App.SaveHull(group); }">@L["SaveHull"]</button>
             <button data-testid="context-save-outline" title="@L["SaveOutlineHint"]" @onclick="() => { menu = null; App.SaveOutline(group); }">@L["SaveOutline"]</button>
             <button data-testid="context-save-joined" title="@L["SaveJoinedHint"]" @onclick="() => { menu = null; App.SaveJoined(group); }">@L["SaveJoined"]</button>
@@ -125,12 +125,23 @@ else if (adding)
     /// <summary>ほかの物と一緒に選んだ Structure が1つだけの時の、その Structure。</summary>
     private NodeData? Target => App.Selected.Length > 1 && App.Selected.Select(App.Node).Where(n => n?.Structure is not null).ToList() is [var one] ? one : null;
 
+    private async Task ToggleAdd()
+    {
+        adding = !adding;
+        if (adding)
+            await App.RefreshSamples();
+    }
+
     private bool CanChange => App.CanEdit && App.Selected.Length > 0;
 
     private RenderFragment AddItems => @<text>
         @foreach (var shape in Shapes)
         {
             <button data-testid="@($"add-{shape}")" @onclick="() => Close(App.Add(L[shape], ShapeTraits, false, (ShapeKey, KindKey, shape.ToLowerInvariant())))">@L[shape]</button>
+        }
+        @foreach (var sample in App.Groups.Samples.Where(s => !s.Structure))
+        {
+            <button data-testid="@($"add-sample-{sample.Name.En}")" @onclick="() => Close(App.AddSample(sample))">@L[sample.Name]</button>
         }
         <button data-testid="add-Mesh" @onclick="() => { AddMesh(App); return Close(Task.CompletedTask); }">@L["Mesh"]</button>
         @if (App.Scene is { Meshes.Count: > 0 } scene)
@@ -148,16 +159,14 @@ else if (adding)
         <hr />
         <button data-testid="add-Group" @onclick="() => Close(App.Add(L[GroupText], [], true))">@L["Group"]</button>
         <button data-testid="add-GroupFile" @onclick="() => { App.AddGroupFile(); return Close(Task.CompletedTask); }">@L["GroupFile"]</button>
-        @if (App.Groups.Samples.Count > 0)
+        <hr />
+        <div class="caption">@L["Structures"]</div>
+        @foreach (var sample in App.Groups.Samples.Where(s => s.Structure))
         {
-            <hr />
-            <div class="caption">@L["Samples"]</div>
-            @foreach (var sample in App.Groups.Samples)
-            {
-                <button data-testid="@($"add-sample-{sample.Name.En}")" @onclick="() => Close(App.AddSample(sample))">@L[sample.Name]</button>
-            }
-            <hr />
+            <button data-testid="@($"add-sample-{sample.Name.En}")" title="@sample.Path" @onclick="() => Close(App.AddSample(sample))">@L[sample.Name]</button>
         }
+        <button data-testid="add-StructureFile" @onclick="() => { App.AddGroupFile(); return Close(Task.CompletedTask); }">@L["StructureFile"]</button>
+        <hr />
         <button data-testid="add-Camera" @onclick="() => Close(App.Add(L[CameraText], CameraTraits))">@L["Camera"]</button>
         <button data-testid="add-Light" @onclick="() => Close(App.Add(L[LightText], LightTraits))">@L["Light"]</button>
     </text>;
