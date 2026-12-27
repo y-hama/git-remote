@@ -1,4 +1,5 @@
 using System.Numerics;
+using UniPhys.Compute;
 using ILGPU;
 using ILGPU.Algorithms;
 using ILGPU.Runtime;
@@ -71,9 +72,9 @@ public sealed class ThermalStress<T, TReal> : IDisposable where T : unmanaged, I
             return buffer;
         }
         (answer, residual, direction, image) = (Empty(), Empty(), Empty(), Empty());
-        apply = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, StressGrid, ArrayView<T>, ArrayView<T>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<T>>(ApplyBlock);
-        descend = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, T, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<T>>(DescendBlock);
-        aim = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, T, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>>(AimBlock);
+        apply = accelerator.LoadKernel<int, StressGrid, ArrayView<T>, ArrayView<T>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<T>>(ApplyBlock);
+        descend = accelerator.LoadKernel<int, T, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<T>>(DescendBlock);
+        aim = accelerator.LoadKernel<int, T, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>>(AimBlock);
         Stresses = new Matrix[grid.Cells];
         Moves = new Vector3D[nodes];
     }

@@ -22,14 +22,6 @@ public sealed record DeviceInfo(string Id, string Name, DeviceKind Kind, long Me
 /// <summary>デバイスの列挙、動作確認、役割の割当を行う。GPU が使えなければ CPU で動く。</summary>
 public sealed class ComputeDevices : IDisposable
 {
-    /// <summary>
-    /// カーネルの変換結果は Context に残るので、プロセスで1つだけ作って共有する。インスタンスごとに作ると、描画の準備（CPU で約13秒）を毎回やり直す。
-    /// プロセスが終わるまで捨てない。
-    /// </summary>
-    private static readonly Lazy<Context> CpuContext = new(() => Build(cpuOnly: true));
-    private static readonly Lazy<Context> AnyContext = new(() => Build(cpuOnly: false));
-    /// <summary>共有する Context にアクセラレータを作る時と捨てる時は、1つずつにする。</summary>
-    private static readonly Lock Creation = new();
     private readonly Context context;
     private readonly Dictionary<string, Accelerator> accelerators = [];
     /// <summary>物理の計算だけに使うアクセラレータ。描画と同じデバイスでも、命令の列を分けて、別々のスレッドから同時に使えるようにする。</summary>
@@ -39,11 +31,19 @@ public sealed class ComputeDevices : IDisposable
     /// <param name="cpuOnly">GPU を探さない。テストや比較に使う。</param>
     public ComputeDevices(bool cpuOnly = false)
     {
-        context = (cpuOnly ? CpuContext : AnyContext).Value;
+        context = Context.Create(b =>
+        {
+            b.EnableAlgorithms().Optimize(OptimizationLevel.O2);
+            // 既定の CPU デバイスは 16 スレッドの作業グループを模擬し、同期待ちで約3倍遅い。最小のグループを使う。
+            b.CPU(new CPUDevice(2, 1, Math.Max(1, Environment.ProcessorCount / 2)));
+            if (!cpuOnly)
+                b.Cuda().OpenCL();
+        }).FlattenStructures();
         var list = new List<DeviceInfo>();
-        lock (Creation)
-            foreach (var device in context)
-                list.Add(Open(device, list.Count(d => d.Name == device.Name)));
+        foreach (var device in context)
+        {
+            list.Add(Open(device, list.Count(d => d.Name == device.Name)));
+        }
         Devices = list;
         foreach (var role in Enum.GetValues<DeviceRole>())
             roles[role] = Preferred(role).Id;
@@ -59,21 +59,21 @@ public sealed class ComputeDevices : IDisposable
         if (role != DeviceRole.Physics)
             return accelerators[id];
         lock (physics)
-            return physics.TryGetValue(id, out var own) ? own : physics[id] = Create(accelerators[id].Device);
+            return physics.TryGetValue(id, out var own) ? own : physics[id] = accelerators[id].Device.CreateAccelerator(context);
     }
 
     /// <summary>役割のデバイスに、命令の列を分けたアクセラレータを新しく作る。呼んだ側が捨てる。</summary>
     public Accelerator CreateAccelerator(DeviceRole role)
     {
         lock (physics)
-            return Create(accelerators[roles[role]].Device);
+            return accelerators[roles[role]].Device.CreateAccelerator(context);
     }
 
     /// <summary>CPU のアクセラレータを新しく作る。呼んだ側が捨てる。</summary>
     public Accelerator CreateCpuAccelerator()
     {
         lock (physics)
-            return Create(accelerators[Devices.First(d => d.Kind == DeviceKind.Cpu).Id].Device);
+            return accelerators[Devices.First(d => d.Kind == DeviceKind.Cpu).Id].Device.CreateAccelerator(context);
     }
 
     public Accelerator Accelerator(DeviceInfo device) => accelerators[device.Id];
@@ -89,24 +89,9 @@ public sealed class ComputeDevices : IDisposable
 
     public void Dispose()
     {
-        lock (Creation)
-            foreach (var accelerator in accelerators.Values.Concat(physics.Values))
-                accelerator.Dispose();
-    }
-
-    private static Context Build(bool cpuOnly) => Context.Create(b =>
-    {
-        b.EnableAlgorithms().Optimize(OptimizationLevel.O2);
-        // 既定の CPU デバイスは 16 スレッドの作業グループを模擬し、同期待ちで約3倍遅い。最小のグループを使う。
-        b.CPU(new CPUDevice(2, 1, Math.Max(1, Environment.ProcessorCount / 2)));
-        if (!cpuOnly)
-            b.Cuda().OpenCL();
-    }).FlattenStructures();
-
-    private Accelerator Create(Device device)
-    {
-        lock (Creation)
-            return device.CreateAccelerator(context);
+        foreach (var accelerator in accelerators.Values.Concat(physics.Values))
+            accelerator.Dispose();
+        context.Dispose();
     }
 
     private DeviceInfo Open(Device device, int duplicate)

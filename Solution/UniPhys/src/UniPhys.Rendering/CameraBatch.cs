@@ -1,4 +1,5 @@
 using ILGPU;
+using UniPhys.Compute;
 using ILGPU.Algorithms;
 using ILGPU.Runtime;
 using UniPhys.Core;
@@ -131,8 +132,8 @@ public sealed class CameraBatch : IDisposable
         ArgumentOutOfRangeException.ThrowIfGreaterThan((long)worlds * cameras.Count * Math.Max((long)width * height, data.Count), int.MaxValue, nameof(worlds));
         (Worlds, size) = (worlds, new(bodies.Count, cameras.Count, data.Count, lamps.Count, width, height));
         block = accelerator.AcceleratorType == AcceleratorType.CPU ? 256 : 1;
-        place = accelerator.LoadAutoGroupedStreamKernel<Index1D, BatchSize, ArrayView<BodyPose>, ArrayView<MountedCamera>, ArrayView<int>, ArrayView<int>, ArrayView<ShapeData>, ArrayView<int>, ArrayView<LightData>, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<CameraData>>(PlaceKernel);
-        trace = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, BatchSize, ArrayView<CameraData>, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<uint>, ArrayView<float>>(TraceKernel);
+        place = accelerator.LoadKernel<BatchSize, ArrayView<BodyPose>, ArrayView<MountedCamera>, ArrayView<int>, ArrayView<int>, ArrayView<ShapeData>, ArrayView<int>, ArrayView<LightData>, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<CameraData>>(PlaceKernel);
+        trace = accelerator.LoadKernel<int, BatchSize, ArrayView<CameraData>, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<uint>, ArrayView<float>>(TraceKernel);
         // 空のバッファは作れないため、要素が無い時も1つ分を確保する。数は size で渡す。
         MemoryBuffer1D<T, Stride1D.Dense> Hold<T>(IReadOnlyCollection<T> items) where T : unmanaged => accelerator.Allocate1D(items.Count > 0 ? items.ToArray() : [default]);
         (mounted, shapeBodies, lightBodies, shapes, lights) = (Hold(eyes), Hold(carriers), Hold(holders), Hold(data), Hold(lamps));
