@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using UniPhys.Compute;
 using ILGPU;
 using ILGPU.Algorithms;
 using ILGPU.Runtime;
@@ -26,8 +27,8 @@ public sealed partial class RayTracer
     /// <param name="sample">同じ画面の何枚目か。0 なら、求めた分を捨てて始める。</param>
     private void AddBounced(int blocks, CameraData view, int sample, int paths, int passes, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> table)
     {
-        bounce ??= accelerator.LoadAutoGroupedStreamKernel<Index1D, int, CameraData, int, int, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<Float3>>(BounceBlock);
-        brighten ??= accelerator.LoadAutoGroupedStreamKernel<Index1D, int, float, ArrayView<Float3>, ArrayView<uint>>(BrightenBlock);
+        bounce ??= accelerator.LoadKernel<int, CameraData, int, int, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<Float3>>(BounceBlock);
+        brighten ??= accelerator.LoadKernel<int, float, ArrayView<Float3>, ArrayView<uint>>(BrightenBlock);
         bounced ??= accelerator.Allocate1D<Float3>(color!.Length);
         bounce(blocks, blockSize, view, sample, paths, shapes, lights, nodes, triangles, table, bounced.View);
         var weight = 1f / (sample + 1);

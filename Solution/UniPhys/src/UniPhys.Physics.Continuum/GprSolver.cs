@@ -1,4 +1,5 @@
 using System.Numerics;
+using UniPhys.Compute;
 using ILGPU;
 using ILGPU.Runtime;
 using UniPhys.Core;
@@ -182,20 +183,20 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         cells = accelerator.Allocate1D<GprCell<T>>(initial.Length);
         rubs = accelerator.Allocate1D<GprRub<T>>(initial.Length);
         rubs.MemSetToZero();
-        divide = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, GprGrid, ArrayView<GprMaterial<T>>, ArrayView<GprState<T>>, ArrayView<GprCell<T>>>(DivideBlock);
-        refresh = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, GprGrid, ArrayView<GprMaterial<T>>, ArrayView<GprState<T>>, ArrayView<GprCell<T>>>(RefreshBlock);
-        orient = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, GprGrid, ArrayView<GprCell<T>>>(OrientBlock);
-        surface = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, GprGrid, ArrayView<GprCell<T>>>(SurfaceBlock);
-        oppose = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, GprGrid, int, ArrayView<GprCell<T>>>(OpposeBlock);
-        touch = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, GprGrid, Contacts, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>, ArrayView<Obstacle<T>>, ArrayView<T>, ArrayView<long>, ArrayView<GprRub<T>>>(TouchBlock);
-        edge = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, GprGrid, ArrayView<GprCell<T>>>(EdgeBlock);
-        load = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, GprGrid, ArrayView<PullField<T>>, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>, ArrayView<GprLoad<T>>>(LoadBlock);
-        merge = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, GprGrid, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>, ArrayView<GprState<T>>, ArrayView<GprState<T>>>(MergeBlock);
-        advect = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, GprGrid, int, T, ArrayView<GprCell<T>>, ArrayView<GprLoad<T>>, ArrayView<GprState<T>>, ArrayView<GprState<T>>>(AdvectBlock);
+        divide = accelerator.LoadKernel<int, GprGrid, ArrayView<GprMaterial<T>>, ArrayView<GprState<T>>, ArrayView<GprCell<T>>>(DivideBlock);
+        refresh = accelerator.LoadKernel<int, GprGrid, ArrayView<GprMaterial<T>>, ArrayView<GprState<T>>, ArrayView<GprCell<T>>>(RefreshBlock);
+        orient = accelerator.LoadKernel<int, GprGrid, ArrayView<GprCell<T>>>(OrientBlock);
+        surface = accelerator.LoadKernel<int, GprGrid, ArrayView<GprCell<T>>>(SurfaceBlock);
+        oppose = accelerator.LoadKernel<int, GprGrid, int, ArrayView<GprCell<T>>>(OpposeBlock);
+        touch = accelerator.LoadKernel<int, GprGrid, Contacts, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>, ArrayView<Obstacle<T>>, ArrayView<T>, ArrayView<long>, ArrayView<GprRub<T>>>(TouchBlock);
+        edge = accelerator.LoadKernel<int, GprGrid, ArrayView<GprCell<T>>>(EdgeBlock);
+        load = accelerator.LoadKernel<int, GprGrid, ArrayView<PullField<T>>, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>, ArrayView<GprLoad<T>>>(LoadBlock);
+        merge = accelerator.LoadKernel<int, GprGrid, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>, ArrayView<GprState<T>>, ArrayView<GprState<T>>>(MergeBlock);
+        advect = accelerator.LoadKernel<int, GprGrid, int, T, ArrayView<GprCell<T>>, ArrayView<GprLoad<T>>, ArrayView<GprState<T>>, ArrayView<GprState<T>>>(AdvectBlock);
         loads = accelerator.Allocate1D<GprLoad<T>>(initial.Length);
         shares = accelerator.Allocate1D<GprLoad<T>>(initial.Length);
-        share = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, GprGrid, ArrayView<GprCell<T>>, ArrayView<GprLoad<T>>, ArrayView<GprLoad<T>>>(ShareBlock);
-        apply = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, GprGrid, T, ArrayView<GprCell<T>>, ArrayView<GprLoad<T>>, ArrayView<GprLoad<T>>, ArrayView<GprState<T>>, ArrayView<GprState<T>>>(ApplyBlock);
+        share = accelerator.LoadKernel<int, GprGrid, ArrayView<GprCell<T>>, ArrayView<GprLoad<T>>, ArrayView<GprLoad<T>>>(ShareBlock);
+        apply = accelerator.LoadKernel<int, GprGrid, T, ArrayView<GprCell<T>>, ArrayView<GprLoad<T>>, ArrayView<GprLoad<T>>, ArrayView<GprState<T>>, ArrayView<GprState<T>>>(ApplyBlock);
     }
 
     /// <summary>領域の中で物体が占める格子の、初めの状態。</summary>

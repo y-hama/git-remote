@@ -1,4 +1,5 @@
 using System.Numerics;
+using UniPhys.Compute;
 using ILGPU;
 using ILGPU.Runtime;
 using UniPhys.Core;
@@ -101,9 +102,9 @@ public sealed class FluidSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         next = accelerator.Allocate1D<FluidState<T>>(grid.Cells);
         cells = accelerator.Allocate1D<FluidCell<T>>(grid.Cells);
         faces = accelerator.Allocate1D<Vec3<T>>(grid.Cells);
-        divide = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, FluidRules<T>, ArrayView<FluidState<T>>, ArrayView<FluidCell<T>>>(DivideBlock);
-        push = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, FluidRules<T>, T, ArrayView<FluidCell<T>>, ArrayView<FluidState<T>>, ArrayView<FluidState<T>>, ArrayView<Vec3<T>>>(PushBlock);
-        advect = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, FluidRules<T>, int, T, ArrayView<FluidCell<T>>, ArrayView<Vec3<T>>, ArrayView<FluidState<T>>, ArrayView<FluidState<T>>>(AdvectBlock);
+        divide = accelerator.LoadKernel<int, FluidRules<T>, ArrayView<FluidState<T>>, ArrayView<FluidCell<T>>>(DivideBlock);
+        push = accelerator.LoadKernel<int, FluidRules<T>, T, ArrayView<FluidCell<T>>, ArrayView<FluidState<T>>, ArrayView<FluidState<T>>, ArrayView<Vec3<T>>>(PushBlock);
+        advect = accelerator.LoadKernel<int, FluidRules<T>, int, T, ArrayView<FluidCell<T>>, ArrayView<Vec3<T>>, ArrayView<FluidState<T>>, ArrayView<FluidState<T>>>(AdvectBlock);
     }
 
     public double TimeStep { get; }

@@ -1,4 +1,5 @@
 using System.Numerics;
+using UniPhys.Compute;
 using ILGPU;
 using ILGPU.Runtime;
 using UniPhys.Core;
@@ -108,9 +109,9 @@ public sealed class MpmSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         }).ToArray());
         sums = accelerator.Allocate1D<long>((long)grid.Nodes * bodyCount * Channels);
         velocities = accelerator.Allocate1D<Vec3<T>>((long)grid.Nodes * bodyCount);
-        toGrid = accelerator.LoadAutoGroupedStreamKernel<Index1D, MpmGrid, T, ArrayView<MpmParticle<T>>, ArrayView<MpmBody<T>>, ArrayView<long>>(ToGridKernel);
-        updateGrid = accelerator.LoadAutoGroupedStreamKernel<Index1D, MpmGrid, Contacts, ArrayView<PullField<T>>, ArrayView<long>, ArrayView<MpmBody<T>>, ArrayView<Obstacle<T>>, ArrayView<T>, ArrayView<long>, ArrayView<Vec3<T>>>(UpdateGridKernel);
-        toParticles = accelerator.LoadAutoGroupedStreamKernel<Index1D, MpmGrid, T, ArrayView<Vec3<T>>, ArrayView<MpmParticle<T>>>(ToParticlesKernel);
+        toGrid = accelerator.LoadKernel<MpmGrid, T, ArrayView<MpmParticle<T>>, ArrayView<MpmBody<T>>, ArrayView<long>>(ToGridKernel);
+        updateGrid = accelerator.LoadKernel<MpmGrid, Contacts, ArrayView<PullField<T>>, ArrayView<long>, ArrayView<MpmBody<T>>, ArrayView<Obstacle<T>>, ArrayView<T>, ArrayView<long>, ArrayView<Vec3<T>>>(UpdateGridKernel);
+        toParticles = accelerator.LoadKernel<MpmGrid, T, ArrayView<Vec3<T>>, ArrayView<MpmParticle<T>>>(ToParticlesKernel);
     }
 
     /// <summary>1ステップの時間と、時刻0からの時間 [s]。</summary>

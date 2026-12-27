@@ -1,4 +1,5 @@
 using ILGPU;
+using UniPhys.Compute;
 using ILGPU.Algorithms;
 using ILGPU.Runtime;
 
@@ -19,8 +20,8 @@ public sealed partial class RayTracer
     /// <summary>輪郭の画素を、画素の中の8か所を通る光線との平均にする。階段状の輪郭と、細い物の途切れが無くなる。</summary>
     private void SmoothEdges(int blocks, CameraData view, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> table)
     {
-        mark ??= accelerator.LoadAutoGroupedStreamKernel<Index1D, int, int, ArrayView<uint>, ArrayView<int>, ArrayView<int>>(MarkBlock);
-        supersample ??= accelerator.LoadAutoGroupedStreamKernel<Index1D, int, CameraData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<int>, ArrayView<uint>>(SupersampleBlock);
+        mark ??= accelerator.LoadKernel<int, int, ArrayView<uint>, ArrayView<int>, ArrayView<int>>(MarkBlock);
+        supersample ??= accelerator.LoadKernel<int, CameraData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<int>, ArrayView<uint>>(SupersampleBlock);
         edges ??= accelerator.Allocate1D<int>(color!.Length);
         mark(blocks, blockSize, view.Width, color!.View, ids!.View, edges.View);
         supersample(blocks, blockSize, view, shapes, lights, nodes, triangles, table, edges.View, color.View);
@@ -81,7 +82,7 @@ public sealed partial class RayTracer
     /// <param name="passes">均す回数。1回ごとに、届く範囲が倍になる。</param>
     private ArrayView<Float3> Soften(int blocks, CameraData view, float weight, int passes)
     {
-        soften ??= accelerator.LoadAutoGroupedStreamKernel<Index1D, int, int, float, CameraData, ArrayView<Float3>, ArrayView<int>, ArrayView<float>, ArrayView<Float3>, ArrayView<Float3>>(SoftenBlock);
+        soften ??= accelerator.LoadKernel<int, int, float, CameraData, ArrayView<Float3>, ArrayView<int>, ArrayView<float>, ArrayView<Float3>, ArrayView<Float3>>(SoftenBlock);
         softA ??= accelerator.Allocate1D<Float3>(color!.Length);
         softB ??= accelerator.Allocate1D<Float3>(color!.Length);
         var from = bounced!.View;

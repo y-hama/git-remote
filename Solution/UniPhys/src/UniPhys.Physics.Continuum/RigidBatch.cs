@@ -1,4 +1,5 @@
 ﻿using System.Numerics;
+using UniPhys.Compute;
 using ILGPU;
 using ILGPU.Runtime;
 using UniPhys.Core;
@@ -259,7 +260,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         if (!direct)
             step = groupSize > 0
                 ? accelerator.LoadImplicitlyGroupedStreamKernel<Index1D, BatchData<T>, Vec3<T>, T>(BatchStep<T, TReal, KernelMemory>.Kernel, groupSize)
-                : accelerator.LoadAutoGroupedStreamKernel<Index1D, BatchData<T>, Vec3<T>, T>(BatchStep<T, TReal, KernelMemory>.Kernel);
+                : accelerator.LoadKernel<BatchData<T>, Vec3<T>, T>(BatchStep<T, TReal, KernelMemory>.Kernel);
         for (var w = 0; w < worlds; w++)
             Reset(w);
     }
@@ -276,7 +277,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
             Parallel.For(0, Worlds, w => BatchStep<T, TReal, DirectMemory>.Rules(BatchCell<T, DirectMemory>.Of(data, w), T.Zero));
             return;
         }
-        settle ??= accelerator.LoadAutoGroupedStreamKernel<Index1D, BatchData<T>>(BatchStep<T, TReal, KernelMemory>.RuleKernel);
+        settle ??= accelerator.LoadKernel<BatchData<T>>(BatchStep<T, TReal, KernelMemory>.RuleKernel);
         settle(Worlds, data);
     }
 
@@ -462,7 +463,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         if (bodies.Any(b => parts[b].Body >= at.Bodies))
             throw new ArgumentException("動かない物体の姿勢は書けない");
         var slots = Keep(bodies.Select(b => parts[b].Body).ToArray());
-        var kernel = accelerator.LoadAutoGroupedStreamKernel<Index1D, BatchData<T>, ArrayView<int>, ArrayView<float>>(BatchExchange<T, TReal>.Poses);
+        var kernel = accelerator.LoadKernel<BatchData<T>, ArrayView<int>, ArrayView<float>>(BatchExchange<T, TReal>.Poses);
         return to =>
         {
             Send();
@@ -476,7 +477,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         if (bodies.Any(b => parts[b].Body >= at.Bodies))
             throw new ArgumentException("動かない物体の状態は書けない");
         var (slots, links) = (Keep(bodies.Select(b => parts[b].Body).ToArray()), Keep(joints.Select(j => this.joints[j]).ToArray()));
-        var kernel = accelerator.LoadAutoGroupedStreamKernel<Index1D, BatchData<T>, ArrayView<int>, ArrayView<int>, ArrayView<float>>(BatchExchange<T, TReal>.States);
+        var kernel = accelerator.LoadKernel<BatchData<T>, ArrayView<int>, ArrayView<int>, ArrayView<float>>(BatchExchange<T, TReal>.States);
         return to =>
         {
             Send();
@@ -491,7 +492,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         if (own >= at.Bodies)
             throw new ArgumentException("動かない物体の動きは変えられない");
         var links = Keep(joints.Select(j => this.joints[j]).ToArray());
-        var kernel = accelerator.LoadAutoGroupedStreamKernel<Index1D, BatchData<T>, int, ArrayView<int>, ArrayView<int>, ArrayView<float>>(BatchExchange<T, TReal>.Change);
+        var kernel = accelerator.LoadKernel<BatchData<T>, int, ArrayView<int>, ArrayView<int>, ArrayView<float>>(BatchExchange<T, TReal>.Change);
         return (marked, changes) =>
         {
             Send();
@@ -505,7 +506,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
     {
         if (restore is null)
         {
-            restore = accelerator.LoadAutoGroupedStreamKernel<Index1D, BatchData<T>, ArrayView<int>, ArrayView<T>, ArrayView<int>, ArrayView<T>>(BatchExchange<T, TReal>.Restore);
+            restore = accelerator.LoadKernel<BatchData<T>, ArrayView<int>, ArrayView<T>, ArrayView<int>, ArrayView<T>>(BatchExchange<T, TReal>.Restore);
             origin = (Keep(first), Keep(firstWhole), Keep(firstOrders.Length == 0 ? [T.Zero] : firstOrders));
         }
         Send();
@@ -519,7 +520,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
     {
         var slots = Keep(joints.SelectMany(j => new[] { this.joints[j.Joint], (int)j.Control }).ToArray());
         var limits = Keep(joints.SelectMany(j => new[] { (float)j.Fastest, (float)j.Most }).ToArray());
-        var kernel = accelerator.LoadAutoGroupedStreamKernel<Index1D, BatchData<T>, ArrayView<int>, ArrayView<float>, ArrayView<JointGoal>>(BatchExchange<T, TReal>.Command);
+        var kernel = accelerator.LoadKernel<BatchData<T>, ArrayView<int>, ArrayView<float>, ArrayView<JointGoal>>(BatchExchange<T, TReal>.Command);
         return goals =>
         {
             Send();
