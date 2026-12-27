@@ -78,7 +78,7 @@ public sealed partial class RayTracer
     private static Float3 Path(Float3 d, int k, uint seed, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> table)
     {
         var (start, left, light) = (new Float3(0f, 0f, 0f), new Float3(1f, 1f, 1f), new Float3(0f, 0f, 0f));
-        var (inside, length, bounces, on) = (-1, 0f, 0, 1);
+        var (inside, length, bounces, on, mirrored) = (-1, 0f, 0, 1, 0);
         for (var step = 0; step < MostHits && on != 0; step++)
         {
             var (hit, id) = Nearest(start, d, length, camera, shapes, nodes, triangles);
@@ -105,6 +105,7 @@ public sealed partial class RayTracer
                     var leaves = id == inside;
                     var (from, to) = (inside >= 0 ? shapes[inside].Index : 1f, leaves ? 1f : shape.Index);
                     var back = u < Optics.Reflectance(-Float3.Dot(shade, d), from, to);
+                    mirrored = 0;
                     d = back ? Optics.Reflected(d, shade, n) : Optics.Refracted(d, shade, from / to);
                     inside = back ? inside : leaves ? -1 : id;
                     start = Leave(p, d, length, camera);
@@ -116,6 +117,28 @@ public sealed partial class RayTracer
                     // 熱い物の光は、光線が当たった時に足す。最初の面から出る分は、もう描いてある。
                     if (shape.Glow > 0f && bounces > 0)
                         light += left.Times(Glowing(shape, p, table));
+                    // 面の光源が映る面を経て照らす光は、光源へ飛ばす光線では拾えないので、道すじが光源に当たった時に足す。
+                    if (mirrored != 0 && bounces > 0 && shape.Source > 0 && lights[shape.Source - 1].Kind == LightKind.Area)
+                        light += left.Times(shape.Emission);
+                    // 映る面では、鏡のように返る割合の確率で反射し、残りは面の色で散らばる。期待値は、両方を足したものになる。
+                    var share = shape.Mirrored(-Float3.Dot(shade, d));
+                    var odds = shape.Finish == SurfaceFinish.Metal && shape.Mirrors ? 1f : XMath.Max(share.X, XMath.Max(share.Y, share.Z));
+                    if (odds > 0f && (AreaLight.Mixed(chance + 0x6C8E9CF5u) >> 8) * (1f / (1 << 24)) < odds)
+                    {
+                        var to = Optics.Reflected(d, shade, n);
+                        if (shape.Rough > 0f && shape.Mirrors)
+                        {
+                            var (a, b) = AreaLight.Spread(0, AreaLight.Mixed(chance + 0x1B873593u));
+                            (to, share) = Scattered(shape, shade, d * -1f, a, b);
+                            on = Float3.Dot(to, n) > 0f ? 1 : 0;
+                        }
+                        left = left.Times(share) * (1f / odds);
+                        d = to;
+                        start = Leave(p, d, length, camera);
+                        mirrored = 1;
+                        continue;
+                    }
+                    mirrored = 0;
                     // 道のりは跳ね返るたびに延びるので、カメラからの距離で決める。
                     start = p + n * (p.Length() * camera.PixelSize * 0.5f);
                     left = left.Times(shape.Color);
