@@ -107,10 +107,10 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
 
         // 新しいコードでは、流れの段階を押すと、無い関数の形が入る。
         await Replace(page, "static float Reward(Unit unit) => 0;\n");
-        await Expect(page.GetByTestId("flow-0")).ToContainTextAsync("必要", new() { Timeout = 30000 });
+        await Expect(page.GetByTestId("flow-0")).ToContainTextAsync("必須", new() { Timeout = 30000 });
         await page.GetByTestId("flow-0").ClickAsync();
         await page.WaitForFunctionAsync("() => document.querySelector('[data-testid=learning-source]').value().startsWith('static void Actions')");
-        await Expect(page.GetByTestId("flow-0")).Not.ToContainTextAsync("必要", new() { Timeout = 30000 });
+        await Expect(page.GetByTestId("flow-0")).Not.ToContainTextAsync("必須", new() { Timeout = 30000 });
         await page.GetByTestId("names-LearningJoints").GetByRole(AriaRole.Button).First.ClickAsync();
         await page.GetByTestId("insert-action").ClickAsync();
         await page.WaitForFunctionAsync("() => document.querySelector('[data-testid=learning-source]').value().includes('maxTorque: 50);\\n}')");

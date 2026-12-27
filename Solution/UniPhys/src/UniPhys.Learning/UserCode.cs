@@ -26,44 +26,44 @@ public static partial class UserCode
     /// <summary>新しく作る学習設定の、初めのコード。何を学ばせるかは、ユーザが書く。</summary>
     public const string Template = """
         // 上の関数から順に、学習の流れに沿って呼ばれます。
-        //   最初に1回: Actions ／ 試しを始めるたび: Reset
-        //   判断のたび: See → Observe →（方策が行動を決めて、物理が進む）→ Reward → Done
-        // 物、関節、カメラは、ユニットの中の英名で指します。右の画面で物を選ぶと、左の欄から名前を入れられます。
+        //   最初に1回だけ: Actions ／ 試行を始めるたび: Reset
+        //   行動を決めるたび: See → Observe →（方策が行動を決め、物理計算で状態が変わる）→ Reward → Done
+        // 物体、関節、カメラは、ユニット内の英名で指定します。右の画面で物体を選ぶと、左の欄から名前を挿入できます。
 
-        // ① 行動: 方策がどの関節を動かすか
+        // ① 行動の定義: 方策がどの関節を動かすかを決める
         static void Actions(ActionSpace actions)
         {
             // actions.Angle("関節の名前", range: 0.5f, maxTorque: 50);   // 角度で動かす
             // actions.Torque("関節の名前", maxTorque: 20);               // トルクで動かす
         }
 
-        // ② 始まり: 試しを始めるたびのばらつき
+        // ② 初期状態: 試行を始めるたびのばらつきを決める
         static void Reset(TrialStart start)
         {
             // start.Randomize("体の名前", jointAngle: 0.1f);
         }
 
-        // ③ 目: カメラの画像を数値にする。ここで Add した値を unit.Camera("カメラの名前", 番号) で読めます
+        // ③ 画像処理: カメラの画像を数値に変える。ここで Add した値は unit.Camera("カメラの名前", 番号) で読み出せます
         static void See(Pixels image, ref Features features)
         {
             // var target = image.Find(1.0f, 0.5f, 0.0f);   // オレンジ色の塊
             // features.Add(target.X); features.Add(target.Y); features.Add(target.Size);
         }
 
-        // ④ 観測: 方策（行動を決める側）に見せる値
+        // ④ 観測: 方策（行動を決めるAI）に見せる値を決める
         static void Observe(Unit unit, ref Observation observation)
         {
             // observation.Add(unit.Joint("関節の名前").Angle);
             observation.AddLastActions(unit);
         }
 
-        // ⑤ 報酬: 大きいほどよい
+        // ⑤ 報酬: 値が大きいほど良い結果とみなす
         static float Reward(Unit unit)
         {
             return 0;
         }
 
-        // ⑥ 打ち切り: true を返すと、その回の試しを終えます
+        // ⑥ 打ち切り: true を返すと、その試行を終了します
         static bool Done(Unit unit)
         {
             return false;

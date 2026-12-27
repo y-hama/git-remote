@@ -8,21 +8,36 @@
     <section class="panel">
         <div class="scroll">
             <h2>@L["LearningFlow"]</h2>
-            <ol class="flow" data-testid="learning-flow">
-                @foreach (var (s, i) in flow.Select((s, i) => (s, i)))
+            @* 矢印の上の言葉は、次へ渡るもの。実線の箱は自分で書く関数、丸い箱は UniPhys が行う。 *@
+            <div class="flow" data-testid="learning-flow">
+                @if (flow.Count == 6)
                 {
-                    if (i == 2)
-                    {
-                        <li class="loop">@L["LearningFlowLoop"]</li>
-                    }
-                    <li class="@(s.Name == current ? "current" : "") @(s.Start < 0 ? "missing" : "")">
-                        <button data-testid="@($"flow-{i}")" title="@L[s.Start < 0 ? "LearningFlowAdd" : "LearningFlowGo"]" @onclick="() => Open(i)">
-                            @(i + 1). @s.Title
-                            <small><code>@s.Name</code> ・ @s.When@(s.Start < 0 ? " ・ " + L[s.Required ? "LearningFlowRequired" : "LearningFlowNone"] : "")</small>
-                        </button>
-                    </li>
+                    <div class="when">@L["FlowOnce"]</div>
+                    @Node(0)
+                    <div class="pipe"></div>
+                    <div class="trial">
+                        <div class="when">@L["FlowEachTrial"]</div>
+                        @Node(1)
+                        @Pipe("FlowWorld")
+                        <div class="loop">
+                            <div class="when">↻ @L["FlowEachStep"]</div>
+                            @Node(2)
+                            @Pipe("FlowNumbers")
+                            @Node(3)
+                            @Pipe("FlowObservation")
+                            <div class="auto policy">@Icon("M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2ZM5 7h1M10 7h1M5 10c2 2 4 2 6 0")<span>@L["FlowPolicy"]</span></div>
+                            @Pipe("FlowAction")
+                            <div class="auto">@Icon("M8 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM2 14h12M5 12h6")<span>@L["FlowPhysics"]</span></div>
+                            @Pipe("FlowWorld")
+                            @Node(4)
+                            @Pipe("FlowScore")
+                            @Node(5)
+                            <div class="back">@L["FlowContinue"]</div>
+                        </div>
+                        <div class="back">@L["FlowRestart"]</div>
+                    </div>
                 }
-            </ol>
+            </div>
 
             @if (Picked is { } picked)
             {
@@ -182,6 +197,39 @@
         if (moved && found.Name is { } name && Groups.SelectMany(g => g.Items).FirstOrDefault(i => i.Name == name).Id is { } id && id != App.Primary)
             await App.Select(id);
     }
+
+    /// <summary>段階ごとの絵（16×16 の線画）。</summary>
+    private static readonly string[] Icons =
+    [
+        "M3 13l4-5 6-5M7 8a1.5 1.5 0 1 0 .1 0M3 13h4",
+        "M3 8a5 5 0 1 0 2-4M5 1v3h3",
+        "M1 8c4-6 10-6 14 0-4 6-10 6-14 0ZM8 6a2 2 0 1 0 .1 0",
+        "M3 4h10M3 8h10M3 12h6",
+        "M8 2l1.8 3.8 4.2.5-3.1 2.9.8 4.2L8 11.3 4.3 13.4l.8-4.2L2 6.3l4.2-.5Z",
+        "M3 3h10v10H3ZM6 6l4 4M10 6l-4 4",
+    ];
+
+    private static RenderFragment Icon(string path) => builder => builder.AddMarkupContent(0, $"<svg viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path d=\"{path}\"/></svg>");
+
+    private RenderFragment Pipe(string carried) => @<div class="pipe"><span>@L[carried]</span></div>;
+
+    private RenderFragment Node(int i) => __builder =>
+    {
+        var s = flow[i];
+        var title = s.Title.Split(": ");
+        <button class="node @(s.Name == current ? "current" : "") @(s.Start < 0 ? "missing" : "")" data-testid="@($"flow-{i}")"
+                title="@($"{s.Title}（{s.When}）\n{L[s.Start < 0 ? "LearningFlowAdd" : "LearningFlowGo"]}")" @onclick="() => Open(i)">
+            @Icon(Icons[i])
+            <span>
+                <b>@(i + 1). @title[0]</b>
+                <code>@s.Name</code>
+                @if (s.Start < 0)
+                {
+                    <em class="@(s.Required ? "required" : "")">@L[s.Required ? "LearningFlowRequired" : "LearningFlowNone"]</em>
+                }
+            </span>
+        </button>
+    };
 
     private async Task Open(int step)
     {

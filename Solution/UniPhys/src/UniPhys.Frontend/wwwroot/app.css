@@ -173,16 +173,30 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .learning-bar label { display: flex; align-items: center; gap: 3px; color: var(--muted); white-space: nowrap; }
 .learning-bar input { width: 4em; color: var(--text); text-align: right; }
 .learning-bar .run { background: var(--accent); color: #fff; }
-.code-panel { min-width: 0; min-height: 0; display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 5px; }
-.flow { list-style: none; margin: 0 8px 8px; padding: 0; }
-.flow li { border-left: 2px solid var(--line); margin: 0; padding: 0 0 2px; }
-.flow li.current { border-color: var(--focus); background: var(--raised); }
-.flow button { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 3px 8px; white-space: normal; }
-.flow button:hover:not(:disabled) { background: var(--raised); }
-.flow small { display: block; color: var(--muted); }
+.code-panel { min-width: 0; min-height: 0; display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 5px; }
+/* 学習の流れの図。実線の箱は書く関数、丸い箱は自動。線の上の言葉は渡るもの。 */
+.flow { margin: 0 8px 10px; font-size: 12px; }
+.flow .when { font-size: 11px; color: var(--muted); padding: 0 0 3px; }
+.flow .trial { border: 1px solid #5b6470; border-radius: 8px; padding: 4px 5px; }
+.flow .loop { border: 2px solid var(--accent); border-radius: 8px; padding: 4px 5px; background: #0d948814; }
+.flow .loop > .when { color: var(--text); font-weight: 600; }
+.flow .node, .flow .auto { display: flex; align-items: center; gap: 7px; width: 100%; box-sizing: border-box; padding: 2px 8px; text-align: left; }
+.flow .node { background: var(--raised); border: 1px solid #8a8f57; white-space: normal; }
+.flow .node span { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; }
+.flow .node b { min-width: 5.5em; }
+.flow .node.current { border-color: var(--focus); box-shadow: 0 0 0 2px var(--focus); }
+.flow .node.missing { border-style: dashed; background: none; }
 .flow code { color: #dcdcaa; }
 .flow .missing code { color: var(--muted); }
-.flow .loop { color: var(--muted); font-size: 11px; padding: 2px 8px; }
+.flow em { font-style: normal; font-size: 11px; color: var(--muted); }
+.flow em.required { color: var(--error); }
+.flow .auto { justify-content: center; border: 1px solid var(--line); border-radius: 20px; color: var(--muted); }
+.flow .auto.policy { border-color: #8b7fd6; color: var(--text); }
+.flow svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.flow .pipe { position: relative; height: 16px; margin-left: 17px; border-left: 2px solid #7d8590; }
+.flow .pipe::after { content: ""; position: absolute; left: -5px; bottom: 0; border: 4px solid transparent; border-top-color: #7d8590; border-bottom: 0; }
+.flow .pipe span { position: absolute; left: 10px; top: 0; font-size: 11px; color: var(--muted); white-space: nowrap; }
+.flow .back { font-size: 11px; color: var(--muted); text-align: right; padding: 3px 2px 1px; }
 .picked { margin: 0 8px 8px; padding: 6px 8px; border: 1px solid var(--focus); border-radius: 4px; }
 .picked strong { display: block; overflow-wrap: anywhere; }
 .picked button { display: block; width: 100%; margin-top: 4px; text-align: left; }
