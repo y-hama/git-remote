@@ -10,10 +10,14 @@ public sealed class GizmoDrag
     private readonly Camera camera;
     private readonly int axis, width, height;
     private readonly double start, size;
+    private readonly double snap;
+    /// <summary>刻む時の、回転の刻み [rad] と拡縮の刻み。</summary>
+    public const double AngleStep = Math.PI / 12, ScaleStep = 0.1;
     private double last;
 
-    private GizmoDrag(Scene scene, Guid node, Gizmo gizmo, int axis, Camera camera, double px, double py, int width, int height)
+    private GizmoDrag(Scene scene, Guid node, Gizmo gizmo, int axis, Camera camera, double px, double py, int width, int height, double snap)
     {
+        this.snap = snap;
         (this.scene, Node, this.gizmo, this.axis, this.camera, this.width, this.height) = (scene, node, gizmo, axis, camera, width, height);
         size = gizmo.Size(camera);
         start = last = Measure(px, py) ?? 0;
@@ -26,9 +30,9 @@ public sealed class GizmoDrag
     public (Vector3D Axis, double Angle)? Spin { get; private set; }
 
     /// <summary>画素の位置にハンドルがあればドラッグを始める。</summary>
-    public static GizmoDrag? Begin(Scene scene, Guid node, GizmoMode mode, Camera camera, double px, double py, int width, int height) =>
+    public static GizmoDrag? Begin(Scene scene, Guid node, GizmoMode mode, Camera camera, double px, double py, int width, int height, double snap = 0) =>
         Gizmo.For(scene, node, mode) is { } gizmo && gizmo.HitTest(camera, px, py, width, height) is { } axis
-            ? new(scene, node, gizmo, axis, camera, px, py, width, height)
+            ? new(scene, node, gizmo, axis, camera, px, py, width, height, snap)
             : null;
 
     /// <summary>現在の画素の位置に対応する編集。位置を求められない向きなら null。</summary>
@@ -42,13 +46,26 @@ public sealed class GizmoDrag
         {
             var s = ((SceneObject)node).Scale;
             var factor = Math.Max(0.01, 1 + (current - start) / size);
+            if (snap > 0)
+            {
+                var from = axis switch { 0 => s.X, 1 => s.Y, _ => s.Z };
+                factor = Math.Max(ScaleStep, Round(from * factor, ScaleStep)) / from;
+            }
             return new SceneEdit.SetScale(Node, axis switch { 0 => s with { X = s.X * factor }, 1 => s with { Y = s.Y * factor }, _ => s with { Z = s.Z * factor } });
         }
         var world = scene.WorldPose(Node);
         if (gizmo.Mode == GizmoMode.Rotate)
         {
             last = current += 2 * Math.PI * Math.Round((last - current) / (2 * Math.PI));
+            if (snap > 0)
+                current = start + Round(current - start, AngleStep);
             Spin = (a, current - start);
+        }
+        else if (snap > 0)
+        {
+            // 動かした量ではなく、着いた先の座標を刻みにそろえる。
+            var from = Vector3D.Dot(world.Position, a);
+            current = start + Round(from + current - start, snap) - from;
         }
         var moved = gizmo.Mode == GizmoMode.Move
             ? world with { Position = world.Position + a * (current - start) }
@@ -56,6 +73,8 @@ public sealed class GizmoDrag
         Target = moved;
         return new SceneEdit.SetPose(Node, node.Parent is { } parent ? scene.WorldPose(parent).Inverse() * moved : moved);
     }
+
+    private static double Round(double value, double step) => Math.Round(value / step) * step;
 
     /// <summary>移動・拡縮では軸に沿った位置、回転では軸まわりの角度。</summary>
     private double? Measure(double px, double py)
