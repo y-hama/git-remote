@@ -55,7 +55,8 @@ public sealed class AppFixture : IAsyncLifetime
         page.SetDefaultTimeout(8000);
         await page.GotoAsync(url);
         // 初めに届く1枚は、前のテストのシーンのことがある。その時はカメラの映像も並ぶので、消えるまで待つ。
-        await page.Locator("canvas[data-frame]").First.WaitForAsync();
+        // 起動の直後の1枚は、描画の準備（カーネルのコンパイル）を含むので、長めに待つ。
+        await page.Locator("canvas[data-frame]").First.WaitForAsync(new() { Timeout = 20_000 });
         await Assertions.Expect(page.GetByTestId("monitor")).ToHaveCountAsync(0);
         await Assertions.Expect(page.GetByTestId("node")).ToHaveCountAsync(0);
         return page;
