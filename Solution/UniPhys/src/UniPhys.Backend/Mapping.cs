@@ -71,6 +71,7 @@ public static class Mapping
             };
             if (n is SceneObject eye && eye.Trait(TraitKeys.Camera) is not null)
                 node.CameraLabel = scene.CameraLabel(n.Id);
+            node.Skill = n.Skill?.Title ?? "";
             if (n is SceneGroup g)
             {
                 (node.IsGroup, node.Unified) = (true, g.Unified);
@@ -166,6 +167,9 @@ public static class Mapping
                 break;
             case EditItem.KindOneofCase.SetGravity:
                 yield return new SceneEdit.SetGravity(item.SetGravity.ToCore());
+                break;
+            case EditItem.KindOneofCase.RemoveSkill:
+                yield return new SceneEdit.SetSkill(ParseId(item.RemoveSkill), null);
                 break;
             case EditItem.KindOneofCase.SetUnified:
                 yield return new SceneEdit.SetUnified(ParseId(item.SetUnified.Id), item.SetUnified.Value);

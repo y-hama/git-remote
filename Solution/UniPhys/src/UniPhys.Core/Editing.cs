@@ -12,6 +12,8 @@ public abstract record SceneEdit
     public sealed record Duplicate(ImmutableArray<Guid> Ids) : SceneEdit;
     public sealed record Rename(Guid Id, string Name) : SceneEdit;
     public sealed record SetCode(Guid Id, string Code) : SceneEdit;
+    /// <summary>学んだ動きを持たせる。null なら外す。</summary>
+    public sealed record SetSkill(Guid Id, Skill? Skill) : SceneEdit;
     /// <summary>作ったメッシュを「追加」に並べる。Part の形は、Part.Meshes に持つ。</summary>
     public sealed record AddMesh(Scene Part) : SceneEdit;
     /// <summary>「追加」から外す。置いた物は残る。</summary>
@@ -86,6 +88,8 @@ public static class SceneEditor
                 return Duplicate(scene, e.Ids);
             case SceneEdit.Rename e:
                 return new(scene.Set(Find(scene, e.Id) with { Name = CheckName(e.Name) }), false);
+            case SceneEdit.SetSkill e:
+                return new(scene.Set(Find(scene, e.Id) with { Skill = e.Skill }), false);
             case SceneEdit.SetCode e:
             {
                 var node = Find(scene, e.Id);
@@ -318,6 +322,14 @@ public static class SceneEditor
         };
         return source.Id == root ? copy : copy with { Parent = map[source.Parent!.Value] };
     });
+
+    /// <summary>学んだ動きを持たないシーン。学習結果の中に、前の学習結果を重ねて持たないために使う。</summary>
+    public static Scene WithoutSkills(Scene scene)
+    {
+        foreach (var node in scene.Nodes.Values.Where(n => n.Skill is not null).ToList())
+            scene = scene.Set(node with { Skill = null });
+        return scene;
+    }
 
     /// <summary>グループを、それだけを持つシーンとして取り出す。位置と向きはワールド座標のまま。</summary>
     /// <exception cref="SceneEditException">グループではない。</exception>

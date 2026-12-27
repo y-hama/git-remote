@@ -261,6 +261,57 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
             await Expect(robot.First).ToBeVisibleAsync();
             await Shot(page, "9-呼び出して自律動作");
             await page.GetByTestId("autonomy-stop").ClickAsync();
+
+            // 学んだ動きは体が持つ。体を保存して置くと付いていき、再生するとどちらも動く。
+            var badges = page.Locator("[data-testid^=skill-]");
+            await Expect(badges).ToHaveCountAsync(1);
+            var saved = Path.Combine(AppFixture.Root.FullName, "scenes", "学んだ体.uniphys-group.json");
+            try
+            {
+                await robot.First.ClickAsync(new() { Button = MouseButton.Right });
+                await page.GetByTestId("context-save-group").ClickAsync();
+                await page.GetByTestId("file-name").FillAsync("学んだ体");
+                await page.GetByTestId("file-accept").ClickAsync();
+                await Expect(page.GetByTestId("files")).ToHaveCountAsync(0);
+                await page.GetByTestId("add").ClickAsync();
+                await page.Locator("[data-testid=add-GroupFile], [data-testid=add-StructureFile]").First.ClickAsync();
+                await page.GetByTestId("entry").Filter(new() { HasText = "学んだ体" }).ClickAsync();
+                await page.GetByTestId("file-accept").ClickAsync();
+                await Expect(badges).ToHaveCountAsync(2);
+                await page.GetByTestId("menu-Simulation").ClickAsync();
+                await page.GetByTestId("play").ClickAsync();
+                await Expect(autonomy).ToContainTextAsync("自律動作中", new() { Timeout = 30000 });
+                var shown = await frame.GetAttributeAsync("data-frame");
+                await Expect(frame).Not.ToHaveAttributeAsync("data-frame", shown!);
+                await Shot(page, "skill-2体が動く");
+                await page.GetByTestId("autonomy-stop").ClickAsync();
+                await Expect(autonomy).ToHaveCountAsync(0);
+
+                // 持たせた動きは、学習の画面でも引き継がれる。
+                await page.GetByTestId("learning-open").ClickAsync();
+                await page.GetByTestId("learning-recopy").ClickAsync();
+                await page.GetByTestId("learning-close").ClickAsync();
+                await robot.First.ClickAsync(new() { Button = MouseButton.Right });
+                await Shot(page, "skill-メニュー");
+                await page.GetByTestId("context-delete").ClickAsync();
+                await Expect(badges).ToHaveCountAsync(1);
+                await page.GetByTestId("learning-open").ClickAsync();
+                await page.GetByTestId("learning-recopy").ClickAsync();
+                // 持っている動きは、直前に SAC で学んだもの。手法が違えば、理由と直し方を知らせる。
+                await page.GetByTestId("learning-run").ClickAsync();
+                await Expect(page.GetByText("学んだ動きを外す").First).ToBeVisibleAsync(new() { Timeout = 30000 });
+                await page.GetByTestId("learning-method").SelectOptionAsync("sac");
+                await page.GetByTestId("learning-run").ClickAsync();
+                await Expect(page.GetByTestId("learning-inherited")).ToBeVisibleAsync(new() { Timeout = 60000 });
+                await Expect(status).ToContainTextAsync(new Regex("8 ユニット  更新 [1-9]"), new() { Timeout = 60000 });
+                await Shot(page, "skill-引き継いで学習");
+                await page.GetByTestId("learning-stop").ClickAsync();
+                await Expect(status).ToHaveCountAsync(0);
+            }
+            finally
+            {
+                File.Delete(saved);
+            }
         }
         finally
         {
