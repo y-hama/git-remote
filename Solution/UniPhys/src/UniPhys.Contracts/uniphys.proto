@@ -40,6 +40,7 @@ service LearningService {
   rpc SaveResult(PathRequest) returns (Result);      // 学習中の最新の結果を保存する
   rpc LoadResult(PathRequest) returns (Result);      // 学習結果を読み込み、普段のシーンの体を自律で動かす
   rpc ListResults(Empty) returns (ResultList);       // 学習中に記録した学習結果の一覧
+  rpc SetSource(PathRequest) returns (Result);       // 次の学習が引き継ぐ学習結果。空のパスは、初めから学ぶ
 }
 service ViewService {
   rpc SetView(ViewRequest) returns (Result);
@@ -177,6 +178,7 @@ message LearningSetupData {
   repeated string joints = 9;
   repeated string cameras = 10;
   Text reason = 11;
+  string source = 15;     // 次の学習が引き継ぐ学習結果のファイル。空なら初めから学ぶ
   // bodies、joints、cameras と同じ順の、シーンの中の ID
   repeated string body_ids = 12;
   repeated string joint_ids = 13;
@@ -215,7 +217,7 @@ message FluidCheckData {
 
 message ResultList { repeated ResultRun runs = 1; }
 message ResultRun { string name = 1; repeated ResultEntry results = 2; }   // 学習を1回実行した分。最新と一番よいもの
-message ResultEntry { string path = 1; int64 round = 2; double score = 3; bool best = 4; }
+message ResultEntry { string path = 1; int64 round = 2; double score = 3; bool best = 4; string title = 5; }  // title は、コードの先頭の説明
 
 message NewSceneRequest {}
 message PathRequest { string path = 1; }

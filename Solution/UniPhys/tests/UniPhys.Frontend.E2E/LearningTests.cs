@@ -186,6 +186,22 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
             await Expect(autonomy).ToContainTextAsync("自律動作中", new() { Timeout = 30000 });
             await page.GetByTestId("autonomy-stop").ClickAsync();
 
+            // 次の学習は、記録した学習結果を引き継いで始められる。
+            await page.GetByTestId("learning-open").ClickAsync();
+            await page.GetByTestId("learning-carry").ClickAsync();
+            await Shot(page, "13-引き継ぐ結果を選ぶ");
+            await results.GetByTestId("results-source").First.ClickAsync();
+            await Expect(page.GetByTestId("learning-carry-name")).ToBeVisibleAsync();
+            await Shot(page, "14-引き継ぐ結果を選んだ");
+            await page.GetByTestId("learning-run").ClickAsync();
+            await Expect(status).ToContainTextAsync(new Regex("8 ユニット  更新 [1-9]"), new() { Timeout = 60000 });
+            await page.GetByTestId("learning-stop").ClickAsync();
+            await Expect(status).ToHaveCountAsync(0);
+            await page.GetByTestId("learning-open").ClickAsync();
+            await page.GetByTestId("learning-carry-clear").ClickAsync();
+            await Expect(page.GetByTestId("learning-carry-name")).ToHaveCountAsync(0);
+            await page.GetByTestId("learning-close").ClickAsync();
+
             // ロボットの無いシーンでは、学んだロボットを呼び出して動かす。
             var robot = page.GetByTestId("node").Filter(new() { HasText = "四足歩行ロボット" });
             await robot.First.ClickAsync();

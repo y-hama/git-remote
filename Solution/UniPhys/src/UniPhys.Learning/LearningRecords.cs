@@ -7,7 +7,18 @@ namespace UniPhys.Learning;
 /// <param name="Round">学習した回数。</param>
 /// <param name="Score">前に記録した時からの、1回の判断で得た報酬の平均。大きいほどよい。</param>
 /// <param name="Best">一番成績のよいもの。そうでなければ最新。</param>
-public sealed record RecordedResult(string File, long Round, double Score, bool Best);
+public sealed record RecordedResult(string File, long Round, double Score, bool Best)
+{
+    /// <summary>コードの先頭の説明。どの段階の学習かを、一覧で見分ける。</summary>
+    public string Title { get; init; } = "";
+
+    /// <summary>コードの1行目がコメントなら、その中身。</summary>
+    public static string TitleOf(string code)
+    {
+        var first = code.TrimStart().Split('\n')[0].Trim();
+        return first.StartsWith("//", StringComparison.Ordinal) ? first.TrimStart('/').Trim() : "";
+    }
+}
 
 /// <summary>
 /// 学習中の学習結果の記録。学習を1回実行するごとに1つのフォルダを作り、
@@ -22,11 +33,12 @@ public sealed class LearningRecords(string folder)
     public void Add(LearnedPolicy policy, long round, double score)
     {
         Directory.CreateDirectory(folder);
-        var latest = new RecordedResult(Latest, round, score, false);
+        var title = RecordedResult.TitleOf(policy.Setup.Code);
+        var latest = new RecordedResult(Latest, round, score, false) { Title = title };
         policy.Save(Path.Combine(folder, Latest));
         if (best is null || score > best.Score)
         {
-            best = new(BestFile, round, score, true);
+            best = new(BestFile, round, score, true) { Title = title };
             policy.Save(Path.Combine(folder, BestFile));
         }
         var index = Path.Combine(folder, Index);

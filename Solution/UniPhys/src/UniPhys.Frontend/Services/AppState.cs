@@ -218,8 +218,26 @@ public sealed class AppState : BackgroundService
         Changed?.Invoke();
     }
 
+    /// <summary>学習結果の一覧を、引き継ぐ元を選ぶために開いているか。</summary>
+    public bool PickingSource { get; private set; }
+
+    public async Task PickSource()
+    {
+        PickingSource = true;
+        await ShowResults();
+    }
+
+    public async Task SetSource(string path)
+    {
+        (Results, PickingSource) = (null, false);
+        if (Report(await Call(learning.SetSourceAsync(new() { Path = path }))) && Setup is { } now)
+            now.Source = path.Length == 0 ? "" : (await learning.GetAsync(new())).Source;
+        Changed?.Invoke();
+    }
+
     public void CloseResults()
     {
+        PickingSource = false;
         Results = null;
         Changed?.Invoke();
     }
@@ -241,7 +259,9 @@ public sealed class AppState : BackgroundService
     public void LoadResult()
     {
         Results = null;
-        ShowFiles(new(false, ResultFiles, "", RunResult));
+        var pick = PickingSource;
+        PickingSource = false;
+        ShowFiles(new(false, ResultFiles, "", pick ? SetSource : RunResult));
     }
 
     public async Task<bool> SaveSetup(LearningSetupData setup)

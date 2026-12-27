@@ -13,6 +13,12 @@
     }
     <button data-testid="learning-load" title="@L["LearningFileHint"]" @onclick="App.LoadLearning">@L["LearningLoad"]</button>
     <button data-testid="learning-save" title="@L["LearningFileHint"]" @onclick="App.SaveLearning">@L["LearningSave"]</button>
+    <button data-testid="learning-carry" title="@L["LearningSourceHint"]" @onclick="App.PickSource">@L["LearningSource"]</button>
+    @if (App.Setup is { Source.Length: > 0 } carried)
+    {
+        <span class="carried" data-testid="learning-carry-name" title="@carried.Source">@SourceName(carried.Source)</span>
+        <button data-testid="learning-carry-clear" title="@L["LearningSourceClear"]" aria-label="@L["LearningSourceClear"]" @onclick='() => App.SetSource("")'>×</button>
+    }
     <span class="spacer"></span>
     @if (App.Setup is { } s)
     {
@@ -27,6 +33,10 @@
 </nav>
 
 @code {
+    /// <summary>フォルダ（学習した日時）とファイルの名前。</summary>
+    private static string SourceName(string path) =>
+        string.Join('/', path.Split('/', '\\').TakeLast(2)).Replace(".uniphys-policy.json", "");
+
     private RenderFragment Number(string id, string key, double value, Action<double> set) =>
         @<label title="@L[key + "Hint"]">@L[key]<input data-testid="@($"learning-{id}")" inputmode="decimal" value="@value.ToString(CultureInfo.InvariantCulture)" @onchange="e => Change(e, set)" /></label>;
 

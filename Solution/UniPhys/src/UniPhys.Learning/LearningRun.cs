@@ -32,9 +32,10 @@ public sealed class LearningRun : IDisposable
     private sealed record Latest(float[] Weights, float[] Statistics, long Round);
 
     /// <param name="moved">実行世界が動くたびに呼ぶ。</param>
-    /// <exception cref="UserCodeException">コードをコンパイルできないか、設定が正しくない。</exception>
+    /// <param name="from">引き継いで学習を始める、前の段階の学習結果。無ければ初めから学ぶ。</param>
+    /// <exception cref="UserCodeException">コードをコンパイルできないか、設定が正しくないか、引き継ぐ学習結果と合わない。</exception>
     /// <exception cref="UniPhys.Physics.Continuum.BatchException">まだ同時に動かせない物がある。</exception>
-    public LearningRun(ComputeDevices devices, LearningSetup setup, Func<string, MeshBvh?> meshes, Action moved, string? records = null, int recordEvery = RecordEvery)
+    public LearningRun(ComputeDevices devices, LearningSetup setup, Func<string, MeshBvh?> meshes, Action moved, string? records = null, int recordEvery = RecordEvery, LearnedPolicy? from = null)
     {
         this.records = records is null ? null : new(records);
         this.recordEvery = Math.Max(1, recordEvery);
@@ -48,6 +49,12 @@ public sealed class LearningRun : IDisposable
             trainer = new(training, world, settings);
             shown = new(showing, unit, setup.Code, p, meshes, f => meshes(f)?.Mesh, 1);
             follower = new(showing, shown, settings with { Steps = settings.Batches });
+            if (from is not null)
+            {
+                Staging.Continue(trainer, world, showing, from, meshes);
+                var (weights, statistics) = trainer.Export();
+                latest = new(weights, statistics, 0);
+            }
         }
         catch
         {

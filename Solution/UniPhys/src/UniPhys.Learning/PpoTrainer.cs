@@ -147,6 +147,26 @@ public sealed class PpoTrainer : IDisposable
         policyInputs.Statistics.CopyFromCPU(from.Statistics);
     }
 
+    /// <summary>引き継いだ後、試す行動の広がりの下限。前の段階で狭くなりすぎると、新しい動きが出ない。</summary>
+    private const double leastSpread = 0.5;
+    /// <summary>引き継いだ後、方策を変えずに、評価の網だけを学ぶ回数。</summary>
+    public const int Warmup = 5;
+    private int held;
+
+    /// <summary>
+    /// 前に学んだ方策から学習を続ける。経験を集める前に呼ぶ。報酬は前と違ってよい。評価の網は引き継がず作り直すので、
+    /// 初めの <see cref="Warmup"/> 回は方策を変えずに、評価の網を今の報酬に合わせる。
+    /// </summary>
+    public void Continue((float[] Weights, float[] Statistics) from)
+    {
+        Import(from);
+        var spread = policy.Weights.SubView(policy.ExtraAt, world.Actions);
+        spread.CopyFromCPU([.. spread.GetAsArray().Select(s => Math.Max(s, (float)Math.Log(leastSpread)))]);
+        // 観測をそろえる値は、学習 10 回分の重みを持たせて引き継ぎ、新しい段階の値へ少しずつ移す。
+        policyInputs.Seen = 10.0 * samples;
+        held = Warmup;
+    }
+
     /// <summary>試す動きを付けずに、今の方策の行動を求める。</summary>
     /// <param name="rows">世界の数。集める時の世界の数まで。</param>
     public void Decide(ArrayView<float> observation, ArrayView<float> to, int rows)
@@ -216,6 +236,19 @@ public sealed class PpoTrainer : IDisposable
         int observing = world.Observations, stating = world.States, acting = world.Actions;
         pick(batch * (observing + 1), observing + 1, start, samples, half, seed, observations, pickedObservations);
         pick(batch * (stating + 1), stating + 1, start, samples, half, seed, states, pickedStates);
+        if (Round >= held)
+            ImprovePolicy(start, seed);
+
+        critic.Forward(criticWork, pickedStates, batch);
+        correct(batch, start, samples, half, 1f / batch, seed, targets, criticWork.Output, criticWork.OutputSlope, lost);
+        algebra.Sum(batch, 1, lost, work, record.SubView(4, 1));
+        critic.Backward(criticWork, batch);
+        criticOptimizer.Step(rate);
+    }
+
+    private void ImprovePolicy(int start, uint seed)
+    {
+        var acting = world.Actions;
         policy.Forward(policyWork, pickedObservations, batch);
         var spread = policy.Weights.SubView(policy.ExtraAt, acting);
         var rates = new PpoRates { Actions = acting, Clip = (float)settings.Clip, Entropy = (float)settings.Entropy, One = 1f / batch };
@@ -227,12 +260,6 @@ public sealed class PpoTrainer : IDisposable
         policy.Backward(policyWork, batch);
         algebra.Sum(batch, acting, spreadSlopes, work, policy.Gradients.SubView(policy.ExtraAt, acting));
         policyOptimizer.Step(rate);
-
-        critic.Forward(criticWork, pickedStates, batch);
-        correct(batch, start, samples, half, 1f / batch, seed, targets, criticWork.Output, criticWork.OutputSlope, lost);
-        algebra.Sum(batch, 1, lost, work, record.SubView(4, 1));
-        critic.Backward(criticWork, batch);
-        criticOptimizer.Step(rate);
     }
 
     // ---- カーネル ----

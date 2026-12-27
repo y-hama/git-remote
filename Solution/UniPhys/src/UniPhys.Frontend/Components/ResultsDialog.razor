@@ -1,15 +1,15 @@
 @inherits AppComponent
 @using System.Globalization
-@* 学習中に記録した学習結果の一覧。選んで、今のシーンで動かす。 *@
+@* 学習中に記録した学習結果の一覧。選んで、今のシーンで動かすか、次の学習が引き継ぐ元にする。 *@
 
 @if (App.Results is { } list && App.FileDialog is null)
 {
     <div class="modal"><div class="dialog results" role="dialog" aria-modal="true" data-testid="results-dialog">
-        <h2>@L["LearningResultsTitle"]</h2>
-        <p>@(list.Runs.Count == 0 ? L["LearningResultsNone"] : L["LearningResultsNote"])</p>
+        <h2>@L[App.PickingSource ? "LearningSourceTitle" : "LearningResultsTitle"]</h2>
+        <p>@(list.Runs.Count == 0 ? L["LearningResultsNone"] : L[App.PickingSource ? "LearningSourceNote" : "LearningResultsNote"])</p>
         @foreach (var run in list.Runs)
         {
-            <h3>@run.Name</h3>
+            <h3>@run.Name @run.Results.FirstOrDefault()?.Title</h3>
             <table>
                 <tr><th></th><th>@L["LearningResultsRound"]</th><th>@L["LearningResultsScore"]</th><th></th></tr>
                 @foreach (var r in run.Results)
@@ -18,7 +18,16 @@
                         <td>@(r.Best ? L["LearningResultsBest"] : L["LearningResultsLatest"])</td>
                         <td>@r.Round</td>
                         <td>@r.Score.ToString("0.####", CultureInfo.InvariantCulture)</td>
-                        <td><button data-testid="results-run" @onclick="() => App.RunResult(r.Path)">@L["LearningResultsRun"]</button></td>
+                        <td>
+                            @if (App.PickingSource)
+                            {
+                                <button data-testid="results-source" @onclick="() => App.SetSource(r.Path)">@L["LearningSourcePick"]</button>
+                            }
+                            else
+                            {
+                                <button data-testid="results-run" @onclick="() => App.RunResult(r.Path)">@L["LearningResultsRun"]</button>
+                            }
+                        </td>
                     </tr>
                 }
             </table>

@@ -223,3 +223,4 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .structure-banner { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 10px; padding: 4px 10px; background: #26292de8; border: 1px solid var(--focus); border-radius: 6px; white-space: nowrap; }
 .context { max-height: calc(100vh - 8px); } .popup button { flex: none; } .popup .note { color: var(--muted); font-size: 11px; } .popup .submenu { display: flex; flex-direction: column; flex: none; margin-left: 10px; border-left: 2px solid var(--line); }
 .popup .row-buttons button { justify-content: center; }
+.learning-bar .carried { border: 1px solid var(--accent); border-radius: 3px; padding: 1px 6px; font-size: 12px; white-space: nowrap; }
