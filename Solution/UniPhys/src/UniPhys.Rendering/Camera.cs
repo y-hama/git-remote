@@ -107,6 +107,9 @@ public readonly struct CameraData(Camera camera, int width, int height, int top 
     public Float3 Forward { get; init; } = Float3.From(camera.Forward);
     public float PixelSize { get; init; } = (float)camera.PixelSize(width, height);
 
+    /// <summary>ざらついた面の映り込みの光線の数。後で平均する光線では少なくする。0 なら、ばらつきに応じて決める。</summary>
+    public int GlossRays { get; init; }
+
     /// <summary>観測者の速度 ÷ 光速と、ローレンツ因子 γ。止まっていれば γ を 0 とする。</summary>
     public readonly Float3 Speed = camera.Moves ? Float3.From(camera.Speed) : default;
     public readonly float Gamma = camera.Moves ? (float)(1 / Math.Sqrt(1 - Vector3D.Dot(camera.Speed, camera.Speed))) : 0f;
