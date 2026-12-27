@@ -1,5 +1,5 @@
 // 区画の境界をドラッグで動かす。幅はこのブラウザに保存する。
-const limits = { '--left': [180, 520, 1], '--right': [180, 520, -1], '--tree': [100, 700, 1], '--stats': [60, 500, -1] };
+const limits = { '--left': [180, 520, 1], '--right': [180, 520, -1], '--tree': [100, 700, 1], '--stats': [60, 500, -1], '--unit': [320, 1200, -1] };
 
 export function start() {
     const root = document.documentElement;

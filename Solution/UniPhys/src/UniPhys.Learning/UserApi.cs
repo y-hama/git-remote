@@ -7,7 +7,7 @@ using UniPhys.Physics.Continuum;
 
 namespace UniPhys.Learning;
 
-// 学習設定の画面で書くコードから使う型。Unit、Observation、Pixels、Features はカーネルの中で、Setup は CPU で使う。
+// 学習設定の画面で書くコードから使う型。Unit、Observation、Pixels、Features はカーネルの中で、ActionSpace、TrialStart、Setup は CPU で使う。
 
 /// <summary>ユニットの中の物の、今の様子。位置と速度はワールド座標。</summary>
 public struct BodyState
@@ -24,6 +24,8 @@ public struct BodyState
     public readonly Vec3<float> Down => Turn.Conjugate().Rotate(new(0, 0, -1));
     /// <summary>この物の上の向き。傾いていなければ Z が 1。</summary>
     public readonly Vec3<float> Up => Turn.Rotate(new(0, 0, 1));
+    /// <summary>この物の前（X）の向き。</summary>
+    public readonly Vec3<float> Forward => Turn.Rotate(new(1, 0, 0));
     /// <summary>ワールドの向きを、この物から見た向きにする。</summary>
     public readonly Vec3<float> Local(Vec3<float> world) => Turn.Conjugate().Rotate(world);
 }
@@ -91,6 +93,28 @@ public struct Unit
     /// <summary>行動の、前の回からの変化。</summary>
     public readonly float ActionChange(int action) => Actions[World * Layout.Actions + action] - Before[World * Layout.Actions + action];
     public readonly int ActionCount => Layout.Actions;
+    /// <summary>行動の大きさの2乗の合計。大きな力を使うことを、報酬で減らす時に使う。</summary>
+    public readonly float ActionEffort
+    {
+        get
+        {
+            float sum = 0;
+            for (var i = 0; i < Layout.Actions; i++)
+                sum += Action(i) * Action(i);
+            return sum;
+        }
+    }
+    /// <summary>行動の変化の2乗の合計。急な動きを、報酬で減らす時に使う。</summary>
+    public readonly float ActionJerk
+    {
+        get
+        {
+            float sum = 0;
+            for (var i = 0; i < Layout.Actions; i++)
+                sum += ActionChange(i) * ActionChange(i);
+            return sum;
+        }
+    }
     /// <summary>試しが始まってからの時間 [s]。</summary>
     public readonly float Time => Ages[World * 2] * Layout.Time;
 }
@@ -114,6 +138,12 @@ public struct Observation
     public void Add(float a, float b) { Add(a); Add(b); }
     public void Add(float a, float b, float c) { Add(a); Add(b); Add(c); }
     public void Add(Vec3<float> v) => Add(v.X, v.Y, v.Z);
+    /// <summary>前に選んだ行動を、すべて加える。</summary>
+    public void AddLastActions(Unit unit)
+    {
+        for (var i = 0; i < unit.ActionCount; i++)
+            Add(unit.Action(i));
+    }
 }
 
 /// <summary>画像から取り出した値を集める。</summary>
@@ -137,6 +167,8 @@ public struct Features
 public struct Blob
 {
     public float X, Y, Size, Depth;
+    /// <summary>その色が画像にあったか。</summary>
+    public readonly bool Found => Size > 0;
 }
 
 /// <summary>カメラ1台の画像。x は左から、y は上から数える。</summary>
@@ -180,7 +212,31 @@ public struct Pixels
     }
 }
 
-/// <summary>動かす関節と、やり直しのばらつきを決める。物と関節は、名前で指す。</summary>
+/// <summary>方策が動かす関節を決める。関節は、名前で指す。</summary>
+public sealed class ActionSpace
+{
+    private readonly Setup setup;
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public ActionSpace(Setup setup) => this.setup = setup;
+    /// <summary>角度で動かす。行動の ±1 が、時刻0の角度から ±range [rad] に当たる。出してよいトルクは maxTorque [N·m] まで。</summary>
+    public void Angle(string joint, float range, float maxTorque) => setup.Angle(joint, range, maxTorque);
+    /// <summary>トルクで動かす。行動の ±1 が ±maxTorque [N·m] に当たる。</summary>
+    public void Torque(string joint, float maxTorque) => setup.Torque(joint, maxTorque);
+}
+
+/// <summary>試しを始めるたびの、始まりのばらつきを決める。物は、名前で指す。</summary>
+public sealed class TrialStart
+{
+    private readonly Setup setup;
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public TrialStart(Setup setup) => this.setup = setup;
+    /// <summary>body とつながった物の、動かす関節の角度を ±jointAngle [rad]、高さを 0〜height [m]、速さを ±speed [m/s]、向き（鉛直な軸のまわり）を ±heading [rad] ばらつかせる。</summary>
+    public void Randomize(string body, float jointAngle = 0, float height = 0, float speed = 0, float heading = 0) => setup.Vary(body, jointAngle, height, speed, heading);
+    /// <summary>bodies を同じだけ、前後（X）に ±x [m]、左右（Y）に ±y [m] ずらす。bodies は、動かす関節の無い物に限る。</summary>
+    public void Shift(float x, float y, params string[] bodies) => setup.Scatter(x, y, bodies);
+}
+
+/// <summary>動かす関節と、やり直しのばらつきをまとめて決める（以前の書き方。今は Actions と Reset に分けて書く）。</summary>
 public sealed class Setup
 {
     internal readonly List<(string Joint, bool Torque, float Reach, float Most)> Moves = [];

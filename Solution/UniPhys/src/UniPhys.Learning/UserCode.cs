@@ -11,7 +11,13 @@ namespace UniPhys.Learning;
 public sealed class UserCodeException(string message) : Exception(message);
 
 /// <summary>ユニットの中の、名前で指せる物。番号は、状態の並びの順。</summary>
-public sealed record UnitNames(IReadOnlyList<string> Bodies, IReadOnlyList<string> Joints, IReadOnlyList<string> Cameras);
+public sealed record UnitNames(IReadOnlyList<string> Bodies, IReadOnlyList<string> Joints, IReadOnlyList<string> Cameras)
+{
+    /// <summary>名前と同じ順の、シーンの中の ID。画面で、名前と物を行き来するのに使う。</summary>
+    public IReadOnlyList<Guid> BodyIds { get; init; } = [];
+    public IReadOnlyList<Guid> JointIds { get; init; } = [];
+    public IReadOnlyList<Guid> CameraIds { get; init; } = [];
+}
 
 /// <summary>画面で書いたコードを、カーネルを持つアセンブリにする。</summary>
 /// <remarks>書いたコードは、この PC でそのまま実行される。信用できないシーンのコードは動かさないこと。</remarks>
@@ -19,37 +25,46 @@ public static partial class UserCode
 {
     /// <summary>新しく作る学習設定の、初めのコード。何を学ばせるかは、ユーザが書く。</summary>
     public const string Template = """
-        // 物、関節、カメラは、ユニットの中の名前で指します。例: u.Body("Torso")、u.Joint("RightElbow")、u.Camera("LeftEyeCamera", 0)（英名はプロパティで確かめられます）
+        // 上の関数から順に、学習の流れに沿って呼ばれます。
+        //   最初に1回: Actions ／ 試しを始めるたび: Reset
+        //   判断のたび: See → Observe →（方策が行動を決めて、物理が進む）→ Reward → Done
+        // 物、関節、カメラは、ユニットの中の英名で指します。右の画面で物を選ぶと、左の欄から名前を入れられます。
 
-        // 動かす関節と、やり直しのばらつき
-        static void Setup(Setup s)
+        // ① 行動: 方策がどの関節を動かすか
+        static void Actions(ActionSpace actions)
         {
-            // s.Angle("関節の名前", reach: 1.0f, most: 50);   // 角度で動かす
-            // s.Torque("関節の名前", most: 20);               // トルクで動かす
-            // s.Vary("体の名前", joint: 0.1f);                // 始まりをばらつかせる
+            // actions.Angle("関節の名前", range: 0.5f, maxTorque: 50);   // 角度で動かす
+            // actions.Torque("関節の名前", maxTorque: 20);               // トルクで動かす
         }
 
-        // カメラの画像の処理。画像ごとに呼ばれ、ここで Add した値を u.Camera("名前", 番号) で読めます
-        static void Image(Pixels p, ref Features f)
+        // ② 始まり: 試しを始めるたびのばらつき
+        static void Reset(TrialStart start)
         {
-            // var blob = p.Find(1.0f, 0.5f, 0.0f);   // オレンジ色の塊
-            // f.Add(blob.X); f.Add(blob.Y); f.Add(blob.Size);
+            // start.Randomize("体の名前", jointAngle: 0.1f);
         }
 
-        // 方策（行動を決める側）に見せる値
-        static void Observe(Unit u, ref Observation o)
+        // ③ 目: カメラの画像を数値にする。ここで Add した値を unit.Camera("カメラの名前", 番号) で読めます
+        static void See(Pixels image, ref Features features)
         {
-            // o.Add(u.Joint("関節の名前").Angle);
+            // var target = image.Find(1.0f, 0.5f, 0.0f);   // オレンジ色の塊
+            // features.Add(target.X); features.Add(target.Y); features.Add(target.Size);
         }
 
-        // 報酬。判断のたびに呼ばれ、大きいほどよい
-        static float Reward(Unit u)
+        // ④ 観測: 方策（行動を決める側）に見せる値
+        static void Observe(Unit unit, ref Observation observation)
+        {
+            // observation.Add(unit.Joint("関節の名前").Angle);
+            observation.AddLastActions(unit);
+        }
+
+        // ⑤ 報酬: 大きいほどよい
+        static float Reward(Unit unit)
         {
             return 0;
         }
 
-        // true を返すと、その回の試しを打ち切ります
-        static bool Done(Unit u)
+        // ⑥ 打ち切り: true を返すと、その回の試しを終えます
+        static bool Done(Unit unit)
         {
             return false;
         }
@@ -69,7 +84,7 @@ public static partial class UserCode
 
         """;
 
-    internal const string tail = """
+    private const string tailFormat = """
 
         #line default
             private Action<Index1D, ImageViews> image;
@@ -83,7 +98,10 @@ public static partial class UserCode
                 judge = launcher.Load<Unit, JudgeViews>(JudgeKernel);
             }
 
-            void IUserKernels.Setup(Setup setup) => Setup(setup);
+            void IUserKernels.Setup(Setup setup)
+            {
+        /*prepare*/
+            }
             public void Image(int count, ImageViews v) => image(count, v);
             public void Observe(int worlds, Unit unit, ArrayView<float> to, ArrayView<int> counts) => observe(worlds, unit, to, counts);
             public void Judge(int worlds, Unit unit, JudgeViews v) => judge(worlds, unit, v);
@@ -92,7 +110,7 @@ public static partial class UserCode
             {
                 var p = new Pixels { Color = v.Color, Depths = v.Depths, Start = i * v.Width * v.Height, Width = v.Width, Height = v.Height, Camera = i % v.Cameras };
                 var f = new Features { To = v.To, Start = i * Features.Most };
-                Image(p, ref f);
+        /*see*/
                 v.Counts[i] = f.Count;
             }
 
@@ -100,7 +118,7 @@ public static partial class UserCode
             {
                 unit.World = i;
                 var o = new Observation { To = to, Start = i * Observation.Most };
-                Observe(unit, ref o);
+        /*observe*/
                 counts[i] = o.Count;
             }
 
@@ -113,7 +131,7 @@ public static partial class UserCode
                 var age = unit.Ages[i * 2] + 1;
                 unit.Ages[i * 2] = age;
                 var reward = broken ? 0 : Reward(unit);
-                var done = broken || Done(unit);
+                var done = broken || /*done*/;
                 if (!(reward - reward == 0))
                     reward = 0;
                 v.Rewards[i] = reward;
@@ -122,11 +140,30 @@ public static partial class UserCode
         }
         """;
 
+    /// <summary>書いたコードの中の、流れの段階に当たる関数。</summary>
+    internal static List<(Stage Stage, MethodDeclarationSyntax Method)> Declared(SyntaxNode root) =>
+        [.. from m in root.DescendantNodes().OfType<MethodDeclarationSyntax>() from s in Stage.All where s.Is(m) select (s, m)];
+
+    /// <summary>書いた関数を呼ぶ側。書かれた段階だけを呼ぶ。</summary>
+    internal static string Tail(string code)
+    {
+        // 関数だけを並べたコードなので、クラスの中身として読む。
+        var names = Declared(CSharpSyntaxTree.ParseText("class C\n{\n" + code + "\n}").GetRoot()).Select(d => d.Method.Identifier.Text).ToHashSet();
+        var prepare = string.Concat(new[] { ("Setup", "Setup(setup);"), ("Actions", "Actions(new ActionSpace(setup));"), ("Reset", "Reset(new TrialStart(setup));") }
+            .Where(c => names.Contains(c.Item1)).Select(c => c.Item2));
+        return tailFormat.Replace("/*prepare*/", prepare)
+            .Replace("/*see*/", names.Contains("See") ? "See(p, ref f);" : names.Contains("Image") ? "Image(p, ref f);" : "")
+            // Observe と Reward は、無ければ実行できない。コンパイルの理由として出す。
+            .Replace("/*observe*/", names.Contains("Observe") ? "Observe(unit, ref o);" : "")
+            .Replace("/*done*/", names.Contains("Done") ? "Done(unit)" : "false")
+            .Replace("Reward(unit)", names.Contains("Reward") ? "Reward(unit)" : "0f");
+    }
+
     /// <exception cref="UserCodeException">コンパイルできない。</exception>
     /// <param name="acting">学習せずに動かすだけ。Reward と Done は使わないので中身を消し、その中の名前は無くてもよい。</param>
     public static IUserKernels Compile(string code, UnitNames names, bool acting = false)
     {
-        var tree = CSharpSyntaxTree.ParseText(head + code + tail);
+        var tree = CSharpSyntaxTree.ParseText(head + code + Tail(code));
         var rewriter = new Names(names);
         var parsed = tree.GetRoot();
         if (acting)
@@ -134,6 +171,8 @@ public static partial class UserCode
                 (_, m) => m.WithBody(null).WithExpressionBody(SyntaxFactory.ArrowExpressionClause(SyntaxFactory.ParseExpression(" default")))
                     .WithSemicolonToken(SyntaxFactory.Token(SyntaxKind.SemicolonToken)).WithTrailingTrivia(SyntaxFactory.ElasticLineFeed));
         var root = rewriter.Visit(parsed)!;
+        if (!acting && !Declared(tree.GetRoot()).Any(d => d.Stage.Name == "Reward"))
+            rewriter.Errors.Add("Reward の関数がありません。static float Reward(Unit unit) を書いてください");
         if (rewriter.Errors.Count > 0)
             throw new UserCodeException(string.Join('\n', rewriter.Errors));
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(f => MetadataReference.CreateFromFile(f));

@@ -81,6 +81,25 @@ public sealed class AppState : BackgroundService
     /// <summary>コンパイルや世界の準備を待っている。</summary>
     public bool Preparing { get; private set; }
 
+    /// <summary>ユニットを直した後に、コードで指せる名前だけを取り直す。打っているコードは変えない。</summary>
+    public async Task RefreshNames()
+    {
+        try
+        {
+            var latest = await learning.GetAsync(new());
+            if (Setup is not { } now)
+                return;
+            latest.Code = now.Code;
+            (latest.Units, latest.Speed, latest.TrialTime, latest.Every, latest.ImageSize, latest.Seed) = (now.Units, now.Speed, now.TrialTime, now.Every, now.ImageSize, now.Seed);
+            Setup = latest;
+            Changed?.Invoke();
+        }
+        catch (RpcException e)
+        {
+            logger.LogWarning("名前を取り直せませんでした: {Reason}", e.Status);
+        }
+    }
+
     public async Task ShowTab(bool code)
     {
         // ユニットを直した後は、コードで指せる名前が変わる。

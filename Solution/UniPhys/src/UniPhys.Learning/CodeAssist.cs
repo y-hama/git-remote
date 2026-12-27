@@ -36,12 +36,12 @@ public static class CodeAssist
 
     private static Source Read(string code, UnitNames names)
     {
-        var tree = CSharpSyntaxTree.ParseText(UserCode.head + code + UserCode.tail);
+        var tree = CSharpSyntaxTree.ParseText(UserCode.head + code + UserCode.Tail(code));
         var compilation = CSharpCompilation.Create(Source.Name, [tree], references.Value, new(OutputKind.DynamicallyLinkedLibrary));
         return new(code, names, tree, compilation.GetSemanticModel(tree), compilation);
     }
 
-    /// <param name="kind">complete、signature、hover、check、tokens、definition、rename、format。</param>
+    /// <param name="kind">complete、signature、hover、check、tokens、definition、rename、format、flow、at。</param>
     /// <param name="text">rename では、新しい名前。</param>
     /// <returns>JSON。分からない時は null。</returns>
     public static string Answer(string kind, string code, int offset, string text, UnitNames names)
@@ -58,6 +58,8 @@ public static class CodeAssist
             "definition" => Symbol(source, at) is { } s && s.Locations.FirstOrDefault(l => l.SourceTree == source.Tree && source.Own.Contains(l.SourceSpan)) is { } place ? source.Range(place.SourceSpan) : null,
             "rename" => Rename(source, at, text),
             "format" => Format(source),
+            "flow" => Flow(source),
+            "at" => At(source, at),
             _ => null,
         };
         return JsonSerializer.Serialize(answer);
@@ -67,10 +69,11 @@ public static class CodeAssist
 
     /// <summary>文字列が、物、関節、カメラの名前を書く所なら、その一覧と呼び方。</summary>
     private static (IReadOnlyList<string> List, string Kind)? Named(LiteralExpressionSyntax literal, UnitNames names) =>
-        literal.Parent is ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax member } } list } argument && list.Arguments.IndexOf(argument) == 0
+        literal.Parent is ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax member } } list } argument
+            && (list.Arguments.IndexOf(argument) == 0 || member.Name.Identifier.Text is "Shift" or "Scatter")
             ? member.Name.Identifier.Text switch
             {
-                "Body" or "Vary" => (names.Bodies, "物"),
+                "Body" or "Vary" or "Randomize" or "Shift" or "Scatter" => (names.Bodies, "物"),
                 "Joint" or "Angle" or "Torque" => (names.Joints, "関節"),
                 "Camera" => (names.Cameras, "カメラ"),
                 _ => null,
@@ -225,8 +228,8 @@ public static class CodeAssist
         foreach (var d in syntax.Concat(meaning).Where(d => d.Severity >= DiagnosticSeverity.Warning).Distinct().Take(50))
             Add(d.Location.SourceSpan, d.GetMessage(), d.Severity == DiagnosticSeverity.Error);
         var declared = source.Root.DescendantNodes().OfType<MethodDeclarationSyntax>().Where(m => source.Own.Contains(m.SpanStart)).Select(m => m.Identifier.Text).ToHashSet();
-        foreach (var name in new[] { "Setup", "Image", "Observe", "Reward", "Done" }.Where(n => !declared.Contains(n)))
-            Add(new(source.Start + source.Code.Length, 0), $"{name} の関数がありません。実行するには必要です", false);
+        foreach (var stage in Stage.All.Where(s => s.Required && !declared.Contains(s.Name) && !(s.Old.Length > 0 && declared.Contains(s.Old))))
+            Add(new(source.Start + source.Code.Length, 0), $"{stage.Name} の関数がありません。実行するには必要です", false);
         foreach (var node in source.Root.DescendantNodes(source.Own).Where(n => source.Own.Contains(n.Span)))
         {
             if (node is LiteralExpressionSyntax { Token.Value: string name } literal && Named(literal, source.Names) is { } named)
@@ -239,6 +242,38 @@ public static class CodeAssist
                 Add(node.Span, "配列やクラスは、GPU で動くコードでは作れません", true);
         }
         return found;
+    }
+
+    // ---- 学習の流れ ----
+
+    /// <summary>段階ごとの、書いた関数の場所。まだ無ければ start は -1。</summary>
+    private static object Flow(Source source)
+    {
+        var declared = UserCode.Declared(source.Root).Where(d => source.Own.Contains(d.Method.SpanStart)).ToList();
+        return Stage.All.Select(s =>
+        {
+            var found = declared.FirstOrDefault(d => d.Stage == s).Method;
+            return new
+            {
+                name = found?.Identifier.Text ?? s.Name, title = s.Title, when = s.When, required = s.Required, skeleton = s.Skeleton,
+                start = found is null ? -1 : found.Identifier.SpanStart - source.Start,
+            };
+        });
+    }
+
+    /// <summary>カーソルのある関数の名前と、カーソルが物、関節、カメラの名前の上なら、その名前。</summary>
+    private static object At(Source source, int at)
+    {
+        var token = source.Root.FindToken(Math.Max(0, at - 1));
+        if (!token.IsKind(SyntaxKind.StringLiteralToken))
+            token = source.Root.FindToken(at);
+        var method = token.Parent?.AncestorsAndSelf().OfType<MethodDeclarationSyntax>().FirstOrDefault();
+        string? name = null, kind = null;
+        if (token.Parent is LiteralExpressionSyntax { Token.Value: string written } literal && Named(literal, source.Names) is { } named
+            && CodeNames.Find(named.List, written) is [var one])
+            (name, kind) = (named.List[one], named.Kind);
+        var first = method?.ParameterList.Parameters.FirstOrDefault();
+        return new { method = method?.Identifier.Text, name, kind, parameter = first?.Identifier.Text, type = first?.Type?.ToString() };
     }
 
     // ---- 色分け、名前の変更、整形 ----

@@ -123,7 +123,7 @@ export async function create(element, owner, code, readOnly) {
         model, theme: 'uniphys', readOnly, automaticLayout: true, fontSize: 13, tabSize: 4, insertSpaces: true,
         'semanticHighlighting.enabled': true, fixedOverflowWidgets: true, formatOnType: false, formatOnPaste: false,
         autoClosingBrackets: 'always', autoClosingQuotes: 'always', autoIndent: 'full', bracketPairColorization: { enabled: true },
-        guides: { bracketPairs: true, indentation: true }, minimap: { enabled: true }, stickyScroll: { enabled: true },
+        guides: { bracketPairs: true, indentation: true }, minimap: { enabled: false }, wordWrap: 'on', wrappingIndent: 'indent', stickyScroll: { enabled: true },
         quickSuggestions: { other: true, comments: false, strings: true }, suggest: { showWords: false }, wordBasedSuggestions: 'off',
     });
 
@@ -143,6 +143,26 @@ export async function create(element, owner, code, readOnly) {
             return { ...r, startLineNumber: r.startLineNumber, startColumn: r.startColumn, endLineNumber: r.endLineNumber, endColumn: r.endColumn, message: d.message, severity: d.error ? monaco.MarkerSeverity.Error : monaco.MarkerSeverity.Warning };
         }));
         element.dataset.errors = found.filter(d => d.error).length;
+        owner.invokeMethodAsync('Checked', model.getValue());
+    };
+    let moving;
+    editor.onDidChangeCursorPosition(e => {
+        clearTimeout(moving);
+        moving = setTimeout(() => {
+            if (!model.isDisposed()) owner.invokeMethodAsync('Cursor', model.getValue(), model.getOffsetAt(e.position));
+        }, 200);
+    });
+    // 画面の部品からの挿入は、元に戻せるように、打ったのと同じ扱いにする。
+    const put = (from, to, text) => {
+        editor.pushUndoStop();
+        editor.executeEdits('uniphys', [{ range: monaco.Range.fromPositions(model.getPositionAt(from), model.getPositionAt(to)), text, forceMoveMarkers: true }]);
+        editor.pushUndoStop();
+    };
+    const reveal = offset => {
+        const position = model.getPositionAt(offset);
+        editor.setPosition(position);
+        editor.revealPositionInCenterIfOutsideViewport(position);
+        editor.focus();
     };
     // 画面の試験が、今の中身を読む。
     element.value = () => model.getValue();
@@ -165,7 +185,50 @@ export async function create(element, owner, code, readOnly) {
             model.setValue(value);
         },
         check,
+        go: reveal,
+        insert(text) {
+            const s = editor.getSelection();
+            const from = model.getOffsetAt(s.getStartPosition());
+            put(from, model.getOffsetAt(s.getEndPosition()), text);
+            reveal(from + text.length);
+        },
+        // 関数の形を、次の段階の関数（とその上の説明）の前に入れる。無ければ末尾。
+        add(block, before) {
+            const value = model.getValue();
+            let at = value.length;
+            if (before >= 0) {
+                let line = model.getPositionAt(before).lineNumber;
+                while (line > 1 && model.getLineContent(line - 1).trim().startsWith('//')) line--;
+                at = model.getOffsetAt({ lineNumber: line, column: 1 });
+            }
+            const head = at === value.length && value && !value.endsWith('\n\n') ? (value.endsWith('\n') ? '\n' : '\n\n') : '';
+            put(at, at, head + block + (at < value.length ? '\n' : ''));
+            reveal(at + head.length + block.indexOf('{') + 1);
+        },
+        // start にある関数の、1つ目の引数の名前。
+        parameter(start) {
+            if (start < 0) return null;
+            const found = /^\w+\s*\(\s*\w+\s+(\w+)/.exec(model.getValue().slice(start));
+            return found && found[1];
+        },
+        // start にある関数の、終わりの括弧の前に1行足す。
+        append(start, line) {
+            const value = model.getValue();
+            const code = value.replace(/\/\/.*|"(\\.|[^"\\\n])*"/g, m => ' '.repeat(m.length));
+            let depth = 0;
+            for (let i = code.indexOf('{', start); i >= 0 && i < code.length; i++) {
+                if (code[i] === '{') depth++;
+                else if (code[i] === '}' && --depth === 0) {
+                    const end = value.slice(0, i).replace(/\s+$/, '').length;
+                    const tail = value.slice(end, i).includes('\n') ? '' : '\n';
+                    put(end, end, '\n    ' + line + tail);
+                    reveal(end + 5 + line.length);
+                    return;
+                }
+            }
+        },
         dispose() {
+            clearTimeout(moving);
             clearTimeout(timer);
             send();
             owners.delete(model);

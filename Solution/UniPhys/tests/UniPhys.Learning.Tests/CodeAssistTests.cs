@@ -26,6 +26,17 @@ public sealed class CodeAssistTests
     public void 入力候補を出す(string code, string expected) => Assert.Contains(expected, Ask("complete", code));
 
     [Fact]
+    public void 学習の流れと_カーソルの先の名前を返す()
+    {
+        var flow = JsonDocument.Parse(CodeAssist.Answer("flow", "static void Setup(Setup s) { }\nstatic float Reward(Unit u) => 0;", 0, "", names)).RootElement;
+        Assert.Equal(["Setup", "Setup", "See", "Observe", "Reward", "Done"], flow.EnumerateArray().Select(s => s.GetProperty("name").GetString()!));
+        Assert.Equal(-1, flow[3].GetProperty("start").GetInt32());
+        var at = Ask("at", "static float Reward(Unit me) => me.Body(\"胴|体\").Position.Z;");
+        Assert.Contains("\"name\":\"胴体\"", at);
+        Assert.Contains("\"parameter\":\"me\"", at);
+    }
+
+    [Fact]
     public void 引数と説明を出す()
     {
         var answer = Ask("signature", "static void Image(Pixels p, ref Features f) { p.Find(1, |");
