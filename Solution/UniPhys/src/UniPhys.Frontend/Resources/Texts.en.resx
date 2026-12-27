@@ -30,7 +30,6 @@
   <data name="Devices" xml:space="preserve"><value>Compute devices…</value></data>
   <data name="Tier" xml:space="preserve"><value>Performance tier</value></data>
   <data name="Log" xml:space="preserve"><value>Show log</value></data>
-  <data name="From" xml:space="preserve"><value>From {0}</value></data>
   <data name="Objects" xml:space="preserve"><value>Objects</value></data>
   <data name="Add" xml:space="preserve"><value>Add</value></data>
   <data name="Delete" xml:space="preserve"><value>Delete</value></data>
@@ -358,6 +357,17 @@
   <data name="StructureFile" xml:space="preserve"><value>Load structure…</value></data>
   <data name="SaveStructure" xml:space="preserve"><value>Save structure…</value></data>
   <data name="StructureSaved" xml:space="preserve"><value>Structure saved. Files in the shared folder are listed under Add &gt; Structures</value></data>
+  <data name="Edit" xml:space="preserve"><value>Edit</value></data>
+  <data name="Undo" xml:space="preserve"><value>Undo</value></data>
+  <data name="Redo" xml:space="preserve"><value>Redo</value></data>
+  <data name="JointCaption" xml:space="preserve"><value>Join</value></data>
+  <data name="JoinHingeShort" xml:space="preserve"><value>Hinge</value></data>
+  <data name="JoinBallShort" xml:space="preserve"><value>Ball</value></data>
+  <data name="JoinSlideShort" xml:space="preserve"><value>Slider</value></data>
+  <data name="FixCaption" xml:space="preserve"><value>Joints</value></data>
+  <data name="FixShort" xml:space="preserve"><value>Fix</value></data>
+  <data name="UnfixShort" xml:space="preserve"><value>Unfix</value></data>
+  <data name="SaveMeshFile" xml:space="preserve"><value>Save mesh to a file</value></data>
   <data name="LearningFlow" xml:space="preserve"><value>Learning loop</value></data>
   <data name="LearningFlowGo" xml:space="preserve"><value>Go to this function</value></data>
   <data name="LearningFlowAdd" xml:space="preserve"><value>Insert this function</value></data>

@@ -1,5 +1,7 @@
 # 11 物質の波（Schrödinger 方程式と GPE）
 
+> **対象外（版 3.0、Project.md D-253）。** この機能は今のアプリには無い。以下は版 2 の記録。
+
 Project.md §4.7 の Q2 平均場波動関数を定める。検証結果は [M3-T05](../plan/verification/M3-T05.md) と [M3-T06](../plan/verification/M3-T06.md)。ソルバは `UniPhys.Physics.Micro` の `WaveSolver`。画面には `WaveWorld` が組み込む。
 
 ## 方程式

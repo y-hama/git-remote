@@ -130,9 +130,61 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
             {
                 return Mapping.Invalid(error.Error.Message);
             }
+            edits = [.. edits, .. Placement(e.Session.Scene, edits, request.Edits)];
             var edit = JointPoser.Follow(e.Session.Scene, new SceneEdit.Batch([.. edits]), file => engine.Meshes.Find(file)?.Mesh);
             return e.Session.Edit(edit, request.BaseRevision, request.AllowReset).ToProto();
         });
+    }
+
+    public override Task<Result> Undo(UndoRequest request, ServerCallContext context) => engine.Invoke(e =>
+    {
+        if (e.Recording)
+            return Recording;
+        e.EndDrag();
+        return e.Session.Undo(request.Redo, request.AllowReset).ToProto();
+    });
+
+    /// <summary>「追加」で加えた形を、今の視点に合う大きさにして、ほかの物と重ならない所へ置く編集を足す。</summary>
+    private IEnumerable<SceneEdit> Placement(Scene scene, SceneEdit[] edits, IEnumerable<EditItem> items)
+    {
+        foreach (var add in items.Where(i => i.KindCase == EditItem.KindOneofCase.AddNode && i.AddNode is { Place: true, IsGroup: false }).Select(i => i.AddNode))
+        {
+            var id = Mapping.ParseId(add.Id);
+            Scene added;
+            try
+            {
+                added = SceneEditor.Apply(scene, new SceneEdit.Batch([.. edits])).Scene;
+            }
+            catch (SceneEditException)
+            {
+                yield break;   // 問題は、この後の編集で知らせる。
+            }
+            if (added.Nodes.GetValueOrDefault(id) is not SceneObject { } node || node.Trait(TraitKeys.Shape) is not { } shape)
+                continue;
+            // メッシュのファイルと地面は、大きさを変えない。
+            if (shape.Text("kind") != "mesh")
+            {
+                var size = new SceneEdit.SetScale(id, Vector3D.One * SizeFor(scene.View.FreeCamera.Distance));
+                added = SceneEditor.Apply(added, size).Scene;
+                yield return size;
+            }
+            // グループの中に加える物は、中の好きな所に置けるように、ずらさない。
+            if (add.Parent.Length > 0)
+                continue;
+            // 加えた形だけを持つシーンを作って、置ける所を調べる。
+            var alone = added with { Nodes = ImmutableDictionary<Guid, SceneNode>.Empty.Add(id, added.Nodes[id]), Roots = [id] };
+            var place = GroupShape.FreePlace(scene, alone, file => engine.Meshes.Find(file)?.Mesh);
+            if (place != Vector3D.Zero)
+                yield return new SceneEdit.SetPose(id, node.Pose with { Position = node.Pose.Position + place });
+        }
+    }
+
+    /// <summary>初めの視点の距離（8 m）を 1 として、1、2、5 の刻みに丸めた倍率。</summary>
+    private static double SizeFor(double distance)
+    {
+        var ratio = distance / 8;
+        var unit = Math.Pow(10, Math.Floor(Math.Log10(ratio)));
+        return new[] { 1.0, 2, 5, 10 }.MinBy(s => Math.Abs(Math.Log(s * unit / ratio))) * unit;
     }
 
     public override Task<Result> SaveGroup(SaveNodeRequest request, ServerCallContext context) => Task.FromResult(SaveNode(request, [".uniphys-group.json"], (scene, id, path) =>
@@ -608,7 +660,7 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
         var status = new StatusData
         {
             State = (RunStateData)s.Run, Revision = s.Revision, Time = s.Time, Step = s.Step, TimeStep = s.TimeStep, TimeScale = s.TimeScale, Dirty = s.Dirty,
-            HistoryStart = s.History.Start, HistoryEnd = s.History.End, EditingStructure = s.EditingStructure.ToProto(), Selection = s.Selection.ToProto(), Gizmo = (GizmoKind)s.GizmoMode, StepsPerSecond = s.StepsPerSecond,
+            HistoryStart = s.History.Start, HistoryEnd = s.History.End, EditingStructure = s.EditingStructure.ToProto(), Selection = s.Selection.ToProto(), Gizmo = (GizmoKind)s.GizmoMode, StepsPerSecond = s.StepsPerSecond, CanUndo = s.CanUndo, CanRedo = s.CanRedo,
             Fps = r.Fps, ComputeTime = r.Compute, TransferTime = r.Transfer, EncodeTime = r.Encode, ActualFps = r.ActualFps, Occupancy = r.Occupancy, OccupancyLimit = r.Limit, Overloaded = r.Overloaded,
             PhysicsDevice = devices.DeviceFor(DeviceRole.Physics).Name, RenderingDevice = devices.DeviceFor(DeviceRole.Rendering).Name,
             Pad = UniPhys.Core.Controls.Shown(s.Scene, s.Selection),

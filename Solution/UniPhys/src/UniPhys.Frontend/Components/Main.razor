@@ -53,13 +53,22 @@ else
 
 @code {
     private bool closing;
+    private DotNetObjectReference<Main>? self;
+
+    [JSInvokable]
+    public Task Shortcut(string command) => InvokeAsync(() => App.Shortcut(command));
+
     private bool Coding => App.Status?.Learning?.Editing == true && App.CodeTab;
 
     protected override async Task OnAfterRenderAsync(bool first)
     {
         if (first)
             await using (var module = await Js.InvokeAsync<IJSObjectReference>("import", "./layout.js"))
+            {
                 await module.InvokeVoidAsync("start");
+                self = DotNetObjectReference.Create(this);
+                await module.InvokeVoidAsync("shortcuts", self);
+            }
         if (App.Exited && Window.Enabled && !closing)
         {
             closing = true;

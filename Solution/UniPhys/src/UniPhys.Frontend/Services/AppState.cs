@@ -416,6 +416,85 @@ public sealed class AppState : BackgroundService
 
     public Task<Result?> Edit(params EditItem[] edits) => Edit(() => edits);
 
+    // ---- 元に戻す、キー操作 ----
+
+    public bool CanUndo => CanEdit && Status!.CanUndo;
+    public bool CanRedo => CanEdit && Status!.CanRedo;
+
+    public async Task Undo(bool redo, bool allowReset = false)
+    {
+        var result = await InTurn(() => Call(scenes.UndoAsync(new() { Redo = redo, AllowReset = allowReset })));
+        switch (result?.Status)
+        {
+            case Contracts.Status.ResetRequired:
+                Confirm(new(L["ResetTitle"], L["ResetMessage"], L["ResetAndEdit"], () => Undo(redo, true)));
+                break;
+            case Contracts.Status.Applied:
+                Selected = Selected.RemoveAll(id => Node(id) is null);
+                // 値を表示している欄を作り直し、戻した値を出す。
+                Refuse();
+                await SetView(new() { Selection = Selected.LastOrDefault() ?? "" });
+                break;
+            case Contracts.Status.NotEditable:
+                Notify(L["RunningReadOnly"], true);
+                break;
+            default:
+                Report(result);
+                break;
+        }
+    }
+
+    /// <summary>名前を変える欄を開いてほしい物を、一覧に伝える。</summary>
+    public event Action<string>? RenameRequested;
+
+    public Task DeleteSelected() => CanEdit && Selected.Length > 0 ? Edit(new EditItem { Delete = new() { Ids = { Selected } } }) : Task.CompletedTask;
+
+    public Task DuplicateSelected() => CanEdit && Selected.Length > 0 ? Edit(new EditItem { Duplicate = new() { Ids = { Selected } } }) : Task.CompletedTask;
+
+    public Task GroupSelected() => CanEdit && Selected.Length > 0 ? Edit(new EditItem { Group = new() { Id = Guid.NewGuid().ToString(), Name = L["Group"], Ids = { Selected } } }) : Task.CompletedTask;
+
+    /// <summary>画面全体のキー操作。どれを押したかは、layout.js が決めて渡す。</summary>
+    public async Task Shortcut(string command)
+    {
+        if (Status is null || !Connected)
+            return;
+        // 学習設定の画面では、保存と読み込みは、ユニットとコードのファイルが対象。
+        var learningScreen = Status.Learning?.Editing == true;
+        switch (command)
+        {
+            case "escape": Dismiss(); break;
+            case "save": if (learningScreen) SaveLearning(); else await Save(); break;
+            case "save-as": if (learningScreen) SaveLearning(); else SaveAs(); break;
+            case "open": if (learningScreen) LoadLearning(); else Open(); break;
+            case "undo": await Undo(false); break;
+            case "redo": await Undo(true); break;
+            case "delete": await DeleteSelected(); break;
+            case "duplicate": await DuplicateSelected(); break;
+            case "group": await GroupSelected(); break;
+            case "rename": if (CanEdit && Primary is { } id) RenameRequested?.Invoke(id); break;
+        }
+    }
+
+    /// <summary>Esc で、開いている画面を閉じる。何かを実行する方は選ばない。</summary>
+    private void Dismiss()
+    {
+        if (Confirmation is { } c)
+        {
+            Confirm(null);
+            c.OnCancel?.Invoke();
+        }
+        else if (FileDialog is not null)
+            ShowFiles(null);
+        else if (DeviceDialog is not null)
+            HideDevices();
+        else if (ChoosingStructure is not null)
+            ChooseStructureProperties(null);
+        else if (Results is not null)
+            CloseResults();
+        else if (OutputDialog is not null)
+            _ = ShowOutput(null);
+    }
+
     public async Task Select(string? id, bool toggle = false)
     {
         Selected = id is null ? [] : !toggle ? [id] : Selected.Contains(id) ? Selected.Remove(id) : Selected.Add(id);
@@ -528,7 +607,7 @@ public sealed class AppState : BackgroundService
         {
             var used = Scene?.Nodes.Select(n => n.Name).ToHashSet() ?? [];
             var number = Enumerable.Range(1, int.MaxValue).First(i => !used.Contains($"{name}{i:00}"));
-            var edits = new List<EditItem> { new() { AddNode = new() { Id = id, Name = $"{name}{number:00}", Parent = parent, IsGroup = group, Traits = { traits } } } };
+            var edits = new List<EditItem> { new() { AddNode = new() { Id = id, Name = $"{name}{number:00}", Parent = parent, IsGroup = group, Traits = { traits }, Place = !group } } };
             edits.AddRange(values.Select(v => new EditItem { SetProperty = new() { Id = id, Trait = v.Trait, Property = v.Property, Value = new() { Text = v.Value } } }));
             return new() { Edits = { edits }, BaseRevision = Scene?.Revision ?? 0, AllowReset = allowReset };
         }

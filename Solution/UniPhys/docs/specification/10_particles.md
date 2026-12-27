@@ -1,5 +1,7 @@
 # 10 原子の運動（分子動力学）
 
+> **対象外（版 3.0、Project.md D-253）。** この機能は今のアプリには無い。以下は版 2 の記録。
+
 Project.md §4.7 の Q3 古典 MD を定める。検証結果は [M3-T01](../plan/verification/M3-T01.md) 、[M3-T03](../plan/verification/M3-T03.md)、[M3-T04](../plan/verification/M3-T04.md)。ソルバは `UniPhys.Physics.Micro` の `ParticleSolver`。画面には `ParticleWorld` が組み込む。
 
 ## 位置付け

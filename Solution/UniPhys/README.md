@@ -88,8 +88,8 @@ scripts/run.sh scenes/m0-basic.uniphys.json
 ## ビルドとテスト
 
 ```bash
-dotnet build UniPhys.slnx
-dotnet test UniPhys.slnx
+dotnet build UniPhys.slnx -c Release
+dotnet test UniPhys.slnx -c Release -m:1   # -m:1 が無いと、重いテストと同時に走り、画面のテストが時間切れになる
 ```
 
 画面のテスト（`UniPhys.Frontend.E2E`）には Chromium が必要です。初回だけ `pwsh tests/UniPhys.Frontend.E2E/bin/Debug/net10.0/playwright.ps1 install chromium` を実行します。
