@@ -333,6 +333,7 @@ public sealed class UserWorld : ILearningWorld
             strew(Worlds, Randomness.Mix((uint)seed, (uint)set, 0x5CA7), restarts, ChangeLayout.Joints, x, y, shifts);
             move(marks, shifts);
         }
+        scene.Settle();
         physics.WriteStates(unit.States);
     }
 

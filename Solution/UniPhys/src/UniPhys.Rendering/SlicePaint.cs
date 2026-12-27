@@ -51,9 +51,11 @@ public sealed class SlicePaint(Accelerator accelerator) : IDisposable
 
     private static void DrawBlock(Index1D block, int size, CameraData camera, ArrayView<SliceData> slices, ArrayView<float> values, ArrayView<float> depth, ArrayView<uint> color)
     {
-        var end = XMath.Min((block + 1) * size, color.IntLength);
-        for (int i = block * size; i < end; i++)
+        for (var n = 0; n < size; n++)
         {
+            var i = Blocks.Pixel(block, n, size, color.IntLength);
+            if (i >= color.IntLength)
+                break;
             var (px, py) = camera.Center(i);
             var d = camera.Direction(px, py);
             var c = color[i];

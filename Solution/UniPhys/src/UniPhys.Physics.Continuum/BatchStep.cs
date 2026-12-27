@@ -428,6 +428,8 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
             if (c.SI(c.At.CountWhole + Failure) != 0)
                 return;
             (remaining, impacts) = (time, 0);
+            if (c.At.Rules > 0)
+                Rules(c, time);
             for (var i = 0; i < c.At.Bodies * 6; i++)
                 c.W(c.At.PushAt + i, T.Zero);
             if (c.SI(c.At.CountWhole + Fresh) != 0)

@@ -15,9 +15,11 @@ public sealed class Film(Accelerator accelerator)
 
     private static void Develop(Index1D block, int size, float exposure, ArrayView<Float3> light, ArrayView<uint> color)
     {
-        var end = XMath.Min((block + 1) * size, color.IntLength);
-        for (var i = block * size; i < end; i++)
+        for (var n = 0; n < size; n++)
         {
+            var i = Blocks.Pixel(block, n, size, color.IntLength);
+            if (i >= color.IntLength)
+                break;
             var c = light[i];
             if (exposure > 0f)
                 c = new(Curve(c.X * exposure), Curve(c.Y * exposure), Curve(c.Z * exposure));

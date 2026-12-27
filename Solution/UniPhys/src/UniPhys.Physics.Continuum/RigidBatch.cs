@@ -59,6 +59,9 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
     private Action<Index1D, BatchData<T>, ArrayView<int>, ArrayView<T>, ArrayView<int>, ArrayView<T>>? restore;
     private (ArrayView<T> State, ArrayView<int> Whole, ArrayView<T> Orders) origin;
 
+    private Action<Index1D, BatchData<T>>? settle;
+    /// <summary>きまりのある物体の番号。</summary>
+    private readonly int[] ruled;
     public int Worlds { get; }
     /// <summary>1つの世界で同時に触れる点の数の上限。</summary>
     public int ContactLimit { get; }
@@ -72,7 +75,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
     /// <param name="groupSize">GPU で一度に組にするスレッドの数。0 なら ILGPU に任せる。-1 なら、NVIDIA の GPU では 32。</param>
     /// <param name="rounds">1ステップを分けて実行する回の数。1 なら分けない。0 なら、カーネルを使う時は 4。</param>
     /// <exception cref="BatchException">まだ扱えない形やつなぎ方がある。</exception>
-    public RigidBatch(Accelerator accelerator, int worlds, IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<int>? group = null, Vector3D gravity = default, IReadOnlyList<RigidJoint>? joints = null, int contacts = 0, bool kernel = false, bool together = false, int groupSize = -1, int rounds = 0, BatchWater? water = null)
+    public RigidBatch(Accelerator accelerator, int worlds, IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<int>? group = null, Vector3D gravity = default, IReadOnlyList<RigidJoint>? joints = null, int contacts = 0, bool kernel = false, bool together = false, int groupSize = -1, int rounds = 0, BatchWater? water = null, IReadOnlyList<BodyRule>? rules = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(worlds, 1);
         (this.accelerator, this.gravity, Worlds) = (accelerator, gravity, worlds);
@@ -102,6 +105,8 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         // 物体を、まとまりごとに続けて並べる。
         int[] sorted = [.. Enumerable.Range(0, members.Length).OrderBy(i => members[i].Group)];
         (int From, int To) Range(int g) => (Array.FindIndex(sorted, i => members[i].Group == g), Array.FindLastIndex(sorted, i => members[i].Group == g) + 1);
+        rules ??= [];
+        var ghosts = rules.Where(r => r.Ghost).Select(r => members[r.Body].Group).ToHashSet();
         var apart = links.Where(l => !l.Setup.Collides).SelectMany(l => new[] { (l.A, l.B), (l.B, l.A) }).ToHashSet();
         var pairs = new List<int[]>();
         // 自由度を、根から順に数える。
@@ -115,7 +120,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         for (var a = 0; a < groups.Length; a++)
             for (var b = a + 1; b < groups.Length; b++)
             {
-                if (groups[a].Still && groups[b].Still || apart.Contains((a, b)))
+                if (groups[a].Still && groups[b].Still || apart.Contains((a, b)) || ghosts.Contains(a) || ghosts.Contains(b))
                     continue;
                 // 1つ目は、必ず動く物にする。
                 var (p, q) = groups[a].Still ? (b, a) : (a, b);
@@ -139,7 +144,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         }
         // 物体ごとの表面の点。
         var surfaces = sorted.Select(i => water is null ? [] : BatchWater.Surface(members[i].Body.Exact!.Value.Shape.Form.Kind, members[i].Body.Exact!.Value.Shape.Form.Size).ToArray()).ToArray();
-        at = Lay(n, sorted.Length, pairs.Count, most, drives, way[n], span, rowSpan, near, surfaces.Sum(s => s.Length));
+        at = Lay(n, sorted.Length, pairs.Count, most, drives, way[n], span, rowSpan, near, surfaces.Sum(s => s.Length), rules.Count);
         (at.Parts, at.Water) = (sorted.Length, water is null ? 0 : 1);
         at.Charged = water is not null || bodies.Any(b => b.Charge != 0) ? 1 : 0;
         // カーネルの中では、データの番号を 32 ビットの整数で数える。
@@ -203,6 +208,24 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
             foreach (var (point, area) in surfaces[k])
                 Put(constant, at.SampleAt + sample++ * BatchSize.Sample, [.. Values(point), .. Values(area)]);
         }
+        for (var i = 0; i < rules.Count; i++)
+        {
+            var rule = rules[i];
+            var b = parts[rule.Body].Body;
+            if (b >= at.Bodies || parent[b] is not null || end[b] - start[b] != 1)
+                throw new BatchException("条件で動かせるのは、関節の無い物だけです");
+            var (seen, moved) = (rule.Presence?.Condition, rule.Motion?.Condition);
+            int Of(RuleCondition? condition) => condition is { Target: >= 0 } t ? parts[t.Target].Body : -1;
+            // 動かない相手は、置いた位置を使う。
+            Vector3D Point(RuleCondition? condition) => condition is not { } t ? default : t.Target >= 0 && parts[t.Target].Body >= at.Bodies ? members[t.Target].Shape.MassCenter : t.Point;
+            var motion = rule.Motion;
+            Put(constant, at.RuleAt + i * BatchSize.Rule, [.. Values(Point(seen)), seen?.Distance ?? 0, seen?.Time ?? 0, moved?.Distance ?? 0, moved?.Time ?? 0, motion?.Gap ?? 0,
+                .. Values(motion?.Point ?? default), motion?.Smooth ?? 0, motion?.Speed ?? 0, 0, .. Values(Point(moved))]);
+            int[] flags = [b, Of(seen), Of(moved), seen is { } a ? (int)a.When : -1, rule.Presence?.Disappears == true ? 1 : 0, rule.Presence?.Once == true ? 1 : 0,
+                moved is { } m ? (int)m.When : -1, (int)(motion?.Action ?? 0), (int)(motion?.Side ?? 0), motion?.Face == true ? 1 : 0, rule.Hold ? 1 : 0];
+            flags.CopyTo(whole, at.RuleWhole + i * BatchSize.RuleWhole);
+        }
+        ruled = [.. rules.Select(r => r.Body)];
         for (var k = 0; k < pairs.Count; k++)
             pairs[k].CopyTo(whole, at.PairWhole + k * BatchSize.PairWhole);
         own[at.SumAt + BatchStep<T, TReal, KernelMemory>.SupportTime] = 1;
@@ -239,6 +262,29 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
                 : accelerator.LoadAutoGroupedStreamKernel<Index1D, BatchData<T>, Vec3<T>, T>(BatchStep<T, TReal, KernelMemory>.Kernel);
         for (var w = 0; w < worlds; w++)
             Reset(w);
+    }
+
+    /// <summary>条件で現れる・動く物を、今の状態に合わせて置く。時間は進めない。</summary>
+    public void Settle()
+    {
+        if (at.Rules == 0)
+            return;
+        Send();
+        current = false;
+        if (step is null)
+        {
+            Parallel.For(0, Worlds, w => BatchStep<T, TReal, DirectMemory>.Rules(BatchCell<T, DirectMemory>.Of(data, w), T.Zero));
+            return;
+        }
+        settle ??= accelerator.LoadAutoGroupedStreamKernel<Index1D, BatchData<T>>(BatchStep<T, TReal, KernelMemory>.RuleKernel);
+        settle(Worlds, data);
+    }
+
+    /// <summary>物体が、今あるか。</summary>
+    public bool Present(int world, int body)
+    {
+        var i = Array.IndexOf(ruled, body);
+        return i < 0 || Get(world, at.RuleStateAt + i * BatchSize.RuleState + 3) == 0;
     }
 
     public void Dispose()
@@ -653,7 +699,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         return ([.. order], [.. parent]);
     }
 
-    private static BatchLayout Lay(int bodies, int parts, int pairs, int contacts, int drives, int ways, int span, int rowSpan, int near, int samples)
+    private static BatchLayout Lay(int bodies, int parts, int pairs, int contacts, int drives, int ways, int span, int rowSpan, int near, int samples, int rules)
     {
         var at = new BatchLayout { Bodies = bodies, Pairs = pairs, Contacts = contacts, Springs = pairs == 0 ? 1 : 2 * contacts, Ways = ways, Span = span, RowSpan = rowSpan };
         at.Rows = Math.Max(3 * contacts + drives, 3 * at.Springs);
@@ -664,16 +710,19 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
             next += size;
             return from;
         }
+        (at.Rules, at.RuleAt) = (rules, Take(rules * BatchSize.Rule));
         (at.BodyAt, at.PartAt, at.JointAt) = (Take(bodies * BatchSize.Body), Take(parts * BatchSize.Part), Take(bodies * BatchSize.Joint));
         // 水が無ければ、場所を取らない。
         (at.WaterAt, at.WetAt, at.SampleAt) = (Take(samples > 0 ? BatchSize.Water : 0), Take(samples > 0 ? parts * BatchSize.Wet : 0), Take(0));
         next = 0;
+        at.RuleWhole = Take(rules * BatchSize.RuleWhole);
         (at.BodyWhole, at.PartWhole, at.WayWhole, at.PairWhole) = (Take(bodies * BatchSize.BodyWhole), Take(parts * BatchSize.PartWhole), Take(ways * 2), Take(0));
         next = 0;
         (at.MotionAt, at.DriveAt, at.SumAt, at.OldAt) = (Take(bodies * BatchSize.Motion), Take(bodies * BatchSize.Drive), Take(BatchStep<T, TReal, KernelMemory>.Sums), Take(contacts * 7));
         (at.KeptRateAt, at.OldBiasAt, at.OldMassAt) = (Take(ways), Take(ways), Take(ways * span));
         at.LoadAt = Take(bodies * 2);
         at.ImpactAt = Take(bodies);
+        at.RuleStateAt = Take(rules * BatchSize.RuleState);
         at.StateSize = next;
         next = 0;
         (at.WeakWhole, at.CountWhole, at.OldWhole) = (Take(bodies), Take(BatchStep<T, TReal, KernelMemory>.Counts), Take(contacts * 2));
