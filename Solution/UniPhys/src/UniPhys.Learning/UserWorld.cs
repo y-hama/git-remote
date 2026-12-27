@@ -61,14 +61,15 @@ public sealed class UserWorld : ILearningWorld
             var setup = new Setup();
             code.Setup(setup);
             if (setup.Moves.Count == 0)
-                throw new UserCodeException("Setup で、動かす関節を1つ以上決めてください（s.Angle か s.Torque）");
+                throw new UserCodeException("Actions で、動かす関節を1つ以上決めてください（actions.Angle か actions.Torque）");
             int Named(IReadOnlyList<string> list, string name, string kind) =>
-                CodeNames.Find(list, name) is [var one] ? one : throw new UserCodeException($"Setup: 「{name}」という{kind}が、ユニットに1つだけある必要があります。あるのは: {string.Join("、", list)}");
+                CodeNames.Find(list, name) is [var one] ? one : throw new UserCodeException($"「{name}」という{kind}が、ユニットに1つだけある必要があります。あるのは: {string.Join("、", list)}");
             var chosen = setup.Moves.Select((m, i) => new Move
             {
                 Joint = Named(names.Joints, m.Joint, "関節"), Action = i, Torque = m.Torque ? 1 : 0, Reach = m.Reach, Most = m.Most,
             }).ToArray();
             Actions = chosen.Length;
+            ActionJoints = [.. chosen.Select(m => names.Joints[m.Joint])];
 
             var launcher = new Launcher(accelerator, false);
             code.Load(launcher);
@@ -134,7 +135,7 @@ public sealed class UserWorld : ILearningWorld
             if (Observations is 0 or > Observation.Most)
                 throw new UserCodeException(Observations == 0 ? "Observe で、方策に見せる値を1つ以上 Add してください" : $"Observe の値は {Observation.Most} 個までです");
             if (eyes.Count > 0 && featureCounts.GetAsArray().Max() > Features.Most)
-                throw new UserCodeException($"Image で取り出す値は、画像ごとに {Features.Most} 個までです");
+                throw new UserCodeException($"See で取り出す値は、画像ごとに {Features.Most} 個までです");
         }
         catch
         {
@@ -143,8 +144,13 @@ public sealed class UserWorld : ILearningWorld
         }
     }
 
-    private static UnitNames Names(Scene scene, SceneBatch batch) => new([.. batch.Bodies.Select(b => CodeNames.Full(scene, b.Id))], [.. batch.Joints.Select(j => CodeNames.Full(scene, j))],
-        [.. scene.InTreeOrder().OfType<SceneObject>().Where(n => n.Trait(TraitKeys.Camera) is not null).Select(n => CodeNames.Full(scene, n.Id))]);
+    private static UnitNames Names(Scene scene, SceneBatch batch)
+    {
+        Guid[] bodies = [.. batch.Bodies.Select(b => b.Id)], joints = [.. batch.Joints],
+            eyes = [.. scene.InTreeOrder().OfType<SceneObject>().Where(n => n.Trait(TraitKeys.Camera) is not null).Select(n => n.Id)];
+        string[] Full(Guid[] ids) => [.. ids.Select(id => CodeNames.Full(scene, id))];
+        return new(Full(bodies), Full(joints), Full(eyes)) { BodyIds = bodies, JointIds = joints, CameraIds = eyes };
+    }
 
     /// <summary>コードで指せる物、関節、カメラの名前。</summary>
     /// <exception cref="BatchException">まだ同時に動かせない物がある。</exception>
@@ -155,6 +161,8 @@ public sealed class UserWorld : ILearningWorld
     }
 
     public int Worlds => scene.Worlds;
+    /// <summary>方策が動かす関節の名前。行動の番号の順。</summary>
+    public IReadOnlyList<string> ActionJoints { get; private set; } = [];
     public int Observations { get; }
     /// <summary>評価する側には、見せる値に加えて、状態のすべてを渡す。</summary>
     public int States => Observations + layout.State;
