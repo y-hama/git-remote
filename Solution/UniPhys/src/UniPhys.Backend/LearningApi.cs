@@ -20,7 +20,7 @@ public sealed class LearningApi(Engine engine, IConfiguration configuration) : L
     {
         var setup = await engine.Invoke(e => e.LearningSetup);
         var p = setup.Properties;
-        var data = new LearningSetupData { Code = setup.Code, Units = p.Units, Speed = p.Speed, TrialTime = p.TrialTime, Every = p.Every, ImageSize = p.ImageSize, Seed = p.Seed, Method = p.Method, Source = engine.LearningSource };
+        var data = new LearningSetupData { Code = setup.Code, Units = p.Units, Speed = p.Speed, TrialTime = p.TrialTime, Every = p.Every, ImageSize = p.ImageSize, Seed = p.Seed, Method = p.Method, Fluid = p.Fluid, Source = engine.LearningSource };
         try
         {
             var names = Names(setup.Unit);
@@ -51,7 +51,7 @@ public sealed class LearningApi(Engine engine, IConfiguration configuration) : L
         return engine.Invoke(e =>
         {
             var before = e.LearningSetup;
-            var after = before with { Code = r.Code.ReplaceLineEndings("\n"), Properties = new(r.Units, r.Speed, r.TrialTime, r.Every, r.ImageSize, r.Seed, method) };
+            var after = before with { Code = r.Code.ReplaceLineEndings("\n"), Properties = new(r.Units, r.Speed, r.TrialTime, r.Every, r.ImageSize, r.Seed, r.Fluid, method) };
             if (after != before)
                 e.SetSetup(after);
             return new Result();
@@ -157,6 +157,53 @@ public sealed class LearningApi(Engine engine, IConfiguration configuration) : L
             return run;
         }));
         return list;
+    }
+
+    /// <summary>画面の幅より細かい点は見えないので、記録はこの点数までにまとめて返す。</summary>
+    private const int comparedPoints = 240;
+
+    public override Task<Comparison> CompareResults(CompareRequest request, ServerCallContext context)
+    {
+        var comparison = new Comparison();
+        var setups = new List<LearningSetup>();
+        foreach (var name in request.Runs)
+        {
+            // 名前は記録のフォルダの中だけを指す。
+            var folder = Path.Combine(RecordsRoot, Path.GetFileName(name));
+            LearnedPolicy policy;
+            try
+            {
+                policy = LearnedPolicy.Load(Path.Combine(folder, LearningRecords.Latest));
+            }
+            catch (Exception e) when (e is SceneFormatException or IOException or UnauthorizedAccessException)
+            {
+                continue;
+            }
+            var run = new ComparedRun { Name = Path.GetFileName(name), Title = RecordedResult.TitleOf(policy.Setup.Code) };
+            var history = LearningComparison.Read(folder, comparedPoints);
+            run.Rounds.Add(history.Select(p => p.Round));
+            run.Rewards.Add(history.Select(p => p.Reward));
+            run.Ended.Add(history.Select(p => p.Ended));
+            if (setups.Count > 0)
+                run.Changes.Add(LearningComparison.Difference(setups[0].Code, policy.Setup.Code));
+            comparison.Runs.Add(run);
+            setups.Add(policy.Setup);
+        }
+        void Setting(string key, Func<LearningSetup, IFormattable> value)
+        {
+            var setting = new ComparedSetting { Key = key };
+            setting.Values.Add(setups.Select(s => value(s).ToString(null, CultureInfo.InvariantCulture)));
+            comparison.Settings.Add(setting);
+        }
+        var method = new ComparedSetting { Key = "method" };
+        method.Values.Add(setups.Select(s => LearningMethods.Title(s.Properties.Method)));
+        comparison.Settings.Add(method);
+        Setting("units", s => s.Properties.Units);
+        Setting("trialTime", s => s.Properties.TrialTime);
+        Setting("every", s => s.Properties.Every);
+        Setting("imageSize", s => s.Properties.ImageSize);
+        Setting("seed", s => s.Properties.Seed);
+        return Task.FromResult(comparison);
     }
 
     public override Task<Result> SetSource(PathRequest request, ServerCallContext context)

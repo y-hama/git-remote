@@ -169,6 +169,13 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
             var results = page.GetByTestId("results-dialog");
             // 学習を止めた時に、学習結果が記録されている。
             await Expect(results.GetByTestId("results-run").First).ToBeVisibleAsync(new() { Timeout = 30000 });
+            // チェックを付けた学習の記録を、グラフと表で見比べる。
+            await results.GetByTestId("results-compare").First.CheckAsync();
+            await Expect(results.GetByTestId("compare-reward").Locator("polyline")).ToHaveCountAsync(1);
+            await Expect(results.GetByTestId("compare-settings")).ToBeVisibleAsync();
+            await Shot(page, "learning-compare");
+            await results.GetByTestId("results-compare").First.UncheckAsync();
+            await Expect(results.GetByTestId("compare-view")).ToHaveCountAsync(0);
             await Shot(page, "7-学習結果の一覧");
             await results.GetByTestId("results-open").ClickAsync();
             await page.GetByTestId("entry").Filter(new() { HasText = "結果の保存" }).ClickAsync();
@@ -246,6 +253,8 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
         await page.GetByTestId("learning-open").ClickAsync();
         await page.GetByTestId("learning-units").FillAsync("8");
         await page.GetByTestId("learning-units").BlurAsync();
+        await Expect(page.GetByTestId("learning-fluid")).Not.ToBeCheckedAsync();
+        await Shot(page, "water-0-学習設定");
         await page.GetByTestId("learning-run").ClickAsync();
         await Expect(page.GetByTestId("learning-status")).ToContainTextAsync(new Regex("更新 [1-9]"), new() { Timeout = 30000 });
         // 学習結果を保存してシーンで動かすと、流体と式の水の差が下に出る。
@@ -267,6 +276,10 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
             if (Environment.GetEnvironmentVariable("UNIPHYS_SHOTS") is { Length: > 0 })
                 await Task.Delay(8000);
             await Shot(page, "water-2-差の表示");
+            // 「近似」タブに、学習の水が式であることを示す。
+            await page.GetByTestId("StatApproximation").ClickAsync();
+            await Expect(page.GetByTestId("approximations")).ToContainTextAsync("学習の水");
+            await Shot(page, "water-3-近似");
             await page.GetByTestId("autonomy-stop").ClickAsync();
         }
         finally

@@ -37,16 +37,23 @@ public sealed class LearningRun : IDisposable
     /// <exception cref="UniPhys.Physics.Continuum.BatchException">まだ同時に動かせない物がある。</exception>
     public LearningRun(ComputeDevices devices, LearningSetup setup, Func<string, MeshBvh?> meshes, Action moved, string? records = null, int recordEvery = RecordEvery, LearnedPolicy? from = null)
     {
-        this.records = records is null ? null : new(records);
+        (folder, this.records) = (records, records is null ? null : new(records));
         this.recordEvery = Math.Max(1, recordEvery);
-        (this.setup, unit, Units) = (setup, setup.Unit, setup.Properties.Units);
+        (this.setup, unit, Units) = (setup, setup.Unit, setup.Properties.Fluid ? 1 : setup.Properties.Units);
         var p = setup.Properties;
         try
         {
             training = devices.CreateAccelerator(DeviceRole.Physics);
             showing = devices.CreateCpuAccelerator();
-            world = new(training, unit, setup.Code, p, meshes, f => meshes(f)?.Mesh, p.Units);
-            trainer = Trainers.Create(training, world, p.Method, p.Seed);
+            world = new(training, unit, setup.Code, p, meshes, f => meshes(f)?.Mesh, Units, fluid: p.Fluid);
+            if (p.Fluid && !world.Wet)
+                throw new UserCodeException("「流体で学ぶ」は、流体の物があるユニットでだけ使えます");
+            // 実際の流体は世界が1つなので、1回に長めに経験を集め、ゆっくり変える（PPO の時）。
+            trainer = p.Fluid && p.Method == LearningMethods.Ppo
+                ? new PpoTrainer(training, world, new(Seed: p.Seed, Steps: FluidSteps, Rate: 3e-4))
+                : p.Fluid
+                ? new SacTrainer(training, world, new(Seed: p.Seed, Steps: FluidSteps, Start: 512))
+                : Trainers.Create(training, world, p.Method, p.Seed);
             shown = new(showing, unit, setup.Code, p, meshes, f => meshes(f)?.Mesh, 1);
             follower = Trainers.Follower(showing, shown, p.Method, p.Seed);
             if (from is not null)
@@ -71,6 +78,7 @@ public sealed class LearningRun : IDisposable
     public const int RecordEvery = 10;
 
     private readonly LearningRecords? records;
+    private readonly string? folder;
     private readonly int recordEvery;
     private double rewards;
     private int unrecorded;
@@ -78,6 +86,10 @@ public sealed class LearningRun : IDisposable
     private volatile bool recorded;
 
     public int Units { get; }
+    /// <summary>流体で学ぶ時に、1回の学習で集める判断の数。</summary>
+    private const int FluidSteps = 64;
+    /// <summary>学習する世界の水を、式で表しているか。</summary>
+    public bool FormulaWater => world.Wet && !setup.Properties.Fluid;
     /// <summary>学習結果を記録したか。</summary>
     public bool Recorded => recorded;
     /// <summary>今までに学習した結果。まだ1回も学習していなければ null。</summary>
@@ -149,6 +161,8 @@ public sealed class LearningRun : IDisposable
             var (weights, statistics) = trainer.Export();
             latest = new(weights, statistics, rounds = trainer.Round);
             rewards += read.Reward;
+            if (folder is not null)
+                LearningComparison.Append(folder, new(rounds, read.Reward, read.Ended));
             if (++unrecorded >= recordEvery)
                 Record();
             var simulated = steps * world.Time;

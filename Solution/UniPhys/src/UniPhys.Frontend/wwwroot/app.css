@@ -150,6 +150,20 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .results { width: 520px; max-height: 80vh; overflow: auto; }
 .results h3 { margin: 10px 0 4px; font-size: 13px; } .results table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .results th, .results td { text-align: right; padding: 2px 8px; border-bottom: 1px solid var(--line); } .results th { color: var(--muted); font-weight: normal; } .results td:first-child { text-align: left; }
+.results.comparing { width: 690px; max-width: 95vw; max-height: 92vh; }
+.results .compare { display: flex; align-items: center; gap: 6px; color: var(--text); } .results .compare .key { margin: 0; }
+.compare-view { border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.compare-chart { margin: 0 0 10px; } .compare-chart figcaption { color: var(--muted); font-size: 12px; }
+.compare-chart svg { display: block; width: 640px; height: 170px; }
+.compare-chart .line { fill: none; stroke: var(--series); stroke-width: 2; stroke-linejoin: round; pointer-events: none; } .compare-chart .dot { fill: var(--series); }
+.compare-chart .grid { stroke: var(--line); pointer-events: none; } .compare-chart .cross { stroke: var(--muted); pointer-events: none; }
+.compare-chart .tick { fill: var(--muted); font-size: 10px; pointer-events: none; }
+.compare-chart ul { list-style: none; margin: 2px 0 0; padding: 0 0 0 58px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.compare-chart li { display: flex; align-items: center; gap: 6px; } .compare-chart li .key { margin: 0; } .compare-chart li .name { min-width: 26ch; } .compare-chart li strong { min-width: 8ch; text-align: right; }
+.compare-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+.compare-view th { font-size: 11px; }
+.compare-view .differs td { background: var(--raised); }
+.compare-view pre { margin: 4px 0; padding: 6px; max-height: 160px; overflow: auto; background: var(--bg); font-size: 11px; }
 .files { width: 620px; } .files .tools { padding: 0 0 8px; }
 .entries { height: 300px; flex: none; border: 1px solid var(--line); border-radius: 4px; margin-bottom: 8px; }
 .buttons { display: flex; justify-content: flex-end; gap: 8px; }

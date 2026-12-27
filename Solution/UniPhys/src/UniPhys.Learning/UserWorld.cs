@@ -48,8 +48,8 @@ public sealed class UserWorld : ILearningWorld
         this.free = free;
         if (properties.Units < 1 || properties.TrialTime <= 0 || properties.Every < 1 || properties.ImageSize is < 4 or > 256)
             throw new UserCodeException("ユニット数、試しの長さ、判断の間隔、画像の大きさを確かめてください");
-        if (fluid && (!free || worlds != 1))
-            throw new ArgumentException("実際の流体で解けるのは、試し直さない1つの世界だけ");
+        if (fluid && worlds != 1)
+            throw new ArgumentException("実際の流体で解けるのは、1つの世界だけ");
         this.scene = new(scene, accelerator, mesh, worlds);
         try
         {
@@ -115,14 +115,15 @@ public sealed class UserWorld : ILearningWorld
             observationCounts = Take<int>(worlds);
 
             command = physics.Commander([.. chosen.Select(m => (joints[m.Joint], m.Torque != 0 ? JointControl.Torque : JointControl.Angle, 20.0, (double)m.Most))]);
-            if (!free && setup.Variation is { } v)
+            // 実際の流体では、始まりのばらつきは使わず、毎回シーンの初めから試す。
+            if (!free && !fluid && setup.Variation is { } v)
             {
                 var body = this.scene.Bodies[Named(names.Bodies, v.Body, "物")].Id;
                 change = this.scene.Changer(body, [.. chosen.Select(m => joints[m.Joint])]);
                 changes = Take<float>((long)worlds * (ChangeLayout.Joints + Actions));
                 vary = (v.Joint, v.Lift, v.Speed, v.Turn);
             }
-            if (!free)
+            if (!free && !fluid)
             {
                 foreach (var (set, (bodies, x, y)) in setup.Scatters.Index())
                     foreach (var name in bodies)

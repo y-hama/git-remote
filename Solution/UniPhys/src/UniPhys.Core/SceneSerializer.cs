@@ -75,6 +75,8 @@ public static class SceneSerializer
                 ["seed"] = learning.Properties.Seed,
                 ["method"] = learning.Properties.Method,
             };
+        if (scene.Learning is { Properties.Fluid: true } && root["learning"] is JsonObject saved)
+            saved["fluid"] = true;
         return root;
     }
 
@@ -185,7 +187,7 @@ public static class SceneSerializer
             {
                 Learning = new(Deserialize(Child(learning, "unit").ToJsonString()),
                     string.Join('\n', (learning["code"] as JsonArray ?? []).Select(l => (string?)l ?? "")),
-                    new(Get<int>(learning, "units"), Get<double>(learning, "speed"), Get<double>(learning, "trialTime"), Get<int>(learning, "every"), Get<int>(learning, "imageSize"), Get<int>(learning, "seed"), Method(learning))),
+                    new(Get<int>(learning, "units"), Get<double>(learning, "speed"), Get<double>(learning, "trialTime"), Get<int>(learning, "every"), Get<int>(learning, "imageSize"), Get<int>(learning, "seed"), learning["fluid"] is JsonValue f && f.GetValue<bool>(), Method(learning))),
             };
         if (scene.View.ActiveCamera is { } active && (scene.Nodes.GetValueOrDefault(active) as SceneObject)?.Trait(TraitKeys.Camera) is null)
             throw Fail("使用中のカメラが見つかりません", "The active camera does not exist");
