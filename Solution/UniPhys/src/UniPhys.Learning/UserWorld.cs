@@ -18,6 +18,8 @@ public sealed class UserWorld : ILearningWorld
     private Scene lit = null!;
     /// <summary>試しを打ち切らず、ばらつきも加えずに動かし続ける。</summary>
     private readonly bool free;
+    /// <summary>物の世界をほかと共有していて、捨てるのは持ち主。</summary>
+    private readonly bool guest;
     private readonly IUserKernels code;
     private readonly List<MemoryBuffer> buffers = [];
     private readonly UnitLayout layout;
@@ -43,31 +45,33 @@ public sealed class UserWorld : ILearningWorld
     /// <param name="scene">ユニットのシーン。</param>
     /// <exception cref="UserCodeException">コードをコンパイルできないか、設定が正しくない。</exception>
     /// <exception cref="BatchException">まだ同時に動かせない物がある。</exception>
-    public UserWorld(Accelerator accelerator, Scene scene, string source, LearningProperties properties, Func<string, MeshBvh?> meshBvh, Func<string, Mesh?> mesh, int worlds, bool free = false, bool fluid = false)
+    public UserWorld(Accelerator accelerator, Scene scene, string source, LearningProperties properties, Func<string, MeshBvh?> meshBvh, Func<string, Mesh?> mesh, int worlds, bool free = false, bool fluid = false,
+        IReadOnlyDictionary<Guid, string>? own = null, UserWorld? host = null)
     {
         this.free = free;
+        guest = host is not null;
         if (properties.Units < 1 || properties.TrialTime <= 0 || properties.Every < 1 || properties.ImageSize is < 4 or > 256)
             throw new UserCodeException("ユニット数、試しの長さ、判断の間隔、画像の大きさを確かめてください");
         if (fluid && worlds != 1)
             throw new ArgumentException("実際の流体で解けるのは、1つの世界だけ");
-        this.scene = new(scene, accelerator, mesh, worlds);
+        this.scene = host?.scene ?? new(scene, accelerator, mesh, worlds);
         try
         {
-            physics = fluid ? new FluidPhysics(scene, accelerator, mesh, this.scene) : new BatchPhysics(this.scene);
+            physics = host?.physics ?? (fluid ? new FluidPhysics(scene, accelerator, mesh, this.scene) : new BatchPhysics(this.scene));
             (every, imageSize, seed) = (properties.Every, properties.ImageSize, properties.Seed);
             var step = every * this.scene.TimeStep;
             lastSteps = Math.Max(1, (int)Math.Round(properties.TrialTime / step));
             var objects = scene.InTreeOrder().OfType<SceneObject>().ToList();
             var eyes = objects.Where(n => n.Trait(TraitKeys.Camera) is not null).Select(n => n.Id).ToList();
             var joints = this.scene.Joints;
-            var names = Names(scene, this.scene);
+            var names = Names(scene, this.scene, own);
             code = UserCode.Compile(source, names, free);
             var setup = new Setup();
             code.Setup(setup);
             if (setup.Moves.Count == 0)
                 throw new UserCodeException("Actions で、動かす関節を1つ以上決めてください（actions.Angle か actions.Torque）");
             int Named(IReadOnlyList<string> list, string name, string kind) =>
-                CodeNames.Find(list, name) is [var one] ? one : throw new UserCodeException($"「{name}」という{kind}が、ユニットに1つだけある必要があります。あるのは: {string.Join("、", list)}");
+                names.Find(list, name) is [var one] ? one : throw new UserCodeException($"「{name}」という{kind}が、ユニットに1つだけある必要があります。あるのは: {string.Join("、", list)}");
             var chosen = setup.Moves.Select((m, i) => new Move
             {
                 Joint = Named(names.Joints, m.Joint, "関節"), Action = i, Torque = m.Torque ? 1 : 0, Reach = m.Reach, Most = m.Most,
@@ -155,12 +159,13 @@ public sealed class UserWorld : ILearningWorld
         }
     }
 
-    private static UnitNames Names(Scene scene, SceneBatch batch)
+    private static UnitNames Names(Scene scene, SceneBatch batch, IReadOnlyDictionary<Guid, string>? own = null)
     {
         Guid[] bodies = [.. batch.Bodies.Select(b => b.Id)], joints = [.. batch.Joints],
             eyes = [.. scene.InTreeOrder().OfType<SceneObject>().Where(n => n.Trait(TraitKeys.Camera) is not null).Select(n => n.Id)];
-        string[] Full(Guid[] ids) => [.. ids.Select(id => CodeNames.Full(scene, id))];
-        return new(Full(bodies), Full(joints), Full(eyes)) { BodyIds = bodies, JointIds = joints, CameraIds = eyes };
+        // 自分の体は、学んだ時の名前で指す。
+        string[] Full(Guid[] ids) => [.. ids.Select(id => own?.GetValueOrDefault(id) ?? CodeNames.Full(scene, id))];
+        return new(Full(bodies), Full(joints), Full(eyes)) { BodyIds = bodies, JointIds = joints, CameraIds = eyes, Own = own?.Keys.ToHashSet() };
     }
 
     /// <summary>コードで指せる物、関節、カメラの名前。</summary>
@@ -201,8 +206,11 @@ public sealed class UserWorld : ILearningWorld
     public void Dispose()
     {
         cameras?.Dispose();
-        physics?.Dispose();
-        scene.Dispose();
+        if (!guest)
+        {
+            physics?.Dispose();
+            scene?.Dispose();
+        }
         foreach (var buffer in buffers)
             buffer.Dispose();
     }
@@ -233,18 +241,39 @@ public sealed class UserWorld : ILearningWorld
 
     public void Act(ArrayView<float> actions, ArrayView<float> rewards, ArrayView<int> ends)
     {
-        aim(Worlds * Actions, Actions, layout.Bodies * StateLayout.Body, moves, unit.First, actions, goals);
-        unit.Actions.CopyTo(unit.Before);
-        actions.SubView(0, Worlds * Actions).CopyTo(unit.Actions);
-        command(goals);
+        Apply(actions);
         for (var i = 0; i < every; i++)
-            physics.Step();
-        physics.WriteStates(unit.States);
-        code.Judge(Worlds, unit, new() { Rewards = rewards, Ends = ends, LastSteps = lastSteps });
+            Tick();
+        Finish(rewards, ends);
         if (free)
             return;
         ends.SubView(0, Worlds).CopyTo(marks);
         Renew();
+    }
+
+    /// <summary>判断の間隔（物の計算の回数）。</summary>
+    internal int Every => every;
+
+    /// <summary>行動をモーターへの指示にする。物は進めない。</summary>
+    internal void Apply(ArrayView<float> actions)
+    {
+        aim(Worlds * Actions, Actions, layout.Bodies * StateLayout.Body, moves, unit.First, actions, goals);
+        unit.Actions.CopyTo(unit.Before);
+        actions.SubView(0, Worlds * Actions).CopyTo(unit.Actions);
+        command(goals);
+    }
+
+    /// <summary>物を1回分進める。共有している世界は、すべて一緒に進む。</summary>
+    internal void Tick() => physics.Step();
+
+    /// <summary>今の状態を読む。</summary>
+    internal void Sense() => physics.WriteStates(unit.States);
+
+    /// <summary>判断の間隔が終わった。状態を読み、報酬と打ち切りを調べる。</summary>
+    internal void Finish(ArrayView<float> rewards, ArrayView<int> ends)
+    {
+        Sense();
+        code.Judge(Worlds, unit, new() { Rewards = rewards, Ends = ends, LastSteps = lastSteps });
     }
 
     /// <summary>1つ目の世界の、今の様子。画面に出す。</summary>

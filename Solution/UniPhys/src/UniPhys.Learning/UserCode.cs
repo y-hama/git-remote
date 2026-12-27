@@ -17,6 +17,20 @@ public sealed record UnitNames(IReadOnlyList<string> Bodies, IReadOnlyList<strin
     public IReadOnlyList<Guid> BodyIds { get; init; } = [];
     public IReadOnlyList<Guid> JointIds { get; init; } = [];
     public IReadOnlyList<Guid> CameraIds { get; init; } = [];
+    /// <summary>コードを動かしている体の中の物。名前が同じ物がほかにあっても、こちらを指す。null ならシーン全体を同じに扱う。</summary>
+    public IReadOnlySet<Guid>? Own { get; init; }
+
+    /// <summary>name が指すものの番号。list は Bodies、Joints、Cameras のどれか。</summary>
+    public IReadOnlyList<int> Find(IReadOnlyList<string> list, string name)
+    {
+        if (Own is { } own)
+        {
+            var ids = ReferenceEquals(list, Bodies) ? BodyIds : ReferenceEquals(list, Joints) ? JointIds : CameraIds;
+            if (CodeNames.Find([.. list.Select((n, i) => own.Contains(ids[i]) ? n : "")], name) is { Count: > 0 } mine)
+                return mine;
+        }
+        return CodeNames.Find(list, name);
+    }
 }
 
 /// <summary>画面で書いたコードを、カーネルを持つアセンブリにする。</summary>
@@ -211,7 +225,7 @@ public static partial class UserCode
                 || visited.ArgumentList.Arguments is not [{ Expression: LiteralExpressionSyntax { Token.Value: string name } literal }, ..])
                 return visited;
             var (list, kind) = member.Name.Identifier.Text switch { "Body" => (names.Bodies, "物"), "Joint" => (names.Joints, "関節"), _ => (names.Cameras, "カメラ") };
-            var found = CodeNames.Find(list, name);
+            var found = names.Find(list, name);
             if (found.Count != 1)
             {
                 var line = node.GetLocation().GetMappedLineSpan().StartLinePosition.Line + 1;

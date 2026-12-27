@@ -425,4 +425,9 @@
   <data name="CompareRewardNote" xml:space="preserve"><value>Mean reward per decision. Higher is better</value></data>
   <data name="CompareEndedNote" xml:space="preserve"><value>Share of trials ended by Done per decision</value></data>
   <data name="CompareAxis" xml:space="preserve"><value>Horizontal axis: learning rounds</value></data>
+  <data name="SkillBadge" xml:space="preserve"><value>★</value></data>
+  <data name="SkillHeld" xml:space="preserve"><value>Holds a learned behavior: {0}. It moves by itself on play, and training here starts from it</value></data>
+  <data name="SkillRemove" xml:space="preserve"><value>Remove learned behavior</value></data>
+  <data name="SkillRemoveHint" xml:space="preserve"><value>It no longer moves by itself, and training starts from scratch</value></data>
+  <data name="SkillInherited" xml:space="preserve"><value>Training from &quot;{0}&quot;</value></data>
 </root>

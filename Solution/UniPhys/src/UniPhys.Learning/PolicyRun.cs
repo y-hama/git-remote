@@ -22,7 +22,7 @@ public sealed class PolicyRun : IDisposable
 {
     private readonly CancellationTokenSource stop = new();
     private readonly Accelerator accelerator;
-    private readonly LearnedPolicy policy;
+    private readonly Func<Scene, IReadOnlyList<Mind>> minds;
     private readonly Func<string, MeshBvh?> meshes;
     private readonly Thread thread;
     private Scene wanted;
@@ -34,8 +34,19 @@ public sealed class PolicyRun : IDisposable
     /// <exception cref="UserCodeException">コードをこのシーンで使えないか、学習結果と合わない。</exception>
     /// <exception cref="UniPhys.Physics.Continuum.BatchException">まだ扱えない物がある。</exception>
     public PolicyRun(ComputeDevices devices, LearnedPolicy policy, Scene scene, Func<string, MeshBvh?> meshes, Action moved)
+        : this(devices, _ => [new(policy, null)], scene, meshes, moved) { }
+
+    /// <summary>シーンの体が持つ、学んだ動きで動かす。</summary>
+    /// <exception cref="UserCodeException">どの体も動きを持たないか、このシーンで使えない。</exception>
+    public PolicyRun(ComputeDevices devices, Scene scene, Func<string, MeshBvh?> meshes, Action moved)
+        : this(devices, Skills.Minds, scene, meshes, moved) => FromBodies = true;
+
+    /// <summary>体が持つ動きで動かしている。持つ体が無くなれば、終わってよい。</summary>
+    public bool FromBodies { get; }
+
+    private PolicyRun(ComputeDevices devices, Func<Scene, IReadOnlyList<Mind>> minds, Scene scene, Func<string, MeshBvh?> meshes, Action moved)
     {
-        (this.policy, this.meshes, wanted) = (policy, meshes, scene);
+        (this.minds, this.meshes, wanted) = (minds, meshes, scene);
         accelerator = devices.CreateCpuAccelerator();
         Running first;
         try
@@ -68,49 +79,102 @@ public sealed class PolicyRun : IDisposable
         accelerator.Dispose();
     }
 
-    /// <summary>シーンから作った世界と、その方策。</summary>
+    /// <summary>シーンから作った1つの世界と、その中で体を動かす方策。方策が複数あれば、同じ世界で一緒に動く。</summary>
     private sealed class Running : IDisposable
     {
-        public readonly UserWorld World;
-        public readonly ITrainer Policy;
-        public readonly MemoryBuffer1D<float, ILGPU.Stride1D.Dense> Observed, States, Actions, Rewards;
-        public readonly MemoryBuffer1D<int, ILGPU.Stride1D.Dense> Ends;
+        private readonly List<Agent> agents = [];
+        private long tick;
+
+        public UserWorld World => agents[0].World;
 
         public Running(PolicyRun run, Scene scene, bool fluid = false)
         {
-            var (setup, accelerator) = (run.policy.Setup, run.accelerator);
-            var meshes = run.meshes;
-            World = new(accelerator, scene, setup.Code, setup.Properties, meshes, f => meshes(f)?.Mesh, 1, free: true, fluid: fluid);
-            Policy = Trainers.Follower(accelerator, World, setup.Properties.Method, setup.Properties.Seed);
-            var (weights, statistics) = Policy.Export();
-            if (weights.Length != run.policy.Weights.Length || statistics.Length != run.policy.Statistics.Length)
+            try
             {
-                Policy.Dispose();
-                World.Dispose();
-                throw new UserCodeException("学習結果が、コードの観測や行動の数と合いません");
+                foreach (var mind in run.minds(scene))
+                    agents.Add(new(run, scene, mind, fluid, agents.Count > 0 ? World : null));
             }
-            Policy.Import((run.policy.Weights, run.policy.Statistics));
-            Observed = accelerator.Allocate1D<float>(World.Observations);
-            States = accelerator.Allocate1D<float>(World.States);
-            Actions = accelerator.Allocate1D<float>(World.Actions);
-            Rewards = accelerator.Allocate1D<float>(1);
-            Ends = accelerator.Allocate1D<int>(1);
+            catch
+            {
+                Dispose();
+                throw;
+            }
+            if (agents.Count == 0)
+                throw new UserCodeException("このシーンには、学んだ動きを持つ体がありません");
         }
 
-        /// <summary>1回分の判断と、その間の動き。</summary>
+        public void Relight(Scene next)
+        {
+            foreach (var agent in agents)
+                agent.World.Relight(next);
+        }
+
+        /// <summary>最初の体の判断1回分の時間だけ、動かす。</summary>
         public void Advance(Accelerator accelerator)
         {
-            World.Observe(Observed.View, States.View);
-            Policy.Decide(Observed.View, Actions.View, 1);
-            World.Act(Actions.View, Rewards.View, Ends.View);
+            for (var i = 0; i < World.Every; i++, tick++)
+            {
+                foreach (var agent in agents)
+                    if (tick % agent.World.Every == 0)
+                        agent.Decide(tick > 0);
+                World.Tick();
+            }
+            World.Sense();
             accelerator.Synchronize();
         }
 
         public void Dispose()
         {
-            Policy.Dispose();
+            // 世界を共有しているので、持ち主（最初）を最後に捨てる。
+            for (var i = agents.Count - 1; i >= 0; i--)
+                agents[i].Dispose();
+        }
+    }
+
+    /// <summary>1つの方策と、それが見て動かすもの。</summary>
+    private sealed class Agent : IDisposable
+    {
+        public readonly UserWorld World;
+        private readonly ITrainer policy;
+        private readonly MemoryBuffer1D<float, ILGPU.Stride1D.Dense> observed, states, actions, rewards;
+        private readonly MemoryBuffer1D<int, ILGPU.Stride1D.Dense> ends;
+
+        public Agent(PolicyRun run, Scene scene, Mind mind, bool fluid, UserWorld? host)
+        {
+            var (setup, accelerator) = (mind.Policy.Setup, run.accelerator);
+            var meshes = run.meshes;
+            World = new(accelerator, scene, setup.Code, setup.Properties, meshes, f => meshes(f)?.Mesh, 1, free: true, fluid: fluid, own: mind.Own, host: host);
+            policy = Trainers.Follower(accelerator, World, setup.Properties.Method, setup.Properties.Seed);
+            var (weights, statistics) = policy.Export();
+            if (weights.Length != mind.Policy.Weights.Length || statistics.Length != mind.Policy.Statistics.Length)
+            {
+                policy.Dispose();
+                World.Dispose();
+                throw new UserCodeException("学習結果が、コードの観測や行動の数と合いません");
+            }
+            policy.Import((mind.Policy.Weights, mind.Policy.Statistics));
+            observed = accelerator.Allocate1D<float>(World.Observations);
+            states = accelerator.Allocate1D<float>(World.States);
+            actions = accelerator.Allocate1D<float>(World.Actions);
+            rewards = accelerator.Allocate1D<float>(1);
+            ends = accelerator.Allocate1D<int>(1);
+        }
+
+        /// <param name="moved">前の判断から、物が進んだか。</param>
+        public void Decide(bool moved)
+        {
+            if (moved)
+                World.Finish(rewards.View, ends.View);
+            World.Observe(observed.View, states.View);
+            policy.Decide(observed.View, actions.View, 1);
+            World.Apply(actions.View);
+        }
+
+        public void Dispose()
+        {
+            policy.Dispose();
             World.Dispose();
-            foreach (var buffer in new MemoryBuffer[] { Observed, States, Actions, Rewards, Ends })
+            foreach (var buffer in new MemoryBuffer[] { observed, states, actions, rewards, ends })
                 buffer.Dispose();
         }
     }
@@ -137,7 +201,7 @@ public sealed class PolicyRun : IDisposable
                         if (running is not null && SameBodies(scene, next))
                         {
                             if (!ReferenceEquals(scene.Nodes, next.Nodes))
-                                running.World.Relight(next);
+                                running.Relight(next);
                         }
                         else
                         {
@@ -199,6 +263,7 @@ public sealed class PolicyRun : IDisposable
     {
         static IEnumerable<SceneObject> Solid(Scene s) => s.InTreeOrder().OfType<SceneObject>()
             .Where(o => o.Trait(TraitKeys.Shape) is not null || o.Trait(TraitKeys.Dynamics) is not null || o.Trait(TraitKeys.Joint) is not null);
-        return a.Gravity == b.Gravity && Solid(a).Select(o => (o, a.WorldPose(o.Id))).SequenceEqual(Solid(b).Select(o => (o, b.WorldPose(o.Id))));
+        static IEnumerable<Skill?> Held(Scene s) => s.InTreeOrder().Select(n => n.Skill).Where(k => k is not null);
+        return a.Gravity == b.Gravity && Held(a).SequenceEqual(Held(b)) && Solid(a).Select(o => (o, a.WorldPose(o.Id))).SequenceEqual(Solid(b).Select(o => (o, b.WorldPose(o.Id))));
     }
 }
