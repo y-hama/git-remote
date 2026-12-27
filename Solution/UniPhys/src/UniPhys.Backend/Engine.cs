@@ -370,6 +370,9 @@ public sealed class Engine : IDisposable
         view ??= state;
         var scene = session.Scene;
         var world = session.Look();
+        // 学んだ動きを持つ体が無くなったら（別のシーンを開いた時など）、終える。
+        if (autonomy is { FromBodies: true } held && scene.Nodes.Values.All(n => n.Skill is null) && Interlocked.CompareExchange(ref autonomy, null, held) == held)
+            _ = Task.Run(held.Dispose);
         autonomy?.Update(scene);
         Remember(world);
         if (view.Selection is { } selected && !scene.Nodes.ContainsKey(selected))

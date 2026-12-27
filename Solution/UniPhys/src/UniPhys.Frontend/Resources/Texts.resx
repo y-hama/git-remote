@@ -425,6 +425,11 @@
   <data name="CompareRewardNote" xml:space="preserve"><value>1回の判断の報酬の平均。大きいほどよい</value></data>
   <data name="CompareEndedNote" xml:space="preserve"><value>1回の判断で、打ち切りの条件で試しが終わった割合</value></data>
   <data name="CompareAxis" xml:space="preserve"><value>横軸は学習回数</value></data>
+  <data name="SkillBadge" xml:space="preserve"><value>★</value></data>
+  <data name="SkillHeld" xml:space="preserve"><value>学んだ動きを持っています: {0}。再生すると自分で動き、ここで学習すると、この動きから始まります</value></data>
+  <data name="SkillRemove" xml:space="preserve"><value>学んだ動きを外す</value></data>
+  <data name="SkillRemoveHint" xml:space="preserve"><value>再生しても自分では動かなくなり、学習は初めから始まります</value></data>
+  <data name="SkillInherited" xml:space="preserve"><value>「{0}」の動きから学習中</value></data>
   <data name="Arrange" xml:space="preserve"><value>並べる</value></data>
   <data name="ArrangeHint" xml:space="preserve"><value>選んだ物を、囲む直方体を基準に並べます。Ctrl を押しながらクリックすると、複数を選べます。グループはひとまとまりで動きます。</value></data>
   <data name="SelectedCount" xml:space="preserve"><value>{0} 個を選択中</value></data>

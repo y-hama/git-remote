@@ -92,6 +92,10 @@
                 <button data-testid="context-structure-take" @onclick="() => Close(App.Edit(new EditItem { Move = new() { Ids = { App.Selected.Where(i => i != target.Id) }, Parent = target.Id, Index = App.Children(target.Id).Count() } }))">@string.Format(L["AddToStructure"], target.Name)</button>
             }
         }
+        @if (App.PrimaryNode is { Skill.Length: > 0 } holder)
+        {
+            <button data-testid="context-skill-remove" title="@L["SkillRemoveHint"]" @onclick="() => Close(App.Edit(new EditItem { RemoveSkill = holder.Id }))">@L["SkillRemove"]</button>
+        }
         @if (App.PrimaryNode is { IsGroup: true } group)
         {
             <hr />
@@ -275,6 +279,10 @@ else if (adding)
                         <span class="kind kind-@kind.Key" title="@L[kind.Key]" aria-hidden="true">@kind.Mark</span>
                     }
                     <span class="name">@node.Name</span>
+                    @if (node.Skill.Length > 0)
+                    {
+                        <span class="badge skill" data-testid="@($"skill-{node.Name}")" title="@string.Format(L["SkillHeld"], node.Skill)">@L["SkillBadge"]</span>
+                    }
                     @if (node.Unified)
                     {
                         <span class="badge" title="@L["Unified"]">◆</span>

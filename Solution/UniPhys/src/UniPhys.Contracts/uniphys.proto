@@ -144,6 +144,7 @@ message NodeData {
   StructureData structure = 11;   // Structure でないなら無い
   string code = 12;   // コーディング用の英名
   string camera_label = 10;   // カメラの一覧に出す名前
+  string skill = 13;          // 持っている学んだ動きの説明。持っていなければ空
 }
 message SceneData {
   int64 revision = 1;
@@ -210,6 +211,7 @@ message LearningData {
   bool recorded = 11;           // 今の学習の学習結果を記録した
   FluidCheckData check = 12;    // 流体のあるシーンで自律で動かしている間だけ
   string plan = 13;             // 学習の計画を実行中の段階（番号/数 名前）。計画でなければ空
+  string inherited = 14;        // 体が持つ学んだ動きから学習を始めた時の、その説明
 }
 
 message FluidCheckData {
@@ -307,7 +309,8 @@ message EditItem {
     StructurePropertyEdit set_structure_value = 19;
     NameEdit set_code = 20;       // name に、新しい英名を入れる
     IdList remove_mesh = 21;      // 作ったメッシュを「追加」から外す
-    ArrangeEdit arrange = 22;
+    string remove_skill = 22;     // その ID の体から、学んだ動きを外す
+    ArrangeEdit arrange = 23;
   }
 }
 // Structure の調整できる項目への編集。使う欄は編集の種類による。targets が空の追加は、すべての部品が対象
