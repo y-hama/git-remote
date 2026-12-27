@@ -26,7 +26,7 @@ public sealed partial class RayTracer
     /// <remarks>平均ではないので、輪郭や映り込みの境目はぼけない。止まっている画面に光線を足した画像と、保存する静止画には使わない。</remarks>
     private void Despeckle(int blocks, int width, ArrayView<ShapeData> shapes)
     {
-        despeckle ??= accelerator.LoadAutoGroupedStreamKernel<Index1D, int, int, ArrayView<ShapeData>, ArrayView<int>, ArrayView<uint>, ArrayView<uint>>(DespeckleBlock);
+        despeckle ??= accelerator.LoadKernel<int, int, ArrayView<ShapeData>, ArrayView<int>, ArrayView<uint>, ArrayView<uint>>(DespeckleBlock);
         grain ??= accelerator.Allocate1D<uint>(color!.Length);
         color!.View.CopyTo(grain.View);
         despeckle(blocks, blockSize, width, shapes, ids!.View, grain.View, color.View);
