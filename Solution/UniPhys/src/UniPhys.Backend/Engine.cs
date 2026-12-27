@@ -39,6 +39,8 @@ public sealed record EngineState(Scene Scene, long Revision, RunState Run, long 
     public string? Path { get; init; }
     public Controls Controls { get; init; }
     public double StepsPerSecond { get; init; }
+    public bool CanUndo { get; init; }
+    public bool CanRedo { get; init; }
     /// <summary>出力する画像の縦横比。画面には、その範囲がすべて入るように描く。null なら普段の範囲。</summary>
     public double? PreviewAspect { get; init; }
     /// <summary>学習設定の画面を開いていて、編集の対象がユニットか。</summary>
@@ -113,6 +115,10 @@ public sealed class Engine : IDisposable
     private Scene saved;
     private GizmoDrag? drag;
     private Scene? dragFrom;
+    /// <summary>今のドラッグを、元に戻せるように記録したか。1回のドラッグは、まとめて1回で戻す。</summary>
+    private bool dragRecorded;
+    /// <summary>学習設定の画面を開いている間の、普段のシーンの「元に戻す」の記録。</summary>
+    private SimulationSession.EditHistory mainHistory = SimulationSession.EditHistory.Empty;
     /// <summary>掴んだ物に、フィックスした関節でつながった物を付いてこさせる計算。無ければ null。</summary>
     private JointPoser? poser;
 
@@ -375,6 +381,7 @@ public sealed class Engine : IDisposable
             Scene = scene, Halt = session.Halt, TimeStep = session.TimeStep, History = (record.First, record.Last),
             Revision = session.Revision, Run = session.State, Step = session.Step, Time = session.Time, TimeScale = session.TimeScale,
             Dirty = !ReferenceEquals(scene.Nodes, saved.Nodes) || scene.Roots != saved.Roots || scene.Method != saved.Method || scene.Gravity != saved.Gravity || scene.Learning != saved.Learning, StepsPerSecond = stepsPerSecond, Controls = session.Controls,
+            CanUndo = session.History.Undo.Count > 0, CanRedo = session.History.Redo.Count > 0,
         };
         changed.Set();
     }
@@ -741,6 +748,7 @@ public sealed class Engine : IDisposable
             var main = Session.Scene;
             main = main with { Learning = main.Learning ?? Fresh(main) };
             engine.drag = null;
+            engine.mainHistory = Session.History;
             Session.Load(main.Learning.Unit);
             engine.stashed = main;
             View = View with { Selection = null, EditingUnit = true };
@@ -755,6 +763,7 @@ public sealed class Engine : IDisposable
             engine.stashed = null;
             // 何も変えていなければ、ユニットは同じものにする（未保存とみなさないように）。
             Session.Load(main with { Learning = main.Learning! with { Unit = unit with { Learning = null } } });
+            Session.History = engine.mainHistory;
             View = View with { Selection = null, EditingUnit = false };
         }
 
@@ -822,13 +831,20 @@ public sealed class Engine : IDisposable
             if (Session.State == RunState.Paused && SceneEditor.Apply(Session.Scene, new SceneEdit.SetPose(id, node.Pose)).RequiresReset)
                 return new(EditStatus.ResetRequired);
             engine.drag = drag;
+            engine.dragRecorded = false;
             engine.dragFrom = Session.Scene;
             engine.poser = View.GizmoMode == GizmoMode.Scale ? null : JointPoser.Of(Session.Scene, id, View.GizmoMode == GizmoMode.Rotate, file => engine.Meshes.Find(file)?.Mesh);
             return new(EditStatus.Applied);
         }
 
-        public EditOutcome? ContinueDrag(double x, double y) => engine.drag is { } drag && drag.Update(x, y) is { } edit
-            ? Session.Edit(engine.poser?.To(drag.Target, drag.Spin) ?? edit, Session.Revision) : null;
+        public EditOutcome? ContinueDrag(double x, double y)
+        {
+            if (engine.drag is not { } drag || drag.Update(x, y) is not { } edit)
+                return null;
+            var outcome = Session.Edit(engine.poser?.To(drag.Target, drag.Spin) ?? edit, Session.Revision, record: !engine.dragRecorded);
+            engine.dragRecorded |= outcome.Status == EditStatus.Applied;
+            return outcome;
+        }
 
         public void EndDrag() => engine.drag = null;
 
@@ -850,7 +866,9 @@ public sealed class Engine : IDisposable
                 if (o.Trait(TraitKeys.Joint) is { } joint)
                     edits.AddRange(joint.Values.Where(v => ((SceneObject)now).Trait(TraitKeys.Joint)?.Values[v.Key] != v.Value).Select(v => new SceneEdit.SetProperty(o.Id, TraitKeys.Joint, v.Key, v.Value)));
             }
-            Session.Edit(new SceneEdit.Batch([.. edits]), Session.Revision);
+            Session.Edit(new SceneEdit.Batch([.. edits]), Session.Revision, record: false);
+            if (engine.dragRecorded)
+                Session.DropUndo();
         }
     }
 }

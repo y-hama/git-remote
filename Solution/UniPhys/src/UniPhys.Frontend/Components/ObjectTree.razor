@@ -41,36 +41,29 @@
 @if (menu is { } at)
 {
     <div class="backdrop" @onclick="() => menu = null" @oncontextmenu="() => menu = null" @oncontextmenu:preventDefault></div>
-    <div class="popup context" style="left:@(at.X)px;top:min(@(at.Y)px, max(4px, 100vh - 752px))" data-testid="context">
-        @if (App.PrimaryNode is { IsGroup: true } meshed)
+    <div class="popup context" style="left:@(at.X)px;top:min(@(at.Y)px, max(4px, 100vh - 560px))" data-testid="context">
+        <button @onclick="Delete" data-testid="context-delete">@L["Delete"]<span class="note">Delete</span></button>
+        <button @onclick="Duplicate">@L["Duplicate"]<span class="note">Ctrl+D</span></button>
+        <button @onclick="() => { (renaming, menu) = (App.Primary, null); }" data-testid="context-rename">@L["Rename"]<span class="note">F2</span></button>
+        <button @onclick="Group" data-testid="context-group">@L["MakeGroup"]<span class="note">Ctrl+G</span></button>
+        <button data-testid="context-add" aria-expanded="@(addingHere ? "true" : "false")" @onclick="ToggleAddHere">@L["Add"]<span class="note">@(addingHere ? "▾" : "▸")</span></button>
+        @if (addingHere)
         {
-            <div class="caption" title="@L["MakeMeshHint"]">@L["MakeMesh"]</div>
-            <div class="row-buttons">
-                <button data-testid="context-mesh-hull" title="@L["SaveHullHint"]" @onclick="() => Make(meshed, MeshKind.MeshHull)">@L["Hull"]</button>
-                <button data-testid="context-mesh-outline" title="@L["SaveOutlineHint"]" @onclick="() => Make(meshed, MeshKind.MeshOutline)">@L["Outline"]</button>
-            </div>
-            <div class="row-buttons">
-                <span>@L["SmoothJoin"]</span>
-                @foreach (var width in Widths)
-                {
-                    <button data-testid="@($"context-mesh-joined-{width}")" title="@L["SaveJoinedHint"]" @onclick="() => Make(meshed, MeshKind.MeshJoined, width)">@L[$"JoinWidth{width}"]</button>
-                }
-            </div>
-            <hr />
+            <div class="submenu">@AddItems</div>
         }
-        @AddItems
         <hr />
-        <button @onclick="Delete" data-testid="context-delete">@L["Delete"]</button>
-        <button @onclick="Duplicate">@L["Duplicate"]</button>
-        <button @onclick="() => { (renaming, menu) = (App.Primary, null); }" data-testid="context-rename">@L["Rename"]</button>
-        <button @onclick="Group" data-testid="context-group">@L["MakeGroup"]</button>
-            <hr />
+        <div class="row-buttons">
+            <span>@L["JointCaption"]</span>
             @foreach (var (kind, text) in JointKinds)
             {
-                <button data-testid="@($"context-joint-{kind}")" title="@L["JoinHint"]" @onclick="() => { menu = null; App.Connect(kind); }">@L[text]</button>
+                <button data-testid="@($"context-joint-{kind}")" title="@L[text]&#10;@L["JoinHint"]" @onclick="() => { menu = null; App.Connect(kind); }">@L[text + "Short"]</button>
             }
-            <button data-testid="context-fix" title="@L["FixHint"]" @onclick="() => Fix(true)">@L["FixJoints"]</button>
-            <button data-testid="context-unfix" title="@L["FixHint"]" @onclick="() => Fix(false)">@L["UnfixJoints"]</button>
+        </div>
+        <div class="row-buttons">
+            <span>@L["FixCaption"]</span>
+            <button data-testid="context-fix" title="@L["FixJoints"]&#10;@L["FixHint"]" @onclick="() => Fix(true)">@L["FixShort"]</button>
+            <button data-testid="context-unfix" title="@L["UnfixJoints"]&#10;@L["FixHint"]" @onclick="() => Fix(false)">@L["UnfixShort"]</button>
+        </div>
         <hr />
         @if (App.PrimaryNode is { Structure: not null } chosen && App.Selected.Length == 1)
         {
@@ -94,9 +87,24 @@
             <button data-testid="context-unified" @onclick="() => Close(App.Edit(new EditItem { SetUnified = new() { Id = group.Id, Value = !group.Unified } }))">@(group.Unified ? "✓ " : "")@L["Unified"]</button>
             <hr />
             <button data-testid="context-save-group" @onclick="() => { menu = null; App.SaveGroup(group); }">@L[group.Structure is null ? "SaveGroup" : "SaveStructure"]</button>
-            <button data-testid="context-save-hull" title="@L["SaveHullHint"]" @onclick="() => { menu = null; App.SaveHull(group); }">@L["SaveHull"]</button>
-            <button data-testid="context-save-outline" title="@L["SaveOutlineHint"]" @onclick="() => { menu = null; App.SaveOutline(group); }">@L["SaveOutline"]</button>
-            <button data-testid="context-save-joined" title="@L["SaveJoinedHint"]" @onclick="() => { menu = null; App.SaveJoined(group); }">@L["SaveJoined"]</button>
+            <div class="caption" title="@L["MakeMeshHint"]">@L["MakeMesh"]</div>
+            <div class="row-buttons">
+                <button data-testid="context-mesh-hull" title="@L["SaveHullHint"]" @onclick="() => Make(group, MeshKind.MeshHull)">@L["Hull"]</button>
+                <button data-testid="context-mesh-outline" title="@L["SaveOutlineHint"]" @onclick="() => Make(group, MeshKind.MeshOutline)">@L["Outline"]</button>
+            </div>
+            <div class="row-buttons">
+                <span>@L["SmoothJoin"]</span>
+                @foreach (var width in Widths)
+                {
+                    <button data-testid="@($"context-mesh-joined-{width}")" title="@L["SaveJoinedHint"]" @onclick="() => Make(group, MeshKind.MeshJoined, width)">@L[$"JoinWidth{width}"]</button>
+                }
+            </div>
+            <div class="caption">@L["SaveMeshFile"]</div>
+            <div class="row-buttons">
+                <button data-testid="context-save-hull" title="@L["SaveHull"]&#10;@L["SaveHullHint"]" @onclick="() => { menu = null; App.SaveHull(group); }">@L["Hull"]</button>
+                <button data-testid="context-save-outline" title="@L["SaveOutline"]&#10;@L["SaveOutlineHint"]" @onclick="() => { menu = null; App.SaveOutline(group); }">@L["Outline"]</button>
+                <button data-testid="context-save-joined" title="@L["SaveJoined"]&#10;@L["SaveJoinedHint"]" @onclick="() => { menu = null; App.SaveJoined(group); }">@L["SmoothJoin"]</button>
+            </div>
         }
     </div>
 }
@@ -117,7 +125,33 @@ else if (adding)
     }
 
     private readonly HashSet<string> collapsed = [];
-    private bool adding;
+    private bool adding, addingHere;
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        App.RenameRequested += StartRename;
+    }
+
+    public override void Dispose()
+    {
+        App.RenameRequested -= StartRename;
+        base.Dispose();
+    }
+
+    // 知らせは、ほかのタブの操作からも来るので、この画面の順番で処理する。
+    private void StartRename(string id) => _ = InvokeAsync(() =>
+    {
+        renaming = id;
+        StateHasChanged();
+    });
+
+    private async Task ToggleAddHere()
+    {
+        addingHere = !addingHere;
+        if (addingHere)
+            await App.RefreshSamples();
+    }
     private (double X, double Y)? menu;
     private string? renaming, over;
     private string[] dragging = [];
@@ -246,7 +280,7 @@ else if (adding)
         if (!App.Selected.Contains(id))
             await App.Select(id);
         if (App.CanEdit)
-            menu = (e.ClientX, e.ClientY);
+            (menu, addingHere) = ((e.ClientX, e.ClientY), false);
     }
 
     private Task DropOn(NodeData node) => node.IsGroup ? Drop(node.Id, null) : Drop(node.Parent, NextOf(node));

@@ -1,5 +1,7 @@
 # 14 特殊相対論
 
+> **対象外（版 3.0、Project.md D-253）。** この機能は今のアプリには無い。以下は版 2 の記録。
+
 対応する Project.md は §4.4、§5。合格基準は [M6.md](../plan/M6.md) の L-1〜L-8。ここには M6-T01〜T05（物体の動きと衝突、見え方）を書く。
 実装は `RelativityWorld`（動き、`UniPhys.Physics.Continuum`）と、`RayTracer`・`DopplerTable`（見え方、`UniPhys.Rendering`）。
 

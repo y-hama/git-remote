@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 namespace UniPhys.Core;
 
 public enum RunState { Stopped, Running, Paused }
@@ -32,12 +34,24 @@ public sealed class SimulationSession(Scene scene, Func<Scene, IWorld>? build = 
     public Controls Controls { get; private set; }
     private IWorld? world;
 
+    /// <summary>元に戻せる回数の上限。古いものから捨てる。</summary>
+    public const int HistoryLimit = 100;
+
+    /// <summary>元に戻す・やり直すための、編集の前後のシーン。シーンは不変なので、変わらない部分は共有する。</summary>
+    public sealed record EditHistory(ImmutableList<Scene> Undo, ImmutableList<Scene> Redo)
+    {
+        public static readonly EditHistory Empty = new([], []);
+    }
+
+    public EditHistory History { get; set; } = EditHistory.Empty;
+
     /// <summary>動いた物体の今の状態。時刻0で、まだ物理の状態を作っていなければ null。</summary>
     public WorldView? Look() => world?.Look();
 
     public bool CanEdit => State != RunState.Running;
 
-    public EditOutcome Edit(SceneEdit edit, long baseRevision, bool allowReset = false)
+    /// <param name="record">元に戻せるようにするか。ドラッグのように続けて送る編集は、最初の1回だけにする。</param>
+    public EditOutcome Edit(SceneEdit edit, long baseRevision, bool allowReset = false, bool record = true)
     {
         if (!CanEdit && !IsLive(edit))
             return new(EditStatus.NotEditable);
@@ -58,10 +72,46 @@ public sealed class SimulationSession(Scene scene, Func<Scene, IWorld>? build = 
                 return new(EditStatus.ResetRequired);
             Reset();
         }
+        if (record && !ReferenceEquals(result.Scene, Scene))
+        {
+            var undo = History.Undo.Add(Scene);
+            History = new(undo.Count > HistoryLimit ? undo.RemoveAt(0) : undo, []);
+        }
         Scene = result.Scene;
         world?.Adapt(Scene);
         Revision++;
         return new(EditStatus.Applied);
+    }
+
+    /// <summary>直前の編集を元に戻すか、やり直す。表示、時間倍率、学習設定は今のままにする。</summary>
+    public EditOutcome Undo(bool redo, bool allowReset = false)
+    {
+        if (!CanEdit)
+            return new(EditStatus.NotEditable);
+        var from = redo ? History.Redo : History.Undo;
+        if (from.Count == 0)
+            return new(EditStatus.Applied);
+        if (State == RunState.Paused)
+        {
+            if (!allowReset)
+                return new(EditStatus.ResetRequired);
+            Reset();
+        }
+        var rest = from.RemoveAt(from.Count - 1);
+        History = redo ? new(History.Undo.Add(Scene), rest) : new(rest, History.Redo.Add(Scene));
+        var restored = from[^1] with { View = Scene.View, TimeScale = Scene.TimeScale, Learning = Scene.Learning };
+        if (restored.View.ActiveCamera is { } camera && (restored.Nodes.GetValueOrDefault(camera) as SceneObject)?.Trait(TraitKeys.Camera) is null)
+            restored = restored with { View = restored.View with { ActiveCamera = null } };
+        Scene = restored;
+        Revision++;
+        return new(EditStatus.Applied);
+    }
+
+    /// <summary>直前に記録した編集を、戻せるものから外す。取り消したドラッグに使う。</summary>
+    public void DropUndo()
+    {
+        if (History.Undo.Count > 0)
+            History = History with { Undo = History.Undo.RemoveAt(History.Undo.Count - 1) };
     }
 
     /// <summary>実行中でも受け付ける編集か。見え方だけを変えるカメラの設定などと、関節のモーター。</summary>
@@ -94,6 +144,7 @@ public sealed class SimulationSession(Scene scene, Func<Scene, IWorld>? build = 
     {
         Reset();
         Scene = next;
+        History = EditHistory.Empty;
         Revision++;
     }
 

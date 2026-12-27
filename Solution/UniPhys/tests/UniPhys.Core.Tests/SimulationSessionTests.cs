@@ -4,6 +4,44 @@ namespace UniPhys.Core.Tests;
 
 public class SimulationSessionTests
 {
+    [Fact]
+    public void Edits_can_be_undone_and_redone_without_changing_the_view()
+    {
+        var session = new SimulationSession(Scene.Create());
+        var id = Guid.NewGuid();
+        session.Edit(new SceneEdit.AddObject(id, "a", null, []), session.Revision);
+        session.Edit(new SceneEdit.Delete([id]), session.Revision);
+        session.SetView(session.Scene.View with { ShowGrid = false });
+
+        Assert.Equal(EditStatus.Applied, session.Undo(false).Status);
+        Assert.True(session.Scene.Nodes.ContainsKey(id));
+        Assert.False(session.Scene.View.ShowGrid);
+        session.Undo(false);
+        Assert.Empty(session.Scene.Nodes);
+        session.Undo(true);
+        Assert.True(session.Scene.Nodes.ContainsKey(id));
+
+        // 新しく編集すると、やり直せるものは無くなる。
+        session.Edit(new SceneEdit.Rename(id, "b"), session.Revision);
+        Assert.Empty(session.History.Redo);
+        session.Load(Scene.Create());
+        Assert.Empty(session.History.Undo);
+    }
+
+    [Fact]
+    public void Undo_is_refused_while_running_and_asks_before_resetting()
+    {
+        var session = new SimulationSession(Scene.Create());
+        session.Edit(new SceneEdit.AddObject(Guid.NewGuid(), "a", null, []), session.Revision);
+        session.Play();
+        Assert.Equal(EditStatus.NotEditable, session.Undo(false).Status);
+        session.Pause();
+        Assert.Equal(EditStatus.ResetRequired, session.Undo(false).Status);
+        Assert.Equal(EditStatus.Applied, session.Undo(false, true).Status);
+        Assert.Equal(RunState.Stopped, session.State);
+        Assert.Empty(session.Scene.Nodes);
+    }
+
     private static readonly Guid Ball = Guid.NewGuid();
 
     private static SimulationSession Create(RunState state)
