@@ -66,6 +66,7 @@ scripts/run.sh scenes/m0-basic.uniphys.json
 | `scenes/m2-mannequin.uniphys.json` | 人の関節の可動範囲を持つ、白一色のシンプルなマネキン。関節を選び、再生中に「目指す角度」を変えると動く。左右の目の映像が右下に並ぶ |
 | `scenes/m2-lights.uniphys.json` | 形のまま光る照明（天井の板、輪、球）と、縁のぼけた影 |
 | `scenes/m2-indirect.uniphys.json` | 跳ね返った光（間接光）。白い箱と球に、赤と緑の壁の色が映る |
+| `scenes/m2-mirrors.uniphys.json` | つやと金属・鏡の面。金の球、銀の輪、ガラス球、奥の鏡に、周りの物と照明が映る |
 | `scenes/m2-slope.uniphys.json` | 斜面を滑る箱、転がる球・円柱・輪、摩擦で止まる箱 |
 | `scenes/m2-planets.uniphys.json` | 水星から火星までの軌道。1秒で約1か月進む。球の大きさだけ広げてある |
 | `scenes/m2-asteroids.uniphys.json` | 止まっていた小惑星が、互いの引力で近づいてぶつかる。2つは弾性体、1つは剛体。1秒で10分進む |
