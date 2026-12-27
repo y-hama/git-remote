@@ -404,10 +404,10 @@
   <data name="LearningWithFluid" xml:space="preserve"><value>Train in fluid</value></data>
   <data name="LearningWithFluidHint" xml:space="preserve"><value>Trains one unit while solving the real fluid instead of the water formulas. Very slow: pick a learned result to carry over and use it for finishing</value></data>
   <data name="CompareHint" xml:space="preserve"><value>Tick to compare the progress in a graph (up to 5)</value></data>
-  <data name="CompareReward" xml:space="preserve"><value>Score (mean reward per decision, higher is better)</value></data>
-  <data name="CompareEnded" xml:space="preserve"><value>Terminated [%] (share of trials ended by Done per decision)</value></data>
+  <data name="CompareReward" xml:space="preserve"><value>Score</value></data>
+  <data name="CompareEnded" xml:space="preserve"><value>Terminated [%]</value></data>
   <data name="CompareRounds" xml:space="preserve"><value>{0} rounds</value></data>
-  <data name="CompareNote" xml:space="preserve"><value>Horizontal axis: learning rounds. Long records are averaged in bins</value></data>
+  <data name="CompareNote" xml:space="preserve"><value>Long records are averaged in bins</value></data>
   <data name="CompareReload" xml:space="preserve"><value>Reload</value></data>
   <data name="CompareNoHistory" xml:space="preserve"><value>No graph record (learned before this feature)</value></data>
   <data name="CompareSameCode" xml:space="preserve"><value>The code is the same</value></data>
@@ -419,4 +419,7 @@
   <data name="Compare_every" xml:space="preserve"><value>Decision interval</value></data>
   <data name="Compare_imageSize" xml:space="preserve"><value>Image size</value></data>
   <data name="Compare_seed" xml:space="preserve"><value>Seed</value></data>
+  <data name="CompareRewardNote" xml:space="preserve"><value>Mean reward per decision. Higher is better</value></data>
+  <data name="CompareEndedNote" xml:space="preserve"><value>Share of trials ended by Done per decision</value></data>
+  <data name="CompareAxis" xml:space="preserve"><value>Horizontal axis: learning rounds</value></data>
 </root>

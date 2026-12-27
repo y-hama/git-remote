@@ -32,6 +32,33 @@ export function start() {
         if (document.querySelector('[data-unsaved]')) e.preventDefault();
     });
     addEventListener('pagehide', () => navigator.sendBeacon('/closing'));
+    tips();
+}
+
+// 説明の i の印に重ねた時と、キーで選んだ時に、説明を出す。区画の外にはみ出せるように、画面に直接置く。
+function tips() {
+    const box = document.createElement('div');
+    box.className = 'tip-box';
+    box.setAttribute('role', 'tooltip');
+    const hide = () => box.remove();
+    const show = e => {
+        const mark = e.target instanceof Element ? e.target.closest('.tip') : null;
+        if (!mark) return hide();
+        box.textContent = mark.dataset.tip;
+        document.body.append(box);
+        const at = mark.getBoundingClientRect(), size = box.getBoundingClientRect();
+        box.style.left = Math.max(4, Math.min(at.left, innerWidth - size.width - 4)) + 'px';
+        box.style.top = (at.bottom + 6 + size.height > innerHeight ? at.top - size.height - 6 : at.bottom + 6) + 'px';
+    };
+    document.addEventListener('pointerover', show);
+    document.addEventListener('focusin', show);
+    document.addEventListener('focusout', hide);
+    document.addEventListener('scroll', hide, true);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
+    // 印を押しても、入っている欄の切り替えは起こさない。
+    document.addEventListener('click', e => {
+        if (e.target instanceof Element && e.target.closest('.tip') && !e.target.closest('button')) e.preventDefault();
+    });
 }
 
 // 画面全体のキー操作。文字を入れている所では、ブラウザとエディタの操作をそのまま使う（保存と開くだけは、ブラウザに任せない）。

@@ -60,10 +60,6 @@
                     }
                 </div>
             }
-            else
-            {
-                <p class="hint">@L["LearningPickHint"]</p>
-            }
 
             <h2>@L["LearningCheckTitle"]</h2>
             <div class="tools"><button class="wide" data-testid="learning-check" disabled="@App.Preparing" @onclick="() => App.LearningAct(LearningAction.LearningCheck)">@L[App.Preparing ? "LearningPreparing" : "LearningCheck"]</button></div>
@@ -72,8 +68,7 @@
                 <pre class="report @(report.IsError ? "error" : "")" data-testid="learning-report">@report.Text</pre>
             }
 
-            <h2>@L["LearningNames"]</h2>
-            <p class="hint">@L["LearningNamesHint"]</p>
+            <h2>@L["LearningNames"]<InfoMark Text="@($"{L["LearningNamesHint"]}\n{L["LearningPickHint"]}")" /></h2>
             @if (App.Setup?.Reason is { } reason)
             {
                 <p class="warning">@L[reason]</p>
