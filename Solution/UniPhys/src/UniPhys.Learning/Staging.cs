@@ -1,4 +1,5 @@
 using ILGPU.Runtime;
+using UniPhys.Core;
 using UniPhys.Rendering;
 
 namespace UniPhys.Learning;
@@ -13,9 +14,11 @@ public static class Staging
     /// </summary>
     /// <param name="accelerator">前の段階の形を調べる CPU のデバイス。</param>
     /// <exception cref="UserCodeException">形が合わない。</exception>
-    public static void Continue(PpoTrainer trainer, UserWorld world, Accelerator accelerator, LearnedPolicy from, Func<string, MeshBvh?> meshes)
+    public static void Continue(ITrainer trainer, UserWorld world, Accelerator accelerator, LearnedPolicy from, Func<string, MeshBvh?> meshes, string method = LearningMethods.Ppo)
     {
         var p = from.Setup.Properties;
+        if (p.Method != method)
+            throw new UserCodeException($"学習結果を引き継げません。学習手法が違います（前は {LearningMethods.Title(p.Method)}、今は {LearningMethods.Title(method)}）");
         using var before = new UserWorld(accelerator, from.Setup.Unit, from.Setup.Code, p, meshes, f => meshes(f)?.Mesh, 1);
         if (!before.ActionJoints.SequenceEqual(world.ActionJoints))
             throw new UserCodeException($"学習結果を引き継げません。行動で動かす関節が違います。前: {string.Join(", ", before.ActionJoints)}／今: {string.Join(", ", world.ActionJoints)}");

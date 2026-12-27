@@ -79,9 +79,9 @@ public sealed class PolicyTests : IDisposable
                     await Task.Delay(50);
                 }
             var (at, results) = Assert.Single(LearningRecords.List(folder));
-            // 何回記録しても、残るのは最新と一番よいものの2つ。
+            // 何回記録しても、学習結果は最新と一番よいものの2つ。ほかは一覧と、回ごとの記録。
             Assert.Equal([false, true], results.Select(r => r.Best));
-            Assert.Equal(3, Directory.GetFiles(at).Length);
+            Assert.Equal(4, Directory.GetFiles(at).Length);
             var policy = LearnedPolicy.Load(Path.Combine(at, results[0].File));
             Assert.Equal(results[0].Round, policy.Round);
 

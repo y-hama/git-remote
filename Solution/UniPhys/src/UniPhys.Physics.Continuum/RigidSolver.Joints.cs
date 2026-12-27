@@ -66,7 +66,43 @@ public sealed partial class RigidSolver
     }
 
     /// <summary>関節のモーターとブレーキを変える。次のステップから効く。</summary>
-    public void SetMotor(int joint, JointMotor? motor, double brake) => (joints[joint].Motor, joints[joint].Brake) = (motor, brake);
+    public void SetMotor(int joint, JointMotor? motor, double brake)
+    {
+        (joints[joint].Motor, joints[joint].Brake) = (motor, brake);
+        responding = null;
+    }
+
+    /// <summary>動く物をつなぐ関節があるか。</summary>
+    public bool Jointed => islands.Length > 0;
+
+    /// <summary>Respond で使う、今の配置の関節の組と、それを求めた時間刻み。</summary>
+    private (Linkage[] Links, double Time)? responding;
+
+    /// <summary>
+    /// 物体の属するまとまりの中心に、力積と角力積を同時に加えた時の、速度と角速度の変化を、関節で伝わる分まで含めて求める。物は動かさない。
+    /// 強さに余裕のあるモーターは、その速さを保つとみなす。
+    /// </summary>
+    /// <param name="bodies">力積を受けるまとまりの中の、物体の番号。まとまりごとに1つ。</param>
+    public void Respond(IReadOnlyList<int> bodies, ReadOnlySpan<Vector3D> impulses, ReadOnlySpan<Vector3D> turns, Span<Vector3D> velocity, Span<Vector3D> angular, double time)
+    {
+        if (responding is not { } known || Math.Abs(known.Time - time) > 0.05 * time)
+            responding = known = (Damped(time, weak).Links, time);
+        var places = Places();
+        var (v, w) = (new Vector3D[places.Length], new Vector3D[places.Length]);
+        for (var i = 0; i < bodies.Count; i++)
+        {
+            var g = parts[bodies[i]].Group;
+            (v[g], w[g]) = (impulses[i] * places[g].Lightness, places[g].Inverse * turns[i]);
+        }
+        var speeds = new Speeds(places, Chains(known.Links), v, w);
+        foreach (var links in known.Links)
+            speeds.Aim(links, null);
+        for (var i = 0; i < bodies.Count; i++)
+        {
+            var g = parts[bodies[i]].Group;
+            (velocity[i], angular[i]) = (v[g], w[g]);
+        }
+    }
 
     /// <summary>関節でつながって一緒に動く、まとまりと関節の番号の組。Depth は、輪が無い時の、まとまりごとの根からの深さ。</summary>
     private sealed record Island(int[] Members, int[] Joints, int[]? Depth);

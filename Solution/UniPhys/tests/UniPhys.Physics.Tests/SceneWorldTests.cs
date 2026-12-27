@@ -1,4 +1,4 @@
-using System.Collections.Immutable;
+﻿using System.Collections.Immutable;
 using UniPhys.Compute;
 using UniPhys.Core;
 using UniPhys.Physics.Continuum;
@@ -365,6 +365,98 @@ public sealed class SceneWorldTests : IDisposable
         Edit(new SceneEdit.SetProperty(water, TraitKeys.Shape, "size", new PropertyValue.Vector(new(0.4, 0.4, 0.3))),
             new SceneEdit.SetProperty(water, TraitKeys.Dynamics, "density", new PropertyValue.Real(1000)));
         return water;
+    }
+
+    /// <summary>
+    /// 水の中で、モーターで角度を保った2つの箱は、「一体」にした2つの箱と同じように浮き上がる。
+    /// 関節のある体と水を一緒に解いていれば、水を押しのけて動かす重さも、体の全体にかかる。
+    /// </summary>
+    [Fact]
+    public void Jointed_bodies_move_in_water_as_one_when_the_joint_holds()
+    {
+        Edit(new SceneEdit.SetGravity(new(0, 0, -9.80665)));
+        Pool();
+        var pool = scene;
+        (Guid, Guid) Pair()
+        {
+            // 左は軽く、右は水より重いので、浮力と重さが、体を回そうとする。
+            var (left, right) = (Add("box", new(-0.07, 0, 0.1), "rigid"), Add("box", new(0.07, 0, 0.1), "rigid"));
+            foreach (var (id, density) in new[] { (left, 400.0), (right, 1200.0) })
+            {
+                Edit(new SceneEdit.SetProperty(id, TraitKeys.Shape, "size", new PropertyValue.Vector(new(0.08, 0.07, 0.07))));
+                Material(id, density, 1e10);
+            }
+            return (left, right);
+        }
+        (Vector3D, Vector3D, double) Run(Guid left, Guid right)
+        {
+            using var world = new SceneWorld(scene, Accelerator, _ => null, Coarse with { WaterCells = 12_000 });
+            var steps = (int)Math.Ceiling(0.4 / world.TimeStep);
+            for (var k = 0; k < steps; k++)
+                world.Step();
+            var view = world.Look();
+            Assert.Null(world.Halt);
+            Assert.True(Math.Abs(view.Total.MassError) < 1e-5, $"mass {view.Total.MassError}");
+            // 「一体」の中の物は、グループの姿勢から求める。
+            Pose Of(Guid id) => view.Poses.TryGetValue(id, out var own) ? own : view.Poses[scene.TopGroup(id)!.Value] * scene.Nodes[id].Pose;
+            var (a, b) = (Of(left), Of(right));
+            return (a.Position, b.Position, (b.Position - a.Position).Length);
+        }
+
+        var (l, r) = Pair();
+        var (edit, made) = JointPlanner.Connect(scene, [l, r], "hinge", "関節", _ => null);
+        Edit(edit);
+        var joint = made.Single();
+        Edit(new SceneEdit.SetProperty(joint, TraitKeys.Joint, "turnMotor", new PropertyValue.Text("place")),
+            new SceneEdit.SetProperty(joint, TraitKeys.Joint, "torque", new PropertyValue.Real(100)));
+        var jointed = Run(l, r);
+        // 関節は離れない。
+        Assert.InRange(jointed.Item3, 0.09, 0.141);
+
+        scene = pool;
+        (l, r) = Pair();
+        var group = Guid.NewGuid();
+        Edit(new SceneEdit.AddGroup(group, "一体", null), new SceneEdit.SetUnified(group, true), new SceneEdit.Move([l, r], group, 0));
+        var whole = Run(l, r);
+        Assert.InRange(Math.Max((jointed.Item1 - whole.Item1).Length, (jointed.Item2 - whole.Item2).Length), 0, 0.004);
+    }
+
+    /// <summary>辺 0.1 m の立方体を1つ、水面が z = level の大きな式の水に置いて、time の間動かした後の高さと、下向きでない速さを返す。</summary>
+    private (double Height, double Speed) Immersed(double density, double level, double time)
+    {
+        scene = Scene.Create();
+        Edit(new SceneEdit.SetGravity(new(0, 0, -9.80665)));
+        var water = Add("box", new(0, 0, level - 50), "fluid");
+        Edit(new SceneEdit.SetProperty(water, TraitKeys.Shape, "size", new PropertyValue.Vector(new(20, 20, 100))),
+            new SceneEdit.SetProperty(water, TraitKeys.Dynamics, "density", new PropertyValue.Real(1000)));
+        var body = Add("box", Vector3D.Zero, "rigid");
+        Material(body, density, 1e10);
+        using var batch = new SceneBatch(scene, Accelerator, _ => null, 1);
+        var steps = (int)Math.Round(time / batch.TimeStep);
+        for (var k = 0; k < steps - 1; k++)
+            batch.Step();
+        var before = batch.Poses(0).Single(p => p.Id == body).Pose.Position.Z;
+        batch.Step();
+        var after = batch.Poses(0).Single(p => p.Id == body).Pose.Position.Z;
+        Assert.Equal(BatchFailure.None, batch.Failure);
+        return (after, (after - before) / batch.TimeStep);
+    }
+
+    /// <summary>たくさんの世界の式の水（仕様08）。浮力、付加質量、抵抗が理論の値になる。</summary>
+    [Fact]
+    public void Formula_water_of_many_worlds_matches_theory()
+    {
+        const double g = 9.80665;
+        // 深い所の、水と同じ密度の物は、止まったまま。
+        Assert.InRange(Immersed(1000, 10, 1).Height, -1e-4, 1e-4);
+        // 動き始めは、(浮力 − 重さ) ÷ (質量 + 付加質量)。水の半分の密度では g/2。
+        var (rise, _) = Immersed(500, 10, 0.05);
+        Assert.InRange(rise / (0.5 * g / 2 * 0.05 * 0.05), 0.95, 1.05);
+        // 沈み続けると、重さと浮力の差が抵抗とつり合う速さになる。抵抗は前の面の ½ρv² と、横の4面の摩擦。
+        var terminal = Math.Sqrt((2000 - 1000) * 0.001 * g / (0.5 * 1000 * (BatchWater.Drag * 0.01 + BatchWater.Friction * 0.04)));
+        Assert.InRange(-Immersed(2000, 10, 3).Speed / terminal, 0.98, 1.02);
+        // 水の半分の密度の物は、中心を水面にして浮かぶ。
+        Assert.InRange(Immersed(500, 0, 8).Height, -0.008, 0.008);
     }
 
     /// <summary>水に浸かった床に置いた軽い箱は浮き上がり、重い球は床に残る。質量は変わらず、エネルギーは増えない。</summary>

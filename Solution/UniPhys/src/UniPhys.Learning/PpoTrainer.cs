@@ -37,7 +37,7 @@ public struct PpoRates
 
 /// <summary>たくさんの世界で試しながら、方策を少しずつ良くする（PPO。Schulman ほか、2017）。</summary>
 /// <remarks>経験も網も、デバイスのメモリに置いたままにする。CPU へ写すのは Read の時だけ。1つのスレッドから使う。</remarks>
-public sealed class PpoTrainer : IDisposable
+public sealed class PpoTrainer : ITrainer
 {
     private readonly ILearningWorld world;
     private readonly PpoSettings settings;
@@ -113,10 +113,11 @@ public sealed class PpoTrainer : IDisposable
     }
 
     /// <summary>方策の網の、初めの層の幅。</summary>
-    internal int FirstWidth => settings.Policy.Count > 0 ? settings.Policy[0] : world.Actions;
+    public int FirstWidth => settings.Policy.Count > 0 ? settings.Policy[0] : world.Actions;
 
     /// <summary>今までに学習した回数。</summary>
     public int Round { get; private set; }
+    public int Steps => settings.Steps;
 
     public void Dispose()
     {

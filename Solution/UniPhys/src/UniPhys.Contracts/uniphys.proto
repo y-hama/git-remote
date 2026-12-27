@@ -40,6 +40,7 @@ service LearningService {
   rpc SaveResult(PathRequest) returns (Result);      // 学習中の最新の結果を保存する
   rpc LoadResult(PathRequest) returns (Result);      // 学習結果を読み込み、普段のシーンの体を自律で動かす
   rpc ListResults(Empty) returns (ResultList);       // 学習中に記録した学習結果の一覧
+  rpc CompareResults(CompareRequest) returns (Comparison);  // 学習を実行した分ごとの記録を、見比べる
   rpc SetSource(PathRequest) returns (Result);       // 次の学習が引き継ぐ学習結果。空のパスは、初めから学ぶ
 }
 service ViewService {
@@ -173,6 +174,8 @@ message LearningSetupData {
   int32 every = 5;        // 方策を呼ぶ間隔（物理のステップ数）
   int32 image_size = 6;
   int32 seed = 7;
+  bool fluid = 16;       // 実際の流体を解きながら、1つのユニットで学ぶ
+  string method = 17;     // 学習手法。"ppo" か "sac"
   // ここから下は Get だけが返す。コードで指せる名前。調べられない時は reason
   repeated string bodies = 8;
   repeated string joints = 9;
@@ -204,11 +207,32 @@ message LearningData {
   bool autonomous = 9;          // 読み込んだ結果で、普段のシーンを動かしている
   string autonomy_error = 10;
   bool recorded = 11;           // 今の学習の学習結果を記録した
+  FluidCheckData check = 12;    // 流体のあるシーンで自律で動かしている間だけ
+}
+
+message FluidCheckData {
+  double time = 1;       // 動かし始めてからの時間 [s]
+  double fluid = 2;      // 実際の流体の中で進んだ距離 [m]
+  double formula = 3;    // 式の水の中で進んだ距離 [m]
+  double apart = 4;      // 進んだ先のずれ [m]
+  double turn = 5;       // 向きのずれ [rad]
 }
 
 message ResultList { repeated ResultRun runs = 1; }
 message ResultRun { string name = 1; repeated ResultEntry results = 2; }   // 学習を1回実行した分。最新と一番よいもの
 message ResultEntry { string path = 1; int64 round = 2; double score = 3; bool best = 4; string title = 5; }  // title は、コードの先頭の説明
+
+message CompareRequest { repeated string runs = 1; }   // ResultRun の name
+message Comparison { repeated ComparedRun runs = 1; repeated ComparedSetting settings = 2; }
+message ComparedRun {
+  string name = 1;
+  string title = 2;
+  repeated int64 rounds = 3;
+  repeated double rewards = 4;
+  repeated double ended = 5;
+  repeated string changes = 6;   // 最初の学習のコードとの違い。"- " は最初だけ、"+ " はこの学習だけの行
+}
+message ComparedSetting { string key = 1; repeated string values = 2; }   // values は、runs と同じ順
 
 message NewSceneRequest {}
 message PathRequest { string path = 1; }

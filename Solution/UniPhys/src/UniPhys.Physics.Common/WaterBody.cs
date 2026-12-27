@@ -33,6 +33,14 @@ public interface IWaterBodies
     void Push(int index, Vector3D impulse, Vector3D turn);
     /// <summary>固体を time だけ進め、Bodies の位置と動きを今の値にする。</summary>
     void Advance(double time);
+    /// <summary>固体どうしがつながっていて、1つに加えた力積で、ほかも動くか。</summary>
+    bool Linked => false;
+    /// <summary>
+    /// つながった固体の中心に、力積と角力積を同時に加えた時の、固体ごとの速度と角速度の変化を求める。固体は動かさない。
+    /// </summary>
+    /// <param name="time">この応答を使う時間刻み。抵抗やモーターの効き方を決める。</param>
+    void Respond(ReadOnlySpan<Vector3D> impulses, ReadOnlySpan<Vector3D> turns, Span<Vector3D> velocity, Span<Vector3D> angular, double time) =>
+        throw new NotSupportedException();
 }
 
 /// <summary>互いに触れず、一様な重力と水だけを受けて動く固体。水のソルバの確認に使う。</summary>

@@ -169,6 +169,13 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
             var results = page.GetByTestId("results-dialog");
             // 学習を止めた時に、学習結果が記録されている。
             await Expect(results.GetByTestId("results-run").First).ToBeVisibleAsync(new() { Timeout = 30000 });
+            // チェックを付けた学習の記録を、グラフと表で見比べる。
+            await results.GetByTestId("results-compare").First.CheckAsync();
+            await Expect(results.GetByTestId("compare-reward").Locator("polyline")).ToHaveCountAsync(1);
+            await Expect(results.GetByTestId("compare-settings")).ToBeVisibleAsync();
+            await Shot(page, "learning-compare");
+            await results.GetByTestId("results-compare").First.UncheckAsync();
+            await Expect(results.GetByTestId("compare-view")).ToHaveCountAsync(0);
             await Shot(page, "7-学習結果の一覧");
             await results.GetByTestId("results-open").ClickAsync();
             await page.GetByTestId("entry").Filter(new() { HasText = "結果の保存" }).ClickAsync();
@@ -200,6 +207,20 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
             await page.GetByTestId("learning-open").ClickAsync();
             await page.GetByTestId("learning-carry-clear").ClickAsync();
             await Expect(page.GetByTestId("learning-carry-name")).ToHaveCountAsync(0);
+
+            // 学習手法は SAC に替えられ、選んだ手法はユニットと一緒に残る。
+            var method = page.GetByTestId("learning-method");
+            await Expect(method).ToHaveValueAsync("ppo");
+            await method.SelectOptionAsync("sac");
+            await Shot(page, "15-手法をSACにする");
+            await page.GetByTestId("learning-run").ClickAsync();
+            await Expect(status).ToContainTextAsync(new Regex("8 ユニット  更新 [1-9]"), new() { Timeout = 60000 });
+            await page.GetByTestId("learning-stop").ClickAsync();
+            await Expect(status).ToHaveCountAsync(0);
+            await page.GetByTestId("learning-open").ClickAsync();
+            await Expect(method).ToHaveValueAsync("sac");
+            await method.SelectOptionAsync("ppo");
+            await Expect(method).ToHaveValueAsync("ppo");
             await page.GetByTestId("learning-close").ClickAsync();
 
             // ロボットの無いシーンでは、学んだロボットを呼び出して動かす。
@@ -213,6 +234,52 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
             await Expect(autonomy).ToContainTextAsync("自律動作中", new() { Timeout = 30000 });
             await Expect(robot.First).ToBeVisibleAsync();
             await Shot(page, "9-呼び出して自律動作");
+            await page.GetByTestId("autonomy-stop").ClickAsync();
+        }
+        finally
+        {
+            File.Delete(result);
+        }
+    }
+
+    [Fact]
+    public async Task 水中の学習の進捗表示に流体と式の水の差が出る()
+    {
+        var page = await app.Open();
+        await app.Scenes.LoadSceneAsync(new() { Path = Path.Combine(AppFixture.Root.FullName, "scenes", "learning", "swimmer.uniphys-learn.json") });
+        await page.SetViewportSizeAsync(1280, 720);
+        await Expect(page.GetByTestId("node").First).ToBeVisibleAsync();
+        await Shot(page, "water-1-シーン");
+        await page.GetByTestId("learning-open").ClickAsync();
+        await page.GetByTestId("learning-units").FillAsync("8");
+        await page.GetByTestId("learning-units").BlurAsync();
+        await Expect(page.GetByTestId("learning-fluid")).Not.ToBeCheckedAsync();
+        await Shot(page, "water-0-学習設定");
+        await page.GetByTestId("learning-run").ClickAsync();
+        await Expect(page.GetByTestId("learning-status")).ToContainTextAsync(new Regex("更新 [1-9]"), new() { Timeout = 30000 });
+        // 学習結果を保存してシーンで動かすと、流体と式の水の差が下に出る。
+        await page.GetByTestId("result-save").ClickAsync();
+        await page.GetByTestId("file-name").FillAsync("泳ぎの保存");
+        await page.GetByTestId("file-accept").ClickAsync();
+        await Expect(page.GetByTestId("files")).ToHaveCountAsync(0);
+        var result = Path.Combine(AppFixture.Root.FullName, "scenes", "learning", "泳ぎの保存.uniphys-policy.json");
+        await page.GetByTestId("learning-stop").ClickAsync();
+        await Expect(page.GetByTestId("learning-status")).ToHaveCountAsync(0);
+        try
+        {
+            await page.GetByTestId("result-load").ClickAsync();
+            await page.GetByTestId("results-dialog").GetByTestId("results-open").ClickAsync();
+            await page.GetByTestId("entry").Filter(new() { HasText = "泳ぎの保存" }).ClickAsync();
+            await page.GetByTestId("file-accept").ClickAsync();
+            await Expect(page.GetByTestId("fluid-check")).ToBeVisibleAsync(new() { Timeout = 20000 });
+            // 流体の計算は CPU では実時間より遅いので、少し進んで差が出てから撮る。
+            if (Environment.GetEnvironmentVariable("UNIPHYS_SHOTS") is { Length: > 0 })
+                await Task.Delay(8000);
+            await Shot(page, "water-2-差の表示");
+            // 「近似」タブに、学習の水が式であることを示す。
+            await page.GetByTestId("StatApproximation").ClickAsync();
+            await Expect(page.GetByTestId("approximations")).ToContainTextAsync("学習の水");
+            await Shot(page, "water-3-近似");
             await page.GetByTestId("autonomy-stop").ClickAsync();
         }
         finally

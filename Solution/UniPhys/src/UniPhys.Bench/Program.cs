@@ -26,6 +26,20 @@ if (args is ["learning", "stages", ..])
         Path.Combine("scenes", "results", $"stages-{DateTime.Now:yyyy-MM-dd_HH-mm-ss}"));
     return;
 }
+// learning compare <ppo|sac> [回数] [成績を測る間隔]: 振り子で、経験の数と時間を比べる
+if (args is ["learning", "compare", var method, ..])
+{
+    LearningVerification.Pendulum("scenes", args.Length > 3 ? int.Parse(args[3]) : 200, 1, method, args.Length > 4 ? int.Parse(args[4]) : 20);
+    return;
+}
+// learning stand <ppo|sac> [回数] [ユニット数]: 四足歩行ロボットの「立つ」段階を学ぶ
+if (args is ["learning", "stand", var how, ..])
+{
+    var count = args.Length > 3 ? int.Parse(args[3]) : 300;
+    LearningVerification.Stages("scenes", [count], args.Length > 4 ? int.Parse(args[4]) : 256,
+        Path.Combine("scenes", "results", $"stand-{how}-{DateTime.Now:yyyy-MM-dd_HH-mm-ss}"), how, standOnly: true);
+    return;
+}
 if (args is ["learning", "quadruped", ..])
 {
     LearningVerification.Quadruped("scenes", args.Length > 2 ? int.Parse(args[2]) : 1500);

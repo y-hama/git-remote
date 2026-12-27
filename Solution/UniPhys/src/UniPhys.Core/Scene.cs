@@ -84,7 +84,16 @@ public enum ElasticMethod { Gpr, Mpm }
 /// <param name="TrialTime">1回の試しの長さ [s]。</param>
 /// <param name="Every">方策を呼ぶ間隔。物理のステップの数。</param>
 /// <param name="ImageSize">学習で使うカメラの画像の、一辺の画素の数。</param>
-public sealed record LearningProperties(int Units = 256, double Speed = 0, double TrialTime = 10, int Every = 5, int ImageSize = 32, int Seed = 1);
+/// <param name="Fluid">水を式で表さず、実際の流体を解きながら1つのユニットで学ぶ（追加の学習）。</param>
+public sealed record LearningProperties(int Units = 256, double Speed = 0, double TrialTime = 10, int Every = 5, int ImageSize = 32, int Seed = 1, bool Fluid = false, string Method = LearningMethods.Ppo);
+
+/// <summary>学習手法の名前。保存する値。</summary>
+public static class LearningMethods
+{
+    public const string Ppo = "ppo", Sac = "sac";
+    public static bool Known(string method) => method is Ppo or Sac;
+    public static string Title(string method) => method.ToUpperInvariant();
+}
 
 /// <summary>学習設定。何を学ばせるかは、すべてユーザが決める。</summary>
 /// <param name="Unit">ユニット（学習させる環境の物の配置）。学習設定を持たないシーン。</param>

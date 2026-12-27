@@ -1,4 +1,4 @@
-using System.Numerics;
+﻿using System.Numerics;
 using System.Runtime.CompilerServices;
 using ILGPU;
 
@@ -21,6 +21,9 @@ public struct BatchLayout
     public int Stage;
     /// <summary>帯電した物体があるか。無い世界では、電気の力の計算をしない。</summary>
     public int Charged;
+    /// <summary>式の水があるか。ある時は Charged も立て、水の力を外からの力に加える。</summary>
+    public int Water;
+    public int WaterAt, WetAt, SampleAt;
     /// <summary>物体の数。</summary>
     public int Parts;
     /// <summary>1ステップを分けて実行する時の、今の回（0 から）と、回の数。1 なら分けない。</summary>
@@ -46,6 +49,8 @@ internal static class BatchSize
     /// <summary>物体1つの、変わらない性質の数。</summary>
     public const int Body = 16, Part = 16, Joint = 25;
     public const int BodyWhole = 12, PartWhole = 2, PairWhole = 7;
+    /// <summary>水の直方体の角2つと密度。物体ごとの、点の先頭、数、付加質量。点ごとの、位置と面積の向き。</summary>
+    public const int Water = 7, Wet = 3, Sample = 6;
     /// <summary>位置、位置の端数、向き、運動量、角運動量。</summary>
     public const int Motion = 16;
     /// <summary>関節1つの、今の値、位相、前の力4つ、値の端数、玉の関節の相対的な向き。</summary>

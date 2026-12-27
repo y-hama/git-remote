@@ -39,8 +39,18 @@ public sealed class RigidWaterBodies : IWaterBodies
         var at = bodies[index].Position + origin;
         Given = (Given.Momentum + impulse, Given.Angular + Vector3D.Cross(at, impulse) + turn);
         solids.Push(first[index], impulse, at, turn);
-        (bodies[index].Velocity, bodies[index].Angular) = Speed(index);
+        // 関節があると、つながったほかの固体の速さも変わる。
+        if (solids.Jointed)
+            for (var i = 0; i < bodies.Length; i++)
+                (bodies[i].Velocity, bodies[i].Angular) = Speed(i);
+        else
+            (bodies[index].Velocity, bodies[index].Angular) = Speed(index);
     }
+
+    public bool Linked => solids.Jointed;
+
+    public void Respond(ReadOnlySpan<Vector3D> impulses, ReadOnlySpan<Vector3D> turns, Span<Vector3D> velocity, Span<Vector3D> angular, double time) =>
+        solids.Respond(first, impulses, turns, velocity, angular, time);
 
     public void Advance(double time)
     {

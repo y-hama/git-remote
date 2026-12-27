@@ -678,6 +678,8 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
             Editing = s.EditingUnit, Running = run is not null && progress.Error.Length == 0, Watching = run?.Watching == true,
             Rounds = progress.Rounds, Reward = progress.Reward, Ratio = progress.Ratio, Units = run?.Units ?? 0, Error = progress.Error,
         };
+        if (autonomy?.Check is { } check)
+            status.Learning.Check = new() { Time = check.Time, Fluid = check.Fluid, Formula = check.Formula, Apart = check.Apart, Turn = check.Turn };
         if (s.Selection is { } id && s.Scene.Nodes.ContainsKey(id))
         {
             var pose = s.Shown.WorldPose(id);
@@ -775,6 +777,17 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
                 if (a.Value >= a.Bound && a.Advice is { } advice)
                     status.Physics.Advice ??= advice.ToProto();
             }
+        }
+        // 式の水を使っている間は、「近似」タブに示す。
+        if (run?.FormulaWater == true || autonomy?.Check is not null)
+        {
+            status.Physics ??= new();
+            status.Physics.Approximations.Add(new ApproximationData
+            {
+                Target = new LocalizedText("学習の水（多数の世界）", "Water while learning (many worlds)").ToProto(),
+                Limit = new LocalizedText("流れ、乱れ、水面の波が無く、付加質量は向きによらない", "No flow, wake or surface waves; added mass is the same in every direction").ToProto(),
+                Basis = new LocalizedText("浮力、速さの2乗の抵抗（係数 1）、こすれ（0.01）、付加質量 0.5ρV の式", "Formulas for buoyancy, quadratic drag (coefficient 1), skin friction (0.01) and added mass 0.5ρV").ToProto(),
+            });
         }
         if (s.Output is { } output)
             status.Output = new() { Id = output.Id, Kind = (OutputKindData)output.Kind, Phase = (OutputPhaseData)output.Phase, Progress = output.Progress, Path = output.Path, Message = output.Message?.ToProto() };

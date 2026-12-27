@@ -1,4 +1,4 @@
-using System.Numerics;
+﻿using System.Numerics;
 using System.Runtime.CompilerServices;
 
 namespace UniPhys.Physics.Continuum;
@@ -208,7 +208,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
     /// （球では正確）、2つの外接球の半径の和より近い分は、一様に帯電した球の中と同じように距離に比例して弱める。
     /// </summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void Charge(in BatchCell<T, TMemory> c)
+    private static void Charge(in BatchCell<T, TMemory> c, Vec3<T> gravity)
     {
         for (var i = 0; i < c.At.Bodies * 6; i++)
             c.W(c.At.OutsideAt + i, T.Zero);
@@ -237,6 +237,62 @@ internal static partial class BatchStep<T, TReal, TMemory>
             c.WV(slot, c.WV(slot) + force);
             c.WV(slot + 3, c.WV(slot + 3) + Vec3<T>.Cross(arm, force));
         }
+        if (c.At.Water != 0)
+            Soak(c, gravity);
+    }
+
+    /// <summary>
+    /// 式の水が物体に働く力を OutsideAt に足す。表面の点ごとに、水圧（合計が浮力になる）、面に向かって進む抵抗、面に沿う摩擦を求める。
+    /// 付加質量として重くした分の重力は、水に触れている間は打ち消す。
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void Soak(in BatchCell<T, TMemory> c, Vec3<T> gravity)
+    {
+        var w = c.At.WaterAt;
+        var (low, high, density) = (c.FV(w), c.FV(w + 3), c.F(w + 6));
+        var weight = density * Length(gravity);
+        for (var p = 0; p < c.At.Parts; p++)
+        {
+            var (at, a) = (PartAt(c, p), BodyOf(c, p));
+            if (!Moves(c, a))
+                continue;
+            var wet = c.At.WetAt + p * BatchSize.Wet;
+            int first = TReal.ToInt(c.F(wet)), count = TReal.ToInt(c.F(wet + 1));
+            var turn = Turn(c, a);
+            var own = new Quat<T>(c.F(at + 3), c.F(at + 4), c.F(at + 5), c.F(at + 6));
+            var middle = turn.Rotate(c.FV(at));
+            var center = Center(c, a) + Fraction(c, a);
+            var (velocity, angular) = (Velocity(c, a), Angular(c, a));
+            var (force, moment, under) = (Zero, Zero, T.Zero);
+            for (var i = first; i < first + count; i++)
+            {
+                var from = c.At.SampleAt + i * BatchSize.Sample;
+                var arm = middle + turn.Rotate(own.Rotate(c.FV(from)));
+                var point = center + arm;
+                if (point.Z >= high.Z || point.Z <= low.Z || point.X < low.X || point.X > high.X || point.Y < low.Y || point.Y > high.Y)
+                    continue;
+                var area = turn.Rotate(own.Rotate(c.FV(from + 3)));
+                var size = Length(area);
+                under += size;
+                var normal = area * (T.One / T.Max(size, N(1e-12)));
+                var push = area * (-weight * (high.Z - point.Z));
+                var moving = velocity + Vec3<T>.Cross(angular, arm);
+                var forward = Vec3<T>.Dot(moving, normal);
+                if (forward > T.Zero)
+                    push = push - normal * (N(0.5 * BatchWater.Drag) * density * forward * forward * size);
+                var slide = moving - normal * forward;
+                push = push - slide * (N(0.5 * BatchWater.Friction) * density * Length(slide) * size);
+                force += push;
+                moment += Vec3<T>.Cross(arm, push);
+            }
+            // 水に少しでも触れていれば、すべて打ち消す。浮く高さが、本当の重さで決まるようにするため。
+            var back = under > T.Zero ? gravity * -c.F(wet + 2) : Zero;
+            force += back;
+            moment += Vec3<T>.Cross(middle, back);
+            var slot = c.At.OutsideAt + a * 6;
+            c.WV(slot, c.WV(slot) + force);
+            c.WV(slot + 3, c.WV(slot + 3) + moment);
+        }
     }
 
     /// <summary>組の全体に外から働く電気の力と、O のまわりのモーメント。</summary>
@@ -257,7 +313,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void MakeBias(in BatchCell<T, TMemory> c, Vec3<T> gravity, int to)
     {
-        Charge(c);
+        Charge(c, gravity);
         for (var b = 0; b < c.At.Bodies; b++)
         {
             // 自由度の速さが変わらない時の、O での加速度。
