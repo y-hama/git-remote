@@ -64,7 +64,7 @@ public static class LearningVerification
     }
 
     /// <summary>
-    /// 立つ、歩く、光を探すを順に学ぶ。各段階は、前の段階の学習結果を引き継ぐ。段階ごとに学習結果を保存し、
+    /// 安定して歩く、目指す方向へ進む、壁を避けるを順に学ぶ。各段階は、前の段階の学習結果を引き継ぐ。段階ごとに学習結果を保存し、
     /// 探る動きを付けない 32 回の試しで、転んだ回数、進んだ距離、明かりに着いた回数を数える。
     /// </summary>
     public static void Stages(string folder, int[] rounds, int units, string output)
@@ -74,10 +74,10 @@ public static class LearningVerification
         using var cpu = devices.CreateCpuAccelerator();
         Console.WriteLine($"デバイス: {accelerator.Name}、ユニット {units} 個、結果の保存先 {Path.GetFullPath(output)}-stage1〜3");
         LearnedPolicy? before = null;
-        string[] names = ["1-stand", "2-walk", ""];
+        string[] names = ["1-walk", "2-steer", "3-avoid"];
         for (var stage = 0; stage < names.Length; stage++)
         {
-            var file = "hidden-light-quadruped" + (names[stage].Length > 0 ? "-" + names[stage] : "") + ".uniphys-learn.json";
+            var file = $"apply-quadruped-{names[stage]}.uniphys-learn.json";
             var setup = SceneSerializer.Load(Path.Combine(folder, "learning", file), out _).Learning!;
             var p = setup.Properties;
             using var world = new UserWorld(accelerator, setup.Unit, setup.Code, p, _ => null, _ => null, units);
@@ -109,7 +109,8 @@ public static class LearningVerification
         var p = setup.Properties;
         using var test = new UserWorld(accelerator, setup.Unit, setup.Code, p with { Seed = p.Seed + 99 }, _ => null, _ => null, trials);
         var names = UserWorld.NamesOf(cpu, setup.Unit, _ => null);
-        int torso = names.Bodies.ToList().IndexOf("Torso"), lamp = names.Bodies.ToList().IndexOf("Lamp");
+        int Named(string name) => names.Bodies.Index().Single(b => b.Item == name || b.Item.EndsWith("." + name, StringComparison.Ordinal)).Index;
+        int torso = Named("Torso"), lamp = Named("Lamp");
         using var seen = accelerator.Allocate1D<float>(trials * test.Observations);
         using var all = accelerator.Allocate1D<float>(trials * test.States);
         using var action = accelerator.Allocate1D<float>(trials * test.Actions);

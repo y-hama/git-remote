@@ -13,7 +13,7 @@ public sealed class UserWorld : ILearningWorld
 {
     private readonly SceneBatch scene;
     private CameraBatch? cameras;
-    private readonly Func<CameraBatch>? eyesFor;
+    private Func<CameraBatch>? eyesFor;
     private Scene lit = null!;
     /// <summary>試しを打ち切らず、ばらつきも加えずに動かし続ける。</summary>
     private readonly bool free;
@@ -131,6 +131,12 @@ public sealed class UserWorld : ILearningWorld
             Restart();
             See();
             var counts = observationCounts.GetAsArray();
+            // See が無ければ、画像は使わないので描かない。
+            if (cameras is not null && featureCounts.GetAsArray().Max() == 0)
+            {
+                cameras.Dispose();
+                (cameras, eyesFor) = (null, null);
+            }
             Observations = counts[0];
             if (Observations is 0 or > Observation.Most)
                 throw new UserCodeException(Observations == 0 ? "Observe で、方策に見せる値を1つ以上 Add してください" : $"Observe の値は {Observation.Most} 個までです");

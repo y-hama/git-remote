@@ -17,47 +17,46 @@ public sealed class StagingTests : IDisposable
         var folder = new DirectoryInfo(AppContext.BaseDirectory);
         while (!File.Exists(Path.Combine(folder!.FullName, "UniPhys.slnx")))
             folder = folder.Parent;
-        return SceneSerializer.Load(Path.Combine(folder.FullName, "scenes", "learning", $"hidden-light-quadruped{name}.uniphys-learn.json"), out _).Learning!;
+        return SceneSerializer.Load(Path.Combine(folder.FullName, "scenes", "learning", $"apply-quadruped-{name}.uniphys-learn.json"), out _).Learning!;
     }
 
-    private UserWorld World(LearningSetup setup, string? code = null) => new(Accelerator, setup.Unit, code ?? setup.Code, setup.Properties, _ => null, _ => null, 4);
+    private UserWorld World(LearningSetup setup) => new(Accelerator, setup.Unit, setup.Code, setup.Properties, _ => null, _ => null, 4);
 
     private static PpoTrainer Trainer(Accelerator accelerator, UserWorld world, int seed) =>
         new(accelerator, world, new(Steps: 4, Seed: seed) { Policy = [16], Critic = [16] });
 
-    /// <summary>3つの段階は、行動、画像の処理、観測が同じで、違うのはやり直し方と報酬だけ。違うと引き継げない。</summary>
-    [Theory]
-    [InlineData("-1-stand")]
-    [InlineData("-2-walk")]
-    public void 段階の学習設定は行動と観測が同じ(string name)
+    private float[] Act(PpoTrainer trainer, float[] observation, int actions)
     {
-        static string Part(string code, string from, string to)
-        {
-            var at = code.IndexOf(from, StringComparison.Ordinal);
-            return code[at..code.IndexOf(to, at, StringComparison.Ordinal)];
-        }
-        var (stage, last) = (Load(name).Code, Load("").Code);
-        Assert.Equal(Part(last, "static void Setup", "s.Vary"), Part(stage, "static void Setup", "s.Vary"));
-        Assert.Equal(Part(last, "// 目の画像を", "// 自分から明かりへの"), Part(stage, "// 目の画像を", "static float Reward"));
+        using var seen = Accelerator.Allocate1D(observation);
+        using var to = Accelerator.Allocate1D<float>(actions);
+        trainer.Decide(seen.View, to.View, 1);
+        Accelerator.Synchronize();
+        return to.GetAsArray1D();
     }
 
-    [Fact]
-    public void 前の段階の方策を引き継ぎ初めの数回は方策を変えない()
+    /// <summary>後の段階で値を足しても、引き継いだ直後の動きは前の段階と同じ。</summary>
+    [Theory]
+    [InlineData("1-walk", "2-steer", 35, 37)]
+    [InlineData("2-steer", "3-avoid", 37, 69)]
+    public void 値を後ろに足した段階へ引き継ぐと初めの動きは変わらない(string from, string to, int before, int after)
     {
-        var (stand, walk) = (Load("-1-stand"), Load("-2-walk"));
-        using var first = World(stand);
+        var (old, next) = (Load(from), Load(to));
+        using var first = World(old);
         using var teacher = Trainer(Accelerator, first, 1);
         teacher.Learn();
         var (weights, statistics) = teacher.Export();
 
-        using var second = World(walk);
+        using var second = World(next);
+        Assert.Equal((before, after), (first.Observations, second.Observations));
         using var student = Trainer(Accelerator, second, 2);
-        Staging.Continue(student, second, Accelerator, new(stand, weights, statistics), _ => null);
+        Staging.Continue(student, second, Accelerator, new(old, weights, statistics), _ => null);
+
+        var seen = Enumerable.Range(0, after).Select(i => 0.1f * (i % 7)).ToArray();
+        // 足し算の順で、丸めの分だけ違うことがある。
+        Assert.All(Act(teacher, seen[..before], first.Actions).Zip(Act(student, seen, second.Actions)), p => Assert.Equal(p.First, p.Second, 1e-5f));
+
+        // 初めの数回は、方策を変えない。
         var carried = student.Export().Weights;
-        // 網の重みはそのまま。最後の行動の数の分（試す広がり）は、下限まで広げることがある。
-        var network = carried.Length - second.Actions;
-        Assert.Equal(weights[..network], carried[..network]);
-        Assert.All(carried[network..], s => Assert.True(s >= Math.Log(0.5) - 1e-6));
         for (var i = 0; i < PpoTrainer.Warmup; i++)
             student.Learn();
         Assert.Equal(carried, student.Export().Weights);
@@ -66,18 +65,16 @@ public sealed class StagingTests : IDisposable
     }
 
     [Fact]
-    public void 観測の数が違う学習結果は引き継げない()
+    public void 値が減る段階へは引き継げない()
     {
-        var stand = Load("-1-stand");
-        using var first = World(stand);
+        var (steer, walk) = (Load("2-steer"), Load("1-walk"));
+        using var first = World(steer);
         using var teacher = Trainer(Accelerator, first, 1);
         var (weights, statistics) = teacher.Export();
 
-        var code = stand.Code.Replace("o.Add(body.Down);", "o.Add(body.Down);\n    o.Add(body.Position.Z);");
-        Assert.NotEqual(stand.Code, code);
-        using var second = World(stand, code);
+        using var second = World(walk);
         using var student = Trainer(Accelerator, second, 1);
-        var e = Assert.Throws<UserCodeException>(() => Staging.Continue(student, second, Accelerator, new(stand, weights, statistics), _ => null));
-        Assert.Contains("方策に見せる値の数", e.Message);
+        var e = Assert.Throws<UserCodeException>(() => Staging.Continue(student, second, Accelerator, new(steer, weights, statistics), _ => null));
+        Assert.Contains("方策に見せる値が減っています", e.Message);
     }
 }

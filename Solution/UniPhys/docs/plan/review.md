@@ -223,7 +223,7 @@
 | --- | --- |
 | R-195 | `scenes/mc-hidden-light-quadruped.uniphys.json` の「学習設定」から「実行」し、GPU で学習して、四足歩行ロボットが5枚の壁を回って明かりへ歩くようになるか。仮の判断: 電荷は足先が ±10 µC（マネキンは手が ±20 µC）、左右の球が ±100 µC。試しの長さ 24 秒、壁の間隔 1.3 m、左右の球は通り道から 4 m、明かりは壁より上 |
 | R-196 | 「学習設定」の「コード」で、学習の流れの一覧、横のユニットの操作、選んだ関節の「行動に加える」を使い、書き方が分かりやすいか。仮の判断: 関数名は `Actions`/`Reset`/`See`/`Observe`/`Reward`/`Done`、以前の書き方も残す。「行動に加える」の初めの値は range 0.5、maxTorque 50。戻し方: このコミットを取り消す（以前の書き方のコードはそのまま動く） |
-| R-198 | 「立つ→歩く→光を探す」の段階的な学習。`scenes/learning/hidden-light-quadruped-1-stand.uniphys-learn.json` を読み込んで実行し、止めた後に `-2-walk` を読み込み、「引き継ぐ…」で段階1の結果を選んで実行、段階3も同じ。まとめて回すなら `dotnet run --project src\UniPhys.Bench -c Release -- learning stages`。GPU で転ばずに歩くようになるか。仮の判断: 段階は手動で切り替える。引き継ぎ後の5回は方策を変えない。戻し方: 「引き継ぐ…」を使わなければ今までと同じ |
+| R-198 | 学習結果の応用（D-267）。`scenes/learning/apply-quadruped-1-walk` → 「引き継ぐ…」で `-2-steer` → 同じく `-3-avoid` の順に学び、歩く、向かう、避けるができるか。まとめて回すなら `dotnet run --project src\UniPhys.Bench -c Release -- learning stages`。仮の判断: 段階は手動で切り替える。後の段階は Observe の後ろに値を足すだけにする。引き継ぎ後の5回は方策を変えない。戻し方: 「引き継ぐ…」を使わなければ今までと同じ |
 
 ## 使い勝手の修正（2026-12-27）
 

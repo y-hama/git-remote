@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 using UniPhys.Bench;
 using UniPhys.Compute;
 
-// 実機のデバイスと物理の計算の速さを調べ、結果を Markdown の表で出力する。`verify [格子の数]` で、物理の合格基準（docs/plan/M1.md）、`fluid [格子の数]` で流体の合格基準（docs/plan/M2.md）、`field` で電磁気の合格基準（docs/plan/M5.md）、`learning` で振り子の学習の合格基準（docs/plan/M10.md の L-4）、`learning quadruped [更新の回数]` で四足歩行の学習（L-5）を測る。`learning stages [段階1の回数] [段階2の回数] [段階3の回数] [ユニット数]` で、立つ、歩く、光を探すを順に学ぶ。
+// 実機のデバイスと物理の計算の速さを調べ、結果を Markdown の表で出力する。`verify [格子の数]` で、物理の合格基準（docs/plan/M1.md）、`fluid [格子の数]` で流体の合格基準（docs/plan/M2.md）、`field` で電磁気の合格基準（docs/plan/M5.md）、`learning` で振り子の学習の合格基準（docs/plan/M10.md の L-4）、`learning quadruped [更新の回数]` で四足歩行の学習（L-5）を測る。`learning stages [段階1の回数] [段階2の回数] [段階3の回数] [ユニット数]` で、安定して歩く、目指す方向へ進む、壁を避けるを順に学ぶ。
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 if (args is ["verify", ..])
 {

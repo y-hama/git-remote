@@ -310,6 +310,471 @@
       ]
     },
     {
+      "type": "object",
+      "id": "c0000000-0000-0000-0000-000000000101",
+      "name": "壁1",
+      "code": "Wall1",
+      "position": [
+        1.3,
+        0.7,
+        0.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.5,
+            "size": [
+              0.2,
+              1.0,
+              1.2
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.55,
+              0.55,
+              0.55
+            ],
+            "index": 1.333,
+            "material": "opaque",
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 1500,
+            "expansion": 0.000207,
+            "friction": 0.9,
+            "model": "rigid",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.1,
+            "support": "free",
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 20000000000
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "c0000000-0000-0000-0000-000000000102",
+      "name": "壁2",
+      "code": "Wall2",
+      "position": [
+        2.6,
+        -0.7,
+        0.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.5,
+            "size": [
+              0.2,
+              1.0,
+              1.2
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.55,
+              0.55,
+              0.55
+            ],
+            "index": 1.333,
+            "material": "opaque",
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 1500,
+            "expansion": 0.000207,
+            "friction": 0.9,
+            "model": "rigid",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.1,
+            "support": "free",
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 20000000000
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "c0000000-0000-0000-0000-000000000103",
+      "name": "壁3",
+      "code": "Wall3",
+      "position": [
+        3.9,
+        0.7,
+        0.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.5,
+            "size": [
+              0.2,
+              1.0,
+              1.2
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.55,
+              0.55,
+              0.55
+            ],
+            "index": 1.333,
+            "material": "opaque",
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 1500,
+            "expansion": 0.000207,
+            "friction": 0.9,
+            "model": "rigid",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.1,
+            "support": "free",
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 20000000000
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "c0000000-0000-0000-0000-000000000104",
+      "name": "壁4",
+      "code": "Wall4",
+      "position": [
+        5.2,
+        -0.7,
+        0.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.5,
+            "size": [
+              0.2,
+              1.0,
+              1.2
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.55,
+              0.55,
+              0.55
+            ],
+            "index": 1.333,
+            "material": "opaque",
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 1500,
+            "expansion": 0.000207,
+            "friction": 0.9,
+            "model": "rigid",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.1,
+            "support": "free",
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 20000000000
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "c0000000-0000-0000-0000-000000000105",
+      "name": "壁5",
+      "code": "Wall5",
+      "position": [
+        6.5,
+        0.0,
+        0.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.5,
+            "size": [
+              0.2,
+              1.2,
+              1.2
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.55,
+              0.55,
+              0.55
+            ],
+            "index": 1.333,
+            "material": "opaque",
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 1500,
+            "expansion": 0.000207,
+            "friction": 0.9,
+            "model": "rigid",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.1,
+            "support": "free",
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 20000000000
+          }
+        }
+      ]
+    },
+    {
       "type": "group",
       "id": "c0000000-0000-0000-0000-000000000010",
       "name": "隠れた明かり",
@@ -4349,192 +4814,6 @@
           ]
         },
         {
-          "type": "object",
-          "id": "c0000000-0000-0000-0000-000000000001",
-          "name": "右の負電荷",
-          "code": "NegativeCharge",
-          "position": [
-            3.9,
-            -4.0,
-            0.6
-          ],
-          "rotation": [
-            0,
-            0,
-            0,
-            1
-          ],
-          "scale": [
-            1,
-            1,
-            1
-          ],
-          "traits": [
-            {
-              "key": "shape",
-              "values": {
-                "file": "",
-                "height": 1,
-                "kind": "sphere",
-                "majorRadius": 0.5,
-                "minorRadius": 0.2,
-                "radius": 0.18,
-                "size": [
-                  1,
-                  1,
-                  1
-                ]
-              }
-            },
-            {
-              "key": "appearance",
-              "values": {
-                "color": [
-                  0.15,
-                  0.3,
-                  0.9
-                ],
-                "index": 1.333,
-                "material": "opaque",
-                "transmission": [
-                  0.74,
-                  0.94,
-                  0.99
-                ]
-              }
-            },
-            {
-              "key": "dynamics",
-              "values": {
-                "angularVelocity": [
-                  0,
-                  0,
-                  0
-                ],
-                "charge": -0.0001,
-                "density": 2000,
-                "expansion": 0.000207,
-                "friction": 0.8,
-                "model": "fixed",
-                "pivot": [
-                  0,
-                  0,
-                  0
-                ],
-                "poisson": 0.3,
-                "restitution": 0.1,
-                "support": "free",
-                "thrust": [
-                  0,
-                  0,
-                  0
-                ],
-                "trail": "none",
-                "velocity": [
-                  0,
-                  0,
-                  0
-                ],
-                "viscosity": 0.001,
-                "young": 20000000000
-              }
-            }
-          ]
-        },
-        {
-          "type": "object",
-          "id": "c0000000-0000-0000-0000-000000000002",
-          "name": "左の正電荷",
-          "code": "PositiveCharge",
-          "position": [
-            3.9,
-            4.0,
-            0.6
-          ],
-          "rotation": [
-            0,
-            0,
-            0,
-            1
-          ],
-          "scale": [
-            1,
-            1,
-            1
-          ],
-          "traits": [
-            {
-              "key": "shape",
-              "values": {
-                "file": "",
-                "height": 1,
-                "kind": "sphere",
-                "majorRadius": 0.5,
-                "minorRadius": 0.2,
-                "radius": 0.18,
-                "size": [
-                  1,
-                  1,
-                  1
-                ]
-              }
-            },
-            {
-              "key": "appearance",
-              "values": {
-                "color": [
-                  0.9,
-                  0.2,
-                  0.15
-                ],
-                "index": 1.333,
-                "material": "opaque",
-                "transmission": [
-                  0.74,
-                  0.94,
-                  0.99
-                ]
-              }
-            },
-            {
-              "key": "dynamics",
-              "values": {
-                "angularVelocity": [
-                  0,
-                  0,
-                  0
-                ],
-                "charge": 0.0001,
-                "density": 2000,
-                "expansion": 0.000207,
-                "friction": 0.8,
-                "model": "fixed",
-                "pivot": [
-                  0,
-                  0,
-                  0
-                ],
-                "poisson": 0.3,
-                "restitution": 0.1,
-                "support": "free",
-                "thrust": [
-                  0,
-                  0,
-                  0
-                ],
-                "trail": "none",
-                "velocity": [
-                  0,
-                  0,
-                  0
-                ],
-                "viscosity": 0.001,
-                "young": 20000000000
-              }
-            }
-          ]
-        },
-        {
           "type": "group",
           "id": "c0000000-0000-0000-0000-000000000010",
           "name": "隠れた明かり",
@@ -8443,50 +8722,28 @@
       ]
     },
     "code": [
-      "// 段階 1: 立つ",
-      "// 倒れずに、その場で立ち続けることを学ぶ。壁は置かない。次の段階は、この学習結果を引き継いで学ぶ。",
-      "// Actions、See、Observe は、3つの段階で同じにする（違うと引き継げない）。",
+      "// 段階 2: 目指す方向へ進む",
+      "// 段階 1 を引き継ぐ。目指す場所の向きを、Observe の後ろに足す。壁は置かない。",
       "",
       "static void Setup(Setup s)",
       "{",
-      "    s.Angle(\"FrontLeftHip\", reach: 0.5f, most: 45);",
-      "    s.Angle(\"FrontLeftKnee\", reach: 0.5f, most: 45);",
-      "    s.Angle(\"FrontRightHip\", reach: 0.5f, most: 45);",
-      "    s.Angle(\"FrontRightKnee\", reach: 0.5f, most: 45);",
-      "    s.Angle(\"RearLeftHip\", reach: 0.5f, most: 45);",
-      "    s.Angle(\"RearLeftKnee\", reach: 0.5f, most: 45);",
-      "    s.Angle(\"RearRightHip\", reach: 0.5f, most: 45);",
-      "    s.Angle(\"RearRightKnee\", reach: 0.5f, most: 45);",
+      "    s.Angle(\"FrontLeftHip\", reach: 0.35f, most: 45);",
+      "    s.Angle(\"FrontLeftKnee\", reach: 0.35f, most: 45);",
+      "    s.Angle(\"FrontRightHip\", reach: 0.35f, most: 45);",
+      "    s.Angle(\"FrontRightKnee\", reach: 0.35f, most: 45);",
+      "    s.Angle(\"RearLeftHip\", reach: 0.35f, most: 45);",
+      "    s.Angle(\"RearLeftKnee\", reach: 0.35f, most: 45);",
+      "    s.Angle(\"RearRightHip\", reach: 0.35f, most: 45);",
+      "    s.Angle(\"RearRightKnee\", reach: 0.35f, most: 45);",
       "    s.Vary(\"Torso\", joint: 0.05f, turn: 0.6f);",
-      "}",
-      "",
-      "// 目の画像を横に 16 本の列に分け、列ごとの明るさを取り出す。",
-      "static void Image(Pixels p, ref Features f)",
-      "{",
-      "    for (var column = 0; column < 16; column++)",
-      "    {",
-      "        float sum = 0;",
-      "        var from = column * p.Width / 16;",
-      "        var to = (column + 1) * p.Width / 16;",
-      "        for (var y = 0; y < p.Height; y++)",
-      "            for (var x = from; x < to; x++)",
-      "                sum += 0.299f * p.R(x, y) + 0.587f * p.G(x, y) + 0.114f * p.B(x, y);",
-      "        f.Add(sum / ((to - from) * p.Height));",
-      "    }",
-      "}",
-      "",
-      "// 左の目の列を shift だけずらして、右の目と比べた差。",
-      "static float Mismatch(Unit u, int shift)",
-      "{",
-      "    float sum = 0;",
-      "    for (var i = 2; i < 14; i++)",
-      "        sum += XMath.Abs(u.Camera(\"LeftEyeCamera\", i) - u.Camera(\"RightEyeCamera\", i + shift));",
-      "    return sum;",
+      "    // 目指す場所（明かり）を、試しのたびに左右へ置き直す。",
+      "    s.Scatter(0.5f, 3.0f, \"Lamp\");",
       "}",
       "",
       "static void Observe(Unit u, ref Observation o)",
       "{",
       "    var body = u.Body(\"Torso\");",
+      "    // 体の様子。ここまでの値は、後の段階でも順番を変えない。",
       "    o.Add(body.Local(body.Velocity));",
       "    o.Add(body.Local(body.Angular));",
       "    o.Add(body.Down);",
@@ -8498,61 +8755,34 @@
       "    o.Add(u.Joint(\"RearLeftKnee\").Angle, u.Joint(\"RearLeftKnee\").Rate * 0.1f);",
       "    o.Add(u.Joint(\"RearRightHip\").Angle, u.Joint(\"RearRightHip\").Rate * 0.1f);",
       "    o.Add(u.Joint(\"RearRightKnee\").Angle, u.Joint(\"RearRightKnee\").Rate * 0.1f);",
-      "    for (var i = 0; i < u.ActionCount; i++)",
-      "        o.Add(u.Action(i));",
-      "",
-      "    // 両目の明るさの列と、その偏り。",
-      "    float leftSum = 0, rightSum = 0, leftAt = 0, rightAt = 0;",
-      "    for (var i = 0; i < 16; i++)",
-      "    {",
-      "        var l = u.Camera(\"LeftEyeCamera\", i);",
-      "        var r = u.Camera(\"RightEyeCamera\", i);",
-      "        o.Add(l * 4, r * 4);",
-      "        var at = (i - 7.5f) / 7.5f;",
-      "        leftSum += l;",
-      "        rightSum += r;",
-      "        leftAt += l * at;",
-      "        rightAt += r * at;",
-      "    }",
-      "    leftAt /= leftSum + 1e-4f;",
-      "    rightAt /= rightSum + 1e-4f;",
-      "    o.Add(leftAt, rightAt, (leftAt - rightAt) * 10);",
-      "",
-      "    // 立体視: 左右の列が最もよく重なるずれ（視差）。近い物ほど大きい。放物線を当てて、列の幅より細かく求める。",
-      "    var best = 0;",
-      "    var least = Mismatch(u, 0);",
-      "    for (var shift = -2; shift <= 2; shift++)",
-      "    {",
-      "        var m = Mismatch(u, shift);",
-      "        if (m < least)",
-      "        {",
-      "            least = m;",
-      "            best = shift;",
-      "        }",
-      "    }",
-      "    float fine = best;",
-      "    if (best > -2 && best < 2)",
-      "    {",
-      "        var before = Mismatch(u, best - 1);",
-      "        var after = Mismatch(u, best + 1);",
-      "        fine += 0.5f * (before - after) / (before + after - 2 * least + 1e-5f);",
-      "    }",
-      "    o.Add(fine * 0.5f);",
+      "    o.AddLastActions(u);",
+      "    // 歩く拍子。足を出す順を覚えやすくする。",
+      "    o.Add(XMath.Sin(u.Time * 7.5f), XMath.Cos(u.Time * 7.5f));",
+      "    // 段階 2 で足す値: 体から見た、目指す場所の向き。",
+      "    var to = u.Body(\"Lamp\").Position - body.Position;",
+      "    var local = body.Local(to);",
+      "    var far = XMath.Sqrt(local.X * local.X + local.Y * local.Y) + 1e-4f;",
+      "    o.Add(local.X / far, local.Y / far);",
       "}",
       "",
       "static float Reward(Unit u)",
       "{",
       "    var body = u.Body(\"Torso\");",
+      "    var lamp = u.Body(\"Lamp\").Position;",
+      "    float dx = lamp.X - body.Position.X, dy = lamp.Y - body.Position.Y;",
+      "    var far = XMath.Sqrt(dx * dx + dy * dy) + 1e-4f;",
       "    var speed = XMath.Sqrt(body.Velocity.X * body.Velocity.X + body.Velocity.Y * body.Velocity.Y);",
-      "    var sag = XMath.Abs(body.Position.Z - body.Start.Z);",
-      "    // 起きていて、高さを保ち、動かないほどよい。",
-      "    return (1 + 2 * (body.Up.Z - 1) - 0.5f * XMath.Min(speed, 1) - 2 * sag - 0.02f * u.ActionJerk) * 0.2f;",
+      "    var front = body.Forward;",
+      "    // 着いたら止まるほどよい。それまでは、目指す場所へ近づく速さと、体の向き。",
+      "    var go = far < 0.8f ? 1.5f - XMath.Min(speed, 1) : 2.5f * XMath.Clamp((body.Velocity.X * dx + body.Velocity.Y * dy) / far, -0.4f, 0.4f) + 0.3f * (front.X * dx + front.Y * dy) / far;",
+      "    // 転ばないことを、速さより重くする。",
+      "    return (go + 1.0f - 0.5f * body.Velocity.Z * body.Velocity.Z - 5 * (1 - body.Up.Z) - 0.02f * u.ActionJerk - 0.005f * u.ActionEffort) * 0.2f;",
       "}",
       "",
       "static bool Done(Unit u)",
       "{",
       "    var body = u.Body(\"Torso\");",
-      "    return body.Up.Z < 0.5f || body.Position.Z < body.Start.Z - 0.2f;",
+      "    return body.Up.Z < 0.7f || body.Position.Z < body.Start.Z - 0.15f;",
       "}"
     ]
   }
