@@ -85,6 +85,9 @@ public sealed class SceneWorld : IWorld
     private readonly double[] pressed;
     /// <summary>剛体が時空にある時刻の範囲。</summary>
     private readonly Lifetime[] lifetimes = [];
+    /// <summary>条件で現れる・動く物。Index は計算の物体の番号。力学の無い物（Ghost）は、rigid の後に足す。</summary>
+    private (Guid Id, int Index, bool Ghost)[] ruled = [];
+    private readonly Scene initial;
     private long steps;
     private (long Step, WorldView View)? seen;
 
@@ -94,6 +97,7 @@ public sealed class SceneWorld : IWorld
     public SceneWorld(Scene scene, Accelerator accelerator, Func<string, Mesh?> meshes, WorldDetail? detail = null, ElasticFieldFactory? createField = null)
     {
         detail ??= WorldDetail.For(accelerator);
+        initial = scene;
         var items = scene.InTreeOrder().OfType<SceneObject>().Select(n => Read(scene, n, meshes)).OfType<Item>().ToArray();
         var liquids = items.Where(i => i.Model == "fluid").ToArray();
         if (liquids.Length > 1)
@@ -109,7 +113,7 @@ public sealed class SceneWorld : IWorld
         {
             Deformation = Math.Max(RigidLimit.OfWeight(i.Body, i.Shape, gravity.Length), i.Model == "auto" ? RigidLimit.OfImpact(i.Body, RigidLimit.FastestImpact(all, k, gravity)) : 0),
         })];
-        elastic = [.. items.Where(i => i.Group is null && (i.Model == "elastic" || fluid is null && i.Model == "auto" && i.Body.Pivot is null && Lifetime.Of(i.Node) == Lifetime.Always && !joined.Contains(i.Node.Id) && !SceneMagnets.Is(i.Node) && i.Deformation >= RigidLimit.Bound))];
+        elastic = [.. items.Where(i => i.Group is null && !SceneRules.Ruled(i.Node) && (i.Model == "elastic" || fluid is null && i.Model == "auto" && i.Body.Pivot is null && Lifetime.Of(i.Node) == Lifetime.Always && !joined.Contains(i.Node.Id) && !SceneMagnets.Is(i.Node) && i.Deformation >= RigidLimit.Bound))];
         if (fluid is not null && elastic.Length > 0)
             throw Fail(elastic[0], "を計算できません。流体のあるシーンでは、弾性体はまだ動かせません。「変形」を「剛体」か「自動」にしてください", "cannot be computed; elastic bodies cannot be combined with a fluid yet. Set its deformation to Rigid or Automatic");
         rigid = [.. items.Except(elastic)];
@@ -123,7 +127,8 @@ public sealed class SceneWorld : IWorld
             SceneMagnets.Check(node, item.Body.Exact is not null);
         }
 
-        if (rigid.Length + elastic.Length > 0)
+        var hasRules = SceneRules.Has(scene);
+        if (rigid.Length + elastic.Length > 0 || hasRules)
         {
             var sizes = rigid.Select(i =>
             {
@@ -140,14 +145,14 @@ public sealed class SceneWorld : IWorld
             var order = keys.Distinct().ToList();
             ContinuumBody[] own = [.. rigid.Select(i => i.Body)];
             int[] group = [.. keys.Select(k => order.IndexOf(k))];
-            motion = Jointed(scene, own, group, gravity);
+            motion = hasRules ? Scripted(scene, own, keys, gravity) : Jointed(scene, own, group, gravity);
             if (motion is null)
             {
                 solids = new(own, sizes, group, gravity, joints: [.. joints.Select(j => j.Joint)]);
                 remote = new(solids, rigid.Length);
                 motion = solids;
             }
-            movers = [.. order.Select(id => (id, scene.WorldPose(id), Enumerable.Range(0, keys.Count).Where(k => keys[k] == id).ToArray()))];
+            movers = [.. order.Where(id => !ruled.Any(r => r.Ghost && r.Id == id)).Select(id => (id, scene.WorldPose(id), Enumerable.Range(0, rigid.Length).Where(k => keys[k] == id).ToArray()))];
         }
         else
             movers = [];
@@ -296,6 +301,28 @@ public sealed class SceneWorld : IWorld
         }
     }
 
+    /// <summary>条件で現れる・動く物があるシーンは、たくさんの世界と同じ計算で動かす。keys には、力学の無い物を足す。</summary>
+    private ScreenBatch Scripted(Scene scene, ContinuumBody[] own, List<Guid> keys, Vector3D gravity)
+    {
+        var first = scene.Nodes.Values.OfType<SceneObject>().First(SceneRules.Ruled);
+        WorldException Cannot(string ja, string en) => new(new(first.Id, null, new($"「{first.Name}」の条件の動きは、{ja}", $"\"{first.Name}\": {en}")));
+        if (fluid is not null || elastic.Length > 0 || scene.Nodes.Values.OfType<SceneObject>().Any(n => SceneMagnets.Is(n) || n.Trait(TraitKeys.Lifetime) is not null
+            || n.Trait(TraitKeys.Gas) is not null || n.Trait(TraitKeys.Heat) is not null || n.Trait(TraitKeys.Dynamics) is { } d && d.Real("charge") != 0))
+            throw Cannot("流体、弾性体、磁石、電荷、気体、温度の計算、「時間」の特性と、まだ同じシーンで使えません", "rules cannot be combined with fluids, elastic bodies, magnets, charges, gases, heat or the Time trait yet");
+        List<ContinuumBody> bodies = [.. own];
+        var rules = SceneRules.Read(scene, [.. rigid.Select(i => i.Node.Id)], keys, bodies);
+        ruled = [.. rules.Select(r => (keys[r.Body], r.Body, r.Ghost))];
+        var order = keys.Distinct().ToList();
+        try
+        {
+            return new(bodies, [.. keys.Select(k => order.IndexOf(k))], gravity, [.. joints.Select(j => j.Joint)], rules);
+        }
+        catch (BatchException e)
+        {
+            throw Cannot(e.Message, e.Message);
+        }
+    }
+
     private void DriveJoints()
     {
         for (var k = 0; k < drives.Length; k++)
@@ -413,7 +440,7 @@ public sealed class SceneWorld : IWorld
         for (var i = 0; i < rigid.Length; i++)
         {
             // 今は無い物体の状態は出さない。
-            if (lifetimes[i] != Lifetime.Always && !Present(i))
+            if (lifetimes[i] != Lifetime.Always && !Present(i) || motion is ScreenBatch hidden && !hidden.Present(i))
                 continue;
             var (velocity, angular) = motion!.Speed(i);
             var h = Array.IndexOf(heated, i);
@@ -428,9 +455,14 @@ public sealed class SceneWorld : IWorld
                 continue;
             if (lifetimes[members[0]] != Lifetime.Always && !Present(members[0]))
                 continue;
+            if (ruled.Any(r => r.Id == id))
+                continue;
             var sum = members.Select(m => parts[m]).Aggregate((a, b) => a + b);
             bodies[id] = new(sum.Momentum * (1 / sum.Mass), motion.Speed(members[0]).Angular, sum.Mass, sum.KineticEnergy, 0);
         }
+        foreach (var (id, index, ghost) in ruled)
+            if (ghost)
+                poses[id] = motion!.Placement(index) * initial.WorldPose(id);
         for (var k = 0; k < joints.Length; k++)
         {
             var (node, joint, start) = joints[k];
