@@ -93,6 +93,8 @@ public sealed class PolicyRun : IDisposable
         /// <summary>指示の今の値で、画面に出す印。</summary>
         public IEnumerable<(CommandSpec Spec, (float X, float Y, float Z) Value, Guid? Body)> Marks() => agents.SelectMany(a => a.Marks());
 
+        public IEnumerable<PushMark> Pushes() => agents.SelectMany(a => a.World.Pushes());
+
         public Running(PolicyRun run, Scene scene, bool fluid = false)
         {
             try
@@ -247,7 +249,8 @@ public sealed class PolicyRun : IDisposable
                     stop.Token.WaitHandle.WaitOne(100);
                     continue;
                 }
-                if (real is null && running.World.Wet)
+                // 力を出させる行動は、実際の流体ではまだ解けないので、比べない。
+                if (real is null && running.World.Wet && !running.World.Pushing)
                 {
                     real = new(this, scene, fluid: true);
                     (start, elapsed) = ((real.World.Posture().Center, running.World.Posture().Center), 0);
@@ -261,7 +264,7 @@ public sealed class PolicyRun : IDisposable
                     var q = a.Turn.Conjugate() * b.Turn;
                     check = new(elapsed += running.World.Time, went.Length, guessed.Length, (went - guessed).Length, 2 * Math.Acos(Math.Min(1, Math.Abs(q.W))));
                 }
-                placed = Placement.Of(scene, (real ?? running).World.Poses(), running.Marks());
+                placed = Placement.Of(scene, (real ?? running).World.Poses(), running.Marks(), running.Pushes(), f => meshes(f)?.Mesh);
                 moved();
                 due = Math.Max(due + running.World.Time, clock.Elapsed.TotalSeconds - 0.25);
                 stop.Token.WaitHandle.WaitOne(TimeSpan.FromSeconds(Math.Max(0, due - clock.Elapsed.TotalSeconds)));

@@ -30,9 +30,14 @@ public sealed class UserWorld : ILearningWorld
     private readonly ArrayView<int> marks, featureCounts, observationCounts;
     private readonly ArrayView<JointGoal> goals;
     private readonly ArrayView<float> changes;
-    private readonly Action<ArrayView<JointGoal>> command;
+    private readonly Action<ArrayView<JointGoal>>? command;
+    /// <summary>物に力を出させる行動。無ければ null。</summary>
+    private readonly Action<ArrayView<float>, int>? push;
+    /// <summary>画面に出すための、力の行動の一覧。</summary>
+    private readonly IReadOnlyList<(Guid Body, int Action, Setup.Thrust Thrust, QuaternionD Start)> thrusts = [];
+    private readonly int jointActions;
     private readonly Action<ArrayView<int>, ArrayView<float>>? change;
-    private readonly Action<Index1D, int, int, ArrayView<Move>, ArrayView<float>, ArrayView<float>, ArrayView<JointGoal>> aim;
+    private readonly Action<Index1D, Counts, int, ArrayView<Move>, ArrayView<float>, ArrayView<float>, ArrayView<JointGoal>> aim;
     private readonly Action<Index1D, Restarts, ArrayView<int>, ArrayView<int>, ArrayView<float>, ArrayView<float>> renew;
     private readonly Action<Index1D, int, int, int, ArrayView<float>, ArrayView<float>, ArrayView<float>> join;
     private readonly ArrayView<Move> moves;
@@ -75,23 +80,36 @@ public sealed class UserWorld : ILearningWorld
                 throw new UserCodeException("Actions で、動かす関節を1つ以上決めてください（actions.Angle か actions.Torque）");
             int Named(IReadOnlyList<string> list, string name, string kind) =>
                 names.Find(list, name) is [var one] ? one : throw new UserCodeException($"「{name}」という{kind}が、ユニットに1つだけある必要があります。あるのは: {string.Join("、", list)}");
-            var chosen = setup.Moves.Select((m, i) => new Move
+            var chosen = setup.Moves.Index().Where(e => e.Item.Thrust is null).Select(e => new Move
             {
-                Joint = Named(names.Joints, m.Joint, "関節"), Action = i, Torque = m.Torque ? 1 : 0, Reach = m.Reach, Most = m.Most,
+                Joint = Named(names.Joints, e.Item.Target, "関節"), Action = e.Index, Torque = e.Item.Torque ? 1 : 0, Reach = e.Item.Reach, Most = e.Item.Most,
             }).ToArray();
-            Actions = chosen.Length;
+            var pushes = setup.Moves.Index().Where(e => e.Item.Thrust is not null)
+                .Select(e => (Body: Named(names.Bodies, e.Item.Target, "物"), Action: e.Index, Thrust: e.Item.Thrust!, e.Item.Most)).ToArray();
+            (Actions, jointActions) = (setup.Moves.Count, chosen.Length);
+            foreach (var p in pushes)
+            {
+                var (d, a) = (p.Thrust.Direction, p.Thrust.At);
+                if (!(d.X * d.X + d.Y * d.Y + d.Z * d.Z > 1e-12f) || !float.IsFinite(d.X + d.Y + d.Z + a.X + a.Y + a.Z + p.Most))
+                    throw new UserCodeException("Push と Spin の向き、点、大きさを確かめてください（向きは 0 にできません）");
+                if (p.Thrust.World && (a.X != 0 || a.Y != 0 || a.Z != 0))
+                    throw new UserCodeException("力を加える点（atX、atY、atZ）は、物と一緒に回る力（world を付けない）にだけ指定できます");
+            }
             var commands = setup.Commands;
             if (commands.Count > CommandSpec.Most || commands.Select(c => c.Name).Distinct().Count() != commands.Count)
                 throw new UserCodeException($"Commands の指示は、違う名前で {CommandSpec.Most} 個までにしてください");
             if (commands.FirstOrDefault(c => !(c.Low.X <= c.High.X && c.Low.Y <= c.High.Y && float.IsFinite(c.Low.X + c.Low.Y + c.Low.Z + c.High.X + c.High.Y + c.High.Z))) is { } wrong)
                 throw new UserCodeException($"指示「{wrong.Name}」の範囲を確かめてください");
             Commands = [.. commands];
-            ActionJoints = [.. chosen.Select(m => names.Joints[m.Joint])];
-            ActionBodies = [.. chosen.Select(m => (Guid?)names.JointIds[m.Joint]).Take(1)];
+            ActionJoints = [.. setup.Moves.Select((m, i) => m.Thrust is { } t
+                ? Deed(names.Bodies[pushes.First(p => p.Action == i).Body], t)
+                : names.Joints[chosen.First(c => c.Action == i).Joint])];
+            ActionBodies = [.. chosen.Select(m => (Guid?)names.JointIds[m.Joint]).Concat(pushes.Select(p => (Guid?)names.BodyIds[p.Body])).Take(1)];
+            thrusts = [.. pushes.Select(p => (names.BodyIds[p.Body], p.Action, p.Thrust, scene.WorldPose(names.BodyIds[p.Body]).Rotation))];
 
             var launcher = new Launcher(accelerator, false);
             code.Load(launcher);
-            aim = launcher.Load<int, int, ArrayView<Move>, ArrayView<float>, ArrayView<float>, ArrayView<JointGoal>>(AimKernel);
+            aim = launcher.Load<Counts, int, ArrayView<Move>, ArrayView<float>, ArrayView<float>, ArrayView<JointGoal>>(AimKernel);
             renew = launcher.Load<Restarts, ArrayView<int>, ArrayView<int>, ArrayView<float>, ArrayView<float>>(RenewKernel);
             join = launcher.Load<int, int, int, ArrayView<float>, ArrayView<float>, ArrayView<float>>(JoinKernel);
             strew = launcher.Load<uint, uint, int, float, float, ArrayView<float>>(StrewKernel);
@@ -104,9 +122,10 @@ public sealed class UserWorld : ILearningWorld
                 return buffer.View;
             }
             var state = StateLayout.Size(this.scene.Bodies.Count, joints.Count);
-            moves = Take<Move>(Actions);
-            moves.CopyFromCPU(chosen);
-            (marks, goals) = (Take<int>(worlds), Take<JointGoal>((long)worlds * Actions));
+            moves = Take<Move>(jointActions);
+            if (jointActions > 0)
+                moves.CopyFromCPU(chosen);
+            (marks, goals) = (Take<int>(worlds), Take<JointGoal>((long)worlds * jointActions));
             var given = Take<float>((long)worlds * commands.Count * 3);
             var keys = Take<int>(commands.Count);
             if (commands.Count > 0)
@@ -139,13 +158,22 @@ public sealed class UserWorld : ILearningWorld
             observed = Take<float>((long)worlds * Observation.Most * 2);
             observationCounts = Take<int>(worlds);
 
-            command = physics.Commander([.. chosen.Select(m => (joints[m.Joint], m.Torque != 0 ? JointControl.Torque : JointControl.Angle, 20.0, (double)m.Most))]);
+            if (jointActions > 0)
+                command = physics.Commander([.. chosen.Select(m => (joints[m.Joint], m.Torque != 0 ? JointControl.Torque : JointControl.Angle, 20.0, (double)m.Most))]);
+            if (pushes.Length > 0)
+                push = physics.Pusher([.. pushes.Select(p =>
+                {
+                    var direction = new Vector3D(p.Thrust.Direction.X, p.Thrust.Direction.Y, p.Thrust.Direction.Z).Normalized() * p.Most;
+                    var at = new Vector3D(p.Thrust.At.X, p.Thrust.At.Y, p.Thrust.At.Z);
+                    var (force, moment) = p.Thrust.Spin ? (Vector3D.Zero, direction) : (direction, Vector3D.Cross(at, direction));
+                    return (names.BodyIds[p.Body], p.Action, force, moment, p.Thrust.World);
+                })]);
             // 実際の流体では、始まりのばらつきは使わず、毎回シーンの初めから試す。
             if (!free && !fluid && setup.Variation is { } v)
             {
                 var body = this.scene.Bodies[Named(names.Bodies, v.Body, "物")].Id;
                 change = this.scene.Changer(body, [.. chosen.Select(m => joints[m.Joint])]);
-                changes = Take<float>((long)worlds * (ChangeLayout.Joints + Actions));
+                changes = Take<float>((long)worlds * (ChangeLayout.Joints + jointActions));
                 vary = (v.Joint, v.Lift, v.Speed, v.Turn);
             }
             if (!free && !fluid)
@@ -214,6 +242,37 @@ public sealed class UserWorld : ILearningWorld
             var at = seen.GetValueOrDefault(group);
             seen[group] = at + 1;
             return group == Observation.LastActions ? $"@{ActionJoints[at % Actions]}#{at / Actions}" : $"{group}#{at}";
+        })];
+    }
+
+    /// <summary>力の行動の呼び名。引き継ぐ時は、物の名前と力の向きが同じ行動を対応づける。</summary>
+    private static string Deed(string body, Setup.Thrust t) =>
+        FormattableString.Invariant($"{body}|{(t.Spin ? "回す" : "押す")}({t.Direction.X:0.###}, {t.Direction.Y:0.###}, {t.Direction.Z:0.###})")
+        + (t.At.X != 0 || t.At.Y != 0 || t.At.Z != 0 ? FormattableString.Invariant($"@({t.At.X:0.###}, {t.At.Y:0.###}, {t.At.Z:0.###})") : "")
+        + (t.World ? "・世界の向き" : "");
+
+    /// <summary>行動の呼び名の中の、物か関節の名前を置き換える。</summary>
+    internal static string Renamed(string action, Func<string, string> name) =>
+        action.IndexOf('|') is var at and >= 0 ? name(action[..at]) + action[at..] : name(action);
+
+    /// <summary>物に力を出させる行動があるか。</summary>
+    public bool Pushing => push is not null;
+
+    /// <summary>1つ目の世界で、今出している力。画面に出す。</summary>
+    /// <returns>物、向き（世界の向き、長さは行動の大きさ 0〜1）、物の重心からの作用点（世界の向き）、回す力か。</returns>
+    public IReadOnlyList<PushMark> Pushes()
+    {
+        if (thrusts.Count == 0)
+            return [];
+        var actions = unit.Actions.SubView(0, Actions).GetAsArray();
+        var turns = physics.Poses().ToDictionary(p => p.Id, p => p.Pose.Rotation);
+        return [.. thrusts.Select(t =>
+        {
+            // 始まりからの回転。
+            var turn = turns.TryGetValue(t.Body, out var now) ? now * t.Start.Conjugate() : QuaternionD.Identity;
+            var direction = new Vector3D(t.Thrust.Direction.X, t.Thrust.Direction.Y, t.Thrust.Direction.Z).Normalized() * Math.Clamp(actions[t.Action], -1f, 1f);
+            var at = new Vector3D(t.Thrust.At.X, t.Thrust.At.Y, t.Thrust.At.Z);
+            return new PushMark(t.Body, t.Thrust.World ? direction : turn.Rotate(direction), turn.Rotate(at), t.Thrust.Spin);
         })];
     }
 
@@ -308,10 +367,12 @@ public sealed class UserWorld : ILearningWorld
     /// <summary>行動をモーターへの指示にする。物は進めない。</summary>
     internal void Apply(ArrayView<float> actions)
     {
-        aim(Worlds * Actions, Actions, layout.Bodies * StateLayout.Body, moves, unit.First, actions, goals);
+        if (command is not null)
+            aim(Worlds * jointActions, new(jointActions, Actions), layout.Bodies * StateLayout.Body, moves, unit.First, actions, goals);
         unit.Actions.CopyTo(unit.Before);
         actions.SubView(0, Worlds * Actions).CopyTo(unit.Actions);
-        command(goals);
+        command?.Invoke(goals);
+        push?.Invoke(unit.Actions, Actions);
     }
 
     /// <summary>物を1回分進める。共有している世界は、すべて一緒に進む。</summary>
@@ -375,7 +436,7 @@ public sealed class UserWorld : ILearningWorld
     private void Renew()
     {
         physics.Reset(marks);
-        var about = new Restarts { Actions = unit.Layout.Actions, Seed = (uint)seed, Time = restarts++, Joint = vary.Joint, Lift = vary.Lift, Speed = vary.Speed, Turn = vary.Turn, Vary = change is null ? 0 : 1 };
+        var about = new Restarts { Actions = unit.Layout.Actions, Joints = jointActions, Seed = (uint)seed, Time = restarts++, Joint = vary.Joint, Lift = vary.Lift, Speed = vary.Speed, Turn = vary.Turn, Vary = change is null ? 0 : 1 };
         renew(Worlds, about, marks, unit.Ages, unit.Actions, change is null ? unit.Before : changes);
         change?.Invoke(marks, changes);
         foreach (var (move, set, x, y) in scatters)
@@ -392,10 +453,10 @@ public sealed class UserWorld : ILearningWorld
 
     // ---- カーネル ----
 
-    private static void AimKernel(Index1D index, int actions, int jointsAt, ArrayView<Move> moves, ArrayView<float> first, ArrayView<float> chosen, ArrayView<JointGoal> goals)
+    private static void AimKernel(Index1D index, Counts n, int jointsAt, ArrayView<Move> moves, ArrayView<float> first, ArrayView<float> chosen, ArrayView<JointGoal> goals)
     {
-        var m = moves[index % actions];
-        var action = XMath.Clamp(chosen[index / actions * actions + m.Action], -1f, 1f);
+        var m = moves[index % n.Joints];
+        var action = XMath.Clamp(chosen[index / n.Joints * n.Actions + m.Action], -1f, 1f);
         if (m.Torque != 0)
             goals[index] = new() { Torque = action * m.Reach };
         else
@@ -412,7 +473,7 @@ public sealed class UserWorld : ILearningWorld
             actions[world * r.Actions + i] = 0;
         if (r.Vary == 0)
             return;
-        var size = ChangeLayout.Joints + r.Actions;
+        var size = ChangeLayout.Joints + r.Joints;
         var seed = Randomness.Mix(r.Seed, (uint)(int)world, r.Time);
         for (var i = 0; i < size; i++)
         {
@@ -460,6 +521,11 @@ public sealed class UserWorld : ILearningWorld
         public float Reach, Most;
     }
 
+    public struct Counts(int joints, int actions)
+    {
+        public int Joints = joints, Actions = actions;
+    }
+
     public struct Draws
     {
         public int Count, Period;
@@ -468,7 +534,7 @@ public sealed class UserWorld : ILearningWorld
 
     public struct Restarts
     {
-        public int Actions, Vary;
+        public int Actions, Joints, Vary;
         public uint Seed, Time;
         public float Joint, Lift, Speed, Turn;
     }

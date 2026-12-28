@@ -49,6 +49,8 @@ public static partial class UserCode
         {
             // actions.Angle("関節の名前", range: 0.5f, maxTorque: 50);   // 角度で動かす
             // actions.Torque("関節の名前", maxTorque: 20);               // トルクで動かす
+            // actions.Push("体の名前", maxForce: 5);                     // 物を押す力（関節の無い物も動かせる。初めの向きは物の前 X）
+            // actions.Spin("体の名前", maxTorque: 1);                    // 物を回す力（初めの軸は上 Z）
         }
 
         // ② 指示: 動かす時に人が与える目標を決める。学習中は、範囲の中からでたらめに選ばれます（無ければ消してかまいません）

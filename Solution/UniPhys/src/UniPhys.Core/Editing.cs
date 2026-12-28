@@ -333,9 +333,10 @@ public static class SceneEditor
 
     /// <summary>グループを、それだけを持つシーンとして取り出す。位置と向きはワールド座標のまま。</summary>
     /// <exception cref="SceneEditException">グループではない。</exception>
-    public static Scene Extract(Scene scene, Guid id)
+    public static Scene Extract(Scene scene, Guid id, bool single = false)
     {
-        if (Find(scene, id) is not SceneGroup)
+        // single では、グループに入っていない物1つも取り出せる。
+        if (Find(scene, id) is not SceneGroup && !single)
             throw Fail(id, null, "グループを選んでください", "Select a group");
         var part = Scene.Create() with { Roots = [id] };
         foreach (var node in scene.Subtree(id))

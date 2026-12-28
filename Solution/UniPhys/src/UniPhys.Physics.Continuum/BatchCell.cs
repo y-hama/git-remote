@@ -21,6 +21,8 @@ public struct BatchLayout
     public int Stage;
     /// <summary>帯電した物体があるか。無い世界では、電気の力の計算をしない。</summary>
     public int Charged;
+    /// <summary>指示の力（<see cref="BatchSize.Push"/> から）があるか。ある時は Charged も立てる。</summary>
+    public int Pushed;
     /// <summary>式の水があるか。ある時は Charged も立て、水の力を外からの力に加える。</summary>
     public int Water;
     public int WaterAt, WetAt, SampleAt;
@@ -59,8 +61,11 @@ internal static class BatchSize
     public const int Motion = 16;
     /// <summary>関節1つの、今の値、位相、前の力4つ、値の端数、玉の関節の相対的な向き。</summary>
     public const int Drive = 11;
-    /// <summary>関節1つへの指示。モーターの種類、設定6つ、力の上限、ブレーキ。</summary>
-    public const int Order = 9;
+    /// <summary>
+    /// 物1つへの指示。根の側の関節のモーターの種類、設定6つ、力の上限、ブレーキ（ここまで Push 個）と、外から加える力
+    /// （重心に働く力と、重心のまわりのモーメント。世界の向きの3つずつ）。
+    /// </summary>
+    public const int Order = 15, Push = 9;
     public const int Contact = 21, Spring = 15, Driven = 9, Point = 10;
     public const int ContactWhole = 5, SpringWhole = 1, DrivenWhole = 4;
     /// <summary>1組の物体の間で、途中に持つ点の数の上限。</summary>

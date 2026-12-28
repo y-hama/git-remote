@@ -2,6 +2,7 @@ using System.Diagnostics;
 using ILGPU.Runtime;
 using UniPhys.Compute;
 using UniPhys.Core;
+using UniPhys.Physics;
 using UniPhys.Rendering;
 
 namespace UniPhys.Learning;
@@ -220,7 +221,7 @@ public sealed class LearningRun : IDisposable
             follower.Decide(observed.View, actions.View, 1);
             shown.Act(actions.View, rewards.View, ends.View);
             showing.Synchronize();
-            placed = Placement.Of(unit, shown.Poses(), shown.Commands.Zip(shown.Given(), (spec, value) => (spec, value, shown.MovedBodies.FirstOrDefault())));
+            placed = Placement.Of(unit, shown.Poses(), shown.Commands.Zip(shown.Given(), (spec, value) => (spec, value, shown.MovedBodies.FirstOrDefault())), shown.Pushes());
             moved();
             due = Math.Max(due + shown.Time, clock.Elapsed.TotalSeconds - 0.25);
             stop.Token.WaitHandle.WaitOne(TimeSpan.FromSeconds(Math.Max(0, due - clock.Elapsed.TotalSeconds)));
@@ -233,7 +234,8 @@ public static class Placement
 {
     /// <summary>物体と「一体」グループを、今の位置と向きに置いたシーン。指示があれば、印を足す。印は画面に出すだけで、学習や方策の目には入らない。</summary>
     public static Scene Of(Scene unit, IEnumerable<(Guid Id, Pose Pose)> poses,
-        IEnumerable<(CommandSpec Spec, (float X, float Y, float Z) Value, Guid? Body)>? commands = null)
+        IEnumerable<(CommandSpec Spec, (float X, float Y, float Z) Value, Guid? Body)>? commands = null,
+        IEnumerable<PushMark>? pushes = null, Func<string, Mesh?>? meshes = null)
     {
         var nodes = unit.Nodes.ToBuilder();
         foreach (var (id, pose) in poses)
@@ -256,10 +258,40 @@ public static class Placement
                 placed = Mark(placed, "sphere", from + along * 0.64, QuaternionD.Identity, 0.09, 0);
             }
         }
+        foreach (var push in pushes ?? [])
+        {
+            var strength = push.Strength.Length;
+            if (strength < 0.05 || !placed.Nodes.ContainsKey(push.Body))
+                continue;
+            // 力の矢印は、物の外から力の向きへ伸びる。長さは行動の大きさ。回す力は、軸の矢印を物の上に出す。
+            var along = push.Strength * (1 / strength);
+            var (middle, radius) = Around(placed, push.Body, meshes);
+            var length = 0.45 * strength;
+            var from = push.Spin ? middle + Vector3D.UnitZ * (radius + 0.08) : middle + push.At + along * radius;
+            var color = push.Spin ? new Vector3D(1, 0.25, 0.8) : new Vector3D(0.1, 0.85, 1);
+            var turn = Vector3D.Cross(Vector3D.UnitZ, along) is { Length: > 1e-6 } axis
+                ? QuaternionD.FromAxisAngle(axis, Math.Acos(Math.Clamp(along.Z, -1, 1)))
+                : along.Z > 0 ? QuaternionD.Identity : QuaternionD.FromAxisAngle(Vector3D.UnitX, Math.PI);
+            placed = Mark(placed, "cylinder", from + along * (length / 2), turn, 0.022, length, color);
+            placed = Mark(placed, "cone", from + along * (length + 0.06), turn, 0.06, 0.12, color);
+        }
         return placed;
     }
 
-    private static Scene Mark(Scene scene, string kind, Vector3D at, QuaternionD turn, double radius, double height)
+    /// <summary>物か「一体」グループを囲む箱の中心と、外へ出るまでのおおよその距離。</summary>
+    private static (Vector3D Middle, double Radius) Around(Scene scene, Guid id, Func<string, Mesh?>? meshes)
+    {
+        var shapes = scene.Subtree(id).OfType<SceneObject>().Select(o => BodyShape.Of(o, scene.WorldPose(o.Id), meshes ?? (_ => null))).OfType<BodyShape>().ToList();
+        if (shapes.Count == 0)
+            return (scene.WorldPose(id).Position, 0.1);
+        var (low, high) = (shapes[0].Min, shapes[0].Max);
+        foreach (var s in shapes)
+            (low, high) = (new(Math.Min(low.X, s.Min.X), Math.Min(low.Y, s.Min.Y), Math.Min(low.Z, s.Min.Z)), new(Math.Max(high.X, s.Max.X), Math.Max(high.Y, s.Max.Y), Math.Max(high.Z, s.Max.Z)));
+        var size = high - low;
+        return ((low + high) * 0.5, Math.Max(size.X, Math.Max(size.Y, size.Z)) / 2);
+    }
+
+    private static Scene Mark(Scene scene, string kind, Vector3D at, QuaternionD turn, double radius, double height, Vector3D? color = null)
     {
         static Trait Make(string key) => SchemaCatalog.Find(key)!.CreateDefault();
         var shape = Make(TraitKeys.Shape).With("kind", new PropertyValue.Text(kind)).With("radius", new PropertyValue.Real(radius));
@@ -268,7 +300,7 @@ public static class Placement
         var mark = new SceneObject(Guid.NewGuid(), "")
         {
             Pose = new(at, turn),
-            Traits = [shape, Make(TraitKeys.Appearance).With("material", new PropertyValue.Text("veil")).With("color", new PropertyValue.Vector(new(1, 0.55, 0.1)))],
+            Traits = [shape, Make(TraitKeys.Appearance).With("material", new PropertyValue.Text("veil")).With("color", new PropertyValue.Vector(color ?? new(1, 0.55, 0.1)))],
         };
         return scene with { Nodes = scene.Nodes.Add(mark.Id, mark), Roots = scene.Roots.Add(mark.Id) };
     }

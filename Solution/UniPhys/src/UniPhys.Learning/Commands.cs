@@ -1,3 +1,5 @@
+using UniPhys.Core;
+
 namespace UniPhys.Learning;
 
 // 指示: 体の外から与える目標の値。学習では試しごとに（指定すれば試しの途中でも）でたらめに選び、動かす時は人が画面で与える。
@@ -46,6 +48,12 @@ public sealed class CommandSpace
     /// <summary>学習中は、試しの途中でも seconds 秒ごとに指示を選び直す。指定しなければ、試しを始める時だけ。</summary>
     public void ChangeEvery(float seconds) => setup.ChangeSeconds = seconds;
 }
+
+/// <summary>画面に出す、今出している力1つ。</summary>
+/// <param name="Body">力を出している物。</param>
+/// <param name="Strength">世界の向き。長さは行動の大きさ（0〜1）。回す力では軸の向き。</param>
+/// <param name="At">力を加える点の、重心からのずれ（世界の向き）[m]。</param>
+public readonly record struct PushMark(Guid Body, Vector3D Strength, Vector3D At, bool Spin);
 
 /// <summary>画面に出す指示の今の値。</summary>
 /// <param name="Owner">指示を受ける体の呼び名。学習中の表示や、1つの学習結果を動かす時は空。</param>

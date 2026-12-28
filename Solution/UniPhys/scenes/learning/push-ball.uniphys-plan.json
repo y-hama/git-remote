@@ -1,0 +1,9 @@
+{
+  "stages": [
+    {
+      "name": "指示した場所へ転がる玉",
+      "setup": "push-ball.uniphys-learn.json",
+      "rounds": 300
+    }
+  ]
+}

@@ -129,6 +129,10 @@ public sealed class SceneBatch : IDisposable
     public Action<ArrayView<JointGoal>> Commander(IReadOnlyList<(Guid Joint, JointControl Control, double Fastest, double Most)> goals) =>
         solver.Commander([.. goals.Select(g => (joints.First(j => j.Node.Id == g.Joint).Joint, g.Control, g.Fastest, g.Most))]);
 
+    /// <summary>行動を、物体や「一体」グループに加える力の指示にするもの。<see cref="RigidBatch{T, TReal}.Pusher"/> を参照。</summary>
+    public Action<ArrayView<float>, int> Pusher(IReadOnlyList<(Guid Body, int Action, Vector3D Force, Vector3D Moment, bool World)> pushes) =>
+        solver.Pusher([.. pushes.Select(p => (movers.First(m => m.Id == p.Body).Body, p.Action, p.Force, p.Moment, p.World))]);
+
     /// <summary>世界を戻したり、物を置き直したりした後に、条件で現れる・動く物を合わせる。</summary>
     public void Settle() => solver.Settle();
 
