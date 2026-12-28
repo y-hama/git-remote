@@ -64,7 +64,15 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
             });
             if (!replaced)
                 return Recording;
-            return new() { Message = Changed(changed) };
+            var message = Changed(changed);
+            if (scene.Medium.Kind == MediumKind.Air && SceneSerializer.LacksMedium(await File.ReadAllTextAsync(path)))
+                message = Also(message, "この場面は、空気の力を加える前に保存されています。空気を入れて開いたので、前と動きが変わります。前の動きに戻すには、「場面」の「周りの媒質」で「真空」を選んでください",
+                    "This scene was saved before air forces existed. It was opened with air, so it moves differently. Choose Vacuum under Scene > Surrounding medium to restore the old motion");
+            // 体が持つ学んだ動きが、今の場面と違う媒質で学んでいる時も知らせる。
+            if (scene.Nodes.Values.Any(n => n.Skill is { } skill && LearnedPolicy.Parse(skill.Policy).Setup.Unit.Medium.Kind != scene.Medium.Kind))
+                message = Also(message, "体が持つ学んだ動きは、今の場面と違う周りの媒質で学んでいます。動きが悪くなることがあります。同じ媒質にするか、学び直してください",
+                    "A learned motion in this scene was trained in a different surrounding medium and may perform worse. Use the same medium or train again");
+            return new() { Message = message };
         }
         catch (SceneFormatException e)
         {
@@ -126,7 +134,7 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
             SceneEdit[] edits;
             try
             {
-                edits = [.. request.Edits.SelectMany(i => i.KindCase == EditItem.KindOneofCase.Arrange ? Arrange(e.Session.Scene, i.Arrange) : Transformed(e.Session.Scene, i))];
+                edits = [.. request.Edits.SelectMany(i => i.KindCase == EditItem.KindOneofCase.Arrange ? Arrange(e.Session.Scene, i.Arrange) : i.KindCase == EditItem.KindOneofCase.Repeat ? Repeat(e.Session.Scene, i.Repeat) : Transformed(e.Session.Scene, i))];
             }
             catch (SceneEditException error)
             {
@@ -187,6 +195,9 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
 
     private IEnumerable<SceneEdit> Arrange(Scene scene, ArrangeEdit a) =>
         Arrangement.Edits(scene, [.. a.Ids.Select(Mapping.ParseId)], (ArrangeKind)a.Kind, Math.Clamp(a.Axis, 0, 2), file => engine.Meshes.Find(file)?.Mesh);
+
+    private IEnumerable<SceneEdit> Repeat(Scene scene, RepeatEdit r) =>
+        Arrangement.Repeat(scene, [.. r.Ids.Select(Mapping.ParseId)], r.CountX, r.CountY, r.CountZ, r.Pitch?.ToCore() ?? Vector3D.Zero, file => engine.Meshes.Find(file)?.Mesh);
 
     /// <summary>「追加」で加えた形を、今の視点に合う大きさにして、ほかの物と重ならない所へ置く編集を足す。</summary>
     private IEnumerable<SceneEdit> Placement(Scene scene, SceneEdit[] edits, IEnumerable<EditItem> items)
@@ -539,6 +550,8 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
             return null;
         }
     }
+
+    private static Text Also(Text? first, string ja, string en) => first is null ? new() { Ja = ja, En = en } : new() { Ja = $"{first.Ja}。{ja}", En = $"{first.En}. {en}" };
 
     private static Text? Changed(IReadOnlyList<string> meshes) => meshes.Count == 0 ? null
         : new() { Ja = $"保存した後に変更されたメッシュがあります: {string.Join(", ", meshes)}", En = $"Meshes changed since the file was saved: {string.Join(", ", meshes)}" };

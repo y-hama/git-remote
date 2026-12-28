@@ -66,6 +66,9 @@ public sealed record LearnedPolicy(LearningSetup Setup, float[] Weights, float[]
                 var bytes = Convert.FromBase64String(text);
                 return [.. Enumerable.Range(0, bytes.Length / sizeof(float)).Select(i => BinaryPrimitives.ReadSingleLittleEndian(bytes.AsSpan(i * sizeof(float))))];
             }
+            // 媒質の力を加える前に学んだ結果は、空気の無い所で学んでいる。ユニットは、学んだ時の通りの真空にする。
+            if (SceneSerializer.LacksMedium(json))
+                setup = setup with { Unit = setup.Unit with { Medium = Medium.Vacuum } };
             return new(setup, Unpack((string)root["weights"]!), Unpack((string)root["statistics"]!)) { Round = (long?)root["round"] ?? 0 };
         }
         catch (Exception e) when (e is JsonException or FormatException or InvalidOperationException or NullReferenceException)

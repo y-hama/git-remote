@@ -2,6 +2,7 @@
   "format": "uniphys-scene",
   "version": 1,
   "scale": "Normal",
+  "medium": {"kind": "Vacuum", "temperature": 288.15, "pressure": 101325, "density": 998.2, "viscosity": 0.001002, "flow": [0, 0, 0], "roughness": 0},
   "view": {
     "activeCamera": null,
     "showGrid": true,

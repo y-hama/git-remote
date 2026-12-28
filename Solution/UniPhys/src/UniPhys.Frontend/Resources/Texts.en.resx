@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
   <resheader name="version"><value>2.0</value></resheader>
@@ -592,6 +592,26 @@
   <data name="MaterialDomain1" xml:space="preserve"><value>Heat</value></data>
   <data name="MaterialDomain2" xml:space="preserve"><value>Electricity and magnetism</value></data>
   <data name="MaterialDomain3" xml:space="preserve"><value>Light</value></data>
+  <data name="Medium" xml:space="preserve"><value>Surrounding medium</value></data>
+  <data name="MediumPreset" xml:space="preserve"><value>Filled with</value></data>
+  <data name="MediumHint" xml:space="preserve"><value>Air or water around the bodies. Every body gets buoyancy, drag, lift and resistance to spin from formulas based on measurements. Not applied where a fluid is computed on a grid. In vacuum only gravity acts. Changing it returns to time zero</value></data>
+  <data name="MediumVacuum" xml:space="preserve"><value>Vacuum</value></data>
+  <data name="MediumAir" xml:space="preserve"><value>Air (atmosphere)</value></data>
+  <data name="MediumWater" xml:space="preserve"><value>Water</value></data>
+  <data name="MediumCustom" xml:space="preserve"><value>Other fluid</value></data>
+  <data name="MediumFlow" xml:space="preserve"><value>Wind or current velocity</value></data>
+  <data name="MediumRoughness" xml:space="preserve"><value>Ground roughness z0</value></data>
+  <data name="MediumRoughnessHint" xml:space="preserve"><value>0 gives the same wind at every height. A positive value gives the set speed at 10 m and weaker wind near the ground (grass 0.03, farmland 0.1, town 1 m)</value></data>
+  <data name="MediumTemperature" xml:space="preserve"><value>Temperature at ground</value></data>
+  <data name="MediumPressure" xml:space="preserve"><value>Pressure at ground</value></data>
+  <data name="MediumDensity" xml:space="preserve"><value>Density</value></data>
+  <data name="MediumViscosity" xml:space="preserve"><value>Viscosity</value></data>
   <data name="Size" xml:space="preserve"><value>Size</value></data>
   <data name="SizeHint" xml:space="preserve"><value>The actual size of the shape along its own axes. Entering a length changes the scale to match.</value></data>
+  <data name="Repeat" xml:space="preserve"><value>Repeat</value></data>
+  <data name="RepeatHint" xml:space="preserve"><value>Makes copies of the selection at the given count and spacing along each axis, for table legs, bricks or stacked boxes. The count includes the original. An empty spacing places the copies touching; a negative one goes the other way.</value></data>
+  <data name="RepeatCount" xml:space="preserve"><value>Count</value></data>
+  <data name="RepeatPitch" xml:space="preserve"><value>Spacing [m]</value></data>
+  <data name="RepeatTouching" xml:space="preserve"><value>touching</value></data>
+  <data name="RepeatRun" xml:space="preserve"><value>Make copies</value></data>
 </root>

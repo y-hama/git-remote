@@ -1,4 +1,4 @@
-using UniPhys.Core;
+﻿using UniPhys.Core;
 
 namespace UniPhys.Physics.Continuum;
 
@@ -425,6 +425,7 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
             if (groups[i].Moves)
                 (force[i], moment[i]) = (force[i] + push, moment[i] + turned);
         }
+        FindAir(elapsed);
         // 支点のある物体では、重心にかかる力が支点のまわりのモーメントになる。
         for (var i = 0; i < groups.Length; i++)
             if (groups[i].Pinned)
@@ -736,11 +737,13 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
         (links, responding) = (null, null);
         FollowJoints();
         var (oldForce, oldMoment) = (force.ToArray(), moment.ToArray());
+        var oldAir = air.ToArray();
         LeaveRemote(time / 2);
         FindForces(time);
         LeaveRemote(time / 2);
         for (var i = 0; i < groups.Length; i++)
             Push(groups[i], (force[i] - oldForce[i]) * (time / 2), (moment[i] - oldMoment[i]) * (time / 2));
+        AccountAir(oldAir, start, time);
         var later = CloseSpeeds();
         for (var i = 0; i < islands.Length; i++)
             Weigh(i, bonds[i], later[i], time);

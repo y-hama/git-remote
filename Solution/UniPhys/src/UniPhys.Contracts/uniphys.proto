@@ -1,4 +1,4 @@
-syntax = "proto3";
+﻿syntax = "proto3";
 package uniphys.v1;
 option csharp_namespace = "UniPhys.Contracts";
 
@@ -215,6 +215,7 @@ message SceneData {
   string surroundings_image = 30;
   double surroundings_turn = 31;
   repeated string surroundings_images = 32;   // 選べる画像
+  Medium medium = 33;   // 周りの媒質
 }
 enum Surroundings { SURROUNDINGS_NONE = 0; SURROUNDINGS_SKY = 1; SURROUNDINGS_ROOM = 2; SURROUNDINGS_CLEAR = 3; SURROUNDINGS_IMAGE = 4; }
 
@@ -363,6 +364,7 @@ message EditItem {
     PropertyEdit set_property = 11;
     Method set_method = 12;
     Vec3 set_gravity = 13;
+    Medium set_medium = 36;
     int32 set_detail = 30;
     FixJoints fix_joints = 14;
     FlagEdit set_structure = 15;
@@ -378,6 +380,7 @@ message EditItem {
     string remove_material = 32;
     FrictionData set_friction = 33;   // value が無ければ、指定を無くす
     PropertyEdit follow_material = 34;   // 上書きした項目を、材質の値に戻す（value は使わない）
+    RepeatEdit repeat = 35;
   }
 }
 // Structure の調整できる項目への編集。使う欄は編集の種類による。targets が空の追加は、すべての部品が対象
@@ -398,6 +401,12 @@ message GroupNodes { string id = 1; string name = 2; repeated string ids = 3; }
 message FlagEdit { string id = 1; bool value = 2; }
 message TransformEdit { string id = 1; Vec3 position = 2; Vec3 euler = 3; Vec3 scale = 4; Vec3 size = 5; }  // 無い項目は変えない。size は寸法 [m] で指定し、拡縮を合わせる
 // 選んだ物(グループはひとまとまり)を、囲む直方体を基準に並べ直す。axis は 0=X、1=Y、2=Z
+// 選んだ物を、軸ごとの数と間隔で繰り返して複製する。
+message RepeatEdit {
+  repeated string ids = 1;
+  int32 count_x = 2; int32 count_y = 3; int32 count_z = 4;   // 元の物を含む数。1 以下は、その向きには増やさない
+  Vec3 pitch = 5;   // 隣との間隔 [m]。負なら逆向き。0 は、選んだ物全体の大きさ(すき間なく並ぶ)
+}
 message ArrangeEdit {
   enum Kind { ALIGN_MIN = 0; ALIGN_CENTER = 1; ALIGN_MAX = 2; DISTRIBUTE = 3; REST = 4; ROW = 5; GRID = 6; CIRCLE = 7; }
   repeated string ids = 1;
@@ -552,6 +561,16 @@ message PhysicsData {
   Text advice = 40;   // 使っている近似が合わない時に勧めること
 }
 // 温度の色の範囲 [K]
+// 周りの媒質。kind は 0 が真空、1 が大気、2 が一様な流体
+message Medium {
+  int32 kind = 1;
+  double temperature = 2;   // 地面の温度 [K]（大気）
+  double pressure = 3;      // 地面の気圧 [Pa]（大気）
+  double density = 4;       // [kg/m³]（一様な流体）
+  double viscosity = 5;     // [Pa·s]（一様な流体）
+  Vec3 flow = 6;            // 風や流れ [m/s]
+  double roughness = 7;     // 地面の粗さ z0 [m]。0 ならどの高さも同じ風
+}
 message HeatRange { double low = 1; double high = 2; }
 // 温度を表す色の目盛り。colors は low から high まで等間隔
 message HeatScale { double low = 1; double high = 2; repeated string colors = 3; }
