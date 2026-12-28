@@ -770,31 +770,23 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
             for (var i = 0; i < rows; i++)
                 c.WI(c.At.RowMapAt + i, i);
             MakePairs(c, rows);
-            // 単精度では、解けたように見えて誤りが残ることがあるので、速さの誤りで確かめる。
             if (Balance(c, count, drives, count, false))
-            {
-                if (!(Remaining(c, count, drives, count) > T.Zero))
-                    return;
-                Repeat(c, count, drives, true);
-            }
-            else
-                Repeat(c, count, drives, false);
+                return;
         }
-        else
-            Repeat(c, count, drives, false);
+        Repeat(c, count, drives);
         SettleIslands(c, count, drives);
     }
 
     /// <summary>連立方程式にするには行が多い時や、解けない時に、力積を1つずつ直して求める。</summary>
     /// <remarks>支える力と摩擦を、1点ずつ順に直しながら、すべての点で条件を満たすまで繰り返す（射影ガウス・ザイデル法）。</remarks>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void Repeat(in BatchCell<T, TMemory> c, int count, int drives, bool kicked)
+    private static void Repeat(in BatchCell<T, TMemory> c, int count, int drives)
     {
         var speeds = c.At.RateAt;
-        for (var i = 0; i < count && !kicked; i++)
+        for (var i = 0; i < count; i++)
             for (var k = 0; k < 3; k++)
                 Kick(c, i * 3 + k, c.W(Contact(c, i) + 15 + k), speeds);
-        for (var d = 0; d < drives && !kicked; d++)
+        for (var d = 0; d < drives; d++)
             Kick(c, count * 3 + d, c.W(Driven(c, d) + 5), speeds);
         // 車の4つの車輪のように支える点が多いと、硬い物では力の配分が1つに決まらない。わずかに柔らかい時の配分を先に求め、
         // それに最も近い、食い込まない解へ直す。本物の物体が、硬さ → ∞ の極限で落ち着く配分に近い。
@@ -850,7 +842,7 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
         {
             if (Label(c, island) != island)
                 continue;
-            var (own, moved) = (0, 0);
+            var (own, moved, shared) = (0, 0, false);
             for (var i = 0; i < count; i++)
             {
                 int a = BodyOf(c, c.WI(ContactWhole(c, i))), b = BodyOf(c, c.WI(ContactWhole(c, i) + 1));
@@ -858,6 +850,7 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
                     continue;
                 for (var k = 0; k < 3; k++)
                     c.WI(c.At.RowMapAt + own * 3 + k, i * 3 + k);
+                shared |= Shares(c, i);
                 own++;
             }
             for (var d = 0; d < drives; d++)
@@ -869,19 +862,17 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
             var left = Remaining(c, own, moved, count);
             if (!(left > T.Zero))
                 continue;
-            if (Pairs(c, rows))
+            // 関節でつながった物が動かない物に触れる所は、力の配分が1つに決まらない。解き直すと、画面（倍精度）と学習（単精度）で
+            // 違う配分を選ぶので、直した値をそのまま使う。
+            if (!shared && Pairs(c, rows))
             {
                 MakePairs(c, rows);
                 if (Balance(c, own, moved, count, true))
                 {
-                    var after = Remaining(c, own, moved, count);
-                    if (!(after > T.Zero))
+                    if (!(Remaining(c, own, moved, count) > T.Zero))
                         continue;
-                    // 誤りが減らなければ、直す前の力積に戻す。
-                    if (after < left)
-                        left = after;
-                    else
-                        Undo(c, own, moved, count);
+                    // 解き切れたと確かめられない答えは使わず、直す前の力積に戻す。
+                    Undo(c, own, moved, count);
                 }
             }
             worst = T.Max(worst, left);
