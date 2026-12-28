@@ -268,3 +268,4 @@
 | R-210 | **粗い金属とハイライト**（D-280）。`run.bat scenes\m2-mirrors.uniphys.json` で開き、金の球の「外観」の「粗さ」を変える。GPU で、ざらつきと計算の時間が許せるか。仮の判断: 映り込みの光線は8本。多ければざらつきは減り、遅くなる（`Gloss.cs` の `GlossRays`） |
 | R-215 | **学んだ体への指示**（D-286）。`run.bat scenes\learning\follow-angle.uniphys-learn.json` か、学習設定の「読み込む…」で開いて「実行」し、描画領域の「指示」の angle を動かす。歩行は `follow-command-quadruped.uniphys-learn.json` を GPU で学ばせて、speed と heading に従うかを見る（未確認。報酬の重みは仮）。指示の名前と範囲の決め方（コードの `Commands`）が使いやすいかも見る |
 | R-216 | **力を出す行動**（D-289）。学習設定の「読み込む…」で `push-ball.uniphys-learn.json` か `push-car.uniphys-learn.json` を開いて「実行」し、描画領域の「指示」で目標や向きを変える。コードの `Push` と `Spin` の書き方と、力の矢印の見え方を確かめる。例の報酬の重みと力の大きさは仮。GPU は未確認 |
+| R-217 | **起動直後の画面**（D-292）。`build.bat` の後に `run.bat` を実行する。すぐにグリッドと軸が出て、準備が続く間は描画領域の下に「描画を準備しています（秒）」と出るか。準備が終わると物体が描けるか。仮の判断: 準備が終わるまで物体は描かない | 未確認 |
