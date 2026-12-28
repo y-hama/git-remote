@@ -61,6 +61,20 @@ internal static partial class BatchStep<T, TReal, TMemory>
         AddTo(c, Work, work);
     }
 
+    /// <summary>何にも触れず、つながれていない1つだけの物。付加質量は、この時だけ入れる。触れているかは、前の刻みの接触で見る。</summary>
+    private static bool Loose(in BatchCell<T, TMemory> c, int b, int p)
+    {
+        if (Linked(c, b))
+            return false;
+        for (var other = 0; other < c.At.Bodies; other++)
+            if (Joint(c, other) >= 0 && (First(c, other) == b || Second(c, other) == b))
+                return false;
+        for (var k = 0; k < c.SI(c.At.CountWhole + OldCount); k++)
+            if (c.SI(c.At.OldWhole + k * 2) == p || c.SI(c.At.OldWhole + k * 2 + 1) == p)
+                return false;
+        return true;
+    }
+
     /// <summary>媒質の力と浮力を OutsideAt に足す。</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void Blow(in BatchCell<T, TMemory> c, Vec3<T> gravity)
@@ -93,15 +107,24 @@ internal static partial class BatchStep<T, TReal, TMemory>
             var size = c.FV(at + 7);
             var shape = new WettedShape<T> { Kind = c.FI(c.At.PartWhole + p * BatchSize.PartWhole), Size = size, Volume = c.F(wet + 3), Area = c.F(wet + 4) };
             var speed = Length(relative);
+            shape.AxisX = own.Rotate(new(T.One, T.Zero, T.Zero));
+            shape.AxisY = own.Rotate(new(T.Zero, T.One, T.Zero));
+            shape.AxisZ = own.Rotate(new(T.Zero, T.Zero, T.One));
             var skin = new Skin
             {
                 Cell = c, Shape = shape, Turn = own, First = TReal.ToInt(c.F(wet + 5)), Count = TReal.ToInt(c.F(wet + 6)),
                 Reynolds = around.Density * speed * size.X * N(2) / T.Max(around.Viscosity, N(1e-30)),
             };
-            Aerodynamics<T, TReal>.Act(shape, around, relative, Angular(c, a), skin, out var force, out var moment);
-            if (speed > T.Zero)
-                force = force * Aerodynamics<T, TReal>.Average(Length(force) * step / (c.F(wet + 7) * speed));
-            force += gravity * (-around.Density * shape.Volume);
+            Vec3<T> force, moment;
+            if (Aerodynamics<T, TReal>.IsPlate(shape) && Loose(c, a, p))
+                Aerodynamics<T, TReal>.Ahead(shape, around, c.F(wet + 7), gravity, relative, Angular(c, a), step, out force, out moment);
+            else
+            {
+                Aerodynamics<T, TReal>.Act(shape, around, relative, Angular(c, a), skin, out force, out moment);
+                if (speed > T.Zero)
+                    force = force * Aerodynamics<T, TReal>.Average(Length(force) * step / (c.F(wet + 7) * speed));
+                force += gravity * (-around.Density * shape.Volume);
+            }
             var slot = c.At.OutsideAt + a * 6;
             c.WV(slot, c.WV(slot) + force);
             var turning = moment + Vec3<T>.Cross(arm, force);

@@ -11,6 +11,10 @@
     "w-iron": {"title": "Wikipedia: Iron", "url": "https://en.wikipedia.org/wiki/Iron"},
     "w-gold": {"title": "Wikipedia: Gold", "url": "https://en.wikipedia.org/wiki/Gold"},
     "w-silver": {"title": "Wikipedia: Silver", "url": "https://en.wikipedia.org/wiki/Silver"},
+    "pilkington-glass": {"title": "Pilkington ATS-129: Properties of soda-lime silica float glass", "url": "https://www.pilkington.com/-/media/pilkington/site-content/usa/window-manufacturers/technical-bulletins/ats-129---properties-of-soda-lime-silica-float-glass.pdf"},
+    "w-toughness": {"title": "Wikipedia: Fracture toughness (G = K²(1−ν²)/E)", "url": "https://en.wikipedia.org/wiki/Fracture_toughness"},
+    "fib-mc2010": {"title": "fib Model Code 2010 formulas fctm = 0.3 fck^(2/3), GF = 73 fcm^0.18, as given in Front. Built Environ. (2025)", "url": "https://www.frontiersin.org/journals/built-environment/articles/10.3389/fbuil.2025.1696051/pdf"},
+    "et-ice": {"title": "Engineering ToolBox: Ice - Mechanical Properties", "url": "https://www.engineeringtoolbox.com/amp/ice-properties-mechanical-d_2179.html"},
     "w-ptfe": {"title": "Wikipedia: Polytetrafluoroethylene", "url": "https://en.wikipedia.org/wiki/Polytetrafluoroethylene"},
     "iapws": {"title": "IAPWS-95 and IAPWS transport formulations (CoolProp), 101325 Pa", "url": "http://www.coolprop.org/fluids_properties/fluids/Water.html"},
     "air": {"title": "Lemmon et al. air equation of state and transport (CoolProp), 101325 Pa", "url": "http://www.coolprop.org/fluids_properties/fluids/Air.html"}
@@ -18,6 +22,8 @@
   "materials": {
     "steel": {
       "density": {"value": 7850, "source": "w-steel", "low": 7750, "high": 8050},
+      "yield": {"value": 250000000.0, "source": "et-young", "note": {"ja": "構造用鋼 A36", "en": "Structural steel A36"}},
+      "tensileStrength": {"value": 400000000.0, "source": "et-young", "note": {"ja": "構造用鋼 A36", "en": "Structural steel A36"}},
       "young": {"value": 200000000000.0, "source": "et-young", "note": {"ja": "構造用鋼 A36", "en": "Structural steel A36"}},
       "poisson": {"value": 0.303, "source": "et-poisson", "note": {"ja": "軟鋼", "en": "Mild steel"}},
       "friction": {"value": 0.42, "source": "et-friction", "note": {"ja": "乾いて清浄な面どうし。幅のある値は中央", "en": "Dry clean surfaces; middle of any range"}},
@@ -32,6 +38,8 @@
     },
     "aluminum": {
       "density": {"value": 2700, "source": "et-density"},
+      "yield": {"value": 95000000.0, "source": "et-young"},
+      "tensileStrength": {"value": 110000000.0, "source": "et-young"},
       "young": {"value": 69000000000.0, "source": "et-young"},
       "poisson": {"value": 0.334, "source": "et-poisson"},
       "friction": {"value": 0.4, "source": "et-friction", "note": {"ja": "乾いて清浄な面どうし。幅のある値は中央", "en": "Dry clean surfaces; middle of any range"}},
@@ -39,11 +47,14 @@
     },
     "copper": {
       "density": {"value": 8960, "source": "w-copper"},
+      "yield": {"value": 70000000.0, "source": "et-young"},
+      "tensileStrength": {"value": 220000000.0, "source": "et-young"},
       "young": {"value": 117000000000.0, "source": "et-young"},
       "poisson": {"value": 0.355, "source": "et-poisson"}
     },
     "brass": {
       "density": {"value": 8500, "source": "et-density", "low": 8400, "high": 8750},
+      "tensileStrength": {"value": 250000000.0, "source": "et-young"},
       "young": {"value": 100000000000.0, "source": "et-young", "low": 100000000000.0, "high": 125000000000.0},
       "poisson": {"value": 0.331, "source": "et-poisson", "note": {"ja": "黄銅 70-30", "en": "Brass 70-30"}}
     },
@@ -51,6 +62,8 @@
       "density": {"value": 2500, "source": "et-density", "low": 2400, "high": 2800},
       "young": {"value": 70000000000.0, "source": "et-young", "low": 50000000000.0, "high": 90000000000.0},
       "poisson": {"value": 0.22, "source": "et-poisson", "note": {"ja": "ソーダ石灰ガラス", "en": "Soda glass"}},
+      "tensileStrength": {"value": 41000000.0, "source": "pilkington-glass", "note": {"ja": "焼きなましたフロート板ガラスの曲げ強さ（表面の傷で決まる。60秒の荷重、平均）", "en": "Modulus of rupture of annealed float glass (set by surface flaws; 60 s load, mean)"}},
+      "fractureEnergy": {"value": 7.6, "source": "w-toughness", "low": 6.6, "high": 8.7, "note": {"ja": "破壊じん性 0.7〜0.8 MPa√m から換算", "en": "From a fracture toughness of 0.7-0.8 MPa√m"}},
       "friction": {"value": 0.4, "source": "et-friction", "note": {"ja": "乾いて清浄な面どうし。幅のある値は中央", "en": "Dry clean surfaces; middle of any range"}},
       "staticFriction": {"value": 0.95, "source": "et-friction", "note": {"ja": "乾いて清浄な面どうし。幅のある値は中央", "en": "Dry clean surfaces; middle of any range"}}
     },
@@ -63,7 +76,9 @@
     "concrete": {
       "density": {"value": 2400, "source": "et-density", "low": 2000, "high": 2400},
       "young": {"value": 30000000000.0, "source": "et-young", "low": 17000000000.0, "high": 30000000000.0, "note": {"ja": "高強度コンクリート", "en": "High-strength concrete"}},
-      "poisson": {"value": 0.2, "source": "et-poisson", "low": 0.1, "high": 0.2}
+      "poisson": {"value": 0.2, "source": "et-poisson", "low": 0.1, "high": 0.2},
+      "tensileStrength": {"value": 2900000.0, "source": "fib-mc2010", "note": {"ja": "圧縮強度 30 MPa のコンクリートの平均引張強さ", "en": "Mean tensile strength for 30 MPa characteristic compressive strength"}},
+      "fractureEnergy": {"value": 140, "source": "fib-mc2010", "note": {"ja": "圧縮強度 30 MPa のコンクリート", "en": "30 MPa characteristic compressive strength"}}
     },
     "rubber": {
       "density": {"value": 1100, "source": "et-density", "note": {"ja": "軟らかい市販のゴム", "en": "Soft commercial rubber"}},
@@ -77,6 +92,8 @@
       "density": {"value": 917, "source": "et-density", "at": 273.15},
       "young": {"value": 9332000000.0, "source": "gammon1983", "at": 257.15, "note": {"ja": "多結晶の氷、−16 ℃", "en": "Polycrystalline ice at -16 C"}},
       "poisson": {"value": 0.325, "source": "gammon1983", "at": 257.15},
+      "tensileStrength": {"value": 1000000.0, "source": "et-ice"},
+      "fractureEnergy": {"value": 1.4, "source": "et-ice", "note": {"ja": "破壊じん性 0.12 MPa√m から換算", "en": "From a fracture toughness of 0.12 MPa√m"}},
       "friction": {"value": 0.02, "source": "et-friction", "note": {"ja": "乾いて清浄な面どうし。幅のある値は中央", "en": "Dry clean surfaces; middle of any range"}},
       "staticFriction": {"value": 0.1, "source": "et-friction", "note": {"ja": "乾いて清浄な面どうし。幅のある値は中央", "en": "Dry clean surfaces; middle of any range"}}
     },
