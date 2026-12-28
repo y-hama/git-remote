@@ -50,6 +50,11 @@ public static class SceneSerializer
                 ["exposureStops"] = scene.View.ExposureStops,
                 ["surroundings"] = scene.View.Surroundings.ToString(),
                 ["surroundingsLux"] = scene.View.SurroundingsLux,
+                ["sunElevation"] = scene.View.SunElevation,
+                ["sunAzimuth"] = scene.View.SunAzimuth,
+                ["turbidity"] = scene.View.Turbidity,
+                ["surroundingsImage"] = scene.View.SurroundingsImage,
+                ["surroundingsTurn"] = scene.View.SurroundingsTurn,
                 ["showHeat"] = scene.View.ShowHeat,
                 ["heatRange"] = scene.View.HeatRange is { } range ? new JsonArray(range.Low, range.High) : null,
                 ["glow"] = scene.View.Glow,
@@ -205,6 +210,16 @@ public static class SceneSerializer
                 : throw Fail($"不明な周りの光「{around}」です", $"Unknown surroundings \"{around}\""),
             SurroundingsLux = view["surroundingsLux"] is null ? ViewSettings.RoomLux : Get<double>(view, "surroundingsLux") is var lux && ViewSettings.CanSurround(lux) ? lux
                 : throw Fail("周りの光の明るさが正しくありません", "The brightness of the surroundings is invalid"),
+            SunElevation = view["sunElevation"] is null ? Math.PI / 4 : Get<double>(view, "sunElevation") is var raised && ViewSettings.CanRaise(raised) ? raised
+                : throw Fail("太陽の高さが正しくありません", "The height of the sun is invalid"),
+            SunAzimuth = view["sunAzimuth"] is null ? 0 : Get<double>(view, "sunAzimuth") is var bearing && ViewSettings.CanTurn(bearing) ? bearing
+                : throw Fail("太陽の向きが正しくありません", "The direction of the sun is invalid"),
+            Turbidity = view["turbidity"] is null ? 2.5 : Get<double>(view, "turbidity") is var haze && ViewSettings.CanCloud(haze) ? haze
+                : throw Fail("空気の濁りの値が正しくありません", "The turbidity is invalid"),
+            SurroundingsImage = view["surroundingsImage"] is null ? ViewSettings.DefaultImage : Get<string>(view, "surroundingsImage") is var image && ViewSettings.CanName(image) ? image
+                : throw Fail("周りの画像の名前が正しくありません", "The name of the surrounding image is invalid"),
+            SurroundingsTurn = view["surroundingsTurn"] is null ? 0 : Get<double>(view, "surroundingsTurn") is var turned && ViewSettings.CanTurn(turned) ? turned
+                : throw Fail("周りの画像の向きが正しくありません", "The turn of the surrounding image is invalid"),
             Denoise = view["denoise"] is null || Get<bool>(view, "denoise"),
             ShowTrail = view["showTrail"] is not null && Get<bool>(view, "showTrail"),
             LightSpeed = view["lightSpeed"] is null ? null : Get<double>(view, "lightSpeed") is >= 1 and < Spacetime.LightSpeed and var slowed ? slowed

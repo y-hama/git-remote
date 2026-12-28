@@ -18,6 +18,10 @@ public interface IRigidMotion : IDisposable
     (long Unsettled, double Worst, long Cut) Unfinished => default;
     void Run(double time);
     void SetMotor(int joint, JointMotor? motor, double brake);
+    /// <summary>力を受ければ動く物体か。</summary>
+    bool Movable(int body);
+    /// <summary>物体（の属するまとまり）に、外から働かせ続ける力（重心にかかる）とトルクを決める。</summary>
+    void SetLoad(int body, Vector3D push, Vector3D torque);
     Pose Placement(int body);
     (Vector3D Velocity, Vector3D Angular) Speed(int body);
     JointState JointAt(int joint);
