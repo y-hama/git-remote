@@ -1006,9 +1006,29 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     /// 1方向だけを見ると、流れは格子の中で縮んだり伸びたりする。その分を先に補っておくと、3方向を終えた時に、満ちた格子はちょうど満ちたままになる
     /// （Weymouth と Yue の方法）。補った分の和は速度の発散なので、最初の方向で差し引けば、質量も運動量も変わらない。
     /// </remarks>
+    /// <summary>axis の方向に offset だけ離れた格子に水が無いか。端の外も無いとみなす。</summary>
+    private static bool IsDry(ArrayView<WaterCell<T>> cells, WaterRules<T> rules, int x, int y, int z, int axis, int offset)
+    {
+        var at = Neighbor(rules, x, y, z, axis, offset);
+        return at < 0 || cells[at].Mass <= T.Zero;
+    }
+
+    /// <summary>axis の方向の下の隣が、圧力を持つか。</summary>
+    private static bool IsWetAt(ArrayView<WaterCell<T>> cells, WaterRules<T> rules, int x, int y, int z, int axis)
+    {
+        var at = Neighbor(rules, x, y, z, axis, -1);
+        return at >= 0 && IsWet(cells[at]);
+    }
+
     private static void AdvectKernel(int i, WaterRules<T> rules, WaterSolids<T> solids, int axis, int first, T dt, ArrayView<WaterCell<T>> cells, ArrayView<Vec3<T>> faces, ArrayView<WaterState<T>> start, ArrayView<WaterState<T>> from, ArrayView<WaterState<T>> to)
     {
         int x = i % rules.X, y = i / rules.X % rules.Y, z = i / (rules.X * rules.Y);
+        // 水が無く、面の両隣にも無い格子には、何も入ってこない。面の流れを調べずに、空のままにする。
+        if (from[i].Mass == T.Zero && start[i].Mass == T.Zero && IsDry(cells, rules, x, y, z, axis, -1) && IsDry(cells, rules, x, y, z, axis, 0) && IsDry(cells, rules, x, y, z, axis, 1))
+        {
+            to[i] = new();
+            return;
+        }
         var widen = (Flow(faces, rules, solids, x, y, z, axis, 1) - Flow(faces, rules, solids, x, y, z, axis, 0)) * dt;
         if (first == 1)
             widen -= Divergence(faces, rules, solids, x, y, z) * dt;
@@ -1785,6 +1805,12 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     private static void CorrectKernel(int i, WaterRules<T> rules, WaterSolids<T> solids, T dt, ArrayView<WaterCell<T>> cells, ArrayView<T> p, ArrayView<Vec3<T>> velocity, ArrayView<Vec3<T>> faces, ArrayView<WaterState<T>> to)
     {
         int x = i % rules.X, y = i / rules.X % rules.Y, z = i / (rules.X * rules.Y);
+        // 水が無く、下側の面の相手も圧力を持たない格子は、面の速度が変わらず、空のままになる。
+        if (cells[i].Mass == T.Zero && !IsWet(cells[i]) && !IsWetAt(cells, rules, x, y, z, 0) && !IsWetAt(cells, rules, x, y, z, 1) && !IsWetAt(cells, rules, x, y, z, 2))
+        {
+            to[i] = new();
+            return;
+        }
         var own = Swelling(rules, cells[i], cells[i]);
         var (f, v) = (faces[i], velocity[i] + rules.Acceleration * (dt * (T.One + own)));
         var wet = IsWet(cells[i]);
