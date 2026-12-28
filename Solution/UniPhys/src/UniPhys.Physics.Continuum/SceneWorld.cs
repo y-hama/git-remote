@@ -753,6 +753,9 @@ public sealed class SceneWorld : IWorld
         if (rigid.Length > 0)
             yield return new(new($"剛体（{rigid.Length}個）", $"Rigid bodies ({rigid.Length})"), new("剛体極限（硬さ → ∞）", "Rigid limit (stiffness → ∞)"),
                 new("最も速い物体の速さ ÷ 光速", "Fastest body ÷ speed of light"), fastest / light, 0.01);
+        if (rigid.Length + elastic.Length > 1)
+            yield return new(new("触れ合う物の摩擦と反発", "Friction and restitution between bodies"), new("摩擦係数は、2つの物の値の相乗平均（掛けて平方根）", "Friction coefficient is the geometric mean of the two bodies' values"),
+                new("本来は、材質の組ごとに実測する値。片方の値が、そのまま効くわけではない", "In reality it is measured for each pair of materials; one body's value does not act alone"));
         var bending = rigid.Index().Where(r => !r.Item.Body.Fixed).Select(r => (r.Item, Ratio: Math.Max(r.Item.Deformation, RigidLimit.OfImpact(r.Item.Body, motion!.StrongestImpact(r.Index))))).ToArray();
         if (bending.Length > 0)
         {
