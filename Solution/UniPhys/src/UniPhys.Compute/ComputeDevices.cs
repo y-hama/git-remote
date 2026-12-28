@@ -69,6 +69,13 @@ public sealed class ComputeDevices : IDisposable
             return accelerators[roles[role]].Device.CreateAccelerator(context);
     }
 
+    /// <summary>指定のデバイスに、アクセラレータを新しく作る。呼んだ側が捨てる。</summary>
+    public Accelerator CreateAccelerator(DeviceInfo device)
+    {
+        lock (physics)
+            return accelerators[device.Id].Device.CreateAccelerator(context);
+    }
+
     /// <summary>CPU のアクセラレータを新しく作る。呼んだ側が捨てる。</summary>
     public Accelerator CreateCpuAccelerator()
     {

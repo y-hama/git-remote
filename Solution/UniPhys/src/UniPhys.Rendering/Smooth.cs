@@ -23,11 +23,10 @@ public sealed partial class RayTracer
     /// <summary>輪郭の画素を、画素の中の8か所を通る光線との平均にする。階段状の輪郭と、細い物の途切れが無くなる。</summary>
     private void SmoothEdges(int blocks, CameraData view, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> table)
     {
-        mark ??= accelerator.LoadKernel<int, int, ArrayView<ShapeData>, ArrayView<uint>, ArrayView<int>, ArrayView<int>>(MarkBlock);
-        supersample ??= accelerator.LoadKernel<int, CameraData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<int>, ArrayView<uint>>(SupersampleBlock);
+        PrepareSmoothing();
         edges ??= accelerator.Allocate1D<int>(color!.Length);
-        mark(blocks, blockSize, view.Width, shapes, color!.View, ids!.View, edges.View);
-        supersample(blocks, blockSize, view with { GlossRays = EdgeGlossRays }, shapes, lights, nodes, triangles, table, edges.View, color.View);
+        mark!(blocks, blockSize, view.Width, shapes, color!.View, ids!.View, edges.View);
+        supersample!(blocks, blockSize, view with { GlossRays = EdgeGlossRays }, shapes, lights, nodes, triangles, table, edges.View, color.View);
     }
 
     private static void MarkBlock(Index1D block, int size, int width, ArrayView<ShapeData> shapes, ArrayView<uint> color, ArrayView<int> ids, ArrayView<int> edges)

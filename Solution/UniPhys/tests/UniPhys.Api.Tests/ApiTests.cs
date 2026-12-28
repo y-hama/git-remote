@@ -37,6 +37,14 @@ public sealed class ApiTests : IDisposable
     /// <summary>ハンドルの X 軸の赤。</summary>
     private static bool IsHandle(SKColor c) => c.Red > 170 && c.Green < 110 && c.Blue < 110;
 
+    /// <summary>起動した直後の、何も無いシーンの画面は、黒いだけではなく、グリッドと軸が出る。</summary>
+    [Fact]
+    public async Task First_frame_of_an_empty_scene_shows_the_grid()
+    {
+        var frame = await ReadFrame(_ => true);
+        Assert.True(Any(frame, c => c.Red > 40));
+    }
+
     /// <summary>「追加」で加えた形は、ほかの物と重ならず、視点が近いほど小さい。元に戻すと消える。</summary>
     [Fact]
     public async Task Added_shapes_do_not_overlap_and_can_be_undone()

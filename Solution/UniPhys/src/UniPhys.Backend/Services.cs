@@ -734,6 +734,8 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
             Controls = new() { Drive = s.Controls.Drive, Steer = s.Controls.Steer, Brake = s.Controls.Brake },
             ObjectCount = s.Scene.Nodes.Values.Count(n => n is SceneObject),
         };
+        if (engine.RenderNotice is { } notice)
+            (status.RenderNotice, status.RenderFailed) = (new() { Ja = notice.Ja, En = notice.En }, notice.Failed);
         if (s.ViewTime is { } viewed)
             status.ViewTime = viewed;
         var run = engine.Learning;

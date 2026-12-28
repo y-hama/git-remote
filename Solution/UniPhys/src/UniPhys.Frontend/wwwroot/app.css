@@ -107,6 +107,8 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .slow-light { position: absolute; top: 8px; right: 8px; padding: 4px 8px; background: #26292dd9; color: var(--warning); border-radius: 4px; pointer-events: none; }
 .heat-scale { position: absolute; top: 48px; right: 8px; padding: 6px 8px; display: grid; justify-items: center; gap: 4px; background: #26292dd9; border-radius: 4px; font-variant-numeric: tabular-nums; pointer-events: none; }
 .heat-scale div { width: 14px; height: min(180px, 40cqh); }
+.render-notice { position: absolute; left: 50%; bottom: 12%; transform: translateX(-50%); width: max-content; max-width: min(640px, 90%); padding: 8px 14px; background: #26292df2; border: 1px solid var(--accent); border-radius: 4px; text-align: center; font-variant-numeric: tabular-nums; pointer-events: none; z-index: 2; }
+.render-notice.failed { border-color: #e06c60; }
 .modes button { background: #26292dd9; } .modes button[aria-pressed=true] { background: var(--accent); color: #fff; }
 
 /* 統計は折り返さない。列の幅を固定し、値や窓の大きさが変わっても位置を保つ。狭い時は横にスクロールする。 */

@@ -450,6 +450,8 @@ message StatusData {
   bool can_undo = 34;
   bool can_redo = 35;
   double snap = 36;
+  Text render_notice = 37;    // 描画の準備中、時間がかかっている、失敗した、の説明。普段は無し
+  bool render_failed = 38;
   OutputData output = 60;     // 最後に始めた静止画の保存か録画
 }
 // 系全体のエネルギーと、保存則の破れ（時刻0の値に対する比）

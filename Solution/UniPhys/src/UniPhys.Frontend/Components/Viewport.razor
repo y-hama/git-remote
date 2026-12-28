@@ -4,6 +4,10 @@
 
 <section class="viewport" @ref="element" tabindex="0" data-testid="viewport">
     <canvas></canvas>
+    @if (App.Status?.RenderNotice is { } notice)
+    {
+        <div class="render-notice @(App.Status.RenderFailed ? "failed" : null)" role="status" data-testid="render-notice">@L[notice]</div>
+    }
     @if (App.Editing is { } edited)
     {
         <div class="structure-banner" data-testid="structure-banner">

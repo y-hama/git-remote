@@ -64,6 +64,9 @@ public sealed class CameraShot(Guid camera, string name, Rendering.Image image)
 }
 
 /// <summary>描画についての数値の写し。時間は1枚あたり [s]。</summary>
+/// <summary>画面の絵が普段どおりに出ていない理由。</summary>
+public sealed record RenderNotice(string Ja, string En, bool Failed);
+
 public sealed record RenderStats(int Fps, double ActualFps, double Occupancy, double Limit, bool Overloaded, double Compute, double Transfer, double Encode);
 
 /// <summary>
@@ -117,6 +120,10 @@ public sealed class Engine : IDisposable
     private volatile RenderedFrame? frame;
     private volatile RenderStats stats;
     private volatile string renderDevice;
+    private readonly ILogger<Engine>? logger;
+    /// <summary>描画の準備を始めた時刻と、1枚を描き始めた時刻 [s]。していなければ -1。</summary>
+    private double preparingSince = -1, drawingSince = -1;
+    private volatile string? renderFailure;
     private TaskCompletionSource nextFrame = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Scene saved;
     private GizmoDrag? drag;
@@ -128,8 +135,9 @@ public sealed class Engine : IDisposable
     /// <summary>掴んだ物に、フィックスした関節でつながった物を付いてこさせる計算。無ければ null。</summary>
     private JointPoser? poser;
 
-    public Engine(ComputeDevices devices, MeshStore meshes)
+    public Engine(ComputeDevices devices, MeshStore meshes, ILogger<Engine>? logger = null)
     {
+        this.logger = logger;
         this.devices = devices;
         Meshes = meshes;
         session = new(Scene.Create(), scene => Worlds.Create(scene, devices.AcceleratorFor(DeviceRole.Physics), meshes));
@@ -149,6 +157,22 @@ public sealed class Engine : IDisposable
     public EngineState State => state;
     public RenderStats Stats => stats;
     public RenderedFrame? LatestFrame => frame;
+    /// <summary>絵が出ていない、または遅れている時の説明。普段どおりなら null。</summary>
+    public RenderNotice? RenderNotice
+    {
+        get
+        {
+            if (renderFailure is { } failure)
+                return new($"描画に失敗しました: {failure}", $"Rendering failed: {failure}", true);
+            var now = clock.Elapsed.TotalSeconds;
+            if (Volatile.Read(ref preparingSince) is >= 0 and var from && now - from >= 1)
+                return new($"描画を準備しています（{now - from:F0} 秒）。初めの起動と、更新した後の起動は、数分かかることがあります。終わるまではグリッドと軸だけを表示します。",
+                    $"Preparing the renderer ({now - from:F0} s). The first start, and the first start after an update, can take a few minutes. Only the grid and axes are shown until then.", false);
+            if (Volatile.Read(ref drawingSince) is >= 0 and var began && now - began >= 3)
+                return new($"描画に時間がかかっています（{now - began:F0} 秒）", $"Rendering is taking long ({now - began:F0} s)", false);
+            return null;
+        }
+    }
     /// <summary>裏で回している学習。無ければ null。</summary>
     public LearningRun? Learning => learning;
     private PlanRun? plan;
@@ -456,22 +480,26 @@ public sealed class Engine : IDisposable
     {
         // 画面と画像の大きさが違うと、描くたびにデバイスの領域を取り直すことになるので、出力には別のものを使う。
         RayTracer? output = null;
-        RayTracer? tracer = null;
+        // 画面の絵を描くもの。準備が済むまでは、グリッドと軸だけの絵（preview）を出す。
+        PreparedTracer? prepared = null;
+        RayTracer.GuidePreview? preview = null;
         CameraMonitors? monitors = null;
+        var warm = false;
         try
         {
             (Scene? Source, Guid Structure, Scene? Result) isolated = default;
-            (object Nodes, Camera Camera, int Width, int Height, long Step, string Device, bool Grid, bool Axes, bool AmbientLight, bool IndirectLight, bool Heat, (double, double)? HeatRange, double? Glow, bool Denoise, Gizmo? Handle, bool Joints) last = default;
+            (object Nodes, Camera Camera, int Width, int Height, long Step, string Device, bool Grid, bool Axes, bool AmbientLight, bool IndirectLight, bool Heat, (double, double)? HeatRange, double? Glow, bool Denoise, Gizmo? Handle, bool Joints, bool Ready) last = default;
             long number = 0;
             var samples = 0;
             var due = 0.0;
             while (!stop.IsCancellationRequested)
             {
                 while (picks.TryDequeue(out var p))
-                    p.Result.SetResult(tracer!.Pick(p.Frame.Scene, p.Frame.Camera, p.Frame.Width, p.Frame.Height, p.X, p.Y, p.Frame.Surfaces));
-                if (outputs.TryPeek(out var job))
+                    p.Result.SetResult(prepared?.Tracer?.Pick(p.Frame.Scene, p.Frame.Camera, p.Frame.Width, p.Frame.Height, p.X, p.Y, p.Frame.Surfaces));
+                // 静止画と録画は、描画の準備が済んでから描く。準備に失敗した時は、描こうとして、その理由を出力の失敗にする。
+                if (prepared?.Preparing != true && outputs.TryPeek(out var job))
                 {
-                    output ??= new(devices.Accelerator(devices.Devices.First(d => d.Id == renderDevice)), Meshes.Find);
+                    output ??= new(prepared?.Tracer is not null ? prepared.Accelerator : devices.Accelerator(devices.Devices.First(d => d.Id == renderDevice)), Meshes.Find);
                     if (!job(output))
                         outputs.TryDequeue(out _);
                     changed.Set();   // 残りがあれば、画面を1枚描いた後に待たずに続ける。
@@ -508,9 +536,38 @@ public sealed class Engine : IDisposable
                 var handle = s.Run == RunState.Running || s.ViewTime is not null ? null : Gizmo.For(s.Shown, s.Selection, s.GizmoMode);
                 // 関節の印は、ハンドルと同じく、動かしている間は出さない。
                 var joints = s.Run != RunState.Running && s.ViewTime is null && watching is null;
-                var next = ((object)s.Shown.Nodes, camera, s.Width, s.Height, s.Step, renderDevice, s.Scene.View.ShowGrid, s.Scene.View.ShowAxes, s.Scene.View.AmbientLight, s.Scene.View.IndirectLight, s.Scene.View.ShowHeat, s.Scene.View.HeatRange, s.Scene.View.Glow, s.Scene.View.Denoise, handle, joints);
+                // デバイスが変わったら、そのデバイスで準備し直す。
+                if (prepared?.Device != renderDevice)
+                {
+                    var device = devices.Devices.First(d => d.Id == renderDevice);
+                    monitors?.Dispose();
+                    output?.Dispose();
+                    preview?.Dispose();
+                    prepared?.Retire();
+                    (monitors, output, preview, prepared, warm, renderFailure) = (null, null, null, null, false, null);
+                    try
+                    {
+                        preview = new(devices.Accelerator(device));
+                    }
+                    catch (Exception e)
+                    {
+                        Report(e);
+                    }
+                    Volatile.Write(ref preparingSince, clock.Elapsed.TotalSeconds);
+                    prepared = new(device.Id, devices.CreateAccelerator(device), Meshes.Find, () => changed.Set(), logger);
+                    // すぐに済む時（CPU や、変換を覚えている GPU）は待って、初めから物体を描く。
+                    prepared.Wait(TimeSpan.FromMilliseconds(500));
+                }
+                var ready = prepared.Tracer is not null;
+                if (!prepared.Preparing)
+                {
+                    Volatile.Write(ref preparingSince, -1);
+                    if (prepared.Failure is { } broken)
+                        renderFailure = broken;
+                }
+                var next = ((object)s.Shown.Nodes, camera, s.Width, s.Height, s.Step, renderDevice, s.Scene.View.ShowGrid, s.Scene.View.ShowAxes, s.Scene.View.AmbientLight, s.Scene.View.IndirectLight, s.Scene.View.ShowHeat, s.Scene.View.HeatRange, s.Scene.View.Glow, s.Scene.View.Denoise, handle, joints, ready);
                 // 止まっていて画面が変わらない間は、光線を1画素に1本ずつ足して、輪郭や影を滑らかにする。
-                var refine = next.Equals(last) && s.Run != RunState.Running && s.Output?.Phase != OutputPhase.Working && samples < (s.Scene.View.IndirectLight ? RayTracer.IndirectSamples : RayTracer.FullSamples);
+                var refine = ready && renderFailure is null && next.Equals(last) && s.Run != RunState.Running && s.Output?.Phase != OutputPhase.Working && samples < (s.Scene.View.IndirectLight ? RayTracer.IndirectSamples : RayTracer.FullSamples);
                 if (next.Equals(last) && !refine)
                 {
                     lock (load)
@@ -533,28 +590,49 @@ public sealed class Engine : IDisposable
                 }
                 due = Math.Max(due + 1.0 / stats.Fps, now);
 
-                if (refine)
+                Volatile.Write(ref drawingSince, clock.Elapsed.TotalSeconds);
+                try
                 {
-                    var better = tracer!.Refine(samples++, send, s.Shown, camera, s.Width, s.Height, handle, send && recycled.TryTake(out var area) ? area : null, s.Surfaces, s.World?.Heat, joints, s.Scene.View.Denoise);
-                    if (better is not null)
-                        Show(better, null, true);
-                    continue;
+                    var reuse = send && recycled.TryTake(out var area) ? area : null;
+                    if (refine)
+                    {
+                        var better = prepared.Tracer!.Refine(samples++, send, s.Shown, camera, s.Width, s.Height, handle, reuse, s.Surfaces, s.World?.Heat, joints, s.Scene.View.Denoise);
+                        if (better is not null)
+                            Show(better, null, true);
+                        continue;
+                    }
+                    if (!ready)
+                    {
+                        // 準備に失敗した時も、グリッドと軸は出して、視点を動かせるようにする。
+                        if (preview is not null)
+                            Show(preview.Render(s.Shown, camera, s.Width, s.Height, reuse), null, false);
+                        else
+                            slots.Release();
+                        (last, samples) = (next, 0);
+                        continue;
+                    }
+                    var tracer = prepared.Tracer!;
+                    monitors ??= new(prepared.Accelerator, Meshes.Find);
+                    var image = tracer.Render(s.Shown, camera, s.Width, s.Height, handle, reuse, s.Surfaces, s.World?.Heat, joints, s.Scene.View.Denoise);
+                    (last, samples) = (next, 1);
+                    // 最初の1枚はカーネルの準備を含むため、負荷に数えない。
+                    var (compute, transfer) = tracer.LastTimes;
+                    var extra = monitors.Update(s, s.Surfaces);
+                    Show(image, warm ? (compute + extra.Compute, transfer + extra.Transfer) : null, false);
+                    (warm, renderFailure) = (true, null);
                 }
-
-                var warmingUp = tracer is null || last.Device != next.renderDevice;
-                if (warmingUp)
+                catch (Exception e) when (!stop.IsCancellationRequested)
                 {
-                    tracer?.Dispose();
-                    monitors?.Dispose();
-                    var accelerator = devices.Accelerator(devices.Devices.First(d => d.Id == next.renderDevice));
-                    (tracer, monitors) = (new(accelerator, Meshes.Find), new(accelerator, Meshes.Find));
+                    // アプリは終えずに理由を画面に出し、画面の内容が変わったら描き直す。
+                    Report(e);
+                    (last, samples) = (next, int.MaxValue);
+                    if (send)
+                        slots.Release();
                 }
-                var image = tracer!.Render(s.Shown, camera, s.Width, s.Height, handle, recycled.TryTake(out var bytes) ? bytes : null, s.Surfaces, s.World?.Heat, joints, s.Scene.View.Denoise);
-                (last, samples) = (next, 1);
-                // 最初の1枚はカーネルの準備を含むため、負荷に数えない。
-                var (compute, transfer) = tracer.LastTimes;
-                var extra = monitors!.Update(s, s.Surfaces);
-                Show(image, warmingUp ? null : (compute + extra.Compute, transfer + extra.Transfer), false);
+                finally
+                {
+                    Volatile.Write(ref drawingSince, -1);
+                }
 
                 void Show(Rendering.Image drawn, (TimeSpan, TimeSpan)? times, bool refined)
                 {
@@ -564,7 +642,7 @@ public sealed class Engine : IDisposable
                         if (history.Count > KeptFrames)
                             history.Dequeue();
                     }
-                    drawings.Add(new(number, drawn, s, times, monitors!.Shots, refined));
+                    drawings.Add(new(number, drawn, s, times, monitors?.Shots ?? [], refined));
                 }
             }
         }
@@ -572,8 +650,15 @@ public sealed class Engine : IDisposable
         {
             output?.Dispose();
             monitors?.Dispose();
-            tracer?.Dispose();
+            preview?.Dispose();
+            prepared?.Retire();
         }
+    }
+
+    private void Report(Exception e)
+    {
+        renderFailure = e.Message;
+        logger?.LogError(e, "描画に失敗しました");
     }
 
     private void Encode()
