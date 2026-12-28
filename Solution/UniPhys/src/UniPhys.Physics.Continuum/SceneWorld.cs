@@ -1120,7 +1120,7 @@ public sealed class SceneWorld : IWorld
         var world = scene.WorldPose(node.Id);
         var body = new ContinuumBody(material, shape.Contains, shape.Min, shape.Max, p => velocity + Vector3D.Cross(spin, p - shape.Center))
         {
-            Charge = dynamics.Real("charge"), Exact = shape.Exact, Contact = new(dynamics.Real("friction"), dynamics.Real("restitution")) { Material = Materials.Of(node), Pairs = FrictionPairs(scene).Item1, Static = dynamics.Real("staticFriction"), StaticPairs = FrictionPairs(scene).Item2 }, Fixed = dynamics.Text("model") == "fixed",
+            Charge = dynamics.Real("charge"), Exact = shape.Exact, Faces = shape.Faces is { } faces ? new NearestSurface(faces) : null, Contact = new(dynamics.Real("friction"), dynamics.Real("restitution")) { Material = Materials.Of(node), Pairs = FrictionPairs(scene).Item1, Static = dynamics.Real("staticFriction"), StaticPairs = FrictionPairs(scene).Item2 }, Fixed = dynamics.Text("model") == "fixed",
             Pivot = dynamics.Text("model") is "rigid" or "auto" && dynamics.Text("support") == "pivot" ? world.Transform(dynamics.Vector("pivot")) : null,
         };
         return new(node, shape, body, spin.Length > 0, group);

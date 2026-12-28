@@ -110,6 +110,9 @@ public readonly struct CameraData(Camera camera, int width, int height, int top 
     /// <summary>ざらついた面の映り込みの光線の数。後で平均する光線では少なくする。0 なら、ばらつきに応じて決める。</summary>
     public int GlossRays { get; init; }
 
+    /// <summary>続けて出す画像の何枚目か。前の画と混ぜる時に、間接光の道すじを毎回変えるために使う。</summary>
+    public int Frame { get; init; }
+
     /// <summary>後で足す何枚目か（1 から）。初めの画像と、平均しない画像では 0。</summary>
     public int GlossSample { get; init; }
 
