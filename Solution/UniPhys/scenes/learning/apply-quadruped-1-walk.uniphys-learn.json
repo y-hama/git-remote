@@ -14,6 +14,7 @@
     "showGrid": false,
     "showAxes": false,
     "ambientLight": false,
+    "autoExposure": false,
     "indirectLight": false,
     "showHeat": false,
     "heatRange": null,
