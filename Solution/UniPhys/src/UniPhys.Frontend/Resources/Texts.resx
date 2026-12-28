@@ -584,4 +584,6 @@
   <data name="MaterialDomain1" xml:space="preserve"><value>熱</value></data>
   <data name="MaterialDomain2" xml:space="preserve"><value>電気と磁気</value></data>
   <data name="MaterialDomain3" xml:space="preserve"><value>光</value></data>
+  <data name="Size" xml:space="preserve"><value>寸法</value></data>
+  <data name="SizeHint" xml:space="preserve"><value>形の実際の大きさです。自身の軸に沿った幅、奥行き、高さを長さで入れると、拡縮が合わせて変わります。</value></data>
 </root>

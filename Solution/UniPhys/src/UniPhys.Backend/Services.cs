@@ -36,7 +36,7 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
 
     public override Task<Schema> GetSchema(SchemaRequest request, ServerCallContext context) => Task.FromResult(Mapping.ToSchema());
 
-    public override Task<SceneData> GetScene(Empty request, ServerCallContext context) => Task.FromResult(Mapping.ToProto(engine.State));
+    public override Task<SceneData> GetScene(Empty request, ServerCallContext context) => Task.FromResult(Mapping.ToProto(engine.State, file => engine.Meshes.Find(file)?.Mesh));
 
     public override Task<Result> NewScene(NewSceneRequest request, ServerCallContext context) => engine.Invoke(e =>
     {
@@ -126,7 +126,7 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
             SceneEdit[] edits;
             try
             {
-                edits = [.. request.Edits.SelectMany(i => i.KindCase == EditItem.KindOneofCase.Arrange ? Arrange(e.Session.Scene, i.Arrange) : Mapping.ToCore(i, e.Session.Scene))];
+                edits = [.. request.Edits.SelectMany(i => i.KindCase == EditItem.KindOneofCase.Arrange ? Arrange(e.Session.Scene, i.Arrange) : Mapping.ToCore(Sized(e.Session.Scene, i), e.Session.Scene))];
             }
             catch (SceneEditException error)
             {
@@ -145,6 +145,22 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
         e.EndDrag();
         return e.Session.Undo(request.Redo, request.AllowReset).ToProto();
     });
+
+    /// <summary>寸法で指定した編集を、拡縮の指定に直す。</summary>
+    private EditItem Sized(Scene scene, EditItem item)
+    {
+        if (item.KindCase != EditItem.KindOneofCase.SetTransform || item.SetTransform.Size is not { } wanted)
+            return item;
+        if (scene.Nodes.GetValueOrDefault(Mapping.ParseId(item.SetTransform.Id)) is not SceneObject node
+            || Mapping.SizeOf(node, file => engine.Meshes.Find(file)?.Mesh) is not { } now)
+            throw new SceneEditException(new(null, "size", new("形の無い物の寸法は変えられません", "An object without a shape has no size")));
+        if (!(wanted.X > 0 && wanted.Y > 0 && wanted.Z > 0 && now.X > 0 && now.Y > 0 && now.Z > 0))
+            throw new SceneEditException(new(null, "size", new("寸法は 0 より大きくしてください", "The size must be greater than zero")));
+        var next = item.Clone();
+        next.SetTransform.Size = null;
+        next.SetTransform.Scale = new Vector3D(node.Scale.X * wanted.X / now.X, node.Scale.Y * wanted.Y / now.Y, node.Scale.Z * wanted.Z / now.Z).ToProto();
+        return next;
+    }
 
     private IEnumerable<SceneEdit> Arrange(Scene scene, ArrangeEdit a) =>
         Arrangement.Edits(scene, [.. a.Ids.Select(Mapping.ParseId)], (ArrangeKind)a.Kind, Math.Clamp(a.Axis, 0, 2), file => engine.Meshes.Find(file)?.Mesh);

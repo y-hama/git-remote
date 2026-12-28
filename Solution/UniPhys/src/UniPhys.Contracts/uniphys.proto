@@ -181,6 +181,7 @@ message NodeData {
   string code = 12;   // コーディング用の英名
   string camera_label = 10;   // カメラの一覧に出す名前
   string skill = 13;          // 持っている学んだ動きの説明。持っていなければ空
+  Vec3 size = 14;             // 形の、自身の軸に沿った寸法 [m](拡縮を含む)。形が無ければ無い
 }
 message SceneData {
   int64 revision = 1;
@@ -389,7 +390,7 @@ message NameEdit { string id = 1; string name = 2; }
 message MoveNodes { repeated string ids = 1; string parent = 2; int32 index = 3; }
 message GroupNodes { string id = 1; string name = 2; repeated string ids = 3; }
 message FlagEdit { string id = 1; bool value = 2; }
-message TransformEdit { string id = 1; Vec3 position = 2; Vec3 euler = 3; Vec3 scale = 4; }  // 無い項目は変えない
+message TransformEdit { string id = 1; Vec3 position = 2; Vec3 euler = 3; Vec3 scale = 4; Vec3 size = 5; }  // 無い項目は変えない。size は寸法 [m] で指定し、拡縮を合わせる
 // 選んだ物(グループはひとまとまり)を、囲む直方体を基準に並べ直す。axis は 0=X、1=Y、2=Z
 message ArrangeEdit {
   enum Kind { ALIGN_MIN = 0; ALIGN_CENTER = 1; ALIGN_MAX = 2; DISTRIBUTE = 3; REST = 4; ROW = 5; GRID = 6; CIRCLE = 7; }

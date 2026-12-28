@@ -584,4 +584,6 @@
   <data name="MaterialDomain1" xml:space="preserve"><value>Heat</value></data>
   <data name="MaterialDomain2" xml:space="preserve"><value>Electricity and magnetism</value></data>
   <data name="MaterialDomain3" xml:space="preserve"><value>Light</value></data>
+  <data name="Size" xml:space="preserve"><value>Size</value></data>
+  <data name="SizeHint" xml:space="preserve"><value>The actual size of the shape along its own axes. Entering a length changes the scale to match.</value></data>
 </root>

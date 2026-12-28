@@ -55,4 +55,15 @@ public sealed class EditorTests : IDisposable
         Assert.Equal(b.Position.X - a.Position.X, d.Position.X - c.Position.X, 6);
         Assert.Equal((a.Position.Y, a.Position.Z), (c.Position.Y, c.Position.Z));
     }
+
+    [Fact]
+    public async Task Size_is_given_in_metres_and_sets_the_scale()
+    {
+        var box = await Place("板");
+        Assert.Equal((1, 1, 1), (Math.Round(box.Size.X, 6), Math.Round(box.Size.Y, 6), Math.Round(box.Size.Z, 6)));
+        Assert.Equal(Status.Applied, (await backend.Edit(false, new EditItem { SetTransform = new() { Id = box.Id, Size = new() { X = 1.2, Y = 0.6, Z = 0.05 } } })).Status);
+        var after = await Node(box.Id);
+        Assert.Equal((1.2, 0.6, 0.05), (Math.Round(after.Size.X, 6), Math.Round(after.Size.Y, 6), Math.Round(after.Size.Z, 6)));
+        Assert.Equal(Status.Invalid, (await backend.Edit(false, new EditItem { SetTransform = new() { Id = box.Id, Size = new() { X = 0, Y = 1, Z = 1 } } })).Status);
+    }
 }
