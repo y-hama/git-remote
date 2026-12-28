@@ -19,6 +19,7 @@ public sealed class LargeImage
     private readonly HeatMap? heat;
     private readonly int samples, rows;
     private byte[]? band;
+    private Float3[]? over;
     private int done;
 
     /// <param name="reuse">使い終えた画像の領域。大きさが同じなら書き込み先に使う。</param>
@@ -41,7 +42,9 @@ public sealed class LargeImage
         if (count == 0)
             return false;
         var width = Result.Width;
-        var image = tracer.RenderBand(scene, camera, width * samples, Result.Height * samples, done * samples, count * samples, samples, band, surfaces, heat);
+        if (samples > 1)
+            over ??= new Float3[width * rows * samples * samples];
+        var image = tracer.RenderBand(scene, camera, width * samples, Result.Height * samples, done * samples, count * samples, samples, band, surfaces, heat, over);
         band = image.Rgba;
         var top = done;
         if (samples == 1)
@@ -57,10 +60,13 @@ public sealed class LargeImage
                     {
                         var from = ((y * samples + j) * width + x) * samples * 4;
                         for (var i = 0; i < samples; i++, from += 4)
-                            (r, g, b) = (r + linear[image.Rgba[from]], g + linear[image.Rgba[from + 1]], b + linear[image.Rgba[from + 2]]);
+                            {
+                                var more = over![from / 4];
+                                (r, g, b) = (r + linear[image.Rgba[from]] + more.X, g + linear[image.Rgba[from + 1]] + more.Y, b + linear[image.Rgba[from + 2]] + more.Z);
+                            }
                     }
                     var scale = (float)levels / (samples * samples);
-                    (Result.Rgba[to++], Result.Rgba[to++], Result.Rgba[to++], Result.Rgba[to++]) = (srgb[(int)(r * scale + 0.5f)], srgb[(int)(g * scale + 0.5f)], srgb[(int)(b * scale + 0.5f)], 255);
+                    (Result.Rgba[to++], Result.Rgba[to++], Result.Rgba[to++], Result.Rgba[to++]) = (srgb[Math.Min(levels, (int)(r * scale + 0.5f))], srgb[Math.Min(levels, (int)(g * scale + 0.5f))], srgb[Math.Min(levels, (int)(b * scale + 0.5f))], 255);
                 }
             });
         done += count;

@@ -40,7 +40,7 @@ public static partial class UserCode
     /// <summary>新しく作る学習設定の、初めのコード。何を学ばせるかは、ユーザが書く。</summary>
     public const string Template = """
         // 上の関数から順に、学習の流れに沿って呼ばれます。
-        //   最初に1回だけ: Actions ／ 試行を始めるたび: Reset
+        //   最初に1回だけ: Actions、Commands ／ 試行を始めるたび: Reset
         //   行動を決めるたび: See → Observe →（方策が行動を決め、物理計算で状態が変わる）→ Reward → Done
         // 物体、関節、カメラは、ユニット内の英名で指定します。右の画面で物体を選ぶと、左の欄から名前を挿入できます。
 
@@ -51,33 +51,42 @@ public static partial class UserCode
             // actions.Torque("関節の名前", maxTorque: 20);               // トルクで動かす
         }
 
-        // ② 初期状態: 試行を始めるたびのばらつきを決める
+        // ② 指示: 動かす時に人が与える目標を決める。学習中は、範囲の中からでたらめに選ばれます（無ければ消してかまいません）
+        static void Commands(CommandSpace commands)
+        {
+            // commands.Value("speed", min: 0, max: 1.5f);            // 数。unit.Command("speed")
+            // commands.Direction("heading", range: 3.14159f);        // 水平の向き。unit.Direction("heading")
+            // commands.Point("goal", x: 3, y: 3);                    // 目標の場所。unit.Point("goal")
+            // commands.ChangeEvery(3);                               // 学習中は 3 秒ごとに選び直す
+        }
+
+        // ③ 初期状態: 試行を始めるたびのばらつきを決める
         static void Reset(TrialStart start)
         {
             // start.Randomize("体の名前", jointAngle: 0.1f);
         }
 
-        // ③ 画像処理: カメラの画像を数値に変える。ここで Add した値は unit.Camera("カメラの名前", 番号) で読み出せます
+        // ④ 画像処理: カメラの画像を数値に変える。ここで Add した値は unit.Camera("カメラの名前", 番号) で読み出せます
         static void See(Pixels image, ref Features features)
         {
             // var target = image.Find(1.0f, 0.5f, 0.0f);   // オレンジ色の塊
             // features.Add(target.X); features.Add(target.Y); features.Add(target.Size);
         }
 
-        // ④ 観測: 方策（行動を決めるAI）に見せる値を決める
+        // ⑤ 観測: 方策（行動を決めるAI）に見せる値を決める
         static void Observe(Unit unit, ref Observation observation)
         {
             // observation.Add(unit.Joint("関節の名前").Angle);
             observation.AddLastActions(unit);
         }
 
-        // ⑤ 報酬: 値が大きいほど良い結果とみなす
+        // ⑥ 報酬: 値が大きいほど良い結果とみなす
         static float Reward(Unit unit)
         {
             return 0;
         }
 
-        // ⑥ 打ち切り: true を返すと、その試行を終了します
+        // ⑦ 打ち切り: true を返すと、その試行を終了します
         static bool Done(Unit unit)
         {
             return false;
@@ -163,7 +172,8 @@ public static partial class UserCode
     {
         // 関数だけを並べたコードなので、クラスの中身として読む。
         var names = Declared(CSharpSyntaxTree.ParseText("class C\n{\n" + code + "\n}").GetRoot()).Select(d => d.Method.Identifier.Text).ToHashSet();
-        var prepare = string.Concat(new[] { ("Setup", "Setup(setup);"), ("Actions", "Actions(new ActionSpace(setup));"), ("Reset", "Reset(new TrialStart(setup));") }
+        var prepare = string.Concat(new[] { ("Setup", "Setup(setup);"), ("Actions", "Actions(new ActionSpace(setup));"), ("Reset", "Reset(new TrialStart(setup));"),
+            ("Commands", "Commands(new CommandSpace(setup));") }
             .Where(c => names.Contains(c.Item1)).Select(c => c.Item2));
         return tailFormat.Replace("/*prepare*/", prepare)
             .Replace("/*see*/", names.Contains("See") ? "See(p, ref f);" : names.Contains("Image") ? "Image(p, ref f);" : "")
@@ -178,7 +188,7 @@ public static partial class UserCode
     public static IUserKernels Compile(string code, UnitNames names, bool acting = false)
     {
         var tree = CSharpSyntaxTree.ParseText(head + code + Tail(code));
-        var rewriter = new Names(names);
+        var rewriter = new Names(names, Commanded(tree.GetRoot()));
         var parsed = tree.GetRoot();
         if (acting)
             parsed = parsed.ReplaceNodes(parsed.DescendantNodes().OfType<MethodDeclarationSyntax>().Where(m => m.Identifier.Text is "Reward" or "Done"),
@@ -201,6 +211,19 @@ public static partial class UserCode
         return (IUserKernels)Activator.CreateInstance(assembly.GetType("UserTask")!)!;
     }
 
+    private static bool Declares(MethodDeclarationSyntax? method) => method?.ParameterList.Parameters.FirstOrDefault()?.Type?.ToString() == "CommandSpace";
+
+    /// <summary>コードに書いた指示の名前と種類。</summary>
+    private static Dictionary<string, string> Commanded(SyntaxNode root)
+    {
+        var found = new Dictionary<string, string>();
+        foreach (var call in root.DescendantNodes().OfType<MethodDeclarationSyntax>().Where(Declares).SelectMany(m => m.DescendantNodes().OfType<InvocationExpressionSyntax>()))
+            if (call.Expression is MemberAccessExpressionSyntax { Name.Identifier.Text: "Value" or "Direction" or "Point" } member
+                && call.ArgumentList.Arguments is [{ Expression: LiteralExpressionSyntax { Token.Value: string name } }, ..])
+                found[name] = member.Name.Identifier.Text;
+        return found;
+    }
+
     /// <summary>まとまりの名前を、いつも同じ正の番号にする（FNV-1a）。float で正確に表せる大きさにする。</summary>
     internal static int GroupKey(string name) => name.Length == 0 ? 0 : (int)(name.Aggregate(2166136261u, (h, c) => (h ^ c) * 16777619u) % 16000000u) + 1;
 
@@ -211,7 +234,7 @@ public static partial class UserCode
     }
 
     /// <summary>u.Body("名前") などの名前を、番号に置き換える。カーネルの中では文字列を使えないため。行は変えない。</summary>
-    private sealed class Names(UnitNames names) : CSharpSyntaxRewriter
+    private sealed class Names(UnitNames names, Dictionary<string, string> commands) : CSharpSyntaxRewriter
     {
         public List<string> Errors { get; } = [];
 
@@ -221,6 +244,15 @@ public static partial class UserCode
             if (node.Expression is MemberAccessExpressionSyntax { Name.Identifier.Text: "Group" }
                 && visited.ArgumentList.Arguments is [{ Expression: LiteralExpressionSyntax { Token.Value: string group } text }])
                 return visited.ReplaceNode(text, SyntaxFactory.LiteralExpression(SyntaxKind.NumericLiteralExpression, SyntaxFactory.Literal(GroupKey(group))).WithTriviaFrom(text));
+            if (node.Expression is MemberAccessExpressionSyntax { Name.Identifier.Text: var read and ("Command" or "Direction" or "Point") }
+                && visited.ArgumentList.Arguments is [{ Expression: LiteralExpressionSyntax { Token.Value: string command } written }]
+                && !Declares(node.FirstAncestorOrSelf<MethodDeclarationSyntax>()))
+            {
+                var kind_ = read == "Command" ? "Value" : read;
+                if (!commands.TryGetValue(command, out var declared) || declared != kind_)
+                    Errors.Add($"{node.GetLocation().GetMappedLineSpan().StartLinePosition.Line + 1}行: unit.{read} で読む「{command}」は、Commands の関数で commands.{kind_}(\"{command}\", …) と決めてください");
+                return visited.ReplaceNode(written, SyntaxFactory.LiteralExpression(SyntaxKind.NumericLiteralExpression, SyntaxFactory.Literal(GroupKey(command))).WithTriviaFrom(written));
+            }
             if (node.Expression is not MemberAccessExpressionSyntax member || member.Name.Identifier.Text is not ("Body" or "Joint" or "Camera")
                 || visited.ArgumentList.Arguments is not [{ Expression: LiteralExpressionSyntax { Token.Value: string name } literal }, ..])
                 return visited;

@@ -10,28 +10,30 @@
             <h2>@L["LearningFlow"]</h2>
             @* 矢印の上の言葉は、次へ渡るもの。実線の箱は自分で書く関数、丸い箱は UniPhys が行う。 *@
             <div class="flow" data-testid="learning-flow">
-                @if (flow.Count == 6)
+                @if (flow.Count == 7)
                 {
                     <div class="when">@L["FlowOnce"]</div>
                     @Node(0)
                     <div class="pipe"></div>
+                    @Node(1)
+                    <div class="pipe"></div>
                     <div class="trial">
                         <div class="when">@L["FlowEachTrial"]</div>
-                        @Node(1)
+                        @Node(2)
                         @Pipe("FlowWorld")
                         <div class="loop">
                             <div class="when">↻ @L["FlowEachStep"]</div>
-                            @Node(2)
-                            @Pipe("FlowNumbers")
                             @Node(3)
+                            @Pipe("FlowNumbers")
+                            @Node(4)
                             @Pipe("FlowObservation")
                             <div class="auto policy">@Icon("M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2ZM5 7h1M10 7h1M5 10c2 2 4 2 6 0")<span>@L["FlowPolicy"]</span></div>
                             @Pipe("FlowAction")
                             <div class="auto">@Icon("M8 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM2 14h12M5 12h6")<span>@L["FlowPhysics"]</span></div>
                             @Pipe("FlowWorld")
-                            @Node(4)
-                            @Pipe("FlowScore")
                             @Node(5)
+                            @Pipe("FlowScore")
+                            @Node(6)
                             <div class="back">@L["FlowContinue"]</div>
                         </div>
                         <div class="back">@L["FlowRestart"]</div>
@@ -96,6 +98,11 @@
         ActionSpace actions
           .Angle(関節, range, maxTorque)
           .Torque(関節, maxTorque)
+        CommandSpace commands
+          .Value(名前, min, max)
+          .Direction(名前, range)
+          .Point(名前, x, y, height)
+          .ChangeEvery(秒)
         TrialStart start
           .Randomize(体, jointAngle,
               height, speed, heading)
@@ -109,6 +116,8 @@
           .Joint(関節).Angle / .Rate
               / .Torque
           .Camera(カメラ, 番号)
+          .Command(名前) / .Direction(名前)
+              / .Point(名前)
           .Action(i) / .ActionChange(i)
           .ActionEffort / .ActionJerk
           .ActionCount / .Time
@@ -197,6 +206,7 @@
     private static readonly string[] Icons =
     [
         "M3 13l4-5 6-5M7 8a1.5 1.5 0 1 0 .1 0M3 13h4",
+        "M4 14V2M4 3h8l-2 3 2 3H4",
         "M3 8a5 5 0 1 0 2-4M5 1v3h3",
         "M1 8c4-6 10-6 14 0-4 6-10 6-14 0ZM8 6a2 2 0 1 0 .1 0",
         "M3 4h10M3 8h10M3 12h6",

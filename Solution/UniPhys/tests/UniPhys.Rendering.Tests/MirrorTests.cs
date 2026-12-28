@@ -204,5 +204,10 @@ public sealed class MirrorTests : IDisposable
         for (var i = 1; i < 16; i++)
             image = tracer.Refine(i, i == 15, scene, camera, size, size) ?? image;
         Assert.InRange(Level(image) / first, 0.95, 1.05);
+
+        // 保存する静止画（画素を分けて描いて平均する）も同じ。
+        var still = new LargeImage(scene, camera, size, size, samples: 4);
+        while (still.Next(tracer)) { }
+        Assert.InRange(Level(still.Result) / first, 0.95, 1.05);
     }
 }

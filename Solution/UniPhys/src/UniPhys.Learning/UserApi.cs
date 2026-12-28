@@ -42,7 +42,7 @@ public struct JointState
 /// <summary>ユニットの大きさ。</summary>
 public struct UnitLayout
 {
-    public int Bodies, Joints, State, Actions, Cameras, Features, Steps;
+    public int Bodies, Joints, State, Actions, Cameras, Features, Steps, Commands;
     public float Time;
 }
 
@@ -57,6 +57,44 @@ public struct Unit
     public UnitLayout Layout;
     [EditorBrowsable(EditorBrowsableState.Never)]
     public int World;
+    /// <summary>世界ごと、指示ごとに3つの数。</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public ArrayView<float> Given;
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public ArrayView<int> CommandKeys;
+
+    /// <summary>名前の指示の値。Commands の commands.Value で決めた物。</summary>
+    public readonly float Command(string name) => 0;
+    /// <summary>名前の向きの指示。水平で長さ 1。</summary>
+    public readonly Vec3<float> Direction(string name) => default;
+    /// <summary>名前の場所の指示（ワールド座標）。</summary>
+    public readonly Vec3<float> Point(string name) => default;
+
+    private readonly int Slot(int key)
+    {
+        var slot = 0;
+        for (var i = 1; i < Layout.Commands; i++)
+            if (CommandKeys[i] == key)
+                slot = i;
+        return (World * Layout.Commands + slot) * 3;
+    }
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public readonly float Command(int key) => Given[Slot(key)];
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public readonly Vec3<float> Direction(int key)
+    {
+        var angle = Given[Slot(key)];
+        return new(XMath.Cos(angle), XMath.Sin(angle), 0);
+    }
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public readonly Vec3<float> Point(int key)
+    {
+        var at = Slot(key);
+        return new(Given[at], Given[at + 1], Given[at + 2]);
+    }
 
     /// <summary>名前の物の、今の様子。名前はコンパイルの時に番号に置き換える。</summary>
     public readonly BodyState Body(string name) => default;
@@ -265,6 +303,8 @@ public sealed class Setup
     internal (string Body, float Joint, float Lift, float Speed, float Turn)? Variation;
 
     internal readonly List<(string[] Bodies, float X, float Y)> Scatters = [];
+    internal readonly List<CommandSpec> Commands = [];
+    internal float ChangeSeconds;
 
     /// <summary>
     /// やり直すたびに、bodies を同じだけ、前後（X）に ±x [m]、左右（Y）に ±y [m] ずらす。壁と、その陰の明かりのように、

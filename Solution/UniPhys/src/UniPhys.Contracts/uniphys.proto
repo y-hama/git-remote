@@ -43,6 +43,7 @@ service LearningService {
   rpc CompareResults(CompareRequest) returns (Comparison);  // 学習を実行した分ごとの記録を、見比べる
   rpc SetSource(PathRequest) returns (Result);       // 次の学習が引き継ぐ学習結果。空のパスは、初めから学ぶ
   rpc RunPlan(PathRequest) returns (Result);         // 学習の計画の段階を、順に裏で学ぶ
+  rpc Give(CommandData) returns (Result);            // 動いている体に指示を与える。owner、name、value を使う
 }
 service ViewService {
   rpc SetView(ViewRequest) returns (Result);
@@ -212,6 +213,16 @@ message LearningData {
   FluidCheckData check = 12;    // 流体のあるシーンで自律で動かしている間だけ
   string plan = 13;             // 学習の計画を実行中の段階（番号/数 名前）。計画でなければ空
   string inherited = 14;        // 体が持つ学んだ動きから学習を始めた時の、その説明
+  repeated CommandData commands = 15;   // 自律で動かしているか、進捗表示中の、指示の今の値
+}
+// コードが決めた指示。kind は 0 が数、1 が水平の向き [rad]、2 が場所 [m]。low、high、value は3つの数
+message CommandData {
+  string owner = 1;       // 体が複数ある時の、体の呼び名
+  string name = 2;
+  int32 kind = 3;
+  repeated float low = 4;
+  repeated float high = 5;
+  repeated float value = 6;
 }
 
 message FluidCheckData {

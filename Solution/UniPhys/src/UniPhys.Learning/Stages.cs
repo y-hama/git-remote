@@ -15,6 +15,8 @@ public sealed record Stage(string Name, string Old, string Title, string When, b
     [
         new("Actions", "Setup", "行動の定義: 何を動かすかを決める", "最初に1回だけ", true,
             "static void Actions(ActionSpace actions)\n{\n    // actions.Angle(\"関節の名前\", range: 0.5f, maxTorque: 50);\n}\n"),
+        new("Commands", "", "指示: 外から与える目標を決める", "最初に1回だけ", false,
+            "static void Commands(CommandSpace commands)\n{\n    commands.Value(\"指示の名前\", min: 0, max: 1);\n}\n"),
         new("Reset", "Setup", "初期状態: どの状態から試すかを決める", "試行を始めるたび", false,
             "static void Reset(TrialStart start)\n{\n    // start.Randomize(\"体の名前\", jointAngle: 0.1f);\n}\n"),
         new("See", "Image", "画像処理: カメラの画像を数値に変える", "行動を決めるたび（カメラごと）", false,
@@ -32,7 +34,7 @@ public sealed record Stage(string Name, string Old, string Title, string When, b
     {
         var name = method.Identifier.Text;
         var type = method.ParameterList.Parameters.FirstOrDefault()?.Type?.ToString();
-        return name == Name && type == Name switch { "Actions" => "ActionSpace", "Reset" => "TrialStart", "See" => "Pixels", _ => "Unit" }
+        return name == Name && type == Name switch { "Actions" => "ActionSpace", "Reset" => "TrialStart", "Commands" => "CommandSpace", "See" => "Pixels", _ => "Unit" }
             || Old.Length > 0 && name == Old && type == (Old == "Setup" ? "Setup" : "Pixels");
     }
 }

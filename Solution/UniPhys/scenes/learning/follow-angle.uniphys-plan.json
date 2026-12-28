@@ -1,0 +1,5 @@
+{
+  "stages": [
+    {"name": "指示の角度に向ける", "setup": "follow-angle.uniphys-learn.json", "rounds": 150}
+  ]
+}

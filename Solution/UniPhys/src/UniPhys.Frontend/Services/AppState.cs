@@ -313,6 +313,9 @@ public sealed class AppState : BackgroundService
         ShowFiles(new(false, ResultFiles, "", pick ? SetSource : RunResult));
     }
 
+    /// <summary>動いている体に指示を与える。</summary>
+    public async Task Give(CommandData command) => Report(await Call(learning.GiveAsync(command)));
+
     public async Task<bool> SaveSetup(LearningSetupData setup)
     {
         Setup = setup;

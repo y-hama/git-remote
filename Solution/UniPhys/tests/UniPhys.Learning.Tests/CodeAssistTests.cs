@@ -29,8 +29,8 @@ public sealed class CodeAssistTests
     public void 学習の流れと_カーソルの先の名前を返す()
     {
         var flow = JsonDocument.Parse(CodeAssist.Answer("flow", "static void Setup(Setup s) { }\nstatic float Reward(Unit u) => 0;", 0, "", names)).RootElement;
-        Assert.Equal(["Setup", "Setup", "See", "Observe", "Reward", "Done"], flow.EnumerateArray().Select(s => s.GetProperty("name").GetString()!));
-        Assert.Equal(-1, flow[3].GetProperty("start").GetInt32());
+        Assert.Equal(["Setup", "Commands", "Setup", "See", "Observe", "Reward", "Done"], flow.EnumerateArray().Select(s => s.GetProperty("name").GetString()!));
+        Assert.Equal(-1, flow[4].GetProperty("start").GetInt32());
         var at = Ask("at", "static float Reward(Unit me) => me.Body(\"胴|体\").Position.Z;");
         Assert.Contains("\"name\":\"胴体\"", at);
         Assert.Contains("\"parameter\":\"me\"", at);

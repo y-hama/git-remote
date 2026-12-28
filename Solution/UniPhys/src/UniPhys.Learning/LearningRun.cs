@@ -56,6 +56,7 @@ public sealed class LearningRun : IDisposable
                 : Trainers.Create(training, world, p.Method, p.Seed);
             shown = new(showing, unit, setup.Code, p, meshes, f => meshes(f)?.Mesh, 1);
             follower = Trainers.Follower(showing, shown, p.Method, p.Seed);
+            Commands.Offer(shown.Commands.Select(c => ("", c)));
             // 引き継ぐ学習結果を指定しなければ、動かす体が持つ、学んだ動きから始める。
             Func<string, string>? trained = null;
             if (from is null && Skills.Inherit(showing, unit, setup.Code, f => meshes(f)?.Mesh) is { } own)
@@ -94,6 +95,8 @@ public sealed class LearningRun : IDisposable
     private volatile bool recorded;
 
     public int Units { get; }
+    /// <summary>進捗表示の体に、人が与える指示。</summary>
+    public CommandBoard Commands { get; } = new();
     /// <summary>体が持つ学んだ動きから学習を始めた時の、その説明。</summary>
     public string Inherited { get; } = "";
     /// <summary>決めた回数の学習を終えたか。</summary>
@@ -212,24 +215,25 @@ public sealed class LearningRun : IDisposable
             }
             if (latest is { } now && now != used)
                 follower.Import(((used = now).Weights, now.Statistics));
+            Commands.Apply(shown, "");
             shown.Observe(observed.View, states.View);
             follower.Decide(observed.View, actions.View, 1);
             shown.Act(actions.View, rewards.View, ends.View);
             showing.Synchronize();
-            placed = Place(shown.Poses());
+            placed = Placement.Of(unit, shown.Poses(), shown.Commands.Zip(shown.Given(), (spec, value) => (spec, value, shown.MovedBodies.FirstOrDefault())));
             moved();
             due = Math.Max(due + shown.Time, clock.Elapsed.TotalSeconds - 0.25);
             stop.Token.WaitHandle.WaitOne(TimeSpan.FromSeconds(Math.Max(0, due - clock.Elapsed.TotalSeconds)));
         }
     }
 
-    private Scene Place(IEnumerable<(Guid Id, Pose Pose)> poses) => Placement.Of(unit, poses);
 }
 
-internal static class Placement
+public static class Placement
 {
-    /// <summary>物体と「一体」グループを、今の位置と向きに置いたシーン。</summary>
-    public static Scene Of(Scene unit, IEnumerable<(Guid Id, Pose Pose)> poses)
+    /// <summary>物体と「一体」グループを、今の位置と向きに置いたシーン。指示があれば、印を足す。印は画面に出すだけで、学習や方策の目には入らない。</summary>
+    public static Scene Of(Scene unit, IEnumerable<(Guid Id, Pose Pose)> poses,
+        IEnumerable<(CommandSpec Spec, (float X, float Y, float Z) Value, Guid? Body)>? commands = null)
     {
         var nodes = unit.Nodes.ToBuilder();
         foreach (var (id, pose) in poses)
@@ -237,6 +241,35 @@ internal static class Placement
             var node = unit.Nodes[id];
             nodes[id] = node with { Pose = node.Parent is { } parent ? unit.WorldPose(parent).Inverse() * pose : pose };
         }
-        return unit with { Nodes = nodes.ToImmutable() };
+        var placed = unit with { Nodes = nodes.ToImmutable() };
+        foreach (var (spec, value, body) in commands ?? [])
+        {
+            // 場所は球。向きは、指示を受ける体の上に出す矢印（棒と先の球）。数の指示は、画面の欄にだけ出る。
+            if (spec.Kind == CommandKind.Point)
+                placed = Mark(placed, "sphere", new(value.X, value.Y, value.Z), QuaternionD.Identity, 0.09, 0);
+            else if (spec.Kind == CommandKind.Direction && body is { } id && placed.Nodes.ContainsKey(id))
+            {
+                var along = new Vector3D(Math.Cos(value.X), Math.Sin(value.X), 0);
+                var from = placed.WorldPose(id).Position + new Vector3D(0, 0, 0.45);
+                var turn = QuaternionD.FromAxisAngle(Vector3D.Cross(Vector3D.UnitZ, along), Math.PI / 2);
+                placed = Mark(placed, "cylinder", from + along * 0.3, turn, 0.035, 0.6);
+                placed = Mark(placed, "sphere", from + along * 0.64, QuaternionD.Identity, 0.09, 0);
+            }
+        }
+        return placed;
+    }
+
+    private static Scene Mark(Scene scene, string kind, Vector3D at, QuaternionD turn, double radius, double height)
+    {
+        static Trait Make(string key) => SchemaCatalog.Find(key)!.CreateDefault();
+        var shape = Make(TraitKeys.Shape).With("kind", new PropertyValue.Text(kind)).With("radius", new PropertyValue.Real(radius));
+        if (height > 0)
+            shape = shape.With("height", new PropertyValue.Real(height));
+        var mark = new SceneObject(Guid.NewGuid(), "")
+        {
+            Pose = new(at, turn),
+            Traits = [shape, Make(TraitKeys.Appearance).With("material", new PropertyValue.Text("veil")).With("color", new PropertyValue.Vector(new(1, 0.55, 0.1)))],
+        };
+        return scene with { Nodes = scene.Nodes.Add(mark.Id, mark), Roots = scene.Roots.Add(mark.Id) };
     }
 }
