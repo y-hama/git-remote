@@ -88,6 +88,15 @@ internal static class BatchExchange<T, TReal> where T : unmanaged, INumber<T> wh
             d.Orders[Index(d, world, i, orders)] = firstOrders[i];
     }
 
+    /// <summary>印の付いた世界の状態の、places の場所に値を書く。values は [世界][場所] の順。</summary>
+    public static void Scale(Index1D index, BatchData<T> d, ArrayView<int> places, ArrayView<int> marked, ArrayView<float> values)
+    {
+        var count = places.IntLength;
+        int world = index / count, k = index % count;
+        if (marked[world] != 0)
+            d.State[Index(d, world, places[k], d.At.StateSize)] = TReal.FromFloat(values[index]);
+    }
+
     /// <summary>行動を、関節のモーターへの指示にする。goals は [世界][関節] の順。</summary>
     /// <param name="slots">関節ごとの、計算での番号と、受け方（JointControl）。</param>
     /// <param name="limits">関節ごとの、角度を追う速さと、トルクの上限。</param>
@@ -147,15 +156,17 @@ internal static class BatchExchange<T, TReal> where T : unmanaged, INumber<T> wh
     private static int About(in BatchCell<T, KernelMemory> c, int b, int i) => c.FI(c.At.BodyWhole + b * BatchSize.BodyWhole + i);
     private static int Motion(in BatchCell<T, KernelMemory> c, int b) => c.At.MotionAt + b * BatchSize.Motion;
     private static Quat<T> Turn(in BatchCell<T, KernelMemory> c, int b) => b < c.At.Bodies ? c.SQ(Motion(c, b) + 6) : new(T.Zero, T.Zero, T.Zero, T.One);
+    private static T MassScale(in BatchCell<T, KernelMemory> c, int b) => c.S(c.At.ScaleAt + b * BatchSize.Scale);
+
     private static Vec3<T> Center(in BatchCell<T, KernelMemory> c, int b) => b < c.At.Bodies ? c.SV(Motion(c, b)) + c.SV(Motion(c, b) + 3) : Zero;
-    private static Vec3<T> Velocity(in BatchCell<T, KernelMemory> c, int b) => b < c.At.Bodies ? c.SV(Motion(c, b) + 10) * c.F(c.At.BodyAt + b * BatchSize.Body) : Zero;
+    private static Vec3<T> Velocity(in BatchCell<T, KernelMemory> c, int b) => b < c.At.Bodies ? c.SV(Motion(c, b) + 10) * (c.F(c.At.BodyAt + b * BatchSize.Body) / MassScale(c, b)) : Zero;
     private static Vec3<T> Angular(in BatchCell<T, KernelMemory> c, int b) => b < c.At.Bodies ? Turned(c, b, 2, c.SV(Motion(c, b) + 13)) : Zero;
 
     /// <summary>今の向きでの慣性（from = 8）か、その逆（from = 2）を掛ける。</summary>
     private static Vec3<T> Turned(in BatchCell<T, KernelMemory> c, int b, int from, Vec3<T> v)
     {
         var (q, at) = (Turn(c, b), c.At.BodyAt + b * BatchSize.Body + from);
-        var o = q.Conjugate().Rotate(v);
+        var o = q.Conjugate().Rotate(v) * (from == 2 ? T.One / MassScale(c, b) : MassScale(c, b));
         T xx = c.F(at), yy = c.F(at + 1), zz = c.F(at + 2), xy = c.F(at + 3), yz = c.F(at + 4), zx = c.F(at + 5);
         return q.Rotate(new(xx * o.X + xy * o.Y + zx * o.Z, xy * o.X + yy * o.Y + yz * o.Z, zx * o.X + yz * o.Y + zz * o.Z));
     }
@@ -287,7 +298,7 @@ internal static class BatchExchange<T, TReal> where T : unmanaged, INumber<T> wh
         {
             var at = Motion(c, i);
             // 全体が1つの固い物のように動くので、関節の条件を破らない。
-            c.SV(at + 10, c.SV(at + 10) + (velocity + Vec3<T>.Cross(angular, Center(c, i) - middle)) * c.F(c.At.BodyAt + i * BatchSize.Body + 1));
+            c.SV(at + 10, c.SV(at + 10) + (velocity + Vec3<T>.Cross(angular, Center(c, i) - middle)) * (c.F(c.At.BodyAt + i * BatchSize.Body + 1) * MassScale(c, i)));
             c.SV(at + 13, c.SV(at + 13) + Turned(c, i, 8, angular));
             c.S(at, c.S(at) + TReal.FromFloat(changes[own + ChangeLayout.Shift]));
             c.S(at + 1, c.S(at + 1) + TReal.FromFloat(changes[own + ChangeLayout.Shift + 1]));

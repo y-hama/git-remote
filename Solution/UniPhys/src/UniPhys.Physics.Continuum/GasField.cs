@@ -68,6 +68,8 @@ public sealed class GasField : IRemoteForces
     private readonly double[] volumes, starts;
     /// <summary>弾性体の表面が動いて、気体が広がった体積 [m³] と、前に調べた時の広がる速さ [m³/s]。</summary>
     private readonly double[] swept, sweeping;
+    /// <summary>領域の中で、水が占める体積の、時刻0からの変化 [m³]。</summary>
+    private readonly double[] flooded, soaked;
     /// <summary>容器から弾性体に働く力と、原点のまわりのモーメント。</summary>
     private (Vector3D Force, Vector3D Moment) soft;
     /// <summary>圧力を受けた弾性体の、最も速い速さ [m/s]。</summary>
@@ -96,6 +98,7 @@ public sealed class GasField : IRemoteForces
         starts = [.. regions.Select(r => r.Volume * (1 - Filled(r, p => bodies.Index().Any(b => solids.Present(b.Index) && b.Item.Contains(p)))))];
         volumes = [.. starts];
         (swept, sweeping) = (new double[this.regions.Length], new double[this.regions.Length]);
+        (flooded, soaked) = (new double[this.regions.Length], new double[this.regions.Length]);
         (amount, entropy) = ([.. this.regions.Select(_ => 1.0)], [.. this.regions.Select(_ => 1.0)]);
         (rigidOn, softOn) = (new bool[this.regions.Length, 6], new bool[this.regions.Length, 6]);
         (open, leaving) = (new bool[this.regions.Length, 6], new bool[this.regions.Length, 6]);
@@ -108,8 +111,38 @@ public sealed class GasField : IRemoteForces
 
     public int Count => regions.Length;
     /// <summary>気体が占める体積 [m³]。</summary>
-    public IReadOnlyList<double> Volumes => volumes.Zip(swept, (v, d) => v + d).ToArray();
-    private double Volume(int gas) => volumes[gas] + swept[gas];
+    public IReadOnlyList<double> Volumes => Enumerable.Range(0, regions.Length).Select(Volume).ToArray();
+    private double Volume(int gas) => volumes[gas] + swept[gas] - flooded[gas];
+
+    /// <summary>水のある場面か。水があれば、気体の力は水の圧力の計算が剛体に伝えるので、ここでは加えない。</summary>
+    public bool Submerged { get; set; }
+
+    /// <summary>点の気体の圧力と外の圧力の差。気体の領域の外は 0。</summary>
+    public double Gauge(Vector3D at)
+    {
+        var sum = 0.0;
+        for (var g = 0; g < regions.Length; g++)
+            if (Share(regions[g], at, 0) > 0)
+                sum += Pressure(g) - regions[g].Outside;
+        return sum;
+    }
+
+    /// <summary>水が動いた後に呼ぶ。水が占める分だけ、気体の体積は小さい。</summary>
+    /// <param name="start">時刻0。水が占める分を、気体の始めの体積から除く。</param>
+    public void Flood(IReadOnlyList<(Vector3D At, double Volume)> water, double size, bool start = false)
+    {
+        for (var g = 0; g < regions.Length; g++)
+        {
+            var filling = 0.0;
+            foreach (var (at, volume) in water)
+                filling += volume * Share(regions[g], at, size);
+            if (start)
+                (soaked[g], starts[g], volumes[g]) = (filling, starts[g] - filling, volumes[g] - filling);
+            flooded[g] = filling - soaked[g];
+            if (starts[g] <= 0)
+                throw new InvalidOperationException("気体の領域が、水で埋まっています");
+        }
+    }
     /// <summary>直前の <see cref="Press"/> で弾性体に加えた力と、原点のまわりのモーメント。容器が受け持つ。</summary>
     public (Vector3D Force, Vector3D Moment) Given => soft;
     // 比熱が変わる気体の entropy は、断熱の式に渡す体積の比に掛ける値（外から入った気体で変わる）。
@@ -202,7 +235,7 @@ public sealed class GasField : IRemoteForces
         }
         for (var g = 0; g < regions.Length; g++)
             for (var m = 0; m < movers.Length; m++)
-                if (cuts[g, m] is { Count: > 0 } cut)
+                if (!Submerged && cuts[g, m] is { Count: > 0 } cut)
                 {
                     var (at, over) = (Middle(cut), Pressure(g) - regions[g].Outside);
                     var (force, moment) = cut.Aggregate((Force: Vector3D.Zero, Moment: Vector3D.Zero), (sum, c) => (sum.Force + c.Area * over, sum.Moment + Vector3D.Cross(c.At - at, c.Area * over)));
@@ -354,9 +387,9 @@ public sealed class GasField : IRemoteForces
     private static double Share(GasRegion region, Vector3D at, double size)
     {
         var q = region.Pose.Inverse().Transform(at);
-        double Along(double half, double x) => Math.Clamp((Math.Min(x + size / 2, half) - Math.Max(x - size / 2, -half)) / size, 0, 1);
+        double Along(double half, double x) => size > 0 ? Math.Clamp((Math.Min(x + size / 2, half) - Math.Max(x - size / 2, -half)) / size, 0, 1) : Math.Abs(x) < half ? 1 : 0;
         return region.IsRound
-            ? Math.Clamp((region.Half.X - Math.Sqrt(q.X * q.X + q.Y * q.Y)) / size + 0.5, 0, 1) * Along(region.Half.Z, q.Z)
+            ? (size > 0 ? Math.Clamp((region.Half.X - Math.Sqrt(q.X * q.X + q.Y * q.Y)) / size + 0.5, 0, 1) : Along(region.Half.X, Math.Sqrt(q.X * q.X + q.Y * q.Y))) * Along(region.Half.Z, q.Z)
             : Along(region.Half.X, q.X) * Along(region.Half.Y, q.Y) * Along(region.Half.Z, q.Z);
     }
 

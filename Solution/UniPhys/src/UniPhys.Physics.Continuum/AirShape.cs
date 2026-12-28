@@ -41,13 +41,21 @@ public sealed record AirShape(WettedShape<double> Shape, Vector3D Center, (Vecto
         }
     }
 
+    /// <summary>向き turn の時の、軸の向きを入れた形。</summary>
+    public WettedShape<double> Wet(QuaternionD turn)
+    {
+        static Vec3<double> V(Vector3D v) => new(v.X, v.Y, v.Z);
+        return Shape with { AxisX = V(turn.Rotate(Vector3D.UnitX)), AxisY = V(turn.Rotate(Vector3D.UnitY)), AxisZ = V(turn.Rotate(Vector3D.UnitZ)) };
+    }
+
     /// <summary>向き turn の時に受ける力と、体積の中心のまわりのモーメント。velocity は、その中心の、媒質に対する速度。浮力は含まない。</summary>
     public (Vector3D Force, Vector3D Moment) Act(QuaternionD turn, Surroundings<double> around, Vector3D velocity, Vector3D angular)
     {
         var size = Shape.Size;
         // 円柱の抗力の危機を見る、直径を長さにしたレイノルズ数。
         var re = around.Density * velocity.Length * 2 * size.X / Math.Max(around.Viscosity, 1e-30);
-        Aerodynamics<double, Fp64>.Act(Shape, around, new(velocity.X, velocity.Y, velocity.Z), new(angular.X, angular.Y, angular.Z), new Turned(Panels, turn, Shape, re), out var f, out var m);
+        var shaped = Wet(turn);
+        Aerodynamics<double, Fp64>.Act(shaped, around, new(velocity.X, velocity.Y, velocity.Z), new(angular.X, angular.Y, angular.Z), new Turned(Panels, turn, shaped, re), out var f, out var m);
         return (new(f.X, f.Y, f.Z), new(m.X, m.Y, m.Z));
     }
 
