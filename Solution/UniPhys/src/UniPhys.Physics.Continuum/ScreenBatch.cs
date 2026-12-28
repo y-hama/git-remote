@@ -59,6 +59,7 @@ public sealed class ScreenBatch : IRigidMotion
     public double Attraction => 0;
     public double DeepestPotential => 0;
     public double Heat => batch.Heat(0);
+    public (long Unsettled, double Worst, long Cut) Unfinished => batch.Unfinished(0);
     public double Work => batch.Work(0);
 
     /// <summary>一様な重力と、動かない物体から受けた、運動量と原点のまわりの角運動量。物どうしの力は打ち消し合う。</summary>

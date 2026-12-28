@@ -288,11 +288,11 @@ message ConnectRequest {
   bool allow_reset = 5;
 }
 message ConnectResult { Result result = 1; repeated string joints = 2; }   // joints は、加えた関節の ID
-message ListFilesRequest { string directory = 1; repeated string extensions = 2; bool parts = 3; }   // parts は、グループやメッシュを置く共通のフォルダを開く
+message ListFilesRequest { string directory = 1; repeated string extensions = 2; bool parts = 3; bool samples = 4; }   // parts は、グループやメッシュを置く共通のフォルダを開く。samples は、見本のシーンのフォルダを開く
 message FileList { string directory = 1; string parent = 2; repeated FileEntry entries = 3; Text error = 4; }
 message SampleList { repeated Sample samples = 1; }
 message Sample { Text name = 1; string path = 2; bool structure = 3; }   // structure でないものは、基本の物として並べる
-message FileEntry { string name = 1; string path = 2; bool is_directory = 3; }
+message FileEntry { string name = 1; string path = 2; bool is_directory = 3; Text title = 4; Text note = 5; }   // title と note は、フォルダの index.json がある時の題名と説明
 
 message EditRequest {
   repeated EditItem edits = 1;   // すべて成功した時だけ適用する

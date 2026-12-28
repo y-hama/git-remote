@@ -491,4 +491,34 @@
   <data name="DetailUse" xml:space="preserve"><value>Use</value></data>
   <data name="DetailMeasuring" xml:space="preserve"><value>Measuring:</value></data>
   <data name="DetailReached" xml:space="preserve"><value>Differences are over the first {0} of simulation time.</value></data>
+  <data name="OpenSamples" xml:space="preserve"><value>Open a sample…</value></data>
+  <data name="Help" xml:space="preserve"><value>Help</value></data>
+  <data name="Controls" xml:space="preserve"><value>Controls</value></data>
+  <data name="TimeScaleHint" xml:space="preserve"><value>How fast the simulation runs relative to real time</value></data>
+  <data name="StartTitle" xml:space="preserve"><value>Nothing is placed yet. Open a sample, or use "Add" on the left.</value></data>
+  <data name="StartHint" xml:space="preserve"><value>Drag with the left button to pan, with the right button to orbit, and use the wheel to zoom. Space plays and pauses; F1 lists all controls.</value></data>
+  <data name="FilterFiles" xml:space="preserve"><value>Filter by name or description</value></data>
+  <data name="HelpView" xml:space="preserve"><value>View (3D area)</value></data>
+  <data name="HelpPan" xml:space="preserve"><value>Pan</value></data>
+  <data name="KeyPan" xml:space="preserve"><value>Left-drag on empty space</value></data>
+  <data name="HelpOrbit" xml:space="preserve"><value>Orbit</value></data>
+  <data name="KeyOrbit" xml:space="preserve"><value>Right-drag (or R + left-drag)</value></data>
+  <data name="HelpZoom" xml:space="preserve"><value>Zoom</value></data>
+  <data name="KeyWheel" xml:space="preserve"><value>Wheel</value></data>
+  <data name="HelpWalk" xml:space="preserve"><value>Walk</value></data>
+  <data name="KeyWalk" xml:space="preserve"><value>W A S D, or middle-button drag</value></data>
+  <data name="HelpHome" xml:space="preserve"><value>Back to the first view</value></data>
+  <data name="KeyDoubleClick" xml:space="preserve"><value>Double-click</value></data>
+  <data name="HelpEdit" xml:space="preserve"><value>Selecting and placing</value></data>
+  <data name="HelpSelect" xml:space="preserve"><value>Select an object</value></data>
+  <data name="KeyClick" xml:space="preserve"><value>Click</value></data>
+  <data name="HelpContext" xml:space="preserve"><value>Group, connect with joints and more</value></data>
+  <data name="KeyContext" xml:space="preserve"><value>Right-click in the list</value></data>
+  <data name="HelpPlayPause" xml:space="preserve"><value>Play / pause</value></data>
+  <data name="HelpDrive" xml:space="preserve"><value>Drive a jointed object</value></data>
+  <data name="KeyDrive" xml:space="preserve"><value>Arrow keys, Space to brake</value></data>
+  <data name="OpenEllipsis" xml:space="preserve"><value>Open…</value></data>
+  <data name="HelpNumber" xml:space="preserve"><value>Nudge a number</value></data>
+  <data name="KeyNumber" xml:space="preserve"><value>↑↓ in the field, or drag its label</value></data>
+  <data name="KeyDelete" xml:space="preserve"><value>Delete</value></data>
 </root>

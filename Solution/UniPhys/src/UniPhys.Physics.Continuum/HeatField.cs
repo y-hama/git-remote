@@ -111,6 +111,8 @@ public sealed class HeatField : IDisposable
     /// <summary>時刻0から増えた、物体が持つ熱 [J]。</summary>
     public double Gained => solver.Heat();
     public long Cells => solver.CellCount;
+    /// <summary>反復の上限に達し、目標まで解けなかった回数（温度と、熱による変形）。</summary>
+    public long Unfinished => solver.Unfinished + stresses.Sum(s => s?.Unfinished ?? 0);
     /// <summary>最も粗い物体の格子の幅 [m]。</summary>
     public double CellSize => grids.Max(g => Math.Cbrt(g.Cell.X * g.Cell.Y * g.Cell.Z));
     /// <summary>熱が格子1つに広がる時間のうち、最も短いもの [s]。</summary>

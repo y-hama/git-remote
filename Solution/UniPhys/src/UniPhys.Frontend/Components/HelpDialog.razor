@@ -1,0 +1,36 @@
+@inherits AppComponent
+@* 操作方法の一覧。F1、ヘルプのメニュー、描画領域の「?」で開く。 *@
+
+@if (App.Helping)
+{
+    <div class="modal" @onclick="() => App.ShowHelp(false)"><div class="dialog help" role="dialog" aria-modal="true" data-testid="help-dialog" @onclick:stopPropagation>
+        <h2>@L["Controls"]</h2>
+        <div class="help-groups">
+            @foreach (var (group, rows) in Groups)
+            {
+                <section>
+                    <h3>@L[group]</h3>
+                    <dl>
+                        @foreach (var (action, keys) in rows)
+                        {
+                            <div><dt>@L[action]</dt><dd>@L[keys]</dd></div>
+                        }
+                    </dl>
+                </section>
+            }
+        </div>
+        <div class="buttons"><button class="primary" data-testid="help-close" @onclick="() => App.ShowHelp(false)">@L["Close"]</button></div>
+    </div></div>
+}
+
+@code {
+    // 2つ目は操作の名前、3つ目はキーやマウスの操作の文言のキー。文言に無いキーの名前は、そのまま出る。
+    private static readonly (string Group, (string Action, string Keys)[] Rows)[] Groups =
+    [
+        ("HelpView", [("HelpPan", "KeyPan"), ("HelpOrbit", "KeyOrbit"), ("HelpZoom", "KeyWheel"), ("HelpWalk", "KeyWalk"), ("HelpHome", "KeyDoubleClick")]),
+        ("HelpEdit", [("HelpSelect", "KeyClick"), ("GizmoMove", "1"), ("GizmoRotate", "2"), ("GizmoScale", "3"), ("Duplicate", "Ctrl+D"), ("Delete", "KeyDelete"),
+            ("Rename", "F2"), ("MakeGroup", "Ctrl+G"), ("Undo", "Ctrl+Z"), ("Redo", "Ctrl+Y"), ("HelpContext", "KeyContext")]),
+        ("Simulation", [("HelpPlayPause", "Space"), ("Step", "."), ("Reset", "Home"), ("HelpDrive", "KeyDrive")]),
+        ("File", [("OpenEllipsis", "Ctrl+O"), ("Save", "Ctrl+S"), ("SaveAs", "Ctrl+Shift+S"), ("HelpNumber", "KeyNumber"), ("Controls", "F1")]),
+    ];
+}

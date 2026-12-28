@@ -143,6 +143,8 @@ public sealed class HeatSolver<T, TReal> : IDisposable
     public double Time { get; private set; }
     /// <summary>連立方程式を解くための繰り返しの、これまでの合計。</summary>
     public long Iterations { get; private set; }
+    /// <summary>反復の上限に達し、目標まで解けなかった連立方程式の数。0 でなければ、結果にその分の解き残しがある。</summary>
+    public long Unfinished { get; private set; }
     /// <summary>すべての物体を 1 K 温めるのに要る熱 [J/K]。</summary>
     public double Capacity { get; }
 
@@ -313,7 +315,8 @@ public sealed class HeatSolver<T, TReal> : IDisposable
         descend(blocks, blockSize, T.Zero, diagonal.View, direction.View, image.View, answer.View, residual.View, sums.View);
         var rate = Sum();
         var goal = rate * tolerance * tolerance;
-        for (var n = 0; n < MostIterations && rate > goal; n++)
+        var n = 0;
+        for (; n < MostIterations && rate > goal; n++)
         {
             apply(blocks, blockSize, part, cells.View, touches.View, links.View, diagonal.View, direction.View, image.View, sums.View);
             var curve = Sum();
@@ -326,6 +329,8 @@ public sealed class HeatSolver<T, TReal> : IDisposable
             rate = now;
             Iterations++;
         }
+        if (n == MostIterations && rate > goal)
+            Unfinished++;
     }
 
     private double Sum() => reduction.Read(sums.View, blocks, 1, 1, 1)[0];

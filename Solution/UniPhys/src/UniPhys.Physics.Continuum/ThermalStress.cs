@@ -86,6 +86,8 @@ public sealed class ThermalStress<T, TReal> : IDisposable where T : unmanaged, I
     private Vector3D[]? before;
     /// <summary>前に解いた時の、繰り返しの回数。</summary>
     public int Iterations { get; private set; }
+    /// <summary>反復の上限に達し、目標まで解けなかった回数。</summary>
+    public long Unfinished { get; private set; }
 
     /// <summary>格子ごとの、力のかかっていない時からの温度の差 [K] で、伸びと応力を求め直す。前の2回の答えをまっすぐ延ばした所から始めるので、温度が滑らかに変わる間は速い。</summary>
     public void Solve(IReadOnlyList<double> warmer)
@@ -108,7 +110,8 @@ public sealed class ThermalStress<T, TReal> : IDisposable where T : unmanaged, I
         Descend(T.One);
         var rate = Sum();
         aim(blocks, blockSize, T.Zero, weight.View, residual.View, direction.View);
-        for (Iterations = 0; Iterations < 20 * (domain.X + domain.Y + domain.Z) && rate > goal; Iterations++)
+        var most = 20 * (domain.X + domain.Y + domain.Z);
+        for (Iterations = 0; Iterations < most && rate > goal; Iterations++)
         {
             apply(blocks, blockSize, grid, stiffness.View, share.View, weight.View, direction.View, image.View, sums.View);
             var curve = Sum();
@@ -120,6 +123,8 @@ public sealed class ThermalStress<T, TReal> : IDisposable where T : unmanaged, I
             aim(blocks, blockSize, TReal.From(now / rate), weight.View, residual.View, direction.View);
             rate = now;
         }
+        if (Iterations == most && rate > goal)
+            Unfinished++;
         Moves = Array.ConvertAll(answer.GetAsArray1D(), v => new Vector3D(TReal.ToDouble(v.X), TReal.ToDouble(v.Y), TReal.ToDouble(v.Z)) * length);
         var (shear, lambda) = (material.Shear, material.Lambda);
         var stresses = new Matrix[domain.Cells];

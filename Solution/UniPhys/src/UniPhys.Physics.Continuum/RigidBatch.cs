@@ -602,6 +602,10 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         return (Vector(world, from + 10) * (1 / masses[b]), inertias[b].Inverse().Turned(Motion(world, b).Rotation) * Vector(world, from + 13));
     }
 
+    /// <summary>解き切れないまま進んだ接触の回数と残った速さの誤りの最大 [m/s]、回数の上限で打ち切った衝突の数。</summary>
+    public (long Unsettled, double Worst, long Cut) Unfinished(int world) =>
+        (Count(world, BatchStep<T, TReal, KernelMemory>.Unsettled), Get(world, at.SumAt + BatchStep<T, TReal, KernelMemory>.Residue), Count(world, BatchStep<T, TReal, KernelMemory>.Cut));
+
     private long Index(int world, int i, int size) => data.Mixed != 0 ? (long)i * Worlds + world : (long)world * size + i;
     private Vector3D Vector(int world, int i) => new(Get(world, i), Get(world, i + 1), Get(world, i + 2));
 

@@ -123,6 +123,13 @@ export function shortcuts(app) {
             command = 'escape';
         }
         else if (typing) return;
+        else if (e.key === 'F1') command = 'help';
+        // 再生の操作。メニューや画面の上の別の画面、時刻のつまみ、印の欄では、そこの操作に任せる。
+        // 運転の操作が出ていて描画領域に合わせている時の Space は、ブレーキに使う。
+        else if (!ctrl && (e.code === 'Space' || e.key === '.' || e.key === 'Home')) {
+            if (target.closest('.popup, .modal, .timeline, input') || (e.code === 'Space' && target.closest('.viewport') && document.querySelector('[data-testid=pad]'))) return;
+            command = e.code === 'Space' ? 'play-pause' : e.key === '.' ? 'step' : 'reset';
+        }
         else if (ctrl && key === 'z') command = e.shiftKey ? 'redo' : 'undo';
         else if (ctrl && key === 'y') command = 'redo';
         else if (ctrl && key === 'd') command = 'duplicate';
@@ -133,6 +140,6 @@ export function shortcuts(app) {
         e.preventDefault();
         // 画面の上に別の画面が出ている間は、下のシーンを変えない。
         if (command !== 'escape' && document.querySelector('.modal')) return;
-        if (!e.repeat || command === 'undo' || command === 'redo') app.invokeMethodAsync('Shortcut', command);
+        if (!e.repeat || command === 'undo' || command === 'redo' || command === 'step') app.invokeMethodAsync('Shortcut', command);
     }, { signal: listening.signal });
 }
