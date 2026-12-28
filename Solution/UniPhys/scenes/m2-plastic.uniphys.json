@@ -1,0 +1,240 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Normal",
+  "view": {
+    "activeCamera": null,
+    "showGrid": true,
+    "showAxes": false,
+    "ambientLight": false,
+    "indirectLight": true,
+    "autoExposure": true,
+    "surroundings": "Image",
+    "surroundingsLux": 300,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        0.12
+      ],
+      "distance": 1.0,
+      "azimuth": -1.5708,
+      "elevation": 0.14,
+      "fov": 0.785
+    }
+  },
+  "nodes": [
+    {
+      "type": "object",
+      "id": "00000001-0000-0000-0000-000000000000",
+      "name": "ねんど球",
+      "position": [
+        -0.12,
+        0,
+        0.075
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 0.07
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.55,
+              0.33,
+              0.2
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "elastic",
+            "velocity": [
+              0,
+              0,
+              -4
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "density": 1700,
+            "young": 4000000,
+            "poisson": 0.4,
+            "yield": 60000,
+            "friction": 0.8
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000002-0000-0000-0000-000000000000",
+      "name": "ゴム球",
+      "position": [
+        0.12,
+        0,
+        0.075
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 0.07
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.75,
+              0.16,
+              0.1
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "elastic",
+            "velocity": [
+              0,
+              0,
+              -4
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "density": 1100,
+            "young": 4000000,
+            "poisson": 0.4,
+            "friction": 0.8
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000004-0000-0000-0000-000000000000",
+      "name": "床",
+      "position": [
+        0,
+        0,
+        -0.05
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.8,
+              0.6,
+              0.1
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.5,
+              0.5,
+              0.52
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "friction": 0.8
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000003-0000-0000-0000-000000000000",
+      "name": "照明",
+      "position": [
+        -0.5,
+        -1,
+        1.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "light",
+          "values": {
+            "kind": "point",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "intensity": 0.5
+          }
+        }
+      ]
+    }
+  ],
+  "gravity": [
+    0,
+    0,
+    -9.80665
+  ]
+}

@@ -3,6 +3,7 @@
   {"file": "m2-pendulum.uniphys.json", "ja": "ニュートンのゆりかご", "en": "Newton's cradle", "noteJa": "連続する衝突で、反対側の球だけが上がる", "noteEn": "Chained impacts lift only the ball on the far side"},
   {"file": "m2-slope.uniphys.json", "ja": "斜面を滑る・転がる", "en": "Sliding and rolling", "noteJa": "摩擦と形の違いで、下る速さが変わる", "noteEn": "Friction and shape change how fast things go down"},
   {"file": "m2-rubber.uniphys.json", "ja": "ゴムの衝突と摩擦", "en": "Rubber impact and friction", "noteJa": "鉄球がゲルの台に沈んで跳ね返る", "noteEn": "A steel ball sinks into a gel block and bounces back"},
+  {"file": "m2-plastic.uniphys.json", "ja": "戻る球と、つぶれたままの球", "en": "Elastic and plastic balls", "noteJa": "同じ硬さのゴムとねんど。降伏する方は、つぶれた形が残る", "noteEn": "Rubber and clay of equal stiffness; the yielding one stays flattened"},
   {"file": "m2-water.uniphys.json", "ja": "水の柱の崩れ", "en": "Collapsing water column", "noteJa": "水が箱を押し流し、物が浮き沈みする", "noteEn": "Water pushes a box; objects float or sink"},
   {"file": "m2-planets.uniphys.json", "ja": "惑星の軌道", "en": "Planet orbits", "noteJa": "万有引力。1秒に約1か月進む", "noteEn": "Universal gravitation, about a month per second"},
   {"file": "m2-asteroids.uniphys.json", "ja": "小惑星どうしの引力", "en": "Attracting asteroids", "noteJa": "弾性体と剛体が引き合って、ぶつかる", "noteEn": "Elastic and rigid bodies pull each other and collide"},

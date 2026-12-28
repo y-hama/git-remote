@@ -4,7 +4,11 @@ namespace UniPhys.Physics;
 
 /// <summary>物質の1つの点の、速度と変形。</summary>
 /// <param name="Metric">変形していない時の長さを決める行列 G = AᵀA。今の配置での短い線 e の、変形していない時の長さの2乗は eᵀGe。</param>
-public readonly record struct LocalMotion(Vector3D Velocity, Matrix Metric);
+public readonly record struct LocalMotion(Vector3D Velocity, Matrix Metric)
+{
+    /// <summary>相当塑性ひずみ。増えた所は、戻る先の形が変わっている。</summary>
+    public double Plastic { get; init; }
+}
 
 /// <summary>
 /// 物体の表面の点を、計算した速度の場に沿って動かす。描画のためのもので、計算の結果には影響しない。
@@ -30,6 +34,8 @@ public sealed class SurfaceMotion
     /// <summary>近い点の組と、変形していない時の距離。</summary>
     private readonly (int A, int B, double Length)[] pairs;
     private readonly int[] degree;
+    /// <summary>点ごとの、前に調べた時の相当塑性ひずみ。</summary>
+    private readonly double[] plastic;
     private double seen;
 
     /// <param name="start">時刻0の表面。</param>
@@ -79,6 +85,7 @@ public sealed class SurfaceMotion
         points = [.. all.Select(p => (p + shift) * (1 / units.Length))];
         velocities = [.. all.Select(p => body.Velocity(p) * (1 / units.Speed))];
         metrics = new Matrix[points.Length];
+        plastic = new double[points.Length];
     }
 
     /// <summary>now まで進める。前の時刻と今の速度の平均で動かす。</summary>
@@ -88,6 +95,7 @@ public sealed class SurfaceMotion
         var dt = now - seen;
         seen = now;
         // 点ごとに独立しているので、並べて計算しても結果は変わらない。
+        var yielded = new bool[points.Length];
         Parallel.For(0, points.Length, i =>
         {
             var local = at(points[i] + velocities[i] * dt);
@@ -95,14 +103,23 @@ public sealed class SurfaceMotion
             points[i] += (velocities[i] + v) * (dt / 2);
             velocities[i] = v;
             metrics[i] = local?.Metric ?? new(1, 1, 1, 0, 0, 0);
+            if (local?.Plastic > plastic[i] + 1e-5)
+                (plastic[i], yielded[i]) = (local.Value.Plastic, true);
         });
         var moves = new Vector3D[points.Length];
-        foreach (var (a, b, length) in pairs)
+        for (var k = 0; k < pairs.Length; k++)
         {
+            var (a, b, length) = pairs[k];
             var e = points[b] - points[a];
             var original = Math.Sqrt(Vector3D.Dot(e, (metrics[a] + metrics[b]) * 0.5 * e));
             if (!(original > 0))
                 continue;
+            // 降伏した所は、今の形から弾性の分を除いた長さが、新しい戻る先になる。
+            if (yielded[a] || yielded[b])
+            {
+                pairs[k].Length = original;
+                continue;
+            }
             // 両側の点の組の数に応じて分ける。多くの組を持つ点が動きすぎないようにするため。
             var move = e * ((1 - length / original) * rate / Math.Max(degree[a], degree[b]) * 2);
             moves[a] += move;
