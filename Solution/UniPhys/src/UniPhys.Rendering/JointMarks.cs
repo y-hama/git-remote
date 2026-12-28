@@ -1,4 +1,5 @@
 using ILGPU;
+using UniPhys.Compute;
 using ILGPU.Algorithms;
 using ILGPU.Runtime;
 using UniPhys.Core;
@@ -14,7 +15,7 @@ public sealed class JointMarks(Accelerator accelerator) : IDisposable
     private const int around = 20;
 
     private readonly Action<Index1D, int, CameraData, ArrayView<MarkData>, ArrayView<MarkLine>, ArrayView<uint>> draw =
-        accelerator.LoadAutoGroupedStreamKernel<Index1D, int, CameraData, ArrayView<MarkData>, ArrayView<MarkLine>, ArrayView<uint>>(MarkBlock);
+        accelerator.LoadKernel<int, CameraData, ArrayView<MarkData>, ArrayView<MarkLine>, ArrayView<uint>>(MarkBlock);
     private readonly Input<MarkData> marks = new(accelerator);
     private readonly Input<MarkLine> lines = new(accelerator);
 

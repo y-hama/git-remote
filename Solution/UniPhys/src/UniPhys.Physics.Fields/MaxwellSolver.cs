@@ -1,4 +1,5 @@
 using ILGPU;
+using UniPhys.Compute;
 using ILGPU.Algorithms;
 using ILGPU.Runtime;
 using UniPhys.Core;
@@ -126,11 +127,11 @@ public sealed class MaxwellSolver : IDisposable
         edges = accelerator.Allocate1D(this.currents.Length == 0 ? [0] : this.currents.Select(j => j.Axis * n + j.Cell).ToArray());
         density = accelerator.Allocate1D(this.currents.Length == 0 ? [0f] : this.currents.SelectMany(j => new[] { (float)j.Density, (float)j.Second }).ToArray());
         before = accelerator.Allocate1D(new float[Math.Max(1, 2 * this.currents.Length)]);
-        turnMagnetic = accelerator.LoadAutoGroupedStreamKernel<Index1D, FieldShape, FieldViews>(TurnMagnetic);
-        turnElectric = accelerator.LoadAutoGroupedStreamKernel<Index1D, FieldShape, FieldViews, float>(TurnElectric);
-        remember = accelerator.LoadAutoGroupedStreamKernel<Index1D, ArrayView<int>, ArrayView<float>, ArrayView<float>>(Remember);
-        drive = accelerator.LoadAutoGroupedStreamKernel<Index1D, ArrayView<int>, ArrayView<float>, ArrayView<float>, ArrayView<float>, ArrayView<float>, float, float>(Drive);
-        probe = accelerator.LoadAutoGroupedStreamKernel<Index1D, FieldShape, FieldViews, ArrayView<FieldPoint>, ArrayView<FieldPoint>, int>(Probe);
+        turnMagnetic = accelerator.LoadKernel<FieldShape, FieldViews>(TurnMagnetic);
+        turnElectric = accelerator.LoadKernel<FieldShape, FieldViews, float>(TurnElectric);
+        remember = accelerator.LoadKernel<ArrayView<int>, ArrayView<float>, ArrayView<float>>(Remember);
+        drive = accelerator.LoadKernel<ArrayView<int>, ArrayView<float>, ArrayView<float>, ArrayView<float>, ArrayView<float>, float, float>(Drive);
+        probe = accelerator.LoadKernel<FieldShape, FieldViews, ArrayView<FieldPoint>, ArrayView<FieldPoint>, int>(Probe);
 
         FieldMatter At(int x, int y, int z) => cells[grid.Index((x + grid.X) % grid.X, (y + grid.Y) % grid.Y, (z + grid.Z) % grid.Z)];
 

@@ -1,4 +1,5 @@
 using ILGPU;
+using UniPhys.Compute;
 using ILGPU.Algorithms;
 using ILGPU.Runtime;
 
@@ -8,7 +9,7 @@ namespace UniPhys.Rendering;
 /// <remarks>画面は、本物の光の明暗の幅をそのまま出せない。映画のフィルムと同じように、明るすぎる所と暗い所の差を、なだらかに縮める。光をぼかすことはしない。</remarks>
 public sealed class Film(Accelerator accelerator)
 {
-    private readonly Action<Index1D, int, float, ArrayView<Float3>, ArrayView<uint>> develop = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, float, ArrayView<Float3>, ArrayView<uint>>(Develop);
+    private readonly Action<Index1D, int, float, ArrayView<Float3>, ArrayView<uint>> develop = accelerator.LoadKernel<int, float, ArrayView<Float3>, ArrayView<uint>>(Develop);
 
     /// <param name="exposure">光の量に掛ける値。0 なら、縮めずに、光の量をそのまま画面の値にする。</param>
     public void Draw(int blocks, int blockSize, float exposure, ArrayView<Float3> light, ArrayView<uint> color) => develop(blocks, blockSize, exposure, light, color);

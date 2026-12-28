@@ -1,4 +1,5 @@
 using System.Numerics;
+using UniPhys.Compute;
 using ILGPU;
 using ILGPU.Runtime;
 using UniPhys.Core;
@@ -74,11 +75,11 @@ public sealed class ThermalFluid<T, TReal> : IDisposable where T : unmanaged, IN
         (velocity, middle, residual, direction, image) = (Empty(), Empty(), Empty(), Empty(), Empty());
         excess = accelerator.Allocate1D(new T[grid.Cells]);
         sums = accelerator.Allocate1D<T>(blocks);
-        kick = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, ThermalRules<T>, ArrayView<Vec3<T>>, ArrayView<T>, ArrayView<Vec3<T>>>(KickBlock);
-        apply = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, ThermalRules<T>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<T>>(ApplyBlock);
-        descend = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, T, T, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<T>>(DescendBlock);
-        aim = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, T, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>>(AimBlock);
-        finish = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, ThermalRules<T>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<T>>(FinishBlock);
+        kick = accelerator.LoadKernel<int, ThermalRules<T>, ArrayView<Vec3<T>>, ArrayView<T>, ArrayView<Vec3<T>>>(KickBlock);
+        apply = accelerator.LoadKernel<int, ThermalRules<T>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<T>>(ApplyBlock);
+        descend = accelerator.LoadKernel<int, T, T, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<T>>(DescendBlock);
+        aim = accelerator.LoadKernel<int, T, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>>(AimBlock);
+        finish = accelerator.LoadKernel<int, ThermalRules<T>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<T>>(FinishBlock);
     }
 
     public double TimeStep { get; }

@@ -1,4 +1,5 @@
 using ILGPU;
+using UniPhys.Compute;
 using ILGPU.Algorithms;
 using ILGPU.Runtime;
 using UniPhys.Core;
@@ -13,7 +14,7 @@ public sealed class SlicePaint(Accelerator accelerator) : IDisposable
     private const float strongest = 0.9f;
 
     private readonly Action<Index1D, int, CameraData, ArrayView<SliceData>, ArrayView<float>, ArrayView<float>, ArrayView<uint>> draw =
-        accelerator.LoadAutoGroupedStreamKernel<Index1D, int, CameraData, ArrayView<SliceData>, ArrayView<float>, ArrayView<float>, ArrayView<uint>>(DrawBlock);
+        accelerator.LoadKernel<int, CameraData, ArrayView<SliceData>, ArrayView<float>, ArrayView<float>, ArrayView<uint>>(DrawBlock);
     private readonly Input<SliceData> places = new(accelerator);
     private readonly Input<float> values = new(accelerator);
 
