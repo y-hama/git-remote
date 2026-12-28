@@ -7,6 +7,8 @@
 
 必ず守ること:
 
+- 目的は、正確な物理法則の再現と正確なレイトレーシングを、リアルタイムに実現すること。速くするために物理と画像の正しさを落とさない（Project.md D-295）。
+- 開発や確認に使う PC は GPU 動作のデバッグ用。その PC の測定値に合わせて、設定値、上限、既定値、目標、優先順位を決めない（Project.md §0.2）。
 - 作業は `feature/UniPhys-claude/<内容>` で行い、`feature/UniPhys` へマージする。`feature/UniPhys-claude` という名前のブランチは作らない。
 - 設計判断が必要になったら勝手に決めず、[open_questions.md](docs/specification/open_questions.md) に推奨案つきで書いてユーザに確認する。
 - `Solution/UniPhys` 直下にファイルを増やさない（置けるものは Project.md D-33）。
