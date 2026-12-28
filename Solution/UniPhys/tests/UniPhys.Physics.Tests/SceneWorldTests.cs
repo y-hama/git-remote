@@ -569,6 +569,27 @@ public sealed class SceneWorldTests : IDisposable
         Assert.NotEmpty(end.Surfaces[water].Layout.Triangles);
     }
 
+    /// <summary>条件で消える固定の仕切りは、消えるまで水を通さない。床や壁との継ぎ目も閉じる。</summary>
+    [Fact]
+    public void Partition_that_vanishes_holds_the_water_until_then()
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(folder.FullName, "UniPhys.slnx")))
+            folder = folder.Parent!;
+        var sample = SceneSerializer.Load(Path.Combine(folder.FullName, "scenes", "mb-conditions-water.uniphys.json"), out _);
+        using var world = new SceneWorld(sample, Accelerator, _ => null, Coarse with { WaterCells = 12_000 });
+        var water = sample.Nodes.Values.Single(n => n.Name == "水").Id;
+        // 仕切りの右の面は x = -0.14。水面の三角形の頂点がこれより右に出れば、漏れている。
+        double Right() => world.Look().Surfaces[water].Vertices.Max(v => v.X);
+        for (var k = 1; k * world.TimeStep < 0.95; k++)
+            world.Step();
+        Assert.InRange(Right(), -0.6, -0.13);
+        for (var k = 0; k * world.TimeStep < 0.5; k++)
+            world.Step();
+        Assert.InRange(Right(), 0, 0.65);
+        Assert.Null(world.Halt);
+    }
+
     /// <summary>省いた表面張力、縮み、粗い格子が結果に効く時だけ、警告が出る。</summary>
     [Fact]
     public void Limits_of_the_fluid_are_questioned_when_they_do_not_hold()
