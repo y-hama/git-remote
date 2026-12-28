@@ -19,6 +19,8 @@ public interface IElasticField : IDisposable
 {
     /// <summary>解き方の名前と、採っている極限。</summary>
     LocalizedText Method { get; }
+    /// <summary>周りの媒質を決める。low から high の直方体は、格子で流体を計算しているので、式の力を働かせない。</summary>
+    void Surround(Medium around, Vector3D low, Vector3D high) { }
     double TimeStep { get; }
     /// <summary>格子の幅 [m]。</summary>
     double CellSize { get; }
