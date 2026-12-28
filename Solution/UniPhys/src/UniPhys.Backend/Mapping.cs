@@ -66,13 +66,15 @@ public static class Mapping
         {
             var material = new MaterialData { Key = m.Key, Name = m.Name.ToProto(), Density = m.Density, Young = m.Young, Poisson = m.Poisson, Custom = m.Custom };
             if (m.Friction is { } own) material.Friction = own;
+            if (m.Static is { } still) material.StaticFriction = still;
             data.Materials.Add(material);
         }
         foreach (var (a, b) in Materials.Pairs(scene))
         {
-            var (value, origin) = Materials.Friction(scene, a, b);
+            var (value, rest, origin) = Materials.Friction(scene, a, b);
             var pair = new FrictionData { A = a, B = b, Origin = (int)origin };
             if (value is { } coefficient) pair.Value = coefficient;
+            if (rest is { } held) pair.Static = held;
             data.Frictions.Add(pair);
         }
         data.Meshes.Add(scene.Library.Select(p => p.Nodes[p.Roots[0]]).Select(n => new MeshData { Id = n.Id.ToString(), Name = n.Name, Code = n.Code }));
@@ -186,13 +188,13 @@ public static class Mapping
                 yield return new SceneEdit.SetGravity(item.SetGravity.ToCore());
                 break;
             case EditItem.KindOneofCase.SetMaterial when item.SetMaterial is var m:
-                yield return new SceneEdit.SetMaterial(new(m.Key, new(m.Name?.Ja ?? "", m.Name?.Ja ?? ""), m.Density, m.Young, m.Poisson, m.HasFriction ? m.Friction : null));
+                yield return new SceneEdit.SetMaterial(new(m.Key, new(m.Name?.Ja ?? "", m.Name?.Ja ?? ""), m.Density, m.Young, m.Poisson, m.HasFriction ? m.Friction : null) { Static = m.HasStaticFriction ? m.StaticFriction : null });
                 break;
             case EditItem.KindOneofCase.RemoveMaterial:
                 yield return new SceneEdit.RemoveMaterial(item.RemoveMaterial);
                 break;
             case EditItem.KindOneofCase.SetFriction when item.SetFriction is var f:
-                yield return new SceneEdit.SetFriction(f.A, f.B, f.HasValue ? f.Value : null);
+                yield return new SceneEdit.SetFriction(f.A, f.B, f.HasValue ? f.Value : null, f.HasStatic ? f.Static : null);
                 break;
             case EditItem.KindOneofCase.RemoveSkill:
                 yield return new SceneEdit.SetSkill(ParseId(item.RemoveSkill), null);

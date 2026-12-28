@@ -303,9 +303,13 @@ public static class SchemaCatalog
             {
                 Dimension = Dimension.Expansion, Min = 0, RequiresReset = true, VisibleWhen = ("model", ["fluid"]), Default = new PropertyValue.Real(2.07e-4),
             },
-            new("friction", PropertyType.Real, new("摩擦係数", "Friction coefficient"), new("触れた相手との幾何平均を使う。静止と動の区別はしない。鋼どうしは約 0.6、氷の上は約 0.05", "Combined with the other body by the geometric mean; static and kinetic are equal. About 0.6 for steel on steel, 0.05 on ice"))
+            new("friction", PropertyType.Real, new("摩擦係数", "Friction coefficient"), new("滑っている時の値。触れた相手との幾何平均を使う。鋼どうしは約 0.4、氷の上は約 0.02", "While sliding. Combined with the other body by the geometric mean. About 0.4 for steel on steel, 0.02 on ice"))
             {
                 Min = 0, RequiresReset = true, VisibleWhen = ("model", ["auto", "elastic", "rigid", "fixed"]), Default = new PropertyValue.Real(0.3),
+            },
+            new("staticFriction", PropertyType.Real, new("静止摩擦係数", "Static friction coefficient"), new("滑り出すまで止めておける力の割合。摩擦係数より小さい値（0 を含む）なら、滑る時と同じ。鋼どうしは約 0.65、氷どうしは約 0.1", "Friction available before sliding starts; a value below the friction coefficient (including 0) means the same as sliding. About 0.65 for steel on steel, 0.1 for ice on ice"))
+            {
+                Min = 0, RequiresReset = true, VisibleWhen = ("model", ["auto", "elastic", "rigid", "fixed"]), Default = new PropertyValue.Real(0),
             },
             new("restitution", PropertyType.Real, new("反発係数", "Restitution"), new("ぶつかった後の速さ ÷ 前の速さ。1 ならエネルギーを失わない", "Speed after an impact ÷ speed before; 1 loses no energy"))
             {

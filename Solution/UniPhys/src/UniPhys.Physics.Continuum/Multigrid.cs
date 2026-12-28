@@ -85,7 +85,15 @@ public sealed class Multigrid<T, TReal> : IDisposable where T : unmanaged, INumb
     /// <summary>粗い段を持つか。持たない小さな格子では、前処理は対角で割るだけになる。</summary>
     public bool Coarsens => levels.Length > 1;
 
-    private int Blocks(int level) => (levels[level].Shape.Cells + size - 1) / size;
+    /// <summary>最も細かい段の、計算する z の層の数。その上の層の係数は 0 のままであること。</summary>
+    public int Top { get; set; } = int.MaxValue;
+
+    private int Blocks(int level)
+    {
+        var shape = levels[level].Shape;
+        var layers = Math.Min(shape.Z, (int)((Math.Min((long)Top, levels[0].Shape.Z) + (1L << level) - 1) >> level));
+        return (int)(((long)layers * shape.X * shape.Y + size - 1) / size);
+    }
 
     /// <summary>最も細かい段の係数が変わった後に、粗い段の係数を作り直す。</summary>
     public void Prepare()

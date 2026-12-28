@@ -130,9 +130,9 @@ message Option {
 // ---- シーン ----
 
 // 材質。friction が無ければ、選んでも物体の摩擦係数を変えない
-message MaterialData { string key = 1; Text name = 2; double density = 3; double young = 4; double poisson = 5; optional double friction = 6; bool custom = 7; }
+message MaterialData { string key = 1; Text name = 2; double density = 3; double young = 4; double poisson = 5; optional double friction = 6; bool custom = 7; optional double static_friction = 8; }
 // 材質の組の摩擦係数。origin は 0 が指定なし（物体の値の相乗平均）、1 が実測値、2 がこのシーンの指定
-message FrictionData { string a = 1; string b = 2; optional double value = 3; int32 origin = 4; }
+message FrictionData { string a = 1; string b = 2; optional double value = 3; int32 origin = 4; optional double static = 5; }
 
 message Value {
   oneof kind { double real = 1; string text = 2; Vec3 vector = 3; string reference = 4; }

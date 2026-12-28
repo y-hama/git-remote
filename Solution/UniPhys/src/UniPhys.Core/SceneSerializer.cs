@@ -114,10 +114,10 @@ public static class SceneSerializer
 
     private static JsonArray WriteMaterials(Scene scene) => new([.. scene.Materials.Select(m => (JsonNode)new JsonObject
     {
-        ["key"] = m.Key, ["name"] = m.Name.Ja, ["density"] = m.Density, ["young"] = m.Young, ["poisson"] = m.Poisson, ["friction"] = m.Friction,
+        ["key"] = m.Key, ["name"] = m.Name.Ja, ["density"] = m.Density, ["young"] = m.Young, ["poisson"] = m.Poisson, ["friction"] = m.Friction, ["staticFriction"] = m.Static,
     })]);
 
-    private static JsonArray WriteFrictions(Scene scene) => new([.. scene.Frictions.Select(p => (JsonNode)new JsonObject { ["a"] = p.A, ["b"] = p.B, ["value"] = p.Value })]);
+    private static JsonArray WriteFrictions(Scene scene) => new([.. scene.Frictions.Select(p => (JsonNode)new JsonObject { ["a"] = p.A, ["b"] = p.B, ["value"] = p.Value, ["static"] = p.Static })]);
 
     private static Scene ReadMaterials(Scene scene, JsonObject root)
     {
@@ -129,7 +129,7 @@ public static class SceneSerializer
                 scene = scene with
                 {
                     Materials = scene.Materials.Add(new(Get<string>(o, "key"), new(name, name), Get<double>(o, "density"), Get<double>(o, "young"), Get<double>(o, "poisson"),
-                        o["friction"] is null ? null : Get<double>(o, "friction")) { Custom = true }),
+                        o["friction"] is null ? null : Get<double>(o, "friction")) { Custom = true, Static = o["staticFriction"] is null ? null : Get<double>(o, "staticFriction") }),
                 };
             }
         if (root["frictions"] is JsonNode frictions)
@@ -138,7 +138,7 @@ public static class SceneSerializer
                 var o = p as JsonObject ?? throw new FormatException();
                 var (a, b) = Materials.Pair(Get<string>(o, "a"), Get<string>(o, "b"));
                 var value = Get<double>(o, "value") is >= 0 and var v ? v : throw Fail("摩擦係数の値が正しくありません", "The friction coefficient is invalid");
-                scene = scene with { Frictions = scene.Frictions.Add(new(a, b, value)) };
+                scene = scene with { Frictions = scene.Frictions.Add(new(a, b, value) { Static = o["static"] is null ? null : Get<double>(o, "static") }) };
             }
         return scene;
     }

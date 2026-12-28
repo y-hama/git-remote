@@ -533,7 +533,7 @@
   <data name="MaterialUnset" xml:space="preserve"><value>指定なし</value></data>
   <data name="Friction" xml:space="preserve"><value>材質の組の摩擦</value></data>
   <data name="FrictionHint" xml:space="preserve"><value>物体に材質を選ぶと、触れ合う材質の組ごとに摩擦係数を決めます。値の無い組と、材質を選んでいない物体は、2つの物体の摩擦係数の相乗平均（掛けて平方根）になります。弾性体と流体の計算は、この表を使わず相乗平均です</value></data>
-  <data name="FrictionMeasured" xml:space="preserve"><value>実測値（乾いて清浄な面、滑っている時）</value></data>
+  <data name="FrictionMeasured" xml:space="preserve"><value>実測値（乾いて清浄な面）</value></data>
   <data name="FrictionOwn" xml:space="preserve"><value>このシーンで指定</value></data>
   <data name="FrictionBodies" xml:space="preserve"><value>値がありません。2つの物体の値の相乗平均を使います</value></data>
   <data name="FrictionReset" xml:space="preserve"><value>指定を消す</value></data>
@@ -550,4 +550,6 @@
   <data name="MaterialAdd" xml:space="preserve"><value>材質を作る</value></data>
   <data name="MaterialNew" xml:space="preserve"><value>材質</value></data>
   <data name="FrictionAdd" xml:space="preserve"><value>組の値を指定</value></data>
+  <data name="FrictionStatic" xml:space="preserve"><value>静止している時</value></data>
+  <data name="MaterialStatic" xml:space="preserve"><value>静止している時の摩擦</value></data>
 </root>
