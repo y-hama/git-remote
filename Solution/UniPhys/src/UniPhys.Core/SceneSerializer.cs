@@ -130,6 +130,11 @@ public static class SceneSerializer
                 ["seed"] = learning.Properties.Seed,
                 ["method"] = learning.Properties.Method,
             };
+        if (scene.Learning is { Variations.IsEmpty: false } varied && root["learning"] is JsonObject holder)
+            holder["variations"] = new JsonArray([.. varied.Variations.Select(v => (JsonNode)new JsonObject
+            {
+                ["quantity"] = v.Quantity, ["target"] = v.Target, ["spread"] = v.Spread.ToString(), ["low"] = v.Low, ["high"] = v.High,
+            })]);
         if (scene.Learning is { Properties.Fluid: true } && root["learning"] is JsonObject saved)
             saved["fluid"] = true;
         return root;
@@ -299,7 +304,7 @@ public static class SceneSerializer
             {
                 Learning = new(Deserialize(Child(learning, "unit").ToJsonString()),
                     string.Join('\n', (learning["code"] as JsonArray ?? []).Select(l => (string?)l ?? "")),
-                    new(Get<int>(learning, "units"), Get<double>(learning, "speed"), Get<double>(learning, "trialTime"), Get<int>(learning, "every"), Get<int>(learning, "imageSize"), Get<int>(learning, "seed"), learning["fluid"] is JsonValue f && f.GetValue<bool>(), Method(learning))),
+                    new(Get<int>(learning, "units"), Get<double>(learning, "speed"), Get<double>(learning, "trialTime"), Get<int>(learning, "every"), Get<int>(learning, "imageSize"), Get<int>(learning, "seed"), learning["fluid"] is JsonValue f && f.GetValue<bool>(), Method(learning))) { Variations = Variations(learning) },
             };
         if (scene.View.ActiveCamera is { } active && (scene.Nodes.GetValueOrDefault(active) as SceneObject)?.Trait(TraitKeys.Camera) is null)
             throw Fail("使用中のカメラが見つかりません", "The active camera does not exist");
@@ -309,6 +314,16 @@ public static class SceneSerializer
     private static Scene Follow(Scene materials, Scene scene) =>
         scene.Nodes.Values.OfType<SceneObject>().Where(n => n.Traits.Any(t => !t.Linked.IsEmpty))
             .Aggregate(scene, (s, n) => s.Set(Materials.Apply(materials, n, false)));
+
+    private static ImmutableArray<Variation> Variations(JsonObject learning) =>
+        learning["variations"] is not JsonArray list ? [] : [.. list.Select(node =>
+        {
+            var o = node as JsonObject ?? throw new FormatException();
+            var v = new Variation(Get<string>(o, "quantity"), Get<string>(o, "target"),
+                Enum.TryParse<Spread>(Get<string>(o, "spread"), out var spread) && Enum.IsDefined(spread) ? spread : throw new FormatException(),
+                Get<double>(o, "low"), Get<double>(o, "high"));
+            return v.Problem() is { } wrong ? throw Fail(wrong.Ja, wrong.En) : v;
+        })];
 
     // 後から加えた項目なので、無いファイルは PPO として読む。
     private static string Method(JsonObject learning) =>
