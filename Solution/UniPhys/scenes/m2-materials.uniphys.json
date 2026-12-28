@@ -101,11 +101,7 @@
               0.94,
               0.99
             ]
-          },
-          "linked": [
-            "color",
-            "finish"
-          ]
+          }
         },
         {
           "key": "dynamics",
@@ -119,7 +115,7 @@
             "density": 2400,
             "expansion": 0.000207,
             "friction": 0.5,
-            "material": "concrete",
+            "material": "",
             "model": "fixed",
             "pivot": [
               0,
@@ -144,12 +140,7 @@
             ],
             "viscosity": 0.001,
             "young": 30000000000
-          },
-          "linked": [
-            "density",
-            "poisson",
-            "young"
-          ]
+          }
         }
       ]
     },
@@ -310,10 +301,10 @@
               0.026,
               0.026
             ],
-            "finish": "matte",
+            "finish": "metal",
             "index": 1.333,
             "material": "opaque",
-            "roughness": 0,
+            "roughness": 0.3,
             "transmission": [
               0.74,
               0.94,
@@ -322,7 +313,8 @@
           },
           "linked": [
             "color",
-            "finish"
+            "finish",
+            "roughness"
           ]
         },
         {
@@ -1284,10 +1276,10 @@
               0.023,
               0.023
             ],
-            "finish": "matte",
+            "finish": "glossy",
             "index": 1.333,
             "material": "opaque",
-            "roughness": 0,
+            "roughness": 0.7,
             "transmission": [
               0.74,
               0.94,
@@ -1295,8 +1287,10 @@
             ]
           },
           "linked": [
+            "coatIndex",
             "color",
-            "finish"
+            "finish",
+            "roughness"
           ]
         },
         {
