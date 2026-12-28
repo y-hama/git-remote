@@ -175,6 +175,15 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
                 added = SceneEditor.Apply(added, size).Scene;
                 yield return size;
             }
+            if (add.At is { } at && BodyShape.Of((SceneObject)added.Nodes[id], added.WorldPose(id), file => engine.Meshes.Find(file)?.Mesh) is { } shaped)
+            {
+                var onto = at.ToCore() - new Vector3D((shaped.Min.X + shaped.Max.X) / 2, (shaped.Min.Y + shaped.Max.Y) / 2, shaped.Min.Z);
+                // 指した所のそばに別の物があって重なる時は、近くの空いた所に置く。
+                onto += SelectionBoxes.FreeNear(added, (shaped.Min + onto, shaped.Max + onto), new HashSet<Guid> { id }, file => engine.Meshes.Find(file)?.Mesh);
+                var parent = node.Parent is { } p ? added.WorldPose(p) : Pose.Identity;
+                yield return new SceneEdit.SetPose(id, node.Pose with { Position = node.Pose.Position + parent.Rotation.Conjugate().Rotate(onto) });
+                continue;
+            }
             // グループの中に加える物は、中の好きな所に置けるように、ずらさない。
             if (add.Parent.Length > 0)
                 continue;
@@ -187,6 +196,14 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
             if (place != Vector3D.Zero)
                 yield return new SceneEdit.SetPose(id, node.Pose with { Position = node.Pose.Position + place });
         }
+    }
+
+    /// <summary>グループの下の面の中央が at に来るずれ。</summary>
+    private Vector3D Onto(Scene part, Vector3D at)
+    {
+        var boxes = part.Roots.Select(r => SelectionBoxes.Of(part, r, file => engine.Meshes.Find(file)?.Mesh)).OfType<(Vector3D Min, Vector3D Max)>().ToList();
+        return boxes.Count == 0 ? at
+            : at - new Vector3D((boxes.Min(b => b.Min.X) + boxes.Max(b => b.Max.X)) / 2, (boxes.Min(b => b.Min.Y) + boxes.Max(b => b.Max.Y)) / 2, boxes.Min(b => b.Min.Z));
     }
 
     /// <summary>複製した物は、元と重ならないように、X の向きの空いた所へ、まとめてずらす。並びは元のまま保つ。</summary>
@@ -336,7 +353,7 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
             var id = Mapping.ParseId(request.Id);
             var part = SceneSerializer.LoadGroup(Path.GetFullPath(request.Path), out var changed);
             engine.Meshes.LoadAll(part);
-            var result = await engine.Invoke(e => e.Session.Edit(new SceneEdit.InsertGroup(id, part, GroupShape.FreePlace(e.Session.Scene, part, file => engine.Meshes.Find(file)?.Mesh)), request.BaseRevision, request.AllowReset).ToProto());
+            var result = await engine.Invoke(e => e.Session.Edit(new SceneEdit.InsertGroup(id, part, request.At is { } at ? Onto(part, at.ToCore()) : GroupShape.FreePlace(e.Session.Scene, part, file => engine.Meshes.Find(file)?.Mesh)), request.BaseRevision, request.AllowReset).ToProto());
             if (result.Status == P.Status.Applied)
                 result.Message = Changed(changed);
             return result;
@@ -724,7 +741,16 @@ public sealed class ViewApi(Engine engine) : ViewService.ViewServiceBase
                 id = Structures.SelectionFor(e.Session.Scene, picked, e.View.EditingStructure);
             return e.View = e.View with { Selection = id, AlsoSelected = [] };
         });
-        return new() { Node = id.ToProto() };
+        return new() { Node = id.ToProto(), Point = engine.PointAt(request.Frame, request.X, request.Y, id)?.ToProto() };
+    }
+
+    public override async Task<Result> PickArea(PickAreaRequest request, ServerCallContext context)
+    {
+        if (engine.PickArea(request.Frame, request.X, request.Y, request.X2, request.Y2) is not { } picked)
+            return Ignored;
+        // クリックと同じく、Structure の中の物は、Structure として選ぶ。
+        var ids = await engine.Invoke(e => picked.Where(e.Session.Scene.Nodes.ContainsKey).Select(id => Structures.SelectionFor(e.Session.Scene, id, e.View.EditingStructure)).Distinct().ToList());
+        return new() { Nodes = { ids.Select(i => i.ToString()) } };
     }
 
     public override Task<Result> DragGizmo(GizmoInput input, ServerCallContext context) => engine.Invoke(e =>

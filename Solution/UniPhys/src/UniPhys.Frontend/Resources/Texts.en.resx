@@ -559,4 +559,10 @@
   <data name="InspectScene" xml:space="preserve"><value>Scene</value></data>
   <data name="OpenPanel" xml:space="preserve"><value>Open</value></data>
   <data name="ClosePanel" xml:space="preserve"><value>Close</value></data>
+  <data name="HelpSelectArea" xml:space="preserve"><value>Add the enclosed objects to the selection</value></data>
+  <data name="KeyDragMore" xml:space="preserve"><value>Ctrl / Shift + left drag</value></data>
+  <data name="StartGround" xml:space="preserve"><value>Start on the ground</value></data>
+  <data name="StartGroundHint" xml:space="preserve"><value>Adds a ground and sets the gravity of the Earth</value></data>
+  <data name="HelpAddHere" xml:space="preserve"><value>Add an object where you point</value></data>
+  <data name="KeyAddHere" xml:space="preserve"><value>Right-click the view, then Add</value></data>
 </root>

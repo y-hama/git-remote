@@ -12,7 +12,7 @@ namespace UniPhys.Frontend.Services;
 /// </summary>
 public static class ViewportSocket
 {
-    private sealed record Input(string Type, double X, double Y, double Dx, double Dy, long Frame, int Width, int Height, string? Id, double Drive, double Steer, double Brake, bool Toggle, bool Menu, double ClientX, double ClientY);
+    private sealed record Input(string Type, double X, double Y, double Dx, double Dy, long Frame, int Width, int Height, string? Id, double Drive, double Steer, double Brake, bool Toggle, bool Menu, double ClientX, double ClientY, double X2, double Y2);
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -153,7 +153,12 @@ public static class ViewportSocket
                 case "click":
                     var picked = await app.View.PickAsync(new() { Frame = input.Frame, X = (int)input.X, Y = (int)input.Y }, cancellationToken: stop);
                     if (picked.Status == Contracts.Status.Applied)
-                        await app.ClickPicked(picked.Node, input.Toggle, input.Menu ? (input.ClientX, input.ClientY) : null);
+                        await app.ClickPicked(picked.Node, input.Toggle, input.Menu ? (input.ClientX, input.ClientY) : null, picked.Point);
+                    break;
+                case "box":
+                    var area = await app.View.PickAreaAsync(new() { Frame = input.Frame, X = (int)input.X, Y = (int)input.Y, X2 = (int)input.X2, Y2 = (int)input.Y2 }, cancellationToken: stop);
+                    if (area.Status == Contracts.Status.Applied)
+                        await app.AddSelected(area.Nodes);
                     break;
                 case "orbit" or "pan" or "walk" or "zoom":
                     var kind = input.Type switch { "orbit" => CameraInput.Types.Kind.Orbit, "pan" => CameraInput.Types.Kind.Pan, "walk" => CameraInput.Types.Kind.Walk, _ => CameraInput.Types.Kind.Zoom };

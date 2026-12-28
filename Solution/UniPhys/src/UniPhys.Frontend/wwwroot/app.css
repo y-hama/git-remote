@@ -298,3 +298,5 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .center.closed > .split-h { visibility: hidden; }
 .stats-panel > .tabs .warning { align-self: center; flex: 1 1 0; min-width: 80px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0 8px; }
 .stats-panel .stats-toggle { margin-left: auto; }
+.rubber { position: absolute; z-index: 3; border: 1px solid var(--focus); background: #2aa9a022; pointer-events: none; }
+.rubber[hidden] { display: none; }

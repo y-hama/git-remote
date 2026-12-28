@@ -176,9 +176,11 @@ export function create(host) {
         host.setPointerCapture(e.pointerId);
         const at = pixel(e);
         // 左はハンドルをつかめたかの返事を待ち、つかめなければ平行移動にする。
-        const mode = e.button === 0 && turning ? 'orbit' : ['pending', 'walk', 'orbit'][e.button];
+        // Ctrl か Shift を押しながらの左ドラッグは、範囲で囲んで選ぶ。
+        const toggle = e.ctrlKey || e.metaKey || e.shiftKey;
+        const mode = e.button === 0 && turning ? 'orbit' : e.button === 0 && toggle ? 'box' : ['pending', 'walk', 'orbit'][e.button];
         missed = null;
-        drag = { start: at, last: at, sent: at, moved: false, mode, frame: frame.number, button: e.button, toggle: e.ctrlKey || e.metaKey || e.shiftKey };
+        drag = { start: at, last: at, sent: at, moved: false, mode, frame: frame.number, button: e.button, toggle };
         if (mode === 'pending') send({ type: 'press', frame: frame.number, ...at });
     });
 
@@ -189,20 +191,23 @@ export function create(host) {
         drag.last = at;
         if (!drag.moved && Math.hypot(at.x - drag.start.x, at.y - drag.start.y) <= threshold && drag.mode !== 'gizmo') return;
         drag.moved = true;
-        if (drag.mode === 'gizmo') queue('gizmo', at);
+        if (drag.mode === 'box') frameBox(drag.start, at);
+        else if (drag.mode === 'gizmo') queue('gizmo', at);
         else if (drag.mode === 'pan' || drag.mode === 'walk' || drag.mode === 'orbit') slide(drag.mode);
     });
 
     host.addEventListener('pointerup', e => {
         if (!drag) return;
         flush();
-        const clicked = !drag.moved && (drag.mode === 'pan' || drag.mode === 'pending');
+        const clicked = !drag.moved && (drag.mode === 'pan' || drag.mode === 'pending' || drag.mode === 'box');
         clicks = clicked ? clicks + 1 : 0;
         if (drag.mode === 'gizmo') send({ type: 'release' });
         else if (clicked) send({ type: 'click', frame: drag.frame, ...drag.start, toggle: drag.toggle });
+        else if (drag.mode === 'box') send({ type: 'box', frame: drag.frame, ...drag.start, x2: drag.last.x, y2: drag.last.y });
         // 右ボタンを動かさずに離したら、押した物のメニューを出す。
         else if (!drag.moved && drag.button === 2) send({ type: 'click', menu: true, frame: drag.frame, ...drag.start, clientX: e.clientX, clientY: e.clientY });
         else if (drag.mode === 'pending') missed = { dx: drag.last.x - drag.sent.x, dy: drag.last.y - drag.sent.y };
+        rubber.hidden = true;
         drag = null;
     });
 
@@ -214,7 +219,23 @@ export function create(host) {
 
     host.addEventListener('pointercancel', cancel);
 
+    // 範囲で選ぶ時の枠。画素の座標を、画面の位置に直して置く。
+    const rubber = host.appendChild(document.createElement('div'));
+    rubber.className = 'rubber';
+    rubber.dataset.testid = 'rubber';
+    rubber.hidden = true;
+    function frameBox(a, b) {
+        const box = canvas.getBoundingClientRect(), own = host.getBoundingClientRect();
+        const sx = box.width / canvas.width, sy = box.height / canvas.height;
+        Object.assign(rubber.style, {
+            left: box.left - own.left + Math.min(a.x, b.x) * sx + 'px', top: box.top - own.top + Math.min(a.y, b.y) * sy + 'px',
+            width: Math.abs(a.x - b.x) * sx + 'px', height: Math.abs(a.y - b.y) * sy + 'px',
+        });
+        rubber.hidden = false;
+    }
+
     function cancel() {
+        rubber.hidden = true;
         if (drag?.mode === 'gizmo') {
             queued = {};
             send({ type: 'cancel' });

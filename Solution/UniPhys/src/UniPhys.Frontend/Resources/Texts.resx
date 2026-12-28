@@ -559,4 +559,10 @@
   <data name="InspectScene" xml:space="preserve"><value>場面</value></data>
   <data name="OpenPanel" xml:space="preserve"><value>開く</value></data>
   <data name="ClosePanel" xml:space="preserve"><value>閉じる</value></data>
+  <data name="HelpSelectArea" xml:space="preserve"><value>囲んだ物を選択に加える</value></data>
+  <data name="KeyDragMore" xml:space="preserve"><value>Ctrl / Shift ＋左ドラッグ</value></data>
+  <data name="StartGround" xml:space="preserve"><value>地面から作り始める</value></data>
+  <data name="StartGroundHint" xml:space="preserve"><value>地面を置き、重力を地球の値にする</value></data>
+  <data name="HelpAddHere" xml:space="preserve"><value>指した所の上に加える</value></data>
+  <data name="KeyAddHere" xml:space="preserve"><value>描画領域で右クリック →「追加」</value></data>
 </root>

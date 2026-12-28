@@ -241,6 +241,30 @@ public sealed class Engine : IDisposable
         return (await result.Task.WaitAsync(stop.Token), false);
     }
 
+    /// <summary>画面の範囲で囲んだ物。画像が古くて分からなければ null。</summary>
+    public IReadOnlyList<Guid>? PickArea(long number, int x, int y, int x2, int y2) =>
+        learning?.Watching == true ? [] : Find(number) is { } frame ? [.. SelectionBoxes.Inside(frame.Scene, frame.Camera, frame.Width, frame.Height, x, y, x2, y2, file => Meshes.Find(file)?.Mesh)] : null;
+
+    /// <summary>
+    /// 画面で指した先の、物を置く位置。物を指していれば、その物の上の面の高さ、そうでなければ床(高さ 0)の上で、視線が通る所。
+    /// 床の方を向いていなければ null。
+    /// </summary>
+    public Vector3D? PointAt(long number, int x, int y, Guid? picked)
+    {
+        if (Find(number) is not { } frame)
+            return null;
+        var direction = frame.Camera.Direction(x + 0.5, y + 0.5, frame.Width, frame.Height);
+        var box = picked is { } id ? SelectionBoxes.Of(frame.Scene, id, file => Meshes.Find(file)?.Mesh) : null;
+        var height = box?.Max.Z ?? 0;
+        var distance = (height - frame.Camera.Position.Z) / direction.Z;
+        var point = double.IsFinite(distance) && distance > 0 ? frame.Camera.Position + direction * distance : (Vector3D?)null;
+        // 物の側面を指した時は、視線が上の面の外を通る。その物の上の中央にする。
+        if (box is { } b && (point is not { } p || p.X < b.Min.X || p.X > b.Max.X || p.Y < b.Min.Y || p.Y > b.Max.Y))
+            return new((b.Min.X + b.Max.X) / 2, (b.Min.Y + b.Max.Y) / 2, b.Max.Z);
+        // 値を読み取りやすいように、1 cm の目盛りにそろえる。高さは、面にぴったり合わせたまま。
+        return point is { } at ? new(Math.Round(at.X, 2), Math.Round(at.Y, 2), Math.Abs(at.Z - height) < 1e-6 ? height : at.Z) : null;
+    }
+
     private Drawn? Find(long number)
     {
         lock (history)
@@ -491,7 +515,7 @@ public sealed class Engine : IDisposable
         try
         {
             (Scene? Source, Guid Structure, Scene? Result) isolated = default;
-            (object Nodes, Camera Camera, int Width, int Height, long Step, string Device, bool Grid, bool Axes, bool AmbientLight, bool IndirectLight, bool Heat, (double, double)? HeatRange, double? Glow, bool Denoise, (bool, double, Core.Surroundings, double) Light, Gizmo? Handle, bool Joints, bool Ready) last = default;
+            (object Nodes, Camera Camera, int Width, int Height, long Step, string Device, bool Grid, bool Axes, bool AmbientLight, bool IndirectLight, bool Heat, (double, double)? HeatRange, double? Glow, bool Denoise, (bool, double, Core.Surroundings, double) Light, Gizmo? Handle, bool Joints, bool Ready, (Guid?, ImmutableArray<Guid>) Chosen) last = default;
             long number = 0;
             var samples = 0;
             var due = 0.0;
@@ -568,7 +592,7 @@ public sealed class Engine : IDisposable
                     if (prepared.Failure is { } broken)
                         renderFailure = broken;
                 }
-                var next = ((object)s.Shown.Nodes, camera, s.Width, s.Height, s.Step, renderDevice, s.Scene.View.ShowGrid, s.Scene.View.ShowAxes, s.Scene.View.AmbientLight, s.Scene.View.IndirectLight, s.Scene.View.ShowHeat, s.Scene.View.HeatRange, s.Scene.View.Glow, s.Scene.View.Denoise, (s.Scene.View.AutoExposure, s.Scene.View.ExposureStops, s.Scene.View.Surroundings, s.Scene.View.SurroundingsLux), handle, joints, ready);
+                var next = ((object)s.Shown.Nodes, camera, s.Width, s.Height, s.Step, renderDevice, s.Scene.View.ShowGrid, s.Scene.View.ShowAxes, s.Scene.View.AmbientLight, s.Scene.View.IndirectLight, s.Scene.View.ShowHeat, s.Scene.View.HeatRange, s.Scene.View.Glow, s.Scene.View.Denoise, (s.Scene.View.AutoExposure, s.Scene.View.ExposureStops, s.Scene.View.Surroundings, s.Scene.View.SurroundingsLux), handle, joints, ready, (s.Selection, s.AlsoSelected));
                 // 止まっていて画面が変わらない間は、光線を1画素に1本ずつ足して、輪郭や影を滑らかにする。
                 var refine = ready && renderFailure is null && next.Equals(last) && s.Run != RunState.Running && s.Output?.Phase != OutputPhase.Working && samples < RayTracer.MostSamples && prepared.Tracer?.Settled != true;
                 if (next.Equals(last) && !refine)
@@ -593,13 +617,16 @@ public sealed class Engine : IDisposable
                 }
                 due = Math.Max(due + 1.0 / stats.Fps, now);
 
+                // 選んだ物の枠は、ハンドルと同じく、編集できる時だけ出す。
+                (Vector3D, Vector3D)[] boxes = s.Run == RunState.Running || s.ViewTime is not null || s.Selection is not { } primary ? []
+                    : [.. s.AlsoSelected.Append(primary).Select(id => SelectionBoxes.Of(s.Shown, id, file => Meshes.Find(file)?.Mesh)).OfType<(Vector3D, Vector3D)>()];
                 Volatile.Write(ref drawingSince, clock.Elapsed.TotalSeconds);
                 try
                 {
                     var reuse = send && recycled.TryTake(out var area) ? area : null;
                     if (refine)
                     {
-                        var better = prepared.Tracer!.Refine(samples++, send, s.Shown, camera, s.Width, s.Height, handle, reuse, s.Surfaces, s.World?.Heat, joints, s.Scene.View.Denoise);
+                        var better = prepared.Tracer!.Refine(samples++, send, s.Shown, camera, s.Width, s.Height, handle, reuse, s.Surfaces, s.World?.Heat, joints, s.Scene.View.Denoise, boxes);
                         if (better is not null)
                             Show(better, null, true);
                         continue;
@@ -616,7 +643,7 @@ public sealed class Engine : IDisposable
                     }
                     var tracer = prepared.Tracer!;
                     monitors ??= new(prepared.Accelerator, Meshes.Find);
-                    var image = tracer.Render(s.Shown, camera, s.Width, s.Height, handle, reuse, s.Surfaces, s.World?.Heat, joints, s.Scene.View.Denoise, playing: s.Run == RunState.Running);
+                    var image = tracer.Render(s.Shown, camera, s.Width, s.Height, handle, reuse, s.Surfaces, s.World?.Heat, joints, s.Scene.View.Denoise, playing: s.Run == RunState.Running, boxes: boxes);
                     (last, samples) = (next, 1);
                     // 最初の1枚はカーネルの準備を含むため、負荷に数えない。
                     var (compute, transfer) = tracer.LastTimes;

@@ -32,18 +32,32 @@ public sealed class JointMarks(Accelerator accelerator) : IDisposable
             .Where(j => j.Depth > 0 && (j.To - d * j.Depth).Length < Size(camera, camera.Position + j.To)).OrderBy(j => j.Depth).Select(j => (Guid?)j.Id).FirstOrDefault();
     }
 
-    public void Draw(int blocks, int blockSize, CameraData view, Camera camera, Scene scene, ArrayView<uint> color)
+    /// <param name="joints">関節の印を描くか。</param>
+    /// <param name="boxes">選んだ物を囲む直方体。角の部分だけを描いて、どれを選んでいるかを示す。</param>
+    public void Draw(int blocks, int blockSize, CameraData view, Camera camera, Scene scene, bool joints, IReadOnlyList<(Vector3D Min, Vector3D Max)> boxes, ArrayView<uint> color)
     {
-        var (groups, all) = Collect(scene, camera);
+        var (groups, all) = Collect(scene, camera, joints, boxes);
         if (groups.Count > 0)
             draw(blocks, blockSize, view, marks.Upload(groups), lines.Upload(all), color);
     }
 
-    private static (List<MarkData>, List<MarkLine>) Collect(Scene scene, Camera camera)
+    private static (List<MarkData>, List<MarkLine>) Collect(Scene scene, Camera camera, bool joints, IReadOnlyList<(Vector3D Min, Vector3D Max)> boxes)
     {
         var (groups, all) = (new List<MarkData>(), new List<MarkLine>());
         Float3 At(Vector3D p) => Float3.From((p - camera.Position) * (1 / camera.Focus));
-        foreach (var node in Joints(scene))
+        foreach (var (min, max) in boxes)
+        {
+            var first = all.Count;
+            for (var corner = 0; corner < 8; corner++)
+            {
+                var at = new Vector3D((corner & 1) == 0 ? min.X : max.X, (corner & 2) == 0 ? min.Y : max.Y, (corner & 4) == 0 ? min.Z : max.Z);
+                // 角から、3つの辺に沿って、辺の 1/4 の長さの線を引く。
+                foreach (var along in new Vector3D[] { new((corner & 1) == 0 ? max.X - min.X : min.X - max.X, 0, 0), new(0, (corner & 2) == 0 ? max.Y - min.Y : min.Y - max.Y, 0), new(0, 0, (corner & 4) == 0 ? max.Z - min.Z : min.Z - max.Z) })
+                    all.Add(new() { From = At(at), To = At(at + along * 0.25), HalfWidth = 0.9f, Opacity = 0.9f });
+            }
+            Close(first, new(0.1f, 0.85f, 0.8f));
+        }
+        foreach (var node in joints ? Joints(scene) : [])
         {
             var (trait, pose) = (node.Trait(TraitKeys.Joint)!, scene.WorldPose(node.Id));
             var size = Size(camera, pose.Position);
@@ -54,7 +68,7 @@ public sealed class JointMarks(Accelerator accelerator) : IDisposable
                 {
                     var start = all.Count;
                     all.Add(new() { From = At(pose.Position), To = At(scene.HandlePoint(id)), HalfWidth = 0.6f, Opacity = 0.55f });
-                    Close(start, node.IsFixedJoint);
+                    Close(start, Tone(node.IsFixedJoint));
                 }
             var first = all.Count;
             void Add(Vector3D a, Vector3D b) => all.Add(new() { From = At(pose.Transform(a * size)), To = At(pose.Transform(b * size)), HalfWidth = 1.5f, Opacity = 0.95f });
@@ -86,16 +100,17 @@ public sealed class JointMarks(Accelerator accelerator) : IDisposable
                     Add(z * -1.7, z * 1.7);
                     break;
             }
-            Close(first, node.IsFixedJoint);
+            Close(first, Tone(node.IsFixedJoint));
         }
         return (groups, all);
 
         // 線の組を囲む球。離れた画素では、線を1本ずつ調べずに済ませる。
-        void Close(int start, bool isFixed)
+        static Float3 Tone(bool isFixed) => isFixed ? new(0.25f, 0.95f, 0.45f) : new(1f, 0.62f, 0.1f);
+        void Close(int start, Float3 tone)
         {
             var own = all.Skip(start).ToArray();
             var center = own.Aggregate(new Float3(), (sum, l) => sum + l.From + l.To) * (0.5f / own.Length);
-            groups.Add(new() { Middle = center, Reach = own.Max(l => Math.Max((l.From - center).Length(), (l.To - center).Length())), Start = start, End = all.Count, Color = isFixed ? new(0.25f, 0.95f, 0.45f) : new(1f, 0.62f, 0.1f) });
+            groups.Add(new() { Middle = center, Reach = own.Max(l => Math.Max((l.From - center).Length(), (l.To - center).Length())), Start = start, End = all.Count, Color = tone });
         }
     }
 
