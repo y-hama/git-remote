@@ -1,4 +1,5 @@
 ﻿using UniPhys.Core;
+using UniPhys.Physics.Common;
 
 namespace UniPhys.Physics.Continuum;
 
@@ -12,6 +13,8 @@ namespace UniPhys.Physics.Continuum;
 /// <param name="Outside">領域の外の圧力 [Pa]。</param>
 public sealed record GasRegion(Pose Pose, Vector3D Half, bool IsRound, double Pressure, double Temperature, double Ratio, double Outside)
 {
+    /// <summary>比熱が温度で変わる気体の断熱の式。null なら、比熱比 <see cref="Ratio"/> が一定。</summary>
+    public GasAdiabat? Law { get; init; }
     public double Volume => IsRound ? Math.PI * Half.X * Half.X * 2 * Half.Z : 8 * Half.X * Half.Y * Half.Z;
     /// <summary>領域の端の面の数。</summary>
     public int Faces => IsRound ? 3 : 6;
@@ -92,10 +95,26 @@ public sealed class GasField : IRemoteForces
     private double Volume(int gas) => volumes[gas] + swept[gas];
     /// <summary>直前の <see cref="Press"/> で弾性体に加えた力と、原点のまわりのモーメント。容器が受け持つ。</summary>
     public (Vector3D Force, Vector3D Moment) Given => soft;
-    public double Pressure(int gas) => regions[gas].Pressure * Math.Pow(starts[gas] / Volume(gas), regions[gas].Ratio);
-    public double Temperature(int gas) => regions[gas].Temperature * Math.Pow(starts[gas] / Volume(gas), regions[gas].Ratio - 1);
+    public double Pressure(int gas) => regions[gas] is { Law: not null } r
+        ? r.Pressure * (starts[gas] / Volume(gas)) * (Temperature(gas) / r.Temperature)
+        : regions[gas].Pressure * Math.Pow(starts[gas] / Volume(gas), regions[gas].Ratio);
+    public double Temperature(int gas) => regions[gas].Law is { } law
+        ? law.Temperature(starts[gas] / Volume(gas))
+        : regions[gas].Temperature * Math.Pow(starts[gas] / Volume(gas), regions[gas].Ratio - 1);
+    /// <summary>今の温度での比熱比。</summary>
+    public double Ratio(int gas) => regions[gas].Law?.Ratio(Temperature(gas)) ?? regions[gas].Ratio;
     /// <summary>気体の内部エネルギーと、外の圧力に逆らって広がった分 [J]。</summary>
-    public double Energy => regions.Select((r, i) => Volume(i) * (Pressure(i) / (r.Ratio - 1) + r.Outside)).Sum();
+    public double Energy => regions.Select((r, i) => Internal(i) + Volume(i) * r.Outside).Sum();
+
+    /// <summary>内部エネルギー。0 K から測る（比熱が変わる気体では、初めの温度より下は初めの比熱とする。差だけが意味を持つ）。</summary>
+    private double Internal(int gas)
+    {
+        var region = regions[gas];
+        if (region.Law is not { } law)
+            return Volume(gas) * Pressure(gas) / (region.Ratio - 1);
+        var mass = region.Pressure * starts[gas] / (GasAdiabat.Air * region.Temperature);
+        return mass * (law.Constant(region.Temperature) * region.Temperature + law.Gain(Temperature(gas)));
+    }
     /// <summary>端を横切る物体が、今までにあったか。</summary>
     public bool[] Crossed { get; }
     /// <summary>端を横切る断面の広さ [m²]。</summary>
@@ -114,7 +133,7 @@ public sealed class GasField : IRemoteForces
                     if (cuts[g, m] is { Count: > 0 } cut)
                     {
                         var (area, hold) = (cut.Aggregate(Vector3D.Zero, (sum, c) => sum + c.Area).Length, solids.Hold(movers[m].Index));
-                        var pace = area * Math.Sqrt(regions[g].Ratio * Pressure(g) * hold.Lightness / Volume(g));
+                        var pace = area * Math.Sqrt(Ratio(g) * Pressure(g) * hold.Lightness / Volume(g));
                         var rate = area * solids.VelocityAt(movers[m].Index, Middle(cut)).Length / Volume(g);
                         step = Math.Min(step, 0.05 / Math.Max(pace, rate));
                     }

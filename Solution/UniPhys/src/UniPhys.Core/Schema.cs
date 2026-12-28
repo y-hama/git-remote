@@ -470,9 +470,11 @@ public static class SchemaCatalog
             {
                 Dimension = Dimension.Temperature, Min = 0, ExclusiveMin = true, RequiresReset = true, Default = new PropertyValue.Real(293.15),
             },
+            Choice("medium", new("比熱", "Heat capacity"), new("「空気」は、比熱の実測値の表（200〜1000 K）を温度ごとに読む。強く縮めると比熱比が 1.4 より下がり、温度と圧力は一定の式より低くなる（293 K から 1/20 に縮めると、972 K ではなく 912 K）", "Air reads the measured specific heat for each temperature (200 to 1000 K). Under strong compression the ratio falls below 1.4 and the gas stays cooler than the constant-ratio law says (912 K instead of 972 K for a 20-fold compression from 293 K)"), true, "ratio",
+                new("ratio", new("比熱比を指定（一定）", "Constant ratio")), new("air", new("空気（温度で変わる）", "Air (varies with temperature)"))),
             new("ratio", PropertyType.Real, new("比熱比", "Heat capacity ratio"), new("空気、窒素、酸素は 1.4、ヘリウムとアルゴンは 1.667、二酸化炭素は約 1.3。大きいほど、押し縮めた時に熱くなる", "1.4 for air, 1.667 for helium and argon, about 1.3 for carbon dioxide; the larger, the hotter it gets when compressed"))
             {
-                Min = 1.01, Max = 1.667, RequiresReset = true, Default = new PropertyValue.Real(1.4),
+                Min = 1.01, Max = 1.667, RequiresReset = true, Default = new PropertyValue.Real(1.4), VisibleWhen = ("medium", ["ratio"]),
             },
             new("outside", PropertyType.Real, new("外の圧力", "Pressure outside"), new("ピストンを反対側から押す空気の圧力。真空なら 0", "Pressure of the air on the other side of the piston; 0 for vacuum"))
             {

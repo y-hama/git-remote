@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using ILGPU.Runtime;
 using UniPhys.Core;
+using UniPhys.Physics.Common;
 
 namespace UniPhys.Physics.Continuum;
 
@@ -971,7 +972,7 @@ public sealed class SceneWorld : IWorld
             yield return SceneMagnets.NoElectric;
         if (gases is not null)
         {
-            var sound = Enumerable.Range(0, gases.Count).Min(g => GasSpeed(filled[g], gases.Temperature(g)));
+            var sound = Enumerable.Range(0, gases.Count).Min(g => Math.Sqrt(gases.Ratio(g) * GasAdiabat.Air * gases.Temperature(g)));
             yield return new(new($"気体（{gases.Count}個）", $"Gas ({gases.Count})"), new("圧力がどこでも同じになる極限（音速 → ∞）。理想気体で、熱の出入りは無い（断熱）", "Uniform pressure (speed of sound → ∞); ideal gas without heat exchange (adiabatic)"),
                 new("最も速いピストンの速さ ÷ 音速（空気の仲間とみなした目安）", "Fastest piston ÷ speed of sound (taking the gas to be as heavy as air)"), gases.Fastest / sound, 0.1)
             {
@@ -1113,7 +1114,9 @@ public sealed class SceneWorld : IWorld
         if (node.Trait(TraitKeys.Dynamics) is not null || BodyShape.Of(node, scene.WorldPose(node.Id), meshes)?.Exact is not { Shape: { Form: { Kind: SolidKind.Box or SolidKind.Cylinder } form } } exact)
             throw new WorldException(new(node.Id, null, new($"「{node.Name}」の形状を直方体か円柱にし、「力学」の特性を外してください。気体は、動かない領域を満たします", $"\"{node.Name}\" must be a box or cylinder without the Dynamics trait; a gas fills a region that does not move")));
         var round = form.Kind == SolidKind.Cylinder;
-        return new(exact.Pose, round ? new(form.Size.X, form.Size.X, form.Size.Y) : form.Size, round, trait.Real("pressure"), trait.Real("temperature"), trait.Real("ratio"), trait.Real("outside"));
+        var law = trait.Text("medium") == "air" && Materials.Read(scene, "air", "capacity") is { Entry.Table: { IsEmpty: false } table }
+            ? new GasAdiabat(new(table), GasAdiabat.Air, trait.Real("temperature")) : null;
+        return new(exact.Pose, round ? new(form.Size.X, form.Size.X, form.Size.Y) : form.Size, round, trait.Real("pressure"), trait.Real("temperature"), trait.Real("ratio"), trait.Real("outside")) { Law = law };
     }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Scene, Tuple<Dictionary<(string, string), double>, Dictionary<(string, string), double>>> frictionPairs = new();
@@ -1179,8 +1182,6 @@ public sealed class SceneWorld : IWorld
         double[] seen = [.. Enumerable.Range(0, 101).Select(i => density.At(low + (high - low) * i / 100))];
         return (seen.Max() - seen.Min()) / seen.Max();
     }
-
-    private static double GasSpeed(SceneObject gas, double temperature) => Math.Sqrt(gas.Trait(TraitKeys.Gas)!.Real("ratio") * 287 * temperature);
 
     private static double Volume(BodyShape s) => (s.Max.X - s.Min.X) * (s.Max.Y - s.Min.Y) * (s.Max.Z - s.Min.Z);
 
