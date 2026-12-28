@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/MulDimen.Rendering/MulDimen.Rendering.csproj" />
+  </ItemGroup>
+</Project>

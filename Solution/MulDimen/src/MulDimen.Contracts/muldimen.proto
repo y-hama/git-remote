@@ -1,0 +1,110 @@
+syntax = "proto3";
+
+option csharp_namespace = "MulDimen.Contracts";
+
+package muldimen;
+
+// 図形を見る窓口。角度はラジアン、時刻は秒。
+service Viewer {
+  // 状態を1つ変える。
+  rpc Apply(Command) returns (Reply);
+  // 描いた画像。つないだ時に最新の1枚を送り、受け取りが遅い時は途中を飛ばす。
+  rpc Frames(FramesRequest) returns (stream Frame);
+  // 今の状態。つないだ時と、変わった時に送る。
+  rpc Watch(WatchRequest) returns (stream State);
+}
+
+message FramesRequest {}
+message WatchRequest {}
+
+message Command {
+  oneof kind {
+    Resize resize = 1;
+    MoveCamera camera = 2;
+    Turn turn = 3;
+    SetSpin spin = 4;
+    Playback playback = 5;
+    ProjectionSetting projection = 6;
+    // 図形を、回していない姿勢に戻し、時刻を 0 にする。
+    ResetPose reset_pose = 7;
+    DragPose drag_pose = 8;
+  }
+}
+
+message Resize { int32 width = 1; int32 height = 2; }
+
+message MoveCamera {
+  enum Kind { ORBIT = 0; PAN = 1; ZOOM = 2; HOME = 3; }
+  Kind kind = 1;
+  // 移動量（画素）。ZOOM では dx が段数で、正で近づく。
+  double dx = 2;
+  double dy = 3;
+}
+
+// 今の姿勢を、軸 a から軸 b へ向けて回す。
+message Turn { int32 a = 1; int32 b = 2; double radians = 3; }
+
+// 画面のドラッグ（画素）で、4番目の軸（W）との平面を回す。横の動きは X→W、縦の動きは Z→W。
+message DragPose { double dx = 1; double dy = 2; }
+
+message SetSpin { int32 a = 1; int32 b = 2; double radians_per_second = 3; }
+
+// 指定した項目だけを変える。
+message Playback {
+  optional bool playing = 1;
+  optional double rate = 2;
+  optional double time = 3;
+}
+
+message ProjectionSetting {
+  optional bool perspective = 1;
+  optional double distance = 2;
+}
+
+message ResetPose {}
+
+message Reply {
+  bool applied = 1;
+  // 変えられなかった理由。
+  string message = 2;
+}
+
+message Frame {
+  int64 number = 1;
+  int32 width = 2;
+  int32 height = 3;
+  // この画像に反映した状態の版と時刻。
+  int64 revision = 4;
+  double time = 5;
+  bytes jpeg = 6;
+}
+
+message State {
+  int64 revision = 1;
+  string shape = 2;
+  int32 dimension = 3;
+  int32 vertices = 4;
+  int32 edges = 5;
+  repeated Plane planes = 6;
+  bool perspective = 7;
+  double distance = 8;
+  bool playing = 9;
+  double rate = 10;
+  double time = 11;
+  string device = 12;
+  double frame_ms = 13;
+  double frames_per_second = 14;
+  Limits limits = 15;
+  // 画面に出す知らせ（デモを開けなかった時など）。無ければ空。
+  string notice = 16;
+}
+
+message Plane { int32 a = 1; int32 b = 2; string name = 3; double radians_per_second = 4; }
+
+message Limits {
+  double min_distance = 1;
+  double max_distance = 2;
+  double max_speed = 3;
+  double max_rate = 4;
+  double max_time = 5;
+}

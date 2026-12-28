@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <PackageReference Include="Grpc.AspNetCore" />
+    <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../MulDimen.Contracts/MulDimen.Contracts.csproj" />
+    <ProjectReference Include="../MulDimen.Core/MulDimen.Core.csproj" />
+    <ProjectReference Include="../MulDimen.Rendering/MulDimen.Rendering.csproj" />
+  </ItemGroup>
+  <!-- 起動処理（scripts/run.*）が、ビルドの後にソースが変わったかを見分けるための印。 -->
+  <Target Name="MarkBuilt" AfterTargets="Build">
+    <Touch Files="$(OutDir)built.stamp" AlwaysCreate="true" />
+  </Target>
+</Project>

@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "shape": "hypercube",
+  "dimension": 4,
+  "projection": { "perspective": true, "distance": 2 },
+  "spin": [{ "plane": "XW", "degrees": 30 }]
+}
