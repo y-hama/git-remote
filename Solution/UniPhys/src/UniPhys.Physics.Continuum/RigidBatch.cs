@@ -394,6 +394,20 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         ordered = true;
     }
 
+    /// <summary>他のソルバが求めた力積と、点 point のまわりの角力積を加える。動かない物には何もしない。</summary>
+    /// <remarks>運動量を書き換え、次の Step の初めに速さを求め直す。関節の無い物は、<see cref="Speed"/> にもすぐ表れる。</remarks>
+    public void Push(int world, int body, Vector3D impulse, Vector3D point, Vector3D turn)
+    {
+        var b = parts[body].Body;
+        if (b >= at.Bodies)
+            return;
+        Edit();
+        var from = at.MotionAt + b * BatchSize.Motion;
+        var spin = turn + Vector3D.Cross(point - Motion(world, b).Position, impulse);
+        Put(world, from + 10, [.. Values(Vector(world, from + 10) + impulse), .. Values(Vector(world, from + 13) + spin)]);
+        mirrorWhole[Index(world, at.CountWhole + BatchStep<T, TReal, KernelMemory>.Fresh, at.StateWholeSize)] = 1;
+    }
+
     /// <summary>物体の、初めの位置から今の位置への移動と回転。</summary>
     public Pose Placement(int world, int body)
     {
@@ -406,6 +420,15 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
 
     /// <summary>物体が属するまとまりの、時刻0での重心。</summary>
     public Vector3D Center(int body) => parts[body].Origin;
+
+    /// <summary>物体が属する、動くまとまりの、引力の源としての今の状態。</summary>
+    public Attractor Attractor(int world, int body)
+    {
+        var b = parts[body].Body;
+        var pose = Motion(world, b);
+        var (velocity, angular) = Speeds(world, b);
+        return new(body, masses[b], pose.Position, velocity, inertias[b].Turned(pose.Rotation), reach[b]) { Angular = angular };
+    }
 
     /// <summary>物体の重心の速度と、属するまとまりの角速度。</summary>
     public (Vector3D Velocity, Vector3D Angular) Speed(int world, int body)

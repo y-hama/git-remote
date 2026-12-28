@@ -76,7 +76,7 @@ public sealed class SceneWorld : IWorld
     private double churned;
     private readonly IElasticField? field;
     private readonly RigidSolver? solids;
-    /// <summary>剛体の動き。ほかの物理と組み合わせないシーンでは、学習と同じ <see cref="ScreenBatch"/>、ほかは <see cref="solids"/>。</summary>
+    /// <summary>剛体の動き。ほかの物理が無いか、弾性体だけ（関節なし）のシーンでは、学習と同じ <see cref="ScreenBatch"/>、ほかは <see cref="solids"/>。</summary>
     private readonly IRigidMotion? motion;
     private readonly (SceneObject Node, RigidJoint Joint, Pose Start)[] joints = [];
     /// <summary>関節の特性の、今の値。モーターの項目は、再生中にも変わる。</summary>
@@ -233,8 +233,8 @@ public sealed class SceneWorld : IWorld
             // 描画のための表面。
             Surface[] outlines = [.. elastic.Select(i => BodySurface.Of(i.Node, scene.WorldPose(i.Node.Id), meshes, size))];
             field = (createField ?? ((a, bodies, spins, h, surfaces, g, solid) => new ElasticField(a, bodies, spins, h, surfaces, g, solid)))(accelerator, [.. elastic.Select(i => i.Body)], [.. elastic.Select(i => i.Spins)], size, outlines, gravity,
-                new RigidObstacles(solids!, [.. rigid.Select(i => i.Body)], size, remote!, RigidLimit.LongestStep(all)));
-            remote!.Start(field.Look().Select(s => new Attractor(0, s.Totals.Mass, s.Center, s.Totals.Momentum * (1 / s.Totals.Mass), s.Inertia, 0) { Angular = s.AngularVelocity }));
+                motion is null ? null : new RigidObstacles(motion, [.. rigid.Select(i => i.Body)], size, remote, RigidLimit.LongestStep(all)));
+            remote?.Start(field.Look().Select(s => new Attractor(0, s.Totals.Mass, s.Center, s.Totals.Momentum * (1 / s.Totals.Mass), s.Inertia, 0) { Angular = s.AngularVelocity }));
             // 比べるための別の解き方は、物の出入りと条件の動きを持たない。
             if (field is not ElasticField && elastic.FirstOrDefault(i => SceneRules.Ruled(i.Node) || Lifetime.Of(i.Node) != Lifetime.Always) is { } unsupported)
                 throw Fail(unsupported, "を計算できません。MPM（比べるための解き方）の弾性体は、現れたり消えたり、条件で動いたりできません。解き方を GPR にしてください", "cannot be computed; elastic bodies solved by MPM cannot appear, disappear or be moved by rules. Use GPR");
@@ -455,11 +455,11 @@ public sealed class SceneWorld : IWorld
         return new(Near(acting.Drive, wanted.Drive), Near(acting.Steer, wanted.Steer), Near(acting.Brake, wanted.Brake), wanted.Target);
     }
 
-    /// <summary>剛体のほかの物理が無ければ、たくさんの世界（学習）と同じ計算で動かす。扱えなければ null。</summary>
-    /// <remarks>重力も関節も無いシーンは、最も速い動きから時間の進め方を決める <see cref="RigidSolver"/> で動かす。</remarks>
+    /// <summary>剛体のほかの物理が、弾性体だけなら（関節が無い時）、たくさんの世界（学習）と同じ計算で動かす。扱えなければ null。</summary>
+    /// <remarks>弾性体とは力積をやり取りする（<see cref="RigidObstacles"/>）。重力も関節も無いシーンは、最も速い動きから時間の進め方を決める <see cref="RigidSolver"/> で動かす。</remarks>
     private ScreenBatch? Alone(Scene scene, ContinuumBody[] bodies, int[] group, Vector3D gravity)
     {
-        if (joints.Length == 0 && gravity == default || fluid is not null || elastic.Length > 0 || scene.Nodes.Values.OfType<SceneObject>().Any(n => SceneMagnets.Is(n)
+        if (joints.Length == 0 && gravity == default || fluid is not null || elastic.Length > 0 && joints.Length > 0 || scene.Nodes.Values.OfType<SceneObject>().Any(n => SceneMagnets.Is(n)
             || Lifetime.Of(n) != Lifetime.Always || n.Trait(TraitKeys.Gas) is not null || n.Trait(TraitKeys.Heat) is not null || n.Trait(TraitKeys.Dynamics) is { } d && d.Real("charge") != 0))
             return null;
         try
