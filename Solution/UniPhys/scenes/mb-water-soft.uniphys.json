@@ -2,6 +2,7 @@
   "format": "uniphys-scene",
   "version": 1,
   "method": "Gpr",
+  "detail": -1,
   "gravity": [
     0,
     0,
@@ -610,7 +611,7 @@
               0
             ],
             "viscosity": 0.001,
-            "young": 1000000
+            "young": 400000
           }
         }
       ]
@@ -727,7 +728,7 @@
               0,
               0
             ],
-            "poisson": 0.45,
+            "poisson": 0.4,
             "restitution": 0.3,
             "support": "free",
             "thickening": 0,
@@ -743,7 +744,7 @@
               0
             ],
             "viscosity": 0.001,
-            "young": 1000000
+            "young": 400000
           }
         }
       ]
@@ -824,7 +825,7 @@
               0,
               0
             ],
-            "poisson": 0.45,
+            "poisson": 0.4,
             "restitution": 0.3,
             "support": "free",
             "thickening": 0,
@@ -840,7 +841,7 @@
               0
             ],
             "viscosity": 0.001,
-            "young": 1000000
+            "young": 400000
           }
         }
       ]
