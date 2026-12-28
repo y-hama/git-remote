@@ -62,4 +62,12 @@ public sealed record WaterHeat(double Conductivity, double Capacity, double Expa
     /// <summary>粘性率が10倍になる、温度の下がり方 [K] と、FluidMaterial の粘性率になる温度 [K]。null なら、粘性率は温度によらない。</summary>
     public (double Tenfold, double Temperature)? Thickening { get; init; }
     public HeatSurroundings Outside { get; init; }
+    /// <summary>温度で変わる性質の表。null の項目は、温度によらない値（膨張率は一定）として計算する。</summary>
+    public WaterCurves? Curves { get; init; }
 }
+
+/// <summary>流体の性質の、温度の表。</summary>
+/// <param name="Density">密度 [kg/m³]。浮き沈みに、膨張率の代わりに使う（水の密度が 4 ℃で最も大きいことも現れる）。</param>
+/// <param name="Viscosity">粘性率 [Pa·s]。</param>
+/// <param name="Conductivity">熱伝導率 [W/(m·K)]。</param>
+public sealed record WaterCurves(HeatCurve? Density, HeatCurve? Viscosity, HeatCurve? Conductivity);

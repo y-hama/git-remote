@@ -272,6 +272,7 @@ public sealed class SceneWorld : IWorld
                 {
                     Emissivity = warm.Real("emissivity"), Outside = new(warm.Real("surroundings"), warm.Real("transfer")),
                     Thickening = trait.Real("thickening") is > 0 and var tenfold ? (tenfold, warm.Real("temperature")) : null,
+                    Curves = WaterCurvesOf(scene, fluid.Node, trait, warm),
                 }, held: held, soft: wet, softBodies: [.. elastic.Where((_, k) => softPresent[k]).Select(i => i.Body)]);
             foreach (var i in rigid.Concat(elastic))
                 if (i.Shape.HalfThickness < water.CellSize * (i.Body.Fixed ? 0.75 : 1.5))
@@ -901,8 +902,9 @@ public sealed class SceneWorld : IWorld
                     Advice = new("最も冷えた所の粘りは、計算できる上限を超えています。固まったはずの所も、実際より速く流れます", "The coldest part is thicker than can be computed and creeps faster than in reality"),
                 };
             if (water.Heat is { } warm)
-                yield return new(new("流体の温度", "Temperature of the fluid"), new("膨張は、浮き沈みにだけ効くとみなす（ブシネスク近似）。膨張率は温度で変わらず、蒸発、沸騰、凍結は扱わない", "Expansion acts only through buoyancy (Boussinesq); constant expansion; no evaporation, boiling or freezing"),
-                    new("膨張率 × 今までの温度の幅", "Expansion × range of temperature so far"), warm.Expansion * (water.Range.High - water.Range.Low), WaterLimit.SwellingBound)
+                yield return new(new("流体の温度", "Temperature of the fluid"), new((warm.Curves?.Density is null ? "膨張率は温度で変わらない。" : "密度は温度の表から読む。") + "体積の変化は浮き沈みにだけ効くとみなし（ブシネスク近似）、比熱は温度で変えない。蒸発、沸騰、凍結は扱わない",
+                        (warm.Curves?.Density is null ? "Constant expansion. " : "Density follows the temperature table. ") + "Volume change acts only through buoyancy (Boussinesq) and specific heat is constant; no evaporation, boiling or freezing"),
+                    new("今までの温度の幅で体積が変わる割合", "Change of volume over the temperature range so far"), Swelled(warm, water.Range.Low, water.Range.High), WaterLimit.SwellingBound)
                 {
                     Advice = new("温度の差が大きすぎて、水が膨らんで体積が増える動きを無視できません", "The temperature range is too large to neglect the growth in volume of the fluid"),
                 };
@@ -1132,6 +1134,24 @@ public sealed class SceneWorld : IWorld
         HeatCurve? Curve(string key) => trait.Follows(key) && Materials.Read(scene, material, key)?.Entry.Table is { IsEmpty: false } table ? new(table) : null;
         var (conductivity, capacity) = (Curve("conductivity"), Curve("capacity"));
         return conductivity is null && capacity is null ? null : new(trait.Real("temperature"), conductivity, capacity);
+    }
+
+    /// <summary>流体の、材質の値に従っていて温度の表がある性質。値を直接変えた項目は、温度によらない値として使う。</summary>
+    private static WaterCurves? WaterCurvesOf(Scene scene, SceneObject node, Trait dynamics, Trait heat)
+    {
+        var material = Materials.Of(node);
+        HeatCurve? Curve(Trait trait, string follows, string key) => trait.Follows(follows) && Materials.Read(scene, material, key)?.Entry.Table is { IsEmpty: false } table ? new(table) : null;
+        var curves = new WaterCurves(Curve(dynamics, "expansion", "density"), Curve(dynamics, "viscosity", "viscosity"), Curve(heat, "conductivity", "conductivity"));
+        return curves is { Density: null, Viscosity: null, Conductivity: null } ? null : curves;
+    }
+
+    /// <summary>low から high までの温度で、流体の体積が変わる割合の最も大きいもの。</summary>
+    private static double Swelled(WaterHeat heat, double low, double high)
+    {
+        if (heat.Curves?.Density is not { } density)
+            return heat.Expansion * (high - low);
+        double[] seen = [.. Enumerable.Range(0, 101).Select(i => density.At(low + (high - low) * i / 100))];
+        return (seen.Max() - seen.Min()) / seen.Max();
     }
 
     private static double GasSpeed(SceneObject gas, double temperature) => Math.Sqrt(gas.Trait(TraitKeys.Gas)!.Real("ratio") * 287 * temperature);

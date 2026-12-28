@@ -133,8 +133,28 @@ public struct WaterRules<T> where T : unmanaged, INumber<T>
     /// <summary>1 K 冷えた時に粘性率の対数が増える量と、粘性率を決めた温度（基準からの差）。</summary>
     public T Stiffening, Thin;
 
+    /// <summary>
+    /// 温度で変わる性質の表。等間隔の温度ごとに、密度の基準からの変化の割合、粘性率の倍率、熱伝導率の倍率を並べる。
+    /// <see cref="Curved"/> は、どの列を使うか（1: 密度、2: 粘性率、4: 熱伝導率）。
+    /// </summary>
+    public ArrayView<T> Curve;
+    public T CurveStart, CurvePerStep;
+    public int CurveCount, Curved;
+
+    /// <summary>表の column 列を、温度（基準からの差）で読む。表の外は端の値。</summary>
+    public readonly T Table(T warmth, int column)
+    {
+        var at = T.Min(T.CreateTruncating(CurveCount - 1), T.Max(T.Zero, (warmth - CurveStart) * CurvePerStep));
+        var i = IntrinsicMath.Min(int.CreateTruncating(at), CurveCount - 2);
+        var low = Curve[i * 3 + column];
+        return low + (Curve[(i + 1) * 3 + column] - low) * (at - T.CreateTruncating(i));
+    }
+
     public readonly T Thickness<TReal>(T warmth) where TReal : struct, IReal<T> =>
-        Stiffening == T.Zero ? T.One : TReal.Exp(T.Min(TReal.From(23), T.Max(TReal.From(-23), (Thin - warmth) * Stiffening)));
+        Stiffening != T.Zero ? TReal.Exp(T.Min(TReal.From(23), T.Max(TReal.From(-23), (Thin - warmth) * Stiffening)))
+        : (Curved & 2) != 0 ? Table(warmth, 1) : T.One;
+
+    public readonly T Conducting(T warmth) => (Curved & 4) != 0 ? Table(warmth, 2) : T.One;
 
     public readonly int Index(int x, int y, int z) => (z * Y + y) * X + x;
     public readonly int Size(int axis) => axis == 0 ? X : axis == 1 ? Y : Z;
@@ -244,6 +264,8 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
     private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>, T, ArrayView<WaterCell<T>>, ArrayView<T>, ArrayView<WaterState<T>>>? conduct;
     /// <summary>外から加わる熱（質量 × 温度の変化）。</summary>
     private readonly MemoryBuffer1D<T, Stride1D.Dense> given;
+    /// <summary>温度で変わる性質の表（<see cref="WaterRules{T}.Curve"/>）。</summary>
+    private readonly MemoryBuffer1D<T, Stride1D.Dense> curveTable;
     private readonly double[] waiting;
     private bool isGiven;
     /// <summary>領域が水で満ちていて、水面が無いか。</summary>
@@ -302,6 +324,11 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
             Outside = TReal.From((heat?.Outside.Temperature ?? 0) - reference), Reference = TReal.From(reference),
             Depth = TReal.From(heat is null ? 0 : units.Length / 2 / heat.Conductivity), Exchange = TReal.From(heat is null ? 0 : units.Time / (material.Density * heat.Capacity * units.Length)),
         };
+        var (curve, curved, most) = Sampled(heat, reference);
+        curveTable = accelerator.Allocate1D(curve.Values);
+        (rules.Curve, rules.CurveStart, rules.CurvePerStep, rules.CurveCount, rules.Curved) = (curveTable.View, TReal.From(curve.Start - reference), TReal.From(curve.PerStep), curve.Values.Length / 3, curved);
+        // 熱伝導は前の値から陽に進めるので、刻みは最も大きい熱伝導率に合わせる。
+        diffusivity *= most;
         state = accelerator.Allocate1D([.. initial.Select((p, i) => new WaterState<T> { Mass = TReal.From(p.Fill), Momentum = ToReal(p.Velocity * (p.Fill / units.Speed)), Heat = TReal.From(heat is null || p.Fill <= 0 ? 0 : p.Fill * (warmth[i] - reference)) })]);
         next = accelerator.Allocate1D<WaterState<T>>(grid.Cells);
         start = accelerator.Allocate1D<WaterState<T>>(grid.Cells);
@@ -961,10 +988,33 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
 
     public void Dispose()
     {
-        foreach (var buffer in new IDisposable[] { previous, state, next, start, cells, faces, velocity, change, nearby, lag, heading, drag, lead, pressure, residual, shaped, direction, sweep, image, sums, pair, motions, distances, gaps, still, grips, weights, pushes, replies, given })
+        foreach (var buffer in new IDisposable[] { previous, state, next, start, cells, faces, velocity, change, nearby, lag, heading, drag, lead, pressure, residual, shaped, direction, sweep, image, sums, pair, motions, distances, gaps, still, grips, weights, pushes, replies, given, curveTable })
             buffer.Dispose();
         multigrid.Dispose();
         reduction.Dispose();
+    }
+
+    /// <summary>温度の表を、等間隔の温度に並べ直す。表の範囲は、どれか1つの表がある温度の全体。</summary>
+    private static ((T[] Values, double Start, double PerStep), int Curved, double Most) Sampled(WaterHeat? heat, double reference)
+    {
+        const int count = 1001;
+        var curves = heat?.Curves;
+        HeatCurve?[] all = [curves?.Density, curves?.Viscosity, curves?.Conductivity];
+        var curved = all.Index().Sum(c => c.Item is null ? 0 : 1 << c.Index);
+        if (curved == 0)
+            return ((new T[6], reference, 0), 0, 1);
+        var (low, high) = (all.OfType<HeatCurve>().Min(c => c.Span.Low), all.OfType<HeatCurve>().Max(c => c.Span.High));
+        var step = Math.Max(high - low, 1) / (count - 1);
+        var values = new T[count * 3];
+        var most = 1.0;
+        for (var i = 0; i < count; i++)
+        {
+            var temperature = low + i * step;
+            double Ratio(HeatCurve? c) => c is null ? 1 : c.At(temperature) / c.At(reference);
+            (values[i * 3], values[i * 3 + 1], values[i * 3 + 2]) = (TReal.From(Ratio(curves!.Density) - 1), TReal.From(Ratio(curves.Viscosity)), TReal.From(Ratio(curves.Conductivity)));
+            most = Math.Max(most, Ratio(curves.Conductivity));
+        }
+        return ((values, low, 1 / step), curved, most);
     }
 
     private static Vec3<T> ToReal(Vector3D v) => new(TReal.From(v.X), TReal.From(v.Y), TReal.From(v.Z));
@@ -1401,7 +1451,7 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
     private static T Swelling(WaterRules<T> rules, WaterCell<T> a, WaterCell<T> b)
     {
         var warmth = a.Mass <= T.Zero ? b.Warmth : b.Mass <= T.Zero ? a.Warmth : (a.Warmth + b.Warmth) * TReal.From(0.5);
-        return -(rules.Expansion * warmth);
+        return (rules.Curved & 1) != 0 ? rules.Table(warmth, 0) : -(rules.Expansion * warmth);
     }
 
     // ---- 熱 ----
@@ -1416,7 +1466,7 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
             if (c.Mass <= T.Zero)
                 continue;
             int x = i % rules.X, y = i / rules.X % rules.Y, z = i / (rules.X * rules.Y);
-            var (gain, rate, bare) = (given[i], rules.Diffusivity * dt, T.Zero);
+            var (gain, rate, bare, own) = (given[i], rules.Diffusivity * dt, T.Zero, rules.Conducting(c.Warmth));
             for (var k = 0; k < 6; k++)
             {
                 if (rules.IsFlat(k / 2))
@@ -1426,9 +1476,9 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
                 if (at < 0)
                 {
                     if (k == 4 && rules.HasFloor == 1)
-                        gain += (rules.Floor - c.Warmth) * open * TReal.From(2);
+                        gain += (rules.Floor - c.Warmth) * open * own * TReal.From(2);
                     if (k == 5 && rules.HasCeiling == 1)
-                        gain += (rules.Ceiling - c.Warmth) * open * TReal.From(2);
+                        gain += (rules.Ceiling - c.Warmth) * open * own * TReal.From(2);
                     continue;
                 }
                 var other = cells[at];
@@ -1437,7 +1487,8 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
                 if (other.Mass <= T.Zero)
                     continue;
                 // 固体に狭められて水の少ない格子では、行き過ぎないように抑える。
-                var pass = T.Min(open * T.Min(c.Fill, other.Fill) / Apart(solids, rules, i, at, k / 2, k % 2 * 2 - 1), T.Min(c.Mass, other.Mass) * TReal.From(0.125));
+                // 隣との熱伝導率は、両側の平均。どちらから見ても同じ値なので、熱の総量は変わらない。
+                var pass = T.Min(open * (own + rules.Conducting(other.Warmth)) * TReal.From(0.5) * T.Min(c.Fill, other.Fill) / Apart(solids, rules, i, at, k / 2, k % 2 * 2 - 1), T.Min(c.Mass, other.Mass) * TReal.From(0.125));
                 gain += (other.Warmth - c.Warmth) * pass;
             }
             if (bare > T.Zero && (rules.Transfer > T.Zero || rules.Glow > T.Zero))
@@ -1448,7 +1499,7 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
                     bare *= TReal.Sqrt(lean);
                 var (hot, far) = (rules.Reference + c.Warmth, rules.Reference + rules.Outside);
                 var pass = rules.Transfer + rules.Glow * (hot + far) * (hot * hot + far * far);
-                gain += (rules.Outside - c.Warmth) * T.Min(pass / (T.One + pass * rules.Depth) * bare * rules.Exchange * dt, c.Mass * TReal.From(0.25));
+                gain += (rules.Outside - c.Warmth) * T.Min(pass / (T.One + pass * rules.Depth / own) * bare * rules.Exchange * dt, c.Mass * TReal.From(0.25));
             }
             states[i].Heat += gain;
         }
