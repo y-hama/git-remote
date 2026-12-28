@@ -20,4 +20,20 @@ public class LensTests
             Assert.True((at - target).Length < 1e-9);
         }
     }
+
+    [Fact]
+    public void The_kernel_lens_rays_meet_on_the_focal_plane()
+    {
+        var camera = new Camera(new(0, 0, 0), new(1, 0, 0), new(0, 0, 1), new(0, 1, 0), Math.PI / 4, 1) { Aperture = 0.2, FocusDistance = 2 };
+        var view = new CameraData(camera, 320, 180);
+        var center = view.Direction(100.5f, 40.5f);
+        var target = center * (2f / Float3.Dot(center, view.Forward));
+        for (var sample = 1; sample < 20; sample++)
+        {
+            var (origin, way) = view.Through(100.5f, 40.5f, sample);
+            Assert.True(origin.Length() <= 0.1f + 1e-6f);
+            var at = origin + way * (Float3.Dot(target - origin, view.Forward) / Float3.Dot(way, view.Forward));
+            Assert.True((at - target).Length() < 1e-5f);
+        }
+    }
 }

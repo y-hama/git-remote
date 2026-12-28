@@ -247,7 +247,7 @@ public static class SchemaCatalog
                 Dimension = Dimension.Angle, Min = Math.PI / 180, Max = 170 * Math.PI / 180,
                 Default = new PropertyValue.Real(Math.PI / 4),
             },
-            new("aperture", PropertyType.Real, new("開口の直径", "Aperture diameter"), new("レンズの開口。0 ならすべての距離がくっきり写る。大きいほどピントから離れた物がぼける（止まっている画面の描き足し、静止画、録画に効く）", "Lens opening. 0 keeps every distance sharp; larger values blur what is away from the focus (applies to the refined view while paused, still images and recordings)"))
+            new("aperture", PropertyType.Real, new("開口の直径", "Aperture diameter"), new("レンズの開口。0 ならすべての距離がくっきり写る。大きいほどピントから離れた物がぼける（止まっている画面の描き足し、静止画、録画、カメラの映像、学習のカメラに効く）", "Lens opening. 0 keeps every distance sharp; larger values blur what is away from the focus (applies to the refined view while paused, still images, recordings, camera pictures and learning cameras)"))
             {
                 Dimension = Dimension.Length, Min = 0, Max = 1,
                 Default = new PropertyValue.Real(0),
