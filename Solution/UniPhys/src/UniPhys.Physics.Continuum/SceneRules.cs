@@ -1,4 +1,4 @@
-using UniPhys.Core;
+﻿using UniPhys.Core;
 
 namespace UniPhys.Physics.Continuum;
 
@@ -23,7 +23,11 @@ public sealed record MotionRule(RuleCondition Condition, RuleAction Action, Rule
 /// <param name="Body">まとまりの中の、物体の番号。</param>
 /// <param name="Ghost">力学の無い物。何にも当たらず、力も受けない。</param>
 /// <param name="Hold">きまりが動かしていない間も、その場に止めておく。</param>
-public sealed record BodyRule(int Body, PresenceRule? Presence, MotionRule? Motion, bool Ghost, bool Hold);
+public sealed record BodyRule(int Body, PresenceRule? Presence, MotionRule? Motion, bool Ghost, bool Hold)
+{
+    /// <summary>「時間」の特性で、ある時刻の範囲。条件と両方が成り立つ間だけある。null なら、時刻では出入りしない。</summary>
+    public Lifetime? Life { get; init; }
+}
 
 /// <summary>シーンの「条件で現れる・消える」と「条件で動く」を、たくさんの世界の計算に渡す形にする。</summary>
 internal static class SceneRules
@@ -40,9 +44,15 @@ internal static class SceneRules
     /// <summary>きまりを読む。力学の無い物は bodies の後ろに足し、条件で動かす物体は bodies の中で書き換える。</summary>
     /// <param name="ids">bodies の順の、物体の ID。</param>
     /// <param name="keys">bodies の順の、一体で動くまとまりの ID（「一体」グループか、物体自身）。足した物も加える。</param>
-    public static BodyRule[] Read(Scene scene, IReadOnlyList<Guid> ids, List<Guid> keys, List<ContinuumBody> bodies)
+    /// <param name="timed">「時間」の特性の出入りも、きまりとして扱う。物理の物体だけが対象で、「一体」グループでは全員が同じ範囲を持つ。</param>
+    public static BodyRule[] Read(Scene scene, IReadOnlyList<Guid> ids, List<Guid> keys, List<ContinuumBody> bodies, bool timed = false)
     {
-        var subjects = scene.InTreeOrder().OfType<SceneObject>().Where(Ruled).ToList();
+        bool Timed(SceneObject n) => timed && Lifetime.Of(n) != Lifetime.Always && IndexOf(ids, n.Id) >= 0;
+        // 「一体」グループは、きまりを1つにまとめる。きまりを持つ物があればその物、無ければ最初の時間の物。
+        var subjects = scene.InTreeOrder().OfType<SceneObject>().Where(n => Ruled(n) || Timed(n)).OrderByDescending(Ruled).ToList();
+        foreach (var same in subjects.Where(n => IndexOf(ids, n.Id) >= 0).GroupBy(n => keys[IndexOf(ids, n.Id)]).Where(g => timed))
+            if (Enumerable.Range(0, ids.Count).Where(i => keys[i] == same.Key).Select(i => Lifetime.Of((SceneObject)scene.Nodes[ids[i]])).Distinct().Count() > 1)
+                throw Fail(same.First(), "の「一体」グループの中の物は、現れる時刻と消える時刻を同じにしてください", "shares a unified group whose members must appear and disappear at the same times");
         if (subjects.Count == 0)
             return [];
         var real = bodies.Count;
@@ -53,10 +63,15 @@ internal static class SceneRules
             var at = IndexOf(ids, node.Id);
             var key = at >= 0 ? keys[at] : node.Id;
             if (joined.Contains(key) || joined.Contains(node.Id))
-                throw Fail(node, "は、関節でつないでいるため、条件で動かせません。関節の無い物か、「一体」グループにしてください", "is jointed; only jointless bodies or unified groups can be ruled");
+                throw Ruled(node) ? Fail(node, "は、関節でつないでいるため、条件で動かせません。関節の無い物か、「一体」グループにしてください", "is jointed; only jointless bodies or unified groups can be ruled")
+                    : Fail(node, "は、関節でつないでいるため、学習中は現れたり消えたりできません。「時間」の特性を外してください", "is jointed; jointed bodies cannot appear or disappear during learning");
             var first = keys.IndexOf(key);
             if (places.Any(p => keys[p.Body] == key))
+            {
+                if (!Ruled(node))
+                    continue;
                 throw Fail(node, "と同じ「一体」グループに、きまりを持つ物がほかにもあります。1つにまとめてください", "shares its unified group with another ruled object");
+            }
             if (first >= 0)
             {
                 places.Add((node, first, false));
@@ -103,7 +118,7 @@ internal static class SceneRules
                 var side = m.Text("side") switch { "behind" => RuleSide.Behind, "current" => RuleSide.Current, _ => RuleSide.Ahead };
                 motion = new(condition, action, side, m.Real("gap"), m.Vector("point"), m.Real("smooth"), m.Real("speed"), m.Text("face") == "on");
             }
-            return (p.Node, p.Body, p.Ghost, Presence: presence, Motion: motion);
+            return (p.Node, p.Body, p.Ghost, Presence: presence, Motion: motion, Life: Timed(p.Node) ? Lifetime.Of(p.Node) : (Lifetime?)null);
         }).ToList();
         return [.. read.Select(p =>
         {
@@ -117,7 +132,7 @@ internal static class SceneRules
                 var material = bodies[i].Material;
                 bodies[i] = bodies[i] with { Fixed = false, Material = p.Ghost || p.Motion is null && !still ? material : material with { Density = material.Density * Heavy } };
             }
-            return new BodyRule(p.Body, p.Presence, p.Motion, p.Ghost, p.Ghost || still || p.Motion is not null);
+            return new BodyRule(p.Body, p.Presence, p.Motion, p.Ghost, p.Ghost || still || p.Motion is not null) { Life = p.Life };
         })];
     }
 
