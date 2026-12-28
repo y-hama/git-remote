@@ -41,11 +41,18 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     /// <summary>これより小さい割合の光は追わない。画面の明るい所の値の1段より小さい。</summary>
     private const float Faint = 1f / 1024f;
 
-    /// <summary>止まっている画面で、1画素に通す光線の数。</summary>
-    public const int FullSamples = 16;
+    /// <summary>止まった画面に足す光線の、1画素の本数の下限と上限。その間は、平均の残りの誤差を測って止める（<see cref="Settled"/>）。</summary>
+    public const int FewestSamples = 16, MostSamples = 4096;
 
-    /// <summary>間接光を描く時の、1画素に通す光線の数。向きがばらばらな光を平均するので、多く要る。</summary>
-    public const int IndirectSamples = 256;
+    /// <summary>これ以上足しても、画面の値がほとんど変わらないか。<see cref="Render"/> で描き直すと false に戻る。</summary>
+    /// <remarks>
+    /// 本数が倍になった時の画像どうしを比べる。N 本の平均と 2N 本の平均の差は、N 本の平均に残る誤差と同じ大きさなので、
+    /// 画面の値で2段以上違う画素が 1000 に1つ以下になれば、残りの誤差は見分けられない。場面や機種に合わせた値を持たずに済む。
+    /// </remarks>
+    public bool Settled { get; private set; }
+
+    private byte[]? settling;
+    private int settlingCount;
 
     /// <summary>点光源の強さを決める距離。スケールの代表長さに対する倍率。</summary>
     private const double LightReach = 5;
@@ -152,6 +159,8 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
                 average(blocks, blockSize, 1f / (sample - restart + 1), sum.View, color.View);
         }
         accelerator.Synchronize();
+        if (sample == 0)
+            (Settled, settlingCount) = (false, 0);
         if (!read)
             return null;
         var computed = Stopwatch.GetTimestamp();
@@ -160,8 +169,28 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         accelerator.Synchronize();
         var bytes = reuse?.Length == pixels * 4 ? reuse : GC.AllocateUninitializedArray<byte>(pixels * 4);
         MemoryMarshal.AsBytes(staging!.Span).CopyTo(bytes);
+        if (sample > 0 && int.IsPow2(sample + 1))
+            Compare(bytes, sample + 1, restart);
         LastTimes = (Stopwatch.GetElapsedTime(start, computed), Stopwatch.GetElapsedTime(computed));
         return new(width, height, bytes);
+    }
+
+    /// <summary>count 本の平均の画像を、半分の本数の平均と比べて、<see cref="Settled"/> を決める。</summary>
+    /// <param name="restart">平均に含める最初の光線の番号。これより前の平均とは比べない。</param>
+    private void Compare(byte[] bytes, int count, int restart)
+    {
+        if (settlingCount * 2 == count && settlingCount > restart + 1 && count >= FewestSamples && settling!.Length == bytes.Length)
+        {
+            var changed = 0;
+            for (var i = 0; i < bytes.Length; i += 4)
+                if (Math.Abs(bytes[i] - settling[i]) > 1 || Math.Abs(bytes[i + 1] - settling[i + 1]) > 1 || Math.Abs(bytes[i + 2] - settling[i + 2]) > 1)
+                    changed++;
+            Settled = changed <= bytes.Length / 4 / 1000;
+        }
+        if (settling?.Length != bytes.Length)
+            settling = new byte[bytes.Length];
+        bytes.CopyTo(settling, 0);
+        settlingCount = count;
     }
 
     /// <summary>画素を通る光線が最初に当たる物体。画像と同じ光線を1本だけ追う。</summary>

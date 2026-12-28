@@ -475,11 +475,14 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         await page.Mouse.ClickAsync(x + 100, y);
         await Expect(page.GetByTestId("object-name")).ToHaveTextAsync("球体01");
         await Still(page);
-        var frame = await page.Locator("canvas").GetAttributeAsync("data-frame");
         var length = (float)((await page.Locator("canvas").BoundingBoxAsync())!.Height * 0.16 * 0.866);
         await page.Mouse.DblClickAsync(x + 100, y - length / 2, new() { Delay = 200 });
         await Still(page);
-        Assert.Equal(frame, await page.Locator("canvas").GetAttributeAsync("data-frame"));
+        // 視点が戻っていなければ、球は右にずれた所にある。止まった画面にも光線を足した画像が届くので、画像の番号では確かめない。
+        await page.GetByTestId("tree").Locator(".tail").ClickAsync();
+        await Expect(page.GetByTestId("object-name")).ToHaveCountAsync(0);
+        await page.Mouse.ClickAsync(x + 100, y);
+        await Expect(page.GetByTestId("object-name")).ToHaveTextAsync("球体01");
         await page.CloseAsync();
     }
 

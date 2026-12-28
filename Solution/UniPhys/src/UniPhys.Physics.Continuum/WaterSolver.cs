@@ -137,8 +137,6 @@ public struct WaterRules<T> where T : unmanaged, INumber<T>
 /// </remarks>
 public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, INumber<T> where TReal : struct, IReal<T>
 {
-    // 呼び出しと合計の単位。CPU では呼び出しの手間が大きいため、多くの格子をまとめる。
-    private const int CpuBlockSize = 256, GpuBlockSize = 8;
     /// <summary>1ステップに水が進む距離の上限。格子の幅を1とする。</summary>
     private const double Courant = 0.3;
     private const int MostIterations = 1000;
@@ -239,7 +237,8 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         motion = new Twist[bodies.Count];
         pending = new Twist[bodies.Count];
         this.tolerance = tolerance;
-        blockSize = accelerator.AcceleratorType == AcceleratorType.CPU ? CpuBlockSize : GpuBlockSize;
+        // 固体ごとの力は、区画の数 × 固体の数だけ持つ。
+        blockSize = BlockSize.For(accelerator, grid.Cells, bodies.Count);
         blocks = (grid.Cells + blockSize - 1) / blockSize;
         // 格子ごとに形の内外を何点も調べるので、GPU の細かさでは時間がかかる。格子は互いに独立なので、分けて調べる。
         var initial = new (double Fill, Vector3D Velocity)[grid.Cells];
