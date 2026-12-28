@@ -138,6 +138,8 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
     private readonly int bodyCount;
     private readonly T step;
     private readonly MemoryBuffer1D<GprMaterial<T>, Stride1D.Dense> materials;
+    private readonly GprMaterial<T>[] described;
+    private static readonly T severed = TReal.From(0.999);
     private readonly MemoryBuffer1D<GprCell<T>, Stride1D.Dense> cells;
     private readonly Action<Index1D, int, GprGrid, ArrayView<GprMaterial<T>>, ArrayView<GprState<T>>, ArrayView<GprCell<T>>> divide, refresh;
     private readonly Action<Index1D, int, GprGrid, ArrayView<GprCell<T>>> orient, surface, edge;
@@ -206,7 +208,7 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         bodyCount = kinds.Count;
         TimeStep = courant * units.Time;
         step = TReal.From(courant);
-        materials = accelerator.Allocate1D(kinds.Select(k => Fractured(new GprMaterial<T>
+        materials = accelerator.Allocate1D(described = kinds.Select(k => Fractured(new GprMaterial<T>
         {
             Density = TReal.From(k.Density / units.Density),
             Bulk = TReal.From((k.Lambda + k.Shear * 2 / 3) / units.Stress),
@@ -252,7 +254,10 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
     /// ひびが集まる帯の幅（格子の数）。面の速度を両側の平均とするこの解き方では、速さの跳びが両側の2格子と、
     /// その外の格子の一部に広がる。棒を割る試験（FractureTests）で、切れる帯の幅は格子の細かさによらず約 2.5 格子だった。
     /// </summary>
-    private const double CrackWidth = 2.5;
+    public const double CrackWidth = 2.5;
+
+    /// <summary>物体 member の点の状態が、完全に切れているか。</summary>
+    public bool Severed(int member, in GprState<T> q) => q.Mass > T.Zero && ElasticLaw.Damage(q.Crack / q.Mass, q.Plastic / q.Mass, described[member]) >= severed;
 
     /// <summary>
     /// 割れる性質を、格子の単位（格子の幅が 1）で表す。ひびは格子1つの幅に集まるので、応力とひずみの曲線の下の面積を

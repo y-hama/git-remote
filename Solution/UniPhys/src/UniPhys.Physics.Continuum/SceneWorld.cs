@@ -895,6 +895,27 @@ public sealed class SceneWorld : IWorld
             yield return new(new("降伏して戻らない変形", "Permanent (plastic) deformation"), new("ミーゼスの降伏条件と等方硬化。速さや温度で降伏応力は変わらない", "Von Mises yield with isotropic hardening; the yield strength does not depend on rate or temperature"),
                 new($"降伏応力 ÷ ヤング率（「{yielding.Node.Name}」）。塑性の流れの向きの近似の相対誤差は、この程度。失う弾性エネルギーは全部熱にする（実際は約1割が材料の中の欠陥に残る）", $"Yield strength ÷ Young's modulus (\"{yielding.Node.Name}\"), the order of the relative error of the flow direction. All lost elastic energy becomes heat (in reality about a tenth stays in defects)"),
                 yielding.Body.Material.Plasticity!.Yield / yielding.Body.Material.Young, 0.05);
+        var cracking = bending.Where(r => r.Item.Body.Material.Fracture is not null)
+            .Select(r => (r.Item, Ratio: r.Ratio * r.Item.Body.Material.Young / r.Item.Body.Material.Fracture!.Strength)).Where(r => r.Ratio > 1).ToArray();
+        if (cracking.Length > 0)
+        {
+            var (worst, ratio) = cracking.MaxBy(r => r.Ratio);
+            yield return new(new("剛体の、省いた破壊", "Neglected breaking of rigid bodies"), new("割れない（硬さ → ∞）", "No breaking (stiffness → ∞)"),
+                new($"見積もった応力 ÷ 引張強さ。最大は「{worst.Node.Name}」", $"Estimated stress ÷ tensile strength; largest for \"{worst.Node.Name}\""), ratio, 1)
+            {
+                Advice = new($"「{worst.Node.Name}」は、ぶつかると割れる見込みですが、剛体では割れません。「変形」を「弾性体」にしてください（計算は遅くなります）", $"\"{worst.Node.Name}\" is expected to break, which a rigid body cannot. Set its deformation to Elastic (slower)"),
+            };
+        }
+        if (field is not null && elastic.Where(i => i.Body.Material.Fracture is not null).ToArray() is { Length: > 0 } brittle)
+        {
+            // 格子が粗いと強さを下げて割れ方を表すので、下げた割合が最も大きい物を示す。
+            var (weakened, lost) = brittle.Select(i => (i.Node.Name, Lost: 1 - GprSolver<float, Fp32>.Strength(i.Body.Material, i.Body.Material.Fracture!, GprSolver<float, Fp32>.CrackWidth * field.CellSize) / i.Body.Material.Fracture!.Strength)).MaxBy(x => x.Lost);
+            yield return new(new("ひびと割れ方", "Cracks and breaking"), new($"ひびは格子{GprSolver<float, Fp32>.CrackWidth}個分の幅の帯とし、割るのに要るエネルギーを保つ。割れた面は格子の細かさで描き、同じ物体のかけらどうしは、触れるとくっついて動く", $"A crack is a band {GprSolver<float, Fp32>.CrackWidth} cells wide that keeps the fracture energy. Broken surfaces are drawn at grid resolution, and pieces of one body move together where they touch"),
+                new($"格子が粗いために下げた引張強さの割合（「{weakened}」）", $"Fraction by which the tensile strength is lowered because the grid is coarse (\"{weakened}\")"), lost, 0.05)
+            {
+                Advice = lost > 0.05 ? new($"「{weakened}」は、実物より弱い力で割れます。細かさを上げるか、物体を小さくしてください", $"\"{weakened}\" breaks at a lower load than the real material. Use a finer grid or a smaller body") : null,
+            };
+        }
         var chosen = elastic.Concat(rigid).Where(i => i.Model == "auto").ToArray();
         if (chosen.Length > 0)
         {
@@ -1183,6 +1204,7 @@ public sealed class SceneWorld : IWorld
         var material = new ElasticMaterial(dynamics.Real("density"), dynamics.Real("young"), dynamics.Real("poisson"))
         {
             Plasticity = dynamics.Real("yield") is > 0 and var yield ? new(yield, dynamics.Real("hardening"), dynamics.Real("tensileStrength")) : null,
+            Fracture = dynamics.Real("fractureEnergy") is > 0 and var energy && dynamics.Real("tensileStrength") is > 0 and var strength ? new(strength, energy, dynamics.Real("elongation")) : null,
         };
         var world = scene.WorldPose(node.Id);
         var body = new ContinuumBody(material, shape.Contains, shape.Min, shape.Max, p => velocity + Vector3D.Cross(spin, p - shape.Center))

@@ -4,7 +4,7 @@ namespace UniPhys.Core;
 
 public readonly record struct LocalizedText(string Ja, string En);
 
-public enum Dimension { None, Length, Velocity, AngularVelocity, Density, Stress, Angle, Mass, Energy, Viscosity, Temperature, Pressure, Conductivity, HeatCapacity, HeatTransfer, Expansion, LatentHeat, Volume, Acceleration, MagneticField, Resistivity, Voltage, Current, ElectricField, Frequency, Power, ElectricConductivity, Time, Charge, Force, Torque, AngularDamping, LinearDamping }
+public enum Dimension { None, Length, Velocity, AngularVelocity, Density, Stress, Angle, Mass, Energy, Viscosity, Temperature, Pressure, Conductivity, HeatCapacity, HeatTransfer, Expansion, LatentHeat, Volume, Acceleration, MagneticField, Resistivity, Voltage, Current, ElectricField, Frequency, Power, ElectricConductivity, Time, Charge, Force, Torque, AngularDamping, LinearDamping, SurfaceEnergy }
 
 /// <summary>画面に出す単位。表示値 = SI 値 / SiPerUnit。</summary>
 public readonly record struct DisplayUnit(string Symbol, double SiPerUnit);
@@ -44,6 +44,7 @@ public static class Units
         Dimension.Torque => new("N·m", 1),
         Dimension.AngularDamping => new("N·m·s", 1),
         Dimension.LinearDamping => new("N·s/m", 1),
+        Dimension.SurfaceEnergy => new("J/m²", 1),
         Dimension.ElectricConductivity => new("S/m", 1),
         Dimension.Pressure => new("Pa", 1),
         Dimension.Energy => new("J", 1),
@@ -299,9 +300,17 @@ public static class SchemaCatalog
             {
                 Dimension = Dimension.Stress, Min = 0, RequiresReset = true, VisibleWhen = ("model", ["auto", "elastic"]), Default = new PropertyValue.Real(0),
             },
-            new("tensileStrength", PropertyType.Real, new("引張強さ", "Tensile strength"), new("硬化した降伏応力は、この値を超えない。0 なら上限なし", "The hardened yield strength does not exceed this; 0 for no limit"))
+            new("tensileStrength", PropertyType.Real, new("引張強さ", "Tensile strength"), new("硬化した降伏応力は、この値を超えない。「破壊エネルギー」もあれば、引っ張りの主応力がこの値に達した所からひびが入る。0 なら上限なしで、割れない", "The hardened yield strength does not exceed this. With a fracture energy, cracks start where the largest tensile stress reaches it. 0 for no limit and no cracking"))
             {
                 Dimension = Dimension.Stress, Min = 0, RequiresReset = true, VisibleWhen = ("model", ["auto", "elastic"]), Default = new PropertyValue.Real(0),
+            },
+            new("fractureEnergy", PropertyType.Real, new("破壊エネルギー", "Fracture energy"), new("割れた面を 1 m² 作るのに要るエネルギー。「引張強さ」と両方が 0 より大きいと割れる。ソーダ石灰ガラスは約 7.6、氷は約 1.4、コンクリートは約 140。弾性体として解く時に働く", "Energy needed to create 1 m² of crack surface; the body can break when this and the tensile strength are both above 0. About 7.6 for soda-lime glass, 1.4 for ice and 140 for concrete. Acts when solved as an elastic body"))
+            {
+                Dimension = Dimension.SurfaceEnergy, Min = 0, RequiresReset = true, VisibleWhen = ("model", ["auto", "elastic"]), Default = new PropertyValue.Real(0),
+            },
+            new("elongation", PropertyType.Real, new("延性破壊の始まる塑性ひずみ", "Plastic strain at ductile failure"), new("塑性ひずみがこの値を超えた所から傷んで切れる。引張強さと破壊エネルギーも要る。0 なら塑性では切れない", "Damage starts where the plastic strain exceeds this; also needs the tensile strength and fracture energy. 0 for no ductile failure"))
+            {
+                Min = 0, RequiresReset = true, VisibleWhen = ("model", ["auto", "elastic"]), Default = new PropertyValue.Real(0),
             },
             new("viscosity", PropertyType.Real, new("粘性率", "Viscosity"), new("流れにくさ。20 ℃ の水は約 0.001、食用油は約 0.07、蜂蜜は約 10", "Resistance to flow; about 0.001 for water at 20 °C, 0.07 for cooking oil and 10 for honey"))
             {
