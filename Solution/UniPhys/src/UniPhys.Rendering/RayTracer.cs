@@ -60,7 +60,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     private const double LightReach = Exposure.Reach;
 
     /// <summary>周りの光の影を調べる光線の数。止まっている画面では、足して平均するほど増える。</summary>
-    private const int SurroundingRays = 16, PlayingSurroundingRays = 4, SubpixelRays = 4, MostSurroundingRays = 8;
+    private const int SurroundingRays = 16, PlayingSurroundingRays = 4, SubpixelRays = 8, MostSurroundingRays = 8;
     /// <summary>囲む球の半径と距離の比の2乗が、これより大きい物が近くにあれば、周りの光へ向ける光線を増やす。</summary>
     private const float FarShade = 0.06f;
 
@@ -1106,7 +1106,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     private static List<LightData> PerSubpixel(List<LightData> lights) => [.. lights.Select(l =>
     {
         if (l.Kind == LightKind.Area)
-            l.Rays = Math.Min(l.Rays, Math.Max(SubpixelRays, l.Rays / 4));
+            l.Rays = Math.Min(l.Rays, Math.Max(SubpixelRays, l.Rays / 2));
         return l;
     })];
 
