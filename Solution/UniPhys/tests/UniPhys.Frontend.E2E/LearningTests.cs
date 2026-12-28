@@ -248,6 +248,8 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
             await method.SelectOptionAsync("ppo");
             await Expect(method).ToHaveValueAsync("ppo");
             await page.GetByTestId("learning-close").ClickAsync();
+            // 閉じる前に物を押すと、閉じた時に選択が消えるので、閉じ終えるのを待つ。
+            await Expect(page.GetByTestId("learning-bar")).ToHaveCountAsync(0);
 
             // ロボットの無いシーンでは、学んだロボットを呼び出して動かす。
             var robot = page.GetByTestId("node").Filter(new() { HasText = "四足歩行ロボット" });
@@ -291,6 +293,8 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
                 await page.GetByTestId("learning-open").ClickAsync();
                 await page.GetByTestId("learning-recopy").ClickAsync();
                 await page.GetByTestId("learning-close").ClickAsync();
+                // 閉じる前に物を押すと、閉じた時に選択が消えるので、閉じ終えるのを待つ。
+                await Expect(page.GetByTestId("learning-bar")).ToHaveCountAsync(0);
                 await robot.First.ClickAsync(new() { Button = MouseButton.Right });
                 await Shot(page, "skill-メニュー");
                 await page.GetByTestId("context-delete").ClickAsync();
