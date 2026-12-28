@@ -830,7 +830,7 @@ public sealed class SceneWorld : IWorld
                 new("最も速い物体の速さ ÷ 光速", "Fastest body ÷ speed of light"), fastest / light, 0.01);
         if (rigid.Length + elastic.Length > 1)
             yield return new(new("触れ合う物の摩擦と反発", "Friction and restitution between bodies"), new("材質の組に値があればその値、無ければ2つの物の摩擦係数の相乗平均（掛けて平方根）。静止している点には静止摩擦係数を使う", "Friction uses the value of the material pair, or the geometric mean of the two bodies; resting points use static friction"),
-                new("本来は面の状態や滑る速さでも変わる。弾性体と流体の計算は、材質の組の値と静止摩擦を使わない", "Real values also depend on the surfaces and speed. Elastic and fluid solvers ignore the pair values and static friction"));
+                new("本来は面の状態や滑る速さでも変わる。弾性体の計算は静止摩擦を使わず、滑る時の値を使う", "Real values also depend on the surfaces and speed. Elastic solvers use sliding friction only"));
         var bending = rigid.Index().Where(r => !r.Item.Body.Fixed).Select(r => (r.Item, Ratio: Math.Max(r.Item.Deformation, RigidLimit.OfImpact(r.Item.Body, motion!.StrongestImpact(r.Index))))).ToArray();
         if (bending.Length > 0)
         {
@@ -855,6 +855,10 @@ public sealed class SceneWorld : IWorld
             {
                 Advice = new("結果に解き残しの誤差があります。格子の細かさ、物の大きさや材質の極端な差を見直してください", "The result contains unsolved error. Check the detail level and extreme differences in size or material"),
             };
+        if (water is not null && churned > 0)
+            yield return new(new("水で失われたエネルギー", "Energy lost in the water"),
+                new($"全エネルギーの収支から消えた {churned:G3} J を、熱になったとみなした", $"{churned:G3} J missing from the energy budget is counted as heat"),
+                new("砕ける、混ざるなどの実際の損失と、格子で解くことによる数値の損失を、分けていない。後者は格子を細かくすると減る", "Real losses (breaking, mixing) and numerical losses of the grid are not separated; the latter shrinks on finer grids"));
         if (motion?.Unfinished is { } short_ && (short_.Unsettled > 0 || short_.Cut > 0))
         {
             // 重力が1刻みで変える速さに比べた大きさ。解けたとみなす大きさを超える解き残しは、誤りとして知らせる。
@@ -1103,7 +1107,7 @@ public sealed class SceneWorld : IWorld
         var world = scene.WorldPose(node.Id);
         var body = new ContinuumBody(material, shape.Contains, shape.Min, shape.Max, p => velocity + Vector3D.Cross(spin, p - shape.Center))
         {
-            Charge = dynamics.Real("charge"), Exact = shape.Exact, Contact = new(dynamics.Real("friction"), dynamics.Real("restitution")) { Material = Materials.Of(node), Pairs = FrictionPairs(scene).Item1, Static = dynamics.Real("staticFriction"), StaticPairs = FrictionPairs(scene).Item2 }, Fixed = dynamics.Text("model") == "fixed",
+            Charge = dynamics.Real("charge"), Exact = shape.Exact, Faces = shape.Faces is { } faces ? new NearestSurface(faces) : null, Contact = new(dynamics.Real("friction"), dynamics.Real("restitution")) { Material = Materials.Of(node), Pairs = FrictionPairs(scene).Item1, Static = dynamics.Real("staticFriction"), StaticPairs = FrictionPairs(scene).Item2 }, Fixed = dynamics.Text("model") == "fixed",
             Pivot = dynamics.Text("model") is "rigid" or "auto" && dynamics.Text("support") == "pivot" ? world.Transform(dynamics.Vector("pivot")) : null,
         };
         return new(node, shape, body, spin.Length > 0, group);

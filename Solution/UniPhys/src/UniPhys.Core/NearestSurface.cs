@@ -28,8 +28,83 @@ public sealed class NearestSurface
     {
         if (Empty)
             return null;
-        var (best, found) = (double.PositiveInfinity, Vector3D.Zero);
-        Search(0, p, ref best, ref found);
+        var (best, found, at) = (double.PositiveInfinity, Vector3D.Zero, 0);
+        Search(0, p, ref best, ref found, ref at);
+        return found;
+    }
+
+    /// <summary>最も近い点と、その点がある三角形の外向きの単位法線。何も無ければ null。</summary>
+    public (Vector3D Point, Vector3D Normal)? Face(Vector3D p)
+    {
+        if (Empty)
+            return null;
+        var (best, found, at) = (double.PositiveInfinity, Vector3D.Zero, 0);
+        Search(0, p, ref best, ref found, ref at);
+        var (a, b, c) = triangles[at];
+        var n = Vector3D.Cross(vertices[b] - vertices[a], vertices[c] - vertices[a]);
+        return (found, n.Length > 0 ? n.Normalized() : Vector3D.Zero);
+    }
+
+    /// <summary>
+    /// すべての頂点と、隣り合う面の法線の内積が flat より小さい縁の上の点（間隔は spacing 以下）。法線は、隣り合う面の平均。
+    /// </summary>
+    public IEnumerable<(Vector3D Point, Vector3D Normal)> Sharp(double flat, double spacing)
+    {
+        // 同じ位置の頂点は、1つにまとめる。
+        var size = Empty ? 1 : (High - Low).Length;
+        var ids = new Dictionary<(long, long, long), int>();
+        var at = new List<Vector3D>();
+        int Id(int v)
+        {
+            var p = vertices[v] * (1e9 / size);
+            var key = ((long)Math.Round(p.X), (long)Math.Round(p.Y), (long)Math.Round(p.Z));
+            if (!ids.TryGetValue(key, out var id))
+            {
+                ids[key] = id = at.Count;
+                at.Add(vertices[v]);
+            }
+            return id;
+        }
+        var edges = new Dictionary<(int, int), List<Vector3D>>();
+        var corners = new SortedDictionary<int, List<Vector3D>>();
+        foreach (var (a, b, c) in triangles)
+        {
+            var n = Vector3D.Cross(vertices[b] - vertices[a], vertices[c] - vertices[a]);
+            if (n.Length == 0)
+                continue;
+            n = n.Normalized();
+            var (i, j, k) = (Id(a), Id(b), Id(c));
+            foreach (var v in new[] { i, j, k })
+            {
+                if (!corners.TryGetValue(v, out var sides))
+                    corners[v] = sides = [];
+                if (sides.All(m => Vector3D.Dot(n, m) < 1 - 1e-6))
+                    sides.Add(n);
+            }
+            foreach (var (u, v) in new[] { (i, j), (j, k), (k, i) })
+            {
+                var key = (Math.Min(u, v), Math.Max(u, v));
+                if (!edges.TryGetValue(key, out var faces))
+                    edges[key] = faces = [];
+                faces.Add(n);
+            }
+        }
+        var found = new List<(Vector3D, Vector3D)>();
+        foreach (var ((u, v), faces) in edges.OrderBy(e => e.Key))
+        {
+            if (faces.Count < 2 || faces.All(n => Vector3D.Dot(n, faces[0]) >= flat))
+                continue;
+            var normal = faces.Aggregate(Vector3D.Zero, (sum, n) => sum + n);
+            if (normal.Length == 0)
+                continue;
+            normal = normal.Normalized();
+            var steps = (int)Math.Ceiling((at[v] - at[u]).Length / spacing);
+            for (var s = 1; s < steps; s++)
+                found.Add((at[u] + (at[v] - at[u]) * ((double)s / steps), normal));
+        }
+        foreach (var (id, sides) in corners)
+            if (sides.Aggregate(Vector3D.Zero, (sum, n) => sum + n) is { Length: > 0 } normal)
+                found.Add((at[id], normal.Normalized()));
         return found;
     }
 
@@ -122,7 +197,7 @@ public sealed class NearestSurface
         return x * x + y * y + z * z;
     }
 
-    private void Search(int node, Vector3D p, ref double best, ref Vector3D found)
+    private void Search(int node, Vector3D p, ref double best, ref Vector3D found, ref int at)
     {
         var n = nodes[node];
         if (n.Count > 0)
@@ -132,7 +207,7 @@ public sealed class NearestSurface
                 var q = OnTriangle(vertices[triangles[i].A], vertices[triangles[i].B], vertices[triangles[i].C], p);
                 var d = Vector3D.Dot(q - p, q - p);
                 if (d < best)
-                    (best, found) = (d, q);
+                    (best, found, at) = (d, q, i);
             }
             return;
         }
@@ -141,9 +216,9 @@ public sealed class NearestSurface
         if (near > far)
             (one, two, near, far) = (two, one, far, near);
         if (near < best)
-            Search(one, p, ref best, ref found);
+            Search(one, p, ref best, ref found, ref at);
         if (far < best)
-            Search(two, p, ref best, ref found);
+            Search(two, p, ref best, ref found, ref at);
     }
 
     /// <summary>三角形の上で、点に最も近い点。</summary>

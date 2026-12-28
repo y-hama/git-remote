@@ -354,8 +354,19 @@
   <data name="SlowLightNote" xml:space="preserve"><value>Not how it really looks: the speed of light is {0} m/s</value></data>
   <data name="Timeline" xml:space="preserve"><value>Time</value></data>
   <data name="TimelineNow" xml:space="preserve"><value>Now</value></data>
+  <data name="AutoExposure" xml:space="preserve"><value>Automatic exposure</value></data>
+  <data name="AutoExposureHint" xml:space="preserve"><value>Like a camera or an eye, chooses how bright to show the scene from how strongly it is lit. The amount of light is unchanged. When off, a white surface under 500 lx is shown as the brightest color</value></data>
+  <data name="ExposureStops" xml:space="preserve"><value>Exposure compensation</value></data>
+  <data name="Surroundings" xml:space="preserve"><value>Surrounding light</value></data>
+  <data name="SurroundingsHint" xml:space="preserve"><value>Light from the sky or a room. It casts shadows like a lamp. Turn on indirect light to include its bounces</value></data>
+  <data name="SurroundingsNone" xml:space="preserve"><value>None (darkness)</value></data>
+  <data name="SurroundingsSky" xml:space="preserve"><value>Overcast sky outdoors</value></data>
+  <data name="SurroundingsRoom" xml:space="preserve"><value>Indoors</value></data>
+  <data name="SurroundingsLux" xml:space="preserve"><value>Illuminance</value></data>
   <data name="Denoise" xml:space="preserve"><value>Remove noise and jagged edges</value></data>
   <data name="DenoiseHint" xml:space="preserve"><value>Adds rays at outlines and smooths the noise of indirect light. Turn off to compare. Not used for saved stills</value></data>
+  <data name="EstimatedNote" xml:space="preserve"><value>Indirect light is estimated</value></data>
+  <data name="EstimatedHint" xml:space="preserve"><value>While things move, indirect light is blended with earlier frames to reduce noise. It converges once still. Turn off with the denoise setting</value></data>
   <data name="MadeMeshes" xml:space="preserve"><value>Made meshes</value></data>
   <data name="RemoveMesh" xml:space="preserve"><value>Remove from Add (placed objects stay)</value></data>
   <data name="MakeMesh" xml:space="preserve"><value>Make mesh</value></data>
@@ -513,7 +524,7 @@
   <data name="HelpSelect" xml:space="preserve"><value>Select an object</value></data>
   <data name="KeyClick" xml:space="preserve"><value>Click</value></data>
   <data name="HelpContext" xml:space="preserve"><value>Group, connect with joints and more</value></data>
-  <data name="KeyContext" xml:space="preserve"><value>Right-click in the list</value></data>
+  <data name="KeyContext" xml:space="preserve"><value>Right-click in the list or the view</value></data>
   <data name="HelpPlayPause" xml:space="preserve"><value>Play / pause</value></data>
   <data name="HelpDrive" xml:space="preserve"><value>Drive a jointed object</value></data>
   <data name="KeyDrive" xml:space="preserve"><value>Arrow keys, Space to brake</value></data>
@@ -523,7 +534,7 @@
   <data name="KeyDelete" xml:space="preserve"><value>Delete</value></data>
   <data name="MaterialUnset" xml:space="preserve"><value>Not set</value></data>
   <data name="Friction" xml:space="preserve"><value>Friction between materials</value></data>
-  <data name="FrictionHint" xml:space="preserve"><value>When bodies have materials, the friction coefficient is set for each pair. Pairs without a value, and bodies without a material, use the geometric mean of the two bodies. Elastic and fluid solvers always use the geometric mean</value></data>
+  <data name="FrictionHint" xml:space="preserve"><value>When bodies have materials, the friction coefficient is set for each pair. Pairs without a value, and bodies without a material, use the geometric mean of the two bodies. Elastic bodies use the sliding value only, not the static one</value></data>
   <data name="FrictionMeasured" xml:space="preserve"><value>Measured (dry, clean surfaces)</value></data>
   <data name="FrictionOwn" xml:space="preserve"><value>Set in this scene</value></data>
   <data name="FrictionBodies" xml:space="preserve"><value>No value. The geometric mean of the two bodies is used</value></data>
@@ -543,4 +554,11 @@
   <data name="FrictionAdd" xml:space="preserve"><value>Set a pair</value></data>
   <data name="FrictionStatic" xml:space="preserve"><value>While resting</value></data>
   <data name="MaterialStatic" xml:space="preserve"><value>Static friction on itself</value></data>
+  <data name="HelpSelectMore" xml:space="preserve"><value>Add to or remove from the selection (Shift selects a range in the list)</value></data>
+  <data name="KeyClickMore" xml:space="preserve"><value>Ctrl / Shift + click</value></data>
+  <data name="MultiEdit" xml:space="preserve"><value>{0} selected. A changed value applies to all of them that have it.</value></data>
+  <data name="InspectObject" xml:space="preserve"><value>Selection</value></data>
+  <data name="InspectScene" xml:space="preserve"><value>Scene</value></data>
+  <data name="OpenPanel" xml:space="preserve"><value>Open</value></data>
+  <data name="ClosePanel" xml:space="preserve"><value>Close</value></data>
 </root>

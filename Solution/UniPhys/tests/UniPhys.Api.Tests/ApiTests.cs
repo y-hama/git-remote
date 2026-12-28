@@ -120,7 +120,7 @@ public sealed class ApiTests : IDisposable
     public async Task Edited_scene_is_rendered_at_the_requested_size()
     {
         var id = await backend.AddShape();
-        await backend.View.SetViewAsync(new() { Width = 200, Height = 120, Selection = id, AmbientLight = true });
+        await backend.View.SetViewAsync(new() { Width = 200, Height = 120, Selection = id, AmbientLight = true, Surroundings = UniPhys.Contracts.Surroundings.None });
         var revision = (await backend.Scene.GetSceneAsync(new())).Revision;
         var frame = await ReadFrame(f => f.Width == 200 && f.Revision >= revision);
 

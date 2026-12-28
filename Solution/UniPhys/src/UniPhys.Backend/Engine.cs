@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.Json;
@@ -30,6 +31,8 @@ public sealed record EngineState(Scene Scene, long Revision, RunState Run, long 
     /// <summary>計算を続けられずに止まった理由。</summary>
     public LocalizedText? Halt { get; init; }
     public Guid? Selection { get; init; }
+    /// <summary>Selection と一緒に選んでいる物。ハンドルで一緒に動かす。</summary>
+    public ImmutableArray<Guid> AlsoSelected { get; init; } = [];
     /// <summary>編集画面で開いている Structure。画面には、これと照明とカメラだけを描く。</summary>
     public Guid? EditingStructure { get; init; }
     public GizmoMode GizmoMode { get; init; }
@@ -50,7 +53,7 @@ public sealed record EngineState(Scene Scene, long Revision, RunState Run, long 
     public OutputState? Output { get; init; }
 }
 
-public sealed record RenderedFrame(long Number, int Width, int Height, long Revision, double Time, byte[] Jpeg, IReadOnlyList<CameraShot> Cameras);
+public sealed record RenderedFrame(long Number, int Width, int Height, long Revision, double Time, byte[] Jpeg, IReadOnlyList<CameraShot> Cameras, bool Estimated = false);
 
 /// <summary>物に付けたカメラの映像。圧縮は、送る時に1度だけ行う。</summary>
 public sealed class CameraShot(Guid camera, string name, Rendering.Image image)
@@ -84,7 +87,7 @@ public sealed class Engine : IDisposable
     /// <summary>選択とハンドル操作のために覚えておく、描いた時の条件。</summary>
     private sealed record Drawn(long Number, Scene Scene, Camera Camera, int Width, int Height, IReadOnlyDictionary<Guid, Surface>? Surfaces, bool Joints);
 
-    private sealed record Drawing(long Number, Rendering.Image Image, EngineState State, (TimeSpan Compute, TimeSpan Transfer)? Times, IReadOnlyList<CameraShot> Cameras, bool Refined = false);
+    private sealed record Drawing(long Number, Rendering.Image Image, EngineState State, (TimeSpan Compute, TimeSpan Transfer)? Times, IReadOnlyList<CameraShot> Cameras, bool Refined = false, bool Estimated = false);
 
     private readonly ComputeDevices devices;
     private readonly BlockingCollection<Action> commands = [];
@@ -140,7 +143,7 @@ public sealed class Engine : IDisposable
         this.logger = logger;
         this.devices = devices;
         Meshes = meshes;
-        session = new(Scene.Create(), scene => Worlds.Create(scene, devices.AcceleratorFor(DeviceRole.Physics), meshes));
+        session = new(Scene.CreateForViewing(), scene => Worlds.Create(scene, devices.AcceleratorFor(DeviceRole.Physics), meshes));
         saved = session.Scene;
         renderDevice = devices.DeviceFor(DeviceRole.Rendering).Id;
         state = new(session.Scene, session.Revision, session.State, 0, 0, session.TimeStep, 1);
@@ -488,7 +491,7 @@ public sealed class Engine : IDisposable
         try
         {
             (Scene? Source, Guid Structure, Scene? Result) isolated = default;
-            (object Nodes, Camera Camera, int Width, int Height, long Step, string Device, bool Grid, bool Axes, bool AmbientLight, bool IndirectLight, bool Heat, (double, double)? HeatRange, double? Glow, bool Denoise, Gizmo? Handle, bool Joints, bool Ready) last = default;
+            (object Nodes, Camera Camera, int Width, int Height, long Step, string Device, bool Grid, bool Axes, bool AmbientLight, bool IndirectLight, bool Heat, (double, double)? HeatRange, double? Glow, bool Denoise, (bool, double, Core.Surroundings, double) Light, Gizmo? Handle, bool Joints, bool Ready) last = default;
             long number = 0;
             var samples = 0;
             var due = 0.0;
@@ -565,7 +568,7 @@ public sealed class Engine : IDisposable
                     if (prepared.Failure is { } broken)
                         renderFailure = broken;
                 }
-                var next = ((object)s.Shown.Nodes, camera, s.Width, s.Height, s.Step, renderDevice, s.Scene.View.ShowGrid, s.Scene.View.ShowAxes, s.Scene.View.AmbientLight, s.Scene.View.IndirectLight, s.Scene.View.ShowHeat, s.Scene.View.HeatRange, s.Scene.View.Glow, s.Scene.View.Denoise, handle, joints, ready);
+                var next = ((object)s.Shown.Nodes, camera, s.Width, s.Height, s.Step, renderDevice, s.Scene.View.ShowGrid, s.Scene.View.ShowAxes, s.Scene.View.AmbientLight, s.Scene.View.IndirectLight, s.Scene.View.ShowHeat, s.Scene.View.HeatRange, s.Scene.View.Glow, s.Scene.View.Denoise, (s.Scene.View.AutoExposure, s.Scene.View.ExposureStops, s.Scene.View.Surroundings, s.Scene.View.SurroundingsLux), handle, joints, ready);
                 // 止まっていて画面が変わらない間は、光線を1画素に1本ずつ足して、輪郭や影を滑らかにする。
                 var refine = ready && renderFailure is null && next.Equals(last) && s.Run != RunState.Running && s.Output?.Phase != OutputPhase.Working && samples < RayTracer.MostSamples && prepared.Tracer?.Settled != true;
                 if (next.Equals(last) && !refine)
@@ -613,7 +616,7 @@ public sealed class Engine : IDisposable
                     }
                     var tracer = prepared.Tracer!;
                     monitors ??= new(prepared.Accelerator, Meshes.Find);
-                    var image = tracer.Render(s.Shown, camera, s.Width, s.Height, handle, reuse, s.Surfaces, s.World?.Heat, joints, s.Scene.View.Denoise);
+                    var image = tracer.Render(s.Shown, camera, s.Width, s.Height, handle, reuse, s.Surfaces, s.World?.Heat, joints, s.Scene.View.Denoise, playing: s.Run == RunState.Running);
                     (last, samples) = (next, 1);
                     // 最初の1枚はカーネルの準備を含むため、負荷に数えない。
                     var (compute, transfer) = tracer.LastTimes;
@@ -642,7 +645,7 @@ public sealed class Engine : IDisposable
                         if (history.Count > KeptFrames)
                             history.Dequeue();
                     }
-                    drawings.Add(new(number, drawn, s, times, monitors?.Shots ?? [], refined));
+                    drawings.Add(new(number, drawn, s, times, monitors?.Shots ?? [], refined, !refined && prepared.Tracer?.Estimated == true));
                 }
             }
         }
@@ -671,7 +674,7 @@ public sealed class Engine : IDisposable
                 _ = shot.Jpeg;
             var time = Stopwatch.GetElapsedTime(start);
             recycled.Add(d.Image.Rgba);
-            frame = new(d.Number, d.Image.Width, d.Image.Height, d.State.Revision, d.State.Time, jpeg, d.Cameras);
+            frame = new(d.Number, d.Image.Width, d.Image.Height, d.State.Revision, d.State.Time, jpeg, d.Cameras, d.Estimated);
             Interlocked.Exchange(ref nextFrame, new(TaskCreationOptions.RunContinuationsAsynchronously)).SetResult();
             lock (load)
             {
@@ -942,9 +945,39 @@ public sealed class Engine : IDisposable
         {
             if (engine.drag is not { } drag || drag.Update(x, y) is not { } edit)
                 return null;
-            var outcome = Session.Edit(engine.poser?.To(drag.Target, drag.Spin) ?? edit, Session.Revision, record: !engine.dragRecorded);
+            var outcome = Session.Edit(engine.poser?.To(drag.Target, drag.Spin) ?? Together(drag.Node, edit), Session.Revision, record: !engine.dragRecorded);
             engine.dragRecorded |= outcome.Status == EditStatus.Applied;
             return outcome;
+        }
+
+        /// <summary>
+        /// まとめて選んでいれば、ほかの物にも、つかんだ物と同じ分の移動、回転、拡縮を加える。回転と拡縮は、それぞれの物の位置を中心にする。
+        /// ドラッグを始めた時の値から毎回計算するので、誤差は積み重ならない。
+        /// </summary>
+        private SceneEdit Together(Guid target, SceneEdit edit)
+        {
+            var from = engine.dragFrom!;
+            // つかんだ物と同じ物の中にある物は、二重に動かさない。
+            bool Under(Guid id, Guid root) => from.Subtree(root).Any(n => n.Id == id);
+            var chosen = View.AlsoSelected.Where(id => from.Nodes.ContainsKey(id)).ToList();
+            var others = chosen.Where(id => !Under(id, target) && !Under(target, id) && !chosen.Any(o => o != id && Under(id, o))).ToList();
+            if (others.Count == 0)
+                return edit;
+            var moved = SceneEditor.Apply(from, edit).Scene;
+            var (before, after) = (from.WorldPose(target), moved.WorldPose(target));
+            var shift = after.Position - before.Position;
+            var spin = after.Rotation * before.Rotation.Conjugate();
+            var edits = new List<SceneEdit> { edit };
+            foreach (var id in others)
+            {
+                var node = from.Nodes[id];
+                var world = from.WorldPose(id);
+                var parent = node.Parent is { } p ? from.WorldPose(p) : Pose.Identity;
+                edits.Add(new SceneEdit.SetPose(id, parent.Inverse() * new Pose(world.Position + shift, (spin * world.Rotation).Normalized())));
+                if (node is SceneObject o && from.Nodes[target] is SceneObject a && moved.Nodes[target] is SceneObject b && a.Scale != b.Scale)
+                    edits.Add(new SceneEdit.SetScale(id, new(o.Scale.X * b.Scale.X / a.Scale.X, o.Scale.Y * b.Scale.Y / a.Scale.Y, o.Scale.Z * b.Scale.Z / a.Scale.Z)));
+            }
+            return new SceneEdit.Batch([.. edits]);
         }
 
         public void EndDrag() => engine.drag = null;

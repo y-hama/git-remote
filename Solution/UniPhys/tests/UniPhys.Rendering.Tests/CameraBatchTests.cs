@@ -25,6 +25,8 @@ public sealed class CameraBatchTests : IDisposable
     private void Compare(Scene scene, Guid[] moving, Guid[] cameras, int worlds, int width, int height, bool noisy = false)
     {
         scene = scene with { View = scene.View with { ShowGrid = false, ShowAxes = false } };
+        // 周りの光の影も、光線の向きを当たった点の座標から選ぶので、面の光源と同じくざらつきが変わる。
+        noisy |= scene.View.Surroundings != Surroundings.None;
         var random = new Random(3);
         var scenes = Enumerable.Range(0, worlds).Select(w => w == 0 ? scene : moving.Aggregate(scene, (s, id) =>
         {

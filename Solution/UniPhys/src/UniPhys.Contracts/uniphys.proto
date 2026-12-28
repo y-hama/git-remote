@@ -175,7 +175,12 @@ message SceneData {
   int32 detail = 20;   // 計算の細かさ。0 が標準
   repeated MaterialData materials = 21;   // 組み込みと、このシーンで作った物
   repeated FrictionData frictions = 22;   // 使っている材質の組
+  bool auto_exposure = 23;
+  double exposure_stops = 24;
+  Surroundings surroundings = 25;
+  double surroundings_lux = 26;
 }
+enum Surroundings { SURROUNDINGS_NONE = 0; SURROUNDINGS_SKY = 1; SURROUNDINGS_ROOM = 2; }
 
 // code と回し方。何を学ばせるかは、ユーザが決める
 message LearningSetupData {
@@ -348,7 +353,7 @@ message FixJoints { repeated string ids = 1; bool value = 2; }
 // place: 一番上の階層に形のある物を加える時、今の視点に合う大きさにして、ほかの物と重ならない所に置く
 message AddNode { string id = 1; string name = 2; string parent = 3; bool is_group = 4; repeated string traits = 5; bool place = 6; }
 message UndoRequest { bool redo = 1; bool allow_reset = 2; }
-message IdList { repeated string ids = 1; }
+message IdList { repeated string ids = 1; repeated string copies = 2; }  // copies は複製の時だけ。ids と同じ順の、写しの ID
 message NameEdit { string id = 1; string name = 2; }
 message MoveNodes { repeated string ids = 1; string parent = 2; int32 index = 3; }
 message GroupNodes { string id = 1; string name = 2; repeated string ids = 3; }
@@ -397,6 +402,11 @@ message ViewRequest {   // 指定した項目だけを変える
   optional double view_time = 18;   // 表示する過去の時刻 [s]。負なら今
   optional bool denoise = 19;   // 画面の輪郭と、間接光のざらつきを消す
   optional double snap = 20;    // ハンドルで動かす時の刻み [m]。0 なら刻まない。刻む時は、回転は 15°、拡縮は 0.1 刻み
+  optional bool auto_exposure = 21;       // 光の量に合わせて露出を決める
+  optional double exposure_stops = 22;    // 露出の補正 [段]
+  optional Surroundings surroundings = 23;   // 周りの光。照度を指定しなければ、種類ごとの初めの値にする
+  optional double surroundings_lux = 24;  // 周りの光の照度 [lx]
+  repeated string also_selected = 25;   // selection と一緒に選んでいる物。selection を指定した時だけ読む。ハンドルで一緒に動かす
 }
 message CameraInput {
   enum Kind { ORBIT = 0; PAN = 1; ZOOM = 2; WALK = 3; FIT = 4; HOME = 5; }   // WALK は dx が右、dy の負が前。FIT は、選んだ物の全体を画面に収める。HOME は、シーンを開いた時か最後に保存した時の視点に戻す
@@ -421,6 +431,7 @@ message Frame {
   double time = 5;
   bytes image = 6;   // JPEG。補助線とハンドルを重ねたもの
   repeated CameraPicture cameras = 7;   // 「映像を並べる」にしたカメラの、同じ時刻の映像。ツリーの順
+  bool estimated = 8;                   // 前の画を使い、推定で補った画像
 }
 message CameraPicture { string id = 1; string name = 2; int32 width = 3; int32 height = 4; bytes image = 5; }
 

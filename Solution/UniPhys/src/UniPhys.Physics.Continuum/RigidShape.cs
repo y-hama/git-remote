@@ -29,6 +29,7 @@ internal sealed class RigidShape : RigidGeometry
     public override IReadOnlyList<SurfacePoint> Surface => surface;
     public override Vector3D Center { get; }
     public override double Scale => h;
+    public override bool Faceted => body.Faces is not null;
     public override double Radius { get; }
     public override double Mass { get; }
     public override Vector3D MassCenter { get; }
@@ -51,6 +52,7 @@ internal sealed class RigidShape : RigidGeometry
         });
         FindElements();
         FindSurface();
+        FindVertices();
         distance = FindDistance();
         Center = (body.Min + body.Max) * 0.5;
         Radius = Surface.Max(p => (p.Position - Center).Length);
@@ -105,6 +107,18 @@ internal sealed class RigidShape : RigidGeometry
             gx += slope * wy[b] * wz[c];
             gy += line * wy[b + 4] * wz[c];
             gz += line * wy[b] * wz[c + 4];
+        }
+        // 格子の補間は、角や縁の近くで面がずれる。三角形があれば、表面の近くは、そこから正確に求める。離れた所では、格子の値で足りる。
+        if (Math.Abs(value) < 0.75 * h && body.Faces?.Face(p) is var (q, face))
+        {
+            var away = p - q;
+            var d = away.Length;
+            if (d < 1e-6 * h)
+                return (Vector3D.Dot(away, face), face);
+            // 内外は面の向きで分かる。面にほぼ沿う向きの時と、面の向きが役に立たないほど離れた時だけ、線で数える。
+            var ahead = Vector3D.Dot(away, face);
+            var side = (Math.Abs(ahead) > 0.5 * d && d < 0.1 * h ? ahead < 0 : Math.Abs(value) > 0.4 * h ? value < 0 : body.Faces.Contains(p)) ? -1 : 1;
+            return (side * d, away * (side / d));
         }
         var g = new Vector3D(gx, gy, gz);
         return g.Length < 1e-9 * h ? (value, Vector3D.Zero) : (value, g.Normalized());
@@ -213,6 +227,36 @@ internal sealed class RigidShape : RigidGeometry
             throw new ArgumentException("物体が格子より小さく、形を表せない");
     }
 
+    /// <summary>
+    /// 三角形の頂点と、とがった縁の点を加える。平らな面に置いた多面体は頂点で触れるが、格子の線が面を横切る点は頂点まで届かないため、
+    /// これが無いと支える範囲が狭くなったり、最も低い点を見落としたりする。
+    /// </summary>
+    private void FindVertices()
+    {
+        if (body.Faces?.Sharp(Math.Cos(Math.PI / 6), h) is not { } sharp)
+            return;
+        // 細かいメッシュの頂点は、間引く。一番外側の点が残るように、外から順に選ぶ。
+        var spacing = 0.5 * h;
+        var middle = (body.Min + body.Max) * 0.5;
+        var taken = new Dictionary<(long, long, long), List<Vector3D>>();
+        (long X, long Y, long Z) Cell(Vector3D p) => ((long)Math.Floor(p.X / spacing), (long)Math.Floor(p.Y / spacing), (long)Math.Floor(p.Z / spacing));
+        foreach (var (point, normal) in sharp.OrderByDescending(p => (p.Point - middle).Length))
+        {
+            var (x, y, z) = Cell(point);
+            var near = false;
+            for (var k = z - 1; k <= z + 1 && !near; k++)
+            for (var j = y - 1; j <= y + 1 && !near; j++)
+            for (var i = x - 1; i <= x + 1 && !near; i++)
+                near = taken.TryGetValue((i, j, k), out var others) && others.Any(o => (o - point).Length < spacing);
+            if (near)
+                continue;
+            if (!taken.TryGetValue((x, y, z), out var list))
+                taken[(x, y, z)] = list = [];
+            list.Add(point);
+            surface.Add(new(point, normal, 0.25 * h * h));
+        }
+    }
+
     /// <summary>周りの点が内側かどうかから求めた、おおよその外向き。</summary>
     private Vector3D Rough(Vector3D p)
     {
@@ -259,7 +303,7 @@ internal sealed class RigidShape : RigidGeometry
             {
                 var at = Index(i, j, k);
                 var sign = inside[at] ? -1 : 1;
-                result[at] = sign * (nearest[at] < 0 ? 2 * band * h : Closest(Node(i, j, k), Surface[nearest[at]]));
+                result[at] = sign * (nearest[at] < 0 ? 2 * band * h : body.Faces?.Distance(Node(i, j, k)) ?? Closest(Node(i, j, k), Surface[nearest[at]]));
             }
         });
         return result;

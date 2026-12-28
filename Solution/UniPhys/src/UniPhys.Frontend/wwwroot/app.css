@@ -1,6 +1,6 @@
 :root {
     color-scheme: dark;
-    --left: 280px; --right: 280px; --tree: 42vh; --stats: 200px; --unit: 420px;
+    --left: 240px; --right: 340px; --stats: 200px; --unit: 420px;
     --bg: #131416; --panel: #1b1d20; --raised: #26292d; --line: #33373c;
     --text: #e6e8ea; --muted: #a2a8af; --accent: #0f8f8a; --focus: #4cc9c3; --error: #ff8f85; --warning: #f2b84b;
     font: 13px/1.5 system-ui, "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", sans-serif;
@@ -25,7 +25,7 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .title { text-align: center; padding: 3px; font-weight: 600; }
 .columns { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--left) 5px minmax(0, 1fr) 5px var(--right); }
 .column { min-width: 0; min-height: 0; display: grid; }
-.left { grid-template-rows: var(--tree) 5px minmax(0, 1fr); }
+.left { grid-template-rows: minmax(0, 1fr); }
 .center { grid-template-rows: minmax(0, 1fr) 5px var(--stats); }
 .split-v { cursor: col-resize; } .split-h { cursor: row-resize; }
 .split-v:hover, .split-h:hover { background: var(--accent); }
@@ -108,6 +108,8 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .heat-scale { position: absolute; top: 48px; right: 8px; padding: 6px 8px; display: grid; justify-items: center; gap: 4px; background: #26292dd9; border-radius: 4px; font-variant-numeric: tabular-nums; pointer-events: none; }
 .heat-scale div { width: 14px; height: min(180px, 40cqh); }
 .render-notice { position: absolute; left: 50%; bottom: 12%; transform: translateX(-50%); width: max-content; max-width: min(640px, 90%); padding: 8px 14px; background: #26292df2; border: 1px solid var(--accent); border-radius: 4px; text-align: center; font-variant-numeric: tabular-nums; pointer-events: none; z-index: 2; }
+.estimated-note { position: absolute; left: 8px; bottom: 56px; padding: 2px 8px; background: #26292dd9; color: var(--warning); border-radius: 4px; font-size: 12px; }
+.estimated-note[hidden] { display: none; }
 .render-notice.failed { border-color: #e06c60; }
 .modes button { background: #26292dd9; } .modes button[aria-pressed=true] { background: var(--accent); color: #fff; }
 
@@ -195,7 +197,7 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .work { display: contents; }
 .work.coding { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 5px var(--unit); grid-template-rows: minmax(0, 1fr); }
 .coding .columns { min-width: 0; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1.2fr) minmax(0, 1fr); gap: 5px; }
-.coding .columns > :is(.split-v, .scene-panel), .coding .column > .split-h, .coding .center > :not(:first-child) { display: none; }
+.coding .columns > .split-v, .coding .column > .split-h, .coding .center > :not(:first-child) { display: none; }
 .coding .center { grid-row: 1; grid-template-rows: minmax(0, 1fr); }
 .coding .left { grid-row: 2; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 5px; }
 .learning-bar { gap: 6px; flex-wrap: wrap; }
@@ -279,3 +281,22 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .commands .owner { margin-top: 6px; color: var(--muted); }
 .commands label { display: grid; grid-template-columns: minmax(4em, auto) 110px 4em; align-items: center; gap: 8px; }
 .commands label span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* まとめて選んでいる時の、値を変える範囲の説明 */
+.multi { margin: 0; padding: 0 8px 4px; font-size: 12px; opacity: .8; }
+
+/* 右の欄: 「選んだ物」と「場面」を切り替えて、高さいっぱいに出す。 */
+.inspector { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); }
+.inspector > .tabs { flex: none; }
+.inspector > .tabs button { padding: 6px 16px; font-size: 14px; }
+.inspector .page { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.inspector .page[hidden] { display: none; }
+.inspector .page > .panel { flex: 1; }
+.inspector .scene-panel > h2 { display: none; }
+.current { flex: none; max-height: 45%; overflow: auto; border-top: 1px solid var(--line); padding: 2px 8px 4px; }
+.current summary { cursor: pointer; color: var(--muted); padding: 3px 0; }
+/* 下の欄を閉じると、項目の名前と注意の1行だけになる。 */
+.center.closed { grid-template-rows: minmax(0, 1fr) 0 auto; }
+.center.closed > .split-h { visibility: hidden; }
+.stats-panel > .tabs .warning { align-self: center; flex: 1 1 0; min-width: 80px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0 8px; }
+.stats-panel .stats-toggle { margin-left: auto; }

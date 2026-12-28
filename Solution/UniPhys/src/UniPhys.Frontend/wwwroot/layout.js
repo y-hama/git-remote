@@ -1,5 +1,5 @@
 // 区画の境界をドラッグで動かす。幅はこのブラウザに保存する。
-const limits = { '--left': [180, 520, 1], '--right': [180, 520, -1], '--tree': [100, 700, 1], '--stats': [60, 500, -1], '--unit': [320, 1200, -1] };
+const limits = { '--left': [180, 520, 1], '--right': [260, 640, -1], '--stats': [60, 500, -1], '--unit': [320, 1200, -1] };
 
 export function start() {
     const root = document.documentElement;
@@ -136,6 +136,10 @@ export function shortcuts(app) {
         else if (ctrl && key === 'g') command = 'group';
         else if (!ctrl && e.key === 'Delete') command = 'delete';
         else if (!ctrl && e.key === 'F2') command = 'rename';
+        else if (!ctrl && key === 'f') {
+            if (target.closest('.popup, .modal, select')) return;
+            command = 'focus';
+        }
         else return;
         e.preventDefault();
         // 画面の上に別の画面が出ている間は、下のシーンを変えない。

@@ -13,8 +13,11 @@
     "activeCamera": null,
     "showGrid": false,
     "showAxes": false,
-    "ambientLight": true,
-    "indirectLight": false,
+    "ambientLight": false,
+    "indirectLight": true,
+    "autoExposure": true,
+    "surroundings": "Room",
+    "surroundingsLux": 300,
     "showHeat": false,
     "heatRange": null,
     "freeCamera": {
