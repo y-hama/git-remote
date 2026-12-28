@@ -25,7 +25,7 @@ public sealed class BlockFlow : IDisposable
     public int Corrections => pressure.Spent.Corrections;
     public double Residual => pressure.Residual;
 
-    public BlockFlow(Accelerator accelerator, BlockGrid grid, Func<double, double, double, (double X, double Y, double Z)> velocity, float tolerance = 1e-5f)
+    public BlockFlow(Accelerator accelerator, BlockGrid grid, Func<double, double, double, (double X, double Y, double Z)> velocity, float tolerance = 1e-3f)
     {
         (Grid, this.tolerance) = (grid, tolerance);
         pressure = new(accelerator, grid, openTop: false) { Warm = true };

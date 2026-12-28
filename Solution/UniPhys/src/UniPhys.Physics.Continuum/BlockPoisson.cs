@@ -57,7 +57,10 @@ public sealed class BlockPoisson : IDisposable
     }
 
     private readonly Accelerator accelerator;
-    private readonly bool openTop;
+    private readonly bool openTop, even;
+    /// <summary>一番粗い段（まとまり1つが格子1つ）の行列。まとまりごとに、6つの面の重みと対角。小さいので、GPU のカーネルを何十回も投げるより、ここで直接解く方が速い。</summary>
+    private float[] coarse = [];
+    private float[] coarseDiagonal = [];
     private readonly List<Level> levels = [];
     private (List<Face> Faces, List<Dictionary<int, float>> Gradient)? assembled;
     private readonly MemoryBuffer1D<float, Stride1D.Dense> x, rhs, given, r, z, d, q, partial;
@@ -83,6 +86,7 @@ public sealed class BlockPoisson : IDisposable
     public BlockPoisson(Accelerator accelerator, BlockGrid grid, bool openTop = true)
     {
         (this.accelerator, Grid, this.openTop) = (accelerator, grid, openTop);
+        even = grid.Each().Select(c => c.Size).Distinct().Count() == 1;
         apply = accelerator.LoadAutoGroupedStreamKernel<Index1D, Layout, ArrayView<float>, ArrayView<float>, ArrayView<float>, float, float, int>(ApplyKernel);
         diagonal = accelerator.LoadAutoGroupedStreamKernel<Index1D, Layout, ArrayView<float>>(DiagonalKernel);
         coarsen = accelerator.LoadAutoGroupedStreamKernel<Index1D, Layout, Layout>(CoarsenKernel);
@@ -116,6 +120,8 @@ public sealed class BlockPoisson : IDisposable
         MemoryBuffer1D<float, Stride1D.Dense> New() => accelerator.Allocate1D<float>(grid.Cells);
         (x, rhs, given, r, z, d, q, partial) = (New(), New(), New(), New(), New(), New(), New(), accelerator.Allocate1D<float>((grid.Cells + Block - 1) / Block));
         reduction = new(accelerator);
+        // 確保した直後の中身は決まっていない。前の解から始める（Warm）時の初めの値は 0。
+        x.MemSetToZero();
 
         // 初めは、中の面はすべて開き、+y の外の面は値を与える面。
         float[] faces = [.. Enumerable.Repeat(1f, 6 * grid.Cells)];
@@ -138,6 +144,63 @@ public sealed class BlockPoisson : IDisposable
             coarsen(levels[l].Blocks, levels[l - 1].Layout, levels[l].Layout);
         foreach (var level in levels)
             diagonal(level.Blocks, level.Layout, level.Diagonal.View);
+        var last = levels[^1];
+        coarse = last.Open.GetAsArray1D();
+        coarseDiagonal = last.Diagonal.GetAsArray1D();
+        for (var f = 0; f < coarse.Length; f++)
+            coarse[f] *= BlockGrid.Side;
+    }
+
+    /// <summary>一番粗い段を、対角を前処理にした共役勾配法で解く。</summary>
+    private float[] SolveCoarse(float[] b)
+    {
+        var g = levels[^1].Grid;
+        var n = b.Length;
+        var (x, r, z, d, q) = (new float[n], (float[])b.Clone(), new float[n], new float[n], new float[n]);
+        var rz = 0.0;
+        var start = 0.0;
+        for (var i = 0; i < n; i++)
+        {
+            d[i] = z[i] = coarseDiagonal[i] > 0 ? r[i] / coarseDiagonal[i] : 0;
+            rz += r[i] * z[i];
+            start += r[i] * r[i];
+        }
+        for (var k = 0; k < 4 * n && rz > 0; k++)
+        {
+            var dq = 0.0;
+            for (var i = 0; i < n; i++)
+            {
+                var (cx, cy, cz) = (i % g.X, i / g.X % g.Y, i / (g.X * g.Y));
+                var v = coarseDiagonal[i] * d[i];
+                if (cx > 0) v -= coarse[6 * i] * d[i - 1];
+                if (cx < g.X - 1) v -= coarse[6 * i + 1] * d[i + 1];
+                if (cy > 0) v -= coarse[6 * i + 2] * d[i - g.X];
+                if (cy < g.Y - 1) v -= coarse[6 * i + 3] * d[i + g.X];
+                if (cz > 0) v -= coarse[6 * i + 4] * d[i - g.X * g.Y];
+                if (cz < g.Z - 1) v -= coarse[6 * i + 5] * d[i + g.X * g.Y];
+                q[i] = v;
+                dq += d[i] * v;
+            }
+            if (dq <= 0)
+                break;
+            var step = (float)(rz / dq);
+            var (left, next) = (0.0, 0.0);
+            for (var i = 0; i < n; i++)
+            {
+                x[i] += step * d[i];
+                r[i] -= step * q[i];
+                z[i] = coarseDiagonal[i] > 0 ? r[i] / coarseDiagonal[i] : 0;
+                left += r[i] * r[i];
+                next += r[i] * z[i];
+            }
+            if (left < 1e-8 * start)
+                break;
+            var keep = (float)(next / rz);
+            for (var i = 0; i < n; i++)
+                d[i] = z[i] + keep * d[i];
+            rz = next;
+        }
+        return x;
     }
 
     /// <summary>面ごとに、向こう側の格子と面積を数える。段の差は 1 までなので、1つの面の向こうは 1個か 4個。</summary>
@@ -311,10 +374,14 @@ public sealed class BlockPoisson : IDisposable
             var residual = Math.Sqrt(Dot(r, r)) / scale;
             // 右辺が 0 に近いと、単精度では目標まで下がらないことがある。下がらなくなったら止める（残差は Residual に残る）。
             var stalled = corrections > 0 && residual > 0.9 * Residual;
+            // 数でなくなると、どの判定も成り立たず、上限まで回り続ける。
+            if (!double.IsFinite(residual))
+                throw new InvalidOperationException("圧力の解が数でなくなりました。入力か、前の解に、有限でない値があります。");
             Residual = residual;
             if (residual < tolerance || stalled)
                 break;
-            var goal = Math.Max(residual * 0.1, tolerance * 0.5) * scale;
+            // 細かさが同じなら、ずらす分が無いので、1回で目標まで解く（途中でやり直すと、反復が増える）。
+            var goal = Math.Max(even ? 0 : residual * 0.1, tolerance * 0.5) * scale;
             Cycle(0, r.View, z.View);
             d.View.CopyFrom(z.View);
             var rz = Dot(r, z);
@@ -354,7 +421,12 @@ public sealed class BlockPoisson : IDisposable
         }
         if (coarsest)
         {
-            Smooth(40);
+            var given = new float[n];
+            b.SubView(0, n).CopyToCPU(accelerator.DefaultStream, given);
+            accelerator.Synchronize();
+            var solved = SolveCoarse(given);
+            output.SubView(0, n).CopyFromCPU(accelerator.DefaultStream, solved);
+            accelerator.Synchronize();
             return;
         }
         Smooth(2);
