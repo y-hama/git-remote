@@ -789,6 +789,38 @@ public sealed class SceneWorldTests : IDisposable
             Assert.InRange(least, 0, 0.6);
     }
 
+    /// <summary>
+    /// 気体の領域の上の面をまたぐ板は、剛体でも弾性体でも、領域の断面積 A に差圧がかかった力で押し出され、
+    /// 押し出された分だけ気体は広がる。運動量は差圧 × A × 時間になり、気体と物体のエネルギーの合計は保たれる。
+    /// </summary>
+    [Theory]
+    [InlineData("rigid")]
+    [InlineData("elastic")]
+    public void Gas_pushes_a_plate_by_pressure_times_area(string model)
+    {
+        const double side = 0.1, over = 2000, density = 1000, time = 0.004;
+        Edit(new SceneEdit.SetGravity(default));
+        var gas = Add("box", new(0, 0, -0.4), "fixed");
+        Edit(new SceneEdit.RemoveTrait(gas, TraitKeys.Dynamics));
+        Edit(new SceneEdit.SetProperty(gas, TraitKeys.Shape, "size", new PropertyValue.Vector(new(side, side, 1.0))));
+        Edit(new SceneEdit.AddTrait(gas, TraitKeys.Gas));
+        foreach (var (key, value) in new[] { ("ratio", 1.4), ("temperature", 300), ("outside", 1e5), ("pressure", 1e5 + over) })
+            Edit(new SceneEdit.SetProperty(gas, TraitKeys.Gas, key, new PropertyValue.Real(value)));
+        var plate = Add("box", new(0, 0, 0.1), model);
+        Edit(new SceneEdit.SetProperty(plate, TraitKeys.Shape, "size", new PropertyValue.Vector(new(0.16, 0.16, 0.04))));
+        Material(plate, density, 1e7);
+        using var world = World();
+        var steps = (int)Math.Round(time / world.TimeStep);
+        for (var n = 0; n < steps; n++)
+            world.Step();
+        var view = world.Look();
+        var momentum = density * 0.16 * 0.16 * 0.04 * view.Bodies[plate].Velocity.Z;
+        Console.WriteLine($"{model}: p={momentum} theory={over * side * side * steps * world.TimeStep} energy={view.Total.EnergyError} momentum={view.Total.MomentumError} V={view.Bodies[gas].Gas!.Value.Volume}");
+        Assert.Equal(over * side * side * steps * world.TimeStep, momentum, momentum * 0.05);
+        Assert.InRange(view.Total.MomentumError, 0, 0.01);
+        Assert.InRange(view.Total.EnergyError, -0.01, 0.01);
+    }
+
     /// <summary>熱い台に載せた物は、融けている間は融ける温度のままで、台が失った熱は、温度と融解に使われた熱に等しい。</summary>
     [Fact]
     public void Body_on_a_hot_floor_melts_at_its_melting_point()

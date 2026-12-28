@@ -2,36 +2,6 @@ using UniPhys.Core;
 
 namespace UniPhys.Physics.Continuum;
 
-/// <summary>水の中の、変形する物の小さな一片。SI 単位。</summary>
-/// <param name="Position">中心の位置。</param>
-/// <param name="Size">一片を表す立方体の1辺。</param>
-/// <param name="Volume">一片の体積。立方体を満たしていなければ、Size³ より小さい。</param>
-/// <param name="Density">変形していない時の密度。</param>
-public readonly record struct SoftPiece(Vector3D Position, double Size, double Volume, double Density, Vector3D Velocity);
-
-/// <summary>
-/// 水の中で変形する物。水の圧力の方程式に、この物の重さと動きも入れて、水と同時に解く。
-/// </summary>
-/// <remarks>
-/// 物を小さな一片の集まりとして見せるだけなので、解き方（格子、粒子）にも、材質にもよらない。
-/// 圧力は、水には水の密度で、物には物の密度で働く。物の中の圧力の合計は、表面の水圧を合計したものと等しいので、浮力の式を別に持たない。
-/// 水圧による物の体積の変化は、数えない（水圧 ÷ 体積弾性率 の分の誤差）。
-/// </remarks>
-public interface IWaterSoft
-{
-    /// <summary>time だけ進める。触れる相手の剛体も、同じだけ進める。</summary>
-    void Advance(double time);
-
-    /// <summary>今ある一片。</summary>
-    IReadOnlyList<SoftPiece> Read();
-
-    /// <summary>直前の <see cref="Read"/> と同じ順で、速度の変化を加える。</summary>
-    void Kick(IReadOnlyList<Vector3D> changes);
-
-    /// <summary>この後の <see cref="Advance"/> で加え続ける加速度。引数は位置と密度。</summary>
-    void Press(Func<Vector3D, double, Vector3D> acceleration);
-}
-
 /// <summary>水の格子への、一片の配り方。一片の立方体と、格子の区画が重なる体積の割合で配る。</summary>
 internal readonly struct SoftLattice(FluidGrid grid)
 {
