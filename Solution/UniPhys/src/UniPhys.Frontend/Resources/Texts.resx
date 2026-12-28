@@ -608,4 +608,10 @@
   <data name="MediumViscosity" xml:space="preserve"><value>粘性率</value></data>
   <data name="Size" xml:space="preserve"><value>寸法</value></data>
   <data name="SizeHint" xml:space="preserve"><value>形の実際の大きさです。自身の軸に沿った幅、奥行き、高さを長さで入れると、拡縮が合わせて変わります。</value></data>
+  <data name="Repeat" xml:space="preserve"><value>並べて複製</value></data>
+  <data name="RepeatHint" xml:space="preserve"><value>選んだ物全体を、向きごとの数と間隔で繰り返して作ります。机の脚、壁のれんが、積んだ箱などに使えます。数は元の物を含みます。間隔を空欄にすると、すき間なく並びます。負の間隔は逆向きです。</value></data>
+  <data name="RepeatCount" xml:space="preserve"><value>数</value></data>
+  <data name="RepeatPitch" xml:space="preserve"><value>間隔 [m]</value></data>
+  <data name="RepeatTouching" xml:space="preserve"><value>すき間なし</value></data>
+  <data name="RepeatRun" xml:space="preserve"><value>複製する</value></data>
 </root>

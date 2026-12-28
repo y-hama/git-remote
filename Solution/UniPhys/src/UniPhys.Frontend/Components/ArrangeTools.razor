@@ -24,10 +24,36 @@
             <button data-testid="arrange-circle" disabled="@(!Can(2))" @onclick="() => Run(ArrangeEdit.Types.Kind.Circle)">@L["ArrangeCircle"]</button>
         </div>
     }
+    <details class="repeat" data-testid="repeat">
+        <summary>@L["Repeat"]<InfoMark Text="@L["RepeatHint"]" /></summary>
+        @foreach (var (axis, name) in Axes)
+        {
+            <div class="arrange-row">
+                <span class="axis axis-@name">@name</span>
+                <label>@L["RepeatCount"] <input type="number" min="1" max="1000" step="1" data-testid="@($"repeat-count-{name}")" @bind="counts[axis]" /></label>
+                <label>@L["RepeatPitch"] <input type="number" step="any" data-testid="@($"repeat-pitch-{name}")" placeholder="@L["RepeatTouching"]" @bind="pitch[axis]" /></label>
+            </div>
+        }
+        <div class="arrange-row">
+            <button data-testid="repeat-run" disabled="@(!Can(1) || counts.All(c => c <= 1))" @onclick="Repeat">@L["RepeatRun"]</button>
+        </div>
+    </details>
 </div>
 
 @code {
     private static readonly (int, string)[] Axes = [(0, "X"), (1, "Y"), (2, "Z")];
+
+    private readonly int[] counts = [1, 1, 1];
+    private readonly double?[] pitch = [null, null, null];
+
+    private Task<Result?> Repeat() => App.Edit(new EditItem
+    {
+        Repeat = new()
+        {
+            Ids = { App.Selected }, CountX = counts[0], CountY = counts[1], CountZ = counts[2],
+            Pitch = new() { X = pitch[0] ?? 0, Y = pitch[1] ?? 0, Z = pitch[2] ?? 0 },
+        },
+    });
 
     private bool Can(int count) => App.CanEdit && App.Selected.Length >= count;
 

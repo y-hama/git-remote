@@ -134,7 +134,7 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
             SceneEdit[] edits;
             try
             {
-                edits = [.. request.Edits.SelectMany(i => i.KindCase == EditItem.KindOneofCase.Arrange ? Arrange(e.Session.Scene, i.Arrange) : Transformed(e.Session.Scene, i))];
+                edits = [.. request.Edits.SelectMany(i => i.KindCase == EditItem.KindOneofCase.Arrange ? Arrange(e.Session.Scene, i.Arrange) : i.KindCase == EditItem.KindOneofCase.Repeat ? Repeat(e.Session.Scene, i.Repeat) : Transformed(e.Session.Scene, i))];
             }
             catch (SceneEditException error)
             {
@@ -195,6 +195,9 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
 
     private IEnumerable<SceneEdit> Arrange(Scene scene, ArrangeEdit a) =>
         Arrangement.Edits(scene, [.. a.Ids.Select(Mapping.ParseId)], (ArrangeKind)a.Kind, Math.Clamp(a.Axis, 0, 2), file => engine.Meshes.Find(file)?.Mesh);
+
+    private IEnumerable<SceneEdit> Repeat(Scene scene, RepeatEdit r) =>
+        Arrangement.Repeat(scene, [.. r.Ids.Select(Mapping.ParseId)], r.CountX, r.CountY, r.CountZ, r.Pitch?.ToCore() ?? Vector3D.Zero, file => engine.Meshes.Find(file)?.Mesh);
 
     /// <summary>「追加」で加えた形を、今の視点に合う大きさにして、ほかの物と重ならない所へ置く編集を足す。</summary>
     private IEnumerable<SceneEdit> Placement(Scene scene, SceneEdit[] edits, IEnumerable<EditItem> items)
