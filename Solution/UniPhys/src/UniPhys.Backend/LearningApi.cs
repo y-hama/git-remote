@@ -469,7 +469,7 @@ public sealed class LearningApi(Engine engine, IConfiguration configuration) : L
     private string Check(LearningSetup setup)
     {
         using var accelerator = engine.Devices.CreateCpuAccelerator();
-        using var world = new UserWorld(accelerator, setup.Unit, setup.Code, setup.Properties, engine.Meshes.Find, f => engine.Meshes.Find(f)?.Mesh, 1);
+        using var world = new UserWorld(accelerator, setup.Unit, setup.Code, setup.Properties, engine.Meshes.Find, f => engine.Meshes.Find(f)?.Mesh, 1, variations: setup.Variations);
         var names = UserWorld.NamesOf(accelerator, setup.Unit, f => engine.Meshes.Find(f)?.Mesh);
         var (observations, features) = world.Look();
         using var actions = accelerator.Allocate1D<float>(world.Actions);

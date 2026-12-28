@@ -49,12 +49,14 @@ public sealed class UserWorld : ILearningWorld
     private readonly Action<Index1D, Draws, ArrayView<int>, ArrayView<float>, ArrayView<float>>? draw;
     private readonly ArrayView<float> ranges;
     private readonly int period;
+    /// <summary>雑音、遅れ、モーターの特性のばらつき。無ければ null で、今までと同じ計算になる。</summary>
+    private Disturbance? disturbance;
 
     /// <param name="scene">ユニットのシーン。</param>
     /// <exception cref="UserCodeException">コードをコンパイルできないか、設定が正しくない。</exception>
     /// <exception cref="BatchException">まだ同時に動かせない物がある。</exception>
     public UserWorld(Accelerator accelerator, Scene scene, string source, LearningProperties properties, Func<string, MeshBvh?> meshBvh, Func<string, Mesh?> mesh, int worlds, bool free = false, bool fluid = false,
-        IReadOnlyDictionary<Guid, string>? own = null, UserWorld? host = null)
+        IReadOnlyDictionary<Guid, string>? own = null, UserWorld? host = null, IReadOnlyList<Variation>? variations = null)
     {
         this.free = free;
         guest = host is not null;
@@ -107,6 +109,8 @@ public sealed class UserWorld : ILearningWorld
             ActionBodies = [.. chosen.Select(m => (Guid?)names.JointIds[m.Joint]).Concat(pushes.Select(p => (Guid?)names.BodyIds[p.Body])).Take(1)];
             thrusts = [.. pushes.Select(p => (names.BodyIds[p.Body], p.Action, p.Thrust, scene.WorldPose(names.BodyIds[p.Body]).Rotation))];
 
+            IReadOnlyList<Variation> varied = free ? [] : variations ?? [];
+            Reserve = Disturbance.ReserveOf(varied);
             var launcher = new Launcher(accelerator, false);
             code.Load(launcher);
             aim = launcher.Load<Counts, int, ArrayView<Move>, ArrayView<float>, ArrayView<float>, ArrayView<JointGoal>>(AimKernel);
@@ -159,11 +163,11 @@ public sealed class UserWorld : ILearningWorld
             observationCounts = Take<int>(worlds);
 
             if (jointActions > 0)
-                command = physics.Commander([.. chosen.Select(m => (joints[m.Joint], m.Torque != 0 ? JointControl.Torque : JointControl.Angle, 20.0, (double)m.Most))]);
+                command = physics.Commander([.. chosen.Select(m => (joints[m.Joint], m.Torque != 0 ? JointControl.Torque : JointControl.Angle, 20.0, (double)m.Most * Reserve))]);
             if (pushes.Length > 0)
                 push = physics.Pusher([.. pushes.Select(p =>
                 {
-                    var direction = new Vector3D(p.Thrust.Direction.X, p.Thrust.Direction.Y, p.Thrust.Direction.Z).Normalized() * p.Most;
+                    var direction = new Vector3D(p.Thrust.Direction.X, p.Thrust.Direction.Y, p.Thrust.Direction.Z).Normalized() * (p.Most * Reserve);
                     var at = new Vector3D(p.Thrust.At.X, p.Thrust.At.Y, p.Thrust.At.Z);
                     var (force, moment) = p.Thrust.Spin ? (Vector3D.Zero, direction) : (direction, Vector3D.Cross(at, direction));
                     return (names.BodyIds[p.Body], p.Action, force, moment, p.Thrust.World);
@@ -203,6 +207,14 @@ public sealed class UserWorld : ILearningWorld
                 throw new UserCodeException(Observations == 0 ? "Observe で、方策に見せる値を1つ以上 Add してください" : $"Observe の値は {Observation.Most} 個までです");
             if (eyes.Count > 0 && featureCounts.GetAsArray().Max() > Features.Most)
                 throw new UserCodeException($"See で取り出す値は、画像ごとに {Features.Most} 個までです");
+            if (varied.Count > 0)
+            {
+                var groups = observed.SubView((long)worlds * Observation.Most, Observations).GetAsArray().Select(g => (int)g).ToHashSet();
+                foreach (var one in varied)
+                    if (one.Target.Length > 0 && VariedQuantities.Find(one.Quantity)?.Part == VariedPart.Sensor && !groups.Contains(UserCode.GroupKey(one.Target)))
+                        throw new UserCodeException($"ばらつきの対象「{one.Target}」という観測のまとまりがありません。Observe で observation.Group(\"{one.Target}\") と名前を付けてください");
+                disturbance = new(accelerator, varied, seed, worlds, Observations, Observation.Most, ActionJoints, [.. chosen.Select(m => m.Action)], every, this.scene.TimeStep);
+            }
         }
         catch
         {
@@ -210,6 +222,9 @@ public sealed class UserWorld : ILearningWorld
             throw;
         }
     }
+
+    /// <summary>モーターと力の上限に掛けて登録する倍率（モーターの強さのばらつきの最大）。</summary>
+    private readonly double Reserve = 1;
 
     private static UnitNames Names(Scene scene, SceneBatch batch, IReadOnlyDictionary<Guid, string>? own = null)
     {
@@ -313,6 +328,7 @@ public sealed class UserWorld : ILearningWorld
     public void Dispose()
     {
         cameras?.Dispose();
+        disturbance?.Dispose();
         if (!guest)
         {
             physics?.Dispose();
@@ -342,15 +358,44 @@ public sealed class UserWorld : ILearningWorld
     public void Observe(ArrayView<float> observations, ArrayView<float> states)
     {
         See();
-        join(Worlds * Observations, Observations, Observation.Most, 0, observed, default, observations);
+        // 学習の時に評価する側（states）には、ずれの無い値を渡す。
+        if (disturbance is { Senses: true } sensors)
+        {
+            sensors.Sense(observed, unit.Ages);
+            join(Worlds * Observations, Observations, Observations, 0, sensors.Seen, default, observations);
+        }
+        else
+            join(Worlds * Observations, Observations, Observation.Most, 0, observed, default, observations);
         join(Worlds * States, Observations, Observation.Most, layout.State, observed, unit.States, states);
     }
 
     public void Act(ArrayView<float> actions, ArrayView<float> rewards, ArrayView<int> ends)
     {
-        Apply(actions);
-        for (var i = 0; i < every; i++)
-            Tick();
+        if (disturbance is { Acts: true } through)
+        {
+            // 方策が覚えている「前の行動」は、選んだ行動そのもの。届くまでのずれは、物を動かす側にだけかける。
+            unit.Actions.CopyTo(unit.Before);
+            actions.SubView(0, Worlds * Actions).CopyTo(unit.Actions);
+            through.Remember(unit.Actions, unit.Ages);
+            for (var i = 0; i < every; i++)
+            {
+                through.Send(i, unit.Ages);
+                if (command is not null)
+                {
+                    aim(Worlds * jointActions, new(jointActions, Actions), layout.Bodies * StateLayout.Body, moves, unit.First, through.Sent, goals);
+                    through.Weaken(goals);
+                    command(goals);
+                }
+                push?.Invoke(through.Loaded, Actions);
+                Tick();
+            }
+        }
+        else
+        {
+            Apply(actions);
+            for (var i = 0; i < every; i++)
+                Tick();
+        }
         Finish(rewards, ends);
         if (free)
             return;
