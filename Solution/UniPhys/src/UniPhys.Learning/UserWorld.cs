@@ -41,6 +41,9 @@ public sealed class UserWorld : ILearningWorld
     private readonly ArrayView<float> shifts;
     private readonly (float Joint, float Lift, float Speed, float Turn) vary;
     private uint restarts;
+    private readonly Action<Index1D, Draws, ArrayView<int>, ArrayView<float>, ArrayView<float>>? draw;
+    private readonly ArrayView<float> ranges;
+    private readonly int period;
 
     /// <param name="scene">ユニットのシーン。</param>
     /// <exception cref="UserCodeException">コードをコンパイルできないか、設定が正しくない。</exception>
@@ -77,7 +80,14 @@ public sealed class UserWorld : ILearningWorld
                 Joint = Named(names.Joints, m.Joint, "関節"), Action = i, Torque = m.Torque ? 1 : 0, Reach = m.Reach, Most = m.Most,
             }).ToArray();
             Actions = chosen.Length;
+            var commands = setup.Commands;
+            if (commands.Count > CommandSpec.Most || commands.Select(c => c.Name).Distinct().Count() != commands.Count)
+                throw new UserCodeException($"Commands の指示は、違う名前で {CommandSpec.Most} 個までにしてください");
+            if (commands.FirstOrDefault(c => !(c.Low.X <= c.High.X && c.Low.Y <= c.High.Y && float.IsFinite(c.Low.X + c.Low.Y + c.Low.Z + c.High.X + c.High.Y + c.High.Z))) is { } wrong)
+                throw new UserCodeException($"指示「{wrong.Name}」の範囲を確かめてください");
+            Commands = [.. commands];
             ActionJoints = [.. chosen.Select(m => names.Joints[m.Joint])];
+            ActionBodies = [.. chosen.Select(m => (Guid?)names.JointIds[m.Joint]).Take(1)];
 
             var launcher = new Launcher(accelerator, false);
             code.Load(launcher);
@@ -97,6 +107,17 @@ public sealed class UserWorld : ILearningWorld
             moves = Take<Move>(Actions);
             moves.CopyFromCPU(chosen);
             (marks, goals) = (Take<int>(worlds), Take<JointGoal>((long)worlds * Actions));
+            var given = Take<float>((long)worlds * commands.Count * 3);
+            var keys = Take<int>(commands.Count);
+            if (commands.Count > 0)
+            {
+                keys.CopyFromCPU(commands.Select(c => UserCode.GroupKey(c.Name)).ToArray());
+                ranges = Take<float>(commands.Count * 6);
+                ranges.CopyFromCPU(commands.SelectMany(c => new[] { c.Low.X, c.Low.Y, c.Low.Z, c.High.X, c.High.Y, c.High.Z }).ToArray());
+                period = setup.ChangeSeconds > 0 ? Math.Max(1, (int)Math.Round(setup.ChangeSeconds / step)) : 0;
+                if (!free)
+                    draw = launcher.Load<Draws, ArrayView<int>, ArrayView<float>, ArrayView<float>>(DrawKernel);
+            }
             var size = imageSize * imageSize;
             if (eyes.Count > 0)
             {
@@ -107,12 +128,12 @@ public sealed class UserWorld : ILearningWorld
             }
             layout = new()
             {
-                Bodies = this.scene.Bodies.Count, Joints = joints.Count, State = state, Actions = Actions, Cameras = eyes.Count, Features = Features.Most, Time = (float)step,
+                Bodies = this.scene.Bodies.Count, Joints = joints.Count, State = state, Actions = Actions, Cameras = eyes.Count, Features = Features.Most, Time = (float)step, Commands = commands.Count,
             };
             unit = new()
             {
                 States = Take<float>((long)worlds * state), First = Take<float>(state), Actions = Take<float>((long)worlds * Actions), Before = Take<float>((long)worlds * Actions),
-                Seen = Take<float>((long)worlds * eyes.Count * Features.Most), Ages = Take<int>((long)worlds * 2), Layout = layout,
+                Seen = Take<float>((long)worlds * eyes.Count * Features.Most), Ages = Take<int>((long)worlds * 2), Layout = layout, Given = given, CommandKeys = keys,
             };
             featureCounts = Take<int>((long)worlds * eyes.Count);
             observed = Take<float>((long)worlds * Observation.Most * 2);
@@ -135,6 +156,9 @@ public sealed class UserWorld : ILearningWorld
                 if (scatters.Count > 0)
                     shifts = Take<float>((long)worlds * ChangeLayout.Joints);
             }
+            if (free)
+                foreach (var command in Commands)
+                    Give(command.Name, command.Default);
             physics.WriteStates(unit.States);
             unit.States.SubView(0, state).CopyTo(unit.First);
             Restart();
@@ -191,6 +215,33 @@ public sealed class UserWorld : ILearningWorld
             seen[group] = at + 1;
             return group == Observation.LastActions ? $"@{ActionJoints[at % Actions]}#{at / Actions}" : $"{group}#{at}";
         })];
+    }
+
+    /// <summary>方策が動かす関節を持つ物。向きの指示の印を、その上に出す。</summary>
+    public IEnumerable<Guid?> MovedBodies => ActionBodies;
+    private IReadOnlyList<Guid?> ActionBodies = [];
+    /// <summary>コードが決めた指示。</summary>
+    public IReadOnlyList<CommandSpec> Commands { get; private set; } = [];
+
+    /// <summary>すべての世界に、指示を与える。学習の相手では、次に選び直すまで。</summary>
+    public void Give(string name, (float X, float Y, float Z) value)
+    {
+        var slot = Commands.Select(c => c.Name).ToList().IndexOf(name);
+        if (slot < 0)
+            return;
+        var all = unit.Given.SubView(0, (long)Worlds * Commands.Count * 3).GetAsArray();
+        for (var w = 0; w < Worlds; w++)
+            (all[(w * Commands.Count + slot) * 3], all[(w * Commands.Count + slot) * 3 + 1], all[(w * Commands.Count + slot) * 3 + 2]) = value;
+        unit.Given.SubView(0, all.Length).CopyFromCPU(all);
+    }
+
+    /// <summary>1つ目の世界の、指示の今の値。</summary>
+    public IReadOnlyList<(float X, float Y, float Z)> Given()
+    {
+        if (Commands.Count == 0)
+            return [];
+        var first = unit.Given.SubView(0, (long)Commands.Count * 3).GetAsArray();
+        return [.. Commands.Select((_, i) => (first[i * 3], first[i * 3 + 1], first[i * 3 + 2]))];
     }
 
     public int Worlds => scene.Worlds;
@@ -335,6 +386,8 @@ public sealed class UserWorld : ILearningWorld
         }
         scene.Settle();
         physics.WriteStates(unit.States);
+        // 試しを始めた世界と、選び直す時が来た世界の指示を選ぶ。
+        draw?.Invoke(Worlds * Commands.Count, new() { Count = Commands.Count, Period = period, Seed = Randomness.Mix((uint)seed, 0xC0DE, 1) }, unit.Ages, ranges, unit.Given);
     }
 
     // ---- カーネル ----
@@ -372,6 +425,19 @@ public sealed class UserWorld : ILearningWorld
         }
     }
 
+    private static void DrawKernel(Index1D index, Draws d, ArrayView<int> ages, ArrayView<float> ranges, ArrayView<float> to)
+    {
+        int world = index / d.Count, command = index % d.Count, age = ages[world * 2];
+        if (age != 0 && (d.Period == 0 || age % d.Period != 0))
+            return;
+        var at = Randomness.Mix(Randomness.Mix(d.Seed, (uint)world, (uint)ages[world * 2 + 1]), (uint)command, (uint)age);
+        for (var i = 0; i < 3; i++)
+        {
+            float low = ranges[command * 6 + i], high = ranges[command * 6 + 3 + i];
+            to[index * 3 + i] = low + Randomness.Uniform(Randomness.Mix(at, (uint)i, 7)) * (high - low);
+        }
+    }
+
     private static void StrewKernel(Index1D world, uint seed, uint time, int size, float x, float y, ArrayView<float> changes)
     {
         var at = Randomness.Mix(seed, (uint)(int)world, time);
@@ -392,6 +458,12 @@ public sealed class UserWorld : ILearningWorld
     {
         public int Joint, Action, Torque;
         public float Reach, Most;
+    }
+
+    public struct Draws
+    {
+        public int Count, Period;
+        public uint Seed;
     }
 
     public struct Restarts

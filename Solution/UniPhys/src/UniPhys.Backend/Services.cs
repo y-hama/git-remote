@@ -746,6 +746,12 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
             Rounds = progress.Rounds, Reward = progress.Reward, Ratio = progress.Ratio, Units = run?.Units ?? 0,
             Error = progress.Error.Length > 0 ? progress.Error : engine.Plan?.Error ?? "", Plan = engine.Plan?.Status ?? "", Inherited = run?.Inherited ?? "",
         };
+        foreach (var c in (autonomy?.Commands ?? (run?.Watching == true ? run.Commands : null))?.States ?? [])
+            status.Learning.Commands.Add(new CommandData
+            {
+                Owner = c.Owner, Name = c.Spec.Name, Kind = (int)c.Spec.Kind, Low = { c.Spec.Low.X, c.Spec.Low.Y, c.Spec.Low.Z },
+                High = { c.Spec.High.X, c.Spec.High.Y, c.Spec.High.Z }, Value = { c.Value.X, c.Value.Y, c.Value.Z },
+            });
         if (autonomy?.Check is { } check)
             status.Learning.Check = new() { Time = check.Time, Fluid = check.Fluid, Formula = check.Formula, Apart = check.Apart, Turn = check.Turn };
         if (s.Selection is { } id && s.Scene.Nodes.ContainsKey(id))

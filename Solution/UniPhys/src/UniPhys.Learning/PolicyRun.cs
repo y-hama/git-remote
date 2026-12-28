@@ -44,6 +44,9 @@ public sealed class PolicyRun : IDisposable
     /// <summary>体が持つ動きで動かしている。持つ体が無くなれば、終わってよい。</summary>
     public bool FromBodies { get; }
 
+    /// <summary>人が与える指示。体ごとに分かれる。</summary>
+    public CommandBoard Commands { get; } = new();
+
     private PolicyRun(ComputeDevices devices, Func<Scene, IReadOnlyList<Mind>> minds, Scene scene, Func<string, MeshBvh?> meshes, Action moved)
     {
         (this.minds, this.meshes, wanted) = (minds, meshes, scene);
@@ -87,12 +90,17 @@ public sealed class PolicyRun : IDisposable
 
         public UserWorld World => agents[0].World;
 
+        /// <summary>指示の今の値で、画面に出す印。</summary>
+        public IEnumerable<(CommandSpec Spec, (float X, float Y, float Z) Value, Guid? Body)> Marks() => agents.SelectMany(a => a.Marks());
+
         public Running(PolicyRun run, Scene scene, bool fluid = false)
         {
             try
             {
-                foreach (var mind in run.minds(scene))
-                    agents.Add(new(run, scene, mind, fluid, agents.Count > 0 ? World : null));
+                var minds = run.minds(scene);
+                foreach (var mind in minds)
+                    agents.Add(new(run, scene, mind, fluid, agents.Count > 0 ? World : null, minds.Count > 1 ? Owner(scene, mind) : ""));
+                run.Commands.Offer(agents.SelectMany(a => a.World.Commands.Select(c => (a.Name, c))));
             }
             catch
             {
@@ -102,6 +110,10 @@ public sealed class PolicyRun : IDisposable
             if (agents.Count == 0)
                 throw new UserCodeException("このシーンには、学んだ動きを持つ体がありません");
         }
+
+        /// <summary>体が複数ある時の、体の呼び名。</summary>
+        private static string Owner(Scene scene, Mind mind) =>
+            mind.Own?.Keys.Select(id => scene.Nodes[id]).FirstOrDefault(n => n.Skill is not null) is { } body ? CodeNames.Full(scene, body.Id) : "";
 
         public void Relight(Scene next)
         {
@@ -136,13 +148,17 @@ public sealed class PolicyRun : IDisposable
     {
         public readonly UserWorld World;
         private readonly ITrainer policy;
+        private readonly CommandBoard board;
+        private readonly Guid? body;
+        public readonly string Name;
         private readonly MemoryBuffer1D<float, ILGPU.Stride1D.Dense> observed, states, actions, rewards;
         private readonly MemoryBuffer1D<int, ILGPU.Stride1D.Dense> ends;
 
-        public Agent(PolicyRun run, Scene scene, Mind mind, bool fluid, UserWorld? host)
+        public Agent(PolicyRun run, Scene scene, Mind mind, bool fluid, UserWorld? host, string name)
         {
             var (setup, accelerator) = (mind.Policy.Setup, run.accelerator);
             var meshes = run.meshes;
+            (board, Name) = (run.Commands, name);
             World = new(accelerator, scene, setup.Code, setup.Properties, meshes, f => meshes(f)?.Mesh, 1, free: true, fluid: fluid, own: mind.Own, host: host);
             policy = Trainers.Follower(accelerator, World, setup.Properties.Method, setup.Properties.Seed);
             var (weights, statistics) = policy.Export();
@@ -158,13 +174,18 @@ public sealed class PolicyRun : IDisposable
             actions = accelerator.Allocate1D<float>(World.Actions);
             rewards = accelerator.Allocate1D<float>(1);
             ends = accelerator.Allocate1D<int>(1);
+            body = World.MovedBodies.FirstOrDefault();
         }
+
+        public IEnumerable<(CommandSpec, (float, float, float), Guid?)> Marks() =>
+            World.Commands.Zip(World.Given(), (spec, value) => (spec, value, body));
 
         /// <param name="moved">前の判断から、物が進んだか。</param>
         public void Decide(bool moved)
         {
             if (moved)
                 World.Finish(rewards.View, ends.View);
+            board.Apply(World, Name);
             World.Observe(observed.View, states.View);
             policy.Decide(observed.View, actions.View, 1);
             World.Apply(actions.View);
@@ -240,7 +261,7 @@ public sealed class PolicyRun : IDisposable
                     var q = a.Turn.Conjugate() * b.Turn;
                     check = new(elapsed += running.World.Time, went.Length, guessed.Length, (went - guessed).Length, 2 * Math.Acos(Math.Min(1, Math.Abs(q.W))));
                 }
-                placed = Placement.Of(scene, (real ?? running).World.Poses());
+                placed = Placement.Of(scene, (real ?? running).World.Poses(), running.Marks());
                 moved();
                 due = Math.Max(due + running.World.Time, clock.Elapsed.TotalSeconds - 0.25);
                 stop.Token.WaitHandle.WaitOne(TimeSpan.FromSeconds(Math.Max(0, due - clock.Elapsed.TotalSeconds)));

@@ -37,6 +37,7 @@
     <div class="monitors" data-testid="monitors" title="@L["MonitorHint"]"></div>
     <OutputProgress />
     <LearningStatus />
+    <CommandPanel />
     @if (App.Scene is { LightSpeed: > 0 } slowed)
     {
         <div class="slow-light" data-testid="slow-light-note">@string.Format(L["SlowLightNote"], slowed.LightSpeed.ToString("G3", System.Globalization.CultureInfo.InvariantCulture))</div>

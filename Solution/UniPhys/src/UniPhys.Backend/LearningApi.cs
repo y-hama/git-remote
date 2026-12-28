@@ -226,6 +226,14 @@ public sealed class LearningApi(Engine engine, IConfiguration configuration) : L
         }
     }
 
+    public override Task<Result> Give(CommandData r, ServerCallContext context)
+    {
+        var board = engine.Autonomy?.Commands ?? engine.Learning?.Commands;
+        return Task.FromResult(r.Value.Count == 3 && board?.Give(r.Owner, r.Name, r.Value[0], r.Value[1], r.Value[2]) == true
+            ? new Result()
+            : Mapping.Invalid(new("その指示を受ける体がありません", "No body takes that command")));
+    }
+
     public override async Task<Result> RunPlan(PathRequest request, ServerCallContext context)
     {
         await building.WaitAsync(context.CancellationToken);

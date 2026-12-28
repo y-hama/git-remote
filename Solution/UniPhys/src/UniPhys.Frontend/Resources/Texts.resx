@@ -402,8 +402,8 @@
   <data name="FlowScore" xml:space="preserve"><value>報酬（方策の学習に使う）</value></data>
   <data name="FlowPolicy" xml:space="preserve"><value>方策（AI）が行動を決める</value></data>
   <data name="FlowPhysics" xml:space="preserve"><value>物理計算で状態が変わる</value></data>
-  <data name="FlowContinue" xml:space="preserve"><value>続けるときは3に戻る ↑</value></data>
-  <data name="FlowRestart" xml:space="preserve"><value>打ち切りか時間切れで2に戻る ↑</value></data>
+  <data name="FlowContinue" xml:space="preserve"><value>続けるときは4に戻る ↑</value></data>
+  <data name="FlowRestart" xml:space="preserve"><value>打ち切りか時間切れで3に戻る ↑</value></data>
   <data name="LearningWithFluid" xml:space="preserve"><value>流体で学ぶ</value></data>
   <data name="LearningWithFluidHint" xml:space="preserve"><value>水を式で表さず、実際の流体を解きながら1つのユニットで学びます。とても遅いので、「引き継ぐ」で学習結果を選んで仕上げに使います</value></data>
   <data name="CompareHint" xml:space="preserve"><value>チェックを付けると、成績の移り変わりをグラフで見比べる（5つまで）</value></data>
@@ -452,4 +452,7 @@
   <data name="ScrubHint" xml:space="preserve"><value>左右に引くと値が増減（Shift で10倍、Ctrl で1/10）。欄では上下キーと式の入力もできます</value></data>
   <data name="FilterObjects" xml:space="preserve"><value>名前で絞り込む</value></data>
   <data name="Object" xml:space="preserve"><value>物</value></data>
+  <data name="CommandTitle" xml:space="preserve"><value>指示</value></data>
+  <data name="CommandHint" xml:space="preserve"><value>学んだコードの Commands で決めた目標です。動かしながら変えられます。橙の印が、与えている場所と向きです</value></data>
+  <data name="CommandDirection" xml:space="preserve"><value>向き</value></data>
 </root>

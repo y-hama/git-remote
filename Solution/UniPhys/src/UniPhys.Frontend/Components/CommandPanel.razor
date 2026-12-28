@@ -1,0 +1,55 @@
+@inherits AppComponent
+@using System.Globalization
+@* 動いている体（自律動作か、学習の進捗表示）に、指示を与える。指示の名前と範囲は、学んだコードが決める。 *@
+
+@if (App.Status?.Learning is { Editing: false, Commands.Count: > 0 } l)
+{
+    <div class="commands" data-testid="commands">
+        <h3>@L["CommandTitle"]<InfoMark Text="@L["CommandHint"]" /></h3>
+        @foreach (var group in l.Commands.GroupBy(c => c.Owner))
+        {
+            @if (group.Key.Length > 0)
+            {
+                <div class="owner">@group.Key</div>
+            }
+            @foreach (var c in group)
+            {
+                @if (c.Kind == 2)
+                {
+                    @Row(c, 0, $"{c.Name} X", 1, "0.00 'm'")
+                    @Row(c, 1, $"{c.Name} Y", 1, "0.00 'm'")
+                }
+                else if (c.Kind == 1)
+                {
+                    @Row(c, 0, $"{c.Name}（{L["CommandDirection"]}）", 180 / MathF.PI, "0'°'")
+                }
+                else
+                {
+                    @Row(c, 0, c.Name, 1, "0.00")
+                }
+            }
+        }
+    </div>
+}
+
+@code {
+    /// <param name="scale">画面の単位にする倍率。</param>
+    private RenderFragment Row(CommandData c, int axis, string label, float scale, string format) =>
+        @<label>
+            <span>@label</span>
+            <input type="range" data-testid="@($"command-{c.Name}-{axis}")" min="@Text(c.Low[axis] * scale)" max="@Text(c.High[axis] * scale)" step="any"
+                   value="@Text(c.Value[axis] * scale)" @oninput="e => Set(c, axis, (string)e.Value!, scale)" />
+            <span data-testid="@($"command-value-{c.Name}-{axis}")">@((c.Value[axis] * scale).ToString(format, CultureInfo.InvariantCulture))</span>
+        </label>;
+
+    private static string Text(float v) => v.ToString(CultureInfo.InvariantCulture);
+
+    private Task Set(CommandData c, int axis, string text, float scale)
+    {
+        if (!float.TryParse(text, CultureInfo.InvariantCulture, out var value))
+            return Task.CompletedTask;
+        var next = c.Clone();
+        next.Value[axis] = value / scale;
+        return App.Give(next);
+    }
+}

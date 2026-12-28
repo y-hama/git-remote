@@ -182,11 +182,12 @@ Project.md §2.1 F-25、F-26 と D-222〜D-225 の具体。体の動かし方を
 | 順 | 関数 | 呼ぶ時 | 書くこと | 無い時 |
 | --- | --- | --- | --- | --- |
 | 1 | `Actions(ActionSpace actions)` | 最初に1回 | `actions.Angle(関節, range, maxTorque)`、`actions.Torque(関節, maxTorque)` | 実行できない |
-| 2 | `Reset(TrialStart start)` | 試しを始めるたび | `start.Randomize(体, jointAngle, height, speed, heading)`、`start.Shift(x, y, 物…)` | ばらつきなし |
-| 3 | `See(Pixels image, ref Features features)` | 判断のたび、カメラごと | 画像を数値にする | 画像の値なし |
-| 4 | `Observe(Unit unit, ref Observation observation)` | 判断のたび | 方策に見せる値 | 実行できない |
-| 5 | `Reward(Unit unit)` | 物理を進めた後 | 報酬 | 実行できない |
-| 6 | `Done(Unit unit)` | 物理を進めた後 | 打ち切る条件 | 打ち切らない |
+| 2 | `Commands(CommandSpace commands)` | 最初に1回 | `commands.Value(名前, min, max)`、`commands.Direction(名前, range)`、`commands.Point(名前, x, y, height)`、`commands.ChangeEvery(秒)` | 指示なし |
+| 3 | `Reset(TrialStart start)` | 試しを始めるたび | `start.Randomize(体, jointAngle, height, speed, heading)`、`start.Shift(x, y, 物…)` | ばらつきなし |
+| 4 | `See(Pixels image, ref Features features)` | 判断のたび、カメラごと | 画像を数値にする | 画像の値なし |
+| 5 | `Observe(Unit unit, ref Observation observation)` | 判断のたび | 方策に見せる値 | 実行できない |
+| 6 | `Reward(Unit unit)` | 物理を進めた後 | 報酬 | 実行できない |
+| 7 | `Done(Unit unit)` | 物理を進めた後 | 打ち切る条件 | 打ち切らない |
 
 - 以前の書き方（`Setup(Setup s)` に `s.Angle(関節, reach, most)`、`s.Vary`、`s.Scatter`。`Image(Pixels p, …)`）も動く。保存した学習設定と学習結果は、書き直さずに使える。
 - 補助に `unit.ActionEffort`、`unit.ActionJerk`、`observation.AddLastActions(unit)`、`body.Forward`、`blob.Found` がある。
@@ -203,6 +204,22 @@ Project.md §2.1 F-25、F-26 と D-222〜D-225 の具体。体の動かし方を
 - 胴体の上の前後左右に4つのカメラ（目）を置き、画像の左半分と右半分の明るさを観測にする。明かりの位置は観測に入れず、報酬の計算だけに使う。
 - 照明は点の明かり1つだけで、環境光による表示は使わない。環境光があると、向きによる明るさの差が小さくなるため。
 - `Setup` の `Vary` の `turn` [rad] は、始まりの向きを、体の重心を通る鉛直な軸のまわりに ±turn ばらつかせる。π にすると、明かりがどの方向にある場合も学ぶ。
+
+## 指示（D-284）
+
+体の外から与える目標。速さ、向き、行き先、高さ、角度など、何を指示にするかはコードが決め、アプリは題材を知らない。
+
+| 決め方 | 読み方 | 選ぶ範囲 | 人が与える前の値 |
+| --- | --- | --- | --- |
+| `commands.Value(名前, min, max)` | `unit.Command(名前)`（数） | min〜max | 中央 |
+| `commands.Direction(名前, range)` | `unit.Direction(名前)`（水平で長さ 1） | +X から ±range [rad] | +X |
+| `commands.Point(名前, x, y, height)` | `unit.Point(名前)`（ワールド座標） | 原点の ±x、±y [m]、高さ height | (x/2, 0, height) |
+
+- 指示は 16 個まで。学習中は試しを始めるたびに、世界ごとに選ぶ。`ChangeEvery(秒)` を書けば試しの途中でも選び直す。乱数の種が同じなら同じ並びになる。
+- 方策に指示を知らせるには、`Observe` で値を加える（体から見た向きに直すと学びやすい）。
+- 動かす時（学習結果で自律動作中と、進捗表示中）は、描画領域の「指示」の欄で与える。範囲は学んだコードの通り。学んだ体が複数ある時は、体ごとに分かれる。値は保存しない。
+- 場所の指示は橙の球、向きの指示は体の上の橙の矢印で示す。印は画面に出すだけで、物理、カメラの観測には入らない。
+- 例: `follow-angle`（腕を指示の角度に向ける。CPU 4コア、128 ユニット、150 回の約5分で学んだ）。`follow-command-quadruped`（指示の速さと向きに歩く。学習は GPU で要確認）。
 
 ## 保存と反映
 

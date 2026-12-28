@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+﻿using System.Text.RegularExpressions;
 using Microsoft.Playwright;
 using static Microsoft.Playwright.Assertions;
 
@@ -367,5 +367,26 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
         {
             File.Delete(result);
         }
+    }
+
+    [Fact]
+    public async Task 学習中の体に指示を与える()
+    {
+        var page = await app.Open();
+        await app.Scenes.LoadSceneAsync(new() { Path = Path.Combine(AppFixture.Root.FullName, "scenes", "learning", "follow-angle.uniphys-learn.json") });
+        await page.SetViewportSizeAsync(1280, 720);
+        await Expect(page.GetByTestId("node").First).ToBeVisibleAsync();
+        await page.GetByTestId("learning-open").ClickAsync();
+        await page.GetByTestId("learning-run").ClickAsync();
+        await Expect(page.GetByTestId("learning-status")).ToBeVisibleAsync(new() { Timeout = 30000 });
+        var watch = page.GetByTestId("learning-watch");
+        if (await watch.GetAttributeAsync("aria-pressed") != "true")
+            await watch.ClickAsync();
+        var slider = page.GetByTestId("command-angle-0");
+        await Expect(slider).ToBeVisibleAsync();
+        await slider.FillAsync("1.5");
+        await Expect(page.GetByTestId("command-value-angle-0")).ToHaveTextAsync("1.50");
+        await page.GetByTestId("learning-stop").ClickAsync();
+        await Expect(page.GetByTestId("commands")).ToHaveCountAsync(0);
     }
 }
