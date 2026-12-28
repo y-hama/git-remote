@@ -42,6 +42,7 @@
   <data name="Box" xml:space="preserve"><value>直方体</value></data>
   <data name="Cylinder" xml:space="preserve"><value>円柱</value></data>
   <data name="Cone" xml:space="preserve"><value>円錐</value></data>
+  <data name="Cord" xml:space="preserve"><value>ひも</value></data>
   <data name="Torus" xml:space="preserve"><value>トーラス</value></data>
   <data name="Mesh" xml:space="preserve"><value>メッシュ…</value></data>
   <data name="Camera" xml:space="preserve"><value>カメラ</value></data>

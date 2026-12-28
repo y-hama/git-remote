@@ -75,6 +75,10 @@ public sealed class SceneWorld : IWorld
     /// <summary>水が砕けたり混ざったりして失い、熱になったとみなすエネルギー。</summary>
     private double churned;
     private readonly IElasticField? field;
+    private CordField? cords;
+    private (SceneObject Node, Vector3D Center)[] cordNodes = [];
+    /// <summary>ひもが触れる、式で表せない形の剛体の、距離を持つ格子の間隔 [m]。</summary>
+    private const double cordSpacing = 0.005;
     private readonly RigidSolver? solids;
     /// <summary>剛体の動き。ほかの物理が無いか、弾性体だけ（関節なし）のシーンでは、学習と同じ <see cref="ScreenBatch"/>、ほかは <see cref="solids"/>。</summary>
     private readonly IRigidMotion? motion;
@@ -338,6 +342,7 @@ public sealed class SceneWorld : IWorld
                 Squeeze(0);
             }
         }
+        BuildCords(scene, motion is null || rigid.Length == 0 ? null : new RigidObstacles(motion, [.. rigid.Select(i => i.Body)], cordSpacing, null, double.PositiveInfinity));
         grouped = [.. joints.Select(j => j.Node.Id).Where(id => scene.UnifiedRoot(id) is not null)];
         elasticPoses = [.. elastic.Select(i => scene.WorldPose(i.Node.Id))];
         // 太陽系のように遅い動きだけのシーンでは、長い刻みで進める。
@@ -363,6 +368,7 @@ public sealed class SceneWorld : IWorld
         .. states.Select((s, i) => softPresent[i] ? s.Totals : default),
         .. motion?.Totals() ?? [],
         .. water is null ? Array.Empty<ConservedTotals>() : [water.Absent ? default : water.Totals()],
+        .. Enumerable.Range(0, cords?.Count ?? 0).Select(i => cords!.Totals(i)),
     ];
 
     /// <summary>剛体のほかの物理があるか。あれば、条件の判定だけを別に行い、それぞれの計算に伝える。</summary>
@@ -532,6 +538,9 @@ public sealed class SceneWorld : IWorld
             DriveJoints();
         }
         // 弾性体があれば、剛体も一緒に進む。
+        // ひもは、剛体との力のやり取りを先に済ませる。ほかの物理が無ければ、ひもの刻みに合わせて剛体も進める。
+        if (water is not null || field is not null)
+            cords?.Advance(TimeStep, null);
         if (water is not null)
             water.Run(TimeStep);
         else if (field is not null)
@@ -543,6 +552,8 @@ public sealed class SceneWorld : IWorld
                 Squeeze(TimeStep);
             }
         }
+        else if (cords is not null)
+            cords.Advance(TimeStep, motion is null ? null : motion.Run);
         else
             motion?.Run(TimeStep);
         if (gases is { Submerged: true })
@@ -563,7 +574,7 @@ public sealed class SceneWorld : IWorld
             Halt = screen.Failure.HasFlag(BatchFailure.TooManyContacts)
                 ? new("同時に触れる点が多すぎて、計算を続けられません", "Too many simultaneous contact points; the computation cannot continue")
                 : new("計算が不安定になり、続けられません", "The computation became unstable and cannot continue");
-        else if (field?.Failed == true || water?.Failed == true)
+        else if (field?.Failed == true || water?.Failed == true || cords?.Failed == true)
             Halt = new("計算が不安定になり、続けられません。速さや硬さの違いが大きすぎる可能性があります", "The computation became unstable and cannot continue; speeds or stiffnesses may differ too much");
     }
 
@@ -658,9 +669,37 @@ public sealed class SceneWorld : IWorld
     private bool Weighted(int body) => ruled.Any(r => !r.Ghost && r.Held && r.Id == (rigid[body].Group ?? rigid[body].Node.Id));
 
     /// <summary>条件が置き直し続ける物か。動きが外から決まるので、ずれの基準の大きさには数えない。index は <see cref="Now"/> の順の番号。</summary>
+    /// <summary>力学の特性を持つひもを集める。obstacles は、触れたり端を留めたりする剛体。</summary>
+    private void BuildCords(Scene scene, RigidObstacles? obstacles)
+    {
+        var made = new List<Cord>();
+        var nodes = new List<(SceneObject, Vector3D)>();
+        foreach (var node in scene.InTreeOrder().OfType<SceneObject>())
+        {
+            if (node.Trait(TraitKeys.Shape) is not { } shape || shape.Text("kind") != "cord" || node.Trait(TraitKeys.Dynamics) is not { } dynamics)
+                continue;
+            if (dynamics.Text("model") == "fluid" || node.Trait(TraitKeys.Lifetime) is not null || SceneRules.Ruled(node))
+                throw new WorldException(new(node.Id, null, new($"「{node.Name}」はひもなので、流体、「時間」、条件の指定は使えません", $"\"{node.Name}\" is a cord; fluid, lifetime and rules are not supported")));
+            var radius = shape.Real("radius") * node.Scale.Y;
+            var line = CordGeometry.Line(shape.Real("length") * node.Scale.X, radius, scene.WorldPose(node.Id));
+            made.Add(new(line, radius, dynamics.Real("density"), dynamics.Real("young"), dynamics.Vector("velocity"), dynamics.Real("friction")));
+            nodes.Add((node, line.Aggregate(Vector3D.Zero, (a, b) => a + b) * (1.0 / line.Length)));
+        }
+        if (made.Count == 0)
+            return;
+        var air = surrounding.Kind switch
+        {
+            MediumKind.Vacuum => 0,
+            MediumKind.Air => Aerodynamics<double, Fp64>.At(AirShape.Data(surrounding), 0).Density,
+            _ => surrounding.Density,
+        };
+        cords = new(made, gravity, air, surrounding.Flow, obstacles, [.. rigid.Select(i => i.Body.Fixed)], obstacles is null ? null : [.. motion!.Totals().Select(t => t.Mass)]);
+        cordNodes = [.. nodes];
+    }
+
     private bool Prescribed(int index)
     {
-        if (ruled.Length == 0)
+        if (ruled.Length == 0 || index >= elastic.Length + rigid.Length + (fluid is null ? 0 : 1) && cords is not null)
             return false;
         if (index >= elastic.Length + rigid.Length && fluid is null)
             return true;
@@ -798,6 +837,17 @@ public sealed class SceneWorld : IWorld
             var scale = Weighted(i) ? 1 / SceneRules.Heavy : 1;
             bodies[rigid[i].Node.Id] = new(velocity, angular, parts[i].Mass * scale, parts[i].KineticEnergy * scale, 0) { Temperature = h >= 0 ? heat!.States[h] : null, Melted = h >= 0 ? heat!.Melted[h] : null, Strain = h >= 0 ? heat!.Strains[h] : null, Circuit = circuits.TryGetValue(i, out var c) ? c : null };
         }
+        for (var i = 0; i < (cords?.Count ?? 0); i++)
+        {
+            var (node, center) = cordNodes[i];
+            var totals = cords!.Totals(i);
+            var points = cords.Nodes(i);
+            var from = initial.WorldPose(node.Id);
+            var middle = points.Aggregate(Vector3D.Zero, (a, b) => a + b) * (1.0 / points.Count);
+            poses[node.Id] = new(from.Position + (middle - center), from.Rotation);
+            surfaces = surfaces.SetItem(node.Id, CordGeometry.Tube(points, cords.Radius(i)));
+            bodies[node.Id] = new(totals.Momentum * (1 / totals.Mass), Vector3D.Zero, totals.Mass, totals.KineticEnergy, totals.ElasticEnergy);
+        }
         for (var g = 0; g < (gases?.Count ?? 0); g++)
             bodies[filled[g].Id] = new(Vector3D.Zero, Vector3D.Zero, 0, 0, 0) { Temperature = (gases!.Temperature(g), gases.Temperature(g)), Gas = (gases.Pressure(g), gases.Volumes[g]) };
         foreach (var (id, from, members) in movers)
@@ -923,6 +973,10 @@ public sealed class SceneWorld : IWorld
                 Advice = new($"「{worst.Node.Name}」は、ぶつかるとへこむか曲がる見込みですが、剛体では出ません。「変形」を「弾性体」にしてください（計算は遅くなります）", $"\"{worst.Node.Name}\" is expected to dent or bend, which a rigid body cannot. Set its deformation to Elastic (slower)"),
             };
         }
+        if (cords is not null)
+            yield return new(new($"ひも（{cords.Count}本）", $"Cords ({cords.Count})"), new("伸びと曲げだけを持つ節点の並び", "A chain of nodes with stretching and bending only"),
+                new("区間の長さ ÷ ひもの長さ（最大）。ねじりと、ひもどうし・弾性体・流体との接触は無い", "Segment length ÷ cord length (largest). No twisting, and no contact between cords or with elastic bodies and fluids"),
+                Enumerable.Range(0, cords.Count).Max(i => 1.0 / (cords.Nodes(i).Count - 1)), 0.1);
         if (elastic.FirstOrDefault(i => i.Body.Material.Plasticity is not null) is { } yielding)
             yield return new(new("降伏して戻らない変形", "Permanent (plastic) deformation"), new("ミーゼスの降伏条件と等方硬化。速さや温度で降伏応力は変わらない", "Von Mises yield with isotropic hardening; the yield strength does not depend on rate or temperature"),
                 new($"降伏応力 ÷ ヤング率（「{yielding.Node.Name}」）。塑性の流れの向きの近似の相対誤差は、この程度。失う弾性エネルギーは全部熱にする（実際は約1割が材料の中の欠陥に残る）", $"Yield strength ÷ Young's modulus (\"{yielding.Node.Name}\"), the order of the relative error of the flow direction. All lost elastic energy becomes heat (in reality about a tenth stays in defects)"),
@@ -1168,8 +1222,9 @@ public sealed class SceneWorld : IWorld
         var (pushed, turned) = motion?.Outside ?? default;
         var (fallen, swept) = field?.Outside ?? water?.Outside ?? default;
         (fallen, swept) = (fallen + squeezed.Momentum, swept + squeezed.Angular);
+        (fallen, swept) = (fallen + (cords?.Outside.Momentum ?? Vector3D.Zero), swept + (cords?.Outside.Angular ?? Vector3D.Zero));
         var (outMomentum, outAngular) = (pushed + fallen, turned + swept);
-        var (heat, potential) = ((motion?.Heat ?? 0) + (field?.Heat ?? 0) + (magnets?.Heat ?? 0), b.Potential + FieldEnergy);
+        var (heat, potential) = ((motion?.Heat ?? 0) + (field?.Heat ?? 0) + (magnets?.Heat ?? 0) + (cords?.Heat ?? 0), b.Potential + FieldEnergy);
         var work = (magnets?.Work ?? 0) + (motion?.Work ?? 0);
         if (water is not null)
         {
@@ -1242,7 +1297,8 @@ public sealed class SceneWorld : IWorld
 
     internal static Item? Read(Scene scene, SceneObject node, Func<string, Mesh?> meshes)
     {
-        if (node.Trait(TraitKeys.Dynamics) is not { } dynamics || BodyShape.Of(node, scene.WorldPose(node.Id), meshes) is not { } shape)
+        // ひもは、格子や剛体の計算に入れず、CordField が解く。
+        if (node.Trait(TraitKeys.Dynamics) is not { } dynamics || node.Trait(TraitKeys.Shape)?.Text("kind") == "cord" || BodyShape.Of(node, scene.WorldPose(node.Id), meshes) is not { } shape)
             return null;
         var group = scene.UnifiedRoot(node.Id);
         var spin = dynamics.Vector("angularVelocity");

@@ -214,6 +214,8 @@ else if (adding)
         {
             <button data-testid="@($"add-{shape}")" @onclick="() => Close(App.Add(L[shape], ShapeTraits, false, (ShapeKey, KindKey, shape.ToLowerInvariant())))">@L[shape]</button>
         }
+        @* ひもは、太さと硬さを、ひもに合う値にして加える。 *@
+        <button data-testid="add-Cord" @onclick="@(() => Close(App.Add(L["Cord"], ShapeTraits, false, (ShapeKey, KindKey, "cord"), (ShapeKey, "radius", "0.01"), ("dynamics", "model", "elastic"), ("dynamics", "young", "1e7"))))">@L["Cord"]</button>
         @foreach (var sample in App.Groups.Samples.Where(s => !s.Structure))
         {
             <button data-testid="@($"add-sample-{sample.Name.En}")" @onclick="() => Close(App.AddSample(sample))">@L[sample.Name]</button>

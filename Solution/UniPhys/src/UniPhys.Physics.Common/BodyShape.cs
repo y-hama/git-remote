@@ -39,6 +39,9 @@ public sealed record BodyShape(Func<Vector3D, bool> Contains, Vector3D Min, Vect
                 (unit, half) = (p => Math.Abs(p.Z) < 1 && p.X * p.X + p.Y * p.Y < (1 - p.Z) * (1 - p.Z) / 4, new(shape.Real("radius"), shape.Real("radius"), shape.Real("height") / 2));
                 middle = new(0, 0, -0.5);
                 break;
+            case "cord":
+                (unit, half) = (p => Math.Abs(p.X) < 1 && p.Y * p.Y + p.Z * p.Z < 1, new(shape.Real("length") / 2, shape.Real("radius"), shape.Real("radius")));
+                break;
             case "torus":
                 var tube = shape.Real("minorRadius") / shape.Real("majorRadius");
                 unit = p =>

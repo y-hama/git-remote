@@ -6,6 +6,7 @@
   {"file": "m2-rubber.uniphys.json", "ja": "ゴムの衝突と摩擦", "en": "Rubber impact and friction", "noteJa": "鉄球がゲルの台に沈んで跳ね返る", "noteEn": "A steel ball sinks into a gel block and bounces back"},
   {"file": "m2-plastic.uniphys.json", "ja": "戻る球と、つぶれたままの球", "en": "Elastic and plastic balls", "noteJa": "同じ硬さのゴムとねんど。降伏する方は、つぶれた形が残る", "noteEn": "Rubber and clay of equal stiffness; the yielding one stays flattened"},
   {"file": "m2-fracture.uniphys.json", "ja": "割れる球と、割れない球", "en": "Brittle and tough balls", "noteJa": "同じ硬さと速さで床にぶつける。もろい方は、引っ張りに耐えられず割れる", "noteEn": "Same stiffness and speed; the brittle one cracks apart"},
+  {"file": "m2-cord.uniphys.json", "ja": "柱に渡した綱と、垂らすひも", "en": "A strung rope and a draped cord", "noteJa": "球が落ちて綱がしなり、もう1本は棒に掛かる", "noteEn": "A ball lands on the rope; the other cord drapes over a bar"},
   {"file": "m2-water.uniphys.json", "ja": "水の柱の崩れ", "en": "Collapsing water column", "noteJa": "水が箱を押し流し、物が浮き沈みする", "noteEn": "Water pushes a box; objects float or sink"},
   {"file": "m2-planets.uniphys.json", "ja": "惑星の軌道", "en": "Planet orbits", "noteJa": "万有引力。1秒に約1か月進む", "noteEn": "Universal gravitation, about a month per second"},
   {"file": "m2-asteroids.uniphys.json", "ja": "小惑星どうしの引力", "en": "Attracting asteroids", "noteJa": "弾性体と剛体が引き合って、ぶつかる", "noteEn": "Elastic and rigid bodies pull each other and collide"},

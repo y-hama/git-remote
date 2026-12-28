@@ -131,8 +131,9 @@ public static class SchemaCatalog
             Choice("kind", new("種類", "Kind"), new("物体の形", "Shape of the object"), true, "sphere",
                 new("sphere", new("球", "Sphere")), new("box", new("直方体", "Box")),
                 new("cylinder", new("円柱", "Cylinder")), new("cone", new("円錐", "Cone")),
-                new("torus", new("トーラス", "Torus")), new("mesh", new("メッシュ", "Mesh"))),
-            Length("radius", new("半径", "Radius"), new("球、または底面の半径", "Radius of the sphere or base"), 0.5, "sphere", "cylinder", "cone"),
+                new("torus", new("トーラス", "Torus")), new("cord", new("ひも", "Cord")), new("mesh", new("メッシュ", "Mesh"))),
+            Length("radius", new("半径", "Radius"), new("球、または底面の半径", "Radius of the sphere or base"), 0.5, "sphere", "cylinder", "cone", "cord"),
+            Length("length", new("長さ", "Length"), new("ひもの長さ。初めは X 方向にまっすぐ置く。端が物体の中にあれば、その端は物体に留まる", "Length of the cord, laid straight along X. An end inside a body stays fastened to it"), 1, "cord"),
             new("size", PropertyType.Vector, new("辺の長さ", "Size"), new("X・Y・Z 方向の長さ", "Length along X, Y and Z"))
             {
                 Dimension = Dimension.Length, Min = 0, ExclusiveMin = true, RequiresReset = true,
