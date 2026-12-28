@@ -1,4 +1,4 @@
-using ILGPU.Runtime;
+﻿using ILGPU.Runtime;
 using UniPhys.Compute;
 using UniPhys.Core;
 using UniPhys.Physics.Continuum;
@@ -26,8 +26,8 @@ public sealed class LoadTests : IDisposable
     public void 力を受けた物は運動の法則どおりに動き_出入りした分を数えて保存則が合う()
     {
         var (scene, boat) = Boat();
-        // 重力と水の無い所に、舟だけを置く。
-        scene = SceneEditor.Apply(scene, new SceneEdit.Delete([.. scene.InTreeOrder().OfType<SceneObject>().Where(o => o.Trait(TraitKeys.Dynamics) is not null && o.Id != boat).Select(o => o.Id)])).Scene with { Gravity = default };
+        // 重力も水も空気も無い所に、舟だけを置く。
+        scene = SceneEditor.Apply(scene, new SceneEdit.Delete([.. scene.InTreeOrder().OfType<SceneObject>().Where(o => o.Trait(TraitKeys.Dynamics) is not null && o.Id != boat).Select(o => o.Id)])).Scene with { Gravity = default, Medium = Medium.Vacuum };
         using var world = new SceneWorld(scene, Accelerator, _ => null);
         var from = world.Look().Poses[boat].Position;
         var mass = world.Look().Bodies[boat].Mass;

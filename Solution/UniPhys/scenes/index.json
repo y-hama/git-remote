@@ -2,6 +2,7 @@
   {"file": "m2-blocks.uniphys.json", "ja": "積み木くずし", "en": "Toppling blocks", "noteJa": "重力、摩擦、反発。鉄球が当たって積み木が崩れる", "noteEn": "Gravity, friction and restitution. A steel ball knocks down a tower"},
   {"file": "m2-pendulum.uniphys.json", "ja": "ニュートンのゆりかご", "en": "Newton's cradle", "noteJa": "連続する衝突で、反対側の球だけが上がる", "noteEn": "Chained impacts lift only the ball on the far side"},
   {"file": "m2-slope.uniphys.json", "ja": "斜面を滑る・転がる", "en": "Sliding and rolling", "noteJa": "摩擦と形の違いで、下る速さが変わる", "noteEn": "Friction and shape change how fast things go down"},
+  {"file": "m3-air.uniphys.json", "ja": "空気と風", "en": "Air and wind", "noteJa": "同じ大きさでも軽い物はゆっくり落ち、風に流される。回る球は曲がる", "noteEn": "Light things fall slowly and drift in the wind; a spinning ball curves"},
   {"file": "m2-rubber.uniphys.json", "ja": "ゴムの衝突と摩擦", "en": "Rubber impact and friction", "noteJa": "鉄球がゲルの台に沈んで跳ね返る", "noteEn": "A steel ball sinks into a gel block and bounces back"},
   {"file": "m2-water.uniphys.json", "ja": "水の柱の崩れ", "en": "Collapsing water column", "noteJa": "水が箱を押し流し、物が浮き沈みする", "noteEn": "Water pushes a box; objects float or sink"},
   {"file": "m2-planets.uniphys.json", "ja": "惑星の軌道", "en": "Planet orbits", "noteJa": "万有引力。1秒に約1か月進む", "noteEn": "Universal gravitation, about a month per second"},
