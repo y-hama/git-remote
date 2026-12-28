@@ -711,7 +711,6 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         var left = new Float3(1f, 1f, 1f);
         var light = new Float3(0f, 0f, 0f);
         var branches = new Branches();
-        var shown = hide;
         var ended = false;
         for (var k = 0; k < MostCrossings; k++)
         {
@@ -719,7 +718,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             {
                 if (!branches.Take(out var next))
                     break;
-                (start, d, left, inside, length, hide, ended) = (next.Start, next.D, next.Left, next.Inside, next.Length, shown, false);
+                (start, d, left, inside, length, hide, ended) = (next.Start, next.D, next.Left, next.Inside, next.Length, next.Hide, false);
             }
             var (hit, id) = Nearest(start, d, length, camera, shapes, nodes, triangles);
             if (id < 0)
@@ -740,7 +739,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
                 var rough = shapes[id].Mirrors ? shapes[id].Rough : 0f;
                 var off = n * (length * camera.PixelSize * 0.5f);
                 if (rough > 0f)
-                    light += left.Times(Highlights(id, p + off, shade, d * -1f, length, shapes, lights, nodes, triangles, warmth));
+                    light += left.Times(Highlights(false, rough >= WideLobe, 1, id, p + off, shade, d * -1f, length, shapes, lights, nodes, triangles, warmth));
                 // 金属は、光をすべて表で返す。色の付いた光は出ない。
                 if (shapes[id].Finish != SurfaceFinish.Metal)
                 {
@@ -765,7 +764,8 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
                         ended = true;
                         continue;
                     }
-                    hide = Hidden(rough);
+                    // 滑らかに近い面に映る面の光源は、反射の向きの光線が当たった時に足す。
+                    hide = rough >= WideLobe ? HideDirect : HidePoints;
                 }
                 left = left.Times(share);
                 // 画面の値の1段より小さくなった反射は、追わない。
@@ -774,6 +774,9 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
                     ended = true;
                     continue;
                 }
+                // くっきり映る鏡の先では、ハイライトとして数えていないので、光る面の色を足し直す。
+                if (rough == 0f)
+                    hide = hide == HideAll && IsPlaneMirror(shapes[id]) ? HideArea : ShowLamps;
                 d = rough > 0f ? to1 : Optics.Reflected(d, shade, n);
                 start = Leave(p, d, length, camera);
                 continue;
@@ -784,12 +787,14 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             var back = Optics.Reflected(d, shade, n);
             var on = Optics.Refracted(d, shade, from / to);
             var through = leaves ? -1 : id;
+            // 透明な面の先の光源は、ハイライトに数えていないので、光る面の色を足す。
+            hide = ShowLamps;
             var reflects = reflectance > 0.5f;
             var weak = left * (reflects ? 1f - reflectance : reflectance);
             if (XMath.Max(weak.X, XMath.Max(weak.Y, weak.Z)) >= Faint)
             {
                 var other = reflects ? on : back;
-                branches.Add(new Branch(Leave(p, other, length, camera), other, weak, reflects ? through : inside, length));
+                branches.Add(new Branch(Leave(p, other, length, camera), other, weak, reflects ? through : inside, length, hide));
             }
             left *= reflects ? reflectance : 1f - reflectance;
             if (!reflects)

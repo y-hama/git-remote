@@ -170,9 +170,13 @@ public sealed class MirrorTests : IDisposable
     public void Denoised_reflections_are_cleaner_and_keep_the_light()
     {
         var floor = Guid.NewGuid();
+        var ball = Guid.NewGuid();
         var scene = Build(false,
-            Box(floor, new(0, 0, -0.5), new(8, 8, 1), Vector3D.One * 0.8, "metal").Append(Set(floor, TraitKeys.Appearance, "roughness", 0.15)),
-            Lamp(Guid.NewGuid(), "area", new(0, 2, 2), 0.3, 0.003));
+            Box(floor, new(0, 0, -0.5), new(8, 8, 1), Vector3D.One * 0.8, "metal").Append(Set(floor, TraitKeys.Appearance, "roughness", 0.45)),
+            // 面の光源の映り込みはハイライトとして直接求めるので、均すのは、物の上の小さく明るいハイライトの映り込み。
+            [new SceneEdit.AddObject(ball, "球", null, [TraitKeys.Shape, TraitKeys.Appearance]), Set(ball, TraitKeys.Shape, "kind", "sphere"), Set(ball, TraitKeys.Shape, "radius", 0.5),
+                Set(ball, TraitKeys.Appearance, "finish", "metal"), Set(ball, TraitKeys.Appearance, "roughness", 0.3), new SceneEdit.SetPose(ball, new(new(0, 0.6, 0.5), QuaternionD.Identity))],
+            Lamp(Guid.NewGuid(), "point", new(1, -1, 2), 0.1, 0.3));
         var camera = Camera.Of(new FreeCamera(Vector3D.Zero, 2.8, -Math.PI / 2, Math.PI / 4, 0.7));
         const int size = 96;
         double[] Values(Image image) => [.. Enumerable.Range(0, size * size).Select(i => Linear(image.Rgba[4 * i]))];
