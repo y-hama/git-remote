@@ -18,7 +18,7 @@
 
 ## 学んだ体への指示（2026-12-28、確認待ち）
 
-コードの `Commands` で指示を決め、動かす時に画面で与える仕組みを作った（D-285、review.md R-215）。歩行の例 `follow-command-quadruped` は GPU での学習が未確認。
+コードの `Commands` で指示を決め、動かす時に画面で与える仕組みを作った（D-286、review.md R-215）。歩行の例 `follow-command-quadruped` は GPU での学習が未確認。
 
 ## 条件で現れる・動く物（2026-12-27、確認待ち）
 
