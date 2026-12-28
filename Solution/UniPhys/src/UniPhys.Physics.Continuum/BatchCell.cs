@@ -58,7 +58,7 @@ internal static class BatchSize
     /// <summary>水の直方体の角2つと密度。物体ごとの、点の先頭、数、付加質量。点ごとの、位置と面積の向き。</summary>
     public const int Water = 7, Wet = 3, Sample = 6;
     /// <summary>きまり1つの、性質、整数の性質、状態の数。</summary>
-    public const int Rule = 17, RuleWhole = 11, RuleState = 19;
+    public const int Rule = 19, RuleWhole = 12, RuleState = 25;
     /// <summary>位置、位置の端数、向き、運動量、角運動量。</summary>
     public const int Motion = 16;
     /// <summary>関節1つの、今の値、位相、前の力4つ、値の端数、玉の関節の相対的な向き。</summary>
