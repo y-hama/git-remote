@@ -361,6 +361,33 @@ public sealed class RigidBatchTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// 脚の材質が違うと、硬い脚が多く受ける。台が剛体で脚の底が面の硬さ E* に比例するばねなら、脚の力は E* × (位置の1次式) になる。
+    /// </summary>
+    [Fact]
+    public void Harder_legs_carry_more_of_the_load()
+    {
+        ContinuumBody Part(Vector3D half, Vector3D center, double mass, ElasticMaterial material) =>
+            Body(SolidShape.Box(half), At(center.X, center.Y, center.Z), 0.5, 0) with { Material = material with { Density = mass / (8 * half.X * half.Y * half.Z) } };
+        var soft = Scenarios.Steel with { Young = Scenarios.Steel.Young / 3 };
+        List<ContinuumBody> bodies = [Floor(0.5, 0), Part(new(0.55, 0.35, 0.02), new(0, 0, 0.22), 10, Scenarios.Steel)];
+        (int X, int Y)[] legs = [(-1, -1), (-1, 1), (1, -1), (1, 1)];
+        // 対角の2本（左手前と右奥）を柔らかくする。
+        bodies.AddRange(legs.Select(l => Part(new(0.01, 0.01, 0.1), new(0.5 * l.X, 0.3 * l.Y, 0.1), 0.01, l.X == l.Y ? soft : Scenarios.Steel)));
+        using var screen = new ScreenBatch(bodies, [0, .. bodies.Skip(1).Select(_ => 1)], down, []);
+        for (var i = 0; i < Math.Round(1 / step); i++)
+            screen.Run(step);
+
+        var sums = screen.Supports().GroupBy(s => (Math.Sign(s.Arm.X), Math.Sign(s.Arm.Y))).ToDictionary(g => g.Key, g => g.Sum(s => s.Force));
+        var total = 10.04 * -down.Z;
+        // 床も鋼なので、脚と床の E* の比は (1/2) : (1/4) = 2 : 1。荷重は中央なので、硬い脚は 1/3 ずつ、柔らかい脚は 1/6 ずつ。
+        foreach (var (x, y) in legs)
+        {
+            var share = x == y ? 1.0 / 6 : 1.0 / 3;
+            Assert.InRange(sums[(x, y)] / total, share - 0.005, share + 0.005);
+        }
+    }
+
     /// <summary>支点のある振り子では、支点が受ける力を外との出入りに数えるので、運動量の変化と一致する。</summary>
     [Fact]
     public void Reaction_of_a_pivot_is_counted_as_an_outside_exchange()

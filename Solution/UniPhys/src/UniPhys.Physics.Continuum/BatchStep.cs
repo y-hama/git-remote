@@ -724,6 +724,9 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
             var (at, whole) = (Contact(c, i), ContactWhole(c, i));
             int p = c.WI(whole), q = c.WI(whole + 1), a = BodyOf(c, p), b = BodyOf(c, q);
             var (arm, normal, scale) = (c.WV(at), c.WV(at + 3), c.W(at + 9));
+            // 2つの物体の、面の硬さ E* = 1 / ((1−ν₁²)/E₁ + (1−ν₂²)/E₂)。荷重の配分を決める時に使う。
+            T first = c.F(PartAt(c, p) + 12), second = c.F(PartAt(c, q) + 12);
+            c.W(at + 19, first / (T.One + first / second));
             SetPoint(c, i * 3, a, b, arm, normal);
             var closing = -Rate(c, i * 3, c.At.FirstRateAt);
             // 触れた所が横にずれていなければ、静止摩擦で止めておける。
