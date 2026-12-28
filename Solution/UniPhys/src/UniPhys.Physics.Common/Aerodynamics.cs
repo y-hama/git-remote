@@ -329,6 +329,13 @@ public static class Aerodynamics<T, TReal> where T : unmanaged, INumber<T> where
         }
     }
 
+    /// <summary>世界の向きから、形の座標へ。</summary>
+    private static Vec3<T> Into(WettedShape<T> shape, Vec3<T> p) => new(Vec3<T>.Dot(p, shape.AxisX), Vec3<T>.Dot(p, shape.AxisY), Vec3<T>.Dot(p, shape.AxisZ));
+
+    private static Vec3<T> Out(WettedShape<T> shape, Vec3<T> p) => shape.AxisX * p.X + shape.AxisY * p.Y + shape.AxisZ * p.Z;
+
+    private static Vec3<T> Each(Vec3<T> p, Vec3<T> q) => new(p.X * q.X, p.Y * q.Y, p.Z * q.Z);
+
     /// <summary>平らな長方形の板の付加質量の、無限に長い板に対する割合。slender は、長い辺 ÷ 短い辺。</summary>
     private static T Flat(T slender)
     {
@@ -368,18 +375,15 @@ public static class Aerodynamics<T, TReal> where T : unmanaged, INumber<T> where
         var turned = thin == 0 ? new Vec3<T>(T.Zero, spin1, spin2) : thin == 1 ? new Vec3<T>(spin2, T.Zero, spin1) : new Vec3<T>(spin1, spin2, T.Zero);
         var third = mass * N(1.0 / 3);
         var inertia = new Vec3<T>(size.Y * size.Y + size.Z * size.Z, size.Z * size.Z + size.X * size.X, size.X * size.X + size.Y * size.Y) * third;
-        Vec3<T> Into(Vec3<T> p) => new(Vec3<T>.Dot(p, shape.AxisX), Vec3<T>.Dot(p, shape.AxisY), Vec3<T>.Dot(p, shape.AxisZ));
-        Vec3<T> Out(Vec3<T> p) => shape.AxisX * p.X + shape.AxisY * p.Y + shape.AxisZ * p.Z;
-        static Vec3<T> Each(Vec3<T> p, Vec3<T> q) => new(p.X * q.X, p.Y * q.Y, p.Z * q.Z);
-        var v = Into(velocity);
-        var w = Into(angular);
-        var pushed = Into(force + gravity * mass) - Vec3<T>.Cross(w, Each(added, v)) + Each(added, Vec3<T>.Cross(w, v));
+        var v = Into(shape, velocity);
+        var w = Into(shape, angular);
+        var pushed = Into(shape, force + gravity * mass) - Vec3<T>.Cross(w, Each(added, v)) + Each(added, Vec3<T>.Cross(w, v));
         var accelerate = new Vec3<T>(pushed.X / (mass + added.X), pushed.Y / (mass + added.Y), pushed.Z / (mass + added.Z));
-        force = Out(accelerate) * mass - gravity * mass;
+        force = Out(shape, accelerate) * mass - gravity * mass;
         var all = inertia + turned;
-        var torque = Into(moment) - Vec3<T>.Cross(v, Each(added, v)) - Vec3<T>.Cross(w, Each(all, w));
+        var torque = Into(shape, moment) - Vec3<T>.Cross(v, Each(added, v)) - Vec3<T>.Cross(w, Each(all, w));
         var faster = new Vec3<T>(torque.X / all.X, torque.Y / all.Y, torque.Z / all.Z);
-        moment = Out(Each(inertia, faster) + Vec3<T>.Cross(w, Each(inertia, w)));
+        moment = Out(shape, Each(inertia, faster) + Vec3<T>.Cross(w, Each(inertia, w)));
     }
 
     private readonly struct Bare : IPanels<T>
