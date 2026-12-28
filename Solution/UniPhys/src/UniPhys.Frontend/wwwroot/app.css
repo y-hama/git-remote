@@ -318,3 +318,9 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .material-table td { font-variant-numeric: tabular-nums; padding: 1px 4px 1px 0; }
 .material-table td.missing { color: var(--warning); }
 .material-table .varies { color: var(--focus); margin-left: 3px; cursor: help; }
+
+.repeat summary { cursor: pointer; margin-top: 6px; }
+.repeat .arrange-row label { white-space: nowrap; display: flex; align-items: center; gap: 4px; min-width: 0; }
+.repeat input { width: 100%; min-width: 0; }
+.repeat .arrange-row label:first-of-type { flex: 0 0 84px; }
+.repeat .arrange-row label:last-of-type { flex: 1; }
