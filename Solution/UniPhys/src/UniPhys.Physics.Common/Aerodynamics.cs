@@ -30,6 +30,8 @@ public struct WettedShape<T> where T : unmanaged, INumber<T>
     public Vec3<T> Size;
     /// <summary>体積 [m³] と表面積 [m²]。</summary>
     public T Volume, Area;
+    /// <summary>形の座標の x、y、z の軸の、今の世界での向き。薄い板の力に使う。</summary>
+    public Vec3<T> AxisX, AxisY, AxisZ;
 }
 
 /// <summary>表面を分けた小片。位置と外向きの面積ベクトルは、物体の重心を原点とする世界の向き。Drag は、この向きに進む時の抗力の係数。</summary>
@@ -187,6 +189,11 @@ public static class Aerodynamics<T, TReal> where T : unmanaged, INumber<T> where
         var equal = Pow(shape.Volume * N(3 / (4 * Math.PI)), N(1.0 / 3));
         var disc = pi * equal * equal;
         var re = T.Max(rho * speed * equal * N(2) / mu, N(1e-6));
+        if (IsPlate(shape))
+        {
+            Plate(shape, around, velocity, angular, out force, out moment);
+            return;
+        }
         if (shape.Kind == (int)SolidKind.Sphere)
         {
             var radius = shape.Size.X;
@@ -235,6 +242,189 @@ public static class Aerodynamics<T, TReal> where T : unmanaged, INumber<T> where
             var fifth = reach * reach * reach * reach * reach;
             moment += angular * -(N(0.5) * rho * spin * fifth * SpinDrag(turning));
         }
+    }
+
+    /// <summary>薄い板とみなす直方体: 一番薄い辺が、次に短い辺の 1/4 未満。</summary>
+    public static bool IsPlate(WettedShape<T> shape)
+    {
+        if (shape.Kind != (int)SolidKind.Box)
+            return false;
+        var (x, y, z) = (shape.Size.X, shape.Size.Y, shape.Size.Z);
+        var thin = T.Min(x, T.Min(y, z));
+        var middle = x + y + z - thin - T.Max(x, T.Max(y, z));
+        return thin < N(0.25) * middle;
+    }
+
+    /// <summary>板の薄い軸が x、y、z のどれか（0、1、2）。</summary>
+    private static int ThinAxis(Vec3<T> size) => size.X <= size.Y && size.X <= size.Z ? 0 : size.Y <= size.Z ? 1 : 2;
+
+    /// <summary>有限の幅の板の、循環による揚力の割合。slender は、翼幅 ÷ 翼弦。無限に長い板で 1（揚力線の考え方）。</summary>
+    private static T Span(T slender) => slender / (slender + N(0.6));
+
+    /// <summary>
+    /// 薄い板の、準定常の力とモーメント。落ちる板の研究の式（Andersen, Pesavento &amp; Wang (2005)）を、3次元の板へ広げる。
+    /// 係数は同じ研究の力の測定値（CT = 1.0、CR = 1.4、抗力 0.15～2.0）。回転への抵抗 μ1 = 0.05、μ2 = 0.02 は、
+    /// 3つの板の測定された落ち方（揺れる、回る、回る）に合うように決めた。
+    /// 有限の幅は、揚力の割合と、まっすぐ当たる時の抗力の測定値（Hoerner）で入れる。付加質量は <see cref="Carried"/>。
+    /// </summary>
+    private static void Plate(WettedShape<T> shape, Surroundings<T> around, Vec3<T> velocity, Vec3<T> angular, out Vec3<T> force, out Vec3<T> moment)
+    {
+        var (rho, mu) = (around.Density, around.Viscosity);
+        var size = shape.Size;
+        var thin = ThinAxis(size);
+        var (normal, first, second) = thin == 0 ? (shape.AxisX, shape.AxisY, shape.AxisZ) : thin == 1 ? (shape.AxisY, shape.AxisZ, shape.AxisX) : (shape.AxisZ, shape.AxisX, shape.AxisY);
+        var (b, a1, a2) = thin == 0 ? (size.X, size.Y, size.Z) : thin == 1 ? (size.Y, size.Z, size.X) : (size.Z, size.X, size.Y);
+        var area = N(4) * a1 * a2;
+        var speed = Length(velocity);
+        force = default;
+        moment = default;
+        var (u1, u2, w) = (Vec3<T>.Dot(velocity, first), Vec3<T>.Dot(velocity, second), Vec3<T>.Dot(velocity, normal));
+        var across = TReal.Sqrt(u1 * u1 + u2 * u2);
+        var whole = T.Max(a1, a2) / T.Min(a1, a2);
+        if (speed > T.Zero)
+        {
+            // まっすぐ当たる時の抗力: 正方形 1.17、長い板は Hoerner の値（幅が無限で 2.0）。
+            var face = whole < N(5) ? N(1.17) + (whole - N(1)) * N(0.03 / 4)
+                : whole < N(10) ? N(1.2) + (whole - N(5)) * N(0.1 / 5)
+                : whole < N(20) ? N(1.3) + (whole - N(10)) * N(0.2 / 10)
+                : N(2.0) - N(0.5 * 20) / whole;
+            // 縁の方向の抗力。落ちる板の測定値 0.15（0.08～0.28）は Re 10³ 程度の値なので、速い流れでは下げる（推定）。
+            var chord = across > T.Zero ? (a1 * u1 * u1 + a2 * u2 * u2) / (across * across) : TReal.Sqrt(a1 * a2);
+            var re = rho * speed * chord * N(2) / mu;
+            var edge = re <= N(5e3) ? N(0.15) : T.Max(N(0.15) * TReal.Sqrt(N(5e3) / re), N(0.02));
+            var drag = (edge * across * across + face * w * w) / (speed * speed);
+            force += velocity * -(N(0.5) * rho * speed * area * drag);
+            if (across > T.Zero)
+            {
+                var way = (first * u1 + second * u2) * (T.One / across);
+                var lift = rho * area * Span(a1 * a2 / (chord * chord)) * across * w / speed;
+                force += (way * w - normal * across) * lift;
+            }
+            // 遅い流れの粘性の抵抗（Hölzer & Sommerfeld の式の、Stokes の領域の項）。
+            var equal = Pow(shape.Volume * N(3 / (4 * Math.PI)), N(1.0 / 3));
+            var disc = N(Math.PI) * equal * equal;
+            var slow = T.Max(rho * speed * equal * N(2) / mu, N(1e-6));
+            var projected = (T.Abs(w) * area + N(4) * b * (T.Abs(u1) * a2 + T.Abs(u2) * a1)) / speed;
+            var round = T.Min(N(4) * disc / shape.Area, T.One);
+            var viscous = N(8) / (slow * TReal.Sqrt(disc / T.Max(projected, N(1e-30)))) + N(16) / (slow * TReal.Sqrt(round));
+            force += velocity * -(N(0.5) * rho * speed * disc * viscous);
+        }
+        // 面内の軸のまわりの回転: 回転の揚力と、抵抗。軸が first なら翼弦は a2、翼幅は a1。
+        for (var i = 0; i < 2; i++)
+        {
+            var axis = i == 0 ? first : second;
+            var (chord, half) = i == 0 ? (a2, a1) : (a1, a2);
+            var turn = Vec3<T>.Dot(angular, axis);
+            var share = Span(half / chord);
+            force += Vec3<T>.Cross(axis, velocity) * (rho * N(1.4) * area * chord * turn * share);
+            var resisted = N(Math.PI) * rho * chord * chord * chord * (N(0.05) * speed + N(0.02) * chord * T.Abs(turn)) * turn * N(2) * half;
+            moment += axis * -(resisted * share);
+        }
+        var around3 = Vec3<T>.Dot(angular, normal);
+        if (T.Abs(around3) > T.Zero)
+        {
+            var reach = TReal.Sqrt(a1 * a2);
+            var turning = T.Max(rho * T.Abs(around3) * reach * reach / mu, N(1e-6));
+            moment += normal * -(N(0.5) * rho * T.Abs(around3) * reach * reach * reach * reach * reach * SpinDrag(turning) * around3);
+        }
+    }
+
+    /// <summary>世界の向きから、形の座標へ。</summary>
+    private static Vec3<T> Into(WettedShape<T> shape, Vec3<T> p) => new(Vec3<T>.Dot(p, shape.AxisX), Vec3<T>.Dot(p, shape.AxisY), Vec3<T>.Dot(p, shape.AxisZ));
+
+    private static Vec3<T> Out(WettedShape<T> shape, Vec3<T> p) => shape.AxisX * p.X + shape.AxisY * p.Y + shape.AxisZ * p.Z;
+
+    private static Vec3<T> Each(Vec3<T> p, Vec3<T> q) => new(p.X * q.X, p.Y * q.Y, p.Z * q.Z);
+
+    /// <summary>平らな長方形の板の付加質量の、無限に長い板に対する割合。slender は、長い辺 ÷ 短い辺。</summary>
+    private static T Flat(T slender)
+    {
+        var x = T.One / slender;
+        return x > N(2.0 / 3) ? N(0.69) - (x - N(2.0 / 3)) * N(0.111 * 3)
+            : x > N(0.5) ? N(0.757) - (x - N(0.5)) * N(0.067 * 6)
+            : x > N(1.0 / 3) ? N(0.83) - (x - N(1.0 / 3)) * N(0.073 * 6)
+            : N(1) - x * N(0.17 * 3);
+    }
+
+    /// <summary>
+    /// 薄い板が、周りの媒質を一緒に動かす分（付加質量）を力とモーメントに入れる（Kirchhoff の式）。
+    /// 風を受ける中心のずれ（板の中央より前で支えられる）は、ここの v × (Ma v) のモーメントから生まれる。
+    /// force は重力以外の力。返す force と moment を、質量と慣性だけを持つ剛体の計算に渡すと、付加質量のある動きになる。
+    /// 何かに触れている物と、関節でつないだ物には使わない。
+    /// </summary>
+    public static void Carried(WettedShape<T> shape, T rho, T mass, Vec3<T> gravity, Vec3<T> velocity, Vec3<T> angular, ref Vec3<T> force, ref Vec3<T> moment)
+    {
+        if (rho <= T.Zero || mass <= T.Zero || !IsPlate(shape))
+            return;
+        var size = shape.Size;
+        var thin = ThinAxis(size);
+        var pi = N(Math.PI);
+        var b = thin == 0 ? size.X : thin == 1 ? size.Y : size.Z;
+        var (a1, a2) = thin == 0 ? (size.Y, size.Z) : thin == 1 ? (size.Z, size.X) : (size.X, size.Y);
+        var (short_, long_) = (T.Min(a1, a2), T.Max(a1, a2));
+        var share = Flat(long_ / short_);
+        var normal = share * rho * N(2) * pi * short_ * short_ * long_;
+        var one = rho * pi * b * b * N(2) * a2;
+        var two = rho * pi * b * b * N(2) * a1;
+        // 面内の軸のまわりの付加慣性。軸が first なら翼弦は a2、翼幅は a1。
+        var d1 = a2 * a2 - b * b;
+        var d2 = a1 * a1 - b * b;
+        var spin1 = share * rho * pi * d1 * d1 * a1 * N(0.25);
+        var spin2 = share * rho * pi * d2 * d2 * a2 * N(0.25);
+        var added = thin == 0 ? new Vec3<T>(normal, one, two) : thin == 1 ? new Vec3<T>(two, normal, one) : new Vec3<T>(one, two, normal);
+        var turned = thin == 0 ? new Vec3<T>(T.Zero, spin1, spin2) : thin == 1 ? new Vec3<T>(spin2, T.Zero, spin1) : new Vec3<T>(spin1, spin2, T.Zero);
+        var third = mass * N(1.0 / 3);
+        var inertia = new Vec3<T>(size.Y * size.Y + size.Z * size.Z, size.Z * size.Z + size.X * size.X, size.X * size.X + size.Y * size.Y) * third;
+        var v = Into(shape, velocity);
+        var w = Into(shape, angular);
+        var pushed = Into(shape, force + gravity * mass) - Vec3<T>.Cross(w, Each(added, v)) + Each(added, Vec3<T>.Cross(w, v));
+        var accelerate = new Vec3<T>(pushed.X / (mass + added.X), pushed.Y / (mass + added.Y), pushed.Z / (mass + added.Z));
+        force = Out(shape, accelerate) * mass - gravity * mass;
+        var all = inertia + turned;
+        var torque = Into(shape, moment) - Vec3<T>.Cross(v, Each(added, v)) - Vec3<T>.Cross(w, Each(all, w));
+        var faster = new Vec3<T>(torque.X / all.X, torque.Y / all.Y, torque.Z / all.Z);
+        moment = Out(shape, Each(inertia, faster) + Vec3<T>.Cross(w, Each(inertia, w)));
+    }
+
+    private readonly struct Bare : IPanels<T>
+    {
+        public int Count => 0;
+        public void Get(int index, out Vec3<T> arm, out Vec3<T> area, out T drag) => (arm, area, drag) = (default, default, default);
+    }
+
+    /// <summary>
+    /// 何にも支えられていない薄い板が、刻み h の間に受ける力（浮力と付加質量を含む）。刻みの半分だけ進めた状態で求める（中点法、2次の精度）。
+    /// 刻みの始めの状態で求めると、板を回す付加質量のモーメントのために揺れがだんだん大きくなる。
+    /// </summary>
+    public static void Ahead(WettedShape<T> shape, Surroundings<T> around, T mass, Vec3<T> gravity, Vec3<T> velocity, Vec3<T> angular, T h, out Vec3<T> force, out Vec3<T> moment)
+    {
+        Free(shape, around, mass, gravity, velocity, angular, out force, out moment);
+        var half = h * N(0.5);
+        var size = shape.Size;
+        var inertia = new Vec3<T>(size.Y * size.Y + size.Z * size.Z, size.Z * size.Z + size.X * size.X, size.X * size.X + size.Y * size.Y) * (mass * N(1.0 / 3));
+        var w = new Vec3<T>(Vec3<T>.Dot(angular, shape.AxisX), Vec3<T>.Dot(angular, shape.AxisY), Vec3<T>.Dot(angular, shape.AxisZ));
+        var torque = new Vec3<T>(Vec3<T>.Dot(moment, shape.AxisX), Vec3<T>.Dot(moment, shape.AxisY), Vec3<T>.Dot(moment, shape.AxisZ))
+            - Vec3<T>.Cross(w, new Vec3<T>(inertia.X * w.X, inertia.Y * w.Y, inertia.Z * w.Z));
+        var faster = shape.AxisX * (torque.X / inertia.X) + shape.AxisY * (torque.Y / inertia.Y) + shape.AxisZ * (torque.Z / inertia.Z);
+        var turn = angular * half;
+        var middle = shape;
+        middle.AxisX = Turned(shape.AxisX, turn);
+        middle.AxisY = Turned(shape.AxisY, turn);
+        middle.AxisZ = Turned(shape.AxisZ, turn);
+        Free(middle, around, mass, gravity, velocity + (force * (T.One / mass) + gravity) * half, angular + faster * half, out force, out moment);
+    }
+
+    private static Vec3<T> Turned(Vec3<T> axis, Vec3<T> turn)
+    {
+        var moved = axis + Vec3<T>.Cross(turn, axis);
+        return moved * (T.One / Length(moved));
+    }
+
+    private static void Free(WettedShape<T> shape, Surroundings<T> around, T mass, Vec3<T> gravity, Vec3<T> velocity, Vec3<T> angular, out Vec3<T> force, out Vec3<T> moment)
+    {
+        Act(shape, around, velocity, angular, new Bare(), out force, out moment);
+        force += gravity * (-around.Density * shape.Volume);
+        Carried(shape, around.Density, mass, gravity, velocity, angular, ref force, ref moment);
     }
 
     /// <summary>
