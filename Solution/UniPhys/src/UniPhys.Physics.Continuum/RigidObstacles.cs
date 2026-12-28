@@ -15,11 +15,11 @@ public sealed class RigidObstacles(RigidSolver solids, IReadOnlyList<ContinuumBo
     public IReadOnlyList<ObstacleForm> Forms { get; } = [.. bodies.Select(b =>
     {
         if (b.Exact is { } exact)
-            return new ObstacleForm(exact.Shape.Form.Kind, exact.Shape.Form.Size, exact.Shape.Radius, b.Contact.Friction);
+            return new ObstacleForm(exact.Shape.Form.Kind, exact.Shape.Form.Size, exact.Shape.Radius, b.Contact);
         // 大きな物体では、表面の点の数を抑える。
         var side = b.Max - b.Min;
         var spacing = Math.Max(cellSize, Math.Sqrt(2 * (side.X * side.Y + side.Y * side.Z + side.Z * side.X) / 60_000));
-        return new ObstacleForm(SolidKind.Sampled, side * 0.5, side.Length / 2, b.Contact.Friction, new RigidShape(b, spacing).Samples((b.Min + b.Max) * 0.5));
+        return new ObstacleForm(SolidKind.Sampled, side * 0.5, side.Length / 2, b.Contact, new RigidShape(b, spacing).Samples((b.Min + b.Max) * 0.5));
     })];
 
     public ObstacleState State(int index)
