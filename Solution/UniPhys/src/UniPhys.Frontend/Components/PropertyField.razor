@@ -31,6 +31,7 @@
                         <option value="@material.Key">@L[material.Name]</option>
                     }
                 </select>
+                <MaterialTable Material="@value.Text" />
             }
             else if (Property.Kind == PropertyKind.KindReference)
             {
@@ -53,6 +54,28 @@
             }
         </div>
         break;
+}
+
+@if (Trait.Material.TryGetValue(Property.Key, out var from))
+{
+    <div class="from-material" data-testid="@($"material-state-{id}")">
+        @if (from.State == 0)
+        {
+            <span class="tag" title="@Explain(from)">@L["FromMaterial"]</span>
+            @if (from.TemperatureDependent) { <span>@L["MaterialByTemperature"]</span> }
+            @if (from.OutOfRange) { <span class="caution">@L["MaterialOutOfRange"]</span> }
+            <a href="@from.Url" target="_blank" rel="noopener" title="@from.Source">@L["MaterialSource"]</a>
+        }
+        else if (from.State == 1)
+        {
+            <span class="tag own" title="@Explain(from)">@L["MaterialOverridden"]</span>
+            <button class="link" data-testid="@($"follow-{id}")" disabled="@(!CanEdit)" title="@Explain(from)" @onclick="Follow">@L["MaterialFollow"] (@Shown(from.Value))</button>
+        }
+        else
+        {
+            <span class="tag missing" title="@L["MaterialMissingHint"]">@L["MaterialMissing"]</span>
+        }
+    </div>
 }
 
 @if (Publishable is { } structure)
@@ -94,6 +117,19 @@
 
     /// <summary>描いた時ではなく、今のシーンでの値。</summary>
     private Vec3 VectorOf(string id) => App.Node(id)?.Traits.FirstOrDefault(t => t.Key == Trait.Key)?.Values[Property.Key].Vector ?? new();
+
+    private Task<Result?> Follow() => App.Edit(() => Targets
+        .Where(id => App.Node(id)?.Traits.FirstOrDefault(t => t.Key == Trait.Key)?.Material.TryGetValue(Property.Key, out var m) == true && m.State == 1)
+        .Select(id => new EditItem { FollowMaterial = new() { Id = id, Trait = Trait.Key, Property = Property.Key } }));
+
+    private string Explain(MaterialState material) => material.Note is { } note ? $"{material.Source}\n{L[note]}" : material.Source;
+
+    private string Shown(Value value) => value.KindCase switch
+    {
+        Value.KindOneofCase.Real => $"{MaterialTable.Number(value.Real / Property.Unit.SiPerUnit)} {Property.Unit.Symbol}".TrimEnd(),
+        Value.KindOneofCase.Vector => ToHex(value.Vector),
+        _ => Property.Options.FirstOrDefault(o => o.Key == value.Text) is { } option ? L[option.Name] : value.Text,
+    };
 
     private Task<Result?> Set(Value value) => Change(() => value);
 

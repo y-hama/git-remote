@@ -567,4 +567,21 @@
   <data name="StartGroundHint" xml:space="preserve"><value>Adds a ground and sets the gravity of the Earth</value></data>
   <data name="HelpAddHere" xml:space="preserve"><value>Add an object where you point</value></data>
   <data name="KeyAddHere" xml:space="preserve"><value>Right-click the view, then Add</value></data>
+  <data name="FromMaterial" xml:space="preserve"><value>From material</value></data>
+  <data name="MaterialByTemperature" xml:space="preserve"><value>Temperature dependent</value></data>
+  <data name="MaterialOutOfRange" xml:space="preserve"><value>Outside the measured range (end value)</value></data>
+  <data name="MaterialSource" xml:space="preserve"><value>Source</value></data>
+  <data name="MaterialOverridden" xml:space="preserve"><value>Overridden</value></data>
+  <data name="MaterialFollow" xml:space="preserve"><value>Use material value</value></data>
+  <data name="MaterialMissing" xml:space="preserve"><value>No material value</value></data>
+  <data name="MaterialMissingHint" xml:space="preserve"><value>There is no measured value for this material. The current value (the default or yours) is used, nothing is guessed</value></data>
+  <data name="MaterialAllValues" xml:space="preserve"><value>Material values and sources</value></data>
+  <data name="MaterialCount" xml:space="preserve"><value>{0} of {1}</value></data>
+  <data name="MaterialNoValue" xml:space="preserve"><value>No value</value></data>
+  <data name="MaterialRange" xml:space="preserve"><value>Table from {0} to {1} K</value></data>
+  <data name="MaterialSpread" xml:space="preserve"><value>Range in source: {0} to {1} {2}</value></data>
+  <data name="MaterialDomain0" xml:space="preserve"><value>Mechanics</value></data>
+  <data name="MaterialDomain1" xml:space="preserve"><value>Heat</value></data>
+  <data name="MaterialDomain2" xml:space="preserve"><value>Electricity and magnetism</value></data>
+  <data name="MaterialDomain3" xml:space="preserve"><value>Light</value></data>
 </root>
