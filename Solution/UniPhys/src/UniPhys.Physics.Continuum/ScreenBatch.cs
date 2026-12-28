@@ -45,6 +45,8 @@ public sealed class ScreenBatch : IRigidMotion
     private readonly Dictionary<int, (Vector3D Force, Vector3D Torque)> loads = [];
     private double pushed;
 
+    public IReadOnlyList<(Vector3D Arm, double Force)> Supports() => batch.Supports(0);
+
     public bool Movable(int body) => parts[body].Moves;
 
     public void SetLoad(int body, Vector3D push, Vector3D torque)

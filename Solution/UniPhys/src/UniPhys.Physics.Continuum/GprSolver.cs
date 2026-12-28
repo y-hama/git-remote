@@ -15,15 +15,21 @@ public struct GprState<T> where T : unmanaged, INumber<T>
     public T Energy;
     /// <summary>質量 ×（変形していない状態への写像の勾配 A − I）。引いたまま持つと、小さな変形が FP32 の丸めで失われない。</summary>
     public Mat3<T> Distortion;
+    /// <summary>質量 × 相当塑性ひずみ。</summary>
+    public T Plastic;
+    /// <summary>塑性変形で失われ、まだ熱として数えていないエネルギー。</summary>
+    public T Released;
 
     public static GprState<T> operator +(GprState<T> a, GprState<T> b) => new()
     {
         Mass = a.Mass + b.Mass, Momentum = a.Momentum + b.Momentum, Energy = a.Energy + b.Energy, Distortion = a.Distortion + b.Distortion,
+        Plastic = a.Plastic + b.Plastic, Released = a.Released + b.Released,
     };
 
     public static GprState<T> operator *(GprState<T> a, T s) => new()
     {
         Mass = a.Mass * s, Momentum = a.Momentum * s, Energy = a.Energy * s, Distortion = a.Distortion * s,
+        Plastic = a.Plastic * s, Released = a.Released * s,
     };
 }
 
@@ -31,6 +37,8 @@ public struct GprMaterial<T> where T : unmanaged, INumber<T>
 {
     /// <summary>変形していない時の密度、体積弾性率、横波の速さの2乗、縦波と横波の速さ。</summary>
     public T Density, Bulk, ShearSpeed2, LongitudinalSpeed, ShearSpeed;
+    /// <summary>降伏応力、硬化係数、硬化が止まる降伏応力。降伏応力が 0 なら弾性体。</summary>
+    public T Yield, Hardening, Limit;
 }
 
 public struct GprGrid
@@ -67,6 +75,8 @@ public struct GprCell<T> where T : unmanaged, INumber<T>
     public Mat3<T> EdgeDistortion;
     public Vec3<T> Velocity;
     public Mat3<T> Distortion;
+    /// <summary>質量あたりの、相当塑性ひずみと、まだ熱として数えていないエネルギー。</summary>
+    public T Plastic, Released;
 }
 
 /// <summary>1つの格子が、内部の応力と表面の力から受ける変化率。</summary>
@@ -194,7 +204,11 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
             ShearSpeed2 = TReal.From(Math.Pow(k.ShearSpeed / units.Speed, 2)),
             LongitudinalSpeed = TReal.From(k.LongitudinalSpeed / units.Speed),
             ShearSpeed = TReal.From(k.ShearSpeed / units.Speed),
+            Yield = TReal.From((k.Plasticity?.Yield ?? 0) / units.Stress),
+            Hardening = TReal.From((k.Plasticity?.Hardening ?? 0) / units.Stress),
+            Limit = TReal.From((k.Plasticity?.Limit ?? 0) / units.Stress),
         }).ToArray());
+        Yields = kinds.Any(k => k.Plasticity is not null);
 
         state = accelerator.Allocate1D(initial);
         next = accelerator.Allocate1D<GprState<T>>(initial.Length);
@@ -257,8 +271,39 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
     public double Time { get; private set; }
     public long Steps { get; private set; }
 
-    /// <summary>摩擦で熱になったエネルギー [J]。</summary>
-    public double Heat => obstacles.Heat;
+    /// <summary>摩擦と塑性変形で熱になったエネルギー [J]。塑性の分は、<see cref="TakeReleased"/> で数えた分。</summary>
+    public double Heat => obstacles.Heat + released;
+
+    /// <summary>降伏する物体があるか。</summary>
+    public bool Yields { get; }
+    private double released;
+
+    /// <summary>
+    /// 前に呼んだ後に塑性変形で失われたエネルギー [J] を、格子ごとに返す。返した分は、物体のエネルギーから熱へ移す。
+    /// </summary>
+    public IReadOnlyList<(int Body, Vector3D Point, double Heat)> TakeReleased()
+    {
+        var values = state.GetAsArray1D();
+        var unit = units.Mass * units.Speed * units.Speed;
+        var taken = new List<(int, Vector3D, double)>();
+        for (var i = 0; i < values.Length; i++)
+        {
+            if (values[i].Released == T.Zero)
+                continue;
+            var heat = TReal.ToDouble(values[i].Released) * unit;
+            released += heat;
+            taken.Add((i / grid.Cells, Center(i % grid.Cells), heat));
+            values[i].Energy -= values[i].Released;
+            values[i].Released = T.Zero;
+        }
+        if (taken.Count > 0)
+            state.CopyFromCPU(values);
+        return taken;
+    }
+
+    /// <summary>格子ごとの、質量と相当塑性ひずみ。並びは <see cref="Read"/> と同じ。</summary>
+    public IEnumerable<(double Mass, double Strain)> PlasticStrains() => state.GetAsArray1D()
+        .Select(q => q.Mass > T.Zero ? (TReal.ToDouble(q.Mass) * units.Mass, TReal.ToDouble(q.Plastic) / TReal.ToDouble(q.Mass)) : default);
 
     /// <summary>前に呼んだ後に摩擦で出た熱 [J] を、格子ごとに返す。Other は、触れた剛体の番号か、−1−物体の番号。</summary>
     /// <remarks>1つの格子が2つの相手に触れた時は、熱の全部を、後に数えた相手との間で出たとみなす。</remarks>
@@ -401,6 +446,8 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
             return new();
         var inverse = T.One / q.Mass;
         var c = new GprCell<T> { Mass = q.Mass, Energy = q.Energy * inverse, Velocity = q.Momentum * inverse, Distortion = q.Distortion * inverse };
+        c.Plastic = q.Plastic * inverse;
+        c.Released = q.Released * inverse;
         c.Fill = T.Min(T.One, c.Mass / (material.Density * (T.One + c.Distortion.DeterminantMinusOne())));
         return c;
     }
@@ -855,6 +902,7 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
                 q.Momentum += push;
                 q.Energy += Vec3<T>.Dot(push, d.Velocity + c.Velocity) * TReal.From(0.5) + (Internal(d) - Internal(c)) * mass;
                 q.Distortion += (d.Distortion + c.Distortion * -T.One) * mass;
+                q.Plastic += (d.Plastic - c.Plastic) * mass;
             }
         }
         to[index] = q;
@@ -1088,7 +1136,7 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
             ? from.Mass * Passing(from, axis, up, thickness)
             : from.Mass + Smooth(from.Mass - behind.Mass, ahead.Mass - from.Mass) * shift;
         var moved = density * speed * dt;
-        return new() { Mass = moved, Momentum = q.Velocity * moved, Energy = q.Energy * moved, Distortion = q.Distortion * moved };
+        return new() { Mass = moved, Momentum = q.Velocity * moved, Energy = q.Energy * moved, Distortion = q.Distortion * moved, Plastic = q.Plastic * moved, Released = q.Released * moved };
     }
 
     private static void ShareBlock(Index1D block, int size, GprGrid grid, ArrayView<GprCell<T>> all, ArrayView<GprLoad<T>> loads, ArrayView<GprLoad<T>> shares)
@@ -1227,7 +1275,10 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
             var keep = Hold(c);
             var gradient = load.Gradient * (keep / c.Fill) + own.Gradient * (T.One - keep);
             q.Distortion += (gradient + c.Distortion * gradient) * (-dt * c.Mass);
-            q.Distortion = ElasticLaw.Relax<T, TReal>(Unrotated(q.Distortion * (T.One / c.Mass)), materials[body]) * c.Mass;
+            var relaxed = ElasticLaw.Relax<T, TReal>(Unrotated(q.Distortion * (T.One / c.Mass)), q.Plastic * (T.One / c.Mass), materials[body]);
+            q.Distortion = relaxed.Distortion * c.Mass;
+            q.Plastic += relaxed.Flow * c.Mass;
+            q.Released += relaxed.Released * c.Mass;
         }
         to[index] = q;
     }
@@ -1348,6 +1399,7 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         if (noRight) dr = dl;
         shift -= at;
         c.Energy += Smooth(dl.Energy, dr.Energy) * shift;
+        c.Plastic += Smooth(dl.Plastic, dr.Plastic) * shift;
         c.Velocity += Smooth(dl.Velocity, dr.Velocity) * shift;
         var (l, r) = (dl.Distortion, dr.Distortion);
         c.Distortion += new Mat3<T>
@@ -1360,10 +1412,10 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
     }
 
     /// <summary>l から r への差を、間隔 apart で割った傾き。</summary>
-    private static (T Energy, Vec3<T> Velocity, Mat3<T> Distortion) Difference(GprCell<T> l, GprCell<T> r, T apart)
+    private static (T Energy, Vec3<T> Velocity, Mat3<T> Distortion, T Plastic) Difference(GprCell<T> l, GprCell<T> r, T apart)
     {
         var inverse = T.One / T.Max(apart, TReal.From(0.5));
-        return ((r.Energy - l.Energy) * inverse, (r.Velocity - l.Velocity) * inverse, (r.Distortion + l.Distortion * -T.One) * inverse);
+        return ((r.Energy - l.Energy) * inverse, (r.Velocity - l.Velocity) * inverse, (r.Distortion + l.Distortion * -T.One) * inverse, (r.Plastic - l.Plastic) * inverse);
     }
 
     private static Vec3<T> Smooth(Vec3<T> l, Vec3<T> r) => new(Smooth(l.X, r.X), Smooth(l.Y, r.Y), Smooth(l.Z, r.Z));
