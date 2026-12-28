@@ -809,9 +809,6 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
 
     public void Dispose()
     {
-        var bytes = System.Runtime.InteropServices.MemoryMarshal.AsBytes(state.GetAsArray1D().AsSpan());
-        lock (typeof(WaterSolver<T, TReal>))
-            System.IO.File.AppendAllText("/tmp/waterhash.txt", $"{grid.X}x{grid.Y}x{grid.Z} {bodies.Count} {Steps} {Iterations} {Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes))}\n");
         foreach (var buffer in new IDisposable[] { state, next, start, cells, faces, velocity, change, nearby, lag, heading, drag, lead, pressure, residual, shaped, direction, sweep, image, sums, pair, motions, distances, gaps, still, grips, weights, pushes, replies, given })
             buffer.Dispose();
         multigrid.Dispose();
