@@ -300,6 +300,8 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .center.closed > .split-h { visibility: hidden; }
 .stats-panel > .tabs .warning { align-self: center; flex: 1 1 0; min-width: 80px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0 8px; }
 .stats-panel .stats-toggle { margin-left: auto; }
+.rubber { position: absolute; z-index: 3; border: 1px solid var(--focus); background: #2aa9a022; pointer-events: none; }
+.rubber[hidden] { display: none; }
 /* 材質の値の状態と一覧 */
 .from-material { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 11px; color: var(--muted); margin: -4px 0 8px; }
 .from-material .tag { border: 1px solid var(--accent); color: var(--focus); border-radius: 3px; padding: 0 4px; }
