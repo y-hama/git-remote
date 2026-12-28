@@ -23,13 +23,15 @@ public sealed class WaterField : IDisposable
     {
         Heat = heat;
         (this.gravity, this.solids, density, viscosity) = (gravity, solids, material.Density, material.Viscosity);
-        double Outside(Vector3D p) => Enumerable.Range(0, boxes.Count).Select(b => solids!.Distance(b, p)).DefaultIfEmpty(1).Min();
+        // 今は無い固体は、水を押しのけない。条件で出入りする固体は、領域を削る理由にしない。
+        double Outside(Vector3D p) => Enumerable.Range(0, boxes.Count).Where(solids!.Present).Select(b => solids.Distance(b, p)).DefaultIfEmpty(1).Min();
+        double Lasting(Vector3D p) => Enumerable.Range(0, boxes.Count).Where(b => held?.Contains(b) != true).Select(b => solids!.Distance(b, p)).DefaultIfEmpty(1).Min();
         var (low, high) = Domain(shape, boxes);
         CellSize = Math.Cbrt((high.X - low.X) * (high.Y - low.Y) * (high.Z - low.Z) / maxCells);
         // 固体だけの層を外側から除く。除いた分だけ、格子を細かくできる。
         for (var k = 0; k < 2; k++)
         {
-            (low, high) = Trim(low, high, CellSize, p => Outside(p) < 0);
+            (low, high) = Trim(low, high, CellSize, p => Lasting(p) < 0);
             CellSize = Math.Cbrt((high.X - low.X) * (high.Y - low.Y) * (high.Z - low.Z) / maxCells);
         }
         int Count(double length) => Math.Max(4, (int)Math.Round(length / CellSize));

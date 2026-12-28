@@ -62,7 +62,7 @@ public sealed class ChargeField : IRemoteForces
     public Vector3D[] Field(Vector3D[] at, IReadOnlyList<double> volumes)
     {
         var now = Now();
-        return Array.ConvertAll(at, p => now.Select((s, i) => Field(s, volumes[i], p)).Aggregate(Vector3D.Zero, (a, b) => a + b));
+        return Array.ConvertAll(at, p => now.Select((s, i) => holders.Present(charges[i].Index) ? Field(s, volumes[i], p) : Vector3D.Zero).Aggregate(Vector3D.Zero, (a, b) => a + b));
     }
 
     /// <summary>質量を電荷に置き換えた物体1つが、点 at に作る電場。</summary>
@@ -97,7 +97,8 @@ public sealed class ChargeField : IRemoteForces
     {
         for (var a = 0; a < charges.Length; a++)
         for (var b = a + 1; b < charges.Length; b++)
-            if ((holders.Moves(charges[a].Index) || holders.Moves(charges[b].Index)) && !holders.Together(charges[a].Index, charges[b].Index))
+            if ((holders.Moves(charges[a].Index) || holders.Moves(charges[b].Index)) && !holders.Together(charges[a].Index, charges[b].Index)
+                && holders.Present(charges[a].Index) && holders.Present(charges[b].Index))
                 yield return (a, b);
     }
 }

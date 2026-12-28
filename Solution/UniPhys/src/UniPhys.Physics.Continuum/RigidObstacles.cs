@@ -28,6 +28,7 @@ public sealed class RigidObstacles(RigidSolver solids, IReadOnlyList<ContinuumBo
         return new(pose, solids.VelocityAt(index, pose.Position), solids.Speed(index).Angular);
     }
 
+    public bool Present(int index) => solids.Present(index);
     public void Push(int index, Vector3D impulse, Vector3D at, Vector3D turn) => solids.Push(index, impulse, at, turn);
     public void Advance(double time) => remote.Advance(time);
     public double LongestStep => longestStep;

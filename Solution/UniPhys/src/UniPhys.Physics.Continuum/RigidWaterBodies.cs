@@ -76,15 +76,18 @@ public sealed class RigidWaterBodies : IWaterBodies
             var b = bodies[i];
             var hold = solids.Hold(first[i]);
             var pose = solids.Placement(first[i]);
-            (b.Position, b.Orientation) = (pose.Transform(hold.Center) - origin, pose.Rotation);
+            // 今は無い固体は、水に届かない遠くに置く。
+            (b.Position, b.Orientation) = (solids.Present(first[i]) ? pose.Transform(hold.Center) - origin : away, pose.Rotation);
             var (before, (velocity, angular)) = (b.Velocity, Speed(i));
-            (b.Velocity, b.Angular) = (velocity, angular);
-            var free = b.Lightness > 0 ? gravity : Vector3D.Zero;
+            (b.Velocity, b.Angular) = solids.Present(first[i]) ? (velocity, angular) : default;
+            var free = b.Lightness > 0 && solids.Present(first[i]) ? gravity : Vector3D.Zero;
             // 床などに支えられている間は、支える力の分も含めた加速度が、次も続くとみなす。ぶつかった時の急な変化は続かない。
             var felt = time > 0 ? (velocity - before) * (1 / time) : free;
             b.Acceleration = b.Lightness > 0 && felt.Length <= 2 * gravity.Length ? felt : free;
         }
     }
+
+    private static readonly Vector3D away = new(0, 0, -1e6);
 
     private static Vector3D Least(Vector3D a, Vector3D b) => new(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Min(a.Z, b.Z));
     private static Vector3D Most(Vector3D a, Vector3D b) => new(Math.Max(a.X, b.X), Math.Max(a.Y, b.Y), Math.Max(a.Z, b.Z));
