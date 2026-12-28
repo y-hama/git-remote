@@ -149,6 +149,8 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         await Expect(page.GetByTestId("multi-note")).ToContainTextAsync("2");
         await page.GetByTestId("duplicate").ClickAsync();
         await Expect(page.GetByTestId("node")).ToHaveCountAsync(4);
+        // 選択が写しに移るまで待つ。
+        await Expect(Node(page, "直方体02")).ToHaveAttributeAsync("aria-selected", "true");
         await Expect(page.Locator("[data-testid=node][aria-selected=true]")).ToHaveCountAsync(2);
         var copies = (await app.Scenes.GetSceneAsync(new())).Nodes.Where(n => n.Name is not ("直方体01" or "球体01")).ToList();
         Assert.All(copies, c => Assert.True(c.Position.X > ball.Position.X));
