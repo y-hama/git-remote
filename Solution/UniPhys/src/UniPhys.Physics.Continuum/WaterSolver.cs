@@ -220,6 +220,8 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     private readonly WaterSolids<T> solids;
     private readonly Action<Index1D, int, int, ArrayView<WaterCell<T>>, ArrayView<T>, ArrayView<T>> gather;
     private readonly Action<Index1D, int, T, ArrayView<Vec3<T>>, ArrayView<WaterState<T>>> lean;
+    /// <summary>直前のステップの、圧力で直した後の状態。今の時刻の速度を求めるのに使う。</summary>
+    private readonly MemoryBuffer1D<WaterState<T>, Stride1D.Dense> previous;
     private readonly Action<Index1D, int, WaterRules<T>, T, ArrayView<WaterState<T>>, ArrayView<WaterCell<T>>, ArrayView<Vec3<T>>> note;
     private readonly Action<Index1D, int, WaterRules<T>, ArrayView<WaterState<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>> spread;
     private readonly Action<Index1D, int, T, ArrayView<WaterCell<T>>, ArrayView<T>> shift;
@@ -287,6 +289,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         start = accelerator.Allocate1D<WaterState<T>>(grid.Cells);
         cells = accelerator.Allocate1D<WaterCell<T>>(grid.Cells);
         faces = accelerator.Allocate1D<Vec3<T>>(grid.Cells);
+        previous = accelerator.Allocate1D(new WaterState<T>[grid.Cells]);
         this.velocity = accelerator.Allocate1D<Vec3<T>>(grid.Cells);
         change = accelerator.Allocate1D(new Vec3<T>[grid.Cells]);
         nearby = accelerator.Allocate1D(new Vec3<T>[grid.Cells]);
@@ -416,6 +419,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             }
         }
         // 動かす間も圧力は働き続ける。半ステップ分を先に加えて動かし、動かした後に引くと、渦が余分に弱まらない。
+        state.View.CopyTo(previous.View);
         lean(active, blockSize, TReal.From(dt / 2), nearby.View, state.View);
         shape(active, blockSize, rules, solids, state.View, cells.View);
         begin(active, blockSize, rules, cells.View, start.View);
@@ -890,12 +894,17 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     public FluidPoint[] Read()
     {
         var (values, before, p) = (state.GetAsArray1D(), cells.GetAsArray1D(), pressure.GetAsArray1D());
+        var last = previous.GetAsArray1D();
         // 速度は次のステップの中間まで進めてあるので、直前の値との間で今の時刻の値を求める。
         Vector3D Velocity(int i)
         {
             if (values[i].Mass <= T.Zero)
                 return Vector3D.Zero;
-            var (old, now) = (ToVector(before[i].Velocity), ToVector(values[i].Momentum) * (1 / TReal.ToDouble(values[i].Mass)));
+            var now = ToVector(values[i].Momentum) * (1 / TReal.ToDouble(values[i].Mass));
+            // 半分より多く水のある格子は、前と今の圧力で直した速度の間で求める（どちらも縮まない流れ）。
+            // 運んだ直後の値（圧力を加える前）を使うと、渦のように圧力と移流がつり合う流れで、時間刻みに比例する誤差が出る。
+            // 水の少ない格子は、前の時刻にはそこに水が無いことがあるので、運んだ直後の値を使う。
+            var old = last[i].Mass > TReal.From(0.5) && values[i].Mass > TReal.From(0.5) ? ToVector(last[i].Momentum) * (1 / TReal.ToDouble(last[i].Mass)) : ToVector(before[i].Velocity);
             return (old + (now - old) * share) * units.Speed;
         }
         return [.. values.Select((q, i) => new FluidPoint(TReal.ToDouble(q.Mass) * units.Density, lastStep > 0 ? TReal.ToDouble(p[i]) / lastStep * units.Stress : 0, Velocity(i)))];
@@ -927,7 +936,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
 
     public void Dispose()
     {
-        foreach (var buffer in new IDisposable[] { state, next, start, cells, faces, velocity, change, nearby, lag, heading, drag, lead, pressure, residual, shaped, direction, sweep, image, sums, pair, motions, distances, gaps, still, grips, weights, pushes, replies, given })
+        foreach (var buffer in new IDisposable[] { previous, state, next, start, cells, faces, velocity, change, nearby, lag, heading, drag, lead, pressure, residual, shaped, direction, sweep, image, sums, pair, motions, distances, gaps, still, grips, weights, pushes, replies, given })
             buffer.Dispose();
         multigrid.Dispose();
         reduction.Dispose();
