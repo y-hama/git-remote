@@ -11,6 +11,7 @@
     @Menu("File", @<text>
         @Item("new-scene", "New", () => App.New())
         <hr />
+        @Item("samples", "OpenSamples", App.OpenSamples)
         @Keyed("open", "Open", "Ctrl+O", () => { App.Open(); return Task.CompletedTask; })
         @Keyed("save", "Save", "Ctrl+S", App.Save)
         @Keyed("save-as", "SaveAs", "Ctrl+Shift+S", () => { App.SaveAs(); return Task.CompletedTask; })
@@ -29,13 +30,13 @@
         @Keyed("edit-delete", "Delete", "Delete", App.DeleteSelected, App.CanEdit && App.Selected.Length > 0)
     </text>)
     @Menu("Simulation", @<text>
-        @Item("play", "Play", () => App.Control(Action.Play), !running)
-        @Item("pause", "Pause", () => App.Control(Action.Pause), running)
-        @Item("step", "Step", () => App.Control(Action.Step), !running)
-        @Item("reset", "Reset", () => App.Control(Action.Reset), s?.State != RunStateData.RunStopped)
+        @Keyed("play", "Play", "Space", () => App.Control(Action.Play), !running)
+        @Keyed("pause", "Pause", "Space", () => App.Control(Action.Pause), running)
+        @Keyed("step", "Step", ".", () => App.Control(Action.Step), !running)
+        @Keyed("reset", "Reset", "Home", () => App.Control(Action.Reset), s?.State != RunStateData.RunStopped)
         <hr />
         <div class="caption">@L["TimeScale"]</div>
-        @foreach (var scale in new[] { 1e-4, 1e-3, 0.01, 0.1, 0.5, 1, 2, 10, 100, 1e4 })
+        @foreach (var scale in TimeScales)
         {
             @Choice($"×{scale}", s?.TimeScale == scale, () => App.Control(Action.TimeScale, scale))
         }
@@ -72,14 +73,31 @@
     @Menu("Tools", @<text>
         @Item("devices", "Devices", App.ShowDevices)
     </text>)
+    @Menu("Help", @<text>
+        @Keyed("help-controls", "Controls", "F1", () => { App.ShowHelp(true); return Task.CompletedTask; })
+    </text>)
     <span class="run-state @(running ? "on" : "")" data-testid="run-state">
         <span class="state">@L[recording ? "RecordingNow" : running ? "Running" : s?.State == RunStateData.RunPaused ? "Paused" : "Stopped"]</span>
         <span class="number">t = @Numbers.Clock(s?.Time ?? 0, L["Days"], L["Years"])</span>
     </span>
+    <label class="time-scale" title="@L["TimeScaleHint"]">@L["TimeScale"]
+        <select data-testid="quick-time-scale" value="@Scale(s?.TimeScale ?? 1)" @key="App.Refusals" disabled="@(s is null || recording)"
+                @onchange="e => App.Control(Action.TimeScale, double.Parse((string)e.Value!, System.Globalization.CultureInfo.InvariantCulture))">
+            @foreach (var scale in TimeScales)
+            {
+                <option value="@Scale(scale)">×@Scale(scale)</option>
+            }
+            @if (s is not null && !TimeScales.Contains(s.TimeScale))
+            {
+                <option value="@Scale(s.TimeScale)">×@Scale(s.TimeScale)</option>
+            }
+        </select>
+    </label>
     <div class="run-buttons" role="toolbar" aria-label="@L["Simulation"]">
-        @Icon("quick-play", "Play", "M4 2.5v11l9-5.5z", Action.Play, s is not null && !running && !recording)
-        @Icon("quick-pause", "Pause", "M4 3h3v10H4zM9 3h3v10H9z", Action.Pause, running && !recording)
-        @Icon("quick-reset", "Reset", "M3 3h2v10H3zM13 3v10L6 8z", Action.Reset, s is not null && s.State != RunStateData.RunStopped && !recording)
+        @Icon("quick-play", "Play", "Space", "M4 2.5v11l9-5.5z", Action.Play, s is not null && !running && !recording)
+        @Icon("quick-pause", "Pause", "Space", "M4 3h3v10H4zM9 3h3v10H9z", Action.Pause, running && !recording)
+        @Icon("quick-step", "Step", ".", "M3 2.5v11l8-5.5zM11 3h2.5v10H11z", Action.Step, s is not null && !running && !recording)
+        @Icon("quick-reset", "Reset", "Home", "M3 3h2v10H3zM13 3v10L6 8z", Action.Reset, s is not null && s.State != RunStateData.RunStopped && !recording)
     </div>
 </nav>
 @if (open is not null)
@@ -89,6 +107,8 @@
 
 @code {
     private string? open;
+    private static readonly double[] TimeScales = [1e-4, 1e-3, 0.01, 0.1, 0.5, 1, 2, 10, 100, 1e4];
+    private static string Scale(double value) => value.ToString("0.#########", System.Globalization.CultureInfo.InvariantCulture);
 
     private RenderFragment Menu(string key, RenderFragment items) => @<div class="menu">
         <button class="@(open == key ? "open" : "")" data-testid="@($"menu-{key}")" aria-haspopup="menu" aria-expanded="@(open == key ? "true" : "false")"
@@ -103,8 +123,8 @@
         @<button role="menuitem" data-testid="@id" disabled="@(!enabled)" @onclick="() => Run(action)">@L[key]</button>;
 
     /// <summary>メニューを開かずに押せる、実行制御のボタン。</summary>
-    private RenderFragment Icon(string id, string key, string path, Action action, bool enabled) =>
-        @<button data-testid="@id" title="@L[key]" aria-label="@L[key]" disabled="@(!enabled)" @onclick="() => Run(() => App.Control(action))">
+    private RenderFragment Icon(string id, string key, string keys, string path, Action action, bool enabled) =>
+        @<button data-testid="@id" title="@($"{L[key]} ({keys})")" aria-label="@L[key]" disabled="@(!enabled)" @onclick="() => Run(() => App.Control(action))">
             <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="@path" /></svg>
         </button>;
 

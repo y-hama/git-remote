@@ -19,7 +19,7 @@ public sealed class WaterField : IDisposable
     /// <param name="wholes">まとまって動く剛体の番号。</param>
     /// <param name="maxCells">格子の数の目安。</param>
     /// <param name="step">Run に渡す時間。</param>
-    public WaterField(Accelerator accelerator, FluidMaterial material, BodyShape shape, Vector3D velocity, Vector3D gravity, RigidSolver? solids, IReadOnlyList<(Vector3D Min, Vector3D Max, bool Fixed)> boxes, IReadOnlyList<int[]> wholes, long maxCells, double step, WaterHeat? heat = null)
+    public WaterField(Accelerator accelerator, FluidMaterial material, BodyShape shape, Vector3D velocity, Vector3D gravity, RigidSolver? solids, IReadOnlyList<(Vector3D Min, Vector3D Max, bool Fixed)> boxes, IReadOnlyList<int[]> wholes, long maxCells, double step, WaterHeat? heat = null, IReadOnlySet<int>? held = null)
     {
         Heat = heat;
         (this.gravity, this.solids, density, viscosity) = (gravity, solids, material.Density, material.Viscosity);
@@ -38,7 +38,7 @@ public sealed class WaterField : IDisposable
         // 端数は、底を合わせて、上と左右に分ける。
         origin = new((low.X + high.X - Size.X) / 2, (low.Y + high.Y - Size.Y) / 2, low.Z);
         if (solids is not null)
-            bodies = new(solids, wholes, [.. boxes.Select(b => (b.Min, b.Max))], gravity, origin, Size);
+            bodies = new(solids, wholes, [.. boxes.Select(b => (b.Min, b.Max))], gravity, origin, Size, held);
 
         double Fill(Vector3D center)
         {
@@ -253,6 +253,8 @@ public sealed class WaterField : IDisposable
         return new(mass, momentum, angular, kinetic, 0) { Potential = potential };
     }
 
+    /// <summary>反復の上限に達し、目標まで解けなかった回数（圧力と粘性）。</summary>
+    public long Unfinished => solver.Unfinished;
     public Surface? Surface() => WaterSurface.Of(solver.Fill(), grid.X, grid.Y, grid.Z, origin, CellSize);
 
     public void Dispose() => solver.Dispose();

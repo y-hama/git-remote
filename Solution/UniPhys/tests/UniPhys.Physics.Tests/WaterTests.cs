@@ -40,6 +40,10 @@ public sealed class WaterTests : IDisposable
     [Fact]
     public void Flow_between_walls_develops_as_in_theory() => Assert.InRange(FluidScenarios.Poiseuille(WaterScenarios.Filled(Single), 8, 0.3), 0, 0.01);
 
+    /// <summary>粘りが強く、刻みが粘性で決まる流れでも、発達の途中の速さが理論と合う（粘性を時間の中央で解く）。終わりの速度で解くと 2.6% ずれる。</summary>
+    [Fact]
+    public void Viscous_flow_stays_accurate_with_long_steps() => Assert.InRange(FluidScenarios.Poiseuille(WaterScenarios.Filled(Single), 8, 0.5, reynolds: 0.1), 0, 0.006);
+
     /// <summary>水面が無くても、圧力が決まり、長く動かしても崩れない。</summary>
     [Fact]
     public void Full_box_of_water_stays_still()

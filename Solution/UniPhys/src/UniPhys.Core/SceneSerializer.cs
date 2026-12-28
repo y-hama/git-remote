@@ -34,6 +34,7 @@ public static class SceneSerializer
             ["format"] = sceneFormat,
             ["version"] = CurrentVersion,
             ["method"] = scene.Method.ToString(),
+            ["detail"] = scene.Detail,
             ["gravity"] = Write(scene.Gravity),
             ["timeScale"] = scene.TimeScale,
             ["view"] = new JsonObject
@@ -171,6 +172,8 @@ public static class SceneSerializer
                 Method = Get<string>(root, "method") is var method && Enum.GetNames<ElasticMethod>().Contains(method) ? Enum.Parse<ElasticMethod>(method)
                     : throw Fail($"不明な解き方「{method}」です", $"Unknown method \"{method}\""),
             };
+        if (root["detail"] is not null)
+            scene = scene with { Detail = Get<int>(root, "detail") is >= Detail.Coarsest and <= Detail.Finest and var level ? level : throw Fail("細かさの値が正しくありません", "The level of detail is invalid") };
         if (root["gravity"] is not null)
             scene = scene with { Gravity = ReadVector(root["gravity"]) };
         if (root["timeScale"] is not null)

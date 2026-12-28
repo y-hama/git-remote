@@ -7,6 +7,10 @@
     <strong>@L["LearningOpen"]</strong>
     <button aria-pressed="@(App.CodeTab ? "false" : "true")" data-testid="learning-tab-unit" @onclick="() => App.ShowTab(false)">@L["LearningUnit"]</button>
     <button aria-pressed="@(App.CodeTab ? "true" : "false")" data-testid="learning-tab-code" @onclick="() => App.ShowTab(true)">@L["LearningCode"]</button>
+    @if (App.Setup is not null)
+    {
+        <button class="run" data-testid="learning-run" disabled="@App.Preparing" @onclick="() => App.LearningAct(LearningAction.LearningRun)">▶ @L[App.Preparing ? "LearningPreparing" : "LearningRun"]</button>
+    }
     @if (!App.CodeTab)
     {
         <button data-testid="learning-recopy" title="@L["LearningRecopyHint"]" @onclick="() => App.LearningAct(LearningAction.LearningRecopy)">@L["LearningRecopy"]</button>
@@ -34,7 +38,6 @@
         @Number("image", "LearningImage", s.ImageSize, v => s.ImageSize = (int)v)
         @Number("seed", "LearningSeed", s.Seed, v => s.Seed = (int)v)
         <label><input type="checkbox" style="width:auto" data-testid="learning-fluid" checked="@s.Fluid" @onchange="e => Change(e.Value is true)" />@L["LearningWithFluid"]<InfoMark Text="@L["LearningWithFluidHint"]" /></label>
-        <button class="run" data-testid="learning-run" disabled="@App.Preparing" @onclick="() => App.LearningAct(LearningAction.LearningRun)">▶ @L[App.Preparing ? "LearningPreparing" : "LearningRun"]</button>
     }
 </nav>
 

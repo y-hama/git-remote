@@ -463,7 +463,8 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
 
     public override Task<FileList> ListFiles(ListFilesRequest request, ServerCallContext context)
     {
-        var directory = request.Parts ? PartsFolder() : request.Directory.Length > 0 ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(request.Directory))
+        var directory = request.Parts ? PartsFolder() : request.Samples && configuration["folder"] is { Length: > 0 } shipped ? Path.GetFullPath(shipped)
+            : request.Directory.Length > 0 ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(request.Directory))
             : engine.State.Path is { } current && Path.GetDirectoryName(current) is { } own && Directory.Exists(own) ? own
             : configuration["folder"] is { Length: > 0 } folder && Directory.Exists(folder) ? Path.GetFullPath(folder)
             : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -471,12 +472,14 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
         try
         {
             var info = new DirectoryInfo(directory);
+            var catalog = Catalog.Read(directory);
             list.Entries.Add(info.EnumerateDirectories().Where(d => !d.Name.StartsWith('.') && !d.Attributes.HasFlag(FileAttributes.Hidden))
                 .OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)
-                .Select(d => new FileEntry { Name = d.Name, Path = d.FullName, IsDirectory = true }));
+                .Select(d => catalog.Describe(new FileEntry { Name = d.Name, Path = d.FullName, IsDirectory = true })));
+            // index.json に書いた順に並べ、書いていない物は後ろに名前の順で並べる。
             list.Entries.Add(info.EnumerateFiles().Where(f => request.Extensions.Any(x => f.Name.EndsWith(x, StringComparison.OrdinalIgnoreCase)))
-                .OrderBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase)
-                .Select(f => new FileEntry { Name = f.Name, Path = f.FullName }));
+                .OrderBy(f => catalog.Order(f.Name)).ThenBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase)
+                .Select(f => catalog.Describe(new FileEntry { Name = f.Name, Path = f.FullName })));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -488,6 +491,9 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
 
 public sealed class SimulationApi(Engine engine) : SimulationService.SimulationServiceBase
 {
+    public override Task MeasureDetail(DetailRequest request, IServerStreamWriter<DetailReport> responseStream, ServerCallContext context) =>
+        DetailMeasurement.Run(engine, request, responseStream, context.CancellationToken);
+
     public override async Task<Result> Control(ControlRequest request, ServerCallContext context)
     {
         // 学んだ動きを持つ体があるシーンは、再生すると、体が自分で動く。一時停止やリセットで終わる。

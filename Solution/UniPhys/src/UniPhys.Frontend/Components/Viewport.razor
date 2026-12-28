@@ -57,6 +57,18 @@
             <button data-testid="timeline-now" disabled="@(!status.HasViewTime)" @onclick="() => App.SetView(new() { ViewTime = -1 })">@L["TimelineNow"]</button>
         </div>
     }
+    @* 何も置いていない時の入口。物を置くと消える。 *@
+    @if (App.Scene is { Nodes.Count: 0, Path.Length: 0 } && App.Status is { State: RunStateData.RunStopped } && App.Status.Learning?.Editing != true && App.FileDialog is null)
+    {
+        <div class="start" data-testid="start">
+            <p>@L["StartTitle"]</p>
+            <div>
+                <button class="primary" data-testid="start-samples" @onclick="App.OpenSamples">@L["OpenSamples"]</button>
+                <button data-testid="start-open" @onclick="App.Open">@L["Open"]</button>
+            </div>
+            <p class="note">@L["StartHint"]</p>
+        </div>
+    }
     <div class="modes">
         @foreach (var (kind, key) in Modes)
         {
@@ -71,6 +83,7 @@
                 }
             </select>
         </label>
+        <button data-testid="help" title="@($"{L["Controls"]} (F1)")" aria-label="@L["Controls"]" @onclick="() => App.ShowHelp(true)">?</button>
     </div>
 </section>
 

@@ -27,8 +27,8 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
     /// <summary>状態の合計の並び。</summary>
     public const int Time = 0, Heat = 1, Work = 2, SupportTime = 3, LastStep = 4, TimeRest = 5, BiasTime = 6;
     // 系の外との出入り。動かない物から受けた力積（運動量3、角運動量3）と、条件で出入りした分、条件で置き直した分。
-    public const int Wall = 7, Entered = 13, Applied = 24, Sums = 35;
-    public const int Steps = 0, Failure = 1, OldCount = 2, MostContacts = 3, Fresh = 4, MostBounce = 5, Counts = 9;
+    public const int Wall = 7, Entered = 13, Applied = 24, Sums = 36, Residue = 35;
+    public const int Steps = 0, Failure = 1, OldCount = 2, MostContacts = 3, Fresh = 4, MostBounce = 5, Counts = 11, Unsettled = 9, Cut = 10;
     // 時刻0からの合計。速さの原因を調べる時に使う。
     public const int SubSteps = 6, BounceCalls = 7, BounceSweeps = 8;
     /// <summary>関節の種類。JointKind と同じ順。</summary>
@@ -464,6 +464,8 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
                 var gap = c.W(at + 6);
                 if (impacts >= maxImpacts || closing <= c.W(at + 8))
                 {
+                    if (closing > c.W(at + 8))
+                        c.SI(c.At.CountWhole + Cut, c.SI(c.At.CountWhole + Cut) + 1);
                     c.WI(ContactWhole(c, i) + 4, 1);
                     held++;
                 }
@@ -787,6 +789,50 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
         if (shared)
             Sweep(c, count, drives, maxSweeps, true);
         Sweep(c, count, drives, count == 0 ? maxDrivenSweeps : maxSweeps, false);
+        var left = Remaining(c, count, drives);
+        if (left > T.Zero)
+        {
+            c.SI(c.At.CountWhole + Unsettled, c.SI(c.At.CountWhole + Unsettled) + 1);
+            c.S(c.At.SumAt + Residue, T.Max(c.S(c.At.SumAt + Residue), left));
+        }
+    }
+
+    /// <summary>1つずつ直した後に、速さに残った誤り。力積が作る速さの変化の <see cref="BatchSize.Exact"/> 倍までなら、解けているので 0。</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static T Remaining(in BatchCell<T, TMemory> c, int count, int drives)
+    {
+        var speeds = c.At.RateAt;
+        T left = T.Zero, made = T.Zero;
+        for (var i = 0; i < count; i++)
+        {
+            var at = Contact(c, i);
+            T mass = c.W(at + 13), old = c.W(at + 15);
+            if (!(mass > T.Zero))
+                continue;
+            var push = T.Max(T.Zero, old - (Rate(c, i * 3, speeds) + c.W(at + 10)) * mass);
+            left = T.Max(left, T.Abs(push - old) / mass);
+            made = T.Max(made, old / mass);
+            var slide = c.W(at + 14);
+            if (!(c.W(at + 12) > T.Zero) || !(slide > T.Zero))
+                continue;
+            T u0 = c.W(at + 16), v0 = c.W(at + 17);
+            T u = u0 - Rate(c, i * 3 + 1, speeds) * slide, v = v0 - Rate(c, i * 3 + 2, speeds) * slide;
+            T length = TReal.Sqrt(u * u + v * v), limit = c.W(at + 12) * old;
+            if (length > limit)
+                (u, v) = (u * limit / length, v * limit / length);
+            left = T.Max(left, T.Max(T.Abs(u - u0), T.Abs(v - v0)) / slide);
+        }
+        for (var d = 0; d < drives; d++)
+        {
+            var at = Driven(c, d);
+            var mass = c.W(at);
+            if (!(mass > T.Zero))
+                continue;
+            var push = c.W(at + 5);
+            left = T.Max(left, T.Abs(Judge(c, d, Rate(c, count * 3 + d, speeds)) - push) / mass);
+            made = T.Max(made, T.Abs(push) / mass);
+        }
+        return left > N(BatchSize.Exact) * made ? left : T.Zero;
     }
 
     /// <summary>力の配分を先に決める点か。関節でつながった物が、動かない物に触れる所。</summary>
@@ -1366,6 +1412,8 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
         AddTo(c, Heat, energy - Kinetic(c));
         c.SI(c.At.CountWhole + BounceCalls, c.SI(c.At.CountWhole + BounceCalls) + 1);
         c.SI(c.At.CountWhole + BounceSweeps, c.SI(c.At.CountWhole + BounceSweeps) + k);
+        if (k >= 100_000 && busy)
+            c.SI(c.At.CountWhole + Cut, c.SI(c.At.CountWhole + Cut) + 1);
         if (k > c.SI(c.At.CountWhole + MostBounce))
             c.SI(c.At.CountWhole + MostBounce, k);
     }

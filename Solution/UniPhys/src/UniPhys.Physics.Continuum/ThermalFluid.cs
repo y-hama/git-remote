@@ -88,6 +88,8 @@ public sealed class ThermalFluid<T, TReal> : IDisposable where T : unmanaged, IN
     public double Time { get; private set; }
     /// <summary>連立方程式を解くための繰り返しの、これまでの合計。</summary>
     public long Iterations { get; private set; }
+    /// <summary>反復の上限に達し、目標まで解けなかった連立方程式の数。0 でなければ、結果にその分の解き残しがある。</summary>
+    public long Unfinished { get; private set; }
 
     public void Step(int count = 1)
     {
@@ -102,7 +104,8 @@ public sealed class ThermalFluid<T, TReal> : IDisposable where T : unmanaged, IN
             var rate = Sum();
             aim(blocks, blockSize, T.Zero, residual.View, direction.View);
             var goal = tolerance * tolerance * grid.Cells * 3;
-            for (var i = 0; i < MostIterations && rate > goal; i++)
+            var i = 0;
+            for (; i < MostIterations && rate > goal; i++)
             {
                 apply(blocks, blockSize, rules, direction.View, image.View, sums.View);
                 var curve = Sum();
@@ -115,6 +118,8 @@ public sealed class ThermalFluid<T, TReal> : IDisposable where T : unmanaged, IN
                 rate = now;
                 Iterations++;
             }
+            if (i == MostIterations && rate > goal)
+                Unfinished++;
             finish(blocks, blockSize, rules, middle.View, velocity.View, excess.View);
             Time += TimeStep;
         }

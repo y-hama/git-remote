@@ -26,6 +26,7 @@ service SceneService {
 
 service SimulationService {
   rpc Control(ControlRequest) returns (Result);
+  rpc MeasureDetail(DetailRequest) returns (stream DetailReport);   // 今のシーンを細かさを変えて時刻0から計算し、速さと誤差を測る。切ると中止する
   rpc Operate(OperateRequest) returns (Result);   // 関節のモーターとブレーキを操作する。次に呼ぶまで、その操作が続く
 }
 
@@ -166,6 +167,7 @@ message SceneData {
   double light_speed = 17;   // 0 なら実際の値
   bool denoise = 18;
   repeated MeshData meshes = 19;   // 作ったメッシュ
+  int32 detail = 20;   // 計算の細かさ。0 が標準
 }
 
 // code と回し方。何を学ばせるかは、ユーザが決める
@@ -286,11 +288,11 @@ message ConnectRequest {
   bool allow_reset = 5;
 }
 message ConnectResult { Result result = 1; repeated string joints = 2; }   // joints は、加えた関節の ID
-message ListFilesRequest { string directory = 1; repeated string extensions = 2; bool parts = 3; }   // parts は、グループやメッシュを置く共通のフォルダを開く
+message ListFilesRequest { string directory = 1; repeated string extensions = 2; bool parts = 3; bool samples = 4; }   // parts は、グループやメッシュを置く共通のフォルダを開く。samples は、見本のシーンのフォルダを開く
 message FileList { string directory = 1; string parent = 2; repeated FileEntry entries = 3; Text error = 4; }
 message SampleList { repeated Sample samples = 1; }
 message Sample { Text name = 1; string path = 2; bool structure = 3; }   // structure でないものは、基本の物として並べる
-message FileEntry { string name = 1; string path = 2; bool is_directory = 3; }
+message FileEntry { string name = 1; string path = 2; bool is_directory = 3; Text title = 4; Text note = 5; }   // title と note は、フォルダの index.json がある時の題名と説明
 
 message EditRequest {
   repeated EditItem edits = 1;   // すべて成功した時だけ適用する
@@ -312,6 +314,7 @@ message EditItem {
     PropertyEdit set_property = 11;
     Method set_method = 12;
     Vec3 set_gravity = 13;
+    int32 set_detail = 30;
     FixJoints fix_joints = 14;
     FlagEdit set_structure = 15;
     StructurePropertyEdit add_structure_property = 16;
@@ -517,3 +520,32 @@ message OutputData { int64 id = 1; OutputKindData kind = 2; OutputPhaseData phas
 message DeviceList { repeated DeviceData devices = 1; repeated string roles = 2; }  // roles は物理・描画・解析の順のデバイス ID
 message DeviceData { string id = 1; string name = 2; string kind = 3; int64 memory_bytes = 4; string failure = 5; }
 message AssignRequest { int32 role = 1; string device = 2; }
+
+// ---- 計算の細かさ（Project.md D-300）----
+
+message DetailRequest {
+  int32 finest = 1;    // 測る、いちばん細かい段階
+  double budget = 2;   // いちばん細かい段階を進める、実際の時間 [s]
+}
+message DetailReport {
+  optional int32 measuring = 1;     // これから測る段階。測り終えたら無し
+  DetailRow row = 2;                // 1つの段階の結果
+  double speed = 4;                 // 目標の速さ（シーンの時間倍率）
+  Text message = 5;                 // 測れない理由や、格子が無いこと
+}
+message DetailRow {
+  int32 level = 1;
+  repeated GridData grids = 2;
+  double preparation = 3;    // [s]
+  double step_seconds = 4;   // 1ステップの計算時間 [s]
+  double reached = 5;        // 進めたシミュレーション時間 [s]
+  double speed = 6;          // 実時間に対する速さ
+  optional double position = 7;      // いちばん細かい段階との、位置の差 [m]
+  optional double energy = 8;        // エネルギーの差の割合
+  optional double temperature = 9;   // 平均の温度の差 [K]
+  double mass_error = 10;
+  double momentum_error = 11;
+  double energy_error = 12;
+  Text failure = 13;
+}
+message GridData { Text name = 1; int64 cells = 2; double size = 3; }

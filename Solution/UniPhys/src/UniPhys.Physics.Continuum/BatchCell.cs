@@ -74,6 +74,11 @@ internal static class BatchSize
     public const int MostEdges = 12;
     /// <summary>これより行が多い時は、連立方程式を解くより、1つずつ直す方が速い。</summary>
     public const int MostDense = 48;
+    /// <summary>
+    /// 解けたとみなす、残った速さの誤り ÷ 力積が作る速さの変化。単精度の丸め（2^-23）の 64 倍。
+    /// 画面（倍精度）と学習（単精度）で同じになるよう、精度によらない値にする。
+    /// </summary>
+    public const double Exact = 64.0 / (1 << 23);
 }
 
 /// <summary>データの読み書きの仕方。</summary>

@@ -11,7 +11,7 @@ public sealed record Confirmation(string Title, string Message, string Accept, F
 
 /// <param name="Parts">グループやメッシュを置く、共通のフォルダを初めに開く。</param>
 /// <param name="Current">今使っているファイル。あれば、そのフォルダを初めに開き、そのファイルを選んでおく。</param>
-public sealed record FileDialog(bool Save, ImmutableArray<string> Extensions, string Name, Func<string, Task> OnChoose, bool Parts = false, string Current = "", FileChoice? Choice = null);
+public sealed record FileDialog(bool Save, ImmutableArray<string> Extensions, string Name, Func<string, Task> OnChoose, bool Parts = false, string Current = "", FileChoice? Choice = null, bool Samples = false);
 
 /// <summary>保存の画面で、名前と一緒に選ぶ項目。</summary>
 /// <param name="Options">選択肢の文言のキー。</param>
@@ -28,7 +28,7 @@ public sealed record PhysicsSample(double Time, PhysicsData Data);
 /// バックエンドの状態の写しと、画面だけの状態。1人で使うため、全タブで共有する。
 /// 値の先回りの書き換えはせず、バックエンドの結果だけを表示する。
 /// </summary>
-public sealed class AppState : BackgroundService
+public sealed partial class AppState : BackgroundService
 {
     public static readonly ImmutableArray<string> SceneFiles = [".uniphys.json"], MeshFiles = [".stl", ".obj"], GroupFiles = [".uniphys-group.json"], LearningFiles = [".uniphys-learn.json"], ResultFiles = [".uniphys-policy.json"], PlanFiles = [".uniphys-plan.json"];
 
@@ -535,6 +535,10 @@ public sealed class AppState : BackgroundService
         switch (command)
         {
             case "escape": Dismiss(); break;
+            case "help": ShowHelp(!Helping); break;
+            case "play-pause": if (!learningScreen) await TogglePlay(); break;
+            case "step": if (!learningScreen && !Recording && Status.State != RunStateData.RunRunning) await Control(ControlRequest.Types.Action.Step); break;
+            case "reset": if (!learningScreen && !Recording && Status.State != RunStateData.RunStopped) await Control(ControlRequest.Types.Action.Reset); break;
             case "save": if (learningScreen) SaveLearning(); else await Save(); break;
             case "save-as": if (learningScreen) SaveLearning(); else SaveAs(); break;
             case "open": if (learningScreen) LoadLearning(); else Open(); break;
@@ -547,6 +551,20 @@ public sealed class AppState : BackgroundService
         }
     }
 
+    private bool Recording => Status?.Output is { Kind: OutputKindData.OutputRecording, Phase: OutputPhaseData.OutputWorking };
+
+    private Task TogglePlay() => Recording ? Task.CompletedTask
+        : Control(Status?.State == RunStateData.RunRunning ? ControlRequest.Types.Action.Pause : ControlRequest.Types.Action.Play);
+
+    /// <summary>操作方法の一覧を出している。</summary>
+    public bool Helping { get; private set; }
+
+    public void ShowHelp(bool shown)
+    {
+        Helping = shown;
+        Changed?.Invoke();
+    }
+
     /// <summary>Esc で、開いている画面を閉じる。何かを実行する方は選ばない。</summary>
     private void Dismiss()
     {
@@ -555,10 +573,14 @@ public sealed class AppState : BackgroundService
             Confirm(null);
             c.OnCancel?.Invoke();
         }
+        else if (Helping)
+            ShowHelp(false);
         else if (FileDialog is not null)
             ShowFiles(null);
         else if (DeviceDialog is not null)
             HideDevices();
+        else if (DetailDialog is not null)
+            HideDetail();
         else if (ChoosingStructure is not null)
             ChooseStructureProperties(null);
         else if (Results is not null)
@@ -753,6 +775,13 @@ public sealed class AppState : BackgroundService
         return Task.CompletedTask;
     });
 
+    /// <summary>見本のシーンのフォルダを開く。自分のファイルを開いた後でも、見本へ戻れる。</summary>
+    public void OpenSamples() => IfSaved(() =>
+    {
+        ShowFiles(new(false, SceneFiles, "", async path => Report(await Call(scenes.LoadSceneAsync(new() { Path = path }))), Samples: true));
+        return Task.CompletedTask;
+    });
+
     public async Task Save()
     {
         if (Scene is { Path.Length: > 0 } scene)
@@ -888,11 +917,11 @@ public sealed class AppState : BackgroundService
     /// <summary>ファイル名に使えない文字を置き換える。</summary>
     private static string FileName(string name) => string.Concat(name.Select(c => char.IsControl(c) || "/\\:*?\"<>|".Contains(c) ? '_' : c));
 
-    public async Task<FileList?> List(string directory, IEnumerable<string> extensions, bool parts = false)
+    public async Task<FileList?> List(string directory, IEnumerable<string> extensions, bool parts = false, bool samples = false)
     {
         try
         {
-            return await scenes.ListFilesAsync(new() { Directory = directory, Extensions = { extensions }, Parts = parts });
+            return await scenes.ListFilesAsync(new() { Directory = directory, Extensions = { extensions }, Parts = parts, Samples = samples });
         }
         catch (RpcException e)
         {

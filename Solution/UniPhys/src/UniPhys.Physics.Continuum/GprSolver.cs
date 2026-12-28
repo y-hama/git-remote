@@ -149,7 +149,7 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
     public readonly record struct Contacts(int Bodies, int Obstacles, T Ahead, T Time);
 
     /// <param name="courant">最も速い弾性波が1ステップに進む距離。格子の幅を1とする。3方向の流束を同時に足すため、1/3 より小さくする。</param>
-    public GprSolver(Accelerator accelerator, ContinuumGrid domain, IReadOnlyList<ContinuumBody> bodies, double courant = 0.25, Vector3D gravity = default, IObstacles? obstacles = null)
+    public GprSolver(Accelerator accelerator, ContinuumGrid domain, IReadOnlyList<ContinuumBody> bodies, double courant = 0.33, Vector3D gravity = default, IObstacles? obstacles = null)
         : this(accelerator, domain, [.. bodies.Select(b => b.Material)], ContinuumUnits.For(domain, bodies),
             [.. bodies.SelectMany(b => Fill(b, domain, ContinuumUnits.For(domain, bodies)))], courant, [.. bodies.Select(b => b.Contact.Friction)], gravity,
             new(accelerator, ContinuumUnits.For(domain, bodies), obstacles, Vector3D.Zero, new Vector3D(domain.X, domain.Y, domain.Z) * domain.CellSize))

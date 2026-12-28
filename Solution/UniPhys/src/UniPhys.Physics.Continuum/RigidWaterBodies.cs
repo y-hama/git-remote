@@ -10,11 +10,12 @@ public sealed class RigidWaterBodies : IWaterBodies
     private readonly int[] first;
     private readonly WaterBody[] bodies;
 
+    /// <param name="held">条件で置き場所や有無が決まり、押されても動かない物体の番号。</param>
     /// <param name="wholes">まとまりごとの、物体の番号。</param>
     /// <param name="boxes">物体ごとの、時刻0に物体を囲む直方体（ワールド座標）。</param>
     /// <param name="origin">水の領域の角のワールド座標。</param>
     /// <param name="extent">水の領域の大きさ。動かない固体は、この外では形を調べない。</param>
-    public RigidWaterBodies(RigidSolver solids, IReadOnlyList<int[]> wholes, IReadOnlyList<(Vector3D Min, Vector3D Max)> boxes, Vector3D gravity, Vector3D origin, Vector3D extent)
+    public RigidWaterBodies(RigidSolver solids, IReadOnlyList<int[]> wholes, IReadOnlyList<(Vector3D Min, Vector3D Max)> boxes, Vector3D gravity, Vector3D origin, Vector3D extent, IReadOnlySet<int>? held = null)
     {
         (this.solids, this.gravity, this.origin) = (solids, gravity, origin);
         first = [.. wholes.Select(w => w[0])];
@@ -25,7 +26,10 @@ public sealed class RigidWaterBodies : IWaterBodies
             var high = members.Select(m => boxes[m].Max).Aggregate(Most) - hold.Center;
             if (!solids.Movable(members[0]))
                 (low, high) = (Most(low, origin - hold.Center), Least(high, origin + extent - hold.Center));
-            return new WaterBody(p => members.Min(m => solids.Distance(m, solids.Placement(m).Transform(p + hold.Center))), low, Most(low, high), hold.Lightness, hold.Turning);
+            // 押されても動かないように重くした物は、水からは動かせない固体とする。
+            var fixture = held is not null && members.Any(held.Contains);
+            return new WaterBody(p => members.Min(m => solids.Distance(m, solids.Placement(m).Transform(p + hold.Center))), low, Most(low, high),
+                fixture ? 0 : hold.Lightness, fixture ? default : hold.Turning) { Held = fixture };
         })];
         Read(0);
     }

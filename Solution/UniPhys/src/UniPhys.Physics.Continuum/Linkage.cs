@@ -388,6 +388,13 @@ internal sealed class Speeds
             watched[links] = [.. links.Members.Index().Where(m => watch?.Contains(m.Item) ?? true).Select(m => m.Index)];
     }
 
+    /// <summary>すべての速度を 0 にする。</summary>
+    public void Stop()
+    {
+        Array.Clear(velocity);
+        Array.Clear(angular);
+    }
+
     /// <summary>関節が許さない動きの成分が target になるまで、関節の力積を加える。</summary>
     public void Aim(Linkage links, double[]? target)
     {

@@ -64,8 +64,10 @@ public struct WaterMotion<T> where T : unmanaged, INumber<T>
     public Vec3<T> Corner;
     public T Spacing;
     public int X, Y, Z, Start;
-    /// <summary>動く固体なら 1。</summary>
+    /// <summary>位置や有無が変わりうる固体なら 1。形を毎回調べ直す。</summary>
     public int Moves;
+    /// <summary>水に押されて動く固体なら 1。ほかの固体と触れ合う所に、水の入るすき間を残す。</summary>
+    public int Free;
 }
 
 /// <summary>固体が水から受ける力積と、中心のまわりの角力積。または、それによる速度と角速度の変化。</summary>
@@ -144,8 +146,12 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     /// <summary>固体の力積1つが持つ数の個数（力積と角力積の3成分ずつ）。</summary>
     private const int Parts6 = 6;
     private readonly Reduction<T> reduction;
-    /// <summary>1ステップに粘性が伝わる広さの上限。格子の面積を1とする。陰的に解くので 1/6 を超えてもよいが、変化の途中の精度のために抑える。</summary>
-    private const double MostDiffusion = 1;
+    /// <summary>
+    /// 1ステップに粘性が伝わる広さの上限。格子の面積を1とする。陰的に解くので 1/6 を超えてもよいが、変化の途中の精度のために抑える。
+    /// 中点法（<see cref="Viscous"/>）では、固体が動かない流れは 4 でも理論との差が格子の粗さの分にとどまる。
+    /// 動く固体があると、固体と水の結び付きの誤差が増える（沈む球で、20 格子は 6.5% から 7.5%、32 格子は 3.1% から 3.4%）ので、1 にする。
+    /// </summary>
+    private const double MostDiffusion = 4, MostDiffusionWithBodies = 1;
     /// <summary>冷えて粘る所で、1ステップに粘性が伝わる広さの上限。これより粘る所は、この粘りとみなす。連立方程式を単精度で解けるようにするため。</summary>
     public const double Thickest = 1000;
     private readonly int blockSize, blocks;
@@ -362,6 +368,8 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     public long Steps { get; private set; }
     /// <summary>圧力を求めるための繰り返しの、これまでの合計。</summary>
     public long Iterations { get; private set; }
+    /// <summary>反復の上限に達し、目標まで解けなかった連立方程式の数。0 でなければ、結果にその分の解き残しがある。</summary>
+    public long Unfinished { get; private set; }
 
     public void Step(int count = 1)
     {
@@ -441,6 +449,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     private void Project(double force, double ahead, double half)
     {
         var pushed = new Twist[bodies.Count];
+        var coasting = new Twist[bodies.Count];
         if (bodies.Count > 0)
         {
             buoy(blocks, blockSize, rules, solids, TReal.From(force), cells.View, pushes.View);
@@ -449,6 +458,8 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             {
                 var b = bodies[i];
                 motion[i] = new Twist((b.Velocity + b.Acceleration * half) * (1 / units.Speed), b.Angular * units.Time);
+                // 固体の速度には重力が力をかける時間の分だけ先に入っているので、その前の速度に戻す。
+                coasting[i] = new Twist((b.Velocity + b.Acceleration * (half - force * units.Time)) * (1 / units.Speed), motion[i].Angular);
             }
             var softened = Soften(pushed);
             for (var i = 0; i < bodies.Count; i++)
@@ -459,7 +470,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         rescale(blocks, blockSize, TReal.From(lastStep > 0 ? force / lastStep : 0), cells.View, pressure.View);
         lift(blocks, blockSize, 0, cells.View, next.View, velocity.View, lead.View);
         if (viscosity * force > 0)
-            Rub(force, pushed);
+            Viscous(force, pushed, coasting);
         predict(blocks, blockSize, rules, solids, TReal.From(force), cells.View, velocity.View, faces.View);
         Reply(pressure);
         weave(blocks, blockSize, rules, solids, cells.View, links);
@@ -485,6 +496,31 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     }
 
     private void Push(int body, Twist push) => others!.Push(body, push.Linear * (units.Mass * units.Speed), push.Angular * (units.Mass * units.Speed * units.Length));
+
+    /// <summary>
+    /// 粘性を、時間の中央の速度で解く（中点法）。半分の時間を <see cref="Rub"/> で陰的に解き、同じ変化をもう半分続けたものを終わりの速度にする。
+    /// 時間について2次の精度になり、終わりの速度で解くより、大きな刻みで理論に合う。解く回数は増えない。
+    /// </summary>
+    /// <param name="coasting">力を加える前の、固体の速度と角速度。</param>
+    private void Viscous(double force, Twist[] total, Twist[] coasting)
+    {
+        var given = total.ToArray();
+        for (var i = 0; i < bodies.Count; i++)
+            motion[i] = (motion[i] + coasting[i]) * 0.5;
+        if (bodies.Count > 0)
+            Upload();
+        rescale(blocks, blockSize, TReal.From(0.5), cells.View, pressure.View);
+        Rub(force / 2, total);
+        rescale(blocks, blockSize, TReal.From(2), cells.View, pressure.View);
+        lift(blocks, blockSize, 3, cells.View, next.View, velocity.View, lead.View);
+        for (var i = 0; i < bodies.Count; i++)
+        {
+            motion[i] = motion[i] * 2 + coasting[i] * -1;
+            total[i] = total[i] * 2 + given[i] * -1;
+        }
+        if (bodies.Count > 0)
+            Upload();
+    }
 
     /// <summary>粘性による速度の変化を、陰的に解く。粘りが強くても、時間刻みを縮めずに済む。</summary>
     /// <param name="total">固体が受けた力積。粘性の分を加える。</param>
@@ -512,7 +548,8 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         turn = Soften(behind);
         behind.CopyTo(weigh, 0);
         var goal = Math.Pow(1e-5 * Math.Max(fast, 1e-6), 2) * grid.Cells;
-        for (var n = 0; n < MostIterations && rate > goal; n++)
+        var n = 0;
+        for (; n < MostIterations && rate > goal; n++)
         {
             Send(turn);
             rub(blocks, blockSize, rules, solids, TReal.From(force), 1, cells.View, replies.View, heading.View, drag.View, image.View, pushes.View, sums.View);
@@ -542,6 +579,8 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             rate = now;
             Iterations++;
         }
+        if (n == MostIterations && rate > goal)
+            Unfinished++;
         lift(blocks, blockSize, 2, cells.View, next.View, velocity.View, lead.View);
         for (var i = 0; i < bodies.Count; i++)
         {
@@ -687,25 +726,43 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         }
     }
 
-    /// <summary>固体ごとに、表面までの距離の表を作る。表の間隔は、格子の幅の半分か、形の大きさの 1/96 の粗い方。</summary>
+    /// <summary>すべての固体の距離の表の点の数の目安。水の格子の数に対する倍率と、下限。</summary>
+    private const double TablePointsPerCell = 16, LeastTablePoints = 16e6;
+
+    /// <summary>固体ごとに、表面までの距離の表を作る。表の間隔は格子の幅の半分。表が大きくなりすぎる固体だけ、粗くする。</summary>
+    /// <remarks>
+    /// 表を補間すると、角の近くで間隔の 1/4 ほどずれる。間隔が格子の幅より粗いと、ずれが <see cref="Seam"/> を超え、
+    /// 固体の中に、水の入る体積があるように見える格子ができる。そこに水がたまると、実際には無い速い流れが出て、時間の刻みも短くなる。
+    /// </remarks>
     private (WaterMotion<T>[] Motions, T[] Distances) Tables()
     {
         var (found, table) = (new WaterMotion<T>[bodies.Count], new List<T>());
+        // 水の格子を細かくしたら、固体の形も同じように細かく表せるようにする。
+        var points = Math.Max(LeastTablePoints, TablePointsPerCell * grid.Cells);
         for (var i = 0; i < bodies.Count; i++)
         {
             var size = bodies[i].Max - bodies[i].Min;
-            var spacing = Math.Max(0.5 * units.Length, Math.Max(size.X, Math.Max(size.Y, size.Z)) / 96);
+            double Most(double h) => (size.X / h + 5) * (size.Y / h + 5) * (size.Z / h + 5);
+            var spacing = 0.5 * units.Length;
+            while (Most(spacing) > points / bodies.Count)
+                spacing *= 1.05;
             var corner = bodies[i].Min - new Vector3D(1, 1, 1) * (2 * spacing);
             int Points(double length) => (int)Math.Ceiling(length / spacing) + 5;
             var (nx, ny, nz) = (Points(size.X), Points(size.Y), Points(size.Z));
-            found[i] = new() { Corner = ToReal(corner * (1 / units.Length)), Spacing = TReal.From(spacing / units.Length), X = nx, Y = ny, Z = nz, Start = table.Count, Moves = Moves(bodies[i]) ? 1 : 0 };
-            for (var k = 0; k < nx * ny * nz; k++)
-                table.Add(TReal.From(bodies[i].Distance(corner + new Vector3D(k % nx, k / nx % ny, k / (nx * ny)) * spacing) / units.Length));
+            found[i] = new() { Corner = ToReal(corner * (1 / units.Length)), Spacing = TReal.From(spacing / units.Length), X = nx, Y = ny, Z = nz, Start = table.Count, Moves = Moves(bodies[i]) ? 1 : 0, Free = Free(bodies[i]) ? 1 : 0 };
+            // 点は互いに独立なので、分けて調べる。
+            var values = new T[nx * ny * nz];
+            var (body, unit) = (bodies[i], units.Length);
+            Parallel.For(0, values.Length, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 1) },
+                k => values[k] = TReal.From(body.Distance(corner + new Vector3D(k % nx, k / nx % ny, k / (nx * ny)) * spacing) / unit));
+            table.AddRange(values);
         }
         return (found, [.. table]);
     }
 
-    private static bool Moves(WaterBody body) => body.Lightness > 0 || body.Softness.Trace > 0;
+    private static bool Moves(WaterBody body) => body.Held || Free(body);
+
+    private static bool Free(WaterBody body) => body.Lightness > 0 || body.Softness.Trace > 0;
 
     /// <summary>圧力の連立1次方程式を、前処理つきの共役勾配法で解く。</summary>
     /// <remarks>1回の繰り返しに要る2つの内積を、同時に求める（Chronopoulos–Gear の並べ方）。求まる値は普通の並べ方と同じで、GPU の計算を待つ回数が半分になる。</remarks>
@@ -726,7 +783,8 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         var step = rate / curve;
         var keep = 0.0;
         // curve が正でなければ、丸めの範囲まで解けている。
-        for (var i = 0; i < MostIterations && left > goal && curve > 0; i++)
+        var turns = 0;
+        for (; turns < MostIterations && left > goal && curve > 0; turns++)
         {
             var (now, bend, remaining) = Advance(step, keep);
             left = remaining;
@@ -736,6 +794,8 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             rate = now;
             Iterations++;
         }
+        if (turns == MostIterations && left > goal)
+            Unfinished++;
 
         // 解と残りを step だけ進め、残りと前処理した値の内積、次の向きの内積、残りの大きさを返す。
         // 残りの大きさ（残り × 残り ÷ 対角）は、前処理の方法によらず、解き終えたかの基準にする。
@@ -777,7 +837,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         // 熱は陽的に解くので、1ステップに伝わる広さを、安定な範囲に抑える。
         if (diffusivity > 0)
             step = Math.Min(step, 0.1 / diffusivity);
-        return viscosity > 0 ? Math.Min(step, MostDiffusion / viscosity) : step;
+        return viscosity > 0 ? Math.Min(step, (bodies.Any(Moves) ? MostDiffusionWithBodies : MostDiffusion) / viscosity) : step;
     }
 
     /// <summary>格子ごとの状態。密度は、水が占める割合 × 水の密度。</summary>
@@ -1109,6 +1169,9 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
                 velocity[i] = cells[i].Velocity;
             else if (stage == 2)
                 velocity[i] = velocity[i] - lead[i];
+            else if (stage == 3)
+                // 時間の中央の速度から、終わりの速度を求める。
+                velocity[i] = velocity[i] + velocity[i] - cells[i].Velocity;
             else
             {
                 lead[i] = cells[i].Mass > T.Zero ? pushed[i].Momentum * (T.One / cells[i].Mass) - velocity[i] : new();
@@ -1658,7 +1721,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             if ((near >> IntrinsicMath.Min(b, 63) & 1) == 0)
                 continue;
             var d = Look(solids, solids.Motions[b], Apart(rules, p - solids.Motions[b].Center));
-            if (solids.Motions[b].Moves == 0)
+            if (solids.Motions[b].Free == 0)
                 (still, next) = d < still ? (d, still) : (still, T.Min(next, d));
             else
                 (first, second) = d < first ? (d, first) : (first, T.Min(second, d));
@@ -1666,7 +1729,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         // 触れ合う固体の表面にも、実際にはわずかなすき間があり、水が入り込んで圧力を伝える。これが無いと、底に置いた物が浮かない。
         var between = first + T.Min(still, second);
         var widen = between > TReal.From(-0.5) ? T.Max(T.Zero, TReal.From(Film) - between) * TReal.From(0.5) : T.Zero;
-        // 水槽の床と壁のように、動かない固体どうしが触れ合う所には、すき間を残さない。両側が塞ぐ分を足すと、継ぎ目がちょうど閉じる。
+        // 水槽の床と壁や仕切りのように、水に押されて動くことのない固体どうしが触れ合う所には、すき間を残さない。両側が塞ぐ分を足すと、継ぎ目がちょうど閉じる。
         // 距離の表は、物体の角の近くで少しずれる。その分だけ開いて残ると、継ぎ目の中の水が速く流れ続けるので、広げて閉じる。
         var join = still + next < TReal.From(2 * Seam) ? TReal.From(-Seam) : T.Zero;
         return T.Max(Covered(first + widen), T.Min(T.One, Covered(still + widen + join) + Covered(next + widen + join)));

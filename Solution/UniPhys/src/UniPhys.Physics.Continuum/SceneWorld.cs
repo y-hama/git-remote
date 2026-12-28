@@ -8,9 +8,43 @@ namespace UniPhys.Physics.Continuum;
 /// <param name="CellsAcross">最も薄い弾性体の、厚さの半分あたりの格子の数。</param>
 /// <param name="MaxCells">弾性体を囲む格子の数の上限。超える時は格子を粗くする。</param>
 /// <param name="WaterCells">水を解く格子の数。</param>
+/// <param name="HeatCells">熱を解く格子の数。</param>
 public sealed record WorldDetail(int CellsAcross, long MaxCells, long WaterCells = 20_000, long HeatCells = 20_000)
 {
-    public static WorldDetail For(Accelerator accelerator) => accelerator.AcceleratorType == AcceleratorType.CPU ? new(6, 60_000) : new(16, 2_000_000, 1_000_000, 500_000);
+    /// <summary>格子の数の基準にする、GPU のメモリ量（8 GB。Project.md D-09）。</summary>
+    private const double baseMemory = 8.0 * (1L << 30);
+
+    /// <summary>剛体の、厚さの半分あたりの格子の数。</summary>
+    public int RigidCells { get; init; } = 8;
+    /// <summary>1つの剛体の表面の、格子の数の上限。</summary>
+    public double SurfaceCells { get; init; } = 60_000;
+
+    /// <summary>
+    /// デバイスの能力に合わせた標準。GPU の格子の数の上限は、基準より多いメモリに比例して増やす。
+    /// 少ないメモリや遅いデバイスでは減らさない（精度を自動で下げない。D-295）。CPU は、テストと代替のための固定の値。
+    /// </summary>
+    public static WorldDetail For(Accelerator accelerator)
+    {
+        if (accelerator.AcceleratorType == AcceleratorType.CPU)
+            return new(6, 60_000);
+        var more = Math.Max(1, accelerator.MemorySize / baseMemory);
+        return new(16, (long)(2_000_000 * more), (long)(1_000_000 * more), (long)(500_000 * more));
+    }
+
+    /// <summary>細かさの段階（<see cref="Core.Detail"/>）に合わせて、すべての格子の幅を同じ比で変える。</summary>
+    public WorldDetail At(int level)
+    {
+        if (level == 0)
+            return this;
+        var width = Core.Detail.Width(level);
+        long Count(long cells) => (long)Math.Round(cells / (width * width * width));
+        // 弾性体は、厚さの半分に格子が 3 つより多く要る。
+        return new(Math.Max(4, (int)Math.Round(CellsAcross / width)), Count(MaxCells), Count(WaterCells), Count(HeatCells))
+        {
+            RigidCells = Math.Max(2, (int)Math.Round(RigidCells / width)),
+            SurfaceCells = SurfaceCells / (width * width),
+        };
+    }
 }
 
 /// <summary>
@@ -22,10 +56,6 @@ public sealed record WorldDetail(int CellsAcross, long MaxCells, long WaterCells
 /// </remarks>
 public sealed class SceneWorld : IWorld
 {
-    /// <summary>剛体の、厚さの半分あたりの格子の数。</summary>
-    private const int rigidCells = 8;
-    /// <summary>1つの剛体の表面の、格子の数の上限。</summary>
-    private const double maxSurface = 60_000;
 
     internal sealed record Item(SceneObject Node, BodyShape Shape, ContinuumBody Body, bool Spins, Guid? Group)
     {
@@ -84,6 +114,8 @@ public sealed class SceneWorld : IWorld
     private double firstPotential;
     /// <summary>物体ごとの運動量と角運動量の大きさの和の、今までの最大。</summary>
     private (double Momentum, double Angular) largest;
+    /// <summary>動く物が占める範囲の半分の大きさ。角運動量の基準の腕の長さに使う。</summary>
+    private readonly double reach;
     /// <summary>運動、変形、位置、熱の間でやり取りされたエネルギーの、今までの最大。揺れが初めの位置に戻った時も、基準が 0 に戻らないようにする。</summary>
     private double exchanged;
     /// <summary>格子で表した弾性体の、時刻0の重心。</summary>
@@ -116,7 +148,7 @@ public sealed class SceneWorld : IWorld
     /// <exception cref="WorldException">物体の大きさや配置が、計算できる範囲にない。</exception>
     public SceneWorld(Scene scene, Accelerator accelerator, Func<string, Mesh?> meshes, WorldDetail? detail = null, ElasticFieldFactory? createField = null)
     {
-        detail ??= WorldDetail.For(accelerator);
+        detail ??= WorldDetail.For(accelerator).At(scene.Detail);
         initial = scene;
         var items = scene.InTreeOrder().OfType<SceneObject>().Select(n => Read(scene, n, meshes)).OfType<Item>().ToArray();
         var liquids = items.Where(i => i.Model == "fluid").ToArray();
@@ -157,7 +189,7 @@ public sealed class SceneWorld : IWorld
                 // 式で表せる形は格子を使わない。ただし極端に薄い物体は、時間刻みが短くなりすぎる。
                 if (i.Body.Exact is { } exact && (i.Body.Fixed || exact.Shape.Scale > 0.002 * exact.Shape.Radius))
                     return exact.Shape.Scale;
-                var size = Math.Max(i.Shape.HalfThickness / rigidCells, Math.Sqrt(2 * (side.X * side.Y + side.Y * side.Z + side.Z * side.X) / maxSurface));
+                var size = Math.Max(i.Shape.HalfThickness / detail.RigidCells, Math.Sqrt(2 * (side.X * side.Y + side.Y * side.Z + side.Z * side.X) / detail.SurfaceCells));
                 return i.Body.Exact is null && i.Shape.HalfThickness >= 1.5 * size ? size
                     : throw Fail(i, "は、大きさの割に薄すぎるため計算できません", "is too thin for its size to be computed");
             }).ToArray();
@@ -202,6 +234,9 @@ public sealed class SceneWorld : IWorld
                 t.Center = t.Rigid.Length > 0 ? solids!.Hold(t.Rigid[0]).Center : t.Soft >= 0 ? field!.Place(t.Soft).Center : scene.WorldPose(t.Id).Position;
             driver = new([.. things.Select(t => t.Center)], directed);
         }
+        Vector3D[] corners = [.. rigid.Concat(elastic).Where(i => !i.Body.Fixed).SelectMany(i => new[] { i.Shape.Min, i.Shape.Max })];
+        if (corners.Length > 0)
+            reach = (new Vector3D(corners.Max(c => c.X), corners.Max(c => c.Y), corners.Max(c => c.Z)) - new Vector3D(corners.Min(c => c.X), corners.Min(c => c.Y), corners.Min(c => c.Z))).Length / 2;
         hidden = new bool[rigid.Length];
         lifetimes = [.. rigid.Select(i => Lifetime.Of(i.Node))];
         // 弾性体の描画の基準は、条件でどける前の重心。
@@ -214,12 +249,13 @@ public sealed class SceneWorld : IWorld
         {
             var trait = fluid.Node.Trait(TraitKeys.Dynamics)!;
             var material = FluidMaterial.Water with { Density = trait.Real("density"), Viscosity = trait.Real("viscosity") };
+            var held = Enumerable.Range(0, rigid.Length).Where(k => ruled.Any(r => !r.Ghost && r.Held && r.Id == (rigid[k].Group ?? rigid[k].Node.Id))).ToHashSet();
             water = new(accelerator, material, fluid.Shape, trait.Vector("velocity"), gravity, solids, [.. rigid.Select(i => (i.Shape.Min, i.Shape.Max, i.Body.Fixed))], [.. movers.Select(m => m.Members)], detail.WaterCells, idle,
                 fluid.Node.Trait(TraitKeys.Heat) is not { } warm ? null : new(warm.Real("conductivity"), warm.Real("capacity"), trait.Real("expansion"), _ => warm.Real("temperature"))
                 {
                     Emissivity = warm.Real("emissivity"), Outside = new(warm.Real("surroundings"), warm.Real("transfer")),
                     Thickening = trait.Real("thickening") is > 0 and var tenfold ? (tenfold, warm.Real("temperature")) : null,
-                });
+                }, held: held);
             foreach (var i in rigid)
                 if (i.Shape.HalfThickness < water.CellSize * (i.Body.Fixed ? 0.75 : 1.5))
                 {
@@ -342,6 +378,21 @@ public sealed class SceneWorld : IWorld
 
     public void Operate(Controls controls) => wanted = controls;
 
+    public IReadOnlyList<GridUse> Grids
+    {
+        get
+        {
+            List<GridUse> grids = [];
+            if (this.field is not null)
+                grids.Add(new(new("弾性体", "Elastic bodies"), this.field.Cells, this.field.CellSize));
+            if (water is not null)
+                grids.Add(new(new("流体", "Fluid"), water.Cells, water.CellSize));
+            if (heat is not null)
+                grids.Add(new(new("熱", "Heat"), heat.Cells, heat.CellSize));
+            return grids;
+        }
+    }
+
     /// <summary>剛体か「一体」グループの、動きの中心の位置と速度、時刻0からの回転、角速度。学習結果を流体の中で動かす時に使う。</summary>
     public (Vector3D Center, QuaternionD Turn, Vector3D Velocity, Vector3D Angular) Motion(Guid id)
     {
@@ -350,6 +401,21 @@ public sealed class SceneWorld : IWorld
         var center = pose.Transform(hold.Center);
         return (center, pose.Rotation, solids.VelocityAt(member, center), solids.Speed(member).Angular);
     }
+
+    /// <summary>
+    /// 剛体か「一体」グループに、外から働かせ続ける力（重心にかかる、世界の向き）とトルクを決める。次に決め直すまで働き、水などほかの物理と一緒に解く。
+    /// 剛体のソルバで解くシーン（流体など、ほかの物理があるか、関節が無いシーン）で使える。
+    /// </summary>
+    /// <exception cref="InvalidOperationException">この解き方では使えないか、動かない物を指している。</exception>
+    public void Load(Guid id, Vector3D force, Vector3D torque)
+    {
+        if (!Loadable(id))
+            throw new InvalidOperationException("力を加えられるのは、剛体のソルバで解く、動く物だけです");
+        solids!.SetLoad(movers.First(m => m.Id == id).Members[0], force, torque);
+    }
+
+    /// <summary>物に <see cref="Load"/> で力を加えられるか。</summary>
+    public bool Loadable(Guid id) => solids is not null && movers.FirstOrDefault(m => m.Id == id).Members is [var member, ..] && solids.Movable(member);
 
     /// <summary>関節の、今の状態。</summary>
     public JointState Joint(Guid id) => motion!.JointAt(Array.FindIndex(joints, j => j.Node.Id == id));
@@ -534,6 +600,9 @@ public sealed class SceneWorld : IWorld
             entered += now - was;
     }
 
+    /// <summary>押されても動きが変わらないように、計算の上で重くした剛体か。表示する量は、元の重さで数える。</summary>
+    private bool Weighted(int body) => ruled.Any(r => !r.Ghost && r.Held && r.Id == (rigid[body].Group ?? rigid[body].Node.Id));
+
     /// <summary>条件が置き直し続ける物か。動きが外から決まるので、ずれの基準の大きさには数えない。index は <see cref="Now"/> の順の番号。</summary>
     private bool Prescribed(int index)
     {
@@ -627,7 +696,7 @@ public sealed class SceneWorld : IWorld
             var (velocity, angular) = motion!.Speed(i);
             var h = Array.IndexOf(heated, i);
             // 押されても動きが変わらないように重くした物は、元の重さで示す。
-            var scale = ruled.Any(r => !r.Ghost && r.Held && r.Id == (rigid[i].Group ?? rigid[i].Node.Id)) ? 1 / SceneRules.Heavy : 1;
+            var scale = Weighted(i) ? 1 / SceneRules.Heavy : 1;
             bodies[rigid[i].Node.Id] = new(velocity, angular, parts[i].Mass * scale, parts[i].KineticEnergy * scale, 0) { Temperature = h >= 0 ? heat!.States[h] : null, Melted = h >= 0 ? heat!.Melted[h] : null, Strain = h >= 0 ? heat!.Strains[h] : null, Circuit = circuits.TryGetValue(i, out var c) ? c : null };
         }
         for (var g = 0; g < (gases?.Count ?? 0); g++)
@@ -656,8 +725,14 @@ public sealed class SceneWorld : IWorld
             if (!grouped.Contains(node.Id))
                 poses[node.Id] = joint.First == RigidJoint.Space ? start : motion.Placement(joint.First) * start;
         }
+        var gone = absent.Concat(Enumerable.Range(0, rigid.Length).Where(i => !bodies.ContainsKey(rigid[i].Node.Id)).Select(i => rigid[i].Node.Id));
+        if (fluid is not null && water!.Absent)
+            gone = gone.Append(fluid.Node.Id);
+        // 「一体」グループは、まとめた行を持つ。
+        gone = gone.Concat(movers.Where(m => !bodies.ContainsKey(m.Id) && solids is not null && !Present(m.Members[0])).Select(m => m.Id));
         var view = new WorldView(poses.ToImmutable(), bodies.ToImmutable(), Report(Now(states)) with { Temperature = Warmth()?.Mean, HighestTemperature = Warmth()?.Highest })
         {
+            Absent = [.. gone.Distinct()],
             Surfaces = surfaces.AddRange(sections.Look((at, electric) => electric ? charges?.Field(at, volumes) : magnets?.Field(at) ?? new Vector3D[at.Length])),
             Heat = Map(),
             Approximations = [.. Approximations(bodies.Values.Select(b => b.Velocity.Length).DefaultIfEmpty(0).Max())],
@@ -700,6 +775,9 @@ public sealed class SceneWorld : IWorld
         if (rigid.Length > 0)
             yield return new(new($"剛体（{rigid.Length}個）", $"Rigid bodies ({rigid.Length})"), new("剛体極限（硬さ → ∞）", "Rigid limit (stiffness → ∞)"),
                 new("最も速い物体の速さ ÷ 光速", "Fastest body ÷ speed of light"), fastest / light, 0.01);
+        if (rigid.Length + elastic.Length > 1)
+            yield return new(new("触れ合う物の摩擦と反発", "Friction and restitution between bodies"), new("摩擦係数は、2つの物の値の相乗平均（掛けて平方根）", "Friction coefficient is the geometric mean of the two bodies' values"),
+                new("本来は、材質の組ごとに実測する値。片方の値が、そのまま効くわけではない", "In reality it is measured for each pair of materials; one body's value does not act alone"));
         var bending = rigid.Index().Where(r => !r.Item.Body.Fixed).Select(r => (r.Item, Ratio: Math.Max(r.Item.Deformation, RigidLimit.OfImpact(r.Item.Body, motion!.StrongestImpact(r.Index))))).ToArray();
         if (bending.Length > 0)
         {
@@ -717,6 +795,24 @@ public sealed class SceneWorld : IWorld
             yield return new(new($"変形を「自動」とした物体（{chosen.Length}個）", $"Bodies with automatic deformation ({chosen.Length})"), new($"弾性体 {soft}個、剛体 {chosen.Length - soft}個", $"{soft} elastic, {chosen.Length - soft} rigid"),
                 fluid is not null ? new("流体のあるシーンでは、すべて剛体とする", "All are rigid in a scene with a fluid")
                     : new($"見込まれる変形 ÷ 大きさ が {RigidLimit.Bound} 以上なら弾性体。「一体」グループの中と、支点や関節で留めた物体は剛体", $"Elastic if the expected deformation ÷ size is {RigidLimit.Bound} or more; rigid inside unified groups, on pivots and at joints"));
+        }
+        if ((water?.Unfinished ?? 0) + (heat?.Unfinished ?? 0) is > 0 and var unfinished)
+            yield return new(new("解き切れなかった計算", "Unfinished solves"), new("連立方程式を、反復の上限で打ち切った", "Linear solves stopped at the iteration limit"),
+                new("打ち切った回数（水の圧力と粘性、温度、熱による変形）", "Number of solves cut off (water pressure and viscosity, temperature, thermal deformation)"), unfinished, 1)
+            {
+                Advice = new("結果に解き残しの誤差があります。格子の細かさ、物の大きさや材質の極端な差を見直してください", "The result contains unsolved error. Check the detail level and extreme differences in size or material"),
+            };
+        if (motion?.Unfinished is { } short_ && (short_.Unsettled > 0 || short_.Cut > 0))
+        {
+            // 重力が1刻みで変える速さに比べた大きさ。解けたとみなす大きさを超える解き残しは、誤りとして知らせる。
+            var step = Math.Max(gravity.Length * TimeStep, double.Epsilon);
+            yield return new(new("解き切れなかった接触", "Contacts left unsolved"),
+                new($"解き切れないまま進んだ回数 {short_.Unsettled}、上限で打ち切った衝突 {short_.Cut}", $"{short_.Unsettled} solves left unfinished, {short_.Cut} impacts cut at the limit"),
+                new($"残った速さの誤りの最大 {short_.Worst:G2} m/s ÷ 重力が1刻みで変える速さ", $"Largest remaining velocity error {short_.Worst:G2} m/s ÷ the change gravity makes in one step"),
+                short_.Cut > 0 ? Math.Max(1, short_.Worst / step) : short_.Worst / step, BatchSize.Exact)
+            {
+                Advice = new("接触の力を解き切れていません。エネルギーや運動量が、この誤りの分だけずれます", "Contact forces are not fully solved; energy and momentum drift by this error"),
+            };
         }
         if (water is not null)
         {
@@ -884,7 +980,12 @@ public sealed class SceneWorld : IWorld
         var given = holding - held;
         var (inMomentum, inAngular) = (outMomentum + applied.Momentum - given.Momentum, outAngular + applied.AngularMomentum - given.AngularMomentum);
         var inEnergy = applied.Energy + work - given.Energy;
-        static double Ratio(double change, double scale) => double.IsNaN(change) ? double.NaN : scale > 0 ? change / scale : 0;
+        // 静止した場面では、基準の大きさが丸めの大きさになる。倍精度の丸めが積もりうる大きさ（ε × 刻みの数 × 元の量）より小さい差は 0 とし、
+        // 基準は、外とやりとりした大きさ（重力の力積と、その腕の長さ）より小さくしない。
+        static double Ratio(double change, double scale, double noise) => double.IsNaN(change) ? double.NaN : Math.Abs(change) <= noise ? 0 : change / Math.Max(scale, noise);
+        var rounding = (double.BitIncrement(1) - 1) * Math.Max(1, steps);
+        var falling = d.Mass * gravity.Length * steps * TimeStep;
+        var moving = d.Mass * reach / TimeStep;
         // 時刻0で止まっていた物体は、動き出した後の大きさを基準にする。また止まった時に基準が 0 に戻らないよう、今までで最も大きかった値を使う。
         largest = (Math.Max(largest.Momentum, Math.Max(freeFirst.Sum(t => t.Momentum.Length), freeNow.Sum(t => t.Momentum.Length))),
             Math.Max(largest.Angular, Math.Max(freeFirst.Sum(t => t.AngularMomentum.Length), freeNow.Sum(t => t.AngularMomentum.Length))));
@@ -892,8 +993,19 @@ public sealed class SceneWorld : IWorld
             Math.Max(heat, Math.Max(Math.Abs(inEnergy), Math.Abs(potential - firstPotential - given.Potential)))));
         var change = b.KineticEnergy + b.ElasticEnergy + potential + heat - a.KineticEnergy - a.ElasticEnergy - firstPotential - flows.Energy - work;
         var mass = c.Mass + (entered + within).Mass;
-        return new(b.KineticEnergy, b.ElasticEnergy, Ratio(b.Mass - a.Mass - flows.Mass, mass), Ratio((b.Momentum - a.Momentum - flows.Momentum - outMomentum).Length, largest.Momentum),
-            Ratio((b.AngularMomentum - a.AngularMomentum - flows.AngularMomentum - outAngular).Length, largest.Angular), Ratio(change, exchanged), cells, field?.Particles ?? 0, potential, heat)
+        // 条件で止めている物は重くして計算するので、表示する運動エネルギーと位置エネルギーは、元の重さに戻す。
+        var (kinetic, lifted) = (b.KineticEnergy, potential);
+        for (var i = 0; i < rigid.Length; i++)
+            if (Weighted(i))
+            {
+                var excess = 1 - 1 / SceneRules.Heavy;
+                (kinetic, lifted) = (kinetic - now[elastic.Length + i].KineticEnergy * excess, lifted - now[elastic.Length + i].Potential * excess);
+            }
+        var stored = Math.Abs(b.KineticEnergy) + Math.Abs(b.ElasticEnergy) + Math.Abs(potential) + Math.Abs(firstPotential) + Math.Abs(heat);
+        return new(kinetic, b.ElasticEnergy, Ratio(b.Mass - a.Mass - flows.Mass, mass, rounding * mass),
+            Ratio((b.Momentum - a.Momentum - flows.Momentum - outMomentum).Length, Math.Max(largest.Momentum, falling), rounding * moving),
+            Ratio((b.AngularMomentum - a.AngularMomentum - flows.AngularMomentum - outAngular).Length, Math.Max(largest.Angular, falling * reach), rounding * moving * reach),
+            Ratio(change, exchanged, rounding * stored), cells, field?.Particles ?? 0, lifted, heat)
         {
             Exchange = new(appeared.Mass, appeared.Momentum, appeared.Energy, inMomentum, inAngular, inEnergy),
         };
