@@ -537,17 +537,14 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             ref var kept = ref shapes[i];
             if (kept.IsGuide == 2 || kept.Until != 0f && (length > kept.Until || length + limit * pace < kept.Since))
                 continue;
-            // 大きな構造体の写しは、当たりうる物だけで作る。
             if (kept.IsMissedBy(start, d))
                 continue;
-            var shape = kept;
-            shape.T = shape.From(start, length);
-            shape.Drift *= pace;
-            var hit = Intersection.Intersect(shape, d, nodes, triangles, nearest);
-            if (shape.IsUnseen(length + hit.T * pace))
+            // 大きな構造体は写さない。
+            var hit = Intersection.Intersect(in kept, kept.From(start, length), kept.Drift * pace, d, nodes, triangles, nearest);
+            if (kept.IsUnseen(length + hit.T * pace))
                 continue;
             // 面を離れる時に進む長さ（Leave）の2倍までを、重なっているとみなす。
-            var at = shape.Index == 0f ? hit.T : hit.T + (length + hit.T) * camera.PixelSize * 0.1f;
+            var at = kept.Index == 0f ? hit.T : hit.T + (length + hit.T) * camera.PixelSize * 0.1f;
             if (at < nearest)
                 (best, id, nearest) = (hit, i, at);
         }
@@ -570,12 +567,11 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             ref var kept = ref shapes[i];
             if (kept.Source == source || kept.IsGuide != 0 || kept.IsMissedBy(start, direction))
                 continue;
-            var shape = kept;
-            shape.T = shape.From(start, length);
-            if (shape.Index == 0f)
+            var entry = kept.From(start, length);
+            if (kept.Index == 0f)
             {
-                var at = Intersection.Intersect(shape, direction, nodes, triangles, distance, any: shape.Until == 0f).T;
-                if (at < distance && !shape.IsUnseen(length + at))
+                var at = Intersection.Intersect(in kept, entry, kept.Drift, direction, nodes, triangles, distance, any: kept.Until == 0f).T;
+                if (at < distance && !kept.IsUnseen(length + at))
                     return new(0f, 0f, 0f);
                 continue;
             }
@@ -583,16 +579,16 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             var from = 0f;
             for (var k = 0; k < MostCrossings; k++)
             {
-                var hit = Intersection.Intersect(shape, direction, nodes, triangles, distance - from);
-                if (!(from + hit.T < distance) || shape.IsUnseen(length + from + hit.T))
+                var hit = Intersection.Intersect(in kept, entry, kept.Drift, direction, nodes, triangles, distance - from);
+                if (!(from + hit.T < distance) || kept.IsUnseen(length + from + hit.T))
                     break;
                 var along = Float3.Dot(hit.Normal.Normalized(), direction);
                 if (along > 0f)
-                    left = left.Times(shape.Remaining(hit.T));
-                left *= 1f - Optics.Reflectance(XMath.Abs(along), 1f, shape.Index);
+                    left = left.Times(kept.Remaining(hit.T));
+                left *= 1f - Optics.Reflectance(XMath.Abs(along), 1f, kept.Index);
                 var step = hit.T * (1f + 1e-5f) + 1e-6f;
                 from += step;
-                shape.T += shape.ToLocal(direction * step) + shape.Drift * step;
+                entry += kept.ToLocal(direction * step) + kept.Drift * step;
             }
         }
         return left;
