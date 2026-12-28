@@ -58,8 +58,8 @@
   <data name="RemoveTrait" xml:space="preserve"><value>この特性を削除</value></data>
   <data name="None" xml:space="preserve"><value>なし</value></data>
   <data name="Browse" xml:space="preserve"><value>参照…</value></data>
-  <data name="RunningLooksOnly" xml:space="preserve"><value>実行中は、灰色でない項目だけ変えられます。</value></data>
-  <data name="RunningReadOnly" xml:space="preserve"><value>実行中は編集できません。一時停止してください。</value></data>
+  <data name="RunningLooksOnly" xml:space="preserve"><value>実行中は灰色以外を変更可</value></data>
+  <data name="RunningReadOnly" xml:space="preserve"><value>実行中は変更できません</value></data>
   <data name="EnterNumber" xml:space="preserve"><value>数値を入力してください</value></data>
   <data name="CurrentValue" xml:space="preserve"><value>現在の値</value></data>
   <data name="SceneInfo" xml:space="preserve"><value>シーン情報</value></data>
@@ -459,4 +459,34 @@
   <data name="CommandTitle" xml:space="preserve"><value>指示</value></data>
   <data name="CommandHint" xml:space="preserve"><value>学んだコードの Commands で決めた目標です。動かしながら変えられます。橙の印が、与えている場所と向きです</value></data>
   <data name="CommandDirection" xml:space="preserve"><value>向き</value></data>
+  <data name="OpenSamples" xml:space="preserve"><value>見本を開く…</value></data>
+  <data name="Help" xml:space="preserve"><value>ヘルプ</value></data>
+  <data name="Controls" xml:space="preserve"><value>操作方法</value></data>
+  <data name="TimeScaleHint" xml:space="preserve"><value>実際の時間に対して、何倍の速さで進めるか</value></data>
+  <data name="StartTitle" xml:space="preserve"><value>何も置いていません。見本を開くか、左の「追加」で物を置いてください。</value></data>
+  <data name="StartHint" xml:space="preserve"><value>視点は、左ドラッグで平行移動、右ドラッグで回転、ホイールで拡大と縮小。Space で再生と一時停止、F1 で操作の一覧。</value></data>
+  <data name="FilterFiles" xml:space="preserve"><value>名前や説明で絞り込む</value></data>
+  <data name="HelpView" xml:space="preserve"><value>視点（描画領域）</value></data>
+  <data name="HelpPan" xml:space="preserve"><value>平行移動</value></data>
+  <data name="KeyPan" xml:space="preserve"><value>何も無い所を左ドラッグ</value></data>
+  <data name="HelpOrbit" xml:space="preserve"><value>回転</value></data>
+  <data name="KeyOrbit" xml:space="preserve"><value>右ドラッグ（R を押しながら左ドラッグ）</value></data>
+  <data name="HelpZoom" xml:space="preserve"><value>拡大と縮小</value></data>
+  <data name="KeyWheel" xml:space="preserve"><value>ホイール</value></data>
+  <data name="HelpWalk" xml:space="preserve"><value>歩くように移動</value></data>
+  <data name="KeyWalk" xml:space="preserve"><value>W A S D、ホイールのボタンでドラッグ</value></data>
+  <data name="HelpHome" xml:space="preserve"><value>初めの視点に戻す</value></data>
+  <data name="KeyDoubleClick" xml:space="preserve"><value>ダブルクリック</value></data>
+  <data name="HelpEdit" xml:space="preserve"><value>選択と配置</value></data>
+  <data name="HelpSelect" xml:space="preserve"><value>物を選ぶ</value></data>
+  <data name="KeyClick" xml:space="preserve"><value>クリック</value></data>
+  <data name="HelpContext" xml:space="preserve"><value>まとめる、関節でつなぐなど</value></data>
+  <data name="KeyContext" xml:space="preserve"><value>一覧で右クリック</value></data>
+  <data name="HelpPlayPause" xml:space="preserve"><value>再生と一時停止</value></data>
+  <data name="HelpDrive" xml:space="preserve"><value>関節のある物を動かす</value></data>
+  <data name="KeyDrive" xml:space="preserve"><value>矢印キー、Space でブレーキ</value></data>
+  <data name="OpenEllipsis" xml:space="preserve"><value>開く…</value></data>
+  <data name="HelpNumber" xml:space="preserve"><value>数値を少しずつ変える</value></data>
+  <data name="KeyNumber" xml:space="preserve"><value>欄で ↑↓、左の札を左右にドラッグ</value></data>
+  <data name="KeyDelete" xml:space="preserve"><value>Delete</value></data>
 </root>

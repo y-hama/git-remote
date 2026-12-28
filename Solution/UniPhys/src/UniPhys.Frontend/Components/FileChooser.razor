@@ -10,19 +10,32 @@
             <button data-testid="parts-folder" title="@L["PartsFolderHint"]" @onclick="ShowParts">@L["PartsFolder"]</button>
         }
     </div>
+    @if (!Dialog.Save)
+    {
+        <div class="tools"><input type="search" class="wide" data-testid="file-filter" placeholder="@L["FilterFiles"]" aria-label="@L["FilterFiles"]" @bind="filter" @bind:event="oninput" /></div>
+    }
     <div class="scroll entries">
         @if (list?.Error is { } error)
         {
             <p class="hint">@L[error]</p>
         }
-        else if (list is { Entries.Count: 0 })
+        else if (list is not null && !Shown.Any())
         {
             <p class="hint">@L["NoFiles"]</p>
         }
-        @foreach (var entry in list?.Entries ?? [])
+        @foreach (var entry in Shown)
         {
-            <button class="row @(!entry.IsDirectory && name == entry.Name ? "selected" : "")" data-testid="entry" @onclick="() => entry.IsDirectory ? Show(entry.Path) : Pick(entry)"
-                    @ondblclick="() => entry.IsDirectory ? Task.CompletedTask : Accept()">@(entry.IsDirectory ? "📁" : "📄") @entry.Name</button>
+            <button class="row entry @(!entry.IsDirectory && name == entry.Name ? "selected" : "")" data-testid="entry" title="@entry.Name" @onclick="() => entry.IsDirectory ? Show(entry.Path) : Pick(entry)"
+                    @ondblclick="() => entry.IsDirectory ? Task.CompletedTask : Accept()">
+                <span>@(entry.IsDirectory ? "📁" : "📄")</span>
+                <span class="described">
+                    <span>@(entry.Title is null ? entry.Name : L[entry.Title])@if (entry.Title is not null) { <span class="note">@entry.Name.Split('.')[0]</span> }</span>
+                    @if (entry.Note is not null)
+                    {
+                        <span class="note">@L[entry.Note]</span>
+                    }
+                </span>
+            </button>
         }
     </div>
     <div class="field"><label for="file-name">@L["FileName"]</label><input id="file-name" class="wide" data-testid="file-name" @bind="name" @bind:event="oninput" readonly="@(!Dialog.Save)" /></div>
@@ -47,6 +60,11 @@
     [Parameter, EditorRequired] public FileDialog Dialog { get; set; } = null!;
     private FileList? list;
     private string name = "";
+    private string filter = "";
+
+    /// <summary>絞り込みは、名前、題名、説明のどれかに含まれる物を残す。</summary>
+    private IEnumerable<FileEntry> Shown => (list?.Entries ?? []).Where(e => filter.Trim() is not { Length: > 0 } word
+        || new[] { e.Name, e.Title is null ? "" : L[e.Title], e.Note is null ? "" : L[e.Note] }.Any(t => t.Contains(word, StringComparison.CurrentCultureIgnoreCase)));
 
     protected override async Task OnInitializedAsync()
     {
@@ -60,10 +78,16 @@
             if (list is { Error: null })
                 return;
         }
-        await (Dialog.Parts ? ShowParts() : Show(""));
+        await (Dialog.Parts ? ShowParts() : Dialog.Samples ? ShowSamples() : Show(""));
     }
 
-    private async Task Show(string directory) => list = await App.List(directory, Dialog.Extensions) ?? list;
+    private async Task Show(string directory)
+    {
+        list = await App.List(directory, Dialog.Extensions) ?? list;
+        filter = "";
+    }
+
+    private async Task ShowSamples() => list = await App.List("", Dialog.Extensions, samples: true) ?? list;
 
     private async Task ShowParts() => list = await App.List("", Dialog.Extensions, true) ?? list;
 

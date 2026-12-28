@@ -269,3 +269,4 @@
 | R-215 | **学んだ体への指示**（D-286）。`run.bat scenes\learning\follow-angle.uniphys-learn.json` か、学習設定の「読み込む…」で開いて「実行」し、描画領域の「指示」の angle を動かす。歩行は `follow-command-quadruped.uniphys-learn.json` を GPU で学ばせて、speed と heading に従うかを見る（未確認。報酬の重みは仮）。指示の名前と範囲の決め方（コードの `Commands`）が使いやすいかも見る |
 | R-216 | **力を出す行動**（D-289）。学習設定の「読み込む…」で `push-ball.uniphys-learn.json` か `push-car.uniphys-learn.json` を開いて「実行」し、描画領域の「指示」で目標や向きを変える。コードの `Push` と `Spin` の書き方と、力の矢印の見え方を確かめる。例の報酬の重みと力の大きさは仮。GPU は未確認 |
 | R-217 | **起動直後の画面**（D-292）。`build.bat` の後に `run.bat` を実行する。すぐにグリッドと軸が出て、準備が続く間は描画領域の下に「描画を準備しています（秒）」と出るか。準備が終わると物体が描けるか。仮の判断: 準備が終わるまで物体は描かない | 未確認 |
+| R-218 | **使いやすさ**（D-293）。`build.bat` の後に `run.bat` を実行し、中央の「見本を開く…」から選ぶ。Space、「.」、Home と右上の時間倍率で再生を操る。F1 で操作の一覧が出る。仮の判断: キーの割り当て、見本の題名と説明（`scenes/index.json`） |
