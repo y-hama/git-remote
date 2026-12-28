@@ -92,10 +92,6 @@ public static class DetailStudy
     /// <param name="Samples">差を比べる時刻の状態。</param>
     private sealed record Reference(List<double> Looked, List<Seen> Samples);
 
-    /// <summary>目標の速さに届くうち、いちばん細かい段階。どれも届かなければ null。</summary>
-    public static int? Recommend(IEnumerable<DetailMeasure> measures, double speed) =>
-        measures.Where(m => m.Failure is null && !m.Grids.IsEmpty && m.Speed >= speed).Select(m => (int?)m.Level).Max();
-
     private static DetailMeasure Measure(Func<int, IWorld> make, Action synchronize, int level, double budget, Reference? reference, CancellationToken cancel, out Reference made)
     {
         List<double> looked = [];

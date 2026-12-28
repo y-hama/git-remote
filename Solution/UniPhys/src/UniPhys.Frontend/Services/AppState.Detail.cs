@@ -10,7 +10,6 @@ public sealed class DetailMeasurementState
     public double Budget { get; set; } = 10;
     public List<DetailRow> Rows { get; } = [];
     public int? Measuring { get; set; }
-    public int? Recommended { get; set; }
     public double Speed { get; set; }
     public Text? Message { get; set; }
     public CancellationTokenSource? Running { get; set; }
@@ -42,7 +41,7 @@ public sealed partial class AppState
         using var cancel = new CancellationTokenSource();
         state.Running = cancel;
         state.Rows.Clear();
-        (state.Recommended, state.Message, state.Measuring) = (null, null, state.Finest);
+        (state.Message, state.Measuring) = (null, state.Finest);
         Changed?.Invoke();
         try
         {
@@ -52,7 +51,6 @@ public sealed partial class AppState
                 if (report.Row is { } row)
                     state.Rows.Add(row);
                 state.Measuring = report.HasMeasuring ? report.Measuring : null;
-                state.Recommended = report.HasRecommended ? report.Recommended : state.Recommended;
                 state.Speed = report.Row is null && report.Speed == 0 ? state.Speed : report.Speed;
                 state.Message = report.Message ?? state.Message;
                 Changed?.Invoke();

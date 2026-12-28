@@ -98,6 +98,9 @@ public readonly record struct ConservedTotals(double Mass, Vector3D Momentum, Ve
     public double Potential { get; init; }
     public double Energy => KineticEnergy + ElasticEnergy + Potential;
 
+    public static ConservedTotals operator -(ConservedTotals a, ConservedTotals b) =>
+        new(a.Mass - b.Mass, a.Momentum - b.Momentum, a.AngularMomentum - b.AngularMomentum, a.KineticEnergy - b.KineticEnergy, a.ElasticEnergy - b.ElasticEnergy) { Potential = a.Potential - b.Potential };
+
     public static ConservedTotals operator +(ConservedTotals a, ConservedTotals b) =>
         new(a.Mass + b.Mass, a.Momentum + b.Momentum, a.AngularMomentum + b.AngularMomentum, a.KineticEnergy + b.KineticEnergy, a.ElasticEnergy + b.ElasticEnergy) { Potential = a.Potential + b.Potential };
 }

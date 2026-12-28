@@ -472,6 +472,13 @@ message PhysicsData {
   double potential_energy = 11;
   double heat = 12;   // 摩擦と弾まない衝突で失われた運動エネルギー
   double total_energy = 13;
+  // 系の外との出入り（時刻0から今まで）。条件で現れた分から消えた分を引いたものと、重力、固定した物、条件で動かす物から受けた分
+  double entered_mass = 14;
+  Vec3 entered_momentum = 15;
+  double entered_energy = 16;
+  Vec3 received_momentum = 17;   // 測れない時は非数
+  Vec3 received_angular = 18;
+  double received_energy = 19;
   optional double temperature = 41;   // [K]。粒子の無いシーンでは無し
   optional double highest_temperature = 44;   // [K]。温度を計算する物体の、最も熱い所
   optional double pressure = 42;      // 粒子が容器の壁を押す圧力。単位は pressure_unit
@@ -514,7 +521,7 @@ message DeviceList { repeated DeviceData devices = 1; repeated string roles = 2;
 message DeviceData { string id = 1; string name = 2; string kind = 3; int64 memory_bytes = 4; string failure = 5; }
 message AssignRequest { int32 role = 1; string device = 2; }
 
-// ---- 計算の細かさ（Project.md D-293）----
+// ---- 計算の細かさ（Project.md D-297）----
 
 message DetailRequest {
   int32 finest = 1;    // 測る、いちばん細かい段階
@@ -523,7 +530,6 @@ message DetailRequest {
 message DetailReport {
   optional int32 measuring = 1;     // これから測る段階。測り終えたら無し
   DetailRow row = 2;                // 1つの段階の結果
-  optional int32 recommended = 3;   // 今の時間倍率に追いつく、いちばん細かい段階
   double speed = 4;                 // 目標の速さ（シーンの時間倍率）
   Text message = 5;                 // 測れない理由や、格子が無いこと
 }

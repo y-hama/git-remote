@@ -688,8 +688,8 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         }
     }
 
-    /// <summary>すべての固体の距離の表の、点の数の目安。FP32 で約 64 MB。</summary>
-    private const double TablePoints = 16e6;
+    /// <summary>すべての固体の距離の表の点の数の目安。水の格子の数に対する倍率と、下限。</summary>
+    private const double TablePointsPerCell = 16, LeastTablePoints = 16e6;
 
     /// <summary>固体ごとに、表面までの距離の表を作る。表の間隔は格子の幅の半分。表が大きくなりすぎる固体だけ、粗くする。</summary>
     /// <remarks>
@@ -699,12 +699,14 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     private (WaterMotion<T>[] Motions, T[] Distances) Tables()
     {
         var (found, table) = (new WaterMotion<T>[bodies.Count], new List<T>());
+        // 水の格子を細かくしたら、固体の形も同じように細かく表せるようにする。
+        var points = Math.Max(LeastTablePoints, TablePointsPerCell * grid.Cells);
         for (var i = 0; i < bodies.Count; i++)
         {
             var size = bodies[i].Max - bodies[i].Min;
             double Most(double h) => (size.X / h + 5) * (size.Y / h + 5) * (size.Z / h + 5);
             var spacing = 0.5 * units.Length;
-            while (Most(spacing) > TablePoints / bodies.Count)
+            while (Most(spacing) > points / bodies.Count)
                 spacing *= 1.05;
             var corner = bodies[i].Min - new Vector3D(1, 1, 1) * (2 * spacing);
             int Points(double length) => (int)Math.Ceiling(length / spacing) + 5;

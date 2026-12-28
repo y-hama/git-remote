@@ -140,6 +140,11 @@
   <data name="StatParticlesNote" xml:space="preserve"><value>Cells used to solve the elastic bodies. Distant bodies that neither deform nor rotate are moved without cells.</value></data>
   <data name="StatEnergyNote" xml:space="preserve"><value>Friction and inelastic impacts turn motion into heat; the total stays constant.</value></data>
   <data name="StatErrorsNote" xml:space="preserve"><value>How far conserved quantities have drifted since time zero. Closer to 0 is more accurate.</value></data>
+  <data name="Drift" xml:space="preserve"><value>Drift</value></data>
+  <data name="ExchangeEntered" xml:space="preserve"><value>In − out</value></data>
+  <data name="ExchangeEnteredHint" xml:space="preserve"><value>What appearing bodies brought in, minus what disappearing bodies took away. Fixed bodies and bodies moved by rules are not counted.</value></data>
+  <data name="ExchangeReceived" xml:space="preserve"><value>Received</value></data>
+  <data name="ExchangeReceivedHint" xml:space="preserve"><value>From gravity, fixed bodies and bodies placed by rules. The drift above is what remains after subtracting this and what entered or left.</value></data>
   <data name="ParticleCount" xml:space="preserve"><value>Particles</value></data>
   <data name="ChartEnergy" xml:space="preserve"><value>Energy over time</value></data>
   <data name="ChartErrors" xml:space="preserve"><value>Size of drift over time (log scale)</value></data>
@@ -460,7 +465,7 @@
   <data name="CommandHint" xml:space="preserve"><value>Targets declared by Commands in the code. Change them while the body moves. Orange marks show the point and direction</value></data>
   <data name="CommandDirection" xml:space="preserve"><value>Direction</value></data>
   <data name="Detail" xml:space="preserve"><value>Level of detail</value></data>
-  <data name="DetailHint" xml:space="preserve"><value>Changes the cell width of the grid computations (elastic bodies, fluid, heat, radio waves). Standard depends on the kind of device in this PC. Finer is more accurate and slower. Saved with the scene. Changing it returns to time 0</value></data>
+  <data name="DetailHint" xml:space="preserve"><value>Changes the cell width of the grid computations (elastic bodies, fluid, heat, radio waves). The standard limit on the number of cells follows the memory of the computing device. It is never lowered automatically because of speed. Finer is more accurate and slower. Saved with the scene. Changing it returns to time 0</value></data>
   <data name="Detail-2" xml:space="preserve"><value>Coarse</value></data>
   <data name="Detail-1" xml:space="preserve"><value>Fairly coarse</value></data>
   <data name="Detail0" xml:space="preserve"><value>Standard</value></data>
@@ -485,7 +490,5 @@
   <data name="DetailCurrent" xml:space="preserve"><value>(current)</value></data>
   <data name="DetailUse" xml:space="preserve"><value>Use</value></data>
   <data name="DetailMeasuring" xml:space="preserve"><value>Measuring:</value></data>
-  <data name="DetailRecommend" xml:space="preserve"><value>Up to “{1}” keeps up with a time scale of {0}.</value></data>
-  <data name="DetailTooSlow" xml:space="preserve"><value>No level keeps up with a time scale of {0}.</value></data>
   <data name="DetailReached" xml:space="preserve"><value>Differences are over the first {0} of simulation time.</value></data>
 </root>

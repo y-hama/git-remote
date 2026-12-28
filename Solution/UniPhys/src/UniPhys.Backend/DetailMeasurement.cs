@@ -41,7 +41,6 @@ internal static class DetailMeasurement
         using var accelerator = engine.Devices.CreateAccelerator(DeviceRole.Physics);
         var finest = Math.Clamp(request.Finest, Detail.Coarsest, Detail.Finest);
         var budget = double.IsFinite(request.Budget) ? Math.Clamp(request.Budget, 0.1, 600) : 10;
-        List<DetailMeasure> measures = [];
         send(new() { Measuring = finest, Speed = scene.TimeScale });
         foreach (var m in DetailStudy.Run(level => Worlds.Create(scene with { Detail = level }, accelerator, engine.Meshes), accelerator.Synchronize, finest, budget, cancel))
         {
@@ -50,10 +49,7 @@ internal static class DetailMeasurement
                 send(new() { Message = new() { Ja = "このシーンには、細かさで変わる格子がありません。どの段階でも、結果と速さは同じです", En = "No grid in this scene depends on the level of detail; every level gives the same result at the same speed" } });
                 return;
             }
-            measures.Add(m);
             var report = new DetailReport { Row = Row(m), Speed = scene.TimeScale };
-            if (DetailStudy.Recommend(measures, scene.TimeScale) is { } recommended)
-                report.Recommended = recommended;
             if (m.Level > Detail.Coarsest)
                 report.Measuring = m.Level - 1;
             send(report);

@@ -62,7 +62,5 @@ public sealed class DetailStudyTests
         Assert.Equal("too many", measures[0].Failure!.Value.En);
         Assert.Null(measures[1].Difference);
         Assert.NotNull(measures[2].Difference);
-        Assert.Equal(0, DetailStudy.Recommend(measures, 0));
-        Assert.Null(DetailStudy.Recommend(measures, 1e9));
     }
 }

@@ -43,7 +43,7 @@
                 <tbody>
                     @foreach (var row in state.Rows.OrderBy(r => r.Level))
                     {
-                        <tr class="@(row.Level == state.Recommended ? "recommended" : "")" data-testid="detail-row">
+                        <tr data-testid="detail-row">
                             <td>@L[$"Detail{row.Level}"] @if (row.Level == App.Scene?.Detail) { <span class="note">@L["DetailCurrent"]</span> }</td>
                             @if (row.Failure is { } failure)
                             {
@@ -71,8 +71,7 @@
         }
         else if (state.Rows.Count > 0)
         {
-            <p data-testid="detail-advice">@(state.Recommended is { } best ? string.Format(L["DetailRecommend"], Numbers.Text(state.Speed), L[$"Detail{best}"]) : string.Format(L["DetailTooSlow"], Numbers.Text(state.Speed)))
-                <span class="note">@string.Format(L["DetailReached"], Seconds(state.Rows.Where(r => r.Failure is null).Select(r => r.Reached).DefaultIfEmpty(0).Max()))</span></p>
+            <p class="note" data-testid="detail-reached">@string.Format(L["DetailReached"], Seconds(state.Rows.Where(r => r.Failure is null).Select(r => r.Reached).DefaultIfEmpty(0).Max()))</p>
         }
         <div class="buttons"><button data-testid="detail-close" @onclick="App.HideDetail">@L["Close"]</button></div>
     </div></div>

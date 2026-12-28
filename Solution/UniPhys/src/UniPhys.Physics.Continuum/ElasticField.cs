@@ -68,6 +68,12 @@ public sealed class ElasticField : IElasticField
         public long Seen;
         /// <summary>最後に調べた時の重心と、重心の位置を時刻で積分した値。重力が原点のまわりに与える回転の勢いを数えるため。</summary>
         public Vector3D Middle = center, Swept;
+        /// <summary>今は無い物体は、外からの出入りを数えない。</summary>
+        public bool Present = true;
+        /// <summary>あった間の長さ [s]。Swept と同じく、最後に調べた時まで。</summary>
+        public double Fell;
+        /// <summary>条件で向かわせる加速度を、最後に調べた時から今まで積分した値 [m/s]。</summary>
+        public Vector3D Urged;
         /// <summary>時刻0の表面と、格子に入ってからの表面。</summary>
         public Surface? Outline;
         public SurfaceMotion? Motion;
@@ -208,6 +214,7 @@ public sealed class ElasticField : IElasticField
             return field;
         var to = aim.Center + aim.Velocity * (Time - aim.Time);
         var a = ((aim.Velocity - b.Moving) * (2 * response) + (to - Now(b))) * (1 / (response * response)) - gravity;
+        b.Urged += a * time;
         var scaled = a * (units.Time / units.Speed);
         return field with { Uniform = field.Uniform + new Vec3<float>((float)scaled.X, (float)scaled.Y, (float)scaled.Z) };
     }
@@ -217,6 +224,9 @@ public sealed class ElasticField : IElasticField
         var b = bodies[body];
         var at = regions.FindIndex(r => r.Members.Contains(body));
         var old = regions[at];
+        var before = b.Present ? State(body) : default;
+        // 置き直す前までの出入りを、閉じる。
+        Follow(b, old.Solver is null ? b.Start + Shift(b) : Now(b));
         if (old.Solver is not null)
         {
             // 同じ領域のほかの物体は、状態を写した領域に移す。
@@ -232,6 +242,55 @@ public sealed class ElasticField : IElasticField
         b.Shape = b.Shape with { Velocity = _ => velocity };
         (b.Turn, b.Angular, b.Seen) = (QuaternionD.Identity, Vector3D.Zero, Steps);
         (b.Middle, b.Moving, b.Motion) = (center, velocity, null);
+        if (b.Present)
+            driven += State(body) - before;
+    }
+
+    private ConservedTotals driven;
+
+    /// <summary>物体1つの、今の保存量。</summary>
+    private ConservedTotals State(int body)
+    {
+        if (regions.Find(r => r.Members.Contains(body))!.Solver is not null)
+            return Look()[body].Totals;
+        var b = bodies[body];
+        var (center, v, turning) = (b.Start + Shift(b), Speed(b), b.Coasting.Spin);
+        var spin = b.Inertia * turning;
+        return new(b.Mass, v * b.Mass, Vector3D.Cross(center, v) * b.Mass + spin, (Vector3D.Dot(v, v) * b.Mass + Vector3D.Dot(turning, spin)) / 2, 0) { Potential = -b.Mass * Vector3D.Dot(gravity, center) };
+    }
+
+    public void SetPresent(int body, bool present)
+    {
+        var b = bodies[body];
+        if (b.Present == present)
+            return;
+        Follow(b, Now(b));
+        b.Seen = Steps;
+        b.Present = present;
+    }
+
+    public ConservedTotals Driven
+    {
+        get
+        {
+            if (!steered)
+                return driven;
+            var sum = driven;
+            var states = Look();
+            for (var i = 0; i < bodies.Length; i++)
+                sum += Urge(bodies[i], states[i].Center);
+            return sum;
+        }
+    }
+
+    /// <summary>向かわせる加速度が、最後に調べた時から今（重心は center）までに、物体に与えた量。</summary>
+    private ConservedTotals Urge(Body b, Vector3D center)
+    {
+        var period = (Steps - b.Seen) * TimeStep;
+        if (!b.Present || !(period > 0) || b.Urged == Vector3D.Zero)
+            return default;
+        var momentum = b.Urged * b.Mass;
+        return new(0, momentum, Vector3D.Cross((b.Middle + center) * 0.5, momentum), Vector3D.Dot(momentum, center - b.Middle) / period, 0);
     }
 
     public Vector3D Velocity(int body) => bodies[body].Moving;
@@ -260,8 +319,9 @@ public sealed class ElasticField : IElasticField
             for (var i = 0; i < bodies.Length; i++)
             {
                 var b = bodies[i];
-                var swept = b.Swept + (b.Middle + states[i].Center) * ((Steps - b.Seen) * TimeStep / 2);
-                momentum += gravity * (b.Mass * Time);
+                var period = b.Present ? (Steps - b.Seen) * TimeStep : 0;
+                var swept = b.Swept + (b.Middle + states[i].Center) * (period / 2);
+                momentum += gravity * (b.Mass * (b.Fell + period));
                 angular += Vector3D.Cross(swept, gravity) * b.Mass;
             }
             return (momentum, angular);
@@ -493,7 +553,14 @@ public sealed class ElasticField : IElasticField
     /// <summary>重心の位置の積分を、今の重心まで進める。</summary>
     private void Follow(Body b, Vector3D center)
     {
-        b.Swept += (b.Middle + center) * ((Steps - b.Seen) * TimeStep / 2);
+        var period = (Steps - b.Seen) * TimeStep;
+        driven += Urge(b, center);
+        b.Urged = Vector3D.Zero;
+        if (b.Present)
+        {
+            b.Swept += (b.Middle + center) * (period / 2);
+            b.Fell += period;
+        }
         b.Middle = center;
     }
 

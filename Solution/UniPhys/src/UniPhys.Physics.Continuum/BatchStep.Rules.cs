@@ -81,11 +81,21 @@ internal static partial class BatchStep<T, TReal, TMemory>
             if (moveWhen >= 0)
                 velocity = Move(c, whole, at, state, moveWhen, started, present, time, age, ref own, ref turn);
 
-            if (!present)
-                Pin(c, b, new(N(100 * r), T.Zero, N(parked)), turn, Zero);
-            else if (hold || absent)
-                // この後の計算で time の間進むので、その分だけ手前に置く。
-                Pin(c, b, own - velocity * time, turn, velocity);
+            if (!present || hold || absent)
+            {
+                // 置き直す前後の差を、外との出入りに数える。置き直され続ける物の分は、止めていない物の出入りと分ける。
+                var into = hold ? Applied : Entered;
+                if (!absent)
+                    Count(c, into, b, -T.One);
+                if (!present)
+                    Pin(c, b, new(N(100 * r), T.Zero, N(parked)), turn, Zero);
+                else
+                {
+                    // この後の計算で time の間進むので、その分だけ手前に置く。
+                    Pin(c, b, own - velocity * time, turn, velocity);
+                    Count(c, into, b, T.One);
+                }
+            }
             c.S(state, T.One);
             c.S(state + 1, age + time);
             c.S(state + 3, present ? T.Zero : T.One);
@@ -164,6 +174,32 @@ internal static partial class BatchStep<T, TReal, TMemory>
             turn = new(T.Zero, T.Zero, fy < T.Zero ? -half : half, rest);
         }
         return velocity;
+    }
+
+    /// <summary>
+    /// 物 b の今の量を、sign を掛けて into に足す。順に、質量、運動量3、原点のまわりの角運動量3、運動エネルギー、質量×位置3（重力の位置エネルギーは、ここから求める）。
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void Count(in BatchCell<T, TMemory> c, int into, int b, T sign)
+    {
+        var from = c.At.MotionAt + b * motion;
+        var rate = c.At.KeptRateAt + Way(c, b);
+        var mass = c.F(c.At.BodyAt + b * body + 1);
+        var position = c.SV(from) + c.SV(from + 3);
+        Vec3<T> momentum = c.SV(from + 10), spin = c.SV(from + 13);
+        var turned = Vec3<T>.Cross(position, momentum) + spin;
+        var energy = (Vec3<T>.Dot(momentum, momentum) / mass + Vec3<T>.Dot(spin, c.SV(rate + 3))) * N(0.5);
+        AddTo(c, into, sign * mass);
+        AddTo(c, into + 1, sign * momentum.X);
+        AddTo(c, into + 2, sign * momentum.Y);
+        AddTo(c, into + 3, sign * momentum.Z);
+        AddTo(c, into + 4, sign * turned.X);
+        AddTo(c, into + 5, sign * turned.Y);
+        AddTo(c, into + 6, sign * turned.Z);
+        AddTo(c, into + 7, sign * energy);
+        AddTo(c, into + 8, sign * mass * position.X);
+        AddTo(c, into + 9, sign * mass * position.Y);
+        AddTo(c, into + 10, sign * mass * position.Z);
     }
 
     /// <summary>関節の無い物 b の、位置、向き、速度を決める。</summary>
