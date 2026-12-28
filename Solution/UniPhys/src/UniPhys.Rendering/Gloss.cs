@@ -181,6 +181,9 @@ public sealed partial class RayTracer
         return l;
     }
 
+    /// <summary>正弦が sin の角。CUDA の Asin は遅いので、多項式に置き換えた Acos で求める（D-291）。</summary>
+    private static float Spans(float sin) => XMath.Acos(XMath.Sqrt(XMath.Max(0f, 1f - XMath.Min(1f, sin * sin))));
+
     /// <summary>反射の向きの光線の数が、光源へ向ける光線の何倍要るか。</summary>
     /// <param name="mirrored">粗さが 0 の時の反射の向き。</param>
     /// <remarks>
@@ -191,7 +194,7 @@ public sealed partial class RayTracer
     {
         var to = l.Vector - start;
         var distance = to.Length();
-        var lamp = XMath.Asin(XMath.Min(1f, l.Reach / distance));
+        var lamp = Spans(l.Reach / distance);
         var apart = XMath.Acos(XMath.Clamp(Float3.Dot(mirrored, to) / distance, -1f, 1f));
         var spread = 6f * rough;
         return apart > lamp + spread ? 0 : apart + spread < lamp ? 1 : extra;
@@ -205,7 +208,7 @@ public sealed partial class RayTracer
         var (size, reach) = (XMath.Sqrt(shape.ReachSquared), image.Reach);
         if (!(near > size) || !(far > reach))
             return true;
-        return XMath.Acos(XMath.Clamp(Float3.Dot(window, lamp) / (near * far), -1f, 1f)) <= XMath.Asin(size / near) + XMath.Asin(reach / far);
+        return XMath.Acos(XMath.Clamp(Float3.Dot(window, lamp) / (near * far), -1f, 1f)) <= Spans(size / near) + Spans(reach / far);
     }
 
     /// <summary>start から to の向きへ distance 進むまでに、透明な物体があるか。</summary>
