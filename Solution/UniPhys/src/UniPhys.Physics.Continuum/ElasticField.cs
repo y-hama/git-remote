@@ -13,7 +13,7 @@ namespace UniPhys.Physics.Continuum;
 /// 他の物体の引力は、場所による違い（潮汐力）が物体を変形させたり回したりするまで、重心の動きにだけ加える。
 /// 剛体は外のソルバが動かし、1ステップごとに位置と速度を受け取って、力積を返す。
 /// </remarks>
-public sealed class ElasticField : IElasticField
+public sealed partial class ElasticField : IElasticField
 {
     /// <summary>物体から領域の端までの、作り直す時の幅と、作り直しを始める幅。格子の数で表す。</summary>
     private const int wide = 6, narrow = 3;
@@ -574,7 +574,7 @@ public sealed class ElasticField : IElasticField
         {
             var old = regions[home[members[0]]];
             var same = old.Members.SequenceEqual(members);
-            var fits = !bodies[members[0]].Present || (old.Solver is null ? members.Length == 1 && !Beside(members[0], sources[members[0]]) && !Bent(members[0]) : old.Area.Holds(members.Select(i => boxes[i]).Aggregate((a, b) => a.Union(b)).Grow(narrow)));
+            var fits = !bodies[members[0]].Present || (old.Solver is null ? !wetted && members.Length == 1 && !Beside(members[0], sources[members[0]]) && !Bent(members[0]) : old.Area.Holds(members.Select(i => boxes[i]).Aggregate((a, b) => a.Union(b)).Grow(narrow)));
             next.Add(same && fits ? old : Build(members, boxes));
         }
         foreach (var r in regions.Except(next))
@@ -673,8 +673,10 @@ public sealed class ElasticField : IElasticField
             }
         }
         var origin = Origin(area);
-        return new(members, area, new(accelerator, GridOf(area), [.. members.Select(i => bodies[i].Shape.Material)], units, states, courant,
+        var built = new Region(members, area, new(accelerator, GridOf(area), [.. members.Select(i => bodies[i].Shape.Material)], units, states, courant,
             [.. members.Select(i => bodies[i].Shape.Contact)], gravity, new(accelerator, units, obstacles, origin, new Vector3D(nx, ny, nz) * units.Length)));
+        Shove(built);
+        return built;
     }
 
     /// <summary>領域の中で物体が占める格子の状態。</summary>
