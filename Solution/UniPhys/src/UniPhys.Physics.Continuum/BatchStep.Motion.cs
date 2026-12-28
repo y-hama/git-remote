@@ -75,6 +75,12 @@ internal static partial class BatchStep<T, TReal, TMemory>
             var turn = c.SQ(at + 6);
             Turned(c, c.At.BodyAt + b * body + 2, turn, c.At.TurnAt + b * 12);
             Turned(c, c.At.BodyAt + b * body + 8, turn, c.At.TurnAt + b * 12 + 6);
+            var scale = MassScale(c, b);
+            for (var k = 0; k < 6; k++)
+            {
+                c.W(c.At.TurnAt + b * 12 + k, c.W(c.At.TurnAt + b * 12 + k) / scale);
+                c.W(c.At.TurnAt + b * 12 + 6 + k, c.W(c.At.TurnAt + b * 12 + 6 + k) * scale);
+            }
         }
     }
 
@@ -168,7 +174,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
     {
         for (var b = 0; b < c.At.Bodies; b++)
         {
-            var (to, turn, mass, r) = (c.At.WholeAt + b * 10, c.At.TurnAt + b * 12 + 6, c.F(c.At.BodyAt + b * body + 1), Offset(c, b));
+            var (to, turn, mass, r) = (c.At.WholeAt + b * 10, c.At.TurnAt + b * 12 + 6, MassOf(c, b), Offset(c, b));
             c.W(to, mass);
             c.WV(to + 1, r * mass);
             c.W(to + 4, c.W(turn) + mass * (r.Y * r.Y + r.Z * r.Z));
@@ -349,7 +355,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
                 flow = Vec3<T>.Cross(velocity, spin);
             c.WV(c.At.CurveAt + b * 6, turn);
             c.WV(c.At.CurveAt + b * 6 + 3, flow);
-            var mass = c.F(c.At.BodyAt + b * body + 1);
+            var mass = MassOf(c, b);
             var push = (flow + Vec3<T>.Cross(turn, r) + Vec3<T>.Cross(spin, velocity)) * mass;
             var twist = TurnBy(c, b, turn) + Vec3<T>.Cross(spin, TurnBy(c, b, spin)) + Vec3<T>.Cross(r, push);
             var electric = c.WV(c.At.OutsideAt + b * 6);
@@ -380,7 +386,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
         var (push, twist) = (Zero, Zero);
         for (var b = start; b < End(c, start); b++)
         {
-            var p = Velocity(c, b) * c.F(c.At.BodyAt + b * body + 1);
+            var p = Velocity(c, b) * MassOf(c, b);
             push += p;
             twist += TurnBy(c, b, Angular(c, b)) + Vec3<T>.Cross(Offset(c, b), p);
         }
@@ -731,7 +737,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
         for (var b = 0; b < c.At.Bodies; b++)
         {
             var at = c.At.MotionAt + b * motion;
-            c.SV(at + 10, Velocity(c, b) * c.F(c.At.BodyAt + b * body + 1));
+            c.SV(at + 10, Velocity(c, b) * MassOf(c, b));
             c.SV(at + 13, TurnBy(c, b, Angular(c, b)));
         }
     }

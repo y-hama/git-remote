@@ -50,7 +50,7 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
     // ---- 物の今の状態 ----
 
     private static bool Moves(in BatchCell<T, TMemory> c, int b) => b < c.At.Bodies;
-    private static T Lightness(in BatchCell<T, TMemory> c, int b) => Moves(c, b) ? c.F(c.At.BodyAt + b * body) : T.Zero;
+    private static T Lightness(in BatchCell<T, TMemory> c, int b) => Moves(c, b) ? c.F(c.At.BodyAt + b * body) / MassScale(c, b) : T.Zero;
     private static Vec3<T> Center(in BatchCell<T, TMemory> c, int b) => Moves(c, b) ? c.SV(c.At.MotionAt + b * motion) : Zero;
     private static Vec3<T> Fraction(in BatchCell<T, TMemory> c, int b) => Moves(c, b) ? c.SV(c.At.MotionAt + b * motion + 3) : Zero;
     private static Quat<T> Turn(in BatchCell<T, TMemory> c, int b) => Moves(c, b) ? c.SQ(c.At.MotionAt + b * motion + 6) : new(T.Zero, T.Zero, T.Zero, T.One);
@@ -98,7 +98,7 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
     {
         var sum = T.Zero;
         for (var b = 0; b < c.At.Bodies; b++)
-            sum += Vec3<T>.Dot(Velocity(c, b), Velocity(c, b)) * c.F(c.At.BodyAt + b * body + 1) + Vec3<T>.Dot(Angular(c, b), TurnBy(c, b, Angular(c, b)));
+            sum += Vec3<T>.Dot(Velocity(c, b), Velocity(c, b)) * MassOf(c, b) + Vec3<T>.Dot(Angular(c, b), TurnBy(c, b, Angular(c, b)));
         return sum * N(0.5);
     }
 
@@ -108,9 +108,54 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
 
     private static T EndGap(in BatchCell<T, TMemory> c, int b) => T.Max(N(1e-5), N(32) * TReal.Epsilon) * (Joint(c, b) == slide ? c.F(JointAt(c, b) + 22) : T.One);
 
-    /// <summary>モーターが目指す速さ。</summary>
+    // ---- 世界ごとに変える性質（ScaleAt から） ----
+
+    /// <summary>この世界の、質量と慣性の倍率。形は同じなので、どちらも密度に比例する。</summary>
+    private static T MassScale(in BatchCell<T, TMemory> c, int b) => c.S(c.At.ScaleAt + b * BatchSize.Scale);
+    private static T MassOf(in BatchCell<T, TMemory> c, int b) => c.F(c.At.BodyAt + b * body + 1) * MassScale(c, b);
+
+    /// <summary>部品 p と q の接触の摩擦に掛ける倍率。全体の倍率と、それぞれの物の倍率の積。</summary>
+    private static T Grip(in BatchCell<T, TMemory> c, int p, int q) => c.S(c.At.ScaleAt + (c.At.Bodies + 1) * BatchSize.Scale)
+        * c.S(c.At.ScaleAt + BodyOf(c, p) * BatchSize.Scale + 1) * c.S(c.At.ScaleAt + BodyOf(c, q) * BatchSize.Scale + 1);
+
+    /// <summary>関節の乾いた摩擦とブレーキの、トルクの上限。回っていなければ、この大きさまで止めておける。</summary>
+    private static T Dry(in BatchCell<T, TMemory> c, int b) => c.O(b, 8) + c.F(JointAt(c, b) + 23) + c.S(c.At.ScaleAt + b * BatchSize.Scale + 2);
+
+    /// <summary>モーターの無負荷の速さ。0 なら、速さの限りは無い。</summary>
+    private static T NoLoad(in BatchCell<T, TMemory> c, int b)
+    {
+        var own = c.S(c.At.ScaleAt + b * BatchSize.Scale + 3);
+        return own > T.Zero ? own : c.F(JointAt(c, b) + 24);
+    }
+
+    /// <summary>
+    /// 速さ rate で回るモーターが、want の向きに出せるトルクの割合。直流モーターの、速いほど出せるトルクが直線で減る特性。
+    /// 回る向きと逆に（止める向きに）は、そのまま出せる。
+    /// </summary>
+    private static T Share(T noLoad, T rate, T want) =>
+        noLoad > T.Zero && rate * want > T.Zero ? T.Max(T.Zero, T.One - T.Abs(rate) / noLoad) : T.One;
+
+    /// <summary>今の速さで、モーターが出せるトルクの上限。</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
+    private static T Available(in BatchCell<T, TMemory> c, int b)
+    {
+        var noLoad = NoLoad(c, b);
+        if (!(noLoad > T.Zero))
+            return c.O(b, 7);
+        var rate = WayRate(c, b, c.At.FirstRateAt);
+        return c.O(b, 7) * Share(noLoad, rate, Aim(c, b) - rate);
+    }
+
+    /// <summary>モーターが目指す速さ。無負荷の速さは超えない。</summary>
     private static T Aim(in BatchCell<T, TMemory> c, int b)
+    {
+        var wanted = Wanted(c, b);
+        var noLoad = NoLoad(c, b);
+        return noLoad > T.Zero ? T.Max(-noLoad, T.Min(noLoad, wanted)) : wanted;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static T Wanted(in BatchCell<T, TMemory> c, int b)
     {
         var at = DriveAt(c, b);
         var kind = Motor(c, b);
@@ -141,7 +186,7 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static bool Firm(in BatchCell<T, TMemory> c, int b, T time)
     {
-        if (!HasMotor(c, b) || Weak(c, b) || Motor(c, b) == Pushing || c.O(b, 8) > T.Zero)
+        if (!HasMotor(c, b) || Weak(c, b) || Motor(c, b) == Pushing || Dry(c, b) > T.Zero)
             return false;
         if (!Bounded(c, b))
             return true;
@@ -172,7 +217,7 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
             {
                 var push = c.W(c.At.BiasAt + i) + c.W(c.At.DampAt + i) * c.W(c.At.FirstRateAt + i);
                 if (HasMotor(c, b) && Motor(c, b) == Pushing)
-                    push -= c.O(b, 1);
+                    push -= c.O(b, 1) * Share(NoLoad(c, b), c.W(c.At.FirstRateAt + i), c.O(b, 1));
                 c.W(x + i, -push * time);
             }
         // 速さを決めた自由度の動きが、ほかの自由度に及ぼす力。
@@ -369,7 +414,7 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
                         // これより遅い接触は、衝突として扱わない。
                         c.W(to + 8, T.Max(T.Max(N(1e-9), N(16) * TReal.Epsilon) * speed, N(0.04) * TReal.Sqrt(scale * pull)));
                         c.W(to + 9, scale);
-                        c.W(to + 12, c.F(c.At.FrictionAt + p * c.At.Parts + q));
+                        c.W(to + 12, c.F(c.At.FrictionAt + p * c.At.Parts + q) * Grip(c, p, q));
                         c.WI(whole, p);
                         c.WI(whole + 1, q);
                         c.WI(whole + 2, manifold);
@@ -655,9 +700,9 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
             if (Joint(c, b) < 0)
                 continue;
             if (HasMotor(c, b) && Motor(c, b) != Pushing && c.WI(Locked(c, Way(c, b))) == 0)
-                drives = AddDrive(c, drives, motorDrive, b, 0, Aim(c, b), c.O(b, 7) * time);
-            if (Joint(c, b) == hinge && c.O(b, 8) > T.Zero)
-                drives = AddDrive(c, drives, brakeDrive, b, 3, T.Zero, c.O(b, 8) * time);
+                drives = AddDrive(c, drives, motorDrive, b, 0, Aim(c, b), Available(c, b) * time);
+            if (Joint(c, b) == hinge && Dry(c, b) > T.Zero)
+                drives = AddDrive(c, drives, brakeDrive, b, 3, T.Zero, Dry(c, b) * time);
             for (var side = 0; side < 2; side++)
             {
                 if (!HasEnd(c, b, side))
@@ -684,7 +729,7 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
             // 触れた所が横にずれていなければ、静止摩擦で止めておける。
             T across = Rate(c, i * 3 + 1, c.At.FirstRateAt), along = Rate(c, i * 3 + 2, c.At.FirstRateAt);
             if (TReal.Sqrt(across * across + along * along) <= N(0.1) * c.W(at + 8))
-                c.W(at + 12, c.F(c.At.FrictionAt + (c.At.Parts + p) * c.At.Parts + q));
+                c.W(at + 12, c.F(c.At.FrictionAt + (c.At.Parts + p) * c.At.Parts + q) * Grip(c, p, q));
             T uu = Softness(c, i * 3 + 1, i * 3 + 1), vv = Softness(c, i * 3 + 2, i * 3 + 2), uv = Softness(c, i * 3 + 1, i * 3 + 2), nn = Softness(c, i * 3, i * 3);
             var half = N(0.5);
             var most = (uu + vv) * half + TReal.Sqrt((uu - vv) * (uu - vv) * half * half + uv * uv);
@@ -1036,7 +1081,7 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
             {
                 var push = Needed(c, b, time, count, drives);
                 c.W(c.At.NeededAt + b, push);
-                if (T.Abs(push) > c.O(b, 7) * time)
+                if (T.Abs(push) > Available(c, b) * time)
                 {
                     Weaken(c, b);
                     again = true;
@@ -1225,7 +1270,7 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
         for (var b = 0; b < c.At.Bodies; b++)
         {
             var (at, to) = (c.At.MotionAt + b * motion, c.At.PushAt + b * 6);
-            var mass = c.F(c.At.BodyAt + b * body + 1);
+            var mass = MassOf(c, b);
             c.WV(to, Velocity(c, b) * mass - c.SV(at + 10) - gravity * (mass * time) - c.WV(to));
             c.WV(to + 3, TurnBy(c, b, Angular(c, b)) - c.SV(at + 13) - c.WV(to + 3));
             if (c.At.Charged != 0)
@@ -1278,7 +1323,7 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
     private static void Weigh(in BatchCell<T, TMemory> c, int b, T push, T time)
     {
         c.S(DriveAt(c, b) + 2, push / time);
-        c.SI(c.At.WeakWhole + b, T.Abs(push) > N(0.95) * c.O(b, 7) * time ? 1 : 0);
+        c.SI(c.At.WeakWhole + b, T.Abs(push) > N(0.95) * Available(c, b) * time ? 1 : 0);
     }
 
     // ---- 衝突 ----

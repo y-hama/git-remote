@@ -20,7 +20,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
             return;
         }
         var at = c.At.MotionAt + b * motion;
-        (position, velocity) = (c.SV(at) + c.SV(at + 3), c.SV(at + 10) * c.F(c.At.BodyAt + b * body));
+        (position, velocity) = (c.SV(at) + c.SV(at + 3), c.SV(at + 10) * (c.F(c.At.BodyAt + b * body) / MassScale(c, b)));
     }
 
     private static bool Met(in BatchCell<T, TMemory> c, int when, int target, int point, int limit, T age, Vec3<T> own)
@@ -202,7 +202,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
     {
         var from = c.At.MotionAt + b * motion;
         var rate = c.At.KeptRateAt + Way(c, b);
-        var mass = c.F(c.At.BodyAt + b * body + 1);
+        var mass = MassOf(c, b);
         var position = c.SV(from) + c.SV(from + 3);
         Vec3<T> momentum = c.SV(from + 10), spin = c.SV(from + 13);
         var turned = Vec3<T>.Cross(position, momentum) + spin;
@@ -227,7 +227,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
         c.SV(from, position);
         c.SV(from + 3, Zero);
         c.SQ(from + 6, turn);
-        c.SV(from + 10, velocity * c.F(c.At.BodyAt + b * body + 1));
+        c.SV(from + 10, velocity * MassOf(c, b));
         c.SV(from + 13, Zero);
         var rate = c.At.KeptRateAt + Way(c, b);
         c.SV(rate, velocity);

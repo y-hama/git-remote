@@ -46,7 +46,7 @@ public sealed class LearningRun : IDisposable
         {
             training = devices.CreateAccelerator(DeviceRole.Physics);
             showing = devices.CreateCpuAccelerator();
-            world = new(training, unit, setup.Code, p, meshes, f => meshes(f)?.Mesh, Units, fluid: p.Fluid);
+            world = new(training, unit, setup.Code, p, meshes, f => meshes(f)?.Mesh, Units, fluid: p.Fluid, variations: setup.Variations);
             if (p.Fluid && !world.Wet)
                 throw new UserCodeException("「流体で学ぶ」は、流体の物があるユニットでだけ使えます");
             // 実際の流体は世界が1つなので、1回に長めに経験を集め、ゆっくり変える（PPO の時）。

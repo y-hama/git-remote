@@ -1,0 +1,23 @@
+{
+  "train": [
+    { "quantity": "sensorNoise", "target": "", "spread": "uniform", "low": 0, "high": 0.05 },
+    { "quantity": "sensorDelay", "target": "", "spread": "uniform", "low": 0, "high": 0.06 },
+    { "quantity": "actionDelay", "target": "", "spread": "uniform", "low": 0, "high": 0.06 },
+    { "quantity": "motorLag", "target": "", "spread": "uniform", "low": 0, "high": 0.06 },
+    { "quantity": "motorStrength", "target": "", "spread": "uniform", "low": 0.7, "high": 1.3 }
+  ],
+  "conditions": [
+    { "name": "ずれなし", "variations": [] },
+    { "name": "観測の雑音 0.05", "variations": [ { "quantity": "sensorNoise", "target": "", "spread": "uniform", "low": 0.05, "high": 0.05 } ] },
+    { "name": "観測の遅れ 40 ms", "variations": [ { "quantity": "sensorDelay", "target": "", "spread": "uniform", "low": 0.042, "high": 0.042 } ] },
+    { "name": "指令の遅れ 50 ms", "variations": [ { "quantity": "actionDelay", "target": "", "spread": "uniform", "low": 0.05, "high": 0.05 } ] },
+    { "name": "モーターの応答 50 ms", "variations": [ { "quantity": "motorLag", "target": "", "spread": "uniform", "low": 0.05, "high": 0.05 } ] },
+    { "name": "モーターの強さ 0.7 倍", "variations": [ { "quantity": "motorStrength", "target": "", "spread": "uniform", "low": 0.7, "high": 0.7 } ] },
+    { "name": "全部まとめて", "variations": [
+      { "quantity": "sensorNoise", "target": "", "spread": "uniform", "low": 0.03, "high": 0.03 },
+      { "quantity": "sensorDelay", "target": "", "spread": "uniform", "low": 0.021, "high": 0.021 },
+      { "quantity": "actionDelay", "target": "", "spread": "uniform", "low": 0.033, "high": 0.033 },
+      { "quantity": "motorLag", "target": "", "spread": "uniform", "low": 0.03, "high": 0.03 },
+      { "quantity": "motorStrength", "target": "", "spread": "uniform", "low": 0.8, "high": 0.8 } ] }
+  ]
+}
