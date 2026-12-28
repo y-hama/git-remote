@@ -65,30 +65,37 @@ public sealed partial class RayTracer
                 continue;
             var sum = Held(color[i], excess[i]);
             var (x, y) = camera.Center(i);
-            for (var k = 0; k < 8; k++)
+            // 画面の値の明るさ（階調の曲線の前）の最小と最大。
+            var (low, high, count) = (Tone(sum), Tone(sum), 8);
+            for (var k = 0; k < count; k++)
             {
                 // 縦にも横にも重ならない8か所。
-                var dx = k == 0 ? 1 : k == 1 ? -1 : k == 2 ? 5 : k == 3 ? -3 : k == 4 ? -5 : k == 5 ? -7 : k == 6 ? 3 : 7;
-                var dy = k == 0 ? -3 : k == 1 ? 3 : k == 2 ? 1 : k == 3 ? -5 : k == 4 ? 5 : k == 5 ? -1 : k == 6 ? 7 : -7;
+                var dx = k == 0 ? -5 : k == 1 ? 7 : k == 2 ? -7 : k == 3 ? 5 : k == 4 ? 1 : k == 5 ? -1 : k == 6 ? -3 : 3;
+                var dy = k == 0 ? -7 : k == 1 ? -5 : k == 2 ? 5 : k == 3 ? 7 : k == 4 ? -3 : k == 5 ? 3 : k == 6 ? -1 : 1;
                 var d = camera.Direction(x + dx / 16f, y + dy / 16f);
                 var (best, id) = Nearest(new(0f, 0f, 0f), d, 0f, camera, shapes, nodes, triangles);
                 var seen = Seen(d, best, id, camera, shapes, lights, nodes, triangles, warmth);
                 // カメラの素子が光を集めるのと同じく、光の量のまま平均してから、階調の曲線を通す。
                 sum += seen;
+                low = XMath.Min(low, Tone(seen));
+                high = XMath.Max(high, Tone(seen));
+                // 初めの4か所がほとんど同じ明るさなら、残りは足しても変わらないので、そこでやめる。
+                if (k == 3 && high - low < 0.03f)
+                    count = 4;
             }
-            sum *= 1f / 9f;
+            sum *= 1f / (count + 1);
             Keep(i, sum, color, excess);
         }
     }
 
     /// <summary>間接光の平均 bounced を、同じ面の近くの画素と均す。面の境目と、物の境目は越えない。</summary>
     /// <param name="passes">均す回数。1回ごとに、届く範囲が倍になる。</param>
-    private ArrayView<Float3> Soften(int blocks, CameraData view, float weight, int passes)
+    private ArrayView<Float3> Soften(int blocks, CameraData view, ArrayView<Float3> light, float weight, int passes)
     {
         soften ??= accelerator.LoadKernel<int, int, float, CameraData, ArrayView<Float3>, ArrayView<int>, ArrayView<float>, ArrayView<Float3>, ArrayView<Float3>>(SoftenBlock);
         softA ??= accelerator.Allocate1D<Float3>(color!.Length);
         softB ??= accelerator.Allocate1D<Float3>(color!.Length);
-        var from = bounced!.View;
+        var from = light;
         for (var pass = 0; pass < passes; pass++)
         {
             var to = pass % 2 == 0 ? softA.View : softB.View;
