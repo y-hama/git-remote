@@ -1,0 +1,30 @@
+@inherits AppComponent
+
+@* 選んだ物の、今の位置や速度などの値。 *@
+@if (App.PrimaryNode is { } selected)
+{
+    <div class="object-name">@selected.Name</div>
+    <dl data-testid="current-state">
+        @foreach (var item in App.Status!.Selection == selected.Id ? App.Status.SelectionState : [])
+        {
+            <div class="stacked"><dt>@L[item.Name] @if (item.Unit.Symbol.Length > 0) { <span class="unit">[@item.Unit.Symbol]</span> }</dt>
+            <dd class="vector">
+                @if (item.Values.Count == 0)
+                {
+                    <span title="@L["PhysicsNotStarted"]">—</span>
+                }
+                @* 成分ごとに幅を固定し、桁数が変わっても隣が動かないようにする。区切りは読み上げと写し取りのために残す。 *@
+                @for (var i = 0; i < item.Values.Count; i++)
+                {
+                    var value = item.Values[i] / item.Unit.SiPerUnit;
+                    var text = item.Values.Count > 1 ? (item.Unit.Symbol.EndsWith("m/s") ? Numbers.Component(value, item.Values.Max(Math.Abs) / item.Unit.SiPerUnit) : Numbers.Component(value)) : Numbers.Text(value);
+                    <span title="@text">@text@(i < item.Values.Count - 1 ? ", " : "")</span>
+                }
+            </dd></div>
+        }
+    </dl>
+}
+else
+{
+    <p class="hint">@L["NothingSelected"]</p>
+}

@@ -30,17 +30,22 @@ else
         <main class="columns">
             <div class="column left">
                 <ObjectTree />
-                <div class="split-h" data-split="--tree"></div>
-                <PropertyPanel />
+                @if (Coding)
+                {
+                    <PropertyPanel />
+                }
             </div>
             <div class="split-v" data-split="--left"></div>
-            <div class="column center">
+            <div class="column center @(App.StatsOpen ? null : "closed")">
                 <Viewport />
                 <div class="split-h" data-split="--stats"></div>
                 <StatsPanel />
             </div>
             <div class="split-v" data-split="--right"></div>
-            <SceneInfo />
+            @if (!Coding)
+            {
+                <Inspector />
+            }
         </main>
         </div>
     </div>

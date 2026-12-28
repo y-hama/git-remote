@@ -152,6 +152,8 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
     /// <summary>「追加」で加えた形を、今の視点に合う大きさにして、ほかの物と重ならない所へ置く編集を足す。</summary>
     private IEnumerable<SceneEdit> Placement(Scene scene, SceneEdit[] edits, IEnumerable<EditItem> items)
     {
+        foreach (var edit in DuplicatePlacement(scene, edits, items))
+            yield return edit;
         foreach (var add in items.Where(i => i.KindCase == EditItem.KindOneofCase.AddNode && i.AddNode is { Place: true, IsGroup: false }).Select(i => i.AddNode))
         {
             var id = Mapping.ParseId(add.Id);
@@ -176,11 +178,52 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
             // グループの中に加える物は、中の好きな所に置けるように、ずらさない。
             if (add.Parent.Length > 0)
                 continue;
+            // 下の面が床(z=0)に乗る高さにしてから、置ける所を調べる。
+            var lift = BodyShape.Of((SceneObject)added.Nodes[id], node.Pose, file => engine.Meshes.Find(file)?.Mesh) is { } body ? -body.Min.Z : 0;
+            var standing = (SceneObject)added.Nodes[id] with { Pose = node.Pose with { Position = node.Pose.Position + new Vector3D(0, 0, lift) } };
             // 加えた形だけを持つシーンを作って、置ける所を調べる。
-            var alone = added with { Nodes = ImmutableDictionary<Guid, SceneNode>.Empty.Add(id, added.Nodes[id]), Roots = [id] };
-            var place = GroupShape.FreePlace(scene, alone, file => engine.Meshes.Find(file)?.Mesh);
+            var alone = added with { Nodes = ImmutableDictionary<Guid, SceneNode>.Empty.Add(id, standing), Roots = [id] };
+            var place = GroupShape.FreePlace(scene, alone, file => engine.Meshes.Find(file)?.Mesh) + new Vector3D(0, 0, lift);
             if (place != Vector3D.Zero)
                 yield return new SceneEdit.SetPose(id, node.Pose with { Position = node.Pose.Position + place });
+        }
+    }
+
+    /// <summary>複製した物は、元と重ならないように、X の向きの空いた所へ、まとめてずらす。並びは元のまま保つ。</summary>
+    private IEnumerable<SceneEdit> DuplicatePlacement(Scene scene, SceneEdit[] edits, IEnumerable<EditItem> items)
+    {
+        var copies = items.Where(i => i.KindCase == EditItem.KindOneofCase.Duplicate).SelectMany(i => i.Duplicate.Copies).Select(Mapping.ParseId).ToList();
+        if (copies.Count == 0)
+            yield break;
+        Scene copied;
+        try
+        {
+            copied = SceneEditor.Apply(scene, new SceneEdit.Batch([.. edits])).Scene;
+        }
+        catch (SceneEditException)
+        {
+            yield break;
+        }
+        var tops = copies.Where(copied.Nodes.ContainsKey).ToList();
+        if (tops.Count == 0)
+            yield break;
+        // 写した物だけを、ワールドの姿勢で持つシーンにする。
+        var alone = copied with
+        {
+            Nodes = tops.SelectMany(copied.Subtree).ToImmutableDictionary(n => n.Id, n => tops.Contains(n.Id) ? n with { Parent = null, Pose = copied.WorldPose(n.Id) } : n),
+            Roots = [.. tops],
+        };
+        var shift = GroupShape.FreePlace(scene, alone, file => engine.Meshes.Find(file)?.Mesh);
+        // 形の無い物(光源とカメラ)は、重なりを調べられないので、視点の距離の 1/10 だけずらす。
+        if (shift == Vector3D.Zero && alone.Nodes.Values.All(n => n is SceneObject o && (o.Trait(TraitKeys.Light) ?? o.Trait(TraitKeys.Camera)) is not null && o.Trait(TraitKeys.Shape) is null))
+            shift = new(SizeFor(scene.View.FreeCamera.Distance), 0, 0);
+        if (shift == Vector3D.Zero)
+            yield break;
+        foreach (var id in tops)
+        {
+            var node = copied.Nodes[id];
+            var parent = node.Parent is { } p ? copied.WorldPose(p) : Pose.Identity;
+            yield return new SceneEdit.SetPose(id, node.Pose with { Position = node.Pose.Position + parent.Rotation.Conjugate().Rotate(shift) });
         }
     }
 
@@ -633,7 +676,7 @@ public sealed class ViewApi(Engine engine) : ViewService.ViewServiceBase
             }
             e.Session.SetView(view);
             if (r.HasSelection)
-                e.View = e.View with { Selection = Mapping.ParseOptionalId(r.Selection) };
+                e.View = e.View with { Selection = Mapping.ParseOptionalId(r.Selection), AlsoSelected = [.. r.AlsoSelected.Select(Mapping.ParseId)] };
             if (r.HasEditingStructure)
                 e.View = e.View with { EditingStructure = Mapping.ParseOptionalId(r.EditingStructure) };
             if (r.HasGizmo)
@@ -679,7 +722,7 @@ public sealed class ViewApi(Engine engine) : ViewService.ViewServiceBase
         {
             if (id is { } picked && e.Session.Scene.Nodes.ContainsKey(picked))
                 id = Structures.SelectionFor(e.Session.Scene, picked, e.View.EditingStructure);
-            return e.View = e.View with { Selection = id };
+            return e.View = e.View with { Selection = id, AlsoSelected = [] };
         });
         return new() { Node = id.ToProto() };
     }

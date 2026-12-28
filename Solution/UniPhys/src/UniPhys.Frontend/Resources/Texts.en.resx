@@ -522,7 +522,7 @@
   <data name="HelpSelect" xml:space="preserve"><value>Select an object</value></data>
   <data name="KeyClick" xml:space="preserve"><value>Click</value></data>
   <data name="HelpContext" xml:space="preserve"><value>Group, connect with joints and more</value></data>
-  <data name="KeyContext" xml:space="preserve"><value>Right-click in the list</value></data>
+  <data name="KeyContext" xml:space="preserve"><value>Right-click in the list or the view</value></data>
   <data name="HelpPlayPause" xml:space="preserve"><value>Play / pause</value></data>
   <data name="HelpDrive" xml:space="preserve"><value>Drive a jointed object</value></data>
   <data name="KeyDrive" xml:space="preserve"><value>Arrow keys, Space to brake</value></data>
@@ -552,4 +552,11 @@
   <data name="FrictionAdd" xml:space="preserve"><value>Set a pair</value></data>
   <data name="FrictionStatic" xml:space="preserve"><value>While resting</value></data>
   <data name="MaterialStatic" xml:space="preserve"><value>Static friction on itself</value></data>
+  <data name="HelpSelectMore" xml:space="preserve"><value>Add to or remove from the selection (Shift selects a range in the list)</value></data>
+  <data name="KeyClickMore" xml:space="preserve"><value>Ctrl / Shift + click</value></data>
+  <data name="MultiEdit" xml:space="preserve"><value>{0} selected. A changed value applies to all of them that have it.</value></data>
+  <data name="InspectObject" xml:space="preserve"><value>Selection</value></data>
+  <data name="InspectScene" xml:space="preserve"><value>Scene</value></data>
+  <data name="OpenPanel" xml:space="preserve"><value>Open</value></data>
+  <data name="ClosePanel" xml:space="preserve"><value>Close</value></data>
 </root>
