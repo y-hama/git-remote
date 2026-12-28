@@ -50,6 +50,8 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
     private readonly int[] joints;
     private readonly (RigidJoint Setup, Vector3D Axis, Vector3D Mate)[] axes;
     private readonly double[] masses, reach;
+    /// <summary>関節か支点で、動きが限られる物があるか。</summary>
+    private readonly bool linked;
     private readonly Matrix[] inertias;
     private readonly T[] mirror;
     private readonly int[] mirrorWhole;
@@ -262,6 +264,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         own[at.ScaleAt + (n + 1) * BatchSize.Scale] = 1;
         firstWhole[at.CountWhole + BatchStep<T, TReal, KernelMemory>.Fresh] = 1;
         (first, firstOrders) = ([.. own.Select(TReal.From)], [.. command.Select(TReal.From)]);
+        linked = (joints?.Count ?? 0) > 0 || bodies.Any(b => b.Pivot is not null);
         (masses, reach) = ([.. order.Select(g => groups[g].Mass)], [.. order.Select(g => groups[g].Radius)]);
         inertias = [.. order.Select(g => groups[g].Inertia)];
 
@@ -417,7 +420,10 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
     }
 
     /// <summary>他のソルバが求めた力積と、点 point のまわりの角力積を加える。動かない物には何もしない。</summary>
-    /// <remarks>運動量を書き換え、次の Step の初めに速さを求め直す。関節の無い物は、<see cref="Speed"/> にもすぐ表れる。</remarks>
+    /// <remarks>
+    /// 運動量を書き換える。関節のある世界では、すぐに関節が許す速さに直す（CPU だけ）。関節の無い世界では、次の Step の初めに速さを求め直す。
+    /// どちらも、<see cref="Speed"/> にすぐ表れる。
+    /// </remarks>
     public void Push(int world, int body, Vector3D impulse, Vector3D point, Vector3D turn)
     {
         var b = parts[body].Body;
@@ -428,6 +434,11 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         var spin = turn + Vector3D.Cross(point - Motion(world, b).Position, impulse);
         Put(world, from + 10, [.. Values(Vector(world, from + 10) + impulse), .. Values(Vector(world, from + 13) + spin)]);
         mirrorWhole[Index(world, at.CountWhole + BatchStep<T, TReal, KernelMemory>.Fresh, at.StateWholeSize)] = 1;
+        if (!linked || step is not null)
+            return;
+        Send();
+        BatchStep<T, TReal, DirectMemory>.Refresh(BatchCell<T, DirectMemory>.Of(data, world));
+        current = false;
     }
 
     /// <summary>物体の、初めの位置から今の位置への移動と回転。</summary>

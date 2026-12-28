@@ -388,6 +388,29 @@ public sealed class RigidBatchTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// 支点のある棒の先を打つと、支点が力積の一部を受ける。支点まわりの角運動量は打った分だけ増え、速さはすぐに支点まわりの回転になる。
+    /// 弾性体などが関節のある物を押す時に、この入口を使う。
+    /// </summary>
+    [Fact]
+    public void Impulse_on_a_pivoted_rod_turns_it_about_the_pivot()
+    {
+        ContinuumBody[] bodies = [Body(rod, At(0.25, 0, 0)) with { Pivot = Vector3D.Zero }];
+        using var screen = new ScreenBatch(bodies, [0], Vector3D.Zero, []);
+        var (at, impulse) = (new Vector3D(0.5, 0, 0), new Vector3D(0, 0.3, 0));
+        screen.Push(0, impulse, at, Vector3D.Zero);
+
+        var now = screen.Totals()[0];
+        var turning = screen.Speed(0).Angular;
+        Assert.InRange((now.AngularMomentum - Vector3D.Cross(at, impulse)).Length, 0, 1e-12);
+        Assert.InRange((screen.VelocityAt(0, Vector3D.Zero)).Length, 0, 1e-12);
+        Assert.InRange((screen.VelocityAt(0, at) - Vector3D.Cross(turning, at)).Length, 0, 1e-12);
+        Assert.InRange((now.Momentum - impulse - screen.Outside.Momentum).Length, 0, 1e-12);
+        // 打った後も、同じ回転で進む。
+        screen.Run(step);
+        Assert.InRange((screen.Speed(0).Angular - turning).Length, 0, 1e-6);
+    }
+
     /// <summary>支点のある振り子では、支点が受ける力を外との出入りに数えるので、運動量の変化と一致する。</summary>
     [Fact]
     public void Reaction_of_a_pivot_is_counted_as_an_outside_exchange()

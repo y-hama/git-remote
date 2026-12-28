@@ -728,6 +728,15 @@ internal static partial class BatchStep<T, TReal, TMemory>
         Carry(c, c.At.RateAt);
     }
 
+    /// <summary>
+    /// 外で書き換えた運動量を、関節が許す速さに直して、物ごとの運動量に書き戻す。力積は、質量の行列を通して関節でつながった物に伝わる。CPU で使う。
+    /// </summary>
+    public static void Refresh(in BatchCell<T, TMemory> c)
+    {
+        Begin(c);
+        Keep(c);
+    }
+
     /// <summary>物ごとの運動量と、自由度の速さを、次のステップと読み出しのために残す。</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void Keep(in BatchCell<T, TMemory> c)
