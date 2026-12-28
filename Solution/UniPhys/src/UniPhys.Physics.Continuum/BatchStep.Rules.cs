@@ -76,6 +76,17 @@ internal static partial class BatchStep<T, TReal, TMemory>
                 present = c.FI(whole + 4) != 0 ? !(met || latched) : met || latched;
             }
 
+            var timed = c.FI(whole + 11) != 0;
+            if (timed)
+                present = present && age >= c.F(at + 17) && age < c.F(at + 18);
+            // 時刻で出入りするだけの物は、無い間、速さと回転を覚えておき、現れる時にそこから続ける。
+            var freezes = timed && c.FI(whole + 6) < 0 && !hold;
+            if (freezes && !absent && (!present || !started))
+            {
+                c.SV(state + 19, c.SV(from + 10));
+                c.SV(state + 22, c.SV(from + 13));
+            }
+
             var velocity = Zero;
             var moveWhen = c.FI(whole + 6);
             if (moveWhen >= 0)
@@ -93,6 +104,13 @@ internal static partial class BatchStep<T, TReal, TMemory>
                 {
                     // この後の計算で time の間進むので、その分だけ手前に置く。
                     Pin(c, b, own - velocity * time, turn, velocity);
+                    if (freezes && absent)
+                    {
+                        c.SV(from + 10, c.SV(state + 19));
+                        c.SV(from + 13, c.SV(state + 22));
+                        // 速さは、次のステップで運動量から求め直す。
+                        c.SI(c.At.CountWhole + Fresh, 1);
+                    }
                     Count(c, into, b, T.One);
                 }
             }

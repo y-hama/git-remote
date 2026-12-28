@@ -224,9 +224,10 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
             Vector3D Point(RuleCondition? condition) => condition is not { } t ? default : t.Target >= 0 && parts[t.Target].Body >= at.Bodies ? members[t.Target].Shape.MassCenter : t.Point;
             var motion = rule.Motion;
             Put(constant, at.RuleAt + i * BatchSize.Rule, [.. Values(Point(seen)), seen?.Distance ?? 0, seen?.Time ?? 0, moved?.Distance ?? 0, moved?.Time ?? 0, motion?.Gap ?? 0,
-                .. Values(motion?.Point ?? default), motion?.Smooth ?? 0, motion?.Speed ?? 0, 0, .. Values(Point(moved))]);
+                .. Values(motion?.Point ?? default), motion?.Smooth ?? 0, motion?.Speed ?? 0, 0, .. Values(Point(moved)),
+                rule.Life?.Appears ?? 0, rule.Life is { Vanishes: var vanish } && double.IsFinite(vanish) ? vanish : 1e30]);
             int[] flags = [b, Of(seen), Of(moved), seen is { } a ? (int)a.When : -1, rule.Presence?.Disappears == true ? 1 : 0, rule.Presence?.Once == true ? 1 : 0,
-                moved is { } m ? (int)m.When : -1, (int)(motion?.Action ?? 0), (int)(motion?.Side ?? 0), motion?.Face == true ? 1 : 0, rule.Hold ? 1 : 0];
+                moved is { } m ? (int)m.When : -1, (int)(motion?.Action ?? 0), (int)(motion?.Side ?? 0), motion?.Face == true ? 1 : 0, rule.Hold ? 1 : 0, rule.Life is null ? 0 : 1];
             flags.CopyTo(whole, at.RuleWhole + i * BatchSize.RuleWhole);
         }
         ruled = [.. rules.Select(r => r.Body)];

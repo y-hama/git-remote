@@ -113,6 +113,29 @@ public sealed partial class SceneRuleTests
     }
 
     [Fact]
+    public void たくさんの世界でも時刻のとおりに現れて初速度で飛び消える()
+    {
+        var scene = Weightless(Build(
+            [.. Solid(Box, "球", "sphere", new(0, -3, 1), 0.2, "rigid"), .. Timed(Box, 0.2, 0.6),
+             Set(Box, TraitKeys.Dynamics, "velocity", Vector(0, 0, 2)), Set(Box, TraitKeys.Dynamics, "angularVelocity", Vector(1, 0, 0))]));
+        using var batch = new SceneBatch(scene, Accelerator, _ => null, 2);
+        var index = batch.Bodies.ToList().FindIndex(b => b.Id == Box);
+        var now = 0.0;
+        void Until(double time)
+        {
+            for (; now < time; now += batch.TimeStep)
+                batch.Step();
+        }
+        Pose At() => batch.Poses(1).Single(p => p.Id == Box).Pose;
+        Until(0.1);
+        Assert.True(At().Position.Z < -1000);
+        Until(0.5);
+        Assert.Equal(1 + 2 * (now - 0.2), At().Position.Z, 0.02);
+        Until(0.7);
+        Assert.True(At().Position.Z < -1000);
+    }
+
+    [Fact]
     public void 仕切りが消えると水が流れ出し水の量は変わらない()
     {
         SceneEdit[] Wall(string name, Guid id, Vector3D at, Vector3D size) =>
