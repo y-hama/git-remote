@@ -366,6 +366,8 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     public long Steps { get; private set; }
     /// <summary>圧力を求めるための繰り返しの、これまでの合計。</summary>
     public long Iterations { get; private set; }
+    /// <summary>反復の上限に達し、目標まで解けなかった連立方程式の数。0 でなければ、結果にその分の解き残しがある。</summary>
+    public long Unfinished { get; private set; }
 
     public void Step(int count = 1)
     {
@@ -544,7 +546,8 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         turn = Soften(behind);
         behind.CopyTo(weigh, 0);
         var goal = Math.Pow(1e-5 * Math.Max(fast, 1e-6), 2) * grid.Cells;
-        for (var n = 0; n < MostIterations && rate > goal; n++)
+        var n = 0;
+        for (; n < MostIterations && rate > goal; n++)
         {
             Send(turn);
             rub(blocks, blockSize, rules, solids, TReal.From(force), 1, cells.View, replies.View, heading.View, drag.View, image.View, pushes.View, sums.View);
@@ -574,6 +577,8 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             rate = now;
             Iterations++;
         }
+        if (n == MostIterations && rate > goal)
+            Unfinished++;
         lift(blocks, blockSize, 2, cells.View, next.View, velocity.View, lead.View);
         for (var i = 0; i < bodies.Count; i++)
         {
@@ -774,7 +779,8 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         var step = rate / curve;
         var keep = 0.0;
         // curve が正でなければ、丸めの範囲まで解けている。
-        for (var i = 0; i < MostIterations && left > goal && curve > 0; i++)
+        var turns = 0;
+        for (; turns < MostIterations && left > goal && curve > 0; turns++)
         {
             var (now, bend, remaining) = Advance(step, keep);
             left = remaining;
@@ -784,6 +790,8 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             rate = now;
             Iterations++;
         }
+        if (turns == MostIterations && left > goal)
+            Unfinished++;
 
         // 解と残りを step だけ進め、残りと前処理した値の内積、次の向きの内積、残りの大きさを返す。
         // 残りの大きさ（残り × 残り ÷ 対角）は、前処理の方法によらず、解き終えたかの基準にする。

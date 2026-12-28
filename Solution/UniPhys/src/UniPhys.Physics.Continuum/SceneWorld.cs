@@ -763,6 +763,12 @@ public sealed class SceneWorld : IWorld
                 fluid is not null ? new("流体のあるシーンでは、すべて剛体とする", "All are rigid in a scene with a fluid")
                     : new($"見込まれる変形 ÷ 大きさ が {RigidLimit.Bound} 以上なら弾性体。「一体」グループの中と、支点や関節で留めた物体は剛体", $"Elastic if the expected deformation ÷ size is {RigidLimit.Bound} or more; rigid inside unified groups, on pivots and at joints"));
         }
+        if ((water?.Unfinished ?? 0) + (heat?.Unfinished ?? 0) is > 0 and var unfinished)
+            yield return new(new("解き切れなかった計算", "Unfinished solves"), new("連立方程式を、反復の上限で打ち切った", "Linear solves stopped at the iteration limit"),
+                new("打ち切った回数（水の圧力と粘性、温度、熱による変形）", "Number of solves cut off (water pressure and viscosity, temperature, thermal deformation)"), unfinished, 1)
+            {
+                Advice = new("結果に解き残しの誤差があります。格子の細かさ、物の大きさや材質の極端な差を見直してください", "The result contains unsolved error. Check the detail level and extreme differences in size or material"),
+            };
         if (water is not null)
         {
             yield return new(new("流体", "Fluid"), new("縮まない極限（音速 → ∞）", "Incompressible limit (speed of sound → ∞)"),
