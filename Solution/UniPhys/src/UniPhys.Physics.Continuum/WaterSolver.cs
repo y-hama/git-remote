@@ -225,7 +225,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     /// <summary>速度の時刻と、その直前の変化のうち、今の時刻までの分の割合。</summary>
     private double velocityTime, share;
 
-    /// <param name="fill">時刻0に、格子の体積のうち水が占める割合。引数は格子の中心。</param>
+    /// <param name="fill">時刻0に、格子の体積のうち水が占める割合。引数は格子の中心。格子を分けて調べるので、複数の流れから同時に呼ばれる。</param>
     /// <param name="velocity">時刻0の速度。</param>
     /// <param name="longest">1ステップの長さの上限（秒）。呼び出し側が決まった間隔で RunUntil を呼ぶなら、その間隔にすると、速度を先に進め過ぎない。</param>
     /// <param name="heat">温度も計算するなら、熱の性質と始めの温度。</param>
@@ -241,7 +241,10 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         this.tolerance = tolerance;
         blockSize = accelerator.AcceleratorType == AcceleratorType.CPU ? CpuBlockSize : GpuBlockSize;
         blocks = (grid.Cells + blockSize - 1) / blockSize;
-        var initial = Enumerable.Range(0, grid.Cells).Select(i => (Fill: fill(grid.Center(i)), Velocity: velocity(grid.Center(i)))).ToArray();
+        // 格子ごとに形の内外を何点も調べるので、GPU の細かさでは時間がかかる。格子は互いに独立なので、分けて調べる。
+        var initial = new (double Fill, Vector3D Velocity)[grid.Cells];
+        Parallel.For(0, grid.Cells, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 1) },
+            i => initial[i] = (fill(grid.Center(i)), velocity(grid.Center(i))));
         // 速さの単位は、水が領域の高さを落ちる速さか、初めの速さ。
         var height = Math.Max(grid.X, Math.Max(grid.Y, grid.Z)) * grid.CellSize;
         var speed = Math.Max(Math.Sqrt(acceleration.Length * height), Math.Max(initial.Max(p => p.Velocity.Length), bodies.Select(b => b.Velocity.Length).DefaultIfEmpty().Max()));
