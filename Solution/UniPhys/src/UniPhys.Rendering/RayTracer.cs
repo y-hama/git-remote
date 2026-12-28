@@ -60,7 +60,9 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     private const double LightReach = Exposure.Reach;
 
     /// <summary>周りの光の影を調べる光線の数。止まっている画面では、足して平均するほど増える。</summary>
-    private const int SurroundingRays = 16, PlayingSurroundingRays = 4;
+    private const int SurroundingRays = 16, PlayingSurroundingRays = 4, MostSurroundingRays = 8;
+    /// <summary>囲む球の半径と距離の比の2乗が、これより大きい物が近くにあれば、周りの光へ向ける光線を増やす。</summary>
+    private const float FarShade = 0.06f;
 
     /// <summary>1つの所から、光る面へ飛ばす光線の数。画面と、画素を分けずに保存する画像。</summary>
     internal const int LightRays = 16, SavedLightRays = 64;
@@ -1021,7 +1023,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             l.Rays = XMath.Min(l.Rays, most);
             if (l.Kind == LightKind.Surroundings)
             {
-                light += Surrounded(i, l, start, shade, length, shapes, nodes, triangles, warmth);
+                light += Surrounded(id, i, l, start, shade, length, shapes, nodes, triangles, warmth);
                 continue;
             }
             if (l.Kind == LightKind.Area)
@@ -1090,15 +1092,26 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     /// <remarks>
     /// 向きは、面の傾きの余弦に比例した選び方と、表の明るい向きほど多い選び方の2つで半分ずつ選び、両方の確率を合わせて重みを付ける
     /// （多重重点サンプリング）。偏りは無い。明るい向きが偏っていない表は、余弦の選び方だけを使う。
+    /// <para>
+    /// 何にも遮られない時の量は、表に前もって積分してあり、ざらつかない。光線で調べるのは、その内の遮られる分だけにする（制御変量法）。
+    /// 遮る物の無い面はざらつかず、影の境目もぼけない。表の量を使う割合は、光線を2組に分けて、片方の組の届いた割合からもう片方を決める
+    /// ので、偏らない。全部遮られる所では割合が 0 になり、室内などでざらつきが増えることも無い。
+    /// </para>
     /// </remarks>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static Float3 Surrounded(int index, LightData l, Float3 start, Float3 shade, float length, ArrayView<ShapeData> shapes, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> table)
+    private static Float3 Surrounded(int id, int index, LightData l, Float3 start, Float3 shade, float length, ArrayView<ShapeData> shapes, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> table)
     {
         var light = new Float3(0f, 0f, 0f);
         if (l.Rays == 0)
             return light;
+        // 近くの物に遮られうる面では、光線を増やして半影の粒を抑える。本数は物の配置だけで決まり、光線の当たり方によらないので偏らない。
+        if (l.Rays >= 4 && l.Rays < MostSurroundingRays)
+            l.Rays = XMath.Max(l.Rays, Needed(id, start, shade, shapes));
         var bright = l.Volume != 0f ? 0 : l.Rays / 2;
         var level = l.Rays - bright;
+        // 2組のどちらにも2つの選び方が同じ数ずつ入らない時は、遮られない量を使わない。
+        var split = (level & 1) == 0 && (bright & 1) == 0;
+        var (reach0, open0, reach1, open1) = (new Float3(0f, 0f, 0f), new Float3(0f, 0f, 0f), new Float3(0f, 0f, 0f), new Float3(0f, 0f, 0f));
         var seed = AreaLight.Seed(start, index);
         for (var k = 0; k < l.Rays; k++)
         {
@@ -1120,9 +1133,46 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             var chance = level * facing;
             if (bright > 0)
                 chance += bright * EnvironmentMap.Chance(table, l.FirstTriangle, l.TriangleCount, l.NodeCount, Turned(to, -l.Side));
-            light += Reaching(start, to, Intersection.Miss, length, index + 1, ulong.MaxValue, shapes, nodes, triangles).Times(Arriving(l, to, table)) * (facing / chance);
+            var open = Arriving(l, to, table) * (facing / chance);
+            var reach = Reaching(start, to, Intersection.Miss, length, index + 1, ulong.MaxValue, shapes, nodes, triangles).Times(open);
+            if (((k < level ? k : k - level) & 1) == 0)
+                (reach0, open0) = (reach0 + reach, open0 + open);
+            else
+                (reach1, open1) = (reach1 + reach, open1 + open);
         }
-        return light;
+        light = reach0 + reach1;
+        if (!split)
+            return light;
+        var (share0, share1) = (Passed(reach1, open1) > 0f ? 1f : 0f, Passed(reach0, open0) > 0f ? 1f : 0f);
+        var whole = EnvironmentMap.Unshadowed(table, l.FirstTriangle, l.TriangleCount, l.NodeCount, Turned(shade, -l.Side)).Times(l.Color);
+        light += whole * (0.5f * (share0 + share1)) - open0 * share0 - open1 * share1;
+        // 割り引いた残りがわずかに負になる向きの偏りがある画素は、0 にする。
+        return new(XMath.Max(0f, light.X), XMath.Max(0f, light.Y), XMath.Max(0f, light.Z));
+    }
+
+    /// <summary>物体 id の start にある法線 shade の面から見て、ほかの物を囲む球が空を占める広さの目安に応じた、光線の数。</summary>
+    private static int Needed(int id, Float3 start, Float3 shade, ArrayView<ShapeData> shapes)
+    {
+        var most = 0f;
+        for (var i = 0; i < shapes.IntLength; i++)
+        {
+            if (i == id)
+                continue;
+            ref var shape = ref shapes[i];
+            if (shape.IsGuide != 0)
+                continue;
+            var to = shape.Center - start;
+            if (Float3.Dot(shade, to) > -XMath.Sqrt(shape.ReachSquared))
+                most = XMath.Max(most, shape.ReachSquared / XMath.Max(to.LengthSquared(), 1e-12f));
+        }
+        return most > FarShade ? MostSurroundingRays : 0;
+    }
+
+    /// <summary>遮られない時の量 open のうち、reach が届いた割合。</summary>
+    private static float Passed(Float3 reach, Float3 open)
+    {
+        var whole = open.X + open.Y + open.Z;
+        return whole > 0f ? XMath.Clamp((reach.X + reach.Y + reach.Z) / whole, 0f, 1f) : 0f;
     }
 
     /// <summary>光る面 l が、長さ1の法線 shade の面を照らす光の量。色は掛けていない。</summary>

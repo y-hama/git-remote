@@ -82,6 +82,27 @@ public sealed class LearningApi(Engine engine, IConfiguration configuration) : L
         return names;
     }
 
+    public override async Task<Result> Draft(DraftRequest request, ServerCallContext context)
+    {
+        var (unit, code) = await engine.Invoke(e => (e.LearningSetup.Unit, e.LearningSetup.Code));
+        if (!request.Replace && code.ReplaceLineEndings("\n").Trim() != UserCode.Template.ReplaceLineEndings("\n").Trim())
+            return new() { Status = Contracts.Status.ResetRequired };
+        string draft;
+        try
+        {
+            draft = CodeDraft.Write(unit, Names(unit), request.Goal == 1 ? DraftGoal.Stand : DraftGoal.Advance, f => engine.Meshes.Find(f)?.Mesh);
+        }
+        catch (Exception e) when (e is UserCodeException or BatchException or WorldException)
+        {
+            return Mapping.Invalid(new(e.Message, e.Message));
+        }
+        return await engine.Invoke(e =>
+        {
+            e.SetSetup(e.LearningSetup with { Code = draft.ReplaceLineEndings("\n") });
+            return new Result();
+        });
+    }
+
     public override async Task<AssistReply> Assist(AssistRequest request, ServerCallContext context)
     {
         var unit = await engine.Invoke(e => e.LearningSetup.Unit);
