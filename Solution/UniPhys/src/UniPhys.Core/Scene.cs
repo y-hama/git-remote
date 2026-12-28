@@ -149,7 +149,11 @@ public static class LearningMethods
 /// <summary>学習設定。何を学ばせるかは、すべてユーザが決める。</summary>
 /// <param name="Unit">ユニット（学習させる環境の物の配置）。学習設定を持たないシーン。</param>
 /// <param name="Code">観測、報酬、打ち切る条件などを書いた C# のコード。</param>
-public sealed record LearningSetup(Scene Unit, string Code, LearningProperties Properties);
+public sealed record LearningSetup(Scene Unit, string Code, LearningProperties Properties)
+{
+    /// <summary>試しを始めるたびに引き直す、現実とのずれ（雑音、遅れ、モーターの強さなど）。空なら何も加えない。</summary>
+    public ImmutableArray<Variation> Variations { get; init; } = [];
+}
 
 /// <summary>
 /// 時刻0のシーンの定義。不変であり、描画など他のスレッドへそのまま渡せる。

@@ -324,3 +324,14 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .repeat input { width: 100%; min-width: 0; }
 .repeat .arrange-row label:first-of-type { flex: 0 0 84px; }
 .repeat .arrange-row label:last-of-type { flex: 1; }
+.dialog.variations { width: 720px; max-width: 95vw; max-height: 92vh; overflow: auto; }
+.variations h3 { margin: 12px 0 4px; font-size: 13px; }
+.variations table { width: 100%; border-collapse: collapse; margin-bottom: 4px; }
+.variations th { text-align: left; font-weight: normal; color: var(--muted); padding: 2px 4px; }
+.variations td { padding: 2px 4px; } .variations td input { width: 6em; }
+.variations td input[list] { width: 8em; }
+.variations .buttons { display: flex; gap: 6px; margin-top: 14px; } .variations .spacer { flex: 1; }
+.variations table { table-layout: fixed; }
+.variations th:nth-child(1) { width: 30%; } .variations th:nth-child(2) { width: 17%; } .variations th:nth-child(3) { width: 17%; }
+.variations th:nth-child(6), .variations th:nth-child(7) { width: 6%; }
+.variations td input, .variations td input[list], .variations td select { width: 100%; }

@@ -134,6 +134,11 @@ public sealed class SceneBatch : IDisposable
     public Action<ArrayView<float>, int> Pusher(IReadOnlyList<(Guid Body, int Action, Vector3D Force, Vector3D Moment, bool World)> pushes) =>
         solver.Pusher([.. pushes.Select(p => (movers.First(m => m.Id == p.Body).Body, p.Action, p.Force, p.Moment, p.World))]);
 
+    /// <summary>印の付いた世界の性質を変えるもの。<see cref="RigidBatch{T, TReal}.Scaler"/> を参照。物と関節は ID で指し、物が null の Grip は全体。</summary>
+    public Action<ArrayView<int>, ArrayView<float>> Scaler(IReadOnlyList<(Guid? Body, Guid? Joint, ScaledProperty Property)> slots) =>
+        solver.Scaler([.. slots.Select(s => (s.Body is { } body ? movers.First(m => m.Id == body).Body : -1,
+            s.Joint is { } joint ? joints.First(j => j.Node.Id == joint).Joint : -1, s.Property))]);
+
     /// <summary>世界を戻したり、物を置き直したりした後に、条件で現れる・動く物を合わせる。</summary>
     public void Settle() => solver.Settle();
 

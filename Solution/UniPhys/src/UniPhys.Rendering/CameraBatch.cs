@@ -50,7 +50,7 @@ public struct MountedCamera
 /// <remarks>剛体の、基本形状とメッシュだけを描く。間接光は、画面と同じく「間接光」の表示が有効なら描く。温度の色、光の遅れ、曲がった時空、補助線は含めない。1つのスレッドから使う。</remarks>
 public sealed class CameraBatch : IDisposable
 {
-    private readonly Action<Index1D, BatchSize, ArrayView<BodyPose>, ArrayView<MountedCamera>, ArrayView<int>, ArrayView<int>, ArrayView<ShapeData>, ArrayView<int>, ArrayView<LightData>, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<CameraData>> place;
+    private readonly Action<Index1D, BatchSize, ArrayView<BodyPose>, ArrayView<MountedCamera>, ArrayView<int>, ArrayView<int>, ArrayView<ShapeData>, ArrayView<int>, ArrayView<LightData>, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<CameraData>, uint> place;
     private readonly Action<Index1D, int, BatchSize, ArrayView<CameraData>, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<uint>, ArrayView<float>, ArrayView<Float3>> trace;
     private readonly MemoryBuffer1D<MountedCamera, Stride1D.Dense> mounted;
     private readonly MemoryBuffer1D<int, Stride1D.Dense> shapeBodies, shapeCameras, lightBodies;
@@ -135,7 +135,7 @@ public sealed class CameraBatch : IDisposable
         ArgumentOutOfRangeException.ThrowIfGreaterThan((long)worlds * cameras.Count * Math.Max((long)width * height, data.Count), int.MaxValue, nameof(worlds));
         (Worlds, size) = (worlds, new(bodies.Count, cameras.Count, data.Count, lamps.Count, width, height));
         block = accelerator.AcceleratorType == AcceleratorType.CPU ? 256 : 1;
-        place = accelerator.LoadKernel<BatchSize, ArrayView<BodyPose>, ArrayView<MountedCamera>, ArrayView<int>, ArrayView<int>, ArrayView<ShapeData>, ArrayView<int>, ArrayView<LightData>, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<CameraData>>(PlaceKernel);
+        place = accelerator.LoadKernel<BatchSize, ArrayView<BodyPose>, ArrayView<MountedCamera>, ArrayView<int>, ArrayView<int>, ArrayView<ShapeData>, ArrayView<int>, ArrayView<LightData>, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<CameraData>, uint>(PlaceKernel);
         trace = accelerator.LoadKernel<int, BatchSize, ArrayView<CameraData>, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<uint>, ArrayView<float>, ArrayView<Float3>>(TraceKernel);
         if (scene.View.IndirectLight && (lamps.Any(l => l.Kind != LightKind.Ambient) || data.Any(s => s.Glow > 0f)))
         {
@@ -154,6 +154,8 @@ public sealed class CameraBatch : IDisposable
         placedLights = accelerator.Allocate1D<LightData>((long)worlds * cameras.Count * Math.Max(1, lamps.Count));
         views = accelerator.Allocate1D<CameraData>((long)worlds * cameras.Count);
     }
+
+    private uint shots;
 
     public int Worlds { get; }
     /// <summary>画像の要素の数。世界、カメラ、行（上から）、列の順に並ぶ。</summary>
@@ -179,7 +181,9 @@ public sealed class CameraBatch : IDisposable
         long images = size.Cameras, pixels = images * size.Pixels;
         var seen = Part(views.View.AsContiguous(), images);
         var (bodies, things, lamps) = (Part(poses, size.Bodies), Part(placedShapes.View.AsContiguous(), images * size.Shapes), Part(placedLights.View.AsContiguous(), images * size.Lights));
-        place((Index1D)(int)seen.Length, size, bodies, mounted.View, shapeBodies.View, shapeCameras.View, shapes.View, lightBodies.View, lights.View, things, lamps, seen);
+        place((Index1D)(int)seen.Length, size, bodies, mounted.View, shapeBodies.View, shapeCameras.View, shapes.View, lightBodies.View, lights.View, things, lamps, seen,
+            // 素子の雑音は、描くたびに変える。区切って描く時は、最初の区切りで番号を進める。
+            first == 0 ? ++shots : shots);
         trace((Index1D)(int)((count * pixels + block - 1) / block), block, size, seen, things, lamps, nodes.View, triangles.View, tables.View, Part(color, pixels), Part(depth, pixels), Held());
         bounce?.Invoke((Index1D)(int)((count * pixels + block - 1) / block), block, size, seen, things, lamps, nodes.View, triangles.View, tables.View, Part(color, pixels), Held());
     }
@@ -197,7 +201,7 @@ public sealed class CameraBatch : IDisposable
 
     /// <summary>1枚の画像について、物体と光源を、カメラを原点とする座標に置く。</summary>
     private static void PlaceKernel(Index1D index, BatchSize size, ArrayView<BodyPose> poses, ArrayView<MountedCamera> cameras, ArrayView<int> shapeBodies, ArrayView<int> shapeCameras, ArrayView<ShapeData> shapes,
-        ArrayView<int> lightBodies, ArrayView<LightData> lights, ArrayView<ShapeData> placedShapes, ArrayView<LightData> placedLights, ArrayView<CameraData> views)
+        ArrayView<int> lightBodies, ArrayView<LightData> lights, ArrayView<ShapeData> placedShapes, ArrayView<LightData> placedLights, ArrayView<CameraData> views, uint shot)
     {
         var world = index / size.Cameras * size.Bodies;
         var number = index % size.Cameras;
@@ -217,7 +221,7 @@ public sealed class CameraBatch : IDisposable
                 up = Float3.Cross(right, forward);
             }
         }
-        views[index] = camera.View with { Right = right, Up = up, Forward = forward };
+        views[index] = camera.View with { Right = right, Up = up, Forward = forward, Shot = shot };
         for (var i = 0; i < size.Shapes; i++)
         {
             var shape = shapes[i];
@@ -257,7 +261,7 @@ public sealed class CameraBatch : IDisposable
                 seen = RayTracer.Dazzling(RayTracer.Lit(id, hit, new(0f, 0f, 0f), d, hit.T, 1f, camera, own, lamps, nodes, triangles, tables), id, own, lamps);
             if (held.Length > 0)
                 held[i] = seen;
-            var shown = Film.Tone(seen);
+            var shown = Film.Tone(Sensor.Read(seen, camera.Electrons, camera.ReadNoise, Sensor.Seed((uint)i, camera.Shot)));
             color[i] = RayTracer.Pack(new(RayTracer.Srgb(shown.X), RayTracer.Srgb(shown.Y), RayTracer.Srgb(shown.Z)));
             depth[i] = id >= 0 ? hit.T * Float3.Dot(d, camera.Forward) : 0f;
         }
@@ -277,7 +281,7 @@ public sealed class CameraBatch : IDisposable
             var (x, y) = camera.Center(pixel);
             var seed = AreaLight.Mixed((uint)pixel + 0x51633e2du);
             var bounced = RayTracer.Walk(camera.Direction(x, y), 0, RayTracer.Paths, seed, camera, own, lamps, nodes, triangles, tables) * (1f / RayTracer.Paths);
-            var light = Film.Tone(held[i] + bounced);
+            var light = Film.Tone(Sensor.Read(held[i] + bounced, camera.Electrons, camera.ReadNoise, Sensor.Seed((uint)i, camera.Shot)));
             color[i] = RayTracer.Pack(new(RayTracer.Srgb(light.X), RayTracer.Srgb(light.Y), RayTracer.Srgb(light.Z)));
         }
     }

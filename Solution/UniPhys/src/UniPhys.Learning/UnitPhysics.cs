@@ -15,6 +15,8 @@ internal interface IUnitPhysics : IDisposable
     void Reset(ArrayView<int> marked);
     Action<ArrayView<JointGoal>> Commander(IReadOnlyList<(Guid Joint, JointControl Control, double Fastest, double Most)> goals);
     Action<ArrayView<float>, int> Pusher(IReadOnlyList<(Guid Body, int Action, Vector3D Force, Vector3D Moment, bool World)> pushes);
+    /// <summary>印の付いた世界の、物と関節の性質を変えるもの。</summary>
+    Action<ArrayView<int>, ArrayView<float>> Scaler(IReadOnlyList<(Guid? Body, Guid? Joint, ScaledProperty Property)> slots);
     /// <summary>1つ目の世界の、物と「一体」グループの位置と向き。</summary>
     IEnumerable<(Guid Id, Pose Pose)> Poses();
 }
@@ -28,6 +30,7 @@ internal sealed class BatchPhysics(SceneBatch batch) : IUnitPhysics
     public Action<ArrayView<JointGoal>> Commander(IReadOnlyList<(Guid Joint, JointControl Control, double Fastest, double Most)> goals) => batch.Commander(goals);
     public Action<ArrayView<float>, int> Pusher(IReadOnlyList<(Guid Body, int Action, Vector3D Force, Vector3D Moment, bool World)> pushes) => batch.Pusher(pushes);
     public IEnumerable<(Guid Id, Pose Pose)> Poses() => batch.Poses(0);
+    public Action<ArrayView<int>, ArrayView<float>> Scaler(IReadOnlyList<(Guid? Body, Guid? Joint, ScaledProperty Property)> slots) => batch.Scaler(slots);
     public void Dispose()
     {
     }
@@ -136,6 +139,9 @@ internal sealed class FluidPhysics : IUnitPhysics
             }
         };
     }
+
+    public Action<ArrayView<int>, ArrayView<float>> Scaler(IReadOnlyList<(Guid? Body, Guid? Joint, ScaledProperty Property)> slots) =>
+        throw new BatchException("「流体で学ぶ」では、物と関節の性質のばらつきは、まだ使えません");
 
     public IEnumerable<(Guid Id, Pose Pose)> Poses() => world.Look().Poses.Select(p => (p.Key, p.Value));
 }
