@@ -28,6 +28,8 @@ public struct BatchLayout
     public int WaterAt, WetAt, SampleAt;
     /// <summary>物体の数。</summary>
     public int Parts;
+    /// <summary>部品の組ごとの摩擦係数の表。</summary>
+    public int FrictionAt;
     /// <summary>1ステップを分けて実行する時の、今の回（0 から）と、回の数。1 なら分けない。</summary>
     public int Round, Rounds;
     /// <summary>次の回へ持ち越す値の置き場所。</summary>
