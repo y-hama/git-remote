@@ -71,6 +71,34 @@ public sealed class RigidContactTests
         Close(g * (Math.Sin(angle * Math.PI / 180) - mu * Math.Cos(angle * Math.PI / 180)), s.Speed(1).Velocity.X, 0.005);
     }
 
+    /// <summary>止まっている物は静止摩擦の角度まで動かず、滑り出した物は滑る時の摩擦で減速する。</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Static_friction_holds_a_resting_box_but_not_a_moving_one(bool moving)
+    {
+        const double angle = 20, sliding = 0.2, still = 0.6;
+        var floor = Floor(sliding);
+        var box = Body(SolidShape.Box(new(0.1, 0.1, 0.05)), new(new(0, 0, 0.05), QuaternionD.Identity), sliding, velocity: moving ? new(1, 0, 0) : default);
+        using var s = Solver(Slope(angle), floor with { Contact = floor.Contact with { Static = still } }, box with { Contact = box.Contact with { Static = still } });
+        s.Run(1);
+        var a = g * (Math.Sin(angle * Math.PI / 180) - sliding * Math.Cos(angle * Math.PI / 180));
+        if (moving) Close(1 + a, s.Speed(1).Velocity.X, 0.005);
+        else Assert.InRange(s.Placement(1).Position.X, -1e-5, 1e-5);
+    }
+
+    /// <summary>静止摩擦の角度を超えると滑り出し、その後は滑る時の摩擦で加速する。</summary>
+    [Fact]
+    public void Box_beyond_the_static_angle_slides_with_the_sliding_coefficient()
+    {
+        const double angle = 35, sliding = 0.2, still = 0.6;
+        var floor = Floor(sliding);
+        var box = Body(SolidShape.Box(new(0.1, 0.1, 0.05)), new(new(0, 0, 0.05), QuaternionD.Identity), sliding);
+        using var s = Solver(Slope(angle), floor with { Contact = floor.Contact with { Static = still } }, box with { Contact = box.Contact with { Static = still } });
+        s.Run(1);
+        Close(g * (Math.Sin(angle * Math.PI / 180) - sliding * Math.Cos(angle * Math.PI / 180)), s.Speed(1).Velocity.X, 0.03);
+    }
+
     /// <summary>滑り出す角度は、摩擦係数の逆正接である。</summary>
     [Theory]
     [InlineData(-0.5, false)]

@@ -524,7 +524,7 @@
   <data name="MaterialUnset" xml:space="preserve"><value>Not set</value></data>
   <data name="Friction" xml:space="preserve"><value>Friction between materials</value></data>
   <data name="FrictionHint" xml:space="preserve"><value>When bodies have materials, the friction coefficient is set for each pair. Pairs without a value, and bodies without a material, use the geometric mean of the two bodies. Elastic and fluid solvers always use the geometric mean</value></data>
-  <data name="FrictionMeasured" xml:space="preserve"><value>Measured (dry, clean surfaces, sliding)</value></data>
+  <data name="FrictionMeasured" xml:space="preserve"><value>Measured (dry, clean surfaces)</value></data>
   <data name="FrictionOwn" xml:space="preserve"><value>Set in this scene</value></data>
   <data name="FrictionBodies" xml:space="preserve"><value>No value. The geometric mean of the two bodies is used</value></data>
   <data name="FrictionReset" xml:space="preserve"><value>Clear</value></data>
@@ -541,4 +541,6 @@
   <data name="MaterialAdd" xml:space="preserve"><value>New material</value></data>
   <data name="MaterialNew" xml:space="preserve"><value>Material</value></data>
   <data name="FrictionAdd" xml:space="preserve"><value>Set a pair</value></data>
+  <data name="FrictionStatic" xml:space="preserve"><value>While resting</value></data>
+  <data name="MaterialStatic" xml:space="preserve"><value>Static friction on itself</value></data>
 </root>
