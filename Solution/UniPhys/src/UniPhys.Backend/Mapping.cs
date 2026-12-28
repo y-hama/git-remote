@@ -59,7 +59,7 @@ public static class Mapping
         var data = new SceneData
         {
             Revision = state.Revision, ActiveCamera = scene.View.ActiveCamera.ToProto(),
-            Operable = Controls.Fits(scene), ShowGrid = scene.View.ShowGrid, ShowAxes = scene.View.ShowAxes, AmbientLight = scene.View.AmbientLight, IndirectLight = scene.View.IndirectLight, ShowHeat = scene.View.ShowHeat, ShowTrail = scene.View.ShowTrail, Denoise = scene.View.Denoise, LightSpeed = scene.View.LightSpeed ?? 0, Glow = scene.View.Glow ?? 0, HeatRange = scene.View.HeatRange is { } range ? new() { Low = range.Low, High = range.High } : null, Path = state.Path ?? "", Method = (Method)scene.Method, Detail = scene.Detail, Gravity = scene.Gravity.ToProto(),
+            Operable = Controls.Fits(scene), ShowGrid = scene.View.ShowGrid, ShowAxes = scene.View.ShowAxes, AmbientLight = scene.View.AmbientLight, IndirectLight = scene.View.IndirectLight, ShowHeat = scene.View.ShowHeat, ShowTrail = scene.View.ShowTrail, Denoise = scene.View.Denoise, AutoExposure = scene.View.AutoExposure, ExposureStops = scene.View.ExposureStops, Surroundings = (Contracts.Surroundings)scene.View.Surroundings, SurroundingsLux = scene.View.SurroundingsLux, LightSpeed = scene.View.LightSpeed ?? 0, Glow = scene.View.Glow ?? 0, HeatRange = scene.View.HeatRange is { } range ? new() { Low = range.Low, High = range.High } : null, Path = state.Path ?? "", Method = (Method)scene.Method, Detail = scene.Detail, Gravity = scene.Gravity.ToProto(),
         };
         data.Meshes.Add(scene.Library.Select(p => p.Nodes[p.Roots[0]]).Select(n => new MeshData { Id = n.Id.ToString(), Name = n.Name, Code = n.Code }));
         foreach (var n in scene.InTreeOrder())

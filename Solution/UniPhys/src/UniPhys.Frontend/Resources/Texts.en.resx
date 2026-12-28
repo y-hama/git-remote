@@ -354,6 +354,15 @@
   <data name="SlowLightNote" xml:space="preserve"><value>Not how it really looks: the speed of light is {0} m/s</value></data>
   <data name="Timeline" xml:space="preserve"><value>Time</value></data>
   <data name="TimelineNow" xml:space="preserve"><value>Now</value></data>
+  <data name="AutoExposure" xml:space="preserve"><value>Automatic exposure</value></data>
+  <data name="AutoExposureHint" xml:space="preserve"><value>Like a camera or an eye, chooses how bright to show the scene from how strongly it is lit. The amount of light is unchanged. When off, a white surface under 500 lx is shown as the brightest color</value></data>
+  <data name="ExposureStops" xml:space="preserve"><value>Exposure compensation</value></data>
+  <data name="Surroundings" xml:space="preserve"><value>Surrounding light</value></data>
+  <data name="SurroundingsHint" xml:space="preserve"><value>Light from the sky or a room. It casts shadows like a lamp. Turn on indirect light to include its bounces</value></data>
+  <data name="SurroundingsNone" xml:space="preserve"><value>None (darkness)</value></data>
+  <data name="SurroundingsSky" xml:space="preserve"><value>Overcast sky outdoors</value></data>
+  <data name="SurroundingsRoom" xml:space="preserve"><value>Indoors</value></data>
+  <data name="SurroundingsLux" xml:space="preserve"><value>Illuminance</value></data>
   <data name="Denoise" xml:space="preserve"><value>Remove noise and jagged edges</value></data>
   <data name="DenoiseHint" xml:space="preserve"><value>Adds rays at outlines and smooths the noise of indirect light. Turn off to compare. Not used for saved stills</value></data>
   <data name="MadeMeshes" xml:space="preserve"><value>Made meshes</value></data>

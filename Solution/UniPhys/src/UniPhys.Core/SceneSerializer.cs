@@ -44,6 +44,10 @@ public static class SceneSerializer
                 ["showAxes"] = scene.View.ShowAxes,
                 ["ambientLight"] = scene.View.AmbientLight,
                 ["indirectLight"] = scene.View.IndirectLight,
+                ["autoExposure"] = scene.View.AutoExposure,
+                ["exposureStops"] = scene.View.ExposureStops,
+                ["surroundings"] = scene.View.Surroundings.ToString(),
+                ["surroundingsLux"] = scene.View.SurroundingsLux,
                 ["showHeat"] = scene.View.ShowHeat,
                 ["heatRange"] = scene.View.HeatRange is { } range ? new JsonArray(range.Low, range.High) : null,
                 ["glow"] = scene.View.Glow,
@@ -154,6 +158,13 @@ public static class SceneSerializer
             // 後から加えた項目なので、無いファイルも読む。
             AmbientLight = view["ambientLight"] is not null && Get<bool>(view, "ambientLight"),
             IndirectLight = view["indirectLight"] is not null && Get<bool>(view, "indirectLight"),
+            AutoExposure = view["autoExposure"] is null || Get<bool>(view, "autoExposure"),
+            ExposureStops = view["exposureStops"] is null ? 0 : Get<double>(view, "exposureStops") is var stops && ViewSettings.CanExpose(stops) ? stops
+                : throw Fail("露出の補正が正しくありません", "The exposure compensation is invalid"),
+            Surroundings = view["surroundings"] is null ? Surroundings.None : Get<string>(view, "surroundings") is var around && Enum.GetNames<Surroundings>().Contains(around) ? Enum.Parse<Surroundings>(around)
+                : throw Fail($"不明な周りの光「{around}」です", $"Unknown surroundings \"{around}\""),
+            SurroundingsLux = view["surroundingsLux"] is null ? ViewSettings.RoomLux : Get<double>(view, "surroundingsLux") is var lux && ViewSettings.CanSurround(lux) ? lux
+                : throw Fail("周りの光の明るさが正しくありません", "The brightness of the surroundings is invalid"),
             Denoise = view["denoise"] is null || Get<bool>(view, "denoise"),
             ShowTrail = view["showTrail"] is not null && Get<bool>(view, "showTrail"),
             LightSpeed = view["lightSpeed"] is null ? null : Get<double>(view, "lightSpeed") is >= 1 and < Spacetime.LightSpeed and var slowed ? slowed

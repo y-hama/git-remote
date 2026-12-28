@@ -232,7 +232,7 @@ public static class SchemaCatalog
                 new("area", new("面（物体の形のまま光る）", "Area (the whole surface shines)")) { Needs = TraitKeys.Shape },
                 new("directional", new("平行光（−Z 方向）", "Directional (along −Z)"))),
             Color("color", Vector3D.One),
-            new("intensity", PropertyType.Real, new("強さ", "Intensity"), new("点は 5 m 離れた面での明るさで、距離の2乗に反比例する。面が出す光の合計は、同じ強さの点と同じ。平行光は距離によらない", "Point: brightness at 5 m, falling with the square of distance. Area: emits the same total light as a point of the same intensity. Directional: independent of distance"))
+            new("intensity", PropertyType.Real, new("強さ", "Intensity"), new("点は 5 m 離れた面での明るさで、距離の2乗に反比例する。面が出す光の合計は、同じ強さの点と同じ。平行光は距離によらない。1 は 500 lx", "Point: brightness at 5 m, falling with the square of distance. Area: emits the same total light as a point of the same intensity. Directional: independent of distance. 1 is 500 lx"))
             {
                 Min = 0, Max = 1000, Default = new PropertyValue.Real(1),
             },

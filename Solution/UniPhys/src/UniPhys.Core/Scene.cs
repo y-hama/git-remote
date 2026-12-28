@@ -55,6 +55,9 @@ public sealed record SceneGroup(Guid Id, string Name) : SceneNode(Id, Name)
     public StructureInfo? Structure { get; init; }
 }
 
+/// <summary>周りから来る光。Sky は曇り空（CIE の標準曇天空）、Room はどの向きからも同じ明るさの部屋。</summary>
+public enum Surroundings { None, Sky, Room }
+
 /// <summary>常設の自由カメラ。注視点を中心に回る。角度はラジアン。</summary>
 public sealed record FreeCamera(Vector3D Target, double Distance, double Azimuth, double Elevation, double Fov);
 
@@ -66,6 +69,22 @@ public sealed record ViewSettings(FreeCamera FreeCamera)
     public bool ShowAxes { get; init; } = true;
     /// <summary>環境光による表示。全体を見渡すための光を加える。false なら光源だけで描く。</summary>
     public bool AmbientLight { get; init; }
+
+    /// <summary>光の量に合わせて、露出を決めるか。false なら、光の量をそのまま写す。</summary>
+    public bool AutoExposure { get; init; }
+    /// <summary>露出の補正 [段]。1 段ごとに、2倍明るく写す。光の量は変えない。</summary>
+    public double ExposureStops { get; init; }
+    /// <summary>周りから来る光。空や部屋。</summary>
+    public Surroundings Surroundings { get; init; }
+    /// <summary>周りの光が、上を向いた面を照らす明るさ（照度）[lx]。</summary>
+    public double SurroundingsLux { get; init; } = RoomLux;
+
+    /// <summary>照明の「強さ」1 が表す照度 [lx]。強さ 1 の点の光源は、5 m 離れた面をこの明るさで照らし、露出を変えなければ、白い面は画面の最も明るい値になる。</summary>
+    public const double LuxPerUnit = 500;
+    /// <summary>周りの光を選んだ時の初めの照度 [lx]。明るい室内と、曇りの日の屋外。</summary>
+    public const double RoomLux = 300, SkyLux = 5000;
+    public static bool CanExpose(double stops) => stops is >= -16 and <= 16;
+    public static bool CanSurround(double lux) => lux is >= 0 and <= 200_000;
 
     /// <summary>物体に当たって跳ね返った光が、ほかの物体を照らす分も描くか。</summary>
     public bool IndirectLight { get; init; }
@@ -133,6 +152,9 @@ public sealed record Scene(ViewSettings View)
     public LearningSetup? Learning { get; init; }
 
     public static Scene Create() => new(new ViewSettings(new FreeCamera(Vector3D.Zero, 8, -Math.PI / 3, Math.PI / 6, Math.PI / 4)));
+
+    /// <summary>画面で新しく作るシーン。見るためのシーンなので、露出は自動にする。</summary>
+    public static Scene CreateForViewing() => Create() is var scene ? scene with { View = scene.View with { AutoExposure = true } } : scene;
 
     public ImmutableArray<Guid> ChildrenOf(Guid? parent) => parent is { } id ? ((SceneGroup)Nodes[id]).Children : Roots;
 

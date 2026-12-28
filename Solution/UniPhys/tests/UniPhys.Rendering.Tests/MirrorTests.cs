@@ -71,16 +71,16 @@ public sealed class MirrorTests : IDisposable
         var ground = Box(floor, new(0, 0, -0.05), new(6, 6, 0.1), Vector3D.One * 0.8, "matte").ToList();
         double Floor(Scene scene, int samples)
         {
-            // 床の、鏡の手前の所を真上から見る。
+            // 床の、鏡の手前の所を真上から見る。明るさは、階調の曲線が変えない範囲にする。
             var camera = Camera.Of(new FreeCamera(new(0, -0.5, 0), 3, -Math.PI / 2, Math.PI / 2 - 0.001, 0.15));
             var image = tracer.Render(scene, camera, 24, 24);
             for (var i = 1; i < samples; i++)
                 image = tracer.Refine(i, i == samples - 1, scene, camera, 24, 24) ?? image;
             return Enumerable.Range(0, 24 * 24).Average(i => Linear(image.Rgba[4 * i]));
         }
-        var mirrored = Floor(Build(true, ground, Box(wall, new(0, 0.05, 1.5), new(6, 0.1, 3), Vector3D.One, "metal"), Lamp(lamp, "area", new(0, -1, 1), 0.3, 0.05)), 64);
-        var twin = Floor(Build(false, ground, Lamp(lamp, "area", new(0, -1, 1), 0.3, 0.05), Lamp(Guid.NewGuid(), "area", new(0, 1, 1), 0.3, 0.05)), 64);
-        var alone = Floor(Build(false, ground, Lamp(lamp, "area", new(0, -1, 1), 0.3, 0.05)), 64);
+        var mirrored = Floor(Build(true, ground, Box(wall, new(0, 0.05, 1.5), new(6, 0.1, 3), Vector3D.One, "metal"), Lamp(lamp, "area", new(0, -1, 1), 0.3, 0.04)), 64);
+        var twin = Floor(Build(false, ground, Lamp(lamp, "area", new(0, -1, 1), 0.3, 0.04), Lamp(Guid.NewGuid(), "area", new(0, 1, 1), 0.3, 0.04)), 64);
+        var alone = Floor(Build(false, ground, Lamp(lamp, "area", new(0, -1, 1), 0.3, 0.04)), 64);
         Assert.True(twin > alone * 1.2, $"{twin} {alone}");
         Assert.InRange(mirrored / twin, 0.97, 1.03);
     }

@@ -11,6 +11,20 @@
         <h3>@L["Display"]</h3>
         <label class="check"><input type="checkbox" data-testid="ambient-light" checked="@(App.Scene?.AmbientLight)" @onchange="e => App.SetView(new() { AmbientLight = (bool)e.Value! })" />@L["AmbientLight"]<InfoMark Text="@L["AmbientLightHint"]" /></label>
         <label class="check"><input type="checkbox" data-testid="indirect-light" checked="@(App.Scene?.IndirectLight)" @onchange="e => App.SetView(new() { IndirectLight = (bool)e.Value! })" />@L["IndirectLight"]<InfoMark Text="@L["IndirectLightHint"]" /></label>
+        <label class="check"><input type="checkbox" data-testid="auto-exposure" checked="@(App.Scene?.AutoExposure)" @onchange="e => App.SetView(new() { AutoExposure = (bool)e.Value! })" />@L["AutoExposure"]<InfoMark Text="@L["AutoExposureHint"]" /></label>
+        <div class="gravity">
+            <ValueEditor Id="exposure-stops" Label="@L["ExposureStops"]" Unit="Stops" Real="App.Scene?.ExposureStops ?? 0" OnReal="v => App.SetView(new() { ExposureStops = v })" />
+            <label for="surroundings">@L["Surroundings"]<InfoMark Text="@L["SurroundingsHint"]" /></label>
+            <select id="surroundings" data-testid="surroundings" value="@((App.Scene?.Surroundings ?? default).ToString())" @key="App.Refusals" @onchange="e => App.SetView(new() { Surroundings = Enum.Parse<Surroundings>((string)e.Value!) })">
+                <option value="@Surroundings.None">@L["SurroundingsNone"]</option>
+                <option value="@Surroundings.Sky">@L["SurroundingsSky"]</option>
+                <option value="@Surroundings.Room">@L["SurroundingsRoom"]</option>
+            </select>
+            @if (App.Scene is { } shown && shown.Surroundings != Surroundings.None)
+            {
+                <ValueEditor Id="surroundings-lux" Label="@L["SurroundingsLux"]" Unit="Lux" Real="shown.SurroundingsLux" OnReal="v => App.SetView(new() { SurroundingsLux = v })" />
+            }
+        </div>
         <label class="check"><input type="checkbox" data-testid="denoise" checked="@(App.Scene?.Denoise)" @onchange="e => App.SetView(new() { Denoise = (bool)e.Value! })" />@L["Denoise"]<InfoMark Text="@L["DenoiseHint"]" /></label>
         <label class="check"><input type="checkbox" data-testid="show-grid" checked="@(App.Scene?.ShowGrid)" @onchange="e => App.SetView(new() { ShowGrid = (bool)e.Value! })" />@L["ShowGrid"]</label>
         <label class="check"><input type="checkbox" data-testid="show-axes" checked="@(App.Scene?.ShowAxes)" @onchange="e => App.SetView(new() { ShowAxes = (bool)e.Value! })" />@L["ShowAxes"]</label>
@@ -117,6 +131,8 @@
     private static readonly UnitData kelvin = new() { Symbol = "K", SiPerUnit = 1 };
     /// <summary>手で決め始める時の範囲。今の目盛りと同じにし、まだ無ければ 0〜100 ℃ とする。</summary>
     private HeatRange Seen => App.Status?.Physics?.HeatScale is { } scale && scale.High > scale.Low ? new() { Low = scale.Low, High = scale.High } : new() { Low = 273.15, High = 373.15 };
+    private static readonly UnitData Stops = new() { Symbol = "EV", SiPerUnit = 1 }, Lux = new() { Symbol = "lx", SiPerUnit = 1 };
+
     private async Task<Result?> SetGlow(double brightest)
     {
         // 0 は「描かない」を表すので、誤りとして扱われる値にする。
