@@ -437,6 +437,14 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
     /// <summary>物体が属するまとまりの、時刻0での重心。</summary>
     public Vector3D Center(int body) => parts[body].Origin;
 
+    /// <summary>直前の刻みで支えていた点の、位置（まとまりの重心から）と、支える力 [N]。荷重の配分を確かめる時に使う。</summary>
+    public IReadOnlyList<(Vector3D Arm, double Force)> Supports(int world)
+    {
+        var time = Get(world, at.SumAt + BatchStep<T, TReal, KernelMemory>.SupportTime);
+        return [.. Enumerable.Range(0, Count(world, BatchStep<T, TReal, KernelMemory>.OldCount)).Select(k =>
+            (Vector(world, at.OldAt + k * 7), Get(world, at.OldAt + k * 7 + 3) / time))];
+    }
+
     /// <summary>物体が属する、動くまとまりの、引力の源としての今の状態。</summary>
     public Attractor Attractor(int world, int body)
     {

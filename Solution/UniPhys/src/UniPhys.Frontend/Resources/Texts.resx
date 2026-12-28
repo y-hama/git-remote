@@ -614,4 +614,12 @@
   <data name="RepeatPitch" xml:space="preserve"><value>間隔 [m]</value></data>
   <data name="RepeatTouching" xml:space="preserve"><value>すき間なし</value></data>
   <data name="RepeatRun" xml:space="preserve"><value>複製する</value></data>
+  <data name="DraftHeading" xml:space="preserve"><value>体に合わせて始める</value></data>
+  <data name="DraftHint" xml:space="preserve"><value>この体の関節から、そのまま実行できるコードを作ります。行動、観測、報酬、打ち切りが入ります。作った後に直せます。</value></data>
+  <data name="DraftAdvance" xml:space="preserve"><value>前へ進む</value></data>
+  <data name="DraftStand" xml:space="preserve"><value>立ち続ける</value></data>
+  <data name="DraftMake" xml:space="preserve"><value>コードを作る</value></data>
+  <data name="DraftTitle" xml:space="preserve"><value>コードの置き換え</value></data>
+  <data name="DraftMessage" xml:space="preserve"><value>今のコードを、体に合わせて作ったコードに置き換えます。今のコードは残りません。</value></data>
+  <data name="DraftReplace" xml:space="preserve"><value>置き換える</value></data>
 </root>

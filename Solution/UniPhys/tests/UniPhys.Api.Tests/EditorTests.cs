@@ -96,4 +96,32 @@ public sealed class EditorTests : IDisposable
         Assert.Contains((await backend.Scene.GetSceneAsync(new())).Nodes, n => Math.Abs(n.Position.Z - 1.05) < 1e-6);
         Assert.Equal(Status.Invalid, (await backend.Edit(false, new EditItem { Repeat = new() { Ids = { box.Id }, CountX = 2000 } })).Status);
     }
+
+    [Fact]
+    public async Task Code_written_for_a_body_can_be_learned_as_it_is()
+    {
+        var body = await Place("胴");
+        await backend.Edit(false, new EditItem { SetTransform = new() { Id = body.Id, Size = new() { X = 0.6, Y = 0.3, Z = 0.1 } } });
+        await backend.Edit(false, new EditItem { SetTransform = new() { Id = body.Id, Position = new() { Z = 0.4 } } });
+        var leg = await Place("脚", new() { X = 3 });
+        await backend.Edit(false, new EditItem { SetTransform = new() { Id = leg.Id, Size = new() { X = 0.06, Y = 0.06, Z = 0.34 } } });
+        await backend.Edit(false, new EditItem { SetTransform = new() { Id = leg.Id, Position = new() { X = 0.2, Z = 0.17 } } });
+        foreach (var id in new[] { body.Id, leg.Id })
+            Assert.Equal(Status.Applied, (await backend.Edit(false, new EditItem { AddTrait = new() { Id = id, Trait = "dynamics" } })).Status);
+        var scene = await backend.Scene.GetSceneAsync(new());
+        var joined = await backend.Scene.ConnectAsync(new() { Ids = { body.Id, leg.Id }, Kind = "hinge", Name = "関節", BaseRevision = scene.Revision });
+        Assert.Equal(Status.Applied, joined.Result.Status);
+        await backend.Learning.ActAsync(new() { Action = LearningAction.LearningOpen });
+
+        Assert.Equal(Status.Applied, (await backend.Learning.DraftAsync(new() { Goal = 0 })).Status);
+        var code = (await backend.Learning.GetAsync(new())).Code;
+        Assert.Contains("actions.Angle(", code);
+        var check = await backend.Learning.ActAsync(new() { Action = LearningAction.LearningCheck });
+        Assert.True(check.Result.Status == Status.Applied, check.Result.Message?.Ja);
+        // 書いたコードがある時は、確かめてから置き換える。
+        Assert.Equal(Status.ResetRequired, (await backend.Learning.DraftAsync(new() { Goal = 1 })).Status);
+        Assert.Equal(Status.Applied, (await backend.Learning.DraftAsync(new() { Goal = 1, Replace = true })).Status);
+        check = await backend.Learning.ActAsync(new() { Action = LearningAction.LearningCheck });
+        Assert.True(check.Result.Status == Status.Applied, check.Result.Message?.Ja);
+    }
 }
