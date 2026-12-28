@@ -1481,7 +1481,8 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
                 // 近づくばねも、速さを変えるほどの力もなければ、この後は何も変わらない。
                 // 反発の無いばねは、離れる速さが 0 になると、縮んだまま残り続ける。
                 var least = N(0.25) * c.W(Contact(c, c.WI(c.At.SpringWhole + i)) + 8);
-                idle &= !loading && push * c.W(at + 13) <= c.W(at + 3) * least * N(1e-6);
+                // 丸めの大きさの近づく速さは、縮んでいる向きとみなさない。
+                idle &= c.W(at + 6) <= least * N(1e-6) && push * c.W(at + 13) <= c.W(at + 3) * least * N(1e-6);
                 if (push > T.Zero)
                 {
                     var (u, v) = KickThenSlip(c, i * 3, push, speeds);
