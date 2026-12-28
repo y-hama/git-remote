@@ -38,7 +38,7 @@ public sealed class ThermalFluid<T, TReal> : IDisposable where T : unmanaged, IN
 {
     /// <summary>ボルツマン定数 [J/K]。</summary>
     public const double Boltzmann = 1.380649e-23;
-    private const int CpuBlockSize = 256, GpuBlockSize = 8, MostIterations = 1000;
+    private const int MostIterations = 1000;
     private readonly int blockSize, blocks;
     private readonly FluidGrid grid;
     private readonly double speed, tolerance;
@@ -70,7 +70,7 @@ public sealed class ThermalFluid<T, TReal> : IDisposable where T : unmanaged, IN
             Rub = TReal.From(shear * step / 2), Press = TReal.From(swell * step / 2 + sound * sound * step * step / 4), Spring = TReal.From(sound * sound * step / 2), Step = TReal.From(step),
             Shake = TReal.From(Math.Sqrt(2 * shear * step) / 2), Pulse = TReal.From(Math.Sqrt(2 * swell * step) / 2), Seed = seed,
         };
-        blockSize = accelerator.AcceleratorType == AcceleratorType.CPU ? CpuBlockSize : GpuBlockSize;
+        blockSize = BlockSize.For(accelerator, grid.Cells);
         blocks = (grid.Cells + blockSize - 1) / blockSize;
         MemoryBuffer1D<Vec3<T>, Stride1D.Dense> Empty() => accelerator.Allocate1D(new Vec3<T>[grid.Cells]);
         (velocity, middle, residual, direction, image) = (Empty(), Empty(), Empty(), Empty(), Empty());
