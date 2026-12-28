@@ -255,9 +255,6 @@ public sealed class UserWorld : ILearningWorld
     internal static string Renamed(string action, Func<string, string> name) =>
         action.IndexOf('|') is var at and >= 0 ? name(action[..at]) + action[at..] : name(action);
 
-    /// <summary>物に力を出させる行動があるか。</summary>
-    public bool Pushing => push is not null;
-
     /// <summary>1つ目の世界で、今出している力。画面に出す。</summary>
     /// <returns>物、向き（世界の向き、長さは行動の大きさ 0〜1）、物の重心からの作用点（世界の向き）、回す力か。</returns>
     public IReadOnlyList<PushMark> Pushes()

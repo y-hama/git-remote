@@ -20,6 +20,10 @@
 
 GPU の初めのカーネルの変換の間も、グリッドと軸と理由を出すようにした（D-292、review.md R-217）。GPU は未確認。
 
+## 流体での学習でも力を使う（2026-12-28、保留）
+
+ブランチ `claude/project-thread-sjaex1`（`feature/UniPhys` へは未反映）。`SceneWorld.Load` と `RigidSolver.SetLoad`（外から働かせ続ける力とトルク）を作り、「流体で学ぶ」と流体との差の表示で `Push`、`Spin` を使えるようにした。例 `push-boat`。関係するテスト（`LoadTests`、`PushTests`、`SwimmerTests`）は合格、全テストは未実行。再開する時の残り: 全テスト、仕様22（「限界」の行）と Project.md と review.md の更新、画面の確認、`feature/UniPhys` の取り込みとマージ。
+
 ## 学んだ体への指示（2026-12-28、確認待ち）
 
 コードの `Commands` で指示を決め、動かす時に画面で与える仕組みを作った（D-286、review.md R-215）。歩行の例 `follow-command-quadruped` は GPU での学習が未確認。
