@@ -15,7 +15,7 @@ public sealed partial class RayTracer
     private const int GlossRaysFirst = 8;
 
     /// <summary>同じ画素を何度も求めて平均する時（止まっている画面に足す光線と、輪郭の画素）の、映り込みの光線の数。</summary>
-    private const int RefineGlossRays = 4, EdgeGlossRays = 8;
+    private const int RefineGlossRays = 8, EdgeGlossRays = 8;
 
     /// <summary>映り込みの先の面から、1つの光る面へ飛ばす光線の数の上限。何本もの映り込みを平均するので、少なくてよい。</summary>
     private const int GlossLightRays = 4;
@@ -173,14 +173,16 @@ public sealed partial class RayTracer
     private static (Float3 Mean, float Variance) Mirrored(ShapeData shape, Float3 p, Float3 n, Float3 shade, Float3 v, float length, float arriving, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth)
     {
         // 乱数は、光が当たる点の座標から決める。視点と物が動かなければ、ざらつきはちらつかない。
-        var seed = AreaLight.Seed(p, 97);
+        // 後で足す画像では、画素ごとに1つの点の列の続きを使う。枚ごとに選び直すより、重なりと隙間が少なく、平均が早く落ち着く。
+        var seed = camera.GlossSample > 0 ? camera.GlossSeed : AreaLight.Seed(p, 97);
         var mirrored = new Float3(0f, 0f, 0f);
         // 明るさのばらつきを見て本数を増やすと、明るい物に当たらなかった画素が少ない本数で終わり、映り込みが暗い方へ偏る。本数は決めておく。
         var count = camera.GlossRays > 0 ? camera.GlossRays : GlossRaysFirst;
+        var first = camera.GlossSample > 0 ? (camera.GlossSample - 1) * count : 0;
         var (tones, squares) = (0f, 0f);
         for (var k = 0; k < count; k++)
         {
-            var (u, w) = AreaLight.Spread(k, seed);
+            var (u, w) = AreaLight.Spread(first + k, seed);
             var (to, share) = Scattered(shape, shade, v, u, w, warmth);
             var found = new Float3(0f, 0f, 0f);
             if (Float3.Dot(to, n) > 0f && share.X + share.Y + share.Z > 0f)

@@ -23,7 +23,7 @@
 
 ## 関節の無い物の学習（2026-12-28、確認待ち）
 
-コードの `actions.Push` と `actions.Spin` で、物に力を出させて学ばせる（D-287、review.md R-216）。例 `push-ball`、`push-car`。GPU は未確認。
+コードの `actions.Push` と `actions.Spin` で、物に力を出させて学ばせる（D-289、review.md R-216）。例 `push-ball`、`push-car`。GPU は未確認。
 
 ## 条件で現れる・動く物（2026-12-27、確認待ち）
 

@@ -198,6 +198,8 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     private readonly WaterLinks<T> links;
     private readonly MemoryBuffer1D<T, Stride1D.Dense> distances;
     private readonly MemoryBuffer1D<WaterPush<T>, Stride1D.Dense> pushes, replies;
+    /// <summary>replies がすべて 0 のままか。</summary>
+    private bool isUnanswered;
     private readonly WaterSolids<T> solids;
     private readonly Action<Index1D, int, int, ArrayView<WaterCell<T>>, ArrayView<T>, ArrayView<T>> gather;
     private readonly Action<Index1D, int, T, ArrayView<Vec3<T>>, ArrayView<WaterState<T>>> lean;
@@ -565,6 +567,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
 
     private void Send(Twist[] values)
     {
+        isUnanswered = false;
         if (values.Length > 0)
             replies.CopyFromCPU([.. values.Select(q => new WaterPush<T> { Linear = ToReal(q.Linear), Angular = ToReal(q.Angular) })]);
     }
@@ -584,6 +587,15 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     {
         if (bodies.Count == 0)
             return;
+        if (Immovable())
+        {
+            // どの固体も力を受けても速度が変わらないので、力積を集めて読むまでもなく、変化は 0 である。
+            if (!isUnanswered)
+                replies.View.MemSetToZero();
+            isUnanswered = true;
+            return;
+        }
+        isUnanswered = false;
         press(blocks, blockSize, rules, solids, cells.View, pressures.View, pushes.View);
         if (others is { Linked: true })
         {
@@ -593,6 +605,16 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         }
         else
             reply(bodies.Count, blocks, solids, pushes.View, replies.View);
+    }
+
+    private bool Immovable()
+    {
+        if (others is { Linked: true })
+            return false;
+        for (var i = 0; i < bodies.Count; i++)
+            if (motionValues[i].Lightness != T.Zero || !motionValues[i].Softness.Equals(default(Mat3<T>)))
+                return false;
+        return true;
     }
 
     /// <summary>固体の位置と速度を計算デバイスへ送る。</summary>
