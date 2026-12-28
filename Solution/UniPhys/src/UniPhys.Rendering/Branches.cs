@@ -2,7 +2,7 @@ namespace UniPhys.Rendering;
 
 /// <summary>後で追う光線。透明な面で分かれた、割合の小さい方。</summary>
 /// <param name="Left">この光線の届ける光の割合。</param>
-internal readonly record struct Branch(Float3 Start, Float3 D, Float3 Left, int Inside, float Length, int Hide)
+internal readonly record struct Branch(Float3 Start, Float3 D, Float3 Left, int Inside, float Length, int Hide, int Sharp)
 {
     public float Weight => MathF.Max(Left.X, MathF.Max(Left.Y, Left.Z));
 }
@@ -52,4 +52,13 @@ internal struct Branches
         else
             d = branch;
     }
+}
+
+/// <summary>何本もの映り込みの光線を順に追う、粗い面の1点。</summary>
+internal struct Fan
+{
+    public Float3 P, N, Shade, V, Left;
+    public float Length;
+    public int Id, Inside, Count, Next, First;
+    public uint Seed;
 }
