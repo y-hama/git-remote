@@ -1,0 +1,105 @@
+@page "/"
+@implements IDisposable
+@inject ViewerState Viewer
+
+<main class="shell">
+    <Viewport />
+    <aside class="panel">
+        @if (Viewer.State is { } s)
+        {
+            <section>
+                <h2 data-testid="shape">@s.Shape</h2>
+                <dl>
+                    <div><dt>頂点</dt><dd data-testid="vertices">@s.Vertices</dd></div>
+                    <div><dt>辺</dt><dd data-testid="edges">@s.Edges</dd></div>
+                </dl>
+            </section>
+            <section>
+                <h2>投影</h2>
+                <div class="choice" role="group" aria-label="投影の種類">
+                    <button aria-pressed="@Flag(s.Perspective)" data-testid="perspective" @onclick="() => Project(new() { Perspective = true })">透視</button>
+                    <button aria-pressed="@Flag(!s.Perspective)" data-testid="parallel" @onclick="() => Project(new() { Perspective = false })">平行</button>
+                </div>
+                <label class="row" title="見えない軸の上の、どれだけ離れた所から見るか。近いほど、手前と奥の大きさの差が大きくなる。">
+                    <span>視点の距離</span>
+                    <input type="range" data-testid="distance" min="@N(s.Limits.MinDistance)" max="5" step="0.05" value="@N(s.Distance)" disabled="@(!s.Perspective)"
+                           @oninput="e => Read(e, v => Project(new() { Distance = v }))" />
+                    <output>@s.Distance.ToString("0.00", CultureInfo.InvariantCulture)</output>
+                </label>
+            </section>
+            <section>
+                <h2>回転</h2>
+                <p class="note">平面ごとの回る速さ（度/秒）。両端のボタンは、今の姿勢を 5 度ずつ回します。</p>
+                @foreach (var p in s.Planes)
+                {
+                    <div class="row" data-testid="plane-@p.Name">
+                        <button aria-label="@(p.Name)平面で -5 度回す" @onclick="() => Turn(p, -5)">−</button>
+                        <span class="plane">@p.Name</span>
+                        <input type="range" aria-label="@(p.Name)平面の回る速さ" min="-90" max="90" step="5" value="@N(Degrees(p))" @oninput="e => Read(e, v => Spin(p, v))" />
+                        <output>@Degrees(p).ToString("0", CultureInfo.InvariantCulture)</output>
+                        <button aria-label="@(p.Name)平面で 5 度回す" @onclick="() => Turn(p, 5)">＋</button>
+                    </div>
+                }
+                <div class="actions">
+                    <button data-testid="stop" @onclick="() => StopAll(s)">速さをすべて 0 に</button>
+                    <button data-testid="reset" @onclick="() => Viewer.Send(new() { ResetPose = new() })">姿勢と時刻を戻す</button>
+                </div>
+            </section>
+            <section class="status">
+                <dl>
+                    <div><dt>計算</dt><dd data-testid="device">@s.Device</dd></div>
+                    <div><dt>1枚の処理</dt><dd>@s.FrameMs.ToString("0.0", CultureInfo.InvariantCulture) ms</dd></div>
+                    <div><dt>再生中の描画</dt><dd data-testid="fps">@s.FramesPerSecond.ToString("0", CultureInfo.InvariantCulture) 枚/秒</dd></div>
+                </dl>
+            </section>
+        }
+        else
+        {
+            <p class="note">計算のプロセスにつないでいます…</p>
+        }
+        @foreach (var text in new[] { Viewer.State?.Notice, Viewer.Problem }.Where(t => !string.IsNullOrEmpty(t)))
+        {
+            <p class="problem" role="alert" data-testid="problem">@text</p>
+        }
+    </aside>
+    @if (Viewer.State is { } t)
+    {
+        <footer class="timeline">
+            <button class="play" data-testid="play" @onclick="() => Play(new() { Playing = !t.Playing })">@(t.Playing ? "一時停止" : "再生")</button>
+            <input type="range" aria-label="時刻" data-testid="time" min="0" max="@N(End(t))" step="0.01" value="@N(t.Time)" @oninput="e => Read(e, v => Play(new() { Time = v }))" />
+            <output data-testid="time-text">@t.Time.ToString("0.00", CultureInfo.InvariantCulture) 秒</output>
+            <label>速さ
+                <input type="range" data-testid="rate" min="0" max="@N(t.Limits.MaxRate)" step="0.1" value="@N(t.Rate)" @oninput="e => Read(e, v => Play(new() { Rate = v }))" />
+            </label>
+            <output>×@t.Rate.ToString("0.0", CultureInfo.InvariantCulture)</output>
+        </footer>
+    }
+</main>
+
+@code {
+    /// <summary>時刻のつまみの目盛り。再生が進んで端に届いたら、1分ずつ伸ばす。</summary>
+    private const double Minute = 60;
+
+    private static double End(State s) => Math.Min((Math.Floor(s.Time / Minute) + 1) * Minute, s.Limits.MaxTime);
+    private static double Degrees(Plane p) => p.RadiansPerSecond * 180 / Math.PI;
+    private static string N(double value) => Math.Round(value, 6).ToString(CultureInfo.InvariantCulture);
+    private static string Flag(bool on) => on ? "true" : "false";
+
+    protected override void OnInitialized() => Viewer.Changed += Refresh;
+    public void Dispose() => Viewer.Changed -= Refresh;
+    private void Refresh() => _ = InvokeAsync(StateHasChanged);
+
+    private static Task Read(Microsoft.AspNetCore.Components.ChangeEventArgs e, Func<double, Task> use) =>
+        double.TryParse((string?)e.Value, CultureInfo.InvariantCulture, out var value) ? use(value) : Task.CompletedTask;
+
+    private Task Project(ProjectionSetting setting) => Viewer.Send(new() { Projection = setting });
+    private Task Play(Playback playback) => Viewer.Send(new() { Playback = playback });
+    private Task Turn(Plane p, double degrees) => Viewer.Send(new() { Turn = new() { A = p.A, B = p.B, Radians = degrees * Math.PI / 180 } });
+    private Task Spin(Plane p, double degrees) => Viewer.Send(new() { Spin = new() { A = p.A, B = p.B, RadiansPerSecond = degrees * Math.PI / 180 } });
+
+    private async Task StopAll(State s)
+    {
+        foreach (var p in s.Planes)
+            await Spin(p, 0);
+    }
+}

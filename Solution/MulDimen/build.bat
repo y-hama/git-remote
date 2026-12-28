@@ -1,5 +1,5 @@
 @echo off
-rem Build the whole solution (Release). It does not start MulDimen (run.bat comes in M0).
+rem Build the whole solution (Release). It does not start MulDimen; use run.bat for that.
 rem Option: build.bat nopause
 setlocal
 cd /d "%~dp0"
@@ -12,7 +12,7 @@ if errorlevel 1 (
 dotnet build MulDimen.slnx -c Release --nologo
 set RESULT=%ERRORLEVEL%
 if "%RESULT%"=="0" (
-  echo Done.
+  echo Done. Start MulDimen with run.bat
 ) else (
   echo ERROR: Build failed. If MulDimen is running, close it and try again.
 )

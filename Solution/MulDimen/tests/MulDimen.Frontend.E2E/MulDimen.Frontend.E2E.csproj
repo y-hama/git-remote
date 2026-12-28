@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Playwright" />
+    <!-- 別プロセスとして起動するため、ビルドだけを先に済ませる。 -->
+    <ProjectReference Include="../../src/MulDimen.Backend/MulDimen.Backend.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../src/MulDimen.Frontend/MulDimen.Frontend.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,38 @@
+@implements IAsyncDisposable
+@inject IJSRuntime Js
+
+<section class="viewport" @ref="element" tabindex="0" data-testid="viewport" aria-label="図形の表示">
+    <canvas></canvas>
+    <p class="help">左ドラッグ: 移動　右ドラッグ: 視点を回す　Shift＋ドラッグ: 4次元の方向へ回す　ホイール: 拡大　ダブルクリック: 視点を戻す</p>
+</section>
+
+@code {
+    private ElementReference element;
+    private IJSObjectReference? viewport;
+
+    /// <summary>中の画像は viewport.js が描くので、作り直さない。</summary>
+    protected override bool ShouldRender() => false;
+
+    protected override async Task OnAfterRenderAsync(bool first)
+    {
+        if (!first)
+            return;
+        await using var module = await Js.InvokeAsync<IJSObjectReference>("import", "./viewport.js");
+        viewport = await module.InvokeAsync<IJSObjectReference>("create", element);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (viewport is null)
+            return;
+        try
+        {
+            await viewport.InvokeVoidAsync("dispose");
+            await viewport.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+            // 画面が先に閉じた。ブラウザ側は既に無い。
+        }
+    }
+}

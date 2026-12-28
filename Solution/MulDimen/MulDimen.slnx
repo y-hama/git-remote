@@ -1,8 +1,15 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/MulDimen.Backend/MulDimen.Backend.csproj" />
+    <Project Path="src/MulDimen.Contracts/MulDimen.Contracts.csproj" />
     <Project Path="src/MulDimen.Core/MulDimen.Core.csproj" />
+    <Project Path="src/MulDimen.Frontend/MulDimen.Frontend.csproj" />
+    <Project Path="src/MulDimen.Rendering/MulDimen.Rendering.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/MulDimen.Api.Tests/MulDimen.Api.Tests.csproj" />
     <Project Path="tests/MulDimen.Core.Tests/MulDimen.Core.Tests.csproj" />
+    <Project Path="tests/MulDimen.Frontend.E2E/MulDimen.Frontend.E2E.csproj" />
+    <Project Path="tests/MulDimen.Rendering.Tests/MulDimen.Rendering.Tests.csproj" />
   </Folder>
 </Solution>

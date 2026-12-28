@@ -1,0 +1,8 @@
+{
+  // 交わらない2つの平面で同時に回る、4次元にしか無い回り方。
+  "version": 1,
+  "shape": "hypercube",
+  "dimension": 4,
+  "projection": { "perspective": true, "distance": 1.6 },
+  "spin": [{ "plane": "XY", "degrees": 25 }, { "plane": "ZW", "degrees": 25 }]
+}
