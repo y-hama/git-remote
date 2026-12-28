@@ -674,7 +674,7 @@ public sealed class ElasticField : IElasticField
         }
         var origin = Origin(area);
         return new(members, area, new(accelerator, GridOf(area), [.. members.Select(i => bodies[i].Shape.Material)], units, states, courant,
-            [.. members.Select(i => bodies[i].Shape.Contact.Friction)], gravity, new(accelerator, units, obstacles, origin, new Vector3D(nx, ny, nz) * units.Length)));
+            [.. members.Select(i => bodies[i].Shape.Contact)], gravity, new(accelerator, units, obstacles, origin, new Vector3D(nx, ny, nz) * units.Length)));
     }
 
     /// <summary>領域の中で物体が占める格子の状態。</summary>

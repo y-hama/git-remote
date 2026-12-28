@@ -211,7 +211,7 @@ public sealed class SceneWorldTests : IDisposable
         using var field = new ElasticField(Accelerator, [body], [true], h);
         var grid = new ContinuumGrid(36, 28, 20, h);
         var units = ContinuumUnits.For(grid, [body]);
-        using var whole = new GprSolver<float, Fp32>(Accelerator, grid, [body.Material], units, GprSolver<float, Fp32>.Fill(body, grid, units), field.TimeStep / units.Time, [0], Vector3D.Zero, new(Accelerator, units, null, Vector3D.Zero, Vector3D.Zero));
+        using var whole = new GprSolver<float, Fp32>(Accelerator, grid, [body.Material], units, GprSolver<float, Fp32>.Fill(body, grid, units), field.TimeStep / units.Time, [new()], Vector3D.Zero, new(Accelerator, units, null, Vector3D.Zero, Vector3D.Zero));
         var steps = (int)(0.15 / velocity.X / field.TimeStep);
         for (var i = 0; i < steps; i++)
             field.Step();
@@ -318,6 +318,24 @@ public sealed class SceneWorldTests : IDisposable
         Assert.InRange(end.Total.MomentumError, 0, 1e-3);
         Assert.InRange(end.Poses[box].Position.Z, 0.048, 0.0505);
         Assert.Equal(scene.WorldPose(floor), end.Poses[floor]);
+    }
+
+    /// <summary>弾性体の箱も、材質の組の値で減速する。</summary>
+    [Fact]
+    public void Elastic_box_slides_with_the_friction_of_the_material_pair()
+    {
+        var floor = Add("box", new(0, 0, -0.5), "fixed", size: 0.5);
+        var box = Add("box", new(0, 0, 0.05), "elastic", new(1, 0, 0));
+        foreach (var (id, material) in new[] { (floor, "steel"), (box, "oak") })
+            Edit(new SceneEdit.SetProperty(id, TraitKeys.Dynamics, "material", new PropertyValue.Text(material)));
+        // 木の硬さでは時間刻みがごく短くなるので、硬さだけ弾性体の値に戻す。
+        Material(box, 1000, 1e6);
+        Edit(new SceneEdit.SetGravity(new(0, 0, -9.80665)), new SceneEdit.SetFriction("oak", "steel", 0.15));
+        using var world = World();
+        var steps = (int)(0.2 / world.TimeStep);
+        for (var i = 0; i < steps; i++)
+            world.Step();
+        Assert.InRange((1 - world.Look().Bodies[box].Velocity.X) / (0.15 * 9.80665 * steps * world.TimeStep), 0.95, 1.05);
     }
 
     private void Material(Guid id, double density, double young) => Edit(new SceneEdit.SetProperty(id, TraitKeys.Dynamics, "density", new PropertyValue.Real(density)),

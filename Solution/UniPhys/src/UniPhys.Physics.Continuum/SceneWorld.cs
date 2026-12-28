@@ -830,7 +830,7 @@ public sealed class SceneWorld : IWorld
                 new("最も速い物体の速さ ÷ 光速", "Fastest body ÷ speed of light"), fastest / light, 0.01);
         if (rigid.Length + elastic.Length > 1)
             yield return new(new("触れ合う物の摩擦と反発", "Friction and restitution between bodies"), new("材質の組に値があればその値、無ければ2つの物の摩擦係数の相乗平均（掛けて平方根）。静止している点には静止摩擦係数を使う", "Friction uses the value of the material pair, or the geometric mean of the two bodies; resting points use static friction"),
-                new("本来は面の状態や滑る速さでも変わる。弾性体と流体の計算は、材質の組の値と静止摩擦を使わない", "Real values also depend on the surfaces and speed. Elastic and fluid solvers ignore the pair values and static friction"));
+                new("本来は面の状態や滑る速さでも変わる。弾性体の計算は静止摩擦を使わず、滑る時の値を使う", "Real values also depend on the surfaces and speed. Elastic solvers use sliding friction only"));
         var bending = rigid.Index().Where(r => !r.Item.Body.Fixed).Select(r => (r.Item, Ratio: Math.Max(r.Item.Deformation, RigidLimit.OfImpact(r.Item.Body, motion!.StrongestImpact(r.Index))))).ToArray();
         if (bending.Length > 0)
         {

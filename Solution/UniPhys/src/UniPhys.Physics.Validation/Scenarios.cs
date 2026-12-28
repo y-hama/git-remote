@@ -213,7 +213,7 @@ public static class Scenarios
     private sealed class Floor(double top, double friction) : IObstacles
     {
         private const double thickness = 0.5;
-        public IReadOnlyList<ObstacleForm> Forms { get; } = [new(SolidKind.Box, new(5, 5, thickness), 8, friction)];
+        public IReadOnlyList<ObstacleForm> Forms { get; } = [new(SolidKind.Box, new(5, 5, thickness), 8, new(friction))];
         public ObstacleState State(int index) => new(new(new(0, 0, top - thickness), QuaternionD.Identity), Vector3D.Zero, Vector3D.Zero);
         public void Push(int index, Vector3D impulse, Vector3D at, Vector3D turn) => Received += impulse;
         public void Advance(double time) { }

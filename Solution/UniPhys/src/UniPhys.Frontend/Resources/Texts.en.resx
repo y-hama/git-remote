@@ -532,7 +532,7 @@
   <data name="KeyDelete" xml:space="preserve"><value>Delete</value></data>
   <data name="MaterialUnset" xml:space="preserve"><value>Not set</value></data>
   <data name="Friction" xml:space="preserve"><value>Friction between materials</value></data>
-  <data name="FrictionHint" xml:space="preserve"><value>When bodies have materials, the friction coefficient is set for each pair. Pairs without a value, and bodies without a material, use the geometric mean of the two bodies. Elastic and fluid solvers always use the geometric mean</value></data>
+  <data name="FrictionHint" xml:space="preserve"><value>When bodies have materials, the friction coefficient is set for each pair. Pairs without a value, and bodies without a material, use the geometric mean of the two bodies. Elastic bodies use the sliding value only, not the static one</value></data>
   <data name="FrictionMeasured" xml:space="preserve"><value>Measured (dry, clean surfaces)</value></data>
   <data name="FrictionOwn" xml:space="preserve"><value>Set in this scene</value></data>
   <data name="FrictionBodies" xml:space="preserve"><value>No value. The geometric mean of the two bodies is used</value></data>
