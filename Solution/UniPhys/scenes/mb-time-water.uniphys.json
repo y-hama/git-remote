@@ -1,0 +1,1117 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "method": "Gpr",
+  "gravity": [
+    0,
+    0,
+    -9.80665
+  ],
+  "timeScale": 0.1,
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": true,
+    "indirectLight": false,
+    "showHeat": false,
+    "heatRange": null,
+    "glow": null,
+    "showTrail": false,
+    "denoise": true,
+    "lightSpeed": null,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        0.2
+      ],
+      "distance": 1.75,
+      "azimuth": -1.45,
+      "elevation": 1.2,
+      "fov": 0.785
+    }
+  },
+  "nodes": [
+    {
+      "type": "object",
+      "id": "00000001-0000-0000-0000-000000000000",
+      "name": "底",
+      "code": "Box1",
+      "position": [
+        0,
+        0,
+        -0.03
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.5,
+            "size": [
+              1.32,
+              0.62,
+              0.06
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "coatIndex": 1.5,
+            "color": [
+              0.16,
+              0.17,
+              0.19
+            ],
+            "finish": "matte",
+            "index": 1.333,
+            "material": "opaque",
+            "roughness": 0,
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 1000,
+            "expansion": 0.000207,
+            "friction": 0.3,
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.3,
+            "support": "free",
+            "thickening": 0,
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 200000000000
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000002-0000-0000-0000-000000000000",
+      "name": "左の壁",
+      "code": "Box2",
+      "position": [
+        -0.63,
+        0,
+        0.3
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.5,
+            "size": [
+              0.06,
+              0.62,
+              0.6
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "coatIndex": 1.5,
+            "color": [
+              0.16,
+              0.17,
+              0.19
+            ],
+            "finish": "matte",
+            "index": 1.333,
+            "material": "opaque",
+            "roughness": 0,
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 1000,
+            "expansion": 0.000207,
+            "friction": 0.3,
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.3,
+            "support": "free",
+            "thickening": 0,
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 200000000000
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000003-0000-0000-0000-000000000000",
+      "name": "右の壁",
+      "code": "Box3",
+      "position": [
+        0.63,
+        0,
+        0.3
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.5,
+            "size": [
+              0.06,
+              0.62,
+              0.6
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "coatIndex": 1.5,
+            "color": [
+              0.16,
+              0.17,
+              0.19
+            ],
+            "finish": "matte",
+            "index": 1.333,
+            "material": "opaque",
+            "roughness": 0,
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 1000,
+            "expansion": 0.000207,
+            "friction": 0.3,
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.3,
+            "support": "free",
+            "thickening": 0,
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 200000000000
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000004-0000-0000-0000-000000000000",
+      "name": "手前の壁",
+      "code": "Box4",
+      "position": [
+        0,
+        -0.28,
+        0.3
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.5,
+            "size": [
+              1.2,
+              0.06,
+              0.6
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "coatIndex": 1.5,
+            "color": [
+              0.16,
+              0.17,
+              0.19
+            ],
+            "finish": "matte",
+            "index": 1.333,
+            "material": "opaque",
+            "roughness": 0,
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 1000,
+            "expansion": 0.000207,
+            "friction": 0.3,
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.3,
+            "support": "free",
+            "thickening": 0,
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 200000000000
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000005-0000-0000-0000-000000000000",
+      "name": "奥の壁",
+      "code": "Box5",
+      "position": [
+        0,
+        0.28,
+        0.3
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.5,
+            "size": [
+              1.2,
+              0.06,
+              0.6
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "coatIndex": 1.5,
+            "color": [
+              0.16,
+              0.17,
+              0.19
+            ],
+            "finish": "matte",
+            "index": 1.333,
+            "material": "opaque",
+            "roughness": 0,
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 1000,
+            "expansion": 0.000207,
+            "friction": 0.3,
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.3,
+            "support": "free",
+            "thickening": 0,
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 200000000000
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000006-0000-0000-0000-000000000000",
+      "name": "水",
+      "code": "Box6",
+      "position": [
+        -0.4,
+        0,
+        0.225
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.5,
+            "size": [
+              0.4,
+              0.5,
+              0.45
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "coatIndex": 1.5,
+            "color": [
+              0.03,
+              0.2,
+              0.42
+            ],
+            "finish": "matte",
+            "index": 1.333,
+            "material": "clear",
+            "roughness": 0,
+            "transmission": [
+              0.003,
+              0.2,
+              0.7
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 998.2,
+            "expansion": 0.000207,
+            "friction": 0.3,
+            "model": "fluid",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.8,
+            "support": "free",
+            "thickening": 0,
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 1000000
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000007-0000-0000-0000-000000000000",
+      "name": "木の箱",
+      "code": "Box7",
+      "position": [
+        0.1,
+        0.06,
+        0.0701
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.5,
+            "size": [
+              0.14,
+              0.14,
+              0.14
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "coatIndex": 1.5,
+            "color": [
+              0.42,
+              0.2,
+              0.06
+            ],
+            "finish": "matte",
+            "index": 1.333,
+            "material": "opaque",
+            "roughness": 0,
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 500,
+            "expansion": 0.000207,
+            "friction": 0.3,
+            "model": "rigid",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.3,
+            "support": "free",
+            "thickening": 0,
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 10000000000
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000008-0000-0000-0000-000000000000",
+      "name": "鉄球",
+      "code": "Sphere1",
+      "position": [
+        0.32,
+        -0.1,
+        0.0551
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "sphere",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.055,
+            "size": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "coatIndex": 1.5,
+            "color": [
+              0.4,
+              0.42,
+              0.45
+            ],
+            "finish": "matte",
+            "index": 1.333,
+            "material": "opaque",
+            "roughness": 0,
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 7800,
+            "expansion": 0.000207,
+            "friction": 0.3,
+            "model": "rigid",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.3,
+            "support": "free",
+            "thickening": 0,
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 200000000000
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000009-0000-0000-0000-000000000000",
+      "name": "バルサ材の球",
+      "code": "Sphere2",
+      "position": [
+        -0.4,
+        0,
+        0.53
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "sphere",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.07,
+            "size": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "coatIndex": 1.5,
+            "color": [
+              0.7,
+              0.25,
+              0.05
+            ],
+            "finish": "matte",
+            "index": 1.333,
+            "material": "opaque",
+            "roughness": 0,
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 160,
+            "expansion": 0.000207,
+            "friction": 0.3,
+            "model": "rigid",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.3,
+            "support": "free",
+            "thickening": 0,
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 3000000000
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000010-0000-0000-0000-000000000000",
+      "name": "照明",
+      "code": "Light1",
+      "position": [
+        -1.2,
+        -1.6,
+        2.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "light",
+          "values": {
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "intensity": 1,
+            "kind": "point"
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "877284e0-8e7e-4ebb-b593-8b9b0329e3c2",
+      "name": "仕切り（1秒で消える）",
+      "code": "Sphere3",
+      "position": [
+        -0.17,
+        0,
+        0.3
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.03,
+            "size": [
+              0.06,
+              0.5,
+              0.6
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 1000,
+            "expansion": 0.000207,
+            "friction": 0.3,
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0,
+            "support": "free",
+            "thickening": 0,
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 100000000000
+          }
+        },
+        {
+          "key": "lifetime",
+          "values": {
+            "appear": 0,
+            "end": "at",
+            "disappear": 1
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "95424e4c-da0b-46ad-a7c1-78680b3b5597",
+      "name": "後から落ちる箱（2秒で現れる）",
+      "code": "Sphere4",
+      "position": [
+        0.4,
+        0,
+        0.8
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.07,
+            "size": [
+              0.14,
+              0.14,
+              0.14
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 500,
+            "expansion": 0.000207,
+            "friction": 0.3,
+            "model": "rigid",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0,
+            "support": "free",
+            "thickening": 0,
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 100000000000
+          }
+        },
+        {
+          "key": "lifetime",
+          "values": {
+            "appear": 2,
+            "end": "never",
+            "disappear": 5
+          }
+        }
+      ]
+    }
+  ],
+  "meshes": {}
+}
