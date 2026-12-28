@@ -301,7 +301,7 @@
   <data name="LearningAutonomyHint" xml:space="preserve"><value>明かりは動かせます。物を動かすと、初めから動きます</value></data>
   <data name="LearningFluidCheck" xml:space="preserve"><value>流体の計算で確認中 {0} 秒: 流体 {1} m、式 {2} m 進んだ。ずれ {3} m、向き {4}°</value></data>
   <data name="LearningFluidHint" xml:space="preserve"><value>映しているのは、水を格子で解く計算です。同じ方策を、学習で使う式の水でも動かして比べます。流体の計算は重いので、ゆっくり進みます</value></data>
-  <data name="LearningAutonomyStarted" xml:space="preserve"><value>学習結果で動かし始めました。明かりは、動かしている間も置き直せます</value></data>
+  <data name="LearningAutonomyStarted" xml:space="preserve"><value>学習結果で動かし始めました。周りの物は、動かしている間も置き直せます</value></data>
   <data name="LearningAutonomyStop" xml:space="preserve"><value>自律動作を止める</value></data>
   <data name="LearningAutonomyFailed" xml:space="preserve"><value>このシーンでは動かせません</value></data>
   <data name="LearningResults" xml:space="preserve"><value>学習結果…</value></data>
