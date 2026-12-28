@@ -28,7 +28,7 @@ public sealed record PhysicsSample(double Time, PhysicsData Data);
 /// バックエンドの状態の写しと、画面だけの状態。1人で使うため、全タブで共有する。
 /// 値の先回りの書き換えはせず、バックエンドの結果だけを表示する。
 /// </summary>
-public sealed class AppState : BackgroundService
+public sealed partial class AppState : BackgroundService
 {
     public static readonly ImmutableArray<string> SceneFiles = [".uniphys.json"], MeshFiles = [".stl", ".obj"], GroupFiles = [".uniphys-group.json"], LearningFiles = [".uniphys-learn.json"], ResultFiles = [".uniphys-policy.json"], PlanFiles = [".uniphys-plan.json"];
 
@@ -579,6 +579,8 @@ public sealed class AppState : BackgroundService
             ShowFiles(null);
         else if (DeviceDialog is not null)
             HideDevices();
+        else if (DetailDialog is not null)
+            HideDetail();
         else if (ChoosingStructure is not null)
             ChooseStructureProperties(null);
         else if (Results is not null)

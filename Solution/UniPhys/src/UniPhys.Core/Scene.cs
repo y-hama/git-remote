@@ -119,6 +119,8 @@ public sealed record Scene(ViewSettings View)
     public ImmutableDictionary<Guid, SceneNode> Nodes { get; init; } = ImmutableDictionary<Guid, SceneNode>.Empty;
     public ImmutableArray<Guid> Roots { get; init; } = [];
     public ElasticMethod Method { get; init; }
+    /// <summary>計算の細かさ（<see cref="Core.Detail"/>）。0 が、計算するデバイスの標準。</summary>
+    public int Detail { get; init; }
     /// <summary>グループから作ったメッシュの形。鍵は SceneMeshes.Key。</summary>
     public ImmutableDictionary<string, Mesh> Meshes { get; init; } = ImmutableDictionary<string, Mesh>.Empty;
     /// <summary>作ったメッシュ。「追加」に並べ、何個でも置ける。1つにつき、置く物（1つのオブジェクトか、関節でつないだグループ）だけを持つシーン。</summary>

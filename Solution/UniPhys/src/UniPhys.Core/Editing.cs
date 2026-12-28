@@ -41,6 +41,7 @@ public abstract record SceneEdit
     public sealed record SetProperty(Guid Id, string Trait, string Property, PropertyValue Value) : SceneEdit;
     public sealed record SetMethod(ElasticMethod Method) : SceneEdit;
     public sealed record SetGravity(Vector3D Gravity) : SceneEdit;
+    public sealed record SetDetail(int Level) : SceneEdit;
     /// <summary>すべて成功した時だけ適用する、ひとまとまりの編集。</summary>
     public sealed record Batch(ImmutableArray<SceneEdit> Edits) : SceneEdit;
 }
@@ -138,6 +139,10 @@ public static class SceneEditor
                 return SetStructureValue(scene, e);
             case SceneEdit.SetMethod e:
                 return new(scene with { Method = e.Method }, scene.Method != e.Method);
+            case SceneEdit.SetDetail e:
+                if (e.Level is < Core.Detail.Coarsest or > Core.Detail.Finest)
+                    throw new SceneEditException(new(null, "detail", new("細かさの値が正しくありません", "The level of detail is invalid")));
+                return new(scene with { Detail = e.Level }, scene.Detail != e.Level);
             case SceneEdit.SetGravity e:
                 if (!e.Gravity.IsFinite)
                     throw new SceneEditException(new(null, "gravity", new("重力の値が正しくありません", "The gravity is invalid")));

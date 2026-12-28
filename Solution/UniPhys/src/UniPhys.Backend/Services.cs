@@ -491,6 +491,9 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
 
 public sealed class SimulationApi(Engine engine) : SimulationService.SimulationServiceBase
 {
+    public override Task MeasureDetail(DetailRequest request, IServerStreamWriter<DetailReport> responseStream, ServerCallContext context) =>
+        DetailMeasurement.Run(engine, request, responseStream, context.CancellationToken);
+
     public override async Task<Result> Control(ControlRequest request, ServerCallContext context)
     {
         // 学んだ動きを持つ体があるシーンは、再生すると、体が自分で動く。一時停止やリセットで終わる。

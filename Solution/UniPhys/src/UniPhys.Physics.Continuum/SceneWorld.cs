@@ -8,9 +8,43 @@ namespace UniPhys.Physics.Continuum;
 /// <param name="CellsAcross">最も薄い弾性体の、厚さの半分あたりの格子の数。</param>
 /// <param name="MaxCells">弾性体を囲む格子の数の上限。超える時は格子を粗くする。</param>
 /// <param name="WaterCells">水を解く格子の数。</param>
+/// <param name="HeatCells">熱を解く格子の数。</param>
 public sealed record WorldDetail(int CellsAcross, long MaxCells, long WaterCells = 20_000, long HeatCells = 20_000)
 {
-    public static WorldDetail For(Accelerator accelerator) => accelerator.AcceleratorType == AcceleratorType.CPU ? new(6, 60_000) : new(16, 2_000_000, 1_000_000, 500_000);
+    /// <summary>格子の数の基準にする、GPU のメモリ量（8 GB。Project.md D-09）。</summary>
+    private const double baseMemory = 8.0 * (1L << 30);
+
+    /// <summary>剛体の、厚さの半分あたりの格子の数。</summary>
+    public int RigidCells { get; init; } = 8;
+    /// <summary>1つの剛体の表面の、格子の数の上限。</summary>
+    public double SurfaceCells { get; init; } = 60_000;
+
+    /// <summary>
+    /// デバイスの能力に合わせた標準。GPU の格子の数の上限は、基準より多いメモリに比例して増やす。
+    /// 少ないメモリや遅いデバイスでは減らさない（精度を自動で下げない。D-295）。CPU は、テストと代替のための固定の値。
+    /// </summary>
+    public static WorldDetail For(Accelerator accelerator)
+    {
+        if (accelerator.AcceleratorType == AcceleratorType.CPU)
+            return new(6, 60_000);
+        var more = Math.Max(1, accelerator.MemorySize / baseMemory);
+        return new(16, (long)(2_000_000 * more), (long)(1_000_000 * more), (long)(500_000 * more));
+    }
+
+    /// <summary>細かさの段階（<see cref="Core.Detail"/>）に合わせて、すべての格子の幅を同じ比で変える。</summary>
+    public WorldDetail At(int level)
+    {
+        if (level == 0)
+            return this;
+        var width = Core.Detail.Width(level);
+        long Count(long cells) => (long)Math.Round(cells / (width * width * width));
+        // 弾性体は、厚さの半分に格子が 3 つより多く要る。
+        return new(Math.Max(4, (int)Math.Round(CellsAcross / width)), Count(MaxCells), Count(WaterCells), Count(HeatCells))
+        {
+            RigidCells = Math.Max(2, (int)Math.Round(RigidCells / width)),
+            SurfaceCells = SurfaceCells / (width * width),
+        };
+    }
 }
 
 /// <summary>
@@ -22,10 +56,6 @@ public sealed record WorldDetail(int CellsAcross, long MaxCells, long WaterCells
 /// </remarks>
 public sealed class SceneWorld : IWorld
 {
-    /// <summary>剛体の、厚さの半分あたりの格子の数。</summary>
-    private const int rigidCells = 8;
-    /// <summary>1つの剛体の表面の、格子の数の上限。</summary>
-    private const double maxSurface = 60_000;
 
     internal sealed record Item(SceneObject Node, BodyShape Shape, ContinuumBody Body, bool Spins, Guid? Group)
     {
@@ -116,7 +146,7 @@ public sealed class SceneWorld : IWorld
     /// <exception cref="WorldException">物体の大きさや配置が、計算できる範囲にない。</exception>
     public SceneWorld(Scene scene, Accelerator accelerator, Func<string, Mesh?> meshes, WorldDetail? detail = null, ElasticFieldFactory? createField = null)
     {
-        detail ??= WorldDetail.For(accelerator);
+        detail ??= WorldDetail.For(accelerator).At(scene.Detail);
         initial = scene;
         var items = scene.InTreeOrder().OfType<SceneObject>().Select(n => Read(scene, n, meshes)).OfType<Item>().ToArray();
         var liquids = items.Where(i => i.Model == "fluid").ToArray();
@@ -157,7 +187,7 @@ public sealed class SceneWorld : IWorld
                 // 式で表せる形は格子を使わない。ただし極端に薄い物体は、時間刻みが短くなりすぎる。
                 if (i.Body.Exact is { } exact && (i.Body.Fixed || exact.Shape.Scale > 0.002 * exact.Shape.Radius))
                     return exact.Shape.Scale;
-                var size = Math.Max(i.Shape.HalfThickness / rigidCells, Math.Sqrt(2 * (side.X * side.Y + side.Y * side.Z + side.Z * side.X) / maxSurface));
+                var size = Math.Max(i.Shape.HalfThickness / detail.RigidCells, Math.Sqrt(2 * (side.X * side.Y + side.Y * side.Z + side.Z * side.X) / detail.SurfaceCells));
                 return i.Body.Exact is null && i.Shape.HalfThickness >= 1.5 * size ? size
                     : throw Fail(i, "は、大きさの割に薄すぎるため計算できません", "is too thin for its size to be computed");
             }).ToArray();
@@ -341,6 +371,21 @@ public sealed class SceneWorld : IWorld
     }
 
     public void Operate(Controls controls) => wanted = controls;
+
+    public IReadOnlyList<GridUse> Grids
+    {
+        get
+        {
+            List<GridUse> grids = [];
+            if (this.field is not null)
+                grids.Add(new(new("弾性体", "Elastic bodies"), this.field.Cells, this.field.CellSize));
+            if (water is not null)
+                grids.Add(new(new("流体", "Fluid"), water.Cells, water.CellSize));
+            if (heat is not null)
+                grids.Add(new(new("熱", "Heat"), heat.Cells, heat.CellSize));
+            return grids;
+        }
+    }
 
     /// <summary>剛体か「一体」グループの、動きの中心の位置と速度、時刻0からの回転、角速度。学習結果を流体の中で動かす時に使う。</summary>
     public (Vector3D Center, QuaternionD Turn, Vector3D Velocity, Vector3D Angular) Motion(Guid id)

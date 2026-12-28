@@ -144,6 +144,11 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .modal { position: fixed; inset: 0; z-index: 40; background: #0009; display: grid; place-items: center; }
 .dialog { width: 420px; max-width: 90vw; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; }
 .dialog h2 { padding: 0 0 8px; font-size: 15px; } .dialog p { margin: 0 0 14px; }
+.detail-dialog { width: max-content; min-width: 560px; max-width: 96vw; max-height: 90vh; overflow: auto; }
+.detail-options { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.detail-table { overflow-x: auto; margin-bottom: 10px; } .detail-table table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.detail-table th { color: var(--muted); font-weight: normal; } .detail-table th, .detail-table td { text-align: left; vertical-align: top; padding: 4px 14px 4px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.detail-table td.over { color: var(--warning); white-space: normal; }
 /* 出力する範囲の枠。画面はこの範囲がちょうど入るように描かれている。 */
 .viewport { container-type: size; }
 .pad { position: absolute; left: 12px; bottom: 12px; display: grid; grid-template: "x up y" 40px "left down right" 40px "brake brake brake" 32px / 40px 40px 40px; gap: 4px; touch-action: none; user-select: none; }
