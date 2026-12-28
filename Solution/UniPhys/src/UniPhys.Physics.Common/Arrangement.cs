@@ -33,6 +33,22 @@ public static class Arrangement
         return [.. moves.Where(m => m.Offset.Length > 1e-9).Select(m => Shift(scene, m.Id, m.Offset))];
     }
 
+    /// <summary>
+    /// 大きさを変えても、載っている面(床か、下の物の上の面)から浮いたり沈んだりしないようにする編集。
+    /// 何にも載っていない物は、中心を動かさないので null。
+    /// </summary>
+    public static SceneEdit? KeepOnSupport(Scene before, Scene after, Guid id, Func<string, Mesh?> meshes)
+    {
+        const double touch = 1e-6;
+        var old = BoundsOf(before, id, meshes);
+        var own = before.Subtree(id).Select(n => n.Id).ToHashSet();
+        var supported = Math.Abs(old.Min.Z) < touch || before.Nodes.Values.OfType<SceneObject>().Where(n => !own.Contains(n.Id) && n.Trait(TraitKeys.Gas) is null)
+            .Select(n => ShapeBox(before, n, meshes)).OfType<Box>()
+            .Any(s => Math.Abs(s.Max.Z - old.Min.Z) < touch && s.Min.X < old.Max.X && s.Max.X > old.Min.X && s.Min.Y < old.Max.Y && s.Max.Y > old.Min.Y);
+        var rise = old.Min.Z - BoundsOf(after, id, meshes).Min.Z;
+        return supported && Math.Abs(rise) > 1e-9 ? Shift(after, id, new(0, 0, rise)) : null;
+    }
+
     private static IEnumerable<(Guid Id, Vector3D Offset)> Moves(Scene scene, List<(Guid Id, Box Box)> items, ArrangeKind kind, int axis, Func<string, Mesh?> meshes)
     {
         var all = items.Select(i => i.Box).Aggregate((a, b) => a.Union(b));
