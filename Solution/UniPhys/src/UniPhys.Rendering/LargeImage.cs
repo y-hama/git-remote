@@ -32,9 +32,25 @@ public sealed class LargeImage
         Result = new(width, height, reuse?.Length == width * height * 4 ? reuse : GC.AllocateUninitializedArray<byte>(checked(width * height * 4)));
     }
 
+    /// <summary>露光の間の1つの時刻の、物の様子とカメラ。</summary>
+    public readonly record struct Moment(Scene Scene, Camera Camera, IReadOnlyDictionary<Guid, Surface>? Surfaces, HeatMap? Heat);
+
+    private IReadOnlyList<Moment>? moments;
+
+    /// <summary>露光の間の複数の時刻を平均した画像。動く物がぶれて写る。開口があれば、時刻と開口の中の点を同時に変える。</summary>
+    public LargeImage(IReadOnlyList<Moment> moments, int width, int height, int samples = 1, byte[]? reuse = null, uint shot = 0)
+        : this(moments[^1].Scene, moments[^1].Camera, width, height, samples, moments[^1].Surfaces, reuse, heat: moments[^1].Heat, shot: shot)
+    {
+        if (moments.Count < 2)
+            return;
+        this.moments = moments;
+        passes = camera.Aperture > 0 ? LensPoints : moments.Count;
+        rows = Math.Max(1, (1 << 22) / (width * samples * samples * passes));
+    }
+
     /// <summary>開口があるカメラで、1枚の画像に使う開口の中の点の数。</summary>
     private const int LensPoints = 64;
-    private readonly int passes;
+    private int passes;
 
     /// <summary>画面の画像と同じ式で、画素の値にする。</summary>
     private static byte Encode(float light) => (byte)(RayTracer.Srgb(light) * 255f + 0.5f);
@@ -55,8 +71,9 @@ public sealed class LargeImage
         var total = passes > 1 ? new Float3[width * count] : null;
         for (var pass = 0; pass < passes; pass++)
         {
-        var (view, shift) = passes > 1 ? camera.Through(pass + 1, width * samples, Result.Height * samples) : (camera, default);
-        var image = tracer.RenderBand(scene, view, width * samples, Result.Height * samples, done * samples, count * samples, samples, band, surfaces, heat, over, shift);
+        var at = moments is null ? new Moment(scene, camera, surfaces, heat) : moments[pass % moments.Count];
+        var (view, shift) = at.Camera.Aperture > 0 ? at.Camera.Through(pass + 1, width * samples, Result.Height * samples) : (at.Camera, default);
+        var image = tracer.RenderBand(at.Scene, view, width * samples, Result.Height * samples, done * samples, count * samples, samples, band, at.Surfaces, at.Heat, over, shift);
         band = image.Rgba;
         var last = pass == passes - 1;
         Parallel.For(0, count, y =>
