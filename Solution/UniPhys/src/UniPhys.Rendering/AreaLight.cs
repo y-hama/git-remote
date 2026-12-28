@@ -287,7 +287,7 @@ public static class AreaLight
             one >>= 1;
             two ^= two >> 1;
         }
-        return (((a ^ Mixed(seed + 1u)) >> 8) * (1f / (1 << 24)), ((b ^ Mixed(seed + 2u)) >> 8) * (1f / (1 << 24)));
+        return ((int)((a ^ Mixed(seed + 1u)) >> 8) * (1f / (1 << 24)), (int)((b ^ Mixed(seed + 2u)) >> 8) * (1f / (1 << 24)));
     }
 
     /// <summary>軸 w のまわりの座標 (x, y, z) を、w を Z 軸とする向きに置いたもの。</summary>

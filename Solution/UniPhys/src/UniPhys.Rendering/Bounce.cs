@@ -124,7 +124,7 @@ public sealed partial class RayTracer
                     // 映る面では、鏡のように返る割合の確率で反射し、残りは面の色で散らばる。期待値は、両方を足したものになる。
                     var share = shape.Mirrored(-Float3.Dot(shade, d));
                     var odds = shape.Finish == SurfaceFinish.Metal && shape.Mirrors ? 1f : XMath.Max(share.X, XMath.Max(share.Y, share.Z));
-                    if (odds > 0f && (AreaLight.Mixed(chance + 0x6C8E9CF5u) >> 8) * (1f / (1 << 24)) < odds)
+                    if (odds > 0f && (int)(AreaLight.Mixed(chance + 0x6C8E9CF5u) >> 8) * (1f / (1 << 24)) < odds)
                     {
                         var to = Optics.Reflected(d, shade, n);
                         if (shape.Rough > 0f && shape.Mirrors)
@@ -155,7 +155,7 @@ public sealed partial class RayTracer
                     if (bounces > SureBounces)
                     {
                         var keep = XMath.Min(1f, XMath.Max(left.X, XMath.Max(left.Y, left.Z)));
-                        on = (AreaLight.Mixed(chance + 0x2545F491u) >> 8) * (1f / (1 << 24)) < keep ? on : 0;
+                        on = (int)(AreaLight.Mixed(chance + 0x2545F491u) >> 8) * (1f / (1 << 24)) < keep ? on : 0;
                         left *= 1f / XMath.Max(keep, 1e-6f);
                     }
                 }

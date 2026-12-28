@@ -138,11 +138,14 @@ public struct WaterRules<T> where T : unmanaged, INumber<T>
 public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, INumber<T> where TReal : struct, IReal<T>
 {
     // 呼び出しと合計の単位。CPU では呼び出しの手間が大きいため、多くの格子をまとめる。
-    private const int CpuBlockSize = 256, GpuBlockSize = 32;
+    private const int CpuBlockSize = 256, GpuBlockSize = 8;
     /// <summary>1ステップに水が進む距離の上限。格子の幅を1とする。</summary>
     private const double Courant = 0.3;
     private const int MostIterations = 1000;
     private const double Margin = 0.1;
+    /// <summary>固体の力積1つが持つ数の個数（力積と角力積の3成分ずつ）。</summary>
+    private const int Parts6 = 6;
+    private readonly Reduction<T> reduction;
     /// <summary>1ステップに粘性が伝わる広さの上限。格子の面積を1とする。陰的に解くので 1/6 を超えてもよいが、変化の途中の精度のために抑える。</summary>
     private const double MostDiffusion = 1;
     /// <summary>冷えて粘る所で、1ステップに粘性が伝わる広さの上限。これより粘る所は、この粘りとみなす。連立方程式を単精度で解けるようにするため。</summary>
@@ -180,7 +183,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     private readonly Action<Index1D, int, WaterRules<T>, ArrayView<Vec3<T>>, ArrayView<T>> fastest;
     private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>, ArrayView<WaterCell<T>>, ArrayView<T>, ArrayView<WaterPush<T>>> press;
     private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>, T, ArrayView<WaterCell<T>>, ArrayView<WaterPush<T>>> buoy;
-    private readonly Action<Index1D, int, WaterSolids<T>, ArrayView<WaterPush<T>>, ArrayView<WaterPush<T>>> reply;
+    private readonly Action<Index1D, int, int, int, int, WaterSolids<T>, ArrayView<T>, ArrayView<WaterPush<T>>> reply;
     private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>, int> carve;
     private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>> seal;
     private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>, ArrayView<WaterState<T>>, ArrayView<WaterState<T>>> evict;
@@ -307,7 +310,8 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         shift = accelerator.LoadKernel<int, T, ArrayView<WaterCell<T>>, ArrayView<T>>(ShiftBlock);
         press = accelerator.LoadKernel<int, WaterRules<T>, WaterSolids<T>, ArrayView<WaterCell<T>>, ArrayView<T>, ArrayView<WaterPush<T>>>(PressBlock);
         buoy = accelerator.LoadKernel<int, WaterRules<T>, WaterSolids<T>, T, ArrayView<WaterCell<T>>, ArrayView<WaterPush<T>>>(BuoyBlock);
-        reply = accelerator.LoadKernel<int, WaterSolids<T>, ArrayView<WaterPush<T>>, ArrayView<WaterPush<T>>>(ReplyKernel);
+        reply = accelerator.LoadKernel<int, int, int, int, WaterSolids<T>, ArrayView<T>, ArrayView<WaterPush<T>>>(ReplyKernel);
+        reduction = new(accelerator);
         carve = accelerator.LoadKernel<int, WaterRules<T>, WaterSolids<T>, int>(CarveBlock);
         seal = accelerator.LoadKernel<int, WaterRules<T>, WaterSolids<T>>(SealBlock);
         evict = accelerator.LoadKernel<int, WaterRules<T>, WaterSolids<T>, ArrayView<WaterState<T>>, ArrayView<WaterState<T>>>(EvictBlock);
@@ -584,9 +588,12 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     {
         if (totals.Length == 0)
             return;
-        var parts = pushes.GetAsArray1D();
-        for (var k = 0; k < parts.Length; k++)
-            totals[k % totals.Length] += ToTwist(parts[k]);
+        var found = reduction.Read(pushes.View.AsContiguous().Cast<T>(), blocks, Parts6 * totals.Length, Parts6 * totals.Length, 1);
+        for (var i = 0; i < totals.Length; i++)
+        {
+            var at = i * Parts6;
+            totals[i] += new Twist(new(found[at], found[at + 1], found[at + 2]), new(found[at + 3], found[at + 4], found[at + 5]));
+        }
     }
 
     /// <summary>圧力が固体を押した時の、固体の速度の変化を replies に求める。</summary>
@@ -611,7 +618,10 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             Send(Soften(totals));
         }
         else
-            reply(bodies.Count, blocks, solids, pushes.View, replies.View);
+            {
+            var found = reduction.Fold(pushes.View.AsContiguous().Cast<T>(), blocks, Parts6 * bodies.Count, Parts6 * bodies.Count, 1);
+            reply(bodies.Count, found.Records, found.RecordStride, found.ChannelStride, found.Width, solids, found.Values, replies.View);
+        }
     }
 
     private bool Immovable()
@@ -733,8 +743,8 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             multigrid.Solve();
             Reply(shaped);
             apply(blocks, blockSize, rules, solids, links, replies.View, residual.View, shaped.View, image.View, pair.View.SubView(0, 2L * blocks));
-            var parts = pair.GetAsArray1D();
-            return (parts.Take(blocks).Sum(TReal.ToDouble), parts.Skip(blocks).Take(blocks).Sum(TReal.ToDouble), parts.Skip(2 * blocks).Sum(TReal.ToDouble));
+            var found = reduction.Read(pair.View, blocks, 3, 1, blocks);
+            return (found[0], found[1], found[2]);
         }
         // 決まらない一定の値がたまって、差が丸めに埋もれないようにする。
         if (isFull)
@@ -750,13 +760,13 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         shift(blocks, blockSize, TReal.From(-Sum() / Math.Max(count, 1)), cells.View, values.View);
     }
 
-    private double Sum() => sums.GetAsArray1D().Sum(TReal.ToDouble);
+    private double Sum() => reduction.Read(sums.View, blocks, 1, 1, 1)[0];
 
     /// <summary>次のステップの長さ（無次元）。</summary>
     private double Next()
     {
         fastest(blocks, blockSize, rules, faces.View, sums.View);
-        var speed = sums.GetAsArray1D().Max(TReal.ToDouble);
+        var speed = reduction.Read(sums.View, blocks, 1, 1, 1, largest: true)[0];
         for (var i = 0; i < bodies.Count; i++)
             speed = Math.Max(speed, motion[i].Linear.Length + motion[i].Angular.Length * (bodies[i].Max - bodies[i].Min).Length / 2 / units.Length);
         fast = speed;
@@ -812,6 +822,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         foreach (var buffer in new IDisposable[] { state, next, start, cells, faces, velocity, change, nearby, lag, heading, drag, lead, pressure, residual, shaped, direction, sweep, image, sums, pair, motions, distances, gaps, still, grips, weights, pushes, replies, given })
             buffer.Dispose();
         multigrid.Dispose();
+        reduction.Dispose();
     }
 
     private static Vec3<T> ToReal(Vector3D v) => new(TReal.From(v.X), TReal.From(v.Y), TReal.From(v.Z));
@@ -1481,15 +1492,27 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     }
 
     /// <summary>固体ごとに力積を合計し、それによる速度と角速度の変化を求める。</summary>
-    private static void ReplyKernel(Index1D body, int blocks, WaterSolids<T> solids, ArrayView<WaterPush<T>> pushes, ArrayView<WaterPush<T>> replies)
+    private static void ReplyKernel(Index1D body, int records, int recordStride, int channelStride, int width, WaterSolids<T> solids, ArrayView<T> pushes, ArrayView<WaterPush<T>> replies)
     {
         var sum = new WaterPush<T>();
-        for (var k = 0; k < blocks; k++)
-        {
-            sum.Linear += pushes[k * solids.Count + body].Linear;
-            sum.Angular += pushes[k * solids.Count + body].Angular;
-        }
+        var at = body * Parts6;
+        sum.Linear = new(Total(pushes, records, recordStride, channelStride, width, at), Total(pushes, records, recordStride, channelStride, width, at + 1), Total(pushes, records, recordStride, channelStride, width, at + 2));
+        sum.Angular = new(Total(pushes, records, recordStride, channelStride, width, at + 3), Total(pushes, records, recordStride, channelStride, width, at + 4), Total(pushes, records, recordStride, channelStride, width, at + 5));
         replies[body] = new() { Linear = sum.Linear * solids.Motions[body].Lightness, Angular = solids.Motions[body].Softness * sum.Angular };
+    }
+
+    /// <summary>量 channel を、区画（またはまとめた区画）の順に足す。</summary>
+    private static T Total(ArrayView<T> pushes, int records, int recordStride, int channelStride, int width, int channel)
+    {
+        var (total, lost) = (T.Zero, T.Zero);
+        for (var k = 0; k < records; k++)
+        {
+            var at = k * recordStride + channel * channelStride;
+            total += pushes[at];
+            if (width == 2)
+                lost += pushes[at + 1];
+        }
+        return total + lost;
     }
 
     /// <summary>固体の今の位置から、格子ごとに塞がれていない部分を求める。</summary>
