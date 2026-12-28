@@ -1,4 +1,4 @@
-syntax = "proto3";
+﻿syntax = "proto3";
 package uniphys.v1;
 option csharp_namespace = "UniPhys.Contracts";
 
@@ -45,6 +45,7 @@ service LearningService {
   rpc SetSource(PathRequest) returns (Result);       // 次の学習が引き継ぐ学習結果。空のパスは、初めから学ぶ
   rpc RunPlan(PathRequest) returns (Result);         // 学習の計画の段階を、順に裏で学ぶ
   rpc Give(CommandData) returns (Result);            // 動いている体に指示を与える。owner、name、value を使う
+  rpc Draft(DraftRequest) returns (Result);          // ユニットの体に合わせたコードを作って、今のコードと置き換える
 }
 service ViewService {
   rpc SetView(ViewRequest) returns (Result);
@@ -215,6 +216,7 @@ message SceneData {
   string surroundings_image = 30;
   double surroundings_turn = 31;
   repeated string surroundings_images = 32;   // 選べる画像
+  Medium medium = 33;   // 周りの媒質
 }
 enum Surroundings { SURROUNDINGS_NONE = 0; SURROUNDINGS_SKY = 1; SURROUNDINGS_ROOM = 2; SURROUNDINGS_CLEAR = 3; SURROUNDINGS_IMAGE = 4; }
 
@@ -246,6 +248,8 @@ enum LearningAction { LEARNING_OPEN = 0; LEARNING_CLOSE = 1; LEARNING_RECOPY = 2
 // kind は complete、signature、hover、check、tokens、definition、rename、format。offset はコードの先頭からの文字数
 message AssistRequest { string kind = 1; string code = 2; int32 offset = 3; string text = 4; }
 message AssistReply { string json = 1; }
+// goal: 0 は前へ進む、1 は立ち続ける。自分で書いたコードがある時は、replace が無ければ置き換えず RESET_REQUIRED を返す。
+message DraftRequest { int32 goal = 1; bool replace = 2; }
 message LearningRequest { LearningAction action = 1; }
 message LearningResult { Result result = 1; string report = 2; }
 message LearningData {
@@ -363,6 +367,7 @@ message EditItem {
     PropertyEdit set_property = 11;
     Method set_method = 12;
     Vec3 set_gravity = 13;
+    Medium set_medium = 36;
     int32 set_detail = 30;
     FixJoints fix_joints = 14;
     FlagEdit set_structure = 15;
@@ -559,6 +564,16 @@ message PhysicsData {
   Text advice = 40;   // 使っている近似が合わない時に勧めること
 }
 // 温度の色の範囲 [K]
+// 周りの媒質。kind は 0 が真空、1 が大気、2 が一様な流体
+message Medium {
+  int32 kind = 1;
+  double temperature = 2;   // 地面の温度 [K]（大気）
+  double pressure = 3;      // 地面の気圧 [Pa]（大気）
+  double density = 4;       // [kg/m³]（一様な流体）
+  double viscosity = 5;     // [Pa·s]（一様な流体）
+  Vec3 flow = 6;            // 風や流れ [m/s]
+  double roughness = 7;     // 地面の粗さ z0 [m]。0 ならどの高さも同じ風
+}
 message HeatRange { double low = 1; double high = 2; }
 // 温度を表す色の目盛り。colors は low から high まで等間隔
 message HeatScale { double low = 1; double high = 2; repeated string colors = 3; }
