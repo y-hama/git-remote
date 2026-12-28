@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using ILGPU;
 using ILGPU.Runtime;
 using UniPhys.Compute;
 using UniPhys.Core;
@@ -25,10 +26,13 @@ public static class SpeedTest
     {
         write($"物理: {devices.DeviceFor(DeviceRole.Physics).Name}、描画: {devices.DeviceFor(DeviceRole.Rendering).Name}、画像: {Width}×{Height}、CPU: {Environment.ProcessorCount} スレッド");
         write("");
+        write(string.Create(CultureInfo.InvariantCulture, $"何もしない計算を1回起動して終わりを待つ往復: 物理 {RoundTrip(devices.AcceleratorFor(DeviceRole.Physics)):F3} ms、描画 {RoundTrip(devices.AcceleratorFor(DeviceRole.Rendering)):F3} ms"));
+        write("");
         write("「速さの割合」が 1 以上なら、シーンに決めた速さで動かせる。「描画 fps」は、描画だけを続けた時の1秒あたりの枚数。");
         write("");
         write("| シーン | 準備 s | 1ステップ ms | 時間刻み s | 速さの割合 | 描画 ms | 描画 fps |");
         write("| --- | --- | --- | --- | --- | --- | --- |");
+        var breakdown = new List<string>();
         foreach (var file in Directory.GetFiles(folder, "*.uniphys.json").Order(StringComparer.Ordinal))
         {
             var name = Path.GetFileName(file).Replace(".uniphys.json", "");
@@ -36,7 +40,7 @@ public static class SpeedTest
                 continue;
             try
             {
-                write($"| {name} | {Measure(devices, SceneSerializer.Load(file, out _))} |");
+                write($"| {name} | {Measure(devices, SceneSerializer.Load(file, out _), name, breakdown)} |");
             }
             catch (Exception e)
             {
@@ -44,9 +48,52 @@ public static class SpeedTest
                 write($"| {name} | 失敗: {e.Message.ReplaceLineEndings(" ")} | | | | | |");
             }
         }
+        write("");
+        write("時間の内訳。物理は1ステップ、描画は1枚あたり。起動するたびに終わりを待って測り直すので、合計は上の表と一致しない。「ほか」は、CPU の計算と、結果の読み戻しの時間。");
+        write("");
+        write("| 対象 | シーン | 合計 ms | カーネル ms | ほか ms | 起動の回数 | 時間の長いカーネル（ms、回数） |");
+        write("| --- | --- | --- | --- | --- | --- | --- |");
+        foreach (var line in breakdown)
+            write(line);
     }
 
-    private static string Measure(ComputeDevices devices, Scene scene)
+    /// <summary>処理を繰り返して、1回あたりの時間とカーネルの内訳を、表の1行にする。</summary>
+    private static string Breakdown(string target, string scene, Action once, int most, Func<bool> more)
+    {
+        using var probe = KernelProbe.Start();
+        var clock = Stopwatch.StartNew();
+        var times = 0;
+        do
+        {
+            once();
+            times++;
+        }
+        while (times < most && clock.Elapsed.TotalSeconds < 1 && more());
+        var (total, inside) = (clock.Elapsed.TotalMilliseconds / times, probe.Seconds * 1000 / times);
+        var longest = string.Join("、", probe.Longest.Take(4).Select(k => string.Create(CultureInfo.InvariantCulture, $"{k.Name} {k.Seconds * 1000 / times:G3}（{(double)k.Launches / times:0.#}）")));
+        return string.Create(CultureInfo.InvariantCulture, $"| {target} | {scene} | {total:G3} | {inside:G3} | {Math.Max(0, total - inside):G3} | {(double)probe.Launches / times:0.#} | {longest} |");
+    }
+
+    /// <summary>何もしないカーネルを起動して、終わりを待つまでの時間 [ms]。</summary>
+    private static double RoundTrip(Accelerator accelerator)
+    {
+        using var buffer = accelerator.Allocate1D<int>(1);
+        var kernel = accelerator.LoadKernel<ArrayView<int>>(Nothing);
+        const int times = 200;
+        kernel(1, buffer.View);
+        accelerator.Synchronize();
+        var clock = Stopwatch.StartNew();
+        for (var i = 0; i < times; i++)
+        {
+            kernel(1, buffer.View);
+            accelerator.Synchronize();
+        }
+        return clock.Elapsed.TotalMilliseconds / times;
+    }
+
+    private static void Nothing(Index1D i, ArrayView<int> values) => values[i] = 0;
+
+    private static string Measure(ComputeDevices devices, Scene scene, string name, List<string> breakdown)
     {
         var meshes = new MeshStore();
         meshes.LoadAll(scene);
@@ -71,6 +118,8 @@ public static class SpeedTest
         }
         view = world.Look();
         var each = clock.Elapsed.TotalSeconds / Math.Max(1, steps);
+        if (world.Halt is null)
+            breakdown.Add(Breakdown("物理", name, world.Step, 100, () => world.Halt is null));
 
         using var tracer = new RayTracer(devices.AcceleratorFor(DeviceRole.Rendering), meshes.Find);
         var placed = view.Place(scene);
@@ -81,6 +130,7 @@ public static class SpeedTest
         for (; drawn < Drawings && (drawn == 0 || clock.Elapsed.TotalSeconds < Budget); drawn++)
             Draw();
         var drawing = clock.Elapsed.TotalSeconds / drawn;
+        breakdown.Add(Breakdown("描画", name, () => Draw(), Drawings, () => true));
         return string.Create(CultureInfo.InvariantCulture, $"{ready:F1} | {each * 1000:G3} | {world.TimeStep:G3} | {(steps == 0 ? "停止" : (world.TimeStep / each / scene.TimeScale).ToString("G3", CultureInfo.InvariantCulture))} | {drawing * 1000:F0} | {1 / drawing:F1}");
     }
 

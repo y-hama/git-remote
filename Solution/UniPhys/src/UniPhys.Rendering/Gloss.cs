@@ -12,16 +12,10 @@ namespace UniPhys.Rendering;
 public sealed partial class RayTracer
 {
     /// <summary>最初に見えるざらついた面から飛ばす、映り込みの光線の数。</summary>
-    private const int FirstGlossRays = 8;
+    private const int GlossRaysFirst = 8;
 
     /// <summary>同じ画素を何度も求めて平均する時（止まっている画面に足す光線と、輪郭の画素）の、映り込みの光線の数。</summary>
     private const int RefineGlossRays = 4, EdgeGlossRays = 8;
-
-    /// <summary>はじめの光線で明るさがばらついた時に、増やす光線の数。明るい物の映る縁のような、ざらつく所にだけ時間を使う。</summary>
-    private const int MostGlossRays = 32;
-
-    /// <summary>はじめの光線の明るさ（0〜1 の画面の値にほぼ比例する、光の量の平方根）の開きがこれより大きければ、光線を増やす。</summary>
-    private const float Uneven = 0.15f;
 
     /// <summary>映り込みの先の面から、1つの光る面へ飛ばす光線の数の上限。何本もの映り込みを平均するので、少なくてよい。</summary>
     private const int GlossLightRays = 4;
@@ -171,11 +165,19 @@ public sealed partial class RayTracer
         var light = Highlights(id, p + off, shade, v, length, shapes, lights, nodes, triangles, warmth);
         if (shape.Finish != SurfaceFinish.Metal)
             light += (new Float3(1f, 1f, 1f) - shape.Mirrored(Float3.Dot(shade, v))).Times(Shade(id, p, off, shade, d, length, arriving, int.MaxValue, shapes, lights, nodes, triangles, warmth));
+        // 映り込みを別に求める時は、ここでは足さない（<see cref="DenoiseGloss"/>）。
+        return camera.GlossRays == SeparateReflections ? light : light + Mirrored(shape, p, n, shade, v, length, arriving, camera, shapes, lights, nodes, triangles, warmth).Mean;
+    }
+
+    /// <summary>ざらついた面に映る光の量の平均と、その平均の確かでなさ（光の量の平方根で表した明るさの分散 ÷ 光線の数）。</summary>
+    private static (Float3 Mean, float Variance) Mirrored(ShapeData shape, Float3 p, Float3 n, Float3 shade, Float3 v, float length, float arriving, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth)
+    {
         // 乱数は、光が当たる点の座標から決める。視点と物が動かなければ、ざらつきはちらつかない。
         var seed = AreaLight.Seed(p, 97);
         var mirrored = new Float3(0f, 0f, 0f);
-        var (low, high) = (new Float3(1e30f, 1e30f, 1e30f), new Float3(0f, 0f, 0f));
-        var (first, count) = (camera.GlossRays > 0 ? 0 : FirstGlossRays, camera.GlossRays > 0 ? camera.GlossRays : FirstGlossRays);
+        // 明るさのばらつきを見て本数を増やすと、明るい物に当たらなかった画素が少ない本数で終わり、映り込みが暗い方へ偏る。本数は決めておく。
+        var count = camera.GlossRays > 0 ? camera.GlossRays : GlossRaysFirst;
+        var (tones, squares) = (0f, 0f);
         for (var k = 0; k < count; k++)
         {
             var (u, w) = AreaLight.Spread(k, seed);
@@ -184,12 +186,10 @@ public sealed partial class RayTracer
             if (Float3.Dot(to, n) > 0f && share.X + share.Y + share.Z > 0f)
                 found = share.Times(Follow(Leave(p, to, length, camera), to, -1, length, arriving, Hidden(shape.Rough), GlossLightRays, camera, shapes, lights, nodes, triangles, warmth));
             mirrored += found;
-            var tone = new Float3(XMath.Sqrt(XMath.Min(found.X, 1f)), XMath.Sqrt(XMath.Min(found.Y, 1f)), XMath.Sqrt(XMath.Min(found.Z, 1f)));
-            low = new(XMath.Min(low.X, tone.X), XMath.Min(low.Y, tone.Y), XMath.Min(low.Z, tone.Z));
-            high = new(XMath.Max(high.X, tone.X), XMath.Max(high.Y, tone.Y), XMath.Max(high.Z, tone.Z));
-            if (k == first - 1 && XMath.Max(high.X - low.X, XMath.Max(high.Y - low.Y, high.Z - low.Z)) > Uneven)
-                count = MostGlossRays;
+            var bright = XMath.Sqrt(XMath.Min(0.3f * found.X + 0.6f * found.Y + 0.1f * found.Z, 1f));
+            (tones, squares) = (tones + bright, squares + bright * bright);
         }
-        return light + mirrored * (1f / count);
+        var average = tones / count;
+        return (mirrored * (1f / count), XMath.Max(0f, squares / count - average * average) / count);
     }
 }

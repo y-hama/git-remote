@@ -164,4 +164,26 @@ public sealed class MirrorTests : IDisposable
         Assert.True(wide > 0.01, $"{wide}");
         Assert.InRange(near / wide, 0.95, 1.05);
     }
+
+    /// <summary>画面の初めの画像の映り込みのノイズ除去は、ざらつきを減らし、光の量を変えない。</summary>
+    [Fact]
+    public void Denoised_reflections_are_cleaner_and_keep_the_light()
+    {
+        var floor = Guid.NewGuid();
+        var scene = Build(false,
+            Box(floor, new(0, 0, -0.5), new(8, 8, 1), Vector3D.One * 0.8, "metal").Append(Set(floor, TraitKeys.Appearance, "roughness", 0.15)),
+            Lamp(Guid.NewGuid(), "area", new(0, 2, 2), 0.3, 0.003));
+        var camera = Camera.Of(new FreeCamera(Vector3D.Zero, 2.8, -Math.PI / 2, Math.PI / 4, 0.7));
+        const int size = 96;
+        double[] Values(Image image) => [.. Enumerable.Range(0, size * size).Select(i => Linear(image.Rgba[4 * i]))];
+        var image = tracer.Render(scene, camera, size, size);
+        for (var i = 1; i < 64; i++)
+            image = tracer.Refine(i, i == 63, scene, camera, size, size) ?? image;
+        var reference = Values(image);
+        var raw = Values(tracer.Render(scene, camera, size, size));
+        var clean = Values(tracer.Render(scene, camera, size, size, smooth: true));
+        double Error(double[] values) => values.Zip(reference, (a, b) => Math.Abs(a - b)).Average();
+        Assert.True(Error(clean) < Error(raw) * 0.6, $"{Error(clean)} {Error(raw)}");
+        Assert.InRange(clean.Average() / reference.Average(), 0.97, 1.03);
+    }
 }
