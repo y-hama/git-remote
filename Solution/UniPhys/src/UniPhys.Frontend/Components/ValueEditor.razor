@@ -47,6 +47,9 @@
         if (double.IsNaN(si))
             return "";
         var value = si / Unit.SiPerUnit;
+        // ベクトル(位置など)は欄が狭いので、ふつうの大きさの値は小数 4 桁までにする。
+        if (Vector is not null && Math.Abs(value) is >= 0.01 and < 1e6)
+            value = Math.Round(value, 4);
         return (Math.Abs(value) < 1e-12 ? 0 : value).ToString("G10", CultureInfo.InvariantCulture);
     }
 
