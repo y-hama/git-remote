@@ -1,5 +1,6 @@
 using UniPhys.Compute;
 using UniPhys.Core;
+using UniPhys.Physics;
 using UniPhys.Physics.Continuum;
 
 namespace UniPhys.Physics.Tests;
@@ -39,6 +40,51 @@ public class FemTests
         using var solver = new FemSolver<float, Fp32>(devices.AcceleratorFor(DeviceRole.Physics), points, cells, new ElasticMaterial(1000, 1e6, 0.45), _ => velocity);
         solver.RunUntil(0.5);
         Assert.All(solver.Displacements(), d => Assert.True((d - velocity * 0.5).Length < 1e-4, $"{d}"));
+    }
+
+    private sealed class Floor(double friction) : IObstacles
+    {
+        public Vector3D Impulse;
+        public IReadOnlyList<ObstacleForm> Forms { get; } = [new(SolidKind.Box, new(2, 2, 0.5), 3, new ContactRule(friction))];
+        public ObstacleState State(int index) => new(new Pose(new(0.5, 0.5, -0.4), QuaternionD.Identity), default, default);
+        public void Push(int index, Vector3D impulse, Vector3D at, Vector3D turn) => Impulse += impulse;
+        public void Advance(double time) { }
+    }
+
+    private static FemSolver<float, Fp32> Onto(ComputeDevices devices, Floor floor, double height, Vector3D velocity, Vector3D gravity, double friction, out double mass)
+    {
+        var (points, cells) = Ball(new(0.5, 0.5, height), R, 1.0 / 24);
+        var solver = new FemSolver<float, Fp32>(devices.AcceleratorFor(DeviceRole.Physics), points, cells, new ElasticMaterial(1, 450.0 / 151, 148.0 / 302),
+            _ => velocity, gravity, floor, new ContactRule(friction), (new(-1, -1, -1), new(2, 2, 2)));
+        mass = solver.Masses().Sum();
+        return solver;
+    }
+
+    private static double Momentum(FemSolver<float, Fp32> solver, Func<Vector3D, double> along) => solver.Velocities().Zip(solver.Masses(), (v, m) => along(v) * m).Sum();
+
+    /// <summary>床に当たった球は跳ね返り、運動量の変化は床が受けた力積と同じになる。</summary>
+    [Fact]
+    public void A_ball_bounces_off_the_floor_and_the_floor_takes_the_momentum()
+    {
+        using var devices = new ComputeDevices(cpuOnly: true);
+        var floor = new Floor(0);
+        using var solver = Onto(devices, floor, 0.33, new(0, 0, -0.2), default, 0, out var mass);
+        var start = solver.Energy();
+        solver.RunUntil(1.95);
+        Assert.InRange(Momentum(solver, v => v.Z) / mass / 0.2, 0.9, 1.0);
+        Assert.InRange(solver.Energy() / start, 0.95, 1.001);
+        var change = Momentum(solver, v => v.Z) + mass * 0.2;
+        Assert.Equal(change, -floor.Impulse.Z, change * 1e-3);
+    }
+
+    /// <summary>摩擦のある床を滑る球は、転がり始める。一様な球では、速さは初めの 5/7 になる。</summary>
+    [Fact]
+    public void A_sliding_ball_starts_to_roll()
+    {
+        using var devices = new ComputeDevices(cpuOnly: true);
+        using var solver = Onto(devices, new Floor(0.5), 0.3, new(0.3, 0, 0), new(0, 0, -1), 0.5, out var mass);
+        solver.RunUntil(1.0);
+        Assert.InRange(Momentum(solver, v => v.X) / mass, 0.3 * 5 / 7 * 0.9, 0.3 * 5 / 7 * 1.03);
     }
 
     private static (Vector3D[], int[]) Ball(Vector3D center, double r, double h)

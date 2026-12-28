@@ -13,6 +13,25 @@ public struct FemCorner<T> where T : unmanaged, INumber<T>
     public Vec3<T> Force, Gradient;
 }
 
+/// <summary>節点の接触。押し合っている間は、法線の向きの速度を Target にする。</summary>
+public struct FemContact<T> where T : unmanaged, INumber<T>
+{
+    public Vec3<T> Normal, Arm;
+    /// <summary>法線の向きの速度の下限（相手の速度と、すき間から決まる）。</summary>
+    public T Target;
+    /// <summary>相手の番号（<see cref="ObstacleBuffer{T, TReal}.View"/> の順）+ 1。0 は触れていない。</summary>
+    public int Held;
+    public int Sliding;
+    /// <summary>解いた接触の力積（中ほどの速度に与えた分）。</summary>
+    public T Push;
+}
+
+/// <summary>相手ごとの、静止している時と滑っている時の摩擦係数。</summary>
+public struct FemFriction<T> where T : unmanaged, INumber<T>
+{
+    public T Static, Sliding;
+}
+
 public struct FemStep<T> where T : unmanaged, INumber<T>
 {
     public T Half, Quarter, Lambda;
@@ -54,6 +73,15 @@ public sealed class FemSolver<T, TReal> : IDisposable where T : unmanaged, INumb
     private readonly MemoryBuffer1D<Vec3<T>, Stride1D.Dense> contributions;
     private readonly MemoryBuffer1D<T, Stride1D.Dense> pressure, stiffness, strained, newer, scalar, sums, edges;
     private readonly Reduction<T> reduction;
+    private readonly ObstacleBuffer<T, TReal> obstacles;
+    private readonly MemoryBuffer1D<FemContact<T>, Stride1D.Dense> contacts;
+    private readonly MemoryBuffer1D<Vec3<T>, Stride1D.Dense> wanted;
+    private readonly MemoryBuffer1D<FemFriction<T>, Stride1D.Dense> friction;
+    private readonly MemoryBuffer1D<T, Stride1D.Dense> changed;
+    private readonly Action<Index1D, FemViews<T>, ArrayView<Obstacle<T>>, ArrayView<T>, int, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, T, ArrayView<FemContact<T>>> detect;
+    private readonly Action<Index1D, ArrayView<FemContact<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>> hold, filter;
+    private readonly Action<Index1D, FemViews<T>, ArrayView<Obstacle<T>>, ArrayView<T>, int, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, T, ArrayView<FemContact<T>>, ArrayView<Vec3<T>>, ArrayView<T>> review;
+    private readonly Action<Index1D, FemViews<T>, ArrayView<Obstacle<T>>, ArrayView<FemFriction<T>>, ArrayView<FemContact<T>>, ArrayView<Vec3<T>>, ArrayView<long>> finish;
     private readonly Action<Index1D, FemViews<T>, T, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, T, ArrayView<FemCorner<T>>, ArrayView<T>, ArrayView<T>> measure;
     private readonly Action<Index1D, FemViews<T>, ArrayView<FemCorner<T>>, ArrayView<Vec3<T>>, Vec3<T>> gather;
     private readonly Action<Index1D, FemViews<T>, T, ArrayView<T>, ArrayView<T>> pressed, stiffened;
@@ -68,7 +96,8 @@ public sealed class FemSolver<T, TReal> : IDisposable where T : unmanaged, INumb
 
     /// <param name="positions">変形していない形の節点の位置 [m]。</param>
     /// <param name="cells">要素の節点の番号。要素ごとに8つで、下の面の4つを反時計回り、次に上の面の4つ。</param>
-    public FemSolver(Accelerator accelerator, IReadOnlyList<Vector3D> positions, int[] cells, ElasticMaterial material, Func<Vector3D, Vector3D> initial, Vector3D gravity = default)
+    public FemSolver(Accelerator accelerator, IReadOnlyList<Vector3D> positions, int[] cells, ElasticMaterial material, Func<Vector3D, Vector3D> initial, Vector3D gravity = default,
+        IObstacles? obstacles = null, ContactRule? contact = null, (Vector3D Low, Vector3D High) domain = default)
     {
         this.accelerator = accelerator;
         nodes = positions.Count;
@@ -136,7 +165,7 @@ public sealed class FemSolver<T, TReal> : IDisposable where T : unmanaged, INumb
         {
             Nodes = Upload(cells), Corners = Upload(corners), Starts = Upload(starts), Shape = Upload(shape), Weight = Upload(weight), Rest = Upload(rest),
             Mass = Upload([.. mass.Select(TReal.From)]),
-            Origin = Upload(positions.Select(p => p * (1 / length)).Select(p => new Vec3<T>(TReal.From(p.X), TReal.From(p.Y), TReal.From(p.Z))).ToArray()),
+            Origin = Upload(positions.Select(p => (p - domain.Low) * (1 / length)).Select(p => new Vec3<T>(TReal.From(p.X), TReal.From(p.Y), TReal.From(p.Z))).ToArray()),
         };
         displacement = Keep<Vec3<T>>(nodes);
         velocity = Hold(positions.Select(p => initial(p) * (1 / speed)).Select(v => new Vec3<T>(TReal.From(v.X), TReal.From(v.Y), TReal.From(v.Z))).ToArray()).Buffer;
@@ -161,6 +190,18 @@ public sealed class FemSolver<T, TReal> : IDisposable where T : unmanaged, INumb
         spread = accelerator.LoadKernel<FemViews<T>, T, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>>(ApplyKernel);
         scale = accelerator.LoadKernel<ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>>(ScaleKernel);
 
+        var units = new ContinuumUnits(length, speed, density);
+        source = obstacles;
+        this.obstacles = new(accelerator, units, obstacles, domain.Low, domain.High - domain.Low);
+        contact ??= new();
+        friction = Hold(this.obstacles.Contacts.Select(c => new FemFriction<T> { Static = TReal.From(c.StaticWith(contact)), Sliding = TReal.From(c.FrictionWith(contact)) }).DefaultIfEmpty().ToArray()).Buffer;
+        (contacts, wanted, changed) = (Keep<FemContact<T>>(nodes), Keep<Vec3<T>>(nodes), Keep<T>((nodes + block - 1) / block));
+        detect = accelerator.LoadKernel<FemViews<T>, ArrayView<Obstacle<T>>, ArrayView<T>, int, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, T, ArrayView<FemContact<T>>>(DetectKernel);
+        hold = accelerator.LoadKernel<ArrayView<FemContact<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>>(HoldKernel);
+        filter = accelerator.LoadKernel<ArrayView<FemContact<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>>(FilterKernel);
+        review = accelerator.LoadKernel<FemViews<T>, ArrayView<Obstacle<T>>, ArrayView<T>, int, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, T, ArrayView<FemContact<T>>, ArrayView<Vec3<T>>, ArrayView<T>>(ReviewKernel);
+        finish = accelerator.LoadKernel<FemViews<T>, ArrayView<Obstacle<T>>, ArrayView<FemFriction<T>>, ArrayView<FemContact<T>>, ArrayView<Vec3<T>>, ArrayView<long>>(FinishKernel);
+
         // 始めの状態の力、圧力、要素の大きさ。
         Evaluate(displacement, velocity, 0, present, strained);
         pressed(elements, views, TReal.From(lambda), strained.View, pressure.View);
@@ -168,6 +209,7 @@ public sealed class FemSolver<T, TReal> : IDisposable where T : unmanaged, INumb
         Smallest();
     }
 
+    private readonly IObstacles? source;
     private Vector3D Gravity { get; }
     private Vec3<T> Down => new(TReal.From(Gravity.X), TReal.From(Gravity.Y), TReal.From(Gravity.Z));
 
@@ -187,6 +229,7 @@ public sealed class FemSolver<T, TReal> : IDisposable where T : unmanaged, INumb
 
     public void Step(double seconds)
     {
+        obstacles.Send();
         var dt = seconds / (length / speed);
         var half = TReal.From(dt / 2);
         // 速度を半ステップ、今のずれの力と重力で進める。
@@ -198,7 +241,10 @@ public sealed class FemSolver<T, TReal> : IDisposable where T : unmanaged, INumb
         stiffened(elements, views, TReal.From(lambda), newer.View, stiffness.View);
         // residual = dt/2 Gᵀ (p 前 + p 後)/2、precondition = 対角の逆数
         prepare(nodes, views, halfway.View, pressure.View, newer.View, stiffness.View, residual.View, precondition.View, new() { Half = half, Quarter = TReal.From(dt * dt / 4), Lambda = TReal.From(lambda) });
-        Solve(dt);
+        if (obstacles.Count == 0)
+            Solve(dt);
+        else
+            SolveTouching(dt);
         blend(nodes, T.One, T.One, solution.View, middle.View);
         // 位置を中ほどの速度で進め、速度を後の時刻に直す。
         blend(nodes, TReal.From(dt), T.One, middle.View, displacement.View);
@@ -207,6 +253,13 @@ public sealed class FemSolver<T, TReal> : IDisposable where T : unmanaged, INumb
         pressed(elements, views, TReal.From(lambda), strained.View, pressure.View);
         gather(nodes, views, present.View, force.View, Down);
         add(nodes, views, half, force.View, velocity.View);
+        if (obstacles.Count > 0)
+        {
+            // 押し合う節点は相手へ向かう速度を残さず、摩擦をかけて、受けた力積を相手に返す。
+            finish(nodes, views, obstacles.View, friction.View, contacts.View, velocity.View, obstacles.Sums);
+            obstacles.React();
+        }
+        source?.Advance(seconds);
         // 次の半ステップは、この時刻の速度から始める。
         Smallest();
         Time += seconds;
@@ -226,18 +279,29 @@ public sealed class FemSolver<T, TReal> : IDisposable where T : unmanaged, INumb
             throw new InvalidOperationException("網目がつぶれて、計算を続けられません。");
     }
 
-    /// <summary>(M + dt²/4 Gᵀ D G) solution = residual を、対角で前処理した共役勾配法で解く。</summary>
-    private void Solve(double dt)
+    /// <summary>(M + dt²/4 Gᵀ D G) solution = residual を、対角で前処理した共役勾配法で解く。接触している節点の法線の向きは、解かずに決めた値にする。</summary>
+    private void Solve(double dt, bool held = false)
     {
-        solution.View.MemSetToZero();
+        var quarter = TReal.From(dt * dt / 4);
+        if (held)
+        {
+            hold(nodes, contacts.View, middle.View, solution.View);
+            Multiply(solution, quarter);
+            blend(nodes, -T.One, T.One, image.View, residual.View);
+            filter(nodes, contacts.View, residual.View, residual.View);
+        }
+        else
+            solution.View.MemSetToZero();
         scale(nodes, precondition.View, residual.View, direction.View);
+        if (held)
+            filter(nodes, contacts.View, direction.View, direction.View);
         var rz = Dot(residual, direction);
         var goal = rz * 1e-10;
-        var quarter = TReal.From(dt * dt / 4);
         for (var turn = 0; turn < MostIterations && rz > goal && rz > 1e-24; turn++)
         {
-            squeeze(elements, views, halfway.View, stiffness.View, direction.View, contributions.View);
-            spread(nodes, views, quarter, direction.View, contributions.View, image.View);
+            Multiply(direction, quarter);
+            if (held)
+                filter(nodes, contacts.View, image.View, image.View);
             var curve = Dot(direction, image);
             if (!(curve > 0))
                 break;
@@ -245,10 +309,38 @@ public sealed class FemSolver<T, TReal> : IDisposable where T : unmanaged, INumb
             blend(nodes, TReal.From(step), T.One, direction.View, solution.View);
             blend(nodes, TReal.From(-step), T.One, image.View, residual.View);
             scale(nodes, precondition.View, residual.View, trial.View);
+            if (held)
+                filter(nodes, contacts.View, trial.View, trial.View);
             var next = Dot(residual, trial);
             blend(nodes, T.One, TReal.From(next / rz), trial.View, direction.View);
             rz = next;
             Iterations++;
+        }
+    }
+
+    private void Multiply(MemoryBuffer1D<Vec3<T>, Stride1D.Dense> of, T quarter)
+    {
+        squeeze(elements, views, halfway.View, stiffness.View, of.View, contributions.View);
+        spread(nodes, views, quarter, of.View, contributions.View, image.View);
+    }
+
+    /// <summary>
+    /// 接触を含めて解く。触れそうな節点の法線の速度を固定して解き、相手が引っ張る向きになった節点は放し、新しく食い込む節点は加えて解き直す。
+    /// </summary>
+    private void SolveTouching(double dt)
+    {
+        detect(nodes, views, obstacles.View, obstacles.Samples, obstacles.Count, displacement.View, middle.View, TReal.From(dt), contacts.View);
+        residual.View.CopyTo(wanted.View);
+        for (var round = 0; ; round++)
+        {
+            wanted.View.CopyTo(residual.View);
+            Solve(dt, held: true);
+            // impulses = A·解 − 右辺。固定した節点で相手が与えた力積になる。
+            Multiply(solution, TReal.From(dt * dt / 4));
+            changed.View.MemSetToZero();
+            review(nodes, views, obstacles.View, obstacles.Samples, obstacles.Count, displacement.View, middle.View, solution.View, image.View, TReal.From(dt), contacts.View, wanted.View, changed.View);
+            if (round >= 3 || reduction.Read(changed.View, (nodes + block - 1) / block, 1, 1, 1)[0] == 0)
+                break;
         }
     }
 
@@ -463,5 +555,104 @@ public sealed class FemSolver<T, TReal> : IDisposable where T : unmanaged, INumb
         for (var i = block * size; i < end; i++)
             sum += Vec3<T>.Dot(a[i], b[i]);
         sums[block] = sum;
+    }
+
+    private static FemContact<T> Nearest(FemViews<T> views, ArrayView<Obstacle<T>> obstacles, ArrayView<T> samples, int count, Vec3<T> x, Vec3<T> moving, T dt)
+    {
+        var found = new FemContact<T>();
+        var least = T.Zero;
+        for (var o = 0; o < count; o++)
+        {
+            var solid = obstacles[o];
+            var (distance, normal) = ObstacleDistance<T, TReal>.Look(solid, x, samples);
+            var along = Vec3<T>.Dot(normal, solid.VelocityAt(x));
+            var gap = distance + (Vec3<T>.Dot(normal, moving) - along) * dt;
+            if (gap >= least)
+                continue;
+            least = gap;
+            // 食い込んでいる分は、横波の速さの1割を上限に押し戻す。
+            found = new() { Normal = normal, Arm = x - solid.Center, Target = along + T.Min(-distance / dt, TReal.From(0.1)), Held = o + 1 };
+        }
+        return found;
+    }
+
+    private static void DetectKernel(Index1D n, FemViews<T> views, ArrayView<Obstacle<T>> obstacles, ArrayView<T> samples, int count, ArrayView<Vec3<T>> displacement, ArrayView<Vec3<T>> moving, T dt, ArrayView<FemContact<T>> contacts)
+    {
+        var found = Nearest(views, obstacles, samples, count, views.Origin[n] + displacement[n], moving[n], dt);
+        found.Sliding = contacts[n].Sliding;
+        contacts[n] = found;
+    }
+
+    private static void HoldKernel(Index1D n, ArrayView<FemContact<T>> contacts, ArrayView<Vec3<T>> moving, ArrayView<Vec3<T>> solution)
+    {
+        var c = contacts[n];
+        solution[n] = c.Held == 0 ? new() : c.Normal * (c.Target - Vec3<T>.Dot(c.Normal, moving[n]));
+    }
+
+    private static void FilterKernel(Index1D n, ArrayView<FemContact<T>> contacts, ArrayView<Vec3<T>> from, ArrayView<Vec3<T>> to)
+    {
+        var (c, v) = (contacts[n], from[n]);
+        to[n] = c.Held == 0 ? v : v - c.Normal * Vec3<T>.Dot(c.Normal, v);
+    }
+
+    private static void ReviewKernel(Index1D n, FemViews<T> views, ArrayView<Obstacle<T>> obstacles, ArrayView<T> samples, int count, ArrayView<Vec3<T>> displacement,
+        ArrayView<Vec3<T>> moving, ArrayView<Vec3<T>> solution, ArrayView<Vec3<T>> image, T dt, ArrayView<FemContact<T>> contacts, ArrayView<Vec3<T>> wanted, ArrayView<T> changed)
+    {
+        var c = contacts[n];
+        if (c.Held != 0)
+        {
+            c.Push = Vec3<T>.Dot(c.Normal, image[n] - wanted[n]);
+            if (c.Push < T.Zero)
+            {
+                c.Held = 0;
+                changed[n / (int)((contacts.IntLength + changed.IntLength - 1) / changed.IntLength)] = T.One;
+            }
+            contacts[n] = c;
+            return;
+        }
+        var found = Nearest(views, obstacles, samples, count, views.Origin[n] + displacement[n], moving[n] + solution[n], dt);
+        if (found.Held == 0)
+            return;
+        found.Sliding = c.Sliding;
+        contacts[n] = found;
+        changed[n / (int)((contacts.IntLength + changed.IntLength - 1) / changed.IntLength)] = T.One;
+    }
+
+    /// <summary>相手へ向かう速度を消し、クーロンの摩擦をかけ、節点が受けた力積の逆を相手に加える。</summary>
+    private static void FinishKernel(Index1D n, FemViews<T> views, ArrayView<Obstacle<T>> obstacles, ArrayView<FemFriction<T>> friction, ArrayView<FemContact<T>> contacts, ArrayView<Vec3<T>> velocity, ArrayView<long> sums)
+    {
+        var c = contacts[n];
+        if (c.Held == 0)
+        {
+            c.Sliding = 0;
+            contacts[n] = c;
+            return;
+        }
+        var o = c.Held - 1;
+        var solid = obstacles[o];
+        var mass = views.Mass[n];
+        var relative = velocity[n] - solid.VelocityAt(solid.Center + c.Arm);
+        var approach = T.Min(Vec3<T>.Dot(c.Normal, relative), T.Zero);
+        // 中ほどの速度への力積の2倍が、1ステップで受けた力積。
+        var normal = T.Max(c.Push, T.Zero) * TReal.From(2) - approach * mass;
+        var slide = relative - c.Normal * Vec3<T>.Dot(c.Normal, relative);
+        var need = TReal.Sqrt(Vec3<T>.Dot(slide, slide)) * mass;
+        var pair = friction[solid.Id];
+        var limit = (c.Sliding != 0 ? pair.Sliding : pair.Static) * normal;
+        var drag = new Vec3<T>();
+        c.Sliding = 0;
+        if (need > T.Zero)
+        {
+            var share = T.One;
+            if (need > limit)
+            {
+                share = pair.Sliding * normal / need;
+                c.Sliding = 1;
+            }
+            drag = slide * (-share * mass);
+        }
+        velocity[n] += (c.Normal * (-approach * mass) + drag) * (T.One / mass);
+        ObstacleBuffer<T, TReal>.Add(sums, o, c.Arm, (c.Normal * normal + drag) * -T.One);
+        contacts[n] = c;
     }
 }
