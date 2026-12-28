@@ -1,0 +1,9 @@
+{
+  "stages": [
+    {
+      "name": "水面の指示した場所へ向かう舟",
+      "setup": "push-boat.uniphys-learn.json",
+      "rounds": 300
+    }
+  ]
+}
