@@ -114,10 +114,12 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         if (sample == 1)
             add(blocks, blockSize, 1, color!.View, (sum ??= accelerator.Allocate1D<Float3>(pixels)).View);
         var (things, lamps, tree, faces, tables) = (shapeInput.Upload(shapes), lightInput.Upload(lights), nodeInput.Upload(nodes), triangleInput.Upload(triangles), warmthInput.Upload(warmth));
-        trace(blocks, blockSize, view, things, lamps, tree, faces, tables, color!.View, depth!.View, normal!.View, ids!.View);
+        // 画面の初めの画像は、ざらついた面の映り込みを別に求めて、ノイズを除く。
+        var denoise = smooth && sample == 0 && shapes.Any(s => s.Rough >= GrainyFrom);
+        trace(blocks, blockSize, denoise ? view with { GlossRays = SeparateReflections } : view, things, lamps, tree, faces, tables, color!.View, depth!.View, normal!.View, ids!.View);
         // 続けて足す画像は、光線の位置をずらすので、平均するうちに輪郭が滑らかになる。
-        if (smooth && sample == 0 && shapes.Any(s => s.Rough >= GrainyFrom))
-            Despeckle(blocks, width, things);
+        if (denoise)
+            DenoiseGloss(blocks, view, things, lamps, tree, faces, tables);
         if (smooth && sample == 0)
             SmoothEdges(blocks, view, things, lamps, tree, faces, tables);
         if (indirect)
@@ -184,8 +186,10 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         normal?.Dispose();
         ids?.Dispose();
         edges?.Dispose();
-        grain?.Dispose();
-        grain = null;
+        reflected?.Dispose();
+        variance?.Dispose();
+        toneGuide?.Dispose();
+        (reflected, variance, toneGuide) = (null, null, null);
         softA?.Dispose();
         softB?.Dispose();
         (edges, softA, softB) = (null, null, null);
