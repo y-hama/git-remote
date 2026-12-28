@@ -11,6 +11,8 @@ public sealed partial class RayTracer
 {
     /// <summary>1画素から1枚ごとに追う光の道すじの数。画面と、画素を分けずに保存する画像。</summary>
     internal const int Paths = 4, SavedPaths = 256;
+    /// <summary>再生中の画面の、1画素あたりの道すじの数。</summary>
+    private const int PlayingPaths = 1;
 
     /// <summary>光の道すじが物体の表面に当たる回数の上限。明るさへの影響が無くなるよう、十分に大きくする。</summary>
     private const int MostHits = 64;
@@ -86,8 +88,8 @@ public sealed partial class RayTracer
             var k = first + done;
             var (hit, id) = Nearest(start, d, length, camera, shapes, nodes, triangles);
             on = id >= 0 ? 1 : 0;
-            // 周りの光は、面に当たるたびに直接照らす分を足している。映る面を経て届く分は、そこでは拾えないので、外れた時に足す。
-            if (on == 0 && mirrored != 0 && bounces > 0)
+            // 周りの光は、道すじが物から外れて抜けた時に足す。最初の面に当たる前に抜ける分は、もう描いてある。
+            if (on == 0 && bounces > 0)
                 light += left.Times(Background(d, lights));
             if (on != 0)
             {

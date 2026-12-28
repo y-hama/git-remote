@@ -139,6 +139,7 @@ public sealed class CameraBatch : IDisposable
         trace = accelerator.LoadKernel<int, BatchSize, ArrayView<CameraData>, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<uint>, ArrayView<float>, ArrayView<Float3>>(TraceKernel);
         if (scene.View.IndirectLight && (lamps.Any(l => l.Kind != LightKind.Ambient) || data.Any(s => s.Glow > 0f)))
         {
+            RayTracer.SurroundByPaths(lamps);
             bounce = accelerator.LoadKernel<int, BatchSize, ArrayView<CameraData>, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<uint>, ArrayView<Float3>>(BounceKernel);
             // 間接光を足すまで、直接の光を、画面の値に直す前の量で持つ。
             direct = accelerator.Allocate1D<Float3>((long)worlds * cameras.Count * width * height);

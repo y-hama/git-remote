@@ -613,7 +613,7 @@ public sealed class Engine : IDisposable
                     }
                     var tracer = prepared.Tracer!;
                     monitors ??= new(prepared.Accelerator, Meshes.Find);
-                    var image = tracer.Render(s.Shown, camera, s.Width, s.Height, handle, reuse, s.Surfaces, s.World?.Heat, joints, s.Scene.View.Denoise);
+                    var image = tracer.Render(s.Shown, camera, s.Width, s.Height, handle, reuse, s.Surfaces, s.World?.Heat, joints, s.Scene.View.Denoise, playing: s.Run == RunState.Running);
                     (last, samples) = (next, 1);
                     // 最初の1枚はカーネルの準備を含むため、負荷に数えない。
                     var (compute, transfer) = tracer.LastTimes;

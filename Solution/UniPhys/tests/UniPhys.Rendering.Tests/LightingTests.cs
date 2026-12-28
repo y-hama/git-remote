@@ -76,11 +76,14 @@ public class LightingTests(RayTracerFixture fixture) : IClassFixture<RayTracerFi
     }
 
     /// <summary>どの向きからも同じ明るさの部屋に置いた白い球は、背景と同じ明るさになり、見分けられない（エネルギーの保存）。</summary>
-    [Fact]
-    public void White_ball_vanishes_in_a_uniform_room()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void White_ball_vanishes_in_a_uniform_room(bool indirect)
     {
         var scene = White("sphere");
-        scene = scene with { View = scene.View with { Surroundings = Surroundings.Room, SurroundingsLux = 250 } };
+        // 間接光を描く時は、部屋の光を光の道すじの側で足す。どちらでも同じ明るさになる。
+        scene = scene with { View = scene.View with { Surroundings = Surroundings.Room, SurroundingsLux = 250, IndirectLight = indirect } };
         var image = fixture.Tracer.Render(scene, Camera.Of(new FreeCamera(Vector3D.Zero, 4, 0.3, 0.2, 0.8)), 32, 32);
         for (var i = 0; i < 32 * 32; i++)
             Assert.Equal(0.5, Linear(image.Rgba[4 * i]), 0.01);

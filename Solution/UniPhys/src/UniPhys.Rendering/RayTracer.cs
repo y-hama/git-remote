@@ -60,7 +60,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     private const double LightReach = Exposure.Reach;
 
     /// <summary>周りの光の影を調べる光線の数。止まっている画面では、足して平均するほど増える。</summary>
-    private const int SurroundingRays = 16;
+    private const int SurroundingRays = 16, PlayingSurroundingRays = 4;
 
     /// <summary>1つの所から、光る面へ飛ばす光線の数。画面と、画素を分けずに保存する画像。</summary>
     internal const int LightRays = 16, SavedLightRays = 64;
@@ -96,8 +96,9 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     /// <param name="reuse">使い終えた画像の領域。大きさが同じなら書き込み先に使う。</param>
     /// <param name="joints">関節の印を重ねるか。</param>
     /// <param name="smooth">輪郭の画素に光線を足し、間接光のざらつきを均すか。画面に出す時に使う。</param>
-    public Image Render(Scene scene, Camera camera, int width, int height, Gizmo? gizmo = null, byte[]? reuse = null, IReadOnlyDictionary<Guid, Surface>? surfaces = null, HeatMap? heat = null, bool joints = false, bool smooth = false) =>
-        Draw(scene, new(camera, width, height), camera, height, gizmo, reuse, surfaces, heat, joints: joints, smooth: smooth)!;
+    /// <param name="playing">再生中の画像か。周りの光と間接光の光線を減らして速く描く。ざらつきは増えるが、明るさは偏らない。</param>
+    public Image Render(Scene scene, Camera camera, int width, int height, Gizmo? gizmo = null, byte[]? reuse = null, IReadOnlyDictionary<Guid, Surface>? surfaces = null, HeatMap? heat = null, bool joints = false, bool smooth = false, bool playing = false) =>
+        Draw(scene, new(camera, width, height), camera, height, gizmo, reuse, surfaces, heat, joints: joints, smooth: smooth, paths: playing ? PlayingPaths : Paths, playing: playing)!;
 
     /// <summary>直前の Render と同じ画面に、画素の中の別の場所を通る光線を1本ずつ加え、平均した画像にする。輪郭や影のぎざぎざが減る。</summary>
     /// <param name="sample">何本目の光線か。Render が 0 で、1 から順に呼ぶ。</param>
@@ -125,7 +126,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         return image;
     }
 
-    private Image? Draw(Scene scene, CameraData view, Camera camera, int height, Gizmo? gizmo, byte[]? reuse, IReadOnlyDictionary<Guid, Surface>? surfaces, HeatMap? heat, int sample = 0, bool read = true, bool joints = false, int rays = LightRays, int paths = Paths, bool smooth = false, bool raw = false)
+    private Image? Draw(Scene scene, CameraData view, Camera camera, int height, Gizmo? gizmo, byte[]? reuse, IReadOnlyDictionary<Guid, Surface>? surfaces, HeatMap? heat, int sample = 0, bool read = true, bool joints = false, int rays = LightRays, int paths = Paths, bool smooth = false, bool raw = false, bool playing = false)
     {
         var width = view.Width;
         var start = Stopwatch.GetTimestamp();
@@ -135,6 +136,10 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         var (shapes, _, lights, nodes, triangles, warmth) = Prepare(scene, camera, surfaces, scene.View.ShowHeat || scene.View.Glow is not null ? heat : null, rays);
         // 間接光は、それまでに求めた分の平均を使うので、初めの画像ほどざらつく。途中で初めの画像を捨てて、足し直す。
         var indirect = scene.View.IndirectLight && !camera.Moves && (lights.Any(l => l.Kind != LightKind.Ambient) || shapes.Any(s => s.Glow > 0f));
+        if (indirect)
+            SurroundByPaths(lights);
+        else if (playing)
+            SurroundedBy(lights, PlayingSurroundingRays);
         var restart = !indirect ? 0 : sample >= 64 ? 64 : sample >= 16 ? 16 : 0;
         var (things, lamps, tree, faces, tables) = (shapeInput.Upload(shapes), lightInput.Upload(lights), nodeInput.Upload(nodes), triangleInput.Upload(triangles), warmthInput.Upload(warmth));
         // 画面の初めの画像は、ざらついた面の映り込みを別に求めて、ノイズを除く。
@@ -981,6 +986,23 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
 
     private const float GroundAlbedo = 0.2f;
 
+    /// <summary>
+    /// 間接光を描く時は、周りの光を、光の道すじが外へ抜けた時に足す（<see cref="Walk"/>）。影を調べる光線を別に飛ばさないので速く、
+    /// ざらつきは間接光と一緒に均せる。直接の光の側では足さないように、光線の数を 0 にする。
+    /// </summary>
+    internal static void SurroundByPaths(List<LightData> lights) => SurroundedBy(lights, 0);
+
+    private static void SurroundedBy(List<LightData> lights, int rays)
+    {
+        for (var i = 0; i < lights.Count; i++)
+            if (lights[i].Kind is LightKind.Sky or LightKind.Room)
+            {
+                var around = lights[i];
+                around.Rays = rays;
+                lights[i] = around;
+            }
+    }
+
     /// <summary>何にも当たらない光線が d の向きから受ける、周りの光。</summary>
     internal static Float3 Background(Float3 d, ArrayView<LightData> lights)
     {
@@ -995,6 +1017,8 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     private static Float3 Surrounded(int index, LightData l, Float3 start, Float3 shade, float length, ArrayView<ShapeData> shapes, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles)
     {
         var light = new Float3(0f, 0f, 0f);
+        if (l.Rays == 0)
+            return light;
         var seed = AreaLight.Seed(start, index);
         for (var k = 0; k < l.Rays; k++)
         {
