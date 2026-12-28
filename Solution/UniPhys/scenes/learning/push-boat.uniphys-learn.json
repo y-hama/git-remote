@@ -224,7 +224,7 @@
       "position": [
         0,
         -0.45,
-        0.05
+        0.2
       ],
       "rotation": [
         0,
@@ -250,7 +250,7 @@
             "size": [
               2.6,
               0.1,
-              0.1
+              0.4
             ]
           }
         },
@@ -263,7 +263,7 @@
               0.36
             ],
             "index": 1.333,
-            "material": "opaque",
+            "material": "clear",
             "transmission": [
               0.74,
               0.94,
@@ -915,7 +915,7 @@
           "position": [
             0,
             -0.45,
-            0.05
+            0.2
           ],
           "rotation": [
             0,
@@ -941,7 +941,7 @@
                 "size": [
                   2.6,
                   0.1,
-                  0.1
+                  0.4
                 ]
               }
             },
@@ -954,7 +954,7 @@
                   0.36
                 ],
                 "index": 1.333,
-                "material": "opaque",
+                "material": "clear",
                 "transmission": [
                   0.74,
                   0.94,
@@ -1416,8 +1416,13 @@
       "    var dx = goal.X - boat.Position.X;",
       "    var dy = goal.Y - boat.Position.Y;",
       "    var speed = boat.Velocity.X * boat.Velocity.X + boat.Velocity.Y * boat.Velocity.Y;",
-      "    var near = XMath.Exp(-12 * (dx * dx + dy * dy));",
-      "    return XMath.Exp(-2 * XMath.Sqrt(dx * dx + dy * dy)) + 0.5f * near * XMath.Exp(-20 * speed) - 0.01f * unit.ActionEffort;",
+      "    var distance = XMath.Sqrt(dx * dx + dy * dy) + 1e-6f;",
+      "    var near = XMath.Exp(-12 * distance * distance);",
+      "    // 遠い間は舟の前を目標へ向け、回りながら進まないように、回る速さは減点する。",
+      "    var facing = (boat.Forward.X * dx + boat.Forward.Y * dy) / distance;",
+      "    var spin = boat.Angular.Z * boat.Angular.Z;",
+      "    return XMath.Exp(-2 * distance) + 0.5f * near * XMath.Exp(-20 * speed) + 0.3f * facing * distance / (distance + 0.15f)",
+      "        - 0.1f * XMath.Min(spin, 9f) - 0.02f * unit.ActionEffort;",
       "}",
       "",
       "static bool Done(Unit unit)",
