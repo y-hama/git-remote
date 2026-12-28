@@ -12,7 +12,16 @@ public sealed record ElasticMaterial(double Density, double Young, double Poisso
     /// <summary>縦波と横波の速さ。</summary>
     public double LongitudinalSpeed => Math.Sqrt((Lambda + 2 * Shear) / Density);
     public double ShearSpeed => Math.Sqrt(Shear / Density);
+
+    /// <summary>降伏して、曲がったまま戻らなくなる性質。null なら、どれだけ変形しても戻る。</summary>
+    public Plasticity? Plasticity { get; init; }
 }
+
+/// <summary>ミーゼスの降伏条件と、等方硬化（SI 単位）。</summary>
+/// <param name="Yield">降伏応力 [Pa]。引っ張りで、この応力を超えると塑性変形が始まる。</param>
+/// <param name="Hardening">塑性ひずみ 1 あたりの、降伏応力の増え方 [Pa]。0 なら完全塑性。</param>
+/// <param name="Limit">硬化が止まる降伏応力 [Pa]（引張強さ）。0 なら上限なし。</param>
+public sealed record Plasticity(double Yield, double Hardening = 0, double Limit = 0);
 
 /// <summary>剛体が触れた時の性質。既定は、エネルギーを失わず、滑らかに滑る。</summary>
 /// <param name="Friction">摩擦係数（静止と動で同じ）。</param>

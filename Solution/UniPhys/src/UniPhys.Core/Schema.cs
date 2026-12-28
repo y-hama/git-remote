@@ -292,6 +292,18 @@ public static class SchemaCatalog
                 Min = 0, Max = 0.49, RequiresReset = true, VisibleWhen = ("model", ["auto", "elastic", "rigid", "fixed"]),
                 Default = new PropertyValue.Real(0.3),
             },
+            new("yield", PropertyType.Real, new("降伏応力", "Yield strength"), new("引っ張りでこの力（面積あたり）を超えると、曲がったまま戻らなくなる（ミーゼスの条件）。0 なら、どれだけ変形しても戻る。構造用鋼は約 2.5e8、アルミニウムは約 9.5e7、銅は約 7e7。弾性体として解く時に働く", "Above this stress in tension the body stays bent (von Mises condition); 0 always springs back. About 2.5e8 for structural steel, 9.5e7 for aluminum and 7e7 for copper. Acts when solved as an elastic body"))
+            {
+                Dimension = Dimension.Stress, Min = 0, RequiresReset = true, VisibleWhen = ("model", ["auto", "elastic"]), Default = new PropertyValue.Real(0),
+            },
+            new("hardening", PropertyType.Real, new("硬化係数", "Hardening modulus"), new("塑性変形が進むほど降伏応力が増える割合（塑性ひずみ 1 あたり）。0 なら増えない", "How much the yield strength grows per unit plastic strain; 0 for none"))
+            {
+                Dimension = Dimension.Stress, Min = 0, RequiresReset = true, VisibleWhen = ("model", ["auto", "elastic"]), Default = new PropertyValue.Real(0),
+            },
+            new("tensileStrength", PropertyType.Real, new("引張強さ", "Tensile strength"), new("硬化した降伏応力は、この値を超えない。0 なら上限なし", "The hardened yield strength does not exceed this; 0 for no limit"))
+            {
+                Dimension = Dimension.Stress, Min = 0, RequiresReset = true, VisibleWhen = ("model", ["auto", "elastic"]), Default = new PropertyValue.Real(0),
+            },
             new("viscosity", PropertyType.Real, new("粘性率", "Viscosity"), new("流れにくさ。20 ℃ の水は約 0.001、食用油は約 0.07、蜂蜜は約 10", "Resistance to flow; about 0.001 for water at 20 °C, 0.07 for cooking oil and 10 for honey"))
             {
                 Dimension = Dimension.Viscosity, Min = 0, RequiresReset = true, VisibleWhen = ("model", ["fluid"]), Default = new PropertyValue.Real(0.001),
