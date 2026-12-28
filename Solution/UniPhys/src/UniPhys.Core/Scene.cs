@@ -4,7 +4,15 @@ namespace UniPhys.Core;
 
 public sealed record Trait(string Key, ImmutableSortedDictionary<string, PropertyValue> Values)
 {
-    public Trait With(string key, PropertyValue value) => this with { Values = Values.SetItem(key, value) };
+    /// <summary>材質の値に連動している項目。ほかの項目の値は、この物が持つ値（材質の上書き）。</summary>
+    public ImmutableArray<string> Linked { get; init; } = [];
+    public bool Follows(string key) => Linked.Contains(key);
+
+    /// <summary>値を変える。材質に連動していた項目は、この値の上書きになる。</summary>
+    public Trait With(string key, PropertyValue value) => this with { Values = Values.SetItem(key, value), Linked = Linked.Remove(key) };
+    /// <summary>材質の値にして、連動させる。</summary>
+    public Trait Follow(string key, PropertyValue value) => this with { Values = Values.SetItem(key, value), Linked = Follows(key) ? Linked : Linked.Add(key) };
+    public Trait Release(string key) => this with { Linked = Linked.Remove(key) };
     public double Real(string key) => ((PropertyValue.Real)Values[key]).Value;
     public string Text(string key) => ((PropertyValue.Text)Values[key]).Value;
     public Vector3D Vector(string key) => ((PropertyValue.Vector)Values[key]).Value;

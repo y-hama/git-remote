@@ -1,0 +1,19 @@
+{
+  "sources": {
+    "w-index": {"title": "Wikipedia: List of refractive indices", "url": "https://en.wikipedia.org/wiki/List_of_refractive_indices"}
+  },
+  "materials": {
+    "water": {
+      "passage": {"value": "clear", "source": "w-index"},
+      "index": {"value": 1.333, "source": "w-index", "at": 293.15}
+    },
+    "ice": {
+      "passage": {"value": "clear", "source": "w-index"},
+      "index": {"value": 1.31, "source": "w-index"}
+    },
+    "glass": {
+      "passage": {"value": "clear", "source": "w-index"},
+      "index": {"value": 1.52, "source": "w-index", "note": {"ja": "板ガラス。波長による違いは持たない", "en": "Plate glass; dispersion not included"}}
+    }
+  }
+}

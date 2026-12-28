@@ -178,7 +178,7 @@ public static class SceneSerializer
         var part = ReadNodes(ReadMeshes(ReadMaterials(Scene.Create(), root), root["geometry"]), root["nodes"], null);
         if (part.Roots.Length != 1)
             throw new FormatException();
-        return Checked(CodeNames.Assign(part, part));
+        return Checked(Follow(part, CodeNames.Assign(part, part)));
     });
 
     /// <exception cref="SceneFormatException">読み込めない。理由は Text に入る。</exception>
@@ -242,10 +242,12 @@ public static class SceneSerializer
         scene = ReadMaterials(scene, root);
         scene = ReadNodes(ReadMeshes(scene, root["geometry"]), root["nodes"], null);
         scene = CodeNames.Assign(scene, scene);
+        // 連動している項目は、材質の今の値を読む。材質の値を直せば、保存したシーンにも反映する。
+        scene = Follow(scene, scene);
         if (root["library"] is JsonNode library)
             scene = scene with
             {
-                Library = [.. Array(library).Select(nodes => ReadNodes(Scene.Create(), nodes, null) is { Roots.Length: 1 } p ? CodeNames.Assign(p, p) : throw new FormatException())],
+                Library = [.. Array(library).Select(nodes => ReadNodes(Scene.Create(), nodes, null) is { Roots.Length: 1 } p ? Follow(scene, CodeNames.Assign(p, p)) : throw new FormatException())],
             };
         if (root["learning"] is JsonObject learning)
             scene = scene with
@@ -258,6 +260,10 @@ public static class SceneSerializer
             throw Fail("使用中のカメラが見つかりません", "The active camera does not exist");
         return Checked(scene);
     });
+
+    private static Scene Follow(Scene materials, Scene scene) =>
+        scene.Nodes.Values.OfType<SceneObject>().Where(n => n.Traits.Any(t => !t.Linked.IsEmpty))
+            .Aggregate(scene, (s, n) => s.Set(Materials.Apply(materials, n, false)));
 
     // 後から加えた項目なので、無いファイルは PPO として読む。
     private static string Method(JsonObject learning) =>
@@ -401,10 +407,13 @@ public static class SceneSerializer
         else if (node is SceneObject o)
         {
             json["scale"] = Write(o.Scale);
-            json["traits"] = new JsonArray([.. o.Traits.Select(t => new JsonObject
+            json["traits"] = new JsonArray([.. o.Traits.Select(t =>
             {
-                ["key"] = t.Key,
-                ["values"] = new JsonObject(t.Values.Select(v => KeyValuePair.Create(v.Key, Write(v.Value)))),
+                var trait = new JsonObject { ["key"] = t.Key, ["values"] = new JsonObject(t.Values.Select(v => KeyValuePair.Create(v.Key, Write(v.Value)))) };
+                // 材質に連動している項目。書いていないファイルは、すべて物が持つ値として読む。
+                if (!t.Linked.IsEmpty)
+                    trait["linked"] = new JsonArray([.. t.Linked.Order(StringComparer.Ordinal).Select(k => (JsonNode)k!)]);
+                return trait;
             })]);
         }
         return json;
@@ -477,6 +486,11 @@ public static class SceneSerializer
                 throw Fail($"「{owner}」の{property.Name.Ja}: {error.Message.Ja}", $"{property.Name.En} of \"{owner}\": {error.Message.En}");
             trait = trait.With(name, parsed);
         }
+        if (json["linked"] is { } linked)
+            trait = trait with
+            {
+                Linked = [.. Array(linked).Select(k => (string?)k is { } name && MaterialProperties.Bound(key, name) is not null ? name : throw new FormatException()).Distinct()],
+            };
         return trait;
     }
 
