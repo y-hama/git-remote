@@ -16,9 +16,9 @@
       "target": [
         0,
         0,
-        0.25
+        0.22
       ],
-      "distance": 1.1,
+      "distance": 0.85,
       "azimuth": -1.45,
       "elevation": 0.2,
       "fov": 0.785
@@ -118,9 +118,9 @@
             "material": "clear",
             "index": 1,
             "transmission": [
+              0.1,
               0.5,
-              0.8,
-              0.95
+              0.9
             ]
           }
         },
