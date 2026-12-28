@@ -319,10 +319,18 @@ public sealed class SceneWorld : IWorld
         var regions = filled.Select(n => Region(scene, n, meshes)).ToArray();
         if (filled.FirstOrDefault(n => Lifetime.Of(n) != Lifetime.Always) is { } passingGas)
             throw new WorldException(new(passingGas.Id, null, new($"「{passingGas.Name}」は気体の領域なので、現れる時刻や消える時刻を決められません。気体だけが突然現れたり消えたりすることは、現実に無いためです", $"\"{passingGas.Name}\" is a gas region and cannot appear or disappear; gas does not come from nowhere")));
-        if (regions.Length > 0 && (elastic.Length > 0 || fluid is not null))
-            throw new WorldException(new(filled[0].Id, null, new($"「{filled[0].Name}」を計算できません。気体のあるシーンでは、弾性体と流体はまだ動かせません", $"\"{filled[0].Name}\" cannot be computed; a gas cannot be combined with elastic bodies or a fluid yet")));
+        if (regions.Length > 0 && (fluid is not null || elastic.Length > 0 && field is not ElasticField))
+            throw new WorldException(new(filled[0].Id, null, new($"「{filled[0].Name}」を計算できません。気体のあるシーンでは、流体と、MPM で解く弾性体はまだ動かせません", $"\"{filled[0].Name}\" cannot be computed; a gas cannot be combined yet with a fluid or with elastic bodies solved by MPM")));
         if (regions.Length > 0 && solids is not null)
+        {
             gases = new(regions, [.. rigid.Select(i => i.Shape)], solids);
+            if (field is ElasticField soft)
+            {
+                // 表面に圧力を受けるので、どの弾性体も常に格子で解く。
+                soft.Wet();
+                Squeeze(0);
+            }
+        }
         grouped = [.. joints.Select(j => j.Node.Id).Where(id => scene.UnifiedRoot(id) is not null)];
         elasticPoses = [.. elastic.Select(i => scene.WorldPose(i.Node.Id))];
         // 太陽系のように遅い動きだけのシーンでは、長い刻みで進める。
@@ -520,7 +528,14 @@ public sealed class SceneWorld : IWorld
         if (water is not null)
             water.Run(TimeStep);
         else if (field is not null)
+        {
             field.Step();
+            if (gases is not null)
+            {
+                squeezed = (squeezed.Momentum + gases.Given.Force * TimeStep, squeezed.Angular + gases.Given.Moment * TimeStep);
+                Squeeze(TimeStep);
+            }
+        }
         else
             motion?.Run(TimeStep);
         heat?.Run(TimeStep);
@@ -537,6 +552,16 @@ public sealed class SceneWorld : IWorld
                 : new("計算が不安定になり、続けられません", "The computation became unstable and cannot continue");
         else if (field?.Failed == true || water?.Failed == true)
             Halt = new("計算が不安定になり、続けられません。速さや硬さの違いが大きすぎる可能性があります", "The computation became unstable and cannot continue; speeds or stiffnesses may differ too much");
+    }
+
+    /// <summary>気体が弾性体に与えた、運動量と原点のまわりの角運動量。</summary>
+    private (Vector3D Momentum, Vector3D Angular) squeezed;
+
+    /// <summary>気体の圧力を、弾性体の表面に加える。</summary>
+    private void Squeeze(double elapsed)
+    {
+        IMatter matter = (ElasticField)field!;
+        matter.Press(gases!.Press(matter.Read(), p => Enumerable.Range(0, rigid.Length).Any(i => solids!.Present(i) && solids.Distance(i, p) < 0), elapsed));
     }
 
     /// <summary>条件の判定に今の状態を知らせ、決まった出入りと動きを、それぞれの計算に伝える。time だけ進む前に呼ぶ。</summary>
@@ -1057,6 +1082,7 @@ public sealed class SceneWorld : IWorld
         var flows = appeared + applied;
         var (pushed, turned) = motion?.Outside ?? default;
         var (fallen, swept) = field?.Outside ?? water?.Outside ?? default;
+        (fallen, swept) = (fallen + squeezed.Momentum, swept + squeezed.Angular);
         var (outMomentum, outAngular) = (pushed + fallen, turned + swept);
         var (heat, potential) = ((motion?.Heat ?? 0) + (field?.Heat ?? 0) + (magnets?.Heat ?? 0), b.Potential + FieldEnergy);
         var work = (magnets?.Work ?? 0) + (motion?.Work ?? 0);
