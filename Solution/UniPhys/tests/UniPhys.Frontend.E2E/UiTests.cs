@@ -344,7 +344,13 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         await page.EvaluateAsync(change, new[] { new[] { "position.x", "1" }, ["position.y", "2"], ["position.z", "3"], ["gravity.x", "4"], ["gravity.y", "5"] });
         await Expect(page.GetByTestId("gravity.y")).ToHaveValueAsync("5");
         await Expect(page.GetByTestId("current-state")).ToContainTextAsync("1, 2, 3");
+        // 欄の値は入力した時点で変わるので、待つ目印にならない。最後の編集がシーンに届くまで待つ。
         var scene = await app.Scenes.GetSceneAsync(new());
+        for (var i = 0; i < 100 && scene.Gravity.Y != 5; i++)
+        {
+            await page.WaitForTimeoutAsync(100);
+            scene = await app.Scenes.GetSceneAsync(new());
+        }
         Assert.Equal((1, 2, 3), (scene.Nodes[0].Position.X, scene.Nodes[0].Position.Y, scene.Nodes[0].Position.Z));
         Assert.Equal((4, 5), (scene.Gravity.X, scene.Gravity.Y));
         // 前の欄が確定しても、次の欄に入力を続けられる。
