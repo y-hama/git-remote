@@ -723,6 +723,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             var (hit, id) = Nearest(start, d, length, camera, shapes, nodes, triangles);
             if (id < 0)
             {
+                light += left.Times(Background(d, lights));
                 ended = true;
                 continue;
             }

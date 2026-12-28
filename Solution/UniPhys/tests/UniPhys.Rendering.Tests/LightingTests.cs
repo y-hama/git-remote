@@ -95,6 +95,19 @@ public class LightingTests(RayTracerFixture fixture) : IClassFixture<RayTracerFi
         Assert.Equal(0.5, Centre(scene, Above), 0.02);
     }
 
+    /// <summary>何も吸わない鏡には、周りの光がそのまま映る。</summary>
+    [Fact]
+    public void Perfect_mirror_shows_the_surroundings()
+    {
+        var scene = White("box", e =>
+        {
+            var id = ((SceneEdit.AddObject)e[0]).Id;
+            e.Add(new SceneEdit.SetProperty(id, TraitKeys.Appearance, "finish", new PropertyValue.Text("metal")));
+        });
+        scene = scene with { View = scene.View with { Surroundings = Surroundings.Room, SurroundingsLux = 250 } };
+        Assert.Equal(0.5, Centre(scene, Above), 0.01);
+    }
+
     [Fact]
     public void Lighting_settings_are_saved()
     {
