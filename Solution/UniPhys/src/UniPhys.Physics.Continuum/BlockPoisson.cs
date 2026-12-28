@@ -20,6 +20,10 @@ public sealed class BlockPoisson : IDisposable
     public struct Layout
     {
         public ArrayView<int> First, Depth;
+        /// <summary>格子の6つの面（-x, +x, -y, +y, -z, +z の順）の開き。0 なら流れない。両側の格子で同じ値にする。</summary>
+        public ArrayView<float> Open;
+        /// <summary>格子が、与えた値へ引かれる強さ。水面や、値を与える外の面。</summary>
+        public ArrayView<float> Sink;
         public int X, Y, Z;
 
         public readonly int Block(int x, int y, int z) => (z * Y + y) * X + x;
@@ -43,11 +47,11 @@ public sealed class BlockPoisson : IDisposable
         public required BlockGrid Grid;
         public required Layout Layout;
         public required MemoryBuffer1D<int, Stride1D.Dense> First, Depth;
-        public required MemoryBuffer1D<float, Stride1D.Dense> Diagonal, X, B, R;
+        public required MemoryBuffer1D<float, Stride1D.Dense> Diagonal, Open, Sink, X, B, R;
         public int Blocks => Grid.X * Grid.Y * Grid.Z;
         public void Dispose()
         {
-            foreach (var d in new IDisposable[] { First, Depth, Diagonal, X, B, R })
+            foreach (var d in new IDisposable[] { First, Depth, Diagonal, Open, Sink, X, B, R })
                 d.Dispose();
         }
     }
@@ -59,6 +63,7 @@ public sealed class BlockPoisson : IDisposable
     private readonly Reduction<float> reduction;
     private readonly Action<Index1D, Layout, ArrayView<float>, ArrayView<float>, ArrayView<float>, float, float, int> apply;
     private readonly Action<Index1D, Layout, ArrayView<float>> diagonal;
+    private readonly Action<Index1D, Layout, Layout> coarsen;
     private readonly Action<Index1D, Layout, Layout, ArrayView<float>, ArrayView<float>> restrict;
     private readonly Action<Index1D, Layout, Layout, ArrayView<float>, ArrayView<float>> prolong;
     private readonly Action<Index1D, ArrayView<float>, ArrayView<float>, ArrayView<float>, float, int> relax;
@@ -74,6 +79,7 @@ public sealed class BlockPoisson : IDisposable
         (this.accelerator, Grid) = (accelerator, grid);
         apply = accelerator.LoadAutoGroupedStreamKernel<Index1D, Layout, ArrayView<float>, ArrayView<float>, ArrayView<float>, float, float, int>(ApplyKernel);
         diagonal = accelerator.LoadAutoGroupedStreamKernel<Index1D, Layout, ArrayView<float>>(DiagonalKernel);
+        coarsen = accelerator.LoadAutoGroupedStreamKernel<Index1D, Layout, Layout>(CoarsenKernel);
         restrict = accelerator.LoadAutoGroupedStreamKernel<Index1D, Layout, Layout, ArrayView<float>, ArrayView<float>>(RestrictKernel);
         prolong = accelerator.LoadAutoGroupedStreamKernel<Index1D, Layout, Layout, ArrayView<float>, ArrayView<float>>(ProlongKernel);
         relax = accelerator.LoadAutoGroupedStreamKernel<Index1D, ArrayView<float>, ArrayView<float>, ArrayView<float>, float, int>(RelaxKernel);
@@ -93,17 +99,36 @@ public sealed class BlockPoisson : IDisposable
                 at += n * n * n;
             }
             var (firsts, depths) = (accelerator.Allocate1D(first), accelerator.Allocate1D(depth));
+            var (open, sink) = (accelerator.Allocate1D<float>(6L * g.Cells), accelerator.Allocate1D<float>(g.Cells));
             var level = new Level
             {
-                Grid = g, First = firsts, Depth = depths, Layout = new() { First = firsts.View, Depth = depths.View, X = g.X, Y = g.Y, Z = g.Z },
+                Grid = g, First = firsts, Depth = depths, Open = open, Sink = sink, Layout = new() { First = firsts.View, Depth = depths.View, Open = open.View, Sink = sink.View, X = g.X, Y = g.Y, Z = g.Z },
                 Diagonal = accelerator.Allocate1D<float>(g.Cells), X = accelerator.Allocate1D<float>(g.Cells), B = accelerator.Allocate1D<float>(g.Cells), R = accelerator.Allocate1D<float>(g.Cells),
             };
-            diagonal(level.Blocks, level.Layout, level.Diagonal.View);
             levels.Add(level);
         }
         MemoryBuffer1D<float, Stride1D.Dense> New() => accelerator.Allocate1D<float>(grid.Cells);
         (x, rhs, given, r, z, d, q, partial) = (New(), New(), New(), New(), New(), New(), New(), accelerator.Allocate1D<float>((grid.Cells + Block - 1) / Block));
         reduction = new(accelerator);
+
+        // 初めは、中の面はすべて開き、+y の外の面は値を与える面。
+        float[] faces = [.. Enumerable.Repeat(1f, 6 * grid.Cells)];
+        float[] sinks = [.. grid.Each().Select(c => OnTop(grid, c) ? 2f * c.Size : 0)];
+        SetSurface(faces, sinks);
+    }
+
+    /// <summary>
+    /// 面の開き（塞がれていない割合 ÷ 密度の比）と、値へ引かれる強さを与える。水面は、水の格子と空気の格子の間の面を閉じ、
+    /// 水の格子に 面積 ÷ 水面までの距離 の強さを与える（ゴーストフルイド法）。空気の格子は、面をすべて閉じて強さを 1 にする。
+    /// </summary>
+    public void SetSurface(float[] open, float[] sink)
+    {
+        levels[0].Open.CopyFromCPU(open);
+        levels[0].Sink.CopyFromCPU(sink);
+        for (var l = 1; l < levels.Count; l++)
+            coarsen(levels[l].Blocks, levels[l - 1].Layout, levels[l].Layout);
+        foreach (var level in levels)
+            diagonal(level.Blocks, level.Layout, level.Diagonal.View);
     }
 
     /// <summary>面ごとに、向こう側の格子と面積を数える。段の差は 1 までなので、1つの面の向こうは 1個か 4個。</summary>
@@ -222,6 +247,7 @@ public sealed class BlockPoisson : IDisposable
     /// <summary>面の並び。<see cref="Project"/> の速度は、この順に、軸の正の向きを正とする。</summary>
     public IReadOnlyList<Face> Faces => (assembled ??= Assemble(Grid)).Faces;
 
+    /// <remarks>面の開きは与えられていない（すべて開き、+y の外の面が p = 0）とする。</remarks>
     /// <summary>面の速度から、どの格子でも流れ出る量が 0 になるように、圧力の勾配を引く。+y の外の面では p = 0。</summary>
     /// <returns>引いた圧力。</returns>
     public float[] Project(float[] velocity, double tolerance = 1e-6)
@@ -244,18 +270,14 @@ public sealed class BlockPoisson : IDisposable
 
     /// <summary>-∇²p = f を解く。</summary>
     /// <param name="source">格子ごとの f × 体積。</param>
-    /// <param name="top">+y の面に接する格子の、面での p の値。ほかの格子の分は使わない。</param>
+    /// <param name="value">格子が引かれる p の値（水面や +y の外の面での値）。引かれない格子の分は使わない。</param>
     /// <param name="tolerance">右辺の大きさに対する、残差の目標。</param>
-    public float[] Solve(float[] source, float[] top, double tolerance = 1e-5)
+    public float[] Solve(float[] source, float[] value, double tolerance = 1e-5)
     {
         var right = (float[])source.Clone();
-        var i = 0;
-        foreach (var c in Grid.Each())
-        {
-            if (OnTop(Grid, c))
-                right[i] += 2f * c.Size * top[i];
-            i++;
-        }
+        var sink = levels[0].Sink.GetAsArray1D();
+        for (var i = 0; i < right.Length; i++)
+            right[i] += sink[i] * value[i];
         given.CopyFromCPU(right);
         x.MemSetToZero();
         var scale = Math.Sqrt(Dot(given, given));
@@ -347,8 +369,7 @@ public sealed class BlockPoisson : IDisposable
         var (yl, yh) = (Across(g, block, 0, -1, 0, l), Across(g, block, 0, 1, 0, l));
         var (zl, zh) = (Across(g, block, 0, 0, -1, l), Across(g, block, 0, 0, 1, l));
         var uneven = xl == -2 || xh == -2 || yl == -2 || yh == -2 || zl == -2 || zh == -2;
-        var top = by + BlockGrid.Side == g.Y * BlockGrid.Side;
-        for (var (k, cz) = (0, 0); cz < n; cz++)
+                for (var (k, cz) = (0, 0); cz < n; cz++)
         for (var cy = 0; cy < n; cy++)
         for (var cx = 0; cx < n; cx++, k++)
         {
@@ -357,7 +378,8 @@ public sealed class BlockPoisson : IDisposable
             var edge = cx == 0 || cy == 0 || cz == 0 || cx == n - 1 || cy == n - 1 || cz == n - 1;
             if (!edge)
                 // まとまりの中は一様な格子。
-                sum = correction != 0 ? 0 : size * (6 * p[i] - p[i - 1] - p[i + 1] - p[i - n] - p[i + n] - p[i - n * n] - p[i + n * n]);
+                sum = correction != 0 ? 0 : size * (g.Open[6 * i] * (p[i] - p[i - 1]) + g.Open[6 * i + 1] * (p[i] - p[i + 1]) + g.Open[6 * i + 2] * (p[i] - p[i - n]) + g.Open[6 * i + 3] * (p[i] - p[i + n])
+                    + g.Open[6 * i + 4] * (p[i] - p[i - n * n]) + g.Open[6 * i + 5] * (p[i] - p[i + n * n])) + g.Sink[i] * p[i];
             else if (!uneven)
             {
                 // 同じ段の隣だけなら、番号は位置の計算で決まる。
@@ -365,14 +387,14 @@ public sealed class BlockPoisson : IDisposable
                 if (correction == 0)
                 {
                     var here = p[i];
-                    if (cx > 0) sum += here - p[i - 1]; else if (xl >= 0) sum += here - p[xl + k + n - 1];
-                    if (cx < n - 1) sum += here - p[i + 1]; else if (xh >= 0) sum += here - p[xh + k - (n - 1)];
-                    if (cy > 0) sum += here - p[i - n]; else if (yl >= 0) sum += here - p[yl + k + (n - 1) * n];
-                    if (cy < n - 1) sum += here - p[i + n]; else if (yh >= 0) sum += here - p[yh + k - (n - 1) * n];
-                    else if (top) sum += 2 * here;
-                    if (cz > 0) sum += here - p[i - n * n]; else if (zl >= 0) sum += here - p[zl + k + (n - 1) * n * n];
-                    if (cz < n - 1) sum += here - p[i + n * n]; else if (zh >= 0) sum += here - p[zh + k - (n - 1) * n * n];
-                    sum *= size;
+                    var o = 6 * i;
+                    if (cx > 0) sum += g.Open[o] * (here - p[i - 1]); else if (xl >= 0) sum += g.Open[o] * (here - p[xl + k + n - 1]);
+                    if (cx < n - 1) sum += g.Open[o + 1] * (here - p[i + 1]); else if (xh >= 0) sum += g.Open[o + 1] * (here - p[xh + k - (n - 1)]);
+                    if (cy > 0) sum += g.Open[o + 2] * (here - p[i - n]); else if (yl >= 0) sum += g.Open[o + 2] * (here - p[yl + k + (n - 1) * n]);
+                    if (cy < n - 1) sum += g.Open[o + 3] * (here - p[i + n]); else if (yh >= 0) sum += g.Open[o + 3] * (here - p[yh + k - (n - 1) * n]);
+                    if (cz > 0) sum += g.Open[o + 4] * (here - p[i - n * n]); else if (zl >= 0) sum += g.Open[o + 4] * (here - p[zl + k + (n - 1) * n * n]);
+                    if (cz < n - 1) sum += g.Open[o + 5] * (here - p[i + n * n]); else if (zh >= 0) sum += g.Open[o + 5] * (here - p[zh + k - (n - 1) * n * n]);
+                    sum = size * sum + g.Sink[i] * here;
                 }
             }
             else
@@ -404,12 +426,12 @@ public sealed class BlockPoisson : IDisposable
             if (other == size)
             {
                 if (correction == 0)
-                    sum += size * (p[i] - p[found]);
+                    sum += g.Open[6 * i + side] * size * (p[i] - p[found]);
             }
             else if (other > size)
             {
                 // 粗い隣。流れは w (p_j + ∇p_j・ずれ - p_i)。
-                var w = 2f * size * size / (size + other);
+                var w = g.Open[6 * i + side] * 2f * size * size / (size + other);
                 if (correction == 0)
                     sum += w * (p[i] - p[found]);
                 else
@@ -425,12 +447,13 @@ public sealed class BlockPoisson : IDisposable
             {
                 // 細かい隣は4つ。
                 var half = size / 2;
-                var w = 2f * half * half / (size + half);
                 var (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
                 for (var k = 0; k < 4; k++)
                 {
                     int du = (k & 1) * half, dv = (k >> 1) * half;
                     var n = g.Find(x + (axis == 0 ? step : u == 0 ? du : v == 0 ? dv : 0), y + (axis == 1 ? step : u == 1 ? du : v == 1 ? dv : 0), z + (axis == 2 ? step : u == 2 ? du : v == 2 ? dv : 0), out _);
+                    // 開きは、細かい側の向かい合う面の値。
+                    var w = g.Open[6 * n + (side ^ 1)] * 2f * half * half / (size + half);
                     if (correction == 0)
                         sum += w * (p[i] - p[n]);
                     else
@@ -441,9 +464,8 @@ public sealed class BlockPoisson : IDisposable
                 }
             }
         }
-        // +y の外の面は、値を与える面。
-        if (correction == 0 && y + size == g.Y * BlockGrid.Side)
-            sum += 2f * size * p[i];
+        if (correction == 0)
+            sum += g.Sink[i] * p[i];
         return sum;
     }
 
@@ -460,7 +482,7 @@ public sealed class BlockPoisson : IDisposable
             var step = way > 0 ? size : -1;
             var (nx, ny, nz) = (x + (axis == 0 ? step : 0), y + (axis == 1 ? step : 0), z + (axis == 2 ? step : 0));
             var found = g.Find(nx, ny, nz, out var other);
-            if (found < 0)
+            if (found < 0 || other >= size && g.Open[6 * i + 2 * axis + way] == 0)
                 continue;
             float value, at;
             if (other >= size)
@@ -489,6 +511,39 @@ public sealed class BlockPoisson : IDisposable
         return to > from ? (high - low) / (to - from) : 0;
     }
 
+    /// <summary>粗い格子の面の開きは、その面に並ぶ細かい格子の平均。値へ引かれる強さは足し合わせ、距離が倍になる分だけ弱める。</summary>
+    private static void CoarsenKernel(Index1D block, Layout fine, Layout coarse)
+    {
+        int l = fine.Depth[block], m = coarse.Depth[block];
+        int n = BlockGrid.Side >> l, c = BlockGrid.Side >> m, ratio = 1 << (m - l);
+        for (var k = 0; k < c * c * c; k++)
+        {
+            var to = coarse.First[block] + k;
+            var sink = 0f;
+            float a = 0, b = 0, d = 0, e = 0, f = 0, h = 0;
+            for (var j = 0; j < ratio * ratio * ratio; j++)
+            {
+                int u = j % ratio, v = j / ratio % ratio, w = j / (ratio * ratio);
+                var from = fine.First[block] + ((k / (c * c) * ratio + w) * n + k / c % c * ratio + v) * n + k % c * ratio + u;
+                sink += fine.Sink[from];
+                if (u == 0) a += fine.Open[6 * from];
+                if (u == ratio - 1) b += fine.Open[6 * from + 1];
+                if (v == 0) d += fine.Open[6 * from + 2];
+                if (v == ratio - 1) e += fine.Open[6 * from + 3];
+                if (w == 0) f += fine.Open[6 * from + 4];
+                if (w == ratio - 1) h += fine.Open[6 * from + 5];
+            }
+            var share = 1f / (ratio * ratio);
+            coarse.Open[6 * to] = a * share;
+            coarse.Open[6 * to + 1] = b * share;
+            coarse.Open[6 * to + 2] = d * share;
+            coarse.Open[6 * to + 3] = e * share;
+            coarse.Open[6 * to + 4] = f * share;
+            coarse.Open[6 * to + 5] = h * share;
+            coarse.Sink[to] = ratio == 1 ? sink : sink / ratio;
+        }
+    }
+
     private static void DiagonalKernel(Index1D block, Layout g, ArrayView<float> diagonal)
     {
         var l = g.Depth[block];
@@ -497,13 +552,25 @@ public sealed class BlockPoisson : IDisposable
         for (var k = 0; k < n * n * n; k++, i++)
         {
             int x = block % g.X * BlockGrid.Side + k % n * size, y = block / g.X % g.Y * BlockGrid.Side + k / n % n * size, z = block / (g.X * g.Y) * BlockGrid.Side + k / (n * n) * size;
-            var sum = y + size == g.Y * BlockGrid.Side ? 2f * size : 0f;
+            var sum = g.Sink[i];
             for (var side = 0; side < 6; side++)
             {
                 var (axis, step) = (side / 2, side % 2 > 0 ? size : -1);
-                if (g.Find(x + (axis == 0 ? step : 0), y + (axis == 1 ? step : 0), z + (axis == 2 ? step : 0), out var other) < 0)
+                var found = g.Find(x + (axis == 0 ? step : 0), y + (axis == 1 ? step : 0), z + (axis == 2 ? step : 0), out var other);
+                if (found < 0)
                     continue;
-                sum += other >= size ? 2f * size * size / (size + other) : 4 * (2f * other * other / (size + other));
+                if (other >= size)
+                    sum += g.Open[6 * i + side] * 2f * size * size / (size + other);
+                else
+                {
+                    var (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+                    for (var j = 0; j < 4; j++)
+                    {
+                        int du = (j & 1) * other, dv = (j >> 1) * other;
+                        var n4 = g.Find(x + (axis == 0 ? step : u == 0 ? du : v == 0 ? dv : 0), y + (axis == 1 ? step : u == 1 ? du : v == 1 ? dv : 0), z + (axis == 2 ? step : u == 2 ? du : v == 2 ? dv : 0), out _);
+                        sum += g.Open[6 * n4 + (side ^ 1)] * 2f * other * other / (size + other);
+                    }
+                }
             }
             diagonal[i] = sum;
         }
