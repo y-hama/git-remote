@@ -77,6 +77,8 @@
             <ValueEditor Id="gravity" Label="@L["GravityVector"]" Unit="gravityUnit" Vector="App.Scene?.Gravity ?? new()" Disabled="Running" OnVector="change => App.Edit(() => [new EditItem { SetGravity = change(App.Scene?.Gravity ?? new()) }])" />
         </div>
 
+        <MaterialPanel />
+
         <h3>@L["Cameras"]</h3>
         <div role="listbox" aria-label="@L["Cameras"]">
             @Camera("", L["FreeCamera"])

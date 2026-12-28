@@ -717,13 +717,29 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         var light = new Float3(0f, 0f, 0f);
         var branches = new Branches();
         var ended = false;
+        // カメラから鏡とガラスだけを経て最初に当たる粗い面は、画面に直接見える面と同じく、何本かの映り込みの平均にする。
+        // 再帰はできないので、その面を覚えておき、1本の道を追い終えるたびに、次の映り込みの向きから追い直す（扇）。
+        var sharp = hide == ShowLamps ? 1 : 0;
+        var fan = default(Fan);
         for (var k = 0; k < MostCrossings; k++)
         {
             if (ended)
             {
-                if (!branches.Take(out var next))
+                if (branches.Take(out var next))
+                    (start, d, left, inside, length, hide, sharp, ended) = (next.Start, next.D, next.Left, next.Inside, next.Length, next.Hide, next.Sharp, false);
+                else if (fan.Next < fan.Count)
+                {
+                    // 区間の数の上限は、扇の1本ごとに数え直す。
+                    k = 0;
+                    var (u, w) = AreaLight.Spread(fan.First + fan.Next++, fan.Seed);
+                    var (toward, share) = Scattered(shapes[fan.Id], fan.Shade, fan.V, u, w, warmth);
+                    if (!(Float3.Dot(toward, fan.N) > 0f && share.X + share.Y + share.Z > 0f))
+                        continue;
+                    (start, d, left, inside, length) = (Leave(fan.P, toward, fan.Length, camera), toward, fan.Left.Times(share) * (1f / fan.Count), fan.Inside, fan.Length);
+                    (hide, sharp, ended) = (HideAll, 0, false);
+                }
+                else
                     break;
-                (start, d, left, inside, length, hide, ended) = (next.Start, next.D, next.Left, next.Inside, next.Length, next.Hide, false);
             }
             var (hit, id) = Nearest(start, d, length, camera, shapes, nodes, triangles);
             if (id < 0)
@@ -744,8 +760,9 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
                 var share = shapes[id].Mirrored(-Float3.Dot(shade, d));
                 var rough = shapes[id].Mirrors ? shapes[id].Rough : 0f;
                 var off = n * (length * camera.PixelSize * 0.5f);
+                var spread = rough > 0f && sharp != 0 && fan.Count == 0;
                 if (rough > 0f)
-                    light += left.Times(Highlights(false, rough >= WideLobe, 1, id, p + off, shade, d * -1f, length, shapes, lights, nodes, triangles, warmth));
+                    light += left.Times(Highlights(spread, spread || rough >= WideLobe, spread ? Extra(camera, rough) : 1, id, p + off, shade, d * -1f, length, shapes, lights, nodes, triangles, warmth));
                 // 金属は、光をすべて表で返す。色の付いた光は出ない。
                 if (shapes[id].Finish != SurfaceFinish.Metal)
                 {
@@ -756,6 +773,19 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
                 }
                 if (!shapes[id].Mirrors)
                 {
+                    ended = true;
+                    continue;
+                }
+                if (spread)
+                {
+                    var count = GlossRaysFirst;
+                    fan = new Fan
+                    {
+                        P = p, N = n, Shade = shade, V = d * -1f, Left = left, Length = length, Id = id, Inside = inside, Count = count,
+                        // 後で足す画像では、画素ごとの1つの点の列の続きを使う（<see cref="Mirrored"/> と同じ）。
+                        Seed = camera.GlossSample > 0 ? camera.GlossSeed : AreaLight.Seed(p, 97),
+                        First = camera.GlossSample > 0 ? (camera.GlossSample - 1) * count : 0,
+                    };
                     ended = true;
                     continue;
                 }
@@ -770,6 +800,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
                         ended = true;
                         continue;
                     }
+                    sharp = 0;
                     // 滑らかに近い面に映る面の光源は、反射の向きの光線が当たった時に足す。
                     hide = rough >= WideLobe ? HideDirect : HidePoints;
                 }
@@ -800,7 +831,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             if (XMath.Max(weak.X, XMath.Max(weak.Y, weak.Z)) >= Faint)
             {
                 var other = reflects ? on : back;
-                branches.Add(new Branch(Leave(p, other, length, camera), other, weak, reflects ? through : inside, length, hide));
+                branches.Add(new Branch(Leave(p, other, length, camera), other, weak, reflects ? through : inside, length, hide, sharp));
             }
             left *= reflects ? reflectance : 1f - reflectance;
             if (!reflects)

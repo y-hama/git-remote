@@ -542,6 +542,42 @@ public sealed class RigidBatchTests : IDisposable
         Assert.True(Of(0).X < start.X - 0.5);
     });
 
+    /// <summary>材質の組の摩擦は、画面の計算でも、学習で並べる計算でも同じ値を使う。</summary>
+    [Fact]
+    public void Pair_of_materials_slides_the_same_on_both()
+    {
+        var (floor, box) = (Guid.NewGuid(), Guid.NewGuid());
+        SceneEdit Set(Guid id, string property, PropertyValue value) => new SceneEdit.SetProperty(id, TraitKeys.Dynamics, property, value);
+        var angle = 30 * Math.PI / 180;
+        var scene = SceneEditor.Apply(Scene.Create(), new SceneEdit.Batch(
+        [
+            new SceneEdit.SetGravity(new(9.80665 * Math.Sin(angle), 0, -9.80665 * Math.Cos(angle))),
+            new SceneEdit.AddObject(floor, "床", null, [TraitKeys.Shape, TraitKeys.Dynamics]),
+            new SceneEdit.AddObject(box, "箱", null, [TraitKeys.Shape, TraitKeys.Dynamics]),
+            new SceneEdit.SetProperty(floor, TraitKeys.Shape, "kind", new PropertyValue.Text("box")),
+            new SceneEdit.SetProperty(floor, TraitKeys.Shape, "size", new PropertyValue.Vector(new(20, 20, 0.5))),
+            new SceneEdit.SetProperty(box, TraitKeys.Shape, "kind", new PropertyValue.Text("box")),
+            new SceneEdit.SetProperty(box, TraitKeys.Shape, "size", new PropertyValue.Vector(new(0.2, 0.2, 0.1))),
+            new SceneEdit.SetPose(floor, new(new(0, 0, -0.25), QuaternionD.Identity)),
+            new SceneEdit.SetPose(box, new(new(0, 0, 0.05), QuaternionD.Identity)),
+            Set(floor, "model", new PropertyValue.Text("fixed")),
+            Set(floor, "material", new PropertyValue.Text("steel")),
+            Set(box, "material", new PropertyValue.Text("ice")),
+            new SceneEdit.SetFriction("steel", "ice", 0.02),
+        ])).Scene;
+        using var one = new SceneWorld(scene, Accelerator, _ => null);
+        using var many = new SceneBatch(scene, Accelerator, _ => null, 1);
+        for (var i = 0; i < 100; i++)
+            one.Step();
+        for (var i = 0; i < 100; i++)
+            many.Step();
+        // 摩擦係数 0.02 の斜面を滑る距離。物体の値（鋼 0.42 と氷 0.02 の相乗平均 0.09）なら、これより短い。
+        var time = 100 * one.TimeStep;
+        var expected = 9.80665 * (Math.Sin(angle) - 0.02 * Math.Cos(angle)) * time * time / 2;
+        Assert.InRange(one.Look().Poses[box].Position.X, 0.98 * expected, 1.02 * expected);
+        Assert.InRange(many.Poses(0).First(p => p.Id == box).Pose.Position.X, 0.98 * expected, 1.02 * expected);
+    }
+
     [Theory]
     [InlineData("m2-rubber")]
     [InlineData("m2-planets")]

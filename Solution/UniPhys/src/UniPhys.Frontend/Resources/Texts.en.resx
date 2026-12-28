@@ -530,4 +530,24 @@
   <data name="HelpNumber" xml:space="preserve"><value>Nudge a number</value></data>
   <data name="KeyNumber" xml:space="preserve"><value>↑↓ in the field, or drag its label</value></data>
   <data name="KeyDelete" xml:space="preserve"><value>Delete</value></data>
+  <data name="MaterialUnset" xml:space="preserve"><value>Not set</value></data>
+  <data name="Friction" xml:space="preserve"><value>Friction between materials</value></data>
+  <data name="FrictionHint" xml:space="preserve"><value>When bodies have materials, the friction coefficient is set for each pair. Pairs without a value, and bodies without a material, use the geometric mean of the two bodies. Elastic and fluid solvers always use the geometric mean</value></data>
+  <data name="FrictionMeasured" xml:space="preserve"><value>Measured (dry, clean surfaces, sliding)</value></data>
+  <data name="FrictionOwn" xml:space="preserve"><value>Set in this scene</value></data>
+  <data name="FrictionBodies" xml:space="preserve"><value>No value. The geometric mean of the two bodies is used</value></data>
+  <data name="FrictionReset" xml:space="preserve"><value>Clear</value></data>
+  <data name="FrictionSource" xml:space="preserve"><value>Source of measured values (Engineering ToolBox)</value></data>
+  <data name="FrictionNone" xml:space="preserve"><value>Choose materials for bodies to see the friction of each pair here</value></data>
+  <data name="SceneMaterials" xml:space="preserve"><value>Materials of this scene</value></data>
+  <data name="SceneMaterialsHint" xml:space="preserve"><value>Materials you create are saved with the scene</value></data>
+  <data name="MaterialName" xml:space="preserve"><value>Name</value></data>
+  <data name="MaterialDensity" xml:space="preserve"><value>Density</value></data>
+  <data name="MaterialYoung" xml:space="preserve"><value>Young's modulus</value></data>
+  <data name="MaterialPoisson" xml:space="preserve"><value>Poisson's ratio</value></data>
+  <data name="MaterialFriction" xml:space="preserve"><value>Friction on itself</value></data>
+  <data name="MaterialDelete" xml:space="preserve"><value>Delete material</value></data>
+  <data name="MaterialAdd" xml:space="preserve"><value>New material</value></data>
+  <data name="MaterialNew" xml:space="preserve"><value>Material</value></data>
+  <data name="FrictionAdd" xml:space="preserve"><value>Set a pair</value></data>
 </root>

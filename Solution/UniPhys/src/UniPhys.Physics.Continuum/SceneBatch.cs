@@ -35,7 +35,7 @@ public sealed class SceneBatch : IDisposable
         var links = SceneJoints.Read(scene, [.. items.Select(i => (i.Node.Id, i.Group))]);
         List<ContinuumBody> list = [.. items.Select(i => i.Body)];
         CheckPull([.. list], [.. keys.Select(k => keys.IndexOf(k))]);
-        var rules = SceneRules.Read(scene, [.. items.Select(i => i.Node.Id)], keys, list);
+        var rules = SceneRules.Read(scene, [.. items.Select(i => i.Node.Id)], keys, list, timed: true);
         ContinuumBody[] bodies = [.. list];
         var order = keys.Distinct().ToList();
         int[] group = [.. keys.Select(k => order.IndexOf(k))];

@@ -102,9 +102,12 @@ public sealed class MutualPull(IObstacles? obstacles, Vector3D gravity)
         Attractor Later(Attractor a) => a with { Center = a.Center + a.Velocity * (period / 2) };
         Attractor[] all = [.. bodies.Select(Later), .. hard.Select(Later)];
         var (force, turning) = (new Vector3D[all.Length], new Vector3D[all.Length]);
+        // 質量が 0 の相手は、今は無い物体。
         for (var a = 0; a < bodies.Length; a++)
         for (var b = a + 1; b < all.Length; b++)
         {
+            if (all[a].Mass == 0 || all[b].Mass == 0)
+                continue;
             var (push, first, second, _) = Newton.Pull(all[a], all[b]);
             (force[a], force[b]) = (force[a] - push, force[b] + push);
             (turning[a], turning[b]) = (turning[a] + first, turning[b] + second);
@@ -113,7 +116,7 @@ public sealed class MutualPull(IObstacles? obstacles, Vector3D gravity)
                 tide[b] += Newton.Tide(all[b], all[a]);
         }
         for (var i = 0; i < bodies.Length; i++)
-            (gained[i], moment[i]) = (force[i] * (1 / bodies[i].Mass), turning[i]);
+            (gained[i], moment[i]) = (bodies[i].Mass == 0 ? default : force[i] * (1 / bodies[i].Mass), turning[i]);
         solids = [.. hard.Select((h, i) => (h.Body, force[bodies.Length + i], turning[bodies.Length + i], h.Center, h.Velocity))];
     }
 
@@ -121,7 +124,7 @@ public sealed class MutualPull(IObstacles? obstacles, Vector3D gravity)
     private bool Holds(int body, ElasticMaterial material) => Newton.Squeeze(bodies[body].Mass, material.Density) > Held * material.Young;
 
     /// <summary>弾性体の重心の加速度。一様な重力は含まない。</summary>
-    public Vector3D Acceleration(int body) => gained[body] + Remote(body).Force * (1 / bodies[body].Mass);
+    public Vector3D Acceleration(int body) => bodies[body].Mass == 0 ? default : gained[body] + Remote(body).Force * (1 / bodies[body].Mass);
     /// <summary>弾性体の重心のまわりのモーメント。</summary>
     public Vector3D Moment(int body) => moment[body] + Remote(body).Moment;
 
@@ -144,7 +147,7 @@ public sealed class MutualPull(IObstacles? obstacles, Vector3D gravity)
     private bool Struck(int body, double wave)
     {
         var own = bodies[body];
-        return bodies.Where((_, i) => i != body).Concat(hard).Any(b =>
+        return bodies.Where((b, i) => i != body && b.Mass != 0).Concat(hard).Any(b =>
             (b.Velocity - own.Velocity).Length > wave && (b.Center - own.Center).Length < Math.Sqrt(b.Spread) + Math.Sqrt(own.Spread));
     }
 
@@ -192,11 +195,12 @@ public sealed class MutualPull(IObstacles? obstacles, Vector3D gravity)
     /// <summary>今の配置での、弾性体が関わる引力の位置エネルギーと、最も深い重力ポテンシャルの大きさ [m²/s²]。</summary>
     public static (double Energy, double Depth) Look(IReadOnlyList<Attractor> soft, IObstacles? obstacles)
     {
-        Attractor[] all = [.. soft, .. obstacles?.Attractors() ?? []];
+        Attractor[] present = [.. soft.Where(a => a.Mass != 0)];
+        Attractor[] all = [.. present, .. obstacles?.Attractors() ?? []];
         if (all.Length < 2)
             return default;
         var energy = 0.0;
-        for (var a = 0; a < soft.Count; a++)
+        for (var a = 0; a < present.Length; a++)
         for (var b = a + 1; b < all.Length; b++)
             energy += Newton.Pull(all[a], all[b]).Energy;
         return (energy, all.Max(a => Newton.Depth(a)));

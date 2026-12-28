@@ -192,6 +192,9 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
             own[at.DriveAt + i * BatchSize.Drive] = j.Setup.Kind == JointKind.Ball ? Math.Atan2(Vector3D.Cross(axis, mate).Length, Vector3D.Dot(axis, mate)) : j.Setup.Start;
             Describe(j.Setup.Motor, j.Setup.Brake).CopyTo(command, i * BatchSize.Order);
         }
+        for (var p = 0; p < sorted.Length; p++)
+            for (var q = 0; q < sorted.Length; q++)
+                constant[at.FrictionAt + p * sorted.Length + q] = members[sorted[p]].Body.Contact.FrictionWith(members[sorted[q]].Body.Contact);
         parts = new (int, Vector3D, Vector3D)[members.Length];
         for (var k = 0; k < sorted.Length; k++)
         {
@@ -221,9 +224,10 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
             Vector3D Point(RuleCondition? condition) => condition is not { } t ? default : t.Target >= 0 && parts[t.Target].Body >= at.Bodies ? members[t.Target].Shape.MassCenter : t.Point;
             var motion = rule.Motion;
             Put(constant, at.RuleAt + i * BatchSize.Rule, [.. Values(Point(seen)), seen?.Distance ?? 0, seen?.Time ?? 0, moved?.Distance ?? 0, moved?.Time ?? 0, motion?.Gap ?? 0,
-                .. Values(motion?.Point ?? default), motion?.Smooth ?? 0, motion?.Speed ?? 0, 0, .. Values(Point(moved))]);
+                .. Values(motion?.Point ?? default), motion?.Smooth ?? 0, motion?.Speed ?? 0, 0, .. Values(Point(moved)),
+                rule.Life?.Appears ?? 0, rule.Life is { Vanishes: var vanish } && double.IsFinite(vanish) ? vanish : 1e30]);
             int[] flags = [b, Of(seen), Of(moved), seen is { } a ? (int)a.When : -1, rule.Presence?.Disappears == true ? 1 : 0, rule.Presence?.Once == true ? 1 : 0,
-                moved is { } m ? (int)m.When : -1, (int)(motion?.Action ?? 0), (int)(motion?.Side ?? 0), motion?.Face == true ? 1 : 0, rule.Hold ? 1 : 0];
+                moved is { } m ? (int)m.When : -1, (int)(motion?.Action ?? 0), (int)(motion?.Side ?? 0), motion?.Face == true ? 1 : 0, rule.Hold ? 1 : 0, rule.Life is null ? 0 : 1];
             flags.CopyTo(whole, at.RuleWhole + i * BatchSize.RuleWhole);
         }
         ruled = [.. rules.Select(r => r.Body)];
@@ -766,6 +770,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         }
         (at.Rules, at.RuleAt) = (rules, Take(rules * BatchSize.Rule));
         (at.BodyAt, at.PartAt, at.JointAt) = (Take(bodies * BatchSize.Body), Take(parts * BatchSize.Part), Take(bodies * BatchSize.Joint));
+        at.FrictionAt = Take(parts * parts);
         // 水が無ければ、場所を取らない。
         (at.WaterAt, at.WetAt, at.SampleAt) = (Take(samples > 0 ? BatchSize.Water : 0), Take(samples > 0 ? parts * BatchSize.Wet : 0), Take(0));
         next = 0;

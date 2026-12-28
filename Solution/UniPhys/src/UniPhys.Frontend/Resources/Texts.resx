@@ -530,4 +530,24 @@
   <data name="HelpNumber" xml:space="preserve"><value>数値を少しずつ変える</value></data>
   <data name="KeyNumber" xml:space="preserve"><value>欄で ↑↓、左の札を左右にドラッグ</value></data>
   <data name="KeyDelete" xml:space="preserve"><value>Delete</value></data>
+  <data name="MaterialUnset" xml:space="preserve"><value>指定なし</value></data>
+  <data name="Friction" xml:space="preserve"><value>材質の組の摩擦</value></data>
+  <data name="FrictionHint" xml:space="preserve"><value>物体に材質を選ぶと、触れ合う材質の組ごとに摩擦係数を決めます。値の無い組と、材質を選んでいない物体は、2つの物体の摩擦係数の相乗平均（掛けて平方根）になります。弾性体と流体の計算は、この表を使わず相乗平均です</value></data>
+  <data name="FrictionMeasured" xml:space="preserve"><value>実測値（乾いて清浄な面、滑っている時）</value></data>
+  <data name="FrictionOwn" xml:space="preserve"><value>このシーンで指定</value></data>
+  <data name="FrictionBodies" xml:space="preserve"><value>値がありません。2つの物体の値の相乗平均を使います</value></data>
+  <data name="FrictionReset" xml:space="preserve"><value>指定を消す</value></data>
+  <data name="FrictionSource" xml:space="preserve"><value>実測値の出典（Engineering ToolBox）</value></data>
+  <data name="FrictionNone" xml:space="preserve"><value>物体に材質を選ぶと、ここに組ごとの摩擦係数が並びます</value></data>
+  <data name="SceneMaterials" xml:space="preserve"><value>このシーンの材質</value></data>
+  <data name="SceneMaterialsHint" xml:space="preserve"><value>自分で作った材質は、シーンと一緒に保存されます</value></data>
+  <data name="MaterialName" xml:space="preserve"><value>名前</value></data>
+  <data name="MaterialDensity" xml:space="preserve"><value>密度</value></data>
+  <data name="MaterialYoung" xml:space="preserve"><value>ヤング率</value></data>
+  <data name="MaterialPoisson" xml:space="preserve"><value>ポアソン比</value></data>
+  <data name="MaterialFriction" xml:space="preserve"><value>同じ材質どうしの摩擦</value></data>
+  <data name="MaterialDelete" xml:space="preserve"><value>この材質を消す</value></data>
+  <data name="MaterialAdd" xml:space="preserve"><value>材質を作る</value></data>
+  <data name="MaterialNew" xml:space="preserve"><value>材質</value></data>
+  <data name="FrictionAdd" xml:space="preserve"><value>組の値を指定</value></data>
 </root>
