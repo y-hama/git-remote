@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/MulDimen.Core/MulDimen.Core.csproj" />
+  </ItemGroup>
+</Project>
