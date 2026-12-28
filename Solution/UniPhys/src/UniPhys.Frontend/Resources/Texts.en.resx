@@ -578,4 +578,29 @@
   <data name="MaterialDomain1" xml:space="preserve"><value>Heat</value></data>
   <data name="MaterialDomain2" xml:space="preserve"><value>Electricity and magnetism</value></data>
   <data name="MaterialDomain3" xml:space="preserve"><value>Light</value></data>
+  <data name="VariationsButton" xml:space="preserve"><value>Reality gap…</value></data>
+  <data name="VariationsTitle" xml:space="preserve"><value>Differences from reality</value></data>
+  <data name="VariationsNote" xml:space="preserve"><value>Adds noise and delays to observations and commands during training only. Values are redrawn for each unit at the start of every trial and saved with the learned result. With none, nothing changes.</value></data>
+  <data name="VariationsSensor" xml:space="preserve"><value>Sensors (what the policy receives)</value></data>
+  <data name="VariationsAction" xml:space="preserve"><value>Commands and motors</value></data>
+  <data name="VariationsWhat" xml:space="preserve"><value>What differs</value></data>
+  <data name="VariationsTarget" xml:space="preserve"><value>Target</value></data>
+  <data name="VariationsAll" xml:space="preserve"><value>All</value></data>
+  <data name="VariationsSpread" xml:space="preserve"><value>Distribution</value></data>
+  <data name="VariationsFirst" xml:space="preserve"><value>Low / mean</value></data>
+  <data name="VariationsSecond" xml:space="preserve"><value>High / deviation</value></data>
+  <data name="VariationsLow" xml:space="preserve"><value>Low</value></data>
+  <data name="VariationsHigh" xml:space="preserve"><value>High</value></data>
+  <data name="VariationsMean" xml:space="preserve"><value>Mean</value></data>
+  <data name="VariationsDeviation" xml:space="preserve"><value>Standard deviation</value></data>
+  <data name="SpreadUniform" xml:space="preserve"><value>Uniform</value></data>
+  <data name="SpreadNormal" xml:space="preserve"><value>Normal</value></data>
+  <data name="SpreadLogUniform" xml:space="preserve"><value>Log-uniform</value></data>
+  <data name="VariationsAdd" xml:space="preserve"><value>+ Add…</value></data>
+  <data name="VariationsRemove" xml:space="preserve"><value>Remove</value></data>
+  <data name="VariationsExample" xml:space="preserve"><value>Add an example set</value></data>
+  <data name="VariationsExampleHint" xml:space="preserve"><value>Adds sample noise, delay and motor values. Adjust them to the data of your hardware.</value></data>
+  <data name="VariationsClear" xml:space="preserve"><value>Remove all</value></data>
+  <data name="VariationsClose" xml:space="preserve"><value>Close</value></data>
+  <data name="Compare_variations" xml:space="preserve"><value>Reality-gap settings</value></data>
 </root>

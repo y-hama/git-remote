@@ -24,6 +24,10 @@
         <span class="carried" data-testid="learning-carry-name" title="@carried.Source">@SourceName(carried.Source)</span>
         <button data-testid="learning-carry-clear" title="@L["LearningSourceClear"]" aria-label="@L["LearningSourceClear"]" @onclick='() => App.SetSource("")'>×</button>
     }
+    @if (App.Setup is { } varied)
+    {
+        <button data-testid="learning-variations" title="@L["VariationsNote"]" aria-pressed="@(varied.Variations.Count > 0 ? "true" : "false")" @onclick="() => App.ShowVariations(true)">@L["VariationsButton"]@(varied.Variations.Count > 0 ? $"（{varied.Variations.Count}）" : "")</button>
+    }
     <span class="spacer"></span>
     @if (App.Setup is { } s)
     {

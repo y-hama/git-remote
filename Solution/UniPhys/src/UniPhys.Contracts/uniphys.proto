@@ -229,6 +229,27 @@ message LearningSetupData {
   repeated string body_ids = 12;
   repeated string joint_ids = 13;
   repeated string camera_ids = 14;
+  // 現実とのずれ（ばらつき）
+  repeated VariationData variations = 18;
+  // ここから下は Get だけが返す。選べるばらつきの一覧と、コードが名前を付けた観測のまとまり
+  repeated VariationKind variation_kinds = 19;
+  repeated string groups = 20;
+}
+message VariationData {
+  string quantity = 1;
+  string target = 2;   // 空ならすべて
+  int32 spread = 3;    // 0 は一様、1 は正規、2 は対数一様
+  double low = 4;      // 正規では平均
+  double high = 5;     // 正規では標準偏差
+}
+message VariationKind {
+  string key = 1;
+  bool sensor = 2;     // false は行動とモーター
+  Text name = 3;
+  Text hint = 4;
+  string unit = 5;
+  double low = 6;      // 加えた時の初めの値
+  double high = 7;
 }
 // OPEN は設定の画面を開き（編集の対象がユニットになる）、CLOSE は閉じる。RECOPY は今のシーンからユニットを作り直す。
 // CHECK はコードを1ユニットで確かめる。RUN は学習を始めて画面を閉じる。WATCH と UNWATCH は進捗表示の切り替え

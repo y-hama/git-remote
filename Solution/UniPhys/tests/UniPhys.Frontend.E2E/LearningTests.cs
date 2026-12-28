@@ -46,6 +46,35 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
     }
 
     [Fact]
+    public async Task 現実とのずれを加えて_値を直し_外せる()
+    {
+        var page = await app.Open();
+        await app.Scenes.LoadSceneAsync(new() { Path = Path.Combine(AppFixture.Root.FullName, "scenes", "m2-quadruped.uniphys.json") });
+        await page.SetViewportSizeAsync(1280, 720);
+        await Expect(page.GetByTestId("node").First).ToBeVisibleAsync();
+        await page.GetByTestId("inspect-scene").ClickAsync();
+        await page.GetByTestId("learning-open").ClickAsync();
+        await page.GetByTestId("learning-variations").ClickAsync();
+        var rows = page.GetByTestId("variation-row");
+        await page.GetByTestId("variation-example").ClickAsync();
+        await Expect(rows).ToHaveCountAsync(5);
+        await page.GetByTestId("variation-add-sensor").SelectOptionAsync("sensorBias");
+        await Expect(rows).ToHaveCountAsync(6);
+        await Shot(page, "現実とのずれ");
+        await rows.First.GetByTestId("variation-remove").ClickAsync();
+        await Expect(rows).ToHaveCountAsync(5);
+        // 開き直しても残る。
+        await page.GetByTestId("variation-close").ClickAsync();
+        await Expect(page.GetByTestId("learning-variations")).ToContainTextAsync("5");
+        await page.GetByTestId("learning-variations").ClickAsync();
+        await Expect(rows).ToHaveCountAsync(5);
+        await page.GetByTestId("variation-clear").ClickAsync();
+        await Expect(rows).ToHaveCountAsync(0);
+        await page.GetByTestId("variation-close").ClickAsync();
+        await page.GetByTestId("learning-close").ClickAsync();
+    }
+
+    [Fact]
     public async Task 学習設定でコードを書いて実行し_進捗表示を切り替える()
     {
         var page = await app.Open();

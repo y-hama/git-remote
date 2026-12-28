@@ -21,6 +21,12 @@ public sealed class LearningApi(Engine engine, IConfiguration configuration) : L
         var setup = await engine.Invoke(e => e.LearningSetup);
         var p = setup.Properties;
         var data = new LearningSetupData { Code = setup.Code, Units = p.Units, Speed = p.Speed, TrialTime = p.TrialTime, Every = p.Every, ImageSize = p.ImageSize, Seed = p.Seed, Method = p.Method, Fluid = p.Fluid, Source = engine.LearningSource };
+        data.Variations.Add(setup.Variations.Select(v => new VariationData { Quantity = v.Quantity, Target = v.Target, Spread = (int)v.Spread, Low = v.Low, High = v.High }));
+        data.VariationKinds.Add(VariedQuantities.All.Select(q => new VariationKind
+        {
+            Key = q.Key, Sensor = q.Part == VariedPart.Sensor, Name = new() { Ja = q.Name.Ja, En = q.Name.En }, Hint = new() { Ja = q.Hint.Ja, En = q.Hint.En }, Unit = q.Unit, Low = q.Low, High = q.High,
+        }));
+        data.Groups.Add(System.Text.RegularExpressions.Regex.Matches(setup.Code, "\\.Group\\(\"([^\"]+)\"\\)").Select(m => m.Groups[1].Value).Distinct());
         try
         {
             var names = Names(setup.Unit);
@@ -48,10 +54,15 @@ public sealed class LearningApi(Engine engine, IConfiguration configuration) : L
         var method = r.Method.Length == 0 ? LearningMethods.Ppo : r.Method;
         if (!LearningMethods.Known(method))
             return Task.FromResult(Mapping.Invalid(new("不明な学習手法です", "Unknown learning method")));
+        Variation[] variations = [.. r.Variations.Select(v => new Variation(v.Quantity, v.Target.Trim(), (Spread)v.Spread, v.Low, v.High))];
+        if (variations.Select(v => v.Problem()).FirstOrDefault(p => p is not null) is { } wrong)
+            return Task.FromResult(Mapping.Invalid(wrong));
         return engine.Invoke(e =>
         {
             var before = e.LearningSetup;
             var after = before with { Code = r.Code.ReplaceLineEndings("\n"), Properties = new(r.Units, r.Speed, r.TrialTime, r.Every, r.ImageSize, r.Seed, r.Fluid, method) };
+            if (!before.Variations.SequenceEqual(variations))
+                after = after with { Variations = [.. variations] };
             if (after != before)
                 e.SetSetup(after);
             return new Result();
@@ -203,6 +214,7 @@ public sealed class LearningApi(Engine engine, IConfiguration configuration) : L
         Setting("every", s => s.Properties.Every);
         Setting("imageSize", s => s.Properties.ImageSize);
         Setting("seed", s => s.Properties.Seed);
+        Setting("variations", s => s.Variations.Length);
         return Task.FromResult(comparison);
     }
 

@@ -578,4 +578,29 @@
   <data name="MaterialDomain1" xml:space="preserve"><value>熱</value></data>
   <data name="MaterialDomain2" xml:space="preserve"><value>電気と磁気</value></data>
   <data name="MaterialDomain3" xml:space="preserve"><value>光</value></data>
+  <data name="VariationsButton" xml:space="preserve"><value>現実とのずれ…</value></data>
+  <data name="VariationsTitle" xml:space="preserve"><value>現実とのずれ</value></data>
+  <data name="VariationsNote" xml:space="preserve"><value>学習の時だけ、観測と指令に雑音や遅れを加えます。値は試しを始めるたびに、ユニットごとに引き直します。学習結果と一緒に保存します。何も無ければ、今までと同じ計算です。</value></data>
+  <data name="VariationsSensor" xml:space="preserve"><value>センサー（方策が受け取る値）</value></data>
+  <data name="VariationsAction" xml:space="preserve"><value>指令とモーター</value></data>
+  <data name="VariationsWhat" xml:space="preserve"><value>何がずれるか</value></data>
+  <data name="VariationsTarget" xml:space="preserve"><value>対象</value></data>
+  <data name="VariationsAll" xml:space="preserve"><value>すべて</value></data>
+  <data name="VariationsSpread" xml:space="preserve"><value>値の選び方</value></data>
+  <data name="VariationsFirst" xml:space="preserve"><value>下限・平均</value></data>
+  <data name="VariationsSecond" xml:space="preserve"><value>上限・偏差</value></data>
+  <data name="VariationsLow" xml:space="preserve"><value>下限</value></data>
+  <data name="VariationsHigh" xml:space="preserve"><value>上限</value></data>
+  <data name="VariationsMean" xml:space="preserve"><value>平均</value></data>
+  <data name="VariationsDeviation" xml:space="preserve"><value>標準偏差</value></data>
+  <data name="SpreadUniform" xml:space="preserve"><value>範囲で一様</value></data>
+  <data name="SpreadNormal" xml:space="preserve"><value>正規分布</value></data>
+  <data name="SpreadLogUniform" xml:space="preserve"><value>桁で一様</value></data>
+  <data name="VariationsAdd" xml:space="preserve"><value>＋ 追加…</value></data>
+  <data name="VariationsRemove" xml:space="preserve"><value>削除</value></data>
+  <data name="VariationsExample" xml:space="preserve"><value>例を入れる</value></data>
+  <data name="VariationsExampleHint" xml:space="preserve"><value>雑音、遅れ、モーターの強さの例を加えます。値は、使う機器の仕様や測定に合わせて直してください。</value></data>
+  <data name="VariationsClear" xml:space="preserve"><value>すべて外す</value></data>
+  <data name="VariationsClose" xml:space="preserve"><value>閉じる</value></data>
+  <data name="Compare_variations" xml:space="preserve"><value>現実とのずれの数</value></data>
 </root>
