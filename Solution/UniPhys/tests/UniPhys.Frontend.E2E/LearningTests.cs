@@ -56,6 +56,7 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
         await Expect(page.GetByTestId("node").First).ToBeVisibleAsync();
         await Shot(page, "1-シーン");
 
+        await page.GetByTestId("inspect-scene").ClickAsync();
         await page.GetByTestId("learning-open").ClickAsync();
         await Expect(page.GetByTestId("learning-bar")).ToBeVisibleAsync();
         await Shot(page, "2-ユニット");
@@ -167,6 +168,7 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
         try
         {
             before = await frame.GetAttributeAsync("data-frame");
+            await page.GetByTestId("inspect-scene").ClickAsync();
             await page.GetByTestId("result-load").ClickAsync();
             var results = page.GetByTestId("results-dialog");
             // 学習を止めた時に、学習結果が記録されている。
@@ -190,12 +192,14 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
             await Expect(autonomy).ToHaveCountAsync(0);
 
             // 一覧から選んでも動く。
+            await page.GetByTestId("inspect-scene").ClickAsync();
             await page.GetByTestId("result-load").ClickAsync();
             await results.GetByTestId("results-run").First.ClickAsync();
             await Expect(autonomy).ToContainTextAsync("自律動作中", new() { Timeout = 30000 });
             await page.GetByTestId("autonomy-stop").ClickAsync();
 
             // 次の学習は、記録した学習結果を引き継いで始められる。
+            await page.GetByTestId("inspect-scene").ClickAsync();
             await page.GetByTestId("learning-open").ClickAsync();
             await page.GetByTestId("learning-carry").ClickAsync();
             await Shot(page, "13-引き継ぐ結果を選ぶ");
@@ -206,6 +210,7 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
             await Expect(status).ToContainTextAsync(new Regex("8 ユニット  更新 [1-9]"), new() { Timeout = 60000 });
             await page.GetByTestId("learning-stop").ClickAsync();
             await Expect(status).ToHaveCountAsync(0);
+            await page.GetByTestId("inspect-scene").ClickAsync();
             await page.GetByTestId("learning-open").ClickAsync();
             await page.GetByTestId("learning-carry-clear").ClickAsync();
             await Expect(page.GetByTestId("learning-carry-name")).ToHaveCountAsync(0);
@@ -234,6 +239,7 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
                 File.Delete(stage);
                 File.Delete(plan);
             }
+            await page.GetByTestId("inspect-scene").ClickAsync();
             await page.GetByTestId("learning-open").ClickAsync();
 
             // 学習手法は SAC に替えられ、選んだ手法はユニットと一緒に残る。
@@ -245,6 +251,7 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
             await Expect(status).ToContainTextAsync(new Regex("8 ユニット  更新 [1-9]"), new() { Timeout = 60000 });
             await page.GetByTestId("learning-stop").ClickAsync();
             await Expect(status).ToHaveCountAsync(0);
+            await page.GetByTestId("inspect-scene").ClickAsync();
             await page.GetByTestId("learning-open").ClickAsync();
             await Expect(method).ToHaveValueAsync("sac");
             await method.SelectOptionAsync("ppo");
@@ -259,6 +266,7 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
             await page.GetByTestId("delete").ClickAsync();
             await Expect(robot).ToHaveCountAsync(0);
             await Shot(page, "8-ロボットを消したシーン");
+            await page.GetByTestId("inspect-scene").ClickAsync();
             await page.GetByTestId("result-load").ClickAsync();
             await results.GetByTestId("results-run").First.ClickAsync();
             await Expect(autonomy).ToContainTextAsync("自律動作中", new() { Timeout = 30000 });
@@ -292,6 +300,7 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
                 await Expect(autonomy).ToHaveCountAsync(0);
 
                 // 持たせた動きは、学習の画面でも引き継がれる。
+                await page.GetByTestId("inspect-scene").ClickAsync();
                 await page.GetByTestId("learning-open").ClickAsync();
                 await page.GetByTestId("learning-recopy").ClickAsync();
                 await page.GetByTestId("learning-close").ClickAsync();
@@ -301,6 +310,7 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
                 await Shot(page, "skill-メニュー");
                 await page.GetByTestId("context-delete").ClickAsync();
                 await Expect(badges).ToHaveCountAsync(1);
+                await page.GetByTestId("inspect-scene").ClickAsync();
                 await page.GetByTestId("learning-open").ClickAsync();
                 await page.GetByTestId("learning-recopy").ClickAsync();
                 // 持っている動きは、直前に SAC で学んだもの。手法が違えば、理由と直し方を知らせる。
@@ -333,6 +343,7 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
         await page.SetViewportSizeAsync(1280, 720);
         await Expect(page.GetByTestId("node").First).ToBeVisibleAsync();
         await Shot(page, "water-1-シーン");
+        await page.GetByTestId("inspect-scene").ClickAsync();
         await page.GetByTestId("learning-open").ClickAsync();
         await page.GetByTestId("learning-units").FillAsync("8");
         await page.GetByTestId("learning-units").BlurAsync();
@@ -350,6 +361,7 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
         await Expect(page.GetByTestId("learning-status")).ToHaveCountAsync(0);
         try
         {
+            await page.GetByTestId("inspect-scene").ClickAsync();
             await page.GetByTestId("result-load").ClickAsync();
             await page.GetByTestId("results-dialog").GetByTestId("results-open").ClickAsync();
             await page.GetByTestId("entry").Filter(new() { HasText = "泳ぎの保存" }).ClickAsync();
@@ -378,6 +390,7 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
         await app.Scenes.LoadSceneAsync(new() { Path = Path.Combine(AppFixture.Root.FullName, "scenes", "learning", "follow-angle.uniphys-learn.json") });
         await page.SetViewportSizeAsync(1280, 720);
         await Expect(page.GetByTestId("node").First).ToBeVisibleAsync();
+        await page.GetByTestId("inspect-scene").ClickAsync();
         await page.GetByTestId("learning-open").ClickAsync();
         await page.GetByTestId("learning-run").ClickAsync();
         await Expect(page.GetByTestId("learning-status")).ToBeVisibleAsync(new() { Timeout = 30000 });
@@ -399,6 +412,7 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
         await app.Scenes.LoadSceneAsync(new() { Path = Path.Combine(AppFixture.Root.FullName, "scenes", "learning", "push-car.uniphys-learn.json") });
         await page.SetViewportSizeAsync(1280, 720);
         await Expect(page.GetByTestId("node").First).ToBeVisibleAsync();
+        await page.GetByTestId("inspect-scene").ClickAsync();
         await page.GetByTestId("learning-open").ClickAsync();
         var source = page.GetByTestId("learning-source");
         await page.GetByTestId("learning-tab-code").ClickAsync();

@@ -20,6 +20,10 @@
     else
     {
         <div class="object-name" data-testid="object-name">@node.Name</div>
+        @if (App.Selected.Length > 1)
+        {
+            <p class="multi" data-testid="multi-note">@string.Format(L["MultiEdit"], App.Selected.Length)</p>
+        }
         <div class="names">
             <label>@L["DisplayName"]<input data-testid="display-name" @key="@($"{node.Id}/name/{App.Refusals}")" value="@node.Name" disabled="@(!App.CanEdit)"
                 @onchange="e => App.Edit(new EditItem { Rename = new() { Id = node.Id, Name = (string)e.Value! } })" /></label>
@@ -116,13 +120,16 @@
     private static bool IsVisible(PropertySchema p, TraitData trait, TraitSchema definition) =>
         p.VisibleWhenKey.Length == 0 || p.VisibleWhenValues.Contains(trait.Values[p.VisibleWhenKey].Text) && IsVisible(definition.Properties.First(q => q.Key == p.VisibleWhenKey), trait, definition);
 
-    private Task<Result?> Transform(string id, Func<NodeData, TransformEdit> change) => App.Edit(() =>
+    private Task<Result?> Transform(string id, Func<NodeData, TransformEdit> change) => App.Edit(() => App.EditTargets(id, _ => true).Select(target =>
     {
         // 前の編集で消えた物なら、値の無い編集を送り、バックエンドに断らせる。
-        var edit = App.Node(id) is { } node ? change(node) : new();
-        edit.Id = id;
-        return [new EditItem { SetTransform = edit }];
-    });
+        var edit = App.Node(target) is { } node ? change(node) : new();
+        // 大きさを持たない物は、大きさを変えない。
+        if (target != id && App.Node(target) is { Scale: null })
+            edit.Scale = null;
+        edit.Id = target;
+        return new EditItem { SetTransform = edit };
+    }));
 
     private async Task AddTrait(string id)
     {

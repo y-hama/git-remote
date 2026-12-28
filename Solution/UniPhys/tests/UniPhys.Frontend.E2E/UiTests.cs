@@ -133,13 +133,60 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
     }
 
     [Fact]
+    public async Task Objects_can_be_selected_together_duplicated_and_edited_at_once()
+    {
+        var page = await app.Open();
+        await Add(page, "Box");
+        await Add(page, "Sphere");
+        // 加えた物は床に乗り、重ならない。
+        var (box, ball) = (await Get("直方体01"), await Get("球体01"));
+        Assert.Equal(0.5, box.Position.Z, 6);
+        Assert.Equal(0.5, ball.Position.Z, 6);
+        Assert.True(ball.Position.X > box.Position.X + 1);
+
+        // Shift で範囲を選び、複製すると、写しが元と重ならない所にできて、写しが選ばれる。
+        await Node(page, "直方体01").ClickAsync(new() { Modifiers = [KeyboardModifier.Shift] });
+        await Expect(page.GetByTestId("multi-note")).ToContainTextAsync("2");
+        await page.GetByTestId("duplicate").ClickAsync();
+        await Expect(page.GetByTestId("node")).ToHaveCountAsync(4);
+        // 選択が写しに移るまで待つ。
+        await Expect(Node(page, "直方体02")).ToHaveAttributeAsync("aria-selected", "true");
+        await Expect(page.Locator("[data-testid=node][aria-selected=true]")).ToHaveCountAsync(2);
+        var copies = (await app.Scenes.GetSceneAsync(new())).Nodes.Where(n => n.Name is not ("直方体01" or "球体01")).ToList();
+        Assert.All(copies, c => Assert.True(c.Position.X > ball.Position.X));
+
+        // まとめて選んでいれば、値の変更はすべてに適用し、変えていない成分は保つ。
+        await page.GetByTestId("position.y").FillAsync("3");
+        await page.GetByTestId("position.y").PressAsync("Enter");
+        await Expect(page.GetByTestId("position.y")).ToHaveValueAsync("3");
+        // 欄の値は入力した時点で変わるので、待つ目印にならない。シーンに届くまで待つ。
+        async Task<List<NodeData>> Copies() => (await app.Scenes.GetSceneAsync(new())).Nodes.Where(n => copies.Any(c => c.Id == n.Id)).ToList();
+        var after = await Copies();
+        for (var i = 0; i < 100 && after.Any(n => n.Position.Y != 3); i++)
+        {
+            await page.WaitForTimeoutAsync(100);
+            after = await Copies();
+        }
+        Assert.All(after, n => Assert.Equal(3, n.Position.Y));
+        Assert.Equal(2, after.Select(n => n.Position.X).Distinct().Count());
+
+        // 描画領域の右クリックで、一覧と同じメニューが出る。
+        var view = (await page.GetByTestId("viewport").BoundingBoxAsync())!;
+        await Still(page);
+        await page.Mouse.ClickAsync(view.X + 30, view.Y + view.Height - 30, new() { Button = MouseButton.Right });
+        await Expect(page.GetByTestId("context")).ToBeVisibleAsync();
+        await page.CloseAsync();
+    }
+
+    [Fact]
     public async Task Layout_follows_the_design_and_language_switches()
     {
         var page = await app.Open();
         async Task<LocatorBoundingBoxResult> Box(string id) => (await page.GetByTestId(id).BoundingBoxAsync())!;
-        var (tree, properties, viewport, stats, scene) = (await Box("tree"), await Box("properties"), await Box("viewport"), await Box("stats"), await Box("scene-info"));
-        Assert.True(tree.Y < properties.Y && tree.X < viewport.X && viewport.Y < stats.Y && viewport.X < scene.X);
-        Assert.True(viewport.Width > 400 && scene.X + scene.Width <= 1000);
+        var (tree, viewport, stats, inspector) = (await Box("tree"), await Box("viewport"), await Box("stats"), await Box("inspector"));
+        // 左が一覧、中央が描画領域と下の欄、右が選んだ物と場面の欄。
+        Assert.True(tree.X < viewport.X && viewport.Y < stats.Y && viewport.X < inspector.X);
+        Assert.True(viewport.Width > 400 && inspector.X + inspector.Width <= 1000);
 
         await Expect(page.GetByTestId("menu-File")).ToHaveTextAsync("ファイル");
         await Menu(page, "View", "language-en");
@@ -300,12 +347,14 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         await Expect(page.GetByTestId("shape.radius")).ToHaveCountAsync(0);
 
         await Expect(page.GetByTestId("ambient-light")).Not.ToBeCheckedAsync();
+        await page.GetByTestId("inspect-scene").ClickAsync();
         await page.GetByTestId("ambient-light").CheckAsync();
         await Expect(page.GetByTestId("ambient-light")).ToBeCheckedAsync();
         await Expect(page.GetByTestId("indirect-light")).Not.ToBeCheckedAsync();
         await page.GetByTestId("indirect-light").CheckAsync();
         await Expect(page.GetByTestId("indirect-light")).ToBeCheckedAsync();
 
+        await page.GetByTestId("inspect-object").ClickAsync();
         await page.GetByTestId("trait-choice").SelectOptionAsync("camera");
         await page.GetByTestId("trait-add").ClickAsync();
         await Expect(page.GetByTestId("camera.fov")).ToHaveValueAsync("45");
@@ -319,8 +368,10 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         await page.GetByTestId("camera.follow").SelectOptionAsync("point");
         await Expect(page.GetByTestId("camera.point.x")).ToHaveValueAsync("2");
         await Expect(page.GetByTestId("camera")).ToHaveCountAsync(2);
+        await page.GetByTestId("inspect-scene").ClickAsync();
         await page.GetByTestId("camera").Nth(1).ClickAsync();
         await Expect(page.GetByTestId("camera").Nth(1)).ToHaveAttributeAsync("aria-selected", "true");
+        await page.GetByTestId("inspect-object").ClickAsync();
         await page.GetByTestId("trait-remove").ClickAsync();
         await Expect(page.GetByTestId("camera")).ToHaveCountAsync(1);
         await page.CloseAsync();
@@ -367,6 +418,7 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
     {
         var page = await app.Open();
         await Add(page, "Sphere");
+        await page.GetByTestId("inspect-scene").ClickAsync();
         await page.GetByTestId("gravity-preset").SelectOptionAsync("GravityMoon");
         await Expect(page.GetByTestId("gravity.z")).ToHaveValueAsync("-1.62");
         await app.Simulation.ControlAsync(new() { Action = ControlRequest.Types.Action.Step });
@@ -457,6 +509,9 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
     {
         var page = await app.Open();
         await Add(page, "Sphere");
+        // 画面の中央(原点)を押して選ぶので、床に乗った球を原点に下げる。
+        await page.GetByTestId("position.z").FillAsync("0");
+        await page.GetByTestId("position.z").PressAsync("Enter");
         await page.GetByTestId("tree").Locator(".tail").ClickAsync();
         await Expect(page.GetByTestId("object-name")).ToHaveCountAsync(0);
         var (x, y) = await Settle(page);
@@ -784,6 +839,7 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         await slider.FillAsync("0.3");
         await Expect(page.GetByTestId("timeline-time")).ToHaveTextAsync("0.30 s");
         await Shoot("2-past");
+        await page.GetByTestId("inspect-scene").ClickAsync();
         await page.GetByTestId("show-trail").CheckAsync();
         await page.GetByTestId("timeline-now").ClickAsync();
         await Expect(page.GetByTestId("timeline-now")).ToBeDisabledAsync();
@@ -826,7 +882,7 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         await Expect(page.GetByTestId("info-EnergyError")).ToContainTextAsync("%");
         await Expect(state).ToContainTextAsync("運動エネルギー");
         await Expect(state).Not.ToContainTextAsync("—");
-        Assert.Equal(0, (await app.Scenes.GetSceneAsync(new())).Nodes.Single(n => n.Id == ball).Position.Z);
+        Assert.Equal(0.5, (await app.Scenes.GetSceneAsync(new())).Nodes.Single(n => n.Id == ball).Position.Z);
 
         if (Environment.GetEnvironmentVariable("SHOT") is { } shot)
             await page.ScreenshotAsync(new() { Path = shot });
@@ -841,12 +897,14 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
     {
         var page = await app.Open();
         await Add(page, "Sphere");
+        await page.GetByTestId("inspect-scene").ClickAsync();
         await page.GetByTestId("gravity-preset").SelectOptionAsync("GravityMoon");
         await Expect(page.GetByTestId("gravity.z")).ToHaveValueAsync("-1.62");
         await page.GetByTestId("gravity.x").FillAsync("0.5");
         await page.GetByTestId("gravity.x").PressAsync("Enter");
         await Expect(page.GetByTestId("gravity-preset")).ToHaveValueAsync("GravityCustom");
         Assert.Equal((0.5, -1.62), ((await app.Scenes.GetSceneAsync(new())).Gravity.X, (await app.Scenes.GetSceneAsync(new())).Gravity.Z));
+        await page.GetByTestId("inspect-object").ClickAsync();
         await page.GetByTestId("tab-dynamics").ClickAsync();
         await Expect(page.GetByTestId("dynamics.model")).ToHaveValueAsync("rigid");
         await page.GetByTestId("StatEnergy").ClickAsync();
@@ -1114,6 +1172,7 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         await page.GetByTestId("monitor").Nth(1).ClickAsync();
         var chosen = page.GetByTestId("camera").Filter(new() { HasText = "車-後ろのカメラ" });
         await Expect(chosen).ToHaveAttributeAsync("aria-selected", "true");
+        await page.GetByTestId("inspect-scene").ClickAsync();
         var toggle = page.Locator(".camera-row").Filter(new() { HasText = "車-後ろのカメラ" }).GetByTestId("watch");
         await Expect(toggle).ToHaveAttributeAsync("aria-pressed", "true");
         await toggle.ClickAsync();

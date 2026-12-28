@@ -530,7 +530,7 @@
   <data name="HelpSelect" xml:space="preserve"><value>物を選ぶ</value></data>
   <data name="KeyClick" xml:space="preserve"><value>クリック</value></data>
   <data name="HelpContext" xml:space="preserve"><value>まとめる、関節でつなぐなど</value></data>
-  <data name="KeyContext" xml:space="preserve"><value>一覧で右クリック</value></data>
+  <data name="KeyContext" xml:space="preserve"><value>一覧か描画領域で右クリック</value></data>
   <data name="HelpPlayPause" xml:space="preserve"><value>再生と一時停止</value></data>
   <data name="HelpDrive" xml:space="preserve"><value>関節のある物を動かす</value></data>
   <data name="KeyDrive" xml:space="preserve"><value>矢印キー、Space でブレーキ</value></data>
@@ -560,4 +560,11 @@
   <data name="FrictionAdd" xml:space="preserve"><value>組の値を指定</value></data>
   <data name="FrictionStatic" xml:space="preserve"><value>静止している時</value></data>
   <data name="MaterialStatic" xml:space="preserve"><value>静止している時の摩擦</value></data>
+  <data name="HelpSelectMore" xml:space="preserve"><value>選択に加える・外す（一覧では Shift で範囲）</value></data>
+  <data name="KeyClickMore" xml:space="preserve"><value>Ctrl / Shift ＋クリック</value></data>
+  <data name="MultiEdit" xml:space="preserve"><value>{0} 個を選択中。変えた値は、同じ項目を持つすべてに適用します。</value></data>
+  <data name="InspectObject" xml:space="preserve"><value>選んだ物</value></data>
+  <data name="InspectScene" xml:space="preserve"><value>場面</value></data>
+  <data name="OpenPanel" xml:space="preserve"><value>開く</value></data>
+  <data name="ClosePanel" xml:space="preserve"><value>閉じる</value></data>
 </root>

@@ -160,7 +160,7 @@ public static class Mapping
                 yield return new SceneEdit.Delete(Ids(item.Delete.Ids));
                 break;
             case EditItem.KindOneofCase.Duplicate:
-                yield return new SceneEdit.Duplicate(Ids(item.Duplicate.Ids));
+                yield return new SceneEdit.Duplicate(Ids(item.Duplicate.Ids), Ids(item.Duplicate.Copies));
                 break;
             case EditItem.KindOneofCase.Rename:
                 yield return new SceneEdit.Rename(ParseId(item.Rename.Id), item.Rename.Name);

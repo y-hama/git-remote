@@ -171,8 +171,10 @@ public sealed record Scene(ViewSettings View)
 
     public static Scene Create() => new(new ViewSettings(new FreeCamera(Vector3D.Zero, 8, -Math.PI / 3, Math.PI / 6, Math.PI / 4)));
 
-    /// <summary>画面で新しく作るシーン。見るためのシーンなので、露出は自動にする。</summary>
-    public static Scene CreateForViewing() => Create() is var scene ? scene with { View = scene.View with { AutoExposure = true } } : scene;
+    /// <summary>画面で新しく作るシーン。見るためのシーンなので、露出は自動にし、置いた物の形が陰影で分かるように、晴れた空の明かりから始める。</summary>
+    public static Scene CreateForViewing() => Create() is var scene
+        ? scene with { View = scene.View with { AutoExposure = true, Surroundings = Surroundings.Sky, SurroundingsLux = ViewSettings.SkyLux } }
+        : scene;
 
     public ImmutableArray<Guid> ChildrenOf(Guid? parent) => parent is { } id ? ((SceneGroup)Nodes[id]).Children : Roots;
 
