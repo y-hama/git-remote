@@ -188,6 +188,19 @@ public sealed class HeatSolver<T, TReal> : IDisposable
             links.View.SubView(0, both.Count).CopyFromCPU([.. both.Select(l => new HeatLink<T> { Other = l.To, Path = TReal.From(l.Path) })]);
     }
 
+    /// <summary>物体が今は無い間は、外（周りの空気や放射）とのやり取りを止め、温度を保つ。</summary>
+    public void Show(int body, bool present)
+    {
+        var (from, count) = (starts[body], starts[body + 1] - starts[body]);
+        if (count == 0)
+            return;
+        var changed = new HeatCell<T>[count];
+        cells.View.SubView(from, count).CopyToCPU(changed);
+        for (var i = 0; i < count; i++)
+            (changed[i].Glow, changed[i].Transfer) = present ? (TReal.From(made[from + i].Glow), TReal.From(made[from + i].Transfer)) : (T.Zero, T.Zero);
+        cells.View.SubView(from, count).CopyFromCPU(changed);
+    }
+
     /// <summary>次の Step の間に、格子へ一様に熱 [J] を加える。</summary>
     public void Add(int cell, double heat)
     {

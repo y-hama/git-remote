@@ -143,15 +143,6 @@ public sealed class SceneWorldTests : IDisposable
         Assert.InRange(end.Poses[c].Position.X, elapsed - 0.2 - 0.05, elapsed - 0.2 + 0.05);
     }
 
-    [Fact]
-    public void Things_that_appear_or_disappear_are_refused_with_elastic_bodies()
-    {
-        var a = Add("sphere", new(-0.5, 0, 0), "rigid");
-        Add("sphere", new(0.5, 0, 0), "elastic");
-        Timed(a, 1);
-        Assert.Contains("appear", Assert.Throws<WorldException>(() => World()).Error.Message.En);
-    }
-
     /// <summary>離れた所から飛んできたゴム球が、ぶつかって離れる。領域の作成、統合、移動、分割をすべて通る。</summary>
     [Theory]
     [InlineData(false)]

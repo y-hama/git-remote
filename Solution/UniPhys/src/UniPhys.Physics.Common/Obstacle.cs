@@ -30,6 +30,8 @@ public interface IObstacles
 {
     IReadOnlyList<ObstacleForm> Forms { get; }
     ObstacleState State(int index);
+    /// <summary>今あるか。無い間は、何にも触れない。</summary>
+    bool Present(int index) => true;
     /// <summary>力積と、点 at のまわりの角力積を加える。</summary>
     void Push(int index, Vector3D impulse, Vector3D at, Vector3D turn);
     /// <summary>剛体を time だけ進める。</summary>
@@ -241,7 +243,12 @@ public sealed class ObstacleBuffer<T, TReal> : IDisposable where T : unmanaged, 
         near.Clear();
         for (var i = 0; i < all.Length; i++)
         {
-            var state = source!.State(i);
+            if (!source!.Present(i))
+            {
+                kicks[i] = default;
+                continue;
+            }
+            var state = source.State(i);
             var p = state.Pose.Position - origin;
             var apart = p - new Vector3D(Math.Clamp(p.X, 0, extent.X), Math.Clamp(p.Y, 0, extent.Y), Math.Clamp(p.Z, 0, extent.Z));
             if (apart.Length > source.Forms[i].Radius + units.Length)
