@@ -55,8 +55,8 @@ public sealed record SceneGroup(Guid Id, string Name) : SceneNode(Id, Name)
     public StructureInfo? Structure { get; init; }
 }
 
-/// <summary>周りから来る光。Sky は曇り空（CIE の標準曇天空）、Room はどの向きからも同じ明るさの部屋。</summary>
-public enum Surroundings { None, Sky, Room }
+/// <summary>周りから来る光。Sky は曇り空（CIE の標準曇天空）、Room はどの向きからも同じ明るさの部屋、Clear は太陽と晴れた空、Image は全方位の明るさの画像。</summary>
+public enum Surroundings { None, Sky, Room, Clear, Image }
 
 /// <summary>常設の自由カメラ。注視点を中心に回る。角度はラジアン。</summary>
 public sealed record FreeCamera(Vector3D Target, double Distance, double Azimuth, double Elevation, double Fov);
@@ -78,6 +78,20 @@ public sealed record ViewSettings(FreeCamera FreeCamera)
     public Surroundings Surroundings { get; init; }
     /// <summary>周りの光が、上を向いた面を照らす明るさ（照度）[lx]。</summary>
     public double SurroundingsLux { get; init; } = RoomLux;
+    /// <summary>晴れた空の時の、太陽の高さと向き [rad]。向きは +X から +Y へ測る。</summary>
+    public double SunElevation { get; init; } = Math.PI / 4;
+    public double SunAzimuth { get; init; }
+    /// <summary>晴れた空の時の、空気の濁りの係数 Tv。</summary>
+    public double Turbidity { get; init; } = 2.5;
+    /// <summary>全方位の明るさの画像の名前（拡張子なし）。</summary>
+    public string SurroundingsImage { get; init; } = DefaultImage;
+    /// <summary>画像を +Z のまわりに回す角度 [rad]。</summary>
+    public double SurroundingsTurn { get; init; }
+    public const string DefaultImage = "room-lobby";
+    public static bool CanRaise(double elevation) => elevation is >= 0 and <= Math.PI / 2;
+    public static bool CanTurn(double angle) => double.IsFinite(angle) && Math.Abs(angle) <= 4 * Math.PI;
+    public static bool CanCloud(double turbidity) => turbidity is >= Daylight.Clearest and <= Daylight.Haziest;
+    public static bool CanName(string image) => image.Length is > 0 and <= 100 && image.IndexOfAny(['/', '\\', ':']) < 0 && !image.StartsWith('.');
 
     /// <summary>照明の「強さ」1 が表す照度 [lx]。強さ 1 の点の光源は、5 m 離れた面をこの明るさで照らし、露出を変えなければ、白い面は画面の最も明るい値になる。</summary>
     public const double LuxPerUnit = 500;

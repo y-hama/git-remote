@@ -89,8 +89,11 @@ public sealed partial class RayTracer
             var (hit, id) = Nearest(start, d, length, camera, shapes, nodes, triangles);
             on = id >= 0 ? 1 : 0;
             // 周りの光は、道すじが物から外れて抜けた時に足す。最初の面に当たる前に抜ける分は、もう描いてある。
+            // 明るい向きが偏った周りの光は、面に当たるたびに向きを選んで足すので、映る面を経た時だけ足す。
             if (on == 0 && bounces > 0)
-                light += left.Times(Background(d, lights));
+                for (var i = 0; i < lights.IntLength; i++)
+                    if (lights[i].Kind == LightKind.Surroundings && (lights[i].Volume != 0f || mirrored != 0))
+                        light += left.Times(Background(d, lights, table));
             if (on != 0)
             {
                 ref var shape = ref shapes[id];

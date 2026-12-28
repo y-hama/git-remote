@@ -362,6 +362,14 @@
   <data name="SurroundingsNone" xml:space="preserve"><value>None (darkness)</value></data>
   <data name="SurroundingsSky" xml:space="preserve"><value>Overcast sky outdoors</value></data>
   <data name="SurroundingsRoom" xml:space="preserve"><value>Indoors</value></data>
+  <data name="SurroundingsClear" xml:space="preserve"><value>Sun and clear sky</value></data>
+  <data name="SurroundingsImage" xml:space="preserve"><value>Panorama image</value></data>
+  <data name="SurroundingsImageName" xml:space="preserve"><value>Image</value></data>
+  <data name="SurroundingsTurn" xml:space="preserve"><value>Turn of the image</value></data>
+  <data name="SunElevation" xml:space="preserve"><value>Height of the sun</value></data>
+  <data name="SunAzimuth" xml:space="preserve"><value>Direction of the sun (from +X toward +Y)</value></data>
+  <data name="Turbidity" xml:space="preserve"><value>Turbidity</value></data>
+  <data name="TurbidityHint" xml:space="preserve"><value>2 to 3 for clear air, 4 or more for haze. Higher values weaken the sun and brighten and whiten the sky</value></data>
   <data name="SurroundingsLux" xml:space="preserve"><value>Illuminance</value></data>
   <data name="Denoise" xml:space="preserve"><value>Remove noise and jagged edges</value></data>
   <data name="DenoiseHint" xml:space="preserve"><value>Adds rays at outlines and smooths the noise of indirect light. Turn off to compare. Not used for saved stills</value></data>

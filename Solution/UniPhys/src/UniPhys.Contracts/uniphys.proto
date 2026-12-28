@@ -179,8 +179,14 @@ message SceneData {
   double exposure_stops = 24;
   Surroundings surroundings = 25;
   double surroundings_lux = 26;
+  double sun_elevation = 27;   // [rad]
+  double sun_azimuth = 28;
+  double turbidity = 29;
+  string surroundings_image = 30;
+  double surroundings_turn = 31;
+  repeated string surroundings_images = 32;   // 選べる画像
 }
-enum Surroundings { SURROUNDINGS_NONE = 0; SURROUNDINGS_SKY = 1; SURROUNDINGS_ROOM = 2; }
+enum Surroundings { SURROUNDINGS_NONE = 0; SURROUNDINGS_SKY = 1; SURROUNDINGS_ROOM = 2; SURROUNDINGS_CLEAR = 3; SURROUNDINGS_IMAGE = 4; }
 
 // code と回し方。何を学ばせるかは、ユーザが決める
 message LearningSetupData {
@@ -406,6 +412,11 @@ message ViewRequest {   // 指定した項目だけを変える
   optional double exposure_stops = 22;    // 露出の補正 [段]
   optional Surroundings surroundings = 23;   // 周りの光。照度を指定しなければ、種類ごとの初めの値にする
   optional double surroundings_lux = 24;  // 周りの光の照度 [lx]
+  optional double sun_elevation = 25;
+  optional double sun_azimuth = 26;
+  optional double turbidity = 27;
+  optional string surroundings_image = 28;
+  optional double surroundings_turn = 29;
 }
 message CameraInput {
   enum Kind { ORBIT = 0; PAN = 1; ZOOM = 2; WALK = 3; FIT = 4; HOME = 5; }   // WALK は dx が右、dy の負が前。FIT は、選んだ物の全体を画面に収める。HOME は、シーンを開いた時か最後に保存した時の視点に戻す

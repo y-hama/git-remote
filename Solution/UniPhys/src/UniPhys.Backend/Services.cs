@@ -611,6 +611,36 @@ public sealed class ViewApi(Engine engine) : ViewService.ViewServiceBase
                 if (around != view.Surroundings)
                     view = view with { Surroundings = around, SurroundingsLux = around == Core.Surroundings.Sky ? ViewSettings.SkyLux : ViewSettings.RoomLux };
             }
+            if (r.HasSunElevation)
+            {
+                if (!ViewSettings.CanRaise(r.SunElevation))
+                    return new EditOutcome(EditStatus.Invalid, new(null, null, new("太陽の高さは、0° から 90° までにしてください", "The height of the sun must be from 0° to 90°"))).ToProto();
+                view = view with { SunElevation = r.SunElevation };
+            }
+            if (r.HasSunAzimuth)
+            {
+                if (!ViewSettings.CanTurn(r.SunAzimuth))
+                    return new EditOutcome(EditStatus.Invalid, new(null, null, new("太陽の向きは、−720° から 720° までにしてください", "The direction of the sun must be from −720° to 720°"))).ToProto();
+                view = view with { SunAzimuth = r.SunAzimuth };
+            }
+            if (r.HasTurbidity)
+            {
+                if (!ViewSettings.CanCloud(r.Turbidity))
+                    return new EditOutcome(EditStatus.Invalid, new(null, null, new("空気の濁りは、2 から 8 までにしてください", "The turbidity must be from 2 to 8"))).ToProto();
+                view = view with { Turbidity = r.Turbidity };
+            }
+            if (r.HasSurroundingsImage)
+            {
+                if (!Rendering.Skies.Images().Contains(r.SurroundingsImage))
+                    return new EditOutcome(EditStatus.Invalid, new(null, null, new("その画像はありません", "There is no such image"))).ToProto();
+                view = view with { SurroundingsImage = r.SurroundingsImage };
+            }
+            if (r.HasSurroundingsTurn)
+            {
+                if (!ViewSettings.CanTurn(r.SurroundingsTurn))
+                    return new EditOutcome(EditStatus.Invalid, new(null, null, new("画像の向きは、−720° から 720° までにしてください", "The turn of the image must be from −720° to 720°"))).ToProto();
+                view = view with { SurroundingsTurn = r.SurroundingsTurn };
+            }
             if (r.HasSurroundingsLux)
             {
                 if (!ViewSettings.CanSurround(r.SurroundingsLux))

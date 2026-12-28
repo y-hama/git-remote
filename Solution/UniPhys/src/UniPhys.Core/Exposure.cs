@@ -27,7 +27,15 @@ public static class Exposure
             var pose = scene.WorldPose(n.Id);
             return (Level: 0.2126 * color.X + 0.7152 * color.Y + 0.0722 * color.Z, Far: lamp.Text("kind") == "directional", pose.Position, Toward: pose.Rotation.Rotate(Vector3D.UnitZ));
         }).ToList();
-        var around = scene.View.Surroundings == Surroundings.None ? 0 : scene.View.SurroundingsLux / ViewSettings.LuxPerUnit;
+        var view = scene.View;
+        // 周りから水平な面に届く分。晴れた空では、太陽の直射を受光部の向きに合わせて加える。
+        var around = view.Surroundings switch
+        {
+            Surroundings.None => 0,
+            Surroundings.Clear => (Daylight.SkyLux(view.SunElevation, view.Turbidity)
+                + Daylight.SunLux(view.SunElevation, view.Turbidity) * Dome(Daylight.Toward(view.SunElevation, view.SunAzimuth))) / ViewSettings.LuxPerUnit,
+            _ => view.SurroundingsLux / ViewSettings.LuxPerUnit,
+        };
         // 物ごとの、中心に届く光の量。影は数えない。中央の値を代表にするので、光源のすぐそばの物に左右されない。
         var lit = objects.Where(n => n.Trait(TraitKeys.Shape) is not null && n.Trait(TraitKeys.Light) is null)
             .Select(n => scene.WorldPose(n.Id).Position)

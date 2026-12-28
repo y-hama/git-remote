@@ -136,10 +136,10 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         var (shapes, _, lights, nodes, triangles, warmth) = Prepare(scene, camera, surfaces, scene.View.ShowHeat || scene.View.Glow is not null ? heat : null, rays);
         // 間接光は、それまでに求めた分の平均を使うので、初めの画像ほどざらつく。途中で初めの画像を捨てて、足し直す。
         var indirect = scene.View.IndirectLight && !camera.Moves && (lights.Any(l => l.Kind != LightKind.Ambient) || shapes.Any(s => s.Glow > 0f));
+        if (playing)
+            SurroundedBy(lights, PlayingSurroundingRays);
         if (indirect)
             SurroundByPaths(lights);
-        else if (playing)
-            SurroundedBy(lights, PlayingSurroundingRays);
         var restart = !indirect ? 0 : sample >= 64 ? 64 : sample >= 16 ? 16 : 0;
         var (things, lamps, tree, faces, tables) = (shapeInput.Upload(shapes), lightInput.Upload(lights), nodeInput.Upload(nodes), triangleInput.Upload(triangles), warmthInput.Upload(warmth));
         // 画面の初めの画像は、ざらついた面の映り込みを別に求めて、ノイズを除く。
@@ -431,11 +431,38 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             foreach (var past in ride.Past.Where(p => camera.Moves || Reaches(p)))
                 Place(data with { Speed = Float3.From(past.Velocity * (1 / light)), Since = (float)(past.Since * light / camera.Focus), Until = (float)(past.Until * light / camera.Focus) }, node.Id, past.Pose, half);
         }
-        if (scene.View.Surroundings != Surroundings.None && scene.View.SurroundingsLux > 0)
+        var view = scene.View;
+        if (view.Surroundings == Surroundings.Clear && Daylight.SunLux(view.SunElevation, view.Turbidity) is > 0 and var direct)
+            // 太陽の直射は、平行光の照明として扱う。影、ハイライト、間接光がそのまま働く。
+            lights.Add(new()
+            {
+                Kind = LightKind.Directional,
+                Vector = Float3.From(Daylight.Toward(view.SunElevation, view.SunAzimuth)),
+                Color = Float3.From(Skies.SunColor(view.SunElevation, view.Turbidity) * (direct / ViewSettings.LuxPerUnit * exposure)),
+            });
+        if (Skies.Of(view) is var (panorama, lux))
         {
-            var sky = scene.View.Surroundings == Surroundings.Sky;
-            var level = (float)(scene.View.SurroundingsLux / ViewSettings.LuxPerUnit * exposure);
-            lights.Add(new() { Kind = sky ? LightKind.Sky : LightKind.Room, Color = new(level, level, level), Rays = Math.Max(SurroundingRays, rays) });
+            var level = (float)(lux / ViewSettings.LuxPerUnit * exposure);
+            var around = new LightData
+            {
+                Kind = LightKind.Surroundings,
+                Color = new(level, level, level),
+                Rays = Math.Max(SurroundingRays, rays),
+                FirstTriangle = warmth.Count,
+                TriangleCount = panorama.Width,
+                NodeCount = panorama.Height,
+                Volume = panorama.Uniform ? 1f : 0f,
+                Side = view.Surroundings == Surroundings.Image ? (float)view.SurroundingsTurn : 0f,
+            };
+            if (view.Surroundings == Surroundings.Clear)
+            {
+                // 背景に写る太陽の円盤。明るさは、直射の照度を円盤の立体角で割った値。
+                around.AxisX = Float3.From(Daylight.Toward(view.SunElevation, view.SunAzimuth));
+                around.AxisY = Float3.From(Skies.SunColor(view.SunElevation, view.Turbidity)
+                    * (Daylight.SunLux(view.SunElevation, view.Turbidity) / ViewSettings.LuxPerUnit * exposure * Math.PI / (2 * Math.PI * (1 - Math.Cos(Daylight.SunRadius)))));
+            }
+            warmth.AddRange(panorama.Data);
+            lights.Add(around);
         }
         if (scene.View.AmbientLight)
             lights.Add(new() { Kind = LightKind.Ambient });
@@ -739,7 +766,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             var (hit, id) = Nearest(start, d, length, camera, shapes, nodes, triangles);
             if (id < 0)
             {
-                light += left.Times(Background(d, lights));
+                light += left.Times(Background(d, lights, warmth));
                 ended = true;
                 continue;
             }
@@ -893,7 +920,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     /// <summary>カメラから d の向きの光線が物体 id に当たった時に、見える光の量。何にも当たらなければ id は負。</summary>
     private static Float3 Seen(Float3 d, Hit hit, int id, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth)
     {
-        var seen = id >= 0 ? new Float3(0f, 0f, 0f) : Background(d, lights);
+        var seen = id >= 0 ? new Float3(0f, 0f, 0f) : Scenery(d, lights, warmth);
         if (id >= 0)
             seen = Dazzling(Lit(id, hit, new(0f, 0f, 0f), d, hit.T, camera.Shift(d), camera, shapes, lights, nodes, triangles, warmth), id, shapes, lights);
         return Veiled(seen, d, hit.T, shapes, nodes, triangles);
@@ -979,9 +1006,9 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             if (l.Kind == LightKind.Ambient)
                 continue;
             l.Rays = XMath.Min(l.Rays, most);
-            if (l.Kind is LightKind.Sky or LightKind.Room)
+            if (l.Kind == LightKind.Surroundings)
             {
-                light += Surrounded(i, l, start, shade, length, shapes, nodes, triangles);
+                light += Surrounded(i, l, start, shade, length, shapes, nodes, triangles, warmth);
                 continue;
             }
             if (l.Kind == LightKind.Area)
@@ -1001,27 +1028,22 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     }
 
     /// <summary>周りの光 l の、d の向きから来る光の量。白いつや消しの面を、どの向きからも同じだけ照らした時の面の値と同じ単位。</summary>
-    /// <remarks>
-    /// 部屋は、どの向きも同じ。曇り空は、CIE の標準曇天空で、天頂が地平線の3倍明るい。地平線より下は、反射率 <see cref="GroundAlbedo"/> の地面が返す光。
-    /// どちらも、上を向いた面を照らす明るさが、指定した照度になる（曇天空の、面の傾きの余弦で重み付けた平均は、天頂の 7/9）。
-    /// </remarks>
-    private static Float3 Arriving(LightData l, Float3 d) =>
-        l.Kind == LightKind.Room ? l.Color
-        : d.Z > 0f ? l.Color * (9f / 7f * (1f + 2f * d.Z) / 3f)
-        : l.Color * GroundAlbedo;
+    private static Float3 Arriving(LightData l, Float3 d, ArrayView<float> table) =>
+        EnvironmentMap.Look(table, l.FirstTriangle, l.TriangleCount, l.NodeCount, Turned(d, -l.Side)).Times(l.Color);
 
-    private const float GroundAlbedo = 0.2f;
+    private static Float3 Turned(Float3 d, float angle) => angle == 0f ? d
+        : new(d.X * XMath.Cos(angle) - d.Y * XMath.Sin(angle), d.X * XMath.Sin(angle) + d.Y * XMath.Cos(angle), d.Z);
 
     /// <summary>
-    /// 間接光を描く時は、周りの光を、光の道すじが外へ抜けた時に足す（<see cref="Walk"/>）。影を調べる光線を別に飛ばさないので速く、
-    /// ざらつきは間接光と一緒に均せる。直接の光の側では足さないように、光線の数を 0 にする。
+    /// 間接光を描く時で、明るい向きが偏っていなければ、周りの光は、光の道すじが外へ抜けた時に足す（<see cref="Walk"/>）。影を調べる光線を
+    /// 別に飛ばさないので速く、ざらつきは間接光と一緒に均せる。直接の光の側では足さないように、光線の数を 0 にする。
     /// </summary>
-    internal static void SurroundByPaths(List<LightData> lights) => SurroundedBy(lights, 0);
+    internal static void SurroundByPaths(List<LightData> lights) => SurroundedBy(lights, 0, uniformOnly: true);
 
-    private static void SurroundedBy(List<LightData> lights, int rays)
+    private static void SurroundedBy(List<LightData> lights, int rays, bool uniformOnly = false)
     {
         for (var i = 0; i < lights.Count; i++)
-            if (lights[i].Kind is LightKind.Sky or LightKind.Room)
+            if (lights[i].Kind == LightKind.Surroundings && (!uniformOnly || lights[i].Volume != 0f))
             {
                 var around = lights[i];
                 around.Rays = rays;
@@ -1030,31 +1052,64 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     }
 
     /// <summary>何にも当たらない光線が d の向きから受ける、周りの光。</summary>
-    internal static Float3 Background(Float3 d, ArrayView<LightData> lights)
+    internal static Float3 Background(Float3 d, ArrayView<LightData> lights, ArrayView<float> table)
     {
         for (var i = 0; i < lights.IntLength; i++)
-            if (lights[i].Kind is LightKind.Sky or LightKind.Room)
-                return Arriving(lights[i], d);
+            if (lights[i].Kind == LightKind.Surroundings)
+                return Arriving(lights[i], d, table);
+        return new(0f, 0f, 0f);
+    }
+
+    /// <summary>カメラに直接写る背景。太陽の円盤を含む。</summary>
+    internal static Float3 Scenery(Float3 d, ArrayView<LightData> lights, ArrayView<float> table)
+    {
+        for (var i = 0; i < lights.IntLength; i++)
+            if (lights[i].Kind == LightKind.Surroundings)
+            {
+                var l = lights[i];
+                var light = Arriving(l, d, table);
+                return Float3.Dot(d, l.AxisX) > 0.999989f ? light + l.AxisY : light;
+            }
         return new(0f, 0f, 0f);
     }
 
     /// <summary>周りの光が、長さ1の法線 shade の面を直接照らす光の量。物に遮られた向きの分は届かない。</summary>
+    /// <remarks>
+    /// 向きは、面の傾きの余弦に比例した選び方と、表の明るい向きほど多い選び方の2つで半分ずつ選び、両方の確率を合わせて重みを付ける
+    /// （多重重点サンプリング）。偏りは無い。明るい向きが偏っていない表は、余弦の選び方だけを使う。
+    /// </remarks>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static Float3 Surrounded(int index, LightData l, Float3 start, Float3 shade, float length, ArrayView<ShapeData> shapes, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles)
+    private static Float3 Surrounded(int index, LightData l, Float3 start, Float3 shade, float length, ArrayView<ShapeData> shapes, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> table)
     {
         var light = new Float3(0f, 0f, 0f);
         if (l.Rays == 0)
             return light;
+        var bright = l.Volume != 0f ? 0 : l.Rays / 2;
+        var level = l.Rays - bright;
         var seed = AreaLight.Seed(start, index);
         for (var k = 0; k < l.Rays; k++)
         {
-            // 傾きの余弦に比例して向きを選ぶと、届いた光の平均が、そのまま面の明るさになる。
-            var (u, v) = AreaLight.Spread(k, seed);
-            var (wide, turn) = (XMath.Sqrt(u), 2f * XMath.PI * v);
-            var to = AreaLight.Turned(shade, wide * XMath.Cos(turn), wide * XMath.Sin(turn), XMath.Sqrt(XMath.Max(0f, 1f - u))).Normalized();
-            light += Reaching(start, to, Intersection.Miss, length, index + 1, ulong.MaxValue, shapes, nodes, triangles).Times(Arriving(l, to));
+            Float3 to;
+            if (k < level)
+            {
+                var (u, v) = AreaLight.Spread(k, seed);
+                var (wide, turn) = (XMath.Sqrt(u), 2f * XMath.PI * v);
+                to = AreaLight.Turned(shade, wide * XMath.Cos(turn), wide * XMath.Sin(turn), XMath.Sqrt(XMath.Max(0f, 1f - u))).Normalized();
+            }
+            else
+            {
+                var (u, v) = AreaLight.Spread(k - level, AreaLight.Mixed(seed + 0x7F4A7C15u));
+                to = Turned(EnvironmentMap.Choose(table, l.FirstTriangle, l.TriangleCount, l.NodeCount, u, v), l.Side);
+            }
+            var facing = Float3.Dot(shade, to) * (1f / XMath.PI);
+            if (!(facing > 0f))
+                continue;
+            var chance = level * facing;
+            if (bright > 0)
+                chance += bright * EnvironmentMap.Chance(table, l.FirstTriangle, l.TriangleCount, l.NodeCount, Turned(to, -l.Side));
+            light += Reaching(start, to, Intersection.Miss, length, index + 1, ulong.MaxValue, shapes, nodes, triangles).Times(Arriving(l, to, table)) * (facing / chance);
         }
-        return light * (1f / l.Rays);
+        return light;
     }
 
     /// <summary>光る面 l が、長さ1の法線 shade の面を照らす光の量。色は掛けていない。</summary>
@@ -1098,10 +1153,10 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         for (var i = 0; i < lights.IntLength; i++)
         {
             var l = lights[i];
-            if (l.Kind is LightKind.Sky or LightKind.Room)
+            if (l.Kind == LightKind.Surroundings)
             {
                 // 動く物体の面では、周りの光は、影を調べず、面の向きの光だけで近似する。
-                color += DopplerTable.Tinted(shape.ShiftFirst, last, last, shape.Color.Times(Arriving(l, n)), table);
+                color += DopplerTable.Tinted(shape.ShiftFirst, last, last, shape.Color.Times(l.Color) * ((1f + n.Z) * 0.5f), table);
                 continue;
             }
             if (l.Kind == LightKind.Ambient)
@@ -1419,7 +1474,7 @@ internal sealed class Input<T>(Accelerator accelerator) : IDisposable where T : 
     public void Dispose() => buffer?.Dispose();
 }
 
-public enum LightKind { Point, Directional, Ambient, Area, Sky, Room }
+public enum LightKind { Point, Directional, Ambient, Area, Surroundings }
 
 public struct LightData
 {
