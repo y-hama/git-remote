@@ -292,7 +292,7 @@ public sealed class SceneWorld : IWorld
             {
                 var (node, trait) = (matter[k].Node, matter[k].Node.Trait(TraitKeys.Heat)!);
                 return new HeatedBody(k, BodyShape.Of(node, Pose.Identity, meshes)!, scene.WorldPose(node.Id), new(matter[k].Body.Material.Density, trait.Real("conductivity"), trait.Real("capacity"), trait.Real("emissivity")) { Latent = trait.Real("latent"), Melting = trait.Real("melting"), Expansion = trait.Real("linearExpansion") },
-                    trait.Real("temperature"), new(trait.Real("surroundings"), trait.Real("transfer")), matter[k].Body.Material);
+                    trait.Real("temperature"), new(trait.Real("surroundings"), trait.Real("transfer")), matter[k].Body.Material) { Curves = HeatCurvesOf(scene, node, trait) };
             })], solids!, detail.HeatCells, water, field, rigid.Length);
         // 熱の計算より前に決まった、今は無い物。
         for (var i = 0; heat is not null && i < rigid.Length + elastic.Length; i++)
@@ -1114,6 +1114,15 @@ public sealed class SceneWorld : IWorld
     }
 
     /// <summary>空気と同じ重さの気体とみなした音速 [m/s]。</summary>
+    /// <summary>材質に連動している熱伝導率と比熱が温度の表を持てば、計算中の温度で読む。上書きした値は変えない。</summary>
+    private static HeatCurves? HeatCurvesOf(Scene scene, SceneObject node, Trait trait)
+    {
+        var material = Materials.Of(node);
+        HeatCurve? Curve(string key) => trait.Follows(key) && Materials.Read(scene, material, key)?.Entry.Table is { IsEmpty: false } table ? new(table) : null;
+        var (conductivity, capacity) = (Curve("conductivity"), Curve("capacity"));
+        return conductivity is null && capacity is null ? null : new(trait.Real("temperature"), conductivity, capacity);
+    }
+
     private static double GasSpeed(SceneObject gas, double temperature) => Math.Sqrt(gas.Trait(TraitKeys.Gas)!.Real("ratio") * 287 * temperature);
 
     private static double Volume(BodyShape s) => (s.Max.X - s.Min.X) * (s.Max.Y - s.Min.Y) * (s.Max.Z - s.Min.Z);

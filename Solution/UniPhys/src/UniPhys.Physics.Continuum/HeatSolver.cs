@@ -59,6 +59,11 @@ public sealed class HeatSolver<T, TReal> : IDisposable
     private const int probes = 4;
     /// <summary>融けている途中の格子の、熱容量に掛ける値。</summary>
     private const double Mush = 1e6;
+    /// <summary>
+    /// 温度で変わる性質を読み直す、温度の変化 [K]。これより小さい間は、前の値を使う。
+    /// 表の値は 1 K で 1% も変わらないので、この遅れによる値の誤差は 0.5% より小さい。熱の量は、これによらず保つ。
+    /// </summary>
+    private const double Stale = 0.5;
     /// <summary>融けている格子を決め直す回数の上限。</summary>
     private const int rounds = 50;
     /// <summary>1 − 1/√2。</summary>
@@ -71,6 +76,14 @@ public sealed class HeatSolver<T, TReal> : IDisposable
     private readonly int[] starts;
     private readonly HeatCell<double>[] made;
     private readonly double[] given;
+    /// <summary>今の温度で読んだ性質。温度で変わる物が無ければ、made と同じ値。</summary>
+    private readonly HeatCell<double>[] live;
+    private readonly HeatCurves?[] curves;
+    private readonly int[] owner;
+    private readonly bool varies;
+    /// <summary>性質を読んだ時の温度 [K]。</summary>
+    private readonly double[] read;
+    private (IReadOnlyList<(int A, int B, double Area)> Pairs, (int Cell, double Area)[] Wet) touched = ([], []);
     private bool isGiven;
     private readonly MemoryBuffer1D<HeatCell<T>, Stride1D.Dense> cells;
     private readonly MemoryBuffer1D<HeatTouch<T>, Stride1D.Dense> touches;
@@ -112,13 +125,14 @@ public sealed class HeatSolver<T, TReal> : IDisposable
         Capacity = made.Sum(c => c.Capacity);
         // 単精度でも小さな温度差を失わないよう、平均の温度からの差で計算する。
         origin = initial.Select((t, i) => t * made[i].Capacity).Sum() / Capacity;
-        static Vec3<T> Real(Vec3<double> v) => new(TReal.From(v.X), TReal.From(v.Y), TReal.From(v.Z));
-        cells = accelerator.Allocate1D(Array.ConvertAll(made, c => new HeatCell<T>
-        {
-            Capacity = TReal.From(c.Capacity), Lower = Real(c.Lower), Upper = Real(c.Upper), Surface = TReal.From(c.Surface), Depth = TReal.From(c.Depth), Glow = TReal.From(c.Glow),
-            Outside = TReal.From(c.Outside - origin), Transfer = TReal.From(c.Transfer), Latent = TReal.From(c.Latent), Melting = TReal.From(c.Melting - origin),
-            LowerX = c.LowerX, UpperX = c.UpperX, LowerY = c.LowerY, UpperY = c.UpperY, LowerZ = c.LowerZ, UpperZ = c.UpperZ,
-        }));
+        live = [.. made];
+        curves = [.. bodies.Select(b => b.Curves)];
+        varies = curves.Any(c => c is not null);
+        owner = new int[count];
+        for (var b = 0; b < shapes.Length; b++)
+            Array.Fill(owner, b, starts[b], starts[b + 1] - starts[b]);
+        read = [.. Enumerable.Range(0, count).Select(i => curves[owner[i]]?.Reference ?? initial[i])];
+        cells = accelerator.Allocate1D(Array.ConvertAll(made, Device));
         touches = accelerator.Allocate1D<HeatTouch<T>>(count);
         links = accelerator.Allocate1D<HeatLink<T>>(16);
         Touch([]);
@@ -140,6 +154,84 @@ public sealed class HeatSolver<T, TReal> : IDisposable
         combine = accelerator.LoadKernel<int, T, T, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>>(CombineBlock);
     }
 
+    private HeatCell<T> Device(HeatCell<double> c)
+    {
+        static Vec3<T> Real(Vec3<double> v) => new(TReal.From(v.X), TReal.From(v.Y), TReal.From(v.Z));
+        return new HeatCell<T>
+        {
+            Capacity = TReal.From(c.Capacity), Lower = Real(c.Lower), Upper = Real(c.Upper), Surface = TReal.From(c.Surface), Depth = TReal.From(c.Depth), Glow = TReal.From(c.Glow),
+            Outside = TReal.From(c.Outside - origin), Transfer = TReal.From(c.Transfer), Latent = TReal.From(c.Latent), Melting = TReal.From(c.Melting - origin),
+            LowerX = c.LowerX, UpperX = c.UpperX, LowerY = c.LowerY, UpperY = c.UpperY, LowerZ = c.LowerZ, UpperZ = c.UpperZ,
+        };
+    }
+
+    /// <summary>温度が変わった分、熱伝導率と比熱を読み直す。</summary>
+    private void Reread()
+    {
+        var now = Temperatures();
+        if (!now.Where((t, i) => curves[owner[i]] is not null && Math.Abs(t - read[i]) > Stale).Any())
+            return;
+        var conducts = new double[made.Length];
+        for (var i = 0; i < made.Length; i++)
+        {
+            conducts[i] = 1;
+            if (curves[owner[i]] is not { } curve)
+                continue;
+            read[i] = now[i];
+            if (curve.Conductivity is { } k)
+                conducts[i] = k.At(now[i]) / k.At(curve.Reference);
+        }
+        for (var i = 0; i < made.Length; i++)
+        {
+            if (curves[owner[i]] is not { } curve)
+                continue;
+            var (c, own) = (made[i], conducts[i]);
+            // 隣との熱の通り道は、2つの格子の抵抗の直列。同じ物の中なので、比の調和平均を掛ける。
+            double Path(double path, int other) => path * 2 * own * conducts[other] / (own + conducts[other]);
+            live[i] = c with
+            {
+                Capacity = curve.Capacity is { } heat ? c.Capacity * heat.At(read[i]) / heat.At(curve.Reference) : c.Capacity,
+                Depth = c.Depth / own,
+                Lower = new(Path(c.Lower.X, c.LowerX), Path(c.Lower.Y, c.LowerY), Path(c.Lower.Z, c.LowerZ)),
+                Upper = new(Path(c.Upper.X, c.UpperX), Path(c.Upper.Y, c.UpperY), Path(c.Upper.Z, c.UpperZ)),
+            };
+        }
+        cells.CopyFromCPU(Array.ConvertAll(live, Device));
+        Touch(touched.Pairs, touched.Wet);
+    }
+
+    /// <summary>
+    /// 1ステップで受けた熱（読んだ比熱 × 温度の変化）を、比熱の表の積分に直す。比熱がステップの途中で変わっても、熱の量が保たれる。
+    /// </summary>
+    private void Settle(double[] before)
+    {
+        var after = Temperatures();
+        var changed = false;
+        for (var i = 0; i < made.Length; i++)
+            if (curves[owner[i]]?.Capacity is { } heat && after[i] != before[i])
+            {
+                after[i] = heat.Raise(before[i], heat.At(read[i]) * (after[i] - before[i]));
+                changed = true;
+            }
+        if (changed)
+            warmth.CopyFromCPU(Array.ConvertAll(after, t => TReal.From(t - origin)));
+    }
+
+    /// <summary>融ける物がある時、このステップで融けたり固まったりしうるか。</summary>
+    private bool Crossed(double[] temperatures)
+    {
+        var share = melted.GetAsArray1D();
+        for (var i = 0; i < made.Length; i++)
+        {
+            if (made[i].Latent <= 0)
+                continue;
+            var part = TReal.ToDouble(share[i]);
+            if (part > 0 && part < 1 || part == 0 && temperatures[i] > made[i].Melting || part == 1 && temperatures[i] < made[i].Melting)
+                return true;
+        }
+        return false;
+    }
+
     public double Time { get; private set; }
     /// <summary>連立方程式を解くための繰り返しの、これまでの合計。</summary>
     public long Iterations { get; private set; }
@@ -154,20 +246,21 @@ public sealed class HeatSolver<T, TReal> : IDisposable
     public int Find(int body, Vector3D p) => shapes[body].Find(p) is >= 0 and var id ? starts[body] + id : -1;
     public int Start(int body) => starts[body];
     /// <summary>格子の中の物の真ん中から表面までの、熱の通りにくさ [m²·K/W] と、1 K 温めるのに要る熱 [J/K]。</summary>
-    public (double Depth, double Capacity) Skin(int cell) => (made[cell].Depth, made[cell].Capacity);
+    public (double Depth, double Capacity) Skin(int cell) => (live[cell].Depth, live[cell].Capacity);
 
     /// <summary>触れている格子の組と、その面積を置き換える。触れた所の表面は、外へ熱を出さなくなる。</summary>
     /// <param name="wet">水に覆われた表面を持つ格子と、その面積。空気へは熱を出さない。水とのやり取りは Add で加える。</param>
     public void Touch(IReadOnlyList<(int A, int B, double Area)> pairs, IEnumerable<(int Cell, double Area)>? wet = null)
     {
+        touched = (pairs, wet?.ToArray() ?? []);
         var bare = Array.ConvertAll(made, c => c.Surface);
-        foreach (var (cell, area) in wet ?? [])
+        foreach (var (cell, area) in touched.Wet)
             bare[cell] -= area;
         var both = new List<(int From, int To, double Path)>();
         foreach (var (a, b, area) in pairs)
         {
             (bare[a], bare[b]) = (bare[a] - area, bare[b] - area);
-            var path = area / (made[a].Depth + made[b].Depth);
+            var path = area / (live[a].Depth + live[b].Depth);
             both.Add((a, b, path));
             both.Add((b, a, path));
         }
@@ -197,7 +290,10 @@ public sealed class HeatSolver<T, TReal> : IDisposable
         var changed = new HeatCell<T>[count];
         cells.View.SubView(from, count).CopyToCPU(changed);
         for (var i = 0; i < count; i++)
+        {
             (changed[i].Glow, changed[i].Transfer) = present ? (TReal.From(made[from + i].Glow), TReal.From(made[from + i].Transfer)) : (T.Zero, T.Zero);
+            (live[from + i].Glow, live[from + i].Transfer) = present ? (made[from + i].Glow, made[from + i].Transfer) : (0, 0);
+        }
         cells.View.SubView(from, count).CopyFromCPU(changed);
     }
 
@@ -213,10 +309,24 @@ public sealed class HeatSolver<T, TReal> : IDisposable
         var part = TReal.From(gamma * time);
         if (isGiven)
             source.CopyFromCPU(Array.ConvertAll(given, g => TReal.From(g / time)));
-        if (melts)
+        if (varies)
+            Reread();
+        // 融ける物があっても、このステップで融けも固まりもしなければ、2次精度の方法で進める。
+        var before = melts || varies ? Temperatures() : null;
+        if (melts && Crossed(before!))
             Melt(time);
         else
+        {
+            var saved = melts ? warmth.GetAsArray1D() : null;
             Conduct(time, part);
+            if (melts && Crossed(Temperatures()))
+            {
+                warmth.CopyFromCPU(saved!);
+                Melt(time);
+            }
+            else if (varies)
+                Settle(before!);
+        }
         Time += time;
         if (isGiven)
         {
@@ -300,7 +410,17 @@ public sealed class HeatSolver<T, TReal> : IDisposable
 
     /// <summary>基準の温度（時刻0の平均）から測った、すべての物体が持つ熱 [J]。</summary>
     /// <remarks>融けた分の潜熱も含む。</remarks>
-    public double Heat() => Sensible() + (melts ? melted.GetAsArray1D().Select((f, i) => TReal.ToDouble(f) * made[i].Latent).Sum() : 0);
+    public double Heat() => Enthalpy() + (melts ? melted.GetAsArray1D().Select((f, i) => TReal.ToDouble(f) * made[i].Latent).Sum() : 0);
+
+    private double Enthalpy()
+    {
+        if (!varies)
+            return Sensible();
+        var temperatures = Temperatures();
+        return made.Index().Sum(c => curves[owner[c.Index]] is { Capacity: { } heat } curve
+            ? c.Item.Capacity / heat.At(curve.Reference) * heat.Integral(origin, temperatures[c.Index])
+            : c.Item.Capacity * (temperatures[c.Index] - origin));
+    }
 
     private double Sensible() => warmth.GetAsArray1D().Select((w, i) => TReal.ToDouble(w) * made[i].Capacity).Sum();
 

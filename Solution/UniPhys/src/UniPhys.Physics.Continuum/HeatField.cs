@@ -8,7 +8,10 @@ namespace UniPhys.Physics.Continuum;
 /// <param name="Shape">物体に固定した座標での形。</param>
 /// <param name="Elastic">熱による変形と応力を求めるための、硬さ。</param>
 /// <param name="Start">時刻0の位置と向き。</param>
-public sealed record HeatedBody(int Index, BodyShape Shape, Pose Start, HeatMaterial Material, double Temperature, HeatSurroundings Outside, ElasticMaterial Elastic);
+public sealed record HeatedBody(int Index, BodyShape Shape, Pose Start, HeatMaterial Material, double Temperature, HeatSurroundings Outside, ElasticMaterial Elastic)
+{
+    public HeatCurves? Curves { get; init; }
+}
 
 /// <summary>シーンの剛体と弾性体の温度。物体に固定した格子で解き、触れ合う所の伝導と、摩擦や衝突で出た熱を加える。</summary>
 public sealed class HeatField : IDisposable
@@ -60,7 +63,7 @@ public sealed class HeatField : IDisposable
         (this.bodies, this.solids, this.water) = ([.. bodies], solids, water?.Heat is null ? null : water);
         places = bodies.Index().ToDictionary(b => b.Item.Index, b => b.Index);
         grids = [.. bodies.Select(b => Divide(b.Shape, (double)maxCells / bodies.Count))];
-        solver = new(accelerator, [.. bodies.Select((b, i) => new HeatBody(grids[i], p => b.Shape.Contains(b.Shape.Min + p) ? b.Material : null, _ => b.Temperature, b.Outside))]);
+        solver = new(accelerator, [.. bodies.Select((b, i) => new HeatBody(grids[i], p => b.Shape.Contains(b.Shape.Min + p) ? b.Material : null, _ => b.Temperature, b.Outside) { Curves = b.Curves })]);
         stresses = [.. bodies.Select((b, i) =>
         {
             if (b.Material.Expansion <= 0)
