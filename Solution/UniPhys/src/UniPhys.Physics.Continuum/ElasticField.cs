@@ -537,6 +537,10 @@ public sealed partial class ElasticField : IElasticField
             if (KeepsHeat)
                 foreach (var (k, other, point, released) in r.Solver.TakeRubs())
                     warmed.Add((r.Members[k], Math.Max(-1, other), other < 0 ? r.Members[-1 - other] : -1, point + Origin(r.Area), released));
+            if (r.Solver.Yields)
+                foreach (var (k, point, released) in r.Solver.TakeReleased())
+                    if (KeepsHeat)
+                        warmed.Add((r.Members[k], -1, r.Members[k], point + Origin(r.Area), released));
             var cells = r.Solver.Read();
             foreach (var (i, m) in Observe(r, cells))
             {

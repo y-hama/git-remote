@@ -1114,7 +1114,10 @@ public sealed class SceneWorld : IWorld
         var spin = dynamics.Vector("angularVelocity");
         var velocity = dynamics.Vector("velocity");
         // 剛体のヤング率は、触れた面の力の分け方にだけ使う。
-        var material = new ElasticMaterial(dynamics.Real("density"), dynamics.Real("young"), dynamics.Real("poisson"));
+        var material = new ElasticMaterial(dynamics.Real("density"), dynamics.Real("young"), dynamics.Real("poisson"))
+        {
+            Plasticity = dynamics.Real("yield") is > 0 and var yield ? new(yield, dynamics.Real("hardening"), dynamics.Real("tensileStrength")) : null,
+        };
         var world = scene.WorldPose(node.Id);
         var body = new ContinuumBody(material, shape.Contains, shape.Min, shape.Max, p => velocity + Vector3D.Cross(spin, p - shape.Center))
         {

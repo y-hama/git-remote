@@ -21,6 +21,7 @@ public interface IReal<T>
     static abstract long ToLong(T value);
     static abstract T Sqrt(T value);
     static abstract T Exp(T value);
+    static abstract T Log(T value);
     static abstract T Sin(T value);
     static abstract T Cos(T value);
     static abstract T Atan2(T y, T x);
@@ -40,6 +41,7 @@ public readonly struct Fp32 : IReal<float>
     public static long ToLong(float value) => (long)value;
     public static float Sqrt(float value) => XMath.Sqrt(value);
     public static float Exp(float value) => XMath.Exp(value);
+    public static float Log(float value) => XMath.Log(value);
     public static float Sin(float value) => XMath.Sin(value);
     public static float Cos(float value) => XMath.Cos(value);
     public static float Atan2(float y, float x) => XMath.Atan2(y, x);
@@ -58,6 +60,7 @@ public readonly struct Fp64 : IReal<double>
     public static long ToLong(double value) => (long)value;
     public static double Sqrt(double value) => XMath.Sqrt(value);
     public static double Exp(double value) => XMath.Exp(value);
+    public static double Log(double value) => XMath.Log(value);
     public static double Sin(double value) => XMath.Sin(value);
     public static double Cos(double value) => XMath.Cos(value);
     public static double Atan2(double y, double x) => XMath.Atan2(y, x);
