@@ -1,4 +1,4 @@
-using ILGPU;
+﻿using ILGPU;
 using ILGPU.Runtime;
 using ILGPU.Runtime.CPU;
 using UniPhys.Core;
@@ -22,10 +22,10 @@ public sealed class ScreenBatch : IRigidMotion
     private readonly Vector3D gravity;
 
     /// <exception cref="BatchException">この計算では、まだ扱えない。</exception>
-    public ScreenBatch(IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<int> group, Vector3D gravity, IReadOnlyList<RigidJoint> joints, IReadOnlyList<BodyRule>? rules = null)
+    public ScreenBatch(IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<int> group, Vector3D gravity, IReadOnlyList<RigidJoint> joints, IReadOnlyList<BodyRule>? rules = null, Medium? medium = null)
     {
         // 画面は1世界なので、触れる点の上限は大きく取る。超えると計算を止める。
-        batch = new(device.Value.Accelerator, 1, bodies, group, gravity, joints, contacts: 64 + 40 * bodies.Count, rules: rules);
+        batch = new(device.Value.Accelerator, 1, bodies, group, gravity, joints, contacts: 64 + 40 * bodies.Count, rules: rules, medium: medium);
         batch.Settle();
         groups = [.. group];
         var still = group.Where((_, i) => bodies[i].Fixed).ToHashSet();

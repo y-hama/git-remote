@@ -1,4 +1,4 @@
-using System.Collections.Immutable;
+﻿using System.Collections.Immutable;
 using ILGPU.Runtime;
 using UniPhys.Core;
 
@@ -99,6 +99,7 @@ public sealed class SceneWorld : IWorld
     /// <summary>温度を計算する剛体の番号と、計算できない物体の名前。</summary>
     private readonly int[] heated = [];
     private readonly Vector3D gravity;
+    private readonly Medium surrounding;
     private readonly Pose[] elasticPoses;
     /// <summary>「一体」グループの中に置いた関節。</summary>
     private readonly HashSet<Guid> grouped;
@@ -164,6 +165,7 @@ public sealed class SceneWorld : IWorld
         CheckOverlap(items, Passing(scene));
         CheckLifetimes(scene, items);
         gravity = scene.Gravity;
+        surrounding = scene.Nodes.Values.OfType<SceneObject>().Any(n => n.Trait(TraitKeys.Gas) is not null) ? Medium.Vacuum : scene.Medium;
         var all = items.Select(i => (i.Body, i.Shape)).ToArray();
         items = [.. items.Select((i, k) => i.Body.Fixed ? i : i with
         {
@@ -213,6 +215,8 @@ public sealed class SceneWorld : IWorld
             if (motion is null)
             {
                 solids = new(own, sizes, group, gravity, joints: [.. joints.Select(j => j.Joint)]);
+                // 気体を計算している場面では、気体が媒質の代わりになる。流体の中の分は、流体の計算が力を働かせる。
+                solids.Surround(surrounding, fluid?.Shape.Min ?? default, fluid?.Shape.Max ?? default);
                 remote = new(solids, rigid.Length);
                 motion = solids;
             }
@@ -473,7 +477,7 @@ public sealed class SceneWorld : IWorld
         try
         {
             SceneBatch.CheckPull(bodies, group);
-            return new(bodies, group, gravity, [.. joints.Select(j => j.Joint)]);
+            return new(bodies, group, gravity, [.. joints.Select(j => j.Joint)], medium: surrounding);
         }
         catch (BatchException)
         {
@@ -492,7 +496,7 @@ public sealed class SceneWorld : IWorld
         var order = keys.Distinct().ToList();
         try
         {
-            return new(bodies, [.. keys.Select(k => order.IndexOf(k))], gravity, [.. joints.Select(j => j.Joint)], rules);
+            return new(bodies, [.. keys.Select(k => order.IndexOf(k))], gravity, [.. joints.Select(j => j.Joint)], rules, surrounding);
         }
         catch (BatchException e)
         {
@@ -842,6 +846,13 @@ public sealed class SceneWorld : IWorld
         return bodies.IsEmpty ? null : new(Math.Min(heat?.Low ?? double.PositiveInfinity, water?.Range.Low ?? double.PositiveInfinity), Math.Max(heat?.High ?? double.NegativeInfinity, water?.Range.High ?? double.NegativeInfinity), bodies);
     }
 
+    /// <summary>付加質量を省いた大きさ。最も軽い（密度の小さい）動く物で決まる。</summary>
+    private double AddedMass()
+    {
+        var around = surrounding.Kind == MediumKind.Air ? Aerodynamics<double, Fp64>.At(AirShape.Data(surrounding), 0).Density : surrounding.Density;
+        return 0.5 * around / rigid.Where(i => !i.Body.Fixed).Select(i => i.Body.Material.Density).DefaultIfEmpty(double.PositiveInfinity).Min();
+    }
+
     private IEnumerable<Approximation> Approximations(double fastest)
     {
         const double light = 299_792_458;
@@ -1007,6 +1018,18 @@ public sealed class SceneWorld : IWorld
         if (charges is not null)
             yield return new(new($"帯電した物体（{charges.Count}個）", $"Charged bodies ({charges.Count})"), new("クーロンの法則（光がすぐに届く）と四重極まで。電荷は物体の中に一様に分布して動かない（絶縁体）。動く電荷が作る磁場と、磁石から受ける力は扱わない", "Coulomb's law (light arrives at once) up to the quadrupole; charge is uniform and fixed in the body (insulator); magnetic effects of moving charges are left out"),
                 new("(最も速い物体の速さ ÷ 光速)²", "(Fastest body ÷ speed of light)²"), fastest * fastest / (light * light), 1e-4);
+        if (surrounding.Kind != MediumKind.Vacuum && rigid.Length > 0)
+        {
+            yield return new(new("周りの媒質の力", "Forces from the surrounding medium"),
+                new("流れは解かず、物ごとの式で求める。球の抗力は Clift–Gauvin と Morrison の式（測定との差は数 %、Re 10⁵ 以上は 10～25 %）。ほかの形は、面にまっすぐ当たる時が Hoerner の測定値、斜めの時は推定で 30 % ほどの差がありうる。物の後ろの風よけ、地面の近くの効果、表面の粗さ（球の縫い目やくぼみ）、渦による揺れは無い。媒質は物に押しのけられても動かない",
+                    "Flow is not solved; per-body formulas. Sphere drag: Clift–Gauvin and Morrison (a few % from measurements, 10–25% above Re 1e5). Other shapes: Hoerner's values for flow square on a face; about 30% possible at other angles (estimate). No shielding by other bodies, ground effect, surface roughness (seams, dimples) or vortex shedding. The medium does not move when pushed"),
+                new("測定にもとづく式", "Formulas from measurements"));
+            yield return new(new("付加質量（加速する時に周りを動かす分）", "Added mass (the medium dragged along when accelerating)"), new("省く", "Left out"),
+                new("0.5 × 媒質の密度 ÷ 物の密度（球の値）の最大", "Largest 0.5 × medium density ÷ body density (value for a sphere)"), AddedMass(), 0.05)
+            {
+                Advice = new("軽い物や水の中では、加速の速さが実際より大きくなります", "For light bodies or in water, accelerations come out larger than in reality"),
+            };
+        }
         if (gravity != Vector3D.Zero)
             yield return new(new("一様な重力", "Uniform gravity"), new("遠くの大きな天体の引力を一様とみなす", "Pull of a large distant body taken as uniform"), new("シーンの設定", "Scene setting"));
         if (Math.Max(motion?.DeepestPotential ?? 0, field?.Attraction.Depth ?? 0) is > 0 and var depth)
