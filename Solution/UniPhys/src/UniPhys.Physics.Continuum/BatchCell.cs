@@ -17,6 +17,8 @@ public struct BatchLayout
     public int Ways, Span, RowSpan;
     /// <summary>力積の行どうしの効き方を、行列で持つ時の、行の数の上限。</summary>
     public int Dense;
+    /// <summary>まとめて解く行が、全体のどの行か（整数の作業場所）。物ごとの、力の伝わる組の印（整数の作業場所）。</summary>
+    public int RowMapAt, IslandAt;
     /// <summary>速さの内訳を測る時だけ使う。1 は姿勢と質量の行列まで、2 は触れる点を探すまでで止め、状態を進めない。0 は普通に進める。</summary>
     public int Stage;
     /// <summary>帯電した物体があるか。無い世界では、電気の力の計算をしない。</summary>
@@ -81,8 +83,10 @@ internal static class BatchSize
     public const int MostPoints = 96;
     /// <summary>稜線どうしの向きを調べる時に、片側で覚える線の数の上限。</summary>
     public const int MostEdges = 12;
-    /// <summary>これより行が多い時は、連立方程式を解くより、1つずつ直す方が速い。</summary>
-    public const int MostDense = 48;
+    /// <summary>これより行が少なければ、初めから連立方程式にまとめて解く。多ければ、1つずつ直す方が速いので、先に直し、解き残しがある時だけまとめて解く。</summary>
+    public const int DirectFirst = 48;
+    /// <summary>まとめて解ける行の数の上限（力の伝わる組ごと）。1つの世界の行列は行の2乗の大きさになる。</summary>
+    public const int MostDense = 192;
     /// <summary>
     /// 解けたとみなす、残った速さの誤り ÷ 力積が作る速さの変化。単精度の丸め（2^-23）の 64 倍。
     /// 画面（倍精度）と学習（単精度）で同じになるよう、精度によらない値にする。

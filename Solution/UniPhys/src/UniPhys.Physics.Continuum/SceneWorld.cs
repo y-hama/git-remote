@@ -76,7 +76,7 @@ public sealed class SceneWorld : IWorld
     private double churned;
     private readonly IElasticField? field;
     private readonly RigidSolver? solids;
-    /// <summary>剛体の動き。関節があり、ほかの物理と組み合わせないシーンでは <see cref="ScreenBatch"/>、ほかは <see cref="solids"/>。</summary>
+    /// <summary>剛体の動き。ほかの物理と組み合わせないシーンでは、学習と同じ <see cref="ScreenBatch"/>、ほかは <see cref="solids"/>。</summary>
     private readonly IRigidMotion? motion;
     private readonly (SceneObject Node, RigidJoint Joint, Pose Start)[] joints = [];
     /// <summary>関節の特性の、今の値。モーターの項目は、再生中にも変わる。</summary>
@@ -171,9 +171,7 @@ public sealed class SceneWorld : IWorld
         {
             Deformation = Math.Max(RigidLimit.OfWeight(i.Body, i.Shape, gravity.Length), i.Model == "auto" ? RigidLimit.OfImpact(i.Body, RigidLimit.FastestImpact(all, k, gravity)) : 0),
         })];
-        elastic = [.. items.Where(i => i.Group is null && (i.Model == "elastic" || fluid is null && i.Model == "auto" && !SceneRules.Ruled(i.Node) && i.Body.Pivot is null && !joined.Contains(i.Node.Id) && !SceneMagnets.Is(i.Node) && i.Deformation >= RigidLimit.Bound))];
-        if (fluid is not null && elastic.Length > 0)
-            throw Fail(elastic[0], "を計算できません。流体のあるシーンでは、弾性体はまだ動かせません。「変形」を「剛体」か「自動」にしてください", "cannot be computed; elastic bodies cannot be combined with a fluid yet. Set its deformation to Rigid or Automatic");
+        elastic = [.. items.Where(i => i.Group is null && (i.Model == "elastic" || i.Model == "auto" && !SceneRules.Ruled(i.Node) && i.Body.Pivot is null && !joined.Contains(i.Node.Id) && !SceneMagnets.Is(i.Node) && i.Deformation >= RigidLimit.Bound))];
         rigid = [.. items.Except(elastic)];
         joints = [.. SceneJoints.Read(scene, [.. rigid.Select(i => (i.Node.Id, i.Group))]).Select(j => (j.Node, j.Joint, scene.WorldPose(j.Node.Id)))];
         drives = [.. joints.Select(j => j.Node.Trait(TraitKeys.Joint)!)];
@@ -213,7 +211,7 @@ public sealed class SceneWorld : IWorld
             var combined = hasRules && Combined(scene);
             if (combined)
                 (directed, things, own) = Direct(scene, own, keys);
-            motion = !hasRules ? Jointed(scene, own, group, gravity) : combined ? null : Scripted(scene, own, keys, gravity);
+            motion = !hasRules ? Alone(scene, own, group, gravity) : combined ? null : Scripted(scene, own, keys, gravity);
             if (motion is null)
             {
                 solids = new(own, sizes, group, gravity, joints: [.. joints.Select(j => j.Joint)]);
@@ -244,6 +242,8 @@ public sealed class SceneWorld : IWorld
             // 比べるための別の解き方は、物の出入りと条件の動きを持たない。
             if (field is not ElasticField && elastic.FirstOrDefault(i => SceneRules.Ruled(i.Node) || Lifetime.Of(i.Node) != Lifetime.Always) is { } unsupported)
                 throw Fail(unsupported, "を計算できません。MPM（比べるための解き方）の弾性体は、現れたり消えたり、条件で動いたりできません。解き方を GPR にしてください", "cannot be computed; elastic bodies solved by MPM cannot appear, disappear or be moved by rules. Use GPR");
+            if (fluid is not null && field is not ElasticField)
+                throw Fail(elastic[0], "を計算できません。MPM（比べるための解き方）の弾性体は、流体と一緒に計算できません。解き方を GPR にしてください", "cannot be computed; elastic bodies solved by MPM cannot be combined with a fluid. Use GPR");
         }
         if (directed is not null)
         {
@@ -269,13 +269,15 @@ public sealed class SceneWorld : IWorld
             // 条件で置き直す物と、出入りする動かない物は、水の固体の形を毎回調べ直す。
             var held = Enumerable.Range(0, rigid.Length).Where(k => ruled.Any(r => !r.Ghost && r.Held && r.Id == (rigid[k].Group ?? rigid[k].Node.Id))
                 || rigid[k].Body.Fixed && lifetimes[k] != Lifetime.Always).ToHashSet();
+            var wet = field as ElasticField;
+            wet?.Wet();
             water = new(accelerator, material, fluid.Shape, trait.Vector("velocity"), gravity, solids, [.. rigid.Select(i => (i.Shape.Min, i.Shape.Max, i.Body.Fixed))], [.. movers.Select(m => m.Members)], detail.WaterCells, idle,
                 fluid.Node.Trait(TraitKeys.Heat) is not { } warm ? null : new(warm.Real("conductivity"), warm.Real("capacity"), trait.Real("expansion"), _ => warm.Real("temperature"))
                 {
                     Emissivity = warm.Real("emissivity"), Outside = new(warm.Real("surroundings"), warm.Real("transfer")),
                     Thickening = trait.Real("thickening") is > 0 and var tenfold ? (tenfold, warm.Real("temperature")) : null,
-                }, held: held);
-            foreach (var i in rigid)
+                }, held: held, soft: wet, softBodies: [.. elastic.Where((_, k) => softPresent[k]).Select(i => i.Body)]);
+            foreach (var i in rigid.Concat(elastic))
                 if (i.Shape.HalfThickness < water.CellSize * (i.Body.Fixed ? 0.75 : 1.5))
                 {
                     var thin = new LocalizedText($"{2 * i.Shape.HalfThickness:G2}", $"{2 * i.Shape.HalfThickness:G2}");
@@ -283,7 +285,7 @@ public sealed class SceneWorld : IWorld
                     water.Dispose();
                     throw Fail(i, $"（厚さ {thin.Ja} m）は、流体の格子に比べて薄すぎるため計算できません。厚さを {least} m より大きくするか、容器を小さくしてください", $"(thickness {thin.En} m) is too thin for the grid of the fluid. Make it thicker than {least} m or use a smaller container");
                 }
-            var moving = rigid.Where(i => !i.Body.Fixed).ToArray();
+            var moving = rigid.Concat(elastic).Where(i => !i.Body.Fixed).ToArray();
             thinnest = moving.MinBy(i => i.Shape.HalfThickness);
             finest = moving.Prepend(fluid)
                 .Select(i => (i.Node.Name, WaterLimit.OfTension(2 * i.Shape.HalfThickness, material.Density, gravity.Length, trait.Vector("velocity").Length)))
@@ -296,7 +298,7 @@ public sealed class SceneWorld : IWorld
             {
                 var (node, trait) = (matter[k].Node, matter[k].Node.Trait(TraitKeys.Heat)!);
                 return new HeatedBody(k, BodyShape.Of(node, Pose.Identity, meshes)!, scene.WorldPose(node.Id), new(matter[k].Body.Material.Density, trait.Real("conductivity"), trait.Real("capacity"), trait.Real("emissivity")) { Latent = trait.Real("latent"), Melting = trait.Real("melting"), Expansion = trait.Real("linearExpansion") },
-                    trait.Real("temperature"), new(trait.Real("surroundings"), trait.Real("transfer")), matter[k].Body.Material);
+                    trait.Real("temperature"), new(trait.Real("surroundings"), trait.Real("transfer")), matter[k].Body.Material) { Curves = HeatCurvesOf(scene, node, trait) };
             })], solids!, detail.HeatCells, water, field, rigid.Length);
         // 熱の計算より前に決まった、今は無い物。
         for (var i = 0; heat is not null && i < rigid.Length + elastic.Length; i++)
@@ -324,7 +326,8 @@ public sealed class SceneWorld : IWorld
         grouped = [.. joints.Select(j => j.Node.Id).Where(id => scene.UnifiedRoot(id) is not null)];
         elasticPoses = [.. elastic.Select(i => scene.WorldPose(i.Node.Id))];
         // 太陽系のように遅い動きだけのシーンでは、長い刻みで進める。
-        TimeStep = field?.TimeStep ?? idle;
+        // 水の中の弾性体は、水が自分の刻みで進める。
+        TimeStep = water is null ? field?.TimeStep ?? idle : idle;
         var states = field?.Look() ?? [];
         pressed = [.. states.Select((s, i) => RigidLimit.OfOwnPull(elastic[i].Body, s.Totals.Mass))];
         centers = placed;
@@ -433,11 +436,11 @@ public sealed class SceneWorld : IWorld
     {
         if (!Loadable(id))
             throw new InvalidOperationException("力を加えられるのは、剛体のソルバで解く、動く物だけです");
-        solids!.SetLoad(movers.First(m => m.Id == id).Members[0], force, torque);
+        motion!.SetLoad(movers.First(m => m.Id == id).Members[0], force, torque);
     }
 
     /// <summary>物に <see cref="Load"/> で力を加えられるか。</summary>
-    public bool Loadable(Guid id) => solids is not null && movers.FirstOrDefault(m => m.Id == id).Members is [var member, ..] && solids.Movable(member);
+    public bool Loadable(Guid id) => motion is not null && movers.FirstOrDefault(m => m.Id == id).Members is [var member, ..] && motion.Movable(member);
 
     /// <summary>関節の、今の状態。</summary>
     public JointState Joint(Guid id) => motion!.JointAt(Array.FindIndex(joints, j => j.Node.Id == id));
@@ -456,10 +459,11 @@ public sealed class SceneWorld : IWorld
         return new(Near(acting.Drive, wanted.Drive), Near(acting.Steer, wanted.Steer), Near(acting.Brake, wanted.Brake), wanted.Target);
     }
 
-    /// <summary>関節のあるシーンで、剛体のほかの物理が無ければ、たくさんの世界と同じ計算で動かす。扱えなければ null。</summary>
-    private ScreenBatch? Jointed(Scene scene, ContinuumBody[] bodies, int[] group, Vector3D gravity)
+    /// <summary>剛体のほかの物理が無ければ、たくさんの世界（学習）と同じ計算で動かす。扱えなければ null。</summary>
+    /// <remarks>重力も関節も無いシーンは、最も速い動きから時間の進め方を決める <see cref="RigidSolver"/> で動かす。</remarks>
+    private ScreenBatch? Alone(Scene scene, ContinuumBody[] bodies, int[] group, Vector3D gravity)
     {
-        if (joints.Length == 0 || fluid is not null || elastic.Length > 0 || scene.Nodes.Values.OfType<SceneObject>().Any(n => SceneMagnets.Is(n)
+        if (joints.Length == 0 && gravity == default || fluid is not null || elastic.Length > 0 || scene.Nodes.Values.OfType<SceneObject>().Any(n => SceneMagnets.Is(n)
             || Lifetime.Of(n) != Lifetime.Always || n.Trait(TraitKeys.Gas) is not null || n.Trait(TraitKeys.Heat) is not null || n.Trait(TraitKeys.Dynamics) is { } d && d.Real("charge") != 0))
             return null;
         try
@@ -513,10 +517,10 @@ public sealed class SceneWorld : IWorld
             DriveJoints();
         }
         // 弾性体があれば、剛体も一緒に進む。
-        if (field is not null)
-            field.Step();
-        else if (water is not null)
+        if (water is not null)
             water.Run(TimeStep);
+        else if (field is not null)
+            field.Step();
         else
             motion?.Run(TimeStep);
         heat?.Run(TimeStep);
@@ -830,9 +834,6 @@ public sealed class SceneWorld : IWorld
         if (ruled.Length > 0)
             yield return new(new("条件で出入りし、動く物", "Bodies ruled by conditions"), new("条件が決めた位置と速度にそのまま置く（力は無限に強い）。弾性体は、全体を同じだけ加速して向かわせる。向きは、弾性体では変えない", "Placed where the rule says (unlimited force); elastic bodies are accelerated uniformly towards it and keep their orientation"),
                 new("保存則は、出入りした分と条件が加えた分を差し引いて確かめる", "Conservation is checked after subtracting what entered, left, and was applied by the rules"));
-        if (motion is ScreenBatch { Measured: false })
-            yield return new(new("運動量と角運動量の確かめ", "Check of momentum and angular momentum"), new("支点や、動かない物につないだ関節のあるシーンでは、まだ確かめない", "Not yet checked in scenes with pivots or joints to fixed things"),
-                new("関節が受ける力を、外との出入りとして測っていない", "The reaction of those joints is not measured as an outside exchange"));
         if (field is not null)
             yield return new(new($"弾性体（{elastic.Length}個）", $"Elastic bodies ({elastic.Length})"), field.Method,
                 new("最も速い物体の速さ ÷ 光速", "Fastest body ÷ speed of light"), fastest / light, 0.01);
@@ -857,8 +858,7 @@ public sealed class SceneWorld : IWorld
         {
             var soft = chosen.Count(i => elastic.Contains(i));
             yield return new(new($"変形を「自動」とした物体（{chosen.Length}個）", $"Bodies with automatic deformation ({chosen.Length})"), new($"弾性体 {soft}個、剛体 {chosen.Length - soft}個", $"{soft} elastic, {chosen.Length - soft} rigid"),
-                fluid is not null ? new("流体のあるシーンでは、すべて剛体とする", "All are rigid in a scene with a fluid")
-                    : new($"見込まれる変形 ÷ 大きさ が {RigidLimit.Bound} 以上なら弾性体。「一体」グループの中と、支点や関節で留めた物体は剛体", $"Elastic if the expected deformation ÷ size is {RigidLimit.Bound} or more; rigid inside unified groups, on pivots and at joints"));
+                new($"見込まれる変形 ÷ 大きさ が {RigidLimit.Bound} 以上なら弾性体。「一体」グループの中と、支点や関節で留めた物体は剛体", $"Elastic if the expected deformation ÷ size is {RigidLimit.Bound} or more; rigid inside unified groups, on pivots and at joints"));
         }
         if ((water?.Unfinished ?? 0) + (heat?.Unfinished ?? 0) is > 0 and var unfinished)
             yield return new(new("解き切れなかった計算", "Unfinished solves"), new("連立方程式を、反復の上限で打ち切った", "Linear solves stopped at the iteration limit"),
@@ -880,6 +880,17 @@ public sealed class SceneWorld : IWorld
                 short_.Cut > 0 ? Math.Max(1, short_.Worst / step) : short_.Worst / step, BatchSize.Exact)
             {
                 Advice = new("接触の力を解き切れていません。エネルギーや運動量が、この誤りの分だけずれます", "Contact forces are not fully solved; energy and momentum drift by this error"),
+            };
+        }
+        if (water is not null && elastic.Length > 0)
+        {
+            var softest = elastic.MinBy(i => i.Body.Material.Lambda + i.Body.Material.Shear * 2 / 3)!;
+            var pressure = fluid!.Node.Trait(TraitKeys.Dynamics)!.Real("density") * gravity.Length * (fluid.Shape.Max.Z - fluid.Shape.Min.Z);
+            yield return new(new("水と弾性体", "Fluid and elastic bodies"), new("水の圧力の式に弾性体の重さと動きを入れて、同時に解く。水圧で弾性体の体積が縮む分は数えない。弾性体の表面で、水は滑る", "Solved together: the pressure equation of the water includes the mass and motion of the elastic bodies. Compression of the bodies by the water pressure is neglected; water slips on their surfaces"),
+                new($"水の深さの圧力 ÷ 体積弾性率。最も柔らかいのは「{softest.Node.Name}」。表面は格子1つ分ほどぼやけ、水の半分の密度の球の動き始めは理論より 4〜15% 速い", $"Pressure at the depth of the water ÷ bulk modulus; softest is \"{softest.Node.Name}\". Surfaces blur over about one cell: a sphere of half the density of water starts 4–15% faster than theory"),
+                pressure / (softest.Body.Material.Lambda + softest.Body.Material.Shear * 2 / 3), 0.01)
+            {
+                Advice = new($"「{softest.Node.Name}」は柔らかいので、水圧で実際には縮みます。その縮みは計算していません", $"\"{softest.Node.Name}\" is soft enough to be squeezed by the water pressure, which is not computed"),
             };
         }
         if (water is not null)
@@ -1137,6 +1148,15 @@ public sealed class SceneWorld : IWorld
     }
 
     /// <summary>空気と同じ重さの気体とみなした音速 [m/s]。</summary>
+    /// <summary>材質に連動している熱伝導率と比熱が温度の表を持てば、計算中の温度で読む。上書きした値は変えない。</summary>
+    private static HeatCurves? HeatCurvesOf(Scene scene, SceneObject node, Trait trait)
+    {
+        var material = Materials.Of(node);
+        HeatCurve? Curve(string key) => trait.Follows(key) && Materials.Read(scene, material, key)?.Entry.Table is { IsEmpty: false } table ? new(table) : null;
+        var (conductivity, capacity) = (Curve("conductivity"), Curve("capacity"));
+        return conductivity is null && capacity is null ? null : new(trait.Real("temperature"), conductivity, capacity);
+    }
+
     private static double GasSpeed(SceneObject gas, double temperature) => Math.Sqrt(gas.Trait(TraitKeys.Gas)!.Real("ratio") * 287 * temperature);
 
     private static double Volume(BodyShape s) => (s.Max.X - s.Min.X) * (s.Max.Y - s.Min.Y) * (s.Max.Z - s.Min.Z);
