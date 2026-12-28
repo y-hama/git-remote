@@ -245,6 +245,26 @@ public static class SchemaCatalog
                 Dimension = Dimension.Angle, Min = Math.PI / 180, Max = 170 * Math.PI / 180,
                 Default = new PropertyValue.Real(Math.PI / 4),
             },
+            new("aperture", PropertyType.Real, new("開口の直径", "Aperture diameter"), new("レンズの開口。0 ならすべての距離がくっきり写る。大きいほどピントから離れた物がぼける（止まっている画面の描き足し、静止画、録画に効く）", "Lens opening. 0 keeps every distance sharp; larger values blur what is away from the focus (applies to the refined view while paused, still images and recordings)"))
+            {
+                Dimension = Dimension.Length, Min = 0, Max = 1,
+                Default = new PropertyValue.Real(0),
+            },
+            new("focusDistance", PropertyType.Real, new("ピントの距離", "Focus distance"), new("ピントを合わせる距離。0 なら注視点までの距離（注視しないカメラは 8 m）", "Distance in focus. 0 uses the distance to the gaze target (8 m if the camera does not look at a target)"))
+            {
+                Dimension = Dimension.Length, Min = 0, Max = 1e6,
+                Default = new PropertyValue.Real(0),
+            },
+            new("electrons", PropertyType.Real, new("白にあたる電子の数", "Electrons at white"), new("画面の白にあたる明るさで、素子の1画素（色ごと）にたまる電子の数。少ないほど雑音が多い（暗い所で感度を上げた撮影と同じ）。小型のカメラの低感度でおよそ 5000、高感度で数百。0 なら雑音なし", "Electrons collected per pixel and color at screen white; fewer electrons mean more noise (like raising the sensitivity in the dark). About 5000 for a small camera at low sensitivity, a few hundred at high sensitivity. 0 for no noise"))
+            {
+                Min = 0, Max = 1e7,
+                Default = new PropertyValue.Real(0),
+            },
+            new("readNoise", PropertyType.Real, new("読み出し雑音 [電子]", "Read noise [electrons]"), new("素子から値を読み出す時に加わる雑音の標準偏差。小型のカメラでおよそ 1〜5", "Standard deviation of the noise added when reading the sensor; about 1 to 5 for a small camera"))
+            {
+                Min = 0, Max = 1e4,
+                Default = new PropertyValue.Real(2),
+            },
             Choice("follow", new("見る方向", "Viewing direction"), new("カメラが向く方向の決め方", "How the camera direction is determined"), false, "attitude",
                 new("attitude", new("自分の軸", "Own axis")), new("lookAt", new("オブジェクトを注視", "Look at an object")),
                 new("point", new("点を注視", "Look at a point"))),
