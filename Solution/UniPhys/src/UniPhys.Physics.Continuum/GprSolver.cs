@@ -806,6 +806,10 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
     }
 
     /// <summary>表面の速度。表面にかかる力（真空なら 0、接触していれば相手の力）と、内部の応力の差から決まる。</summary>
+    /// <remarks>
+    /// 速度と応力は、力を受け取るのと同じ格子の値を使う。内側の隣との差を延ばした値を使うと、速度の勾配を作る計算と
+    /// 力を配る計算が対にならず、表面からエネルギーが湧いて、大きく揺れる物や回る物が壊れた。
+    /// </remarks>
     private static Vec3<T> SurfaceVelocity(GprCell<T> c, GprMaterial<T> material)
     {
         var area = Length(c.Surface);
@@ -813,9 +817,9 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
             return c.Velocity;
         var n = c.Surface * (T.One / area);
         // 押し合う力は表面に垂直な分だけ、摩擦は沿う分が表面を動かす。
-        var pull = n * (Vec3<T>.Dot(c.Push - c.Drag, n) / area) + c.Drag * (T.One / area) - ElasticLaw.Stress<T, TReal>(c.EdgeDistortion, material) * n;
+        var pull = n * (Vec3<T>.Dot(c.Push - c.Drag, n) / area) + c.Drag * (T.One / area) - ElasticLaw.Stress<T, TReal>(c.Distortion, material) * n;
         var along = Vec3<T>.Dot(pull, n);
-        return c.EdgeVelocity + (n * (along / material.LongitudinalSpeed) + (pull - n * along) * (T.One / material.ShearSpeed)) * (T.One / material.Density);
+        return c.Velocity + (n * (along / material.LongitudinalSpeed) + (pull - n * along) * (T.One / material.ShearSpeed)) * (T.One / material.Density);
     }
 
     private static void MergeBlock(Index1D block, int size, GprGrid grid, ArrayView<GprMaterial<T>> materials, ArrayView<GprCell<T>> all, ArrayView<GprState<T>> from, ArrayView<GprState<T>> to)
@@ -1401,9 +1405,11 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
             var jump = r.Velocity - l.Velocity;
             var speeds = new Vec3<T>(material.ShearSpeed, material.ShearSpeed, material.ShearSpeed) + normal * (material.LongitudinalSpeed - material.ShearSpeed);
             var (half, density) = (TReal.From(0.5), material.Density);
-            // リーマン問題の解には、応力の差に比例する速度も含まれる。音速よりずっと遅い動きでは、格子で表しきれない応力の
-            // 差がこの項を通じて運動エネルギーを熱に変えてしまうため、含めない。衝撃波を抑える粘性は、力の側の速度の差の項が担う。
-            velocity = (l.Velocity + r.Velocity) * half;
+            // リーマン問題の解の速度には、応力の差に比例する分もある。これを省くと、隣どうしで交互に変わる応力が力にも
+            // 速度にも現れず、減らないまま積み上がって、大きく揺れる物や回る物が壊れる。なめらかな所では両側の値がそろうので、
+            // この項は格子を細かくすると消える。
+            var step = tr - tl;
+            velocity = (l.Velocity + r.Velocity) * half + new Vec3<T>(step.X / speeds.X, step.Y / speeds.Y, step.Z / speeds.Z) * (half / density);
             traction = (tl + tr + new Vec3<T>(jump.X * speeds.X, jump.Y * speeds.Y, jump.Z * speeds.Z) * density) * half;
         }
 
