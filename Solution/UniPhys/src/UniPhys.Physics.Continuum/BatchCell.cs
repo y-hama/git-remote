@@ -28,6 +28,11 @@ public struct BatchLayout
     /// <summary>式の水があるか。ある時は Charged も立て、水の力を外からの力に加える。</summary>
     public int Water;
     public int WaterAt, WetAt, SampleAt;
+    /// <summary>周りの媒質の <see cref="MediumKind"/>。真空（0）でなければ Charged も立て、媒質の力を外からの力に加える。</summary>
+    public int Air;
+    public int AirAt, AirPartAt, PanelAt;
+    /// <summary>物ごとの、媒質の力と重心のまわりのモーメント。系の外との出入りを数える。</summary>
+    public int BlownAt;
     /// <summary>物体の数。</summary>
     public int Parts;
     /// <summary>部品の組ごとの摩擦係数の表。滑る時の表の後ろに、静止している時の表を続ける。</summary>
@@ -62,6 +67,8 @@ internal static class BatchSize
     public const int BodyWhole = 12, PartWhole = 2, PairWhole = 7;
     /// <summary>水の直方体の角2つと密度。物体ごとの、点の先頭、数、付加質量。点ごとの、位置と面積の向き。</summary>
     public const int Water = 7, Wet = 3, Sample = 6;
+    /// <summary>媒質の値と、流体を計算している直方体。物体ごとの、体積の中心、体積、表面積、小片の先頭と数、質量。</summary>
+    public const int Air = 14, AirPart = 8;
     /// <summary>きまり1つの、性質、整数の性質、状態の数。</summary>
     public const int Rule = 19, RuleWhole = 12, RuleState = 25;
     /// <summary>位置、位置の端数、向き、運動量、角運動量。</summary>

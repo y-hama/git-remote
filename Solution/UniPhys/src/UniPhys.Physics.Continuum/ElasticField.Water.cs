@@ -3,7 +3,7 @@ using UniPhys.Core;
 namespace UniPhys.Physics.Continuum;
 
 /// <summary>水の中の弾性体。物体を占める格子の1つを、1つの一片として水に見せる。</summary>
-public sealed partial class ElasticField : IWaterSoft
+public sealed partial class ElasticField : IMatter
 {
     /// <summary>水の中にあるか。あれば、どの物体も常に格子で解く。</summary>
     private bool wetted;
@@ -23,17 +23,17 @@ public sealed partial class ElasticField : IWaterSoft
                 regions[k] = Build(regions[k].Members, []);
     }
 
-    void IWaterSoft.Advance(double time)
+    void IMatter.Advance(double time)
     {
         due += time;
         while (!Failed && Time + TimeStep / 2 < due)
             Step();
     }
 
-    IReadOnlyList<SoftPiece> IWaterSoft.Read()
+    IReadOnlyList<MatterPiece> IMatter.Read()
     {
         held = [];
-        var pieces = new List<SoftPiece>();
+        var pieces = new List<MatterPiece>();
         foreach (var r in regions.Where(r => r.Solver is not null))
         {
             var cells = r.Solver!.Read();
@@ -59,7 +59,7 @@ public sealed partial class ElasticField : IWaterSoft
         return pieces;
     }
 
-    void IWaterSoft.Kick(IReadOnlyList<Vector3D> changes)
+    void IMatter.Kick(IReadOnlyList<Vector3D> changes)
     {
         var at = 0;
         foreach (var (region, cells, pieces) in held)
@@ -77,7 +77,7 @@ public sealed partial class ElasticField : IWaterSoft
         }
     }
 
-    void IWaterSoft.Press(Func<Vector3D, double, Vector3D> acceleration)
+    void IMatter.Press(Func<Vector3D, double, Vector3D> acceleration)
     {
         pressed = acceleration;
         foreach (var r in regions)

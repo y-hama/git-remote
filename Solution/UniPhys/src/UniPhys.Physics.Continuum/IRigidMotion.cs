@@ -22,6 +22,13 @@ public interface IRigidMotion : IDisposable
     bool Movable(int body);
     /// <summary>物体（の属するまとまり）に、外から働かせ続ける力（重心にかかる）とトルクを決める。</summary>
     void SetLoad(int body, Vector3D push, Vector3D torque);
+    /// <summary>他のソルバが求めた力積と、点 at のまわりの角力積を加える。</summary>
+    void Push(int body, Vector3D impulse, Vector3D at, Vector3D turn);
+    bool Present(int body);
+    /// <summary>物体に固定した、ワールドの点 point にある所の速度。</summary>
+    Vector3D VelocityAt(int body, Vector3D point);
+    /// <summary>動けるまとまりの、引力の源としての今の状態。Body は、まとまりの中の物体の1つ。</summary>
+    IReadOnlyList<Attractor> Attractors();
     Pose Placement(int body);
     (Vector3D Velocity, Vector3D Angular) Speed(int body);
     JointState JointAt(int joint);

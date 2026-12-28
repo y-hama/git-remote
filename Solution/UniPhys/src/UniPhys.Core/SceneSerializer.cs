@@ -1,4 +1,4 @@
-using System.Collections.Immutable;
+﻿using System.Collections.Immutable;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -24,7 +24,49 @@ public static class SceneSerializer
         Encoder = JavaScriptEncoder.Create(UnicodeRanges.All),
     };
 
+    /// <summary>
+    /// 周りの媒質の項目が無いシーン（項目を加える前に保存した物）か。学習設定と学習結果では、ユニットの項目を見る。
+    /// こういうシーンは、重力があれば空気を入れて読むので、開いた人に知らせる。
+    /// </summary>
+    public static bool LacksMedium(string json)
+    {
+        try
+        {
+            var root = JsonNode.Parse(json);
+            var unit = root?["setup"] is JsonObject setup ? setup["learning"]?["unit"] ?? setup : root?["learning"]?["unit"] ?? root;
+            return unit is JsonObject && unit["medium"] is null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return false;
+        }
+    }
+
     public static string Serialize(Scene scene) => Write(scene).ToJsonString(Options) + "\n";
+
+    private static JsonObject WriteMedium(Medium m) => new()
+    {
+        ["kind"] = m.Kind.ToString(),
+        ["temperature"] = m.Temperature,
+        ["pressure"] = m.Pressure,
+        ["density"] = m.Density,
+        ["viscosity"] = m.Viscosity,
+        ["flow"] = Write(m.Flow),
+        ["roughness"] = m.Roughness,
+    };
+
+    private static Medium ReadMedium(JsonObject from)
+    {
+        var kind = Get<string>(from, "kind");
+        if (!Enum.GetNames<MediumKind>().Contains(kind))
+            throw Fail($"不明な媒質「{kind}」です", $"Unknown medium \"{kind}\"");
+        var medium = new Medium(Enum.Parse<MediumKind>(kind))
+        {
+            Temperature = Get<double>(from, "temperature"), Pressure = Get<double>(from, "pressure"), Density = Get<double>(from, "density"),
+            Viscosity = Get<double>(from, "viscosity"), Flow = ReadVector(from["flow"]), Roughness = Get<double>(from, "roughness"),
+        };
+        return medium.IsValid ? medium : throw Fail("媒質の値が正しくありません", "The medium values are invalid");
+    }
 
     private static JsonObject Write(Scene scene)
     {
@@ -37,6 +79,7 @@ public static class SceneSerializer
             ["detail"] = scene.Detail,
             ["gravity"] = Write(scene.Gravity),
             ["timeScale"] = scene.TimeScale,
+            ["medium"] = WriteMedium(scene.Medium),
             ["materials"] = WriteMaterials(scene),
             ["frictions"] = WriteFrictions(scene),
             ["view"] = new JsonObject
@@ -242,6 +285,8 @@ public static class SceneSerializer
             scene = scene with { Detail = Get<int>(root, "detail") is >= Detail.Coarsest and <= Detail.Finest and var level ? level : throw Fail("細かさの値が正しくありません", "The level of detail is invalid") };
         if (root["gravity"] is not null)
             scene = scene with { Gravity = ReadVector(root["gravity"]) };
+        // 媒質の項目の無い、前に作ったシーンは、重力があれば地上とみなして空気を、無ければ宇宙とみなして真空を入れる。
+        scene = scene with { Medium = root["medium"] is JsonObject medium ? ReadMedium(medium) : scene.Gravity == Vector3D.Zero ? Medium.Vacuum : Medium.Air };
         if (root["timeScale"] is not null)
             scene = scene with { TimeScale = Get<double>(root, "timeScale") is > 0 and < double.PositiveInfinity and var rate ? rate : throw Fail("時間倍率の値が正しくありません", "The time scale is invalid") };
         scene = ReadMaterials(scene, root);

@@ -247,6 +247,8 @@ internal static partial class BatchStep<T, TReal, TMemory>
         }
         if (c.At.Water != 0)
             Soak(c, gravity);
+        if (c.At.Air != 0)
+            Blow(c, gravity);
     }
 
     /// <summary>指示の力とモーメントを OutsideAt に足す。次に指示が変わるまで、同じ力が働き続ける。</summary>
