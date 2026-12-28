@@ -104,7 +104,7 @@ message SchemaRequest {}
 message Schema { repeated TraitSchema traits = 1; UnitData length = 2; UnitData angle = 3; }
 message UnitData { string symbol = 1; double si_per_unit = 2; }
 message TraitSchema { string key = 1; Text name = 2; repeated PropertySchema properties = 3; bool is_physical = 4; bool editable_while_running = 5; }
-enum PropertyKind { KIND_REAL = 0; KIND_CHOICE = 1; KIND_VECTOR = 2; KIND_COLOR = 3; KIND_REFERENCE = 4; KIND_FILE = 5; }
+enum PropertyKind { KIND_REAL = 0; KIND_CHOICE = 1; KIND_VECTOR = 2; KIND_COLOR = 3; KIND_REFERENCE = 4; KIND_FILE = 5; KIND_MATERIAL = 6; }
 message PropertySchema {
   string key = 1;
   PropertyKind kind = 2;
@@ -128,6 +128,11 @@ message Option {
 }
 
 // ---- シーン ----
+
+// 材質。friction が無ければ、選んでも物体の摩擦係数を変えない
+message MaterialData { string key = 1; Text name = 2; double density = 3; double young = 4; double poisson = 5; optional double friction = 6; bool custom = 7; }
+// 材質の組の摩擦係数。origin は 0 が指定なし（物体の値の相乗平均）、1 が実測値、2 がこのシーンの指定
+message FrictionData { string a = 1; string b = 2; optional double value = 3; int32 origin = 4; }
 
 message Value {
   oneof kind { double real = 1; string text = 2; Vec3 vector = 3; string reference = 4; }
@@ -168,6 +173,8 @@ message SceneData {
   bool denoise = 18;
   repeated MeshData meshes = 19;   // 作ったメッシュ
   int32 detail = 20;   // 計算の細かさ。0 が標準
+  repeated MaterialData materials = 21;   // 組み込みと、このシーンで作った物
+  repeated FrictionData frictions = 22;   // 使っている材質の組
 }
 
 // code と回し方。何を学ばせるかは、ユーザが決める
@@ -325,6 +332,9 @@ message EditItem {
     IdList remove_mesh = 21;      // 作ったメッシュを「追加」から外す
     string remove_skill = 22;     // その ID の体から、学んだ動きを外す
     ArrangeEdit arrange = 23;
+    MaterialData set_material = 31;
+    string remove_material = 32;
+    FrictionData set_friction = 33;   // value が無ければ、指定を無くす
   }
 }
 // Structure の調整できる項目への編集。使う欄は編集の種類による。targets が空の追加は、すべての部品が対象

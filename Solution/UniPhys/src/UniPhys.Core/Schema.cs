@@ -52,7 +52,7 @@ public static class Units
     };
 }
 
-public enum PropertyType { Real, Choice, Vector, Color, Reference, File }
+public enum PropertyType { Real, Choice, Vector, Color, Reference, File, Material }
 
 /// <summary>特性の値。型ごとに1つの record を持つ。</summary>
 public abstract record PropertyValue
@@ -269,6 +269,10 @@ public static class SchemaCatalog
 
         new(TraitKeys.Dynamics, new("力学", "Dynamics"),
         [
+            new("material", PropertyType.Material, new("材質", "Material"), new("選ぶと、密度、ヤング率、ポアソン比、摩擦係数がその材質の値になる（後で変えられる）。触れる相手の材質との組に値があれば、摩擦にはそれを使う。組ごとの値は、何も選んでいない時のシーンの欄で確かめて変えられる", "Sets density, Young's modulus, Poisson's ratio and friction to those of the material (editable afterwards). If the pair of materials in contact has a value, friction uses it; see and change the pairs in the scene panel shown when nothing is selected"))
+            {
+                RequiresReset = true, VisibleWhen = ("model", ["auto", "elastic", "rigid", "fixed"]), Default = new PropertyValue.Text(""),
+            },
             new("density", PropertyType.Real, new("密度", "Density"), new("変形していない時の密度", "Density when undeformed"))
             {
                 Dimension = Dimension.Density, Min = 0, ExclusiveMin = true, RequiresReset = true,

@@ -120,6 +120,27 @@ public sealed class HeatField : IDisposable
     /// <summary>触れ合っている面の広さの合計 [m²]。</summary>
     public double TouchingArea => pairs.Values.Sum(p => p.Touching.Sum(t => t.Item3));
 
+    /// <summary>今は無い物体の番号（温度を計算する物の中の番号）。</summary>
+    private readonly HashSet<int> gone = [];
+
+    /// <summary>物体（剛体と弾性体を通した番号）が現れたか消えたかを知らせる。無い間は、熱のやり取りをしない。</summary>
+    public void Show(int index, bool present)
+    {
+        if (!places.TryGetValue(index, out var b) || present != gone.Contains(b))
+            return;
+        if (present)
+            gone.Remove(b);
+        else
+            gone.Add(b);
+        solver.Show(b, present);
+        // 触れ合いと水に浸かる所は、次の Meet で調べ直す。
+        foreach (var key in pairs.Keys.Where(k => k.Item1 == b || k.Item2 == b).ToArray())
+            pairs.Remove(key);
+        stale = true;
+    }
+
+    private bool stale;
+
     /// <summary>剛体が time だけ進んだ後に呼ぶ。</summary>
     public void Run(double time)
     {
@@ -255,10 +276,13 @@ public sealed class HeatField : IDisposable
     /// <summary>触れ合っている表面を探す。</summary>
     private void Meet()
     {
-        var changed = false;
+        var changed = stale;
+        stale = false;
         for (var a = 0; a < bodies.Length; a++)
             for (var b = a + 1; b < bodies.Length; b++)
             {
+                if (gone.Contains(a) || gone.Contains(b))
+                    continue;
                 var ((ca, ra), (cb, rb)) = (Bounds(a), Bounds(b));
                 if ((ca - cb).Length > (ra + rb) * 1.01)
                 {
@@ -298,6 +322,8 @@ public sealed class HeatField : IDisposable
         var found = new List<(int, int, double, double)>();
         for (var b = 0; b < bodies.Length; b++)
         {
+            if (gone.Contains(b))
+                continue;
             var place = Place(b);
             foreach (var s in solver.Patches(b))
             {

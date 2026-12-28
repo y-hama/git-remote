@@ -15,7 +15,7 @@ public static class Validator
             (PropertyType.Choice, PropertyValue.Text t) => definition.Options.Any(o => o.Key == t.Value)
                 ? null
                 : new LocalizedText($"「{t.Value}」は選択肢にありません", $"\"{t.Value}\" is not a valid option"),
-            (PropertyType.File, PropertyValue.Text) or (PropertyType.Reference, PropertyValue.Reference) => null,
+            (PropertyType.File or PropertyType.Material, PropertyValue.Text) or (PropertyType.Reference, PropertyValue.Reference) => null,
             _ => new LocalizedText("値の型が正しくありません", "The value has the wrong type"),
         };
         return message is { } m ? new(null, definition.Key, m) : null;
@@ -31,6 +31,9 @@ public static class Validator
 
             if (node.Trait(TraitKeys.Lifetime) is { } time && time.Text("end") == "at" && time.Real("disappear") <= time.Real("appear"))
                 yield return new(node.Id, "lifetime.disappear", new("消える時刻は、現れる時刻より後にしてください", "The time it disappears must be after the time it appears"));
+
+            if (Materials.Of(node) is { Length: > 0 } material && Materials.Find(scene, material) is null)
+                yield return new(node.Id, "dynamics.material", new($"「{node.Name}」の材質が見つかりません", $"The material of \"{node.Name}\" does not exist"));
 
             foreach (var trait in node.Traits)
                 foreach (var property in SchemaCatalog.Find(trait.Key)!.Properties.Where(p => p.Type == PropertyType.Choice))

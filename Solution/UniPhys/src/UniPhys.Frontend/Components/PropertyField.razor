@@ -22,6 +22,16 @@
                     }
                 </select>
             }
+            else if (Property.Kind == PropertyKind.KindMaterial)
+            {
+                <select id="@id" data-testid="@id" disabled="@(!CanEdit)" value="@value.Text" @key="App.Refusals" @onchange="e => Set(new() { Text = e.Value!.ToString()! })">
+                    <option value="">@L["MaterialUnset"]</option>
+                    @foreach (var material in App.Scene!.Materials)
+                    {
+                        <option value="@material.Key">@L[material.Name]</option>
+                    }
+                </select>
+            }
             else if (Property.Kind == PropertyKind.KindReference)
             {
                 <select id="@id" data-testid="@id" disabled="@(!CanEdit)" value="@value.Reference" @key="App.Refusals" @onchange="e => Set(new() { Reference = e.Value!.ToString()! })">

@@ -124,16 +124,19 @@ public sealed partial class RigidSolver
             Value = setup.Kind == JointKind.Ball ? Math.Atan2(Vector3D.Cross(axis, mate).Length, Vector3D.Dot(axis, mate)) : setup.Start, Motor = setup.Motor, Brake = setup.Brake };
     }
 
+    /// <summary>関節の両側の物が、今あるか。</summary>
+    private bool Exists(Joint j) => (j.A == groups.Length || !groups[j.A].Absent) && (j.B == groups.Length || !groups[j.B].Absent);
+
     private Island[] FindIslands()
     {
         var root = Enumerable.Range(0, groups.Length).ToArray();
         int Root(int g) => root[g] == g ? g : root[g] = Root(root[g]);
         bool Moves(int g) => g < groups.Length && groups[g].Moves;
         foreach (var j in joints)
-            if (Moves(j.A) && Moves(j.B))
+            if (Exists(j) && Moves(j.A) && Moves(j.B))
                 root[Root(j.A)] = Root(j.B);
         // 動かない物どうしをつないだ関節は、何もしない。
-        return [.. joints.Index().Where(j => Moves(j.Item.A) || Moves(j.Item.B)).GroupBy(j => Root(Moves(j.Item.A) ? j.Item.A : j.Item.B))
+        return [.. joints.Index().Where(j => Exists(j.Item) && (Moves(j.Item.A) || Moves(j.Item.B))).GroupBy(j => Root(Moves(j.Item.A) ? j.Item.A : j.Item.B))
             .Select(i =>
             {
                 int[] members = [.. Enumerable.Range(0, groups.Length).Where(g => Moves(g) && Root(g) == i.Key)];

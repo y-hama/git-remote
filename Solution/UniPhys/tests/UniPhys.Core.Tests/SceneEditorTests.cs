@@ -189,3 +189,54 @@ public class CameraAndRotationTests
         Assert.Equal(c.Distance, FreeCameraControl.Zoom(FreeCameraControl.Zoom(c, 3), -3).Distance, 9);
     }
 }
+
+/// <summary>材質を選ぶと値が入り、組の摩擦は指定、実測値、2つの値の順に決まる。</summary>
+public sealed class MaterialTests
+{
+    private static readonly Guid A = Guid.NewGuid(), B = Guid.NewGuid();
+
+    private static Scene Apply(Scene scene, params SceneEdit[] edits) => SceneEditor.Apply(scene, new SceneEdit.Batch([.. edits])).Scene;
+
+    private static SceneEdit Choose(Guid id, string material) => new SceneEdit.SetProperty(id, TraitKeys.Dynamics, "material", new PropertyValue.Text(material));
+
+    private static Scene Two() => Apply(Scene.Create(),
+        new SceneEdit.AddObject(A, "床", null, [TraitKeys.Shape, TraitKeys.Dynamics]), new SceneEdit.AddObject(B, "箱", null, [TraitKeys.Shape, TraitKeys.Dynamics]));
+
+    private static Trait Dynamics(Scene scene, Guid id) => ((SceneObject)scene.Nodes[id]).Trait(TraitKeys.Dynamics)!;
+
+    [Fact]
+    public void Choosing_a_material_fills_its_values()
+    {
+        var scene = Apply(Two(), Choose(A, "steel"), Choose(B, "ice"));
+        Assert.Equal(7850, Dynamics(scene, A).Real("density"));
+        Assert.Equal(0.02, Dynamics(scene, B).Real("friction"));
+        Assert.Throws<SceneEditException>(() => Apply(scene, Choose(A, "unknown")));
+    }
+
+    [Fact]
+    public void Friction_of_a_pair_comes_from_the_scene_then_from_measurements()
+    {
+        var scene = Apply(Two(), Choose(A, "steel"), Choose(B, "brass"));
+        Assert.Equal((0.44, FrictionOrigin.Measured), Materials.Friction(scene, "brass", "steel"));
+        Assert.Equal((null, FrictionOrigin.Bodies), Materials.Friction(scene, "oak", "steel"));
+        var set = Apply(scene, new SceneEdit.SetFriction("steel", "brass", 0.3));
+        Assert.Equal((0.3, FrictionOrigin.Scene), Materials.Friction(set, "brass", "steel"));
+        Assert.Equal((0.44, FrictionOrigin.Measured), Materials.Friction(Apply(set, new SceneEdit.SetFriction("brass", "steel", null)), "brass", "steel"));
+    }
+
+    [Fact]
+    public void Own_materials_are_saved_with_the_scene_and_can_be_removed()
+    {
+        var mine = new MaterialDefinition("m1", new("靴底", "靴底"), 1200, 2e7, 0.45, 0.9);
+        var scene = Apply(Two(), new SceneEdit.SetMaterial(mine), Choose(B, "m1"), Choose(A, "steel"), new SceneEdit.SetFriction("m1", "steel", 0.7));
+        var read = SceneSerializer.Deserialize(SceneSerializer.Serialize(scene));
+        Assert.Equal(mine with { Custom = true }, Assert.Single(read.Materials));
+        Assert.Equal((0.7, FrictionOrigin.Scene), Materials.Friction(read, "steel", "m1"));
+        // その材質の値のままの項目は、材質を書き換えると合わせて変わる。
+        Assert.Equal(1300, Dynamics(Apply(read, new SceneEdit.SetMaterial(mine with { Density = 1300 })), B).Real("density"));
+        var removed = Apply(read, new SceneEdit.RemoveMaterial("m1"));
+        Assert.Equal("", Materials.Of(removed.Nodes[B]));
+        Assert.Empty(removed.Frictions);
+        Assert.Equal(1200, Dynamics(removed, B).Real("density"));
+    }
+}

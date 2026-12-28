@@ -57,6 +57,20 @@ public sealed class RigidContactTests
         Balanced(s, before, s.Totals()[1].KineticEnergy);
     }
 
+    /// <summary>材質の組に値があれば、物体の摩擦係数ではなく、その値で滑る。</summary>
+    [Fact]
+    public void Pair_of_materials_decides_the_friction()
+    {
+        const double angle = 30, mu = 0.02;
+        var pairs = new Dictionary<(string, string), double> { [("ice", "steel")] = mu };
+        var floor = Floor(0.5);
+        var box = Body(SolidShape.Box(new(0.1, 0.1, 0.05)), new(new(0, 0, 0.05), QuaternionD.Identity), 0.5);
+        floor = floor with { Contact = floor.Contact with { Material = "steel", Pairs = pairs } };
+        using var s = Solver(Slope(angle), floor, box with { Contact = box.Contact with { Material = "ice", Pairs = pairs } });
+        s.Run(1);
+        Close(g * (Math.Sin(angle * Math.PI / 180) - mu * Math.Cos(angle * Math.PI / 180)), s.Speed(1).Velocity.X, 0.005);
+    }
+
     /// <summary>滑り出す角度は、摩擦係数の逆正接である。</summary>
     [Theory]
     [InlineData(-0.5, false)]
