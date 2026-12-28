@@ -919,8 +919,9 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         await page.GetByTestId("aspect").SelectOptionAsync(new SelectOptionValue { Label = "1:1" });
         await page.GetByTestId("samples").SelectOptionAsync("0");
         await Expect(page.GetByTestId("output-size")).ToContainTextAsync("1920 × 1920");
+        // 寸法の表示は画面側ですぐ変わるが、枠はバックエンドの状態が届いてから変わるので、正方形になるまで待つ。
+        await page.WaitForFunctionAsync("() => { const r = document.querySelector('[data-testid=\"output-frame\"]')?.getBoundingClientRect(); return r && Math.abs(r.width / r.height - 1) < 0.01; }");
         var (frame, canvas) = ((await page.GetByTestId("output-frame").BoundingBoxAsync())!, (await page.Locator("canvas").BoundingBoxAsync())!);
-        Assert.InRange(frame.Width / frame.Height, 0.99, 1.01);
         Assert.InRange(frame.Height, canvas.Height - 2, canvas.Height + 2);
         await Save("image");
         await Expect(page.GetByTestId("output-frame")).ToHaveCountAsync(0);
