@@ -1,0 +1,114 @@
+{
+  "sources": {
+    "gammon1983": {"title": "Gammon et al.: Elastic constants of artificial and natural ice samples by Brillouin spectroscopy, J. Glaciology (1983)", "url": "https://cambridge.org/core/services/aop-cambridge-core/content/view/S0022143000030355"},
+    "et-friction": {"title": "Engineering ToolBox: Friction Coefficients", "url": "https://www.engineeringtoolbox.com/friction-coefficients-d_778.html"},
+    "et-density": {"title": "Engineering ToolBox: Densities of Solids", "url": "https://engineeringtoolbox.com/density-solids-d_1265.html"},
+    "et-young": {"title": "Engineering ToolBox: Young's Modulus", "url": "https://www.engineeringtoolbox.com/young-modulus-d_417.html"},
+    "et-poisson": {"title": "Engineering ToolBox: Poisson's Ratio", "url": "https://www.engineeringtoolbox.com/poissons-ratio-d_1224.html"},
+    "et-materials": {"title": "Engineering ToolBox: Engineering Materials - Properties", "url": "https://www.engineeringtoolbox.com/engineering-materials-properties-d_1225.html"},
+    "w-steel": {"title": "Wikipedia: Steel (density 7750–8050 kg/m³)", "url": "https://en.wikipedia.org/wiki/Steel"},
+    "w-copper": {"title": "Wikipedia: Copper", "url": "https://en.wikipedia.org/wiki/Copper"},
+    "w-iron": {"title": "Wikipedia: Iron", "url": "https://en.wikipedia.org/wiki/Iron"},
+    "w-gold": {"title": "Wikipedia: Gold", "url": "https://en.wikipedia.org/wiki/Gold"},
+    "w-silver": {"title": "Wikipedia: Silver", "url": "https://en.wikipedia.org/wiki/Silver"},
+    "w-ptfe": {"title": "Wikipedia: Polytetrafluoroethylene", "url": "https://en.wikipedia.org/wiki/Polytetrafluoroethylene"},
+    "iapws": {"title": "IAPWS-95 and IAPWS transport formulations (CoolProp), 101325 Pa", "url": "http://www.coolprop.org/fluids_properties/fluids/Water.html"},
+    "air": {"title": "Lemmon et al. air equation of state and transport (CoolProp), 101325 Pa", "url": "http://www.coolprop.org/fluids_properties/fluids/Air.html"}
+  },
+  "materials": {
+    "steel": {
+      "density": {"value": 7850, "source": "w-steel", "low": 7750, "high": 8050},
+      "young": {"value": 200000000000.0, "source": "et-young", "note": {"ja": "構造用鋼 A36", "en": "Structural steel A36"}},
+      "poisson": {"value": 0.303, "source": "et-poisson", "note": {"ja": "軟鋼", "en": "Mild steel"}},
+      "friction": {"value": 0.42, "source": "et-friction", "note": {"ja": "乾いて清浄な面どうし。幅のある値は中央", "en": "Dry clean surfaces; middle of any range"}},
+      "staticFriction": {"value": 0.65, "source": "et-friction", "note": {"ja": "乾いて清浄な面どうし。幅のある値は中央", "en": "Dry clean surfaces; middle of any range"}}
+    },
+    "castIron": {
+      "density": {"value": 7200, "source": "et-density"},
+      "young": {"value": 100000000000.0, "source": "et-materials", "note": {"ja": "ねずみ鋳鉄 20 級", "en": "Grey cast iron grade 20"}},
+      "poisson": {"value": 0.26, "source": "et-poisson", "low": 0.22, "high": 0.3},
+      "friction": {"value": 0.15, "source": "et-friction", "note": {"ja": "乾いて清浄な面どうし。幅のある値は中央", "en": "Dry clean surfaces; middle of any range"}},
+      "staticFriction": {"value": 1.1, "source": "et-friction", "note": {"ja": "乾いて清浄な面どうし。幅のある値は中央", "en": "Dry clean surfaces; middle of any range"}}
+    },
+    "aluminum": {
+      "density": {"value": 2700, "source": "et-density"},
+      "young": {"value": 69000000000.0, "source": "et-young"},
+      "poisson": {"value": 0.334, "source": "et-poisson"},
+      "friction": {"value": 0.4, "source": "et-friction", "note": {"ja": "乾いて清浄な面どうし。幅のある値は中央", "en": "Dry clean surfaces; middle of any range"}},
+      "staticFriction": {"value": 1.2, "source": "et-friction", "note": {"ja": "乾いて清浄な面どうし。幅のある値は中央", "en": "Dry clean surfaces; middle of any range"}}
+    },
+    "copper": {
+      "density": {"value": 8960, "source": "w-copper"},
+      "young": {"value": 117000000000.0, "source": "et-young"},
+      "poisson": {"value": 0.355, "source": "et-poisson"}
+    },
+    "brass": {
+      "density": {"value": 8500, "source": "et-density", "low": 8400, "high": 8750},
+      "young": {"value": 100000000000.0, "source": "et-young", "low": 100000000000.0, "high": 125000000000.0},
+      "poisson": {"value": 0.331, "source": "et-poisson", "note": {"ja": "黄銅 70-30", "en": "Brass 70-30"}}
+    },
+    "glass": {
+      "density": {"value": 2500, "source": "et-density", "low": 2400, "high": 2800},
+      "young": {"value": 70000000000.0, "source": "et-young", "low": 50000000000.0, "high": 90000000000.0},
+      "poisson": {"value": 0.22, "source": "et-poisson", "note": {"ja": "ソーダ石灰ガラス", "en": "Soda glass"}},
+      "friction": {"value": 0.4, "source": "et-friction", "note": {"ja": "乾いて清浄な面どうし。幅のある値は中央", "en": "Dry clean surfaces; middle of any range"}},
+      "staticFriction": {"value": 0.95, "source": "et-friction", "note": {"ja": "乾いて清浄な面どうし。幅のある値は中央", "en": "Dry clean surfaces; middle of any range"}}
+    },
+    "oak": {
+      "density": {"value": 720, "source": "et-density"},
+      "young": {"value": 11000000000.0, "source": "et-young", "note": {"ja": "繊維に沿う向きの値。木は向きで値が違う", "en": "Along the grain; wood differs with direction"}},
+      "friction": {"value": 0.48, "source": "et-friction", "note": {"ja": "乾いて清浄な面どうし。幅のある値は中央", "en": "Dry clean surfaces; middle of any range"}},
+      "staticFriction": {"value": 0.62, "source": "et-friction", "note": {"ja": "乾いて清浄な面どうし。幅のある値は中央", "en": "Dry clean surfaces; middle of any range"}}
+    },
+    "concrete": {
+      "density": {"value": 2400, "source": "et-density", "low": 2000, "high": 2400},
+      "young": {"value": 30000000000.0, "source": "et-young", "low": 17000000000.0, "high": 30000000000.0, "note": {"ja": "高強度コンクリート", "en": "High-strength concrete"}},
+      "poisson": {"value": 0.2, "source": "et-poisson", "low": 0.1, "high": 0.2}
+    },
+    "rubber": {
+      "density": {"value": 1100, "source": "et-density", "note": {"ja": "軟らかい市販のゴム", "en": "Soft commercial rubber"}},
+      "young": {"value": 10000000.0, "source": "et-young", "low": 10000000.0, "high": 100000000.0, "note": {"ja": "小さなひずみ", "en": "Small strain"}},
+      "poisson": {"value": 0.49, "source": "et-poisson", "low": 0.48, "high": 0.5}
+    },
+    "asphalt": {
+      "density": {"value": 2360, "source": "et-density", "note": {"ja": "締め固めた物", "en": "Compacted"}}
+    },
+    "ice": {
+      "density": {"value": 917, "source": "et-density", "at": 273.15},
+      "young": {"value": 9332000000.0, "source": "gammon1983", "at": 257.15, "note": {"ja": "多結晶の氷、−16 ℃", "en": "Polycrystalline ice at -16 C"}},
+      "poisson": {"value": 0.325, "source": "gammon1983", "at": 257.15},
+      "friction": {"value": 0.02, "source": "et-friction", "note": {"ja": "乾いて清浄な面どうし。幅のある値は中央", "en": "Dry clean surfaces; middle of any range"}},
+      "staticFriction": {"value": 0.1, "source": "et-friction", "note": {"ja": "乾いて清浄な面どうし。幅のある値は中央", "en": "Dry clean surfaces; middle of any range"}}
+    },
+    "ptfe": {
+      "density": {"value": 2200, "source": "w-ptfe"},
+      "young": {"value": 500000000.0, "source": "w-ptfe"},
+      "friction": {"value": 0.04, "source": "et-friction", "note": {"ja": "乾いて清浄な面どうし。幅のある値は中央", "en": "Dry clean surfaces; middle of any range"}},
+      "staticFriction": {"value": 0.04, "source": "et-friction", "note": {"ja": "乾いて清浄な面どうし。幅のある値は中央", "en": "Dry clean surfaces; middle of any range"}}
+    },
+    "iron": {
+      "density": {"value": 7874, "source": "w-iron", "at": 293.15},
+      "young": {"value": 211000000000.0, "source": "w-iron"},
+      "poisson": {"value": 0.29, "source": "w-iron"}
+    },
+    "gold": {
+      "density": {"value": 19283, "source": "w-gold", "at": 293.15},
+      "young": {"value": 79000000000.0, "source": "w-gold"},
+      "poisson": {"value": 0.44, "source": "w-gold"}
+    },
+    "silver": {
+      "density": {"value": 10503, "source": "w-silver", "at": 293.15},
+      "young": {"value": 83000000000.0, "source": "w-silver"},
+      "poisson": {"value": 0.37, "source": "w-silver"}
+    },
+    "water": {
+      "density": {"table": [[273.16, 999.844], [278.15, 999.967], [283.15, 999.702], [288.15, 999.103], [293.15, 998.207], [298.15, 997.048], [303.15, 995.649], [313.15, 992.216], [323.15, 988.035], [333.15, 983.196], [343.15, 977.765], [353.15, 971.79], [363.15, 965.31], [373.0, 958.457]], "source": "iapws"},
+      "viscosity": {"table": [[273.16, 0.00179113], [278.15, 0.00151817], [283.15, 0.0013059], [288.15, 0.00113757], [293.15, 0.0010016], [298.15, 0.000890022], [303.15, 0.000797222], [313.15, 0.000652729], [323.15, 0.000546516], [333.15, 0.000466035], [343.15, 0.000403548], [353.15, 0.000354051], [363.15, 0.000314175], [373.0, 0.000282026]], "source": "iapws"},
+      "expansion": {"table": [[283.15, 8.79337e-05], [288.15, 0.000150843], [293.15, 0.000206806], [298.15, 0.000257289], [303.15, 0.000303377], [313.15, 0.000385479], [323.15, 0.000457775], [333.15, 0.000523253], [343.15, 0.000583956], [353.15, 0.000641364], [363.15, 0.000696612], [373.0, 0.000749815]], "source": "iapws"}
+    },
+    "air": {
+      "density": {"table": [[200.0, 1.76917], [250.0, 1.41331], [273.15, 1.29307], [293.15, 1.20458], [300.0, 1.177], [350.0, 1.00853], [400.0, 0.882307], [500.0, 0.705743], [600.0, 0.588097], [800.0, 0.441079], [1000.0, 0.352877]], "source": "air"},
+      "viscosity": {"table": [[200.0, 1.33335e-05], [250.0, 1.60381e-05], [273.15, 1.72184e-05], [293.15, 1.82057e-05], [300.0, 1.85373e-05], [350.0, 2.08671e-05], [400.0, 2.30554e-05], [500.0, 2.70901e-05], [600.0, 3.07687e-05], [800.0, 3.737e-05], [1000.0, 4.32798e-05]], "source": "air"}
+    }
+  }
+}
