@@ -137,8 +137,6 @@ public struct WaterRules<T> where T : unmanaged, INumber<T>
 /// </remarks>
 public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, INumber<T> where TReal : struct, IReal<T>
 {
-    // 呼び出しと合計の単位。CPU では呼び出しの手間が大きいため、多くの格子をまとめる。
-    private const int CpuBlockSize = 256, GpuBlockSize = 8;
     /// <summary>1ステップに水が進む距離の上限。格子の幅を1とする。</summary>
     private const double Courant = 0.3;
     private const int MostIterations = 1000;
@@ -239,7 +237,8 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         motion = new Twist[bodies.Count];
         pending = new Twist[bodies.Count];
         this.tolerance = tolerance;
-        blockSize = accelerator.AcceleratorType == AcceleratorType.CPU ? CpuBlockSize : GpuBlockSize;
+        // 固体ごとの力は、区画の数 × 固体の数だけ持つ。
+        blockSize = BlockSize.For(accelerator, grid.Cells, bodies.Count);
         blocks = (grid.Cells + blockSize - 1) / blockSize;
         // 格子ごとに形の内外を何点も調べるので、GPU の細かさでは時間がかかる。格子は互いに独立なので、分けて調べる。
         var initial = new (double Fill, Vector3D Velocity)[grid.Cells];
@@ -688,20 +687,36 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         }
     }
 
-    /// <summary>固体ごとに、表面までの距離の表を作る。表の間隔は、格子の幅の半分か、形の大きさの 1/96 の粗い方。</summary>
+    /// <summary>すべての固体の距離の表の点の数の目安。水の格子の数に対する倍率と、下限。</summary>
+    private const double TablePointsPerCell = 16, LeastTablePoints = 16e6;
+
+    /// <summary>固体ごとに、表面までの距離の表を作る。表の間隔は格子の幅の半分。表が大きくなりすぎる固体だけ、粗くする。</summary>
+    /// <remarks>
+    /// 表を補間すると、角の近くで間隔の 1/4 ほどずれる。間隔が格子の幅より粗いと、ずれが <see cref="Seam"/> を超え、
+    /// 固体の中に、水の入る体積があるように見える格子ができる。そこに水がたまると、実際には無い速い流れが出て、時間の刻みも短くなる。
+    /// </remarks>
     private (WaterMotion<T>[] Motions, T[] Distances) Tables()
     {
         var (found, table) = (new WaterMotion<T>[bodies.Count], new List<T>());
+        // 水の格子を細かくしたら、固体の形も同じように細かく表せるようにする。
+        var points = Math.Max(LeastTablePoints, TablePointsPerCell * grid.Cells);
         for (var i = 0; i < bodies.Count; i++)
         {
             var size = bodies[i].Max - bodies[i].Min;
-            var spacing = Math.Max(0.5 * units.Length, Math.Max(size.X, Math.Max(size.Y, size.Z)) / 96);
+            double Most(double h) => (size.X / h + 5) * (size.Y / h + 5) * (size.Z / h + 5);
+            var spacing = 0.5 * units.Length;
+            while (Most(spacing) > points / bodies.Count)
+                spacing *= 1.05;
             var corner = bodies[i].Min - new Vector3D(1, 1, 1) * (2 * spacing);
             int Points(double length) => (int)Math.Ceiling(length / spacing) + 5;
             var (nx, ny, nz) = (Points(size.X), Points(size.Y), Points(size.Z));
             found[i] = new() { Corner = ToReal(corner * (1 / units.Length)), Spacing = TReal.From(spacing / units.Length), X = nx, Y = ny, Z = nz, Start = table.Count, Moves = Moves(bodies[i]) ? 1 : 0 };
-            for (var k = 0; k < nx * ny * nz; k++)
-                table.Add(TReal.From(bodies[i].Distance(corner + new Vector3D(k % nx, k / nx % ny, k / (nx * ny)) * spacing) / units.Length));
+            // 点は互いに独立なので、分けて調べる。
+            var values = new T[nx * ny * nz];
+            var (body, unit) = (bodies[i], units.Length);
+            Parallel.For(0, values.Length, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 1) },
+                k => values[k] = TReal.From(body.Distance(corner + new Vector3D(k % nx, k / nx % ny, k / (nx * ny)) * spacing) / unit));
+            table.AddRange(values);
         }
         return (found, [.. table]);
     }

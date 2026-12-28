@@ -37,7 +37,11 @@ public sealed class LoadTests : IDisposable
             world.Step();
         var view = world.Look();
         var expected = 2 / mass * time * time / 2;
-        Assert.InRange(view.Poses[boat].Position.X - from.X, expected * 0.98, expected * 1.02);
+        // 一定の力とトルクは、理論の式と丸め誤差の範囲で一致する。慣性モーメントは直方体の式。
+        Assert.InRange(view.Poses[boat].Position.X - from.X, expected * (1 - 1e-6), expected * (1 + 1e-6));
+        var turned = view.Poses[boat].Rotation.Rotate(Vector3D.UnitX);
+        var angle = 0.01 / (mass * (0.32 * 0.32 + 0.2 * 0.2) / 12) * time * time / 2;
+        Assert.InRange(Math.Atan2(turned.Y, turned.X), angle * (1 - 1e-3), angle * (1 + 1e-3));
         Assert.InRange(view.Total.MomentumError, 0, 1e-6);
         Assert.InRange(view.Total.AngularMomentumError, 0, 1e-2);
         Assert.InRange(view.Total.EnergyError, -1e-3, 1e-3);
@@ -47,6 +51,25 @@ public sealed class LoadTests : IDisposable
         for (var i = 0; i < 10; i++)
             world.Step();
         Assert.Equal(speed, world.Look().Bodies[boat].Velocity.X, 1e-9);
+    }
+
+    [Fact]
+    public void 水の中で力を加えても_与えた仕事と運動量は帳簿に入る()
+    {
+        var (scene, boat) = Boat();
+        using var still = new SceneWorld(scene, Accelerator, _ => null);
+        using var pushed = new SceneWorld(scene, Accelerator, _ => null);
+        pushed.Load(boat, new(1.5, 0, 0), default);
+        for (var time = 0.0; time < 0.5; time += pushed.TimeStep)
+        {
+            still.Step();
+            pushed.Step();
+        }
+        var (a, b) = (still.Look().Total, pushed.Look().Total);
+        Console.WriteLine($"still: {a}\npushed: {b}");
+        Assert.True(b.Exchange!.ReceivedEnergy > a.Exchange!.ReceivedEnergy, $"{a.Exchange} / {b.Exchange}");
+        Assert.InRange(Math.Abs(b.EnergyError), 0, Math.Abs(a.EnergyError) + 0.02);
+        Assert.InRange(b.MomentumError, 0, a.MomentumError + 0.02);
     }
 
     [Fact]

@@ -488,6 +488,9 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
 
 public sealed class SimulationApi(Engine engine) : SimulationService.SimulationServiceBase
 {
+    public override Task MeasureDetail(DetailRequest request, IServerStreamWriter<DetailReport> responseStream, ServerCallContext context) =>
+        DetailMeasurement.Run(engine, request, responseStream, context.CancellationToken);
+
     public override async Task<Result> Control(ControlRequest request, ServerCallContext context)
     {
         // 学んだ動きを持つ体があるシーンは、再生すると、体が自分で動く。一時停止やリセットで終わる。
@@ -830,6 +833,8 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
             {
                 KineticEnergy = t.KineticEnergy, ElasticEnergy = t.ElasticEnergy, EnergyUnit = Units.Display(Dimension.Energy).ToProto(),
                 MassError = t.MassError, MomentumError = t.MomentumError, AngularMomentumError = t.AngularMomentumError, EnergyError = t.EnergyError, PotentialEnergy = t.PotentialEnergy, Heat = t.Heat, TotalEnergy = t.TotalEnergy, Cells = t.Cells, Particles = t.Particles,
+                EnteredMass = t.Exchange.Mass, EnteredMomentum = t.Exchange.Momentum.ToProto(), EnteredEnergy = t.Exchange.Energy,
+                ReceivedMomentum = t.Exchange.ReceivedMomentum.ToProto(), ReceivedAngular = t.Exchange.ReceivedAngular.ToProto(), ReceivedEnergy = t.Exchange.ReceivedEnergy,
             };
             if (t.Temperature is { } kelvin)
                 status.Physics.Temperature = kelvin;

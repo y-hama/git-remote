@@ -10,7 +10,10 @@ public interface IRigidMotion : IDisposable
     double DeepestPotential { get; }
     double Heat { get; }
     double Work { get; }
+    /// <summary>重力と、動かない物や支点を通して、系の外から受けた運動量と原点のまわりの角運動量。測れない時は、非数。</summary>
     (Vector3D Momentum, Vector3D Angular) Outside { get; }
+    /// <summary>この計算の中で、条件が出入りさせた量（Entered）と、置き直して加えた量（Driven）。外で条件を判定する計算では 0。</summary>
+    (ConservedTotals Entered, ConservedTotals Driven) Exchanged => default;
     void Run(double time);
     void SetMotor(int joint, JointMotor? motor, double brake);
     Pose Placement(int body);

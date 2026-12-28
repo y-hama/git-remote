@@ -438,6 +438,20 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
     public double Heat(int world) => Get(world, at.SumAt + BatchStep<T, TReal, KernelMemory>.Heat);
     /// <summary>関節のモーターがした仕事の合計。</summary>
     public double Work(int world) => Get(world, at.SumAt + BatchStep<T, TReal, KernelMemory>.Work);
+
+    /// <summary>動かない物から今までに受けた、運動量と原点のまわりの角運動量。</summary>
+    public (Vector3D Momentum, Vector3D Angular) FromWalls(int world)
+    {
+        var from = at.SumAt + BatchStep<T, TReal, KernelMemory>.Wall;
+        return (Vector(world, from), Vector(world, from + 3));
+    }
+
+    /// <summary>条件で今までに出入りした量（Entered）と、条件で置き直して加わった量（Driven）。エネルギーは、運動と重力の位置の分。</summary>
+    public (ConservedTotals Entered, ConservedTotals Driven) Exchanged(int world)
+    {
+        ConservedTotals Read(int from) => new(Get(world, from), Vector(world, from + 1), Vector(world, from + 4), Get(world, from + 7), 0) { Potential = -Vector3D.Dot(gravity, Vector(world, from + 8)) };
+        return (Read(at.SumAt + BatchStep<T, TReal, KernelMemory>.Entered), Read(at.SumAt + BatchStep<T, TReal, KernelMemory>.Applied));
+    }
     /// <summary>今までに、同時に触れた点の数の最大。</summary>
     public int MostContacts(int world) => Count(world, BatchStep<T, TReal, KernelMemory>.MostContacts);
     /// <summary>今までの衝突で、ばねの計算を繰り返した回数の最大。GPU の速さは、最も多い世界で決まる。</summary>

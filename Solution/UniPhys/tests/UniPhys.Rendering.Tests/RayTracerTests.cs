@@ -384,7 +384,7 @@ public class RayTracerTests(RayTracerFixture fixture) : IClassFixture<RayTracerF
         Assert.True(image.Rgba[4 * (32 * 64 + 32 + 19)] > 250);   // 光る球
     }
 
-    /// <summary>45°傾けた厚さ 0.5 m のガラス板の向こうにある光る球が、理論の分だけずれ、反射と吸収の分だけ暗く見える。</summary>
+    /// <summary>45°傾けた厚さ 0.5 m のガラス板の向こうにある光る球が、理論の分だけずれ、表と裏の反射と中の吸収の分だけ暗く見える。</summary>
     [Fact]
     public void Glass_plate_shifts_and_dims_what_is_behind_it()
     {
@@ -421,7 +421,8 @@ public class RayTracerTests(RayTracerFixture fixture) : IClassFixture<RayTracerF
         var shift = thickness * Math.Sin(tilt - inside) / Math.Cos(inside);
         var pixel = 2 * Math.Tan(0.15) / 100;
         Assert.InRange(Math.Abs(seen.X - bare.X), shift / 12 / pixel - 0.5, shift / 12 / pixel + 0.5);
-        var passed = brightness * (1 - Optics.Reflectance((float)Math.Cos(tilt), 1, (float)index));
+        // 板の表と裏で1回ずつ、反射の分が減る。中で2回反射して出る光は、ずれた所に届くうえ 0.3% 未満なので、許す差に含める。
+        var passed = brightness * Math.Pow(1 - Optics.Reflectance((float)Math.Cos(tilt), 1, (float)index), 2);
         double Left(double s) => passed * Math.Pow(s, thickness / Math.Cos(inside));
         Assert.Equal(Left(share.X), seen.Light.X, 0.005);
         Assert.Equal(Left(share.Y), seen.Light.Y, 0.005);
@@ -555,8 +556,8 @@ public class RayTracerTests(RayTracerFixture fixture) : IClassFixture<RayTracerF
         double Error(Image image) => image.Rgba.Zip(fine.Result.Rgba, (a, b) => (double)(a - b) * (a - b)).Average();
         var first = fixture.Tracer.Render(scene, camera, width, height);
         Image? last = null;
-        for (var i = 1; i < RayTracer.FullSamples; i++)
-            Assert.Equal(i == RayTracer.FullSamples - 1, (last = fixture.Tracer.Refine(i, i == RayTracer.FullSamples - 1, scene, camera, width, height)) is not null);
+        for (var i = 1; i < RayTracer.FewestSamples; i++)
+            Assert.Equal(i == RayTracer.FewestSamples - 1, (last = fixture.Tracer.Refine(i, i == RayTracer.FewestSamples - 1, scene, camera, width, height)) is not null);
         Assert.True(Error(last!) < 0.1 * Error(first), $"{Error(last!)} と {Error(first)}");
         // 次に描き直した画像には、足した光線が残らない。
         Assert.Equal(first.Rgba, fixture.Tracer.Render(scene, camera, width, height).Rgba);

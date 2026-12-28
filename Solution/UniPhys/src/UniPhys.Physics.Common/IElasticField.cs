@@ -45,6 +45,10 @@ public interface IElasticField : IDisposable
     void Steer(int body, Vector3D center, Vector3D velocity) => throw new NotSupportedException();
     /// <summary>物体を、変形していない形で、重心が center にあって velocity で動く状態に置き直す。</summary>
     void Put(int body, Vector3D center, Vector3D velocity) => throw new NotSupportedException();
+    /// <summary>物体が、今あるか。無い間は、重力も置き直しも、出入りに数えない。</summary>
+    void SetPresent(int body, bool present) => throw new NotSupportedException();
+    /// <summary>条件で置き直し、向かわせたことで、ある物体に外から入った量。エネルギーは KineticEnergy にまとめる。</summary>
+    ConservedTotals Driven => default;
     /// <summary>重心の速度。物体の位置を最後に調べた時の値。</summary>
     Vector3D Velocity(int body)
     {

@@ -93,7 +93,18 @@ public sealed record WorldReport(double KineticEnergy, double ElasticEnergy, dou
     /// <summary>粒子が容器の壁を押す圧力 [Pa]。容器が無ければ null。</summary>
     public double? Pressure { get; init; }
     public double TotalEnergy => KineticEnergy + ElasticEnergy + PotentialEnergy + Heat;
+    /// <summary>系の外との出入り。</summary>
+    public WorldExchange Exchange { get; init; }
 }
+
+/// <summary>時刻0から今までの、系の外との出入り。ずれは、系の量の変化からこれを引いた残り。</summary>
+/// <param name="Mass">条件や「時間」の特性で現れた物の質量から、消えた物の質量を引いた値 [kg]。</param>
+/// <param name="Momentum">現れた物と消えた物の、運動量の差 [kg m/s]。</param>
+/// <param name="Energy">現れた物と消えた物の、エネルギーの差 [J]。</param>
+/// <param name="ReceivedMomentum">重力、固定した物、条件で置き直し続ける物から受けた運動量。測れない時は非数。</param>
+/// <param name="ReceivedAngular">同じく、原点のまわりの角運動量 [kg m²/s]。</param>
+/// <param name="ReceivedEnergy">条件で置き直し続ける物とモーターから受けたエネルギー [J]。重力の分は位置エネルギーに含むので、数えない。</param>
+public readonly record struct WorldExchange(double Mass, Vector3D Momentum, double Energy, Vector3D ReceivedMomentum, Vector3D ReceivedAngular, double ReceivedEnergy);
 
 /// <summary>使っている近似1つ。</summary>
 /// <param name="Target">対象。</param>
@@ -167,6 +178,8 @@ public interface IWorld : IDisposable
     void Adapt(Scene scene)
     {
     }
+    /// <summary>細かさ（<see cref="Detail"/>）で変わる格子。格子を使わなければ空。格子の数は、1ステップ以上進めた後の値。</summary>
+    IReadOnlyList<GridUse> Grids => [];
     /// <summary>次のステップから、操作に従う。</summary>
     void Operate(Controls controls)
     {

@@ -4,7 +4,7 @@ using UniPhys.Compute;
 using UniPhys.Core;
 using UniPhys.Learning;
 
-// 実機のデバイスと物理の計算の速さを調べ、結果を Markdown の表で出力する。`verify [格子の数]` で、物理の合格基準（docs/plan/M1.md）、`fluid [格子の数]` で流体の合格基準（docs/plan/M2.md）、`field` で電磁気の合格基準（docs/plan/M5.md）、`learning <計画のファイル> [ユニット数] [ppo|sac]` で、学習の計画の段階を順に学んで試す。
+// 実機のデバイスと物理の計算の速さを調べ、結果を Markdown の表で出力する。`verify [格子の数]` で、物理の合格基準（docs/plan/M1.md）、`fluid [格子の数]` で流体の合格基準（docs/plan/M2.md）、`field` で電磁気の合格基準（docs/plan/M5.md）、`detail <シーンのファイル> [段階] [秒]` で計算の細かさごとの速さと誤差、`learning <計画のファイル> [ユニット数] [ppo|sac]` で、学習の計画の段階を順に学んで試す。
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 if (args is ["verify", ..])
 {
@@ -19,6 +19,12 @@ if (args is ["fluid", ..])
 if (args is ["water", ..])
 {
     PhysicsVerification.RunWater(args.Length > 1 ? int.Parse(args[1]) : 16);
+    return;
+}
+// detail <シーンのファイル> [いちばん細かい段階] [測る時間 s]: 細かさごとの速さと誤差を測る
+if (args is ["detail", var sceneFile, ..])
+{
+    DetailVerification.Run(sceneFile, args.Length > 2 ? int.Parse(args[2]) : 1, args.Length > 3 ? double.Parse(args[3], System.Globalization.CultureInfo.InvariantCulture) : 10);
     return;
 }
 // learning <計画のファイル> [ユニット数] [ppo|sac]: 学習の計画の段階を順に学び、試す

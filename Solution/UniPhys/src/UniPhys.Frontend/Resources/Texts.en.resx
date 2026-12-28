@@ -140,6 +140,11 @@
   <data name="StatParticlesNote" xml:space="preserve"><value>Cells used to solve the elastic bodies. Distant bodies that neither deform nor rotate are moved without cells.</value></data>
   <data name="StatEnergyNote" xml:space="preserve"><value>Friction and inelastic impacts turn motion into heat; the total stays constant.</value></data>
   <data name="StatErrorsNote" xml:space="preserve"><value>How far conserved quantities have drifted since time zero. Closer to 0 is more accurate.</value></data>
+  <data name="Drift" xml:space="preserve"><value>Drift</value></data>
+  <data name="ExchangeEntered" xml:space="preserve"><value>In − out</value></data>
+  <data name="ExchangeEnteredHint" xml:space="preserve"><value>What appearing bodies brought in, minus what disappearing bodies took away. Fixed bodies and bodies moved by rules are not counted.</value></data>
+  <data name="ExchangeReceived" xml:space="preserve"><value>Received</value></data>
+  <data name="ExchangeReceivedHint" xml:space="preserve"><value>From gravity, fixed bodies and bodies placed by rules. The drift above is what remains after subtracting this and what entered or left.</value></data>
   <data name="ParticleCount" xml:space="preserve"><value>Particles</value></data>
   <data name="ChartEnergy" xml:space="preserve"><value>Energy over time</value></data>
   <data name="ChartErrors" xml:space="preserve"><value>Size of drift over time (log scale)</value></data>
@@ -459,4 +464,31 @@
   <data name="CommandTitle" xml:space="preserve"><value>Commands</value></data>
   <data name="CommandHint" xml:space="preserve"><value>Targets declared by Commands in the code. Change them while the body moves. Orange marks show the point and direction</value></data>
   <data name="CommandDirection" xml:space="preserve"><value>Direction</value></data>
+  <data name="Detail" xml:space="preserve"><value>Level of detail</value></data>
+  <data name="DetailHint" xml:space="preserve"><value>Changes the cell width of the grid computations (elastic bodies, fluid, heat, radio waves). The standard limit on the number of cells follows the memory of the computing device. It is never lowered automatically because of speed. Finer is more accurate and slower. Saved with the scene. Changing it returns to time 0</value></data>
+  <data name="Detail-2" xml:space="preserve"><value>Coarse</value></data>
+  <data name="Detail-1" xml:space="preserve"><value>Fairly coarse</value></data>
+  <data name="Detail0" xml:space="preserve"><value>Standard</value></data>
+  <data name="Detail1" xml:space="preserve"><value>Fairly fine</value></data>
+  <data name="Detail2" xml:space="preserve"><value>Fine</value></data>
+  <data name="DetailOpen" xml:space="preserve"><value>Measure speed and error…</value></data>
+  <data name="DetailMeasure" xml:space="preserve"><value>Speed and error by level of detail</value></data>
+  <data name="DetailMeasureHint" xml:space="preserve"><value>Computes this scene from time 0 at each level and measures the speed on this PC and the difference from the finest level. The current scene and time are not changed</value></data>
+  <data name="DetailFinest" xml:space="preserve"><value>Finest level</value></data>
+  <data name="DetailBudget" xml:space="preserve"><value>Measuring time</value></data>
+  <data name="DetailBudgetHint" xml:space="preserve"><value>Wall-clock time spent on the finest level. The others are run to the same simulation time. Longer shows differences over a longer motion</value></data>
+  <data name="DetailStart" xml:space="preserve"><value>Measure</value></data>
+  <data name="DetailStop" xml:space="preserve"><value>Stop</value></data>
+  <data name="DetailGrids" xml:space="preserve"><value>Cells (width)</value></data>
+  <data name="DetailStepTime" xml:space="preserve"><value>One step</value></data>
+  <data name="DetailSpeed" xml:space="preserve"><value>× real time</value></data>
+  <data name="DetailPosition" xml:space="preserve"><value>Position diff.</value></data>
+  <data name="DetailEnergy" xml:space="preserve"><value>Energy diff.</value></data>
+  <data name="DetailTemperature" xml:space="preserve"><value>Temperature diff.</value></data>
+  <data name="DetailConservation" xml:space="preserve"><value>Conservation error</value></data>
+  <data name="DetailReference" xml:space="preserve"><value>Reference</value></data>
+  <data name="DetailCurrent" xml:space="preserve"><value>(current)</value></data>
+  <data name="DetailUse" xml:space="preserve"><value>Use</value></data>
+  <data name="DetailMeasuring" xml:space="preserve"><value>Measuring:</value></data>
+  <data name="DetailReached" xml:space="preserve"><value>Differences are over the first {0} of simulation time.</value></data>
 </root>

@@ -50,11 +50,14 @@ public sealed class ComputeDevices : IDisposable
     }
 
     /// <summary>カーネルを GPU 向けに変換する時の設定。テストで、同じ設定の命令列を調べる。</summary>
+    /// <remarks>
+    /// 関数は既定のまま展開する。展開を全体で抑えると、GPU の描画が 1.3〜1.7 倍遅くなる（2026-12-28 の実機の計測）。
+    /// 光線追跡のカーネルが大きくなりすぎないように、大きい関数（Nearest、Reaching、Shade、Follow、Mirrored）にだけ
+    /// NoInlining を付ける。付けないと、ドライバの変換が1つ約40秒かかり、初めの画が出ない（D-291、GpuCodeTests）。
+    /// </remarks>
     public static void Configure(Context.Builder b)
     {
         b.EnableAlgorithms().Optimize(OptimizationLevel.O2);
-        // GPU のカーネルは、関数を全部は展開しない。全部展開すると、光線追跡のカーネルの準備（ドライバの変換）が1つ約40秒かかり、初めの画が出ない（D-291）。
-        b.Inlining(InliningMode.Conservative);
         Trig.Register(b);
     }
 

@@ -170,6 +170,7 @@ public sealed partial class RayTracer
     }
 
     /// <summary>ざらついた面に映る光の量の平均と、その平均の確かでなさ（光の量の平方根で表した明るさの分散 ÷ 光線の数）。</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static (Float3 Mean, float Variance) Mirrored(ShapeData shape, Float3 p, Float3 n, Float3 shade, Float3 v, float length, float arriving, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth)
     {
         // 乱数は、光が当たる点の座標から決める。視点と物が動かなければ、ざらつきはちらつかない。

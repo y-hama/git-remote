@@ -140,6 +140,11 @@
   <data name="StatParticlesNote" xml:space="preserve"><value>弾性体を解いている格子の数です。変形も回転もしていない、離れた物体は、格子を使わずに動かします。</value></data>
   <data name="StatEnergyNote" xml:space="preserve"><value>摩擦と弾まない衝突で失われた分が熱になります。合計は変わりません。</value></data>
   <data name="StatErrorsNote" xml:space="preserve"><value>本来は変わらない量が、時刻0からどれだけずれたかを表します。0 に近いほど正確です。</value></data>
+  <data name="Drift" xml:space="preserve"><value>ずれ</value></data>
+  <data name="ExchangeEntered" xml:space="preserve"><value>出入り</value></data>
+  <data name="ExchangeEnteredHint" xml:space="preserve"><value>条件や「時間」の特性で現れた物が持ち込んだ量から、消えた物が持ち出した量を引いた値です。固定した物と、条件で動かす物そのものは数えません。</value></data>
+  <data name="ExchangeReceived" xml:space="preserve"><value>外から受けた</value></data>
+  <data name="ExchangeReceivedHint" xml:space="preserve"><value>重力、固定した物、条件で置き直し続ける物から受けた量です。上のずれは、これと出入りした分を差し引いた残りです。</value></data>
   <data name="ParticleCount" xml:space="preserve"><value>粒子の数</value></data>
   <data name="ChartEnergy" xml:space="preserve"><value>エネルギーの移り変わり（横軸は時刻）</value></data>
   <data name="ChartErrors" xml:space="preserve"><value>ずれの大きさの移り変わり（対数目盛り、横軸は時刻）</value></data>
@@ -459,4 +464,31 @@
   <data name="CommandTitle" xml:space="preserve"><value>指示</value></data>
   <data name="CommandHint" xml:space="preserve"><value>学んだコードの Commands で決めた目標です。動かしながら変えられます。橙の印が、与えている場所と向きです</value></data>
   <data name="CommandDirection" xml:space="preserve"><value>向き</value></data>
+  <data name="Detail" xml:space="preserve"><value>計算の細かさ</value></data>
+  <data name="DetailHint" xml:space="preserve"><value>格子を使う計算（弾性体、流体、熱、電波）の格子の幅を変えます。標準の格子の数の上限は、計算するデバイスのメモリ量で決まります。速さによって自動で下がることはありません。細かいほど正確で、遅くなります。シーンと一緒に保存します。変えると時刻0に戻ります</value></data>
+  <data name="Detail-2" xml:space="preserve"><value>粗い</value></data>
+  <data name="Detail-1" xml:space="preserve"><value>やや粗い</value></data>
+  <data name="Detail0" xml:space="preserve"><value>標準</value></data>
+  <data name="Detail1" xml:space="preserve"><value>やや細かい</value></data>
+  <data name="Detail2" xml:space="preserve"><value>細かい</value></data>
+  <data name="DetailOpen" xml:space="preserve"><value>速さと誤差を測る…</value></data>
+  <data name="DetailMeasure" xml:space="preserve"><value>細かさごとの速さと誤差</value></data>
+  <data name="DetailMeasureHint" xml:space="preserve"><value>今のシーンを時刻0から細かさを変えて計算し、このPCでの速さと、いちばん細かい段階との差を測ります。今のシーンと時刻は変わりません</value></data>
+  <data name="DetailFinest" xml:space="preserve"><value>いちばん細かい段階</value></data>
+  <data name="DetailBudget" xml:space="preserve"><value>測る時間</value></data>
+  <data name="DetailBudgetHint" xml:space="preserve"><value>いちばん細かい段階を進める実際の時間です。ほかの段階は、同じシミュレーション時刻まで進めます。長いほど、長い動きの差が分かります</value></data>
+  <data name="DetailStart" xml:space="preserve"><value>測る</value></data>
+  <data name="DetailStop" xml:space="preserve"><value>中止</value></data>
+  <data name="DetailGrids" xml:space="preserve"><value>格子の数（幅）</value></data>
+  <data name="DetailStepTime" xml:space="preserve"><value>1ステップ</value></data>
+  <data name="DetailSpeed" xml:space="preserve"><value>実時間の割合</value></data>
+  <data name="DetailPosition" xml:space="preserve"><value>位置の差</value></data>
+  <data name="DetailEnergy" xml:space="preserve"><value>エネルギーの差</value></data>
+  <data name="DetailTemperature" xml:space="preserve"><value>温度の差</value></data>
+  <data name="DetailConservation" xml:space="preserve"><value>保存則のずれ</value></data>
+  <data name="DetailReference" xml:space="preserve"><value>比べる基準</value></data>
+  <data name="DetailCurrent" xml:space="preserve"><value>（今）</value></data>
+  <data name="DetailUse" xml:space="preserve"><value>これにする</value></data>
+  <data name="DetailMeasuring" xml:space="preserve"><value>測っています:</value></data>
+  <data name="DetailReached" xml:space="preserve"><value>差は、時刻0から {0} までを比べた値です。</value></data>
 </root>
