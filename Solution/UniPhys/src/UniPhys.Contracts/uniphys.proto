@@ -45,6 +45,7 @@ service LearningService {
   rpc SetSource(PathRequest) returns (Result);       // 次の学習が引き継ぐ学習結果。空のパスは、初めから学ぶ
   rpc RunPlan(PathRequest) returns (Result);         // 学習の計画の段階を、順に裏で学ぶ
   rpc Give(CommandData) returns (Result);            // 動いている体に指示を与える。owner、name、value を使う
+  rpc Draft(DraftRequest) returns (Result);          // ユニットの体に合わせたコードを作って、今のコードと置き換える
 }
 service ViewService {
   rpc SetView(ViewRequest) returns (Result);
@@ -246,6 +247,8 @@ enum LearningAction { LEARNING_OPEN = 0; LEARNING_CLOSE = 1; LEARNING_RECOPY = 2
 // kind は complete、signature、hover、check、tokens、definition、rename、format。offset はコードの先頭からの文字数
 message AssistRequest { string kind = 1; string code = 2; int32 offset = 3; string text = 4; }
 message AssistReply { string json = 1; }
+// goal: 0 は前へ進む、1 は立ち続ける。自分で書いたコードがある時は、replace が無ければ置き換えず RESET_REQUIRED を返す。
+message DraftRequest { int32 goal = 1; bool replace = 2; }
 message LearningRequest { LearningAction action = 1; }
 message LearningResult { Result result = 1; string report = 2; }
 message LearningData {
