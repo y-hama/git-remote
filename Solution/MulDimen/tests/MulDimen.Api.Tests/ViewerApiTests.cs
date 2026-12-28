@@ -36,10 +36,11 @@ public sealed class ViewerApiTests : IDisposable
         timeout.Dispose();
     }
 
-    private async Task Do(Command command)
+    private async Task<long> Do(Command command)
     {
         var reply = await viewer.ApplyAsync(command, cancellationToken: timeout.Token);
         Assert.True(reply.Applied, reply.Message);
+        return reply.Revision;
     }
 
     private async Task<State> StateWhen(Func<State, bool> condition)
@@ -63,11 +64,8 @@ public sealed class ViewerApiTests : IDisposable
     /// <summary>操作をすべて反映した画像。</summary>
     private async Task<Frame> Settled()
     {
-        // 何も変えない操作で版を1つ進め、その版の画像を待つ。
-        var before = await StateWhen(_ => true);
-        await Do(new() { Playback = new() { Playing = false } });
-        var state = await StateWhen(s => s.Revision > before.Revision && !s.Playing);
-        return await FrameWhen(f => f.Revision >= state.Revision);
+        var revision = await Do(new() { Playback = new() { Playing = false } });
+        return await FrameWhen(f => f.Revision >= revision);
     }
 
     private static int Lit(Frame frame)
@@ -129,8 +127,8 @@ public sealed class ViewerApiTests : IDisposable
         var state = await StateWhen(_ => true);
         Assert.Equal((4, 16, 32), (state.Dimension, state.Vertices, state.Edges));
         Assert.Equal(["XY", "XZ", "YZ", "XW", "YW", "ZW"], state.Planes.Select(p => p.Name));
-        await Do(new() { Spin = new() { A = 1, B = 3, RadiansPerSecond = 0.5 } });
-        var spun = await StateWhen(s => s.Revision > state.Revision);
+        var revision = await Do(new() { Spin = new() { A = 1, B = 3, RadiansPerSecond = 0.5 } });
+        var spun = await StateWhen(s => s.Revision >= revision);
         Assert.Equal(0.5, spun.Planes.Single(p => p.Name == "YW").RadiansPerSecond);
         await Do(new() { Projection = new() { Perspective = false } });
         var flat = await StateWhen(s => !s.Perspective);

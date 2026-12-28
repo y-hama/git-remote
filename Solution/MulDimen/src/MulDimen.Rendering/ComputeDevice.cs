@@ -48,13 +48,15 @@ public sealed class ComputeDevice : IDisposable
 
     private static int Rank(Device d) => d.AcceleratorType switch { AcceleratorType.Cuda => 0, AcceleratorType.OpenCL => 1, _ => 2 };
 
+    /// <summary>実際の描画を小さな画像で試す。変換できない、または正しく描けないデバイスは使わない。</summary>
     private static void SelfTest(Accelerator accelerator)
     {
-        using var buffer = accelerator.Allocate1D<int>(8);
-        accelerator.LoadAutoGroupedStreamKernel<Index1D, ArrayView<int>>(static (i, v) => v[i] = i * 3)(8, buffer.View);
-        accelerator.Synchronize();
-        if (!buffer.GetAsArray1D().SequenceEqual(Enumerable.Range(0, 8).Select(i => i * 3)))
-            throw new InvalidOperationException("動作確認の計算が合わない");
+        using var renderer = new WireRenderer(accelerator);
+        var camera = new Camera(0, 0, 3, System.Numerics.Vector3.Zero);
+        var image = renderer.Render([new(new(0, -0.2f, 0), new(0, 0.2f, 0), 0.05f, new(1, 0, 0))], camera, 64, 64);
+        int Red(int x, int y) => image.Rgba[(y * 64 + x) * 4];
+        if (Red(32, 32) < 100 || Red(32, 5) > 60)
+            throw new InvalidOperationException("動作確認の画像が正しくない");
     }
 
     public void Dispose()

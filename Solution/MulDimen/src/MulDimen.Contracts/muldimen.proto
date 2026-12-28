@@ -67,6 +67,8 @@ message Reply {
   bool applied = 1;
   // 変えられなかった理由。
   string message = 2;
+  // この変更を反映した状態の版。これ以上の版の画像と状態には、変更が入っている。
+  int64 revision = 3;
 }
 
 message Frame {

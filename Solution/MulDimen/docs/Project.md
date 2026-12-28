@@ -10,7 +10,6 @@
 > ユーザは "feature/MulDimen" でのみ動作確認を行う。ユーザに確認してほしい成果物は、必ず "feature/MulDimen" へマージしてから提示すること。
 
 > フォルダ構成は以下を基準とする。開発の過程や都合で変更された場合は合わせて変更すること。
-> 「予定」のものは、必要になった時に作る。
 
 ```text
 Solution/MulDimen/
@@ -20,14 +19,14 @@ Solution/MulDimen/
 │   └── Project.md
 ├── src/
 ├── tests/
-├── scenes/              （予定）デモ
-├── scripts/             起動処理（予定）、Linux 用のビルド、環境準備
+├── scenes/              デモ
+├── scripts/             起動処理、Linux 用のビルド、環境準備
 ├── config/              共通のビルド設定、パッケージ版
 ├── .gitignore などの Git 関連ファイル
 ├── MulDimen.slnx
 ├── MulDimen.code-workspace
 ├── build.bat            ビルドだけを行う
-├── run.bat              （予定）起動だけを行う
+├── run.bat              起動だけを行う
 ├── CLAUDE.md            AIエージェント向けの入口
 └── README.md
 ```
@@ -102,11 +101,11 @@ Solution/MulDimen/
 
 ## 4. 数学・物理モデル設計
 
-未定。
+図形、回転、投影、時刻と姿勢の関係は [仕様01](specification/01_geometry.md)。断面と変形は未定。
 
 ## 5. レンダリング設計
 
-未定。
+線を太さのある棒として、光線で描く。詳しくは [仕様02](specification/02_rendering.md)。面、断面は未定。
 
 ## 6. アーキテクチャ
 
@@ -140,24 +139,21 @@ UniPhys と同じ構成にする（D-09）。.NET 10、計算と描画は ILGPU�
 
 ```text
 src/
-  MulDimen.Core/            図形と n 次元の計算（中身は M0-T01 から）
+  MulDimen.Core/            図形、n 次元の回転と投影、時刻で決まる動き、デモのファイル
+  MulDimen.Rendering/       デバイスの選択、3次元の視点、線の描画（ILGPU）
+  MulDimen.Contracts/       API 定義（proto）
+  MulDimen.Backend/         ASP.NET Core ホスト、状態と再生、画像の圧縮と配信
+  MulDimen.Frontend/        Blazor Server
 tests/
   MulDimen.Core.Tests/      フォルダと文書の決まり、n 次元の計算
-```
-
-今後作成:
-
-```text
-src/
-  MulDimen.Rendering/       描画（ILGPU）
-  MulDimen.Contracts/       API 定義（proto）
-  MulDimen.Backend/         ASP.NET Core ホスト
-  MulDimen.Frontend/        Blazor Server
+  MulDimen.Rendering.Tests/ 線の位置、前後、視点
+  MulDimen.Api.Tests/       画面なしで、API だけの操作
+  MulDimen.Frontend.E2E/    Playwright による画面の操作
 ```
 
 ## 7. 画面仕様
 
-未定。
+左に描画領域、右に図形・投影・回転、下に再生と時刻を置く。視点の操作は UniPhys にそろえる。詳しくは [仕様03](specification/03_app.md)。
 
 ## 8. 実行モード
 
@@ -252,3 +248,4 @@ D-01〜D-07 は、ユーザの指示「UniPhysと同じ運用ルールをしく�
 | 0.3 | 2026-12-28 | 技術構成を決定（D-09、§6.2、§6.3）。マイルストーンの案を追加（§10.1、§10.2）。 |
 | 0.4 | 2026-12-28 | 図形の時間変化を追加（D-10、F-11、§10.1 の M3）。 |
 | 1.0 | 2026-12-28 | 要件と段階分けの了承（D-11）。 |
+| 1.1 | 2026-12-28 | M0 の実装に合わせ、§4〜§7 と §6.3 を更新。 |

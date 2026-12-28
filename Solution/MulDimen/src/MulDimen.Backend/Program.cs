@@ -29,8 +29,14 @@ if (builder.Configuration["scene"] is { Length: > 0 } path)
     }
     catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)
     {
-        app.Logger.LogError("{Path} を開けない: {Reason}", path, e.Message);
-        engine.Notify($"{Path.GetFileName(path)} を開けません。{e.Message}");
+        app.Logger.LogError(e, "{Path} を開けない", path);
+        var reason = e switch
+        {
+            FormatException => e.Message,
+            FileNotFoundException or DirectoryNotFoundException => "ファイルが見つかりません。",
+            _ => "ファイルを読めません。",
+        };
+        engine.Notify($"{Path.GetFileName(path)} を開けません。{reason}");
     }
 }
 app.Run();

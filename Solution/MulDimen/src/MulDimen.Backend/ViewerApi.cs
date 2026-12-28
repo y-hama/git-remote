@@ -5,11 +5,7 @@ namespace MulDimen.Backend;
 
 public sealed class ViewerApi(Engine engine, IHostApplicationLifetime lifetime) : Viewer.ViewerBase
 {
-    public override Task<Reply> Apply(Command request, ServerCallContext context)
-    {
-        var refused = engine.Apply(request);
-        return Task.FromResult(new Reply { Applied = refused is null, Message = refused ?? "" });
-    }
+    public override Task<Reply> Apply(Command request, ServerCallContext context) => Task.FromResult(engine.Apply(request));
 
     public override Task Frames(FramesRequest request, IServerStreamWriter<Frame> responseStream, ServerCallContext context) =>
         Send(engine.Frames, responseStream, context);

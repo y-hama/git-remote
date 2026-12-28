@@ -41,9 +41,11 @@ public sealed class WireRenderer : IDisposable
     private MemoryBuffer1D<int, Stride1D.Dense>? starts, items;
     private MemoryBuffer1D<uint, Stride1D.Dense>? pixels;
 
-    public WireRenderer(ComputeDevice device)
+    public WireRenderer(ComputeDevice device) : this(device.Accelerator) { }
+
+    internal WireRenderer(Accelerator accelerator)
     {
-        accelerator = device.Accelerator;
+        this.accelerator = accelerator;
         kernel = accelerator.LoadAutoGroupedStreamKernel<Index1D, View, ArrayView<Segment>, ArrayView<int>, ArrayView<int>, ArrayView<uint>>(Shade);
     }
 

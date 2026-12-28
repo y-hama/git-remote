@@ -1,0 +1,43 @@
+:root {
+    color-scheme: dark;
+    --bg: #131416; --panel: #1b1d20; --raised: #26292d; --line: #33373c;
+    --text: #e6e8ea; --muted: #a2a8af; --accent: #0f8f8a; --focus: #4cc9c3; --error: #ff8f85;
+    font: 13px/1.5 system-ui, "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow: hidden; background: var(--bg); color: var(--text); }
+button { font: inherit; color: inherit; background: var(--raised); border: 1px solid var(--line); border-radius: 4px; padding: 2px 8px; cursor: pointer; white-space: nowrap; }
+button:hover { border-color: var(--muted); }
+button[aria-pressed=true] { background: var(--accent); }
+input[type=range] { accent-color: var(--focus); min-width: 0; margin: 0; }
+:disabled { opacity: .5; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: -1px; }
+h2 { font-size: 13px; margin: 0 0 6px; }
+dl, dd, p { margin: 0; }
+dl > div { display: flex; justify-content: space-between; gap: 12px; }
+dt { color: var(--muted); }
+dd, output { font-variant-numeric: tabular-nums; }
+
+.shell { height: 100vh; min-width: 720px; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) 300px; }
+.viewport { position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; touch-action: none; }
+.viewport canvas { display: block; }
+.help { position: absolute; left: 12px; right: 12px; bottom: 8px; color: var(--muted); font-size: 12px; pointer-events: none; }
+.panel { background: var(--panel); border-left: 1px solid var(--line); overflow: auto; }
+.panel section { padding: 12px; border-bottom: 1px solid var(--line); }
+.note { color: var(--muted); font-size: 12px; }
+.panel > .note { padding: 12px; }
+.problem { color: var(--error); padding: 12px; }
+.choice { display: flex; gap: 6px; margin-bottom: 8px; }
+.choice button { flex: 1; }
+.row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.row input { flex: 1; }
+.row output { width: 34px; text-align: right; }
+.plane { width: 24px; font-weight: 600; }
+.actions { display: flex; gap: 6px; margin-top: 10px; }
+.actions button { flex: 1; }
+.timeline { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: var(--panel); border-top: 1px solid var(--line); }
+.timeline > input { flex: 1; }
+.timeline label { display: flex; align-items: center; gap: 8px; }
+.timeline label input { width: 100px; }
+.timeline output { min-width: 60px; text-align: right; }
+.play { width: 84px; }

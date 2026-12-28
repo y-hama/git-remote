@@ -52,8 +52,7 @@ public sealed class Engine(ComputeDevice device, ILogger<Engine> logger, IHostAp
         }
     }
 
-    /// <returns>変えられなかった理由。変えられた時は null。</returns>
-    public string? Apply(Command command)
+    public Reply Apply(Command command)
     {
         lock (gate)
         {
@@ -63,10 +62,10 @@ public sealed class Engine(ComputeDevice device, ILogger<Engine> logger, IHostAp
             }
             catch (ArgumentException e)
             {
-                return e.Message;
+                return new() { Message = e.Message, Revision = revision };
             }
             Touch();
-            return null;
+            return new() { Applied = true, Revision = revision };
         }
     }
 
