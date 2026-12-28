@@ -18,6 +18,10 @@ public sealed record Camera(Vector3D Position, Vector3D Right, Vector3D Up, Vect
     public double Aperture { get; init; }
     /// <summary>ピントを合わせる距離 [m]。向きに沿って測る。0 なら注視点までの距離（<see cref="Focus"/>）。</summary>
     public double FocusDistance { get; init; }
+    /// <summary>画面の白にあたる光の量で、画素にたまる電子の数。0 なら素子の雑音を加えない（<see cref="Sensor"/>）。</summary>
+    public double Electrons { get; init; }
+    /// <summary>読み出し雑音の標準偏差 [電子]。</summary>
+    public double ReadNoise { get; init; }
 
     /// <summary>
     /// 開口の中の1点を通して見るカメラ（薄いレンズ）。位置を開口の中でずらし、ピントの面の点が同じ画素に写るように、光線の位置を
@@ -61,6 +65,7 @@ public sealed record Camera(Vector3D Position, Vector3D Right, Vector3D Up, Vect
         var trait = ((SceneObject)scene.Nodes[id]).Trait(TraitKeys.Camera)!;
         var fov = trait.Real("fov");
         var (aperture, focus) = (trait.Real("aperture"), trait.Real("focusDistance"));
+        var (electrons, read) = (trait.Real("electrons"), trait.Real("readNoise"));
         Vector3D? gaze = trait.Text("follow") switch
         {
             "lookAt" => trait.Reference("target") is { } target ? scene.WorldPose(target).Position : null,
@@ -71,7 +76,7 @@ public sealed record Camera(Vector3D Position, Vector3D Right, Vector3D Up, Vect
         {
             // 目に見える所は、光が出た時の所で、向きも観測者の動きで変わる。
             var seen = ride.Seen(scene, trait.Text("follow") == "lookAt" ? trait.Reference("target") : null, g) - pose.Position;
-            return LookAlong(pose.Position, (new Camera(default, default, default, default, 0, 0) { Speed = speed }).Aberrated(seen.Normalized()), fov, seen.Length, id) with { Speed = speed, Aperture = aperture, FocusDistance = focus };
+            return LookAlong(pose.Position, (new Camera(default, default, default, default, 0, 0) { Speed = speed }).Aberrated(seen.Normalized()), fov, seen.Length, id) with { Speed = speed, Aperture = aperture, FocusDistance = focus, Electrons = electrons, ReadNoise = read };
         }
 
         // 注視するものが無ければ、自分の軸を向く。上は +Z、Z 軸を向く時だけ +Y とする。
@@ -79,7 +84,7 @@ public sealed record Camera(Vector3D Position, Vector3D Right, Vector3D Up, Vect
         var direction = axis[1] switch { 'x' => Vector3D.UnitX, 'y' => Vector3D.UnitY, _ => Vector3D.UnitZ } * (axis[0] == '-' ? -1 : 1);
         var forward = pose.Rotation.Rotate(direction);
         var up = pose.Rotation.Rotate(axis[1] == 'z' ? Vector3D.UnitY : Vector3D.UnitZ);
-        return new(pose.Position, Vector3D.Cross(forward, up), up, forward, fov, 8, id) { Speed = speed, Aperture = aperture, FocusDistance = focus };
+        return new(pose.Position, Vector3D.Cross(forward, up), up, forward, fov, 8, id) { Speed = speed, Aperture = aperture, FocusDistance = focus, Electrons = electrons, ReadNoise = read };
     }
 
     public static Camera Of(FreeCamera c)
@@ -133,6 +138,12 @@ public readonly struct CameraData(Camera camera, int width, int height, int top 
     public Float3 Up { get; init; } = Float3.From(camera.Up);
     public Float3 Forward { get; init; } = Float3.From(camera.Forward);
     public float PixelSize { get; init; } = (float)camera.PixelSize(width, height);
+
+    /// <summary>撮像素子の雑音の値（<see cref="Sensor"/>）。</summary>
+    public readonly float Electrons = (float)camera.Electrons, ReadNoise = (float)camera.ReadNoise;
+
+    /// <summary>撮像素子の雑音を引く、何枚目の画像か。</summary>
+    public uint Shot { get; init; }
 
     /// <summary>ざらついた面の映り込みの光線の数。後で平均する光線では少なくする。0 なら、ばらつきに応じて決める。</summary>
     public int GlossRays { get; init; }
