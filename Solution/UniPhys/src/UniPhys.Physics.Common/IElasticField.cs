@@ -41,6 +41,16 @@ public interface IElasticField : IDisposable
     bool KeepsHeat { get => false; set { } }
     /// <summary>前に呼んだ後に、弾性体の表面で出た熱。Rigid は触れた剛体の番号、Soft は触れた弾性体の番号で、当てはまらない方は −1。</summary>
     IReadOnlyList<(int Body, int Rigid, int Soft, Vector3D Point, double Heat)> TakeHeat() => [];
+    /// <summary>条件で動かす物体を、重心が center にあって velocity で動くようにする。近くは、物体全体を同じだけ加速して向かわせ、形は変形の計算に任せる。</summary>
+    void Steer(int body, Vector3D center, Vector3D velocity) => throw new NotSupportedException();
+    /// <summary>物体を、変形していない形で、重心が center にあって velocity で動く状態に置き直す。</summary>
+    void Put(int body, Vector3D center, Vector3D velocity) => throw new NotSupportedException();
+    /// <summary>重心の速度。物体の位置を最後に調べた時の値。</summary>
+    Vector3D Velocity(int body)
+    {
+        var totals = Look()[body].Totals;
+        return totals.Momentum * (1 / totals.Mass);
+    }
     /// <summary>重心の位置と、初めの向きからの回転。物体の位置を最後に調べた時の値。</summary>
     (Vector3D Center, QuaternionD Turn) Place(int body)
     {

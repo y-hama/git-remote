@@ -59,6 +59,8 @@ public sealed class GasField : IRemoteForces
     private readonly (int Index, BodyShape Shape)[] movers;
     private readonly RigidSolver solids;
     private readonly Pose[] places;
+    /// <summary>動く物体が、前に調べた時にあったか。</summary>
+    private readonly bool[] present;
     private readonly double[] volumes, starts;
     /// <summary>領域と動く物体の組ごとの、端を横切る断面。</summary>
     private List<(Vector3D At, Vector3D Area)>[,] cuts;
@@ -67,8 +69,9 @@ public sealed class GasField : IRemoteForces
     public GasField(IReadOnlyList<GasRegion> regions, IReadOnlyList<BodyShape> bodies, RigidSolver solids)
     {
         (this.regions, this.solids) = ([.. regions], solids);
-        movers = [.. bodies.Select((b, i) => (i, b)).Where(b => solids.Hold(b.i).Moves)];
-        starts = [.. regions.Select(r => r.Volume * (1 - Filled(r, p => bodies.Any(b => b.Contains(p)))))];
+        movers = [.. bodies.Select((b, i) => (i, b)).Where(b => solids.Movable(b.i))];
+        present = [.. movers.Select(m => solids.Present(m.Index))];
+        starts = [.. regions.Select(r => r.Volume * (1 - Filled(r, p => bodies.Index().Any(b => solids.Present(b.Index) && b.Item.Contains(p)))))];
         volumes = [.. starts];
         places = [.. movers.Select(m => solids.Placement(m.Index))];
         cuts = Cut();
@@ -115,12 +118,26 @@ public sealed class GasField : IRemoteForces
         var before = (Pose[])places.Clone();
         now.CopyTo(places, 0);
         var old = cuts;
+        // 現れたり消えたりした物体の分は、押しのけた体積を足し引きする。動いたとはみなさない。
+        var changed = new bool[movers.Length];
+        for (var m = 0; m < movers.Length; m++)
+        {
+            if (solids.Present(movers[m].Index) == present[m])
+                continue;
+            changed[m] = true;
+            present[m] = !present[m];
+            var (back, shape) = ((present[m] ? now[m] : before[m]).Inverse(), movers[m].Shape);
+            for (var g = 0; g < regions.Length; g++)
+                volumes[g] += regions[g].Volume * Filled(regions[g], p => shape.Contains(back.Transform(p))) * (present[m] ? -1 : 1);
+        }
         cuts = Cut();
         var pushes = new List<(int, Vector3D, Vector3D, Vector3D)>();
         for (var g = 0; g < regions.Length; g++)
         {
             for (var m = 0; m < movers.Length; m++)
             {
+                if (changed[m])
+                    continue;
                 // 断面の所の物体が、外へ動いた分だけ気体が広がる。断面は、前と後の平均を使う。
                 double Swept(List<(Vector3D At, Vector3D Area)> cut, Pose at)
                 {
@@ -152,6 +169,8 @@ public sealed class GasField : IRemoteForces
             for (var m = 0; m < movers.Length; m++)
             {
                 var (region, list, back, contains) = (regions[g], made[g, m] = [], places[m].Inverse(), movers[m].Shape.Contains);
+                if (!present[m])
+                    continue;
                 var (low, high) = (movers[m].Shape.Min, movers[m].Shape.Max);
                 Vector3D[] corners = [.. Enumerable.Range(0, 8).Select(k => places[m].Transform(new((k & 1) == 0 ? low.X : high.X, (k & 2) == 0 ? low.Y : high.Y, (k & 4) == 0 ? low.Z : high.Z)))];
                 for (var face = 0; face < region.Faces; face++)

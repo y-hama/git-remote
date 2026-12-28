@@ -23,9 +23,9 @@ public sealed class RigidWaterBodies : IWaterBodies
             var hold = solids.Hold(members[0]);
             var low = members.Select(m => boxes[m].Min).Aggregate(Least) - hold.Center;
             var high = members.Select(m => boxes[m].Max).Aggregate(Most) - hold.Center;
-            if (!hold.Moves)
+            if (!solids.Movable(members[0]))
                 (low, high) = (Most(low, origin - hold.Center), Least(high, origin + extent - hold.Center));
-            return new WaterBody(p => members.Min(m => solids.Distance(m, p + hold.Center)), low, Most(low, high), hold.Lightness, hold.Turning);
+            return new WaterBody(p => members.Min(m => solids.Distance(m, solids.Placement(m).Transform(p + hold.Center))), low, Most(low, high), hold.Lightness, hold.Turning);
         })];
         Read(0);
     }
@@ -60,6 +60,9 @@ public sealed class RigidWaterBodies : IWaterBodies
 
     private (Vector3D Velocity, Vector3D Angular) Speed(int index) =>
         (solids.VelocityAt(first[index], bodies[index].Position + origin), solids.Speed(first[index]).Angular);
+
+    /// <summary>剛体を、水の外で動かした後に呼ぶ。</summary>
+    public void Refresh() => Read(0);
 
     /// <param name="time">前に読んでからの時間。</param>
     private void Read(double time)

@@ -7,7 +7,7 @@ using UniPhys.Physics.Continuum;
 namespace UniPhys.Physics.Tests;
 
 /// <summary>条件で現れる・消える・動く物。</summary>
-public sealed class SceneRuleTests : IDisposable
+public sealed partial class SceneRuleTests : IDisposable
 {
     private readonly ComputeDevices devices = new(cpuOnly: true);
     private Accelerator Accelerator => devices.AcceleratorFor(DeviceRole.Physics);

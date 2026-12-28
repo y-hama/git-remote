@@ -266,7 +266,10 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
     }
 
     /// <summary>条件で現れる・動く物を、今の状態に合わせて置く。時間は進めない。</summary>
-    public void Settle()
+    public void Settle() => Apply(0);
+
+    /// <summary>きまりだけを time [s] の分進め、力学の計算はしない。time が 0 でなければ、CPU だけで使う。</summary>
+    internal void Apply(double time)
     {
         if (at.Rules == 0)
             return;
@@ -274,7 +277,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         current = false;
         if (step is null)
         {
-            Parallel.For(0, Worlds, w => BatchStep<T, TReal, DirectMemory>.Rules(BatchCell<T, DirectMemory>.Of(data, w), T.Zero));
+            Parallel.For(0, Worlds, w => BatchStep<T, TReal, DirectMemory>.Rules(BatchCell<T, DirectMemory>.Of(data, w), TReal.From(time)));
             return;
         }
         settle ??= accelerator.LoadKernel<BatchData<T>>(BatchStep<T, TReal, KernelMemory>.RuleKernel);
@@ -345,6 +348,16 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         var pose = move * Motion(world, b);
         Put(world, from, [.. Values(pose.Position), 0, 0, 0, pose.Rotation.X, pose.Rotation.Y, pose.Rotation.Z, pose.Rotation.W, .. Values(velocity * masses[b]), .. Values(inertias[b].Turned(pose.Rotation) * angular)]);
         mirrorWhole[Index(world, at.CountWhole + BatchStep<T, TReal, KernelMemory>.Fresh, at.StateWholeSize)] = 1;
+    }
+
+    /// <summary>関節の無い、動く物体の、位置、向き、速度を決める。回転の速さは 0 にする。</summary>
+    /// <param name="placement">初めの位置からの移動と回転。</param>
+    internal void Place(int world, int body, Pose placement, Vector3D velocity)
+    {
+        var (b, origin, _) = parts[body];
+        Edit();
+        var q = placement.Rotation;
+        Put(world, at.MotionAt + b * BatchSize.Motion, [.. Values(placement.Transform(origin)), 0, 0, 0, q.X, q.Y, q.Z, q.W, .. Values(velocity * masses[b]), 0, 0, 0]);
     }
 
     /// <summary>関節のモーターとブレーキを変える。次の Step から効く。物の状態は送り直さないので、毎ステップ変えてもよい。</summary>
