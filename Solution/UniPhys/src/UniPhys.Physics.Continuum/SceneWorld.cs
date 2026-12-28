@@ -1,4 +1,4 @@
-using System.Collections.Immutable;
+﻿using System.Collections.Immutable;
 using ILGPU.Runtime;
 using UniPhys.Core;
 
@@ -534,6 +534,7 @@ public sealed class SceneWorld : IWorld
         }
         else
             motion?.Run(TimeStep);
+        gases?.Flow(TimeStep);
         heat?.Run(TimeStep);
         steps++;
         if (field?.Crushed == true || field?.Failed == true && pressed.Max() > RigidLimit.Bound)
@@ -976,10 +977,10 @@ public sealed class SceneWorld : IWorld
                 Advice = new("ピストンが速すぎて、気体の中の音波や衝撃波を無視できません", "The piston is too fast to neglect sound and shock waves in the gas"),
             };
             for (var g = 0; g < gases.Count; g++)
-                yield return new(new($"「{filled[g].Name}」の密閉", $"Seal of \"{filled[g].Name}\""), new("領域の端と、端を横切る物体との間から、気体は漏れない", "No gas leaks between the edge of the region and the bodies that cross it"),
-                    new("ピストンが領域から抜けていれば 1", "1 when the piston has left the region"), gases.Crossed[g] && gases.Open(g) == 0 ? 1 : 0, 0.5)
+                yield return new(new($"「{filled[g].Name}」の密閉", $"Seal of \"{filled[g].Name}\""), new("領域の端と、端を横切る物体との間から、気体は漏れない。物体が外へ抜けた面は口になり、損失の無い流れ（気体定数は空気）で出入りする", "No gas leaks between the edge of the region and the bodies that cross it. A face a body has left becomes a mouth with loss-free flow (gas constant of air)"),
+                    new("開いた口があれば 1", "1 when a mouth is open"), gases.Mouth(g) > 0 ? 1 : 0, 0.5)
                 {
-                    Advice = new($"「{filled[g].Name}」からピストンが抜けました。実際には気体が漏れます。領域を高くしてください", $"The piston has left \"{filled[g].Name}\"; in reality the gas would leak. Make the region taller"),
+                    Advice = new($"「{filled[g].Name}」に口が開いています。出入りの速さは損失の無いノズルとして求め、実際より数割速いことがあります", $"\"{filled[g].Name}\" has an open mouth; the flow is that of a loss-free nozzle and can be tens of percent faster than real"),
                 };
         }
         if (magnets is not null)
