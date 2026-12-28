@@ -181,6 +181,33 @@ public sealed partial class RayTracer
         return l;
     }
 
+    /// <summary>反射の向きの光線の数が、光源へ向ける光線の何倍要るか。</summary>
+    /// <param name="mirrored">粗さが 0 の時の反射の向き。</param>
+    /// <remarks>
+    /// 反射の向きの広がり（α の数倍）が光源にかからない所では 0（光源へ向ける光線だけで、ばらつきが小さい）、光源の内側に収まる所では 1、
+    /// 光源の縁にかかる所だけ extra とする。本数は点と光源の位置だけで決まり、光線の当たり方によらないので、どの本数でも偏りは無い。
+    /// </remarks>
+    private static int MirrorShare(LightData l, Float3 start, Float3 mirrored, float rough, int extra)
+    {
+        var to = l.Vector - start;
+        var distance = to.Length();
+        var lamp = XMath.Asin(XMath.Min(1f, l.Reach / distance));
+        var apart = XMath.Acos(XMath.Clamp(Float3.Dot(mirrored, to) / distance, -1f, 1f));
+        var spread = 6f * rough;
+        return apart > lamp + spread ? 0 : apart + spread < lamp ? 1 : extra;
+    }
+
+    /// <summary>鏡の向こうの光源 image が、start から鏡 shape を通して見えうるか。見えなければ、どちらの光線も届かないので調べない。</summary>
+    private static bool Appears(in ShapeData shape, Float3 start, LightData image)
+    {
+        var (window, lamp) = (shape.Center - start, image.Vector - start);
+        var (near, far) = (window.Length(), lamp.Length());
+        var (size, reach) = (XMath.Sqrt(shape.ReachSquared), image.Reach);
+        if (!(near > size) || !(far > reach))
+            return true;
+        return XMath.Acos(XMath.Clamp(Float3.Dot(window, lamp) / (near * far), -1f, 1f)) <= XMath.Asin(size / near) + XMath.Asin(reach / far);
+    }
+
     /// <summary>start から to の向きへ distance 進むまでに、透明な物体があるか。</summary>
     /// <remarks>
     /// 透明な物体を通る光は曲がるので、光源へまっすぐ向ける光線では求められない。そういう向きはハイライトに数えず、
@@ -239,12 +266,16 @@ public sealed partial class RayTracer
     private static Float3 Gleam(int extra, int mirror, int id, int index, LightData l, ShapeData shape, Float3 start, Float3 n, Float3 v, float length, ArrayView<ShapeData> shapes, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> table)
     {
         var light = new Float3(0f, 0f, 0f);
+        var times = MirrorShare(l, start, n * (2f * Float3.Dot(n, v)) - v, shape.Rough, extra);
+        // 反射の向きの広がりがかからない光源は、裾の弱い光だけなので、光源へ向ける光線も少なくてよい。
+        if (times == 0)
+            l.Rays = XMath.Max(1, l.Rays / 4);
         var (view, seed, near) = (AreaLight.See(l, start, table), AreaLight.Seed(start, index), Between(start, n, l, index + 1, id, shapes));
         var lamp = l.AsShape(start);
         var wanted = l.Rays * (l.Vector - start).LengthSquared() / (XMath.PI * l.Reach * l.Reach);
         // 反射の向きの光線は、光る面に当たらなければ交点を1回調べるだけで済むので、多く選ぶ。滑らかな面の映り込みの縁で、
         // 当たった画素だけが白くなる粒を抑える。
-        var mirrors = l.Rays * extra;
+        var mirrors = l.Rays * times;
         for (var k = 0; k < XMath.Max(l.Rays, mirrors); k++)
         {
             var ray = k < l.Rays ? AreaLight.Ray(l, view, start, n, k, seed, nodes, triangles, table) : default;
@@ -255,7 +286,7 @@ public sealed partial class RayTracer
             }
             var (a, b) = AreaLight.Spread(k, AreaLight.Mixed(seed + 0x3C6EF372u));
             var (to, share) = Scattered(shape, n, v, a, b, table);
-            if (!(share.X + share.Y + share.Z > 0f))
+            if (k >= mirrors || !(share.X + share.Y + share.Z > 0f))
                 continue;
             var at = Intersection.Intersect(in lamp, to, nodes, triangles).T;
             if (!(at < Intersection.Miss))
@@ -284,7 +315,7 @@ public sealed partial class RayTracer
                 light += l.Color.Times(Gleam(extra, -1, id, i, l, shape, start, n, v, length, shapes, nodes, triangles, table));
                 // 平らな鏡に映った光源も、鏡の向こうに置いた光源として、同じように光線を向ける。
                 for (var m = 0; mirrored && m < shapes.IntLength; m++)
-                    if (IsPlaneMirror(shapes[m]) && Mirrorward(shapes[m], start, l.Vector, out var normal, out var at))
+                    if (IsPlaneMirror(shapes[m]) && Mirrorward(shapes[m], start, l.Vector, out var normal, out var at) && Appears(shapes[m], start, Reflect(l, at, normal)))
                         light += l.Color.Times(Gleam(extra, m, id, i, Reflect(l, at, normal), shape, start, n, v, length, shapes, nodes, triangles, table));
                 continue;
             }
