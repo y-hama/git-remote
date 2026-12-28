@@ -256,6 +256,11 @@ public static class SchemaCatalog
                 Dimension = Dimension.Length, Min = 0, Max = 1e6,
                 Default = new PropertyValue.Real(0),
             },
+            new("exposureTime", PropertyType.Real, new("露光時間", "Exposure time"), new("1枚を撮る間の時間（シミュレーションの時間）。この間の動きがぶれて写る（録画に効く。画像の間隔より長くはならない）。0 なら一瞬を写す", "Time the shutter stays open (simulated time). Motion during it is blurred (applies to recordings; no longer than the frame interval). 0 for an instant"))
+            {
+                Dimension = Dimension.Time, Min = 0, Max = 10,
+                Default = new PropertyValue.Real(0),
+            },
             new("electrons", PropertyType.Real, new("白にあたる電子の数", "Electrons at white"), new("画面の白にあたる明るさで、素子の1画素（色ごと）にたまる電子の数。少ないほど雑音が多い（暗い所で感度を上げた撮影と同じ）。小型のカメラの低感度でおよそ 5000、高感度で数百。0 なら雑音なし", "Electrons collected per pixel and color at screen white; fewer electrons mean more noise (like raising the sensitivity in the dark). About 5000 for a small camera at low sensitivity, a few hundred at high sensitivity. 0 for no noise"))
             {
                 Min = 0, Max = 1e7,
@@ -449,6 +454,14 @@ public static class SchemaCatalog
             Drive("byDrive", new("前後の操作の効き", "Effect of forward / back"), new("前（↑）の操作でのモーターの割合。後ろ（↓）では逆になる", "Share of the motor for forward (↑); reversed for back (↓)"), Dimension.None, 1, "control", "signed", "size") with { Min = -1, Max = 1 },
             Drive("bySteer", new("左右の操作の効き", "Effect of left / right"), new("左（←）の操作でのモーターの割合。右（→）では逆になる。前後の分と足し合わせる", "Share of the motor for left (←); reversed for right (→). Added to the forward / back share"), Dimension.None, 0, "control", "signed", "size") with { Min = -1, Max = 1 },
             Drive("brake", new("ブレーキの強さ", "Brake torque"), new("ブレーキ（スペースキー）を操作した時に、回転を止めるトルクの上限。0 ならブレーキは無い", "Largest torque that stops the turning when the brake (space key) is used; 0 for no brake"), Dimension.Torque, 0, "kind", "hinge") with { Min = 0 },
+            new("dryFriction", PropertyType.Real, new("乾いた摩擦", "Dry friction"), new("回す向きに関係なく一定の抵抗のトルク。この大きさより小さい力では、回り出さない", "Constant resisting torque; a smaller torque does not start the joint"))
+            {
+                Dimension = Dimension.Torque, Min = 0, RequiresReset = true, VisibleWhen = ("kind", ["hinge"]), Default = new PropertyValue.Real(0),
+            },
+            new("noLoadSpeed", PropertyType.Real, new("モーターの無負荷の速さ", "Motor no-load speed"), new("モーターが出せるトルクは速く回るほど直線で減り、この速さで 0 になる（直流モーターの特性）。0 なら限らない", "The motor torque falls linearly with speed and is zero at this speed (DC motor curve); 0 for no limit"))
+            {
+                Dimension = Dimension.AngularVelocity, Min = 0, RequiresReset = true, VisibleWhen = ("kind", ["hinge"]), Default = new PropertyValue.Real(0),
+            },
             new("damping", PropertyType.Real, new("動きにくさ", "Damping"), new("回る速さに比例する抵抗。失った動きは熱になる", "Resistance proportional to the turning speed; the lost motion becomes heat"))
             {
                 Dimension = Dimension.AngularDamping, Min = 0, RequiresReset = true, VisibleWhen = ("kind", ["hinge", "ball"]), Default = new PropertyValue.Real(0),

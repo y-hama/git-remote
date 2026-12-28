@@ -319,11 +319,18 @@ public sealed class SceneWorld : IWorld
         var regions = filled.Select(n => Region(scene, n, meshes)).ToArray();
         if (filled.FirstOrDefault(n => Lifetime.Of(n) != Lifetime.Always) is { } passingGas)
             throw new WorldException(new(passingGas.Id, null, new($"「{passingGas.Name}」は気体の領域なので、現れる時刻や消える時刻を決められません。気体だけが突然現れたり消えたりすることは、現実に無いためです", $"\"{passingGas.Name}\" is a gas region and cannot appear or disappear; gas does not come from nowhere")));
-        if (regions.Length > 0 && (fluid is not null || elastic.Length > 0 && field is not ElasticField))
-            throw new WorldException(new(filled[0].Id, null, new($"「{filled[0].Name}」を計算できません。気体のあるシーンでは、流体と、MPM で解く弾性体はまだ動かせません", $"\"{filled[0].Name}\" cannot be computed; a gas cannot be combined yet with a fluid or with elastic bodies solved by MPM")));
+        if (regions.Length > 0 && elastic.Length > 0 && (fluid is not null || field is not ElasticField))
+            throw new WorldException(new(filled[0].Id, null, new($"「{filled[0].Name}」を計算できません。気体のあるシーンでは、流体と弾性体を同時に、また MPM で解く弾性体はまだ動かせません", $"\"{filled[0].Name}\" cannot be computed; a gas cannot be combined yet with both a fluid and elastic bodies, or with elastic bodies solved by MPM")));
         if (regions.Length > 0 && solids is not null)
         {
             gases = new(regions, [.. rigid.Select(i => i.Shape)], solids);
+            if (water is not null)
+            {
+                gases.Submerged = true;
+                var (parts, width) = water.Wetness();
+                gases.Flood(parts, width, start: true);
+                water.Air = gases.Gauge;
+            }
             if (field is ElasticField soft)
             {
                 // 表面に圧力を受けるので、どの弾性体も常に格子で解く。
@@ -538,6 +545,11 @@ public sealed class SceneWorld : IWorld
         }
         else
             motion?.Run(TimeStep);
+        if (gases is { Submerged: true })
+        {
+            var (parts, width) = water!.Wetness();
+            gases.Flood(parts, width);
+        }
         gases?.Flow(TimeStep);
         heat?.Run(TimeStep);
         steps++;
@@ -854,6 +866,26 @@ public sealed class SceneWorld : IWorld
         return 0.5 * around / rigid.Where(i => !i.Body.Fixed).Select(i => i.Body.Material.Density).DefaultIfEmpty(double.PositiveInfinity).Min();
     }
 
+    /// <summary>媒質の中を回りながら進む球の、表面の速さ ÷ 進む速さ の最大。回る球が無ければ null。</summary>
+    private double? SpinRatio()
+    {
+        if (motion is null)
+            return null;
+        double? most = null;
+        foreach (var (i, item) in rigid.Index())
+        {
+            if (item.Body.Fixed || item.Body.Exact is not var (solid, _) || solid.Form.Kind != SolidKind.Sphere)
+                continue;
+            var (velocity, angular) = motion.Speed(i);
+            var relative = velocity - surrounding.Flow;
+            // ほぼ止まっている物と、回っていない物は数えない。
+            if (relative.Length < 1 || angular.Length * solid.Form.Size.X < 0.01 * relative.Length)
+                continue;
+            most = Math.Max(most ?? 0, solid.Form.Size.X * Vector3D.Cross(angular, relative).Length / (relative.Length * relative.Length));
+        }
+        return most;
+    }
+
     private IEnumerable<Approximation> Approximations(double fastest)
     {
         const double light = 299_792_458;
@@ -1058,15 +1090,30 @@ public sealed class SceneWorld : IWorld
                 new("(最も速い物体の速さ ÷ 光速)²", "(Fastest body ÷ speed of light)²"), fastest * fastest / (light * light), 1e-4);
         if (surrounding.Kind != MediumKind.Vacuum && rigid.Length > 0)
         {
+            var plates = rigid.Any(i => !i.Body.Fixed && i.Body.Exact is var (solid, _) && solid.Form.Kind == SolidKind.Box
+                && Aerodynamics<double, Fp64>.IsPlate(new() { Kind = (int)SolidKind.Box, Size = new(solid.Form.Size.X, solid.Form.Size.Y, solid.Form.Size.Z) }));
             yield return new(new("周りの媒質の力", "Forces from the surrounding medium"),
                 new("流れは解かず、物ごとの式で求める。球の抗力は Clift–Gauvin と Morrison の式（測定との差は数 %、Re 10⁵ 以上は 10～25 %）。ほかの形は、面にまっすぐ当たる時が Hoerner の測定値、斜めの時は推定で 30 % ほどの差がありうる。物の後ろの風よけ、地面の近くの効果、表面の粗さ（球の縫い目やくぼみ）、渦による揺れは無い。媒質は物に押しのけられても動かない",
                     "Flow is not solved; per-body formulas. Sphere drag: Clift–Gauvin and Morrison (a few % from measurements, 10–25% above Re 1e5). Other shapes: Hoerner's values for flow square on a face; about 30% possible at other angles (estimate). No shielding by other bodies, ground effect, surface roughness (seams, dimples) or vortex shedding. The medium does not move when pushed"),
                 new("測定にもとづく式", "Formulas from measurements"));
-            yield return new(new("付加質量（加速する時に周りを動かす分）", "Added mass (the medium dragged along when accelerating)"), new("省く", "Left out"),
+            yield return new(new("付加質量（加速する時に周りを動かす分）", "Added mass (the medium dragged along when accelerating)"), new("薄い板だけ入れ、ほかは省く", "Included for thin plates only; left out otherwise"),
                 new("0.5 × 媒質の密度 ÷ 物の密度（球の値）の最大", "Largest 0.5 × medium density ÷ body density (value for a sphere)"), AddedMass(), 0.05)
             {
                 Advice = new("軽い物や水の中では、加速の速さが実際より大きくなります", "For light bodies or in water, accelerations come out larger than in reality"),
             };
+            if (plates)
+                yield return new(new("薄い板の舞い方", "How thin plates fall and flutter"),
+                    new("落ちる板の研究の式（Andersen, Pesavento & Wang (2005)）を3次元に広げ、付加質量を含む。水中の板3枚の測定と、揺れる・回るの別は合うが、速さは最大約 3 割、回る速さは最大約 5 割の差。空気中の板と正方形に近い板は、測定と比べていない。板が何かに触れている間と、つないだ板は、付加質量を省く",
+                        "Falling-plate model (Andersen, Pesavento & Wang 2005) extended to 3D, with added mass. Matches flutter vs. tumble for three plates measured in water; speeds differ by up to about 30%, rotation rates by up to about 50%. Not compared for plates in air or near-square plates. Added mass is left out while a plate touches something or is joined"),
+                    new("測定にもとづく式", "Formulas from measurements"));
+            if (SpinRatio() is { } spin)
+                yield return new(new("回る球の曲がる力", "Force curving a spinning ball"),
+                    new("回る球技の球の測定式（Sawicki ほか (2003)）。今の投球の追跡測定（Nathan (2008)）とは、回転の比 0.3 以下でよく合う。風洞の古い測定（Briggs (1959)）の元の値より、曲がりは約 5 割大きい。縫い目の向きの違いと、滑らかな球で向きが逆になる現象は表さない",
+                        "Measured fit for spinning sports balls (Sawicki et al. 2003). Agrees well with modern pitch tracking (Nathan 2008) for spin ratios up to 0.3. Curves about 50% more than the original 1959 wind-tunnel values (Briggs). Seam orientation and the reversed force on smooth spheres are not represented"),
+                    new("回る球の、表面の速さ ÷ 進む速さ の最大", "Largest surface speed ÷ flight speed of a spinning ball"), spin, 0.3)
+                {
+                    Advice = new("回転が速く、測定で確かめた範囲の外です。曲がる力の誤差は大きくなりえます", "The spin is faster than the range checked against measurements; the error of the curving force may be larger"),
+                };
         }
         if (gravity != Vector3D.Zero)
             yield return new(new("一様な重力", "Uniform gravity"), new("遠くの大きな天体の引力を一様とみなす", "Pull of a large distant body taken as uniform"), new("シーンの設定", "Scene setting"));

@@ -238,12 +238,19 @@ public sealed partial class RigidSolver
         }
     }
 
+    /// <summary>モーターが目指す速さ。無負荷の速さは超えない。</summary>
+    private static double Limited(Joint j, double aim) => j.Setup.NoLoadSpeed > 0 ? Math.Clamp(aim, -j.Setup.NoLoadSpeed, j.Setup.NoLoadSpeed) : aim;
+
+    /// <summary>速さ rate で回るモーターが aim に向けて出せるトルク。BatchStep.Available と同じ決まり。</summary>
+    private static double Available(Joint j, double rate, double aim) =>
+        j.Motor!.Most * (j.Setup.NoLoadSpeed > 0 && rate * (aim - rate) > 0 ? Math.Max(0, 1 - Math.Abs(rate) / j.Setup.NoLoadSpeed) : 1);
+
     /// <summary>速さを決めるモーターで、範囲の端にもブレーキにも邪魔されないもの。</summary>
     private Row? Firm(Joint j, double time)
     {
-        if (j.Setup.Kind == JointKind.Ball || j.Brake > 0 || j.Motor is not { Most: > 0 } motor || motor is JointMotor.Pushing || Way(j) is not { } way)
+        if (j.Setup.Kind == JointKind.Ball || j.Brake + j.Setup.Friction > 0 || j.Motor is not { Most: > 0 } motor || motor is JointMotor.Pushing || Way(j) is not { } way)
             return null;
-        var aim = motor.Aim(j.Value, j.Clock);
+        var aim = Limited(j, motor.Aim(j.Value, j.Clock));
         var travel = 2 * (Math.Abs(Rate(way)) + Math.Abs(aim)) * time + EndGap(j);
         return j.Setup.Range is { } range && (j.Value - travel < range.Low || j.Value + travel > range.High) ? null : new(DriveKind.Motor, j, way, aim);
     }
@@ -439,7 +446,7 @@ public sealed partial class RigidSolver
                     for (var k = own[i].Hard; k < bonds[i].Length; k++)
                     {
                         var (kind, joint, lever, _) = rows[i][k - own[i].Hard];
-                        drives.Add(new() { Kind = kind, Lever = lever, Start = StartRate(lever), Push = bonds[i][k], Memory = kind == DriveKind.Motor ? (joint, 0) : null, Most = kind == DriveKind.Motor ? joint.Motor!.Most * time : 0 });
+                        drives.Add(new() { Kind = kind, Lever = lever, Start = StartRate(lever), Push = bonds[i][k], Memory = kind == DriveKind.Motor ? (joint, 0) : null, Most = kind == DriveKind.Motor ? Available(joint, Rate(lever), Limited(joint, joint.Motor!.Aim(joint.Value, joint.Clock))) * time : 0 });
                     }
                 return (move, turn, [.. bonds.Select((b, i) => b[..own[i].Hard])]);
             }
@@ -478,9 +485,9 @@ public sealed partial class RigidSolver
             if (j.Setup.Kind == JointKind.Ball || Way(j) is not { } way)
                 continue;
             if (j.Motor is { Most: > 0 } motor && !firm.Contains(j))
-                Add(DriveKind.Motor, j, 0, way, motor.Aim(j.Value, j.Clock), motor.Most * time);
-            if (j.Brake > 0)
-                Add(DriveKind.Brake, j, 3, way, 0, j.Brake * time);
+                Add(DriveKind.Motor, j, 0, way, Limited(j, motor.Aim(j.Value, j.Clock)), Available(j, before.Rate(way), Limited(j, motor.Aim(j.Value, j.Clock))) * time);
+            if (j.Brake + j.Setup.Friction > 0)
+                Add(DriveKind.Brake, j, 3, way, 0, (j.Brake + j.Setup.Friction) * time);
         }
         foreach (var (joint, slot, lever, gap) in Ends().Where(e => near.Contains((e.Joint, e.Slot)) || e.Gap <= Soon(e.Joint, e.Lever, time)))
             // 速く近づく時は、端に着く時刻までしか進めないので、ここでは残りを超えない速さだけを決める。
