@@ -282,6 +282,14 @@ public sealed class ActionSpace
     public void Angle(string joint, float range, float maxTorque) => setup.Angle(joint, range, maxTorque);
     /// <summary>トルクで動かす。行動の ±1 が ±maxTorque [N·m] に当たる。</summary>
     public void Torque(string joint, float maxTorque) => setup.Torque(joint, maxTorque);
+    /// <summary>
+    /// 物に力を出させる。関節の無い物も動かせる。行動の ±1 が、向き (x, y, z) の ±maxForce [N] に当たる。
+    /// 向きは物と一緒に回る（X が前）。world にすると世界に固定する。重心から (atX, atY, atZ) [m] の点を押すと、回す力も加わる。
+    /// </summary>
+    public void Push(string body, float maxForce, float x = 1, float y = 0, float z = 0, bool world = false, float atX = 0, float atY = 0, float atZ = 0) =>
+        setup.Push(body, maxForce, new(x, y, z), world, new(atX, atY, atZ));
+    /// <summary>物を回す力を出させる。行動の ±1 が、軸 (x, y, z) まわりの ±maxTorque [N·m] に当たる。軸は物と一緒に回る。world にすると世界に固定する。</summary>
+    public void Spin(string body, float maxTorque, float x = 0, float y = 0, float z = 1, bool world = false) => setup.Spin(body, maxTorque, new(x, y, z), world);
 }
 
 /// <summary>試しを始めるたびの、始まりのばらつきを決める。物は、名前で指す。</summary>
@@ -299,7 +307,18 @@ public sealed class TrialStart
 /// <summary>動かす関節と、やり直しのばらつきをまとめて決める（以前の書き方。今は Actions と Reset に分けて書く）。</summary>
 public sealed class Setup
 {
-    internal readonly List<(string Joint, bool Torque, float Reach, float Most)> Moves = [];
+    /// <summary>行動の番号の順。</summary>
+    internal readonly List<Move> Moves = [];
+
+    /// <summary>行動1つ。Thrust が null なら Target は関節、そうでなければ力を出す物。</summary>
+    internal sealed record Move(string Target, bool Torque, float Reach, float Most, Thrust? Thrust = null);
+    /// <summary>物に出させる力。Spin なら回す力で、Direction は回す軸。At は、力を加える点の重心からのずれ。</summary>
+    internal sealed record Thrust(bool Spin, Vec3<float> Direction, Vec3<float> At, bool World);
+
+    /// <summary>動かす関節の名前。</summary>
+    internal IEnumerable<string> Joints => Moves.Where(m => m.Thrust is null).Select(m => m.Target);
+    /// <summary>力を出す物の名前。</summary>
+    internal IEnumerable<string> Pushed => Moves.Where(m => m.Thrust is not null).Select(m => m.Target);
     internal (string Body, float Joint, float Lift, float Speed, float Turn)? Variation;
 
     internal readonly List<(string[] Bodies, float X, float Y)> Scatters = [];
@@ -313,9 +332,13 @@ public sealed class Setup
     public void Scatter(float x, float y, params string[] bodies) => Scatters.Add((bodies, x, y));
 
     /// <summary>角度で動かす。行動の ±1 が、時刻0の角度から ±reach [rad] に当たる。出してよいトルクは most [N·m] まで。</summary>
-    public void Angle(string joint, float reach, float most) => Moves.Add((joint, false, reach, most));
+    public void Angle(string joint, float reach, float most) => Moves.Add(new(joint, false, reach, most));
     /// <summary>トルクで動かす。行動の ±1 が ±most [N·m] に当たる。</summary>
-    public void Torque(string joint, float most) => Moves.Add((joint, true, most, most));
+    public void Torque(string joint, float most) => Moves.Add(new(joint, true, most, most));
+    /// <inheritdoc cref="ActionSpace.Push"/>
+    internal void Push(string body, float most, Vec3<float> direction, bool world, Vec3<float> at) => Moves.Add(new(body, true, most, most, new(false, direction, at, world)));
+    /// <inheritdoc cref="ActionSpace.Spin"/>
+    internal void Spin(string body, float most, Vec3<float> axis, bool world) => Moves.Add(new(body, true, most, most, new(true, axis, default, world)));
     /// <summary>やり直すたびに、body とつながった物の、動かす関節の角度を ±joint [rad]、高さを 0〜lift [m]、速さを ±speed [m/s]、向き（鉛直な軸のまわり）を ±turn [rad] ばらつかせる。</summary>
     public void Vary(string body, float joint = 0, float lift = 0, float speed = 0, float turn = 0) => Variation = (body, joint, lift, speed, turn);
 }

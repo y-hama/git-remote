@@ -1,0 +1,562 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Normal",
+  "method": "Gpr",
+  "gravity": [
+    0,
+    0,
+    -9.80665
+  ],
+  "timeScale": 1,
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": true,
+    "indirectLight": false,
+    "showHeat": false,
+    "heatRange": null,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        0.1
+      ],
+      "distance": 3.4,
+      "azimuth": -1.2,
+      "elevation": 0.7,
+      "fov": 0.7853981633974483
+    }
+  },
+  "nodes": [
+    {
+      "type": "object",
+      "id": "d0000001-0000-0000-0000-000000000001",
+      "name": "地面",
+      "code": "Ground",
+      "position": [
+        0,
+        0,
+        -0.25
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.5,
+            "size": [
+              60,
+              60,
+              0.5
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.16,
+              0.17,
+              0.18
+            ],
+            "index": 1.333,
+            "material": "opaque",
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 2000,
+            "expansion": 0.000207,
+            "friction": 0.5,
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.1,
+            "support": "free",
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 20000000000
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "d0000001-0000-0000-0000-000000000008",
+      "name": "光",
+      "position": [
+        0,
+        0,
+        6
+      ],
+      "rotation": [
+        0.2578530957956489,
+        0.15471185747738933,
+        0,
+        0.9537169507482269
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "light",
+          "values": {
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "intensity": 1,
+            "kind": "directional"
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "d0000002-0000-0000-0000-000000000002",
+      "name": "車体",
+      "position": [
+        0,
+        0,
+        0.06
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 0.25,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.04,
+            "size": [
+              0.4,
+              0.24,
+              0.1
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.12,
+              0.45,
+              0.85
+            ],
+            "index": 1.333,
+            "material": "opaque",
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 150,
+            "expansion": 0.000207,
+            "friction": 0.3,
+            "model": "rigid",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.1,
+            "support": "free",
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 20000000000
+          }
+        }
+      ],
+      "code": "Car"
+    }
+  ],
+  "meshes": {},
+  "learning": {
+    "unit": {
+      "format": "uniphys-scene",
+      "version": 1,
+      "scale": "Normal",
+      "method": "Gpr",
+      "gravity": [
+        0,
+        0,
+        -9.80665
+      ],
+      "timeScale": 1,
+      "view": {
+        "activeCamera": null,
+        "showGrid": false,
+        "showAxes": false,
+        "ambientLight": true,
+        "indirectLight": false,
+        "showHeat": false,
+        "heatRange": null,
+        "freeCamera": {
+          "target": [
+            0,
+            0,
+            0.1
+          ],
+          "distance": 3.4,
+          "azimuth": -1.2,
+          "elevation": 0.7,
+          "fov": 0.7853981633974483
+        }
+      },
+      "nodes": [
+        {
+          "type": "object",
+          "id": "d0000001-0000-0000-0000-000000000001",
+          "name": "地面",
+          "code": "Ground",
+          "position": [
+            0,
+            0,
+            -0.25
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "file": "",
+                "height": 1,
+                "kind": "box",
+                "majorRadius": 0.5,
+                "minorRadius": 0.2,
+                "radius": 0.5,
+                "size": [
+                  60,
+                  60,
+                  0.5
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.16,
+                  0.17,
+                  0.18
+                ],
+                "index": 1.333,
+                "material": "opaque",
+                "transmission": [
+                  0.74,
+                  0.94,
+                  0.99
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "charge": 0,
+                "density": 2000,
+                "expansion": 0.000207,
+                "friction": 0.5,
+                "model": "fixed",
+                "pivot": [
+                  0,
+                  0,
+                  0
+                ],
+                "poisson": 0.3,
+                "restitution": 0.1,
+                "support": "free",
+                "thrust": [
+                  0,
+                  0,
+                  0
+                ],
+                "trail": "none",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "viscosity": 0.001,
+                "young": 20000000000
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "d0000001-0000-0000-0000-000000000008",
+          "name": "光",
+          "position": [
+            0,
+            0,
+            6
+          ],
+          "rotation": [
+            0.2578530957956489,
+            0.15471185747738933,
+            0,
+            0.9537169507482269
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "light",
+              "values": {
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "intensity": 1,
+                "kind": "directional"
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "d0000002-0000-0000-0000-000000000002",
+          "name": "車体",
+          "position": [
+            0,
+            0,
+            0.06
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "file": "",
+                "height": 0.25,
+                "kind": "box",
+                "majorRadius": 0.5,
+                "minorRadius": 0.2,
+                "radius": 0.04,
+                "size": [
+                  0.4,
+                  0.24,
+                  0.1
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.12,
+                  0.45,
+                  0.85
+                ],
+                "index": 1.333,
+                "material": "opaque",
+                "transmission": [
+                  0.74,
+                  0.94,
+                  0.99
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "charge": 0,
+                "density": 150,
+                "expansion": 0.000207,
+                "friction": 0.3,
+                "model": "rigid",
+                "pivot": [
+                  0,
+                  0,
+                  0
+                ],
+                "poisson": 0.3,
+                "restitution": 0.1,
+                "support": "free",
+                "thrust": [
+                  0,
+                  0,
+                  0
+                ],
+                "trail": "none",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "viscosity": 0.001,
+                "young": 20000000000
+              }
+            }
+          ],
+          "code": "Car"
+        }
+      ],
+      "meshes": {}
+    },
+    "code": [
+      "// 車輪も関節も無い箱が、指示した速さと向きで床を走る",
+      "static void Actions(ActionSpace actions)",
+      "{",
+      "    actions.Push(\"Car\", maxForce: 8);      // 前（箱の X の向き）へ押す",
+      "    actions.Spin(\"Car\", maxTorque: 0.6f);  // 上の軸のまわりに回す",
+      "}",
+      "",
+      "static void Commands(CommandSpace commands)",
+      "{",
+      "    commands.Value(\"speed\", min: 0, max: 0.8f);",
+      "    commands.Direction(\"heading\", range: 3.14159f);",
+      "    commands.ChangeEvery(3);",
+      "}",
+      "",
+      "static void Reset(TrialStart start)",
+      "{",
+      "    start.Randomize(\"Car\", heading: 3.14159f, speed: 0.2f);",
+      "}",
+      "",
+      "static void Observe(Unit unit, ref Observation observation)",
+      "{",
+      "    var car = unit.Body(\"Car\");",
+      "    var heading = car.Local(unit.Direction(\"heading\"));",
+      "    observation.Add(unit.Command(\"speed\"));",
+      "    observation.Add(heading.X, heading.Y);",
+      "    var velocity = car.Local(car.Velocity);",
+      "    observation.Add(velocity.X, velocity.Y, car.Angular.Z);",
+      "    observation.AddLastActions(unit);",
+      "}",
+      "",
+      "static float Reward(Unit unit)",
+      "{",
+      "    var car = unit.Body(\"Car\");",
+      "    var wanted = unit.Direction(\"heading\") * unit.Command(\"speed\");",
+      "    var dx = wanted.X - car.Velocity.X;",
+      "    var dy = wanted.Y - car.Velocity.Y;",
+      "    var facing = Vec3<float>.Dot(car.Forward, unit.Direction(\"heading\"));",
+      "    return XMath.Exp(-6 * (dx * dx + dy * dy)) + 0.5f * XMath.Exp(2 * (facing - 1)) - 0.02f * car.Angular.Z * car.Angular.Z - 0.01f * unit.ActionEffort;",
+      "}"
+    ],
+    "units": 128,
+    "speed": 0,
+    "trialTime": 6,
+    "every": 5,
+    "imageSize": 32,
+    "seed": 1,
+    "method": "ppo"
+  }
+}

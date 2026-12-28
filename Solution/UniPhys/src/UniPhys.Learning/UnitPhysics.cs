@@ -14,6 +14,7 @@ internal interface IUnitPhysics : IDisposable
     void WritePoses(ArrayView<float> to);
     void Reset(ArrayView<int> marked);
     Action<ArrayView<JointGoal>> Commander(IReadOnlyList<(Guid Joint, JointControl Control, double Fastest, double Most)> goals);
+    Action<ArrayView<float>, int> Pusher(IReadOnlyList<(Guid Body, int Action, Vector3D Force, Vector3D Moment, bool World)> pushes);
     /// <summary>1つ目の世界の、物と「一体」グループの位置と向き。</summary>
     IEnumerable<(Guid Id, Pose Pose)> Poses();
 }
@@ -25,6 +26,7 @@ internal sealed class BatchPhysics(SceneBatch batch) : IUnitPhysics
     public void WritePoses(ArrayView<float> to) => batch.WritePoses(to);
     public void Reset(ArrayView<int> marked) => batch.Reset(marked);
     public Action<ArrayView<JointGoal>> Commander(IReadOnlyList<(Guid Joint, JointControl Control, double Fastest, double Most)> goals) => batch.Commander(goals);
+    public Action<ArrayView<float>, int> Pusher(IReadOnlyList<(Guid Body, int Action, Vector3D Force, Vector3D Moment, bool World)> pushes) => batch.Pusher(pushes);
     public IEnumerable<(Guid Id, Pose Pose)> Poses() => batch.Poses(0);
     public void Dispose()
     {
@@ -109,6 +111,9 @@ internal sealed class FluidPhysics : IUnitPhysics
             world.Drive(joint, control == JointControl.Torque ? new JointMotor.Pushing(torque) : new JointMotor.Placing(goal.Angle, fastest, Math.Max(torque, 0)));
         }
     };
+
+    public Action<ArrayView<float>, int> Pusher(IReadOnlyList<(Guid Body, int Action, Vector3D Force, Vector3D Moment, bool World)> pushes) =>
+        throw new BatchException("実際の流体の中では、物に力を出させる行動（Push、Spin）は、まだ使えません");
 
     public IEnumerable<(Guid Id, Pose Pose)> Poses() => world.Look().Poses.Select(p => (p.Key, p.Value));
 }

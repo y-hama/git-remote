@@ -16,18 +16,13 @@ public static class Deployment
         var (unit, code) = (policy.Setup.Unit, policy.Setup.Code);
         var setup = new Setup();
         UserCode.Compile(code, UserWorld.NamesOf(accelerator, unit, mesh), acting: true).Setup(setup);
-        var moved = setup.Moves.Select(m => m.Joint).ToHashSet();
-        static List<SceneObject> Moved(Scene of, IEnumerable<string> names)
-        {
-            var all = of.InTreeOrder().OfType<SceneObject>().Where(o => o.Trait(TraitKeys.Joint) is not null).ToList();
-            var full = all.Select(o => CodeNames.Full(of, o.Id)).ToList();
-            return [.. names.SelectMany(n => CodeNames.Find(full, n)).Distinct().Select(i => all[i])];
-        }
-        if (Moved(scene, moved).Count > 0)
+        var moved = ActionTargets.Of(setup);
+        if (moved.Find(scene).Count > 0)
             return [];
-        var joints = Moved(unit, moved);
-        if (joints.Any(j => unit.TopGroup(j.Id) is null))
+        var targets = moved.Find(unit);
+        // 関節はグループにまとまっている必要がある。力を出す物は、1つだけならそのまま呼び出せる。
+        if (targets.Any(t => unit.TopGroup(t) is null && unit.Nodes[t] is SceneObject o && o.Trait(TraitKeys.Joint) is not null))
             throw new UserCodeException("学んだ物を呼び出すには、ユニットで、体と関節を1つのグループにまとめてから学習してください");
-        return [.. joints.Select(j => unit.TopGroup(j.Id)!.Value).Distinct().Select(g => SceneEditor.Extract(unit, g))];
+        return [.. targets.Select(t => unit.TopGroup(t) ?? t).Distinct().Select(id => SceneEditor.Extract(unit, id, single: true))];
     }
 }

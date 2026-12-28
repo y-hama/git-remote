@@ -389,4 +389,32 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
         await page.GetByTestId("learning-stop").ClickAsync();
         await Expect(page.GetByTestId("commands")).ToHaveCountAsync(0);
     }
+
+    [Fact]
+    public async Task 関節の無い物に力を出させる行動を画面から加えて学ぶ()
+    {
+        var page = await app.Open();
+        await app.Scenes.LoadSceneAsync(new() { Path = Path.Combine(AppFixture.Root.FullName, "scenes", "learning", "push-car.uniphys-learn.json") });
+        await page.SetViewportSizeAsync(1280, 720);
+        await Expect(page.GetByTestId("node").First).ToBeVisibleAsync();
+        await page.GetByTestId("learning-open").ClickAsync();
+        var source = page.GetByTestId("learning-source");
+        await page.GetByTestId("learning-tab-code").ClickAsync();
+        await Expect(source).ToHaveAttributeAsync("data-errors", "0", new() { Timeout = 30000 });
+        await page.GetByTestId("names-LearningBodies").GetByRole(AriaRole.Button, new() { Name = "Car" }).ClickAsync();
+        await Shot(page, "push-1-物を選ぶ");
+        await page.GetByTestId("insert-spin").ClickAsync();
+        await page.WaitForFunctionAsync("() => document.querySelector('[data-testid=learning-source]').value().includes('.Spin(\\\"Car\\\", maxTorque: 1);')");
+        await Expect(source).ToHaveAttributeAsync("data-errors", "0", new() { Timeout = 30000 });
+        await page.GetByTestId("insert-push").ClickAsync();
+        await page.WaitForFunctionAsync("() => document.querySelector('[data-testid=learning-source]').value().includes('.Push(\\\"Car\\\", maxForce: 5);')");
+        await Expect(source).ToHaveAttributeAsync("data-errors", "0", new() { Timeout = 30000 });
+        await Shot(page, "push-2-行動に加えた");
+        await page.GetByTestId("learning-units").FillAsync("16");
+        await page.GetByTestId("learning-units").BlurAsync();
+        await page.GetByTestId("learning-run").ClickAsync();
+        await Expect(page.GetByTestId("learning-status")).ToContainTextAsync(new Regex("更新 [1-9]"), new() { Timeout = 30000 });
+        await page.GetByTestId("learning-stop").ClickAsync();
+        await Expect(page.GetByTestId("learning-status")).ToHaveCountAsync(0);
+    }
 }

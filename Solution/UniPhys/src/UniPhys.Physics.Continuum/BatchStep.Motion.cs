@@ -214,6 +214,8 @@ internal static partial class BatchStep<T, TReal, TMemory>
             c.W(c.At.OutsideAt + i, T.Zero);
         if (c.At.Charged == 0)
             return;
+        if (c.At.Pushed != 0)
+            Pushes(c);
         for (var p = 0; p < c.At.Parts; p++)
         {
             var (at, a) = (PartAt(c, p), BodyOf(c, p));
@@ -239,6 +241,18 @@ internal static partial class BatchStep<T, TReal, TMemory>
         }
         if (c.At.Water != 0)
             Soak(c, gravity);
+    }
+
+    /// <summary>指示の力とモーメントを OutsideAt に足す。次に指示が変わるまで、同じ力が働き続ける。</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void Pushes(in BatchCell<T, TMemory> c)
+    {
+        for (var b = 0; b < c.At.Bodies; b++)
+        {
+            var slot = c.At.OutsideAt + b * 6;
+            c.WV(slot, c.WV(slot) + new Vec3<T>(c.O(b, BatchSize.Push), c.O(b, BatchSize.Push + 1), c.O(b, BatchSize.Push + 2)));
+            c.WV(slot + 3, c.WV(slot + 3) + new Vec3<T>(c.O(b, BatchSize.Push + 3), c.O(b, BatchSize.Push + 4), c.O(b, BatchSize.Push + 5)));
+        }
     }
 
     /// <summary>

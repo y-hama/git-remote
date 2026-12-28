@@ -48,11 +48,16 @@
                     <strong>@picked.Name</strong>
                     @if (picked.Kind == "LearningJoints")
                     {
-                        <button data-testid="insert-action" @onclick="() => AddAction(picked.Name)">@L["LearningInsertAction"]</button>
+                        <button data-testid="insert-action" @onclick="() => AddJoint(picked.Name)">@L["LearningInsertAction"]</button>
                         <button data-testid="insert-read" @onclick='() => Insert($"{Unit}.Joint(\"{picked.Name}\").Angle")'>@L["LearningInsertAngle"]</button>
                     }
                     else if (picked.Kind == "LearningBodies")
                     {
+                        @if (flow.Count > 0 && flow[0].Name != "Setup")
+                        {
+                            <button data-testid="insert-push" title="@L["LearningInsertPushHint"]" @onclick='() => AddAction(a => $"{a}.Push(\"{picked.Name}\", maxForce: 5);")'>@L["LearningInsertPush"]</button>
+                            <button data-testid="insert-spin" title="@L["LearningInsertSpinHint"]" @onclick='() => AddAction(a => $"{a}.Spin(\"{picked.Name}\", maxTorque: 1);")'>@L["LearningInsertSpin"]</button>
+                        }
                         <button data-testid="insert-read" @onclick='() => Insert($"{Unit}.Body(\"{picked.Name}\").Position")'>@L["LearningInsertPosition"]</button>
                         <button @onclick='() => Insert($"{Unit}.Body(\"{picked.Name}\")")'>@L["LearningInsertBody"]</button>
                     }
@@ -98,6 +103,8 @@
         ActionSpace actions
           .Angle(関節, range, maxTorque)
           .Torque(関節, maxTorque)
+          .Push(物, maxForce, x, y, z)
+          .Spin(物, maxTorque, x, y, z)
         CommandSpace commands
           .Value(名前, min, max)
           .Direction(名前, range)
@@ -253,15 +260,16 @@
             await editor.InvokeVoidAsync("insert", text);
     }
 
-    /// <summary>選んだ関節を、行動を決める関数の終わりに加える。関数が無ければ作る。</summary>
-    private async Task AddAction(string joint)
+    private Task AddJoint(string joint) => AddAction(a => flow[0].Name == "Setup" ? $"{a}.Angle(\"{joint}\", reach: 0.5f, most: 50);" : $"{a}.Angle(\"{joint}\", range: 0.5f, maxTorque: 50);");
+
+    /// <summary>行動1つの行を、行動を決める関数の終わりに加える。関数が無ければ作る。</summary>
+    /// <param name="write">関数の引数の名前から、加える行を作る。</param>
+    private async Task AddAction(Func<string, string> write)
     {
         if (editor is null || flow.Count == 0)
             return;
         var actions = flow[0];
-        var old = actions.Name == "Setup";
-        var parameter = await editor.InvokeAsync<string?>("parameter", actions.Start) ?? "actions";
-        var line = old ? $"{parameter}.Angle(\"{joint}\", reach: 0.5f, most: 50);" : $"{parameter}.Angle(\"{joint}\", range: 0.5f, maxTorque: 50);";
+        var line = write(await editor.InvokeAsync<string?>("parameter", actions.Start) ?? "actions");
         if (actions.Start >= 0)
             await editor.InvokeVoidAsync("append", actions.Start, line);
         else

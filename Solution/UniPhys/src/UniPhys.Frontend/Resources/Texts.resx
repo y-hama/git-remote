@@ -389,6 +389,10 @@
   <data name="LearningPickHint" xml:space="preserve"><value>右の画面で物体や関節を選ぶか、下の名前を押すと、ここからコードに挿入できます</value></data>
   <data name="LearningInsertAction" xml:space="preserve"><value>行動に追加する（角度で動かす）</value></data>
   <data name="LearningInsertAngle" xml:space="preserve"><value>今の角度を読む式を挿入する</value></data>
+  <data name="LearningInsertPush" xml:space="preserve"><value>押す力を行動に追加する</value></data>
+  <data name="LearningInsertPushHint" xml:space="preserve"><value>関節が無くても動かせます。向きは x, y, z（初めは物の前 X）で変えます</value></data>
+  <data name="LearningInsertSpin" xml:space="preserve"><value>回す力を行動に追加する</value></data>
+  <data name="LearningInsertSpinHint" xml:space="preserve"><value>上の軸のまわりに回します。軸は x, y, z で変えます</value></data>
   <data name="LearningInsertPosition" xml:space="preserve"><value>位置を読む式を挿入する</value></data>
   <data name="LearningInsertBody" xml:space="preserve"><value>この物体を指す式を挿入する</value></data>
   <data name="LearningInsertCamera" xml:space="preserve"><value>画像の値を読む式を挿入する</value></data>

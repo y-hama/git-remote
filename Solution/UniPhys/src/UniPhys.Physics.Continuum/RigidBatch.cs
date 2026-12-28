@@ -542,6 +542,28 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         };
     }
 
+    /// <summary>
+    /// 行動を、物体に加える力の指示にするもの。[世界][行動] の順の値と、1つの世界の行動の数を渡す。次の Step から効き、変えるまで続く。
+    /// </summary>
+    /// <param name="pushes">物体の番号と、行動が 1 の時に重心に加える力とモーメント。World が偽なら、時刻0の向きで表した、物体と一緒に回る向き。</param>
+    public Action<ArrayView<float>, int> Pusher(IReadOnlyList<(int Body, int Action, Vector3D Force, Vector3D Moment, bool World)> pushes)
+    {
+        var rules = Keep(pushes.Select(p => new PushRule
+        {
+            Body = parts[p.Body].Body < at.Bodies ? parts[p.Body].Body : throw new BatchException("動かない物には、力を加えられません"),
+            Action = p.Action, World = p.World ? 1 : 0,
+            Fx = (float)p.Force.X, Fy = (float)p.Force.Y, Fz = (float)p.Force.Z, Mx = (float)p.Moment.X, My = (float)p.Moment.Y, Mz = (float)p.Moment.Z,
+        }).ToArray());
+        var kernel = accelerator.LoadKernel<BatchData<T>, ArrayView<PushRule>, ArrayView<float>, int>(BatchExchange<T, TReal>.Push);
+        (data.At.Pushed, data.At.Charged) = (1, 1);
+        return (actions, stride) =>
+        {
+            Send();
+            kernel(Worlds, data, rules, actions, stride);
+            commanded = true;
+        };
+    }
+
     private ArrayView<TItem> Keep<TItem>(TItem[] values) where TItem : unmanaged
     {
         // 長さ 0 の配列は確保できないので、1つ分を確保して長さ 0 の範囲を返す（関節の無いシーン）。

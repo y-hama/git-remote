@@ -389,6 +389,10 @@
   <data name="LearningPickHint" xml:space="preserve"><value>Select a body or joint in the view, or press a name below, to insert it into the code</value></data>
   <data name="LearningInsertAction" xml:space="preserve"><value>Add to actions (angle control)</value></data>
   <data name="LearningInsertAngle" xml:space="preserve"><value>Insert current angle</value></data>
+  <data name="LearningInsertPush" xml:space="preserve"><value>Add a push force to actions</value></data>
+  <data name="LearningInsertPushHint" xml:space="preserve"><value>Works without joints. Change the direction with x, y, z (default: the front, X)</value></data>
+  <data name="LearningInsertSpin" xml:space="preserve"><value>Add a turning torque to actions</value></data>
+  <data name="LearningInsertSpinHint" xml:space="preserve"><value>Turns about the up axis. Change the axis with x, y, z</value></data>
   <data name="LearningInsertPosition" xml:space="preserve"><value>Insert position</value></data>
   <data name="LearningInsertBody" xml:space="preserve"><value>Insert this body</value></data>
   <data name="LearningInsertCamera" xml:space="preserve"><value>Insert camera value</value></data>

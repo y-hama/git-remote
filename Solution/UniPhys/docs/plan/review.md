@@ -267,3 +267,4 @@
 | R-209 | **つやと鏡の面**（D-279）。`run.bat scenes\m2-mirrors.uniphys.json` で開く。自分のシーンでは、物体の「外観」の「表面の仕上げ」で選ぶ。GPU で、ビルドできて同じ見え方になるか、「1枚の処理」の計算の時間。仮の判断: 外観の項目「表面の仕上げ」「つやの屈折率」を保存形式に加えた（前のシーンはつや消しとして読む）。粗い反射はまだ無い |
 | R-210 | **粗い金属とハイライト**（D-280）。`run.bat scenes\m2-mirrors.uniphys.json` で開き、金の球の「外観」の「粗さ」を変える。GPU で、ざらつきと計算の時間が許せるか。仮の判断: 映り込みの光線は8本。多ければざらつきは減り、遅くなる（`Gloss.cs` の `GlossRays`） |
 | R-215 | **学んだ体への指示**（D-286）。`run.bat scenes\learning\follow-angle.uniphys-learn.json` か、学習設定の「読み込む…」で開いて「実行」し、描画領域の「指示」の angle を動かす。歩行は `follow-command-quadruped.uniphys-learn.json` を GPU で学ばせて、speed と heading に従うかを見る（未確認。報酬の重みは仮）。指示の名前と範囲の決め方（コードの `Commands`）が使いやすいかも見る |
+| R-216 | **力を出す行動**（D-289）。学習設定の「読み込む…」で `push-ball.uniphys-learn.json` か `push-car.uniphys-learn.json` を開いて「実行」し、描画領域の「指示」で目標や向きを変える。コードの `Push` と `Spin` の書き方と、力の矢印の見え方を確かめる。例の報酬の重みと力の大きさは仮。GPU は未確認 |

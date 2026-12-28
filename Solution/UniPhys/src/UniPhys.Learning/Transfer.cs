@@ -21,9 +21,9 @@ public static class Transfer
         using var before = new UserWorld(accelerator, from.Setup.Unit, from.Setup.Code, p, meshes, f => meshes(f)?.Mesh, 1);
         // 体に持たせた動きは、名前を変えた写しでも、学んだ時の名前で対応づける。
         trained ??= name => name;
-        string Then(string key) => key.StartsWith('@') && key.LastIndexOf('#') is var at and > 0 ? $"@{trained(key[1..at])}{key[at..]}" : key;
+        string Then(string key) => key.StartsWith('@') && key.LastIndexOf('#') is var at and > 0 ? $"@{UserWorld.Renamed(key[1..at], trained)}{key[at..]}" : key;
         var inputs = Matches(before.ObservationNames(), [.. world.ObservationNames().Select(Then)]);
-        var actions = Matches(before.ActionJoints, [.. world.ActionJoints.Select(trained)]);
+        var actions = Matches(before.ActionJoints, [.. world.ActionJoints.Select(a => UserWorld.Renamed(a, trained))]);
         if (inputs.All(i => i < 0) || actions.All(a => a < 0))
             throw new UserCodeException("学習結果を引き継げません。方策に見せる値か、動かす関節に、前の学習と対応する物が1つもありません");
         var (weights, statistics) = trainer.Export();

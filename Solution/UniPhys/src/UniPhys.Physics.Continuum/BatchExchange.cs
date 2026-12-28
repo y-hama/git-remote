@@ -13,6 +13,17 @@ public struct JointGoal
     public float Torque;
 }
 
+/// <summary>行動の値1つが出す力。行動の値（−1〜1）に掛けて、物体に加える。</summary>
+public struct PushRule
+{
+    /// <summary>物体の計算での番号と、行動の番号。</summary>
+    public int Body, Action;
+    /// <summary>0 でなければ、力の向きは世界に固定する。0 なら、物体と一緒に回る。</summary>
+    public int World;
+    /// <summary>行動が 1 の時の、重心に働く力 [N] と、重心のまわりのモーメント [N·m]。</summary>
+    public float Fx, Fy, Fz, Mx, My, Mz;
+}
+
 /// <summary>行動の受け方。</summary>
 public enum JointControl
 {
@@ -95,6 +106,40 @@ internal static class BatchExchange<T, TReal> where T : unmanaged, INumber<T> wh
         d.Orders[Index(d, world, at + 1, size)] = TReal.FromFloat(push ? torque : goal.Angle);
         d.Orders[Index(d, world, at + 2, size)] = TReal.FromFloat(push ? 0 : fastest);
         d.Orders[Index(d, world, at + 7, size)] = TReal.FromFloat(strength);
+    }
+
+    /// <summary>行動を、物体に加える力の指示にする。actions は [世界][行動] の順。同じ物体への力は合計する。</summary>
+    public static void Push(Index1D world, BatchData<T> d, ArrayView<PushRule> rules, ArrayView<float> actions, int stride)
+    {
+        var size = d.At.Bodies * BatchSize.Order;
+        for (var k = 0; k < rules.IntLength; k++)
+            for (var i = 0; i < 6; i++)
+                d.Orders[Index(d, world, rules[k].Body * BatchSize.Order + BatchSize.Push + i, size)] = T.Zero;
+        var c = Cell(d, world);
+        for (var k = 0; k < rules.IntLength; k++)
+        {
+            var rule = rules[k];
+            var value = actions[world * stride + rule.Action];
+            value = value > 1 ? 1 : value >= -1 ? value : value < -1 ? -1 : 0;
+            var force = new Vec3<T>(TReal.FromFloat(rule.Fx * value), TReal.FromFloat(rule.Fy * value), TReal.FromFloat(rule.Fz * value));
+            var moment = new Vec3<T>(TReal.FromFloat(rule.Mx * value), TReal.FromFloat(rule.My * value), TReal.FromFloat(rule.Mz * value));
+            // 体の向きの力は、判断の時の向きで世界の向きに直し、次の判断まで保つ。
+            if (rule.World == 0)
+            {
+                var turn = Turn(c, rule.Body);
+                (force, moment) = (turn.Rotate(force), turn.Rotate(moment));
+            }
+            var at = rule.Body * BatchSize.Order + BatchSize.Push;
+            Add(d, world, at, size, force);
+            Add(d, world, at + 3, size, moment);
+        }
+    }
+
+    private static void Add(in BatchData<T> d, int world, int at, int size, Vec3<T> v)
+    {
+        d.Orders[Index(d, world, at, size)] += v.X;
+        d.Orders[Index(d, world, at + 1, size)] += v.Y;
+        d.Orders[Index(d, world, at + 2, size)] += v.Z;
     }
 
     private static Vec3<T> Zero => new(T.Zero, T.Zero, T.Zero);

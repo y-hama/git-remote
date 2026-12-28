@@ -1,0 +1,9 @@
+{
+  "stages": [
+    {
+      "name": "指示した速さと向きで走る箱",
+      "setup": "push-car.uniphys-learn.json",
+      "rounds": 300
+    }
+  ]
+}
