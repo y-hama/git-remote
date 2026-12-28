@@ -55,6 +55,8 @@ public sealed class MagnetField : IRemoteForces
     private readonly Circuits circuits;
     private (double[,] Inductance, double[] Flux) links;
     private double[] acceleration;
+    /// <summary>物体ごとの、直前にあったかどうか。</summary>
+    private readonly bool[] present;
 
     public MagnetField(IReadOnlyList<MagneticBody> bodies, RemoteBodies holders)
     {
@@ -64,6 +66,7 @@ public sealed class MagnetField : IRemoteForces
         circuits = new([.. coils.Select(c => c.Circuit!.Value.Resistance)], new double[coils.Length]);
         acceleration = new double[bodies.Count];
         Thickness = coils.Select(c => c.Wire.Radius / c.Size).DefaultIfEmpty(0).Max();
+        present = [.. All.Select(b => holders.Present(b.Index))];
         links = Link();
         Induced = new double[coils.Length];
         holders.Add(this);
@@ -106,12 +109,30 @@ public sealed class MagnetField : IRemoteForces
 
     private IEnumerable<MagneticBody> All => magnets.Concat(coils);
 
+    /// <summary>
+    /// 物体が現れたり消えたりした後に呼ぶ。現れた輪の電流は 0 から始まり、消えた輪の電流は一緒に無くなる。
+    /// 出入りで磁束が飛んでも、起電力とはみなさない（出入りは現実に無い操作なので、その分は保存則の帳簿で出入りにする）。
+    /// </summary>
+    public void Refresh()
+    {
+        var all = All.ToArray();
+        if (all.Index().All(b => holders.Present(b.Item.Index) == present[b.Index]))
+            return;
+        for (var i = 0; i < coils.Length; i++)
+            if (holders.Present(coils[i].Index) != present[magnets.Length + i])
+                (circuits.Current[i], Induced[i]) = (0, 0);
+        for (var i = 0; i < all.Length; i++)
+            present[i] = holders.Present(all[i].Index);
+        links = default;
+        links = Link();
+    }
+
     public IReadOnlyList<(int Body, Vector3D Force, Vector3D At, Vector3D Moment)> Act(double time)
     {
         if (time > 0)
         {
             var now = Link();
-            var middle = circuits.Step(links, now, time, voltage);
+            var middle = circuits.Step(links, now, time, [.. voltage.Select((v, i) => holders.Present(coils[i].Index) ? v : 0)]);
             for (var i = 0; i < coils.Length; i++)
                 Induced[i] = coils[i].Circuit!.Value.Resistance * middle[i] - voltage[i];
             links = now;
@@ -123,7 +144,7 @@ public sealed class MagnetField : IRemoteForces
         var bodies = All.ToArray();
         var loops = bodies.Select((b, i) => Now(b).Select(l => i < magnets.Length ? l : l with { Turns = l.Turns * circuits.Current[i - magnets.Length] }).ToArray()).ToArray();
         var center = bodies.Select(Center).ToArray();
-        var pairs = (from a in Enumerable.Range(0, bodies.Length) from b in Enumerable.Range(0, a) where Moves(bodies[a]) || Moves(bodies[b]) select (a, b)).ToArray();
+        var pairs = (from a in Enumerable.Range(0, bodies.Length) from b in Enumerable.Range(0, a) where (Moves(bodies[a]) || Moves(bodies[b])) && holders.Present(bodies[a].Index) && holders.Present(bodies[b].Index) select (a, b)).ToArray();
         var pushes = new (Vector3D Force, Vector3D Moment)[pairs.Length];
         Parallel.For(0, pairs.Length, k =>
         {
@@ -158,7 +179,7 @@ public sealed class MagnetField : IRemoteForces
     }
 
     /// <summary>今の位置と電流の、輪の集まり。</summary>
-    private CurrentLoop[] Loops() => [.. magnets.SelectMany(Now), .. coils.Index().SelectMany(c => Now(c.Item).Select(l => l with { Turns = l.Turns * circuits.Current[c.Index] })).Where(l => l.Turns != 0)];
+    private CurrentLoop[] Loops() => [.. magnets.Where(m => holders.Present(m.Index)).SelectMany(Now), .. coils.Index().Where(c => holders.Present(c.Item.Index)).SelectMany(c => Now(c.Item).Select(l => l with { Turns = l.Turns * circuits.Current[c.Index] })).Where(l => l.Turns != 0)];
 
     private bool Moves(MagneticBody body) => holders.Moves(body.Index);
 
@@ -176,7 +197,7 @@ public sealed class MagnetField : IRemoteForces
     {
         var n = coils.Length;
         var now = coils.Select(c => Now(c)[0]).ToArray();
-        var fixedLoops = magnets.SelectMany(Now).ToArray();
+        var fixedLoops = magnets.Where(m => holders.Present(m.Index)).SelectMany(Now).ToArray();
         var inductance = new double[n, n];
         var flux = new double[n];
         for (var i = 0; i < n; i++)
@@ -184,16 +205,17 @@ public sealed class MagnetField : IRemoteForces
             inductance[i, i] = coils[i].Circuit!.Value.Inductance;
             for (var j = 0; j < i; j++)
                 // 動かないコイルどうしのつながりは変わらない。
-                inductance[i, j] = inductance[j, i] = links.Flux is null || Moves(coils[i]) || Moves(coils[j]) ? now[i].Flux(now[j]) : links.Inductance[i, j];
+                inductance[i, j] = inductance[j, i] = !holders.Present(coils[i].Index) || !holders.Present(coils[j].Index) ? 0
+                    : links.Flux is null || Moves(coils[i]) || Moves(coils[j]) ? now[i].Flux(now[j]) : links.Inductance[i, j];
         }
-        Parallel.For(0, n, i => flux[i] = fixedLoops.Sum(m => now[i].Flux(m)));
+        Parallel.For(0, n, i => flux[i] = holders.Present(coils[i].Index) ? fixedLoops.Sum(m => now[i].Flux(m)) : 0);
         return (inductance, flux);
     }
 
     /// <summary>磁石どうしの、一方の電流 × もう一方が作る磁束の和。</summary>
     private double Between()
     {
-        var loops = magnets.Select(Now).ToArray();
+        var loops = magnets.Where(m => holders.Present(m.Index)).Select(Now).ToArray();
         var total = 0.0;
         for (var a = 0; a < loops.Length; a++)
             for (var b = 0; b < a; b++)

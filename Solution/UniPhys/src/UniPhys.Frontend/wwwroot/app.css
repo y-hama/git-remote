@@ -130,6 +130,7 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .physics-chart .tick { fill: var(--muted); font-size: 10px; pointer-events: none; }
 .physics-chart figcaption { height: 20px; padding-left: 66px; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .gravity { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 8px; padding: 2px 8px 6px; } .gravity select { min-width: 0; width: 100%; } .gravity .field { grid-column: 1 / -1; padding: 0; }
+.materials { padding: 2px 8px 6px; } .materials .hint { padding: 0; margin: 0 0 8px; } .materials .field { margin-bottom: 4px; } .materials summary { cursor: pointer; padding: 4px 0; } .materials select, .materials input { min-width: 0; width: 100%; } .materials .tools { padding: 4px 0; }
 .method { display: flex; align-items: center; gap: 8px; padding: 2px 8px 6px; } .method select { width: 300px; }
 .physics table { border-collapse: collapse; margin-left: 8px; } .physics th { text-align: left; color: var(--muted); font-weight: normal; } .physics th, .physics td { padding: 1px 16px 1px 0; vertical-align: top; }
 .physics table { table-layout: fixed; width: calc(100% - 8px); } .physics th:nth-child(1) { width: 24%; } .physics th:nth-child(2) { width: 28%; } .physics th:nth-child(3) { width: 130px; } .physics td:nth-child(3) { white-space: nowrap; font-variant-numeric: tabular-nums; } .physics td.over { color: var(--warning); }

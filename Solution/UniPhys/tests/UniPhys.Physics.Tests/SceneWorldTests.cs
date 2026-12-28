@@ -44,6 +44,37 @@ public sealed class SceneWorldTests : IDisposable
             Edit(new SceneEdit.SetProperty(id, TraitKeys.Lifetime, "end", new PropertyValue.Text("at")), new SceneEdit.SetProperty(id, TraitKeys.Lifetime, "disappear", new PropertyValue.Real(end)));
     }
 
+    /// <summary>途中で現れる物と消える物がある場面の時系列は、すべての物の列を持ち、無い時刻の欄は空になる。</summary>
+    [Fact]
+    public void The_series_leaves_cells_empty_while_a_body_is_absent()
+    {
+        var leaving = Add("sphere", new(-1, 0, 0), "rigid");
+        var coming = Add("sphere", new(1, 0, 0), "rigid");
+        Timed(leaving, 0, 0.05);
+        Timed(coming, 0.05);
+        using var world = World();
+        var text = new StringWriter();
+        var first = world.Look();
+        using (var series = new UniPhys.Recording.SeriesWriter(text, scene, first, true))
+        {
+            series.Add(new(0, 0, first));
+            for (var i = 1; i <= 30; i++)
+            {
+                world.Step();
+                series.Add(new(i, i * world.TimeStep, world.Look()));
+            }
+        }
+
+        var lines = text.ToString().Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        var heads = lines[0].Split(',');
+        string Cell(string line, Guid id) => line.Split(',')[Array.FindIndex(heads, h => h.Contains($"({id}) position X"))];
+        Assert.All(lines, line => Assert.Equal(heads.Length, line.Split(',').Length));
+        Assert.NotEqual("", Cell(lines[1], leaving));
+        Assert.Equal("", Cell(lines[1], coming));
+        Assert.Equal("", Cell(lines[^1], leaving));
+        Assert.NotEqual("", Cell(lines[^1], coming));
+    }
+
     /// <summary>細かさを上げると、弾性体の格子の幅は 1/√2 になり、数が増える。下げるとその逆。</summary>
     [Fact]
     public void The_level_of_detail_changes_the_width_of_the_grid()
@@ -110,15 +141,6 @@ public sealed class SceneWorldTests : IDisposable
         // c は 0.2 秒より後の分だけ進む。
         var elapsed = (0.8 + 0.5) / 5;
         Assert.InRange(end.Poses[c].Position.X, elapsed - 0.2 - 0.05, elapsed - 0.2 + 0.05);
-    }
-
-    [Fact]
-    public void Things_that_appear_or_disappear_are_refused_with_elastic_bodies()
-    {
-        var a = Add("sphere", new(-0.5, 0, 0), "rigid");
-        Add("sphere", new(0.5, 0, 0), "elastic");
-        Timed(a, 1);
-        Assert.Contains("appear", Assert.Throws<WorldException>(() => World()).Error.Message.En);
     }
 
     /// <summary>離れた所から飛んできたゴム球が、ぶつかって離れる。領域の作成、統合、移動、分割をすべて通る。</summary>
@@ -189,7 +211,7 @@ public sealed class SceneWorldTests : IDisposable
         using var field = new ElasticField(Accelerator, [body], [true], h);
         var grid = new ContinuumGrid(36, 28, 20, h);
         var units = ContinuumUnits.For(grid, [body]);
-        using var whole = new GprSolver<float, Fp32>(Accelerator, grid, [body.Material], units, GprSolver<float, Fp32>.Fill(body, grid, units), field.TimeStep / units.Time, [0], Vector3D.Zero, new(Accelerator, units, null, Vector3D.Zero, Vector3D.Zero));
+        using var whole = new GprSolver<float, Fp32>(Accelerator, grid, [body.Material], units, GprSolver<float, Fp32>.Fill(body, grid, units), field.TimeStep / units.Time, [new()], Vector3D.Zero, new(Accelerator, units, null, Vector3D.Zero, Vector3D.Zero));
         var steps = (int)(0.15 / velocity.X / field.TimeStep);
         for (var i = 0; i < steps; i++)
             field.Step();
@@ -296,6 +318,24 @@ public sealed class SceneWorldTests : IDisposable
         Assert.InRange(end.Total.MomentumError, 0, 1e-3);
         Assert.InRange(end.Poses[box].Position.Z, 0.048, 0.0505);
         Assert.Equal(scene.WorldPose(floor), end.Poses[floor]);
+    }
+
+    /// <summary>弾性体の箱も、材質の組の値で減速する。</summary>
+    [Fact]
+    public void Elastic_box_slides_with_the_friction_of_the_material_pair()
+    {
+        var floor = Add("box", new(0, 0, -0.5), "fixed", size: 0.5);
+        var box = Add("box", new(0, 0, 0.05), "elastic", new(1, 0, 0));
+        foreach (var (id, material) in new[] { (floor, "steel"), (box, "oak") })
+            Edit(new SceneEdit.SetProperty(id, TraitKeys.Dynamics, "material", new PropertyValue.Text(material)));
+        // 木の硬さでは時間刻みがごく短くなるので、硬さだけ弾性体の値に戻す。
+        Material(box, 1000, 1e6);
+        Edit(new SceneEdit.SetGravity(new(0, 0, -9.80665)), new SceneEdit.SetFriction("oak", "steel", 0.15));
+        using var world = World();
+        var steps = (int)(0.2 / world.TimeStep);
+        for (var i = 0; i < steps; i++)
+            world.Step();
+        Assert.InRange((1 - world.Look().Bodies[box].Velocity.X) / (0.15 * 9.80665 * steps * world.TimeStep), 0.95, 1.05);
     }
 
     private void Material(Guid id, double density, double young) => Edit(new SceneEdit.SetProperty(id, TraitKeys.Dynamics, "density", new PropertyValue.Real(density)),
@@ -536,6 +576,27 @@ public sealed class SceneWorldTests : IDisposable
         Assert.InRange(highest, 0, 5e-3);
         Assert.InRange(end.Total.MomentumError, 0, 1e-6);
         Assert.NotEmpty(end.Surfaces[water].Layout.Triangles);
+    }
+
+    /// <summary>条件で消える固定の仕切りは、消えるまで水を通さない。床や壁との継ぎ目も閉じる。</summary>
+    [Fact]
+    public void Partition_that_vanishes_holds_the_water_until_then()
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(folder.FullName, "UniPhys.slnx")))
+            folder = folder.Parent!;
+        var sample = SceneSerializer.Load(Path.Combine(folder.FullName, "scenes", "mb-conditions-water.uniphys.json"), out _);
+        using var world = new SceneWorld(sample, Accelerator, _ => null, Coarse with { WaterCells = 12_000 });
+        var water = sample.Nodes.Values.Single(n => n.Name == "水").Id;
+        // 仕切りの右の面は x = -0.14。水面の三角形の頂点がこれより右に出れば、漏れている。
+        double Right() => world.Look().Surfaces[water].Vertices.Max(v => v.X);
+        for (var k = 1; k * world.TimeStep < 0.95; k++)
+            world.Step();
+        Assert.InRange(Right(), -0.6, -0.13);
+        for (var k = 0; k * world.TimeStep < 0.5; k++)
+            world.Step();
+        Assert.InRange(Right(), 0, 0.65);
+        Assert.Null(world.Halt);
     }
 
     /// <summary>省いた表面張力、縮み、粗い格子が結果に効く時だけ、警告が出る。</summary>

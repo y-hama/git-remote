@@ -1,0 +1,121 @@
+@inherits AppComponent
+@using System.Globalization
+@* 使っている材質の組の摩擦係数と、このシーンの材質。 *@
+
+<h3>@L["Friction"]<InfoMark Text="@L["FrictionHint"]" /></h3>
+@if (App.Scene?.Frictions.Count > 0)
+{
+    <div class="materials" data-testid="friction-pairs">
+        @foreach (var pair in App.Scene.Frictions)
+        {
+            var id = $"friction-{pair.A}-{pair.B}";
+            var label = $"{NameOf(pair.A)} × {NameOf(pair.B)}";
+            <div class="friction-pair" data-testid="friction-pair">
+                <ValueEditor @key="id" Id="@id" Label="@label" Unit="ratio" Real="pair.HasValue ? pair.Value : double.NaN" Disabled="Running" OnReal="v => Set(pair.A, pair.B, v, pair.HasStatic ? pair.Static : null)" />
+                @if (pair.HasValue)
+                {
+                    <ValueEditor @key="@($"{id}-static")" Id="@($"{id}-static")" Label="@L["FrictionStatic"]" Unit="ratio" Real="pair.HasStatic ? pair.Static : pair.Value" Disabled="Running" OnReal="v => Set(pair.A, pair.B, pair.Value, v)" />
+                }
+                <p class="hint">
+                    @L[pair.Origin switch { 1 => "FrictionMeasured", 2 => "FrictionOwn", _ => "FrictionBodies" }]
+                    @if (pair.Origin == 2)
+                    {
+                        <button class="link" data-testid="@($"{id}-reset")" disabled="@Running" @onclick="() => Set(pair.A, pair.B, null, null)">@L["FrictionReset"]</button>
+                    }
+                </p>
+            </div>
+        }
+        <p class="hint"><a href="@Source" target="_blank" rel="noopener">@L["FrictionSource"]</a></p>
+    </div>
+}
+else
+{
+    <p class="hint">@L["FrictionNone"]</p>
+}
+
+<h3>@L["SceneMaterials"]<InfoMark Text="@L["SceneMaterialsHint"]" /></h3>
+<div class="materials" data-testid="scene-materials">
+    @foreach (var material in App.Scene?.Materials.Where(m => m.Custom) ?? [])
+    {
+        var id = $"material-{material.Key}";
+        <details class="material" data-testid="material" @key="material.Key">
+            <summary>@material.Name.Ja</summary>
+            <div class="field">
+                <label for="@($"{id}-name")">@L["MaterialName"]</label>
+                <input id="@($"{id}-name")" data-testid="@($"{id}-name")" value="@material.Name.Ja" disabled="@Running" @onchange="e => Save(material, m => m.Name = new() { Ja = (string)e.Value!, En = (string)e.Value! })" />
+            </div>
+            <ValueEditor Id="@($"{id}-density")" Label="@L["MaterialDensity"]" Unit="density" Real="material.Density" Disabled="Running" OnReal="v => Save(material, m => m.Density = v)" />
+            <ValueEditor Id="@($"{id}-young")" Label="@L["MaterialYoung"]" Unit="pascal" Real="material.Young" Disabled="Running" OnReal="v => Save(material, m => m.Young = v)" />
+            <ValueEditor Id="@($"{id}-poisson")" Label="@L["MaterialPoisson"]" Unit="ratio" Real="material.Poisson" Disabled="Running" OnReal="v => Save(material, m => m.Poisson = v)" />
+            <ValueEditor Id="@($"{id}-friction")" Label="@L["MaterialFriction"]" Unit="ratio" Real="material.HasFriction ? material.Friction : double.NaN" Disabled="Running" OnReal="v => Save(material, m => m.Friction = v)" />
+            <ValueEditor Id="@($"{id}-static")" Label="@L["MaterialStatic"]" Unit="ratio" Real="material.HasStaticFriction ? material.StaticFriction : double.NaN" Disabled="Running" OnReal="v => Save(material, m => m.StaticFriction = v)" />
+            <div class="tools"><button data-testid="@($"{id}-delete")" disabled="@Running" @onclick="() => App.Edit(new EditItem { RemoveMaterial = material.Key })">@L["MaterialDelete"]</button></div>
+        </details>
+    }
+    <div class="tools"><button class="wide" data-testid="material-add" disabled="@Running" @onclick="Add">@L["MaterialAdd"]</button></div>
+</div>
+@if (App.Scene?.Materials.Count(m => m.Custom) > 0 && App.Scene.Materials.Count > 1)
+{
+    <div class="materials field" data-testid="friction-add">
+        <label for="friction-a">@L["FrictionAdd"]</label>
+        <select id="friction-a" data-testid="friction-a" disabled="@Running" @bind="first">
+            @foreach (var m in App.Scene.Materials)
+            {
+                <option value="@m.Key">@L[m.Name]</option>
+            }
+        </select>
+        <select data-testid="friction-b" aria-label="@L["FrictionAdd"]" disabled="@Running" @bind="second">
+            @foreach (var m in App.Scene.Materials)
+            {
+                <option value="@m.Key">@L[m.Name]</option>
+            }
+        </select>
+        <input data-testid="friction-value" inputmode="decimal" aria-label="@L["Friction"]" disabled="@Running" value="" @onchange="e => AddPair(e.Value?.ToString())" />
+    </div>
+}
+
+@code {
+    private static readonly UnitData ratio = new() { Symbol = "", SiPerUnit = 1 };
+    private static readonly UnitData density = new() { Symbol = "kg/m³", SiPerUnit = 1 };
+    private static readonly UnitData pascal = new() { Symbol = "Pa", SiPerUnit = 1 };
+    private const string Source = "https://www.engineeringtoolbox.com/friction-coefficients-d_778.html";
+    private string first = "steel", second = "steel";
+
+    private bool Running => App.Status?.State == RunStateData.RunRunning;
+    private string NameOf(string key) => App.Scene?.Materials.FirstOrDefault(m => m.Key == key) is { } m ? L[m.Name] : key;
+
+    private async Task<Result?> Apply(EditItem item)
+    {
+        var result = await App.Edit(item);
+        return result?.Status == Contracts.Status.Applied ? null : result;
+    }
+
+    private Task<Result?> Set(string a, string b, double? value, double? still)
+    {
+        var data = new FrictionData { A = a, B = b };
+        if (value is { } v) data.Value = v;
+        if (still is { } s) data.Static = s;
+        return Apply(new EditItem { SetFriction = data });
+    }
+
+    private Task<Result?> Save(MaterialData material, Action<MaterialData> change)
+    {
+        var next = material.Clone();
+        change(next);
+        return Apply(new EditItem { SetMaterial = next });
+    }
+
+    private Task Add()
+    {
+        var n = 1;
+        while (App.Scene!.Materials.Any(m => m.Key == $"m{n}")) n++;
+        var name = $"{L["MaterialNew"]} {n}";
+        return App.Edit(new EditItem { SetMaterial = new() { Key = $"m{n}", Name = new() { Ja = name, En = name }, Density = 1000, Young = 1e9, Poisson = 0.3 } });
+    }
+
+    private async Task AddPair(string? text)
+    {
+        if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
+            await Set(first, second, value, null);
+    }
+}

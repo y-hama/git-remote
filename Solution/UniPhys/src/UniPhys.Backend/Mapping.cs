@@ -34,7 +34,8 @@ public static class Mapping
                     {
                         PropertyType.Real => PropertyKind.KindReal, PropertyType.Choice => PropertyKind.KindChoice,
                         PropertyType.Vector => PropertyKind.KindVector, PropertyType.Color => PropertyKind.KindColor,
-                        PropertyType.Reference => PropertyKind.KindReference, _ => PropertyKind.KindFile,
+                        PropertyType.Reference => PropertyKind.KindReference, PropertyType.Material => PropertyKind.KindMaterial,
+                        _ => PropertyKind.KindFile,
                     },
                 };
                 if (p.Empty is { } empty) property.Empty = empty.ToProto();
@@ -59,8 +60,23 @@ public static class Mapping
         var data = new SceneData
         {
             Revision = state.Revision, ActiveCamera = scene.View.ActiveCamera.ToProto(),
-            Operable = Controls.Fits(scene), ShowGrid = scene.View.ShowGrid, ShowAxes = scene.View.ShowAxes, AmbientLight = scene.View.AmbientLight, IndirectLight = scene.View.IndirectLight, ShowHeat = scene.View.ShowHeat, ShowTrail = scene.View.ShowTrail, Denoise = scene.View.Denoise, LightSpeed = scene.View.LightSpeed ?? 0, Glow = scene.View.Glow ?? 0, HeatRange = scene.View.HeatRange is { } range ? new() { Low = range.Low, High = range.High } : null, Path = state.Path ?? "", Method = (Method)scene.Method, Detail = scene.Detail, Gravity = scene.Gravity.ToProto(),
+            Operable = Controls.Fits(scene), ShowGrid = scene.View.ShowGrid, ShowAxes = scene.View.ShowAxes, AmbientLight = scene.View.AmbientLight, IndirectLight = scene.View.IndirectLight, ShowHeat = scene.View.ShowHeat, ShowTrail = scene.View.ShowTrail, Denoise = scene.View.Denoise, AutoExposure = scene.View.AutoExposure, ExposureStops = scene.View.ExposureStops, Surroundings = (Contracts.Surroundings)scene.View.Surroundings, SurroundingsLux = scene.View.SurroundingsLux, LightSpeed = scene.View.LightSpeed ?? 0, Glow = scene.View.Glow ?? 0, HeatRange = scene.View.HeatRange is { } range ? new() { Low = range.Low, High = range.High } : null, Path = state.Path ?? "", Method = (Method)scene.Method, Detail = scene.Detail, Gravity = scene.Gravity.ToProto(),
         };
+        foreach (var m in Materials.All(scene))
+        {
+            var material = new MaterialData { Key = m.Key, Name = m.Name.ToProto(), Density = m.Density, Young = m.Young, Poisson = m.Poisson, Custom = m.Custom };
+            if (m.Friction is { } own) material.Friction = own;
+            if (m.Static is { } still) material.StaticFriction = still;
+            data.Materials.Add(material);
+        }
+        foreach (var (a, b) in Materials.Pairs(scene))
+        {
+            var (value, rest, origin) = Materials.Friction(scene, a, b);
+            var pair = new FrictionData { A = a, B = b, Origin = (int)origin };
+            if (value is { } coefficient) pair.Value = coefficient;
+            if (rest is { } held) pair.Static = held;
+            data.Frictions.Add(pair);
+        }
         data.Meshes.Add(scene.Library.Select(p => p.Nodes[p.Roots[0]]).Select(n => new MeshData { Id = n.Id.ToString(), Name = n.Name, Code = n.Code }));
         foreach (var n in scene.InTreeOrder())
         {
@@ -170,6 +186,15 @@ public static class Mapping
                 break;
             case EditItem.KindOneofCase.SetGravity:
                 yield return new SceneEdit.SetGravity(item.SetGravity.ToCore());
+                break;
+            case EditItem.KindOneofCase.SetMaterial when item.SetMaterial is var m:
+                yield return new SceneEdit.SetMaterial(new(m.Key, new(m.Name?.Ja ?? "", m.Name?.Ja ?? ""), m.Density, m.Young, m.Poisson, m.HasFriction ? m.Friction : null) { Static = m.HasStaticFriction ? m.StaticFriction : null });
+                break;
+            case EditItem.KindOneofCase.RemoveMaterial:
+                yield return new SceneEdit.RemoveMaterial(item.RemoveMaterial);
+                break;
+            case EditItem.KindOneofCase.SetFriction when item.SetFriction is var f:
+                yield return new SceneEdit.SetFriction(f.A, f.B, f.HasValue ? f.Value : null, f.HasStatic ? f.Static : null);
                 break;
             case EditItem.KindOneofCase.RemoveSkill:
                 yield return new SceneEdit.SetSkill(ParseId(item.RemoveSkill), null);

@@ -24,7 +24,7 @@ public sealed class ElasticField : IElasticField
     /// <summary>1ステップを分ける数の上限。これを超える速さでは、表面が1回に数格子も動き、触れたことを見落とす。</summary>
     private const int mostParts = 16;
     /// <summary>1回に、弾性波と物体が合わせて進む距離の上限（格子の数）。</summary>
-    private const double finest = 0.25;
+    private const double finest = 0.33;
     /// <summary>潮汐力による変形（ひずみ）と、回って動いた距離（格子の数）。どちらかがこれを超えたら、離れていても格子で解く。</summary>
     private const double strained = 1e-3, twisted = 0.01;
 
@@ -70,6 +70,8 @@ public sealed class ElasticField : IElasticField
         public Vector3D Middle = center, Swept;
         /// <summary>今は無い物体は、外からの出入りを数えない。</summary>
         public bool Present = true;
+        /// <summary>無くなった時刻。無い間は、状態を止めておく。</summary>
+        public double Gone;
         /// <summary>あった間の長さ [s]。Swept と同じく、最後に調べた時まで。</summary>
         public double Fell;
         /// <summary>条件で向かわせる加速度を、最後に調べた時から今まで積分した値 [m/s]。</summary>
@@ -157,7 +159,7 @@ public sealed class ElasticField : IElasticField
     {
         // 落ちて速くなった物体があれば、1ステップを分けて、1回に動く距離を初めと同じに抑える。
         fastest = Math.Max(fastest, Rushing());
-        var solving = regions.Any(r => r.Solver is not null);
+        var solving = regions.Any(r => r.Solver is not null && !Idle(r));
         var parts = solving ? (int)Math.Ceiling(courant * (1 + fastest) / finest / 1.1) : 1;
         // 格子を使わない間は、離れた物体に近づいたことを見落とさない範囲で、弾性波を待たずに進める。
         var hasty = !solving && courant * fastest > finest;
@@ -167,11 +169,11 @@ public sealed class ElasticField : IElasticField
             return;
         }
         if (pull.Active)
-            foreach (var i in regions.Where(r => r.Solver is null).Select(r => r.Members[0]))
+            foreach (var i in regions.Where(r => r.Solver is null && !Idle(r)).Select(r => r.Members[0]))
                 bodies[i].Coasting.Step(pull.Acceleration(i), Turning(bodies[i], pull.Moment(i)), TimeStep);
         for (var i = 0; i < parts; i++)
         {
-            foreach (var r in regions.Where(r => r.Solver is not null))
+            foreach (var r in regions.Where(r => r.Solver is not null && !Idle(r)))
             {
                 if (pull.Active || steered)
                     r.Solver!.Pull([.. r.Members.Select(k => Field(k, Origin(r.Area), TimeStep / parts))]);
@@ -237,7 +239,7 @@ public sealed class ElasticField : IElasticField
             old.Solver.Dispose();
         }
         regions[at] = new([body], default, null);
-        (b.Offset, b.Born, b.Aim) = (center - b.Start, Time, null);
+        (b.Offset, b.Born, b.Gone, b.Aim) = (center - b.Start, Time, Time, null);
         b.Coasting = new(velocity, gravity);
         b.Shape = b.Shape with { Velocity = _ => velocity };
         (b.Turn, b.Angular, b.Seen) = (QuaternionD.Identity, Vector3D.Zero, Steps);
@@ -259,6 +261,7 @@ public sealed class ElasticField : IElasticField
         return new(b.Mass, v * b.Mass, Vector3D.Cross(center, v) * b.Mass + spin, (Vector3D.Dot(v, v) * b.Mass + Vector3D.Dot(turning, spin)) / 2, 0) { Potential = -b.Mass * Vector3D.Dot(gravity, center) };
     }
 
+    /// <remarks>無い間は、何にも触れず、引き合わず、状態を止めておく。現れる時は、止めた時の位置、速さ、回転、変形から続ける。</remarks>
     public void SetPresent(int body, bool present)
     {
         var b = bodies[body];
@@ -267,7 +270,27 @@ public sealed class ElasticField : IElasticField
         Follow(b, Now(b));
         b.Seen = Steps;
         b.Present = present;
+        if (present)
+        {
+            // 格子を使わない動きの時計は、無かった分だけ進めない。
+            b.Born += Time - b.Gone;
+            return;
+        }
+        b.Gone = Time;
+        // ほかの物体と同じ領域にあれば、分けて、状態を写す。
+        var at = regions.FindIndex(r => r.Members.Contains(body));
+        var old = regions[at];
+        if (old.Members.Length == 1)
+            return;
+        var boxes = bodies.Select(x => x.Cells).ToArray();
+        heat += old.Solver!.Heat;
+        regions[at] = Build([body], boxes);
+        regions.Insert(at + 1, Build([.. old.Members.Where(i => i != body)], boxes, old));
+        old.Solver.Dispose();
     }
+
+    /// <summary>領域の物体が、今はすべて無いか。</summary>
+    private bool Idle(Region r) => r.Members.All(i => !bodies[i].Present);
 
     public ConservedTotals Driven
     {
@@ -329,7 +352,7 @@ public sealed class ElasticField : IElasticField
     }
 
     /// <summary>最も速い剛体の表面の速さ。弾性波の速さを1とする。</summary>
-    private double Rushing() => obstacles is null ? 0 : Enumerable.Range(0, obstacles.Forms.Count).Select(i =>
+    private double Rushing() => obstacles is null ? 0 : Enumerable.Range(0, obstacles.Forms.Count).Where(obstacles.Present).Select(i =>
     {
         var s = obstacles.State(i);
         return s.Velocity.Length + s.Angular.Length * obstacles.Forms[i].Radius;
@@ -353,6 +376,8 @@ public sealed class ElasticField : IElasticField
                 var (center, v, turning) = (b.Start + Shift(b), Speed(b), b.Coasting.Spin);
                 var spin = b.Inertia * turning;
                 sources[r.Members[0]] = Source(b, center, v);
+                if (!b.Present)
+                    sources[r.Members[0]] = sources[r.Members[0]] with { Mass = 0 };
                 result[r.Members[0]] = new(center, b.Turn, turning,
                     new(b.Mass, v * b.Mass, Vector3D.Cross(center, v) * b.Mass + spin, (Vector3D.Dot(v, v) * b.Mass + Vector3D.Dot(turning, spin)) / 2, 0) { Potential = -b.Mass * Vector3D.Dot(gravity, center) }) { Inertia = b.Inertia };
                 continue;
@@ -360,6 +385,8 @@ public sealed class ElasticField : IElasticField
             foreach (var (i, m) in Observe(r))
             {
                 sources[i] = Source(m, bodies[i]);
+                if (!bodies[i].Present)
+                    sources[i] = sources[i] with { Mass = 0 };
                 result[i] = new(m.Center, Turned(bodies[i], m.Angular), m.Angular, m.Totals with { Potential = -m.Totals.Mass * Vector3D.Dot(gravity, m.Center) }) { Surface = bodies[i].Motion?.At(Steps * courant), Inertia = m.Inertia };
             }
         }
@@ -369,8 +396,9 @@ public sealed class ElasticField : IElasticField
 
     private double Time => Steps * TimeStep;
     /// <summary>格子を使わずに動かしている物体の、時刻0からの移動と、今の速度。</summary>
-    private Vector3D Shift(Body b) => b.Offset + b.Coasting.Shift(Time - b.Born);
-    private Vector3D Speed(Body b) => b.Coasting.Speed(Time - b.Born);
+    private Vector3D Shift(Body b) => b.Offset + b.Coasting.Shift(Clock(b));
+    private Vector3D Speed(Body b) => b.Coasting.Speed(Clock(b));
+    private double Clock(Body b) => (b.Present ? Time : b.Gone) - b.Born;
 
     private static Attractor Source(Body b, Vector3D center, Vector3D velocity) => new(0, b.Mass, center, velocity, b.Inertia, b.Radius) { Turn = b.Turn, Angular = b.Coasting.Spin };
     private static Attractor Source(Measured m, Body b) => new(0, m.Totals.Mass, m.Center, m.Totals.Momentum * (1 / m.Totals.Mass), m.Inertia, b.Radius) { Turn = b.Turn, Angular = m.Angular };
@@ -402,7 +430,7 @@ public sealed class ElasticField : IElasticField
     /// <summary>格子を使わずに動かしている物体の、今の形。</summary>
     private ContinuumBody Moved(Body b)
     {
-        var (shift, gained, spin) = (Shift(b), b.Coasting.Gained(Time - b.Born), b.Coasting.Spin);
+        var (shift, gained, spin) = (Shift(b), b.Coasting.Gained(Clock(b)), b.Coasting.Spin);
         var center = b.Start + shift;
         return b.Shape with
         {
@@ -489,6 +517,13 @@ public sealed class ElasticField : IElasticField
         fastest = 0;
         foreach (var r in regions)
         {
+            if (Idle(r))
+            {
+                // 無い物体は調べない。引力の相手にならないように、質量を 0 とする。
+                foreach (var i in r.Members)
+                    (bodies[i].Seen, boxes[i], sources[i]) = (Steps, bodies[i].Cells, Source(bodies[i], bodies[i].Middle, Vector3D.Zero) with { Mass = 0 });
+                continue;
+            }
             if (r.Solver is null)
             {
                 var free = bodies[r.Members[0]];
@@ -527,7 +562,7 @@ public sealed class ElasticField : IElasticField
         var group = Enumerable.Range(0, bodies.Length).ToArray();
         for (var a = 0; a < bodies.Length; a++)
         for (var b = a + 1; b < bodies.Length; b++)
-            if (group[a] != group[b] && (regions[home[a]].Solver is null && regions[home[b]].Solver is null ? Touching(a, b) : boxes[a].Gap(boxes[b]) < (home[a] == home[b] ? part : join)))
+            if (group[a] != group[b] && bodies[a].Present && bodies[b].Present && (regions[home[a]].Solver is null && regions[home[b]].Solver is null ? Touching(a, b) : boxes[a].Gap(boxes[b]) < (home[a] == home[b] ? part : join)))
             {
                 var (from, to) = (group[b], group[a]);
                 for (var i = 0; i < group.Length; i++)
@@ -539,7 +574,7 @@ public sealed class ElasticField : IElasticField
         {
             var old = regions[home[members[0]]];
             var same = old.Members.SequenceEqual(members);
-            var fits = old.Solver is null ? members.Length == 1 && !Beside(members[0], sources[members[0]]) && !Bent(members[0]) : old.Area.Holds(members.Select(i => boxes[i]).Aggregate((a, b) => a.Union(b)).Grow(narrow));
+            var fits = !bodies[members[0]].Present || (old.Solver is null ? members.Length == 1 && !Beside(members[0], sources[members[0]]) && !Bent(members[0]) : old.Area.Holds(members.Select(i => boxes[i]).Aggregate((a, b) => a.Union(b)).Grow(narrow)));
             next.Add(same && fits ? old : Build(members, boxes));
         }
         foreach (var r in regions.Except(next))
@@ -595,6 +630,8 @@ public sealed class ElasticField : IElasticField
     {
         for (var i = 0; i < obstacles?.Forms.Count; i++)
         {
+            if (!obstacles.Present(i))
+                continue;
             var (form, state) = (obstacles.Forms[i], obstacles.State(i));
             // 式で表した形は表面まで、他は囲む球までの距離を使う。
             if (form.Distance(state.Pose.Inverse().Transform(now.Center)) - bodies[body].Reach < Closing((state.Velocity - now.Velocity).Length + state.Angular.Length * form.Radius))
@@ -604,13 +641,13 @@ public sealed class ElasticField : IElasticField
     }
 
     /// <summary>物体を、今の領域の状態を写した新しい領域に入れる。boxes は今の範囲で、格子を使っていない物体だけなら空でよい。</summary>
-    private Region Build(int[] members, Box[] boxes)
+    private Region Build(int[] members, Box[] boxes, Region? only = null)
     {
         var area = members.Select(i => boxes.Length > 0 ? boxes[i] : Cover(Moved(bodies[i]))).Aggregate((a, b) => a.Union(b)).Grow(wide);
         var (nx, ny, nz) = Size(area);
         var n = checked((int)Count(area));
         var states = new GprState<float>[checked(n * members.Length)];
-        foreach (var source in regions.Where(r => r.Members.Any(members.Contains)))
+        foreach (var source in only is null ? regions.Where(r => r.Members.Any(members.Contains)) : [only])
         {
             var cells = source.Solver?.Read();
             var (ox, oy, oz) = Size(source.Area);
@@ -637,7 +674,7 @@ public sealed class ElasticField : IElasticField
         }
         var origin = Origin(area);
         return new(members, area, new(accelerator, GridOf(area), [.. members.Select(i => bodies[i].Shape.Material)], units, states, courant,
-            [.. members.Select(i => bodies[i].Shape.Contact.Friction)], gravity, new(accelerator, units, obstacles, origin, new Vector3D(nx, ny, nz) * units.Length)));
+            [.. members.Select(i => bodies[i].Shape.Contact)], gravity, new(accelerator, units, obstacles, origin, new Vector3D(nx, ny, nz) * units.Length)));
     }
 
     /// <summary>領域の中で物体が占める格子の状態。</summary>

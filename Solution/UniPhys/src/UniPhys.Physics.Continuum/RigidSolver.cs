@@ -103,7 +103,7 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
     private readonly Joint[] joints;
     /// <summary>関節で直接つながった、まとまりの組。小さい番号を先にする。Collides は、ぶつかり合うか。</summary>
     private readonly Dictionary<(int, int), bool> joined = [];
-    private readonly Island[] islands = [];
+    private Island[] islands = [];
     /// <summary>今の配置での、関節の条件。物体が動いたら作り直す。</summary>
     private Linkage[]? links;
     /// <summary>離れた所からの力の反作用のうち、シーンの物体でない相手が受ける力と、原点のまわりのモーメント。</summary>
@@ -223,6 +223,16 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
             return;
         g.Absent = !present;
         supports = [];
+        // 無い物につないだ関節は、働かない。
+        foreach (var j in joints)
+            if (!Exists(j))
+            {
+                j.Load = default;
+                Array.Clear(j.Held);
+            }
+        islands = FindIslands();
+        (links, responding) = (null, null);
+        weak.Clear();
         FindForces(0);
         TimeStep = NextStep(longestStep).Step;
     }
@@ -827,20 +837,23 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
             var u = Vector3D.Cross(t.Normal, Math.Abs(t.Normal.X) < 0.7 ? Vector3D.UnitX : Vector3D.UnitY).Normalized();
             var v = Vector3D.Cross(t.Normal, u);
             var closing = Vector3D.Dot(start[a].Velocity + Vector3D.Cross(start[a].Angular, ra) - start[b].Velocity - Vector3D.Cross(start[b].Angular, rb), t.Normal);
+            // 触れた所が横にずれていなければ、静止摩擦で止めておける。
+            var relative = start[a].Velocity + Vector3D.Cross(start[a].Angular, ra) - start[b].Velocity - Vector3D.Cross(start[b].Angular, rb);
+            var resting = (relative - t.Normal * closing).Length <= Math.Max(1e-9, 0.004 * Math.Sqrt(Scale(m) * gravity.Length));
             var give = now.Give(a, ra, b, rb);
             double Soft(Vector3D d, Vector3D e) => Vector3D.Dot(d, give * e);
             // 関節とモーターに止められて動けない向きには、力積を加えない。
             var least = 1e-6 * (ga.Lightness + gb.Lightness);
             double Mass(double soft) => soft > least ? 1 / soft : 0;
             var (uu, vv, uv) = (Soft(u, u), Soft(v, v), Soft(u, v));
-            var shares = (ga.Hold == GroupHold.Still || gb.Hold == GroupHold.Still) && joints.Any(j => j.A == a || j.B == a || j.A == b || j.B == b);
+            var shares = (ga.Hold == GroupHold.Still || gb.Hold == GroupHold.Still) && joints.Any(j => Exists(j) && (j.A == a || j.B == a || j.A == b || j.B == b));
             // 計算の誤差で生じた隙間を本物とみなすと、4輪の車などで、重さが一部の点だけにかかってしまう。
             var slack = shares ? 0.1 * touch * Scale(m) : 0;
             var s = new Support
             {
                 First = m.First, Second = m.Second, A = a, B = b, Point = t.Point, ArmA = ra, ArmB = rb, Normal = t.Normal, U = u, V = v, Scale = Scale(m),
                 Bound = Math.Max(0, 2 * Math.Max(0, t.Gap - slack) / time - closing), Overlap = Math.Max(0, -t.Gap - 0.1 * touch * Scale(m)), Shares = shares,
-                Friction = Math.Sqrt(parts[m.First].Rule.Friction * parts[m.Second].Rule.Friction),
+                Friction = resting ? parts[m.First].Rule.StaticWith(parts[m.Second].Rule) : parts[m.First].Rule.FrictionWith(parts[m.Second].Rule),
                 NormalMass = Mass(Soft(t.Normal, t.Normal)), SlideMass = Mass((uu + vv) / 2 + Math.Sqrt((uu - vv) * (uu - vv) / 4 + uv * uv)),
             };
             // 前のステップの力積から始めると、積み重なった物体でもすぐに収束する。
@@ -979,7 +992,7 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
             {
                 var closing = -Vector3D.Dot(gb.VelocityAt(t.Point) - ga.VelocityAt(t.Point), t.Normal);
                 (impacts[m.First], impacts[m.Second]) = (Math.Max(impacts[m.First], closing), Math.Max(impacts[m.Second], closing));
-                springs.Add((m.First, m.Second, pa.Group, pb.Group, t.Point - ga.Motion.Position, t.Point - gb.Motion.Position, t.Point, t.Normal, stiffness * t.Weight, back, Math.Sqrt(pa.Rule.Friction * pb.Rule.Friction), rest));
+                springs.Add((m.First, m.Second, pa.Group, pb.Group, t.Point - ga.Motion.Position, t.Point - gb.Motion.Position, t.Point, t.Normal, stiffness * t.Weight, back, pa.Rule.FrictionWith(pb.Rule), rest));
             }
         }
         var energy = Kinetic();

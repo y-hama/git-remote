@@ -52,7 +52,7 @@ public static class Units
     };
 }
 
-public enum PropertyType { Real, Choice, Vector, Color, Reference, File }
+public enum PropertyType { Real, Choice, Vector, Color, Reference, File, Material }
 
 /// <summary>特性の値。型ごとに1つの record を持つ。</summary>
 public abstract record PropertyValue
@@ -232,7 +232,7 @@ public static class SchemaCatalog
                 new("area", new("面（物体の形のまま光る）", "Area (the whole surface shines)")) { Needs = TraitKeys.Shape },
                 new("directional", new("平行光（−Z 方向）", "Directional (along −Z)"))),
             Color("color", Vector3D.One),
-            new("intensity", PropertyType.Real, new("強さ", "Intensity"), new("点は 5 m 離れた面での明るさで、距離の2乗に反比例する。面が出す光の合計は、同じ強さの点と同じ。平行光は距離によらない", "Point: brightness at 5 m, falling with the square of distance. Area: emits the same total light as a point of the same intensity. Directional: independent of distance"))
+            new("intensity", PropertyType.Real, new("強さ", "Intensity"), new("点は 5 m 離れた面での明るさで、距離の2乗に反比例する。面が出す光の合計は、同じ強さの点と同じ。平行光は距離によらない。1 は 500 lx", "Point: brightness at 5 m, falling with the square of distance. Area: emits the same total light as a point of the same intensity. Directional: independent of distance. 1 is 500 lx"))
             {
                 Min = 0, Max = 1000, Default = new PropertyValue.Real(1),
             },
@@ -269,6 +269,10 @@ public static class SchemaCatalog
 
         new(TraitKeys.Dynamics, new("力学", "Dynamics"),
         [
+            new("material", PropertyType.Material, new("材質", "Material"), new("選ぶと、密度、ヤング率、ポアソン比、摩擦係数がその材質の値になる（後で変えられる）。触れる相手の材質との組に値があれば、摩擦にはそれを使う。組ごとの値は、何も選んでいない時のシーンの欄で確かめて変えられる", "Sets density, Young's modulus, Poisson's ratio and friction to those of the material (editable afterwards). If the pair of materials in contact has a value, friction uses it; see and change the pairs in the scene panel shown when nothing is selected"))
+            {
+                RequiresReset = true, VisibleWhen = ("model", ["auto", "elastic", "rigid", "fixed"]), Default = new PropertyValue.Text(""),
+            },
             new("density", PropertyType.Real, new("密度", "Density"), new("変形していない時の密度", "Density when undeformed"))
             {
                 Dimension = Dimension.Density, Min = 0, ExclusiveMin = true, RequiresReset = true,
@@ -299,9 +303,13 @@ public static class SchemaCatalog
             {
                 Dimension = Dimension.Expansion, Min = 0, RequiresReset = true, VisibleWhen = ("model", ["fluid"]), Default = new PropertyValue.Real(2.07e-4),
             },
-            new("friction", PropertyType.Real, new("摩擦係数", "Friction coefficient"), new("触れた相手との幾何平均を使う。静止と動の区別はしない。鋼どうしは約 0.6、氷の上は約 0.05", "Combined with the other body by the geometric mean; static and kinetic are equal. About 0.6 for steel on steel, 0.05 on ice"))
+            new("friction", PropertyType.Real, new("摩擦係数", "Friction coefficient"), new("滑っている時の値。触れた相手との幾何平均を使う。鋼どうしは約 0.4、氷の上は約 0.02", "While sliding. Combined with the other body by the geometric mean. About 0.4 for steel on steel, 0.02 on ice"))
             {
                 Min = 0, RequiresReset = true, VisibleWhen = ("model", ["auto", "elastic", "rigid", "fixed"]), Default = new PropertyValue.Real(0.3),
+            },
+            new("staticFriction", PropertyType.Real, new("静止摩擦係数", "Static friction coefficient"), new("滑り出すまで止めておける力の割合。摩擦係数より小さい値（0 を含む）なら、滑る時と同じ。鋼どうしは約 0.65、氷どうしは約 0.1", "Friction available before sliding starts; a value below the friction coefficient (including 0) means the same as sliding. About 0.65 for steel on steel, 0.1 for ice on ice"))
+            {
+                Min = 0, RequiresReset = true, VisibleWhen = ("model", ["auto", "elastic", "rigid", "fixed"]), Default = new PropertyValue.Real(0),
             },
             new("restitution", PropertyType.Real, new("反発係数", "Restitution"), new("ぶつかった後の速さ ÷ 前の速さ。1 ならエネルギーを失わない", "Speed after an impact ÷ speed before; 1 loses no energy"))
             {

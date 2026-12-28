@@ -12,6 +12,7 @@ public sealed class RemoteBodies(RigidSolver solids, int rigid)
         public required Attractor Start;
         public required Attractor Now;
         public Vector3D Force, Moment;
+        public bool Absent;
         /// <summary>1つ前のステップの力から、これからの1ステップの真ん中まで延ばした力。</summary>
         public (Vector3D Force, Vector3D Moment) Next;
     }
@@ -33,6 +34,11 @@ public sealed class RemoteBodies(RigidSolver solids, int rigid)
         var s = softs[body - rigid];
         return new(s.Now.Center - s.Now.Turn.Rotate(s.Start.Center), s.Now.Turn);
     }
+
+    /// <summary>今あるか。無い物は、電気や磁気の力を受けず、場も作らない。</summary>
+    public bool Present(int body) => body < rigid ? solids.Present(body) : !softs[body - rigid].Absent;
+
+    public void SetPresent(int soft, bool present) => softs[soft].Absent = !present;
 
     public Vector3D VelocityAt(int body, Vector3D p) => body < rigid ? solids.VelocityAt(body, p)
         : softs[body - rigid].Now.Velocity + Vector3D.Cross(softs[body - rigid].Now.Angular, p - softs[body - rigid].Now.Center);

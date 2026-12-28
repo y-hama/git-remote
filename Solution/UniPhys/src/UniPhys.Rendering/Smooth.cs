@@ -12,7 +12,7 @@ public sealed partial class RayTracer
     private const int EdgeContrast = 8;
 
     private Action<Index1D, int, int, ArrayView<ShapeData>, ArrayView<uint>, ArrayView<int>, ArrayView<int>>? mark;
-    private Action<Index1D, int, CameraData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<int>, ArrayView<uint>>? supersample;
+    private Action<Index1D, int, CameraData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<int>, ArrayView<uint>, ArrayView<Float3>>? supersample;
     private Action<Index1D, int, int, float, CameraData, ArrayView<Float3>, ArrayView<int>, ArrayView<float>, ArrayView<Float3>, ArrayView<Float3>>? soften;
     private MemoryBuffer1D<int, Stride1D.Dense>? edges;
 
@@ -26,7 +26,7 @@ public sealed partial class RayTracer
         PrepareSmoothing();
         edges ??= accelerator.Allocate1D<int>(color!.Length);
         mark!(blocks, blockSize, view.Width, shapes, color!.View, ids!.View, edges.View);
-        supersample!(blocks, blockSize, view with { GlossRays = EdgeGlossRays }, shapes, lights, nodes, triangles, table, edges.View, color.View);
+        supersample!(blocks, blockSize, view with { GlossRays = EdgeGlossRays }, shapes, lights, nodes, triangles, table, edges.View, color.View, excess!.View);
     }
 
     private static void MarkBlock(Index1D block, int size, int width, ArrayView<ShapeData> shapes, ArrayView<uint> color, ArrayView<int> ids, ArrayView<int> edges)
@@ -54,7 +54,7 @@ public sealed partial class RayTracer
     }
 
     private static void SupersampleBlock(Index1D block, int size, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights,
-        ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth, ArrayView<int> edges, ArrayView<uint> color)
+        ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth, ArrayView<int> edges, ArrayView<uint> color, ArrayView<Float3> excess)
     {
         for (var n = 0; n < size; n++)
         {
@@ -63,8 +63,7 @@ public sealed partial class RayTracer
                 break;
             if (edges[i] == 0)
                 continue;
-            var c = color[i];
-            var sum = new Float3(Linear(c & 255), Linear(c >> 8 & 255), Linear(c >> 16 & 255));
+            var sum = Held(color[i], excess[i]);
             var (x, y) = camera.Center(i);
             for (var k = 0; k < 8; k++)
             {
@@ -74,11 +73,11 @@ public sealed partial class RayTracer
                 var d = camera.Direction(x + dx / 16f, y + dy / 16f);
                 var (best, id) = Nearest(new(0f, 0f, 0f), d, 0f, camera, shapes, nodes, triangles);
                 var seen = Seen(d, best, id, camera, shapes, lights, nodes, triangles, warmth);
-                // 明るすぎる所は、画素にする時と同じように、切ってから平均する。
-                sum += new Float3(XMath.Min(seen.X, 1f), XMath.Min(seen.Y, 1f), XMath.Min(seen.Z, 1f));
+                // カメラの素子が光を集めるのと同じく、光の量のまま平均してから、階調の曲線を通す。
+                sum += seen;
             }
             sum *= 1f / 9f;
-            color[i] = Pack(new(Srgb(sum.X), Srgb(sum.Y), Srgb(sum.Z)));
+            Keep(i, sum, color, excess);
         }
     }
 

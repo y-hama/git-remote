@@ -19,17 +19,19 @@ public sealed class WaterField : IDisposable
     /// <param name="wholes">まとまって動く剛体の番号。</param>
     /// <param name="maxCells">格子の数の目安。</param>
     /// <param name="step">Run に渡す時間。</param>
-    public WaterField(Accelerator accelerator, FluidMaterial material, BodyShape shape, Vector3D velocity, Vector3D gravity, RigidSolver? solids, IReadOnlyList<(Vector3D Min, Vector3D Max, bool Fixed)> boxes, IReadOnlyList<int[]> wholes, long maxCells, double step, WaterHeat? heat = null)
+    public WaterField(Accelerator accelerator, FluidMaterial material, BodyShape shape, Vector3D velocity, Vector3D gravity, RigidSolver? solids, IReadOnlyList<(Vector3D Min, Vector3D Max, bool Fixed)> boxes, IReadOnlyList<int[]> wholes, long maxCells, double step, WaterHeat? heat = null, IReadOnlySet<int>? held = null)
     {
         Heat = heat;
         (this.gravity, this.solids, density, viscosity) = (gravity, solids, material.Density, material.Viscosity);
-        double Outside(Vector3D p) => Enumerable.Range(0, boxes.Count).Select(b => solids!.Distance(b, p)).DefaultIfEmpty(1).Min();
+        // 今は無い固体は、水を押しのけない。条件で出入りする固体は、領域を削る理由にしない。
+        double Outside(Vector3D p) => Enumerable.Range(0, boxes.Count).Where(solids!.Present).Select(b => solids.Distance(b, p)).DefaultIfEmpty(1).Min();
+        double Lasting(Vector3D p) => Enumerable.Range(0, boxes.Count).Where(b => held?.Contains(b) != true).Select(b => solids!.Distance(b, p)).DefaultIfEmpty(1).Min();
         var (low, high) = Domain(shape, boxes);
         CellSize = Math.Cbrt((high.X - low.X) * (high.Y - low.Y) * (high.Z - low.Z) / maxCells);
         // 固体だけの層を外側から除く。除いた分だけ、格子を細かくできる。
         for (var k = 0; k < 2; k++)
         {
-            (low, high) = Trim(low, high, CellSize, p => Outside(p) < 0);
+            (low, high) = Trim(low, high, CellSize, p => Lasting(p) < 0);
             CellSize = Math.Cbrt((high.X - low.X) * (high.Y - low.Y) * (high.Z - low.Z) / maxCells);
         }
         int Count(double length) => Math.Max(4, (int)Math.Round(length / CellSize));
@@ -38,7 +40,7 @@ public sealed class WaterField : IDisposable
         // 端数は、底を合わせて、上と左右に分ける。
         origin = new((low.X + high.X - Size.X) / 2, (low.Y + high.Y - Size.Y) / 2, low.Z);
         if (solids is not null)
-            bodies = new(solids, wholes, [.. boxes.Select(b => (b.Min, b.Max))], gravity, origin, Size);
+            bodies = new(solids, wholes, [.. boxes.Select(b => (b.Min, b.Max))], gravity, origin, Size, held);
 
         double Fill(Vector3D center)
         {

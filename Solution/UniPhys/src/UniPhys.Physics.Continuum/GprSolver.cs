@@ -31,8 +31,6 @@ public struct GprMaterial<T> where T : unmanaged, INumber<T>
 {
     /// <summary>変形していない時の密度、体積弾性率、横波の速さの2乗、縦波と横波の速さ。</summary>
     public T Density, Bulk, ShearSpeed2, LongitudinalSpeed, ShearSpeed;
-    /// <summary>摩擦係数の平方根。触れた2つの物体の値を掛けて使う。</summary>
-    public T Grip;
 }
 
 public struct GprGrid
@@ -125,7 +123,7 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
     private readonly Action<Index1D, int, GprGrid, ArrayView<GprMaterial<T>>, ArrayView<GprState<T>>, ArrayView<GprCell<T>>> divide, refresh;
     private readonly Action<Index1D, int, GprGrid, ArrayView<GprCell<T>>> orient, surface, edge;
     private readonly Action<Index1D, int, GprGrid, int, ArrayView<GprCell<T>>> oppose;
-    private readonly Action<Index1D, int, GprGrid, Contacts, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>, ArrayView<Obstacle<T>>, ArrayView<T>, ArrayView<long>, ArrayView<GprRub<T>>> touch;
+    private readonly Action<Index1D, int, GprGrid, Contacts, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>, ArrayView<Obstacle<T>>, ArrayView<T>, ArrayView<long>, ArrayView<GprRub<T>>, ArrayView<T>> touch;
     private readonly Action<Index1D, int, GprGrid, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>, ArrayView<GprFace<T>>> face;
     private readonly Action<Index1D, int, GprGrid, ArrayView<PullField<T>>, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>, ArrayView<GprFace<T>>, ArrayView<GprLoad<T>>> load;
     /// <summary>格子ごと、軸ごとの、下側の面。隣り合う2つの格子が同じ面を使うので、1回だけ求めてここに置く。</summary>
@@ -142,27 +140,30 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
     private readonly MemoryBuffer1D<GprRub<T>, Stride1D.Dense> rubs;
     private readonly MemoryBuffer1D<PullField<T>, Stride1D.Dense> pulls;
     private readonly bool rough;
+    /// <summary>物体 × (物体、続けて剛体) の摩擦係数。</summary>
+    private readonly MemoryBuffer1D<T, Stride1D.Dense> grips;
 
     /// <summary>触れ合いを調べる範囲と時刻。</summary>
     /// <param name="Ahead">表面の位置を求めた時からの経過時間。</param>
     /// <param name="Time">剛体が受けた力積と熱を数える時間。数えない時は 0。</param>
-    public readonly record struct Contacts(int Bodies, int Obstacles, T Ahead, T Time);
+    /// <param name="Solids">剛体の総数。摩擦の表の幅を決める。</param>
+    public readonly record struct Contacts(int Bodies, int Obstacles, T Ahead, T Time, int Solids);
 
     /// <param name="courant">最も速い弾性波が1ステップに進む距離。格子の幅を1とする。3方向の流束を同時に足すため、1/3 より小さくする。</param>
-    public GprSolver(Accelerator accelerator, ContinuumGrid domain, IReadOnlyList<ContinuumBody> bodies, double courant = 0.25, Vector3D gravity = default, IObstacles? obstacles = null)
+    public GprSolver(Accelerator accelerator, ContinuumGrid domain, IReadOnlyList<ContinuumBody> bodies, double courant = 0.33, Vector3D gravity = default, IObstacles? obstacles = null)
         : this(accelerator, domain, [.. bodies.Select(b => b.Material)], ContinuumUnits.For(domain, bodies),
-            [.. bodies.SelectMany(b => Fill(b, domain, ContinuumUnits.For(domain, bodies)))], courant, [.. bodies.Select(b => b.Contact.Friction)], gravity,
+            [.. bodies.SelectMany(b => Fill(b, domain, ContinuumUnits.For(domain, bodies)))], courant, [.. bodies.Select(b => b.Contact)], gravity,
             new(accelerator, ContinuumUnits.For(domain, bodies), obstacles, Vector3D.Zero, new Vector3D(domain.X, domain.Y, domain.Z) * domain.CellSize))
     {
     }
 
     /// <summary>途中の状態から始める。単位を他のソルバとそろえれば、状態を格子の単位でそのまま移せる。</summary>
     /// <param name="initial">物体ごと、格子ごとの状態。</param>
-    /// <param name="friction">物体ごとの摩擦係数。</param>
+    /// <param name="contacts">物体ごとの接触の性質。</param>
     /// <param name="gravity">一様な重力加速度 [m/s²]。</param>
     /// <param name="obstacles">触れる相手の剛体。このソルバが破棄する。</param>
     public GprSolver(Accelerator accelerator, ContinuumGrid domain, IReadOnlyList<ElasticMaterial> kinds, ContinuumUnits units, GprState<T>[] initial, double courant,
-        IReadOnlyList<double> friction, Vector3D gravity, ObstacleBuffer<T, TReal> obstacles)
+        IReadOnlyList<ContactRule> contacts, Vector3D gravity, ObstacleBuffer<T, TReal> obstacles)
     {
         if (initial.Length != domain.X * domain.Y * domain.Z * kinds.Count)
             throw new ArgumentException("状態の数が、格子と物体の数に合わない");
@@ -172,18 +173,20 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         this.units = units;
         this.obstacles = obstacles;
         pulls = accelerator.Allocate1D(kinds.Select(_ => PullField<T>.From<TReal>(units, gravity)).ToArray());
-        rough = friction.Count(f => f > 0) > 1;
+        rough = contacts.Count(c => c.Friction > 0) > 1;
+        // 物体ごとに、他の物体、続けて剛体との摩擦係数を並べる。
+        var others = contacts.Concat(obstacles.Contacts).ToArray();
+        grips = accelerator.Allocate1D(contacts.SelectMany(a => others.Select(b => TReal.From(a.FrictionWith(b)))).ToArray());
         bodyCount = kinds.Count;
         TimeStep = courant * units.Time;
         step = TReal.From(courant);
-        materials = accelerator.Allocate1D(kinds.Select((k, i) => new GprMaterial<T>
+        materials = accelerator.Allocate1D(kinds.Select(k => new GprMaterial<T>
         {
             Density = TReal.From(k.Density / units.Density),
             Bulk = TReal.From((k.Lambda + k.Shear * 2 / 3) / units.Stress),
             ShearSpeed2 = TReal.From(Math.Pow(k.ShearSpeed / units.Speed, 2)),
             LongitudinalSpeed = TReal.From(k.LongitudinalSpeed / units.Speed),
             ShearSpeed = TReal.From(k.ShearSpeed / units.Speed),
-            Grip = TReal.From(Math.Sqrt(friction[i])),
         }).ToArray());
 
         state = accelerator.Allocate1D(initial);
@@ -197,7 +200,7 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         orient = accelerator.LoadKernel<int, GprGrid, ArrayView<GprCell<T>>>(OrientBlock);
         surface = accelerator.LoadKernel<int, GprGrid, ArrayView<GprCell<T>>>(SurfaceBlock);
         oppose = accelerator.LoadKernel<int, GprGrid, int, ArrayView<GprCell<T>>>(OpposeBlock);
-        touch = accelerator.LoadKernel<int, GprGrid, Contacts, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>, ArrayView<Obstacle<T>>, ArrayView<T>, ArrayView<long>, ArrayView<GprRub<T>>>(TouchBlock);
+        touch = accelerator.LoadKernel<int, GprGrid, Contacts, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>, ArrayView<Obstacle<T>>, ArrayView<T>, ArrayView<long>, ArrayView<GprRub<T>>, ArrayView<T>>(TouchBlock);
         edge = accelerator.LoadKernel<int, GprGrid, ArrayView<GprCell<T>>>(EdgeBlock);
         face = accelerator.LoadKernel<int, GprGrid, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>, ArrayView<GprFace<T>>>(FaceBlock);
         load = accelerator.LoadKernel<int, GprGrid, ArrayView<PullField<T>>, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>, ArrayView<GprFace<T>>, ArrayView<GprLoad<T>>>(LoadBlock);
@@ -302,7 +305,7 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         var blocks = ((int)state.Length + blockSize - 1) / blockSize;
         edge(blocks, blockSize, grid, cells.View);
         if (bodyCount > 1 || obstacles.Count > 0)
-            touch(blocks, blockSize, grid, new(bodyCount, obstacles.Count, ahead, counted), materials.View, cells.View, obstacles.View, obstacles.Samples, obstacles.Sums, rubs.View);
+            touch(blocks, blockSize, grid, new(bodyCount, obstacles.Count, ahead, counted, obstacles.Contacts.Count), materials.View, cells.View, obstacles.View, obstacles.Samples, obstacles.Sums, rubs.View, grips.View);
         face(blocks, blockSize, grid, materials.View, cells.View, faces.View);
         load(blocks, blockSize, grid, pulls.View, materials.View, cells.View, faces.View, loads.View);
         share(blocks, blockSize, grid, cells.View, loads.View, shares.View);
@@ -346,6 +349,7 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         stage.Dispose();
         cells.Dispose();
         rubs.Dispose();
+        grips.Dispose();
         loads.Dispose();
         faces.Dispose();
         shares.Dispose();
@@ -561,11 +565,11 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         all[index].Opposite = sum / T.Max(size, TReal.From(1e-4));
     }
 
-    private static void TouchBlock(Index1D block, int size, GprGrid grid, Contacts range, ArrayView<GprMaterial<T>> materials, ArrayView<GprCell<T>> all, ArrayView<Obstacle<T>> obstacles, ArrayView<T> samples, ArrayView<long> sums, ArrayView<GprRub<T>> rubs)
+    private static void TouchBlock(Index1D block, int size, GprGrid grid, Contacts range, ArrayView<GprMaterial<T>> materials, ArrayView<GprCell<T>> all, ArrayView<Obstacle<T>> obstacles, ArrayView<T> samples, ArrayView<long> sums, ArrayView<GprRub<T>> rubs, ArrayView<T> grips)
     {
         var end = IntrinsicMath.Min((block + 1) * size, all.IntLength);
         for (var i = block * size; i < end; i++)
-            TouchKernel(i, grid, range, materials, all, obstacles, samples, sums, rubs);
+            TouchKernel(i, grid, range, materials, all, obstacles, samples, sums, rubs, grips);
     }
 
     /// <summary>
@@ -575,7 +579,7 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
     /// 組の力は2つの物体から見て同じ大きさで逆向きになるので、運動量と全エネルギーが保たれる。
     /// 表面の間のすき間は、格子の中の表面の位置から求める。すき間は、押し合う力を弱め、重なりは強める。
     /// </remarks>
-    private static void TouchKernel(int index, GprGrid grid, Contacts range, ArrayView<GprMaterial<T>> materials, ArrayView<GprCell<T>> all, ArrayView<Obstacle<T>> obstacles, ArrayView<T> samples, ArrayView<long> sums, ArrayView<GprRub<T>> rubs)
+    private static void TouchKernel(int index, GprGrid grid, Contacts range, ArrayView<GprMaterial<T>> materials, ArrayView<GprCell<T>> all, ArrayView<Obstacle<T>> obstacles, ArrayView<T> samples, ArrayView<long> sums, ArrayView<GprRub<T>> rubs, ArrayView<T> grips)
     {
         int body = index / grid.Cells, i = index % grid.Cells, x = i % grid.X, y = i / grid.X % grid.Y, z = i / (grid.X * grid.Y);
         var own = all[index];
@@ -616,7 +620,7 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
                     continue;
                 var along = pull - n * s1;
                 var stick = along + (slip - n * approach) * w1;
-                var (drag, _) = Rub(stick, stress, m1.Grip * TReal.Sqrt(solid.Friction));
+                var (drag, _) = Rub(stick, stress, grips[(long)body * (materials.IntLength + range.Solids) + materials.IntLength + solid.Id]);
                 var force = (n * stress + drag) * area;
                 var tangent = own.EdgeVelocity + (drag - along) * (T.One / w1);
                 push += force;
@@ -641,7 +645,7 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
                     continue;
                 var m2 = materials[other];
                 var (z2, w2) = (m2.Density * m2.LongitudinalSpeed, m2.Density * m2.ShearSpeed);
-                var grip = m1.Grip * m2.Grip;
+                var grip = grips[(long)body * (materials.IntLength + range.Solids) + other];
                 for (var k = 0; k < 27; k++)
                 {
                     int dx = k % 3 - 1, dy = k / 3 % 3 - 1, dz = k / 9 - 1;

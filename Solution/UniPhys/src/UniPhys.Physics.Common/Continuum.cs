@@ -17,7 +17,35 @@ public sealed record ElasticMaterial(double Density, double Young, double Poisso
 /// <summary>剛体が触れた時の性質。既定は、エネルギーを失わず、滑らかに滑る。</summary>
 /// <param name="Friction">摩擦係数（静止と動で同じ）。</param>
 /// <param name="Restitution">反発係数。</param>
-public sealed record ContactRule(double Friction = 0, double Restitution = 1);
+public sealed record ContactRule(double Friction = 0, double Restitution = 1)
+{
+    /// <summary>材質の名前。指定が無ければ空。</summary>
+    public string Material { get; init; } = "";
+    /// <summary>材質の組ごとの摩擦係数。鍵は名前の順に並べた組。値の無い組は、2つの摩擦係数の相乗平均にする。</summary>
+    public IReadOnlyDictionary<(string, string), double>? Pairs { get; init; }
+
+    /// <summary>静止している時の摩擦係数。滑る時の値より小さければ、同じとする。</summary>
+    public double Static { get; init; }
+    /// <summary><see cref="Pairs"/> の組の、静止している時の値。無い組は、滑る時の値と同じ。</summary>
+    public IReadOnlyDictionary<(string, string), double>? StaticPairs { get; init; }
+
+    private (string, string) Key(ContactRule other) => string.CompareOrdinal(Material, other.Material) <= 0 ? (Material, other.Material) : (other.Material, Material);
+
+    private bool Paired(ContactRule other, out double value)
+    {
+        value = 0;
+        return Material.Length > 0 && other.Material.Length > 0 && Pairs is not null && Pairs.TryGetValue(Key(other), out value);
+    }
+
+    /// <summary>滑っている時の摩擦係数。</summary>
+    public double FrictionWith(ContactRule other) => Paired(other, out var value) ? value : Math.Sqrt(Friction * other.Friction);
+
+    /// <summary>静止している点が滑り出すまでの摩擦係数。</summary>
+    public double StaticWith(ContactRule other) =>
+        Paired(other, out var value)
+            ? Math.Max(value, StaticPairs?.GetValueOrDefault(Key(other)) ?? 0)
+            : Math.Sqrt(Math.Max(Friction, Static) * Math.Max(other.Friction, other.Static));
+}
 
 /// <summary>時刻0の物体。位置と速度は SI 単位で、速度は位置の関数として与える。</summary>
 /// <param name="Contains">点が物体の内側にあるか。</param>

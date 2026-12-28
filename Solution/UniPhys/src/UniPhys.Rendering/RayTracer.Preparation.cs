@@ -15,7 +15,7 @@ public sealed partial class RayTracer
     public void PrepareSmoothing()
     {
         mark ??= accelerator.LoadKernel<int, int, ArrayView<ShapeData>, ArrayView<uint>, ArrayView<int>, ArrayView<int>>(MarkBlock);
-        supersample ??= accelerator.LoadKernel<int, CameraData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<int>, ArrayView<uint>>(SupersampleBlock);
+        supersample ??= accelerator.LoadKernel<int, CameraData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<int>, ArrayView<uint>, ArrayView<Float3>>(SupersampleBlock);
     }
 
     /// <summary>物体を描かず、グリッドと軸だけを描く。光線を追わないので、すぐに使える。物体が無いシーンでは、<see cref="Render"/> と同じ絵になる。</summary>

@@ -71,16 +71,16 @@ public sealed class MirrorTests : IDisposable
         var ground = Box(floor, new(0, 0, -0.05), new(6, 6, 0.1), Vector3D.One * 0.8, "matte").ToList();
         double Floor(Scene scene, int samples)
         {
-            // 床の、鏡の手前の所を真上から見る。
+            // 床の、鏡の手前の所を真上から見る。明るさは、階調の曲線が変えない範囲にする。
             var camera = Camera.Of(new FreeCamera(new(0, -0.5, 0), 3, -Math.PI / 2, Math.PI / 2 - 0.001, 0.15));
             var image = tracer.Render(scene, camera, 24, 24);
             for (var i = 1; i < samples; i++)
                 image = tracer.Refine(i, i == samples - 1, scene, camera, 24, 24) ?? image;
             return Enumerable.Range(0, 24 * 24).Average(i => Linear(image.Rgba[4 * i]));
         }
-        var mirrored = Floor(Build(true, ground, Box(wall, new(0, 0.05, 1.5), new(6, 0.1, 3), Vector3D.One, "metal"), Lamp(lamp, "area", new(0, -1, 1), 0.3, 0.05)), 64);
-        var twin = Floor(Build(false, ground, Lamp(lamp, "area", new(0, -1, 1), 0.3, 0.05), Lamp(Guid.NewGuid(), "area", new(0, 1, 1), 0.3, 0.05)), 64);
-        var alone = Floor(Build(false, ground, Lamp(lamp, "area", new(0, -1, 1), 0.3, 0.05)), 64);
+        var mirrored = Floor(Build(true, ground, Box(wall, new(0, 0.05, 1.5), new(6, 0.1, 3), Vector3D.One, "metal"), Lamp(lamp, "area", new(0, -1, 1), 0.3, 0.04)), 64);
+        var twin = Floor(Build(false, ground, Lamp(lamp, "area", new(0, -1, 1), 0.3, 0.04), Lamp(Guid.NewGuid(), "area", new(0, 1, 1), 0.3, 0.04)), 64);
+        var alone = Floor(Build(false, ground, Lamp(lamp, "area", new(0, -1, 1), 0.3, 0.04)), 64);
         Assert.True(twin > alone * 1.2, $"{twin} {alone}");
         Assert.InRange(mirrored / twin, 0.97, 1.03);
     }
@@ -170,9 +170,13 @@ public sealed class MirrorTests : IDisposable
     public void Denoised_reflections_are_cleaner_and_keep_the_light()
     {
         var floor = Guid.NewGuid();
+        var ball = Guid.NewGuid();
         var scene = Build(false,
-            Box(floor, new(0, 0, -0.5), new(8, 8, 1), Vector3D.One * 0.8, "metal").Append(Set(floor, TraitKeys.Appearance, "roughness", 0.15)),
-            Lamp(Guid.NewGuid(), "area", new(0, 2, 2), 0.3, 0.003));
+            Box(floor, new(0, 0, -0.5), new(8, 8, 1), Vector3D.One * 0.8, "metal").Append(Set(floor, TraitKeys.Appearance, "roughness", 0.45)),
+            // 面の光源の映り込みはハイライトとして直接求めるので、均すのは、物の上の小さく明るいハイライトの映り込み。
+            [new SceneEdit.AddObject(ball, "球", null, [TraitKeys.Shape, TraitKeys.Appearance]), Set(ball, TraitKeys.Shape, "kind", "sphere"), Set(ball, TraitKeys.Shape, "radius", 0.5),
+                Set(ball, TraitKeys.Appearance, "finish", "metal"), Set(ball, TraitKeys.Appearance, "roughness", 0.3), new SceneEdit.SetPose(ball, new(new(0, 0.6, 0.5), QuaternionD.Identity))],
+            Lamp(Guid.NewGuid(), "point", new(1, -1, 2), 0.1, 0.3));
         var camera = Camera.Of(new FreeCamera(Vector3D.Zero, 2.8, -Math.PI / 2, Math.PI / 4, 0.7));
         const int size = 96;
         double[] Values(Image image) => [.. Enumerable.Range(0, size * size).Select(i => Linear(image.Rgba[4 * i]))];

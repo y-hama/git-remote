@@ -1,0 +1,37 @@
+﻿namespace UniPhys.Core;
+
+/// <summary>露出。描く時に光の量へ掛ける値。</summary>
+/// <remarks>
+/// 自動の時は、写真の入射光式の露出計と同じく、物のある所へ届く光の量から決める。画面に写っている物の明るさからは決めないので、
+/// 視点を動かしても、画面、静止画、録画、学習のカメラのどれでも同じ値になり、明るさがちらつかない。
+/// </remarks>
+public static class Exposure
+{
+    /// <summary>自動の時に、代表の明るさの白い面を写す値。画面の階調の曲線が明るい所を縮め始める手前にする。</summary>
+    private const double Target = 0.8;
+
+    /// <summary>点の光源の強さを表す、面までの距離 [m]。</summary>
+    public const double Reach = 5;
+
+    public static double Of(Scene scene)
+    {
+        var chosen = Math.Pow(2, scene.View.ExposureStops);
+        if (!scene.View.AutoExposure)
+            return chosen;
+        var objects = scene.Nodes.Values.OfType<SceneObject>().ToList();
+        var lamps = objects.Where(n => n.Trait(TraitKeys.Light) is not null).Select(n =>
+        {
+            var lamp = n.Trait(TraitKeys.Light)!;
+            var color = lamp.Vector("color") * lamp.Real("intensity");
+            return (Level: 0.2126 * color.X + 0.7152 * color.Y + 0.0722 * color.Z, Far: lamp.Text("kind") == "directional", scene.WorldPose(n.Id).Position);
+        }).ToList();
+        var around = scene.View.Surroundings == Surroundings.None ? 0 : scene.View.SurroundingsLux / ViewSettings.LuxPerUnit;
+        // 物ごとの、中心に届く光の量。影は数えない。中央の値を代表にするので、光源のすぐそばの物に左右されない。
+        var lit = objects.Where(n => n.Trait(TraitKeys.Shape) is not null && n.Trait(TraitKeys.Light) is null)
+            .Select(n => scene.WorldPose(n.Id).Position)
+            .Select(p => around + lamps.Sum(l => l.Far ? l.Level : l.Level * Reach * Reach / Math.Max(Math.Pow((l.Position - p).Length, 2), 0.01)))
+            .Order().ToList();
+        var level = lit.Count > 0 ? lit[lit.Count / 2] : around + lamps.Sum(l => l.Level);
+        return level > 0 ? chosen * Math.Clamp(Target / level, 1.0 / 4096, 8) : chosen;
+    }
+}

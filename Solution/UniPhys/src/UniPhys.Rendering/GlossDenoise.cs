@@ -32,7 +32,7 @@ public sealed partial class RayTracer
         level ??= accelerator.LoadKernel<int, int, CameraData, ArrayView<ShapeData>, ArrayView<Float3>, ArrayView<Float3>, ArrayView<int>, ArrayView<float>, ArrayView<Float3>, ArrayView<Float3>>(LevelBlock);
         prepare ??= accelerator.LoadKernel<int, int, ArrayView<Float3>, ArrayView<float>, ArrayView<int>, ArrayView<Float3>>(GuideToneBlock);
         toneGuide ??= accelerator.Allocate1D<Float3>(color!.Length);
-        brighten ??= accelerator.LoadKernel<int, float, ArrayView<Float3>, ArrayView<uint>>(BrightenBlock);
+        brighten ??= accelerator.LoadKernel<int, float, ArrayView<Float3>, ArrayView<uint>, ArrayView<Float3>>(BrightenBlock);
         reflected ??= accelerator.Allocate1D<Float3>(color!.Length);
         variance ??= accelerator.Allocate1D<float>(color!.Length);
         softA ??= accelerator.Allocate1D<Float3>(color!.Length);
@@ -46,7 +46,7 @@ public sealed partial class RayTracer
             level(blocks, blockSize, 1 << pass, view, shapes, from, toneGuide.View, ids.View, depth!.View, normal!.View, to);
             from = to;
         }
-        brighten(blocks, blockSize, 1f, from, color!.View);
+        brighten(blocks, blockSize, 1f, from, color!.View, excess!.View);
     }
 
     private static void ReflectBlock(Index1D block, int size, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights,

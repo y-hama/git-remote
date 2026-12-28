@@ -42,6 +42,12 @@ public abstract record SceneEdit
     public sealed record SetMethod(ElasticMethod Method) : SceneEdit;
     public sealed record SetGravity(Vector3D Gravity) : SceneEdit;
     public sealed record SetDetail(int Level) : SceneEdit;
+    /// <summary>このシーンの材質を加えるか、同じ名前の物を書き換える。</summary>
+    public sealed record SetMaterial(MaterialDefinition Material) : SceneEdit;
+    /// <summary>作った材質を無くす。使っていた物体は、値を保ったまま指定なしになる。</summary>
+    public sealed record RemoveMaterial(string Key) : SceneEdit;
+    /// <summary>材質の組の摩擦係数を指定する。null で指定を無くす。</summary>
+    public sealed record SetFriction(string A, string B, double? Value, double? Static = null) : SceneEdit;
     /// <summary>すべて成功した時だけ適用する、ひとまとまりの編集。</summary>
     public sealed record Batch(ImmutableArray<SceneEdit> Edits) : SceneEdit;
 }
@@ -147,6 +153,12 @@ public static class SceneEditor
                 if (!e.Gravity.IsFinite)
                     throw new SceneEditException(new(null, "gravity", new("重力の値が正しくありません", "The gravity is invalid")));
                 return new(scene with { Gravity = e.Gravity }, scene.Gravity != e.Gravity);
+            case SceneEdit.SetMaterial e:
+                return SetMaterial(scene, e.Material);
+            case SceneEdit.RemoveMaterial e:
+                return RemoveMaterial(scene, e.Key);
+            case SceneEdit.SetFriction e:
+                return SetFriction(scene, e);
             case SceneEdit.SetPose e:
                 if (!e.Pose.IsValid)
                     throw Fail(e.Id, "pose", "位置または回転の値が正しくありません", "The position or rotation is invalid");
@@ -184,6 +196,11 @@ public static class SceneEditor
                 // 既定値のままのヤング率は、「変形」に合わせて替える。
                 if (e.Trait == TraitKeys.Dynamics && e.Property == "model" && trait.Real("young") == SchemaCatalog.DefaultYoung(trait.Text("model")))
                     changed = changed.With("young", new PropertyValue.Real(SchemaCatalog.DefaultYoung(((PropertyValue.Text)e.Value).Value)));
+                if (definition.Type == PropertyType.Material && e.Value is PropertyValue.Text { Value.Length: > 0 } chosen)
+                {
+                    var material = Materials.Find(scene, chosen.Value) ?? throw Fail(e.Id, $"{e.Trait}.{e.Property}", "材質が見つかりません", "The material does not exist");
+                    changed = Filled(changed, material);
+                }
                 return new(scene.Set(node with { Traits = node.Traits.Replace(trait, changed) }), definition.RequiresReset);
             }
             case SceneEdit.Batch e:
@@ -195,6 +212,79 @@ public static class SceneEditor
             default:
                 throw new ArgumentOutOfRangeException(nameof(edit));
         }
+    }
+
+    private static Trait Filled(Trait trait, MaterialDefinition material)
+    {
+        trait = trait.With("density", new PropertyValue.Real(material.Density)).With("young", new PropertyValue.Real(material.Young)).With("poisson", new PropertyValue.Real(material.Poisson));
+        if (material.Friction is not { } friction)
+            return trait;
+        return trait.With("friction", new PropertyValue.Real(friction)).With("staticFriction", new PropertyValue.Real(material.Static ?? 0));
+    }
+
+    private static SceneEditException Wrong(string ja, string en) => new(new(null, "material", new(ja, en)));
+
+    private static EditResult SetMaterial(Scene scene, MaterialDefinition material)
+    {
+        if (Materials.BuiltIn.Any(m => m.Key == material.Key))
+            throw Wrong("組み込みの材質は変えられません", "Built-in materials cannot be changed");
+        if (material.Key.Length == 0 || string.IsNullOrWhiteSpace(material.Name.Ja))
+            throw Wrong("材質の名前を入れてください", "Enter a name for the material");
+        if (!(material.Density > 0 && double.IsFinite(material.Density) && material.Young > 0 && double.IsFinite(material.Young)
+              && material.Poisson is >= 0 and <= 0.49 && material.Friction is null or (>= 0 and < double.PositiveInfinity) && material.Static is null or (>= 0 and < double.PositiveInfinity)))
+            throw Wrong("密度とヤング率は 0 より大きく、ポアソン比は 0〜0.49、摩擦係数は 0 以上にしてください", "Density and Young's modulus must be greater than 0, Poisson's ratio 0 to 0.49 and friction 0 or more");
+        var old = scene.Materials.FirstOrDefault(m => m.Key == material.Key);
+        material = material with { Custom = true };
+        var next = scene with { Materials = old is null ? scene.Materials.Add(material) : scene.Materials.Replace(old, material) };
+        var reset = false;
+        // その材質の値のままの物体は、新しい値に合わせる。手で変えた値は残す。
+        if (old is not null)
+            foreach (var node in scene.Nodes.Values.OfType<SceneObject>().Where(n => Materials.Of(n) == material.Key))
+            {
+                var trait = node.Trait(TraitKeys.Dynamics)!;
+                var changed = trait;
+                if (trait.Real("density") == old.Density) changed = changed.With("density", new PropertyValue.Real(material.Density));
+                if (trait.Real("young") == old.Young) changed = changed.With("young", new PropertyValue.Real(material.Young));
+                if (trait.Real("poisson") == old.Poisson) changed = changed.With("poisson", new PropertyValue.Real(material.Poisson));
+                if (material.Friction is { } friction && (old.Friction is null || trait.Real("friction") == old.Friction)) changed = changed.With("friction", new PropertyValue.Real(friction));
+                if (trait.Real("staticFriction") == (old.Static ?? 0)) changed = changed.With("staticFriction", new PropertyValue.Real(material.Static ?? 0));
+                next = next.Set(node with { Traits = node.Traits.Replace(trait, changed) });
+                reset = true;
+            }
+        return new(next, reset);
+    }
+
+    private static EditResult RemoveMaterial(Scene scene, string key)
+    {
+        var material = scene.Materials.FirstOrDefault(m => m.Key == key) ?? throw Wrong("材質が見つかりません", "The material does not exist");
+        var next = scene with { Materials = scene.Materials.Remove(material), Frictions = [.. scene.Frictions.Where(p => p.A != key && p.B != key)] };
+        var cleared = Unset(next, key);
+        // 「追加」に並ぶ、作ったメッシュが持つ指定も外す。
+        return new(cleared with { Library = [.. cleared.Library.Select(p => Unset(p, key))] }, !ReferenceEquals(cleared, next));
+    }
+
+    private static Scene Unset(Scene scene, string key)
+    {
+        foreach (var node in scene.Nodes.Values.OfType<SceneObject>().Where(n => Materials.Of(n) == key).ToArray())
+        {
+            var trait = node.Trait(TraitKeys.Dynamics)!;
+            scene = scene.Set(node with { Traits = node.Traits.Replace(trait, trait.With("material", new PropertyValue.Text(""))) });
+        }
+        return scene;
+    }
+
+    private static EditResult SetFriction(Scene scene, SceneEdit.SetFriction e)
+    {
+        if (Materials.Find(scene, e.A) is null || Materials.Find(scene, e.B) is null)
+            throw Wrong("材質が見つかりません", "The material does not exist");
+        if (e.Value is { } v && !(v >= 0 && double.IsFinite(v)) || e.Static is { } w && !(w >= 0 && double.IsFinite(w)))
+            throw Wrong("摩擦係数は 0 以上にしてください", "The friction coefficient must be 0 or more");
+        var (a, b) = Materials.Pair(e.A, e.B);
+        var frictions = scene.Frictions.RemoveAll(p => p.A == a && p.B == b);
+        if (e.Value is { } value)
+            frictions = frictions.Add(new(a, b, value) { Static = e.Static });
+        var changed = !frictions.SequenceEqual(scene.Frictions);
+        return new(scene with { Frictions = frictions }, changed);
     }
 
     private static Scene AddProperty(Scene scene, SceneEdit.AddStructureProperty e)
@@ -352,6 +442,12 @@ public static class SceneEditor
             part = Delete(part, outside).Scene;
         foreach (var node in part.Nodes.Values.OfType<SceneObject>())
             part = part.Set(Redirect(node, target => part.Nodes.ContainsKey(target) ? target : null));
+        var keys = part.Nodes.Values.Select(Materials.Of).ToHashSet();
+        part = part with
+        {
+            Materials = [.. scene.Materials.Where(m => keys.Contains(m.Key))],
+            Frictions = [.. scene.Frictions.Where(p => keys.Contains(p.A) && keys.Contains(p.B))],
+        };
         return part with { Meshes = SceneMeshes.Used(part).Where(scene.Meshes.ContainsKey).ToImmutableDictionary(k => k, k => scene.Meshes[k]) };
     }
 
@@ -370,9 +466,40 @@ public static class SceneEditor
         };
     }
 
+    /// <summary>取り込む物が持つ材質を加える。同じ名前で中身の違う材質がある時は、別の名前にする。</summary>
+    private static Scene Adopt(ref Scene scene, Scene part)
+    {
+        var renamed = new Dictionary<string, string>();
+        foreach (var material in part.Materials)
+        {
+            if (scene.Materials.FirstOrDefault(m => m.Key == material.Key) is { } same && same == material)
+                continue;
+            var key = material.Key;
+            for (var n = 1; scene.Materials.Any(m => m.Key == key); n++)
+                key = $"m{n}";
+            renamed[material.Key] = key;
+            scene = scene with { Materials = scene.Materials.Add(material with { Key = key }) };
+        }
+        string Now(string key) => renamed.GetValueOrDefault(key, key);
+        foreach (var pair in part.Frictions)
+        {
+            var (a, b) = Materials.Pair(Now(pair.A), Now(pair.B));
+            if (!scene.Frictions.Any(p => p.A == a && p.B == b))
+                scene = scene with { Frictions = scene.Frictions.Add(pair with { A = a, B = b }) };
+        }
+        if (renamed.Count == 0)
+            return part;
+        foreach (var node in part.Nodes.Values.OfType<SceneObject>().Where(n => renamed.ContainsKey(Materials.Of(n))).ToArray())
+        {
+            var trait = node.Trait(TraitKeys.Dynamics)!;
+            part = part.Set(node with { Traits = node.Traits.Replace(trait, trait.With("material", new PropertyValue.Text(Now(Materials.Of(node))))) });
+        }
+        return part;
+    }
+
     private static EditResult InsertGroup(Scene scene, SceneEdit.InsertGroup e)
     {
-        var part = e.Part;
+        var part = Adopt(ref scene, e.Part);
         var root = part.Roots[0];
         var map = part.Subtree(root).ToDictionary(n => n.Id, _ => Guid.NewGuid());
         map[root] = e.Id;
