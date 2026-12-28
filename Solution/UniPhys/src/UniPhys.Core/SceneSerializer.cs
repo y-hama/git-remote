@@ -24,6 +24,24 @@ public static class SceneSerializer
         Encoder = JavaScriptEncoder.Create(UnicodeRanges.All),
     };
 
+    /// <summary>
+    /// 周りの媒質の項目が無いシーン（項目を加える前に保存した物）か。学習設定と学習結果では、ユニットの項目を見る。
+    /// こういうシーンは、重力があれば空気を入れて読むので、開いた人に知らせる。
+    /// </summary>
+    public static bool LacksMedium(string json)
+    {
+        try
+        {
+            var root = JsonNode.Parse(json);
+            var unit = root?["setup"] is JsonObject setup ? setup["learning"]?["unit"] ?? setup : root?["learning"]?["unit"] ?? root;
+            return unit is JsonObject && unit["medium"] is null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return false;
+        }
+    }
+
     public static string Serialize(Scene scene) => Write(scene).ToJsonString(Options) + "\n";
 
     private static JsonObject WriteMedium(Medium m) => new()

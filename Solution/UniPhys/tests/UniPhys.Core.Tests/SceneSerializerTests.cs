@@ -139,3 +139,22 @@ public class SceneSerializerTests
         }
     }
 }
+
+/// <summary>周りの媒質の保存と、項目の無い古いシーンの読み方。</summary>
+public sealed class MediumSerializationTests
+{
+    [Fact]
+    public void Medium_is_saved_and_old_scenes_are_known()
+    {
+        var medium = Medium.Air with { Flow = new(2, 0, 0), Roughness = 0.1 };
+        var json = SceneSerializer.Serialize(Scene.Create() with { Medium = medium, Gravity = new(0, 0, -9.80665) });
+        Assert.Equal(medium, SceneSerializer.Deserialize(json).Medium);
+        Assert.False(SceneSerializer.LacksMedium(json));
+        var old = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+        old.Remove("medium");
+        Assert.True(SceneSerializer.LacksMedium(old.ToJsonString()));
+        Assert.Equal(Medium.Air, SceneSerializer.Deserialize(old.ToJsonString()).Medium);
+        old.Remove("gravity");
+        Assert.Equal(Medium.Vacuum, SceneSerializer.Deserialize(old.ToJsonString()).Medium);
+    }
+}
