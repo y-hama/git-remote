@@ -18,6 +18,8 @@ public sealed record Camera(Vector3D Position, Vector3D Right, Vector3D Up, Vect
     public double Aperture { get; init; }
     /// <summary>ピントを合わせる距離 [m]。向きに沿って測る。0 なら注視点までの距離（<see cref="Focus"/>）。</summary>
     public double FocusDistance { get; init; }
+    /// <summary>露光時間 [s]（シミュレーションの時間）。0 なら一瞬。録画で、この間の動きがぶれて写る。</summary>
+    public double ExposureTime { get; init; }
     /// <summary>画面の白にあたる光の量で、画素にたまる電子の数。0 なら素子の雑音を加えない（<see cref="Sensor"/>）。</summary>
     public double Electrons { get; init; }
     /// <summary>読み出し雑音の標準偏差 [電子]。</summary>
@@ -66,6 +68,7 @@ public sealed record Camera(Vector3D Position, Vector3D Right, Vector3D Up, Vect
         var fov = trait.Real("fov");
         var (aperture, focus) = (trait.Real("aperture"), trait.Real("focusDistance"));
         var (electrons, read) = (trait.Real("electrons"), trait.Real("readNoise"));
+        var exposed = trait.Real("exposureTime");
         Vector3D? gaze = trait.Text("follow") switch
         {
             "lookAt" => trait.Reference("target") is { } target ? scene.WorldPose(target).Position : null,
@@ -76,7 +79,7 @@ public sealed record Camera(Vector3D Position, Vector3D Right, Vector3D Up, Vect
         {
             // 目に見える所は、光が出た時の所で、向きも観測者の動きで変わる。
             var seen = ride.Seen(scene, trait.Text("follow") == "lookAt" ? trait.Reference("target") : null, g) - pose.Position;
-            return LookAlong(pose.Position, (new Camera(default, default, default, default, 0, 0) { Speed = speed }).Aberrated(seen.Normalized()), fov, seen.Length, id) with { Speed = speed, Aperture = aperture, FocusDistance = focus, Electrons = electrons, ReadNoise = read };
+            return LookAlong(pose.Position, (new Camera(default, default, default, default, 0, 0) { Speed = speed }).Aberrated(seen.Normalized()), fov, seen.Length, id) with { Speed = speed, Aperture = aperture, FocusDistance = focus, Electrons = electrons, ReadNoise = read, ExposureTime = exposed };
         }
 
         // 注視するものが無ければ、自分の軸を向く。上は +Z、Z 軸を向く時だけ +Y とする。
@@ -84,7 +87,7 @@ public sealed record Camera(Vector3D Position, Vector3D Right, Vector3D Up, Vect
         var direction = axis[1] switch { 'x' => Vector3D.UnitX, 'y' => Vector3D.UnitY, _ => Vector3D.UnitZ } * (axis[0] == '-' ? -1 : 1);
         var forward = pose.Rotation.Rotate(direction);
         var up = pose.Rotation.Rotate(axis[1] == 'z' ? Vector3D.UnitY : Vector3D.UnitZ);
-        return new(pose.Position, Vector3D.Cross(forward, up), up, forward, fov, 8, id) { Speed = speed, Aperture = aperture, FocusDistance = focus, Electrons = electrons, ReadNoise = read };
+        return new(pose.Position, Vector3D.Cross(forward, up), up, forward, fov, 8, id) { Speed = speed, Aperture = aperture, FocusDistance = focus, Electrons = electrons, ReadNoise = read, ExposureTime = exposed };
     }
 
     public static Camera Of(FreeCamera c)

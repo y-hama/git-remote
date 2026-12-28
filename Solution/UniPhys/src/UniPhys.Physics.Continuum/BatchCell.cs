@@ -31,6 +31,8 @@ public struct BatchLayout
     /// <summary>周りの媒質の <see cref="MediumKind"/>。真空（0）でなければ Charged も立て、媒質の力を外からの力に加える。</summary>
     public int Air;
     public int AirAt, AirPartAt, PanelAt;
+    /// <summary>媒質の中の、1つだけでできた薄い板の数。あれば、刻みを短くする。</summary>
+    public int Plates;
     /// <summary>物ごとの、媒質の力と重心のまわりのモーメント。系の外との出入りを数える。</summary>
     public int BlownAt;
     /// <summary>物体の数。</summary>
