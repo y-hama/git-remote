@@ -319,8 +319,8 @@ public sealed class SceneWorld : IWorld
         var regions = filled.Select(n => Region(scene, n, meshes)).ToArray();
         if (filled.FirstOrDefault(n => Lifetime.Of(n) != Lifetime.Always) is { } passingGas)
             throw new WorldException(new(passingGas.Id, null, new($"「{passingGas.Name}」は気体の領域なので、現れる時刻や消える時刻を決められません。気体だけが突然現れたり消えたりすることは、現実に無いためです", $"\"{passingGas.Name}\" is a gas region and cannot appear or disappear; gas does not come from nowhere")));
-        if (regions.Length > 0 && elastic.Length > 0 && (fluid is not null || field is not ElasticField))
-            throw new WorldException(new(filled[0].Id, null, new($"「{filled[0].Name}」を計算できません。気体のあるシーンでは、流体と弾性体を同時に、また MPM で解く弾性体はまだ動かせません", $"\"{filled[0].Name}\" cannot be computed; a gas cannot be combined yet with both a fluid and elastic bodies, or with elastic bodies solved by MPM")));
+        if (regions.Length > 0 && elastic.Length > 0 && field is not ElasticField)
+            throw new WorldException(new(filled[0].Id, null, new($"「{filled[0].Name}」を計算できません。気体のあるシーンでは、MPM で解く弾性体はまだ動かせません", $"\"{filled[0].Name}\" cannot be computed; a gas cannot be combined yet with elastic bodies solved by MPM")));
         if (regions.Length > 0 && solids is not null)
         {
             gases = new(regions, [.. rigid.Select(i => i.Shape)], solids);
@@ -335,7 +335,14 @@ public sealed class SceneWorld : IWorld
             {
                 // 表面に圧力を受けるので、どの弾性体も常に格子で解く。
                 soft.Wet();
+                flooding = water?.Filled();
                 Squeeze(0);
+                // 水の中では、水が自分の刻みの中で弾性体を何度も進める。表面が動くたびに力を求め直す。
+                soft.Stepped = elapsed =>
+                {
+                    squeezed = (squeezed.Momentum + gases.Given.Force * elapsed, squeezed.Angular + gases.Given.Moment * elapsed);
+                    Squeeze(elapsed);
+                };
             }
         }
         grouped = [.. joints.Select(j => j.Node.Id).Where(id => scene.UnifiedRoot(id) is not null)];
@@ -531,18 +538,13 @@ public sealed class SceneWorld : IWorld
             acting = Follow(acting, wanted, TimeStep);
             DriveJoints();
         }
+        if (gases is not null && field is ElasticField)
+            flooding = water?.Filled();
         // 弾性体があれば、剛体も一緒に進む。
         if (water is not null)
             water.Run(TimeStep);
         else if (field is not null)
-        {
             field.Step();
-            if (gases is not null)
-            {
-                squeezed = (squeezed.Momentum + gases.Given.Force * TimeStep, squeezed.Angular + gases.Given.Moment * TimeStep);
-                Squeeze(TimeStep);
-            }
-        }
         else
             motion?.Run(TimeStep);
         if (gases is { Submerged: true })
@@ -570,11 +572,15 @@ public sealed class SceneWorld : IWorld
     /// <summary>気体が弾性体に与えた、運動量と原点のまわりの角運動量。</summary>
     private (Vector3D Momentum, Vector3D Angular) squeezed;
 
+    /// <summary>水のある升の中か。今のステップの初めの水の姿。</summary>
+    private Func<Vector3D, bool>? flooding;
+
     /// <summary>気体の圧力を、弾性体の表面に加える。</summary>
     private void Squeeze(double elapsed)
     {
         IMatter matter = (ElasticField)field!;
-        matter.Press(gases!.Press(matter.Read(), p => Enumerable.Range(0, rigid.Length).Any(i => solids!.Present(i) && solids.Distance(i, p) < 0), elapsed));
+        // 水に接する面の圧力は、水の圧力の計算が伝える。気体は、剛体にも水にも覆われていない面に加える。
+        matter.Press(gases!, gases!.Press(matter.Read(), p => flooding?.Invoke(p) == true || Enumerable.Range(0, rigid.Length).Any(i => solids!.Present(i) && solids.Distance(i, p) < 0), elapsed));
     }
 
     /// <summary>条件の判定に今の状態を知らせ、決まった出入りと動きを、それぞれの計算に伝える。time だけ進む前に呼ぶ。</summary>
@@ -1145,15 +1151,17 @@ public sealed class SceneWorld : IWorld
         var applied = driven + pushing + ((field?.Driven ?? default) - settled);
         var flows = appeared + applied;
         var (pushed, turned) = motion?.Outside ?? default;
-        var (fallen, swept) = field?.Outside ?? water?.Outside ?? default;
-        (fallen, swept) = (fallen + squeezed.Momentum, swept + squeezed.Angular);
+        // 弾性体と水の両方があれば、外から受ける分は両方にある（水と弾性体の間のやり取りは、打ち消し合う）。
+        var (fallen, swept) = field?.Outside ?? default;
+        var (poured, spun) = water?.Outside ?? default;
+        (fallen, swept) = (fallen + poured + squeezed.Momentum, swept + spun + squeezed.Angular);
         var (outMomentum, outAngular) = (pushed + fallen, turned + swept);
         var (heat, potential) = ((motion?.Heat ?? 0) + (field?.Heat ?? 0) + (magnets?.Heat ?? 0), b.Potential + FieldEnergy);
         var work = (magnets?.Work ?? 0) + (motion?.Work ?? 0);
         if (water is not null)
         {
             // 失われたエネルギーは戻らない。増えた分は、誤差として残る。
-            churned = Math.Max(churned, a.KineticEnergy + firstPotential + flows.Energy + work - b.KineticEnergy - potential - heat);
+            churned = Math.Max(churned, a.KineticEnergy + a.ElasticEnergy + firstPotential + flows.Energy + work - b.KineticEnergy - b.ElasticEnergy - potential - heat);
             heat += churned;
         }
         // 外から自由な物が受けた分。置き直し続ける物の中で打ち消し合う分は、除く。

@@ -227,6 +227,23 @@ public sealed class WaterField : IDisposable
         return (parts, CellSize);
     }
 
+    /// <summary>点が、半分より多く水の入った升の中にあるか。今の水の姿を写し取る。</summary>
+    public Func<Vector3D, bool> Filled()
+    {
+        var half = density * CellSize * CellSize * CellSize / 2;
+        var cells = solver.Temperatures();
+        var full = new HashSet<(long, long, long)>();
+        (long, long, long) Cell(Vector3D p)
+        {
+            var q = (p - origin - grid.Center(0)) * (1 / CellSize);
+            return ((long)Math.Round(q.X), (long)Math.Round(q.Y), (long)Math.Round(q.Z));
+        }
+        for (var i = 0; i < cells.Length; i++)
+            if (cells[i].Mass > half)
+                full.Add(Cell(origin + grid.Center(i)));
+        return p => full.Contains(Cell(p));
+    }
+
     public void Run(double time)
     {
         if (Absent)
@@ -236,7 +253,7 @@ public sealed class WaterField : IDisposable
             else
             {
                 // 水が無い間は、押さない。
-                soft.Press((_, _) => Vector3D.Zero);
+                soft.Press(solver, (_, _) => Vector3D.Zero);
                 soft.Advance(time);
             }
             (stale, felt) = (true, false);

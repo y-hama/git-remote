@@ -20,6 +20,9 @@ public interface IMatter
     /// <summary>直前の <see cref="Read"/> と同じ順で、速度の変化を加える。</summary>
     void Kick(IReadOnlyList<Vector3D> changes);
 
-    /// <summary>この後の進みで加え続ける加速度 [m/s²]。引数は位置と密度。</summary>
-    void Press(Func<Vector3D, double, Vector3D> acceleration);
+    /// <summary>
+    /// この後の進みで加え続ける加速度 [m/s²]。引数は位置と密度。
+    /// 同じ相手（from）からの値は置き換え、違う相手の値は足し合わせる。
+    /// </summary>
+    void Press(object from, Func<Vector3D, double, Vector3D> acceleration);
 }

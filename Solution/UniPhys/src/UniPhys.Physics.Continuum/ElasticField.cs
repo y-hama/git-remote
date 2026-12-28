@@ -155,7 +155,17 @@ public sealed partial class ElasticField : IElasticField
             r.Solver?.Dispose();
     }
 
+    /// <summary>1ステップ進むたびに呼ぶ。引数は進んだ時間。表面の動きに合わせて、まわりの力を求め直すのに使う。</summary>
+    public Action<double>? Stepped { get; set; }
+
     public void Step()
+    {
+        Advance();
+        if (!Failed)
+            Stepped?.Invoke(TimeStep);
+    }
+
+    private void Advance()
     {
         // 落ちて速くなった物体があれば、1ステップを分けて、1回に動く距離を初めと同じに抑える。
         fastest = Math.Max(fastest, Rushing());
