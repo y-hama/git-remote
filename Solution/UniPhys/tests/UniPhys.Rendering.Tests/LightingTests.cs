@@ -117,6 +117,23 @@ public class LightingTests(RayTracerFixture fixture) : IClassFixture<RayTracerFi
         Assert.Equal(0.5, Centre(scene, Above), 0.01);
     }
 
+    /// <summary>露出が自動なら、反射率 18% の標準の板は、照明の強さによらず中間の灰色（光の量で 0.18）に写る。</summary>
+    [Theory]
+    [InlineData(0.05)]
+    [InlineData(1)]
+    [InlineData(200)]
+    public void Grey_card_is_rendered_as_middle_grey(double intensity)
+    {
+        var scene = White("box", e =>
+        {
+            var id = ((SceneEdit.AddObject)e[0]).Id;
+            e.Add(new SceneEdit.SetProperty(id, TraitKeys.Appearance, "color", new PropertyValue.Vector(Vector3D.One * 0.18)));
+            Sun(intensity)(e);
+        });
+        scene = scene with { View = scene.View with { AutoExposure = true } };
+        Assert.Equal(0.18, Centre(scene, Above), 0.004);
+    }
+
     [Fact]
     public void Lighting_settings_are_saved()
     {
