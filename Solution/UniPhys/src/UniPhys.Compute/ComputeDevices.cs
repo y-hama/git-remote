@@ -54,8 +54,9 @@ public sealed class ComputeDevices : IDisposable
     {
         b.EnableAlgorithms().Optimize(OptimizationLevel.O2);
         // GPU のカーネルは、関数を全部は展開しない。全部展開すると、光線追跡のカーネルの準備（ドライバの変換）が1つ約40秒かかり、初めの画が出ない（D-291）。
-        b.Inlining(InliningMode.Conservative);
-        Trig.Register(b);
+        b.Inlining(Environment.GetEnvironmentVariable("UNIPHYS_GPU_INLINE") == "full" ? InliningMode.Default : InliningMode.Conservative);
+        if (Environment.GetEnvironmentVariable("UNIPHYS_GPU_TRIG") != "xmath")
+            Trig.Register(b);
     }
 
     public IReadOnlyList<DeviceInfo> Devices { get; }
