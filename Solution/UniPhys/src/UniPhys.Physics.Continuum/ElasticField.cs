@@ -24,7 +24,7 @@ public sealed class ElasticField : IElasticField
     /// <summary>1ステップを分ける数の上限。これを超える速さでは、表面が1回に数格子も動き、触れたことを見落とす。</summary>
     private const int mostParts = 16;
     /// <summary>1回に、弾性波と物体が合わせて進む距離の上限（格子の数）。</summary>
-    private const double finest = 0.25;
+    private const double finest = 0.33;
     /// <summary>潮汐力による変形（ひずみ）と、回って動いた距離（格子の数）。どちらかがこれを超えたら、離れていても格子で解く。</summary>
     private const double strained = 1e-3, twisted = 0.01;
 

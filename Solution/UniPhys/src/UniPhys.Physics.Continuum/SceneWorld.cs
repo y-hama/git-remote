@@ -599,6 +599,9 @@ public sealed class SceneWorld : IWorld
             entered += now - was;
     }
 
+    /// <summary>押されても動きが変わらないように、計算の上で重くした剛体か。表示する量は、元の重さで数える。</summary>
+    private bool Weighted(int body) => ruled.Any(r => !r.Ghost && r.Held && r.Id == (rigid[body].Group ?? rigid[body].Node.Id));
+
     /// <summary>条件が置き直し続ける物か。動きが外から決まるので、ずれの基準の大きさには数えない。index は <see cref="Now"/> の順の番号。</summary>
     private bool Prescribed(int index)
     {
@@ -692,7 +695,7 @@ public sealed class SceneWorld : IWorld
             var (velocity, angular) = motion!.Speed(i);
             var h = Array.IndexOf(heated, i);
             // 押されても動きが変わらないように重くした物は、元の重さで示す。
-            var scale = ruled.Any(r => !r.Ghost && r.Held && r.Id == (rigid[i].Group ?? rigid[i].Node.Id)) ? 1 / SceneRules.Heavy : 1;
+            var scale = Weighted(i) ? 1 / SceneRules.Heavy : 1;
             bodies[rigid[i].Node.Id] = new(velocity, angular, parts[i].Mass * scale, parts[i].KineticEnergy * scale, 0) { Temperature = h >= 0 ? heat!.States[h] : null, Melted = h >= 0 ? heat!.Melted[h] : null, Strain = h >= 0 ? heat!.Strains[h] : null, Circuit = circuits.TryGetValue(i, out var c) ? c : null };
         }
         for (var g = 0; g < (gases?.Count ?? 0); g++)
@@ -771,6 +774,9 @@ public sealed class SceneWorld : IWorld
         if (rigid.Length > 0)
             yield return new(new($"剛体（{rigid.Length}個）", $"Rigid bodies ({rigid.Length})"), new("剛体極限（硬さ → ∞）", "Rigid limit (stiffness → ∞)"),
                 new("最も速い物体の速さ ÷ 光速", "Fastest body ÷ speed of light"), fastest / light, 0.01);
+        if (rigid.Length + elastic.Length > 1)
+            yield return new(new("触れ合う物の摩擦と反発", "Friction and restitution between bodies"), new("摩擦係数は、2つの物の値の相乗平均（掛けて平方根）", "Friction coefficient is the geometric mean of the two bodies' values"),
+                new("本来は、材質の組ごとに実測する値。片方の値が、そのまま効くわけではない", "In reality it is measured for each pair of materials; one body's value does not act alone"));
         var bending = rigid.Index().Where(r => !r.Item.Body.Fixed).Select(r => (r.Item, Ratio: Math.Max(r.Item.Deformation, RigidLimit.OfImpact(r.Item.Body, motion!.StrongestImpact(r.Index))))).ToArray();
         if (bending.Length > 0)
         {
@@ -986,11 +992,19 @@ public sealed class SceneWorld : IWorld
             Math.Max(heat, Math.Max(Math.Abs(inEnergy), Math.Abs(potential - firstPotential - given.Potential)))));
         var change = b.KineticEnergy + b.ElasticEnergy + potential + heat - a.KineticEnergy - a.ElasticEnergy - firstPotential - flows.Energy - work;
         var mass = c.Mass + (entered + within).Mass;
+        // 条件で止めている物は重くして計算するので、表示する運動エネルギーと位置エネルギーは、元の重さに戻す。
+        var (kinetic, lifted) = (b.KineticEnergy, potential);
+        for (var i = 0; i < rigid.Length; i++)
+            if (Weighted(i))
+            {
+                var excess = 1 - 1 / SceneRules.Heavy;
+                (kinetic, lifted) = (kinetic - now[elastic.Length + i].KineticEnergy * excess, lifted - now[elastic.Length + i].Potential * excess);
+            }
         var stored = Math.Abs(b.KineticEnergy) + Math.Abs(b.ElasticEnergy) + Math.Abs(potential) + Math.Abs(firstPotential) + Math.Abs(heat);
-        return new(b.KineticEnergy, b.ElasticEnergy, Ratio(b.Mass - a.Mass - flows.Mass, mass, rounding * mass),
+        return new(kinetic, b.ElasticEnergy, Ratio(b.Mass - a.Mass - flows.Mass, mass, rounding * mass),
             Ratio((b.Momentum - a.Momentum - flows.Momentum - outMomentum).Length, Math.Max(largest.Momentum, falling), rounding * moving),
             Ratio((b.AngularMomentum - a.AngularMomentum - flows.AngularMomentum - outAngular).Length, Math.Max(largest.Angular, falling * reach), rounding * moving * reach),
-            Ratio(change, exchanged, rounding * stored), cells, field?.Particles ?? 0, potential, heat)
+            Ratio(change, exchanged, rounding * stored), cells, field?.Particles ?? 0, lifted, heat)
         {
             Exchange = new(appeared.Mass, appeared.Momentum, appeared.Energy, inMomentum, inAngular, inEnergy),
         };
