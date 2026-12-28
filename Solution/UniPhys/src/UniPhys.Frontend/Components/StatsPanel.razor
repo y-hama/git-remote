@@ -4,10 +4,16 @@
     <div class="tabs fixed" role="tablist">
         @foreach (var (key, _) in Tabs)
         {
-            <button role="tab" data-testid="@key" aria-selected="@(tab == key ? "true" : "false")" @onclick="() => tab = key">@L[key]@if (Notes.Contains(key)) { <InfoMark Text="@L[key + "Note"]" Focusable="false" /> }</button>
+            <button role="tab" data-testid="@key" aria-selected="@(tab == key ? "true" : "false")" @onclick="() => { tab = key; App.ShowStats(true); }">@L[key]@if (Notes.Contains(key)) { <InfoMark Text="@L[key + "Note"]" Focusable="false" /> }</button>
         }
+        @* 閉じている間も、停止の理由と注意は見えるようにする。 *@
+        @if (!App.StatsOpen && App.Status is { } shown)
+        {
+            @Warning(shown)
+        }
+        <button class="stats-toggle" data-testid="stats-toggle" aria-expanded="@(App.StatsOpen ? "true" : "false")" @onclick="() => App.ShowStats(!App.StatsOpen)">@(App.StatsOpen ? "▾ " + L["ClosePanel"] : "▴ " + L["OpenPanel"])</button>
     </div>
-    <div class="scroll">
+    <div class="scroll" hidden="@(!App.StatsOpen)">
         @if (Tabs.First(t => t.Key == tab).From is { } milestone)
         {
             <p class="hint">@string.Format(L["AvailableFrom"], milestone)</p>
@@ -16,17 +22,9 @@
         {
             @* 出たり消えたりする文は、高さを常に確保した1行に入れる。下の値が動かないようにするため。 *@
             <p class="status-line">
-                @if (s.Halt is { } halt)
+                @if (App.StatsOpen)
                 {
-                    <span class="warning" data-testid="halt" title="@L[halt]">⚠ @L[halt]</span>
-                }
-                else if (s.Physics?.Advice is { } advice)
-                {
-                    <span class="warning" data-testid="advice" title="@L[advice]">⚠ @L[advice]</span>
-                }
-                else if (s.Overloaded)
-                {
-                    <span class="warning" data-testid="overloaded" title="@L["Overloaded"]">⚠ @L["Overloaded"]</span>
+                    @Warning(s)
                 }
             </p>
             @if (tab == "StatSimulation")
@@ -144,6 +142,22 @@
 
     private static readonly Func<PhysicsData, double>[] EnergySeries = [p => p.KineticEnergy, p => p.ElasticEnergy, p => p.TotalEnergy, p => p.PotentialEnergy, p => p.Heat];
     private static readonly Func<PhysicsData, double>[] ErrorSeries = [p => p.MassError, p => p.MomentumError, p => p.AngularMomentumError, p => p.EnergyError];
+
+    private RenderFragment Warning(StatusData s) => __builder =>
+    {
+        if (s.Halt is { } halt)
+        {
+            <span class="warning" data-testid="halt" title="@L[halt]">⚠ @L[halt]</span>
+        }
+        else if (s.Physics?.Advice is { } advice)
+        {
+            <span class="warning" data-testid="advice" title="@L[advice]">⚠ @L[advice]</span>
+        }
+        else if (s.Overloaded)
+        {
+            <span class="warning" data-testid="overloaded" title="@L["Overloaded"]">⚠ @L["Overloaded"]</span>
+        }
+    };
 
     private static readonly string[] Notes = ["StatParticles", "StatEnergy", "StatTemperature", "StatErrors"];
 

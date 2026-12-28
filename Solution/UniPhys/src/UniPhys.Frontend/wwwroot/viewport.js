@@ -178,7 +178,7 @@ export function create(host) {
         // 左はハンドルをつかめたかの返事を待ち、つかめなければ平行移動にする。
         const mode = e.button === 0 && turning ? 'orbit' : ['pending', 'walk', 'orbit'][e.button];
         missed = null;
-        drag = { start: at, last: at, sent: at, moved: false, mode, frame: frame.number };
+        drag = { start: at, last: at, sent: at, moved: false, mode, frame: frame.number, button: e.button, toggle: e.ctrlKey || e.metaKey || e.shiftKey };
         if (mode === 'pending') send({ type: 'press', frame: frame.number, ...at });
     });
 
@@ -193,13 +193,15 @@ export function create(host) {
         else if (drag.mode === 'pan' || drag.mode === 'walk' || drag.mode === 'orbit') slide(drag.mode);
     });
 
-    host.addEventListener('pointerup', () => {
+    host.addEventListener('pointerup', e => {
         if (!drag) return;
         flush();
         const clicked = !drag.moved && (drag.mode === 'pan' || drag.mode === 'pending');
         clicks = clicked ? clicks + 1 : 0;
         if (drag.mode === 'gizmo') send({ type: 'release' });
-        else if (clicked) send({ type: 'click', frame: drag.frame, ...drag.start });
+        else if (clicked) send({ type: 'click', frame: drag.frame, ...drag.start, toggle: drag.toggle });
+        // 右ボタンを動かさずに離したら、押した物のメニューを出す。
+        else if (!drag.moved && drag.button === 2) send({ type: 'click', menu: true, frame: drag.frame, ...drag.start, clientX: e.clientX, clientY: e.clientY });
         else if (drag.mode === 'pending') missed = { dx: drag.last.x - drag.sent.x, dy: drag.last.y - drag.sent.y };
         drag = null;
     });

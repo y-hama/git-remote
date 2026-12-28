@@ -43,7 +43,8 @@ public sealed class OutputTests : IDisposable
         var result = await backend.Edit(false, new EditItem { AddTrait = new() { Id = id, Trait = "dynamics" } }, Set(id, "dynamics", "model", new() { Text = "rigid" }),
             Set(id, "dynamics", "velocity", new() { Vector = new() { X = speed } }), Set(id, "shape", "radius", new() { Real = 2 }));
         Assert.Equal(Status.Applied, result.Status);
-        await backend.View.SetViewAsync(new() { AmbientLight = true, ShowGrid = false, ShowAxes = false, Width = 160, Height = 90 });
+        // 物の写る画素を数えるので、背景は暗くする。
+        await backend.View.SetViewAsync(new() { AmbientLight = true, Surroundings = UniPhys.Contracts.Surroundings.None, ShowGrid = false, ShowAxes = false, Width = 160, Height = 90 });
         return id;
     }
 

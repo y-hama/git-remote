@@ -52,16 +52,18 @@
 @if (menu is { } at)
 {
     <div class="backdrop" @onclick="() => menu = null" @oncontextmenu="() => menu = null" @oncontextmenu:preventDefault></div>
-    <div class="popup context" style="left:@(at.X)px;top:min(@(at.Y)px, max(4px, 100vh - 560px))" data-testid="context">
-        <button @onclick="Delete" data-testid="context-delete">@L["Delete"]<span class="note">Delete</span></button>
-        <button @onclick="Duplicate">@L["Duplicate"]<span class="note">Ctrl+D</span></button>
-        <button @onclick="() => { (renaming, menu) = (App.Primary, null); }" data-testid="context-rename">@L["Rename"]<span class="note">F2</span></button>
-        <button @onclick="Group" data-testid="context-group">@L["MakeGroup"]<span class="note">Ctrl+G</span></button>
+    <div class="popup context" style="left:min(@(at.X)px, max(4px, 100vw - 260px));top:min(@(at.Y)px, max(4px, 100vh - 560px))" data-testid="context">
+        <button @onclick="Delete" data-testid="context-delete" disabled="@(App.Selected.Length == 0)">@L["Delete"]<span class="note">Delete</span></button>
+        <button @onclick="Duplicate" data-testid="context-duplicate" disabled="@(App.Selected.Length == 0)">@L["Duplicate"]<span class="note">Ctrl+D</span></button>
+        <button @onclick="() => { (renaming, menu) = (App.Primary, null); }" data-testid="context-rename" disabled="@(App.Selected.Length == 0)">@L["Rename"]<span class="note">F2</span></button>
+        <button @onclick="Group" data-testid="context-group" disabled="@(App.Selected.Length == 0)">@L["MakeGroup"]<span class="note">Ctrl+G</span></button>
         <button data-testid="context-add" aria-expanded="@(addingHere ? "true" : "false")" @onclick="ToggleAddHere">@L["Add"]<span class="note">@(addingHere ? "▾" : "▸")</span></button>
         @if (addingHere)
         {
             <div class="submenu">@AddItems</div>
         }
+        @if (App.Selected.Length > 0)
+        {
         <hr />
         <div class="row-buttons">
             <span>@L["JointCaption"]</span>
@@ -76,7 +78,7 @@
             <button data-testid="context-unfix" title="@L["UnfixJoints"]&#10;@L["FixHint"]" @onclick="() => Fix(false)">@L["UnfixShort"]</button>
         </div>
         <hr />
-        @if (App.PrimaryNode is { Structure: not null } chosen && App.Selected.Length == 1)
+        if (App.PrimaryNode is { Structure: not null } chosen && App.Selected.Length == 1)
         {
             @if (App.Editing?.Id != chosen.Id)
             {
@@ -91,6 +93,7 @@
             {
                 <button data-testid="context-structure-take" @onclick="() => Close(App.Edit(new EditItem { Move = new() { Ids = { App.Selected.Where(i => i != target.Id) }, Parent = target.Id, Index = App.Children(target.Id).Count() } }))">@string.Format(L["AddToStructure"], target.Name)</button>
             }
+        }
         }
         @if (App.PrimaryNode is { Skill.Length: > 0 } holder)
         {
@@ -160,11 +163,13 @@ else if (adding)
     {
         base.OnInitialized();
         App.RenameRequested += StartRename;
+        App.MenuRequested += ShowMenu;
     }
 
     public override void Dispose()
     {
         App.RenameRequested -= StartRename;
+        App.MenuRequested -= ShowMenu;
         base.Dispose();
     }
 
@@ -172,6 +177,12 @@ else if (adding)
     private void StartRename(string id) => _ = InvokeAsync(() =>
     {
         renaming = id;
+        StateHasChanged();
+    });
+
+    private void ShowMenu(double x, double y) => _ = InvokeAsync(() =>
+    {
+        (menu, addingHere) = ((x, y), false);
         StateHasChanged();
     });
 
@@ -255,7 +266,7 @@ else if (adding)
     private RenderFragment Row(NodeData node, string parent, int depth) => @<text>
             <div @key="node.Id" class="row @(App.Selected.Contains(node.Id) ? "selected" : "") @(over == node.Id ? "over" : "")" style="padding-left:@(depth * 16 + 6)px"
                  role="treeitem" aria-selected="@(App.Selected.Contains(node.Id) ? "true" : "false")" data-testid="node" data-id="@node.Id" draggable="@(App.CanEdit ? "true" : "false")"
-                 @onclick="e => App.Select(node.Id, e.CtrlKey || e.MetaKey)" @onclick:stopPropagation
+                 @onclick="e => Click(node.Id, e)" @onclick:stopPropagation
                  @ondblclick="() => renaming = App.CanEdit ? node.Id : null"
                  @oncontextmenu="e => OpenMenu(node.Id, e)" @oncontextmenu:preventDefault
                  @ondragstart="() => dragging = App.Selected.Contains(node.Id) ? [.. App.Selected] : [node.Id]" @ondragend="() => { dragging = []; over = null; }"
@@ -295,6 +306,35 @@ else if (adding)
             }
     </text>;
 
+    /// <summary>範囲で選ぶ時の起点。最後に Shift を押さずにクリックした物。</summary>
+    private string? anchor;
+
+    /// <summary>Ctrl は1つずつ加える・外す。Shift は起点からクリックした物まで、一覧に見えている順で選ぶ。</summary>
+    private Task Click(string id, MouseEventArgs e)
+    {
+        if (e.ShiftKey && (anchor ?? App.Primary) is { } from)
+        {
+            var shown = Shown().ToList();
+            var (a, b) = (shown.IndexOf(from), shown.IndexOf(id));
+            if (a >= 0 && b >= 0)
+            {
+                var range = shown.GetRange(Math.Min(a, b), Math.Abs(a - b) + 1).Where(i => i != id);
+                return App.SelectAll([.. (e.CtrlKey || e.MetaKey ? App.Selected.Except(shown) : []), .. range, id]);
+            }
+        }
+        anchor = id;
+        return App.Select(id, e.CtrlKey || e.MetaKey);
+    }
+
+    /// <summary>一覧に見えている物の ID を、上からの順に返す。</summary>
+    private IEnumerable<string> Shown()
+    {
+        if (filter.Trim() is { Length: > 0 } word)
+            return Matches(word).Select(n => n.Id);
+        IEnumerable<string> Under(NodeData node) => Open(node) ? App.Children(node.Id).SelectMany(Under).Prepend(node.Id) : [node.Id];
+        return App.Editing is { } edited ? Under(edited) : App.Children("").SelectMany(Under);
+    }
+
     private Task Close(Task action)
     {
         (adding, menu) = (false, null);
@@ -302,7 +342,7 @@ else if (adding)
     }
 
     private Task Delete() => Close(App.Edit(new EditItem { Delete = new() { Ids = { App.Selected } } }));
-    private Task Duplicate() => Close(App.Edit(new EditItem { Duplicate = new() { Ids = { App.Selected } } }));
+    private Task Duplicate() => Close(App.DuplicateSelected());
     private Task Fix(bool value) => Close(App.Edit(new EditItem { FixJoints = new() { Ids = { App.Selected }, Value = value } }));
     private Task Group() => Close(App.Edit(new EditItem { Group = new() { Id = Guid.NewGuid().ToString(), Name = L["Group"], Ids = { App.Selected } } }));
 

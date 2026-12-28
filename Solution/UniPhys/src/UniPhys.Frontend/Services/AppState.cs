@@ -505,7 +505,7 @@ public sealed partial class AppState : BackgroundService
                 Selected = Selected.RemoveAll(id => Node(id) is null);
                 // 値を表示している欄を作り直し、戻した値を出す。
                 Refuse();
-                await SetView(new() { Selection = Selected.LastOrDefault() ?? "" });
+                await SetView(SelectionView());
                 break;
             case Contracts.Status.NotEditable:
                 Notify(L["RunningReadOnly"], true);
@@ -521,7 +521,67 @@ public sealed partial class AppState : BackgroundService
 
     public Task DeleteSelected() => CanEdit && Selected.Length > 0 ? Edit(new EditItem { Delete = new() { Ids = { Selected } } }) : Task.CompletedTask;
 
-    public Task DuplicateSelected() => CanEdit && Selected.Length > 0 ? Edit(new EditItem { Duplicate = new() { Ids = { Selected } } }) : Task.CompletedTask;
+    /// <summary>選んだ物を元の隣へ複製し、写しを選ぶ。続けて動かしたり、変えたりできるように。</summary>
+    public async Task DuplicateSelected()
+    {
+        if (!CanEdit || Selected.Length == 0)
+            return;
+        var copies = Selected.ToDictionary(id => id, _ => Guid.NewGuid().ToString());
+        await Edit(new EditItem { Duplicate = new() { Ids = { copies.Keys }, Copies = { copies.Values } } });
+        if (Confirmation is null)
+            await SelectCopies([.. copies.Values]);
+    }
+
+    private async Task SelectCopies(string[] copies)
+    {
+        await RefreshScene();
+        // ほかの選んだ物の中にある物は、写しが別の ID になるので、外れる。
+        if (copies.Where(id => Node(id) is not null).ToImmutableArray() is { Length: > 0 } made)
+            await SelectAll(made);
+    }
+
+    /// <summary>今の選択を、描画領域に伝える。最後に選んだ物がハンドルを持ち、ほかの物は一緒に動く。</summary>
+    private ViewRequest SelectionView() => new() { Selection = Selected.LastOrDefault() ?? "", AlsoSelected = { Selected.SkipLast(1) } };
+
+    /// <summary>物を選ぶ操作の回数。同じ物を選び直した時も増える。</summary>
+    public int Picks { get; private set; }
+
+    /// <summary>下の欄(値とグラフ)を開いている。閉じている間は、描画領域を広く使う。</summary>
+    public bool StatsOpen { get; private set; }
+
+    public void ShowStats(bool open)
+    {
+        StatsOpen = open;
+        Changed?.Invoke();
+    }
+
+    public async Task SelectAll(ImmutableArray<string> ids)
+    {
+        Picks++;
+        Selected = ids;
+        await SetView(SelectionView());
+        Changed?.Invoke();
+    }
+
+    /// <summary>id の値を変える時に、一緒に変える物。まとめて選んでいれば、その中で has に合う物すべて。</summary>
+    public IReadOnlyList<string> EditTargets(string id, Func<NodeData, bool> has) =>
+        Selected.Length > 1 && Selected.Contains(id) ? [.. Selected.Where(i => Node(i) is { } node && has(node))] : [id];
+
+    /// <summary>右クリックのメニューを開いてほしい所を、一覧に伝える。</summary>
+    public event Action<double, double>? MenuRequested;
+
+    /// <summary>描画領域でのクリック。toggle は Ctrl か Shift を押しながら、menu は右クリック。</summary>
+    public async Task ClickPicked(string id, bool toggle, (double X, double Y)? menu)
+    {
+        if (toggle)
+            await SelectAll(id.Length == 0 ? Selected : Selected.Contains(id) ? Selected.Remove(id) : Selected.Add(id));
+        else if (menu is not null && Selected.Contains(id))
+            await SelectAll(Selected.Remove(id).Add(id));   // まとめて選んだ上で右クリックした時は、選んだまま。
+        else
+            SetPicked(id);
+        if (menu is { } at && CanEdit)
+            MenuRequested?.Invoke(at.X, at.Y);
+    }
 
     public Task GroupSelected() => CanEdit && Selected.Length > 0 ? Edit(new EditItem { Group = new() { Id = Guid.NewGuid().ToString(), Name = L["Group"], Ids = { Selected } } }) : Task.CompletedTask;
 
@@ -548,6 +608,7 @@ public sealed partial class AppState : BackgroundService
             case "duplicate": await DuplicateSelected(); break;
             case "group": await GroupSelected(); break;
             case "rename": if (CanEdit && Primary is { } id) RenameRequested?.Invoke(id); break;
+            case "focus": if (!learningScreen && Selected.Length > 0) await FitView(); break;
         }
     }
 
@@ -591,13 +652,15 @@ public sealed partial class AppState : BackgroundService
 
     public async Task Select(string? id, bool toggle = false)
     {
+        Picks++;
         Selected = id is null ? [] : !toggle ? [id] : Selected.Contains(id) ? Selected.Remove(id) : Selected.Add(id);
-        await SetView(new() { Selection = Selected.LastOrDefault() ?? "" });
+        await SetView(SelectionView());
     }
 
     /// <summary>描画領域でのクリックで、バックエンドが選んだものを反映する。</summary>
     public void SetPicked(string id)
     {
+        Picks++;
         Selected = id.Length > 0 ? [id] : [];
         Changed?.Invoke();
     }
@@ -750,7 +813,7 @@ public sealed partial class AppState : BackgroundService
             case Contracts.Status.Applied:
                 WantedTab = (WantedTab.Number + 1, "joint");
                 Selected = [.. answer.Joints];
-                await SetView(new() { Selection = Selected.LastOrDefault() ?? "" });
+                await SetView(SelectionView());
                 Notify(string.Format(L["Joined"], answer.Joints.Count), false);
                 break;
             case Contracts.Status.Stale:
