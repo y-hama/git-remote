@@ -139,8 +139,11 @@ public struct WaterRules<T> where T : unmanaged, INumber<T>
 /// </remarks>
 public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, INumber<T> where TReal : struct, IReal<T>
 {
-    /// <summary>1ステップに水が進む距離の上限。格子の幅を1とする。</summary>
-    private const double Courant = 0.3;
+    /// <summary>
+    /// 1ステップに水が進む距離の上限。格子の幅を1とし、3方向の速さの和で測る（方向ごとに分けて運ぶ方法は、和が 0.5 未満なら、
+    /// 格子の水が満杯を超えない）。最も速い1方向だけで測ると、斜めの流れで和が3倍になり、水が詰まる。
+    /// </summary>
+    private const double Courant = 0.45;
     private const int MostIterations = 1000;
     private const double Margin = 0.1;
     /// <summary>固体の力積1つが持つ数の個数（力積と角力積の3成分ずつ）。</summary>
@@ -2012,9 +2015,11 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         {
             // 両側に水が無い面は、何も運ばない。残っている古い速さで、時間の刻みを短くしない。
             int x = i % rules.X, y = i / rules.X % rules.Y, z = i / (rules.X * rules.Y);
+            var sum = T.Zero;
             for (var axis = 0; axis < 3; axis++)
                 if (cells[i].Mass > T.Zero || IsWet(cells[i]) || IsWetAt(cells, rules, x, y, z, axis))
-                    max = T.Max(max, T.Abs(Component(faces[i], axis)));
+                    sum += T.Abs(Component(faces[i], axis));
+            max = T.Max(max, sum);
         }
         most[block] = max;
     }
