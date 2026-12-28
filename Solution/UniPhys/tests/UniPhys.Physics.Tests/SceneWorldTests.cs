@@ -662,15 +662,16 @@ public sealed class SceneWorldTests : IDisposable
         string Refusal() => Assert.ThrowsAny<Exception>(() => World().Dispose()).Message;
         Pool();
         var held = scene;
-        Add("sphere", new(0, 0, 0.4), "elastic");
-        Assert.Contains("elastic bodies cannot", Refusal());
+        // 水の格子より薄い弾性体は、水がすり抜けるので断る。
+        Edit(new SceneEdit.SetProperty(Add("sphere", new(0, 0, 0.4), "elastic"), TraitKeys.Shape, "radius", new PropertyValue.Real(0.005)));
+        Assert.ThrowsAny<Exception>(() => World().Dispose());
         scene = held;
         Add("box", new(0, 0, 0.4), "fluid");
         Assert.Contains("only one fluid", Refusal());
         scene = empty;
         Pool(0.002);
         Assert.Contains("too thin", Refusal());
-        // 「自動」の物体は、流体があると剛体として動く。
+        // 「自動」の物体は、流体があっても、硬さに応じて剛体か弾性体になる。
         scene = held;
         Add("sphere", new(0, 0, 0.4), "auto");
         World().Dispose();

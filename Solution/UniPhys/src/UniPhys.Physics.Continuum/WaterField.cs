@@ -19,9 +19,9 @@ public sealed class WaterField : IDisposable
     /// <param name="wholes">まとまって動く剛体の番号。</param>
     /// <param name="maxCells">格子の数の目安。</param>
     /// <param name="step">Run に渡す時間。</param>
-    public WaterField(Accelerator accelerator, FluidMaterial material, BodyShape shape, Vector3D velocity, Vector3D gravity, RigidSolver? solids, IReadOnlyList<(Vector3D Min, Vector3D Max, bool Fixed)> boxes, IReadOnlyList<int[]> wholes, long maxCells, double step, WaterHeat? heat = null, IReadOnlySet<int>? held = null)
+    public WaterField(Accelerator accelerator, FluidMaterial material, BodyShape shape, Vector3D velocity, Vector3D gravity, RigidSolver? solids, IReadOnlyList<(Vector3D Min, Vector3D Max, bool Fixed)> boxes, IReadOnlyList<int[]> wholes, long maxCells, double step, WaterHeat? heat = null, IReadOnlySet<int>? held = null, IWaterSoft? soft = null, IReadOnlyList<ContinuumBody>? softBodies = null)
     {
-        Heat = heat;
+        (Heat, this.soft) = (heat, soft);
         (this.gravity, this.solids, density, viscosity) = (gravity, solids, material.Density, material.Viscosity);
         // 今は無い固体は、水を押しのけない。条件で出入りする固体は、領域を削る理由にしない。
         double Outside(Vector3D p) => Enumerable.Range(0, boxes.Count).Where(solids!.Present).Select(b => solids.Distance(b, p)).DefaultIfEmpty(1).Min();
@@ -40,7 +40,7 @@ public sealed class WaterField : IDisposable
         // 端数は、底を合わせて、上と左右に分ける。
         origin = new((low.X + high.X - Size.X) / 2, (low.Y + high.Y - Size.Y) / 2, low.Z);
         if (solids is not null)
-            bodies = new(solids, wholes, [.. boxes.Select(b => (b.Min, b.Max))], gravity, origin, Size, held);
+            bodies = new(solids, wholes, [.. boxes.Select(b => (b.Min, b.Max))], gravity, origin, Size, held) { DrivenElsewhere = soft is not null };
 
         double Fill(Vector3D center)
         {
@@ -54,7 +54,7 @@ public sealed class WaterField : IDisposable
                 var p = origin + center + (new Vector3D(k % parts, k / parts % parts, k / (parts * parts)) + new Vector3D(0.5, 0.5, 0.5) - new Vector3D(parts, parts, parts) * 0.5) * (CellSize / parts);
                 var inside = shape.Contains(p) ? 1 : 0;
                 within += inside;
-                if (Outside(p) <= 0)
+                if (Outside(p) <= 0 || softBodies?.Any(b => b.Contains(p)) == true)
                     continue;
                 open++;
                 wet += inside;
@@ -62,8 +62,9 @@ public sealed class WaterField : IDisposable
             // 触れ合う固体の間のわずかなすき間も、初めから水に浸かっているとみなす。
             return open > 0 ? (double)wet / open : (double)within / (parts * parts * parts);
         }
-        solver = new(accelerator, grid, material, Fill, _ => velocity, gravity, bodies, longest: step, heat: heat);
-        initial = Totals();
+        solver = new(accelerator, grid, material, Fill, _ => velocity, gravity, bodies, longest: step, heat: heat, soft: soft, softOrigin: origin);
+        // 水を作る時に、初めの速度を縮まないようにそろえる力積は、時刻0の状態に含める。
+        (initial, started) = (Totals(), solver.SoftGiven);
         Feel();
     }
 
@@ -185,6 +186,8 @@ public sealed class WaterField : IDisposable
     }
 
     private readonly ConservedTotals initial;
+    private readonly (Vector3D Momentum, Vector3D Angular) started;
+    private readonly IWaterSoft? soft;
     public double CellSize { get; }
     public long Cells => grid.Cells;
     /// <summary>計算する領域の大きさ。端は、動かない壁とみなす。</summary>
@@ -196,8 +199,9 @@ public sealed class WaterField : IDisposable
     {
         get
         {
-            var (now, given) = (Totals(), bodies?.Given ?? default);
-            return (now.Momentum - initial.Momentum + given.Momentum, now.AngularMomentum - initial.AngularMomentum + given.Angular);
+            var (now, given, shoved) = (Totals(), bodies?.Given ?? default, solver.SoftGiven);
+            return (now.Momentum - initial.Momentum + given.Momentum + shoved.Momentum - started.Momentum,
+                now.AngularMomentum - initial.AngularMomentum + given.Angular + shoved.Angular - started.Angular);
         }
     }
 
@@ -210,7 +214,14 @@ public sealed class WaterField : IDisposable
     {
         if (Absent)
         {
-            solids?.Run(time);
+            if (soft is null)
+                solids?.Run(time);
+            else
+            {
+                // 水が無い間は、押さない。
+                soft.Press((_, _) => Vector3D.Zero);
+                soft.Advance(time);
+            }
             (stale, felt) = (true, false);
             return;
         }
