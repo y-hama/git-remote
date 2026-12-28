@@ -694,13 +694,8 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     /// <summary>画面に直接写る光る面の色。カメラが表せるより明るい時は、色合いを保って、最も明るい色にする。</summary>
     internal static Float3 Dazzling(Float3 seen, int id, ArrayView<ShapeData> shapes, ArrayView<LightData> lights)
     {
-        var source = shapes[id].Source - 1;
-        if (source < 0)
-            return seen;
-        // 点の光源の球は、指定した色と強さを、そのまま画面の値にする。
-        if (lights[source].Kind != LightKind.Area)
-            return Film.Untoned(Kept(seen));
-        return seen * (Film.White / XMath.Max(Film.White, XMath.Max(seen.X, XMath.Max(seen.Y, seen.Z))));
+        // 面の光源も点の光源の球も、カメラが表せるより明るい時は、色合いを保って、最も明るい色にする。
+        return shapes[id].Source > 0 ? Film.Untoned(Kept(seen)) : seen;
     }
 
     /// <summary>透明な物体を横切り、映る面で反射しながら光線を追い、見える光の量を求める。</summary>

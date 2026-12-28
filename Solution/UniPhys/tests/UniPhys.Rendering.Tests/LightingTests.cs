@@ -44,18 +44,24 @@ public class LightingTests(RayTracerFixture fixture) : IClassFixture<RayTracerFi
     [InlineData(0.9f)]
     [InlineData(2f)]
     [InlineData(4f)]
-    public void Tone_curve_keeps_dark_light_and_hue_and_can_be_undone(float light)
+    public void Tone_curve_keeps_dark_light_whitens_highlights_and_can_be_undone(float light)
     {
         var from = new Float3(light, light * 0.5f, light * 0.25f);
         var shown = Film.Tone(from);
         Assert.InRange(shown.X, 0f, 1f);
-        // 色の比は変わらない。曲線が縮め始める手前は、そのまま。
-        Assert.Equal(0.5f, shown.Y / shown.X, 4);
+        // 曲線が縮め始める手前は、そのまま。それより明るいと、白へ近づく。
         if (light <= Film.Shoulder)
+        {
             Assert.Equal(light, shown.X, 6);
+            Assert.Equal(0.5f, shown.Y / shown.X, 5);
+        }
+        else
+            Assert.InRange(shown.Y / shown.X, 0.5001f, 1f);
         if (light >= Film.White)
             Assert.Equal(1f, shown.X, 5);
-        Assert.Equal(light, Film.Untoned(shown).X, light * 1e-3f);
+        var back = Film.Untoned(shown);
+        Assert.Equal(from.X, back.X, light * 1e-3f);
+        Assert.Equal(from.Y, back.Y, light * 1e-3f);
     }
 
     /// <summary>露出が自動なら、照明を何倍に強くしても、同じ画像になる。手で決める露出は、1段ごとに2倍明るく写す。</summary>

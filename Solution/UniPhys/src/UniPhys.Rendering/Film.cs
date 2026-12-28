@@ -35,7 +35,8 @@ public sealed class Film(Accelerator accelerator)
 
     /// <summary>
     /// 画面の階調の曲線。露出を掛けた後の光の量を、画面が表せる 0〜1 に収める。<see cref="Shoulder"/> まではそのまま、
-    /// それより明るい所はなだらかに縮め、<see cref="White"/> で 1 にする。最も強い色の値で決めて3色に同じ割合を掛けるので、色合いは変わらない。
+    /// それより明るい所はなだらかに縮め、<see cref="White"/> で 1 にする。最も強い色の値で決めて3色に同じ割合を掛けてから、
+    /// 明るいほど白へ近づける（Khronos PBR Neutral の式）。カメラや目と同じで、強い色の光もまぶしい所は白っぽくなり、明るさの差が残る。
     /// </summary>
     public static Float3 Tone(Float3 light)
     {
@@ -45,8 +46,12 @@ public sealed class Film(Accelerator accelerator)
         const float room = 1f - Shoulder, top = (White - Shoulder) / room;
         var x = XMath.Min((peak - Shoulder) / room, top);
         var shown = Shoulder + room * x * (1f + x / (top * top)) / (1f + x);
-        return light * (shown / peak);
+        var white = Whitened(peak, shown);
+        return light * (shown / peak * (1f - white)) + new Float3(shown, shown, shown) * white;
     }
+
+    /// <summary>光の量の最も強い値が peak の色を shown に縮める時に、白を混ぜる割合。</summary>
+    private static float Whitened(float peak, float shown) => 1f - 1f / (0.15f * (peak - shown) + 1f);
 
     /// <summary><see cref="Tone"/> を通すと shown になる光の量。温度の色のように、画面の色を指定して描く物に使う。</summary>
     public static Float3 Untoned(Float3 shown)
@@ -57,7 +62,10 @@ public sealed class Film(Accelerator accelerator)
         const float room = 1f - Shoulder, top = (White - Shoulder) / room;
         var y = XMath.Min((peak - Shoulder) / room, 1f);
         var x = top * top * 0.5f * (y - 1f + XMath.Sqrt((1f - y) * (1f - y) + 4f * y / (top * top)));
-        return shown * ((Shoulder + room * x) / peak);
+        var light = Shoulder + room * x;
+        var white = Whitened(light, peak);
+        // 白を混ぜた分を引く。指定した色を出すための値なので、弱い色が負になることもある。
+        return (shown - new Float3(peak, peak, peak) * white) * (light / (peak * (1f - white)));
     }
 
     /// <summary>映画の標準の色の仕上げ（ACES）を近似した曲線（Narkowicz 2015）。</summary>
