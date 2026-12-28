@@ -314,6 +314,9 @@ internal static class RigidContacts
                     var (d, n) = other.Look(p);
                     var gap = d - rim.Radius(t);
                     p -= n * rim.Radius(t);
+                    // 円柱の側面は軸の線で表すため、軸に垂直でない向きには、点が物体の外に出る。その向きで触れるのは縁の円である。
+                    if (rim.Kind == RimKind.Line && rim.Radius(t) > 0 && own.Distance(p) > 2e-4 * scale)
+                        return;
                     if (gap <= margin && !found.Any(f => (f.Point - p).Length < 1e-3 * scale))
                         found.Add(new(p, side == 0 ? -n : n, gap, 1));
                 }
@@ -382,6 +385,17 @@ internal static class RigidContacts
             if (n == Vector3D.Zero)
                 return null;
             p -= n * off;
+            // 三角形の面を持つ形では、角の近くで1回では表面に戻らないことがある。表面の外の点を接触にしない。
+            if (a.Geometry.Faceted)
+                for (var i = 0; ; i++)
+                {
+                    (off, var next) = a.Look(p);
+                    if (Math.Abs(off) <= 1e-4 * a.Geometry.Scale)
+                        break;
+                    if (i == 4 || next == Vector3D.Zero)
+                        return null;
+                    (n, p) = (next, p - next * off);
+                }
             var (g, other) = b.Look(p);
             return other == Vector3D.Zero ? null : (p, n, other, g);
         }
