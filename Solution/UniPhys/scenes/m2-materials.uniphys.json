@@ -1,0 +1,1454 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "method": "Gpr",
+  "detail": 0,
+  "gravity": [
+    0,
+    0,
+    -9.80665
+  ],
+  "timeScale": 1,
+  "materials": [],
+  "frictions": [],
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": false,
+    "indirectLight": true,
+    "autoExposure": true,
+    "exposureStops": 0,
+    "surroundings": "Image",
+    "surroundingsLux": 300,
+    "sunElevation": 0.7853981633974483,
+    "sunAzimuth": 0,
+    "turbidity": 2.5,
+    "surroundingsImage": "room-lobby",
+    "surroundingsTurn": 0,
+    "showHeat": false,
+    "heatRange": null,
+    "glow": null,
+    "showTrail": false,
+    "denoise": true,
+    "lightSpeed": null,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        0.15
+      ],
+      "distance": 2.4,
+      "azimuth": -1.57,
+      "elevation": 0.45,
+      "fov": 0.785
+    }
+  },
+  "nodes": [
+    {
+      "type": "object",
+      "id": "00000001-0000-0000-0000-000000000000",
+      "name": "床",
+      "code": "Box1",
+      "position": [
+        0,
+        0,
+        -0.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.5,
+            "size": [
+              6,
+              6,
+              0.2
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "coatIndex": 1.5,
+            "color": [
+              0.51,
+              0.51,
+              0.51
+            ],
+            "finish": "matte",
+            "index": 1.333,
+            "material": "opaque",
+            "roughness": 0,
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 2400,
+            "expansion": 0.000207,
+            "friction": 0.5,
+            "material": "",
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.2,
+            "restitution": 0.3,
+            "staticFriction": 0,
+            "support": "free",
+            "thickening": 0,
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 30000000000
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000002-0000-0000-0000-000000000000",
+      "name": "steel",
+      "code": "Sphere1",
+      "position": [
+        -0.675,
+        -0.5,
+        0.17
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "sphere",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.17,
+            "size": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "coatIndex": 1.5,
+            "color": [
+              0.669,
+              0.639,
+              0.598
+            ],
+            "finish": "metal",
+            "index": 1.333,
+            "material": "opaque",
+            "roughness": 0,
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          },
+          "linked": [
+            "color",
+            "finish"
+          ]
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 7850,
+            "expansion": 0.000207,
+            "friction": 0.42,
+            "material": "steel",
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.303,
+            "restitution": 0.8,
+            "staticFriction": 0.65,
+            "support": "free",
+            "thickening": 0,
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 200000000000
+          },
+          "linked": [
+            "density",
+            "friction",
+            "poisson",
+            "staticFriction",
+            "young"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000003-0000-0000-0000-000000000000",
+      "name": "castIron",
+      "code": "Sphere2",
+      "position": [
+        -0.225,
+        -0.5,
+        0.17
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "sphere",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.17,
+            "size": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "coatIndex": 1.5,
+            "color": [
+              0.027,
+              0.026,
+              0.026
+            ],
+            "finish": "metal",
+            "index": 1.333,
+            "material": "opaque",
+            "roughness": 0.3,
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          },
+          "linked": [
+            "color",
+            "finish",
+            "roughness"
+          ]
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 7200,
+            "expansion": 0.000207,
+            "friction": 0.15,
+            "material": "castIron",
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.26,
+            "restitution": 0.8,
+            "staticFriction": 1.1,
+            "support": "free",
+            "thickening": 0,
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 100000000000
+          },
+          "linked": [
+            "density",
+            "friction",
+            "poisson",
+            "staticFriction",
+            "young"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000004-0000-0000-0000-000000000000",
+      "name": "aluminum",
+      "code": "Sphere3",
+      "position": [
+        0.225,
+        -0.5,
+        0.17
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "sphere",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.17,
+            "size": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "coatIndex": 1.5,
+            "color": [
+              0.916,
+              0.923,
+              0.924
+            ],
+            "finish": "metal",
+            "index": 1.333,
+            "material": "opaque",
+            "roughness": 0,
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          },
+          "linked": [
+            "color",
+            "finish"
+          ]
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 2700,
+            "expansion": 0.000207,
+            "friction": 0.4,
+            "material": "aluminum",
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.334,
+            "restitution": 0.8,
+            "staticFriction": 1.2,
+            "support": "free",
+            "thickening": 0,
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 69000000000
+          },
+          "linked": [
+            "density",
+            "friction",
+            "poisson",
+            "staticFriction",
+            "young"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000005-0000-0000-0000-000000000000",
+      "name": "copper",
+      "code": "Sphere4",
+      "position": [
+        0.675,
+        -0.5,
+        0.17
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "sphere",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.17,
+            "size": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "coatIndex": 1.5,
+            "color": [
+              0.932,
+              0.623,
+              0.522
+            ],
+            "finish": "metal",
+            "index": 1.333,
+            "material": "opaque",
+            "roughness": 0,
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          },
+          "linked": [
+            "color",
+            "finish"
+          ]
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 8960,
+            "expansion": 0.000207,
+            "friction": 0.3,
+            "material": "copper",
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.355,
+            "restitution": 0.8,
+            "staticFriction": 0,
+            "support": "free",
+            "thickening": 0,
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 117000000000
+          },
+          "linked": [
+            "density",
+            "poisson",
+            "young"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000006-0000-0000-0000-000000000000",
+      "name": "brass",
+      "code": "Sphere5",
+      "position": [
+        -0.675,
+        0,
+        0.17
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "sphere",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.17,
+            "size": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "coatIndex": 1.5,
+            "color": [
+              0.91,
+              0.778,
+              0.423
+            ],
+            "finish": "metal",
+            "index": 1.333,
+            "material": "opaque",
+            "roughness": 0,
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          },
+          "linked": [
+            "color",
+            "finish"
+          ]
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 8500,
+            "expansion": 0.000207,
+            "friction": 0.3,
+            "material": "brass",
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.331,
+            "restitution": 0.8,
+            "staticFriction": 0,
+            "support": "free",
+            "thickening": 0,
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 100000000000
+          },
+          "linked": [
+            "density",
+            "poisson",
+            "young"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000007-0000-0000-0000-000000000000",
+      "name": "iron",
+      "code": "Sphere6",
+      "position": [
+        -0.225,
+        0,
+        0.17
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "sphere",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.17,
+            "size": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "coatIndex": 1.5,
+            "color": [
+              0.53,
+              0.513,
+              0.494
+            ],
+            "finish": "metal",
+            "index": 1.333,
+            "material": "opaque",
+            "roughness": 0,
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          },
+          "linked": [
+            "color",
+            "finish"
+          ]
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 7874,
+            "expansion": 0.000207,
+            "friction": 0.3,
+            "material": "iron",
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.29,
+            "restitution": 0.8,
+            "staticFriction": 0,
+            "support": "free",
+            "thickening": 0,
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 211000000000
+          },
+          "linked": [
+            "density",
+            "poisson",
+            "young"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000008-0000-0000-0000-000000000000",
+      "name": "gold",
+      "code": "Sphere7",
+      "position": [
+        0.225,
+        0,
+        0.17
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "sphere",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.17,
+            "size": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "coatIndex": 1.5,
+            "color": [
+              1,
+              0.773,
+              0.307
+            ],
+            "finish": "metal",
+            "index": 1.333,
+            "material": "opaque",
+            "roughness": 0,
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          },
+          "linked": [
+            "color",
+            "finish"
+          ]
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 19283,
+            "expansion": 0.000207,
+            "friction": 0.3,
+            "material": "gold",
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.44,
+            "restitution": 0.8,
+            "staticFriction": 0,
+            "support": "free",
+            "thickening": 0,
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 79000000000
+          },
+          "linked": [
+            "density",
+            "poisson",
+            "young"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000009-0000-0000-0000-000000000000",
+      "name": "silver",
+      "code": "Sphere8",
+      "position": [
+        0.675,
+        0,
+        0.17
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "sphere",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.17,
+            "size": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "coatIndex": 1.5,
+            "color": [
+              0.991,
+              0.985,
+              0.974
+            ],
+            "finish": "metal",
+            "index": 1.333,
+            "material": "opaque",
+            "roughness": 0,
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          },
+          "linked": [
+            "color",
+            "finish"
+          ]
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 10503,
+            "expansion": 0.000207,
+            "friction": 0.3,
+            "material": "silver",
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.37,
+            "restitution": 0.8,
+            "staticFriction": 0,
+            "support": "free",
+            "thickening": 0,
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 83000000000
+          },
+          "linked": [
+            "density",
+            "poisson",
+            "young"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000010-0000-0000-0000-000000000000",
+      "name": "concrete",
+      "code": "Sphere9",
+      "position": [
+        -0.675,
+        0.5,
+        0.17
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "sphere",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.17,
+            "size": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "coatIndex": 1.5,
+            "color": [
+              0.51,
+              0.51,
+              0.51
+            ],
+            "finish": "matte",
+            "index": 1.333,
+            "material": "opaque",
+            "roughness": 0,
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          },
+          "linked": [
+            "color",
+            "finish"
+          ]
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 2400,
+            "expansion": 0.000207,
+            "friction": 0.3,
+            "material": "concrete",
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.2,
+            "restitution": 0.8,
+            "staticFriction": 0,
+            "support": "free",
+            "thickening": 0,
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 30000000000
+          },
+          "linked": [
+            "density",
+            "poisson",
+            "young"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000011-0000-0000-0000-000000000000",
+      "name": "asphalt",
+      "code": "Sphere10",
+      "position": [
+        -0.225,
+        0.5,
+        0.17
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "sphere",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.17,
+            "size": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "coatIndex": 1.5,
+            "color": [
+              0.043,
+              0.041,
+              0.04
+            ],
+            "finish": "matte",
+            "index": 1.333,
+            "material": "opaque",
+            "roughness": 0,
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          },
+          "linked": [
+            "color",
+            "finish"
+          ]
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 2360,
+            "expansion": 0.000207,
+            "friction": 0.3,
+            "material": "asphalt",
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.8,
+            "staticFriction": 0,
+            "support": "free",
+            "thickening": 0,
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 100000000000
+          },
+          "linked": [
+            "density"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000012-0000-0000-0000-000000000000",
+      "name": "rubber",
+      "code": "Sphere11",
+      "position": [
+        0.225,
+        0.5,
+        0.17
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "sphere",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.17,
+            "size": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "coatIndex": 1.5,
+            "color": [
+              0.023,
+              0.023,
+              0.023
+            ],
+            "finish": "glossy",
+            "index": 1.333,
+            "material": "opaque",
+            "roughness": 0.7,
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          },
+          "linked": [
+            "coatIndex",
+            "color",
+            "finish",
+            "roughness"
+          ]
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 1100,
+            "expansion": 0.000207,
+            "friction": 0.3,
+            "material": "rubber",
+            "model": "elastic",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.49,
+            "restitution": 0.8,
+            "staticFriction": 0,
+            "support": "free",
+            "thickening": 0,
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 10000000
+          },
+          "linked": [
+            "density",
+            "poisson",
+            "young"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000013-0000-0000-0000-000000000000",
+      "name": "glass",
+      "code": "Sphere12",
+      "position": [
+        0.675,
+        0.5,
+        0.17
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "sphere",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.17,
+            "size": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "coatIndex": 1.5,
+            "color": [
+              0.8,
+              0.8,
+              0.8
+            ],
+            "finish": "matte",
+            "index": 1.52,
+            "material": "clear",
+            "roughness": 0,
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          },
+          "linked": [
+            "index",
+            "material"
+          ]
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 2500,
+            "expansion": 0.000207,
+            "friction": 0.4,
+            "material": "glass",
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.22,
+            "restitution": 0.8,
+            "staticFriction": 0.95,
+            "support": "free",
+            "thickening": 0,
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 70000000000
+          },
+          "linked": [
+            "density",
+            "friction",
+            "poisson",
+            "staticFriction",
+            "young"
+          ]
+        }
+      ]
+    }
+  ],
+  "meshes": {}
+}
