@@ -60,7 +60,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     private const double LightReach = Exposure.Reach;
 
     /// <summary>周りの光の影を調べる光線の数。止まっている画面では、足して平均するほど増える。</summary>
-    private const int SurroundingRays = 16, PlayingSurroundingRays = 4, MostSurroundingRays = 8;
+    private const int SurroundingRays = 16, PlayingSurroundingRays = 4, SubpixelRays = 4, MostSurroundingRays = 8;
     /// <summary>囲む球の半径と距離の比の2乗が、これより大きい物が近くにあれば、周りの光へ向ける光線を増やす。</summary>
     private const float FarShade = 0.06f;
 
@@ -72,6 +72,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     private readonly JointMarks marks = new(accelerator);
     private readonly Input<ShapeData> shapeInput = new(accelerator);
     private readonly Input<LightData> lightInput = new(accelerator);
+    private readonly Input<LightData> edgeInput = new(accelerator);
     private readonly Input<BvhNode> nodeInput = new(accelerator);
     private readonly Input<TriangleData> triangleInput = new(accelerator);
     private readonly Input<float> warmthInput = new(accelerator);
@@ -163,7 +164,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         if (denoise)
             DenoiseGloss(blocks, view, things, lamps, tree, faces, tables);
         if (smooth && sample == 0)
-            SmoothEdges(blocks, view, things, lamps, tree, faces, tables);
+            SmoothEdges(blocks, view, things, edgeInput.Upload(PerSubpixel(lights)), tree, faces, tables);
         if (indirect)
             // 光線が少ないうちほど、広く均す。十分に足した後は、均さない。
             AddBounced(blocks, carry ? view with { Frame = frames++ % 256 } : view, carry ? (objects, Look(camera, lights, shapes)) : null, shapes, sample, paths, !smooth ? 0 : carry ? 3 : sample < 4 ? 4 : sample < 16 ? 3 : sample < 64 ? 2 : 0, things, lamps, tree, faces, tables);
@@ -251,6 +252,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         marks.Dispose();
         shapeInput.Dispose();
         lightInput.Dispose();
+        edgeInput.Dispose();
         nodeInput.Dispose();
         triangleInput.Dispose();
         warmthInput.Dispose();
@@ -1060,6 +1062,14 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     private static Float3 Turned(Float3 d, float angle) => angle == 0f ? d
         : new(d.X * XMath.Cos(angle) - d.Y * XMath.Sin(angle), d.X * XMath.Sin(angle) + d.Y * XMath.Cos(angle), d.Z);
 
+    /// <summary>画素の中に足す光線の1本あたりの、光源へ向ける光線の数を減らした写し。画素の中で何本も平均するので、合わせた本数は足りる。</summary>
+    private static List<LightData> PerSubpixel(List<LightData> lights) => [.. lights.Select(l =>
+    {
+        if (l.Kind == LightKind.Area)
+            l.Rays = Math.Min(l.Rays, Math.Max(SubpixelRays, l.Rays / 4));
+        return l;
+    })];
+
     /// <summary>
     /// 間接光を描く時で、明るい向きが偏っていなければ、周りの光は、光の道すじが外へ抜けた時に足す（<see cref="Walk"/>）。影を調べる光線を
     /// 別に飛ばさないので速く、ざらつきは間接光と一緒に均せる。直接の光の側では足さないように、光線の数を 0 にする。
@@ -1116,7 +1126,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         if (l.Rays == 0)
             return light;
         // 近くの物に遮られうる面では、光線を増やして半影の粒を抑える。本数は物の配置だけで決まり、光線の当たり方によらないので偏らない。
-        if (l.Rays >= 4 && l.Rays < MostSurroundingRays)
+        if (l.Rays >= 4 && l.Rays < MostSurroundingRays )
             l.Rays = XMath.Max(l.Rays, Needed(id, start, shade, shapes));
         var bright = l.Volume != 0f ? 0 : l.Rays / 2;
         var level = l.Rays - bright;
