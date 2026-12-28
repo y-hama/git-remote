@@ -91,6 +91,7 @@ public sealed class SceneBatch : IDisposable
 
     /// <inheritdoc cref="RigidBatch{T, TReal}.Tally"/>
     public (int SubSteps, int Bounces, int Sweeps) Tally(int world) => solver.Tally(world);
+    public (long Unsettled, double Worst, long Cut) Unfinished(int world) => solver.Unfinished(world);
 
     /// <summary>すべての世界を1ステップ進める。GPU では、終わるのを待たない。</summary>
     public void Step()
