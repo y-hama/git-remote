@@ -269,9 +269,9 @@ public static class SchemaCatalog
 
         new(TraitKeys.Dynamics, new("力学", "Dynamics"),
         [
-            new("material", PropertyType.Material, new("材質", "Material"), new("選ぶと、密度、ヤング率、ポアソン比、摩擦係数がその材質の値になる（後で変えられる）。触れる相手の材質との組に値があれば、摩擦にはそれを使う。組ごとの値は、何も選んでいない時のシーンの欄で確かめて変えられる", "Sets density, Young's modulus, Poisson's ratio and friction to those of the material (editable afterwards). If the pair of materials in contact has a value, friction uses it; see and change the pairs in the scene panel shown when nothing is selected"))
+            new("material", PropertyType.Material, new("材質", "Material"), new("選ぶと、密度、ヤング率、ポアソン比、摩擦係数（流体では密度、粘性率、膨張率）がその材質の値になる（後で変えられる）。触れる相手の材質との組に値があれば、摩擦にはそれを使う。組ごとの値は、何も選んでいない時のシーンの欄で確かめて変えられる", "Sets density, Young's modulus, Poisson's ratio and friction (for a fluid: density, viscosity and expansion) to those of the material (editable afterwards). If the pair of materials in contact has a value, friction uses it; see and change the pairs in the scene panel shown when nothing is selected"))
             {
-                RequiresReset = true, VisibleWhen = ("model", ["auto", "elastic", "rigid", "fixed"]), Default = new PropertyValue.Text(""),
+                RequiresReset = true, VisibleWhen = ("model", ["auto", "elastic", "rigid", "fixed", "fluid"]), Default = new PropertyValue.Text(""),
             },
             new("density", PropertyType.Real, new("密度", "Density"), new("変形していない時の密度", "Density when undeformed"))
             {
@@ -301,7 +301,7 @@ public static class SchemaCatalog
             },
             new("expansion", PropertyType.Real, new("温まった時の膨張率", "Thermal expansion"), new("1 K 温まった時に体積が増える割合。「熱」の特性を付けると、温かい所が浮いて対流が起きる。水は 20 ℃ で約 0.0002、60 ℃ で約 0.0005", "Growth in volume per kelvin. With the Heat trait, warm fluid rises and convects. About 0.0002 for water at 20 °C and 0.0005 at 60 °C"))
             {
-                Dimension = Dimension.Expansion, Min = 0, RequiresReset = true, VisibleWhen = ("model", ["fluid"]), Default = new PropertyValue.Real(2.07e-4),
+                Dimension = Dimension.Expansion, Min = -0.001, RequiresReset = true, VisibleWhen = ("model", ["fluid"]), Default = new PropertyValue.Real(2.07e-4),
             },
             new("friction", PropertyType.Real, new("摩擦係数", "Friction coefficient"), new("滑っている時の値。触れた相手との幾何平均を使う。鋼どうしは約 0.4、氷の上は約 0.02", "While sliding. Combined with the other body by the geometric mean. About 0.4 for steel on steel, 0.02 on ice"))
             {

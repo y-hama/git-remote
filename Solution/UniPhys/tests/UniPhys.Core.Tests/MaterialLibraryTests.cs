@@ -29,6 +29,18 @@ public class MaterialLibraryTests
         }
     }
 
+    [Theory]
+    [InlineData(293.15, 2.068e-4)]
+    [InlineData(273.16, -6.76e-5)]
+    public void A_fluid_takes_density_viscosity_and_expansion_from_water(double temperature, double expansion)
+    {
+        var scene = Apply(Box(), new SceneEdit.SetProperty(A, TraitKeys.Dynamics, "model", new PropertyValue.Text("fluid")), new SceneEdit.AddTrait(A, TraitKeys.Heat), Set(TraitKeys.Heat, "temperature", temperature), Choose("water"));
+        var dynamics = Of(scene, TraitKeys.Dynamics);
+        Assert.All(["density", "viscosity", "expansion"], p => Assert.True(dynamics.Follows(p), p));
+        Assert.Equal(expansion, dynamics.Real("expansion"), 2e-7);
+        Assert.True(Of(scene, TraitKeys.Heat).Follows("conductivity"));
+    }
+
     [Fact]
     public void One_material_decides_the_values_of_every_trait()
     {

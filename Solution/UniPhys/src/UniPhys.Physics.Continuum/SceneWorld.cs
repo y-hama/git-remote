@@ -1201,7 +1201,7 @@ public sealed class SceneWorld : IWorld
     private static double Swelled(WaterHeat heat, double low, double high)
     {
         if (heat.Curves?.Density is not { } density)
-            return heat.Expansion * (high - low);
+            return Math.Abs(heat.Expansion) * (high - low);
         double[] seen = [.. Enumerable.Range(0, 101).Select(i => density.At(low + (high - low) * i / 100))];
         return (seen.Max() - seen.Min()) / seen.Max();
     }
