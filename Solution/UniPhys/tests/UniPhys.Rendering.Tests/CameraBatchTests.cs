@@ -104,6 +104,20 @@ public sealed class CameraBatchTests : IDisposable
         Compare(scene, [.. Enumerable.Range(2, 7).Select(Id)], [Id(6), Id(7), Id(8)], 2, 64, 48, light == "area");
     }
 
+    /// <summary>間接光を描くシーンでは、画面と同じ間接光が画像に入る。</summary>
+    [Fact]
+    public void Indirect_light_matches_the_single_picture()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(root!.FullName, "UniPhys.slnx")))
+            root = root.Parent;
+        var scene = SceneSerializer.Load(Path.Combine(root.FullName, "scenes", "m2-car.uniphys.json"), out _);
+        scene = scene with { View = scene.View with { IndirectLight = true } };
+        var parts = scene.InTreeOrder().OfType<SceneGroup>().Where(g => g.Unified).Select(g => g.Id).ToArray();
+        var cameras = scene.InTreeOrder().OfType<SceneObject>().Where(n => n.Trait(TraitKeys.Camera)?.Text("monitor") == "on").Select(n => n.Id).ToArray();
+        Compare(scene, parts, cameras, 2, 64, 48);
+    }
+
     /// <summary>奥行きは、カメラの向きに測った距離。平らな壁なら、どの画素でも同じになる。</summary>
     [Fact]
     public void Depth_is_measured_along_the_view_in_meters()

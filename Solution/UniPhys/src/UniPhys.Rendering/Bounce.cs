@@ -77,7 +77,7 @@ public sealed partial class RayTracer
     /// 光速に近い物体と、温度を色で表した物体からは、間接光を求めない。
     /// </remarks>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static Float3 Walk(Float3 ray, int first, int paths, uint seed, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> table)
+    internal static Float3 Walk(Float3 ray, int first, int paths, uint seed, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> table)
     {
         var total = new Float3(0f, 0f, 0f);
         var (start, left, light, d) = (new Float3(0f, 0f, 0f), new Float3(1f, 1f, 1f), new Float3(0f, 0f, 0f), ray);
