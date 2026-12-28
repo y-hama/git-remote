@@ -178,6 +178,8 @@ public interface IWorld : IDisposable
     void Adapt(Scene scene)
     {
     }
+    /// <summary>細かさ（<see cref="Detail"/>）で変わる格子。格子を使わなければ空。格子の数は、1ステップ以上進めた後の値。</summary>
+    IReadOnlyList<GridUse> Grids => [];
     /// <summary>次のステップから、操作に従う。</summary>
     void Operate(Controls controls)
     {

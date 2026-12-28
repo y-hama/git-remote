@@ -52,7 +52,7 @@ public sealed class HeatSolver<T, TReal> : IDisposable
     where T : unmanaged, INumber<T>
     where TReal : unmanaged, IReal<T>
 {
-    private const int CpuBlockSize = 256, GpuBlockSize = 8, MostIterations = 2000;
+    private const int MostIterations = 2000;
     /// <summary>物の境目がある格子を、1辺で幾つに分けて数えるか。粗いと、表面の面積が足りなくなる（4つなら球で 4%、12 なら 1%）。</summary>
     private const int parts = 12;
     /// <summary>格子に物の境目があるかを、1辺で幾つおきの点で調べるか。</summary>
@@ -107,7 +107,7 @@ public sealed class HeatSolver<T, TReal> : IDisposable
             for (var i = 0; i < shapes[b].Ids.Length; i++)
                 if (shapes[b].Ids[i] is >= 0 and var id)
                     initial[starts[b] + id] = bodies[b].Temperature(bodies[b].Grid.Center(i));
-        blockSize = accelerator.AcceleratorType == AcceleratorType.CPU ? CpuBlockSize : GpuBlockSize;
+        blockSize = BlockSize.For(accelerator, count);
         blocks = (count + blockSize - 1) / blockSize;
         Capacity = made.Sum(c => c.Capacity);
         // 単精度でも小さな温度差を失わないよう、平均の温度からの差で計算する。

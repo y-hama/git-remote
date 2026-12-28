@@ -35,14 +35,24 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
 
     private const int CpuBlockSize = 256;
 
-    /// <summary>1本の光線が、透明な物体の表面に当たる回数の上限。</summary>
-    private const int MostCrossings = 8;
+    /// <summary>1本の光線をたどる区間の数の上限。向かい合った鏡のように、光がほとんど弱まらない時に打ち切る。</summary>
+    private const int MostCrossings = 64;
 
-    /// <summary>止まっている画面で、1画素に通す光線の数。</summary>
-    public const int FullSamples = 16;
+    /// <summary>これより小さい割合の光は追わない。画面の明るい所の値の1段より小さい。</summary>
+    private const float Faint = 1f / 1024f;
 
-    /// <summary>間接光を描く時の、1画素に通す光線の数。向きがばらばらな光を平均するので、多く要る。</summary>
-    public const int IndirectSamples = 256;
+    /// <summary>止まった画面に足す光線の、1画素の本数の下限と上限。その間は、平均の残りの誤差を測って止める（<see cref="Settled"/>）。</summary>
+    public const int FewestSamples = 16, MostSamples = 4096;
+
+    /// <summary>これ以上足しても、画面の値がほとんど変わらないか。<see cref="Render"/> で描き直すと false に戻る。</summary>
+    /// <remarks>
+    /// 本数が倍になった時の画像どうしを比べる。N 本の平均と 2N 本の平均の差は、N 本の平均に残る誤差と同じ大きさなので、
+    /// 画面の値で2段以上違う画素が 1000 に1つ以下になれば、残りの誤差は見分けられない。場面や機種に合わせた値を持たずに済む。
+    /// </remarks>
+    public bool Settled { get; private set; }
+
+    private byte[]? settling;
+    private int settlingCount;
 
     /// <summary>点光源の強さを決める距離。スケールの代表長さに対する倍率。</summary>
     private const double LightReach = 5;
@@ -149,6 +159,8 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
                 average(blocks, blockSize, 1f / (sample - restart + 1), sum.View, color.View);
         }
         accelerator.Synchronize();
+        if (sample == 0)
+            (Settled, settlingCount) = (false, 0);
         if (!read)
             return null;
         var computed = Stopwatch.GetTimestamp();
@@ -157,8 +169,28 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         accelerator.Synchronize();
         var bytes = reuse?.Length == pixels * 4 ? reuse : GC.AllocateUninitializedArray<byte>(pixels * 4);
         MemoryMarshal.AsBytes(staging!.Span).CopyTo(bytes);
+        if (sample > 0 && int.IsPow2(sample + 1))
+            Compare(bytes, sample + 1, restart);
         LastTimes = (Stopwatch.GetElapsedTime(start, computed), Stopwatch.GetElapsedTime(computed));
         return new(width, height, bytes);
+    }
+
+    /// <summary>count 本の平均の画像を、半分の本数の平均と比べて、<see cref="Settled"/> を決める。</summary>
+    /// <param name="restart">平均に含める最初の光線の番号。これより前の平均とは比べない。</param>
+    private void Compare(byte[] bytes, int count, int restart)
+    {
+        if (settlingCount * 2 == count && settlingCount > restart + 1 && count >= FewestSamples && settling!.Length == bytes.Length)
+        {
+            var changed = 0;
+            for (var i = 0; i < bytes.Length; i += 4)
+                if (Math.Abs(bytes[i] - settling[i]) > 1 || Math.Abs(bytes[i + 1] - settling[i + 1]) > 1 || Math.Abs(bytes[i + 2] - settling[i + 2]) > 1)
+                    changed++;
+            Settled = changed <= bytes.Length / 4 / 1000;
+        }
+        if (settling?.Length != bytes.Length)
+            settling = new byte[bytes.Length];
+        bytes.CopyTo(settling, 0);
+        settlingCount = count;
     }
 
     /// <summary>画素を通る光線が最初に当たる物体。画像と同じ光線を1本だけ追う。</summary>
@@ -588,6 +620,8 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
                 if (along > 0f)
                     left = left.Times(kept.Remaining(hit.T));
                 left *= 1f - Optics.Reflectance(XMath.Abs(along), 1f, kept.Index);
+                if (XMath.Max(left.X, XMath.Max(left.Y, left.Z)) < Faint)
+                    break;
                 var step = hit.T * (1f + 1e-5f) + 1e-6f;
                 from += step;
                 entry += kept.ToLocal(direction * step) + kept.Drift * step;
@@ -638,17 +672,32 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     /// <summary>透明な物体を横切り、映る面で反射しながら光線を追い、見える光の量を求める。</summary>
     /// <param name="inside">始点を囲む透明な物体の番号。無ければ −1。</param>
     /// <param name="length">カメラから始点までの道のり。画素の幅を求めるのに使う。</param>
-    /// <remarks>面に当たるたびに、反射と屈折のうち割合の大きい方だけを追う。両方を追うと、光線の数が面の数だけ倍になる。</remarks>
+    /// <remarks>
+    /// 透明な面では、反射と屈折の両方を追う。割合の大きい方を続けて追い、小さい方は <see cref="Branches"/> に残して後で追う。
+    /// 残りの割合が <see cref="Faint"/> より小さい光は追わないので、枝の数は面の数だけ倍にはならない。
+    /// </remarks>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static Float3 Follow(Float3 start, Float3 d, int inside, float length, float arriving, int hide, int most, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth)
     {
         var left = new Float3(1f, 1f, 1f);
         var light = new Float3(0f, 0f, 0f);
+        var branches = new Branches();
+        var shown = hide;
+        var ended = false;
         for (var k = 0; k < MostCrossings; k++)
         {
+            if (ended)
+            {
+                if (!branches.Take(out var next))
+                    break;
+                (start, d, left, inside, length, hide, ended) = (next.Start, next.D, next.Left, next.Inside, next.Length, shown, false);
+            }
             var (hit, id) = Nearest(start, d, length, camera, shapes, nodes, triangles);
             if (id < 0)
-                break;
+            {
+                ended = true;
+                continue;
+            }
             length += hit.T;
             if (inside >= 0)
                 left = left.Times(shapes[inside].Remaining(hit.T));
@@ -672,7 +721,10 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
                     light += left.Times(new Float3(1f, 1f, 1f) - share).Times(seen);
                 }
                 if (!shapes[id].Mirrors)
-                    break;
+                {
+                    ended = true;
+                    continue;
+                }
                 var to1 = new Float3(0f, 0f, 0f);
                 if (rough > 0f)
                 {
@@ -680,27 +732,43 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
                     var (u, w) = AreaLight.Spread(k, AreaLight.Seed(p, 101));
                     (to1, share) = Scattered(shapes[id], shade, d * -1f, u, w, warmth);
                     if (!(Float3.Dot(to1, n) > 0f))
-                        break;
+                    {
+                        ended = true;
+                        continue;
+                    }
                     hide = Hidden(rough);
                 }
                 left = left.Times(share);
                 // 画面の値の1段より小さくなった反射は、追わない。
-                if (XMath.Max(left.X, XMath.Max(left.Y, left.Z)) < 1f / 1024f)
-                    break;
+                if (XMath.Max(left.X, XMath.Max(left.Y, left.Z)) < Faint)
+                {
+                    ended = true;
+                    continue;
+                }
                 d = rough > 0f ? to1 : Optics.Reflected(d, shade, n);
                 start = Leave(p, d, length, camera);
                 continue;
             }
             var leaves = id == inside;
             var (from, to) = (inside >= 0 ? shapes[inside].Index : 1f, leaves ? 1f : shapes[id].Index);
-            if (Optics.Reflectance(-Float3.Dot(shade, d), from, to) > 0.5f)
+            var reflectance = Optics.Reflectance(-Float3.Dot(shade, d), from, to);
+            var back = Optics.Reflected(d, shade, n);
+            var on = Optics.Refracted(d, shade, from / to);
+            var through = leaves ? -1 : id;
+            var reflects = reflectance > 0.5f;
+            var weak = left * (reflects ? 1f - reflectance : reflectance);
+            if (XMath.Max(weak.X, XMath.Max(weak.Y, weak.Z)) >= Faint)
             {
-                d = Optics.Reflected(d, shade, n);
-                start = Leave(p, d, length, camera);
-                continue;
+                var other = reflects ? on : back;
+                branches.Add(new Branch(Leave(p, other, length, camera), other, weak, reflects ? through : inside, length));
             }
-            (d, inside) = (Optics.Refracted(d, shade, from / to), leaves ? -1 : id);
+            left *= reflects ? reflectance : 1f - reflectance;
+            if (!reflects)
+                (d, inside) = (on, through);
+            else
+                d = back;
             start = Leave(p, d, length, camera);
+            ended = XMath.Max(left.X, XMath.Max(left.Y, left.Z)) < Faint;
         }
         return light;
     }

@@ -44,6 +44,49 @@ public sealed class SceneWorldTests : IDisposable
             Edit(new SceneEdit.SetProperty(id, TraitKeys.Lifetime, "end", new PropertyValue.Text("at")), new SceneEdit.SetProperty(id, TraitKeys.Lifetime, "disappear", new PropertyValue.Real(end)));
     }
 
+    /// <summary>細かさを上げると、弾性体の格子の幅は 1/√2 になり、数が増える。下げるとその逆。</summary>
+    [Fact]
+    public void The_level_of_detail_changes_the_width_of_the_grid()
+    {
+        scene = scene with { Gravity = Vector3D.Zero };
+        Add("sphere", new(-0.102, 0, 0), "elastic", new(3, 0, 0), size: 0.1);
+        Add("sphere", new(0.102, 0, 0), "elastic", new(-3, 0, 0), size: 0.1);
+        GridUse Grid(int level)
+        {
+            using var world = new SceneWorld(scene, Accelerator, _ => null, new WorldDetail(5, 60_000).At(level));
+            // 弾性体の格子は、変形し始めてから用意する。
+            while (world.Grids[0].Cells == 0)
+                world.Step();
+            return Assert.Single(world.Grids);
+        }
+
+        var (coarse, standard, fine) = (Grid(-1), Grid(0), Grid(1));
+
+        Assert.Equal(0.1 / 4, coarse.Size, 1e-9);
+        Assert.Equal(0.1 / 5, standard.Size, 1e-9);
+        Assert.Equal(0.1 / 7, fine.Size, 1e-9);
+        Assert.True(coarse.Cells < standard.Cells && standard.Cells < fine.Cells, $"{coarse.Cells} {standard.Cells} {fine.Cells}");
+    }
+
+    /// <summary>
+    /// 静かな水は、固体の長さに比べて格子が細かくても、静かなままでいる。固体の距離の表が粗いと、壁と床の角に実際には無いすき間ができ、
+    /// そこにたまった水が勢いよく噴き出して、時間の刻みが短くなる。
+    /// </summary>
+    [Fact]
+    public void Water_at_rest_stays_at_rest_when_the_grid_is_fine_compared_with_the_solids()
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(folder.FullName, "UniPhys.slnx")))
+            folder = folder.Parent!;
+        var sample = SceneSerializer.Load(Path.Combine(folder.FullName, "scenes", "m4-convection.uniphys.json"), out _);
+        using var world = new SceneWorld(sample, Accelerator, _ => null, Coarse with { WaterCells = 250_000, HeatCells = 20_000 });
+
+        world.Step();
+
+        var moving = world.Look().Total.KineticEnergy;
+        Assert.True(moving < 1e-9, $"{moving:G3} J");
+    }
+
     /// <summary>向かい合う2つの球の片方が、ぶつかる前に消えれば、素通りする。現れる前の球は、動かない。</summary>
     [Fact]
     public void A_body_collides_only_while_it_exists()

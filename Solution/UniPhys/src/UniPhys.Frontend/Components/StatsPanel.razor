@@ -98,6 +98,14 @@
                                         <option value="@Method.Gpr">@L["MethodGpr"]</option>
                                         <option value="@Method.Mpm">@L["MethodMpm"]</option>
                                     </select></label>
+                                <div class="method"><label for="detail">@L["Detail"]<InfoMark Text="@L["DetailHint"]" /></label>
+                                    <select id="detail" data-testid="detail" disabled="@(s.State == RunStateData.RunRunning)" value="@App.Scene?.Detail" @key="App.Refusals" @onchange="e => App.Edit(new EditItem { SetDetail = int.Parse((string)e.Value!) })">
+                                        @for (var level = -2; level <= 2; level++)
+                                        {
+                                            <option value="@level">@L[$"Detail{level}"]</option>
+                                        }
+                                    </select>
+                                    <button data-testid="detail-measure" disabled="@(s.State == RunStateData.RunRunning)" @onclick="App.ShowDetail">@L["DetailOpen"]</button></div>
                                 @if (s.Physics is null)
                                 {
                                     <p class="note">@L["PhysicsNotStarted"]</p>
