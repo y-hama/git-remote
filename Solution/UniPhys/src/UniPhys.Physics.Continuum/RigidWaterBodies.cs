@@ -56,9 +56,13 @@ public sealed class RigidWaterBodies : IWaterBodies
     public void Respond(ReadOnlySpan<Vector3D> impulses, ReadOnlySpan<Vector3D> turns, Span<Vector3D> velocity, Span<Vector3D> angular, double time) =>
         solids.Respond(first, impulses, turns, velocity, angular, time);
 
+    /// <summary>剛体を、水の中の弾性体が進めるか。そうなら、ここでは進めずに読むだけにする。</summary>
+    public bool DrivenElsewhere { get; init; }
+
     public void Advance(double time)
     {
-        solids.Run(time);
+        if (!DrivenElsewhere)
+            solids.Run(time);
         Read(time);
     }
 
