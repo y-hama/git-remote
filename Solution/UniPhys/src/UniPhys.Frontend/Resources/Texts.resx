@@ -358,7 +358,7 @@
   <data name="AutoExposureHint" xml:space="preserve"><value>カメラや目のように、照明の明るさに合わせて写し方を決めます。光の量は変えません。切ると、照度 500 lx の白い面が最も明るい色になります</value></data>
   <data name="ExposureStops" xml:space="preserve"><value>露出の補正</value></data>
   <data name="Surroundings" xml:space="preserve"><value>周りの光</value></data>
-  <data name="SurroundingsHint" xml:space="preserve"><value>空や部屋から来る光です。照明と同じように影を作ります。跳ね返りも描くには「間接光の表示」を使います</value></data>
+  <data name="SurroundingsHint" xml:space="preserve"><value>空、部屋、実際の場所を撮った画像から来る光です。照明と同じように影を作ります。跳ね返りも描くには「間接光の表示」を使います</value></data>
   <data name="SurroundingsNone" xml:space="preserve"><value>なし（暗闇）</value></data>
   <data name="SurroundingsSky" xml:space="preserve"><value>屋外の曇り空</value></data>
   <data name="SurroundingsRoom" xml:space="preserve"><value>室内</value></data>

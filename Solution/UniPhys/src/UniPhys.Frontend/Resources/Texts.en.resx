@@ -358,7 +358,7 @@
   <data name="AutoExposureHint" xml:space="preserve"><value>Like a camera or an eye, chooses how bright to show the scene from how strongly it is lit. The amount of light is unchanged. When off, a white surface under 500 lx is shown as the brightest color</value></data>
   <data name="ExposureStops" xml:space="preserve"><value>Exposure compensation</value></data>
   <data name="Surroundings" xml:space="preserve"><value>Surrounding light</value></data>
-  <data name="SurroundingsHint" xml:space="preserve"><value>Light from the sky or a room. It casts shadows like a lamp. Turn on indirect light to include its bounces</value></data>
+  <data name="SurroundingsHint" xml:space="preserve"><value>Light from the sky, a room, or a panorama of a real place. It casts shadows like a lamp. Turn on indirect light to include its bounces</value></data>
   <data name="SurroundingsNone" xml:space="preserve"><value>None (darkness)</value></data>
   <data name="SurroundingsSky" xml:space="preserve"><value>Overcast sky outdoors</value></data>
   <data name="SurroundingsRoom" xml:space="preserve"><value>Indoors</value></data>

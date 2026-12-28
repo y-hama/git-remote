@@ -31,7 +31,7 @@
             @if (App.Scene is { Surroundings: Surroundings.Image } pictured)
             {
                 <label for="surroundings-image">@L["SurroundingsImageName"]</label>
-                <select id="surroundings-image" data-testid="surroundings-image" value="@pictured.SurroundingsImage" @key="App.Refusals" @onchange="e => App.SetView(new() { SurroundingsImage = (string)e.Value! })">
+                <select id="surroundings-image" data-testid="surroundings-image" value="@pictured.SurroundingsImage" @key='"image" + App.Refusals' @onchange="e => App.SetView(new() { SurroundingsImage = (string)e.Value! })">
                     @foreach (var name in pictured.SurroundingsImages)
                     {
                         <option value="@name">@name</option>
