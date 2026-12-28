@@ -70,4 +70,17 @@ public sealed partial class SceneRuleTests
         Assert.All(stack, id => Assert.InRange(view.Bodies[id].Velocity.Length, 0, still));
         Assert.InRange(Math.Abs(view.Total.EnergyError), 0, still);
     }
+
+    [Fact]
+    public void 条件で止めている物の位置エネルギーは元の重さで数える()
+    {
+        // 固定した物を条件で出し消しする時は、計算の上で重くする。表示には、その重さを混ぜない。
+        var scene = Build([.. Solid(Box, "仕切り", "box", new(0, -3, 2), 0.2, "fixed", TraitKeys.Presence), .. Appearing(Box, 10, "disappear")]);
+        using var world = Run(scene, 0.01);
+        var view = world.Look();
+        Assert.Equal(8, view.Bodies[Box].Mass, 1e-9);
+        var heights = world.Look().Poses;
+        var sum = new[] { Walker, Box }.Sum(id => 9.81 * view.Bodies[id].Mass * (heights.TryGetValue(id, out var pose) ? pose.Position.Z : 2));
+        Assert.Equal(sum, view.Total.PotentialEnergy, 1e-6 * sum);
+    }
 }
