@@ -150,6 +150,12 @@ public sealed class HeatField : IDisposable
         waiting += time;
         foreach (var (body, solid, other, point, heat) in soft?.TakeHeat() ?? [])
         {
+            // 塑性変形の熱は、相手がなく、その物体の中で出る。
+            if (solid < 0 && other == body)
+            {
+                Keep(rigid + body, point, heat);
+                continue;
+            }
             var (first, second) = (rigid + body, solid >= 0 ? solid : rigid + other);
             var share = Share(first, second);
             Keep(first, point, heat * share.First);
