@@ -1,0 +1,457 @@
+﻿{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Normal",
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": false,
+    "indirectLight": true,
+    "autoExposure": true,
+    "surroundings": "Room",
+    "surroundingsLux": 300,
+    "showHeat": false,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        0.22
+      ],
+      "distance": 0.85,
+      "azimuth": -1.45,
+      "elevation": 0.2,
+      "fov": 0.785
+    }
+  },
+  "nodes": [
+    {
+      "type": "object",
+      "id": "00000001-0000-0000-0000-000000000000",
+      "name": "床",
+      "position": [
+        0,
+        0,
+        -0.02
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.7,
+              0.5,
+              0.04
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.35,
+              0.33,
+              0.3
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2500,
+            "young": 200000000000.0,
+            "poisson": 0.3,
+            "friction": 0.1,
+            "restitution": 0.5
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000002-0000-0000-0000-000000000000",
+      "name": "圧縮した空気",
+      "position": [
+        0,
+        0,
+        0.075
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.06,
+              0.06,
+              0.15
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "material": "clear",
+            "index": 1,
+            "transmission": [
+              0.1,
+              0.5,
+              0.9
+            ]
+          }
+        },
+        {
+          "key": "gas",
+          "values": {
+            "pressure": 140000,
+            "temperature": 293.15,
+            "ratio": 1.4,
+            "outside": 101325
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000003-0000-0000-0000-000000000000",
+      "name": "ゴム栓",
+      "position": [
+        0,
+        0,
+        0.15
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.06,
+              0.06,
+              0.06
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.85,
+              0.2,
+              0.15
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "elastic",
+            "density": 1100,
+            "young": 5000000,
+            "poisson": 0.3,
+            "friction": 0.1,
+            "restitution": 0.3
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000004-0000-0000-0000-000000000000",
+      "name": "筒の左の壁",
+      "position": [
+        -0.0402,
+        0,
+        0.075
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.02,
+              0.1006,
+              0.15
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.3,
+              0.31,
+              0.33
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2500,
+            "young": 200000000000.0,
+            "poisson": 0.3,
+            "friction": 0.1,
+            "restitution": 0.5
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000005-0000-0000-0000-000000000000",
+      "name": "筒の右の壁",
+      "position": [
+        0.0402,
+        0,
+        0.075
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.02,
+              0.1006,
+              0.15
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.3,
+              0.31,
+              0.33
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2500,
+            "young": 200000000000.0,
+            "poisson": 0.3,
+            "friction": 0.1,
+            "restitution": 0.5
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000006-0000-0000-0000-000000000000",
+      "name": "筒の奥の壁",
+      "position": [
+        0,
+        0.0402,
+        0.075
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.0602,
+              0.02,
+              0.15
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.3,
+              0.31,
+              0.33
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2500,
+            "young": 200000000000.0,
+            "poisson": 0.3,
+            "friction": 0.1,
+            "restitution": 0.5
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000007-0000-0000-0000-000000000000",
+      "name": "筒の手前のガラス",
+      "position": [
+        0,
+        -0.0402,
+        0.075
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.0602,
+              0.02,
+              0.15
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "material": "clear",
+            "index": 1.1,
+            "transmission": [
+              0.9,
+              0.97,
+              0.95
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2500,
+            "young": 200000000000.0,
+            "poisson": 0.3,
+            "friction": 0.1,
+            "restitution": 0.5
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "000000ff-0000-0000-0000-000000000000",
+      "name": "照明",
+      "position": [
+        -0.6,
+        -1.2,
+        1.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "light",
+          "values": {
+            "kind": "point",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "intensity": 0.12
+          }
+        }
+      ]
+    }
+  ],
+  "gravity": [
+    0,
+    0,
+    -9.80665
+  ],
+  "timeScale": 0.1
+}
