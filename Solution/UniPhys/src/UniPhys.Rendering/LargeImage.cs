@@ -18,11 +18,13 @@ public sealed class LargeImage
     private byte[]? band;
     private Float3[]? over;
     private int done;
+    private readonly uint shot;
 
     /// <param name="reuse">使い終えた画像の領域。大きさが同じなら書き込み先に使う。</param>
     /// <param name="bandRays">1つの帯で追う光線の数の上限。</param>
-    public LargeImage(Scene scene, Camera camera, int width, int height, int samples = 1, IReadOnlyDictionary<Guid, Surface>? surfaces = null, byte[]? reuse = null, int bandRays = 1 << 22, HeatMap? heat = null)
+    public LargeImage(Scene scene, Camera camera, int width, int height, int samples = 1, IReadOnlyDictionary<Guid, Surface>? surfaces = null, byte[]? reuse = null, int bandRays = 1 << 22, HeatMap? heat = null, uint shot = 0)
     {
+        this.shot = shot;
         (this.scene, this.camera, this.surfaces, this.samples, this.heat) = (scene, camera, surfaces, samples, heat);
         // 開口があるカメラは、開口の中の多くの点を通して描いた光の量を平均する。
         passes = camera.Aperture > 0 ? LensPoints : 1;
@@ -83,7 +85,9 @@ public sealed class LargeImage
                     (r, g, b) = (total[y * width + x].X, total[y * width + x].Y, total[y * width + x].Z);
                 }
                 var share = 1f / (samples * samples * passes);
-                var shown = Film.Tone(new(r * share, g * share, b * share));
+                var light = new Float3(r * share, g * share, b * share);
+                // 静止画と録画の雑音は、画素と画像の時刻で決める。
+                var shown = Film.Tone(Sensor.Read(light, (float)camera.Electrons, (float)camera.ReadNoise, Sensor.Seed((uint)((top + y) * width + x), shot)));
                 (Result.Rgba[to++], Result.Rgba[to++], Result.Rgba[to++], Result.Rgba[to++]) = (Encode(shown.X), Encode(shown.Y), Encode(shown.Z), 255);
             }
         });

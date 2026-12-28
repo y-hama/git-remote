@@ -87,6 +87,9 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     /// <summary>1画素に何本もの光線を通す時の、光の量の合計。</summary>
     private MemoryBuffer1D<Float3, Stride1D.Dense>? sum;
     private PageLockedArray1D<uint>? staging;
+    private Action<Index1D, int, float, CameraData, ArrayView<Float3>, ArrayView<uint>, ArrayView<Float3>>? expose;
+    /// <summary>雑音を加えて出した画像の数。</summary>
+    private uint shots;
     /// <summary>重ね描きする前の画像。帯に分けて描く時に、重ね描きした画素を見分ける。</summary>
     private MemoryBuffer1D<uint, Stride1D.Dense>? covered;
 
@@ -183,7 +186,13 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         if (!raw)
         {
             add(blocks, blockSize, sample == restart ? 1 : 0, color!.View, excess!.View, (sum ??= accelerator.Allocate1D<Float3>(pixels)).View);
-            if (sample == 0)
+            if (view.Electrons > 0f && (sample == 0 || read))
+            {
+                // 続けて出す画像は1枚ごとに雑音を変え、止まった画面の描き足しは同じ雑音のままにする。
+                expose ??= accelerator.LoadKernel<int, float, CameraData, ArrayView<Float3>, ArrayView<uint>, ArrayView<Float3>>(ExposeBlock);
+                expose(blocks, blockSize, sample == 0 ? -1f : 1f / (sample - restart + 1), view with { Shot = sample == 0 ? ++shots : 0u }, sum.View, color.View, excess.View);
+            }
+            else if (sample == 0)
                 develop(blocks, blockSize, color.View, excess.View);
             else if (read)
                 average(blocks, blockSize, 1f / (sample - restart + 1), sum.View, color.View);
@@ -1442,6 +1451,20 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
                 break;
             var light = Held(color[i], excess[i]);
             sum[i] = first != 0 ? light : sum[i] + light;
+        }
+    }
+
+    /// <summary>素子の雑音を加えてから、階調の曲線を通す。weight が負なら今の画像、そうでなければ足した光の量の weight 倍を使う。</summary>
+    private static void ExposeBlock(Index1D block, int size, float weight, CameraData camera, ArrayView<Float3> sum, ArrayView<uint> color, ArrayView<Float3> excess)
+    {
+        for (var n = 0; n < size; n++)
+        {
+            var i = Blocks.Pixel(block, n, size, color.IntLength);
+            if (i >= color.IntLength)
+                break;
+            var light = weight < 0f ? Held(color[i], excess[i]) : sum[i] * weight;
+            var shown = Film.Tone(Sensor.Read(light, camera.Electrons, camera.ReadNoise, Sensor.Seed((uint)i, camera.Shot)));
+            color[i] = Pack(new(Srgb(shown.X), Srgb(shown.Y), Srgb(shown.Z)));
         }
     }
 
