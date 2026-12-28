@@ -47,7 +47,7 @@ public struct MountedCamera
 /// 同じ剛体のシーンをいくつも並べて動かす時に、体に付けたカメラの画像を、すべての世界の分まとめて求める。
 /// 画素の計算は画面と同じ関数を使う。姿勢も画像もデバイスのメモリに置いたままなので、物理から学習まで CPU を通らない。
 /// </summary>
-/// <remarks>剛体の、基本形状とメッシュだけを描く。間接光、温度の色、光の遅れ、曲がった時空、補助線は含めない。1つのスレッドから使う。</remarks>
+/// <remarks>剛体の、基本形状とメッシュだけを描く。間接光は、画面と同じく「間接光」の表示が有効なら描く。温度の色、光の遅れ、曲がった時空、補助線は含めない。1つのスレッドから使う。</remarks>
 public sealed class CameraBatch : IDisposable
 {
     private readonly Action<Index1D, BatchSize, ArrayView<BodyPose>, ArrayView<MountedCamera>, ArrayView<int>, ArrayView<int>, ArrayView<ShapeData>, ArrayView<int>, ArrayView<LightData>, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<CameraData>> place;
@@ -61,6 +61,8 @@ public sealed class CameraBatch : IDisposable
     private readonly MemoryBuffer1D<TriangleData, Stride1D.Dense> triangles;
     private readonly MemoryBuffer1D<float, Stride1D.Dense> tables;
     private readonly BatchSize size;
+    /// <summary>間接光を足すカーネル。描かないシーンでは null（カーネルを準備しない）。</summary>
+    private readonly Action<Index1D, int, BatchSize, ArrayView<CameraData>, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<uint>>? bounce;
     /// <summary>1回のカーネル呼び出しで描く画素の数。理由は RayTracer と同じ。</summary>
     private readonly int block;
 
@@ -134,6 +136,8 @@ public sealed class CameraBatch : IDisposable
         block = accelerator.AcceleratorType == AcceleratorType.CPU ? 256 : 1;
         place = accelerator.LoadKernel<BatchSize, ArrayView<BodyPose>, ArrayView<MountedCamera>, ArrayView<int>, ArrayView<int>, ArrayView<ShapeData>, ArrayView<int>, ArrayView<LightData>, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<CameraData>>(PlaceKernel);
         trace = accelerator.LoadKernel<int, BatchSize, ArrayView<CameraData>, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<uint>, ArrayView<float>>(TraceKernel);
+        if (scene.View.IndirectLight && (lamps.Any(l => l.Kind != LightKind.Ambient) || data.Any(s => s.Glow > 0f)))
+            bounce = accelerator.LoadKernel<int, BatchSize, ArrayView<CameraData>, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<uint>>(BounceKernel);
         // 空のバッファは作れないため、要素が無い時も1つ分を確保する。数は size で渡す。
         MemoryBuffer1D<T, Stride1D.Dense> Hold<T>(IReadOnlyCollection<T> items) where T : unmanaged => accelerator.Allocate1D(items.Count > 0 ? items.ToArray() : [default]);
         (mounted, shapeBodies, lightBodies, shapes, lights) = (Hold(eyes), Hold(carriers), Hold(holders), Hold(data), Hold(lamps));
@@ -170,6 +174,7 @@ public sealed class CameraBatch : IDisposable
         var (bodies, things, lamps) = (Part(poses, size.Bodies), Part(placedShapes.View.AsContiguous(), images * size.Shapes), Part(placedLights.View.AsContiguous(), images * size.Lights));
         place((Index1D)(int)seen.Length, size, bodies, mounted.View, shapeBodies.View, shapeCameras.View, shapes.View, lightBodies.View, lights.View, things, lamps, seen);
         trace((Index1D)(int)((count * pixels + block - 1) / block), block, size, seen, things, lamps, nodes.View, triangles.View, tables.View, Part(color, pixels), Part(depth, pixels));
+        bounce?.Invoke((Index1D)(int)((count * pixels + block - 1) / block), block, size, seen, things, lamps, nodes.View, triangles.View, tables.View, Part(color, pixels));
     }
 
     public void Dispose()
@@ -244,6 +249,26 @@ public sealed class CameraBatch : IDisposable
                 seen = RayTracer.Dazzling(RayTracer.Lit(id, hit, new(0f, 0f, 0f), d, hit.T, 1f, camera, own, lamps, nodes, triangles, tables), id, own, lamps);
             color[i] = RayTracer.Pack(new(RayTracer.Srgb(seen.X), RayTracer.Srgb(seen.Y), RayTracer.Srgb(seen.Z)));
             depth[i] = id >= 0 ? hit.T * Float3.Dot(d, camera.Forward) : 0f;
+        }
+    }
+
+    /// <summary>描いた画像に、2回以上跳ね返って届く光を足す。乱数の種と足し方は画面と同じなので、同じ画像になる。</summary>
+    private static void BounceKernel(Index1D block, int count, BatchSize size, ArrayView<CameraData> views, ArrayView<ShapeData> shapes, ArrayView<LightData> lights,
+        ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> tables, ArrayView<uint> color)
+    {
+        var end = XMath.Min((block + 1) * count, color.IntLength);
+        for (var i = block * count; i < end; i++)
+        {
+            var view = i / size.Pixels;
+            var pixel = i % size.Pixels;
+            var camera = views[view];
+            var (own, lamps) = (shapes.SubView(view * size.Shapes, size.Shapes), lights.SubView(view * size.Lights, size.Lights));
+            var (x, y) = camera.Center(pixel);
+            var seed = AreaLight.Mixed((uint)pixel + 0x51633e2du);
+            var bounced = RayTracer.Walk(camera.Direction(x, y), 0, RayTracer.Paths, seed, camera, own, lamps, nodes, triangles, tables) * (1f / RayTracer.Paths);
+            var c = color[i];
+            var light = new Float3(RayTracer.Linear(c & 255), RayTracer.Linear(c >> 8 & 255), RayTracer.Linear(c >> 16 & 255)) + bounced;
+            color[i] = RayTracer.Pack(new(RayTracer.Srgb(light.X), RayTracer.Srgb(light.Y), RayTracer.Srgb(light.Z)));
         }
     }
 }
