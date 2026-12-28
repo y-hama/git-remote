@@ -324,6 +324,43 @@ public sealed class RigidBatchTests : IDisposable
             Assert.InRange(screen.Placement(b).Position.Length, 0, 1e-5);
     }
 
+    /// <summary>
+    /// 4本の脚で立つ台は、荷重の配分が力のつり合いだけでは決まらない。同じ材質の脚は同じ硬さなので、
+    /// 台が剛体で脚がわずかに縮むと、脚の力は位置の1次式（平面）になる。
+    /// </summary>
+    [Theory]
+    [InlineData(0.1, 0.05)]
+    [InlineData(0.05, 0.03)]
+    public void Four_legs_share_the_load_like_equal_springs(double x, double y)
+    {
+        ContinuumBody Part(Vector3D half, Vector3D center, double mass) =>
+            Body(SolidShape.Box(half), At(center.X, center.Y, center.Z), 0.5, 0) with { Material = Scenarios.Steel with { Density = mass / (8 * half.X * half.Y * half.Z) } };
+        List<ContinuumBody> bodies = [Floor(0.5, 0), Part(new(0.55, 0.35, 0.02), new(0, 0, 0.22), 4), Part(new(0.05, 0.05, 0.05), new(x * 3, y * 3, 0.29), 6)];
+        foreach (var (sx, sy) in new[] { (-1, -1), (-1, 1), (1, -1), (1, 1) })
+            bodies.Add(Part(new(0.01, 0.01, 0.1), new(0.5 * sx, 0.3 * sy, 0.1), 0.01));
+        using var screen = new ScreenBatch(bodies, [0, .. bodies.Skip(1).Select(_ => 1)], down, []);
+        for (var i = 0; i < Math.Round(1 / step); i++)
+            screen.Run(step);
+
+        var mass = 10.04;
+        var (cx, cy) = (6 * x * 3 / mass, 6 * y * 3 / mass);
+        var supports = screen.Supports();
+        var sums = new Dictionary<(int, int), double>();
+        // 腕は重心からなので、脚は符号で分けられる。
+        foreach (var (arm, force) in supports)
+        {
+            var key = (Math.Sign(arm.X + cx), Math.Sign(arm.Y + cy));
+            sums[key] = sums.GetValueOrDefault(key) + force;
+        }
+        Assert.Equal(4, sums.Count);
+        foreach (var ((sx, sy), force) in sums)
+        {
+            // 脚は (±0.5, ±0.3)。脚の底の4点の広がりも含めて、平面に分かれる。
+            var share = 0.25 * (1 + sx * cx * 0.5 / (0.25 + 1e-4) + sy * cy * 0.3 / (0.09 + 1e-4));
+            Assert.InRange(force / (mass * -down.Z), share - 0.005, share + 0.005);
+        }
+    }
+
     /// <summary>支点のある振り子では、支点が受ける力を外との出入りに数えるので、運動量の変化と一致する。</summary>
     [Fact]
     public void Reaction_of_a_pivot_is_counted_as_an_outside_exchange()
