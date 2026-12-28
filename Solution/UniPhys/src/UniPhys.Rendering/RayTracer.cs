@@ -16,13 +16,13 @@ public sealed record Image(int Width, int Height, byte[] Rgba);
 /// <param name="meshes">メッシュファイルのパスから BVH を得る。読めなければ null。</param>
 public sealed partial class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> meshes) : IDisposable
 {
-    private readonly Action<Index1D, int, CameraData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<uint>, ArrayView<float>, ArrayView<Float3>, ArrayView<int>> trace =
-        accelerator.LoadKernel<int, CameraData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<uint>, ArrayView<float>, ArrayView<Float3>, ArrayView<int>>(TraceBlock);
+    private readonly Action<Index1D, int, CameraData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<uint>, ArrayView<float>, ArrayView<Float3>, ArrayView<int>, ArrayView<Float3>> trace =
+        accelerator.LoadKernel<int, CameraData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<uint>, ArrayView<float>, ArrayView<Float3>, ArrayView<int>, ArrayView<Float3>>(TraceBlock);
     private readonly Action<Index1D, int, CameraData, GuideData, ArrayView<float>, ArrayView<Float3>, ArrayView<uint>> guide =
         accelerator.LoadKernel<int, CameraData, GuideData, ArrayView<float>, ArrayView<Float3>, ArrayView<uint>>(GuideBlock);
     private readonly Action<Index1D, int, CameraData, GizmoData, ArrayView<uint>> handle =
         accelerator.LoadKernel<int, CameraData, GizmoData, ArrayView<uint>>(GizmoBlock);
-    private readonly Action<Index1D, int, int, ArrayView<uint>, ArrayView<Float3>> add = accelerator.LoadKernel<int, int, ArrayView<uint>, ArrayView<Float3>>(AddBlock);
+    private readonly Action<Index1D, int, int, ArrayView<uint>, ArrayView<Float3>, ArrayView<Float3>> add = accelerator.LoadKernel<int, int, ArrayView<uint>, ArrayView<Float3>, ArrayView<Float3>>(AddBlock);
     private readonly Action<Index1D, int, float, ArrayView<Float3>, ArrayView<uint>> average = accelerator.LoadKernel<int, float, ArrayView<Float3>, ArrayView<uint>>(AverageBlock);
     private readonly Action<Index1D, CameraData, int, ArrayView<ShapeData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<int>> pick =
         accelerator.LoadKernel<CameraData, int, ArrayView<ShapeData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<int>>(PickKernel);
@@ -62,6 +62,8 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     private readonly MemoryBuffer1D<int, Stride1D.Dense> picked = accelerator.Allocate1D<int>(1);
     private MemoryBuffer1D<uint, Stride1D.Dense>? color;
     private MemoryBuffer1D<float, Stride1D.Dense>? depth;
+    /// <summary>ざらついた面の、画面に出せる明るさ（1）を超えた分の光の量。光線を足して平均する時は、この分も足してから切る。</summary>
+    private MemoryBuffer1D<Float3, Stride1D.Dense>? excess;
     /// <summary>画素に写っている物体の番号。</summary>
     private MemoryBuffer1D<int, Stride1D.Dense>? ids;
     private MemoryBuffer1D<Float3, Stride1D.Dense>? normal;
@@ -112,11 +114,11 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         var indirect = scene.View.IndirectLight && !camera.Moves && (lights.Any(l => l.Kind != LightKind.Ambient) || shapes.Any(s => s.Glow > 0f));
         var restart = !indirect ? 0 : sample >= 64 ? 64 : sample >= 16 ? 16 : 0;
         if (sample == 1)
-            add(blocks, blockSize, 1, color!.View, (sum ??= accelerator.Allocate1D<Float3>(pixels)).View);
+            add(blocks, blockSize, 1, color!.View, excess!.View, (sum ??= accelerator.Allocate1D<Float3>(pixels)).View);
         var (things, lamps, tree, faces, tables) = (shapeInput.Upload(shapes), lightInput.Upload(lights), nodeInput.Upload(nodes), triangleInput.Upload(triangles), warmthInput.Upload(warmth));
         // 画面の初めの画像は、ざらついた面の映り込みを別に求めて、ノイズを除く。
         var denoise = smooth && sample == 0 && shapes.Any(s => s.Rough >= GrainyFrom);
-        trace(blocks, blockSize, denoise ? view with { GlossRays = SeparateReflections } : view, things, lamps, tree, faces, tables, color!.View, depth!.View, normal!.View, ids!.View);
+        trace(blocks, blockSize, denoise ? view with { GlossRays = SeparateReflections } : view, things, lamps, tree, faces, tables, color!.View, depth!.View, normal!.View, ids!.View, excess!.View);
         // 続けて足す画像は、光線の位置をずらすので、平均するうちに輪郭が滑らかになる。
         if (denoise)
             DenoiseGloss(blocks, view, things, lamps, tree, faces, tables);
@@ -136,7 +138,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             handle(blocks, blockSize, view, GizmoData.Create(gizmo, camera, width, height), color.View);
         if (sample > 0)
         {
-            add(blocks, blockSize, sample == restart ? 1 : 0, color.View, sum!.View);
+            add(blocks, blockSize, sample == restart ? 1 : 0, color.View, excess!.View, sum!.View);
             if (read)
                 average(blocks, blockSize, 1f / (sample - restart + 1), sum.View, color.View);
         }
@@ -185,6 +187,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         depth?.Dispose();
         normal?.Dispose();
         ids?.Dispose();
+        excess?.Dispose();
         edges?.Dispose();
         reflected?.Dispose();
         variance?.Dispose();
@@ -209,6 +212,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         depth = accelerator.Allocate1D<float>(pixels);
         normal = accelerator.Allocate1D<Float3>(pixels);
         ids = accelerator.Allocate1D<int>(pixels);
+        excess = accelerator.Allocate1D<Float3>(pixels);
         staging = accelerator.AllocatePageLocked1D<uint>(pixels);
     }
 
@@ -722,19 +726,19 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         result[index] = Nearest(new(0f, 0f, 0f), Ray(camera, pixel), 0f, camera, shapes, nodes, triangles).Id;
 
     private static void TraceBlock(Index1D block, int size, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights,
-        ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth, ArrayView<uint> color, ArrayView<float> depth, ArrayView<Float3> normal, ArrayView<int> ids)
+        ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth, ArrayView<uint> color, ArrayView<float> depth, ArrayView<Float3> normal, ArrayView<int> ids, ArrayView<Float3> excess)
     {
         for (var n = 0; n < size; n++)
         {
             var i = Blocks.Pixel(block, n, size, color.IntLength);
             if (i >= color.IntLength)
                 break;
-            Trace(i, camera, shapes, lights, nodes, triangles, warmth, color, depth, normal, ids);
+            Trace(i, camera, shapes, lights, nodes, triangles, warmth, color, depth, normal, ids, excess);
         }
     }
 
     private static void Trace(int index, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights,
-        ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth, ArrayView<uint> color, ArrayView<float> depth, ArrayView<Float3> normal, ArrayView<int> ids)
+        ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth, ArrayView<uint> color, ArrayView<float> depth, ArrayView<Float3> normal, ArrayView<int> ids, ArrayView<Float3> excess)
     {
         var d = Ray(camera, index);
         var (best, id) = Nearest(new(0f, 0f, 0f), d, 0f, camera, shapes, nodes, triangles);
@@ -743,6 +747,10 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             normal[index] = Facing(best, d).Normal;
         var seen = Seen(d, best, id, camera, shapes, lights, nodes, triangles, warmth);
         color[index] = Pack(new(Srgb(seen.X), Srgb(seen.Y), Srgb(seen.Z)));
+        // 超えた分を残すのは、ざらついた面だけ。そこの明るさの差は映り込みの光線のばらつきなので、平均してから切る。
+        // ほかの面の差は主に画素の中の場所の違いで、切ってから平均しないと、明るすぎる面の輪郭がぎざぎざになる。
+        var rough = id >= 0 && shapes[id].Index == 0f && shapes[id].Mirrors && shapes[id].Rough > 0f;
+        excess[index] = rough ? new(XMath.Max(seen.X - 1f, 0f), XMath.Max(seen.Y - 1f, 0f), XMath.Max(seen.Z - 1f, 0f)) : new(0f, 0f, 0f);
     }
 
     /// <summary>カメラから d の向きの光線が物体 id に当たった時に、見える光の量。何にも当たらなければ id は負。</summary>
@@ -1099,7 +1107,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     private static Float3 AxisColor(int axis) =>
         axis == 0 ? new(0.95f, 0.3f, 0.3f) : axis == 1 ? new(0.35f, 0.8f, 0.35f) : new(0.35f, 0.55f, 1f);
 
-    private static void AddBlock(Index1D block, int size, int first, ArrayView<uint> color, ArrayView<Float3> sum)
+    private static void AddBlock(Index1D block, int size, int first, ArrayView<uint> color, ArrayView<Float3> excess, ArrayView<Float3> sum)
     {
         for (var n = 0; n < size; n++)
         {
@@ -1107,7 +1115,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             if (i >= color.IntLength)
                 break;
             var c = color[i];
-            var light = new Float3(Linear(c & 255), Linear(c >> 8 & 255), Linear(c >> 16 & 255));
+            var light = new Float3(Linear(c & 255), Linear(c >> 8 & 255), Linear(c >> 16 & 255)) + excess[i];
             sum[i] = first != 0 ? light : sum[i] + light;
         }
     }
