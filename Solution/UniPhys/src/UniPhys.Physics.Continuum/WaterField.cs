@@ -19,7 +19,7 @@ public sealed class WaterField : IDisposable
     /// <param name="wholes">まとまって動く剛体の番号。</param>
     /// <param name="maxCells">格子の数の目安。</param>
     /// <param name="step">Run に渡す時間。</param>
-    public WaterField(Accelerator accelerator, FluidMaterial material, BodyShape shape, Vector3D velocity, Vector3D gravity, RigidSolver? solids, IReadOnlyList<(Vector3D Min, Vector3D Max, bool Fixed)> boxes, IReadOnlyList<int[]> wholes, long maxCells, double step, WaterHeat? heat = null, IReadOnlySet<int>? held = null, IWaterSoft? soft = null, IReadOnlyList<ContinuumBody>? softBodies = null)
+    public WaterField(Accelerator accelerator, FluidMaterial material, BodyShape shape, Vector3D velocity, Vector3D gravity, RigidSolver? solids, IReadOnlyList<(Vector3D Min, Vector3D Max, bool Fixed)> boxes, IReadOnlyList<int[]> wholes, long maxCells, double step, WaterHeat? heat = null, IReadOnlySet<int>? held = null, IMatter? soft = null, IReadOnlyList<ContinuumBody>? softBodies = null)
     {
         (Heat, this.soft) = (heat, soft);
         (this.gravity, this.solids, density, viscosity) = (gravity, solids, material.Density, material.Viscosity);
@@ -187,7 +187,7 @@ public sealed class WaterField : IDisposable
 
     private readonly ConservedTotals initial;
     private readonly (Vector3D Momentum, Vector3D Angular) started;
-    private readonly IWaterSoft? soft;
+    private readonly IMatter? soft;
     public double CellSize { get; }
     public long Cells => grid.Cells;
     /// <summary>計算する領域の大きさ。端は、動かない壁とみなす。</summary>

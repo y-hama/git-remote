@@ -1,4 +1,4 @@
-using UniPhys.Core;
+﻿using UniPhys.Core;
 
 namespace UniPhys.Physics.Continuum;
 
@@ -62,6 +62,12 @@ public sealed class GasField : IRemoteForces
     /// <summary>動く物体が、前に調べた時にあったか。</summary>
     private readonly bool[] present;
     private readonly double[] volumes, starts;
+    /// <summary>弾性体の表面が動いて、気体が広がった体積 [m³] と、前に調べた時の広がる速さ [m³/s]。</summary>
+    private readonly double[] swept, sweeping;
+    /// <summary>容器から弾性体に働く力と、原点のまわりのモーメント。</summary>
+    private (Vector3D Force, Vector3D Moment) soft;
+    /// <summary>圧力を受けた弾性体の、最も速い速さ [m/s]。</summary>
+    private double softFastest;
     /// <summary>領域と動く物体の組ごとの、端を横切る断面。</summary>
     private List<(Vector3D At, Vector3D Area)>[,] cuts;
 
@@ -73,6 +79,7 @@ public sealed class GasField : IRemoteForces
         present = [.. movers.Select(m => solids.Present(m.Index))];
         starts = [.. regions.Select(r => r.Volume * (1 - Filled(r, p => bodies.Index().Any(b => solids.Present(b.Index) && b.Item.Contains(p)))))];
         volumes = [.. starts];
+        (swept, sweeping) = (new double[this.regions.Length], new double[this.regions.Length]);
         places = [.. movers.Select(m => solids.Placement(m.Index))];
         cuts = Cut();
         Crossed = [.. regions.Select((_, r) => Open(r) > 0)];
@@ -81,17 +88,20 @@ public sealed class GasField : IRemoteForces
 
     public int Count => regions.Length;
     /// <summary>気体が占める体積 [m³]。</summary>
-    public IReadOnlyList<double> Volumes => volumes;
-    public double Pressure(int gas) => regions[gas].Pressure * Math.Pow(starts[gas] / volumes[gas], regions[gas].Ratio);
-    public double Temperature(int gas) => regions[gas].Temperature * Math.Pow(starts[gas] / volumes[gas], regions[gas].Ratio - 1);
+    public IReadOnlyList<double> Volumes => volumes.Zip(swept, (v, d) => v + d).ToArray();
+    private double Volume(int gas) => volumes[gas] + swept[gas];
+    /// <summary>直前の <see cref="Press"/> で弾性体に加えた力と、原点のまわりのモーメント。容器が受け持つ。</summary>
+    public (Vector3D Force, Vector3D Moment) Given => soft;
+    public double Pressure(int gas) => regions[gas].Pressure * Math.Pow(starts[gas] / Volume(gas), regions[gas].Ratio);
+    public double Temperature(int gas) => regions[gas].Temperature * Math.Pow(starts[gas] / Volume(gas), regions[gas].Ratio - 1);
     /// <summary>気体の内部エネルギーと、外の圧力に逆らって広がった分 [J]。</summary>
-    public double Energy => regions.Select((r, i) => volumes[i] * (Pressure(i) / (r.Ratio - 1) + r.Outside)).Sum();
+    public double Energy => regions.Select((r, i) => Volume(i) * (Pressure(i) / (r.Ratio - 1) + r.Outside)).Sum();
     /// <summary>端を横切る物体が、今までにあったか。</summary>
     public bool[] Crossed { get; }
     /// <summary>端を横切る断面の広さ [m²]。</summary>
     public double Open(int gas) => Enumerable.Range(0, movers.Length).Sum(m => cuts[gas, m].Sum(c => c.Area.Length));
     /// <summary>端を横切る物体の、最も速い速さ [m/s]。</summary>
-    public double Fastest => (from g in Enumerable.Range(0, regions.Length) from m in Enumerable.Range(0, movers.Length) where cuts[g, m].Count > 0 select solids.VelocityAt(movers[m].Index, Middle(cuts[g, m])).Length).DefaultIfEmpty(0).Max();
+    public double Fastest => Math.Max(softFastest, (from g in Enumerable.Range(0, regions.Length) from m in Enumerable.Range(0, movers.Length) where cuts[g, m].Count > 0 select solids.VelocityAt(movers[m].Index, Middle(cuts[g, m])).Length).DefaultIfEmpty(0).Max());
 
     /// <summary>気体のばねで物体が揺れる周期と、体積が変わる速さに合わせる。</summary>
     public double LongestStep
@@ -104,8 +114,8 @@ public sealed class GasField : IRemoteForces
                     if (cuts[g, m] is { Count: > 0 } cut)
                     {
                         var (area, hold) = (cut.Aggregate(Vector3D.Zero, (sum, c) => sum + c.Area).Length, solids.Hold(movers[m].Index));
-                        var pace = area * Math.Sqrt(regions[g].Ratio * Pressure(g) * hold.Lightness / volumes[g]);
-                        var rate = area * solids.VelocityAt(movers[m].Index, Middle(cut)).Length / volumes[g];
+                        var pace = area * Math.Sqrt(regions[g].Ratio * Pressure(g) * hold.Lightness / Volume(g));
+                        var rate = area * solids.VelocityAt(movers[m].Index, Middle(cut)).Length / Volume(g);
                         step = Math.Min(step, 0.05 / Math.Max(pace, rate));
                     }
             return step;
@@ -158,6 +168,101 @@ public sealed class GasField : IRemoteForces
                     pushes.Add((RemoteForces.Outside, -force, at, -moment));
                 }
         return pushes;
+    }
+
+    /// <summary>
+    /// 弾性体の表面の動きで気体が広がった分を足し、気体の圧力が弾性体の表面に与える加速度を返す。
+    /// 体積の割合 χ の傾きが表面なので、力の密度は (p − 外の圧力) ∇χ。密度で重みを付けた 2(p − 外の圧力)∇χ/ρ を加速度とする
+    /// （格子の力を足すと、表面の形によらず、差圧 × 断面積になる）。
+    /// 広がる速さは、この力の向きの重み 2∇χ と表面の速度の積の和で求める。力がする仕事と気体が失うエネルギーが一致し、縮んだ弾性体の表面の動きも数えられる。
+    /// </summary>
+    /// <param name="pieces">弾性体の一片。</param>
+    /// <param name="solid">剛体の中か。剛体と触れている面には、気体が入らない。</param>
+    /// <param name="elapsed">前に呼んでから進んだ時間 [s]。0 は時刻0で、弾性体が占める分を気体の始めの体積から除く。</param>
+    public Func<Vector3D, double, Vector3D> Press(IReadOnlyList<MatterPiece> pieces, Func<Vector3D, bool> solid, double elapsed)
+    {
+        if (elapsed == 0)
+            for (var g = 0; g < regions.Length; g++)
+            {
+                var filling = pieces.Sum(p => p.Volume * Share(regions[g], p.Position, p.Size));
+                (starts[g], volumes[g]) = (starts[g] - filling, volumes[g] - filling);
+            }
+        (soft, softFastest) = (default, 0);
+        if (pieces.Count == 0)
+            return (_, _) => default;
+        var (size, origin) = (pieces[0].Size, pieces[0].Position);
+        var filled = new Dictionary<(int, int, int), double>();
+        foreach (var piece in pieces)
+            Spread((piece.Position - origin) * (1 / size), (at, weight) => filled[at] = filled.GetValueOrDefault(at) + weight * piece.Volume / (size * size * size));
+        double Fill(int x, int y, int z) => filled.TryGetValue((x, y, z), out var own) && own >= 1 ? 1 : solid(origin + new Vector3D(x, y, z) * size) ? 1 : own;
+        var slopes = new Dictionary<(int, int, int), Vector3D>();
+        foreach (var piece in pieces)
+            Spread((piece.Position - origin) * (1 / size), (at, _) =>
+            {
+                var (x, y, z) = at;
+                if (!slopes.ContainsKey(at))
+                    slopes[at] = new Vector3D(Fill(x + 1, y, z) - Fill(x - 1, y, z), Fill(x, y + 1, z) - Fill(x, y - 1, z), Fill(x, y, z + 1) - Fill(x, y, z - 1)) * (1 / (2 * size));
+            });
+        Vector3D Slope(Vector3D position)
+        {
+            var slope = Vector3D.Zero;
+            Spread((position - origin) * (1 / size), (at, weight) => slope += slopes.GetValueOrDefault(at) * weight);
+            return slope;
+        }
+        var rates = new double[regions.Length];
+        foreach (var piece in pieces)
+        {
+            var normal = Slope(piece.Position) * (2 * piece.Volume);
+            for (var g = 0; g < regions.Length; g++)
+            {
+                var inside = normal * Share(regions[g], piece.Position, piece.Size);
+                rates[g] += Vector3D.Dot(inside, piece.Velocity);
+            }
+        }
+        for (var g = 0; g < regions.Length; g++)
+        {
+            swept[g] += (sweeping[g] + rates[g]) / 2 * elapsed;
+            sweeping[g] = rates[g];
+        }
+        double[] over = [.. regions.Select((r, g) => Pressure(g) - r.Outside)];
+        Vector3D Push(Vector3D position)
+        {
+            var within = 0.0;
+            for (var g = 0; g < regions.Length; g++)
+                within += over[g] * Share(regions[g], position, size);
+            return within == 0 ? default : Slope(position) * (2 * within);
+        }
+        foreach (var piece in pieces)
+        {
+            var force = Push(piece.Position) * piece.Volume;
+            soft = (soft.Force + force, soft.Moment + Vector3D.Cross(piece.Position, force));
+            if (force != default)
+                softFastest = Math.Max(softFastest, piece.Velocity.Length);
+        }
+        return (position, density) => Push(position) * (1 / density);
+    }
+
+    /// <summary>格子の座標の点を、まわりの8点に直線で配る。</summary>
+    private static void Spread(Vector3D at, Action<(int, int, int), double> visit)
+    {
+        var (x, y, z) = ((int)Math.Floor(at.X), (int)Math.Floor(at.Y), (int)Math.Floor(at.Z));
+        var (a, b, c) = (at.X - x, at.Y - y, at.Z - z);
+        for (var k = 0; k < 8; k++)
+        {
+            var weight = ((k & 1) == 0 ? 1 - a : a) * ((k & 2) == 0 ? 1 - b : b) * ((k & 4) == 0 ? 1 - c : c);
+            if (weight > 1e-9)
+                visit((x + (k & 1), y + (k >> 1 & 1), z + (k >> 2)), weight);
+        }
+    }
+
+    /// <summary>中心 at、1辺 size の立方体のうち、領域の中にある割合。立方体は領域の向きにそろえて数える。</summary>
+    private static double Share(GasRegion region, Vector3D at, double size)
+    {
+        var q = region.Pose.Inverse().Transform(at);
+        double Along(double half, double x) => Math.Clamp((Math.Min(x + size / 2, half) - Math.Max(x - size / 2, -half)) / size, 0, 1);
+        return region.IsRound
+            ? Math.Clamp((region.Half.X - Math.Sqrt(q.X * q.X + q.Y * q.Y)) / size + 0.5, 0, 1) * Along(region.Half.Z, q.Z)
+            : Along(region.Half.X, q.X) * Along(region.Half.Y, q.Y) * Along(region.Half.Z, q.Z);
     }
 
     private static Vector3D Middle(List<(Vector3D At, Vector3D Area)> cut) => cut.Aggregate((Sum: Vector3D.Zero, Area: 0.0), (s, c) => (s.Sum + c.At * c.Area.Length, s.Area + c.Area.Length)) is var t ? t.Sum * (1 / t.Area) : default;
