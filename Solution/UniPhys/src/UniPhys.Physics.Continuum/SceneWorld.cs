@@ -855,6 +855,10 @@ public sealed class SceneWorld : IWorld
             {
                 Advice = new("結果に解き残しの誤差があります。格子の細かさ、物の大きさや材質の極端な差を見直してください", "The result contains unsolved error. Check the detail level and extreme differences in size or material"),
             };
+        if (water is not null && churned > 0)
+            yield return new(new("水で失われたエネルギー", "Energy lost in the water"),
+                new($"全エネルギーの収支から消えた {churned:G3} J を、熱になったとみなした", $"{churned:G3} J missing from the energy budget is counted as heat"),
+                new("砕ける、混ざるなどの実際の損失と、格子で解くことによる数値の損失を、分けていない。後者は格子を細かくすると減る", "Real losses (breaking, mixing) and numerical losses of the grid are not separated; the latter shrinks on finer grids"));
         if (motion?.Unfinished is { } short_ && (short_.Unsettled > 0 || short_.Cut > 0))
         {
             // 重力が1刻みで変える速さに比べた大きさ。解けたとみなす大きさを超える解き残しは、誤りとして知らせる。
