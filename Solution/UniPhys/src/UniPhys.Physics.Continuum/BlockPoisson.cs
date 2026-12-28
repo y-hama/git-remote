@@ -16,61 +16,51 @@ public sealed class BlockPoisson : IDisposable
 {
     private const int Block = 256;
 
-    private sealed class Level : IDisposable
+    /// <summary>まとまりごとの、格子の番号の始まりと段。カーネルは、隣の番号を位置から直接求める。表を持たないので、細かさを変える手間は小さい。</summary>
+    public struct Layout
     {
-        public required BlockGrid Grid;
-        public required Sparse A;
-        public required MemoryBuffer1D<float, Stride1D.Dense> Diagonal, X, B, R;
-        /// <summary>この格子の値を、1段粗い格子の番号へ集める表と、その逆。</summary>
-        public Sparse? Restrict, Prolong;
-        public void Dispose()
+        public ArrayView<int> First, Depth;
+        public int X, Y, Z;
+
+        public readonly int Block(int x, int y, int z) => (z * Y + y) * X + x;
+
+        /// <summary>最も細かい格子の位置を含む格子の番号と1辺。領域の外なら -1。</summary>
+        public readonly int Find(int x, int y, int z, out int size)
         {
-            foreach (var d in new IDisposable?[] { A, Diagonal, X, B, R, Restrict, Prolong })
-                d?.Dispose();
+            size = 0;
+            if (x < 0 || y < 0 || z < 0 || x >= X * BlockGrid.Side || y >= Y * BlockGrid.Side || z >= Z * BlockGrid.Side)
+                return -1;
+            var b = Block(x / BlockGrid.Side, y / BlockGrid.Side, z / BlockGrid.Side);
+            var l = Depth[b];
+            var n = BlockGrid.Side >> l;
+            size = 1 << l;
+            return First[b] + (((z % BlockGrid.Side) >> l) * n + ((y % BlockGrid.Side) >> l)) * n + ((x % BlockGrid.Side) >> l);
         }
     }
 
-    /// <summary>行ごとに、列の番号と値を並べた行列。</summary>
-    private sealed class Sparse : IDisposable
+    private sealed class Level : IDisposable
     {
-        public readonly int Rows;
-        public readonly MemoryBuffer1D<int, Stride1D.Dense> Start, Column;
-        public readonly MemoryBuffer1D<float, Stride1D.Dense> Value;
-
-        public Sparse(Accelerator accelerator, IReadOnlyList<Dictionary<int, float>> rows)
-        {
-            Rows = rows.Count;
-            var start = new int[Rows + 1];
-            for (var i = 0; i < Rows; i++)
-                start[i + 1] = start[i] + rows[i].Count;
-            var (column, value) = (new int[Math.Max(1, start[Rows])], new float[Math.Max(1, start[Rows])]);
-            for (var i = 0; i < Rows; i++)
-            {
-                var k = start[i];
-                foreach (var (c, v) in rows[i])
-                    (column[k], value[k++]) = (c, v);
-            }
-            Start = accelerator.Allocate1D(start);
-            Column = accelerator.Allocate1D(column);
-            Value = accelerator.Allocate1D(value);
-        }
-
+        public required BlockGrid Grid;
+        public required Layout Layout;
+        public required MemoryBuffer1D<int, Stride1D.Dense> First, Depth;
+        public required MemoryBuffer1D<float, Stride1D.Dense> Diagonal, X, B, R;
+        public int Blocks => Grid.X * Grid.Y * Grid.Z;
         public void Dispose()
         {
-            Start.Dispose();
-            Column.Dispose();
-            Value.Dispose();
+            foreach (var d in new IDisposable[] { First, Depth, Diagonal, X, B, R })
+                d.Dispose();
         }
     }
 
     private readonly Accelerator accelerator;
     private readonly List<Level> levels = [];
-    private readonly Sparse correction;
-    private readonly List<Face> faces;
-    private readonly List<Dictionary<int, float>> gradients;
+    private (List<Face> Faces, List<Dictionary<int, float>> Gradient)? assembled;
     private readonly MemoryBuffer1D<float, Stride1D.Dense> x, rhs, given, r, z, d, q, partial;
     private readonly Reduction<float> reduction;
-    private readonly Action<Index1D, ArrayView<int>, ArrayView<int>, ArrayView<float>, ArrayView<float>, ArrayView<float>, ArrayView<float>, float, float> apply;
+    private readonly Action<Index1D, Layout, ArrayView<float>, ArrayView<float>, ArrayView<float>, float, float, int> apply;
+    private readonly Action<Index1D, Layout, ArrayView<float>> diagonal;
+    private readonly Action<Index1D, Layout, Layout, ArrayView<float>, ArrayView<float>> restrict;
+    private readonly Action<Index1D, Layout, Layout, ArrayView<float>, ArrayView<float>> prolong;
     private readonly Action<Index1D, ArrayView<float>, ArrayView<float>, ArrayView<float>, float> relax;
     private readonly Action<Index1D, ArrayView<float>, ArrayView<float>, float, float> combine;
     private readonly Action<Index1D, ArrayView<float>, ArrayView<float>, ArrayView<float>> dot;
@@ -82,7 +72,10 @@ public sealed class BlockPoisson : IDisposable
     public BlockPoisson(Accelerator accelerator, BlockGrid grid)
     {
         (this.accelerator, Grid) = (accelerator, grid);
-        apply = accelerator.LoadAutoGroupedStreamKernel<Index1D, ArrayView<int>, ArrayView<int>, ArrayView<float>, ArrayView<float>, ArrayView<float>, ArrayView<float>, float, float>(ApplyKernel);
+        apply = accelerator.LoadAutoGroupedStreamKernel<Index1D, Layout, ArrayView<float>, ArrayView<float>, ArrayView<float>, float, float, int>(ApplyKernel);
+        diagonal = accelerator.LoadAutoGroupedStreamKernel<Index1D, Layout, ArrayView<float>>(DiagonalKernel);
+        restrict = accelerator.LoadAutoGroupedStreamKernel<Index1D, Layout, Layout, ArrayView<float>, ArrayView<float>>(RestrictKernel);
+        prolong = accelerator.LoadAutoGroupedStreamKernel<Index1D, Layout, Layout, ArrayView<float>, ArrayView<float>>(ProlongKernel);
         relax = accelerator.LoadAutoGroupedStreamKernel<Index1D, ArrayView<float>, ArrayView<float>, ArrayView<float>, float>(RelaxKernel);
         combine = accelerator.LoadAutoGroupedStreamKernel<Index1D, ArrayView<float>, ArrayView<float>, float, float>(CombineKernel);
         dot = accelerator.LoadAutoGroupedStreamKernel<Index1D, ArrayView<float>, ArrayView<float>, ArrayView<float>>(DotKernel);
@@ -91,32 +84,23 @@ public sealed class BlockPoisson : IDisposable
         for (var least = 0; least < BlockGrid.Levels; least++)
         {
             var g = least == 0 ? grid : grid.Coarser(least);
-            var rows = Matrix(g);
-            var diagonal = rows.Select((row, i) => row[i]).ToArray();
-            levels.Add(new()
+            var count = g.X * g.Y * g.Z;
+            var (first, depth) = (new int[count], new int[count]);
+            for (var (b, at) = (0, 0); b < count; b++)
             {
-                Grid = g, A = new(accelerator, rows), Diagonal = accelerator.Allocate1D(diagonal),
-                X = accelerator.Allocate1D<float>(g.Cells), B = accelerator.Allocate1D<float>(g.Cells), R = accelerator.Allocate1D<float>(g.Cells),
-            });
-        }
-        for (var l = 0; l + 1 < levels.Count; l++)
-        {
-            var (fine, coarse) = (levels[l].Grid, levels[l + 1].Grid);
-            var (down, up) = (new Dictionary<int, float>[coarse.Cells], new Dictionary<int, float>[fine.Cells]);
-            for (var i = 0; i < down.Length; i++)
-                down[i] = [];
-            var k = 0;
-            foreach (var (cx, cy, cz, _) in fine.Each())
-            {
-                var parent = coarse.Find(cx, cy, cz);
-                down[parent][k] = 1;
-                up[k++] = new() { [parent] = 1 };
+                (first[b], depth[b]) = (at, g.Level(b % g.X, b / g.X % g.Y, b / (g.X * g.Y)));
+                var n = BlockGrid.Side >> depth[b];
+                at += n * n * n;
             }
-            (levels[l].Restrict, levels[l].Prolong) = (new(accelerator, down), new(accelerator, up));
+            var (firsts, depths) = (accelerator.Allocate1D(first), accelerator.Allocate1D(depth));
+            var level = new Level
+            {
+                Grid = g, First = firsts, Depth = depths, Layout = new() { First = firsts.View, Depth = depths.View, X = g.X, Y = g.Y, Z = g.Z },
+                Diagonal = accelerator.Allocate1D<float>(g.Cells), X = accelerator.Allocate1D<float>(g.Cells), B = accelerator.Allocate1D<float>(g.Cells), R = accelerator.Allocate1D<float>(g.Cells),
+            };
+            diagonal(level.Blocks, level.Layout, level.Diagonal.View);
+            levels.Add(level);
         }
-        var assembled = Assemble(grid);
-        (faces, gradients) = (assembled.Faces, assembled.Gradient);
-        correction = new(accelerator, assembled.Correction);
         MemoryBuffer1D<float, Stride1D.Dense> New() => accelerator.Allocate1D<float>(grid.Cells);
         (x, rhs, given, r, z, d, q, partial) = (New(), New(), New(), New(), New(), New(), New(), accelerator.Allocate1D<float>((grid.Cells + Block - 1) / Block));
         reduction = new(accelerator);
@@ -152,26 +136,6 @@ public sealed class BlockPoisson : IDisposable
         }
     }
 
-    private static List<Dictionary<int, float>> Matrix(BlockGrid g)
-    {
-        var cells = g.Each().ToArray();
-        var rows = new List<Dictionary<int, float>>(cells.Length);
-        for (var i = 0; i < cells.Length; i++)
-        {
-            var row = new Dictionary<int, float> { [i] = 0 };
-            foreach (var (n, area, other, _, _) in Neighbors(g, cells, i))
-            {
-                var w = 2f * area / (cells[i].Size + other.Size);
-                row[i] += w;
-                row[n] = row.GetValueOrDefault(n) - w;
-            }
-            if (OnTop(g, cells[i]))
-                row[i] += 2f * cells[i].Size;
-            rows.Add(row);
-        }
-        return rows;
-    }
-
     private static bool OnTop(BlockGrid g, (int X, int Y, int Z, int Size) c) => c.Y + c.Size == g.Y * BlockGrid.Side;
 
     private static double Middle((int X, int Y, int Z, int Size) c, int axis) => (axis == 0 ? c.X : axis == 1 ? c.Y : c.Z) + c.Size / 2.0;
@@ -181,13 +145,12 @@ public sealed class BlockPoisson : IDisposable
 
     /// <summary>
     /// 面ごとの、p の勾配の重み。大きさの違う格子の間では、粗い側の値を、その勾配で細かい格子の正面へずらしてから差を取る。
-    /// ずらす分は、解くために右辺へ移す行列（Correction）にも分けて返す。
+    /// <see cref="Project"/> で使う。解く時は、同じ式をカーネルで直接計算する。
     /// </summary>
-    private static (List<Face> Faces, List<Dictionary<int, float>> Gradient, List<Dictionary<int, float>> Correction) Assemble(BlockGrid g)
+    private static (List<Face> Faces, List<Dictionary<int, float>> Gradient) Assemble(BlockGrid g)
     {
         var cells = g.Each().ToArray();
         var (faces, gradients) = (new List<Face>(), new List<Dictionary<int, float>>());
-        var correction = cells.Select(_ => new Dictionary<int, float>()).ToList();
 
         // 軸 axis の向きの勾配の重み。両側の隣（細かければ平均）の値と位置の差で求める。隣が無い側は、自分を使う。
         Dictionary<int, double> Slope(int i, int axis)
@@ -242,9 +205,6 @@ public sealed class BlockPoisson : IDisposable
                             // 粗い側 j の値が p_j + ∇p_j・ずれ になる。way が負なら、j は差の引かれる側。
                             var v = (float)(way * offset * share / distance);
                             row[n] = row.GetValueOrDefault(n) + v;
-                            // 行列は -(流れ出る勾配の和)。
-                            correction[low][n] = correction[low].GetValueOrDefault(n) - area * v;
-                            correction[high][n] = correction[high].GetValueOrDefault(n) + area * v;
                         }
                     }
                 faces.Add(new(low, high, axis, area));
@@ -256,16 +216,17 @@ public sealed class BlockPoisson : IDisposable
                 gradients.Add(new() { [i] = -2f / cells[i].Size });
             }
         }
-        return (faces, gradients, correction);
+        return (faces, gradients);
     }
 
     /// <summary>面の並び。<see cref="Project"/> の速度は、この順に、軸の正の向きを正とする。</summary>
-    public IReadOnlyList<Face> Faces => faces;
+    public IReadOnlyList<Face> Faces => (assembled ??= Assemble(Grid)).Faces;
 
     /// <summary>面の速度から、どの格子でも流れ出る量が 0 になるように、圧力の勾配を引く。+y の外の面では p = 0。</summary>
     /// <returns>引いた圧力。</returns>
     public float[] Project(float[] velocity, double tolerance = 1e-6)
     {
+        var (faces, gradients) = assembled ??= Assemble(Grid);
         var source = new float[Grid.Cells];
         for (var f = 0; f < faces.Count; f++)
         {
@@ -301,11 +262,11 @@ public sealed class BlockPoisson : IDisposable
         if (scale == 0)
             return new float[Grid.Cells];
         var (corrections, iterations) = (0, 0);
-        var a = levels[0].A;
+        var a = levels[0];
         for (; corrections < 30; corrections++)
         {
             // rhs = 与えた右辺 - ずらす分。
-            Apply(correction, x.View, given.View, rhs.View, -1, 1);
+            Apply(a, x.View, given.View, rhs.View, -1, 1, correction: true);
             Apply(a, x.View, rhs.View, r.View, -1, 1);
             var residual = Math.Sqrt(Dot(r, r)) / scale;
             if (residual < tolerance)
@@ -344,7 +305,7 @@ public sealed class BlockPoisson : IDisposable
         {
             for (var k = 0; k < times; k++)
             {
-                Apply(level.A, output, b, level.R.View, -1, 1);
+                Apply(level, output, b, level.R.View, -1, 1);
                 relax(n, output, level.R.View, level.Diagonal.View, 0.8f);
             }
         }
@@ -355,17 +316,17 @@ public sealed class BlockPoisson : IDisposable
         }
         Smooth(2);
         var coarse = levels[l + 1];
-        Apply(level.A, output, b, level.R.View, -1, 1);
-        Apply(level.Restrict!, level.R.View, level.R.View, coarse.B.View, 1, 0);
+        Apply(level, output, b, level.R.View, -1, 1);
+        restrict(coarse.Blocks, level.Layout, coarse.Layout, level.R.View, coarse.B.View);
         Cycle(l + 1, coarse.B.View, coarse.X.View);
         // 値を一定として足し合わせた粗い格子は補正が小さめに出るので、2倍する。
-        Apply(level.Prolong!, coarse.X.View, output, output, 2, 1);
+        prolong(level.Blocks, level.Layout, coarse.Layout, coarse.X.View, output);
         Smooth(2);
     }
 
-    /// <summary>output = sign × (matrix × input) + keep × from。</summary>
-    private void Apply(Sparse matrix, ArrayView<float> input, ArrayView<float> from, ArrayView<float> output, float sign, float keep) =>
-        apply(matrix.Rows, matrix.Start.View, matrix.Column.View, matrix.Value.View, input, from, output, sign, keep);
+    /// <summary>output = sign × (行列 × input) + keep × from。correction なら、行列は大きさの違う格子の間のずらす分。</summary>
+    private void Apply(Level level, ArrayView<float> input, ArrayView<float> from, ArrayView<float> output, float sign, float keep, bool correction = false) =>
+        apply(level.Blocks, level.Layout, input, from, output, sign, keep, correction ? 1 : 0);
 
     private double Dot(MemoryBuffer1D<float, Stride1D.Dense> a, MemoryBuffer1D<float, Stride1D.Dense> b)
     {
@@ -373,12 +334,174 @@ public sealed class BlockPoisson : IDisposable
         return reduction.Read(partial.View, (int)partial.Length, 1, 1, 1)[0];
     }
 
-    private static void ApplyKernel(Index1D i, ArrayView<int> start, ArrayView<int> column, ArrayView<float> value, ArrayView<float> input, ArrayView<float> from, ArrayView<float> output, float sign, float keep)
+    private static void ApplyKernel(Index1D block, Layout g, ArrayView<float> p, ArrayView<float> from, ArrayView<float> output, float sign, float keep, int correction)
+    {
+        var l = g.Depth[block];
+        var (n, size) = (BlockGrid.Side >> l, 1 << l);
+        int bx = block % g.X * BlockGrid.Side, by = block / g.X % g.Y * BlockGrid.Side, bz = block / (g.X * g.Y) * BlockGrid.Side;
+        var i = g.First[block];
+        for (var cz = 0; cz < n; cz++)
+        for (var cy = 0; cy < n; cy++)
+        for (var cx = 0; cx < n; cx++, i++)
+        {
+            int x = bx + cx * size, y = by + cy * size, z = bz + cz * size;
+            var inner = cx > 0 && cy > 0 && cz > 0 && cx < n - 1 && cy < n - 1 && cz < n - 1;
+            float sum;
+            if (inner)
+                // まとまりの中は一様な格子。
+                sum = correction != 0 ? 0 : size * (6 * p[i] - p[i - 1] - p[i + 1] - p[i - n] - p[i + n] - p[i - n * n] - p[i + n * n]);
+            else
+                sum = Edge(g, p, i, x, y, z, size, correction);
+            output[i] = keep == 0 ? sign * sum : sign * sum + keep * from[i];
+        }
+    }
+
+    /// <summary>まとまりの端の格子の、行列との積の1行。</summary>
+    private static float Edge(Layout g, ArrayView<float> p, int i, int x, int y, int z, int size, int correction)
     {
         var sum = 0f;
-        for (var k = start[i]; k < start[i + 1]; k++)
-            sum += value[k] * input[column[k]];
-        output[i] = keep == 0 ? sign * sum : sign * sum + keep * from[i];
+        for (var side = 0; side < 6; side++)
+        {
+            var (axis, way) = (side / 2, side % 2 * 2 - 1);
+            var step = way > 0 ? size : -1;
+            var found = g.Find(x + (axis == 0 ? step : 0), y + (axis == 1 ? step : 0), z + (axis == 2 ? step : 0), out var other);
+            if (found < 0)
+                continue;
+            if (other == size)
+            {
+                if (correction == 0)
+                    sum += size * (p[i] - p[found]);
+            }
+            else if (other > size)
+            {
+                // 粗い隣。流れは w (p_j + ∇p_j・ずれ - p_i)。
+                var w = 2f * size * size / (size + other);
+                if (correction == 0)
+                    sum += w * (p[i] - p[found]);
+                else
+                    for (var t = 0; t < 3; t++)
+                        if (t != axis)
+                        {
+                            var at = t == 0 ? x : t == 1 ? y : z;
+                            var offset = at + size * 0.5f - (at / other * other + other * 0.5f);
+                            sum -= w * offset * Slope(g, p, found, x + (axis == 0 ? step : 0), y + (axis == 1 ? step : 0), z + (axis == 2 ? step : 0), other, t);
+                        }
+            }
+            else
+            {
+                // 細かい隣は4つ。
+                var half = size / 2;
+                var w = 2f * half * half / (size + half);
+                var (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+                for (var k = 0; k < 4; k++)
+                {
+                    int du = (k & 1) * half, dv = (k >> 1) * half;
+                    var n = g.Find(x + (axis == 0 ? step : u == 0 ? du : v == 0 ? dv : 0), y + (axis == 1 ? step : u == 1 ? du : v == 1 ? dv : 0), z + (axis == 2 ? step : u == 2 ? du : v == 2 ? dv : 0), out _);
+                    if (correction == 0)
+                        sum += w * (p[i] - p[n]);
+                    else
+                    {
+                        sum += w * (du + half * 0.5f - size * 0.5f) * Slope(g, p, i, x, y, z, size, u);
+                        sum += w * (dv + half * 0.5f - size * 0.5f) * Slope(g, p, i, x, y, z, size, v);
+                    }
+                }
+            }
+        }
+        // +y の外の面は、値を与える面。
+        if (correction == 0 && y + size == g.Y * BlockGrid.Side)
+            sum += 2f * size * p[i];
+        return sum;
+    }
+
+    /// <summary>位置 (x, y, z) を含む1辺 size の格子 i の、軸 axis の向きの勾配。両側の隣（細かければ平均）の値と位置の差で求め、隣が無い側は自分を使う。</summary>
+    private static float Slope(Layout g, ArrayView<float> p, int i, int x, int y, int z, int size, int axis)
+    {
+        x = x / size * size;
+        y = y / size * size;
+        z = z / size * size;
+        var own = (axis == 0 ? x : axis == 1 ? y : z) + size * 0.5f;
+        float low = p[i], high = p[i], from = own, to = own;
+        for (var way = 0; way < 2; way++)
+        {
+            var step = way > 0 ? size : -1;
+            var (nx, ny, nz) = (x + (axis == 0 ? step : 0), y + (axis == 1 ? step : 0), z + (axis == 2 ? step : 0));
+            var found = g.Find(nx, ny, nz, out var other);
+            if (found < 0)
+                continue;
+            float value, at;
+            if (other >= size)
+            {
+                value = p[found];
+                var start = axis == 0 ? nx : axis == 1 ? ny : nz;
+                at = (start < 0 ? 0 : start / other * other) + other * 0.5f;
+            }
+            else
+            {
+                var half = size / 2;
+                var (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+                value = 0;
+                for (var k = 0; k < 4; k++)
+                {
+                    int du = (k & 1) * half, dv = (k >> 1) * half;
+                    value += 0.25f * p[g.Find(nx + (u == 0 ? du : v == 0 ? dv : 0), ny + (u == 1 ? du : v == 1 ? dv : 0), nz + (u == 2 ? du : v == 2 ? dv : 0), out _)];
+                }
+                at = (way > 0 ? own + size * 0.5f + half * 0.5f : own - size * 0.5f - half * 0.5f);
+            }
+            if (way > 0)
+                (high, to) = (value, at);
+            else
+                (low, from) = (value, at);
+        }
+        return to > from ? (high - low) / (to - from) : 0;
+    }
+
+    private static void DiagonalKernel(Index1D block, Layout g, ArrayView<float> diagonal)
+    {
+        var l = g.Depth[block];
+        var (n, size) = (BlockGrid.Side >> l, 1 << l);
+        var i = g.First[block];
+        for (var k = 0; k < n * n * n; k++, i++)
+        {
+            int x = block % g.X * BlockGrid.Side + k % n * size, y = block / g.X % g.Y * BlockGrid.Side + k / n % n * size, z = block / (g.X * g.Y) * BlockGrid.Side + k / (n * n) * size;
+            var sum = y + size == g.Y * BlockGrid.Side ? 2f * size : 0f;
+            for (var side = 0; side < 6; side++)
+            {
+                var (axis, step) = (side / 2, side % 2 > 0 ? size : -1);
+                if (g.Find(x + (axis == 0 ? step : 0), y + (axis == 1 ? step : 0), z + (axis == 2 ? step : 0), out var other) < 0)
+                    continue;
+                sum += other >= size ? 2f * size * size / (size + other) : 4 * (2f * other * other / (size + other));
+            }
+            diagonal[i] = sum;
+        }
+    }
+
+    /// <summary>細かい方の残りを、同じ場所の粗い格子へ足し合わせる。まとまりの中だけで決まる。</summary>
+    private static void RestrictKernel(Index1D block, Layout fine, Layout coarse, ArrayView<float> from, ArrayView<float> to)
+    {
+        int l = fine.Depth[block], m = coarse.Depth[block];
+        int n = BlockGrid.Side >> l, c = BlockGrid.Side >> m, ratio = 1 << (m - l);
+        for (var k = 0; k < c * c * c; k++)
+        {
+            var sum = 0f;
+            for (var j = 0; j < ratio * ratio * ratio; j++)
+            {
+                int x = k % c * ratio + j % ratio, y = k / c % c * ratio + j / ratio % ratio, z = k / (c * c) * ratio + j / (ratio * ratio);
+                sum += from[fine.First[block] + (z * n + y) * n + x];
+            }
+            to[coarse.First[block] + k] = sum;
+        }
+    }
+
+    /// <summary>粗い方の解を足す。値を一定として足し合わせた粗い格子は補正が小さめに出るので、2倍する。</summary>
+    private static void ProlongKernel(Index1D block, Layout fine, Layout coarse, ArrayView<float> from, ArrayView<float> to)
+    {
+        int l = fine.Depth[block], m = coarse.Depth[block];
+        int n = BlockGrid.Side >> l, c = BlockGrid.Side >> m, shift = m - l;
+        for (var k = 0; k < n * n * n; k++)
+        {
+            int x = (k % n) >> shift, y = (k / n % n) >> shift, z = (k / (n * n)) >> shift;
+            to[fine.First[block] + k] += 2 * from[coarse.First[block] + (z * c + y) * c + x];
+        }
     }
 
     private static void RelaxKernel(Index1D i, ArrayView<float> x, ArrayView<float> residual, ArrayView<float> diagonal, float factor) => x[i] += factor * residual[i] / diagonal[i];
@@ -399,7 +522,7 @@ public sealed class BlockPoisson : IDisposable
     {
         foreach (var l in levels)
             l.Dispose();
-        foreach (var d in new IDisposable[] { correction, x, rhs, given, r, z, d, q, partial, reduction })
+        foreach (var d in new IDisposable[] { x, rhs, given, r, z, d, q, partial, reduction })
             d.Dispose();
     }
 }
