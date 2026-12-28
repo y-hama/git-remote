@@ -179,9 +179,26 @@ public sealed class PushTests : IDisposable
         Assert.Equal(ball.Id, Assert.Single(part.Roots));
     }
 
+    [Fact]
+    public void 実際の流体の中でも_押す力と回す力で舟が動く()
+    {
+        var setup = Setup("push-boat");
+        using var world = new UserWorld(Accelerator, setup.Unit, setup.Code, setup.Properties with { Units = 1, Fluid = true, TrialTime = 100 }, _ => null, _ => null, 1, free: true, fluid: true);
+        var boat = setup.Unit.InTreeOrder().OfType<SceneObject>().Single(o => o.Code == "Boat").Id;
+        Pose Now() => world.Poses().Single(p => p.Id == boat).Pose;
+        var from = Now();
+        Run(world, 24, 1, 0);
+        var went = Now().Position - from.Position;
+        Assert.True(went.X > 0.02, $"前へ進む: {went}");
+        Assert.True(Assert.Single(world.Pushes(), p => !p.Spin).Strength.X > 0.9);
+        Run(world, 24, 0, 1);
+        Assert.True(Now().Rotation.Rotate(Vector3D.UnitX).Y > 0.02, $"左へ回る: {Now().Rotation.Rotate(Vector3D.UnitX)}");
+    }
+
     [Theory]
     [InlineData("push-ball")]
     [InlineData("push-car")]
+    [InlineData("push-boat")]
     public void 例の学習設定は_そのまま作れる(string name)
     {
         var setup = Setup(name);

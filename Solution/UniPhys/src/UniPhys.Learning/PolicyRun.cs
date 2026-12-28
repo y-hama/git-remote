@@ -249,8 +249,7 @@ public sealed class PolicyRun : IDisposable
                     stop.Token.WaitHandle.WaitOne(100);
                     continue;
                 }
-                // 力を出させる行動は、実際の流体ではまだ解けないので、比べない。
-                if (real is null && running.World.Wet && !running.World.Pushing)
+                if (real is null && running.World.Wet)
                 {
                     real = new(this, scene, fluid: true);
                     (start, elapsed) = ((real.World.Posture().Center, running.World.Posture().Center), 0);

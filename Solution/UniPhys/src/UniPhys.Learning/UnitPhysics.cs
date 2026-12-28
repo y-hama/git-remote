@@ -112,8 +112,30 @@ internal sealed class FluidPhysics : IUnitPhysics
         }
     };
 
-    public Action<ArrayView<float>, int> Pusher(IReadOnlyList<(Guid Body, int Action, Vector3D Force, Vector3D Moment, bool World)> pushes) =>
-        throw new BatchException("実際の流体の中では、物に力を出させる行動（Push、Spin）は、まだ使えません");
+    /// <summary>決まりは BatchExchange.Push と同じ。行動は ±1 にそろえ、物の向きの力は判断の時の向きで世界の向きに直し、同じ物への力は合計する。</summary>
+    public Action<ArrayView<float>, int> Pusher(IReadOnlyList<(Guid Body, int Action, Vector3D Force, Vector3D Moment, bool World)> pushes)
+    {
+        if (pushes.Any(p => !world.Loadable(p.Body)))
+            throw new BatchException("動かない物には、力を加えられません");
+        var bodies = pushes.GroupBy(p => p.Body).ToArray();
+        return (actions, stride) =>
+        {
+            var chosen = actions.SubView(0, stride).GetAsArray();
+            foreach (var body in bodies)
+            {
+                var turn = world.Motion(body.Key).Turn;
+                var (force, torque) = (Vector3D.Zero, Vector3D.Zero);
+                foreach (var push in body)
+                {
+                    var value = chosen[push.Action];
+                    double share = float.IsNaN(value) ? 0 : Math.Clamp(value, -1f, 1f);
+                    var (f, m) = (push.Force * share, push.Moment * share);
+                    (force, torque) = (force + (push.World ? f : turn.Rotate(f)), torque + (push.World ? m : turn.Rotate(m)));
+                }
+                world.Load(body.Key, force, torque);
+            }
+        };
+    }
 
     public IEnumerable<(Guid Id, Pose Pose)> Poses() => world.Look().Poses.Select(p => (p.Key, p.Value));
 }

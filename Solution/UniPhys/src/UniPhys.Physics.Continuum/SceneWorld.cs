@@ -401,6 +401,21 @@ public sealed class SceneWorld : IWorld
         return (center, pose.Rotation, solids.VelocityAt(member, center), solids.Speed(member).Angular);
     }
 
+    /// <summary>
+    /// 剛体か「一体」グループに、外から働かせ続ける力（重心にかかる、世界の向き）とトルクを決める。次に決め直すまで働き、水などほかの物理と一緒に解く。
+    /// 剛体のソルバで解くシーン（流体など、ほかの物理があるか、関節が無いシーン）で使える。
+    /// </summary>
+    /// <exception cref="InvalidOperationException">この解き方では使えないか、動かない物を指している。</exception>
+    public void Load(Guid id, Vector3D force, Vector3D torque)
+    {
+        if (!Loadable(id))
+            throw new InvalidOperationException("力を加えられるのは、剛体のソルバで解く、動く物だけです");
+        solids!.SetLoad(movers.First(m => m.Id == id).Members[0], force, torque);
+    }
+
+    /// <summary>物に <see cref="Load"/> で力を加えられるか。</summary>
+    public bool Loadable(Guid id) => solids is not null && movers.FirstOrDefault(m => m.Id == id).Members is [var member, ..] && solids.Movable(member);
+
     /// <summary>関節の、今の状態。</summary>
     public JointState Joint(Guid id) => motion!.JointAt(Array.FindIndex(joints, j => j.Node.Id == id));
 

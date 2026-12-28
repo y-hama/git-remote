@@ -98,6 +98,8 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
     private readonly double[] impacts;
     private readonly Group[] groups;
     private readonly Vector3D[] force, moment, remoteForce, remoteMoment;
+    /// <summary>まとまりごとの、<see cref="SetLoad"/> で決めた力とトルク。</summary>
+    private readonly (Vector3D Force, Vector3D Torque)[] loads;
     private readonly Joint[] joints;
     /// <summary>関節で直接つながった、まとまりの組。小さい番号を先にする。Collides は、ぶつかり合うか。</summary>
     private readonly Dictionary<(int, int), bool> joined = [];
@@ -135,6 +137,7 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
         impacts = new double[parts.Length];
         groups = [.. Enumerable.Range(0, parts.Select(p => p.Group).DefaultIfEmpty(-1).Max() + 1).Select(g => MakeGroup(g, bodies))];
         (force, moment, remoteForce, remoteMoment) = (new Vector3D[groups.Length], new Vector3D[groups.Length], new Vector3D[groups.Length], new Vector3D[groups.Length]);
+        loads = new (Vector3D, Vector3D)[groups.Length];
         this.joints = [.. (joints ?? []).Select(MakeJoint)];
         foreach (var j in this.joints)
         {
@@ -176,7 +179,7 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
     /// <summary>衝突の回数や、ばねの反復の上限に達して、打ち切った数。</summary>
     private long cut;
     public (long Unsettled, double Worst, long Cut) Unfinished => (Unsettled.Count, Unsettled.Worst, cut);
-    /// <summary>関節のモーターがした仕事の合計。動きを止めた分は負になる。</summary>
+    /// <summary>関節のモーターと、外から働かせた力（<see cref="SetLoad"/>）がした仕事の合計。動きを止めた分は負になる。</summary>
     public double Work { get; private set; }
     public JointState JointAt(int joint) => new(joints[joint].Value, joints[joint].Load.Force, joints[joint].Load.Torque) { Effort = joints[joint].Held[0], Speed = SpeedOf(joints[joint]) };
     /// <summary>熱が出た場所を覚えておくか。覚えた分は TakeHeat で受け取る。</summary>
@@ -249,6 +252,22 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
 
     /// <summary>今の位置 p での、物体の速度。</summary>
     public Vector3D VelocityAt(int body, Vector3D p) => groups[parts[body].Group].VelocityAt(p);
+
+    /// <summary>
+    /// 物体（の属するまとまり）に、外から働かせ続ける力（重心にかかる）とトルクを決める。次に決め直すまで働く。
+    /// 何が力を出すか（推進器、学習の行動、操作など）は、呼ぶ側が決める。出入りした運動量と仕事は、<see cref="Outside"/> と <see cref="Work"/> に数える。
+    /// </summary>
+    public void SetLoad(int body, Vector3D push, Vector3D torque)
+    {
+        var i = parts[body].Group;
+        var (change, twist) = (push - loads[i].Force, torque - loads[i].Torque);
+        loads[i] = (push, torque);
+        var g = groups[i];
+        if (!g.Moves)
+            return;
+        force[i] += change;
+        moment[i] += twist + (g.Pinned ? Vector3D.Cross(g.Place(g.MassCenter) - g.Motion.Position, change) : Vector3D.Zero);
+    }
 
     /// <summary>他のソルバが求めた力積と、点 at のまわりの角力積を加える。</summary>
     public void Push(int body, Vector3D impulse, Vector3D at, Vector3D turn)
@@ -380,6 +399,9 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
             (force[a], force[b]) = (force[a] - pull, force[b] + pull);
             (moment[a], moment[b]) = (moment[a] + first, moment[b] + second);
         }
+        for (var i = 0; i < groups.Length; i++)
+            if (groups[i].Moves)
+                (force[i], moment[i]) = (force[i] + loads[i].Force, moment[i] + loads[i].Torque);
         foreach (var (body, push, at, twist) in Remote?.Act(elapsed) ?? [])
         {
             if (body == RemoteForces.Outside)
@@ -647,6 +669,21 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
             Array.Clear(j.Held);
             if (j.Motor is JointMotor.Swinging swing)
                 j.Clock += 2 * Math.PI / swing.Period * time;
+        }
+        // 外から働かせる力がした仕事と、与えた運動量。支点の物の運動量は、AccountPinned が数える。
+        for (var i = 0; i < groups.Length; i++)
+        {
+            var g = groups[i];
+            var (push, torque) = loads[i];
+            if (!g.Moves || push == Vector3D.Zero && torque == Vector3D.Zero)
+                continue;
+            var center = g.Place(g.MassCenter);
+            var velocity = (start[i].Velocity + Vector3D.Cross(start[i].Angular, center - start[i].Motion.Position) + g.VelocityAt(center)) * 0.5;
+            Work += (Vector3D.Dot(push, velocity) + Vector3D.Dot(torque, (start[i].Angular + g.Angular) * 0.5)) * time;
+            if (g.Pinned)
+                continue;
+            outsideMomentum += push * time;
+            outsideAngular += (Vector3D.Cross(center + velocity * (time / 2), push) + torque) * time;
         }
         foreach (var d in drives)
         {
