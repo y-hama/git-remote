@@ -1,4 +1,4 @@
-@inherits AppComponent
+﻿@inherits AppComponent
 
 <section class="panel scene-panel" data-testid="scene-info">
     <h2>@L["SceneInfo"]</h2>
@@ -96,6 +96,32 @@
             <ValueEditor Id="gravity" Label="@L["GravityVector"]" Unit="gravityUnit" Vector="App.Scene?.Gravity ?? new()" Disabled="Running" OnVector="change => App.Edit(() => [new EditItem { SetGravity = change(App.Scene?.Gravity ?? new()) }])" />
         </div>
 
+        <h3>@L["Medium"]</h3>
+        <div class="gravity">
+            <label for="medium-preset">@L["MediumPreset"]<InfoMark Text="@L["MediumHint"]" /></label>
+            <select id="medium-preset" data-testid="medium-preset" disabled="@Running" value="@MediumKey" @key="App.Refusals" @onchange="e => ChooseMedium((string)e.Value!)">
+                <option value="MediumVacuum">@L["MediumVacuum"]</option>
+                <option value="MediumAir">@L["MediumAir"]</option>
+                <option value="MediumWater">@L["MediumWater"]</option>
+                <option value="MediumCustom">@L["MediumCustom"]</option>
+            </select>
+            @if (App.Scene?.Medium is { Kind: not 0 } medium)
+            {
+                <ValueEditor Id="medium-flow" Label="@L["MediumFlow"]" Unit="speedUnit" Vector="medium.Flow ?? new()" Disabled="Running" OnVector="change => SetMedium(m => m.Flow = change(m.Flow ?? new()))" />
+                @if (medium.Kind == 1)
+                {
+                    <ValueEditor Id="medium-roughness" Label="@L["MediumRoughness"]" Title="@L["MediumRoughnessHint"]" Unit="meters" Real="medium.Roughness" Disabled="Running" OnReal="v => SetMedium(m => m.Roughness = v)" />
+                    <ValueEditor Id="medium-temperature" Label="@L["MediumTemperature"]" Unit="kelvin" Real="medium.Temperature" Disabled="Running" OnReal="v => SetMedium(m => m.Temperature = v)" />
+                    <ValueEditor Id="medium-pressure" Label="@L["MediumPressure"]" Unit="pascals" Real="medium.Pressure" Disabled="Running" OnReal="v => SetMedium(m => m.Pressure = v)" />
+                }
+                else
+                {
+                    <ValueEditor Id="medium-density" Label="@L["MediumDensity"]" Unit="densityUnit" Real="medium.Density" Disabled="Running" OnReal="v => SetMedium(m => m.Density = v)" />
+                    <ValueEditor Id="medium-viscosity" Label="@L["MediumViscosity"]" Unit="viscosityUnit" Real="medium.Viscosity" Disabled="Running" OnReal="v => SetMedium(m => m.Viscosity = v)" />
+                }
+            }
+        </div>
+
         <MaterialPanel />
 
         <h3>@L["Cameras"]</h3>
@@ -142,6 +168,35 @@
     private bool Running => App.Status?.State == RunStateData.RunRunning;
     private string Preset => App.Scene?.Gravity is { } g && (g.X != 0 || g.Y != 0 || Presets.All(p => p.Down != -g.Z)) ? "GravityCustom" : Presets.First(p => p.Down == -(App.Scene?.Gravity?.Z ?? 0)).Key;
     private Task ChoosePreset(string key) => App.Edit(new EditItem { SetGravity = new() { Z = -Presets.First(p => p.Key == key).Down } });
+
+    private static readonly UnitData speedUnit = new() { Symbol = "m/s", SiPerUnit = 1 }, meters = new() { Symbol = "m", SiPerUnit = 1 }, pascals = new() { Symbol = "Pa", SiPerUnit = 1 },
+        densityUnit = new() { Symbol = "kg/m³", SiPerUnit = 1 }, viscosityUnit = new() { Symbol = "Pa·s", SiPerUnit = 1 };
+    /// <summary>20 ℃の水の密度と粘性率（<c>Medium.Water</c> と同じ）。</summary>
+    private const double waterDensity = 998.2, waterViscosity = 1.002e-3;
+    private string MediumKey => App.Scene?.Medium is not { } m || m.Kind == 0 ? "MediumVacuum" : m.Kind == 1 ? "MediumAir"
+        : m.Density == waterDensity && m.Viscosity == waterViscosity ? "MediumWater" : "MediumCustom";
+
+    private async Task<Result?> SetMedium(Action<Medium> change)
+    {
+        var medium = App.Scene?.Medium?.Clone() ?? new Medium();
+        change(medium);
+        var result = await App.Edit(() => [new EditItem { SetMedium = medium }]);
+        return result?.Status == Contracts.Status.Applied ? null : result;
+    }
+
+    private Task ChooseMedium(string key) => SetMedium(m =>
+    {
+        (m.Kind, m.Density, m.Viscosity) = key switch
+        {
+            "MediumVacuum" => (0, waterDensity, waterViscosity),
+            "MediumAir" => (1, waterDensity, waterViscosity),
+            "MediumWater" => (2, waterDensity, waterViscosity),
+            // 「任意」は、水とは違う値から始める（20 ℃の空気）。
+            _ => (2, 1.204, 1.825e-5),
+        };
+        if (m.Temperature == 0)
+            (m.Temperature, m.Pressure) = (288.15, 101325);
+    });
 
     private RenderFragment Camera(string id, string name) =>
         @<button role="option" class="row @(App.Scene?.ActiveCamera == id ? "selected" : "")" aria-selected="@(App.Scene?.ActiveCamera == id ? "true" : "false")" data-testid="camera"

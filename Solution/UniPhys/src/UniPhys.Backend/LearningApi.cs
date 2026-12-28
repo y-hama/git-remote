@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using Grpc.Core;
 using UniPhys.Contracts;
 using UniPhys.Core;
@@ -141,7 +141,9 @@ public sealed class LearningApi(Engine engine, IConfiguration configuration) : L
                 if (e.Busy)
                     return SceneApi.Recording;
                 e.LoadLearning(setup);
-                return new Result();
+                return setup.Unit.Medium.Kind == MediumKind.Air && SceneSerializer.LacksMedium(File.ReadAllText(path))
+                    ? new() { Message = new() { Ja = "この学習設定は、空気の力を加える前に保存されています。ユニットに空気を入れて開きました。前の条件で学ぶには、ユニットの「周りの媒質」で「真空」を選んでください", En = "This learning setup was saved before air forces existed. The unit was opened with air; choose Vacuum to train as before" } }
+                    : new Result();
             });
         }
         catch (SceneFormatException e)
@@ -371,7 +373,14 @@ public sealed class LearningApi(Engine engine, IConfiguration configuration) : L
                 return e.SetAutonomy(run);
             });
             before?.Dispose();
-            return new();
+            return policy.Setup.Unit.Medium.Kind == scene.Medium.Kind ? new() : new()
+            {
+                Message = new()
+                {
+                    Ja = "この学習結果は、今の場面と違う周りの媒質で学んでいます。動きが悪くなることがあります。同じ媒質にするか、学び直してください",
+                    En = "This result was trained in a different surrounding medium and may perform worse. Use the same medium or train again",
+                },
+            };
         }
         catch (SceneFormatException e)
         {
