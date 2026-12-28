@@ -13,62 +13,261 @@ namespace UniPhys.Compute;
 /// </summary>
 public static class Kernels
 {
-    public static Action<Index1D, T1> LoadKernel<T1>(this Accelerator accelerator, Action<Index1D, T1> kernel) where T1 : struct =>
-        accelerator.AcceleratorType == AcceleratorType.CPU
+    public static Action<Index1D, T1> LoadKernel<T1>(this Accelerator accelerator, Action<Index1D, T1> kernel) where T1 : struct
+    {
+        Action<Index1D, T1> run = accelerator.AcceleratorType == AcceleratorType.CPU
             ? (index, a1) => Run(index.X, i => kernel(i, a1))
             : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1>(kernel);
-    public static Action<Index1D, T1, T2> LoadKernel<T1, T2>(this Accelerator accelerator, Action<Index1D, T1, T2> kernel) where T1 : struct where T2 : struct =>
-        accelerator.AcceleratorType == AcceleratorType.CPU
+        var name = Name(kernel);
+        return (index, a1) =>
+        {
+            if (KernelProbe.Current is not { } probe)
+                run(index, a1);
+            else
+            {
+                var start = KernelProbe.Begin(accelerator);
+                run(index, a1);
+                probe.End(name, accelerator, start);
+            }
+        };
+    }
+    public static Action<Index1D, T1, T2> LoadKernel<T1, T2>(this Accelerator accelerator, Action<Index1D, T1, T2> kernel) where T1 : struct where T2 : struct
+    {
+        Action<Index1D, T1, T2> run = accelerator.AcceleratorType == AcceleratorType.CPU
             ? (index, a1, a2) => Run(index.X, i => kernel(i, a1, a2))
             : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2>(kernel);
-    public static Action<Index1D, T1, T2, T3> LoadKernel<T1, T2, T3>(this Accelerator accelerator, Action<Index1D, T1, T2, T3> kernel) where T1 : struct where T2 : struct where T3 : struct =>
-        accelerator.AcceleratorType == AcceleratorType.CPU
+        var name = Name(kernel);
+        return (index, a1, a2) =>
+        {
+            if (KernelProbe.Current is not { } probe)
+                run(index, a1, a2);
+            else
+            {
+                var start = KernelProbe.Begin(accelerator);
+                run(index, a1, a2);
+                probe.End(name, accelerator, start);
+            }
+        };
+    }
+    public static Action<Index1D, T1, T2, T3> LoadKernel<T1, T2, T3>(this Accelerator accelerator, Action<Index1D, T1, T2, T3> kernel) where T1 : struct where T2 : struct where T3 : struct
+    {
+        Action<Index1D, T1, T2, T3> run = accelerator.AcceleratorType == AcceleratorType.CPU
             ? (index, a1, a2, a3) => Run(index.X, i => kernel(i, a1, a2, a3))
             : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2, T3>(kernel);
-    public static Action<Index1D, T1, T2, T3, T4> LoadKernel<T1, T2, T3, T4>(this Accelerator accelerator, Action<Index1D, T1, T2, T3, T4> kernel) where T1 : struct where T2 : struct where T3 : struct where T4 : struct =>
-        accelerator.AcceleratorType == AcceleratorType.CPU
+        var name = Name(kernel);
+        return (index, a1, a2, a3) =>
+        {
+            if (KernelProbe.Current is not { } probe)
+                run(index, a1, a2, a3);
+            else
+            {
+                var start = KernelProbe.Begin(accelerator);
+                run(index, a1, a2, a3);
+                probe.End(name, accelerator, start);
+            }
+        };
+    }
+    public static Action<Index1D, T1, T2, T3, T4> LoadKernel<T1, T2, T3, T4>(this Accelerator accelerator, Action<Index1D, T1, T2, T3, T4> kernel) where T1 : struct where T2 : struct where T3 : struct where T4 : struct
+    {
+        Action<Index1D, T1, T2, T3, T4> run = accelerator.AcceleratorType == AcceleratorType.CPU
             ? (index, a1, a2, a3, a4) => Run(index.X, i => kernel(i, a1, a2, a3, a4))
             : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2, T3, T4>(kernel);
-    public static Action<Index1D, T1, T2, T3, T4, T5> LoadKernel<T1, T2, T3, T4, T5>(this Accelerator accelerator, Action<Index1D, T1, T2, T3, T4, T5> kernel) where T1 : struct where T2 : struct where T3 : struct where T4 : struct where T5 : struct =>
-        accelerator.AcceleratorType == AcceleratorType.CPU
+        var name = Name(kernel);
+        return (index, a1, a2, a3, a4) =>
+        {
+            if (KernelProbe.Current is not { } probe)
+                run(index, a1, a2, a3, a4);
+            else
+            {
+                var start = KernelProbe.Begin(accelerator);
+                run(index, a1, a2, a3, a4);
+                probe.End(name, accelerator, start);
+            }
+        };
+    }
+    public static Action<Index1D, T1, T2, T3, T4, T5> LoadKernel<T1, T2, T3, T4, T5>(this Accelerator accelerator, Action<Index1D, T1, T2, T3, T4, T5> kernel) where T1 : struct where T2 : struct where T3 : struct where T4 : struct where T5 : struct
+    {
+        Action<Index1D, T1, T2, T3, T4, T5> run = accelerator.AcceleratorType == AcceleratorType.CPU
             ? (index, a1, a2, a3, a4, a5) => Run(index.X, i => kernel(i, a1, a2, a3, a4, a5))
             : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2, T3, T4, T5>(kernel);
-    public static Action<Index1D, T1, T2, T3, T4, T5, T6> LoadKernel<T1, T2, T3, T4, T5, T6>(this Accelerator accelerator, Action<Index1D, T1, T2, T3, T4, T5, T6> kernel) where T1 : struct where T2 : struct where T3 : struct where T4 : struct where T5 : struct where T6 : struct =>
-        accelerator.AcceleratorType == AcceleratorType.CPU
+        var name = Name(kernel);
+        return (index, a1, a2, a3, a4, a5) =>
+        {
+            if (KernelProbe.Current is not { } probe)
+                run(index, a1, a2, a3, a4, a5);
+            else
+            {
+                var start = KernelProbe.Begin(accelerator);
+                run(index, a1, a2, a3, a4, a5);
+                probe.End(name, accelerator, start);
+            }
+        };
+    }
+    public static Action<Index1D, T1, T2, T3, T4, T5, T6> LoadKernel<T1, T2, T3, T4, T5, T6>(this Accelerator accelerator, Action<Index1D, T1, T2, T3, T4, T5, T6> kernel) where T1 : struct where T2 : struct where T3 : struct where T4 : struct where T5 : struct where T6 : struct
+    {
+        Action<Index1D, T1, T2, T3, T4, T5, T6> run = accelerator.AcceleratorType == AcceleratorType.CPU
             ? (index, a1, a2, a3, a4, a5, a6) => Run(index.X, i => kernel(i, a1, a2, a3, a4, a5, a6))
             : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2, T3, T4, T5, T6>(kernel);
-    public static Action<Index1D, T1, T2, T3, T4, T5, T6, T7> LoadKernel<T1, T2, T3, T4, T5, T6, T7>(this Accelerator accelerator, Action<Index1D, T1, T2, T3, T4, T5, T6, T7> kernel) where T1 : struct where T2 : struct where T3 : struct where T4 : struct where T5 : struct where T6 : struct where T7 : struct =>
-        accelerator.AcceleratorType == AcceleratorType.CPU
+        var name = Name(kernel);
+        return (index, a1, a2, a3, a4, a5, a6) =>
+        {
+            if (KernelProbe.Current is not { } probe)
+                run(index, a1, a2, a3, a4, a5, a6);
+            else
+            {
+                var start = KernelProbe.Begin(accelerator);
+                run(index, a1, a2, a3, a4, a5, a6);
+                probe.End(name, accelerator, start);
+            }
+        };
+    }
+    public static Action<Index1D, T1, T2, T3, T4, T5, T6, T7> LoadKernel<T1, T2, T3, T4, T5, T6, T7>(this Accelerator accelerator, Action<Index1D, T1, T2, T3, T4, T5, T6, T7> kernel) where T1 : struct where T2 : struct where T3 : struct where T4 : struct where T5 : struct where T6 : struct where T7 : struct
+    {
+        Action<Index1D, T1, T2, T3, T4, T5, T6, T7> run = accelerator.AcceleratorType == AcceleratorType.CPU
             ? (index, a1, a2, a3, a4, a5, a6, a7) => Run(index.X, i => kernel(i, a1, a2, a3, a4, a5, a6, a7))
             : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2, T3, T4, T5, T6, T7>(kernel);
-    public static Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8> LoadKernel<T1, T2, T3, T4, T5, T6, T7, T8>(this Accelerator accelerator, Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8> kernel) where T1 : struct where T2 : struct where T3 : struct where T4 : struct where T5 : struct where T6 : struct where T7 : struct where T8 : struct =>
-        accelerator.AcceleratorType == AcceleratorType.CPU
+        var name = Name(kernel);
+        return (index, a1, a2, a3, a4, a5, a6, a7) =>
+        {
+            if (KernelProbe.Current is not { } probe)
+                run(index, a1, a2, a3, a4, a5, a6, a7);
+            else
+            {
+                var start = KernelProbe.Begin(accelerator);
+                run(index, a1, a2, a3, a4, a5, a6, a7);
+                probe.End(name, accelerator, start);
+            }
+        };
+    }
+    public static Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8> LoadKernel<T1, T2, T3, T4, T5, T6, T7, T8>(this Accelerator accelerator, Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8> kernel) where T1 : struct where T2 : struct where T3 : struct where T4 : struct where T5 : struct where T6 : struct where T7 : struct where T8 : struct
+    {
+        Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8> run = accelerator.AcceleratorType == AcceleratorType.CPU
             ? (index, a1, a2, a3, a4, a5, a6, a7, a8) => Run(index.X, i => kernel(i, a1, a2, a3, a4, a5, a6, a7, a8))
             : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2, T3, T4, T5, T6, T7, T8>(kernel);
-    public static Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9> LoadKernel<T1, T2, T3, T4, T5, T6, T7, T8, T9>(this Accelerator accelerator, Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9> kernel) where T1 : struct where T2 : struct where T3 : struct where T4 : struct where T5 : struct where T6 : struct where T7 : struct where T8 : struct where T9 : struct =>
-        accelerator.AcceleratorType == AcceleratorType.CPU
+        var name = Name(kernel);
+        return (index, a1, a2, a3, a4, a5, a6, a7, a8) =>
+        {
+            if (KernelProbe.Current is not { } probe)
+                run(index, a1, a2, a3, a4, a5, a6, a7, a8);
+            else
+            {
+                var start = KernelProbe.Begin(accelerator);
+                run(index, a1, a2, a3, a4, a5, a6, a7, a8);
+                probe.End(name, accelerator, start);
+            }
+        };
+    }
+    public static Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9> LoadKernel<T1, T2, T3, T4, T5, T6, T7, T8, T9>(this Accelerator accelerator, Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9> kernel) where T1 : struct where T2 : struct where T3 : struct where T4 : struct where T5 : struct where T6 : struct where T7 : struct where T8 : struct where T9 : struct
+    {
+        Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9> run = accelerator.AcceleratorType == AcceleratorType.CPU
             ? (index, a1, a2, a3, a4, a5, a6, a7, a8, a9) => Run(index.X, i => kernel(i, a1, a2, a3, a4, a5, a6, a7, a8, a9))
             : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9>(kernel);
-    public static Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10> LoadKernel<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10>(this Accelerator accelerator, Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10> kernel) where T1 : struct where T2 : struct where T3 : struct where T4 : struct where T5 : struct where T6 : struct where T7 : struct where T8 : struct where T9 : struct where T10 : struct =>
-        accelerator.AcceleratorType == AcceleratorType.CPU
+        var name = Name(kernel);
+        return (index, a1, a2, a3, a4, a5, a6, a7, a8, a9) =>
+        {
+            if (KernelProbe.Current is not { } probe)
+                run(index, a1, a2, a3, a4, a5, a6, a7, a8, a9);
+            else
+            {
+                var start = KernelProbe.Begin(accelerator);
+                run(index, a1, a2, a3, a4, a5, a6, a7, a8, a9);
+                probe.End(name, accelerator, start);
+            }
+        };
+    }
+    public static Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10> LoadKernel<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10>(this Accelerator accelerator, Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10> kernel) where T1 : struct where T2 : struct where T3 : struct where T4 : struct where T5 : struct where T6 : struct where T7 : struct where T8 : struct where T9 : struct where T10 : struct
+    {
+        Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10> run = accelerator.AcceleratorType == AcceleratorType.CPU
             ? (index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10) => Run(index.X, i => kernel(i, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10))
             : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10>(kernel);
-    public static Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11> LoadKernel<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11>(this Accelerator accelerator, Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11> kernel) where T1 : struct where T2 : struct where T3 : struct where T4 : struct where T5 : struct where T6 : struct where T7 : struct where T8 : struct where T9 : struct where T10 : struct where T11 : struct =>
-        accelerator.AcceleratorType == AcceleratorType.CPU
+        var name = Name(kernel);
+        return (index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10) =>
+        {
+            if (KernelProbe.Current is not { } probe)
+                run(index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10);
+            else
+            {
+                var start = KernelProbe.Begin(accelerator);
+                run(index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10);
+                probe.End(name, accelerator, start);
+            }
+        };
+    }
+    public static Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11> LoadKernel<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11>(this Accelerator accelerator, Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11> kernel) where T1 : struct where T2 : struct where T3 : struct where T4 : struct where T5 : struct where T6 : struct where T7 : struct where T8 : struct where T9 : struct where T10 : struct where T11 : struct
+    {
+        Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11> run = accelerator.AcceleratorType == AcceleratorType.CPU
             ? (index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11) => Run(index.X, i => kernel(i, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11))
             : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11>(kernel);
-    public static Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12> LoadKernel<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12>(this Accelerator accelerator, Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12> kernel) where T1 : struct where T2 : struct where T3 : struct where T4 : struct where T5 : struct where T6 : struct where T7 : struct where T8 : struct where T9 : struct where T10 : struct where T11 : struct where T12 : struct =>
-        accelerator.AcceleratorType == AcceleratorType.CPU
+        var name = Name(kernel);
+        return (index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11) =>
+        {
+            if (KernelProbe.Current is not { } probe)
+                run(index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+            else
+            {
+                var start = KernelProbe.Begin(accelerator);
+                run(index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+                probe.End(name, accelerator, start);
+            }
+        };
+    }
+    public static Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12> LoadKernel<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12>(this Accelerator accelerator, Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12> kernel) where T1 : struct where T2 : struct where T3 : struct where T4 : struct where T5 : struct where T6 : struct where T7 : struct where T8 : struct where T9 : struct where T10 : struct where T11 : struct where T12 : struct
+    {
+        Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12> run = accelerator.AcceleratorType == AcceleratorType.CPU
             ? (index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12) => Run(index.X, i => kernel(i, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12))
             : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12>(kernel);
-    public static Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13> LoadKernel<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13>(this Accelerator accelerator, Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13> kernel) where T1 : struct where T2 : struct where T3 : struct where T4 : struct where T5 : struct where T6 : struct where T7 : struct where T8 : struct where T9 : struct where T10 : struct where T11 : struct where T12 : struct where T13 : struct =>
-        accelerator.AcceleratorType == AcceleratorType.CPU
+        var name = Name(kernel);
+        return (index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12) =>
+        {
+            if (KernelProbe.Current is not { } probe)
+                run(index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12);
+            else
+            {
+                var start = KernelProbe.Begin(accelerator);
+                run(index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12);
+                probe.End(name, accelerator, start);
+            }
+        };
+    }
+    public static Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13> LoadKernel<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13>(this Accelerator accelerator, Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13> kernel) where T1 : struct where T2 : struct where T3 : struct where T4 : struct where T5 : struct where T6 : struct where T7 : struct where T8 : struct where T9 : struct where T10 : struct where T11 : struct where T12 : struct where T13 : struct
+    {
+        Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13> run = accelerator.AcceleratorType == AcceleratorType.CPU
             ? (index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13) => Run(index.X, i => kernel(i, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13))
             : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13>(kernel);
-    public static Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14> LoadKernel<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14>(this Accelerator accelerator, Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14> kernel) where T1 : struct where T2 : struct where T3 : struct where T4 : struct where T5 : struct where T6 : struct where T7 : struct where T8 : struct where T9 : struct where T10 : struct where T11 : struct where T12 : struct where T13 : struct where T14 : struct =>
-        accelerator.AcceleratorType == AcceleratorType.CPU
+        var name = Name(kernel);
+        return (index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13) =>
+        {
+            if (KernelProbe.Current is not { } probe)
+                run(index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13);
+            else
+            {
+                var start = KernelProbe.Begin(accelerator);
+                run(index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13);
+                probe.End(name, accelerator, start);
+            }
+        };
+    }
+    public static Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14> LoadKernel<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14>(this Accelerator accelerator, Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14> kernel) where T1 : struct where T2 : struct where T3 : struct where T4 : struct where T5 : struct where T6 : struct where T7 : struct where T8 : struct where T9 : struct where T10 : struct where T11 : struct where T12 : struct where T13 : struct where T14 : struct
+    {
+        Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14> run = accelerator.AcceleratorType == AcceleratorType.CPU
             ? (index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14) => Run(index.X, i => kernel(i, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14))
             : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14>(kernel);
+        var name = Name(kernel);
+        return (index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14) =>
+        {
+            if (KernelProbe.Current is not { } probe)
+                run(index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14);
+            else
+            {
+                var start = KernelProbe.Begin(accelerator);
+                run(index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14);
+                probe.End(name, accelerator, start);
+            }
+        };
+    }
+
+    private static string Name(Delegate kernel) => $"{kernel.Method.DeclaringType?.Name.Split('`')[0]}.{kernel.Method.Name}";
+
     /// <summary>
     /// カーネル専用のスレッドで分ける。.NET の共有スレッドプールを使うと、計算が続く間、サーバが画面からの操作に応えるスレッドが足りなくなる。
     /// </summary>
