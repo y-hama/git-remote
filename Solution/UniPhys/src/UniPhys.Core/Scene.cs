@@ -127,6 +127,10 @@ public sealed record Scene(ViewSettings View)
     public ImmutableArray<Scene> Library { get; init; } = [];
     /// <summary>一様な重力加速度 [m/s²]。遠くの大きな天体の引力を、近くで一様とみなす。0 なら何もない空間。</summary>
     public Vector3D Gravity { get; init; }
+    /// <summary>このシーンで作った材質。</summary>
+    public ImmutableArray<MaterialDefinition> Materials { get; init; } = [];
+    /// <summary>このシーンで指定した、材質の組の摩擦係数。</summary>
+    public ImmutableArray<FrictionPair> Frictions { get; init; } = [];
     /// <summary>時間倍率。1秒に進める、シミュレーションの時間 [s]。</summary>
     public double TimeScale { get; init; } = 1;
     /// <summary>学習設定。まだ作っていなければ null。</summary>

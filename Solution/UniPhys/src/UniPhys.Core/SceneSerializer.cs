@@ -37,6 +37,8 @@ public static class SceneSerializer
             ["detail"] = scene.Detail,
             ["gravity"] = Write(scene.Gravity),
             ["timeScale"] = scene.TimeScale,
+            ["materials"] = WriteMaterials(scene),
+            ["frictions"] = WriteFrictions(scene),
             ["view"] = new JsonObject
             {
                 ["activeCamera"] = scene.View.ActiveCamera?.ToString(),
@@ -92,6 +94,8 @@ public static class SceneSerializer
         };
         if (SceneMeshes.Referenced(part) is { Count: > 0 } meshes)
             root["geometry"] = Write(meshes);
+        if (part.Materials.Length > 0 || part.Frictions.Length > 0)
+            (root["materials"], root["frictions"]) = (WriteMaterials(part), WriteFrictions(part));
         return root.ToJsonString(Options) + "\n";
     }
 
@@ -103,6 +107,37 @@ public static class SceneSerializer
     })));
 
     private static string Pack(IEnumerable<byte> bytes) => Convert.ToBase64String(bytes.ToArray());
+
+    private static JsonArray WriteMaterials(Scene scene) => new([.. scene.Materials.Select(m => (JsonNode)new JsonObject
+    {
+        ["key"] = m.Key, ["name"] = m.Name.Ja, ["density"] = m.Density, ["young"] = m.Young, ["poisson"] = m.Poisson, ["friction"] = m.Friction,
+    })]);
+
+    private static JsonArray WriteFrictions(Scene scene) => new([.. scene.Frictions.Select(p => (JsonNode)new JsonObject { ["a"] = p.A, ["b"] = p.B, ["value"] = p.Value })]);
+
+    private static Scene ReadMaterials(Scene scene, JsonObject root)
+    {
+        if (root["materials"] is JsonNode materials)
+            foreach (var m in Array(materials).OfType<JsonNode>())
+            {
+                var o = m as JsonObject ?? throw new FormatException();
+                var name = Get<string>(o, "name");
+                scene = scene with
+                {
+                    Materials = scene.Materials.Add(new(Get<string>(o, "key"), new(name, name), Get<double>(o, "density"), Get<double>(o, "young"), Get<double>(o, "poisson"),
+                        o["friction"] is null ? null : Get<double>(o, "friction")) { Custom = true }),
+                };
+            }
+        if (root["frictions"] is JsonNode frictions)
+            foreach (var p in Array(frictions).OfType<JsonNode>())
+            {
+                var o = p as JsonObject ?? throw new FormatException();
+                var (a, b) = Materials.Pair(Get<string>(o, "a"), Get<string>(o, "b"));
+                var value = Get<double>(o, "value") is >= 0 and var v ? v : throw Fail("摩擦係数の値が正しくありません", "The friction coefficient is invalid");
+                scene = scene with { Frictions = scene.Frictions.Add(new(a, b, value)) };
+            }
+        return scene;
+    }
 
     private static Scene ReadMeshes(Scene scene, JsonNode? json)
     {
@@ -131,7 +166,7 @@ public static class SceneSerializer
     public static Scene DeserializeGroup(string json) => Guarded(() =>
     {
         var root = ReadHeader(json, groupFormat);
-        var part = ReadNodes(ReadMeshes(Scene.Create(), root["geometry"]), root["nodes"], null);
+        var part = ReadNodes(ReadMeshes(ReadMaterials(Scene.Create(), root), root["geometry"]), root["nodes"], null);
         if (part.Roots.Length != 1)
             throw new FormatException();
         return Checked(CodeNames.Assign(part, part));
@@ -178,6 +213,7 @@ public static class SceneSerializer
             scene = scene with { Gravity = ReadVector(root["gravity"]) };
         if (root["timeScale"] is not null)
             scene = scene with { TimeScale = Get<double>(root, "timeScale") is > 0 and < double.PositiveInfinity and var rate ? rate : throw Fail("時間倍率の値が正しくありません", "The time scale is invalid") };
+        scene = ReadMaterials(scene, root);
         scene = ReadNodes(ReadMeshes(scene, root["geometry"]), root["nodes"], null);
         scene = CodeNames.Assign(scene, scene);
         if (root["library"] is JsonNode library)

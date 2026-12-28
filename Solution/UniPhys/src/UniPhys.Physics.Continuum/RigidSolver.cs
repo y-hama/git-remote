@@ -850,7 +850,7 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
             {
                 First = m.First, Second = m.Second, A = a, B = b, Point = t.Point, ArmA = ra, ArmB = rb, Normal = t.Normal, U = u, V = v, Scale = Scale(m),
                 Bound = Math.Max(0, 2 * Math.Max(0, t.Gap - slack) / time - closing), Overlap = Math.Max(0, -t.Gap - 0.1 * touch * Scale(m)), Shares = shares,
-                Friction = Math.Sqrt(parts[m.First].Rule.Friction * parts[m.Second].Rule.Friction),
+                Friction = parts[m.First].Rule.FrictionWith(parts[m.Second].Rule),
                 NormalMass = Mass(Soft(t.Normal, t.Normal)), SlideMass = Mass((uu + vv) / 2 + Math.Sqrt((uu - vv) * (uu - vv) / 4 + uv * uv)),
             };
             // 前のステップの力積から始めると、積み重なった物体でもすぐに収束する。
@@ -989,7 +989,7 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
             {
                 var closing = -Vector3D.Dot(gb.VelocityAt(t.Point) - ga.VelocityAt(t.Point), t.Normal);
                 (impacts[m.First], impacts[m.Second]) = (Math.Max(impacts[m.First], closing), Math.Max(impacts[m.Second], closing));
-                springs.Add((m.First, m.Second, pa.Group, pb.Group, t.Point - ga.Motion.Position, t.Point - gb.Motion.Position, t.Point, t.Normal, stiffness * t.Weight, back, Math.Sqrt(pa.Rule.Friction * pb.Rule.Friction), rest));
+                springs.Add((m.First, m.Second, pa.Group, pb.Group, t.Point - ga.Motion.Position, t.Point - gb.Motion.Position, t.Point, t.Normal, stiffness * t.Weight, back, pa.Rule.FrictionWith(pb.Rule), rest));
             }
         }
         var energy = Kinetic();

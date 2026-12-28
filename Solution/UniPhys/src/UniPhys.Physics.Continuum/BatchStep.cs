@@ -368,7 +368,7 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
                         // これより遅い接触は、衝突として扱わない。
                         c.W(to + 8, T.Max(T.Max(N(1e-9), N(16) * TReal.Epsilon) * speed, N(0.04) * TReal.Sqrt(scale * pull)));
                         c.W(to + 9, scale);
-                        c.W(to + 12, TReal.Sqrt(c.F(PartAt(c, p) + 13) * c.F(PartAt(c, q) + 13)));
+                        c.W(to + 12, c.F(c.At.FrictionAt + p * c.At.Parts + q));
                         c.WI(whole, p);
                         c.WI(whole + 1, q);
                         c.WI(whole + 2, manifold);

@@ -17,7 +17,18 @@ public sealed record ElasticMaterial(double Density, double Young, double Poisso
 /// <summary>剛体が触れた時の性質。既定は、エネルギーを失わず、滑らかに滑る。</summary>
 /// <param name="Friction">摩擦係数（静止と動で同じ）。</param>
 /// <param name="Restitution">反発係数。</param>
-public sealed record ContactRule(double Friction = 0, double Restitution = 1);
+public sealed record ContactRule(double Friction = 0, double Restitution = 1)
+{
+    /// <summary>材質の名前。指定が無ければ空。</summary>
+    public string Material { get; init; } = "";
+    /// <summary>材質の組ごとの摩擦係数。鍵は名前の順に並べた組。値の無い組は、2つの摩擦係数の相乗平均にする。</summary>
+    public IReadOnlyDictionary<(string, string), double>? Pairs { get; init; }
+
+    public double FrictionWith(ContactRule other) =>
+        Material.Length > 0 && other.Material.Length > 0 && Pairs is not null
+        && Pairs.TryGetValue(string.CompareOrdinal(Material, other.Material) <= 0 ? (Material, other.Material) : (other.Material, Material), out var value)
+            ? value : Math.Sqrt(Friction * other.Friction);
+}
 
 /// <summary>時刻0の物体。位置と速度は SI 単位で、速度は位置の関数として与える。</summary>
 /// <param name="Contains">点が物体の内側にあるか。</param>
