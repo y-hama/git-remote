@@ -186,4 +186,23 @@ public sealed class MirrorTests : IDisposable
         Assert.True(Error(clean) < Error(raw) * 0.6, $"{Error(clean)} {Error(raw)}");
         Assert.InRange(clean.Average() / reference.Average(), 0.97, 1.03);
     }
+
+    /// <summary>画面の明るさの上限を超える光が映る粗い面は、光線を足しても暗くならない。上限は、平均した後で切る。</summary>
+    [Fact]
+    public void Bright_reflections_do_not_darken_when_refined()
+    {
+        // 明るさが上限の数倍の光る球を、ざらついた金属に映す。
+        var floor = Guid.NewGuid();
+        var scene = Build(false,
+            Box(floor, new(0, 0, -0.5), new(8, 8, 1), Vector3D.One * 0.8, "metal").Append(Set(floor, TraitKeys.Appearance, "roughness", 0.15)),
+            Lamp(Guid.NewGuid(), "area", new(0, 2, 2), 0.3, 0.02));
+        var camera = Camera.Of(new FreeCamera(Vector3D.Zero, 2.8, -Math.PI / 2, Math.PI / 4, 0.7));
+        const int size = 64;
+        double Level(Image image) => Enumerable.Range(0, size * size).Average(i => Linear(image.Rgba[4 * i]));
+        var image = tracer.Render(scene, camera, size, size);
+        var first = Level(image);
+        for (var i = 1; i < 16; i++)
+            image = tracer.Refine(i, i == 15, scene, camera, size, size) ?? image;
+        Assert.InRange(Level(image) / first, 0.95, 1.05);
+    }
 }
