@@ -9,7 +9,7 @@
     "ambientLight": false,
     "indirectLight": true,
     "autoExposure": true,
-    "surroundings": "Room",
+    "surroundings": "Image",
     "surroundingsLux": 300,
     "showHeat": true,
     "freeCamera": {
