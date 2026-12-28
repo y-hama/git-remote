@@ -15,6 +15,30 @@ internal static class ElasticLaw
     public static Mat3<T> Stress<T, TReal>(Mat3<T> a, GprMaterial<T> material) where T : unmanaged, INumber<T> where TReal : struct, IReal<T> =>
         Shear<T, TReal>(a, material).PlusDiagonal(-Pressure<T, TReal>(a, material));
 
+    /// <summary>傷んだ材料の応力。ずれと引っ張りは (1 − 傷み) 倍になり、押される時の圧力はそのまま伝える。</summary>
+    public static Mat3<T> Stress<T, TReal>(Mat3<T> a, GprMaterial<T> material, T damage) where T : unmanaged, INumber<T> where TReal : struct, IReal<T>
+    {
+        if (damage <= T.Zero)
+            return Stress<T, TReal>(a, material);
+        var keep = T.One - damage;
+        var pressure = Pressure<T, TReal>(a, material);
+        return (Shear<T, TReal>(a, material) * keep).PlusDiagonal(pressure > T.Zero ? -pressure : -pressure * keep);
+    }
+
+    /// <summary>ひずみの最大値 crack と塑性ひずみから決まる傷み。0 から 1。</summary>
+    public static T Damage<T>(T crack, T plastic, GprMaterial<T> material) where T : unmanaged, INumber<T>
+    {
+        if (material.Onset <= T.Zero)
+            return T.Zero;
+        var damage = T.Zero;
+        // 引っ張りで割れる: 応力がひずみの増加とともに直線で 0 になる。
+        if (crack > material.Onset && material.Final > material.Onset)
+            damage = T.Min(T.One, material.Final * (crack - material.Onset) / (crack * (material.Final - material.Onset)));
+        if (material.Ductile > T.Zero && plastic > material.Ductile)
+            damage = T.Max(damage, T.Min(T.One, (plastic - material.Ductile) / material.Span));
+        return damage;
+    }
+
     /// <summary>応力のうち、ずれの分 μ (F Fᵀ − I) / J。</summary>
     public static Mat3<T> Shear<T, TReal>(Mat3<T> a, GprMaterial<T> material) where T : unmanaged, INumber<T> where TReal : struct, IReal<T>
     {
@@ -38,7 +62,8 @@ internal static class ElasticLaw
     /// <param name="Distortion">戻した後の A − I。</param>
     /// <param name="Flow">増えた相当塑性ひずみ。</param>
     /// <param name="Released">失われた弾性エネルギー（質量あたり）。</param>
-    public readonly record struct Relaxed<T>(Mat3<T> Distortion, T Flow, T Released) where T : unmanaged, INumber<T>;
+    /// <param name="Cracked">ひびの進み（引っ張りのひずみの最大値）の増え分。</param>
+    public readonly record struct Relaxed<T>(Mat3<T> Distortion, T Flow, T Released, T Cracked) where T : unmanaged, INumber<T>;
 
     /// <summary>
     /// 1ステップの変形を加えた後の A − I を、材料が戻す。降伏する材料は、ミーゼス応力が降伏応力を超えた分を、
@@ -49,9 +74,16 @@ internal static class ElasticLaw
     /// 流れの向きを対数の偏差の向きとするのは、弾性ひずみが小さい（金属で約 0.1%）時の近似で、相対誤差は弾性ひずみの大きさ程度。
     /// 回転には依らない（AᵀA だけを使う）ので、大きく回っていても同じになる。
     /// </remarks>
-    public static Relaxed<T> Relax<T, TReal>(Mat3<T> a, T plastic, GprMaterial<T> material) where T : unmanaged, INumber<T> where TReal : struct, IReal<T>
+    public static Relaxed<T> Relax<T, TReal>(Mat3<T> a, T plastic, T crack, GprMaterial<T> material) where T : unmanaged, INumber<T> where TReal : struct, IReal<T>
     {
-        var unchanged = new Relaxed<T>(a, T.Zero, T.Zero);
+        var yielded = Yield<T, TReal>(a, plastic, material);
+        return material.Onset > T.Zero ? Break<T, TReal>(yielded, plastic, crack, material) : yielded;
+    }
+
+    /// <summary>降伏の曲面へ戻す。</summary>
+    private static Relaxed<T> Yield<T, TReal>(Mat3<T> a, T plastic, GprMaterial<T> material) where T : unmanaged, INumber<T> where TReal : struct, IReal<T>
+    {
+        var unchanged = new Relaxed<T>(a, T.Zero, T.Zero, T.Zero);
         if (material.Yield <= T.Zero)
             return unchanged;
         // 降伏していない格子は、応力を見るだけで分かる。
@@ -107,7 +139,54 @@ internal static class ElasticLaw
         // 体積は変わらないので、失われた弾性エネルギーは μ/2 (tr B の減り)。
         var (before, after) = (Stretched<T, TReal>(center, d, T.One), Stretched<T, TReal>(center, d, s));
         var released = (before.X - after.X + (before.Y - after.Y) + (before.Z - after.Z)) * material.ShearSpeed2 * TReal.From(0.5);
-        return new(result, back * whole, T.Max(T.Zero, released));
+        return new(result, back * whole, T.Max(T.Zero, released), T.Zero);
+    }
+
+    /// <summary>
+    /// ひびを進める。傷みが増えると、その分の弾性エネルギー（ずれと、引っ張りの体積の分）が失われる。
+    /// 切れた材料は引っ張られると応力の無い状態（変形していない密度）に戻り、質量が足りない所は空所になる。
+    /// </summary>
+    private static Relaxed<T> Break<T, TReal>(Relaxed<T> state, T plastic, T crack, GprMaterial<T> material) where T : unmanaged, INumber<T> where TReal : struct, IReal<T>
+    {
+        var a = state.Distortion;
+        var volume = a.DeterminantMinusOne();
+        var j = T.One / (T.One + volume);
+        var mu = material.Density * material.ShearSpeed2;
+        var g = a + a.Transposed() + a.Transposed() * a;
+        var square = g.M00 * g.M00 + g.M11 * g.M11 + g.M22 * g.M22 + (g.M01 * g.M01 + g.M02 * g.M02 + g.M12 * g.M12) * TReal.From(2);
+        var pressure = Pressure<T, TReal>(a, material);
+        var cracked = crack;
+        // 主応力の上限が強さに届かない格子は、固有値を求めない。
+        var reach = TReal.Sqrt(square) * mu * TReal.From(1.5) / j - pressure;
+        if (reach > material.Young * T.Max(crack, material.Onset))
+        {
+            var (values, _) = Eigen<T, TReal>(g);
+            var least = T.Min(values.X, T.Min(values.Y, values.Z));
+            var principal = mu * (-least / (T.One + least)) / j - pressure;
+            cracked = T.Max(crack, principal / material.Young);
+        }
+        var before = Damage(crack, plastic, material);
+        var after = Damage(cracked, plastic + state.Flow, material);
+        var released = state.Released * (T.One - after);
+        if (after > before)
+        {
+            // μ/2 (tr B − 3 − 2 ln J) + 引っ張りの時の λ/4 (J² − 1 − 2 ln J)。密度で割って質量あたりにする。
+            var (values, _) = Eigen<T, TReal>(g);
+            var half = TReal.From(0.5);
+            var lnJ = -Log1p<T, TReal>(volume);
+            var trace = -values.X / (T.One + values.X) - values.Y / (T.One + values.Y) - values.Z / (T.One + values.Z);
+            var stored = mu * half * (trace - lnJ - lnJ);
+            if (j > T.One)
+            {
+                var lambda = material.Bulk - mu * TReal.From(2.0 / 3);
+                var squared = (j - T.One) * (j + T.One);
+                stored += lambda * TReal.From(0.25) * (squared - lnJ - lnJ);
+            }
+            released += (after - before) * T.Max(T.Zero, stored) / material.Density;
+        }
+        if (after >= TReal.From(0.999) && j > T.One)
+            a = default;
+        return new(a, state.Flow, released, cracked - crack);
     }
 
     /// <summary>相当塑性ひずみが plastic の時の降伏応力。</summary>

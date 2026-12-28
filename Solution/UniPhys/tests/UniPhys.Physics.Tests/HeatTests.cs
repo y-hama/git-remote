@@ -200,6 +200,27 @@ public sealed class HeatTests : IDisposable
         static double Erf(double x) => 2 / Math.Sqrt(Math.PI) * Enumerable.Range(0, 400).Sum(i => Math.Exp(-Math.Pow((i + 0.5) / 400 * x, 2))) * x / 400;
     }
 
+    /// <summary>
+    /// 1ステップの間に融ける境目がいくつもの格子を越えるほど長いステップでも、温度が大きく外れない
+    /// （定まらない時に分けて解き直さないと、100 K 以上外れた）。
+    /// </summary>
+    [Fact]
+    public void A_step_much_longer_than_the_time_of_a_cell_still_melts_correctly()
+    {
+        const int cells = 400, steps = 12;
+        const double size = 5e-5, melting = 273.15;
+        var ice = new HeatMaterial(917, 2.2, 2100) { Melting = melting, Latent = 334e3 };
+        var plate = new HeatMaterial(1e9, 1e6, 1e6);
+        using var bar = Solver(new(cells + 1, 1, 1, size), p => p.X < size ? plate : ice, p => melting + (p.X < size ? 40 : -20));
+        for (var n = 0; n < steps; n++)
+            bar.Step(2200.0 / steps);
+        // 温度は、温かい端と冷たい端の温度の間にあり、端から遠ざかるほど下がる。
+        var found = bar.Temperatures().Skip(1).ToArray();
+        Assert.All(found, t => Assert.InRange(t, melting - 20.5, melting + 40.5));
+        Assert.All(found.Zip(found.Skip(1)), pair => Assert.True(pair.First >= pair.Second - 0.5, $"{pair.First} {pair.Second}"));
+        Assert.Equal(0, bar.Unfinished);
+    }
+
     /// <summary>断熱した中では、融けても熱の総量は変わらず、氷と水が混ざれば、どちらかが無くなるまで融ける温度になる。</summary>
     [Fact]
     public void Melting_keeps_the_heat()

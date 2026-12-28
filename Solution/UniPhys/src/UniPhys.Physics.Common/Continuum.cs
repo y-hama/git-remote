@@ -15,7 +15,16 @@ public sealed record ElasticMaterial(double Density, double Young, double Poisso
 
     /// <summary>降伏して、曲がったまま戻らなくなる性質。null なら、どれだけ変形しても戻る。</summary>
     public Plasticity? Plasticity { get; init; }
+
+    /// <summary>ひびが入り、割れる性質。null なら割れない。</summary>
+    public Fracture? Fracture { get; init; }
 }
+
+/// <summary>引っ張りで割れる性質（SI 単位）。</summary>
+/// <param name="Strength">引張強さ [Pa]。最大の引っ張りの主応力がこれに達すると、ひびが進み始める。</param>
+/// <param name="Energy">破壊エネルギー [J/m²]。割れた面の 1 m² を作るのに要るエネルギー。</param>
+/// <param name="Elongation">塑性ひずみがこれを超えると傷み始める（延性破壊）。0 なら塑性では傷まない。</param>
+public sealed record Fracture(double Strength, double Energy, double Elongation = 0);
 
 /// <summary>ミーゼスの降伏条件と、等方硬化（SI 単位）。</summary>
 /// <param name="Yield">降伏応力 [Pa]。引っ張りで、この応力を超えると塑性変形が始まる。</param>
