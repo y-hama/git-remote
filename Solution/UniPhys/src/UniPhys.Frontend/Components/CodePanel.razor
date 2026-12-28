@@ -68,6 +68,15 @@
                 </div>
             }
 
+            <h2>@L["DraftHeading"]<InfoMark Text="@L["DraftHint"]" /></h2>
+            <div class="tools">
+                <select data-testid="draft-goal" aria-label="@L["DraftHeading"]" @bind="goal">
+                    <option value="0">@L["DraftAdvance"]</option>
+                    <option value="1">@L["DraftStand"]</option>
+                </select>
+                <button data-testid="draft-code" disabled="@App.Preparing" @onclick="() => App.DraftCode(goal)">@L["DraftMake"]</button>
+            </div>
+
             <h2>@L["LearningCheckTitle"]</h2>
             <div class="tools"><button class="wide" data-testid="learning-check" disabled="@App.Preparing" @onclick="() => App.LearningAct(LearningAction.LearningCheck)">@L[App.Preparing ? "LearningPreparing" : "LearningCheck"]</button></div>
             @if (App.CodeReport is { } report)
@@ -293,6 +302,8 @@
         }
         self?.Dispose();
     }
+
+    private int goal;
 
     [JSInvokable]
     public async Task Change(string code)

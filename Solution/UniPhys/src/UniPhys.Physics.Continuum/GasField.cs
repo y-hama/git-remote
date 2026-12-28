@@ -52,6 +52,7 @@ public sealed record GasRegion(Pose Pose, Vector3D Half, bool IsRound, double Pr
 /// <remarks>
 /// 領域の端を横切る物体（ピストンなど）は、端との間にすき間が無いとみなす。気体が物体を押す力は、端での断面積 × 圧力の差になる。
 /// 体積の変化も同じ断面から求めるので、気体が失ったエネルギーは、物体が受けた仕事に等しい。
+/// 面をふさいでいた物が抜けると、その面は口になり、気体が出入りする。
 /// </remarks>
 public sealed class GasField : IRemoteForces
 {
@@ -71,6 +72,18 @@ public sealed class GasField : IRemoteForces
     private (Vector3D Force, Vector3D Moment) soft;
     /// <summary>圧力を受けた弾性体の、最も速い速さ [m/s]。</summary>
     private double softFastest;
+    /// <summary>始めに対する気体の質量の比と、始めに対する p (V)^γ の比。開いた口が無ければ、どちらも 1 のまま。</summary>
+    private readonly double[] amount, entropy;
+    /// <summary>口の面を今ふさいでいるか（剛体と弾性体）、開いているか。</summary>
+    private readonly bool[,] rigidOn, softOn, open;
+    /// <summary>面をふさいでいた物が、最後に面の外側にいたか。</summary>
+    private readonly bool[,] leaving;
+    /// <summary>面を今ふさいでいる剛体の番号 + 1。</summary>
+    private readonly int[,] coveredBy;
+    /// <summary>開いた口から出ていった内部エネルギー [J]。入った分は負。</summary>
+    private double vented;
+    /// <summary>空気の気体定数 [J/(kg·K)]。口から出入りする速さを求めるのに使う。</summary>
+    private const double gasConstant = 287;
     /// <summary>領域と動く物体の組ごとの、端を横切る断面。</summary>
     private List<(Vector3D At, Vector3D Area)>[,] cuts;
 
@@ -83,6 +96,10 @@ public sealed class GasField : IRemoteForces
         starts = [.. regions.Select(r => r.Volume * (1 - Filled(r, p => bodies.Index().Any(b => solids.Present(b.Index) && b.Item.Contains(p)))))];
         volumes = [.. starts];
         (swept, sweeping) = (new double[this.regions.Length], new double[this.regions.Length]);
+        (amount, entropy) = ([.. this.regions.Select(_ => 1.0)], [.. this.regions.Select(_ => 1.0)]);
+        (rigidOn, softOn) = (new bool[this.regions.Length, 6], new bool[this.regions.Length, 6]);
+        (open, leaving) = (new bool[this.regions.Length, 6], new bool[this.regions.Length, 6]);
+        coveredBy = new int[this.regions.Length, 6];
         places = [.. movers.Select(m => solids.Placement(m.Index))];
         cuts = Cut();
         Crossed = [.. regions.Select((_, r) => Open(r) > 0)];
@@ -95,26 +112,31 @@ public sealed class GasField : IRemoteForces
     private double Volume(int gas) => volumes[gas] + swept[gas];
     /// <summary>直前の <see cref="Press"/> で弾性体に加えた力と、原点のまわりのモーメント。容器が受け持つ。</summary>
     public (Vector3D Force, Vector3D Moment) Given => soft;
+    // 比熱が変わる気体の entropy は、断熱の式に渡す体積の比に掛ける値（外から入った気体で変わる）。
     public double Pressure(int gas) => regions[gas] is { Law: not null } r
-        ? r.Pressure * (starts[gas] / Volume(gas)) * (Temperature(gas) / r.Temperature)
-        : regions[gas].Pressure * Math.Pow(starts[gas] / Volume(gas), regions[gas].Ratio);
+        ? r.Pressure * amount[gas] * (starts[gas] / Volume(gas)) * (Temperature(gas) / r.Temperature)
+        : regions[gas].Pressure * entropy[gas] * Math.Pow(starts[gas] / Volume(gas), regions[gas].Ratio);
     public double Temperature(int gas) => regions[gas].Law is { } law
-        ? law.Temperature(starts[gas] / Volume(gas))
-        : regions[gas].Temperature * Math.Pow(starts[gas] / Volume(gas), regions[gas].Ratio - 1);
+        ? law.Temperature(entropy[gas] * amount[gas] * starts[gas] / Volume(gas))
+        : regions[gas].Temperature * Pressure(gas) * Volume(gas) / (regions[gas].Pressure * starts[gas] * amount[gas]);
     /// <summary>今の温度での比熱比。</summary>
     public double Ratio(int gas) => regions[gas].Law?.Ratio(Temperature(gas)) ?? regions[gas].Ratio;
-    /// <summary>気体の内部エネルギーと、外の圧力に逆らって広がった分 [J]。</summary>
-    public double Energy => regions.Select((r, i) => Internal(i) + Volume(i) * r.Outside).Sum();
 
-    /// <summary>内部エネルギー。0 K から測る（比熱が変わる気体では、初めの温度より下は初めの比熱とする。差だけが意味を持つ）。</summary>
+    /// <summary>時刻0に領域にあった気体の質量 [kg]（比熱が変わる気体。空気）。</summary>
+    private double StartMass(int gas) => regions[gas].Pressure * starts[gas] / (GasAdiabat.Air * regions[gas].Temperature);
+
+    /// <summary>内部エネルギー。比熱が変わる気体では、0 K から初めの温度までは初めの比熱とする（差だけが意味を持つ）。</summary>
     private double Internal(int gas)
     {
         var region = regions[gas];
-        if (region.Law is not { } law)
-            return Volume(gas) * Pressure(gas) / (region.Ratio - 1);
-        var mass = region.Pressure * starts[gas] / (GasAdiabat.Air * region.Temperature);
-        return mass * (law.Constant(region.Temperature) * region.Temperature + law.Gain(Temperature(gas)));
+        return region.Law is { } law
+            ? StartMass(gas) * amount[gas] * (law.Constant(region.Temperature) * region.Temperature + law.Gain(Temperature(gas)))
+            : Volume(gas) * Pressure(gas) / (region.Ratio - 1);
     }
+    /// <summary>開いた口の面積 [m²]。</summary>
+    public double Mouth(int gas) => Enumerable.Range(0, regions[gas].Faces).Where(f => open[gas, f]).Sum(f => regions[gas].Area(f));
+    /// <summary>気体の内部エネルギーと、外の圧力に逆らって広がった分 [J]。</summary>
+    public double Energy => regions.Select((r, i) => Internal(i) + Volume(i) * r.Outside).Sum() + vented;
     /// <summary>端を横切る物体が、今までにあったか。</summary>
     public bool[] Crossed { get; }
     /// <summary>端を横切る断面の広さ [m²]。</summary>
@@ -160,6 +182,7 @@ public sealed class GasField : IRemoteForces
                 volumes[g] += regions[g].Volume * Filled(regions[g], p => shape.Contains(back.Transform(p))) * (present[m] ? -1 : 1);
         }
         cuts = Cut();
+        Mouths();
         var pushes = new List<(int, Vector3D, Vector3D, Vector3D)>();
         for (var g = 0; g < regions.Length; g++)
         {
@@ -207,6 +230,25 @@ public sealed class GasField : IRemoteForces
                 (starts[g], volumes[g]) = (starts[g] - filling, volumes[g] - filling);
             }
         (soft, softFastest) = (default, 0);
+        // 移流で残る、ごく薄い分は、口をふさいでいるとはみなさない。
+        MatterPiece[] dense = [.. pieces.Where(p => p.Volume > 0.1 * p.Size * p.Size * p.Size)];
+        for (var g = 0; g < regions.Length; g++)
+            for (var f = 0; f < regions[g].Faces; f++)
+            {
+                var covering = dense.Any(piece => Straddles(regions[g], f, piece));
+                // 面から離れた時に、面の外側の方に一片が多ければ、抜けたとみなす。
+                if (softOn[g, f] && !covering)
+                {
+                    var (outside, inside) = (0, 0);
+                    var (on, outward) = regions[g].Edge(f, 0.5, 0.5);
+                    foreach (var piece in dense)
+                        if (Over(regions[g], f, piece.Position))
+                            (outside, inside) = Vector3D.Dot(piece.Position - on, outward) > 0 ? (outside + 1, inside) : (outside, inside + 1);
+                    leaving[g, f] = outside > inside;
+                }
+                softOn[g, f] = covering;
+            }
+        Mouths();
         if (pieces.Count == 0)
             return (_, _) => default;
         var (size, origin) = (pieces[0].Size, pieces[0].Position);
@@ -261,6 +303,40 @@ public sealed class GasField : IRemoteForces
         return (position, density) => Push(position) * (1 / density);
     }
 
+    /// <summary>点が、領域の面 face を法線の向きに延ばした柱の中にあるか。</summary>
+    private static bool Over(GasRegion region, int face, Vector3D at)
+    {
+        var q = region.Pose.Inverse().Transform(at);
+        if (region.IsRound)
+            return face < 2 ? q.X * q.X + q.Y * q.Y < region.Half.X * region.Half.X && Math.Sign(q.Z) == face * 2 - 1
+                : Math.Abs(q.Z) < region.Half.Z;
+        var axis = face / 2;
+        return Math.Sign(axis == 0 ? q.X : axis == 1 ? q.Y : q.Z) == face % 2 * 2 - 1
+            && (axis == 0 || Math.Abs(q.X) < region.Half.X) && (axis == 1 || Math.Abs(q.Y) < region.Half.Y) && (axis == 2 || Math.Abs(q.Z) < region.Half.Z);
+    }
+
+    /// <summary>一片が、領域の面 face をまたいでいるか。</summary>
+    private static bool Straddles(GasRegion region, int face, MatterPiece piece)
+    {
+        // 面に接する一片（中心がちょうど半分の幅だけ離れる）も数える。
+        var (q, half) = (region.Pose.Inverse().Transform(piece.Position), piece.Size / 2);
+        if (region.IsRound)
+        {
+            var radius = Math.Sqrt(q.X * q.X + q.Y * q.Y);
+            return face < 2 ? Math.Abs(q.Z - (face == 0 ? -region.Half.Z : region.Half.Z)) < half && radius < region.Half.X
+                : Math.Abs(radius - region.Half.X) < half && Math.Abs(q.Z) < region.Half.Z;
+        }
+        var (_, outward) = region.Edge(face, 0.5, 0.5);
+        var n = region.Pose.Rotation.Conjugate().Rotate(outward);
+        for (var axis = 0; axis < 3; axis++)
+        {
+            var (x, limit, normal) = axis == 0 ? (q.X, region.Half.X, n.X) : axis == 1 ? (q.Y, region.Half.Y, n.Y) : (q.Z, region.Half.Z, n.Z);
+            if (Math.Abs(normal) > 0.5 ? Math.Abs(x - limit * Math.Sign(normal)) > 1.01 * half : Math.Abs(x) >= limit)
+                return false;
+        }
+        return true;
+    }
+
     /// <summary>格子の座標の点を、まわりの8点に直線で配る。</summary>
     private static void Spread(Vector3D at, Action<(int, int, int), double> visit)
     {
@@ -284,11 +360,84 @@ public sealed class GasField : IRemoteForces
             : Along(region.Half.X, q.X) * Along(region.Half.Y, q.Y) * Along(region.Half.Z, q.Z);
     }
 
+    /// <summary>
+    /// 面をふさいでいた物が外へ抜けると、その面は開いた口になる。物が中へ沈んで面から離れただけなら、口は開かない。
+    /// 再びふさげば閉じる。
+    /// </summary>
+    private void Mouths()
+    {
+        for (var g = 0; g < regions.Length; g++)
+            for (var f = 0; f < regions[g].Faces; f++)
+                open[g, f] = !rigidOn[g, f] && !softOn[g, f] && leaving[g, f];
+    }
+
+    /// <summary>開いた口を通る、断熱の流れ（損失の無いノズル）。上流の圧力が下流の約 1.9 倍より高ければ、口で音速になって流量が頭打ちになる。</summary>
+    public void Flow(double time)
+    {
+        for (var g = 0; g < regions.Length; g++)
+        {
+            var (region, area) = (regions[g], Mouth(g));
+            if (area <= 0 || time <= 0)
+                continue;
+            // 空になる時間（体積 ÷ 口の面積 ÷ 音速）より十分短く分けて進める。
+            var parts = (int)Math.Min(1000, Math.Ceiling(time * area * Math.Sqrt(Ratio(g) * gasConstant * Temperature(g)) / (0.05 * Volume(g))));
+            for (var part = 0; part < parts; part++)
+                Flow(g, area, time / parts);
+        }
+    }
+
+    private void Flow(int g, double area, double time)
+    {
+        var region = regions[g];
+        var (ratio, pressure, volume) = (Ratio(g), Pressure(g), Volume(g));
+        var outward = pressure > region.Outside;
+        var (up, down) = outward ? (pressure, region.Outside) : (region.Outside, pressure);
+        if (up - down <= 1e-9 * up)
+            return;
+        var temperature = outward ? Temperature(g) : region.Temperature;
+        var critical = Math.Pow(2 / (ratio + 1), ratio / (ratio - 1));
+        var across = Math.Max(down / up, critical);
+        var shape = across <= critical ? Math.Pow(2 / (ratio + 1), (ratio + 1) / (2 * (ratio - 1)))
+            : Math.Sqrt(2 / (ratio - 1) * Math.Max(0, Math.Pow(across, 2 / ratio) - Math.Pow(across, (ratio + 1) / ratio)));
+        // 始めの質量に対する、流れた質量の比。外の圧力を通り越さないようにする。
+        var start = region.Pressure * starts[g];
+        var flowed = area * time * up * Math.Sqrt(ratio * gasConstant / temperature) * shape * region.Temperature / start;
+        var before = Internal(g);
+        if (outward)
+        {
+            flowed = Math.Min(flowed, amount[g] * (1 - Math.Pow(region.Outside / pressure, 1 / ratio)));
+            // 残った気体は、外へ出る分だけ断熱で膨らむ。比熱が変わる気体では、amount が減ることがそのまま表す。
+            if (region.Law is null)
+                entropy[g] *= Math.Pow(1 - flowed / amount[g], ratio);
+            amount[g] -= flowed;
+        }
+        else
+        {
+            flowed = Math.Min(flowed, (region.Outside - pressure) * volume / (ratio * start));
+            if (region.Law is { } law)
+            {
+                // 外の気体（初めの温度）が持ち込むエンタルピーと、中の内部エネルギーの和から、混ざった後の温度を求める。
+                var gain = (amount[g] * law.Gain(Temperature(g)) + flowed * GasAdiabat.Air * region.Temperature) / (amount[g] + flowed);
+                var mixed = law.AtGain(gain);
+                amount[g] += flowed;
+                entropy[g] = law.Squeeze(mixed) / (amount[g] * starts[g] / volume);
+            }
+            else
+            {
+                var after = pressure + (ratio - 1) * (ratio / (ratio - 1) * start * flowed) / volume;
+                entropy[g] *= after / pressure;
+                amount[g] += flowed;
+            }
+        }
+        vented += before - Internal(g);
+    }
+
     private static Vector3D Middle(List<(Vector3D At, Vector3D Area)> cut) => cut.Aggregate((Sum: Vector3D.Zero, Area: 0.0), (s, c) => (s.Sum + c.At * c.Area.Length, s.Area + c.Area.Length)) is var t ? t.Sum * (1 / t.Area) : default;
 
     private List<(Vector3D, Vector3D)>[,] Cut()
     {
         var made = new List<(Vector3D, Vector3D)>[regions.Length, movers.Length];
+        var covering = new bool[regions.Length, 6];
         for (var g = 0; g < regions.Length; g++)
             for (var m = 0; m < movers.Length; m++)
             {
@@ -311,7 +460,11 @@ public sealed class GasField : IRemoteForces
                         if (left == 0 || middle == In(a + near, b + near) && middle == In(a + size - near, b + near) && middle == In(a + near, b + size - near) && middle == In(a + size - near, b + size - near))
                         {
                             if (middle && region.Edge(face, a + size / 2, b + size / 2) is var (at, n))
+                            {
                                 list.Add((at, n * (region.Area(face) * size * size)));
+                                covering[g, face] = true;
+                                coveredBy[g, face] = m + 1;
+                            }
                             return;
                         }
                         for (var k = 0; k < 4; k++)
@@ -319,6 +472,18 @@ public sealed class GasField : IRemoteForces
                     }
                     for (var k = 0; k < parts * parts; k++)
                         Look((double)(k % parts) / parts, (double)(k / parts) / parts, 1.0 / parts, halvings);
+                }
+            }
+        for (var g = 0; g < regions.Length; g++)
+            for (var f = 0; f < regions[g].Faces; f++)
+            {
+                rigidOn[g, f] = covering[g, f];
+                // 面から離れた時は、ふさいでいた物が外側にいれば、抜けたとみなす。
+                if (!covering[g, f] && coveredBy[g, f] is > 0 and var m)
+                {
+                    var (on, outward) = regions[g].Edge(f, 0.5, 0.5);
+                    leaving[g, f] = Vector3D.Dot(places[m - 1].Transform((movers[m - 1].Shape.Min + movers[m - 1].Shape.Max) * 0.5) - on, outward) > 0;
+                    coveredBy[g, f] = 0;
                 }
             }
         return made;

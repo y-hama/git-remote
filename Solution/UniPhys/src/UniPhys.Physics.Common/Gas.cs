@@ -56,6 +56,23 @@ public sealed class GasAdiabat
         return Math.Exp(x);
     }
 
+    /// <summary><see cref="Temperature"/> の逆。temperature になる体積の比。</summary>
+    public double Squeeze(double temperature) => Math.Exp(Integral(start, temperature, overT: true) / gas);
+
+    /// <summary><see cref="Gain"/> の逆。内部エネルギーが gain 増えた温度 [K]。</summary>
+    public double AtGain(double gain)
+    {
+        var temperature = start + gain / Constant(start);
+        for (var i = 0; i < 50; i++)
+        {
+            var move = (gain - Gain(temperature)) / Constant(temperature);
+            temperature += move;
+            if (Math.Abs(move) < 1e-10)
+                break;
+        }
+        return temperature;
+    }
+
     /// <summary>初めの温度から temperature までに増える、1 kg あたりの内部エネルギー [J/kg]。</summary>
     public double Gain(double temperature) => Integral(start, temperature, overT: false);
 

@@ -30,6 +30,14 @@ public sealed class GasAdiabatTests
         Assert.InRange(law.Gain(law.Temperature(squeeze)) / work, 1 - 1e-6, 1 + 1e-6);
     }
 
+    [Fact]
+    public void The_inverses_return_the_starting_values()
+    {
+        var law = new GasAdiabat(new(MaterialLibrary.Entry("air", "capacity")!.Table), GasAdiabat.Air, 293.15);
+        Assert.Equal(20, law.Squeeze(law.Temperature(20)), 8);
+        Assert.Equal(700, law.AtGain(law.Gain(700)), 8);
+    }
+
     /// <summary>ディーゼル機関の圧縮のように強く縮めると、比熱比 1.4 一定の式より、温度がはっきり低くなる。</summary>
     [Fact]
     public void Strong_compression_is_cooler_than_with_a_constant_ratio()

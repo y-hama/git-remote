@@ -18,6 +18,8 @@
   "materials": {
     "steel": {
       "density": {"value": 7850, "source": "w-steel", "low": 7750, "high": 8050},
+      "yield": {"value": 250000000.0, "source": "et-young", "note": {"ja": "構造用鋼 A36", "en": "Structural steel A36"}},
+      "tensileStrength": {"value": 400000000.0, "source": "et-young", "note": {"ja": "構造用鋼 A36", "en": "Structural steel A36"}},
       "young": {"value": 200000000000.0, "source": "et-young", "note": {"ja": "構造用鋼 A36", "en": "Structural steel A36"}},
       "poisson": {"value": 0.303, "source": "et-poisson", "note": {"ja": "軟鋼", "en": "Mild steel"}},
       "friction": {"value": 0.42, "source": "et-friction", "note": {"ja": "乾いて清浄な面どうし。幅のある値は中央", "en": "Dry clean surfaces; middle of any range"}},
@@ -32,6 +34,8 @@
     },
     "aluminum": {
       "density": {"value": 2700, "source": "et-density"},
+      "yield": {"value": 95000000.0, "source": "et-young"},
+      "tensileStrength": {"value": 110000000.0, "source": "et-young"},
       "young": {"value": 69000000000.0, "source": "et-young"},
       "poisson": {"value": 0.334, "source": "et-poisson"},
       "friction": {"value": 0.4, "source": "et-friction", "note": {"ja": "乾いて清浄な面どうし。幅のある値は中央", "en": "Dry clean surfaces; middle of any range"}},
@@ -39,11 +43,14 @@
     },
     "copper": {
       "density": {"value": 8960, "source": "w-copper"},
+      "yield": {"value": 70000000.0, "source": "et-young"},
+      "tensileStrength": {"value": 220000000.0, "source": "et-young"},
       "young": {"value": 117000000000.0, "source": "et-young"},
       "poisson": {"value": 0.355, "source": "et-poisson"}
     },
     "brass": {
       "density": {"value": 8500, "source": "et-density", "low": 8400, "high": 8750},
+      "tensileStrength": {"value": 250000000.0, "source": "et-young"},
       "young": {"value": 100000000000.0, "source": "et-young", "low": 100000000000.0, "high": 125000000000.0},
       "poisson": {"value": 0.331, "source": "et-poisson", "note": {"ja": "黄銅 70-30", "en": "Brass 70-30"}}
     },

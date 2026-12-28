@@ -540,6 +540,7 @@ public sealed class SceneWorld : IWorld
         }
         else
             motion?.Run(TimeStep);
+        gases?.Flow(TimeStep);
         heat?.Run(TimeStep);
         steps++;
         if (field?.Crushed == true || field?.Failed == true && pressed.Max() > RigidLimit.Bound)
@@ -880,6 +881,22 @@ public sealed class SceneWorld : IWorld
                 Advice = new($"「{worst.Node.Name}」は剛体とみなすには柔らかすぎます。「変形」を「弾性体」にするか、ヤング率を見直してください", $"\"{worst.Node.Name}\" is too soft to be treated as rigid. Set its deformation to Elastic, or its Young's modulus to that of the real material"),
             };
         }
+        // 見積もった変形 × ヤング率が降伏応力を超える剛体は、実際にはへこむか曲がる。
+        var denting = bending.Where(r => r.Item.Body.Material.Plasticity is not null)
+            .Select(r => (r.Item, Ratio: r.Ratio * r.Item.Body.Material.Young / r.Item.Body.Material.Plasticity!.Yield)).Where(r => r.Ratio > 1).ToArray();
+        if (denting.Length > 0)
+        {
+            var (worst, ratio) = denting.MaxBy(r => r.Ratio);
+            yield return new(new("剛体の、省いた塑性変形", "Neglected yielding of rigid bodies"), new("へこまない、曲がらない（硬さ → ∞）", "No dents or bends (stiffness → ∞)"),
+                new($"見積もった応力 ÷ 降伏応力。最大は「{worst.Node.Name}」", $"Estimated stress ÷ yield strength; largest for \"{worst.Node.Name}\""), ratio, 1)
+            {
+                Advice = new($"「{worst.Node.Name}」は、ぶつかるとへこむか曲がる見込みですが、剛体では出ません。「変形」を「弾性体」にしてください（計算は遅くなります）", $"\"{worst.Node.Name}\" is expected to dent or bend, which a rigid body cannot. Set its deformation to Elastic (slower)"),
+            };
+        }
+        if (elastic.FirstOrDefault(i => i.Body.Material.Plasticity is not null) is { } yielding)
+            yield return new(new("降伏して戻らない変形", "Permanent (plastic) deformation"), new("ミーゼスの降伏条件と等方硬化。速さや温度で降伏応力は変わらない", "Von Mises yield with isotropic hardening; the yield strength does not depend on rate or temperature"),
+                new($"降伏応力 ÷ ヤング率（「{yielding.Node.Name}」）。塑性の流れの向きの近似の相対誤差は、この程度。失う弾性エネルギーは全部熱にする（実際は約1割が材料の中の欠陥に残る）", $"Yield strength ÷ Young's modulus (\"{yielding.Node.Name}\"), the order of the relative error of the flow direction. All lost elastic energy becomes heat (in reality about a tenth stays in defects)"),
+                yielding.Body.Material.Plasticity!.Yield / yielding.Body.Material.Young, 0.05);
         var chosen = elastic.Concat(rigid).Where(i => i.Model == "auto").ToArray();
         if (chosen.Length > 0)
         {
@@ -990,10 +1007,10 @@ public sealed class SceneWorld : IWorld
                 Advice = new("ピストンが速すぎて、気体の中の音波や衝撃波を無視できません", "The piston is too fast to neglect sound and shock waves in the gas"),
             };
             for (var g = 0; g < gases.Count; g++)
-                yield return new(new($"「{filled[g].Name}」の密閉", $"Seal of \"{filled[g].Name}\""), new("領域の端と、端を横切る物体との間から、気体は漏れない", "No gas leaks between the edge of the region and the bodies that cross it"),
-                    new("ピストンが領域から抜けていれば 1", "1 when the piston has left the region"), gases.Crossed[g] && gases.Open(g) == 0 ? 1 : 0, 0.5)
+                yield return new(new($"「{filled[g].Name}」の密閉", $"Seal of \"{filled[g].Name}\""), new("領域の端と、端を横切る物体との間から、気体は漏れない。物体が外へ抜けた面は口になり、損失の無い流れ（気体定数は空気）で出入りする", "No gas leaks between the edge of the region and the bodies that cross it. A face a body has left becomes a mouth with loss-free flow (gas constant of air)"),
+                    new("開いた口があれば 1", "1 when a mouth is open"), gases.Mouth(g) > 0 ? 1 : 0, 0.5)
                 {
-                    Advice = new($"「{filled[g].Name}」からピストンが抜けました。実際には気体が漏れます。領域を高くしてください", $"The piston has left \"{filled[g].Name}\"; in reality the gas would leak. Make the region taller"),
+                    Advice = new($"「{filled[g].Name}」に口が開いています。出入りの速さは損失の無いノズルとして求め、実際より数割速いことがあります", $"\"{filled[g].Name}\" has an open mouth; the flow is that of a loss-free nozzle and can be tens of percent faster than real"),
                 };
         }
         if (magnets is not null)
@@ -1168,7 +1185,10 @@ public sealed class SceneWorld : IWorld
         var spin = dynamics.Vector("angularVelocity");
         var velocity = dynamics.Vector("velocity");
         // 剛体のヤング率は、触れた面の力の分け方にだけ使う。
-        var material = new ElasticMaterial(dynamics.Real("density"), dynamics.Real("young"), dynamics.Real("poisson"));
+        var material = new ElasticMaterial(dynamics.Real("density"), dynamics.Real("young"), dynamics.Real("poisson"))
+        {
+            Plasticity = dynamics.Real("yield") is > 0 and var yield ? new(yield, dynamics.Real("hardening"), dynamics.Real("tensileStrength")) : null,
+        };
         var world = scene.WorldPose(node.Id);
         var body = new ContinuumBody(material, shape.Contains, shape.Min, shape.Max, p => velocity + Vector3D.Cross(spin, p - shape.Center))
         {
