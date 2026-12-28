@@ -63,16 +63,17 @@ internal static partial class BatchStep<T, TReal, TMemory>
         }
         FindRates(c, rows);
         var soft = own > 0;
+        var stiffness = Stiffness(c, own);
         for (var round = 0; round < maxBalances; round++)
         {
             for (var i = 0; i < own; i++)
-                SetContact(c, rows, i, soft);
+                SetContact(c, rows, i, soft, stiffness);
             for (var d = 0; d < moved; d++)
                 SetDriven(c, rows, own * 3 + d, c.WI(c.At.RowMapAt + own * 3 + d) - all * 3);
             if (!Eliminate(c, rows))
                 return false;
             FindRates(c, rows);
-            var settled = Settled(c, own, moved, all, soft);
+            var settled = Settled(c, own, moved, all, soft, stiffness);
             if (settled && !soft)
             {
                 for (var i = 0; i < rows; i++)
@@ -126,30 +127,43 @@ internal static partial class BatchStep<T, TReal, TMemory>
         c.W(Line(c, rows, 3, row), (goal - c.W(Line(c, rows, 0, row))) * mass + (soft ? T.Zero : give * c.W(Line(c, rows, 1, row))));
     }
 
+    /// <summary>
+    /// 触れた点の柔らかさは、どの点も同じにする（同じ材質なら、硬さは同じ）。点ごとの動きやすさに比例させると、軽く動く点ほど硬いことになり、
+    /// 4本脚の台の荷重が、同じばねで支えた時と違う割れ方になる。ここで返す値に点の有効質量を掛けたものが、その点の柔らかさの割合。
+    /// </summary>
+    private static T Stiffness(in BatchCell<T, TMemory> c, int own)
+    {
+        var sum = T.Zero;
+        for (var i = 0; i < own; i++)
+            sum += c.W(Contact(c, c.WI(c.At.RowMapAt + i * 3) / 3) + 13);
+        return sum > T.Zero ? N(own) / sum : T.Zero;
+    }
+
     /// <summary>触れた点の力積を1回直したもの。Sweep と同じ条件を、全体を一度に解く時の判定に使う。</summary>
-    private static (T Push, T U, T V, bool Slips) Judged(in BatchCell<T, TMemory> c, int rows, int i, bool soft)
+    private static (T Push, T U, T V, bool Slips) Judged(in BatchCell<T, TMemory> c, int rows, int i, bool soft, T stiffness)
     {
         var (at, row) = (Contact(c, c.WI(c.At.RowMapAt + i * 3) / 3), i * 3);
-        T keep = soft ? T.One - Give : T.One, old = c.W(Line(c, rows, 1, row));
+        T keep = soft ? T.One - Give * stiffness * c.W(at + 13) : T.One, old = c.W(Line(c, rows, 1, row));
         var push = T.Max(T.Zero, old * keep - (c.W(Line(c, rows, 2, row)) + c.W(at + 10)) * c.W(at + 13));
         if (!(c.W(at + 12) > T.Zero) || c.W(at + 14) == T.Zero)
             return (push, T.Zero, T.Zero, false);
+        keep = soft ? T.One - Give * stiffness * c.W(at + 14) : T.One;
         T u = c.W(Line(c, rows, 1, row + 1)) * keep - c.W(Line(c, rows, 2, row + 1)) * c.W(at + 14), v = c.W(Line(c, rows, 1, row + 2)) * keep - c.W(Line(c, rows, 2, row + 2)) * c.W(at + 14);
         return (push, u, v, u * u + v * v > c.W(at + 12) * push * c.W(at + 12) * push);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void SetContact(in BatchCell<T, TMemory> c, int rows, int i, bool soft)
+    private static void SetContact(in BatchCell<T, TMemory> c, int rows, int i, bool soft, T stiffness)
     {
         var (at, row) = (Contact(c, c.WI(c.At.RowMapAt + i * 3) / 3), i * 3);
-        var (push, u, v, slips) = Judged(c, rows, i, soft);
+        var (push, u, v, slips) = Judged(c, rows, i, soft, stiffness);
         if (push == T.Zero)
         {
             for (var k = 0; k < 3; k++)
                 Known(c, rows, row + k, T.Zero);
             return;
         }
-        Aimed(c, rows, row, -c.W(at + 10), c.W(at + 13), Give, soft);
+        Aimed(c, rows, row, -c.W(at + 10), c.W(at + 13), Give * stiffness * c.W(at + 13), soft);
         T friction = c.W(at + 12), mass = c.W(at + 14);
         if (!(friction > T.Zero) || mass == T.Zero)
         {
@@ -159,8 +173,8 @@ internal static partial class BatchStep<T, TReal, TMemory>
         }
         if (!slips)
         {
-            Aimed(c, rows, row + 1, T.Zero, mass, Give, soft);
-            Aimed(c, rows, row + 2, T.Zero, mass, Give, soft);
+            Aimed(c, rows, row + 1, T.Zero, mass, Give * stiffness * mass, soft);
+            Aimed(c, rows, row + 2, T.Zero, mass, Give * stiffness * mass, soft);
             return;
         }
         // 滑る点: 摩擦 = 摩擦係数 × 支える力 × 滑りと逆の向き。向きの変わり方も、1次の式で入れる。
@@ -208,7 +222,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
 
     /// <summary>力積を1回直しても変わらなければ、すべての条件を満たしている。</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static bool Settled(in BatchCell<T, TMemory> c, int count, int drives, int all, bool soft)
+    private static bool Settled(in BatchCell<T, TMemory> c, int count, int drives, int all, bool soft, T stiffness)
     {
         var rows = count * 3 + drives;
         var tolerance = soft ? N(1e-3) : T.Max(N(1e-7), N(64) * TReal.Epsilon);
@@ -216,7 +230,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
         for (var i = 0; i < count; i++)
         {
             var row = i * 3;
-            var (push, u, v, slips) = Judged(c, rows, i, soft);
+            var (push, u, v, slips) = Judged(c, rows, i, soft, stiffness);
             if (slips)
             {
                 var share = c.W(Contact(c, c.WI(c.At.RowMapAt + row) / 3) + 12) * push / TReal.Sqrt(u * u + v * v);
