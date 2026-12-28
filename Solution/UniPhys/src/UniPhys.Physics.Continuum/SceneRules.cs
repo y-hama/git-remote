@@ -29,7 +29,7 @@ public sealed record BodyRule(int Body, PresenceRule? Presence, MotionRule? Moti
 internal static class SceneRules
 {
     /// <summary>力学のある物を条件で動かす時は、押されても動きが変わらないように、この倍だけ重くする。</summary>
-    private const double heavy = 1e4;
+    public const double Heavy = 1e4;
     /// <summary>力学の無い物の代わりに置く球の半径 [m]。</summary>
     private const double radius = 0.05;
 
@@ -115,7 +115,7 @@ internal static class SceneRules
             foreach (var i in members)
             {
                 var material = bodies[i].Material;
-                bodies[i] = bodies[i] with { Fixed = false, Material = p.Ghost || p.Motion is null && !still ? material : material with { Density = material.Density * heavy } };
+                bodies[i] = bodies[i] with { Fixed = false, Material = p.Ghost || p.Motion is null && !still ? material : material with { Density = material.Density * Heavy } };
             }
             return new BodyRule(p.Body, p.Presence, p.Motion, p.Ghost, p.Ghost || still || p.Motion is not null);
         })];

@@ -88,7 +88,7 @@ Solution/UniPhys/scripts/setup-dev.sh   # .NET SDK 10（10.0.116 を確認）を
 
 - ILGPU 1.5.3 は .NET 10 上の CPU アクセラレータでカーネルを実行できた。
 - FFmpeg、Node.js、Chromium は導入済みだった。
-- CUDA と OpenCL の動作、および性能は、ユーザの実機でのみ確認できる。
+- CUDA と OpenCL の動作は、ユーザの実機でのみ確認できる。実機は動作の確認に使い、その PC に合わせた調整はしない（Project.md D-295）。
 
 ## 7. ブランチ
 

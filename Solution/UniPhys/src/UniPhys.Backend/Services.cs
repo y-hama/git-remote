@@ -830,6 +830,8 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
             {
                 KineticEnergy = t.KineticEnergy, ElasticEnergy = t.ElasticEnergy, EnergyUnit = Units.Display(Dimension.Energy).ToProto(),
                 MassError = t.MassError, MomentumError = t.MomentumError, AngularMomentumError = t.AngularMomentumError, EnergyError = t.EnergyError, PotentialEnergy = t.PotentialEnergy, Heat = t.Heat, TotalEnergy = t.TotalEnergy, Cells = t.Cells, Particles = t.Particles,
+                EnteredMass = t.Exchange.Mass, EnteredMomentum = t.Exchange.Momentum.ToProto(), EnteredEnergy = t.Exchange.Energy,
+                ReceivedMomentum = t.Exchange.ReceivedMomentum.ToProto(), ReceivedAngular = t.Exchange.ReceivedAngular.ToProto(), ReceivedEnergy = t.Exchange.ReceivedEnergy,
             };
             if (t.Temperature is { } kelvin)
                 status.Physics.Temperature = kelvin;

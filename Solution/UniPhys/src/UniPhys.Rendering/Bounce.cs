@@ -47,10 +47,7 @@ public sealed partial class RayTracer
             if (i >= sum.IntLength)
                 break;
             var seed = AreaLight.Mixed((uint)(i + camera.Top * camera.Width) + 0x51633e2du);
-            var light = new Float3(0f, 0f, 0f);
-            for (var k = 0; k < paths; k++)
-                light += Path(Ray(camera, i), sample * paths + k, seed, camera, shapes, lights, nodes, triangles, table);
-            light *= 1f / paths;
+            var light = Walk(Ray(camera, i), sample * paths, paths, seed, camera, shapes, lights, nodes, triangles, table) * (1f / paths);
             sum[i] = sample == 0 ? light : sum[i] + light;
         }
     }
@@ -68,20 +65,27 @@ public sealed partial class RayTracer
         }
     }
 
-    /// <summary>カメラから d の向きへ光を逆にたどり、2つ以上の面で跳ね返って届く光の量を求める。</summary>
-    /// <param name="k">何本目の道すじか。</param>
+    /// <summary>カメラから ray の向きへ光を逆にたどり、2つ以上の面で跳ね返って届く光の量を、paths 本の道すじについて足し合わせる。</summary>
+    /// <param name="first">初めの道すじが、何本目か。</param>
+    /// <remarks>
+    /// 道すじが終わった画素は、まわりの画素を待たずに次の道すじを始める（1つのループで順にたどる）。GPU は隣り合う画素を組にして
+    /// 同じ命令を実行するので、道すじごとのループにすると、本ごとに組の中で最も長い道すじを待つ。結果は変わらない。
+    /// </remarks>
     /// <remarks>
     /// 光源が直接照らす分は、面に当たるたびに光源へ光線を飛ばして足す。だから、光源そのものに当たった時の光は足さない。
     /// 熱い物が出す光は、道すじがその物に当たった時に足す。
     /// 光速に近い物体と、温度を色で表した物体からは、間接光を求めない。
     /// </remarks>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static Float3 Path(Float3 d, int k, uint seed, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> table)
+    private static Float3 Walk(Float3 ray, int first, int paths, uint seed, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> table)
     {
-        var (start, left, light) = (new Float3(0f, 0f, 0f), new Float3(1f, 1f, 1f), new Float3(0f, 0f, 0f));
+        var total = new Float3(0f, 0f, 0f);
+        var (start, left, light, d) = (new Float3(0f, 0f, 0f), new Float3(1f, 1f, 1f), new Float3(0f, 0f, 0f), ray);
         var (inside, length, bounces, on, mirrored) = (-1, 0f, 0, 1, 0);
-        for (var step = 0; step < MostHits && on != 0; step++)
+        var (done, step) = (0, 0);
+        while (done < paths)
         {
+            var k = first + done;
             var (hit, id) = Nearest(start, d, length, camera, shapes, nodes, triangles);
             on = id >= 0 ? 1 : 0;
             if (on != 0)
@@ -137,30 +141,40 @@ public sealed partial class RayTracer
                         d = to;
                         start = Leave(p, d, length, camera);
                         mirrored = 1;
-                        continue;
                     }
-                    mirrored = 0;
-                    // 道のりは跳ね返るたびに延びるので、カメラからの距離で決める。
-                    start = p + n * (p.Length() * camera.PixelSize * 0.5f);
-                    left = left.Times(shape.Color);
-                    // 最初の面を光源が直接照らす分は、もう描いてある。
-                    if (bounces > 0)
-                        light += left.Times(Gather(id, start, shade, length, 2, shapes, lights, nodes, triangles, table));
-                    bounces++;
-                    // 傾きの余弦に比例して次の向きを選ぶと、届いた光の平均が、そのまま面の明るさになる。
-                    var (wide, turn) = (XMath.Sqrt(u), 2f * XMath.PI * v);
-                    d = AreaLight.Turned(shade, wide * XMath.Cos(turn), wide * XMath.Sin(turn), XMath.Sqrt(XMath.Max(0f, 1f - u))).Normalized();
-                    // 滑らかにつないだ法線では、面の裏へ向かうことがある。
-                    on = Float3.Dot(d, n) > 0f ? 1 : 0;
-                    if (bounces > SureBounces)
+                    else
                     {
-                        var keep = XMath.Min(1f, XMath.Max(left.X, XMath.Max(left.Y, left.Z)));
-                        on = (int)(AreaLight.Mixed(chance + 0x2545F491u) >> 8) * (1f / (1 << 24)) < keep ? on : 0;
-                        left *= 1f / XMath.Max(keep, 1e-6f);
+                        mirrored = 0;
+                        // 道のりは跳ね返るたびに延びるので、カメラからの距離で決める。
+                        start = p + n * (p.Length() * camera.PixelSize * 0.5f);
+                        left = left.Times(shape.Color);
+                        // 最初の面を光源が直接照らす分は、もう描いてある。
+                        if (bounces > 0)
+                            light += left.Times(Gather(id, start, shade, length, 2, shapes, lights, nodes, triangles, table));
+                        bounces++;
+                        // 傾きの余弦に比例して次の向きを選ぶと、届いた光の平均が、そのまま面の明るさになる。
+                        var (wide, turn) = (XMath.Sqrt(u), 2f * XMath.PI * v);
+                        d = AreaLight.Turned(shade, wide * XMath.Cos(turn), wide * XMath.Sin(turn), XMath.Sqrt(XMath.Max(0f, 1f - u))).Normalized();
+                        // 滑らかにつないだ法線では、面の裏へ向かうことがある。
+                        on = Float3.Dot(d, n) > 0f ? 1 : 0;
+                        if (bounces > SureBounces)
+                        {
+                            var keep = XMath.Min(1f, XMath.Max(left.X, XMath.Max(left.Y, left.Z)));
+                            on = (int)(AreaLight.Mixed(chance + 0x2545F491u) >> 8) * (1f / (1 << 24)) < keep ? on : 0;
+                            left *= 1f / XMath.Max(keep, 1e-6f);
+                        }
                     }
                 }
             }
+            step++;
+            if (on == 0 || step >= MostHits)
+            {
+                total += light;
+                done++;
+                (start, left, light, d) = (new Float3(0f, 0f, 0f), new Float3(1f, 1f, 1f), new Float3(0f, 0f, 0f), ray);
+                (inside, length, bounces, on, mirrored, step) = (-1, 0f, 0, 1, 0, 0);
+            }
         }
-        return light;
+        return total;
     }
 }
