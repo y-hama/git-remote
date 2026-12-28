@@ -42,6 +42,10 @@ public sealed class WaterField : IDisposable
 
         double Fill(Vector3D center)
         {
+            // 流体の形を囲む箱の外の格子には、水が無い。中の点を調べなくても答えは同じ。
+            var (near, far) = (origin + center - new Vector3D(CellSize, CellSize, CellSize) * 0.5, origin + center + new Vector3D(CellSize, CellSize, CellSize) * 0.5);
+            if (far.X <= shape.Min.X || far.Y <= shape.Min.Y || far.Z <= shape.Min.Z || near.X >= shape.Max.X || near.Y >= shape.Max.Y || near.Z >= shape.Max.Z)
+                return 0;
             var (wet, open, within) = (0, 0, 0);
             for (var k = 0; k < parts * parts * parts; k++)
             {

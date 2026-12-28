@@ -119,11 +119,13 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
         await Expect(source).ToHaveAttributeAsync("data-errors", "0", new() { Timeout = 30000 });
 
         // ユニットとコードを保存し、コードを消してから読み込むと、戻る。
+        var file = Path.Combine(AppFixture.Root.FullName, "scenes", "組の保存.uniphys-learn.json");
+        // 前の実行が途中で失敗して残ったファイルがあると、上書きの確認が出るので、先に消す。
+        File.Delete(file);
         await page.GetByTestId("learning-save").ClickAsync();
         await page.GetByTestId("file-name").FillAsync("組の保存");
         await page.GetByTestId("file-accept").ClickAsync();
         await Expect(page.GetByTestId("files")).ToHaveCountAsync(0);
-        var file = Path.Combine(AppFixture.Root.FullName, "scenes", "組の保存.uniphys-learn.json");
         await Replace(page, "// 消した");
         await page.GetByTestId("learning-load").ClickAsync();
         await page.GetByTestId("file-name").WaitForAsync();
