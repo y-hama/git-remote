@@ -27,6 +27,9 @@ builder.Services.AddSingleton(s =>
 builder.Services.AddSingleton<MeshStore>();
 builder.Services.AddSingleton<Engine>();
 
+// 周りの光に使う画像は、シーンのフォルダの surroundings と、同梱の物から選ぶ。
+UniPhys.Rendering.Skies.Folders.Enqueue(Path.GetFullPath(Path.Combine(builder.Configuration["folder"] is { Length: > 0 } scenes ? scenes : "scenes", "surroundings")));
+UniPhys.Rendering.Skies.Folders.Enqueue(Path.Combine(AppContext.BaseDirectory, "surroundings"));
 var app = builder.Build();
 if (builder.Configuration["speed"] is { } only)
 {
