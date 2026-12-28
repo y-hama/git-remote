@@ -358,10 +358,18 @@
   <data name="AutoExposureHint" xml:space="preserve"><value>Like a camera or an eye, chooses how bright to show the scene from how strongly it is lit. The amount of light is unchanged. When off, a white surface under 500 lx is shown as the brightest color</value></data>
   <data name="ExposureStops" xml:space="preserve"><value>Exposure compensation</value></data>
   <data name="Surroundings" xml:space="preserve"><value>Surrounding light</value></data>
-  <data name="SurroundingsHint" xml:space="preserve"><value>Light from the sky or a room. It casts shadows like a lamp. Turn on indirect light to include its bounces</value></data>
+  <data name="SurroundingsHint" xml:space="preserve"><value>Light from the sky, a room, or a panorama of a real place. It casts shadows like a lamp. Turn on indirect light to include its bounces</value></data>
   <data name="SurroundingsNone" xml:space="preserve"><value>None (darkness)</value></data>
   <data name="SurroundingsSky" xml:space="preserve"><value>Overcast sky outdoors</value></data>
   <data name="SurroundingsRoom" xml:space="preserve"><value>Indoors</value></data>
+  <data name="SurroundingsClear" xml:space="preserve"><value>Sun and clear sky</value></data>
+  <data name="SurroundingsImage" xml:space="preserve"><value>Panorama image</value></data>
+  <data name="SurroundingsImageName" xml:space="preserve"><value>Image</value></data>
+  <data name="SurroundingsTurn" xml:space="preserve"><value>Turn of the image</value></data>
+  <data name="SunElevation" xml:space="preserve"><value>Height of the sun</value></data>
+  <data name="SunAzimuth" xml:space="preserve"><value>Direction of the sun (from +X toward +Y)</value></data>
+  <data name="Turbidity" xml:space="preserve"><value>Turbidity</value></data>
+  <data name="TurbidityHint" xml:space="preserve"><value>2 to 3 for clear air, 4 or more for haze. Higher values weaken the sun and brighten and whiten the sky</value></data>
   <data name="SurroundingsLux" xml:space="preserve"><value>Illuminance</value></data>
   <data name="Denoise" xml:space="preserve"><value>Remove noise and jagged edges</value></data>
   <data name="DenoiseHint" xml:space="preserve"><value>Adds rays at outlines and smooths the noise of indirect light. Turn off to compare. Not used for saved stills</value></data>

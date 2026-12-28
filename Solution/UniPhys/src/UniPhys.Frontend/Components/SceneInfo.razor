@@ -19,8 +19,27 @@
                 <option value="@Surroundings.None">@L["SurroundingsNone"]</option>
                 <option value="@Surroundings.Sky">@L["SurroundingsSky"]</option>
                 <option value="@Surroundings.Room">@L["SurroundingsRoom"]</option>
+                <option value="@Surroundings.Clear">@L["SurroundingsClear"]</option>
+                <option value="@Surroundings.Image">@L["SurroundingsImage"]</option>
             </select>
-            @if (App.Scene is { } shown && shown.Surroundings != Surroundings.None)
+            @if (App.Scene is { Surroundings: Surroundings.Clear } sunny)
+            {
+                <ValueEditor Id="sun-elevation" Label="@L["SunElevation"]" Unit="Degrees" Real="sunny.SunElevation" OnReal="v => App.SetView(new() { SunElevation = v })" />
+                <ValueEditor Id="sun-azimuth" Label="@L["SunAzimuth"]" Unit="Degrees" Real="sunny.SunAzimuth" OnReal="v => App.SetView(new() { SunAzimuth = v })" />
+                <ValueEditor Id="turbidity" Label="@L["Turbidity"]" Title="@L["TurbidityHint"]" Unit="Plain" Real="sunny.Turbidity" OnReal="v => App.SetView(new() { Turbidity = v })" />
+            }
+            @if (App.Scene is { Surroundings: Surroundings.Image } pictured)
+            {
+                <label for="surroundings-image">@L["SurroundingsImageName"]</label>
+                <select id="surroundings-image" data-testid="surroundings-image" value="@pictured.SurroundingsImage" @key='"image" + App.Refusals' @onchange="e => App.SetView(new() { SurroundingsImage = (string)e.Value! })">
+                    @foreach (var name in pictured.SurroundingsImages)
+                    {
+                        <option value="@name">@name</option>
+                    }
+                </select>
+                <ValueEditor Id="surroundings-turn" Label="@L["SurroundingsTurn"]" Unit="Degrees" Real="pictured.SurroundingsTurn" OnReal="v => App.SetView(new() { SurroundingsTurn = v })" />
+            }
+            @if (App.Scene is { } shown && shown.Surroundings is Surroundings.Sky or Surroundings.Room or Surroundings.Image)
             {
                 <ValueEditor Id="surroundings-lux" Label="@L["SurroundingsLux"]" Unit="Lux" Real="shown.SurroundingsLux" OnReal="v => App.SetView(new() { SurroundingsLux = v })" />
             }
@@ -104,7 +123,7 @@
     private static readonly UnitData kelvin = new() { Symbol = "K", SiPerUnit = 1 };
     /// <summary>手で決め始める時の範囲。今の目盛りと同じにし、まだ無ければ 0〜100 ℃ とする。</summary>
     private HeatRange Seen => App.Status?.Physics?.HeatScale is { } scale && scale.High > scale.Low ? new() { Low = scale.Low, High = scale.High } : new() { Low = 273.15, High = 373.15 };
-    private static readonly UnitData Stops = new() { Symbol = "EV", SiPerUnit = 1 }, Lux = new() { Symbol = "lx", SiPerUnit = 1 };
+    private static readonly UnitData Stops = new() { Symbol = "EV", SiPerUnit = 1 }, Lux = new() { Symbol = "lx", SiPerUnit = 1 }, Degrees = new() { Symbol = "°", SiPerUnit = Math.PI / 180 }, Plain = new() { Symbol = "", SiPerUnit = 1 };
 
     private async Task<Result?> SetGlow(double brightest)
     {

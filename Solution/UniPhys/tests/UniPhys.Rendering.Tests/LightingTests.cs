@@ -117,12 +117,101 @@ public class LightingTests(RayTracerFixture fixture) : IClassFixture<RayTracerFi
         Assert.Equal(0.5, Centre(scene, Above), 0.01);
     }
 
+    /// <summary>露出が自動なら、反射率 18% の標準の板は、照明の強さによらず中間の灰色（光の量で 0.18）に写る。</summary>
+    [Theory]
+    [InlineData(0.05)]
+    [InlineData(1)]
+    [InlineData(200)]
+    public void Grey_card_is_rendered_as_middle_grey(double intensity)
+    {
+        var scene = White("box", e =>
+        {
+            var id = ((SceneEdit.AddObject)e[0]).Id;
+            e.Add(new SceneEdit.SetProperty(id, TraitKeys.Appearance, "color", new PropertyValue.Vector(Vector3D.One * 0.18)));
+            Sun(intensity)(e);
+        });
+        scene = scene with { View = scene.View with { AutoExposure = true } };
+        Assert.Equal(0.18, Centre(scene, Above), 0.004);
+    }
+
+    /// <summary>小さく明るい所が偏ってある画像でも、水平な床は指定した照度だけ照らされる（明るい向きを多く選んでも偏らない）。</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Concentrated_panorama_lights_the_floor_with_the_chosen_illuminance(bool indirect)
+    {
+        const int width = 64, height = 32;
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            var name = $"spot-{indirect}";
+            using (var file = File.Create(Path.Combine(folder.FullName, name + ".hdr")))
+            {
+                file.Write(System.Text.Encoding.ASCII.GetBytes($"#?RADIANCE\n\n-Y {height} +X {width}\n"));
+                for (var y = 0; y < height; y++)
+                    for (var x = 0; x < width; x++)
+                        // 暗い空（0.125）の、天頂に近い所に、明るさ 64 の窓。
+                        file.Write(y is >= 5 and < 8 && x is >= 10 and < 14 ? new byte[] { 128, 128, 128, 135 } : [128, 128, 128, 126]);
+            }
+            Skies.Folders.Enqueue(folder.FullName);
+            var scene = White("box");
+            scene = scene with { View = scene.View with { Surroundings = Surroundings.Image, SurroundingsImage = name, SurroundingsLux = 250, IndirectLight = indirect } };
+            var total = 0.0;
+            const int samples = 16;
+            Image image = fixture.Tracer.Render(scene, Above, 32, 32);
+            for (var i = 1; i < samples; i++)
+                image = fixture.Tracer.Refine(i, i == samples - 1, scene, Above, 32, 32) ?? image;
+            for (var i = 0; i < 32 * 32; i++)
+                total += Linear(image.Rgba[4 * i]);
+            Assert.Equal(0.5, total / (32 * 32), 0.01);
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
+    }
+
+    [Theory]
+    [InlineData("room-lobby")]
+    [InlineData("outdoor-venice")]
+    public void Shipped_panoramas_can_be_read(string name)
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(root!.FullName, "UniPhys.slnx")))
+            root = root.Parent;
+        var map = RadianceImage.Load(Path.Combine(root.FullName, "scenes", "surroundings", name + ".hdr"));
+        Assert.NotNull(map);
+        Assert.Equal((512, 256, false), (map.Width, map.Height, name == "outdoor-venice" && map.Uniform));
+    }
+
+    /// <summary>太陽の直射と空の照度は、晴れた日の実測の大きさになる（太陽高度 60°、澄んだ空で、直射が約 10 万 lx、空が約 1.7 万 lx）。</summary>
+    [Fact]
+    public void Clear_day_has_realistic_illuminance()
+    {
+        Assert.InRange(Daylight.SunLux(Math.PI / 3, 2.5), 95_000, 105_000);
+        Assert.InRange(Daylight.SkyLux(Math.PI / 3, 2.5), 16_000, 19_000);
+        Assert.Equal(0, Daylight.SunLux(0, 2.5));
+    }
+
+    /// <summary>晴れた空でも、露出が自動なら、反射率 18% の板は中間の灰色の近くに写り、空は青い。</summary>
+    [Fact]
+    public void Clear_sky_is_blue_and_the_grey_card_is_middle_grey()
+    {
+        var scene = White("box", e => e.Add(new SceneEdit.SetProperty(((SceneEdit.AddObject)e[0]).Id, TraitKeys.Appearance, "color", new PropertyValue.Vector(Vector3D.One * 0.18))));
+        scene = scene with { View = scene.View with { Surroundings = Surroundings.Clear, AutoExposure = true, SunElevation = Math.PI / 2 } };
+        // 真上に太陽。受光部と板は同じ向きなので、直射と空の分の 18%。地面からの照り返しは、板には届かない。
+        Assert.Equal(0.18, Centre(scene, Above), 0.01);
+        var up = fixture.Tracer.Render(scene, Camera.Of(new FreeCamera(new(0, 0, 5), 3, 0, -1.2, 0.3)), 8, 8);
+        Assert.True(up.Rgba[2] > up.Rgba[0] + 20, $"{up.Rgba[0]} {up.Rgba[1]} {up.Rgba[2]}");
+    }
+
     [Fact]
     public void Lighting_settings_are_saved()
     {
         var scene = White("sphere");
-        scene = scene with { View = scene.View with { AutoExposure = true, ExposureStops = -1.5, Surroundings = Surroundings.Sky, SurroundingsLux = 1234 } };
+        scene = scene with { View = scene.View with { AutoExposure = true, ExposureStops = -1.5, Surroundings = Surroundings.Clear, SurroundingsLux = 1234, SunElevation = 0.3, SunAzimuth = 1, Turbidity = 4, SurroundingsImage = "outdoor-venice", SurroundingsTurn = 2 } };
         var view = SceneSerializer.Deserialize(SceneSerializer.Serialize(scene)).View;
-        Assert.Equal((true, -1.5, Surroundings.Sky, 1234d), (view.AutoExposure, view.ExposureStops, view.Surroundings, view.SurroundingsLux));
+        Assert.Equal((true, -1.5, Surroundings.Clear, 1234d), (view.AutoExposure, view.ExposureStops, view.Surroundings, view.SurroundingsLux));
+        Assert.Equal((0.3, 1d, 4d, "outdoor-venice", 2d), (view.SunElevation, view.SunAzimuth, view.Turbidity, view.SurroundingsImage, view.SurroundingsTurn));
     }
 }

@@ -7,7 +7,9 @@ public class TemporalTests
 {
     private const int Width = 160, Height = 90;
 
-    private static Scene Room() => SceneSerializer.Load(Path.Combine(Root(), "scenes", "m2-indirect.uniphys.json"), out _);
+    // 8ビットの画素値の差で比べるので、露出の決め方が変わっても明るさが変わらないように、自動の露出は切る。
+    private static Scene Room() => SceneSerializer.Load(Path.Combine(Root(), "scenes", "m2-indirect.uniphys.json"), out _) is var scene
+        ? scene with { View = scene.View with { AutoExposure = false } } : scene!;
 
     private static string Root()
     {

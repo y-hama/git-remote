@@ -252,7 +252,7 @@ public sealed class CameraBatch : IDisposable
             var (x, y) = camera.Center(i % size.Pixels);
             var d = camera.Direction(x, y);
             var (hit, id) = RayTracer.Nearest(new(0f, 0f, 0f), d, 0f, camera, own, nodes, triangles);
-            var seen = id >= 0 ? new Float3(0f, 0f, 0f) : RayTracer.Background(d, lamps);
+            var seen = id >= 0 ? new Float3(0f, 0f, 0f) : RayTracer.Scenery(d, lamps, tables);
             if (id >= 0)
                 seen = RayTracer.Dazzling(RayTracer.Lit(id, hit, new(0f, 0f, 0f), d, hit.T, 1f, camera, own, lamps, nodes, triangles, tables), id, own, lamps);
             if (held.Length > 0)
