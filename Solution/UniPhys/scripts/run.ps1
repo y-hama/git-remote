@@ -70,7 +70,11 @@ if ($changed) {
 
 if ($Speed -or $Many) {
     & dotnet "src/UniPhys.Backend/bin/Release/net10.0/UniPhys.Backend.dll" "--contentRoot=$root/src/UniPhys.Backend" "--folder=$root/scenes" "--cpu=$($Cpu.IsPresent)" "--$(if ($Many) { 'many' } else { 'speed' })=$Scene"
-    exit $LASTEXITCODE
+    $result = $LASTEXITCODE
+    # 表を人に渡しやすいように、できたファイルを選んだ状態でフォルダを開く。
+    $table = Join-Path ([Environment]::GetFolderPath("LocalApplicationData")) "UniPhys\$(if ($Many) { 'many' } else { 'speed' }).md"
+    if ($result -eq 0 -and (Test-Path $table)) { Start-Process explorer.exe "/select,`"$table`"" }
+    exit $result
 }
 
 $backend = $null; $frontend = $null; $window = $null
