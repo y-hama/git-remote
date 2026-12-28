@@ -48,4 +48,36 @@ public sealed class BlockPoissonTests : IDisposable
         Assert.InRange(graded.Period / uniform.Period, 0.9, 1.1);
         Assert.InRange(graded.Iterations, 1, uniform.Iterations + 6);
     }
+
+    /// <summary>渦を含むでたらめな速度を、細かさの違う格子の上で発散の無い速度にする。運動エネルギーは増えず、2回目は何も変えない。</summary>
+    [Fact]
+    public void Projection_removes_divergence_without_adding_energy()
+    {
+        var random = new Random(1);
+        var grid = new BlockGrid(4, 4, 4, (_, _, _) => random.Next(4));
+        using var solver = new BlockPoisson(devices.AcceleratorFor(DeviceRole.Physics), grid);
+        var faces = solver.Faces;
+        float[] velocity = [.. faces.Select(_ => random.NextSingle() - 0.5f)];
+        var sizes = grid.Each().Select(c => c.Size).ToArray();
+        // 面の受け持つ体積は、面積 × 両側の中心の距離。
+        double Energy() => faces.Select((f, i) => velocity[i] * (double)velocity[i] * f.Area * (f.High < 0 ? sizes[f.Low] : sizes[f.Low] + sizes[f.High]) / 2.0).Sum();
+        double Divergence()
+        {
+            var out_ = new double[grid.Cells];
+            for (var i = 0; i < faces.Count; i++)
+            {
+                out_[faces[i].Low] += faces[i].Area * velocity[i];
+                if (faces[i].High >= 0)
+                    out_[faces[i].High] -= faces[i].Area * velocity[i];
+            }
+            return Math.Sqrt(out_.Sum(v => v * v));
+        }
+        var (energy, divergence) = (Energy(), Divergence());
+        solver.Project(velocity);
+        Assert.InRange(Divergence() / divergence, 0, 1e-4);
+        Assert.InRange(Energy() / energy, 0, 1);
+        var once = (float[])velocity.Clone();
+        solver.Project(velocity);
+        Assert.InRange(velocity.Zip(once, (a, b) => Math.Abs(a - b)).Max(), 0, 1e-3f);
+    }
 }

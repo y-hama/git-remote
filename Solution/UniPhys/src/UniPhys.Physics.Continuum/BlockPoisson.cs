@@ -66,6 +66,8 @@ public sealed class BlockPoisson : IDisposable
     private readonly Accelerator accelerator;
     private readonly List<Level> levels = [];
     private readonly Sparse correction;
+    private readonly List<Face> faces;
+    private readonly List<Dictionary<int, float>> gradients;
     private readonly MemoryBuffer1D<float, Stride1D.Dense> x, rhs, given, r, z, d, q, partial;
     private readonly Reduction<float> reduction;
     private readonly Action<Index1D, ArrayView<int>, ArrayView<int>, ArrayView<float>, ArrayView<float>, ArrayView<float>, ArrayView<float>, float, float> apply;
@@ -112,14 +114,16 @@ public sealed class BlockPoisson : IDisposable
             }
             (levels[l].Restrict, levels[l].Prolong) = (new(accelerator, down), new(accelerator, up));
         }
-        correction = new(accelerator, Correction(grid));
+        var assembled = Assemble(grid);
+        (faces, gradients) = (assembled.Faces, assembled.Gradient);
+        correction = new(accelerator, assembled.Correction);
         MemoryBuffer1D<float, Stride1D.Dense> New() => accelerator.Allocate1D<float>(grid.Cells);
         (x, rhs, given, r, z, d, q, partial) = (New(), New(), New(), New(), New(), New(), New(), accelerator.Allocate1D<float>((grid.Cells + Block - 1) / Block));
         reduction = new(accelerator);
     }
 
     /// <summary>面ごとに、向こう側の格子と面積を数える。段の差は 1 までなので、1つの面の向こうは 1個か 4個。</summary>
-    private static IEnumerable<(int Cell, int Area, (int X, int Y, int Z, int Size) Other, int Axis, int Way)> Faces(BlockGrid g, (int X, int Y, int Z, int Size)[] cells, int i)
+    private static IEnumerable<(int Cell, int Area, (int X, int Y, int Z, int Size) Other, int Axis, int Way)> Neighbors(BlockGrid g, (int X, int Y, int Z, int Size)[] cells, int i)
     {
         var c = cells[i];
         for (var side = 0; side < 6; side++)
@@ -155,7 +159,7 @@ public sealed class BlockPoisson : IDisposable
         for (var i = 0; i < cells.Length; i++)
         {
             var row = new Dictionary<int, float> { [i] = 0 };
-            foreach (var (n, area, other, _, _) in Faces(g, cells, i))
+            foreach (var (n, area, other, _, _) in Neighbors(g, cells, i))
             {
                 var w = 2f * area / (cells[i].Size + other.Size);
                 row[i] += w;
@@ -172,18 +176,25 @@ public sealed class BlockPoisson : IDisposable
 
     private static double Middle((int X, int Y, int Z, int Size) c, int axis) => (axis == 0 ? c.X : axis == 1 ? c.Y : c.Z) + c.Size / 2.0;
 
-    /// <summary>大きさの違う格子の間の面で、粗い側の値を正面へずらす分。行列との積を右辺から引く。</summary>
-    private static List<Dictionary<int, float>> Correction(BlockGrid g)
+    /// <summary>格子の間の面と、+y の外の面。Low は軸の負の側、High は正の側の格子の番号（外の面は -1）。</summary>
+    public readonly record struct Face(int Low, int High, int Axis, int Area);
+
+    /// <summary>
+    /// 面ごとの、p の勾配の重み。大きさの違う格子の間では、粗い側の値を、その勾配で細かい格子の正面へずらしてから差を取る。
+    /// ずらす分は、解くために右辺へ移す行列（Correction）にも分けて返す。
+    /// </summary>
+    private static (List<Face> Faces, List<Dictionary<int, float>> Gradient, List<Dictionary<int, float>> Correction) Assemble(BlockGrid g)
     {
         var cells = g.Each().ToArray();
-        var rows = cells.Select(_ => new Dictionary<int, float>()).ToList();
+        var (faces, gradients) = (new List<Face>(), new List<Dictionary<int, float>>());
+        var correction = cells.Select(_ => new Dictionary<int, float>()).ToList();
 
         // 軸 axis の向きの勾配の重み。両側の隣（細かければ平均）の値と位置の差で求める。隣が無い側は、自分を使う。
-        Dictionary<int, double> Gradient(int i, int axis)
+        Dictionary<int, double> Slope(int i, int axis)
         {
             Span<double> at = stackalloc double[2];
             var found = new[] { new Dictionary<int, double>(), new Dictionary<int, double>() };
-            foreach (var group in Faces(g, cells, i).Where(f => f.Axis == axis).GroupBy(f => f.Way))
+            foreach (var group in Neighbors(g, cells, i).Where(f => f.Axis == axis).GroupBy(f => f.Way))
             {
                 var side = group.Key > 0 ? 1 : 0;
                 var total = group.Sum(f => f.Area);
@@ -208,29 +219,66 @@ public sealed class BlockPoisson : IDisposable
 
         var known = new Dictionary<(int, int), Dictionary<int, double>>();
         for (var i = 0; i < cells.Length; i++)
-            foreach (var (j, area, other, axis, _) in Faces(g, cells, i))
+        {
+            foreach (var (j, area, other, axis, way) in Neighbors(g, cells, i))
             {
-                // 細かい側から1回ずつ数える。
-                if (other.Size <= cells[i].Size)
+                // 面は1回ずつ数える。大きさが違えば細かい側から、同じなら負の側から。
+                if (other.Size < cells[i].Size || other.Size == cells[i].Size && way < 0)
                     continue;
-                var w = 2.0 * area / (cells[i].Size + other.Size);
-                for (var t = 0; t < 3; t++)
-                {
-                    if (t == axis)
-                        continue;
-                    if (!known.TryGetValue((j, t), out var gradient))
-                        known[(j, t)] = gradient = Gradient(j, t);
-                    var offset = Middle(cells[i], t) - Middle(other, t);
-                    foreach (var (n, share) in gradient)
+                var (low, high) = way > 0 ? (i, j) : (j, i);
+                var distance = (cells[i].Size + other.Size) / 2.0;
+                var row = new Dictionary<int, float> { [high] = (float)(1 / distance) };
+                row[low] = row.GetValueOrDefault(low) - (float)(1 / distance);
+                if (other.Size > cells[i].Size)
+                    for (var t = 0; t < 3; t++)
                     {
-                        // 流束は w (p_j + ∇p_j・ずれ - p_i)。細かい側の行には -、粗い側の行には + で入る。
-                        var v = (float)(w * offset * share);
-                        rows[i][n] = rows[i].GetValueOrDefault(n) - v;
-                        rows[j][n] = rows[j].GetValueOrDefault(n) + v;
+                        if (t == axis)
+                            continue;
+                        if (!known.TryGetValue((j, t), out var slope))
+                            known[(j, t)] = slope = Slope(j, t);
+                        var offset = Middle(cells[i], t) - Middle(other, t);
+                        foreach (var (n, share) in slope)
+                        {
+                            // 粗い側 j の値が p_j + ∇p_j・ずれ になる。way が負なら、j は差の引かれる側。
+                            var v = (float)(way * offset * share / distance);
+                            row[n] = row.GetValueOrDefault(n) + v;
+                            // 行列は -(流れ出る勾配の和)。
+                            correction[low][n] = correction[low].GetValueOrDefault(n) - area * v;
+                            correction[high][n] = correction[high].GetValueOrDefault(n) + area * v;
+                        }
                     }
-                }
+                faces.Add(new(low, high, axis, area));
+                gradients.Add(row);
             }
-        return rows;
+            if (OnTop(g, cells[i]))
+            {
+                faces.Add(new(i, -1, 1, cells[i].Size * cells[i].Size));
+                gradients.Add(new() { [i] = -2f / cells[i].Size });
+            }
+        }
+        return (faces, gradients, correction);
+    }
+
+    /// <summary>面の並び。<see cref="Project"/> の速度は、この順に、軸の正の向きを正とする。</summary>
+    public IReadOnlyList<Face> Faces => faces;
+
+    /// <summary>面の速度から、どの格子でも流れ出る量が 0 になるように、圧力の勾配を引く。+y の外の面では p = 0。</summary>
+    /// <returns>引いた圧力。</returns>
+    public float[] Project(float[] velocity, double tolerance = 1e-6)
+    {
+        var source = new float[Grid.Cells];
+        for (var f = 0; f < faces.Count; f++)
+        {
+            var (low, high, _, area) = faces[f];
+            source[low] -= area * velocity[f];
+            if (high >= 0)
+                source[high] += area * velocity[f];
+        }
+        var p = Solve(source, new float[Grid.Cells], tolerance);
+        for (var f = 0; f < faces.Count; f++)
+            foreach (var (n, w) in gradients[f])
+                velocity[f] -= w * p[n];
+        return p;
     }
 
     /// <summary>-∇²p = f を解く。</summary>
