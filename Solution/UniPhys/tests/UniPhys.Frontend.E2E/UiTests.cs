@@ -10,12 +10,17 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
 {
     private static ILocator Node(IPage page, string name) => page.GetByTestId("node").Filter(new() { HasText = name });
 
-    private static async Task Add(IPage page, string kind)
+    /// <summary>「追加」で物を加え、それが選ばれてプロパティに出るまで待つ。</summary>
+    /// <remarks>一覧に並ぶのは選ばれるより先のことがある。すぐ次の操作をすると、欄がまだ無いか、前に選んでいた物を変えてしまう。</remarks>
+    private async Task Add(IPage page, string kind)
     {
+        async Task<IReadOnlyList<NodeData>> Nodes() => [.. (await app.Scenes.GetSceneAsync(new())).Nodes];
+        var before = (await Nodes()).Select(n => n.Id).ToHashSet();
         var count = await page.GetByTestId("node").CountAsync();
         await page.GetByTestId("add").ClickAsync();
         await page.GetByTestId($"add-{kind}").ClickAsync();
         await Expect(page.GetByTestId("node")).ToHaveCountAsync(count + 1);
+        await Expect(page.GetByTestId("object-name")).ToHaveTextAsync((await Nodes()).Single(n => !before.Contains(n.Id)).Name);
     }
 
     /// <summary>画面を通さずに物を X の位置へ動かし、画面がそれを受け取るまで待つ。</summary>
