@@ -1,0 +1,69 @@
+using UniPhys.Contracts;
+
+namespace UniPhys.Api.Tests;
+
+/// <summary>場面を作る時の置き方と、まとめて扱う操作。</summary>
+public sealed class EditorTests : IDisposable
+{
+    private readonly Backend backend = new();
+
+    public void Dispose() => backend.Dispose();
+
+    private async Task<NodeData> Place(string name, Vec3? at = null, double? scale = null)
+    {
+        var id = Guid.NewGuid().ToString();
+        List<EditItem> edits = [new() { AddNode = new() { Id = id, Name = name, Traits = { "shape" }, Place = true, At = at } }];
+        edits.Add(new() { SetProperty = new() { Id = id, Trait = "shape", Property = "kind", Value = new() { Text = "box" } } });
+        if (scale is { } factor)
+            edits.Add(new() { SetTransform = new() { Id = id, Scale = new() { X = factor, Y = factor, Z = factor } } });
+        Assert.Equal(Status.Applied, (await backend.Edit(false, [.. edits])).Status);
+        return await Node(id);
+    }
+
+    private async Task<NodeData> Node(string id) => (await backend.Scene.GetSceneAsync(new())).Nodes.Single(n => n.Id == id);
+
+    [Fact]
+    public async Task Added_shapes_rest_on_the_floor_and_go_where_they_are_pointed_without_overlapping()
+    {
+        var first = await Place("台");
+        Assert.Equal(0.5, first.Position.Z, 6);
+
+        // 台の上の面を指して加えると、台の上に乗る。
+        var top = await Place("積み木", new() { Z = 1 });
+        Assert.Equal((0, 0, 1.5), (top.Position.X, top.Position.Y, Math.Round(top.Position.Z, 6)));
+
+        // 何も無い床を指せば、そこに置く。
+        var beside = await Place("離れた物", new() { X = 5, Y = 2 });
+        Assert.Equal((5, 2, 0.5), (beside.Position.X, beside.Position.Y, Math.Round(beside.Position.Z, 6)));
+
+        // 指した所が別の物と重なる時は、同じ高さの近くの空いた所に置く。
+        var near = await Place("近くの物", new() { X = 5.4, Y = 2 });
+        Assert.Equal(0.5, near.Position.Z, 6);
+        Assert.True(Math.Abs(near.Position.X - 5) >= 1 - 0.011 || Math.Abs(near.Position.Y - 2) >= 1 - 0.011);
+        Assert.True(Math.Abs(near.Position.X - 5.4) < 1.5 && Math.Abs(near.Position.Y - 2) < 1.5);
+    }
+
+    [Fact]
+    public async Task Copies_are_placed_beside_the_originals_keeping_their_arrangement()
+    {
+        var a = await Place("a");
+        var b = await Place("b");
+        var (copyA, copyB) = (Guid.NewGuid().ToString(), Guid.NewGuid().ToString());
+        Assert.Equal(Status.Applied, (await backend.Edit(false, new EditItem { Duplicate = new() { Ids = { a.Id, b.Id }, Copies = { copyA, copyB } } })).Status);
+        var (c, d) = (await Node(copyA), await Node(copyB));
+        Assert.True(c.Position.X > b.Position.X + 0.99);
+        Assert.Equal(b.Position.X - a.Position.X, d.Position.X - c.Position.X, 6);
+        Assert.Equal((a.Position.Y, a.Position.Z), (c.Position.Y, c.Position.Z));
+    }
+
+    [Fact]
+    public async Task Size_is_given_in_metres_and_sets_the_scale()
+    {
+        var box = await Place("板");
+        Assert.Equal((1, 1, 1), (Math.Round(box.Size.X, 6), Math.Round(box.Size.Y, 6), Math.Round(box.Size.Z, 6)));
+        Assert.Equal(Status.Applied, (await backend.Edit(false, new EditItem { SetTransform = new() { Id = box.Id, Size = new() { X = 1.2, Y = 0.6, Z = 0.05 } } })).Status);
+        var after = await Node(box.Id);
+        Assert.Equal((1.2, 0.6, 0.05), (Math.Round(after.Size.X, 6), Math.Round(after.Size.Y, 6), Math.Round(after.Size.Z, 6)));
+        Assert.Equal(Status.Invalid, (await backend.Edit(false, new EditItem { SetTransform = new() { Id = box.Id, Size = new() { X = 0, Y = 1, Z = 1 } } })).Status);
+    }
+}

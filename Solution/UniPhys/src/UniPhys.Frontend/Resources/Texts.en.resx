@@ -569,6 +569,12 @@
   <data name="InspectScene" xml:space="preserve"><value>Scene</value></data>
   <data name="OpenPanel" xml:space="preserve"><value>Open</value></data>
   <data name="ClosePanel" xml:space="preserve"><value>Close</value></data>
+  <data name="HelpSelectArea" xml:space="preserve"><value>Add the enclosed objects to the selection</value></data>
+  <data name="KeyDragMore" xml:space="preserve"><value>Ctrl / Shift + left drag</value></data>
+  <data name="StartGround" xml:space="preserve"><value>Start on the ground</value></data>
+  <data name="StartGroundHint" xml:space="preserve"><value>Adds a ground and sets the gravity of the Earth</value></data>
+  <data name="HelpAddHere" xml:space="preserve"><value>Add an object where you point</value></data>
+  <data name="KeyAddHere" xml:space="preserve"><value>Right-click the view, then Add</value></data>
   <data name="FromMaterial" xml:space="preserve"><value>From material</value></data>
   <data name="MaterialByTemperature" xml:space="preserve"><value>Temperature dependent</value></data>
   <data name="MaterialOutOfRange" xml:space="preserve"><value>Outside the measured range (end value)</value></data>
@@ -586,4 +592,6 @@
   <data name="MaterialDomain1" xml:space="preserve"><value>Heat</value></data>
   <data name="MaterialDomain2" xml:space="preserve"><value>Electricity and magnetism</value></data>
   <data name="MaterialDomain3" xml:space="preserve"><value>Light</value></data>
+  <data name="Size" xml:space="preserve"><value>Size</value></data>
+  <data name="SizeHint" xml:space="preserve"><value>The actual size of the shape along its own axes. Entering a length changes the scale to match.</value></data>
 </root>
