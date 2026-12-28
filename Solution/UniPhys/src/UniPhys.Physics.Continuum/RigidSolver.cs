@@ -492,6 +492,9 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
     private (double Step, List<Pair> Pairs) NextStep(double limit)
     {
         var step = Math.Min(limit, Remote?.LongestStep ?? limit);
+        // 媒質の中の薄い板は、付加質量のモーメントで速く向きを変える。
+        if (plates)
+            step = Math.Min(step, 1.0 / 960);
         for (var i = 0; i < groups.Length; i++)
         {
             var g = groups[i];

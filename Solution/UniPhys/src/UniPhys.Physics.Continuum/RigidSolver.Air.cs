@@ -6,6 +6,7 @@ namespace UniPhys.Physics.Continuum;
 public sealed partial class RigidSolver
 {
     private MediumData<double> medium;
+    private bool plates;
     private AirShape[]? shapes;
     /// <summary>まとまりごとの、今の媒質の力と、重心のまわりのモーメント。</summary>
     private (Vector3D Force, Vector3D Torque)[] air = [];
@@ -15,10 +16,18 @@ public sealed partial class RigidSolver
     {
         medium = AirShape.Data(around, low, high);
         shapes = around.Kind == MediumKind.Vacuum ? null : [.. parts.Select(p => AirShape.Of(p.Shape))];
+        plates = shapes?.Any(s => Aerodynamics<double, Fp64>.IsPlate(s.Shape)) ?? false;
         Array.Clear(air);
         FindForces(0);
         TimeStep = NextStep(longestStep).Step;
     }
+
+    private static Vec3<double> Vec(Vector3D v) => new(v.X, v.Y, v.Z);
+
+    /// <summary>何にも支えられず、つながれていない1つだけの物。付加質量は、この時だけ入れる。</summary>
+    private bool Loose(int group) =>
+        !groups[group].Pinned && parts.Count(p => p.Group == group) == 1
+        && !joints.Any(j => Exists(j) && (j.A == group || j.B == group)) && !supports.Any(s => s.A == group || s.B == group);
 
     /// <summary>媒質の力を求めて、force と moment に加える。</summary>
     private void FindAir(double elapsed)
@@ -51,6 +60,12 @@ public sealed partial class RigidSolver
                 force *= Aerodynamics<double, Fp64>.Average(force.Length * step / (mass * relative.Length));
             var buoyancy = gravity * (-around.Density * shape.Shape.Volume);
             force += buoyancy;
+            if (Loose(i))
+            {
+                var (pushed, turned) = (Vec(force), Vec(torque));
+                Aerodynamics<double, Fp64>.Carried(shape.Wet(turn), around.Density, mass, Vec(gravity), Vec(relative), Vec(g.Angular), ref pushed, ref turned);
+                (force, torque) = (new(pushed.X, pushed.Y, pushed.Z), new(turned.X, turned.Y, turned.Z));
+            }
             var middle = g.Place(g.MassCenter);
             var total = torque + Vector3D.Cross(center - middle, force);
             air[i] = (air[i].Force + force, air[i].Torque + total);

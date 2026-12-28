@@ -255,6 +255,11 @@ public static class SchemaCatalog
                 Dimension = Dimension.Length, Min = 0, Max = 1e6,
                 Default = new PropertyValue.Real(0),
             },
+            new("exposureTime", PropertyType.Real, new("露光時間", "Exposure time"), new("1枚を撮る間の時間（シミュレーションの時間）。この間の動きがぶれて写る（録画に効く。画像の間隔より長くはならない）。0 なら一瞬を写す", "Time the shutter stays open (simulated time). Motion during it is blurred (applies to recordings; no longer than the frame interval). 0 for an instant"))
+            {
+                Dimension = Dimension.Time, Min = 0, Max = 10,
+                Default = new PropertyValue.Real(0),
+            },
             new("electrons", PropertyType.Real, new("白にあたる電子の数", "Electrons at white"), new("画面の白にあたる明るさで、素子の1画素（色ごと）にたまる電子の数。少ないほど雑音が多い（暗い所で感度を上げた撮影と同じ）。小型のカメラの低感度でおよそ 5000、高感度で数百。0 なら雑音なし", "Electrons collected per pixel and color at screen white; fewer electrons mean more noise (like raising the sensitivity in the dark). About 5000 for a small camera at low sensitivity, a few hundred at high sensitivity. 0 for no noise"))
             {
                 Min = 0, Max = 1e7,

@@ -325,7 +325,8 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static T NextStep(in BatchCell<T, TMemory> c, T pull, T limit)
     {
-        var step = limit;
+        // 薄い板は、付加質量のモーメントで速く向きを変える。
+        var step = c.At.Plates > 0 ? T.Min(limit, N(1.0 / 960)) : limit;
         for (var b = 0; b < c.At.Bodies; b++)
         {
             var linked = End(c, b) - Start(c, b) > 1 || Joint(c, b) >= 0;

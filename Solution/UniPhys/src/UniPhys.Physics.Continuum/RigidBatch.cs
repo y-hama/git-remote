@@ -151,6 +151,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         var airs = medium is null || medium.Kind == MediumKind.Vacuum ? [] : sorted.Select(i => AirShape.Of(members[i].Shape)).ToArray();
         at = Lay(n, sorted.Length, pairs.Count, most, drives, way[n], span, rowSpan, near, surfaces.Sum(s => s.Length), rules.Count, airs.Sum(a => a.Panels.Length), airs.Length);
         at.Air = airs.Length == 0 ? 0 : (int)medium!.Kind;
+        at.Plates = airs.Count(a => Aerodynamics<double, Fp64>.IsPlate(a.Shape));
         (at.Parts, at.Water) = (sorted.Length, water is null ? 0 : 1);
         at.Charged = water is not null || airs.Length > 0 || bodies.Any(b => b.Charge != 0) ? 1 : 0;
         // カーネルの中では、データの番号を 32 ビットの整数で数える。
