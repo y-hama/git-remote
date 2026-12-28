@@ -1,4 +1,5 @@
 using UniPhys.Contracts;
+using UniPhys.Core;
 
 namespace UniPhys.Api.Tests;
 
@@ -123,5 +124,25 @@ public sealed class EditorTests : IDisposable
         Assert.Equal(Status.Applied, (await backend.Learning.DraftAsync(new() { Goal = 1, Replace = true })).Status);
         check = await backend.Learning.ActAsync(new() { Action = LearningAction.LearningCheck });
         Assert.True(check.Result.Status == Status.Applied, check.Result.Message?.Ja);
+    }
+
+    [Fact]
+    public async Task A_leg_at_the_corner_of_a_body_gets_a_level_hinge()
+    {
+        var body = await Place("胴");
+        var leg = await Place("脚", new() { X = 3 });
+        foreach (var (id, size, at) in new[] { (body.Id, (0.6, 0.3, 0.1), (0.0, 0.0, 0.4)), (leg.Id, (0.06, 0.06, 0.34), (0.25, 0.12, 0.18)) })
+        {
+            await backend.Edit(false, new EditItem { SetTransform = new() { Id = id, Size = new() { X = size.Item1, Y = size.Item2, Z = size.Item3 } } });
+            await backend.Edit(false, new EditItem { SetTransform = new() { Id = id, Position = new() { X = at.Item1, Y = at.Item2, Z = at.Item3 } } });
+            await backend.Edit(false, new EditItem { AddTrait = new() { Id = id, Trait = "dynamics" } });
+        }
+        var scene = await backend.Scene.GetSceneAsync(new());
+        var made = await backend.Scene.ConnectAsync(new() { Ids = { body.Id, leg.Id }, Kind = "hinge", Name = "関節", BaseRevision = scene.Revision });
+        var joint = await Node(made.Joints.Single());
+        // 軸(関節の Z)は、脚の伸びる向きに垂直な、左右の向き。
+        var turn = QuaternionD.FromEuler(new(joint.Euler.X, joint.Euler.Y, joint.Euler.Z));
+        var axis = turn.Rotate(Vector3D.UnitZ);
+        Assert.Equal((0, 1, 0), (Math.Round(axis.X, 6), Math.Round(Math.Abs(axis.Y), 6), Math.Round(axis.Z, 6)));
     }
 }
