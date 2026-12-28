@@ -458,6 +458,7 @@ message Frame {
   double time = 5;
   bytes image = 6;   // JPEG。補助線とハンドルを重ねたもの
   repeated CameraPicture cameras = 7;   // 「映像を並べる」にしたカメラの、同じ時刻の映像。ツリーの順
+  bool estimated = 8;                   // 前の画を使い、推定で補った画像
 }
 message CameraPicture { string id = 1; string name = 2; int32 width = 3; int32 height = 4; bytes image = 5; }
 

@@ -16,6 +16,8 @@ internal abstract class RigidGeometry
     public abstract Matrix Inertia { get; }
     /// <summary>式で表した形。無ければ null。</summary>
     public virtual (SolidShape Shape, Pose Pose)? Exact => null;
+    /// <summary>距離を、表面の三角形から求める形か。</summary>
+    public virtual bool Faceted => false;
     /// <summary>式で表せない形と触れる時に調べる、表面の点。</summary>
     public abstract IReadOnlyList<SurfacePoint> Surface { get; }
 
