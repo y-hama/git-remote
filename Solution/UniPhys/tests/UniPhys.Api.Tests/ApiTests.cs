@@ -300,6 +300,11 @@ public sealed class ApiTests : IDisposable
         var cells = Assert.Single(lines, l => l.StartsWith("| m1-rigid |", StringComparison.Ordinal)).Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(7, cells.Length);
         Assert.All(cells[3..], c => Assert.True(double.Parse(c, System.Globalization.CultureInfo.InvariantCulture) > 0));
+        // 内訳は、物理と描画の1行ずつ。描画はカーネルで計算する。
+        var drawing = Assert.Single(lines, l => l.StartsWith("| 描画 | m1-rigid |", StringComparison.Ordinal)).Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        Assert.True(double.Parse(drawing[5], System.Globalization.CultureInfo.InvariantCulture) >= 1);
+        Assert.Contains("RayTracer.", drawing[6]);
+        Assert.Single(lines, l => l.StartsWith("| 物理 | m1-rigid |", StringComparison.Ordinal));
     }
 
     [Fact]
