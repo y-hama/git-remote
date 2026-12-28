@@ -191,6 +191,7 @@
           "key": "dynamics",
           "values": {
             "model": "fixed",
+            "young": 100000000000.0,
             "friction": 0.8
           }
         }
