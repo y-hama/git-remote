@@ -1,0 +1,50 @@
+{
+  "sources": {
+    "w-ptfe": {"title": "Wikipedia: Polytetrafluoroethylene", "url": "https://en.wikipedia.org/wiki/Polytetrafluoroethylene"},
+    "w-resistivity": {"title": "Wikipedia: Electrical resistivities of the elements (CRC Handbook values)", "url": "https://en.wikipedia.org/wiki/Electrical_resistivities_of_the_elements_(data_page)"},
+    "w-permittivity": {"title": "Wikipedia: Relative permittivity (1 kHz)", "url": "https://en.wikipedia.org/wiki/Relative_permittivity"},
+    "w-permeability": {"title": "Wikipedia: Permeability (electromagnetism)", "url": "https://en.wikipedia.org/wiki/Permeability_(electromagnetism)"},
+    "matula1979": {"title": "Matula: Electrical Resistivity of Copper, Gold, Palladium, and Silver, JPCRD 8 (1979)", "url": "https://srd.nist.gov/jpcrdreprint/1.555614.pdf"},
+    "desai1984": {"title": "Desai et al.: Electrical Resistivity of Aluminum and Manganese, JPCRD 13 (1984)", "url": "https://srd.nist.gov/jpcrdreprint/1.555725.pdf"}
+  },
+  "materials": {
+    "copper": {
+      "resistivity": {"table": [[100.0, 3.48e-09], [200.0, 1.046e-08], [273.15, 1.543e-08], [293.0, 1.678e-08], [300.0, 1.725e-08], [400.0, 2.402e-08], [500.0, 3.09e-08], [600.0, 3.792e-08], [800.0, 5.262e-08], [1000.0, 6.858e-08], [1200.0, 8.626e-08]], "source": "matula1979"},
+      "permeability": {"value": 0.999994, "source": "w-permeability"}
+    },
+    "aluminum": {
+      "resistivity": {"table": [[100.0, 4.42e-09], [200.0, 1.587e-08], [273.0, 2.417e-08], [293.0, 2.65e-08], [300.0, 2.733e-08], [400.0, 3.866e-08], [500.0, 4.995e-08], [600.0, 6.13e-08], [800.0, 8.7e-08], [900.0, 1.018e-07]], "source": "desai1984"},
+      "permeability": {"value": 1.000022, "source": "w-permeability"}
+    },
+    "iron": {
+      "resistivity": {"table": [[273.0, 8.57e-08], [293.0, 9.61e-08], [300.0, 9.98e-08], [500.0, 2.37e-07]], "source": "w-resistivity"},
+      "permeability": {"value": 5000.0, "source": "w-permeability", "note": {"ja": "強磁性。磁場の強さと履歴で大きく変わる", "en": "Ferromagnetic; varies strongly with field and history"}}
+    },
+    "gold": {
+      "resistivity": {"table": [[273.0, 2.051e-08], [293.0, 2.214e-08], [300.0, 2.271e-08], [500.0, 3.97e-08]], "source": "w-resistivity"}
+    },
+    "silver": {
+      "resistivity": {"table": [[273.0, 1.467e-08], [293.0, 1.587e-08], [300.0, 1.629e-08], [500.0, 2.87e-08]], "source": "w-resistivity"}
+    },
+    "water": {
+      "permittivity": {"table": [[273.15, 87.9], [293.15, 80.2], [373.15, 55.5]], "source": "w-permittivity"},
+      "permeability": {"value": 0.999992, "source": "w-permeability"}
+    },
+    "air": {
+      "permittivity": {"value": 1.00059, "source": "w-permittivity"}
+    },
+    "ptfe": {
+      "permittivity": {"value": 2.1, "source": "w-ptfe"},
+      "permeability": {"value": 1.0, "source": "w-permeability"}
+    },
+    "oak": {
+      "permeability": {"value": 1.00000043, "source": "w-permeability"}
+    },
+    "concrete": {
+      "permeability": {"value": 1.0, "source": "w-permeability"}
+    },
+    "steel": {
+      "permeability": {"value": 100.0, "source": "w-permeability", "note": {"ja": "強磁性。磁場の強さと履歴で大きく変わる", "en": "Ferromagnetic; varies strongly with field and history"}}
+    }
+  }
+}
