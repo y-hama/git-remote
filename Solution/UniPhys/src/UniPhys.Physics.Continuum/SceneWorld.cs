@@ -744,18 +744,6 @@ public sealed class SceneWorld : IWorld
         if (motion is ScreenBatch { Measured: false })
             yield return new(new("運動量と角運動量の確かめ", "Check of momentum and angular momentum"), new("支点や、動かない物につないだ関節のあるシーンでは、まだ確かめない", "Not yet checked in scenes with pivots or joints to fixed things"),
                 new("関節が受ける力を、外との出入りとして測っていない", "The reaction of those joints is not measured as an outside exchange"));
-        if (motion?.Unfinished is { } short_ && (short_.Unsettled > 0 || short_.Cut > 0))
-        {
-            // 重力が1刻みで変える速さに比べた大きさ。解けたとみなす大きさを超える解き残しは、誤りとして知らせる。
-            var step = Math.Max(gravity.Length * TimeStep, double.Epsilon);
-            yield return new(new("解き切れなかった接触", "Contacts left unsolved"),
-                new($"解き切れないまま進んだ回数 {short_.Unsettled}、上限で打ち切った衝突 {short_.Cut}", $"{short_.Unsettled} solves left unfinished, {short_.Cut} impacts cut at the limit"),
-                new($"残った速さの誤りの最大 {short_.Worst:G2} m/s ÷ 重力が1刻みで変える速さ", $"Largest remaining velocity error {short_.Worst:G2} m/s ÷ the change gravity makes in one step"),
-                short_.Cut > 0 ? Math.Max(1, short_.Worst / step) : short_.Worst / step, BatchSize.Exact)
-            {
-                Advice = new("接触の力を解き切れていません。エネルギーや運動量が、この誤りの分だけずれます", "Contact forces are not fully solved; energy and momentum drift by this error"),
-            };
-        }
         if (field is not null)
             yield return new(new($"弾性体（{elastic.Length}個）", $"Elastic bodies ({elastic.Length})"), field.Method,
                 new("最も速い物体の速さ ÷ 光速", "Fastest body ÷ speed of light"), fastest / light, 0.01);
@@ -779,6 +767,24 @@ public sealed class SceneWorld : IWorld
             yield return new(new($"変形を「自動」とした物体（{chosen.Length}個）", $"Bodies with automatic deformation ({chosen.Length})"), new($"弾性体 {soft}個、剛体 {chosen.Length - soft}個", $"{soft} elastic, {chosen.Length - soft} rigid"),
                 fluid is not null ? new("流体のあるシーンでは、すべて剛体とする", "All are rigid in a scene with a fluid")
                     : new($"見込まれる変形 ÷ 大きさ が {RigidLimit.Bound} 以上なら弾性体。「一体」グループの中と、支点や関節で留めた物体は剛体", $"Elastic if the expected deformation ÷ size is {RigidLimit.Bound} or more; rigid inside unified groups, on pivots and at joints"));
+        }
+        if ((water?.Unfinished ?? 0) + (heat?.Unfinished ?? 0) is > 0 and var unfinished)
+            yield return new(new("解き切れなかった計算", "Unfinished solves"), new("連立方程式を、反復の上限で打ち切った", "Linear solves stopped at the iteration limit"),
+                new("打ち切った回数（水の圧力と粘性、温度、熱による変形）", "Number of solves cut off (water pressure and viscosity, temperature, thermal deformation)"), unfinished, 1)
+            {
+                Advice = new("結果に解き残しの誤差があります。格子の細かさ、物の大きさや材質の極端な差を見直してください", "The result contains unsolved error. Check the detail level and extreme differences in size or material"),
+            };
+        if (motion?.Unfinished is { } short_ && (short_.Unsettled > 0 || short_.Cut > 0))
+        {
+            // 重力が1刻みで変える速さに比べた大きさ。解けたとみなす大きさを超える解き残しは、誤りとして知らせる。
+            var step = Math.Max(gravity.Length * TimeStep, double.Epsilon);
+            yield return new(new("解き切れなかった接触", "Contacts left unsolved"),
+                new($"解き切れないまま進んだ回数 {short_.Unsettled}、上限で打ち切った衝突 {short_.Cut}", $"{short_.Unsettled} solves left unfinished, {short_.Cut} impacts cut at the limit"),
+                new($"残った速さの誤りの最大 {short_.Worst:G2} m/s ÷ 重力が1刻みで変える速さ", $"Largest remaining velocity error {short_.Worst:G2} m/s ÷ the change gravity makes in one step"),
+                short_.Cut > 0 ? Math.Max(1, short_.Worst / step) : short_.Worst / step, BatchSize.Exact)
+            {
+                Advice = new("接触の力を解き切れていません。エネルギーや運動量が、この誤りの分だけずれます", "Contact forces are not fully solved; energy and momentum drift by this error"),
+            };
         }
         if (water is not null)
         {
