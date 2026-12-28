@@ -87,6 +87,26 @@ public class FemTests
         Assert.InRange(Momentum(solver, v => v.X) / mass, 0.3 * 5 / 7 * 0.9, 0.3 * 5 / 7 * 1.03);
     }
 
+    /// <summary>形（表面までの距離と向き）から作った網目は、体積がほぼ合い、揺らしてもエネルギーが保たれる。</summary>
+    [Fact]
+    public void A_mesh_made_from_a_shape_has_its_volume_and_keeps_its_energy()
+    {
+        static (double, Vector3D) Ring(Vector3D p)
+        {
+            var q = Math.Sqrt(p.X * p.X + p.Y * p.Y);
+            var tube = new Vector3D(p.X, p.Y, 0) * ((q - 0.15) / Math.Max(q, 1e-9)) + new Vector3D(0, 0, p.Z);
+            return (tube.Length - 0.06, tube * (1 / Math.Max(tube.Length, 1e-9)));
+        }
+        var mesh = FemMesh.From(Ring, new(-0.21, -0.21, -0.06), new(0.21, 0.21, 0.06), 0.033);
+        Assert.InRange(mesh.Volume() / (2 * Math.PI * Math.PI * 0.15 * 0.0036), 0.97, 1.03);
+        using var devices = new ComputeDevices(cpuOnly: true);
+        using var solver = new FemSolver<float, Fp32>(devices.AcceleratorFor(DeviceRole.Physics), mesh.Points, mesh.Cells, new ElasticMaterial(1, 450.0 / 151, 148.0 / 302),
+            p => new Vector3D(p.X, -p.Y / 2, -p.Z / 2) * 2);
+        var start = solver.Energy();
+        solver.RunUntil(0.5);
+        Assert.InRange(solver.Energy() / start, 0.98, 1.02);
+    }
+
     private static (Vector3D[], int[]) Ball(Vector3D center, double r, double h)
     {
         var k = Math.Max(2, (int)Math.Round(r / h)); var a = 0.5 * r; var layers = Math.Max(1, (int)Math.Round(0.45 * r / h));
