@@ -32,7 +32,7 @@ public static class Skies
         var key = view.Surroundings switch
         {
             Surroundings.Clear => (view.Surroundings, view.SunElevation, view.SunAzimuth, view.Turbidity, ""),
-            Surroundings.Image => (view.Surroundings, 0d, 0d, 0d, view.SurroundingsImage),
+            Surroundings.Image => (view.Surroundings, view.AutoExposure ? 1d : 0d, 0d, 0d, view.SurroundingsImage),
             _ => (view.Surroundings, 0d, 0d, 0d, ""),
         };
         // 太陽を動かすと表が増え続けるので、たまったら捨てる。
@@ -46,7 +46,7 @@ public static class Skies
         Surroundings.Room => EnvironmentMap.Create(8, 4, _ => Vector3D.One),
         Surroundings.Sky => Overcast(),
         Surroundings.Clear => Clear(view),
-        Surroundings.Image => Folders.Select(f => Path.Combine(f, view.SurroundingsImage + ".hdr")).FirstOrDefault(File.Exists) is { } path ? RadianceImage.Load(path) : null,
+        Surroundings.Image => Folders.Select(f => Path.Combine(f, view.SurroundingsImage + ".hdr")).FirstOrDefault(File.Exists) is { } path ? RadianceImage.Load(path, view.AutoExposure) : null,
         _ => null,
     };
 

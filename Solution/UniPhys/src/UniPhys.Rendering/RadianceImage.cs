@@ -8,7 +8,7 @@ public static class RadianceImage
     /// <summary>表の幅の上限。大きな画像は、平均して縮める。光の量は変わらない。</summary>
     private const int MostWide = 1024;
 
-    public static EnvironmentMap? Load(string path)
+    public static EnvironmentMap? Load(string path, bool neutral = false)
     {
         try
         {
@@ -20,7 +20,7 @@ public static class RadianceImage
             for (var y = 0; y < h * step; y++)
                 for (var x = 0; x < w * step; x++)
                     small[y / step * w + x / step] += pixels[y * width + x] * (1.0 / (step * step));
-            return w > 0 && h > 0 ? EnvironmentMap.Create(w, h, small) : null;
+            return w > 0 && h > 0 ? EnvironmentMap.Create(w, h, small, neutral) : null;
         }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or FormatException or OverflowException)
         {

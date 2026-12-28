@@ -20,7 +20,6 @@ public sealed class EnvironmentMap
     public bool Uniform { get; }
 
     /// <param name="radiance">天頂角と方位角ごとの色。単位は任意。</param>
-    /// <param name="normalize">false なら、値をそのまま使う。</param>
     public static EnvironmentMap Create(int width, int height, Func<Vector3D, Vector3D> radiance)
     {
         var pixels = new Vector3D[width * height];
@@ -33,17 +32,26 @@ public sealed class EnvironmentMap
         return Create(width, height, pixels);
     }
 
-    public static EnvironmentMap Create(int width, int height, Vector3D[] pixels)
+    /// <param name="neutral">上を向いた面を照らす色が白になるように、色ごとの強さをそろえる（カメラの白の点合わせ）。</param>
+    public static EnvironmentMap Create(int width, int height, Vector3D[] pixels, bool neutral = false)
     {
         static double Luminance(Vector3D c) => 0.2126 * c.X + 0.7152 * c.Y + 0.0722 * c.Z;
-        var up = 0.0;
+        var (up, color) = (0.0, Vector3D.Zero);
         for (var y = 0; y < height; y++)
         {
             // 行の帯を上から下まで積分した、余弦と立体角の積。
             var (top, bottom) = (Math.Min(Math.PI * y / height, Math.PI / 2), Math.Min(Math.PI * (y + 1) / height, Math.PI / 2));
             var weight = (Math.Pow(Math.Sin(bottom), 2) - Math.Pow(Math.Sin(top), 2)) / 2 * (2 * Math.PI / width);
             for (var x = 0; x < width; x++)
+            {
                 up += Luminance(pixels[y * width + x]) * weight;
+                color += pixels[y * width + x] * weight;
+            }
+        }
+        if (neutral && color.X > 0 && color.Y > 0 && color.Z > 0)
+        {
+            var gain = new Vector3D(up / color.X, up / color.Y, up / color.Z);
+            pixels = [.. pixels.Select(p => new Vector3D(p.X * gain.X, p.Y * gain.Y, p.Z * gain.Z))];
         }
         // 上からの光が無い表は、そのまま使う。
         var scale = up > 0 ? Math.PI / up : 1;
