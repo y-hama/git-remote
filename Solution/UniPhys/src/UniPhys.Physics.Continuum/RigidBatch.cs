@@ -808,6 +808,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         (at.ContactWhole, at.SpringWhole, at.RowWhole) = (Take(contacts * BatchSize.ContactWhole), Take(at.Springs * BatchSize.SpringWhole), Take(at.Rows * 2));
         (at.DrivenWhole, at.PointWhole) = (Take(drives * BatchSize.DrivenWhole), Take(3 * BatchSize.MostPoints));
         at.HeldWhole = Take(3);
+        (at.RowMapAt, at.IslandAt) = (Take(at.Rows), Take(bodies));
         at.WorkWholeSize = next;
         return at;
     }

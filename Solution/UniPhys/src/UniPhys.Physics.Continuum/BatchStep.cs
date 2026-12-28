@@ -611,8 +611,6 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
             if (again)
                 continue;
             MakeDrives(c, time, count, drives);
-            if (Pairs(c, count * 3 + drives))
-                MakePairs(c, count * 3 + drives);
             Hold(c, count, drives);
             Separate(c, count);
             again = Overrun(c, time, count, drives);
@@ -757,33 +755,46 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
     /// 支える力積、摩擦、モーターなどの力積を求めて、RateAt の速さに加える。RateAt には、触れ合いが無い時の速さを置いておく。
     /// 法線の向き: 力積は 0 以上で、離れる点では 0。接線の向き: 力積は 摩擦係数 × 法線の力積 以下で、滑る点では滑りと逆を向く。
     /// </summary>
+    /// <remarks>
+    /// 行が少なければ、まとめて解く。多ければ1つずつ直し、速さに誤りが残れば、力の伝わる組ごとにまとめて解き直す（D-302）。
+    /// 画面の剛体も学習も、この同じ解き方を使う。
+    /// </remarks>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void Hold(in BatchCell<T, TMemory> c, int count, int drives)
     {
-        if (count + drives == 0)
+        var rows = count * 3 + drives;
+        if (rows == 0)
             return;
-        if (!(Pairs(c, count * 3 + drives) && Balance(c, count, drives)))
+        if (rows <= BatchSize.DirectFirst && Pairs(c, rows))
         {
-            Repeat(c, count, drives);
-            return;
+            for (var i = 0; i < rows; i++)
+                c.WI(c.At.RowMapAt + i, i);
+            MakePairs(c, rows);
+            // 単精度では、解けたように見えて誤りが残ることがあるので、速さの誤りで確かめる。
+            if (Balance(c, count, drives, count, false))
+            {
+                if (!(Remaining(c, count, drives, count) > T.Zero))
+                    return;
+                Repeat(c, count, drives, true);
+            }
+            else
+                Repeat(c, count, drives, false);
         }
-        for (var i = 0; i < count; i++)
-            for (var k = 0; k < 3; k++)
-                Kick(c, i * 3 + k, c.W(Contact(c, i) + 15 + k), c.At.RateAt);
-        for (var d = 0; d < drives; d++)
-            Kick(c, count * 3 + d, c.W(Driven(c, d) + 5), c.At.RateAt);
+        else
+            Repeat(c, count, drives, false);
+        SettleIslands(c, count, drives);
     }
 
     /// <summary>連立方程式にするには行が多い時や、解けない時に、力積を1つずつ直して求める。</summary>
     /// <remarks>支える力と摩擦を、1点ずつ順に直しながら、すべての点で条件を満たすまで繰り返す（射影ガウス・ザイデル法）。</remarks>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void Repeat(in BatchCell<T, TMemory> c, int count, int drives)
+    private static void Repeat(in BatchCell<T, TMemory> c, int count, int drives, bool kicked)
     {
         var speeds = c.At.RateAt;
-        for (var i = 0; i < count; i++)
+        for (var i = 0; i < count && !kicked; i++)
             for (var k = 0; k < 3; k++)
                 Kick(c, i * 3 + k, c.W(Contact(c, i) + 15 + k), speeds);
-        for (var d = 0; d < drives; d++)
+        for (var d = 0; d < drives && !kicked; d++)
             Kick(c, count * 3 + d, c.W(Driven(c, d) + 5), speeds);
         // 車の4つの車輪のように支える点が多いと、硬い物では力の配分が1つに決まらない。わずかに柔らかい時の配分を先に求め、
         // それに最も近い、食い込まない解へ直す。本物の物体が、硬さ → ∞ の極限で落ち着く配分に近い。
@@ -793,22 +804,104 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
         if (shared)
             Sweep(c, count, drives, maxSweeps, true);
         Sweep(c, count, drives, count == 0 ? maxDrivenSweeps : maxSweeps, false);
-        var left = Remaining(c, count, drives);
-        if (left > T.Zero)
+    }
+
+    /// <summary>まとめて解く前の力積（Line の 2 番目に置いてある）に戻す。</summary>
+    private static void Undo(in BatchCell<T, TMemory> c, int own, int moved, int all)
+    {
+        var rows = own * 3 + moved;
+        for (var i = 0; i < rows; i++)
+        {
+            var at = Impulse(c, i, own, all);
+            var old = c.W(Line(c, rows, 2, i));
+            Kick(c, c.WI(c.At.RowMapAt + i), old - c.W(at), c.At.RateAt);
+            c.W(at, old);
+        }
+    }
+
+    private static int Label(in BatchCell<T, TMemory> c, int b)
+    {
+        while (c.WI(c.At.IslandAt + b) != b)
+            b = c.WI(c.At.IslandAt + b);
+        return b;
+    }
+
+    /// <summary>
+    /// 解き残しを確かめ、残っていればまとめて解く。動く物を介してつながらない点どうしは、力が伝わらないので、組ごとに分けて解く
+    /// （床のような動かない物は、組をつながない）。行列が小さくなり、解けていない組だけを解き直せる。
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void SettleIslands(in BatchCell<T, TMemory> c, int count, int drives)
+    {
+        // 同じ木の物は、質量の行列でつながっている。
+        for (var b = 0; b < c.At.Bodies; b++)
+            c.WI(c.At.IslandAt + b, Start(c, b));
+        for (var i = 0; i < count; i++)
+        {
+            int a = BodyOf(c, c.WI(ContactWhole(c, i))), b = BodyOf(c, c.WI(ContactWhole(c, i) + 1));
+            if (!Moves(c, a) || !Moves(c, b))
+                continue;
+            int first = Label(c, a), second = Label(c, b);
+            if (first != second)
+                c.WI(c.At.IslandAt + first, second);
+        }
+        T worst = T.Zero;
+        for (var island = 0; island < c.At.Bodies; island++)
+        {
+            if (Label(c, island) != island)
+                continue;
+            var (own, moved) = (0, 0);
+            for (var i = 0; i < count; i++)
+            {
+                int a = BodyOf(c, c.WI(ContactWhole(c, i))), b = BodyOf(c, c.WI(ContactWhole(c, i) + 1));
+                if (Label(c, Moves(c, a) ? a : b) != island)
+                    continue;
+                for (var k = 0; k < 3; k++)
+                    c.WI(c.At.RowMapAt + own * 3 + k, i * 3 + k);
+                own++;
+            }
+            for (var d = 0; d < drives; d++)
+                if (Label(c, c.WI(DrivenWhole(c, d) + 1)) == island)
+                    c.WI(c.At.RowMapAt + own * 3 + moved++, count * 3 + d);
+            var rows = own * 3 + moved;
+            if (rows == 0)
+                continue;
+            var left = Remaining(c, own, moved, count);
+            if (!(left > T.Zero))
+                continue;
+            if (Pairs(c, rows))
+            {
+                MakePairs(c, rows);
+                if (Balance(c, own, moved, count, true))
+                {
+                    var after = Remaining(c, own, moved, count);
+                    if (!(after > T.Zero))
+                        continue;
+                    // 誤りが減らなければ、直す前の力積に戻す。
+                    if (after < left)
+                        left = after;
+                    else
+                        Undo(c, own, moved, count);
+                }
+            }
+            worst = T.Max(worst, left);
+        }
+        if (worst > T.Zero)
         {
             c.SI(c.At.CountWhole + Unsettled, c.SI(c.At.CountWhole + Unsettled) + 1);
-            c.S(c.At.SumAt + Residue, T.Max(c.S(c.At.SumAt + Residue), left));
+            c.S(c.At.SumAt + Residue, T.Max(c.S(c.At.SumAt + Residue), worst));
         }
     }
 
     /// <summary>1つずつ直した後に、速さに残った誤り。力積が作る速さの変化の <see cref="BatchSize.Exact"/> 倍までなら、解けているので 0。</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static T Remaining(in BatchCell<T, TMemory> c, int count, int drives)
+    private static T Remaining(in BatchCell<T, TMemory> c, int own, int moved, int all)
     {
         var speeds = c.At.RateAt;
         T left = T.Zero, made = T.Zero;
-        for (var i = 0; i < count; i++)
+        for (var n = 0; n < own; n++)
         {
+            var i = c.WI(c.At.RowMapAt + n * 3) / 3;
             var at = Contact(c, i);
             T mass = c.W(at + 13), old = c.W(at + 15);
             if (!(mass > T.Zero))
@@ -826,14 +919,15 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
                 (u, v) = (u * limit / length, v * limit / length);
             left = T.Max(left, T.Max(T.Abs(u - u0), T.Abs(v - v0)) / slide);
         }
-        for (var d = 0; d < drives; d++)
+        for (var n = 0; n < moved; n++)
         {
+            var d = c.WI(c.At.RowMapAt + own * 3 + n) - all * 3;
             var at = Driven(c, d);
             var mass = c.W(at);
             if (!(mass > T.Zero))
                 continue;
             var push = c.W(at + 5);
-            left = T.Max(left, T.Abs(Judge(c, d, Rate(c, count * 3 + d, speeds)) - push) / mass);
+            left = T.Max(left, T.Abs(Judge(c, d, Rate(c, all * 3 + d, speeds)) - push) / mass);
             made = T.Max(made, T.Abs(push) / mass);
         }
         return left > N(BatchSize.Exact) * made ? left : T.Zero;

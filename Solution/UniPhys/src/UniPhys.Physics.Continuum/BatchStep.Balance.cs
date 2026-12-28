@@ -28,7 +28,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
         for (var i = 0; i < rows; i++)
             for (var j = 0; j <= i; j++)
             {
-                var value = Softness(c, i, j);
+                var value = Softness(c, c.WI(c.At.RowMapAt + i), c.WI(c.At.RowMapAt + j));
                 c.W(Pair(c, rows, i, j), value);
                 c.W(Pair(c, rows, j, i), value);
             }
@@ -38,8 +38,9 @@ internal static partial class BatchStep<T, TReal, TMemory>
     private static T Give => TReal.Sqrt(TReal.Epsilon);
 
     /// <summary>
-    /// 支える力積、摩擦、モーターなどの力積を、条件をすべて満たすようにまとめて求める（半平滑ニュートン法）。解は Contact と Driven に置く。
-    /// RateAt に、力積が無い時の速さを置いておく。解けなければ偽を返し、何も変えない。
+    /// 支える力積、摩擦、モーターなどの力積を、条件をすべて満たすようにまとめて求める（半平滑ニュートン法）。解く行は RowMapAt の順で、
+    /// 触れた点 own 個（3行ずつ）の後にモーターなど moved 個。all は触れた点の全部の数。始めの値は Contact と Driven の力積で、解けたら書き直し、
+    /// RateAt の速さに加える。kicked なら、始めの力積は RateAt に加え終えている。解けなければ偽を返し、何も変えない。
     /// </summary>
     /// <remarks>
     /// 押しているか、滑っているかを仮に決めると、残りは連立1次方程式になる。解いた答えで決め直し、変わらなくなれば正確な解である。
@@ -47,35 +48,53 @@ internal static partial class BatchStep<T, TReal, TMemory>
     /// 次に、その配分に最も近い、沈まない解へ直す。
     /// </remarks>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static bool Balance(in BatchCell<T, TMemory> c, int count, int drives)
+    private static bool Balance(in BatchCell<T, TMemory> c, int own, int moved, int all, bool kicked)
     {
-        var rows = count * 3 + drives;
+        var rows = own * 3 + moved;
+        for (var i = 0; i < rows; i++)
+            c.W(Line(c, rows, 1, i), c.W(Impulse(c, i, own, all)));
         for (var i = 0; i < rows; i++)
         {
-            c.W(Line(c, rows, 0, i), Rate(c, i, c.At.RateAt));
-            c.W(Line(c, rows, 1, i), i < count * 3 ? c.W(Contact(c, i / 3) + 15 + i % 3) : c.W(Driven(c, i - count * 3) + 5));
+            var free = Rate(c, c.WI(c.At.RowMapAt + i), c.At.RateAt);
+            if (kicked)
+                for (var j = 0; j < rows; j++)
+                    free -= c.W(Pair(c, rows, i, j)) * c.W(Line(c, rows, 1, j));
+            c.W(Line(c, rows, 0, i), free);
         }
         FindRates(c, rows);
-        var soft = count > 0;
+        var soft = own > 0;
         for (var round = 0; round < maxBalances; round++)
         {
-            for (var i = 0; i < count; i++)
+            for (var i = 0; i < own; i++)
                 SetContact(c, rows, i, soft);
-            for (var d = 0; d < drives; d++)
-                SetDriven(c, rows, count * 3 + d, d);
+            for (var d = 0; d < moved; d++)
+                SetDriven(c, rows, own * 3 + d, c.WI(c.At.RowMapAt + own * 3 + d) - all * 3);
             if (!Eliminate(c, rows))
                 return false;
             FindRates(c, rows);
-            var settled = Settled(c, count, drives, rows, soft);
+            var settled = Settled(c, own, moved, all, soft);
             if (settled && !soft)
             {
                 for (var i = 0; i < rows; i++)
-                    c.W(i < count * 3 ? Contact(c, i / 3) + 15 + i % 3 : Driven(c, i - count * 3) + 5, c.W(Line(c, rows, 1, i)));
+                {
+                    var at = Impulse(c, i, own, all);
+                    var push = c.W(Line(c, rows, 1, i));
+                    c.W(Line(c, rows, 2, i), c.W(at));
+                    Kick(c, c.WI(c.At.RowMapAt + i), kicked ? push - c.W(at) : push, c.At.RateAt);
+                    c.W(at, push);
+                }
                 return true;
             }
             soft &= !settled;
         }
         return false;
+    }
+
+    /// <summary>まとめて解く行 i の力積を持つ場所。</summary>
+    private static int Impulse(in BatchCell<T, TMemory> c, int i, int own, int all)
+    {
+        var row = c.WI(c.At.RowMapAt + i);
+        return i < own * 3 ? Contact(c, row / 3) + 15 + row % 3 : Driven(c, row - all * 3) + 5;
     }
 
     /// <summary>今の力積での、行ごとの速さ。</summary>
@@ -110,7 +129,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
     /// <summary>触れた点の力積を1回直したもの。Sweep と同じ条件を、全体を一度に解く時の判定に使う。</summary>
     private static (T Push, T U, T V, bool Slips) Judged(in BatchCell<T, TMemory> c, int rows, int i, bool soft)
     {
-        var (at, row) = (Contact(c, i), i * 3);
+        var (at, row) = (Contact(c, c.WI(c.At.RowMapAt + i * 3) / 3), i * 3);
         T keep = soft ? T.One - Give : T.One, old = c.W(Line(c, rows, 1, row));
         var push = T.Max(T.Zero, old * keep - (c.W(Line(c, rows, 2, row)) + c.W(at + 10)) * c.W(at + 13));
         if (!(c.W(at + 12) > T.Zero) || c.W(at + 14) == T.Zero)
@@ -122,7 +141,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void SetContact(in BatchCell<T, TMemory> c, int rows, int i, bool soft)
     {
-        var (at, row) = (Contact(c, i), i * 3);
+        var (at, row) = (Contact(c, c.WI(c.At.RowMapAt + i * 3) / 3), i * 3);
         var (push, u, v, slips) = Judged(c, rows, i, soft);
         if (push == T.Zero)
         {
@@ -189,8 +208,9 @@ internal static partial class BatchStep<T, TReal, TMemory>
 
     /// <summary>力積を1回直しても変わらなければ、すべての条件を満たしている。</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static bool Settled(in BatchCell<T, TMemory> c, int count, int drives, int rows, bool soft)
+    private static bool Settled(in BatchCell<T, TMemory> c, int count, int drives, int all, bool soft)
     {
+        var rows = count * 3 + drives;
         var tolerance = soft ? N(1e-3) : T.Max(N(1e-7), N(64) * TReal.Epsilon);
         var (change, size) = (T.Zero, T.Zero);
         for (var i = 0; i < count; i++)
@@ -199,7 +219,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
             var (push, u, v, slips) = Judged(c, rows, i, soft);
             if (slips)
             {
-                var share = c.W(Contact(c, i) + 12) * push / TReal.Sqrt(u * u + v * v);
+                var share = c.W(Contact(c, c.WI(c.At.RowMapAt + row) / 3) + 12) * push / TReal.Sqrt(u * u + v * v);
                 (u, v) = (u * share, v * share);
             }
             size = T.Max(size, push);
@@ -209,8 +229,9 @@ internal static partial class BatchStep<T, TReal, TMemory>
         for (var d = 0; d < drives; d++)
         {
             var row = count * 3 + d;
-            var next = JudgedDrive(c, rows, row, d, out _);
-            settled &= T.Abs(next - c.W(Line(c, rows, 1, row))) <= tolerance * T.Max(T.Abs(next), T.Max(size, c.W(Driven(c, d) + 4)));
+            var drive = c.WI(c.At.RowMapAt + row) - all * 3;
+            var next = JudgedDrive(c, rows, row, drive, out _);
+            settled &= T.Abs(next - c.W(Line(c, rows, 1, row))) <= tolerance * T.Max(T.Abs(next), T.Max(size, c.W(Driven(c, drive) + 4)));
         }
         return settled;
     }
