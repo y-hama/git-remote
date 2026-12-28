@@ -66,6 +66,9 @@ public sealed class HeatCurve
             throw new ArgumentException("温度は小さい順、値は正にしてください", nameof(table));
     }
 
+    /// <summary>表の点。</summary>
+    public IEnumerable<(double Temperature, double Value)> Rows => at.Zip(value);
+
     /// <summary>表の温度の下端と上端 [K]。</summary>
     public (double Low, double High) Span => (at[0], at[^1]);
 
