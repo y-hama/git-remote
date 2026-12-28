@@ -61,8 +61,8 @@ public sealed class BlockPoisson : IDisposable
     private readonly Action<Index1D, Layout, ArrayView<float>> diagonal;
     private readonly Action<Index1D, Layout, Layout, ArrayView<float>, ArrayView<float>> restrict;
     private readonly Action<Index1D, Layout, Layout, ArrayView<float>, ArrayView<float>> prolong;
-    private readonly Action<Index1D, ArrayView<float>, ArrayView<float>, ArrayView<float>, float> relax;
-    private readonly Action<Index1D, ArrayView<float>, ArrayView<float>, float, float> combine;
+    private readonly Action<Index1D, ArrayView<float>, ArrayView<float>, ArrayView<float>, float, int> relax;
+    private readonly Action<Index1D, ArrayView<float>, ArrayView<float>, float, float, int> combine;
     private readonly Action<Index1D, ArrayView<float>, ArrayView<float>, ArrayView<float>> dot;
 
     public BlockGrid Grid { get; }
@@ -76,8 +76,8 @@ public sealed class BlockPoisson : IDisposable
         diagonal = accelerator.LoadAutoGroupedStreamKernel<Index1D, Layout, ArrayView<float>>(DiagonalKernel);
         restrict = accelerator.LoadAutoGroupedStreamKernel<Index1D, Layout, Layout, ArrayView<float>, ArrayView<float>>(RestrictKernel);
         prolong = accelerator.LoadAutoGroupedStreamKernel<Index1D, Layout, Layout, ArrayView<float>, ArrayView<float>>(ProlongKernel);
-        relax = accelerator.LoadAutoGroupedStreamKernel<Index1D, ArrayView<float>, ArrayView<float>, ArrayView<float>, float>(RelaxKernel);
-        combine = accelerator.LoadAutoGroupedStreamKernel<Index1D, ArrayView<float>, ArrayView<float>, float, float>(CombineKernel);
+        relax = accelerator.LoadAutoGroupedStreamKernel<Index1D, ArrayView<float>, ArrayView<float>, ArrayView<float>, float, int>(RelaxKernel);
+        combine = accelerator.LoadAutoGroupedStreamKernel<Index1D, ArrayView<float>, ArrayView<float>, float, float, int>(CombineKernel);
         dot = accelerator.LoadAutoGroupedStreamKernel<Index1D, ArrayView<float>, ArrayView<float>, ArrayView<float>>(DotKernel);
 
         // 段を 0 から順に切り上げた格子を重ねる。
@@ -279,14 +279,14 @@ public sealed class BlockPoisson : IDisposable
             {
                 Apply(a, d.View, d.View, q.View, 1, 0);
                 var step = rz / Dot(d, q);
-                combine(Grid.Cells, d.View, x.View, (float)step, 1);
-                combine(Grid.Cells, q.View, r.View, (float)-step, 1);
+                combine(Chunks(Grid.Cells), d.View, x.View, (float)step, 1, Grid.Cells);
+                combine(Chunks(Grid.Cells), q.View, r.View, (float)-step, 1, Grid.Cells);
                 iterations++;
                 if (Math.Sqrt(Dot(r, r)) < goal)
                     break;
                 Cycle(0, r.View, z.View);
                 var next = Dot(r, z);
-                combine(Grid.Cells, z.View, d.View, 1, (float)(next / rz));
+                combine(Chunks(Grid.Cells), z.View, d.View, 1, (float)(next / rz), Grid.Cells);
                 rz = next;
             }
         }
@@ -306,7 +306,7 @@ public sealed class BlockPoisson : IDisposable
             for (var k = 0; k < times; k++)
             {
                 Apply(level, output, b, level.R.View, -1, 1);
-                relax(n, output, level.R.View, level.Diagonal.View, 0.8f);
+                relax(Chunks(n), output, level.R.View, level.Diagonal.View, 0.8f, n);
             }
         }
         if (coarsest)
@@ -328,6 +328,8 @@ public sealed class BlockPoisson : IDisposable
     private void Apply(Level level, ArrayView<float> input, ArrayView<float> from, ArrayView<float> output, float sign, float keep, bool correction = false) =>
         apply(level.Blocks, level.Layout, input, from, output, sign, keep, correction ? 1 : 0);
 
+    private static int Chunks(int length) => (length + Block - 1) / Block;
+
     private double Dot(MemoryBuffer1D<float, Stride1D.Dense> a, MemoryBuffer1D<float, Stride1D.Dense> b)
     {
         dot((int)partial.Length, a.View, b.View, partial.View);
@@ -339,21 +341,53 @@ public sealed class BlockPoisson : IDisposable
         var l = g.Depth[block];
         var (n, size) = (BlockGrid.Side >> l, 1 << l);
         int bx = block % g.X * BlockGrid.Side, by = block / g.X % g.Y * BlockGrid.Side, bz = block / (g.X * g.Y) * BlockGrid.Side;
-        var i = g.First[block];
-        for (var cz = 0; cz < n; cz++)
+        var (first, m) = (g.First[block], n * n * n);
+        // 6方向の隣のまとまりの、格子の番号の始まり。無ければ -1、段が違えば -2（位置から探す）。
+        var (xl, xh) = (Across(g, block, -1, 0, 0, l), Across(g, block, 1, 0, 0, l));
+        var (yl, yh) = (Across(g, block, 0, -1, 0, l), Across(g, block, 0, 1, 0, l));
+        var (zl, zh) = (Across(g, block, 0, 0, -1, l), Across(g, block, 0, 0, 1, l));
+        var uneven = xl == -2 || xh == -2 || yl == -2 || yh == -2 || zl == -2 || zh == -2;
+        var top = by + BlockGrid.Side == g.Y * BlockGrid.Side;
+        for (var (k, cz) = (0, 0); cz < n; cz++)
         for (var cy = 0; cy < n; cy++)
-        for (var cx = 0; cx < n; cx++, i++)
+        for (var cx = 0; cx < n; cx++, k++)
         {
-            int x = bx + cx * size, y = by + cy * size, z = bz + cz * size;
-            var inner = cx > 0 && cy > 0 && cz > 0 && cx < n - 1 && cy < n - 1 && cz < n - 1;
+            var i = first + k;
             float sum;
-            if (inner)
+            var edge = cx == 0 || cy == 0 || cz == 0 || cx == n - 1 || cy == n - 1 || cz == n - 1;
+            if (!edge)
                 // まとまりの中は一様な格子。
                 sum = correction != 0 ? 0 : size * (6 * p[i] - p[i - 1] - p[i + 1] - p[i - n] - p[i + n] - p[i - n * n] - p[i + n * n]);
+            else if (!uneven)
+            {
+                // 同じ段の隣だけなら、番号は位置の計算で決まる。
+                sum = 0;
+                if (correction == 0)
+                {
+                    var here = p[i];
+                    if (cx > 0) sum += here - p[i - 1]; else if (xl >= 0) sum += here - p[xl + k + n - 1];
+                    if (cx < n - 1) sum += here - p[i + 1]; else if (xh >= 0) sum += here - p[xh + k - (n - 1)];
+                    if (cy > 0) sum += here - p[i - n]; else if (yl >= 0) sum += here - p[yl + k + (n - 1) * n];
+                    if (cy < n - 1) sum += here - p[i + n]; else if (yh >= 0) sum += here - p[yh + k - (n - 1) * n];
+                    else if (top) sum += 2 * here;
+                    if (cz > 0) sum += here - p[i - n * n]; else if (zl >= 0) sum += here - p[zl + k + (n - 1) * n * n];
+                    if (cz < n - 1) sum += here - p[i + n * n]; else if (zh >= 0) sum += here - p[zh + k - (n - 1) * n * n];
+                    sum *= size;
+                }
+            }
             else
-                sum = Edge(g, p, i, x, y, z, size, correction);
+                sum = Edge(g, p, i, bx + cx * size, by + cy * size, bz + cz * size, size, correction);
             output[i] = keep == 0 ? sign * sum : sign * sum + keep * from[i];
         }
+    }
+
+    private static int Across(Layout g, int block, int dx, int dy, int dz, int level)
+    {
+        int x = block % g.X + dx, y = block / g.X % g.Y + dy, z = block / (g.X * g.Y) + dz;
+        if (x < 0 || y < 0 || z < 0 || x >= g.X || y >= g.Y || z >= g.Z)
+            return -1;
+        var b = g.Block(x, y, z);
+        return g.Depth[b] == level ? g.First[b] : -2;
     }
 
     /// <summary>まとまりの端の格子の、行列との積の1行。</summary>
@@ -504,10 +538,20 @@ public sealed class BlockPoisson : IDisposable
         }
     }
 
-    private static void RelaxKernel(Index1D i, ArrayView<float> x, ArrayView<float> residual, ArrayView<float> diagonal, float factor) => x[i] += factor * residual[i] / diagonal[i];
+    private static void RelaxKernel(Index1D block, ArrayView<float> x, ArrayView<float> residual, ArrayView<float> diagonal, float factor, int length)
+    {
+        var end = IntrinsicMath.Min((block + 1) * Block, length);
+        for (var i = block * Block; i < end; i++)
+            x[i] += factor * residual[i] / diagonal[i];
+    }
 
     /// <summary>y = a × x + b × y。</summary>
-    private static void CombineKernel(Index1D i, ArrayView<float> x, ArrayView<float> y, float a, float b) => y[i] = a * x[i] + b * y[i];
+    private static void CombineKernel(Index1D block, ArrayView<float> x, ArrayView<float> y, float a, float b, int length)
+    {
+        var end = IntrinsicMath.Min((block + 1) * Block, length);
+        for (var i = block * Block; i < end; i++)
+            y[i] = a * x[i] + b * y[i];
+    }
 
     private static void DotKernel(Index1D block, ArrayView<float> a, ArrayView<float> b, ArrayView<float> partial)
     {
