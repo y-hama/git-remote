@@ -354,6 +354,15 @@
   <data name="SlowLightNote" xml:space="preserve"><value>実際とは違う見え方：光の速さを {0} m/s にしています</value></data>
   <data name="Timeline" xml:space="preserve"><value>時刻</value></data>
   <data name="TimelineNow" xml:space="preserve"><value>今へ</value></data>
+  <data name="AutoExposure" xml:space="preserve"><value>露出を自動で決める</value></data>
+  <data name="AutoExposureHint" xml:space="preserve"><value>カメラや目のように、照明の明るさに合わせて写し方を決めます。光の量は変えません。切ると、照度 500 lx の白い面が最も明るい色になります</value></data>
+  <data name="ExposureStops" xml:space="preserve"><value>露出の補正</value></data>
+  <data name="Surroundings" xml:space="preserve"><value>周りの光</value></data>
+  <data name="SurroundingsHint" xml:space="preserve"><value>空や部屋から来る光です。照明と同じように影を作ります。跳ね返りも描くには「間接光の表示」を使います</value></data>
+  <data name="SurroundingsNone" xml:space="preserve"><value>なし（暗闇）</value></data>
+  <data name="SurroundingsSky" xml:space="preserve"><value>屋外の曇り空</value></data>
+  <data name="SurroundingsRoom" xml:space="preserve"><value>室内</value></data>
+  <data name="SurroundingsLux" xml:space="preserve"><value>周りの明るさ</value></data>
   <data name="Denoise" xml:space="preserve"><value>ざらつきと輪郭の粗さを消す</value></data>
   <data name="DenoiseHint" xml:space="preserve"><value>輪郭の画素に光線を足し、間接光のざらつきを均します。切ると、均す前の画像と比べられます。保存する静止画には使いません</value></data>
   <data name="MadeMeshes" xml:space="preserve"><value>作ったメッシュ</value></data>
