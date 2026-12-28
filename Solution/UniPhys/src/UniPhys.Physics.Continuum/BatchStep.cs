@@ -25,7 +25,9 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
 {
     private const int maxImpacts = 64, maxSweeps = 60, maxDrivenSweeps = 200;
     /// <summary>状態の合計の並び。</summary>
-    public const int Time = 0, Heat = 1, Work = 2, SupportTime = 3, LastStep = 4, TimeRest = 5, BiasTime = 6, Sums = 7;
+    public const int Time = 0, Heat = 1, Work = 2, SupportTime = 3, LastStep = 4, TimeRest = 5, BiasTime = 6;
+    // 系の外との出入り。動かない物から受けた力積（運動量3、角運動量3）と、条件で出入りした分、条件で置き直した分。
+    public const int Wall = 7, Entered = 13, Applied = 24, Sums = 35;
     public const int Steps = 0, Failure = 1, OldCount = 2, MostContacts = 3, Fresh = 4, MostBounce = 5, Counts = 9;
     // 時刻0からの合計。速さの原因を調べる時に使う。
     public const int SubSteps = 6, BounceCalls = 7, BounceSweeps = 8;
@@ -1025,17 +1027,29 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
         return sum;
     }
 
-    private static void Pushed(in BatchCell<T, TMemory> c, int contact, T push, T u, T v) => Pushed(c, contact, contact, push, u, v);
+    private static void Pushed(in BatchCell<T, TMemory> c, int contact, T push, T u, T v) => Pushed(c, contact, contact, c.WV(Contact(c, contact)), push, u, v);
 
     /// <summary>触れる点で加えた力積を、両側の物に、重心のまわりのモーメントと合わせて足す。関節が受ける力を求める時に使う。</summary>
     /// <param name="row">向きを置いた行の組の番号。</param>
+    /// <param name="arm">力積を加えた点（a の重心から測る）。衝突では、ばねを置いた点。</param>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void Pushed(in BatchCell<T, TMemory> c, int contact, int row, T push, T u, T v)
+    private static void Pushed(in BatchCell<T, TMemory> c, int contact, int row, Vec3<T> arm, T push, T u, T v)
     {
         var whole = ContactWhole(c, contact);
         int a = BodyOf(c, c.WI(whole)), b = BodyOf(c, c.WI(whole + 1));
         var whole3 = c.WV(Row(c, row * 3)) * push + c.WV(Row(c, row * 3 + 1)) * u + c.WV(Row(c, row * 3 + 2)) * v;
-        var arm = c.WV(Contact(c, contact) + 3);
+        if (Moves(c, a) != Moves(c, b))
+        {
+            // 動かない物との力積は、系の外との出入り。
+            var given = Moves(c, b) ? whole3 : Zero - whole3;
+            var turned = Vec3<T>.Cross(Center(c, a) + Fraction(c, a) + arm, given);
+            AddTo(c, Wall, given.X);
+            AddTo(c, Wall + 1, given.Y);
+            AddTo(c, Wall + 2, given.Z);
+            AddTo(c, Wall + 3, turned.X);
+            AddTo(c, Wall + 4, turned.Y);
+            AddTo(c, Wall + 5, turned.Z);
+        }
         if (Moves(c, a))
         {
             var at = c.At.PushAt + a * 6;
@@ -1346,7 +1360,7 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
             var at = Spring(c, i);
             var contact = c.WI(c.At.SpringWhole + i);
             // ばねの行は、ばねの番号で置いている。
-            Pushed(c, contact, i, c.W(at + 7), c.W(at + 8), c.W(at + 9));
+            Pushed(c, contact, i, c.WV(at), c.W(at + 7), c.W(at + 8), c.W(at + 9));
         }
         Carry(c, c.At.RateAt);
         AddTo(c, Heat, energy - Kinetic(c));

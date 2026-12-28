@@ -469,6 +469,13 @@ message PhysicsData {
   double potential_energy = 11;
   double heat = 12;   // 摩擦と弾まない衝突で失われた運動エネルギー
   double total_energy = 13;
+  // 系の外との出入り（時刻0から今まで）。条件で現れた分から消えた分を引いたものと、重力、固定した物、条件で動かす物から受けた分
+  double entered_mass = 14;
+  Vec3 entered_momentum = 15;
+  double entered_energy = 16;
+  Vec3 received_momentum = 17;   // 測れない時は非数
+  Vec3 received_angular = 18;
+  double received_energy = 19;
   optional double temperature = 41;   // [K]。粒子の無いシーンでは無し
   optional double highest_temperature = 44;   // [K]。温度を計算する物体の、最も熱い所
   optional double pressure = 42;      // 粒子が容器の壁を押す圧力。単位は pressure_unit

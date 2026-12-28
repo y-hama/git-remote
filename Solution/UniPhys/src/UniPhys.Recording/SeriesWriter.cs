@@ -25,6 +25,18 @@ public sealed class SeriesWriter : IDisposable
         ("運動量のずれ（時刻0との比）", "Momentum error (relative to t = 0)", "", t => t.MomentumError),
         ("角運動量のずれ（時刻0との比）", "Angular momentum error (relative to t = 0)", "", t => t.AngularMomentumError),
         ("全エネルギーのずれ（時刻0との比）", "Energy error (relative to t = 0)", "", t => t.EnergyError),
+        ("出入りした質量", "Mass entered minus left", "kg", t => t.Exchange.Mass),
+        ("出入りした運動量 X", "Momentum entered minus left X", "kg m/s", t => t.Exchange.Momentum.X),
+        ("出入りした運動量 Y", "Momentum entered minus left Y", "kg m/s", t => t.Exchange.Momentum.Y),
+        ("出入りした運動量 Z", "Momentum entered minus left Z", "kg m/s", t => t.Exchange.Momentum.Z),
+        ("出入りしたエネルギー", "Energy entered minus left", "J", t => t.Exchange.Energy),
+        ("外から受けた運動量 X", "Momentum received from outside X", "kg m/s", t => t.Exchange.ReceivedMomentum.X),
+        ("外から受けた運動量 Y", "Momentum received from outside Y", "kg m/s", t => t.Exchange.ReceivedMomentum.Y),
+        ("外から受けた運動量 Z", "Momentum received from outside Z", "kg m/s", t => t.Exchange.ReceivedMomentum.Z),
+        ("外から受けた角運動量 X", "Angular momentum received from outside X", "kg m^2/s", t => t.Exchange.ReceivedAngular.X),
+        ("外から受けた角運動量 Y", "Angular momentum received from outside Y", "kg m^2/s", t => t.Exchange.ReceivedAngular.Y),
+        ("外から受けた角運動量 Z", "Angular momentum received from outside Z", "kg m^2/s", t => t.Exchange.ReceivedAngular.Z),
+        ("外から受けたエネルギー", "Energy received from outside", "J", t => t.Exchange.ReceivedEnergy),
     ];
 
     private readonly TextWriter writer;
