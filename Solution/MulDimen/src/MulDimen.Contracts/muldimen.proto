@@ -25,9 +25,15 @@ message Command {
     SetSpin spin = 4;
     Playback playback = 5;
     ProjectionSetting projection = 6;
-    // 図形を、回していない姿勢に戻し、時刻を 0 にする。
+    // 図形を、始めの姿勢に戻し、時刻を 0 にする。
     ResetPose reset_pose = 7;
     DragPose drag_pose = 8;
+    SelectShape shape = 9;
+    LookSetting look = 10;
+    // 模様の見える向きへ、数秒かけて回し、正面から見る。
+    ShowSymmetric show_symmetric = 11;
+    // すべての平面の回る速さを 0 にする。
+    StopSpins stop_spins = 12;
   }
 }
 
@@ -59,7 +65,24 @@ message Playback {
 message ProjectionSetting {
   optional bool perspective = 1;
   optional double distance = 2;
+  // 3次元の図を見る時に、遠近を付けない。
+  optional bool flat_view = 3;
 }
+
+message SelectShape { string kind = 1; int32 dimension = 2; }
+
+// 指定した項目だけを変える。
+message LookSetting {
+  // 線の数の割合（0〜1）。模様の対称を崩さない、近い数に丸める。
+  optional double line_share = 1;
+  // 標準の太さに対する倍率。
+  optional double line_width = 2;
+  // 点の色の決め方。State.colorings の key。
+  optional string coloring = 3;
+}
+
+message ShowSymmetric {}
+message StopSpins {}
 
 message ResetPose {}
 
@@ -99,6 +122,33 @@ message State {
   Limits limits = 15;
   // 画面に出す知らせ（デモを開けなかった時など）。無ければ空。
   string notice = 16;
+  string kind = 17;
+  repeated ShapeChoice shapes = 18;
+  bool flat_view = 19;
+  int32 shown_edges = 20;
+  double line_share = 21;
+  double line_width = 22;
+  string coloring = 23;
+  repeated Coloring colorings = 24;
+  // 色の目盛り。1色の時は空。
+  ColorScale scale = 25;
+  Shadow shadow = 26;
+  // 模様の見える向きの名前（「30回対称に見える向き」など）。
+  string symmetric = 27;
+}
+
+message ShapeChoice { string kind = 1; int32 dimension = 2; string name = 3; }
+message Coloring { string key = 1; string name = 2; }
+message ColorScale { double low = 1; double high = 2; repeated string colors = 3; }
+
+// 影の長さ。線1本の長さを 1 とする。
+message Shadow {
+  // 今の姿勢の、X 軸に映した影。
+  double now = 1;
+  // あらゆる向きの平均と、その標準誤差、調べた向きの数。
+  double mean = 2;
+  double error = 3;
+  int32 directions = 4;
 }
 
 message Plane { int32 a = 1; int32 b = 2; string name = 3; double radians_per_second = 4; }
@@ -109,4 +159,6 @@ message Limits {
   double max_speed = 3;
   double max_rate = 4;
   double max_time = 5;
+  double min_line_width = 6;
+  double max_line_width = 7;
 }

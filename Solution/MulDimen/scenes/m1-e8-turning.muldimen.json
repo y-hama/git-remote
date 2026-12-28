@@ -1,0 +1,7 @@
+{
+  // 30回対称に見える向きから回り始め、30秒ごとに同じ模様へ戻る。
+  "version": 1,
+  "shape": "e8",
+  "symmetric": true,
+  "spin": [{ "plane": "XV", "degrees": 12 }, { "plane": "YU", "degrees": 12 }]
+}

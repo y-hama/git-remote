@@ -1,6 +1,6 @@
 # MulDimen
 
-4次元以上の図形を、動かしながら見るビジュアライザー（開発中）。今は、4次元の超立方体を回し、投影で見られます。
+4次元以上の図形を、動かしながら見るビジュアライザー（開発中）。今は、3〜6次元の超立方体、正24胞体、E6、E7、E8 の点の集まりを回し、投影で見られます。
 
 - 要件・設計: [docs/Project.md](docs/Project.md)
 - 進捗: [docs/plan/board.md](docs/plan/board.md)
@@ -31,6 +31,10 @@ run.bat scenes\m0-tesseract.muldimen.json
 
 | したいこと | 操作 |
 | --- | --- |
+| 図形を選ぶ | 右の一番上の一覧 |
+| 回転対称な模様を見る | 「○回対称に見える向きへ回す」 |
+| 線を減らして軽くする、見やすくする | 「線の量」「線の太さ」 |
+| 点の値で色を分ける | 「色分け」 |
 | 図形を回し続ける | 右の「回転」で平面ごとの速さを決め、左下の「再生」を押す |
 | 図形を手で回す | 平面の両端の「−」「＋」、または描画領域で Shift＋ドラッグ（横が XW、縦が ZW） |
 | 過去や先の時刻を見る | 下のつまみを動かす |
@@ -43,6 +47,8 @@ run.bat scenes\m0-tesseract.muldimen.json
 | --- | --- |
 | `scenes/m0-tesseract.muldimen.json` | XW 平面で回る超立方体 |
 | `scenes/m0-double-rotation.muldimen.json` | XY と ZW の2つの平面で同時に回る、4次元にしか無い回り方 |
+| `scenes/m1-e8-gather.muldimen.json` | E8 の 240 点が、30 個ずつ 8 つの輪に集まる |
+| `scenes/m1-e8-turning.muldimen.json` | E8 が回り、30 秒ごとに同じ模様へ戻る |
 
 ## テスト
 

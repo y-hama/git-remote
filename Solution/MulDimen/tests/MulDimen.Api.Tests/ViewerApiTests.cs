@@ -171,6 +171,11 @@ public sealed class ViewerApiTests : IDisposable
             new() { Playback = new() { Rate = double.PositiveInfinity } },
             new() { Projection = new() { Distance = 1 } },
             new() { Resize = new() { Width = 0, Height = 100 } },
+            new() { Shape = new() { Kind = "e8", Dimension = 5 } },
+            new() { Shape = new() { Kind = "blob", Dimension = 4 } },
+            new() { Look = new() { Coloring = "blob" } },
+            new() { Look = new() { LineShare = 1.1 } },
+            new() { Look = new() { LineWidth = 0 } },
         ];
         foreach (var command in commands)
         {
@@ -180,7 +185,7 @@ public sealed class ViewerApiTests : IDisposable
         }
     }
 
-    [Theory, InlineData("m0-tesseract"), InlineData("m0-double-rotation")]
+    [Theory, InlineData("m0-tesseract"), InlineData("m0-double-rotation"), InlineData("m1-e8-turning")]
     public async Task Demos_open_and_play(string name)
     {
         using var demo = new ViewerApiTests(Path.Combine(Scenes, name + ".muldimen.json"));
@@ -188,6 +193,78 @@ public sealed class ViewerApiTests : IDisposable
         Assert.True(state.Playing);
         Assert.Empty(state.Notice);
         Assert.Contains(state.Planes, p => p.RadiansPerSecond != 0);
+    }
+
+    private async Task<State> After(Command command)
+    {
+        var revision = await Do(command);
+        return await StateWhen(s => s.Revision >= revision);
+    }
+
+    [Fact]
+    public async Task Every_listed_shape_opens_with_its_own_points_and_lines()
+    {
+        await Do(new() { Resize = new() { Width = 160, Height = 120 } });
+        var shapes = (await StateWhen(_ => true)).Shapes;
+        Assert.Contains(shapes, c => c.Kind == "e8");
+        foreach (var choice in shapes)
+        {
+            var state = await After(new() { Shape = new() { Kind = choice.Kind, Dimension = choice.Dimension } });
+            Assert.Equal((choice.Name, choice.Dimension), (state.Shape, state.Dimension));
+            Assert.Equal(choice.Dimension * (choice.Dimension - 1) / 2, state.Planes.Count);
+            Assert.InRange(Lit(await Settled()), 100, 12_000);
+        }
+    }
+
+    [Fact]
+    public async Task E8_shows_its_counts_shadow_and_thinner_lines()
+    {
+        await Do(new() { Resize = new() { Width = 320, Height = 240 } });
+        var state = await After(new() { Shape = new() { Kind = "e8", Dimension = 8 } });
+        Assert.Equal((240, 6720, 6720), (state.Vertices, state.Edges, state.ShownEdges));
+        Assert.Equal(5.84, state.Shadow.Mean, 0.02);
+        Assert.True(state.FlatView);
+        var all = await Settled();
+        var thin = await After(new() { Look = new() { LineShare = 0.1 } });
+        Assert.InRange(thin.ShownEdges, 300, 1000);
+        Assert.Equal(0, thin.ShownEdges % 30);
+        Assert.True(Lit(await Settled()) < Lit(all));
+
+        // 回すと今の影は変わり、平均は変わらない。
+        var turned = await After(new() { Turn = new() { A = 0, B = 5, Radians = 0.7 } });
+        Assert.NotEqual(state.Shadow.Now, turned.Shadow.Now, 0.01);
+        Assert.Equal(state.Shadow.Mean, turned.Shadow.Mean);
+    }
+
+    [Fact]
+    public async Task Colors_follow_the_chosen_values()
+    {
+        await Do(new() { Resize = new() { Width = 200, Height = 150 } });
+        var plain = await After(new() { Turn = new() { A = 0, B = 3, Radians = 0.5 } });
+        Assert.Null(plain.Scale);
+        var pictures = new HashSet<Google.Protobuf.ByteString> { (await Settled()).Jpeg };
+        foreach (var key in plain.Colorings.Select(c => c.Key).Where(k => k != plain.Coloring))
+        {
+            var state = await After(new() { Look = new() { Coloring = key } });
+            Assert.True(state.Scale.Low < state.Scale.High);
+            Assert.True(pictures.Add((await Settled()).Jpeg), key);
+        }
+    }
+
+    [Fact]
+    public async Task Showing_the_symmetric_view_glides_there_and_stays()
+    {
+        await Do(new() { Resize = new() { Width = 200, Height = 150 } });
+        await Do(new() { Shape = new() { Kind = "e8", Dimension = 8 } });
+        // 始めの姿勢が、対称に見える姿勢になっている。
+        var symmetric = await Settled();
+        await Do(new() { Turn = new() { A = 0, B = 5, Radians = 1 } });
+        await Do(new() { Turn = new() { A = 1, B = 6, Radians = 0.8 } });
+        Assert.NotEqual(symmetric.Jpeg, (await Settled()).Jpeg);
+        await Do(new() { ShowSymmetric = new() });
+        await Do(new() { Playback = new() { Rate = 4 } });
+        await StateWhen(s => s.Time > 4.2);
+        Assert.Equal(symmetric.Jpeg, (await Settled()).Jpeg);
     }
 
     [Fact]

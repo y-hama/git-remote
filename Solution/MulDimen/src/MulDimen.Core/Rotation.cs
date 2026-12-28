@@ -115,6 +115,35 @@ public static class Rotation
         return m;
     }
 
+    /// <summary>直交行列が、裏返しを含むか。</summary>
+    public static bool IsMirrored(double[,] x) => Decompose(x).Mirrored;
+
+    /// <summary>回転を、平面での回転の積に分ける。先頭から順に左へ掛けると、元の回転になる。</summary>
+    public static IReadOnlyList<(int A, int B, double Radians)> Split(double[,] x)
+    {
+        var (turns, mirrored) = Decompose(x);
+        return mirrored ? throw new ArgumentException("裏返しは、回転に分けられない") : turns;
+    }
+
+    /// <summary>1列ずつ、下の成分を平面での回転で消していく。残りは対角線だけで、裏返しなら最後の成分が -1 になる。</summary>
+    private static (List<(int A, int B, double Radians)> Turns, bool Mirrored) Decompose(double[,] x)
+    {
+        var n = x.GetLength(0);
+        var rest = (double[,])x.Clone();
+        var turns = new List<(int, int, double)>();
+        for (var a = 0; a < n - 1; a++)
+            for (var b = a + 1; b < n; b++)
+            {
+                var angle = Math.Atan2(rest[b, a], rest[a, a]);
+                if (Math.Abs(angle) < 1e-15)
+                    continue;
+                rest = Multiply(InPlane(n, a, b, -angle), rest);
+                turns.Add((a, b, angle));
+            }
+        turns.Reverse();
+        return (turns, rest[n - 1, n - 1] < 0);
+    }
+
     internal static void CheckPlane(int n, int a, int b)
     {
         if (a < 0 || b < 0 || a >= n || b >= n || a == b)
