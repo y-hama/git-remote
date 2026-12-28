@@ -33,7 +33,7 @@ public sealed class ComputeDevices : IDisposable
     {
         context = Context.Create(b =>
         {
-            b.EnableAlgorithms().Optimize(OptimizationLevel.O2);
+            Configure(b);
             // 既定の CPU デバイスは 16 スレッドの作業グループを模擬し、同期待ちで約3倍遅い。最小のグループを使う。
             b.CPU(new CPUDevice(2, 1, Math.Max(1, Environment.ProcessorCount / 2)));
             if (!cpuOnly)
@@ -47,6 +47,15 @@ public sealed class ComputeDevices : IDisposable
         Devices = list;
         foreach (var role in Enum.GetValues<DeviceRole>())
             roles[role] = Preferred(role).Id;
+    }
+
+    /// <summary>カーネルを GPU 向けに変換する時の設定。テストで、同じ設定の命令列を調べる。</summary>
+    public static void Configure(Context.Builder b)
+    {
+        b.EnableAlgorithms().Optimize(OptimizationLevel.O2);
+        // GPU のカーネルは、関数を全部は展開しない。全部展開すると、光線追跡のカーネルの準備（ドライバの変換）が1つ約40秒かかり、初めの画が出ない（D-291）。
+        b.Inlining(InliningMode.Conservative);
+        Trig.Register(b);
     }
 
     public IReadOnlyList<DeviceInfo> Devices { get; }
