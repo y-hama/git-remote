@@ -818,6 +818,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         at.PushAt = Take(bodies * 6);
         at.HeldAt = Take(1);
         at.OutsideAt = Take(bodies * 6);
+        at.BlownAt = Take(blown > 0 ? bodies * 12 : 0);
         at.NearAt = Take(near * 2);
         at.WorkSize = next;
         next = 0;

@@ -38,12 +38,43 @@ internal static partial class BatchStep<T, TReal, TMemory>
         };
     }
 
+    /// <summary>媒質の力がこの刻みに与えた運動量を「外から受けた分」に、した仕事を仕事に数える。動かした後の速さを求めてから呼ぶ。</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void Count(in BatchCell<T, TMemory> c, T time)
+    {
+        // 刻みの始めの速さは、力の後ろに置いてある。
+        var work = T.Zero;
+        for (var b = 0; b < c.At.Bodies; b++)
+        {
+            var from = c.At.BlownAt + b * 6;
+            var (force, moment) = (c.WV(from), c.WV(from + 3));
+            work += (Vec3<T>.Dot(force, Velocity(c, b) + c.WV(c.At.BlownAt + (c.At.Bodies + b) * 6)) + Vec3<T>.Dot(moment, Angular(c, b) + c.WV(c.At.BlownAt + (c.At.Bodies + b) * 6 + 3))) * N(0.5) * time;
+            var given = force * time;
+            var turned = Vec3<T>.Cross(Center(c, b) + Fraction(c, b), given) + moment * time;
+            for (var i = 0; i < 3; i++)
+            {
+                var (g, t) = i == 0 ? (given.X, turned.X) : i == 1 ? (given.Y, turned.Y) : (given.Z, turned.Z);
+                AddTo(c, Wall + i, g);
+                AddTo(c, Wall + 3 + i, t);
+            }
+        }
+        AddTo(c, Work, work);
+    }
+
     /// <summary>媒質の力と浮力を OutsideAt に足す。</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void Blow(in BatchCell<T, TMemory> c, Vec3<T> gravity)
     {
         var medium = MediumOf(c);
-        var step = c.S(LastStep);
+        var step = c.S(c.At.SumAt + LastStep);
+        for (var b = 0; b < c.At.Bodies; b++)
+        {
+            var to = c.At.BlownAt + b * 6;
+            c.WV(to, Zero);
+            c.WV(to + 3, Zero);
+            c.WV(to + c.At.Bodies * 6, Velocity(c, b));
+            c.WV(to + c.At.Bodies * 6 + 3, Angular(c, b));
+        }
         for (var p = 0; p < c.At.Parts; p++)
         {
             var (at, a) = (PartAt(c, p), BodyOf(c, p));
@@ -73,7 +104,11 @@ internal static partial class BatchStep<T, TReal, TMemory>
             force += gravity * (-around.Density * shape.Volume);
             var slot = c.At.OutsideAt + a * 6;
             c.WV(slot, c.WV(slot) + force);
-            c.WV(slot + 3, c.WV(slot + 3) + moment + Vec3<T>.Cross(arm, force));
+            var turning = moment + Vec3<T>.Cross(arm, force);
+            c.WV(slot + 3, c.WV(slot + 3) + turning);
+            var own2 = c.At.BlownAt + a * 6;
+            c.WV(own2, c.WV(own2) + force);
+            c.WV(own2 + 3, c.WV(own2 + 3) + turning);
         }
     }
 }

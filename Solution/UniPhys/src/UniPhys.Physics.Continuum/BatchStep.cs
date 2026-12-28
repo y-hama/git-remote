@@ -1053,6 +1053,8 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
         Gather(c);
         Carry(c, c.At.RateAt);
         KeepMomentum(c);
+        if (c.At.Air != 0)
+            Count(c, time);
     }
 
     /// <summary>根の3つの自由度（first から）について、真ん中の値と始めの値の質量の行列の差が、速さの変化に掛かる分。</summary>

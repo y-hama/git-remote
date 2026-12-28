@@ -29,6 +29,8 @@ public struct BatchLayout
     /// <summary>周りの媒質の <see cref="MediumKind"/>。真空（0）でなければ Charged も立て、媒質の力を外からの力に加える。</summary>
     public int Air;
     public int AirAt, AirPartAt, PanelAt;
+    /// <summary>物ごとの、媒質の力と重心のまわりのモーメント。系の外との出入りを数える。</summary>
+    public int BlownAt;
     /// <summary>物体の数。</summary>
     public int Parts;
     /// <summary>部品の組ごとの摩擦係数の表。滑る時の表の後ろに、静止している時の表を続ける。</summary>

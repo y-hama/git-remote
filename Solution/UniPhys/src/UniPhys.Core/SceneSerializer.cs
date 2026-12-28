@@ -60,8 +60,8 @@ public static class SceneSerializer
             ["method"] = scene.Method.ToString(),
             ["detail"] = scene.Detail,
             ["gravity"] = Write(scene.Gravity),
-            ["medium"] = WriteMedium(scene.Medium),
             ["timeScale"] = scene.TimeScale,
+            ["medium"] = WriteMedium(scene.Medium),
             ["materials"] = WriteMaterials(scene),
             ["frictions"] = WriteFrictions(scene),
             ["view"] = new JsonObject
