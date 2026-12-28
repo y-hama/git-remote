@@ -58,19 +58,36 @@ public static class CodeDraft
             actions.Append(CultureInfo.InvariantCulture, $"    actions.Angle(\"{name}\", range: {F(range)}, maxTorque: {F(most)});\n");
             seen.Append(CultureInfo.InvariantCulture, $"    var j{i} = unit.Joint(\"{name}\");\n    observation.Add(j{i}.Angle, j{i}.Rate * 0.1f);\n");
         }
+        // 歩く速さは、動物の歩き方と同じく、体の高さに見合う値(フルード数 v²/(g h) = 0.25)にする。速さの上限が無いと、
+        // 小刻みに脚を震わせて滑るような、実物では使えない動きを覚える。
+        var height = BodyShape.Of((SceneObject)unit.Nodes[root.Id], unit.WorldPose(root.Id), meshes) is { } shape ? Math.Max(shape.Center.Z, 0.05) : 0.5;
+        var walk = Round(Math.Sqrt(0.25 * Math.Max(gravity, 1) * height));
         var reward = goal == DraftGoal.Advance
-            ? """
-                  // 前(世界の X)へ速く進むほど良い。倒れず、力を使いすぎないほど良い。
-                  return body.Velocity.X + 0.5f * body.Up.Z - 0.01f * unit.ActionEffort;
+            ? $$"""
+                  // 前(世界の X)へ、体に見合う速さで進むほど良い。速すぎても遅すぎても下がる。
+                  var speed = {{F(walk)}};   // [m/s]
+                  var ahead = body.Velocity.X / speed;
+                  var forward = ahead < 1 ? ahead : 2 - ahead;
+                  var aside = body.Velocity.Y / speed;
+                  // 傾き、横ずれ、大きな力、急な動きは減らす。力と動きは、関節の数によらない大きさにする。
+                  return forward + 0.5f * body.Up.Z - 0.5f * aside * aside
+                      - 0.05f * unit.ActionEffort / unit.ActionCount - 0.05f * unit.ActionJerk / unit.ActionCount;
               """
             : """
-                  // 始めの所で、傾かず、低くならずに立っているほど良い。力を使いすぎないほど良い。
+                  // 始めの所で、傾かず、低くならずに立っているほど良い。大きな力と急な動きは減らす。
                   var x = body.Position.X - body.Start.X;
                   var y = body.Position.Y - body.Start.Y;
                   var sunk = body.Start.Z - body.Position.Z;
-                  return body.Up.Z - 0.5f * (x * x + y * y) - sunk - 0.01f * unit.ActionEffort;
+                  return body.Up.Z - 0.5f * (x * x + y * y) - sunk
+                      - 0.05f * unit.ActionEffort / unit.ActionCount - 0.05f * unit.ActionJerk / unit.ActionCount;
               """;
+        // 1行目は、学習結果や学んだ動きの名前になる。どの体が何を学んだかが分かる言葉にする。
+        var whole = unit.Nodes[root.Id];
+        while (whole.Parent is { } above && unit.Nodes.ContainsKey(above))
+            whole = unit.Nodes[above];
+        var title = goal == DraftGoal.Advance ? $"{whole.Name}が前へ進む（秒速 {walk.ToString(CultureInfo.InvariantCulture)} m）" : $"{whole.Name}が立ち続ける";
         return $$"""
+            // {{title}}
             // 体に合わせて作ったひな形です。このまま実行して学習を始められます。数と式は、目的に合わせて直してください。
             // 体の中心は、最も重い「{{root.Name}}」とみなしています。力の上限は、形と密度から見積もった重さ({{Round(total).ToString(CultureInfo.InvariantCulture)}} kg)を支えられる大きさです。
 

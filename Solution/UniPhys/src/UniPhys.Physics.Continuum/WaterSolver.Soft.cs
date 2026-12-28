@@ -212,7 +212,7 @@ public sealed partial class WaterSolver<T, TReal>
         pressing = [.. found.Select(v => v * (1 / force))];
         var (field, length) = (pressing, list.Length > 0 ? list[0].Size / units.Length : 1);
         var scale = units.Density * units.Speed / units.Time;
-        soft.Press((world, density) => Sample(field, Local(world), length) * (scale / density));
+        soft.Press(this, (world, density) => Sample(field, Local(world), length) * (scale / density));
     }
 
     /// <summary>変形する物が占める分だけ、塞がれていない体積と面積を減らす。</summary>

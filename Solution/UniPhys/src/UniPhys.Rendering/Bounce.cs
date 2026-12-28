@@ -81,10 +81,10 @@ public sealed partial class RayTracer
     /// 光速に近い物体と、温度を色で表した物体からは、間接光を求めない。
     /// </remarks>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static Float3 Walk(Float3 ray, int first, int paths, uint seed, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> table)
+    internal static Float3 Walk(Float3 ray, int first, int paths, uint seed, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> table, Float3 origin = default)
     {
         var total = new Float3(0f, 0f, 0f);
-        var (start, left, light, d) = (new Float3(0f, 0f, 0f), new Float3(1f, 1f, 1f), new Float3(0f, 0f, 0f), ray);
+        var (start, left, light, d) = (origin, new Float3(1f, 1f, 1f), new Float3(0f, 0f, 0f), ray);
         var (inside, length, bounces, on, mirrored) = (-1, 0f, 0, 1, 0);
         var (done, step) = (0, 0);
         while (done < paths)
@@ -189,7 +189,7 @@ public sealed partial class RayTracer
             {
                 total += light;
                 done++;
-                (start, left, light, d) = (new Float3(0f, 0f, 0f), new Float3(1f, 1f, 1f), new Float3(0f, 0f, 0f), ray);
+                (start, left, light, d) = (origin, new Float3(1f, 1f, 1f), new Float3(0f, 0f, 0f), ray);
                 (inside, length, bounces, on, mirrored, step) = (-1, 0f, 0, 1, 0, 0);
             }
         }
