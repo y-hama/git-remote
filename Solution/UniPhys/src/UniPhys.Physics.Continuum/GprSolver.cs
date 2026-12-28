@@ -807,8 +807,8 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
 
     /// <summary>表面の速度。表面にかかる力（真空なら 0、接触していれば相手の力）と、内部の応力の差から決まる。</summary>
     /// <remarks>
-    /// 速度と応力は、力を受け取るのと同じ格子の値を使う。内側の隣との差を延ばした値を使うと、速度の勾配を作る計算と
-    /// 力を配る計算が対にならず、表面からエネルギーが湧いて、大きく揺れる物や回る物が壊れた。
+    /// 応力は、力を受け取るのと同じ格子の値を使う。内側の隣との差を延ばした応力を使うと、表面からエネルギーが湧いて、
+    /// 大きく揺れる物が壊れた。速度は、回転を正しく進めるために、表面の位置の値を使う。
     /// </remarks>
     private static Vec3<T> SurfaceVelocity(GprCell<T> c, GprMaterial<T> material)
     {
@@ -819,7 +819,7 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         // 押し合う力は表面に垂直な分だけ、摩擦は沿う分が表面を動かす。
         var pull = n * (Vec3<T>.Dot(c.Push - c.Drag, n) / area) + c.Drag * (T.One / area) - ElasticLaw.Stress<T, TReal>(c.Distortion, material) * n;
         var along = Vec3<T>.Dot(pull, n);
-        return c.Velocity + (n * (along / material.LongitudinalSpeed) + (pull - n * along) * (T.One / material.ShearSpeed)) * (T.One / material.Density);
+        return c.EdgeVelocity + (n * (along / material.LongitudinalSpeed) + (pull - n * along) * (T.One / material.ShearSpeed)) * (T.One / material.Density);
     }
 
     private static void MergeBlock(Index1D block, int size, GprGrid grid, ArrayView<GprMaterial<T>> materials, ArrayView<GprCell<T>> all, ArrayView<GprState<T>> from, ArrayView<GprState<T>> to)

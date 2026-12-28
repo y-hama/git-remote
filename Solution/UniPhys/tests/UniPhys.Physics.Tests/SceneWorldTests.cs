@@ -204,8 +204,7 @@ public sealed class SceneWorldTests : IDisposable
     {
         const double h = 0.01, radius = 0.03;
         var center = new Vector3D(0.1, 0.1, 0.1);
-        // 領域を移す側だけが1ステップを分けると比べられないので、表面の薄い格子の速さを含めて、分けない速さにする。
-        var velocity = new Vector3D(10, 5, 0);
+        var velocity = new Vector3D(12, 6, 0);
         var spin = new Vector3D(0, 0, 60);
         var body = new ContinuumBody(Scenarios.Rubber, p => (p - center).Length < radius, center - Vector3D.One * radius, center + Vector3D.One * radius,
             p => velocity + Vector3D.Cross(spin, p - center));
