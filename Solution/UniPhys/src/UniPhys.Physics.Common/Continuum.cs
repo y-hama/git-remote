@@ -55,6 +55,8 @@ public sealed record ContinuumBody(ElasticMaterial Material, Func<Vector3D, bool
 {
     /// <summary>形を厳密に表す式と、その置き方。剛体の接触に使う。無ければ、格子で表した表面を使う。</summary>
     public (SolidShape Shape, Pose Pose)? Exact { get; init; }
+    /// <summary>表面の三角形。あれば、格子で表した形でも、表面までの距離はここから正確に求める。</summary>
+    public NearestSurface? Faces { get; init; }
     public ContactRule Contact { get; init; } = new();
     /// <summary>動かない（質量 → ∞ の極限）。</summary>
     public bool Fixed { get; init; }

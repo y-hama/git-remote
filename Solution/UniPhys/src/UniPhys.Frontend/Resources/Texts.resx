@@ -373,6 +373,8 @@
   <data name="SurroundingsLux" xml:space="preserve"><value>周りの明るさ</value></data>
   <data name="Denoise" xml:space="preserve"><value>ざらつきと輪郭の粗さを消す</value></data>
   <data name="DenoiseHint" xml:space="preserve"><value>輪郭の画素に光線を足し、間接光のざらつきを均します。切ると、均す前の画像と比べられます。保存する静止画には使いません</value></data>
+  <data name="EstimatedNote" xml:space="preserve"><value>間接光を推定で補っています</value></data>
+  <data name="EstimatedHint" xml:space="preserve"><value>動いている間は、間接光を前の画と混ぜてざらつきを抑えます。止まると正しい値へ近づきます。表示設定の「ざらつきと輪郭の粗さを消す」で切れます</value></data>
   <data name="MadeMeshes" xml:space="preserve"><value>作ったメッシュ</value></data>
   <data name="RemoveMesh" xml:space="preserve"><value>「追加」から外す（置いた物は残ります）</value></data>
   <data name="MakeMesh" xml:space="preserve"><value>メッシュを作る</value></data>

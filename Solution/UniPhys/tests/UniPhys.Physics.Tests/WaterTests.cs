@@ -45,6 +45,31 @@ public sealed class WaterTests : IDisposable
     public void Viscous_flow_stays_accurate_with_long_steps() => Assert.InRange(FluidScenarios.Poiseuille(WaterScenarios.Filled(Single), 8, 0.5, reynolds: 0.1), 0, 0.006);
 
     /// <summary>水面が無くても、圧力が決まり、長く動かしても崩れない。</summary>
+    /// <summary>
+    /// 粘性の無い、止まった形の渦は、時間が経っても速さの分布が変わらない。今の時刻の速度を、圧力を加える前の値から求めると、
+    /// 誤差が時間刻みに比例し、この格子で 1.5% になる。
+    /// </summary>
+    [Fact]
+    public void A_steady_vortex_keeps_its_speed_at_every_place()
+    {
+        static Vector3D Vortex(Vector3D p)
+        {
+            double dx = p.X - 0.5, dz = p.Z - 0.5, radius = 0.07, w = Math.Exp((1 - (dx * dx + dz * dz) / (radius * radius)) / 2) / radius;
+            return new(-dz * w, 0, dx * w);
+        }
+        var grid = new FluidGrid(128, 8, 128, 1.0 / 128, FluidEdge.Wall, FluidEdge.Periodic, FluidEdge.Wall);
+        using var solver = Single(grid, FluidMaterial.Water with { Viscosity = 0 }, _ => 1, Vortex, Vector3D.Zero);
+        solver.RunUntil(0.25);
+        var (error, size) = (0.0, 0.0);
+        foreach (var s in solver.Samples())
+        {
+            var exact = Vortex(s.Position);
+            error += Vector3D.Dot(s.Velocity - exact, s.Velocity - exact);
+            size += Vector3D.Dot(exact, exact);
+        }
+        Assert.InRange(Math.Sqrt(error / size), 0, 0.006);
+    }
+
     [Fact]
     public void Full_box_of_water_stays_still()
     {

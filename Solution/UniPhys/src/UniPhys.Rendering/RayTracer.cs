@@ -133,14 +133,21 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         var pixels = width * height;
         Resize(pixels);
         var blocks = (pixels + blockSize - 1) / blockSize;
-        var (shapes, _, lights, nodes, triangles, warmth) = Prepare(scene, camera, surfaces, scene.View.ShowHeat || scene.View.Glow is not null ? heat : null, rays);
+        var (shapes, objects, lights, nodes, triangles, warmth) = Prepare(scene, camera, surfaces, scene.View.ShowHeat || scene.View.Glow is not null ? heat : null, rays);
         // 間接光は、それまでに求めた分の平均を使うので、初めの画像ほどざらつく。途中で初めの画像を捨てて、足し直す。
         var indirect = scene.View.IndirectLight && !camera.Moves && (lights.Any(l => l.Kind != LightKind.Ambient) || shapes.Any(s => s.Glow > 0f));
         if (playing)
             SurroundedBy(lights, PlayingSurroundingRays);
         if (indirect)
             SurroundByPaths(lights);
+        // 続けて出す画像の間接光は、前の画と混ぜる。推定を使わない時と、保存する画像では混ぜない。
+        var carry = indirect && smooth && !raw && sample == 0 && Carries;
+        if (sample == 0 && !carry)
+            Forget();
         var restart = !indirect ? 0 : sample >= 64 ? 64 : sample >= 16 ? 16 : 0;
+        // 推定で補った初めの画像は、足した平均に含めない。
+        if (sample > 0 && Estimated && restart == 0)
+            restart = 1;
         var (things, lamps, tree, faces, tables) = (shapeInput.Upload(shapes), lightInput.Upload(lights), nodeInput.Upload(nodes), triangleInput.Upload(triangles), warmthInput.Upload(warmth));
         // 画面の初めの画像は、ざらついた面の映り込みを別に求めて、ノイズを除く。
         var denoise = smooth && sample == 0 && shapes.Any(s => s.Rough >= GrainyFrom);
@@ -152,7 +159,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             SmoothEdges(blocks, view, things, lamps, tree, faces, tables);
         if (indirect)
             // 光線が少ないうちほど、広く均す。十分に足した後は、均さない。
-            AddBounced(blocks, view, sample, paths, !smooth ? 0 : sample < 4 ? 4 : sample < 16 ? 3 : sample < 64 ? 2 : 0, things, lamps, tree, faces, tables);
+            AddBounced(blocks, carry ? view with { Frame = frames++ % 256 } : view, carry ? (objects, Look(camera, lights, shapes)) : null, shapes, sample, paths, !smooth ? 0 : carry ? 3 : sample < 4 ? 4 : sample < 16 ? 3 : sample < 64 ? 2 : 0, things, lamps, tree, faces, tables);
         // 重ね合わせまでデバイスで行い、読み出しと圧縮を1枚で済ませる。
         var slices = surfaces is null ? null : scene.InTreeOrder().Select(n => surfaces.GetValueOrDefault(n.Id)?.Slice).OfType<FieldSlice>().ToArray();
         var overlaid = scene.View.ShowGrid || scene.View.ShowAxes || slices is { Length: > 0 } || joints || gizmo is not null;
@@ -247,6 +254,12 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         excess?.Dispose();
         covered?.Dispose();
         covered = null;
+        past?.Dispose();
+        present?.Dispose();
+        pastShapes?.Dispose();
+        mixed?.Dispose();
+        (past, present, pastShapes, mixed) = (null, null, null, null);
+        Forget();
         edges?.Dispose();
         reflected?.Dispose();
         variance?.Dispose();

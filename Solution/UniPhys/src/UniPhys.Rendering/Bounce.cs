@@ -27,17 +27,21 @@ public sealed partial class RayTracer
 
     /// <summary>描き終えた直接の光に、間接光を加える。間接光には、同じ画面で今までに求めた分の平均を使う。</summary>
     /// <param name="sample">同じ画面の何枚目か。0 なら、求めた分を捨てて始める。</param>
-    private void AddBounced(int blocks, CameraData view, int sample, int paths, int passes, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> table)
+    private void AddBounced(int blocks, CameraData view, (List<Guid> Objects, int[] Look)? carried, List<ShapeData> list, int sample, int paths, int passes, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> table)
     {
         bounce ??= accelerator.LoadKernel<int, CameraData, int, int, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<Float3>>(BounceBlock);
         brighten ??= accelerator.LoadKernel<int, float, ArrayView<Float3>, ArrayView<uint>, ArrayView<Float3>>(BrightenBlock);
         bounced ??= accelerator.Allocate1D<Float3>(color!.Length);
         bounce(blocks, blockSize, view, sample, paths, shapes, lights, nodes, triangles, table, bounced.View);
+        // 前の画と混ぜた値は別の所に置き、足し合わせる元（bounced）には今の道すじだけを残す。
+        var light = bounced.View;
+        if (carried is not null)
+            light = Accumulate(blocks, view, carried.Value.Look, carried.Value.Objects, list, shapes, light);
         var weight = 1f / (sample + 1);
         if (passes == 0)
-            brighten(blocks, blockSize, weight, bounced.View, color!.View, excess!.View);
+            brighten(blocks, blockSize, weight, light, color!.View, excess!.View);
         else
-            brighten(blocks, blockSize, 1f, Soften(blocks, view, weight, passes), color!.View, excess!.View);
+            brighten(blocks, blockSize, 1f, Soften(blocks, view, light, weight, passes), color!.View, excess!.View);
     }
 
     private static void BounceBlock(Index1D block, int size, CameraData camera, int sample, int paths, ArrayView<ShapeData> shapes, ArrayView<LightData> lights,
@@ -49,7 +53,7 @@ public sealed partial class RayTracer
             if (i >= sum.IntLength)
                 break;
             var seed = AreaLight.Mixed((uint)(i + camera.Top * camera.Width) + 0x51633e2du);
-            var light = Walk(Ray(camera, i), sample * paths, paths, seed, camera, shapes, lights, nodes, triangles, table) * (1f / paths);
+            var light = Walk(Ray(camera, i), (camera.Frame + sample) * paths, paths, seed, camera, shapes, lights, nodes, triangles, table) * (1f / paths);
             sum[i] = sample == 0 ? light : sum[i] + light;
         }
     }

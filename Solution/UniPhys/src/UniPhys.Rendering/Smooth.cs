@@ -83,12 +83,12 @@ public sealed partial class RayTracer
 
     /// <summary>間接光の平均 bounced を、同じ面の近くの画素と均す。面の境目と、物の境目は越えない。</summary>
     /// <param name="passes">均す回数。1回ごとに、届く範囲が倍になる。</param>
-    private ArrayView<Float3> Soften(int blocks, CameraData view, float weight, int passes)
+    private ArrayView<Float3> Soften(int blocks, CameraData view, ArrayView<Float3> light, float weight, int passes)
     {
         soften ??= accelerator.LoadKernel<int, int, float, CameraData, ArrayView<Float3>, ArrayView<int>, ArrayView<float>, ArrayView<Float3>, ArrayView<Float3>>(SoftenBlock);
         softA ??= accelerator.Allocate1D<Float3>(color!.Length);
         softB ??= accelerator.Allocate1D<Float3>(color!.Length);
-        var from = bounced!.View;
+        var from = light;
         for (var pass = 0; pass < passes; pass++)
         {
             var to = pass % 2 == 0 ? softA.View : softB.View;

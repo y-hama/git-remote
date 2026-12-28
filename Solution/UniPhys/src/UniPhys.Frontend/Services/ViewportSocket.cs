@@ -94,7 +94,7 @@ public static class ViewportSocket
     /// <summary>[見出しの長さ int32 LE][見出し JSON][画像][カメラの映像…]。映像の長さは見出しにある。</summary>
     private static byte[] Encode(Frame f)
     {
-        var header = JsonSerializer.SerializeToUtf8Bytes(new { number = f.Number, width = f.Width, height = f.Height, revision = f.Revision, length = f.Image.Length, cameras = f.Cameras.Select(c => new { id = c.Id, name = c.Name, width = c.Width, height = c.Height, length = c.Image.Length }) });
+        var header = JsonSerializer.SerializeToUtf8Bytes(new { number = f.Number, width = f.Width, height = f.Height, revision = f.Revision, estimated = f.Estimated, length = f.Image.Length, cameras = f.Cameras.Select(c => new { id = c.Id, name = c.Name, width = c.Width, height = c.Height, length = c.Image.Length }) });
         var bytes = new byte[4 + header.Length + f.Image.Length + f.Cameras.Sum(c => c.Image.Length)];
         BinaryPrimitives.WriteInt32LittleEndian(bytes, header.Length);
         header.CopyTo(bytes, 4);
