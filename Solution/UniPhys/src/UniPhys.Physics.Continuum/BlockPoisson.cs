@@ -57,6 +57,7 @@ public sealed class BlockPoisson : IDisposable
     }
 
     private readonly Accelerator accelerator;
+    private readonly bool openTop;
     private readonly List<Level> levels = [];
     private (List<Face> Faces, List<Dictionary<int, float>> Gradient)? assembled;
     private readonly MemoryBuffer1D<float, Stride1D.Dense> x, rhs, given, r, z, d, q, partial;
@@ -71,12 +72,17 @@ public sealed class BlockPoisson : IDisposable
     private readonly Action<Index1D, ArrayView<float>, ArrayView<float>, ArrayView<float>> dot;
 
     public BlockGrid Grid { get; }
+    /// <summary>前の解を初めの値にする。続けて解く問題が少しずつ変わる時に、反復が減る。</summary>
+    public bool Warm { get; set; }
     /// <summary>直近の <see cref="Solve"/> で、遅延補正を繰り返した回数と、共役勾配法の反復の合計。</summary>
     public (int Corrections, int Iterations) Spent { get; private set; }
+    /// <summary>直近の <see cref="Solve"/> が終わった時の、右辺の大きさに対する残差。</summary>
+    public double Residual { get; private set; }
 
-    public BlockPoisson(Accelerator accelerator, BlockGrid grid)
+    /// <param name="openTop">+y の外の面が、値を与える面。false なら壁（外の面がすべて流束 0 の時、解は定数だけ不定になる）。</param>
+    public BlockPoisson(Accelerator accelerator, BlockGrid grid, bool openTop = true)
     {
-        (this.accelerator, Grid) = (accelerator, grid);
+        (this.accelerator, Grid, this.openTop) = (accelerator, grid, openTop);
         apply = accelerator.LoadAutoGroupedStreamKernel<Index1D, Layout, ArrayView<float>, ArrayView<float>, ArrayView<float>, float, float, int>(ApplyKernel);
         diagonal = accelerator.LoadAutoGroupedStreamKernel<Index1D, Layout, ArrayView<float>>(DiagonalKernel);
         coarsen = accelerator.LoadAutoGroupedStreamKernel<Index1D, Layout, Layout>(CoarsenKernel);
@@ -113,7 +119,10 @@ public sealed class BlockPoisson : IDisposable
 
         // 初めは、中の面はすべて開き、+y の外の面は値を与える面。
         float[] faces = [.. Enumerable.Repeat(1f, 6 * grid.Cells)];
-        float[] sinks = [.. grid.Each().Select(c => OnTop(grid, c) ? 2f * c.Size : 0)];
+        float[] sinks = [.. grid.Each().Select(c => openTop && OnTop(grid, c) ? 2f * c.Size : 0)];
+        // 壁だけの時は、解の定数の分が決まらず、丸めの誤差で大きくなり続けるので、1つの格子を 0 へ引いて決める（右辺の和は 0 なので、解は変わらない）。
+        if (!openTop)
+            sinks[0] = 1;
         SetSurface(faces, sinks);
     }
 
@@ -172,7 +181,7 @@ public sealed class BlockPoisson : IDisposable
     /// 面ごとの、p の勾配の重み。大きさの違う格子の間では、粗い側の値を、その勾配で細かい格子の正面へずらしてから差を取る。
     /// <see cref="Project"/> で使う。解く時は、同じ式をカーネルで直接計算する。
     /// </summary>
-    private static (List<Face> Faces, List<Dictionary<int, float>> Gradient) Assemble(BlockGrid g)
+    private static (List<Face> Faces, List<Dictionary<int, float>> Gradient) Assemble(BlockGrid g, bool openTop)
     {
         var cells = g.Each().ToArray();
         var (faces, gradients) = (new List<Face>(), new List<Dictionary<int, float>>());
@@ -235,7 +244,7 @@ public sealed class BlockPoisson : IDisposable
                 faces.Add(new(low, high, axis, area));
                 gradients.Add(row);
             }
-            if (OnTop(g, cells[i]))
+            if (openTop && OnTop(g, cells[i]))
             {
                 faces.Add(new(i, -1, 1, cells[i].Size * cells[i].Size));
                 gradients.Add(new() { [i] = -2f / cells[i].Size });
@@ -245,14 +254,15 @@ public sealed class BlockPoisson : IDisposable
     }
 
     /// <summary>面の並び。<see cref="Project"/> の速度は、この順に、軸の正の向きを正とする。</summary>
-    public IReadOnlyList<Face> Faces => (assembled ??= Assemble(Grid)).Faces;
+    public IReadOnlyList<Face> Faces => (assembled ??= Assemble(Grid, openTop)).Faces;
 
     /// <remarks>面の開きは与えられていない（すべて開き、+y の外の面が p = 0）とする。</remarks>
     /// <summary>面の速度から、どの格子でも流れ出る量が 0 になるように、圧力の勾配を引く。+y の外の面では p = 0。</summary>
     /// <returns>引いた圧力。</returns>
-    public float[] Project(float[] velocity, double tolerance = 1e-6)
+    /// <param name="surface">+y の外の面で与える p の値（面の順。ほかの面の分は使わない）。省けば 0。</param>
+    public float[] Project(float[] velocity, double tolerance = 1e-6, float[]? surface = null)
     {
-        var (faces, gradients) = assembled ??= Assemble(Grid);
+        var (faces, gradients) = assembled ??= Assemble(Grid, openTop);
         var source = new float[Grid.Cells];
         for (var f = 0; f < faces.Count; f++)
         {
@@ -261,10 +271,17 @@ public sealed class BlockPoisson : IDisposable
             if (high >= 0)
                 source[high] += area * velocity[f];
         }
-        var p = Solve(source, new float[Grid.Cells], tolerance);
+        var value = new float[Grid.Cells];
+        for (var f = 0; surface is not null && f < faces.Count; f++)
+            if (faces[f].High < 0)
+                value[faces[f].Low] = surface[f];
+        var p = Solve(source, value, tolerance);
         for (var f = 0; f < faces.Count; f++)
             foreach (var (n, w) in gradients[f])
                 velocity[f] -= w * p[n];
+        for (var f = 0; surface is not null && f < faces.Count; f++)
+            if (faces[f].High < 0)
+                velocity[f] -= surface[f] * (float)Math.Sqrt(1.0 / faces[f].Area) * 2f;
         return p;
     }
 
@@ -279,7 +296,8 @@ public sealed class BlockPoisson : IDisposable
         for (var i = 0; i < right.Length; i++)
             right[i] += sink[i] * value[i];
         given.CopyFromCPU(right);
-        x.MemSetToZero();
+        if (!Warm)
+            x.MemSetToZero();
         var scale = Math.Sqrt(Dot(given, given));
         if (scale == 0)
             return new float[Grid.Cells];
@@ -291,7 +309,10 @@ public sealed class BlockPoisson : IDisposable
             Apply(a, x.View, given.View, rhs.View, -1, 1, correction: true);
             Apply(a, x.View, rhs.View, r.View, -1, 1);
             var residual = Math.Sqrt(Dot(r, r)) / scale;
-            if (residual < tolerance)
+            // 右辺が 0 に近いと、単精度では目標まで下がらないことがある。下がらなくなったら止める（残差は Residual に残る）。
+            var stalled = corrections > 0 && residual > 0.9 * Residual;
+            Residual = residual;
+            if (residual < tolerance || stalled)
                 break;
             var goal = Math.Max(residual * 0.1, tolerance * 0.5) * scale;
             Cycle(0, r.View, z.View);
