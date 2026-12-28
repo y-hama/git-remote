@@ -73,11 +73,22 @@
                             <PhysicsChart Id="chart-energy" Title="@L["ChartEnergy"]" Series="EnergySeries" Label="v => Energy(v) ?? Numbers.Text(v)" />
                             break;
                         case "StatErrors":
-                            <dl>
-                                @Row("MassError", Percent(s.Physics?.MassError), 1) @Row("MomentumError", Percent(s.Physics?.MomentumError), 2)
-                                @Row("AngularMomentumError", Percent(s.Physics?.AngularMomentumError), 3) @Row("EnergyError", Percent(s.Physics?.EnergyError), 4)
+                            <div class="exchange">
+                                <table data-testid="exchange">
+                                    <thead>
+                                        <tr><th></th><th>@L["Drift"]</th>
+                                            <th>@L["ExchangeEntered"]<InfoMark Text="@L["ExchangeEnteredHint"]" /></th>
+                                            <th>@L["ExchangeReceived"]<InfoMark Text="@L["ExchangeReceivedHint"]" /></th></tr>
+                                    </thead>
+                                    <tbody>
+                                        @Line("MassError", 1, Percent(s.Physics?.MassError), s.Physics is { } m ? ($"{Numbers.Text(m.EnteredMass)} kg", null) : default, default)
+                                        @Line("MomentumError", 2, Percent(s.Physics?.MomentumError), Size(s.Physics?.EnteredMomentum, "kg·m/s"), Size(s.Physics?.ReceivedMomentum, "kg·m/s"))
+                                        @Line("AngularMomentumError", 3, Percent(s.Physics?.AngularMomentumError), default, Size(s.Physics?.ReceivedAngular, "kg·m²/s"))
+                                        @Line("EnergyError", 4, Percent(s.Physics?.EnergyError), (Energy(s.Physics?.EnteredEnergy), null), (Energy(s.Physics?.ReceivedEnergy), null))
+                                    </tbody>
+                                </table>
                                 @Note()
-                            </dl>
+                            </div>
                             <PhysicsChart Id="chart-errors" Title="@L["ChartErrors"]" Series="ErrorSeries" LogFloor="1e-8" Label="@(v => $"{(v * 100).ToString("0.######", System.Globalization.CultureInfo.InvariantCulture)} %")" />
                             break;
                         default:
@@ -120,6 +131,7 @@
     private string tab = "StatSimulation";
 
     private string? Energy(double? value) => value is { } v && App.Status?.Physics is { } p ? $"{Numbers.Text(v / p.EnergyUnit.SiPerUnit)} {p.EnergyUnit.Symbol}" : null;
+    private static string? Momentum(Vec3? v, string unit) => v is not null && double.IsFinite(v.X + v.Y + v.Z) ? $"({Numbers.Text(v.X)}, {Numbers.Text(v.Y)}, {Numbers.Text(v.Z)}) {unit}" : null;
     private static string? Percent(double? ratio) => ratio is { } r && double.IsFinite(r) ? $"{r * 100:+0.0000;-0.0000;0.0000} %" : null;
 
     private static readonly Func<PhysicsData, double>[] EnergySeries = [p => p.KineticEnergy, p => p.ElasticEnergy, p => p.TotalEnergy, p => p.PotentialEnergy, p => p.Heat];
@@ -135,6 +147,14 @@
             <p class="note">@L["PhysicsNotStarted"]</p>
         }
     };
+
+    /// <summary>ベクトルは大きさを示し、成分は重ねた時に出す。</summary>
+    private static (string? Text, string? Detail) Size(Vec3? v, string unit) => v is not null && double.IsFinite(v.X + v.Y + v.Z)
+        ? ($"{Numbers.Text(Math.Sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z))} {unit}", $"({Numbers.Text(v.X)}, {Numbers.Text(v.Y)}, {Numbers.Text(v.Z)}) {unit}") : default;
+
+    /// <summary>保存する量1つの行。ずれと、その計算で差し引いた出入り。</summary>
+    private RenderFragment Line(string key, int series, string? drift, (string? Text, string? Detail) entered, (string? Text, string? Detail) received) =>
+        @<tr><th><i class="key series-@series"></i>@L[key]</th><td data-testid="@($"info-{key}")" title="@drift">@(drift ?? "—")</td><td title="@entered.Detail">@(entered.Text ?? "—")</td><td title="@received.Detail">@(received.Text ?? "—")</td></tr>;
 
     /// <summary>まだ値が無い時も、欄は残す。series はグラフの線の番号。</summary>
     private RenderFragment Row(string key, string? value, int series = 0) =>
