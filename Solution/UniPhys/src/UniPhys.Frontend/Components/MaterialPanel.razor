@@ -11,10 +11,10 @@
             var id = $"friction-{pair.A}-{pair.B}";
             var label = $"{NameOf(pair.A)} × {NameOf(pair.B)}";
             <div class="friction-pair" data-testid="friction-pair">
-                <ValueEditor @key="id" Id="@id" Label="@label" Unit="ratio" Real="pair.HasValue ? pair.Value : double.NaN" Disabled="Running" OnReal="v => Set(pair.A, pair.B, v, pair.HasStatic ? pair.Static : null)" />
+                <ValueEditor @key="id" Id="@id" Label="@label" Unit="ratio" Real="pair.HasValue ? pair.Value : double.NaN" Disabled="Running" OnReal="v => Change(pair.A, pair.B, now => now.Value = v)" />
                 @if (pair.HasValue)
                 {
-                    <ValueEditor @key="@($"{id}-static")" Id="@($"{id}-static")" Label="@L["FrictionStatic"]" Unit="ratio" Real="pair.HasStatic ? pair.Static : pair.Value" Disabled="Running" OnReal="v => Set(pair.A, pair.B, pair.Value, v)" />
+                    <ValueEditor @key="@($"{id}-static")" Id="@($"{id}-static")" Label="@L["FrictionStatic"]" Unit="ratio" Real="pair.HasStatic ? pair.Static : pair.Value" Disabled="Running" OnReal="v => Change(pair.A, pair.B, now => now.Static = v)" />
                 }
                 <p class="hint">
                     @L[pair.Origin switch { 1 => "FrictionMeasured", 2 => "FrictionOwn", _ => "FrictionBodies" }]
@@ -84,9 +84,10 @@ else
     private bool Running => App.Status?.State == RunStateData.RunRunning;
     private string NameOf(string key) => App.Scene?.Materials.FirstOrDefault(m => m.Key == key) is { } m ? L[m.Name] : key;
 
-    private async Task<Result?> Apply(EditItem item)
+    /// <summary>編集は順番が来てから作る。描いた時の値を元にすると、直前に変えた値を消してしまう。</summary>
+    private async Task<Result?> Apply(Func<EditItem> item)
     {
-        var result = await App.Edit(item);
+        var result = await App.Edit(() => [item()]);
         return result?.Status == Contracts.Status.Applied ? null : result;
     }
 
@@ -95,15 +96,26 @@ else
         var data = new FrictionData { A = a, B = b };
         if (value is { } v) data.Value = v;
         if (still is { } s) data.Static = s;
-        return Apply(new EditItem { SetFriction = data });
+        return Apply(() => new EditItem { SetFriction = data });
     }
 
-    private Task<Result?> Save(MaterialData material, Action<MaterialData> change)
+    /// <summary>組の今の指定の、一方の値だけを変える。</summary>
+    private Task<Result?> Change(string a, string b, Action<FrictionData> change) => Apply(() =>
     {
-        var next = material.Clone();
+        var now = App.Scene?.Frictions.FirstOrDefault(p => p.A == a && p.B == b);
+        var next = new FrictionData { A = a, B = b };
+        if (now is { HasValue: true }) next.Value = now.Value;
+        if (now is { HasStatic: true }) next.Static = now.Static;
         change(next);
-        return Apply(new EditItem { SetMaterial = next });
-    }
+        return new EditItem { SetFriction = next };
+    });
+
+    private Task<Result?> Save(MaterialData material, Action<MaterialData> change) => Apply(() =>
+    {
+        var next = (App.Scene?.Materials.FirstOrDefault(m => m.Key == material.Key) ?? material).Clone();
+        change(next);
+        return new EditItem { SetMaterial = next };
+    });
 
     private Task Add()
     {

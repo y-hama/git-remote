@@ -50,6 +50,7 @@ service ViewService {
   rpc SetView(ViewRequest) returns (Result);
   rpc MoveCamera(CameraInput) returns (Result);
   rpc Pick(PickRequest) returns (Result);
+  rpc PickArea(PickAreaRequest) returns (Result);   // 範囲で囲んだ物を nodes に返す。選択は変えない
   rpc DragGizmo(GizmoInput) returns (Result);
 }
 
@@ -96,6 +97,8 @@ message Result {
   string node = 3;
   string property = 4;
   string group_file = 5;   // 関節のあるグループをメッシュにした時に、代わりに保存したグループのファイルの名前
+  repeated string nodes = 6;   // 範囲で選んだ物
+  Vec3 point = 7;   // Pick で、指した先の面の位置。物を置く所に使う
 }
 
 // ---- スキーマ ----
@@ -178,6 +181,7 @@ message NodeData {
   string code = 12;   // コーディング用の英名
   string camera_label = 10;   // カメラの一覧に出す名前
   string skill = 13;          // 持っている学んだ動きの説明。持っていなければ空
+  Vec3 size = 14;             // 形の、自身の軸に沿った寸法 [m](拡縮を含む)。形が無ければ無い
 }
 message SceneData {
   int64 revision = 1;
@@ -323,6 +327,7 @@ message InsertGroupRequest {
   string id = 2;   // 加えたグループに付ける ID
   int64 base_revision = 3;
   bool allow_reset = 4;
+  Vec3 at = 5;   // あれば、下の面の中央をそこに置く。無ければ、空いた所に置く
 }
 // ids は、つなぐ物。1つなら最も近い物と、2つならその2つを、グループなら中の隣り合う物どうしをつなぐ
 message ConnectRequest {
@@ -386,14 +391,14 @@ message StructureData { repeated StructurePropertyData properties = 1; repeated 
 // 選んだ関節、選んだグループの中の関節、選んだ物につながる関節の「フィックス」を、まとめて切り替える
 message FixJoints { repeated string ids = 1; bool value = 2; }
 // place: 一番上の階層に形のある物を加える時、今の視点に合う大きさにして、ほかの物と重ならない所に置く
-message AddNode { string id = 1; string name = 2; string parent = 3; bool is_group = 4; repeated string traits = 5; bool place = 6; }
+message AddNode { string id = 1; string name = 2; string parent = 3; bool is_group = 4; repeated string traits = 5; bool place = 6; Vec3 at = 7; }  // at があれば、下の面の中央をそこに置く
 message UndoRequest { bool redo = 1; bool allow_reset = 2; }
 message IdList { repeated string ids = 1; repeated string copies = 2; }  // copies は複製の時だけ。ids と同じ順の、写しの ID
 message NameEdit { string id = 1; string name = 2; }
 message MoveNodes { repeated string ids = 1; string parent = 2; int32 index = 3; }
 message GroupNodes { string id = 1; string name = 2; repeated string ids = 3; }
 message FlagEdit { string id = 1; bool value = 2; }
-message TransformEdit { string id = 1; Vec3 position = 2; Vec3 euler = 3; Vec3 scale = 4; }  // 無い項目は変えない
+message TransformEdit { string id = 1; Vec3 position = 2; Vec3 euler = 3; Vec3 scale = 4; Vec3 size = 5; }  // 無い項目は変えない。size は寸法 [m] で指定し、拡縮を合わせる
 // 選んだ物(グループはひとまとまり)を、囲む直方体を基準に並べ直す。axis は 0=X、1=Y、2=Z
 message ArrangeEdit {
   enum Kind { ALIGN_MIN = 0; ALIGN_CENTER = 1; ALIGN_MAX = 2; DISTRIBUTE = 3; REST = 4; ROW = 5; GRID = 6; CIRCLE = 7; }
@@ -455,6 +460,7 @@ message CameraInput {
   double dy = 3;
 }
 message PickRequest { int64 frame = 1; int32 x = 2; int32 y = 3; }
+message PickAreaRequest { int64 frame = 1; int32 x = 2; int32 y = 3; int32 x2 = 4; int32 y2 = 5; }
 message GizmoInput {
   enum Phase { BEGIN = 0; MOVE = 1; END = 2; CANCEL = 3; }
   Phase phase = 1;

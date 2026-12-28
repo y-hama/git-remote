@@ -96,7 +96,7 @@ public static class Mapping
         }
     }
 
-    public static SceneData ToProto(EngineState state)
+    public static SceneData ToProto(EngineState state, Func<string, Mesh?> meshes)
     {
         var scene = state.Scene;
         var data = new SceneData
@@ -135,6 +135,8 @@ public static class Mapping
             if (n is SceneObject eye && eye.Trait(TraitKeys.Camera) is not null)
                 node.CameraLabel = scene.CameraLabel(n.Id);
             node.Skill = n.Skill?.Title ?? "";
+            if (n is SceneObject shaped && SizeOf(shaped, meshes) is { } size)
+                node.Size = size.ToProto();
             if (n is SceneGroup g)
             {
                 (node.IsGroup, node.Unified) = (true, g.Unified);
@@ -194,6 +196,11 @@ public static class Mapping
     };
 
     /// <summary>1つの指示を編集に直す。変換の一部だけの指定は、現在の値で補う。</summary>
+    /// <summary>形の、自身の軸に沿った寸法。形が無ければ null。</summary>
+    public static Vector3D? SizeOf(SceneObject node, Func<string, Mesh?> meshes) =>
+        node.Trait(TraitKeys.Shape) is { } shape && (shape.Text("kind") != "mesh" || shape.Text("file").Length > 0) && BodyShape.Of(node, Pose.Identity, meshes) is { } body
+            ? body.Max - body.Min : null;
+
     public static IEnumerable<SceneEdit> ToCore(EditItem item, Scene scene)
     {
         System.Collections.Immutable.ImmutableArray<Guid> Ids(IEnumerable<string> ids) => [.. ids.Select(ParseId)];

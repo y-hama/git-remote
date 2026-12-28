@@ -135,6 +135,10 @@ export function shortcuts(app) {
         else if (ctrl && key === 'd') command = 'duplicate';
         else if (ctrl && key === 'g') command = 'group';
         else if (!ctrl && e.key === 'Delete') command = 'delete';
+        else if (!ctrl && e.key === 'End') {
+            if (target.closest('.popup, .modal, .timeline, select, input')) return;
+            command = 'drop';
+        }
         else if (!ctrl && e.key === 'F2') command = 'rename';
         else if (!ctrl && key === 'f') {
             if (target.closest('.popup, .modal, select')) return;
