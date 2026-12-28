@@ -263,8 +263,8 @@ public static class Aerodynamics<T, TReal> where T : unmanaged, INumber<T> where
 
     /// <summary>
     /// 薄い板の、準定常の力とモーメント。落ちる板の研究の式（Andersen, Pesavento &amp; Wang (2005)）を、3次元の板へ広げる。
-    /// 係数は同じ研究の力の測定値（CT = 1.0、CR = 1.4、抗力 0.15～2.0）。回転への抵抗 μ1 = 0.05、μ2 = 0.02 は、
-    /// 3つの板の測定された落ち方（揺れる、回る、回る）に合うように決めた。
+    /// 係数は同じ研究の力の測定と模型の値の範囲（CT = 1.2、CR = 1.4、抗力 0.1～2.0）。回転への抵抗 μ1 = 0.05、μ2 = 0.02 は、
+    /// 水中の3つの板と空気中のカード1枚の測定に合うように決めた。
     /// 有限の幅は、揚力の割合と、まっすぐ当たる時の抗力の測定値（Hoerner）で入れる。付加質量は <see cref="Carried"/>。
     /// </summary>
     private static void Plate(WettedShape<T> shape, Surroundings<T> around, Vec3<T> velocity, Vec3<T> angular, out Vec3<T> force, out Vec3<T> moment)
@@ -288,16 +288,16 @@ public static class Aerodynamics<T, TReal> where T : unmanaged, INumber<T> where
                 : whole < N(10) ? N(1.2) + (whole - N(5)) * N(0.1 / 5)
                 : whole < N(20) ? N(1.3) + (whole - N(10)) * N(0.2 / 10)
                 : N(2.0) - N(0.5 * 20) / whole;
-            // 縁の方向の抗力。落ちる板の測定値 0.15（0.08～0.28）は Re 10³ 程度の値なので、速い流れでは下げる（推定）。
+            // 縁の方向の抗力。落ちる板の測定値 0.1 前後（0.08～0.28）は Re 10³ 程度の値なので、速い流れでは下げる（推定）。
             var chord = across > T.Zero ? (a1 * u1 * u1 + a2 * u2 * u2) / (across * across) : TReal.Sqrt(a1 * a2);
             var re = rho * speed * chord * N(2) / mu;
-            var edge = re <= N(5e3) ? N(0.15) : T.Max(N(0.15) * TReal.Sqrt(N(5e3) / re), N(0.02));
+            var edge = re <= N(5e3) ? N(0.1) : T.Max(N(0.1) * TReal.Sqrt(N(5e3) / re), N(0.02));
             var drag = (edge * across * across + face * w * w) / (speed * speed);
             force += velocity * -(N(0.5) * rho * speed * area * drag);
             if (across > T.Zero)
             {
                 var way = (first * u1 + second * u2) * (T.One / across);
-                var lift = rho * area * Span(a1 * a2 / (chord * chord)) * across * w / speed;
+                var lift = rho * area * N(1.2) * Span(a1 * a2 / (chord * chord)) * across * w / speed;
                 force += (way * w - normal * across) * lift;
             }
             // 遅い流れの粘性の抵抗（Hölzer & Sommerfeld の式の、Stokes の領域の項）。

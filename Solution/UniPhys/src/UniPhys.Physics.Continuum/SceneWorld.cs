@@ -1083,8 +1083,8 @@ public sealed class SceneWorld : IWorld
             };
             if (plates)
                 yield return new(new("薄い板の舞い方", "How thin plates fall and flutter"),
-                    new("落ちる板の研究の式（Andersen, Pesavento & Wang (2005)）を3次元に広げ、付加質量を含む。水中の板3枚の測定と、揺れる・回るの別は合うが、速さは最大約 3 割、回る速さは最大約 5 割の差。空気中の板と正方形に近い板は、測定と比べていない。板が何かに触れている間と、つないだ板は、付加質量を省く",
-                        "Falling-plate model (Andersen, Pesavento & Wang 2005) extended to 3D, with added mass. Matches flutter vs. tumble for three plates measured in water; speeds differ by up to about 30%, rotation rates by up to about 50%. Not compared for plates in air or near-square plates. Added mass is left out while a plate touches something or is joined"),
+                    new("落ちる板の研究の式（Andersen, Pesavento & Wang (2005)）を3次元に広げ、付加質量を含む。水中の板3枚と空気中のカード1枚の測定と、揺れる・回るの別は合う。速さは約 3 割以内、回る速さは約 4 割以内の差。空気中のカードは、落ちる向きが測定（鉛直から 36°）より横に寝る（約 65°）。正方形に近い板は、測定と比べていない。板が何かに触れている間と、つないだ板は、付加質量を省く",
+                        "Falling-plate model (Andersen, Pesavento & Wang 2005) extended to 3D, with added mass. Matches flutter vs. tumble for three plates in water and one card in air; speeds within about 30%, rotation rates within about 40%. In air the card glides flatter (about 65 deg from vertical) than measured (36 deg). Not compared for near-square plates. Added mass is left out while a plate touches something or is joined"),
                     new("測定にもとづく式", "Formulas from measurements"));
             if (SpinRatio() is { } spin)
                 yield return new(new("回る球の曲がる力", "Force curving a spinning ball"),
