@@ -250,7 +250,7 @@ message VariationData {
 }
 message VariationKind {
   string key = 1;
-  bool sensor = 2;     // false は行動とモーター
+  int32 part = 2;      // 0 はセンサー、1 は指令とモーター、2 は物と関節の性質
   Text name = 3;
   Text hint = 4;
   string unit = 5;

@@ -24,7 +24,7 @@ public sealed class LearningApi(Engine engine, IConfiguration configuration) : L
         data.Variations.Add(setup.Variations.Select(v => new VariationData { Quantity = v.Quantity, Target = v.Target, Spread = (int)v.Spread, Low = v.Low, High = v.High }));
         data.VariationKinds.Add(VariedQuantities.All.Select(q => new VariationKind
         {
-            Key = q.Key, Sensor = q.Part == VariedPart.Sensor, Name = new() { Ja = q.Name.Ja, En = q.Name.En }, Hint = new() { Ja = q.Hint.Ja, En = q.Hint.En }, Unit = q.Unit, Low = q.Low, High = q.High,
+            Key = q.Key, Part = (int)q.Part, Name = new() { Ja = q.Name.Ja, En = q.Name.En }, Hint = new() { Ja = q.Hint.Ja, En = q.Hint.En }, Unit = q.Unit, Low = q.Low, High = q.High,
         }));
         data.Groups.Add(System.Text.RegularExpressions.Regex.Matches(setup.Code, "\\.Group\\(\"([^\"]+)\"\\)").Select(m => m.Groups[1].Value).Distinct());
         try

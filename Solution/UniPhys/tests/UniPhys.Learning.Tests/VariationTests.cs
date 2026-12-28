@@ -151,6 +151,104 @@ public sealed class VariationTests : IDisposable
         Assert.DoesNotContain("variations", SceneSerializer.Serialize(setup.Unit with { Learning = setup with { Variations = [] } }));
     }
 
+    /// <summary>重力の無い振り子を、一定のトルクで回した時の速さ [rad/s]。</summary>
+    private float Spin(IReadOnlyList<Variation> variations, float torque, int decisions = 6, double friction = 0, double noLoad = 0)
+    {
+        var setup = Pendulum();
+        var unit = setup.Unit with { Gravity = default };
+        var joint = unit.InTreeOrder().OfType<SceneObject>().Single(o => o.Trait(TraitKeys.Joint) is not null);
+        foreach (var (property, value) in new[] { ("dryFriction", friction), ("noLoadSpeed", noLoad) })
+            unit = SceneEditor.Apply(unit, new SceneEdit.SetProperty(joint.Id, TraitKeys.Joint, property, new PropertyValue.Real(value))).Scene;
+        using var world = new UserWorld(Accelerator, unit, code, setup.Properties with { Units = 1, TrialTime = 100 }, _ => null, _ => null, 1, variations: variations);
+        using var observed = Accelerator.Allocate1D<float>(world.Observations);
+        using var states = Accelerator.Allocate1D<float>(world.States);
+        using var chosen = Accelerator.Allocate1D(new[] { torque });
+        using var rewards = Accelerator.Allocate1D<float>(1);
+        using var ends = Accelerator.Allocate1D<int>(1);
+        for (var i = 0; i < decisions; i++)
+            world.Act(chosen.View, rewards.View, ends.View);
+        world.Observe(observed.View, states.View);
+        Accelerator.Synchronize();
+        return observed.GetAsArray1D()[1];
+    }
+
+    [Fact]
+    public void 質量の倍率は_同じトルクの回り方を反比例で変える()
+    {
+        var plain = Spin([], 0.5f);
+        Assert.InRange(Spin([Fixed("bodyMass", 2)], 0.5f) / plain, 0.499, 0.501);
+        Assert.Equal(plain, Spin([Fixed("bodyMass", 1)], 0.5f));
+    }
+
+    [Fact]
+    public void 乾いた摩擦は_その分だけトルクを減らし_足りなければ回らない()
+    {
+        var plain = Spin([], 0.5f);
+        Assert.InRange(Spin([Fixed("jointFriction", 0.2)], 0.5f) / plain, 0.598, 0.602);
+        Assert.InRange(Spin([], 0.5f, friction: 0.2) / plain, 0.598, 0.602);
+        Assert.Equal(0, Spin([Fixed("jointFriction", 0.6)], 0.5f), 1e-5f);
+    }
+
+    [Fact]
+    public void 無負荷の速さに向けて_出せるトルクが直線で減る()
+    {
+        // I dω/dt = τ (1 − ω/ω0) の解は、ω = ω0 (1 − exp(−τ t / (I ω0)))。
+        const double noLoad = 2;
+        var step = Pendulum().Properties.Every / 240.0;
+        var inertia = 1 * 6 * step / Spin([], 1, 6);
+        foreach (var limited in new[] { Spin([Fixed("motorSpeed", noLoad)], 1, 48), Spin([], 1, 48, noLoad: noLoad) })
+        {
+            var expected = noLoad * (1 - Math.Exp(-48 * step / (inertia * noLoad)));
+            Assert.InRange(limited, expected * 0.99, expected * 1.01);
+        }
+    }
+
+    [Fact]
+    public void 摩擦の倍率は_滑り出す力と加速を変える()
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(folder!.FullName, "UniPhys.slnx")))
+            folder = folder.Parent;
+        var setup = SceneSerializer.Load(Path.Combine(folder.FullName, "scenes", "learning", "push-ball.uniphys-learn.json"), out _).Learning!;
+        // 球を、床の上の一辺 0.2 m の箱に替え、摩擦係数を 0.5 にする。
+        var unit = setup.Unit;
+        var box = unit.InTreeOrder().OfType<SceneObject>().Single(o => o.Code == "Ball");
+        void Change(Guid id, string trait, string property, PropertyValue value) => unit = SceneEditor.Apply(unit, new SceneEdit.SetProperty(id, trait, property, value)).Scene;
+        foreach (var o in unit.InTreeOrder().OfType<SceneObject>().Where(o => o.Trait(TraitKeys.Dynamics) is not null).ToList())
+        {
+            Change(o.Id, TraitKeys.Dynamics, "friction", new PropertyValue.Real(0.5));
+            Change(o.Id, TraitKeys.Dynamics, "staticFriction", new PropertyValue.Real(0.5));
+        }
+        Change(box.Id, TraitKeys.Shape, "kind", new PropertyValue.Text("box"));
+        Change(box.Id, TraitKeys.Shape, "size", new PropertyValue.Vector(new(0.2, 0.2, 0.2)));
+        var mass = 0.008 * box.Trait(TraitKeys.Dynamics)!.Real("density");
+        var push = 0.3 * mass * 9.80665;
+        var source = string.Create(System.Globalization.CultureInfo.InvariantCulture, $$"""
+            static void Actions(ActionSpace actions) => actions.Push("Ball", maxForce: {{push}}f, world: true);
+            static void Observe(Unit unit, ref Observation observation) => observation.Add(unit.Body("Ball").Velocity.X);
+            static float Reward(Unit unit) => 0;
+            """);
+        float Speed(double grip)
+        {
+            using var world = new UserWorld(Accelerator, unit, source, setup.Properties with { Units = 1, TrialTime = 100 }, _ => null, _ => null, 1, variations: [Fixed("bodyFriction", grip)]);
+            using var observed = Accelerator.Allocate1D<float>(1);
+            using var states = Accelerator.Allocate1D<float>(world.States);
+            using var chosen = Accelerator.Allocate1D(new[] { 1f });
+            using var rewards = Accelerator.Allocate1D<float>(1);
+            using var ends = Accelerator.Allocate1D<int>(1);
+            for (var i = 0; i < 24; i++)
+                world.Act(chosen.View, rewards.View, ends.View);
+            world.Observe(observed.View, states.View);
+            Accelerator.Synchronize();
+            return observed.GetAsArray1D()[0];
+        }
+        var time = 24 * setup.Properties.Every / 240.0;
+        // 押す力は 0.3 mg。摩擦係数 0.5 では動かず、0.2 倍（0.1）では (0.3 − 0.1) g で加速する。
+        Assert.InRange(Speed(1), -0.01, 0.01);
+        var expected = 0.2 * 9.80665 * time;
+        Assert.InRange(Speed(0.2), expected * 0.97, expected * 1.03);
+    }
+
     [Theory]
     [InlineData("sensorNoise", "none", 0.1, "まとまり")]
     [InlineData("actionNoise", "none", 0.1, "行動")]

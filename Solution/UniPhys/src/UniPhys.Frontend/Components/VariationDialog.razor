@@ -7,11 +7,12 @@
 {
     <div class="modal"><div class="dialog variations" role="dialog" aria-modal="true" data-testid="variations-dialog">
         <h2>@L["VariationsTitle"]<InfoMark Text="@L["VariationsNote"]" /></h2>
-        @foreach (var sensor in new[] { true, false })
+        @for (var p = 0; p < 3; p++)
         {
-            var kinds = setup.VariationKinds.Where(k => k.Sensor == sensor).ToList();
+            var part = p;
+            var kinds = setup.VariationKinds.Where(k => k.Part == part).ToList();
             var rows = setup.Variations.Where(v => kinds.Any(k => k.Key == v.Quantity)).ToList();
-            <h3>@L[sensor ? "VariationsSensor" : "VariationsAction"]</h3>
+            <h3>@L[Sections[part]]</h3>
             @if (rows.Count > 0)
             {
                 <table>
@@ -23,7 +24,7 @@
                         var scale = kind.Unit == "s" ? 1000.0 : 1;
                         <tr data-testid="variation-row">
                             <td>@L[kind.Name]<InfoMark Text="@L[kind.Hint]" /></td>
-                            <td><input list="@(sensor ? "variation-groups" : "variation-acts")" placeholder="@L["VariationsAll"]" value="@row.Target" data-testid="variation-target" @onchange="e => Change(() => row.Target = e.Value?.ToString() ?? string.Empty)" /></td>
+                            <td><input list="@Lists[part]" placeholder="@L["VariationsAll"]" value="@row.Target" data-testid="variation-target" @onchange="e => Change(() => row.Target = e.Value?.ToString() ?? string.Empty)" /></td>
                             <td><select value="@row.Spread" data-testid="variation-spread" @onchange="e => Change(() => row.Spread = int.Parse((string)e.Value!, CultureInfo.InvariantCulture))">
                                 <option value="0">@L["SpreadUniform"]</option>
                                 <option value="1">@L["SpreadNormal"]</option>
@@ -37,7 +38,7 @@
                     }
                 </table>
             }
-            <select class="add" @key="(sensor, setup.Variations.Count)" data-testid="@(sensor ? "variation-add-sensor" : "variation-add-action")" value="" @onchange="e => Add((string)e.Value!)">
+            <select class="add" @key="(part, setup.Variations.Count)" data-testid="@Adds[part]" value="" @onchange="e => Add((string)e.Value!)">
                 <option value="">@L["VariationsAdd"]</option>
                 @foreach (var k in kinds)
                 {
@@ -57,6 +58,10 @@
 }
 
 @code {
+    private static readonly string[] Sections = ["VariationsSensor", "VariationsAction", "VariationsBody"];
+    private static readonly string[] Lists = ["variation-groups", "variation-acts", "variation-acts"];
+    private static readonly string[] Adds = ["variation-add-sensor", "variation-add-action", "variation-add-body"];
+
     private static string Show(double value) => value.ToString("0.######", CultureInfo.InvariantCulture);
 
     private async Task Change(Action change)

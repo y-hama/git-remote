@@ -59,15 +59,16 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
         await page.GetByTestId("variation-example").ClickAsync();
         await Expect(rows).ToHaveCountAsync(5);
         await page.GetByTestId("variation-add-sensor").SelectOptionAsync("sensorBias");
-        await Expect(rows).ToHaveCountAsync(6);
+        await page.GetByTestId("variation-add-body").SelectOptionAsync("bodyMass");
+        await Expect(rows).ToHaveCountAsync(7);
         await Shot(page, "現実とのずれ");
         await rows.First.GetByTestId("variation-remove").ClickAsync();
-        await Expect(rows).ToHaveCountAsync(5);
+        await Expect(rows).ToHaveCountAsync(6);
         // 開き直しても残る。
         await page.GetByTestId("variation-close").ClickAsync();
-        await Expect(page.GetByTestId("learning-variations")).ToContainTextAsync("5");
+        await Expect(page.GetByTestId("learning-variations")).ToContainTextAsync("6");
         await page.GetByTestId("learning-variations").ClickAsync();
-        await Expect(rows).ToHaveCountAsync(5);
+        await Expect(rows).ToHaveCountAsync(6);
         await page.GetByTestId("variation-clear").ClickAsync();
         await Expect(rows).ToHaveCountAsync(0);
         await page.GetByTestId("variation-close").ClickAsync();

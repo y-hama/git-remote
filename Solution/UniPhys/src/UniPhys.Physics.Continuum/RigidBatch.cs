@@ -9,6 +9,9 @@ namespace UniPhys.Physics.Continuum;
 /// <summary>同時に動かす計算では、まだ扱えない物がある。</summary>
 public sealed class BatchException(string message) : Exception(message);
 
+/// <summary>世界ごとに変えられる性質。Mass と Grip は倍率、JointFriction は加えるトルク [N·m]、Speed は無負荷の速さ [rad/s]。</summary>
+public enum ScaledProperty { Mass, Grip, JointFriction, Speed }
+
 /// <summary>同じ剛体と関節の世界を、たくさん同時に動かす。物理の法則は RigidSolver と同じ（仕様08「たくさんの世界を同時に動かす」）。</summary>
 /// <remarks>
 /// 物体の形、重さ、つなぎ方はすべての世界で同じ。位置、速さ、モーターは世界ごとに変えられる。
@@ -187,7 +190,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
             double Size(int side) => side >= 0 && place[side] < n ? (j.Setup.Point - groups[side].Origin).Length + groups[side].Radius : double.PositiveInfinity;
             var range = j.Setup.Range ?? default;
             Put(constant, at.JointAt + i * BatchSize.Joint, [.. Values(j.Setup.Point - From(j.A)), .. Values(j.Setup.Point - From(j.B)), .. Values(axis), .. Values(u), .. Values(v), .. Values(mate),
-                j.Setup.Start, range.Low, range.High, j.Setup.Damping, Math.Min(Size(j.A), Size(j.B))]);
+                j.Setup.Start, range.Low, range.High, j.Setup.Damping, Math.Min(Size(j.A), Size(j.B)), j.Setup.Friction, j.Setup.NoLoadSpeed]);
             own[at.DriveAt + i * BatchSize.Drive + 10] = 1;
             own[at.DriveAt + i * BatchSize.Drive] = j.Setup.Kind == JointKind.Ball ? Math.Atan2(Vector3D.Cross(axis, mate).Length, Vector3D.Dot(axis, mate)) : j.Setup.Start;
             Describe(j.Setup.Motor, j.Setup.Brake).CopyTo(command, i * BatchSize.Order);
@@ -238,6 +241,9 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         for (var k = 0; k < pairs.Count; k++)
             pairs[k].CopyTo(whole, at.PairWhole + k * BatchSize.PairWhole);
         own[at.SumAt + BatchStep<T, TReal, KernelMemory>.SupportTime] = 1;
+        for (var i = 0; i <= n; i++)
+            (own[at.ScaleAt + i * BatchSize.Scale], own[at.ScaleAt + i * BatchSize.Scale + 1]) = (1, 1);
+        own[at.ScaleAt + (n + 1) * BatchSize.Scale] = 1;
         firstWhole[at.CountWhole + BatchStep<T, TReal, KernelMemory>.Fresh] = 1;
         (first, firstOrders) = ([.. own.Select(TReal.From)], [.. command.Select(TReal.From)]);
         (masses, reach) = ([.. order.Select(g => groups[g].Mass)], [.. order.Select(g => groups[g].Radius)]);
@@ -354,7 +360,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         Edit();
         var from = at.MotionAt + b * BatchSize.Motion;
         var pose = move * Motion(world, b);
-        Put(world, from, [.. Values(pose.Position), 0, 0, 0, pose.Rotation.X, pose.Rotation.Y, pose.Rotation.Z, pose.Rotation.W, .. Values(velocity * masses[b]), .. Values(inertias[b].Turned(pose.Rotation) * angular)]);
+        Put(world, from, [.. Values(pose.Position), 0, 0, 0, pose.Rotation.X, pose.Rotation.Y, pose.Rotation.Z, pose.Rotation.W, .. Values(velocity * MassOf(world, b)), .. Values(inertias[b].Turned(pose.Rotation) * angular * MassScale(world, b))]);
         mirrorWhole[Index(world, at.CountWhole + BatchStep<T, TReal, KernelMemory>.Fresh, at.StateWholeSize)] = 1;
     }
 
@@ -365,7 +371,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         var (b, origin, _) = parts[body];
         Edit();
         var q = placement.Rotation;
-        Put(world, at.MotionAt + b * BatchSize.Motion, [.. Values(placement.Transform(origin)), 0, 0, 0, q.X, q.Y, q.Z, q.W, .. Values(velocity * masses[b]), 0, 0, 0]);
+        Put(world, at.MotionAt + b * BatchSize.Motion, [.. Values(placement.Transform(origin)), 0, 0, 0, q.X, q.Y, q.Z, q.W, .. Values(velocity * MassOf(world, b)), 0, 0, 0]);
     }
 
     /// <summary>関節のモーターとブレーキを変える。次の Step から効く。物の状態は送り直さないので、毎ステップ変えてもよい。</summary>
@@ -496,9 +502,9 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
             var from = at.MotionAt + b * BatchSize.Motion;
             var (momentum, spin) = (Vector(world, from + 10), Vector(world, from + 13));
             var (velocity, angular) = Speeds(world, b);
-            sum += new ConservedTotals(masses[b], momentum, Vector3D.Cross(pose.Position, momentum) + spin, (Vector3D.Dot(momentum, velocity) + Vector3D.Dot(spin, angular)) / 2, 0)
+            sum += new ConservedTotals(MassOf(world, b), momentum, Vector3D.Cross(pose.Position, momentum) + spin, (Vector3D.Dot(momentum, velocity) + Vector3D.Dot(spin, angular)) / 2, 0)
             {
-                Potential = -masses[b] * Vector3D.Dot(gravity, pose.Position),
+                Potential = -MassOf(world, b) * Vector3D.Dot(gravity, pose.Position),
             };
         }
         return sum;
@@ -620,10 +626,38 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         return new(Vector(world, from) + Vector(world, from + 3), new QuaternionD(Get(world, from + 6), Get(world, from + 7), Get(world, from + 8), Get(world, from + 9)).Normalized());
     }
 
+    private double MassScale(int world, int b) => Get(world, at.ScaleAt + b * BatchSize.Scale);
+    private double MassOf(int world, int b) => masses[b] * MassScale(world, b);
+
+    /// <summary>
+    /// 印の付いた世界の、性質の倍率などを決めるもの。値は [世界][slots の順] で渡す。時刻0に戻すと元に戻るので、戻した後に呼ぶ。
+    /// </summary>
+    /// <param name="slots">
+    /// Body は物体の番号（-1 は全体の摩擦）、Joint は関節の番号（Friction と Speed の時）。
+    /// </param>
+    public Action<ArrayView<int>, ArrayView<float>> Scaler(IReadOnlyList<(int Body, int Joint, ScaledProperty Property)> slots)
+    {
+        var places = Keep(slots.Select(s => at.ScaleAt + s.Property switch
+        {
+            ScaledProperty.Mass => Movable(s.Body) * BatchSize.Scale,
+            ScaledProperty.Grip => s.Body < 0 ? (at.Bodies + 1) * BatchSize.Scale : parts[s.Body].Body * BatchSize.Scale + 1,
+            ScaledProperty.JointFriction => joints[s.Joint] * BatchSize.Scale + 2,
+            _ => joints[s.Joint] * BatchSize.Scale + 3,
+        }).ToArray());
+        var kernel = accelerator.LoadKernel<BatchData<T>, ArrayView<int>, ArrayView<int>, ArrayView<float>>(BatchExchange<T, TReal>.Scale);
+        return (marked, values) =>
+        {
+            Send();
+            kernel(Worlds * slots.Count, data, places, marked, values);
+            current = false;
+        };
+        int Movable(int body) => parts[body].Body < at.Bodies ? parts[body].Body : throw new BatchException("動かない物の質量は変えられません");
+    }
+
     private (Vector3D Velocity, Vector3D Angular) Speeds(int world, int b)
     {
         var from = at.MotionAt + b * BatchSize.Motion;
-        return (Vector(world, from + 10) * (1 / masses[b]), inertias[b].Inverse().Turned(Motion(world, b).Rotation) * Vector(world, from + 13));
+        return (Vector(world, from + 10) * (1 / MassOf(world, b)), inertias[b].Inverse().Turned(Motion(world, b).Rotation) * Vector(world, from + 13) * (1 / MassScale(world, b)));
     }
 
     /// <summary>解き切れないまま進んだ接触の回数と残った速さの誤りの最大 [m/s]、回数の上限で打ち切った衝突の数。</summary>
@@ -801,6 +835,8 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         (at.KeptRateAt, at.OldBiasAt, at.OldMassAt) = (Take(ways), Take(ways), Take(ways * span));
         at.LoadAt = Take(bodies * 2);
         at.ImpactAt = Take(bodies);
+        // 空間に固定した相手（番号 bodies）の分と、全体の摩擦の倍率も持つ。
+        at.ScaleAt = Take((bodies + 1) * BatchSize.Scale + 1);
         at.RuleStateAt = Take(rules * BatchSize.RuleState);
         at.StateSize = next;
         next = 0;

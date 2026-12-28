@@ -611,4 +611,5 @@
   <data name="VariationsClear" xml:space="preserve"><value>すべて外す</value></data>
   <data name="VariationsClose" xml:space="preserve"><value>閉じる</value></data>
   <data name="Compare_variations" xml:space="preserve"><value>現実とのずれの数</value></data>
+  <data name="VariationsBody" xml:space="preserve"><value>物と関節の性質</value></data>
 </root>

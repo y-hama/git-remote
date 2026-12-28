@@ -15,7 +15,7 @@ internal sealed class Disturbance : IDisposable
     /// <summary>欠けが続いた時に、さかのぼって前の値を探す回数。</summary>
     private const int Lookback = 8;
 
-    private enum Kind { SensorNoise, SensorBias, SensorDelay, SensorStep, SensorLoss, ActionNoise, ActionDelay, ActionStep, ActionLoss, MotorLag, MotorStrength }
+    private enum Kind { SensorNoise, SensorBias, SensorDelay, SensorStep, SensorLoss, ActionNoise, ActionDelay, ActionStep, ActionLoss, MotorLag, MotorStrength, BodyMass, BodyFriction, JointFriction, MotorSpeed }
 
     /// <param name="Target">観測では、まとまりの番号（0 はすべて）。行動では、行動の番号（-1 はすべて）。</param>
     public struct Rule
@@ -39,6 +39,11 @@ internal sealed class Disturbance : IDisposable
     private readonly Action<Index1D, Shape, ArrayView<Rule>, ArrayView<int>, ArrayView<float>, ArrayView<float>, ArrayView<float>, ArrayView<float>, ArrayView<float>> send = null!;
     private readonly Action<Index1D, int, float, ArrayView<float>, ArrayView<JointGoal>, ArrayView<int>> weaken = null!;
     private readonly ArrayView<int> driven;
+    private readonly ArrayView<Rule> bodyRules;
+    private readonly ArrayView<float> properties;
+    private readonly Action<Index1D, Shape, ArrayView<Rule>, ArrayView<int>, ArrayView<int>, ArrayView<float>> redraw = null!;
+    private readonly ArrayView<int> fields;
+    private readonly Action<ArrayView<int>, ArrayView<float>>? apply;
     private Shape shape, acting;
 
     /// <summary>モーターの強さの倍率の上限。モーターに伝える上限のトルクと力は、この倍にしておく。</summary>
@@ -56,12 +61,17 @@ internal sealed class Disturbance : IDisposable
     /// <summary>物を押す力に使う行動。モーターの強さを掛け、倍率の上限で割ってある。</summary>
     public ArrayView<float> Loaded => loaded;
 
+    /// <param name="places">物と関節の性質のばらつきがかかる所。</param>
+    /// <param name="scaler">places の順の値を、印の付いた世界に入れる。</param>
     /// <param name="actionNames">行動の呼び名。番号の順。</param>
     /// <param name="moves">関節を動かす行動の、行動の番号。</param>
     /// <exception cref="UserCodeException">値が正しくないか、指定した対象が無い。</exception>
     public Disturbance(Accelerator accelerator, IReadOnlyList<Variation> variations, int seed, int worlds, int observations, int stride, IReadOnlyList<string> actionNames,
-        IReadOnlyList<int> moves, int every, double tick)
+        IReadOnlyList<int> moves, int every, double tick,
+        Func<Variation, IReadOnlyList<(Guid? Body, Guid? Joint, ScaledProperty Property)>> places,
+        Func<IReadOnlyList<(Guid? Body, Guid? Joint, ScaledProperty Property)>, Action<ArrayView<int>, ArrayView<float>>> scaler)
     {
+        var (bodies, slots) = (new List<Rule>(), new List<(Guid? Body, Guid? Joint, ScaledProperty Property)>());
         var (sensors, actions) = (new List<Rule>(), new List<Rule>());
         double sensorDelay = 0, actionDelay = 0;
         Reserve = ReserveOf(variations);
@@ -74,6 +84,16 @@ internal sealed class Disturbance : IDisposable
             {
                 Kind = (int)Enum.Parse<Kind>(v.Quantity, true), Number = number, Spread = (int)v.Spread, Low = (float)v.Low, High = (float)v.High, Least = (float)q.Least, Most = (float)q.Most,
             };
+            if (q.Part == VariedPart.Body)
+            {
+                foreach (var place in places(v))
+                {
+                    if (!slots.Contains(place))
+                        slots.Add(place);
+                    bodies.Add(rule with { Target = slots.IndexOf(place) });
+                }
+                continue;
+            }
             var largest = (float)Math.Min(q.Most, v.Spread == Spread.Normal ? v.Low + 4 * v.High : v.High);
             if (q.Part == VariedPart.Sensor)
             {
@@ -116,6 +136,16 @@ internal sealed class Disturbance : IDisposable
         acting = shape with { Channels = actionNames.Count, Stride = actionNames.Count, Slots = (int)Math.Ceiling(actionDelay / step) + Lookback + 2 };
 
         var launcher = new Launcher(accelerator, false);
+        if (bodies.Count > 0)
+        {
+            bodyRules = Take<Rule>(bodies.Count);
+            bodyRules.CopyFromCPU(bodies.ToArray());
+            properties = Take<float>((long)worlds * slots.Count);
+            fields = Take<int>(slots.Count);
+            fields.CopyFromCPU(slots.Select(s => (int)s.Property).ToArray());
+            redraw = launcher.Load<Shape, ArrayView<Rule>, ArrayView<int>, ArrayView<int>, ArrayView<float>>(RedrawKernel);
+            apply = scaler(slots);
+        }
         if (sensors.Count > 0)
         {
             seen = Take<float>((long)worlds * shape.Slots * observations);
@@ -143,6 +173,15 @@ internal sealed class Disturbance : IDisposable
     {
         foreach (var buffer in buffers)
             buffer.Dispose();
+    }
+
+    /// <summary>新しい試しを始めた世界（marked）の、物と関節の性質を引き直す。</summary>
+    public void Redraw(ArrayView<int> marked, ArrayView<int> ages)
+    {
+        if (apply is null)
+            return;
+        redraw(shape.Worlds * (int)fields.Length, shape, bodyRules, fields, ages, properties);
+        apply(marked, properties);
     }
 
     /// <summary>今の観測 observed から、方策が受け取る値を作る。同じ判断の中で何度呼んでも、同じ値になる。</summary>
@@ -302,6 +341,28 @@ internal sealed class Disturbance : IDisposable
         to[index] = result;
         strength[index] = strong;
         loaded[index] = result * strong / s.Reserve;
+    }
+
+    private static void RedrawKernel(Index1D index, Shape s, ArrayView<Rule> rules, ArrayView<int> fields, ArrayView<int> ages, ArrayView<float> to)
+    {
+        var slots = (int)fields.Length;
+        int world = index / slots, slot = index % slots, trial = ages[world * 2 + 1];
+        var field = fields[slot];
+        var result = field is (int)ScaledProperty.Mass or (int)ScaledProperty.Grip ? 1f : 0f;
+        for (var i = 0; i < (int)rules.Length; i++)
+        {
+            var r = rules[i];
+            if (r.Target != slot)
+                continue;
+            var value = Drawn(r, s.Seed, world, trial);
+            if (field is (int)ScaledProperty.Mass or (int)ScaledProperty.Grip)
+                result *= value;
+            else if (field == (int)ScaledProperty.JointFriction)
+                result += value;
+            else
+                result = result > 0 ? XMath.Min(result, value) : value;
+        }
+        to[index] = result;
     }
 
     private static void WeakenKernel(Index1D index, int actions, float reserve, ArrayView<float> strength, ArrayView<JointGoal> goals, ArrayView<int> moves)

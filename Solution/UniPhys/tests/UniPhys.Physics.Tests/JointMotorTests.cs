@@ -50,6 +50,28 @@ public sealed class JointMotorTests
     }
 
     [Fact]
+    public void Dry_friction_takes_a_constant_torque_and_no_load_speed_limits_a_motor()
+    {
+        var rod = SolidShape.Box(new(0.5, 0.05, 0.05));
+        var pose = new Pose(new(0.5, 0, 0), QuaternionD.Identity);
+        var body = new ContinuumBody(new(density, 1e10, 0.3), p => rod.Look(p - pose.Position).Distance < 0, new(0, -0.05, -0.05), new(1, 0.05, 0.05), _ => Vector3D.Zero) { Exact = (rod, pose), Contact = new(0.5, 0) };
+        var inertia = density * 0.01 * (1 + 0.01) / 12 + density * 0.01 * 0.25;
+        double Speed(double torque, double friction, double noLoad, double time)
+        {
+            var joint = new RigidJoint(JointKind.Hinge, RigidJoint.Space, 0, default, Vector3D.UnitY) { Motor = new JointMotor.Pushing(torque), Friction = friction, NoLoadSpeed = noLoad };
+            using var s = new RigidSolver([body], [0.01], gravity: default, joints: [joint]);
+            Run(s, time);
+            return s.JointAt(0).Speed;
+        }
+        // 摩擦 1 N·m を引いた残りで加速し、摩擦より弱いトルクでは回り出さない。
+        Assert.Equal(2 / inertia * 0.5, Speed(3, 1, 0, 0.5), 1e-9);
+        Assert.Equal(0, Speed(0.9, 1, 0, 0.5), 1e-9);
+        // I dω/dt = τ (1 − ω/ω0) の解。1ステップごとの前進の差は、ステップの長さに比例する。
+        var expected = 2 * (1 - Math.Exp(-3 * 1.0 / (inertia * 2)));
+        Assert.InRange(Speed(3, 0, 2, 1), expected * 0.99, expected * 1.01);
+    }
+
+    [Fact]
     public void Constant_torque_gives_constant_angular_acceleration()
     {
         var (s, _, inertia) = Arm(0, (_, i) => new JointMotor.Pushing(-3 * i));

@@ -20,6 +20,8 @@ public enum VariedPart
     Sensor,
     /// <summary>方策が出した行動が、モーターや力に届くまで。</summary>
     Action,
+    /// <summary>物と関節の性質。個体差や、測った値の誤差。</summary>
+    Body,
 }
 
 /// <summary>ばらつかせられる量の1つ。この一覧に1行足し、使う所を書けば、保存と画面の一覧まで扱える。</summary>
@@ -31,7 +33,8 @@ public sealed record VariedQuantity(string Key, VariedPart Part, LocalizedText N
 public static class VariedQuantities
 {
     public const string SensorNoise = "sensorNoise", SensorBias = "sensorBias", SensorDelay = "sensorDelay", SensorStep = "sensorStep", SensorLoss = "sensorLoss",
-        ActionNoise = "actionNoise", ActionDelay = "actionDelay", ActionStep = "actionStep", ActionLoss = "actionLoss", MotorLag = "motorLag", MotorStrength = "motorStrength";
+        ActionNoise = "actionNoise", ActionDelay = "actionDelay", ActionStep = "actionStep", ActionLoss = "actionLoss", MotorLag = "motorLag", MotorStrength = "motorStrength",
+        BodyMass = "bodyMass", BodyFriction = "bodyFriction", JointFriction = "jointFriction", MotorSpeed = "motorSpeed";
 
     /// <summary>遅れの上限 [s]。</summary>
     public const double LongestDelay = 0.5;
@@ -61,6 +64,14 @@ public static class VariedQuantities
             new("指令に1次遅れで追いつきます。値は時定数（指令の約63%に届くまでの時間）です。", "The motor follows the command as a first-order lag. The setting is its time constant.")),
         new(MotorStrength, VariedPart.Action, new("モーターの強さ（倍率）", "Motor strength (scale)"), "×", 0, 10, 0.8, 1.2,
             new("出せるトルクと力に掛ける倍率です。", "Scales the torque and force the motor can produce.")),
+        new(BodyMass, VariedPart.Body, new("質量（倍率）", "Mass (scale)"), "×", 0.05, 20, 0.8, 1.2,
+            new("質量と慣性に掛ける倍率です（密度の違いに当たります）。対象を空にすると、動く物すべてが同じ倍率になります。", "Scales mass and inertia, like a change of density. With no target, all moving objects share one factor.")),
+        new(BodyFriction, VariedPart.Body, new("摩擦（倍率）", "Friction (scale)"), "×", 0, 10, 0.6, 1.4,
+            new("接触の摩擦係数に掛ける倍率です。対象を空にすると、すべての接触にかかります。", "Scales the friction coefficient of contacts. With no target, it applies to every contact.")),
+        new(JointFriction, VariedPart.Body, new("関節の乾いた摩擦", "Joint dry friction"), "N·m", 0, 1e4, 0, 0.5,
+            new("関節に、回す向きに関係なく一定の抵抗のトルクを加えます。回る軸の関節だけにかかります。", "Adds a constant resisting torque to hinge joints.")),
+        new(MotorSpeed, VariedPart.Body, new("モーターの無負荷の速さ", "Motor no-load speed"), "rad/s", 0.01, 1e4, 10, 30,
+            new("出せるトルクは速く回るほど直線で減り、この速さで 0 になります。関節に設定した値より、こちらを使います。", "Torque falls linearly with speed and is zero at this speed. Overrides the value set on the joint.")),
     ];
 
     public static VariedQuantity? Find(string key) => All.FirstOrDefault(q => q.Key == key);

@@ -611,4 +611,5 @@
   <data name="VariationsClear" xml:space="preserve"><value>Remove all</value></data>
   <data name="VariationsClose" xml:space="preserve"><value>Close</value></data>
   <data name="Compare_variations" xml:space="preserve"><value>Reality-gap settings</value></data>
+  <data name="VariationsBody" xml:space="preserve"><value>Objects and joints</value></data>
 </root>

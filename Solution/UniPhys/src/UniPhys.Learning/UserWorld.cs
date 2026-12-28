@@ -213,7 +213,26 @@ public sealed class UserWorld : ILearningWorld
                 foreach (var one in varied)
                     if (one.Target.Length > 0 && VariedQuantities.Find(one.Quantity)?.Part == VariedPart.Sensor && !groups.Contains(UserCode.GroupKey(one.Target)))
                         throw new UserCodeException($"ばらつきの対象「{one.Target}」という観測のまとまりがありません。Observe で observation.Group(\"{one.Target}\") と名前を付けてください");
-                disturbance = new(accelerator, varied, seed, worlds, Observations, Observation.Most, ActionJoints, [.. chosen.Select(m => m.Action)], every, this.scene.TimeStep);
+                // 物と関節の性質がかかる所。対象が空なら、動く物すべて（摩擦は接触すべて）か、関節すべて。
+                IReadOnlyList<(Guid? Body, Guid? Joint, ScaledProperty Property)> Places(Variation v)
+                {
+                    switch (v.Quantity)
+                    {
+                        case VariedQuantities.BodyMass:
+                            return v.Target.Length > 0 ? [(names.BodyIds[Named(names.Bodies, v.Target, "物")], null, ScaledProperty.Mass)]
+                                : [.. this.scene.Bodies.Select(b => ((Guid?)b.Id, (Guid?)null, ScaledProperty.Mass))];
+                        case VariedQuantities.BodyFriction:
+                            return [(v.Target.Length > 0 ? names.BodyIds[Named(names.Bodies, v.Target, "物")] : null, null, ScaledProperty.Grip)];
+                        default:
+                            var property = v.Quantity == VariedQuantities.JointFriction ? ScaledProperty.JointFriction : ScaledProperty.Speed;
+                            return v.Target.Length > 0 ? [(null, names.JointIds[Named(names.Joints, v.Target, "関節")], property)]
+                                : [.. names.JointIds.Select(j => ((Guid?)null, (Guid?)j, property))];
+                    }
+                }
+                disturbance = new(accelerator, varied, seed, worlds, Observations, Observation.Most, ActionJoints, [.. chosen.Select(m => m.Action)], every, this.scene.TimeStep,
+                    Places, physics.Scaler);
+                // 性質を引き直すために、初めの試しを始め直す。
+                Restart();
             }
         }
         catch
@@ -480,6 +499,7 @@ public sealed class UserWorld : ILearningWorld
         physics.Reset(marks);
         var about = new Restarts { Actions = unit.Layout.Actions, Joints = jointActions, Seed = (uint)seed, Time = restarts++, Joint = vary.Joint, Lift = vary.Lift, Speed = vary.Speed, Turn = vary.Turn, Vary = change is null ? 0 : 1 };
         renew(Worlds, about, marks, unit.Ages, unit.Actions, change is null ? unit.Before : changes);
+        disturbance?.Redraw(marks, unit.Ages);
         change?.Invoke(marks, changes);
         foreach (var (move, set, x, y) in scatters)
         {
