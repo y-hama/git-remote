@@ -470,7 +470,7 @@ public sealed class BlockPoisson : IDisposable
     }
 
     /// <summary>位置 (x, y, z) を含む1辺 size の格子 i の、軸 axis の向きの勾配。両側の隣（細かければ平均）の値と位置の差で求め、隣が無い側は自分を使う。</summary>
-    private static float Slope(Layout g, ArrayView<float> p, int i, int x, int y, int z, int size, int axis)
+    internal static float Slope(Layout g, ArrayView<float> p, int i, int x, int y, int z, int size, int axis)
     {
         x = x / size * size;
         y = y / size * size;
