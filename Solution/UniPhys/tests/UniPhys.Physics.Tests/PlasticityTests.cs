@@ -26,7 +26,7 @@ public sealed class PlasticityTests(Xunit.Abstractions.ITestOutputHelper output)
         var a = p.A;
         float x = (float)(-dx / (1 + dx)), y = (float)(-dy / (1 + dy));
         a = a + new Mat3<float> { M00 = x, M11 = y, M22 = y } + a * new Mat3<float> { M00 = x, M11 = y, M22 = y };
-        var r = ElasticLaw.Relax<float, Fp32>(a, (float)p.Plastic, m);
+        var r = ElasticLaw.Relax<float, Fp32>(a, (float)p.Plastic, 0, m);
         return new(r.Distortion, p.Plastic + r.Flow, p.Released + r.Released);
     }
 
@@ -110,7 +110,7 @@ public sealed class PlasticityTests(Xunit.Abstractions.ITestOutputHelper output)
         var (c, s) = (MathF.Cos(0.9f), MathF.Sin(0.9f));
         var turn = new Mat3<float> { M00 = c - 1, M01 = -s, M10 = s, M11 = c - 1 };
         var turned = turn + a + turn * a;
-        var (first, second) = (ElasticLaw.Relax<float, Fp32>(a, 0, m), ElasticLaw.Relax<float, Fp32>(turned, 0, m));
+        var (first, second) = (ElasticLaw.Relax<float, Fp32>(a, 0, 0, m), ElasticLaw.Relax<float, Fp32>(turned, 0, 0, m));
         Assert.Equal(a.DeterminantMinusOne(), first.Distortion.DeterminantMinusOne(), 5);
         Assert.Equal(first.Flow, second.Flow, 4);
         var shear = ElasticLaw.Shear<float, Fp32>(first.Distortion, m);

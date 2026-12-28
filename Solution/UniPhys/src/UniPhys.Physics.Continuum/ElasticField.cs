@@ -79,6 +79,8 @@ public sealed partial class ElasticField : IElasticField
         /// <summary>時刻0の表面と、格子に入ってからの表面。</summary>
         public Surface? Outline;
         public SurfaceMotion? Motion;
+        /// <summary>どこかが完全に切れたか。切れた後は、表面を、格子の中の質量のある所から作り直す。</summary>
+        public bool Broken;
     }
 
     /// <summary>1つの領域と、その中の物体。Solver が null なら、物体は1つで、格子を使わずに動かしている。</summary>
@@ -383,16 +385,30 @@ public sealed partial class ElasticField : IElasticField
                     new(b.Mass, v * b.Mass, Vector3D.Cross(center, v) * b.Mass + spin, (Vector3D.Dot(v, v) * b.Mass + Vector3D.Dot(turning, spin)) / 2, 0) { Potential = -b.Mass * Vector3D.Dot(gravity, center) }) { Inertia = b.Inertia };
                 continue;
             }
-            foreach (var (i, m) in Observe(r))
+            var cells = r.Solver.Read();
+            foreach (var (i, m) in Observe(r, cells))
             {
                 sources[i] = Source(m, bodies[i]);
                 if (!bodies[i].Present)
                     sources[i] = sources[i] with { Mass = 0 };
-                result[i] = new(m.Center, Turned(bodies[i], m.Angular), m.Angular, m.Totals with { Potential = -m.Totals.Mass * Vector3D.Dot(gravity, m.Center) }) { Surface = bodies[i].Motion?.At(Steps * courant), Inertia = m.Inertia };
+                result[i] = new(m.Center, Turned(bodies[i], m.Angular), m.Angular, m.Totals with { Potential = -m.Totals.Mass * Vector3D.Dot(gravity, m.Center) }) { Surface = bodies[i].Broken ? Pieces(r, cells, i) : bodies[i].Motion?.At(Steps * courant), Inertia = m.Inertia };
             }
         }
         Attraction = MutualPull.Look(sources, obstacles);
         return result;
+    }
+
+    /// <summary>割れた物体の表面。格子ごとの質量が、材料で満たした時の半分になる所を面とする。</summary>
+    private Surface? Pieces(Region r, GprState<float>[] cells, int body)
+    {
+        var (nx, ny, nz) = Size(r.Area);
+        var n = (int)Count(r.Area);
+        var first = Array.IndexOf(r.Members, body) * n;
+        var full = bodies[body].Shape.Material.Density / units.Density;
+        var fill = new double[n];
+        for (var c = 0; c < n; c++)
+            fill[c] = Math.Min(1, cells[first + c].Mass / full);
+        return WaterSurface.Of(fill, nx, ny, nz, Origin(r.Area), units.Length);
     }
 
     private double Time => Steps * TimeStep;
@@ -552,7 +568,12 @@ public sealed partial class ElasticField : IElasticField
                 (bodies[i].Moving, bodies[i].Cells) = (m.Totals.Momentum * (1 / m.Totals.Mass), m.Box);
                 (sources[i], squeezed[i]) = (Source(m, bodies[i]), m.Totals);
                 var n = (int)Count(r.Area);
-                bodies[i].Motion?.Advance(new BodyCells(cells, Array.IndexOf(r.Members, i) * n, r.Area.Low, Size(r.Area)).At, Steps * courant);
+                var member = Array.IndexOf(r.Members, i);
+                if (!bodies[i].Broken && bodies[i].Shape.Material.Fracture is not null)
+                    for (var c = member * n; c < (member + 1) * n && !bodies[i].Broken; c++)
+                        bodies[i].Broken = r.Solver.Severed(member, cells[c]);
+                if (!bodies[i].Broken)
+                    bodies[i].Motion?.Advance(new BodyCells(cells, member * n, r.Area.Low, Size(r.Area)).At, Steps * courant);
             }
         }
         if (Failed)

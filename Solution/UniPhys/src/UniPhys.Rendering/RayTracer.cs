@@ -360,6 +360,8 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             if (looks?.Text("material") == "veil")
                 data.IsGuide = 2;
             // 自分で光る面は、光を通さない。
+            if (looks?.Text("material") == "catcher" && !shines)
+                data.Catcher = 1;
             if (looks?.Text("material") == "clear" && !shines)
             {
                 var left = looks.Vector("transmission");
@@ -1006,6 +1008,8 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             var tint = HeatColors.Of(Warmth(shapes[id], p, warmth));
             return Film.Untoned(new(Linear(tint.X), Linear(tint.Y), Linear(tint.Z)));
         }
+        if (shapes[id].Catcher != 0)
+            return Caught(id, p + off, shade, d, length, most, shapes, lights, nodes, triangles, warmth);
         if (shapes[id].Gamma != 0f)
             return ShadeMoving(id, p, off.Length(), shade, d, length, arriving, shapes, lights, nodes, triangles, warmth);
         var light = Gather(id, p + off, shade, length, most, shapes, lights, nodes, triangles, warmth);
@@ -1051,6 +1055,42 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             light += l.Color.Times(Reaching(start, to, distance, length, i + 1, ulong.MaxValue, shapes, nodes, triangles)) * (l.Kind == LightKind.Directional ? facing : facing * l.RangeSquared / (distance * distance));
         }
         return light;
+    }
+
+    /// <summary>
+    /// 影だけを受ける面の、start で d の向きの光線に返る光。後ろの周りの光（画像の床や机）に、物に遮られて届く照度と、遮られない照度の比を掛ける。
+    /// 画像の面が、光を均等に跳ね返すつや消しとみなす近似。光る面の影と、照明が画像の面を明るくする分は、重ねない。
+    /// </summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static Float3 Caught(int id, Float3 start, Float3 shade, Float3 d, float length, int most, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth)
+    {
+        var (lit, open) = (new Float3(0f, 0f, 0f), new Float3(0f, 0f, 0f));
+        var none = shapes.SubView(0, 0);
+        for (var i = 0; i < lights.IntLength; i++)
+        {
+            var l = lights[i];
+            if (l.Kind == LightKind.Ambient || l.Kind == LightKind.Area)
+                continue;
+            if (l.Kind == LightKind.Surroundings)
+            {
+                // 間接光を描く時は光線の数が 0 なので、ここでは数を決め直す。同じ向きの組で、遮られる時と遮られない時を比べる。
+                l.Rays = XMath.Min(l.Rays > 0 ? l.Rays : SurroundingRays, most);
+                lit += Surrounded(id, i, l, start, shade, length, shapes, nodes, triangles, warmth);
+                open += Surrounded(id, i, l, start, shade, length, none, nodes, triangles, warmth);
+                continue;
+            }
+            var to = l.Kind == LightKind.Directional ? l.Vector : l.Vector - start;
+            var distance = l.Kind == LightKind.Directional ? Intersection.Miss : to.Length();
+            to = to.Normalized();
+            var facing = Float3.Dot(shade, to);
+            if (facing <= 0f)
+                continue;
+            var full = l.Color * (l.Kind == LightKind.Directional ? facing : facing * l.RangeSquared / (distance * distance));
+            open += full;
+            lit += full.Times(Reaching(start, to, distance, length, i + 1, ulong.MaxValue, shapes, nodes, triangles));
+        }
+        var behind = Scenery(d, lights, warmth);
+        return new(open.X > 1e-6f ? behind.X * lit.X / open.X : behind.X, open.Y > 1e-6f ? behind.Y * lit.Y / open.Y : behind.Y, open.Z > 1e-6f ? behind.Z * lit.Z / open.Z : behind.Z);
     }
 
     /// <summary>周りの光 l の、d の向きから来る光の量。白いつや消しの面を、どの向きからも同じだけ照らした時の面の値と同じ単位。</summary>
