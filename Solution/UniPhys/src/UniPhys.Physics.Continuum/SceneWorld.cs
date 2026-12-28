@@ -829,8 +829,8 @@ public sealed class SceneWorld : IWorld
             yield return new(new($"剛体（{rigid.Length}個）", $"Rigid bodies ({rigid.Length})"), new("剛体極限（硬さ → ∞）", "Rigid limit (stiffness → ∞)"),
                 new("最も速い物体の速さ ÷ 光速", "Fastest body ÷ speed of light"), fastest / light, 0.01);
         if (rigid.Length + elastic.Length > 1)
-            yield return new(new("触れ合う物の摩擦と反発", "Friction and restitution between bodies"), new("材質の組に値があればその値、無ければ2つの物の摩擦係数の相乗平均（掛けて平方根）。静止と動は同じ値", "Friction uses the value of the material pair, or the geometric mean of the two bodies. Static and kinetic friction are equal"),
-                new("本来は面の状態でも変わり、静止している時は滑っている時より大きいことが多い。弾性体と流体の計算は、材質の組の値を使わない", "Real values also depend on the surfaces, and static friction is usually larger than kinetic. Elastic and fluid solvers ignore the pair values"));
+            yield return new(new("触れ合う物の摩擦と反発", "Friction and restitution between bodies"), new("材質の組に値があればその値、無ければ2つの物の摩擦係数の相乗平均（掛けて平方根）。静止している点には静止摩擦係数を使う", "Friction uses the value of the material pair, or the geometric mean of the two bodies; resting points use static friction"),
+                new("本来は面の状態や滑る速さでも変わる。弾性体と流体の計算は、材質の組の値と静止摩擦を使わない", "Real values also depend on the surfaces and speed. Elastic and fluid solvers ignore the pair values and static friction"));
         var bending = rigid.Index().Where(r => !r.Item.Body.Fixed).Select(r => (r.Item, Ratio: Math.Max(r.Item.Deformation, RigidLimit.OfImpact(r.Item.Body, motion!.StrongestImpact(r.Index))))).ToArray();
         if (bending.Length > 0)
         {
@@ -1073,17 +1073,22 @@ public sealed class SceneWorld : IWorld
         return new(exact.Pose, round ? new(form.Size.X, form.Size.X, form.Size.Y) : form.Size, round, trait.Real("pressure"), trait.Real("temperature"), trait.Real("ratio"), trait.Real("outside"));
     }
 
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Scene, Dictionary<(string, string), double>> frictionPairs = new();
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Scene, Tuple<Dictionary<(string, string), double>, Dictionary<(string, string), double>>> frictionPairs = new();
 
-    private static Dictionary<(string, string), double> FrictionPairs(Scene scene) => frictionPairs.GetValue(scene, s =>
+    private static Tuple<Dictionary<(string, string), double>, Dictionary<(string, string), double>> FrictionPairs(Scene scene) => frictionPairs.GetValue(scene, s =>
     {
         var used = s.Nodes.Values.Select(Materials.Of).Where(k => k.Length > 0).Distinct().ToArray();
-        var pairs = new Dictionary<(string, string), double>();
+        var (sliding, still) = (new Dictionary<(string, string), double>(), new Dictionary<(string, string), double>());
         foreach (var a in used)
             foreach (var b in used)
-                if (Materials.Friction(s, a, b).Value is { } value)
-                    pairs[Materials.Pair(a, b)] = value;
-        return pairs;
+            {
+                var (value, rest, _) = Materials.Friction(s, a, b);
+                if (value is { } v)
+                    sliding[Materials.Pair(a, b)] = v;
+                if (rest is { } r)
+                    still[Materials.Pair(a, b)] = r;
+            }
+        return Tuple.Create(sliding, still);
     });
 
     internal static Item? Read(Scene scene, SceneObject node, Func<string, Mesh?> meshes)
@@ -1098,7 +1103,7 @@ public sealed class SceneWorld : IWorld
         var world = scene.WorldPose(node.Id);
         var body = new ContinuumBody(material, shape.Contains, shape.Min, shape.Max, p => velocity + Vector3D.Cross(spin, p - shape.Center))
         {
-            Charge = dynamics.Real("charge"), Exact = shape.Exact, Contact = new(dynamics.Real("friction"), dynamics.Real("restitution")) { Material = Materials.Of(node), Pairs = FrictionPairs(scene) }, Fixed = dynamics.Text("model") == "fixed",
+            Charge = dynamics.Real("charge"), Exact = shape.Exact, Contact = new(dynamics.Real("friction"), dynamics.Real("restitution")) { Material = Materials.Of(node), Pairs = FrictionPairs(scene).Item1, Static = dynamics.Real("staticFriction"), StaticPairs = FrictionPairs(scene).Item2 }, Fixed = dynamics.Text("model") == "fixed",
             Pivot = dynamics.Text("model") is "rigid" or "auto" && dynamics.Text("support") == "pivot" ? world.Transform(dynamics.Vector("pivot")) : null,
         };
         return new(node, shape, body, spin.Length > 0, group);
