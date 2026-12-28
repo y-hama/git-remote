@@ -594,6 +594,12 @@
   <data name="MaterialDomain3" xml:space="preserve"><value>Light</value></data>
   <data name="Size" xml:space="preserve"><value>Size</value></data>
   <data name="SizeHint" xml:space="preserve"><value>The actual size of the shape along its own axes. Entering a length changes the scale to match.</value></data>
+  <data name="Repeat" xml:space="preserve"><value>Repeat</value></data>
+  <data name="RepeatHint" xml:space="preserve"><value>Makes copies of the selection at the given count and spacing along each axis, for table legs, bricks or stacked boxes. The count includes the original. An empty spacing places the copies touching; a negative one goes the other way.</value></data>
+  <data name="RepeatCount" xml:space="preserve"><value>Count</value></data>
+  <data name="RepeatPitch" xml:space="preserve"><value>Spacing [m]</value></data>
+  <data name="RepeatTouching" xml:space="preserve"><value>touching</value></data>
+  <data name="RepeatRun" xml:space="preserve"><value>Make copies</value></data>
   <data name="VariationsButton" xml:space="preserve"><value>Reality gap…</value></data>
   <data name="VariationsTitle" xml:space="preserve"><value>Differences from reality</value></data>
   <data name="VariationsNote" xml:space="preserve"><value>Adds noise and delays to observations and commands during training only. Values are redrawn for each unit at the start of every trial and saved with the learned result. With none, nothing changes.</value></data>

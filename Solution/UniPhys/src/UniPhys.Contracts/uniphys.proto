@@ -399,6 +399,7 @@ message EditItem {
     string remove_material = 32;
     FrictionData set_friction = 33;   // value が無ければ、指定を無くす
     PropertyEdit follow_material = 34;   // 上書きした項目を、材質の値に戻す（value は使わない）
+    RepeatEdit repeat = 35;
   }
 }
 // Structure の調整できる項目への編集。使う欄は編集の種類による。targets が空の追加は、すべての部品が対象
@@ -419,6 +420,12 @@ message GroupNodes { string id = 1; string name = 2; repeated string ids = 3; }
 message FlagEdit { string id = 1; bool value = 2; }
 message TransformEdit { string id = 1; Vec3 position = 2; Vec3 euler = 3; Vec3 scale = 4; Vec3 size = 5; }  // 無い項目は変えない。size は寸法 [m] で指定し、拡縮を合わせる
 // 選んだ物(グループはひとまとまり)を、囲む直方体を基準に並べ直す。axis は 0=X、1=Y、2=Z
+// 選んだ物を、軸ごとの数と間隔で繰り返して複製する。
+message RepeatEdit {
+  repeated string ids = 1;
+  int32 count_x = 2; int32 count_y = 3; int32 count_z = 4;   // 元の物を含む数。1 以下は、その向きには増やさない
+  Vec3 pitch = 5;   // 隣との間隔 [m]。負なら逆向き。0 は、選んだ物全体の大きさ(すき間なく並ぶ)
+}
 message ArrangeEdit {
   enum Kind { ALIGN_MIN = 0; ALIGN_CENTER = 1; ALIGN_MAX = 2; DISTRIBUTE = 3; REST = 4; ROW = 5; GRID = 6; CIRCLE = 7; }
   repeated string ids = 1;

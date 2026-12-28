@@ -78,4 +78,22 @@ public sealed class EditorTests : IDisposable
         await backend.Edit(false, new EditItem { SetTransform = new() { Id = box.Id, Scale = new() { X = 1, Y = 1, Z = 1 } } });
         Assert.Equal(5, (await Node(box.Id)).Position.Z, 6);
     }
+
+    [Fact]
+    public async Task Selection_is_repeated_on_a_grid()
+    {
+        var box = await Place("脚");
+        await backend.Edit(false, new EditItem { SetTransform = new() { Id = box.Id, Size = new() { X = 0.1, Y = 0.1, Z = 0.7 } } });
+        var before = (await backend.Scene.GetSceneAsync(new())).Nodes.Count;
+        var result = await backend.Edit(false, new EditItem { Repeat = new() { Ids = { box.Id }, CountX = 2, CountY = 2, Pitch = new() { X = 1.1, Y = 0.6 } } });
+        Assert.Equal(Status.Applied, result.Status);
+        var nodes = (await backend.Scene.GetSceneAsync(new())).Nodes;
+        Assert.Equal(before + 3, nodes.Count);
+        var at = nodes.Skip(before - 1).Select(n => (Math.Round(n.Position.X - box.Position.X, 6), Math.Round(n.Position.Y - box.Position.Y, 6))).Order().ToList();
+        Assert.Equal([(0, 0), (0, 0.6), (1.1, 0), (1.1, 0.6)], at);
+        // 間隔を指定しない向きは、すき間なく積む。
+        await backend.Edit(false, new EditItem { Repeat = new() { Ids = { box.Id }, CountZ = 2 } });
+        Assert.Contains((await backend.Scene.GetSceneAsync(new())).Nodes, n => Math.Abs(n.Position.Z - 1.05) < 1e-6);
+        Assert.Equal(Status.Invalid, (await backend.Edit(false, new EditItem { Repeat = new() { Ids = { box.Id }, CountX = 2000 } })).Status);
+    }
 }

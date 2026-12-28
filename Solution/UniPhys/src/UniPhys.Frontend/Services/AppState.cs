@@ -812,7 +812,11 @@ public sealed partial class AppState : BackgroundService
             if (result?.Status == Contracts.Status.ResetRequired)
                 Confirm(new(L["ResetTitle"], L["ResetMessage"], L["ResetAndEdit"], () => Run(true)));
             else if (result?.Status == Contracts.Status.Applied)
+            {
+                // 加えた物は、まず置き方を決めるので、「配置」を出す。
+                WantedTab = (WantedTab.Number + 1, "");
                 await Select(id);
+            }
             else if (result is not null)
                 Notify(result.Status == Contracts.Status.Invalid ? L[result.Message] : result.Status == Contracts.Status.Stale ? L["Stale"] : L["RunningReadOnly"], true);
         }
