@@ -256,6 +256,19 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .learning-bar .carried { border: 1px solid var(--accent); border-radius: 3px; padding: 1px 6px; font-size: 12px; white-space: nowrap; }
 
 /* 項目の説明の i の印と、重ねた時に出る説明。 */
+.time-scale { display: flex; align-items: center; gap: 4px; color: var(--muted); white-space: nowrap; margin: 0 8px; }
+.run-state + .time-scale { margin-left: 12px; }
+.start { position: absolute; z-index: 1; left: 50%; top: 50%; transform: translate(-50%, -50%); width: max-content; max-width: 90%; padding: 14px 22px; background: #1b1d20ee; border: 1px solid var(--line); border-radius: 8px; text-align: center; pointer-events: none; }
+.start p { margin: 0 0 10px; } .start p:last-child { margin: 10px 0 0; max-width: 36em; }
+.start div { display: flex; gap: 8px; justify-content: center; } .start button { pointer-events: auto; padding: 5px 14px; }
+.start .primary { background: var(--accent); color: #fff; }
+.dialog.files { width: 560px; } .entries { height: min(420px, 50vh); }
+.row.entry { align-items: flex-start; white-space: normal; height: auto; padding-block: 3px; }
+.described { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; } .described .note { margin-left: 0; } .described span > .note { margin-left: 8px; }
+.row.selected .note { color: #e6fffd; }
+.dialog.help { width: 760px; max-width: 94vw; max-height: 92vh; overflow: auto; }
+.help-groups { columns: 2; column-gap: 24px; margin-bottom: 10px; } .help-groups section { break-inside: avoid; } .help-groups h3 { margin: 0 0 4px; padding: 0; } .help-groups section + section h3 { margin-top: 12px; }
+.help-groups dl > div { padding: 1px 0; } .help-groups dt { white-space: normal; }
 .tip { display: inline-grid; place-items: center; flex: none; width: 13px; height: 13px; margin-left: 4px; vertical-align: -1px; border: 1px solid var(--muted); border-radius: 50%; color: var(--muted); font: italic 700 9px/1 Georgia, serif; cursor: help; user-select: none; }
 .tip:hover, .tip:focus-visible { border-color: var(--focus); color: var(--focus); }
 .tip-box { position: fixed; z-index: 70; max-width: 280px; padding: 6px 9px; background: var(--raised); border: 1px solid var(--muted); border-radius: 6px; box-shadow: 0 6px 20px #0008; color: var(--text); font-size: 12px; font-weight: 400; line-height: 1.5; white-space: pre-line; pointer-events: none; }

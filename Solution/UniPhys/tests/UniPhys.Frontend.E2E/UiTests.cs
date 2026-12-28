@@ -659,6 +659,37 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         await page.CloseAsync();
     }
 
+    /// <summary>空のシーンの入口から見本を題名で選んで開き、キーで再生、一時停止、コマ送り、リセットができる。F1 で操作の一覧が出る。</summary>
+    [Fact]
+    public async Task A_sample_opens_by_title_and_keys_control_playback()
+    {
+        foreach (var name in new[] { "m2-blocks.uniphys.json", "index.json" })
+            File.Copy(Path.Combine(AppFixture.Root.FullName, "scenes", name), Path.Combine(app.Folder, name), true);
+        var page = await app.Open();
+        await page.GetByTestId("start-samples").ClickAsync();
+        await page.GetByTestId("file-filter").FillAsync("積み木くずし");
+        await page.GetByTestId("entry").Filter(new() { HasText = "積み木くずし" }).DblClickAsync();
+        await Expect(Node(page, "鉄球")).ToBeVisibleAsync();
+        await Expect(page.GetByTestId("start")).ToHaveCountAsync(0);
+        var state = page.GetByTestId("run-state");
+        await page.Keyboard.PressAsync("Space");
+        await Expect(state).ToContainTextAsync("実行中");
+        await page.Keyboard.PressAsync("Space");
+        await Expect(state).ToContainTextAsync("一時停止中");
+        var before = await state.InnerTextAsync();
+        await page.Keyboard.PressAsync(".");
+        await Expect(state).Not.ToHaveTextAsync(before, new() { UseInnerText = true });
+        await page.Keyboard.PressAsync("Home");
+        await Expect(state).ToContainTextAsync("停止（時刻0）");
+        await page.GetByTestId("quick-time-scale").SelectOptionAsync("0.1");
+        await Expect(page.GetByTestId("quick-time-scale")).ToHaveValueAsync("0.1");
+        await page.Keyboard.PressAsync("F1");
+        await Expect(page.GetByTestId("help-dialog")).ToBeVisibleAsync();
+        await page.Keyboard.PressAsync("Escape");
+        await Expect(page.GetByTestId("help-dialog")).ToHaveCountAsync(0);
+        await page.CloseAsync();
+    }
+
     /// <summary>現れる時刻と消える時刻を付けて再生し、過去の時刻へ戻り、世界線と遅い光の見え方を重ねる。SHOTS に書くフォルダがあれば、画面を保存する。</summary>
     [Fact]
     public async Task Past_times_the_world_line_and_slow_light_can_be_viewed()
