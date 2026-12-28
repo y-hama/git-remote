@@ -1,0 +1,22 @@
+[
+  {"file": "pendulum.uniphys-learn.json", "ja": "振り子を立てる", "en": "Pendulum swing-up", "noteJa": "はじめての学習に向く、小さな題材", "noteEn": "A small first task"},
+  {"file": "pendulum-check.uniphys-learn.json", "ja": "振り子を立てる（確認用）", "en": "Pendulum swing-up (check)", "noteJa": "計画が、学んだ結果を確かめる時に使う", "noteEn": "Used by the plan to check the result"},
+  {"file": "follow-angle.uniphys-learn.json", "ja": "指示の角度に向ける", "en": "Follow a commanded angle", "noteJa": "人が与えた指示に従う学習", "noteEn": "Learn to follow a command you give"},
+  {"file": "push-ball.uniphys-learn.json", "ja": "指示した場所へ転がる玉", "en": "Roll a ball to a target", "noteJa": "関節の無い物に、力を出させる", "noteEn": "Forces on an object without joints"},
+  {"file": "push-car.uniphys-learn.json", "ja": "指示の速さと向きで走る箱", "en": "Drive a box as commanded", "noteJa": "力と回す力を学ぶ", "noteEn": "Learns to push and spin"},
+  {"file": "follow-command-quadruped.uniphys-learn.json", "ja": "指示どおりに歩く四足", "en": "Robot walking on command", "noteJa": "速さと向きの指示に従う", "noteEn": "Follows speed and heading commands"},
+  {"file": "light-walk.uniphys-learn.json", "ja": "明るい方へ歩く", "en": "Walk to the light", "noteJa": "四足ロボットが明かりへ向かう", "noteEn": "The robot heads for a light"},
+  {"file": "swimmer.uniphys-learn.json", "ja": "泳ぐロボット", "en": "Swimming robot", "noteJa": "水中で、体をくねらせて進む", "noteEn": "Swims by moving its body"},
+  {"file": "hidden-light-quadruped-1-stand.uniphys-learn.json", "ja": "四足が立つ", "en": "Robot standing", "noteJa": "隠れた明かりを探す前の段階", "noteEn": "The stage before finding the hidden light"},
+  {"file": "hidden-light-quadruped.uniphys-learn.json", "ja": "隠れた明かりを探す（四足）", "en": "Find the hidden light (robot)", "noteJa": "壁を回って明かりへ歩く", "noteEn": "Walk around walls to the light"},
+  {"file": "hidden-light.uniphys-learn.json", "ja": "隠れた明かりを探す（マネキン）", "en": "Find the hidden light (mannequin)", "noteJa": "マネキンが電場と目を頼りに探す", "noteEn": "Searches using fields and eyes"},
+  {"file": "apply-quadruped-1-walk.uniphys-learn.json", "ja": "段階1: 安定して歩く", "en": "Stage 1: walk steadily", "noteJa": "段階を追う学習の1つ目", "noteEn": "First stage of staged learning"},
+  {"file": "apply-quadruped-2-steer.uniphys-learn.json", "ja": "段階2: 目指す方向へ進む", "en": "Stage 2: steer", "noteJa": "歩けた結果を引き継ぐ", "noteEn": "Builds on stage 1"},
+  {"file": "apply-quadruped-3-avoid.uniphys-learn.json", "ja": "段階3: 壁を避ける", "en": "Stage 3: avoid walls", "noteJa": "向かえた結果を引き継ぐ", "noteEn": "Builds on stage 2"},
+  {"file": "apply-quadruped.uniphys-plan.json", "ja": "計画: 歩く → 向かう → 避ける", "en": "Plan: walk, steer, avoid", "noteJa": "段階1から3を続けて学ぶ", "noteEn": "Runs stages 1 to 3 in order"},
+  {"file": "pendulum.uniphys-plan.json", "ja": "計画: 振り子を立てる", "en": "Plan: pendulum swing-up", "noteJa": "学習して、結果を確かめる", "noteEn": "Trains, then checks"},
+  {"file": "follow-angle.uniphys-plan.json", "ja": "計画: 指示の角度に向ける", "en": "Plan: follow an angle", "noteJa": "決めた回数だけ学ぶ", "noteEn": "Trains for a set number of rounds"},
+  {"file": "push-ball.uniphys-plan.json", "ja": "計画: 転がる玉", "en": "Plan: rolling ball", "noteJa": "決めた回数だけ学ぶ", "noteEn": "Trains for a set number of rounds"},
+  {"file": "push-car.uniphys-plan.json", "ja": "計画: 走る箱", "en": "Plan: driving box", "noteJa": "決めた回数だけ学ぶ", "noteEn": "Trains for a set number of rounds"},
+  {"file": "stand-quadruped.uniphys-plan.json", "ja": "計画: 四足が立つ", "en": "Plan: robot standing", "noteJa": "決めた回数だけ学ぶ", "noteEn": "Trains for a set number of rounds"}
+]
