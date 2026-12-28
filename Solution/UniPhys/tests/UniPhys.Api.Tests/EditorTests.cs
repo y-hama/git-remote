@@ -66,4 +66,16 @@ public sealed class EditorTests : IDisposable
         Assert.Equal((1.2, 0.6, 0.05), (Math.Round(after.Size.X, 6), Math.Round(after.Size.Y, 6), Math.Round(after.Size.Z, 6)));
         Assert.Equal(Status.Invalid, (await backend.Edit(false, new EditItem { SetTransform = new() { Id = box.Id, Size = new() { X = 0, Y = 1, Z = 1 } } })).Status);
     }
+
+    [Fact]
+    public async Task Resizing_keeps_an_object_on_what_it_rests_on()
+    {
+        var box = await Place("柱");
+        Assert.Equal(0.5, box.Position.Z, 6);
+        await backend.Edit(false, new EditItem { SetTransform = new() { Id = box.Id, Size = new() { X = 0.2, Y = 0.2, Z = 2.4 } } });
+        Assert.Equal(1.2, (await Node(box.Id)).Position.Z, 6);
+        await backend.Edit(false, new EditItem { SetTransform = new() { Id = box.Id, Position = new() { X = 0, Y = 0, Z = 5 } } });
+        await backend.Edit(false, new EditItem { SetTransform = new() { Id = box.Id, Scale = new() { X = 1, Y = 1, Z = 1 } } });
+        Assert.Equal(5, (await Node(box.Id)).Position.Z, 6);
+    }
 }

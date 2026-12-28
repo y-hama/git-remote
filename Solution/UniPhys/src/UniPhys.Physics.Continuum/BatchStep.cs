@@ -811,6 +811,19 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
         }
     }
 
+    /// <summary>まとめて解いた触れた点に、滑っている点があるか。</summary>
+    private static bool Slides(in BatchCell<T, TMemory> c, int own)
+    {
+        for (var n = 0; n < own; n++)
+        {
+            var at = Contact(c, c.WI(c.At.RowMapAt + n * 3) / 3);
+            T push = c.W(at + 15), u = c.W(at + 16), v = c.W(at + 17), limit = c.W(at + 12) * push * N(0.999);
+            if (limit > T.Zero && u * u + v * v >= limit * limit)
+                return true;
+        }
+        return false;
+    }
+
     private static int Label(in BatchCell<T, TMemory> c, int b)
     {
         while (c.WI(c.At.IslandAt + b) != b)
@@ -862,14 +875,14 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
             var left = Remaining(c, own, moved, count);
             if (!(left > T.Zero))
                 continue;
-            // 関節でつながった物が動かない物に触れる所は、力の配分が1つに決まらない。解き直すと、画面（倍精度）と学習（単精度）で
-            // 違う配分を選ぶので、直した値をそのまま使う。
-            if (!shared && Pairs(c, rows))
+            if (Pairs(c, rows))
             {
                 MakePairs(c, rows);
                 if (Balance(c, own, moved, count, true))
                 {
-                    if (!(Remaining(c, own, moved, count) > T.Zero))
+                    // 関節でつながった物が動かない物に触れる所は、力の配分が1つに決まらない。滑る点があると動きも配分で変わり、
+                    // 画面（倍精度）と学習（単精度）で違う答えになるので、その時は直した値をそのまま使う。滑らなければ動きは1つに決まる。
+                    if (!(Remaining(c, own, moved, count) > T.Zero) && !(shared && Slides(c, own)))
                         continue;
                     // 解き切れたと確かめられない答えは使わず、直す前の力積に戻す。
                     Undo(c, own, moved, count);

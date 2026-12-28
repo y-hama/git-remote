@@ -126,7 +126,7 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
             SceneEdit[] edits;
             try
             {
-                edits = [.. request.Edits.SelectMany(i => i.KindCase == EditItem.KindOneofCase.Arrange ? Arrange(e.Session.Scene, i.Arrange) : Mapping.ToCore(Sized(e.Session.Scene, i), e.Session.Scene))];
+                edits = [.. request.Edits.SelectMany(i => i.KindCase == EditItem.KindOneofCase.Arrange ? Arrange(e.Session.Scene, i.Arrange) : Transformed(e.Session.Scene, i))];
             }
             catch (SceneEditException error)
             {
@@ -145,6 +145,29 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
         e.EndDrag();
         return e.Session.Undo(request.Redo, request.AllowReset).ToProto();
     });
+
+    /// <summary>編集の指定を直す。大きさだけを変える時は、載っている面の上に置いたままにする。</summary>
+    private IEnumerable<SceneEdit> Transformed(Scene scene, EditItem item)
+    {
+        var sized = Sized(scene, item);
+        var edits = Mapping.ToCore(sized, scene).ToList();
+        if (sized.KindCase == EditItem.KindOneofCase.SetTransform && sized.SetTransform is { Position: null, Euler: null, Scale: not null } t
+            && scene.Nodes.ContainsKey(Mapping.ParseId(t.Id)))
+        {
+            Scene? after = null;
+            try
+            {
+                after = SceneEditor.Apply(scene, new SceneEdit.Batch([.. edits])).Scene;
+            }
+            catch (SceneEditException)
+            {
+                // 問題は、この後の編集で知らせる。
+            }
+            if (after is not null && Arrangement.KeepOnSupport(scene, after, Mapping.ParseId(t.Id), file => engine.Meshes.Find(file)?.Mesh) is { } kept)
+                edits.Add(kept);
+        }
+        return edits;
+    }
 
     /// <summary>寸法で指定した編集を、拡縮の指定に直す。</summary>
     private EditItem Sized(Scene scene, EditItem item)
