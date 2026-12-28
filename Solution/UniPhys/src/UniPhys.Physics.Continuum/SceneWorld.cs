@@ -319,11 +319,18 @@ public sealed class SceneWorld : IWorld
         var regions = filled.Select(n => Region(scene, n, meshes)).ToArray();
         if (filled.FirstOrDefault(n => Lifetime.Of(n) != Lifetime.Always) is { } passingGas)
             throw new WorldException(new(passingGas.Id, null, new($"「{passingGas.Name}」は気体の領域なので、現れる時刻や消える時刻を決められません。気体だけが突然現れたり消えたりすることは、現実に無いためです", $"\"{passingGas.Name}\" is a gas region and cannot appear or disappear; gas does not come from nowhere")));
-        if (regions.Length > 0 && (fluid is not null || elastic.Length > 0 && field is not ElasticField))
-            throw new WorldException(new(filled[0].Id, null, new($"「{filled[0].Name}」を計算できません。気体のあるシーンでは、流体と、MPM で解く弾性体はまだ動かせません", $"\"{filled[0].Name}\" cannot be computed; a gas cannot be combined yet with a fluid or with elastic bodies solved by MPM")));
+        if (regions.Length > 0 && elastic.Length > 0 && (fluid is not null || field is not ElasticField))
+            throw new WorldException(new(filled[0].Id, null, new($"「{filled[0].Name}」を計算できません。気体のあるシーンでは、流体と弾性体を同時に、また MPM で解く弾性体はまだ動かせません", $"\"{filled[0].Name}\" cannot be computed; a gas cannot be combined yet with both a fluid and elastic bodies, or with elastic bodies solved by MPM")));
         if (regions.Length > 0 && solids is not null)
         {
             gases = new(regions, [.. rigid.Select(i => i.Shape)], solids);
+            if (water is not null)
+            {
+                gases.Submerged = true;
+                var (parts, width) = water.Wetness();
+                gases.Flood(parts, width, start: true);
+                water.Air = gases.Gauge;
+            }
             if (field is ElasticField soft)
             {
                 // 表面に圧力を受けるので、どの弾性体も常に格子で解く。
@@ -538,6 +545,11 @@ public sealed class SceneWorld : IWorld
         }
         else
             motion?.Run(TimeStep);
+        if (gases is { Submerged: true })
+        {
+            var (parts, width) = water!.Wetness();
+            gases.Flood(parts, width);
+        }
         gases?.Flow(TimeStep);
         heat?.Run(TimeStep);
         steps++;

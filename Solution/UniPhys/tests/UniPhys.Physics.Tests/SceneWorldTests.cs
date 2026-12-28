@@ -868,6 +868,52 @@ public sealed class SceneWorldTests : IDisposable
         Assert.Equal(outside, world.Look().Bodies[gas].Gas!.Value.Pressure, outside * 0.02);
     }
 
+    /// <summary>
+    /// 下がつながった仕切りのある水槽で、片側の水面を圧縮した気体が押すと、水はもう一方へ移り、
+    /// 気体の膨らみで圧力が下がる所と水位の差が釣り合う x = Δp ÷ (2ρg + γpA/V) のまわりで揺れる（A は片側の断面積）。
+    /// </summary>
+    [Fact]
+    public void Compressed_gas_pushes_water_to_the_other_side()
+    {
+        const double over = 5000, outside = 1e5, density = 998.2, side = 0.095, depth = 0.05, level = 0.1, tall = 1.0;
+        Edit(new SceneEdit.SetGravity(new(0, 0, -9.81)));
+        Guid Wall(double x, double z, double width, double height)
+        {
+            var id = Add("box", new(x, 0, z), "fixed");
+            Edit(new SceneEdit.SetProperty(id, TraitKeys.Shape, "size", new PropertyValue.Vector(new(width, depth, height))));
+            return id;
+        }
+        Wall(0, -0.02, 0.24, 0.04);
+        Wall(-0.11, 0.1, 0.02, 0.2);
+        Wall(0.11, 0.1, 0.02, 0.2);
+        Wall(0, 0.14, 0.01, 0.22);
+        var water = Add("box", new(0, 0, level / 2), "fluid");
+        Edit(new SceneEdit.SetProperty(water, TraitKeys.Shape, "size", new PropertyValue.Vector(new(0.2, depth, level))));
+        var gas = Add("box", new(-0.0525, 0, tall / 2), "fixed");
+        Edit(new SceneEdit.RemoveTrait(gas, TraitKeys.Dynamics));
+        Edit(new SceneEdit.SetProperty(gas, TraitKeys.Shape, "size", new PropertyValue.Vector(new(side, depth, tall))));
+        Edit(new SceneEdit.AddTrait(gas, TraitKeys.Gas));
+        foreach (var (key, value) in new[] { ("ratio", 1.4), ("temperature", 300), ("outside", outside), ("pressure", outside + over) })
+            Edit(new SceneEdit.SetProperty(gas, TraitKeys.Gas, key, new PropertyValue.Real(value)));
+        using var world = World();
+        var area = side * depth;
+        var start = world.Look().Bodies[gas].Gas!.Value.Volume;
+        var expected = over / (2 * density * 9.81 + 1.4 * (outside + over) * area / start);
+        var moved = new List<double>();
+        var time = 0.0;
+        while (time < 0.3)
+        {
+            world.Step();
+            time += world.TimeStep;
+            moved.Add((world.Look().Bodies[gas].Gas!.Value.Volume - start) / area);
+        }
+        var peak = moved.TakeWhile((x, i) => i < 2 || x >= moved[i - 1] - 1e-4).Last();
+        Console.WriteLine($"expected={expected} mean={moved.Average()} energy={world.Look().Total.EnergyError}");
+        Assert.Null(world.Halt);
+        // 揺れの途中で気体のばねが変わるので、中心は式より少し下にある。
+                Assert.Equal(expected, moved.Average(), expected * 0.1);
+    }
+
     /// <summary>熱い台に載せた物は、融けている間は融ける温度のままで、台が失った熱は、温度と融解に使われた熱に等しい。</summary>
     [Fact]
     public void Body_on_a_hot_floor_melts_at_its_melting_point()
