@@ -10,6 +10,9 @@ namespace UniPhys.Physics;
 /// <param name="Exact">形を厳密に表す式と、その置き方。式が無い形（メッシュ、つぶれた球など）では null。</param>
 public sealed record BodyShape(Func<Vector3D, bool> Contains, Vector3D Min, Vector3D Max, Vector3D Center, double HalfThickness, (SolidShape Shape, Pose Pose)? Exact = null)
 {
+    /// <summary>メッシュの形の、ワールド座標の三角形。式やほかの形では null。</summary>
+    public Mesh? Faces { get; init; }
+
     /// <param name="meshes">メッシュのファイル名から、読み込み済みのメッシュを返す。</param>
     /// <returns>形の特性が無いか、メッシュが選ばれていなければ null。</returns>
     public static BodyShape? Of(SceneObject node, Pose world, Func<string, Mesh?> meshes)
@@ -51,7 +54,11 @@ public sealed record BodyShape(Func<Vector3D, bool> Contains, Vector3D Min, Vect
                 var inside = new MeshInterior(mesh);
                 var size = inside.Max - inside.Min;
                 var thinnest = Math.Min(size.X * node.Scale.X, Math.Min(size.Y * node.Scale.Y, size.Z * node.Scale.Z)) / 2;
-                return Create(inside.Contains, inside.Min, inside.Max, inside.Center, node.Scale, world, thinnest, false);
+                var s = node.Scale;
+                // 裏返す拡縮では、三角形の向きも返して、外向きを保つ。
+                var faces = new Mesh([.. mesh.Vertices.Select(v => world.Transform(new(v.X * s.X, v.Y * s.Y, v.Z * s.Z)))],
+                    s.X * s.Y * s.Z > 0 ? mesh.Triangles : [.. mesh.Triangles.Select(t => (t.A, t.C, t.B))]);
+                return Create(inside.Contains, inside.Min, inside.Max, inside.Center, node.Scale, world, thinnest, false) with { Faces = faces };
         }
         half = new(half.X * node.Scale.X, half.Y * node.Scale.Y, half.Z * node.Scale.Z);
         var reach = shape.Text("kind") == "torus" ? new Vector3D(1 + thin, 1 + thin, thin) : Vector3D.One;
