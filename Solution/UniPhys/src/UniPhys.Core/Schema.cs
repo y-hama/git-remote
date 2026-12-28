@@ -204,7 +204,8 @@ public static class SchemaCatalog
         new(TraitKeys.Appearance, new("外観", "Appearance"),
         [
             Choice("material", new("光の通し方", "Light passage"), new("透明な物体では、光が表面で屈折し、一部は反射する", "Light is refracted at the surface of a transparent object and partly reflected"), false, "opaque",
-                new("opaque", new("不透明", "Opaque")), new("clear", new("透明（水、ガラスなど）", "Transparent (water, glass)"))),
+                new("opaque", new("不透明", "Opaque")), new("clear", new("透明（水、ガラスなど）", "Transparent (water, glass)")),
+                new("catcher", new("影だけを受ける（背景を映す）", "Shadow catcher (shows the background)"))),
             Color("color", new(0.8, 0.8, 0.8)) with { VisibleWhen = ("material", ["opaque"]) },
             Choice("finish", new("表面の仕上げ", "Surface finish"), new("つやと金属の面には、周りの物と面の光源が映る", "Glossy and metal surfaces reflect the objects and area lights around them"), false, "matte",
                 new("matte", new("つや消し", "Matte")), new("glossy", new("つや（塗装、樹脂、磨いた石）", "Glossy (paint, plastic, polished stone)")), new("metal", new("金属、鏡", "Metal, mirror")))

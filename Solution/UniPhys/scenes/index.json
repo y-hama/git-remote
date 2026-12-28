@@ -18,6 +18,7 @@
   {"file": "m2-mirrors.uniphys.json", "ja": "鏡とガラス", "en": "Mirrors and glass", "noteJa": "反射、屈折、つや、面の光源", "noteEn": "Reflection, refraction, gloss and area lights"},
   {"file": "m2-lights.uniphys.json", "ja": "面の光源とやわらかい影", "en": "Area lights and soft shadows", "noteJa": "影の縁が、離れるほどぼける", "noteEn": "Shadow edges soften with distance"},
   {"file": "m2-materials.uniphys.json", "ja": "材質の見本", "en": "Material samples", "noteJa": "材質を選ぶだけで、色と仕上げが測定値になる。金属は周りを映す", "noteEn": "Choosing a material sets measured color and finish. Metals reflect their surroundings"},
+  {"file": "m2-onfloor.uniphys.json", "ja": "写真の床で積み木くずし", "en": "Toppling blocks on a photographed floor", "noteJa": "床は影だけを受ける面。実写の床に、物と影が重なる", "noteEn": "The floor is a shadow catcher: objects and their shadows are laid over the photo"},
   {"file": "m2-indirect.uniphys.json", "ja": "間接光の部屋", "en": "Indirect light room", "noteJa": "壁の色が、白い箱と球に映る", "noteEn": "Wall colors bleed onto white objects"},
   {"file": "m4-heat.uniphys.json", "ja": "熱の伝わり方", "en": "Heat conduction", "noteJa": "銅、鉄、ガラスで温まる速さが違う", "noteEn": "Copper, iron and glass warm at different rates"},
   {"file": "m4-convection.uniphys.json", "ja": "温まって昇る水", "en": "Convection", "noteJa": "熱い角棒の上の水が、柱になって昇る", "noteEn": "Water rises in a plume above a hot bar"},

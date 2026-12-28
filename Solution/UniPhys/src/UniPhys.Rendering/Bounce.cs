@@ -98,6 +98,14 @@ public sealed partial class RayTracer
                 for (var i = 0; i < lights.IntLength; i++)
                     if (lights[i].Kind == LightKind.Surroundings && (lights[i].Volume != 0f || mirrored != 0))
                         light += left.Times(Background(d, lights, table));
+            // 影だけを受ける面に当たった道すじは、後ろの周りの光を受けて終える。影の光線はこの面に遮られるので、二重にならない。
+            var caught = on != 0 && shapes[id].Catcher != 0;
+            if (caught)
+            {
+                if (bounces > 0)
+                    light += left.Times(Background(d, lights, table));
+                on = 0;
+            }
             if (on != 0)
             {
                 ref var shape = ref shapes[id];
