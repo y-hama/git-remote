@@ -110,6 +110,12 @@ public readonly struct CameraData(Camera camera, int width, int height, int top 
     /// <summary>ざらついた面の映り込みの光線の数。後で平均する光線では少なくする。0 なら、ばらつきに応じて決める。</summary>
     public int GlossRays { get; init; }
 
+    /// <summary>後で足す何枚目か（1 から）。初めの画像と、平均しない画像では 0。</summary>
+    public int GlossSample { get; init; }
+
+    /// <summary>後で足す画像で、画素ごとに決める乱数の種。</summary>
+    public uint GlossSeed { get; init; }
+
     /// <summary>観測者の速度 ÷ 光速と、ローレンツ因子 γ。止まっていれば γ を 0 とする。</summary>
     public readonly Float3 Speed = camera.Moves ? Float3.From(camera.Speed) : default;
     public readonly float Gamma = camera.Moves ? (float)(1 / Math.Sqrt(1 - Vector3D.Dot(camera.Speed, camera.Speed))) : 0f;
