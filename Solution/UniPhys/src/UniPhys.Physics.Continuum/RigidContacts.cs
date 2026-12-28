@@ -345,13 +345,49 @@ internal static class RigidContacts
     /// <summary>格子で表した形。表面の点を1つずつ調べる。</summary>
     private static List<Touch> Sampled(PlacedShape a, PlacedShape b, double margin)
     {
-        var found = new List<Touch>();
+        var found = new List<Facet>();
         Search(a, b, margin, found, false);
         Search(b, a, margin, found, true);
-        return found;
+        return Flatten(found, Math.Min(a.Geometry.Scale, b.Geometry.Scale));
     }
 
-    private static void Search(PlacedShape a, PlacedShape b, double margin, List<Touch> found, bool swapped)
+    /// <summary>接触の点と、その点で向かい合う2つの面（面の上の点と外向きの法線）。</summary>
+    private readonly record struct Facet(Touch Touch, Vector3D OnA, Vector3D NormalA, Vector3D OnB, Vector3D NormalB);
+
+    /// <summary>
+    /// 平らな面どうしが向かい合う点の集まりは、輪郭の点だけにする。面の上ではすき間が場所の1次式なので、最も近い点は輪郭にあり、
+    /// 剛体では、面に広がる圧力は輪郭の点の力と同じ働きをする。面積（衝突の硬さに使う）は、残した点に分ける。
+    /// </summary>
+    private static List<Touch> Flatten(List<Facet> found, double scale)
+    {
+        const double parallel = 1 - 1e-8;
+        var flat = 1e-5 * scale;
+        var faces = new List<(Facet First, List<Touch> Points)>();
+        foreach (var f in found)
+        {
+            var face = faces.FindIndex(g => Vector3D.Dot(g.First.NormalA, f.NormalA) > parallel && Vector3D.Dot(g.First.NormalB, f.NormalB) > parallel
+                && Math.Abs(Vector3D.Dot(f.OnA - g.First.OnA, f.NormalA)) <= flat && Math.Abs(Vector3D.Dot(f.OnB - g.First.OnB, f.NormalB)) <= flat);
+            if (face < 0)
+                faces.Add((f, [f.Touch]));
+            else
+                faces[face].Points.Add(f.Touch);
+        }
+        var result = new List<Touch>();
+        foreach (var (first, points) in faces)
+        {
+            if (points.Count <= 4)
+            {
+                result.AddRange(points);
+                continue;
+            }
+            var hull = Hull(points, first.Touch.Normal);
+            var share = points.Sum(p => p.Weight) / hull.Count;
+            result.AddRange(hull.Select(p => p with { Weight = share }));
+        }
+        return result;
+    }
+
+    private static void Search(PlacedShape a, PlacedShape b, double margin, List<Facet> found, bool swapped)
     {
         var reach = b.Geometry.Radius + margin;
         foreach (var s in a.Geometry.Surface)
@@ -369,7 +405,9 @@ internal static class RigidContacts
             if (gap > margin)
                 continue;
             var touch = new Touch(x, (na - nb).Normalized(), gap, s.Area);
-            found.Add(swapped ? Turned(touch) : touch);
+            // x は a の面の上の点。向かいの面の点は、法線に沿ってすき間だけ先にある。
+            var across = x - nb * gap;
+            found.Add(swapped ? new(Turned(touch), across, nb, x, na) : new(touch, x, na, across, nb));
         }
     }
 
