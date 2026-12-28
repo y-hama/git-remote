@@ -114,6 +114,8 @@ public sealed class SceneWorld : IWorld
     private double firstPotential;
     /// <summary>物体ごとの運動量と角運動量の大きさの和の、今までの最大。</summary>
     private (double Momentum, double Angular) largest;
+    /// <summary>動く物が占める範囲の半分の大きさ。角運動量の基準の腕の長さに使う。</summary>
+    private readonly double reach;
     /// <summary>運動、変形、位置、熱の間でやり取りされたエネルギーの、今までの最大。揺れが初めの位置に戻った時も、基準が 0 に戻らないようにする。</summary>
     private double exchanged;
     /// <summary>格子で表した弾性体の、時刻0の重心。</summary>
@@ -232,6 +234,9 @@ public sealed class SceneWorld : IWorld
                 t.Center = t.Rigid.Length > 0 ? solids!.Hold(t.Rigid[0]).Center : t.Soft >= 0 ? field!.Place(t.Soft).Center : scene.WorldPose(t.Id).Position;
             driver = new([.. things.Select(t => t.Center)], directed);
         }
+        Vector3D[] corners = [.. rigid.Concat(elastic).Where(i => !i.Body.Fixed).SelectMany(i => new[] { i.Shape.Min, i.Shape.Max })];
+        if (corners.Length > 0)
+            reach = (new Vector3D(corners.Max(c => c.X), corners.Max(c => c.Y), corners.Max(c => c.Z)) - new Vector3D(corners.Min(c => c.X), corners.Min(c => c.Y), corners.Min(c => c.Z))).Length / 2;
         hidden = new bool[rigid.Length];
         lifetimes = [.. rigid.Select(i => Lifetime.Of(i.Node))];
         // 弾性体の描画の基準は、条件でどける前の重心。
@@ -775,6 +780,18 @@ public sealed class SceneWorld : IWorld
             {
                 Advice = new("結果に解き残しの誤差があります。格子の細かさ、物の大きさや材質の極端な差を見直してください", "The result contains unsolved error. Check the detail level and extreme differences in size or material"),
             };
+        if (motion?.Unfinished is { } short_ && (short_.Unsettled > 0 || short_.Cut > 0))
+        {
+            // 重力が1刻みで変える速さに比べた大きさ。解けたとみなす大きさを超える解き残しは、誤りとして知らせる。
+            var step = Math.Max(gravity.Length * TimeStep, double.Epsilon);
+            yield return new(new("解き切れなかった接触", "Contacts left unsolved"),
+                new($"解き切れないまま進んだ回数 {short_.Unsettled}、上限で打ち切った衝突 {short_.Cut}", $"{short_.Unsettled} solves left unfinished, {short_.Cut} impacts cut at the limit"),
+                new($"残った速さの誤りの最大 {short_.Worst:G2} m/s ÷ 重力が1刻みで変える速さ", $"Largest remaining velocity error {short_.Worst:G2} m/s ÷ the change gravity makes in one step"),
+                short_.Cut > 0 ? Math.Max(1, short_.Worst / step) : short_.Worst / step, BatchSize.Exact)
+            {
+                Advice = new("接触の力を解き切れていません。エネルギーや運動量が、この誤りの分だけずれます", "Contact forces are not fully solved; energy and momentum drift by this error"),
+            };
+        }
         if (water is not null)
         {
             yield return new(new("流体", "Fluid"), new("縮まない極限（音速 → ∞）", "Incompressible limit (speed of sound → ∞)"),
@@ -941,7 +958,12 @@ public sealed class SceneWorld : IWorld
         var given = holding - held;
         var (inMomentum, inAngular) = (outMomentum + applied.Momentum - given.Momentum, outAngular + applied.AngularMomentum - given.AngularMomentum);
         var inEnergy = applied.Energy + work - given.Energy;
-        static double Ratio(double change, double scale) => double.IsNaN(change) ? double.NaN : scale > 0 ? change / scale : 0;
+        // 静止した場面では、基準の大きさが丸めの大きさになる。倍精度の丸めが積もりうる大きさ（ε × 刻みの数 × 元の量）より小さい差は 0 とし、
+        // 基準は、外とやりとりした大きさ（重力の力積と、その腕の長さ）より小さくしない。
+        static double Ratio(double change, double scale, double noise) => double.IsNaN(change) ? double.NaN : Math.Abs(change) <= noise ? 0 : change / Math.Max(scale, noise);
+        var rounding = (double.BitIncrement(1) - 1) * Math.Max(1, steps);
+        var falling = d.Mass * gravity.Length * steps * TimeStep;
+        var moving = d.Mass * reach / TimeStep;
         // 時刻0で止まっていた物体は、動き出した後の大きさを基準にする。また止まった時に基準が 0 に戻らないよう、今までで最も大きかった値を使う。
         largest = (Math.Max(largest.Momentum, Math.Max(freeFirst.Sum(t => t.Momentum.Length), freeNow.Sum(t => t.Momentum.Length))),
             Math.Max(largest.Angular, Math.Max(freeFirst.Sum(t => t.AngularMomentum.Length), freeNow.Sum(t => t.AngularMomentum.Length))));
@@ -949,8 +971,11 @@ public sealed class SceneWorld : IWorld
             Math.Max(heat, Math.Max(Math.Abs(inEnergy), Math.Abs(potential - firstPotential - given.Potential)))));
         var change = b.KineticEnergy + b.ElasticEnergy + potential + heat - a.KineticEnergy - a.ElasticEnergy - firstPotential - flows.Energy - work;
         var mass = c.Mass + (entered + within).Mass;
-        return new(b.KineticEnergy, b.ElasticEnergy, Ratio(b.Mass - a.Mass - flows.Mass, mass), Ratio((b.Momentum - a.Momentum - flows.Momentum - outMomentum).Length, largest.Momentum),
-            Ratio((b.AngularMomentum - a.AngularMomentum - flows.AngularMomentum - outAngular).Length, largest.Angular), Ratio(change, exchanged), cells, field?.Particles ?? 0, potential, heat)
+        var stored = Math.Abs(b.KineticEnergy) + Math.Abs(b.ElasticEnergy) + Math.Abs(potential) + Math.Abs(firstPotential) + Math.Abs(heat);
+        return new(b.KineticEnergy, b.ElasticEnergy, Ratio(b.Mass - a.Mass - flows.Mass, mass, rounding * mass),
+            Ratio((b.Momentum - a.Momentum - flows.Momentum - outMomentum).Length, Math.Max(largest.Momentum, falling), rounding * moving),
+            Ratio((b.AngularMomentum - a.AngularMomentum - flows.AngularMomentum - outAngular).Length, Math.Max(largest.Angular, falling * reach), rounding * moving * reach),
+            Ratio(change, exchanged, rounding * stored), cells, field?.Particles ?? 0, potential, heat)
         {
             Exchange = new(appeared.Mass, appeared.Momentum, appeared.Energy, inMomentum, inAngular, inEnergy),
         };

@@ -14,6 +14,8 @@ public interface IRigidMotion : IDisposable
     (Vector3D Momentum, Vector3D Angular) Outside { get; }
     /// <summary>この計算の中で、条件が出入りさせた量（Entered）と、置き直して加えた量（Driven）。外で条件を判定する計算では 0。</summary>
     (ConservedTotals Entered, ConservedTotals Driven) Exchanged => default;
+    /// <summary>解き切れないまま進んだ接触の回数と残った速さの誤りの最大 [m/s]、回数の上限で打ち切った衝突の数。</summary>
+    (long Unsettled, double Worst, long Cut) Unfinished => default;
     void Run(double time);
     void SetMotor(int joint, JointMotor? motor, double brake);
     Pose Placement(int body);

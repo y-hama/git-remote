@@ -173,6 +173,9 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
     public long Steps { get; private set; }
     /// <summary>摩擦と衝突、関節の抵抗と範囲の端で失われ、熱になった運動エネルギー。</summary>
     public double Heat { get; private set; }
+    /// <summary>衝突の回数や、ばねの反復の上限に達して、打ち切った数。</summary>
+    private long cut;
+    public (long Unsettled, double Worst, long Cut) Unfinished => (Unsettled.Count, Unsettled.Worst, cut);
     /// <summary>関節のモーターがした仕事の合計。動きを止めた分は負になる。</summary>
     public double Work { get; private set; }
     public JointState JointAt(int joint) => new(joints[joint].Value, joints[joint].Load.Force, joints[joint].Load.Torque) { Effort = joints[joint].Held[0], Speed = SpeedOf(joints[joint]) };
@@ -537,7 +540,12 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
                 {
                     var closing = Closing(m, t);
                     if (impacts >= maxImpacts || closing <= pairs[i].Rest)
+                    {
+                        // 上限の後は、速く近づく点も跳ね返さずに支えるため、反発が失われる。
+                        if (closing > pairs[i].Rest)
+                            cut++;
                         held.Add((m, t));
+                    }
                     else if (t.Gap <= touch * scale)
                         hit = true;
                     else
@@ -837,6 +845,7 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
         if (first && held.Any(s => s.Shares))
             Sweep(now, held, drives, maxSweeps, true);
         Sweep(now, held, drives, held.Count == 0 ? maxDrivenSweeps : first ? maxSweeps : maxSweeps / 4, false);
+        Settle(own, now, held, drives);
         foreach (var s in held)
         {
             PushAt(groups[s.A], s.ArmA, -s.Impulse);
@@ -954,8 +963,13 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
         // 今の刻み。効いているばねが柔らかい間は、その速さに合わせて大きくする。
         double[] rates = [.. springs.Zip(gives).Select(s => s.First.Stiffness * Vector3D.Dot(s.First.Normal, s.Second * s.First.Normal))];
         var h = dt;
-        for (var k = 0; k < 100_000; k++)
+        for (var k = 0; ; k++)
         {
+            if (k == 100_000)
+            {
+                cut++;
+                break;
+            }
             var (busy, active) = (false, 0.0);
             for (var i = 0; i < springs.Count; i++)
             {
