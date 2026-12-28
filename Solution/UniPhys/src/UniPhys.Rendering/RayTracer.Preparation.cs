@@ -14,7 +14,7 @@ public sealed partial class RayTracer
     /// <summary>画面の輪郭を滑らかにするカーネルを、描く前に読み込む。呼ばなければ、初めに滑らかにする時に読み込む。</summary>
     public void PrepareSmoothing()
     {
-        mark ??= accelerator.LoadKernel<int, int, ArrayView<ShapeData>, ArrayView<uint>, ArrayView<int>, ArrayView<int>>(MarkBlock);
+        mark ??= accelerator.LoadKernel<int, CameraData, ArrayView<ShapeData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<uint>, ArrayView<int>, ArrayView<int>>(MarkBlock);
         supersample ??= accelerator.LoadKernel<int, CameraData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<int>, ArrayView<uint>, ArrayView<Float3>>(SupersampleBlock);
     }
 
