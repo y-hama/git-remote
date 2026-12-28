@@ -60,7 +60,7 @@
         else
         {
         <div class="tabs" role="tablist">
-            <button role="tab" aria-selected="@(Current(node) is null ? "true" : "false")" @onclick="@(() => tab = "")">@L["Transform"]</button>
+            <button role="tab" data-testid="tab-transform" aria-selected="@(Current(node) is null ? "true" : "false")" @onclick="@(() => tab = "")">@L["Transform"]</button>
             @foreach (var trait in node.Traits)
             {
                 <button role="tab" data-testid="@($"tab-{trait.Key}")" aria-selected="@(Current(node)?.Key == trait.Key ? "true" : "false")" @onclick="() => tab = trait.Key">@L[Find(schema, trait.Key).Name]</button>
