@@ -36,25 +36,88 @@ public static class Materials
     /// <summary>組み込みの摩擦係数の出典。乾いて清浄な面の、動いている時の値。</summary>
     public const string FrictionSource = "https://www.engineeringtoolbox.com/friction-coefficients-d_778.html";
 
-    private static MaterialDefinition M(string key, string ja, string en, double density, double young, double poisson, double? friction, double? still = null) =>
-        new(key, new(ja, en), density, young, poisson, friction) { Static = still };
-
-    /// <summary>組み込みの材質。密度と弾性の値は、室温の代表的な値。</summary>
+    /// <summary>組み込みの材質の名前。値は MaterialLibrary（Materials/*.json）が持つ。値の無い密度、ヤング率、ポアソン比は NaN。</summary>
     public static readonly ImmutableArray<MaterialDefinition> BuiltIn =
     [
-        M("steel", "鋼", "Steel", 7850, 2.0e11, 0.30, 0.42, 0.65),
-        M("castIron", "鋳鉄", "Cast iron", 7200, 1.0e11, 0.26, 0.15, 1.1),
-        M("aluminum", "アルミニウム", "Aluminum", 2700, 6.9e10, 0.33, 0.4, 1.2),
-        M("copper", "銅", "Copper", 8960, 1.17e11, 0.34, null),
-        M("brass", "真ちゅう", "Brass", 8500, 1.0e11, 0.34, null),
-        M("glass", "ガラス", "Glass", 2500, 7.0e10, 0.22, 0.4, 0.95),
-        M("oak", "木（オーク）", "Wood (oak)", 750, 1.1e10, 0.30, 0.48, 0.62),
-        M("concrete", "コンクリート", "Concrete", 2400, 3.0e10, 0.20, null),
-        M("rubber", "ゴム", "Rubber", 1100, 1.0e7, 0.49, null),
-        M("asphalt", "アスファルト", "Asphalt", 2350, 3.0e9, 0.35, null),
-        M("ice", "氷（0 ℃）", "Ice (0 °C)", 917, 9.0e9, 0.33, 0.02, 0.1),
-        M("ptfe", "フッ素樹脂（PTFE）", "PTFE", 2200, 5.0e8, 0.46, 0.04, 0.04),
+        M("steel", "鋼", "Steel"), M("castIron", "鋳鉄", "Cast iron"), M("iron", "鉄", "Iron"), M("aluminum", "アルミニウム", "Aluminum"),
+        M("copper", "銅", "Copper"), M("brass", "真ちゅう", "Brass"), M("gold", "金", "Gold"), M("silver", "銀", "Silver"),
+        M("glass", "ガラス", "Glass"), M("oak", "木（オーク）", "Wood (oak)"), M("concrete", "コンクリート", "Concrete"), M("rubber", "ゴム", "Rubber"),
+        M("asphalt", "アスファルト", "Asphalt"), M("ice", "氷", "Ice"), M("ptfe", "フッ素樹脂（PTFE）", "PTFE"),
+        M("water", "水", "Water"), M("air", "空気", "Air"),
     ];
+
+    private static MaterialDefinition M(string key, string ja, string en)
+    {
+        double? Value(string property) => MaterialLibrary.Entry(key, property) is { } e ? MaterialLibrary.Read(e, ReferenceTemperature).Real : null;
+        return new(key, new(ja, en), Value("density") ?? double.NaN, Value("young") ?? double.NaN, Value("poisson") ?? double.NaN, Value("friction")) { Static = Value("staticFriction") };
+    }
+
+    /// <summary>温度を持たない物の値を読む温度 [K]（20 ℃）。</summary>
+    public const double ReferenceTemperature = 293.15;
+
+    /// <summary>材質の性質を、指定の温度で読む。値が無ければ null（推測で埋めない）。</summary>
+    public static MaterialReading? Read(Scene scene, string material, string property, double temperature = ReferenceTemperature)
+    {
+        if (scene.Materials.FirstOrDefault(m => m.Key == material) is { } own)
+        {
+            double? value = property switch
+            {
+                "density" => own.Density,
+                "young" => own.Young,
+                "poisson" => own.Poisson,
+                "friction" => own.Friction,
+                "staticFriction" => own.Friction is null ? null : own.Static ?? 0,
+                _ => null,
+            };
+            return value is { } v ? new(new PropertyValue.Real(v), new MaterialEntry(MaterialLibrary.SceneSource), false) : null;
+        }
+        // 静止摩擦の実測値が無い材質は、滑る時と同じ（項目の 0）。
+        if (property == "staticFriction" && MaterialLibrary.Entry(material, property) is null && MaterialLibrary.Entry(material, "friction") is { } sliding)
+            return new(new PropertyValue.Real(0), sliding, false);
+        // 導電率は、抵抗率の逆数。
+        if (property == "electricConductivity" && MaterialLibrary.Entry(material, "resistivity") is { } resistivity)
+            return MaterialLibrary.Read(resistivity, temperature) is var r ? r with { Value = new PropertyValue.Real(1 / r.Real) } : null;
+        return MaterialLibrary.Entry(material, property) is { } entry ? MaterialLibrary.Read(entry, temperature) : null;
+    }
+
+    /// <summary>物の温度。熱の特性があれば初めの温度、無ければ 20 ℃。</summary>
+    public static double TemperatureOf(SceneObject node) => node.Trait(TraitKeys.Heat)?.Real("temperature") ?? ReferenceTemperature;
+
+    /// <summary>
+    /// 物が使う材質の値に、連動する項目をそろえる。材質に値があり、項目が受け付ける値なら連動させ、
+    /// 値が無いのに前の材質に連動していた項目は、初めの値に戻す（前の材質の値を残すと、推測で埋めたことになる）。
+    /// </summary>
+    /// <param name="all">true なら、手で変えた項目も材質の値にする。false なら、連動している項目だけを読み直す。</param>
+    /// <param name="only">この特性だけを扱う。null なら全部。</param>
+    public static SceneObject Apply(Scene scene, SceneObject node, bool all, string? only = null)
+    {
+        var material = Of(node);
+        // 見つからない材質の物は、変えない（読み込みの検査で知らせる）。
+        if (material.Length > 0 && Find(scene, material) is null)
+            return node;
+        var temperature = TemperatureOf(node);
+        foreach (var trait in node.Traits.Where(t => only is null || t.Key == only).ToArray())
+        {
+            var changed = node.Trait(trait.Key)!;
+            var definition = SchemaCatalog.Find(trait.Key)!;
+            foreach (var bound in MaterialProperties.All.Where(p => p.Trait == trait.Key))
+            {
+                var follows = changed.Follows(bound.Property!);
+                if (material.Length == 0)
+                    changed = changed.Release(bound.Property!);
+                else if (all || follows)
+                {
+                    var property = definition.Find(bound.Property!)!;
+                    if (Read(scene, material, bound.Key, temperature) is { } reading && Validator.CheckValue(property, reading.Value) is null)
+                        changed = changed.Follow(bound.Property!, reading.Value);
+                    else if (follows)
+                        changed = changed.With(bound.Property!, property.Default);
+                }
+            }
+            node = node with { Traits = node.Traits.Replace(node.Trait(trait.Key)!, changed) };
+        }
+        return node;
+    }
 
     /// <summary>異なる材質の組の実測値。幅のある値は、中央を使う。</summary>
     private static readonly ImmutableArray<FrictionPair> Mixed =

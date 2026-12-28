@@ -338,6 +338,36 @@ public sealed class SceneWorldTests : IDisposable
         Assert.InRange((1 - world.Look().Bodies[box].Velocity.X) / (0.15 * 9.80665 * steps * world.TimeStep), 0.95, 1.05);
     }
 
+    /// <summary>傾きが静止摩擦の角度より小さければ、滑る時の摩擦の角度より大きくても、止まっている弾性体は滑り出さない。</summary>
+    /// <remarks>
+    /// 重力は急にかかるので、弾性体は揺れ、横向きの力は一時的に釣り合いの約2倍になる。
+    /// 静止摩擦の限界は、その揺れより十分に大きく取る。
+    /// </remarks>
+    [Theory]
+    [InlineData(0.6)]
+    [InlineData(0.0)]
+    public void Resting_elastic_box_is_held_by_static_friction(double still)
+    {
+        const double angle = 8 * Math.PI / 180, sliding = 0.1;
+        var floor = Add("box", new(0, 0, -0.5), "fixed", size: 0.5);
+        var box = Add("box", new(0, 0, 0.05), "elastic");
+        foreach (var id in new[] { floor, box })
+            Edit(new SceneEdit.SetProperty(id, TraitKeys.Dynamics, "friction", new PropertyValue.Real(sliding)),
+                new SceneEdit.SetProperty(id, TraitKeys.Dynamics, "staticFriction", new PropertyValue.Real(still)));
+        Material(box, 1000, 1e6);
+        Edit(new SceneEdit.SetGravity(new(9.80665 * Math.Sin(angle), 0, -9.80665 * Math.Cos(angle))));
+        using var world = World();
+        var steps = (int)(0.4 / world.TimeStep);
+        for (var i = 0; i < steps; i++)
+            world.Step();
+        var speed = world.Look().Bodies[box].Velocity.X;
+        var free = 9.80665 * (Math.Sin(angle) - sliding * Math.Cos(angle)) * steps * world.TimeStep;
+        if (still > 0)
+            Assert.InRange(speed / free, -0.1, 0.1);
+        else
+            Assert.InRange(speed / free, 0.85, 1.15);
+    }
+
     private void Material(Guid id, double density, double young) => Edit(new SceneEdit.SetProperty(id, TraitKeys.Dynamics, "density", new PropertyValue.Real(density)),
         new SceneEdit.SetProperty(id, TraitKeys.Dynamics, "young", new PropertyValue.Real(young)));
 
@@ -632,15 +662,16 @@ public sealed class SceneWorldTests : IDisposable
         string Refusal() => Assert.ThrowsAny<Exception>(() => World().Dispose()).Message;
         Pool();
         var held = scene;
-        Add("sphere", new(0, 0, 0.4), "elastic");
-        Assert.Contains("elastic bodies cannot", Refusal());
+        // 水の格子より薄い弾性体は、水がすり抜けるので断る。
+        Edit(new SceneEdit.SetProperty(Add("sphere", new(0, 0, 0.4), "elastic"), TraitKeys.Shape, "radius", new PropertyValue.Real(0.005)));
+        Assert.ThrowsAny<Exception>(() => World().Dispose());
         scene = held;
         Add("box", new(0, 0, 0.4), "fluid");
         Assert.Contains("only one fluid", Refusal());
         scene = empty;
         Pool(0.002);
         Assert.Contains("too thin", Refusal());
-        // 「自動」の物体は、流体があると剛体として動く。
+        // 「自動」の物体は、流体があっても、硬さに応じて剛体か弾性体になる。
         scene = held;
         Add("sphere", new(0, 0, 0.4), "auto");
         World().Dispose();

@@ -50,6 +50,11 @@ public static class SceneSerializer
                 ["exposureStops"] = scene.View.ExposureStops,
                 ["surroundings"] = scene.View.Surroundings.ToString(),
                 ["surroundingsLux"] = scene.View.SurroundingsLux,
+                ["sunElevation"] = scene.View.SunElevation,
+                ["sunAzimuth"] = scene.View.SunAzimuth,
+                ["turbidity"] = scene.View.Turbidity,
+                ["surroundingsImage"] = scene.View.SurroundingsImage,
+                ["surroundingsTurn"] = scene.View.SurroundingsTurn,
                 ["showHeat"] = scene.View.ShowHeat,
                 ["heatRange"] = scene.View.HeatRange is { } range ? new JsonArray(range.Low, range.High) : null,
                 ["glow"] = scene.View.Glow,
@@ -173,7 +178,7 @@ public static class SceneSerializer
         var part = ReadNodes(ReadMeshes(ReadMaterials(Scene.Create(), root), root["geometry"]), root["nodes"], null);
         if (part.Roots.Length != 1)
             throw new FormatException();
-        return Checked(CodeNames.Assign(part, part));
+        return Checked(Follow(part, CodeNames.Assign(part, part)));
     });
 
     /// <exception cref="SceneFormatException">読み込めない。理由は Text に入る。</exception>
@@ -200,6 +205,16 @@ public static class SceneSerializer
                 : throw Fail($"不明な周りの光「{around}」です", $"Unknown surroundings \"{around}\""),
             SurroundingsLux = view["surroundingsLux"] is null ? ViewSettings.RoomLux : Get<double>(view, "surroundingsLux") is var lux && ViewSettings.CanSurround(lux) ? lux
                 : throw Fail("周りの光の明るさが正しくありません", "The brightness of the surroundings is invalid"),
+            SunElevation = view["sunElevation"] is null ? Math.PI / 4 : Get<double>(view, "sunElevation") is var raised && ViewSettings.CanRaise(raised) ? raised
+                : throw Fail("太陽の高さが正しくありません", "The height of the sun is invalid"),
+            SunAzimuth = view["sunAzimuth"] is null ? 0 : Get<double>(view, "sunAzimuth") is var bearing && ViewSettings.CanTurn(bearing) ? bearing
+                : throw Fail("太陽の向きが正しくありません", "The direction of the sun is invalid"),
+            Turbidity = view["turbidity"] is null ? 2.5 : Get<double>(view, "turbidity") is var haze && ViewSettings.CanCloud(haze) ? haze
+                : throw Fail("空気の濁りの値が正しくありません", "The turbidity is invalid"),
+            SurroundingsImage = view["surroundingsImage"] is null ? ViewSettings.DefaultImage : Get<string>(view, "surroundingsImage") is var image && ViewSettings.CanName(image) ? image
+                : throw Fail("周りの画像の名前が正しくありません", "The name of the surrounding image is invalid"),
+            SurroundingsTurn = view["surroundingsTurn"] is null ? 0 : Get<double>(view, "surroundingsTurn") is var turned && ViewSettings.CanTurn(turned) ? turned
+                : throw Fail("周りの画像の向きが正しくありません", "The turn of the surrounding image is invalid"),
             Denoise = view["denoise"] is null || Get<bool>(view, "denoise"),
             ShowTrail = view["showTrail"] is not null && Get<bool>(view, "showTrail"),
             LightSpeed = view["lightSpeed"] is null ? null : Get<double>(view, "lightSpeed") is >= 1 and < Spacetime.LightSpeed and var slowed ? slowed
@@ -227,10 +242,12 @@ public static class SceneSerializer
         scene = ReadMaterials(scene, root);
         scene = ReadNodes(ReadMeshes(scene, root["geometry"]), root["nodes"], null);
         scene = CodeNames.Assign(scene, scene);
+        // 連動している項目は、材質の今の値を読む。材質の値を直せば、保存したシーンにも反映する。
+        scene = Follow(scene, scene);
         if (root["library"] is JsonNode library)
             scene = scene with
             {
-                Library = [.. Array(library).Select(nodes => ReadNodes(Scene.Create(), nodes, null) is { Roots.Length: 1 } p ? CodeNames.Assign(p, p) : throw new FormatException())],
+                Library = [.. Array(library).Select(nodes => ReadNodes(Scene.Create(), nodes, null) is { Roots.Length: 1 } p ? Follow(scene, CodeNames.Assign(p, p)) : throw new FormatException())],
             };
         if (root["learning"] is JsonObject learning)
             scene = scene with
@@ -243,6 +260,10 @@ public static class SceneSerializer
             throw Fail("使用中のカメラが見つかりません", "The active camera does not exist");
         return Checked(scene);
     });
+
+    private static Scene Follow(Scene materials, Scene scene) =>
+        scene.Nodes.Values.OfType<SceneObject>().Where(n => n.Traits.Any(t => !t.Linked.IsEmpty))
+            .Aggregate(scene, (s, n) => s.Set(Materials.Apply(materials, n, false)));
 
     // 後から加えた項目なので、無いファイルは PPO として読む。
     private static string Method(JsonObject learning) =>
@@ -386,10 +407,13 @@ public static class SceneSerializer
         else if (node is SceneObject o)
         {
             json["scale"] = Write(o.Scale);
-            json["traits"] = new JsonArray([.. o.Traits.Select(t => new JsonObject
+            json["traits"] = new JsonArray([.. o.Traits.Select(t =>
             {
-                ["key"] = t.Key,
-                ["values"] = new JsonObject(t.Values.Select(v => KeyValuePair.Create(v.Key, Write(v.Value)))),
+                var trait = new JsonObject { ["key"] = t.Key, ["values"] = new JsonObject(t.Values.Select(v => KeyValuePair.Create(v.Key, Write(v.Value)))) };
+                // 材質に連動している項目。書いていないファイルは、すべて物が持つ値として読む。
+                if (!t.Linked.IsEmpty)
+                    trait["linked"] = new JsonArray([.. t.Linked.Order(StringComparer.Ordinal).Select(k => (JsonNode)k!)]);
+                return trait;
             })]);
         }
         return json;
@@ -462,6 +486,11 @@ public static class SceneSerializer
                 throw Fail($"「{owner}」の{property.Name.Ja}: {error.Message.Ja}", $"{property.Name.En} of \"{owner}\": {error.Message.En}");
             trait = trait.With(name, parsed);
         }
+        if (json["linked"] is { } linked)
+            trait = trait with
+            {
+                Linked = [.. Array(linked).Select(k => (string?)k is { } name && MaterialProperties.Bound(key, name) is not null ? name : throw new FormatException()).Distinct()],
+            };
         return trait;
     }
 

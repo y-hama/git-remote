@@ -29,6 +29,8 @@ public struct WaterCell<T> where T : unmanaged, INumber<T>
     public T Warmth;
     /// <summary>粘性率の、決めた温度での値に対する比。</summary>
     public T Thickness;
+    /// <summary>水の中の変形する物が占めていて、水が無くても圧力を求める格子なら 1。</summary>
+    public T Soaked;
 }
 
 /// <summary>格子のうち、固体に塞がれていない部分。</summary>
@@ -84,6 +86,17 @@ public struct WaterSolids<T> where T : unmanaged, INumber<T>
     public ArrayView<WaterMotion<T>> Motions;
     /// <summary>距離の表。固体ごとに並べる。</summary>
     public ArrayView<T> Distances;
+    /// <summary>Gaps が使えれば 1。</summary>
+    public int Shaped;
+    /// <summary>水の中で変形する物があれば 1。</summary>
+    public int Soft;
+    /// <summary>変形する物が占める割合。格子と、x、y、z の下側の面。</summary>
+    public ArrayView<T> Cover;
+    public ArrayView<Vec3<T>> FaceCover;
+    /// <summary>下側の面を通る、変形する物の体積の流れと、圧力の差が物を動かすことによる結び付き。</summary>
+    public ArrayView<Vec3<T>> Flux, Drag;
+    /// <summary>変形する物が占めていて、圧力を求める格子なら 1。</summary>
+    public ArrayView<int> Soak;
 }
 
 /// <summary>圧力の連立方程式の係数。</summary>
@@ -137,10 +150,13 @@ public struct WaterRules<T> where T : unmanaged, INumber<T>
 /// 質量と運動量は、GprSolver と同じく格子の中の平面で表した水面に従って、1方向ずつ動かす。
 /// 圧力は状態方程式からではなく、「水が縮まない」という条件から求める。音の速さに時間刻みを縛られないため、流れの速さで刻みが決まる。
 /// </remarks>
-public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, INumber<T> where TReal : struct, IReal<T>
+public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, INumber<T> where TReal : struct, IReal<T>
 {
-    /// <summary>1ステップに水が進む距離の上限。格子の幅を1とする。</summary>
-    private const double Courant = 0.3;
+    /// <summary>
+    /// 1ステップに水が進む距離の上限。格子の幅を1とし、3方向の速さの和で測る（方向ごとに分けて運ぶ方法は、和が 0.5 未満なら、
+    /// 格子の水が満杯を超えない）。最も速い1方向だけで測ると、斜めの流れで和が3倍になり、水が詰まる。
+    /// </summary>
+    private const double Courant = 0.45;
     private const int MostIterations = 1000;
     private const double Margin = 0.1;
     /// <summary>固体の力積1つが持つ数の個数（力積と角力積の3成分ずつ）。</summary>
@@ -244,8 +260,9 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     /// <param name="longest">1ステップの長さの上限（秒）。呼び出し側が決まった間隔で RunUntil を呼ぶなら、その間隔にすると、速度を先に進め過ぎない。</param>
     /// <param name="heat">温度も計算するなら、熱の性質と始めの温度。</param>
     /// <param name="tolerance">縮まない条件を満たすまで繰り返す時の、許す誤差。1ステップで生じる体積の変化の割合で表す。</param>
-    public WaterSolver(Accelerator accelerator, FluidGrid grid, FluidMaterial material, Func<Vector3D, double> fill, Func<Vector3D, Vector3D> velocity, Vector3D acceleration = default, IWaterBodies? immersed = null, double tolerance = 1e-5, double longest = double.PositiveInfinity, WaterHeat? heat = null)
+    public WaterSolver(Accelerator accelerator, FluidGrid grid, FluidMaterial material, Func<Vector3D, double> fill, Func<Vector3D, Vector3D> velocity, Vector3D acceleration = default, IWaterBodies? immersed = null, double tolerance = 1e-5, double longest = double.PositiveInfinity, WaterHeat? heat = null, IWaterSoft? soft = null, Vector3D softOrigin = default)
     {
+        (this.soft, this.softOrigin) = (soft, softOrigin);
         this.heat = heat;
         (this.grid, this.longest) = (grid, longest);
         others = immersed;
@@ -265,6 +282,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         // 速さの単位は、水が領域の高さを落ちる速さか、初めの速さ。
         var height = Math.Max(grid.X, Math.Max(grid.Y, grid.Z)) * grid.CellSize;
         var speed = Math.Max(Math.Sqrt(acceleration.Length * height), Math.Max(initial.Max(p => p.Velocity.Length), bodies.Select(b => b.Velocity.Length).DefaultIfEmpty().Max()));
+        speed = Math.Max(speed, soft?.Read().Select(p => p.Velocity.Length).DefaultIfEmpty().Max() ?? 0);
         units = new(grid.CellSize, speed > 0 ? speed : 1, material.Density);
         viscosity = material.Viscosity / (units.Stress * units.Time);
         this.acceleration = (acceleration * (units.Time / units.Speed)).Length;
@@ -340,8 +358,8 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         (motionValues, var table) = Tables();
         motions = accelerator.Allocate1D(count > 0 ? motionValues : new WaterMotion<T>[1]);
         distances = accelerator.Allocate1D(count > 0 ? table : new T[1]);
-        gaps = accelerator.Allocate1D<WaterGap<T>>(count > 0 ? grid.Cells : 1);
-        still = accelerator.Allocate1D<WaterGap<T>>(count > 0 ? grid.Cells : 1);
+        gaps = accelerator.Allocate1D<WaterGap<T>>(count > 0 || soft is not null ? grid.Cells : 1);
+        still = accelerator.Allocate1D<WaterGap<T>>(count > 0 || soft is not null ? grid.Cells : 1);
         grips = accelerator.Allocate1D<Vec3<T>>(grid.Cells);
         weights = accelerator.Allocate1D<T>(grid.Cells);
         links = new() { Lower = grips.View, Diagonal = weights.View };
@@ -352,9 +370,9 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         }, grips.View, weights.View, residual.View, shaped.View, blockSize);
         pushes = accelerator.Allocate1D(new WaterPush<T>[Math.Max(1, blocks * count)]);
         replies = accelerator.Allocate1D(new WaterPush<T>[Math.Max(1, count)]);
-        this.solids = new() { Count = count, Gaps = gaps.View, Still = still.View, Motions = motions.View, Distances = distances.View };
+        this.solids = Softened(accelerator, new() { Count = count, Gaps = gaps.View, Still = still.View, Motions = motions.View, Distances = distances.View, Shaped = count > 0 || soft is not null ? 1 : 0 });
         var room = (double)grid.Cells;
-        if (count > 0)
+        if (count > 0 || soft is not null)
         {
             Place(true);
             // 固体のある所の水を除く。
@@ -435,11 +453,13 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             first = 0;
         }
         lean(active, blockSize, TReal.From(-dt / 2), nearby.View, state.View);
-        if (bodies.Count > 0)
+        if (bodies.Count > 0 || soft is not null)
         {
             for (var i = 0; i < bodies.Count; i++)
                 Push(i, pending[i]);
-            others!.Advance(seconds);
+            Drift(seconds);
+            if (bodies.Count > 0)
+                others!.Advance(seconds);
             Place();
             evict(active, blockSize, rules, solids, state.View, next.View);
             (state, next) = (next, state);
@@ -493,6 +513,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         if (viscosity * force > 0)
             Viscous(force, pushed, coasting);
         predict(active, blockSize, rules, solids, TReal.From(force), cells.View, velocity.View, faces.View);
+        Drive(force);
         Reply(pressure);
         weave(active, blockSize, rules, solids, cells.View, links);
         prepare(active, blockSize, rules, solids, links, TReal.From(0.5 / ahead), TReal.From(0.1 * fast), TReal.From((fast * fast + acceleration * Math.Max(grid.X, Math.Max(grid.Y, grid.Z))) * force), cells.View, faces.View, replies.View, pressure.View, residual.View);
@@ -514,6 +535,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             Upload();
         }
         correct(active, blockSize, rules, solids, TReal.From(force), cells.View, pressure.View, velocity.View, faces.View, state.View);
+        Yield(force);
     }
 
     private void Push(int body, Twist push) => others!.Push(body, push.Linear * (units.Mass * units.Speed), push.Angular * (units.Mass * units.Speed * units.Length));
@@ -719,7 +741,8 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
                 M12 = TReal.From(soft.YZ), M21 = TReal.From(soft.YZ), M02 = TReal.From(soft.ZX), M20 = TReal.From(soft.ZX),
             };
         }
-        motions.CopyFromCPU(motionValues);
+        if (bodies.Count > 0)
+            motions.CopyFromCPU(motionValues);
     }
 
     /// <summary>反対側とつながる方向では、領域の中の位置に移す。</summary>
@@ -740,11 +763,12 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             seal(blocks, blockSize, rules, solids);
             still.View.CopyFrom(gaps.View);
         }
-        if (first || bodies.Any(Moves))
+        if (first || bodies.Any(Moves) || soft is not null)
         {
             carve(blocks, blockSize, rules, solids, 0);
             seal(blocks, blockSize, rules, solids);
         }
+        Soak();
     }
 
     /// <summary>すべての固体の距離の表の点の数の目安。水の格子の数に対する倍率と、下限。</summary>
@@ -881,13 +905,14 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         var speed = reduction.Read(sums.View, active, 1, 1, 1, largest: true)[0];
         for (var i = 0; i < bodies.Count; i++)
             speed = Math.Max(speed, motion[i].Linear.Length + motion[i].Angular.Length * (bodies[i].Max - bodies[i].Min).Length / 2 / units.Length);
+        speed = Math.Max(speed, SoftSpeed() / units.Speed);
         fast = speed;
         // 止まった水が重力で動き始める時も、1ステップに進む距離を抑える。
         var step = Math.Min(longest / units.Time, Courant / Math.Max(speed + Math.Sqrt(acceleration * Courant), 1e-3));
         // 熱は陽的に解くので、1ステップに伝わる広さを、安定な範囲に抑える。
         if (diffusivity > 0)
             step = Math.Min(step, 0.1 / diffusivity);
-        return viscosity > 0 ? Math.Min(step, (bodies.Any(Moves) ? MostDiffusionWithBodies : MostDiffusion) / viscosity) : step;
+        return viscosity > 0 ? Math.Min(step, (soft is not null || bodies.Any(Moves) ? MostDiffusionWithBodies : MostDiffusion) / viscosity) : step;
     }
 
     /// <summary>格子ごとの状態。密度は、水が占める割合 × 水の密度。</summary>
@@ -953,11 +978,12 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         for (var i = block * size; i < end; i++)
         {
             // 固体が動いて水とのずれが少し出た格子や、開いたばかりで空の格子は、水の中のすき間であって水面ではない。
-            if (solids.Count > 0 && IsImmersed(states, rules, solids, i))
+            if (solids.Shaped == 1 && IsImmersed(states, rules, solids, i))
                 cells[i] = new() { Mass = states[i].Mass, Room = solids.Gaps[i].Volume, Fill = T.One, Velocity = states[i].Mass > T.Zero ? states[i].Momentum * (T.One / states[i].Mass) : new(), Warmth = states[i].Mass > T.Zero ? states[i].Heat / states[i].Mass : T.Zero };
             else
                 cells[i] = Shape(states[i], Room(solids, i), Facing(states, rules, solids, i));
             cells[i].Thickness = rules.Thickness<TReal>(cells[i].Warmth);
+            cells[i].Soaked = solids.Soft == 1 && solids.Soak[i] == 1 ? T.One : T.Zero;
         }
     }
 
@@ -1119,7 +1145,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     {
         var end = IntrinsicMath.Min((block + 1) * size, cells.IntLength);
         for (var i = block * size; i < end; i++)
-            start[i] = IsWet(cells[i]) && cells[i].Room >= T.One ? new() { Mass = T.One, Momentum = cells[i].Velocity, Heat = cells[i].Warmth } : new WaterState<T>();
+            start[i] = IsWater(cells[i]) && cells[i].Room >= T.One ? new() { Mass = T.One, Momentum = cells[i].Velocity, Heat = cells[i].Warmth } : new WaterState<T>();
     }
 
     private static void AdvectBlock(Index1D block, int size, WaterRules<T> rules, WaterSolids<T> solids, int axis, int first, T dt, ArrayView<WaterCell<T>> cells, ArrayView<Vec3<T>> faces, ArrayView<WaterState<T>> start, ArrayView<WaterState<T>> from, ArrayView<WaterState<T>> to)
@@ -1193,7 +1219,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     /// <summary>格子 c の中心から shift だけ離れた位置の温度。傾きを制限し、周りに無かった熱さや冷たさが現れないようにする。</summary>
     private static T Warmth(WaterCell<T> a, WaterCell<T> c, WaterCell<T> b, T shift)
     {
-        if (!IsWet(a) || !IsWet(b))
+        if (!IsWater(a) || !IsWater(b))
             return c.Warmth;
         var (low, high) = (c.Warmth - a.Warmth, b.Warmth - c.Warmth);
         if (low * high <= T.Zero)
@@ -1206,7 +1232,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     /// <summary>格子 c の中心から shift だけ離れた位置の速度。隣に水がほとんど無ければ、中心の値を使う。</summary>
     private static Vec3<T> Extrapolate(WaterCell<T> a, WaterCell<T> c, WaterCell<T> b, T shift)
     {
-        if (!IsWet(a) || !IsWet(b))
+        if (!IsWater(a) || !IsWater(b))
             return c.Velocity;
         // 縮まない流れに衝撃波は無いので、傾きに制限を掛けない。掛けると、渦の山が削れて余分に弱まる。
         return c.Velocity + (b.Velocity - a.Velocity) * (shift * TReal.From(0.5));
@@ -1292,7 +1318,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     /// <summary>隣り合う格子の、水の重心の間の距離。固体に塞がれた格子では、重心が固体から離れる側へずれる。</summary>
     private static T Apart(WaterSolids<T> solids, WaterRules<T> rules, int i, int at, int axis, int sign)
     {
-        if (solids.Count == 0)
+        if (solids.Shaped == 0)
             return T.One;
         return T.Max(TReal.From(0.25), T.One + (Offset(solids, rules, at, axis) - Offset(solids, rules, i, axis)) * TReal.From(sign));
     }
@@ -1358,7 +1384,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
                 if (at < 0)
                     continue;
                 var (m, n) = (cells[i].Mass, cells[at].Mass);
-                if (solids.Count > 0 && (cells[i].Room < T.One || cells[at].Room < T.One) && m > T.Zero && n > T.Zero)
+                if (solids.Shaped == 1 && (cells[i].Room < T.One || cells[at].Room < T.One) && m > T.Zero && n > T.Zero)
                 {
                     // 固体に狭められた格子では、水の重心から面までの距離に応じて補間する。質量で重みを付けると、固体に近い側の遅い流れが数えられない。
                     var (near, far) = (TReal.From(0.5) + Offset(solids, rules, i, axis), TReal.From(0.5) - Offset(solids, rules, at, axis));
@@ -1431,7 +1457,11 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
     // ---- 圧力 ----
 
     /// <summary>圧力を求める格子か。水が半分以上を占め、中心が水の中にある格子とする。</summary>
-    private static bool IsWet(WaterCell<T> c) => c.Room > T.Zero && c.Fill >= TReal.From(0.5);
+    private static bool IsWet(WaterCell<T> c) => c.Soaked > T.Zero || IsWater(c);
+    /// <summary>水が半分以上を占める格子か。</summary>
+    private static bool IsWater(WaterCell<T> c) => c.Room > T.Zero && c.Fill >= TReal.From(0.5);
+    /// <summary>圧力の式で使う、占める割合。変形する物が占める格子は、満ちているとみなす。</summary>
+    private static T Full(WaterCell<T> c) => c.Soaked > T.Zero ? T.One : c.Fill;
 
     /// <summary>格子 i と隣 at の間で、圧力の差が面の速度を変える強さ。at の側が水面の外なら、水面までの距離の逆数。</summary>
     private static T Grip(T mass, T other)
@@ -1457,7 +1487,10 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
                 var at = Neighbor(rules, x, y, z, k / 2, k % 2 * 2 - 1);
                 if (at < 0 || !wet && !IsWet(cells[at]))
                     continue;
-                var grip = Grip(cells[i].Fill, cells[at].Fill) * Area(solids, rules, x, y, z, k / 2, k % 2);
+                var open = Area(solids, rules, x, y, z, k / 2, k % 2);
+                if (solids.Soft == 1)
+                    open += Component(solids.Drag[k % 2 == 0 ? (int)i : at], k / 2);
+                var grip = Grip(Full(cells[i]), Full(cells[at])) * open;
                 diagonal += grip;
                 if (k % 2 == 0)
                     lower += Unit(k / 2) * grip;
@@ -1496,7 +1529,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             int x = i % rules.X, y = i / rules.X % rules.Y, z = i / (rules.X * rules.Y);
             // 丸めなどで格子の体積より多く入った水は、次のステップで押し出す。
             var excess = cells[i].Mass - cells[i].Room;
-            if (excess < T.Zero && !(solids.Count > 0 && IsInside(cells, rules, x, y, z)))
+            if (excess < T.Zero && !(solids.Shaped == 1 && IsInside(cells, rules, x, y, z)))
                 excess = T.Zero;
             // 急に押し出すと水がはじけるので、流れの速さに見合う分ずつにする。固体に狭められた格子では、開いた面が狭い分だけ減らす。
             var limit = most;
@@ -1513,6 +1546,8 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             if (source != T.Zero && strongest > T.Zero)
                 links.Diagonal[i] += T.Max(source, -source) / strongest;
             r[i] = source - Divergence(faces, rules, solids, x, y, z) - Image(links, p, rules, i);
+            if (solids.Soft == 1)
+                r[i] -= Carried(solids, rules, x, y, z);
             if (solids.Count > 0)
             {
                 for (var k = 0; k < 2; k++)
@@ -1592,7 +1627,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         var end = IntrinsicMath.Min((block + 1) * size, cells.IntLength);
         for (var i = block * size; i < end; i++)
         {
-            if (!IsWet(cells[i]))
+            if (!IsWater(cells[i]))
                 continue;
             int x = i % rules.X, y = i / rules.X % rules.Y, z = i / (rules.X * rules.Y);
             var gap = solids.Gaps[i];
@@ -1867,19 +1902,19 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         return at < 0 ? -1 : Neighbor(rules, at % rules.X, at / rules.X % rules.Y, z, 2, k / 9 - 1);
     }
 
-    private static T Room(WaterSolids<T> solids, int i) => solids.Count == 0 ? T.One : solids.Gaps[i].Volume;
+    private static T Room(WaterSolids<T> solids, int i) => solids.Shaped == 0 ? T.One : solids.Gaps[i].Volume;
 
     /// <summary>axis に垂直な下側（side = 0）か上側（side = 1）の面のうち、塞がれていない面積。</summary>
     private static T Area(WaterSolids<T> solids, WaterRules<T> rules, int x, int y, int z, int axis, int side)
     {
-        if (solids.Count == 0)
+        if (solids.Shaped == 0)
             return T.One;
         var i = rules.Index(x, y, z);
         return Component(side == 0 ? solids.Gaps[i].Lower : solids.Gaps[i].Upper, axis);
     }
 
     /// <summary>格子の中の固体の表面の面積 × 水から固体へ向かう単位法線。閉じた形なので、6面の差から決まる。</summary>
-    private static Vec3<T> Side(WaterSolids<T> solids, WaterRules<T> rules, int x, int y, int z) => solids.Count == 0 ? new() : solids.Gaps[rules.Index(x, y, z)].Side;
+    private static Vec3<T> Side(WaterSolids<T> solids, WaterRules<T> rules, int x, int y, int z) => solids.Shaped == 0 ? new() : solids.Gaps[rules.Index(x, y, z)].Side;
 
     /// <summary>固体の重心から見た、格子の中心の位置。</summary>
     private static Vec3<T> Arm(WaterSolids<T> solids, WaterRules<T> rules, int body, int x, int y, int z)
@@ -1984,7 +2019,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
                 var other = IsWet(cells[at]);
                 if (!wet && !other)
                     continue;
-                var change = Grip(cells[i].Fill, cells[at].Fill) * ((wet ? p[i] : T.Zero) - (other ? p[at] : T.Zero)) * TReal.From(side * 2 - 1);
+                var change = Grip(Full(cells[i]), Full(cells[at])) * ((wet ? p[i] : T.Zero) - (other ? p[at] : T.Zero)) * TReal.From(side * 2 - 1);
                 if (side == 0)
                     f += Unit(axis) * change;
                 // 面の重さは、両側の格子の平均。格子の重さとの差を、圧力の分に加える。
@@ -1993,7 +2028,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             }
             if (count > T.Zero)
                 v += Unit(axis) * (sum / count);
-            else if (closed == 2)
+            else if (closed == 2 && solids.Count > 0)
                 // 両側を固体に挟まれた水は、固体と一緒に動く。
                 v += Unit(axis) * Component(SolidVelocity(solids, rules, solids.Gaps[i].Body, x, y, z) - v, axis);
             // 壁に向かって進む水は、壁で止まる。
@@ -2012,9 +2047,11 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         {
             // 両側に水が無い面は、何も運ばない。残っている古い速さで、時間の刻みを短くしない。
             int x = i % rules.X, y = i / rules.X % rules.Y, z = i / (rules.X * rules.Y);
+            var sum = T.Zero;
             for (var axis = 0; axis < 3; axis++)
                 if (cells[i].Mass > T.Zero || IsWet(cells[i]) || IsWetAt(cells, rules, x, y, z, axis))
-                    max = T.Max(max, T.Abs(Component(faces[i], axis)));
+                    sum += T.Abs(Component(faces[i], axis));
+            max = T.Max(max, sum);
         }
         most[block] = max;
     }

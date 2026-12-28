@@ -51,7 +51,49 @@ public static class Mapping
             }
             schema.Traits.Add(trait);
         }
+        schema.Materials.Add(MaterialTables());
         return schema;
+    }
+
+    private static IEnumerable<MaterialInfo> MaterialTables()
+    {
+        var empty = Scene.Create();
+        return Materials.BuiltIn.Select(m => new MaterialInfo
+        {
+            Key = m.Key,
+            Values = { MaterialProperties.All.Select(p =>
+            {
+                var data = new MaterialValueData { Property = p.Key, Name = p.Name.ToProto(), Domain = (int)p.Domain, Unit = (p.Trait is { } t ? SchemaCatalog.Find(t)!.Find(p.Property!)!.Shown : Units.Display(p.Dimension)).ToProto() };
+                if (Materials.Read(empty, m.Key, p.Key) is not { } reading)
+                    return data;
+                var entry = reading.Entry;
+                (data.Value, data.Source, data.Url) = (ToProto(reading.Value), entry.Source.Title, entry.Source.Url);
+                if (entry.Note is { } note) data.Note = note.ToProto();
+                if (!entry.Table.IsEmpty) (data.LowTemperature, data.HighTemperature) = (entry.Table[0].Temperature, entry.Table[^1].Temperature);
+                if (entry.Low is { } low) data.Low = low;
+                if (entry.High is { } high) data.High = high;
+                return data;
+            }) },
+        });
+    }
+
+    private static void AddMaterialStates(Scene scene, SceneObject node, Trait trait, TraitData data)
+    {
+        var material = Materials.Of(node);
+        if (material.Length == 0)
+            return;
+        var temperature = Materials.TemperatureOf(node);
+        foreach (var bound in MaterialProperties.All.Where(p => p.Trait == trait.Key))
+        {
+            var state = new MaterialState { State = 2 };
+            if (Materials.Read(scene, material, bound.Key, temperature) is { } reading)
+            {
+                (state.State, state.Value, state.Source, state.Url) = (trait.Follows(bound.Property!) ? 0 : 1, ToProto(reading.Value), reading.Entry.Source.Title, reading.Entry.Source.Url);
+                (state.OutOfRange, state.TemperatureDependent) = (reading.OutOfRange, !reading.Entry.Table.IsEmpty);
+                if (reading.Entry.Note is { } note) state.Note = note.ToProto();
+            }
+            data.Material.Add(bound.Property!, state);
+        }
     }
 
     public static SceneData ToProto(EngineState state)
@@ -60,7 +102,7 @@ public static class Mapping
         var data = new SceneData
         {
             Revision = state.Revision, ActiveCamera = scene.View.ActiveCamera.ToProto(),
-            Operable = Controls.Fits(scene), ShowGrid = scene.View.ShowGrid, ShowAxes = scene.View.ShowAxes, AmbientLight = scene.View.AmbientLight, IndirectLight = scene.View.IndirectLight, ShowHeat = scene.View.ShowHeat, ShowTrail = scene.View.ShowTrail, Denoise = scene.View.Denoise, AutoExposure = scene.View.AutoExposure, ExposureStops = scene.View.ExposureStops, Surroundings = (Contracts.Surroundings)scene.View.Surroundings, SurroundingsLux = scene.View.SurroundingsLux, LightSpeed = scene.View.LightSpeed ?? 0, Glow = scene.View.Glow ?? 0, HeatRange = scene.View.HeatRange is { } range ? new() { Low = range.Low, High = range.High } : null, Path = state.Path ?? "", Method = (Method)scene.Method, Detail = scene.Detail, Gravity = scene.Gravity.ToProto(),
+            Operable = Controls.Fits(scene), ShowGrid = scene.View.ShowGrid, ShowAxes = scene.View.ShowAxes, AmbientLight = scene.View.AmbientLight, IndirectLight = scene.View.IndirectLight, ShowHeat = scene.View.ShowHeat, ShowTrail = scene.View.ShowTrail, Denoise = scene.View.Denoise, AutoExposure = scene.View.AutoExposure, ExposureStops = scene.View.ExposureStops, Surroundings = (Contracts.Surroundings)scene.View.Surroundings, SurroundingsLux = scene.View.SurroundingsLux, SunElevation = scene.View.SunElevation, SunAzimuth = scene.View.SunAzimuth, Turbidity = scene.View.Turbidity, SurroundingsImage = scene.View.SurroundingsImage, SurroundingsTurn = scene.View.SurroundingsTurn, SurroundingsImages = { Rendering.Skies.Images() }, LightSpeed = scene.View.LightSpeed ?? 0, Glow = scene.View.Glow ?? 0, HeatRange = scene.View.HeatRange is { } range ? new() { Low = range.Low, High = range.High } : null, Path = state.Path ?? "", Method = (Method)scene.Method, Detail = scene.Detail, Gravity = scene.Gravity.ToProto(),
         };
         foreach (var m in Materials.All(scene))
         {
@@ -102,6 +144,7 @@ public static class Mapping
                     var trait = new TraitData { Key = t.Key };
                     foreach (var (key, value) in t.Values)
                         trait.Values.Add(key, ToProto(value));
+                    AddMaterialStates(scene, o, t, trait);
                     node.Traits.Add(trait);
                 }
             }
@@ -220,6 +263,9 @@ public static class Mapping
                 break;
             case EditItem.KindOneofCase.RemoveTrait:
                 yield return new SceneEdit.RemoveTrait(ParseId(item.RemoveTrait.Id), item.RemoveTrait.Trait);
+                break;
+            case EditItem.KindOneofCase.FollowMaterial when item.FollowMaterial is var p:
+                yield return new SceneEdit.FollowMaterial(ParseId(p.Id), p.Trait, p.Property);
                 break;
             case EditItem.KindOneofCase.SetProperty when item.SetProperty is var p:
                 yield return new SceneEdit.SetProperty(ParseId(p.Id), p.Trait, p.Property, ToCore(p.Value));

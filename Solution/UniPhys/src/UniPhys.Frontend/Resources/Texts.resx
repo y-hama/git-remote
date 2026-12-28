@@ -358,10 +358,18 @@
   <data name="AutoExposureHint" xml:space="preserve"><value>カメラや目のように、照明の明るさに合わせて写し方を決めます。光の量は変えません。切ると、照度 500 lx の白い面が最も明るい色になります</value></data>
   <data name="ExposureStops" xml:space="preserve"><value>露出の補正</value></data>
   <data name="Surroundings" xml:space="preserve"><value>周りの光</value></data>
-  <data name="SurroundingsHint" xml:space="preserve"><value>空や部屋から来る光です。照明と同じように影を作ります。跳ね返りも描くには「間接光の表示」を使います</value></data>
+  <data name="SurroundingsHint" xml:space="preserve"><value>空、部屋、実際の場所を撮った画像から来る光です。照明と同じように影を作ります。跳ね返りも描くには「間接光の表示」を使います</value></data>
   <data name="SurroundingsNone" xml:space="preserve"><value>なし（暗闇）</value></data>
   <data name="SurroundingsSky" xml:space="preserve"><value>屋外の曇り空</value></data>
   <data name="SurroundingsRoom" xml:space="preserve"><value>室内</value></data>
+  <data name="SurroundingsClear" xml:space="preserve"><value>太陽と晴れた空</value></data>
+  <data name="SurroundingsImage" xml:space="preserve"><value>全方位の画像</value></data>
+  <data name="SurroundingsImageName" xml:space="preserve"><value>画像</value></data>
+  <data name="SurroundingsTurn" xml:space="preserve"><value>画像の向き</value></data>
+  <data name="SunElevation" xml:space="preserve"><value>太陽の高さ</value></data>
+  <data name="SunAzimuth" xml:space="preserve"><value>太陽の向き（+X から +Y へ）</value></data>
+  <data name="Turbidity" xml:space="preserve"><value>空気の濁り</value></data>
+  <data name="TurbidityHint" xml:space="preserve"><value>澄んだ空は 2〜3、かすんだ空は 4 以上。大きいほど太陽が弱く、空が明るく白くなります</value></data>
   <data name="SurroundingsLux" xml:space="preserve"><value>周りの明るさ</value></data>
   <data name="Denoise" xml:space="preserve"><value>ざらつきと輪郭の粗さを消す</value></data>
   <data name="DenoiseHint" xml:space="preserve"><value>輪郭の画素に光線を足し、間接光のざらつきを均します。切ると、均す前の画像と比べられます。保存する静止画には使いません</value></data>
@@ -561,4 +569,21 @@
   <data name="InspectScene" xml:space="preserve"><value>場面</value></data>
   <data name="OpenPanel" xml:space="preserve"><value>開く</value></data>
   <data name="ClosePanel" xml:space="preserve"><value>閉じる</value></data>
+  <data name="FromMaterial" xml:space="preserve"><value>材質の値</value></data>
+  <data name="MaterialByTemperature" xml:space="preserve"><value>温度で変わる値</value></data>
+  <data name="MaterialOutOfRange" xml:space="preserve"><value>表の温度の範囲外（端の値）</value></data>
+  <data name="MaterialSource" xml:space="preserve"><value>出典</value></data>
+  <data name="MaterialOverridden" xml:space="preserve"><value>上書き</value></data>
+  <data name="MaterialFollow" xml:space="preserve"><value>材質の値にする</value></data>
+  <data name="MaterialMissing" xml:space="preserve"><value>材質に値なし</value></data>
+  <data name="MaterialMissingHint" xml:space="preserve"><value>この材質には、この項目の測定値がありません。推測で埋めず、今の値（初めの値か、手で入れた値）を使います</value></data>
+  <data name="MaterialAllValues" xml:space="preserve"><value>材質の値と出典</value></data>
+  <data name="MaterialCount" xml:space="preserve"><value>{1}項目中{0}項目</value></data>
+  <data name="MaterialNoValue" xml:space="preserve"><value>値なし</value></data>
+  <data name="MaterialRange" xml:space="preserve"><value>{0}〜{1} K の表</value></data>
+  <data name="MaterialSpread" xml:space="preserve"><value>出典の幅: {0}〜{1} {2}</value></data>
+  <data name="MaterialDomain0" xml:space="preserve"><value>力学</value></data>
+  <data name="MaterialDomain1" xml:space="preserve"><value>熱</value></data>
+  <data name="MaterialDomain2" xml:space="preserve"><value>電気と磁気</value></data>
+  <data name="MaterialDomain3" xml:space="preserve"><value>光</value></data>
 </root>

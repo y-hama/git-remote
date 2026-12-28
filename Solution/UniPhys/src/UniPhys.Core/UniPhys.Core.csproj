@@ -1,2 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <EmbeddedResource Include="Materials/*.json" LogicalName="materials/%(Filename).json" />
+  </ItemGroup>
 </Project>

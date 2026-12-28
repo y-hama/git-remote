@@ -751,6 +751,39 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         await page.CloseAsync();
     }
 
+    /// <summary>周りの光を画像や晴れた空に変えても画面は動き続け、それぞれの項目が現れる。SHOTS に書くフォルダがあれば、画面を保存する。</summary>
+    [Fact]
+    public async Task Surroundings_can_be_a_panorama_or_a_clear_sky()
+    {
+        foreach (var name in new[] { "m2-blocks.uniphys.json", "index.json" })
+            File.Copy(Path.Combine(AppFixture.Root.FullName, "scenes", name), Path.Combine(app.Folder, name), true);
+        var page = await app.Open();
+        await page.GetByTestId("start-samples").ClickAsync();
+        await page.GetByTestId("file-filter").FillAsync("積み木くずし");
+        await page.GetByTestId("entry").Filter(new() { HasText = "積み木くずし" }).DblClickAsync();
+        await Expect(Node(page, "鉄球")).ToBeVisibleAsync();
+        await Expect(page.GetByTestId("surroundings-image")).ToHaveValueAsync("room-lobby");
+        await page.GetByTestId("surroundings-image").SelectOptionAsync("outdoor-venice");
+        await Expect(page.GetByTestId("surroundings-image")).ToHaveValueAsync("outdoor-venice");
+        await page.GetByTestId("surroundings-image").SelectOptionAsync("room-lobby");
+        if (Environment.GetEnvironmentVariable("SHOTS") is { } shots)
+        {
+            await page.WaitForTimeoutAsync(8000);
+            await page.ScreenshotAsync(new() { Path = Path.Combine(shots, "lobby.png") });
+        }
+        await page.GetByTestId("surroundings").SelectOptionAsync("Clear");
+        await Expect(page.GetByTestId("surroundings-image")).ToHaveCountAsync(0);
+        await Expect(page.Locator("#sun-elevation")).ToHaveCountAsync(1);
+        if (Environment.GetEnvironmentVariable("SHOTS") is { } more)
+        {
+            await page.WaitForTimeoutAsync(8000);
+            await page.ScreenshotAsync(new() { Path = Path.Combine(more, "clear.png") });
+        }
+        await page.GetByTestId("surroundings").SelectOptionAsync("Image");
+        await Expect(page.GetByTestId("surroundings-image")).ToBeVisibleAsync();
+        await page.CloseAsync();
+    }
+
     /// <summary>現れる時刻と消える時刻を付けて再生し、過去の時刻へ戻り、世界線と遅い光の見え方を重ねる。SHOTS に書くフォルダがあれば、画面を保存する。</summary>
     [Fact]
     public async Task Past_times_the_world_line_and_slow_light_can_be_viewed()

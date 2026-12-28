@@ -28,6 +28,7 @@
   {"file": "mb-modeling.uniphys.json", "ja": "作る・まとめる・メッシュにする", "en": "Modeling", "noteJa": "グループとメッシュで形を作った例。再生すると、球を重ねた雪だるまは倒れる", "noteEn": "Shapes built with groups and meshes; on play, the stacked snowmen topple"},
   {"file": "mb-conditions-water.uniphys.json", "ja": "条件で現れる物", "en": "Objects appearing on cue", "noteJa": "仕切りが消え、後から箱が落ちてくる", "noteEn": "A divider vanishes and a box drops in later"},
   {"file": "mb-time-water.uniphys.json", "ja": "時刻で現れる物", "en": "Objects on a schedule", "noteJa": "「時間」の特性で、仕切りが1秒で消え、箱が2秒で現れる", "noteEn": "Time trait: a divider vanishes at 1 s and a box appears at 2 s"},
+  {"file": "mb-water-soft.uniphys.json", "ja": "水に落ちるゴム", "en": "Rubber in water", "noteJa": "軽いゴム球は浮き、重いゴムの箱は沈む。弾性体と水を同時に解く", "noteEn": "A light rubber ball floats and a heavy rubber block sinks; rubber and water are solved together"},
   {"file": "mb-fleeing-light.uniphys.json", "ja": "逃げる照明", "en": "The fleeing light", "noteJa": "車で追うと、照明が先へ逃げる", "noteEn": "Chase it with the car and the light runs away"},
   {"file": "mc-hidden-light.uniphys.json", "ja": "隠れた明かりを探す（マネキン）", "en": "Find the hidden light (mannequin)", "noteJa": "学習の題材。壁の陰の明かりへ向かう", "noteEn": "A learning task: reach a light behind walls"},
   {"file": "mc-hidden-light-quadruped.uniphys.json", "ja": "隠れた明かりを探す（四足）", "en": "Find the hidden light (robot)", "noteJa": "学習の題材。「学習設定」から実行する", "noteEn": "A learning task; run it from the Learning screen"},

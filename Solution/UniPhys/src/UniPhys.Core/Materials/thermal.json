@@ -1,0 +1,128 @@
+{
+  "sources": {
+    "et-conductivity": {"title": "Engineering ToolBox: Thermal Conductivity of Common Materials (25 °C)", "url": "https://engineeringtoolbox.com/thermal-conductivity-d_429.html"},
+    "et-metals": {"title": "Engineering ToolBox: Thermal Conductivity of Metals (20 °C)", "url": "https://engineeringtoolbox.com/thermal-conductivity-metals-d_858.html"},
+    "et-capacity": {"title": "Engineering ToolBox: Specific Heat of common Substances", "url": "https://engineeringtoolbox.com/specific-heat-capacity-d_391.html"},
+    "et-emissivity": {"title": "Engineering ToolBox: Surface Emissivity Coefficients (about 300 K)", "url": "https://engineeringtoolbox.com/amp/emissivity-coefficients-d_447.html"},
+    "w-ptfe": {"title": "Wikipedia: Polytetrafluoroethylene", "url": "https://en.wikipedia.org/wiki/Polytetrafluoroethylene"},
+    "w-expansion": {"title": "Wikipedia: Thermal expansion (20 °C)", "url": "https://en.wikipedia.org/wiki/Thermal_expansion"},
+    "ho1974": {"title": "Ho, Powell, Liley: Thermal Conductivity of the Elements, JPCRD 3 Suppl.1 (1974), via KnowledgeDoor", "url": "https://www.knowledgedoor.com/2/elements_handbook/thermal_conductivity.html"},
+    "janaf": {"title": "NIST-JANAF Thermochemical Tables, 4th ed. (1998)", "url": "https://janaf.nist.gov/"},
+    "crc-cp": {"title": "CRC Handbook of Chemistry and Physics: heat capacity of solids", "url": "https://github.com/CalebBell/chemicals"},
+    "crc-fus": {"title": "CRC Handbook of Chemistry and Physics: enthalpy of fusion", "url": "https://github.com/CalebBell/chemicals"},
+    "its90": {"title": "Melting points (ITS-90 fixed points and CRC Handbook), chemicals library", "url": "https://github.com/CalebBell/chemicals"},
+    "iapws": {"title": "IAPWS-95 and IAPWS transport formulations (CoolProp), 101325 Pa", "url": "http://www.coolprop.org/fluids_properties/fluids/Water.html"},
+    "air": {"title": "Lemmon et al. air equation of state and transport (CoolProp), 101325 Pa", "url": "http://www.coolprop.org/fluids_properties/fluids/Air.html"}
+  },
+  "materials": {
+    "aluminum": {
+      "conductivity": {"table": [[100.0, 302.0], [150.0, 248.0], [200.0, 237.0], [250.0, 235.0], [273.2, 236.0], [300.0, 237.0], [350.0, 240.0], [400.0, 240.0], [500.0, 236.0], [600.0, 231.0], [700.0, 225.0], [800.0, 218.0], [900.0, 210.0], [933.52, 208.0]], "source": "ho1974"},
+      "capacity": {"table": [[100.0, 481.7], [200.0, 790.838], [250.0, 855.549], [298.15, 897.244], [350.0, 930.749], [400.0, 955.618], [450.0, 976.039], [500.0, 994.83], [600.0, 1033.52], [700.0, 1078.52], [800.0, 1132.7], [900.0, 1197.41], [933.45, 1221.54]], "source": "janaf"},
+      "melting": {"value": 933.473, "source": "its90"},
+      "latent": {"value": 396940.0, "source": "crc-fus"},
+      "emissivity": {"value": 0.09, "source": "et-emissivity", "low": 0.039, "high": 0.31, "note": {"ja": "市販の板。強く酸化した面は 0.2〜0.31", "en": "Commercial sheet; 0.2 to 0.31 when heavily oxidized"}},
+      "linearExpansion": {"value": 2.31e-05, "source": "w-expansion", "at": 293.15}
+    },
+    "copper": {
+      "conductivity": {"table": [[100.0, 482.0], [150.0, 429.0], [200.0, 413.0], [250.0, 406.0], [273.2, 403.0], [300.0, 401.0], [350.0, 396.0], [400.0, 393.0], [500.0, 386.0], [600.0, 379.0], [700.0, 373.0], [800.0, 366.0], [900.0, 359.0], [1000.0, 352.0], [1100.0, 346.0], [1200.0, 339.0], [1300.0, 332.0], [1357.6, 328.0]], "source": "ho1974"},
+      "capacity": {"table": [[100.0, 251.943], [200.0, 356.136], [250.0, 374.249], [298.15, 384.635], [350.0, 393.022], [400.0, 398.42], [450.0, 404.211], [500.0, 407.768], [600.0, 416.722], [700.0, 424.826], [800.0, 432.663], [900.0, 441.397], [1000.0, 451.043], [1100.0, 463.9], [1200.0, 480.266], [1300.0, 505.823], [1358.0, 524.864]], "source": "janaf"},
+      "melting": {"value": 1357.77, "source": "its90"},
+      "latent": {"value": 208670.0, "source": "crc-fus"},
+      "emissivity": {"value": 0.04, "source": "et-emissivity", "low": 0.023, "high": 0.78, "note": {"ja": "磨いた面。厚く酸化した面は 0.78", "en": "Polished; 0.78 with a thick oxide"}},
+      "linearExpansion": {"value": 1.7e-05, "source": "w-expansion", "at": 293.15}
+    },
+    "iron": {
+      "conductivity": {"table": [[100.0, 134.0], [150.0, 104.0], [200.0, 94.0], [250.0, 86.5], [273.2, 83.5], [300.0, 80.2], [350.0, 74.4], [400.0, 69.5], [500.0, 61.3], [600.0, 54.7], [700.0, 48.8], [800.0, 43.3], [900.0, 38.0], [1000.0, 32.8], [1100.0, 29.8], [1200.0, 28.3], [1300.0, 30.0], [1400.0, 31.2], [1500.0, 32.1]], "source": "ho1974"},
+      "capacity": {"table": [[200.0, 386.606], [250.0, 425.105], [300.0, 450.354], [350.0, 470.588], [400.0, 490.465], [500.0, 531.829], [600.0, 573.91]], "source": "crc-cp"},
+      "melting": {"value": 1811.15, "source": "its90"},
+      "latent": {"value": 247290.0, "source": "crc-fus"},
+      "linearExpansion": {"value": 1.18e-05, "source": "w-expansion", "at": 293.15}
+    },
+    "gold": {
+      "conductivity": {"table": [[100.0, 327.0], [150.0, 325.0], [200.0, 323.0], [250.0, 321.0], [273.2, 319.0], [300.0, 317.0], [350.0, 314.0], [400.0, 311.0], [500.0, 304.0], [600.0, 298.0], [700.0, 291.0], [800.0, 284.0], [900.0, 277.0], [1000.0, 270.0], [1100.0, 262.0], [1200.0, 255.0]], "source": "ho1974"},
+      "capacity": {"table": [[300.0, 129.006], [350.0, 128.803], [400.0, 129.514], [500.0, 132.306], [600.0, 135.302]], "source": "crc-cp"},
+      "melting": {"value": 1337.33, "source": "its90"},
+      "latent": {"value": 63716.0, "source": "crc-fus"},
+      "emissivity": {"value": 0.47, "source": "et-emissivity", "low": 0.02, "high": 0.47, "note": {"ja": "磨いていない面", "en": "Not polished"}},
+      "linearExpansion": {"value": 1.4e-05, "source": "w-expansion", "at": 293.15}
+    },
+    "silver": {
+      "conductivity": {"table": [[100.0, 444.0], [150.0, 432.0], [200.0, 430.0], [250.0, 429.0], [273.2, 429.0], [300.0, 429.0], [350.0, 427.0], [400.0, 425.0], [500.0, 419.0], [600.0, 412.0], [700.0, 404.0], [800.0, 396.0], [900.0, 388.0], [1000.0, 379.0]], "source": "ho1974"},
+      "capacity": {"table": [[300.0, 235.102], [350.0, 236.864], [400.0, 239.089], [500.0, 244.373], [600.0, 250.213]], "source": "crc-cp"},
+      "melting": {"value": 1234.93, "source": "its90"},
+      "latent": {"value": 104760.0, "source": "crc-fus"},
+      "emissivity": {"value": 0.025, "source": "et-emissivity", "low": 0.02, "high": 0.03, "note": {"ja": "磨いた面", "en": "Polished"}},
+      "linearExpansion": {"value": 1.8e-05, "source": "w-expansion", "at": 293.15}
+    },
+    "ice": {
+      "melting": {"value": 273.15, "source": "its90"},
+      "latent": {"value": 333610, "source": "crc-fus", "note": {"ja": "6010 J/mol", "en": "6010 J/mol"}},
+      "conductivity": {"value": 2.18, "source": "et-conductivity", "at": 273.15},
+      "capacity": {"value": 2093, "source": "et-capacity", "at": 273.15},
+      "emissivity": {"value": 0.966, "source": "et-emissivity", "low": 0.966, "high": 0.985, "note": {"ja": "滑らかな氷", "en": "Smooth ice"}},
+      "linearExpansion": {"value": 5.1e-05, "source": "w-expansion"}
+    },
+    "water": {
+      "melting": {"value": 273.15, "source": "its90"},
+      "latent": {"value": 333610, "source": "crc-fus", "note": {"ja": "6010 J/mol", "en": "6010 J/mol"}},
+      "conductivity": {"table": [[273.16, 0.555675], [278.15, 0.567794], [283.15, 0.578777], [288.15, 0.588802], [293.15, 0.598012], [298.15, 0.606516], [303.15, 0.614392], [313.15, 0.628486], [323.15, 0.640621], [333.15, 0.651], [343.15, 0.659758], [353.15, 0.666994], [363.15, 0.672789], [373.0, 0.677154]], "source": "iapws"},
+      "capacity": {"table": [[273.16, 4219.41], [278.15, 4205.04], [283.15, 4195.16], [288.15, 4188.46], [293.15, 4184.05], [298.15, 4181.31], [303.15, 4179.82], [313.15, 4179.41], [323.15, 4181.34], [333.15, 4184.95], [343.15, 4190.07], [353.15, 4196.75], [363.15, 4205.21], [373.0, 4215.5]], "source": "iapws"},
+      "emissivity": {"value": 0.96, "source": "et-emissivity", "low": 0.95, "high": 0.963}
+    },
+    "air": {
+      "conductivity": {"table": [[200.0, 0.0185028], [250.0, 0.0225644], [273.15, 0.0243605], [293.15, 0.0258738], [300.0, 0.0263845], [350.0, 0.0300033], [400.0, 0.0334532], [500.0, 0.0399446], [600.0, 0.0460113], [800.0, 0.0572488], [1000.0, 0.0676771]], "source": "air"},
+      "capacity": {"table": [[200.0, 1006.8], [250.0, 1005.54], [273.15, 1005.68], [293.15, 1006.14], [300.0, 1006.37], [350.0, 1009.21], [400.0, 1014.14], [500.0, 1029.87], [600.0, 1051.2], [800.0, 1098.69], [1000.0, 1141.0]], "source": "air"}
+    },
+    "steel": {
+      "conductivity": {"value": 54, "source": "et-metals", "at": 293.15, "note": {"ja": "炭素 0.5% の炭素鋼", "en": "Carbon steel, 0.5% C"}},
+      "capacity": {"value": 490, "source": "et-capacity"},
+      "emissivity": {"value": 0.79, "source": "et-emissivity", "low": 0.07, "high": 0.79, "note": {"ja": "酸化した面。磨いた面は 0.07", "en": "Oxidized; 0.07 when polished"}},
+      "linearExpansion": {"value": 1.2e-05, "source": "w-expansion", "low": 1.1e-05, "high": 1.3e-05, "at": 293.15}
+    },
+    "castIron": {
+      "conductivity": {"value": 52, "source": "et-metals", "at": 293.15},
+      "emissivity": {"value": 0.44, "source": "et-emissivity", "low": 0.44, "high": 0.7, "note": {"ja": "削ったばかりの面", "en": "Newly turned"}}
+    },
+    "brass": {
+      "conductivity": {"value": 111, "source": "et-metals", "low": 61, "high": 120, "at": 293.15, "note": {"ja": "黄銅 70-30", "en": "Yellow brass 70-30"}},
+      "capacity": {"value": 375, "source": "et-capacity"},
+      "emissivity": {"value": 0.22, "source": "et-emissivity", "low": 0.03, "high": 0.6, "note": {"ja": "つやの無い板", "en": "Dull plate"}},
+      "linearExpansion": {"value": 1.9e-05, "source": "w-expansion", "at": 293.15}
+    },
+    "glass": {
+      "conductivity": {"value": 0.96, "source": "et-conductivity", "note": {"ja": "窓ガラス", "en": "Window glass"}},
+      "capacity": {"value": 670, "source": "et-capacity", "low": 670, "high": 753, "note": {"ja": "クラウンガラス", "en": "Crown glass"}},
+      "emissivity": {"value": 0.93, "source": "et-emissivity", "low": 0.92, "high": 0.94},
+      "linearExpansion": {"value": 8.5e-06, "source": "w-expansion", "at": 293.15}
+    },
+    "concrete": {
+      "conductivity": {"value": 1.4, "source": "et-conductivity", "low": 1.0, "high": 1.8, "note": {"ja": "密なコンクリート。幅の中央", "en": "Dense concrete, middle of the range"}},
+      "capacity": {"value": 880, "source": "et-capacity"},
+      "emissivity": {"value": 0.85, "source": "et-emissivity", "low": 0.85, "high": 0.94},
+      "linearExpansion": {"value": 1.2e-05, "source": "w-expansion", "at": 293.15}
+    },
+    "oak": {
+      "conductivity": {"value": 0.16, "source": "et-conductivity"},
+      "capacity": {"value": 2400, "source": "et-capacity"},
+      "emissivity": {"value": 0.89, "source": "et-emissivity", "note": {"ja": "かんなをかけた面", "en": "Planed"}},
+      "linearExpansion": {"value": 5.4e-05, "source": "w-expansion", "at": 293.15, "note": {"ja": "繊維に直角な向き", "en": "Perpendicular to the grain"}}
+    },
+    "rubber": {
+      "conductivity": {"value": 0.13, "source": "et-conductivity", "note": {"ja": "天然ゴム", "en": "Natural rubber"}},
+      "capacity": {"value": 1250, "source": "et-capacity"},
+      "emissivity": {"value": 0.91, "source": "et-emissivity", "low": 0.86, "high": 0.94}
+    },
+    "asphalt": {
+      "conductivity": {"value": 0.75, "source": "et-conductivity"},
+      "capacity": {"value": 920, "source": "et-capacity"},
+      "emissivity": {"value": 0.93, "source": "et-emissivity"}
+    },
+    "ptfe": {
+      "conductivity": {"value": 0.25, "source": "et-conductivity"},
+      "capacity": {"value": 1172, "source": "et-capacity"},
+      "melting": {"value": 600.15, "source": "w-ptfe"},
+      "emissivity": {"value": 0.92, "source": "et-emissivity"},
+      "linearExpansion": {"value": 0.0001185, "source": "w-ptfe", "low": 0.000112, "high": 0.000125}
+    }
+  }
+}
