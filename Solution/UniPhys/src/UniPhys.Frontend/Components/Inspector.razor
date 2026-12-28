@@ -1,0 +1,37 @@
+@inherits AppComponent
+
+@* 右の欄。選んだ物の設定と、場面全体の設定を、切り替えて高さいっぱいに出す。物を選ぶと「選んだ物」になる。 *@
+@{
+    if (App.Picks != seen)
+    {
+        seen = App.Picks;
+        if (App.Selected.Length > 0)
+            scene = false;
+    }
+}
+<div class="inspector" data-testid="inspector">
+    <div class="tabs" role="tablist">
+        <button role="tab" data-testid="inspect-object" aria-selected="@(scene ? "false" : "true")" @onclick="() => scene = false">@L["InspectObject"]</button>
+        <button role="tab" data-testid="inspect-scene" aria-selected="@(scene ? "true" : "false")" @onclick="() => scene = true">@L["InspectScene"]</button>
+    </div>
+    @* 隠すだけにして、開いていた項目やスクロールの位置を保つ。 *@
+    <div class="page" hidden="@scene">
+        <PropertyPanel />
+        @if (App.PrimaryNode is not null)
+        {
+            @* 動かし始めたら開く。止まっている間は、設定の欄を広く使えるように閉じておく。 *@
+            <details class="current" data-testid="current-box" open="@(App.Status is { State: not RunStateData.RunStopped })">
+                <summary>@L["CurrentState"]</summary>
+                <CurrentState />
+            </details>
+        }
+    </div>
+    <div class="page" hidden="@(!scene)">
+        <SceneInfo />
+    </div>
+</div>
+
+@code {
+    private bool scene = true;
+    private int seen;
+}

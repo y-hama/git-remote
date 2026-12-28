@@ -9,7 +9,8 @@ public abstract record SceneEdit
     public sealed record AddObject(Guid Id, string Name, Guid? Parent, ImmutableArray<string> Traits) : SceneEdit;
     public sealed record AddGroup(Guid Id, string Name, Guid? Parent) : SceneEdit;
     public sealed record Delete(ImmutableArray<Guid> Ids) : SceneEdit;
-    public sealed record Duplicate(ImmutableArray<Guid> Ids) : SceneEdit;
+    /// <summary>Copies は Ids と同じ順の、写しの ID。無ければ、新しく決める。</summary>
+    public sealed record Duplicate(ImmutableArray<Guid> Ids, ImmutableArray<Guid> Copies = default) : SceneEdit;
     public sealed record Rename(Guid Id, string Name) : SceneEdit;
     public sealed record SetCode(Guid Id, string Code) : SceneEdit;
     /// <summary>学んだ動きを持たせる。null なら外す。</summary>
@@ -92,7 +93,7 @@ public static class SceneEditor
             case SceneEdit.Delete e:
                 return Delete(scene, e.Ids);
             case SceneEdit.Duplicate e:
-                return Duplicate(scene, e.Ids);
+                return Duplicate(scene, e.Ids, e.Copies);
             case SceneEdit.Rename e:
                 return new(scene.Set(Find(scene, e.Id) with { Name = CheckName(e.Name) }), false);
             case SceneEdit.SetSkill e:
@@ -383,11 +384,19 @@ public static class SceneEditor
         return node;
     }
 
-    private static EditResult Duplicate(Scene scene, ImmutableArray<Guid> ids)
+    private static EditResult Duplicate(Scene scene, ImmutableArray<Guid> ids, ImmutableArray<Guid> copies)
     {
         var tops = Topmost(scene, ids);
         var reset = tops.Any(id => IsPhysical(scene, id));
         var map = tops.SelectMany(scene.Subtree).ToDictionary(n => n.Id, _ => Guid.NewGuid());
+        if (!copies.IsDefaultOrEmpty)
+        {
+            if (copies.Length != ids.Length || copies.Distinct().Count() != copies.Length || copies.Any(scene.Nodes.ContainsKey))
+                throw new SceneEditException(new(null, "ids", new("複製の ID が正しくありません", "The IDs for the copies are not valid")));
+            foreach (var (id, copy) in ids.Zip(copies))
+                if (tops.Contains(id))
+                    map[id] = copy;
+        }
         foreach (var id in tops)
         {
             foreach (var copy in Copy(scene, id, map).ToList())

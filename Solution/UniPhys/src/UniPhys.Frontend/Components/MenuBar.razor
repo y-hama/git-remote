@@ -57,7 +57,7 @@
             @Choice($"{limit * 100:0}%", Math.Abs((s?.OccupancyLimit ?? 0) - limit) < 1e-9, () => App.SetView(new() { OccupancyLimit = limit }))
         }
         <hr />
-        @Item("fit", "FitView", () => App.FitView(), s?.Selection is { Length: > 0 })
+        @Keyed("fit", "FitView", "F", () => App.FitView(), s?.Selection is { Length: > 0 })
         @Choice(L["ShowGrid"], App.Scene?.ShowGrid == true, () => App.SetView(new() { ShowGrid = App.Scene?.ShowGrid != true }))
         @Choice(L["ShowAxes"], App.Scene?.ShowAxes == true, () => App.SetView(new() { ShowAxes = App.Scene?.ShowAxes != true }))
         @Choice(L["ShowTrail"], App.Scene?.ShowTrail == true, () => App.SetView(new() { ShowTrail = App.Scene?.ShowTrail != true }))
