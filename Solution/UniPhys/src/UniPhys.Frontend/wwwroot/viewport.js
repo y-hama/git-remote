@@ -76,6 +76,7 @@ export function create(host) {
         frame = header;
         canvas.dataset.frame = header.number;
         canvas.dataset.revision = header.revision;
+        host.querySelector('.estimated-note')?.toggleAttribute('hidden', !header.estimated);
         place();
     }
 

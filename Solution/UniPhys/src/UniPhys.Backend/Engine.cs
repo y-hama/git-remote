@@ -53,7 +53,7 @@ public sealed record EngineState(Scene Scene, long Revision, RunState Run, long 
     public OutputState? Output { get; init; }
 }
 
-public sealed record RenderedFrame(long Number, int Width, int Height, long Revision, double Time, byte[] Jpeg, IReadOnlyList<CameraShot> Cameras);
+public sealed record RenderedFrame(long Number, int Width, int Height, long Revision, double Time, byte[] Jpeg, IReadOnlyList<CameraShot> Cameras, bool Estimated = false);
 
 /// <summary>物に付けたカメラの映像。圧縮は、送る時に1度だけ行う。</summary>
 public sealed class CameraShot(Guid camera, string name, Rendering.Image image)
@@ -87,7 +87,7 @@ public sealed class Engine : IDisposable
     /// <summary>選択とハンドル操作のために覚えておく、描いた時の条件。</summary>
     private sealed record Drawn(long Number, Scene Scene, Camera Camera, int Width, int Height, IReadOnlyDictionary<Guid, Surface>? Surfaces, bool Joints);
 
-    private sealed record Drawing(long Number, Rendering.Image Image, EngineState State, (TimeSpan Compute, TimeSpan Transfer)? Times, IReadOnlyList<CameraShot> Cameras, bool Refined = false);
+    private sealed record Drawing(long Number, Rendering.Image Image, EngineState State, (TimeSpan Compute, TimeSpan Transfer)? Times, IReadOnlyList<CameraShot> Cameras, bool Refined = false, bool Estimated = false);
 
     private readonly ComputeDevices devices;
     private readonly BlockingCollection<Action> commands = [];
@@ -672,7 +672,7 @@ public sealed class Engine : IDisposable
                         if (history.Count > KeptFrames)
                             history.Dequeue();
                     }
-                    drawings.Add(new(number, drawn, s, times, monitors?.Shots ?? [], refined));
+                    drawings.Add(new(number, drawn, s, times, monitors?.Shots ?? [], refined, !refined && prepared.Tracer?.Estimated == true));
                 }
             }
         }
@@ -701,7 +701,7 @@ public sealed class Engine : IDisposable
                 _ = shot.Jpeg;
             var time = Stopwatch.GetElapsedTime(start);
             recycled.Add(d.Image.Rgba);
-            frame = new(d.Number, d.Image.Width, d.Image.Height, d.State.Revision, d.State.Time, jpeg, d.Cameras);
+            frame = new(d.Number, d.Image.Width, d.Image.Height, d.State.Revision, d.State.Time, jpeg, d.Cameras, d.Estimated);
             Interlocked.Exchange(ref nextFrame, new(TaskCreationOptions.RunContinuationsAsynchronously)).SetResult();
             lock (load)
             {

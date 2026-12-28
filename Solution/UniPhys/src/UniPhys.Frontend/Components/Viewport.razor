@@ -37,6 +37,7 @@
             @Key("Space", L["Brake"], "Brake", App.Status?.Controls?.Brake > 0)
         </div>
     }
+    <div class="estimated-note" data-testid="estimated-note" title="@L["EstimatedHint"]" hidden>@L["EstimatedNote"]</div>
     @* 中身は viewport.js が、届いた映像に合わせて作る。 *@
     <div class="monitors" data-testid="monitors" title="@L["MonitorHint"]"></div>
     <OutputProgress />

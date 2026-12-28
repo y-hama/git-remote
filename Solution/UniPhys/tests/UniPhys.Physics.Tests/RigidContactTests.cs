@@ -43,6 +43,34 @@ public sealed class RigidContactTests
         Assert.Equal(100 + 10 - g * 2, p.Z, 1e-9);
     }
 
+    /// <summary>輪の中で傾いた円柱は、どこも重なっていなければ、押し戻されない。円柱の側面を軸の線で表すため、外に出た点を接触にしないことを確かめる。</summary>
+    [Fact]
+    public void Tilted_cylinder_inside_a_ring_is_not_pushed_while_clear()
+    {
+        const double tilt = -0.3864;
+        var pose = new Pose(new(0.001747, 0, 0.006327), new(0, Math.Sin(tilt / 2), 0, Math.Cos(tilt / 2)));
+        using var s = Solver(Vector3D.Zero, Body(SolidShape.Torus(0.009, 0.0025), new(Vector3D.Zero, QuaternionD.Identity), 0, still: true), Body(SolidShape.Cylinder(0.005, 0.005), pose, 0));
+        s.Run(0.02);
+        var moved = s.Placement(1).Transform(pose.Position);
+        Assert.InRange((moved - pose.Position).Length, 0, 1e-12);
+        Assert.InRange(s.Speed(1).Angular.Length, 0, 1e-12);
+    }
+
+    /// <summary>粗い格子で表したメッシュの物体も、三角形の面で床に触れ、浮かずに静止する。</summary>
+    [Fact]
+    public void Mesh_box_rests_on_the_floor_at_its_faces()
+    {
+        var half = new Vector3D(0.3, 0.2, 0.25);
+        Vector3D Corner(int i) => new((i & 1) == 0 ? -half.X : half.X, (i & 2) == 0 ? -half.Y : half.Y, (i & 4) == 0 ? 0 : 2 * half.Z);
+        (int, int, int)[] triangles = [(0, 2, 1), (1, 2, 3), (4, 5, 6), (5, 7, 6), (0, 1, 4), (1, 5, 4), (2, 6, 3), (3, 6, 7), (0, 4, 2), (2, 4, 6), (1, 3, 5), (3, 7, 5)];
+        var faces = new NearestSurface(new Mesh([.. Enumerable.Range(0, 8).Select(Corner)], triangles));
+        var body = new ContinuumBody(Scenarios.Steel, faces.Contains, Corner(0), Corner(7), _ => Vector3D.Zero) { Faces = faces, Contact = new(0.5, 0) };
+        using var s = new RigidSolver([Floor(0.5, 0), body], [0.07, 0.07], gravity: new(0, 0, -g));
+        Assert.InRange(s.Placement(1).Transform(Vector3D.Zero).Length, 0, 1e-5);
+        Assert.InRange(s.Speed(1).Velocity.Length, 0, 1e-6);
+        Assert.InRange(s.Speed(1).Angular.Length, 0, 1e-6);
+    }
+
     [Fact]
     public void Box_slides_down_a_slope_with_coulomb_friction()
     {
