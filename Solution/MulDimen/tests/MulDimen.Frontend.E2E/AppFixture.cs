@@ -39,7 +39,8 @@ public sealed class AppFixture : IAsyncLifetime
         var page = await context.NewPageAsync();
         page.SetDefaultTimeout(8000);
         await page.GotoAsync(url);
-        await page.Locator("canvas[data-frame]").WaitForAsync();
+        // 初めの1枚は、画面の大きさが伝わる前のことがある。大きさの合った画像が届くまで待つ。
+        await page.WaitForFunctionAsync("() => { const c = document.querySelector('canvas[data-frame]'); return c && c.width === c.parentElement.clientWidth && c.height === c.parentElement.clientHeight; }");
         await page.GetByTestId("shape").WaitForAsync();
         return page;
     }
