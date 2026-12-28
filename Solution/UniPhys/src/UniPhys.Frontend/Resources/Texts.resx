@@ -569,6 +569,12 @@
   <data name="InspectScene" xml:space="preserve"><value>場面</value></data>
   <data name="OpenPanel" xml:space="preserve"><value>開く</value></data>
   <data name="ClosePanel" xml:space="preserve"><value>閉じる</value></data>
+  <data name="HelpSelectArea" xml:space="preserve"><value>囲んだ物を選択に加える</value></data>
+  <data name="KeyDragMore" xml:space="preserve"><value>Ctrl / Shift ＋左ドラッグ</value></data>
+  <data name="StartGround" xml:space="preserve"><value>地面から作り始める</value></data>
+  <data name="StartGroundHint" xml:space="preserve"><value>地面を置き、重力を地球の値にする</value></data>
+  <data name="HelpAddHere" xml:space="preserve"><value>指した所の上に加える</value></data>
+  <data name="KeyAddHere" xml:space="preserve"><value>描画領域で右クリック →「追加」</value></data>
   <data name="FromMaterial" xml:space="preserve"><value>材質の値</value></data>
   <data name="MaterialByTemperature" xml:space="preserve"><value>温度で変わる値</value></data>
   <data name="MaterialOutOfRange" xml:space="preserve"><value>表の温度の範囲外（端の値）</value></data>
@@ -586,4 +592,6 @@
   <data name="MaterialDomain1" xml:space="preserve"><value>熱</value></data>
   <data name="MaterialDomain2" xml:space="preserve"><value>電気と磁気</value></data>
   <data name="MaterialDomain3" xml:space="preserve"><value>光</value></data>
+  <data name="Size" xml:space="preserve"><value>寸法</value></data>
+  <data name="SizeHint" xml:space="preserve"><value>形の実際の大きさです。自身の軸に沿った幅、奥行き、高さを長さで入れると、拡縮が合わせて変わります。</value></data>
 </root>

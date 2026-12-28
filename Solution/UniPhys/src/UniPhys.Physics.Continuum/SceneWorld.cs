@@ -76,7 +76,7 @@ public sealed class SceneWorld : IWorld
     private double churned;
     private readonly IElasticField? field;
     private readonly RigidSolver? solids;
-    /// <summary>剛体の動き。関節があり、ほかの物理と組み合わせないシーンでは <see cref="ScreenBatch"/>、ほかは <see cref="solids"/>。</summary>
+    /// <summary>剛体の動き。ほかの物理と組み合わせないシーンでは、学習と同じ <see cref="ScreenBatch"/>、ほかは <see cref="solids"/>。</summary>
     private readonly IRigidMotion? motion;
     private readonly (SceneObject Node, RigidJoint Joint, Pose Start)[] joints = [];
     /// <summary>関節の特性の、今の値。モーターの項目は、再生中にも変わる。</summary>
@@ -209,7 +209,7 @@ public sealed class SceneWorld : IWorld
             var combined = hasRules && Combined(scene);
             if (combined)
                 (directed, things, own) = Direct(scene, own, keys);
-            motion = !hasRules ? Jointed(scene, own, group, gravity) : combined ? null : Scripted(scene, own, keys, gravity);
+            motion = !hasRules ? Alone(scene, own, group, gravity) : combined ? null : Scripted(scene, own, keys, gravity);
             if (motion is null)
             {
                 solids = new(own, sizes, group, gravity, joints: [.. joints.Select(j => j.Joint)]);
@@ -294,7 +294,7 @@ public sealed class SceneWorld : IWorld
             {
                 var (node, trait) = (matter[k].Node, matter[k].Node.Trait(TraitKeys.Heat)!);
                 return new HeatedBody(k, BodyShape.Of(node, Pose.Identity, meshes)!, scene.WorldPose(node.Id), new(matter[k].Body.Material.Density, trait.Real("conductivity"), trait.Real("capacity"), trait.Real("emissivity")) { Latent = trait.Real("latent"), Melting = trait.Real("melting"), Expansion = trait.Real("linearExpansion") },
-                    trait.Real("temperature"), new(trait.Real("surroundings"), trait.Real("transfer")), matter[k].Body.Material);
+                    trait.Real("temperature"), new(trait.Real("surroundings"), trait.Real("transfer")), matter[k].Body.Material) { Curves = HeatCurvesOf(scene, node, trait) };
             })], solids!, detail.HeatCells, water, field, rigid.Length);
         // 熱の計算より前に決まった、今は無い物。
         for (var i = 0; heat is not null && i < rigid.Length + elastic.Length; i++)
@@ -440,11 +440,11 @@ public sealed class SceneWorld : IWorld
     {
         if (!Loadable(id))
             throw new InvalidOperationException("力を加えられるのは、剛体のソルバで解く、動く物だけです");
-        solids!.SetLoad(movers.First(m => m.Id == id).Members[0], force, torque);
+        motion!.SetLoad(movers.First(m => m.Id == id).Members[0], force, torque);
     }
 
     /// <summary>物に <see cref="Load"/> で力を加えられるか。</summary>
-    public bool Loadable(Guid id) => solids is not null && movers.FirstOrDefault(m => m.Id == id).Members is [var member, ..] && solids.Movable(member);
+    public bool Loadable(Guid id) => motion is not null && movers.FirstOrDefault(m => m.Id == id).Members is [var member, ..] && motion.Movable(member);
 
     /// <summary>関節の、今の状態。</summary>
     public JointState Joint(Guid id) => motion!.JointAt(Array.FindIndex(joints, j => j.Node.Id == id));
@@ -463,10 +463,11 @@ public sealed class SceneWorld : IWorld
         return new(Near(acting.Drive, wanted.Drive), Near(acting.Steer, wanted.Steer), Near(acting.Brake, wanted.Brake), wanted.Target);
     }
 
-    /// <summary>関節のあるシーンで、剛体のほかの物理が無ければ、たくさんの世界と同じ計算で動かす。扱えなければ null。</summary>
-    private ScreenBatch? Jointed(Scene scene, ContinuumBody[] bodies, int[] group, Vector3D gravity)
+    /// <summary>剛体のほかの物理が無ければ、たくさんの世界（学習）と同じ計算で動かす。扱えなければ null。</summary>
+    /// <remarks>重力も関節も無いシーンは、最も速い動きから時間の進め方を決める <see cref="RigidSolver"/> で動かす。</remarks>
+    private ScreenBatch? Alone(Scene scene, ContinuumBody[] bodies, int[] group, Vector3D gravity)
     {
-        if (joints.Length == 0 || fluid is not null || elastic.Length > 0 || scene.Nodes.Values.OfType<SceneObject>().Any(n => SceneMagnets.Is(n)
+        if (joints.Length == 0 && gravity == default || fluid is not null || elastic.Length > 0 || scene.Nodes.Values.OfType<SceneObject>().Any(n => SceneMagnets.Is(n)
             || Lifetime.Of(n) != Lifetime.Always || n.Trait(TraitKeys.Gas) is not null || n.Trait(TraitKeys.Heat) is not null || n.Trait(TraitKeys.Dynamics) is { } d && d.Real("charge") != 0))
             return null;
         try
@@ -847,9 +848,6 @@ public sealed class SceneWorld : IWorld
         if (ruled.Length > 0)
             yield return new(new("条件で出入りし、動く物", "Bodies ruled by conditions"), new("条件が決めた位置と速度にそのまま置く（力は無限に強い）。弾性体は、全体を同じだけ加速して向かわせる。向きは、弾性体では変えない", "Placed where the rule says (unlimited force); elastic bodies are accelerated uniformly towards it and keep their orientation"),
                 new("保存則は、出入りした分と条件が加えた分を差し引いて確かめる", "Conservation is checked after subtracting what entered, left, and was applied by the rules"));
-        if (motion is ScreenBatch { Measured: false })
-            yield return new(new("運動量と角運動量の確かめ", "Check of momentum and angular momentum"), new("支点や、動かない物につないだ関節のあるシーンでは、まだ確かめない", "Not yet checked in scenes with pivots or joints to fixed things"),
-                new("関節が受ける力を、外との出入りとして測っていない", "The reaction of those joints is not measured as an outside exchange"));
         if (field is not null)
             yield return new(new($"弾性体（{elastic.Length}個）", $"Elastic bodies ({elastic.Length})"), field.Method,
                 new("最も速い物体の速さ ÷ 光速", "Fastest body ÷ speed of light"), fastest / light, 0.01);
@@ -1153,6 +1151,15 @@ public sealed class SceneWorld : IWorld
     }
 
     /// <summary>空気と同じ重さの気体とみなした音速 [m/s]。</summary>
+    /// <summary>材質に連動している熱伝導率と比熱が温度の表を持てば、計算中の温度で読む。上書きした値は変えない。</summary>
+    private static HeatCurves? HeatCurvesOf(Scene scene, SceneObject node, Trait trait)
+    {
+        var material = Materials.Of(node);
+        HeatCurve? Curve(string key) => trait.Follows(key) && Materials.Read(scene, material, key)?.Entry.Table is { IsEmpty: false } table ? new(table) : null;
+        var (conductivity, capacity) = (Curve("conductivity"), Curve("capacity"));
+        return conductivity is null && capacity is null ? null : new(trait.Real("temperature"), conductivity, capacity);
+    }
+
     private static double GasSpeed(SceneObject gas, double temperature) => Math.Sqrt(gas.Trait(TraitKeys.Gas)!.Real("ratio") * 287 * temperature);
 
     private static double Volume(BodyShape s) => (s.Max.X - s.Min.X) * (s.Max.Y - s.Min.Y) * (s.Max.Z - s.Min.Z);

@@ -38,6 +38,13 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
     }
 
     /// <summary>エディタの中身を入れ替え、続きを打てるように末尾へ移る。打つと括弧が補われるので、直接入れる。</summary>
+    private static async Task Until(Func<Task<bool>> reached)
+    {
+        for (var i = 0; i < 100 && !await reached(); i++)
+            await Task.Delay(100);
+        Assert.True(await reached());
+    }
+
     private static async Task Replace(IPage page, string text)
     {
         await page.GetByTestId("learning-source").Locator(".view-lines").ClickAsync();
@@ -140,6 +147,8 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
             await page.GetByTestId($"learning-{id}").FillAsync(value);
             await page.GetByTestId($"learning-{id}").BlurAsync();
         }
+        // 入れた数がバックエンドに届いたことを確かめてから実行する。届かなければ、ここで失敗する。
+        await Until(async () => await app.Learning.GetAsync(new()) is { Units: 8, ImageSize: 8 });
         await page.GetByTestId("learning-run").ClickAsync();
         var status = page.GetByTestId("learning-status");
         await Expect(status).ToContainTextAsync(new Regex("8 ユニット  更新 [1-9]"), new() { Timeout = 60000 });
@@ -209,7 +218,8 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
             await page.GetByTestId("learning-run").ClickAsync();
             await Expect(status).ToContainTextAsync(new Regex("8 ユニット  更新 [1-9]"), new() { Timeout = 60000 });
             await page.GetByTestId("learning-stop").ClickAsync();
-            await Expect(status).ToHaveCountAsync(0);
+            // 止めるのは進行中の更新が終わってから。負荷が高いと数秒かかる。
+            await Expect(status).ToHaveCountAsync(0, new() { Timeout = 30000 });
             await page.GetByTestId("inspect-scene").ClickAsync();
             await page.GetByTestId("learning-open").ClickAsync();
             await page.GetByTestId("learning-carry-clear").ClickAsync();
@@ -250,7 +260,8 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
             await page.GetByTestId("learning-run").ClickAsync();
             await Expect(status).ToContainTextAsync(new Regex("8 ユニット  更新 [1-9]"), new() { Timeout = 60000 });
             await page.GetByTestId("learning-stop").ClickAsync();
-            await Expect(status).ToHaveCountAsync(0);
+            // 止めるのは進行中の更新が終わってから。負荷が高いと数秒かかる。
+            await Expect(status).ToHaveCountAsync(0, new() { Timeout = 30000 });
             await page.GetByTestId("inspect-scene").ClickAsync();
             await page.GetByTestId("learning-open").ClickAsync();
             await Expect(method).ToHaveValueAsync("sac");

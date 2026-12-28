@@ -306,6 +306,38 @@ public sealed class RigidBatchTests : IDisposable
         Assert.True(fine < usual / 4, $"{usual} → {fine}");
     }
 
+    /// <summary>10段の積み上げと、軽い箱2つに1000倍重い箱を積んだ山は、解き残しを作らず、画面（倍精度）でも静止する。</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Tall_stack_and_heavy_box_are_solved(bool heavy)
+    {
+        ContinuumBody Cube(double z, double side, double mass) => Body(SolidShape.Box(Vector3D.One * (side / 2)), At(0, 0, z), 0.5, 0) with { Material = Scenarios.Steel with { Density = mass / (side * side * side) } };
+        ContinuumBody[] bodies = heavy
+            ? [Floor(0.5, 0), Cube(0.05, 0.1, 0.1), Cube(0.15, 0.1, 0.1), Cube(0.3, 0.2, 100)]
+            : [Floor(0.5, 0), .. Enumerable.Range(0, 10).Select(i => Body(SolidShape.Box(new(0.1, 0.1, 0.05)), At(0, 0, 0.05 + 0.1 * i), 0.5, 0))];
+        using var screen = new ScreenBatch(bodies, [.. bodies.Select((_, i) => i)], down, []);
+        for (var i = 0; i < Math.Round(2 / step); i++)
+            screen.Run(step);
+        Assert.Equal(0, screen.Unfinished.Unsettled);
+        for (var b = 1; b < bodies.Length; b++)
+            Assert.InRange(screen.Placement(b).Position.Length, 0, 1e-5);
+    }
+
+    /// <summary>支点のある振り子では、支点が受ける力を外との出入りに数えるので、運動量の変化と一致する。</summary>
+    [Fact]
+    public void Reaction_of_a_pivot_is_counted_as_an_outside_exchange()
+    {
+        ContinuumBody[] bodies = [Body(rod, At(0.25, 0, 0)) with { Pivot = Vector3D.Zero }];
+        using var screen = new ScreenBatch(bodies, [0], down, []);
+        var before = screen.Totals()[0].Momentum;
+        for (var i = 0; i < Math.Round(0.5 / step); i++)
+            screen.Run(step);
+        var change = screen.Totals()[0].Momentum - before;
+        Assert.True(change.Length > 0.1);
+        Assert.InRange((change - screen.Outside.Momentum).Length / change.Length, 0, 1e-3);
+    }
+
     // ---- 世界ごとの違い ----
 
     [Fact]

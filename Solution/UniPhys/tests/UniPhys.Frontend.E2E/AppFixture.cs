@@ -20,6 +20,7 @@ public sealed class AppFixture : IAsyncLifetime
     public SceneService.SceneServiceClient Scenes { get; private set; } = null!;
     public SimulationService.SimulationServiceClient Simulation { get; private set; } = null!;
     public ViewService.ViewServiceClient View { get; private set; } = null!;
+    public LearningService.LearningServiceClient Learning { get; private set; } = null!;
     /// <summary>専用の画面で起動した時のように、画面を閉じるとフロントエンドも終える。</summary>
     public bool ExitWithWindow { get; init; }
     public string Folder => folder.FullName;
@@ -39,7 +40,7 @@ public sealed class AppFixture : IAsyncLifetime
         Start("Frontend", $"--port={frontend}", $"--backend=http://127.0.0.1:{backend}", $"--exit-with-window={ExitWithWindow}");
         await WaitPort(frontend);
         channel = GrpcChannel.ForAddress($"http://127.0.0.1:{backend}");
-        (Scenes, Simulation, View) = (new(channel), new(channel), new(channel));
+        (Scenes, Simulation, View, Learning) = (new(channel), new(channel), new(channel), new(channel));
         url = $"http://localhost:{frontend}";
         playwright = await Playwright.CreateAsync();
         browser = await playwright.Chromium.LaunchAsync();

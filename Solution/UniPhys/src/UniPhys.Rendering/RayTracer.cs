@@ -97,14 +97,14 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     /// <param name="joints">関節の印を重ねるか。</param>
     /// <param name="smooth">輪郭の画素に光線を足し、間接光のざらつきを均すか。画面に出す時に使う。</param>
     /// <param name="playing">再生中の画像か。周りの光と間接光の光線を減らして速く描く。ざらつきは増えるが、明るさは偏らない。</param>
-    public Image Render(Scene scene, Camera camera, int width, int height, Gizmo? gizmo = null, byte[]? reuse = null, IReadOnlyDictionary<Guid, Surface>? surfaces = null, HeatMap? heat = null, bool joints = false, bool smooth = false, bool playing = false) =>
-        Draw(scene, new(camera, width, height), camera, height, gizmo, reuse, surfaces, heat, joints: joints, smooth: smooth, paths: playing ? PlayingPaths : Paths, playing: playing)!;
+    public Image Render(Scene scene, Camera camera, int width, int height, Gizmo? gizmo = null, byte[]? reuse = null, IReadOnlyDictionary<Guid, Surface>? surfaces = null, HeatMap? heat = null, bool joints = false, bool smooth = false, bool playing = false, IReadOnlyList<(Vector3D Min, Vector3D Max)>? boxes = null) =>
+        Draw(scene, new(camera, width, height), camera, height, gizmo, reuse, surfaces, heat, joints: joints, smooth: smooth, paths: playing ? PlayingPaths : Paths, playing: playing, boxes: boxes)!;
 
     /// <summary>直前の Render と同じ画面に、画素の中の別の場所を通る光線を1本ずつ加え、平均した画像にする。輪郭や影のぎざぎざが減る。</summary>
     /// <param name="sample">何本目の光線か。Render が 0 で、1 から順に呼ぶ。</param>
     /// <param name="read">画像を読み出すか。読み出さない時は null を返す。</param>
-    public Image? Refine(int sample, bool read, Scene scene, Camera camera, int width, int height, Gizmo? gizmo = null, byte[]? reuse = null, IReadOnlyDictionary<Guid, Surface>? surfaces = null, HeatMap? heat = null, bool joints = false, bool smooth = false) =>
-        Draw(scene, new CameraData(camera, width, height, shift: (Halton(sample, 2) - 0.5, Halton(sample, 3) - 0.5)) with { GlossRays = RefineGlossRays, GlossSample = sample }, camera, height, gizmo, reuse, surfaces, heat, sample, read, joints, smooth: smooth);
+    public Image? Refine(int sample, bool read, Scene scene, Camera camera, int width, int height, Gizmo? gizmo = null, byte[]? reuse = null, IReadOnlyDictionary<Guid, Surface>? surfaces = null, HeatMap? heat = null, bool joints = false, bool smooth = false, IReadOnlyList<(Vector3D Min, Vector3D Max)>? boxes = null) =>
+        Draw(scene, new CameraData(camera, width, height, shift: (Halton(sample, 2) - 0.5, Halton(sample, 3) - 0.5)) with { GlossRays = RefineGlossRays, GlossSample = sample }, camera, height, gizmo, reuse, surfaces, heat, sample, read, joints, smooth: smooth, boxes: boxes);
 
     /// <summary>0〜1 をむらなく埋める数列。</summary>
     private static double Halton(int index, int radix)
@@ -126,7 +126,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         return image;
     }
 
-    private Image? Draw(Scene scene, CameraData view, Camera camera, int height, Gizmo? gizmo, byte[]? reuse, IReadOnlyDictionary<Guid, Surface>? surfaces, HeatMap? heat, int sample = 0, bool read = true, bool joints = false, int rays = LightRays, int paths = Paths, bool smooth = false, bool raw = false, bool playing = false)
+    private Image? Draw(Scene scene, CameraData view, Camera camera, int height, Gizmo? gizmo, byte[]? reuse, IReadOnlyDictionary<Guid, Surface>? surfaces, HeatMap? heat, int sample = 0, bool read = true, bool joints = false, int rays = LightRays, int paths = Paths, bool smooth = false, bool raw = false, bool playing = false, IReadOnlyList<(Vector3D Min, Vector3D Max)>? boxes = null)
     {
         var width = view.Width;
         var start = Stopwatch.GetTimestamp();
@@ -162,15 +162,15 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             AddBounced(blocks, carry ? view with { Frame = frames++ % 256 } : view, carry ? (objects, Look(camera, lights, shapes)) : null, shapes, sample, paths, !smooth ? 0 : carry ? 3 : sample < 4 ? 4 : sample < 16 ? 3 : sample < 64 ? 2 : 0, things, lamps, tree, faces, tables);
         // 重ね合わせまでデバイスで行い、読み出しと圧縮を1枚で済ませる。
         var slices = surfaces is null ? null : scene.InTreeOrder().Select(n => surfaces.GetValueOrDefault(n.Id)?.Slice).OfType<FieldSlice>().ToArray();
-        var overlaid = scene.View.ShowGrid || scene.View.ShowAxes || slices is { Length: > 0 } || joints || gizmo is not null;
+        var overlaid = scene.View.ShowGrid || scene.View.ShowAxes || slices is { Length: > 0 } || joints || boxes is { Count: > 0 } || gizmo is not null;
         if (overlaid)
             color!.View.CopyTo(accelerator.DefaultStream, (covered ??= accelerator.Allocate1D<uint>(color.Length)).View);
         if (scene.View.ShowGrid || scene.View.ShowAxes)
             guide(blocks, blockSize, view, GuideData.Create(scene.View, camera), depth!.View, normal!.View, color!.View);
         if (slices is { Length: > 0 })
             paint.Draw(blocks, blockSize, view, camera, slices, depth!.View, color!.View);
-        if (joints)
-            marks.Draw(blocks, blockSize, view, camera, scene, color!.View);
+        if (joints || boxes is { Count: > 0 })
+            marks.Draw(blocks, blockSize, view, camera, scene, joints, boxes ?? [], color!.View);
         if (gizmo is not null)
             handle(blocks, blockSize, view, GizmoData.Create(gizmo, camera, width, height), color!.View);
         if (overlaid)
