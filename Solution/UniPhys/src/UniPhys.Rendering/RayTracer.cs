@@ -35,8 +35,11 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
 
     private const int CpuBlockSize = 256;
 
-    /// <summary>1本の光線が、透明な物体の表面に当たる回数の上限。</summary>
-    private const int MostCrossings = 8;
+    /// <summary>1本の光線をたどる区間の数の上限。向かい合った鏡のように、光がほとんど弱まらない時に打ち切る。</summary>
+    private const int MostCrossings = 64;
+
+    /// <summary>これより小さい割合の光は追わない。画面の明るい所の値の1段より小さい。</summary>
+    private const float Faint = 1f / 1024f;
 
     /// <summary>止まっている画面で、1画素に通す光線の数。</summary>
     public const int FullSamples = 16;
@@ -588,6 +591,8 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
                 if (along > 0f)
                     left = left.Times(kept.Remaining(hit.T));
                 left *= 1f - Optics.Reflectance(XMath.Abs(along), 1f, kept.Index);
+                if (XMath.Max(left.X, XMath.Max(left.Y, left.Z)) < Faint)
+                    break;
                 var step = hit.T * (1f + 1e-5f) + 1e-6f;
                 from += step;
                 entry += kept.ToLocal(direction * step) + kept.Drift * step;
@@ -638,17 +643,32 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     /// <summary>透明な物体を横切り、映る面で反射しながら光線を追い、見える光の量を求める。</summary>
     /// <param name="inside">始点を囲む透明な物体の番号。無ければ −1。</param>
     /// <param name="length">カメラから始点までの道のり。画素の幅を求めるのに使う。</param>
-    /// <remarks>面に当たるたびに、反射と屈折のうち割合の大きい方だけを追う。両方を追うと、光線の数が面の数だけ倍になる。</remarks>
+    /// <remarks>
+    /// 透明な面では、反射と屈折の両方を追う。割合の大きい方を続けて追い、小さい方は <see cref="Branches"/> に残して後で追う。
+    /// 残りの割合が <see cref="Faint"/> より小さい光は追わないので、枝の数は面の数だけ倍にはならない。
+    /// </remarks>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static Float3 Follow(Float3 start, Float3 d, int inside, float length, float arriving, int hide, int most, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth)
     {
         var left = new Float3(1f, 1f, 1f);
         var light = new Float3(0f, 0f, 0f);
+        var branches = new Branches();
+        var shown = hide;
+        var ended = false;
         for (var k = 0; k < MostCrossings; k++)
         {
+            if (ended)
+            {
+                if (!branches.Take(out var next))
+                    break;
+                (start, d, left, inside, length, hide, ended) = (next.Start, next.D, next.Left, next.Inside, next.Length, shown, false);
+            }
             var (hit, id) = Nearest(start, d, length, camera, shapes, nodes, triangles);
             if (id < 0)
-                break;
+            {
+                ended = true;
+                continue;
+            }
             length += hit.T;
             if (inside >= 0)
                 left = left.Times(shapes[inside].Remaining(hit.T));
@@ -672,7 +692,10 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
                     light += left.Times(new Float3(1f, 1f, 1f) - share).Times(seen);
                 }
                 if (!shapes[id].Mirrors)
-                    break;
+                {
+                    ended = true;
+                    continue;
+                }
                 var to1 = new Float3(0f, 0f, 0f);
                 if (rough > 0f)
                 {
@@ -680,27 +703,43 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
                     var (u, w) = AreaLight.Spread(k, AreaLight.Seed(p, 101));
                     (to1, share) = Scattered(shapes[id], shade, d * -1f, u, w, warmth);
                     if (!(Float3.Dot(to1, n) > 0f))
-                        break;
+                    {
+                        ended = true;
+                        continue;
+                    }
                     hide = Hidden(rough);
                 }
                 left = left.Times(share);
                 // 画面の値の1段より小さくなった反射は、追わない。
-                if (XMath.Max(left.X, XMath.Max(left.Y, left.Z)) < 1f / 1024f)
-                    break;
+                if (XMath.Max(left.X, XMath.Max(left.Y, left.Z)) < Faint)
+                {
+                    ended = true;
+                    continue;
+                }
                 d = rough > 0f ? to1 : Optics.Reflected(d, shade, n);
                 start = Leave(p, d, length, camera);
                 continue;
             }
             var leaves = id == inside;
             var (from, to) = (inside >= 0 ? shapes[inside].Index : 1f, leaves ? 1f : shapes[id].Index);
-            if (Optics.Reflectance(-Float3.Dot(shade, d), from, to) > 0.5f)
+            var reflectance = Optics.Reflectance(-Float3.Dot(shade, d), from, to);
+            var back = Optics.Reflected(d, shade, n);
+            var on = Optics.Refracted(d, shade, from / to);
+            var through = leaves ? -1 : id;
+            var reflects = reflectance > 0.5f;
+            var weak = left * (reflects ? 1f - reflectance : reflectance);
+            if (XMath.Max(weak.X, XMath.Max(weak.Y, weak.Z)) >= Faint)
             {
-                d = Optics.Reflected(d, shade, n);
-                start = Leave(p, d, length, camera);
-                continue;
+                var other = reflects ? on : back;
+                branches.Add(new Branch(Leave(p, other, length, camera), other, weak, reflects ? through : inside, length));
             }
-            (d, inside) = (Optics.Refracted(d, shade, from / to), leaves ? -1 : id);
+            left *= reflects ? reflectance : 1f - reflectance;
+            if (!reflects)
+                (d, inside) = (on, through);
+            else
+                d = back;
             start = Leave(p, d, length, camera);
+            ended = XMath.Max(left.X, XMath.Max(left.Y, left.Z)) < Faint;
         }
         return light;
     }
