@@ -1228,6 +1228,18 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
                 c.WV(up, c.WV(up) + force);
                 c.WV(up + 3, c.WV(up + 3) + moment + Vec3<T>.Cross(Between(c, root, b), force));
             }
+            else if (Joint(c, b) >= 0)
+            {
+                // 空間や動かない物につないだ関節が受ける力積は、系の外との出入り。重心は、進む間の中ほどの位置で代表する。
+                var at = Center(c, b) + Fraction(c, b) - Velocity(c, b) * (time * N(0.5));
+                var turned = moment + Vec3<T>.Cross(at, force);
+                AddTo(c, Wall, force.X);
+                AddTo(c, Wall + 1, force.Y);
+                AddTo(c, Wall + 2, force.Z);
+                AddTo(c, Wall + 3, turned.X);
+                AddTo(c, Wall + 4, turned.Y);
+                AddTo(c, Wall + 5, turned.Z);
+            }
             var kind = Joint(c, b);
             if (kind < 0)
                 continue;

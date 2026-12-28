@@ -378,6 +378,22 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         ordered = true;
     }
 
+    /// <summary>
+    /// 物体（の属するまとまり）に、外から働かせ続ける力（重心にかかる）とトルクを決める。次に決め直すまで働く。動かない物には何もしない。
+    /// </summary>
+    public void SetLoad(int world, int body, Vector3D push, Vector3D torque)
+    {
+        var b = parts[body].Body;
+        if (b >= at.Bodies)
+            return;
+        FetchOrders();
+        double[] values = [push.X, push.Y, push.Z, torque.X, torque.Y, torque.Z];
+        for (var i = 0; i < values.Length; i++)
+            mirrorOrders[Index(world, b * BatchSize.Order + BatchSize.Push + i, firstOrders.Length)] = TReal.From(values[i]);
+        (data.At.Pushed, data.At.Charged) = (1, 1);
+        ordered = true;
+    }
+
     /// <summary>物体の、初めの位置から今の位置への移動と回転。</summary>
     public Pose Placement(int world, int body)
     {
