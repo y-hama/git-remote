@@ -58,7 +58,7 @@ public struct FemViews<T> where T : unmanaged, INumber<T>
 /// ずれの力は跳び蛙の方法で陽的に、体積の力（要素の平均）は前後の平均で陰的に解く。刻みは横波の速さと、今の要素の大きさで決まる。
 /// 値は、長さは一番短い辺、速さは横波の速さ、密度は物体の密度を単位にして持つ。位置は変形していない形からの変位で持ち、FP32 で小さな変形が失われないようにする。
 /// </remarks>
-public sealed class FemSolver<T, TReal> : IDisposable where T : unmanaged, INumber<T> where TReal : struct, IReal<T>
+public sealed partial class FemSolver<T, TReal> : IDisposable where T : unmanaged, INumber<T> where TReal : struct, IReal<T>
 {
     private const double Courant = 0.4;
     private const int MostIterations = 500;
@@ -75,7 +75,7 @@ public sealed class FemSolver<T, TReal> : IDisposable where T : unmanaged, INumb
     private readonly Reduction<T> reduction;
     private readonly ObstacleBuffer<T, TReal> obstacles;
     private readonly MemoryBuffer1D<FemContact<T>, Stride1D.Dense> contacts;
-    private readonly MemoryBuffer1D<Vec3<T>, Stride1D.Dense> wanted;
+    private readonly MemoryBuffer1D<Vec3<T>, Stride1D.Dense> wanted, external;
     private readonly MemoryBuffer1D<FemFriction<T>, Stride1D.Dense> friction;
     private readonly MemoryBuffer1D<T, Stride1D.Dense> changed;
     private readonly Action<Index1D, FemViews<T>, ArrayView<Obstacle<T>>, ArrayView<T>, int, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, T, ArrayView<FemContact<T>>> detect;
@@ -190,11 +190,13 @@ public sealed class FemSolver<T, TReal> : IDisposable where T : unmanaged, INumb
         spread = accelerator.LoadKernel<FemViews<T>, T, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>>(ApplyKernel);
         scale = accelerator.LoadKernel<ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>>(ScaleKernel);
 
+        domainLow = domain.Low;
         var units = new ContinuumUnits(length, speed, density);
         source = obstacles;
         this.obstacles = new(accelerator, units, obstacles, domain.Low, domain.High - domain.Low);
         contact ??= new();
         friction = Hold(this.obstacles.Contacts.Select(c => new FemFriction<T> { Static = TReal.From(c.StaticWith(contact)), Sliding = TReal.From(c.FrictionWith(contact)) }).DefaultIfEmpty().ToArray()).Buffer;
+        external = Keep<Vec3<T>>(nodes);
         (contacts, wanted, changed) = (Keep<FemContact<T>>(nodes), Keep<Vec3<T>>(nodes), Keep<T>((nodes + block - 1) / block));
         detect = accelerator.LoadKernel<FemViews<T>, ArrayView<Obstacle<T>>, ArrayView<T>, int, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, T, ArrayView<FemContact<T>>>(DetectKernel);
         hold = accelerator.LoadKernel<ArrayView<FemContact<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>>(HoldKernel);
@@ -210,6 +212,7 @@ public sealed class FemSolver<T, TReal> : IDisposable where T : unmanaged, INumb
     }
 
     private readonly IObstacles? source;
+    private readonly Vector3D domainLow;
     private Vector3D Gravity { get; }
     private Vec3<T> Down => new(TReal.From(Gravity.X), TReal.From(Gravity.Y), TReal.From(Gravity.Z));
 
@@ -234,6 +237,7 @@ public sealed class FemSolver<T, TReal> : IDisposable where T : unmanaged, INumb
         var half = TReal.From(dt / 2);
         // 速度を半ステップ、今のずれの力と重力で進める。
         add(nodes, views, half, force.View, velocity.View);
+        add(nodes, views, half, external.View, velocity.View);
         velocity.View.CopyTo(middle.View);
         // 中ほどの形で体積の力の向きを決め、圧力は前と後の平均にする。
         Evaluate(displacement, middle, dt / 2, halfway, scalar);
@@ -253,6 +257,7 @@ public sealed class FemSolver<T, TReal> : IDisposable where T : unmanaged, INumb
         pressed(elements, views, TReal.From(lambda), strained.View, pressure.View);
         gather(nodes, views, present.View, force.View, Down);
         add(nodes, views, half, force.View, velocity.View);
+        add(nodes, views, half, external.View, velocity.View);
         if (obstacles.Count > 0)
         {
             // 押し合う節点は相手へ向かう速度を残さず、摩擦をかけて、受けた力積を相手に返す。

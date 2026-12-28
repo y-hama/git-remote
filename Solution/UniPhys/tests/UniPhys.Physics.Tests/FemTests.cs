@@ -107,6 +107,32 @@ public class FemTests
         Assert.InRange(solver.Energy() / start, 0.98, 1.02);
     }
 
+    /// <summary>水に沈めた球の動き出しの加速度は、広い水の中の理論 (ρ水 − ρ球) g / (ρ球 + ρ水/2) に近い。軽い球は浮き、重い球は沈む。</summary>
+    [Theory]
+    [InlineData(400.0)]
+    [InlineData(1600.0)]
+    public void A_ball_in_water_starts_to_move_with_buoyancy_and_added_mass(double density)
+    {
+        using var devices = new ComputeDevices(cpuOnly: true);
+        var accelerator = devices.AcceleratorFor(DeviceRole.Physics);
+        const double radius = 0.05, width = 0.4;
+        var center = new Vector3D(0.2, 0.2, 0.17);
+        var h = width / 32;
+        var mesh = FemMesh.From(p => ((p - center).Length - radius, (p - center) * (1 / Math.Max((p - center).Length, 1e-9))),
+            center - new Vector3D(radius, radius, radius), center + new Vector3D(radius, radius, radius), h);
+        var gravity = new Vector3D(0, 0, -9.80665);
+        using var solver = new FemSolver<float, Fp32>(accelerator, mesh.Points, mesh.Cells, new ElasticMaterial(density, 4e5, 0.4), _ => default, gravity) { PieceSize = h };
+        var grid = new FluidGrid(32, 32, 32, h, FluidEdge.Wall, FluidEdge.Wall, FluidEdge.Wall);
+        using var water = new WaterSolver<float, Fp32>(accelerator, grid, FluidMaterial.Water with { Viscosity = 0 }, p => p.Z < 0.3 && (p - center).Length > radius ? 1 : 0, _ => default, gravity, longest: 0.002, soft: solver);
+        var mass = solver.Masses();
+        double Rise() => solver.Velocities().Zip(mass, (v, m) => v.Z * m).Sum() / mass.Sum();
+        water.RunUntil(0.01);
+        var before = Rise();
+        water.RunUntil(0.05);
+        var theory = (998.2 - density) / (density + 998.2 / 2) * 9.80665;
+        Assert.InRange((Rise() - before) / 0.04 / theory, 0.9, 1.1);
+    }
+
     private static (Vector3D[], int[]) Ball(Vector3D center, double r, double h)
     {
         var k = Math.Max(2, (int)Math.Round(r / h)); var a = 0.5 * r; var layers = Math.Max(1, (int)Math.Round(0.45 * r / h));
