@@ -1,6 +1,7 @@
 using ILGPU;
 using ILGPU.Algorithms;
 using ILGPU.Runtime;
+using UniPhys.Compute;
 
 namespace UniPhys.Rendering;
 
@@ -27,11 +28,11 @@ public sealed partial class RayTracer
     /// <summary>映り込みを求めてノイズを除き、映り込み抜きで描いた画像に加える。</summary>
     private void DenoiseGloss(int blocks, CameraData view, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> table)
     {
-        reflect ??= accelerator.LoadAutoGroupedStreamKernel<Index1D, int, CameraData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<int>, ArrayView<Float3>, ArrayView<float>>(ReflectBlock);
-        level ??= accelerator.LoadAutoGroupedStreamKernel<Index1D, int, int, CameraData, ArrayView<ShapeData>, ArrayView<Float3>, ArrayView<Float3>, ArrayView<int>, ArrayView<float>, ArrayView<Float3>, ArrayView<Float3>>(LevelBlock);
-        prepare ??= accelerator.LoadAutoGroupedStreamKernel<Index1D, int, int, ArrayView<Float3>, ArrayView<float>, ArrayView<int>, ArrayView<Float3>>(GuideToneBlock);
+        reflect ??= accelerator.LoadKernel<int, CameraData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<int>, ArrayView<Float3>, ArrayView<float>>(ReflectBlock);
+        level ??= accelerator.LoadKernel<int, int, CameraData, ArrayView<ShapeData>, ArrayView<Float3>, ArrayView<Float3>, ArrayView<int>, ArrayView<float>, ArrayView<Float3>, ArrayView<Float3>>(LevelBlock);
+        prepare ??= accelerator.LoadKernel<int, int, ArrayView<Float3>, ArrayView<float>, ArrayView<int>, ArrayView<Float3>>(GuideToneBlock);
         toneGuide ??= accelerator.Allocate1D<Float3>(color!.Length);
-        brighten ??= accelerator.LoadAutoGroupedStreamKernel<Index1D, int, float, ArrayView<Float3>, ArrayView<uint>>(BrightenBlock);
+        brighten ??= accelerator.LoadKernel<int, float, ArrayView<Float3>, ArrayView<uint>>(BrightenBlock);
         reflected ??= accelerator.Allocate1D<Float3>(color!.Length);
         variance ??= accelerator.Allocate1D<float>(color!.Length);
         softA ??= accelerator.Allocate1D<Float3>(color!.Length);

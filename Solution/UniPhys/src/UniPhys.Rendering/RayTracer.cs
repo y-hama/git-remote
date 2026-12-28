@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using UniPhys.Compute;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using ILGPU;
@@ -16,15 +17,15 @@ public sealed record Image(int Width, int Height, byte[] Rgba);
 public sealed partial class RayTracer(Accelerator accelerator, Func<string, MeshBvh?> meshes) : IDisposable
 {
     private readonly Action<Index1D, int, CameraData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<uint>, ArrayView<float>, ArrayView<Float3>, ArrayView<int>> trace =
-        accelerator.LoadAutoGroupedStreamKernel<Index1D, int, CameraData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<uint>, ArrayView<float>, ArrayView<Float3>, ArrayView<int>>(TraceBlock);
+        accelerator.LoadKernel<int, CameraData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<uint>, ArrayView<float>, ArrayView<Float3>, ArrayView<int>>(TraceBlock);
     private readonly Action<Index1D, int, CameraData, GuideData, ArrayView<float>, ArrayView<Float3>, ArrayView<uint>> guide =
-        accelerator.LoadAutoGroupedStreamKernel<Index1D, int, CameraData, GuideData, ArrayView<float>, ArrayView<Float3>, ArrayView<uint>>(GuideBlock);
+        accelerator.LoadKernel<int, CameraData, GuideData, ArrayView<float>, ArrayView<Float3>, ArrayView<uint>>(GuideBlock);
     private readonly Action<Index1D, int, CameraData, GizmoData, ArrayView<uint>> handle =
-        accelerator.LoadAutoGroupedStreamKernel<Index1D, int, CameraData, GizmoData, ArrayView<uint>>(GizmoBlock);
-    private readonly Action<Index1D, int, int, ArrayView<uint>, ArrayView<Float3>> add = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, int, ArrayView<uint>, ArrayView<Float3>>(AddBlock);
-    private readonly Action<Index1D, int, float, ArrayView<Float3>, ArrayView<uint>> average = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, float, ArrayView<Float3>, ArrayView<uint>>(AverageBlock);
+        accelerator.LoadKernel<int, CameraData, GizmoData, ArrayView<uint>>(GizmoBlock);
+    private readonly Action<Index1D, int, int, ArrayView<uint>, ArrayView<Float3>> add = accelerator.LoadKernel<int, int, ArrayView<uint>, ArrayView<Float3>>(AddBlock);
+    private readonly Action<Index1D, int, float, ArrayView<Float3>, ArrayView<uint>> average = accelerator.LoadKernel<int, float, ArrayView<Float3>, ArrayView<uint>>(AverageBlock);
     private readonly Action<Index1D, CameraData, int, ArrayView<ShapeData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<int>> pick =
-        accelerator.LoadAutoGroupedStreamKernel<Index1D, CameraData, int, ArrayView<ShapeData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<int>>(PickKernel);
+        accelerator.LoadKernel<CameraData, int, ArrayView<ShapeData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<int>>(PickKernel);
 
     /// <summary>
     /// 1回のカーネル呼び出しで描く画素の数。CPU では呼び出しの手間が画素の計算より重いため、まとめて描く。

@@ -1,4 +1,5 @@
 using System.Numerics;
+using UniPhys.Compute;
 using ILGPU;
 using ILGPU.Algorithms;
 using ILGPU.Runtime;
@@ -127,14 +128,14 @@ public sealed class HeatSolver<T, TReal> : IDisposable
         melted = accelerator.Allocate1D(Array.ConvertAll([.. initial.Index()], t => made[t.Index].Latent > 0 && t.Item > made[t.Index].Melting ? T.One : T.Zero));
         (now, changed) = (Empty(), accelerator.Allocate1D<int>(1));
         if (melts)
-            change = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, T, ArrayView<HeatCell<T>>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<int>>(ChangeBlock);
+            change = accelerator.LoadKernel<int, T, ArrayView<HeatCell<T>>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<int>>(ChangeBlock);
         given = new double[count];
         sums = accelerator.Allocate1D<T>(blocks);
-        flow = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, T, T, T, ArrayView<HeatCell<T>>, ArrayView<HeatTouch<T>>, ArrayView<HeatLink<T>>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>>(FlowBlock);
-        apply = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, T, ArrayView<HeatCell<T>>, ArrayView<HeatTouch<T>>, ArrayView<HeatLink<T>>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>>(ApplyBlock);
-        descend = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, T, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>>(DescendBlock);
-        aim = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, T, ArrayView<T>, ArrayView<T>, ArrayView<T>>(AimBlock);
-        combine = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, T, T, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>>(CombineBlock);
+        flow = accelerator.LoadKernel<int, T, T, T, ArrayView<HeatCell<T>>, ArrayView<HeatTouch<T>>, ArrayView<HeatLink<T>>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>>(FlowBlock);
+        apply = accelerator.LoadKernel<int, T, ArrayView<HeatCell<T>>, ArrayView<HeatTouch<T>>, ArrayView<HeatLink<T>>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>>(ApplyBlock);
+        descend = accelerator.LoadKernel<int, T, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>>(DescendBlock);
+        aim = accelerator.LoadKernel<int, T, ArrayView<T>, ArrayView<T>, ArrayView<T>>(AimBlock);
+        combine = accelerator.LoadKernel<int, T, T, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>>(CombineBlock);
     }
 
     public double Time { get; private set; }
