@@ -521,7 +521,7 @@ message DeviceList { repeated DeviceData devices = 1; repeated string roles = 2;
 message DeviceData { string id = 1; string name = 2; string kind = 3; int64 memory_bytes = 4; string failure = 5; }
 message AssignRequest { int32 role = 1; string device = 2; }
 
-// ---- 計算の細かさ（Project.md D-297）----
+// ---- 計算の細かさ（Project.md D-299）----
 
 message DetailRequest {
   int32 finest = 1;    // 測る、いちばん細かい段階
