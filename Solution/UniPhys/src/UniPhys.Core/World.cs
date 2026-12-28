@@ -124,6 +124,8 @@ public sealed record WorldView(ImmutableDictionary<Guid, Pose> Poses, ImmutableD
     /// <summary>変形しうる物体の、今の表面。元の形のままの物体は入れない。</summary>
     public ImmutableDictionary<Guid, Surface> Surfaces { get; init; } = ImmutableDictionary<Guid, Surface>.Empty;
     public ImmutableArray<Approximation> Approximations { get; init; } = [];
+    /// <summary>条件や「時間」の特性で、今は無い物。後で現れることがある。これらは Bodies に入れない。</summary>
+    public ImmutableArray<Guid> Absent { get; init; } = [];
     /// <summary>温度の分布。温度を計算する物体が無ければ null。</summary>
     public HeatMap? Heat { get; init; }
     /// <summary>次の状態までの時間 [s]。過去の動きを持つ時だけ使う。</summary>

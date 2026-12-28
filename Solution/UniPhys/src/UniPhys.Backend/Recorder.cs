@@ -144,7 +144,8 @@ public sealed class Recorder
         {
             series.Add(row);
         }
-        catch (IOException e)
+        // 計算のスレッドで呼ぶので、CSV のどんな失敗も録画の失敗にとどめ、計算は止めない。
+        catch (Exception e)
         {
             failure ??= e;
         }
