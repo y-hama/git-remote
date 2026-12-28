@@ -42,7 +42,7 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
     {
         if (e.Recording)
             return Recording;
-        e.Replace(Scene.Create(), null);
+        e.Replace(Scene.CreateForViewing(), null);
         return Applied;
     });
 
@@ -596,6 +596,27 @@ public sealed class ViewApi(Engine engine) : ViewService.ViewServiceBase
             }
             if (r.HasShowHeat) view = view with { ShowHeat = r.ShowHeat };
             if (r.HasDenoise) view = view with { Denoise = r.Denoise };
+            if (r.HasAutoExposure) view = view with { AutoExposure = r.AutoExposure };
+            if (r.HasExposureStops)
+            {
+                if (!ViewSettings.CanExpose(r.ExposureStops))
+                    return new EditOutcome(EditStatus.Invalid, new(null, null, new("露出の補正は、−16 段から 16 段までにしてください", "The exposure compensation must be from −16 to 16 stops"))).ToProto();
+                view = view with { ExposureStops = r.ExposureStops };
+            }
+            if (r.HasSurroundings)
+            {
+                var around = (Core.Surroundings)r.Surroundings;
+                if (!Enum.IsDefined(around))
+                    return new EditOutcome(EditStatus.Invalid, new(null, null, new("周りの光の種類が正しくありません", "Unknown surroundings"))).ToProto();
+                if (around != view.Surroundings)
+                    view = view with { Surroundings = around, SurroundingsLux = around == Core.Surroundings.Sky ? ViewSettings.SkyLux : ViewSettings.RoomLux };
+            }
+            if (r.HasSurroundingsLux)
+            {
+                if (!ViewSettings.CanSurround(r.SurroundingsLux))
+                    return new EditOutcome(EditStatus.Invalid, new(null, null, new("周りの光の明るさは、0 lx から 200000 lx までにしてください", "The brightness of the surroundings must be from 0 lx to 200000 lx"))).ToProto();
+                view = view with { SurroundingsLux = r.SurroundingsLux };
+            }
             if (r.HasShowTrail) view = view with { ShowTrail = r.ShowTrail };
             if (r.HasLightSpeed)
             {

@@ -14,8 +14,8 @@ public sealed record DistanceSamples(Vector3D Low, double Spacing, int X, int Y,
 /// <summary>弾性体が触れる剛体の、変わらない性質（SI 単位）。</summary>
 /// <param name="Size">Box は辺の半分、Sphere は (半径)、Cylinder と Cone は (半径, 高さの半分)、Torus は (中心の円の半径, 管の半径)。</param>
 /// <param name="Radius">形の原点を中心として、形を囲む球の半径。</param>
-/// <param name="Friction">摩擦係数。</param>
-public sealed record ObstacleForm(SolidKind Kind, Vector3D Size, double Radius, double Friction, DistanceSamples? Samples = null)
+/// <param name="Contact">接触の性質（摩擦と材質）。</param>
+public sealed record ObstacleForm(SolidKind Kind, Vector3D Size, double Radius, ContactRule Contact, DistanceSamples? Samples = null)
 {
     /// <summary>形の座標の点 p から表面までの、おおよその距離。Sampled では、囲む球までの距離。</summary>
     public double Distance(Vector3D p) => Kind == SolidKind.Sampled ? p.Length - Radius
@@ -57,10 +57,11 @@ public struct Obstacle<T> where T : unmanaged, INumber<T>
     public int Kind;
     /// <summary>IObstacles での番号。</summary>
     public int Id;
+    /// <summary>摩擦係数。物体の組の値を使わないソルバが読む。</summary>
+    public T Friction;
     public Vec3<T> Size, Center, Velocity, Angular;
     /// <summary>形の座標から、領域の座標への回転。</summary>
     public Mat3<T> Axes;
-    public T Friction;
     /// <summary>距離を持つ格子の、最初の番号、大きさ、最初の点、間隔の逆数。</summary>
     public int First, X, Y, Z;
     public Vec3<T> Low;
@@ -204,6 +205,7 @@ public sealed class ObstacleBuffer<T, TReal> : IDisposable where T : unmanaged, 
     {
         (this.source, this.units, this.origin, this.extent) = (source, units, origin, extent);
         var count = source?.Forms.Count ?? 0;
+        Contacts = [.. source?.Forms.Select(f => f.Contact) ?? []];
         var distances = new List<T>();
         kicks = new (Vector3D, Vector3D, Vector3D)[count];
         (all, values) = (new Obstacle<T>[count], new Obstacle<T>[Math.Max(1, count)]);
@@ -211,7 +213,7 @@ public sealed class ObstacleBuffer<T, TReal> : IDisposable where T : unmanaged, 
         {
             var form = source!.Forms[i];
             ref var o = ref all[i];
-            (o.Kind, o.Id, o.Size, o.Friction) = ((int)form.Kind, i, Vector(form.Size * (1 / units.Length)), TReal.From(form.Friction));
+            (o.Kind, o.Id, o.Size, o.Friction) = ((int)form.Kind, i, Vector(form.Size * (1 / units.Length)), TReal.From(form.Contact.Friction));
             if (form.Samples is not { } s)
                 continue;
             (o.First, o.X, o.Y, o.Z, o.Low, o.Density) = (distances.Count, s.X, s.Y, s.Z, Vector(s.Low * (1 / units.Length)), TReal.From(units.Length / s.Spacing));
@@ -223,6 +225,8 @@ public sealed class ObstacleBuffer<T, TReal> : IDisposable where T : unmanaged, 
         sums = accelerator.Allocate1D(read);
     }
 
+    /// <summary>剛体ごとの、接触の性質。<see cref="Obstacle{T}.Id"/> の順。</summary>
+    public IReadOnlyList<ContactRule> Contacts { get; }
     /// <summary>剛体があるか。</summary>
     public bool Any => all.Length > 0;
     /// <summary>今、領域に届いている剛体の数。</summary>

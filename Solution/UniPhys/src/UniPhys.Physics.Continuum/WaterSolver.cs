@@ -205,7 +205,7 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
     private readonly Action<Index1D, int, WaterLinks<T>, T, T, WaterSearch<T>, ArrayView<T>> descend;
     private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>, ArrayView<WaterCell<T>>, WaterLinks<T>> weave;
     private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>, T, ArrayView<WaterCell<T>>, ArrayView<T>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<WaterState<T>>> correct;
-    private readonly Action<Index1D, int, WaterRules<T>, ArrayView<Vec3<T>>, ArrayView<T>> fastest;
+    private readonly Action<Index1D, int, WaterRules<T>, ArrayView<WaterCell<T>>, ArrayView<Vec3<T>>, ArrayView<T>> fastest;
     private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>, ArrayView<WaterCell<T>>, ArrayView<T>, ArrayView<WaterPush<T>>> press;
     private readonly Action<Index1D, int, WaterRules<T>, WaterSolids<T>, T, ArrayView<WaterCell<T>>, ArrayView<WaterPush<T>>> buoy;
     private readonly Action<Index1D, int, int, int, int, WaterSolids<T>, ArrayView<T>, ArrayView<WaterPush<T>>> reply;
@@ -331,7 +331,7 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
         descend = accelerator.LoadKernel<int, WaterLinks<T>, T, T, WaterSearch<T>, ArrayView<T>>(DescendBlock);
         weave = accelerator.LoadKernel<int, WaterRules<T>, WaterSolids<T>, ArrayView<WaterCell<T>>, WaterLinks<T>>(WeaveBlock);
         correct = accelerator.LoadKernel<int, WaterRules<T>, WaterSolids<T>, T, ArrayView<WaterCell<T>>, ArrayView<T>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<WaterState<T>>>(CorrectBlock);
-        fastest = accelerator.LoadKernel<int, WaterRules<T>, ArrayView<Vec3<T>>, ArrayView<T>>(FastestBlock);
+        fastest = accelerator.LoadKernel<int, WaterRules<T>, ArrayView<WaterCell<T>>, ArrayView<Vec3<T>>, ArrayView<T>>(FastestBlock);
         lean = accelerator.LoadKernel<int, T, ArrayView<Vec3<T>>, ArrayView<WaterState<T>>>(LeanBlock);
         note = accelerator.LoadKernel<int, WaterRules<T>, T, ArrayView<WaterState<T>>, ArrayView<WaterCell<T>>, ArrayView<Vec3<T>>>(NoteBlock);
         spread = accelerator.LoadKernel<int, WaterRules<T>, ArrayView<WaterState<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>>(SpreadBlock);
@@ -894,7 +894,7 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
     /// <summary>次のステップの長さ（無次元）。</summary>
     private double Next()
     {
-        fastest(active, blockSize, rules, faces.View, sums.View);
+        fastest(active, blockSize, rules, cells.View, faces.View, sums.View);
         var speed = reduction.Read(sums.View, active, 1, 1, 1, largest: true)[0];
         for (var i = 0; i < bodies.Count; i++)
             speed = Math.Max(speed, motion[i].Linear.Length + motion[i].Angular.Length * (bodies[i].Max - bodies[i].Min).Length / 2 / units.Length);
@@ -2028,11 +2028,17 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
         to[i] = new() { Mass = cells[i].Mass, Momentum = v * cells[i].Mass, Heat = cells[i].Warmth * cells[i].Mass };
     }
 
-    private static void FastestBlock(Index1D block, int size, WaterRules<T> rules, ArrayView<Vec3<T>> faces, ArrayView<T> most)
+    private static void FastestBlock(Index1D block, int size, WaterRules<T> rules, ArrayView<WaterCell<T>> cells, ArrayView<Vec3<T>> faces, ArrayView<T> most)
     {
         var (max, end) = (T.Zero, IntrinsicMath.Min((block + 1) * size, faces.IntLength));
         for (var i = block * size; i < end; i++)
-            max = T.Max(max, T.Max(T.Abs(faces[i].X), T.Max(T.Abs(faces[i].Y), T.Abs(faces[i].Z))));
+        {
+            // 両側に水が無い面は、何も運ばない。残っている古い速さで、時間の刻みを短くしない。
+            int x = i % rules.X, y = i / rules.X % rules.Y, z = i / (rules.X * rules.Y);
+            for (var axis = 0; axis < 3; axis++)
+                if (cells[i].Mass > T.Zero || IsWet(cells[i]) || IsWetAt(cells, rules, x, y, z, axis))
+                    max = T.Max(max, T.Abs(Component(faces[i], axis)));
+        }
         most[block] = max;
     }
 

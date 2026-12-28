@@ -6,7 +6,11 @@
     "activeCamera": null,
     "showGrid": false,
     "showAxes": false,
-    "ambientLight": true,
+    "ambientLight": false,
+    "indirectLight": true,
+    "autoExposure": true,
+    "surroundings": "Room",
+    "surroundingsLux": 300,
     "freeCamera": {
       "target": [
         -0.1,

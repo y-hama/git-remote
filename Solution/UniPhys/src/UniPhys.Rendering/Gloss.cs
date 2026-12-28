@@ -309,7 +309,7 @@ public sealed partial class RayTracer
         for (var i = 0; i < lights.IntLength; i++)
         {
             var l = lights[i];
-            if (l.Kind == LightKind.Ambient || shape.Source == i + 1)
+            if (l.Kind is LightKind.Ambient or LightKind.Sky or LightKind.Room || shape.Source == i + 1)
                 continue;
             if (l.Kind == LightKind.Area)
             {
