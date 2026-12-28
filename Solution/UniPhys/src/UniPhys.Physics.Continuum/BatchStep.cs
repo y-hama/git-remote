@@ -682,6 +682,10 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
             var (arm, normal, scale) = (c.WV(at), c.WV(at + 3), c.W(at + 9));
             SetPoint(c, i * 3, a, b, arm, normal);
             var closing = -Rate(c, i * 3, c.At.FirstRateAt);
+            // 触れた所が横にずれていなければ、静止摩擦で止めておける。
+            T across = Rate(c, i * 3 + 1, c.At.FirstRateAt), along = Rate(c, i * 3 + 2, c.At.FirstRateAt);
+            if (TReal.Sqrt(across * across + along * along) <= N(0.1) * c.W(at + 8))
+                c.W(at + 12, c.F(c.At.FrictionAt + (c.At.Parts + p) * c.At.Parts + q));
             T uu = Softness(c, i * 3 + 1, i * 3 + 1), vv = Softness(c, i * 3 + 2, i * 3 + 2), uv = Softness(c, i * 3 + 1, i * 3 + 2), nn = Softness(c, i * 3, i * 3);
             var half = N(0.5);
             var most = (uu + vv) * half + TReal.Sqrt((uu - vv) * (uu - vv) * half * half + uv * uv);

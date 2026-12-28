@@ -217,11 +217,11 @@ public sealed class MaterialTests
     public void Friction_of_a_pair_comes_from_the_scene_then_from_measurements()
     {
         var scene = Apply(Two(), Choose(A, "steel"), Choose(B, "brass"));
-        Assert.Equal((0.44, FrictionOrigin.Measured), Materials.Friction(scene, "brass", "steel"));
-        Assert.Equal((null, FrictionOrigin.Bodies), Materials.Friction(scene, "oak", "steel"));
+        Assert.Equal((0.44, 0.51, FrictionOrigin.Measured), Materials.Friction(scene, "brass", "steel"));
+        Assert.Equal((null, null, FrictionOrigin.Bodies), Materials.Friction(scene, "oak", "steel"));
         var set = Apply(scene, new SceneEdit.SetFriction("steel", "brass", 0.3));
-        Assert.Equal((0.3, FrictionOrigin.Scene), Materials.Friction(set, "brass", "steel"));
-        Assert.Equal((0.44, FrictionOrigin.Measured), Materials.Friction(Apply(set, new SceneEdit.SetFriction("brass", "steel", null)), "brass", "steel"));
+        Assert.Equal((0.3, null, FrictionOrigin.Scene), Materials.Friction(set, "brass", "steel"));
+        Assert.Equal((0.44, 0.51, FrictionOrigin.Measured), Materials.Friction(Apply(set, new SceneEdit.SetFriction("brass", "steel", null)), "brass", "steel"));
     }
 
     [Fact]
@@ -231,7 +231,7 @@ public sealed class MaterialTests
         var scene = Apply(Two(), new SceneEdit.SetMaterial(mine), Choose(B, "m1"), Choose(A, "steel"), new SceneEdit.SetFriction("m1", "steel", 0.7));
         var read = SceneSerializer.Deserialize(SceneSerializer.Serialize(scene));
         Assert.Equal(mine with { Custom = true }, Assert.Single(read.Materials));
-        Assert.Equal((0.7, FrictionOrigin.Scene), Materials.Friction(read, "steel", "m1"));
+        Assert.Equal((0.7, null, FrictionOrigin.Scene), Materials.Friction(read, "steel", "m1"));
         // その材質の値のままの項目は、材質を書き換えると合わせて変わる。
         Assert.Equal(1300, Dynamics(Apply(read, new SceneEdit.SetMaterial(mine with { Density = 1300 })), B).Real("density"));
         var removed = Apply(read, new SceneEdit.RemoveMaterial("m1"));
