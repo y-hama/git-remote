@@ -39,16 +39,19 @@ public sealed class SeriesWriter : IDisposable
         ("外から受けたエネルギー", "Energy received from outside", "J", t => t.Exchange.ReceivedEnergy),
     ];
 
+    /// <summary>物1つあたりの列の数。位置、回転、速度、角速度の XYZ と、質量、運動エネルギー、弾性エネルギー。</summary>
+    private const int PerBody = 4 * 3 + 3;
+
     private readonly TextWriter writer;
     private readonly Scene scene;
     private readonly ImmutableArray<Guid> bodies;
 
     /// <param name="scene">時刻0のシーン。</param>
-    /// <param name="first">初めの状態。どのオブジェクトの列を作るかを決める。</param>
+    /// <param name="first">初めの状態。どのオブジェクトの列を作るかを決める。今は無く、後で現れる物の列も作る。</param>
     public SeriesWriter(TextWriter writer, Scene scene, WorldView? first, bool english)
     {
         (this.writer, this.scene) = (writer, scene);
-        bodies = first is null ? [] : [.. scene.Nodes.Keys.Where(first.Bodies.ContainsKey).OrderBy(id => scene.Nodes[id].Name, StringComparer.Ordinal).ThenBy(id => id)];
+        bodies = first is null ? [] : [.. scene.Nodes.Keys.Where(id => first.Bodies.ContainsKey(id) || first.Absent.Contains(id)).OrderBy(id => scene.Nodes[id].Name, StringComparer.Ordinal).ThenBy(id => id)];
         string Head(string ja, string en, string unit) => (english ? en : ja) + (unit.Length > 0 ? $" [{unit}]" : "");
         var heads = new List<string> { Head("時刻", "Time", "s") };
         if (first is not null)
@@ -71,19 +74,25 @@ public sealed class SeriesWriter : IDisposable
 
     public void Add(SeriesRow row)
     {
-        var values = new List<double> { row.Time };
+        var values = new List<double?> { row.Time };
         if (row.World is { } world)
         {
-            values.AddRange(totals.Select(t => t.Value(world.Total)));
+            values.AddRange(totals.Select(t => (double?)t.Value(world.Total)));
             foreach (var id in bodies)
             {
-                var (pose, b) = (world.Poses.TryGetValue(id, out var p) ? p : world.Place(scene).WorldPose(id), world.Bodies[id]);
+                // その時刻に無い物の欄は、空にする。
+                if (!world.Bodies.TryGetValue(id, out var b))
+                {
+                    values.AddRange(Enumerable.Repeat<double?>(null, PerBody));
+                    continue;
+                }
+                var pose = world.Poses.TryGetValue(id, out var p) ? p : world.Place(scene).WorldPose(id);
                 foreach (var v in new[] { pose.Position, pose.Rotation.ToEuler() * (180 / Math.PI), b.Velocity, b.AngularVelocity })
-                    values.AddRange([v.X, v.Y, v.Z]);
-                values.AddRange([b.Mass, b.KineticEnergy, b.ElasticEnergy]);
+                    values.AddRange(new double?[] { v.X, v.Y, v.Z });
+                values.AddRange(new double?[] { b.Mass, b.KineticEnergy, b.ElasticEnergy });
             }
         }
-        Line(values.Select(v => v.ToString("R", CultureInfo.InvariantCulture)));
+        Line(values.Select(v => v?.ToString("R", CultureInfo.InvariantCulture) ?? ""));
     }
 
     private void Line(IEnumerable<string> cells)

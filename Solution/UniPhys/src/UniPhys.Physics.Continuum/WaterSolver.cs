@@ -64,8 +64,10 @@ public struct WaterMotion<T> where T : unmanaged, INumber<T>
     public Vec3<T> Corner;
     public T Spacing;
     public int X, Y, Z, Start;
-    /// <summary>動く固体なら 1。</summary>
+    /// <summary>位置や有無が変わりうる固体なら 1。形を毎回調べ直す。</summary>
     public int Moves;
+    /// <summary>水に押されて動く固体なら 1。ほかの固体と触れ合う所に、水の入るすき間を残す。</summary>
+    public int Free;
 }
 
 /// <summary>固体が水から受ける力積と、中心のまわりの角力積。または、それによる速度と角速度の変化。</summary>
@@ -747,7 +749,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             var corner = bodies[i].Min - new Vector3D(1, 1, 1) * (2 * spacing);
             int Points(double length) => (int)Math.Ceiling(length / spacing) + 5;
             var (nx, ny, nz) = (Points(size.X), Points(size.Y), Points(size.Z));
-            found[i] = new() { Corner = ToReal(corner * (1 / units.Length)), Spacing = TReal.From(spacing / units.Length), X = nx, Y = ny, Z = nz, Start = table.Count, Moves = Moves(bodies[i]) ? 1 : 0 };
+            found[i] = new() { Corner = ToReal(corner * (1 / units.Length)), Spacing = TReal.From(spacing / units.Length), X = nx, Y = ny, Z = nz, Start = table.Count, Moves = Moves(bodies[i]) ? 1 : 0, Free = Free(bodies[i]) ? 1 : 0 };
             // 点は互いに独立なので、分けて調べる。
             var values = new T[nx * ny * nz];
             var (body, unit) = (bodies[i], units.Length);
@@ -758,7 +760,9 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         return (found, [.. table]);
     }
 
-    private static bool Moves(WaterBody body) => body.Lightness > 0 || body.Softness.Trace > 0;
+    private static bool Moves(WaterBody body) => body.Held || Free(body);
+
+    private static bool Free(WaterBody body) => body.Lightness > 0 || body.Softness.Trace > 0;
 
     /// <summary>圧力の連立1次方程式を、前処理つきの共役勾配法で解く。</summary>
     /// <remarks>1回の繰り返しに要る2つの内積を、同時に求める（Chronopoulos–Gear の並べ方）。求まる値は普通の並べ方と同じで、GPU の計算を待つ回数が半分になる。</remarks>
@@ -1717,7 +1721,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             if ((near >> IntrinsicMath.Min(b, 63) & 1) == 0)
                 continue;
             var d = Look(solids, solids.Motions[b], Apart(rules, p - solids.Motions[b].Center));
-            if (solids.Motions[b].Moves == 0)
+            if (solids.Motions[b].Free == 0)
                 (still, next) = d < still ? (d, still) : (still, T.Min(next, d));
             else
                 (first, second) = d < first ? (d, first) : (first, T.Min(second, d));
@@ -1725,7 +1729,7 @@ public sealed class WaterSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
         // 触れ合う固体の表面にも、実際にはわずかなすき間があり、水が入り込んで圧力を伝える。これが無いと、底に置いた物が浮かない。
         var between = first + T.Min(still, second);
         var widen = between > TReal.From(-0.5) ? T.Max(T.Zero, TReal.From(Film) - between) * TReal.From(0.5) : T.Zero;
-        // 水槽の床と壁のように、動かない固体どうしが触れ合う所には、すき間を残さない。両側が塞ぐ分を足すと、継ぎ目がちょうど閉じる。
+        // 水槽の床と壁や仕切りのように、水に押されて動くことのない固体どうしが触れ合う所には、すき間を残さない。両側が塞ぐ分を足すと、継ぎ目がちょうど閉じる。
         // 距離の表は、物体の角の近くで少しずれる。その分だけ開いて残ると、継ぎ目の中の水が速く流れ続けるので、広げて閉じる。
         var join = still + next < TReal.From(2 * Seam) ? TReal.From(-Seam) : T.Zero;
         return T.Max(Covered(first + widen), T.Min(T.One, Covered(still + widen + join) + Covered(next + widen + join)));

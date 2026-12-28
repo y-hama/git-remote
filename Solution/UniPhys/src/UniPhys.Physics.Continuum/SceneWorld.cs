@@ -249,12 +249,13 @@ public sealed class SceneWorld : IWorld
         {
             var trait = fluid.Node.Trait(TraitKeys.Dynamics)!;
             var material = FluidMaterial.Water with { Density = trait.Real("density"), Viscosity = trait.Real("viscosity") };
+            var held = Enumerable.Range(0, rigid.Length).Where(k => ruled.Any(r => !r.Ghost && r.Held && r.Id == (rigid[k].Group ?? rigid[k].Node.Id))).ToHashSet();
             water = new(accelerator, material, fluid.Shape, trait.Vector("velocity"), gravity, solids, [.. rigid.Select(i => (i.Shape.Min, i.Shape.Max, i.Body.Fixed))], [.. movers.Select(m => m.Members)], detail.WaterCells, idle,
                 fluid.Node.Trait(TraitKeys.Heat) is not { } warm ? null : new(warm.Real("conductivity"), warm.Real("capacity"), trait.Real("expansion"), _ => warm.Real("temperature"))
                 {
                     Emissivity = warm.Real("emissivity"), Outside = new(warm.Real("surroundings"), warm.Real("transfer")),
                     Thickening = trait.Real("thickening") is > 0 and var tenfold ? (tenfold, warm.Real("temperature")) : null,
-                });
+                }, held: held);
             foreach (var i in rigid)
                 if (i.Shape.HalfThickness < water.CellSize * (i.Body.Fixed ? 0.75 : 1.5))
                 {
@@ -724,8 +725,14 @@ public sealed class SceneWorld : IWorld
             if (!grouped.Contains(node.Id))
                 poses[node.Id] = joint.First == RigidJoint.Space ? start : motion.Placement(joint.First) * start;
         }
+        var gone = absent.Concat(Enumerable.Range(0, rigid.Length).Where(i => !bodies.ContainsKey(rigid[i].Node.Id)).Select(i => rigid[i].Node.Id));
+        if (fluid is not null && water!.Absent)
+            gone = gone.Append(fluid.Node.Id);
+        // 「一体」グループは、まとめた行を持つ。
+        gone = gone.Concat(movers.Where(m => !bodies.ContainsKey(m.Id) && solids is not null && !Present(m.Members[0])).Select(m => m.Id));
         var view = new WorldView(poses.ToImmutable(), bodies.ToImmutable(), Report(Now(states)) with { Temperature = Warmth()?.Mean, HighestTemperature = Warmth()?.Highest })
         {
+            Absent = [.. gone.Distinct()],
             Surfaces = surfaces.AddRange(sections.Look((at, electric) => electric ? charges?.Field(at, volumes) : magnets?.Field(at) ?? new Vector3D[at.Length])),
             Heat = Map(),
             Approximations = [.. Approximations(bodies.Values.Select(b => b.Velocity.Length).DefaultIfEmpty(0).Max())],
