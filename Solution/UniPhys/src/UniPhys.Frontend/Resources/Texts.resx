@@ -559,4 +559,21 @@
   <data name="InspectScene" xml:space="preserve"><value>場面</value></data>
   <data name="OpenPanel" xml:space="preserve"><value>開く</value></data>
   <data name="ClosePanel" xml:space="preserve"><value>閉じる</value></data>
+  <data name="FromMaterial" xml:space="preserve"><value>材質の値</value></data>
+  <data name="MaterialByTemperature" xml:space="preserve"><value>温度で変わる値</value></data>
+  <data name="MaterialOutOfRange" xml:space="preserve"><value>表の温度の範囲外（端の値）</value></data>
+  <data name="MaterialSource" xml:space="preserve"><value>出典</value></data>
+  <data name="MaterialOverridden" xml:space="preserve"><value>上書き</value></data>
+  <data name="MaterialFollow" xml:space="preserve"><value>材質の値にする</value></data>
+  <data name="MaterialMissing" xml:space="preserve"><value>材質に値なし</value></data>
+  <data name="MaterialMissingHint" xml:space="preserve"><value>この材質には、この項目の測定値がありません。推測で埋めず、今の値（初めの値か、手で入れた値）を使います</value></data>
+  <data name="MaterialAllValues" xml:space="preserve"><value>材質の値と出典</value></data>
+  <data name="MaterialCount" xml:space="preserve"><value>{1}項目中{0}項目</value></data>
+  <data name="MaterialNoValue" xml:space="preserve"><value>値なし</value></data>
+  <data name="MaterialRange" xml:space="preserve"><value>{0}〜{1} K の表</value></data>
+  <data name="MaterialSpread" xml:space="preserve"><value>出典の幅: {0}〜{1} {2}</value></data>
+  <data name="MaterialDomain0" xml:space="preserve"><value>力学</value></data>
+  <data name="MaterialDomain1" xml:space="preserve"><value>熱</value></data>
+  <data name="MaterialDomain2" xml:space="preserve"><value>電気と磁気</value></data>
+  <data name="MaterialDomain3" xml:space="preserve"><value>光</value></data>
 </root>

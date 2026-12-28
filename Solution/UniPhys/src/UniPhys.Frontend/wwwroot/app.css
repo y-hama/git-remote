@@ -298,3 +298,19 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .center.closed > .split-h { visibility: hidden; }
 .stats-panel > .tabs .warning { align-self: center; flex: 1 1 0; min-width: 80px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0 8px; }
 .stats-panel .stats-toggle { margin-left: auto; }
+/* 材質の値の状態と一覧 */
+.from-material { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 11px; color: var(--muted); margin: -4px 0 8px; }
+.from-material .tag { border: 1px solid var(--accent); color: var(--focus); border-radius: 3px; padding: 0 4px; }
+.from-material .tag.own { border-color: var(--muted); color: var(--text); }
+.from-material .tag.missing, .from-material .caution { border-color: var(--warning); color: var(--warning); }
+.from-material a, .material-table a { color: var(--focus); }
+.from-material button.link { background: none; border: 0; padding: 0; color: var(--focus); text-decoration: underline; cursor: pointer; font-size: 11px; }
+.from-material button.link:disabled { color: var(--muted); cursor: default; }
+.material-table { font-size: 11px; margin-top: 4px; }
+.material-table summary { cursor: pointer; }
+.material-table table { width: 100%; border-collapse: collapse; margin-bottom: 6px; }
+.material-table caption { text-align: left; color: var(--muted); padding: 4px 0 2px; }
+.material-table th { text-align: left; font-weight: normal; padding: 1px 4px 1px 0; }
+.material-table td { font-variant-numeric: tabular-nums; padding: 1px 4px 1px 0; }
+.material-table td.missing { color: var(--warning); }
+.material-table .varies { color: var(--focus); margin-left: 3px; cursor: help; }
