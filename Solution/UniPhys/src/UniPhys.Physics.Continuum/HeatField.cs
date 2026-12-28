@@ -48,7 +48,7 @@ public sealed class HeatField : IDisposable
     /// <summary>熱による変形を、最後に求めた時刻。</summary>
     private double judged;
     /// <summary>水に覆われた表面の、格子の番号、水の格子の番号、面積、間の熱の通りにくさ [m²·K/W]。</summary>
-    private List<(int Cell, int Wet, double Area, double Depth)> wet = [];
+    private List<(int Cell, int Wet, double Area, double Away)> wet = [];
     private double waiting;
     /// <summary>物体ごとに、格子の値を求めるのに使う2つの格子の番号（すべての物体を通した番号）を引く表。</summary>
     private readonly (int Near, int Far)[][] sources;
@@ -336,7 +336,7 @@ public sealed class HeatField : IDisposable
                 // 水の格子の真ん中までの距離。表面が格子を横切る所では、残った水の真ん中が表面から離れる。
                 var away = Math.Max(0.25 * water.CellSize, Vector3D.Dot(water.Center(cell) - p, normal));
                 var own = solver.Start(b) + s.Cell;
-                found.Add((own, cell, s.Area, solver.Skin(own).Depth + away / water.Heat!.Conductivity));
+                found.Add((own, cell, s.Area, away));
             }
         }
         return found;
@@ -349,14 +349,18 @@ public sealed class HeatField : IDisposable
             return;
         var (hot, liquid) = (solver.Temperatures(), water!.Warmth);
         var (ours, theirs) = (new Dictionary<int, double>(), new Dictionary<int, double>());
-        foreach (var (cell, other, area, depth) in wet)
+        // 固体の表面までと、水の格子の真ん中までの、熱の通りにくさ。水の熱伝導率は、その格子の今の温度で読む。
+        double Depth(int cell, int other, double away) => solver.Skin(cell).Depth + away / water.Heat!.ConductivityAt(liquid[other].Temperature);
+        foreach (var (cell, other, area, away) in wet)
         {
-            ours[cell] = ours.GetValueOrDefault(cell) + area / depth;
-            theirs[other] = theirs.GetValueOrDefault(other) + area / depth;
+            var through = area / Depth(cell, other, away);
+            ours[cell] = ours.GetValueOrDefault(cell) + through;
+            theirs[other] = theirs.GetValueOrDefault(other) + through;
         }
-        foreach (var (cell, other, area, depth) in wet)
+        foreach (var (cell, other, area, away) in wet)
         {
             var (mass, temperature) = liquid[other];
+            var depth = Depth(cell, other, away);
             if (!(mass > 0))
                 continue;
             // 熱容量の小さい格子で、1回に渡す熱が行き過ぎないようにする。

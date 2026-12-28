@@ -64,6 +64,9 @@ public sealed record WaterHeat(double Conductivity, double Capacity, double Expa
     public HeatSurroundings Outside { get; init; }
     /// <summary>温度で変わる性質の表。null の項目は、温度によらない値（膨張率は一定）として計算する。</summary>
     public WaterCurves? Curves { get; init; }
+
+    /// <summary>温度 temperature [K] での熱伝導率。水の無い格子（NaN）では、表を使わない値。</summary>
+    public double ConductivityAt(double temperature) => Curves?.Conductivity is { } table && !double.IsNaN(temperature) ? table.At(temperature) : Conductivity;
 }
 
 /// <summary>流体の性質の、温度の表。</summary>
