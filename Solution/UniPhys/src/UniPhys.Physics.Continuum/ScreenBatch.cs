@@ -24,15 +24,13 @@ public sealed class ScreenBatch : IRigidMotion
     /// <exception cref="BatchException">この計算では、まだ扱えない。</exception>
     public ScreenBatch(IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<int> group, Vector3D gravity, IReadOnlyList<RigidJoint> joints, IReadOnlyList<BodyRule>? rules = null)
     {
-        batch = new(device.Value.Accelerator, 1, bodies, group, gravity, joints, rules: rules);
+        // 画面は1世界なので、触れる点の上限は大きく取る。超えると計算を止める。
+        batch = new(device.Value.Accelerator, 1, bodies, group, gravity, joints, contacts: 64 + 40 * bodies.Count, rules: rules);
         batch.Settle();
         groups = [.. group];
         var still = group.Where((_, i) => bodies[i].Fixed).ToHashSet();
         parts = [.. bodies.Select((b, i) => (RigidGeometry.Of(b, 1), !still.Contains(group[i])))];
         this.gravity = gravity;
-        // 支点と、空間や動かない物につないだ関節が受ける力は測っていないので、その時は運動量を確かめない。
-        bool Held(int body) => body == RigidJoint.Space || still.Contains(group[body]);
-        Measured = !bodies.Any(b => b.Pivot is not null) && !joints.Any(j => Held(j.First) || Held(j.Second));
         // 条件を初めに当てはめる時の置き直しは、時刻0の状態の一部。
         (entered, driven) = batch.Exchanged(0);
         walls = batch.FromWalls(0);
@@ -43,8 +41,19 @@ public sealed class ScreenBatch : IRigidMotion
     private (Vector3D Momentum, Vector3D Angular) weighed;
     private readonly int[] groups;
 
-    /// <summary>系の外から受けた力を、すべて測れるか。</summary>
-    public bool Measured { get; }
+    /// <summary>外から働かせ続けている力とトルク。</summary>
+    private readonly Dictionary<int, (Vector3D Force, Vector3D Torque)> loads = [];
+    private double pushed;
+
+    public bool Movable(int body) => parts[body].Moves;
+
+    public void SetLoad(int body, Vector3D push, Vector3D torque)
+    {
+        if (!parts[body].Moves)
+            return;
+        batch.SetLoad(0, body, push, torque);
+        loads[groups[body]] = (push, torque);
+    }
 
     /// <summary>条件のきまりは「一体」グループの1つに付くので、仲間の分も調べる。</summary>
     public bool Present(int body)
@@ -60,15 +69,13 @@ public sealed class ScreenBatch : IRigidMotion
     public double DeepestPotential => 0;
     public double Heat => batch.Heat(0);
     public (long Unsettled, double Worst, long Cut) Unfinished => batch.Unfinished(0);
-    public double Work => batch.Work(0);
+    public double Work => batch.Work(0) + pushed;
 
-    /// <summary>一様な重力と、動かない物体から受けた、運動量と原点のまわりの角運動量。物どうしの力は打ち消し合う。</summary>
+    /// <summary>一様な重力、外から働かせた力、動かない物体や支点から受けた、運動量と原点のまわりの角運動量。物どうしの力は打ち消し合う。</summary>
     public (Vector3D Momentum, Vector3D Angular) Outside
     {
         get
         {
-            if (!Measured)
-                return (new(double.NaN, double.NaN, double.NaN), new(double.NaN, double.NaN, double.NaN));
             var (momentum, angular) = batch.FromWalls(0);
             return (momentum - walls.Momentum + weighed.Momentum, angular - walls.Angular + weighed.Angular);
         }
@@ -85,7 +92,16 @@ public sealed class ScreenBatch : IRigidMotion
 
     public void Run(double time)
     {
+        var before = loads.Keys.ToDictionary(g => g, g => Moving(Array.IndexOf(groups, g)));
         batch.Step(time);
+        foreach (var (g, (push, torque)) in loads)
+        {
+            // 力がした仕事と与えた運動量は、進む前後の平均の速度と位置で数える。
+            var (from, to) = (before[g], Moving(Array.IndexOf(groups, g)));
+            var (center, velocity, angular) = ((from.Center + to.Center) * 0.5, (from.Velocity + to.Velocity) * 0.5, (from.Angular + to.Angular) * 0.5);
+            pushed += (Vector3D.Dot(push, velocity) + Vector3D.Dot(torque, angular)) * time;
+            weighed = (weighed.Momentum + push * time, weighed.Angular + (Vector3D.Cross(center, push) + torque) * time);
+        }
         for (var i = 0; i < parts.Length; i++)
         {
             if (!parts[i].Moves || !Present(i))
@@ -95,6 +111,13 @@ public sealed class ScreenBatch : IRigidMotion
             var weight = gravity * (parts[i].Shape.Mass * time);
             weighed = (weighed.Momentum + weight, weighed.Angular + Vector3D.Cross(center, weight));
         }
+    }
+
+    /// <summary>物体の属するまとまりの、重心の位置と速度、角速度。</summary>
+    private (Vector3D Center, Vector3D Velocity, Vector3D Angular) Moving(int body)
+    {
+        var (velocity, angular) = Speed(body);
+        return (Placement(body).Transform(parts[body].Shape.MassCenter), velocity, angular);
     }
 
     public void SetMotor(int joint, JointMotor? motor, double brake) => batch.SetMotor(0, joint, motor, brake);

@@ -43,4 +43,73 @@ public readonly record struct HeatGrid(int X, int Y, int Z, Vector3D Cell)
 /// <summary>熱を解く1つの物体。</summary>
 /// <param name="Material">その点を占める物の性質。物が無ければ null。</param>
 /// <param name="Temperature">時刻0の温度 [K]。</param>
-public sealed record HeatBody(HeatGrid Grid, Func<Vector3D, HeatMaterial?> Material, Func<Vector3D, double> Temperature, HeatSurroundings Outside);
+public sealed record HeatBody(HeatGrid Grid, Func<Vector3D, HeatMaterial?> Material, Func<Vector3D, double> Temperature, HeatSurroundings Outside)
+{
+    /// <summary>温度で変わる性質。null なら、Material の値のまま。</summary>
+    public HeatCurves? Curves { get; init; }
+}
+
+/// <summary>温度で変わる熱の性質。Material の値は Reference の温度のもので、ほかの温度では、表の比を掛ける。</summary>
+/// <param name="Reference">Material の値を読んだ温度 [K]。</param>
+public sealed record HeatCurves(double Reference, HeatCurve? Conductivity, HeatCurve? Capacity);
+
+/// <summary>温度の表。表の間は直線、外は端の値。</summary>
+public sealed class HeatCurve
+{
+    private readonly double[] at, value;
+
+    public HeatCurve(IEnumerable<(double Temperature, double Value)> table)
+    {
+        var rows = table.ToArray();
+        (at, value) = (Array.ConvertAll(rows, r => r.Temperature), Array.ConvertAll(rows, r => r.Value));
+        if (at.Length == 0 || at.Zip(at.Skip(1)).Any(p => !(p.First < p.Second)) || value.Any(v => !(v > 0)))
+            throw new ArgumentException("温度は小さい順、値は正にしてください", nameof(table));
+    }
+
+    public double At(double temperature)
+    {
+        var i = Array.BinarySearch(at, temperature);
+        if (i >= 0)
+            return value[i];
+        i = ~i;
+        return i == 0 ? value[0] : i == at.Length ? value[^1] : value[i - 1] + (value[i] - value[i - 1]) * (temperature - at[i - 1]) / (at[i] - at[i - 1]);
+    }
+
+    /// <summary>from から to までの積分。比熱の表なら、1 kg をその間だけ温めるのに要る熱 [J/kg]。</summary>
+    public double Integral(double from, double to)
+    {
+        if (to < from)
+            return -Integral(to, from);
+        var (sum, low) = (0.0, from);
+        foreach (var point in at)
+            if (point > low && point < to)
+            {
+                sum += (At(low) + At(point)) / 2 * (point - low);
+                low = point;
+            }
+        return sum + (At(low) + At(to)) / 2 * (to - low);
+    }
+
+    /// <summary>Integral(from, to) が amount になる to。</summary>
+    public double Raise(double from, double amount)
+    {
+        var up = amount >= 0;
+        var (low, left) = (from, Math.Abs(amount));
+        while (true)
+        {
+            // 次の表の点まで（表の外は、値が一定）。
+            var next = up ? at.FirstOrDefault(p => p > low, double.PositiveInfinity) : at.LastOrDefault(p => p < low, double.NegativeInfinity);
+            var (first, width) = (At(low), Math.Abs(next - low));
+            var last = double.IsInfinity(next) ? first : At(next);
+            var whole = double.IsInfinity(next) ? double.PositiveInfinity : (first + last) / 2 * width;
+            if (left <= whole)
+            {
+                var slope = double.IsInfinity(next) ? 0 : (last - first) / width;
+                // first x + slope x² / 2 = left を、桁落ちしない形で解く。
+                var x = 2 * left / (first + Math.Sqrt(first * first + 2 * slope * left));
+                return up ? low + x : low - x;
+            }
+            (low, left) = (next, left - whole);
+        }
+    }
+}

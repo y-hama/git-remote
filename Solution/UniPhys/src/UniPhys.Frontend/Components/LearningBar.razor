@@ -31,12 +31,12 @@
             <option value="ppo">PPO</option>
             <option value="sac">SAC</option>
         </select></label>
-        @Number("units", "LearningUnits", s.Units, v => s.Units = (int)v)
-        @Number("speed", "LearningSpeed", s.Speed, v => s.Speed = v)
-        @Number("trial", "LearningTrial", s.TrialTime, v => s.TrialTime = v)
-        @Number("every", "LearningEvery", s.Every, v => s.Every = (int)v)
-        @Number("image", "LearningImage", s.ImageSize, v => s.ImageSize = (int)v)
-        @Number("seed", "LearningSeed", s.Seed, v => s.Seed = (int)v)
+        @Number("units", "LearningUnits", s.Units, (now, v) => now.Units = (int)v)
+        @Number("speed", "LearningSpeed", s.Speed, (now, v) => now.Speed = v)
+        @Number("trial", "LearningTrial", s.TrialTime, (now, v) => now.TrialTime = v)
+        @Number("every", "LearningEvery", s.Every, (now, v) => now.Every = (int)v)
+        @Number("image", "LearningImage", s.ImageSize, (now, v) => now.ImageSize = (int)v)
+        @Number("seed", "LearningSeed", s.Seed, (now, v) => now.Seed = (int)v)
         <label><input type="checkbox" style="width:auto" data-testid="learning-fluid" checked="@s.Fluid" @onchange="e => Change(e.Value is true)" />@L["LearningWithFluid"]<InfoMark Text="@L["LearningWithFluidHint"]" /></label>
     }
 </nav>
@@ -56,7 +56,8 @@
             await App.SaveSetup(before);
     }
 
-    private RenderFragment Number(string id, string key, double value, Action<double> set) =>
+    /// <remarks>set は、入力した時の設定を受け取って書き換える。描いた時の設定は、その後に取り直されていることがあり、そこへ書くと入力が失われる。</remarks>
+    private RenderFragment Number(string id, string key, double value, Action<LearningSetupData, double> set) =>
         @<label>@L[key]<InfoMark Text="@L[key + "Hint"]" /><input data-testid="@($"learning-{id}")" inputmode="decimal" value="@value.ToString(CultureInfo.InvariantCulture)" @onchange="e => Change(e, set)" /></label>;
 
     private async Task Change(bool fluid)
@@ -67,12 +68,12 @@
         await App.SaveSetup(now);
     }
 
-    private async Task Change(ChangeEventArgs e, Action<double> set)
+    private async Task Change(ChangeEventArgs e, Action<LearningSetupData, double> set)
     {
         if (App.Setup is not { } now || !double.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
             return;
         var before = now.Clone();
-        set(value);
+        set(now, value);
         if (!await App.SaveSetup(now))
             await App.SaveSetup(before);
     }

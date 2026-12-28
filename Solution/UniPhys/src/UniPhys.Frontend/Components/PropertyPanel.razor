@@ -76,6 +76,10 @@
                 }
                 <ValueEditor @key="@($"{node.Id}/position")" Id="position" Label="@L["Position"]" Unit="schema.Length" Vector="node.Position" Disabled="!App.CanEdit" OnVector="change => Transform(node.Id, n => new() { Position = change(n.Position) })" />
                 <ValueEditor @key="@($"{node.Id}/rotation")" Id="rotation" Label="@L["Rotation"]" Unit="schema.Angle" Vector="node.Euler" Disabled="!App.CanEdit" OnVector="change => Transform(node.Id, n => new() { Euler = change(n.Euler) })" />
+                @if (node.Size is not null)
+                {
+                    <ValueEditor @key="@($"{node.Id}/size")" Id="size" Label="@L["Size"]" Title="@L["SizeHint"]" Unit="schema.Length" Vector="node.Size" Disabled="!App.CanEdit" OnVector="change => Transform(node.Id, n => new() { Size = change(n.Size) })" />
+                }
                 @if (node.Scale is not null)
                 {
                     <ValueEditor @key="@($"{node.Id}/scale")" Id="scale" Label="@L["ScaleFactor"]" Unit="One" Vector="node.Scale" Disabled="!App.CanEdit" OnVector="change => Transform(node.Id, n => new() { Scale = change(n.Scale) })" />
@@ -125,6 +129,8 @@
         // 前の編集で消えた物なら、値の無い編集を送り、バックエンドに断らせる。
         var edit = App.Node(target) is { } node ? change(node) : new();
         // 大きさを持たない物は、大きさを変えない。
+        if (target != id && App.Node(target) is { Size: null })
+            edit.Size = null;
         if (target != id && App.Node(target) is { Scale: null })
             edit.Scale = null;
         edit.Id = target;

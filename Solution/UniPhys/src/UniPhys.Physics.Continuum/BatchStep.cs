@@ -611,8 +611,6 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
             if (again)
                 continue;
             MakeDrives(c, time, count, drives);
-            if (Pairs(c, count * 3 + drives))
-                MakePairs(c, count * 3 + drives);
             Hold(c, count, drives);
             Separate(c, count);
             again = Overrun(c, time, count, drives);
@@ -757,21 +755,26 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
     /// 支える力積、摩擦、モーターなどの力積を求めて、RateAt の速さに加える。RateAt には、触れ合いが無い時の速さを置いておく。
     /// 法線の向き: 力積は 0 以上で、離れる点では 0。接線の向き: 力積は 摩擦係数 × 法線の力積 以下で、滑る点では滑りと逆を向く。
     /// </summary>
+    /// <remarks>
+    /// 行が少なければ、まとめて解く。多ければ1つずつ直し、速さに誤りが残れば、力の伝わる組ごとにまとめて解き直す（D-302）。
+    /// 画面の剛体も学習も、この同じ解き方を使う。
+    /// </remarks>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void Hold(in BatchCell<T, TMemory> c, int count, int drives)
     {
-        if (count + drives == 0)
+        var rows = count * 3 + drives;
+        if (rows == 0)
             return;
-        if (!(Pairs(c, count * 3 + drives) && Balance(c, count, drives)))
+        if (rows <= BatchSize.DirectFirst && Pairs(c, rows))
         {
-            Repeat(c, count, drives);
-            return;
+            for (var i = 0; i < rows; i++)
+                c.WI(c.At.RowMapAt + i, i);
+            MakePairs(c, rows);
+            if (Balance(c, count, drives, count, false))
+                return;
         }
-        for (var i = 0; i < count; i++)
-            for (var k = 0; k < 3; k++)
-                Kick(c, i * 3 + k, c.W(Contact(c, i) + 15 + k), c.At.RateAt);
-        for (var d = 0; d < drives; d++)
-            Kick(c, count * 3 + d, c.W(Driven(c, d) + 5), c.At.RateAt);
+        Repeat(c, count, drives);
+        SettleIslands(c, count, drives);
     }
 
     /// <summary>連立方程式にするには行が多い時や、解けない時に、力積を1つずつ直して求める。</summary>
@@ -793,22 +796,116 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
         if (shared)
             Sweep(c, count, drives, maxSweeps, true);
         Sweep(c, count, drives, count == 0 ? maxDrivenSweeps : maxSweeps, false);
-        var left = Remaining(c, count, drives);
-        if (left > T.Zero)
+    }
+
+    /// <summary>まとめて解く前の力積（Line の 2 番目に置いてある）に戻す。</summary>
+    private static void Undo(in BatchCell<T, TMemory> c, int own, int moved, int all)
+    {
+        var rows = own * 3 + moved;
+        for (var i = 0; i < rows; i++)
+        {
+            var at = Impulse(c, i, own, all);
+            var old = c.W(Line(c, rows, 2, i));
+            Kick(c, c.WI(c.At.RowMapAt + i), old - c.W(at), c.At.RateAt);
+            c.W(at, old);
+        }
+    }
+
+    /// <summary>まとめて解いた触れた点に、滑っている点があるか。</summary>
+    private static bool Slides(in BatchCell<T, TMemory> c, int own)
+    {
+        for (var n = 0; n < own; n++)
+        {
+            var at = Contact(c, c.WI(c.At.RowMapAt + n * 3) / 3);
+            T push = c.W(at + 15), u = c.W(at + 16), v = c.W(at + 17), limit = c.W(at + 12) * push * N(0.999);
+            if (limit > T.Zero && u * u + v * v >= limit * limit)
+                return true;
+        }
+        return false;
+    }
+
+    private static int Label(in BatchCell<T, TMemory> c, int b)
+    {
+        while (c.WI(c.At.IslandAt + b) != b)
+            b = c.WI(c.At.IslandAt + b);
+        return b;
+    }
+
+    /// <summary>
+    /// 解き残しを確かめ、残っていればまとめて解く。動く物を介してつながらない点どうしは、力が伝わらないので、組ごとに分けて解く
+    /// （床のような動かない物は、組をつながない）。行列が小さくなり、解けていない組だけを解き直せる。
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void SettleIslands(in BatchCell<T, TMemory> c, int count, int drives)
+    {
+        // 同じ木の物は、質量の行列でつながっている。
+        for (var b = 0; b < c.At.Bodies; b++)
+            c.WI(c.At.IslandAt + b, Start(c, b));
+        for (var i = 0; i < count; i++)
+        {
+            int a = BodyOf(c, c.WI(ContactWhole(c, i))), b = BodyOf(c, c.WI(ContactWhole(c, i) + 1));
+            if (!Moves(c, a) || !Moves(c, b))
+                continue;
+            int first = Label(c, a), second = Label(c, b);
+            if (first != second)
+                c.WI(c.At.IslandAt + first, second);
+        }
+        T worst = T.Zero;
+        for (var island = 0; island < c.At.Bodies; island++)
+        {
+            if (Label(c, island) != island)
+                continue;
+            var (own, moved, shared) = (0, 0, false);
+            for (var i = 0; i < count; i++)
+            {
+                int a = BodyOf(c, c.WI(ContactWhole(c, i))), b = BodyOf(c, c.WI(ContactWhole(c, i) + 1));
+                if (Label(c, Moves(c, a) ? a : b) != island)
+                    continue;
+                for (var k = 0; k < 3; k++)
+                    c.WI(c.At.RowMapAt + own * 3 + k, i * 3 + k);
+                shared |= Shares(c, i);
+                own++;
+            }
+            for (var d = 0; d < drives; d++)
+                if (Label(c, c.WI(DrivenWhole(c, d) + 1)) == island)
+                    c.WI(c.At.RowMapAt + own * 3 + moved++, count * 3 + d);
+            var rows = own * 3 + moved;
+            if (rows == 0)
+                continue;
+            var left = Remaining(c, own, moved, count);
+            if (!(left > T.Zero))
+                continue;
+            if (Pairs(c, rows))
+            {
+                MakePairs(c, rows);
+                if (Balance(c, own, moved, count, true))
+                {
+                    // 関節でつながった物が動かない物に触れる所は、力の配分が1つに決まらない。滑る点があると動きも配分で変わり、
+                    // 画面（倍精度）と学習（単精度）で違う答えになるので、その時は直した値をそのまま使う。滑らなければ動きは1つに決まる。
+                    if (!(Remaining(c, own, moved, count) > T.Zero) && !(shared && Slides(c, own)))
+                        continue;
+                    // 解き切れたと確かめられない答えは使わず、直す前の力積に戻す。
+                    Undo(c, own, moved, count);
+                }
+            }
+            worst = T.Max(worst, left);
+        }
+        if (worst > T.Zero)
         {
             c.SI(c.At.CountWhole + Unsettled, c.SI(c.At.CountWhole + Unsettled) + 1);
-            c.S(c.At.SumAt + Residue, T.Max(c.S(c.At.SumAt + Residue), left));
+            c.S(c.At.SumAt + Residue, T.Max(c.S(c.At.SumAt + Residue), worst));
         }
     }
 
     /// <summary>1つずつ直した後に、速さに残った誤り。力積が作る速さの変化の <see cref="BatchSize.Exact"/> 倍までなら、解けているので 0。</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static T Remaining(in BatchCell<T, TMemory> c, int count, int drives)
+    private static T Remaining(in BatchCell<T, TMemory> c, int own, int moved, int all)
     {
         var speeds = c.At.RateAt;
         T left = T.Zero, made = T.Zero;
-        for (var i = 0; i < count; i++)
+        for (var n = 0; n < own; n++)
         {
+            var i = c.WI(c.At.RowMapAt + n * 3) / 3;
             var at = Contact(c, i);
             T mass = c.W(at + 13), old = c.W(at + 15);
             if (!(mass > T.Zero))
@@ -826,14 +923,15 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
                 (u, v) = (u * limit / length, v * limit / length);
             left = T.Max(left, T.Max(T.Abs(u - u0), T.Abs(v - v0)) / slide);
         }
-        for (var d = 0; d < drives; d++)
+        for (var n = 0; n < moved; n++)
         {
+            var d = c.WI(c.At.RowMapAt + own * 3 + n) - all * 3;
             var at = Driven(c, d);
             var mass = c.W(at);
             if (!(mass > T.Zero))
                 continue;
             var push = c.W(at + 5);
-            left = T.Max(left, T.Abs(Judge(c, d, Rate(c, count * 3 + d, speeds)) - push) / mass);
+            left = T.Max(left, T.Abs(Judge(c, d, Rate(c, all * 3 + d, speeds)) - push) / mass);
             made = T.Max(made, T.Abs(push) / mass);
         }
         return left > N(BatchSize.Exact) * made ? left : T.Zero;
@@ -1143,6 +1241,18 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
                 c.WV(up, c.WV(up) + force);
                 c.WV(up + 3, c.WV(up + 3) + moment + Vec3<T>.Cross(Between(c, root, b), force));
             }
+            else if (Joint(c, b) >= 0)
+            {
+                // 空間や動かない物につないだ関節が受ける力積は、系の外との出入り。重心は、進む間の中ほどの位置で代表する。
+                var at = Center(c, b) + Fraction(c, b) - Velocity(c, b) * (time * N(0.5));
+                var turned = moment + Vec3<T>.Cross(at, force);
+                AddTo(c, Wall, force.X);
+                AddTo(c, Wall + 1, force.Y);
+                AddTo(c, Wall + 2, force.Z);
+                AddTo(c, Wall + 3, turned.X);
+                AddTo(c, Wall + 4, turned.Y);
+                AddTo(c, Wall + 5, turned.Z);
+            }
             var kind = Joint(c, b);
             if (kind < 0)
                 continue;
@@ -1384,7 +1494,8 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
                 // 近づくばねも、速さを変えるほどの力もなければ、この後は何も変わらない。
                 // 反発の無いばねは、離れる速さが 0 になると、縮んだまま残り続ける。
                 var least = N(0.25) * c.W(Contact(c, c.WI(c.At.SpringWhole + i)) + 8);
-                idle &= !loading && push * c.W(at + 13) <= c.W(at + 3) * least * N(1e-6);
+                // 丸めの大きさの近づく速さは、縮んでいる向きとみなさない。
+                idle &= c.W(at + 6) <= least * N(1e-6) && push * c.W(at + 13) <= c.W(at + 3) * least * N(1e-6);
                 if (push > T.Zero)
                 {
                     var (u, v) = KickThenSlip(c, i * 3, push, speeds);
