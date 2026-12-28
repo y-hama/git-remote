@@ -1,4 +1,4 @@
-using UniPhys.Contracts;
+﻿using UniPhys.Contracts;
 using UniPhys.Core;
 using UniPhys.Physics;
 using P = UniPhys.Contracts;
@@ -103,6 +103,11 @@ public static class Mapping
         {
             Revision = state.Revision, ActiveCamera = scene.View.ActiveCamera.ToProto(),
             Operable = Controls.Fits(scene), ShowGrid = scene.View.ShowGrid, ShowAxes = scene.View.ShowAxes, AmbientLight = scene.View.AmbientLight, IndirectLight = scene.View.IndirectLight, ShowHeat = scene.View.ShowHeat, ShowTrail = scene.View.ShowTrail, Denoise = scene.View.Denoise, AutoExposure = scene.View.AutoExposure, ExposureStops = scene.View.ExposureStops, Surroundings = (Contracts.Surroundings)scene.View.Surroundings, SurroundingsLux = scene.View.SurroundingsLux, SunElevation = scene.View.SunElevation, SunAzimuth = scene.View.SunAzimuth, Turbidity = scene.View.Turbidity, SurroundingsImage = scene.View.SurroundingsImage, SurroundingsTurn = scene.View.SurroundingsTurn, SurroundingsImages = { Rendering.Skies.Images() }, LightSpeed = scene.View.LightSpeed ?? 0, Glow = scene.View.Glow ?? 0, HeatRange = scene.View.HeatRange is { } range ? new() { Low = range.Low, High = range.High } : null, Path = state.Path ?? "", Method = (Method)scene.Method, Detail = scene.Detail, Gravity = scene.Gravity.ToProto(),
+            Medium = new()
+            {
+                Kind = (int)scene.Medium.Kind, Temperature = scene.Medium.Temperature, Pressure = scene.Medium.Pressure, Density = scene.Medium.Density,
+                Viscosity = scene.Medium.Viscosity, Flow = scene.Medium.Flow.ToProto(), Roughness = scene.Medium.Roughness,
+            },
         };
         foreach (var m in Materials.All(scene))
         {
@@ -233,6 +238,13 @@ public static class Mapping
                 break;
             case EditItem.KindOneofCase.SetDetail:
                 yield return new SceneEdit.SetDetail(item.SetDetail);
+                break;
+            case EditItem.KindOneofCase.SetMedium when item.SetMedium is var around:
+                yield return new SceneEdit.SetMedium(new(Enum.IsDefined((MediumKind)around.Kind) ? (MediumKind)around.Kind : MediumKind.Vacuum)
+                {
+                    Temperature = around.Temperature, Pressure = around.Pressure, Density = around.Density, Viscosity = around.Viscosity,
+                    Flow = around.Flow?.ToCore() ?? default, Roughness = around.Roughness,
+                });
                 break;
             case EditItem.KindOneofCase.SetGravity:
                 yield return new SceneEdit.SetGravity(item.SetGravity.ToCore());

@@ -1,4 +1,4 @@
-using System.Numerics;
+﻿using System.Numerics;
 using System.Runtime.CompilerServices;
 using ILGPU.Algorithms;
 
@@ -21,6 +21,7 @@ public interface IReal<T>
     static abstract long ToLong(T value);
     static abstract T Sqrt(T value);
     static abstract T Exp(T value);
+    /// <summary>自然対数。</summary>
     static abstract T Log(T value);
     static abstract T Sin(T value);
     static abstract T Cos(T value);

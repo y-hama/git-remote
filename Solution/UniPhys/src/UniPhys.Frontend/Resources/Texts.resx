@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
   <resheader name="version"><value>2.0</value></resheader>
@@ -592,6 +592,20 @@
   <data name="MaterialDomain1" xml:space="preserve"><value>熱</value></data>
   <data name="MaterialDomain2" xml:space="preserve"><value>電気と磁気</value></data>
   <data name="MaterialDomain3" xml:space="preserve"><value>光</value></data>
+  <data name="Medium" xml:space="preserve"><value>周りの媒質</value></data>
+  <data name="MediumPreset" xml:space="preserve"><value>満たすもの</value></data>
+  <data name="MediumHint" xml:space="preserve"><value>物の周りの空気や水です。すべての物に、浮力、抗力、揚力、回転への抵抗が、測定にもとづく式で働きます。格子で流体を計算している所には働きません。真空にすると、重力だけで動きます。変えると時刻0に戻ります</value></data>
+  <data name="MediumVacuum" xml:space="preserve"><value>真空（何も無い）</value></data>
+  <data name="MediumAir" xml:space="preserve"><value>空気（大気）</value></data>
+  <data name="MediumWater" xml:space="preserve"><value>水</value></data>
+  <data name="MediumCustom" xml:space="preserve"><value>任意の流体</value></data>
+  <data name="MediumFlow" xml:space="preserve"><value>風・流れの速度</value></data>
+  <data name="MediumRoughness" xml:space="preserve"><value>地面の粗さ z0</value></data>
+  <data name="MediumRoughnessHint" xml:space="preserve"><value>0 なら、どの高さでも同じ風です。正の値では、高さ 10 m で指定の速さになり、地面に近いほど弱くなります（草地 0.03、畑 0.1、市街地 1 m が目安）</value></data>
+  <data name="MediumTemperature" xml:space="preserve"><value>地面の温度</value></data>
+  <data name="MediumPressure" xml:space="preserve"><value>地面の気圧</value></data>
+  <data name="MediumDensity" xml:space="preserve"><value>密度</value></data>
+  <data name="MediumViscosity" xml:space="preserve"><value>粘性率</value></data>
   <data name="Size" xml:space="preserve"><value>寸法</value></data>
   <data name="SizeHint" xml:space="preserve"><value>形の実際の大きさです。自身の軸に沿った幅、奥行き、高さを長さで入れると、拡縮が合わせて変わります。</value></data>
   <data name="Repeat" xml:space="preserve"><value>並べて複製</value></data>
@@ -600,4 +614,12 @@
   <data name="RepeatPitch" xml:space="preserve"><value>間隔 [m]</value></data>
   <data name="RepeatTouching" xml:space="preserve"><value>すき間なし</value></data>
   <data name="RepeatRun" xml:space="preserve"><value>複製する</value></data>
+  <data name="DraftHeading" xml:space="preserve"><value>体に合わせて始める</value></data>
+  <data name="DraftHint" xml:space="preserve"><value>この体の関節から、そのまま実行できるコードを作ります。行動、観測、報酬、打ち切りが入ります。作った後に直せます。</value></data>
+  <data name="DraftAdvance" xml:space="preserve"><value>前へ進む</value></data>
+  <data name="DraftStand" xml:space="preserve"><value>立ち続ける</value></data>
+  <data name="DraftMake" xml:space="preserve"><value>コードを作る</value></data>
+  <data name="DraftTitle" xml:space="preserve"><value>コードの置き換え</value></data>
+  <data name="DraftMessage" xml:space="preserve"><value>今のコードを、体に合わせて作ったコードに置き換えます。今のコードは残りません。</value></data>
+  <data name="DraftReplace" xml:space="preserve"><value>置き換える</value></data>
 </root>

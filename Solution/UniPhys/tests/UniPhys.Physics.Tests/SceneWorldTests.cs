@@ -789,6 +789,85 @@ public sealed class SceneWorldTests : IDisposable
             Assert.InRange(least, 0, 0.6);
     }
 
+    /// <summary>
+    /// 気体の領域の上の面をまたぐ板は、剛体でも弾性体でも、領域の断面積 A に差圧がかかった力で押し出され、
+    /// 押し出された分だけ気体は広がる。運動量は差圧 × A × 時間になり、気体と物体のエネルギーの合計は保たれる。
+    /// </summary>
+    [Theory]
+    [InlineData("rigid")]
+    [InlineData("elastic")]
+    public void Gas_pushes_a_plate_by_pressure_times_area(string model)
+    {
+        const double side = 0.1, over = 2000, density = 1000, time = 0.004;
+        Edit(new SceneEdit.SetGravity(default));
+        var gas = Add("box", new(0, 0, -0.4), "fixed");
+        Edit(new SceneEdit.RemoveTrait(gas, TraitKeys.Dynamics));
+        Edit(new SceneEdit.SetProperty(gas, TraitKeys.Shape, "size", new PropertyValue.Vector(new(side, side, 1.0))));
+        Edit(new SceneEdit.AddTrait(gas, TraitKeys.Gas));
+        foreach (var (key, value) in new[] { ("ratio", 1.4), ("temperature", 300), ("outside", 1e5), ("pressure", 1e5 + over) })
+            Edit(new SceneEdit.SetProperty(gas, TraitKeys.Gas, key, new PropertyValue.Real(value)));
+        var plate = Add("box", new(0, 0, 0.1), model);
+        Edit(new SceneEdit.SetProperty(plate, TraitKeys.Shape, "size", new PropertyValue.Vector(new(0.16, 0.16, 0.04))));
+        Material(plate, density, 1e7);
+        using var world = World();
+        var steps = (int)Math.Round(time / world.TimeStep);
+        for (var n = 0; n < steps; n++)
+            world.Step();
+        var view = world.Look();
+        var momentum = density * 0.16 * 0.16 * 0.04 * view.Bodies[plate].Velocity.Z;
+        Console.WriteLine($"{model}: p={momentum} theory={over * side * side * steps * world.TimeStep} energy={view.Total.EnergyError} momentum={view.Total.MomentumError} V={view.Bodies[gas].Gas!.Value.Volume}");
+        Assert.Equal(over * side * side * steps * world.TimeStep, momentum, momentum * 0.05);
+        Assert.InRange(view.Total.MomentumError, 0, 0.01);
+        Assert.InRange(view.Total.EnergyError, -0.01, 0.01);
+    }
+
+    /// <summary>
+    /// ふさいでいた物が抜けた面は口になる。音速で流れ出る間の圧力は、断熱で空になる容器の理論
+    /// p(t) = p₁(1 + (γ−1)/2 · A/V · c₁Γ (t−t₁))^(−2γ/(γ−1))、Γ = (2/(γ+1))^((γ+1)/(2(γ−1))) に従い、外の圧力で止まる。
+    /// </summary>
+    [Fact]
+    public void Gas_blows_out_through_the_face_a_body_left()
+    {
+        const double side = 0.1, height = 10.0, outside = 1e5, ratio = 1.4;
+        Edit(new SceneEdit.SetGravity(default));
+        var gas = Add("box", new(0, 0, height / 2), "fixed");
+        Edit(new SceneEdit.RemoveTrait(gas, TraitKeys.Dynamics));
+        Edit(new SceneEdit.SetProperty(gas, TraitKeys.Shape, "size", new PropertyValue.Vector(new(side, side, height))));
+        Edit(new SceneEdit.AddTrait(gas, TraitKeys.Gas));
+        foreach (var (key, value) in new[] { ("ratio", ratio), ("temperature", 300), ("outside", outside), ("pressure", 8 * outside) })
+            Edit(new SceneEdit.SetProperty(gas, TraitKeys.Gas, key, new PropertyValue.Real(value)));
+        var lid = Add("box", new(0, 0, height), "rigid", new(0, 0, 100));
+        Edit(new SceneEdit.SetProperty(lid, TraitKeys.Shape, "size", new PropertyValue.Vector(new(side + 0.02, side + 0.02, 0.01))));
+        Material(lid, 500, 1e11);
+        using var world = World();
+        (double Time, double Pressure, double Temperature) At(double time)
+        {
+            while (world.Look() is var _ && Now() < time)
+                Step();
+            var v = world.Look().Bodies[gas];
+            return (Now(), v.Gas!.Value.Pressure, v.Temperature!.Value.Mean);
+        }
+        var n = 0;
+        double Now() => n * world.TimeStep;
+        void Step()
+        {
+            world.Step();
+            n++;
+        }
+        var first = At(8e-3);
+        var second = At(0.04);
+        var c = Math.Sqrt(ratio * 287 * first.Temperature);
+        var gamma = Math.Pow(2 / (ratio + 1), (ratio + 1) / (2 * (ratio - 1)));
+        var expected = first.Pressure * Math.Pow(1 + (ratio - 1) / 2 / height * c * gamma * (second.Time - first.Time), -2 * ratio / (ratio - 1));
+        Console.WriteLine($"p1={first.Pressure} p2={second.Pressure} theory={expected} T={second.Temperature} energy={world.Look().Total.EnergyError}");
+        Assert.InRange(first.Pressure, 4 * outside, 8 * outside);
+        Assert.Equal(expected, second.Pressure, expected * 0.03);
+        // 抜ける瞬間の1ステップは、面を出た後の動きの分も体積に数えるので、わずかに合わない。
+        Assert.InRange(world.Look().Total.EnergyError, -0.03, 0.03);
+        At(0.4);
+        Assert.Equal(outside, world.Look().Bodies[gas].Gas!.Value.Pressure, outside * 0.02);
+    }
+
     /// <summary>熱い台に載せた物は、融けている間は融ける温度のままで、台が失った熱は、温度と融解に使われた熱に等しい。</summary>
     [Fact]
     public void Body_on_a_hot_floor_melts_at_its_melting_point()
