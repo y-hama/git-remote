@@ -527,6 +527,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     /// <remarks>
     /// 水と、水が触れる壁のように、透明な面と不透明な面が重なる時は、不透明な面に当てる。丸め誤差で前後が入れ替わると、画素ごとに違う面が見えてしまう。
     /// </remarks>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     internal static (Hit Hit, int Id) Nearest(Float3 start, Float3 d, float length, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, float limit = Intersection.Miss, float pace = 1f)
     {
         var best = new Hit { T = Intersection.Miss };
@@ -555,6 +556,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     /// <param name="length">カメラから start までの道のり。光はその分だけ前に start を出た。</param>
     /// <param name="near">間に入りうる物体（<see cref="Between"/>）。</param>
     /// <remarks>透明な物体の表面で光が曲がる効果は含めない。水の底にできる光の網目は現れない。</remarks>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static Float3 Reaching(Float3 start, Float3 direction, float distance, float length, int source, ulong near, ArrayView<ShapeData> shapes, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles)
     {
         var left = new Float3(1f, 1f, 1f);
@@ -637,6 +639,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     /// <param name="inside">始点を囲む透明な物体の番号。無ければ −1。</param>
     /// <param name="length">カメラから始点までの道のり。画素の幅を求めるのに使う。</param>
     /// <remarks>面に当たるたびに、反射と屈折のうち割合の大きい方だけを追う。両方を追うと、光線の数が面の数だけ倍になる。</remarks>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static Float3 Follow(Float3 start, Float3 d, int inside, float length, float arriving, int hide, int most, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth)
     {
         var left = new Float3(1f, 1f, 1f);
@@ -811,6 +814,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     }
 
     /// <summary>不透明な物体 id の、p にある面から d の向きの光線の側へ返る光の量。影は、同じ面に遮られないよう off だけ離れた所から調べる。</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static Float3 Shade(int id, Float3 p, Float3 off, Float3 shade, Float3 d, float length, float arriving, int most, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth)
     {
         if (shapes[id].HeatX > 0 && shapes[id].Glow == 0f)
