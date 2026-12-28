@@ -221,7 +221,7 @@ internal static class BatchContacts<T, TReal, TMemory> where T : unmanaged, INum
                 var kind = RimKind(own.Kind, rim);
                 if (kind == point)
                 {
-                    count = AddSwept(c, count, own, other, rim, T.Zero, side, margin, close);
+                    count = AddSwept(c, count, own, other, rim, T.Zero, side, margin, close, scale);
                     continue;
                 }
                 var step = T.One / TReal.From(around);
@@ -233,13 +233,13 @@ internal static class BatchContacts<T, TReal, TMemory> where T : unmanaged, INum
                     var after = kind == line && i == around ? TReal.From(1e9) : Along(c, off, own, other, rim, TReal.From(i + 1) * step, default, T.Zero);
                     if (here <= margin)
                     {
-                        count = AddSwept(c, count, own, other, rim, TReal.From(i) * step, side, margin, close);
+                        count = AddSwept(c, count, own, other, rim, TReal.From(i) * step, side, margin, close, scale);
                         if (here < before && here <= after)
                         {
                             T low = TReal.From(i - 1) * step, high = TReal.From(i + 1) * step;
                             if (kind == line)
                                 (low, high) = (T.Max(low, T.Zero), T.Min(high, T.One));
-                            count = AddSwept(c, count, own, other, rim, Lowest(c, off, own, other, rim, low, high, default, T.Zero), side, margin, close);
+                            count = AddSwept(c, count, own, other, rim, Lowest(c, off, own, other, rim, low, high, default, T.Zero), side, margin, close, scale);
                         }
                     }
                     (before, here) = (here, after);
@@ -249,11 +249,16 @@ internal static class BatchContacts<T, TReal, TMemory> where T : unmanaged, INum
         return count;
     }
 
-    private static int AddSwept(in BatchCell<T, TMemory> c, int count, Obstacle<T> own, Obstacle<T> other, int rim, T t, int side, T margin, T close)
+    private static int AddSwept(in BatchCell<T, TMemory> c, int count, Obstacle<T> own, Obstacle<T> other, int rim, T t, int side, T margin, T close, T scale)
     {
         var (p, r) = Rim(own, rim, t);
         var (d, n) = Look(c, other, p);
-        return d - r > margin ? count : Add(c, count, p - n * r, side == 0 ? n * -T.One : n, d - r, T.One, close, false);
+        if (d - r > margin)
+            return count;
+        // 円柱の側面は軸の線で表すため、軸に垂直でない向きには、点が物体の外に出る。その向きで触れるのは縁の円である。
+        if (RimKind(own.Kind, rim) == line && r > T.Zero && Look(c, own, p - n * r).Distance > N(2e-4) * scale)
+            return count;
+        return Add(c, count, p - n * r, side == 0 ? n * -T.One : n, d - r, T.One, close, false);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

@@ -365,6 +365,8 @@
   <data name="SurroundingsLux" xml:space="preserve"><value>Illuminance</value></data>
   <data name="Denoise" xml:space="preserve"><value>Remove noise and jagged edges</value></data>
   <data name="DenoiseHint" xml:space="preserve"><value>Adds rays at outlines and smooths the noise of indirect light. Turn off to compare. Not used for saved stills</value></data>
+  <data name="EstimatedNote" xml:space="preserve"><value>Indirect light is estimated</value></data>
+  <data name="EstimatedHint" xml:space="preserve"><value>While things move, indirect light is blended with earlier frames to reduce noise. It converges once still. Turn off with the denoise setting</value></data>
   <data name="MadeMeshes" xml:space="preserve"><value>Made meshes</value></data>
   <data name="RemoveMesh" xml:space="preserve"><value>Remove from Add (placed objects stay)</value></data>
   <data name="MakeMesh" xml:space="preserve"><value>Make mesh</value></data>
