@@ -1,0 +1,56 @@
+@inherits AppComponent
+@using System.Globalization
+@* 選んだ材質の、全性質の値と出典。値の無い性質も「値なし」として並べる。 *@
+
+@if (App.Schema?.Materials.FirstOrDefault(m => m.Key == Material) is { } info)
+{
+    <details class="material-table" data-testid="material-table">
+        <summary>@L["MaterialAllValues"]（@string.Format(L["MaterialCount"], info.Values.Count(v => v.Value is not null), info.Values.Count)）</summary>
+        @foreach (var domain in info.Values.GroupBy(v => v.Domain).OrderBy(g => g.Key))
+        {
+            <table>
+                <caption>@L[$"MaterialDomain{domain.Key}"]</caption>
+                @foreach (var v in domain)
+                {
+                    <tr data-testid="@($"material-value-{v.Property}")">
+                        <th scope="row">@L[v.Name]</th>
+                        @if (v.Value is null)
+                        {
+                            <td class="missing" colspan="2">@L["MaterialNoValue"]</td>
+                        }
+                        else
+                        {
+                            <td title="@Explain(v)">@Show(v)@if (v.HasLowTemperature) { <span class="varies" title="@Range(v)">T</span> }</td>
+                            <td><a href="@v.Url" target="_blank" rel="noopener" title="@v.Source">@L["MaterialSource"]</a></td>
+                        }
+                    </tr>
+                }
+            </table>
+        }
+    </details>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Material { get; set; } = "";
+
+    public static string Number(double v) => v == 0 ? "0" : Math.Abs(v) is >= 1e5 or < 1e-3
+        ? v.ToString("0.####E0", CultureInfo.InvariantCulture) : v.ToString("0.####", CultureInfo.InvariantCulture);
+
+    private string Show(MaterialValueData v) => v.Value.KindCase switch
+    {
+        Value.KindOneofCase.Real => $"{Number(v.Value.Real / v.Unit.SiPerUnit)} {v.Unit.Symbol}".TrimEnd(),
+        Value.KindOneofCase.Vector => PropertyField.ToHex(v.Value.Vector),
+        _ => v.Value.Text,
+    };
+
+    private string Range(MaterialValueData v) => string.Format(L["MaterialRange"], Number(v.LowTemperature), Number(v.HighTemperature));
+
+    private string Explain(MaterialValueData v)
+    {
+        var lines = new List<string> { v.Source };
+        if (v.Note is { } note) lines.Add(L[note]);
+        if (v.HasLow) lines.Add(string.Format(L["MaterialSpread"], Number(v.Low / v.Unit.SiPerUnit), Number(v.High / v.Unit.SiPerUnit), v.Unit.Symbol));
+        if (v.HasLowTemperature) lines.Add(Range(v));
+        return string.Join('\n', lines);
+    }
+}
