@@ -52,7 +52,7 @@ public sealed class HeatSolver<T, TReal> : IDisposable
     where T : unmanaged, INumber<T>
     where TReal : unmanaged, IReal<T>
 {
-    private const int CpuBlockSize = 256, GpuBlockSize = 64, MostIterations = 2000;
+    private const int CpuBlockSize = 256, GpuBlockSize = 8, MostIterations = 2000;
     /// <summary>物の境目がある格子を、1辺で幾つに分けて数えるか。粗いと、表面の面積が足りなくなる（4つなら球で 4%、12 なら 1%）。</summary>
     private const int parts = 12;
     /// <summary>格子に物の境目があるかを、1辺で幾つおきの点で調べるか。</summary>
@@ -80,6 +80,7 @@ public sealed class HeatSolver<T, TReal> : IDisposable
     private readonly MemoryBuffer1D<int, Stride1D.Dense> changed;
     private readonly bool melts;
     private readonly MemoryBuffer1D<T, Stride1D.Dense> warmth, trial, first, second, diagonal, residual, direction, image, source, sums;
+    private readonly Reduction<T> reduction;
 
     private readonly Action<Index1D, int, T, T, T, ArrayView<HeatCell<T>>, ArrayView<HeatTouch<T>>, ArrayView<HeatLink<T>>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>> flow;
     private readonly Action<Index1D, int, T, ArrayView<HeatCell<T>>, ArrayView<HeatTouch<T>>, ArrayView<HeatLink<T>>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>> apply;
@@ -131,6 +132,7 @@ public sealed class HeatSolver<T, TReal> : IDisposable
             change = accelerator.LoadKernel<int, T, ArrayView<HeatCell<T>>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<int>>(ChangeBlock);
         given = new double[count];
         sums = accelerator.Allocate1D<T>(blocks);
+        reduction = new(accelerator);
         flow = accelerator.LoadKernel<int, T, T, T, ArrayView<HeatCell<T>>, ArrayView<HeatTouch<T>>, ArrayView<HeatLink<T>>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>>(FlowBlock);
         apply = accelerator.LoadKernel<int, T, ArrayView<HeatCell<T>>, ArrayView<HeatTouch<T>>, ArrayView<HeatLink<T>>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>>(ApplyBlock);
         descend = accelerator.LoadKernel<int, T, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>>(DescendBlock);
@@ -299,6 +301,7 @@ public sealed class HeatSolver<T, TReal> : IDisposable
         links.Dispose();
         foreach (var b in new[] { melted, now, warmth, trial, first, second, diagonal, residual, direction, image, source, sums })
             b.Dispose();
+        reduction.Dispose();
     }
 
     /// <summary>対角成分で割った共役勾配法。residual に右辺を置いて呼ぶ。</summary>
@@ -325,7 +328,7 @@ public sealed class HeatSolver<T, TReal> : IDisposable
         }
     }
 
-    private double Sum() => sums.GetAsArray1D().Sum(TReal.ToDouble);
+    private double Sum() => reduction.Read(sums.View, blocks, 1, 1, 1)[0];
 
     /// <summary>格子に流れ込む熱 [W] に、keep × 容量 × before を足して residual に置く。part が 0 でなければ、連立方程式の対角成分も作る。</summary>
     /// <param name="origin">warmth が 0 の時の温度 [K]。</param>

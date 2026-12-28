@@ -38,13 +38,14 @@ public sealed class ThermalFluid<T, TReal> : IDisposable where T : unmanaged, IN
 {
     /// <summary>ボルツマン定数 [J/K]。</summary>
     public const double Boltzmann = 1.380649e-23;
-    private const int CpuBlockSize = 256, GpuBlockSize = 32, MostIterations = 1000;
+    private const int CpuBlockSize = 256, GpuBlockSize = 8, MostIterations = 1000;
     private readonly int blockSize, blocks;
     private readonly FluidGrid grid;
     private readonly double speed, tolerance;
     private ThermalRules<T> rules;
     private readonly MemoryBuffer1D<Vec3<T>, Stride1D.Dense> velocity, middle, residual, direction, image;
     private readonly MemoryBuffer1D<T, Stride1D.Dense> excess, sums;
+    private readonly Reduction<T> reduction;
     private readonly Action<Index1D, int, ThermalRules<T>, ArrayView<Vec3<T>>, ArrayView<T>, ArrayView<Vec3<T>>> kick;
     private readonly Action<Index1D, int, ThermalRules<T>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<T>> apply;
     private readonly Action<Index1D, int, T, T, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<T>> descend;
@@ -75,6 +76,7 @@ public sealed class ThermalFluid<T, TReal> : IDisposable where T : unmanaged, IN
         (velocity, middle, residual, direction, image) = (Empty(), Empty(), Empty(), Empty(), Empty());
         excess = accelerator.Allocate1D(new T[grid.Cells]);
         sums = accelerator.Allocate1D<T>(blocks);
+        reduction = new(accelerator);
         kick = accelerator.LoadKernel<int, ThermalRules<T>, ArrayView<Vec3<T>>, ArrayView<T>, ArrayView<Vec3<T>>>(KickBlock);
         apply = accelerator.LoadKernel<int, ThermalRules<T>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<T>>(ApplyBlock);
         descend = accelerator.LoadKernel<int, T, T, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<T>>(DescendBlock);
@@ -128,9 +130,10 @@ public sealed class ThermalFluid<T, TReal> : IDisposable where T : unmanaged, IN
     {
         foreach (var buffer in new IDisposable[] { velocity, middle, residual, direction, image, excess, sums })
             buffer.Dispose();
+        reduction.Dispose();
     }
 
-    private double Sum() => sums.GetAsArray1D().Sum(TReal.ToDouble);
+    private double Sum() => reduction.Read(sums.View, blocks, 1, 1, 1)[0];
 
     /// <summary>連立方程式の右辺。今の速度に、圧力と熱の揺れの、ステップの半分の分を加える。</summary>
     private static void KickBlock(Index1D block, int size, ThermalRules<T> rules, ArrayView<Vec3<T>> velocity, ArrayView<T> excess, ArrayView<Vec3<T>> to)

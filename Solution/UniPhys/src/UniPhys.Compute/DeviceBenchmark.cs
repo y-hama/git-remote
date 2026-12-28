@@ -31,8 +31,9 @@ public static class DeviceBenchmark
             var kernel = accelerator.LoadAutoGroupedStreamKernel<Index1D, ArrayView<double>>(Fp64Kernel);
             fp64 = 2.0 * Iterations * items / Best(accelerator, () => kernel(items, c.View)) / 1e9;
         }
-        catch (Exception e) when (e is NotSupportedException or CapabilityNotSupportedException)
+        catch (Exception)
         {
+            // FP64 に対応していないデバイスは、変換、読み込み、実行のどこで断るかも、例外の型も、ドライバで違う。
         }
         return new(fp32, fp64, bandwidth);
     }

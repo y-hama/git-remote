@@ -364,6 +364,12 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
 
     private static void DivideKernel(int index, GprGrid grid, ArrayView<GprMaterial<T>> materials, ArrayView<GprState<T>> states, ArrayView<GprCell<T>> cells)
     {
+        // 物の無い格子は、質量だけを読んで分かる。状態と材質の全部は読まない（ほとんどの格子は空で、GPU では読む量が速さを決める）。
+        if (states[index].Mass <= T.Zero)
+        {
+            cells[index] = new();
+            return;
+        }
         cells[index] = Divide(states[index], materials[index / grid.Cells]);
     }
 
