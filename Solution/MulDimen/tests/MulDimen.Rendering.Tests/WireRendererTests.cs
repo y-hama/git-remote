@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Numerics;
+using Xunit.Abstractions;
 
 namespace MulDimen.Rendering.Tests;
 
@@ -9,7 +10,9 @@ public sealed class WireRendererTests : IDisposable
     private readonly ComputeDevice device = new(cpuOnly: true);
     private readonly WireRenderer renderer;
 
-    public WireRendererTests() => renderer = new(device);
+    private readonly ITestOutputHelper output;
+
+    public WireRendererTests(ITestOutputHelper output) => (this.output, renderer) = (output, new(device));
 
     public void Dispose()
     {
@@ -100,6 +103,44 @@ public sealed class WireRendererTests : IDisposable
     }
 
     [Fact]
+    public void Without_perspective_depth_does_not_change_the_size_or_place()
+    {
+        var camera = Camera.Front;
+        var near = renderer.Render([Wire.Ball(new(0.4f, 0.3f, 0.9f), 0.1f, Red)], camera, 200, 160);
+        var far = renderer.Render([Wire.Ball(new(0.4f, 0.3f, -5), 0.1f, Red)], camera, 200, 160);
+        var behind = renderer.Render([Wire.Ball(new(0.4f, 0.3f, 9), 0.1f, Red)], camera, 200, 160);
+        var scale = Camera.Focal(200, 160) / camera.Distance;
+        // X は右、Y は上。
+        Assert.True(IsRed(At(near, 100 + 0.4f * scale, 80 - 0.3f * scale)));
+        foreach (var other in new[] { far, behind })
+            Assert.InRange(near.Rgba.Zip(other.Rgba, (a, b) => Math.Abs(a - b)).Max(), 0, 8);
+    }
+
+    [Fact]
+    public void Color_blends_from_one_end_to_the_other()
+    {
+        var image = renderer.Render([new(new(-0.8f, 0, 0), new(0.8f, 0, 0), 0.05f, Red, Green)], Camera.Front, 200, 200);
+        var scale = Camera.Focal(200, 200) / Camera.Front.Distance;
+        Assert.True(IsRed(At(image, 100 - 0.8f * scale, 100)));
+        Assert.True(IsGreen(At(image, 100 + 0.8f * scale, 100)));
+        var (r, g, _) = At(image, 100, 100);
+        Assert.InRange(Math.Abs(r - g), 0, 12);
+    }
+
+    [Fact]
+    public void Thousands_of_lines_are_drawn_in_reasonable_time_on_the_cpu()
+    {
+        var random = new Random(5);
+        Vector3 Next() => Vector3.Normalize(new(random.NextSingle() - 0.5f, random.NextSingle() - 0.5f, random.NextSingle() - 0.5f));
+        var wires = Enumerable.Range(0, 6720).Select(_ => new Wire(Next(), Next(), 0.002f, Red)).ToArray();
+        renderer.Render(wires, Camera.Front, 960, 720);
+        var clock = Stopwatch.StartNew();
+        renderer.Render(wires, Camera.Front, 960, 720);
+        output.WriteLine($"{clock.Elapsed.TotalMilliseconds:0} ms");
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(4), $"{clock.Elapsed}");
+    }
+
+    [Fact]
     public void An_empty_scene_is_only_background()
     {
         var image = renderer.Render([], Camera.Home, 64, 48);
@@ -129,6 +170,7 @@ public sealed class WireRendererTests : IDisposable
         renderer.Render(wires, Camera.Home, 1920, 1080);
         var clock = Stopwatch.StartNew();
         renderer.Render(wires, Camera.Home, 1920, 1080);
+        output.WriteLine($"{clock.Elapsed.TotalMilliseconds:0} ms");
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2), $"{clock.Elapsed}");
     }
 }

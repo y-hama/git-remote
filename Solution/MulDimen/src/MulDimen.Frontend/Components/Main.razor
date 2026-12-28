@@ -9,10 +9,52 @@
         {
             <section>
                 <h2 data-testid="shape">@s.Shape</h2>
+                <select aria-label="図形" data-testid="shape-select" value="@Id(s.Kind, s.Dimension)" @onchange="e => Choose(s, (string?)e.Value)">
+                    @if (!s.Shapes.Any(c => Id(c.Kind, c.Dimension) == Id(s.Kind, s.Dimension)))
+                    {
+                        <option value="@Id(s.Kind, s.Dimension)">@s.Shape</option>
+                    }
+                    @foreach (var c in s.Shapes)
+                    {
+                        <option value="@Id(c.Kind, c.Dimension)">@c.Name</option>
+                    }
+                </select>
                 <dl>
-                    <div><dt>頂点</dt><dd data-testid="vertices">@s.Vertices</dd></div>
-                    <div><dt>辺</dt><dd data-testid="edges">@s.Edges</dd></div>
+                    <div><dt>次元</dt><dd data-testid="dimension">@s.Dimension</dd></div>
+                    <div><dt>点</dt><dd data-testid="vertices">@s.Vertices</dd></div>
+                    <div><dt>線</dt><dd data-testid="edges">@s.Edges</dd></div>
                 </dl>
+                <button class="wide primary" data-testid="symmetric" title="4秒かけて回し、遠近なしで正面から見ます。" @onclick="() => Viewer.Send(new() { ShowSymmetric = new() })">@(s.Symmetric)へ回す</button>
+            </section>
+            <section>
+                <h2>線と色</h2>
+                <label class="row" title="減らしても、模様の対称は崩れません。動きが遅い時は、減らすと軽くなります。">
+                    <span>線の量</span>
+                    <input type="range" data-testid="line-share" min="0" max="1" step="0.01" value="@N(s.LineShare)" @oninput="e => Read(e, v => Look(new() { LineShare = v }))" />
+                    <output class="long" data-testid="shown-edges">@s.ShownEdges 本</output>
+                </label>
+                <label class="row">
+                    <span>線の太さ</span>
+                    <input type="range" data-testid="line-width" min="@N(s.Limits.MinLineWidth)" max="@N(s.Limits.MaxLineWidth)" step="0.05" value="@N(s.LineWidth)" @oninput="e => Read(e, v => Look(new() { LineWidth = v }))" />
+                    <output class="long">×@s.LineWidth.ToString("0.00", CultureInfo.InvariantCulture)</output>
+                </label>
+                <label class="row">
+                    <span>色分け</span>
+                    <select data-testid="coloring" value="@s.Coloring" @onchange="e => Look(new() { Coloring = (string?)e.Value ?? string.Empty })">
+                        @foreach (var c in s.Colorings)
+                        {
+                            <option value="@c.Key">@c.Name</option>
+                        }
+                    </select>
+                </label>
+                @if (s.Scale is { } scale)
+                {
+                    <div class="scale" data-testid="scale">
+                        <span>@scale.Low.ToString("0.##", CultureInfo.InvariantCulture)</span>
+                        <div style="background: linear-gradient(to right, @string.Join(", ", scale.Colors))"></div>
+                        <span>@scale.High.ToString("0.##", CultureInfo.InvariantCulture)</span>
+                    </div>
+                }
             </section>
             <section>
                 <h2>投影</h2>
@@ -20,12 +62,21 @@
                     <button aria-pressed="@Flag(s.Perspective)" data-testid="perspective" @onclick="() => Project(new() { Perspective = true })">透視</button>
                     <button aria-pressed="@Flag(!s.Perspective)" data-testid="parallel" @onclick="() => Project(new() { Perspective = false })">平行</button>
                 </div>
+                <label class="check"><input type="checkbox" data-testid="flat-view" checked="@s.FlatView" @onchange="e => Project(new() { FlatView = e.Value is true })" />3次元の図も遠近なしで見る</label>
                 <label class="row" title="見えない軸の上の、どれだけ離れた所から見るか。近いほど、手前と奥の大きさの差が大きくなる。">
                     <span>視点の距離</span>
                     <input type="range" data-testid="distance" min="@N(s.Limits.MinDistance)" max="5" step="0.05" value="@N(s.Distance)" disabled="@(!s.Perspective)"
                            @oninput="e => Read(e, v => Project(new() { Distance = v }))" />
                     <output>@s.Distance.ToString("0.00", CultureInfo.InvariantCulture)</output>
                 </label>
+            </section>
+            <section>
+                <h2>影の長さ</h2>
+                <p class="note">X 軸に映した影の長さです（線1本を 1 とします）。回すと変わりますが、あらゆる向きの平均は変わりません。</p>
+                <dl>
+                    <div><dt>今の向き</dt><dd data-testid="shadow-now">@s.Shadow.Now.ToString("0.00", CultureInfo.InvariantCulture)</dd></div>
+                    <div title="@(s.Shadow.Directions)方向の平均。誤差の目安 ±@s.Shadow.Error.ToString("0.000", CultureInfo.InvariantCulture)"><dt>全方向の平均</dt><dd data-testid="shadow-mean">@s.Shadow.Mean.ToString("0.00", CultureInfo.InvariantCulture)</dd></div>
+                </dl>
             </section>
             <section>
                 <h2>回転</h2>
@@ -41,7 +92,7 @@
                     </div>
                 }
                 <div class="actions">
-                    <button data-testid="stop" @onclick="() => StopAll(s)">速さをすべて 0 に</button>
+                    <button data-testid="stop" @onclick="() => Viewer.Send(new() { StopSpins = new() })">速さをすべて 0 に</button>
                     <button data-testid="reset" @onclick="() => Viewer.Send(new() { ResetPose = new() })">姿勢と時刻を戻す</button>
                 </div>
             </section>
@@ -97,9 +148,10 @@
     private Task Turn(Plane p, double degrees) => Viewer.Send(new() { Turn = new() { A = p.A, B = p.B, Radians = degrees * Math.PI / 180 } });
     private Task Spin(Plane p, double degrees) => Viewer.Send(new() { Spin = new() { A = p.A, B = p.B, RadiansPerSecond = degrees * Math.PI / 180 } });
 
-    private async Task StopAll(State s)
-    {
-        foreach (var p in s.Planes)
-            await Spin(p, 0);
-    }
+    private Task Look(LookSetting look) => Viewer.Send(new() { Look = look });
+
+    private static string Id(string kind, int dimension) => $"{kind}-{dimension}";
+    private Task Choose(State s, string? id) =>
+        s.Shapes.FirstOrDefault(c => Id(c.Kind, c.Dimension) == id) is { } c
+            ? Viewer.Send(new() { Shape = new() { Kind = c.Kind, Dimension = c.Dimension } }) : Task.CompletedTask;
 }

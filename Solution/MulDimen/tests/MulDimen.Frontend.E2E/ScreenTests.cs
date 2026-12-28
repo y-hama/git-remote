@@ -24,8 +24,10 @@ public class ScreenTests(AppFixture app) : IClassFixture<AppFixture>
     private static async Task Settle(IPage page)
     {
         string? last = null;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         for (var same = 0; same < 3;)
         {
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), "画像が届き続けている");
             var now = await page.Locator("canvas").GetAttributeAsync("data-frame");
             same = now == last ? same + 1 : 0;
             last = now;
@@ -40,9 +42,11 @@ public class ScreenTests(AppFixture app) : IClassFixture<AppFixture>
         if (await page.GetByTestId("play").InnerTextAsync() == "一時停止")
             await page.GetByTestId("play").ClickAsync();
         await Expect(page.GetByTestId("play")).ToHaveTextAsync("再生");
-        await page.GetByTestId("stop").ClickAsync();
-        await page.GetByTestId("reset").ClickAsync();
-        await page.GetByTestId("perspective").ClickAsync();
+        // 図形を選び直すと、姿勢、投影、時刻がすべて始めに戻る。別の図形を挟み、必ず選び直しになるようにする。
+        await page.GetByTestId("shape-select").SelectOptionAsync("hypercube-3");
+        await Expect(page.GetByTestId("shape")).ToHaveTextAsync("立方体");
+        await page.GetByTestId("shape-select").SelectOptionAsync("hypercube-4");
+        await Expect(page.GetByTestId("shape")).ToHaveTextAsync("4次元の超立方体");
         await Settle(page);
         return page;
     }
@@ -121,6 +125,30 @@ public class ScreenTests(AppFixture app) : IClassFixture<AppFixture>
         await page.GetByTestId("time").FillAsync("2");
         await Expect(page.GetByTestId("time-text")).ToHaveTextAsync("2.00 秒");
         await page.GetByTestId("stop").ClickAsync();
+    }
+
+    [Fact]
+    public async Task E8_can_be_chosen_thinned_colored_and_brought_to_its_symmetric_view()
+    {
+        var page = await OpenStill();
+        await Changes(page, () => page.GetByTestId("shape-select").SelectOptionAsync("e8-8"));
+        await Expect(page.GetByTestId("vertices")).ToHaveTextAsync("240");
+        await Expect(page.GetByTestId("shown-edges")).ToHaveTextAsync("6720 本");
+        await Expect(page.GetByTestId("shadow-mean")).ToHaveTextAsync("5.84");
+        await Expect(page.Locator("[data-testid^=plane-]")).ToHaveCountAsync(28);
+        await Changes(page, () => page.GetByTestId("line-share").FillAsync("0.1"));
+        await Expect(page.GetByTestId("shown-edges")).Not.ToHaveTextAsync("6720 本");
+        await Changes(page, () => page.GetByTestId("coloring").SelectOptionAsync("height"));
+        await Expect(page.GetByTestId("scale")).ToContainTextAsync("29");
+        var symmetric = await Picture(page);
+        for (var i = 0; i < 3; i++)
+            await Changes(page, () => page.GetByLabel("XV平面で 5 度回す").ClickAsync());
+        await page.GetByTestId("symmetric").ClickAsync();
+        await page.WaitForFunctionAsync("Number(document.querySelector('canvas').dataset.time) > 4.1");
+        await page.GetByTestId("play").ClickAsync();
+        await Expect(page.GetByTestId("play")).ToHaveTextAsync("再生");
+        await Settle(page);
+        Assert.Equal(symmetric, await Picture(page));
     }
 
     [Fact]

@@ -1,0 +1,11 @@
+{
+  // ばらばらに見える向きから、30回対称に見える向きへ、2秒から10秒にかけて回る。
+  "version": 1,
+  "shape": "e8",
+  "symmetric": true,
+  "start": [
+    { "plane": "XV", "degrees": 70 }, { "plane": "YU", "degrees": 50 }, { "plane": "XT", "degrees": 40 },
+    { "plane": "YW", "degrees": 65 }, { "plane": "ZS", "degrees": 30 }
+  ],
+  "glide": { "begin": 2, "end": 10 }
+}

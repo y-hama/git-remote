@@ -15,13 +15,16 @@ public sealed class Engine(ComputeDevice device, ILogger<Engine> logger, IHostAp
     /// <summary>1秒に1回転。これより速いと、30fps では回る向きが分かりにくい。</summary>
     private const double MaxSpeed = 2 * Math.PI;
     private const int MaxPixels = 3840 * 2160;
-    private const float WireRadius = 0.009f;
-    private static readonly Vector3 WireColor = new(0.45f, 0.88f, 0.84f);
+    private const double MinLineWidth = 0.25, MaxLineWidth = 4;
+    /// <summary>模様の見える向きへ回す時間（秒）。</summary>
+    private const double GlideSeconds = 4;
+    private static readonly IReadOnlyList<ShapeChoice> Catalog = [.. Shapes.Catalog.Select(c => new ShapeChoice { Kind = c.Kind, Dimension = c.Dimension, Name = c.Name })];
 
     private readonly Lock gate = new();
     private readonly SemaphoreSlim changed = new(0, 1);
     private Scene scene = Scene.Default;
     private Camera camera = Camera.Home;
+    private Look look = Look.For(Scene.Default.Shape);
     private Clock clock = new(false, 1, 0, 0);
     private (int Width, int Height) size = (960, 640);
     private long revision;
@@ -30,6 +33,13 @@ public sealed class Engine(ComputeDevice device, ILogger<Engine> logger, IHostAp
     public Latest<Frame> Frames { get; } = new();
     public Latest<State> States { get; } = new();
 
+    /// <summary>線と色の見せ方。</summary>
+    private sealed record Look(double LineShare, double LineWidth, string Coloring)
+    {
+        /// <summary>線の少ない図形は1色、多い図形は輪ごとの色で始める。</summary>
+        public static Look For(Shape shape) => new(1, 1, shape.Dimension > 4 ? shape.Values[0].Key : Backend.Coloring.Plain);
+    }
+
     private static double Now => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
 
     /// <summary>デモを開いて、時刻 0 から再生する。</summary>
@@ -37,11 +47,21 @@ public sealed class Engine(ComputeDevice device, ILogger<Engine> logger, IHostAp
     {
         lock (gate)
         {
-            scene = opened;
+            Show(opened);
             clock = new(true, 1, 0, Now);
             Touch();
         }
     }
+
+    private void Show(Scene shown)
+    {
+        scene = shown;
+        look = Look.For(shown.Shape);
+        camera = Start;
+    }
+
+    /// <summary>この場面を見始める視点。</summary>
+    private Camera Start => scene.FrontView ? Camera.Front : Camera.Home;
 
     public void Notify(string message)
     {
@@ -91,7 +111,7 @@ public sealed class Engine(ComputeDevice device, ILogger<Engine> logger, IHostAp
                     MoveCamera.Types.Kind.Orbit => camera.Orbit(dx, dy),
                     MoveCamera.Types.Kind.Pan => camera.Pan(dx, dy),
                     MoveCamera.Types.Kind.Zoom => camera.Zoom((float)Math.Clamp(move.Dx, -20, 20)),
-                    MoveCamera.Types.Kind.Home => Camera.Home,
+                    MoveCamera.Types.Kind.Home => Start,
                     _ => throw new ArgumentException("視点の操作の種類が無い"),
                 };
                 break;
@@ -127,10 +147,38 @@ public sealed class Engine(ComputeDevice device, ILogger<Engine> logger, IHostAp
                     Projection = new(p.HasPerspective ? p.Perspective : scene.Projection.Perspective,
                         p.HasDistance ? Within(p.Distance, Projection.MinDistance, Projection.MaxDistance, "投影の視点の距離") : scene.Projection.Distance),
                 };
+                if (p.HasFlatView)
+                    camera = camera with { Parallel = p.FlatView };
                 break;
             case Command.KindOneofCase.ResetPose:
-                scene = scene with { Motion = scene.Motion.Aligned() };
+                scene = scene with { Motion = scene.Motion.StartingAt(scene.Home) };
                 clock = clock.With(now, time: 0);
+                break;
+            case Command.KindOneofCase.StopSpins:
+                scene = scene with { Motion = scene.Motion.Stopped(time) };
+                break;
+            case Command.KindOneofCase.ShowSymmetric:
+                if (time + GlideSeconds > Clock.MaxTime)
+                    throw new ArgumentException("時刻が上限に近いため、先に時刻を戻す");
+                scene = scene with
+                {
+                    Motion = scene.Motion.GlideTo(scene.Shape.Symmetric.Pose, time, time + GlideSeconds),
+                    Projection = scene.Projection with { Perspective = false },
+                };
+                camera = Camera.Front;
+                clock = clock.With(now, playing: true, rate: clock.Rate > 0 ? null : 1);
+                break;
+            case Command.KindOneofCase.Shape:
+                Show(Scene.For(Shapes.Create(command.Shape.Kind, command.Shape.Dimension)));
+                clock = new(false, 1, 0, now);
+                break;
+            case Command.KindOneofCase.Look:
+                var l = command.Look;
+                if (l.HasColoring && !Coloring.Choices(scene.Shape).Any(c => c.Key == l.Coloring))
+                    throw new ArgumentException($"色の決め方「{l.Coloring}」は無い");
+                look = new(l.HasLineShare ? Within(l.LineShare, 0, 1, "線の割合") : look.LineShare,
+                    l.HasLineWidth ? Within(l.LineWidth, MinLineWidth, MaxLineWidth, "線の太さ") : look.LineWidth,
+                    l.HasColoring ? l.Coloring : look.Coloring);
                 break;
             default:
                 throw new ArgumentException("操作の種類が無い");
@@ -196,14 +244,15 @@ public sealed class Engine(ComputeDevice device, ILogger<Engine> logger, IHostAp
 
             Scene s;
             Camera view;
+            Look style;
             Clock c;
             (int Width, int Height) pixels;
             long version;
             string message;
             lock (gate)
-                (s, view, c, pixels, version, message) = (scene, camera, clock, size, revision, notice);
+                (s, view, style, c, pixels, version, message) = (scene, camera, look, clock, size, revision, notice);
             var time = c.At(started);
-            var image = renderer.Render(Wires(s, time), view, pixels.Width, pixels.Height);
+            var image = renderer.Render(Wires(s, view, style, time, out var points, out var scale), view, pixels.Width, pixels.Height);
             var jpeg = ImageEncoder.Jpeg(image);
             Frames.Publish(new()
             {
@@ -219,24 +268,33 @@ public sealed class Engine(ComputeDevice device, ILogger<Engine> logger, IHostAp
             if (version != shown || ended - told >= StatusInterval)
             {
                 told = ended;
-                States.Publish(Describe(s, c, version, time, frameMs, rate, message));
+                States.Publish(Describe(s, view, style, points, scale, c, version, time, frameMs, rate, message));
             }
             shown = version;
         }
     }
 
-    private static List<Wire> Wires(Scene s, double time)
+    private static List<Wire> Wires(Scene s, Camera view, Look style, double time, out double[][] turned, out (double Low, double High) scale)
     {
+        var shape = s.Shape;
         var pose = s.Motion.At(time);
-        var points = s.Shape.Vertices.Select(v =>
-        {
-            var p = s.Projection.Apply(Rotation.Apply(pose, v));
-            return new Vector3((float)p[0], (float)p[1], (float)p[2]);
-        }).ToArray();
-        return [.. s.Shape.Edges.Select(e => new Wire(points[e.A], points[e.B], WireRadius, WireColor))];
+        turned = [.. shape.Vertices.Select(v => Rotation.Apply(pose, v))];
+        var points = turned.Select(p => s.Projection.Apply(p)).Select(p => new Vector3((float)p[0], (float)p[1], (float)p[2])).ToArray();
+        var (colors, low, high) = Coloring.Paint(shape, style.Coloring, turned);
+        scale = (low, high);
+        // 線が多いほど細くし、間の隙間を残す。点は、線が集まっても見分けられる大きさにする。
+        var radius = (float)(Math.Clamp(0.009 * Math.Pow(32.0 / shape.Edges.Count, 0.4), 0.001, 0.009) * style.LineWidth);
+        var wires = shape.Edges.Take(shape.EdgeCount(style.LineShare)).Select(e => new Wire(points[e.A], points[e.B], radius, colors[e.A], colors[e.B])).ToList();
+        var ball = (float)Math.Clamp(0.022 * Math.Pow(16.0 / points.Length, 0.25), 0.012, 0.022);
+        // 遠近なしの時は、点を手前に出しても写る位置は変わらない。線に埋もれず、模様の対称も崩れない。
+        var front = view.Parallel ? view.Forward * -3 : Vector3.Zero;
+        wires.AddRange(points.Select((p, i) => Wire.Ball(p + front, Math.Max(ball, radius * 1.3f), Vector3.Lerp(colors[i], Vector3.One, 0.35f))));
+        return wires;
     }
 
-    private State Describe(Scene s, Clock c, long version, double time, double frameMs, double rate, string message)
+    private static double[] Axis(int dimension) => [1, .. new double[dimension - 1]];
+
+    private State Describe(Scene s, Camera view, Look style, double[][] points, (double Low, double High) scale, Clock c, long version, double time, double frameMs, double rate, string message)
     {
         var state = new State
         {
@@ -249,8 +307,23 @@ public sealed class Engine(ComputeDevice device, ILogger<Engine> logger, IHostAp
             {
                 MinDistance = Projection.MinDistance, MaxDistance = Projection.MaxDistance,
                 MaxSpeed = MaxSpeed, MaxRate = Clock.MaxRate, MaxTime = Clock.MaxTime,
+                MinLineWidth = MinLineWidth, MaxLineWidth = MaxLineWidth,
+            },
+            Kind = s.Shape.Kind, FlatView = view.Parallel, Symmetric = s.Shape.Symmetric.Name,
+            ShownEdges = s.Shape.EdgeCount(style.LineShare), LineShare = style.LineShare, LineWidth = style.LineWidth, Coloring = style.Coloring,
+            Shadow = new()
+            {
+                Now = Core.Shadow.Length(points, Axis(s.Shape.Dimension), s.Shape.EdgeLength),
+                Mean = s.Shape.ShadowAverage.Mean, Error = s.Shape.ShadowAverage.Error, Directions = s.Shape.ShadowAverage.Directions,
             },
         };
+        state.Shapes.AddRange(Catalog);
+        state.Colorings.AddRange(Backend.Coloring.Choices(s.Shape).Select(c => new Contracts.Coloring { Key = c.Key, Name = c.Name }));
+        if (style.Coloring != Backend.Coloring.Plain)
+        {
+            state.Scale = new() { Low = scale.Low, High = scale.High };
+            state.Scale.Colors.AddRange(Backend.Coloring.ScaleColors);
+        }
         foreach (var (a, b) in Axes.Planes(s.Shape.Dimension))
             state.Planes.Add(new Contracts.Plane { A = a, B = b, Name = Axes.Name(a) + Axes.Name(b), RadiansPerSecond = s.Motion.Speed(a, b) });
         return state;
