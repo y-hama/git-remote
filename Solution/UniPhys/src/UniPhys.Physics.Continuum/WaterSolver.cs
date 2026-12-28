@@ -282,7 +282,7 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
     /// <param name="longest">1ステップの長さの上限（秒）。呼び出し側が決まった間隔で RunUntil を呼ぶなら、その間隔にすると、速度を先に進め過ぎない。</param>
     /// <param name="heat">温度も計算するなら、熱の性質と始めの温度。</param>
     /// <param name="tolerance">縮まない条件を満たすまで繰り返す時の、許す誤差。1ステップで生じる体積の変化の割合で表す。</param>
-    public WaterSolver(Accelerator accelerator, FluidGrid grid, FluidMaterial material, Func<Vector3D, double> fill, Func<Vector3D, Vector3D> velocity, Vector3D acceleration = default, IWaterBodies? immersed = null, double tolerance = 1e-5, double longest = double.PositiveInfinity, WaterHeat? heat = null, IWaterSoft? soft = null, Vector3D softOrigin = default)
+    public WaterSolver(Accelerator accelerator, FluidGrid grid, FluidMaterial material, Func<Vector3D, double> fill, Func<Vector3D, Vector3D> velocity, Vector3D acceleration = default, IWaterBodies? immersed = null, double tolerance = 1e-5, double longest = double.PositiveInfinity, WaterHeat? heat = null, IMatter? soft = null, Vector3D softOrigin = default)
     {
         (this.soft, this.softOrigin) = (soft, softOrigin);
         this.heat = heat;
