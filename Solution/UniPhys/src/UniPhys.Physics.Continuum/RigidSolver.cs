@@ -827,6 +827,9 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
             var u = Vector3D.Cross(t.Normal, Math.Abs(t.Normal.X) < 0.7 ? Vector3D.UnitX : Vector3D.UnitY).Normalized();
             var v = Vector3D.Cross(t.Normal, u);
             var closing = Vector3D.Dot(start[a].Velocity + Vector3D.Cross(start[a].Angular, ra) - start[b].Velocity - Vector3D.Cross(start[b].Angular, rb), t.Normal);
+            // 触れた所が横にずれていなければ、静止摩擦で止めておける。
+            var relative = start[a].Velocity + Vector3D.Cross(start[a].Angular, ra) - start[b].Velocity - Vector3D.Cross(start[b].Angular, rb);
+            var resting = (relative - t.Normal * closing).Length <= Math.Max(1e-9, 0.004 * Math.Sqrt(Scale(m) * gravity.Length));
             var give = now.Give(a, ra, b, rb);
             double Soft(Vector3D d, Vector3D e) => Vector3D.Dot(d, give * e);
             // 関節とモーターに止められて動けない向きには、力積を加えない。
@@ -840,7 +843,7 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
             {
                 First = m.First, Second = m.Second, A = a, B = b, Point = t.Point, ArmA = ra, ArmB = rb, Normal = t.Normal, U = u, V = v, Scale = Scale(m),
                 Bound = Math.Max(0, 2 * Math.Max(0, t.Gap - slack) / time - closing), Overlap = Math.Max(0, -t.Gap - 0.1 * touch * Scale(m)), Shares = shares,
-                Friction = parts[m.First].Rule.FrictionWith(parts[m.Second].Rule),
+                Friction = resting ? parts[m.First].Rule.StaticWith(parts[m.Second].Rule) : parts[m.First].Rule.FrictionWith(parts[m.Second].Rule),
                 NormalMass = Mass(Soft(t.Normal, t.Normal)), SlideMass = Mass((uu + vv) / 2 + Math.Sqrt((uu - vv) * (uu - vv) / 4 + uv * uv)),
             };
             // 前のステップの力積から始めると、積み重なった物体でもすぐに収束する。

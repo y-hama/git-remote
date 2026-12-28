@@ -194,7 +194,11 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         }
         for (var p = 0; p < sorted.Length; p++)
             for (var q = 0; q < sorted.Length; q++)
-                constant[at.FrictionAt + p * sorted.Length + q] = members[sorted[p]].Body.Contact.FrictionWith(members[sorted[q]].Body.Contact);
+                {
+                var (one, two) = (members[sorted[p]].Body.Contact, members[sorted[q]].Body.Contact);
+                constant[at.FrictionAt + p * sorted.Length + q] = one.FrictionWith(two);
+                constant[at.FrictionAt + (sorted.Length + p) * sorted.Length + q] = one.StaticWith(two);
+            }
         parts = new (int, Vector3D, Vector3D)[members.Length];
         for (var k = 0; k < sorted.Length; k++)
         {
@@ -769,7 +773,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         }
         (at.Rules, at.RuleAt) = (rules, Take(rules * BatchSize.Rule));
         (at.BodyAt, at.PartAt, at.JointAt) = (Take(bodies * BatchSize.Body), Take(parts * BatchSize.Part), Take(bodies * BatchSize.Joint));
-        at.FrictionAt = Take(parts * parts);
+        at.FrictionAt = Take(2 * parts * parts);
         // 水が無ければ、場所を取らない。
         (at.WaterAt, at.WetAt, at.SampleAt) = (Take(samples > 0 ? BatchSize.Water : 0), Take(samples > 0 ? parts * BatchSize.Wet : 0), Take(0));
         next = 0;

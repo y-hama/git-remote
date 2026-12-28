@@ -47,7 +47,7 @@ public abstract record SceneEdit
     /// <summary>作った材質を無くす。使っていた物体は、値を保ったまま指定なしになる。</summary>
     public sealed record RemoveMaterial(string Key) : SceneEdit;
     /// <summary>材質の組の摩擦係数を指定する。null で指定を無くす。</summary>
-    public sealed record SetFriction(string A, string B, double? Value) : SceneEdit;
+    public sealed record SetFriction(string A, string B, double? Value, double? Static = null) : SceneEdit;
     /// <summary>すべて成功した時だけ適用する、ひとまとまりの編集。</summary>
     public sealed record Batch(ImmutableArray<SceneEdit> Edits) : SceneEdit;
 }
@@ -217,7 +217,9 @@ public static class SceneEditor
     private static Trait Filled(Trait trait, MaterialDefinition material)
     {
         trait = trait.With("density", new PropertyValue.Real(material.Density)).With("young", new PropertyValue.Real(material.Young)).With("poisson", new PropertyValue.Real(material.Poisson));
-        return material.Friction is { } friction ? trait.With("friction", new PropertyValue.Real(friction)) : trait;
+        if (material.Friction is not { } friction)
+            return trait;
+        return trait.With("friction", new PropertyValue.Real(friction)).With("staticFriction", new PropertyValue.Real(material.Static ?? 0));
     }
 
     private static SceneEditException Wrong(string ja, string en) => new(new(null, "material", new(ja, en)));
@@ -229,7 +231,7 @@ public static class SceneEditor
         if (material.Key.Length == 0 || string.IsNullOrWhiteSpace(material.Name.Ja))
             throw Wrong("材質の名前を入れてください", "Enter a name for the material");
         if (!(material.Density > 0 && double.IsFinite(material.Density) && material.Young > 0 && double.IsFinite(material.Young)
-              && material.Poisson is >= 0 and <= 0.49 && material.Friction is null or (>= 0 and < double.PositiveInfinity)))
+              && material.Poisson is >= 0 and <= 0.49 && material.Friction is null or (>= 0 and < double.PositiveInfinity) && material.Static is null or (>= 0 and < double.PositiveInfinity)))
             throw Wrong("密度とヤング率は 0 より大きく、ポアソン比は 0〜0.49、摩擦係数は 0 以上にしてください", "Density and Young's modulus must be greater than 0, Poisson's ratio 0 to 0.49 and friction 0 or more");
         var old = scene.Materials.FirstOrDefault(m => m.Key == material.Key);
         material = material with { Custom = true };
@@ -245,6 +247,7 @@ public static class SceneEditor
                 if (trait.Real("young") == old.Young) changed = changed.With("young", new PropertyValue.Real(material.Young));
                 if (trait.Real("poisson") == old.Poisson) changed = changed.With("poisson", new PropertyValue.Real(material.Poisson));
                 if (material.Friction is { } friction && (old.Friction is null || trait.Real("friction") == old.Friction)) changed = changed.With("friction", new PropertyValue.Real(friction));
+                if (trait.Real("staticFriction") == (old.Static ?? 0)) changed = changed.With("staticFriction", new PropertyValue.Real(material.Static ?? 0));
                 next = next.Set(node with { Traits = node.Traits.Replace(trait, changed) });
                 reset = true;
             }
@@ -274,12 +277,12 @@ public static class SceneEditor
     {
         if (Materials.Find(scene, e.A) is null || Materials.Find(scene, e.B) is null)
             throw Wrong("材質が見つかりません", "The material does not exist");
-        if (e.Value is { } v && !(v >= 0 && double.IsFinite(v)))
+        if (e.Value is { } v && !(v >= 0 && double.IsFinite(v)) || e.Static is { } w && !(w >= 0 && double.IsFinite(w)))
             throw Wrong("摩擦係数は 0 以上にしてください", "The friction coefficient must be 0 or more");
         var (a, b) = Materials.Pair(e.A, e.B);
         var frictions = scene.Frictions.RemoveAll(p => p.A == a && p.B == b);
         if (e.Value is { } value)
-            frictions = frictions.Add(new(a, b, value));
+            frictions = frictions.Add(new(a, b, value) { Static = e.Static });
         var changed = !frictions.SequenceEqual(scene.Frictions);
         return new(scene with { Frictions = frictions }, changed);
     }
@@ -482,7 +485,7 @@ public static class SceneEditor
         {
             var (a, b) = Materials.Pair(Now(pair.A), Now(pair.B));
             if (!scene.Frictions.Any(p => p.A == a && p.B == b))
-                scene = scene with { Frictions = scene.Frictions.Add(new(a, b, pair.Value)) };
+                scene = scene with { Frictions = scene.Frictions.Add(pair with { A = a, B = b }) };
         }
         if (renamed.Count == 0)
             return part;

@@ -28,7 +28,7 @@ public struct BatchLayout
     public int WaterAt, WetAt, SampleAt;
     /// <summary>物体の数。</summary>
     public int Parts;
-    /// <summary>部品の組ごとの摩擦係数の表。</summary>
+    /// <summary>部品の組ごとの摩擦係数の表。滑る時の表の後ろに、静止している時の表を続ける。</summary>
     public int FrictionAt;
     /// <summary>1ステップを分けて実行する時の、今の回（0 から）と、回の数。1 なら分けない。</summary>
     public int Round, Rounds;
