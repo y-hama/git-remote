@@ -1,4 +1,4 @@
-using ILGPU;
+﻿using ILGPU;
 using ILGPU.Runtime;
 using UniPhys.Core;
 
@@ -39,7 +39,7 @@ public sealed class SceneBatch : IDisposable
         ContinuumBody[] bodies = [.. list];
         var order = keys.Distinct().ToList();
         int[] group = [.. keys.Select(k => order.IndexOf(k))];
-        solver = new(accelerator, worlds, bodies, group, scene.Gravity, [.. links.Select(l => l.Joint)], contacts, together: together, groupSize: groupSize, rounds: rounds, water: water, rules: rules);
+        solver = new(accelerator, worlds, bodies, group, scene.Gravity, [.. links.Select(l => l.Joint)], contacts, together: together, groupSize: groupSize, rounds: rounds, water: water, rules: rules, medium: scene.Medium);
         solver.Settle();
         Underwater = water;
         joints = [.. links.Select((l, i) => (l.Node, i))];
