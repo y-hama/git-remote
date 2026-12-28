@@ -1,4 +1,4 @@
-using ILGPU;
+﻿using ILGPU;
 using ILGPU.Runtime;
 using ILGPU.Runtime.CPU;
 using UniPhys.Core;
@@ -22,9 +22,9 @@ public sealed class ScreenBatch : IRigidMotion
     private readonly Vector3D gravity;
 
     /// <exception cref="BatchException">この計算では、まだ扱えない。</exception>
-    public ScreenBatch(IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<int> group, Vector3D gravity, IReadOnlyList<RigidJoint> joints, IReadOnlyList<BodyRule>? rules = null)
+    public ScreenBatch(IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<int> group, Vector3D gravity, IReadOnlyList<RigidJoint> joints, IReadOnlyList<BodyRule>? rules = null, Medium? medium = null)
     {
-        batch = new(device.Value.Accelerator, 1, bodies, group, gravity, joints, rules: rules);
+        batch = new(device.Value.Accelerator, 1, bodies, group, gravity, joints, rules: rules, medium: medium);
         batch.Settle();
         groups = [.. group];
         var still = group.Where((_, i) => bodies[i].Fixed).ToHashSet();

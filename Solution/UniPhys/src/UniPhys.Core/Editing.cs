@@ -1,4 +1,4 @@
-using System.Collections.Immutable;
+﻿using System.Collections.Immutable;
 
 namespace UniPhys.Core;
 
@@ -42,6 +42,7 @@ public abstract record SceneEdit
     public sealed record SetProperty(Guid Id, string Trait, string Property, PropertyValue Value) : SceneEdit;
     public sealed record SetMethod(ElasticMethod Method) : SceneEdit;
     public sealed record SetGravity(Vector3D Gravity) : SceneEdit;
+    public sealed record SetMedium(Medium Medium) : SceneEdit;
     public sealed record SetDetail(int Level) : SceneEdit;
     /// <summary>このシーンの材質を加えるか、同じ名前の物を書き換える。</summary>
     public sealed record SetMaterial(MaterialDefinition Material) : SceneEdit;
@@ -150,6 +151,10 @@ public static class SceneEditor
                 if (e.Level is < Core.Detail.Coarsest or > Core.Detail.Finest)
                     throw new SceneEditException(new(null, "detail", new("細かさの値が正しくありません", "The level of detail is invalid")));
                 return new(scene with { Detail = e.Level }, scene.Detail != e.Level);
+            case SceneEdit.SetMedium e:
+                if (!e.Medium.IsValid)
+                    throw new SceneEditException(new(null, "medium", new("媒質の値が正しくありません", "The medium values are invalid")));
+                return new(scene with { Medium = e.Medium }, scene.Medium != e.Medium);
             case SceneEdit.SetGravity e:
                 if (!e.Gravity.IsFinite)
                     throw new SceneEditException(new(null, "gravity", new("重力の値が正しくありません", "The gravity is invalid")));
