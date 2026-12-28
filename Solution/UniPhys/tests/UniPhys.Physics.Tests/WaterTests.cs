@@ -147,4 +147,18 @@ public sealed class WaterTests : IDisposable
         else
             Assert.InRange(last, 0.1, 0.25);
     }
+
+    /// <summary>計算する範囲は水に合わせて上へ広がるので、空だった高さまで投げ上げた水の塊も、放物線を描く。</summary>
+    [Fact]
+    public void Water_thrown_into_empty_space_above_follows_its_parabola()
+    {
+        const double speed = 4, time = 0.3;
+        var grid = new FluidGrid(16, 16, 64, 1.0 / 16, FluidEdge.Wall, FluidEdge.Wall, FluidEdge.Wall);
+        using var solver = Single(grid, FluidMaterial.Water, p => p.Z is > 0.2 and < 0.6 && Math.Abs(p.X - 0.5) < 0.2 && Math.Abs(p.Y - 0.5) < 0.2 ? 1 : 0, _ => new(0, 0, speed), new(0, 0, -WaterScenarios.Gravity));
+        double Height() => solver.Samples().Sum(s => s.Mass * s.Position.Z) / solver.Totals()[0].Mass;
+        var (start, mass) = (Height(), solver.Totals()[0].Mass);
+        solver.RunUntil(time);
+        Assert.InRange(Height() - (start + speed * time - WaterScenarios.Gravity * time * time / 2), -0.03, 0.03);
+        Assert.InRange(solver.Totals()[0].Mass / mass - 1, -1e-5, 1e-5);
+    }
 }
