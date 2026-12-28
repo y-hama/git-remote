@@ -358,10 +358,18 @@
   <data name="AutoExposureHint" xml:space="preserve"><value>カメラや目のように、照明の明るさに合わせて写し方を決めます。光の量は変えません。切ると、照度 500 lx の白い面が最も明るい色になります</value></data>
   <data name="ExposureStops" xml:space="preserve"><value>露出の補正</value></data>
   <data name="Surroundings" xml:space="preserve"><value>周りの光</value></data>
-  <data name="SurroundingsHint" xml:space="preserve"><value>空や部屋から来る光です。照明と同じように影を作ります。跳ね返りも描くには「間接光の表示」を使います</value></data>
+  <data name="SurroundingsHint" xml:space="preserve"><value>空、部屋、実際の場所を撮った画像から来る光です。照明と同じように影を作ります。跳ね返りも描くには「間接光の表示」を使います</value></data>
   <data name="SurroundingsNone" xml:space="preserve"><value>なし（暗闇）</value></data>
   <data name="SurroundingsSky" xml:space="preserve"><value>屋外の曇り空</value></data>
   <data name="SurroundingsRoom" xml:space="preserve"><value>室内</value></data>
+  <data name="SurroundingsClear" xml:space="preserve"><value>太陽と晴れた空</value></data>
+  <data name="SurroundingsImage" xml:space="preserve"><value>全方位の画像</value></data>
+  <data name="SurroundingsImageName" xml:space="preserve"><value>画像</value></data>
+  <data name="SurroundingsTurn" xml:space="preserve"><value>画像の向き</value></data>
+  <data name="SunElevation" xml:space="preserve"><value>太陽の高さ</value></data>
+  <data name="SunAzimuth" xml:space="preserve"><value>太陽の向き（+X から +Y へ）</value></data>
+  <data name="Turbidity" xml:space="preserve"><value>空気の濁り</value></data>
+  <data name="TurbidityHint" xml:space="preserve"><value>澄んだ空は 2〜3、かすんだ空は 4 以上。大きいほど太陽が弱く、空が明るく白くなります</value></data>
   <data name="SurroundingsLux" xml:space="preserve"><value>周りの明るさ</value></data>
   <data name="Denoise" xml:space="preserve"><value>ざらつきと輪郭の粗さを消す</value></data>
   <data name="DenoiseHint" xml:space="preserve"><value>輪郭の画素に光線を足し、間接光のざらつきを均します。切ると、均す前の画像と比べられます。保存する静止画には使いません</value></data>
