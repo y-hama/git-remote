@@ -68,6 +68,25 @@ public sealed class SceneWorldTests : IDisposable
         Assert.True(coarse.Cells < standard.Cells && standard.Cells < fine.Cells, $"{coarse.Cells} {standard.Cells} {fine.Cells}");
     }
 
+    /// <summary>
+    /// 静かな水は、固体の長さに比べて格子が細かくても、静かなままでいる。固体の距離の表が粗いと、壁と床の角に実際には無いすき間ができ、
+    /// そこにたまった水が勢いよく噴き出して、時間の刻みが短くなる。
+    /// </summary>
+    [Fact]
+    public void Water_at_rest_stays_at_rest_when_the_grid_is_fine_compared_with_the_solids()
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(folder.FullName, "UniPhys.slnx")))
+            folder = folder.Parent!;
+        var sample = SceneSerializer.Load(Path.Combine(folder.FullName, "scenes", "m4-convection.uniphys.json"), out _);
+        using var world = new SceneWorld(sample, Accelerator, _ => null, Coarse with { WaterCells = 250_000, HeatCells = 20_000 });
+
+        world.Step();
+
+        var moving = world.Look().Total.KineticEnergy;
+        Assert.True(moving < 1e-9, $"{moving:G3} J");
+    }
+
     /// <summary>向かい合う2つの球の片方が、ぶつかる前に消えれば、素通りする。現れる前の球は、動かない。</summary>
     [Fact]
     public void A_body_collides_only_while_it_exists()
