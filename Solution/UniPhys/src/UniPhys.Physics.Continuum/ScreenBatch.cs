@@ -55,6 +55,28 @@ public sealed class ScreenBatch : IRigidMotion
         loads[groups[body]] = (push, torque);
     }
 
+    public void Push(int body, Vector3D impulse, Vector3D at, Vector3D turn)
+    {
+        if (parts[body].Moves)
+        {
+            batch.Push(0, body, impulse, at, turn);
+            return;
+        }
+        // 動かない物が受けた力積は、系の外へ出る。
+        weighed = (weighed.Momentum - impulse, weighed.Angular - (Vector3D.Cross(at, impulse) + turn));
+    }
+
+    public Vector3D VelocityAt(int body, Vector3D point)
+    {
+        if (!parts[body].Moves)
+            return default;
+        var (velocity, angular) = Speed(body);
+        return velocity + Vector3D.Cross(angular, point - Placement(body).Transform(parts[body].Shape.MassCenter));
+    }
+
+    public IReadOnlyList<Attractor> Attractors() =>
+        [.. Enumerable.Range(0, parts.Length).Where(i => parts[i].Moves && Present(i)).DistinctBy(i => groups[i]).Select(i => batch.Attractor(0, i))];
+
     /// <summary>条件のきまりは「一体」グループの1つに付くので、仲間の分も調べる。</summary>
     public bool Present(int body)
     {
