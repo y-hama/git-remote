@@ -210,6 +210,23 @@ public sealed class WaterField : IDisposable
     private bool stale;
 
     /// <summary>剛体も一緒に time だけ進める。水が無い間は、剛体だけを進める。</summary>
+    /// <summary>水の外の気体の圧力と外の圧力の差 [Pa]。引数はワールド座標。水面に働く。</summary>
+    public Func<Vector3D, double>? Air
+    {
+        set => solver.Air = value is null ? null : p => value(origin + p);
+    }
+
+    /// <summary>水の入っている格子の中心と体積 [m³]、格子の幅 [m]。気体の体積を求めるのに使う。</summary>
+    public (IReadOnlyList<(Vector3D At, double Volume)> Parts, double Size) Wetness()
+    {
+        var cells = solver.Temperatures();
+        var parts = new List<(Vector3D, double)>();
+        for (var i = 0; i < cells.Length; i++)
+            if (cells[i].Mass > 0)
+                parts.Add((origin + grid.Center(i), cells[i].Mass / density));
+        return (parts, CellSize);
+    }
+
     public void Run(double time)
     {
         if (Absent)
