@@ -998,7 +998,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             return Film.Untoned(new(Linear(tint.X), Linear(tint.Y), Linear(tint.Z)));
         }
         if (shapes[id].Catcher != 0)
-            return Caught(p + off, shade, d, length, most, shapes, lights, nodes, triangles, warmth);
+            return Caught(id, p + off, shade, d, length, most, shapes, lights, nodes, triangles, warmth);
         if (shapes[id].Gamma != 0f)
             return ShadeMoving(id, p, off.Length(), shade, d, length, arriving, shapes, lights, nodes, triangles, warmth);
         var light = Gather(id, p + off, shade, length, most, shapes, lights, nodes, triangles, warmth);
@@ -1051,7 +1051,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     /// 画像の面が、光を均等に跳ね返すつや消しとみなす近似。光る面の影と、照明が画像の面を明るくする分は、重ねない。
     /// </summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    private static Float3 Caught(Float3 start, Float3 shade, Float3 d, float length, int most, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth)
+    private static Float3 Caught(int id, Float3 start, Float3 shade, Float3 d, float length, int most, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth)
     {
         var (lit, open) = (new Float3(0f, 0f, 0f), new Float3(0f, 0f, 0f));
         var none = shapes.SubView(0, 0);
@@ -1064,8 +1064,8 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             {
                 // 間接光を描く時は光線の数が 0 なので、ここでは数を決め直す。同じ向きの組で、遮られる時と遮られない時を比べる。
                 l.Rays = XMath.Min(l.Rays > 0 ? l.Rays : SurroundingRays, most);
-                lit += Surrounded(i, l, start, shade, length, shapes, nodes, triangles, warmth);
-                open += Surrounded(i, l, start, shade, length, none, nodes, triangles, warmth);
+                lit += Surrounded(id, i, l, start, shade, length, shapes, nodes, triangles, warmth);
+                open += Surrounded(id, i, l, start, shade, length, none, nodes, triangles, warmth);
                 continue;
             }
             var to = l.Kind == LightKind.Directional ? l.Vector : l.Vector - start;
