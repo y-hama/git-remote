@@ -44,6 +44,30 @@ public sealed class SceneWorldTests : IDisposable
             Edit(new SceneEdit.SetProperty(id, TraitKeys.Lifetime, "end", new PropertyValue.Text("at")), new SceneEdit.SetProperty(id, TraitKeys.Lifetime, "disappear", new PropertyValue.Real(end)));
     }
 
+    /// <summary>細かさを上げると、弾性体の格子の幅は 1/√2 になり、数が増える。下げるとその逆。</summary>
+    [Fact]
+    public void The_level_of_detail_changes_the_width_of_the_grid()
+    {
+        scene = scene with { Gravity = Vector3D.Zero };
+        Add("sphere", new(-0.102, 0, 0), "elastic", new(3, 0, 0), size: 0.1);
+        Add("sphere", new(0.102, 0, 0), "elastic", new(-3, 0, 0), size: 0.1);
+        GridUse Grid(int level)
+        {
+            using var world = new SceneWorld(scene, Accelerator, _ => null, new WorldDetail(5, 60_000).At(level));
+            // 弾性体の格子は、変形し始めてから用意する。
+            while (world.Grids[0].Cells == 0)
+                world.Step();
+            return Assert.Single(world.Grids);
+        }
+
+        var (coarse, standard, fine) = (Grid(-1), Grid(0), Grid(1));
+
+        Assert.Equal(0.1 / 4, coarse.Size, 1e-9);
+        Assert.Equal(0.1 / 5, standard.Size, 1e-9);
+        Assert.Equal(0.1 / 7, fine.Size, 1e-9);
+        Assert.True(coarse.Cells < standard.Cells && standard.Cells < fine.Cells, $"{coarse.Cells} {standard.Cells} {fine.Cells}");
+    }
+
     /// <summary>向かい合う2つの球の片方が、ぶつかる前に消えれば、素通りする。現れる前の球は、動かない。</summary>
     [Fact]
     public void A_body_collides_only_while_it_exists()

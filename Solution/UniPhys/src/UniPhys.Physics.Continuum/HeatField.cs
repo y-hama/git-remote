@@ -111,6 +111,8 @@ public sealed class HeatField : IDisposable
     /// <summary>時刻0から増えた、物体が持つ熱 [J]。</summary>
     public double Gained => solver.Heat();
     public long Cells => solver.CellCount;
+    /// <summary>最も粗い物体の格子の幅 [m]。</summary>
+    public double CellSize => grids.Max(g => Math.Cbrt(g.Cell.X * g.Cell.Y * g.Cell.Z));
     /// <summary>熱が格子1つに広がる時間のうち、最も短いもの [s]。</summary>
     public double FastestSpread => bodies.Select((b, i) => Math.Pow(Math.Min(grids[i].Cell.X, Math.Min(grids[i].Cell.Y, grids[i].Cell.Z)), 2) / b.Material.Diffusivity).Min();
     /// <summary>触れ合っている面の広さの合計 [m²]。</summary>

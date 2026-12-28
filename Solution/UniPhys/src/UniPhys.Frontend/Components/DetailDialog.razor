@@ -1,0 +1,93 @@
+@inherits AppComponent
+
+@if (App.DetailDialog is { } state)
+{
+    var running = state.Running is not null;
+    <div class="modal"><div class="dialog detail-dialog" role="dialog" aria-modal="true" data-testid="detail-dialog">
+        <h2>@L["DetailMeasure"]<InfoMark Text="@L["DetailMeasureHint"]" /></h2>
+        <div class="detail-options">
+            <label for="detail-finest">@L["DetailFinest"]</label>
+            <select id="detail-finest" data-testid="detail-finest" disabled="@running" value="@state.Finest" @onchange="e => state.Finest = int.Parse((string)e.Value!)">
+                @foreach (var level in new[] { 0, 1, 2 })
+                {
+                    <option value="@level">@L[$"Detail{level}"]</option>
+                }
+            </select>
+            <label for="detail-budget">@L["DetailBudget"]<InfoMark Text="@L["DetailBudgetHint"]" /></label>
+            <select id="detail-budget" data-testid="detail-budget" disabled="@running" value="@state.Budget" @onchange="e => state.Budget = int.Parse((string)e.Value!)">
+                @foreach (var seconds in new[] { 3, 10, 30, 120 })
+                {
+                    <option value="@seconds">@seconds s</option>
+                }
+            </select>
+            @if (running)
+            {
+                <button data-testid="detail-stop" @onclick="App.CancelDetail">@L["DetailStop"]</button>
+            }
+            else
+            {
+                <button class="primary" data-testid="detail-start" @onclick="App.MeasureDetail">@L["DetailStart"]</button>
+            }
+        </div>
+        @if (state.Message is { } message)
+        {
+            <p data-testid="detail-message">@L[message]</p>
+        }
+        @if (state.Rows.Count > 0 || state.Measuring is not null)
+        {
+            <div class="detail-table"><table data-testid="detail-table">
+                <thead><tr>
+                    <th>@L["Detail"]</th><th>@L["DetailGrids"]</th><th>@L["DetailStepTime"]</th><th>@L["DetailSpeed"]</th>
+                    <th>@L["DetailPosition"]</th><th>@L["DetailEnergy"]</th><th>@L["DetailTemperature"]</th><th>@L["DetailConservation"]</th><th></th>
+                </tr></thead>
+                <tbody>
+                    @foreach (var row in state.Rows.OrderBy(r => r.Level))
+                    {
+                        <tr class="@(row.Level == state.Recommended ? "recommended" : "")" data-testid="detail-row">
+                            <td>@L[$"Detail{row.Level}"] @if (row.Level == App.Scene?.Detail) { <span class="note">@L["DetailCurrent"]</span> }</td>
+                            @if (row.Failure is { } failure)
+                            {
+                                <td colspan="7" class="over">⚠ @L[failure]</td>
+                            }
+                            else
+                            {
+                                <td>@foreach (var g in row.Grids) { <div>@L[g.Name] @g.Cells.ToString("N0")（@Length(g.Size)）</div> }</td>
+                                <td>@Seconds(row.StepSeconds)</td>
+                                <td class="@(row.Speed < state.Speed ? "over" : "")">@Short(row.Speed)</td>
+                                <td>@(row.HasPosition ? Length(row.Position) : L["DetailReference"])</td>
+                                <td>@(row.HasEnergy ? Percent(row.Energy) : "—")</td>
+                                <td>@(row.HasTemperature ? $"{Short(row.Temperature)} K" : "—")</td>
+                                <td>@Percent(Math.Max(row.MassError, Math.Max(row.MomentumError, row.EnergyError)))</td>
+                            }
+                            <td>@if (row.Failure is null) { <button data-testid="detail-use" @onclick="() => Use(row.Level)">@L["DetailUse"]</button> }</td>
+                        </tr>
+                    }
+                </tbody>
+            </table></div>
+        }
+        @if (state.Measuring is { } now)
+        {
+            <p role="status">@L["DetailMeasuring"] @L[$"Detail{now}"]…</p>
+        }
+        else if (state.Rows.Count > 0)
+        {
+            <p data-testid="detail-advice">@(state.Recommended is { } best ? string.Format(L["DetailRecommend"], Numbers.Text(state.Speed), L[$"Detail{best}"]) : string.Format(L["DetailTooSlow"], Numbers.Text(state.Speed)))
+                <span class="note">@string.Format(L["DetailReached"], Seconds(state.Rows.Where(r => r.Failure is null).Select(r => r.Reached).DefaultIfEmpty(0).Max()))</span></p>
+        }
+        <div class="buttons"><button data-testid="detail-close" @onclick="App.HideDetail">@L["Close"]</button></div>
+    </div></div>
+}
+
+@code {
+    /// <summary>見比べやすいように、有効数字3桁にする。</summary>
+    private static string Short(double value) => value.ToString("G3", System.Globalization.CultureInfo.InvariantCulture);
+    private static string Length(double metres) => metres >= 1 ? $"{Short(metres)} m" : $"{Short(metres * 1000)} mm";
+    private static string Seconds(double seconds) => seconds >= 1 ? $"{Short(seconds)} s" : $"{Short(seconds * 1000)} ms";
+    private static string Percent(double ratio) => $"{Short(ratio * 100)} %";
+
+    private async Task Use(int level)
+    {
+        App.HideDetail();
+        await App.Edit(new EditItem { SetDetail = level });
+    }
+}

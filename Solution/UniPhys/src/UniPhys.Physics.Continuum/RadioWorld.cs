@@ -35,6 +35,8 @@ public sealed class RadioWorld : IWorld
     private double done, power, heat, energy;
     private (int Step, WorldView View)? seen;
 
+    public IReadOnlyList<GridUse> Grids => [new(new("電波", "Radio waves"), (long)solver.Grid.X * solver.Grid.Y * solver.Grid.Z, solver.Grid.Spacing)];
+
     public static bool Fits(Scene scene) => scene.Nodes.Values.OfType<SceneObject>().Any(n => SceneAntennas.Role(n) == "antenna");
 
     /// <exception cref="WorldException">波長に比べて場面が広すぎるか、一緒に解けない物がある。</exception>
@@ -59,9 +61,10 @@ public sealed class RadioWorld : IWorld
         var shortest = wavelength / Math.Sqrt(densest);
         // 波長よりずっと小さい物体は、波長ではなく物体の厚さを分ける。
         var thin = items.Select(i => 2 * i.Shape.HalfThickness).DefaultIfEmpty(double.PositiveInfinity).Min();
-        var spacing = Math.Min(shortest / fineness, thin / 2);
+        var width = Core.Detail.Width(scene.Detail);
+        var spacing = Math.Min(shortest / (fineness / width), thin / (2 / width));
         FieldGrid Grid(double h) => new(Cells(size.X, h), Cells(size.Y, h), Cells(size.Z, h), h, (FieldEdge.Open, FieldEdge.Open, FieldEdge.Open));
-        while (Grid(spacing) is var g && (long)g.X * g.Y * g.Z > most)
+        while (Grid(spacing) is var g && (long)g.X * g.Y * g.Z > most / (width * width * width))
             spacing *= 1.02;
         resolution = shortest / spacing;
         if (resolution < coarsest)

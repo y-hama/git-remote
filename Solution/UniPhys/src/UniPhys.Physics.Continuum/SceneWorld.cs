@@ -11,6 +11,17 @@ namespace UniPhys.Physics.Continuum;
 public sealed record WorldDetail(int CellsAcross, long MaxCells, long WaterCells = 20_000, long HeatCells = 20_000)
 {
     public static WorldDetail For(Accelerator accelerator) => accelerator.AcceleratorType == AcceleratorType.CPU ? new(6, 60_000) : new(16, 2_000_000, 1_000_000, 500_000);
+
+    /// <summary>細かさの段階（<see cref="Core.Detail"/>）に合わせて、すべての格子の幅を同じ比で変える。</summary>
+    public WorldDetail At(int level)
+    {
+        if (level == 0)
+            return this;
+        var width = Core.Detail.Width(level);
+        long Count(long cells) => (long)Math.Round(cells / (width * width * width));
+        // 弾性体は、厚さの半分に格子が 3 つより多く要る。
+        return new(Math.Max(4, (int)Math.Round(CellsAcross / width)), Count(MaxCells), Count(WaterCells), Count(HeatCells));
+    }
 }
 
 /// <summary>
@@ -109,7 +120,7 @@ public sealed class SceneWorld : IWorld
     /// <exception cref="WorldException">物体の大きさや配置が、計算できる範囲にない。</exception>
     public SceneWorld(Scene scene, Accelerator accelerator, Func<string, Mesh?> meshes, WorldDetail? detail = null, ElasticFieldFactory? createField = null)
     {
-        detail ??= WorldDetail.For(accelerator);
+        detail ??= WorldDetail.For(accelerator).At(scene.Detail);
         initial = scene;
         var items = scene.InTreeOrder().OfType<SceneObject>().Select(n => Read(scene, n, meshes)).OfType<Item>().ToArray();
         var liquids = items.Where(i => i.Model == "fluid").ToArray();
@@ -320,6 +331,21 @@ public sealed class SceneWorld : IWorld
     }
 
     public void Operate(Controls controls) => wanted = controls;
+
+    public IReadOnlyList<GridUse> Grids
+    {
+        get
+        {
+            List<GridUse> grids = [];
+            if (this.field is not null)
+                grids.Add(new(new("弾性体", "Elastic bodies"), this.field.Cells, this.field.CellSize));
+            if (water is not null)
+                grids.Add(new(new("流体", "Fluid"), water.Cells, water.CellSize));
+            if (heat is not null)
+                grids.Add(new(new("熱", "Heat"), heat.Cells, heat.CellSize));
+            return grids;
+        }
+    }
 
     /// <summary>剛体か「一体」グループの、動きの中心の位置と速度、時刻0からの回転、角速度。学習結果を流体の中で動かす時に使う。</summary>
     public (Vector3D Center, QuaternionD Turn, Vector3D Velocity, Vector3D Angular) Motion(Guid id)

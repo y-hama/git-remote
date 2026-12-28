@@ -420,7 +420,7 @@ public sealed class Engine : IDisposable
         {
             Scene = scene, Halt = session.Halt, TimeStep = session.TimeStep, History = (record.First, record.Last),
             Revision = session.Revision, Run = session.State, Step = session.Step, Time = session.Time, TimeScale = session.TimeScale,
-            Dirty = !ReferenceEquals(scene.Nodes, saved.Nodes) || scene.Roots != saved.Roots || scene.Method != saved.Method || scene.Gravity != saved.Gravity || scene.Learning != saved.Learning, StepsPerSecond = stepsPerSecond, Controls = session.Controls,
+            Dirty = !ReferenceEquals(scene.Nodes, saved.Nodes) || scene.Roots != saved.Roots || scene.Method != saved.Method || scene.Detail != saved.Detail || scene.Gravity != saved.Gravity || scene.Learning != saved.Learning, StepsPerSecond = stepsPerSecond, Controls = session.Controls,
             CanUndo = session.History.Undo.Count > 0, CanRedo = session.History.Redo.Count > 0,
         };
         changed.Set();

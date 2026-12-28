@@ -459,4 +459,33 @@
   <data name="CommandTitle" xml:space="preserve"><value>Commands</value></data>
   <data name="CommandHint" xml:space="preserve"><value>Targets declared by Commands in the code. Change them while the body moves. Orange marks show the point and direction</value></data>
   <data name="CommandDirection" xml:space="preserve"><value>Direction</value></data>
+  <data name="Detail" xml:space="preserve"><value>Level of detail</value></data>
+  <data name="DetailHint" xml:space="preserve"><value>Changes the cell width of the grid computations (elastic bodies, fluid, heat, radio waves). Standard depends on the kind of device in this PC. Finer is more accurate and slower. Saved with the scene. Changing it returns to time 0</value></data>
+  <data name="Detail-2" xml:space="preserve"><value>Coarse</value></data>
+  <data name="Detail-1" xml:space="preserve"><value>Fairly coarse</value></data>
+  <data name="Detail0" xml:space="preserve"><value>Standard</value></data>
+  <data name="Detail1" xml:space="preserve"><value>Fairly fine</value></data>
+  <data name="Detail2" xml:space="preserve"><value>Fine</value></data>
+  <data name="DetailOpen" xml:space="preserve"><value>Measure speed and error…</value></data>
+  <data name="DetailMeasure" xml:space="preserve"><value>Speed and error by level of detail</value></data>
+  <data name="DetailMeasureHint" xml:space="preserve"><value>Computes this scene from time 0 at each level and measures the speed on this PC and the difference from the finest level. The current scene and time are not changed</value></data>
+  <data name="DetailFinest" xml:space="preserve"><value>Finest level</value></data>
+  <data name="DetailBudget" xml:space="preserve"><value>Measuring time</value></data>
+  <data name="DetailBudgetHint" xml:space="preserve"><value>Wall-clock time spent on the finest level. The others are run to the same simulation time. Longer shows differences over a longer motion</value></data>
+  <data name="DetailStart" xml:space="preserve"><value>Measure</value></data>
+  <data name="DetailStop" xml:space="preserve"><value>Stop</value></data>
+  <data name="DetailGrids" xml:space="preserve"><value>Cells (width)</value></data>
+  <data name="DetailStepTime" xml:space="preserve"><value>One step</value></data>
+  <data name="DetailSpeed" xml:space="preserve"><value>× real time</value></data>
+  <data name="DetailPosition" xml:space="preserve"><value>Position diff.</value></data>
+  <data name="DetailEnergy" xml:space="preserve"><value>Energy diff.</value></data>
+  <data name="DetailTemperature" xml:space="preserve"><value>Temperature diff.</value></data>
+  <data name="DetailConservation" xml:space="preserve"><value>Conservation error</value></data>
+  <data name="DetailReference" xml:space="preserve"><value>Reference</value></data>
+  <data name="DetailCurrent" xml:space="preserve"><value>(current)</value></data>
+  <data name="DetailUse" xml:space="preserve"><value>Use</value></data>
+  <data name="DetailMeasuring" xml:space="preserve"><value>Measuring:</value></data>
+  <data name="DetailRecommend" xml:space="preserve"><value>Up to “{1}” keeps up with a time scale of {0}.</value></data>
+  <data name="DetailTooSlow" xml:space="preserve"><value>No level keeps up with a time scale of {0}.</value></data>
+  <data name="DetailReached" xml:space="preserve"><value>Differences are over the first {0} of simulation time.</value></data>
 </root>
