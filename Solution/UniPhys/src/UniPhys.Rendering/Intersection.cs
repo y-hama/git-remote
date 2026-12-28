@@ -69,9 +69,11 @@ public struct ShapeData
     public readonly float Share(float length) => Until > Since && Until < 1e30f ? XMath.Clamp((length - Since) / (Until - Since), 0f, 1f) - 0.5f : 0f;
 
     /// <summary>光が目に届くまでに length だけ進む時に、別の動きをしていたか。</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     public readonly bool IsUnseen(float length) => Until != 0f && (length < Since || length >= Until);
 
     /// <summary>start から見えるまでに光が length だけ進む時の、光線の始点。</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     public readonly Float3 From(Float3 start, float length) => T + ToLocal(start) + Drift * length;
 
     /// <summary>周りが映る面か。光速に近い物体は、映り込みを描かない。</summary>
@@ -101,6 +103,7 @@ public struct ShapeData
     /// start から direction（長さ1）へ進む光線が、物体を囲む球に届かないか。交点の計算を省くためのもので、当たる光線を外れとはしない。
     /// 許容値は、球の大きさの 1% と、遠い物体で距離の計算に出る FP32 の丸め誤差の分。
     /// </summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     public readonly bool IsMissedBy(Float3 start, Float3 direction)
     {
         var to = Center - start;
@@ -110,8 +113,10 @@ public struct ShapeData
         return far > limit && (along < 0f || far - along * along > limit);
     }
 
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     public readonly Float3 ToLocal(Float3 d) => new(Float3.Dot(R0, d), Float3.Dot(R1, d), Float3.Dot(R2, d));
     /// <summary>単位形状の座標の法線をワールド座標へ直す（正規化しない）。</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     public readonly Float3 NormalToWorld(Float3 n) => R0 * n.X + R1 * n.Y + R2 * n.Z;
 }
 
@@ -148,14 +153,18 @@ public static class Intersection
     /// <summary>カメラから出る光線（始点は原点）と物体の最も近い交点。法線はワールド座標で、長さは1でない。</summary>
     /// <param name="limit">これより遠い交点は要らない。メッシュでは調べずに飛ばすので、外れとして返すことがある。</param>
     /// <param name="any">limit までのどこかに当たるかだけを知りたい時は true。最も近い交点を探さずに終える。</param>
-    public static Hit Intersect(in ShapeData shape, Float3 direction, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, float limit = Miss, bool any = false)
+    public static Hit Intersect(in ShapeData shape, Float3 direction, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, float limit = Miss, bool any = false) =>
+        Intersect(in shape, shape.T, shape.Drift, direction, nodes, triangles, limit, any);
+
+    /// <summary>光線の始点 from と、時刻のずれによる動き drift（どちらも単位形状の座標）を別に渡す。大きな <see cref="ShapeData"/> を写さずに調べる。</summary>
+    public static Hit Intersect(in ShapeData shape, Float3 from, Float3 drift, Float3 direction, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, float limit = Miss, bool any = false)
     {
-        var d = shape.ToLocal(direction) + shape.Drift;
+        var d = shape.ToLocal(direction) + drift;
         var scale = d.Length();
         d *= 1f / scale;
         // 始点を物体の中心に最も近い点へずらす。遠くの小さな物体でも桁落ちしないようにするため。
-        var shift = -Float3.Dot(shape.T, d);
-        var o = shape.T + d * shift;
+        var shift = -Float3.Dot(from, d);
+        var o = from + d * shift;
         var min = -shift;
         Hit hit;
         if (shape.Kind == ShapeKind.Sphere) hit = Sphere(o, d, min);
@@ -179,6 +188,7 @@ public static class Intersection
 
     private static Hit None => new() { T = Miss };
 
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     private static Hit Sphere(Float3 o, Float3 d, float min)
     {
         // o は中心に最も近い点なので、交点は ±√(1−|o|²)。
@@ -221,6 +231,7 @@ public static class Intersection
         return new() { T = t, Normal = new(hitAxis == 0 ? sign : 0f, hitAxis == 1 ? sign : 0f, hitAxis == 2 ? sign : 0f) };
     }
 
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     private static float Axis(Float3 v, int axis) => axis == 0 ? v.X : axis == 1 ? v.Y : v.Z;
 
     private static Hit Cylinder(Float3 o, Float3 d, float min)
@@ -340,6 +351,7 @@ public static class Intersection
         return low > high || x * x + y * y > outer * outer;
     }
 
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     private static float TorusDistance(Float3 p, float minor)
     {
         var q = XMath.Sqrt(p.X * p.X + p.Y * p.Y) - 1f;
@@ -409,6 +421,7 @@ public static class Intersection
         return best;
     }
 
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     private static void Slab(float lo, float hi, float o, float inv, ref float near, ref float far)
     {
         var a = (lo - o) * inv;
