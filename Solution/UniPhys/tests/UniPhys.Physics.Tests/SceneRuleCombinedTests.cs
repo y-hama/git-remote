@@ -83,6 +83,22 @@ public sealed partial class SceneRuleTests
     }
 
     [Fact]
+    public void 比熱が温度で変わる空気は表から求めた温度になる()
+    {
+        var scene = Build(
+            [.. Solid(Box, "出る箱", "box", new(0, -3, 0.5), 0.9, "fixed", TraitKeys.Presence), .. Appearing(Box, 0.2),
+             new SceneEdit.AddObject(Extra, "気体", null, [TraitKeys.Shape, TraitKeys.Gas]),
+             new SceneEdit.SetPose(Extra, new(new(0, -3, 0.5), QuaternionD.Identity)),
+             Set(Extra, TraitKeys.Shape, "kind", Text("box")), Set(Extra, TraitKeys.Shape, "size", Vector(1, 1, 1)), Set(Extra, TraitKeys.Gas, "medium", Text("air"))]);
+        using var world = Run(scene, 0.4);
+        var look = world.Look().Bodies[Extra];
+        var (pressure, volume) = look.Gas!.Value;
+        var law = new UniPhys.Physics.Common.GasAdiabat(new(MaterialLibrary.Entry("air", "capacity")!.Table), UniPhys.Physics.Common.GasAdiabat.Air, 293.15);
+        Assert.Equal(law.Temperature(1 / volume), look.Temperature!.Value.Mean, 6);
+        Assert.Equal(101325 / volume * law.Temperature(1 / volume) / 293.15, pressure, 0.5);
+    }
+
+    [Fact]
     public void 弾性体も条件で現れて落ち条件で消える()
     {
         var scene = Build(

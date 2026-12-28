@@ -1,6 +1,7 @@
 ﻿using System.Collections.Immutable;
 using ILGPU.Runtime;
 using UniPhys.Core;
+using UniPhys.Physics.Common;
 
 namespace UniPhys.Physics.Continuum;
 
@@ -276,6 +277,7 @@ public sealed class SceneWorld : IWorld
                 {
                     Emissivity = warm.Real("emissivity"), Outside = new(warm.Real("surroundings"), warm.Real("transfer")),
                     Thickening = trait.Real("thickening") is > 0 and var tenfold ? (tenfold, warm.Real("temperature")) : null,
+                    Curves = WaterCurvesOf(scene, fluid.Node, trait, warm),
                 }, held: held, soft: wet, softBodies: [.. elastic.Where((_, k) => softPresent[k]).Select(i => i.Body)]);
             foreach (var i in rigid.Concat(elastic))
                 if (i.Shape.HalfThickness < water.CellSize * (i.Body.Fixed ? 0.75 : 1.5))
@@ -1007,8 +1009,9 @@ public sealed class SceneWorld : IWorld
                     Advice = new("最も冷えた所の粘りは、計算できる上限を超えています。固まったはずの所も、実際より速く流れます", "The coldest part is thicker than can be computed and creeps faster than in reality"),
                 };
             if (water.Heat is { } warm)
-                yield return new(new("流体の温度", "Temperature of the fluid"), new("膨張は、浮き沈みにだけ効くとみなす（ブシネスク近似）。膨張率は温度で変わらず、蒸発、沸騰、凍結は扱わない", "Expansion acts only through buoyancy (Boussinesq); constant expansion; no evaporation, boiling or freezing"),
-                    new("膨張率 × 今までの温度の幅", "Expansion × range of temperature so far"), warm.Expansion * (water.Range.High - water.Range.Low), WaterLimit.SwellingBound)
+                yield return new(new("流体の温度", "Temperature of the fluid"), new((warm.Curves?.Density is null ? "膨張率は温度で変わらない。" : "密度は温度の表から読む。") + "体積の変化は浮き沈みにだけ効くとみなし（ブシネスク近似）、比熱は温度で変えない。蒸発、沸騰、凍結は扱わない",
+                        (warm.Curves?.Density is null ? "Constant expansion. " : "Density follows the temperature table. ") + "Volume change acts only through buoyancy (Boussinesq) and specific heat is constant; no evaporation, boiling or freezing"),
+                    new("今までの温度の幅で体積が変わる割合", "Change of volume over the temperature range so far"), Swelled(warm, water.Range.Low, water.Range.High), WaterLimit.SwellingBound)
                 {
                     Advice = new("温度の差が大きすぎて、水が膨らんで体積が増える動きを無視できません", "The temperature range is too large to neglect the growth in volume of the fluid"),
                 };
@@ -1050,7 +1053,7 @@ public sealed class SceneWorld : IWorld
             yield return SceneMagnets.NoElectric;
         if (gases is not null)
         {
-            var sound = Enumerable.Range(0, gases.Count).Min(g => GasSpeed(filled[g], gases.Temperature(g)));
+            var sound = Enumerable.Range(0, gases.Count).Min(g => Math.Sqrt(gases.Ratio(g) * GasAdiabat.Air * gases.Temperature(g)));
             yield return new(new($"気体（{gases.Count}個）", $"Gas ({gases.Count})"), new("圧力がどこでも同じになる極限（音速 → ∞）。理想気体で、熱の出入りは無い（断熱）", "Uniform pressure (speed of sound → ∞); ideal gas without heat exchange (adiabatic)"),
                 new("最も速いピストンの速さ ÷ 音速（空気の仲間とみなした目安）", "Fastest piston ÷ speed of sound (taking the gas to be as heavy as air)"), gases.Fastest / sound, 0.1)
             {
@@ -1219,7 +1222,9 @@ public sealed class SceneWorld : IWorld
         if (node.Trait(TraitKeys.Dynamics) is not null || BodyShape.Of(node, scene.WorldPose(node.Id), meshes)?.Exact is not { Shape: { Form: { Kind: SolidKind.Box or SolidKind.Cylinder } form } } exact)
             throw new WorldException(new(node.Id, null, new($"「{node.Name}」の形状を直方体か円柱にし、「力学」の特性を外してください。気体は、動かない領域を満たします", $"\"{node.Name}\" must be a box or cylinder without the Dynamics trait; a gas fills a region that does not move")));
         var round = form.Kind == SolidKind.Cylinder;
-        return new(exact.Pose, round ? new(form.Size.X, form.Size.X, form.Size.Y) : form.Size, round, trait.Real("pressure"), trait.Real("temperature"), trait.Real("ratio"), trait.Real("outside"));
+        var law = trait.Text("medium") == "air" && Materials.Read(scene, "air", "capacity") is { Entry.Table: { IsEmpty: false } table }
+            ? new GasAdiabat(new(table), GasAdiabat.Air, trait.Real("temperature")) : null;
+        return new(exact.Pose, round ? new(form.Size.X, form.Size.X, form.Size.Y) : form.Size, round, trait.Real("pressure"), trait.Real("temperature"), trait.Real("ratio"), trait.Real("outside")) { Law = law };
     }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Scene, Tuple<Dictionary<(string, string), double>, Dictionary<(string, string), double>>> frictionPairs = new();
@@ -1272,7 +1277,23 @@ public sealed class SceneWorld : IWorld
         return conductivity is null && capacity is null ? null : new(trait.Real("temperature"), conductivity, capacity);
     }
 
-    private static double GasSpeed(SceneObject gas, double temperature) => Math.Sqrt(gas.Trait(TraitKeys.Gas)!.Real("ratio") * 287 * temperature);
+    /// <summary>流体の、材質の値に従っていて温度の表がある性質。値を直接変えた項目は、温度によらない値として使う。</summary>
+    private static WaterCurves? WaterCurvesOf(Scene scene, SceneObject node, Trait dynamics, Trait heat)
+    {
+        var material = Materials.Of(node);
+        HeatCurve? Curve(Trait trait, string follows, string key) => trait.Follows(follows) && Materials.Read(scene, material, key)?.Entry.Table is { IsEmpty: false } table ? new(table) : null;
+        var curves = new WaterCurves(Curve(dynamics, "expansion", "density"), Curve(dynamics, "viscosity", "viscosity"), Curve(heat, "conductivity", "conductivity"));
+        return curves is { Density: null, Viscosity: null, Conductivity: null } ? null : curves;
+    }
+
+    /// <summary>low から high までの温度で、流体の体積が変わる割合の最も大きいもの。</summary>
+    private static double Swelled(WaterHeat heat, double low, double high)
+    {
+        if (heat.Curves?.Density is not { } density)
+            return Math.Abs(heat.Expansion) * (high - low);
+        double[] seen = [.. Enumerable.Range(0, 101).Select(i => density.At(low + (high - low) * i / 100))];
+        return (seen.Max() - seen.Min()) / seen.Max();
+    }
 
     private static double Volume(BodyShape s) => (s.Max.X - s.Min.X) * (s.Max.Y - s.Min.Y) * (s.Max.Z - s.Min.Z);
 
