@@ -6,6 +6,9 @@ namespace UniPhys.Physics.Tests;
 /// <summary>条件で出入りし、動く物がある場面でも、系の外との出入りを差し引いて保存則を確かめる。</summary>
 public sealed partial class SceneRuleTests
 {
+    /// <summary>倍精度の丸めの大きさ（√ε）。解き方と帳簿が正しければ、残る差はこの大きさまでになる。</summary>
+    private static readonly double Rounding = Math.Sqrt(double.BitIncrement(1) - 1);
+
     [Fact]
     public void 条件で現れた箱の分は出入りに数え運動量とエネルギーのずれを確かめる()
     {
@@ -13,15 +16,15 @@ public sealed partial class SceneRuleTests
         using var world = Run(scene, 0.3);
         var total = world.Look().Total;
         Assert.Equal(8, total.Exchange.Mass, 6);
-        Assert.InRange(total.MassError, -1e-9, 1e-9);
-        Assert.InRange(total.MomentumError, 0, 1e-9);
-        Assert.InRange(Math.Abs(total.EnergyError), 0, 0.01);
+        Assert.InRange(total.MassError, -Rounding, Rounding);
+        Assert.InRange(total.MomentumError, 0, Rounding);
+        Assert.InRange(Math.Abs(total.EnergyError), 0, Rounding);
     }
 
     [Theory]
-    [InlineData("rigid", 0.01)]
-    [InlineData("elastic", 0.05)]
-    public void 条件で動く物が加えた分を差し引いて確かめる(string model, double bound)
+    [InlineData("rigid")]
+    [InlineData("elastic")]
+    public void 条件で動く物が加えた分を差し引いて確かめる(string model)
     {
         var scene = Build(
             [.. Solid(Box, "動く球", "sphere", new(0, -3, 1), 0.2, model, TraitKeys.Motion),
@@ -30,9 +33,9 @@ public sealed partial class SceneRuleTests
         using var world = Run(scene, 0.25);
         var total = world.Look().Total;
         // 重力を支える分と、横へ動かす分を、条件から受けている。
-        Assert.True(total.Exchange.ReceivedMomentum.Length >= 0);
-        Assert.InRange(total.MomentumError, 0, bound);
-        Assert.InRange(Math.Abs(total.EnergyError), 0, bound);
+        Assert.True(total.Exchange.ReceivedMomentum.Length > 0);
+        Assert.InRange(total.MomentumError, 0, Rounding);
+        Assert.InRange(Math.Abs(total.EnergyError), 0, Rounding);
     }
 
     [Fact]
@@ -48,7 +51,23 @@ public sealed partial class SceneRuleTests
         var box = view.Bodies[Other];
         Assert.True(box.Velocity.X > 0.5, $"{box.Velocity}");
         // 箱の運動量は、条件で動く球から受けた分。球そのものの分は含まない。
-        Assert.Equal(box.Mass * box.Velocity.X, view.Total.Exchange.ReceivedMomentum.X, 0.05 * box.Mass);
-        Assert.InRange(view.Total.MomentumError, 0, 0.01);
+        // 球の持ち分を含まないので、箱の運動量と、受けた分は一致する。
+        Assert.Equal(box.Mass * box.Velocity.X, view.Total.Exchange.ReceivedMomentum.X, Rounding * box.Mass);
+        Assert.InRange(view.Total.MomentumError, 0, Rounding);
+    }
+
+    [Fact]
+    public void 重い物を上に積んだ山は解き切れて静止しエネルギーがずれない()
+    {
+        // 上ほど重い積み重ねは、点を1つずつ直す方法では力が少しずつしか伝わらず、解き残すと滑り続ける。
+        Guid[] stack = [Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()];
+        var scene = Build([.. stack.SelectMany((id, i) => (SceneEdit[])
+            [.. Solid(id, $"箱{i}", "box", new(0, -3, 0.1 + 0.2 * i), 0.2, "rigid"), Set(id, TraitKeys.Dynamics, "density", Real(100 * Math.Pow(4, i)))])]);
+        using var world = Run(scene, 0.5);
+        var view = world.Look();
+        // 倍精度の丸め（√ε）の大きさまで静止する。
+        var still = Math.Sqrt(double.BitIncrement(1) - 1);
+        Assert.All(stack, id => Assert.InRange(view.Bodies[id].Velocity.Length, 0, still));
+        Assert.InRange(Math.Abs(view.Total.EnergyError), 0, still);
     }
 }
