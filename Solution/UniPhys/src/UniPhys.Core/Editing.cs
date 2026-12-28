@@ -48,6 +48,8 @@ public abstract record SceneEdit
     public sealed record SetMaterial(MaterialDefinition Material) : SceneEdit;
     /// <summary>作った材質を無くす。使っていた物体は、値を保ったまま指定なしになる。</summary>
     public sealed record RemoveMaterial(string Key) : SceneEdit;
+    /// <summary>上書きした項目を、材質の値に戻して連動させる。</summary>
+    public sealed record FollowMaterial(Guid Id, string Trait, string Property) : SceneEdit;
     /// <summary>材質の組の摩擦係数を指定する。null で指定を無くす。</summary>
     public sealed record SetFriction(string A, string B, double? Value, double? Static = null) : SceneEdit;
     /// <summary>すべて成功した時だけ適用する、ひとまとまりの編集。</summary>
@@ -179,7 +181,7 @@ public static class SceneEditor
                 var definition = FindTrait(scene, e.Id, e.Trait);
                 if (node.Trait(e.Trait) is not null)
                     throw Fail(e.Id, e.Trait, "この特性は既に付いています", "The object already has this trait");
-                return new(scene.Set(node with { Traits = node.Traits.Add(definition.CreateDefault()) }), definition.IsPhysical);
+                return new(scene.Set(Materials.Apply(scene, node with { Traits = node.Traits.Add(definition.CreateDefault()) }, true, e.Trait)), definition.IsPhysical);
             }
             case SceneEdit.RemoveTrait e:
             {
@@ -200,14 +202,29 @@ public static class SceneEditor
                     throw new SceneEditException(error with { Node = e.Id, Property = $"{e.Trait}.{e.Property}" });
                 var changed = trait.With(e.Property, e.Value);
                 // 既定値のままのヤング率は、「変形」に合わせて替える。
-                if (e.Trait == TraitKeys.Dynamics && e.Property == "model" && trait.Real("young") == SchemaCatalog.DefaultYoung(trait.Text("model")))
+                if (e.Trait == TraitKeys.Dynamics && e.Property == "model" && !trait.Follows("young") && trait.Real("young") == SchemaCatalog.DefaultYoung(trait.Text("model")))
                     changed = changed.With("young", new PropertyValue.Real(SchemaCatalog.DefaultYoung(((PropertyValue.Text)e.Value).Value)));
-                if (definition.Type == PropertyType.Material && e.Value is PropertyValue.Text { Value.Length: > 0 } chosen)
+                var next = node with { Traits = node.Traits.Replace(trait, changed) };
+                if (definition.Type == PropertyType.Material && e.Value is PropertyValue.Text chosen)
                 {
-                    var material = Materials.Find(scene, chosen.Value) ?? throw Fail(e.Id, $"{e.Trait}.{e.Property}", "材質が見つかりません", "The material does not exist");
-                    changed = Filled(changed, material);
+                    if (chosen.Value.Length > 0 && Materials.Find(scene, chosen.Value) is null)
+                        throw Fail(e.Id, $"{e.Trait}.{e.Property}", "材質が見つかりません", "The material does not exist");
+                    next = Materials.Apply(scene, next, true);
                 }
-                return new(scene.Set(node with { Traits = node.Traits.Replace(trait, changed) }), definition.RequiresReset);
+                else if (e.Trait == TraitKeys.Heat && e.Property == "temperature")
+                    // 温度で変わる性質は、初めの温度の値にする。
+                    next = Materials.Apply(scene, next, false);
+                return new(scene.Set(next), definition.RequiresReset);
+            }
+            case SceneEdit.FollowMaterial e:
+            {
+                var node = FindObject(scene, e.Id);
+                var trait = RequireTrait(node, e.Trait);
+                var bound = MaterialProperties.Bound(e.Trait, e.Property);
+                if (bound is null || Materials.Read(scene, Materials.Of(node), bound.Key, Materials.TemperatureOf(node)) is not { } reading)
+                    throw Fail(e.Id, $"{e.Trait}.{e.Property}", "この材質には、この値がありません", "The material has no value for this");
+                var linked = trait.Follow(e.Property, reading.Value);
+                return new(scene.Set(node with { Traits = node.Traits.Replace(trait, linked) }), SchemaCatalog.Find(e.Trait)!.Find(e.Property)!.RequiresReset);
             }
             case SceneEdit.Batch e:
                 return e.Edits.Aggregate(new EditResult(scene, false), (r, x) =>
@@ -218,14 +235,6 @@ public static class SceneEditor
             default:
                 throw new ArgumentOutOfRangeException(nameof(edit));
         }
-    }
-
-    private static Trait Filled(Trait trait, MaterialDefinition material)
-    {
-        trait = trait.With("density", new PropertyValue.Real(material.Density)).With("young", new PropertyValue.Real(material.Young)).With("poisson", new PropertyValue.Real(material.Poisson));
-        if (material.Friction is not { } friction)
-            return trait;
-        return trait.With("friction", new PropertyValue.Real(friction)).With("staticFriction", new PropertyValue.Real(material.Static ?? 0));
     }
 
     private static SceneEditException Wrong(string ja, string en) => new(new(null, "material", new(ja, en)));
@@ -247,14 +256,15 @@ public static class SceneEditor
         if (old is not null)
             foreach (var node in scene.Nodes.Values.OfType<SceneObject>().Where(n => Materials.Of(n) == material.Key))
             {
-                var trait = node.Trait(TraitKeys.Dynamics)!;
+                var linked = Materials.Apply(next, node, false);
+                var trait = linked.Trait(TraitKeys.Dynamics)!;
                 var changed = trait;
                 if (trait.Real("density") == old.Density) changed = changed.With("density", new PropertyValue.Real(material.Density));
                 if (trait.Real("young") == old.Young) changed = changed.With("young", new PropertyValue.Real(material.Young));
                 if (trait.Real("poisson") == old.Poisson) changed = changed.With("poisson", new PropertyValue.Real(material.Poisson));
                 if (material.Friction is { } friction && (old.Friction is null || trait.Real("friction") == old.Friction)) changed = changed.With("friction", new PropertyValue.Real(friction));
                 if (trait.Real("staticFriction") == (old.Static ?? 0)) changed = changed.With("staticFriction", new PropertyValue.Real(material.Static ?? 0));
-                next = next.Set(node with { Traits = node.Traits.Replace(trait, changed) });
+                next = next.Set(linked with { Traits = linked.Traits.Replace(trait, changed) });
                 reset = true;
             }
         return new(next, reset);
@@ -274,7 +284,8 @@ public static class SceneEditor
         foreach (var node in scene.Nodes.Values.OfType<SceneObject>().Where(n => Materials.Of(n) == key).ToArray())
         {
             var trait = node.Trait(TraitKeys.Dynamics)!;
-            scene = scene.Set(node with { Traits = node.Traits.Replace(trait, trait.With("material", new PropertyValue.Text(""))) });
+            // 値は残し、連動だけを外す。
+            scene = scene.Set(Materials.Apply(scene, node with { Traits = node.Traits.Replace(trait, trait.With("material", new PropertyValue.Text(""))) }, false));
         }
         return scene;
     }
