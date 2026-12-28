@@ -567,7 +567,7 @@ public sealed class Engine : IDisposable
                 }
                 var next = ((object)s.Shown.Nodes, camera, s.Width, s.Height, s.Step, renderDevice, s.Scene.View.ShowGrid, s.Scene.View.ShowAxes, s.Scene.View.AmbientLight, s.Scene.View.IndirectLight, s.Scene.View.ShowHeat, s.Scene.View.HeatRange, s.Scene.View.Glow, s.Scene.View.Denoise, handle, joints, ready);
                 // 止まっていて画面が変わらない間は、光線を1画素に1本ずつ足して、輪郭や影を滑らかにする。
-                var refine = ready && renderFailure is null && next.Equals(last) && s.Run != RunState.Running && s.Output?.Phase != OutputPhase.Working && samples < (s.Scene.View.IndirectLight ? RayTracer.IndirectSamples : RayTracer.FullSamples);
+                var refine = ready && renderFailure is null && next.Equals(last) && s.Run != RunState.Running && s.Output?.Phase != OutputPhase.Working && samples < RayTracer.MostSamples && prepared.Tracer?.Settled != true;
                 if (next.Equals(last) && !refine)
                 {
                     lock (load)

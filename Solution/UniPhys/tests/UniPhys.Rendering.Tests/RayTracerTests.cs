@@ -556,8 +556,8 @@ public class RayTracerTests(RayTracerFixture fixture) : IClassFixture<RayTracerF
         double Error(Image image) => image.Rgba.Zip(fine.Result.Rgba, (a, b) => (double)(a - b) * (a - b)).Average();
         var first = fixture.Tracer.Render(scene, camera, width, height);
         Image? last = null;
-        for (var i = 1; i < RayTracer.FullSamples; i++)
-            Assert.Equal(i == RayTracer.FullSamples - 1, (last = fixture.Tracer.Refine(i, i == RayTracer.FullSamples - 1, scene, camera, width, height)) is not null);
+        for (var i = 1; i < RayTracer.FewestSamples; i++)
+            Assert.Equal(i == RayTracer.FewestSamples - 1, (last = fixture.Tracer.Refine(i, i == RayTracer.FewestSamples - 1, scene, camera, width, height)) is not null);
         Assert.True(Error(last!) < 0.1 * Error(first), $"{Error(last!)} と {Error(first)}");
         // 次に描き直した画像には、足した光線が残らない。
         Assert.Equal(first.Rgba, fixture.Tracer.Render(scene, camera, width, height).Rgba);
