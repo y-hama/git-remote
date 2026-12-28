@@ -249,12 +249,13 @@ public sealed class SceneWorld : IWorld
         {
             var trait = fluid.Node.Trait(TraitKeys.Dynamics)!;
             var material = FluidMaterial.Water with { Density = trait.Real("density"), Viscosity = trait.Real("viscosity") };
+            var held = Enumerable.Range(0, rigid.Length).Where(k => ruled.Any(r => !r.Ghost && r.Held && r.Id == (rigid[k].Group ?? rigid[k].Node.Id))).ToHashSet();
             water = new(accelerator, material, fluid.Shape, trait.Vector("velocity"), gravity, solids, [.. rigid.Select(i => (i.Shape.Min, i.Shape.Max, i.Body.Fixed))], [.. movers.Select(m => m.Members)], detail.WaterCells, idle,
                 fluid.Node.Trait(TraitKeys.Heat) is not { } warm ? null : new(warm.Real("conductivity"), warm.Real("capacity"), trait.Real("expansion"), _ => warm.Real("temperature"))
                 {
                     Emissivity = warm.Real("emissivity"), Outside = new(warm.Real("surroundings"), warm.Real("transfer")),
                     Thickening = trait.Real("thickening") is > 0 and var tenfold ? (tenfold, warm.Real("temperature")) : null,
-                });
+                }, held: held);
             foreach (var i in rigid)
                 if (i.Shape.HalfThickness < water.CellSize * (i.Body.Fixed ? 0.75 : 1.5))
                 {

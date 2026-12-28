@@ -14,6 +14,11 @@ public sealed class WaterBody(Func<Vector3D, double> distance, Vector3D min, Vec
     public Vector3D Min { get; } = min;
     public Vector3D Max { get; } = max;
     public double Lightness { get; } = lightness;
+    /// <summary>
+    /// 水に押されても動かず、条件で置き場所や有無が変わる固体（消える仕切り、決まった動きの扉など）。
+    /// 形は毎回調べ直すが、動かない固体との継ぎ目は、固定の固体と同じく閉じる。
+    /// </summary>
+    public bool Held { get; init; }
     public Vector3D Position { get; set; }
     public QuaternionD Orientation { get; set; } = QuaternionD.Identity;
     public Vector3D Velocity { get; set; }
