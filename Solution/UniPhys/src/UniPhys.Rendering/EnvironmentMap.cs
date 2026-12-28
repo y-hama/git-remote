@@ -86,7 +86,7 @@ public sealed class EnvironmentMap
         var passed = 0.0;
         for (var y = 0; y < height; y++)
             data[count * 3 + y] = y == height - 1 ? 1f : (float)((passed += rows[y]) / total);
-        return new(width, height, data, light.Max() <= 4 * mean);
+        return new(width, height, data, light.Max() <= 8 * mean);
     }
 
     /// <summary>d の向きの色。周りの4画素を混ぜる。</summary>
