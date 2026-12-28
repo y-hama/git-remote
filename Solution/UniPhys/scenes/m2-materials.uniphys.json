@@ -1312,7 +1312,7 @@
             "expansion": 0.000207,
             "friction": 0.3,
             "material": "rubber",
-            "model": "fixed",
+            "model": "elastic",
             "pivot": [
               0,
               0,
