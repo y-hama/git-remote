@@ -57,6 +57,24 @@ public sealed class CheckTests(ITestOutputHelper output) : IDisposable
         Assert.InRange(points[2].Computed!.Value, 0.001, 0.2);
     }
 
+    /// <summary>平均する時間のある高さの確かめは、揺れ続ける物のつり合いの高さを示す。</summary>
+    [Fact]
+    public void A_height_check_with_a_window_averages_out_bobbing()
+    {
+        var scene = Sample("ck-float");
+        var averaged = scene.Checks[2];
+        var runner = new CheckRunner(scene);
+        for (var step = 0; step <= 300; step++)
+        {
+            var time = step * 0.01;
+            var pose = new Pose(new(0, 0, 0.2 + 0.01 * Math.Sin(2 * Math.PI * time / 0.5)), QuaternionD.Identity);
+            runner.Add(time, new WorldView(System.Collections.Immutable.ImmutableDictionary<Guid, Pose>.Empty.Add(averaged.Target, pose),
+                System.Collections.Immutable.ImmutableDictionary<Guid, BodyReport>.Empty, new WorldReport(0, 0, 0, 0, 0, 0, 0)));
+        }
+        Assert.Equal(2, averaged.Window);
+        Assert.Equal(0.2, runner.Points[2].Computed!.Value, 1e-4);
+    }
+
     /// <summary>確かめは保存して読み直せる。浮く高さの基準は、アルキメデスの原理の値。</summary>
     [Fact]
     public void Checks_round_trip_and_the_floating_height_follows_Archimedes()
