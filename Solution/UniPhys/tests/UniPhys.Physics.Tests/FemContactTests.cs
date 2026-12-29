@@ -39,4 +39,19 @@ public class FemContactTests
         var end = after.Sum(s => s.Totals.KineticEnergy + s.Totals.ElasticEnergy) + field.Heat;
         Assert.InRange(end / energy, 0.95, 1.06);
     }
+
+    /// <summary>網目で解く場面では、接触のエネルギーの誤差を「近似」に示す。</summary>
+    [Fact]
+    public void A_meshed_scene_shows_its_contact_error()
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!Directory.Exists(Path.Combine(folder.FullName, "scenes")))
+            folder = folder.Parent!;
+        var scene = SceneSerializer.Load(Path.Combine(folder.FullName, "scenes", "m2-rubber.uniphys.json"), out _);
+        using var devices = new ComputeDevices(cpuOnly: true);
+        using var world = new SceneWorld(scene, devices.AcceleratorFor(DeviceRole.Physics), _ => null);
+        world.Step();
+        var shown = Assert.Single(world.Look().Approximations, a => a.Target.En == "Contact of meshed elastic bodies");
+        Assert.Equal(0.02, shown.Bound);
+    }
 }

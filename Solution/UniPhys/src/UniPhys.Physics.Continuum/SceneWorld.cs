@@ -912,12 +912,13 @@ public sealed class SceneWorld : IWorld
             gone = gone.Append(fluid.Node.Id);
         // 「一体」グループは、まとめた行を持つ。
         gone = gone.Concat(movers.Where(m => !bodies.ContainsKey(m.Id) && solids is not null && !Present(m.Members[0])).Select(m => m.Id));
-        var view = new WorldView(poses.ToImmutable(), bodies.ToImmutable(), Report(Now(states)) with { Temperature = Warmth()?.Mean, HighestTemperature = Warmth()?.Highest })
+        var total = Report(Now(states));
+        var view = new WorldView(poses.ToImmutable(), bodies.ToImmutable(), total with { Temperature = Warmth()?.Mean, HighestTemperature = Warmth()?.Highest })
         {
             Absent = [.. gone.Distinct()],
             Surfaces = surfaces.AddRange(sections.Look((at, electric) => electric ? charges?.Field(at, volumes) : magnets?.Field(at) ?? new Vector3D[at.Length])),
             Heat = Map(),
-            Approximations = [.. Approximations(bodies.Values.Select(b => b.Velocity.Length).DefaultIfEmpty(0).Max())],
+            Approximations = [.. Approximations(bodies.Values.Select(b => b.Velocity.Length).DefaultIfEmpty(0).Max()), .. ContactLoss(total.EnergyError)],
         };
         seen = (steps, view);
         return view;
@@ -967,6 +968,19 @@ public sealed class SceneWorld : IWorld
             most = Math.Max(most ?? 0, solid.Form.Size.X * Vector3D.Cross(angular, relative).Length / (relative.Length * relative.Length));
         }
         return most;
+    }
+
+    /// <summary>網目の弾性体の接触で生じる、エネルギーの誤差。水や気体の無い場面では、場面全体の誤差がほぼこれになる。</summary>
+    private IEnumerable<Approximation> ContactLoss(double error)
+    {
+        if (field is not FemField || water is not null || gases is not null)
+            yield break;
+        yield return new(new("網目の弾性体の接触", "Contact of meshed elastic bodies"), new("節点ごとに触れる（要素の幅の精度）", "Contact node by node (accurate to the element width)"),
+            new("エネルギーの誤差（今の値）", "Current energy error"), Math.Abs(error), 0.02)
+        {
+            Advice = new("跳ね返るたびにエネルギーが数 % ずれ、跳ねる高さが少し変わります。計算の細かさを上げると小さくなります（2倍でおよそ半分）",
+                "Each bounce shifts the energy by a few percent and so the rebound height. A finer detail level reduces it (about half at twice the resolution)"),
+        };
     }
 
     private IEnumerable<Approximation> Approximations(double fastest)
