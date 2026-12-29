@@ -794,9 +794,11 @@ public sealed class SceneWorldTests : IDisposable
     /// 押し出された分だけ気体は広がる。運動量は差圧 × A × 時間になり、気体と物体のエネルギーの合計は保たれる。
     /// </summary>
     [Theory]
-    [InlineData("rigid")]
-    [InlineData("elastic")]
-    public void Gas_pushes_a_plate_by_pressure_times_area(string model)
+    [InlineData("rigid", false)]
+    [InlineData("elastic", false)]
+    // 離れた所に水があっても（気体、流体、弾性体の3つ）、同じ値になる。
+    [InlineData("elastic", true)]
+    public void Gas_pushes_a_plate_by_pressure_times_area(string model, bool wet)
     {
         const double side = 0.1, over = 2000, density = 1000, time = 0.004;
         Edit(new SceneEdit.SetGravity(default));
@@ -809,6 +811,11 @@ public sealed class SceneWorldTests : IDisposable
         var plate = Add("box", new(0, 0, 0.1), model);
         Edit(new SceneEdit.SetProperty(plate, TraitKeys.Shape, "size", new PropertyValue.Vector(new(0.16, 0.16, 0.04))));
         Material(plate, density, 1e7);
+        if (wet)
+        {
+            var water = Add("box", new(0.3, 0, 0), "fluid");
+            Edit(new SceneEdit.SetProperty(water, TraitKeys.Shape, "size", new PropertyValue.Vector(new(0.1, 0.1, 0.1))));
+        }
         using var world = World();
         var steps = (int)Math.Round(time / world.TimeStep);
         for (var n = 0; n < steps; n++)
@@ -911,7 +918,7 @@ public sealed class SceneWorldTests : IDisposable
         Console.WriteLine($"expected={expected} mean={moved.Average()} energy={world.Look().Total.EnergyError}");
         Assert.Null(world.Halt);
         // 揺れの途中で気体のばねが変わるので、中心は式より少し下にある。
-                Assert.Equal(expected, moved.Average(), expected * 0.1);
+        Assert.Equal(expected, moved.Average(), expected * 0.1);
     }
 
     /// <summary>熱い台に載せた物は、融けている間は融ける温度のままで、台が失った熱は、温度と融解に使われた熱に等しい。</summary>

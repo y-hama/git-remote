@@ -155,6 +155,9 @@ public sealed class CameraBatch : IDisposable
         views = accelerator.Allocate1D<CameraData>((long)worlds * cameras.Count);
     }
 
+    /// <summary>開口があるカメラで、1画素に使う開口の中の点の数。</summary>
+    private const int LensPoints = 16;
+
     private uint shots;
 
     public int Worlds { get; }
@@ -256,9 +259,17 @@ public sealed class CameraBatch : IDisposable
             var (x, y) = camera.Center(i % size.Pixels);
             var d = camera.Direction(x, y);
             var (hit, id) = RayTracer.Nearest(new(0f, 0f, 0f), d, 0f, camera, own, nodes, triangles);
-            var seen = id >= 0 ? new Float3(0f, 0f, 0f) : RayTracer.Scenery(d, lamps, tables);
-            if (id >= 0)
-                seen = RayTracer.Dazzling(RayTracer.Lit(id, hit, new(0f, 0f, 0f), d, hit.T, 1f, camera, own, lamps, nodes, triangles, tables), id, own, lamps);
+            var seen = new Float3(0f, 0f, 0f);
+            // 開口があるカメラは、開口の中の多くの点から見た光の量を平均する。奥行きは、中心から見た値。
+            var points = camera.LensRadius > 0f ? LensPoints : 1;
+            for (var k = 0; k < points; k++)
+            {
+                var (start, way) = points > 1 ? camera.Through(x, y, k + 1) : (new Float3(0f, 0f, 0f), d);
+                var (first, what) = points > 1 ? RayTracer.Nearest(start, way, 0f, camera, own, nodes, triangles) : (hit, id);
+                seen += what >= 0 ? RayTracer.Dazzling(RayTracer.Lit(what, first, start, way, first.T, 1f, camera, own, lamps, nodes, triangles, tables), what, own, lamps)
+                    : RayTracer.Scenery(way, lamps, tables);
+            }
+            seen *= 1f / points;
             if (held.Length > 0)
                 held[i] = seen;
             var shown = Film.Tone(Sensor.Read(seen, camera.Electrons, camera.ReadNoise, Sensor.Seed((uint)i, camera.Shot)));
@@ -280,7 +291,16 @@ public sealed class CameraBatch : IDisposable
             var (own, lamps) = (shapes.SubView(view * size.Shapes, size.Shapes), lights.SubView(view * size.Lights, size.Lights));
             var (x, y) = camera.Center(pixel);
             var seed = AreaLight.Mixed((uint)pixel + 0x51633e2du);
-            var bounced = RayTracer.Walk(camera.Direction(x, y), 0, RayTracer.Paths, seed, camera, own, lamps, nodes, triangles, tables) * (1f / RayTracer.Paths);
+            var bounced = new Float3(0f, 0f, 0f);
+            if (camera.LensRadius > 0f)
+                for (var k = 0; k < RayTracer.Paths; k++)
+                {
+                    var (start, way) = camera.Through(x, y, k + 1);
+                    bounced += RayTracer.Walk(way, k, 1, seed, camera, own, lamps, nodes, triangles, tables, start);
+                }
+            else
+                bounced = RayTracer.Walk(camera.Direction(x, y), 0, RayTracer.Paths, seed, camera, own, lamps, nodes, triangles, tables);
+            bounced *= 1f / RayTracer.Paths;
             var light = Film.Tone(Sensor.Read(held[i] + bounced, camera.Electrons, camera.ReadNoise, Sensor.Seed((uint)i, camera.Shot)));
             color[i] = RayTracer.Pack(new(RayTracer.Srgb(light.X), RayTracer.Srgb(light.Y), RayTracer.Srgb(light.Z)));
         }

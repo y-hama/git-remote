@@ -90,7 +90,17 @@ public sealed class MutualPull(IObstacles? obstacles, Vector3D gravity)
     private bool pulled;
 
     /// <summary>離れた相手から力を受けるか。</summary>
-    public bool Active => pulled || obstacles?.Reaches == true;
+    public bool Active => pulled || pushing || obstacles?.Reaches == true;
+
+    /// <summary>周りの媒質などが各弾性体の重心に加える、力とモーメント。次に決め直すまで働く。</summary>
+    private readonly Dictionary<int, (Vector3D Force, Vector3D Moment)> pushed = [];
+    private bool pushing;
+
+    public void Push(int body, Vector3D force, Vector3D moment)
+    {
+        pushed[body] = (force, moment);
+        pushing |= force != Vector3D.Zero || moment != Vector3D.Zero;
+    }
 
     /// <summary>今の状態から、これから period の間の力を求める。</summary>
     public void Update(IReadOnlyList<Attractor> soft, double period)
@@ -120,7 +130,12 @@ public sealed class MutualPull(IObstacles? obstacles, Vector3D gravity)
         solids = [.. hard.Select((h, i) => (h.Body, force[bodies.Length + i], turning[bodies.Length + i], h.Center, h.Velocity))];
     }
 
-    private (Vector3D Force, Vector3D Moment) Remote(int body) => obstacles?.Remote(body) ?? default;
+    private (Vector3D Force, Vector3D Moment) Remote(int body)
+    {
+        var (force, turn) = obstacles?.Remote(body) ?? default;
+        var (air, spin) = pushed.GetValueOrDefault(body);
+        return (force + air, turn + spin);
+    }
     private bool Holds(int body, ElasticMaterial material) => Newton.Squeeze(bodies[body].Mass, material.Density) > Held * material.Young;
 
     /// <summary>弾性体の重心の加速度。一様な重力は含まない。</summary>

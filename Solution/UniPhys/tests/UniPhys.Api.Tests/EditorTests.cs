@@ -117,6 +117,9 @@ public sealed class EditorTests : IDisposable
         Assert.Equal(Status.Applied, (await backend.Learning.DraftAsync(new() { Goal = 0 })).Status);
         var code = (await backend.Learning.GetAsync(new())).Code;
         Assert.Contains("actions.Angle(", code);
+        // 1行目は学習結果の名前になるので、体と目的が分かる。
+        Assert.StartsWith("// ", code);
+        Assert.Contains("が前へ進む", code.Split('\n')[0]);
         var check = await backend.Learning.ActAsync(new() { Action = LearningAction.LearningCheck });
         Assert.True(check.Result.Status == Status.Applied, check.Result.Message?.Ja);
         // 書いたコードがある時は、確かめてから置き換える。

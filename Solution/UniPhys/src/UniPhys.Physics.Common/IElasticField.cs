@@ -25,6 +25,9 @@ public interface IElasticField : IDisposable
     /// temperature は、時刻0の配置での点（ワールド座標）の温度 [K]。対応しない解き方は、何もしない。
     /// </summary>
     void Warm(int body, Func<Vector3D, double> temperature) { }
+
+    /// <summary>周りの媒質を決める。low から high の直方体は、格子で流体を計算しているので、式の力を働かせない。</summary>
+    void Surround(Medium around, Vector3D low, Vector3D high) { }
     double TimeStep { get; }
     /// <summary>格子の幅 [m]。</summary>
     double CellSize { get; }
