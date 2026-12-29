@@ -22,10 +22,10 @@ public sealed class ScreenBatch : IRigidBodies
     private readonly Vector3D gravity;
 
     /// <exception cref="BatchException">この計算では、まだ扱えない。</exception>
-    public ScreenBatch(IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<int> group, Vector3D gravity, IReadOnlyList<RigidJoint> joints, IReadOnlyList<BodyRule>? rules = null, Medium? medium = null, IReadOnlyList<double>? cellSizes = null, double naturalTime = double.PositiveInfinity)
+    public ScreenBatch(IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<int> group, Vector3D gravity, IReadOnlyList<RigidJoint> joints, IReadOnlyList<BodyRule>? rules = null, Medium? medium = null, IReadOnlyList<double>? cellSizes = null, double naturalTime = double.PositiveInfinity, (Vector3D Low, Vector3D High) gridded = default)
     {
         // 画面は1世界なので、触れる点の上限は大きく取る。超えると計算を止める。
-        batch = new(device.Value.Accelerator, 1, bodies, group, gravity, joints, contacts: 64 + 40 * bodies.Count, rules: rules, medium: medium);
+        batch = new(device.Value.Accelerator, 1, bodies, group, gravity, joints, contacts: 64 + 40 * bodies.Count, rules: rules, medium: medium, gridded: gridded);
         batch.Settle();
         groups = [.. group];
         jointed = joints.Count > 0 || bodies.Any(b => b.Pivot is not null);

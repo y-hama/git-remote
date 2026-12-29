@@ -81,7 +81,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
     /// <param name="groupSize">GPU で一度に組にするスレッドの数。0 なら ILGPU に任せる。-1 なら、NVIDIA の GPU では 32。</param>
     /// <param name="rounds">1ステップを分けて実行する回の数。1 なら分けない。0 なら、カーネルを使う時は 4。</param>
     /// <exception cref="BatchException">まだ扱えない形やつなぎ方がある。</exception>
-    public RigidBatch(Accelerator accelerator, int worlds, IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<int>? group = null, Vector3D gravity = default, IReadOnlyList<RigidJoint>? joints = null, int contacts = 0, bool kernel = false, bool together = false, int groupSize = -1, int rounds = 0, BatchWater? water = null, IReadOnlyList<BodyRule>? rules = null, Medium? medium = null)
+    public RigidBatch(Accelerator accelerator, int worlds, IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<int>? group = null, Vector3D gravity = default, IReadOnlyList<RigidJoint>? joints = null, int contacts = 0, bool kernel = false, bool together = false, int groupSize = -1, int rounds = 0, BatchWater? water = null, IReadOnlyList<BodyRule>? rules = null, Medium? medium = null, (Vector3D Low, Vector3D High) gridded = default)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(worlds, 1);
         (this.accelerator, this.gravity, Worlds) = (accelerator, gravity, worlds);
@@ -167,7 +167,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         var sample = 0;
         if (airs.Length > 0)
         {
-            var (low, high) = water is null ? (default(Vector3D), default(Vector3D)) : (water.Low, water.High);
+            var (low, high) = water is null ? gridded : (water.Low, water.High);
             Put(constant, at.AirAt, [medium!.Temperature, medium.Pressure, medium.Density, medium.Viscosity, medium.Roughness, .. Values(medium.Flow), .. Values(low), .. Values(high)]);
         }
         var panel = 0;

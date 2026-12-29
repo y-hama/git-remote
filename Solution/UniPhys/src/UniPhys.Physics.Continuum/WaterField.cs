@@ -11,7 +11,7 @@ public sealed class WaterField : IDisposable
     private readonly RigidWaterBodies? bodies;
     private readonly FluidGrid grid;
     private readonly Vector3D origin, gravity;
-    private readonly RigidSolver? solids;
+    private readonly IRigidBodies? solids;
     private readonly double density, viscosity;
 
     /// <param name="shape">時刻0に水が占める所。剛体と重なる所は除く。</param>
@@ -19,7 +19,7 @@ public sealed class WaterField : IDisposable
     /// <param name="wholes">まとまって動く剛体の番号。</param>
     /// <param name="maxCells">格子の数の目安。</param>
     /// <param name="step">Run に渡す時間。</param>
-    public WaterField(Accelerator accelerator, FluidMaterial material, BodyShape shape, Vector3D velocity, Vector3D gravity, RigidSolver? solids, IReadOnlyList<(Vector3D Min, Vector3D Max, bool Fixed)> boxes, IReadOnlyList<int[]> wholes, long maxCells, double step, WaterHeat? heat = null, IReadOnlySet<int>? held = null, IMatter? soft = null, IReadOnlyList<ContinuumBody>? softBodies = null)
+    public WaterField(Accelerator accelerator, FluidMaterial material, BodyShape shape, Vector3D velocity, Vector3D gravity, IRigidBodies? solids, IReadOnlyList<(Vector3D Min, Vector3D Max, bool Fixed)> boxes, IReadOnlyList<int[]> wholes, long maxCells, double step, WaterHeat? heat = null, IReadOnlySet<int>? held = null, IMatter? soft = null, IReadOnlyList<ContinuumBody>? softBodies = null)
     {
         (Heat, this.soft) = (heat, soft);
         (this.gravity, this.solids, density, viscosity) = (gravity, solids, material.Density, material.Viscosity);
