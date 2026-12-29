@@ -1054,6 +1054,16 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
                 Basis = new LocalizedText("浮力、速さの2乗の抵抗（係数 1）、こすれ（0.01）、向きによる付加質量（楕円体の理論値）の式", "Formulas for buoyancy, quadratic drag (coefficient 1), skin friction (0.01) and direction-dependent added mass (ellipsoid theory)").ToProto(),
             });
         }
+        // 学んだ動きを実際の流体で確かめている間は、流体の計算の側の誤差も示す。
+        if (autonomy?.Check is not null)
+        {
+            status.Physics!.Approximations.Add(new ApproximationData
+            {
+                Target = new LocalizedText("水と同じ重さの体の姿勢（流体の計算）", "Attitude of neutrally buoyant bodies (fluid solver)").ToProto(),
+                Limit = new LocalizedText("動かさなくても、少しずつ傾くことがある（泳ぐロボットの見本で約10秒に13度）", "They may slowly tilt even without actuation (about 13° in 10 s for the swimmer sample)").ToProto(),
+                Basis = new LocalizedText("格子約2万での測定（2026-12-29）。浮力の中心と重心が重なる体は、わずかな誤差で回る", "Measured with about 20k cells (2026-12-29); with coincident centres of mass and buoyancy, small errors rotate the body").ToProto(),
+            });
+        }
         if (s.Output is { } output)
             status.Output = new() { Id = output.Id, Kind = (OutputKindData)output.Kind, Phase = (OutputPhaseData)output.Phase, Progress = output.Progress, Path = output.Path, Message = output.Message?.ToProto() };
         if (s.Halt is { } halt)
