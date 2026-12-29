@@ -31,7 +31,7 @@ public sealed class HeatField : IDisposable
     private readonly HeatedBody[] bodies;
     private readonly HeatGrid[] grids;
     private readonly HeatSolver<float, Fp32> solver;
-    private readonly RigidSolver solids;
+    private readonly IRigidBodies solids;
     private readonly Dictionary<int, int> places;
     private readonly Dictionary<(int, int), (Pose Pose, List<(int, int, double)> Touching)> pairs = [];
     private readonly WaterField? water;
@@ -54,7 +54,7 @@ public sealed class HeatField : IDisposable
     private readonly (int Near, int Far)[][] sources;
 
     /// <param name="maxCells">すべての物体の、格子の数の目安。</param>
-    public HeatField(Accelerator accelerator, IReadOnlyList<HeatedBody> bodies, RigidSolver solids, long maxCells, WaterField? water = null, IElasticField? soft = null, int rigid = int.MaxValue)
+    public HeatField(Accelerator accelerator, IReadOnlyList<HeatedBody> bodies, IRigidBodies solids, long maxCells, WaterField? water = null, IElasticField? soft = null, int rigid = int.MaxValue)
     {
         (this.soft, this.rigid) = (soft, rigid);
         middles = [.. bodies.Select(b => b.Index >= rigid ? soft!.Place(b.Index - rigid).Center : default)];

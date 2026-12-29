@@ -1109,6 +1109,31 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
         return again;
     }
 
+    /// <summary>触れる点で出た熱を、場所と一緒に覚える。覚える場所が足りなくなったら、同じ2つの物体の記録にまとめる。</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void Warm(in BatchCell<T, TMemory> c, int contact, Vec3<T> arm, T heat)
+    {
+        if (c.At.HeatMost == 0 || heat == T.Zero)
+            return;
+        var whole = ContactWhole(c, contact);
+        int first = c.WI(whole), second = c.WI(whole + 1), a = BodyOf(c, first);
+        var count = c.SI(c.At.HeatWhole);
+        var slot = count;
+        if (count == c.At.HeatMost)
+        {
+            for (slot = count - 1; slot > 0; slot--)
+                if (c.SI(c.At.HeatWhole + 1 + slot * 2) == first && c.SI(c.At.HeatWhole + 2 + slot * 2) == second)
+                    break;
+            c.S(c.At.HeatAt + slot * 4, c.S(c.At.HeatAt + slot * 4) + heat);
+            return;
+        }
+        c.SI(c.At.HeatWhole, count + 1);
+        c.SI(c.At.HeatWhole + 1 + slot * 2, first);
+        c.SI(c.At.HeatWhole + 2 + slot * 2, second);
+        c.S(c.At.HeatAt + slot * 4, heat);
+        c.SV(c.At.HeatAt + slot * 4 + 1, Center(c, a) + Fraction(c, a) + arm);
+    }
+
     /// <summary>決まった力積で動かし、熱と仕事を数え、動いた後の配置で関節の条件を満たす。</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void Finish(in BatchCell<T, TMemory> c, Vec3<T> gravity, T time, int count, int drives)
@@ -1119,8 +1144,11 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
         {
             var at = Contact(c, i);
             // 力積がした仕事。すべて摩擦と、弾まない接触で失われる分である。
+            var lost = T.Zero;
             for (var k = 0; k < 3; k++)
-                heat -= c.W(at + 15 + k) * (Rate(c, i * 3 + k, c.At.FirstRateAt) + Rate(c, i * 3 + k, c.At.RateAt)) * half;
+                lost -= c.W(at + 15 + k) * (Rate(c, i * 3 + k, c.At.FirstRateAt) + Rate(c, i * 3 + k, c.At.RateAt)) * half;
+            heat += lost;
+            Warm(c, i, c.WV(at), lost);
             Pushed(c, i, c.W(at + 15), c.W(at + 16), c.W(at + 17));
             var old = c.At.OldAt + i * 7;
             c.SV(old, c.WV(at));
@@ -1575,7 +1603,20 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
             Pushed(c, contact, i, c.WV(at), c.W(at + 7), c.W(at + 8), c.W(at + 9));
         }
         Carry(c, c.At.RateAt);
-        AddTo(c, Heat, energy - Kinetic(c));
+        var left = energy - Kinetic(c);
+        AddTo(c, Heat, left);
+        if (c.At.HeatMost > 0)
+        {
+            // 点ごとの分け方は分からないので、受けた力積の大きさで分ける。
+            var whole = T.Zero;
+            for (var i = 0; i < springs; i++)
+                whole += Length(new(c.W(Spring(c, i) + 7), c.W(Spring(c, i) + 8), c.W(Spring(c, i) + 9)));
+            for (var i = 0; i < springs && whole > T.Zero; i++)
+            {
+                var at = Spring(c, i);
+                Warm(c, c.WI(c.At.SpringWhole + i), c.WV(at), left * Length(new(c.W(at + 7), c.W(at + 8), c.W(at + 9))) / whole);
+            }
+        }
         c.SI(c.At.CountWhole + BounceCalls, c.SI(c.At.CountWhole + BounceCalls) + 1);
         c.SI(c.At.CountWhole + BounceSweeps, c.SI(c.At.CountWhole + BounceSweeps) + k);
         if (k >= 100_000 && busy)

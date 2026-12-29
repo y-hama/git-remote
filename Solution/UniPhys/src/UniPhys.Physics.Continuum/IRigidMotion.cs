@@ -48,5 +48,11 @@ public interface IRigidBodies : IRigidMotion
     /// <summary>2つの物体が、同じまとまりとして動くか。</summary>
     bool Together(int a, int b);
     /// <summary>点 p から物体の表面までの距離。中では負。</summary>
+    /// <summary>物体を囲む球。</summary>
+    (Vector3D Center, double Radius) Bounds(int body);
+    /// <summary>触れた所で熱が出た場所を覚えておくか。覚えた分は TakeHeat で受け取る。</summary>
+    bool KeepsHeat { get; set; }
+    /// <summary>前に呼んだ後に、2つの物体が触れた所で出た熱。</summary>
+    IReadOnlyList<(int First, int Second, Vector3D Point, double Heat)> TakeHeat();
     double Distance(int body, Vector3D p);
 }

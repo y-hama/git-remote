@@ -13,6 +13,8 @@ public struct BatchLayout
     public int Pairs;
     /// <summary>触れる点、衝突のばね、力積の行の数の上限。</summary>
     public int Contacts, Springs, Rows;
+    /// <summary>触れた所で出た熱を覚えておく数の上限（覚えない時は 0）と、その値（熱と位置）と、番号（数の後に、2つの物体の組）の場所。</summary>
+    public int HeatMost, HeatAt, HeatWhole;
     /// <summary>自由度（独立に動ける向き）の数と、1つの組と、1つの力積で動く組の、自由度の数の上限。</summary>
     public int Ways, Span, RowSpan;
     /// <summary>力積の行どうしの効き方を、行列で持つ時の、行の数の上限。</summary>

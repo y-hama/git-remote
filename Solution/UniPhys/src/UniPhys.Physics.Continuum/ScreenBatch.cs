@@ -22,10 +22,11 @@ public sealed class ScreenBatch : IRigidBodies
     private readonly Vector3D gravity;
 
     /// <exception cref="BatchException">この計算では、まだ扱えない。</exception>
-    public ScreenBatch(IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<int> group, Vector3D gravity, IReadOnlyList<RigidJoint> joints, IReadOnlyList<BodyRule>? rules = null, Medium? medium = null, IReadOnlyList<double>? cellSizes = null, double naturalTime = double.PositiveInfinity, (Vector3D Low, Vector3D High) gridded = default)
+    public ScreenBatch(IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<int> group, Vector3D gravity, IReadOnlyList<RigidJoint> joints, IReadOnlyList<BodyRule>? rules = null, Medium? medium = null, IReadOnlyList<double>? cellSizes = null, double naturalTime = double.PositiveInfinity, (Vector3D Low, Vector3D High) gridded = default, bool heated = false)
     {
         // 画面は1世界なので、触れる点の上限は大きく取る。超えると計算を止める。
-        batch = new(device.Value.Accelerator, 1, bodies, group, gravity, joints, contacts: 64 + 40 * bodies.Count, rules: rules, medium: medium, gridded: gridded);
+        batch = new(device.Value.Accelerator, 1, bodies, group, gravity, joints, contacts: 64 + 40 * bodies.Count, rules: rules, medium: medium, gridded: gridded, heated: heated);
+        KeepsHeat = heated;
         batch.Settle();
         groups = [.. group];
         jointed = joints.Count > 0 || bodies.Any(b => b.Pivot is not null);
@@ -196,6 +197,17 @@ public sealed class ScreenBatch : IRigidBodies
     public double Attraction => 0;
     public double DeepestPotential => 0;
     public double Heat => batch.Heat(0);
+    public bool KeepsHeat { get; set; }
+    private List<(int First, int Second, Vector3D Point, double Heat)> warmed = [];
+
+    public IReadOnlyList<(int First, int Second, Vector3D Point, double Heat)> TakeHeat()
+    {
+        var taken = warmed;
+        warmed = [];
+        return taken;
+    }
+
+    public (Vector3D Center, double Radius) Bounds(int body) => (Placement(body).Transform(parts[body].Shape.Center), parts[body].Shape.Radius);
     public (long Unsettled, double Worst, long Cut) Unfinished => batch.Unfinished(0);
     public double Work => batch.Work(0) + pushed;
 
@@ -256,6 +268,8 @@ public sealed class ScreenBatch : IRigidBodies
     {
         var before = loads.Keys.ToDictionary(g => g, g => Moving(Array.IndexOf(groups, g)));
         batch.Step(time);
+        if (KeepsHeat)
+            warmed.AddRange(batch.TakeHeat(0));
         foreach (var (g, (push, torque)) in loads)
         {
             // 力がした仕事と与えた運動量は、進む前後の平均の速度と位置で数える。

@@ -411,6 +411,28 @@ public sealed class RigidBatchTests : IDisposable
         Assert.InRange((screen.Speed(0).Angular - turning).Length, 0, 1e-6);
     }
 
+    /// <summary>熱の計算に渡す発熱は、滑る時の摩擦でも、ぶつかる時の反発の損失でも、失われたエネルギーと合い、触れた所に出る。</summary>
+    [Theory]
+    [InlineData(2.0, 0.0, 1.0)]
+    [InlineData(0.0, -2.0, 0.5)]
+    public void Heat_at_contacts_equals_the_lost_energy(double along, double down, double restitution)
+    {
+        var floor = Floor(0.5, restitution);
+        var box = Body(SolidShape.Box(new(0.1, 0.1, 0.1)), At(0, 0, 0.1001), restitution: restitution, velocity: new(along, 0, down));
+        using var screen = new ScreenBatch([floor, box], [0, 1], new(0, 0, -9.81), [], heated: true);
+        screen.Run(1);
+
+        var warmed = screen.TakeHeat();
+        Assert.InRange(screen.Heat, 1e-3, double.MaxValue);
+        Assert.InRange(warmed.Sum(w => w.Heat) / screen.Heat, 1 - 1e-9, 1 + 1e-9);
+        Assert.All(warmed, w =>
+        {
+            Assert.Equal(1, w.First + w.Second);
+            Assert.InRange(w.Point.Z, -0.01, 0.01);
+        });
+        Assert.Empty(screen.TakeHeat());
+    }
+
     /// <summary>原点へ引くばね。離れた所からの力（磁石や気体など）の代わり。</summary>
     private sealed class Spring(Func<Vector3D> at, double stiffness) : IRemoteForces
     {

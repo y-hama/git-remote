@@ -81,7 +81,7 @@ public sealed class SceneWorld : IWorld
     /// <summary>ひもが触れる、式で表せない形の剛体の、距離を持つ格子の間隔 [m]。</summary>
     private const double cordSpacing = 0.005;
     private readonly RigidSolver? solids;
-    /// <summary>剛体の動き。熱と、関節のある水が無いシーンでは、学習と同じ <see cref="ScreenBatch"/>、ほかは <see cref="solids"/>。</summary>
+    /// <summary>剛体の動き。関節のある水などの、移していない組み合わせが無いシーンでは、学習と同じ <see cref="ScreenBatch"/>、ほかは <see cref="solids"/>。</summary>
     private readonly IRigidMotion? motion;
     private readonly (SceneObject Node, RigidJoint Joint, Pose Start)[] joints = [];
     /// <summary>関節の特性の、今の値。モーターの項目は、再生中にも変わる。</summary>
@@ -312,10 +312,10 @@ public sealed class SceneWorld : IWorld
                 var (node, trait) = (matter[k].Node, matter[k].Node.Trait(TraitKeys.Heat)!);
                 return new HeatedBody(k, BodyShape.Of(node, Pose.Identity, meshes)!, scene.WorldPose(node.Id), new(matter[k].Body.Material.Density, trait.Real("conductivity"), trait.Real("capacity"), trait.Real("emissivity")) { Latent = trait.Real("latent"), Melting = trait.Real("melting"), Expansion = trait.Real("linearExpansion") },
                     trait.Real("temperature"), new(trait.Real("surroundings"), trait.Real("transfer")), matter[k].Body.Material) { Curves = HeatCurvesOf(scene, node, trait) };
-            })], solids!, detail.HeatCells, water, field, rigid.Length);
+            })], Bodies, detail.HeatCells, water, field, rigid.Length);
         // 熱の計算より前に決まった、今は無い物。
         for (var i = 0; heat is not null && i < rigid.Length + elastic.Length; i++)
-            if (i < rigid.Length ? !solids!.Present(i) : !softPresent[i - rigid.Length])
+            if (i < rigid.Length ? !Bodies.Present(i) : !softPresent[i - rigid.Length])
                 heat.Show(i, false);
         sections = new(scene);
         var bodies = rigid.Concat(elastic).ToArray();
@@ -496,13 +496,13 @@ public sealed class SceneWorld : IWorld
         return new(Near(acting.Drive, wanted.Drive), Near(acting.Steer, wanted.Steer), Near(acting.Brake, wanted.Brake), wanted.Target);
     }
 
-    /// <summary>剛体のほかの物理が、弾性体、磁石、電荷、気体、関節の無い水なら、たくさんの世界（学習）と同じ計算で動かす。扱えなければ null。</summary>
+    /// <summary>剛体のほかの物理が、弾性体、磁石、電荷、気体、熱、関節の無い水なら、たくさんの世界（学習）と同じ計算で動かす。扱えなければ null。</summary>
     /// <remarks>弾性体とは力積をやり取りし（<see cref="RigidObstacles"/>）、磁石、電荷、気体の力は <see cref="ScreenBatch.Remote"/> で受ける。</remarks>
     private ScreenBatch? Alone(Scene scene, ContinuumBody[] bodies, IReadOnlyList<double> sizes, int[] group, Vector3D gravity)
     {
         // 水の中の固体は、関節が無ければ力積をやり取りするだけでよい。周りの媒質の力は、水の格子の外だけに働かせる。
         if (bodies.Length == 0 || fluid is not null && (joints.Length > 0 || bodies.Any(b => b.Pivot is not null)) || scene.Nodes.Values.OfType<SceneObject>().Any(n =>
-            Lifetime.Of(n) != Lifetime.Always || n.Trait(TraitKeys.Heat) is not null))
+            Lifetime.Of(n) != Lifetime.Always))
             return null;
         try
         {
@@ -516,7 +516,8 @@ public sealed class SceneWorld : IWorld
             }
             // 電気の力は、弾性体と同じ所（ChargeWorld）で求めるので、カーネルには電荷を渡さない。
             var shared = new ScreenBatch(Array.ConvertAll(bodies, b => b with { Charge = 0 }), group, gravity, [.. joints.Select(j => j.Joint)], medium: surrounding, cellSizes: sizes, naturalTime: natural,
-                gridded: (fluid?.Shape.Min ?? default, fluid?.Shape.Max ?? default));
+                gridded: (fluid?.Shape.Min ?? default, fluid?.Shape.Max ?? default),
+                heated: scene.Nodes.Values.OfType<SceneObject>().Any(n => n.Trait(TraitKeys.Heat) is not null));
             // 形を格子で持つ物どうしの引力は CheckPull では分からないので、質量と位置でもう一度確かめる。
             if (!SceneBatch.Pulls(shared.Attractors()))
                 return shared;
