@@ -43,6 +43,8 @@ public sealed class UserWorld : ILearningWorld
     private readonly ArrayView<Move> moves;
     private readonly List<(Action<ArrayView<int>, ArrayView<float>> Change, int Set, float X, float Y)> scatters = [];
     private readonly Action<Index1D, uint, uint, int, float, float, ArrayView<float>> strew;
+    private readonly Action<Index1D, int, int, float, ArrayView<float>, ArrayView<float>, ArrayView<float>> average;
+    private readonly ArrayView<float> started, judged;
     private readonly ArrayView<float> shifts;
     private readonly (float Joint, float Lift, float Speed, float Turn) vary;
     private uint restarts;
@@ -126,6 +128,8 @@ public sealed class UserWorld : ILearningWorld
                 return buffer.View;
             }
             var state = StateLayout.Size(this.scene.Bodies.Count, joints.Count);
+            (started, judged) = (Take<float>((long)worlds * state), Take<float>((long)worlds * state));
+            average = launcher.Load<int, int, float, ArrayView<float>, ArrayView<float>, ArrayView<float>>(AverageKernel);
             moves = Take<Move>(jointActions);
             if (jointActions > 0)
                 moves.CopyFromCPU(chosen);
@@ -396,6 +400,7 @@ public sealed class UserWorld : ILearningWorld
             unit.Actions.CopyTo(unit.Before);
             actions.SubView(0, Worlds * Actions).CopyTo(unit.Actions);
             through.Remember(unit.Actions, unit.Ages);
+            Mark();
             for (var i = 0; i < every; i++)
             {
                 through.Send(i, unit.Ages);
@@ -430,6 +435,7 @@ public sealed class UserWorld : ILearningWorld
     {
         if (command is not null)
             aim(Worlds * jointActions, new(jointActions, Actions), layout.Bodies * StateLayout.Body, moves, unit.First, actions, goals);
+        Mark();
         unit.Actions.CopyTo(unit.Before);
         actions.SubView(0, Worlds * Actions).CopyTo(unit.Actions);
         command?.Invoke(goals);
@@ -446,8 +452,16 @@ public sealed class UserWorld : ILearningWorld
     internal void Finish(ArrayView<float> rewards, ArrayView<int> ends)
     {
         Sense();
-        code.Judge(Worlds, unit, new() { Rewards = rewards, Ends = ends, LastSteps = lastSteps });
+        // 採点に使う速度は、判断の区切りの間の平均にする。区切りの瞬間の値だけを数えると、区切りに合わせた小刻みな動きが、
+        // 実際の進みより大きく採点される。観測（次の Observe）は、今の瞬間の値のまま。
+        average(Worlds * layout.Bodies, layout.Bodies, layout.State, layout.Time, started, unit.States, judged);
+        var scored = unit;
+        scored.States = judged;
+        code.Judge(Worlds, scored, new() { Rewards = rewards, Ends = ends, LastSteps = lastSteps });
     }
+
+    /// <summary>判断の区切りの始まりの状態を残す。</summary>
+    private void Mark() => unit.States.SubView(0, started.Length).CopyTo(started);
 
     /// <summary>1つ目の世界の、今の様子。画面に出す。</summary>
     public IEnumerable<(Guid Id, Pose Pose)> Poses() => physics.Poses();
@@ -514,6 +528,32 @@ public sealed class UserWorld : ILearningWorld
     }
 
     // ---- カーネル ----
+
+    /// <summary>物の速度を、区切りの間に進んだ距離 ÷ 時間に置き換えた状態を作る。</summary>
+    private static void AverageKernel(Index1D index, int bodies, int state, float time, ArrayView<float> started, ArrayView<float> states, ArrayView<float> to)
+    {
+        int world = index / bodies, body = index % bodies;
+        long from = (long)world * state;
+        // 世界の最初の物が、関節などの残りの値も写す。
+        if (body == 0)
+            for (var i = bodies * StateLayout.Body; i < state; i++)
+                to[from + i] = states[from + i];
+        var at = from + body * StateLayout.Body;
+        for (var i = 0; i < StateLayout.Body; i++)
+            to[at + i] = states[at + i];
+        float x = states[at] - started[at], y = states[at + 1] - started[at + 1], z = states[at + 2] - started[at + 2];
+        var v = at + StateLayout.Velocity;
+        float fastest = XMath.Max(
+            started[v] * started[v] + started[v + 1] * started[v + 1] + started[v + 2] * started[v + 2],
+            states[v] * states[v] + states[v + 1] * states[v + 1] + states[v + 2] * states[v + 2]);
+        // 条件の動きで置き直された物は、進んだ距離が速度にならないので、今の値のままにする。
+        var most = 2 * XMath.Sqrt(fastest) * time + 0.02f;
+        if (x * x + y * y + z * z > most * most)
+            return;
+        to[v] = x / time;
+        to[v + 1] = y / time;
+        to[v + 2] = z / time;
+    }
 
     private static void AimKernel(Index1D index, Counts n, int jointsAt, ArrayView<Move> moves, ArrayView<float> first, ArrayView<float> chosen, ArrayView<JointGoal> goals)
     {

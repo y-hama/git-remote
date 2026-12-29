@@ -9,7 +9,10 @@ namespace UniPhys.Learning;
 
 // 学習設定の画面で書くコードから使う型。Unit、Observation、Pixels、Features はカーネルの中で、ActionSpace、TrialStart、Setup は CPU で使う。
 
-/// <summary>ユニットの中の物の、今の様子。位置と速度はワールド座標。</summary>
+/// <summary>
+/// ユニットの中の物の、今の様子。位置と速度はワールド座標。
+/// Reward と Done では、Velocity は判断の区切りの間の平均（進んだ距離 ÷ 時間）。Observe と Act では今の瞬間の値。
+/// </summary>
 public struct BodyState
 {
     public Vec3<float> Position, Velocity, Angular;
