@@ -68,8 +68,8 @@ public sealed class CheckTests(ITestOutputHelper output) : IDisposable
         runner.Add(0, new WorldView(System.Collections.Immutable.ImmutableDictionary<Guid, Pose>.Empty, System.Collections.Immutable.ImmutableDictionary<Guid, BodyReport>.Empty, new WorldReport(0, 0, 0, 0, 0, 0, 0)));
         // 密度が水の約半分の球は、中心がほぼ水面に来る。水面は、押しのけた水の分だけ上がる。
         var (radius, area) = (0.06, 0.6 * 0.36);
-        var pushed = (500 * 4.0 / 3 * Math.PI * radius * radius * radius + 300 * 0.11 * 0.11 * 0.11) / 998.2;
+        var pushed = (500 * 4.0 / 3 * Math.PI * radius * radius * radius + 200 * 0.16 * 0.16 * 0.09) / 998.2;
         Assert.InRange(runner.Points[0].Expected!.Value, 0.22 + pushed / area - 0.001, 0.22 + pushed / area + 0.001);
-        Assert.Equal(0.22 + pushed / area - 0.11 * 300 / 998.2 + 0.055, runner.Points[1].Expected!.Value, 1e-9);
+        Assert.Equal(0.22 + pushed / area - 0.09 * 200 / 998.2 + 0.045, runner.Points[1].Expected!.Value, 1e-9);
     }
 }
