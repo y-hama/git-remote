@@ -5,7 +5,7 @@ namespace UniPhys.Physics.Continuum;
 /// <summary>剛体のソルバの物体を、水の中の固体として見せる。「一体」グループは1つの固体になる。</summary>
 public sealed class RigidWaterBodies : IWaterBodies
 {
-    private readonly RigidSolver solids;
+    private readonly IRigidBodies solids;
     private readonly Vector3D gravity, origin;
     private readonly int[] first;
     private readonly WaterBody[] bodies;
@@ -15,13 +15,13 @@ public sealed class RigidWaterBodies : IWaterBodies
     /// <param name="boxes">物体ごとの、時刻0に物体を囲む直方体（ワールド座標）。</param>
     /// <param name="origin">水の領域の角のワールド座標。</param>
     /// <param name="extent">水の領域の大きさ。動かない固体は、この外では形を調べない。</param>
-    public RigidWaterBodies(RigidSolver solids, IReadOnlyList<int[]> wholes, IReadOnlyList<(Vector3D Min, Vector3D Max)> boxes, Vector3D gravity, Vector3D origin, Vector3D extent, IReadOnlySet<int>? held = null)
+    public RigidWaterBodies(IRigidBodies solids, IReadOnlyList<int[]> wholes, IReadOnlyList<(Vector3D Min, Vector3D Max)> boxes, Vector3D gravity, Vector3D origin, Vector3D extent, IReadOnlySet<int>? held = null)
     {
         (this.solids, this.gravity, this.origin) = (solids, gravity, origin);
         first = [.. wholes.Select(w => w[0])];
         bodies = [.. wholes.Select(members =>
         {
-            var hold = solids.Hold(members[0]);
+            var hold = solids.Wet(members[0]);
             var low = members.Select(m => boxes[m].Min).Aggregate(Least) - hold.Center;
             var high = members.Select(m => boxes[m].Max).Aggregate(Most) - hold.Center;
             if (!solids.Movable(members[0]))
@@ -44,14 +44,15 @@ public sealed class RigidWaterBodies : IWaterBodies
         Given = (Given.Momentum + impulse, Given.Angular + Vector3D.Cross(at, impulse) + turn);
         solids.Push(first[index], impulse, at, turn);
         // 関節があると、つながったほかの固体の速さも変わる。
-        if (solids.Jointed)
+        if (Linked)
             for (var i = 0; i < bodies.Length; i++)
                 (bodies[i].Velocity, bodies[i].Angular) = Speed(i);
         else
             (bodies[index].Velocity, bodies[index].Angular) = Speed(index);
     }
 
-    public bool Linked => solids.Jointed;
+    /// <summary>関節か支点でつながった固体があるか。</summary>
+    public bool Linked => solids.Linked;
 
     public void Respond(ReadOnlySpan<Vector3D> impulses, ReadOnlySpan<Vector3D> turns, Span<Vector3D> velocity, Span<Vector3D> angular, double time) =>
         solids.Respond(first, impulses, turns, velocity, angular, time);
@@ -78,7 +79,7 @@ public sealed class RigidWaterBodies : IWaterBodies
         for (var i = 0; i < bodies.Length; i++)
         {
             var b = bodies[i];
-            var hold = solids.Hold(first[i]);
+            var hold = solids.Wet(first[i]);
             var pose = solids.Placement(first[i]);
             // 今は無い固体は、水に届かない遠くに置く。
             (b.Position, b.Orientation) = (solids.Present(first[i]) ? pose.Transform(hold.Center) - origin : away, pose.Rotation);

@@ -7,6 +7,7 @@
   {"file": "push-boat.uniphys-learn.json", "ja": "指示した水面の場所へ向かう舟", "en": "Steer a boat to a target", "noteJa": "水の中で、力と回す力を学ぶ", "noteEn": "Forces in water"},
   {"file": "follow-command-quadruped.uniphys-learn.json", "ja": "指示どおりに歩く四足", "en": "Robot walking on command", "noteJa": "速さと向きの指示に従う", "noteEn": "Follows speed and heading commands"},
   {"file": "light-walk.uniphys-learn.json", "ja": "明るい方へ歩く", "en": "Walk to the light", "noteJa": "四足ロボットが明かりへ向かう", "noteEn": "The robot heads for a light"},
+  {"file": "flyer.uniphys-learn.json", "ja": "飛ぶドローン", "en": "Flying drone", "noteJa": "風の中で、指示した場所へ飛んで浮く", "noteEn": "Hover at a commanded point in wind"},
   {"file": "swimmer.uniphys-learn.json", "ja": "泳ぐロボット", "en": "Swimming robot", "noteJa": "水中で、体をくねらせて進む", "noteEn": "Swims by moving its body"},
   {"file": "hidden-light-quadruped-1-stand.uniphys-learn.json", "ja": "四足が立つ", "en": "Robot standing", "noteJa": "隠れた明かりを探す前の段階", "noteEn": "The stage before finding the hidden light"},
   {"file": "hidden-light-quadruped.uniphys-learn.json", "ja": "隠れた明かりを探す（四足）", "en": "Find the hidden light (robot)", "noteJa": "壁を回って明かりへ歩く", "noteEn": "Walk around walls to the light"},
@@ -20,5 +21,8 @@
   {"file": "push-ball.uniphys-plan.json", "ja": "計画: 転がる玉", "en": "Plan: rolling ball", "noteJa": "決めた回数だけ学ぶ", "noteEn": "Trains for a set number of rounds"},
   {"file": "push-car.uniphys-plan.json", "ja": "計画: 走る箱", "en": "Plan: driving box", "noteJa": "決めた回数だけ学ぶ", "noteEn": "Trains for a set number of rounds"},
   {"file": "push-boat.uniphys-plan.json", "ja": "計画: 水面の舟", "en": "Plan: boat on water", "noteJa": "決めた回数だけ学ぶ", "noteEn": "Trains for a set number of rounds"},
-  {"file": "stand-quadruped.uniphys-plan.json", "ja": "計画: 四足が立つ", "en": "Plan: robot standing", "noteJa": "決めた回数だけ学ぶ", "noteEn": "Trains for a set number of rounds"}
+  {"file": "follow-command-quadruped.uniphys-plan.json", "ja": "計画: 指示どおりに歩く四足", "en": "Plan: walk on command", "noteJa": "歩くことを学んでから、指示に従う", "noteEn": "Learns to walk, then to follow commands"},
+  {"file": "stand-quadruped.uniphys-plan.json", "ja": "計画: 四足が立つ", "en": "Plan: robot standing", "noteJa": "決めた回数だけ学ぶ", "noteEn": "Trains for a set number of rounds"},
+  {"file": "flyer.uniphys-plan.json", "ja": "計画: 飛ぶドローン", "en": "Plan: flying drone", "noteJa": "決めた回数だけ学ぶ", "noteEn": "Trains for a set number of rounds"},
+  {"file": "swimmer.uniphys-plan.json", "ja": "計画: 泳ぐロボット", "en": "Plan: swimming robot", "noteJa": "決めた回数だけ学ぶ", "noteEn": "Trains for a set number of rounds"}
 ]

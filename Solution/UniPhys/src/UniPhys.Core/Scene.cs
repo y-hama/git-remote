@@ -73,6 +73,8 @@ public sealed record ViewSettings(FreeCamera FreeCamera)
 {
     /// <summary>表示に使うカメラ。null は自由カメラ。</summary>
     public Guid? ActiveCamera { get; init; }
+    /// <summary>自由カメラの注視点を、選んだ物（無ければ最初の動く物）の移動に合わせて動かすか。落ちる物や走る物を見失わないため。</summary>
+    public bool Follow { get; init; }
     public bool ShowGrid { get; init; } = true;
     public bool ShowAxes { get; init; } = true;
     /// <summary>環境光による表示。全体を見渡すための光を加える。false なら光源だけで描く。</summary>
@@ -178,6 +180,8 @@ public sealed record Scene(ViewSettings View)
     public ImmutableArray<MaterialDefinition> Materials { get; init; } = [];
     /// <summary>このシーンで指定した、材質の組の摩擦係数。</summary>
     public ImmutableArray<FrictionPair> Frictions { get; init; } = [];
+    /// <summary>答えのわかる量の確かめ。計算の結果には影響しない。</summary>
+    public ImmutableArray<Check> Checks { get; init; } = [];
     /// <summary>時間倍率。1秒に進める、シミュレーションの時間 [s]。</summary>
     public double TimeScale { get; init; } = 1;
     /// <summary>学習設定。まだ作っていなければ null。</summary>

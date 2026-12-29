@@ -13,6 +13,8 @@ public struct BatchLayout
     public int Pairs;
     /// <summary>触れる点、衝突のばね、力積の行の数の上限。</summary>
     public int Contacts, Springs, Rows;
+    /// <summary>触れた所で出た熱を覚えておく数の上限（覚えない時は 0）と、その値（熱と位置）と、番号（数の後に、2つの物体の組）の場所。</summary>
+    public int HeatMost, HeatAt, HeatWhole;
     /// <summary>自由度（独立に動ける向き）の数と、1つの組と、1つの力積で動く組の、自由度の数の上限。</summary>
     public int Ways, Span, RowSpan;
     /// <summary>力積の行どうしの効き方を、行列で持つ時の、行の数の上限。</summary>
@@ -27,7 +29,7 @@ public struct BatchLayout
     public int Pushed;
     /// <summary>式の水があるか。ある時は Charged も立て、水の力を外からの力に加える。</summary>
     public int Water;
-    public int WaterAt, WetAt, SampleAt;
+    public int WaterAt, WetAt, SampleAt, CarriedAt;
     /// <summary>周りの媒質の <see cref="MediumKind"/>。真空（0）でなければ Charged も立て、媒質の力を外からの力に加える。</summary>
     public int Air;
     public int AirAt, AirPartAt, PanelAt;
@@ -53,6 +55,8 @@ public struct BatchLayout
     public int ScaleAt;
     public int MotionAt, DriveAt, SumAt, OldAt, KeptRateAt, OldBiasAt, OldMassAt, LoadAt, ImpactAt;
     public int WeakWhole, CountWhole, OldWhole;
+    /// <summary>固定した物から受けた力積を、物ごとに積み上げるか（画面の「確かめ」が読む）。置き場所は物ごとに、押す向き、摩擦、滑りの速さ×押す向き。</summary>
+    public int Tally, TallyAt;
     // 途中の計算に使う場所。
     public int SpeedAt, OffsetAt, TurnAt, WholeAt, CurveAt, ForceAt, KeptAt, NeededAt, RateAt, FirstRateAt, ShiftAt, BiasAt, DampAt, AxisAt, MassAt, SplitAt, ContactAt, SpringAt, RowAt, DrivenAt, PointAt, EdgeAt, PairAt, PushAt, NearAt, OutsideAt;
     public int FlagWhole, ContactWhole, SpringWhole, RowWhole, DrivenWhole, PointWhole;
@@ -68,7 +72,7 @@ internal static class BatchSize
     public const int Scale = 4;
     public const int BodyWhole = 12, PartWhole = 2, PairWhole = 7;
     /// <summary>水の直方体の角2つと密度。物体ごとの、点の先頭、数、付加質量。点ごとの、位置と面積の向き。</summary>
-    public const int Water = 7, Wet = 3, Sample = 6;
+    public const int Water = 7, Wet = 11, Sample = 6, Carried = 7;
     /// <summary>媒質の値と、流体を計算している直方体。物体ごとの、体積の中心、体積、表面積、小片の先頭と数、質量。</summary>
     public const int Air = 14, AirPart = 8;
     /// <summary>きまり1つの、性質、整数の性質、状態の数。</summary>

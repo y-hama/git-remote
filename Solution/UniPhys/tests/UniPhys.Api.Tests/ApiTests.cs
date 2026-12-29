@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using Grpc.Core;
 using SkiaSharp;
 using UniPhys.Contracts;
@@ -292,11 +292,19 @@ public sealed class ApiTests : IDisposable
     [MemberData(nameof(DemoScenes))]
     public async Task Demo_scenes_open_and_run(string path)
     {
+        // 開いて動くことを確かめる試験なので、画面は小さくする。大きい画面では、描画の時間が大半を占める。
+        await backend.View.SetViewAsync(new() { Width = 64, Height = 48 });
         Assert.Null((await backend.Scene.LoadSceneAsync(new() { Path = path })).Message);
         var play = await Control(ControlRequest.Types.Action.Play);
         Assert.True(play.Status == Status.Applied, play.Message?.Ja);
-        var status = await ReadStatus(s => s.Step >= 5 && s.Physics is not null);
+        // 学んだ動きを持つ体のある場面は、再生すると時刻は進めず、体が自分で動く。
+        var status = await ReadStatus(s => (s.Step >= 5 && s.Physics is not null) || s.Learning is { Autonomous: true } l && (l.AutonomyError.Length > 0 || l.Check is { Time: > 0 } || s.Time > 0));
         Assert.Null(status.Halt);
+        if (status.Learning is { Autonomous: true } moving)
+        {
+            Assert.Empty(moving.AutonomyError);
+            await Control(ControlRequest.Types.Action.Reset);
+        }
     }
 
     [Fact]
@@ -326,6 +334,26 @@ public sealed class ApiTests : IDisposable
         Assert.All(rows, r => Assert.All(r[2..], c => Assert.True(double.Parse(c, System.Globalization.CultureInfo.InvariantCulture) >= 0)));
         UniPhys.Backend.SpeedTest.RunMany(devices, Backend.Scenes, "m4-gas", lines.Add, 0.3, 4);
         Assert.Contains("対象外", lines[^1]);
+    }
+
+    [Fact]
+    public void Measurement_compares_two_devices_and_reports_the_change_from_before()
+    {
+        var id = Guid.NewGuid();
+        UniPhys.Core.WorldView View(double x, double kinetic) => new(
+            System.Collections.Immutable.ImmutableDictionary<Guid, UniPhys.Core.Pose>.Empty.Add(id, new(new(x, 0, 0), UniPhys.Core.QuaternionD.Identity)),
+            System.Collections.Immutable.ImmutableDictionary<Guid, UniPhys.Core.BodyReport>.Empty, new(kinetic, 0, 0, 0, 0, 0, 0));
+        var agreement = UniPhys.Backend.Measurement.Compare(60, View(1, 2), View(1.002, 2.01));
+        Assert.Equal(0.002, agreement.Position!.Value, 1e-12);
+        Assert.Equal(0.005, agreement.Energy!.Value, 1e-12);
+        Assert.Null(agreement.Problem);
+        Assert.NotNull(UniPhys.Backend.Measurement.Compare(60, View(1, 2), View(double.NaN, 2)).Problem);
+
+        UniPhys.Backend.Measurement.Result Run(double step) => new("2026-01-01 00:00", "abc", "gpu", "pc", "", 1,
+            [new("scene", new(1, step, 0.01, 1, 0.1), Agreement: agreement)]);
+        var page = UniPhys.Backend.MeasurementPage.Make(Run(0.001), [Run(0.002)]);
+        Assert.Contains("前回 -50%", page);
+        Assert.Contains("違いが大きいもの 1", page);
     }
 
     [Fact]

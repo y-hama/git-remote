@@ -11,7 +11,7 @@ public sealed class WaterField : IDisposable
     private readonly RigidWaterBodies? bodies;
     private readonly FluidGrid grid;
     private readonly Vector3D origin, gravity;
-    private readonly RigidSolver? solids;
+    private readonly IRigidBodies? solids;
     private readonly double density, viscosity;
 
     /// <param name="shape">時刻0に水が占める所。剛体と重なる所は除く。</param>
@@ -19,7 +19,7 @@ public sealed class WaterField : IDisposable
     /// <param name="wholes">まとまって動く剛体の番号。</param>
     /// <param name="maxCells">格子の数の目安。</param>
     /// <param name="step">Run に渡す時間。</param>
-    public WaterField(Accelerator accelerator, FluidMaterial material, BodyShape shape, Vector3D velocity, Vector3D gravity, RigidSolver? solids, IReadOnlyList<(Vector3D Min, Vector3D Max, bool Fixed)> boxes, IReadOnlyList<int[]> wholes, long maxCells, double step, WaterHeat? heat = null, IReadOnlySet<int>? held = null, IMatter? soft = null, IReadOnlyList<ContinuumBody>? softBodies = null)
+    public WaterField(Accelerator accelerator, FluidMaterial material, BodyShape shape, Vector3D velocity, Vector3D gravity, IRigidBodies? solids, IReadOnlyList<(Vector3D Min, Vector3D Max, bool Fixed)> boxes, IReadOnlyList<int[]> wholes, long maxCells, double step, WaterHeat? heat = null, IReadOnlySet<int>? held = null, IMatter? soft = null, IReadOnlyList<ContinuumBody>? softBodies = null)
     {
         (Heat, this.soft) = (heat, soft);
         (this.gravity, this.solids, density, viscosity) = (gravity, solids, material.Density, material.Viscosity);
@@ -211,6 +211,12 @@ public sealed class WaterField : IDisposable
 
     /// <summary>剛体も一緒に time だけ進める。水が無い間は、剛体だけを進める。</summary>
     /// <summary>水の外の気体の圧力と外の圧力の差 [Pa]。引数はワールド座標。水面に働く。</summary>
+    public Func<double>? AirBase
+    {
+        set => solver.AirBase = value;
+    }
+
+    /// <summary>ワールド座標の点の、気体の圧力と外の圧力の差。</summary>
     public Func<Vector3D, double>? Air
     {
         set => solver.Air = value is null ? null : p => value(origin + p);

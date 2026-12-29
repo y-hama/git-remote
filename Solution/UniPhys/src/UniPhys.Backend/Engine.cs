@@ -20,6 +20,8 @@ public sealed record EngineState(Scene Scene, long Revision, RunState Run, long 
     public Scene Shown { get; init; } = Scene;
     /// <summary>動いた物体の状態。まだ動かしていなければ null。</summary>
     public WorldView? World { get; init; }
+    /// <summary>確かめの今の値。順はシーンの確かめと同じ。</summary>
+    public ImmutableArray<CheckPoint> Checks { get; init; } = [];
     /// <summary>元の形のままでない物体の、今の表面。</summary>
     public IReadOnlyDictionary<Guid, Surface>? Surfaces => ShownSurfaces ?? World?.Surfaces;
     /// <summary>別の時刻の姿を加えた時の表面。</summary>
@@ -437,7 +439,7 @@ public sealed class Engine : IDisposable
         // 再生やステップで時刻が進んだら、今の表示に戻る。
         if (world is null || session.State == RunState.Running || session.Step != view.Step)
             view = view with { ViewTime = null };
-        var key = (scene, world, view.ViewTime, scene.View.ShowTrail ? view.Selection : null);
+        var key = (scene, world, view.ViewTime, scene.View.ShowTrail || scene.View.Follow ? view.Selection : null);
         if (key != composed || !ReferenceEquals(key.scene, composed.Scene) || !ReferenceEquals(key.world, composed.World))
         {
             composed = key;
@@ -445,9 +447,9 @@ public sealed class Engine : IDisposable
         }
         state = view = view with
         {
-            Scene = scene, Halt = session.Halt, TimeStep = session.TimeStep, History = (record.First, record.Last),
+            Scene = scene, Checks = [.. session.CheckPoints], Halt = session.Halt, TimeStep = session.TimeStep, History = (record.First, record.Last),
             Revision = session.Revision, Run = session.State, Step = session.Step, Time = session.Time, TimeScale = session.TimeScale,
-            Dirty = !ReferenceEquals(scene.Nodes, saved.Nodes) || scene.Roots != saved.Roots || scene.Method != saved.Method || scene.Detail != saved.Detail || scene.Gravity != saved.Gravity || scene.Learning != saved.Learning, StepsPerSecond = stepsPerSecond, Controls = session.Controls,
+            Dirty = !ReferenceEquals(scene.Nodes, saved.Nodes) || scene.Roots != saved.Roots || scene.Method != saved.Method || scene.Detail != saved.Detail || scene.Gravity != saved.Gravity || scene.Learning != saved.Learning || scene.Checks != saved.Checks, StepsPerSecond = stepsPerSecond, Controls = session.Controls,
             CanUndo = session.History.Undo.Count > 0, CanRedo = session.History.Redo.Count > 0,
         };
         changed.Set();
@@ -464,7 +466,7 @@ public sealed class Engine : IDisposable
         var time = view.ViewTime ?? session.Time;
         // 過去の時刻を見る時は、覚えた状態を使う。使っている近似の表示は、今のものを出す。
         var seen = view.ViewTime is { } past && record.At(past) is { } then ? then with { Approximations = world.Approximations } : world;
-        var shownScene = Spacetime.Present(seen.Place(scene), time);
+        var shownScene = CameraFollow.Apply(scene, Spacetime.Present(seen.Place(scene), time), view.Selection);
         var surfaces = seen.Surfaces;
         if (scene.View.LightSpeed is not null)
             shownScene = Spacetime.Delayed(shownScene, scene, record, time, Camera.Of(shownScene).Position);
@@ -562,7 +564,7 @@ public sealed class Engine : IDisposable
                     camera = camera.Contain(s.Width, s.Height, aspect).Contain(aspect, 1, (double)s.Width / s.Height);
                 var handle = s.Run == RunState.Running || s.ViewTime is not null ? null : Gizmo.For(s.Shown, s.Selection, s.GizmoMode);
                 // 関節の印は、ハンドルと同じく、動かしている間は出さない。
-                var joints = s.Run != RunState.Running && s.ViewTime is null && watching is null;
+                var joints = s.Run != RunState.Running && s.ViewTime is null && watching is null && self is null;
                 // デバイスが変わったら、そのデバイスで準備し直す。
                 if (prepared?.Device != renderDevice)
                 {

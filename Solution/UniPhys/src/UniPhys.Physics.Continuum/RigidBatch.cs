@@ -19,7 +19,7 @@ public enum ScaledProperty { Mass, Grip, JointFriction, Speed }
 /// </remarks>
 public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INumber<T> where TReal : struct, IReal<T>
 {
-    private readonly record struct Member(RigidGeometry Shape, ContinuumBody Body, int Group);
+    private readonly record struct Member(RigidGeometry Shape, ContinuumBody Body, int Group, (Vector3D Mass, Vector3D Inertia) Added);
 
     /// <summary>まとまって動く物。</summary>
     private sealed class Group
@@ -40,6 +40,8 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
     private readonly Accelerator accelerator;
     private BatchData<T> data;
     private readonly BatchLayout at;
+    /// <summary>計算の中の物体の番号から、渡された物体の番号を引く。</summary>
+    private readonly int[] sorted;
     private readonly Vector3D gravity;
     private readonly MemoryBuffer1D<T, Stride1D.Dense> constants, state, orders, work;
     private readonly MemoryBuffer1D<int, Stride1D.Dense> wholes, stateWholes, workWholes;
@@ -81,17 +83,19 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
     /// <param name="groupSize">GPU で一度に組にするスレッドの数。0 なら ILGPU に任せる。-1 なら、NVIDIA の GPU では 32。</param>
     /// <param name="rounds">1ステップを分けて実行する回の数。1 なら分けない。0 なら、カーネルを使う時は 4。</param>
     /// <exception cref="BatchException">まだ扱えない形やつなぎ方がある。</exception>
-    public RigidBatch(Accelerator accelerator, int worlds, IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<int>? group = null, Vector3D gravity = default, IReadOnlyList<RigidJoint>? joints = null, int contacts = 0, bool kernel = false, bool together = false, int groupSize = -1, int rounds = 0, BatchWater? water = null, IReadOnlyList<BodyRule>? rules = null, Medium? medium = null)
+    public RigidBatch(Accelerator accelerator, int worlds, IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<int>? group = null, Vector3D gravity = default, IReadOnlyList<RigidJoint>? joints = null, int contacts = 0, bool kernel = false, bool together = false, int groupSize = -1, int rounds = 0, BatchWater? water = null, IReadOnlyList<BodyRule>? rules = null, Medium? medium = null, (Vector3D Low, Vector3D High) gridded = default, bool heated = false)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(worlds, 1);
         (this.accelerator, this.gravity, Worlds) = (accelerator, gravity, worlds);
         foreach (var b in bodies)
             if (b.Exact is null)
                 throw new BatchException("球、直方体、円柱、円錐、トーラスのほかの形は、まだ同時に動かせません");
-        // 水の中で加速する物は、周りの水も動かす分だけ重い。重さ（重力）は、水に触れている間、後で戻す。
-        if (water is not null)
-            bodies = [.. bodies.Select(b => b.Fixed ? b : b with { Material = b.Material with { Density = b.Material.Density + BatchWater.Added * water.Density } })];
-        Member[] members = [.. bodies.Select((b, i) => new Member(RigidGeometry.Of(b, 1), b, group?[i] ?? i))];
+        // 水の中で加速する物は、周りの水も動かす分だけ重い。解く質量には、向きの中で最も大きい値を足しておき、
+        // 向きや水に浸かる割合で足し過ぎた分は、式の水の力（Soak）で戻す。
+        // 同じ組の直方体の内側にある部品（中の重りなど）は、水に触れない。
+        var inside = bodies.Select((b, i) => group is not null && Enumerable.Range(0, bodies.Count).Any(j => j != i && group[j] == group[i] && bodies[j].Encloses(b) && (!b.Encloses(bodies[j]) || j < i))).ToArray();
+        Member[] members = [.. bodies.Select((b, i) => new Member(RigidGeometry.Of(b, 1), b, group?[i] ?? i, water is null || inside[i] || b.Fixed || b.Exact is not { } exact
+            ? default : AddedMass.Of(exact.Shape.Form.Kind, exact.Shape.Form.Size, exact.Shape.Volume, water.Density)))];
         Group[] groups = [.. Enumerable.Range(0, members.Select(m => m.Group).DefaultIfEmpty(-1).Max() + 1).Select(g => MakeGroup([.. members.Where(m => m.Group == g)]))];
         var links = MakeLinks(groups, members, joints ?? []);
         var (order, parent) = Arrange(groups, links);
@@ -149,9 +153,10 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
             near += (pairs[k][3] - pairs[k][2]) * (pairs[k][5] - pairs[k][4]);
         }
         // 物体ごとの表面の点。
-        var surfaces = sorted.Select(i => water is null ? [] : BatchWater.Surface(members[i].Body.Exact!.Value.Shape.Form.Kind, members[i].Body.Exact!.Value.Shape.Form.Size).ToArray()).ToArray();
+        var surfaces = sorted.Select(i => water is null || inside[i] ? [] : BatchWater.Surface(members[i].Body.Exact!.Value.Shape.Form.Kind, members[i].Body.Exact!.Value.Shape.Form.Size).ToArray()).ToArray();
         var airs = medium is null || medium.Kind == MediumKind.Vacuum ? [] : sorted.Select(i => AirShape.Of(members[i].Shape)).ToArray();
-        at = Lay(n, sorted.Length, pairs.Count, most, drives, way[n], span, rowSpan, near, surfaces.Sum(s => s.Length), rules.Count, airs.Sum(a => a.Panels.Length), airs.Length);
+        at = Lay(n, sorted.Length, pairs.Count, most, drives, way[n], span, rowSpan, near, surfaces.Sum(s => s.Length), rules.Count, airs.Sum(a => a.Panels.Length), airs.Length, heated ? Math.Max(1024, 8 * most) : 0);
+        this.sorted = sorted;
         at.Air = airs.Length == 0 ? 0 : (int)medium!.Kind;
         at.Plates = airs.Count(a => Aerodynamics<double, Fp64>.IsPlate(a.Shape));
         (at.Parts, at.Water) = (sorted.Length, water is null ? 0 : 1);
@@ -167,7 +172,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         var sample = 0;
         if (airs.Length > 0)
         {
-            var (low, high) = water is null ? (default(Vector3D), default(Vector3D)) : (water.Low, water.High);
+            var (low, high) = water is null ? gridded : (water.Low, water.High);
             Put(constant, at.AirAt, [medium!.Temperature, medium.Pressure, medium.Density, medium.Viscosity, medium.Roughness, .. Values(medium.Flow), .. Values(low), .. Values(high)]);
         }
         var panel = 0;
@@ -216,7 +221,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         parts = new (int, Vector3D, Vector3D)[members.Length];
         for (var k = 0; k < sorted.Length; k++)
         {
-            var (shape, body, g) = members[sorted[k]];
+            var (shape, body, g, added) = members[sorted[k]];
             var (solid, pose) = body.Exact!.Value;
             var moving = place[g] < n;
             parts[sorted[k]] = (place[g], moving ? groups[g].Origin : Vector3D.Zero, shape.MassCenter);
@@ -233,7 +238,8 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
             }
             if (water is null)
                 continue;
-            Put(constant, at.WetAt + k * BatchSize.Wet, [sample, surfaces[k].Length, BatchWater.Added * water.Density * solid.Volume]);
+            Put(constant, at.WetAt + k * BatchSize.Wet, [sample, surfaces[k].Length, Most(added.Mass), Most(added.Inertia),
+                .. Values(added.Mass), .. Values(added.Inertia), surfaces[k].Length == 0 ? 1 : surfaces[k].Sum(s => s.Area.Length)]);
             foreach (var (point, area) in surfaces[k])
                 Put(constant, at.SampleAt + sample++ * BatchSize.Sample, [.. Values(point), .. Values(area)]);
         }
@@ -379,8 +385,18 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         Edit();
         var from = at.MotionAt + b * BatchSize.Motion;
         var pose = move * Motion(world, b);
+        Forget(world);
         Put(world, from, [.. Values(pose.Position), 0, 0, 0, pose.Rotation.X, pose.Rotation.Y, pose.Rotation.Z, pose.Rotation.W, .. Values(velocity * MassOf(world, b)), .. Values(inertias[b].Turned(pose.Rotation) * angular * MassScale(world, b))]);
         mirrorWhole[Index(world, at.CountWhole + BatchStep<T, TReal, KernelMemory>.Fresh, at.StateWholeSize)] = 1;
+    }
+
+    /// <summary>外から速さを書き換えた時は、付加質量の運動量を次の刻みで求め直す。その変化は力にしない。</summary>
+    private void Forget(int world)
+    {
+        if (at.Water == 0)
+            return;
+        for (var p = 0; p < at.Parts; p++)
+            Put(world, at.CarriedAt + p * BatchSize.Carried + 6, [0]);
     }
 
     /// <summary>関節の無い、動く物体の、位置、向き、速度を決める。回転の速さは 0 にする。</summary>
@@ -390,6 +406,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         var (b, origin, _) = parts[body];
         Edit();
         var q = placement.Rotation;
+        Forget(world);
         Put(world, at.MotionAt + b * BatchSize.Motion, [.. Values(placement.Transform(origin)), 0, 0, 0, q.X, q.Y, q.Z, q.W, .. Values(velocity * MassOf(world, b)), 0, 0, 0]);
     }
 
@@ -441,6 +458,33 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         current = false;
     }
 
+    /// <summary>関節か支点でつながった物があるか。</summary>
+    public bool Linked => linked;
+
+    /// <summary>
+    /// 物体の属するまとまりの重心に、力積と角力積を同時に加えた時の、速度と角速度の変化を、関節で伝わる分まで含めて求める。物は動かさない。CPU の1つの世界で使う。
+    /// </summary>
+    /// <param name="bodies">力積を受けるまとまりの中の、物体の番号。まとまりごとに1つ。</param>
+    public void Respond(int world, IReadOnlyList<int> bodies, ReadOnlySpan<Vector3D> impulses, ReadOnlySpan<Vector3D> turns, Span<Vector3D> velocity, Span<Vector3D> angular, double time)
+    {
+        if (step is not null)
+            throw new InvalidOperationException("関節で伝わる応答は、CPU でだけ求められます");
+        Span<(Vec3<T> Linear, Vec3<T> Angular)> values = new (Vec3<T>, Vec3<T>)[at.Bodies];
+        static Vec3<T> To(Vector3D v) => new(TReal.From(v.X), TReal.From(v.Y), TReal.From(v.Z));
+        static Vector3D From(Vec3<T> v) => new(TReal.ToDouble(v.X), TReal.ToDouble(v.Y), TReal.ToDouble(v.Z));
+        for (var i = 0; i < bodies.Count; i++)
+            if (parts[bodies[i]].Body is var b && b < at.Bodies)
+                values[b] = (To(impulses[i]), To(turns[i]));
+        Send();
+        BatchStep<T, TReal, DirectMemory>.Respond(BatchCell<T, DirectMemory>.Of(data, world), TReal.From(time), values);
+        current = false;
+        for (var i = 0; i < bodies.Count; i++)
+        {
+            var b = parts[bodies[i]].Body;
+            (velocity[i], angular[i]) = b < at.Bodies ? (From(values[b].Linear), From(values[b].Angular)) : default;
+        }
+    }
+
     /// <summary>物体の、初めの位置から今の位置への移動と回転。</summary>
     public Pose Placement(int world, int body)
     {
@@ -453,6 +497,19 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
 
     /// <summary>物体が属するまとまりの、時刻0での重心。</summary>
     public Vector3D Center(int body) => parts[body].Origin;
+
+    /// <summary>固定した物から受けた力積の、初めからの積み上げを数え始める。</summary>
+    public void KeepTally() => data.At.Tally = 1;
+
+    /// <summary>
+    /// 物体（の属するまとまり）が固定した物から受けた力積の、数え始めからの積み上げ [N·s]: 面に垂直な向き、摩擦の大きさ、
+    /// 垂直な力積で重み付けした滑りの速さ [N·s·m/s]。
+    /// </summary>
+    public (double Normal, double Friction, double Slip) Tally(int world, int body)
+    {
+        var b = parts[body].Body;
+        return b >= at.Bodies ? default : (Get(world, at.TallyAt + b * 3), Get(world, at.TallyAt + b * 3 + 1), Get(world, at.TallyAt + b * 3 + 2));
+    }
 
     /// <summary>直前の刻みで支えていた点の、位置（まとまりの重心から）と、支える力 [N]。荷重の配分を確かめる時に使う。</summary>
     public IReadOnlyList<(Vector3D Arm, double Force)> Supports(int world)
@@ -523,6 +580,24 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
 
     public double Time(int world) => Get(world, at.SumAt + BatchStep<T, TReal, KernelMemory>.Time);
     /// <summary>摩擦と衝突、関節の抵抗と範囲の端で失われ、熱になった運動エネルギー。</summary>
+    /// <summary>前に呼んだ後に、2つの物体が触れた所で出た熱。熱を覚える時だけ。</summary>
+    public IReadOnlyList<(int First, int Second, Vector3D Point, double Heat)> TakeHeat(int world)
+    {
+        if (at.HeatMost == 0)
+            return [];
+        var count = Count(world, at.HeatWhole - at.CountWhole);
+        var taken = new (int, int, Vector3D, double)[count];
+        for (var i = 0; i < count; i++)
+        {
+            var from = at.HeatAt + i * 4;
+            taken[i] = (sorted[Count(world, at.HeatWhole - at.CountWhole + 1 + i * 2)], sorted[Count(world, at.HeatWhole - at.CountWhole + 2 + i * 2)],
+                new(Get(world, from + 1), Get(world, from + 2), Get(world, from + 3)), Get(world, from));
+        }
+        Edit();
+        mirrorWhole[Index(world, at.HeatWhole, at.StateWholeSize)] = 0;
+        return taken;
+    }
+
     public double Heat(int world) => Get(world, at.SumAt + BatchStep<T, TReal, KernelMemory>.Heat);
     /// <summary>関節のモーターがした仕事の合計。</summary>
     public double Work(int world) => Get(world, at.SumAt + BatchStep<T, TReal, KernelMemory>.Work);
@@ -648,13 +723,17 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
     /// 行動を、物体に加える力の指示にするもの。[世界][行動] の順の値と、1つの世界の行動の数を渡す。次の Step から効き、変えるまで続く。
     /// </summary>
     /// <param name="pushes">物体の番号と、行動が 1 の時に重心に加える力とモーメント。World が偽なら、時刻0の向きで表した、物体と一緒に回る向き。</param>
-    public Action<ArrayView<float>, int> Pusher(IReadOnlyList<(int Body, int Action, Vector3D Force, Vector3D Moment, bool World)> pushes)
+    public Action<ArrayView<float>, int> Pusher(IReadOnlyList<(int Body, int Action, PushForce Swing, PushForce Middle, bool World, RotorSpec? Rotor)> pushes)
     {
         var rules = Keep(pushes.Select(p => new PushRule
         {
             Body = parts[p.Body].Body < at.Bodies ? parts[p.Body].Body : throw new BatchException("動かない物には、力を加えられません"),
             Action = p.Action, World = p.World ? 1 : 0,
-            Fx = (float)p.Force.X, Fy = (float)p.Force.Y, Fz = (float)p.Force.Z, Mx = (float)p.Moment.X, My = (float)p.Moment.Y, Mz = (float)p.Moment.Z,
+            Fx = (float)p.Swing.Force.X, Fy = (float)p.Swing.Force.Y, Fz = (float)p.Swing.Force.Z, Mx = (float)p.Swing.Moment.X, My = (float)p.Swing.Moment.Y, Mz = (float)p.Swing.Moment.Z,
+            Cx = (float)p.Middle.Force.X, Cy = (float)p.Middle.Force.Y, Cz = (float)p.Middle.Force.Z, Tx = (float)p.Middle.Moment.X, Ty = (float)p.Middle.Moment.Y, Tz = (float)p.Middle.Moment.Z,
+            Rotor = p.Rotor is null ? 0 : 1, Diameter = (float)(p.Rotor?.Diameter ?? 0), Thrust = (float)(p.Rotor?.Thrust ?? 0), Power = (float)(p.Rotor?.Power ?? 0),
+            Advance = (float)(p.Rotor?.Advance ?? 0), Ground = (float)(p.Rotor?.Ground ?? 0), Spin = p.Rotor?.Turn ?? 0,
+            Ax = (float)(p.Rotor?.At.X ?? 0), Ay = (float)(p.Rotor?.At.Y ?? 0), Az = (float)(p.Rotor?.At.Z ?? 0),
         }).ToArray());
         var kernel = accelerator.LoadKernel<BatchData<T>, ArrayView<PushRule>, ArrayView<float>, int>(BatchExchange<T, TReal>.Push);
         (data.At.Pushed, data.At.Charged) = (1, 1);
@@ -807,20 +886,30 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         return (axis, j.SecondAxis?.Normalized() ?? axis, u, Vector3D.Cross(axis, u));
     }
 
+    private static double Most(Vector3D v) => Math.Max(v.X, Math.Max(v.Y, v.Z));
+
     private static Group MakeGroup(Member[] own)
     {
-        var mass = own.Sum(p => p.Shape.Mass);
-        var origin = own.Aggregate(Vector3D.Zero, (sum, p) => sum + p.Shape.MassCenter * p.Shape.Mass) * (1 / mass);
+        var mass = own.Sum(p => p.Shape.Mass + Most(p.Added.Mass));
+        var origin = own.Aggregate(Vector3D.Zero, (sum, p) => sum + p.Shape.MassCenter * (p.Shape.Mass + Most(p.Added.Mass))) * (1 / mass);
         var (momentum, spin) = (Vector3D.Zero, Vector3D.Zero);
-        foreach (var (shape, body, _) in own)
+        foreach (var (shape, body, _, added) in own)
         {
             var (p, s) = shape.Motion(body.Velocity, origin);
+            if (Most(added.Mass) > 0)
+            {
+                // 付加質量の分。
+                var (more, turning) = shape.Motion(body.Velocity, shape.MassCenter);
+                var extra = more * (Most(added.Mass) / shape.Mass);
+                p += extra;
+                s += Vector3D.Cross(shape.MassCenter - origin, extra) + shape.Inertia.Inverse() * turning * Most(added.Inertia);
+            }
             (momentum, spin) = (momentum + p, spin + s);
         }
         return new()
         {
             Mass = mass, Origin = origin, Momentum = momentum, Spin = spin, Still = own.Any(p => p.Body.Fixed), Pivots = [.. own.Select(p => p.Body.Pivot).OfType<Vector3D>()],
-            Inertia = own.Aggregate(new Matrix(), (sum, p) => sum + p.Shape.Inertia + Matrix.Inertia(p.Shape.MassCenter - origin, p.Shape.Mass, 0)),
+            Inertia = own.Aggregate(new Matrix(), (sum, p) => sum + p.Shape.Inertia + Matrix.Inertia(Vector3D.Zero, 0, Most(p.Added.Inertia)) + Matrix.Inertia(p.Shape.MassCenter - origin, p.Shape.Mass + Most(p.Added.Mass), 0)),
             Radius = own.Max(p => (p.Shape.Center - origin).Length + p.Shape.Radius),
         };
     }
@@ -869,7 +958,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         return ([.. order], [.. parent]);
     }
 
-    private static BatchLayout Lay(int bodies, int parts, int pairs, int contacts, int drives, int ways, int span, int rowSpan, int near, int samples, int rules, int panels, int blown)
+    private static BatchLayout Lay(int bodies, int parts, int pairs, int contacts, int drives, int ways, int span, int rowSpan, int near, int samples, int rules, int panels, int blown, int logged)
     {
         var at = new BatchLayout { Bodies = bodies, Pairs = pairs, Contacts = contacts, Springs = pairs == 0 ? 1 : 2 * contacts, Ways = ways, Span = span, RowSpan = rowSpan };
         at.Rows = Math.Max(3 * contacts + drives, 3 * at.Springs);
@@ -894,13 +983,17 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         (at.MotionAt, at.DriveAt, at.SumAt, at.OldAt) = (Take(bodies * BatchSize.Motion), Take(bodies * BatchSize.Drive), Take(BatchStep<T, TReal, KernelMemory>.Sums), Take(contacts * 7));
         (at.KeptRateAt, at.OldBiasAt, at.OldMassAt) = (Take(ways), Take(ways), Take(ways * span));
         at.LoadAt = Take(bodies * 2);
+        at.CarriedAt = Take(samples > 0 ? parts * BatchSize.Carried : 0);
         at.ImpactAt = Take(bodies);
         // 空間に固定した相手（番号 bodies）の分と、全体の摩擦の倍率も持つ。
         at.ScaleAt = Take((bodies + 1) * BatchSize.Scale + 1);
         at.RuleStateAt = Take(rules * BatchSize.RuleState);
+        (at.HeatMost, at.HeatAt) = (logged, Take(logged * 4));
+        at.TallyAt = Take(bodies * 3);
         at.StateSize = next;
         next = 0;
         (at.WeakWhole, at.CountWhole, at.OldWhole) = (Take(bodies), Take(BatchStep<T, TReal, KernelMemory>.Counts), Take(contacts * 2));
+        at.HeatWhole = Take(logged > 0 ? 1 + logged * 2 : 0);
         at.StateWholeSize = next;
         next = 0;
         (at.SpeedAt, at.OffsetAt, at.TurnAt, at.WholeAt, at.CurveAt, at.ForceAt) = (Take((bodies + 1) * 6), Take(bodies * 3), Take(bodies * 12), Take(bodies * 10), Take(bodies * 6), Take(bodies * 6));

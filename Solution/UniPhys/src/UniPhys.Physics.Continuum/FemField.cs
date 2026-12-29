@@ -22,8 +22,8 @@ public sealed class FemField : IElasticMatter
     private long steps;
     private ConservedTotals driven;
     private int[] counts = [];
-    /// <summary>物体どうしが近い間の、刻みの上限。</summary>
-    private double approaching = double.PositiveInfinity;
+    /// <summary>物体の組ごとの、接触が預かっているエネルギー。</summary>
+    private readonly Dictionary<(int, int), double> held = [];
 
     private FemField(Accelerator accelerator, IReadOnlyList<ContinuumBody> bodies, FemMesh[] meshes, double cellSize, IReadOnlyList<Surface>? outlines, Vector3D gravity, IObstacles? obstacles)
     {
@@ -151,7 +151,7 @@ public sealed class FemField : IElasticMatter
             while (end - time > 1e-9 * step)
             {
                 // 残りを等分して進める。
-                var shortest = Math.Min(parts.Min(p => p.Solver.TimeStep), approaching);
+                var shortest = parts.Min(p => p.Solver.TimeStep);
                 var dt = (end - time) / Math.Ceiling((end - time) / shortest - 1e-9);
                 // 格子で解く時と同じく、1ステップに要素の幅の4倍より動く速さでは止める。
                 if (parts.Any(p => p.Moving.Length * dt > 4 * cellSize))
@@ -190,7 +190,6 @@ public sealed class FemField : IElasticMatter
             if (x.Low.X <= y.High.X + gap && y.Low.X <= x.High.X + gap && x.Low.Y <= y.High.Y + gap && y.Low.Y <= x.High.Y + gap && x.Low.Z <= y.High.Z + gap && y.Low.Z <= x.High.Z + gap)
                 near.Add((a, b));
         }
-        approaching = double.PositiveInfinity;
         if (near.Count == 0)
             return;
         var touching = new Dictionary<int, FemTouching>();
@@ -199,20 +198,16 @@ public sealed class FemField : IElasticMatter
             if (!touching.TryGetValue(i, out var t))
             {
                 var p = parts[i];
-                touching[i] = t = new(p.Skin, p.Solver.Positions(), p.Solver.Velocities(), p.Masses, p.Body.Contact, cellSize);
+                touching[i] = t = new(p.Skin, p.Solver.Positions(), p.Solver.Velocities(), p.Masses, p.Body.Contact, p.Body.Material.Shear, cellSize);
             }
             return t;
         }
         foreach (var (a, b) in near)
-        {
-            var (u, v) = (parts[a].Weighted(Of(a).Velocities), parts[b].Weighted(Of(b).Velocities));
-            var fastest = Of(a).Skin.Nodes.Max(n => (Of(a).Velocities[n] - v).Length);
-            fastest = Math.Max(fastest, Of(b).Skin.Nodes.Max(n => (Of(b).Velocities[n] - u).Length));
-            // 食い込みが要素の幅の 1/4 を超えない刻みにする。
-            approaching = Math.Min(approaching, FemMeshContact.LongestStep(fastest, cellSize / 4));
+            {
+            var stored = held.GetValueOrDefault((a, b));
+            contactHeat += FemMeshContact.Solve(Of(a), Of(b), dt, ref stored);
+            held[(a, b)] = stored;
         }
-        foreach (var (a, b) in near)
-            contactHeat += FemMeshContact.Solve(Of(a), Of(b), dt);
         foreach (var (i, t) in touching)
             if (t.Changed)
                 parts[i].Solver.SetVelocities(t.Velocities);

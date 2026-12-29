@@ -9,7 +9,19 @@
     -9.80665
   ],
   "timeScale": 1,
-  "medium": {"kind": "Air", "temperature": 288.15, "pressure": 101325, "density": 998.2, "viscosity": 0.001002, "flow": [0, 0, 0], "roughness": 0},
+  "medium": {
+    "kind": "Air",
+    "temperature": 288.15,
+    "pressure": 101325,
+    "density": 998.2,
+    "viscosity": 0.001002,
+    "flow": [
+      0,
+      0,
+      0
+    ],
+    "roughness": 0
+  },
   "view": {
     "activeCamera": null,
     "showGrid": false,
@@ -40,7 +52,7 @@
       "position": [
         0,
         0,
-        -0.05
+        -0.03
       ],
       "rotation": [
         0,
@@ -60,26 +72,33 @@
             "file": "",
             "height": 1,
             "kind": "box",
+            "length": 1,
             "majorRadius": 0.5,
             "minorRadius": 0.2,
             "radius": 0.5,
             "size": [
-              2.6,
-              1.0,
-              0.1
+              1.92,
+              0.52,
+              0.06
             ]
           }
         },
         {
           "key": "appearance",
           "values": {
+            "coatIndex": 1.5,
             "color": [
               0.2,
               0.22,
               0.25
             ],
+            "finish": "matte",
             "index": 1.333,
             "material": "opaque",
+            "pattern": "none",
+            "patternContrast": 0.25,
+            "patternSize": 0.003,
+            "roughness": 0,
             "transmission": [
               0.74,
               0.94,
@@ -97,8 +116,12 @@
             ],
             "charge": 0,
             "density": 2000,
+            "elongation": 0,
             "expansion": 0.000207,
+            "fractureEnergy": 0,
             "friction": 0.6,
+            "hardening": 0,
+            "material": "",
             "model": "fixed",
             "pivot": [
               0,
@@ -107,7 +130,10 @@
             ],
             "poisson": 0.3,
             "restitution": 0.1,
+            "staticFriction": 0,
             "support": "free",
+            "tensileStrength": 0,
+            "thickening": 0,
             "thrust": [
               0,
               0,
@@ -120,6 +146,7 @@
               0
             ],
             "viscosity": 0.001,
+            "yield": 0,
             "young": 20000000000
           }
         }
@@ -132,8 +159,8 @@
       "code": "BackWall",
       "position": [
         0,
-        0.45,
-        0.2
+        0.23,
+        0.13
       ],
       "rotation": [
         0,
@@ -153,26 +180,33 @@
             "file": "",
             "height": 1,
             "kind": "box",
+            "length": 1,
             "majorRadius": 0.5,
             "minorRadius": 0.2,
             "radius": 0.5,
             "size": [
-              2.6,
-              0.1,
-              0.4
+              1.92,
+              0.06,
+              0.26
             ]
           }
         },
         {
           "key": "appearance",
           "values": {
+            "coatIndex": 1.5,
             "color": [
               0.3,
               0.32,
               0.36
             ],
+            "finish": "matte",
             "index": 1.333,
             "material": "opaque",
+            "pattern": "none",
+            "patternContrast": 0.25,
+            "patternSize": 0.003,
+            "roughness": 0,
             "transmission": [
               0.74,
               0.94,
@@ -190,8 +224,12 @@
             ],
             "charge": 0,
             "density": 2000,
+            "elongation": 0,
             "expansion": 0.000207,
+            "fractureEnergy": 0,
             "friction": 0.6,
+            "hardening": 0,
+            "material": "",
             "model": "fixed",
             "pivot": [
               0,
@@ -200,7 +238,10 @@
             ],
             "poisson": 0.3,
             "restitution": 0.1,
+            "staticFriction": 0,
             "support": "free",
+            "tensileStrength": 0,
+            "thickening": 0,
             "thrust": [
               0,
               0,
@@ -213,6 +254,7 @@
               0
             ],
             "viscosity": 0.001,
+            "yield": 0,
             "young": 20000000000
           }
         }
@@ -225,8 +267,8 @@
       "code": "FrontWall",
       "position": [
         0,
-        -0.45,
-        0.2
+        -0.23,
+        0.13
       ],
       "rotation": [
         0,
@@ -246,26 +288,33 @@
             "file": "",
             "height": 1,
             "kind": "box",
+            "length": 1,
             "majorRadius": 0.5,
             "minorRadius": 0.2,
             "radius": 0.5,
             "size": [
-              2.6,
-              0.1,
-              0.4
+              1.92,
+              0.06,
+              0.26
             ]
           }
         },
         {
           "key": "appearance",
           "values": {
+            "coatIndex": 1.5,
             "color": [
               0.3,
               0.32,
               0.36
             ],
+            "finish": "matte",
             "index": 1.333,
             "material": "clear",
+            "pattern": "none",
+            "patternContrast": 0.25,
+            "patternSize": 0.003,
+            "roughness": 0,
             "transmission": [
               0.74,
               0.94,
@@ -283,8 +332,12 @@
             ],
             "charge": 0,
             "density": 2000,
+            "elongation": 0,
             "expansion": 0.000207,
+            "fractureEnergy": 0,
             "friction": 0.6,
+            "hardening": 0,
+            "material": "",
             "model": "fixed",
             "pivot": [
               0,
@@ -293,7 +346,10 @@
             ],
             "poisson": 0.3,
             "restitution": 0.1,
+            "staticFriction": 0,
             "support": "free",
+            "tensileStrength": 0,
+            "thickening": 0,
             "thrust": [
               0,
               0,
@@ -306,6 +362,7 @@
               0
             ],
             "viscosity": 0.001,
+            "yield": 0,
             "young": 20000000000
           }
         }
@@ -317,9 +374,9 @@
       "name": "左の壁",
       "code": "LeftWall",
       "position": [
-        -1.25,
+        -0.93,
         0,
-        0.2
+        0.13
       ],
       "rotation": [
         0,
@@ -339,26 +396,33 @@
             "file": "",
             "height": 1,
             "kind": "box",
+            "length": 1,
             "majorRadius": 0.5,
             "minorRadius": 0.2,
             "radius": 0.5,
             "size": [
-              0.1,
-              0.8,
-              0.4
+              0.06,
+              0.4,
+              0.26
             ]
           }
         },
         {
           "key": "appearance",
           "values": {
+            "coatIndex": 1.5,
             "color": [
               0.3,
               0.32,
               0.36
             ],
+            "finish": "matte",
             "index": 1.333,
             "material": "opaque",
+            "pattern": "none",
+            "patternContrast": 0.25,
+            "patternSize": 0.003,
+            "roughness": 0,
             "transmission": [
               0.74,
               0.94,
@@ -376,8 +440,12 @@
             ],
             "charge": 0,
             "density": 2000,
+            "elongation": 0,
             "expansion": 0.000207,
+            "fractureEnergy": 0,
             "friction": 0.6,
+            "hardening": 0,
+            "material": "",
             "model": "fixed",
             "pivot": [
               0,
@@ -386,7 +454,10 @@
             ],
             "poisson": 0.3,
             "restitution": 0.1,
+            "staticFriction": 0,
             "support": "free",
+            "tensileStrength": 0,
+            "thickening": 0,
             "thrust": [
               0,
               0,
@@ -399,6 +470,7 @@
               0
             ],
             "viscosity": 0.001,
+            "yield": 0,
             "young": 20000000000
           }
         }
@@ -410,9 +482,9 @@
       "name": "右の壁",
       "code": "RightWall",
       "position": [
-        1.25,
+        0.93,
         0,
-        0.2
+        0.13
       ],
       "rotation": [
         0,
@@ -432,26 +504,33 @@
             "file": "",
             "height": 1,
             "kind": "box",
+            "length": 1,
             "majorRadius": 0.5,
             "minorRadius": 0.2,
             "radius": 0.5,
             "size": [
-              0.1,
-              0.8,
-              0.4
+              0.06,
+              0.4,
+              0.26
             ]
           }
         },
         {
           "key": "appearance",
           "values": {
+            "coatIndex": 1.5,
             "color": [
               0.3,
               0.32,
               0.36
             ],
+            "finish": "matte",
             "index": 1.333,
             "material": "opaque",
+            "pattern": "none",
+            "patternContrast": 0.25,
+            "patternSize": 0.003,
+            "roughness": 0,
             "transmission": [
               0.74,
               0.94,
@@ -469,8 +548,12 @@
             ],
             "charge": 0,
             "density": 2000,
+            "elongation": 0,
             "expansion": 0.000207,
+            "fractureEnergy": 0,
             "friction": 0.6,
+            "hardening": 0,
+            "material": "",
             "model": "fixed",
             "pivot": [
               0,
@@ -479,7 +562,10 @@
             ],
             "poisson": 0.3,
             "restitution": 0.1,
+            "staticFriction": 0,
             "support": "free",
+            "tensileStrength": 0,
+            "thickening": 0,
             "thrust": [
               0,
               0,
@@ -492,6 +578,7 @@
               0
             ],
             "viscosity": 0.001,
+            "yield": 0,
             "young": 20000000000
           }
         }
@@ -505,7 +592,7 @@
       "position": [
         0,
         0,
-        0.2
+        0.13
       ],
       "rotation": [
         0,
@@ -525,26 +612,33 @@
             "file": "",
             "height": 1,
             "kind": "box",
+            "length": 1,
             "majorRadius": 0.5,
             "minorRadius": 0.2,
             "radius": 0.5,
             "size": [
-              2.4,
-              0.8,
-              0.4
+              1.8,
+              0.4,
+              0.26
             ]
           }
         },
         {
           "key": "appearance",
           "values": {
+            "coatIndex": 1.5,
             "color": [
               0.6,
               0.8,
               0.95
             ],
+            "finish": "matte",
             "index": 1.333,
             "material": "clear",
+            "pattern": "none",
+            "patternContrast": 0.25,
+            "patternSize": 0.003,
+            "roughness": 0,
             "transmission": [
               0.74,
               0.94,
@@ -562,8 +656,12 @@
             ],
             "charge": 0,
             "density": 998,
+            "elongation": 0,
             "expansion": 0.000207,
+            "fractureEnergy": 0,
             "friction": 0.6,
+            "hardening": 0,
+            "material": "",
             "model": "fluid",
             "pivot": [
               0,
@@ -572,7 +670,10 @@
             ],
             "poisson": 0.3,
             "restitution": 0.1,
+            "staticFriction": 0,
             "support": "free",
+            "tensileStrength": 0,
+            "thickening": 0,
             "thrust": [
               0,
               0,
@@ -585,6 +686,7 @@
               0
             ],
             "viscosity": 0.001,
+            "yield": 0,
             "young": 20000000000
           }
         }
@@ -609,14 +711,14 @@
       "unified": false,
       "children": [
         {
-          "type": "object",
+          "type": "group",
           "id": "c0000001-0000-0000-0000-000000000011",
           "name": "頭",
           "code": "Head",
           "position": [
-            -0.4,
+            -0.3,
             0,
-            0.2
+            0.13
           ],
           "rotation": [
             0,
@@ -624,92 +726,235 @@
             0,
             1
           ],
-          "scale": [
-            1,
-            1,
-            1
-          ],
-          "traits": [
+          "unified": true,
+          "children": [
             {
-              "key": "shape",
-              "values": {
-                "file": "",
-                "height": 1,
-                "kind": "box",
-                "majorRadius": 0.5,
-                "minorRadius": 0.2,
-                "radius": 0.5,
-                "size": [
-                  0.2,
-                  0.14,
-                  0.2
-                ]
-              }
+              "type": "object",
+              "id": "c0000001-0000-0000-0000-000000000100",
+              "name": "頭の外殻",
+              "code": "HeadHull",
+              "position": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "box",
+                    "length": 1,
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.5,
+                    "size": [
+                      0.2,
+                      0.082,
+                      0.13
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "coatIndex": 1.5,
+                    "color": [
+                      0.9,
+                      0.45,
+                      0.15
+                    ],
+                    "finish": "matte",
+                    "index": 1.333,
+                    "material": "opaque",
+                    "pattern": "none",
+                    "patternContrast": 0.25,
+                    "patternSize": 0.003,
+                    "roughness": 0,
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 700,
+                    "elongation": 0,
+                    "expansion": 0.000207,
+                    "fractureEnergy": 0,
+                    "friction": 0.6,
+                    "hardening": 0,
+                    "material": "",
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "staticFriction": 0,
+                    "support": "free",
+                    "tensileStrength": 0,
+                    "thickening": 0,
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "yield": 0,
+                    "young": 20000000000
+                  }
+                }
+              ]
             },
             {
-              "key": "appearance",
-              "values": {
-                "color": [
-                  0.9,
-                  0.45,
-                  0.15
-                ],
-                "index": 1.333,
-                "material": "opaque",
-                "transmission": [
-                  0.74,
-                  0.94,
-                  0.99
-                ]
-              }
-            },
-            {
-              "key": "dynamics",
-              "values": {
-                "angularVelocity": [
-                  0,
-                  0,
-                  0
-                ],
-                "charge": 0,
-                "density": 998,
-                "expansion": 0.000207,
-                "friction": 0.6,
-                "model": "rigid",
-                "pivot": [
-                  0,
-                  0,
-                  0
-                ],
-                "poisson": 0.3,
-                "restitution": 0.1,
-                "support": "free",
-                "thrust": [
-                  0,
-                  0,
-                  0
-                ],
-                "trail": "none",
-                "velocity": [
-                  0,
-                  0,
-                  0
-                ],
-                "viscosity": 0.001,
-                "young": 20000000000
-              }
+              "type": "object",
+              "id": "c0000001-0000-0000-0000-000000000101",
+              "name": "頭の重り",
+              "code": "HeadWeight",
+              "position": [
+                0,
+                0,
+                -0.0455
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "box",
+                    "length": 1,
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.5,
+                    "size": [
+                      0.16,
+                      0.0492,
+                      0.026
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "coatIndex": 1.5,
+                    "color": [
+                      0.9,
+                      0.45,
+                      0.15
+                    ],
+                    "finish": "matte",
+                    "index": 1.333,
+                    "material": "opaque",
+                    "pattern": "none",
+                    "patternContrast": 0.25,
+                    "patternSize": 0.003,
+                    "roughness": 0,
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 3106,
+                    "elongation": 0,
+                    "expansion": 0.000207,
+                    "fractureEnergy": 0,
+                    "friction": 0.6,
+                    "hardening": 0,
+                    "material": "",
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "staticFriction": 0,
+                    "support": "free",
+                    "tensileStrength": 0,
+                    "thickening": 0,
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "yield": 0,
+                    "young": 20000000000
+                  }
+                }
+              ]
             }
           ]
         },
         {
-          "type": "object",
+          "type": "group",
           "id": "c0000001-0000-0000-0000-000000000012",
           "name": "胴",
           "code": "Body",
           "position": [
-            -0.62,
+            -0.535,
             0,
-            0.2
+            0.13
           ],
           "rotation": [
             0,
@@ -717,92 +962,235 @@
             0,
             1
           ],
-          "scale": [
-            1,
-            1,
-            1
-          ],
-          "traits": [
+          "unified": true,
+          "children": [
             {
-              "key": "shape",
-              "values": {
-                "file": "",
-                "height": 1,
-                "kind": "box",
-                "majorRadius": 0.5,
-                "minorRadius": 0.2,
-                "radius": 0.5,
-                "size": [
-                  0.18,
-                  0.135,
-                  0.2
-                ]
-              }
+              "type": "object",
+              "id": "c0000001-0000-0000-0000-000000000110",
+              "name": "胴の外殻",
+              "code": "BodyHull",
+              "position": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "box",
+                    "length": 1,
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.5,
+                    "size": [
+                      0.18,
+                      0.082,
+                      0.11
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "coatIndex": 1.5,
+                    "color": [
+                      0.85,
+                      0.65,
+                      0.2
+                    ],
+                    "finish": "matte",
+                    "index": 1.333,
+                    "material": "opaque",
+                    "pattern": "none",
+                    "patternContrast": 0.25,
+                    "patternSize": 0.003,
+                    "roughness": 0,
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 700,
+                    "elongation": 0,
+                    "expansion": 0.000207,
+                    "fractureEnergy": 0,
+                    "friction": 0.6,
+                    "hardening": 0,
+                    "material": "",
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "staticFriction": 0,
+                    "support": "free",
+                    "tensileStrength": 0,
+                    "thickening": 0,
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "yield": 0,
+                    "young": 20000000000
+                  }
+                }
+              ]
             },
             {
-              "key": "appearance",
-              "values": {
-                "color": [
-                  0.85,
-                  0.65,
-                  0.2
-                ],
-                "index": 1.333,
-                "material": "opaque",
-                "transmission": [
-                  0.74,
-                  0.94,
-                  0.99
-                ]
-              }
-            },
-            {
-              "key": "dynamics",
-              "values": {
-                "angularVelocity": [
-                  0,
-                  0,
-                  0
-                ],
-                "charge": 0,
-                "density": 998,
-                "expansion": 0.000207,
-                "friction": 0.6,
-                "model": "rigid",
-                "pivot": [
-                  0,
-                  0,
-                  0
-                ],
-                "poisson": 0.3,
-                "restitution": 0.1,
-                "support": "free",
-                "thrust": [
-                  0,
-                  0,
-                  0
-                ],
-                "trail": "none",
-                "velocity": [
-                  0,
-                  0,
-                  0
-                ],
-                "viscosity": 0.001,
-                "young": 20000000000
-              }
+              "type": "object",
+              "id": "c0000001-0000-0000-0000-000000000111",
+              "name": "胴の重り",
+              "code": "BodyWeight",
+              "position": [
+                0,
+                0,
+                -0.0385
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "box",
+                    "length": 1,
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.5,
+                    "size": [
+                      0.144,
+                      0.0492,
+                      0.022
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "coatIndex": 1.5,
+                    "color": [
+                      0.85,
+                      0.65,
+                      0.2
+                    ],
+                    "finish": "matte",
+                    "index": 1.333,
+                    "material": "opaque",
+                    "pattern": "none",
+                    "patternContrast": 0.25,
+                    "patternSize": 0.003,
+                    "roughness": 0,
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 3106,
+                    "elongation": 0,
+                    "expansion": 0.000207,
+                    "fractureEnergy": 0,
+                    "friction": 0.6,
+                    "hardening": 0,
+                    "material": "",
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "staticFriction": 0,
+                    "support": "free",
+                    "tensileStrength": 0,
+                    "thickening": 0,
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "yield": 0,
+                    "young": 20000000000
+                  }
+                }
+              ]
             }
           ]
         },
         {
-          "type": "object",
+          "type": "group",
           "id": "c0000001-0000-0000-0000-000000000013",
           "name": "尾",
           "code": "Tail",
           "position": [
-            -0.82,
+            -0.76,
             0,
-            0.2
+            0.13
           ],
           "rotation": [
             0,
@@ -810,80 +1198,223 @@
             0,
             1
           ],
-          "scale": [
-            1,
-            1,
-            1
-          ],
-          "traits": [
+          "unified": true,
+          "children": [
             {
-              "key": "shape",
-              "values": {
-                "file": "",
-                "height": 1,
-                "kind": "box",
-                "majorRadius": 0.5,
-                "minorRadius": 0.2,
-                "radius": 0.5,
-                "size": [
-                  0.18,
-                  0.135,
-                  0.22
-                ]
-              }
+              "type": "object",
+              "id": "c0000001-0000-0000-0000-000000000120",
+              "name": "尾の外殻",
+              "code": "TailHull",
+              "position": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "box",
+                    "length": 1,
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.5,
+                    "size": [
+                      0.18,
+                      0.082,
+                      0.18
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "coatIndex": 1.5,
+                    "color": [
+                      0.75,
+                      0.75,
+                      0.3
+                    ],
+                    "finish": "matte",
+                    "index": 1.333,
+                    "material": "opaque",
+                    "pattern": "none",
+                    "patternContrast": 0.25,
+                    "patternSize": 0.003,
+                    "roughness": 0,
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 700,
+                    "elongation": 0,
+                    "expansion": 0.000207,
+                    "fractureEnergy": 0,
+                    "friction": 0.6,
+                    "hardening": 0,
+                    "material": "",
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "staticFriction": 0,
+                    "support": "free",
+                    "tensileStrength": 0,
+                    "thickening": 0,
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "yield": 0,
+                    "young": 20000000000
+                  }
+                }
+              ]
             },
             {
-              "key": "appearance",
-              "values": {
-                "color": [
-                  0.75,
-                  0.75,
-                  0.3
-                ],
-                "index": 1.333,
-                "material": "opaque",
-                "transmission": [
-                  0.74,
-                  0.94,
-                  0.99
-                ]
-              }
-            },
-            {
-              "key": "dynamics",
-              "values": {
-                "angularVelocity": [
-                  0,
-                  0,
-                  0
-                ],
-                "charge": 0,
-                "density": 998,
-                "expansion": 0.000207,
-                "friction": 0.6,
-                "model": "rigid",
-                "pivot": [
-                  0,
-                  0,
-                  0
-                ],
-                "poisson": 0.3,
-                "restitution": 0.1,
-                "support": "free",
-                "thrust": [
-                  0,
-                  0,
-                  0
-                ],
-                "trail": "none",
-                "velocity": [
-                  0,
-                  0,
-                  0
-                ],
-                "viscosity": 0.001,
-                "young": 20000000000
-              }
+              "type": "object",
+              "id": "c0000001-0000-0000-0000-000000000121",
+              "name": "尾の重り",
+              "code": "TailWeight",
+              "position": [
+                0,
+                0,
+                -0.063
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "box",
+                    "length": 1,
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.5,
+                    "size": [
+                      0.144,
+                      0.0492,
+                      0.036
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "coatIndex": 1.5,
+                    "color": [
+                      0.75,
+                      0.75,
+                      0.3
+                    ],
+                    "finish": "matte",
+                    "index": 1.333,
+                    "material": "opaque",
+                    "pattern": "none",
+                    "patternContrast": 0.25,
+                    "patternSize": 0.003,
+                    "roughness": 0,
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 3106,
+                    "elongation": 0,
+                    "expansion": 0.000207,
+                    "fractureEnergy": 0,
+                    "friction": 0.6,
+                    "hardening": 0,
+                    "material": "",
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "staticFriction": 0,
+                    "support": "free",
+                    "tensileStrength": 0,
+                    "thickening": 0,
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "yield": 0,
+                    "young": 20000000000
+                  }
+                }
+              ]
             }
           ]
         },
@@ -893,9 +1424,9 @@
           "name": "首",
           "code": "Neck",
           "position": [
-            -0.515,
+            -0.4225,
             0,
-            0.2
+            0.13
           ],
           "rotation": [
             0,
@@ -922,15 +1453,22 @@
                 "contact": "pass",
                 "control": "signed",
                 "damping": 0.02,
+                "dryFriction": 0,
                 "far": 0.5,
                 "first": "c0000001-0000-0000-0000-000000000011",
                 "fix": "on",
                 "force": 1000,
-                "high": 1.0,
+                "high": 1,
                 "kind": "hinge",
-                "low": -1.0,
+                "lean": [
+                  0,
+                  0,
+                  0
+                ],
+                "low": -1,
                 "middle": 0,
                 "near": -0.5,
+                "noLoadSpeed": 0,
                 "pace": 12,
                 "period": 0.24,
                 "phase": 0,
@@ -942,12 +1480,14 @@
                 "shiftPace": 0.5,
                 "shiftRange": "free",
                 "shiftSpeed": 0.5,
+                "shiftStart": 0,
                 "shiftTarget": 0,
                 "sides": "both",
                 "speed": 6,
                 "torque": 4,
                 "turnMotor": "off",
-                "turnRange": "limited"
+                "turnRange": "limited",
+                "turnStart": 0
               }
             }
           ]
@@ -958,9 +1498,9 @@
           "name": "尾の付け根",
           "code": "TailRoot",
           "position": [
-            -0.72,
+            -0.6475,
             0,
-            0.2
+            0.13
           ],
           "rotation": [
             0,
@@ -987,15 +1527,22 @@
                 "contact": "pass",
                 "control": "signed",
                 "damping": 0.02,
+                "dryFriction": 0,
                 "far": 0.5,
                 "first": "c0000001-0000-0000-0000-000000000012",
                 "fix": "on",
                 "force": 1000,
-                "high": 1.0,
+                "high": 1,
                 "kind": "hinge",
-                "low": -1.0,
+                "lean": [
+                  0,
+                  0,
+                  0
+                ],
+                "low": -1,
                 "middle": 0,
                 "near": -0.5,
+                "noLoadSpeed": 0,
                 "pace": 12,
                 "period": 0.24,
                 "phase": 0,
@@ -1007,12 +1554,14 @@
                 "shiftPace": 0.5,
                 "shiftRange": "free",
                 "shiftSpeed": 0.5,
+                "shiftStart": 0,
                 "shiftTarget": 0,
                 "sides": "both",
                 "speed": 6,
                 "torque": 4,
                 "turnMotor": "off",
-                "turnRange": "limited"
+                "turnRange": "limited",
+                "turnStart": 0
               }
             }
           ]
@@ -1038,7 +1587,19 @@
         -9.80665
       ],
       "timeScale": 1,
-      "medium": {"kind": "Air", "temperature": 288.15, "pressure": 101325, "density": 998.2, "viscosity": 0.001002, "flow": [0, 0, 0], "roughness": 0},
+      "medium": {
+        "kind": "Air",
+        "temperature": 288.15,
+        "pressure": 101325,
+        "density": 998.2,
+        "viscosity": 0.001002,
+        "flow": [
+          0,
+          0,
+          0
+        ],
+        "roughness": 0
+      },
       "view": {
         "activeCamera": null,
         "showGrid": false,
@@ -1051,9 +1612,9 @@
           "target": [
             0,
             0,
-            0.2
+            0.13
           ],
-          "distance": 3.2,
+          "distance": 2.2,
           "azimuth": -1.9,
           "elevation": 0.8,
           "fov": 0.7853981633974483
@@ -1068,7 +1629,7 @@
           "position": [
             0,
             0,
-            -0.05
+            -0.03
           ],
           "rotation": [
             0,
@@ -1092,9 +1653,9 @@
                 "minorRadius": 0.2,
                 "radius": 0.5,
                 "size": [
-                  2.6,
-                  1.0,
-                  0.1
+                  1.92,
+                  0.52,
+                  0.06
                 ]
               }
             },
@@ -1160,8 +1721,8 @@
           "code": "BackWall",
           "position": [
             0,
-            0.45,
-            0.2
+            0.23,
+            0.13
           ],
           "rotation": [
             0,
@@ -1185,9 +1746,9 @@
                 "minorRadius": 0.2,
                 "radius": 0.5,
                 "size": [
-                  2.6,
-                  0.1,
-                  0.4
+                  1.92,
+                  0.06,
+                  0.26
                 ]
               }
             },
@@ -1253,8 +1814,8 @@
           "code": "FrontWall",
           "position": [
             0,
-            -0.45,
-            0.2
+            -0.23,
+            0.13
           ],
           "rotation": [
             0,
@@ -1278,9 +1839,9 @@
                 "minorRadius": 0.2,
                 "radius": 0.5,
                 "size": [
-                  2.6,
-                  0.1,
-                  0.4
+                  1.92,
+                  0.06,
+                  0.26
                 ]
               }
             },
@@ -1345,9 +1906,9 @@
           "name": "左の壁",
           "code": "LeftWall",
           "position": [
-            -1.25,
+            -0.93,
             0,
-            0.2
+            0.13
           ],
           "rotation": [
             0,
@@ -1371,9 +1932,9 @@
                 "minorRadius": 0.2,
                 "radius": 0.5,
                 "size": [
-                  0.1,
-                  0.8,
-                  0.4
+                  0.06,
+                  0.4,
+                  0.26
                 ]
               }
             },
@@ -1438,9 +1999,9 @@
           "name": "右の壁",
           "code": "RightWall",
           "position": [
-            1.25,
+            0.93,
             0,
-            0.2
+            0.13
           ],
           "rotation": [
             0,
@@ -1464,9 +2025,9 @@
                 "minorRadius": 0.2,
                 "radius": 0.5,
                 "size": [
-                  0.1,
-                  0.8,
-                  0.4
+                  0.06,
+                  0.4,
+                  0.26
                 ]
               }
             },
@@ -1533,7 +2094,7 @@
           "position": [
             0,
             0,
-            0.2
+            0.13
           ],
           "rotation": [
             0,
@@ -1557,9 +2118,9 @@
                 "minorRadius": 0.2,
                 "radius": 0.5,
                 "size": [
-                  2.4,
-                  0.8,
-                  0.4
+                  1.8,
+                  0.4,
+                  0.26
                 ]
               }
             },
@@ -1637,14 +2198,14 @@
           "unified": false,
           "children": [
             {
-              "type": "object",
+              "type": "group",
               "id": "c0000001-0000-0000-0000-000000000011",
               "name": "頭",
               "code": "Head",
               "position": [
-                -0.4,
+                -0.3,
                 0,
-                0.2
+                0.13
               ],
               "rotation": [
                 0,
@@ -1652,92 +2213,205 @@
                 0,
                 1
               ],
-              "scale": [
-                1,
-                1,
-                1
-              ],
-              "traits": [
+              "unified": true,
+              "children": [
                 {
-                  "key": "shape",
-                  "values": {
-                    "file": "",
-                    "height": 1,
-                    "kind": "box",
-                    "majorRadius": 0.5,
-                    "minorRadius": 0.2,
-                    "radius": 0.5,
-                    "size": [
-                      0.2,
-                      0.14,
-                      0.2
-                    ]
-                  }
+                  "type": "object",
+                  "id": "c0000001-0000-0000-0000-000000000100",
+                  "name": "頭の外殻",
+                  "code": "HeadHull",
+                  "position": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    0,
+                    1
+                  ],
+                  "scale": [
+                    1,
+                    1,
+                    1
+                  ],
+                  "traits": [
+                    {
+                      "key": "shape",
+                      "values": {
+                        "file": "",
+                        "height": 1,
+                        "kind": "box",
+                        "majorRadius": 0.5,
+                        "minorRadius": 0.2,
+                        "radius": 0.5,
+                        "size": [
+                          0.2,
+                          0.082,
+                          0.13
+                        ]
+                      }
+                    },
+                    {
+                      "key": "appearance",
+                      "values": {
+                        "color": [
+                          0.9,
+                          0.45,
+                          0.15
+                        ],
+                        "index": 1.333,
+                        "material": "opaque",
+                        "transmission": [
+                          0.74,
+                          0.94,
+                          0.99
+                        ]
+                      }
+                    },
+                    {
+                      "key": "dynamics",
+                      "values": {
+                        "angularVelocity": [
+                          0,
+                          0,
+                          0
+                        ],
+                        "charge": 0,
+                        "density": 700,
+                        "expansion": 0.000207,
+                        "friction": 0.6,
+                        "model": "rigid",
+                        "pivot": [
+                          0,
+                          0,
+                          0
+                        ],
+                        "poisson": 0.3,
+                        "restitution": 0.1,
+                        "support": "free",
+                        "thrust": [
+                          0,
+                          0,
+                          0
+                        ],
+                        "trail": "none",
+                        "velocity": [
+                          0,
+                          0,
+                          0
+                        ],
+                        "viscosity": 0.001,
+                        "young": 20000000000
+                      }
+                    }
+                  ]
                 },
                 {
-                  "key": "appearance",
-                  "values": {
-                    "color": [
-                      0.9,
-                      0.45,
-                      0.15
-                    ],
-                    "index": 1.333,
-                    "material": "opaque",
-                    "transmission": [
-                      0.74,
-                      0.94,
-                      0.99
-                    ]
-                  }
-                },
-                {
-                  "key": "dynamics",
-                  "values": {
-                    "angularVelocity": [
-                      0,
-                      0,
-                      0
-                    ],
-                    "charge": 0,
-                    "density": 998,
-                    "expansion": 0.000207,
-                    "friction": 0.6,
-                    "model": "rigid",
-                    "pivot": [
-                      0,
-                      0,
-                      0
-                    ],
-                    "poisson": 0.3,
-                    "restitution": 0.1,
-                    "support": "free",
-                    "thrust": [
-                      0,
-                      0,
-                      0
-                    ],
-                    "trail": "none",
-                    "velocity": [
-                      0,
-                      0,
-                      0
-                    ],
-                    "viscosity": 0.001,
-                    "young": 20000000000
-                  }
+                  "type": "object",
+                  "id": "c0000001-0000-0000-0000-000000000101",
+                  "name": "頭の重り",
+                  "code": "HeadWeight",
+                  "position": [
+                    0,
+                    0,
+                    -0.0455
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    0,
+                    1
+                  ],
+                  "scale": [
+                    1,
+                    1,
+                    1
+                  ],
+                  "traits": [
+                    {
+                      "key": "shape",
+                      "values": {
+                        "file": "",
+                        "height": 1,
+                        "kind": "box",
+                        "majorRadius": 0.5,
+                        "minorRadius": 0.2,
+                        "radius": 0.5,
+                        "size": [
+                          0.16,
+                          0.0492,
+                          0.026
+                        ]
+                      }
+                    },
+                    {
+                      "key": "appearance",
+                      "values": {
+                        "color": [
+                          0.9,
+                          0.45,
+                          0.15
+                        ],
+                        "index": 1.333,
+                        "material": "opaque",
+                        "transmission": [
+                          0.74,
+                          0.94,
+                          0.99
+                        ]
+                      }
+                    },
+                    {
+                      "key": "dynamics",
+                      "values": {
+                        "angularVelocity": [
+                          0,
+                          0,
+                          0
+                        ],
+                        "charge": 0,
+                        "density": 3106,
+                        "expansion": 0.000207,
+                        "friction": 0.6,
+                        "model": "rigid",
+                        "pivot": [
+                          0,
+                          0,
+                          0
+                        ],
+                        "poisson": 0.3,
+                        "restitution": 0.1,
+                        "support": "free",
+                        "thrust": [
+                          0,
+                          0,
+                          0
+                        ],
+                        "trail": "none",
+                        "velocity": [
+                          0,
+                          0,
+                          0
+                        ],
+                        "viscosity": 0.001,
+                        "young": 20000000000
+                      }
+                    }
+                  ]
                 }
               ]
             },
             {
-              "type": "object",
+              "type": "group",
               "id": "c0000001-0000-0000-0000-000000000012",
               "name": "胴",
               "code": "Body",
               "position": [
-                -0.62,
+                -0.535,
                 0,
-                0.2
+                0.13
               ],
               "rotation": [
                 0,
@@ -1745,92 +2419,205 @@
                 0,
                 1
               ],
-              "scale": [
-                1,
-                1,
-                1
-              ],
-              "traits": [
+              "unified": true,
+              "children": [
                 {
-                  "key": "shape",
-                  "values": {
-                    "file": "",
-                    "height": 1,
-                    "kind": "box",
-                    "majorRadius": 0.5,
-                    "minorRadius": 0.2,
-                    "radius": 0.5,
-                    "size": [
-                      0.18,
-                      0.135,
-                      0.2
-                    ]
-                  }
+                  "type": "object",
+                  "id": "c0000001-0000-0000-0000-000000000110",
+                  "name": "胴の外殻",
+                  "code": "BodyHull",
+                  "position": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    0,
+                    1
+                  ],
+                  "scale": [
+                    1,
+                    1,
+                    1
+                  ],
+                  "traits": [
+                    {
+                      "key": "shape",
+                      "values": {
+                        "file": "",
+                        "height": 1,
+                        "kind": "box",
+                        "majorRadius": 0.5,
+                        "minorRadius": 0.2,
+                        "radius": 0.5,
+                        "size": [
+                          0.18,
+                          0.082,
+                          0.11
+                        ]
+                      }
+                    },
+                    {
+                      "key": "appearance",
+                      "values": {
+                        "color": [
+                          0.85,
+                          0.65,
+                          0.2
+                        ],
+                        "index": 1.333,
+                        "material": "opaque",
+                        "transmission": [
+                          0.74,
+                          0.94,
+                          0.99
+                        ]
+                      }
+                    },
+                    {
+                      "key": "dynamics",
+                      "values": {
+                        "angularVelocity": [
+                          0,
+                          0,
+                          0
+                        ],
+                        "charge": 0,
+                        "density": 700,
+                        "expansion": 0.000207,
+                        "friction": 0.6,
+                        "model": "rigid",
+                        "pivot": [
+                          0,
+                          0,
+                          0
+                        ],
+                        "poisson": 0.3,
+                        "restitution": 0.1,
+                        "support": "free",
+                        "thrust": [
+                          0,
+                          0,
+                          0
+                        ],
+                        "trail": "none",
+                        "velocity": [
+                          0,
+                          0,
+                          0
+                        ],
+                        "viscosity": 0.001,
+                        "young": 20000000000
+                      }
+                    }
+                  ]
                 },
                 {
-                  "key": "appearance",
-                  "values": {
-                    "color": [
-                      0.85,
-                      0.65,
-                      0.2
-                    ],
-                    "index": 1.333,
-                    "material": "opaque",
-                    "transmission": [
-                      0.74,
-                      0.94,
-                      0.99
-                    ]
-                  }
-                },
-                {
-                  "key": "dynamics",
-                  "values": {
-                    "angularVelocity": [
-                      0,
-                      0,
-                      0
-                    ],
-                    "charge": 0,
-                    "density": 998,
-                    "expansion": 0.000207,
-                    "friction": 0.6,
-                    "model": "rigid",
-                    "pivot": [
-                      0,
-                      0,
-                      0
-                    ],
-                    "poisson": 0.3,
-                    "restitution": 0.1,
-                    "support": "free",
-                    "thrust": [
-                      0,
-                      0,
-                      0
-                    ],
-                    "trail": "none",
-                    "velocity": [
-                      0,
-                      0,
-                      0
-                    ],
-                    "viscosity": 0.001,
-                    "young": 20000000000
-                  }
+                  "type": "object",
+                  "id": "c0000001-0000-0000-0000-000000000111",
+                  "name": "胴の重り",
+                  "code": "BodyWeight",
+                  "position": [
+                    0,
+                    0,
+                    -0.0385
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    0,
+                    1
+                  ],
+                  "scale": [
+                    1,
+                    1,
+                    1
+                  ],
+                  "traits": [
+                    {
+                      "key": "shape",
+                      "values": {
+                        "file": "",
+                        "height": 1,
+                        "kind": "box",
+                        "majorRadius": 0.5,
+                        "minorRadius": 0.2,
+                        "radius": 0.5,
+                        "size": [
+                          0.144,
+                          0.0492,
+                          0.022
+                        ]
+                      }
+                    },
+                    {
+                      "key": "appearance",
+                      "values": {
+                        "color": [
+                          0.85,
+                          0.65,
+                          0.2
+                        ],
+                        "index": 1.333,
+                        "material": "opaque",
+                        "transmission": [
+                          0.74,
+                          0.94,
+                          0.99
+                        ]
+                      }
+                    },
+                    {
+                      "key": "dynamics",
+                      "values": {
+                        "angularVelocity": [
+                          0,
+                          0,
+                          0
+                        ],
+                        "charge": 0,
+                        "density": 3106,
+                        "expansion": 0.000207,
+                        "friction": 0.6,
+                        "model": "rigid",
+                        "pivot": [
+                          0,
+                          0,
+                          0
+                        ],
+                        "poisson": 0.3,
+                        "restitution": 0.1,
+                        "support": "free",
+                        "thrust": [
+                          0,
+                          0,
+                          0
+                        ],
+                        "trail": "none",
+                        "velocity": [
+                          0,
+                          0,
+                          0
+                        ],
+                        "viscosity": 0.001,
+                        "young": 20000000000
+                      }
+                    }
+                  ]
                 }
               ]
             },
             {
-              "type": "object",
+              "type": "group",
               "id": "c0000001-0000-0000-0000-000000000013",
               "name": "尾",
               "code": "Tail",
               "position": [
-                -0.82,
+                -0.76,
                 0,
-                0.2
+                0.13
               ],
               "rotation": [
                 0,
@@ -1838,80 +2625,193 @@
                 0,
                 1
               ],
-              "scale": [
-                1,
-                1,
-                1
-              ],
-              "traits": [
+              "unified": true,
+              "children": [
                 {
-                  "key": "shape",
-                  "values": {
-                    "file": "",
-                    "height": 1,
-                    "kind": "box",
-                    "majorRadius": 0.5,
-                    "minorRadius": 0.2,
-                    "radius": 0.5,
-                    "size": [
-                      0.18,
-                      0.135,
-                      0.22
-                    ]
-                  }
+                  "type": "object",
+                  "id": "c0000001-0000-0000-0000-000000000120",
+                  "name": "尾の外殻",
+                  "code": "TailHull",
+                  "position": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    0,
+                    1
+                  ],
+                  "scale": [
+                    1,
+                    1,
+                    1
+                  ],
+                  "traits": [
+                    {
+                      "key": "shape",
+                      "values": {
+                        "file": "",
+                        "height": 1,
+                        "kind": "box",
+                        "majorRadius": 0.5,
+                        "minorRadius": 0.2,
+                        "radius": 0.5,
+                        "size": [
+                          0.18,
+                          0.082,
+                          0.18
+                        ]
+                      }
+                    },
+                    {
+                      "key": "appearance",
+                      "values": {
+                        "color": [
+                          0.75,
+                          0.75,
+                          0.3
+                        ],
+                        "index": 1.333,
+                        "material": "opaque",
+                        "transmission": [
+                          0.74,
+                          0.94,
+                          0.99
+                        ]
+                      }
+                    },
+                    {
+                      "key": "dynamics",
+                      "values": {
+                        "angularVelocity": [
+                          0,
+                          0,
+                          0
+                        ],
+                        "charge": 0,
+                        "density": 700,
+                        "expansion": 0.000207,
+                        "friction": 0.6,
+                        "model": "rigid",
+                        "pivot": [
+                          0,
+                          0,
+                          0
+                        ],
+                        "poisson": 0.3,
+                        "restitution": 0.1,
+                        "support": "free",
+                        "thrust": [
+                          0,
+                          0,
+                          0
+                        ],
+                        "trail": "none",
+                        "velocity": [
+                          0,
+                          0,
+                          0
+                        ],
+                        "viscosity": 0.001,
+                        "young": 20000000000
+                      }
+                    }
+                  ]
                 },
                 {
-                  "key": "appearance",
-                  "values": {
-                    "color": [
-                      0.75,
-                      0.75,
-                      0.3
-                    ],
-                    "index": 1.333,
-                    "material": "opaque",
-                    "transmission": [
-                      0.74,
-                      0.94,
-                      0.99
-                    ]
-                  }
-                },
-                {
-                  "key": "dynamics",
-                  "values": {
-                    "angularVelocity": [
-                      0,
-                      0,
-                      0
-                    ],
-                    "charge": 0,
-                    "density": 998,
-                    "expansion": 0.000207,
-                    "friction": 0.6,
-                    "model": "rigid",
-                    "pivot": [
-                      0,
-                      0,
-                      0
-                    ],
-                    "poisson": 0.3,
-                    "restitution": 0.1,
-                    "support": "free",
-                    "thrust": [
-                      0,
-                      0,
-                      0
-                    ],
-                    "trail": "none",
-                    "velocity": [
-                      0,
-                      0,
-                      0
-                    ],
-                    "viscosity": 0.001,
-                    "young": 20000000000
-                  }
+                  "type": "object",
+                  "id": "c0000001-0000-0000-0000-000000000121",
+                  "name": "尾の重り",
+                  "code": "TailWeight",
+                  "position": [
+                    0,
+                    0,
+                    -0.063
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    0,
+                    1
+                  ],
+                  "scale": [
+                    1,
+                    1,
+                    1
+                  ],
+                  "traits": [
+                    {
+                      "key": "shape",
+                      "values": {
+                        "file": "",
+                        "height": 1,
+                        "kind": "box",
+                        "majorRadius": 0.5,
+                        "minorRadius": 0.2,
+                        "radius": 0.5,
+                        "size": [
+                          0.144,
+                          0.0492,
+                          0.036
+                        ]
+                      }
+                    },
+                    {
+                      "key": "appearance",
+                      "values": {
+                        "color": [
+                          0.75,
+                          0.75,
+                          0.3
+                        ],
+                        "index": 1.333,
+                        "material": "opaque",
+                        "transmission": [
+                          0.74,
+                          0.94,
+                          0.99
+                        ]
+                      }
+                    },
+                    {
+                      "key": "dynamics",
+                      "values": {
+                        "angularVelocity": [
+                          0,
+                          0,
+                          0
+                        ],
+                        "charge": 0,
+                        "density": 3106,
+                        "expansion": 0.000207,
+                        "friction": 0.6,
+                        "model": "rigid",
+                        "pivot": [
+                          0,
+                          0,
+                          0
+                        ],
+                        "poisson": 0.3,
+                        "restitution": 0.1,
+                        "support": "free",
+                        "thrust": [
+                          0,
+                          0,
+                          0
+                        ],
+                        "trail": "none",
+                        "velocity": [
+                          0,
+                          0,
+                          0
+                        ],
+                        "viscosity": 0.001,
+                        "young": 20000000000
+                      }
+                    }
+                  ]
                 }
               ]
             },
@@ -1921,9 +2821,9 @@
               "name": "首",
               "code": "Neck",
               "position": [
-                -0.515,
+                -0.4225,
                 0,
-                0.2
+                0.13
               ],
               "rotation": [
                 0,
@@ -1986,9 +2886,9 @@
               "name": "尾の付け根",
               "code": "TailRoot",
               "position": [
-                -0.72,
+                -0.6475,
                 0,
-                0.2
+                0.13
               ],
               "rotation": [
                 0,
@@ -2091,5 +2991,18 @@
       "    return head.Position.X > 0.95f || head.Forward.X < 0 || XMath.Abs(head.Position.Y) > 0.28f;",
       "}"
     ]
-  }
+  },
+  "checks": [
+    {
+      "name": "頭の高さ",
+      "target": "c0000001-0000-0000-0000-000000000011",
+      "quantity": "height",
+      "formula": "",
+      "value": 0.13,
+      "basis": "Exact",
+      "source": "水と同じ密度の体は、浮きも沈みもしないので、高さは変わらない",
+      "window": 0,
+      "from": 0
+    }
+  ]
 }

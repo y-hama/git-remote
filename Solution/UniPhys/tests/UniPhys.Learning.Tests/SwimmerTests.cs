@@ -79,6 +79,27 @@ public sealed class SwimmerTests : IDisposable
         Assert.True((world.Posture().Center - start).Length < 1e-4);
     }
 
+    /// <summary>重りを持つ中立の体は、流体の計算で動かさずに置くと、沈まず傾かない。</summary>
+    [Fact]
+    public void 動かさない泳ぐロボットは流体の計算で沈まず傾かない()
+    {
+        var setup = Load();
+        using var world = World(setup, 1, true);
+        using var actions = Accelerator.Allocate1D<float>(2);
+        using var rewards = Accelerator.Allocate1D<float>(1);
+        using var ends = Accelerator.Allocate1D<int>(1);
+        actions.MemSetToZero();
+        var (start, _) = world.Posture();
+        for (var i = 0; i < 48; i++)
+            world.Act(actions.View, rewards.View, ends.View);
+        var (end, turn) = world.Posture();
+        var forward = turn.Rotate(new Vector3D(1, 0, 0));
+        var side = turn.Rotate(new Vector3D(0, 1, 0));
+        Assert.InRange(end.Z - start.Z, -0.01, 0.01);
+        Assert.InRange(forward.Z, -0.05, 0.05);
+        Assert.InRange(side.Z, -0.05, 0.05);
+    }
+
     [Fact]
     public void 流体で学ぶ設定は保存して読み込める()
     {

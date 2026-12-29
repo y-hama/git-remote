@@ -1,7 +1,8 @@
 ﻿# ビルド済みの UniPhys を起動し、専用の画面で開く。ビルドはしない（build.bat で行う）。画面を閉じると、すべて終わる。直下の run.bat から呼ばれる。使い方: run.bat [シーンファイル] [-Cpu] [-NoBrowser]
 # 画面を開かずに、デモの速さを測る: run.bat -Speed [シーンの名前の一部] [-Cpu]
 # 同じデモをたくさん並べた時の速さを測る: run.bat -Many [シーンの名前の一部] [-Cpu]
-param([string]$Scene = "", [switch]$Cpu, [switch]$NoBrowser, [switch]$Speed, [switch]$Many)
+# 速さと、GPU と CPU の結果の一致をまとめて測り、前回と比べる報告を作る: run.bat -Measure [シーンの名前の一部]（scripts\measure.bat はビルドから行う）
+param([string]$Scene = "", [switch]$Cpu, [switch]$NoBrowser, [switch]$Speed, [switch]$Many, [switch]$Measure)
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
@@ -12,7 +13,7 @@ if (-not (Get-Command dotnet -ErrorAction SilentlyContinue) -or -not (dotnet --l
 if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
     Write-Host "注意: FFmpeg が見つかりません。録画（M2 以降）で必要です。" -ForegroundColor Yellow
 }
-if ($Scene -and -not $Speed -and -not $Many) { $Scene = (Resolve-Path $Scene).Path }
+if ($Scene -and -not $Speed -and -not $Many -and -not $Measure) { $Scene = (Resolve-Path $Scene).Path }
 $root = Split-Path $PSScriptRoot
 Set-Location $root
 
@@ -66,6 +67,18 @@ $changed = Get-ChildItem src, config -Recurse -File |
 if ($changed) {
     Write-Host "注意: 前回のビルドの後に、ソースが変わっています。新しい内容を使うには、この画面を閉じて build.bat を実行してください。" -ForegroundColor Yellow
     if (-not [Console]::IsInputRedirected) { $null = Read-Host "前回ビルドしたまま起動するには、Enter を押してください" }
+}
+
+if ($Measure) {
+    $folder = Join-Path ([Environment]::GetFolderPath("LocalApplicationData")) "UniPhys\measure\$(Get-Date -Format 'yyyy-MM-dd_HH-mm-ss')"
+    & dotnet "src/UniPhys.Backend/bin/Release/net10.0/UniPhys.Backend.dll" "--contentRoot=$root/src/UniPhys.Backend" "--folder=$root/scenes" "--cpu=$($Cpu.IsPresent)" "--measure=$Scene" "--out=$folder"
+    $result = $LASTEXITCODE
+    $report = Join-Path $folder "report.html"
+    if (Test-Path $report) {
+        Start-Process $report
+        Start-Process explorer.exe "/select,`"$report`""
+    }
+    exit $result
 }
 
 if ($Speed -or $Many) {

@@ -102,13 +102,16 @@ public static class Mapping
         var data = new SceneData
         {
             Revision = state.Revision, ActiveCamera = scene.View.ActiveCamera.ToProto(),
-            Operable = Controls.Fits(scene), ShowGrid = scene.View.ShowGrid, ShowAxes = scene.View.ShowAxes, AmbientLight = scene.View.AmbientLight, IndirectLight = scene.View.IndirectLight, ShowHeat = scene.View.ShowHeat, ShowTrail = scene.View.ShowTrail, Denoise = scene.View.Denoise, AutoExposure = scene.View.AutoExposure, ExposureStops = scene.View.ExposureStops, Surroundings = (Contracts.Surroundings)scene.View.Surroundings, SurroundingsLux = scene.View.SurroundingsLux, SunElevation = scene.View.SunElevation, SunAzimuth = scene.View.SunAzimuth, Turbidity = scene.View.Turbidity, SurroundingsImage = scene.View.SurroundingsImage, SurroundingsTurn = scene.View.SurroundingsTurn, SurroundingsImages = { Rendering.Skies.Images() }, LightSpeed = scene.View.LightSpeed ?? 0, Glow = scene.View.Glow ?? 0, HeatRange = scene.View.HeatRange is { } range ? new() { Low = range.Low, High = range.High } : null, Path = state.Path ?? "", Method = (Method)scene.Method, Detail = scene.Detail, Gravity = scene.Gravity.ToProto(),
+            Operable = Controls.Fits(scene), ShowGrid = scene.View.ShowGrid, Follow = scene.View.Follow, ShowAxes = scene.View.ShowAxes, AmbientLight = scene.View.AmbientLight, IndirectLight = scene.View.IndirectLight, ShowHeat = scene.View.ShowHeat, ShowTrail = scene.View.ShowTrail, Denoise = scene.View.Denoise, AutoExposure = scene.View.AutoExposure, ExposureStops = scene.View.ExposureStops, Surroundings = (Contracts.Surroundings)scene.View.Surroundings, SurroundingsLux = scene.View.SurroundingsLux, SunElevation = scene.View.SunElevation, SunAzimuth = scene.View.SunAzimuth, Turbidity = scene.View.Turbidity, SurroundingsImage = scene.View.SurroundingsImage, SurroundingsTurn = scene.View.SurroundingsTurn, SurroundingsImages = { Rendering.Skies.Images() }, LightSpeed = scene.View.LightSpeed ?? 0, Glow = scene.View.Glow ?? 0, HeatRange = scene.View.HeatRange is { } range ? new() { Low = range.Low, High = range.High } : null, Path = state.Path ?? "", Method = (Method)scene.Method, Detail = scene.Detail, Gravity = scene.Gravity.ToProto(),
             Medium = new()
             {
                 Kind = (int)scene.Medium.Kind, Temperature = scene.Medium.Temperature, Pressure = scene.Medium.Pressure, Density = scene.Medium.Density,
                 Viscosity = scene.Medium.Viscosity, Flow = scene.Medium.Flow.ToProto(), Roughness = scene.Medium.Roughness,
             },
         };
+        data.Checks.Add(scene.Checks.Select(c => new CheckData { Name = c.Name, Target = c.Target.ToString(), Quantity = c.Quantity, Formula = c.Formula, Value = c.Value, Basis = (int)c.Basis, Source = c.Source, Window = c.Window, From = c.From }));
+        data.CheckQuantities.Add(Checks.Quantities.Select(q => new CheckOption { Key = q.Key, Name = new LocalizedText(q.Ja, q.En).ToProto(), Unit = q.Unit }));
+        data.CheckFormulas.Add(Checks.Formulas.Select(f => new CheckOption { Key = f.Key, Name = new LocalizedText(f.Ja, f.En).ToProto() }));
         foreach (var m in Materials.All(scene))
         {
             var material = new MaterialData { Key = m.Key, Name = m.Name.ToProto(), Density = m.Density, Young = m.Young, Poisson = m.Poisson, Custom = m.Custom };
@@ -235,6 +238,12 @@ public static class Mapping
                 break;
             case EditItem.KindOneofCase.SetMethod when Enum.IsDefined((ElasticMethod)item.SetMethod):
                 yield return new SceneEdit.SetMethod((ElasticMethod)item.SetMethod);
+                break;
+            case EditItem.KindOneofCase.AddCheck when item.AddCheck is var c && Enum.IsDefined((CheckBasis)c.Basis):
+                yield return new SceneEdit.AddCheck(new(c.Name, ParseId(c.Target), c.Quantity, c.Formula, c.Value, (CheckBasis)c.Basis, c.Source, c.Window, c.From));
+                break;
+            case EditItem.KindOneofCase.RemoveCheck:
+                yield return new SceneEdit.RemoveCheck(item.RemoveCheck);
                 break;
             case EditItem.KindOneofCase.SetDetail:
                 yield return new SceneEdit.SetDetail(item.SetDetail);

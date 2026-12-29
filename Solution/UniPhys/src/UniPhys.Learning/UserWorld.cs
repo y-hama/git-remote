@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using ILGPU;
 using ILGPU.Algorithms;
 using ILGPU.Runtime;
@@ -34,7 +35,7 @@ public sealed class UserWorld : ILearningWorld
     /// <summary>物に力を出させる行動。無ければ null。</summary>
     private readonly Action<ArrayView<float>, int>? push;
     /// <summary>画面に出すための、力の行動の一覧。</summary>
-    private readonly IReadOnlyList<(Guid Body, int Action, Setup.Thrust Thrust, QuaternionD Start)> thrusts = [];
+    private readonly IReadOnlyList<(Guid Body, int Action, Setup.Thrust Thrust, QuaternionD Start, float Most)> thrusts = [];
     private readonly int jointActions;
     private readonly Action<ArrayView<int>, ArrayView<float>>? change;
     private readonly Action<Index1D, Counts, int, ArrayView<Move>, ArrayView<float>, ArrayView<float>, ArrayView<JointGoal>> aim;
@@ -43,6 +44,8 @@ public sealed class UserWorld : ILearningWorld
     private readonly ArrayView<Move> moves;
     private readonly List<(Action<ArrayView<int>, ArrayView<float>> Change, int Set, float X, float Y)> scatters = [];
     private readonly Action<Index1D, uint, uint, int, float, float, ArrayView<float>> strew;
+    private readonly Action<Index1D, int, int, float, ArrayView<float>, ArrayView<float>, ArrayView<float>> average;
+    private readonly ArrayView<float> started, judged;
     private readonly ArrayView<float> shifts;
     private readonly (float Joint, float Lift, float Speed, float Turn) vary;
     private uint restarts;
@@ -92,8 +95,10 @@ public sealed class UserWorld : ILearningWorld
             foreach (var p in pushes)
             {
                 var (d, a) = (p.Thrust.Direction, p.Thrust.At);
-                if (!(d.X * d.X + d.Y * d.Y + d.Z * d.Z > 1e-12f) || !float.IsFinite(d.X + d.Y + d.Z + a.X + a.Y + a.Z + p.Most))
+                if (!(d.X * d.X + d.Y * d.Y + d.Z * d.Z > 1e-12f) || !float.IsFinite(d.X + d.Y + d.Z + a.X + a.Y + a.Z + p.Most + p.Thrust.Least) || p.Thrust.Least > p.Most)
                     throw new UserCodeException("Push と Spin の向き、点、大きさを確かめてください（向きは 0 にできません）");
+                if (p.Thrust.Blades is { } r && (!(r.Diameter > 0 && r.Ct > 0 && r.Cp >= 0 && r.Advance > (float)RotorSpec.Flat) || r.Turn is not (1 or -1) || p.Most <= 0))
+                    throw new UserCodeException("Rotor の大きさ、直径、係数、回る向き（1 か -1）を確かめてください");
                 if (p.Thrust.World && (a.X != 0 || a.Y != 0 || a.Z != 0))
                     throw new UserCodeException("力を加える点（atX、atY、atZ）は、物と一緒に回る力（world を付けない）にだけ指定できます");
             }
@@ -107,7 +112,7 @@ public sealed class UserWorld : ILearningWorld
                 ? Deed(names.Bodies[pushes.First(p => p.Action == i).Body], t)
                 : names.Joints[chosen.First(c => c.Action == i).Joint])];
             ActionBodies = [.. chosen.Select(m => (Guid?)names.JointIds[m.Joint]).Concat(pushes.Select(p => (Guid?)names.BodyIds[p.Body])).Take(1)];
-            thrusts = [.. pushes.Select(p => (names.BodyIds[p.Body], p.Action, p.Thrust, scene.WorldPose(names.BodyIds[p.Body]).Rotation))];
+            thrusts = [.. pushes.Select(p => (names.BodyIds[p.Body], p.Action, p.Thrust, scene.WorldPose(names.BodyIds[p.Body]).Rotation, p.Most))];
 
             IReadOnlyList<Variation> varied = free ? [] : variations ?? [];
             Reserve = Disturbance.ReserveOf(varied);
@@ -126,6 +131,8 @@ public sealed class UserWorld : ILearningWorld
                 return buffer.View;
             }
             var state = StateLayout.Size(this.scene.Bodies.Count, joints.Count);
+            (started, judged) = (Take<float>((long)worlds * state), Take<float>((long)worlds * state));
+            average = launcher.Load<int, int, float, ArrayView<float>, ArrayView<float>, ArrayView<float>>(AverageKernel);
             moves = Take<Move>(jointActions);
             if (jointActions > 0)
                 moves.CopyFromCPU(chosen);
@@ -167,10 +174,14 @@ public sealed class UserWorld : ILearningWorld
             if (pushes.Length > 0)
                 push = physics.Pusher([.. pushes.Select(p =>
                 {
-                    var direction = new Vector3D(p.Thrust.Direction.X, p.Thrust.Direction.Y, p.Thrust.Direction.Z).Normalized() * (p.Most * Reserve);
+                    var unit = new Vector3D(p.Thrust.Direction.X, p.Thrust.Direction.Y, p.Thrust.Direction.Z).Normalized();
                     var at = new Vector3D(p.Thrust.At.X, p.Thrust.At.Y, p.Thrust.At.Z);
-                    var (force, moment) = p.Thrust.Spin ? (Vector3D.Zero, direction) : (direction, Vector3D.Cross(at, direction));
-                    return (names.BodyIds[p.Body], p.Action, force, moment, p.Thrust.World);
+                    // 行動の 0 で出す力（middle）と、±1 で足し引きする力。
+                    var half = unit * ((p.Most - p.Thrust.Least) / 2.0 * Reserve);
+                    var middle = unit * ((p.Most + p.Thrust.Least) / 2.0 * Reserve);
+                    PushForce Of(Vector3D d) => p.Thrust.Spin ? new(Vector3D.Zero, d) : new(d, Vector3D.Cross(at, d));
+                    var rotor = p.Thrust.Blades is { } r ? new RotorSpec(r.Diameter, r.Ct, r.Cp, r.Advance, Math.Sign(r.Turn), r.Ground, at) : null;
+                    return (names.BodyIds[p.Body], p.Action, Of(half), Of(middle), p.Thrust.World, rotor);
                 })]);
             // 実際の流体では、始まりのばらつきは使わず、毎回シーンの初めから試す。
             if (!free && !fluid && setup.Variation is { } v)
@@ -301,7 +312,8 @@ public sealed class UserWorld : ILearningWorld
         {
             // 始まりからの回転。
             var turn = turns.TryGetValue(t.Body, out var now) ? now * t.Start.Conjugate() : QuaternionD.Identity;
-            var direction = new Vector3D(t.Thrust.Direction.X, t.Thrust.Direction.Y, t.Thrust.Direction.Z).Normalized() * Math.Clamp(actions[t.Action], -1f, 1f);
+            var direction = new Vector3D(t.Thrust.Direction.X, t.Thrust.Direction.Y, t.Thrust.Direction.Z).Normalized()
+                * ((t.Most + t.Thrust.Least + Math.Clamp(actions[t.Action], -1f, 1f) * (t.Most - t.Thrust.Least)) / 2 / Math.Max(Math.Abs(t.Most), Math.Max(Math.Abs(t.Thrust.Least), 1e-6f)));
             var at = new Vector3D(t.Thrust.At.X, t.Thrust.At.Y, t.Thrust.At.Z);
             return new PushMark(t.Body, t.Thrust.World ? direction : turn.Rotate(direction), turn.Rotate(at), t.Thrust.Spin);
         })];
@@ -396,6 +408,7 @@ public sealed class UserWorld : ILearningWorld
             unit.Actions.CopyTo(unit.Before);
             actions.SubView(0, Worlds * Actions).CopyTo(unit.Actions);
             through.Remember(unit.Actions, unit.Ages);
+            Mark();
             for (var i = 0; i < every; i++)
             {
                 through.Send(i, unit.Ages);
@@ -430,6 +443,7 @@ public sealed class UserWorld : ILearningWorld
     {
         if (command is not null)
             aim(Worlds * jointActions, new(jointActions, Actions), layout.Bodies * StateLayout.Body, moves, unit.First, actions, goals);
+        Mark();
         unit.Actions.CopyTo(unit.Before);
         actions.SubView(0, Worlds * Actions).CopyTo(unit.Actions);
         command?.Invoke(goals);
@@ -446,8 +460,29 @@ public sealed class UserWorld : ILearningWorld
     internal void Finish(ArrayView<float> rewards, ArrayView<int> ends)
     {
         Sense();
-        code.Judge(Worlds, unit, new() { Rewards = rewards, Ends = ends, LastSteps = lastSteps });
+        // 採点に使う速度は、判断の区切りの間の平均にする。区切りの瞬間の値だけを数えると、区切りに合わせた小刻みな動きが、
+        // 実際の進みより大きく採点される。観測（次の Observe）は、今の瞬間の値のまま。
+        // 学んだ動きで動かすだけの時（free）は採点しないので、求めない。
+        var scored = unit;
+        if (!free)
+        {
+            average(Worlds * layout.Bodies, layout.Bodies, layout.State, layout.Time, started, unit.States, judged);
+            scored.States = judged;
+        }
+        code.Judge(Worlds, scored, new() { Rewards = rewards, Ends = ends, LastSteps = lastSteps });
     }
+
+    /// <summary>判断の区切りの始まりの状態を残す。</summary>
+    private void Mark()
+    {
+        if (!free)
+            unit.States.SubView(0, started.Length).CopyTo(started);
+    }
+
+    internal void KeepTally() => physics.KeepTally();
+
+    /// <summary>1つ目の世界の、確かめに使う今の状態。</summary>
+    internal WorldView View() => new(Poses().ToImmutableDictionary(p => p.Id, p => p.Pose), physics.Reports().ToImmutableDictionary(r => r.Id, r => r.Report), new WorldReport(0, 0, 0, 0, 0, 0, 0));
 
     /// <summary>1つ目の世界の、今の様子。画面に出す。</summary>
     public IEnumerable<(Guid Id, Pose Pose)> Poses() => physics.Poses();
@@ -514,6 +549,32 @@ public sealed class UserWorld : ILearningWorld
     }
 
     // ---- カーネル ----
+
+    /// <summary>物の速度を、区切りの間に進んだ距離 ÷ 時間に置き換えた状態を作る。</summary>
+    private static void AverageKernel(Index1D index, int bodies, int state, float time, ArrayView<float> started, ArrayView<float> states, ArrayView<float> to)
+    {
+        int world = index / bodies, body = index % bodies;
+        long from = (long)world * state;
+        // 世界の最初の物が、関節などの残りの値も写す。
+        if (body == 0)
+            for (var i = bodies * StateLayout.Body; i < state; i++)
+                to[from + i] = states[from + i];
+        var at = from + body * StateLayout.Body;
+        for (var i = 0; i < StateLayout.Body; i++)
+            to[at + i] = states[at + i];
+        float x = states[at] - started[at], y = states[at + 1] - started[at + 1], z = states[at + 2] - started[at + 2];
+        var v = at + StateLayout.Velocity;
+        float fastest = XMath.Max(
+            started[v] * started[v] + started[v + 1] * started[v + 1] + started[v + 2] * started[v + 2],
+            states[v] * states[v] + states[v + 1] * states[v + 1] + states[v + 2] * states[v + 2]);
+        // 条件の動きで置き直された物は、進んだ距離が速度にならないので、今の値のままにする。
+        var most = 2 * XMath.Sqrt(fastest) * time + 0.02f;
+        if (x * x + y * y + z * z > most * most)
+            return;
+        to[v] = x / time;
+        to[v + 1] = y / time;
+        to[v + 2] = z / time;
+    }
 
     private static void AimKernel(Index1D index, Counts n, int jointsAt, ArrayView<Move> moves, ArrayView<float> first, ArrayView<float> chosen, ArrayView<JointGoal> goals)
     {

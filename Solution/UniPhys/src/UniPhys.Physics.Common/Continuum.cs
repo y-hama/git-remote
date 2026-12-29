@@ -97,6 +97,27 @@ public sealed record ContinuumBody(ElasticMaterial Material, Func<Vector3D, bool
     /// <summary>表面の三角形。あれば、格子で表した形でも、表面までの距離はここから正確に求める。</summary>
     public NearestSurface? Faces { get; init; }
     public ContactRule Contact { get; init; } = new();
+    /// <summary>
+    /// この物体（直方体）の内側に other が丸ごと入っているか。同じ「一体」の中で入っていれば、other は中の重りなどで、
+    /// 水や空気には触れない。
+    /// </summary>
+    public bool Encloses(ContinuumBody other)
+    {
+        if (Exact is not { } box || box.Shape.Form.Kind != SolidKind.Box || other.Exact is null)
+            return false;
+        var (half, back) = (box.Shape.Form.Size, box.Pose.Inverse());
+        var (shape, pose) = other.Exact.Value;
+        for (var corner = 0; corner < 8; corner++)
+        {
+            // 直方体は、回した向きのままの角で調べる。ほかの形は、囲む直方体の角で調べる。
+            Vector3D Pick(Vector3D low, Vector3D high) => new((corner & 1) == 0 ? low.X : high.X, (corner & 2) == 0 ? low.Y : high.Y, (corner & 4) == 0 ? low.Z : high.Z);
+            var at = shape.Form.Kind == SolidKind.Box ? pose.Transform(Pick(shape.Form.Size * -1, shape.Form.Size)) : Pick(other.Min, other.Max);
+            var p = back.Transform(at);
+            if (Math.Abs(p.X) > half.X * (1 + 1e-9) || Math.Abs(p.Y) > half.Y * (1 + 1e-9) || Math.Abs(p.Z) > half.Z * (1 + 1e-9))
+                return false;
+        }
+        return true;
+    }
     /// <summary>動かない（質量 → ∞ の極限）。</summary>
     public bool Fixed { get; init; }
     /// <summary>電荷 [C]。物体の中に一様に分布し、物体の中を動かない。</summary>

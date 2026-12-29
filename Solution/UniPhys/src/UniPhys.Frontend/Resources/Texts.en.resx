@@ -67,6 +67,8 @@
   <data name="Display" xml:space="preserve"><value>Display</value></data>
   <data name="FitView" xml:space="preserve"><value>Fit the selection</value></data>
   <data name="ShowGrid" xml:space="preserve"><value>Show grid</value></data>
+  <data name="Follow" xml:space="preserve"><value>Follow</value></data>
+  <data name="FollowHint" xml:space="preserve"><value>The camera moves with the selected object (or the first moving one). Does not affect physics</value></data>
   <data name="ShowAxes" xml:space="preserve"><value>Show axes</value></data>
   <data name="AmbientLight" xml:space="preserve"><value>Ambient lighting</value></data>
   <data name="AmbientLightHint" xml:space="preserve"><value>Adds light so the whole scene is visible. When off, only light sources illuminate the scene. Does not affect physics</value></data>
@@ -649,4 +651,27 @@
   <data name="VariationsClose" xml:space="preserve"><value>Close</value></data>
   <data name="Compare_variations" xml:space="preserve"><value>Reality-gap settings</value></data>
   <data name="VariationsBody" xml:space="preserve"><value>Objects and joints</value></data>
+  <data name="StatCheck" xml:space="preserve"><value>Checks</value></data>
+  <data name="CheckComputed" xml:space="preserve"><value>Computed</value></data>
+  <data name="CheckExpected" xml:space="preserve"><value>Reference</value></data>
+  <data name="CheckError" xml:space="preserve"><value>Error</value></data>
+  <data name="CheckBasis0" xml:space="preserve"><value>Exact law</value></data>
+  <data name="CheckBasis1" xml:space="preserve"><value>Theory</value></data>
+  <data name="CheckBasis2" xml:space="preserve"><value>Measured</value></data>
+  <data name="CheckBasis3" xml:space="preserve"><value>Upper bound</value></data>
+  <data name="CheckSource" xml:space="preserve"><value>Source</value></data>
+  <data name="CheckWindow" xml:space="preserve"><value>Averaging time [s]</value></data>
+  <data name="CheckFrom" xml:space="preserve"><value>Compare from [s]</value></data>
+  <data name="CheckValue" xml:space="preserve"><value>Value (SI) or coefficient</value></data>
+  <data name="CheckQuantity" xml:space="preserve"><value>Quantity</value></data>
+  <data name="CheckFormula" xml:space="preserve"><value>Reference</value></data>
+  <data name="CheckAdd" xml:space="preserve"><value>Add check</value></data>
+  <data name="CheckSelect" xml:space="preserve"><value>Select an object or group to check.</value></data>
+  <data name="CheckHint" xml:space="preserve"><value>Overlays known answers on computed values. Solid: computed, dashed: reference. Recorded while playing.</value></data>
+  <data name="CheckRemove" xml:space="preserve"><value>Remove</value></data>
+  <data name="CheckKind" xml:space="preserve"><value>Kind</value></data>
+  <data name="CheckName" xml:space="preserve"><value>Name</value></data>
+  <data name="CheckUnavailable" xml:space="preserve"><value>This quantity cannot be measured by the current solver.</value></data>
+  <data name="CheckWithin" xml:space="preserve"><value>Within the bound</value></data>
+  <data name="CheckOver" xml:space="preserve"><value>⚠ Over the bound</value></data>
 </root>

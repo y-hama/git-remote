@@ -261,11 +261,14 @@ public static class Aerodynamics<T, TReal> where T : unmanaged, INumber<T> where
     /// <summary>有限の幅の板の、循環による揚力の割合。slender は、翼幅 ÷ 翼弦。無限に長い板で 1（揚力線の考え方）。</summary>
     private static T Span(T slender) => slender / (slender + N(0.6));
 
+    /// <summary>有限の幅の翼の、回転による循環の割合（Helmbold の式の、無限に長い翼に対する割合）。slender は、翼幅 ÷ 翼弦。</summary>
+    private static T Finite(T slender) => slender / (N(2) + TReal.Sqrt(N(4) + slender * slender));
+
     /// <summary>
     /// 薄い板の、準定常の力とモーメント。落ちる板の研究の式（Andersen, Pesavento &amp; Wang (2005)）を、3次元の板へ広げる。
     /// 係数は同じ研究の力の測定と模型の値の範囲（CT = 1.2、CR = 1.4、抗力 0.1～2.0）。回転への抵抗 μ1 = 0.05、μ2 = 0.02 は、
     /// 水中の3つの板と空気中のカード1枚の測定に合うように決めた。
-    /// 有限の幅は、揚力の割合と、まっすぐ当たる時の抗力の測定値（Hoerner）で入れる。付加質量は <see cref="Carried"/>。
+    /// 有限の幅は、揚力の割合（回転の分は Helmbold の式）、揚力にともなう誘導抗力（揚力線理論）、まっすぐ当たる時の抗力の測定値（Hoerner）で入れる。付加質量は <see cref="Carried"/>。
     /// </summary>
     private static void Plate(WettedShape<T> shape, Surroundings<T> around, Vec3<T> velocity, Vec3<T> angular, out Vec3<T> force, out Vec3<T> moment)
     {
@@ -281,6 +284,9 @@ public static class Aerodynamics<T, TReal> where T : unmanaged, INumber<T> where
         var (u1, u2, w) = (Vec3<T>.Dot(velocity, first), Vec3<T>.Dot(velocity, second), Vec3<T>.Dot(velocity, normal));
         var across = TReal.Sqrt(u1 * u1 + u2 * u2);
         var whole = T.Max(a1, a2) / T.Min(a1, a2);
+        // 循環による揚力の合計と、流れに直角な向きの翼幅²（誘導抗力に使う）。
+        var lifted = default(Vec3<T>);
+        var breadth = area;
         if (speed > T.Zero)
         {
             // まっすぐ当たる時の抗力: 正方形 1.17、長い板は Hoerner の値（幅が無限で 2.0）。
@@ -298,7 +304,8 @@ public static class Aerodynamics<T, TReal> where T : unmanaged, INumber<T> where
             {
                 var way = (first * u1 + second * u2) * (T.One / across);
                 var lift = rho * area * N(1.2) * Span(a1 * a2 / (chord * chord)) * across * w / speed;
-                force += (way * w - normal * across) * lift;
+                lifted = (way * w - normal * across) * lift;
+                breadth = area * (a1 * a2 / (chord * chord));
             }
             // 遅い流れの粘性の抵抗（Hölzer & Sommerfeld の式の、Stokes の領域の項）。
             var equal = Pow(shape.Volume * N(3 / (4 * Math.PI)), N(1.0 / 3));
@@ -315,10 +322,17 @@ public static class Aerodynamics<T, TReal> where T : unmanaged, INumber<T> where
             var axis = i == 0 ? first : second;
             var (chord, half) = i == 0 ? (a2, a1) : (a1, a2);
             var turn = Vec3<T>.Dot(angular, axis);
-            var share = Span(half / chord);
-            force += Vec3<T>.Cross(axis, velocity) * (rho * N(1.4) * area * chord * turn * share);
+            var share = Finite(half / chord);
+            lifted += Vec3<T>.Cross(axis, velocity) * (rho * N(1.4) * area * chord * turn * share);
             var resisted = N(Math.PI) * rho * chord * chord * chord * (N(0.05) * speed + N(0.02) * chord * T.Abs(turn)) * turn * N(2) * half;
             moment += axis * -(resisted * share);
+        }
+        if (speed > T.Zero)
+        {
+            // 有限の幅の翼は、端から渦を引くので、揚力 L に対して抗力 L² / (π × 動圧 × 翼幅²) が増える（揚力線理論の誘導抗力）。
+            var aside = lifted - velocity * (Vec3<T>.Dot(lifted, velocity) / (speed * speed));
+            var induced = Vec3<T>.Dot(aside, aside) / (N(0.5 * Math.PI) * rho * speed * speed * breadth);
+            force += lifted - velocity * (induced / speed);
         }
         var around3 = Vec3<T>.Dot(angular, normal);
         if (T.Abs(around3) > T.Zero)

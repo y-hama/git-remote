@@ -81,7 +81,7 @@ public sealed class SceneWorld : IWorld
     /// <summary>ひもが触れる、式で表せない形の剛体の、距離を持つ格子の間隔 [m]。</summary>
     private const double cordSpacing = 0.005;
     private readonly RigidSolver? solids;
-    /// <summary>剛体の動き。水と熱が無いシーンでは、学習と同じ <see cref="ScreenBatch"/>、ほかは <see cref="solids"/>。</summary>
+    /// <summary>剛体の動き。関節のある水などの、移していない組み合わせが無いシーンでは、学習と同じ <see cref="ScreenBatch"/>、ほかは <see cref="solids"/>。</summary>
     private readonly IRigidMotion? motion;
     private readonly (SceneObject Node, RigidJoint Joint, Pose Start)[] joints = [];
     /// <summary>関節の特性の、今の値。モーターの項目は、再生中にも変わる。</summary>
@@ -202,7 +202,7 @@ public sealed class SceneWorld : IWorld
             {
                 var side = i.Shape.Max - i.Shape.Min;
                 // 式で表せる形は格子を使わない。ただし極端に薄い物体は、時間刻みが短くなりすぎる。
-                if (i.Body.Exact is { } exact && (i.Body.Fixed || exact.Shape.Scale > 0.002 * exact.Shape.Radius))
+                if (i.Body.Exact is { } exact && (i.Body.Fixed || exact.Shape.Scale > 0.0003 * exact.Shape.Radius))
                     return exact.Shape.Scale;
                 var size = Math.Max(i.Shape.HalfThickness / detail.RigidCells, Math.Sqrt(2 * (side.X * side.Y + side.Y * side.Z + side.Z * side.X) / detail.SurfaceCells));
                 return i.Body.Exact is null && i.Shape.HalfThickness >= 1.5 * size ? size
@@ -283,22 +283,24 @@ public sealed class SceneWorld : IWorld
                 || rigid[k].Body.Fixed && lifetimes[k] != Lifetime.Always).ToHashSet();
             var wet = field as IElasticMatter;
             wet?.Wet();
-            water = new(accelerator, material, fluid.Shape, trait.Vector("velocity"), gravity, solids, [.. rigid.Select(i => (i.Shape.Min, i.Shape.Max, i.Body.Fixed))], [.. movers.Select(m => m.Members)], detail.WaterCells, idle,
+            water = new(accelerator, material, fluid.Shape, trait.Vector("velocity"), gravity, motion as IRigidBodies, [.. rigid.Select(i => (i.Shape.Min, i.Shape.Max, i.Body.Fixed))], [.. movers.Select(m => m.Members)], detail.WaterCells, idle,
                 fluid.Node.Trait(TraitKeys.Heat) is not { } warm ? null : new(warm.Real("conductivity"), warm.Real("capacity"), trait.Real("expansion"), _ => warm.Real("temperature"))
                 {
                     Emissivity = warm.Real("emissivity"), Outside = new(warm.Real("surroundings"), warm.Real("transfer")),
                     Thickening = trait.Real("thickening") is > 0 and var tenfold ? (tenfold, warm.Real("temperature")) : null,
                     Curves = WaterCurvesOf(scene, fluid.Node, trait, warm),
                 }, held: held, soft: wet, softBodies: [.. elastic.Where((_, k) => softPresent[k]).Select(i => i.Body)]);
+            // 同じ「一体」の直方体の内側にある部品は、水に触れないので、厚さの制限も表面張力の注意も要らない。
+            var buried = rigid.Where(i => i.Group is { } whole && rigid.Any(o => o != i && o.Group == whole && o.Body.Encloses(i.Body))).ToHashSet();
             foreach (var i in rigid.Concat(elastic))
-                if (i.Shape.HalfThickness < water.CellSize * (i.Body.Fixed ? 0.75 : 1.5))
+                if (i.Shape.HalfThickness < water.CellSize * (i.Body.Fixed ? 0.75 : 1.5) && !buried.Contains(i))
                 {
                     var thin = new LocalizedText($"{2 * i.Shape.HalfThickness:G2}", $"{2 * i.Shape.HalfThickness:G2}");
                     var least = $"{water.CellSize * (i.Body.Fixed ? 1.5 : 3):G2}";
                     water.Dispose();
                     throw Fail(i, $"（厚さ {thin.Ja} m）は、流体の格子に比べて薄すぎるため計算できません。厚さを {least} m より大きくするか、容器を小さくしてください", $"(thickness {thin.En} m) is too thin for the grid of the fluid. Make it thicker than {least} m or use a smaller container");
                 }
-            var moving = rigid.Concat(elastic).Where(i => !i.Body.Fixed).ToArray();
+            var moving = rigid.Concat(elastic).Where(i => !i.Body.Fixed && !buried.Contains(i)).ToArray();
             thinnest = moving.MinBy(i => i.Shape.HalfThickness);
             finest = moving.Prepend(fluid)
                 .Select(i => (i.Node.Name, WaterLimit.OfTension(2 * i.Shape.HalfThickness, material.Density, gravity.Length, trait.Vector("velocity").Length)))
@@ -312,10 +314,10 @@ public sealed class SceneWorld : IWorld
                 var (node, trait) = (matter[k].Node, matter[k].Node.Trait(TraitKeys.Heat)!);
                 return new HeatedBody(k, BodyShape.Of(node, Pose.Identity, meshes)!, scene.WorldPose(node.Id), new(matter[k].Body.Material.Density, trait.Real("conductivity"), trait.Real("capacity"), trait.Real("emissivity")) { Latent = trait.Real("latent"), Melting = trait.Real("melting"), Expansion = trait.Real("linearExpansion") },
                     trait.Real("temperature"), new(trait.Real("surroundings"), trait.Real("transfer")), matter[k].Body.Material) { Curves = HeatCurvesOf(scene, node, trait) };
-            })], solids!, detail.HeatCells, water, field, rigid.Length);
+            })], Bodies, detail.HeatCells, water, field, rigid.Length);
         // 熱の計算より前に決まった、今は無い物。
         for (var i = 0; heat is not null && i < rigid.Length + elastic.Length; i++)
-            if (i < rigid.Length ? !solids!.Present(i) : !softPresent[i - rigid.Length])
+            if (i < rigid.Length ? !Bodies.Present(i) : !softPresent[i - rigid.Length])
                 heat.Show(i, false);
         sections = new(scene);
         var bodies = rigid.Concat(elastic).ToArray();
@@ -342,7 +344,9 @@ public sealed class SceneWorld : IWorld
                 gases.Submerged = true;
                 var (parts, width) = water.Wetness();
                 gases.Flood(parts, width, start: true);
-                water.Air = gases.Gauge;
+                var cell = water.CellSize;
+                water.Air = at => gases.Gauge(at, cell);
+                water.AirBase = () => gases.Base;
             }
             if (field is IElasticMatter soft)
             {
@@ -496,12 +500,13 @@ public sealed class SceneWorld : IWorld
         return new(Near(acting.Drive, wanted.Drive), Near(acting.Steer, wanted.Steer), Near(acting.Brake, wanted.Brake), wanted.Target);
     }
 
-    /// <summary>剛体のほかの物理が、弾性体、磁石、電荷、気体なら、たくさんの世界（学習）と同じ計算で動かす。扱えなければ null。</summary>
+    /// <summary>剛体のほかの物理が、弾性体、磁石、電荷、気体、熱、水なら、たくさんの世界（学習）と同じ計算で動かす。扱えなければ null。</summary>
     /// <remarks>弾性体とは力積をやり取りし（<see cref="RigidObstacles"/>）、磁石、電荷、気体の力は <see cref="ScreenBatch.Remote"/> で受ける。</remarks>
     private ScreenBatch? Alone(Scene scene, ContinuumBody[] bodies, IReadOnlyList<double> sizes, int[] group, Vector3D gravity)
     {
-        if (bodies.Length == 0 || fluid is not null || scene.Nodes.Values.OfType<SceneObject>().Any(n =>
-            Lifetime.Of(n) != Lifetime.Always || n.Trait(TraitKeys.Heat) is not null))
+        // 水の中の固体は力積をやり取りし、関節で伝わる分は Respond で求める。周りの媒質の力は、水の格子の外だけに働かせる。
+        if (bodies.Length == 0 || scene.Nodes.Values.OfType<SceneObject>().Any(n =>
+            Lifetime.Of(n) != Lifetime.Always))
             return null;
         try
         {
@@ -514,7 +519,9 @@ public sealed class SceneWorld : IWorld
                 natural = motions.NaturalTime;
             }
             // 電気の力は、弾性体と同じ所（ChargeWorld）で求めるので、カーネルには電荷を渡さない。
-            var shared = new ScreenBatch(Array.ConvertAll(bodies, b => b with { Charge = 0 }), group, gravity, [.. joints.Select(j => j.Joint)], medium: surrounding, cellSizes: sizes, naturalTime: natural);
+            var shared = new ScreenBatch(Array.ConvertAll(bodies, b => b with { Charge = 0 }), group, gravity, [.. joints.Select(j => j.Joint)], medium: surrounding, cellSizes: sizes, naturalTime: natural,
+                gridded: (fluid?.Shape.Min ?? default, fluid?.Shape.Max ?? default),
+                heated: scene.Nodes.Values.OfType<SceneObject>().Any(n => n.Trait(TraitKeys.Heat) is not null));
             // 形を格子で持つ物どうしの引力は CheckPull では分からないので、質量と位置でもう一度確かめる。
             if (!SceneBatch.Pulls(shared.Attractors()))
                 return shared;
@@ -613,7 +620,7 @@ public sealed class SceneWorld : IWorld
     {
         IMatter matter = (IElasticMatter)field!;
         // 水に接する面の圧力は、水の圧力の計算が伝える。気体は、剛体にも水にも覆われていない面に加える。
-        matter.Press(gases!, gases!.Press(matter.Read(), p => flooding?.Invoke(p) == true || Enumerable.Range(0, rigid.Length).Any(i => Present(i) && Bodies.Distance(i, p) < 0), elapsed));
+        matter.Press(gases!, gases!.Press(matter.Read(), p => Enumerable.Range(0, rigid.Length).Any(i => Present(i) && Bodies.Distance(i, p) < 0), elapsed, flooding));
     }
 
     /// <summary>条件の判定に今の状態を知らせ、決まった出入りと動きを、それぞれの計算に伝える。time だけ進む前に呼ぶ。</summary>
@@ -866,7 +873,7 @@ public sealed class SceneWorld : IWorld
             var h = Array.IndexOf(heated, i);
             // 押されても動きが変わらないように重くした物は、元の重さで示す。
             var scale = Weighted(i) ? 1 / SceneRules.Heavy : 1;
-            bodies[rigid[i].Node.Id] = new(velocity, angular, parts[i].Mass * scale, parts[i].KineticEnergy * scale, 0) { Temperature = h >= 0 ? heat!.States[h] : null, Melted = h >= 0 ? heat!.Melted[h] : null, Strain = h >= 0 ? heat!.Strains[h] : null, Circuit = circuits.TryGetValue(i, out var c) ? c : null };
+            bodies[rigid[i].Node.Id] = new(velocity, angular, parts[i].Mass * scale, parts[i].KineticEnergy * scale, 0) { Ground = motion is ScreenBatch counted ? counted.Tally(i) : null, Temperature = h >= 0 ? heat!.States[h] : null, Melted = h >= 0 ? heat!.Melted[h] : null, Strain = h >= 0 ? heat!.Strains[h] : null, Circuit = circuits.TryGetValue(i, out var c) ? c : null };
         }
         for (var i = 0; i < (cords?.Count ?? 0); i++)
         {
@@ -1001,7 +1008,7 @@ public sealed class SceneWorld : IWorld
         {
             var (worst, ratio) = bending.MaxBy(r => r.Ratio);
             yield return new(new("剛体の、省いた変形", "Neglected deformation of rigid bodies"), new("変形しない（硬さ → ∞）", "No deformation (stiffness → ∞)"),
-                new($"ヤング率、重さ、ぶつかった速さから見積もった変形 ÷ 大きさ。最大は「{worst.Node.Name}」", $"Deformation ÷ size estimated from Young's modulus, weight and impact speed; largest for \"{worst.Node.Name}\""), ratio, RigidLimit.Bound)
+                new($"ヤング率、重さ、ぶつかった速さから見積もった変形 ÷ 大きさ（重さの分は、両端で支えた時のたわみ。宙を飛ぶ物には大きめ）。最大は「{worst.Node.Name}」", $"Deformation ÷ size estimated from Young's modulus, weight and impact speed (the weight part assumes support at both ends, which overstates it for a body in flight); largest for \"{worst.Node.Name}\""), ratio, RigidLimit.Bound)
             {
                 Advice = new($"「{worst.Node.Name}」は剛体とみなすには柔らかすぎます。「変形」を「弾性体」にするか、ヤング率を見直してください", $"\"{worst.Node.Name}\" is too soft to be treated as rigid. Set its deformation to Elastic, or its Young's modulus to that of the real material"),
             };
@@ -1063,7 +1070,7 @@ public sealed class SceneWorld : IWorld
         if (water is not null && churned > 0)
             yield return new(new("水で失われたエネルギー", "Energy lost in the water"),
                 new($"全エネルギーの収支から消えた {churned:G3} J を、熱になったとみなした", $"{churned:G3} J missing from the energy budget is counted as heat"),
-                new("砕ける、混ざるなどの実際の損失と、格子で解くことによる数値の損失を、分けていない。後者は格子を細かくすると減る", "Real losses (breaking, mixing) and numerical losses of the grid are not separated; the latter shrinks on finer grids"));
+                new("水がぶつかる瞬間の損失は実際のもので、平らな衝突では理論と 2% 以内で合う。飛び散って何度もぶつかる間は、格子の数値の損失が加わる（水の塊の幅が8格子で、運動エネルギーの1割ほど。細かくすると減る）", "The loss at the moment water hits is real and matches impact theory within 2% for a flat impact. While splashes keep hitting, the grid adds numerical loss (about a tenth of the kinetic energy when the water is 8 cells wide; less on finer grids)"));
         if (motion?.Unfinished is { } short_ && (short_.Unsettled > 0 || short_.Cut > 0))
         {
             // 重力が1刻みで変える速さに比べた大きさ。解けたとみなす大きさを超える解き残しは、誤りとして知らせる。
@@ -1079,12 +1086,12 @@ public sealed class SceneWorld : IWorld
         if (water is not null && elastic.Length > 0)
         {
             var softest = elastic.MinBy(i => i.Body.Material.Lambda + i.Body.Material.Shear * 2 / 3)!;
-            var pressure = fluid!.Node.Trait(TraitKeys.Dynamics)!.Real("density") * gravity.Length * (fluid.Shape.Max.Z - fluid.Shape.Min.Z);
-            yield return new(new("水と弾性体", "Fluid and elastic bodies"), new("水の圧力の式に弾性体の重さと動きを入れて、同時に解く。水圧で弾性体の体積が縮む分は数えない。弾性体の表面で、水は滑る", "Solved together: the pressure equation of the water includes the mass and motion of the elastic bodies. Compression of the bodies by the water pressure is neglected; water slips on their surfaces"),
-                new($"水の深さの圧力 ÷ 体積弾性率。最も柔らかいのは「{softest.Node.Name}」。表面は格子1つ分ほどぼやけ、水の半分の密度の球の動き始めは理論より 4〜15% 速い", $"Pressure at the depth of the water ÷ bulk modulus; softest is \"{softest.Node.Name}\". Surfaces blur over about one cell: a sphere of half the density of water starts 4–15% faster than theory"),
+            var pressure = fluid!.Node.Trait(TraitKeys.Dynamics)!.Real("density") * gravity.Length * (fluid.Shape.Max.Z - fluid.Shape.Min.Z) + (gases?.Furthest ?? 0);
+            yield return new(new("水と弾性体", "Fluid and elastic bodies"), new("水の圧力の式に弾性体の重さと動きを入れて、同時に解く。水圧と、水面の上の気体の圧力で弾性体の体積が縮む分は数えない。弾性体の表面で、水は滑る", "Solved together: the pressure equation of the water includes the mass and motion of the elastic bodies. Compression of the bodies by the water pressure and by the gas above the water is neglected; water slips on their surfaces"),
+                new($"(水の深さの圧力 + 気体と外の圧力の差) ÷ 体積弾性率。最も柔らかいのは「{softest.Node.Name}」。表面は格子1つ分ほどぼやけ、水の半分の密度の球の動き始めは理論より 4〜15% 速い", $"(Pressure at the depth of the water + gas pressure above the outside one) ÷ bulk modulus; softest is \"{softest.Node.Name}\". Surfaces blur over about one cell: a sphere of half the density of water starts 4–15% faster than theory"),
                 pressure / (softest.Body.Material.Lambda + softest.Body.Material.Shear * 2 / 3), 0.01)
             {
-                Advice = new($"「{softest.Node.Name}」は柔らかいので、水圧で実際には縮みます。その縮みは計算していません", $"\"{softest.Node.Name}\" is soft enough to be squeezed by the water pressure, which is not computed"),
+                Advice = new($"「{softest.Node.Name}」は柔らかいので、水や気体の圧力で実際には縮みます。その縮みは計算していません", $"\"{softest.Node.Name}\" is soft enough to be squeezed by the water or gas pressure, which is not computed"),
             };
         }
         if (water is not null)
@@ -1203,8 +1210,8 @@ public sealed class SceneWorld : IWorld
             };
             if (plates)
                 yield return new(new("薄い板の舞い方", "How thin plates fall and flutter"),
-                    new("落ちる板の研究の式（Andersen, Pesavento & Wang (2005)）を3次元に広げ、付加質量を含む。水中の板3枚と空気中のカード1枚の測定と、揺れる・回るの別は合う。速さは約 3 割以内、回る速さは約 4 割以内の差。空気中のカードは、落ちる向きが測定（鉛直から 36°）より横に寝る（約 65°）。正方形に近い板は、測定と比べていない。板が何かに触れている間と、つないだ板は、付加質量を省く",
-                        "Falling-plate model (Andersen, Pesavento & Wang 2005) extended to 3D, with added mass. Matches flutter vs. tumble for three plates in water and one card in air; speeds within about 30%, rotation rates within about 40%. In air the card glides flatter (about 65 deg from vertical) than measured (36 deg). Not compared for near-square plates. Added mass is left out while a plate touches something or is joined"),
+                    new("落ちる板の研究の式（Andersen, Pesavento & Wang (2005)）を3次元に広げ、付加質量を含む。水中の板3枚と空気中のカード1枚の測定と、揺れる・回るの別は合う。速さは約 3 割以内、回る速さは約 4 割以内の差。空気中のカードは、落ちる向きが測定（鉛直から 36°）より横に寝る（約 57°）。正方形に近い板は、測定と比べていない。板が何かに触れている間と、つないだ板は、付加質量を省く",
+                        "Falling-plate model (Andersen, Pesavento & Wang 2005) extended to 3D, with added mass. Matches flutter vs. tumble for three plates in water and one card in air; speeds within about 30%, rotation rates within about 40%. In air the card glides flatter (about 57 deg from vertical) than measured (36 deg). Not compared for near-square plates. Added mass is left out while a plate touches something or is joined"),
                     new("測定にもとづく式", "Formulas from measurements"));
             if (SpinRatio() is { } spin)
                 yield return new(new("回る球の曲がる力", "Force curving a spinning ball"),

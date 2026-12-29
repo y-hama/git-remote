@@ -806,8 +806,13 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
 
     /// <summary>すべての固体の距離の表の点の数の目安。水の格子の数に対する倍率と、下限。</summary>
     private const double TablePointsPerCell = 16, LeastTablePoints = 16e6;
+    /// <summary>
+    /// 距離の表の間隔。格子の幅を1とする。表を線で補間すると角が丸まり、塞がれた体積がその分だけ小さくなって浮力が足りなくなる。
+    /// 1/2 では、一辺 6 格子ほどの沈んだ箱の浮力が 1〜2% 足りず、水と同じ密度の物が沈んだ。1/6 では 0.1% ほど。
+    /// </summary>
+    private const double TableSpacing = 1.0 / 6;
 
-    /// <summary>固体ごとに、表面までの距離の表を作る。表の間隔は格子の幅の半分。表が大きくなりすぎる固体だけ、粗くする。</summary>
+    /// <summary>固体ごとに、表面までの距離の表を作る。表の間隔は <see cref="TableSpacing"/>。表が大きくなりすぎる固体だけ、粗くする。</summary>
     /// <remarks>
     /// 表を補間すると、角の近くで間隔の 1/4 ほどずれる。間隔が格子の幅より粗いと、ずれが <see cref="Seam"/> を超え、
     /// 固体の中に、水の入る体積があるように見える格子ができる。そこに水がたまると、実際には無い速い流れが出て、時間の刻みも短くなる。
@@ -821,7 +826,7 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
         {
             var size = bodies[i].Max - bodies[i].Min;
             double Most(double h) => (size.X / h + 5) * (size.Y / h + 5) * (size.Z / h + 5);
-            var spacing = 0.5 * units.Length;
+            var spacing = TableSpacing * units.Length;
             while (Most(spacing) > points / bodies.Count)
                 spacing *= 1.05;
             var corner = bodies[i].Min - new Vector3D(1, 1, 1) * (2 * spacing);

@@ -74,6 +74,7 @@ public sealed partial class RigidSolver
 
     /// <summary>動く物をつなぐ関節があるか。</summary>
     public bool Jointed => islands.Length > 0;
+    bool IRigidBodies.Linked => Jointed || groups.Any(g => g.Pinned);
 
     /// <summary>Respond で使う、今の配置の関節の組と、それを求めた時間刻み。</summary>
     private (Linkage[] Links, double Time)? responding;
@@ -82,6 +83,7 @@ public sealed partial class RigidSolver
     /// 物体の属するまとまりの中心に、力積と角力積を同時に加えた時の、速度と角速度の変化を、関節で伝わる分まで含めて求める。物は動かさない。
     /// 強さに余裕のあるモーターは、その速さを保つとみなす。
     /// </summary>
+    /// <remarks>支点の物の力積と速度も、重心でのものとする。</remarks>
     /// <param name="bodies">力積を受けるまとまりの中の、物体の番号。まとまりごとに1つ。</param>
     public void Respond(IReadOnlyList<int> bodies, ReadOnlySpan<Vector3D> impulses, ReadOnlySpan<Vector3D> turns, Span<Vector3D> velocity, Span<Vector3D> angular, double time)
     {
@@ -92,7 +94,7 @@ public sealed partial class RigidSolver
         for (var i = 0; i < bodies.Count; i++)
         {
             var g = parts[bodies[i]].Group;
-            (v[g], w[g]) = (impulses[i] * places[g].Lightness, places[g].Inverse * turns[i]);
+            (v[g], w[g]) = (impulses[i] * places[g].Lightness, places[g].Inverse * (turns[i] + Vector3D.Cross(Arm(g), impulses[i])));
         }
         var speeds = new Speeds(places, Chains(known.Links), v, w);
         foreach (var links in known.Links)
@@ -100,9 +102,12 @@ public sealed partial class RigidSolver
         for (var i = 0; i < bodies.Count; i++)
         {
             var g = parts[bodies[i]].Group;
-            (velocity[i], angular[i]) = (v[g], w[g]);
+            (velocity[i], angular[i]) = (v[g] + Vector3D.Cross(w[g], Arm(g)), w[g]);
         }
     }
+
+    /// <summary>支点の物の、支点から重心まで。ほかは 0（中心が重心）。</summary>
+    private Vector3D Arm(int group) => groups[group] is { Pinned: true } g ? g.Place(g.MassCenter) - g.Motion.Position : default;
 
     /// <summary>関節でつながって一緒に動く、まとまりと関節の番号の組。Depth は、輪が無い時の、まとまりごとの根からの深さ。</summary>
     private sealed record Island(int[] Members, int[] Joints, int[]? Depth);

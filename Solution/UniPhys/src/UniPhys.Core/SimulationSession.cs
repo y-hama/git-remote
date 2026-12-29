@@ -33,6 +33,9 @@ public sealed class SimulationSession(Scene scene, Func<Scene, IWorld>? build = 
     /// <summary>再生中の操作。時刻0に戻すと、何もしていない状態に戻る。</summary>
     public Controls Controls { get; private set; }
     private IWorld? world;
+    private CheckRunner? checks;
+    /// <summary>確かめの今の値。順はシーンの確かめと同じ。まだ動かしていなければ空。</summary>
+    public IReadOnlyList<CheckPoint> CheckPoints => checks?.Points ?? [];
 
     /// <summary>元に戻せる回数の上限。古いものから捨てる。</summary>
     public const int HistoryLimit = 100;
@@ -165,6 +168,8 @@ public sealed class SimulationSession(Scene scene, Func<Scene, IWorld>? build = 
             {
                 world = build?.Invoke(Scene);
                 world?.Operate(Controls);
+                checks = world is null || Scene.Checks.IsEmpty ? null : new(Scene);
+                checks?.Add(0, world!.Look());
             }
             if (world?.Halt is not { } halt)
                 return null;
@@ -192,6 +197,7 @@ public sealed class SimulationSession(Scene scene, Func<Scene, IWorld>? build = 
         Controls = default;
         world?.Dispose();
         world = null;
+        checks = null;
     }
 
     public void SetTimeScale(double value) => Scene = double.IsFinite(value) && value > 0
@@ -224,6 +230,9 @@ public sealed class SimulationSession(Scene scene, Func<Scene, IWorld>? build = 
     {
         world?.Step();
         Step++;
+        // 値を読むのにも時間がかかるので、1/240 秒より細かくは読まない。
+        if (checks is not null && Step % Math.Max(1, (long)(1.0 / 240 / TimeStep)) == 0)
+            checks.Add(Time, world!.Look());
         if (Halt is not null)
             Pause();
     }

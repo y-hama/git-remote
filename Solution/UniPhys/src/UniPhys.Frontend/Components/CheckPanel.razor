@@ -1,0 +1,75 @@
+@inherits AppComponent
+@* 答えのわかる量の確かめ。値は計算の側が求め、ここは重ねて描くだけ。 *@
+
+<div class="checks" data-testid="checks">
+    @if (App.Scene is { } scene)
+    {
+        @for (var i = 0; i < scene.Checks.Count; i++)
+        {
+            var (index, check) = (i, scene.Checks[i]);
+            var option = scene.CheckQuantities.First(q => q.Key == check.Quantity);
+            var unit = option.Unit;
+            var now = App.Status?.Physics is { } p && index < p.Checks.Count ? p.Checks[index] : null;
+            <section class="verify" data-testid="check-@index">
+                <header><strong title="@check.Name">@check.Name</strong><span class="note">@L[$"CheckBasis{check.Basis}"]</span>
+                    <button data-testid="check-remove-@index" disabled="@(App.Status?.State == RunStateData.RunRunning)" title="@L["CheckRemove"]" @onclick="() => App.Edit(new EditItem { RemoveCheck = index })">✕</button></header>
+                <PhysicsChart Id="@($"chart-check-{index}")" Title="@($"{App.Node(check.Target)?.Name}: {L[option.Name]}{(unit.Length > 0 ? $" [{unit}]" : "")}")" Dashed="1" Fit="true" W="360" Label="v => Numbers.Text(v)"
+                              Series="@([d => index < d.Checks.Count && d.Checks[index].HasComputed ? d.Checks[index].Computed : double.NaN, d => index < d.Checks.Count && d.Checks[index].HasExpected ? d.Checks[index].Expected : double.NaN])" />
+                <p class="values" data-testid="check-values-@index">@L["CheckComputed"] @(now is { HasComputed: true } ? Numbers.Text(now.Computed) : "—")　/　@L["CheckExpected"] @(now is { HasExpected: true } ? Numbers.Text(now.Expected) : "—") @unit　/　@(check.Basis == 3 ? "" : L["CheckError"]) <span data-testid="check-error-@index">@Error(check.Basis, now)</span></p>
+                <p class="source">@check.Source</p>
+            </section>
+        }
+        <div class="check-add">
+            <span></span><span class="note">@L["CheckHint"]</span>
+            <label for="check-quantity">@L["CheckQuantity"]</label>
+            <select id="check-quantity" data-testid="check-quantity" @bind="quantity">
+                @foreach (var q in scene.CheckQuantities)
+                {
+                    <option value="@q.Key">@L[q.Name]@(q.Unit.Length > 0 ? $" [{q.Unit}]" : "")</option>
+                }
+            </select>
+            <label for="check-formula">@L["CheckFormula"]</label>
+            <select id="check-formula" data-testid="check-formula" @bind="formula">
+                @foreach (var f in scene.CheckFormulas)
+                {
+                    <option value="@f.Key">@L[f.Name]</option>
+                }
+            </select>
+            <label for="check-value">@L["CheckValue"]</label><input id="check-value" data-testid="check-value" type="number" step="any" @bind="value" />
+            <label for="check-basis">@L["CheckKind"]</label>
+            <select id="check-basis" data-testid="check-basis" @bind="basis">
+                @for (var b = 0; b < 4; b++)
+                {
+                    <option value="@b">@L[$"CheckBasis{b}"]</option>
+                }
+            </select>
+            <label for="check-window">@L["CheckWindow"]</label><input id="check-window" type="number" step="any" min="0" @bind="window" />
+            <label for="check-from">@L["CheckFrom"]</label><input id="check-from" type="number" step="any" min="0" @bind="from" />
+            <label for="check-source">@L["CheckSource"]</label><input id="check-source" maxlength="300" @bind="source" />
+            <button data-testid="check-add" disabled="@(App.Primary is null || App.Status?.State == RunStateData.RunRunning)" title="@(App.Primary is null ? L["CheckSelect"] : null)" @onclick="Add">@L["CheckAdd"]</button>
+        </div>
+    }
+</div>
+
+@code {
+    private string quantity = "height", formula = "", source = "";
+    private int basis = 1;
+    private double value, window, from;
+
+    /// <summary>上限は超えたかを、ほかは基準との差を示す。基準が 0 の時は、割合にできないので値の差を示す。</summary>
+    private string Error(int basis, CheckValue? now) => now is not { HasComputed: true, HasExpected: true } ? "—"
+        : basis == 3 ? L[now.Computed <= now.Expected * (1 + 1e-6) ? "CheckWithin" : "CheckOver"]
+        : now.Expected != 0 ? $"{(now.Computed - now.Expected) / Math.Abs(now.Expected) * 100:+0.0;-0.0;0.0} %"
+        : Numbers.Text(Math.Abs(now.Computed) < 1e-9 ? 0 : now.Computed);
+
+    private Task Add() => App.Primary is { } target
+        ? App.Edit(new EditItem
+        {
+            AddCheck = new()
+            {
+                Name = L[App.Scene!.CheckQuantities.First(q => q.Key == quantity).Name],
+                Target = target, Quantity = quantity, Formula = formula, Value = value, Basis = basis, Source = source, Window = window, From = from,
+            },
+        })
+        : Task.CompletedTask;
+}

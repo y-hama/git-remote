@@ -176,7 +176,7 @@ public sealed class AerodynamicsTests(ITestOutputHelper output) : IDisposable
 
     /// <summary>
     /// 空気中を回りながら落ちる細長いカード（75 × 15 × 0.1 mm、密度 1340）の回る速さを、Ryu, Samuel &amp; Mahadevan (1999) の測定（約 15 Hz）と比べる。
-    /// 落ちる向きは、測定の「鉛直から約 36°」に対して、計算は横に流れすぎる（約 65°）。
+    /// 落ちる向きは、測定の「鉛直から 36±3°」に対して、計算は横に流れすぎる（約 57°）。
     /// </summary>
     [Fact]
     public void A_card_tumbles_in_air_at_the_measured_rate()
@@ -196,7 +196,7 @@ public sealed class AerodynamicsTests(ITestOutputHelper output) : IDisposable
         var slant = Math.Atan2(Math.Abs(moved.X), -moved.Z) * 180 / Math.PI;
         output.WriteLine($"回転 {rate:F1} Hz（測定 15）、鉛直から {slant:F0}°（測定 36）");
         Assert.InRange(rate, 15 * 0.75, 15 * 1.25);
-        Assert.InRange(slant, 36, 75);
+        Assert.InRange(slant, 36, 62);
     }
 
     /// <summary>風は、浮いている物を風の速さに近づける。風と同じ速さで動く物には、力が働かない。</summary>

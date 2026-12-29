@@ -1,0 +1,188 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "gravity": [
+    0,
+    0,
+    -9.80665
+  ],
+  "timeScale": 1,
+  "view": {
+    "activeCamera": null,
+    "follow": true,
+    "showGrid": true,
+    "showAxes": false,
+    "ambientLight": false,
+    "indirectLight": true,
+    "autoExposure": true,
+    "surroundings": "Sky",
+    "surroundingsLux": 5000,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        30
+      ],
+      "distance": 2.5,
+      "azimuth": -1.5708,
+      "elevation": 0.05,
+      "fov": 0.785
+    }
+  },
+  "nodes": [
+    {
+      "type": "object",
+      "id": "c0000000-0000-0000-0000-000000000001",
+      "name": "卓球の球（2.7 g）",
+      "position": [
+        -0.15,
+        0,
+        30
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 0.02
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.95,
+              0.55,
+              0.1
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "friction": 0.3,
+            "restitution": 0.3,
+            "young": 2000000000.0,
+            "poisson": 0.3,
+            "model": "rigid",
+            "density": 80.57218994027201
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "c0000000-0000-0000-0000-000000000002",
+      "name": "紙のカード（75×15×0.1 mm）",
+      "position": [
+        0.15,
+        0,
+        30
+      ],
+      "rotation": [
+        0,
+        0.14943813247359922,
+        0,
+        0.9887710779360422
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.015,
+              0.075,
+              0.0001
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.9,
+              0.9,
+              0.95
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "friction": 0.3,
+            "restitution": 0.3,
+            "young": 2000000000.0,
+            "poisson": 0.3,
+            "model": "rigid",
+            "density": 1340
+          }
+        }
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "name": "卓球の球の落ちる速さ",
+      "target": "c0000000-0000-0000-0000-000000000001",
+      "quantity": "fallSpeed",
+      "formula": "terminalSpeed",
+      "value": 0.47,
+      "basis": "Theory",
+      "source": "つり合いの速さ。抗力係数は球の代表値 0.47。空気の密度は地面の値",
+      "window": 0.1,
+      "from": 2.5
+    },
+    {
+      "name": "カードの回る数",
+      "target": "c0000000-0000-0000-0000-000000000002",
+      "quantity": "turnRate",
+      "formula": "",
+      "value": 15,
+      "basis": "Measured",
+      "source": "Ryu, Samuel & Mahadevan (1999): 約 15 Hz",
+      "window": 1.5,
+      "from": 1.5
+    },
+    {
+      "name": "カードの落ちる向き",
+      "target": "c0000000-0000-0000-0000-000000000002",
+      "quantity": "slant",
+      "formula": "",
+      "value": 36,
+      "basis": "Measured",
+      "source": "同じ実験: 鉛直から 36±3°（原論文で確認）",
+      "window": 1.5,
+      "from": 1.5
+    }
+  ],
+  "medium": {
+    "kind": "Air",
+    "temperature": 288.15,
+    "pressure": 101325,
+    "density": 998.2,
+    "viscosity": 0.001002,
+    "flow": [
+      0,
+      0,
+      0
+    ],
+    "roughness": 0
+  }
+}

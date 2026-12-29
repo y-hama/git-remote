@@ -172,6 +172,10 @@ public sealed partial class WaterSolver<T, TReal>
         if (soft is null)
             return;
         var (values, p) = (cells.GetAsArray1D(), pressure.GetAsArray1D());
+        // 気体の圧力は、気体の側が物の全表面に加える。水が物に伝えるのは、そこからの差（水の深さと動きの分）。
+        // 同じ圧力を2つの離散化に分けると、大きな圧力の下で、打ち消し合うはずの力が残る。
+        var gas = solids.Aired == 1 ? air!.GetAsArray1D() : null;
+        double Over(int i) => TReal.ToDouble(p[i]) - (gas is null ? 0 : TReal.ToDouble(gas[i]) * force);
         var found = new Vector3D[grid.Cells];
         var last = (int)Math.Min((long)active * blockSize, grid.Cells);
         Span<double> at = stackalloc double[3];
@@ -186,7 +190,7 @@ public sealed partial class WaterSolver<T, TReal>
                     continue;
                 var (wet, other) = (IsWet(values[i]), IsWet(values[below]));
                 if (wet || other)
-                    at[axis] = -TReal.ToDouble(Grip(Full(values[i]), Full(values[below]))) * ((wet ? TReal.ToDouble(p[i]) : 0) - (other ? TReal.ToDouble(p[below]) : 0));
+                    at[axis] = -TReal.ToDouble(Grip(Full(values[i]), Full(values[below]))) * ((wet ? Over(i) : 0) - (other ? Over(below) : 0));
             }
             found[i] = new(at[0], at[1], at[2]);
         }

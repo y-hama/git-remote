@@ -45,6 +45,10 @@
                     </div>
                 </div>
             }
+            else if (tab == "StatCheck")
+            {
+                <CheckPanel />
+            }
             else
             {
                 <div class="info physics @(tab == "StatApproximation" ? "wide" : "")">
@@ -133,7 +137,7 @@
 
 @code {
     private static readonly (string Key, string? From)[] Tabs =
-        [("StatParticles", null), ("StatEnergy", null), ("StatTemperature", null), ("StatErrors", null), ("StatApproximation", null), ("StatSimulation", null)];
+        [("StatCheck", null), ("StatParticles", null), ("StatEnergy", null), ("StatTemperature", null), ("StatErrors", null), ("StatApproximation", null), ("StatSimulation", null)];
     private string tab = "StatSimulation";
 
     private string? Energy(double? value) => value is { } v && App.Status?.Physics is { } p ? $"{Numbers.Text(v / p.EnergyUnit.SiPerUnit)} {p.EnergyUnit.Symbol}" : null;

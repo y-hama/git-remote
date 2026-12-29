@@ -411,6 +411,82 @@ public sealed class RigidBatchTests : IDisposable
         Assert.InRange((screen.Speed(0).Angular - turning).Length, 0, 1e-6);
     }
 
+    /// <summary>熱の計算に渡す発熱は、滑る時の摩擦でも、ぶつかる時の反発の損失でも、失われたエネルギーと合い、触れた所に出る。</summary>
+    [Theory]
+    [InlineData(2.0, 0.0, 1.0)]
+    [InlineData(0.0, -2.0, 0.5)]
+    public void Heat_at_contacts_equals_the_lost_energy(double along, double down, double restitution)
+    {
+        var floor = Floor(0.5, restitution);
+        var box = Body(SolidShape.Box(new(0.1, 0.1, 0.1)), At(0, 0, 0.1001), restitution: restitution, velocity: new(along, 0, down));
+        using var screen = new ScreenBatch([floor, box], [0, 1], new(0, 0, -9.81), [], heated: true);
+        screen.Run(1);
+
+        var warmed = screen.TakeHeat();
+        Assert.InRange(screen.Heat, 1e-3, double.MaxValue);
+        Assert.InRange(warmed.Sum(w => w.Heat) / screen.Heat, 1 - 1e-9, 1 + 1e-9);
+        Assert.All(warmed, w =>
+        {
+            Assert.Equal(1, w.First + w.Second);
+            Assert.InRange(w.Point.Z, -0.01, 0.01);
+        });
+        Assert.Empty(screen.TakeHeat());
+    }
+
+    /// <summary>水が関節のある物を押す時の応答（力積で速度がどれだけ変わるか）は、前の計算と同じになる。抵抗と、速さを保つモーターも入る。</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Response_of_jointed_bodies_to_impulses_matches_the_solver(bool powered)
+    {
+        ContinuumBody[] bodies = [Body(rod, At(0.25, 0, 0)), Body(rod, At(0.75, 0, 0)), Body(rod, At(1.25, 0, 0))];
+        RigidJoint[] joints =
+        [
+            new(JointKind.Hinge, -1, 0, default, Vector3D.UnitY) { Motor = powered ? new JointMotor.Turning(0, 1000) : null },
+            new(JointKind.Hinge, 0, 1, new(0.5, 0, 0), Vector3D.UnitZ) { Damping = 0.5 },
+            new(JointKind.Ball, 1, 2, new(1, 0, 0), Vector3D.UnitX),
+        ];
+        using var screen = new ScreenBatch(bodies, [0, 1, 2], Vector3D.Zero, joints);
+        using var solver = new RigidSolver(bodies, [0.05, 0.05, 0.05], [0, 1, 2], Vector3D.Zero, joints: joints);
+        Assert.True(screen.Linked);
+        Vector3D[] impulses = [new(0.1, -0.2, 0.3), default, new(-0.3, 0.1, 0.2)], turns = [default, new(0.01, 0.02, -0.01), new(0.005, 0, 0.01)];
+        var (velocity, angular, expected, turning) = (new Vector3D[3], new Vector3D[3], new Vector3D[3], new Vector3D[3]);
+        screen.Respond([0, 1, 2], impulses, turns, velocity, angular, 1e-3);
+        solver.Respond([0, 1, 2], impulses, turns, expected, turning, 1e-3);
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.InRange((velocity[i] - expected[i]).Length, 0, 1e-9 * (1 + expected[i].Length));
+            Assert.InRange((angular[i] - turning[i]).Length, 0, 1e-9 * (1 + turning[i].Length));
+        }
+        // 応答を求めても、物は動かない。
+        Assert.All(Enumerable.Range(0, 3), i => Assert.InRange(screen.Speed(i).Velocity.Length, 0, 1e-12));
+        // 実際に力積を加えた時の変化も、応答と同じ。
+        screen.Push(2, impulses[2], screen.Bounds(2).Center, turns[2]);
+        screen.Respond([2], [impulses[2]], [turns[2]], velocity.AsSpan(0, 1), angular.AsSpan(0, 1), 1e-3);
+        if (!powered)
+            Assert.InRange((screen.Speed(2).Angular - angular[0]).Length, 0, 0.02 * (1 + angular[0].Length));
+    }
+
+    /// <summary>
+    /// 面がほぼ平らに触れていて、離れながら回る箱の1つの角だけが床へ向かう。角を1点の衝突として解き、理論の速さになる
+    /// （反発 1、摩擦なしでは、角の速さが逆向きになり、重心は力積 m/4 の分だけ速くなる）。
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_single_corner_hitting_while_the_face_leaves_bounces_as_a_point(bool managed)
+    {
+        const double half = 0.1;
+        ContinuumBody[] bodies = [Floor(0), Body(SolidShape.Box(Vector3D.One * half), At(0, 0, half), 0, 1, new(0, 0, 1.5), new(-10, 10, 0))];
+        using IRigidMotion motion = managed ? new RigidSolver(bodies, [0.05, 0.05], [0, 1], Vector3D.Zero) : new ScreenBatch(bodies, [0, 1], Vector3D.Zero, []);
+        var before = motion.Totals()[1].KineticEnergy;
+        motion.Run(1e-4);
+
+        Assert.InRange(motion.Speed(1).Velocity.Z, 1.75 - 0.01, 1.75 + 0.01);
+        Assert.InRange(motion.Totals()[1].KineticEnergy / before, 0.99, 1.001);
+        Assert.Equal(0, motion.Unfinished.Cut);
+    }
+
     /// <summary>原点へ引くばね。離れた所からの力（磁石や気体など）の代わり。</summary>
     private sealed class Spring(Func<Vector3D> at, double stiffness) : IRemoteForces
     {

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UniPhys 正しさの確かめ</title>
+<meta name="claude:search" content="物理シミュレータの計算結果を、動画と、理論や実測の線を重ねたグラフで見るページ。ずれの大きい項目から順に並ぶ。">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#14171c;--sub:#5b6472;--line:#d9dde4;--calc:#1c6fd1;--ref:#c2571a;--ok:#17803d;--mid:#9a6b00;--ng:#c02626}
+@media(prefers-color-scheme:dark){:root{--bg:#101216;--card:#191d23;--ink:#eceef2;--sub:#a2abb9;--line:#313743;--calc:#62a8ff;--ref:#ff9a55;--ok:#5ed485;--mid:#e8bd4a;--ng:#ff7b7b}}
+*{box-sizing:border-box}body{margin:0;padding:14px;background:var(--bg);color:var(--ink);font:15px/1.6 system-ui,sans-serif}
+main{max-width:640px;margin:0 auto}h1{font-size:21px;margin:4px 0}h2{font-size:18px;margin:26px 0 6px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}
+.sub{color:var(--sub);font-size:13px}video{width:100%;border-radius:8px;display:block;margin:4px 0 10px}
+.warn{border:2px solid var(--mid);border-radius:10px;padding:8px 10px;margin:10px 0}
+.head{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.tag{font-weight:700;white-space:nowrap}.ok{color:var(--ok)}.mid{color:var(--mid)}.ng{color:var(--ng)}
+.big{font-size:17px}svg{width:100%;height:auto;display:block}svg text{fill:var(--sub);font-size:11px}
+a{color:var(--calc);text-decoration:none}li{margin:2px 0}
+</style></head><body><main id="m"></main>
+<script>
+const D=/*DATA*/null;
+const m=document.getElementById('m');
+const el=(tag,cls,html)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(html!=null)e.innerHTML=html;return e};
+const n=v=>v==null?'—':(Math.abs(v)>=100?v.toFixed(0):Math.abs(v)>=10?v.toFixed(1):Math.abs(v)>=1?v.toFixed(2):v===0?'0':v.toPrecision(3));
+const names={Exact:'法則で厳密に決まる値',Theory:'理論の値',Measured:'実験の測定値',Bound:'超えてはいけない上限'};
+// 判定: 3% 以内は「合う」、15% 以内は「少しずれ」。高さは mm で比べる（5 mm、20 mm）。0 が基準の量は大きさだけを示す。
+function judge(q,basis,c,e,unit){
+  if(c==null||e==null)return['mid','値なし',''];
+  if(basis==='Bound')return c<=e?['ok','上限の内',`上限まで ${n(e-c)}`]:['ng','上限を超過',`${n(c-e)} 超過`];
+  if(q==='height'){const d=(c-e)*1000,a=Math.abs(d);return[a<=5?'ok':a<=20?'mid':'ng',a<=5?'合う':a<=20?'少しずれ':'ずれ',`${d>=0?'+':''}${d.toFixed(1)} mm`]}
+  if(e===0)return[Math.abs(c)<0.01?'ok':'mid',Math.abs(c)<0.01?'合う':'少しずれ',`${n(c)} ${unit}`];
+  const r=(c-e)/Math.abs(e)*100,a=Math.abs(r);return[a<=3?'ok':a<=15?'mid':'ng',a<=3?'合う':a<=15?'少しずれ':'ずれ',`${r>=0?'+':''}${r.toFixed(1)}%`]
+}
+function plot(lines,{xl,yl,equal}){
+  const W=340,H=170,L=46,R=8,T=8,B=28,all=lines.flatMap(l=>l.p);
+  if(!all.length)return'';
+  const ys=all.map(p=>p[1]).sort((a,b)=>a-b),xs=all.map(p=>p[0]);
+  // 開始直後の大きな値で線が潰れないよう、上下の端を少し除いて範囲を決め、基準の線は必ず入れる。
+  const ref=lines.filter(l=>l.ref).flatMap(l=>l.p.map(p=>p[1]));
+  let y0=Math.min(ys[Math.floor(ys.length*.02)],...ref),y1=Math.max(ys[Math.floor((ys.length-1)*.98)],...ref);
+  if(y1-y0<1e-9){y0-=1;y1+=1}const pad=(y1-y0)*.12;y0-=pad;y1+=pad;
+  let x0=Math.min(...xs),x1=Math.max(...xs);if(x1-x0<1e-9)x1=x0+1;
+  if(equal){const k=Math.max((x1-x0)/(W-L-R),(y1-y0)/(H-T-B)),cx=(x0+x1)/2,cy=(y0+y1)/2;x0=cx-k*(W-L-R)/2;x1=cx+k*(W-L-R)/2;y0=cy-k*(H-T-B)/2;y1=cy+k*(H-T-B)/2}
+  const X=v=>L+(v-x0)/(x1-x0)*(W-L-R),Y=v=>T+(y1-v)/(y1-y0)*(H-T-B);
+  let s=`<svg viewBox="0 0 ${W} ${H}"><clipPath id="c${++plot.id}"><rect x="${L}" y="${T}" width="${W-L-R}" height="${H-T-B}"/></clipPath>`;
+  for(let i=0;i<=2;i++){const v=y0+(y1-y0)*i/2,u=x0+(x1-x0)*i/2;
+    s+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L-4}" y="${Y(v)+4}" text-anchor="end">${n(v)}</text><text x="${X(u)}" y="${H-15}" text-anchor="${['start','middle','end'][i]}">${n(u)}</text>`}
+  for(const l of lines)s+=`<polyline clip-path="url(#c${plot.id})" fill="none" stroke="var(${l.ref?'--ref':'--calc'})" stroke-width="2" ${l.ref?'stroke-dasharray="6 4"':''} points="${l.p.map(p=>X(p[0]).toFixed(1)+','+Y(p[1]).toFixed(1)).join(' ')}"/>`;
+  return s+`<text x="${W-R}" y="${H-2}" text-anchor="end">${xl}</text><text x="2" y="${H-2}">${yl}</text></svg>`;
+}
+plot.id=0;
+const all=D.scenes.flatMap((s,i)=>s.checks.map(c=>({...c,scene:i,j:judge(c.quantity,c.basis,c.computed,c.expected,c.unit)})));
+m.append(el('h1',null,'UniPhys 正しさの確かめ'),el('div','sub',`${D.made} に計算。版 ${D.commit}。`));
+if(!D.gpu)m.append(el('div','warn','<b>これは CPU で計算した結果です。GPU ではまだ確かめていません。</b>'));
+m.append(el('div','sub','グラフは <span style="color:var(--calc)">実線が計算</span>、<span style="color:var(--ref)">破線が理論や実測</span>です。判定は差 3% 以内を「合う」、15% 以内を「少しずれ」、それより大きいと「ずれ」としています（高さは 5 mm と 20 mm）。'));
+const sum=el('div','card','<b>合っていない所から順に</b>'),list=el('ul');
+const rank={ng:0,mid:1,ok:2};
+for(const c of [...all].sort((a,b)=>rank[a.j[0]]-rank[b.j[0]]))list.append(el('li',null,`<span class="tag ${c.j[0]}">${c.j[1]} ${c.j[2]}</span> <a href="#s${c.scene}">${c.name}</a>`));
+sum.append(list);m.append(sum);
+D.scenes.forEach((s,i)=>{
+  const h=el('h2',null,s.title);h.id='s'+i;m.append(h,el('div','sub',s.about));
+  const v=el('div','card');
+  for(const x of s.videos){v.append(el('div','sub',x.title));const t=el('video');t.controls=t.loop=t.muted=t.autoplay=true;t.playsInline=true;t.setAttribute('playsinline','');t.setAttribute('muted','');t.src='data:video/mp4;base64,'+x.data;v.append(t)}
+  m.append(v);
+  for(const c of all.filter(c=>c.scene===i)){
+    const e=el('div','card');
+    e.append(el('div','head',`<b>${c.name}</b><span class="tag ${c.j[0]}">${c.j[1]} ${c.j[2]}</span>`));
+    e.append(el('div','big',`計算 <b>${n(c.computed)}</b> ／ 基準 <b>${n(c.expected)}</b> ${c.unit}`));
+    const pick=k=>c.series.filter(p=>p[k]!=null&&p[0]>=c.from).map(p=>[p[0],p[k]]);
+    e.insertAdjacentHTML('beforeend',plot([{p:pick(2),ref:true},{p:pick(1)}],{xl:'時間 [s]',yl:c.unit}));
+    e.append(el('div','sub',`基準: ${names[c.basis]}。${c.source}`));
+    if(c.note&&(c.j[0]!=='ok'))e.append(el('div',null,`<b>わかっていること:</b> ${c.note}`));
+    m.append(e);
+    for(const p of s.paths.filter(p=>p.name===c.name)){
+      const pts=p.points,start=pts[Math.floor(pts.length/3)],end=pts[pts.length-1],dz=start[1]-end[1],dir=Math.sign(end[0]-start[0])||1;
+      const line=a=>[start,[start[0]+dir*dz*Math.tan(a*Math.PI/180),end[1]]];
+      const g=el('div','card',`<b>カードの通り道（横から）</b>`);
+      g.insertAdjacentHTML('beforeend',plot([{p:line(p.degrees),ref:true},{p:pts.slice(Math.floor(pts.length/3))}],{xl:'横 [m]',yl:'高さ [m]',equal:true}));
+      g.append(el('div','sub',`破線は実測の向き（鉛直から ${p.degrees}°）。`));m.append(g);
+    }
+  }
+});
+m.append(el('h2',null,'その他の理論との比較'),el('div','sub','映像の無い、答えのわかる問題です。'+D.theoryNote));
+for(const t of D.theory){const j=judge('', 'Theory',t.computed,t.theory,'');
+  m.append(el('div','card',`<div class="head"><b>${t.name}</b><span class="tag ${j[0]}">${j[1]} ${j[2]}</span></div><div class="big">計算 <b>${t.computed.toFixed(3)}</b> ／ 理論 <b>${t.theory.toFixed(3)}</b></div><div class="sub">${t.about}</div>`))}
+m.append(el('div','sub',`計算した装置: ${D.device}。このページは <code>UniPhys.Bench report</code> で作り直せます。`));
+</script></body></html>
