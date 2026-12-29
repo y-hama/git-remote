@@ -8,7 +8,7 @@ namespace UniPhys.Physics.Continuum;
 public sealed class SceneBatch : IDisposable
 {
     /// <summary>これより強い、物体どうしの引力による加速度 [m/s²] があるシーンは、引力を省けないので扱わない。</summary>
-    private const double pull = 1e-6;
+    internal const double Pull = 1e-6;
 
     private readonly RigidBatch<float, Fp32> solver;
     private readonly (SceneObject Node, int Joint)[] joints;
@@ -161,6 +161,10 @@ public sealed class SceneBatch : IDisposable
     /// <summary>今までの衝突で、ばねの計算を繰り返した回数の最大。</summary>
     public int MostBounces => Enumerable.Range(0, Worlds).Max(solver.MostBounces);
 
+    /// <summary>動けるまとまりどうしの引力が、省けないほど強いか。形によらず、今の質量と位置で調べる。</summary>
+    internal static bool Pulls(IReadOnlyList<Attractor> bodies) => bodies.Any(a => bodies.Any(b => b.Body != a.Body &&
+        Newton.Constant * b.Mass / Math.Pow(Math.Max((a.Center - b.Center).Length, a.Radius + b.Radius), 2) > Pull));
+
     internal static void CheckPull(ContinuumBody[] bodies, int[] group)
     {
         for (var a = 0; a < bodies.Length; a++)
@@ -170,7 +174,7 @@ public sealed class SceneBatch : IDisposable
                 if (group[a] == group[b] || bodies[a].Fixed || bodies[b].Fixed || bodies[a].Exact is not { } own || bodies[b].Exact is not { } other)
                     continue;
                 var far = Math.Max((own.Pose.Position - other.Pose.Position).Length, own.Shape.Scale + other.Shape.Scale);
-                if (Newton.Constant * bodies[a].Material.Density * own.Shape.Volume / (far * far) > pull)
+                if (Newton.Constant * bodies[a].Material.Density * own.Shape.Volume / (far * far) > Pull)
                     throw new BatchException("物体どうしの引力が効くシーンは、まだ同時に動かせません");
             }
     }
