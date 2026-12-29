@@ -368,6 +368,34 @@ public sealed class SceneWorldTests : IDisposable
             Assert.InRange(speed / free, 0.85, 1.15);
     }
 
+    /// <summary>水と同じ密度で全体が沈んだ物は、浮きも沈みもしない（アルキメデス）。一辺が格子5個分ほどの粗い格子でも保つ。</summary>
+    [Fact]
+    public void A_submerged_body_as_dense_as_water_stays_where_it_is()
+    {
+        scene = Scene.Create();
+        Edit(new SceneEdit.SetGravity(new(0, 0, -9.80665)));
+        Guid Box(string model, Vector3D at, Vector3D size, double density)
+        {
+            var id = Add("box", at, model);
+            Edit(new SceneEdit.SetProperty(id, TraitKeys.Shape, "size", new PropertyValue.Vector(size)),
+                new SceneEdit.SetProperty(id, TraitKeys.Dynamics, "density", new PropertyValue.Real(density)));
+            return id;
+        }
+        Box("fixed", new(0, 0, -0.05), new(1.2, 0.8, 0.1), 2000);
+        foreach (var side in new[] { -1, 1 })
+        {
+            Box("fixed", new(side * 0.55, 0, 0.2), new(0.1, 0.6, 0.4), 2000);
+            Box("fixed", new(0, side * 0.35, 0.2), new(1.2, 0.1, 0.4), 2000);
+        }
+        Box("fluid", new(0, 0, 0.2), new(1, 0.6, 0.4), 998);
+        var body = Box("rigid", new(0.013, -0.007, 0.2), new(0.18, 0.15, 0.18), 998);
+        using var world = new SceneWorld(scene, Accelerator, _ => null, Coarse with { WaterCells = 8000 });
+        for (var t = 0.0; t < 0.5; t += world.TimeStep)
+            world.Step();
+        // 浮力が 1% 足りないと、0.5 秒で約 1 cm 沈む。
+        Near(new(0.013, -0.007, 0.2), world.Motion(body).Center, 0.002);
+    }
+
     private void Material(Guid id, double density, double young) => Edit(new SceneEdit.SetProperty(id, TraitKeys.Dynamics, "density", new PropertyValue.Real(density)),
         new SceneEdit.SetProperty(id, TraitKeys.Dynamics, "young", new PropertyValue.Real(young)));
 
