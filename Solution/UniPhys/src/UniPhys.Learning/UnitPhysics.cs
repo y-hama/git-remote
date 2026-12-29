@@ -19,6 +19,9 @@ internal interface IUnitPhysics : IDisposable
     Action<ArrayView<int>, ArrayView<float>> Scaler(IReadOnlyList<(Guid? Body, Guid? Joint, ScaledProperty Property)> slots);
     /// <summary>1つ目の世界の、物と「一体」グループの位置と向き。</summary>
     IEnumerable<(Guid Id, Pose Pose)> Poses();
+    /// <summary>確かめに使う、物ごとの速度、質量、床から受けた力を数える。数えられない計算では、空を返す。</summary>
+    IEnumerable<(Guid Id, BodyReport Report)> Reports() => [];
+    void KeepTally() { }
 }
 
 internal sealed class BatchPhysics(SceneBatch batch) : IUnitPhysics
@@ -30,6 +33,8 @@ internal sealed class BatchPhysics(SceneBatch batch) : IUnitPhysics
     public Action<ArrayView<JointGoal>> Commander(IReadOnlyList<(Guid Joint, JointControl Control, double Fastest, double Most)> goals) => batch.Commander(goals);
     public Action<ArrayView<float>, int> Pusher(IReadOnlyList<(Guid Body, int Action, Vector3D Force, Vector3D Moment, bool World)> pushes) => batch.Pusher(pushes);
     public IEnumerable<(Guid Id, Pose Pose)> Poses() => batch.Poses(0);
+    public IEnumerable<(Guid Id, BodyReport Report)> Reports() => batch.Reports(0);
+    public void KeepTally() => batch.KeepTally();
     public Action<ArrayView<int>, ArrayView<float>> Scaler(IReadOnlyList<(Guid? Body, Guid? Joint, ScaledProperty Property)> slots) => batch.Scaler(slots);
     public void Dispose()
     {

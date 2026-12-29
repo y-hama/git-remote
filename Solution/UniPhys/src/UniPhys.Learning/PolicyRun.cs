@@ -29,6 +29,9 @@ public sealed class PolicyRun : IDisposable
     private volatile Scene? placed;
     private volatile string error = "";
     private volatile FluidCheck? check;
+    private volatile Measured measured = new([], 0);
+
+    private sealed record Measured(CheckPoint[] Points, double Time);
 
     /// <param name="moved">動くたびに呼ぶ。</param>
     /// <exception cref="UserCodeException">コードをこのシーンで使えないか、学習結果と合わない。</exception>
@@ -71,6 +74,8 @@ public sealed class PolicyRun : IDisposable
     public string Error => error;
     /// <summary>流体のあるシーンで、実際の流体の計算と、式の水の計算を比べた今の値。比べていなければ null。</summary>
     public FluidCheck? Check => check;
+    /// <summary>シーンの確かめ（答えのわかる量）の、今の値と、動かし始めてからの時間。</summary>
+    public (IReadOnlyList<CheckPoint> Points, double Time) Checks => (measured.Points, measured.Time);
 
     /// <summary>普段のシーンが変わったら呼ぶ。明かりを動かしただけなら続きから、物を変えたら初めから動かす。</summary>
     public void Update(Scene scene) => Volatile.Write(ref wanted, scene);
@@ -89,6 +94,19 @@ public sealed class PolicyRun : IDisposable
         private long tick;
 
         public UserWorld World => agents[0].World;
+        private CheckRunner? checks;
+        private double time;
+
+        /// <summary>シーンの確かめを、今の状態で調べる。</summary>
+        public CheckPoint[] Measure()
+        {
+            if (checks is null)
+                return [];
+            checks.Add(time, World.View());
+            return [.. checks.Points];
+        }
+
+        public double Time => time;
 
         /// <summary>指示の今の値で、画面に出す印。</summary>
         public IEnumerable<(CommandSpec Spec, (float X, float Y, float Z) Value, Guid? Body)> Marks() => agents.SelectMany(a => a.Marks());
@@ -102,6 +120,11 @@ public sealed class PolicyRun : IDisposable
                 var minds = run.minds(scene);
                 foreach (var mind in minds)
                     agents.Add(new(run, scene, mind, fluid, agents.Count > 0 ? World : null, minds.Count > 1 ? Owner(scene, mind) : ""));
+                if (scene.Checks.Length > 0 && agents.Count > 0)
+                {
+                    World.KeepTally();
+                    checks = new(scene);
+                }
                 run.Commands.Offer(agents.SelectMany(a => a.World.Commands.Select(c => (a.Name, c))));
             }
             catch
@@ -135,6 +158,7 @@ public sealed class PolicyRun : IDisposable
             }
             World.Sense();
             accelerator.Synchronize();
+            time += World.Time;
         }
 
         public void Dispose()
@@ -263,6 +287,9 @@ public sealed class PolicyRun : IDisposable
                     var q = a.Turn.Conjugate() * b.Turn;
                     check = new(elapsed += running.World.Time, went.Length, guessed.Length, (went - guessed).Length, 2 * Math.Acos(Math.Min(1, Math.Abs(q.W))));
                 }
+                // 画面に映している方の世界で調べる。実際の流体の世界では、位置だけで分かる量が出る。
+                var shown = real ?? running;
+                measured = new(shown.Measure(), shown.Time);
                 placed = Placement.Of(scene, (real ?? running).World.Poses(), running.Marks(), running.Pushes(), f => meshes(f)?.Mesh);
                 moved();
                 due = Math.Max(due + running.World.Time, clock.Elapsed.TotalSeconds - 0.25);
@@ -287,6 +314,6 @@ public sealed class PolicyRun : IDisposable
         static IEnumerable<SceneObject> Solid(Scene s) => s.InTreeOrder().OfType<SceneObject>()
             .Where(o => o.Trait(TraitKeys.Shape) is not null || o.Trait(TraitKeys.Dynamics) is not null || o.Trait(TraitKeys.Joint) is not null);
         static IEnumerable<Skill?> Held(Scene s) => s.InTreeOrder().Select(n => n.Skill).Where(k => k is not null);
-        return a.Gravity == b.Gravity && Held(a).SequenceEqual(Held(b)) && Solid(a).Select(o => (o, a.WorldPose(o.Id))).SequenceEqual(Solid(b).Select(o => (o, b.WorldPose(o.Id))));
+        return a.Gravity == b.Gravity && a.Checks.SequenceEqual(b.Checks) && Held(a).SequenceEqual(Held(b)) && Solid(a).Select(o => (o, a.WorldPose(o.Id))).SequenceEqual(Solid(b).Select(o => (o, b.WorldPose(o.Id))));
     }
 }

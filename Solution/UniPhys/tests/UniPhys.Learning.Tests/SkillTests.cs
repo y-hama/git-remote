@@ -94,4 +94,23 @@ public sealed class SkillTests : IDisposable
 
         Assert.Null(Skills.Inherit(Accelerator, setup.Unit, setup.Code, _ => null));
     }
+
+    /// <summary>学んだ動きで動かしている間も、シーンの確かめ（床が支える力など）が出る。</summary>
+    [Fact]
+    public void 学んだ動きで動かしている間も確かめの値が出る()
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(folder!.FullName, "UniPhys.slnx")))
+            folder = folder.Parent;
+        var setup = SceneSerializer.Load(Path.Combine(folder.FullName, "scenes", "learning", "follow-command-quadruped.uniphys-learn.json"), out _).Learning!;
+        var scene = SceneSerializer.Load(Path.Combine(folder.FullName, "scenes", "ck-walk.uniphys.json"), out _);
+        using var world = World(setup.Unit, setup);
+        using var teacher = Trainers.Follower(Accelerator, world, LearningMethods.Ppo, 1);
+        var (weights, statistics) = teacher.Export();
+        var (body, skill) = Assert.Single(Skills.Attach(Accelerator, new(setup, weights, statistics), scene, _ => null));
+
+        using var run = new PolicyRun(devices, Edit(scene, new SceneEdit.SetSkill(body, skill)), _ => null, () => { });
+        Assert.True(SpinWait.SpinUntil(() => run.Checks.Points is [{ Computed: not null }, ..], TimeSpan.FromSeconds(25)), run.Error);
+        Assert.InRange(run.Checks.Points[0].Error!.Value, -0.05, 0.05);
+    }
 }

@@ -898,6 +898,16 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
         }
     }
 
+    private static CheckValue ToProto(CheckPoint p)
+    {
+        var value = new CheckValue();
+        if (p.Computed is { } computed)
+            value.Computed = computed;
+        if (p.Expected is { } expected)
+            value.Expected = expected;
+        return value;
+    }
+
     private StatusData Create()
     {
         var s = engine.State;
@@ -919,6 +929,14 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
         var run = engine.Learning;
         var progress = run?.Progress ?? new();
         var autonomy = engine.Autonomy;
+        // 学んだ動きで動かしている間の確かめは、その計算の値と時刻を出す。
+        if (autonomy?.Checks is { Points.Count: > 0 } measured)
+        {
+            status.Physics ??= new() { EnergyUnit = Units.Display(Dimension.Energy).ToProto() };
+            status.Physics.Checks.Clear();
+            status.Physics.Checks.Add(measured.Points.Select(ToProto));
+            status.Time = measured.Time;
+        }
         status.Learning = new()
         {
             Recorded = engine.Learning?.Recorded ?? false, Autonomous = autonomy is not null, AutonomyError = autonomy?.Error ?? "",
@@ -1011,15 +1029,7 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
                 EnteredMass = t.Exchange.Mass, EnteredMomentum = t.Exchange.Momentum.ToProto(), EnteredEnergy = t.Exchange.Energy,
                 ReceivedMomentum = t.Exchange.ReceivedMomentum.ToProto(), ReceivedAngular = t.Exchange.ReceivedAngular.ToProto(), ReceivedEnergy = t.Exchange.ReceivedEnergy,
             };
-            status.Physics.Checks.Add(s.Checks.Select(p =>
-            {
-                var value = new CheckValue();
-                if (p.Computed is { } computed)
-                    value.Computed = computed;
-                if (p.Expected is { } expected)
-                    value.Expected = expected;
-                return value;
-            }));
+            status.Physics.Checks.Add(s.Checks.Select(ToProto));
             if (t.Temperature is { } kelvin)
                 status.Physics.Temperature = kelvin;
             if (t.HighestTemperature is { } hottest)

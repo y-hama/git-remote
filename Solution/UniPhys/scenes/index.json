@@ -1,6 +1,7 @@
 [
   {"file": "ck-fall-air.uniphys.json", "ja": "確かめ: 空気中の落下", "en": "Check: falling in air", "noteJa": "卓球の球とカードの落ち方に、理論と実測の線を重ねる", "noteEn": "Theory and measured lines over a ball and a card falling"},
   {"file": "ck-fall-plates.uniphys.json", "ja": "確かめ: 水中で舞う板", "en": "Check: plates falling in water", "noteJa": "3枚のアルミの板の速さを、実測と比べる", "noteEn": "Three aluminium plates against measurements"},
+  {"file": "walk-trained.uniphys.json", "ja": "指示どおりに歩く四足（学習済み）", "en": "Trained robot walking on command", "noteJa": "再生して「指示」の speed と heading を動かす。下の「確かめ」で床の力と滑りを見る", "noteEn": "Play, then change speed and heading; see forces and slip in the Check tab"},
   {"file": "ck-walk.uniphys.json", "ja": "確かめ: 歩く足の力と滑り", "en": "Check: forces and slip while walking", "noteJa": "再生して矢印キーで歩かせ、重さと摩擦の法則と比べる", "noteEn": "Walk with the arrow keys; compare with weight and friction laws"},
   {"file": "ck-float.uniphys.json", "ja": "確かめ: 水の浮き沈み", "en": "Check: floating", "noteJa": "浮く球と箱の高さを、アルキメデスの原理と比べる", "noteEn": "Floating heights against Archimedes"},
   {"file": "md-swimmer.uniphys.json", "ja": "水中を泳ぐロボット（学習済み）", "en": "Trained swimming robot", "noteJa": "再生すると、学んだ動きで泳ぐ。流体の計算と式の水の差も出る", "noteEn": "Play to swim with the learned motion, compared against formula water"},
