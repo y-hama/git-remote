@@ -134,7 +134,7 @@ internal static class BatchExchange<T, TReal> where T : unmanaged, INumber<T> wh
         {
             var rule = rules[k];
             var value = actions[world * stride + rule.Action];
-            value = value > 1 ? 1 : value >= -1 ? value : value < -1 ? -1 : 0;
+            value = value > 1 ? 1f : value >= -1 ? value : value < -1 ? -1f : 0f;
             var force = new Vec3<T>(TReal.FromFloat(rule.Cx + rule.Fx * value), TReal.FromFloat(rule.Cy + rule.Fy * value), TReal.FromFloat(rule.Cz + rule.Fz * value));
             var moment = new Vec3<T>(TReal.FromFloat(rule.Tx + rule.Mx * value), TReal.FromFloat(rule.Ty + rule.My * value), TReal.FromFloat(rule.Tz + rule.Mz * value));
             // 体の向きの力は、判断の時の向きで世界の向きに直し、次の判断まで保つ。
@@ -222,7 +222,7 @@ internal static class BatchExchange<T, TReal> where T : unmanaged, INumber<T> wh
             to[at + StateLayout.Effort] = TReal.ToFloat(c.S(c.At.DriveAt + b * BatchSize.Drive + 2));
         }
         else
-            to[start + bodies.IntLength * StateLayout.Body + joints.IntLength * StateLayout.Joint] = c.SI(c.At.CountWhole + BatchStep<T, TReal, KernelMemory>.Failure) != 0 ? 1 : 0;
+            to[start + bodies.IntLength * StateLayout.Body + joints.IntLength * StateLayout.Joint] = c.SI(c.At.CountWhole + BatchStep<T, TReal, KernelMemory>.Failure) != 0 ? 1f : 0f;
     }
 
     private static T JointRate(in BatchCell<T, KernelMemory> c, int b)

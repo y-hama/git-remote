@@ -9,7 +9,8 @@ namespace UniPhys.Backend;
 public static class Worlds
 {
     /// <summary>シーンに合う解き方を選ぶ。</summary>
-    public static IWorld Create(Scene scene, Accelerator physics, MeshStore meshes)
+    /// <param name="detail">格子の細かさ。省くと、デバイスの能力に合わせた標準。違うデバイスの結果を比べる時は、同じ値を渡す。</param>
+    public static IWorld Create(Scene scene, Accelerator physics, MeshStore meshes, WorldDetail? detail = null)
     {
         Mesh? Find(string path) => meshes.Find(path)?.Mesh;
         if (AntennaWorld.Fits(scene) || RadioWorld.Fits(scene) || ChargeWorld.Fits(scene))
@@ -21,7 +22,7 @@ public static class Worlds
                 : RadioWorld.Fits(scene) ? new RadioWorld(scene, physics, Find)
                 : new ChargeWorld(scene, Find);
         }
-        return new SceneWorld(scene, physics, Find,
+        return new SceneWorld(scene, physics, Find, detail,
             createField: scene.Method == ElasticMethod.Mpm ? (accelerator, bodies, spins, size, outlines, gravity, solids) => new MpmField(accelerator, bodies, spins, size, outlines, gravity, solids) : null);
     }
 }

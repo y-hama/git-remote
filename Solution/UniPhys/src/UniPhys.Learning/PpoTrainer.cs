@@ -310,7 +310,7 @@ public sealed class PpoTrainer : ITrainer
     private static void MeasureKernel(Index1D index, ArrayView<float> rewards, ArrayView<int> ends, ArrayView<float> to)
     {
         int i = index / 3, kind = index % 3;
-        to[index] = kind == 0 ? rewards[i] : ends[i] == kind ? 1 : 0;
+        to[index] = kind == 0 ? rewards[i] : ends[i] == kind ? 1f : 0f;
     }
 
     private static void SquareKernel(Index1D i, ArrayView<float> from, ArrayView<float> to) => to[i] = from[i] * from[i];

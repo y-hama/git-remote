@@ -17,9 +17,9 @@ namespace UniPhys.Backend;
 public static class Measurement
 {
     private const int Width = 320, Height = 180;
-    /// <summary>GPU と CPU を比べるために進めるステップの数の上限と、CPU で進める時間の上限 [s]。</summary>
+    /// <summary>GPU と CPU を比べるために進めるステップの数の上限と、進める時間の上限 [s]。</summary>
     private const int CompareSteps = 60;
-    private const double CompareBudget = 10;
+    private const double CompareBudget = 30;
     /// <summary>世界を並べて測る時の、世界の数と、測る時間 [s]。</summary>
     private const int ManyWorlds = 256;
     private const double ManyBudget = 2;
@@ -164,32 +164,35 @@ public static class Measurement
         var gpuPhysics = chosen.DeviceFor(DeviceRole.Physics).Kind != DeviceKind.Cpu;
         var gpuDrawing = chosen.DeviceFor(DeviceRole.Rendering).Kind != DeviceKind.Cpu;
 
+        // 標準の細かさはデバイスのメモリで変わる。比べる時は、同じ格子になるように、両方を CPU の標準にする。
+        var common = WorldDetail.For(cpu.AcceleratorFor(DeviceRole.Physics)).At(scene.Detail);
         WorldView? reference = null;
         var steps = 0;
-        Try("CPU の計算", () =>
+        // CPU と GPU を1歩ずつ交互に進める。GPU が遅くても、時間の上限で打ち切る所が両方で同じ歩数になる。
+        Try(gpuPhysics ? "GPU と CPU の計算の比較" : "CPU の計算", () =>
         {
-            using var world = Worlds.Create(scene, cpu.AcceleratorFor(DeviceRole.Physics), meshes);
+            using var world = Worlds.Create(scene, cpu.AcceleratorFor(DeviceRole.Physics), meshes, common);
+            using var other = gpuPhysics ? Worlds.Create(scene, chosen.AcceleratorFor(DeviceRole.Physics), meshes, common) : null;
             var clock = Stopwatch.StartNew();
-            var first = 0.0;
+            var spent = new Stopwatch();
+            var first = TimeSpan.Zero;
             for (; steps < CompareSteps && world.Halt is null && (steps < 2 || clock.Elapsed.TotalSeconds < CompareBudget); steps++)
             {
+                spent.Start();
                 world.Step();
+                spent.Stop();
                 if (steps == 0)
-                    first = clock.Elapsed.TotalSeconds;
+                    first = spent.Elapsed;
+                if (other is { Halt: null })
+                    other.Step();
             }
             reference = world.Look();
             // 初めの1歩は、計算のプログラムの準備を含むので数えない。
-            result = result with { Cpu = steps > 1 ? (clock.Elapsed.TotalSeconds - first) / (steps - 1) : null };
+            result = result with { Cpu = steps > 1 ? (spent.Elapsed - first).TotalSeconds / (steps - 1) : null };
+            if (other is not null)
+                result = result with { Agreement = Compare(steps, reference, other.Look()) };
         });
         Try("速さの測定", () => result = result with { Speed = SpeedTest.Time(chosen, scene, meshes, result.Scene) });
-        if (reference is not null && gpuPhysics)
-            Try("GPU と CPU の計算の比較", () =>
-            {
-                using var world = Worlds.Create(scene, chosen.AcceleratorFor(DeviceRole.Physics), meshes);
-                for (var i = 0; i < steps && world.Halt is null; i++)
-                    world.Step();
-                result = result with { Agreement = Compare(steps, reference, world.Look()) };
-            });
         if (reference is not null)
             Try("描画の比較", () =>
             {
