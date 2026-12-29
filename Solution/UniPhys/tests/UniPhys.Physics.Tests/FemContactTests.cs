@@ -54,4 +54,25 @@ public class FemContactTests
         var shown = Assert.Single(world.Look().Approximations, a => a.Target.En == "Contact of meshed elastic bodies");
         Assert.Equal(0.02, shown.Bound);
     }
+
+    /// <summary>接触し続けて押し合っても、接触はエネルギーを作らない。</summary>
+    [Fact]
+    public void Touching_bodies_never_gain_energy()
+    {
+        using var devices = new ComputeDevices(cpuOnly: true);
+        ContinuumBody[] bodies = [Ball(new(-0.052, 0, 0), 0.05, 1000, new(0.6, 0.2, 0)), Ball(new(0.052, 0.02, 0), 0.05, 1000, new(-0.6, -0.2, 0))];
+        using var field = FemField.TryCreate(devices.AcceleratorFor(DeviceRole.Physics), bodies, 0.0125, null, default, null)!;
+        double Total() => field.Look().Sum(s => s.Totals.KineticEnergy + s.Totals.ElasticEnergy) + field.Heat;
+        var start = Total();
+        for (var i = 0; i < 200; i++)
+        {
+            field.Step();
+            // 押し合っている間は、ばねに蓄えた分だけ小さく見える。
+            if (i % 20 == 19)
+                Assert.True(Total() < 1.005 * start, $"{Total() / start}");
+        }
+        Assert.False(field.Failed);
+        // 離れた後は、初めの量に戻る。
+        Assert.InRange(Total() / start, 0.98, 1.005);
+    }
 }

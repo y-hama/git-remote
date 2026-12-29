@@ -27,13 +27,15 @@ public sealed class FemSkin
 }
 
 /// <summary>接触する物1つの、節点の今の状態。Velocities は接触で書き換える。</summary>
-public sealed class FemTouching(FemSkin skin, Vector3D[] positions, Vector3D[] velocities, double[] masses, ContactRule rule, double thickness)
+public sealed class FemTouching(FemSkin skin, Vector3D[] positions, Vector3D[] velocities, double[] masses, ContactRule rule, double shear, double thickness)
 {
     public FemSkin Skin { get; } = skin;
     public Vector3D[] Positions { get; } = positions;
     public Vector3D[] Velocities { get; } = velocities;
     public double[] Masses { get; } = masses;
     public ContactRule Rule { get; } = rule;
+    /// <summary>横弾性率 [Pa]。</summary>
+    public double Shear { get; } = shear;
     /// <summary>食い込みとみなす深さの上限 [m]。要素の幅ほど。</summary>
     public double Thickness { get; } = thickness;
     public bool Changed { get; set; }
@@ -45,8 +47,8 @@ public sealed class FemTouching(FemSkin skin, Vector3D[] positions, Vector3D[] v
 /// </summary>
 public static class FemMeshContact
 {
-    /// <summary>ばねの固さ。刻み dt に対して、固さ × dt² × (質量の逆数の和) がこの値になるようにする。1 より十分小さければ振動が発散しない。</summary>
-    private const double Stiffness = 0.1;
+    /// <summary>ばねの固さを、横弾性率 × 要素の幅の何倍にするか。刻みは横波が要素を渡る時間の 0.4 倍なので、固さ × 刻み² ÷ 節点の質量は 0.3 ほどになり、発散しない。</summary>
+    private const double Stiffness = 1;
 
     private sealed class Point
     {
@@ -58,21 +60,25 @@ public static class FemMeshContact
         public double Depth, Inverse;
     }
 
-    /// <summary>ぶつかる速さ speed の節点の食い込みが、depth を超えない刻みの上限。</summary>
-    public static double LongestStep(double speed, double depth) => speed > 0 ? depth * Math.Sqrt(Stiffness) / speed : double.PositiveInfinity;
-
     /// <summary>a と b の間の力積を速度に加える。戻り値は摩擦で熱になったエネルギー [J]。</summary>
-    public static double Solve(FemTouching a, FemTouching b, double dt)
+    public static double Solve(FemTouching a, FemTouching b, double dt, ref double stored)
     {
         var points = new List<Point>();
         Find(a, b, points);
         Find(b, a, points);
+        // 離れている組は、預かっている分を持ち越さない。
+        if (points.Count == 0)
+        {
+            stored = 0;
+            return 0;
+        }
         var heat = 0.0;
         var sliding = a.Rule.FrictionWith(b.Rule);
         // 面と節点の両方向から調べるので、同じ所を2回押す。固さは半分ずつにする。
-        var pushes = points.Select(p => 0.5 * Stiffness * p.Depth / (p.Inverse * dt)).ToArray();
-        for (var i = 0; i < points.Count; i++)
-            Apply(points[i], points[i].Normal * pushes[i]);
+        // ばねの固さは、刻みや当たる場所で変えない。変えると、蓄えた分より多く返ってエネルギーが増える。刻みが長すぎる時だけ、発散しない固さに抑える。
+        var spring = Stiffness * Math.Min(a.Shear * a.Thickness, b.Shear * b.Thickness);
+        var pushes = points.Select(p => 0.5 * Math.Min(spring * dt, 1 / (p.Inverse * dt)) * p.Depth).ToArray();
+        Push(a, b, points, pushes, ref stored);
         for (var i = 0; i < points.Count; i++)
         {
             var p = points[i];
@@ -89,6 +95,37 @@ public static class FemMeshContact
             heat -= Vector3D.Dot(drag, (slide + (after - p.Normal * Vector3D.Dot(after, p.Normal))) * 0.5);
         }
         return Math.Max(0, heat);
+    }
+
+    /// <summary>
+    /// 押し返す力積を加える。接触は、受け取った分より多くのエネルギーを返さない。stored は、この組の接触が受け取って、まだ返していないエネルギー [J]。
+    /// 面の切り替わりや刻みの変化でばねが多く返そうとする時は、力積を同じ割合で小さくする。割合は全部の力積で同じなので、運動量は保たれる。
+    /// </summary>
+    private static void Push(FemTouching a, FemTouching b, List<Point> points, double[] pushes, ref double stored)
+    {
+        Vector3D[] first = [.. a.Velocities], second = [.. b.Velocities];
+        for (var i = 0; i < points.Count; i++)
+            Apply(points[i], points[i].Normal * pushes[i]);
+        // 力積を s 倍した時のエネルギーの増分は、linear s + square s²。
+        var (linear, square) = (0.0, 0.0);
+        foreach (var (t, before) in new[] { (a, first), (b, second) })
+            for (var n = 0; n < before.Length; n++)
+            {
+                var change = t.Velocities[n] - before[n];
+                linear += t.Masses[n] * Vector3D.Dot(before[n], change);
+                square += t.Masses[n] * Vector3D.Dot(change, change) / 2;
+            }
+        var share = 1.0;
+        if (linear + square > stored && square > 0)
+        {
+            share = Math.Clamp((-linear + Math.Sqrt(Math.Max(0, linear * linear + 4 * square * stored))) / (2 * square), 0, 1);
+            foreach (var (t, before) in new[] { (a, first), (b, second) })
+                for (var n = 0; n < before.Length; n++)
+                    t.Velocities[n] = before[n] + (t.Velocities[n] - before[n]) * share;
+            for (var i = 0; i < pushes.Length; i++)
+                pushes[i] *= share;
+        }
+        stored = Math.Max(0, stored - linear * share - square * share * share);
     }
 
     private static Vector3D Relative(Point p)
