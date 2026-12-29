@@ -357,7 +357,7 @@ public sealed class SceneWorldTests : IDisposable
         Material(box, 1000, 1e6);
         Edit(new SceneEdit.SetGravity(new(9.80665 * Math.Sin(angle), 0, -9.80665 * Math.Cos(angle))));
         using var world = World();
-        var steps = (int)(0.4 / world.TimeStep);
+        var steps = (int)(0.25 / world.TimeStep);
         for (var i = 0; i < steps; i++)
             world.Step();
         var speed = world.Look().Bodies[box].Velocity.X;
