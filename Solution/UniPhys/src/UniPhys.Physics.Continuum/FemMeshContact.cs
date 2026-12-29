@@ -1,0 +1,216 @@
+using UniPhys.Core;
+
+namespace UniPhys.Physics.Continuum;
+
+/// <summary>網目の表面。節点と面の三角形（外向き）。</summary>
+public sealed class FemSkin
+{
+    private static readonly int[][] Sides = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
+
+    public FemSkin(int[] cells)
+    {
+        var faces = new Dictionary<(int, int, int, int), (int Count, int[] Nodes)>();
+        for (var e = 0; e < cells.Length / 8; e++)
+            foreach (var side in Sides)
+            {
+                int[] nodes = [.. side.Select(a => cells[8 * e + a])];
+                var sorted = nodes.Order().ToArray();
+                var key = (sorted[0], sorted[1], sorted[2], sorted[3]);
+                faces[key] = (faces.GetValueOrDefault(key).Count + 1, nodes);
+            }
+        Triangles = [.. faces.Values.Where(f => f.Count == 1).SelectMany(f => new (int, int, int)[] { (f.Nodes[0], f.Nodes[1], f.Nodes[2]), (f.Nodes[0], f.Nodes[2], f.Nodes[3]) })];
+        Nodes = [.. Triangles.SelectMany(t => new[] { t.A, t.B, t.C }).Distinct().Order()];
+    }
+
+    public (int A, int B, int C)[] Triangles { get; }
+    public int[] Nodes { get; }
+}
+
+/// <summary>接触する物1つの、節点の今の状態。Velocities は接触で書き換える。</summary>
+public sealed class FemTouching(FemSkin skin, Vector3D[] positions, Vector3D[] velocities, double[] masses, ContactRule rule, double thickness)
+{
+    public FemSkin Skin { get; } = skin;
+    public Vector3D[] Positions { get; } = positions;
+    public Vector3D[] Velocities { get; } = velocities;
+    public double[] Masses { get; } = masses;
+    public ContactRule Rule { get; } = rule;
+    /// <summary>食い込みとみなす深さの上限 [m]。要素の幅ほど。</summary>
+    public double Thickness { get; } = thickness;
+    public bool Changed { get; set; }
+}
+
+/// <summary>
+/// 網目の表面どうしの接触。一方の表面の節点が他方の表面より内側に入ると、深さに比例する力で押し返す（ばねの接触）。
+/// ばねに蓄えた分は離れる時に戻るので、ぶつかって跳ね返る時にエネルギーが失われない。力は作用と反作用が同じ大きさなので、運動量は保たれる。摩擦はクーロンの法則。
+/// </summary>
+public static class FemMeshContact
+{
+    /// <summary>ばねの固さ。刻み dt に対して、固さ × dt² × (質量の逆数の和) がこの値になるようにする。1 より十分小さければ振動が発散しない。</summary>
+    private const double Stiffness = 0.1;
+
+    private sealed class Point
+    {
+        public required FemTouching From, To;
+        public int Node;
+        public (int A, int B, int C) Face;
+        public (double A, double B, double C) Weight;
+        public Vector3D Normal;
+        public double Depth, Inverse;
+    }
+
+    /// <summary>ぶつかる速さ speed の節点の食い込みが、depth を超えない刻みの上限。</summary>
+    public static double LongestStep(double speed, double depth) => speed > 0 ? depth * Math.Sqrt(Stiffness) / speed : double.PositiveInfinity;
+
+    /// <summary>a と b の間の力積を速度に加える。戻り値は摩擦で熱になったエネルギー [J]。</summary>
+    public static double Solve(FemTouching a, FemTouching b, double dt)
+    {
+        var points = new List<Point>();
+        Find(a, b, points);
+        Find(b, a, points);
+        var heat = 0.0;
+        var sliding = a.Rule.FrictionWith(b.Rule);
+        // 面と節点の両方向から調べるので、同じ所を2回押す。固さは半分ずつにする。
+        var pushes = points.Select(p => 0.5 * Stiffness * p.Depth / (p.Inverse * dt)).ToArray();
+        for (var i = 0; i < points.Count; i++)
+            Apply(points[i], points[i].Normal * pushes[i]);
+        for (var i = 0; i < points.Count; i++)
+        {
+            var p = points[i];
+            var relative = Relative(p);
+            var slide = relative - p.Normal * Vector3D.Dot(relative, p.Normal);
+            var speed = slide.Length;
+            if (!(speed > 0) || !(sliding > 0))
+                continue;
+            // 滑りを止める力積と、摩擦の上限の小さい方。
+            var size = Math.Min(speed / p.Inverse, sliding * pushes[i]);
+            var drag = slide * (-size / speed);
+            Apply(p, drag);
+            var after = Relative(p);
+            heat -= Vector3D.Dot(drag, (slide + (after - p.Normal * Vector3D.Dot(after, p.Normal))) * 0.5);
+        }
+        return Math.Max(0, heat);
+    }
+
+    private static Vector3D Relative(Point p)
+    {
+        var v = p.To.Velocities;
+        return p.From.Velocities[p.Node] - v[p.Face.A] * p.Weight.A - v[p.Face.B] * p.Weight.B - v[p.Face.C] * p.Weight.C;
+    }
+
+    private static void Apply(Point p, Vector3D impulse)
+    {
+        if (impulse == Vector3D.Zero)
+            return;
+        p.From.Velocities[p.Node] += impulse * (1 / p.From.Masses[p.Node]);
+        var (v, m) = (p.To.Velocities, p.To.Masses);
+        v[p.Face.A] -= impulse * (p.Weight.A / m[p.Face.A]);
+        v[p.Face.B] -= impulse * (p.Weight.B / m[p.Face.B]);
+        v[p.Face.C] -= impulse * (p.Weight.C / m[p.Face.C]);
+        p.From.Changed = p.To.Changed = true;
+    }
+
+    private static void Find(FemTouching from, FemTouching to, List<Point> found)
+    {
+        var x = to.Positions;
+        var reach = to.Thickness;
+        var size = 2 * reach;
+        (int, int, int) Key(Vector3D p) => ((int)Math.Floor(p.X / size), (int)Math.Floor(p.Y / size), (int)Math.Floor(p.Z / size));
+        Vector3D low = new(double.MaxValue, double.MaxValue, double.MaxValue), high = -low;
+        foreach (var n in from.Skin.Nodes)
+        {
+            var p = from.Positions[n];
+            low = new(Math.Min(low.X, p.X), Math.Min(low.Y, p.Y), Math.Min(low.Z, p.Z));
+            high = new(Math.Max(high.X, p.X), Math.Max(high.Y, p.Y), Math.Max(high.Z, p.Z));
+        }
+        var buckets = new Dictionary<(int, int, int), List<(int A, int B, int C)>>();
+        foreach (var t in to.Skin.Triangles)
+        {
+            Vector3D a = x[t.A], b = x[t.B], c = x[t.C];
+            Vector3D min = new(Math.Min(a.X, Math.Min(b.X, c.X)) - reach, Math.Min(a.Y, Math.Min(b.Y, c.Y)) - reach, Math.Min(a.Z, Math.Min(b.Z, c.Z)) - reach);
+            Vector3D max = new(Math.Max(a.X, Math.Max(b.X, c.X)) + reach, Math.Max(a.Y, Math.Max(b.Y, c.Y)) + reach, Math.Max(a.Z, Math.Max(b.Z, c.Z)) + reach);
+            if (min.X > high.X || min.Y > high.Y || min.Z > high.Z || max.X < low.X || max.Y < low.Y || max.Z < low.Z)
+                continue;
+            var (i0, j0, k0) = Key(min);
+            var (i1, j1, k1) = Key(max);
+            // 面が要素の何十倍にも伸びたのは、計算が壊れた時である。
+            if (i1 - i0 > 32 || j1 - j0 > 32 || k1 - k0 > 32)
+                throw new InvalidOperationException("網目が壊れて、接触を調べられません。");
+            for (var i = i0; i <= i1; i++)
+            for (var j = j0; j <= j1; j++)
+            for (var k = k0; k <= k1; k++)
+            {
+                if (!buckets.TryGetValue((i, j, k), out var list))
+                    buckets[(i, j, k)] = list = [];
+                list.Add(t);
+            }
+        }
+        if (buckets.Count == 0)
+            return;
+        foreach (var n in from.Skin.Nodes)
+        {
+            var p = from.Positions[n];
+            if (!buckets.TryGetValue(Key(p), out var near))
+                continue;
+            var best = reach;
+            var chosen = default((int A, int B, int C));
+            var weight = (0.0, 0.0, 0.0);
+            var closest = Vector3D.Zero;
+            foreach (var t in near)
+            {
+                var w = Weights(p, x[t.A], x[t.B], x[t.C]);
+                var q = x[t.A] * w.Item1 + x[t.B] * w.Item2 + x[t.C] * w.Item3;
+                var d = (p - q).Length;
+                if (d < best)
+                    (best, chosen, weight, closest) = (d, t, w, q);
+            }
+            if (best >= reach)
+                continue;
+            var face = Vector3D.Cross(x[chosen.B] - x[chosen.A], x[chosen.C] - x[chosen.A]).Normalized();
+            var off = p - closest;
+            var outside = Vector3D.Dot(off, face) > 0;
+            if (outside)
+                continue;
+            var point = new Point { From = from, To = to, Node = n, Face = chosen, Weight = weight, Normal = best > 1e-6 * reach ? off * (-1 / best) : face, Depth = best };
+            var (m, w3) = (to.Masses, weight);
+            point.Inverse = 1 / from.Masses[n] + w3.Item1 * w3.Item1 / m[chosen.A] + w3.Item2 * w3.Item2 / m[chosen.B] + w3.Item3 * w3.Item3 / m[chosen.C];
+            found.Add(point);
+        }
+    }
+
+    /// <summary>三角形の上の、p に最も近い点の重心座標。</summary>
+    private static (double, double, double) Weights(Vector3D p, Vector3D a, Vector3D b, Vector3D c)
+    {
+        Vector3D ab = b - a, ac = c - a, ap = p - a;
+        double d1 = Vector3D.Dot(ab, ap), d2 = Vector3D.Dot(ac, ap);
+        if (d1 <= 0 && d2 <= 0)
+            return (1, 0, 0);
+        var bp = p - b;
+        double d3 = Vector3D.Dot(ab, bp), d4 = Vector3D.Dot(ac, bp);
+        if (d3 >= 0 && d4 <= d3)
+            return (0, 1, 0);
+        var vc = d1 * d4 - d3 * d2;
+        if (vc <= 0 && d1 >= 0 && d3 <= 0)
+        {
+            var v = d1 / (d1 - d3);
+            return (1 - v, v, 0);
+        }
+        var cp = p - c;
+        double d5 = Vector3D.Dot(ab, cp), d6 = Vector3D.Dot(ac, cp);
+        if (d6 >= 0 && d5 <= d6)
+            return (0, 0, 1);
+        var vb = d5 * d2 - d1 * d6;
+        if (vb <= 0 && d2 >= 0 && d6 <= 0)
+        {
+            var w = d2 / (d2 - d6);
+            return (1 - w, 0, w);
+        }
+        var va = d3 * d6 - d5 * d4;
+        if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0)
+        {
+            var w = (d4 - d3) / (d4 - d3 + (d5 - d6));
+            return (0, 1 - w, w);
+        }
+        var sum = 1 / (va + vb + vc);
+        return (1 - (vb + vc) * sum, vb * sum, vc * sum);
+    }
+}

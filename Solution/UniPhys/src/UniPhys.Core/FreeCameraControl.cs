@@ -61,6 +61,7 @@ public static class FreeCameraControl
         var size = shape.Text("kind") switch
         {
             "sphere" => shape.Real("radius"),
+            "cord" => shape.Real("length") / 2,
             "box" => shape.Vector("size").Length / 2,
             "cylinder" or "cone" => Math.Sqrt(shape.Real("radius") * shape.Real("radius") + shape.Real("height") * shape.Real("height") / 4),
             "torus" => shape.Real("majorRadius") + shape.Real("minorRadius"),

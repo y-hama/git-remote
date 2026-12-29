@@ -42,6 +42,7 @@
   <data name="Box" xml:space="preserve"><value>Box</value></data>
   <data name="Cylinder" xml:space="preserve"><value>Cylinder</value></data>
   <data name="Cone" xml:space="preserve"><value>Cone</value></data>
+  <data name="Cord" xml:space="preserve"><value>Cord</value></data>
   <data name="Torus" xml:space="preserve"><value>Torus</value></data>
   <data name="Mesh" xml:space="preserve"><value>Mesh…</value></data>
   <data name="Camera" xml:space="preserve"><value>Camera</value></data>
@@ -149,7 +150,7 @@
   <data name="ChartEnergy" xml:space="preserve"><value>Energy over time</value></data>
   <data name="ChartErrors" xml:space="preserve"><value>Size of drift over time (log scale)</value></data>
   <data name="Method" xml:space="preserve"><value>Elastic solver</value></data>
-  <data name="MethodGpr" xml:space="preserve"><value>GPR (upper-level theory)</value></data>
+  <data name="MethodGpr" xml:space="preserve"><value>Standard (mesh for shape-keeping bodies, GPR otherwise)</value></data>
   <data name="MethodMpm" xml:space="preserve"><value>MPM (verification, Newtonian)</value></data>
   <data name="MethodHint" xml:space="preserve"><value>Compare the two solvers to check the results. Changing it returns to time zero</value></data>
   <data name="ApproximationTarget" xml:space="preserve"><value>Target</value></data>

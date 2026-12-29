@@ -350,8 +350,12 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
                 continue;
             }
             // 計算が作った面は、形状が無くても描く。
-            var made = surfaces?.GetValueOrDefault(node.Id)?.Layout.Triangles.Length > 0;
             var shape = node.Trait(TraitKeys.Shape);
+            // ひもは、計算が表面を作る前も、まっすぐな管として同じ描き方をする。
+            var drawn = surfaces?.GetValueOrDefault(node.Id) ?? (shape?.Text("kind") == "cord"
+                ? CordGeometry.Tube(CordGeometry.Line(shape.Real("length") * node.Scale.X, shape.Real("radius") * node.Scale.Y, pose), shape.Real("radius") * node.Scale.Y)
+                : null);
+            var made = drawn?.Layout.Triangles.Length > 0;
             var shines = sources.TryGetValue(node.Id, out var own) && lights[own].Kind == LightKind.Area;
             if (node.Id == camera.Owner && !shines || shape is null && !made)
                 continue;
@@ -413,8 +417,8 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             var (firstTriangle, faces) = (0, (IReadOnlyList<TriangleData>)[]);
             switch (shape?.Text("kind"))
             {
-                case var _ when surfaces?.GetValueOrDefault(node.Id) is { } surface:
-                    if (!deformed.TryGetValue(node.Id, out var bvh) || !ReferenceEquals(bvh.Layout, surface.Layout))
+                case var _ when drawn is { } surface:
+                    if (!deformed.TryGetValue(node.Id, out var bvh) || bvh.Layout != surface.Layout && !bvh.Layout.Triangles.AsSpan().SequenceEqual(surface.Layout.Triangles))
                         deformed[node.Id] = bvh = new(surface);
                     bvh.Update(surface);
                     (data.Kind, data.FirstNode, data.NodeCount, data.InWorld) = (ShapeKind.Mesh, nodes.Count, bvh.Nodes.Count, 1);

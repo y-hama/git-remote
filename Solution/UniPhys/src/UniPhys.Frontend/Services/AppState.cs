@@ -826,7 +826,7 @@ public sealed partial class AppState : BackgroundService
             var used = Scene?.Nodes.Select(n => n.Name).ToHashSet() ?? [];
             var number = Enumerable.Range(1, int.MaxValue).First(i => !used.Contains($"{name}{i:00}"));
             var edits = new List<EditItem> { new() { AddNode = new() { Id = id, Name = $"{name}{number:00}", Parent = parent, IsGroup = group, Traits = { traits }, Place = !group, At = at } } };
-            edits.AddRange(values.Select(v => new EditItem { SetProperty = new() { Id = id, Trait = v.Trait, Property = v.Property, Value = new() { Text = v.Value } } }));
+            edits.AddRange(values.Select(v => new EditItem { SetProperty = new() { Id = id, Trait = v.Trait, Property = v.Property, Value = v.Property is "radius" or "young" ? new() { Real = double.Parse(v.Value, System.Globalization.CultureInfo.InvariantCulture) } : new() { Text = v.Value } } }));
             return new() { Edits = { edits }, BaseRevision = Scene?.Revision ?? 0, AllowReset = allowReset };
         }
         async Task Run(bool allowReset)
