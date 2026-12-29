@@ -1006,7 +1006,7 @@ public sealed class SceneWorld : IWorld
         {
             var (worst, ratio) = bending.MaxBy(r => r.Ratio);
             yield return new(new("剛体の、省いた変形", "Neglected deformation of rigid bodies"), new("変形しない（硬さ → ∞）", "No deformation (stiffness → ∞)"),
-                new($"ヤング率、重さ、ぶつかった速さから見積もった変形 ÷ 大きさ。最大は「{worst.Node.Name}」", $"Deformation ÷ size estimated from Young's modulus, weight and impact speed; largest for \"{worst.Node.Name}\""), ratio, RigidLimit.Bound)
+                new($"ヤング率、重さ、ぶつかった速さから見積もった変形 ÷ 大きさ（重さの分は、両端で支えた時のたわみ。宙を飛ぶ物には大きめ）。最大は「{worst.Node.Name}」", $"Deformation ÷ size estimated from Young's modulus, weight and impact speed (the weight part assumes support at both ends, which overstates it for a body in flight); largest for \"{worst.Node.Name}\""), ratio, RigidLimit.Bound)
             {
                 Advice = new($"「{worst.Node.Name}」は剛体とみなすには柔らかすぎます。「変形」を「弾性体」にするか、ヤング率を見直してください", $"\"{worst.Node.Name}\" is too soft to be treated as rigid. Set its deformation to Elastic, or its Young's modulus to that of the real material"),
             };

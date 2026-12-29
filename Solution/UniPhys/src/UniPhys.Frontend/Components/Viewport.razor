@@ -76,6 +76,8 @@
         {
             <button aria-pressed="@(App.Status?.Gizmo == kind ? "true" : "false")" data-testid="@key" @onclick="() => App.SetView(new() { Gizmo = kind })">@L[key]</button>
         }
+        <button data-testid="follow" class="@(App.Scene?.Follow == true ? "active" : null)" aria-pressed="@(App.Scene?.Follow == true ? "true" : "false")" title="@L["FollowHint"]"
+                @onclick="() => App.SetView(new() { Follow = App.Scene?.Follow != true })">@L["Follow"]</button>
         <label class="snap" title="@L["SnapHint"]">@L["Snap"]
             <select data-testid="snap" value="@Number(App.Status?.Snap ?? 0)" @onchange="e => SetSnap((string)e.Value!)">
                 <option value="0">@L["SnapOff"]</option>

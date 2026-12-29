@@ -73,6 +73,8 @@ public sealed record ViewSettings(FreeCamera FreeCamera)
 {
     /// <summary>表示に使うカメラ。null は自由カメラ。</summary>
     public Guid? ActiveCamera { get; init; }
+    /// <summary>自由カメラの注視点を、選んだ物（無ければ最初の動く物）の移動に合わせて動かすか。落ちる物や走る物を見失わないため。</summary>
+    public bool Follow { get; init; }
     public bool ShowGrid { get; init; } = true;
     public bool ShowAxes { get; init; } = true;
     /// <summary>環境光による表示。全体を見渡すための光を加える。false なら光源だけで描く。</summary>

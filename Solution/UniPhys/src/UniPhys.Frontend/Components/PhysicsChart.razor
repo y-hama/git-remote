@@ -2,8 +2,8 @@
 @inherits AppComponent
 @* 時刻0から今までの、同じ単位の数系列。系列の名前と色は、左の一覧の行に示す。 *@
 
-<figure class="physics-chart" data-testid="@Id">
-    <svg viewBox="0 0 @W @H" role="img" aria-label="@Title" @onmousemove="e => hover = e.OffsetX" @onmouseleave="() => hover = null">
+<figure class="physics-chart" style="width:@(W)px" data-testid="@Id">
+    <svg style="width:@(W)px" viewBox="0 0 @W @H" role="img" aria-label="@Title" @onmousemove="e => hover = e.OffsetX" @onmouseleave="() => hover = null">
         @for (var i = 0; i <= 2; i++)
         {
             var y = N(Top + i * (Bottom - Top) / 2.0);
@@ -27,8 +27,12 @@
 
 @code {
     // 幅は CSS と同じ画素数にし、ポインタの位置をそのまま座標として使えるようにする。
-    private const int W = 480, H = 106, Left = 66, Right = 472, Top = 6, Bottom = 88;
+    private const int H = 106, Left = 66, Top = 6, Bottom = 88;
+    private int Right => W - 8;
     private double? hover;
+
+    /// <summary>図の幅 [画素]。</summary>
+    [Parameter] public int W { get; set; } = 480;
 
     [Parameter, EditorRequired] public string Id { get; set; } = "";
     [Parameter, EditorRequired] public string Title { get; set; } = "";

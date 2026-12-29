@@ -9,6 +9,7 @@
   "timeScale": 1,
   "view": {
     "activeCamera": null,
+    "follow": true,
     "showGrid": true,
     "showAxes": false,
     "ambientLight": false,
@@ -20,7 +21,7 @@
       "target": [
         0,
         0,
-        29
+        30
       ],
       "distance": 2.5,
       "azimuth": -1.5708,
