@@ -61,7 +61,7 @@ public sealed class GasField : IRemoteForces
 
     private readonly GasRegion[] regions;
     private readonly (int Index, BodyShape Shape)[] movers;
-    private readonly RigidSolver solids;
+    private readonly IRigidBodies solids;
     private readonly Pose[] places;
     /// <summary>動く物体が、前に調べた時にあったか。</summary>
     private readonly bool[] present;
@@ -90,7 +90,7 @@ public sealed class GasField : IRemoteForces
     private List<(Vector3D At, Vector3D Area)>[,] cuts;
 
     /// <param name="bodies">すべての剛体。形は、時刻0の配置での内外で表す。</param>
-    public GasField(IReadOnlyList<GasRegion> regions, IReadOnlyList<BodyShape> bodies, RigidSolver solids)
+    public GasField(IReadOnlyList<GasRegion> regions, IReadOnlyList<BodyShape> bodies, IRigidBodies solids)
     {
         (this.regions, this.solids) = ([.. regions], solids);
         movers = [.. bodies.Select((b, i) => (i, b)).Where(b => solids.Movable(b.i))];

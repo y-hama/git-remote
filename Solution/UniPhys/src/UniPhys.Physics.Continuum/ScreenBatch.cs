@@ -6,7 +6,7 @@ using UniPhys.Core;
 namespace UniPhys.Physics.Continuum;
 
 /// <summary>画面の剛体と関節を、たくさんの世界を動かす計算（<see cref="RigidBatch{T,TReal}"/>）の1世界で動かす。</summary>
-public sealed class ScreenBatch : IRigidMotion
+public sealed class ScreenBatch : IRigidBodies
 {
     // 1世界だけなので、GPU に送るより CPU で解く方が速い。倍精度で解く。
     private static readonly Lazy<(Context Context, Accelerator Accelerator)> device = new(() =>
@@ -22,7 +22,7 @@ public sealed class ScreenBatch : IRigidMotion
     private readonly Vector3D gravity;
 
     /// <exception cref="BatchException">この計算では、まだ扱えない。</exception>
-    public ScreenBatch(IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<int> group, Vector3D gravity, IReadOnlyList<RigidJoint> joints, IReadOnlyList<BodyRule>? rules = null, Medium? medium = null)
+    public ScreenBatch(IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<int> group, Vector3D gravity, IReadOnlyList<RigidJoint> joints, IReadOnlyList<BodyRule>? rules = null, Medium? medium = null, IReadOnlyList<double>? cellSizes = null, double naturalTime = double.PositiveInfinity)
     {
         // 画面は1世界なので、触れる点の上限は大きく取る。超えると計算を止める。
         batch = new(device.Value.Accelerator, 1, bodies, group, gravity, joints, contacts: 64 + 40 * bodies.Count, rules: rules, medium: medium);
@@ -30,8 +30,10 @@ public sealed class ScreenBatch : IRigidMotion
         groups = [.. group];
         jointed = joints.Count > 0 || bodies.Any(b => b.Pivot is not null);
         var still = group.Where((_, i) => bodies[i].Fixed).ToHashSet();
-        parts = [.. bodies.Select((b, i) => (RigidGeometry.Of(b, 1), !still.Contains(group[i])))];
+        parts = [.. bodies.Select((b, i) => (RigidGeometry.Of(b, cellSizes?[i] ?? 1), !still.Contains(group[i])))];
+        held = [.. group.Select(g => RigidSolver.Held([.. bodies.Select((b, i) => (parts[i].Shape, Body: b)).Where((_, i) => group[i] == g)]))];
         this.gravity = gravity;
+        NaturalTime = naturalTime;
         // 条件を初めに当てはめる時の置き直しは、時刻0の状態の一部。
         (entered, driven) = batch.Exchanged(0);
         walls = batch.FromWalls(0);
@@ -41,6 +43,12 @@ public sealed class ScreenBatch : IRigidMotion
     private readonly ConservedTotals entered, driven;
     private (Vector3D Momentum, Vector3D Angular) weighed;
     private readonly int[] groups;
+    private readonly (Vector3D Center, double Lightness, Matrix Turning, bool Moves)[] held;
+    private IRemoteForces? remote;
+    /// <summary>まとまりごとの、今の離れた所からの力と、重心のまわりのモーメント。動かない物の分も持つ。</summary>
+    private Dictionary<int, (Vector3D Force, Vector3D Moment)> acting = [];
+    /// <summary>シーンの物体でない所（気体の容器など）が受ける力。</summary>
+    private (Vector3D Force, Vector3D Moment) borne;
     private readonly bool jointed;
 
     /// <summary>外から働かせ続けている力とトルク。</summary>
@@ -55,8 +63,81 @@ public sealed class ScreenBatch : IRigidMotion
     {
         if (!parts[body].Moves)
             return;
-        batch.SetLoad(0, body, push, torque);
         loads[groups[body]] = (push, torque);
+        Load(groups[body]);
+    }
+
+    /// <summary>外から働かせる力と、離れた所からの力を合わせて、カーネルに渡す。</summary>
+    private void Load(int group)
+    {
+        var body = Array.IndexOf(groups, group);
+        if (!parts[body].Moves)
+            return;
+        var (load, far) = (loads.GetValueOrDefault(group), acting.GetValueOrDefault(group));
+        batch.SetLoad(0, body, load.Force + far.Force, load.Torque + far.Moment);
+    }
+
+    public IRemoteForces? Remote
+    {
+        get => remote;
+        set
+        {
+            remote = value;
+            Apply(Find(0));
+        }
+    }
+
+    public (Vector3D Center, double Lightness, Matrix Turning, bool Moves) Hold(int body) => held[body];
+
+    public Attractor Member(int body)
+    {
+        var placed = Placement(body);
+        var shape = parts[body].Shape;
+        var center = placed.Transform(shape.MassCenter);
+        return new(body, shape.Mass, center, VelocityAt(body, center), shape.Inertia.Turned(placed.Rotation), shape.Radius) { Angular = Speed(body).Angular };
+    }
+
+    public bool Together(int a, int b) => groups[a] == groups[b];
+
+    public double Distance(int body, Vector3D p) => parts[body].Shape.Look(Placement(body).Inverse().Transform(p)).Distance;
+
+    /// <summary>今の配置で、離れた所からの力を、まとまりごとに重心のまわりで集める。</summary>
+    private Dictionary<int, (Vector3D Force, Vector3D Moment)> Find(double elapsed)
+    {
+        var found = new Dictionary<int, (Vector3D Force, Vector3D Moment)>();
+        borne = default;
+        foreach (var (body, push, at, twist) in remote?.Act(elapsed) ?? [])
+        {
+            if (body == RemoteForces.Outside)
+            {
+                borne = (borne.Force + push, borne.Moment + twist + Vector3D.Cross(at, push));
+                continue;
+            }
+            var sum = found.GetValueOrDefault(groups[body]);
+            found[groups[body]] = (sum.Force + push, sum.Moment + twist + Vector3D.Cross(at - MassCenter(groups[body]), push));
+        }
+        return found;
+    }
+
+    private Vector3D MassCenter(int group)
+    {
+        var (sum, mass) = (Vector3D.Zero, 0.0);
+        for (var i = 0; i < parts.Length; i++)
+        {
+            if (groups[i] != group)
+                continue;
+            sum += Placement(i).Transform(parts[i].Shape.MassCenter) * parts[i].Shape.Mass;
+            mass += parts[i].Shape.Mass;
+        }
+        return sum * (1 / mass);
+    }
+
+    private void Apply(Dictionary<int, (Vector3D Force, Vector3D Moment)> found)
+    {
+        var all = acting.Keys.Union(found.Keys).ToArray();
+        acting = found;
+        foreach (var g in all)
+            Load(g);
     }
 
     public void Push(int body, Vector3D impulse, Vector3D at, Vector3D turn)
@@ -110,7 +191,8 @@ public sealed class ScreenBatch : IRigidMotion
         return true;
     }
     public BatchFailure Failure => batch.Failure(0);
-    public double NaturalTime => double.PositiveInfinity;
+    /// <summary>重力も関節も無いシーンで、時間の進め方を決めるために呼ぶ側が渡す、最も速い動きが目に見えて進む時間。</summary>
+    public double NaturalTime { get; }
     public double Attraction => 0;
     public double DeepestPotential => 0;
     public double Heat => batch.Heat(0);
@@ -137,6 +219,40 @@ public sealed class ScreenBatch : IRigidMotion
     }
 
     public void Run(double time)
+    {
+        if (remote is null)
+        {
+            Advance(time);
+            return;
+        }
+        // 離れた所からの力は、進む前と後の平均が働いたようにする（速度ベルレ法）。進む間は前の力をかけ、後で差の半分の力積を加える。
+        for (var remaining = time; remaining > time * 1e-9;)
+        {
+            var step = Math.Min(remaining, remote.LongestStep);
+            remaining -= step;
+            var (before, borneBefore) = (acting, borne);
+            Advance(step);
+            var after = Find(step);
+            // 動かない物と、シーンの物体でない所が受けた力は、外が支える。
+            var leaving = (Force: borne.Force + borneBefore.Force, Moment: borne.Moment + borneBefore.Moment);
+            foreach (var g in before.Keys.Union(after.Keys))
+            {
+                var body = Array.IndexOf(groups, g);
+                var (old, now) = (before.GetValueOrDefault(g), after.GetValueOrDefault(g));
+                if (parts[body].Moves)
+                {
+                    Push(body, (now.Force - old.Force) * (step / 2), MassCenter(g), (now.Moment - old.Moment) * (step / 2));
+                    continue;
+                }
+                var force = old.Force + now.Force;
+                leaving = (leaving.Force + force, leaving.Moment + old.Moment + now.Moment + Vector3D.Cross(MassCenter(g), force));
+            }
+            weighed = (weighed.Momentum - leaving.Force * (step / 2), weighed.Angular - leaving.Moment * (step / 2));
+            Apply(after);
+        }
+    }
+
+    private void Advance(double time)
     {
         var before = loads.Keys.ToDictionary(g => g, g => Moving(Array.IndexOf(groups, g)));
         batch.Step(time);

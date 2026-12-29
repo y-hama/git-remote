@@ -81,7 +81,7 @@ public sealed class SceneWorld : IWorld
     /// <summary>ひもが触れる、式で表せない形の剛体の、距離を持つ格子の間隔 [m]。</summary>
     private const double cordSpacing = 0.005;
     private readonly RigidSolver? solids;
-    /// <summary>剛体の動き。ほかの物理が無いか、弾性体だけのシーンでは、学習と同じ <see cref="ScreenBatch"/>、ほかは <see cref="solids"/>。</summary>
+    /// <summary>剛体の動き。水と熱が無いシーンでは、学習と同じ <see cref="ScreenBatch"/>、ほかは <see cref="solids"/>。</summary>
     private readonly IRigidMotion? motion;
     private readonly (SceneObject Node, RigidJoint Joint, Pose Start)[] joints = [];
     /// <summary>関節の特性の、今の値。モーターの項目は、再生中にも変わる。</summary>
@@ -216,15 +216,15 @@ public sealed class SceneWorld : IWorld
             var combined = hasRules && Combined(scene);
             if (combined)
                 (directed, things, own) = Direct(scene, own, keys);
-            motion = !hasRules ? Alone(scene, own, group, gravity) : combined ? null : Scripted(scene, own, keys, gravity);
+            motion = !hasRules ? Alone(scene, own, sizes, group, gravity) : combined ? null : Scripted(scene, own, keys, gravity);
             if (motion is null)
             {
                 solids = new(own, sizes, group, gravity, joints: [.. joints.Select(j => j.Joint)]);
                 // 気体を計算している場面では、気体が媒質の代わりになる。流体の中の分は、流体の計算が力を働かせる。
                 solids.Surround(surrounding, fluid?.Shape.Min ?? default, fluid?.Shape.Max ?? default);
-                remote = new(solids, rigid.Length);
                 motion = solids;
             }
+            remote = new((IRigidBodies)motion, rigid.Length);
             movers = [.. order.Where(id => !ruled.Any(r => r.Ghost && r.Id == id)).Select(id => (id, scene.WorldPose(id), Enumerable.Range(0, rigid.Length).Where(k => keys[k] == id).ToArray()))];
         }
         else
@@ -334,9 +334,9 @@ public sealed class SceneWorld : IWorld
             throw new WorldException(new(passingGas.Id, null, new($"「{passingGas.Name}」は気体の領域なので、現れる時刻や消える時刻を決められません。気体だけが突然現れたり消えたりすることは、現実に無いためです", $"\"{passingGas.Name}\" is a gas region and cannot appear or disappear; gas does not come from nowhere")));
         if (regions.Length > 0 && elastic.Length > 0 && field is not IElasticMatter)
             throw new WorldException(new(filled[0].Id, null, new($"「{filled[0].Name}」を計算できません。気体のあるシーンでは、MPM で解く弾性体はまだ動かせません", $"\"{filled[0].Name}\" cannot be computed; a gas cannot be combined yet with elastic bodies solved by MPM")));
-        if (regions.Length > 0 && solids is not null)
+        if (regions.Length > 0 && motion is IRigidBodies gasBodies)
         {
-            gases = new(regions, [.. rigid.Select(i => i.Shape)], solids);
+            gases = new(regions, [.. rigid.Select(i => i.Shape)], gasBodies);
             if (water is not null)
             {
                 gases.Submerged = true;
@@ -459,9 +459,9 @@ public sealed class SceneWorld : IWorld
     public (Vector3D Center, QuaternionD Turn, Vector3D Velocity, Vector3D Angular) Motion(Guid id)
     {
         var member = movers.First(m => m.Id == id).Members[0];
-        var (pose, hold) = (solids!.Placement(member), solids.Hold(member));
+        var (pose, hold) = (Bodies.Placement(member), Bodies.Hold(member));
         var center = pose.Transform(hold.Center);
-        return (center, pose.Rotation, solids.VelocityAt(member, center), solids.Speed(member).Angular);
+        return (center, pose.Rotation, Bodies.VelocityAt(member, center), Bodies.Speed(member).Angular);
     }
 
     /// <summary>
@@ -496,17 +496,30 @@ public sealed class SceneWorld : IWorld
         return new(Near(acting.Drive, wanted.Drive), Near(acting.Steer, wanted.Steer), Near(acting.Brake, wanted.Brake), wanted.Target);
     }
 
-    /// <summary>剛体のほかの物理が、弾性体だけなら、たくさんの世界（学習）と同じ計算で動かす。扱えなければ null。</summary>
-    /// <remarks>弾性体とは力積をやり取りする（<see cref="RigidObstacles"/>）。重力も関節も無いシーンは、最も速い動きから時間の進め方を決める <see cref="RigidSolver"/> で動かす。</remarks>
-    private ScreenBatch? Alone(Scene scene, ContinuumBody[] bodies, int[] group, Vector3D gravity)
+    /// <summary>剛体のほかの物理が、弾性体、磁石、電荷、気体なら、たくさんの世界（学習）と同じ計算で動かす。扱えなければ null。</summary>
+    /// <remarks>弾性体とは力積をやり取りし（<see cref="RigidObstacles"/>）、磁石、電荷、気体の力は <see cref="ScreenBatch.Remote"/> で受ける。</remarks>
+    private ScreenBatch? Alone(Scene scene, ContinuumBody[] bodies, IReadOnlyList<double> sizes, int[] group, Vector3D gravity)
     {
-        if (joints.Length == 0 && gravity == default || fluid is not null || scene.Nodes.Values.OfType<SceneObject>().Any(n => SceneMagnets.Is(n)
-            || Lifetime.Of(n) != Lifetime.Always || n.Trait(TraitKeys.Gas) is not null || n.Trait(TraitKeys.Heat) is not null || n.Trait(TraitKeys.Dynamics) is { } d && d.Real("charge") != 0))
+        if (bodies.Length == 0 || fluid is not null || scene.Nodes.Values.OfType<SceneObject>().Any(n =>
+            Lifetime.Of(n) != Lifetime.Always || n.Trait(TraitKeys.Heat) is not null))
             return null;
         try
         {
             SceneBatch.CheckPull(bodies, group);
-            return new(bodies, group, gravity, [.. joints.Select(j => j.Joint)], medium: surrounding);
+            // 重力も関節も無いシーンは、最も速い動きから時間の進め方を決める。
+            var natural = double.PositiveInfinity;
+            if (joints.Length == 0 && gravity == default)
+            {
+                using var motions = new RigidSolver(bodies, sizes, group, gravity);
+                natural = motions.NaturalTime;
+            }
+            // 電気の力は、弾性体と同じ所（ChargeWorld）で求めるので、カーネルには電荷を渡さない。
+            var shared = new ScreenBatch(Array.ConvertAll(bodies, b => b with { Charge = 0 }), group, gravity, [.. joints.Select(j => j.Joint)], medium: surrounding, cellSizes: sizes, naturalTime: natural);
+            // 形を格子で持つ物どうしの引力は CheckPull では分からないので、質量と位置でもう一度確かめる。
+            if (!SceneBatch.Pulls(shared.Attractors()))
+                return shared;
+            shared.Dispose();
+            return null;
         }
         catch (BatchException)
         {
@@ -600,7 +613,7 @@ public sealed class SceneWorld : IWorld
     {
         IMatter matter = (IElasticMatter)field!;
         // 水に接する面の圧力は、水の圧力の計算が伝える。気体は、剛体にも水にも覆われていない面に加える。
-        matter.Press(gases!, gases!.Press(matter.Read(), p => flooding?.Invoke(p) == true || Enumerable.Range(0, rigid.Length).Any(i => solids!.Present(i) && solids.Distance(i, p) < 0), elapsed));
+        matter.Press(gases!, gases!.Press(matter.Read(), p => flooding?.Invoke(p) == true || Enumerable.Range(0, rigid.Length).Any(i => Present(i) && Bodies.Distance(i, p) < 0), elapsed));
     }
 
     /// <summary>条件の判定に今の状態を知らせ、決まった出入りと動きを、それぞれの計算に伝える。time だけ進む前に呼ぶ。</summary>
@@ -781,7 +794,9 @@ public sealed class SceneWorld : IWorld
     private double Stored => (motion?.Attraction ?? 0) + (charges?.Energy ?? 0) + (magnets?.Energy ?? 0);
 
     /// <summary>剛体が、今の計算に加わっているか。</summary>
-    private bool Present(int body) => solids!.Present(body);
+    private bool Present(int body) => motion!.Present(body);
+    /// <summary>剛体を動かす計算。<see cref="RigidSolver"/> か <see cref="ScreenBatch"/>。</summary>
+    private IRigidBodies Bodies => (IRigidBodies)motion!;
 
     private static void CheckLifetimes(Scene scene, Item[] items)
     {
@@ -895,12 +910,13 @@ public sealed class SceneWorld : IWorld
             gone = gone.Append(fluid.Node.Id);
         // 「一体」グループは、まとめた行を持つ。
         gone = gone.Concat(movers.Where(m => !bodies.ContainsKey(m.Id) && solids is not null && !Present(m.Members[0])).Select(m => m.Id));
-        var view = new WorldView(poses.ToImmutable(), bodies.ToImmutable(), Report(Now(states)) with { Temperature = Warmth()?.Mean, HighestTemperature = Warmth()?.Highest })
+        var total = Report(Now(states));
+        var view = new WorldView(poses.ToImmutable(), bodies.ToImmutable(), total with { Temperature = Warmth()?.Mean, HighestTemperature = Warmth()?.Highest })
         {
             Absent = [.. gone.Distinct()],
             Surfaces = surfaces.AddRange(sections.Look((at, electric) => electric ? charges?.Field(at, volumes) : magnets?.Field(at) ?? new Vector3D[at.Length])),
             Heat = Map(),
-            Approximations = [.. Approximations(bodies.Values.Select(b => b.Velocity.Length).DefaultIfEmpty(0).Max())],
+            Approximations = [.. Approximations(bodies.Values.Select(b => b.Velocity.Length).DefaultIfEmpty(0).Max()), .. ContactLoss(total.EnergyError)],
         };
         seen = (steps, view);
         return view;
@@ -950,6 +966,19 @@ public sealed class SceneWorld : IWorld
             most = Math.Max(most ?? 0, solid.Form.Size.X * Vector3D.Cross(angular, relative).Length / (relative.Length * relative.Length));
         }
         return most;
+    }
+
+    /// <summary>網目の弾性体の接触で生じる、エネルギーの誤差。水や気体の無い場面では、場面全体の誤差がほぼこれになる。</summary>
+    private IEnumerable<Approximation> ContactLoss(double error)
+    {
+        if (field is not FemField || water is not null || gases is not null)
+            yield break;
+        yield return new(new("網目の弾性体の接触", "Contact of meshed elastic bodies"), new("節点ごとに触れる（要素の幅の精度）", "Contact node by node (accurate to the element width)"),
+            new("エネルギーの誤差（今の値）", "Current energy error"), Math.Abs(error), 0.02)
+        {
+            Advice = new("跳ね返るたびにエネルギーが数 % ずれ、跳ねる高さが少し変わります。計算の細かさを上げると小さくなります（2倍でおよそ半分）",
+                "Each bounce shifts the energy by a few percent and so the rebound height. A finer detail level reduces it (about half at twice the resolution)"),
+        };
     }
 
     private IEnumerable<Approximation> Approximations(double fastest)

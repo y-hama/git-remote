@@ -35,3 +35,18 @@ public interface IRigidMotion : IDisposable
     double StrongestImpact(int body);
     ConservedTotals[] Totals();
 }
+
+/// <summary>電気、磁気、気体など、剛体に離れた所から働く力を計算するソルバが、剛体に求めること。</summary>
+public interface IRigidBodies : IRigidMotion
+{
+    /// <summary>触れ合いと引力のほかに働く力。決めると、今の配置の力をすぐに求める。</summary>
+    IRemoteForces? Remote { get; set; }
+    /// <summary>物体が属するまとまりの、動きの中心（重心、または支点。初めの位置）と、力を受けた時の動きやすさ。</summary>
+    (Vector3D Center, double Lightness, Matrix Turning, bool Moves) Hold(int body);
+    /// <summary>物体1つの、今の状態。Body は物体の番号。</summary>
+    Attractor Member(int body);
+    /// <summary>2つの物体が、同じまとまりとして動くか。</summary>
+    bool Together(int a, int b);
+    /// <summary>点 p から物体の表面までの距離。中では負。</summary>
+    double Distance(int body, Vector3D p);
+}

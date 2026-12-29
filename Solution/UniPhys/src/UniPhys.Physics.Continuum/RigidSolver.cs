@@ -12,7 +12,7 @@ namespace UniPhys.Physics.Continuum;
 /// 重力で押し付けられている接触では、離れず食い込まない力積を、クーロンの摩擦とともに解く。
 /// 関節は、ばねで近似せず、ずれが 0 になる力積を直接解く。1ステップの後の位置と速度の両方が関節の条件を満たす（RATTLE 法）。
 /// </remarks>
-public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
+public sealed partial class RigidSolver : IContinuumSolver, IRigidBodies
 {
     /// <summary>触れているとみなすすき間。物体の厚さの半分（格子で表した形では格子の幅）を1とする。</summary>
     private const double touch = 1e-3;
@@ -347,6 +347,35 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
         }
     }
 
+    /// <summary>まとまりの動き方。動きの中心（重心、または支点）と、そのまわりの慣性の逆。</summary>
+    private static (GroupHold Hold, Vector3D Center, Matrix Turn) Holding(IReadOnlyList<ContinuumBody> own, double mass, Vector3D origin, Matrix inertia, double radius)
+    {
+        // 支点が2つあれば、それらを結ぶ軸のまわりにだけ回る。1つでも動かない物体があるか、軸から外れた3つ目の支点があれば、全体が動かない。
+        var pivots = own.Select(p => p.Pivot).OfType<Vector3D>().ToList();
+        var axis = pivots.Select(p => p - pivots[0]).Where(d => d.Length > 1e-6 * radius).Select(d => d.Normalized()).ToList();
+        var hold = own.Any(p => p.Fixed) || axis.Any(a => Vector3D.Cross(a, axis[0]).Length > 1e-6) ? GroupHold.Still : pivots.Count > 0 ? GroupHold.Pinned : GroupHold.Free;
+        var center = hold == GroupHold.Pinned ? pivots[0] : origin;
+        var around = inertia + Matrix.Inertia(origin - center, mass, 0);
+        var turn = around.Inverse();
+        if (axis.Count > 0)
+        {
+            var u = axis[0];
+            turn = Matrix.Square(u, 1 / Vector3D.Dot(u, around * u));
+        }
+        return (hold, center, turn);
+    }
+
+    /// <summary><see cref="ScreenBatch"/> が、同じ値の <see cref="IRigidBodies.Hold"/> を返すためのもの。</summary>
+    internal static (Vector3D Center, double Lightness, Matrix Turning, bool Moves) Held(IReadOnlyList<(RigidGeometry Shape, ContinuumBody Body)> own)
+    {
+        var mass = own.Sum(p => p.Shape.Mass);
+        var origin = own.Aggregate(Vector3D.Zero, (sum, p) => sum + p.Shape.MassCenter * p.Shape.Mass) * (1 / mass);
+        var inertia = own.Aggregate(new Matrix(), (sum, p) => sum + p.Shape.Inertia + Matrix.Inertia(p.Shape.MassCenter - origin, p.Shape.Mass, 0));
+        var radius = own.Max(p => (p.Shape.Center - origin).Length + p.Shape.Radius);
+        var (hold, center, turn) = Holding([.. own.Select(p => p.Body)], mass, origin, inertia, radius);
+        return (center, hold == GroupHold.Free ? 1 / mass : 0, hold == GroupHold.Still ? new() : turn, hold != GroupHold.Still);
+    }
+
     /// <summary>初めの速度の場を、運動量と角運動量を保って剛体運動に置き換える。</summary>
     private Group MakeGroup(int number, IReadOnlyList<ContinuumBody> bodies)
     {
@@ -357,18 +386,7 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
         var origin = own.Aggregate(Vector3D.Zero, (sum, p) => sum + p.Shape.MassCenter * p.Shape.Mass) * (1 / mass);
         var inertia = own.Aggregate(new Matrix(), (sum, p) => sum + p.Shape.Inertia + Matrix.Inertia(p.Shape.MassCenter - origin, p.Shape.Mass, 0));
         var radius = own.Max(p => (p.Shape.Center - origin).Length + p.Shape.Radius);
-        // 支点が2つあれば、それらを結ぶ軸のまわりにだけ回る。1つでも動かない物体があるか、軸から外れた3つ目の支点があれば、全体が動かない。
-        var pivots = own.Select(p => p.Body.Pivot).OfType<Vector3D>().ToList();
-        var axis = pivots.Select(p => p - pivots[0]).Where(d => d.Length > 1e-6 * radius).Select(d => d.Normalized()).ToList();
-        var hold = own.Any(p => p.Body.Fixed) || axis.Any(a => Vector3D.Cross(a, axis[0]).Length > 1e-6) ? GroupHold.Still : pivots.Count > 0 ? GroupHold.Pinned : GroupHold.Free;
-        var center = hold == GroupHold.Pinned ? pivots[0] : origin;
-        var around = inertia + Matrix.Inertia(origin - center, mass, 0);
-        var turn = around.Inverse();
-        if (axis.Count > 0)
-        {
-            var u = axis[0];
-            turn = Matrix.Square(u, 1 / Vector3D.Dot(u, around * u));
-        }
+        var (hold, center, turn) = Holding([.. own.Select(p => p.Body)], mass, origin, inertia, radius);
         var (momentum, spin) = (Vector3D.Zero, Vector3D.Zero);
         if (hold != GroupHold.Still)
             foreach (var (shape, body, _) in own)
