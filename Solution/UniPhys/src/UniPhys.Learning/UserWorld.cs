@@ -459,14 +459,22 @@ public sealed class UserWorld : ILearningWorld
         Sense();
         // 採点に使う速度は、判断の区切りの間の平均にする。区切りの瞬間の値だけを数えると、区切りに合わせた小刻みな動きが、
         // 実際の進みより大きく採点される。観測（次の Observe）は、今の瞬間の値のまま。
-        average(Worlds * layout.Bodies, layout.Bodies, layout.State, layout.Time, started, unit.States, judged);
+        // 学んだ動きで動かすだけの時（free）は採点しないので、求めない。
         var scored = unit;
-        scored.States = judged;
+        if (!free)
+        {
+            average(Worlds * layout.Bodies, layout.Bodies, layout.State, layout.Time, started, unit.States, judged);
+            scored.States = judged;
+        }
         code.Judge(Worlds, scored, new() { Rewards = rewards, Ends = ends, LastSteps = lastSteps });
     }
 
     /// <summary>判断の区切りの始まりの状態を残す。</summary>
-    private void Mark() => unit.States.SubView(0, started.Length).CopyTo(started);
+    private void Mark()
+    {
+        if (!free)
+            unit.States.SubView(0, started.Length).CopyTo(started);
+    }
 
     internal void KeepTally() => physics.KeepTally();
 
