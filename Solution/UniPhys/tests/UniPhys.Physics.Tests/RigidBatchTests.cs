@@ -411,6 +411,30 @@ public sealed class RigidBatchTests : IDisposable
         Assert.InRange((screen.Speed(0).Angular - turning).Length, 0, 1e-6);
     }
 
+    /// <summary>原点へ引くばね。離れた所からの力（磁石や気体など）の代わり。</summary>
+    private sealed class Spring(Func<Vector3D> at, double stiffness) : IRemoteForces
+    {
+        public double LongestStep => 1e-3;
+        public IReadOnlyList<(int Body, Vector3D Force, Vector3D At, Vector3D Moment)> Act(double time) => [(0, at() * -stiffness, at(), Vector3D.Zero)];
+    }
+
+    /// <summary>離れた所からの力は、進む前と後の平均で効くので、ばねの振動は理論の周期で戻り、振幅が保たれる。</summary>
+    [Fact]
+    public void Remote_spring_oscillates_with_the_theoretical_period()
+    {
+        ContinuumBody[] bodies = [Body(SolidShape.Sphere(0.1), At(0.5, 0, 0))];
+        using var screen = new ScreenBatch(bodies, [0], Vector3D.Zero, []);
+        var mass = screen.Member(0).Mass;
+        var stiffness = mass * 4 * Math.PI * Math.PI;
+        screen.Remote = new Spring(() => screen.Member(0).Center, stiffness);
+        // 周期は1秒。
+        screen.Run(0.25);
+        Assert.InRange(screen.Member(0).Center.Length, 0, 1e-4);
+        screen.Run(9.75);
+        Assert.InRange((screen.Member(0).Center - new Vector3D(0.5, 0, 0)).Length, 0, 1e-3);
+        Assert.InRange(screen.Speed(0).Velocity.Length, 0, 0.01);
+    }
+
     /// <summary>支点のある振り子では、支点が受ける力を外との出入りに数えるので、運動量の変化と一致する。</summary>
     [Fact]
     public void Reaction_of_a_pivot_is_counted_as_an_outside_exchange()

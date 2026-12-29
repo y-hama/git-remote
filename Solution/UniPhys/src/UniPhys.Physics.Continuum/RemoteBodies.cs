@@ -5,7 +5,7 @@ namespace UniPhys.Physics.Continuum;
 /// <summary>電気と磁気の力を受ける物体。剛体の後に、弾性体を続けて番号を付ける。どちらにも同じ力が働く。</summary>
 /// <param name="solids">剛体。剛体が無いシーンでも、時間を進めるために使う。</param>
 /// <param name="rigid">剛体の数。</param>
-public sealed class RemoteBodies(RigidSolver solids, int rigid)
+public sealed class RemoteBodies(IRigidBodies solids, int rigid)
 {
     private sealed class Soft
     {
