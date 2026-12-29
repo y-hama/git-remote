@@ -564,7 +564,7 @@ public sealed class Engine : IDisposable
                     camera = camera.Contain(s.Width, s.Height, aspect).Contain(aspect, 1, (double)s.Width / s.Height);
                 var handle = s.Run == RunState.Running || s.ViewTime is not null ? null : Gizmo.For(s.Shown, s.Selection, s.GizmoMode);
                 // 関節の印は、ハンドルと同じく、動かしている間は出さない。
-                var joints = s.Run != RunState.Running && s.ViewTime is null && watching is null;
+                var joints = s.Run != RunState.Running && s.ViewTime is null && watching is null && self is null;
                 // デバイスが変わったら、そのデバイスで準備し直す。
                 if (prepared?.Device != renderDevice)
                 {

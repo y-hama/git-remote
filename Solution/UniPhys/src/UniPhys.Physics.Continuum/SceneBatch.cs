@@ -13,6 +13,8 @@ public sealed class SceneBatch : IDisposable
     private readonly RigidBatch<float, Fp32> solver;
     private readonly (SceneObject Node, int Joint)[] joints;
     private readonly (Guid Id, Pose Pose, int Body)[] movers;
+    /// <summary>物体ごとの、ID、質量、「一体」グループの初めの物か。</summary>
+    private readonly (Guid Id, double Mass, bool First)[] reported;
     private readonly Action<ArrayView<float>> writePoses;
     private readonly Action<ArrayView<float>> writeStates;
     private readonly Controls[] wanted, acting;
@@ -43,6 +45,7 @@ public sealed class SceneBatch : IDisposable
         solver.Settle();
         Underwater = water;
         joints = [.. links.Select((l, i) => (l.Node, i))];
+        reported = [.. items.Select((item, i) => (item.Node.Id, RigidGeometry.Of(item.Body, 1).Mass, keys.IndexOf(keys[i]) == i))];
         movers = [.. order.Select(id => (id, scene.WorldPose(id), keys.IndexOf(id)))];
         var moving = movers.Where(m => !Enumerable.Range(0, bodies.Length).Any(i => keys[i] == m.Id && bodies[i].Fixed)).ToArray();
         Bodies = [.. moving.Select(m => (m.Id, new Pose(solver.Center(m.Body), QuaternionD.Identity)))];
@@ -147,6 +150,19 @@ public sealed class SceneBatch : IDisposable
 
     /// <summary>速さの内訳を測る時だけ使う。1 は姿勢と質量の行列まで、2 は触れる点を探すまでで止める。0 で普通に戻る。</summary>
     public int Stage { set => solver.Stage = value; }
+
+    /// <summary>固定した物から受けた力の積み上げを数え始める。確かめ（床の支える力、摩擦、滑り）に使う。</summary>
+    public void KeepTally() => solver.KeepTally();
+
+    /// <summary>
+    /// 物体ごとの今の速度、質量と、固定した物から受けた力積の積み上げ（KeepTally の後だけ）。
+    /// 「一体」グループの力積は、初めの物だけが持つ（二重に数えないため）。
+    /// </summary>
+    public IEnumerable<(Guid Id, BodyReport Report)> Reports(int world) => reported.Select((b, i) =>
+    {
+        var (velocity, angular) = solver.Speed(world, i);
+        return (b.Id, new BodyReport(velocity, angular, b.Mass, 0, 0) { Ground = b.First ? solver.Tally(world, i) : default });
+    });
 
     /// <summary>物体と「一体」グループの、今の位置と向き。</summary>
     public IEnumerable<(Guid Id, Pose Pose)> Poses(int world) => movers.Select(m => (m.Id, solver.Placement(world, m.Body) * m.Pose));

@@ -20,5 +20,6 @@
   {"file": "push-ball.uniphys-plan.json", "ja": "計画: 転がる玉", "en": "Plan: rolling ball", "noteJa": "決めた回数だけ学ぶ", "noteEn": "Trains for a set number of rounds"},
   {"file": "push-car.uniphys-plan.json", "ja": "計画: 走る箱", "en": "Plan: driving box", "noteJa": "決めた回数だけ学ぶ", "noteEn": "Trains for a set number of rounds"},
   {"file": "push-boat.uniphys-plan.json", "ja": "計画: 水面の舟", "en": "Plan: boat on water", "noteJa": "決めた回数だけ学ぶ", "noteEn": "Trains for a set number of rounds"},
+  {"file": "follow-command-quadruped.uniphys-plan.json", "ja": "計画: 指示どおりに歩く四足", "en": "Plan: walk on command", "noteJa": "歩くことを学んでから、指示に従う", "noteEn": "Learns to walk, then to follow commands"},
   {"file": "stand-quadruped.uniphys-plan.json", "ja": "計画: 四足が立つ", "en": "Plan: robot standing", "noteJa": "決めた回数だけ学ぶ", "noteEn": "Trains for a set number of rounds"}
 ]

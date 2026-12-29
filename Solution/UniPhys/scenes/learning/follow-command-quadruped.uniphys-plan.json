@@ -1,0 +1,6 @@
+{
+  "stages": [
+    {"name": "歩く", "setup": "apply-quadruped-1-walk.uniphys-learn.json", "rounds": 350},
+    {"name": "指示どおりに歩く", "setup": "follow-command-quadruped.uniphys-learn.json", "rounds": 650}
+  ]
+}
