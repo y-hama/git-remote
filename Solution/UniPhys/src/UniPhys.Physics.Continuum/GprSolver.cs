@@ -102,6 +102,8 @@ public struct GprCell<T> where T : unmanaged, INumber<T>
     public T Power;
     /// <summary>表面の位置での速度と変形。内側の隣との差を延ばして求める。</summary>
     public Vec3<T> EdgeVelocity;
+    /// <summary>表面の位置での速度のうち、剛体としての回り方の分だけを延ばしたもの。何にも押されていない表面が使う。</summary>
+    public Vec3<T> TurnedVelocity;
     public Mat3<T> EdgeDistortion;
     public Vec3<T> Velocity;
     public Mat3<T> Distortion;
@@ -151,6 +153,8 @@ public struct GprRub<T> where T : unmanaged
 /// </remarks>
 public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, INumber<T> where TReal : struct, IReal<T>
 {
+    /// <summary>面の両側の応力の差が、ずれ弾性率のこの割合（ひずみの差）に達したら、差の分の速度を全部加える。</summary>
+    private const double roughStrain = 0.1;
     private readonly Accelerator accelerator;
     /// <summary>
     /// 1回のカーネル呼び出しで解く格子の数。CPU では呼び出しの手間が大きいため、まとめて解く。
@@ -931,6 +935,12 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
     }
 
     /// <summary>表面の速度。表面にかかる力（真空なら 0、接触していれば相手の力）と、内部の応力の差から決まる。</summary>
+    /// <remarks>
+    /// 何にも押されていない表面は、力を受け取るのと同じ格子の速度と応力に、剛体としての回り方の分だけを足して使う。
+    /// 内側の隣との差を丸ごと延ばすと、速度の勾配を作る計算と力を配る計算が対にならず、表面からエネルギーが湧いて、
+    /// 大きく揺れる物や回る物が壊れた。回り方の分は変形を含まないので湧かず、回転が遅れない。
+    /// 押されている表面は、接触の力を決める計算と同じ、延ばした値を使う。そろえないと、静止摩擦で止まるはずの物が滑る。
+    /// </remarks>
     private static Vec3<T> SurfaceVelocity(GprCell<T> c, GprMaterial<T> material)
     {
         var area = Length(c.Surface);
@@ -938,9 +948,11 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
             return c.Velocity;
         var n = c.Surface * (T.One / area);
         // 押し合う力は表面に垂直な分だけ、摩擦は沿う分が表面を動かす。
-        var pull = n * (Vec3<T>.Dot(c.Push - c.Drag, n) / area) + c.Drag * (T.One / area) - ElasticLaw.Stress<T, TReal>(c.EdgeDistortion, material, c.Damage) * n;
+        var free = c.Push.X == T.Zero && c.Push.Y == T.Zero && c.Push.Z == T.Zero;
+        var distortion = free ? c.Distortion : c.EdgeDistortion;
+        var pull = n * (Vec3<T>.Dot(c.Push - c.Drag, n) / area) + c.Drag * (T.One / area) - ElasticLaw.Stress<T, TReal>(distortion, material, c.Damage) * n;
         var along = Vec3<T>.Dot(pull, n);
-        return c.EdgeVelocity + (n * (along / material.LongitudinalSpeed) + (pull - n * along) * (T.One / material.ShearSpeed)) * (T.One / material.Density);
+        return (free ? c.TurnedVelocity : c.EdgeVelocity) + (n * (along / material.LongitudinalSpeed) + (pull - n * along) * (T.One / material.ShearSpeed)) * (T.One / material.Density);
     }
 
     private static void MergeBlock(Index1D block, int size, GprGrid grid, ArrayView<GprMaterial<T>> materials, ArrayView<GprCell<T>> all, ArrayView<GprState<T>> from, ArrayView<GprState<T>> to)
@@ -1019,6 +1031,7 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         var cells = all.SubView(body * grid.Cells, grid.Cells);
         var c = Read(cells, grid, x, y, z, 0, 0);
         var (velocity, distortion) = (c.Velocity, c.Distortion);
+        Vec3<T> g0 = default, g1 = default, g2 = default, d = default;
         var area = Length(c.Surface);
         if (area > TReal.From(1e-3))
         {
@@ -1035,9 +1048,16 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
                 var apart = T.One + (along > T.Zero ? Offset(c, axis) - Offset(inner, axis) : Offset(inner, axis) - Offset(c, axis));
                 var reach = T.Abs(along) * distance / T.Max(apart, TReal.From(0.5));
                 velocity += (c.Velocity - inner.Velocity) * reach;
+                var slope = (c.Velocity - inner.Velocity) * ((along > T.Zero ? T.One : -T.One) / T.Max(apart, TReal.From(0.5)));
+                var step = (along > T.Zero ? T.One : -T.One) * T.Abs(along) * distance;
+                if (axis == 0) { g0 = slope; d.X = step; } else if (axis == 1) { g1 = slope; d.Y = step; } else { g2 = slope; d.Z = step; }
                 distortion += (c.Distortion + inner.Distortion * -T.One) * reach;
             }
         }
+        // 速度の勾配 G のうち回転の分だけを延ばす: (G - G^T) d / 2。
+        var forward = g0 * d.X + g1 * d.Y + g2 * d.Z;
+        var back = new Vec3<T>(Vec3<T>.Dot(g0, d), Vec3<T>.Dot(g1, d), Vec3<T>.Dot(g2, d));
+        all[index].TurnedVelocity = c.Velocity + (forward - back) * TReal.From(0.5);
         all[index].EdgeVelocity = velocity;
         all[index].EdgeDistortion = distortion;
     }
@@ -1454,6 +1474,7 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         c.Distortion = Flip(c.Distortion, s);
         c.EdgeVelocity = Flip(c.EdgeVelocity, s);
         c.EdgeDistortion = Flip(c.EdgeDistortion, s);
+        c.TurnedVelocity = Flip(c.TurnedVelocity, s);
         return c;
     }
 
@@ -1540,11 +1561,16 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
             var jump = r.Velocity - l.Velocity;
             var speeds = new Vec3<T>(material.ShearSpeed, material.ShearSpeed, material.ShearSpeed) + normal * (material.LongitudinalSpeed - material.ShearSpeed);
             var (half, density) = (TReal.From(0.5), material.Density);
-            // リーマン問題の解には、応力の差に比例する速度も含まれる。音速よりずっと遅い動きでは、格子で表しきれない応力の
-            // 差がこの項を通じて運動エネルギーを熱に変えてしまうため、含めない。衝撃波を抑える粘性は、力の側の速度の差の項が担う。
-            velocity = (l.Velocity + r.Velocity) * half;
-            // 傷んだ面は、ずれと、離れる向きの速さの差を伝えない。押し合う向きは伝える。
+            // 傷んだ面は、ずれと、離れる向きの速さの差を伝えない。押し合う向きは伝える。応力の差から足す速度も、傷んだ分だけ減らす。
             var damage = T.Max(lower.Damage, upper.Damage);
+            // リーマン問題の解の速度には、応力の差に比例する分もある。これを省くと、隣どうしで交互に変わる応力が力にも
+            // 速度にも現れず、減らないまま積み上がって、大きく揺れる物や回る物が壊れる。なめらかな所では両側の値がそろうので、
+            // この項は格子を細かくすると消える。
+            // 全部加えると、ぶつかって跳ね返る時の勢いまで熱になるため、差が小さい所では差に比例して弱める
+            // （足す速度は、応力の差の2乗に比例する）。
+            var step = tr - tl;
+            var part = T.Min(T.One, Length(step) / (density * material.ShearSpeed2 * TReal.From(roughStrain) + TReal.From(1e-30)));
+            velocity = (l.Velocity + r.Velocity) * half + new Vec3<T>(step.X / speeds.X, step.Y / speeds.Y, step.Z / speeds.Z) * (half / density) * (part * (T.One - damage));
             if (damage > T.Zero)
             {
                 var across = Vec3<T>.Dot(jump, normal);
