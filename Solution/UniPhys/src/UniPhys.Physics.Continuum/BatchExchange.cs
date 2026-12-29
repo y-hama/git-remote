@@ -294,6 +294,9 @@ internal static class BatchExchange<T, TReal> where T : unmanaged, INumber<T> wh
             }
         }
         c.SI(c.At.CountWhole + BatchStep<T, TReal, KernelMemory>.Fresh, 1);
+        if (c.At.Water != 0)
+            for (var p = 0; p < c.At.Parts; p++)
+                c.S(c.At.CarriedAt + p * BatchSize.Carried + 6, T.Zero);
         for (var i = start; i < end; i++)
         {
             var at = Motion(c, i);

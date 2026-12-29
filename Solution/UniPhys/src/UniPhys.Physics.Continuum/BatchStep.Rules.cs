@@ -110,6 +110,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
                         c.SV(from + 13, c.SV(state + 22));
                         // 速さは、次のステップで運動量から求め直す。
                         c.SI(c.At.CountWhole + Fresh, 1);
+                        Forget(c);
                     }
                     Count(c, into, b, T.One);
                 }
@@ -220,6 +221,15 @@ internal static partial class BatchStep<T, TReal, TMemory>
         AddTo(c, into + 10, sign * mass * position.Z);
     }
 
+    /// <summary>外から速さを書き換えた時は、付加質量の運動量を次の刻みで求め直す。その変化は力にしない。</summary>
+    private static void Forget(in BatchCell<T, TMemory> c)
+    {
+        if (c.At.Water == 0)
+            return;
+        for (var p = 0; p < c.At.Parts; p++)
+            c.S(c.At.CarriedAt + p * BatchSize.Carried + 6, T.Zero);
+    }
+
     /// <summary>関節の無い物 b の、位置、向き、速度を決める。</summary>
     private static void Pin(in BatchCell<T, TMemory> c, int b, Vec3<T> position, Quat<T> turn, Vec3<T> velocity)
     {
@@ -227,6 +237,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
         c.SV(from, position);
         c.SV(from + 3, Zero);
         c.SQ(from + 6, turn);
+        Forget(c);
         c.SV(from + 10, velocity * MassOf(c, b));
         c.SV(from + 13, Zero);
         var rate = c.At.KeptRateAt + Way(c, b);

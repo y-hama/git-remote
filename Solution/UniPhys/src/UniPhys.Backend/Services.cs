@@ -1050,8 +1050,8 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
             status.Physics.Approximations.Add(new ApproximationData
             {
                 Target = new LocalizedText("学習の水（多数の世界）", "Water while learning (many worlds)").ToProto(),
-                Limit = new LocalizedText("流れ、乱れ、水面の波が無く、付加質量は向きによらない", "No flow, wake or surface waves; added mass is the same in every direction").ToProto(),
-                Basis = new LocalizedText("浮力、速さの2乗の抵抗（係数 1）、こすれ（0.01）、付加質量 0.5ρV の式", "Formulas for buoyancy, quadratic drag (coefficient 1), skin friction (0.01) and added mass 0.5ρV").ToProto(),
+                Limit = new LocalizedText("流れ、乱れ、水面の波が無い。付加質量は楕円体の式で、薄い板は3〜4割大きく出る。力は1刻み遅れる", "No flow, wake or surface waves; added mass uses the ellipsoid formula (thin plates 30-40% high) and lags one step").ToProto(),
+                Basis = new LocalizedText("浮力、速さの2乗の抵抗（係数 1）、こすれ（0.01）、向きによる付加質量（楕円体の理論値）の式", "Formulas for buoyancy, quadratic drag (coefficient 1), skin friction (0.01) and direction-dependent added mass (ellipsoid theory)").ToProto(),
             });
         }
         if (s.Output is { } output)

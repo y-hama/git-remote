@@ -11,8 +11,6 @@ namespace UniPhys.Physics.Continuum;
 /// <param name="Density">水の密度 [kg/m³]。</param>
 public sealed record BatchWater(Vector3D Low, Vector3D High, double Density)
 {
-    /// <summary>付加質量の係数。体を加速する時は、押しのける水の重さのこの割合だけ、重くなる（球の値）。</summary>
-    public const double Added = 0.5;
     /// <summary>面に向かって進む水の抵抗の係数（面積あたり ½ρv² の倍数）と、面に沿う摩擦の係数。</summary>
     public const double Drag = 1, Friction = 0.01;
     /// <summary>1つの向きを分ける数。</summary>
