@@ -238,11 +238,11 @@ public sealed class SceneWorld : IWorld
             // 描画のための表面。
             Surface[] outlines = [.. elastic.Select(i => BodySurface.Of(i.Node, scene.WorldPose(i.Node.Id), meshes, size))];
             var obstacles = motion is null ? null : new RigidObstacles(motion, [.. rigid.Select(i => i.Body)], size, remote, RigidLimit.LongestStep(all));
-            // 網目で解けるのは、まだ、形が戻る物が1つだけで、熱、電気と磁気、出入り、条件の動きが無い場面である。物どうしの引力が効く、重力の無い宇宙の場面は格子で解く。
-            var shaped = createField is null && elastic.Length == 1 && gravity != Vector3D.Zero && elastic[0] is var only && !SceneRules.Ruled(only.Node) && Lifetime.Of(only.Node) == Lifetime.Always
-                && !SceneMagnets.Is(only.Node) && only.Body.Charge == 0 && rigid.Concat(elastic).All(i => i.Node.Trait(TraitKeys.Heat) is null)
+            // 網目で解けるのは、まだ、すべての弾性体の形が戻り、熱、電気と磁気、出入り、条件の動きが無い場面である。物どうしの引力が効く、重力の無い宇宙の場面は格子で解く。
+            var shaped = createField is null && gravity != Vector3D.Zero && elastic.All(i => !SceneRules.Ruled(i.Node) && Lifetime.Of(i.Node) == Lifetime.Always && !SceneMagnets.Is(i.Node) && i.Body.Charge == 0)
+                && rigid.Concat(elastic).All(i => i.Node.Trait(TraitKeys.Heat) is null)
                 && rigid.All(i => i.Shape.HalfThickness >= size);
-            field = shaped && FemField.TryCreate(accelerator, elastic[0].Body, size, outlines[0], gravity, obstacles) is { } meshed
+            field = shaped && FemField.TryCreate(accelerator, [.. elastic.Select(i => i.Body)], size, outlines, gravity, obstacles) is { } meshed
                 ? meshed
                 : (createField ?? ((a, bodies, spins, h, surfaces, g, solid) => new ElasticField(a, bodies, spins, h, surfaces, g, solid)))(accelerator, [.. elastic.Select(i => i.Body)], [.. elastic.Select(i => i.Spins)], size, outlines, gravity, obstacles);
             field.Surround(surrounding, fluid?.Shape.Min ?? default, fluid?.Shape.Max ?? default);

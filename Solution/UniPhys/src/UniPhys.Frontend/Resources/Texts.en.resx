@@ -149,7 +149,7 @@
   <data name="ChartEnergy" xml:space="preserve"><value>Energy over time</value></data>
   <data name="ChartErrors" xml:space="preserve"><value>Size of drift over time (log scale)</value></data>
   <data name="Method" xml:space="preserve"><value>Elastic solver</value></data>
-  <data name="MethodGpr" xml:space="preserve"><value>GPR (upper-level theory)</value></data>
+  <data name="MethodGpr" xml:space="preserve"><value>Standard (mesh for shape-keeping bodies, GPR otherwise)</value></data>
   <data name="MethodMpm" xml:space="preserve"><value>MPM (verification, Newtonian)</value></data>
   <data name="MethodHint" xml:space="preserve"><value>Compare the two solvers to check the results. Changing it returns to time zero</value></data>
   <data name="ApproximationTarget" xml:space="preserve"><value>Target</value></data>

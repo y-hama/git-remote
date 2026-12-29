@@ -241,7 +241,8 @@ public sealed partial class FemSolver<T, TReal> : IDisposable where T : unmanage
             Step((time - Time) / Math.Ceiling((time - Time) / TimeStep - 1e-9));
     }
 
-    public void Step(double seconds)
+    /// <param name="alone">剛体も同じだけ進めるか。複数の網目で同じ剛体を共有する時は false にして、呼ぶ側が1回だけ進める。</param>
+    public void Step(double seconds, bool alone = true)
     {
         obstacles.Send();
         var dt = seconds / (length / speed);
@@ -275,7 +276,8 @@ public sealed partial class FemSolver<T, TReal> : IDisposable where T : unmanage
             finish(nodes, views, obstacles.View, friction.View, contacts.View, velocity.View, obstacles.Sums, obstacles.Count);
             obstacles.React();
         }
-        source?.Advance(seconds);
+        if (alone)
+            source?.Advance(seconds);
         // 次の半ステップは、この時刻の速度から始める。
         Smallest();
         Time += seconds;
@@ -368,6 +370,10 @@ public sealed partial class FemSolver<T, TReal> : IDisposable where T : unmanage
 
     /// <summary>節点の位置 [m]。</summary>
     public Vector3D[] Displacements() => [.. displacement.GetAsArray1D().Select(v => new Vector3D(TReal.ToDouble(v.X), TReal.ToDouble(v.Y), TReal.ToDouble(v.Z)) * length)];
+
+    /// <summary>節点の速度を置き換える。ほかの網目との接触に使う。</summary>
+    public void SetVelocities(IReadOnlyList<Vector3D> values) =>
+        velocity.CopyFromCPU([.. values.Select(v => v * (1 / speed)).Select(v => new Vec3<T>(TReal.From(v.X), TReal.From(v.Y), TReal.From(v.Z)))]);
 
     /// <summary>節点の速度 [m/s]。</summary>
     public Vector3D[] Velocities() => [.. velocity.GetAsArray1D().Select(v => new Vector3D(TReal.ToDouble(v.X), TReal.ToDouble(v.Y), TReal.ToDouble(v.Z)) * speed)];

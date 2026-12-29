@@ -149,7 +149,7 @@
   <data name="ChartEnergy" xml:space="preserve"><value>エネルギーの移り変わり（横軸は時刻）</value></data>
   <data name="ChartErrors" xml:space="preserve"><value>ずれの大きさの移り変わり（対数目盛り、横軸は時刻）</value></data>
   <data name="Method" xml:space="preserve"><value>弾性体の解き方</value></data>
-  <data name="MethodGpr" xml:space="preserve"><value>GPR（上位の理論）</value></data>
+  <data name="MethodGpr" xml:space="preserve"><value>標準（形が戻る物は網目、他は GPR）</value></data>
   <data name="MethodMpm" xml:space="preserve"><value>MPM（検証用、ニュートン力学）</value></data>
   <data name="MethodHint" xml:space="preserve"><value>2つの解き方の結果を見比べると、計算の正しさを確かめられます。変えると時刻0に戻ります</value></data>
   <data name="ApproximationTarget" xml:space="preserve"><value>対象</value></data>
