@@ -1,0 +1,138 @@
+using UniPhys.Core;
+
+namespace UniPhys.Physics.Continuum;
+
+/// <summary>材料に固定した網目（8節点の要素）。節点の順序は <see cref="FemSolver{T, TReal}"/> と同じ。</summary>
+public sealed record FemMesh(Vector3D[] Points, int[] Cells)
+{
+    /// <summary>要素の角の、3辺の作る体積 ÷ 辺の長さの積の下限。直方体は 1、つぶれると 0。</summary>
+    private const double Quality = 0.2;
+
+    private static readonly (int X, int Y, int Z)[] Corners = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0), (0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1)];
+    /// <summary>角ごとの、そこから出る3辺の先（右手系の順）。</summary>
+    private static readonly (int A, int B, int C)[] Frames = [(1, 3, 4), (2, 0, 5), (3, 1, 6), (0, 2, 7), (7, 5, 0), (4, 6, 1), (5, 7, 2), (6, 4, 3)];
+
+    /// <summary>
+    /// 形から網目を作る。囲む直方体を幅 h 以下の格子に分け、半分以上が形の中にある格子を要素にして、外側の節点を表面へ寄せる。
+    /// 寄せると要素がつぶれる所は、つぶれない所まで戻す。形はどんなものでも、表面までの距離と向きが分かればよい。
+    /// </summary>
+    /// <param name="look">点から表面までの符号付きの距離（外側が正）と、外向きの単位法線。</param>
+    public static FemMesh From(Func<Vector3D, (double Distance, Vector3D Normal)> look, Vector3D min, Vector3D max, double h)
+    {
+        var size = max - min;
+        int nx = Math.Max(1, (int)Math.Ceiling(size.X / h - 1e-9)), ny = Math.Max(1, (int)Math.Ceiling(size.Y / h - 1e-9)), nz = Math.Max(1, (int)Math.Ceiling(size.Z / h - 1e-9));
+        var step = new Vector3D(size.X / nx, size.Y / ny, size.Z / nz);
+        Vector3D At(double i, double j, double k) => min + new Vector3D(i * step.X, j * step.Y, k * step.Z);
+
+        var found = new Dictionary<(int, int, int), int>();
+        var points = new List<Vector3D>();
+        var cells = new List<int>();
+        for (var k = 0; k < nz; k++)
+        for (var j = 0; j < ny; j++)
+        for (var i = 0; i < nx; i++)
+        {
+            // 格子の中の 4×4×4 の点のうち、形の中にある数。
+            var inside = 0;
+            for (var s = 0; s < 64; s++)
+                if (look(At(i + (s % 4 + 0.5) / 4, j + (s / 4 % 4 + 0.5) / 4, k + (s / 16 + 0.5) / 4)).Distance < 0)
+                    inside++;
+            if (inside < 32)
+                continue;
+            foreach (var (x, y, z) in Corners)
+            {
+                var key = (i + x, j + y, k + z);
+                if (!found.TryGetValue(key, out var n))
+                {
+                    found[key] = n = points.Count;
+                    points.Add(At(i + x, j + y, k + z));
+                }
+                cells.Add(n);
+            }
+        }
+        if (cells.Count == 0)
+            throw new ArgumentException("形が要素より薄く、網目を作れません。要素の幅を小さくしてください。", nameof(h));
+
+        // 1つの要素にしか属さない面が表面である。
+        int[][] sides = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
+        var faces = new Dictionary<(int, int, int, int), (int Count, int[] Nodes)>();
+        for (var e = 0; e < cells.Count / 8; e++)
+            foreach (var side in sides)
+            {
+                int[] nodes = [.. side.Select(a => cells[8 * e + a])];
+                var sorted = nodes.Order().ToArray();
+                var key = (sorted[0], sorted[1], sorted[2], sorted[3]);
+                faces[key] = (faces.GetValueOrDefault(key).Count + 1, nodes);
+            }
+        var surface = faces.Values.Where(f => f.Count == 1).SelectMany(f => f.Nodes).ToHashSet();
+
+        var aim = points.ToArray();
+        foreach (var n in surface)
+            for (var turn = 0; turn < 4; turn++)
+            {
+                var (distance, normal) = look(aim[n]);
+                aim[n] -= normal * distance;
+            }
+        // 表面の節点を寄せ、内側の節点は辺でつながる節点の平均へならす。
+        var neighbors = Enumerable.Range(0, points.Count).Select(_ => new HashSet<int>()).ToArray();
+        for (var e = 0; e < cells.Count / 8; e++)
+            for (var a = 0; a < 8; a++)
+            {
+                var (p, q, r) = Frames[a];
+                foreach (var b in new[] { p, q, r })
+                    neighbors[cells[8 * e + a]].Add(cells[8 * e + b]);
+            }
+        var moved = points.ToArray();
+        foreach (var n in surface)
+            moved[n] = aim[n];
+        for (var turn = 0; turn < 10; turn++)
+            for (var n = 0; n < moved.Length; n++)
+                if (!surface.Contains(n))
+                    moved[n] = neighbors[n].Aggregate(new Vector3D(), (sum, m) => sum + moved[m]) * (1.0 / neighbors[n].Count);
+
+        // つぶれた要素の節点を、元の格子の位置へ半分ずつ戻す。元の格子はつぶれていないので、必ず終わる。
+        var share = Enumerable.Repeat(1.0, points.Count).ToArray();
+        Vector3D Now(int n) => points[n] + (moved[n] - points[n]) * share[n];
+        for (var turn = 0; ; turn++)
+        {
+            var bad = new HashSet<int>();
+            for (var e = 0; e < cells.Count / 8; e++)
+                for (var a = 0; a < 8; a++)
+                {
+                    var (p, q, r) = Frames[a];
+                    var o = Now(cells[8 * e + a]);
+                    Vector3D u = Now(cells[8 * e + p]) - o, v = Now(cells[8 * e + q]) - o, w = Now(cells[8 * e + r]) - o;
+                    if (Vector3D.Dot(u, Vector3D.Cross(v, w)) < Quality * u.Length * v.Length * w.Length)
+                        for (var b = 0; b < 8; b++)
+                            bad.Add(cells[8 * e + b]);
+                }
+            if (bad.Count == 0)
+                break;
+            foreach (var n in bad)
+                share[n] = turn < 8 ? share[n] * 0.6 : 0;
+        }
+        return new([.. Enumerable.Range(0, points.Count).Select(Now)], [.. cells]);
+    }
+
+    /// <summary>網目が占める体積。</summary>
+    public double Volume()
+    {
+        double total = 0;
+        for (var e = 0; e < Cells.Length / 8; e++)
+            for (var g = 0; g < 8; g++)
+            {
+                var (x, y, z) = Corners[g];
+                Vector3D at = new Vector3D(2 * x - 1, 2 * y - 1, 2 * z - 1) * (1 / Math.Sqrt(3)), u = default, v = default, w = default;
+                for (var a = 0; a < 8; a++)
+                {
+                    var (i, j, k) = Corners[a];
+                    double sx = 2 * i - 1, sy = 2 * j - 1, sz = 2 * k - 1, fx = 1 + sx * at.X, fy = 1 + sy * at.Y, fz = 1 + sz * at.Z;
+                    var p = Points[Cells[8 * e + a]];
+                    u += p * (sx * fy * fz / 8);
+                    v += p * (sy * fx * fz / 8);
+                    w += p * (sz * fx * fy / 8);
+                }
+                total += Vector3D.Dot(u, Vector3D.Cross(v, w));
+            }
+        return total;
+    }
+}

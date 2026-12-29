@@ -1,4 +1,4 @@
-﻿using System.Collections.Immutable;
+using System.Collections.Immutable;
 using ILGPU.Runtime;
 using UniPhys.Core;
 using UniPhys.Physics.Common;
@@ -150,7 +150,7 @@ public sealed class SceneWorld : IWorld
     private (long Step, WorldView View)? seen;
 
     /// <param name="meshes">メッシュのファイル名から、読み込み済みのメッシュを返す。</param>
-    /// <param name="createField">弾性体の解き方。省くと GPR で解く。</param>
+    /// <param name="createField">弾性体の解き方。省くと、形が戻る物は網目（<see cref="FemField"/>）で、他は格子（GPR）で解く。</param>
     /// <exception cref="WorldException">物体の大きさや配置が、計算できる範囲にない。</exception>
     public SceneWorld(Scene scene, Accelerator accelerator, Func<string, Mesh?> meshes, WorldDetail? detail = null, ElasticFieldFactory? createField = null)
     {
@@ -237,14 +237,20 @@ public sealed class SceneWorld : IWorld
                     throw Fail(i, "は、弾性体の格子に比べて小さいか薄すぎるため、弾性体と触れる計算ができません", "is too small or thin compared with the grid of the elastic bodies to compute contact with them");
             // 描画のための表面。
             Surface[] outlines = [.. elastic.Select(i => BodySurface.Of(i.Node, scene.WorldPose(i.Node.Id), meshes, size))];
-            field = (createField ?? ((a, bodies, spins, h, surfaces, g, solid) => new ElasticField(a, bodies, spins, h, surfaces, g, solid)))(accelerator, [.. elastic.Select(i => i.Body)], [.. elastic.Select(i => i.Spins)], size, outlines, gravity,
-                motion is null ? null : new RigidObstacles(motion, [.. rigid.Select(i => i.Body)], size, remote, RigidLimit.LongestStep(all)));
+            var obstacles = motion is null ? null : new RigidObstacles(motion, [.. rigid.Select(i => i.Body)], size, remote, RigidLimit.LongestStep(all));
+            // 網目で解けるのは、まだ、形が戻る物が1つだけで、熱、電気と磁気、出入り、条件の動きが無い場面である。物どうしの引力が効く、重力の無い宇宙の場面は格子で解く。
+            var shaped = createField is null && elastic.Length == 1 && gravity != Vector3D.Zero && elastic[0] is var only && !SceneRules.Ruled(only.Node) && Lifetime.Of(only.Node) == Lifetime.Always
+                && !SceneMagnets.Is(only.Node) && only.Body.Charge == 0 && rigid.Concat(elastic).All(i => i.Node.Trait(TraitKeys.Heat) is null)
+                && rigid.All(i => i.Shape.HalfThickness >= size);
+            field = shaped && FemField.TryCreate(accelerator, elastic[0].Body, size, outlines[0], gravity, obstacles) is { } meshed
+                ? meshed
+                : (createField ?? ((a, bodies, spins, h, surfaces, g, solid) => new ElasticField(a, bodies, spins, h, surfaces, g, solid)))(accelerator, [.. elastic.Select(i => i.Body)], [.. elastic.Select(i => i.Spins)], size, outlines, gravity, obstacles);
             field.Surround(surrounding, fluid?.Shape.Min ?? default, fluid?.Shape.Max ?? default);
             remote?.Start(field.Look().Select(s => new Attractor(0, s.Totals.Mass, s.Center, s.Totals.Momentum * (1 / s.Totals.Mass), s.Inertia, 0) { Angular = s.AngularVelocity }));
             // 比べるための別の解き方は、物の出入りと条件の動きを持たない。
-            if (field is not ElasticField && elastic.FirstOrDefault(i => SceneRules.Ruled(i.Node) || Lifetime.Of(i.Node) != Lifetime.Always) is { } unsupported)
+            if (field is not IElasticMatter && elastic.FirstOrDefault(i => SceneRules.Ruled(i.Node) || Lifetime.Of(i.Node) != Lifetime.Always) is { } unsupported)
                 throw Fail(unsupported, "を計算できません。MPM（比べるための解き方）の弾性体は、現れたり消えたり、条件で動いたりできません。解き方を GPR にしてください", "cannot be computed; elastic bodies solved by MPM cannot appear, disappear or be moved by rules. Use GPR");
-            if (fluid is not null && field is not ElasticField)
+            if (fluid is not null && field is not IElasticMatter)
                 throw Fail(elastic[0], "を計算できません。MPM（比べるための解き方）の弾性体は、流体と一緒に計算できません。解き方を GPR にしてください", "cannot be computed; elastic bodies solved by MPM cannot be combined with a fluid. Use GPR");
         }
         if (directed is not null)
@@ -271,7 +277,7 @@ public sealed class SceneWorld : IWorld
             // 条件で置き直す物と、出入りする動かない物は、水の固体の形を毎回調べ直す。
             var held = Enumerable.Range(0, rigid.Length).Where(k => ruled.Any(r => !r.Ghost && r.Held && r.Id == (rigid[k].Group ?? rigid[k].Node.Id))
                 || rigid[k].Body.Fixed && lifetimes[k] != Lifetime.Always).ToHashSet();
-            var wet = field as ElasticField;
+            var wet = field as IElasticMatter;
             wet?.Wet();
             water = new(accelerator, material, fluid.Shape, trait.Vector("velocity"), gravity, solids, [.. rigid.Select(i => (i.Shape.Min, i.Shape.Max, i.Body.Fixed))], [.. movers.Select(m => m.Members)], detail.WaterCells, idle,
                 fluid.Node.Trait(TraitKeys.Heat) is not { } warm ? null : new(warm.Real("conductivity"), warm.Real("capacity"), trait.Real("expansion"), _ => warm.Real("temperature"))
@@ -322,7 +328,7 @@ public sealed class SceneWorld : IWorld
         var regions = filled.Select(n => Region(scene, n, meshes)).ToArray();
         if (filled.FirstOrDefault(n => Lifetime.Of(n) != Lifetime.Always) is { } passingGas)
             throw new WorldException(new(passingGas.Id, null, new($"「{passingGas.Name}」は気体の領域なので、現れる時刻や消える時刻を決められません。気体だけが突然現れたり消えたりすることは、現実に無いためです", $"\"{passingGas.Name}\" is a gas region and cannot appear or disappear; gas does not come from nowhere")));
-        if (regions.Length > 0 && elastic.Length > 0 && field is not ElasticField)
+        if (regions.Length > 0 && elastic.Length > 0 && field is not IElasticMatter)
             throw new WorldException(new(filled[0].Id, null, new($"「{filled[0].Name}」を計算できません。気体のあるシーンでは、MPM で解く弾性体はまだ動かせません", $"\"{filled[0].Name}\" cannot be computed; a gas cannot be combined yet with elastic bodies solved by MPM")));
         if (regions.Length > 0 && solids is not null)
         {
@@ -334,7 +340,7 @@ public sealed class SceneWorld : IWorld
                 gases.Flood(parts, width, start: true);
                 water.Air = gases.Gauge;
             }
-            if (field is ElasticField soft)
+            if (field is IElasticMatter soft)
             {
                 // 表面に圧力を受けるので、どの弾性体も常に格子で解く。
                 soft.Wet();
@@ -541,7 +547,7 @@ public sealed class SceneWorld : IWorld
             acting = Follow(acting, wanted, TimeStep);
             DriveJoints();
         }
-        if (gases is not null && field is ElasticField)
+        if (gases is not null && field is IElasticMatter)
             flooding = water?.Filled();
         // 弾性体があれば、剛体も一緒に進む。
         if (water is not null)
@@ -581,7 +587,7 @@ public sealed class SceneWorld : IWorld
     /// <summary>気体の圧力を、弾性体の表面に加える。</summary>
     private void Squeeze(double elapsed)
     {
-        IMatter matter = (ElasticField)field!;
+        IMatter matter = (IElasticMatter)field!;
         // 水に接する面の圧力は、水の圧力の計算が伝える。気体は、剛体にも水にも覆われていない面に加える。
         matter.Press(gases!, gases!.Press(matter.Read(), p => flooding?.Invoke(p) == true || Enumerable.Range(0, rigid.Length).Any(i => solids!.Present(i) && solids.Distance(i, p) < 0), elapsed));
     }
