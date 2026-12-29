@@ -21,7 +21,7 @@ public sealed class RigidWaterBodies : IWaterBodies
         first = [.. wholes.Select(w => w[0])];
         bodies = [.. wholes.Select(members =>
         {
-            var hold = solids.Hold(members[0]);
+            var hold = solids.Wet(members[0]);
             var low = members.Select(m => boxes[m].Min).Aggregate(Least) - hold.Center;
             var high = members.Select(m => boxes[m].Max).Aggregate(Most) - hold.Center;
             if (!solids.Movable(members[0]))
@@ -51,11 +51,11 @@ public sealed class RigidWaterBodies : IWaterBodies
             (bodies[index].Velocity, bodies[index].Angular) = Speed(index);
     }
 
-    /// <summary>関節でつながった固体があるか。今は、<see cref="RigidSolver"/> で動かす時だけ。</summary>
-    public bool Linked => solids is RigidSolver { Jointed: true };
+    /// <summary>関節か支点でつながった固体があるか。</summary>
+    public bool Linked => solids.Linked;
 
     public void Respond(ReadOnlySpan<Vector3D> impulses, ReadOnlySpan<Vector3D> turns, Span<Vector3D> velocity, Span<Vector3D> angular, double time) =>
-        ((RigidSolver)solids).Respond(first, impulses, turns, velocity, angular, time);
+        solids.Respond(first, impulses, turns, velocity, angular, time);
 
     /// <summary>剛体を、水の中の弾性体が進めるか。そうなら、ここでは進めずに読むだけにする。</summary>
     public bool DrivenElsewhere { get; init; }
@@ -79,7 +79,7 @@ public sealed class RigidWaterBodies : IWaterBodies
         for (var i = 0; i < bodies.Length; i++)
         {
             var b = bodies[i];
-            var hold = solids.Hold(first[i]);
+            var hold = solids.Wet(first[i]);
             var pose = solids.Placement(first[i]);
             // 今は無い固体は、水に届かない遠くに置く。
             (b.Position, b.Orientation) = (solids.Present(first[i]) ? pose.Transform(hold.Center) - origin : away, pose.Rotation);
