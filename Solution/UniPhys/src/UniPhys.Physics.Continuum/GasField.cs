@@ -98,7 +98,7 @@ public sealed class GasField : IRemoteForces
         starts = [.. regions.Select(r => r.Volume * (1 - Filled(r, p => bodies.Index().Any(b => solids.Present(b.Index) && b.Item.Contains(p)))))];
         volumes = [.. starts];
         (swept, sweeping) = (new double[this.regions.Length], new double[this.regions.Length]);
-        (flooded, soaked) = (new double[this.regions.Length], new double[this.regions.Length]);
+        (flooded, soaked, held) = (new double[this.regions.Length], new double[this.regions.Length], new double[this.regions.Length]);
         (amount, entropy) = ([.. this.regions.Select(_ => 1.0)], [.. this.regions.Select(_ => 1.0)]);
         (rigidOn, softOn) = (new bool[this.regions.Length, 6], new bool[this.regions.Length, 6]);
         (open, leaving) = (new bool[this.regions.Length, 6], new bool[this.regions.Length, 6]);
@@ -110,6 +110,9 @@ public sealed class GasField : IRemoteForces
     }
 
     public int Count => regions.Length;
+    /// <summary>弾性体が水に浸っているか。浸っていれば、始めに弾性体が占めた体積を覚えておく。</summary>
+    private bool dipped;
+    private readonly double[] held;
     /// <summary>気体が占める体積 [m³]。</summary>
     public IReadOnlyList<double> Volumes => Enumerable.Range(0, regions.Length).Select(Volume).ToArray();
     private double Volume(int gas) => volumes[gas] + swept[gas] - flooded[gas];
@@ -117,15 +120,24 @@ public sealed class GasField : IRemoteForces
     /// <summary>水のある場面か。水があれば、気体の力は水の圧力の計算が剛体に伝えるので、ここでは加えない。</summary>
     public bool Submerged { get; set; }
 
-    /// <summary>点の気体の圧力と外の圧力の差。気体の領域の外は 0。</summary>
-    public double Gauge(Vector3D at)
+    /// <summary>
+    /// 中心 at、1辺 size の立方体に働く気体の圧力と外の圧力の差。少しでも領域にかかれば、その気体の圧力とする
+    /// （中心だけで決めると、壁ぎわの升が外の圧力になり、水が壁ぎわへ押し込まれる）。どの領域にもかからなければ 0。
+    /// </summary>
+    public double Gauge(Vector3D at, double size = 0)
     {
-        var sum = 0.0;
+        var (sum, total) = (0.0, 0.0);
         for (var g = 0; g < regions.Length; g++)
-            if (Share(regions[g], at, 0) > 0)
-                sum += Pressure(g) - regions[g].Outside;
-        return sum;
+            if (Share(regions[g], at, size) is > 0 and var share)
+                (sum, total) = (sum + share * (Pressure(g) - regions[g].Outside), total + share);
+        return total > 0 ? sum / total : 0;
     }
+
+    /// <summary>外の圧力との差が最も大きい領域の、差の大きさ。</summary>
+    public double Furthest => Enumerable.Range(0, regions.Length).Max(g => Math.Abs(Pressure(g) - regions[g].Outside));
+
+    /// <summary>最初の領域の、外の圧力との差。水の圧力は、この値を基準にして解く。</summary>
+    public double Base => Pressure(0) - regions[0].Outside;
 
     /// <summary>水が動いた後に呼ぶ。水が占める分だけ、気体の体積は小さい。</summary>
     /// <param name="start">時刻0。水が占める分を、気体の始めの体積から除く。</param>
@@ -254,7 +266,9 @@ public sealed class GasField : IRemoteForces
     /// <param name="pieces">弾性体の一片。</param>
     /// <param name="solid">剛体の中か。剛体と触れている面には、気体が入らない。</param>
     /// <param name="elapsed">前に呼んでから進んだ時間 [s]。0 は時刻0で、弾性体が占める分を気体の始めの体積から除く。</param>
-    public Func<Vector3D, double, Vector3D> Press(IReadOnlyList<MatterPiece> pieces, Func<Vector3D, bool> solid, double elapsed)
+    /// <param name="wet">水の中か。水に接する面の動きは、水の量（<see cref="Flood"/>）が数えるので、気体の体積の変化には数えない。
+    /// 水が無い場面では null。水に浸る物には、その水の上の気体の圧力からの差だけを加える。</param>
+    public Func<Vector3D, double, Vector3D> Press(IReadOnlyList<MatterPiece> pieces, Func<Vector3D, bool> solid, double elapsed, Func<Vector3D, bool>? wet = null)
     {
         if (elapsed == 0)
             for (var g = 0; g < regions.Length; g++)
@@ -288,7 +302,14 @@ public sealed class GasField : IRemoteForces
         var filled = new Dictionary<(int, int, int), double>();
         foreach (var piece in pieces)
             Spread((piece.Position - origin) * (1 / size), (at, weight) => filled[at] = filled.GetValueOrDefault(at) + weight * piece.Volume / (size * size * size));
-        double Fill(int x, int y, int z) => filled.TryGetValue((x, y, z), out var own) && own >= 1 ? 1 : solid(origin + new Vector3D(x, y, z) * size) ? 1 : own;
+        // 剛体と水の中の点は、埋まっているとみなす。水に接する面の圧力は、水の圧力の計算が伝える。
+        double Fill(int x, int y, int z)
+        {
+            if (filled.TryGetValue((x, y, z), out var own) && own >= 1)
+                return 1;
+            var at = origin + new Vector3D(x, y, z) * size;
+            return solid(at) || wet?.Invoke(at) == true ? 1 : own;
+        }
         var slopes = new Dictionary<(int, int, int), Vector3D>();
         foreach (var piece in pieces)
             Spread((piece.Position - origin) * (1 / size), (at, _) =>
@@ -313,18 +334,41 @@ public sealed class GasField : IRemoteForces
                 rates[g] += Vector3D.Dot(inside, piece.Velocity);
             }
         }
+        // 物に接する水の格子点。水に浸る物の中には水が無いので、物の一片の隣を調べる。
+        List<Vector3D> shore = wet is null ? [] : [.. slopes.Keys.SelectMany(k => new[] { (k.Item1 + 1, k.Item2, k.Item3), (k.Item1 - 1, k.Item2, k.Item3), (k.Item1, k.Item2 + 1, k.Item3), (k.Item1, k.Item2 - 1, k.Item3), (k.Item1, k.Item2, k.Item3 + 1), (k.Item1, k.Item2, k.Item3 - 1) })
+            .Distinct().Select(k => origin + new Vector3D(k.Item1, k.Item2, k.Item3) * size).Where(wet)];
+        double Filling(int g) => pieces.Sum(p => p.Volume * Share(regions[g], p.Position, p.Size));
+        if (elapsed == 0)
+            dipped = shore.Count > 0;
         for (var g = 0; g < regions.Length; g++)
         {
-            swept[g] += (sweeping[g] + rates[g]) / 2 * elapsed;
+            // 水に浸った物があれば、気体の体積は、領域から水と物の体積を引いた残りである。乾いた面の動きを積むと、
+            // 水の中へ沈んだ分を気体が広がったと数えてしまう。
+            if (dipped)
+            {
+                if (elapsed == 0)
+                    held[g] = Filling(g);
+                swept[g] = held[g] - Filling(g);
+            }
+            else
+                swept[g] += (sweeping[g] + rates[g]) / 2 * elapsed;
             sweeping[g] = rates[g];
         }
         double[] over = [.. regions.Select((r, g) => Pressure(g) - r.Outside)];
-        Vector3D Push(Vector3D position)
+        double Within(Vector3D position)
         {
             var within = 0.0;
             for (var g = 0; g < regions.Length; g++)
                 within += over[g] * Share(regions[g], position, size);
-            return within == 0 ? default : Slope(position) * (2 * within);
+            return within;
+        }
+        // 水に接する面に、水の圧力の計算が伝えるのは、その水の上の気体の圧力からの差だけである。
+        // 同じ物の乾いた面も、同じ値からの差にする。一様な圧力は閉じた面への合計が 0 なので、動きは変わらない。
+        var reference = shore.Count > 0 ? shore.Average(Within) : 0;
+        Vector3D Push(Vector3D position)
+        {
+            var within = Within(position);
+            return within == reference ? default : Slope(position) * (2 * (within - reference));
         }
         foreach (var piece in pieces)
         {

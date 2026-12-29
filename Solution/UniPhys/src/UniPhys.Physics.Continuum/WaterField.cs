@@ -211,6 +211,12 @@ public sealed class WaterField : IDisposable
 
     /// <summary>剛体も一緒に time だけ進める。水が無い間は、剛体だけを進める。</summary>
     /// <summary>水の外の気体の圧力と外の圧力の差 [Pa]。引数はワールド座標。水面に働く。</summary>
+    public Func<double>? AirBase
+    {
+        set => solver.AirBase = value;
+    }
+
+    /// <summary>ワールド座標の点の、気体の圧力と外の圧力の差。</summary>
     public Func<Vector3D, double>? Air
     {
         set => solver.Air = value is null ? null : p => value(origin + p);

@@ -1,0 +1,640 @@
+﻿{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Normal",
+  "medium": {
+    "kind": "Air",
+    "temperature": 288.15,
+    "pressure": 101325,
+    "density": 998.2,
+    "viscosity": 0.001002,
+    "flow": [
+      0,
+      0,
+      0
+    ],
+    "roughness": 0
+  },
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": false,
+    "indirectLight": true,
+    "autoExposure": true,
+    "surroundings": "Room",
+    "surroundingsLux": 300,
+    "showHeat": false,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        0.17
+      ],
+      "distance": 0.95,
+      "azimuth": -1.5,
+      "elevation": 0.18,
+      "fov": 0.785
+    }
+  },
+  "nodes": [
+    {
+      "type": "object",
+      "id": "00000001-0000-0000-0000-000000000000",
+      "name": "底",
+      "position": [
+        0,
+        0,
+        -0.02
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.34,
+              0.12,
+              0.04
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.3,
+              0.31,
+              0.33
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2500,
+            "young": 200000000000.0,
+            "poisson": 0.3,
+            "friction": 0.3,
+            "restitution": 0.3
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000002-0000-0000-0000-000000000000",
+      "name": "左の壁",
+      "position": [
+        -0.16,
+        0,
+        0.18
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.02,
+              0.12,
+              0.36
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.3,
+              0.31,
+              0.33
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2500,
+            "young": 200000000000.0,
+            "poisson": 0.3,
+            "friction": 0.3,
+            "restitution": 0.3
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000003-0000-0000-0000-000000000000",
+      "name": "右の壁",
+      "position": [
+        0.16,
+        0,
+        0.18
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.02,
+              0.12,
+              0.36
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.3,
+              0.31,
+              0.33
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2500,
+            "young": 200000000000.0,
+            "poisson": 0.3,
+            "friction": 0.3,
+            "restitution": 0.3
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000004-0000-0000-0000-000000000000",
+      "name": "仕切り",
+      "position": [
+        -0.01,
+        0,
+        0.195
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.02,
+              0.08,
+              0.33
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.3,
+              0.31,
+              0.33
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2500,
+            "young": 200000000000.0,
+            "poisson": 0.3,
+            "friction": 0.3,
+            "restitution": 0.3
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000005-0000-0000-0000-000000000000",
+      "name": "左のふた",
+      "position": [
+        -0.085,
+        0,
+        0.36
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.17,
+              0.12,
+              0.02
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.3,
+              0.31,
+              0.33
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2500,
+            "young": 200000000000.0,
+            "poisson": 0.3,
+            "friction": 0.3,
+            "restitution": 0.3
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000006-0000-0000-0000-000000000000",
+      "name": "奥の壁",
+      "position": [
+        0,
+        0.05,
+        0.175
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.3,
+              0.02,
+              0.35
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.3,
+              0.31,
+              0.33
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2500,
+            "young": 200000000000.0,
+            "poisson": 0.3,
+            "friction": 0.3,
+            "restitution": 0.3
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000007-0000-0000-0000-000000000000",
+      "name": "手前のガラス",
+      "position": [
+        0,
+        -0.05,
+        0.175
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.3,
+              0.02,
+              0.35
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "material": "clear",
+            "index": 1.1,
+            "transmission": [
+              0.9,
+              0.97,
+              0.95
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "density": 2500,
+            "young": 200000000000.0,
+            "poisson": 0.3,
+            "friction": 0.3,
+            "restitution": 0.3
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000008-0000-0000-0000-000000000000",
+      "name": "圧縮した空気",
+      "position": [
+        -0.085,
+        0,
+        0.175
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.13,
+              0.08,
+              0.35
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "material": "clear",
+            "index": 1,
+            "transmission": [
+              0.6,
+              0.85,
+              0.95
+            ]
+          }
+        },
+        {
+          "key": "gas",
+          "values": {
+            "pressure": 125000,
+            "temperature": 293.15,
+            "ratio": 1.4,
+            "outside": 101325
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000009-0000-0000-0000-000000000000",
+      "name": "水",
+      "position": [
+        0,
+        0,
+        0.075
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.3,
+              0.08,
+              0.15
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "material": "clear",
+            "index": 1.333,
+            "color": [
+              0.03,
+              0.2,
+              0.42
+            ],
+            "transmission": [
+              0.003,
+              0.2,
+              0.7
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fluid",
+            "density": 998.2,
+            "viscosity": 0.001,
+            "young": 1000000.0
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000063-0000-0000-0000-000000000000",
+      "name": "浮くゴム",
+      "position": [
+        0.075,
+        0,
+        0.15
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.06,
+              0.05,
+              0.04
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.75,
+              0.28,
+              0.08
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "elastic",
+            "density": 500,
+            "young": 2000000.0,
+            "poisson": 0.3,
+            "friction": 0.3,
+            "restitution": 0.3
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "000000ff-0000-0000-0000-000000000000",
+      "name": "照明",
+      "position": [
+        -0.6,
+        -1.2,
+        1.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "light",
+          "values": {
+            "kind": "point",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "intensity": 0.12
+          }
+        }
+      ]
+    }
+  ],
+  "gravity": [
+    0,
+    0,
+    -9.80665
+  ],
+  "timeScale": 0.1
+}
