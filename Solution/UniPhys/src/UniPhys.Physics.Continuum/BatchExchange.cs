@@ -13,7 +13,10 @@ public struct JointGoal
     public float Torque;
 }
 
-/// <summary>行動の値1つが出す力。行動の値（−1〜1）に掛けて、物体に加える。</summary>
+/// <summary>重心に働く力 [N] と、重心のまわりのモーメント [N·m]。</summary>
+public readonly record struct PushForce(UniPhys.Core.Vector3D Force, UniPhys.Core.Vector3D Moment);
+
+/// <summary>行動の値1つが出す力。行動の値（−1〜1）に掛けた分と、行動が 0 でも出る分を足して、物体に加える。</summary>
 public struct PushRule
 {
     /// <summary>物体の計算での番号と、行動の番号。</summary>
@@ -22,6 +25,8 @@ public struct PushRule
     public int World;
     /// <summary>行動が 1 の時の、重心に働く力 [N] と、重心のまわりのモーメント [N·m]。</summary>
     public float Fx, Fy, Fz, Mx, My, Mz;
+    /// <summary>行動が 0 の時の力 [N] とモーメント [N·m]。</summary>
+    public float Cx, Cy, Cz, Tx, Ty, Tz;
 }
 
 /// <summary>行動の受け方。</summary>
@@ -130,8 +135,8 @@ internal static class BatchExchange<T, TReal> where T : unmanaged, INumber<T> wh
             var rule = rules[k];
             var value = actions[world * stride + rule.Action];
             value = value > 1 ? 1 : value >= -1 ? value : value < -1 ? -1 : 0;
-            var force = new Vec3<T>(TReal.FromFloat(rule.Fx * value), TReal.FromFloat(rule.Fy * value), TReal.FromFloat(rule.Fz * value));
-            var moment = new Vec3<T>(TReal.FromFloat(rule.Mx * value), TReal.FromFloat(rule.My * value), TReal.FromFloat(rule.Mz * value));
+            var force = new Vec3<T>(TReal.FromFloat(rule.Cx + rule.Fx * value), TReal.FromFloat(rule.Cy + rule.Fy * value), TReal.FromFloat(rule.Cz + rule.Fz * value));
+            var moment = new Vec3<T>(TReal.FromFloat(rule.Tx + rule.Mx * value), TReal.FromFloat(rule.Ty + rule.My * value), TReal.FromFloat(rule.Tz + rule.Mz * value));
             // 体の向きの力は、判断の時の向きで世界の向きに直し、次の判断まで保つ。
             if (rule.World == 0)
             {

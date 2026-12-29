@@ -215,6 +215,7 @@ Project.md §2.1 F-25、F-26 と D-222〜D-225 の具体。体の動かし方を
 | --- | --- | --- |
 | `actions.Push(物, maxForce, x, y, z)` | 向き (x, y, z) に ±maxForce [N]。初めは (1, 0, 0)＝物の前 | 物と一緒に回る |
 | `actions.Push(…, world: true)` | 同じ | 世界に固定（転がる玉など） |
+| `actions.Push(…, minForce: 0)` | minForce〜maxForce [N]（行動の 0 は真ん中）。プロペラのように引けない物は 0 | 同じ |
 | `actions.Push(…, atX, atY, atZ)` | 重心からずれた点を押す。回す力も加わる | 物と一緒に回る |
 | `actions.Spin(物, maxTorque, x, y, z)` | 軸 (x, y, z) まわりに ±maxTorque [N·m]。初めは上の軸 | 物と一緒に回る。`world: true` で固定 |
 

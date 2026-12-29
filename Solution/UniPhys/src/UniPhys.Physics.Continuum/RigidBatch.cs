@@ -721,13 +721,14 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
     /// 行動を、物体に加える力の指示にするもの。[世界][行動] の順の値と、1つの世界の行動の数を渡す。次の Step から効き、変えるまで続く。
     /// </summary>
     /// <param name="pushes">物体の番号と、行動が 1 の時に重心に加える力とモーメント。World が偽なら、時刻0の向きで表した、物体と一緒に回る向き。</param>
-    public Action<ArrayView<float>, int> Pusher(IReadOnlyList<(int Body, int Action, Vector3D Force, Vector3D Moment, bool World)> pushes)
+    public Action<ArrayView<float>, int> Pusher(IReadOnlyList<(int Body, int Action, PushForce Swing, PushForce Middle, bool World)> pushes)
     {
         var rules = Keep(pushes.Select(p => new PushRule
         {
             Body = parts[p.Body].Body < at.Bodies ? parts[p.Body].Body : throw new BatchException("動かない物には、力を加えられません"),
             Action = p.Action, World = p.World ? 1 : 0,
-            Fx = (float)p.Force.X, Fy = (float)p.Force.Y, Fz = (float)p.Force.Z, Mx = (float)p.Moment.X, My = (float)p.Moment.Y, Mz = (float)p.Moment.Z,
+            Fx = (float)p.Swing.Force.X, Fy = (float)p.Swing.Force.Y, Fz = (float)p.Swing.Force.Z, Mx = (float)p.Swing.Moment.X, My = (float)p.Swing.Moment.Y, Mz = (float)p.Swing.Moment.Z,
+            Cx = (float)p.Middle.Force.X, Cy = (float)p.Middle.Force.Y, Cz = (float)p.Middle.Force.Z, Tx = (float)p.Middle.Moment.X, Ty = (float)p.Middle.Moment.Y, Tz = (float)p.Middle.Moment.Z,
         }).ToArray());
         var kernel = accelerator.LoadKernel<BatchData<T>, ArrayView<PushRule>, ArrayView<float>, int>(BatchExchange<T, TReal>.Push);
         (data.At.Pushed, data.At.Charged) = (1, 1);

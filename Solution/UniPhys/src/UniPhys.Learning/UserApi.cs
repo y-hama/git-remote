@@ -284,10 +284,11 @@ public sealed class ActionSpace
     public void Torque(string joint, float maxTorque) => setup.Torque(joint, maxTorque);
     /// <summary>
     /// 物に力を出させる。関節の無い物も動かせる。行動の ±1 が、向き (x, y, z) の ±maxForce [N] に当たる。
+    /// minForce を決めると、行動の -1 が minForce、+1 が maxForce（プロペラのように引けない物は 0）。
     /// 向きは物と一緒に回る（X が前）。world にすると世界に固定する。重心から (atX, atY, atZ) [m] の点を押すと、回す力も加わる。
     /// </summary>
-    public void Push(string body, float maxForce, float x = 1, float y = 0, float z = 0, bool world = false, float atX = 0, float atY = 0, float atZ = 0) =>
-        setup.Push(body, maxForce, new(x, y, z), world, new(atX, atY, atZ));
+    public void Push(string body, float maxForce, float x = 1, float y = 0, float z = 0, bool world = false, float atX = 0, float atY = 0, float atZ = 0, float? minForce = null) =>
+        setup.Push(body, maxForce, new(x, y, z), world, new(atX, atY, atZ), minForce ?? -maxForce);
     /// <summary>物を回す力を出させる。行動の ±1 が、軸 (x, y, z) まわりの ±maxTorque [N·m] に当たる。軸は物と一緒に回る。world にすると世界に固定する。</summary>
     public void Spin(string body, float maxTorque, float x = 0, float y = 0, float z = 1, bool world = false) => setup.Spin(body, maxTorque, new(x, y, z), world);
 }
@@ -313,7 +314,7 @@ public sealed class Setup
     /// <summary>行動1つ。Thrust が null なら Target は関節、そうでなければ力を出す物。</summary>
     internal sealed record Move(string Target, bool Torque, float Reach, float Most, Thrust? Thrust = null);
     /// <summary>物に出させる力。Spin なら回す力で、Direction は回す軸。At は、力を加える点の重心からのずれ。</summary>
-    internal sealed record Thrust(bool Spin, Vec3<float> Direction, Vec3<float> At, bool World);
+    internal sealed record Thrust(bool Spin, Vec3<float> Direction, Vec3<float> At, bool World, float Least);
 
     /// <summary>動かす関節の名前。</summary>
     internal IEnumerable<string> Joints => Moves.Where(m => m.Thrust is null).Select(m => m.Target);
@@ -336,9 +337,9 @@ public sealed class Setup
     /// <summary>トルクで動かす。行動の ±1 が ±most [N·m] に当たる。</summary>
     public void Torque(string joint, float most) => Moves.Add(new(joint, true, most, most));
     /// <inheritdoc cref="ActionSpace.Push"/>
-    internal void Push(string body, float most, Vec3<float> direction, bool world, Vec3<float> at) => Moves.Add(new(body, true, most, most, new(false, direction, at, world)));
+    internal void Push(string body, float most, Vec3<float> direction, bool world, Vec3<float> at, float least) => Moves.Add(new(body, true, most, most, new(false, direction, at, world, least)));
     /// <inheritdoc cref="ActionSpace.Spin"/>
-    internal void Spin(string body, float most, Vec3<float> axis, bool world) => Moves.Add(new(body, true, most, most, new(true, axis, default, world)));
+    internal void Spin(string body, float most, Vec3<float> axis, bool world) => Moves.Add(new(body, true, most, most, new(true, axis, default, world, -most)));
     /// <summary>やり直すたびに、body とつながった物の、動かす関節の角度を ±joint [rad]、高さを 0〜lift [m]、速さを ±speed [m/s]、向き（鉛直な軸のまわり）を ±turn [rad] ばらつかせる。</summary>
     public void Vary(string body, float joint = 0, float lift = 0, float speed = 0, float turn = 0) => Variation = (body, joint, lift, speed, turn);
 }
