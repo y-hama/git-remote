@@ -1060,8 +1060,18 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
             status.Physics.Approximations.Add(new ApproximationData
             {
                 Target = new LocalizedText("学習の水（多数の世界）", "Water while learning (many worlds)").ToProto(),
-                Limit = new LocalizedText("流れ、乱れ、水面の波が無く、付加質量は向きによらない", "No flow, wake or surface waves; added mass is the same in every direction").ToProto(),
-                Basis = new LocalizedText("浮力、速さの2乗の抵抗（係数 1）、こすれ（0.01）、付加質量 0.5ρV の式", "Formulas for buoyancy, quadratic drag (coefficient 1), skin friction (0.01) and added mass 0.5ρV").ToProto(),
+                Limit = new LocalizedText("流れ、乱れ、水面の波が無い。付加質量は楕円体の式で、薄い板は3〜4割大きく出る。力は1刻み遅れる", "No flow, wake or surface waves; added mass uses the ellipsoid formula (thin plates 30-40% high) and lags one step").ToProto(),
+                Basis = new LocalizedText("浮力、速さの2乗の抵抗（係数 1）、こすれ（0.01）、向きによる付加質量（楕円体の理論値）の式", "Formulas for buoyancy, quadratic drag (coefficient 1), skin friction (0.01) and direction-dependent added mass (ellipsoid theory)").ToProto(),
+            });
+        }
+        // 学んだ動きを実際の流体で確かめている間は、流体の計算の側の誤差も示す。
+        if (autonomy?.Check is not null)
+        {
+            status.Physics!.Approximations.Add(new ApproximationData
+            {
+                Target = new LocalizedText("水と同じ重さの体の姿勢（流体の計算）", "Attitude of neutrally buoyant bodies (fluid solver)").ToProto(),
+                Limit = new LocalizedText("動かさなくても、少しずつ傾くことがある（泳ぐロボットの見本で約10秒に13度）", "They may slowly tilt even without actuation (about 13° in 10 s for the swimmer sample)").ToProto(),
+                Basis = new LocalizedText("格子約2万での測定（2026-12-29）。浮力の中心と重心が重なる体は、わずかな誤差で回る", "Measured with about 20k cells (2026-12-29); with coincident centres of mass and buoyancy, small errors rotate the body").ToProto(),
             });
         }
         if (s.Output is { } output)

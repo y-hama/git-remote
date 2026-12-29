@@ -602,7 +602,7 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void Advance(in BatchCell<T, TMemory> c, Vec3<T> gravity, T time, int found)
     {
-        MakeBias(c, gravity, c.At.BiasAt);
+        MakeBias(c, gravity, time, c.At.BiasAt);
         // 1つ前の刻みの値から、刻みの真ん中での値を推し量る（2次の Adams–Bashforth 法）。衝突で速さが変わった後は、推し量らない。
         var before = c.S(c.At.SumAt + BiasTime);
         var ahead = before > T.Zero ? T.Min(T.One, time / before) * N(0.5) : T.Zero;

@@ -19,7 +19,7 @@ public enum ScaledProperty { Mass, Grip, JointFriction, Speed }
 /// </remarks>
 public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INumber<T> where TReal : struct, IReal<T>
 {
-    private readonly record struct Member(RigidGeometry Shape, ContinuumBody Body, int Group);
+    private readonly record struct Member(RigidGeometry Shape, ContinuumBody Body, int Group, (Vector3D Mass, Vector3D Inertia) Added);
 
     /// <summary>まとまって動く物。</summary>
     private sealed class Group
@@ -90,10 +90,10 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         foreach (var b in bodies)
             if (b.Exact is null)
                 throw new BatchException("球、直方体、円柱、円錐、トーラスのほかの形は、まだ同時に動かせません");
-        // 水の中で加速する物は、周りの水も動かす分だけ重い。重さ（重力）は、水に触れている間、後で戻す。
-        if (water is not null)
-            bodies = [.. bodies.Select(b => b.Fixed ? b : b with { Material = b.Material with { Density = b.Material.Density + BatchWater.Added * water.Density } })];
-        Member[] members = [.. bodies.Select((b, i) => new Member(RigidGeometry.Of(b, 1), b, group?[i] ?? i))];
+        // 水の中で加速する物は、周りの水も動かす分だけ重い。解く質量には、向きの中で最も大きい値を足しておき、
+        // 向きや水に浸かる割合で足し過ぎた分は、式の水の力（Soak）で戻す。
+        Member[] members = [.. bodies.Select((b, i) => new Member(RigidGeometry.Of(b, 1), b, group?[i] ?? i, water is null || b.Fixed || b.Exact is not { } exact
+            ? default : AddedMass.Of(exact.Shape.Form.Kind, exact.Shape.Form.Size, exact.Shape.Volume, water.Density)))];
         Group[] groups = [.. Enumerable.Range(0, members.Select(m => m.Group).DefaultIfEmpty(-1).Max() + 1).Select(g => MakeGroup([.. members.Where(m => m.Group == g)]))];
         var links = MakeLinks(groups, members, joints ?? []);
         var (order, parent) = Arrange(groups, links);
@@ -219,7 +219,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         parts = new (int, Vector3D, Vector3D)[members.Length];
         for (var k = 0; k < sorted.Length; k++)
         {
-            var (shape, body, g) = members[sorted[k]];
+            var (shape, body, g, added) = members[sorted[k]];
             var (solid, pose) = body.Exact!.Value;
             var moving = place[g] < n;
             parts[sorted[k]] = (place[g], moving ? groups[g].Origin : Vector3D.Zero, shape.MassCenter);
@@ -236,7 +236,8 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
             }
             if (water is null)
                 continue;
-            Put(constant, at.WetAt + k * BatchSize.Wet, [sample, surfaces[k].Length, BatchWater.Added * water.Density * solid.Volume]);
+            Put(constant, at.WetAt + k * BatchSize.Wet, [sample, surfaces[k].Length, Most(added.Mass), Most(added.Inertia),
+                .. Values(added.Mass), .. Values(added.Inertia), surfaces[k].Sum(s => s.Area.Length)]);
             foreach (var (point, area) in surfaces[k])
                 Put(constant, at.SampleAt + sample++ * BatchSize.Sample, [.. Values(point), .. Values(area)]);
         }
@@ -382,8 +383,18 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         Edit();
         var from = at.MotionAt + b * BatchSize.Motion;
         var pose = move * Motion(world, b);
+        Forget(world);
         Put(world, from, [.. Values(pose.Position), 0, 0, 0, pose.Rotation.X, pose.Rotation.Y, pose.Rotation.Z, pose.Rotation.W, .. Values(velocity * MassOf(world, b)), .. Values(inertias[b].Turned(pose.Rotation) * angular * MassScale(world, b))]);
         mirrorWhole[Index(world, at.CountWhole + BatchStep<T, TReal, KernelMemory>.Fresh, at.StateWholeSize)] = 1;
+    }
+
+    /// <summary>外から速さを書き換えた時は、付加質量の運動量を次の刻みで求め直す。その変化は力にしない。</summary>
+    private void Forget(int world)
+    {
+        if (at.Water == 0)
+            return;
+        for (var p = 0; p < at.Parts; p++)
+            Put(world, at.CarriedAt + p * BatchSize.Carried + 6, [0]);
     }
 
     /// <summary>関節の無い、動く物体の、位置、向き、速度を決める。回転の速さは 0 にする。</summary>
@@ -393,6 +404,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         var (b, origin, _) = parts[body];
         Edit();
         var q = placement.Rotation;
+        Forget(world);
         Put(world, at.MotionAt + b * BatchSize.Motion, [.. Values(placement.Transform(origin)), 0, 0, 0, q.X, q.Y, q.Z, q.W, .. Values(velocity * MassOf(world, b)), 0, 0, 0]);
     }
 
@@ -868,20 +880,30 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         return (axis, j.SecondAxis?.Normalized() ?? axis, u, Vector3D.Cross(axis, u));
     }
 
+    private static double Most(Vector3D v) => Math.Max(v.X, Math.Max(v.Y, v.Z));
+
     private static Group MakeGroup(Member[] own)
     {
-        var mass = own.Sum(p => p.Shape.Mass);
-        var origin = own.Aggregate(Vector3D.Zero, (sum, p) => sum + p.Shape.MassCenter * p.Shape.Mass) * (1 / mass);
+        var mass = own.Sum(p => p.Shape.Mass + Most(p.Added.Mass));
+        var origin = own.Aggregate(Vector3D.Zero, (sum, p) => sum + p.Shape.MassCenter * (p.Shape.Mass + Most(p.Added.Mass))) * (1 / mass);
         var (momentum, spin) = (Vector3D.Zero, Vector3D.Zero);
-        foreach (var (shape, body, _) in own)
+        foreach (var (shape, body, _, added) in own)
         {
             var (p, s) = shape.Motion(body.Velocity, origin);
+            if (Most(added.Mass) > 0)
+            {
+                // 付加質量の分。
+                var (more, turning) = shape.Motion(body.Velocity, shape.MassCenter);
+                var extra = more * (Most(added.Mass) / shape.Mass);
+                p += extra;
+                s += Vector3D.Cross(shape.MassCenter - origin, extra) + shape.Inertia.Inverse() * turning * Most(added.Inertia);
+            }
             (momentum, spin) = (momentum + p, spin + s);
         }
         return new()
         {
             Mass = mass, Origin = origin, Momentum = momentum, Spin = spin, Still = own.Any(p => p.Body.Fixed), Pivots = [.. own.Select(p => p.Body.Pivot).OfType<Vector3D>()],
-            Inertia = own.Aggregate(new Matrix(), (sum, p) => sum + p.Shape.Inertia + Matrix.Inertia(p.Shape.MassCenter - origin, p.Shape.Mass, 0)),
+            Inertia = own.Aggregate(new Matrix(), (sum, p) => sum + p.Shape.Inertia + Matrix.Inertia(Vector3D.Zero, 0, Most(p.Added.Inertia)) + Matrix.Inertia(p.Shape.MassCenter - origin, p.Shape.Mass + Most(p.Added.Mass), 0)),
             Radius = own.Max(p => (p.Shape.Center - origin).Length + p.Shape.Radius),
         };
     }
@@ -955,6 +977,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         (at.MotionAt, at.DriveAt, at.SumAt, at.OldAt) = (Take(bodies * BatchSize.Motion), Take(bodies * BatchSize.Drive), Take(BatchStep<T, TReal, KernelMemory>.Sums), Take(contacts * 7));
         (at.KeptRateAt, at.OldBiasAt, at.OldMassAt) = (Take(ways), Take(ways), Take(ways * span));
         at.LoadAt = Take(bodies * 2);
+        at.CarriedAt = Take(samples > 0 ? parts * BatchSize.Carried : 0);
         at.ImpactAt = Take(bodies);
         // 空間に固定した相手（番号 bodies）の分と、全体の摩擦の倍率も持つ。
         at.ScaleAt = Take((bodies + 1) * BatchSize.Scale + 1);

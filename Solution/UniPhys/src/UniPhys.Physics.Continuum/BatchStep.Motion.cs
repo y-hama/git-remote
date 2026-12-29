@@ -214,7 +214,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
     /// （球では正確）、2つの外接球の半径の和より近い分は、一様に帯電した球の中と同じように距離に比例して弱める。
     /// </summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void Charge(in BatchCell<T, TMemory> c, Vec3<T> gravity)
+    private static void Charge(in BatchCell<T, TMemory> c, Vec3<T> gravity, T step)
     {
         for (var i = 0; i < c.At.Bodies * 6; i++)
             c.W(c.At.OutsideAt + i, T.Zero);
@@ -246,7 +246,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
             c.WV(slot + 3, c.WV(slot + 3) + Vec3<T>.Cross(arm, force));
         }
         if (c.At.Water != 0)
-            Soak(c, gravity);
+            Soak(c, gravity, step);
         if (c.At.Air != 0)
             Blow(c, gravity);
     }
@@ -265,10 +265,14 @@ internal static partial class BatchStep<T, TReal, TMemory>
 
     /// <summary>
     /// 式の水が物体に働く力を OutsideAt に足す。表面の点ごとに、水圧（合計が浮力になる）、面に向かって進む抵抗、面に沿う摩擦を求める。
-    /// 付加質量として重くした分の重力は、水に触れている間は打ち消す。
+    /// <para>
+    /// 付加質量は向きによって違う（<see cref="AddedMass"/>）。解く質量には最も大きい値を足してあるので、足し過ぎた分の運動量
+    /// q = (浸かる割合 × その向きの値 − 足した値) × 速度 を部品ごとに求め、前の刻みからの変化を力として戻す（解く運動量 + q が本当の運動量）。
+    /// 向きで値が違うために働くモーメント（−速度 × q、細い体は流れに横向きになろうとする）も入る。力は1刻み遅れるが、刻みを重ねて正しい値に近づく。
+    /// </para>
     /// </summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void Soak(in BatchCell<T, TMemory> c, Vec3<T> gravity)
+    private static void Soak(in BatchCell<T, TMemory> c, Vec3<T> gravity, T step)
     {
         var w = c.At.WaterAt;
         var (low, high, density) = (c.FV(w), c.FV(w + 3), c.F(w + 6));
@@ -307,10 +311,33 @@ internal static partial class BatchStep<T, TReal, TMemory>
                 force += push;
                 moment += Vec3<T>.Cross(arm, push);
             }
-            // 水に少しでも触れていれば、すべて打ち消す。浮く高さが、本当の重さで決まるようにするため。
-            var back = under > T.Zero ? gravity * -c.F(wet + 2) : Zero;
+            // 付加質量として重くした分に働く重力は、打ち消す。
+            var scale = MassScale(c, a);
+            var (most, mostTurn) = (c.F(wet + 2) * scale, c.F(wet + 3) * scale);
+            var back = gravity * -most;
             force += back;
             moment += Vec3<T>.Cross(middle, back);
+
+            // 足し過ぎた付加質量の運動量と角運動量。
+            var facing = turn * own;
+            var into = facing.Conjugate();
+            var share = T.Min(T.One, under / c.F(wet + 10));
+            var v = velocity + Vec3<T>.Cross(angular, middle);
+            var (u, o) = (into.Rotate(v), into.Rotate(angular));
+            var q = facing.Rotate(new((share * c.F(wet + 4) - most) * u.X, (share * c.F(wet + 5) - most) * u.Y, (share * c.F(wet + 6) - most) * u.Z));
+            var l = facing.Rotate(new((share * c.F(wet + 7) - mostTurn) * o.X, (share * c.F(wet + 8) - mostTurn) * o.Y, (share * c.F(wet + 9) - mostTurn) * o.Z));
+            var kept = c.At.CarriedAt + p * BatchSize.Carried;
+            if (c.S(kept + 6) != T.Zero)
+            {
+                var rate = T.One / step;
+                var pull = (c.SV(kept) - q) * rate;
+                var twist = (c.SV(kept + 3) - l) * rate - Vec3<T>.Cross(v, q);
+                force += pull;
+                moment += twist + Vec3<T>.Cross(middle, pull);
+            }
+            c.SV(kept, q);
+            c.SV(kept + 3, l);
+            c.S(kept + 6, T.One);
             var slot = c.At.OutsideAt + a * 6;
             c.WV(slot, c.WV(slot) + force);
             c.WV(slot + 3, c.WV(slot + 3) + moment);
@@ -333,9 +360,9 @@ internal static partial class BatchStep<T, TReal, TMemory>
 
     /// <summary>重力と、動いているために要る力（遠心力など）。自由度ごとに to に置く。根では、遠心力などの分を CurveAt に分けて置く。</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void MakeBias(in BatchCell<T, TMemory> c, Vec3<T> gravity, int to)
+    private static void MakeBias(in BatchCell<T, TMemory> c, Vec3<T> gravity, T step, int to)
     {
-        Charge(c, gravity);
+        Charge(c, gravity, step);
         for (var b = 0; b < c.At.Bodies; b++)
         {
             // 自由度の速さが変わらない時の、O での加速度。

@@ -29,7 +29,7 @@ public struct BatchLayout
     public int Pushed;
     /// <summary>式の水があるか。ある時は Charged も立て、水の力を外からの力に加える。</summary>
     public int Water;
-    public int WaterAt, WetAt, SampleAt;
+    public int WaterAt, WetAt, SampleAt, CarriedAt;
     /// <summary>周りの媒質の <see cref="MediumKind"/>。真空（0）でなければ Charged も立て、媒質の力を外からの力に加える。</summary>
     public int Air;
     public int AirAt, AirPartAt, PanelAt;
@@ -72,7 +72,7 @@ internal static class BatchSize
     public const int Scale = 4;
     public const int BodyWhole = 12, PartWhole = 2, PairWhole = 7;
     /// <summary>水の直方体の角2つと密度。物体ごとの、点の先頭、数、付加質量。点ごとの、位置と面積の向き。</summary>
-    public const int Water = 7, Wet = 3, Sample = 6;
+    public const int Water = 7, Wet = 11, Sample = 6, Carried = 7;
     /// <summary>媒質の値と、流体を計算している直方体。物体ごとの、体積の中心、体積、表面積、小片の先頭と数、質量。</summary>
     public const int Air = 14, AirPart = 8;
     /// <summary>きまり1つの、性質、整数の性質、状態の数。</summary>
