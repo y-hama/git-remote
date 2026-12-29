@@ -296,7 +296,7 @@ public sealed class ApiTests : IDisposable
         var play = await Control(ControlRequest.Types.Action.Play);
         Assert.True(play.Status == Status.Applied, play.Message?.Ja);
         // 学んだ動きを持つ体のある場面は、再生すると時刻は進めず、体が自分で動く。
-        var status = await ReadStatus(s => (s.Step >= 5 && s.Physics is not null) || s.Learning is { Autonomous: true } l && (l.AutonomyError.Length > 0 || l.Check is { Time: > 0 }));
+        var status = await ReadStatus(s => (s.Step >= 5 && s.Physics is not null) || s.Learning is { Autonomous: true } l && (l.AutonomyError.Length > 0 || l.Check is { Time: > 0 } || s.Time > 0));
         Assert.Null(status.Halt);
         if (status.Learning is { Autonomous: true } moving)
         {

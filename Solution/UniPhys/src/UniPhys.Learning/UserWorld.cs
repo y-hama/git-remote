@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using ILGPU;
 using ILGPU.Algorithms;
 using ILGPU.Runtime;
@@ -462,6 +463,11 @@ public sealed class UserWorld : ILearningWorld
 
     /// <summary>判断の区切りの始まりの状態を残す。</summary>
     private void Mark() => unit.States.SubView(0, started.Length).CopyTo(started);
+
+    internal void KeepTally() => physics.KeepTally();
+
+    /// <summary>1つ目の世界の、確かめに使う今の状態。</summary>
+    internal WorldView View() => new(Poses().ToImmutableDictionary(p => p.Id, p => p.Pose), physics.Reports().ToImmutableDictionary(r => r.Id, r => r.Report), new WorldReport(0, 0, 0, 0, 0, 0, 0));
 
     /// <summary>1つ目の世界の、今の様子。画面に出す。</summary>
     public IEnumerable<(Guid Id, Pose Pose)> Poses() => physics.Poses();
