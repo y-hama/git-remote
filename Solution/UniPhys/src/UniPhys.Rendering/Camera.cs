@@ -1,3 +1,4 @@
+using ILGPU.Algorithms;
 using UniPhys.Core;
 
 namespace UniPhys.Rendering;
@@ -144,6 +145,26 @@ public readonly struct CameraData(Camera camera, int width, int height, int top 
 
     /// <summary>撮像素子の雑音の値（<see cref="Sensor"/>）。</summary>
     public readonly float Electrons = (float)camera.Electrons, ReadNoise = (float)camera.ReadNoise;
+
+    /// <summary>開口の半径と、ピントを合わせる距離。長さの単位は m（<see cref="CameraBatch"/> が使う）。</summary>
+    public readonly float LensRadius = (float)(camera.Aperture / 2), LensFocus = (float)(camera.FocusDistance > 0 ? camera.FocusDistance : camera.Focus);
+
+    /// <summary>画素座標に写るピントの面の点を、開口の中の sample 番目の点から見る光線。</summary>
+    public (Float3 Origin, Float3 Direction) Through(float px, float py, int sample)
+    {
+        var d = Direction(px, py);
+        var (radius, turn) = (LensRadius * XMath.Sqrt(Radical(sample, 5)), 2f * XMath.PI * Radical(sample, 7));
+        var origin = Right * (radius * XMath.Cos(turn)) + Up * (radius * XMath.Sin(turn));
+        return (origin, (d * (LensFocus / Float3.Dot(d, Forward)) - origin).Normalized());
+    }
+
+    private static float Radical(int index, int radix)
+    {
+        var (value, place) = (0f, 1f);
+        for (; index > 0; index /= radix)
+            value += (place /= radix) * (index % radix);
+        return value;
+    }
 
     /// <summary>撮像素子の雑音を引く、何枚目の画像か。</summary>
     public uint Shot { get; init; }

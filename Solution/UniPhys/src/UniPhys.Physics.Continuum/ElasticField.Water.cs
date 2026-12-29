@@ -7,8 +7,8 @@ public sealed partial class ElasticField : IMatter
 {
     /// <summary>水の中にあるか。あれば、どの物体も常に格子で解く。</summary>
     private bool wetted;
-    /// <summary>水の圧力の加速度。引数は位置と密度。</summary>
-    private Func<Vector3D, double, Vector3D>? pressed;
+    /// <summary>まわりの相手が加える圧力の加速度。相手ごとに1つ。引数は位置と密度。</summary>
+    private readonly Dictionary<object, Func<Vector3D, double, Vector3D>> pressed = [];
     /// <summary>水が進めてほしい時刻。</summary>
     private double due;
     /// <summary>直前に読んだ一片の、領域ごとの状態と、状態の中の番号。</summary>
@@ -77,16 +77,16 @@ public sealed partial class ElasticField : IMatter
         }
     }
 
-    void IMatter.Press(Func<Vector3D, double, Vector3D> acceleration)
+    void IMatter.Press(object from, Func<Vector3D, double, Vector3D> acceleration)
     {
-        pressed = acceleration;
+        pressed[from] = acceleration;
         foreach (var r in regions)
             Shove(r);
     }
 
     private void Shove(Region r)
     {
-        if (pressed is null || r.Solver is null)
+        if (pressed.Count == 0 || r.Solver is null)
             return;
         var n = (int)Count(r.Area);
         var values = new Vec3<float>[n * r.Members.Length];
@@ -94,7 +94,10 @@ public sealed partial class ElasticField : IMatter
         Parallel.For(0, n, i =>
         {
             // 加速度は密度に反比例するので、密度 1 の値を1回だけ求める。
-            var unit = pressed(At(r.Area, i), 1);
+            var at = At(r.Area, i);
+            var unit = Vector3D.Zero;
+            foreach (var press in pressed.Values)
+                unit += press(at, 1);
             for (var k = 0; k < r.Members.Length; k++)
             {
                 var a = unit * (scale / bodies[r.Members[k]].Shape.Material.Density);

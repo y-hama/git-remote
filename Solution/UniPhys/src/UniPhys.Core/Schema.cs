@@ -258,7 +258,7 @@ public static class SchemaCatalog
                 Dimension = Dimension.Angle, Min = Math.PI / 180, Max = 170 * Math.PI / 180,
                 Default = new PropertyValue.Real(Math.PI / 4),
             },
-            new("aperture", PropertyType.Real, new("開口の直径", "Aperture diameter"), new("レンズの開口。0 ならすべての距離がくっきり写る。大きいほどピントから離れた物がぼける（止まっている画面の描き足し、静止画、録画に効く）", "Lens opening. 0 keeps every distance sharp; larger values blur what is away from the focus (applies to the refined view while paused, still images and recordings)"))
+            new("aperture", PropertyType.Real, new("開口の直径", "Aperture diameter"), new("レンズの開口。0 ならすべての距離がくっきり写る。大きいほどピントから離れた物がぼける（止まっている画面の描き足し、静止画、録画、カメラの映像、学習のカメラに効く）", "Lens opening. 0 keeps every distance sharp; larger values blur what is away from the focus (applies to the refined view while paused, still images, recordings, camera pictures and learning cameras)"))
             {
                 Dimension = Dimension.Length, Min = 0, Max = 1,
                 Default = new PropertyValue.Real(0),
@@ -307,9 +307,9 @@ public static class SchemaCatalog
 
         new(TraitKeys.Dynamics, new("力学", "Dynamics"),
         [
-            new("material", PropertyType.Material, new("材質", "Material"), new("選ぶと、密度、ヤング率、ポアソン比、摩擦係数がその材質の値になる（後で変えられる）。触れる相手の材質との組に値があれば、摩擦にはそれを使う。組ごとの値は、何も選んでいない時のシーンの欄で確かめて変えられる", "Sets density, Young's modulus, Poisson's ratio and friction to those of the material (editable afterwards). If the pair of materials in contact has a value, friction uses it; see and change the pairs in the scene panel shown when nothing is selected"))
+            new("material", PropertyType.Material, new("材質", "Material"), new("選ぶと、密度、ヤング率、ポアソン比、摩擦係数（流体では密度、粘性率、膨張率）がその材質の値になる（後で変えられる）。触れる相手の材質との組に値があれば、摩擦にはそれを使う。組ごとの値は、何も選んでいない時のシーンの欄で確かめて変えられる", "Sets density, Young's modulus, Poisson's ratio and friction (for a fluid: density, viscosity and expansion) to those of the material (editable afterwards). If the pair of materials in contact has a value, friction uses it; see and change the pairs in the scene panel shown when nothing is selected"))
             {
-                RequiresReset = true, VisibleWhen = ("model", ["auto", "elastic", "rigid", "fixed"]), Default = new PropertyValue.Text(""),
+                RequiresReset = true, VisibleWhen = ("model", ["auto", "elastic", "rigid", "fixed", "fluid"]), Default = new PropertyValue.Text(""),
             },
             new("density", PropertyType.Real, new("密度", "Density"), new("変形していない時の密度", "Density when undeformed"))
             {
@@ -359,7 +359,7 @@ public static class SchemaCatalog
             },
             new("expansion", PropertyType.Real, new("温まった時の膨張率", "Thermal expansion"), new("1 K 温まった時に体積が増える割合。「熱」の特性を付けると、温かい所が浮いて対流が起きる。水は 20 ℃ で約 0.0002、60 ℃ で約 0.0005", "Growth in volume per kelvin. With the Heat trait, warm fluid rises and convects. About 0.0002 for water at 20 °C and 0.0005 at 60 °C"))
             {
-                Dimension = Dimension.Expansion, Min = 0, RequiresReset = true, VisibleWhen = ("model", ["fluid"]), Default = new PropertyValue.Real(2.07e-4),
+                Dimension = Dimension.Expansion, Min = -0.001, RequiresReset = true, VisibleWhen = ("model", ["fluid"]), Default = new PropertyValue.Real(2.07e-4),
             },
             new("friction", PropertyType.Real, new("摩擦係数", "Friction coefficient"), new("滑っている時の値。触れた相手との幾何平均を使う。鋼どうしは約 0.4、氷の上は約 0.02", "While sliding. Combined with the other body by the geometric mean. About 0.4 for steel on steel, 0.02 on ice"))
             {
@@ -536,9 +536,11 @@ public static class SchemaCatalog
             {
                 Dimension = Dimension.Temperature, Min = 0, ExclusiveMin = true, RequiresReset = true, Default = new PropertyValue.Real(293.15),
             },
+            Choice("medium", new("比熱", "Heat capacity"), new("「空気」は、比熱の実測値の表（200〜1000 K）を温度ごとに読む。強く縮めると比熱比が 1.4 より下がり、温度と圧力は一定の式より低くなる（293 K から 1/20 に縮めると、972 K ではなく 912 K）", "Air reads the measured specific heat for each temperature (200 to 1000 K). Under strong compression the ratio falls below 1.4 and the gas stays cooler than the constant-ratio law says (912 K instead of 972 K for a 20-fold compression from 293 K)"), true, "ratio",
+                new("ratio", new("比熱比を指定（一定）", "Constant ratio")), new("air", new("空気（温度で変わる）", "Air (varies with temperature)"))),
             new("ratio", PropertyType.Real, new("比熱比", "Heat capacity ratio"), new("空気、窒素、酸素は 1.4、ヘリウムとアルゴンは 1.667、二酸化炭素は約 1.3。大きいほど、押し縮めた時に熱くなる", "1.4 for air, 1.667 for helium and argon, about 1.3 for carbon dioxide; the larger, the hotter it gets when compressed"))
             {
-                Min = 1.01, Max = 1.667, RequiresReset = true, Default = new PropertyValue.Real(1.4),
+                Min = 1.01, Max = 1.667, RequiresReset = true, Default = new PropertyValue.Real(1.4), VisibleWhen = ("medium", ["ratio"]),
             },
             new("outside", PropertyType.Real, new("外の圧力", "Pressure outside"), new("ピストンを反対側から押す空気の圧力。真空なら 0", "Pressure of the air on the other side of the piston; 0 for vacuum"))
             {

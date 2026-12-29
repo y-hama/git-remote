@@ -1,6 +1,7 @@
 ﻿using System.Collections.Immutable;
 using ILGPU.Runtime;
 using UniPhys.Core;
+using UniPhys.Physics.Common;
 
 namespace UniPhys.Physics.Continuum;
 
@@ -76,7 +77,7 @@ public sealed class SceneWorld : IWorld
     private double churned;
     private readonly IElasticField? field;
     private readonly RigidSolver? solids;
-    /// <summary>剛体の動き。ほかの物理が無いか、弾性体だけ（関節なし）のシーンでは、学習と同じ <see cref="ScreenBatch"/>、ほかは <see cref="solids"/>。</summary>
+    /// <summary>剛体の動き。ほかの物理が無いか、弾性体だけのシーンでは、学習と同じ <see cref="ScreenBatch"/>、ほかは <see cref="solids"/>。</summary>
     private readonly IRigidMotion? motion;
     private readonly (SceneObject Node, RigidJoint Joint, Pose Start)[] joints = [];
     /// <summary>関節の特性の、今の値。モーターの項目は、再生中にも変わる。</summary>
@@ -238,6 +239,7 @@ public sealed class SceneWorld : IWorld
             Surface[] outlines = [.. elastic.Select(i => BodySurface.Of(i.Node, scene.WorldPose(i.Node.Id), meshes, size))];
             field = (createField ?? ((a, bodies, spins, h, surfaces, g, solid) => new ElasticField(a, bodies, spins, h, surfaces, g, solid)))(accelerator, [.. elastic.Select(i => i.Body)], [.. elastic.Select(i => i.Spins)], size, outlines, gravity,
                 motion is null ? null : new RigidObstacles(motion, [.. rigid.Select(i => i.Body)], size, remote, RigidLimit.LongestStep(all)));
+            field.Surround(surrounding, fluid?.Shape.Min ?? default, fluid?.Shape.Max ?? default);
             remote?.Start(field.Look().Select(s => new Attractor(0, s.Totals.Mass, s.Center, s.Totals.Momentum * (1 / s.Totals.Mass), s.Inertia, 0) { Angular = s.AngularVelocity }));
             // 比べるための別の解き方は、物の出入りと条件の動きを持たない。
             if (field is not ElasticField && elastic.FirstOrDefault(i => SceneRules.Ruled(i.Node) || Lifetime.Of(i.Node) != Lifetime.Always) is { } unsupported)
@@ -276,6 +278,7 @@ public sealed class SceneWorld : IWorld
                 {
                     Emissivity = warm.Real("emissivity"), Outside = new(warm.Real("surroundings"), warm.Real("transfer")),
                     Thickening = trait.Real("thickening") is > 0 and var tenfold ? (tenfold, warm.Real("temperature")) : null,
+                    Curves = WaterCurvesOf(scene, fluid.Node, trait, warm),
                 }, held: held, soft: wet, softBodies: [.. elastic.Where((_, k) => softPresent[k]).Select(i => i.Body)]);
             foreach (var i in rigid.Concat(elastic))
                 if (i.Shape.HalfThickness < water.CellSize * (i.Body.Fixed ? 0.75 : 1.5))
@@ -319,8 +322,8 @@ public sealed class SceneWorld : IWorld
         var regions = filled.Select(n => Region(scene, n, meshes)).ToArray();
         if (filled.FirstOrDefault(n => Lifetime.Of(n) != Lifetime.Always) is { } passingGas)
             throw new WorldException(new(passingGas.Id, null, new($"「{passingGas.Name}」は気体の領域なので、現れる時刻や消える時刻を決められません。気体だけが突然現れたり消えたりすることは、現実に無いためです", $"\"{passingGas.Name}\" is a gas region and cannot appear or disappear; gas does not come from nowhere")));
-        if (regions.Length > 0 && elastic.Length > 0 && (fluid is not null || field is not ElasticField))
-            throw new WorldException(new(filled[0].Id, null, new($"「{filled[0].Name}」を計算できません。気体のあるシーンでは、流体と弾性体を同時に、また MPM で解く弾性体はまだ動かせません", $"\"{filled[0].Name}\" cannot be computed; a gas cannot be combined yet with both a fluid and elastic bodies, or with elastic bodies solved by MPM")));
+        if (regions.Length > 0 && elastic.Length > 0 && field is not ElasticField)
+            throw new WorldException(new(filled[0].Id, null, new($"「{filled[0].Name}」を計算できません。気体のあるシーンでは、MPM で解く弾性体はまだ動かせません", $"\"{filled[0].Name}\" cannot be computed; a gas cannot be combined yet with elastic bodies solved by MPM")));
         if (regions.Length > 0 && solids is not null)
         {
             gases = new(regions, [.. rigid.Select(i => i.Shape)], solids);
@@ -335,7 +338,14 @@ public sealed class SceneWorld : IWorld
             {
                 // 表面に圧力を受けるので、どの弾性体も常に格子で解く。
                 soft.Wet();
+                flooding = water?.Filled();
                 Squeeze(0);
+                // 水の中では、水が自分の刻みの中で弾性体を何度も進める。表面が動くたびに力を求め直す。
+                soft.Stepped = elapsed =>
+                {
+                    squeezed = (squeezed.Momentum + gases.Given.Force * elapsed, squeezed.Angular + gases.Given.Moment * elapsed);
+                    Squeeze(elapsed);
+                };
             }
         }
         grouped = [.. joints.Select(j => j.Node.Id).Where(id => scene.UnifiedRoot(id) is not null)];
@@ -474,11 +484,11 @@ public sealed class SceneWorld : IWorld
         return new(Near(acting.Drive, wanted.Drive), Near(acting.Steer, wanted.Steer), Near(acting.Brake, wanted.Brake), wanted.Target);
     }
 
-    /// <summary>剛体のほかの物理が、弾性体だけなら（関節が無い時）、たくさんの世界（学習）と同じ計算で動かす。扱えなければ null。</summary>
+    /// <summary>剛体のほかの物理が、弾性体だけなら、たくさんの世界（学習）と同じ計算で動かす。扱えなければ null。</summary>
     /// <remarks>弾性体とは力積をやり取りする（<see cref="RigidObstacles"/>）。重力も関節も無いシーンは、最も速い動きから時間の進め方を決める <see cref="RigidSolver"/> で動かす。</remarks>
     private ScreenBatch? Alone(Scene scene, ContinuumBody[] bodies, int[] group, Vector3D gravity)
     {
-        if (joints.Length == 0 && gravity == default || fluid is not null || elastic.Length > 0 && joints.Length > 0 || scene.Nodes.Values.OfType<SceneObject>().Any(n => SceneMagnets.Is(n)
+        if (joints.Length == 0 && gravity == default || fluid is not null || scene.Nodes.Values.OfType<SceneObject>().Any(n => SceneMagnets.Is(n)
             || Lifetime.Of(n) != Lifetime.Always || n.Trait(TraitKeys.Gas) is not null || n.Trait(TraitKeys.Heat) is not null || n.Trait(TraitKeys.Dynamics) is { } d && d.Real("charge") != 0))
             return null;
         try
@@ -531,18 +541,13 @@ public sealed class SceneWorld : IWorld
             acting = Follow(acting, wanted, TimeStep);
             DriveJoints();
         }
+        if (gases is not null && field is ElasticField)
+            flooding = water?.Filled();
         // 弾性体があれば、剛体も一緒に進む。
         if (water is not null)
             water.Run(TimeStep);
         else if (field is not null)
-        {
             field.Step();
-            if (gases is not null)
-            {
-                squeezed = (squeezed.Momentum + gases.Given.Force * TimeStep, squeezed.Angular + gases.Given.Moment * TimeStep);
-                Squeeze(TimeStep);
-            }
-        }
         else
             motion?.Run(TimeStep);
         if (gases is { Submerged: true })
@@ -570,11 +575,15 @@ public sealed class SceneWorld : IWorld
     /// <summary>気体が弾性体に与えた、運動量と原点のまわりの角運動量。</summary>
     private (Vector3D Momentum, Vector3D Angular) squeezed;
 
+    /// <summary>水のある升の中か。今のステップの初めの水の姿。</summary>
+    private Func<Vector3D, bool>? flooding;
+
     /// <summary>気体の圧力を、弾性体の表面に加える。</summary>
     private void Squeeze(double elapsed)
     {
         IMatter matter = (ElasticField)field!;
-        matter.Press(gases!.Press(matter.Read(), p => Enumerable.Range(0, rigid.Length).Any(i => solids!.Present(i) && solids.Distance(i, p) < 0), elapsed));
+        // 水に接する面の圧力は、水の圧力の計算が伝える。気体は、剛体にも水にも覆われていない面に加える。
+        matter.Press(gases!, gases!.Press(matter.Read(), p => flooding?.Invoke(p) == true || Enumerable.Range(0, rigid.Length).Any(i => solids!.Present(i) && solids.Distance(i, p) < 0), elapsed));
     }
 
     /// <summary>条件の判定に今の状態を知らせ、決まった出入りと動きを、それぞれの計算に伝える。time だけ進む前に呼ぶ。</summary>
@@ -1007,8 +1016,9 @@ public sealed class SceneWorld : IWorld
                     Advice = new("最も冷えた所の粘りは、計算できる上限を超えています。固まったはずの所も、実際より速く流れます", "The coldest part is thicker than can be computed and creeps faster than in reality"),
                 };
             if (water.Heat is { } warm)
-                yield return new(new("流体の温度", "Temperature of the fluid"), new("膨張は、浮き沈みにだけ効くとみなす（ブシネスク近似）。膨張率は温度で変わらず、蒸発、沸騰、凍結は扱わない", "Expansion acts only through buoyancy (Boussinesq); constant expansion; no evaporation, boiling or freezing"),
-                    new("膨張率 × 今までの温度の幅", "Expansion × range of temperature so far"), warm.Expansion * (water.Range.High - water.Range.Low), WaterLimit.SwellingBound)
+                yield return new(new("流体の温度", "Temperature of the fluid"), new((warm.Curves?.Density is null ? "膨張率は温度で変わらない。" : "密度は温度の表から読む。") + "体積の変化は浮き沈みにだけ効くとみなし（ブシネスク近似）、比熱は温度で変えない。蒸発、沸騰、凍結は扱わない",
+                        (warm.Curves?.Density is null ? "Constant expansion. " : "Density follows the temperature table. ") + "Volume change acts only through buoyancy (Boussinesq) and specific heat is constant; no evaporation, boiling or freezing"),
+                    new("今までの温度の幅で体積が変わる割合", "Change of volume over the temperature range so far"), Swelled(warm, water.Range.Low, water.Range.High), WaterLimit.SwellingBound)
                 {
                     Advice = new("温度の差が大きすぎて、水が膨らんで体積が増える動きを無視できません", "The temperature range is too large to neglect the growth in volume of the fluid"),
                 };
@@ -1050,7 +1060,7 @@ public sealed class SceneWorld : IWorld
             yield return SceneMagnets.NoElectric;
         if (gases is not null)
         {
-            var sound = Enumerable.Range(0, gases.Count).Min(g => GasSpeed(filled[g], gases.Temperature(g)));
+            var sound = Enumerable.Range(0, gases.Count).Min(g => Math.Sqrt(gases.Ratio(g) * GasAdiabat.Air * gases.Temperature(g)));
             yield return new(new($"気体（{gases.Count}個）", $"Gas ({gases.Count})"), new("圧力がどこでも同じになる極限（音速 → ∞）。理想気体で、熱の出入りは無い（断熱）", "Uniform pressure (speed of sound → ∞); ideal gas without heat exchange (adiabatic)"),
                 new("最も速いピストンの速さ ÷ 音速（空気の仲間とみなした目安）", "Fastest piston ÷ speed of sound (taking the gas to be as heavy as air)"), gases.Fastest / sound, 0.1)
             {
@@ -1088,13 +1098,13 @@ public sealed class SceneWorld : IWorld
         if (charges is not null)
             yield return new(new($"帯電した物体（{charges.Count}個）", $"Charged bodies ({charges.Count})"), new("クーロンの法則（光がすぐに届く）と四重極まで。電荷は物体の中に一様に分布して動かない（絶縁体）。動く電荷が作る磁場と、磁石から受ける力は扱わない", "Coulomb's law (light arrives at once) up to the quadrupole; charge is uniform and fixed in the body (insulator); magnetic effects of moving charges are left out"),
                 new("(最も速い物体の速さ ÷ 光速)²", "(Fastest body ÷ speed of light)²"), fastest * fastest / (light * light), 1e-4);
-        if (surrounding.Kind != MediumKind.Vacuum && rigid.Length > 0)
+        if (surrounding.Kind != MediumKind.Vacuum && rigid.Length + elastic.Length > 0)
         {
             var plates = rigid.Any(i => !i.Body.Fixed && i.Body.Exact is var (solid, _) && solid.Form.Kind == SolidKind.Box
                 && Aerodynamics<double, Fp64>.IsPlate(new() { Kind = (int)SolidKind.Box, Size = new(solid.Form.Size.X, solid.Form.Size.Y, solid.Form.Size.Z) }));
             yield return new(new("周りの媒質の力", "Forces from the surrounding medium"),
-                new("流れは解かず、物ごとの式で求める。球の抗力は Clift–Gauvin と Morrison の式（測定との差は数 %、Re 10⁵ 以上は 10～25 %）。ほかの形は、面にまっすぐ当たる時が Hoerner の測定値、斜めの時は推定で 30 % ほどの差がありうる。物の後ろの風よけ、地面の近くの効果、表面の粗さ（球の縫い目やくぼみ）、渦による揺れは無い。媒質は物に押しのけられても動かない",
-                    "Flow is not solved; per-body formulas. Sphere drag: Clift–Gauvin and Morrison (a few % from measurements, 10–25% above Re 1e5). Other shapes: Hoerner's values for flow square on a face; about 30% possible at other angles (estimate). No shielding by other bodies, ground effect, surface roughness (seams, dimples) or vortex shedding. The medium does not move when pushed"),
+                new("流れは解かず、物ごとの式で求める。球の抗力は Clift–Gauvin と Morrison の式（測定との差は数 %、Re 10⁵ 以上は 10～25 %）。ほかの形は、面にまっすぐ当たる時が Hoerner の測定値、斜めの時は推定で 30 % ほどの差がありうる。物の後ろの風よけ、地面の近くの効果、表面の粗さ（球の縫い目やくぼみ）、渦による揺れは無い。弾性体には、変形していない形の式を重心に働かせ、風圧による変形は表さない。媒質は物に押しのけられても動かない",
+                    "Flow is not solved; per-body formulas. Sphere drag: Clift–Gauvin and Morrison (a few % from measurements, 10–25% above Re 1e5). Other shapes: Hoerner's values for flow square on a face; about 30% possible at other angles (estimate). No shielding by other bodies, ground effect, surface roughness (seams, dimples) or vortex shedding. Elastic bodies get the formulas of their undeformed shape at the center of mass; wind pressure does not deform them. The medium does not move when pushed"),
                 new("測定にもとづく式", "Formulas from measurements"));
             yield return new(new("付加質量（加速する時に周りを動かす分）", "Added mass (the medium dragged along when accelerating)"), new("薄い板だけ入れ、ほかは省く", "Included for thin plates only; left out otherwise"),
                 new("0.5 × 媒質の密度 ÷ 物の密度（球の値）の最大", "Largest 0.5 × medium density ÷ body density (value for a sphere)"), AddedMass(), 0.05)
@@ -1103,8 +1113,8 @@ public sealed class SceneWorld : IWorld
             };
             if (plates)
                 yield return new(new("薄い板の舞い方", "How thin plates fall and flutter"),
-                    new("落ちる板の研究の式（Andersen, Pesavento & Wang (2005)）を3次元に広げ、付加質量を含む。水中の板3枚の測定と、揺れる・回るの別は合うが、速さは最大約 3 割、回る速さは最大約 5 割の差。空気中の板と正方形に近い板は、測定と比べていない。板が何かに触れている間と、つないだ板は、付加質量を省く",
-                        "Falling-plate model (Andersen, Pesavento & Wang 2005) extended to 3D, with added mass. Matches flutter vs. tumble for three plates measured in water; speeds differ by up to about 30%, rotation rates by up to about 50%. Not compared for plates in air or near-square plates. Added mass is left out while a plate touches something or is joined"),
+                    new("落ちる板の研究の式（Andersen, Pesavento & Wang (2005)）を3次元に広げ、付加質量を含む。水中の板3枚と空気中のカード1枚の測定と、揺れる・回るの別は合う。速さは約 3 割以内、回る速さは約 4 割以内の差。空気中のカードは、落ちる向きが測定（鉛直から 36°）より横に寝る（約 65°）。正方形に近い板は、測定と比べていない。板が何かに触れている間と、つないだ板は、付加質量を省く",
+                        "Falling-plate model (Andersen, Pesavento & Wang 2005) extended to 3D, with added mass. Matches flutter vs. tumble for three plates in water and one card in air; speeds within about 30%, rotation rates within about 40%. In air the card glides flatter (about 65 deg from vertical) than measured (36 deg). Not compared for near-square plates. Added mass is left out while a plate touches something or is joined"),
                     new("測定にもとづく式", "Formulas from measurements"));
             if (SpinRatio() is { } spin)
                 yield return new(new("回る球の曲がる力", "Force curving a spinning ball"),
@@ -1166,15 +1176,17 @@ public sealed class SceneWorld : IWorld
         var applied = driven + pushing + ((field?.Driven ?? default) - settled);
         var flows = appeared + applied;
         var (pushed, turned) = motion?.Outside ?? default;
-        var (fallen, swept) = field?.Outside ?? water?.Outside ?? default;
-        (fallen, swept) = (fallen + squeezed.Momentum, swept + squeezed.Angular);
+        // 弾性体と水の両方があれば、外から受ける分は両方にある（水と弾性体の間のやり取りは、打ち消し合う）。
+        var (fallen, swept) = field?.Outside ?? default;
+        var (poured, spun) = water?.Outside ?? default;
+        (fallen, swept) = (fallen + poured + squeezed.Momentum, swept + spun + squeezed.Angular);
         var (outMomentum, outAngular) = (pushed + fallen, turned + swept);
         var (heat, potential) = ((motion?.Heat ?? 0) + (field?.Heat ?? 0) + (magnets?.Heat ?? 0), b.Potential + FieldEnergy);
         var work = (magnets?.Work ?? 0) + (motion?.Work ?? 0);
         if (water is not null)
         {
             // 失われたエネルギーは戻らない。増えた分は、誤差として残る。
-            churned = Math.Max(churned, a.KineticEnergy + firstPotential + flows.Energy + work - b.KineticEnergy - potential - heat);
+            churned = Math.Max(churned, a.KineticEnergy + a.ElasticEnergy + firstPotential + flows.Energy + work - b.KineticEnergy - b.ElasticEnergy - potential - heat);
             heat += churned;
         }
         // 外から自由な物が受けた分。置き直し続ける物の中で打ち消し合う分は、除く。
@@ -1219,7 +1231,9 @@ public sealed class SceneWorld : IWorld
         if (node.Trait(TraitKeys.Dynamics) is not null || BodyShape.Of(node, scene.WorldPose(node.Id), meshes)?.Exact is not { Shape: { Form: { Kind: SolidKind.Box or SolidKind.Cylinder } form } } exact)
             throw new WorldException(new(node.Id, null, new($"「{node.Name}」の形状を直方体か円柱にし、「力学」の特性を外してください。気体は、動かない領域を満たします", $"\"{node.Name}\" must be a box or cylinder without the Dynamics trait; a gas fills a region that does not move")));
         var round = form.Kind == SolidKind.Cylinder;
-        return new(exact.Pose, round ? new(form.Size.X, form.Size.X, form.Size.Y) : form.Size, round, trait.Real("pressure"), trait.Real("temperature"), trait.Real("ratio"), trait.Real("outside"));
+        var law = trait.Text("medium") == "air" && Materials.Read(scene, "air", "capacity") is { Entry.Table: { IsEmpty: false } table }
+            ? new GasAdiabat(new(table), GasAdiabat.Air, trait.Real("temperature")) : null;
+        return new(exact.Pose, round ? new(form.Size.X, form.Size.X, form.Size.Y) : form.Size, round, trait.Real("pressure"), trait.Real("temperature"), trait.Real("ratio"), trait.Real("outside")) { Law = law };
     }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Scene, Tuple<Dictionary<(string, string), double>, Dictionary<(string, string), double>>> frictionPairs = new();
@@ -1272,7 +1286,23 @@ public sealed class SceneWorld : IWorld
         return conductivity is null && capacity is null ? null : new(trait.Real("temperature"), conductivity, capacity);
     }
 
-    private static double GasSpeed(SceneObject gas, double temperature) => Math.Sqrt(gas.Trait(TraitKeys.Gas)!.Real("ratio") * 287 * temperature);
+    /// <summary>流体の、材質の値に従っていて温度の表がある性質。値を直接変えた項目は、温度によらない値として使う。</summary>
+    private static WaterCurves? WaterCurvesOf(Scene scene, SceneObject node, Trait dynamics, Trait heat)
+    {
+        var material = Materials.Of(node);
+        HeatCurve? Curve(Trait trait, string follows, string key) => trait.Follows(follows) && Materials.Read(scene, material, key)?.Entry.Table is { IsEmpty: false } table ? new(table) : null;
+        var curves = new WaterCurves(Curve(dynamics, "expansion", "density"), Curve(dynamics, "viscosity", "viscosity"), Curve(heat, "conductivity", "conductivity"));
+        return curves is { Density: null, Viscosity: null, Conductivity: null } ? null : curves;
+    }
+
+    /// <summary>low から high までの温度で、流体の体積が変わる割合の最も大きいもの。</summary>
+    private static double Swelled(WaterHeat heat, double low, double high)
+    {
+        if (heat.Curves?.Density is not { } density)
+            return Math.Abs(heat.Expansion) * (high - low);
+        double[] seen = [.. Enumerable.Range(0, 101).Select(i => density.At(low + (high - low) * i / 100))];
+        return (seen.Max() - seen.Min()) / seen.Max();
+    }
 
     private static double Volume(BodyShape s) => (s.Max.X - s.Min.X) * (s.Max.Y - s.Min.Y) * (s.Max.Z - s.Min.Z);
 

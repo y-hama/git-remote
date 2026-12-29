@@ -81,7 +81,13 @@ public static class CodeDraft
                   return body.Up.Z - 0.5f * (x * x + y * y) - sunk
                       - 0.05f * unit.ActionEffort / unit.ActionCount - 0.05f * unit.ActionJerk / unit.ActionCount;
               """;
+        // 1行目は、学習結果や学んだ動きの名前になる。どの体が何を学んだかが分かる言葉にする。
+        var whole = unit.Nodes[root.Id];
+        while (whole.Parent is { } above && unit.Nodes.ContainsKey(above))
+            whole = unit.Nodes[above];
+        var title = goal == DraftGoal.Advance ? $"{whole.Name}が前へ進む（秒速 {walk.ToString(CultureInfo.InvariantCulture)} m）" : $"{whole.Name}が立ち続ける";
         return $$"""
+            // {{title}}
             // 体に合わせて作ったひな形です。このまま実行して学習を始められます。数と式は、目的に合わせて直してください。
             // 体の中心は、最も重い「{{root.Name}}」とみなしています。力の上限は、形と密度から見積もった重さ({{Round(total).ToString(CultureInfo.InvariantCulture)}} kg)を支えられる大きさです。
 
