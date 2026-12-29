@@ -1,0 +1,312 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "gravity": [
+    0,
+    0,
+    -9.80665
+  ],
+  "timeScale": 1,
+  "view": {
+    "activeCamera": null,
+    "showGrid": true,
+    "showAxes": false,
+    "ambientLight": false,
+    "indirectLight": true,
+    "autoExposure": true,
+    "surroundings": "Sky",
+    "surroundingsLux": 5000,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        1.4
+      ],
+      "distance": 3.0,
+      "azimuth": -1.5708,
+      "elevation": 0.05,
+      "fov": 0.785
+    }
+  },
+  "nodes": [
+    {
+      "type": "object",
+      "id": "c0000000-0000-0000-0000-000000000001",
+      "name": "アルミの板 厚さ/幅 1/14（揺れる）",
+      "position": [
+        -0.6,
+        0,
+        2.2
+      ],
+      "rotation": [
+        0,
+        0.09983341664682815,
+        0,
+        0.9950041652780258
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.01134,
+              2.0,
+              0.00081
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.85,
+              0.86,
+              0.9
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "friction": 0.3,
+            "restitution": 0.3,
+            "young": 2000000000.0,
+            "poisson": 0.3,
+            "model": "rigid",
+            "density": 2700
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "c0000000-0000-0000-0000-000000000002",
+      "name": "アルミの板 厚さ/幅 1/8（回る）",
+      "position": [
+        0.0,
+        0,
+        2.2
+      ],
+      "rotation": [
+        0,
+        0.09983341664682815,
+        0,
+        0.9950041652780258
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.00648,
+              2.0,
+              0.00081
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.85,
+              0.86,
+              0.9
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "friction": 0.3,
+            "restitution": 0.3,
+            "young": 2000000000.0,
+            "poisson": 0.3,
+            "model": "rigid",
+            "density": 2700
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "c0000000-0000-0000-0000-000000000003",
+      "name": "アルミの板 厚さ/幅 1/5（回る）",
+      "position": [
+        0.6,
+        0,
+        2.2
+      ],
+      "rotation": [
+        0,
+        0.09983341664682815,
+        0,
+        0.9950041652780258
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.0081,
+              2.0,
+              0.00162
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.85,
+              0.86,
+              0.9
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "friction": 0.3,
+            "restitution": 0.3,
+            "young": 2000000000.0,
+            "poisson": 0.3,
+            "model": "rigid",
+            "density": 2700
+          }
+        }
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "name": "1/14 の板の落ちる速さ",
+      "target": "c0000000-0000-0000-0000-000000000001",
+      "quantity": "fallSpeed",
+      "formula": "",
+      "value": 0.09,
+      "basis": "Measured",
+      "source": "Andersen, Pesavento & Wang (2005) の水中の測定",
+      "window": 4,
+      "from": 8
+    },
+    {
+      "name": "1/14 の板の横の速さ",
+      "target": "c0000000-0000-0000-0000-000000000001",
+      "quantity": "sideSpeed",
+      "formula": "",
+      "value": 0.198,
+      "basis": "Measured",
+      "source": "Andersen, Pesavento & Wang (2005) の水中の測定",
+      "window": 4,
+      "from": 8
+    },
+    {
+      "name": "1/14 の板の回る速さ",
+      "target": "c0000000-0000-0000-0000-000000000001",
+      "quantity": "spin",
+      "formula": "",
+      "value": 6.8,
+      "basis": "Measured",
+      "source": "Andersen, Pesavento & Wang (2005) の水中の測定",
+      "window": 4,
+      "from": 8
+    },
+    {
+      "name": "1/8 の板の落ちる速さ",
+      "target": "c0000000-0000-0000-0000-000000000002",
+      "quantity": "fallSpeed",
+      "formula": "",
+      "value": 0.115,
+      "basis": "Measured",
+      "source": "Andersen, Pesavento & Wang (2005) の水中の測定",
+      "window": 4,
+      "from": 8
+    },
+    {
+      "name": "1/8 の板の横の速さ",
+      "target": "c0000000-0000-0000-0000-000000000002",
+      "quantity": "sideSpeed",
+      "formula": "",
+      "value": 0.159,
+      "basis": "Measured",
+      "source": "Andersen, Pesavento & Wang (2005) の水中の測定",
+      "window": 4,
+      "from": 8
+    },
+    {
+      "name": "1/8 の板の回る速さ",
+      "target": "c0000000-0000-0000-0000-000000000002",
+      "quantity": "spin",
+      "formula": "",
+      "value": 14.5,
+      "basis": "Measured",
+      "source": "Andersen, Pesavento & Wang (2005) の水中の測定",
+      "window": 4,
+      "from": 8
+    },
+    {
+      "name": "1/5 の板の落ちる速さ",
+      "target": "c0000000-0000-0000-0000-000000000003",
+      "quantity": "fallSpeed",
+      "formula": "",
+      "value": 0.081,
+      "basis": "Measured",
+      "source": "Andersen, Pesavento & Wang (2005) の水中の測定",
+      "window": 4,
+      "from": 8
+    },
+    {
+      "name": "1/5 の板の横の速さ",
+      "target": "c0000000-0000-0000-0000-000000000003",
+      "quantity": "sideSpeed",
+      "formula": "",
+      "value": 0.142,
+      "basis": "Measured",
+      "source": "Andersen, Pesavento & Wang (2005) の水中の測定",
+      "window": 4,
+      "from": 8
+    },
+    {
+      "name": "1/5 の板の回る速さ",
+      "target": "c0000000-0000-0000-0000-000000000003",
+      "quantity": "spin",
+      "formula": "",
+      "value": 25.5,
+      "basis": "Measured",
+      "source": "Andersen, Pesavento & Wang (2005) の水中の測定",
+      "window": 4,
+      "from": 8
+    }
+  ],
+  "medium": {
+    "kind": "Uniform",
+    "temperature": 288.15,
+    "pressure": 101325,
+    "density": 998.2,
+    "viscosity": 0.001002,
+    "flow": [
+      0,
+      0,
+      0
+    ],
+    "roughness": 0
+  }
+}

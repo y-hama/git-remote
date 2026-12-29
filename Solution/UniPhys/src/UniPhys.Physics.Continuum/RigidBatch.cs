@@ -484,6 +484,19 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
     /// <summary>物体が属するまとまりの、時刻0での重心。</summary>
     public Vector3D Center(int body) => parts[body].Origin;
 
+    /// <summary>固定した物から受けた力積の、初めからの積み上げを数え始める。</summary>
+    public void KeepTally() => data.At.Tally = 1;
+
+    /// <summary>
+    /// 物体（の属するまとまり）が固定した物から受けた力積の、数え始めからの積み上げ [N·s]: 面に垂直な向き、摩擦の大きさ、
+    /// 垂直な力積で重み付けした滑りの速さ [N·s·m/s]。
+    /// </summary>
+    public (double Normal, double Friction, double Slip) Tally(int world, int body)
+    {
+        var b = parts[body].Body;
+        return b >= at.Bodies ? default : (Get(world, at.TallyAt + b * 3), Get(world, at.TallyAt + b * 3 + 1), Get(world, at.TallyAt + b * 3 + 2));
+    }
+
     /// <summary>直前の刻みで支えていた点の、位置（まとまりの重心から）と、支える力 [N]。荷重の配分を確かめる時に使う。</summary>
     public IReadOnlyList<(Vector3D Arm, double Force)> Supports(int world)
     {
@@ -947,6 +960,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         at.ScaleAt = Take((bodies + 1) * BatchSize.Scale + 1);
         at.RuleStateAt = Take(rules * BatchSize.RuleState);
         (at.HeatMost, at.HeatAt) = (logged, Take(logged * 4));
+        at.TallyAt = Take(bodies * 3);
         at.StateSize = next;
         next = 0;
         (at.WeakWhole, at.CountWhole, at.OldWhole) = (Take(bodies), Take(BatchStep<T, TReal, KernelMemory>.Counts), Take(contacts * 2));

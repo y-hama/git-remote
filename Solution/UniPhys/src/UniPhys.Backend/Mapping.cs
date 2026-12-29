@@ -109,6 +109,9 @@ public static class Mapping
                 Viscosity = scene.Medium.Viscosity, Flow = scene.Medium.Flow.ToProto(), Roughness = scene.Medium.Roughness,
             },
         };
+        data.Checks.Add(scene.Checks.Select(c => new CheckData { Name = c.Name, Target = c.Target.ToString(), Quantity = c.Quantity, Formula = c.Formula, Value = c.Value, Basis = (int)c.Basis, Source = c.Source, Window = c.Window, From = c.From }));
+        data.CheckQuantities.Add(Checks.Quantities.Select(q => new CheckOption { Key = q.Key, Name = new LocalizedText(q.Ja, q.En).ToProto(), Unit = q.Unit }));
+        data.CheckFormulas.Add(Checks.Formulas.Select(f => new CheckOption { Key = f.Key, Name = new LocalizedText(f.Ja, f.En).ToProto() }));
         foreach (var m in Materials.All(scene))
         {
             var material = new MaterialData { Key = m.Key, Name = m.Name.ToProto(), Density = m.Density, Young = m.Young, Poisson = m.Poisson, Custom = m.Custom };
@@ -235,6 +238,12 @@ public static class Mapping
                 break;
             case EditItem.KindOneofCase.SetMethod when Enum.IsDefined((ElasticMethod)item.SetMethod):
                 yield return new SceneEdit.SetMethod((ElasticMethod)item.SetMethod);
+                break;
+            case EditItem.KindOneofCase.AddCheck when item.AddCheck is var c && Enum.IsDefined((CheckBasis)c.Basis):
+                yield return new SceneEdit.AddCheck(new(c.Name, ParseId(c.Target), c.Quantity, c.Formula, c.Value, (CheckBasis)c.Basis, c.Source, c.Window, c.From));
+                break;
+            case EditItem.KindOneofCase.RemoveCheck:
+                yield return new SceneEdit.RemoveCheck(item.RemoveCheck);
                 break;
             case EditItem.KindOneofCase.SetDetail:
                 yield return new SceneEdit.SetDetail(item.SetDetail);

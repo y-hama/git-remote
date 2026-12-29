@@ -1011,6 +1011,15 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
                 EnteredMass = t.Exchange.Mass, EnteredMomentum = t.Exchange.Momentum.ToProto(), EnteredEnergy = t.Exchange.Energy,
                 ReceivedMomentum = t.Exchange.ReceivedMomentum.ToProto(), ReceivedAngular = t.Exchange.ReceivedAngular.ToProto(), ReceivedEnergy = t.Exchange.ReceivedEnergy,
             };
+            status.Physics.Checks.Add(s.Checks.Select(p =>
+            {
+                var value = new CheckValue();
+                if (p.Computed is { } computed)
+                    value.Computed = computed;
+                if (p.Expected is { } expected)
+                    value.Expected = expected;
+                return value;
+            }));
             if (t.Temperature is { } kelvin)
                 status.Physics.Temperature = kelvin;
             if (t.HighestTemperature is { } hottest)

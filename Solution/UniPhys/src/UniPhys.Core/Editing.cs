@@ -44,6 +44,9 @@ public abstract record SceneEdit
     public sealed record SetGravity(Vector3D Gravity) : SceneEdit;
     public sealed record SetMedium(Medium Medium) : SceneEdit;
     public sealed record SetDetail(int Level) : SceneEdit;
+    /// <summary>確かめを加える。</summary>
+    public sealed record AddCheck(Check Check) : SceneEdit;
+    public sealed record RemoveCheck(int Index) : SceneEdit;
     /// <summary>このシーンの材質を加えるか、同じ名前の物を書き換える。</summary>
     public sealed record SetMaterial(MaterialDefinition Material) : SceneEdit;
     /// <summary>作った材質を無くす。使っていた物体は、値を保ったまま指定なしになる。</summary>
@@ -153,6 +156,17 @@ public static class SceneEditor
                 if (e.Level is < Core.Detail.Coarsest or > Core.Detail.Finest)
                     throw new SceneEditException(new(null, "detail", new("細かさの値が正しくありません", "The level of detail is invalid")));
                 return new(scene with { Detail = e.Level }, scene.Detail != e.Level);
+            case SceneEdit.AddCheck e:
+                if (Checks.Validate(scene, e.Check) is { } wrong)
+                    throw new SceneEditException(wrong);
+                if (scene.Checks.Length >= Checks.Most)
+                    throw new SceneEditException(new(null, "check", new($"確かめは {Checks.Most} 件までです", $"At most {Checks.Most} checks")));
+                // 計算の結果は変えないが、値を初めから数え直すので、時刻0に戻す。
+                return new(scene with { Checks = scene.Checks.Add(e.Check) }, true);
+            case SceneEdit.RemoveCheck e:
+                if (e.Index < 0 || e.Index >= scene.Checks.Length)
+                    throw new SceneEditException(new(null, "check", new("確かめがありません", "No such check")));
+                return new(scene with { Checks = scene.Checks.RemoveAt(e.Index) }, true);
             case SceneEdit.SetMedium e:
                 if (!e.Medium.IsValid)
                     throw new SceneEditException(new(null, "medium", new("媒質の値が正しくありません", "The medium values are invalid")));

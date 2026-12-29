@@ -1,4 +1,4 @@
-@using System.Globalization
+﻿@using System.Globalization
 @inherits AppComponent
 @* 時刻0から今までの、同じ単位の数系列。系列の名前と色は、左の一覧の行に示す。 *@
 
@@ -15,7 +15,7 @@
         @for (var k = 0; k < Series.Count; k++)
         {
             var value = Series[k];
-            <polyline class="line series-@(k + 1)" points="@string.Join(" ", App.History.Where(p => double.IsFinite(value(p.Data))).Select(p => $"{N(X(p.Time))},{N(Y(value(p.Data)))}"))" />
+            <polyline class="line series-@(k + 1) @(k == Dashed ? "dashed" : "")" points="@string.Join(" ", App.History.Where(p => double.IsFinite(value(p.Data))).Select(p => $"{N(X(p.Time))},{N(Y(value(p.Data)))}"))" />
         }
         @if (Shown is { } at)
         {
@@ -35,12 +35,18 @@
     [Parameter, EditorRequired] public IReadOnlyList<Func<PhysicsData, double>> Series { get; set; } = [];
     /// <summary>縦軸を対数にし、値の大きさ（絶対値）を LogFloor 以上の範囲で描く。桁の違う値を1つの図で見比べるため。</summary>
     [Parameter] public double? LogFloor { get; set; }
+    /// <summary>破線で描く系列の番号。基準の線に使う。</summary>
+    [Parameter] public int Dashed { get; set; } = -1;
     [Parameter, EditorRequired] public Func<double, string> Label { get; set; } = null!;
 
     private double End => App.History.Count > 0 ? Math.Max(App.History[^1].Time, 1e-300) : 1;
     private IEnumerable<double> Values => App.History.SelectMany(p => Series.Select(v => Scaled(v(p.Data)))).Where(double.IsFinite);
-    private double Low => LogFloor is { } f ? Math.Log10(f) : Math.Min(0, Values.DefaultIfEmpty(0).Min());
-    private double High => LogFloor is not null ? Math.Max(Low + 2, Math.Ceiling(Values.DefaultIfEmpty(Low).Max())) : Values.DefaultIfEmpty(0).Max() is var max && max > Low ? max : Low + 1;
+    /// <summary>縦軸を 0 から始めず、値の範囲に合わせる。基準との小さな差を見るため。</summary>
+    [Parameter] public bool Fit { get; set; }
+    private double Low => LogFloor is { } f ? Math.Log10(f) : !Fit ? Math.Min(0, Values.DefaultIfEmpty(0).Min())
+        : Values.DefaultIfEmpty(0).Min() - Math.Max(Values.DefaultIfEmpty(0).Max() - Values.DefaultIfEmpty(0).Min(), Math.Max(Math.Abs(Values.DefaultIfEmpty(0).Max()) * 0.02, 0.01)) * 0.2;
+    private double High => LogFloor is not null ? Math.Max(Low + 2, Math.Ceiling(Values.DefaultIfEmpty(Low).Max())) : Values.DefaultIfEmpty(0).Max() is var max && max > Low
+        ? (Fit ? max + (max - Low) * 0.15 : max) : Low + 1;
     private PhysicsSample? Shown => hover is { } x && App.History.Count > 0 ? App.History.MinBy(p => Math.Abs(X(p.Time) - x)) : null;
 
     private double Scaled(double value) => LogFloor is { } f ? Math.Log10(Math.Max(Math.Abs(value), f)) : value;

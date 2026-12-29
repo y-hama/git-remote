@@ -28,6 +28,7 @@ public sealed class ScreenBatch : IRigidBodies
         batch = new(device.Value.Accelerator, 1, bodies, group, gravity, joints, contacts: 64 + 40 * bodies.Count, rules: rules, medium: medium, gridded: gridded, heated: heated);
         KeepsHeat = heated;
         batch.Settle();
+        batch.KeepTally();
         groups = [.. group];
         jointed = joints.Count > 0 || bodies.Any(b => b.Pivot is not null);
         var still = group.Where((_, i) => bodies[i].Fixed).ToHashSet();
@@ -59,6 +60,9 @@ public sealed class ScreenBatch : IRigidBodies
     private double pushed;
 
     public IReadOnlyList<(Vector3D Arm, double Force)> Supports() => batch.Supports(0);
+
+    /// <summary>固定した物から受けた力積の積み上げ。「一体」グループは、初めの物だけが持つ（二重に数えないため）。</summary>
+    public (double Normal, double Friction, double Slip) Tally(int body) => Array.IndexOf(groups, groups[body]) == body ? batch.Tally(0, body) : default;
 
     public bool Movable(int body) => parts[body].Moves;
 

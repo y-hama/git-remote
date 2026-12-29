@@ -1150,6 +1150,8 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
             heat += lost;
             Warm(c, i, c.WV(at), lost);
             Pushed(c, i, c.W(at + 15), c.W(at + 16), c.W(at + 17));
+            if (c.At.Tally != 0)
+                TallySlip(c, i, c.W(at + 15));
             var old = c.At.OldAt + i * 7;
             c.SV(old, c.WV(at));
             c.S(old + 3, c.W(at + 15));
@@ -1254,6 +1256,17 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
         return sum;
     }
 
+    private static void TallySlip(in BatchCell<T, TMemory> c, int contact, T push)
+    {
+        var whole = ContactWhole(c, contact);
+        int a = BodyOf(c, c.WI(whole)), b = BodyOf(c, c.WI(whole + 1));
+        if (Moves(c, a) == Moves(c, b))
+            return;
+        var (u, v) = (Rate(c, contact * 3 + 1, c.At.RateAt), Rate(c, contact * 3 + 2, c.At.RateAt));
+        var at = c.At.TallyAt + (Moves(c, a) ? a : b) * 3 + 2;
+        c.S(at, c.S(at) + push * TReal.Sqrt(u * u + v * v));
+    }
+
     private static void Pushed(in BatchCell<T, TMemory> c, int contact, T push, T u, T v) => Pushed(c, contact, contact, c.WV(Contact(c, contact)), push, u, v);
 
     /// <summary>触れる点で加えた力積を、両側の物に、重心のまわりのモーメントと合わせて足す。関節が受ける力を求める時に使う。</summary>
@@ -1265,6 +1278,12 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
         var whole = ContactWhole(c, contact);
         int a = BodyOf(c, c.WI(whole)), b = BodyOf(c, c.WI(whole + 1));
         var whole3 = c.WV(Row(c, row * 3)) * push + c.WV(Row(c, row * 3 + 1)) * u + c.WV(Row(c, row * 3 + 2)) * v;
+        if (c.At.Tally != 0 && Moves(c, a) != Moves(c, b))
+        {
+            var at = c.At.TallyAt + (Moves(c, a) ? a : b) * 3;
+            c.S(at, c.S(at) + push);
+            c.S(at + 1, c.S(at + 1) + TReal.Sqrt(u * u + v * v));
+        }
         if (Moves(c, a) != Moves(c, b))
         {
             // 動かない物との力積は、系の外との出入り。

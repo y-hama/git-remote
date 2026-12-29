@@ -55,6 +55,8 @@ public struct BatchLayout
     public int ScaleAt;
     public int MotionAt, DriveAt, SumAt, OldAt, KeptRateAt, OldBiasAt, OldMassAt, LoadAt, ImpactAt;
     public int WeakWhole, CountWhole, OldWhole;
+    /// <summary>固定した物から受けた力積を、物ごとに積み上げるか（画面の「確かめ」が読む）。置き場所は物ごとに、押す向き、摩擦、滑りの速さ×押す向き。</summary>
+    public int Tally, TallyAt;
     // 途中の計算に使う場所。
     public int SpeedAt, OffsetAt, TurnAt, WholeAt, CurveAt, ForceAt, KeptAt, NeededAt, RateAt, FirstRateAt, ShiftAt, BiasAt, DampAt, AxisAt, MassAt, SplitAt, ContactAt, SpringAt, RowAt, DrivenAt, PointAt, EdgeAt, PairAt, PushAt, NearAt, OutsideAt;
     public int FlagWhole, ContactWhole, SpringWhole, RowWhole, DrivenWhole, PointWhole;

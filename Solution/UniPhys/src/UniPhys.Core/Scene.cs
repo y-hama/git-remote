@@ -178,6 +178,8 @@ public sealed record Scene(ViewSettings View)
     public ImmutableArray<MaterialDefinition> Materials { get; init; } = [];
     /// <summary>このシーンで指定した、材質の組の摩擦係数。</summary>
     public ImmutableArray<FrictionPair> Frictions { get; init; } = [];
+    /// <summary>答えのわかる量の確かめ。計算の結果には影響しない。</summary>
+    public ImmutableArray<Check> Checks { get; init; } = [];
     /// <summary>時間倍率。1秒に進める、シミュレーションの時間 [s]。</summary>
     public double TimeScale { get; init; } = 1;
     /// <summary>学習設定。まだ作っていなければ null。</summary>

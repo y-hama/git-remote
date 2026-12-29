@@ -202,7 +202,7 @@ public sealed class SceneWorld : IWorld
             {
                 var side = i.Shape.Max - i.Shape.Min;
                 // 式で表せる形は格子を使わない。ただし極端に薄い物体は、時間刻みが短くなりすぎる。
-                if (i.Body.Exact is { } exact && (i.Body.Fixed || exact.Shape.Scale > 0.002 * exact.Shape.Radius))
+                if (i.Body.Exact is { } exact && (i.Body.Fixed || exact.Shape.Scale > 0.0003 * exact.Shape.Radius))
                     return exact.Shape.Scale;
                 var size = Math.Max(i.Shape.HalfThickness / detail.RigidCells, Math.Sqrt(2 * (side.X * side.Y + side.Y * side.Z + side.Z * side.X) / detail.SurfaceCells));
                 return i.Body.Exact is null && i.Shape.HalfThickness >= 1.5 * size ? size
@@ -869,7 +869,7 @@ public sealed class SceneWorld : IWorld
             var h = Array.IndexOf(heated, i);
             // 押されても動きが変わらないように重くした物は、元の重さで示す。
             var scale = Weighted(i) ? 1 / SceneRules.Heavy : 1;
-            bodies[rigid[i].Node.Id] = new(velocity, angular, parts[i].Mass * scale, parts[i].KineticEnergy * scale, 0) { Temperature = h >= 0 ? heat!.States[h] : null, Melted = h >= 0 ? heat!.Melted[h] : null, Strain = h >= 0 ? heat!.Strains[h] : null, Circuit = circuits.TryGetValue(i, out var c) ? c : null };
+            bodies[rigid[i].Node.Id] = new(velocity, angular, parts[i].Mass * scale, parts[i].KineticEnergy * scale, 0) { Ground = motion is ScreenBatch counted ? counted.Tally(i) : null, Temperature = h >= 0 ? heat!.States[h] : null, Melted = h >= 0 ? heat!.Melted[h] : null, Strain = h >= 0 ? heat!.Strains[h] : null, Circuit = circuits.TryGetValue(i, out var c) ? c : null };
         }
         for (var i = 0; i < (cords?.Count ?? 0); i++)
         {

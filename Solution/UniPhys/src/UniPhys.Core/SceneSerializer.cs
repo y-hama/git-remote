@@ -82,6 +82,11 @@ public static class SceneSerializer
             ["medium"] = WriteMedium(scene.Medium),
             ["materials"] = WriteMaterials(scene),
             ["frictions"] = WriteFrictions(scene),
+            ["checks"] = new JsonArray([.. scene.Checks.Select(c => (JsonNode)new JsonObject
+            {
+                ["name"] = c.Name, ["target"] = c.Target.ToString(), ["quantity"] = c.Quantity, ["formula"] = c.Formula, ["value"] = c.Value,
+                ["basis"] = c.Basis.ToString(), ["source"] = c.Source, ["window"] = c.Window, ["from"] = c.From,
+            })]),
             ["view"] = new JsonObject
             {
                 ["activeCamera"] = scene.View.ActiveCamera?.ToString(),
@@ -292,6 +297,17 @@ public static class SceneSerializer
         scene = ReadMaterials(scene, root);
         scene = ReadNodes(ReadMeshes(scene, root["geometry"]), root["nodes"], null);
         scene = CodeNames.Assign(scene, scene);
+        if (root["checks"] is JsonNode checks)
+            foreach (var node in Array(checks))
+            {
+                if (node is not JsonObject o || !Guid.TryParse(Get<string>(o, "target"), out var target) || !Enum.GetNames<CheckBasis>().Contains(Get<string>(o, "basis")))
+                    throw Fail("確かめの指定が正しくありません", "A check is invalid");
+                var check = new Check(Get<string>(o, "name"), target, Get<string>(o, "quantity"), Get<string>(o, "formula"), Get<double>(o, "value"),
+                    Enum.Parse<CheckBasis>(Get<string>(o, "basis")), Get<string>(o, "source"), Get<double>(o, "window"), Get<double>(o, "from"));
+                if (UniPhys.Core.Checks.Validate(scene, check) is { } wrong)
+                    throw Fail(wrong.Message.Ja, wrong.Message.En);
+                scene = scene with { Checks = scene.Checks.Add(check) };
+            }
         // 連動している項目は、材質の今の値を読む。材質の値を直せば、保存したシーンにも反映する。
         scene = Follow(scene, scene);
         if (root["library"] is JsonNode library)

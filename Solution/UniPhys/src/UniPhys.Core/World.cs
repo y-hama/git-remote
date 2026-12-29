@@ -7,6 +7,8 @@ public sealed record BodyReport(Vector3D Velocity, Vector3D AngularVelocity, dou
 {
     /// <summary>平均と最高の温度 [K]。温度を計算しない物体では null。</summary>
     public (double Mean, double Highest)? Temperature { get; init; }
+    /// <summary>固定した物（地面など）から受けた力積の、初めからの積み上げ: 面に垂直、摩擦 [N·s]、垂直な力積で重み付けした滑りの速さ。数えない計算では null。</summary>
+    public (double Normal, double Friction, double Slip)? Ground { get; init; }
     /// <summary>融けた割合。融けない物体では null。</summary>
     public double? Melted { get; init; }
     /// <summary>温度のむらによる、最も大きい動き [m]（全体の移動と回転を除く）と、最も大きい相当応力 [Pa]。求めない物体では null。</summary>

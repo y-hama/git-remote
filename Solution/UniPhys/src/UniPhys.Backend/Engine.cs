@@ -20,6 +20,8 @@ public sealed record EngineState(Scene Scene, long Revision, RunState Run, long 
     public Scene Shown { get; init; } = Scene;
     /// <summary>動いた物体の状態。まだ動かしていなければ null。</summary>
     public WorldView? World { get; init; }
+    /// <summary>確かめの今の値。順はシーンの確かめと同じ。</summary>
+    public ImmutableArray<CheckPoint> Checks { get; init; } = [];
     /// <summary>元の形のままでない物体の、今の表面。</summary>
     public IReadOnlyDictionary<Guid, Surface>? Surfaces => ShownSurfaces ?? World?.Surfaces;
     /// <summary>別の時刻の姿を加えた時の表面。</summary>
@@ -445,9 +447,9 @@ public sealed class Engine : IDisposable
         }
         state = view = view with
         {
-            Scene = scene, Halt = session.Halt, TimeStep = session.TimeStep, History = (record.First, record.Last),
+            Scene = scene, Checks = [.. session.CheckPoints], Halt = session.Halt, TimeStep = session.TimeStep, History = (record.First, record.Last),
             Revision = session.Revision, Run = session.State, Step = session.Step, Time = session.Time, TimeScale = session.TimeScale,
-            Dirty = !ReferenceEquals(scene.Nodes, saved.Nodes) || scene.Roots != saved.Roots || scene.Method != saved.Method || scene.Detail != saved.Detail || scene.Gravity != saved.Gravity || scene.Learning != saved.Learning, StepsPerSecond = stepsPerSecond, Controls = session.Controls,
+            Dirty = !ReferenceEquals(scene.Nodes, saved.Nodes) || scene.Roots != saved.Roots || scene.Method != saved.Method || scene.Detail != saved.Detail || scene.Gravity != saved.Gravity || scene.Learning != saved.Learning || scene.Checks != saved.Checks, StepsPerSecond = stepsPerSecond, Controls = session.Controls,
             CanUndo = session.History.Undo.Count > 0, CanRedo = session.History.Redo.Count > 0,
         };
         changed.Set();

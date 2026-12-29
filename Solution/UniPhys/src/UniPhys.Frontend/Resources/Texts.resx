@@ -649,4 +649,27 @@
   <data name="VariationsClose" xml:space="preserve"><value>閉じる</value></data>
   <data name="Compare_variations" xml:space="preserve"><value>現実とのずれの数</value></data>
   <data name="VariationsBody" xml:space="preserve"><value>物と関節の性質</value></data>
+  <data name="StatCheck" xml:space="preserve"><value>確かめ</value></data>
+  <data name="CheckComputed" xml:space="preserve"><value>計算</value></data>
+  <data name="CheckExpected" xml:space="preserve"><value>基準</value></data>
+  <data name="CheckError" xml:space="preserve"><value>ずれ</value></data>
+  <data name="CheckBasis0" xml:space="preserve"><value>法則から厳密</value></data>
+  <data name="CheckBasis1" xml:space="preserve"><value>理論</value></data>
+  <data name="CheckBasis2" xml:space="preserve"><value>実測</value></data>
+  <data name="CheckBasis3" xml:space="preserve"><value>上限</value></data>
+  <data name="CheckSource" xml:space="preserve"><value>出どころ</value></data>
+  <data name="CheckWindow" xml:space="preserve"><value>平均する時間 [s]</value></data>
+  <data name="CheckFrom" xml:space="preserve"><value>比べ始める時刻 [s]</value></data>
+  <data name="CheckValue" xml:space="preserve"><value>値（SI 単位）か係数</value></data>
+  <data name="CheckQuantity" xml:space="preserve"><value>量</value></data>
+  <data name="CheckFormula" xml:space="preserve"><value>基準の求め方</value></data>
+  <data name="CheckAdd" xml:space="preserve"><value>確かめを加える</value></data>
+  <data name="CheckSelect" xml:space="preserve"><value>左の一覧か画面で、確かめる物かグループを選んでください。</value></data>
+  <data name="CheckHint" xml:space="preserve"><value>答えがわかる量を、基準の線と重ねます。実線が計算、破線が基準です。再生すると記録します。</value></data>
+  <data name="CheckRemove" xml:space="preserve"><value>削除</value></data>
+  <data name="CheckKind" xml:space="preserve"><value>種類</value></data>
+  <data name="CheckName" xml:space="preserve"><value>名前</value></data>
+  <data name="CheckUnavailable" xml:space="preserve"><value>この量は、今の計算では測れません。</value></data>
+  <data name="CheckWithin" xml:space="preserve"><value>上限内</value></data>
+  <data name="CheckOver" xml:space="preserve"><value>⚠ 上限を超過</value></data>
 </root>
