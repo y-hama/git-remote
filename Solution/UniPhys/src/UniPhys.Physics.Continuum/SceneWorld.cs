@@ -290,15 +290,17 @@ public sealed class SceneWorld : IWorld
                     Thickening = trait.Real("thickening") is > 0 and var tenfold ? (tenfold, warm.Real("temperature")) : null,
                     Curves = WaterCurvesOf(scene, fluid.Node, trait, warm),
                 }, held: held, soft: wet, softBodies: [.. elastic.Where((_, k) => softPresent[k]).Select(i => i.Body)]);
+            // 同じ「一体」の直方体の内側にある部品は、水に触れないので、厚さの制限も表面張力の注意も要らない。
+            var buried = rigid.Where(i => i.Group is { } whole && rigid.Any(o => o != i && o.Group == whole && o.Body.Encloses(i.Body))).ToHashSet();
             foreach (var i in rigid.Concat(elastic))
-                if (i.Shape.HalfThickness < water.CellSize * (i.Body.Fixed ? 0.75 : 1.5))
+                if (i.Shape.HalfThickness < water.CellSize * (i.Body.Fixed ? 0.75 : 1.5) && !buried.Contains(i))
                 {
                     var thin = new LocalizedText($"{2 * i.Shape.HalfThickness:G2}", $"{2 * i.Shape.HalfThickness:G2}");
                     var least = $"{water.CellSize * (i.Body.Fixed ? 1.5 : 3):G2}";
                     water.Dispose();
                     throw Fail(i, $"（厚さ {thin.Ja} m）は、流体の格子に比べて薄すぎるため計算できません。厚さを {least} m より大きくするか、容器を小さくしてください", $"(thickness {thin.En} m) is too thin for the grid of the fluid. Make it thicker than {least} m or use a smaller container");
                 }
-            var moving = rigid.Concat(elastic).Where(i => !i.Body.Fixed).ToArray();
+            var moving = rigid.Concat(elastic).Where(i => !i.Body.Fixed && !buried.Contains(i)).ToArray();
             thinnest = moving.MinBy(i => i.Shape.HalfThickness);
             finest = moving.Prepend(fluid)
                 .Select(i => (i.Node.Name, WaterLimit.OfTension(2 * i.Shape.HalfThickness, material.Density, gravity.Length, trait.Vector("velocity").Length)))

@@ -87,6 +87,36 @@ public class AddedMassTests
         Near(velocity.Z, -9.80665, 0.1);
     }
 
+    [Fact]
+    public void 外殻の内側の重りは水に触れず傾いた体は起き上がる向きに回る()
+    {
+        // 水と同じ重さの体: 700 kg/m³ の外殻の下側に、重りを入れる。重りの分の浮力は数えないので、沈みも浮きもしない。
+        var half = new Vector3D(0.1, 0.05, 0.05);
+        var inner = new Vector3D(0.08, 0.03, 0.01);
+        var turn = QuaternionD.FromAxisAngle(Vector3D.UnitX, 0.3);
+        ContinuumBody Part(Vector3D size, Vector3D offset, double density)
+        {
+            var shape = SolidShape.Box(size);
+            var at = turn.Rotate(offset);
+            var reach = Vector3D.One * shape.Radius;
+            return new(Scenarios.Steel with { Density = density }, p => shape.Look(turn.Conjugate().Rotate(p - at)).Distance < 0, at - reach, at + reach, _ => Vector3D.Zero)
+            {
+                Exact = (shape, new(at, turn)),
+            };
+        }
+        var share = inner.X * inner.Y * inner.Z / (half.X * half.Y * half.Z);
+        var hull = Part(half, Vector3D.Zero, 700);
+        // 外殻の範囲（回した直方体を囲む箱）ではなく、外殻の向きで内側かを調べる。
+        var weight = Part(inner, new(0, 0, -0.035), (1000 - 700) / share);
+        using var devices = new ComputeDevices(cpuOnly: true);
+        using var batch = new RigidBatch<double, Fp64>(devices.AcceleratorFor(DeviceRole.Physics), 1, [hull, weight], group: [0, 0], gravity: new(0, 0, -9.80665), water: new(new(-5, -5, -5), new(5, 5, 5), 1000));
+        for (var i = 0; i < 48; i++)
+            batch.Step(1.0 / 240);
+        var (velocity, angular) = batch.Speed(0, 0);
+        Near(velocity.Z, 0, 0.01);
+        Assert.True(angular.X < -0.1, $"{angular.X}");
+    }
+
     private static RigidBatch<double, Fp64> Water(ComputeDevices devices, Vector3D half, double density, Vector3D at, Vector3D velocity, Vector3D gravity = default)
     {
         var shape = SolidShape.Box(half);
