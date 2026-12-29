@@ -395,7 +395,7 @@
           "values": {
             "model": "rigid",
             "density": 1100,
-            "young": 100000000.0,
+            "young": 100000000000.0,
             "friction": 0.6,
             "velocity": [
               0,
