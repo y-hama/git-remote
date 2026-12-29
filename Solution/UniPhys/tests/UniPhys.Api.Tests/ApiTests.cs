@@ -292,6 +292,8 @@ public sealed class ApiTests : IDisposable
     [MemberData(nameof(DemoScenes))]
     public async Task Demo_scenes_open_and_run(string path)
     {
+        // 開いて動くことを確かめる試験なので、画面は小さくする。大きい画面では、描画の時間が大半を占める。
+        await backend.View.SetViewAsync(new() { Width = 64, Height = 48 });
         Assert.Null((await backend.Scene.LoadSceneAsync(new() { Path = path })).Message);
         var play = await Control(ControlRequest.Types.Action.Play);
         Assert.True(play.Status == Status.Applied, play.Message?.Ja);

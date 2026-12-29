@@ -421,7 +421,8 @@ public sealed class SacTrainer : ITrainer
         var used = picked[2 * (picked.IntLength / 3) + row];
         // 割り引いた合計が 1 ほどの大きさになるように、報酬の大きさをそろえる。
         v.Goals[row] *= (1 - p.Discount) / XMath.Sqrt(v.Power[0] + 1e-8f);
-        v.Weights[row] = used < 0 ? 0 : 1;
+        // カーネルで小数に入れる値は、小数の定数で書く。整数の定数だと、OpenCL への変換で整数のビット列がそのまま小数になる。
+        v.Weights[row] = used < 0 ? 0f : 1f;
         // Goals には、ここまでの報酬の合計が入っている。
         if (used <= 0)
             return;
@@ -486,7 +487,7 @@ public sealed class SacTrainer : ITrainer
     private static void MeasureKernel(Index1D index, ArrayView<float> rewards, ArrayView<int> ends, ArrayView<float> to)
     {
         int i = index / 4, kind = index % 4;
-        to[index] = kind == 0 ? rewards[i] : kind == 3 ? rewards[i] * rewards[i] : ends[i] == kind ? 1 : 0;
+        to[index] = kind == 0 ? rewards[i] : kind == 3 ? rewards[i] * rewards[i] : ends[i] == kind ? 1f : 0f;
     }
 
     /// <summary>報酬の2乗の、最近の平均。[0] 平均、[1] 足した回数。</summary>
