@@ -217,6 +217,17 @@ public static class SchemaCatalog
             {
                 Min = 1, Max = 4, VisibleWhen = ("finish", ["glossy"]), Default = new PropertyValue.Real(1.5),
             },
+            Choice("pattern", new("模様", "Pattern"), new("面の色の明暗。平均の色は変わらない。金属と、変形する面には出ない", "Variation of the surface color around the same average; not shown on metals or deforming surfaces"), false, "none",
+                new("none", new("なし", "None")), new("rings", new("年輪（木目）", "Growth rings (wood grain)")), new("speckle", new("粒（コンクリート、舗装、石）", "Speckle (concrete, pavement, stone)")))
+                with { VisibleWhen = ("material", ["opaque"]) },
+            new("patternSize", PropertyType.Real, new("模様の大きさ", "Pattern size"), new("年輪の間隔、または粒の大きさ", "Ring spacing, or grain size"))
+            {
+                Dimension = Dimension.Length, Min = 0, ExclusiveMin = true, VisibleWhen = ("pattern", ["rings", "speckle"]), Default = new PropertyValue.Real(0.003),
+            },
+            new("patternContrast", PropertyType.Real, new("模様の濃さ", "Pattern contrast"), new("明るい所と暗い所の差の、色に対する割合", "Difference between light and dark parts, relative to the color"))
+            {
+                Min = 0, Max = 1, VisibleWhen = ("pattern", ["rings", "speckle"]), Default = new PropertyValue.Real(0.25),
+            },
             new("index", PropertyType.Real, new("屈折率", "Refractive index"), new("真空に対する値。水は 1.333、ガラスは約 1.5、ダイヤモンドは 2.42", "Relative to vacuum; 1.333 for water, about 1.5 for glass and 2.42 for diamond"))
             {
                 Min = 1, Max = 4, VisibleWhen = ("material", ["clear"]), Default = new PropertyValue.Real(1.333),
