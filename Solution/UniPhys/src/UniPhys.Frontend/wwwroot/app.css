@@ -128,7 +128,7 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .key { display: inline-block; width: 10px; height: 3px; margin-right: 6px; vertical-align: middle; background: var(--series); }
 .physics-chart .line.dashed { stroke-dasharray: 6 4; }
 .checks { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 0 8px 6px; align-items: start; }
-.verify { width: 480px; } .verify header { display: flex; gap: 8px; align-items: baseline; font-size: 12px; white-space: nowrap; } .verify header strong { overflow: hidden; text-overflow: ellipsis; } .verify header button { margin-left: auto; }
+.verify { width: 360px; } .verify header { display: flex; gap: 8px; align-items: baseline; font-size: 12px; white-space: nowrap; } .verify header strong { overflow: hidden; text-overflow: ellipsis; } .verify header button { margin-left: auto; }
 .verify .values { margin: 0; font-size: 12px; font-variant-numeric: tabular-nums; } .verify .source { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.3; }
 .check-add { display: grid; grid-template-columns: max-content 230px; gap: 3px 6px; align-items: center; font-size: 12px; } .check-add button { grid-column: 2; }
 .physics-chart { margin: 0; width: 480px; height: 126px; } .physics-chart svg { display: block; width: 480px; height: 106px; }

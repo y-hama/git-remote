@@ -16,6 +16,23 @@ public struct JointGoal
 /// <summary>重心に働く力 [N] と、重心のまわりのモーメント [N·m]。</summary>
 public readonly record struct PushForce(UniPhys.Core.Vector3D Force, UniPhys.Core.Vector3D Moment);
 
+/// <summary>
+/// 回る羽根（プロペラ、スクリュー）。行動の値が決めるのは、止まった流体の中で出る推力で、回る速さはそこから決まる。
+/// 実際の推力と反動は、軸の向きの流れ（前進率 J = V / nD）と地面の近さで変わる。
+/// </summary>
+/// <param name="Diameter">直径 [m]。</param>
+/// <param name="Thrust">静止の推力係数 CT（T = CT ρ n² D⁴、n は毎秒の回転数）。</param>
+/// <param name="Power">静止の動力係数 CP（P = CP ρ n³ D⁵）。</param>
+/// <param name="Advance">推力が 0 になる前進率。</param>
+/// <param name="Turn">回る向き。+1 は軸まわりに反時計、反動は逆向き。</param>
+/// <param name="Ground">下にある床の高さ [m]。</param>
+/// <param name="At">重心から羽根の中心まで（始まりの向きで）。</param>
+public sealed record RotorSpec(double Diameter, double Thrust, double Power, double Advance, int Turn, double Ground, UniPhys.Core.Vector3D At)
+{
+    /// <summary>推力係数が、静止の値から下がり始める前進率。</summary>
+    public const double Flat = 0.11;
+}
+
 /// <summary>行動の値1つが出す力。行動の値（−1〜1）に掛けた分と、行動が 0 でも出る分を足して、物体に加える。</summary>
 public struct PushRule
 {
@@ -27,6 +44,10 @@ public struct PushRule
     public float Fx, Fy, Fz, Mx, My, Mz;
     /// <summary>行動が 0 の時の力 [N] とモーメント [N·m]。</summary>
     public float Cx, Cy, Cz, Tx, Ty, Tz;
+    /// <summary>0 でなければ回る羽根で、上の力は静止の推力。値は <see cref="RotorSpec"/>。</summary>
+    public int Rotor;
+    public float Diameter, Thrust, Power, Advance, Ground, Ax, Ay, Az;
+    public int Spin;
 }
 
 /// <summary>行動の受け方。</summary>
@@ -143,10 +164,45 @@ internal static class BatchExchange<T, TReal> where T : unmanaged, INumber<T> wh
                 var turn = Turn(c, rule.Body);
                 (force, moment) = (turn.Rotate(force), turn.Rotate(moment));
             }
+            if (rule.Rotor != 0)
+                Spun(c, rule, ref force, out moment);
             var at = rule.Body * BatchSize.Order + BatchSize.Push;
             Add(d, world, at, size, force);
             Add(d, world, at + 3, size, moment);
         }
+    }
+
+    /// <summary>
+    /// 回る羽根の推力と反動。force は、来る時は静止の推力、返る時は実際の推力。判断の時の速度と高さで求め、次の判断まで保つ。
+    /// 軸の向きの流れによる低下は、小さなプロペラ（APC 8×3.8）の風洞の測定（UIUC のプロペラのデータ）を直線で表す。
+    /// 地面の近くの増加は Cheeseman &amp; Bennett (1955) の式。媒質が無ければ、推力は出ない。
+    /// </summary>
+    private static void Spun(in BatchCell<T, KernelMemory> c, PushRule rule, ref Vec3<T> force, out Vec3<T> moment)
+    {
+        moment = Zero;
+        var still = TReal.Sqrt(Vec3<T>.Dot(force, force));
+        var arm = Turn(c, rule.Body).Rotate(new Vec3<T>(TReal.FromFloat(rule.Ax), TReal.FromFloat(rule.Ay), TReal.FromFloat(rule.Az)));
+        var hub = Center(c, rule.Body) + arm;
+        var around = c.At.Air != 0 ? Aerodynamics<T, TReal>.At(BatchStep<T, TReal, KernelMemory>.MediumOf(c), hub.Z) : default;
+        if (still <= T.Zero || around.Density <= T.Zero)
+        {
+            force = Zero;
+            return;
+        }
+        var axis = force * (T.One / still);
+        var across = TReal.FromFloat(rule.Diameter);
+        var turns = TReal.Sqrt(still / (TReal.FromFloat(rule.Thrust) * around.Density * across * across * across * across));
+        var along = Vec3<T>.Dot(Velocity(c, rule.Body) + Vec3<T>.Cross(Angular(c, rule.Body), arm) - around.Flow, axis);
+        var advance = along / (turns * across);
+        T flat = TReal.From(RotorSpec.Flat), zero = TReal.FromFloat(rule.Advance), idle = zero * TReal.From(1.8);
+        var pulled = T.Max(T.Zero, T.Min(T.One, (zero - advance) / (zero - flat)));
+        var loaded = T.Max(T.Zero, T.Min(T.One, (idle - advance) / (idle - flat)));
+        var height = T.Max(hub.Z - TReal.FromFloat(rule.Ground), across * TReal.From(0.5));
+        var near = across / (height * TReal.From(8));
+        var thrust = still * pulled / (T.One - near * near);
+        force = axis * thrust;
+        var reaction = TReal.FromFloat(rule.Power) / (TReal.From(2 * Math.PI) * TReal.FromFloat(rule.Thrust)) * across * still * loaded;
+        moment = Vec3<T>.Cross(arm, force) - axis * (reaction * TReal.From(rule.Spin));
     }
 
     private static void Add(in BatchData<T> d, int world, int at, int size, Vec3<T> v)

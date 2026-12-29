@@ -467,6 +467,26 @@ public sealed class RigidBatchTests : IDisposable
             Assert.InRange((screen.Speed(2).Angular - angular[0]).Length, 0, 0.02 * (1 + angular[0].Length));
     }
 
+    /// <summary>
+    /// 面がほぼ平らに触れていて、離れながら回る箱の1つの角だけが床へ向かう。角を1点の衝突として解き、理論の速さになる
+    /// （反発 1、摩擦なしでは、角の速さが逆向きになり、重心は力積 m/4 の分だけ速くなる）。
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_single_corner_hitting_while_the_face_leaves_bounces_as_a_point(bool managed)
+    {
+        const double half = 0.1;
+        ContinuumBody[] bodies = [Floor(0), Body(SolidShape.Box(Vector3D.One * half), At(0, 0, half), 0, 1, new(0, 0, 1.5), new(-10, 10, 0))];
+        using IRigidMotion motion = managed ? new RigidSolver(bodies, [0.05, 0.05], [0, 1], Vector3D.Zero) : new ScreenBatch(bodies, [0, 1], Vector3D.Zero, []);
+        var before = motion.Totals()[1].KineticEnergy;
+        motion.Run(1e-4);
+
+        Assert.InRange(motion.Speed(1).Velocity.Z, 1.75 - 0.01, 1.75 + 0.01);
+        Assert.InRange(motion.Totals()[1].KineticEnergy / before, 0.99, 1.001);
+        Assert.Equal(0, motion.Unfinished.Cut);
+    }
+
     /// <summary>原点へ引くばね。離れた所からの力（磁石や気体など）の代わり。</summary>
     private sealed class Spring(Func<Vector3D> at, double stiffness) : IRemoteForces
     {

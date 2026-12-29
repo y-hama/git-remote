@@ -434,11 +434,13 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
     private static void Fail(in BatchCell<T, TMemory> c, BatchFailure failure) => c.SI(c.At.CountWhole + Failure, c.SI(c.At.CountWhole + Failure) | (int)failure);
 
     /// <summary>触れる点が離れる速さ。speeds での値。</summary>
-    private static T Parting(in BatchCell<T, TMemory> c, int contact, int speeds)
+    private static T Parting(in BatchCell<T, TMemory> c, int contact, int speeds) => Parting(c, contact, c.WV(Contact(c, contact)), speeds);
+
+    /// <summary>触れる点と同じ2つの物と向きで、点 arm（a の重心から測る）が離れる速さ。</summary>
+    private static T Parting(in BatchCell<T, TMemory> c, int contact, Vec3<T> arm, int speeds)
     {
         var (at, whole) = (Contact(c, contact), ContactWhole(c, contact));
         int a = BodyOf(c, c.WI(whole)), b = BodyOf(c, c.WI(whole + 1));
-        var arm = c.WV(at);
         int va = speeds + a * 6, vb = speeds + b * 6;
         return Vec3<T>.Dot(c.WV(vb) + Vec3<T>.Cross(c.WV(vb + 3), arm - Between(c, a, b)) - c.WV(va) - Vec3<T>.Cross(c.WV(va + 3), arm), c.WV(at + 3));
     }
@@ -1494,6 +1496,40 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
         var stiffness = N(2) * TReal.Sqrt(total / N(Math.PI)) / total;
         for (var i = start; i < count; i++)
             c.W(Spring(c, i) + 3, c.W(Spring(c, i) + 3) * stiffness);
+        return Missed(c, from, to, start, count) ? AddCorners(c, start, from, to) : count;
+    }
+
+    /// <summary>
+    /// 面のばね [start, count) のどれも近づいていないのに、近づく点があるか。傾いて回る物の角だけが相手へ向かう時に起きる。
+    /// この時、面のばねは何もしないので、角がいつまでも近づいたままになる。
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool Missed(in BatchCell<T, TMemory> c, int from, int to, int start, int count)
+    {
+        for (var i = start; i < count; i++)
+            if (-Parting(c, from, c.WV(Spring(c, i)), c.At.SpeedAt) > c.W(Contact(c, from) + 8))
+                return false;
+        for (var i = from; i < to; i++)
+            if (Meeting(c, i))
+                return true;
+        return false;
+    }
+
+    /// <summary>触れていて、衝突として扱う速さで近づいている点か。</summary>
+    private static bool Meeting(in BatchCell<T, TMemory> c, int i) =>
+        c.W(Contact(c, i) + 6) <= Touch * c.W(Contact(c, i) + 9) && -Parting(c, i, c.At.SpeedAt) > c.W(Contact(c, i) + 8);
+
+    /// <summary>面の代わりに、近づいている角を、点の衝突として押し合わせる。強さの合計は、1点で触れる時と同じ。</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int AddCorners(in BatchCell<T, TMemory> c, int count, int from, int to)
+    {
+        var meeting = 0;
+        for (var i = from; i < to; i++)
+            if (Meeting(c, i))
+                meeting++;
+        for (var i = from; i < to; i++)
+            if (Meeting(c, i))
+                count = AddSpring(c, count, i, c.WV(Contact(c, i)), N(0.1) * c.W(Contact(c, from) + 9) / N(meeting));
         return count;
     }
 

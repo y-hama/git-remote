@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Server.Kestrel.Core;
+﻿using Microsoft.AspNetCore.Server.Kestrel.Core;
 using UniPhys.Backend;
 using UniPhys.Compute;
 
@@ -31,6 +31,16 @@ builder.Services.AddSingleton<Engine>();
 UniPhys.Rendering.Skies.Folders.Enqueue(Path.GetFullPath(Path.Combine(builder.Configuration["folder"] is { Length: > 0 } scenes ? scenes : "scenes", "surroundings")));
 UniPhys.Rendering.Skies.Folders.Enqueue(Path.Combine(AppContext.BaseDirectory, "surroundings"));
 var app = builder.Build();
+if (builder.Configuration["measure"] is { } chosen)
+{
+    Environment.ExitCode = Measurement.Run(builder.Configuration["folder"] ?? "scenes", chosen, builder.Configuration["out"], cpuOnly);
+    return;
+}
+if (builder.Configuration["measure-one"] is { } one)
+{
+    Measurement.RunOne(one, builder.Configuration["out"]!, cpuOnly);
+    return;
+}
 if (builder.Configuration["speed"] is { } only)
 {
     SpeedTest.RunToFile(app.Services.GetRequiredService<ComputeDevices>(), builder.Configuration["folder"] ?? "scenes", only);

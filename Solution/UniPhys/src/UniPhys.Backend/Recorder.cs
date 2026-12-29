@@ -174,7 +174,7 @@ public sealed class Recorder
         var moments = times.Select(t =>
         {
             var placed = t.World?.Place(scene) ?? scene;
-            var camera = (path is null ? Camera.Of(placed) : Camera.Of(path.At(Math.Max(0, t.Time)))).Contain(window.Width, window.Height, (double)settings.Width / settings.Height);
+            var camera = (path is null ? Camera.Of(CameraFollow.Apply(scene, placed, null)) : Camera.Of(path.At(Math.Max(0, t.Time)))).Contain(window.Width, window.Height, (double)settings.Width / settings.Height);
             return new LargeImage.Moment(placed, camera, t.World?.Surfaces, t.World?.Heat);
         }).ToList();
         var (progress, frame) = ((next + 1.0) / plan.Frames, (uint)next);

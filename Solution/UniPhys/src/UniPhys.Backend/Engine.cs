@@ -439,7 +439,7 @@ public sealed class Engine : IDisposable
         // 再生やステップで時刻が進んだら、今の表示に戻る。
         if (world is null || session.State == RunState.Running || session.Step != view.Step)
             view = view with { ViewTime = null };
-        var key = (scene, world, view.ViewTime, scene.View.ShowTrail ? view.Selection : null);
+        var key = (scene, world, view.ViewTime, scene.View.ShowTrail || scene.View.Follow ? view.Selection : null);
         if (key != composed || !ReferenceEquals(key.scene, composed.Scene) || !ReferenceEquals(key.world, composed.World))
         {
             composed = key;
@@ -466,7 +466,7 @@ public sealed class Engine : IDisposable
         var time = view.ViewTime ?? session.Time;
         // 過去の時刻を見る時は、覚えた状態を使う。使っている近似の表示は、今のものを出す。
         var seen = view.ViewTime is { } past && record.At(past) is { } then ? then with { Approximations = world.Approximations } : world;
-        var shownScene = Spacetime.Present(seen.Place(scene), time);
+        var shownScene = CameraFollow.Apply(scene, Spacetime.Present(seen.Place(scene), time), view.Selection);
         var surfaces = seen.Surfaces;
         if (scene.View.LightSpeed is not null)
             shownScene = Spacetime.Delayed(shownScene, scene, record, time, Camera.Of(shownScene).Position);

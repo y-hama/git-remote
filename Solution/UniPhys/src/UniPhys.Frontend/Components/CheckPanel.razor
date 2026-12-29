@@ -13,7 +13,7 @@
             <section class="verify" data-testid="check-@index">
                 <header><strong title="@check.Name">@check.Name</strong><span class="note">@L[$"CheckBasis{check.Basis}"]</span>
                     <button data-testid="check-remove-@index" disabled="@(App.Status?.State == RunStateData.RunRunning)" title="@L["CheckRemove"]" @onclick="() => App.Edit(new EditItem { RemoveCheck = index })">✕</button></header>
-                <PhysicsChart Id="@($"chart-check-{index}")" Title="@($"{App.Node(check.Target)?.Name}: {L[option.Name]}{(unit.Length > 0 ? $" [{unit}]" : "")}")" Dashed="1" Fit="true" Label="v => Numbers.Text(v)"
+                <PhysicsChart Id="@($"chart-check-{index}")" Title="@($"{App.Node(check.Target)?.Name}: {L[option.Name]}{(unit.Length > 0 ? $" [{unit}]" : "")}")" Dashed="1" Fit="true" W="360" Label="v => Numbers.Text(v)"
                               Series="@([d => index < d.Checks.Count && d.Checks[index].HasComputed ? d.Checks[index].Computed : double.NaN, d => index < d.Checks.Count && d.Checks[index].HasExpected ? d.Checks[index].Expected : double.NaN])" />
                 <p class="values" data-testid="check-values-@index">@L["CheckComputed"] @(now is { HasComputed: true } ? Numbers.Text(now.Computed) : "—")　/　@L["CheckExpected"] @(now is { HasExpected: true } ? Numbers.Text(now.Expected) : "—") @unit　/　@(check.Basis == 3 ? "" : L["CheckError"]) <span data-testid="check-error-@index">@Error(check.Basis, now)</span></p>
                 <p class="source">@check.Source</p>

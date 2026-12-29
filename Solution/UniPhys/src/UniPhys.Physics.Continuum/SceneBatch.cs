@@ -134,8 +134,8 @@ public sealed class SceneBatch : IDisposable
         solver.Commander([.. goals.Select(g => (joints.First(j => j.Node.Id == g.Joint).Joint, g.Control, g.Fastest, g.Most))]);
 
     /// <summary>行動を、物体や「一体」グループに加える力の指示にするもの。<see cref="RigidBatch{T, TReal}.Pusher"/> を参照。</summary>
-    public Action<ArrayView<float>, int> Pusher(IReadOnlyList<(Guid Body, int Action, PushForce Swing, PushForce Middle, bool World)> pushes) =>
-        solver.Pusher([.. pushes.Select(p => (movers.First(m => m.Id == p.Body).Body, p.Action, p.Swing, p.Middle, p.World))]);
+    public Action<ArrayView<float>, int> Pusher(IReadOnlyList<(Guid Body, int Action, PushForce Swing, PushForce Middle, bool World, RotorSpec? Rotor)> pushes) =>
+        solver.Pusher([.. pushes.Select(p => (movers.First(m => m.Id == p.Body).Body, p.Action, p.Swing, p.Middle, p.World, p.Rotor))]);
 
     /// <summary>印の付いた世界の性質を変えるもの。<see cref="RigidBatch{T, TReal}.Scaler"/> を参照。物と関節は ID で指し、物が null の Grip は全体。</summary>
     public Action<ArrayView<int>, ArrayView<float>> Scaler(IReadOnlyList<(Guid? Body, Guid? Joint, ScaledProperty Property)> slots) =>
