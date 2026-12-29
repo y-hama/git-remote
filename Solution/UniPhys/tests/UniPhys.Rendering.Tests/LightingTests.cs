@@ -235,6 +235,37 @@ public class LightingTests(RayTracerFixture fixture) : IClassFixture<RayTracerFi
         Assert.Equal(0.5, Centre(scene, slant), 0.01);
     }
 
+    /// <summary>模様は明暗を足すだけで、面の平均の色は変えない。画素より細かい模様は消える。</summary>
+    [Theory]
+    [InlineData("speckle")]
+    [InlineData("rings")]
+    public void Pattern_varies_the_surface_around_the_same_average(string pattern)
+    {
+        (double Mean, double Spread) Draw(double size)
+        {
+            var scene = White("box", e =>
+            {
+                var card = ((SceneEdit.AddObject)e[0]).Id;
+                e.Add(new SceneEdit.SetProperty(card, TraitKeys.Appearance, "color", new PropertyValue.Vector(new(0.5, 0.5, 0.5))));
+                e.Add(new SceneEdit.SetProperty(card, TraitKeys.Appearance, "pattern", new PropertyValue.Text(pattern)));
+                e.Add(new SceneEdit.SetProperty(card, TraitKeys.Appearance, "patternSize", new PropertyValue.Real(size)));
+                e.Add(new SceneEdit.SetProperty(card, TraitKeys.Appearance, "patternContrast", new PropertyValue.Real(0.6)));
+            });
+            scene = scene with { View = scene.View with { Surroundings = Surroundings.Room, SurroundingsLux = 250, IndirectLight = false } };
+            var image = fixture.Tracer.Render(scene, Above, 64, 64);
+            var values = Enumerable.Range(0, 64 * 64).Select(i => Linear(image.Rgba[4 * i])).ToArray();
+            var mean = values.Average();
+            return (mean, Math.Sqrt(values.Average(v => (v - mean) * (v - mean))));
+        }
+        // 画素の幅は約 2.4 cm。6 cm の模様は見え、1 mm の模様は平均の色になる。
+        var seen = Draw(0.06);
+        Assert.Equal(0.25, seen.Mean, 0.005);
+        Assert.True(seen.Spread > 0.015, $"{seen.Spread}");
+        var fine = Draw(0.001);
+        Assert.Equal(0.25, fine.Mean, 0.003);
+        Assert.True(fine.Spread < 0.002, $"{fine.Spread}");
+    }
+
     [Fact]
     public void Lighting_settings_are_saved()
     {

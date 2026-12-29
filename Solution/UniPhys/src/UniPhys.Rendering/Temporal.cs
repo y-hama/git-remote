@@ -114,6 +114,9 @@ public sealed partial class RayTracer
             Color(shape.Emission);
             look.Add((int)shape.Finish);
             Add(shape.Rough);
+            look.Add(shape.Pattern);
+            Add(shape.Contrast);
+            Add(shape.Fineness);
         }
         return [.. look];
     }

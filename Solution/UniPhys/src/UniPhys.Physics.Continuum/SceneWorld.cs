@@ -1272,6 +1272,7 @@ public sealed class SceneWorld : IWorld
         {
             Plasticity = dynamics.Real("yield") is > 0 and var yield ? new(yield, dynamics.Real("hardening"), dynamics.Real("tensileStrength")) : null,
             Fracture = dynamics.Real("fractureEnergy") is > 0 and var energy && dynamics.Real("tensileStrength") is > 0 and var strength ? new(strength, energy, dynamics.Real("elongation")) : null,
+            Softening = SofteningOf(scene, node, dynamics),
         };
         var world = scene.WorldPose(node.Id);
         var body = new ContinuumBody(material, shape.Contains, shape.Min, shape.Max, p => velocity + Vector3D.Cross(spin, p - shape.Center))
@@ -1290,6 +1291,17 @@ public sealed class SceneWorld : IWorld
         HeatCurve? Curve(string key) => trait.Follows(key) && Materials.Read(scene, material, key)?.Entry.Table is { IsEmpty: false } table ? new(table) : null;
         var (conductivity, capacity) = (Curve("conductivity"), Curve("capacity"));
         return conductivity is null && capacity is null ? null : new(trait.Real("temperature"), conductivity, capacity);
+    }
+
+    /// <summary>材質に連動しているヤング率と降伏応力が温度の表を持ち、物体が熱を持てば、計算中の温度で読む。上書きした値は変えない。</summary>
+    private static Softening? SofteningOf(Scene scene, SceneObject node, Trait dynamics)
+    {
+        if (node.Trait(TraitKeys.Heat) is not { } heat)
+            return null;
+        var material = Materials.Of(node);
+        HeatCurve? Curve(string key) => dynamics.Follows(key) && Materials.Read(scene, material, key)?.Entry.Table is { IsEmpty: false } table ? new(table) : null;
+        var (young, yield) = (Curve("young"), Curve("yield"));
+        return young is null && yield is null ? null : new(heat.Real("temperature"), young, yield);
     }
 
     /// <summary>流体の、材質の値に従っていて温度の表がある性質。値を直接変えた項目は、温度によらない値として使う。</summary>
