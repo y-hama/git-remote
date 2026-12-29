@@ -191,7 +191,7 @@ Project.md §2.1 F-25、F-26 と D-222〜D-225 の具体。体の動かし方を
 | 6 | `Reward(Unit unit)` | 物理を進めた後 | 報酬 | 実行できない |
 | 7 | `Done(Unit unit)` | 物理を進めた後 | 打ち切る条件 | 打ち切らない |
 
-`Reward` と `Done` で読む物の速度（`Velocity`）は、判断の区切りの間の平均（進んだ距離 ÷ 時間）とする（D-376）。区切りの瞬間の値を使うと、区切りに合わせた小刻みな動きが、実際の進みより大きく採点される（泳ぐロボットで約 2.4 倍の実例）。`Observe` と `Act` の速度は、今の瞬間の値。角速度と関節の速さは、今の瞬間の値のまま。
+`Reward` と `Done` で読む物の速度（`Velocity`）は、判断の区切りの間の平均（進んだ距離 ÷ 時間）とする（D-376）。区切りの瞬間の値を使うと、区切りに合わせた小刻みな動きが、実際の進みより大きく採点される（泳ぐロボットで約 2.4 倍の実例）。関節の速さ（`Joint(…).Rate`）も同じく、区切りの間に曲がった量 ÷ 時間とする。モーターのトルク（`Torque`）は区切りの終わりの値なので、`Torque × Rate` で求める仕事率は目安。`Observe` と `Act` の速度は、今の瞬間の値。角速度は、今の瞬間の値のまま。
 
 - 以前の書き方（`Setup(Setup s)` に `s.Angle(関節, reach, most)`、`s.Vary`、`s.Scatter`。`Image(Pixels p, …)`）も動く。保存した学習設定と学習結果は、書き直さずに使える。
 - 補助に `unit.ActionEffort`、`unit.ActionJerk`、`observation.AddLastActions(unit)`、`body.Forward`、`blob.Found` がある。

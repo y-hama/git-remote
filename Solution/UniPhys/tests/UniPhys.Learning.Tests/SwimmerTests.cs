@@ -100,6 +100,32 @@ public sealed class SwimmerTests : IDisposable
         Assert.InRange(side.Z, -0.05, 0.05);
     }
 
+    /// <summary>採点で読む関節の速さは、判断の区切りの間に曲がった角度 ÷ 時間。区切りの瞬間の値ではない（D-376）。</summary>
+    [Fact]
+    public void 採点で読む関節の速さは区切りの間の平均()
+    {
+        var setup = Load();
+        var line = setup.Code.Split('\n').First(l => l.Contains("return 4 * head.Velocity.X"));
+        float[] Scores(string value)
+        {
+            using var world = new UserWorld(Accelerator, setup.Unit, setup.Code.Replace(line, $"return u.Joint(\"Neck\").{value};"), setup.Properties with { Fluid = false }, _ => null, _ => null, 1);
+            using var actions = Accelerator.Allocate1D<float>(2);
+            using var rewards = Accelerator.Allocate1D<float>(1);
+            using var ends = Accelerator.Allocate1D<int>(1);
+            return [.. Enumerable.Range(0, 12).Select(i =>
+            {
+                actions.CopyFromCPU(new[] { i / 3 % 2 == 0 ? 1f : -1f, 0f });
+                world.Act(actions.View, rewards.View, ends.View);
+                return rewards.GetAsArray1D()[0];
+            })];
+        }
+        var (angle, rate) = (Scores("Angle"), Scores("Rate"));
+        var interval = setup.Properties.Every / 240f;
+        Assert.Contains(rate, r => Math.Abs(r) > 0.5f);
+        for (var i = 1; i < angle.Length; i++)
+            Assert.InRange(rate[i] - (angle[i] - angle[i - 1]) / interval, -0.05f, 0.05f);
+    }
+
     [Fact]
     public void 流体で学ぶ設定は保存して読み込める()
     {
