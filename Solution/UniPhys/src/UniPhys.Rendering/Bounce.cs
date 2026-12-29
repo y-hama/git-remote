@@ -165,7 +165,7 @@ public sealed partial class RayTracer
                         mirrored = 0;
                         // 道のりは跳ね返るたびに延びるので、カメラからの距離で決める。
                         start = p + n * (p.Length() * camera.PixelSize * 0.5f);
-                        left = left.Times(shape.Color);
+                        left = left.Times(SurfacePattern.Painted(shape, p, length, length * camera.PixelSize));
                         // 最初の面を光源が直接照らす分は、もう描いてある。
                         if (bounces > 0)
                             light += left.Times(Gather(id, start, shade, length, 2, shapes, lights, nodes, triangles, table));

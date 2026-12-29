@@ -9,9 +9,21 @@
     -9.80665
   ],
   "timeScale": 1,
+  "medium": {
+    "kind": "Air",
+    "temperature": 288.15,
+    "pressure": 101325,
+    "density": 998.2,
+    "viscosity": 0.001002,
+    "flow": [
+      0,
+      0,
+      0
+    ],
+    "roughness": 0
+  },
   "materials": [],
   "frictions": [],
-  "medium": {"kind": "Air", "temperature": 288.15, "pressure": 101325, "density": 998.2, "viscosity": 0.001002, "flow": [0, 0, 0], "roughness": 0},
   "view": {
     "activeCamera": null,
     "showGrid": false,
@@ -36,12 +48,12 @@
     "freeCamera": {
       "target": [
         0,
-        0,
+        0.2,
         0.15
       ],
-      "distance": 2.4,
+      "distance": 2.8,
       "azimuth": -1.57,
-      "elevation": 0.45,
+      "elevation": 0.55,
       "fov": 0.785
     }
   },
@@ -96,6 +108,9 @@
             "finish": "matte",
             "index": 1.333,
             "material": "opaque",
+            "pattern": "none",
+            "patternContrast": 0.25,
+            "patternSize": 0.003,
             "roughness": 0,
             "transmission": [
               0.74,
@@ -114,8 +129,11 @@
             ],
             "charge": 0,
             "density": 2400,
+            "elongation": 0,
             "expansion": 0.000207,
+            "fractureEnergy": 0,
             "friction": 0.5,
+            "hardening": 0,
             "material": "",
             "model": "fixed",
             "pivot": [
@@ -127,6 +145,7 @@
             "restitution": 0.3,
             "staticFriction": 0,
             "support": "free",
+            "tensileStrength": 0,
             "thickening": 0,
             "thrust": [
               0,
@@ -140,6 +159,7 @@
               0
             ],
             "viscosity": 0.001,
+            "yield": 0,
             "young": 30000000000
           }
         }
@@ -195,6 +215,9 @@
             "finish": "metal",
             "index": 1.333,
             "material": "opaque",
+            "pattern": "none",
+            "patternContrast": 0.25,
+            "patternSize": 0.003,
             "roughness": 0,
             "transmission": [
               0.74,
@@ -217,8 +240,11 @@
             ],
             "charge": 0,
             "density": 7850,
+            "elongation": 0,
             "expansion": 0.000207,
+            "fractureEnergy": 0,
             "friction": 0.42,
+            "hardening": 0,
             "material": "steel",
             "model": "fixed",
             "pivot": [
@@ -230,6 +256,7 @@
             "restitution": 0.8,
             "staticFriction": 0.65,
             "support": "free",
+            "tensileStrength": 400000000,
             "thickening": 0,
             "thrust": [
               0,
@@ -243,6 +270,7 @@
               0
             ],
             "viscosity": 0.001,
+            "yield": 250000000,
             "young": 200000000000
           },
           "linked": [
@@ -250,6 +278,8 @@
             "friction",
             "poisson",
             "staticFriction",
+            "tensileStrength",
+            "yield",
             "young"
           ]
         }
@@ -305,6 +335,9 @@
             "finish": "metal",
             "index": 1.333,
             "material": "opaque",
+            "pattern": "none",
+            "patternContrast": 0.25,
+            "patternSize": 0.003,
             "roughness": 0.3,
             "transmission": [
               0.74,
@@ -328,8 +361,11 @@
             ],
             "charge": 0,
             "density": 7200,
+            "elongation": 0,
             "expansion": 0.000207,
+            "fractureEnergy": 0,
             "friction": 0.15,
+            "hardening": 0,
             "material": "castIron",
             "model": "fixed",
             "pivot": [
@@ -341,6 +377,7 @@
             "restitution": 0.8,
             "staticFriction": 1.1,
             "support": "free",
+            "tensileStrength": 0,
             "thickening": 0,
             "thrust": [
               0,
@@ -354,6 +391,7 @@
               0
             ],
             "viscosity": 0.001,
+            "yield": 0,
             "young": 100000000000
           },
           "linked": [
@@ -416,6 +454,9 @@
             "finish": "metal",
             "index": 1.333,
             "material": "opaque",
+            "pattern": "none",
+            "patternContrast": 0.25,
+            "patternSize": 0.003,
             "roughness": 0,
             "transmission": [
               0.74,
@@ -438,8 +479,11 @@
             ],
             "charge": 0,
             "density": 2700,
+            "elongation": 0,
             "expansion": 0.000207,
+            "fractureEnergy": 0,
             "friction": 0.4,
+            "hardening": 0,
             "material": "aluminum",
             "model": "fixed",
             "pivot": [
@@ -451,6 +495,7 @@
             "restitution": 0.8,
             "staticFriction": 1.2,
             "support": "free",
+            "tensileStrength": 110000000,
             "thickening": 0,
             "thrust": [
               0,
@@ -464,6 +509,7 @@
               0
             ],
             "viscosity": 0.001,
+            "yield": 95000000,
             "young": 69000000000
           },
           "linked": [
@@ -471,6 +517,8 @@
             "friction",
             "poisson",
             "staticFriction",
+            "tensileStrength",
+            "yield",
             "young"
           ]
         }
@@ -526,6 +574,9 @@
             "finish": "metal",
             "index": 1.333,
             "material": "opaque",
+            "pattern": "none",
+            "patternContrast": 0.25,
+            "patternSize": 0.003,
             "roughness": 0,
             "transmission": [
               0.74,
@@ -548,8 +599,11 @@
             ],
             "charge": 0,
             "density": 8960,
+            "elongation": 0,
             "expansion": 0.000207,
+            "fractureEnergy": 0,
             "friction": 0.3,
+            "hardening": 0,
             "material": "copper",
             "model": "fixed",
             "pivot": [
@@ -561,6 +615,7 @@
             "restitution": 0.8,
             "staticFriction": 0,
             "support": "free",
+            "tensileStrength": 220000000,
             "thickening": 0,
             "thrust": [
               0,
@@ -574,11 +629,14 @@
               0
             ],
             "viscosity": 0.001,
+            "yield": 70000000,
             "young": 117000000000
           },
           "linked": [
             "density",
             "poisson",
+            "tensileStrength",
+            "yield",
             "young"
           ]
         }
@@ -634,6 +692,9 @@
             "finish": "metal",
             "index": 1.333,
             "material": "opaque",
+            "pattern": "none",
+            "patternContrast": 0.25,
+            "patternSize": 0.003,
             "roughness": 0,
             "transmission": [
               0.74,
@@ -656,8 +717,11 @@
             ],
             "charge": 0,
             "density": 8500,
+            "elongation": 0,
             "expansion": 0.000207,
+            "fractureEnergy": 0,
             "friction": 0.3,
+            "hardening": 0,
             "material": "brass",
             "model": "fixed",
             "pivot": [
@@ -669,6 +733,7 @@
             "restitution": 0.8,
             "staticFriction": 0,
             "support": "free",
+            "tensileStrength": 250000000,
             "thickening": 0,
             "thrust": [
               0,
@@ -682,11 +747,13 @@
               0
             ],
             "viscosity": 0.001,
+            "yield": 0,
             "young": 100000000000
           },
           "linked": [
             "density",
             "poisson",
+            "tensileStrength",
             "young"
           ]
         }
@@ -742,6 +809,9 @@
             "finish": "metal",
             "index": 1.333,
             "material": "opaque",
+            "pattern": "none",
+            "patternContrast": 0.25,
+            "patternSize": 0.003,
             "roughness": 0,
             "transmission": [
               0.74,
@@ -764,8 +834,11 @@
             ],
             "charge": 0,
             "density": 7874,
+            "elongation": 0,
             "expansion": 0.000207,
+            "fractureEnergy": 0,
             "friction": 0.3,
+            "hardening": 0,
             "material": "iron",
             "model": "fixed",
             "pivot": [
@@ -777,6 +850,7 @@
             "restitution": 0.8,
             "staticFriction": 0,
             "support": "free",
+            "tensileStrength": 0,
             "thickening": 0,
             "thrust": [
               0,
@@ -790,6 +864,7 @@
               0
             ],
             "viscosity": 0.001,
+            "yield": 0,
             "young": 211000000000
           },
           "linked": [
@@ -850,6 +925,9 @@
             "finish": "metal",
             "index": 1.333,
             "material": "opaque",
+            "pattern": "none",
+            "patternContrast": 0.25,
+            "patternSize": 0.003,
             "roughness": 0,
             "transmission": [
               0.74,
@@ -872,8 +950,11 @@
             ],
             "charge": 0,
             "density": 19283,
+            "elongation": 0,
             "expansion": 0.000207,
+            "fractureEnergy": 0,
             "friction": 0.3,
+            "hardening": 0,
             "material": "gold",
             "model": "fixed",
             "pivot": [
@@ -885,6 +966,7 @@
             "restitution": 0.8,
             "staticFriction": 0,
             "support": "free",
+            "tensileStrength": 0,
             "thickening": 0,
             "thrust": [
               0,
@@ -898,6 +980,7 @@
               0
             ],
             "viscosity": 0.001,
+            "yield": 0,
             "young": 79000000000
           },
           "linked": [
@@ -958,6 +1041,9 @@
             "finish": "metal",
             "index": 1.333,
             "material": "opaque",
+            "pattern": "none",
+            "patternContrast": 0.25,
+            "patternSize": 0.003,
             "roughness": 0,
             "transmission": [
               0.74,
@@ -980,8 +1066,11 @@
             ],
             "charge": 0,
             "density": 10503,
+            "elongation": 0,
             "expansion": 0.000207,
+            "fractureEnergy": 0,
             "friction": 0.3,
+            "hardening": 0,
             "material": "silver",
             "model": "fixed",
             "pivot": [
@@ -993,6 +1082,7 @@
             "restitution": 0.8,
             "staticFriction": 0,
             "support": "free",
+            "tensileStrength": 0,
             "thickening": 0,
             "thrust": [
               0,
@@ -1006,6 +1096,7 @@
               0
             ],
             "viscosity": 0.001,
+            "yield": 0,
             "young": 83000000000
           },
           "linked": [
@@ -1066,6 +1157,9 @@
             "finish": "matte",
             "index": 1.333,
             "material": "opaque",
+            "pattern": "speckle",
+            "patternContrast": 0.3,
+            "patternSize": 0.004,
             "roughness": 0,
             "transmission": [
               0.74,
@@ -1075,7 +1169,10 @@
           },
           "linked": [
             "color",
-            "finish"
+            "finish",
+            "pattern",
+            "patternContrast",
+            "patternSize"
           ]
         },
         {
@@ -1088,8 +1185,11 @@
             ],
             "charge": 0,
             "density": 2400,
+            "elongation": 0,
             "expansion": 0.000207,
+            "fractureEnergy": 140,
             "friction": 0.3,
+            "hardening": 0,
             "material": "concrete",
             "model": "fixed",
             "pivot": [
@@ -1101,6 +1201,7 @@
             "restitution": 0.8,
             "staticFriction": 0,
             "support": "free",
+            "tensileStrength": 2900000,
             "thickening": 0,
             "thrust": [
               0,
@@ -1114,11 +1215,14 @@
               0
             ],
             "viscosity": 0.001,
+            "yield": 0,
             "young": 30000000000
           },
           "linked": [
             "density",
+            "fractureEnergy",
             "poisson",
+            "tensileStrength",
             "young"
           ]
         }
@@ -1174,6 +1278,9 @@
             "finish": "matte",
             "index": 1.333,
             "material": "opaque",
+            "pattern": "speckle",
+            "patternContrast": 0.6,
+            "patternSize": 0.01,
             "roughness": 0,
             "transmission": [
               0.74,
@@ -1183,7 +1290,10 @@
           },
           "linked": [
             "color",
-            "finish"
+            "finish",
+            "pattern",
+            "patternContrast",
+            "patternSize"
           ]
         },
         {
@@ -1196,8 +1306,11 @@
             ],
             "charge": 0,
             "density": 2360,
+            "elongation": 0,
             "expansion": 0.000207,
+            "fractureEnergy": 0,
             "friction": 0.3,
+            "hardening": 0,
             "material": "asphalt",
             "model": "fixed",
             "pivot": [
@@ -1209,6 +1322,7 @@
             "restitution": 0.8,
             "staticFriction": 0,
             "support": "free",
+            "tensileStrength": 0,
             "thickening": 0,
             "thrust": [
               0,
@@ -1222,6 +1336,7 @@
               0
             ],
             "viscosity": 0.001,
+            "yield": 0,
             "young": 100000000000
           },
           "linked": [
@@ -1280,6 +1395,9 @@
             "finish": "glossy",
             "index": 1.333,
             "material": "opaque",
+            "pattern": "none",
+            "patternContrast": 0.25,
+            "patternSize": 0.003,
             "roughness": 0.7,
             "transmission": [
               0.74,
@@ -1304,8 +1422,11 @@
             ],
             "charge": 0,
             "density": 1100,
+            "elongation": 0,
             "expansion": 0.000207,
+            "fractureEnergy": 0,
             "friction": 0.3,
+            "hardening": 0,
             "material": "rubber",
             "model": "elastic",
             "pivot": [
@@ -1317,6 +1438,7 @@
             "restitution": 0.8,
             "staticFriction": 0,
             "support": "free",
+            "tensileStrength": 0,
             "thickening": 0,
             "thrust": [
               0,
@@ -1330,6 +1452,7 @@
               0
             ],
             "viscosity": 0.001,
+            "yield": 0,
             "young": 10000000
           },
           "linked": [
@@ -1390,6 +1513,9 @@
             "finish": "matte",
             "index": 1.52,
             "material": "clear",
+            "pattern": "none",
+            "patternContrast": 0.25,
+            "patternSize": 0.003,
             "roughness": 0,
             "transmission": [
               0.74,
@@ -1412,8 +1538,11 @@
             ],
             "charge": 0,
             "density": 2500,
+            "elongation": 0,
             "expansion": 0.000207,
+            "fractureEnergy": 7.6,
             "friction": 0.4,
+            "hardening": 0,
             "material": "glass",
             "model": "fixed",
             "pivot": [
@@ -1425,6 +1554,7 @@
             "restitution": 0.8,
             "staticFriction": 0.95,
             "support": "free",
+            "tensileStrength": 41000000,
             "thickening": 0,
             "thrust": [
               0,
@@ -1438,14 +1568,375 @@
               0
             ],
             "viscosity": 0.001,
+            "yield": 0,
             "young": 70000000000
           },
           "linked": [
             "density",
+            "fractureEnergy",
             "friction",
             "poisson",
             "staticFriction",
+            "tensileStrength",
             "young"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000020-0000-0000-0000-000000000000",
+      "name": "oak",
+      "code": "Box2",
+      "position": [
+        -0.45,
+        1.05,
+        0.17
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.17,
+            "size": [
+              0.34,
+              0.34,
+              0.34
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "coatIndex": 1.5,
+            "color": [
+              0.49,
+              0.296,
+              0.135
+            ],
+            "finish": "matte",
+            "index": 1.333,
+            "material": "opaque",
+            "pattern": "rings",
+            "patternContrast": 0.25,
+            "patternSize": 0.003,
+            "roughness": 0,
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          },
+          "linked": [
+            "color",
+            "finish",
+            "pattern",
+            "patternContrast",
+            "patternSize"
+          ]
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 720,
+            "elongation": 0,
+            "expansion": 0.000207,
+            "fractureEnergy": 0,
+            "friction": 0.48,
+            "hardening": 0,
+            "material": "oak",
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.2,
+            "restitution": 0.8,
+            "staticFriction": 0.62,
+            "support": "free",
+            "tensileStrength": 0,
+            "thickening": 0,
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "yield": 0,
+            "young": 11000000000
+          },
+          "linked": [
+            "density",
+            "friction",
+            "staticFriction",
+            "young"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000021-0000-0000-0000-000000000000",
+      "name": "concrete",
+      "code": "Box3",
+      "position": [
+        0.05,
+        1.05,
+        0.17
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.17,
+            "size": [
+              0.34,
+              0.34,
+              0.34
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "coatIndex": 1.5,
+            "color": [
+              0.51,
+              0.51,
+              0.51
+            ],
+            "finish": "matte",
+            "index": 1.333,
+            "material": "opaque",
+            "pattern": "speckle",
+            "patternContrast": 0.3,
+            "patternSize": 0.004,
+            "roughness": 0,
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          },
+          "linked": [
+            "color",
+            "finish",
+            "pattern",
+            "patternContrast",
+            "patternSize"
+          ]
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 2400,
+            "elongation": 0,
+            "expansion": 0.000207,
+            "fractureEnergy": 140,
+            "friction": 0.3,
+            "hardening": 0,
+            "material": "concrete",
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.2,
+            "restitution": 0.8,
+            "staticFriction": 0,
+            "support": "free",
+            "tensileStrength": 2900000,
+            "thickening": 0,
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "yield": 0,
+            "young": 30000000000
+          },
+          "linked": [
+            "density",
+            "fractureEnergy",
+            "poisson",
+            "tensileStrength",
+            "young"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000022-0000-0000-0000-000000000000",
+      "name": "asphalt",
+      "code": "Box4",
+      "position": [
+        0.55,
+        1.05,
+        0.17
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.17,
+            "size": [
+              0.34,
+              0.34,
+              0.34
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "coatIndex": 1.5,
+            "color": [
+              0.043,
+              0.041,
+              0.04
+            ],
+            "finish": "matte",
+            "index": 1.333,
+            "material": "opaque",
+            "pattern": "speckle",
+            "patternContrast": 0.6,
+            "patternSize": 0.01,
+            "roughness": 0,
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          },
+          "linked": [
+            "color",
+            "finish",
+            "pattern",
+            "patternContrast",
+            "patternSize"
+          ]
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 2360,
+            "elongation": 0,
+            "expansion": 0.000207,
+            "fractureEnergy": 0,
+            "friction": 0.3,
+            "hardening": 0,
+            "material": "asphalt",
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.2,
+            "restitution": 0.8,
+            "staticFriction": 0,
+            "support": "free",
+            "tensileStrength": 0,
+            "thickening": 0,
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "yield": 0,
+            "young": 30000000000
+          },
+          "linked": [
+            "density"
           ]
         }
       ]
