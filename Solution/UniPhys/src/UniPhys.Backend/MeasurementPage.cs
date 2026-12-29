@@ -1,0 +1,102 @@
+using System.Globalization;
+using System.Net;
+using System.Text;
+
+namespace UniPhys.Backend;
+
+/// <summary>測定の結果を、そのまま読める1つの HTML にする。</summary>
+public static class MeasurementPage
+{
+    /// <summary>1つの値。小さいほど速い値は Smaller を true にする。</summary>
+    private sealed record Item(string Name, string Unit, bool Smaller, Func<Measurement.SceneResult, double?> Value);
+
+    private static readonly Item[] Items =
+    [
+        new("物理 1ステップ", "ms", true, r => r.Speed?.StepSeconds * 1000),
+        new("決めた速さに対する割合", "倍", false, r => r.Speed?.Speed),
+        new("描画 1枚", "ms", true, r => r.Speed?.DrawSeconds * 1000),
+        new("世界を256個並べた歩数", "歩/秒", false, r => r.Many),
+        new("CPU の物理 1ステップ", "ms", true, r => r.Cpu * 1000),
+    ];
+
+    public static string Make(Measurement.Result now, IReadOnlyList<Measurement.Result> earlier)
+    {
+        var html = new StringBuilder();
+        static string Text(string s) => WebUtility.HtmlEncode(s);
+        static string Number(double? v) => v is { } x ? x.ToString(Math.Abs(x) >= 1000 ? "#,0" : "G3", CultureInfo.InvariantCulture) : "—";
+        html.Append("""
+            <!DOCTYPE html>
+            <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>UniPhys の測定</title>
+            <style>
+            body{font-family:system-ui,sans-serif;margin:16px;color:#1c1c1c;background:#fff}
+            .wrap{overflow-x:auto}table{border-collapse:collapse;font-size:13px}
+            th,td{border:1px solid #ccc;padding:4px 8px;text-align:right;vertical-align:top}
+            td:first-child,th:first-child{text-align:left}
+            .fast{color:#0a6b2d}.slow{color:#b3261e}.bad{background:#fde7e5;text-align:left}
+            small{color:#666;display:block}img{width:240px;display:block}
+            </style></head><body><h1>UniPhys の測定</h1>
+            """);
+        var previous = earlier.Count > 0 ? earlier[^1] : null;
+        var first = earlier.Count > 1 ? earlier[0] : null;
+        static string Label(Measurement.Result r) => $"{r.Made}（版 {r.Commit}）";
+        html.Append($"<p>今回: {Text(Label(now))}<br>{Text(now.Processor)}<br>GPU: {Text(now.Gpu.Length > 0 ? now.Gpu : "使っていない")}</p>");
+        html.Append(previous is null
+            ? "<p><b>この PC の初めての測定です。</b>次に測ると、今回との差が出ます。</p>"
+            : $"<p>各欄の下の % は、前回 {Text(Label(previous))} との差{(first is null ? "" : $"と、最初の {Text(Label(first))} との差")}です。緑は速くなった、赤は遅くなった値です。同じ版でも数%は揺れます。</p>");
+
+        var failed = now.Scenes.Count(s => s.Failures is { Count: > 0 });
+        var compared = now.Scenes.Where(s => s.Agreement is not null).ToList();
+        var different = compared.Count(s => Differs(s.Agreement!));
+        html.Append($"<h2>まとめ</h2><p>測ったシーン {now.Scenes.Count} / {now.Total}{(now.Only.Length > 0 ? $"（名前に「{Text(now.Only)}」を含むもの）" : "")}。失敗のあったシーン {failed}。");
+        html.Append(now.Gpu.Length == 0 ? "GPU が無いので、GPU と CPU は比べていません。"
+            : compared.Count == 0 ? "GPU と CPU を比べられたシーンはありません。"
+            : $"GPU と CPU を比べたシーン {compared.Count}、そのうち違いが大きいもの {different}。");
+        html.Append("</p>");
+
+        html.Append("<div class=\"wrap\"><table><tr><th>シーン</th>");
+        foreach (var item in Items)
+            html.Append($"<th>{item.Name}<small>{item.Unit}</small></th>");
+        html.Append("<th>GPU と CPU の差<small>位置 mm / エネルギー % / 色</small></th><th>CPU の画</th><th>GPU の画</th></tr>");
+        // 失敗と違いの大きいシーンを上に出す。
+        foreach (var scene in now.Scenes.OrderByDescending(s => s.Failures is { Count: > 0 }).ThenByDescending(s => s.Agreement is { } a && Differs(a)))
+        {
+            html.Append($"<tr><td>{Text(scene.Scene)}");
+            foreach (var failure in scene.Failures ?? [])
+                html.Append($"<div class=\"bad\">{Text(failure)}</div>");
+            html.Append("</td>");
+            foreach (var item in Items)
+            {
+                var value = item.Value(scene);
+                html.Append($"<td>{Number(value)}");
+                foreach (var (label, other) in new[] { ("前回", previous), ("最初", first) })
+                    if (value is { } v && other?.Scenes.FirstOrDefault(s => s.Scene == scene.Scene) is { } before && item.Value(before) is { } b && b != 0)
+                    {
+                        var change = (v / b - 1) * 100;
+                        var mood = Math.Abs(change) < 5 ? "" : change < 0 == item.Smaller ? "fast" : "slow";
+                        html.Append($"<small class=\"{mood}\">{label} {change.ToString("+0;-0;0", CultureInfo.InvariantCulture)}%</small>");
+                    }
+                html.Append("</td>");
+            }
+            if (scene.Agreement is { } agreement)
+                html.Append($"<td{(Differs(agreement) ? " class=\"bad\"" : "")}>{Number(agreement.Position * 1000)} / {Number(agreement.Energy * 100)} / {Number(agreement.Image)}<small>{agreement.Steps} ステップ後</small>{Text(agreement.Problem ?? "")}</td>");
+            else
+                html.Append("<td>—</td>");
+            foreach (var image in new[] { scene.CpuImage, scene.GpuImage })
+                html.Append(image is null ? "<td>—</td>" : $"<td><img loading=\"lazy\" alt=\"{Text(scene.Scene)}\" src=\"data:image/png;base64,{image}\"></td>");
+            html.Append("</tr>");
+        }
+        html.Append("</table></div>");
+        html.Append(string.Create(CultureInfo.InvariantCulture, $"""
+            <h2>読み方</h2><ul>
+            <li>赤い欄は、位置の差が {Measurement.PositionMark * 1000} mm、エネルギーの差が {Measurement.EnergyMark * 100}%、色の差（0〜255 の平均）が {Measurement.ImageMark} のどれかを超えたものです。合格の基準ではなく、調べる順の目印です。激しくぶつかる場面や水は、小さな丸めの違いが広がることもあります。</li>
+            <li>位置とエネルギーは、GPU と CPU で同じ数だけ進めて比べます。色は、CPU で計算した同じ状態を、両方で描いて比べます。</li>
+            <li>CPU も単精度の同じ式です。両方が同じように間違っている所は、この比較ではわかりません。</li>
+            <li>「—」は、その測り方が当てはまらないか、測れなかったものです。</li>
+            </ul></body></html>
+            """));
+        return html.ToString();
+    }
+
+    private static bool Differs(Measurement.Agreement a) =>
+        a.Problem is not null || a.Position > Measurement.PositionMark || a.Energy > Measurement.EnergyMark || a.Image > Measurement.ImageMark;
+}
