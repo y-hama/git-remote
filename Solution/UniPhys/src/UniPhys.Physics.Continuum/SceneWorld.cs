@@ -291,7 +291,9 @@ public sealed class SceneWorld : IWorld
                     Curves = WaterCurvesOf(scene, fluid.Node, trait, warm),
                 }, held: held, soft: wet, softBodies: [.. elastic.Where((_, k) => softPresent[k]).Select(i => i.Body)]);
             foreach (var i in rigid.Concat(elastic))
-                if (i.Shape.HalfThickness < water.CellSize * (i.Body.Fixed ? 0.75 : 1.5))
+                if (i.Shape.HalfThickness < water.CellSize * (i.Body.Fixed ? 0.75 : 1.5)
+                    // 同じ「一体」の直方体の内側にある部品は、水に触れないので、薄くてよい。
+                    && !(i.Group is { } whole && rigid.Any(o => o != i && o.Group == whole && o.Body.Encloses(i.Body))))
                 {
                     var thin = new LocalizedText($"{2 * i.Shape.HalfThickness:G2}", $"{2 * i.Shape.HalfThickness:G2}");
                     var least = $"{water.CellSize * (i.Body.Fixed ? 1.5 : 3):G2}";

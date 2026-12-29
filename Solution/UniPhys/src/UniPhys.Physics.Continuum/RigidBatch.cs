@@ -92,7 +92,9 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
                 throw new BatchException("球、直方体、円柱、円錐、トーラスのほかの形は、まだ同時に動かせません");
         // 水の中で加速する物は、周りの水も動かす分だけ重い。解く質量には、向きの中で最も大きい値を足しておき、
         // 向きや水に浸かる割合で足し過ぎた分は、式の水の力（Soak）で戻す。
-        Member[] members = [.. bodies.Select((b, i) => new Member(RigidGeometry.Of(b, 1), b, group?[i] ?? i, water is null || b.Fixed || b.Exact is not { } exact
+        // 同じ組の直方体の内側にある部品（中の重りなど）は、水に触れない。
+        var inside = bodies.Select((b, i) => group is not null && Enumerable.Range(0, bodies.Count).Any(j => j != i && group[j] == group[i] && bodies[j].Encloses(b) && (!b.Encloses(bodies[j]) || j < i))).ToArray();
+        Member[] members = [.. bodies.Select((b, i) => new Member(RigidGeometry.Of(b, 1), b, group?[i] ?? i, water is null || inside[i] || b.Fixed || b.Exact is not { } exact
             ? default : AddedMass.Of(exact.Shape.Form.Kind, exact.Shape.Form.Size, exact.Shape.Volume, water.Density)))];
         Group[] groups = [.. Enumerable.Range(0, members.Select(m => m.Group).DefaultIfEmpty(-1).Max() + 1).Select(g => MakeGroup([.. members.Where(m => m.Group == g)]))];
         var links = MakeLinks(groups, members, joints ?? []);
@@ -151,7 +153,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
             near += (pairs[k][3] - pairs[k][2]) * (pairs[k][5] - pairs[k][4]);
         }
         // 物体ごとの表面の点。
-        var surfaces = sorted.Select(i => water is null ? [] : BatchWater.Surface(members[i].Body.Exact!.Value.Shape.Form.Kind, members[i].Body.Exact!.Value.Shape.Form.Size).ToArray()).ToArray();
+        var surfaces = sorted.Select(i => water is null || inside[i] ? [] : BatchWater.Surface(members[i].Body.Exact!.Value.Shape.Form.Kind, members[i].Body.Exact!.Value.Shape.Form.Size).ToArray()).ToArray();
         var airs = medium is null || medium.Kind == MediumKind.Vacuum ? [] : sorted.Select(i => AirShape.Of(members[i].Shape)).ToArray();
         at = Lay(n, sorted.Length, pairs.Count, most, drives, way[n], span, rowSpan, near, surfaces.Sum(s => s.Length), rules.Count, airs.Sum(a => a.Panels.Length), airs.Length, heated ? Math.Max(1024, 8 * most) : 0);
         this.sorted = sorted;
@@ -237,7 +239,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
             if (water is null)
                 continue;
             Put(constant, at.WetAt + k * BatchSize.Wet, [sample, surfaces[k].Length, Most(added.Mass), Most(added.Inertia),
-                .. Values(added.Mass), .. Values(added.Inertia), surfaces[k].Sum(s => s.Area.Length)]);
+                .. Values(added.Mass), .. Values(added.Inertia), surfaces[k].Length == 0 ? 1 : surfaces[k].Sum(s => s.Area.Length)]);
             foreach (var (point, area) in surfaces[k])
                 Put(constant, at.SampleAt + sample++ * BatchSize.Sample, [.. Values(point), .. Values(area)]);
         }
