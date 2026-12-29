@@ -585,7 +585,9 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
         {
             var info = new DirectoryInfo(directory);
             var catalog = Catalog.Read(directory);
+            // 見本の一覧には、開ける物が無いフォルダ（部品や画像の置き場）を出さない。
             list.Entries.Add(info.EnumerateDirectories().Where(d => !d.Name.StartsWith('.') && !d.Attributes.HasFlag(FileAttributes.Hidden))
+                .Where(d => !request.Samples || d.EnumerateFiles("*", SearchOption.AllDirectories).Any(f => request.Extensions.Any(x => f.Name.EndsWith(x, StringComparison.OrdinalIgnoreCase))))
                 .OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)
                 .Select(d => catalog.Describe(new FileEntry { Name = d.Name, Path = d.FullName, IsDirectory = true })));
             // index.json に書いた順に並べ、書いていない物は後ろに名前の順で並べる。
@@ -682,6 +684,9 @@ public sealed class ViewApi(Engine engine) : ViewService.ViewServiceBase
 {
     private static Result Ignored => new() { Status = P.Status.Ignored };
 
+    /// <summary>追っている時は、表示でずらす分を、覚える注視点から引いておく。</summary>
+    private static FreeCamera Unfollowed(FreeCamera camera, Vector3D by) => camera with { Target = camera.Target - by };
+
     public override Task<Result> SetView(ViewRequest r, ServerCallContext context)
     {
         if (r.HasFps || r.HasOccupancyLimit)
@@ -691,6 +696,7 @@ public sealed class ViewApi(Engine engine) : ViewService.ViewServiceBase
             var view = e.Session.Scene.View;
             if (r.HasActiveCamera) view = view with { ActiveCamera = Mapping.ParseOptionalId(r.ActiveCamera) };
             if (r.HasShowGrid) view = view with { ShowGrid = r.ShowGrid };
+            if (r.HasFollow) view = view with { Follow = r.Follow };
             if (r.HasShowAxes) view = view with { ShowAxes = r.ShowAxes };
             if (r.HasAmbientLight) view = view with { AmbientLight = r.AmbientLight };
             if (r.HasIndirectLight) view = view with { IndirectLight = r.IndirectLight };
@@ -803,8 +809,8 @@ public sealed class ViewApi(Engine engine) : ViewService.ViewServiceBase
         {
             CameraInput.Types.Kind.Orbit => FreeCameraControl.Orbit(view.FreeCamera, input.Dx, input.Dy, side),
             CameraInput.Types.Kind.Pan => FreeCameraControl.Pan(view.FreeCamera, input.Dx, input.Dy, side),
-            CameraInput.Types.Kind.Fit => e.View.Selection is { } chosen && e.View.Shown.Nodes.ContainsKey(chosen) ? FreeCameraControl.Fit(view.FreeCamera, e.View.Shown, chosen) : view.FreeCamera,
-            CameraInput.Types.Kind.Walk => FreeCameraControl.Walk(view.FreeCamera, input.Dx, input.Dy, side),
+            CameraInput.Types.Kind.Fit => e.View.Selection is { } chosen && e.View.Shown.Nodes.ContainsKey(chosen) ? Unfollowed(FreeCameraControl.Fit(view.FreeCamera, e.View.Shown, chosen), CameraFollow.Offset(e.Session.Scene, e.View.Shown, chosen)) : view.FreeCamera,
+                CameraInput.Types.Kind.Walk => FreeCameraControl.Walk(view.FreeCamera, input.Dx, input.Dy, side),
             _ => FreeCameraControl.Zoom(view.FreeCamera, input.Dx),
         };
         e.Session.SetView(view with { FreeCamera = camera });

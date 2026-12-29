@@ -90,6 +90,7 @@ public static class SceneSerializer
             ["view"] = new JsonObject
             {
                 ["activeCamera"] = scene.View.ActiveCamera?.ToString(),
+                ["follow"] = scene.View.Follow,
                 ["showGrid"] = scene.View.ShowGrid,
                 ["showAxes"] = scene.View.ShowAxes,
                 ["ambientLight"] = scene.View.AmbientLight,
@@ -247,6 +248,7 @@ public static class SceneSerializer
         {
             ActiveCamera = ReadId(view["activeCamera"]),
             ShowGrid = Get<bool>(view, "showGrid"),
+            Follow = view["follow"] is not null && Get<bool>(view, "follow"),
             ShowAxes = Get<bool>(view, "showAxes"),
             // 後から加えた項目なので、無いファイルも読む。
             AmbientLight = view["ambientLight"] is not null && Get<bool>(view, "ambientLight"),

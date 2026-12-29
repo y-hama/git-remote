@@ -1039,9 +1039,15 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidBodies
             var share = pb.Modulus / (pa.Modulus + pb.Modulus);
             var back = share * pa.Rule.Restitution * pa.Rule.Restitution + (1 - share) * pb.Rule.Restitution * pb.Rule.Restitution;
             var stiffness = pa.Modulus * pb.Modulus / (pa.Modulus + pb.Modulus);
-            foreach (var t in RigidContacts.Springs(m, Scale(m), near))
+            double Closing(Touch t) => -Vector3D.Dot(gb.VelocityAt(t.Point) - ga.VelocityAt(t.Point), t.Normal);
+            var made = RigidContacts.Springs(m, Scale(m), near).ToList();
+            // 面のばねがどれも近づかないのに角だけが近づく時は、角を点の衝突にする（BatchStep の Missed と同じ）。
+            if (m.Flat && made.All(t => Closing(t) <= rest)
+                && m.Points.Where(p => p.Gap <= near && Closing(p) > rest).ToList() is { Count: > 0 } met)
+                made = [.. met.Select(p => p with { Weight = 0.1 * Scale(m) / met.Count })];
+            foreach (var t in made)
             {
-                var closing = -Vector3D.Dot(gb.VelocityAt(t.Point) - ga.VelocityAt(t.Point), t.Normal);
+                var closing = Closing(t);
                 (impacts[m.First], impacts[m.Second]) = (Math.Max(impacts[m.First], closing), Math.Max(impacts[m.Second], closing));
                 springs.Add((m.First, m.Second, pa.Group, pb.Group, t.Point - ga.Motion.Position, t.Point - gb.Motion.Position, t.Point, t.Normal, stiffness * t.Weight, back, pa.Rule.FrictionWith(pb.Rule), rest));
             }
