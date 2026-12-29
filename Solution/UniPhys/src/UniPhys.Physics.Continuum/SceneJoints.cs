@@ -43,6 +43,8 @@ public static class SceneJoints
             SecondAxis = kind == JointKind.Ball ? (pose.Rotation * JointPoser.Lean(trait)).Rotate(Vector3D.UnitZ) : null,
             Motor = Motor(trait, default),
             Damping = trait.Real(kind == JointKind.Slide ? "shiftDamping" : "damping"),
+            Friction = kind == JointKind.Hinge ? trait.Real("dryFriction") : 0,
+            NoLoadSpeed = kind == JointKind.Hinge ? trait.Real("noLoadSpeed") : 0,
             Collides = trait.Text("contact") == "collide",
         };
         // 計算の誤差で端をわずかに越えた分は、許す。

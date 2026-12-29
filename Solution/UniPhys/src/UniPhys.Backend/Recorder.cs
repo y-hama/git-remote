@@ -48,9 +48,14 @@ public sealed class Recorder
     private readonly BlockingCollection<Image> images = [];
     private readonly ConcurrentBag<byte[]> recycled = [];
     private readonly Task writing;
+    private readonly double shutter;
     private SeriesRow before;
     private long written = -1;
     private int next;
+    /// <summary>露光の間に撮る時刻の数。</summary>
+    private const int ShutterSteps = 16;
+    /// <summary>次のフレームの露光の間に、ここまでに撮った物の様子。</summary>
+    private readonly List<(WorldView? World, double Time)> exposed = [];
     private volatile bool cancelled;
     private volatile Exception? failure;
 
@@ -66,6 +71,8 @@ public sealed class Recorder
         scene = session.Scene with { View = settings.Guides ? view : view with { ShowGrid = false, ShowAxes = false } };
         path = settings.Keys.IsEmpty ? null : new(settings.Keys);
         before = Now();
+        // 露光時間は、カメラを持つ物から撮る時だけある（道筋で撮る時は一瞬）。
+        shutter = path is null ? Camera.Of(before.World?.Place(scene) ?? scene).ExposureTime : 0;
         var video = new VideoWriter(settings.Path, settings.Width, settings.Height, settings.Fps, encoder);
         try
         {
@@ -91,6 +98,10 @@ public sealed class Recorder
             if (cancelled || failure is not null || session.State != RunState.Running)
                 return (false, true);
             var target = next < plan.Frames ? plan.TimeOf(next) : plan.End;
+            // 露光時間があるカメラは、フレームの時刻で終わる露光の間の時刻を順に撮る。露光は、フレームの間隔より長くはならない。
+            var open = next < plan.Frames ? Math.Min(shutter, plan.TimeOf(1) - plan.TimeOf(0)) : 0;
+            var parts = open > 0 ? ShutterSteps : 1;
+            target -= open * (parts - 1 - exposed.Count) / parts;
             // 刻みの倍数の時刻は、丸め誤差によらず、ちょうど着いたとみなす。
             var tolerance = 1e-9 * session.TimeStep + 1e-15 * Math.Abs(target);
             if (session.Time < target - tolerance)
@@ -105,13 +116,20 @@ public sealed class Recorder
                 Record(Now());
                 return (false, true);
             }
-            if (!slots.Wait(0))
+            var last = exposed.Count == parts - 1;
+            if (last && !slots.Wait(0))
                 return (true, false);
             var now = Now();
             var exact = Math.Abs(now.Time - target) <= tolerance;
+            var world = exact || now.World is null || before.World is null ? now.World
+                : WorldView.Between(before.World, now.World, Math.Clamp((target - before.Time) / (now.Time - before.Time), 0, 1));
+            // 動画の中の時刻。カメラの道筋は、この時刻で決める。
+            exposed.Add((world, (double)next / plan.Fps - (parts - exposed.Count - 1) * open / parts / settings.Speed));
+            if (!last)
+                continue;
             Record(exact ? now : before);
-            var world = exact || now.World is null || before.World is null ? now.World : WorldView.Between(before.World, now.World, (target - before.Time) / (now.Time - before.Time));
-            Draw(world, (double)next / plan.Fps);
+            Draw([.. exposed]);
+            exposed.Clear();
             next++;
         }
         return (false, false);
@@ -151,17 +169,21 @@ public sealed class Recorder
         }
     }
 
-    private void Draw(WorldView? world, double time)
+    private void Draw(IReadOnlyList<(WorldView? World, double Time)> times)
     {
-        var placed = world?.Place(scene) ?? scene;
-        var camera = (path is null ? Camera.Of(placed) : Camera.Of(path.At(time))).Contain(window.Width, window.Height, (double)settings.Width / settings.Height);
-        var progress = (next + 1.0) / plan.Frames;
+        var moments = times.Select(t =>
+        {
+            var placed = t.World?.Place(scene) ?? scene;
+            var camera = (path is null ? Camera.Of(placed) : Camera.Of(path.At(Math.Max(0, t.Time)))).Contain(window.Width, window.Height, (double)settings.Width / settings.Height);
+            return new LargeImage.Moment(placed, camera, t.World?.Surfaces, t.World?.Heat);
+        }).ToList();
+        var (progress, frame) = ((next + 1.0) / plan.Frames, (uint)next);
         LargeImage? image = null;
         queue(tracer =>
         {
             try
             {
-                image ??= new(placed, camera, settings.Width, settings.Height, settings.Samples, world?.Surfaces, recycled.TryTake(out var bytes) ? bytes : null, heat: world?.Heat);
+                image ??= new(moments, settings.Width, settings.Height, settings.Samples, recycled.TryTake(out var bytes) ? bytes : null, shot: frame);
                 if (failure is null && image.Next(tracer))
                     return true;
                 images.Add(image.Result);

@@ -81,10 +81,10 @@ public sealed partial class RayTracer
     /// 光速に近い物体と、温度を色で表した物体からは、間接光を求めない。
     /// </remarks>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static Float3 Walk(Float3 ray, int first, int paths, uint seed, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> table)
+    internal static Float3 Walk(Float3 ray, int first, int paths, uint seed, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> table, Float3 origin = default)
     {
         var total = new Float3(0f, 0f, 0f);
-        var (start, left, light, d) = (new Float3(0f, 0f, 0f), new Float3(1f, 1f, 1f), new Float3(0f, 0f, 0f), ray);
+        var (start, left, light, d) = (origin, new Float3(1f, 1f, 1f), new Float3(0f, 0f, 0f), ray);
         var (inside, length, bounces, on, mirrored) = (-1, 0f, 0, 1, 0);
         var (done, step) = (0, 0);
         while (done < paths)
@@ -98,6 +98,14 @@ public sealed partial class RayTracer
                 for (var i = 0; i < lights.IntLength; i++)
                     if (lights[i].Kind == LightKind.Surroundings && (lights[i].Volume != 0f || mirrored != 0))
                         light += left.Times(Background(d, lights, table));
+            // 影だけを受ける面に当たった道すじは、後ろの周りの光を受けて終える。影の光線はこの面に遮られるので、二重にならない。
+            var caught = on != 0 && shapes[id].Catcher != 0;
+            if (caught)
+            {
+                if (bounces > 0)
+                    light += left.Times(Background(d, lights, table));
+                on = 0;
+            }
             if (on != 0)
             {
                 ref var shape = ref shapes[id];
@@ -181,7 +189,7 @@ public sealed partial class RayTracer
             {
                 total += light;
                 done++;
-                (start, left, light, d) = (new Float3(0f, 0f, 0f), new Float3(1f, 1f, 1f), new Float3(0f, 0f, 0f), ray);
+                (start, left, light, d) = (origin, new Float3(1f, 1f, 1f), new Float3(0f, 0f, 0f), ray);
                 (inside, length, bounces, on, mirrored, step) = (-1, 0f, 0, 1, 0, 0);
             }
         }

@@ -54,10 +54,15 @@ public static class WaterScenarios
     /// 温度で粘りが変わる流体が、温度の違う2枚の壁の間を流れる速さの分布。理論との差の2乗平均を、理論の2乗平均で割った値を返す。
     /// </summary>
     /// <remarks>粘りは、熱い壁のそばで、冷たい壁のそばの 1/10。力のつり合い μ u' = g(c − z) を積分した値と比べる。</remarks>
-    public static double ThickeningFlow(WarmWaterSolverFactory create, int cells)
+    public static double ThickeningFlow(WarmWaterSolverFactory create, int cells, bool table = false)
     {
-        using var solver = create(new(1, 1, cells, 1.0 / cells, EdgeZ: FluidEdge.Wall), new(1, 0, 1, 1, 1), new(1, 0, 0),
-            new(1, 1, 0, p => 300 + p.Z, 300, 301) { Thickening = (1, 300) });
+        // table は、同じ粘性率を温度の表で与える。表の値は、水全体の平均の温度（300.5 K）での値に対する倍率として使う。
+        using var solver = create(new(1, 1, cells, 1.0 / cells, EdgeZ: FluidEdge.Wall), new(1, 0, 1, 1, table ? Math.Pow(10, -0.5) : 1), new(1, 0, 0),
+            new(1, 1, 0, p => 300 + p.Z, 300, 301)
+            {
+                Thickening = table ? null : (1, 300),
+                Curves = table ? new(null, new(Enumerable.Range(0, 101).Select(i => (300 + i * 0.01, Math.Pow(10, -i * 0.01)))), null) : null,
+            });
         while (solver.Time < 2)
             solver.Step();
         const int parts = 200;

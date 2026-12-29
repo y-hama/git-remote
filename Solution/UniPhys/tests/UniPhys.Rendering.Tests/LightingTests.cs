@@ -205,6 +205,36 @@ public class LightingTests(RayTracerFixture fixture) : IClassFixture<RayTracerFi
         Assert.True(up.Rgba[2] > up.Rgba[0] + 20, $"{up.Rgba[0]} {up.Rgba[1]} {up.Rgba[2]}");
     }
 
+    /// <summary>影だけを受ける面は、物の影の無い所では後ろの周りの光がそのまま写り、物の下では暗くなる。</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Shadow_catcher_shows_the_background_and_only_adds_shadows(bool indirect)
+    {
+        var card = Guid.Empty;
+        var scene = White("box", e =>
+        {
+            card = ((SceneEdit.AddObject)e[0]).Id;
+            e.Add(new SceneEdit.SetProperty(card, TraitKeys.Appearance, "material", new PropertyValue.Text("catcher")));
+        });
+        scene = scene with { View = scene.View with { Surroundings = Surroundings.Room, SurroundingsLux = 250, IndirectLight = indirect } };
+        // 周りの光は 250 lx で、値 0.5。
+        Assert.Equal(0.5, Centre(scene, Above), 0.01);
+        var ball = Guid.NewGuid();
+        var over = SceneEditor.Apply(scene, new SceneEdit.Batch(
+        [
+            new SceneEdit.AddObject(ball, "球", null, [TraitKeys.Shape, TraitKeys.Appearance]),
+            new SceneEdit.SetProperty(ball, TraitKeys.Shape, "kind", new PropertyValue.Text("sphere")),
+            new SceneEdit.SetProperty(ball, TraitKeys.Shape, "radius", new PropertyValue.Real(0.5)),
+            new SceneEdit.SetPose(ball, new(new(0, 0, 1.6), QuaternionD.Identity)),
+        ])).Scene;
+        // 球の下の点を、斜めから見る。
+        var slant = Camera.Of(new FreeCamera(new(0, 0, 0.1), 2.5, -Math.PI / 2, 0.35, 0.5));
+        // 一様な空では、真上の球が隠す割合は（半径 ÷ 中心までの距離）²。
+        Assert.Equal(0.5 * (1 - Math.Pow(0.5 / 1.5, 2)), Centre(over, slant), 0.015);
+        Assert.Equal(0.5, Centre(scene, slant), 0.01);
+    }
+
     [Fact]
     public void Lighting_settings_are_saved()
     {

@@ -301,7 +301,7 @@
   <data name="LearningAutonomyHint" xml:space="preserve"><value>明かりは動かせます。物を動かすと、初めから動きます</value></data>
   <data name="LearningFluidCheck" xml:space="preserve"><value>流体の計算で確認中 {0} 秒: 流体 {1} m、式 {2} m 進んだ。ずれ {3} m、向き {4}°</value></data>
   <data name="LearningFluidHint" xml:space="preserve"><value>映しているのは、水を格子で解く計算です。同じ方策を、学習で使う式の水でも動かして比べます。流体の計算は重いので、ゆっくり進みます</value></data>
-  <data name="LearningAutonomyStarted" xml:space="preserve"><value>学習結果で動かし始めました。明かりは、動かしている間も置き直せます</value></data>
+  <data name="LearningAutonomyStarted" xml:space="preserve"><value>学習結果で動かし始めました。周りの物は、動かしている間も置き直せます</value></data>
   <data name="LearningAutonomyStop" xml:space="preserve"><value>自律動作を止める</value></data>
   <data name="LearningAutonomyFailed" xml:space="preserve"><value>このシーンでは動かせません</value></data>
   <data name="LearningResults" xml:space="preserve"><value>学習結果…</value></data>
@@ -614,4 +614,38 @@
   <data name="RepeatPitch" xml:space="preserve"><value>間隔 [m]</value></data>
   <data name="RepeatTouching" xml:space="preserve"><value>すき間なし</value></data>
   <data name="RepeatRun" xml:space="preserve"><value>複製する</value></data>
+  <data name="DraftHeading" xml:space="preserve"><value>体に合わせて始める</value></data>
+  <data name="DraftHint" xml:space="preserve"><value>この体の関節から、そのまま実行できるコードを作ります。行動、観測、報酬、打ち切りが入ります。作った後に直せます。</value></data>
+  <data name="DraftAdvance" xml:space="preserve"><value>前へ進む</value></data>
+  <data name="DraftStand" xml:space="preserve"><value>立ち続ける</value></data>
+  <data name="DraftMake" xml:space="preserve"><value>コードを作る</value></data>
+  <data name="DraftTitle" xml:space="preserve"><value>コードの置き換え</value></data>
+  <data name="DraftMessage" xml:space="preserve"><value>今のコードを、体に合わせて作ったコードに置き換えます。今のコードは残りません。</value></data>
+  <data name="DraftReplace" xml:space="preserve"><value>置き換える</value></data>
+  <data name="VariationsButton" xml:space="preserve"><value>現実とのずれ…</value></data>
+  <data name="VariationsTitle" xml:space="preserve"><value>現実とのずれ</value></data>
+  <data name="VariationsNote" xml:space="preserve"><value>学習の時だけ、観測と指令に雑音や遅れを加えます。値は試しを始めるたびに、ユニットごとに引き直します。学習結果と一緒に保存します。何も無ければ、今までと同じ計算です。</value></data>
+  <data name="VariationsSensor" xml:space="preserve"><value>センサー（方策が受け取る値）</value></data>
+  <data name="VariationsAction" xml:space="preserve"><value>指令とモーター</value></data>
+  <data name="VariationsWhat" xml:space="preserve"><value>何がずれるか</value></data>
+  <data name="VariationsTarget" xml:space="preserve"><value>対象</value></data>
+  <data name="VariationsAll" xml:space="preserve"><value>すべて</value></data>
+  <data name="VariationsSpread" xml:space="preserve"><value>値の選び方</value></data>
+  <data name="VariationsFirst" xml:space="preserve"><value>下限・平均</value></data>
+  <data name="VariationsSecond" xml:space="preserve"><value>上限・偏差</value></data>
+  <data name="VariationsLow" xml:space="preserve"><value>下限</value></data>
+  <data name="VariationsHigh" xml:space="preserve"><value>上限</value></data>
+  <data name="VariationsMean" xml:space="preserve"><value>平均</value></data>
+  <data name="VariationsDeviation" xml:space="preserve"><value>標準偏差</value></data>
+  <data name="SpreadUniform" xml:space="preserve"><value>範囲で一様</value></data>
+  <data name="SpreadNormal" xml:space="preserve"><value>正規分布</value></data>
+  <data name="SpreadLogUniform" xml:space="preserve"><value>桁で一様</value></data>
+  <data name="VariationsAdd" xml:space="preserve"><value>＋ 追加…</value></data>
+  <data name="VariationsRemove" xml:space="preserve"><value>削除</value></data>
+  <data name="VariationsExample" xml:space="preserve"><value>例を入れる</value></data>
+  <data name="VariationsExampleHint" xml:space="preserve"><value>雑音、遅れ、モーターの強さの例を加えます。値は、使う機器の仕様や測定に合わせて直してください。</value></data>
+  <data name="VariationsClear" xml:space="preserve"><value>すべて外す</value></data>
+  <data name="VariationsClose" xml:space="preserve"><value>閉じる</value></data>
+  <data name="Compare_variations" xml:space="preserve"><value>現実とのずれの数</value></data>
+  <data name="VariationsBody" xml:space="preserve"><value>物と関節の性質</value></data>
 </root>

@@ -26,6 +26,18 @@ public static class JointPlanner
         public bool Fixed => node.Trait(TraitKeys.Dynamics)!.Text("model") == "fixed";
         public double Size => (shape.Max - shape.Min).Length;
 
+        /// <summary>ほかの2辺より 1.5 倍以上長い辺の向き。そういう辺が無ければ null。</summary>
+        public Vector3D? Long
+        {
+            get
+            {
+                var own = BodyShape.Of(node, Pose.Identity, meshes)!;
+                var side = own.Max - own.Min;
+                var sides = new[] { (side.X, Vector3D.UnitX), (side.Y, Vector3D.UnitY), (side.Z, Vector3D.UnitZ) }.OrderByDescending(a => a.Item1).ToArray();
+                return sides[0].Item1 >= 1.5 * sides[1].Item1 ? pose.Rotation.Rotate(sides[0].Item2) : null;
+            }
+        }
+
         /// <summary>表面を覆う小さな三角形の、中心と面積。</summary>
         public (Vector3D At, double Area)[] Surface => surface ??= Cover();
 
@@ -253,7 +265,11 @@ public static class JointPlanner
         var along = to.Center - (from.Fixed ? m.Point : from.Center);
         if (along.Length < 1e-9 * second.Size)
             along = Vector3D.UnitZ;
-        along = Tidy(along.Normalized(), first, second);
+        along = along.Normalized();
+        // 細長い物(腕や脚)は、中心を結ぶ向きではなく、自分の長い向きに伸びる。角に付けた脚でも、関節の軸が傾かない。
+        if (to.Pieces is [var only] && only.Long is { } length && Vector3D.Dot(length, along) is var share && Math.Abs(share) > 0.5)
+            along = share > 0 ? length : -length;
+        along = Tidy(along, first, second);
         if (kind != "hinge")
             return (m.Point, along);
         // 車輪のような平たい円は、面で触れていれば、自分の軸で回る。相手から半分はみ出していても、車輪の中心を通る軸にする。

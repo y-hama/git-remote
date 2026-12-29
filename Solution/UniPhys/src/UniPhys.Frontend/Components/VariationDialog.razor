@@ -1,0 +1,94 @@
+@inherits AppComponent
+@using System.Globalization
+@using UniPhys.Contracts
+@* 学習の時に加える、現実とのずれ。選べる量の一覧と説明は、バックエンドが返す。 *@
+
+@if (App.VariationsOpen && App.Setup is { } setup)
+{
+    <div class="modal"><div class="dialog variations" role="dialog" aria-modal="true" data-testid="variations-dialog">
+        <h2>@L["VariationsTitle"]<InfoMark Text="@L["VariationsNote"]" /></h2>
+        @for (var p = 0; p < 3; p++)
+        {
+            var part = p;
+            var kinds = setup.VariationKinds.Where(k => k.Part == part).ToList();
+            var rows = setup.Variations.Where(v => kinds.Any(k => k.Key == v.Quantity)).ToList();
+            <h3>@L[Sections[part]]</h3>
+            @if (rows.Count > 0)
+            {
+                <table>
+                    <tr><th>@L["VariationsWhat"]</th><th>@L["VariationsTarget"]</th><th>@L["VariationsSpread"]</th><th>@L["VariationsFirst"]</th><th>@L["VariationsSecond"]</th><th></th><th></th></tr>
+                    @foreach (var row in rows)
+                    {
+                        var kind = kinds.First(k => k.Key == row.Quantity);
+                        // 秒の値は、ミリ秒で見せる。
+                        var scale = kind.Unit == "s" ? 1000.0 : 1;
+                        <tr data-testid="variation-row">
+                            <td>@L[kind.Name]<InfoMark Text="@L[kind.Hint]" /></td>
+                            <td><input list="@Lists[part]" placeholder="@L["VariationsAll"]" value="@row.Target" data-testid="variation-target" @onchange="e => Change(() => row.Target = e.Value?.ToString() ?? string.Empty)" /></td>
+                            <td><select value="@row.Spread" data-testid="variation-spread" @onchange="e => Change(() => row.Spread = int.Parse((string)e.Value!, CultureInfo.InvariantCulture))">
+                                <option value="0">@L["SpreadUniform"]</option>
+                                <option value="1">@L["SpreadNormal"]</option>
+                                <option value="2">@L["SpreadLogUniform"]</option>
+                            </select></td>
+                            <td><input inputmode="decimal" data-testid="variation-low" title="@L[row.Spread == 1 ? "VariationsMean" : "VariationsLow"]" value="@Show(row.Low * scale)" @onchange="e => Number(e, x => row.Low = x / scale)" /></td>
+                            <td><input inputmode="decimal" data-testid="variation-high" title="@L[row.Spread == 1 ? "VariationsDeviation" : "VariationsHigh"]" value="@Show(row.High * scale)" @onchange="e => Number(e, x => row.High = x / scale)" /></td>
+                            <td>@(kind.Unit == "s" ? "ms" : kind.Unit)</td>
+                            <td><button data-testid="variation-remove" title="@L["VariationsRemove"]" aria-label="@L["VariationsRemove"]" @onclick="() => Change(() => setup.Variations.Remove(row))">×</button></td>
+                        </tr>
+                    }
+                </table>
+            }
+            <select class="add" @key="(part, setup.Variations.Count)" data-testid="@Adds[part]" value="" @onchange="e => Add((string)e.Value!)">
+                <option value="">@L["VariationsAdd"]</option>
+                @foreach (var k in kinds)
+                {
+                    <option value="@k.Key">@L[k.Name]</option>
+                }
+            </select>
+        }
+        <datalist id="variation-groups">@foreach (var g in setup.Groups) { <option value="@g"></option> }</datalist>
+        <datalist id="variation-acts">@foreach (var n in setup.Joints.Concat(setup.Bodies)) { <option value="@n"></option> }</datalist>
+        <div class="buttons">
+            <button data-testid="variation-example" title="@L["VariationsExampleHint"]" @onclick="Example">@L["VariationsExample"]</button>
+            <button data-testid="variation-clear" disabled="@(setup.Variations.Count == 0)" @onclick="() => Change(() => setup.Variations.Clear())">@L["VariationsClear"]</button>
+            <span class="spacer"></span>
+            <button data-testid="variation-close" @onclick="() => App.ShowVariations(false)">@L["VariationsClose"]</button>
+        </div>
+    </div></div>
+}
+
+@code {
+    private static readonly string[] Sections = ["VariationsSensor", "VariationsAction", "VariationsBody"];
+    private static readonly string[] Lists = ["variation-groups", "variation-acts", "variation-acts"];
+    private static readonly string[] Adds = ["variation-add-sensor", "variation-add-action", "variation-add-body"];
+
+    private static string Show(double value) => value.ToString("0.######", CultureInfo.InvariantCulture);
+
+    private async Task Change(Action change)
+    {
+        if (App.Setup is not { } now)
+            return;
+        change();
+        await App.SaveSetup(now);
+    }
+
+    private async Task Number(ChangeEventArgs e, Action<double> set)
+    {
+        if (double.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
+            await Change(() => set(value));
+    }
+
+    private Task Add(string key) => App.Setup?.VariationKinds.FirstOrDefault(k => k.Key == key) is { } kind
+        ? Change(() => App.Setup!.Variations.Add(new VariationData { Quantity = kind.Key, Target = "", Low = kind.Low, High = kind.High }))
+        : Task.CompletedTask;
+
+    /// <summary>試し始めるための例。実際の値は、使う機器の仕様や測定に合わせて直す。</summary>
+    private Task Example() => Change(() =>
+    {
+        (string Key, double Low, double High)[] example =
+            [("sensorNoise", 0, 0.02), ("sensorDelay", 0, 0.04), ("actionDelay", 0, 0.04), ("motorLag", 0.01, 0.04), ("motorStrength", 0.85, 1.15)];
+        foreach (var (key, low, high) in example)
+            if (App.Setup!.Variations.All(v => v.Quantity != key))
+                App.Setup.Variations.Add(new VariationData { Quantity = key, Target = "", Low = low, High = high });
+    });
+}

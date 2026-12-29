@@ -34,7 +34,11 @@ public sealed class CameraMonitors(Accelerator accelerator, Func<string, MeshBvh
             // 初めの1枚はカーネルの準備を含むため、負荷に数えない。
             var ready = tracer is not null;
             tracer ??= new(accelerator, meshes);
-            var image = tracer.Render(scene, Camera.Of(scene, node.Id), (int)Math.Round(camera.Real("width")), (int)Math.Round(camera.Real("height")), surfaces: surfaces, heat: s.World?.Heat);
+            var (eye, width, height) = (Camera.Of(scene, node.Id), (int)Math.Round(camera.Real("width")), (int)Math.Round(camera.Real("height")));
+            var image = tracer.Render(scene, eye, width, height, surfaces: surfaces, heat: s.World?.Heat);
+            // 開口があるカメラは、学習で使う画像と同じ数の開口の中の点を平均する。
+            for (var k = 1; eye.Aperture > 0 && k <= MonitorLensPoints; k++)
+                image = tracer.Refine(k, k == MonitorLensPoints, scene, eye, width, height, surfaces: surfaces, heat: s.World?.Heat) ?? image;
             shots.Add(new(node.Id, scene.CameraLabel(node.Id), image));
             if (ready)
                 (compute, transfer) = (compute + tracer.LastTimes.Compute, transfer + tracer.LastTimes.Transfer);
@@ -42,6 +46,8 @@ public sealed class CameraMonitors(Accelerator accelerator, Func<string, MeshBvh
         Shots = shots;
         return (compute, transfer);
     }
+
+    private const int MonitorLensPoints = 16;
 
     public void Dispose() => tracer?.Dispose();
 }

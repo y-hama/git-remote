@@ -301,7 +301,7 @@
   <data name="LearningAutonomyHint" xml:space="preserve"><value>You can move lights. Moving a body starts over</value></data>
   <data name="LearningFluidCheck" xml:space="preserve"><value>Fluid check at {0} s: moved {1} m in fluid, {2} m with formulas. Apart {3} m, turned {4}°</value></data>
   <data name="LearningFluidHint" xml:space="preserve"><value>The view shows the run with water solved on a grid. The same policy also runs in the formula water used for training. The fluid run is slow</value></data>
-  <data name="LearningAutonomyStarted" xml:space="preserve"><value>Running the learned result. You can move lights while it runs</value></data>
+  <data name="LearningAutonomyStarted" xml:space="preserve"><value>Running the learned result. You can move things around it while it runs</value></data>
   <data name="LearningAutonomyStop" xml:space="preserve"><value>Stop</value></data>
   <data name="LearningAutonomyFailed" xml:space="preserve"><value>Cannot run in this scene</value></data>
   <data name="LearningResults" xml:space="preserve"><value>Learned results…</value></data>
@@ -614,4 +614,38 @@
   <data name="RepeatPitch" xml:space="preserve"><value>Spacing [m]</value></data>
   <data name="RepeatTouching" xml:space="preserve"><value>touching</value></data>
   <data name="RepeatRun" xml:space="preserve"><value>Make copies</value></data>
+  <data name="DraftHeading" xml:space="preserve"><value>Start from this body</value></data>
+  <data name="DraftHint" xml:space="preserve"><value>Writes code that runs as is, from the joints of this body: actions, observations, reward and end of trial. Edit it afterwards.</value></data>
+  <data name="DraftAdvance" xml:space="preserve"><value>Move forward</value></data>
+  <data name="DraftStand" xml:space="preserve"><value>Keep standing</value></data>
+  <data name="DraftMake" xml:space="preserve"><value>Write code</value></data>
+  <data name="DraftTitle" xml:space="preserve"><value>Replace the code</value></data>
+  <data name="DraftMessage" xml:space="preserve"><value>The current code will be replaced by code written for this body. The current code is not kept.</value></data>
+  <data name="DraftReplace" xml:space="preserve"><value>Replace</value></data>
+  <data name="VariationsButton" xml:space="preserve"><value>Reality gap…</value></data>
+  <data name="VariationsTitle" xml:space="preserve"><value>Differences from reality</value></data>
+  <data name="VariationsNote" xml:space="preserve"><value>Adds noise and delays to observations and commands during training only. Values are redrawn for each unit at the start of every trial and saved with the learned result. With none, nothing changes.</value></data>
+  <data name="VariationsSensor" xml:space="preserve"><value>Sensors (what the policy receives)</value></data>
+  <data name="VariationsAction" xml:space="preserve"><value>Commands and motors</value></data>
+  <data name="VariationsWhat" xml:space="preserve"><value>What differs</value></data>
+  <data name="VariationsTarget" xml:space="preserve"><value>Target</value></data>
+  <data name="VariationsAll" xml:space="preserve"><value>All</value></data>
+  <data name="VariationsSpread" xml:space="preserve"><value>Distribution</value></data>
+  <data name="VariationsFirst" xml:space="preserve"><value>Low / mean</value></data>
+  <data name="VariationsSecond" xml:space="preserve"><value>High / deviation</value></data>
+  <data name="VariationsLow" xml:space="preserve"><value>Low</value></data>
+  <data name="VariationsHigh" xml:space="preserve"><value>High</value></data>
+  <data name="VariationsMean" xml:space="preserve"><value>Mean</value></data>
+  <data name="VariationsDeviation" xml:space="preserve"><value>Standard deviation</value></data>
+  <data name="SpreadUniform" xml:space="preserve"><value>Uniform</value></data>
+  <data name="SpreadNormal" xml:space="preserve"><value>Normal</value></data>
+  <data name="SpreadLogUniform" xml:space="preserve"><value>Log-uniform</value></data>
+  <data name="VariationsAdd" xml:space="preserve"><value>+ Add…</value></data>
+  <data name="VariationsRemove" xml:space="preserve"><value>Remove</value></data>
+  <data name="VariationsExample" xml:space="preserve"><value>Add an example set</value></data>
+  <data name="VariationsExampleHint" xml:space="preserve"><value>Adds sample noise, delay and motor values. Adjust them to the data of your hardware.</value></data>
+  <data name="VariationsClear" xml:space="preserve"><value>Remove all</value></data>
+  <data name="VariationsClose" xml:space="preserve"><value>Close</value></data>
+  <data name="Compare_variations" xml:space="preserve"><value>Reality-gap settings</value></data>
+  <data name="VariationsBody" xml:space="preserve"><value>Objects and joints</value></data>
 </root>

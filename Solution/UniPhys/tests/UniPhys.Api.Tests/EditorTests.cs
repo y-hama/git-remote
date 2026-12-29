@@ -1,4 +1,5 @@
 using UniPhys.Contracts;
+using UniPhys.Core;
 
 namespace UniPhys.Api.Tests;
 
@@ -95,5 +96,56 @@ public sealed class EditorTests : IDisposable
         await backend.Edit(false, new EditItem { Repeat = new() { Ids = { box.Id }, CountZ = 2 } });
         Assert.Contains((await backend.Scene.GetSceneAsync(new())).Nodes, n => Math.Abs(n.Position.Z - 1.05) < 1e-6);
         Assert.Equal(Status.Invalid, (await backend.Edit(false, new EditItem { Repeat = new() { Ids = { box.Id }, CountX = 2000 } })).Status);
+    }
+
+    [Fact]
+    public async Task Code_written_for_a_body_can_be_learned_as_it_is()
+    {
+        var body = await Place("胴");
+        await backend.Edit(false, new EditItem { SetTransform = new() { Id = body.Id, Size = new() { X = 0.6, Y = 0.3, Z = 0.1 } } });
+        await backend.Edit(false, new EditItem { SetTransform = new() { Id = body.Id, Position = new() { Z = 0.4 } } });
+        var leg = await Place("脚", new() { X = 3 });
+        await backend.Edit(false, new EditItem { SetTransform = new() { Id = leg.Id, Size = new() { X = 0.06, Y = 0.06, Z = 0.34 } } });
+        await backend.Edit(false, new EditItem { SetTransform = new() { Id = leg.Id, Position = new() { X = 0.2, Z = 0.17 } } });
+        foreach (var id in new[] { body.Id, leg.Id })
+            Assert.Equal(Status.Applied, (await backend.Edit(false, new EditItem { AddTrait = new() { Id = id, Trait = "dynamics" } })).Status);
+        var scene = await backend.Scene.GetSceneAsync(new());
+        var joined = await backend.Scene.ConnectAsync(new() { Ids = { body.Id, leg.Id }, Kind = "hinge", Name = "関節", BaseRevision = scene.Revision });
+        Assert.Equal(Status.Applied, joined.Result.Status);
+        await backend.Learning.ActAsync(new() { Action = LearningAction.LearningOpen });
+
+        Assert.Equal(Status.Applied, (await backend.Learning.DraftAsync(new() { Goal = 0 })).Status);
+        var code = (await backend.Learning.GetAsync(new())).Code;
+        Assert.Contains("actions.Angle(", code);
+        // 1行目は学習結果の名前になるので、体と目的が分かる。
+        Assert.StartsWith("// ", code);
+        Assert.Contains("が前へ進む", code.Split('\n')[0]);
+        var check = await backend.Learning.ActAsync(new() { Action = LearningAction.LearningCheck });
+        Assert.True(check.Result.Status == Status.Applied, check.Result.Message?.Ja);
+        // 書いたコードがある時は、確かめてから置き換える。
+        Assert.Equal(Status.ResetRequired, (await backend.Learning.DraftAsync(new() { Goal = 1 })).Status);
+        Assert.Equal(Status.Applied, (await backend.Learning.DraftAsync(new() { Goal = 1, Replace = true })).Status);
+        check = await backend.Learning.ActAsync(new() { Action = LearningAction.LearningCheck });
+        Assert.True(check.Result.Status == Status.Applied, check.Result.Message?.Ja);
+    }
+
+    [Fact]
+    public async Task A_leg_at_the_corner_of_a_body_gets_a_level_hinge()
+    {
+        var body = await Place("胴");
+        var leg = await Place("脚", new() { X = 3 });
+        foreach (var (id, size, at) in new[] { (body.Id, (0.6, 0.3, 0.1), (0.0, 0.0, 0.4)), (leg.Id, (0.06, 0.06, 0.34), (0.25, 0.12, 0.18)) })
+        {
+            await backend.Edit(false, new EditItem { SetTransform = new() { Id = id, Size = new() { X = size.Item1, Y = size.Item2, Z = size.Item3 } } });
+            await backend.Edit(false, new EditItem { SetTransform = new() { Id = id, Position = new() { X = at.Item1, Y = at.Item2, Z = at.Item3 } } });
+            await backend.Edit(false, new EditItem { AddTrait = new() { Id = id, Trait = "dynamics" } });
+        }
+        var scene = await backend.Scene.GetSceneAsync(new());
+        var made = await backend.Scene.ConnectAsync(new() { Ids = { body.Id, leg.Id }, Kind = "hinge", Name = "関節", BaseRevision = scene.Revision });
+        var joint = await Node(made.Joints.Single());
+        // 軸(関節の Z)は、脚の伸びる向きに垂直な、左右の向き。
+        var turn = QuaternionD.FromEuler(new(joint.Euler.X, joint.Euler.Y, joint.Euler.Z));
+        var axis = turn.Rotate(Vector3D.UnitZ);
+        Assert.Equal((0, 1, 0), (Math.Round(axis.X, 6), Math.Round(Math.Abs(axis.Y), 6), Math.Round(axis.Z, 6)));
     }
 }

@@ -45,6 +45,7 @@ service LearningService {
   rpc SetSource(PathRequest) returns (Result);       // 次の学習が引き継ぐ学習結果。空のパスは、初めから学ぶ
   rpc RunPlan(PathRequest) returns (Result);         // 学習の計画の段階を、順に裏で学ぶ
   rpc Give(CommandData) returns (Result);            // 動いている体に指示を与える。owner、name、value を使う
+  rpc Draft(DraftRequest) returns (Result);          // ユニットの体に合わせたコードを作って、今のコードと置き換える
 }
 service ViewService {
   rpc SetView(ViewRequest) returns (Result);
@@ -240,6 +241,27 @@ message LearningSetupData {
   repeated string body_ids = 12;
   repeated string joint_ids = 13;
   repeated string camera_ids = 14;
+  // 現実とのずれ（ばらつき）
+  repeated VariationData variations = 18;
+  // ここから下は Get だけが返す。選べるばらつきの一覧と、コードが名前を付けた観測のまとまり
+  repeated VariationKind variation_kinds = 19;
+  repeated string groups = 20;
+}
+message VariationData {
+  string quantity = 1;
+  string target = 2;   // 空ならすべて
+  int32 spread = 3;    // 0 は一様、1 は正規、2 は対数一様
+  double low = 4;      // 正規では平均
+  double high = 5;     // 正規では標準偏差
+}
+message VariationKind {
+  string key = 1;
+  int32 part = 2;      // 0 はセンサー、1 は指令とモーター、2 は物と関節の性質
+  Text name = 3;
+  Text hint = 4;
+  string unit = 5;
+  double low = 6;      // 加えた時の初めの値
+  double high = 7;
 }
 // OPEN は設定の画面を開き（編集の対象がユニットになる）、CLOSE は閉じる。RECOPY は今のシーンからユニットを作り直す。
 // CHECK はコードを1ユニットで確かめる。RUN は学習を始めて画面を閉じる。WATCH と UNWATCH は進捗表示の切り替え
@@ -247,6 +269,8 @@ enum LearningAction { LEARNING_OPEN = 0; LEARNING_CLOSE = 1; LEARNING_RECOPY = 2
 // kind は complete、signature、hover、check、tokens、definition、rename、format。offset はコードの先頭からの文字数
 message AssistRequest { string kind = 1; string code = 2; int32 offset = 3; string text = 4; }
 message AssistReply { string json = 1; }
+// goal: 0 は前へ進む、1 は立ち続ける。自分で書いたコードがある時は、replace が無ければ置き換えず RESET_REQUIRED を返す。
+message DraftRequest { int32 goal = 1; bool replace = 2; }
 message LearningRequest { LearningAction action = 1; }
 message LearningResult { Result result = 1; string report = 2; }
 message LearningData {

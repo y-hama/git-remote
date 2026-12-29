@@ -1,6 +1,7 @@
 ﻿using System.Collections.Immutable;
 using ILGPU.Runtime;
 using UniPhys.Core;
+using UniPhys.Physics.Common;
 
 namespace UniPhys.Physics.Continuum;
 
@@ -276,6 +277,7 @@ public sealed class SceneWorld : IWorld
                 {
                     Emissivity = warm.Real("emissivity"), Outside = new(warm.Real("surroundings"), warm.Real("transfer")),
                     Thickening = trait.Real("thickening") is > 0 and var tenfold ? (tenfold, warm.Real("temperature")) : null,
+                    Curves = WaterCurvesOf(scene, fluid.Node, trait, warm),
                 }, held: held, soft: wet, softBodies: [.. elastic.Where((_, k) => softPresent[k]).Select(i => i.Body)]);
             foreach (var i in rigid.Concat(elastic))
                 if (i.Shape.HalfThickness < water.CellSize * (i.Body.Fixed ? 0.75 : 1.5))
@@ -319,16 +321,30 @@ public sealed class SceneWorld : IWorld
         var regions = filled.Select(n => Region(scene, n, meshes)).ToArray();
         if (filled.FirstOrDefault(n => Lifetime.Of(n) != Lifetime.Always) is { } passingGas)
             throw new WorldException(new(passingGas.Id, null, new($"「{passingGas.Name}」は気体の領域なので、現れる時刻や消える時刻を決められません。気体だけが突然現れたり消えたりすることは、現実に無いためです", $"\"{passingGas.Name}\" is a gas region and cannot appear or disappear; gas does not come from nowhere")));
-        if (regions.Length > 0 && (fluid is not null || elastic.Length > 0 && field is not ElasticField))
-            throw new WorldException(new(filled[0].Id, null, new($"「{filled[0].Name}」を計算できません。気体のあるシーンでは、流体と、MPM で解く弾性体はまだ動かせません", $"\"{filled[0].Name}\" cannot be computed; a gas cannot be combined yet with a fluid or with elastic bodies solved by MPM")));
+        if (regions.Length > 0 && elastic.Length > 0 && field is not ElasticField)
+            throw new WorldException(new(filled[0].Id, null, new($"「{filled[0].Name}」を計算できません。気体のあるシーンでは、MPM で解く弾性体はまだ動かせません", $"\"{filled[0].Name}\" cannot be computed; a gas cannot be combined yet with elastic bodies solved by MPM")));
         if (regions.Length > 0 && solids is not null)
         {
             gases = new(regions, [.. rigid.Select(i => i.Shape)], solids);
+            if (water is not null)
+            {
+                gases.Submerged = true;
+                var (parts, width) = water.Wetness();
+                gases.Flood(parts, width, start: true);
+                water.Air = gases.Gauge;
+            }
             if (field is ElasticField soft)
             {
                 // 表面に圧力を受けるので、どの弾性体も常に格子で解く。
                 soft.Wet();
+                flooding = water?.Filled();
                 Squeeze(0);
+                // 水の中では、水が自分の刻みの中で弾性体を何度も進める。表面が動くたびに力を求め直す。
+                soft.Stepped = elapsed =>
+                {
+                    squeezed = (squeezed.Momentum + gases.Given.Force * elapsed, squeezed.Angular + gases.Given.Moment * elapsed);
+                    Squeeze(elapsed);
+                };
             }
         }
         grouped = [.. joints.Select(j => j.Node.Id).Where(id => scene.UnifiedRoot(id) is not null)];
@@ -524,20 +540,21 @@ public sealed class SceneWorld : IWorld
             acting = Follow(acting, wanted, TimeStep);
             DriveJoints();
         }
+        if (gases is not null && field is ElasticField)
+            flooding = water?.Filled();
         // 弾性体があれば、剛体も一緒に進む。
         if (water is not null)
             water.Run(TimeStep);
         else if (field is not null)
-        {
             field.Step();
-            if (gases is not null)
-            {
-                squeezed = (squeezed.Momentum + gases.Given.Force * TimeStep, squeezed.Angular + gases.Given.Moment * TimeStep);
-                Squeeze(TimeStep);
-            }
-        }
         else
             motion?.Run(TimeStep);
+        if (gases is { Submerged: true })
+        {
+            var (parts, width) = water!.Wetness();
+            gases.Flood(parts, width);
+        }
+        gases?.Flow(TimeStep);
         heat?.Run(TimeStep);
         steps++;
         if (field?.Crushed == true || field?.Failed == true && pressed.Max() > RigidLimit.Bound)
@@ -557,11 +574,15 @@ public sealed class SceneWorld : IWorld
     /// <summary>気体が弾性体に与えた、運動量と原点のまわりの角運動量。</summary>
     private (Vector3D Momentum, Vector3D Angular) squeezed;
 
+    /// <summary>水のある升の中か。今のステップの初めの水の姿。</summary>
+    private Func<Vector3D, bool>? flooding;
+
     /// <summary>気体の圧力を、弾性体の表面に加える。</summary>
     private void Squeeze(double elapsed)
     {
         IMatter matter = (ElasticField)field!;
-        matter.Press(gases!.Press(matter.Read(), p => Enumerable.Range(0, rigid.Length).Any(i => solids!.Present(i) && solids.Distance(i, p) < 0), elapsed));
+        // 水に接する面の圧力は、水の圧力の計算が伝える。気体は、剛体にも水にも覆われていない面に加える。
+        matter.Press(gases!, gases!.Press(matter.Read(), p => flooding?.Invoke(p) == true || Enumerable.Range(0, rigid.Length).Any(i => solids!.Present(i) && solids.Distance(i, p) < 0), elapsed));
     }
 
     /// <summary>条件の判定に今の状態を知らせ、決まった出入りと動きを、それぞれの計算に伝える。time だけ進む前に呼ぶ。</summary>
@@ -853,6 +874,26 @@ public sealed class SceneWorld : IWorld
         return 0.5 * around / rigid.Where(i => !i.Body.Fixed).Select(i => i.Body.Material.Density).DefaultIfEmpty(double.PositiveInfinity).Min();
     }
 
+    /// <summary>媒質の中を回りながら進む球の、表面の速さ ÷ 進む速さ の最大。回る球が無ければ null。</summary>
+    private double? SpinRatio()
+    {
+        if (motion is null)
+            return null;
+        double? most = null;
+        foreach (var (i, item) in rigid.Index())
+        {
+            if (item.Body.Fixed || item.Body.Exact is not var (solid, _) || solid.Form.Kind != SolidKind.Sphere)
+                continue;
+            var (velocity, angular) = motion.Speed(i);
+            var relative = velocity - surrounding.Flow;
+            // ほぼ止まっている物と、回っていない物は数えない。
+            if (relative.Length < 1 || angular.Length * solid.Form.Size.X < 0.01 * relative.Length)
+                continue;
+            most = Math.Max(most ?? 0, solid.Form.Size.X * Vector3D.Cross(angular, relative).Length / (relative.Length * relative.Length));
+        }
+        return most;
+    }
+
     private IEnumerable<Approximation> Approximations(double fastest)
     {
         const double light = 299_792_458;
@@ -876,6 +917,43 @@ public sealed class SceneWorld : IWorld
                 new($"ヤング率、重さ、ぶつかった速さから見積もった変形 ÷ 大きさ。最大は「{worst.Node.Name}」", $"Deformation ÷ size estimated from Young's modulus, weight and impact speed; largest for \"{worst.Node.Name}\""), ratio, RigidLimit.Bound)
             {
                 Advice = new($"「{worst.Node.Name}」は剛体とみなすには柔らかすぎます。「変形」を「弾性体」にするか、ヤング率を見直してください", $"\"{worst.Node.Name}\" is too soft to be treated as rigid. Set its deformation to Elastic, or its Young's modulus to that of the real material"),
+            };
+        }
+        // 見積もった変形 × ヤング率が降伏応力を超える剛体は、実際にはへこむか曲がる。
+        var denting = bending.Where(r => r.Item.Body.Material.Plasticity is not null)
+            .Select(r => (r.Item, Ratio: r.Ratio * r.Item.Body.Material.Young / r.Item.Body.Material.Plasticity!.Yield)).Where(r => r.Ratio > 1).ToArray();
+        if (denting.Length > 0)
+        {
+            var (worst, ratio) = denting.MaxBy(r => r.Ratio);
+            yield return new(new("剛体の、省いた塑性変形", "Neglected yielding of rigid bodies"), new("へこまない、曲がらない（硬さ → ∞）", "No dents or bends (stiffness → ∞)"),
+                new($"見積もった応力 ÷ 降伏応力。最大は「{worst.Node.Name}」", $"Estimated stress ÷ yield strength; largest for \"{worst.Node.Name}\""), ratio, 1)
+            {
+                Advice = new($"「{worst.Node.Name}」は、ぶつかるとへこむか曲がる見込みですが、剛体では出ません。「変形」を「弾性体」にしてください（計算は遅くなります）", $"\"{worst.Node.Name}\" is expected to dent or bend, which a rigid body cannot. Set its deformation to Elastic (slower)"),
+            };
+        }
+        if (elastic.FirstOrDefault(i => i.Body.Material.Plasticity is not null) is { } yielding)
+            yield return new(new("降伏して戻らない変形", "Permanent (plastic) deformation"), new("ミーゼスの降伏条件と等方硬化。速さや温度で降伏応力は変わらない", "Von Mises yield with isotropic hardening; the yield strength does not depend on rate or temperature"),
+                new($"降伏応力 ÷ ヤング率（「{yielding.Node.Name}」）。塑性の流れの向きの近似の相対誤差は、この程度。失う弾性エネルギーは全部熱にする（実際は約1割が材料の中の欠陥に残る）", $"Yield strength ÷ Young's modulus (\"{yielding.Node.Name}\"), the order of the relative error of the flow direction. All lost elastic energy becomes heat (in reality about a tenth stays in defects)"),
+                yielding.Body.Material.Plasticity!.Yield / yielding.Body.Material.Young, 0.05);
+        var cracking = bending.Where(r => r.Item.Body.Material.Fracture is not null)
+            .Select(r => (r.Item, Ratio: r.Ratio * r.Item.Body.Material.Young / r.Item.Body.Material.Fracture!.Strength)).Where(r => r.Ratio > 1).ToArray();
+        if (cracking.Length > 0)
+        {
+            var (worst, ratio) = cracking.MaxBy(r => r.Ratio);
+            yield return new(new("剛体の、省いた破壊", "Neglected breaking of rigid bodies"), new("割れない（硬さ → ∞）", "No breaking (stiffness → ∞)"),
+                new($"見積もった応力 ÷ 引張強さ。最大は「{worst.Node.Name}」", $"Estimated stress ÷ tensile strength; largest for \"{worst.Node.Name}\""), ratio, 1)
+            {
+                Advice = new($"「{worst.Node.Name}」は、ぶつかると割れる見込みですが、剛体では割れません。「変形」を「弾性体」にしてください（計算は遅くなります）", $"\"{worst.Node.Name}\" is expected to break, which a rigid body cannot. Set its deformation to Elastic (slower)"),
+            };
+        }
+        if (field is not null && elastic.Where(i => i.Body.Material.Fracture is not null).ToArray() is { Length: > 0 } brittle)
+        {
+            // 格子が粗いと強さを下げて割れ方を表すので、下げた割合が最も大きい物を示す。
+            var (weakened, lost) = brittle.Select(i => (i.Node.Name, Lost: 1 - GprSolver<float, Fp32>.Strength(i.Body.Material, i.Body.Material.Fracture!, GprSolver<float, Fp32>.CrackWidth * field.CellSize) / i.Body.Material.Fracture!.Strength)).MaxBy(x => x.Lost);
+            yield return new(new("ひびと割れ方", "Cracks and breaking"), new($"ひびは格子{GprSolver<float, Fp32>.CrackWidth}個分の幅の帯とし、割るのに要るエネルギーを保つ。割れた面は格子の細かさで描き、同じ物体のかけらどうしは、触れるとくっついて動く", $"A crack is a band {GprSolver<float, Fp32>.CrackWidth} cells wide that keeps the fracture energy. Broken surfaces are drawn at grid resolution, and pieces of one body move together where they touch"),
+                new($"格子が粗いために下げた引張強さの割合（「{weakened}」）", $"Fraction by which the tensile strength is lowered because the grid is coarse (\"{weakened}\")"), lost, 0.05)
+            {
+                Advice = lost > 0.05 ? new($"「{weakened}」は、実物より弱い力で割れます。細かさを上げるか、物体を小さくしてください", $"\"{weakened}\" breaks at a lower load than the real material. Use a finer grid or a smaller body") : null,
             };
         }
         var chosen = elastic.Concat(rigid).Where(i => i.Model == "auto").ToArray();
@@ -937,8 +1015,9 @@ public sealed class SceneWorld : IWorld
                     Advice = new("最も冷えた所の粘りは、計算できる上限を超えています。固まったはずの所も、実際より速く流れます", "The coldest part is thicker than can be computed and creeps faster than in reality"),
                 };
             if (water.Heat is { } warm)
-                yield return new(new("流体の温度", "Temperature of the fluid"), new("膨張は、浮き沈みにだけ効くとみなす（ブシネスク近似）。膨張率は温度で変わらず、蒸発、沸騰、凍結は扱わない", "Expansion acts only through buoyancy (Boussinesq); constant expansion; no evaporation, boiling or freezing"),
-                    new("膨張率 × 今までの温度の幅", "Expansion × range of temperature so far"), warm.Expansion * (water.Range.High - water.Range.Low), WaterLimit.SwellingBound)
+                yield return new(new("流体の温度", "Temperature of the fluid"), new((warm.Curves?.Density is null ? "膨張率は温度で変わらない。" : "密度は温度の表から読む。") + "体積の変化は浮き沈みにだけ効くとみなし（ブシネスク近似）、比熱は温度で変えない。蒸発、沸騰、凍結は扱わない",
+                        (warm.Curves?.Density is null ? "Constant expansion. " : "Density follows the temperature table. ") + "Volume change acts only through buoyancy (Boussinesq) and specific heat is constant; no evaporation, boiling or freezing"),
+                    new("今までの温度の幅で体積が変わる割合", "Change of volume over the temperature range so far"), Swelled(warm, water.Range.Low, water.Range.High), WaterLimit.SwellingBound)
                 {
                     Advice = new("温度の差が大きすぎて、水が膨らんで体積が増える動きを無視できません", "The temperature range is too large to neglect the growth in volume of the fluid"),
                 };
@@ -980,17 +1059,17 @@ public sealed class SceneWorld : IWorld
             yield return SceneMagnets.NoElectric;
         if (gases is not null)
         {
-            var sound = Enumerable.Range(0, gases.Count).Min(g => GasSpeed(filled[g], gases.Temperature(g)));
+            var sound = Enumerable.Range(0, gases.Count).Min(g => Math.Sqrt(gases.Ratio(g) * GasAdiabat.Air * gases.Temperature(g)));
             yield return new(new($"気体（{gases.Count}個）", $"Gas ({gases.Count})"), new("圧力がどこでも同じになる極限（音速 → ∞）。理想気体で、熱の出入りは無い（断熱）", "Uniform pressure (speed of sound → ∞); ideal gas without heat exchange (adiabatic)"),
                 new("最も速いピストンの速さ ÷ 音速（空気の仲間とみなした目安）", "Fastest piston ÷ speed of sound (taking the gas to be as heavy as air)"), gases.Fastest / sound, 0.1)
             {
                 Advice = new("ピストンが速すぎて、気体の中の音波や衝撃波を無視できません", "The piston is too fast to neglect sound and shock waves in the gas"),
             };
             for (var g = 0; g < gases.Count; g++)
-                yield return new(new($"「{filled[g].Name}」の密閉", $"Seal of \"{filled[g].Name}\""), new("領域の端と、端を横切る物体との間から、気体は漏れない", "No gas leaks between the edge of the region and the bodies that cross it"),
-                    new("ピストンが領域から抜けていれば 1", "1 when the piston has left the region"), gases.Crossed[g] && gases.Open(g) == 0 ? 1 : 0, 0.5)
+                yield return new(new($"「{filled[g].Name}」の密閉", $"Seal of \"{filled[g].Name}\""), new("領域の端と、端を横切る物体との間から、気体は漏れない。物体が外へ抜けた面は口になり、損失の無い流れ（気体定数は空気）で出入りする", "No gas leaks between the edge of the region and the bodies that cross it. A face a body has left becomes a mouth with loss-free flow (gas constant of air)"),
+                    new("開いた口があれば 1", "1 when a mouth is open"), gases.Mouth(g) > 0 ? 1 : 0, 0.5)
                 {
-                    Advice = new($"「{filled[g].Name}」からピストンが抜けました。実際には気体が漏れます。領域を高くしてください", $"The piston has left \"{filled[g].Name}\"; in reality the gas would leak. Make the region taller"),
+                    Advice = new($"「{filled[g].Name}」に口が開いています。出入りの速さは損失の無いノズルとして求め、実際より数割速いことがあります", $"\"{filled[g].Name}\" has an open mouth; the flow is that of a loss-free nozzle and can be tens of percent faster than real"),
                 };
         }
         if (magnets is not null)
@@ -1020,15 +1099,30 @@ public sealed class SceneWorld : IWorld
                 new("(最も速い物体の速さ ÷ 光速)²", "(Fastest body ÷ speed of light)²"), fastest * fastest / (light * light), 1e-4);
         if (surrounding.Kind != MediumKind.Vacuum && rigid.Length > 0)
         {
+            var plates = rigid.Any(i => !i.Body.Fixed && i.Body.Exact is var (solid, _) && solid.Form.Kind == SolidKind.Box
+                && Aerodynamics<double, Fp64>.IsPlate(new() { Kind = (int)SolidKind.Box, Size = new(solid.Form.Size.X, solid.Form.Size.Y, solid.Form.Size.Z) }));
             yield return new(new("周りの媒質の力", "Forces from the surrounding medium"),
                 new("流れは解かず、物ごとの式で求める。球の抗力は Clift–Gauvin と Morrison の式（測定との差は数 %、Re 10⁵ 以上は 10～25 %）。ほかの形は、面にまっすぐ当たる時が Hoerner の測定値、斜めの時は推定で 30 % ほどの差がありうる。物の後ろの風よけ、地面の近くの効果、表面の粗さ（球の縫い目やくぼみ）、渦による揺れは無い。媒質は物に押しのけられても動かない",
                     "Flow is not solved; per-body formulas. Sphere drag: Clift–Gauvin and Morrison (a few % from measurements, 10–25% above Re 1e5). Other shapes: Hoerner's values for flow square on a face; about 30% possible at other angles (estimate). No shielding by other bodies, ground effect, surface roughness (seams, dimples) or vortex shedding. The medium does not move when pushed"),
                 new("測定にもとづく式", "Formulas from measurements"));
-            yield return new(new("付加質量（加速する時に周りを動かす分）", "Added mass (the medium dragged along when accelerating)"), new("省く", "Left out"),
+            yield return new(new("付加質量（加速する時に周りを動かす分）", "Added mass (the medium dragged along when accelerating)"), new("薄い板だけ入れ、ほかは省く", "Included for thin plates only; left out otherwise"),
                 new("0.5 × 媒質の密度 ÷ 物の密度（球の値）の最大", "Largest 0.5 × medium density ÷ body density (value for a sphere)"), AddedMass(), 0.05)
             {
                 Advice = new("軽い物や水の中では、加速の速さが実際より大きくなります", "For light bodies or in water, accelerations come out larger than in reality"),
             };
+            if (plates)
+                yield return new(new("薄い板の舞い方", "How thin plates fall and flutter"),
+                    new("落ちる板の研究の式（Andersen, Pesavento & Wang (2005)）を3次元に広げ、付加質量を含む。水中の板3枚の測定と、揺れる・回るの別は合うが、速さは最大約 3 割、回る速さは最大約 5 割の差。空気中の板と正方形に近い板は、測定と比べていない。板が何かに触れている間と、つないだ板は、付加質量を省く",
+                        "Falling-plate model (Andersen, Pesavento & Wang 2005) extended to 3D, with added mass. Matches flutter vs. tumble for three plates measured in water; speeds differ by up to about 30%, rotation rates by up to about 50%. Not compared for plates in air or near-square plates. Added mass is left out while a plate touches something or is joined"),
+                    new("測定にもとづく式", "Formulas from measurements"));
+            if (SpinRatio() is { } spin)
+                yield return new(new("回る球の曲がる力", "Force curving a spinning ball"),
+                    new("回る球技の球の測定式（Sawicki ほか (2003)）。今の投球の追跡測定（Nathan (2008)）とは、回転の比 0.3 以下でよく合う。風洞の古い測定（Briggs (1959)）の元の値より、曲がりは約 5 割大きい。縫い目の向きの違いと、滑らかな球で向きが逆になる現象は表さない",
+                        "Measured fit for spinning sports balls (Sawicki et al. 2003). Agrees well with modern pitch tracking (Nathan 2008) for spin ratios up to 0.3. Curves about 50% more than the original 1959 wind-tunnel values (Briggs). Seam orientation and the reversed force on smooth spheres are not represented"),
+                    new("回る球の、表面の速さ ÷ 進む速さ の最大", "Largest surface speed ÷ flight speed of a spinning ball"), spin, 0.3)
+                {
+                    Advice = new("回転が速く、測定で確かめた範囲の外です。曲がる力の誤差は大きくなりえます", "The spin is faster than the range checked against measurements; the error of the curving force may be larger"),
+                };
         }
         if (gravity != Vector3D.Zero)
             yield return new(new("一様な重力", "Uniform gravity"), new("遠くの大きな天体の引力を一様とみなす", "Pull of a large distant body taken as uniform"), new("シーンの設定", "Scene setting"));
@@ -1081,15 +1175,17 @@ public sealed class SceneWorld : IWorld
         var applied = driven + pushing + ((field?.Driven ?? default) - settled);
         var flows = appeared + applied;
         var (pushed, turned) = motion?.Outside ?? default;
-        var (fallen, swept) = field?.Outside ?? water?.Outside ?? default;
-        (fallen, swept) = (fallen + squeezed.Momentum, swept + squeezed.Angular);
+        // 弾性体と水の両方があれば、外から受ける分は両方にある（水と弾性体の間のやり取りは、打ち消し合う）。
+        var (fallen, swept) = field?.Outside ?? default;
+        var (poured, spun) = water?.Outside ?? default;
+        (fallen, swept) = (fallen + poured + squeezed.Momentum, swept + spun + squeezed.Angular);
         var (outMomentum, outAngular) = (pushed + fallen, turned + swept);
         var (heat, potential) = ((motion?.Heat ?? 0) + (field?.Heat ?? 0) + (magnets?.Heat ?? 0), b.Potential + FieldEnergy);
         var work = (magnets?.Work ?? 0) + (motion?.Work ?? 0);
         if (water is not null)
         {
             // 失われたエネルギーは戻らない。増えた分は、誤差として残る。
-            churned = Math.Max(churned, a.KineticEnergy + firstPotential + flows.Energy + work - b.KineticEnergy - potential - heat);
+            churned = Math.Max(churned, a.KineticEnergy + a.ElasticEnergy + firstPotential + flows.Energy + work - b.KineticEnergy - b.ElasticEnergy - potential - heat);
             heat += churned;
         }
         // 外から自由な物が受けた分。置き直し続ける物の中で打ち消し合う分は、除く。
@@ -1134,7 +1230,9 @@ public sealed class SceneWorld : IWorld
         if (node.Trait(TraitKeys.Dynamics) is not null || BodyShape.Of(node, scene.WorldPose(node.Id), meshes)?.Exact is not { Shape: { Form: { Kind: SolidKind.Box or SolidKind.Cylinder } form } } exact)
             throw new WorldException(new(node.Id, null, new($"「{node.Name}」の形状を直方体か円柱にし、「力学」の特性を外してください。気体は、動かない領域を満たします", $"\"{node.Name}\" must be a box or cylinder without the Dynamics trait; a gas fills a region that does not move")));
         var round = form.Kind == SolidKind.Cylinder;
-        return new(exact.Pose, round ? new(form.Size.X, form.Size.X, form.Size.Y) : form.Size, round, trait.Real("pressure"), trait.Real("temperature"), trait.Real("ratio"), trait.Real("outside"));
+        var law = trait.Text("medium") == "air" && Materials.Read(scene, "air", "capacity") is { Entry.Table: { IsEmpty: false } table }
+            ? new GasAdiabat(new(table), GasAdiabat.Air, trait.Real("temperature")) : null;
+        return new(exact.Pose, round ? new(form.Size.X, form.Size.X, form.Size.Y) : form.Size, round, trait.Real("pressure"), trait.Real("temperature"), trait.Real("ratio"), trait.Real("outside")) { Law = law };
     }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Scene, Tuple<Dictionary<(string, string), double>, Dictionary<(string, string), double>>> frictionPairs = new();
@@ -1163,7 +1261,11 @@ public sealed class SceneWorld : IWorld
         var spin = dynamics.Vector("angularVelocity");
         var velocity = dynamics.Vector("velocity");
         // 剛体のヤング率は、触れた面の力の分け方にだけ使う。
-        var material = new ElasticMaterial(dynamics.Real("density"), dynamics.Real("young"), dynamics.Real("poisson"));
+        var material = new ElasticMaterial(dynamics.Real("density"), dynamics.Real("young"), dynamics.Real("poisson"))
+        {
+            Plasticity = dynamics.Real("yield") is > 0 and var yield ? new(yield, dynamics.Real("hardening"), dynamics.Real("tensileStrength")) : null,
+            Fracture = dynamics.Real("fractureEnergy") is > 0 and var energy && dynamics.Real("tensileStrength") is > 0 and var strength ? new(strength, energy, dynamics.Real("elongation")) : null,
+        };
         var world = scene.WorldPose(node.Id);
         var body = new ContinuumBody(material, shape.Contains, shape.Min, shape.Max, p => velocity + Vector3D.Cross(spin, p - shape.Center))
         {
@@ -1183,7 +1285,23 @@ public sealed class SceneWorld : IWorld
         return conductivity is null && capacity is null ? null : new(trait.Real("temperature"), conductivity, capacity);
     }
 
-    private static double GasSpeed(SceneObject gas, double temperature) => Math.Sqrt(gas.Trait(TraitKeys.Gas)!.Real("ratio") * 287 * temperature);
+    /// <summary>流体の、材質の値に従っていて温度の表がある性質。値を直接変えた項目は、温度によらない値として使う。</summary>
+    private static WaterCurves? WaterCurvesOf(Scene scene, SceneObject node, Trait dynamics, Trait heat)
+    {
+        var material = Materials.Of(node);
+        HeatCurve? Curve(Trait trait, string follows, string key) => trait.Follows(follows) && Materials.Read(scene, material, key)?.Entry.Table is { IsEmpty: false } table ? new(table) : null;
+        var curves = new WaterCurves(Curve(dynamics, "expansion", "density"), Curve(dynamics, "viscosity", "viscosity"), Curve(heat, "conductivity", "conductivity"));
+        return curves is { Density: null, Viscosity: null, Conductivity: null } ? null : curves;
+    }
+
+    /// <summary>low から high までの温度で、流体の体積が変わる割合の最も大きいもの。</summary>
+    private static double Swelled(WaterHeat heat, double low, double high)
+    {
+        if (heat.Curves?.Density is not { } density)
+            return Math.Abs(heat.Expansion) * (high - low);
+        double[] seen = [.. Enumerable.Range(0, 101).Select(i => density.At(low + (high - low) * i / 100))];
+        return (seen.Max() - seen.Min()) / seen.Max();
+    }
 
     private static double Volume(BodyShape s) => (s.Max.X - s.Min.X) * (s.Max.Y - s.Min.Y) * (s.Max.Z - s.Min.Z);
 

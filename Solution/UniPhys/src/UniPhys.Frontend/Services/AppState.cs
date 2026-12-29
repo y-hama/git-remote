@@ -91,6 +91,8 @@ public sealed partial class AppState : BackgroundService
                 return;
             latest.Code = now.Code;
             (latest.Units, latest.Speed, latest.TrialTime, latest.Every, latest.ImageSize, latest.Seed, latest.Fluid, latest.Method) = (now.Units, now.Speed, now.TrialTime, now.Every, now.ImageSize, now.Seed, now.Fluid, now.Method);
+            latest.Variations.Clear();
+            latest.Variations.Add(now.Variations);
             Setup = latest;
             Changed?.Invoke();
         }
@@ -107,6 +109,29 @@ public sealed partial class AppState : BackgroundService
             await LoadSetup();
         CodeTab = code;
         Changed?.Invoke();
+    }
+
+    /// <summary>体に合わせたひな形のコードを作る。自分で書いたコードがある時は、置き換えてよいか確かめる。</summary>
+    public async Task DraftCode(int goal, bool replace = false)
+    {
+        try
+        {
+            if (Setup is { } edited && !await SaveSetup(edited))
+                return;
+            var result = await learning.DraftAsync(new() { Goal = goal, Replace = replace });
+            if (result.Status == Contracts.Status.ResetRequired)
+                Confirm(new(L["DraftTitle"], L["DraftMessage"], L["DraftReplace"], () => DraftCode(goal, true)));
+            else if (result.Status == Contracts.Status.Applied)
+                await LoadSetup();
+            else
+                CodeReport = (L[result.Message], true);
+            Changed?.Invoke();
+        }
+        catch (RpcException e)
+        {
+            logger.LogError(e, "ひな形を作れませんでした");
+            Notify(e.Status.Detail, true);
+        }
     }
 
     public async Task LearningAct(LearningAction action)
@@ -236,6 +261,17 @@ public sealed partial class AppState : BackgroundService
 
     /// <summary>学習結果の一覧を、引き継ぐ元を選ぶために開いているか。</summary>
     public bool PickingSource { get; private set; }
+
+    /// <summary>現実とのずれを決める欄を開いているか。</summary>
+    public bool VariationsOpen { get; private set; }
+
+    public async Task ShowVariations(bool open)
+    {
+        if (open)
+            await LoadSetup();
+        VariationsOpen = open;
+        Changed?.Invoke();
+    }
 
     public async Task PickSource()
     {

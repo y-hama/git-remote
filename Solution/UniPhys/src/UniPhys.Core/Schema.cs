@@ -4,7 +4,7 @@ namespace UniPhys.Core;
 
 public readonly record struct LocalizedText(string Ja, string En);
 
-public enum Dimension { None, Length, Velocity, AngularVelocity, Density, Stress, Angle, Mass, Energy, Viscosity, Temperature, Pressure, Conductivity, HeatCapacity, HeatTransfer, Expansion, LatentHeat, Volume, Acceleration, MagneticField, Resistivity, Voltage, Current, ElectricField, Frequency, Power, ElectricConductivity, Time, Charge, Force, Torque, AngularDamping, LinearDamping }
+public enum Dimension { None, Length, Velocity, AngularVelocity, Density, Stress, Angle, Mass, Energy, Viscosity, Temperature, Pressure, Conductivity, HeatCapacity, HeatTransfer, Expansion, LatentHeat, Volume, Acceleration, MagneticField, Resistivity, Voltage, Current, ElectricField, Frequency, Power, ElectricConductivity, Time, Charge, Force, Torque, AngularDamping, LinearDamping, SurfaceEnergy }
 
 /// <summary>画面に出す単位。表示値 = SI 値 / SiPerUnit。</summary>
 public readonly record struct DisplayUnit(string Symbol, double SiPerUnit);
@@ -44,6 +44,7 @@ public static class Units
         Dimension.Torque => new("N·m", 1),
         Dimension.AngularDamping => new("N·m·s", 1),
         Dimension.LinearDamping => new("N·s/m", 1),
+        Dimension.SurfaceEnergy => new("J/m²", 1),
         Dimension.ElectricConductivity => new("S/m", 1),
         Dimension.Pressure => new("Pa", 1),
         Dimension.Energy => new("J", 1),
@@ -202,7 +203,8 @@ public static class SchemaCatalog
         new(TraitKeys.Appearance, new("外観", "Appearance"),
         [
             Choice("material", new("光の通し方", "Light passage"), new("透明な物体では、光が表面で屈折し、一部は反射する", "Light is refracted at the surface of a transparent object and partly reflected"), false, "opaque",
-                new("opaque", new("不透明", "Opaque")), new("clear", new("透明（水、ガラスなど）", "Transparent (water, glass)"))),
+                new("opaque", new("不透明", "Opaque")), new("clear", new("透明（水、ガラスなど）", "Transparent (water, glass)")),
+                new("catcher", new("影だけを受ける（背景を映す）", "Shadow catcher (shows the background)"))),
             Color("color", new(0.8, 0.8, 0.8)) with { VisibleWhen = ("material", ["opaque"]) },
             Choice("finish", new("表面の仕上げ", "Surface finish"), new("つやと金属の面には、周りの物と面の光源が映る", "Glossy and metal surfaces reflect the objects and area lights around them"), false, "matte",
                 new("matte", new("つや消し", "Matte")), new("glossy", new("つや（塗装、樹脂、磨いた石）", "Glossy (paint, plastic, polished stone)")), new("metal", new("金属、鏡", "Metal, mirror")))
@@ -245,6 +247,31 @@ public static class SchemaCatalog
                 Dimension = Dimension.Angle, Min = Math.PI / 180, Max = 170 * Math.PI / 180,
                 Default = new PropertyValue.Real(Math.PI / 4),
             },
+            new("aperture", PropertyType.Real, new("開口の直径", "Aperture diameter"), new("レンズの開口。0 ならすべての距離がくっきり写る。大きいほどピントから離れた物がぼける（止まっている画面の描き足し、静止画、録画、カメラの映像、学習のカメラに効く）", "Lens opening. 0 keeps every distance sharp; larger values blur what is away from the focus (applies to the refined view while paused, still images, recordings, camera pictures and learning cameras)"))
+            {
+                Dimension = Dimension.Length, Min = 0, Max = 1,
+                Default = new PropertyValue.Real(0),
+            },
+            new("focusDistance", PropertyType.Real, new("ピントの距離", "Focus distance"), new("ピントを合わせる距離。0 なら注視点までの距離（注視しないカメラは 8 m）", "Distance in focus. 0 uses the distance to the gaze target (8 m if the camera does not look at a target)"))
+            {
+                Dimension = Dimension.Length, Min = 0, Max = 1e6,
+                Default = new PropertyValue.Real(0),
+            },
+            new("exposureTime", PropertyType.Real, new("露光時間", "Exposure time"), new("1枚を撮る間の時間（シミュレーションの時間）。この間の動きがぶれて写る（録画に効く。画像の間隔より長くはならない）。0 なら一瞬を写す", "Time the shutter stays open (simulated time). Motion during it is blurred (applies to recordings; no longer than the frame interval). 0 for an instant"))
+            {
+                Dimension = Dimension.Time, Min = 0, Max = 10,
+                Default = new PropertyValue.Real(0),
+            },
+            new("electrons", PropertyType.Real, new("白にあたる電子の数", "Electrons at white"), new("画面の白にあたる明るさで、素子の1画素（色ごと）にたまる電子の数。少ないほど雑音が多い（暗い所で感度を上げた撮影と同じ）。小型のカメラの低感度でおよそ 5000、高感度で数百。0 なら雑音なし", "Electrons collected per pixel and color at screen white; fewer electrons mean more noise (like raising the sensitivity in the dark). About 5000 for a small camera at low sensitivity, a few hundred at high sensitivity. 0 for no noise"))
+            {
+                Min = 0, Max = 1e7,
+                Default = new PropertyValue.Real(0),
+            },
+            new("readNoise", PropertyType.Real, new("読み出し雑音 [電子]", "Read noise [electrons]"), new("素子から値を読み出す時に加わる雑音の標準偏差。小型のカメラでおよそ 1〜5", "Standard deviation of the noise added when reading the sensor; about 1 to 5 for a small camera"))
+            {
+                Min = 0, Max = 1e4,
+                Default = new PropertyValue.Real(2),
+            },
             Choice("follow", new("見る方向", "Viewing direction"), new("カメラが向く方向の決め方", "How the camera direction is determined"), false, "attitude",
                 new("attitude", new("自分の軸", "Own axis")), new("lookAt", new("オブジェクトを注視", "Look at an object")),
                 new("point", new("点を注視", "Look at a point"))),
@@ -269,9 +296,9 @@ public static class SchemaCatalog
 
         new(TraitKeys.Dynamics, new("力学", "Dynamics"),
         [
-            new("material", PropertyType.Material, new("材質", "Material"), new("選ぶと、密度、ヤング率、ポアソン比、摩擦係数がその材質の値になる（後で変えられる）。触れる相手の材質との組に値があれば、摩擦にはそれを使う。組ごとの値は、何も選んでいない時のシーンの欄で確かめて変えられる", "Sets density, Young's modulus, Poisson's ratio and friction to those of the material (editable afterwards). If the pair of materials in contact has a value, friction uses it; see and change the pairs in the scene panel shown when nothing is selected"))
+            new("material", PropertyType.Material, new("材質", "Material"), new("選ぶと、密度、ヤング率、ポアソン比、摩擦係数（流体では密度、粘性率、膨張率）がその材質の値になる（後で変えられる）。触れる相手の材質との組に値があれば、摩擦にはそれを使う。組ごとの値は、何も選んでいない時のシーンの欄で確かめて変えられる", "Sets density, Young's modulus, Poisson's ratio and friction (for a fluid: density, viscosity and expansion) to those of the material (editable afterwards). If the pair of materials in contact has a value, friction uses it; see and change the pairs in the scene panel shown when nothing is selected"))
             {
-                RequiresReset = true, VisibleWhen = ("model", ["auto", "elastic", "rigid", "fixed"]), Default = new PropertyValue.Text(""),
+                RequiresReset = true, VisibleWhen = ("model", ["auto", "elastic", "rigid", "fixed", "fluid"]), Default = new PropertyValue.Text(""),
             },
             new("density", PropertyType.Real, new("密度", "Density"), new("変形していない時の密度", "Density when undeformed"))
             {
@@ -291,6 +318,26 @@ public static class SchemaCatalog
                 Min = 0, Max = 0.49, RequiresReset = true, VisibleWhen = ("model", ["auto", "elastic", "rigid", "fixed"]),
                 Default = new PropertyValue.Real(0.3),
             },
+            new("yield", PropertyType.Real, new("降伏応力", "Yield strength"), new("引っ張りでこの力（面積あたり）を超えると、曲がったまま戻らなくなる（ミーゼスの条件）。0 なら、どれだけ変形しても戻る。構造用鋼は約 2.5e8、アルミニウムは約 9.5e7、銅は約 7e7。弾性体として解く時に働く", "Above this stress in tension the body stays bent (von Mises condition); 0 always springs back. About 2.5e8 for structural steel, 9.5e7 for aluminum and 7e7 for copper. Acts when solved as an elastic body"))
+            {
+                Dimension = Dimension.Stress, Min = 0, RequiresReset = true, VisibleWhen = ("model", ["auto", "elastic"]), Default = new PropertyValue.Real(0),
+            },
+            new("hardening", PropertyType.Real, new("硬化係数", "Hardening modulus"), new("塑性変形が進むほど降伏応力が増える割合（塑性ひずみ 1 あたり）。0 なら増えない", "How much the yield strength grows per unit plastic strain; 0 for none"))
+            {
+                Dimension = Dimension.Stress, Min = 0, RequiresReset = true, VisibleWhen = ("model", ["auto", "elastic"]), Default = new PropertyValue.Real(0),
+            },
+            new("tensileStrength", PropertyType.Real, new("引張強さ", "Tensile strength"), new("硬化した降伏応力は、この値を超えない。「破壊エネルギー」もあれば、引っ張りの主応力がこの値に達した所からひびが入る。0 なら上限なしで、割れない", "The hardened yield strength does not exceed this. With a fracture energy, cracks start where the largest tensile stress reaches it. 0 for no limit and no cracking"))
+            {
+                Dimension = Dimension.Stress, Min = 0, RequiresReset = true, VisibleWhen = ("model", ["auto", "elastic"]), Default = new PropertyValue.Real(0),
+            },
+            new("fractureEnergy", PropertyType.Real, new("破壊エネルギー", "Fracture energy"), new("割れた面を 1 m² 作るのに要るエネルギー。「引張強さ」と両方が 0 より大きいと割れる。ソーダ石灰ガラスは約 7.6、氷は約 1.4、コンクリートは約 140。弾性体として解く時に働く", "Energy needed to create 1 m² of crack surface; the body can break when this and the tensile strength are both above 0. About 7.6 for soda-lime glass, 1.4 for ice and 140 for concrete. Acts when solved as an elastic body"))
+            {
+                Dimension = Dimension.SurfaceEnergy, Min = 0, RequiresReset = true, VisibleWhen = ("model", ["auto", "elastic"]), Default = new PropertyValue.Real(0),
+            },
+            new("elongation", PropertyType.Real, new("延性破壊の始まる塑性ひずみ", "Plastic strain at ductile failure"), new("塑性ひずみがこの値を超えた所から傷んで切れる。引張強さと破壊エネルギーも要る。0 なら塑性では切れない", "Damage starts where the plastic strain exceeds this; also needs the tensile strength and fracture energy. 0 for no ductile failure"))
+            {
+                Min = 0, RequiresReset = true, VisibleWhen = ("model", ["auto", "elastic"]), Default = new PropertyValue.Real(0),
+            },
             new("viscosity", PropertyType.Real, new("粘性率", "Viscosity"), new("流れにくさ。20 ℃ の水は約 0.001、食用油は約 0.07、蜂蜜は約 10", "Resistance to flow; about 0.001 for water at 20 °C, 0.07 for cooking oil and 10 for honey"))
             {
                 Dimension = Dimension.Viscosity, Min = 0, RequiresReset = true, VisibleWhen = ("model", ["fluid"]), Default = new PropertyValue.Real(0.001),
@@ -301,7 +348,7 @@ public static class SchemaCatalog
             },
             new("expansion", PropertyType.Real, new("温まった時の膨張率", "Thermal expansion"), new("1 K 温まった時に体積が増える割合。「熱」の特性を付けると、温かい所が浮いて対流が起きる。水は 20 ℃ で約 0.0002、60 ℃ で約 0.0005", "Growth in volume per kelvin. With the Heat trait, warm fluid rises and convects. About 0.0002 for water at 20 °C and 0.0005 at 60 °C"))
             {
-                Dimension = Dimension.Expansion, Min = 0, RequiresReset = true, VisibleWhen = ("model", ["fluid"]), Default = new PropertyValue.Real(2.07e-4),
+                Dimension = Dimension.Expansion, Min = -0.001, RequiresReset = true, VisibleWhen = ("model", ["fluid"]), Default = new PropertyValue.Real(2.07e-4),
             },
             new("friction", PropertyType.Real, new("摩擦係数", "Friction coefficient"), new("滑っている時の値。触れた相手との幾何平均を使う。鋼どうしは約 0.4、氷の上は約 0.02", "While sliding. Combined with the other body by the geometric mean. About 0.4 for steel on steel, 0.02 on ice"))
             {
@@ -408,6 +455,14 @@ public static class SchemaCatalog
             Drive("byDrive", new("前後の操作の効き", "Effect of forward / back"), new("前（↑）の操作でのモーターの割合。後ろ（↓）では逆になる", "Share of the motor for forward (↑); reversed for back (↓)"), Dimension.None, 1, "control", "signed", "size") with { Min = -1, Max = 1 },
             Drive("bySteer", new("左右の操作の効き", "Effect of left / right"), new("左（←）の操作でのモーターの割合。右（→）では逆になる。前後の分と足し合わせる", "Share of the motor for left (←); reversed for right (→). Added to the forward / back share"), Dimension.None, 0, "control", "signed", "size") with { Min = -1, Max = 1 },
             Drive("brake", new("ブレーキの強さ", "Brake torque"), new("ブレーキ（スペースキー）を操作した時に、回転を止めるトルクの上限。0 ならブレーキは無い", "Largest torque that stops the turning when the brake (space key) is used; 0 for no brake"), Dimension.Torque, 0, "kind", "hinge") with { Min = 0 },
+            new("dryFriction", PropertyType.Real, new("乾いた摩擦", "Dry friction"), new("回す向きに関係なく一定の抵抗のトルク。この大きさより小さい力では、回り出さない", "Constant resisting torque; a smaller torque does not start the joint"))
+            {
+                Dimension = Dimension.Torque, Min = 0, RequiresReset = true, VisibleWhen = ("kind", ["hinge"]), Default = new PropertyValue.Real(0),
+            },
+            new("noLoadSpeed", PropertyType.Real, new("モーターの無負荷の速さ", "Motor no-load speed"), new("モーターが出せるトルクは速く回るほど直線で減り、この速さで 0 になる（直流モーターの特性）。0 なら限らない", "The motor torque falls linearly with speed and is zero at this speed (DC motor curve); 0 for no limit"))
+            {
+                Dimension = Dimension.AngularVelocity, Min = 0, RequiresReset = true, VisibleWhen = ("kind", ["hinge"]), Default = new PropertyValue.Real(0),
+            },
             new("damping", PropertyType.Real, new("動きにくさ", "Damping"), new("回る速さに比例する抵抗。失った動きは熱になる", "Resistance proportional to the turning speed; the lost motion becomes heat"))
             {
                 Dimension = Dimension.AngularDamping, Min = 0, RequiresReset = true, VisibleWhen = ("kind", ["hinge", "ball"]), Default = new PropertyValue.Real(0),
@@ -470,9 +525,11 @@ public static class SchemaCatalog
             {
                 Dimension = Dimension.Temperature, Min = 0, ExclusiveMin = true, RequiresReset = true, Default = new PropertyValue.Real(293.15),
             },
+            Choice("medium", new("比熱", "Heat capacity"), new("「空気」は、比熱の実測値の表（200〜1000 K）を温度ごとに読む。強く縮めると比熱比が 1.4 より下がり、温度と圧力は一定の式より低くなる（293 K から 1/20 に縮めると、972 K ではなく 912 K）", "Air reads the measured specific heat for each temperature (200 to 1000 K). Under strong compression the ratio falls below 1.4 and the gas stays cooler than the constant-ratio law says (912 K instead of 972 K for a 20-fold compression from 293 K)"), true, "ratio",
+                new("ratio", new("比熱比を指定（一定）", "Constant ratio")), new("air", new("空気（温度で変わる）", "Air (varies with temperature)"))),
             new("ratio", PropertyType.Real, new("比熱比", "Heat capacity ratio"), new("空気、窒素、酸素は 1.4、ヘリウムとアルゴンは 1.667、二酸化炭素は約 1.3。大きいほど、押し縮めた時に熱くなる", "1.4 for air, 1.667 for helium and argon, about 1.3 for carbon dioxide; the larger, the hotter it gets when compressed"))
             {
-                Min = 1.01, Max = 1.667, RequiresReset = true, Default = new PropertyValue.Real(1.4),
+                Min = 1.01, Max = 1.667, RequiresReset = true, Default = new PropertyValue.Real(1.4), VisibleWhen = ("medium", ["ratio"]),
             },
             new("outside", PropertyType.Real, new("外の圧力", "Pressure outside"), new("ピストンを反対側から押す空気の圧力。真空なら 0", "Pressure of the air on the other side of the piston; 0 for vacuum"))
             {
