@@ -1,4 +1,5 @@
 ﻿using UniPhys.Core;
+using UniPhys.Physics.Common;
 
 namespace UniPhys.Physics.Continuum;
 
@@ -12,6 +13,8 @@ namespace UniPhys.Physics.Continuum;
 /// <param name="Outside">領域の外の圧力 [Pa]。</param>
 public sealed record GasRegion(Pose Pose, Vector3D Half, bool IsRound, double Pressure, double Temperature, double Ratio, double Outside)
 {
+    /// <summary>比熱が温度で変わる気体の断熱の式。null なら、比熱比 <see cref="Ratio"/> が一定。</summary>
+    public GasAdiabat? Law { get; init; }
     public double Volume => IsRound ? Math.PI * Half.X * Half.X * 2 * Half.Z : 8 * Half.X * Half.Y * Half.Z;
     /// <summary>領域の端の面の数。</summary>
     public int Faces => IsRound ? 3 : 6;
@@ -142,12 +145,31 @@ public sealed class GasField : IRemoteForces
     }
     /// <summary>直前の <see cref="Press"/> で弾性体に加えた力と、原点のまわりのモーメント。容器が受け持つ。</summary>
     public (Vector3D Force, Vector3D Moment) Given => soft;
-    public double Pressure(int gas) => regions[gas].Pressure * entropy[gas] * Math.Pow(starts[gas] / Volume(gas), regions[gas].Ratio);
-    public double Temperature(int gas) => regions[gas].Temperature * Pressure(gas) * Volume(gas) / (regions[gas].Pressure * starts[gas] * amount[gas]);
+    // 比熱が変わる気体の entropy は、断熱の式に渡す体積の比に掛ける値（外から入った気体で変わる）。
+    public double Pressure(int gas) => regions[gas] is { Law: not null } r
+        ? r.Pressure * amount[gas] * (starts[gas] / Volume(gas)) * (Temperature(gas) / r.Temperature)
+        : regions[gas].Pressure * entropy[gas] * Math.Pow(starts[gas] / Volume(gas), regions[gas].Ratio);
+    public double Temperature(int gas) => regions[gas].Law is { } law
+        ? law.Temperature(entropy[gas] * amount[gas] * starts[gas] / Volume(gas))
+        : regions[gas].Temperature * Pressure(gas) * Volume(gas) / (regions[gas].Pressure * starts[gas] * amount[gas]);
+    /// <summary>今の温度での比熱比。</summary>
+    public double Ratio(int gas) => regions[gas].Law?.Ratio(Temperature(gas)) ?? regions[gas].Ratio;
+
+    /// <summary>時刻0に領域にあった気体の質量 [kg]（比熱が変わる気体。空気）。</summary>
+    private double StartMass(int gas) => regions[gas].Pressure * starts[gas] / (GasAdiabat.Air * regions[gas].Temperature);
+
+    /// <summary>内部エネルギー。比熱が変わる気体では、0 K から初めの温度までは初めの比熱とする（差だけが意味を持つ）。</summary>
+    private double Internal(int gas)
+    {
+        var region = regions[gas];
+        return region.Law is { } law
+            ? StartMass(gas) * amount[gas] * (law.Constant(region.Temperature) * region.Temperature + law.Gain(Temperature(gas)))
+            : Volume(gas) * Pressure(gas) / (region.Ratio - 1);
+    }
     /// <summary>開いた口の面積 [m²]。</summary>
     public double Mouth(int gas) => Enumerable.Range(0, regions[gas].Faces).Where(f => open[gas, f]).Sum(f => regions[gas].Area(f));
     /// <summary>気体の内部エネルギーと、外の圧力に逆らって広がった分 [J]。</summary>
-    public double Energy => regions.Select((r, i) => Volume(i) * (Pressure(i) / (r.Ratio - 1) + r.Outside)).Sum() + vented;
+    public double Energy => regions.Select((r, i) => Internal(i) + Volume(i) * r.Outside).Sum() + vented;
     /// <summary>端を横切る物体が、今までにあったか。</summary>
     public bool[] Crossed { get; }
     /// <summary>端を横切る断面の広さ [m²]。</summary>
@@ -166,7 +188,7 @@ public sealed class GasField : IRemoteForces
                     if (cuts[g, m] is { Count: > 0 } cut)
                     {
                         var (area, hold) = (cut.Aggregate(Vector3D.Zero, (sum, c) => sum + c.Area).Length, solids.Hold(movers[m].Index));
-                        var pace = area * Math.Sqrt(regions[g].Ratio * Pressure(g) * hold.Lightness / Volume(g));
+                        var pace = area * Math.Sqrt(Ratio(g) * Pressure(g) * hold.Lightness / Volume(g));
                         var rate = area * solids.VelocityAt(movers[m].Index, Middle(cut)).Length / Volume(g);
                         step = Math.Min(step, 0.05 / Math.Max(pace, rate));
                     }
@@ -391,7 +413,7 @@ public sealed class GasField : IRemoteForces
             if (area <= 0 || time <= 0)
                 continue;
             // 空になる時間（体積 ÷ 口の面積 ÷ 音速）より十分短く分けて進める。
-            var parts = (int)Math.Min(1000, Math.Ceiling(time * area * Math.Sqrt(region.Ratio * gasConstant * Temperature(g)) / (0.05 * Volume(g))));
+            var parts = (int)Math.Min(1000, Math.Ceiling(time * area * Math.Sqrt(Ratio(g) * gasConstant * Temperature(g)) / (0.05 * Volume(g))));
             for (var part = 0; part < parts; part++)
                 Flow(g, area, time / parts);
         }
@@ -400,7 +422,7 @@ public sealed class GasField : IRemoteForces
     private void Flow(int g, double area, double time)
     {
         var region = regions[g];
-        var (ratio, pressure, volume) = (region.Ratio, Pressure(g), Volume(g));
+        var (ratio, pressure, volume) = (Ratio(g), Pressure(g), Volume(g));
         var outward = pressure > region.Outside;
         var (up, down) = outward ? (pressure, region.Outside) : (region.Outside, pressure);
         if (up - down <= 1e-9 * up)
@@ -413,21 +435,34 @@ public sealed class GasField : IRemoteForces
         // 始めの質量に対する、流れた質量の比。外の圧力を通り越さないようにする。
         var start = region.Pressure * starts[g];
         var flowed = area * time * up * Math.Sqrt(ratio * gasConstant / temperature) * shape * region.Temperature / start;
-        var before = pressure * volume / (ratio - 1);
+        var before = Internal(g);
         if (outward)
         {
             flowed = Math.Min(flowed, amount[g] * (1 - Math.Pow(region.Outside / pressure, 1 / ratio)));
-            entropy[g] *= Math.Pow(1 - flowed / amount[g], ratio);
+            // 残った気体は、外へ出る分だけ断熱で膨らむ。比熱が変わる気体では、amount が減ることがそのまま表す。
+            if (region.Law is null)
+                entropy[g] *= Math.Pow(1 - flowed / amount[g], ratio);
             amount[g] -= flowed;
         }
         else
         {
             flowed = Math.Min(flowed, (region.Outside - pressure) * volume / (ratio * start));
-            var after = pressure + (ratio - 1) * (ratio / (ratio - 1) * start * flowed) / volume;
-            entropy[g] *= after / pressure;
-            amount[g] += flowed;
+            if (region.Law is { } law)
+            {
+                // 外の気体（初めの温度）が持ち込むエンタルピーと、中の内部エネルギーの和から、混ざった後の温度を求める。
+                var gain = (amount[g] * law.Gain(Temperature(g)) + flowed * GasAdiabat.Air * region.Temperature) / (amount[g] + flowed);
+                var mixed = law.AtGain(gain);
+                amount[g] += flowed;
+                entropy[g] = law.Squeeze(mixed) / (amount[g] * starts[g] / volume);
+            }
+            else
+            {
+                var after = pressure + (ratio - 1) * (ratio / (ratio - 1) * start * flowed) / volume;
+                entropy[g] *= after / pressure;
+                amount[g] += flowed;
+            }
         }
-        vented += before - Pressure(g) * volume / (ratio - 1);
+        vented += before - Internal(g);
     }
 
     private static Vector3D Middle(List<(Vector3D At, Vector3D Area)> cut) => cut.Aggregate((Sum: Vector3D.Zero, Area: 0.0), (s, c) => (s.Sum + c.At * c.Area.Length, s.Area + c.Area.Length)) is var t ? t.Sum * (1 / t.Area) : default;

@@ -302,7 +302,7 @@
   <data name="LearningAutonomyHint" xml:space="preserve"><value>You can move lights. Moving a body starts over</value></data>
   <data name="LearningFluidCheck" xml:space="preserve"><value>Fluid check at {0} s: moved {1} m in fluid, {2} m with formulas. Apart {3} m, turned {4}°</value></data>
   <data name="LearningFluidHint" xml:space="preserve"><value>The view shows the run with water solved on a grid. The same policy also runs in the formula water used for training. The fluid run is slow</value></data>
-  <data name="LearningAutonomyStarted" xml:space="preserve"><value>Running the learned result. You can move lights while it runs</value></data>
+  <data name="LearningAutonomyStarted" xml:space="preserve"><value>Running the learned result. You can move things around it while it runs</value></data>
   <data name="LearningAutonomyStop" xml:space="preserve"><value>Stop</value></data>
   <data name="LearningAutonomyFailed" xml:space="preserve"><value>Cannot run in this scene</value></data>
   <data name="LearningResults" xml:space="preserve"><value>Learned results…</value></data>

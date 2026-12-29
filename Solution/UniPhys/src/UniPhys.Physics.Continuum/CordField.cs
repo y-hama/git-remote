@@ -32,6 +32,8 @@ public sealed class CordField : IMatter
     }
 
     private readonly Strand[] strands;
+    /// <summary>相手ごとの、加え続ける加速度。</summary>
+    private readonly Dictionary<object, Func<Vector3D, double, Vector3D>> pressed = [];
     private readonly Vector3D gravity, wind;
     private readonly double air, step;
     private readonly IObstacles? obstacles;
@@ -154,8 +156,13 @@ public sealed class CordField : IMatter
         var count = (int)Math.Ceiling(time / step);
         var h = time / count;
         foreach (var s in strands)
+        {
+            if (pressed.Count > 0)
+                for (var i = 0; i < s.X.Length; i++)
+                    s.Added[i] = pressed.Values.Aggregate(Vector3D.Zero, (sum, press) => sum + press(s.X[i], s.Cord.Density));
             for (var n = 0; n < count; n++)
                 Substep(s, states, n * h, h);
+        }
         for (var b = 0; b < impulses.Length; b++)
         {
             if (impulses[b] != Vector3D.Zero || turns[b] != Vector3D.Zero)
@@ -413,10 +420,5 @@ public sealed class CordField : IMatter
                 }
     }
 
-    public void Press(Func<Vector3D, double, Vector3D> acceleration)
-    {
-        foreach (var s in strands)
-            for (var i = 0; i < s.X.Length; i++)
-                s.Added[i] = acceleration(s.X[i], s.Cord.Density);
-    }
+    public void Press(object from, Func<Vector3D, double, Vector3D> acceleration) => pressed[from] = acceleration;
 }

@@ -66,6 +66,13 @@ public sealed class HeatSolver<T, TReal> : IDisposable
     private const double Stale = 0.5;
     /// <summary>融けている格子を決め直す回数の上限。</summary>
     private const int rounds = 50;
+    /// <summary>定まらないステップを半分に分ける回数の上限。</summary>
+    private const int mostHalvings = 8;
+    /// <summary>
+    /// 融けるステップの連立方程式は、残りの割合をこの分だけ小さくする。ステップが長いと、割合が同じままでは温度が大きく外れる
+    /// （長いステップの試験で、1e-5 では数万 K 外れ、1e-6 では 0.001 K 以内）。
+    /// </summary>
+    private const double MeltTighten = 0.1;
     /// <summary>1 − 1/√2。</summary>
     private const double gamma = 0.29289321881345254;
 
@@ -351,8 +358,13 @@ public sealed class HeatSolver<T, TReal> : IDisposable
     /// 融ける物を含む時の1ステップ。ステップの終わりの温度で熱を流す（後退オイラー法）。
     /// どの格子が融けている途中かを仮に決めて解き、変わった格子が無くなるまで繰り返す。繰り返しの途中で止めても、熱の総量は変わらない。
     /// </summary>
-    private void Melt(double time)
+    /// <remarks>
+    /// 1ステップが格子の熱の伝わる時間よりずっと長いと、融けている格子の決め直しが上限まで繰り返しても定まらず、
+    /// 温度が大きく外れる。その時は、ステップを半分ずつに分けて解き直す。
+    /// </remarks>
+    private void Melt(double time, int halved = 0)
     {
+        var settled = false;
         warmth.CopyTo(trial);
         melted.CopyTo(now);
         second.MemSetToZero();
@@ -360,12 +372,25 @@ public sealed class HeatSolver<T, TReal> : IDisposable
         {
             // (C − Δt J) k = F(u) − C (受けた熱) ÷ Δt
             flow(blocks, blockSize, TReal.From(-1 / time), TReal.From(time), TReal.From(origin), cells.View, touches.View, links.View, source.View, now.View, trial.View, second.View, residual.View, diagonal.View);
-            Solve(TReal.From(time), first);
+            Solve(TReal.From(time), first, MeltTighten);
             changed.MemSetToZero();
             change!(blocks, blockSize, TReal.From(time), cells.View, first.View, second.View, warmth.View, melted.View, trial.View, now.View, changed.View);
             Rounds = n + 1;
             if (changed.GetAsArray1D()[0] == 0)
+            {
+                settled = true;
                 break;
+            }
+        }
+        if (!settled)
+        {
+            if (halved < mostHalvings)
+            {
+                Melt(time / 2, halved + 1);
+                Melt(time / 2, halved + 1);
+                return;
+            }
+            Unfinished++;
         }
         trial.CopyTo(warmth);
         now.CopyTo(melted);
@@ -440,14 +465,14 @@ public sealed class HeatSolver<T, TReal> : IDisposable
     }
 
     /// <summary>対角成分で割った共役勾配法。residual に右辺を置いて呼ぶ。</summary>
-    private void Solve(T part, MemoryBuffer1D<T, Stride1D.Dense> answer)
+    private void Solve(T part, MemoryBuffer1D<T, Stride1D.Dense> answer, double tighten = 1)
     {
         answer.MemSetToZero();
         direction.MemSetToZero();
         aim(blocks, blockSize, T.Zero, diagonal.View, residual.View, direction.View);
         descend(blocks, blockSize, T.Zero, diagonal.View, direction.View, image.View, answer.View, residual.View, sums.View);
         var rate = Sum();
-        var goal = rate * tolerance * tolerance;
+        var goal = rate * tolerance * tolerance * tighten * tighten;
         var n = 0;
         for (; n < MostIterations && rate > goal; n++)
         {
