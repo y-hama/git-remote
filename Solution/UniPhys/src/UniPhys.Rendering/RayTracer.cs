@@ -362,6 +362,10 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
 
             var looks = node.Trait(TraitKeys.Appearance);
             var data = new ShapeData { Color = Float3.From(looks?.Vector("color") ?? new(0.8, 0.8, 0.8)) };
+            // 模様は、物体に固定した座標で描く。変形する面は、座標が面に付いていかないので、平均の色で描く。
+            if (!made && !shines && looks?.Text("pattern") is "rings" or "speckle")
+                (data.Pattern, data.Contrast, data.Fineness) = ((int)(looks.Text("pattern") == "rings" ? PatternKind.Rings : PatternKind.Speckle),
+                    (float)looks.Real("patternContrast"), (float)(camera.Focus / looks.Real("patternSize")));
             // 別の時刻の姿。後ろが透けるように、色を重ねるだけにする。
             if (looks?.Text("material") == "veil")
                 data.IsGuide = 2;
@@ -575,6 +579,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             data.T = Float3.From(new(Vector3D.Dot(r0, offset), Vector3D.Dot(r1, offset), Vector3D.Dot(r2, offset)));
             (data.R0, data.R1, data.R2) = (Float3.From(r0 * camera.Focus), Float3.From(r1 * camera.Focus), Float3.From(r2 * camera.Focus));
             data.Center = Float3.From(offset * (-1 / camera.Focus));
+            data.Extent = Float3.From(half * (data.Fineness / camera.Focus));
             var beta = new Vector3D(data.Speed.X, data.Speed.Y, data.Speed.Z);
             var moves = beta.Length >= Camera.Slow;
             if (!moves)
@@ -1025,7 +1030,8 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             var ambient = 0.4f + 0.2f * shade.Z - 0.3f * Float3.Dot(shade, d);
             light += new Float3(ambient, ambient, ambient);
         }
-        var c = shapes[id].Color;
+        // off の長さは、画素の幅の半分。
+        var c = SurfacePattern.Painted(shapes[id], p, length, 2f * off.Length());
         var e = shapes[id].Emission;
         // 熱で出る光は、明るすぎて表せない所でも、色合いを保つ。
         return shapes[id].Glow > 0f ? Film.Untoned(Kept(c.Times(light) + e + Glowing(shapes[id], p, warmth))) : c.Times(light) + e;

@@ -125,6 +125,8 @@ public sealed class HeatField : IDisposable
 
     /// <summary>今は無い物体の番号（温度を計算する物の中の番号）。</summary>
     private readonly HashSet<int> gone = [];
+    /// <summary>弾性体に前に渡した、格子ごとの温度。</summary>
+    private readonly Dictionary<int, double[]> softened = [];
 
     /// <summary>物体（剛体と弾性体を通した番号）が現れたか消えたかを知らせる。無い間は、熱のやり取りをしない。</summary>
     public void Show(int index, bool present)
@@ -181,6 +183,7 @@ public sealed class HeatField : IDisposable
         rubbed.Clear();
         Bathe(waiting);
         solver.Step(waiting);
+        Soften();
         waiting = 0;
         Read();
     }
@@ -374,6 +377,30 @@ public sealed class HeatField : IDisposable
             var heat = (hot[cell] - temperature) * area / depth * Math.Min(time, most);
             solver.Add(cell, -heat);
             water.Warm(other, heat);
+        }
+    }
+
+    /// <summary>温度で硬さと降伏応力が変わる弾性体へ、温度を渡す。前に渡した温度から 1 K より大きく変わった物体だけを渡す。</summary>
+    private void Soften()
+    {
+        for (var b = 0; b < bodies.Length; b++)
+        {
+            if (bodies[b].Index < rigid || bodies[b].Elastic.Softening is not { } softening || gone.Contains(b))
+                continue;
+            var now = solver.Temperatures()[solver.Start(b)..solver.Start(b + 1)];
+            if (!softened.TryGetValue(b, out var last))
+                softened[b] = last = [.. now.Select(_ => softening.Reference)];
+            if (!now.Zip(last).Any(p => Math.Abs(p.First - p.Second) > 1))
+                continue;
+            softened[b] = now;
+            var (back, shape, at) = (bodies[b].Start.Inverse(), bodies[b].Shape, b);
+            soft!.Warm(bodies[b].Index - rigid, point =>
+            {
+                var p = back.Transform(point) - shape.Min;
+                var cell = solver.Find(at, p);
+                // 表面の近くの点は、丸めで熱の格子の外に出ることがある。その時は、最も近い表面の温度。
+                return now[cell >= 0 ? cell - solver.Start(at) : solver.Patches(at).MinBy(s => (s.Point - p).Length).Cell];
+            });
         }
     }
 

@@ -1,5 +1,7 @@
 {
   "sources": {
+    "nominal": {"title": "UniPhys nominal values (not measured)", "url": "https://github.com/y-hama/git-remote"},
+    "gustafs": {"title": "Gustafs: light reflectance values of wood veneers", "url": "https://gustafs.com/knowledge-hub/surfaces/ligt-reflection-values"},
     "w-index": {"title": "Wikipedia: List of refractive indices", "url": "https://en.wikipedia.org/wiki/List_of_refractive_indices"},
     "pb": {"title": "Physically Based database (CC0 1.0), v2 materials", "url": "https://github.com/AntonPalmqvist/physically-based-api"}
   },
@@ -37,13 +39,26 @@
       "color": {"value": [0.991, 0.985, 0.974], "source": "pb", "note": {"ja": "磨いた面の、垂直に見た時の反射率（屈折率の測定値から求めた値）", "en": "Reflectance of a polished surface at normal incidence (from measured refractive index)"}},
       "finish": {"value": "metal", "source": "pb"}
     },
+    "oak": {
+      "color": {"value": [0.49, 0.296, 0.135], "source": "gustafs", "note": {"ja": "アメリカンホワイトオークの突き板の反射率（明るさ 32.6%、幅 ±8.3）を、オークの代表の色味に当てた", "en": "Lightness of American white oak veneer (32.6%, width 8.3) applied to a typical oak hue"}},
+      "finish": {"value": "matte", "source": "nominal"},
+      "pattern": {"value": "rings", "source": "nominal"},
+      "patternSize": {"value": 0.003, "source": "nominal", "note": {"ja": "年輪の間隔の代表の値（測定ではない）", "en": "Nominal ring spacing, not a measurement"}},
+      "patternContrast": {"value": 0.25, "source": "gustafs", "note": {"ja": "突き板の明るさの幅（±8.3 / 32.6）", "en": "Spread of veneer lightness (8.3 of 32.6)"}}
+    },
     "concrete": {
       "color": {"value": [0.51, 0.51, 0.51], "source": "pb", "note": {"ja": "代表の値。実際のコンクリートは、古さと汚れで大きく暗くなる", "en": "Representative value; real concrete darkens considerably with age and dirt"}},
-      "finish": {"value": "matte", "source": "pb"}
+      "finish": {"value": "matte", "source": "pb"},
+      "pattern": {"value": "speckle", "source": "nominal", "note": {"ja": "代表の値（測定ではない）", "en": "Nominal value, not a measurement"}},
+      "patternSize": {"value": 0.004, "source": "nominal", "note": {"ja": "代表の値（測定ではない）", "en": "Nominal value, not a measurement"}},
+      "patternContrast": {"value": 0.3, "source": "nominal", "note": {"ja": "代表の値（測定ではない）", "en": "Nominal value, not a measurement"}}
     },
     "asphalt": {
       "color": {"value": [0.043, 0.041, 0.04], "source": "pb", "note": {"ja": "舗装したての面", "en": "Freshly paved surface"}},
-      "finish": {"value": "matte", "source": "pb"}
+      "finish": {"value": "matte", "source": "pb"},
+      "pattern": {"value": "speckle", "source": "nominal", "note": {"ja": "代表の値（測定ではない）", "en": "Nominal value, not a measurement"}},
+      "patternSize": {"value": 0.01, "source": "nominal", "note": {"ja": "代表の値（測定ではない）", "en": "Nominal value, not a measurement"}},
+      "patternContrast": {"value": 0.6, "source": "nominal", "note": {"ja": "代表の値（測定ではない）", "en": "Nominal value, not a measurement"}}
     },
     "rubber": {
       "color": {"value": [0.023, 0.023, 0.023], "source": "pb", "note": {"ja": "黒いタイヤのゴムの値", "en": "Value for black tyre rubber"}},
