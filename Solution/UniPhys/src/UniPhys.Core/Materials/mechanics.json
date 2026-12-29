@@ -1,5 +1,7 @@
 {
   "sources": {
+    "nist1714": {"title": "NIST TN 1714: Temperature-dependent properties of structural steel (Luecke et al., 2011)", "url": "https://nvlpubs.nist.gov/nistpubs/TechnicalNotes/NIST.TN.1714.pdf"},
+    "maljaars-ec9": {"title": "Eurocode 9 (EN 1999-1-2) modulus factors, as tabulated in Metals 7, 126 (2017)", "url": "https://eprints.whiterose.ac.uk/114499/3/metals-07-00126.pdf"},
     "gammon1983": {"title": "Gammon et al.: Elastic constants of artificial and natural ice samples by Brillouin spectroscopy, J. Glaciology (1983)", "url": "https://cambridge.org/core/services/aop-cambridge-core/content/view/S0022143000030355"},
     "et-friction": {"title": "Engineering ToolBox: Friction Coefficients", "url": "https://www.engineeringtoolbox.com/friction-coefficients-d_778.html"},
     "et-density": {"title": "Engineering ToolBox: Densities of Solids", "url": "https://engineeringtoolbox.com/density-solids-d_1265.html"},
@@ -22,9 +24,9 @@
   "materials": {
     "steel": {
       "density": {"value": 7850, "source": "w-steel", "low": 7750, "high": 8050},
-      "yield": {"value": 250000000.0, "source": "et-young", "note": {"ja": "構造用鋼 A36", "en": "Structural steel A36"}},
+      "yield": {"table": [[273.15, 250000000.0], [293.15, 250000000.0], [373.15, 239300000.0], [473.15, 226500000.0], [573.15, 213200000.0], [673.15, 195200000.0], [773.15, 165100000.0], [873.15, 116000000.0], [973.15, 56300000.0], [1023.15, 31300000.0]], "source": "nist1714", "note": {"ja": "20 ℃は構造用鋼 A36 の値。温度の変わり方は NIST TN 1714 の式（750 ℃まで。ゆっくり引く試験の値で、速い衝突では実際より低くなりうる）", "en": "Value at 20 °C for A36; temperature dependence from the NIST TN 1714 fit (to 750 °C; measured at slow strain rates, so it may be low for fast impacts)"}},
       "tensileStrength": {"value": 400000000.0, "source": "et-young", "note": {"ja": "構造用鋼 A36", "en": "Structural steel A36"}},
-      "young": {"value": 200000000000.0, "source": "et-young", "note": {"ja": "構造用鋼 A36", "en": "Structural steel A36"}},
+      "young": {"table": [[273.15, 200858000000.0], [293.15, 200000000000.0], [373.15, 196234000000.0], [473.15, 190542000000.0], [573.15, 183395000000.0], [673.15, 174409000000.0], [773.15, 163197000000.0], [873.15, 149374000000.0], [973.15, 132554000000.0], [1023.15, 122900000000.0]], "source": "nist1714", "note": {"ja": "20 ℃は構造用鋼 A36 の値。温度の変わり方は NIST TN 1714 の構造用鋼の式（750 ℃まで）", "en": "Value at 20 °C for A36; temperature dependence from the NIST TN 1714 fit for structural steel (to 750 °C)"}},
       "poisson": {"value": 0.303, "source": "et-poisson", "note": {"ja": "軟鋼", "en": "Mild steel"}},
       "friction": {"value": 0.42, "source": "et-friction", "note": {"ja": "乾いて清浄な面どうし。幅のある値は中央", "en": "Dry clean surfaces; middle of any range"}},
       "staticFriction": {"value": 0.65, "source": "et-friction", "note": {"ja": "乾いて清浄な面どうし。幅のある値は中央", "en": "Dry clean surfaces; middle of any range"}}
@@ -40,7 +42,7 @@
       "density": {"value": 2700, "source": "et-density"},
       "yield": {"value": 95000000.0, "source": "et-young"},
       "tensileStrength": {"value": 110000000.0, "source": "et-young"},
-      "young": {"value": 69000000000.0, "source": "et-young"},
+      "young": {"table": [[293.15, 69000000000.0], [373.15, 66930000000.0], [423.15, 64170000000.0], [473.15, 59340000000.0], [523.15, 53820000000.0], [573.15, 46920000000.0], [623.15, 37260000000.0]], "source": "maljaars-ec9", "note": {"ja": "温度の変わり方は Eurocode 9 の値（合金によらない。350 ℃まで）", "en": "Temperature dependence from Eurocode 9 (alloy independent; to 350 °C)"}},
       "poisson": {"value": 0.334, "source": "et-poisson"},
       "friction": {"value": 0.4, "source": "et-friction", "note": {"ja": "乾いて清浄な面どうし。幅のある値は中央", "en": "Dry clean surfaces; middle of any range"}},
       "staticFriction": {"value": 1.2, "source": "et-friction", "note": {"ja": "乾いて清浄な面どうし。幅のある値は中央", "en": "Dry clean surfaces; middle of any range"}}

@@ -43,6 +43,8 @@ public sealed partial class ElasticField : IElasticField
     private sealed class Body(ContinuumBody shape, Coasting coasting, double mass, Vector3D center, Matrix inertia, double measured)
     {
         public ContinuumBody Shape { get; set; } = shape;
+        /// <summary>時刻0の配置の点（ワールド座標）の温度 [K]。渡されていなければ null。</summary>
+        public Func<Vector3D, double>? Temperature;
         /// <summary>格子を使わない間の動き。時刻 Born からのもので、Offset はその時の時刻0の位置からの移動。</summary>
         public Coasting Coasting { get; set; } = coasting;
         public double Born;
@@ -110,7 +112,7 @@ public sealed partial class ElasticField : IElasticField
     {
         (this.accelerator, this.gravity, this.obstacles) = (accelerator, gravity, obstacles);
         pull = new(obstacles, gravity);
-        units = new(cellSize, bodies.Max(b => b.Material.LongitudinalSpeed), bodies.Max(b => b.Material.Density));
+        units = new(cellSize, bodies.Max(b => b.Material.LongitudinalSpeed * (b.Material.Softening?.Fastest ?? 1)), bodies.Max(b => b.Material.Density));
         // 物体の移動の分だけ、弾性波だけの時より刻みを短くする。
         expected = fastest = Math.Max(bodies.Max(b => Corners(b).Max(p => b.Velocity(p).Length)) / units.Speed, Rushing());
         courant = Math.Min(finest / (1 + expected), (obstacles?.LongestStep ?? double.PositiveInfinity) / units.Time);
@@ -330,6 +332,41 @@ public sealed partial class ElasticField : IElasticField
     }
 
     public (Vector3D Center, QuaternionD Turn) Place(int body) => (bodies[body].Middle, bodies[body].Turn);
+
+    public void Warm(int body, Func<Vector3D, double> temperature)
+    {
+        if (bodies[body].Shape.Material.Softening is null)
+            return;
+        bodies[body].Temperature = temperature;
+        var region = regions.Find(r => r.Members.Contains(body))!;
+        if (region.Solver is not { } solver)
+            return;
+        var states = solver.Read();
+        Warm(body, region, states);
+        solver.Write(states);
+    }
+
+    /// <summary>領域の状態のうち、物体 body の分に、温度の倍率を書く。格子の点は、物体の重心と向きで時刻0の配置へ戻して温度を読む。</summary>
+    private void Warm(int body, Region region, GprState<float>[] states) => Warm(body, region.Members, region.Area, states);
+
+    private void Warm(int body, int[] members, Box area, GprState<float>[] states)
+    {
+        var b = bodies[body];
+        if (b.Temperature is not { } temperature || b.Shape.Material.Softening is not { } softening)
+            return;
+        var (nx, ny, nz) = Size(area);
+        var n = nx * ny * nz;
+        var (from, origin, back) = (Array.IndexOf(members, body) * n, Origin(area), b.Turn.Conjugate());
+        for (var i = 0; i < n; i++)
+        {
+            ref var state = ref states[from + i];
+            if (!(state.Mass > 0))
+                continue;
+            var point = origin + new Vector3D(i % nx + 0.5, i / nx % ny + 0.5, i / (nx * ny) + 0.5) * units.Length;
+            var (stiffness, strength) = softening.At(temperature(b.Start + back.Rotate(point - b.Middle)));
+            (state.Stiff, state.Weak) = (state.Mass * (float)(stiffness - 1), state.Mass * (float)(strength - 1));
+        }
+    }
 
     public double Heat => heat + regions.Sum(r => r.Solver?.Heat ?? 0);
 
@@ -697,6 +734,8 @@ public sealed partial class ElasticField : IElasticField
                 }
             }
         }
+        foreach (var i in members)
+            Warm(i, members, area, states);
         var origin = Origin(area);
         var built = new Region(members, area, new(accelerator, GridOf(area), [.. members.Select(i => bodies[i].Shape.Material)], units, states, courant,
             [.. members.Select(i => bodies[i].Shape.Contact)], gravity, new(accelerator, units, obstacles, origin, new Vector3D(nx, ny, nz) * units.Length)));
