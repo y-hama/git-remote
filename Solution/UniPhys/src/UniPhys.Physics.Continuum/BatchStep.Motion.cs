@@ -737,6 +737,37 @@ internal static partial class BatchStep<T, TReal, TMemory>
         Keep(c);
     }
 
+    /// <summary>
+    /// 物の重心に力積と角力積を同時に加えた時の、速度と角速度の変化を、関節で伝わる分まで含めて、values に上書きする。物は動かさない。CPU で使う。
+    /// time の間に働く抵抗と、強さに余裕があって速さを保つモーターも入れる。
+    /// </summary>
+    /// <param name="values">物ごとの、加える力積と角力積。</param>
+    public static void Respond(in BatchCell<T, TMemory> c, T time, Span<(Vec3<T> Linear, Vec3<T> Angular)> values)
+    {
+        Begin(c);
+        for (var i = 0; i < c.At.Ways; i++)
+            c.W(c.At.FirstRateAt + i, c.W(c.At.RateAt + i));
+        Lock(c, time);
+        Factor(c, time);
+        for (var i = 0; i < c.At.Ways; i++)
+            c.W(c.At.RateAt + i, T.Zero);
+        for (var b = 0; b < c.At.Bodies; b++)
+        {
+            var (push, turn) = values[b];
+            var twist = turn + Vec3<T>.Cross(Offset(c, b), push);
+            for (var i = Way(c, b) + Ways(c, b) - 1; i >= 0; i = Next(c, i))
+                if (c.WI(Locked(c, i)) == 0)
+                    c.W(c.At.RateAt + i, c.W(c.At.RateAt + i) + Vec3<T>.Dot(c.WV(Axis(c, i)), twist) + Vec3<T>.Dot(c.WV(Axis(c, i) + 3), push));
+        }
+        for (var b = 0; b < c.At.Bodies; b = End(c, b))
+            Solve(c, TreeStart(c, b), TreeEnd(c, b), c.At.RateAt + TreeStart(c, b));
+        Carry(c, c.At.RateAt);
+        for (var b = 0; b < c.At.Bodies; b++)
+            values[b] = (Velocity(c, b), Angular(c, b));
+        // 次に進める時は、残した運動量から求め直す。
+        c.SI(c.At.CountWhole + Fresh, 1);
+    }
+
     /// <summary>物ごとの運動量と、自由度の速さを、次のステップと読み出しのために残す。</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void Keep(in BatchCell<T, TMemory> c)

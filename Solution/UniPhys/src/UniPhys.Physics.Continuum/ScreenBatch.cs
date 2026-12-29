@@ -32,7 +32,9 @@ public sealed class ScreenBatch : IRigidBodies
         jointed = joints.Count > 0 || bodies.Any(b => b.Pivot is not null);
         var still = group.Where((_, i) => bodies[i].Fixed).ToHashSet();
         parts = [.. bodies.Select((b, i) => (RigidGeometry.Of(b, cellSizes?[i] ?? 1), !still.Contains(group[i])))];
-        held = [.. group.Select(g => RigidSolver.Held([.. bodies.Select((b, i) => (parts[i].Shape, Body: b)).Where((_, i) => group[i] == g)]))];
+        (RigidGeometry, ContinuumBody)[] Whole(int g) => [.. bodies.Select((b, i) => (parts[i].Shape, Body: b)).Where((_, i) => group[i] == g)];
+        held = [.. group.Select(g => RigidSolver.Held(Whole(g)))];
+        wet = [.. group.Select(g => RigidSolver.Unpinned(Whole(g)))];
         this.gravity = gravity;
         NaturalTime = naturalTime;
         // 条件を初めに当てはめる時の置き直しは、時刻0の状態の一部。
@@ -44,7 +46,7 @@ public sealed class ScreenBatch : IRigidBodies
     private readonly ConservedTotals entered, driven;
     private (Vector3D Momentum, Vector3D Angular) weighed;
     private readonly int[] groups;
-    private readonly (Vector3D Center, double Lightness, Matrix Turning, bool Moves)[] held;
+    private readonly (Vector3D Center, double Lightness, Matrix Turning, bool Moves)[] held, wet;
     private IRemoteForces? remote;
     /// <summary>まとまりごとの、今の離れた所からの力と、重心のまわりのモーメント。動かない物の分も持つ。</summary>
     private Dictionary<int, (Vector3D Force, Vector3D Moment)> acting = [];
@@ -89,6 +91,7 @@ public sealed class ScreenBatch : IRigidBodies
     }
 
     public (Vector3D Center, double Lightness, Matrix Turning, bool Moves) Hold(int body) => held[body];
+    public (Vector3D Center, double Lightness, Matrix Turning, bool Moves) Wet(int body) => wet[body];
 
     public Attractor Member(int body)
     {
@@ -171,6 +174,11 @@ public sealed class ScreenBatch : IRigidBodies
                 sum = (sum.Momentum + totals[i].Momentum, sum.Angular + totals[i].AngularMomentum);
         return sum;
     }
+
+    public bool Linked => jointed;
+
+    public void Respond(IReadOnlyList<int> bodies, ReadOnlySpan<Vector3D> impulses, ReadOnlySpan<Vector3D> turns, Span<Vector3D> velocity, Span<Vector3D> angular, double time) =>
+        batch.Respond(0, bodies, impulses, turns, velocity, angular, time);
 
     public Vector3D VelocityAt(int body, Vector3D point)
     {

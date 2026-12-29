@@ -444,6 +444,33 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         current = false;
     }
 
+    /// <summary>関節か支点でつながった物があるか。</summary>
+    public bool Linked => linked;
+
+    /// <summary>
+    /// 物体の属するまとまりの重心に、力積と角力積を同時に加えた時の、速度と角速度の変化を、関節で伝わる分まで含めて求める。物は動かさない。CPU の1つの世界で使う。
+    /// </summary>
+    /// <param name="bodies">力積を受けるまとまりの中の、物体の番号。まとまりごとに1つ。</param>
+    public void Respond(int world, IReadOnlyList<int> bodies, ReadOnlySpan<Vector3D> impulses, ReadOnlySpan<Vector3D> turns, Span<Vector3D> velocity, Span<Vector3D> angular, double time)
+    {
+        if (step is not null)
+            throw new InvalidOperationException("関節で伝わる応答は、CPU でだけ求められます");
+        Span<(Vec3<T> Linear, Vec3<T> Angular)> values = new (Vec3<T>, Vec3<T>)[at.Bodies];
+        static Vec3<T> To(Vector3D v) => new(TReal.From(v.X), TReal.From(v.Y), TReal.From(v.Z));
+        static Vector3D From(Vec3<T> v) => new(TReal.ToDouble(v.X), TReal.ToDouble(v.Y), TReal.ToDouble(v.Z));
+        for (var i = 0; i < bodies.Count; i++)
+            if (parts[bodies[i]].Body is var b && b < at.Bodies)
+                values[b] = (To(impulses[i]), To(turns[i]));
+        Send();
+        BatchStep<T, TReal, DirectMemory>.Respond(BatchCell<T, DirectMemory>.Of(data, world), TReal.From(time), values);
+        current = false;
+        for (var i = 0; i < bodies.Count; i++)
+        {
+            var b = parts[bodies[i]].Body;
+            (velocity[i], angular[i]) = b < at.Bodies ? (From(values[b].Linear), From(values[b].Angular)) : default;
+        }
+    }
+
     /// <summary>物体の、初めの位置から今の位置への移動と回転。</summary>
     public Pose Placement(int world, int body)
     {

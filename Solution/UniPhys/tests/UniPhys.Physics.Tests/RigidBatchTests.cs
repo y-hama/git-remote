@@ -433,6 +433,40 @@ public sealed class RigidBatchTests : IDisposable
         Assert.Empty(screen.TakeHeat());
     }
 
+    /// <summary>水が関節のある物を押す時の応答（力積で速度がどれだけ変わるか）は、前の計算と同じになる。抵抗と、速さを保つモーターも入る。</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Response_of_jointed_bodies_to_impulses_matches_the_solver(bool powered)
+    {
+        ContinuumBody[] bodies = [Body(rod, At(0.25, 0, 0)), Body(rod, At(0.75, 0, 0)), Body(rod, At(1.25, 0, 0))];
+        RigidJoint[] joints =
+        [
+            new(JointKind.Hinge, -1, 0, default, Vector3D.UnitY) { Motor = powered ? new JointMotor.Turning(0, 1000) : null },
+            new(JointKind.Hinge, 0, 1, new(0.5, 0, 0), Vector3D.UnitZ) { Damping = 0.5 },
+            new(JointKind.Ball, 1, 2, new(1, 0, 0), Vector3D.UnitX),
+        ];
+        using var screen = new ScreenBatch(bodies, [0, 1, 2], Vector3D.Zero, joints);
+        using var solver = new RigidSolver(bodies, [0.05, 0.05, 0.05], [0, 1, 2], Vector3D.Zero, joints: joints);
+        Assert.True(screen.Linked);
+        Vector3D[] impulses = [new(0.1, -0.2, 0.3), default, new(-0.3, 0.1, 0.2)], turns = [default, new(0.01, 0.02, -0.01), new(0.005, 0, 0.01)];
+        var (velocity, angular, expected, turning) = (new Vector3D[3], new Vector3D[3], new Vector3D[3], new Vector3D[3]);
+        screen.Respond([0, 1, 2], impulses, turns, velocity, angular, 1e-3);
+        solver.Respond([0, 1, 2], impulses, turns, expected, turning, 1e-3);
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.InRange((velocity[i] - expected[i]).Length, 0, 1e-9 * (1 + expected[i].Length));
+            Assert.InRange((angular[i] - turning[i]).Length, 0, 1e-9 * (1 + turning[i].Length));
+        }
+        // 応答を求めても、物は動かない。
+        Assert.All(Enumerable.Range(0, 3), i => Assert.InRange(screen.Speed(i).Velocity.Length, 0, 1e-12));
+        // 実際に力積を加えた時の変化も、応答と同じ。
+        screen.Push(2, impulses[2], screen.Bounds(2).Center, turns[2]);
+        screen.Respond([2], [impulses[2]], [turns[2]], velocity.AsSpan(0, 1), angular.AsSpan(0, 1), 1e-3);
+        if (!powered)
+            Assert.InRange((screen.Speed(2).Angular - angular[0]).Length, 0, 0.02 * (1 + angular[0].Length));
+    }
+
     /// <summary>原点へ引くばね。離れた所からの力（磁石や気体など）の代わり。</summary>
     private sealed class Spring(Func<Vector3D> at, double stiffness) : IRemoteForces
     {

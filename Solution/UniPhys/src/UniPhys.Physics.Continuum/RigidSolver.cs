@@ -262,6 +262,18 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidBodies
         return (g.Origin, g.Lightness, g.InverseInertia, g.Moves);
     }
 
+    public (Vector3D Center, double Lightness, Matrix Turning, bool Moves) Wet(int body)
+    {
+        var g = groups[parts[body].Group];
+        if (!g.Pinned)
+            return Hold(body);
+        // 支点の物の Origin は支点。重心のまわりの慣性は、時刻0の形から求め直す。
+        var own = parts.Where(p => p.Group == parts[body].Group).ToArray();
+        var mass = own.Sum(p => p.Shape.Mass);
+        var inertia = own.Aggregate(new Matrix(), (sum, p) => sum + p.Shape.Inertia + Matrix.Inertia(p.Shape.MassCenter - g.MassCenter, p.Shape.Mass, 0));
+        return (g.MassCenter, 1 / mass, inertia.Inverse(), true);
+    }
+
     /// <summary>今の位置 p での、物体の速度。</summary>
     public Vector3D VelocityAt(int body, Vector3D p) => groups[parts[body].Group].VelocityAt(p);
 
@@ -374,6 +386,15 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidBodies
         var radius = own.Max(p => (p.Shape.Center - origin).Length + p.Shape.Radius);
         var (hold, center, turn) = Holding([.. own.Select(p => p.Body)], mass, origin, inertia, radius);
         return (center, hold == GroupHold.Free ? 1 / mass : 0, hold == GroupHold.Still ? new() : turn, hold != GroupHold.Still);
+    }
+
+    /// <summary>支点の物を、支点の無い物とみなした <see cref="Held"/>。重心、質量の逆数、重心のまわりの慣性の逆行列。</summary>
+    internal static (Vector3D Center, double Lightness, Matrix Turning, bool Moves) Unpinned(IReadOnlyList<(RigidGeometry Shape, ContinuumBody Body)> own)
+    {
+        var held = Held(own);
+        return held is { Moves: true, Lightness: 0 }
+            ? Held([.. own.Select(p => (p.Shape, p.Body with { Pivot = null }))])
+            : held;
     }
 
     /// <summary>初めの速度の場を、運動量と角運動量を保って剛体運動に置き換える。</summary>

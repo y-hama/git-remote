@@ -498,12 +498,12 @@ public sealed class SceneWorld : IWorld
         return new(Near(acting.Drive, wanted.Drive), Near(acting.Steer, wanted.Steer), Near(acting.Brake, wanted.Brake), wanted.Target);
     }
 
-    /// <summary>剛体のほかの物理が、弾性体、磁石、電荷、気体、熱、関節の無い水なら、たくさんの世界（学習）と同じ計算で動かす。扱えなければ null。</summary>
+    /// <summary>剛体のほかの物理が、弾性体、磁石、電荷、気体、熱、水なら、たくさんの世界（学習）と同じ計算で動かす。扱えなければ null。</summary>
     /// <remarks>弾性体とは力積をやり取りし（<see cref="RigidObstacles"/>）、磁石、電荷、気体の力は <see cref="ScreenBatch.Remote"/> で受ける。</remarks>
     private ScreenBatch? Alone(Scene scene, ContinuumBody[] bodies, IReadOnlyList<double> sizes, int[] group, Vector3D gravity)
     {
-        // 水の中の固体は、関節が無ければ力積をやり取りするだけでよい。周りの媒質の力は、水の格子の外だけに働かせる。
-        if (bodies.Length == 0 || fluid is not null && (joints.Length > 0 || bodies.Any(b => b.Pivot is not null)) || scene.Nodes.Values.OfType<SceneObject>().Any(n =>
+        // 水の中の固体は力積をやり取りし、関節で伝わる分は Respond で求める。周りの媒質の力は、水の格子の外だけに働かせる。
+        if (bodies.Length == 0 || scene.Nodes.Values.OfType<SceneObject>().Any(n =>
             Lifetime.Of(n) != Lifetime.Always))
             return null;
         try
