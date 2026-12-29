@@ -907,7 +907,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 3106,
+                    "density": 3104.1667,
                     "elongation": 0,
                     "expansion": 0.000207,
                     "fractureEnergy": 0,
@@ -1143,7 +1143,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 3106,
+                    "density": 3104.1667,
                     "elongation": 0,
                     "expansion": 0.000207,
                     "fractureEnergy": 0,
@@ -1379,7 +1379,7 @@
                       0
                     ],
                     "charge": 0,
-                    "density": 3106,
+                    "density": 3104.1667,
                     "elongation": 0,
                     "expansion": 0.000207,
                     "fractureEnergy": 0,
@@ -2372,7 +2372,7 @@
                           0
                         ],
                         "charge": 0,
-                        "density": 3106,
+                        "density": 3104.1667,
                         "expansion": 0.000207,
                         "friction": 0.6,
                         "model": "rigid",
@@ -2578,7 +2578,7 @@
                           0
                         ],
                         "charge": 0,
-                        "density": 3106,
+                        "density": 3104.1667,
                         "expansion": 0.000207,
                         "friction": 0.6,
                         "model": "rigid",
@@ -2784,7 +2784,7 @@
                           0
                         ],
                         "charge": 0,
-                        "density": 3106,
+                        "density": 3104.1667,
                         "expansion": 0.000207,
                         "friction": 0.6,
                         "model": "rigid",
