@@ -876,6 +876,53 @@ public sealed class SceneWorldTests : IDisposable
     }
 
     /// <summary>
+    /// 閉じた水槽の気体の圧力は、どの面にも同じにかかるので、水に浮く弾性体の動きを変えない。
+    /// 気体と水と弾性体が触れ合う所で圧力の扱いがそろっていないと、浮いた物は差圧で撃ち出される。
+    /// </summary>
+    [Fact]
+    public void Gas_pressure_does_not_move_a_floating_elastic_body()
+    {
+        const double depth = 0.06, level = 0.1;
+        Edit(new SceneEdit.SetGravity(new(0, 0, -9.81)));
+        Guid Box(string model, Vector3D at, Vector3D size)
+        {
+            var id = Add("box", at, model);
+            Edit(new SceneEdit.SetProperty(id, TraitKeys.Shape, "size", new PropertyValue.Vector(size)));
+            return id;
+        }
+        Box("fixed", new(0, 0, -0.02), new(0.16, depth + 0.04, 0.04));
+        Box("fixed", new(-0.07, 0, 0.1), new(0.02, depth + 0.04, 0.2));
+        Box("fixed", new(0.07, 0, 0.1), new(0.02, depth + 0.04, 0.2));
+        Box("fixed", new(0, depth / 2 + 0.01, 0.1), new(0.12, 0.02, 0.2));
+        Box("fixed", new(0, -depth / 2 - 0.01, 0.1), new(0.12, 0.02, 0.2));
+        Box("fixed", new(0, 0, 0.21), new(0.16, depth + 0.04, 0.02));
+        Box("fluid", new(0, 0, level / 2), new(0.12, depth, level));
+        var block = Box("elastic", new(0, 0, level), new(0.04, 0.03, 0.04));
+        Material(block, 500, 2e6);
+        var gas = Box("fixed", new(0, 0, 0.1), new(0.12, depth, 0.2));
+        Edit(new SceneEdit.RemoveTrait(gas, TraitKeys.Dynamics));
+        Edit(new SceneEdit.AddTrait(gas, TraitKeys.Gas));
+
+        (double Height, double Volume) After(double over)
+        {
+            foreach (var (key, value) in new[] { ("ratio", 1.4), ("temperature", 300), ("outside", 1e5), ("pressure", 1e5 + over) })
+                Edit(new SceneEdit.SetProperty(gas, TraitKeys.Gas, key, new PropertyValue.Real(value)));
+            using var world = World();
+            for (var time = 0.0; time < 0.016; time += world.TimeStep)
+                world.Step();
+            Assert.Null(world.Halt);
+            var view = world.Look();
+            return (view.Poses[block].Position.Z, view.Bodies[gas].Gas!.Value.Volume);
+        }
+
+        var (still, pressed) = (After(0), After(20000));
+        Console.WriteLine($"z={still.Height} / {pressed.Height} V={still.Volume} / {pressed.Volume}");
+        Assert.Equal(still.Height, pressed.Height, 1e-4);
+        Assert.Equal(still.Volume, pressed.Volume, still.Volume * 1e-3);
+        Assert.Equal(level, pressed.Height, 1e-3);
+    }
+
+    /// <summary>
     /// 下がつながった仕切りのある水槽で、片側の水面を圧縮した気体が押すと、水はもう一方へ移り、
     /// 気体の膨らみで圧力が下がる所と水位の差が釣り合う x = Δp ÷ (2ρg + γpA/V) のまわりで揺れる（A は片側の断面積）。
     /// </summary>

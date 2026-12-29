@@ -342,7 +342,9 @@ public sealed class SceneWorld : IWorld
                 gases.Submerged = true;
                 var (parts, width) = water.Wetness();
                 gases.Flood(parts, width, start: true);
-                water.Air = gases.Gauge;
+                var cell = water.CellSize;
+                water.Air = at => gases.Gauge(at, cell);
+                water.AirBase = () => gases.Base;
             }
             if (field is IElasticMatter soft)
             {
@@ -616,7 +618,7 @@ public sealed class SceneWorld : IWorld
     {
         IMatter matter = (IElasticMatter)field!;
         // 水に接する面の圧力は、水の圧力の計算が伝える。気体は、剛体にも水にも覆われていない面に加える。
-        matter.Press(gases!, gases!.Press(matter.Read(), p => flooding?.Invoke(p) == true || Enumerable.Range(0, rigid.Length).Any(i => Present(i) && Bodies.Distance(i, p) < 0), elapsed));
+        matter.Press(gases!, gases!.Press(matter.Read(), p => Enumerable.Range(0, rigid.Length).Any(i => Present(i) && Bodies.Distance(i, p) < 0), elapsed, flooding));
     }
 
     /// <summary>条件の判定に今の状態を知らせ、決まった出入りと動きを、それぞれの計算に伝える。time だけ進む前に呼ぶ。</summary>
@@ -1082,12 +1084,12 @@ public sealed class SceneWorld : IWorld
         if (water is not null && elastic.Length > 0)
         {
             var softest = elastic.MinBy(i => i.Body.Material.Lambda + i.Body.Material.Shear * 2 / 3)!;
-            var pressure = fluid!.Node.Trait(TraitKeys.Dynamics)!.Real("density") * gravity.Length * (fluid.Shape.Max.Z - fluid.Shape.Min.Z);
-            yield return new(new("水と弾性体", "Fluid and elastic bodies"), new("水の圧力の式に弾性体の重さと動きを入れて、同時に解く。水圧で弾性体の体積が縮む分は数えない。弾性体の表面で、水は滑る", "Solved together: the pressure equation of the water includes the mass and motion of the elastic bodies. Compression of the bodies by the water pressure is neglected; water slips on their surfaces"),
-                new($"水の深さの圧力 ÷ 体積弾性率。最も柔らかいのは「{softest.Node.Name}」。表面は格子1つ分ほどぼやけ、水の半分の密度の球の動き始めは理論より 4〜15% 速い", $"Pressure at the depth of the water ÷ bulk modulus; softest is \"{softest.Node.Name}\". Surfaces blur over about one cell: a sphere of half the density of water starts 4–15% faster than theory"),
+            var pressure = fluid!.Node.Trait(TraitKeys.Dynamics)!.Real("density") * gravity.Length * (fluid.Shape.Max.Z - fluid.Shape.Min.Z) + (gases?.Furthest ?? 0);
+            yield return new(new("水と弾性体", "Fluid and elastic bodies"), new("水の圧力の式に弾性体の重さと動きを入れて、同時に解く。水圧と、水面の上の気体の圧力で弾性体の体積が縮む分は数えない。弾性体の表面で、水は滑る", "Solved together: the pressure equation of the water includes the mass and motion of the elastic bodies. Compression of the bodies by the water pressure and by the gas above the water is neglected; water slips on their surfaces"),
+                new($"(水の深さの圧力 + 気体と外の圧力の差) ÷ 体積弾性率。最も柔らかいのは「{softest.Node.Name}」。表面は格子1つ分ほどぼやけ、水の半分の密度の球の動き始めは理論より 4〜15% 速い", $"(Pressure at the depth of the water + gas pressure above the outside one) ÷ bulk modulus; softest is \"{softest.Node.Name}\". Surfaces blur over about one cell: a sphere of half the density of water starts 4–15% faster than theory"),
                 pressure / (softest.Body.Material.Lambda + softest.Body.Material.Shear * 2 / 3), 0.01)
             {
-                Advice = new($"「{softest.Node.Name}」は柔らかいので、水圧で実際には縮みます。その縮みは計算していません", $"\"{softest.Node.Name}\" is soft enough to be squeezed by the water pressure, which is not computed"),
+                Advice = new($"「{softest.Node.Name}」は柔らかいので、水や気体の圧力で実際には縮みます。その縮みは計算していません", $"\"{softest.Node.Name}\" is soft enough to be squeezed by the water or gas pressure, which is not computed"),
             };
         }
         if (water is not null)
