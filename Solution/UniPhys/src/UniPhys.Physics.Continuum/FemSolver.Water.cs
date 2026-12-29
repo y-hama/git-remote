@@ -4,9 +4,11 @@ using UniPhys.Core;
 
 namespace UniPhys.Physics.Continuum;
 
-/// <summary>水の中の網目の弾性体。要素を小さな一片に分けて、水との連成の窓口（<see cref="IWaterSoft"/>）に見せる。</summary>
-public sealed partial class FemSolver<T, TReal> : IWaterSoft
+/// <summary>水の中の網目の弾性体。要素を小さな一片に分けて、相手との作用の窓口（<see cref="IMatter"/>）に見せる。</summary>
+public sealed partial class FemSolver<T, TReal> : IMatter
 {
+    /// <summary>相手ごとの、一片に加える加速度。</summary>
+    private readonly Dictionary<object, Func<Vector3D, double, Vector3D>> pushed = [];
     private readonly List<(int Element, double[] Weights, double Volume)> pieces = [];
     private double pieceSize = double.PositiveInfinity;
 
@@ -21,16 +23,15 @@ public sealed partial class FemSolver<T, TReal> : IWaterSoft
         }
     }
 
-    void IWaterSoft.Advance(double time) => RunUntil(Time + time);
+    void IMatter.Advance(double time) => RunUntil(Time + time);
 
-    IReadOnlyList<SoftPiece> IWaterSoft.Read()
+    IReadOnlyList<MatterPiece> IMatter.Read()
     {
-        external.View.MemSetToZero();
         if (pieces.Count == 0)
             Split();
         var (positions, velocities) = (Positions(), Velocities());
         var cells = views.Nodes.GetAsArray();
-        var result = new SoftPiece[pieces.Count];
+        var result = new MatterPiece[pieces.Count];
         for (var i = 0; i < pieces.Count; i++)
         {
             var (e, weights, volume) = pieces[i];
@@ -46,7 +47,7 @@ public sealed partial class FemSolver<T, TReal> : IWaterSoft
         return result;
     }
 
-    void IWaterSoft.Kick(IReadOnlyList<Vector3D> changes)
+    void IMatter.Kick(IReadOnlyList<Vector3D> changes)
     {
         var sum = Scatter(changes);
         var mass = views.Mass.GetAsArray();
@@ -59,10 +60,11 @@ public sealed partial class FemSolver<T, TReal> : IWaterSoft
         velocity.CopyFromCPU(values);
     }
 
-    void IWaterSoft.Press(Func<Vector3D, double, Vector3D> acceleration)
+    void IMatter.Press(object from, Func<Vector3D, double, Vector3D> acceleration)
     {
-        var read = ((IWaterSoft)this).Read();
-        var sum = Scatter([.. read.Select(p => acceleration(p.Position, p.Density))]);
+        pushed[from] = acceleration;
+        var read = ((IMatter)this).Read();
+        var sum = Scatter([.. read.Select(p => pushed.Values.Aggregate(Vector3D.Zero, (a, f) => a + f(p.Position, p.Density)))]);
         // 力を、計算の中の単位（質量 × 加速度）にする。
         var unit = length / (speed * speed);
         external.CopyFromCPU([.. sum.Select(f => f * unit).Select(f => new Vec3<T>(TReal.From(f.X), TReal.From(f.Y), TReal.From(f.Z)))]);

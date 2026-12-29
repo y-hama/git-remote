@@ -27,7 +27,7 @@ public static class LearningVerification
             var setup = plan.Setups[stage];
             var p = setup.Properties with { Method = method, Units = units > 0 ? units : setup.Properties.Units };
             setup = setup with { Properties = p };
-            using var world = new UserWorld(accelerator, setup.Unit, setup.Code, p, _ => null, _ => null, p.Units);
+            using var world = new UserWorld(accelerator, setup.Unit, setup.Code, p, _ => null, _ => null, p.Units, variations: setup.Variations);
             using var trainer = Trainers.Create(accelerator, world, method, p.Seed);
             if (plan.Source(stage) is >= 0 and var source)
                 Transfer.Continue(trainer, world, cpu, results[source], _ => null, method);

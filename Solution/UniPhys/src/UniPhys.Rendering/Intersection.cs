@@ -35,6 +35,16 @@ public struct ShapeData
     public float Coat;
     /// <summary>映る面の、細かい鏡の向きの分布の幅（GGX の α）。0 なら、平らな鏡。</summary>
     public float Rough;
+    /// <summary>0 でなければ、後ろの周りの光をそのまま映し、物の影だけを重ねる面。</summary>
+    public int Catcher;
+    /// <summary>面の色の模様（<see cref="PatternKind"/>）。無ければ 0。</summary>
+    public int Pattern;
+    /// <summary>模様の明暗の幅（色に対する割合）。</summary>
+    public float Contrast;
+    /// <summary>単位形状の半分の大きさを、模様の大きさを1として表した値。</summary>
+    public Float3 Extent;
+    /// <summary>模様の大きさの逆数（カメラ中心の座標）。</summary>
+    public float Fineness;
     /// <summary>粗い面の反射の明るさの表の、始めの番号。</summary>
     public int AlbedoFirst;
     /// <summary>温度の色で描く時の、温度の格子の数。描かない時は 0。</summary>

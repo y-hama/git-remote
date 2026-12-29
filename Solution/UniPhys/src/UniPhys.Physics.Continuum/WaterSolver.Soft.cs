@@ -6,7 +6,7 @@ using UniPhys.Core;
 namespace UniPhys.Physics.Continuum;
 
 /// <summary>
-/// 水の中で変形する物（<see cref="IWaterSoft"/>）との連成。
+/// 水の中で変形する物（<see cref="IMatter"/>）との連成。
 /// </summary>
 /// <remarks>
 /// 水と物を、場所ごとに割合を持つ、縮まない混ざりものとして、1つの圧力の方程式を解く。
@@ -17,11 +17,11 @@ namespace UniPhys.Physics.Continuum;
 /// </remarks>
 public sealed partial class WaterSolver<T, TReal>
 {
-    private readonly IWaterSoft? soft;
+    private readonly IMatter? soft;
     /// <summary>水の領域の角のワールド座標。</summary>
     private readonly Vector3D softOrigin;
     /// <summary>今の一片。物を進めた後は、読み直す。</summary>
-    private SoftPiece[]? pieces;
+    private MatterPiece[]? pieces;
     private MemoryBuffer1D<T, Stride1D.Dense>? cover;
     private MemoryBuffer1D<Vec3<T>, Stride1D.Dense>? faceCover, flux, give;
     private MemoryBuffer1D<int, Stride1D.Dense>? soaked;
@@ -57,7 +57,7 @@ public sealed partial class WaterSolver<T, TReal>
         pieces = null;
     }
 
-    private SoftPiece[] Pieces() => pieces ??= [.. soft!.Read()];
+    private MatterPiece[] Pieces() => pieces ??= [.. soft!.Read()];
 
     private double SoftSpeed() => soft is null ? 0 : Pieces().Select(p => p.Velocity.Length).DefaultIfEmpty().Max();
 
@@ -212,7 +212,7 @@ public sealed partial class WaterSolver<T, TReal>
         pressing = [.. found.Select(v => v * (1 / force))];
         var (field, length) = (pressing, list.Length > 0 ? list[0].Size / units.Length : 1);
         var scale = units.Density * units.Speed / units.Time;
-        soft.Press((world, density) => Sample(field, Local(world), length) * (scale / density));
+        soft.Press(this, (world, density) => Sample(field, Local(world), length) * (scale / density));
     }
 
     /// <summary>変形する物が占める分だけ、塞がれていない体積と面積を減らす。</summary>

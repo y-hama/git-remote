@@ -70,6 +70,10 @@ public sealed record RigidJoint(JointKind Kind, int First, int Second, Vector3D 
     public JointMotor? Motor { get; init; }
     /// <summary>動きを止めるブレーキの、トルク [N·m] か力 [N] の上限。これも RigidSolver.SetMotor で変えられる。</summary>
     public double Brake { get; init; }
+    /// <summary>関節の乾いた摩擦のトルク [N·m]。回っていなければ、この大きさまで止めておける。Hinge だけ。</summary>
+    public double Friction { get; init; }
+    /// <summary>モーターの無負荷の速さ [rad/s]。出せるトルクは速さとともに直線で減り、この速さで 0 になる。0 なら限らない。Hinge だけ。</summary>
+    public double NoLoadSpeed { get; init; }
     /// <summary>つないだ物体どうしを、ぶつからせるか。</summary>
     public bool Collides { get; init; }
 }

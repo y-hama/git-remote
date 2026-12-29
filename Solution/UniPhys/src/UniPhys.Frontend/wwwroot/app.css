@@ -300,6 +300,8 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .center.closed > .split-h { visibility: hidden; }
 .stats-panel > .tabs .warning { align-self: center; flex: 1 1 0; min-width: 80px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0 8px; }
 .stats-panel .stats-toggle { margin-left: auto; }
+.rubber { position: absolute; z-index: 3; border: 1px solid var(--focus); background: #2aa9a022; pointer-events: none; }
+.rubber[hidden] { display: none; }
 /* 材質の値の状態と一覧 */
 .from-material { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 11px; color: var(--muted); margin: -4px 0 8px; }
 .from-material .tag { border: 1px solid var(--accent); color: var(--focus); border-radius: 3px; padding: 0 4px; }
@@ -316,3 +318,20 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .material-table td { font-variant-numeric: tabular-nums; padding: 1px 4px 1px 0; }
 .material-table td.missing { color: var(--warning); }
 .material-table .varies { color: var(--focus); margin-left: 3px; cursor: help; }
+
+.repeat summary { cursor: pointer; margin-top: 6px; }
+.repeat .arrange-row label { white-space: nowrap; display: flex; align-items: center; gap: 4px; min-width: 0; }
+.repeat input { width: 100%; min-width: 0; }
+.repeat .arrange-row label:first-of-type { flex: 0 0 84px; }
+.repeat .arrange-row label:last-of-type { flex: 1; }
+.dialog.variations { width: 720px; max-width: 95vw; max-height: 92vh; overflow: auto; }
+.variations h3 { margin: 12px 0 4px; font-size: 13px; }
+.variations table { width: 100%; border-collapse: collapse; margin-bottom: 4px; }
+.variations th { text-align: left; font-weight: normal; color: var(--muted); padding: 2px 4px; }
+.variations td { padding: 2px 4px; } .variations td input { width: 6em; }
+.variations td input[list] { width: 8em; }
+.variations .buttons { display: flex; gap: 6px; margin-top: 14px; } .variations .spacer { flex: 1; }
+.variations table { table-layout: fixed; }
+.variations th:nth-child(1) { width: 30%; } .variations th:nth-child(2) { width: 17%; } .variations th:nth-child(3) { width: 17%; }
+.variations th:nth-child(6), .variations th:nth-child(7) { width: 6%; }
+.variations td input, .variations td input[list], .variations td select { width: 100%; }

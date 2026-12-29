@@ -1,4 +1,4 @@
-using UniPhys.Contracts;
+﻿using UniPhys.Contracts;
 using UniPhys.Core;
 using UniPhys.Physics;
 using P = UniPhys.Contracts;
@@ -96,13 +96,18 @@ public static class Mapping
         }
     }
 
-    public static SceneData ToProto(EngineState state)
+    public static SceneData ToProto(EngineState state, Func<string, Mesh?> meshes)
     {
         var scene = state.Scene;
         var data = new SceneData
         {
             Revision = state.Revision, ActiveCamera = scene.View.ActiveCamera.ToProto(),
             Operable = Controls.Fits(scene), ShowGrid = scene.View.ShowGrid, ShowAxes = scene.View.ShowAxes, AmbientLight = scene.View.AmbientLight, IndirectLight = scene.View.IndirectLight, ShowHeat = scene.View.ShowHeat, ShowTrail = scene.View.ShowTrail, Denoise = scene.View.Denoise, AutoExposure = scene.View.AutoExposure, ExposureStops = scene.View.ExposureStops, Surroundings = (Contracts.Surroundings)scene.View.Surroundings, SurroundingsLux = scene.View.SurroundingsLux, SunElevation = scene.View.SunElevation, SunAzimuth = scene.View.SunAzimuth, Turbidity = scene.View.Turbidity, SurroundingsImage = scene.View.SurroundingsImage, SurroundingsTurn = scene.View.SurroundingsTurn, SurroundingsImages = { Rendering.Skies.Images() }, LightSpeed = scene.View.LightSpeed ?? 0, Glow = scene.View.Glow ?? 0, HeatRange = scene.View.HeatRange is { } range ? new() { Low = range.Low, High = range.High } : null, Path = state.Path ?? "", Method = (Method)scene.Method, Detail = scene.Detail, Gravity = scene.Gravity.ToProto(),
+            Medium = new()
+            {
+                Kind = (int)scene.Medium.Kind, Temperature = scene.Medium.Temperature, Pressure = scene.Medium.Pressure, Density = scene.Medium.Density,
+                Viscosity = scene.Medium.Viscosity, Flow = scene.Medium.Flow.ToProto(), Roughness = scene.Medium.Roughness,
+            },
         };
         foreach (var m in Materials.All(scene))
         {
@@ -130,6 +135,8 @@ public static class Mapping
             if (n is SceneObject eye && eye.Trait(TraitKeys.Camera) is not null)
                 node.CameraLabel = scene.CameraLabel(n.Id);
             node.Skill = n.Skill?.Title ?? "";
+            if (n is SceneObject shaped && SizeOf(shaped, meshes) is { } size)
+                node.Size = size.ToProto();
             if (n is SceneGroup g)
             {
                 (node.IsGroup, node.Unified) = (true, g.Unified);
@@ -189,6 +196,11 @@ public static class Mapping
     };
 
     /// <summary>1つの指示を編集に直す。変換の一部だけの指定は、現在の値で補う。</summary>
+    /// <summary>形の、自身の軸に沿った寸法。形が無ければ null。</summary>
+    public static Vector3D? SizeOf(SceneObject node, Func<string, Mesh?> meshes) =>
+        node.Trait(TraitKeys.Shape) is { } shape && (shape.Text("kind") != "mesh" || shape.Text("file").Length > 0) && BodyShape.Of(node, Pose.Identity, meshes) is { } body
+            ? body.Max - body.Min : null;
+
     public static IEnumerable<SceneEdit> ToCore(EditItem item, Scene scene)
     {
         System.Collections.Immutable.ImmutableArray<Guid> Ids(IEnumerable<string> ids) => [.. ids.Select(ParseId)];
@@ -226,6 +238,13 @@ public static class Mapping
                 break;
             case EditItem.KindOneofCase.SetDetail:
                 yield return new SceneEdit.SetDetail(item.SetDetail);
+                break;
+            case EditItem.KindOneofCase.SetMedium when item.SetMedium is var around:
+                yield return new SceneEdit.SetMedium(new(Enum.IsDefined((MediumKind)around.Kind) ? (MediumKind)around.Kind : MediumKind.Vacuum)
+                {
+                    Temperature = around.Temperature, Pressure = around.Pressure, Density = around.Density, Viscosity = around.Viscosity,
+                    Flow = around.Flow?.ToCore() ?? default, Roughness = around.Roughness,
+                });
                 break;
             case EditItem.KindOneofCase.SetGravity:
                 yield return new SceneEdit.SetGravity(item.SetGravity.ToCore());

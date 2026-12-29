@@ -19,7 +19,7 @@ public sealed class WaterField : IDisposable
     /// <param name="wholes">まとまって動く剛体の番号。</param>
     /// <param name="maxCells">格子の数の目安。</param>
     /// <param name="step">Run に渡す時間。</param>
-    public WaterField(Accelerator accelerator, FluidMaterial material, BodyShape shape, Vector3D velocity, Vector3D gravity, RigidSolver? solids, IReadOnlyList<(Vector3D Min, Vector3D Max, bool Fixed)> boxes, IReadOnlyList<int[]> wholes, long maxCells, double step, WaterHeat? heat = null, IReadOnlySet<int>? held = null, IWaterSoft? soft = null, IReadOnlyList<ContinuumBody>? softBodies = null)
+    public WaterField(Accelerator accelerator, FluidMaterial material, BodyShape shape, Vector3D velocity, Vector3D gravity, RigidSolver? solids, IReadOnlyList<(Vector3D Min, Vector3D Max, bool Fixed)> boxes, IReadOnlyList<int[]> wholes, long maxCells, double step, WaterHeat? heat = null, IReadOnlySet<int>? held = null, IMatter? soft = null, IReadOnlyList<ContinuumBody>? softBodies = null)
     {
         (Heat, this.soft) = (heat, soft);
         (this.gravity, this.solids, density, viscosity) = (gravity, solids, material.Density, material.Viscosity);
@@ -187,7 +187,7 @@ public sealed class WaterField : IDisposable
 
     private readonly ConservedTotals initial;
     private readonly (Vector3D Momentum, Vector3D Angular) started;
-    private readonly IWaterSoft? soft;
+    private readonly IMatter? soft;
     public double CellSize { get; }
     public long Cells => grid.Cells;
     /// <summary>計算する領域の大きさ。端は、動かない壁とみなす。</summary>
@@ -210,6 +210,40 @@ public sealed class WaterField : IDisposable
     private bool stale;
 
     /// <summary>剛体も一緒に time だけ進める。水が無い間は、剛体だけを進める。</summary>
+    /// <summary>水の外の気体の圧力と外の圧力の差 [Pa]。引数はワールド座標。水面に働く。</summary>
+    public Func<Vector3D, double>? Air
+    {
+        set => solver.Air = value is null ? null : p => value(origin + p);
+    }
+
+    /// <summary>水の入っている格子の中心と体積 [m³]、格子の幅 [m]。気体の体積を求めるのに使う。</summary>
+    public (IReadOnlyList<(Vector3D At, double Volume)> Parts, double Size) Wetness()
+    {
+        var cells = solver.Temperatures();
+        var parts = new List<(Vector3D, double)>();
+        for (var i = 0; i < cells.Length; i++)
+            if (cells[i].Mass > 0)
+                parts.Add((origin + grid.Center(i), cells[i].Mass / density));
+        return (parts, CellSize);
+    }
+
+    /// <summary>点が、半分より多く水の入った升の中にあるか。今の水の姿を写し取る。</summary>
+    public Func<Vector3D, bool> Filled()
+    {
+        var half = density * CellSize * CellSize * CellSize / 2;
+        var cells = solver.Temperatures();
+        var full = new HashSet<(long, long, long)>();
+        (long, long, long) Cell(Vector3D p)
+        {
+            var q = (p - origin - grid.Center(0)) * (1 / CellSize);
+            return ((long)Math.Round(q.X), (long)Math.Round(q.Y), (long)Math.Round(q.Z));
+        }
+        for (var i = 0; i < cells.Length; i++)
+            if (cells[i].Mass > half)
+                full.Add(Cell(origin + grid.Center(i)));
+        return p => full.Contains(Cell(p));
+    }
+
     public void Run(double time)
     {
         if (Absent)
@@ -219,7 +253,7 @@ public sealed class WaterField : IDisposable
             else
             {
                 // 水が無い間は、押さない。
-                soft.Press((_, _) => Vector3D.Zero);
+                soft.Press(solver, (_, _) => Vector3D.Zero);
                 soft.Advance(time);
             }
             (stale, felt) = (true, false);

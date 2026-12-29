@@ -91,6 +91,8 @@ public sealed partial class AppState : BackgroundService
                 return;
             latest.Code = now.Code;
             (latest.Units, latest.Speed, latest.TrialTime, latest.Every, latest.ImageSize, latest.Seed, latest.Fluid, latest.Method) = (now.Units, now.Speed, now.TrialTime, now.Every, now.ImageSize, now.Seed, now.Fluid, now.Method);
+            latest.Variations.Clear();
+            latest.Variations.Add(now.Variations);
             Setup = latest;
             Changed?.Invoke();
         }
@@ -107,6 +109,29 @@ public sealed partial class AppState : BackgroundService
             await LoadSetup();
         CodeTab = code;
         Changed?.Invoke();
+    }
+
+    /// <summary>体に合わせたひな形のコードを作る。自分で書いたコードがある時は、置き換えてよいか確かめる。</summary>
+    public async Task DraftCode(int goal, bool replace = false)
+    {
+        try
+        {
+            if (Setup is { } edited && !await SaveSetup(edited))
+                return;
+            var result = await learning.DraftAsync(new() { Goal = goal, Replace = replace });
+            if (result.Status == Contracts.Status.ResetRequired)
+                Confirm(new(L["DraftTitle"], L["DraftMessage"], L["DraftReplace"], () => DraftCode(goal, true)));
+            else if (result.Status == Contracts.Status.Applied)
+                await LoadSetup();
+            else
+                CodeReport = (L[result.Message], true);
+            Changed?.Invoke();
+        }
+        catch (RpcException e)
+        {
+            logger.LogError(e, "ひな形を作れませんでした");
+            Notify(e.Status.Detail, true);
+        }
     }
 
     public async Task LearningAct(LearningAction action)
@@ -236,6 +261,17 @@ public sealed partial class AppState : BackgroundService
 
     /// <summary>学習結果の一覧を、引き継ぐ元を選ぶために開いているか。</summary>
     public bool PickingSource { get; private set; }
+
+    /// <summary>現実とのずれを決める欄を開いているか。</summary>
+    public bool VariationsOpen { get; private set; }
+
+    public async Task ShowVariations(bool open)
+    {
+        if (open)
+            await LoadSetup();
+        VariationsOpen = open;
+        Changed?.Invoke();
+    }
 
     public async Task PickSource()
     {
@@ -563,6 +599,26 @@ public sealed partial class AppState : BackgroundService
         Changed?.Invoke();
     }
 
+    /// <summary>次に「追加」で加える物を置く位置。描画領域を右クリックした所。null なら、空いた所に置く。</summary>
+    public Vec3? AddPoint { get; set; }
+
+    /// <summary>何も無いシーンから、地面と地球の重力のある場面を始める。</summary>
+    public async Task StartOnGround()
+    {
+        await RefreshSamples();
+        if (Groups.Samples.FirstOrDefault(s => s.Name.En == "Ground") is { } ground)
+            await AddSample(ground);
+        await Edit(new EditItem { SetGravity = new() { Z = -9.80665 } });
+    }
+
+    /// <summary>範囲で囲んだ物を、選択に加える。</summary>
+    public async Task AddSelected(IEnumerable<string> ids)
+    {
+        ImmutableArray<string> all = [.. Selected, .. ids.Where(i => !Selected.Contains(i))];
+        if (all.Length > Selected.Length)
+            await SelectAll(all);
+    }
+
     /// <summary>id の値を変える時に、一緒に変える物。まとめて選んでいれば、その中で has に合う物すべて。</summary>
     public IReadOnlyList<string> EditTargets(string id, Func<NodeData, bool> has) =>
         Selected.Length > 1 && Selected.Contains(id) ? [.. Selected.Where(i => Node(i) is { } node && has(node))] : [id];
@@ -571,8 +627,10 @@ public sealed partial class AppState : BackgroundService
     public event Action<double, double>? MenuRequested;
 
     /// <summary>描画領域でのクリック。toggle は Ctrl か Shift を押しながら、menu は右クリック。</summary>
-    public async Task ClickPicked(string id, bool toggle, (double X, double Y)? menu)
+    public async Task ClickPicked(string id, bool toggle, (double X, double Y)? menu, Vec3? point = null)
     {
+        // 描画領域のメニューから加える物は、指した所に置く。
+        AddPoint = menu is null ? null : point;
         if (toggle)
             await SelectAll(id.Length == 0 ? Selected : Selected.Contains(id) ? Selected.Remove(id) : Selected.Add(id));
         else if (menu is not null && Selected.Contains(id))
@@ -606,6 +664,7 @@ public sealed partial class AppState : BackgroundService
             case "redo": await Undo(true); break;
             case "delete": await DeleteSelected(); break;
             case "duplicate": await DuplicateSelected(); break;
+            case "drop": if (!learningScreen && CanEdit && Selected.Length > 0) await Edit(new EditItem { Arrange = new() { Ids = { Selected }, Kind = ArrangeEdit.Types.Kind.Rest } }); break;
             case "group": await GroupSelected(); break;
             case "rename": if (CanEdit && Primary is { } id) RenameRequested?.Invoke(id); break;
             case "focus": if (!learningScreen && Selected.Length > 0) await FitView(); break;
@@ -758,13 +817,15 @@ public sealed partial class AppState : BackgroundService
     public async Task Add(string name, IEnumerable<string> traits, bool group = false, params (string Trait, string Property, string Value)[] values)
     {
         var id = Guid.NewGuid().ToString();
+        var at = AddPoint;
         // 編集画面で加えた物は、開いている Structure に入れる。
-        var parent = PrimaryNode is { IsGroup: true } g && (g.Structure is null || g.Id == Editing?.Id) ? g.Id : Editing?.Id ?? "";
+        // 指した所に置く時は、選んでいたグループには入れない。
+        var parent = at is null && PrimaryNode is { IsGroup: true } g && (g.Structure is null || g.Id == Editing?.Id) ? g.Id : Editing?.Id ?? "";
         EditRequest Request(bool allowReset)
         {
             var used = Scene?.Nodes.Select(n => n.Name).ToHashSet() ?? [];
             var number = Enumerable.Range(1, int.MaxValue).First(i => !used.Contains($"{name}{i:00}"));
-            var edits = new List<EditItem> { new() { AddNode = new() { Id = id, Name = $"{name}{number:00}", Parent = parent, IsGroup = group, Traits = { traits }, Place = !group } } };
+            var edits = new List<EditItem> { new() { AddNode = new() { Id = id, Name = $"{name}{number:00}", Parent = parent, IsGroup = group, Traits = { traits }, Place = !group, At = at } } };
             edits.AddRange(values.Select(v => new EditItem { SetProperty = new() { Id = id, Trait = v.Trait, Property = v.Property, Value = new() { Text = v.Value } } }));
             return new() { Edits = { edits }, BaseRevision = Scene?.Revision ?? 0, AllowReset = allowReset };
         }
@@ -774,7 +835,11 @@ public sealed partial class AppState : BackgroundService
             if (result?.Status == Contracts.Status.ResetRequired)
                 Confirm(new(L["ResetTitle"], L["ResetMessage"], L["ResetAndEdit"], () => Run(true)));
             else if (result?.Status == Contracts.Status.Applied)
+            {
+                // 加えた物は、まず置き方を決めるので、「配置」を出す。
+                WantedTab = (WantedTab.Number + 1, "");
                 await Select(id);
+            }
             else if (result is not null)
                 Notify(result.Status == Contracts.Status.Invalid ? L[result.Message] : result.Status == Contracts.Status.Stale ? L["Stale"] : L["RunningReadOnly"], true);
         }
@@ -943,7 +1008,8 @@ public sealed partial class AppState : BackgroundService
     private async Task InsertGroup(string path, bool allowReset)
     {
         var id = Guid.NewGuid().ToString();
-        var result = await InTurn(() => Call(scenes.InsertGroupAsync(new() { Path = path, Id = id, BaseRevision = Scene?.Revision ?? 0, AllowReset = allowReset })));
+        var at = AddPoint;
+        var result = await InTurn(() => Call(scenes.InsertGroupAsync(new() { Path = path, Id = id, BaseRevision = Scene?.Revision ?? 0, AllowReset = allowReset, At = at })));
         switch (result?.Status)
         {
             case Contracts.Status.ResetRequired:

@@ -1,4 +1,4 @@
-using System.Collections.Immutable;
+﻿using System.Collections.Immutable;
 
 namespace UniPhys.Core;
 
@@ -149,7 +149,11 @@ public static class LearningMethods
 /// <summary>学習設定。何を学ばせるかは、すべてユーザが決める。</summary>
 /// <param name="Unit">ユニット（学習させる環境の物の配置）。学習設定を持たないシーン。</param>
 /// <param name="Code">観測、報酬、打ち切る条件などを書いた C# のコード。</param>
-public sealed record LearningSetup(Scene Unit, string Code, LearningProperties Properties);
+public sealed record LearningSetup(Scene Unit, string Code, LearningProperties Properties)
+{
+    /// <summary>試しを始めるたびに引き直す、現実とのずれ（雑音、遅れ、モーターの強さなど）。空なら何も加えない。</summary>
+    public ImmutableArray<Variation> Variations { get; init; } = [];
+}
 
 /// <summary>
 /// 時刻0のシーンの定義。不変であり、描画など他のスレッドへそのまま渡せる。
@@ -168,6 +172,8 @@ public sealed record Scene(ViewSettings View)
     public ImmutableArray<Scene> Library { get; init; } = [];
     /// <summary>一様な重力加速度 [m/s²]。遠くの大きな天体の引力を、近くで一様とみなす。0 なら何もない空間。</summary>
     public Vector3D Gravity { get; init; }
+    /// <summary>物の周りを満たすもの（空気など）。抗力、浮力、風を物体に働かせる。</summary>
+    public Medium Medium { get; init; } = Medium.Vacuum;
     /// <summary>このシーンで作った材質。</summary>
     public ImmutableArray<MaterialDefinition> Materials { get; init; } = [];
     /// <summary>このシーンで指定した、材質の組の摩擦係数。</summary>
@@ -181,7 +187,7 @@ public sealed record Scene(ViewSettings View)
 
     /// <summary>画面で新しく作るシーン。見るためのシーンなので、露出は自動にし、置いた物の形が陰影で分かるように、晴れた空の明かりから始める。</summary>
     public static Scene CreateForViewing() => Create() is var scene
-        ? scene with { View = scene.View with { AutoExposure = true, Surroundings = Surroundings.Sky, SurroundingsLux = ViewSettings.SkyLux } }
+        ? scene with { View = scene.View with { AutoExposure = true, Surroundings = Surroundings.Sky, SurroundingsLux = ViewSettings.SkyLux }, Medium = Medium.Air }
         : scene;
 
     public ImmutableArray<Guid> ChildrenOf(Guid? parent) => parent is { } id ? ((SceneGroup)Nodes[id]).Children : Roots;

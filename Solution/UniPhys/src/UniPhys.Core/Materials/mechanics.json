@@ -1,5 +1,7 @@
 {
   "sources": {
+    "nist1714": {"title": "NIST TN 1714: Temperature-dependent properties of structural steel (Luecke et al., 2011)", "url": "https://nvlpubs.nist.gov/nistpubs/TechnicalNotes/NIST.TN.1714.pdf"},
+    "maljaars-ec9": {"title": "Eurocode 9 (EN 1999-1-2) modulus factors, as tabulated in Metals 7, 126 (2017)", "url": "https://eprints.whiterose.ac.uk/114499/3/metals-07-00126.pdf"},
     "gammon1983": {"title": "Gammon et al.: Elastic constants of artificial and natural ice samples by Brillouin spectroscopy, J. Glaciology (1983)", "url": "https://cambridge.org/core/services/aop-cambridge-core/content/view/S0022143000030355"},
     "et-friction": {"title": "Engineering ToolBox: Friction Coefficients", "url": "https://www.engineeringtoolbox.com/friction-coefficients-d_778.html"},
     "et-density": {"title": "Engineering ToolBox: Densities of Solids", "url": "https://engineeringtoolbox.com/density-solids-d_1265.html"},
@@ -11,6 +13,10 @@
     "w-iron": {"title": "Wikipedia: Iron", "url": "https://en.wikipedia.org/wiki/Iron"},
     "w-gold": {"title": "Wikipedia: Gold", "url": "https://en.wikipedia.org/wiki/Gold"},
     "w-silver": {"title": "Wikipedia: Silver", "url": "https://en.wikipedia.org/wiki/Silver"},
+    "pilkington-glass": {"title": "Pilkington ATS-129: Properties of soda-lime silica float glass", "url": "https://www.pilkington.com/-/media/pilkington/site-content/usa/window-manufacturers/technical-bulletins/ats-129---properties-of-soda-lime-silica-float-glass.pdf"},
+    "w-toughness": {"title": "Wikipedia: Fracture toughness (G = K²(1−ν²)/E)", "url": "https://en.wikipedia.org/wiki/Fracture_toughness"},
+    "fib-mc2010": {"title": "fib Model Code 2010 formulas fctm = 0.3 fck^(2/3), GF = 73 fcm^0.18, as given in Front. Built Environ. (2025)", "url": "https://www.frontiersin.org/journals/built-environment/articles/10.3389/fbuil.2025.1696051/pdf"},
+    "et-ice": {"title": "Engineering ToolBox: Ice - Mechanical Properties", "url": "https://www.engineeringtoolbox.com/amp/ice-properties-mechanical-d_2179.html"},
     "w-ptfe": {"title": "Wikipedia: Polytetrafluoroethylene", "url": "https://en.wikipedia.org/wiki/Polytetrafluoroethylene"},
     "iapws": {"title": "IAPWS-95 and IAPWS transport formulations (CoolProp), 101325 Pa", "url": "http://www.coolprop.org/fluids_properties/fluids/Water.html"},
     "air": {"title": "Lemmon et al. air equation of state and transport (CoolProp), 101325 Pa", "url": "http://www.coolprop.org/fluids_properties/fluids/Air.html"}
@@ -18,7 +24,9 @@
   "materials": {
     "steel": {
       "density": {"value": 7850, "source": "w-steel", "low": 7750, "high": 8050},
-      "young": {"value": 200000000000.0, "source": "et-young", "note": {"ja": "構造用鋼 A36", "en": "Structural steel A36"}},
+      "yield": {"table": [[273.15, 250000000.0], [293.15, 250000000.0], [373.15, 239300000.0], [473.15, 226500000.0], [573.15, 213200000.0], [673.15, 195200000.0], [773.15, 165100000.0], [873.15, 116000000.0], [973.15, 56300000.0], [1023.15, 31300000.0]], "source": "nist1714", "note": {"ja": "20 ℃は構造用鋼 A36 の値。温度の変わり方は NIST TN 1714 の式（750 ℃まで。ゆっくり引く試験の値で、速い衝突では実際より低くなりうる）", "en": "Value at 20 °C for A36; temperature dependence from the NIST TN 1714 fit (to 750 °C; measured at slow strain rates, so it may be low for fast impacts)"}},
+      "tensileStrength": {"value": 400000000.0, "source": "et-young", "note": {"ja": "構造用鋼 A36", "en": "Structural steel A36"}},
+      "young": {"table": [[273.15, 200858000000.0], [293.15, 200000000000.0], [373.15, 196234000000.0], [473.15, 190542000000.0], [573.15, 183395000000.0], [673.15, 174409000000.0], [773.15, 163197000000.0], [873.15, 149374000000.0], [973.15, 132554000000.0], [1023.15, 122900000000.0]], "source": "nist1714", "note": {"ja": "20 ℃は構造用鋼 A36 の値。温度の変わり方は NIST TN 1714 の構造用鋼の式（750 ℃まで）", "en": "Value at 20 °C for A36; temperature dependence from the NIST TN 1714 fit for structural steel (to 750 °C)"}},
       "poisson": {"value": 0.303, "source": "et-poisson", "note": {"ja": "軟鋼", "en": "Mild steel"}},
       "friction": {"value": 0.42, "source": "et-friction", "note": {"ja": "乾いて清浄な面どうし。幅のある値は中央", "en": "Dry clean surfaces; middle of any range"}},
       "staticFriction": {"value": 0.65, "source": "et-friction", "note": {"ja": "乾いて清浄な面どうし。幅のある値は中央", "en": "Dry clean surfaces; middle of any range"}}
@@ -32,18 +40,23 @@
     },
     "aluminum": {
       "density": {"value": 2700, "source": "et-density"},
-      "young": {"value": 69000000000.0, "source": "et-young"},
+      "yield": {"value": 95000000.0, "source": "et-young"},
+      "tensileStrength": {"value": 110000000.0, "source": "et-young"},
+      "young": {"table": [[293.15, 69000000000.0], [373.15, 66930000000.0], [423.15, 64170000000.0], [473.15, 59340000000.0], [523.15, 53820000000.0], [573.15, 46920000000.0], [623.15, 37260000000.0]], "source": "maljaars-ec9", "note": {"ja": "温度の変わり方は Eurocode 9 の値（合金によらない。350 ℃まで）", "en": "Temperature dependence from Eurocode 9 (alloy independent; to 350 °C)"}},
       "poisson": {"value": 0.334, "source": "et-poisson"},
       "friction": {"value": 0.4, "source": "et-friction", "note": {"ja": "乾いて清浄な面どうし。幅のある値は中央", "en": "Dry clean surfaces; middle of any range"}},
       "staticFriction": {"value": 1.2, "source": "et-friction", "note": {"ja": "乾いて清浄な面どうし。幅のある値は中央", "en": "Dry clean surfaces; middle of any range"}}
     },
     "copper": {
       "density": {"value": 8960, "source": "w-copper"},
+      "yield": {"value": 70000000.0, "source": "et-young"},
+      "tensileStrength": {"value": 220000000.0, "source": "et-young"},
       "young": {"value": 117000000000.0, "source": "et-young"},
       "poisson": {"value": 0.355, "source": "et-poisson"}
     },
     "brass": {
       "density": {"value": 8500, "source": "et-density", "low": 8400, "high": 8750},
+      "tensileStrength": {"value": 250000000.0, "source": "et-young"},
       "young": {"value": 100000000000.0, "source": "et-young", "low": 100000000000.0, "high": 125000000000.0},
       "poisson": {"value": 0.331, "source": "et-poisson", "note": {"ja": "黄銅 70-30", "en": "Brass 70-30"}}
     },
@@ -51,6 +64,8 @@
       "density": {"value": 2500, "source": "et-density", "low": 2400, "high": 2800},
       "young": {"value": 70000000000.0, "source": "et-young", "low": 50000000000.0, "high": 90000000000.0},
       "poisson": {"value": 0.22, "source": "et-poisson", "note": {"ja": "ソーダ石灰ガラス", "en": "Soda glass"}},
+      "tensileStrength": {"value": 41000000.0, "source": "pilkington-glass", "note": {"ja": "焼きなましたフロート板ガラスの曲げ強さ（表面の傷で決まる。60秒の荷重、平均）", "en": "Modulus of rupture of annealed float glass (set by surface flaws; 60 s load, mean)"}},
+      "fractureEnergy": {"value": 7.6, "source": "w-toughness", "low": 6.6, "high": 8.7, "note": {"ja": "破壊じん性 0.7〜0.8 MPa√m から換算", "en": "From a fracture toughness of 0.7-0.8 MPa√m"}},
       "friction": {"value": 0.4, "source": "et-friction", "note": {"ja": "乾いて清浄な面どうし。幅のある値は中央", "en": "Dry clean surfaces; middle of any range"}},
       "staticFriction": {"value": 0.95, "source": "et-friction", "note": {"ja": "乾いて清浄な面どうし。幅のある値は中央", "en": "Dry clean surfaces; middle of any range"}}
     },
@@ -63,7 +78,9 @@
     "concrete": {
       "density": {"value": 2400, "source": "et-density", "low": 2000, "high": 2400},
       "young": {"value": 30000000000.0, "source": "et-young", "low": 17000000000.0, "high": 30000000000.0, "note": {"ja": "高強度コンクリート", "en": "High-strength concrete"}},
-      "poisson": {"value": 0.2, "source": "et-poisson", "low": 0.1, "high": 0.2}
+      "poisson": {"value": 0.2, "source": "et-poisson", "low": 0.1, "high": 0.2},
+      "tensileStrength": {"value": 2900000.0, "source": "fib-mc2010", "note": {"ja": "圧縮強度 30 MPa のコンクリートの平均引張強さ", "en": "Mean tensile strength for 30 MPa characteristic compressive strength"}},
+      "fractureEnergy": {"value": 140, "source": "fib-mc2010", "note": {"ja": "圧縮強度 30 MPa のコンクリート", "en": "30 MPa characteristic compressive strength"}}
     },
     "rubber": {
       "density": {"value": 1100, "source": "et-density", "note": {"ja": "軟らかい市販のゴム", "en": "Soft commercial rubber"}},
@@ -77,6 +94,8 @@
       "density": {"value": 917, "source": "et-density", "at": 273.15},
       "young": {"value": 9332000000.0, "source": "gammon1983", "at": 257.15, "note": {"ja": "多結晶の氷、−16 ℃", "en": "Polycrystalline ice at -16 C"}},
       "poisson": {"value": 0.325, "source": "gammon1983", "at": 257.15},
+      "tensileStrength": {"value": 1000000.0, "source": "et-ice"},
+      "fractureEnergy": {"value": 1.4, "source": "et-ice", "note": {"ja": "破壊じん性 0.12 MPa√m から換算", "en": "From a fracture toughness of 0.12 MPa√m"}},
       "friction": {"value": 0.02, "source": "et-friction", "note": {"ja": "乾いて清浄な面どうし。幅のある値は中央", "en": "Dry clean surfaces; middle of any range"}},
       "staticFriction": {"value": 0.1, "source": "et-friction", "note": {"ja": "乾いて清浄な面どうし。幅のある値は中央", "en": "Dry clean surfaces; middle of any range"}}
     },
@@ -104,7 +123,7 @@
     "water": {
       "density": {"table": [[273.16, 999.844], [278.15, 999.967], [283.15, 999.702], [288.15, 999.103], [293.15, 998.207], [298.15, 997.048], [303.15, 995.649], [313.15, 992.216], [323.15, 988.035], [333.15, 983.196], [343.15, 977.765], [353.15, 971.79], [363.15, 965.31], [373.0, 958.457]], "source": "iapws"},
       "viscosity": {"table": [[273.16, 0.00179113], [278.15, 0.00151817], [283.15, 0.0013059], [288.15, 0.00113757], [293.15, 0.0010016], [298.15, 0.000890022], [303.15, 0.000797222], [313.15, 0.000652729], [323.15, 0.000546516], [333.15, 0.000466035], [343.15, 0.000403548], [353.15, 0.000354051], [363.15, 0.000314175], [373.0, 0.000282026]], "source": "iapws"},
-      "expansion": {"table": [[283.15, 8.79337e-05], [288.15, 0.000150843], [293.15, 0.000206806], [298.15, 0.000257289], [303.15, 0.000303377], [313.15, 0.000385479], [323.15, 0.000457775], [333.15, 0.000523253], [343.15, 0.000583956], [353.15, 0.000641364], [363.15, 0.000696612], [373.0, 0.000749815]], "source": "iapws"}
+      "expansion": {"table": [[273.16, -6.75773e-05], [277.13, 2.99629e-08], [278.15, 1.60418e-05], [283.15, 8.79337e-05], [288.15, 0.000150843], [293.15, 0.000206806], [298.15, 0.000257289], [303.15, 0.000303377], [313.15, 0.000385479], [323.15, 0.000457775], [333.15, 0.000523253], [343.15, 0.000583956], [353.15, 0.000641364], [363.15, 0.000696612], [373.0, 0.000749815]], "source": "iapws"}
     },
     "air": {
       "density": {"table": [[200.0, 1.76917], [250.0, 1.41331], [273.15, 1.29307], [293.15, 1.20458], [300.0, 1.177], [350.0, 1.00853], [400.0, 0.882307], [500.0, 0.705743], [600.0, 0.588097], [800.0, 0.441079], [1000.0, 0.352877]], "source": "air"},

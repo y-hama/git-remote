@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
   <resheader name="version"><value>2.0</value></resheader>
@@ -301,7 +301,7 @@
   <data name="LearningAutonomyHint" xml:space="preserve"><value>明かりは動かせます。物を動かすと、初めから動きます</value></data>
   <data name="LearningFluidCheck" xml:space="preserve"><value>流体の計算で確認中 {0} 秒: 流体 {1} m、式 {2} m 進んだ。ずれ {3} m、向き {4}°</value></data>
   <data name="LearningFluidHint" xml:space="preserve"><value>映しているのは、水を格子で解く計算です。同じ方策を、学習で使う式の水でも動かして比べます。流体の計算は重いので、ゆっくり進みます</value></data>
-  <data name="LearningAutonomyStarted" xml:space="preserve"><value>学習結果で動かし始めました。明かりは、動かしている間も置き直せます</value></data>
+  <data name="LearningAutonomyStarted" xml:space="preserve"><value>学習結果で動かし始めました。周りの物は、動かしている間も置き直せます</value></data>
   <data name="LearningAutonomyStop" xml:space="preserve"><value>自律動作を止める</value></data>
   <data name="LearningAutonomyFailed" xml:space="preserve"><value>このシーンでは動かせません</value></data>
   <data name="LearningResults" xml:space="preserve"><value>学習結果…</value></data>
@@ -569,6 +569,12 @@
   <data name="InspectScene" xml:space="preserve"><value>場面</value></data>
   <data name="OpenPanel" xml:space="preserve"><value>開く</value></data>
   <data name="ClosePanel" xml:space="preserve"><value>閉じる</value></data>
+  <data name="HelpSelectArea" xml:space="preserve"><value>囲んだ物を選択に加える</value></data>
+  <data name="KeyDragMore" xml:space="preserve"><value>Ctrl / Shift ＋左ドラッグ</value></data>
+  <data name="StartGround" xml:space="preserve"><value>地面から作り始める</value></data>
+  <data name="StartGroundHint" xml:space="preserve"><value>地面を置き、重力を地球の値にする</value></data>
+  <data name="HelpAddHere" xml:space="preserve"><value>指した所の上に加える</value></data>
+  <data name="KeyAddHere" xml:space="preserve"><value>描画領域で右クリック →「追加」</value></data>
   <data name="FromMaterial" xml:space="preserve"><value>材質の値</value></data>
   <data name="MaterialByTemperature" xml:space="preserve"><value>温度で変わる値</value></data>
   <data name="MaterialOutOfRange" xml:space="preserve"><value>表の温度の範囲外（端の値）</value></data>
@@ -586,4 +592,60 @@
   <data name="MaterialDomain1" xml:space="preserve"><value>熱</value></data>
   <data name="MaterialDomain2" xml:space="preserve"><value>電気と磁気</value></data>
   <data name="MaterialDomain3" xml:space="preserve"><value>光</value></data>
+  <data name="Medium" xml:space="preserve"><value>周りの媒質</value></data>
+  <data name="MediumPreset" xml:space="preserve"><value>満たすもの</value></data>
+  <data name="MediumHint" xml:space="preserve"><value>物の周りの空気や水です。すべての物に、浮力、抗力、揚力、回転への抵抗が、測定にもとづく式で働きます。格子で流体を計算している所には働きません。真空にすると、重力だけで動きます。変えると時刻0に戻ります</value></data>
+  <data name="MediumVacuum" xml:space="preserve"><value>真空（何も無い）</value></data>
+  <data name="MediumAir" xml:space="preserve"><value>空気（大気）</value></data>
+  <data name="MediumWater" xml:space="preserve"><value>水</value></data>
+  <data name="MediumCustom" xml:space="preserve"><value>任意の流体</value></data>
+  <data name="MediumFlow" xml:space="preserve"><value>風・流れの速度</value></data>
+  <data name="MediumRoughness" xml:space="preserve"><value>地面の粗さ z0</value></data>
+  <data name="MediumRoughnessHint" xml:space="preserve"><value>0 なら、どの高さでも同じ風です。正の値では、高さ 10 m で指定の速さになり、地面に近いほど弱くなります（草地 0.03、畑 0.1、市街地 1 m が目安）</value></data>
+  <data name="MediumTemperature" xml:space="preserve"><value>地面の温度</value></data>
+  <data name="MediumPressure" xml:space="preserve"><value>地面の気圧</value></data>
+  <data name="MediumDensity" xml:space="preserve"><value>密度</value></data>
+  <data name="MediumViscosity" xml:space="preserve"><value>粘性率</value></data>
+  <data name="Size" xml:space="preserve"><value>寸法</value></data>
+  <data name="SizeHint" xml:space="preserve"><value>形の実際の大きさです。自身の軸に沿った幅、奥行き、高さを長さで入れると、拡縮が合わせて変わります。</value></data>
+  <data name="Repeat" xml:space="preserve"><value>並べて複製</value></data>
+  <data name="RepeatHint" xml:space="preserve"><value>選んだ物全体を、向きごとの数と間隔で繰り返して作ります。机の脚、壁のれんが、積んだ箱などに使えます。数は元の物を含みます。間隔を空欄にすると、すき間なく並びます。負の間隔は逆向きです。</value></data>
+  <data name="RepeatCount" xml:space="preserve"><value>数</value></data>
+  <data name="RepeatPitch" xml:space="preserve"><value>間隔 [m]</value></data>
+  <data name="RepeatTouching" xml:space="preserve"><value>すき間なし</value></data>
+  <data name="RepeatRun" xml:space="preserve"><value>複製する</value></data>
+  <data name="DraftHeading" xml:space="preserve"><value>体に合わせて始める</value></data>
+  <data name="DraftHint" xml:space="preserve"><value>この体の関節から、そのまま実行できるコードを作ります。行動、観測、報酬、打ち切りが入ります。作った後に直せます。</value></data>
+  <data name="DraftAdvance" xml:space="preserve"><value>前へ進む</value></data>
+  <data name="DraftStand" xml:space="preserve"><value>立ち続ける</value></data>
+  <data name="DraftMake" xml:space="preserve"><value>コードを作る</value></data>
+  <data name="DraftTitle" xml:space="preserve"><value>コードの置き換え</value></data>
+  <data name="DraftMessage" xml:space="preserve"><value>今のコードを、体に合わせて作ったコードに置き換えます。今のコードは残りません。</value></data>
+  <data name="DraftReplace" xml:space="preserve"><value>置き換える</value></data>
+  <data name="VariationsButton" xml:space="preserve"><value>現実とのずれ…</value></data>
+  <data name="VariationsTitle" xml:space="preserve"><value>現実とのずれ</value></data>
+  <data name="VariationsNote" xml:space="preserve"><value>学習の時だけ、観測と指令に雑音や遅れを加えます。値は試しを始めるたびに、ユニットごとに引き直します。学習結果と一緒に保存します。何も無ければ、今までと同じ計算です。</value></data>
+  <data name="VariationsSensor" xml:space="preserve"><value>センサー（方策が受け取る値）</value></data>
+  <data name="VariationsAction" xml:space="preserve"><value>指令とモーター</value></data>
+  <data name="VariationsWhat" xml:space="preserve"><value>何がずれるか</value></data>
+  <data name="VariationsTarget" xml:space="preserve"><value>対象</value></data>
+  <data name="VariationsAll" xml:space="preserve"><value>すべて</value></data>
+  <data name="VariationsSpread" xml:space="preserve"><value>値の選び方</value></data>
+  <data name="VariationsFirst" xml:space="preserve"><value>下限・平均</value></data>
+  <data name="VariationsSecond" xml:space="preserve"><value>上限・偏差</value></data>
+  <data name="VariationsLow" xml:space="preserve"><value>下限</value></data>
+  <data name="VariationsHigh" xml:space="preserve"><value>上限</value></data>
+  <data name="VariationsMean" xml:space="preserve"><value>平均</value></data>
+  <data name="VariationsDeviation" xml:space="preserve"><value>標準偏差</value></data>
+  <data name="SpreadUniform" xml:space="preserve"><value>範囲で一様</value></data>
+  <data name="SpreadNormal" xml:space="preserve"><value>正規分布</value></data>
+  <data name="SpreadLogUniform" xml:space="preserve"><value>桁で一様</value></data>
+  <data name="VariationsAdd" xml:space="preserve"><value>＋ 追加…</value></data>
+  <data name="VariationsRemove" xml:space="preserve"><value>削除</value></data>
+  <data name="VariationsExample" xml:space="preserve"><value>例を入れる</value></data>
+  <data name="VariationsExampleHint" xml:space="preserve"><value>雑音、遅れ、モーターの強さの例を加えます。値は、使う機器の仕様や測定に合わせて直してください。</value></data>
+  <data name="VariationsClear" xml:space="preserve"><value>すべて外す</value></data>
+  <data name="VariationsClose" xml:space="preserve"><value>閉じる</value></data>
+  <data name="Compare_variations" xml:space="preserve"><value>現実とのずれの数</value></data>
+  <data name="VariationsBody" xml:space="preserve"><value>物と関節の性質</value></data>
 </root>

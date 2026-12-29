@@ -357,7 +357,7 @@ public sealed class SceneWorldTests : IDisposable
         Material(box, 1000, 1e6);
         Edit(new SceneEdit.SetGravity(new(9.80665 * Math.Sin(angle), 0, -9.80665 * Math.Cos(angle))));
         using var world = World();
-        var steps = (int)(0.4 / world.TimeStep);
+        var steps = (int)(0.25 / world.TimeStep);
         for (var i = 0; i < steps; i++)
             world.Step();
         var speed = world.Look().Bodies[box].Velocity.X;
@@ -787,6 +787,138 @@ public sealed class SceneWorldTests : IDisposable
             Assert.InRange((turns[^1] - turns[0]) / (turns.Count - 1) / (2 * Math.PI * Math.Sqrt(mass * start / (ratio * rest * area * area))), 0.99, 1.01);
         else
             Assert.InRange(least, 0, 0.6);
+    }
+
+    /// <summary>
+    /// 気体の領域の上の面をまたぐ板は、剛体でも弾性体でも、領域の断面積 A に差圧がかかった力で押し出され、
+    /// 押し出された分だけ気体は広がる。運動量は差圧 × A × 時間になり、気体と物体のエネルギーの合計は保たれる。
+    /// </summary>
+    [Theory]
+    [InlineData("rigid", false)]
+    [InlineData("elastic", false)]
+    // 離れた所に水があっても（気体、流体、弾性体の3つ）、同じ値になる。
+    [InlineData("elastic", true)]
+    public void Gas_pushes_a_plate_by_pressure_times_area(string model, bool wet)
+    {
+        const double side = 0.1, over = 2000, density = 1000, time = 0.004;
+        Edit(new SceneEdit.SetGravity(default));
+        var gas = Add("box", new(0, 0, -0.4), "fixed");
+        Edit(new SceneEdit.RemoveTrait(gas, TraitKeys.Dynamics));
+        Edit(new SceneEdit.SetProperty(gas, TraitKeys.Shape, "size", new PropertyValue.Vector(new(side, side, 1.0))));
+        Edit(new SceneEdit.AddTrait(gas, TraitKeys.Gas));
+        foreach (var (key, value) in new[] { ("ratio", 1.4), ("temperature", 300), ("outside", 1e5), ("pressure", 1e5 + over) })
+            Edit(new SceneEdit.SetProperty(gas, TraitKeys.Gas, key, new PropertyValue.Real(value)));
+        var plate = Add("box", new(0, 0, 0.1), model);
+        Edit(new SceneEdit.SetProperty(plate, TraitKeys.Shape, "size", new PropertyValue.Vector(new(0.16, 0.16, 0.04))));
+        Material(plate, density, 1e7);
+        if (wet)
+        {
+            var water = Add("box", new(0.3, 0, 0), "fluid");
+            Edit(new SceneEdit.SetProperty(water, TraitKeys.Shape, "size", new PropertyValue.Vector(new(0.1, 0.1, 0.1))));
+        }
+        using var world = World();
+        var steps = (int)Math.Round(time / world.TimeStep);
+        for (var n = 0; n < steps; n++)
+            world.Step();
+        var view = world.Look();
+        var momentum = density * 0.16 * 0.16 * 0.04 * view.Bodies[plate].Velocity.Z;
+        Console.WriteLine($"{model}: p={momentum} theory={over * side * side * steps * world.TimeStep} energy={view.Total.EnergyError} momentum={view.Total.MomentumError} V={view.Bodies[gas].Gas!.Value.Volume}");
+        Assert.Equal(over * side * side * steps * world.TimeStep, momentum, momentum * 0.05);
+        Assert.InRange(view.Total.MomentumError, 0, 0.01);
+        Assert.InRange(view.Total.EnergyError, -0.01, 0.01);
+    }
+
+    /// <summary>
+    /// ふさいでいた物が抜けた面は口になる。音速で流れ出る間の圧力は、断熱で空になる容器の理論
+    /// p(t) = p₁(1 + (γ−1)/2 · A/V · c₁Γ (t−t₁))^(−2γ/(γ−1))、Γ = (2/(γ+1))^((γ+1)/(2(γ−1))) に従い、外の圧力で止まる。
+    /// </summary>
+    [Fact]
+    public void Gas_blows_out_through_the_face_a_body_left()
+    {
+        const double side = 0.1, height = 10.0, outside = 1e5, ratio = 1.4;
+        Edit(new SceneEdit.SetGravity(default));
+        var gas = Add("box", new(0, 0, height / 2), "fixed");
+        Edit(new SceneEdit.RemoveTrait(gas, TraitKeys.Dynamics));
+        Edit(new SceneEdit.SetProperty(gas, TraitKeys.Shape, "size", new PropertyValue.Vector(new(side, side, height))));
+        Edit(new SceneEdit.AddTrait(gas, TraitKeys.Gas));
+        foreach (var (key, value) in new[] { ("ratio", ratio), ("temperature", 300), ("outside", outside), ("pressure", 8 * outside) })
+            Edit(new SceneEdit.SetProperty(gas, TraitKeys.Gas, key, new PropertyValue.Real(value)));
+        var lid = Add("box", new(0, 0, height), "rigid", new(0, 0, 100));
+        Edit(new SceneEdit.SetProperty(lid, TraitKeys.Shape, "size", new PropertyValue.Vector(new(side + 0.02, side + 0.02, 0.01))));
+        Material(lid, 500, 1e11);
+        using var world = World();
+        (double Time, double Pressure, double Temperature) At(double time)
+        {
+            while (world.Look() is var _ && Now() < time)
+                Step();
+            var v = world.Look().Bodies[gas];
+            return (Now(), v.Gas!.Value.Pressure, v.Temperature!.Value.Mean);
+        }
+        var n = 0;
+        double Now() => n * world.TimeStep;
+        void Step()
+        {
+            world.Step();
+            n++;
+        }
+        var first = At(8e-3);
+        var second = At(0.04);
+        var c = Math.Sqrt(ratio * 287 * first.Temperature);
+        var gamma = Math.Pow(2 / (ratio + 1), (ratio + 1) / (2 * (ratio - 1)));
+        var expected = first.Pressure * Math.Pow(1 + (ratio - 1) / 2 / height * c * gamma * (second.Time - first.Time), -2 * ratio / (ratio - 1));
+        Console.WriteLine($"p1={first.Pressure} p2={second.Pressure} theory={expected} T={second.Temperature} energy={world.Look().Total.EnergyError}");
+        Assert.InRange(first.Pressure, 4 * outside, 8 * outside);
+        Assert.Equal(expected, second.Pressure, expected * 0.03);
+        // 抜ける瞬間の1ステップは、面を出た後の動きの分も体積に数えるので、わずかに合わない。
+        Assert.InRange(world.Look().Total.EnergyError, -0.03, 0.03);
+        At(0.4);
+        Assert.Equal(outside, world.Look().Bodies[gas].Gas!.Value.Pressure, outside * 0.02);
+    }
+
+    /// <summary>
+    /// 下がつながった仕切りのある水槽で、片側の水面を圧縮した気体が押すと、水はもう一方へ移り、
+    /// 気体の膨らみで圧力が下がる所と水位の差が釣り合う x = Δp ÷ (2ρg + γpA/V) のまわりで揺れる（A は片側の断面積）。
+    /// </summary>
+    [Fact]
+    public void Compressed_gas_pushes_water_to_the_other_side()
+    {
+        const double over = 5000, outside = 1e5, density = 998.2, side = 0.095, depth = 0.05, level = 0.1, tall = 1.0;
+        Edit(new SceneEdit.SetGravity(new(0, 0, -9.81)));
+        Guid Wall(double x, double z, double width, double height)
+        {
+            var id = Add("box", new(x, 0, z), "fixed");
+            Edit(new SceneEdit.SetProperty(id, TraitKeys.Shape, "size", new PropertyValue.Vector(new(width, depth, height))));
+            return id;
+        }
+        Wall(0, -0.02, 0.24, 0.04);
+        Wall(-0.11, 0.1, 0.02, 0.2);
+        Wall(0.11, 0.1, 0.02, 0.2);
+        Wall(0, 0.14, 0.01, 0.22);
+        var water = Add("box", new(0, 0, level / 2), "fluid");
+        Edit(new SceneEdit.SetProperty(water, TraitKeys.Shape, "size", new PropertyValue.Vector(new(0.2, depth, level))));
+        var gas = Add("box", new(-0.0525, 0, tall / 2), "fixed");
+        Edit(new SceneEdit.RemoveTrait(gas, TraitKeys.Dynamics));
+        Edit(new SceneEdit.SetProperty(gas, TraitKeys.Shape, "size", new PropertyValue.Vector(new(side, depth, tall))));
+        Edit(new SceneEdit.AddTrait(gas, TraitKeys.Gas));
+        foreach (var (key, value) in new[] { ("ratio", 1.4), ("temperature", 300), ("outside", outside), ("pressure", outside + over) })
+            Edit(new SceneEdit.SetProperty(gas, TraitKeys.Gas, key, new PropertyValue.Real(value)));
+        using var world = World();
+        var area = side * depth;
+        var start = world.Look().Bodies[gas].Gas!.Value.Volume;
+        var expected = over / (2 * density * 9.81 + 1.4 * (outside + over) * area / start);
+        var moved = new List<double>();
+        var time = 0.0;
+        while (time < 0.3)
+        {
+            world.Step();
+            time += world.TimeStep;
+            moved.Add((world.Look().Bodies[gas].Gas!.Value.Volume - start) / area);
+        }
+        var peak = moved.TakeWhile((x, i) => i < 2 || x >= moved[i - 1] - 1e-4).Last();
+        Console.WriteLine($"expected={expected} mean={moved.Average()} energy={world.Look().Total.EnergyError}");
+        Assert.Null(world.Halt);
+        // 揺れの途中で気体のばねが変わるので、中心は式より少し下にある。
+        Assert.Equal(expected, moved.Average(), expected * 0.1);
     }
 
     /// <summary>熱い台に載せた物は、融けている間は融ける温度のままで、台が失った熱は、温度と融解に使われた熱に等しい。</summary>

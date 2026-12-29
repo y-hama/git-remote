@@ -145,6 +145,11 @@ public sealed partial class RigidSolver
             }
         }
         var give = Math.Sqrt(double.BitIncrement(1) - 1);
+        // 触れた点の柔らかさは、どの点も同じにする（BatchStep.Balance の Stiffness と同じ）。
+        var typical = held.Count > 0 ? held.Average(s => s.NormalMass) : 0;
+        var stiffness = typical > 0 ? 1 / typical : 0;
+        var hardest = held.Count > 0 ? held.Max(s => s.Hardness) : 0;
+        var softness = held.Select(s => stiffness * Math.Min(100, hardest / s.Hardness)).ToArray();
         var equation = new double[rows, rows];
         var right = new double[rows];
         void Known(int row, double value)
@@ -157,15 +162,16 @@ public sealed partial class RigidSolver
         {
             for (var j = 0; j < rows; j++)
                 equation[row, j] = a[row, j] * mass;
-            equation[row, row] += give;
+            equation[row, row] += row < count * 3 ? give * softness[row / 3] * mass : give;
             right[row] = (goal - free[row]) * mass + (soft ? 0 : give * push[row]);
         }
         (double Push, double U, double V, bool Slips) Judged(int i, bool soft)
         {
-            var (s, row, keep) = (held[i], i * 3, soft ? 1 - give : 1);
+            var (s, row, keep) = (held[i], i * 3, soft ? 1 - give * softness[i] * held[i].NormalMass : 1);
             var next = Math.Max(0, push[row] * keep - (rate[row] + s.Bound) * s.NormalMass);
             if (!(s.Friction > 0) || s.SlideMass == 0)
                 return (next, 0, 0, false);
+            keep = soft ? 1 - give * softness[i] * s.SlideMass : 1;
             var (u, v) = (push[row + 1] * keep - rate[row + 1] * s.SlideMass, push[row + 2] * keep - rate[row + 2] * s.SlideMass);
             return (next, u, v, u * u + v * v > s.Friction * next * s.Friction * next);
         }

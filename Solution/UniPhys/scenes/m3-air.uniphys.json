@@ -1,0 +1,466 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Normal",
+  "view": {
+    "activeCamera": null,
+    "showGrid": true,
+    "showAxes": false,
+    "ambientLight": false,
+    "indirectLight": true,
+    "autoExposure": true,
+    "surroundings": "Sky",
+    "surroundingsLux": 5000,
+    "freeCamera": {
+      "target": [
+        -0.8,
+        0.3,
+        1.55
+      ],
+      "distance": 5.6,
+      "azimuth": -1.5708,
+      "elevation": 0.14,
+      "fov": 0.785
+    }
+  },
+  "nodes": [
+    {
+      "type": "object",
+      "id": "00000036-0000-0000-0000-000000000000",
+      "name": "床",
+      "position": [
+        0,
+        0,
+        -0.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              16,
+              8,
+              0.2
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.35,
+              0.37,
+              0.4
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "friction": 0.4,
+            "restitution": 0.3,
+            "young": 30000000000.0,
+            "poisson": 0.2
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "0000a101-0000-0000-0000-000000000000",
+      "name": "鉄の球（直径 4 cm）",
+      "position": [
+        -1.2,
+        0,
+        3
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 0.02
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.45,
+              0.47,
+              0.5
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "rigid",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "density": 7850,
+            "friction": 0.4,
+            "restitution": 0.6,
+            "young": 200000000000.0,
+            "poisson": 0.3
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "0000a102-0000-0000-0000-000000000000",
+      "name": "卓球の球（2.7 g）",
+      "position": [
+        -0.8,
+        0,
+        3
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 0.02
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.95,
+              0.55,
+              0.1
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "rigid",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "density": 80.57218994027201,
+            "friction": 0.4,
+            "restitution": 0.6,
+            "young": 30000000000.0,
+            "poisson": 0.3
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "0000a103-0000-0000-0000-000000000000",
+      "name": "発泡の板（4.8 g）",
+      "position": [
+        -0.3,
+        0,
+        3
+      ],
+      "rotation": [0, 0.0749297, 0, 0.9971888],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.3,
+              0.3,
+              0.004
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.9,
+              0.9,
+              0.85
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "rigid",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "density": 13.333333333333334,
+            "friction": 0.4,
+            "restitution": 0.6,
+            "young": 30000000000.0,
+            "poisson": 0.3
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "0000a104-0000-0000-0000-000000000000",
+      "name": "風船（直径 30 cm、ガス込み 12 g）",
+      "position": [
+        0.4,
+        0,
+        0.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 0.15
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.85,
+              0.15,
+              0.2
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "rigid",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "density": 0.8488263631567754,
+            "friction": 0.4,
+            "restitution": 0.6,
+            "young": 30000000000.0,
+            "poisson": 0.3
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "0000a105-0000-0000-0000-000000000000",
+      "name": "上回転の球",
+      "position": [
+        -2.6,
+        0.8,
+        2.2
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 0.11
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.95,
+              0.95,
+              0.95
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "rigid",
+            "velocity": [
+              12,
+              0,
+              3
+            ],
+            "angularVelocity": [
+              0,
+              50,
+              0
+            ],
+            "density": 77.1261745261251,
+            "friction": 0.4,
+            "restitution": 0.6,
+            "young": 30000000000.0,
+            "poisson": 0.3
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "0000a106-0000-0000-0000-000000000000",
+      "name": "回転の無い球",
+      "position": [
+        -2.6,
+        1.6,
+        2.2
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 0.11
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.2,
+              0.35,
+              0.8
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "rigid",
+            "velocity": [
+              12,
+              0,
+              3
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "density": 77.1261745261251,
+            "friction": 0.4,
+            "restitution": 0.6,
+            "young": 30000000000.0,
+            "poisson": 0.3
+          }
+        }
+      ]
+    }
+  ],
+  "gravity": [
+    0,
+    0,
+    -9.80665
+  ],
+  "timeScale": 1,
+  "medium": {
+    "kind": "Air",
+    "temperature": 288.15,
+    "pressure": 101325,
+    "density": 998.2,
+    "viscosity": 0.001002,
+    "flow": [
+      1.5,
+      0,
+      0
+    ],
+    "roughness": 0
+  }
+}

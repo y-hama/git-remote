@@ -1,4 +1,4 @@
-syntax = "proto3";
+﻿syntax = "proto3";
 package uniphys.v1;
 option csharp_namespace = "UniPhys.Contracts";
 
@@ -45,11 +45,13 @@ service LearningService {
   rpc SetSource(PathRequest) returns (Result);       // 次の学習が引き継ぐ学習結果。空のパスは、初めから学ぶ
   rpc RunPlan(PathRequest) returns (Result);         // 学習の計画の段階を、順に裏で学ぶ
   rpc Give(CommandData) returns (Result);            // 動いている体に指示を与える。owner、name、value を使う
+  rpc Draft(DraftRequest) returns (Result);          // ユニットの体に合わせたコードを作って、今のコードと置き換える
 }
 service ViewService {
   rpc SetView(ViewRequest) returns (Result);
   rpc MoveCamera(CameraInput) returns (Result);
   rpc Pick(PickRequest) returns (Result);
+  rpc PickArea(PickAreaRequest) returns (Result);   // 範囲で囲んだ物を nodes に返す。選択は変えない
   rpc DragGizmo(GizmoInput) returns (Result);
 }
 
@@ -96,6 +98,8 @@ message Result {
   string node = 3;
   string property = 4;
   string group_file = 5;   // 関節のあるグループをメッシュにした時に、代わりに保存したグループのファイルの名前
+  repeated string nodes = 6;   // 範囲で選んだ物
+  Vec3 point = 7;   // Pick で、指した先の面の位置。物を置く所に使う
 }
 
 // ---- スキーマ ----
@@ -178,6 +182,7 @@ message NodeData {
   string code = 12;   // コーディング用の英名
   string camera_label = 10;   // カメラの一覧に出す名前
   string skill = 13;          // 持っている学んだ動きの説明。持っていなければ空
+  Vec3 size = 14;             // 形の、自身の軸に沿った寸法 [m](拡縮を含む)。形が無ければ無い
 }
 message SceneData {
   int64 revision = 1;
@@ -211,6 +216,7 @@ message SceneData {
   string surroundings_image = 30;
   double surroundings_turn = 31;
   repeated string surroundings_images = 32;   // 選べる画像
+  Medium medium = 33;   // 周りの媒質
 }
 enum Surroundings { SURROUNDINGS_NONE = 0; SURROUNDINGS_SKY = 1; SURROUNDINGS_ROOM = 2; SURROUNDINGS_CLEAR = 3; SURROUNDINGS_IMAGE = 4; }
 
@@ -235,6 +241,27 @@ message LearningSetupData {
   repeated string body_ids = 12;
   repeated string joint_ids = 13;
   repeated string camera_ids = 14;
+  // 現実とのずれ（ばらつき）
+  repeated VariationData variations = 18;
+  // ここから下は Get だけが返す。選べるばらつきの一覧と、コードが名前を付けた観測のまとまり
+  repeated VariationKind variation_kinds = 19;
+  repeated string groups = 20;
+}
+message VariationData {
+  string quantity = 1;
+  string target = 2;   // 空ならすべて
+  int32 spread = 3;    // 0 は一様、1 は正規、2 は対数一様
+  double low = 4;      // 正規では平均
+  double high = 5;     // 正規では標準偏差
+}
+message VariationKind {
+  string key = 1;
+  int32 part = 2;      // 0 はセンサー、1 は指令とモーター、2 は物と関節の性質
+  Text name = 3;
+  Text hint = 4;
+  string unit = 5;
+  double low = 6;      // 加えた時の初めの値
+  double high = 7;
 }
 // OPEN は設定の画面を開き（編集の対象がユニットになる）、CLOSE は閉じる。RECOPY は今のシーンからユニットを作り直す。
 // CHECK はコードを1ユニットで確かめる。RUN は学習を始めて画面を閉じる。WATCH と UNWATCH は進捗表示の切り替え
@@ -242,6 +269,8 @@ enum LearningAction { LEARNING_OPEN = 0; LEARNING_CLOSE = 1; LEARNING_RECOPY = 2
 // kind は complete、signature、hover、check、tokens、definition、rename、format。offset はコードの先頭からの文字数
 message AssistRequest { string kind = 1; string code = 2; int32 offset = 3; string text = 4; }
 message AssistReply { string json = 1; }
+// goal: 0 は前へ進む、1 は立ち続ける。自分で書いたコードがある時は、replace が無ければ置き換えず RESET_REQUIRED を返す。
+message DraftRequest { int32 goal = 1; bool replace = 2; }
 message LearningRequest { LearningAction action = 1; }
 message LearningResult { Result result = 1; string report = 2; }
 message LearningData {
@@ -322,6 +351,7 @@ message InsertGroupRequest {
   string id = 2;   // 加えたグループに付ける ID
   int64 base_revision = 3;
   bool allow_reset = 4;
+  Vec3 at = 5;   // あれば、下の面の中央をそこに置く。無ければ、空いた所に置く
 }
 // ids は、つなぐ物。1つなら最も近い物と、2つならその2つを、グループなら中の隣り合う物どうしをつなぐ
 message ConnectRequest {
@@ -358,6 +388,7 @@ message EditItem {
     PropertyEdit set_property = 11;
     Method set_method = 12;
     Vec3 set_gravity = 13;
+    Medium set_medium = 36;
     int32 set_detail = 30;
     FixJoints fix_joints = 14;
     FlagEdit set_structure = 15;
@@ -373,6 +404,7 @@ message EditItem {
     string remove_material = 32;
     FrictionData set_friction = 33;   // value が無ければ、指定を無くす
     PropertyEdit follow_material = 34;   // 上書きした項目を、材質の値に戻す（value は使わない）
+    RepeatEdit repeat = 35;
   }
 }
 // Structure の調整できる項目への編集。使う欄は編集の種類による。targets が空の追加は、すべての部品が対象
@@ -384,15 +416,21 @@ message StructureData { repeated StructurePropertyData properties = 1; repeated 
 // 選んだ関節、選んだグループの中の関節、選んだ物につながる関節の「フィックス」を、まとめて切り替える
 message FixJoints { repeated string ids = 1; bool value = 2; }
 // place: 一番上の階層に形のある物を加える時、今の視点に合う大きさにして、ほかの物と重ならない所に置く
-message AddNode { string id = 1; string name = 2; string parent = 3; bool is_group = 4; repeated string traits = 5; bool place = 6; }
+message AddNode { string id = 1; string name = 2; string parent = 3; bool is_group = 4; repeated string traits = 5; bool place = 6; Vec3 at = 7; }  // at があれば、下の面の中央をそこに置く
 message UndoRequest { bool redo = 1; bool allow_reset = 2; }
 message IdList { repeated string ids = 1; repeated string copies = 2; }  // copies は複製の時だけ。ids と同じ順の、写しの ID
 message NameEdit { string id = 1; string name = 2; }
 message MoveNodes { repeated string ids = 1; string parent = 2; int32 index = 3; }
 message GroupNodes { string id = 1; string name = 2; repeated string ids = 3; }
 message FlagEdit { string id = 1; bool value = 2; }
-message TransformEdit { string id = 1; Vec3 position = 2; Vec3 euler = 3; Vec3 scale = 4; }  // 無い項目は変えない
+message TransformEdit { string id = 1; Vec3 position = 2; Vec3 euler = 3; Vec3 scale = 4; Vec3 size = 5; }  // 無い項目は変えない。size は寸法 [m] で指定し、拡縮を合わせる
 // 選んだ物(グループはひとまとまり)を、囲む直方体を基準に並べ直す。axis は 0=X、1=Y、2=Z
+// 選んだ物を、軸ごとの数と間隔で繰り返して複製する。
+message RepeatEdit {
+  repeated string ids = 1;
+  int32 count_x = 2; int32 count_y = 3; int32 count_z = 4;   // 元の物を含む数。1 以下は、その向きには増やさない
+  Vec3 pitch = 5;   // 隣との間隔 [m]。負なら逆向き。0 は、選んだ物全体の大きさ(すき間なく並ぶ)
+}
 message ArrangeEdit {
   enum Kind { ALIGN_MIN = 0; ALIGN_CENTER = 1; ALIGN_MAX = 2; DISTRIBUTE = 3; REST = 4; ROW = 5; GRID = 6; CIRCLE = 7; }
   repeated string ids = 1;
@@ -453,6 +491,7 @@ message CameraInput {
   double dy = 3;
 }
 message PickRequest { int64 frame = 1; int32 x = 2; int32 y = 3; }
+message PickAreaRequest { int64 frame = 1; int32 x = 2; int32 y = 3; int32 x2 = 4; int32 y2 = 5; }
 message GizmoInput {
   enum Phase { BEGIN = 0; MOVE = 1; END = 2; CANCEL = 3; }
   Phase phase = 1;
@@ -546,6 +585,16 @@ message PhysicsData {
   Text advice = 40;   // 使っている近似が合わない時に勧めること
 }
 // 温度の色の範囲 [K]
+// 周りの媒質。kind は 0 が真空、1 が大気、2 が一様な流体
+message Medium {
+  int32 kind = 1;
+  double temperature = 2;   // 地面の温度 [K]（大気）
+  double pressure = 3;      // 地面の気圧 [Pa]（大気）
+  double density = 4;       // [kg/m³]（一様な流体）
+  double viscosity = 5;     // [Pa·s]（一様な流体）
+  Vec3 flow = 6;            // 風や流れ [m/s]
+  double roughness = 7;     // 地面の粗さ z0 [m]。0 ならどの高さも同じ風
+}
 message HeatRange { double low = 1; double high = 2; }
 // 温度を表す色の目盛り。colors は low から high まで等間隔
 message HeatScale { double low = 1; double high = 2; repeated string colors = 3; }

@@ -1,4 +1,4 @@
-using System.Collections.Immutable;
+﻿using System.Collections.Immutable;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -24,7 +24,49 @@ public static class SceneSerializer
         Encoder = JavaScriptEncoder.Create(UnicodeRanges.All),
     };
 
+    /// <summary>
+    /// 周りの媒質の項目が無いシーン（項目を加える前に保存した物）か。学習設定と学習結果では、ユニットの項目を見る。
+    /// こういうシーンは、重力があれば空気を入れて読むので、開いた人に知らせる。
+    /// </summary>
+    public static bool LacksMedium(string json)
+    {
+        try
+        {
+            var root = JsonNode.Parse(json);
+            var unit = root?["setup"] is JsonObject setup ? setup["learning"]?["unit"] ?? setup : root?["learning"]?["unit"] ?? root;
+            return unit is JsonObject && unit["medium"] is null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return false;
+        }
+    }
+
     public static string Serialize(Scene scene) => Write(scene).ToJsonString(Options) + "\n";
+
+    private static JsonObject WriteMedium(Medium m) => new()
+    {
+        ["kind"] = m.Kind.ToString(),
+        ["temperature"] = m.Temperature,
+        ["pressure"] = m.Pressure,
+        ["density"] = m.Density,
+        ["viscosity"] = m.Viscosity,
+        ["flow"] = Write(m.Flow),
+        ["roughness"] = m.Roughness,
+    };
+
+    private static Medium ReadMedium(JsonObject from)
+    {
+        var kind = Get<string>(from, "kind");
+        if (!Enum.GetNames<MediumKind>().Contains(kind))
+            throw Fail($"不明な媒質「{kind}」です", $"Unknown medium \"{kind}\"");
+        var medium = new Medium(Enum.Parse<MediumKind>(kind))
+        {
+            Temperature = Get<double>(from, "temperature"), Pressure = Get<double>(from, "pressure"), Density = Get<double>(from, "density"),
+            Viscosity = Get<double>(from, "viscosity"), Flow = ReadVector(from["flow"]), Roughness = Get<double>(from, "roughness"),
+        };
+        return medium.IsValid ? medium : throw Fail("媒質の値が正しくありません", "The medium values are invalid");
+    }
 
     private static JsonObject Write(Scene scene)
     {
@@ -37,6 +79,7 @@ public static class SceneSerializer
             ["detail"] = scene.Detail,
             ["gravity"] = Write(scene.Gravity),
             ["timeScale"] = scene.TimeScale,
+            ["medium"] = WriteMedium(scene.Medium),
             ["materials"] = WriteMaterials(scene),
             ["frictions"] = WriteFrictions(scene),
             ["view"] = new JsonObject
@@ -87,6 +130,11 @@ public static class SceneSerializer
                 ["seed"] = learning.Properties.Seed,
                 ["method"] = learning.Properties.Method,
             };
+        if (scene.Learning is { Variations.IsEmpty: false } varied && root["learning"] is JsonObject holder)
+            holder["variations"] = new JsonArray([.. varied.Variations.Select(v => (JsonNode)new JsonObject
+            {
+                ["quantity"] = v.Quantity, ["target"] = v.Target, ["spread"] = v.Spread.ToString(), ["low"] = v.Low, ["high"] = v.High,
+            })]);
         if (scene.Learning is { Properties.Fluid: true } && root["learning"] is JsonObject saved)
             saved["fluid"] = true;
         return root;
@@ -237,6 +285,8 @@ public static class SceneSerializer
             scene = scene with { Detail = Get<int>(root, "detail") is >= Detail.Coarsest and <= Detail.Finest and var level ? level : throw Fail("細かさの値が正しくありません", "The level of detail is invalid") };
         if (root["gravity"] is not null)
             scene = scene with { Gravity = ReadVector(root["gravity"]) };
+        // 媒質の項目の無い、前に作ったシーンは、重力があれば地上とみなして空気を、無ければ宇宙とみなして真空を入れる。
+        scene = scene with { Medium = root["medium"] is JsonObject medium ? ReadMedium(medium) : scene.Gravity == Vector3D.Zero ? Medium.Vacuum : Medium.Air };
         if (root["timeScale"] is not null)
             scene = scene with { TimeScale = Get<double>(root, "timeScale") is > 0 and < double.PositiveInfinity and var rate ? rate : throw Fail("時間倍率の値が正しくありません", "The time scale is invalid") };
         scene = ReadMaterials(scene, root);
@@ -254,7 +304,7 @@ public static class SceneSerializer
             {
                 Learning = new(Deserialize(Child(learning, "unit").ToJsonString()),
                     string.Join('\n', (learning["code"] as JsonArray ?? []).Select(l => (string?)l ?? "")),
-                    new(Get<int>(learning, "units"), Get<double>(learning, "speed"), Get<double>(learning, "trialTime"), Get<int>(learning, "every"), Get<int>(learning, "imageSize"), Get<int>(learning, "seed"), learning["fluid"] is JsonValue f && f.GetValue<bool>(), Method(learning))),
+                    new(Get<int>(learning, "units"), Get<double>(learning, "speed"), Get<double>(learning, "trialTime"), Get<int>(learning, "every"), Get<int>(learning, "imageSize"), Get<int>(learning, "seed"), learning["fluid"] is JsonValue f && f.GetValue<bool>(), Method(learning))) { Variations = Variations(learning) },
             };
         if (scene.View.ActiveCamera is { } active && (scene.Nodes.GetValueOrDefault(active) as SceneObject)?.Trait(TraitKeys.Camera) is null)
             throw Fail("使用中のカメラが見つかりません", "The active camera does not exist");
@@ -264,6 +314,16 @@ public static class SceneSerializer
     private static Scene Follow(Scene materials, Scene scene) =>
         scene.Nodes.Values.OfType<SceneObject>().Where(n => n.Traits.Any(t => !t.Linked.IsEmpty))
             .Aggregate(scene, (s, n) => s.Set(Materials.Apply(materials, n, false)));
+
+    private static ImmutableArray<Variation> Variations(JsonObject learning) =>
+        learning["variations"] is not JsonArray list ? [] : [.. list.Select(node =>
+        {
+            var o = node as JsonObject ?? throw new FormatException();
+            var v = new Variation(Get<string>(o, "quantity"), Get<string>(o, "target"),
+                Enum.TryParse<Spread>(Get<string>(o, "spread"), out var spread) && Enum.IsDefined(spread) ? spread : throw new FormatException(),
+                Get<double>(o, "low"), Get<double>(o, "high"));
+            return v.Problem() is { } wrong ? throw Fail(wrong.Ja, wrong.En) : v;
+        })];
 
     // 後から加えた項目なので、無いファイルは PPO として読む。
     private static string Method(JsonObject learning) =>

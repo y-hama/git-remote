@@ -43,6 +43,8 @@ public sealed partial class ElasticField : IElasticField
     private sealed class Body(ContinuumBody shape, Coasting coasting, double mass, Vector3D center, Matrix inertia, double measured)
     {
         public ContinuumBody Shape { get; set; } = shape;
+        /// <summary>時刻0の配置の点（ワールド座標）の温度 [K]。渡されていなければ null。</summary>
+        public Func<Vector3D, double>? Temperature;
         /// <summary>格子を使わない間の動き。時刻 Born からのもので、Offset はその時の時刻0の位置からの移動。</summary>
         public Coasting Coasting { get; set; } = coasting;
         public double Born;
@@ -79,6 +81,8 @@ public sealed partial class ElasticField : IElasticField
         /// <summary>時刻0の表面と、格子に入ってからの表面。</summary>
         public Surface? Outline;
         public SurfaceMotion? Motion;
+        /// <summary>どこかが完全に切れたか。切れた後は、表面を、格子の中の質量のある所から作り直す。</summary>
+        public bool Broken;
     }
 
     /// <summary>1つの領域と、その中の物体。Solver が null なら、物体は1つで、格子を使わずに動かしている。</summary>
@@ -108,7 +112,7 @@ public sealed partial class ElasticField : IElasticField
     {
         (this.accelerator, this.gravity, this.obstacles) = (accelerator, gravity, obstacles);
         pull = new(obstacles, gravity);
-        units = new(cellSize, bodies.Max(b => b.Material.LongitudinalSpeed), bodies.Max(b => b.Material.Density));
+        units = new(cellSize, bodies.Max(b => b.Material.LongitudinalSpeed * (b.Material.Softening?.Fastest ?? 1)), bodies.Max(b => b.Material.Density));
         // 物体の移動の分だけ、弾性波だけの時より刻みを短くする。
         expected = fastest = Math.Max(bodies.Max(b => Corners(b).Max(p => b.Velocity(p).Length)) / units.Speed, Rushing());
         courant = Math.Min(finest / (1 + expected), (obstacles?.LongestStep ?? double.PositiveInfinity) / units.Time);
@@ -155,7 +159,17 @@ public sealed partial class ElasticField : IElasticField
             r.Solver?.Dispose();
     }
 
+    /// <summary>1ステップ進むたびに呼ぶ。引数は進んだ時間。表面の動きに合わせて、まわりの力を求め直すのに使う。</summary>
+    public Action<double>? Stepped { get; set; }
+
     public void Step()
+    {
+        Advance();
+        if (!Failed)
+            Stepped?.Invoke(TimeStep);
+    }
+
+    private void Advance()
     {
         // 落ちて速くなった物体があれば、1ステップを分けて、1回に動く距離を初めと同じに抑える。
         fastest = Math.Max(fastest, Rushing());
@@ -168,6 +182,7 @@ public sealed partial class ElasticField : IElasticField
             Failed = Rushed = true;
             return;
         }
+        Blow(TimeStep);
         if (pull.Active)
             foreach (var i in regions.Where(r => r.Solver is null && !Idle(r)).Select(r => r.Members[0]))
                 bodies[i].Coasting.Step(pull.Acceleration(i), Turning(bodies[i], pull.Moment(i)), TimeStep);
@@ -329,6 +344,41 @@ public sealed partial class ElasticField : IElasticField
 
     public (Vector3D Center, QuaternionD Turn) Place(int body) => (bodies[body].Middle, bodies[body].Turn);
 
+    public void Warm(int body, Func<Vector3D, double> temperature)
+    {
+        if (bodies[body].Shape.Material.Softening is null)
+            return;
+        bodies[body].Temperature = temperature;
+        var region = regions.Find(r => r.Members.Contains(body))!;
+        if (region.Solver is not { } solver)
+            return;
+        var states = solver.Read();
+        Warm(body, region, states);
+        solver.Write(states);
+    }
+
+    /// <summary>領域の状態のうち、物体 body の分に、温度の倍率を書く。格子の点は、物体の重心と向きで時刻0の配置へ戻して温度を読む。</summary>
+    private void Warm(int body, Region region, GprState<float>[] states) => Warm(body, region.Members, region.Area, states);
+
+    private void Warm(int body, int[] members, Box area, GprState<float>[] states)
+    {
+        var b = bodies[body];
+        if (b.Temperature is not { } temperature || b.Shape.Material.Softening is not { } softening)
+            return;
+        var (nx, ny, nz) = Size(area);
+        var n = nx * ny * nz;
+        var (from, origin, back) = (Array.IndexOf(members, body) * n, Origin(area), b.Turn.Conjugate());
+        for (var i = 0; i < n; i++)
+        {
+            ref var state = ref states[from + i];
+            if (!(state.Mass > 0))
+                continue;
+            var point = origin + new Vector3D(i % nx + 0.5, i / nx % ny + 0.5, i / (nx * ny) + 0.5) * units.Length;
+            var (stiffness, strength) = softening.At(temperature(b.Start + back.Rotate(point - b.Middle)));
+            (state.Stiff, state.Weak) = (state.Mass * (float)(stiffness - 1), state.Mass * (float)(strength - 1));
+        }
+    }
+
     public double Heat => heat + regions.Sum(r => r.Solver?.Heat ?? 0);
 
     public (Vector3D Momentum, Vector3D Angular) Outside
@@ -382,16 +432,30 @@ public sealed partial class ElasticField : IElasticField
                     new(b.Mass, v * b.Mass, Vector3D.Cross(center, v) * b.Mass + spin, (Vector3D.Dot(v, v) * b.Mass + Vector3D.Dot(turning, spin)) / 2, 0) { Potential = -b.Mass * Vector3D.Dot(gravity, center) }) { Inertia = b.Inertia };
                 continue;
             }
-            foreach (var (i, m) in Observe(r))
+            var cells = r.Solver.Read();
+            foreach (var (i, m) in Observe(r, cells))
             {
                 sources[i] = Source(m, bodies[i]);
                 if (!bodies[i].Present)
                     sources[i] = sources[i] with { Mass = 0 };
-                result[i] = new(m.Center, Turned(bodies[i], m.Angular), m.Angular, m.Totals with { Potential = -m.Totals.Mass * Vector3D.Dot(gravity, m.Center) }) { Surface = bodies[i].Motion?.At(Steps * courant), Inertia = m.Inertia };
+                result[i] = new(m.Center, Turned(bodies[i], m.Angular), m.Angular, m.Totals with { Potential = -m.Totals.Mass * Vector3D.Dot(gravity, m.Center) }) { Surface = bodies[i].Broken ? Pieces(r, cells, i) : bodies[i].Motion?.At(Steps * courant), Inertia = m.Inertia };
             }
         }
         Attraction = MutualPull.Look(sources, obstacles);
         return result;
+    }
+
+    /// <summary>割れた物体の表面。格子ごとの質量が、材料で満たした時の半分になる所を面とする。</summary>
+    private Surface? Pieces(Region r, GprState<float>[] cells, int body)
+    {
+        var (nx, ny, nz) = Size(r.Area);
+        var n = (int)Count(r.Area);
+        var first = Array.IndexOf(r.Members, body) * n;
+        var full = bodies[body].Shape.Material.Density / units.Density;
+        var fill = new double[n];
+        for (var c = 0; c < n; c++)
+            fill[c] = Math.Min(1, cells[first + c].Mass / full);
+        return WaterSurface.Of(fill, nx, ny, nz, Origin(r.Area), units.Length);
     }
 
     private double Time => Steps * TimeStep;
@@ -537,6 +601,10 @@ public sealed partial class ElasticField : IElasticField
             if (KeepsHeat)
                 foreach (var (k, other, point, released) in r.Solver.TakeRubs())
                     warmed.Add((r.Members[k], Math.Max(-1, other), other < 0 ? r.Members[-1 - other] : -1, point + Origin(r.Area), released));
+            if (r.Solver.Yields)
+                foreach (var (k, point, released) in r.Solver.TakeReleased())
+                    if (KeepsHeat)
+                        warmed.Add((r.Members[k], -1, r.Members[k], point + Origin(r.Area), released));
             var cells = r.Solver.Read();
             foreach (var (i, m) in Observe(r, cells))
             {
@@ -547,7 +615,12 @@ public sealed partial class ElasticField : IElasticField
                 (bodies[i].Moving, bodies[i].Cells) = (m.Totals.Momentum * (1 / m.Totals.Mass), m.Box);
                 (sources[i], squeezed[i]) = (Source(m, bodies[i]), m.Totals);
                 var n = (int)Count(r.Area);
-                bodies[i].Motion?.Advance(new BodyCells(cells, Array.IndexOf(r.Members, i) * n, r.Area.Low, Size(r.Area)).At, Steps * courant);
+                var member = Array.IndexOf(r.Members, i);
+                if (!bodies[i].Broken && bodies[i].Shape.Material.Fracture is not null)
+                    for (var c = member * n; c < (member + 1) * n && !bodies[i].Broken; c++)
+                        bodies[i].Broken = r.Solver.Severed(member, cells[c]);
+                if (!bodies[i].Broken)
+                    bodies[i].Motion?.Advance(new BodyCells(cells, member * n, r.Area.Low, Size(r.Area)).At, Steps * courant);
             }
         }
         if (Failed)
@@ -672,6 +745,8 @@ public sealed partial class ElasticField : IElasticField
                 }
             }
         }
+        foreach (var i in members)
+            Warm(i, members, area, states);
         var origin = Origin(area);
         var built = new Region(members, area, new(accelerator, GridOf(area), [.. members.Select(i => bodies[i].Shape.Material)], units, states, courant,
             [.. members.Select(i => bodies[i].Shape.Contact)], gravity, new(accelerator, units, obstacles, origin, new Vector3D(nx, ny, nz) * units.Length)));

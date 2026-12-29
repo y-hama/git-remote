@@ -1,4 +1,4 @@
-using UniPhys.Core;
+﻿using UniPhys.Core;
 
 namespace UniPhys.Physics.Continuum;
 
@@ -86,6 +86,8 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
         /// <summary>1ステップの後に許す、近づく速さ。</summary>
         public required double Bound;
         public required double Overlap, Friction, Scale;
+        /// <summary>2つの物体の、面の硬さ E* [Pa]。</summary>
+        public required double Hardness;
         /// <summary>力の配分を先に決める点か。関節でつながった物が、動かない物に触れる所。</summary>
         public required bool Shares;
         public double NormalMass, SlideMass, LiftMass, Push, SlideU, SlideV, Lift;
@@ -425,6 +427,7 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
             if (groups[i].Moves)
                 (force[i], moment[i]) = (force[i] + push, moment[i] + turned);
         }
+        FindAir(elapsed);
         // 支点のある物体では、重心にかかる力が支点のまわりのモーメントになる。
         for (var i = 0; i < groups.Length; i++)
             if (groups[i].Pinned)
@@ -491,6 +494,12 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
     private (double Step, List<Pair> Pairs) NextStep(double limit)
     {
         var step = Math.Min(limit, Remote?.LongestStep ?? limit);
+        // 媒質の力は速さで変わるので、長い時間を1回で進めない。
+        if (shapes is not null)
+            step = Math.Min(step, longestStep);
+        // 媒質の中の薄い板は、付加質量のモーメントで速く向きを変える。
+        if (plates)
+            step = Math.Min(step, 1.0 / 960);
         for (var i = 0; i < groups.Length; i++)
         {
             var g = groups[i];
@@ -736,11 +745,13 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
         (links, responding) = (null, null);
         FollowJoints();
         var (oldForce, oldMoment) = (force.ToArray(), moment.ToArray());
+        var oldAir = air.ToArray();
         LeaveRemote(time / 2);
         FindForces(time);
         LeaveRemote(time / 2);
         for (var i = 0; i < groups.Length; i++)
             Push(groups[i], (force[i] - oldForce[i]) * (time / 2), (moment[i] - oldMoment[i]) * (time / 2));
+        AccountAir(oldAir, start, time);
         var later = CloseSpeeds();
         for (var i = 0; i < islands.Length; i++)
             Weigh(i, bonds[i], later[i], time);
@@ -853,6 +864,7 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidMotion
             {
                 First = m.First, Second = m.Second, A = a, B = b, Point = t.Point, ArmA = ra, ArmB = rb, Normal = t.Normal, U = u, V = v, Scale = Scale(m),
                 Bound = Math.Max(0, 2 * Math.Max(0, t.Gap - slack) / time - closing), Overlap = Math.Max(0, -t.Gap - 0.1 * touch * Scale(m)), Shares = shares,
+                Hardness = 1 / (1 / parts[m.First].Modulus + 1 / parts[m.Second].Modulus),
                 Friction = resting ? parts[m.First].Rule.StaticWith(parts[m.Second].Rule) : parts[m.First].Rule.FrictionWith(parts[m.Second].Rule),
                 NormalMass = Mass(Soft(t.Normal, t.Normal)), SlideMass = Mass((uu + vv) / 2 + Math.Sqrt((uu - vv) * (uu - vv) / 4 + uv * uv)),
             };

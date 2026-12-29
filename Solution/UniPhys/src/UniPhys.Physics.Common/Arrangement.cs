@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using UniPhys.Core;
 
 namespace UniPhys.Physics;
@@ -31,6 +32,63 @@ public static class Arrangement
             throw new SceneEditException(new(null, null, new($"{needed} 個以上の物を選んでください", $"Select at least {needed} objects")));
         var moves = Moves(scene, items, kind, axis, meshes);
         return [.. moves.Where(m => m.Offset.Length > 1e-9).Select(m => Shift(scene, m.Id, m.Offset))];
+    }
+
+    /// <summary>
+    /// 大きさを変えても、載っている面(床か、下の物の上の面)から浮いたり沈んだりしないようにする編集。
+    /// 何にも載っていない物は、中心を動かさないので null。
+    /// </summary>
+    public static SceneEdit? KeepOnSupport(Scene before, Scene after, Guid id, Func<string, Mesh?> meshes)
+    {
+        const double touch = 1e-6;
+        var old = BoundsOf(before, id, meshes);
+        var own = before.Subtree(id).Select(n => n.Id).ToHashSet();
+        var supported = Math.Abs(old.Min.Z) < touch || before.Nodes.Values.OfType<SceneObject>().Where(n => !own.Contains(n.Id) && n.Trait(TraitKeys.Gas) is null)
+            .Select(n => ShapeBox(before, n, meshes)).OfType<Box>()
+            .Any(s => Math.Abs(s.Max.Z - old.Min.Z) < touch && s.Min.X < old.Max.X && s.Max.X > old.Min.X && s.Min.Y < old.Max.Y && s.Max.Y > old.Min.Y);
+        var rise = old.Min.Z - BoundsOf(after, id, meshes).Min.Z;
+        return supported && Math.Abs(rise) > 1e-9 ? Shift(after, id, new(0, 0, rise)) : null;
+    }
+
+    /// <summary>一度に複製して作れる物の数の上限。</summary>
+    public const int MostRepeats = 1000;
+
+    /// <summary>
+    /// 選んだ物(全体を1つの塊とする)を、軸ごとの数と間隔の格子に複製する。間隔が 0 の軸は、塊の大きさを間隔にする。
+    /// </summary>
+    /// <exception cref="SceneEditException">選んでいないか、数が多すぎる。</exception>
+    public static IEnumerable<SceneEdit> Repeat(Scene scene, IReadOnlyList<Guid> ids, int countX, int countY, int countZ, Vector3D pitch, Func<string, Mesh?> meshes)
+    {
+        var chosen = ids.Where(scene.Nodes.ContainsKey).Distinct().ToHashSet();
+        var tops = chosen.Where(id => !Ancestors(scene, id).Any(chosen.Contains)).ToImmutableArray();
+        if (tops.Length == 0)
+            throw new SceneEditException(new(null, null, new("物を選んでください", "Select an object")));
+        var (nx, ny, nz) = (Math.Max(countX, 1), Math.Max(countY, 1), Math.Max(countZ, 1));
+        if ((double)nx * ny * nz * tops.Sum(id => scene.Subtree(id).Count()) > MostRepeats)
+            throw new SceneEditException(new(null, null, new($"複製して作れる物は {MostRepeats} 個までです", $"At most {MostRepeats} objects can be made at once")));
+        var size = tops.Select(id => BoundsOf(scene, id, meshes)).Aggregate((a, b) => a.Union(b)).Size;
+        var step = new Vector3D(pitch.X != 0 ? pitch.X : size.X, pitch.Y != 0 ? pitch.Y : size.Y, pitch.Z != 0 ? pitch.Z : size.Z);
+        var edits = new List<SceneEdit>();
+        // 直前に作った物を写すと、一覧でも作った順に並ぶ。
+        var last = tops;
+        for (var k = 0; k < nz; k++)
+            for (var j = 0; j < ny; j++)
+                for (var i = 0; i < nx; i++)
+                {
+                    if (i == 0 && j == 0 && k == 0)
+                        continue;
+                    var copies = tops.Select(_ => Guid.NewGuid()).ToImmutableArray();
+                    edits.Add(new SceneEdit.Duplicate(last, copies));
+                    last = copies;
+                    var offset = new Vector3D(i * step.X, j * step.Y, k * step.Z);
+                    foreach (var (id, copy) in tops.Zip(copies))
+                    {
+                        var world = scene.WorldPose(id);
+                        var moved = world with { Position = world.Position + offset };
+                        edits.Add(new SceneEdit.SetPose(copy, scene.Nodes[id].Parent is { } parent ? scene.WorldPose(parent).Inverse() * moved : moved));
+                    }
+                }
+        return edits;
     }
 
     private static IEnumerable<(Guid Id, Vector3D Offset)> Moves(Scene scene, List<(Guid Id, Box Box)> items, ArrangeKind kind, int axis, Func<string, Mesh?> meshes)

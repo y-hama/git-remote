@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using Grpc.Core;
 using UniPhys.Contracts;
 using UniPhys.Core;
@@ -21,6 +21,12 @@ public sealed class LearningApi(Engine engine, IConfiguration configuration) : L
         var setup = await engine.Invoke(e => e.LearningSetup);
         var p = setup.Properties;
         var data = new LearningSetupData { Code = setup.Code, Units = p.Units, Speed = p.Speed, TrialTime = p.TrialTime, Every = p.Every, ImageSize = p.ImageSize, Seed = p.Seed, Method = p.Method, Fluid = p.Fluid, Source = engine.LearningSource };
+        data.Variations.Add(setup.Variations.Select(v => new VariationData { Quantity = v.Quantity, Target = v.Target, Spread = (int)v.Spread, Low = v.Low, High = v.High }));
+        data.VariationKinds.Add(VariedQuantities.All.Select(q => new VariationKind
+        {
+            Key = q.Key, Part = (int)q.Part, Name = new() { Ja = q.Name.Ja, En = q.Name.En }, Hint = new() { Ja = q.Hint.Ja, En = q.Hint.En }, Unit = q.Unit, Low = q.Low, High = q.High,
+        }));
+        data.Groups.Add(System.Text.RegularExpressions.Regex.Matches(setup.Code, "\\.Group\\(\"([^\"]+)\"\\)").Select(m => m.Groups[1].Value).Distinct());
         try
         {
             var names = Names(setup.Unit);
@@ -48,10 +54,15 @@ public sealed class LearningApi(Engine engine, IConfiguration configuration) : L
         var method = r.Method.Length == 0 ? LearningMethods.Ppo : r.Method;
         if (!LearningMethods.Known(method))
             return Task.FromResult(Mapping.Invalid(new("不明な学習手法です", "Unknown learning method")));
+        Variation[] variations = [.. r.Variations.Select(v => new Variation(v.Quantity, v.Target.Trim(), (Spread)v.Spread, v.Low, v.High))];
+        if (variations.Select(v => v.Problem()).FirstOrDefault(p => p is not null) is { } wrong)
+            return Task.FromResult(Mapping.Invalid(wrong));
         return engine.Invoke(e =>
         {
             var before = e.LearningSetup;
             var after = before with { Code = r.Code.ReplaceLineEndings("\n"), Properties = new(r.Units, r.Speed, r.TrialTime, r.Every, r.ImageSize, r.Seed, r.Fluid, method) };
+            if (!before.Variations.SequenceEqual(variations))
+                after = after with { Variations = [.. variations] };
             if (after != before)
                 e.SetSetup(after);
             return new Result();
@@ -69,6 +80,27 @@ public sealed class LearningApi(Engine engine, IConfiguration configuration) : L
         var names = UserWorld.NamesOf(accelerator, unit, f => engine.Meshes.Find(f)?.Mesh);
         known = (unit, names);
         return names;
+    }
+
+    public override async Task<Result> Draft(DraftRequest request, ServerCallContext context)
+    {
+        var (unit, code) = await engine.Invoke(e => (e.LearningSetup.Unit, e.LearningSetup.Code));
+        if (!request.Replace && code.ReplaceLineEndings("\n").Trim() != UserCode.Template.ReplaceLineEndings("\n").Trim())
+            return new() { Status = Contracts.Status.ResetRequired };
+        string draft;
+        try
+        {
+            draft = CodeDraft.Write(unit, Names(unit), request.Goal == 1 ? DraftGoal.Stand : DraftGoal.Advance, f => engine.Meshes.Find(f)?.Mesh);
+        }
+        catch (Exception e) when (e is UserCodeException or BatchException or WorldException)
+        {
+            return Mapping.Invalid(new(e.Message, e.Message));
+        }
+        return await engine.Invoke(e =>
+        {
+            e.SetSetup(e.LearningSetup with { Code = draft.ReplaceLineEndings("\n") });
+            return new Result();
+        });
     }
 
     public override async Task<AssistReply> Assist(AssistRequest request, ServerCallContext context)
@@ -120,7 +152,9 @@ public sealed class LearningApi(Engine engine, IConfiguration configuration) : L
                 if (e.Busy)
                     return SceneApi.Recording;
                 e.LoadLearning(setup);
-                return new Result();
+                return setup.Unit.Medium.Kind == MediumKind.Air && SceneSerializer.LacksMedium(File.ReadAllText(path))
+                    ? new() { Message = new() { Ja = "この学習設定は、空気の力を加える前に保存されています。ユニットに空気を入れて開きました。前の条件で学ぶには、ユニットの「周りの媒質」で「真空」を選んでください", En = "This learning setup was saved before air forces existed. The unit was opened with air; choose Vacuum to train as before" } }
+                    : new Result();
             });
         }
         catch (SceneFormatException e)
@@ -203,6 +237,7 @@ public sealed class LearningApi(Engine engine, IConfiguration configuration) : L
         Setting("every", s => s.Properties.Every);
         Setting("imageSize", s => s.Properties.ImageSize);
         Setting("seed", s => s.Properties.Seed);
+        Setting("variations", s => s.Variations.Length);
         return Task.FromResult(comparison);
     }
 
@@ -350,7 +385,14 @@ public sealed class LearningApi(Engine engine, IConfiguration configuration) : L
                 return e.SetAutonomy(run);
             });
             before?.Dispose();
-            return new();
+            return policy.Setup.Unit.Medium.Kind == scene.Medium.Kind ? new() : new()
+            {
+                Message = new()
+                {
+                    Ja = "この学習結果は、今の場面と違う周りの媒質で学んでいます。動きが悪くなることがあります。同じ媒質にするか、学び直してください",
+                    En = "This result was trained in a different surrounding medium and may perform worse. Use the same medium or train again",
+                },
+            };
         }
         catch (SceneFormatException e)
         {
@@ -469,7 +511,7 @@ public sealed class LearningApi(Engine engine, IConfiguration configuration) : L
     private string Check(LearningSetup setup)
     {
         using var accelerator = engine.Devices.CreateCpuAccelerator();
-        using var world = new UserWorld(accelerator, setup.Unit, setup.Code, setup.Properties, engine.Meshes.Find, f => engine.Meshes.Find(f)?.Mesh, 1);
+        using var world = new UserWorld(accelerator, setup.Unit, setup.Code, setup.Properties, engine.Meshes.Find, f => engine.Meshes.Find(f)?.Mesh, 1, variations: setup.Variations);
         var names = UserWorld.NamesOf(accelerator, setup.Unit, f => engine.Meshes.Find(f)?.Mesh);
         var (observations, features) = world.Look();
         using var actions = accelerator.Allocate1D<float>(world.Actions);

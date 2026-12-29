@@ -324,6 +324,93 @@ public sealed class RigidBatchTests : IDisposable
             Assert.InRange(screen.Placement(b).Position.Length, 0, 1e-5);
     }
 
+    /// <summary>
+    /// 4本の脚で立つ台は、荷重の配分が力のつり合いだけでは決まらない。同じ材質の脚は同じ硬さなので、
+    /// 台が剛体で脚がわずかに縮むと、脚の力は位置の1次式（平面）になる。
+    /// </summary>
+    [Theory]
+    [InlineData(0.1, 0.05)]
+    [InlineData(0.05, 0.03)]
+    public void Four_legs_share_the_load_like_equal_springs(double x, double y)
+    {
+        ContinuumBody Part(Vector3D half, Vector3D center, double mass) =>
+            Body(SolidShape.Box(half), At(center.X, center.Y, center.Z), 0.5, 0) with { Material = Scenarios.Steel with { Density = mass / (8 * half.X * half.Y * half.Z) } };
+        List<ContinuumBody> bodies = [Floor(0.5, 0), Part(new(0.55, 0.35, 0.02), new(0, 0, 0.22), 4), Part(new(0.05, 0.05, 0.05), new(x * 3, y * 3, 0.29), 6)];
+        foreach (var (sx, sy) in new[] { (-1, -1), (-1, 1), (1, -1), (1, 1) })
+            bodies.Add(Part(new(0.01, 0.01, 0.1), new(0.5 * sx, 0.3 * sy, 0.1), 0.01));
+        using var screen = new ScreenBatch(bodies, [0, .. bodies.Skip(1).Select(_ => 1)], down, []);
+        for (var i = 0; i < Math.Round(1 / step); i++)
+            screen.Run(step);
+
+        var mass = 10.04;
+        var (cx, cy) = (6 * x * 3 / mass, 6 * y * 3 / mass);
+        var supports = screen.Supports();
+        var sums = new Dictionary<(int, int), double>();
+        // 腕は重心からなので、脚は符号で分けられる。
+        foreach (var (arm, force) in supports)
+        {
+            var key = (Math.Sign(arm.X + cx), Math.Sign(arm.Y + cy));
+            sums[key] = sums.GetValueOrDefault(key) + force;
+        }
+        Assert.Equal(4, sums.Count);
+        foreach (var ((sx, sy), force) in sums)
+        {
+            // 脚は (±0.5, ±0.3)。脚の底の4点の広がりも含めて、平面に分かれる。
+            var share = 0.25 * (1 + sx * cx * 0.5 / (0.25 + 1e-4) + sy * cy * 0.3 / (0.09 + 1e-4));
+            Assert.InRange(force / (mass * -down.Z), share - 0.005, share + 0.005);
+        }
+    }
+
+    /// <summary>
+    /// 脚の材質が違うと、硬い脚が多く受ける。台が剛体で脚の底が面の硬さ E* に比例するばねなら、脚の力は E* × (位置の1次式) になる。
+    /// </summary>
+    [Fact]
+    public void Harder_legs_carry_more_of_the_load()
+    {
+        ContinuumBody Part(Vector3D half, Vector3D center, double mass, ElasticMaterial material) =>
+            Body(SolidShape.Box(half), At(center.X, center.Y, center.Z), 0.5, 0) with { Material = material with { Density = mass / (8 * half.X * half.Y * half.Z) } };
+        var soft = Scenarios.Steel with { Young = Scenarios.Steel.Young / 3 };
+        List<ContinuumBody> bodies = [Floor(0.5, 0), Part(new(0.55, 0.35, 0.02), new(0, 0, 0.22), 10, Scenarios.Steel)];
+        (int X, int Y)[] legs = [(-1, -1), (-1, 1), (1, -1), (1, 1)];
+        // 対角の2本（左手前と右奥）を柔らかくする。
+        bodies.AddRange(legs.Select(l => Part(new(0.01, 0.01, 0.1), new(0.5 * l.X, 0.3 * l.Y, 0.1), 0.01, l.X == l.Y ? soft : Scenarios.Steel)));
+        using var screen = new ScreenBatch(bodies, [0, .. bodies.Skip(1).Select(_ => 1)], down, []);
+        for (var i = 0; i < Math.Round(1 / step); i++)
+            screen.Run(step);
+
+        var sums = screen.Supports().GroupBy(s => (Math.Sign(s.Arm.X), Math.Sign(s.Arm.Y))).ToDictionary(g => g.Key, g => g.Sum(s => s.Force));
+        var total = 10.04 * -down.Z;
+        // 床も鋼なので、脚と床の E* の比は (1/2) : (1/4) = 2 : 1。荷重は中央なので、硬い脚は 1/3 ずつ、柔らかい脚は 1/6 ずつ。
+        foreach (var (x, y) in legs)
+        {
+            var share = x == y ? 1.0 / 6 : 1.0 / 3;
+            Assert.InRange(sums[(x, y)] / total, share - 0.005, share + 0.005);
+        }
+    }
+
+    /// <summary>
+    /// 支点のある棒の先を打つと、支点が力積の一部を受ける。支点まわりの角運動量は打った分だけ増え、速さはすぐに支点まわりの回転になる。
+    /// 弾性体などが関節のある物を押す時に、この入口を使う。
+    /// </summary>
+    [Fact]
+    public void Impulse_on_a_pivoted_rod_turns_it_about_the_pivot()
+    {
+        ContinuumBody[] bodies = [Body(rod, At(0.25, 0, 0)) with { Pivot = Vector3D.Zero }];
+        using var screen = new ScreenBatch(bodies, [0], Vector3D.Zero, []);
+        var (at, impulse) = (new Vector3D(0.5, 0, 0), new Vector3D(0, 0.3, 0));
+        screen.Push(0, impulse, at, Vector3D.Zero);
+
+        var now = screen.Totals()[0];
+        var turning = screen.Speed(0).Angular;
+        Assert.InRange((now.AngularMomentum - Vector3D.Cross(at, impulse)).Length, 0, 1e-12);
+        Assert.InRange((screen.VelocityAt(0, Vector3D.Zero)).Length, 0, 1e-12);
+        Assert.InRange((screen.VelocityAt(0, at) - Vector3D.Cross(turning, at)).Length, 0, 1e-12);
+        Assert.InRange((now.Momentum - impulse - screen.Outside.Momentum).Length, 0, 1e-12);
+        // 打った後も、同じ回転で進む。
+        screen.Run(step);
+        Assert.InRange((screen.Speed(0).Angular - turning).Length, 0, 1e-6);
+    }
+
     /// <summary>支点のある振り子では、支点が受ける力を外との出入りに数えるので、運動量の変化と一致する。</summary>
     [Fact]
     public void Reaction_of_a_pivot_is_counted_as_an_outside_exchange()

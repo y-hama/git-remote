@@ -8,7 +8,10 @@ namespace UniPhys.Physics.Continuum;
 /// <param name="Shape">物体に固定した座標での形。</param>
 /// <param name="Elastic">熱による変形と応力を求めるための、硬さ。</param>
 /// <param name="Start">時刻0の位置と向き。</param>
-public sealed record HeatedBody(int Index, BodyShape Shape, Pose Start, HeatMaterial Material, double Temperature, HeatSurroundings Outside, ElasticMaterial Elastic);
+public sealed record HeatedBody(int Index, BodyShape Shape, Pose Start, HeatMaterial Material, double Temperature, HeatSurroundings Outside, ElasticMaterial Elastic)
+{
+    public HeatCurves? Curves { get; init; }
+}
 
 /// <summary>シーンの剛体と弾性体の温度。物体に固定した格子で解き、触れ合う所の伝導と、摩擦や衝突で出た熱を加える。</summary>
 public sealed class HeatField : IDisposable
@@ -45,7 +48,7 @@ public sealed class HeatField : IDisposable
     /// <summary>熱による変形を、最後に求めた時刻。</summary>
     private double judged;
     /// <summary>水に覆われた表面の、格子の番号、水の格子の番号、面積、間の熱の通りにくさ [m²·K/W]。</summary>
-    private List<(int Cell, int Wet, double Area, double Depth)> wet = [];
+    private List<(int Cell, int Wet, double Area, double Away)> wet = [];
     private double waiting;
     /// <summary>物体ごとに、格子の値を求めるのに使う2つの格子の番号（すべての物体を通した番号）を引く表。</summary>
     private readonly (int Near, int Far)[][] sources;
@@ -60,7 +63,7 @@ public sealed class HeatField : IDisposable
         (this.bodies, this.solids, this.water) = ([.. bodies], solids, water?.Heat is null ? null : water);
         places = bodies.Index().ToDictionary(b => b.Item.Index, b => b.Index);
         grids = [.. bodies.Select(b => Divide(b.Shape, (double)maxCells / bodies.Count))];
-        solver = new(accelerator, [.. bodies.Select((b, i) => new HeatBody(grids[i], p => b.Shape.Contains(b.Shape.Min + p) ? b.Material : null, _ => b.Temperature, b.Outside))]);
+        solver = new(accelerator, [.. bodies.Select((b, i) => new HeatBody(grids[i], p => b.Shape.Contains(b.Shape.Min + p) ? b.Material : null, _ => b.Temperature, b.Outside) { Curves = b.Curves })]);
         stresses = [.. bodies.Select((b, i) =>
         {
             if (b.Material.Expansion <= 0)
@@ -122,6 +125,8 @@ public sealed class HeatField : IDisposable
 
     /// <summary>今は無い物体の番号（温度を計算する物の中の番号）。</summary>
     private readonly HashSet<int> gone = [];
+    /// <summary>弾性体に前に渡した、格子ごとの温度。</summary>
+    private readonly Dictionary<int, double[]> softened = [];
 
     /// <summary>物体（剛体と弾性体を通した番号）が現れたか消えたかを知らせる。無い間は、熱のやり取りをしない。</summary>
     public void Show(int index, bool present)
@@ -147,6 +152,12 @@ public sealed class HeatField : IDisposable
         waiting += time;
         foreach (var (body, solid, other, point, heat) in soft?.TakeHeat() ?? [])
         {
+            // 塑性変形の熱は、相手がなく、その物体の中で出る。
+            if (solid < 0 && other == body)
+            {
+                Keep(rigid + body, point, heat);
+                continue;
+            }
             var (first, second) = (rigid + body, solid >= 0 ? solid : rigid + other);
             var share = Share(first, second);
             Keep(first, point, heat * share.First);
@@ -172,6 +183,7 @@ public sealed class HeatField : IDisposable
         rubbed.Clear();
         Bathe(waiting);
         solver.Step(waiting);
+        Soften();
         waiting = 0;
         Read();
     }
@@ -333,7 +345,7 @@ public sealed class HeatField : IDisposable
                 // 水の格子の真ん中までの距離。表面が格子を横切る所では、残った水の真ん中が表面から離れる。
                 var away = Math.Max(0.25 * water.CellSize, Vector3D.Dot(water.Center(cell) - p, normal));
                 var own = solver.Start(b) + s.Cell;
-                found.Add((own, cell, s.Area, solver.Skin(own).Depth + away / water.Heat!.Conductivity));
+                found.Add((own, cell, s.Area, away));
             }
         }
         return found;
@@ -346,14 +358,18 @@ public sealed class HeatField : IDisposable
             return;
         var (hot, liquid) = (solver.Temperatures(), water!.Warmth);
         var (ours, theirs) = (new Dictionary<int, double>(), new Dictionary<int, double>());
-        foreach (var (cell, other, area, depth) in wet)
+        // 固体の表面までと、水の格子の真ん中までの、熱の通りにくさ。水の熱伝導率は、その格子の今の温度で読む。
+        double Depth(int cell, int other, double away) => solver.Skin(cell).Depth + away / water.Heat!.ConductivityAt(liquid[other].Temperature);
+        foreach (var (cell, other, area, away) in wet)
         {
-            ours[cell] = ours.GetValueOrDefault(cell) + area / depth;
-            theirs[other] = theirs.GetValueOrDefault(other) + area / depth;
+            var through = area / Depth(cell, other, away);
+            ours[cell] = ours.GetValueOrDefault(cell) + through;
+            theirs[other] = theirs.GetValueOrDefault(other) + through;
         }
-        foreach (var (cell, other, area, depth) in wet)
+        foreach (var (cell, other, area, away) in wet)
         {
             var (mass, temperature) = liquid[other];
+            var depth = Depth(cell, other, away);
             if (!(mass > 0))
                 continue;
             // 熱容量の小さい格子で、1回に渡す熱が行き過ぎないようにする。
@@ -361,6 +377,30 @@ public sealed class HeatField : IDisposable
             var heat = (hot[cell] - temperature) * area / depth * Math.Min(time, most);
             solver.Add(cell, -heat);
             water.Warm(other, heat);
+        }
+    }
+
+    /// <summary>温度で硬さと降伏応力が変わる弾性体へ、温度を渡す。前に渡した温度から 1 K より大きく変わった物体だけを渡す。</summary>
+    private void Soften()
+    {
+        for (var b = 0; b < bodies.Length; b++)
+        {
+            if (bodies[b].Index < rigid || bodies[b].Elastic.Softening is not { } softening || gone.Contains(b))
+                continue;
+            var now = solver.Temperatures()[solver.Start(b)..solver.Start(b + 1)];
+            if (!softened.TryGetValue(b, out var last))
+                softened[b] = last = [.. now.Select(_ => softening.Reference)];
+            if (!now.Zip(last).Any(p => Math.Abs(p.First - p.Second) > 1))
+                continue;
+            softened[b] = now;
+            var (back, shape, at) = (bodies[b].Start.Inverse(), bodies[b].Shape, b);
+            soft!.Warm(bodies[b].Index - rigid, point =>
+            {
+                var p = back.Transform(point) - shape.Min;
+                var cell = solver.Find(at, p);
+                // 表面の近くの点は、丸めで熱の格子の外に出ることがある。その時は、最も近い表面の温度。
+                return now[cell >= 0 ? cell - solver.Start(at) : solver.Patches(at).MinBy(s => (s.Point - p).Length).Cell];
+            });
         }
     }
 

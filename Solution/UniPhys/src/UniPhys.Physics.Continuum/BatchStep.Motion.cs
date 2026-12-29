@@ -75,6 +75,12 @@ internal static partial class BatchStep<T, TReal, TMemory>
             var turn = c.SQ(at + 6);
             Turned(c, c.At.BodyAt + b * body + 2, turn, c.At.TurnAt + b * 12);
             Turned(c, c.At.BodyAt + b * body + 8, turn, c.At.TurnAt + b * 12 + 6);
+            var scale = MassScale(c, b);
+            for (var k = 0; k < 6; k++)
+            {
+                c.W(c.At.TurnAt + b * 12 + k, c.W(c.At.TurnAt + b * 12 + k) / scale);
+                c.W(c.At.TurnAt + b * 12 + 6 + k, c.W(c.At.TurnAt + b * 12 + 6 + k) * scale);
+            }
         }
     }
 
@@ -168,7 +174,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
     {
         for (var b = 0; b < c.At.Bodies; b++)
         {
-            var (to, turn, mass, r) = (c.At.WholeAt + b * 10, c.At.TurnAt + b * 12 + 6, c.F(c.At.BodyAt + b * body + 1), Offset(c, b));
+            var (to, turn, mass, r) = (c.At.WholeAt + b * 10, c.At.TurnAt + b * 12 + 6, MassOf(c, b), Offset(c, b));
             c.W(to, mass);
             c.WV(to + 1, r * mass);
             c.W(to + 4, c.W(turn) + mass * (r.Y * r.Y + r.Z * r.Z));
@@ -241,6 +247,8 @@ internal static partial class BatchStep<T, TReal, TMemory>
         }
         if (c.At.Water != 0)
             Soak(c, gravity);
+        if (c.At.Air != 0)
+            Blow(c, gravity);
     }
 
     /// <summary>指示の力とモーメントを OutsideAt に足す。次に指示が変わるまで、同じ力が働き続ける。</summary>
@@ -347,7 +355,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
                 flow = Vec3<T>.Cross(velocity, spin);
             c.WV(c.At.CurveAt + b * 6, turn);
             c.WV(c.At.CurveAt + b * 6 + 3, flow);
-            var mass = c.F(c.At.BodyAt + b * body + 1);
+            var mass = MassOf(c, b);
             var push = (flow + Vec3<T>.Cross(turn, r) + Vec3<T>.Cross(spin, velocity)) * mass;
             var twist = TurnBy(c, b, turn) + Vec3<T>.Cross(spin, TurnBy(c, b, spin)) + Vec3<T>.Cross(r, push);
             var electric = c.WV(c.At.OutsideAt + b * 6);
@@ -378,7 +386,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
         var (push, twist) = (Zero, Zero);
         for (var b = start; b < End(c, start); b++)
         {
-            var p = Velocity(c, b) * c.F(c.At.BodyAt + b * body + 1);
+            var p = Velocity(c, b) * MassOf(c, b);
             push += p;
             twist += TurnBy(c, b, Angular(c, b)) + Vec3<T>.Cross(Offset(c, b), p);
         }
@@ -720,6 +728,15 @@ internal static partial class BatchStep<T, TReal, TMemory>
         Carry(c, c.At.RateAt);
     }
 
+    /// <summary>
+    /// 外で書き換えた運動量を、関節が許す速さに直して、物ごとの運動量に書き戻す。力積は、質量の行列を通して関節でつながった物に伝わる。CPU で使う。
+    /// </summary>
+    public static void Refresh(in BatchCell<T, TMemory> c)
+    {
+        Begin(c);
+        Keep(c);
+    }
+
     /// <summary>物ごとの運動量と、自由度の速さを、次のステップと読み出しのために残す。</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void Keep(in BatchCell<T, TMemory> c)
@@ -729,7 +746,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
         for (var b = 0; b < c.At.Bodies; b++)
         {
             var at = c.At.MotionAt + b * motion;
-            c.SV(at + 10, Velocity(c, b) * c.F(c.At.BodyAt + b * body + 1));
+            c.SV(at + 10, Velocity(c, b) * MassOf(c, b));
             c.SV(at + 13, TurnBy(c, b, Angular(c, b)));
         }
     }

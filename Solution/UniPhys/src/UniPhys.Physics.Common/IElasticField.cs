@@ -19,6 +19,15 @@ public interface IElasticField : IDisposable
 {
     /// <summary>解き方の名前と、採っている極限。</summary>
     LocalizedText Method { get; }
+
+    /// <summary>
+    /// 物体 body の中の温度を渡し、温度で硬さと降伏応力が変わる材料（<see cref="ElasticMaterial.Softening"/>）に反映する。
+    /// temperature は、時刻0の配置での点（ワールド座標）の温度 [K]。対応しない解き方は、何もしない。
+    /// </summary>
+    void Warm(int body, Func<Vector3D, double> temperature) { }
+
+    /// <summary>周りの媒質を決める。low から high の直方体は、格子で流体を計算しているので、式の力を働かせない。</summary>
+    void Surround(Medium around, Vector3D low, Vector3D high) { }
     double TimeStep { get; }
     /// <summary>格子の幅 [m]。</summary>
     double CellSize { get; }

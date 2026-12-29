@@ -1,4 +1,4 @@
-using ILGPU;
+﻿using ILGPU;
 using ILGPU.Runtime;
 using ILGPU.Runtime.CPU;
 using UniPhys.Core;
@@ -22,12 +22,13 @@ public sealed class ScreenBatch : IRigidMotion
     private readonly Vector3D gravity;
 
     /// <exception cref="BatchException">この計算では、まだ扱えない。</exception>
-    public ScreenBatch(IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<int> group, Vector3D gravity, IReadOnlyList<RigidJoint> joints, IReadOnlyList<BodyRule>? rules = null)
+    public ScreenBatch(IReadOnlyList<ContinuumBody> bodies, IReadOnlyList<int> group, Vector3D gravity, IReadOnlyList<RigidJoint> joints, IReadOnlyList<BodyRule>? rules = null, Medium? medium = null)
     {
         // 画面は1世界なので、触れる点の上限は大きく取る。超えると計算を止める。
-        batch = new(device.Value.Accelerator, 1, bodies, group, gravity, joints, contacts: 64 + 40 * bodies.Count, rules: rules);
+        batch = new(device.Value.Accelerator, 1, bodies, group, gravity, joints, contacts: 64 + 40 * bodies.Count, rules: rules, medium: medium);
         batch.Settle();
         groups = [.. group];
+        jointed = joints.Count > 0 || bodies.Any(b => b.Pivot is not null);
         var still = group.Where((_, i) => bodies[i].Fixed).ToHashSet();
         parts = [.. bodies.Select((b, i) => (RigidGeometry.Of(b, 1), !still.Contains(group[i])))];
         this.gravity = gravity;
@@ -40,10 +41,13 @@ public sealed class ScreenBatch : IRigidMotion
     private readonly ConservedTotals entered, driven;
     private (Vector3D Momentum, Vector3D Angular) weighed;
     private readonly int[] groups;
+    private readonly bool jointed;
 
     /// <summary>外から働かせ続けている力とトルク。</summary>
     private readonly Dictionary<int, (Vector3D Force, Vector3D Torque)> loads = [];
     private double pushed;
+
+    public IReadOnlyList<(Vector3D Arm, double Force)> Supports() => batch.Supports(0);
 
     public bool Movable(int body) => parts[body].Moves;
 
@@ -54,6 +58,48 @@ public sealed class ScreenBatch : IRigidMotion
         batch.SetLoad(0, body, push, torque);
         loads[groups[body]] = (push, torque);
     }
+
+    public void Push(int body, Vector3D impulse, Vector3D at, Vector3D turn)
+    {
+        if (parts[body].Moves)
+        {
+            if (!jointed)
+            {
+                batch.Push(0, body, impulse, at, turn);
+                return;
+            }
+            // 支点や動かない物につないだ関節は、力積の一部を受け止める。受け止めた分は、系の外へ出る。
+            var before = Sum();
+            batch.Push(0, body, impulse, at, turn);
+            var after = Sum();
+            weighed = (weighed.Momentum + after.Momentum - before.Momentum - impulse,
+                weighed.Angular + after.Angular - before.Angular - (Vector3D.Cross(at, impulse) + turn));
+            return;
+        }
+        // 動かない物が受けた力積は、系の外へ出る。
+        weighed = (weighed.Momentum - impulse, weighed.Angular - (Vector3D.Cross(at, impulse) + turn));
+    }
+
+    private (Vector3D Momentum, Vector3D Angular) Sum()
+    {
+        var sum = (Momentum: Vector3D.Zero, Angular: Vector3D.Zero);
+        var totals = Totals();
+        for (var i = 0; i < totals.Length; i++)
+            if (parts[i].Moves)
+                sum = (sum.Momentum + totals[i].Momentum, sum.Angular + totals[i].AngularMomentum);
+        return sum;
+    }
+
+    public Vector3D VelocityAt(int body, Vector3D point)
+    {
+        if (!parts[body].Moves)
+            return default;
+        var (velocity, angular) = Speed(body);
+        return velocity + Vector3D.Cross(angular, point - Placement(body).Transform(parts[body].Shape.MassCenter));
+    }
+
+    public IReadOnlyList<Attractor> Attractors() =>
+        [.. Enumerable.Range(0, parts.Length).Where(i => parts[i].Moves && Present(i)).DistinctBy(i => groups[i]).Select(i => batch.Attractor(0, i))];
 
     /// <summary>条件のきまりは「一体」グループの1つに付くので、仲間の分も調べる。</summary>
     public bool Present(int body)

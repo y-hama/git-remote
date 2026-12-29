@@ -201,6 +201,7 @@ else if (adding)
 
     private async Task ToggleAdd()
     {
+        App.AddPoint = null;
         adding = !adding;
         if (adding)
             await App.RefreshSamples();
@@ -354,6 +355,7 @@ else if (adding)
 
     private async Task OpenMenu(string id, MouseEventArgs e)
     {
+        App.AddPoint = null;
         if (!App.Selected.Contains(id))
             await App.Select(id);
         if (App.CanEdit)

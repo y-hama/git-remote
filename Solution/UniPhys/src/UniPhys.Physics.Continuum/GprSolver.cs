@@ -15,15 +15,27 @@ public struct GprState<T> where T : unmanaged, INumber<T>
     public T Energy;
     /// <summary>質量 ×（変形していない状態への写像の勾配 A − I）。引いたまま持つと、小さな変形が FP32 の丸めで失われない。</summary>
     public Mat3<T> Distortion;
+    /// <summary>質量 × 相当塑性ひずみ。</summary>
+    public T Plastic;
+    /// <summary>塑性変形で失われ、まだ熱として数えていないエネルギー。</summary>
+    public T Released;
+    /// <summary>質量 × これまでで最も大きかった、引っ張りのひずみ（最大主応力 ÷ ヤング率）。ひびの進みを表す。</summary>
+    public T Crack;
+    /// <summary>質量 ×（温度によるヤング率の倍率 − 1）と、質量 ×（降伏応力の倍率 − 1）。物質と一緒に運ぶ。0 なら倍率は 1。</summary>
+    public T Stiff, Weak;
 
     public static GprState<T> operator +(GprState<T> a, GprState<T> b) => new()
     {
         Mass = a.Mass + b.Mass, Momentum = a.Momentum + b.Momentum, Energy = a.Energy + b.Energy, Distortion = a.Distortion + b.Distortion,
+        Plastic = a.Plastic + b.Plastic, Released = a.Released + b.Released, Crack = a.Crack + b.Crack,
+        Stiff = a.Stiff + b.Stiff, Weak = a.Weak + b.Weak,
     };
 
     public static GprState<T> operator *(GprState<T> a, T s) => new()
     {
         Mass = a.Mass * s, Momentum = a.Momentum * s, Energy = a.Energy * s, Distortion = a.Distortion * s,
+        Plastic = a.Plastic * s, Released = a.Released * s, Crack = a.Crack * s,
+        Stiff = a.Stiff * s, Weak = a.Weak * s,
     };
 }
 
@@ -31,8 +43,32 @@ public struct GprMaterial<T> where T : unmanaged, INumber<T>
 {
     /// <summary>変形していない時の密度、体積弾性率、横波の速さの2乗、縦波と横波の速さ。</summary>
     public T Density, Bulk, ShearSpeed2, LongitudinalSpeed, ShearSpeed;
-    /// <summary>圧力を陰的に解く時は 1。表面の速度に、圧力の分を含めない（表面で圧力が 0 になることは、陰的な解き方が受け持つ）。</summary>
-    public int Implicit;
+    /// <summary>降伏応力、硬化係数、硬化が止まる降伏応力。降伏応力が 0 なら弾性体。</summary>
+    public T Yield, Hardening, Limit;
+    /// <summary>
+    /// ヤング率。引っ張りのひずみが Onset を超えるとひびが進み、Final で切れる。塑性ひずみが Ductile を超えてから Span 増えると切れる。
+    /// Onset が 0 なら割れない。Final と Span は、格子1つの幅で破壊エネルギーを使い切るように決める。
+    /// </summary>
+    public T Young, Onset, Final, Ductile, Span;
+
+    /// <summary>温度でヤング率が 1 + stiff 倍、降伏応力が 1 + weak 倍になった材料。波の速さは、ヤング率の倍率の平方根で変わる。</summary>
+    public readonly GprMaterial<T> Softened<TReal>(T stiff, T weak) where TReal : struct, IReal<T>
+    {
+        var result = this;
+        if (stiff == T.Zero && weak == T.Zero)
+            return result;
+        var (hard, strong) = (T.One + stiff, T.One + weak);
+        var root = TReal.Sqrt(hard);
+        result.Bulk *= hard;
+        result.ShearSpeed2 *= hard;
+        result.Young *= hard;
+        result.LongitudinalSpeed *= root;
+        result.ShearSpeed *= root;
+        result.Yield *= strong;
+        result.Hardening *= strong;
+        result.Limit *= strong;
+        return result;
+    }
 }
 
 public struct GprGrid
@@ -66,9 +102,17 @@ public struct GprCell<T> where T : unmanaged, INumber<T>
     public T Power;
     /// <summary>表面の位置での速度と変形。内側の隣との差を延ばして求める。</summary>
     public Vec3<T> EdgeVelocity;
+    /// <summary>表面の位置での速度のうち、剛体としての回り方の分だけを延ばしたもの。何にも押されていない表面が使う。</summary>
+    public Vec3<T> TurnedVelocity;
     public Mat3<T> EdgeDistortion;
     public Vec3<T> Velocity;
     public Mat3<T> Distortion;
+    /// <summary>質量あたりの、相当塑性ひずみと、まだ熱として数えていないエネルギー。</summary>
+    public T Plastic, Released, Crack;
+    /// <summary>温度によるヤング率と降伏応力の倍率 − 1。</summary>
+    public T Stiff, Weak;
+    /// <summary>傷みの度合い。0 は無傷、1 は引っ張りとずれを伝えない。</summary>
+    public T Damage;
 }
 
 /// <summary>1つの格子が、内部の応力と表面の力から受ける変化率。</summary>
@@ -109,6 +153,8 @@ public struct GprRub<T> where T : unmanaged
 /// </remarks>
 public sealed partial class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, INumber<T> where TReal : struct, IReal<T>
 {
+    /// <summary>面の両側の応力の差が、ずれ弾性率のこの割合（ひずみの差）に達したら、差の分の速度を全部加える。</summary>
+    private const double roughStrain = 0.1;
     private readonly Accelerator accelerator;
     /// <summary>
     /// 1回のカーネル呼び出しで解く格子の数。CPU では呼び出しの手間が大きいため、まとめて解く。
@@ -121,6 +167,8 @@ public sealed partial class GprSolver<T, TReal> : IContinuumSolver where T : unm
     private readonly int bodyCount;
     private readonly T step;
     private readonly MemoryBuffer1D<GprMaterial<T>, Stride1D.Dense> materials;
+    private readonly GprMaterial<T>[] described;
+    private static readonly T severed = TReal.From(0.999);
     private readonly MemoryBuffer1D<GprCell<T>, Stride1D.Dense> cells;
     private readonly Action<Index1D, int, GprGrid, ArrayView<GprMaterial<T>>, ArrayView<GprState<T>>, ArrayView<GprCell<T>>> divide, refresh;
     private readonly Action<Index1D, int, GprGrid, ArrayView<GprCell<T>>> orient, surface, edge;
@@ -187,19 +235,20 @@ public sealed partial class GprSolver<T, TReal> : IContinuumSolver where T : unm
         grips = accelerator.Allocate1D(contacts.SelectMany(a => others.Select(b => TReal.From(a.FrictionWith(b))))
             .Concat(contacts.SelectMany(a => others.Select(b => TReal.From(a.StaticWith(b))))).ToArray());
         bodyCount = kinds.Count;
-        // 圧力を陰的に解く時は、陽的に解く波の速さ（圧力を除いた分）で刻みを決める。
-        var slowed = implicitPressure ? kinds.Max(k => k.LongitudinalSpeed / Explicit(k)) : 1;
-        TimeStep = courant * slowed * units.Time;
-        step = TReal.From(courant * slowed);
-        materials = accelerator.Allocate1D(kinds.Select(k => new GprMaterial<T>
+        TimeStep = courant * units.Time;
+        step = TReal.From(courant);
+        materials = accelerator.Allocate1D(described = kinds.Select(k => Fractured(new GprMaterial<T>
         {
             Density = TReal.From(k.Density / units.Density),
             Bulk = TReal.From((k.Lambda + k.Shear * 2 / 3) / units.Stress),
             ShearSpeed2 = TReal.From(Math.Pow(k.ShearSpeed / units.Speed, 2)),
             LongitudinalSpeed = TReal.From((implicitPressure ? Explicit(k) : k.LongitudinalSpeed) / units.Speed),
             ShearSpeed = TReal.From(k.ShearSpeed / units.Speed),
-            Implicit = implicitPressure ? 1 : 0,
-        }).ToArray());
+            Yield = TReal.From((k.Plasticity?.Yield ?? 0) / units.Stress),
+            Hardening = TReal.From((k.Plasticity?.Hardening ?? 0) / units.Stress),
+            Limit = TReal.From((k.Plasticity?.Limit ?? 0) / units.Stress),
+        }, k, units)).ToArray());
+        Yields = kinds.Any(k => k.Plasticity is not null || k.Fracture is not null);
 
         state = accelerator.Allocate1D(initial);
         next = accelerator.Allocate1D<GprState<T>>(initial.Length);
@@ -231,6 +280,42 @@ public sealed partial class GprSolver<T, TReal> : IContinuumSolver where T : unm
         share = accelerator.LoadKernel<int, GprGrid, ArrayView<GprCell<T>>, ArrayView<GprLoad<T>>, ArrayView<GprLoad<T>>>(ShareBlock);
         apply = accelerator.LoadKernel<int, GprGrid, T, ArrayView<GprCell<T>>, ArrayView<GprLoad<T>>, ArrayView<GprLoad<T>>, ArrayView<GprState<T>>, ArrayView<GprState<T>>, ArrayView<GprMaterial<T>>>(ApplyBlock);
     }
+
+    /// <summary>
+    /// ひびが集まる帯の幅（格子の数）。面の速度を両側の平均とするこの解き方では、速さの跳びが両側の2格子と、
+    /// その外の格子の一部に広がる。棒を割る試験（FractureTests）で、切れる帯の幅は格子の細かさによらず約 2.5 格子だった。
+    /// </summary>
+    public const double CrackWidth = 2.5;
+
+    /// <summary>物体 member の点の状態が、完全に切れているか。</summary>
+    public bool Severed(int member, in GprState<T> q) => q.Mass > T.Zero && ElasticLaw.Damage(q.Crack / q.Mass, q.Plastic / q.Mass, described[member]) >= severed;
+
+    /// <summary>
+    /// 割れる性質を、格子の単位（格子の幅が 1）で表す。ひびは格子1つの幅に集まるので、応力とひずみの曲線の下の面積を
+    /// 破壊エネルギー ÷ 帯の幅にすると、割るのに要るエネルギーが格子の細かさに依らない（crack band）。
+    /// </summary>
+    private static GprMaterial<T> Fractured(GprMaterial<T> material, ElasticMaterial kind, ContinuumUnits units)
+    {
+        if (kind.Fracture is not { } f)
+            return material;
+        var width = CrackWidth * units.Length;
+        var strength = Strength(kind, f, width);
+        var young = kind.Young / units.Stress;
+        var energy = f.Energy / (units.Stress * width);
+        material.Young = TReal.From(young);
+        material.Onset = TReal.From(strength / kind.Young);
+        material.Final = TReal.From(2 * energy / (strength / units.Stress));
+        material.Ductile = TReal.From(f.Elongation);
+        material.Span = TReal.From(2 * energy / ((kind.Plasticity?.Yield ?? strength) / units.Stress));
+        return material;
+    }
+
+    /// <summary>
+    /// ひびの帯の幅 length で使う引張強さ [Pa]。格子が粗いと、強さに達した時の弾性エネルギーだけで破壊エネルギーを超えて、
+    /// 切れ方を表せない。その時は、破壊エネルギーを保って強さを下げる。
+    /// </summary>
+    public static double Strength(ElasticMaterial material, Fracture fracture, double length) =>
+        Math.Min(fracture.Strength, Math.Sqrt(2 * fracture.Energy * material.Young / (1.25 * length)));
 
     /// <summary>領域の中で物体が占める格子の、初めの状態。</summary>
     public static GprState<T>[] Fill(ContinuumBody body, ContinuumGrid domain, ContinuumUnits units)
@@ -264,8 +349,39 @@ public sealed partial class GprSolver<T, TReal> : IContinuumSolver where T : unm
     public double Time { get; private set; }
     public long Steps { get; private set; }
 
-    /// <summary>摩擦で熱になったエネルギー [J]。</summary>
-    public double Heat => obstacles.Heat;
+    /// <summary>摩擦と塑性変形で熱になったエネルギー [J]。塑性の分は、<see cref="TakeReleased"/> で数えた分。</summary>
+    public double Heat => obstacles.Heat + released;
+
+    /// <summary>降伏する物体があるか。</summary>
+    public bool Yields { get; }
+    private double released;
+
+    /// <summary>
+    /// 前に呼んだ後に塑性変形で失われたエネルギー [J] を、格子ごとに返す。返した分は、物体のエネルギーから熱へ移す。
+    /// </summary>
+    public IReadOnlyList<(int Body, Vector3D Point, double Heat)> TakeReleased()
+    {
+        var values = state.GetAsArray1D();
+        var unit = units.Mass * units.Speed * units.Speed;
+        var taken = new List<(int, Vector3D, double)>();
+        for (var i = 0; i < values.Length; i++)
+        {
+            if (values[i].Released == T.Zero)
+                continue;
+            var heat = TReal.ToDouble(values[i].Released) * unit;
+            released += heat;
+            taken.Add((i / grid.Cells, Center(i % grid.Cells), heat));
+            values[i].Energy -= values[i].Released;
+            values[i].Released = T.Zero;
+        }
+        if (taken.Count > 0)
+            state.CopyFromCPU(values);
+        return taken;
+    }
+
+    /// <summary>格子ごとの、質量と相当塑性ひずみ。並びは <see cref="Read"/> と同じ。</summary>
+    public IEnumerable<(double Mass, double Strain)> PlasticStrains() => state.GetAsArray1D()
+        .Select(q => q.Mass > T.Zero ? (TReal.ToDouble(q.Mass) * units.Mass, TReal.ToDouble(q.Plastic) / TReal.ToDouble(q.Mass)) : default);
 
     /// <summary>前に呼んだ後に摩擦で出た熱 [J] を、格子ごとに返す。Other は、触れた剛体の番号か、−1−物体の番号。</summary>
     /// <remarks>1つの格子が2つの相手に触れた時は、熱の全部を、後に数えた相手との間で出たとみなす。</remarks>
@@ -414,6 +530,12 @@ public sealed partial class GprSolver<T, TReal> : IContinuumSolver where T : unm
             return new();
         var inverse = T.One / q.Mass;
         var c = new GprCell<T> { Mass = q.Mass, Energy = q.Energy * inverse, Velocity = q.Momentum * inverse, Distortion = q.Distortion * inverse };
+        c.Plastic = q.Plastic * inverse;
+        c.Released = q.Released * inverse;
+        c.Crack = q.Crack * inverse;
+        c.Stiff = q.Stiff * inverse;
+        c.Weak = q.Weak * inverse;
+        c.Damage = ElasticLaw.Damage(c.Crack, c.Plastic, material);
         c.Fill = T.Min(T.One, c.Mass / (material.Density * (T.One + c.Distortion.DeterminantMinusOne())));
         return c;
     }
@@ -432,6 +554,7 @@ public sealed partial class GprSolver<T, TReal> : IContinuumSolver where T : unm
         cells[index].Energy = c.Energy;
         cells[index].Velocity = c.Velocity;
         cells[index].Distortion = c.Distortion;
+        cells[index].Damage = c.Damage;
     }
 
     private static void OrientBlock(Index1D block, int size, GprGrid grid, ArrayView<GprCell<T>> all)
@@ -618,12 +741,12 @@ public sealed partial class GprSolver<T, TReal> : IContinuumSolver where T : unm
         Vec3<T> drags = new(), couple = new();
         // この格子が前のステップで滑っていたか。限界を超える相手がいれば、次のステップも滑っているとする。
         var (was, broke) = (sliding[index] != 0, false);
-        var m1 = materials[body];
+        var m1 = materials[body].Softened<TReal>(own.Stiff, own.Weak);
         var (z1, w1) = (m1.Density * m1.LongitudinalSpeed, m1.Density * m1.ShearSpeed);
         if (range.Obstacles > 0 && Vec3<T>.Dot(own.Surface, own.Surface) > TReal.From(1e-8))
         {
             // 剛体は、硬さ→∞の極限の相手とみなす。リーマン問題の相手側の速度は、剛体の表面の速度そのものになる。
-            var stress1 = ElasticLaw.Stress<T, TReal>(own.EdgeDistortion, m1);
+            var stress1 = ElasticLaw.Stress<T, TReal>(own.EdgeDistortion, m1, own.Damage);
             var half = TReal.From(0.5);
             var spot = Spot(own);
             var middle = new Vec3<T>(TReal.From(x) + half, TReal.From(y) + half, TReal.From(z) + half);
@@ -673,13 +796,12 @@ public sealed partial class GprSolver<T, TReal> : IContinuumSolver where T : unm
         }
         if (range.Bodies > 1 && own.Opposite > TReal.From(1e-4))
         {
-            var stress1 = ElasticLaw.Stress<T, TReal>(own.EdgeDistortion, m1);
+            var stress1 = ElasticLaw.Stress<T, TReal>(own.EdgeDistortion, m1, own.Damage);
             for (var other = 0; other < range.Bodies; other++)
             {
                 if (other == body)
                     continue;
-                var m2 = materials[other];
-                var (z2, w2) = (m2.Density * m2.LongitudinalSpeed, m2.Density * m2.ShearSpeed);
+                var cold = materials[other];
                 var pair = (long)body * (materials.IntLength + range.Solids) + other;
                 for (var k = 0; k < 27; k++)
                 {
@@ -689,10 +811,12 @@ public sealed partial class GprSolver<T, TReal> : IContinuumSolver where T : unm
                     if (facing <= T.Zero || c.Opposite <= TReal.From(1e-4))
                         continue;
                     var half = TReal.From(0.5);
+                    var m2 = cold.Softened<TReal>(c.Stiff, c.Weak);
+                    var (z2, w2) = (m2.Density * m2.LongitudinalSpeed, m2.Density * m2.ShearSpeed);
                     var approach = Vec3<T>.Dot(c.EdgeVelocity - own.EdgeVelocity, n);
                     var gap = distance + approach * range.Ahead;
                     var area = facing * half * (T.One / own.Opposite + T.One / c.Opposite);
-                    var (s1, s2) = (Vec3<T>.Dot(n, stress1 * n), Vec3<T>.Dot(n, ElasticLaw.Stress<T, TReal>(c.EdgeDistortion, m2) * n));
+                    var (s1, s2) = (Vec3<T>.Dot(n, stress1 * n), Vec3<T>.Dot(n, ElasticLaw.Stress<T, TReal>(c.EdgeDistortion, m2, c.Damage) * n));
                     var stress = (z2 * s1 + z1 * s2 + z1 * z2 * approach) / (z1 + z2) + gap * T.Min(z1 * m1.LongitudinalSpeed, z2 * m2.LongitudinalSpeed);
                     if (stress >= T.Zero)
                         continue;
@@ -702,7 +826,7 @@ public sealed partial class GprSolver<T, TReal> : IContinuumSolver where T : unm
                     if (grips[pair] == T.Zero && grips[grips.Length / 2 + pair] == T.Zero)
                         continue;
                     // 摩擦: 滑らない時に要る力を求め、押す力 × 摩擦係数で抑える。
-                    var (pull1, pull2) = (stress1 * n - n * s1, ElasticLaw.Stress<T, TReal>(c.EdgeDistortion, m2) * n - n * s2);
+                    var (pull1, pull2) = (stress1 * n - n * s1, ElasticLaw.Stress<T, TReal>(c.EdgeDistortion, m2, c.Damage) * n - n * s2);
                     var slip = c.EdgeVelocity - own.EdgeVelocity;
                     slip -= n * Vec3<T>.Dot(slip, n);
                     var stick = (pull1 * w2 + pull2 * w1 + slip * (w1 * w2)) * (T.One / (w1 + w2));
@@ -819,6 +943,12 @@ public sealed partial class GprSolver<T, TReal> : IContinuumSolver where T : unm
     }
 
     /// <summary>表面の速度。表面にかかる力（真空なら 0、接触していれば相手の力）と、内部の応力の差から決まる。</summary>
+    /// <remarks>
+    /// 何にも押されていない表面は、力を受け取るのと同じ格子の速度と応力に、剛体としての回り方の分だけを足して使う。
+    /// 内側の隣との差を丸ごと延ばすと、速度の勾配を作る計算と力を配る計算が対にならず、表面からエネルギーが湧いて、
+    /// 大きく揺れる物や回る物が壊れた。回り方の分は変形を含まないので湧かず、回転が遅れない。
+    /// 押されている表面は、接触の力を決める計算と同じ、延ばした値を使う。そろえないと、静止摩擦で止まるはずの物が滑る。
+    /// </remarks>
     private static Vec3<T> SurfaceVelocity(GprCell<T> c, GprMaterial<T> material)
     {
         var area = Length(c.Surface);
@@ -826,10 +956,11 @@ public sealed partial class GprSolver<T, TReal> : IContinuumSolver where T : unm
             return c.Velocity;
         var n = c.Surface * (T.One / area);
         // 押し合う力は表面に垂直な分だけ、摩擦は沿う分が表面を動かす。
-        var pull = n * (Vec3<T>.Dot(c.Push - c.Drag, n) / area) + c.Drag * (T.One / area)
-            - (material.Implicit != 0 ? ElasticLaw.Shear<T, TReal>(c.EdgeDistortion, material) : ElasticLaw.Stress<T, TReal>(c.EdgeDistortion, material)) * n;
+        var free = c.Push.X == T.Zero && c.Push.Y == T.Zero && c.Push.Z == T.Zero;
+        var distortion = free ? c.Distortion : c.EdgeDistortion;
+        var pull = n * (Vec3<T>.Dot(c.Push - c.Drag, n) / area) + c.Drag * (T.One / area) - ElasticLaw.Stress<T, TReal>(distortion, material, c.Damage) * n;
         var along = Vec3<T>.Dot(pull, n);
-        return c.EdgeVelocity + (n * (along / material.LongitudinalSpeed) + (pull - n * along) * (T.One / material.ShearSpeed)) * (T.One / material.Density);
+        return (free ? c.TurnedVelocity : c.EdgeVelocity) + (n * (along / material.LongitudinalSpeed) + (pull - n * along) * (T.One / material.ShearSpeed)) * (T.One / material.Density);
     }
 
     private static void MergeBlock(Index1D block, int size, GprGrid grid, ArrayView<GprMaterial<T>> materials, ArrayView<GprCell<T>> all, ArrayView<GprState<T>> from, ArrayView<GprState<T>> to)
@@ -869,6 +1000,10 @@ public sealed partial class GprSolver<T, TReal> : IContinuumSolver where T : unm
                 q.Momentum += push;
                 q.Energy += Vec3<T>.Dot(push, d.Velocity + c.Velocity) * TReal.From(0.5) + (Internal(d) - Internal(c)) * mass;
                 q.Distortion += (d.Distortion + c.Distortion * -T.One) * mass;
+                q.Plastic += (d.Plastic - c.Plastic) * mass;
+                q.Crack += (d.Crack - c.Crack) * mass;
+                q.Stiff += (d.Stiff - c.Stiff) * mass;
+                q.Weak += (d.Weak - c.Weak) * mass;
             }
         }
         to[index] = q;
@@ -904,6 +1039,7 @@ public sealed partial class GprSolver<T, TReal> : IContinuumSolver where T : unm
         var cells = all.SubView(body * grid.Cells, grid.Cells);
         var c = Read(cells, grid, x, y, z, 0, 0);
         var (velocity, distortion) = (c.Velocity, c.Distortion);
+        Vec3<T> g0 = default, g1 = default, g2 = default, d = default;
         var area = Length(c.Surface);
         if (area > TReal.From(1e-3))
         {
@@ -920,9 +1056,16 @@ public sealed partial class GprSolver<T, TReal> : IContinuumSolver where T : unm
                 var apart = T.One + (along > T.Zero ? Offset(c, axis) - Offset(inner, axis) : Offset(inner, axis) - Offset(c, axis));
                 var reach = T.Abs(along) * distance / T.Max(apart, TReal.From(0.5));
                 velocity += (c.Velocity - inner.Velocity) * reach;
+                var slope = (c.Velocity - inner.Velocity) * ((along > T.Zero ? T.One : -T.One) / T.Max(apart, TReal.From(0.5)));
+                var step = (along > T.Zero ? T.One : -T.One) * T.Abs(along) * distance;
+                if (axis == 0) { g0 = slope; d.X = step; } else if (axis == 1) { g1 = slope; d.Y = step; } else { g2 = slope; d.Z = step; }
                 distortion += (c.Distortion + inner.Distortion * -T.One) * reach;
             }
         }
+        // 速度の勾配 G のうち回転の分だけを延ばす: (G - G^T) d / 2。
+        var forward = g0 * d.X + g1 * d.Y + g2 * d.Z;
+        var back = new Vec3<T>(Vec3<T>.Dot(g0, d), Vec3<T>.Dot(g1, d), Vec3<T>.Dot(g2, d));
+        all[index].TurnedVelocity = c.Velocity + (forward - back) * TReal.From(0.5);
         all[index].EdgeVelocity = velocity;
         all[index].EdgeDistortion = distortion;
     }
@@ -1044,7 +1187,7 @@ public sealed partial class GprSolver<T, TReal> : IContinuumSolver where T : unm
         load.Turn -= center.Couple;
         // 物体が占める領域の境界で速度を積分して、速度の勾配 ∇v を求める。
         if (center.Mass > T.Zero)
-            load.Gradient += Mat3<T>.Outer(SurfaceVelocity(center, material), center.Surface);
+            load.Gradient += Mat3<T>.Outer(SurfaceVelocity(center, material.Softened<TReal>(center.Stiff, center.Weak)), center.Surface);
         load.Face = new(faceX, faceY, faceZ);
         loads[index] = load;
     }
@@ -1102,7 +1245,7 @@ public sealed partial class GprSolver<T, TReal> : IContinuumSolver where T : unm
             ? from.Mass * Passing(from, axis, up, thickness)
             : from.Mass + Smooth(from.Mass - behind.Mass, ahead.Mass - from.Mass) * shift;
         var moved = density * speed * dt;
-        return new() { Mass = moved, Momentum = q.Velocity * moved, Energy = q.Energy * moved, Distortion = q.Distortion * moved };
+        return new() { Mass = moved, Momentum = q.Velocity * moved, Energy = q.Energy * moved, Distortion = q.Distortion * moved, Plastic = q.Plastic * moved, Released = q.Released * moved, Crack = q.Crack * moved, Stiff = q.Stiff * moved, Weak = q.Weak * moved };
     }
 
     private static void ShareBlock(Index1D block, int size, GprGrid grid, ArrayView<GprCell<T>> all, ArrayView<GprLoad<T>> loads, ArrayView<GprLoad<T>> shares)
@@ -1241,7 +1384,11 @@ public sealed partial class GprSolver<T, TReal> : IContinuumSolver where T : unm
             var keep = Hold(c);
             var gradient = load.Gradient * (keep / c.Fill) + own.Gradient * (T.One - keep);
             q.Distortion += (gradient + c.Distortion * gradient) * (-dt * c.Mass);
-            q.Distortion = ElasticLaw.Relax<T, TReal>(Unrotated(q.Distortion * (T.One / c.Mass)), materials[body]) * c.Mass;
+            var relaxed = ElasticLaw.Relax<T, TReal>(Unrotated(q.Distortion * (T.One / c.Mass)), q.Plastic * (T.One / c.Mass), q.Crack * (T.One / c.Mass), materials[body].Softened<TReal>(c.Stiff, c.Weak));
+            q.Crack += relaxed.Cracked * c.Mass;
+            q.Distortion = relaxed.Distortion * c.Mass;
+            q.Plastic += relaxed.Flow * c.Mass;
+            q.Released += relaxed.Released * c.Mass;
         }
         to[index] = q;
     }
@@ -1335,6 +1482,7 @@ public sealed partial class GprSolver<T, TReal> : IContinuumSolver where T : unm
         c.Distortion = Flip(c.Distortion, s);
         c.EdgeVelocity = Flip(c.EdgeVelocity, s);
         c.EdgeDistortion = Flip(c.EdgeDistortion, s);
+        c.TurnedVelocity = Flip(c.TurnedVelocity, s);
         return c;
     }
 
@@ -1362,6 +1510,7 @@ public sealed partial class GprSolver<T, TReal> : IContinuumSolver where T : unm
         if (noRight) dr = dl;
         shift -= at;
         c.Energy += Smooth(dl.Energy, dr.Energy) * shift;
+        c.Plastic += Smooth(dl.Plastic, dr.Plastic) * shift;
         c.Velocity += Smooth(dl.Velocity, dr.Velocity) * shift;
         var (l, r) = (dl.Distortion, dr.Distortion);
         c.Distortion += new Mat3<T>
@@ -1374,10 +1523,10 @@ public sealed partial class GprSolver<T, TReal> : IContinuumSolver where T : unm
     }
 
     /// <summary>l から r への差を、間隔 apart で割った傾き。</summary>
-    private static (T Energy, Vec3<T> Velocity, Mat3<T> Distortion) Difference(GprCell<T> l, GprCell<T> r, T apart)
+    private static (T Energy, Vec3<T> Velocity, Mat3<T> Distortion, T Plastic) Difference(GprCell<T> l, GprCell<T> r, T apart)
     {
         var inverse = T.One / T.Max(apart, TReal.From(0.5));
-        return ((r.Energy - l.Energy) * inverse, (r.Velocity - l.Velocity) * inverse, (r.Distortion + l.Distortion * -T.One) * inverse);
+        return ((r.Energy - l.Energy) * inverse, (r.Velocity - l.Velocity) * inverse, (r.Distortion + l.Distortion * -T.One) * inverse, (r.Plastic - l.Plastic) * inverse);
     }
 
     private static Vec3<T> Smooth(Vec3<T> l, Vec3<T> r) => new(Smooth(l.X, r.X), Smooth(l.Y, r.Y), Smooth(l.Z, r.Z));
@@ -1404,6 +1553,11 @@ public sealed partial class GprSolver<T, TReal> : IContinuumSolver where T : unm
     {
         if (lower.Mass == T.Zero && upper.Mass == T.Zero)
             return (new(), new());
+        // 面の硬さは、物のある側の格子の倍率（両側にあれば平均）。
+        var share = lower.Mass > T.Zero && upper.Mass > T.Zero ? TReal.From(0.5) : T.One;
+        material = material.Softened<TReal>(
+            ((lower.Mass > T.Zero ? lower.Stiff : T.Zero) + (upper.Mass > T.Zero ? upper.Stiff : T.Zero)) * share,
+            ((lower.Mass > T.Zero ? lower.Weak : T.Zero) + (upper.Mass > T.Zero ? upper.Weak : T.Zero)) * share);
         Vec3<T> velocity, traction = new();
         if (lower.Mass == T.Zero || upper.Mass == T.Zero)
             // 片側が真空なら力はかからず、表面が進む分だけ質量が移る。
@@ -1411,13 +1565,26 @@ public sealed partial class GprSolver<T, TReal> : IContinuumSolver where T : unm
         else
         {
             var normal = Unit(axis);
-            var (tl, tr) = (ElasticLaw.Stress<T, TReal>(l.Distortion, material) * normal, ElasticLaw.Stress<T, TReal>(r.Distortion, material) * normal);
+            var (tl, tr) = (ElasticLaw.Stress<T, TReal>(l.Distortion, material, l.Damage) * normal, ElasticLaw.Stress<T, TReal>(r.Distortion, material, r.Damage) * normal);
             var jump = r.Velocity - l.Velocity;
             var speeds = new Vec3<T>(material.ShearSpeed, material.ShearSpeed, material.ShearSpeed) + normal * (material.LongitudinalSpeed - material.ShearSpeed);
             var (half, density) = (TReal.From(0.5), material.Density);
-            // リーマン問題の解には、応力の差に比例する速度も含まれる。音速よりずっと遅い動きでは、格子で表しきれない応力の
-            // 差がこの項を通じて運動エネルギーを熱に変えてしまうため、含めない。衝撃波を抑える粘性は、力の側の速度の差の項が担う。
-            velocity = (l.Velocity + r.Velocity) * half;
+            // 傷んだ面は、ずれと、離れる向きの速さの差を伝えない。押し合う向きは伝える。応力の差から足す速度も、傷んだ分だけ減らす。
+            var damage = T.Max(lower.Damage, upper.Damage);
+            // リーマン問題の解の速度には、応力の差に比例する分もある。これを省くと、隣どうしで交互に変わる応力が力にも
+            // 速度にも現れず、減らないまま積み上がって、大きく揺れる物や回る物が壊れる。なめらかな所では両側の値がそろうので、
+            // この項は格子を細かくすると消える。
+            // 全部加えると、ぶつかって跳ね返る時の勢いまで熱になるため、差が小さい所では差に比例して弱める
+            // （足す速度は、応力の差の2乗に比例する）。
+            var step = tr - tl;
+            var part = T.Min(T.One, Length(step) / (density * material.ShearSpeed2 * TReal.From(roughStrain) + TReal.From(1e-30)));
+            velocity = (l.Velocity + r.Velocity) * half + new Vec3<T>(step.X / speeds.X, step.Y / speeds.Y, step.Z / speeds.Z) * (half / density) * (part * (T.One - damage));
+            if (damage > T.Zero)
+            {
+                var across = Vec3<T>.Dot(jump, normal);
+                var kept = across < T.Zero ? normal * across : new();
+                jump = (jump - kept) * (T.One - damage) + kept;
+            }
             traction = (tl + tr + new Vec3<T>(jump.X * speeds.X, jump.Y * speeds.Y, jump.Z * speeds.Z) * density) * half;
         }
 

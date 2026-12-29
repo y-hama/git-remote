@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 using UniPhys.Bench;
 using UniPhys.Compute;
 using UniPhys.Core;
@@ -28,6 +28,13 @@ if (args is ["detail", var sceneFile, ..])
     return;
 }
 // learning <計画のファイル> [ユニット数] [ppo|sac]: 学習の計画の段階を順に学び、試す
+// 使い方: robust <学習設定> <ばらつきと条件の JSON> [回数] [乱数の種の数] [ユニット数]
+if (args is ["robust", var setupFile, var planFile, ..])
+{
+    var setup = UniPhys.Core.SceneSerializer.Load(setupFile, out _).Learning ?? throw new ArgumentException("学習設定のファイルではありません");
+    RobustnessVerification.Run(setup, planFile, args.Length > 3 ? int.Parse(args[3]) : 100, args.Length > 4 ? int.Parse(args[4]) : 1, args.Length > 5 ? int.Parse(args[5]) : 0);
+    return;
+}
 if (args is ["learning", var file, ..])
 {
     LearningVerification.Plan(LearningPlan.Load(file), args.Length > 2 ? int.Parse(args[2]) : 0,

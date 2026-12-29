@@ -81,7 +81,7 @@ public sealed partial class FemSolver<T, TReal> : IDisposable where T : unmanage
     private readonly Action<Index1D, FemViews<T>, ArrayView<Obstacle<T>>, ArrayView<T>, int, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, T, ArrayView<FemContact<T>>> detect;
     private readonly Action<Index1D, ArrayView<FemContact<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>> hold, filter;
     private readonly Action<Index1D, FemViews<T>, ArrayView<Obstacle<T>>, ArrayView<T>, int, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, T, ArrayView<FemContact<T>>, ArrayView<Vec3<T>>, ArrayView<T>> review;
-    private readonly Action<Index1D, FemViews<T>, ArrayView<Obstacle<T>>, ArrayView<FemFriction<T>>, ArrayView<FemContact<T>>, ArrayView<Vec3<T>>, ArrayView<long>> finish;
+    private readonly Action<Index1D, FemViews<T>, ArrayView<Obstacle<T>>, ArrayView<FemFriction<T>>, ArrayView<FemContact<T>>, ArrayView<Vec3<T>>, ArrayView<long>, int> finish;
     private readonly Action<Index1D, FemViews<T>, T, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, T, ArrayView<FemCorner<T>>, ArrayView<T>, ArrayView<T>> measure;
     private readonly Action<Index1D, FemViews<T>, ArrayView<FemCorner<T>>, ArrayView<Vec3<T>>, Vec3<T>> gather;
     private readonly Action<Index1D, FemViews<T>, T, ArrayView<T>, ArrayView<T>> pressed, stiffened;
@@ -193,7 +193,7 @@ public sealed partial class FemSolver<T, TReal> : IDisposable where T : unmanage
         domainLow = domain.Low;
         var units = new ContinuumUnits(length, speed, density);
         source = obstacles;
-        this.obstacles = new(accelerator, units, obstacles, domain.Low, domain.High - domain.Low);
+        this.obstacles = new(accelerator, units, obstacles, domain.Low, domain.High - domain.Low) { Unbounded = true };
         contact ??= new();
         friction = Hold(this.obstacles.Contacts.Select(c => new FemFriction<T> { Static = TReal.From(c.StaticWith(contact)), Sliding = TReal.From(c.FrictionWith(contact)) }).DefaultIfEmpty().ToArray()).Buffer;
         external = Keep<Vec3<T>>(nodes);
@@ -202,7 +202,7 @@ public sealed partial class FemSolver<T, TReal> : IDisposable where T : unmanage
         hold = accelerator.LoadKernel<ArrayView<FemContact<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>>(HoldKernel);
         filter = accelerator.LoadKernel<ArrayView<FemContact<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>>(FilterKernel);
         review = accelerator.LoadKernel<FemViews<T>, ArrayView<Obstacle<T>>, ArrayView<T>, int, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, T, ArrayView<FemContact<T>>, ArrayView<Vec3<T>>, ArrayView<T>>(ReviewKernel);
-        finish = accelerator.LoadKernel<FemViews<T>, ArrayView<Obstacle<T>>, ArrayView<FemFriction<T>>, ArrayView<FemContact<T>>, ArrayView<Vec3<T>>, ArrayView<long>>(FinishKernel);
+        finish = accelerator.LoadKernel<FemViews<T>, ArrayView<Obstacle<T>>, ArrayView<FemFriction<T>>, ArrayView<FemContact<T>>, ArrayView<Vec3<T>>, ArrayView<long>, int>(FinishKernel);
 
         // 始めの状態の力、圧力、要素の大きさ。
         Evaluate(displacement, velocity, 0, present, strained);
@@ -214,7 +214,17 @@ public sealed partial class FemSolver<T, TReal> : IDisposable where T : unmanage
     private readonly IObstacles? source;
     private readonly Vector3D domainLow;
     private Vector3D Gravity { get; }
-    private Vec3<T> Down => new(TReal.From(Gravity.X), TReal.From(Gravity.Y), TReal.From(Gravity.Z));
+    private Vec3<T> Down => new(TReal.From(Gravity.X + extra.X), TReal.From(Gravity.Y + extra.Y), TReal.From(Gravity.Z + extra.Z));
+    private Vector3D extra;
+
+    /// <summary>重力に加えて、すべての節点に一様に加える加速度 [m/s²]。</summary>
+    public Vector3D Push
+    {
+        set => extra = value * (length / (speed * speed));
+    }
+
+    /// <summary>摩擦で熱になったエネルギー [J]。</summary>
+    public double Heat => obstacles.Heat;
 
     public double Time { get; private set; }
     public long Steps { get; private set; }
@@ -226,8 +236,9 @@ public sealed partial class FemSolver<T, TReal> : IDisposable where T : unmanage
     /// <summary>時刻 time まで進める。</summary>
     public void RunUntil(double time)
     {
+        // 残りを等分して進める。最後にだけ極端に短い刻みができると、食い込みを戻す速さが大きくなる。
         while (time - Time > 1e-9 * TimeStep)
-            Step(Math.Min(TimeStep, time - Time));
+            Step((time - Time) / Math.Ceiling((time - Time) / TimeStep - 1e-9));
     }
 
     public void Step(double seconds)
@@ -261,7 +272,7 @@ public sealed partial class FemSolver<T, TReal> : IDisposable where T : unmanage
         if (obstacles.Count > 0)
         {
             // 押し合う節点は相手へ向かう速度を残さず、摩擦をかけて、受けた力積を相手に返す。
-            finish(nodes, views, obstacles.View, friction.View, contacts.View, velocity.View, obstacles.Sums);
+            finish(nodes, views, obstacles.View, friction.View, contacts.View, velocity.View, obstacles.Sums, obstacles.Count);
             obstacles.React();
         }
         source?.Advance(seconds);
@@ -624,7 +635,7 @@ public sealed partial class FemSolver<T, TReal> : IDisposable where T : unmanage
     }
 
     /// <summary>相手へ向かう速度を消し、クーロンの摩擦をかけ、節点が受けた力積の逆を相手に加える。</summary>
-    private static void FinishKernel(Index1D n, FemViews<T> views, ArrayView<Obstacle<T>> obstacles, ArrayView<FemFriction<T>> friction, ArrayView<FemContact<T>> contacts, ArrayView<Vec3<T>> velocity, ArrayView<long> sums)
+    private static void FinishKernel(Index1D n, FemViews<T> views, ArrayView<Obstacle<T>> obstacles, ArrayView<FemFriction<T>> friction, ArrayView<FemContact<T>> contacts, ArrayView<Vec3<T>> velocity, ArrayView<long> sums, int count)
     {
         var c = contacts[n];
         if (c.Held == 0)
@@ -655,6 +666,8 @@ public sealed partial class FemSolver<T, TReal> : IDisposable where T : unmanage
                 c.Sliding = 1;
             }
             drag = slide * (-share * mass);
+            // 摩擦で減る運動エネルギーは熱になる。
+            ObstacleBuffer<T, TReal>.AddHeat(sums, count, need * TReal.Sqrt(Vec3<T>.Dot(slide, slide)) * share * (T.One - share * TReal.From(0.5)));
         }
         velocity[n] += (c.Normal * (-approach * mass) + drag) * (T.One / mass);
         ObstacleBuffer<T, TReal>.Add(sums, o, c.Arm, (c.Normal * normal + drag) * -T.One);

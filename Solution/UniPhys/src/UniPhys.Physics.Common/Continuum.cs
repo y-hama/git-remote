@@ -12,7 +12,46 @@ public sealed record ElasticMaterial(double Density, double Young, double Poisso
     /// <summary>縦波と横波の速さ。</summary>
     public double LongitudinalSpeed => Math.Sqrt((Lambda + 2 * Shear) / Density);
     public double ShearSpeed => Math.Sqrt(Shear / Density);
+
+    /// <summary>降伏して、曲がったまま戻らなくなる性質。null なら、どれだけ変形しても戻る。</summary>
+    public Plasticity? Plasticity { get; init; }
+
+    /// <summary>ひびが入り、割れる性質。null なら割れない。</summary>
+    public Fracture? Fracture { get; init; }
+
+    /// <summary>温度で硬さと降伏応力が変わる性質。null なら、温度によらない。</summary>
+    public Softening? Softening { get; init; }
 }
+
+/// <summary>温度で変わる、ヤング率と降伏応力の表。</summary>
+/// <param name="Reference">材料の値（<see cref="ElasticMaterial.Young"/> と降伏応力）を決めた温度 [K]。</param>
+/// <param name="Young">ヤング率 [Pa] の表。null なら温度で変えない。</param>
+/// <param name="Yield">降伏応力 [Pa] の表。null なら温度で変えない。硬化係数と引張強さの上限にも、同じ倍率を掛ける。</param>
+public sealed record Softening(double Reference, HeatCurve? Young, HeatCurve? Yield)
+{
+    /// <summary>倍率の下限。0 にすると、降伏しない（弾性体の）扱いになるため。</summary>
+    private const double Least = 0.02;
+
+    /// <summary>温度 temperature [K] での、ヤング率の倍率と降伏応力の倍率。</summary>
+    public (double Stiffness, double Strength) At(double temperature) => (Factor(Young, temperature), Factor(Yield, temperature));
+
+    /// <summary>どの温度まで冷えても、または温まっても超えない、波の速さの倍率。</summary>
+    public double Fastest => Young is null ? 1 : Math.Sqrt(Math.Max(1, Young.Rows.Max(r => r.Value) / Young.At(Reference)));
+
+    private double Factor(HeatCurve? curve, double temperature) => curve is null ? 1 : Math.Max(Least, curve.At(temperature) / curve.At(Reference));
+}
+
+/// <summary>引っ張りで割れる性質（SI 単位）。</summary>
+/// <param name="Strength">引張強さ [Pa]。最大の引っ張りの主応力がこれに達すると、ひびが進み始める。</param>
+/// <param name="Energy">破壊エネルギー [J/m²]。割れた面の 1 m² を作るのに要るエネルギー。</param>
+/// <param name="Elongation">塑性ひずみがこれを超えると傷み始める（延性破壊）。0 なら塑性では傷まない。</param>
+public sealed record Fracture(double Strength, double Energy, double Elongation = 0);
+
+/// <summary>ミーゼスの降伏条件と、等方硬化（SI 単位）。</summary>
+/// <param name="Yield">降伏応力 [Pa]。引っ張りで、この応力を超えると塑性変形が始まる。</param>
+/// <param name="Hardening">塑性ひずみ 1 あたりの、降伏応力の増え方 [Pa]。0 なら完全塑性。</param>
+/// <param name="Limit">硬化が止まる降伏応力 [Pa]（引張強さ）。0 なら上限なし。</param>
+public sealed record Plasticity(double Yield, double Hardening = 0, double Limit = 0);
 
 /// <summary>剛体が触れた時の性質。既定は、エネルギーを失わず、滑らかに滑る。</summary>
 /// <param name="Friction">摩擦係数（静止と動で同じ）。</param>

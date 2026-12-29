@@ -4,6 +4,10 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
+    <!-- 材料の法則は、1点の計算として理論値と直接比べる。 -->
+    <InternalsVisibleTo Include="UniPhys.Physics.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../UniPhys.Physics.Common/UniPhys.Physics.Common.csproj" />
     <ProjectReference Include="../UniPhys.Physics.Fields/UniPhys.Physics.Fields.csproj" />
   </ItemGroup>
