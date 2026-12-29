@@ -1,0 +1,9 @@
+{
+  "stages": [
+    {
+      "name": "水中で前へ泳ぐロボット",
+      "setup": "swimmer.uniphys-learn.json",
+      "rounds": 300
+    }
+  ]
+}

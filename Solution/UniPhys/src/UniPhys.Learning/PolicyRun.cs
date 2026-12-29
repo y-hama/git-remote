@@ -120,7 +120,7 @@ public sealed class PolicyRun : IDisposable
                 var minds = run.minds(scene);
                 foreach (var mind in minds)
                     agents.Add(new(run, scene, mind, fluid, agents.Count > 0 ? World : null, minds.Count > 1 ? Owner(scene, mind) : ""));
-                if (scene.Checks.Length > 0 && !fluid && agents.Count > 0)
+                if (scene.Checks.Length > 0 && agents.Count > 0)
                 {
                     World.KeepTally();
                     checks = new(scene);
@@ -287,7 +287,9 @@ public sealed class PolicyRun : IDisposable
                     var q = a.Turn.Conjugate() * b.Turn;
                     check = new(elapsed += running.World.Time, went.Length, guessed.Length, (went - guessed).Length, 2 * Math.Acos(Math.Min(1, Math.Abs(q.W))));
                 }
-                measured = new(running.Measure(), running.Time);
+                // 画面に映している方の世界で調べる。実際の流体の世界では、位置だけで分かる量が出る。
+                var shown = real ?? running;
+                measured = new(shown.Measure(), shown.Time);
                 placed = Placement.Of(scene, (real ?? running).World.Poses(), running.Marks(), running.Pushes(), f => meshes(f)?.Mesh);
                 moved();
                 due = Math.Max(due + running.World.Time, clock.Elapsed.TotalSeconds - 0.25);

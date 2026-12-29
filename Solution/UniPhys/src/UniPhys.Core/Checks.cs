@@ -131,8 +131,16 @@ public sealed class CheckRunner
         double A = 0, B = 0;
         switch (check.Quantity)
         {
-            case "height":
+            case "height" when check.Window <= 0:
                 return pose.Position.Z;
+            // 平均する時間があれば、高さを時間で積み上げて、その間の平均を出す（揺れ続ける物の、つり合いの位置を見る）。
+            case "height":
+                var (area, at, height) = integrals[i];
+                if (list.Count > 0)
+                    area += (pose.Position.Z + height) / 2 * (time - at);
+                integrals[i] = (area, time, pose.Position.Z);
+                A = area;
+                break;
             case "fallSpeed":
                 (A, B) = (pose.Position.Z, 0);
                 break;
@@ -179,7 +187,7 @@ public sealed class CheckRunner
         {
             "fallSpeed" => (a0 - A) / span,
             "slant" => Math.Atan2(Math.Abs(A - a0), b0 - B) * 180 / Math.PI,
-            "sideSpeed" or "spin" => (A - a0) / span,
+            "height" or "sideSpeed" or "spin" => (A - a0) / span,
             "turnRate" => (A - a0) / span / (2 * Math.PI),
             "groundForce" => (A - a0) / span,
             "grip" or "slip" => A - a0 > 1e-12 ? (B - b0) / (A - a0) : null,

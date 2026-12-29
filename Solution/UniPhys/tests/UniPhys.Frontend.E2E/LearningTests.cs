@@ -474,4 +474,29 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
         await page.GetByTestId("learning-stop").ClickAsync();
         await Expect(page.GetByTestId("learning-status")).ToHaveCountAsync(0);
     }
+
+    [Fact]
+    public async Task 学習済みの泳ぐロボットは再生で動き_確かめタブで高さを見られる()
+    {
+        var page = await app.Open();
+        await app.Scenes.LoadSceneAsync(new() { Path = Path.Combine(AppFixture.Root.FullName, "scenes", "md-swimmer.uniphys.json") });
+        await page.SetViewportSizeAsync(1280, 720);
+        await Expect(page.GetByTestId("node").First).ToBeVisibleAsync();
+        await page.GetByTestId("quick-play").ClickAsync();
+        await Expect(page.GetByTestId("fluid-check")).ToBeVisibleAsync(new() { Timeout = 20000 });
+        if (Environment.GetEnvironmentVariable("UNIPHYS_SHOTS") is { Length: > 0 })
+            await Task.Delay(9000);
+        await Shot(page, "sample-1-学習済み");
+        await page.GetByTestId("autonomy-stop").ClickAsync();
+
+        // 学んだ動きを持たない同じ場面を再生すると、流体の中の体の高さが、理論の線と重なって出る。
+        await app.Scenes.LoadSceneAsync(new() { Path = Path.Combine(AppFixture.Root.FullName, "scenes", "learning", "swimmer.uniphys-learn.json") });
+        await page.GetByTestId("StatCheck").ClickAsync();
+        await page.GetByTestId("quick-play").ClickAsync();
+        await Expect(page.GetByTestId("stats")).ToContainTextAsync("頭の高さ", new() { Timeout = 15000 });
+        if (Environment.GetEnvironmentVariable("UNIPHYS_SHOTS") is { Length: > 0 })
+            await Task.Delay(12000);
+        await Shot(page, "sample-2-確かめ");
+        await page.GetByTestId("quick-pause").ClickAsync();
+    }
 }

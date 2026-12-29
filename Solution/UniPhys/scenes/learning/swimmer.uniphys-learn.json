@@ -9,7 +9,19 @@
     -9.80665
   ],
   "timeScale": 1,
-  "medium": {"kind": "Air", "temperature": 288.15, "pressure": 101325, "density": 998.2, "viscosity": 0.001002, "flow": [0, 0, 0], "roughness": 0},
+  "medium": {
+    "kind": "Air",
+    "temperature": 288.15,
+    "pressure": 101325,
+    "density": 998.2,
+    "viscosity": 0.001002,
+    "flow": [
+      0,
+      0,
+      0
+    ],
+    "roughness": 0
+  },
   "view": {
     "activeCamera": null,
     "showGrid": false,
@@ -1038,7 +1050,19 @@
         -9.80665
       ],
       "timeScale": 1,
-      "medium": {"kind": "Air", "temperature": 288.15, "pressure": 101325, "density": 998.2, "viscosity": 0.001002, "flow": [0, 0, 0], "roughness": 0},
+      "medium": {
+        "kind": "Air",
+        "temperature": 288.15,
+        "pressure": 101325,
+        "density": 998.2,
+        "viscosity": 0.001002,
+        "flow": [
+          0,
+          0,
+          0
+        ],
+        "roughness": 0
+      },
       "view": {
         "activeCamera": null,
         "showGrid": false,
@@ -2091,5 +2115,18 @@
       "    return head.Position.X > 0.95f || head.Forward.X < 0 || XMath.Abs(head.Position.Y) > 0.28f;",
       "}"
     ]
-  }
+  },
+  "checks": [
+    {
+      "name": "頭の高さ",
+      "target": "c0000001-0000-0000-0000-000000000011",
+      "quantity": "height",
+      "formula": "",
+      "value": 0.2,
+      "basis": "Exact",
+      "source": "水と同じ密度の体は、浮きも沈みもしないので、高さは変わらない",
+      "window": 0,
+      "from": 0
+    }
+  ]
 }
