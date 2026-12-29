@@ -7,5 +7,10 @@
     <ProjectReference Include="../UniPhys.Learning/UniPhys.Learning.csproj" />
     <ProjectReference Include="../UniPhys.Physics.Continuum/UniPhys.Physics.Continuum.csproj" />
     <ProjectReference Include="../UniPhys.Physics.Validation/UniPhys.Physics.Validation.csproj" />
+    <ProjectReference Include="../UniPhys.Recording/UniPhys.Recording.csproj" />
+    <ProjectReference Include="../UniPhys.Rendering/UniPhys.Rendering.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Report/report.json;Report/report.html" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
