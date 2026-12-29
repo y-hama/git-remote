@@ -77,7 +77,7 @@ public sealed class SceneWorld : IWorld
     private double churned;
     private readonly IElasticField? field;
     private readonly RigidSolver? solids;
-    /// <summary>剛体の動き。ほかの物理が無いか、弾性体だけ（関節なし）のシーンでは、学習と同じ <see cref="ScreenBatch"/>、ほかは <see cref="solids"/>。</summary>
+    /// <summary>剛体の動き。ほかの物理が無いか、弾性体だけのシーンでは、学習と同じ <see cref="ScreenBatch"/>、ほかは <see cref="solids"/>。</summary>
     private readonly IRigidMotion? motion;
     private readonly (SceneObject Node, RigidJoint Joint, Pose Start)[] joints = [];
     /// <summary>関節の特性の、今の値。モーターの項目は、再生中にも変わる。</summary>
@@ -239,6 +239,7 @@ public sealed class SceneWorld : IWorld
             Surface[] outlines = [.. elastic.Select(i => BodySurface.Of(i.Node, scene.WorldPose(i.Node.Id), meshes, size))];
             field = (createField ?? ((a, bodies, spins, h, surfaces, g, solid) => new ElasticField(a, bodies, spins, h, surfaces, g, solid)))(accelerator, [.. elastic.Select(i => i.Body)], [.. elastic.Select(i => i.Spins)], size, outlines, gravity,
                 motion is null ? null : new RigidObstacles(motion, [.. rigid.Select(i => i.Body)], size, remote, RigidLimit.LongestStep(all)));
+            field.Surround(surrounding, fluid?.Shape.Min ?? default, fluid?.Shape.Max ?? default);
             remote?.Start(field.Look().Select(s => new Attractor(0, s.Totals.Mass, s.Center, s.Totals.Momentum * (1 / s.Totals.Mass), s.Inertia, 0) { Angular = s.AngularVelocity }));
             // 比べるための別の解き方は、物の出入りと条件の動きを持たない。
             if (field is not ElasticField && elastic.FirstOrDefault(i => SceneRules.Ruled(i.Node) || Lifetime.Of(i.Node) != Lifetime.Always) is { } unsupported)
@@ -483,11 +484,11 @@ public sealed class SceneWorld : IWorld
         return new(Near(acting.Drive, wanted.Drive), Near(acting.Steer, wanted.Steer), Near(acting.Brake, wanted.Brake), wanted.Target);
     }
 
-    /// <summary>剛体のほかの物理が、弾性体だけなら（関節が無い時）、たくさんの世界（学習）と同じ計算で動かす。扱えなければ null。</summary>
+    /// <summary>剛体のほかの物理が、弾性体だけなら、たくさんの世界（学習）と同じ計算で動かす。扱えなければ null。</summary>
     /// <remarks>弾性体とは力積をやり取りする（<see cref="RigidObstacles"/>）。重力も関節も無いシーンは、最も速い動きから時間の進め方を決める <see cref="RigidSolver"/> で動かす。</remarks>
     private ScreenBatch? Alone(Scene scene, ContinuumBody[] bodies, int[] group, Vector3D gravity)
     {
-        if (joints.Length == 0 && gravity == default || fluid is not null || elastic.Length > 0 && joints.Length > 0 || scene.Nodes.Values.OfType<SceneObject>().Any(n => SceneMagnets.Is(n)
+        if (joints.Length == 0 && gravity == default || fluid is not null || scene.Nodes.Values.OfType<SceneObject>().Any(n => SceneMagnets.Is(n)
             || Lifetime.Of(n) != Lifetime.Always || n.Trait(TraitKeys.Gas) is not null || n.Trait(TraitKeys.Heat) is not null || n.Trait(TraitKeys.Dynamics) is { } d && d.Real("charge") != 0))
             return null;
         try
@@ -1097,13 +1098,13 @@ public sealed class SceneWorld : IWorld
         if (charges is not null)
             yield return new(new($"帯電した物体（{charges.Count}個）", $"Charged bodies ({charges.Count})"), new("クーロンの法則（光がすぐに届く）と四重極まで。電荷は物体の中に一様に分布して動かない（絶縁体）。動く電荷が作る磁場と、磁石から受ける力は扱わない", "Coulomb's law (light arrives at once) up to the quadrupole; charge is uniform and fixed in the body (insulator); magnetic effects of moving charges are left out"),
                 new("(最も速い物体の速さ ÷ 光速)²", "(Fastest body ÷ speed of light)²"), fastest * fastest / (light * light), 1e-4);
-        if (surrounding.Kind != MediumKind.Vacuum && rigid.Length > 0)
+        if (surrounding.Kind != MediumKind.Vacuum && rigid.Length + elastic.Length > 0)
         {
             var plates = rigid.Any(i => !i.Body.Fixed && i.Body.Exact is var (solid, _) && solid.Form.Kind == SolidKind.Box
                 && Aerodynamics<double, Fp64>.IsPlate(new() { Kind = (int)SolidKind.Box, Size = new(solid.Form.Size.X, solid.Form.Size.Y, solid.Form.Size.Z) }));
             yield return new(new("周りの媒質の力", "Forces from the surrounding medium"),
-                new("流れは解かず、物ごとの式で求める。球の抗力は Clift–Gauvin と Morrison の式（測定との差は数 %、Re 10⁵ 以上は 10～25 %）。ほかの形は、面にまっすぐ当たる時が Hoerner の測定値、斜めの時は推定で 30 % ほどの差がありうる。物の後ろの風よけ、地面の近くの効果、表面の粗さ（球の縫い目やくぼみ）、渦による揺れは無い。媒質は物に押しのけられても動かない",
-                    "Flow is not solved; per-body formulas. Sphere drag: Clift–Gauvin and Morrison (a few % from measurements, 10–25% above Re 1e5). Other shapes: Hoerner's values for flow square on a face; about 30% possible at other angles (estimate). No shielding by other bodies, ground effect, surface roughness (seams, dimples) or vortex shedding. The medium does not move when pushed"),
+                new("流れは解かず、物ごとの式で求める。球の抗力は Clift–Gauvin と Morrison の式（測定との差は数 %、Re 10⁵ 以上は 10～25 %）。ほかの形は、面にまっすぐ当たる時が Hoerner の測定値、斜めの時は推定で 30 % ほどの差がありうる。物の後ろの風よけ、地面の近くの効果、表面の粗さ（球の縫い目やくぼみ）、渦による揺れは無い。弾性体には、変形していない形の式を重心に働かせ、風圧による変形は表さない。媒質は物に押しのけられても動かない",
+                    "Flow is not solved; per-body formulas. Sphere drag: Clift–Gauvin and Morrison (a few % from measurements, 10–25% above Re 1e5). Other shapes: Hoerner's values for flow square on a face; about 30% possible at other angles (estimate). No shielding by other bodies, ground effect, surface roughness (seams, dimples) or vortex shedding. Elastic bodies get the formulas of their undeformed shape at the center of mass; wind pressure does not deform them. The medium does not move when pushed"),
                 new("測定にもとづく式", "Formulas from measurements"));
             yield return new(new("付加質量（加速する時に周りを動かす分）", "Added mass (the medium dragged along when accelerating)"), new("薄い板だけ入れ、ほかは省く", "Included for thin plates only; left out otherwise"),
                 new("0.5 × 媒質の密度 ÷ 物の密度（球の値）の最大", "Largest 0.5 × medium density ÷ body density (value for a sphere)"), AddedMass(), 0.05)
@@ -1112,8 +1113,8 @@ public sealed class SceneWorld : IWorld
             };
             if (plates)
                 yield return new(new("薄い板の舞い方", "How thin plates fall and flutter"),
-                    new("落ちる板の研究の式（Andersen, Pesavento & Wang (2005)）を3次元に広げ、付加質量を含む。水中の板3枚の測定と、揺れる・回るの別は合うが、速さは最大約 3 割、回る速さは最大約 5 割の差。空気中の板と正方形に近い板は、測定と比べていない。板が何かに触れている間と、つないだ板は、付加質量を省く",
-                        "Falling-plate model (Andersen, Pesavento & Wang 2005) extended to 3D, with added mass. Matches flutter vs. tumble for three plates measured in water; speeds differ by up to about 30%, rotation rates by up to about 50%. Not compared for plates in air or near-square plates. Added mass is left out while a plate touches something or is joined"),
+                    new("落ちる板の研究の式（Andersen, Pesavento & Wang (2005)）を3次元に広げ、付加質量を含む。水中の板3枚と空気中のカード1枚の測定と、揺れる・回るの別は合う。速さは約 3 割以内、回る速さは約 4 割以内の差。空気中のカードは、落ちる向きが測定（鉛直から 36°）より横に寝る（約 65°）。正方形に近い板は、測定と比べていない。板が何かに触れている間と、つないだ板は、付加質量を省く",
+                        "Falling-plate model (Andersen, Pesavento & Wang 2005) extended to 3D, with added mass. Matches flutter vs. tumble for three plates in water and one card in air; speeds within about 30%, rotation rates within about 40%. In air the card glides flatter (about 65 deg from vertical) than measured (36 deg). Not compared for near-square plates. Added mass is left out while a plate touches something or is joined"),
                     new("測定にもとづく式", "Formulas from measurements"));
             if (SpinRatio() is { } spin)
                 yield return new(new("回る球の曲がる力", "Force curving a spinning ball"),

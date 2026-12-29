@@ -180,6 +180,7 @@ public sealed partial class ElasticField : IElasticField
             Failed = Rushed = true;
             return;
         }
+        Blow(TimeStep);
         if (pull.Active)
             foreach (var i in regions.Where(r => r.Solver is null && !Idle(r)).Select(r => r.Members[0]))
                 bodies[i].Coasting.Step(pull.Acceleration(i), Turning(bodies[i], pull.Moment(i)), TimeStep);
