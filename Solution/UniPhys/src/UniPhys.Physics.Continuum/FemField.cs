@@ -91,6 +91,8 @@ public sealed class FemField : IElasticMatter
     public long Particles => 0;
     public bool Failed { get; private set; }
     public bool Crushed => false;
+    /// <summary>1ステップに要素の何倍も動くほど速くなり、触れたことを見落とすので、状態を壊す前に止めた。</summary>
+    public bool Rushed { get; private set; }
     public double Heat => contactHeat + parts.Sum(p => p.Solver.Heat);
     public Action<double>? Stepped { get; set; }
     public (double Energy, double Depth) Attraction => default;
@@ -151,12 +153,20 @@ public sealed class FemField : IElasticMatter
                 // 残りを等分して進める。
                 var shortest = Math.Min(parts.Min(p => p.Solver.TimeStep), approaching);
                 var dt = (end - time) / Math.Ceiling((end - time) / shortest - 1e-9);
+                // 格子で解く時と同じく、1ステップに要素の幅の4倍より動く速さでは止める。
+                if (parts.Any(p => p.Moving.Length * dt > 4 * cellSize))
+                {
+                    Failed = Rushed = true;
+                    return;
+                }
                 foreach (var p in parts)
                     p.Solver.Step(dt, alone: false);
                 Touch(dt);
                 obstacles?.Advance(dt);
                 time += dt;
-                steps++;
+                if (++steps % 4 == 0)
+                    foreach (var p in parts)
+                        p.Sample(time);
             }
         }
         catch (InvalidOperationException)
@@ -217,8 +227,6 @@ public sealed class FemField : IElasticMatter
         foreach (var p in parts)
         {
             var force = Vector3D.Zero;
-            if (steps % 4 == 0)
-                (p.Middle, p.Moving, p.Seen) = (p.Weighted(p.Solver.Positions()), p.Weighted(p.Solver.Velocities()), time);
             var c = p.Middle + p.Moving * (time - p.Seen);
             if (!(c.X > low.X && c.X < high.X && c.Y > low.Y && c.Y < high.Y && c.Z > low.Z && c.Z < high.Z))
             {
@@ -240,19 +248,11 @@ public sealed class FemField : IElasticMatter
         var result = new ElasticBodyState[parts.Length];
         for (var i = 0; i < parts.Length; i++)
         {
+            // 読むだけで、計算の状態は変えない。
             var p = parts[i];
             var state = p.Measure(gravity);
-            var period = time - p.LookedAt;
-            if (period > 0)
-            {
-                var turned = (p.Angular + state.AngularVelocity) * (period / 2);
-                if (turned.Length > 1e-300)
-                    p.Turn = (QuaternionD.FromAxisAngle(turned, turned.Length) * p.Turn).Normalized();
-                p.Swept += (p.Looked + state.Center) * (period / 2);
-            }
-            (p.Middle, p.Angular, p.Moving, p.Seen) = (state.Center, state.AngularVelocity, state.Totals.Momentum * (1 / p.Mass), time);
-            (p.Looked, p.LookedAt) = (state.Center, time);
-            result[i] = state with { Turn = p.Turn, Surface = p.Surface() };
+            var turn = Turned(p.Turn, (p.Angular + state.AngularVelocity) * ((time - p.Seen) / 2));
+            result[i] = state with { Turn = turn, Surface = p.Surface() };
         }
         return result;
     }
@@ -261,16 +261,19 @@ public sealed class FemField : IElasticMatter
     {
         get
         {
-            Look();
             var (momentum, angular) = (Vector3D.Zero, Vector3D.Zero);
             foreach (var p in parts)
             {
                 momentum += gravity * (p.Mass * time);
-                angular += Vector3D.Cross(p.Swept, gravity) * p.Mass;
+                var swept = p.Swept + (p.Middle + p.Weighted(p.Solver.Positions())) * ((time - p.Seen) / 2);
+                angular += Vector3D.Cross(swept, gravity) * p.Mass;
             }
             return (momentum, angular);
         }
     }
+
+    private static QuaternionD Turned(QuaternionD from, Vector3D by) =>
+        by.Length > 1e-300 ? (QuaternionD.FromAxisAngle(by, by.Length) * from).Normalized() : from;
 
     public Vector3D Velocity(int body) => parts[body].Weighted(parts[body].Solver.Velocities());
 
@@ -291,8 +294,9 @@ public sealed class FemField : IElasticMatter
         public readonly FemSkin Skin;
         public readonly AirShape Shape;
         public QuaternionD Turn = QuaternionD.Identity;
-        public Vector3D Angular, Middle, Swept, Moving, Looked;
-        public double Seen, LookedAt;
+        /// <summary>何ステップかごとに調べた値。空気の力と向きに使う。状態を読む回数によらない。</summary>
+        public Vector3D Angular, Middle, Swept, Moving;
+        public double Seen;
         private readonly Vector3D[] rest;
         private readonly SurfaceLayout? layout;
         private readonly (int Element, Vector3D At)[] bound;
@@ -307,9 +311,28 @@ public sealed class FemField : IElasticMatter
             Shape = ElasticField.Shaped(body);
             var now = Measure(gravity);
             (Middle, Moving, Angular) = (now.Center, now.Totals.Momentum * (1 / Mass), now.AngularVelocity);
-            Looked = Middle;
             layout = outline?.Layout;
             bound = outline is null ? [] : [.. outline.Vertices.Select(Bind)];
+        }
+
+        /// <summary>重心、速度、角速度を調べて、向きと重心の積分を進める。</summary>
+        public void Sample(double time)
+        {
+            var (x, v) = (Solver.Positions(), Solver.Velocities());
+            var (center, moving) = (Weighted(x), Weighted(v));
+            var inertia = new Matrix();
+            Vector3D spin = default;
+            for (var n = 0; n < x.Length; n++)
+            {
+                var r = x[n] - center;
+                inertia += Matrix.Inertia(r, Masses[n], 0);
+                spin += Vector3D.Cross(r, v[n]) * Masses[n];
+            }
+            var angular = inertia.Inverse() * spin;
+            var period = time - Seen;
+            Turn = Turned(Turn, (Angular + angular) * (period / 2));
+            Swept += (Middle + center) * (period / 2);
+            (Middle, Moving, Angular, Seen) = (center, moving, angular, time);
         }
 
         public (Vector3D Low, Vector3D High) Bounds()
