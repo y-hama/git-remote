@@ -35,7 +35,7 @@ public sealed class UserWorld : ILearningWorld
     /// <summary>物に力を出させる行動。無ければ null。</summary>
     private readonly Action<ArrayView<float>, int>? push;
     /// <summary>画面に出すための、力の行動の一覧。</summary>
-    private readonly IReadOnlyList<(Guid Body, int Action, Setup.Thrust Thrust, QuaternionD Start)> thrusts = [];
+    private readonly IReadOnlyList<(Guid Body, int Action, Setup.Thrust Thrust, QuaternionD Start, float Most)> thrusts = [];
     private readonly int jointActions;
     private readonly Action<ArrayView<int>, ArrayView<float>>? change;
     private readonly Action<Index1D, Counts, int, ArrayView<Move>, ArrayView<float>, ArrayView<float>, ArrayView<JointGoal>> aim;
@@ -95,7 +95,7 @@ public sealed class UserWorld : ILearningWorld
             foreach (var p in pushes)
             {
                 var (d, a) = (p.Thrust.Direction, p.Thrust.At);
-                if (!(d.X * d.X + d.Y * d.Y + d.Z * d.Z > 1e-12f) || !float.IsFinite(d.X + d.Y + d.Z + a.X + a.Y + a.Z + p.Most))
+                if (!(d.X * d.X + d.Y * d.Y + d.Z * d.Z > 1e-12f) || !float.IsFinite(d.X + d.Y + d.Z + a.X + a.Y + a.Z + p.Most + p.Thrust.Least) || p.Thrust.Least > p.Most)
                     throw new UserCodeException("Push と Spin の向き、点、大きさを確かめてください（向きは 0 にできません）");
                 if (p.Thrust.World && (a.X != 0 || a.Y != 0 || a.Z != 0))
                     throw new UserCodeException("力を加える点（atX、atY、atZ）は、物と一緒に回る力（world を付けない）にだけ指定できます");
@@ -110,7 +110,7 @@ public sealed class UserWorld : ILearningWorld
                 ? Deed(names.Bodies[pushes.First(p => p.Action == i).Body], t)
                 : names.Joints[chosen.First(c => c.Action == i).Joint])];
             ActionBodies = [.. chosen.Select(m => (Guid?)names.JointIds[m.Joint]).Concat(pushes.Select(p => (Guid?)names.BodyIds[p.Body])).Take(1)];
-            thrusts = [.. pushes.Select(p => (names.BodyIds[p.Body], p.Action, p.Thrust, scene.WorldPose(names.BodyIds[p.Body]).Rotation))];
+            thrusts = [.. pushes.Select(p => (names.BodyIds[p.Body], p.Action, p.Thrust, scene.WorldPose(names.BodyIds[p.Body]).Rotation, p.Most))];
 
             IReadOnlyList<Variation> varied = free ? [] : variations ?? [];
             Reserve = Disturbance.ReserveOf(varied);
@@ -172,10 +172,13 @@ public sealed class UserWorld : ILearningWorld
             if (pushes.Length > 0)
                 push = physics.Pusher([.. pushes.Select(p =>
                 {
-                    var direction = new Vector3D(p.Thrust.Direction.X, p.Thrust.Direction.Y, p.Thrust.Direction.Z).Normalized() * (p.Most * Reserve);
+                    var unit = new Vector3D(p.Thrust.Direction.X, p.Thrust.Direction.Y, p.Thrust.Direction.Z).Normalized();
                     var at = new Vector3D(p.Thrust.At.X, p.Thrust.At.Y, p.Thrust.At.Z);
-                    var (force, moment) = p.Thrust.Spin ? (Vector3D.Zero, direction) : (direction, Vector3D.Cross(at, direction));
-                    return (names.BodyIds[p.Body], p.Action, force, moment, p.Thrust.World);
+                    // 行動の 0 で出す力（middle）と、±1 で足し引きする力。
+                    var half = unit * ((p.Most - p.Thrust.Least) / 2.0 * Reserve);
+                    var middle = unit * ((p.Most + p.Thrust.Least) / 2.0 * Reserve);
+                    PushForce Of(Vector3D d) => p.Thrust.Spin ? new(Vector3D.Zero, d) : new(d, Vector3D.Cross(at, d));
+                    return (names.BodyIds[p.Body], p.Action, Of(half), Of(middle), p.Thrust.World);
                 })]);
             // 実際の流体では、始まりのばらつきは使わず、毎回シーンの初めから試す。
             if (!free && !fluid && setup.Variation is { } v)
@@ -306,7 +309,8 @@ public sealed class UserWorld : ILearningWorld
         {
             // 始まりからの回転。
             var turn = turns.TryGetValue(t.Body, out var now) ? now * t.Start.Conjugate() : QuaternionD.Identity;
-            var direction = new Vector3D(t.Thrust.Direction.X, t.Thrust.Direction.Y, t.Thrust.Direction.Z).Normalized() * Math.Clamp(actions[t.Action], -1f, 1f);
+            var direction = new Vector3D(t.Thrust.Direction.X, t.Thrust.Direction.Y, t.Thrust.Direction.Z).Normalized()
+                * ((t.Most + t.Thrust.Least + Math.Clamp(actions[t.Action], -1f, 1f) * (t.Most - t.Thrust.Least)) / 2 / Math.Max(Math.Abs(t.Most), Math.Max(Math.Abs(t.Thrust.Least), 1e-6f)));
             var at = new Vector3D(t.Thrust.At.X, t.Thrust.At.Y, t.Thrust.At.Z);
             return new PushMark(t.Body, t.Thrust.World ? direction : turn.Rotate(direction), turn.Rotate(at), t.Thrust.Spin);
         })];

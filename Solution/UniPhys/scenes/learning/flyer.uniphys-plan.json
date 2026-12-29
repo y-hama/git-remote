@@ -1,0 +1,9 @@
+{
+  "stages": [
+    {
+      "name": "指示した場所へ飛んで浮くドローン",
+      "setup": "flyer.uniphys-learn.json",
+      "rounds": 300
+    }
+  ]
+}

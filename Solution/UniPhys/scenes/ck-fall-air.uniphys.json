@@ -166,7 +166,7 @@
       "formula": "",
       "value": 36,
       "basis": "Measured",
-      "source": "同じ実験: 鉛直から約 36°",
+      "source": "同じ実験: 鉛直から 36±3°（原論文で確認）",
       "window": 1.5,
       "from": 1.5
     }

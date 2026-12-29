@@ -1,0 +1,2134 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Normal",
+  "method": "Gpr",
+  "gravity": [
+    0,
+    0,
+    -9.80665
+  ],
+  "timeScale": 1,
+  "medium": {
+    "kind": "Air",
+    "temperature": 288.15,
+    "pressure": 101325,
+    "density": 998.2,
+    "viscosity": 0.001002,
+    "flow": [
+      5,
+      0,
+      0
+    ],
+    "roughness": 0
+  },
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": true,
+    "autoExposure": false,
+    "indirectLight": false,
+    "showHeat": false,
+    "heatRange": null,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        0.9
+      ],
+      "distance": 3.0,
+      "azimuth": -1.9,
+      "elevation": 0.35,
+      "fov": 0.7853981633974483
+    }
+  },
+  "nodes": [
+    {
+      "type": "object",
+      "id": "d0000001-0000-0000-0000-000000000001",
+      "name": "地面",
+      "code": "Ground",
+      "position": [
+        0,
+        0,
+        -0.25
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.5,
+            "size": [
+              60,
+              60,
+              0.5
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.16,
+              0.17,
+              0.18
+            ],
+            "index": 1.333,
+            "material": "opaque",
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 2000,
+            "expansion": 0.000207,
+            "friction": 0.5,
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.1,
+            "support": "free",
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 20000000000
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "d0000001-0000-0000-0000-000000000008",
+      "name": "光",
+      "position": [
+        0,
+        0,
+        6
+      ],
+      "rotation": [
+        0.2578530957956489,
+        0.15471185747738933,
+        0,
+        0.9537169507482269
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "light",
+          "values": {
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "intensity": 1,
+            "kind": "directional"
+          }
+        }
+      ]
+    },
+    {
+      "type": "group",
+      "id": "f1000000-0000-0000-0000-000000000100",
+      "name": "ドローン",
+      "code": "Drone",
+      "position": [
+        0,
+        0,
+        1.0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "unified": true,
+      "children": [
+        {
+          "type": "object",
+          "id": "f1000000-0000-0000-0000-000000000001",
+          "name": "胴",
+          "code": "Hull",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "file": "",
+                "height": 1,
+                "kind": "box",
+                "majorRadius": 0.5,
+                "minorRadius": 0.2,
+                "radius": 0.5,
+                "size": [
+                  0.14,
+                  0.14,
+                  0.07
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.9,
+                  0.9,
+                  0.92
+                ],
+                "index": 1.333,
+                "material": "opaque",
+                "transmission": [
+                  0.74,
+                  0.94,
+                  0.99
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "charge": 0,
+                "density": 250,
+                "expansion": 0.000207,
+                "friction": 0.5,
+                "model": "rigid",
+                "pivot": [
+                  0,
+                  0,
+                  0
+                ],
+                "poisson": 0.3,
+                "restitution": 0.1,
+                "support": "free",
+                "thrust": [
+                  0,
+                  0,
+                  0
+                ],
+                "trail": "none",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "viscosity": 0.001,
+                "young": 20000000000
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "f1000000-0000-0000-0000-000000000002",
+          "name": "前の腕",
+          "code": "FrontArm",
+          "position": [
+            0.135,
+            0.0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "file": "",
+                "height": 1,
+                "kind": "box",
+                "majorRadius": 0.5,
+                "minorRadius": 0.2,
+                "radius": 0.5,
+                "size": [
+                  0.13,
+                  0.025,
+                  0.025
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.85,
+                  0.12,
+                  0.08
+                ],
+                "index": 1.333,
+                "material": "opaque",
+                "transmission": [
+                  0.74,
+                  0.94,
+                  0.99
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "charge": 0,
+                "density": 400,
+                "expansion": 0.000207,
+                "friction": 0.5,
+                "model": "rigid",
+                "pivot": [
+                  0,
+                  0,
+                  0
+                ],
+                "poisson": 0.3,
+                "restitution": 0.1,
+                "support": "free",
+                "thrust": [
+                  0,
+                  0,
+                  0
+                ],
+                "trail": "none",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "viscosity": 0.001,
+                "young": 20000000000
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "f1000000-0000-0000-0000-000000000003",
+          "name": "前のモーター",
+          "code": "FrontMotor",
+          "position": [
+            0.22,
+            0.0,
+            0.005
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "file": "",
+                "height": 0.045,
+                "kind": "cylinder",
+                "majorRadius": 0.5,
+                "minorRadius": 0.2,
+                "radius": 0.022,
+                "size": [
+                  60,
+                  60,
+                  0.5
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.08,
+                  0.09,
+                  0.1
+                ],
+                "index": 1.333,
+                "material": "opaque",
+                "transmission": [
+                  0.74,
+                  0.94,
+                  0.99
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "charge": 0,
+                "density": 500,
+                "expansion": 0.000207,
+                "friction": 0.5,
+                "model": "rigid",
+                "pivot": [
+                  0,
+                  0,
+                  0
+                ],
+                "poisson": 0.3,
+                "restitution": 0.1,
+                "support": "free",
+                "thrust": [
+                  0,
+                  0,
+                  0
+                ],
+                "trail": "none",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "viscosity": 0.001,
+                "young": 20000000000
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "f1000000-0000-0000-0000-000000000004",
+          "name": "後ろの腕",
+          "code": "BackArm",
+          "position": [
+            -0.135,
+            0.0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "file": "",
+                "height": 1,
+                "kind": "box",
+                "majorRadius": 0.5,
+                "minorRadius": 0.2,
+                "radius": 0.5,
+                "size": [
+                  0.13,
+                  0.025,
+                  0.025
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.75,
+                  0.77,
+                  0.8
+                ],
+                "index": 1.333,
+                "material": "opaque",
+                "transmission": [
+                  0.74,
+                  0.94,
+                  0.99
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "charge": 0,
+                "density": 400,
+                "expansion": 0.000207,
+                "friction": 0.5,
+                "model": "rigid",
+                "pivot": [
+                  0,
+                  0,
+                  0
+                ],
+                "poisson": 0.3,
+                "restitution": 0.1,
+                "support": "free",
+                "thrust": [
+                  0,
+                  0,
+                  0
+                ],
+                "trail": "none",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "viscosity": 0.001,
+                "young": 20000000000
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "f1000000-0000-0000-0000-000000000005",
+          "name": "後ろのモーター",
+          "code": "BackMotor",
+          "position": [
+            -0.22,
+            0.0,
+            0.005
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "file": "",
+                "height": 0.045,
+                "kind": "cylinder",
+                "majorRadius": 0.5,
+                "minorRadius": 0.2,
+                "radius": 0.022,
+                "size": [
+                  60,
+                  60,
+                  0.5
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.08,
+                  0.09,
+                  0.1
+                ],
+                "index": 1.333,
+                "material": "opaque",
+                "transmission": [
+                  0.74,
+                  0.94,
+                  0.99
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "charge": 0,
+                "density": 500,
+                "expansion": 0.000207,
+                "friction": 0.5,
+                "model": "rigid",
+                "pivot": [
+                  0,
+                  0,
+                  0
+                ],
+                "poisson": 0.3,
+                "restitution": 0.1,
+                "support": "free",
+                "thrust": [
+                  0,
+                  0,
+                  0
+                ],
+                "trail": "none",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "viscosity": 0.001,
+                "young": 20000000000
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "f1000000-0000-0000-0000-000000000006",
+          "name": "左の腕",
+          "code": "LeftArm",
+          "position": [
+            0.0,
+            0.135,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "file": "",
+                "height": 1,
+                "kind": "box",
+                "majorRadius": 0.5,
+                "minorRadius": 0.2,
+                "radius": 0.5,
+                "size": [
+                  0.025,
+                  0.13,
+                  0.025
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.75,
+                  0.77,
+                  0.8
+                ],
+                "index": 1.333,
+                "material": "opaque",
+                "transmission": [
+                  0.74,
+                  0.94,
+                  0.99
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "charge": 0,
+                "density": 400,
+                "expansion": 0.000207,
+                "friction": 0.5,
+                "model": "rigid",
+                "pivot": [
+                  0,
+                  0,
+                  0
+                ],
+                "poisson": 0.3,
+                "restitution": 0.1,
+                "support": "free",
+                "thrust": [
+                  0,
+                  0,
+                  0
+                ],
+                "trail": "none",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "viscosity": 0.001,
+                "young": 20000000000
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "f1000000-0000-0000-0000-000000000007",
+          "name": "左のモーター",
+          "code": "LeftMotor",
+          "position": [
+            0.0,
+            0.22,
+            0.005
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "file": "",
+                "height": 0.045,
+                "kind": "cylinder",
+                "majorRadius": 0.5,
+                "minorRadius": 0.2,
+                "radius": 0.022,
+                "size": [
+                  60,
+                  60,
+                  0.5
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.08,
+                  0.09,
+                  0.1
+                ],
+                "index": 1.333,
+                "material": "opaque",
+                "transmission": [
+                  0.74,
+                  0.94,
+                  0.99
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "charge": 0,
+                "density": 500,
+                "expansion": 0.000207,
+                "friction": 0.5,
+                "model": "rigid",
+                "pivot": [
+                  0,
+                  0,
+                  0
+                ],
+                "poisson": 0.3,
+                "restitution": 0.1,
+                "support": "free",
+                "thrust": [
+                  0,
+                  0,
+                  0
+                ],
+                "trail": "none",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "viscosity": 0.001,
+                "young": 20000000000
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "f1000000-0000-0000-0000-000000000008",
+          "name": "右の腕",
+          "code": "RightArm",
+          "position": [
+            0.0,
+            -0.135,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "file": "",
+                "height": 1,
+                "kind": "box",
+                "majorRadius": 0.5,
+                "minorRadius": 0.2,
+                "radius": 0.5,
+                "size": [
+                  0.025,
+                  0.13,
+                  0.025
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.75,
+                  0.77,
+                  0.8
+                ],
+                "index": 1.333,
+                "material": "opaque",
+                "transmission": [
+                  0.74,
+                  0.94,
+                  0.99
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "charge": 0,
+                "density": 400,
+                "expansion": 0.000207,
+                "friction": 0.5,
+                "model": "rigid",
+                "pivot": [
+                  0,
+                  0,
+                  0
+                ],
+                "poisson": 0.3,
+                "restitution": 0.1,
+                "support": "free",
+                "thrust": [
+                  0,
+                  0,
+                  0
+                ],
+                "trail": "none",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "viscosity": 0.001,
+                "young": 20000000000
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "f1000000-0000-0000-0000-000000000009",
+          "name": "右のモーター",
+          "code": "RightMotor",
+          "position": [
+            0.0,
+            -0.22,
+            0.005
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "file": "",
+                "height": 0.045,
+                "kind": "cylinder",
+                "majorRadius": 0.5,
+                "minorRadius": 0.2,
+                "radius": 0.022,
+                "size": [
+                  60,
+                  60,
+                  0.5
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.08,
+                  0.09,
+                  0.1
+                ],
+                "index": 1.333,
+                "material": "opaque",
+                "transmission": [
+                  0.74,
+                  0.94,
+                  0.99
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "charge": 0,
+                "density": 500,
+                "expansion": 0.000207,
+                "friction": 0.5,
+                "model": "rigid",
+                "pivot": [
+                  0,
+                  0,
+                  0
+                ],
+                "poisson": 0.3,
+                "restitution": 0.1,
+                "support": "free",
+                "thrust": [
+                  0,
+                  0,
+                  0
+                ],
+                "trail": "none",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "viscosity": 0.001,
+                "young": 20000000000
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "meshes": {},
+  "learning": {
+    "unit": {
+      "format": "uniphys-scene",
+      "version": 1,
+      "scale": "Normal",
+      "method": "Gpr",
+      "gravity": [
+        0,
+        0,
+        -9.80665
+      ],
+      "timeScale": 1,
+      "medium": {
+        "kind": "Air",
+        "temperature": 288.15,
+        "pressure": 101325,
+        "density": 998.2,
+        "viscosity": 0.001002,
+        "flow": [
+          5,
+          0,
+          0
+        ],
+        "roughness": 0
+      },
+      "view": {
+        "activeCamera": null,
+        "showGrid": false,
+        "showAxes": false,
+        "ambientLight": true,
+        "autoExposure": false,
+        "indirectLight": false,
+        "showHeat": false,
+        "heatRange": null,
+        "freeCamera": {
+          "target": [
+            0,
+            0,
+            0.9
+          ],
+          "distance": 3.0,
+          "azimuth": -1.9,
+          "elevation": 0.35,
+          "fov": 0.7853981633974483
+        }
+      },
+      "nodes": [
+        {
+          "type": "object",
+          "id": "d0000001-0000-0000-0000-000000000001",
+          "name": "地面",
+          "code": "Ground",
+          "position": [
+            0,
+            0,
+            -0.25
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "file": "",
+                "height": 1,
+                "kind": "box",
+                "majorRadius": 0.5,
+                "minorRadius": 0.2,
+                "radius": 0.5,
+                "size": [
+                  60,
+                  60,
+                  0.5
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.16,
+                  0.17,
+                  0.18
+                ],
+                "index": 1.333,
+                "material": "opaque",
+                "transmission": [
+                  0.74,
+                  0.94,
+                  0.99
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "charge": 0,
+                "density": 2000,
+                "expansion": 0.000207,
+                "friction": 0.5,
+                "model": "fixed",
+                "pivot": [
+                  0,
+                  0,
+                  0
+                ],
+                "poisson": 0.3,
+                "restitution": 0.1,
+                "support": "free",
+                "thrust": [
+                  0,
+                  0,
+                  0
+                ],
+                "trail": "none",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "viscosity": 0.001,
+                "young": 20000000000
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "d0000001-0000-0000-0000-000000000008",
+          "name": "光",
+          "position": [
+            0,
+            0,
+            6
+          ],
+          "rotation": [
+            0.2578530957956489,
+            0.15471185747738933,
+            0,
+            0.9537169507482269
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "light",
+              "values": {
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "intensity": 1,
+                "kind": "directional"
+              }
+            }
+          ]
+        },
+        {
+          "type": "group",
+          "id": "f1000000-0000-0000-0000-000000000100",
+          "name": "ドローン",
+          "code": "Drone",
+          "position": [
+            0,
+            0,
+            1.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "unified": true,
+          "children": [
+            {
+              "type": "object",
+              "id": "f1000000-0000-0000-0000-000000000001",
+              "name": "胴",
+              "code": "Hull",
+              "position": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "box",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.5,
+                    "size": [
+                      0.14,
+                      0.14,
+                      0.07
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.9,
+                      0.9,
+                      0.92
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 250,
+                    "expansion": 0.000207,
+                    "friction": 0.5,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "id": "f1000000-0000-0000-0000-000000000002",
+              "name": "前の腕",
+              "code": "FrontArm",
+              "position": [
+                0.135,
+                0.0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "box",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.5,
+                    "size": [
+                      0.13,
+                      0.025,
+                      0.025
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.85,
+                      0.12,
+                      0.08
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 400,
+                    "expansion": 0.000207,
+                    "friction": 0.5,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "id": "f1000000-0000-0000-0000-000000000003",
+              "name": "前のモーター",
+              "code": "FrontMotor",
+              "position": [
+                0.22,
+                0.0,
+                0.005
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 0.045,
+                    "kind": "cylinder",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.022,
+                    "size": [
+                      60,
+                      60,
+                      0.5
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.08,
+                      0.09,
+                      0.1
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 500,
+                    "expansion": 0.000207,
+                    "friction": 0.5,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "id": "f1000000-0000-0000-0000-000000000004",
+              "name": "後ろの腕",
+              "code": "BackArm",
+              "position": [
+                -0.135,
+                0.0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "box",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.5,
+                    "size": [
+                      0.13,
+                      0.025,
+                      0.025
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.75,
+                      0.77,
+                      0.8
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 400,
+                    "expansion": 0.000207,
+                    "friction": 0.5,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "id": "f1000000-0000-0000-0000-000000000005",
+              "name": "後ろのモーター",
+              "code": "BackMotor",
+              "position": [
+                -0.22,
+                0.0,
+                0.005
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 0.045,
+                    "kind": "cylinder",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.022,
+                    "size": [
+                      60,
+                      60,
+                      0.5
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.08,
+                      0.09,
+                      0.1
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 500,
+                    "expansion": 0.000207,
+                    "friction": 0.5,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "id": "f1000000-0000-0000-0000-000000000006",
+              "name": "左の腕",
+              "code": "LeftArm",
+              "position": [
+                0.0,
+                0.135,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "box",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.5,
+                    "size": [
+                      0.025,
+                      0.13,
+                      0.025
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.75,
+                      0.77,
+                      0.8
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 400,
+                    "expansion": 0.000207,
+                    "friction": 0.5,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "id": "f1000000-0000-0000-0000-000000000007",
+              "name": "左のモーター",
+              "code": "LeftMotor",
+              "position": [
+                0.0,
+                0.22,
+                0.005
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 0.045,
+                    "kind": "cylinder",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.022,
+                    "size": [
+                      60,
+                      60,
+                      0.5
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.08,
+                      0.09,
+                      0.1
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 500,
+                    "expansion": 0.000207,
+                    "friction": 0.5,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "id": "f1000000-0000-0000-0000-000000000008",
+              "name": "右の腕",
+              "code": "RightArm",
+              "position": [
+                0.0,
+                -0.135,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "box",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.5,
+                    "size": [
+                      0.025,
+                      0.13,
+                      0.025
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.75,
+                      0.77,
+                      0.8
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 400,
+                    "expansion": 0.000207,
+                    "friction": 0.5,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "id": "f1000000-0000-0000-0000-000000000009",
+              "name": "右のモーター",
+              "code": "RightMotor",
+              "position": [
+                0.0,
+                -0.22,
+                0.005
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 0.045,
+                    "kind": "cylinder",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.022,
+                    "size": [
+                      60,
+                      60,
+                      0.5
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.08,
+                      0.09,
+                      0.1
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 500,
+                    "expansion": 0.000207,
+                    "friction": 0.5,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "meshes": {}
+    },
+    "code": [
+      "// 4つのプロペラを持つドローンが、指示した場所へ飛んで行って浮き続ける。風と空気の抵抗を受ける。",
+      "static void Actions(ActionSpace actions)",
+      "{",
+      "    // プロペラは引けないので、推力は 0 から。行動の 0 で 1.5 N（4つで体の重さとほぼ同じ）",
+      "    actions.Push(\"Drone\", maxForce: 3, minForce: 0, x: 0, y: 0, z: 1, atX: 0.22f);",
+      "    actions.Push(\"Drone\", maxForce: 3, minForce: 0, x: 0, y: 0, z: 1, atX: -0.22f);",
+      "    actions.Push(\"Drone\", maxForce: 3, minForce: 0, x: 0, y: 0, z: 1, atY: 0.22f);",
+      "    actions.Push(\"Drone\", maxForce: 3, minForce: 0, x: 0, y: 0, z: 1, atY: -0.22f);",
+      "    // プロペラの反動で、上の軸まわりに回る力",
+      "    actions.Spin(\"Drone\", maxTorque: 0.1f, x: 0, y: 0, z: 1);",
+      "}",
+      "",
+      "static void Commands(CommandSpace commands)",
+      "{",
+      "    commands.Point(\"goal\", x: 1, y: 1, height: 1.2f);",
+      "    commands.ChangeEvery(4);",
+      "}",
+      "",
+      "static void Reset(TrialStart start)",
+      "{",
+      "    start.Randomize(\"Drone\", height: 0.4f, speed: 0.5f, heading: 3.14f);",
+      "}",
+      "",
+      "static void Observe(Unit unit, ref Observation observation)",
+      "{",
+      "    var drone = unit.Body(\"Drone\");",
+      "    var away = drone.Local(unit.Point(\"goal\") - drone.Position);",
+      "    var velocity = drone.Local(drone.Velocity);",
+      "    var turning = drone.Local(drone.Angular);",
+      "    var down = drone.Down;",
+      "    observation.Add(away.X, away.Y, away.Z);",
+      "    observation.Add(velocity.X * 0.5f, velocity.Y * 0.5f, velocity.Z * 0.5f);",
+      "    observation.Add(turning.X * 0.2f, turning.Y * 0.2f, turning.Z * 0.2f);",
+      "    observation.Add(down.X, down.Y, down.Z);",
+      "    observation.Add(drone.Position.Z);",
+      "    observation.AddLastActions(unit);",
+      "}",
+      "",
+      "static float Reward(Unit unit)",
+      "{",
+      "    var drone = unit.Body(\"Drone\");",
+      "    var away = unit.Point(\"goal\") - drone.Position;",
+      "    var far = XMath.Sqrt(away.X * away.X + away.Y * away.Y + away.Z * away.Z);",
+      "    var turn = drone.Angular;",
+      "    var spin = XMath.Sqrt(turn.X * turn.X + turn.Y * turn.Y + turn.Z * turn.Z);",
+      "    var speed = XMath.Sqrt(drone.Velocity.X * drone.Velocity.X + drone.Velocity.Y * drone.Velocity.Y + drone.Velocity.Z * drone.Velocity.Z);",
+      "    var near = XMath.Exp(-1.5f * far);",
+      "    return 0.2f - 0.1f * XMath.Min(far, 3) + near + 0.5f * XMath.Exp(-8 * far * far) + 0.2f * drone.Up.Z - 0.02f * spin - 0.05f * near * speed - 0.005f * unit.ActionEffort;",
+      "}",
+      "",
+      "static bool Done(Unit unit)",
+      "{",
+      "    var drone = unit.Body(\"Drone\");",
+      "    return drone.Up.Z < 0 || drone.Position.Z < 0.1f;",
+      "}"
+    ],
+    "units": 256,
+    "speed": 0,
+    "trialTime": 8,
+    "every": 5,
+    "imageSize": 32,
+    "seed": 1,
+    "method": "ppo"
+  }
+}
