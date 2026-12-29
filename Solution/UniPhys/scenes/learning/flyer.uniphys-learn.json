@@ -1026,6 +1026,378 @@
               }
             }
           ]
+        },
+        {
+          "type": "object",
+          "id": "f1000000-0000-0000-0000-000000000010",
+          "name": "前のプロペラ",
+          "code": "FrontBlade",
+          "position": [
+            0.22,
+            0.0,
+            0.032
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "file": "",
+                "height": 1,
+                "kind": "box",
+                "majorRadius": 0.5,
+                "minorRadius": 0.2,
+                "radius": 0.5,
+                "size": [
+                  0.014,
+                  0.19,
+                  0.006
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.08,
+                  0.09,
+                  0.1
+                ],
+                "index": 1.333,
+                "material": "opaque",
+                "transmission": [
+                  0.74,
+                  0.94,
+                  0.99
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "charge": 0,
+                "density": 300,
+                "expansion": 0.000207,
+                "friction": 0.5,
+                "model": "rigid",
+                "pivot": [
+                  0,
+                  0,
+                  0
+                ],
+                "poisson": 0.3,
+                "restitution": 0.1,
+                "support": "free",
+                "thrust": [
+                  0,
+                  0,
+                  0
+                ],
+                "trail": "none",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "viscosity": 0.001,
+                "young": 20000000000
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "f1000000-0000-0000-0000-000000000011",
+          "name": "後ろのプロペラ",
+          "code": "BackBlade",
+          "position": [
+            -0.22,
+            0.0,
+            0.032
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "file": "",
+                "height": 1,
+                "kind": "box",
+                "majorRadius": 0.5,
+                "minorRadius": 0.2,
+                "radius": 0.5,
+                "size": [
+                  0.014,
+                  0.19,
+                  0.006
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.08,
+                  0.09,
+                  0.1
+                ],
+                "index": 1.333,
+                "material": "opaque",
+                "transmission": [
+                  0.74,
+                  0.94,
+                  0.99
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "charge": 0,
+                "density": 300,
+                "expansion": 0.000207,
+                "friction": 0.5,
+                "model": "rigid",
+                "pivot": [
+                  0,
+                  0,
+                  0
+                ],
+                "poisson": 0.3,
+                "restitution": 0.1,
+                "support": "free",
+                "thrust": [
+                  0,
+                  0,
+                  0
+                ],
+                "trail": "none",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "viscosity": 0.001,
+                "young": 20000000000
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "f1000000-0000-0000-0000-000000000012",
+          "name": "左のプロペラ",
+          "code": "LeftBlade",
+          "position": [
+            0.0,
+            0.22,
+            0.032
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "file": "",
+                "height": 1,
+                "kind": "box",
+                "majorRadius": 0.5,
+                "minorRadius": 0.2,
+                "radius": 0.5,
+                "size": [
+                  0.19,
+                  0.014,
+                  0.006
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.08,
+                  0.09,
+                  0.1
+                ],
+                "index": 1.333,
+                "material": "opaque",
+                "transmission": [
+                  0.74,
+                  0.94,
+                  0.99
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "charge": 0,
+                "density": 300,
+                "expansion": 0.000207,
+                "friction": 0.5,
+                "model": "rigid",
+                "pivot": [
+                  0,
+                  0,
+                  0
+                ],
+                "poisson": 0.3,
+                "restitution": 0.1,
+                "support": "free",
+                "thrust": [
+                  0,
+                  0,
+                  0
+                ],
+                "trail": "none",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "viscosity": 0.001,
+                "young": 20000000000
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "f1000000-0000-0000-0000-000000000013",
+          "name": "右のプロペラ",
+          "code": "RightBlade",
+          "position": [
+            0.0,
+            -0.22,
+            0.032
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "file": "",
+                "height": 1,
+                "kind": "box",
+                "majorRadius": 0.5,
+                "minorRadius": 0.2,
+                "radius": 0.5,
+                "size": [
+                  0.19,
+                  0.014,
+                  0.006
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.08,
+                  0.09,
+                  0.1
+                ],
+                "index": 1.333,
+                "material": "opaque",
+                "transmission": [
+                  0.74,
+                  0.94,
+                  0.99
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "charge": 0,
+                "density": 300,
+                "expansion": 0.000207,
+                "friction": 0.5,
+                "model": "rigid",
+                "pivot": [
+                  0,
+                  0,
+                  0
+                ],
+                "poisson": 0.3,
+                "restitution": 0.1,
+                "support": "free",
+                "thrust": [
+                  0,
+                  0,
+                  0
+                ],
+                "trail": "none",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "viscosity": 0.001,
+                "young": 20000000000
+              }
+            }
+          ]
         }
       ]
     }
@@ -2060,6 +2432,378 @@
                   }
                 }
               ]
+            },
+            {
+              "type": "object",
+              "id": "f1000000-0000-0000-0000-000000000010",
+              "name": "前のプロペラ",
+              "code": "FrontBlade",
+              "position": [
+                0.22,
+                0.0,
+                0.032
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "box",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.5,
+                    "size": [
+                      0.014,
+                      0.19,
+                      0.006
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.08,
+                      0.09,
+                      0.1
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 300,
+                    "expansion": 0.000207,
+                    "friction": 0.5,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "id": "f1000000-0000-0000-0000-000000000011",
+              "name": "後ろのプロペラ",
+              "code": "BackBlade",
+              "position": [
+                -0.22,
+                0.0,
+                0.032
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "box",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.5,
+                    "size": [
+                      0.014,
+                      0.19,
+                      0.006
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.08,
+                      0.09,
+                      0.1
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 300,
+                    "expansion": 0.000207,
+                    "friction": 0.5,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "id": "f1000000-0000-0000-0000-000000000012",
+              "name": "左のプロペラ",
+              "code": "LeftBlade",
+              "position": [
+                0.0,
+                0.22,
+                0.032
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "box",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.5,
+                    "size": [
+                      0.19,
+                      0.014,
+                      0.006
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.08,
+                      0.09,
+                      0.1
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 300,
+                    "expansion": 0.000207,
+                    "friction": 0.5,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "id": "f1000000-0000-0000-0000-000000000013",
+              "name": "右のプロペラ",
+              "code": "RightBlade",
+              "position": [
+                0.0,
+                -0.22,
+                0.032
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "box",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.5,
+                    "size": [
+                      0.19,
+                      0.014,
+                      0.006
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.08,
+                      0.09,
+                      0.1
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 300,
+                    "expansion": 0.000207,
+                    "friction": 0.5,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ]
             }
           ]
         }
@@ -2070,13 +2814,11 @@
       "// 4つのプロペラを持つドローンが、指示した場所へ飛んで行って浮き続ける。風と空気の抵抗を受ける。",
       "static void Actions(ActionSpace actions)",
       "{",
-      "    // プロペラは引けないので、推力は 0 から。行動の 0 で 1.5 N（4つで体の重さとほぼ同じ）",
-      "    actions.Push(\"Drone\", maxForce: 3, minForce: 0, x: 0, y: 0, z: 1, atX: 0.22f);",
-      "    actions.Push(\"Drone\", maxForce: 3, minForce: 0, x: 0, y: 0, z: 1, atX: -0.22f);",
-      "    actions.Push(\"Drone\", maxForce: 3, minForce: 0, x: 0, y: 0, z: 1, atY: 0.22f);",
-      "    actions.Push(\"Drone\", maxForce: 3, minForce: 0, x: 0, y: 0, z: 1, atY: -0.22f);",
-      "    // プロペラの反動で、上の軸まわりに回る力",
-      "    actions.Spin(\"Drone\", maxTorque: 0.1f, x: 0, y: 0, z: 1);",
+      "    // 4つのプロペラ（直径 20 cm）。行動の -1〜+1 が、静止推力 0〜3 N。向かい合う2つは同じ向きに、隣どうしは逆に回る",
+      "    actions.Rotor(\"Drone\", maxThrust: 3, atX: 0.22f, atZ: 0.04f, turn: 1);",
+      "    actions.Rotor(\"Drone\", maxThrust: 3, atX: -0.22f, atZ: 0.04f, turn: 1);",
+      "    actions.Rotor(\"Drone\", maxThrust: 3, atY: 0.22f, atZ: 0.04f, turn: -1);",
+      "    actions.Rotor(\"Drone\", maxThrust: 3, atY: -0.22f, atZ: 0.04f, turn: -1);",
       "}",
       "",
       "static void Commands(CommandSpace commands)",

@@ -292,6 +292,15 @@ public sealed class ActionSpace
     /// </summary>
     public void Push(string body, float maxForce, float x = 1, float y = 0, float z = 0, bool world = false, float atX = 0, float atY = 0, float atZ = 0, float? minForce = null) =>
         setup.Push(body, maxForce, new(x, y, z), world, new(atX, atY, atZ), minForce ?? -maxForce);
+    /// <summary>
+    /// 物に回る羽根（プロペラ）を付ける。行動の -1〜+1 が、止まった空気の中で出る推力 0〜maxThrust [N] に当たる。
+    /// 軸は (x, y, z)（初めは上）、位置は重心から (atX, atY, atZ) [m]。turn は回る向き（+1 か -1）で、反動で体が逆に回る。
+    /// 推力と反動は、軸の向きの流れ、地面（高さ ground）の近さ、空気の密度で変わる。
+    /// 直径と係数の初めの値は、8 インチのプロペラ（APC 8×3.8）の測定値。
+    /// </summary>
+    public void Rotor(string body, float maxThrust, float atX = 0, float atY = 0, float atZ = 0, int turn = 1, float x = 0, float y = 0, float z = 1,
+        float diameter = 0.2032f, float ct = 0.10f, float cp = 0.043f, float zeroAdvance = 0.67f, float ground = 0) =>
+        setup.Rotor(body, maxThrust, new(x, y, z), new(atX, atY, atZ), new(diameter, ct, cp, zeroAdvance, turn, ground));
     /// <summary>物を回す力を出させる。行動の ±1 が、軸 (x, y, z) まわりの ±maxTorque [N·m] に当たる。軸は物と一緒に回る。world にすると世界に固定する。</summary>
     public void Spin(string body, float maxTorque, float x = 0, float y = 0, float z = 1, bool world = false) => setup.Spin(body, maxTorque, new(x, y, z), world);
 }
@@ -317,7 +326,9 @@ public sealed class Setup
     /// <summary>行動1つ。Thrust が null なら Target は関節、そうでなければ力を出す物。</summary>
     internal sealed record Move(string Target, bool Torque, float Reach, float Most, Thrust? Thrust = null);
     /// <summary>物に出させる力。Spin なら回す力で、Direction は回す軸。At は、力を加える点の重心からのずれ。</summary>
-    internal sealed record Thrust(bool Spin, Vec3<float> Direction, Vec3<float> At, bool World, float Least);
+    internal sealed record Thrust(bool Spin, Vec3<float> Direction, Vec3<float> At, bool World, float Least, Blades? Blades = null);
+    /// <summary>回る羽根の性質（<see cref="ActionSpace.Rotor"/>）。</summary>
+    internal sealed record Blades(float Diameter, float Ct, float Cp, float Advance, int Turn, float Ground);
 
     /// <summary>動かす関節の名前。</summary>
     internal IEnumerable<string> Joints => Moves.Where(m => m.Thrust is null).Select(m => m.Target);
@@ -342,6 +353,8 @@ public sealed class Setup
     /// <inheritdoc cref="ActionSpace.Push"/>
     internal void Push(string body, float most, Vec3<float> direction, bool world, Vec3<float> at, float least) => Moves.Add(new(body, true, most, most, new(false, direction, at, world, least)));
     /// <inheritdoc cref="ActionSpace.Spin"/>
+    internal void Rotor(string body, float most, Vec3<float> direction, Vec3<float> at, Blades blades) =>
+        Moves.Add(new(body, true, most, most, new(false, direction, at, false, 0, blades)));
     internal void Spin(string body, float most, Vec3<float> axis, bool world) => Moves.Add(new(body, true, most, most, new(true, axis, default, world, -most)));
     /// <summary>やり直すたびに、body とつながった物の、動かす関節の角度を ±joint [rad]、高さを 0〜lift [m]、速さを ±speed [m/s]、向き（鉛直な軸のまわり）を ±turn [rad] ばらつかせる。</summary>
     public void Vary(string body, float joint = 0, float lift = 0, float speed = 0, float turn = 0) => Variation = (body, joint, lift, speed, turn);
