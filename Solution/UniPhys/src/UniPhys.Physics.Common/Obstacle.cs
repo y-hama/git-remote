@@ -229,6 +229,8 @@ public sealed class ObstacleBuffer<T, TReal> : IDisposable where T : unmanaged, 
     public IReadOnlyList<ContactRule> Contacts { get; }
     /// <summary>剛体があるか。</summary>
     public bool Any => all.Length > 0;
+    /// <summary>物体が領域の外へ動く解き方では、すべての剛体を渡す。</summary>
+    public bool Unbounded { get; init; }
     /// <summary>今、領域に届いている剛体の数。</summary>
     public int Count => near.Count;
     public ArrayView<Obstacle<T>> View => buffer.View;
@@ -255,7 +257,7 @@ public sealed class ObstacleBuffer<T, TReal> : IDisposable where T : unmanaged, 
             var state = source.State(i);
             var p = state.Pose.Position - origin;
             var apart = p - new Vector3D(Math.Clamp(p.X, 0, extent.X), Math.Clamp(p.Y, 0, extent.Y), Math.Clamp(p.Z, 0, extent.Z));
-            if (apart.Length > source.Forms[i].Radius + units.Length)
+            if (!Unbounded && apart.Length > source.Forms[i].Radius + units.Length)
             {
                 kicks[i] = default;
                 continue;

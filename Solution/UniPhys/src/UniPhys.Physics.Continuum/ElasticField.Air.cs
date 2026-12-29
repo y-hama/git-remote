@@ -18,7 +18,7 @@ public sealed partial class ElasticField
         shapes = around.Kind == MediumKind.Vacuum ? null : [.. bodies.Select(b => Shaped(b.Shape))];
     }
 
-    private static AirShape Shaped(ContinuumBody body)
+    internal static AirShape Shaped(ContinuumBody body)
     {
         if (body.Exact is var (solid, _) && solid.Form.Kind != SolidKind.Sampled)
             return AirShape.Of(solid.Form.Kind, solid.Form.Size, solid.Center, solid.Volume);

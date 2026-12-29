@@ -3,7 +3,7 @@ using UniPhys.Core;
 namespace UniPhys.Physics.Continuum;
 
 /// <summary>水の中の弾性体。物体を占める格子の1つを、1つの一片として水に見せる。</summary>
-public sealed partial class ElasticField : IMatter
+public sealed partial class ElasticField : IElasticMatter
 {
     /// <summary>水の中にあるか。あれば、どの物体も常に格子で解く。</summary>
     private bool wetted;
