@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using ILGPU;
@@ -97,6 +97,18 @@ public static class SpeedTest
     {
         var meshes = new MeshStore();
         meshes.LoadAll(scene);
+        var t = Time(devices, scene, meshes, name, breakdown);
+        return string.Create(CultureInfo.InvariantCulture, $"{t.Ready:F1} | {t.StepSeconds * 1000:G3} | {t.TimeStep:G3} | {t.Speed?.ToString("G3", CultureInfo.InvariantCulture) ?? "停止"} | {t.DrawSeconds * 1000:F0} | {1 / t.DrawSeconds:F1}");
+    }
+
+    /// <param name="Ready">世界を作って、初めの数ステップが終わるまでの時間 [s]。</param>
+    /// <param name="Speed">シーンに決めた速さに対する割合。1ステップも進めなければ null。</param>
+    public sealed record Timing(double Ready, double StepSeconds, double TimeStep, double? Speed, double DrawSeconds);
+
+    /// <summary>1つのシーンの、物理の1ステップと描画の1枚の時間を測る。</summary>
+    /// <param name="breakdown">指定すれば、カーネルの内訳の行を足す。</param>
+    public static Timing Time(ComputeDevices devices, Scene scene, MeshStore meshes, string name, List<string>? breakdown = null)
+    {
         var clock = Stopwatch.StartNew();
         using var world = Worlds.Create(scene, devices.AcceleratorFor(DeviceRole.Physics), meshes);
         for (var i = 0; i < WarmUp && world.Halt is null; i++)
@@ -119,7 +131,7 @@ public static class SpeedTest
         view = world.Look();
         var each = clock.Elapsed.TotalSeconds / Math.Max(1, steps);
         if (world.Halt is null)
-            breakdown.Add(Breakdown("物理", name, world.Step, 100, () => world.Halt is null));
+            breakdown?.Add(Breakdown("物理", name, world.Step, 100, () => world.Halt is null));
 
         using var tracer = new RayTracer(devices.AcceleratorFor(DeviceRole.Rendering), meshes.Find);
         var placed = view.Place(scene);
@@ -130,8 +142,8 @@ public static class SpeedTest
         for (; drawn < Drawings && (drawn == 0 || clock.Elapsed.TotalSeconds < Budget); drawn++)
             Draw();
         var drawing = clock.Elapsed.TotalSeconds / drawn;
-        breakdown.Add(Breakdown("描画", name, () => Draw(), Drawings, () => true));
-        return string.Create(CultureInfo.InvariantCulture, $"{ready:F1} | {each * 1000:G3} | {world.TimeStep:G3} | {(steps == 0 ? "停止" : (world.TimeStep / each / scene.TimeScale).ToString("G3", CultureInfo.InvariantCulture))} | {drawing * 1000:F0} | {1 / drawing:F1}");
+        breakdown?.Add(Breakdown("描画", name, () => Draw(), Drawings, () => true));
+        return new(ready, each, world.TimeStep, steps == 0 ? null : world.TimeStep / each / scene.TimeScale, drawing);
     }
 
     /// <summary>剛体と関節だけのシーンを、同じ世界をたくさん並べて動かし、合計の速さを測る。</summary>
