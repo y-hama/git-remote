@@ -139,6 +139,31 @@ public static class WaterScenarios
     }
 
     /// <summary>
+    /// 底の平らな水の塊（幅 width、高さ height、2次元）が、床にぶつかった直後に残る運動エネルギーの割合と、理論値。重力と粘性は無し。
+    /// </summary>
+    /// <remarks>
+    /// 縮まない水は、ぶつかる瞬間に圧力の力積 P（∇²P = 0、水面で P = 0、床で ∂P/∂n = ρU）で速度が変わり、
+    /// 運動エネルギーは ½U∫P dx だけ減る。長方形では級数で求まり、残る割合は 1 − 8(w/h) Σ tanh(nπh/w) / (nπ)³（n は奇数）。
+    /// 失う分は格子の誤差ではなく、平らにぶつかる水の実際の損失である。
+    /// </remarks>
+    /// <param name="cells">1 m あたりの格子の数。</param>
+    public static (double Remaining, double Theory) FlatImpact(WaterSolverFactory create, int cells, double width, double height)
+    {
+        const double speed = 1, gap = 0.125;
+        var theory = 1.0;
+        for (var n = 1; n < 2000; n += 2)
+            theory -= 8 * width / height * Math.Tanh(n * Math.PI * height / width) / Math.Pow(n * Math.PI, 3);
+        double Inside(double depth) => Math.Clamp(depth * cells + 0.5, 0, 1);
+        using var solver = create(Box(cells, 1), FluidMaterial.Water with { Viscosity = 0 },
+            p => Inside(width / 2 - Math.Abs(p.X - 0.5)) * Inside(p.Z - gap) * Inside(gap + height - p.Z), _ => new(0, 0, -speed), default);
+        var first = solver.Totals()[0].KineticEnergy;
+        // 当たってから、少し後。側へ出た水が壁に届くより前。
+        while (solver.Time < gap / speed + 0.035)
+            solver.Step();
+        return (solver.Totals()[0].KineticEnergy / first, theory);
+    }
+
+    /// <summary>
     /// 粘い流体の中を落ちる球の終端速度 ÷ 理論。1辺 1 m、cells 格子の立方体を、壁の代わりに同じ球が並ぶ列の1区画とする。
     /// </summary>
     /// <remarks>球どうしの影響を含む厳密な級数がある（Theory.SphereArrayDrag）ので、ストークスの式と、囲まれることによる補正を同時に確かめられる。</remarks>

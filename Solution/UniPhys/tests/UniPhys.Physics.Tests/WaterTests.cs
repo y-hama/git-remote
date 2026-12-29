@@ -86,6 +86,17 @@ public sealed class WaterTests : IDisposable
         Assert.InRange(speed, 0, 1e-3);
     }
 
+    /// <summary>平らな水の塊が床にぶつかって失うエネルギーは、圧力の力積の理論と合う。</summary>
+    [Theory]
+    [InlineData(0.125)]
+    [InlineData(0.25)]
+    [InlineData(0.5)]
+    public void Water_hitting_a_floor_keeps_the_energy_the_impact_theory_leaves(double height)
+    {
+        var (remaining, theory) = WaterScenarios.FlatImpact(Single, 64, 0.25, height);
+        Assert.InRange(remaining - theory, -0.025, 0.01);
+    }
+
     [Fact]
     public void Water_sloshes_with_the_period_of_gravity_waves()
     {
