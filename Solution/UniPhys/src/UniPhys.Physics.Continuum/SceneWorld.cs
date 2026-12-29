@@ -352,7 +352,7 @@ public sealed class SceneWorld : IWorld
                 };
             }
         }
-        BuildCords(scene, motion is null || rigid.Length == 0 ? null : new RigidObstacles(motion, [.. rigid.Select(i => i.Body)], cordSpacing, null, double.PositiveInfinity));
+        BuildCords(scene, () => motion is null || rigid.Length == 0 ? null : new RigidObstacles(motion, [.. rigid.Select(i => i.Body)], cordSpacing, null, double.PositiveInfinity));
         grouped = [.. joints.Select(j => j.Node.Id).Where(id => scene.UnifiedRoot(id) is not null)];
         elasticPoses = [.. elastic.Select(i => scene.WorldPose(i.Node.Id))];
         // 太陽系のように遅い動きだけのシーンでは、長い刻みで進める。
@@ -677,9 +677,8 @@ public sealed class SceneWorld : IWorld
     /// <summary>押されても動きが変わらないように、計算の上で重くした剛体か。表示する量は、元の重さで数える。</summary>
     private bool Weighted(int body) => ruled.Any(r => !r.Ghost && r.Held && r.Id == (rigid[body].Group ?? rigid[body].Node.Id));
 
-    /// <summary>条件が置き直し続ける物か。動きが外から決まるので、ずれの基準の大きさには数えない。index は <see cref="Now"/> の順の番号。</summary>
-    /// <summary>力学の特性を持つひもを集める。obstacles は、触れたり端を留めたりする剛体。</summary>
-    private void BuildCords(Scene scene, RigidObstacles? obstacles)
+    /// <summary>力学の特性を持つひもを集める。touched は、触れたり端を留めたりする剛体を作る。形の距離の格子を作るので、ひもが無ければ呼ばない。</summary>
+    private void BuildCords(Scene scene, Func<RigidObstacles?> touched)
     {
         var made = new List<Cord>();
         var nodes = new List<(SceneObject, Vector3D)>();
@@ -696,6 +695,7 @@ public sealed class SceneWorld : IWorld
         }
         if (made.Count == 0)
             return;
+        var obstacles = touched();
         var air = surrounding.Kind switch
         {
             MediumKind.Vacuum => 0,
@@ -706,6 +706,7 @@ public sealed class SceneWorld : IWorld
         cordNodes = [.. nodes];
     }
 
+    /// <summary>条件が置き直し続ける物か。動きが外から決まるので、ずれの基準の大きさには数えない。index は <see cref="Now"/> の順の番号。</summary>
     private bool Prescribed(int index)
     {
         if (ruled.Length == 0 || index >= elastic.Length + rigid.Length + (fluid is null ? 0 : 1) && cords is not null)
