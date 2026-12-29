@@ -97,6 +97,8 @@ public sealed class UserWorld : ILearningWorld
                 var (d, a) = (p.Thrust.Direction, p.Thrust.At);
                 if (!(d.X * d.X + d.Y * d.Y + d.Z * d.Z > 1e-12f) || !float.IsFinite(d.X + d.Y + d.Z + a.X + a.Y + a.Z + p.Most + p.Thrust.Least) || p.Thrust.Least > p.Most)
                     throw new UserCodeException("Push と Spin の向き、点、大きさを確かめてください（向きは 0 にできません）");
+                if (p.Thrust.Blades is { } r && (!(r.Diameter > 0 && r.Ct > 0 && r.Cp >= 0 && r.Advance > (float)RotorSpec.Flat) || r.Turn is not (1 or -1) || p.Most <= 0))
+                    throw new UserCodeException("Rotor の大きさ、直径、係数、回る向き（1 か -1）を確かめてください");
                 if (p.Thrust.World && (a.X != 0 || a.Y != 0 || a.Z != 0))
                     throw new UserCodeException("力を加える点（atX、atY、atZ）は、物と一緒に回る力（world を付けない）にだけ指定できます");
             }
@@ -178,7 +180,8 @@ public sealed class UserWorld : ILearningWorld
                     var half = unit * ((p.Most - p.Thrust.Least) / 2.0 * Reserve);
                     var middle = unit * ((p.Most + p.Thrust.Least) / 2.0 * Reserve);
                     PushForce Of(Vector3D d) => p.Thrust.Spin ? new(Vector3D.Zero, d) : new(d, Vector3D.Cross(at, d));
-                    return (names.BodyIds[p.Body], p.Action, Of(half), Of(middle), p.Thrust.World);
+                    var rotor = p.Thrust.Blades is { } r ? new RotorSpec(r.Diameter, r.Ct, r.Cp, r.Advance, Math.Sign(r.Turn), r.Ground, at) : null;
+                    return (names.BodyIds[p.Body], p.Action, Of(half), Of(middle), p.Thrust.World, rotor);
                 })]);
             // 実際の流体では、始まりのばらつきは使わず、毎回シーンの初めから試す。
             if (!free && !fluid && setup.Variation is { } v)

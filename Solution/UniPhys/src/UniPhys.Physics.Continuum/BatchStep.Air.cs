@@ -28,7 +28,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
         }
     }
 
-    private static MediumData<T> MediumOf(in BatchCell<T, TMemory> c)
+    internal static MediumData<T> MediumOf(in BatchCell<T, TMemory> c)
     {
         var at = c.At.AirAt;
         return new()

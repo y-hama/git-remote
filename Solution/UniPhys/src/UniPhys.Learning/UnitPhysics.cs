@@ -14,7 +14,7 @@ internal interface IUnitPhysics : IDisposable
     void WritePoses(ArrayView<float> to);
     void Reset(ArrayView<int> marked);
     Action<ArrayView<JointGoal>> Commander(IReadOnlyList<(Guid Joint, JointControl Control, double Fastest, double Most)> goals);
-    Action<ArrayView<float>, int> Pusher(IReadOnlyList<(Guid Body, int Action, PushForce Swing, PushForce Middle, bool World)> pushes);
+    Action<ArrayView<float>, int> Pusher(IReadOnlyList<(Guid Body, int Action, PushForce Swing, PushForce Middle, bool World, RotorSpec? Rotor)> pushes);
     /// <summary>印の付いた世界の、物と関節の性質を変えるもの。</summary>
     Action<ArrayView<int>, ArrayView<float>> Scaler(IReadOnlyList<(Guid? Body, Guid? Joint, ScaledProperty Property)> slots);
     /// <summary>1つ目の世界の、物と「一体」グループの位置と向き。</summary>
@@ -31,7 +31,7 @@ internal sealed class BatchPhysics(SceneBatch batch) : IUnitPhysics
     public void WritePoses(ArrayView<float> to) => batch.WritePoses(to);
     public void Reset(ArrayView<int> marked) => batch.Reset(marked);
     public Action<ArrayView<JointGoal>> Commander(IReadOnlyList<(Guid Joint, JointControl Control, double Fastest, double Most)> goals) => batch.Commander(goals);
-    public Action<ArrayView<float>, int> Pusher(IReadOnlyList<(Guid Body, int Action, PushForce Swing, PushForce Middle, bool World)> pushes) => batch.Pusher(pushes);
+    public Action<ArrayView<float>, int> Pusher(IReadOnlyList<(Guid Body, int Action, PushForce Swing, PushForce Middle, bool World, RotorSpec? Rotor)> pushes) => batch.Pusher(pushes);
     public IEnumerable<(Guid Id, Pose Pose)> Poses() => batch.Poses(0);
     public IEnumerable<(Guid Id, BodyReport Report)> Reports() => batch.Reports(0);
     public void KeepTally() => batch.KeepTally();
@@ -121,10 +121,12 @@ internal sealed class FluidPhysics : IUnitPhysics
     };
 
     /// <summary>決まりは BatchExchange.Push と同じ。行動は ±1 にそろえ、物の向きの力は判断の時の向きで世界の向きに直し、同じ物への力は合計する。</summary>
-    public Action<ArrayView<float>, int> Pusher(IReadOnlyList<(Guid Body, int Action, PushForce Swing, PushForce Middle, bool World)> pushes)
+    public Action<ArrayView<float>, int> Pusher(IReadOnlyList<(Guid Body, int Action, PushForce Swing, PushForce Middle, bool World, RotorSpec? Rotor)> pushes)
     {
         if (pushes.Any(p => !world.Loadable(p.Body)))
             throw new BatchException("動かない物には、力を加えられません");
+        if (pushes.Any(p => p.Rotor is not null))
+            throw new BatchException("「流体で学ぶ」では、回る羽根（actions.Rotor）は、まだ使えません");
         var bodies = pushes.GroupBy(p => p.Body).ToArray();
         return (actions, stride) =>
         {

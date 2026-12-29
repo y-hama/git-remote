@@ -499,4 +499,20 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
         await Shot(page, "sample-2-確かめ");
         await page.GetByTestId("quick-pause").ClickAsync();
     }
+
+    [Fact]
+    public async Task 学習済みのドローンは再生で飛び_確かめタブで高さを見られる()
+    {
+        var page = await app.Open();
+        await app.Scenes.LoadSceneAsync(new() { Path = Path.Combine(AppFixture.Root.FullName, "scenes", "md-flyer.uniphys.json") });
+        await page.SetViewportSizeAsync(1280, 720);
+        await Expect(page.GetByTestId("node").First).ToBeVisibleAsync();
+        await page.GetByTestId("StatCheck").ClickAsync();
+        await page.GetByTestId("quick-play").ClickAsync();
+        await Expect(page.GetByTestId("stats")).ToContainTextAsync("ドローンの高さ", new() { Timeout = 25000 });
+        if (Environment.GetEnvironmentVariable("UNIPHYS_SHOTS") is { Length: > 0 })
+            await Task.Delay(40000);
+        await Shot(page, "flyer-1-確かめ");
+        await page.GetByTestId("autonomy-stop").ClickAsync();
+    }
 }
