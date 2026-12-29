@@ -1,0 +1,450 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Normal",
+  "medium": {
+    "kind": "Air",
+    "temperature": 288.15,
+    "pressure": 101325,
+    "density": 998.2,
+    "viscosity": 0.001002,
+    "flow": [
+      0,
+      0,
+      0
+    ],
+    "roughness": 0
+  },
+  "view": {
+    "activeCamera": null,
+    "showGrid": true,
+    "showAxes": false,
+    "ambientLight": false,
+    "indirectLight": true,
+    "autoExposure": true,
+    "surroundings": "Image",
+    "surroundingsLux": 300,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        0.28
+      ],
+      "distance": 1.5,
+      "azimuth": -1.35,
+      "elevation": 0.18,
+      "fov": 0.785
+    }
+  },
+  "nodes": [
+    {
+      "type": "object",
+      "id": "00000004-0000-0000-0000-000000000000",
+      "name": "床",
+      "position": [
+        0,
+        0,
+        -0.05
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.8,
+              0.6,
+              0.1
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.5,
+              0.5,
+              0.52
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "young": 100000000000.0,
+            "friction": 0.8
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000011-0000-0000-0000-000000000000",
+      "name": "左の柱",
+      "position": [
+        -0.35,
+        0,
+        0.25
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.04,
+              0.04,
+              0.5
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.35,
+              0.36,
+              0.4
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "young": 100000000000.0,
+            "friction": 0.6
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000012-0000-0000-0000-000000000000",
+      "name": "右の柱",
+      "position": [
+        0.35,
+        0,
+        0.25
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.04,
+              0.04,
+              0.5
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.35,
+              0.36,
+              0.4
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "young": 100000000000.0,
+            "friction": 0.6
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000013-0000-0000-0000-000000000000",
+      "name": "綱",
+      "position": [
+        0,
+        0,
+        0.49
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "cord",
+            "length": 0.72,
+            "radius": 0.006
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.8,
+              0.62,
+              0.3
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "elastic",
+            "density": 1100,
+            "young": 5000000,
+            "friction": 0.6,
+            "velocity": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000014-0000-0000-0000-000000000000",
+      "name": "垂らしたひも",
+      "position": [
+        0,
+        -0.14,
+        0.46
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "cord",
+            "length": 0.5,
+            "radius": 0.005
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.2,
+              0.45,
+              0.75
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "elastic",
+            "density": 1100,
+            "young": 5000000,
+            "friction": 0.6,
+            "velocity": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000015-0000-0000-0000-000000000000",
+      "name": "横棒",
+      "position": [
+        0,
+        -0.14,
+        0.34
+      ],
+      "rotation": [
+        0.7071067811865476,
+        0,
+        0,
+        0.7071067811865476
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "cylinder",
+            "radius": 0.02,
+            "height": 0.3
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.6,
+              0.6,
+              0.62
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "young": 100000000000.0,
+            "friction": 0.6
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000016-0000-0000-0000-000000000000",
+      "name": "球",
+      "position": [
+        0.06,
+        0,
+        0.75
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 0.05
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.75,
+              0.16,
+              0.1
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "rigid",
+            "density": 1100,
+            "young": 100000000000.0,
+            "friction": 0.6,
+            "velocity": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000003-0000-0000-0000-000000000000",
+      "name": "照明",
+      "position": [
+        -0.5,
+        -1,
+        1.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "light",
+          "values": {
+            "kind": "point",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "intensity": 0.5
+          }
+        }
+      ]
+    }
+  ],
+  "gravity": [
+    0,
+    0,
+    -9.80665
+  ]
+}
