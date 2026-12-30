@@ -24,7 +24,8 @@ public enum CheckBasis
 /// <param name="Value">基準の値か、式の係数。単位は SI。</param>
 /// <param name="Window">平均する時間 [s]。0 なら、その時刻の値。</param>
 /// <param name="From">この時刻より前は、比べない（初めの過渡を除く）[s]。</param>
-public sealed record Check(string Name, Guid Target, string Quantity, string Formula, double Value, CheckBasis Basis, string Source, double Window = 0, double From = 0);
+/// <param name="Until">この時刻より後は、比べない（実験の範囲を出た後を除く。斜面の端を過ぎた後など）[s]。0 なら終わりは無い。</param>
+public sealed record Check(string Name, Guid Target, string Quantity, string Formula, double Value, CheckBasis Basis, string Source, double Window = 0, double From = 0, double Until = 0);
 
 /// <summary>ある時刻の、確かめ1つの計算の値と基準の値。まだ求められなければ null。</summary>
 public readonly record struct CheckPoint(double? Computed, double? Expected)
@@ -48,6 +49,10 @@ public static class Checks
         ("groundForce", "固定した物が支える力", "Support force from fixed bodies", "N"),
         ("grip", "摩擦の力 ÷ 支える力", "Friction / support", ""),
         ("slip", "触れた点が滑る速さ", "Slip speed at contacts", "m/s"),
+        ("speed", "重心の速さ", "Speed of the center of mass", "m/s"),
+        ("travel", "進んだ道のり（重心）", "Distance travelled (center of mass)", "m"),
+        ("momentum", "運動量の大きさ", "Magnitude of momentum", "kg·m/s"),
+        ("period", "揺れの周期", "Period of swinging", "s"),
     ];
 
     public static readonly ImmutableArray<(string Key, string Ja, string En)> Formulas =
@@ -58,12 +63,15 @@ public static class Checks
         ("terminalSpeed", "つり合いの速さ √(2(m−ρV)g / ρACd)（値は Cd、球）", "Terminal speed (value = Cd, sphere)"),
         ("weight", "重さから浮力を引いた値 (m − ρV) g", "Weight minus buoyancy (m − ρV) g"),
         ("floatHeight", "浮き沈みのつり合いの高さ（アルキメデス）", "Archimedes equilibrium height"),
+        ("accelSpeed", "一定の加速度の速さ v0 + a t（値は a。止まった後は 0）", "Speed at constant acceleration (value = a)"),
+        ("accelTravel", "一定の加速度の道のり v0 t + a t²/2（値は a。止まった後は一定）", "Distance at constant acceleration (value = a)"),
+        ("initialMomentum", "初めの運動量（運動量の保存）", "Initial momentum (conservation)"),
     ];
 
     public static ValidationError? Validate(Scene scene, Check check) =>
         !scene.Nodes.ContainsKey(check.Target) ? Invalid("確かめる物がありません", "The checked object does not exist")
         : !Quantities.Any(q => q.Key == check.Quantity) || !Formulas.Any(f => f.Key == check.Formula) ? Invalid("確かめの量か式が正しくありません", "Unknown quantity or formula")
-        : !double.IsFinite(check.Value) || !(check.Window >= 0 && check.Window < 1e6) || !(check.From >= 0 && check.From < 1e9) ? Invalid("確かめの値が正しくありません", "The check values are invalid")
+        : !double.IsFinite(check.Value) || !(check.Window >= 0 && check.Window < 1e6) || !(check.From >= 0 && check.From < 1e9) || !(check.Until >= 0 && check.Until < 1e9) ? Invalid("確かめの値が正しくありません", "The check values are invalid")
         : check.Name.Length is 0 or > 100 || check.Source.Length > 300 ? Invalid("確かめの名前か出どころの長さが正しくありません", "The name or source length is invalid")
         : null;
 
@@ -96,6 +104,8 @@ public sealed class CheckRunner
     private readonly (double Sum, double Last, double Value)[] integrals;
     private readonly double?[] floats;
     private readonly CheckPoint[] points;
+    /// <summary>揺れの確かめごとの、初めの回る向き、前の時刻と向きの成分、折り返した時刻。</summary>
+    private readonly (Vector3D Axis, double Time, double Along, List<double> Turns)[] swings;
 
     /// <param name="scene">時刻0のシーン。</param>
     public CheckRunner(Scene scene)
@@ -105,6 +115,7 @@ public sealed class CheckRunner
         integrals = new (double, double, double)[checks.Length];
         floats = [.. checks.Select(c => c.Formula == "floatHeight" ? Archimedes.Height(scene, c.Target) : null)];
         points = new CheckPoint[checks.Length];
+        swings = [.. checks.Select(_ => (Vector3D.Zero, 0.0, 0.0, new List<double>()))];
     }
 
     public IReadOnlyList<CheckPoint> Points => points;
@@ -115,6 +126,11 @@ public sealed class CheckRunner
         for (var i = 0; i < checks.Length; i++)
         {
             var check = checks[i];
+            if (check.Until > 0 && time > check.Until)
+            {
+                points[i] = default;
+                continue;
+            }
             var computed = Measure(i, check, time, view);
             points[i] = new(computed, time >= check.From ? Expect(i, check, time, view) : null);
         }
@@ -131,6 +147,28 @@ public sealed class CheckRunner
         double A = 0, B = 0;
         switch (check.Quantity)
         {
+            case "speed" or "momentum" or "travel":
+                var (momentum, mass) = Momentum(members, view);
+                if (mass <= 0)
+                    return null;
+                var amount = check.Quantity == "momentum" ? momentum.Length : momentum.Length / mass;
+                if (check.Quantity != "travel" && check.Window <= 0)
+                    return amount;
+                var (total, before, previous) = integrals[i];
+                if (list.Count > 0)
+                    total += (amount + previous) / 2 * (time - before);
+                integrals[i] = (total, time, amount);
+                if (check.Quantity == "travel")
+                {
+                    // 道のりは、初めからの積み上げ。
+                    if (list.Count == 0)
+                        list.Add((time, 0, 0));
+                    return total;
+                }
+                A = total;
+                break;
+            case "period":
+                return body is null ? null : Period(i, time, body.AngularVelocity);
             case "height" when check.Window <= 0:
                 return pose.Position.Z;
             // 平均する時間があれば、高さを時間で積み上げて、その間の平均を出す（揺れ続ける物の、つり合いの位置を見る）。
@@ -187,13 +225,42 @@ public sealed class CheckRunner
         {
             "fallSpeed" => (a0 - A) / span,
             "slant" => Math.Atan2(Math.Abs(A - a0), b0 - B) * 180 / Math.PI,
-            "height" or "sideSpeed" or "spin" => (A - a0) / span,
+            "height" or "sideSpeed" or "spin" or "speed" or "momentum" => (A - a0) / span,
             "turnRate" => (A - a0) / span / (2 * Math.PI),
             "groundForce" => (A - a0) / span,
             "grip" or "slip" => A - a0 > 1e-12 ? (B - b0) / (A - a0) : null,
             _ => null,
         };
         return result;
+    }
+
+    private static (Vector3D Momentum, double Mass) Momentum(IEnumerable<SceneObject> members, WorldView view)
+    {
+        var (sum, mass) = (Vector3D.Zero, 0.0);
+        foreach (var m in members)
+            if (m.Trait(TraitKeys.Dynamics)?.Text("model") != "fixed" && view.Bodies.GetValueOrDefault(m.Id) is { Mass: > 0 } b)
+                (sum, mass) = (sum + b.Velocity * b.Mass, mass + b.Mass);
+        return (sum, mass);
+    }
+
+    /// <summary>回る向きが2回折り返すまでを1周期とする。折り返した時刻は、前後の時刻の間を直線で補う。</summary>
+    private double? Period(int i, double time, Vector3D spin)
+    {
+        var (axis, before, previous, turns) = swings[i];
+        if (axis.Length == 0)
+        {
+            // 止まった状態から始まる揺れは、初めて動いた向きを基準にする。
+            if (spin.Length > 1e-6)
+                swings[i] = (spin * (1 / spin.Length), time, spin.Length, turns);
+            return null;
+        }
+        var along = spin.X * axis.X + spin.Y * axis.Y + spin.Z * axis.Z;
+        if (along == 0)
+            return turns.Count > 2 ? turns[^1] - turns[^3] : null;
+        if (along * previous < 0)
+            turns.Add(before + (time - before) * previous / (previous - along));
+        swings[i] = (axis, time, along, turns);
+        return turns.Count > 2 ? turns[^1] - turns[^3] : null;
     }
 
     private static double AirDensity(Scene scene) => scene.Medium.Pressure / (287.05287 * scene.Medium.Temperature);
@@ -229,6 +296,18 @@ public sealed class CheckRunner
                 var rho = scene.Medium.Kind == MediumKind.Air ? AirDensity(scene) : scene.Medium.Density;
                 var weight = (mass - rho * 4 / 3 * Math.PI * radius * radius * radius) * g;
                 return Math.Sign(weight) * Math.Sqrt(2 * Math.Abs(weight) / (rho * Math.PI * radius * radius * check.Value));
+            case "accelSpeed" or "accelTravel" or "initialMomentum":
+                var start = Vector3D.Zero;
+                foreach (var m in members.Where(m => m.Trait(TraitKeys.Dynamics)?.Text("model") != "fixed"))
+                    start += (m.Trait(TraitKeys.Dynamics)?.Vector("velocity") ?? Vector3D.Zero) * (view.Bodies.GetValueOrDefault(m.Id)?.Mass ?? 0);
+                mass = members.Where(m => m.Trait(TraitKeys.Dynamics)?.Text("model") != "fixed").Sum(m => view.Bodies.GetValueOrDefault(m.Id)?.Mass ?? 0);
+                if (mass <= 0)
+                    return null;
+                if (check.Formula == "initialMomentum")
+                    return start.Length;
+                var (v0, a) = (start.Length / mass, check.Value);
+                var moving = a < 0 ? Math.Min(time, v0 / -a) : time;
+                return check.Formula == "accelSpeed" ? Math.Max(0, v0 + a * moving) : v0 * moving + a * moving * moving / 2;
             default:
                 return null;
         }

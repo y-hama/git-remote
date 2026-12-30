@@ -1,0 +1,322 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Normal",
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": false,
+    "indirectLight": true,
+    "autoExposure": false,
+    "exposureStops": -0.77,
+    "surroundings": "Sky",
+    "surroundingsLux": 300,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        1.0
+      ],
+      "distance": 3.6,
+      "azimuth": -1.5708,
+      "elevation": 0.12,
+      "fov": 0.785
+    }
+  },
+  "timeScale": 1,
+  "gravity": [
+    0,
+    0,
+    -9.80665
+  ],
+  "medium": {
+    "kind": "Vacuum",
+    "temperature": 288.15,
+    "pressure": 101325,
+    "density": 998.2,
+    "viscosity": 0.001002,
+    "flow": [
+      0,
+      0,
+      0
+    ],
+    "roughness": 0
+  },
+  "nodes": [
+    {
+      "type": "object",
+      "id": "c0000002-0000-0000-0000-000000000002",
+      "name": "支点の振り子（球）",
+      "position": [
+        -1.2,
+        0,
+        0.9339745962155613
+      ],
+      "rotation": [
+        0,
+        0.25881904510252074,
+        0,
+        0.9659258262890683
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 0.08
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.8,
+              0.55,
+              0.12
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "rigid",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "density": 7800,
+            "friction": 0.5,
+            "restitution": 0.3,
+            "young": 200000000000.0,
+            "poisson": 0.3,
+            "support": "pivot",
+            "pivot": [
+              0,
+              0,
+              1.0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "c0000002-0000-0000-0000-000000000003",
+      "name": "軸受け",
+      "position": [
+        0.7,
+        0.12,
+        1.8
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.1,
+              0.06,
+              0.1
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.35,
+              0.37,
+              0.4
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "density": 1000,
+            "friction": 0.5,
+            "restitution": 0.3,
+            "young": 200000000000.0,
+            "poisson": 0.3
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "c0000002-0000-0000-0000-000000000004",
+      "name": "関節の振り子（棒）",
+      "position": [
+        0.44999999999999996,
+        0,
+        1.3669872981077806
+      ],
+      "rotation": [
+        0,
+        0.25881904510252074,
+        0,
+        0.9659258262890683
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.06,
+              0.06,
+              1.0
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.1,
+              0.3,
+              0.75
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "rigid",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "density": 1000,
+            "friction": 0.5,
+            "restitution": 0.3,
+            "young": 200000000000.0,
+            "poisson": 0.3
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "c0000002-0000-0000-0000-000000000005",
+      "name": "軸",
+      "position": [
+        0.7,
+        0,
+        1.8
+      ],
+      "rotation": [
+        0.7071067811865475,
+        0,
+        0,
+        0.7071067811865476
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "joint",
+          "values": {
+            "cone": 0.7853981633974483,
+            "coneRange": "free",
+            "contact": "pass",
+            "damping": 0,
+            "far": 0.5,
+            "first": "c0000002-0000-0000-0000-000000000003",
+            "force": 1000,
+            "high": 0.7853981633974483,
+            "kind": "hinge",
+            "low": -0.7853981633974483,
+            "near": -0.5,
+            "second": "c0000002-0000-0000-0000-000000000004",
+            "shiftDamping": 0,
+            "shiftMotor": "off",
+            "shiftRange": "free",
+            "shiftSpeed": 0.5,
+            "speed": 6.283185307179586,
+            "torque": 60,
+            "turnMotor": "off",
+            "turnRange": "free",
+            "control": "none",
+            "brake": 0,
+            "fix": "on"
+          }
+        }
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "name": "球の振り子の周期",
+      "target": "c0000002-0000-0000-0000-000000000002",
+      "quantity": "period",
+      "formula": "",
+      "value": 2.04395,
+      "basis": "Exact",
+      "source": "剛体の振り子（真空、振れ幅 30°）: T = 2π√(I/mgd) / AGM(1, cos15°) = 2.04395 s",
+      "window": 0,
+      "from": 0,
+      "until": 0
+    },
+    {
+      "name": "棒の振り子の周期（関節）",
+      "target": "c0000002-0000-0000-0000-000000000004",
+      "quantity": "period",
+      "formula": "",
+      "value": 1.667496,
+      "basis": "Exact",
+      "source": "剛体の振り子（真空、振れ幅 30°）: T = 2π√(I/mgd) / AGM(1, cos15°) = 1.66750 s",
+      "window": 0,
+      "from": 0,
+      "until": 0
+    }
+  ]
+}

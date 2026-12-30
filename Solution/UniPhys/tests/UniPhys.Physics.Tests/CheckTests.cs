@@ -57,6 +57,19 @@ public sealed class CheckTests(ITestOutputHelper output) : IDisposable
         Assert.InRange(points[2].Computed!.Value, 0.001, 0.2);
     }
 
+    /// <summary>車の加速と制動、斜面、振り子、衝突の見本は、理論の線に合う。</summary>
+    [Theory]
+    [InlineData("ck-drive", 2.0, 0.005)]
+    [InlineData("ck-brake", 2.0, 0.005)]
+    [InlineData("ck-slope", 2.0, 0.001)]
+    [InlineData("ck-pendulum", 4.0, 0.001)]
+    [InlineData("ck-collide", 1.5, 0.001)]
+    public void Experiment_samples_follow_the_theory(string name, double time, double tolerance)
+    {
+        var points = Run(Sample(name), time);
+        Assert.All(points, p => Assert.InRange(p.Error!.Value, -tolerance, tolerance));
+    }
+
     /// <summary>平均する時間のある高さの確かめは、揺れ続ける物のつり合いの高さを示す。</summary>
     [Fact]
     public void A_height_check_with_a_window_averages_out_bobbing()

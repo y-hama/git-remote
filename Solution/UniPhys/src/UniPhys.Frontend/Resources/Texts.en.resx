@@ -661,6 +661,7 @@
   <data name="CheckSource" xml:space="preserve"><value>Source</value></data>
   <data name="CheckWindow" xml:space="preserve"><value>Averaging time [s]</value></data>
   <data name="CheckFrom" xml:space="preserve"><value>Compare from [s]</value></data>
+  <data name="CheckUntil" xml:space="preserve"><value>Compare until [s] (0 = no end)</value></data>
   <data name="CheckValue" xml:space="preserve"><value>Value (SI) or coefficient</value></data>
   <data name="CheckQuantity" xml:space="preserve"><value>Quantity</value></data>
   <data name="CheckFormula" xml:space="preserve"><value>Reference</value></data>

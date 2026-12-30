@@ -605,7 +605,7 @@ message CheckOption { string key = 1; Text name = 2; string unit = 3; }
 // 確かめの今の値。まだ求められない値は無し
 message CheckValue { optional double computed = 1; optional double expected = 2; }
 // 答えのわかる量の確かめ1つ。basis は 0 が厳密、1 が理論、2 が実測、3 が上限
-message CheckData { string name = 1; string target = 2; string quantity = 3; string formula = 4; double value = 5; int32 basis = 6; string source = 7; double window = 8; double from = 9; }
+message CheckData { string name = 1; string target = 2; string quantity = 3; string formula = 4; double value = 5; int32 basis = 6; string source = 7; double window = 8; double from = 9; double until = 10; }
 // 温度の色の範囲 [K]
 // 周りの媒質。kind は 0 が真空、1 が大気、2 が一様な流体
 message Medium {
