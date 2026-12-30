@@ -14,6 +14,7 @@ public sealed class SteeringTests
     {
         var board = Board(new CommandSpec("goal", CommandKind.Point, (-1, -1, 0.6f), (1, 1, 1.8f)));
         board.Hold("", new(1, 0, 0, false), MathF.PI / 2);
+        Assert.Equal(1.2f, board.States[0].Value.Z, 3);
         board.Steer("", (0, 0, 1.2f), 0.5f);
         Assert.Equal(0.5f, board.States[0].Value.Y, 3);
         board.Steer("", (0, 0, 1.2f), 5);

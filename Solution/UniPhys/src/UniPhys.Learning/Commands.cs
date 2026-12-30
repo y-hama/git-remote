@@ -26,7 +26,7 @@ public sealed record CommandSpec(string Name, CommandKind Kind, (float X, float 
 
     /// <summary>人が与える前の値。範囲の中央。場所は、体と重ならないように前（+X）へ寄せる。</summary>
     public (float X, float Y, float Z) Default => Kind == CommandKind.Point
-        ? (High.X / 2, (Low.Y + High.Y) / 2, Low.Z)
+        ? (High.X / 2, (Low.Y + High.Y) / 2, (Low.Z + High.Z) / 2)
         : ((Low.X + High.X) / 2, (Low.Y + High.Y) / 2, (Low.Z + High.Z) / 2);
 
     public (float X, float Y, float Z) Clamp((float X, float Y, float Z) v) =>
