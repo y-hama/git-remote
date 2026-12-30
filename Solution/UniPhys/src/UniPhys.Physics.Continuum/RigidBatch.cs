@@ -516,7 +516,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
     {
         var time = Get(world, at.SumAt + BatchStep<T, TReal, KernelMemory>.SupportTime);
         return [.. Enumerable.Range(0, Count(world, BatchStep<T, TReal, KernelMemory>.OldCount)).Select(k =>
-            (Vector(world, at.OldAt + k * 7), Get(world, at.OldAt + k * 7 + 3) / time))];
+            (Vector(world, at.OldAt + k * BatchSize.Old), Get(world, at.OldAt + k * BatchSize.Old + 3) / time))];
     }
 
     /// <summary>物体が属する、動くまとまりの、引力の源としての今の状態。</summary>
@@ -980,7 +980,7 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         at.RuleWhole = Take(rules * BatchSize.RuleWhole);
         (at.BodyWhole, at.PartWhole, at.WayWhole, at.PairWhole) = (Take(bodies * BatchSize.BodyWhole), Take(parts * BatchSize.PartWhole), Take(ways * 2), Take(0));
         next = 0;
-        (at.MotionAt, at.DriveAt, at.SumAt, at.OldAt) = (Take(bodies * BatchSize.Motion), Take(bodies * BatchSize.Drive), Take(BatchStep<T, TReal, KernelMemory>.Sums), Take(contacts * 7));
+        (at.MotionAt, at.DriveAt, at.SumAt, at.OldAt) = (Take(bodies * BatchSize.Motion), Take(bodies * BatchSize.Drive), Take(BatchStep<T, TReal, KernelMemory>.Sums), Take(contacts * BatchSize.Old));
         (at.KeptRateAt, at.OldBiasAt, at.OldMassAt) = (Take(ways), Take(ways), Take(ways * span));
         at.LoadAt = Take(bodies * 2);
         at.CarriedAt = Take(samples > 0 ? parts * BatchSize.Carried : 0);

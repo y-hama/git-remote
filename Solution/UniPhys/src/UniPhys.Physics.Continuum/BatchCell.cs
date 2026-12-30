@@ -86,7 +86,9 @@ internal static class BatchSize
     /// （重心に働く力と、重心のまわりのモーメント。世界の向きの3つずつ）。
     /// </summary>
     public const int Order = 15, Push = 9;
-    public const int Contact = 21, Spring = 15, Driven = 9, Point = 10;
+    public const int Contact = 24, Spring = 15, Driven = 9, Point = 10;
+    /// <summary>次の刻みへ持ち越す、触れた点1つの値: 位置3、支える力積、摩擦の力積3、柔らかい時の支える力積と摩擦の力積3。</summary>
+    public const int Old = 11;
     public const int ContactWhole = 5, SpringWhole = 1, DrivenWhole = 4;
     /// <summary>1組の物体の間で、途中に持つ点の数の上限。</summary>
     public const int MostPoints = 96;
