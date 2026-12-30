@@ -769,6 +769,8 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         await Expect(Node(page, "鉄球")).ToBeVisibleAsync();
         await page.GetByTestId("inspect-scene").ClickAsync();
         await page.GetByTestId("group-lighting").ClickAsync();
+        // 見本は写真を使わないので、画像の周りの光は、ここで選ぶ。
+        await page.GetByTestId("surroundings").SelectOptionAsync("Image");
         await Expect(page.GetByTestId("surroundings-image")).ToHaveValueAsync("room-lobby");
         await page.GetByTestId("surroundings-image").SelectOptionAsync("outdoor-venice");
         await Expect(page.GetByTestId("surroundings-image")).ToHaveValueAsync("outdoor-venice");

@@ -10,7 +10,7 @@
     "ambientLight": false,
     "indirectLight": true,
     "autoExposure": true,
-    "surroundings": "Image",
+    "surroundings": "Sky",
     "surroundingsLux": 300,
     "showHeat": true,
     "freeCamera": {
