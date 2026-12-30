@@ -11,7 +11,8 @@ using UniPhys.Rendering;
 namespace UniPhys.Backend;
 
 /// <summary>
-/// 一回の実行で、すべてのシーンの速さと、GPU の結果が CPU と合うかを測り、前の版と比べる報告を作る。
+/// 一回の実行で、シーンの速さと、GPU の結果が CPU と合うかを測り、前の版と比べる報告を作る。
+/// 省くと index.json で quick を付けた代表のシーンだけを短く測り、all ですべてのシーンを測る。
 /// シーンごとに別のプロセスで測るので、1つのシーンで落ちても残りは続く。測り方はシーンによらず、シーンの名前をコードに書かない。
 /// </summary>
 public static class Measurement
@@ -20,6 +21,11 @@ public static class Measurement
     /// <summary>GPU と CPU を比べるために進めるステップの数の上限と、進める時間の上限 [s]。</summary>
     private const int CompareSteps = 60;
     private const double CompareBudget = 30;
+    /// <summary>代表だけを測る時の、比べるために進める時間と、速さを測る時間の上限 [s]。</summary>
+    private const double QuickCompareBudget = 5, QuickSpeedBudget = 1;
+    public const double QuickComparisonSeconds = QuickCompareBudget;
+    /// <summary>すべてのシーンを測る時の指定。</summary>
+    public const string Everything = "all";
     /// <summary>世界を並べて測る時の、世界の数と、測る時間 [s]。</summary>
     private const int ManyWorlds = 256;
     private const double ManyBudget = 2;
@@ -39,16 +45,19 @@ public static class Measurement
     /// <param name="Cpu">CPU の物理の1ステップ [s]。</param>
     /// <param name="Many">世界を並べた時の、全世界で1秒に進む歩数。並べられないシーンは null。</param>
     public sealed record SceneResult(string Scene, SpeedTest.Timing? Speed = null, double? Cpu = null, double? Many = null, Agreement? Agreement = null,
-        string? CpuImage = null, string? GpuImage = null, List<string>? Failures = null);
+        string? CpuImage = null, string? GpuImage = null, List<string>? Failures = null, double? Seconds = null);
 
-    public sealed record Result(string Made, string Commit, string Gpu, string Processor, string Only, int Total, List<SceneResult> Scenes);
+    public sealed record Result(string Made, string Commit, string Gpu, string Processor, string Only, int Total, List<SceneResult> Scenes, bool Quick = false);
 
     public static int Run(string folder, string only, string? output, bool cpuOnly)
     {
         Console.OutputEncoding = Encoding.UTF8;
         output = Path.GetFullPath(output ?? Path.Combine(Path.GetDirectoryName(DeviceSettings.DefaultPath)!, "measure", DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture)));
         Directory.CreateDirectory(output);
-        var files = Directory.GetFiles(folder, "*.uniphys.json").Where(f => Path.GetFileName(f).Contains(only, StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).ToList();
+        var quick = only.Length == 0;
+        if (only.Equals(Everything, StringComparison.OrdinalIgnoreCase))
+            only = "";
+        var files = Files(folder, only, quick);
         if (files.Count == 0)
         {
             Console.WriteLine($"「{only}」を含むシーンがありません");
@@ -62,16 +71,18 @@ public static class Measurement
             gpu = physics.Kind == DeviceKind.Cpu && rendering.Kind == DeviceKind.Cpu ? "" : $"物理 {physics.Name}（{physics.Kind}）、描画 {rendering.Name}（{rendering.Kind}）";
         }
         var result = new Result(DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), Commit(folder), gpu,
-            $"{Environment.MachineName} / {Environment.ProcessorCount} スレッド", only, files.Count, []);
+            $"{Environment.MachineName} / {Environment.ProcessorCount} スレッド", only, files.Count, [], quick);
         var earlier = Earlier(output, result);
         Console.WriteLine(gpu.Length == 0 ? "GPU が使えないので、CPU だけを測ります。" : $"GPU: {gpu}");
-        Console.WriteLine($"{files.Count} 個のシーンを測ります。途中で閉じても、そこまでの報告は残ります。\n出力先: {output}\n");
+        Console.WriteLine($"{(quick ? $"代表の {files.Count} 個のシーンを測ります（すべて測るには {Everything} を付けます）" : $"{files.Count} 個のシーンを測ります")}。途中で閉じても、そこまでの報告は残ります。\n出力先: {output}\n");
         var clock = Stopwatch.StartNew();
         for (var i = 0; i < files.Count; i++)
         {
             var name = Path.GetFileName(files[i]).Replace(".uniphys.json", "");
             Console.Write($"[{i + 1}/{files.Count}] {name} ... ");
-            var measured = Child(files[i], Path.Combine(output, "one.json"), cpuOnly, name);
+            var started = clock.Elapsed.TotalSeconds;
+            var measured = Child(files[i], Path.Combine(output, "one.json"), cpuOnly, quick, name);
+            measured = measured with { Seconds = clock.Elapsed.TotalSeconds - started };
             result.Scenes.Add(measured);
             Console.WriteLine(measured.Failures is { Count: > 0 } f ? $"失敗あり: {f[0]}" : "完了");
             // 1つ終わるごとに書き直すので、途中で止まっても結果が残る。
@@ -81,6 +92,17 @@ public static class Measurement
         File.Delete(Path.Combine(output, "one.json"));
         Console.WriteLine($"\n{clock.Elapsed.TotalMinutes:F0} 分で終わりました。報告: {Path.Combine(output, "report.html")}");
         return 0;
+    }
+
+    /// <summary>測るシーンのファイル。代表は、フォルダの index.json が決める。印が1つも無ければ、すべて測る。</summary>
+    public static List<string> Files(string folder, string only, bool quick)
+    {
+        var files = Directory.GetFiles(folder, "*.uniphys.json").Where(f => Path.GetFileName(f).Contains(only, StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).ToList();
+        if (!quick)
+            return files;
+        var catalog = Catalog.Read(folder);
+        var chosen = files.Where(f => catalog.Quick(Path.GetFileName(f))).ToList();
+        return chosen.Count > 0 ? chosen : files;
     }
 
     /// <summary>同じ PC と同じ GPU で、前に測った結果を古い順に返す。</summary>
@@ -105,14 +127,14 @@ public static class Measurement
         return found;
     }
 
-    private static SceneResult Child(string scene, string output, bool cpuOnly, string name)
+    private static SceneResult Child(string scene, string output, bool cpuOnly, bool quick, string name)
     {
         File.Delete(output);
         var start = new ProcessStartInfo(Environment.ProcessPath!);
         // dotnet から dll を起動した時は、dll の場所も渡す。
         if (Path.GetFileNameWithoutExtension(Environment.ProcessPath!) == "dotnet")
             start.ArgumentList.Add(typeof(Measurement).Assembly.Location);
-        foreach (var argument in new[] { $"--measure-one={Path.GetFullPath(scene)}", $"--out={output}", $"--cpu={cpuOnly}", $"--folder={Path.GetDirectoryName(Path.GetFullPath(scene))}", $"--contentRoot={AppContext.BaseDirectory}" })
+        foreach (var argument in new[] { $"--measure-one={Path.GetFullPath(scene)}", $"--out={output}", $"--cpu={cpuOnly}", $"--quick={quick}", $"--folder={Path.GetDirectoryName(Path.GetFullPath(scene))}", $"--contentRoot={AppContext.BaseDirectory}" })
             start.ArgumentList.Add(argument);
         using var process = Process.Start(start)!;
         string? ended = null;
@@ -137,7 +159,7 @@ public static class Measurement
     }
 
     /// <summary>1つのシーンを測って、JSON に書く。段階ごとに書き足し、途中で落ちてもそこまでを残す。</summary>
-    public static void RunOne(string file, string output, bool cpuOnly)
+    public static void RunOne(string file, string output, bool cpuOnly, bool quick = false)
     {
         var result = new SceneResult(Path.GetFileName(file).Replace(".uniphys.json", ""), Failures: []);
         void Save() => File.WriteAllText(output, JsonSerializer.Serialize(result, Json));
@@ -178,7 +200,7 @@ public static class Measurement
             var clock = Stopwatch.StartNew();
             var spent = new Stopwatch();
             var first = TimeSpan.Zero;
-            for (; steps < CompareSteps && world.Halt is null && (steps < 2 || clock.Elapsed.TotalSeconds < CompareBudget); steps++)
+            for (; steps < CompareSteps && world.Halt is null && (steps < 2 || clock.Elapsed.TotalSeconds < (quick ? QuickCompareBudget : CompareBudget)); steps++)
             {
                 spent.Start();
                 world.Step();
@@ -194,7 +216,7 @@ public static class Measurement
             if (other is not null)
                 result = result with { Agreement = Compare(steps, reference, other.Look()) };
         });
-        Try("速さの測定", () => result = result with { Speed = SpeedTest.Time(chosen, scene, meshes, result.Scene) });
+        Try("速さの測定", () => result = result with { Speed = SpeedTest.Time(chosen, scene, meshes, result.Scene, budget: quick ? QuickSpeedBudget : SpeedTest.Budget) });
         if (reference is not null)
             Try("描画の比較", () =>
             {

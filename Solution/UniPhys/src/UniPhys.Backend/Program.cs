@@ -39,7 +39,7 @@ if (builder.Configuration["measure"] is { } chosen)
 }
 if (builder.Configuration["measure-one"] is { } one)
 {
-    Measurement.RunOne(one, builder.Configuration["out"]!, cpuOnly);
+    Measurement.RunOne(one, builder.Configuration["out"]!, cpuOnly, builder.Configuration.GetValue<bool>("quick"));
     return;
 }
 if (builder.Configuration["speed"] is { } only)

@@ -22,7 +22,7 @@
 | 起動だけ | `run.bat` | `scripts/run.sh` |
 | デモの速さを測る（画面は開かない） | `run.bat -Speed` | `scripts/run.sh --speed` |
 | 同じデモをたくさん並べた時の速さを測る（画面は開かない） | `run.bat -Many` | `scripts/run.sh --many` |
-| 速さと、GPU と CPU の結果の一致をまとめて測り、前回と比べる報告を作る（ビルドから） | `scripts\measure.bat` をダブルクリック | `scripts/run.sh --measure` |
+| 速さと、GPU と CPU の結果の一致をまとめて測り、前回と比べる報告を作る（ビルドから）。省くと代表のシーンだけを短く測り、`all` ですべて測る | `scripts\measure.bat` をダブルクリック（すべては `scripts\measure.bat all`） | `scripts/run.sh --measure`（すべては `--measure all`） |
 
 一度もビルドしていない時は、起動せずに知らせます。ビルドの後にソースが変わっている時も知らせ、Enter を押すと前回ビルドしたまま起動します。ビルドは、UniPhys の画面を閉じてから行ってください。
 

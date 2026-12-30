@@ -36,18 +36,19 @@ public static class MeasurementPage
             small{color:#666;display:block}img{width:240px;display:block}
             </style></head><body><h1>UniPhys の測定</h1>
             """);
+        // 代表だけの回とすべての回が混ざるので、シーンごとに、そのシーンを測った前回と最初と比べる。
         var previous = earlier.Count > 0 ? earlier[^1] : null;
         var first = earlier.Count > 1 ? earlier[0] : null;
         static string Label(Measurement.Result r) => $"{r.Made}（版 {r.Commit}）";
         html.Append($"<p>今回: {Text(Label(now))}<br>{Text(now.Processor)}<br>GPU: {Text(now.Gpu.Length > 0 ? now.Gpu : "使っていない")}</p>");
         html.Append(previous is null
             ? "<p><b>この PC の初めての測定です。</b>次に測ると、今回との差が出ます。</p>"
-            : $"<p>各欄の下の % は、前回 {Text(Label(previous))} との差{(first is null ? "" : $"と、最初の {Text(Label(first))} との差")}です。緑は速くなった、赤は遅くなった値です。同じ版でも数%は揺れます。</p>");
+            : $"<p>各欄の下の % は、前回 {Text(Label(previous))} との差{(first is null ? "" : $"と、最初の {Text(Label(first))} との差")}です（そのシーンを測っていない回は飛ばします）。緑は速くなった、赤は遅くなった値です。同じ版でも数%は揺れます。</p>");
 
         var failed = now.Scenes.Count(s => s.Failures is { Count: > 0 });
         var compared = now.Scenes.Where(s => s.Agreement is not null).ToList();
         var different = compared.Count(s => Differs(s.Agreement!));
-        html.Append($"<h2>まとめ</h2><p>測ったシーン {now.Scenes.Count} / {now.Total}{(now.Only.Length > 0 ? $"（名前に「{Text(now.Only)}」を含むもの）" : "")}。失敗のあったシーン {failed}。");
+        html.Append($"<h2>まとめ</h2><p>{(now.Quick ? "代表のシーンを短く測りました。" : "")}測ったシーン {now.Scenes.Count} / {now.Total}{(now.Only.Length > 0 ? $"（名前に「{Text(now.Only)}」を含むもの）" : "")}。失敗のあったシーン {failed}。");
         html.Append(now.Gpu.Length == 0 ? "GPU が無いので、GPU と CPU は比べていません。"
             : compared.Count == 0 ? "GPU と CPU を比べられたシーンはありません。"
             : $"GPU と CPU を比べたシーン {compared.Count}、そのうち違いが大きいもの {different}。");
@@ -68,8 +69,9 @@ public static class MeasurementPage
             {
                 var value = item.Value(scene);
                 html.Append($"<td>{Number(value)}");
-                foreach (var (label, other) in new[] { ("前回", previous), ("最初", first) })
-                    if (value is { } v && other?.Scenes.FirstOrDefault(s => s.Scene == scene.Scene) is { } before && item.Value(before) is { } b && b != 0)
+                var had = earlier.Select(r => r.Scenes.FirstOrDefault(s => s.Scene == scene.Scene)).OfType<Measurement.SceneResult>().ToList();
+                foreach (var (label, before) in new[] { ("前回", had.Count > 0 ? had[^1] : null), ("最初", had.Count > 1 ? had[0] : null) })
+                    if (value is { } v && before is not null && item.Value(before) is { } b && b != 0)
                     {
                         var change = (v / b - 1) * 100;
                         var mood = Math.Abs(change) < 5 ? "" : change < 0 == item.Smaller ? "fast" : "slow";
@@ -91,6 +93,8 @@ public static class MeasurementPage
             <li>赤い欄は、位置の差が {Measurement.PositionMark * 1000} mm、エネルギーの差が {Measurement.EnergyMark * 100}%、色の差（0〜255 の平均）が {Measurement.ImageMark} のどれかを超えたものです。合格の基準ではなく、調べる順の目印です。激しくぶつかるシーンや水は、小さな丸めの違いが広がることもあります。</li>
             <li>位置とエネルギーは、GPU と CPU を同じ格子の細かさ（CPU の標準）にして、同じ数だけ進めて比べます。速さは、GPU の標準の細かさで測ります。色は、CPU で計算した同じ状態を、両方で描いて比べます。</li>
             <li>CPU も単精度の同じ式です。両方が同じように間違っている所は、この比較ではわかりません。</li>
+            <li>「決めた速さに対する割合」は、シーンの再生の速さ（スローなど）を含みます。10分の1のスローのシーンは、時間刻み ÷ 1ステップの時間の10倍になります。</li>
+            <li>代表だけを短く測る回は、比べるために進める時間（{Measurement.QuickComparisonSeconds} 秒まで）と速さを測る時間が短いので、重いシーンは差を見るステップの数が少なくなります。</li>
             <li>「—」は、その測り方が当てはまらないか、測れなかったものです。</li>
             </ul></body></html>
             """));

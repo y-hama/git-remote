@@ -3,7 +3,7 @@
 #   UNIPHYS_BROWSER で使うブラウザ（Chrome 系）を指定する。UNIPHYS_NO_BROWSER=1 でブラウザを開かず、UNIPHYS_CPU=1 で GPU を使わない。
 # 画面を開かずに、デモの速さを測る: scripts/run.sh --speed [シーンの名前の一部]
 # 同じデモをたくさん並べた時の速さを測る: scripts/run.sh --many [シーンの名前の一部]
-# 速さと、GPU と CPU の結果の一致をまとめて測り、前回と比べる報告を作る: scripts/run.sh --measure [シーンの名前の一部]
+# 速さと、GPU と CPU の結果の一致をまとめて測り、前回と比べる報告を作る: scripts/run.sh --measure [all | シーンの名前の一部]（省くと代表のシーンだけを短く測る）
 set -euo pipefail
 scene=""
 speed=""

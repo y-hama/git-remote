@@ -5,11 +5,11 @@ namespace UniPhys.Backend;
 
 /// <summary>
 /// フォルダの index.json に書いた、ファイルやフォルダの題名と説明。どのフォルダにも置け、置かなければ名前だけで並ぶ。
-/// 1件は { "file": 名前, "ja": 題名, "en": 題名, "noteJa": 説明, "noteEn": 説明 }。
+/// 1件は { "file": 名前, "ja": 題名, "en": 題名, "noteJa": 説明, "noteEn": 説明 }。シーンには "quick": true で、測定の代表の印を付けられる。
 /// </summary>
 internal sealed class Catalog
 {
-    private sealed record Entry(string File, string? Ja, string? En, string? NoteJa, string? NoteEn);
+    private sealed record Entry(string File, string? Ja, string? En, string? NoteJa, string? NoteEn, bool Quick = false);
 
     private readonly List<Entry> entries;
 
@@ -32,6 +32,9 @@ internal sealed class Catalog
     }
 
     public int Order(string name) => entries.FindIndex(e => name.Equals(e.File, StringComparison.OrdinalIgnoreCase)) is >= 0 and var i ? i : int.MaxValue;
+
+    /// <summary>測定で、代表として短い測り方に入れるか。</summary>
+    public bool Quick(string name) => entries.Any(e => e.Quick && name.Equals(e.File, StringComparison.OrdinalIgnoreCase));
 
     public FileEntry Describe(FileEntry file)
     {

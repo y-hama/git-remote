@@ -1,7 +1,7 @@
 ﻿# ビルド済みの UniPhys を起動し、専用の画面で開く。ビルドはしない（build.bat で行う）。画面を閉じると、すべて終わる。直下の run.bat から呼ばれる。使い方: run.bat [シーンファイル] [-Cpu] [-NoBrowser]
 # 画面を開かずに、デモの速さを測る: run.bat -Speed [シーンの名前の一部] [-Cpu]
 # 同じデモをたくさん並べた時の速さを測る: run.bat -Many [シーンの名前の一部] [-Cpu]
-# 速さと、GPU と CPU の結果の一致をまとめて測り、前回と比べる報告を作る: run.bat -Measure [シーンの名前の一部]（scripts\measure.bat はビルドから行う）
+# 速さと、GPU と CPU の結果の一致をまとめて測り、前回と比べる報告を作る: run.bat -Measure [all | シーンの名前の一部]（省くと代表のシーンだけを短く測る。scripts\measure.bat はビルドから行う）
 param([string]$Scene = "", [switch]$Cpu, [switch]$NoBrowser, [switch]$Speed, [switch]$Many, [switch]$Measure)
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
