@@ -54,7 +54,7 @@ public static class Arrangement
     public const int MostRepeats = 1000;
 
     /// <summary>
-    /// 選んだ物(全体を1つの塊とする)を、軸ごとの数と間隔の格子に複製する。間隔が 0 の軸は、塊の大きさを間隔にする。
+    /// 選択オブジェクト(全体を1つの塊とする)を、軸ごとの数と間隔の格子に複製する。間隔が 0 の軸は、塊の大きさを間隔にする。
     /// </summary>
     /// <exception cref="SceneEditException">選んでいないか、数が多すぎる。</exception>
     public static IEnumerable<SceneEdit> Repeat(Scene scene, IReadOnlyList<Guid> ids, int countX, int countY, int countZ, Vector3D pitch, Func<string, Mesh?> meshes)

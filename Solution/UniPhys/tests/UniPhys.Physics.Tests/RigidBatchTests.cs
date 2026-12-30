@@ -17,7 +17,7 @@ public sealed class RigidBatchTests : IDisposable
 
     public void Dispose() => devices.Dispose();
 
-    // ---- 場面の部品 ----
+    // ---- シーンの部品 ----
 
     private static ContinuumBody Body(SolidShape shape, Pose pose, double friction = 0.5, double restitution = 1, Vector3D velocity = default, Vector3D spin = default, bool still = false)
     {
@@ -254,7 +254,7 @@ public sealed class RigidBatchTests : IDisposable
     public void Matches_the_solver_for_one_world(string name)
     {
         var (gravity, bodies, joints, time) = scenes[name];
-        // 画面の計算。関節のある場面は、画面も同じ解き方を使う（ScreenBatch）。
+        // 画面の計算。関節のあるシーンは、画面も同じ解き方を使う（ScreenBatch）。
         using IRigidMotion one = joints.Length > 0 ? new ScreenBatch(bodies, [.. bodies.Select((_, i) => i)], gravity, joints)
             : new RigidSolver(bodies, [.. bodies.Select(_ => 0.01)], gravity: gravity, joints: joints);
         using var many = new RigidBatch<double, Fp64>(Accelerator, 2, bodies, gravity: gravity, joints: joints);

@@ -44,7 +44,7 @@ public sealed class SceneWorldTests : IDisposable
             Edit(new SceneEdit.SetProperty(id, TraitKeys.Lifetime, "end", new PropertyValue.Text("at")), new SceneEdit.SetProperty(id, TraitKeys.Lifetime, "disappear", new PropertyValue.Real(end)));
     }
 
-    /// <summary>途中で現れる物と消える物がある場面の時系列は、すべての物の列を持ち、無い時刻の欄は空になる。</summary>
+    /// <summary>途中で現れる物と消える物があるシーンの時系列は、すべての物の列を持ち、無い時刻の欄は空になる。</summary>
     [Fact]
     public void The_series_leaves_cells_empty_while_a_body_is_absent()
     {

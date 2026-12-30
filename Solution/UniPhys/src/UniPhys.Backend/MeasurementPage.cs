@@ -88,7 +88,7 @@ public static class MeasurementPage
         html.Append("</table></div>");
         html.Append(string.Create(CultureInfo.InvariantCulture, $"""
             <h2>読み方</h2><ul>
-            <li>赤い欄は、位置の差が {Measurement.PositionMark * 1000} mm、エネルギーの差が {Measurement.EnergyMark * 100}%、色の差（0〜255 の平均）が {Measurement.ImageMark} のどれかを超えたものです。合格の基準ではなく、調べる順の目印です。激しくぶつかる場面や水は、小さな丸めの違いが広がることもあります。</li>
+            <li>赤い欄は、位置の差が {Measurement.PositionMark * 1000} mm、エネルギーの差が {Measurement.EnergyMark * 100}%、色の差（0〜255 の平均）が {Measurement.ImageMark} のどれかを超えたものです。合格の基準ではなく、調べる順の目印です。激しくぶつかるシーンや水は、小さな丸めの違いが広がることもあります。</li>
             <li>位置とエネルギーは、GPU と CPU を同じ格子の細かさ（CPU の標準）にして、同じ数だけ進めて比べます。速さは、GPU の標準の細かさで測ります。色は、CPU で計算した同じ状態を、両方で描いて比べます。</li>
             <li>CPU も単精度の同じ式です。両方が同じように間違っている所は、この比較ではわかりません。</li>
             <li>「—」は、その測り方が当てはまらないか、測れなかったものです。</li>

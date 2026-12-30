@@ -4,7 +4,7 @@ using UniPhys.Rendering;
 
 namespace UniPhys.Backend;
 
-/// <summary>物体を囲む直方体。選んだ物の枠と、範囲で囲んで選ぶ時の判定に使う。</summary>
+/// <summary>物体を囲む直方体。選択オブジェクトの枠と、範囲で囲んで選ぶ時の判定に使う。</summary>
 public static class SelectionBoxes
 {
     /// <summary>id の物体(グループは中の全部)を囲む直方体。形が無ければ null。</summary>

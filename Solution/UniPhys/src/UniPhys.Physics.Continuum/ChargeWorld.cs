@@ -5,7 +5,7 @@ using UniPhys.Physics.Fields;
 namespace UniPhys.Physics.Continuum;
 
 /// <summary>
-/// 磁石とコイルの場の中を飛ぶ荷電粒子。粒子が場面を横切る時間は、物体が動くよりはるかに短いので、ほかの物体は止まっているとみなす。
+/// 磁石とコイルの場の中を飛ぶ荷電粒子。粒子がシーンを横切る時間は、物体が動くよりはるかに短いので、ほかの物体は止まっているとみなす。
 /// </summary>
 public sealed class ChargeWorld : IWorld
 {

@@ -3,7 +3,7 @@ using UniPhys.Core;
 
 namespace UniPhys.Api.Tests;
 
-/// <summary>場面を作る時の置き方と、まとめて扱う操作。</summary>
+/// <summary>シーンを作る時の置き方と、まとめて扱う操作。</summary>
 public sealed class EditorTests : IDisposable
 {
     private readonly Backend backend = new();

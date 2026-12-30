@@ -142,7 +142,7 @@ internal static class PhysicsVerification
             return $"{mass:E1}、{gain:P2}、{fill:F4}、{left:P0}";
         });
 
-        // 水と剛体。cells は、球の場面では箱の1辺あたりの格子の数とする。
+        // 水と剛体。cells は、球のシーンでは箱の1辺あたりの格子の数とする。
         IFluidSolver Together(FluidGrid grid, FluidMaterial material, Func<Vector3D, double> fill, Func<Vector3D, Vector3D> velocity, Vector3D acceleration, IWaterBodies bodies) =>
             new WaterSolver<float, Fp32>(accelerator, grid, material, fill, velocity, acceleration, bodies);
         foreach (var n in new[] { cells / 2, cells * 3 / 4, cells })

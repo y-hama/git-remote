@@ -220,7 +220,7 @@ public sealed class SceneWorld : IWorld
             if (motion is null)
             {
                 solids = new(own, sizes, group, gravity, joints: [.. joints.Select(j => j.Joint)]);
-                // 気体を計算している場面では、気体が媒質の代わりになる。流体の中の分は、流体の計算が力を働かせる。
+                // 気体を計算しているシーンでは、気体が媒質の代わりになる。流体の中の分は、流体の計算が力を働かせる。
                 solids.Surround(surrounding, fluid?.Shape.Min ?? default, fluid?.Shape.Max ?? default);
                 motion = solids;
             }
@@ -242,7 +242,7 @@ public sealed class SceneWorld : IWorld
             // 描画のための表面。
             Surface[] outlines = [.. elastic.Select(i => BodySurface.Of(i.Node, scene.WorldPose(i.Node.Id), meshes, size))];
             var obstacles = motion is null ? null : new RigidObstacles(motion, [.. rigid.Select(i => i.Body)], size, remote, RigidLimit.LongestStep(all));
-            // 網目で解けるのは、まだ、すべての弾性体の形が戻り、熱、電気と磁気、出入り、条件の動きが無い場面である。物どうしの引力が効く、重力の無い宇宙の場面は格子で解く。
+            // 網目で解けるのは、まだ、すべての弾性体の形が戻り、熱、電気と磁気、出入り、条件の動きが無いシーンである。物どうしの引力が効く、重力の無い宇宙のシーンは格子で解く。
             var shaped = createField is null && gravity != Vector3D.Zero && elastic.All(i => !SceneRules.Ruled(i.Node) && Lifetime.Of(i.Node) == Lifetime.Always && !SceneMagnets.Is(i.Node) && i.Body.Charge == 0)
                 && rigid.Concat(elastic).All(i => i.Node.Trait(TraitKeys.Heat) is null)
                 && rigid.All(i => i.Shape.HalfThickness >= size);
@@ -975,7 +975,7 @@ public sealed class SceneWorld : IWorld
         return most;
     }
 
-    /// <summary>網目の弾性体の接触で生じる、エネルギーの誤差。水や気体の無い場面では、場面全体の誤差がほぼこれになる。</summary>
+    /// <summary>網目の弾性体の接触で生じる、エネルギーの誤差。水や気体の無いシーンでは、シーン全体の誤差がほぼこれになる。</summary>
     private IEnumerable<Approximation> ContactLoss(double error)
     {
         if (field is not FemField || water is not null || gases is not null)
@@ -1292,7 +1292,7 @@ public sealed class SceneWorld : IWorld
         var given = holding - held;
         var (inMomentum, inAngular) = (outMomentum + applied.Momentum - given.Momentum, outAngular + applied.AngularMomentum - given.AngularMomentum);
         var inEnergy = applied.Energy + work - given.Energy;
-        // 静止した場面では、基準の大きさが丸めの大きさになる。倍精度の丸めが積もりうる大きさ（ε × 刻みの数 × 元の量）より小さい差は 0 とし、
+        // 静止したシーンでは、基準の大きさが丸めの大きさになる。倍精度の丸めが積もりうる大きさ（ε × 刻みの数 × 元の量）より小さい差は 0 とし、
         // 基準は、外とやりとりした大きさ（重力の力積と、その腕の長さ）より小さくしない。
         static double Ratio(double change, double scale, double noise) => double.IsNaN(change) ? double.NaN : Math.Abs(change) <= noise ? 0 : change / Math.Max(scale, noise);
         var rounding = (double.BitIncrement(1) - 1) * Math.Max(1, steps);

@@ -4,7 +4,7 @@ namespace UniPhys.Physics.Validation;
 
 public delegate IFluidSolver FluidSolverFactory(FluidGrid grid, FluidMaterial material, Func<Vector3D, FluidPoint> initial, Vector3D acceleration);
 
-/// <summary>流体の合格基準（docs/plan/M2.md の G-10、G-11）を測る場面。cells は代表長さの半分あたりの格子の数。</summary>
+/// <summary>流体の合格基準（docs/plan/M2.md の G-10、G-11）を測るシーン。cells は代表長さの半分あたりの格子の数。</summary>
 public static class FluidScenarios
 {
     /// <summary>気体の比熱比、隔膜の左右の状態、比べる時刻。隔膜の片側の長さを 0.5 とする（Sod の問題）。</summary>

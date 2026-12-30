@@ -3,7 +3,7 @@ using UniPhys.Physics.Continuum;
 
 namespace UniPhys.Physics.Tests;
 
-/// <summary>条件で出入りし、動く物がある場面でも、系の外との出入りを差し引いて保存則を確かめる。</summary>
+/// <summary>条件で出入りし、動く物があるシーンでも、系の外との出入りを差し引いて保存則を確かめる。</summary>
 public sealed partial class SceneRuleTests
 {
     /// <summary>倍精度の丸めの大きさ（√ε）。解き方と帳簿が正しければ、残る差はこの大きさまでになる。</summary>

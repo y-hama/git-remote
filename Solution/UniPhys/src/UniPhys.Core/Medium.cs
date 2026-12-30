@@ -4,7 +4,7 @@ namespace UniPhys.Core;
 public enum MediumKind { Vacuum, Air, Uniform }
 
 /// <summary>
-/// 場面の「周りの媒質」。格子で計算しない空気や水で、物体には式で求めた力（浮力、抗力、揚力、回転への抵抗）として働く。
+/// シーンの「周りの媒質」。格子で計算しない空気や水で、物体には式で求めた力（浮力、抗力、揚力、回転への抵抗）として働く。
 /// 媒質の側は物体に押しのけられず、物体どうしの風よけも無い。
 /// </summary>
 public sealed record Medium(MediumKind Kind)

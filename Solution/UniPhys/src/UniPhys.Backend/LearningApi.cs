@@ -389,7 +389,7 @@ public sealed class LearningApi(Engine engine, IConfiguration configuration) : L
             {
                 Message = new()
                 {
-                    Ja = "この学習結果は、今の場面と違う周りの媒質で学んでいます。動きが悪くなることがあります。同じ媒質にするか、学び直してください",
+                    Ja = "この学習結果は、今のシーンと違う周りの媒質で学んでいます。動きが悪くなることがあります。同じ媒質にするか、学び直してください",
                     En = "This result was trained in a different surrounding medium and may perform worse. Use the same medium or train again",
                 },
             };

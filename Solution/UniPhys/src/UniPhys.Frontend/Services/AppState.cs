@@ -557,7 +557,7 @@ public sealed partial class AppState : BackgroundService
 
     public Task DeleteSelected() => CanEdit && Selected.Length > 0 ? Edit(new EditItem { Delete = new() { Ids = { Selected } } }) : Task.CompletedTask;
 
-    /// <summary>選んだ物を元の隣へ複製し、写しを選ぶ。続けて動かしたり、変えたりできるように。</summary>
+    /// <summary>選択オブジェクトを元の隣へ複製し、写しを選ぶ。続けて動かしたり、変えたりできるように。</summary>
     public async Task DuplicateSelected()
     {
         if (!CanEdit || Selected.Length == 0)
@@ -571,12 +571,12 @@ public sealed partial class AppState : BackgroundService
     private async Task SelectCopies(string[] copies)
     {
         await RefreshScene();
-        // ほかの選んだ物の中にある物は、写しが別の ID になるので、外れる。
+        // ほかの選択オブジェクトの中にある物は、写しが別の ID になるので、外れる。
         if (copies.Where(id => Node(id) is not null).ToImmutableArray() is { Length: > 0 } made)
             await SelectAll(made);
     }
 
-    /// <summary>今の選択を、描画領域に伝える。最後に選んだ物がハンドルを持ち、ほかの物は一緒に動く。</summary>
+    /// <summary>今の選択を、描画領域に伝える。最後に選択オブジェクトがハンドルを持ち、ほかの物は一緒に動く。</summary>
     private ViewRequest SelectionView() => new() { Selection = Selected.LastOrDefault() ?? "", AlsoSelected = { Selected.SkipLast(1) } };
 
     /// <summary>物を選ぶ操作の回数。同じ物を選び直した時も増える。</summary>
@@ -602,7 +602,7 @@ public sealed partial class AppState : BackgroundService
     /// <summary>次に「追加」で加える物を置く位置。描画領域を右クリックした所。null なら、空いた所に置く。</summary>
     public Vec3? AddPoint { get; set; }
 
-    /// <summary>何も無いシーンから、地面と地球の重力のある場面を始める。</summary>
+    /// <summary>何も無いシーンから、地面と地球の重力のあるシーンを始める。</summary>
     public async Task StartOnGround()
     {
         await RefreshSamples();
@@ -724,7 +724,7 @@ public sealed partial class AppState : BackgroundService
         Changed?.Invoke();
     }
 
-    /// <summary>選んだ物の全体が見える所へ、カメラを動かす。</summary>
+    /// <summary>選択オブジェクトの全体が見える所へ、カメラを動かす。</summary>
     public Task FitView() => Call(view.MoveCameraAsync(new() { Kind = CameraInput.Types.Kind.Fit }));
 
     public Task<Result?> SetView(ViewRequest request) => Call(view.SetViewAsync(request));
@@ -759,7 +759,7 @@ public sealed partial class AppState : BackgroundService
         Changed?.Invoke();
     }
 
-    /// <summary>選んだ物を1つの Structure にまとめ、調整できる項目を選ぶ画面を出す。</summary>
+    /// <summary>選択オブジェクトを1つの Structure にまとめ、調整できる項目を選ぶ画面を出す。</summary>
     public async Task MakeStructure(string name)
     {
         var single = Selected.Length == 1 && PrimaryNode is { IsGroup: true };
@@ -849,7 +849,7 @@ public sealed partial class AppState : BackgroundService
     /// <summary>開いてほしいプロパティのタブと、頼んだ回数。同じ状態を複数の画面が見るので、画面ごとに、自分がまだ従っていないかを回数で見分ける。</summary>
     public (int Number, string Trait) WantedTab { get; private set; }
 
-    /// <summary>選んだ物を関節でつなぎ、加えた関節を選択する。相手、位置、軸はバックエンドが決める。</summary>
+    /// <summary>選択オブジェクトを関節でつなぎ、加えた関節を選択する。相手、位置、軸はバックエンドが決める。</summary>
     public Task Connect(string kind) => Connect([.. Selected], kind, false);
 
     private async Task Connect(string[] ids, string kind, bool allowReset)

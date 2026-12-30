@@ -35,7 +35,7 @@ public sealed class JointPoser
 
     public static bool IsFixed(SceneNode node) => node is SceneObject { IsFixedJoint: true };
 
-    /// <summary>選んだ関節、選んだグループの中の関節と、選んだ物につながる関節。</summary>
+    /// <summary>選んだ関節、選んだグループの中の関節と、選択オブジェクトにつながる関節。</summary>
     public static IReadOnlyList<Guid> Touching(Scene scene, IEnumerable<Guid> ids)
     {
         var chosen = ids.Where(scene.Nodes.ContainsKey).SelectMany(id => scene.Subtree(scene.UnifiedRoot(id) ?? id)).Select(n => n.Id).ToHashSet();

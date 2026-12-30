@@ -184,7 +184,7 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         var page = await app.Open();
         async Task<LocatorBoundingBoxResult> Box(string id) => (await page.GetByTestId(id).BoundingBoxAsync())!;
         var (tree, viewport, stats, inspector) = (await Box("tree"), await Box("viewport"), await Box("stats"), await Box("inspector"));
-        // 左が一覧、中央が描画領域と下の欄、右が選んだ物と場面の欄。
+        // 左が一覧、中央が描画領域と下の欄、右が選択オブジェクトとシーンの欄。
         Assert.True(tree.X < viewport.X && viewport.Y < stats.Y && viewport.X < inspector.X);
         Assert.True(viewport.Width > 400 && inspector.X + inspector.Width <= 1000);
 
@@ -1116,7 +1116,7 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         await Expect(page.GetByTestId("joint.low")).ToBeDisabledAsync();
     }
 
-    /// <summary>選んだ物を Structure にして、調整する項目を選び、編集画面で部品を足し引きする。</summary>
+    /// <summary>選択オブジェクトを Structure にして、調整する項目を選び、編集画面で部品を足し引きする。</summary>
     [Fact]
     public async Task Structure_is_made_adjusted_and_edited()
     {

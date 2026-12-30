@@ -51,7 +51,7 @@ public sealed record DetailMeasure(int Level)
 }
 
 /// <summary>
-/// 同じ場面を、細かさを変えて時刻0から計算し、速さと誤差を測る。どの物理の計算にも使える。
+/// 同じシーンを、細かさを変えて時刻0から計算し、速さと誤差を測る。どの物理の計算にも使える。
 /// </summary>
 /// <remarks>
 /// いちばん細かい段階を先に、決めた時間だけ進める。ほかの段階は同じシミュレーション時刻まで進め、
@@ -69,7 +69,7 @@ public static class DetailStudy
     /// <param name="synchronize">デバイスの計算が終わるのを待つ。</param>
     /// <param name="finest">測る、いちばん細かい段階。</param>
     /// <param name="budget">いちばん細かい段階を進める、実際の時間 [s]。</param>
-    /// <returns>測り終えた順（細かい順）の結果。格子を使わない場面では、Grids が空の1件だけ。</returns>
+    /// <returns>測り終えた順（細かい順）の結果。格子を使わないシーンでは、Grids が空の1件だけ。</returns>
     public static IEnumerable<DetailMeasure> Run(Func<int, IWorld> make, Action synchronize, int finest, double budget, CancellationToken cancel = default)
     {
         Reference? reference = null;
