@@ -4,7 +4,7 @@
 
 ## 水を速くする小さな試作（2026-12-30、確認待ち）
 
-格子ボルツマン法を試作して今の解き方と比べた（[verification/water-speed-prototype.md](verification/water-speed-prototype.md)）。GPU では約20〜40倍の見込み（未確認）だが、波が強く弱まる。今の解き方は GPU が CPU 4コアと同じ程度の速さで、先に原因を直すことを勧める。次はユーザの判断待ち。
+格子ボルツマン法を試作して今の解き方と比べた（[verification/water-speed-prototype.md](verification/water-speed-prototype.md)）。GPU では約20〜40倍の見込み（未確認）だが、波が強く弱まる。今の解き方は GPU が CPU 4コアと同じ程度の速さで、先に原因を直すことを勧める。進め方は、今の解き方の GPU の遅さを直す方を選んだ。区画の合計を作らないカーネルを、GPU では1スレッド1格子にした（CPU と PoCL の6場面でビット単位で一致、実機は未測定）。今朝の実機の値は `mb-time-water` 996 ms、`mb-water-soft` 1566 ms/フレーム。残り: 実機で前後を比べ、カーネルごとの内訳を取って次の原因を探す。
 
 ## 車・斜面・振り子・衝突を理論と比べる（2026-12-30、確認待ち）
 
