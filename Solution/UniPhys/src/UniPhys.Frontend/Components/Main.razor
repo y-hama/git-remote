@@ -65,6 +65,13 @@ else
 
     private bool Coding => App.Status?.Learning?.Editing == true && App.CodeTab;
 
+    protected override void OnInitialized()
+    {
+        // 画面を開き直した時は、小窓を閉じた状態から始める。
+        App.ShowPopup(null);
+        base.OnInitialized();
+    }
+
     protected override async Task OnAfterRenderAsync(bool first)
     {
         if (first)

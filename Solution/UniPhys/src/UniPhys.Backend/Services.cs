@@ -973,8 +973,6 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
             void Number(string ja, string en, Dimension dimension, double? v) => Item(ja, en, dimension, v is { } a ? [a] : []);
             Vector("位置（ワールド）", "Position (world)", Dimension.Length, pose.Position);
             Vector("回転（ワールド）", "Rotation (world)", Dimension.Angle, pose.Rotation.ToEuler());
-            if (s.World is { } now && Trail.CenterOf(s.Scene, now, id) is { } center)
-                Vector("重心（ワールド）", "Center of mass (world)", Dimension.Length, center);
             var body = s.World?.Bodies.GetValueOrDefault(id);
             var moves = s.Scene.Nodes[id] is SceneGroup { Unified: true } || (s.Scene.Nodes[id] as SceneObject) is { } o && o.Trait(TraitKeys.Shape) is not null && o.Trait(TraitKeys.Dynamics) is not null && o.Trait(TraitKeys.Electromagnetism)?.Text("role") is not ("particle" or "antenna");
             if (moves)

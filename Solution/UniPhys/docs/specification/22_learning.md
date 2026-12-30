@@ -184,7 +184,7 @@ Project.md §2.1 F-25、F-26 と D-222〜D-225 の具体。体の動かし方を
 | 順 | 関数 | 呼ぶ時 | 書くこと | 無い時 |
 | --- | --- | --- | --- | --- |
 | 1 | `Actions(ActionSpace actions)` | 最初に1回 | `actions.Angle(関節, range, maxTorque)`、`actions.Torque(関節, maxTorque)`、`actions.Push(物, maxForce, …)`、`actions.Spin(物, maxTorque, …)` | 実行できない |
-| 2 | `Commands(CommandSpace commands)` | 最初に1回 | `commands.Value(名前, min, max)`、`commands.Direction(名前, range)`、`commands.Point(名前, x, y, height)`、`commands.ChangeEvery(秒)` | 指示なし |
+| 2 | `Commands(CommandSpace commands)` | 最初に1回 | `commands.Value(名前, min, max)`、`commands.Direction(名前, range)`、`commands.Point(名前, x, y, height, top)`（top は省ける。指定すると高さを height〜top で選ぶ）、`commands.ChangeEvery(秒)` | 指示なし |
 | 3 | `Reset(TrialStart start)` | 試しを始めるたび | `start.Randomize(体, jointAngle, height, speed, heading)`、`start.Shift(x, y, 物…)` | ばらつきなし |
 | 4 | `See(Pixels image, ref Features features)` | 判断のたび、カメラごと | 画像を数値にする | 画像の値なし |
 | 5 | `Observe(Unit unit, ref Observation observation)` | 判断のたび | 方策に見せる値 | 実行できない |
@@ -252,7 +252,7 @@ Project.md §2.1 F-25、F-26 と D-222〜D-225 の具体。体の動かし方を
 | --- | --- | --- | --- |
 | `commands.Value(名前, min, max)` | `unit.Command(名前)`（数） | min〜max | 中央 |
 | `commands.Direction(名前, range)` | `unit.Direction(名前)`（水平で長さ 1） | +X から ±range [rad] | +X |
-| `commands.Point(名前, x, y, height)` | `unit.Point(名前)`（ワールド座標） | 原点の ±x、±y [m]、高さ height | (x/2, 0, height) |
+| `commands.Point(名前, x, y, height, top)`（top は省ける。指定すると高さを height〜top で選ぶ） | `unit.Point(名前)`（ワールド座標） | 原点の ±x、±y [m]、高さ height | (x/2, 0, height) |
 
 - 指示は 16 個まで。学習中は試しを始めるたびに、世界ごとに選ぶ。`ChangeEvery(秒)` を書けば試しの途中でも選び直す。乱数の種が同じなら同じ並びになる。
 - 方策に指示を知らせるには、`Observe` で値を加える（体から見た向きに直すと学びやすい）。

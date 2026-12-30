@@ -679,6 +679,24 @@ public sealed partial class AppState : BackgroundService
     /// <summary>操作方法の一覧を出している。</summary>
     public bool Helping { get; private set; }
 
+    /// <summary>開いている小窓（設定のまとまりや、材質エディタ）の名前。無ければ null。同時に開くのは1つ。</summary>
+    public string? Popup { get; private set; }
+
+    public void ShowPopup(string? key)
+    {
+        Popup = key;
+        Changed?.Invoke();
+    }
+
+    /// <summary>材質エディタを開いた元の項目。設計した材質を、その場で使えるようにする。</summary>
+    public (string Node, string Trait, string Property)? MaterialTarget { get; private set; }
+
+    public void ShowMaterialEditor(string node, string trait, string property)
+    {
+        MaterialTarget = (node, trait, property);
+        ShowPopup("materials");
+    }
+
     public void ShowHelp(bool shown)
     {
         Helping = shown;
@@ -707,6 +725,8 @@ public sealed partial class AppState : BackgroundService
             CloseResults();
         else if (OutputDialog is not null)
             _ = ShowOutput(null);
+        else if (Popup is not null)
+            ShowPopup(null);
     }
 
     public async Task Select(string? id, bool toggle = false)

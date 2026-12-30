@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
   <resheader name="version"><value>2.0</value></resheader>
@@ -552,7 +552,6 @@
   <data name="FrictionReset" xml:space="preserve"><value>Clear</value></data>
   <data name="FrictionSource" xml:space="preserve"><value>Source of measured values (Engineering ToolBox)</value></data>
   <data name="FrictionNone" xml:space="preserve"><value>Choose materials for bodies to see the friction of each pair here</value></data>
-  <data name="SceneMaterials" xml:space="preserve"><value>Materials of this scene</value></data>
   <data name="SceneMaterialsHint" xml:space="preserve"><value>Materials you create are saved with the scene</value></data>
   <data name="MaterialName" xml:space="preserve"><value>Name</value></data>
   <data name="MaterialDensity" xml:space="preserve"><value>Density</value></data>
@@ -678,4 +677,20 @@
   <data name="TrailAhead" xml:space="preserve"><value>later</value></data>
   <data name="TrailHere" xml:space="preserve"><value>center of mass now, with a line down to height 0</value></data>
   <data name="TrailDetail" xml:space="preserve"><value>Ticks every {0} s. Straight lines between records (estimated error {1})</value></data>
+  <data name="AmbientShort" xml:space="preserve"><value>Ambient</value></data>
+  <data name="GridShort" xml:space="preserve"><value>Grid</value></data>
+  <data name="AxesShort" xml:space="preserve"><value>Axes</value></data>
+  <data name="HeatShort" xml:space="preserve"><value>Heat</value></data>
+  <data name="TrailShort" xml:space="preserve"><value>Trail</value></data>
+  <data name="Lighting" xml:space="preserve"><value>Light and image</value></data>
+  <data name="PairCount" xml:space="preserve"><value>{0} pairs</value></data>
+  <data name="MaterialEditor" xml:space="preserve"><value>Material editor</value></data>
+  <data name="MaterialOwn" xml:space="preserve"><value>This scene</value></data>
+  <data name="MaterialBuiltIn" xml:space="preserve"><value>Built-in materials cannot be changed. Copy one to make your own.</value></data>
+  <data name="MaterialCopy" xml:space="preserve"><value>Make a copy</value></data>
+  <data name="MaterialCopyName" xml:space="preserve"><value>Copy of {0}</value></data>
+  <data name="MaterialUse" xml:space="preserve"><value>Use on selection</value></data>
+  <data name="MaterialSaveUse" xml:space="preserve"><value>Save and use</value></data>
+  <data name="MaterialUnsaved" xml:space="preserve"><value>Not saved yet.</value></data>
+  <data name="MaterialPickHint" xml:space="preserve"><value>Pick a material on the left or make a new one.</value></data>
 </root>

@@ -1,8 +1,8 @@
-@inherits AppComponent
+﻿@inherits AppComponent
 @using System.Globalization
-@* 使っている材質の組の摩擦係数と、このシーンの材質。 *@
+@* 使っている材質の組の摩擦係数。材質そのものは、材質エディタで作る。 *@
 
-<h3>@L["Friction"]<InfoMark Text="@L["FrictionHint"]" /></h3>
+<p class="hint">@L["Friction"]<InfoMark Text="@L["FrictionHint"]" /></p>
 @if (App.Scene?.Frictions.Count > 0)
 {
     <div class="materials" data-testid="friction-pairs">
@@ -33,27 +33,6 @@ else
     <p class="hint">@L["FrictionNone"]</p>
 }
 
-<h3>@L["SceneMaterials"]<InfoMark Text="@L["SceneMaterialsHint"]" /></h3>
-<div class="materials" data-testid="scene-materials">
-    @foreach (var material in App.Scene?.Materials.Where(m => m.Custom) ?? [])
-    {
-        var id = $"material-{material.Key}";
-        <details class="material" data-testid="material" @key="material.Key">
-            <summary>@material.Name.Ja</summary>
-            <div class="field">
-                <label for="@($"{id}-name")">@L["MaterialName"]</label>
-                <input id="@($"{id}-name")" data-testid="@($"{id}-name")" value="@material.Name.Ja" disabled="@Running" @onchange="e => Save(material, m => m.Name = new() { Ja = (string)e.Value!, En = (string)e.Value! })" />
-            </div>
-            <ValueEditor Id="@($"{id}-density")" Label="@L["MaterialDensity"]" Unit="density" Real="material.Density" Disabled="Running" OnReal="v => Save(material, m => m.Density = v)" />
-            <ValueEditor Id="@($"{id}-young")" Label="@L["MaterialYoung"]" Unit="pascal" Real="material.Young" Disabled="Running" OnReal="v => Save(material, m => m.Young = v)" />
-            <ValueEditor Id="@($"{id}-poisson")" Label="@L["MaterialPoisson"]" Unit="ratio" Real="material.Poisson" Disabled="Running" OnReal="v => Save(material, m => m.Poisson = v)" />
-            <ValueEditor Id="@($"{id}-friction")" Label="@L["MaterialFriction"]" Unit="ratio" Real="material.HasFriction ? material.Friction : double.NaN" Disabled="Running" OnReal="v => Save(material, m => m.Friction = v)" />
-            <ValueEditor Id="@($"{id}-static")" Label="@L["MaterialStatic"]" Unit="ratio" Real="material.HasStaticFriction ? material.StaticFriction : double.NaN" Disabled="Running" OnReal="v => Save(material, m => m.StaticFriction = v)" />
-            <div class="tools"><button data-testid="@($"{id}-delete")" disabled="@Running" @onclick="() => App.Edit(new EditItem { RemoveMaterial = material.Key })">@L["MaterialDelete"]</button></div>
-        </details>
-    }
-    <div class="tools"><button class="wide" data-testid="material-add" disabled="@Running" @onclick="Add">@L["MaterialAdd"]</button></div>
-</div>
 @if (App.Scene?.Materials.Count(m => m.Custom) > 0 && App.Scene.Materials.Count > 1)
 {
     <div class="materials field" data-testid="friction-add">
@@ -76,8 +55,6 @@ else
 
 @code {
     private static readonly UnitData ratio = new() { Symbol = "", SiPerUnit = 1 };
-    private static readonly UnitData density = new() { Symbol = "kg/m³", SiPerUnit = 1 };
-    private static readonly UnitData pascal = new() { Symbol = "Pa", SiPerUnit = 1 };
     private const string Source = "https://www.engineeringtoolbox.com/friction-coefficients-d_778.html";
     private string first = "steel", second = "steel";
 
@@ -109,21 +86,6 @@ else
         change(next);
         return new EditItem { SetFriction = next };
     });
-
-    private Task<Result?> Save(MaterialData material, Action<MaterialData> change) => Apply(() =>
-    {
-        var next = (App.Scene?.Materials.FirstOrDefault(m => m.Key == material.Key) ?? material).Clone();
-        change(next);
-        return new EditItem { SetMaterial = next };
-    });
-
-    private Task Add()
-    {
-        var n = 1;
-        while (App.Scene!.Materials.Any(m => m.Key == $"m{n}")) n++;
-        var name = $"{L["MaterialNew"]} {n}";
-        return App.Edit(new EditItem { SetMaterial = new() { Key = $"m{n}", Name = new() { Ja = name, En = name }, Density = 1000, Young = 1e9, Poisson = 0.3 } });
-    }
 
     private async Task AddPair(string? text)
     {

@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
   <resheader name="version"><value>2.0</value></resheader>
@@ -552,7 +552,6 @@
   <data name="FrictionReset" xml:space="preserve"><value>指定を消す</value></data>
   <data name="FrictionSource" xml:space="preserve"><value>実測値の出典（Engineering ToolBox）</value></data>
   <data name="FrictionNone" xml:space="preserve"><value>物体に材質を選ぶと、ここに組ごとの摩擦係数が並びます</value></data>
-  <data name="SceneMaterials" xml:space="preserve"><value>このシーンの材質</value></data>
   <data name="SceneMaterialsHint" xml:space="preserve"><value>自分で作った材質は、シーンと一緒に保存されます</value></data>
   <data name="MaterialName" xml:space="preserve"><value>名前</value></data>
   <data name="MaterialDensity" xml:space="preserve"><value>密度</value></data>
@@ -560,7 +559,7 @@
   <data name="MaterialPoisson" xml:space="preserve"><value>ポアソン比</value></data>
   <data name="MaterialFriction" xml:space="preserve"><value>同じ材質どうしの摩擦</value></data>
   <data name="MaterialDelete" xml:space="preserve"><value>この材質を消す</value></data>
-  <data name="MaterialAdd" xml:space="preserve"><value>材質を作る</value></data>
+  <data name="MaterialAdd" xml:space="preserve"><value>新しい材質</value></data>
   <data name="MaterialNew" xml:space="preserve"><value>材質</value></data>
   <data name="FrictionAdd" xml:space="preserve"><value>組の値を指定</value></data>
   <data name="FrictionStatic" xml:space="preserve"><value>静止している時</value></data>
@@ -678,4 +677,20 @@
   <data name="TrailAhead" xml:space="preserve"><value>この後</value></data>
   <data name="TrailHere" xml:space="preserve"><value>表示の時刻の重心と、高さ 0 への線</value></data>
   <data name="TrailDetail" xml:space="preserve"><value>目盛り {0} 秒ごと。記録の間は直線で補う（誤差の見積もり {1}）</value></data>
+  <data name="AmbientShort" xml:space="preserve"><value>環境光</value></data>
+  <data name="GridShort" xml:space="preserve"><value>グリッド</value></data>
+  <data name="AxesShort" xml:space="preserve"><value>軸線</value></data>
+  <data name="HeatShort" xml:space="preserve"><value>温度色</value></data>
+  <data name="TrailShort" xml:space="preserve"><value>世界線</value></data>
+  <data name="Lighting" xml:space="preserve"><value>明かりと画質</value></data>
+  <data name="PairCount" xml:space="preserve"><value>{0}組</value></data>
+  <data name="MaterialEditor" xml:space="preserve"><value>材質エディタ</value></data>
+  <data name="MaterialOwn" xml:space="preserve"><value>このシーン</value></data>
+  <data name="MaterialBuiltIn" xml:space="preserve"><value>組み込みの材質は値を変えられません。複製して、新しい材質を作れます。</value></data>
+  <data name="MaterialCopy" xml:space="preserve"><value>複製して作る</value></data>
+  <data name="MaterialCopyName" xml:space="preserve"><value>{0}の複製</value></data>
+  <data name="MaterialUse" xml:space="preserve"><value>選択オブジェクトに使う</value></data>
+  <data name="MaterialSaveUse" xml:space="preserve"><value>保存して使う</value></data>
+  <data name="MaterialUnsaved" xml:space="preserve"><value>まだ保存していません。</value></data>
+  <data name="MaterialPickHint" xml:space="preserve"><value>左の一覧から選ぶか、新しい材質を作ってください。</value></data>
 </root>
