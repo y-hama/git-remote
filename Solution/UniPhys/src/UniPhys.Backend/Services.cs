@@ -977,6 +977,7 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
             var moves = s.Scene.Nodes[id] is SceneGroup { Unified: true } || (s.Scene.Nodes[id] as SceneObject) is { } o && o.Trait(TraitKeys.Shape) is not null && o.Trait(TraitKeys.Dynamics) is not null && o.Trait(TraitKeys.Electromagnetism)?.Text("role") is not ("particle" or "antenna");
             if (moves)
             {
+                Vector("重心（ワールド）", "Center of mass (world)", Dimension.Length, s.World is { } now ? Trail.CenterOf(s.Scene, now, id) : null);
                 Vector("速度", "Velocity", Dimension.Velocity, body?.Velocity);
                 Vector("角速度", "Angular velocity", Dimension.AngularVelocity, body?.AngularVelocity);
                 Number("質量", "Mass", Dimension.Mass, body?.Mass);

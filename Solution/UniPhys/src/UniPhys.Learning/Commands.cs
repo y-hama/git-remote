@@ -116,6 +116,13 @@ public sealed class CommandBoard
         }
     }
 
+    /// <summary>owner が操作を受けたことがあるか。無ければ、体の位置を調べて進める必要が無い。</summary>
+    public bool Steered(string owner)
+    {
+        lock (gate)
+            return held.ContainsKey(owner);
+    }
+
     /// <summary>今、owner に与えている操作。</summary>
     public Steering Held(string owner)
     {

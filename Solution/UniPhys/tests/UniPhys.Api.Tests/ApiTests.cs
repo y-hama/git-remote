@@ -743,7 +743,7 @@ public sealed class ApiTests : IDisposable
     public async Task Sample_groups_are_added_and_operated()
     {
         var samples = (await backend.Scene.ListSamplesAsync(new())).Samples;
-        Assert.Equal(["Mannequin", "Car", "Four-legged robot", "Ground"], samples.Select(s => s.Name.En));
+        Assert.Equal(["Mannequin", "Car", "Four-legged robot", "Drone", "Ground"], samples.Select(s => s.Name.En));
         foreach (var sample in samples)
         {
             Assert.Equal(Status.Applied, (await backend.Scene.NewSceneAsync(new())).Status);
