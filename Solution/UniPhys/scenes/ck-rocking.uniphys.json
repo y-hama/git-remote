@@ -1,0 +1,476 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Normal",
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": false,
+    "indirectLight": true,
+    "autoExposure": false,
+    "exposureStops": -0.77,
+    "surroundings": "Sky",
+    "surroundingsLux": 300,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        0.45
+      ],
+      "distance": 4.2,
+      "azimuth": -1.5708,
+      "elevation": 0.12,
+      "fov": 0.785
+    }
+  },
+  "timeScale": 1,
+  "gravity": [
+    0,
+    0,
+    -9.80665
+  ],
+  "medium": {
+    "kind": "Air",
+    "temperature": 288.15,
+    "pressure": 101325,
+    "density": 998.2,
+    "viscosity": 0.001002,
+    "flow": [
+      0,
+      0,
+      0
+    ],
+    "roughness": 0
+  },
+  "nodes": [
+    {
+      "type": "object",
+      "id": "c0000007-0000-0000-0000-000000000001",
+      "name": "石の台1",
+      "position": [
+        -1.3,
+        0,
+        -0.125
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              1.0,
+              0.75,
+              0.25
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.35,
+              0.37,
+              0.4
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "density": 2668.4,
+            "friction": 0.7,
+            "restitution": 0,
+            "young": 60000000000.0,
+            "poisson": 0.25
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "c0000007-0000-0000-0000-000000000011",
+      "name": "石の柱1",
+      "position": [
+        -1.2254228585799403,
+        0,
+        0.51291571952186
+      ],
+      "rotation": [
+        0,
+        0.07342745652942873,
+        0,
+        0.9973005608278874
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.25,
+              0.754,
+              1.0
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.45,
+              0.47,
+              0.55
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "rigid",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "density": 2668.4,
+            "friction": 0.7,
+            "restitution": 0,
+            "young": 60000000000.0,
+            "poisson": 0.25
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "c0000007-0000-0000-0000-000000000002",
+      "name": "石の台2",
+      "position": [
+        0.0,
+        0,
+        -0.125
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              1.0,
+              0.75,
+              0.25
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.35,
+              0.37,
+              0.4
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "density": 2671.7,
+            "friction": 0.7,
+            "restitution": 0,
+            "young": 60000000000.0,
+            "poisson": 0.25
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "c0000007-0000-0000-0000-000000000012",
+      "name": "石の柱2",
+      "position": [
+        0.05086461193394373,
+        0,
+        0.5060234928158768
+      ],
+      "rotation": [
+        0,
+        0.050495563536975374,
+        0,
+        0.9987242853075534
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.17,
+              0.502,
+              1.0
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.45,
+              0.47,
+              0.55
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "rigid",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "density": 2671.7,
+            "friction": 0.7,
+            "restitution": 0,
+            "young": 60000000000.0,
+            "poisson": 0.25
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "c0000007-0000-0000-0000-000000000003",
+      "name": "石の台3",
+      "position": [
+        1.3,
+        0,
+        -0.125
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              1.0,
+              0.75,
+              0.25
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.35,
+              0.37,
+              0.4
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "density": 2666.7,
+            "friction": 0.7,
+            "restitution": 0,
+            "young": 60000000000.0,
+            "poisson": 0.25
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "c0000007-0000-0000-0000-000000000013",
+      "name": "石の柱3",
+      "position": [
+        1.3359520010287123,
+        0,
+        0.5030126178789921
+      ],
+      "rotation": [
+        0,
+        0.03582101278679188,
+        0,
+        0.9993582215816952
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.12,
+              0.375,
+              1.0
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.45,
+              0.47,
+              0.55
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "rigid",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "density": 2666.7,
+            "friction": 0.7,
+            "restitution": 0,
+            "young": 60000000000.0,
+            "poisson": 0.25
+          }
+        }
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "name": "石の柱1: 揺れるたびの回る速さの比",
+      "target": "c0000007-0000-0000-0000-000000000011",
+      "quantity": "swingRatio",
+      "formula": "",
+      "value": 0.936,
+      "basis": "Measured",
+      "source": "Peña ほか (2007) 表II の実測。青御影石 幅0.25 高さ1.0 奥行0.754 m、503 kg。Housner の理論は 0.914",
+      "window": 0,
+      "from": 0,
+      "until": 0
+    },
+    {
+      "name": "石の柱2: 揺れるたびの回る速さの比",
+      "target": "c0000007-0000-0000-0000-000000000012",
+      "quantity": "swingRatio",
+      "formula": "",
+      "value": 0.973,
+      "basis": "Measured",
+      "source": "Peña ほか (2007) 表II の実測。青御影石 幅0.17 高さ1.0 奥行0.502 m、228 kg。Housner の理論は 0.958",
+      "window": 0,
+      "from": 0,
+      "until": 0
+    },
+    {
+      "name": "石の柱3: 揺れるたびの回る速さの比",
+      "target": "c0000007-0000-0000-0000-000000000013",
+      "quantity": "swingRatio",
+      "formula": "",
+      "value": 0.978,
+      "basis": "Measured",
+      "source": "Peña ほか (2007) 表II の実測。青御影石 幅0.12 高さ1.0 奥行0.375 m、120 kg。Housner の理論は 0.978",
+      "window": 0,
+      "from": 0,
+      "until": 0
+    }
+  ]
+}

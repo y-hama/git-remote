@@ -37,8 +37,8 @@
     "heatRange": null,
     "freeCamera": {
       "target": [
-        6,
-        0,
+        5,
+        2,
         0.5
       ],
       "distance": 17,
@@ -355,7 +355,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -448,7 +449,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -541,7 +543,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -634,7 +637,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -727,7 +731,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -820,7 +825,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -913,7 +919,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -1006,7 +1013,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -1099,7 +1107,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -1192,7 +1201,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -1285,7 +1295,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -1378,7 +1389,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -1471,7 +1483,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -1564,7 +1577,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -1657,7 +1671,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -1750,7 +1765,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -1843,7 +1859,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -1936,7 +1953,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -2029,7 +2047,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -2122,7 +2141,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -2215,7 +2235,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -2308,7 +2329,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -2401,7 +2423,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -2494,7 +2517,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -2587,7 +2611,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -2680,7 +2705,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -2773,7 +2799,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -2866,165 +2893,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
-            },
-            {
-              "type": "object",
-              "id": "a0000002-0000-0000-0000-000000000029",
-              "name": "後ろから見るカメラ",
-              "code": "ChaseCamera",
-              "position": [
-                -3.9,
-                0,
-                1.95
               ],
-              "rotation": [
-                0,
-                0.13052619222005157,
-                0,
-                0.9914448613738104
-              ],
-              "scale": [
-                1,
-                1,
-                1
-              ],
-              "traits": [
-                {
-                  "key": "camera",
-                  "values": {
-                    "axis": "+x",
-                    "follow": "attitude",
-                    "fov": 1.0471975511965976,
-                    "point": [
-                      0,
-                      0,
-                      0
-                    ],
-                    "target": null
-                  }
-                }
-              ]
-            },
-            {
-              "type": "object",
-              "id": "a0000002-0000-0000-0000-000000000030",
-              "name": "運転席のカメラ",
-              "code": "DriverCamera",
-              "position": [
-                -0.36,
-                0,
-                1.22
-              ],
-              "rotation": [
-                0,
-                0.10452846326765347,
-                0,
-                0.9945218953682733
-              ],
-              "scale": [
-                1,
-                1,
-                1
-              ],
-              "traits": [
-                {
-                  "key": "camera",
-                  "values": {
-                    "axis": "+x",
-                    "follow": "attitude",
-                    "fov": 1.0471975511965976,
-                    "point": [
-                      0,
-                      0,
-                      0
-                    ],
-                    "target": null
-                  }
-                }
-              ]
-            },
-            {
-              "type": "object",
-              "id": "a0000002-0000-0000-0000-000000000066",
-              "name": "前のカメラ",
-              "code": "FrontCamera",
-              "position": [
-                1.035,
-                0,
-                0.45
-              ],
-              "rotation": [
-                0,
-                0.043619387365336,
-                0,
-                0.9990482215818578
-              ],
-              "scale": [
-                1,
-                1,
-                1
-              ],
-              "traits": [
-                {
-                  "key": "camera",
-                  "values": {
-                    "axis": "+x",
-                    "follow": "attitude",
-                    "fov": 1.0471975511965976,
-                    "height": 240,
-                    "monitor": "on",
-                    "point": [
-                      0,
-                      0,
-                      0
-                    ],
-                    "target": null,
-                    "width": 320
-                  }
-                }
-              ]
-            },
-            {
-              "type": "object",
-              "id": "a0000002-0000-0000-0000-000000000067",
-              "name": "後ろのカメラ",
-              "code": "RearCamera",
-              "position": [
-                -1.035,
-                0,
-                0.45
-              ],
-              "rotation": [
-                0,
-                -0.043619387365336,
-                0,
-                0.9990482215818578
-              ],
-              "scale": [
-                1,
-                1,
-                1
-              ],
-              "traits": [
-                {
-                  "key": "camera",
-                  "values": {
-                    "axis": "-x",
-                    "follow": "attitude",
-                    "fov": 1.0471975511965976,
-                    "height": 240,
-                    "monitor": "on",
-                    "point": [
-                      0,
-                      0,
-                      0
-                    ],
-                    "target": null,
-                    "width": 320
-                  }
-                }
-              ]
+              "children": []
             }
           ]
         },
@@ -3119,7 +2989,8 @@
                 "young": 20000000000
               }
             }
-          ]
+          ],
+          "children": []
         },
         {
           "type": "group",
@@ -3230,7 +3101,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -3323,7 +3195,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -3416,7 +3289,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -3509,7 +3383,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             }
           ]
         },
@@ -3622,7 +3497,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -3715,7 +3591,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -3808,7 +3685,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -3901,7 +3779,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             }
           ]
         },
@@ -3996,7 +3875,8 @@
                 "young": 20000000000
               }
             }
-          ]
+          ],
+          "children": []
         },
         {
           "type": "group",
@@ -4107,7 +3987,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -4200,7 +4081,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -4293,7 +4175,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -4386,7 +4269,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             }
           ]
         },
@@ -4499,7 +4383,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -4592,7 +4477,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -4685,7 +4571,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -4778,7 +4665,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             }
           ]
         },
@@ -4891,7 +4779,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -4984,7 +4873,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             }
           ]
         },
@@ -5069,7 +4959,8 @@
                     "turnRange": "limited"
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -5134,7 +5025,8 @@
                     "turnRange": "free"
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -5199,7 +5091,8 @@
                     "turnRange": "free"
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -5264,7 +5157,8 @@
                     "turnRange": "limited"
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -5329,7 +5223,8 @@
                     "turnRange": "free"
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -5394,7 +5289,8 @@
                     "turnRange": "free"
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -5459,7 +5355,5193 @@
                     "turnRange": "limited"
                   }
                 }
-              ]
+              ],
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "group",
+      "id": "d0000002-0000-0000-0000-000000000065",
+      "name": "車（車輪を止める）",
+      "position": [
+        0,
+        4,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "structure": [
+        {
+          "id": "a0000009-0000-0000-0000-000000000006",
+          "name": "車の色",
+          "trait": "appearance",
+          "property": "color",
+          "all": true,
+          "targets": [],
+          "scaled": false,
+          "factor": 1
+        },
+        {
+          "id": "a0000009-0000-0000-0000-000000000007",
+          "name": "駆動の力",
+          "trait": "joint",
+          "property": "applied",
+          "all": true,
+          "targets": [],
+          "scaled": false,
+          "factor": 1
+        },
+        {
+          "id": "a0000009-0000-0000-0000-000000000008",
+          "name": "ブレーキの強さ",
+          "trait": "joint",
+          "property": "brake",
+          "all": true,
+          "targets": [],
+          "scaled": true,
+          "factor": 1
+        },
+        {
+          "id": "a0000009-0000-0000-0000-000000000009",
+          "name": "密度",
+          "trait": "dynamics",
+          "property": "density",
+          "all": true,
+          "targets": [],
+          "scaled": true,
+          "factor": 1
+        },
+        {
+          "id": "a0000009-0000-0000-0000-000000000010",
+          "name": "摩擦係数",
+          "trait": "dynamics",
+          "property": "friction",
+          "all": true,
+          "targets": [],
+          "scaled": true,
+          "factor": 1
+        }
+      ],
+      "unified": false,
+      "children": [
+        {
+          "type": "group",
+          "id": "d0000002-0000-0000-0000-000000000031",
+          "name": "車体",
+          "code": "Body",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "unified": true,
+          "children": [
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000001",
+              "name": "車体の板",
+              "code": "BodyPlate",
+              "position": [
+                0,
+                0,
+                0.42
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "box",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.5,
+                    "size": [
+                      1.8,
+                      0.34,
+                      0.26
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 779.831,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000002",
+              "name": "車体の板の縁1",
+              "code": "BodyPlateRim1",
+              "position": [
+                0.9,
+                0,
+                0.42
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                0,
+                0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 0.34,
+                    "kind": "cylinder",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.13,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 779.831,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000003",
+              "name": "車体の板の縁1の端1",
+              "code": "BodyPlateRim1End1",
+              "position": [
+                0.9,
+                -0.17,
+                0.42
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "sphere",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.13,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 779.831,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000004",
+              "name": "車体の板の縁1の端2",
+              "code": "BodyPlateRim1End2",
+              "position": [
+                0.9,
+                0.17,
+                0.42
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "sphere",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.13,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 779.831,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000005",
+              "name": "車体の板の縁2",
+              "code": "BodyPlateRim2",
+              "position": [
+                -0.9,
+                0,
+                0.42
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                0,
+                0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 0.34,
+                    "kind": "cylinder",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.13,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 779.831,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000006",
+              "name": "車体の板の縁2の端1",
+              "code": "BodyPlateRim2End1",
+              "position": [
+                -0.9,
+                -0.17,
+                0.42
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "sphere",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.13,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 779.831,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000007",
+              "name": "車体の板の縁2の端2",
+              "code": "BodyPlateRim2End2",
+              "position": [
+                -0.9,
+                0.17,
+                0.42
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "sphere",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.13,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 779.831,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000008",
+              "name": "車体の板の縁3",
+              "code": "BodyPlateRim3",
+              "position": [
+                0,
+                0.17,
+                0.42
+              ],
+              "rotation": [
+                0,
+                0.7071067811865475,
+                0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1.8,
+                    "kind": "cylinder",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.13,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 779.831,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000009",
+              "name": "車体の板の縁4",
+              "code": "BodyPlateRim4",
+              "position": [
+                0,
+                -0.17,
+                0.42
+              ],
+              "rotation": [
+                0,
+                0.7071067811865475,
+                0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1.8,
+                    "kind": "cylinder",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.13,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 779.831,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000010",
+              "name": "座席",
+              "code": "Seat",
+              "position": [
+                -0.36,
+                0,
+                0.58
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "box",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.5,
+                    "size": [
+                      0.34,
+                      0.34,
+                      0.1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 419.485,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000011",
+              "name": "座席の縁1",
+              "code": "SeatRim1",
+              "position": [
+                -0.18999999999999997,
+                0,
+                0.58
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                0,
+                0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 0.34,
+                    "kind": "cylinder",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.05,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 419.485,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000012",
+              "name": "座席の縁1の端1",
+              "code": "SeatRim1End1",
+              "position": [
+                -0.18999999999999997,
+                -0.17,
+                0.58
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "sphere",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.05,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 419.485,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000013",
+              "name": "座席の縁1の端2",
+              "code": "SeatRim1End2",
+              "position": [
+                -0.18999999999999997,
+                0.17,
+                0.58
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "sphere",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.05,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 419.485,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000014",
+              "name": "座席の縁2",
+              "code": "SeatRim2",
+              "position": [
+                -0.53,
+                0,
+                0.58
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                0,
+                0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 0.34,
+                    "kind": "cylinder",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.05,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 419.485,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000015",
+              "name": "座席の縁2の端1",
+              "code": "SeatRim2End1",
+              "position": [
+                -0.53,
+                -0.17,
+                0.58
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "sphere",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.05,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 419.485,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000016",
+              "name": "座席の縁2の端2",
+              "code": "SeatRim2End2",
+              "position": [
+                -0.53,
+                0.17,
+                0.58
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "sphere",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.05,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 419.485,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000017",
+              "name": "座席の縁3",
+              "code": "SeatRim3",
+              "position": [
+                -0.36,
+                0.17,
+                0.58
+              ],
+              "rotation": [
+                0,
+                0.7071067811865475,
+                0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 0.3400000000000001,
+                    "kind": "cylinder",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.05,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 419.485,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000018",
+              "name": "座席の縁4",
+              "code": "SeatRim4",
+              "position": [
+                -0.36,
+                -0.17,
+                0.58
+              ],
+              "rotation": [
+                0,
+                0.7071067811865475,
+                0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 0.3400000000000001,
+                    "kind": "cylinder",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.05,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 419.485,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000019",
+              "name": "背もたれ",
+              "code": "Backrest",
+              "position": [
+                -0.58,
+                0,
+                0.78
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "box",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.5,
+                    "size": [
+                      0.1,
+                      0.34,
+                      0.32
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 419.485,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000020",
+              "name": "背もたれの縁1",
+              "code": "BackrestRim1",
+              "position": [
+                -0.58,
+                0.17,
+                0.78
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 0.32000000000000006,
+                    "kind": "cylinder",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.05,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 419.485,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000021",
+              "name": "背もたれの縁1の端1",
+              "code": "BackrestRim1End1",
+              "position": [
+                -0.58,
+                0.17,
+                0.62
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "sphere",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.05,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 419.485,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000022",
+              "name": "背もたれの縁1の端2",
+              "code": "BackrestRim1End2",
+              "position": [
+                -0.58,
+                0.17,
+                0.9400000000000001
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "sphere",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.05,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 419.485,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000023",
+              "name": "背もたれの縁2",
+              "code": "BackrestRim2",
+              "position": [
+                -0.58,
+                -0.17,
+                0.78
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 0.32000000000000006,
+                    "kind": "cylinder",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.05,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 419.485,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000024",
+              "name": "背もたれの縁2の端1",
+              "code": "BackrestRim2End1",
+              "position": [
+                -0.58,
+                -0.17,
+                0.62
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "sphere",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.05,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 419.485,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000025",
+              "name": "背もたれの縁2の端2",
+              "code": "BackrestRim2End2",
+              "position": [
+                -0.58,
+                -0.17,
+                0.9400000000000001
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "sphere",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.05,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 419.485,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000026",
+              "name": "背もたれの縁3",
+              "code": "BackrestRim3",
+              "position": [
+                -0.58,
+                0,
+                0.9400000000000001
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                0,
+                0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 0.34,
+                    "kind": "cylinder",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.05,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 419.485,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000027",
+              "name": "背もたれの縁4",
+              "code": "BackrestRim4",
+              "position": [
+                -0.58,
+                0,
+                0.62
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                0,
+                0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 0.34,
+                    "kind": "cylinder",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.05,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 419.485,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000028",
+              "name": "ハンドルの支え",
+              "code": "SteeringSupport",
+              "position": [
+                0.24,
+                0,
+                0.7
+              ],
+              "rotation": [
+                0,
+                -0.5150380749100542,
+                0,
+                0.8571673007021123
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 0.4,
+                    "kind": "cylinder",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.03,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 2652.582,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "d0000002-0000-0000-0000-000000000032",
+          "name": "左前の車輪の支え",
+          "code": "FrontLeftWheelSupport",
+          "position": [
+            0.68,
+            0.38,
+            0.3
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "file": "",
+                "height": 1,
+                "kind": "sphere",
+                "majorRadius": 0.5,
+                "minorRadius": 0.2,
+                "radius": 0.06,
+                "size": [
+                  1,
+                  1,
+                  1
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.52,
+                  0.52,
+                  0.52
+                ],
+                "index": 1.333,
+                "material": "opaque",
+                "transmission": [
+                  0.74,
+                  0.94,
+                  0.99
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "charge": 0,
+                "density": 8841.941,
+                "expansion": 0.000207,
+                "friction": 0.6,
+                "model": "rigid",
+                "pivot": [
+                  0,
+                  0,
+                  0
+                ],
+                "poisson": 0.3,
+                "restitution": 0.1,
+                "support": "free",
+                "thrust": [
+                  0,
+                  0,
+                  0
+                ],
+                "trail": "none",
+                "velocity": [
+                  8.0,
+                  0,
+                  0
+                ],
+                "viscosity": 0.001,
+                "young": 20000000000
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "type": "group",
+          "id": "d0000002-0000-0000-0000-000000000037",
+          "name": "左前輪",
+          "code": "FrontLeftWheel",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "unified": true,
+          "children": [
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000033",
+              "name": "左前輪のタイヤ",
+              "code": "FrontLeftWheelTire",
+              "position": [
+                0.68,
+                0.62,
+                0.3
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                0,
+                0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 0.1,
+                    "kind": "cylinder",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.3,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      26.6844563042028,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 250.88,
+                    "expansion": 0.000207,
+                    "friction": 1.1,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000034",
+              "name": "左前輪のタイヤの丸み（外）",
+              "code": "FrontLeftWheelTireOuterEdge",
+              "position": [
+                0.68,
+                0.67,
+                0.3
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                0,
+                0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "torus",
+                    "majorRadius": 0.2463,
+                    "minorRadius": 0.0535,
+                    "radius": 0.5,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      26.6844563042028,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 250.88,
+                    "expansion": 0.000207,
+                    "friction": 1.1,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000035",
+              "name": "左前輪のタイヤの丸み（内）",
+              "code": "FrontLeftWheelTireInnerEdge",
+              "position": [
+                0.68,
+                0.57,
+                0.3
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                0,
+                0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "torus",
+                    "majorRadius": 0.2463,
+                    "minorRadius": 0.0535,
+                    "radius": 0.5,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      26.6844563042028,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 250.88,
+                    "expansion": 0.000207,
+                    "friction": 1.1,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000036",
+              "name": "左前輪の円盤",
+              "code": "FrontLeftWheelDisc",
+              "position": [
+                0.68,
+                0.62,
+                0.3
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                0,
+                0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 0.13,
+                    "kind": "cylinder",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.17,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      26.6844563042028,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 250.88,
+                    "expansion": 0.000207,
+                    "friction": 1.1,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            }
+          ]
+        },
+        {
+          "type": "group",
+          "id": "d0000002-0000-0000-0000-000000000042",
+          "name": "左後輪",
+          "code": "RearLeftWheel",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "unified": true,
+          "children": [
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000038",
+              "name": "左後輪のタイヤ",
+              "code": "RearLeftWheelTire",
+              "position": [
+                -0.68,
+                0.62,
+                0.3
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                0,
+                0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 0.1,
+                    "kind": "cylinder",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.3,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      26.6844563042028,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 250.88,
+                    "expansion": 0.000207,
+                    "friction": 1.1,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000039",
+              "name": "左後輪のタイヤの丸み（外）",
+              "code": "RearLeftWheelTireOuterEdge",
+              "position": [
+                -0.68,
+                0.67,
+                0.3
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                0,
+                0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "torus",
+                    "majorRadius": 0.2463,
+                    "minorRadius": 0.0535,
+                    "radius": 0.5,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      26.6844563042028,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 250.88,
+                    "expansion": 0.000207,
+                    "friction": 1.1,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000040",
+              "name": "左後輪のタイヤの丸み（内）",
+              "code": "RearLeftWheelTireInnerEdge",
+              "position": [
+                -0.68,
+                0.57,
+                0.3
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                0,
+                0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "torus",
+                    "majorRadius": 0.2463,
+                    "minorRadius": 0.0535,
+                    "radius": 0.5,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      26.6844563042028,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 250.88,
+                    "expansion": 0.000207,
+                    "friction": 1.1,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000041",
+              "name": "左後輪の円盤",
+              "code": "RearLeftWheelDisc",
+              "position": [
+                -0.68,
+                0.62,
+                0.3
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                0,
+                0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 0.13,
+                    "kind": "cylinder",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.17,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      26.6844563042028,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 250.88,
+                    "expansion": 0.000207,
+                    "friction": 1.1,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "d0000002-0000-0000-0000-000000000046",
+          "name": "右前の車輪の支え",
+          "code": "FrontRightWheelSupport",
+          "position": [
+            0.68,
+            -0.38,
+            0.3
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "file": "",
+                "height": 1,
+                "kind": "sphere",
+                "majorRadius": 0.5,
+                "minorRadius": 0.2,
+                "radius": 0.06,
+                "size": [
+                  1,
+                  1,
+                  1
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.52,
+                  0.52,
+                  0.52
+                ],
+                "index": 1.333,
+                "material": "opaque",
+                "transmission": [
+                  0.74,
+                  0.94,
+                  0.99
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "charge": 0,
+                "density": 8841.941,
+                "expansion": 0.000207,
+                "friction": 0.6,
+                "model": "rigid",
+                "pivot": [
+                  0,
+                  0,
+                  0
+                ],
+                "poisson": 0.3,
+                "restitution": 0.1,
+                "support": "free",
+                "thrust": [
+                  0,
+                  0,
+                  0
+                ],
+                "trail": "none",
+                "velocity": [
+                  8.0,
+                  0,
+                  0
+                ],
+                "viscosity": 0.001,
+                "young": 20000000000
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "type": "group",
+          "id": "d0000002-0000-0000-0000-000000000051",
+          "name": "右前輪",
+          "code": "FrontRightWheel",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "unified": true,
+          "children": [
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000047",
+              "name": "右前輪のタイヤ",
+              "code": "FrontRightWheelTire",
+              "position": [
+                0.68,
+                -0.62,
+                0.3
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                0,
+                0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 0.1,
+                    "kind": "cylinder",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.3,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      26.6844563042028,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 250.88,
+                    "expansion": 0.000207,
+                    "friction": 1.1,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000048",
+              "name": "右前輪のタイヤの丸み（外）",
+              "code": "FrontRightWheelTireOuterEdge",
+              "position": [
+                0.68,
+                -0.57,
+                0.3
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                0,
+                0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "torus",
+                    "majorRadius": 0.2463,
+                    "minorRadius": 0.0535,
+                    "radius": 0.5,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      26.6844563042028,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 250.88,
+                    "expansion": 0.000207,
+                    "friction": 1.1,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000049",
+              "name": "右前輪のタイヤの丸み（内）",
+              "code": "FrontRightWheelTireInnerEdge",
+              "position": [
+                0.68,
+                -0.67,
+                0.3
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                0,
+                0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "torus",
+                    "majorRadius": 0.2463,
+                    "minorRadius": 0.0535,
+                    "radius": 0.5,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      26.6844563042028,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 250.88,
+                    "expansion": 0.000207,
+                    "friction": 1.1,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000050",
+              "name": "右前輪の円盤",
+              "code": "FrontRightWheelDisc",
+              "position": [
+                0.68,
+                -0.62,
+                0.3
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                0,
+                0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 0.13,
+                    "kind": "cylinder",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.17,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      26.6844563042028,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 250.88,
+                    "expansion": 0.000207,
+                    "friction": 1.1,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            }
+          ]
+        },
+        {
+          "type": "group",
+          "id": "d0000002-0000-0000-0000-000000000056",
+          "name": "右後輪",
+          "code": "RearRightWheel",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "unified": true,
+          "children": [
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000052",
+              "name": "右後輪のタイヤ",
+              "code": "RearRightWheelTire",
+              "position": [
+                -0.68,
+                -0.62,
+                0.3
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                0,
+                0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 0.1,
+                    "kind": "cylinder",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.3,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      26.6844563042028,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 250.88,
+                    "expansion": 0.000207,
+                    "friction": 1.1,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000053",
+              "name": "右後輪のタイヤの丸み（外）",
+              "code": "RearRightWheelTireOuterEdge",
+              "position": [
+                -0.68,
+                -0.57,
+                0.3
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                0,
+                0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "torus",
+                    "majorRadius": 0.2463,
+                    "minorRadius": 0.0535,
+                    "radius": 0.5,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      26.6844563042028,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 250.88,
+                    "expansion": 0.000207,
+                    "friction": 1.1,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000054",
+              "name": "右後輪のタイヤの丸み（内）",
+              "code": "RearRightWheelTireInnerEdge",
+              "position": [
+                -0.68,
+                -0.67,
+                0.3
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                0,
+                0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "torus",
+                    "majorRadius": 0.2463,
+                    "minorRadius": 0.0535,
+                    "radius": 0.5,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      26.6844563042028,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 250.88,
+                    "expansion": 0.000207,
+                    "friction": 1.1,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000055",
+              "name": "右後輪の円盤",
+              "code": "RearRightWheelDisc",
+              "position": [
+                -0.68,
+                -0.62,
+                0.3
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                0,
+                0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 0.13,
+                    "kind": "cylinder",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.17,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      26.6844563042028,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 250.88,
+                    "expansion": 0.000207,
+                    "friction": 1.1,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            }
+          ]
+        },
+        {
+          "type": "group",
+          "id": "d0000002-0000-0000-0000-000000000062",
+          "name": "ハンドル",
+          "code": "Steering",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "unified": true,
+          "children": [
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000060",
+              "name": "ハンドルの輪",
+              "code": "SteeringRing",
+              "position": [
+                0.08,
+                0,
+                0.9
+              ],
+              "rotation": [
+                0,
+                -0.5150380749100542,
+                0,
+                0.8571673007021123
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 1,
+                    "kind": "torus",
+                    "majorRadius": 0.15,
+                    "minorRadius": 0.026,
+                    "radius": 0.5,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 550.427,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000061",
+              "name": "ハンドルの棒",
+              "code": "SteeringBar",
+              "position": [
+                0.08,
+                0,
+                0.9
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                0,
+                0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "shape",
+                  "values": {
+                    "file": "",
+                    "height": 0.29,
+                    "kind": "cylinder",
+                    "majorRadius": 0.5,
+                    "minorRadius": 0.2,
+                    "radius": 0.014,
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "key": "appearance",
+                  "values": {
+                    "color": [
+                      0.52,
+                      0.52,
+                      0.52
+                    ],
+                    "index": 1.333,
+                    "material": "opaque",
+                    "transmission": [
+                      0.74,
+                      0.94,
+                      0.99
+                    ]
+                  }
+                },
+                {
+                  "key": "dynamics",
+                  "values": {
+                    "angularVelocity": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "charge": 0,
+                    "density": 550.427,
+                    "expansion": 0.000207,
+                    "friction": 0.6,
+                    "model": "rigid",
+                    "pivot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "poisson": 0.3,
+                    "restitution": 0.1,
+                    "support": "free",
+                    "thrust": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "trail": "none",
+                    "velocity": [
+                      8.0,
+                      0,
+                      0
+                    ],
+                    "viscosity": 0.001,
+                    "young": 20000000000
+                  }
+                }
+              ],
+              "children": []
+            }
+          ]
+        },
+        {
+          "type": "group",
+          "id": "d0000002-0000-0000-0000-000000000064",
+          "name": "関節",
+          "code": "Joints",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "unified": false,
+          "children": [
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000043",
+              "name": "左前輪の向き",
+              "code": "FrontLeftWheelSteer",
+              "position": [
+                0.68,
+                0.38,
+                0.3
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "joint",
+                  "values": {
+                    "angle": 0,
+                    "applied": 10,
+                    "brake": 0,
+                    "byDrive": 0,
+                    "bySteer": 1,
+                    "cone": 0.7853981633974483,
+                    "coneRange": "free",
+                    "contact": "pass",
+                    "control": "none",
+                    "damping": 0,
+                    "far": 0.5,
+                    "first": "d0000002-0000-0000-0000-000000000031",
+                    "fix": "on",
+                    "force": 1000,
+                    "high": 0.6108652381980153,
+                    "kind": "hinge",
+                    "low": -0.6108652381980153,
+                    "middle": 0,
+                    "near": -0.5,
+                    "pace": 1.5,
+                    "period": 1,
+                    "phase": 0,
+                    "reach": 0.5235987755982988,
+                    "second": "d0000002-0000-0000-0000-000000000032",
+                    "shiftApplied": 100,
+                    "shiftDamping": 0,
+                    "shiftMotor": "off",
+                    "shiftPace": 0.5,
+                    "shiftRange": "free",
+                    "shiftSpeed": 0.5,
+                    "shiftTarget": 0,
+                    "sides": "both",
+                    "speed": 3.141592653589793,
+                    "torque": 400,
+                    "turnMotor": "place",
+                    "turnRange": "limited"
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000044",
+              "name": "左前輪の軸",
+              "code": "FrontLeftWheelAxle",
+              "position": [
+                0.68,
+                0.62,
+                0.3
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                0,
+                0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "joint",
+                  "values": {
+                    "angle": 0,
+                    "applied": 10,
+                    "brake": 0,
+                    "byDrive": 1,
+                    "bySteer": 0,
+                    "cone": 0.7853981633974483,
+                    "coneRange": "free",
+                    "contact": "pass",
+                    "control": "none",
+                    "damping": 0,
+                    "far": 0.5,
+                    "first": "d0000002-0000-0000-0000-000000000032",
+                    "fix": "on",
+                    "force": 1000,
+                    "high": 0.7853981633974483,
+                    "kind": "hinge",
+                    "low": -0.7853981633974483,
+                    "middle": 0,
+                    "near": -0.5,
+                    "pace": 6.283185307179586,
+                    "period": 1,
+                    "phase": 0,
+                    "reach": 0.5235987755982988,
+                    "second": "d0000002-0000-0000-0000-000000000037",
+                    "shiftApplied": 100,
+                    "shiftDamping": 0,
+                    "shiftMotor": "off",
+                    "shiftPace": 0.5,
+                    "shiftRange": "free",
+                    "shiftSpeed": 0.5,
+                    "shiftTarget": 0,
+                    "sides": "both",
+                    "speed": 0,
+                    "torque": 100000,
+                    "turnMotor": "on",
+                    "turnRange": "free"
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000045",
+              "name": "左後輪の軸",
+              "code": "RearLeftWheelAxle",
+              "position": [
+                -0.68,
+                0.62,
+                0.3
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                0,
+                0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "joint",
+                  "values": {
+                    "angle": 0,
+                    "applied": 230,
+                    "brake": 0,
+                    "byDrive": 1,
+                    "bySteer": 0,
+                    "cone": 0.7853981633974483,
+                    "coneRange": "free",
+                    "contact": "pass",
+                    "control": "none",
+                    "damping": 0,
+                    "far": 0.5,
+                    "first": "d0000002-0000-0000-0000-000000000031",
+                    "fix": "on",
+                    "force": 1000,
+                    "high": 0.7853981633974483,
+                    "kind": "hinge",
+                    "low": -0.7853981633974483,
+                    "middle": 0,
+                    "near": -0.5,
+                    "pace": 6.283185307179586,
+                    "period": 1,
+                    "phase": 0,
+                    "reach": 0.5235987755982988,
+                    "second": "d0000002-0000-0000-0000-000000000042",
+                    "shiftApplied": 100,
+                    "shiftDamping": 0,
+                    "shiftMotor": "off",
+                    "shiftPace": 0.5,
+                    "shiftRange": "free",
+                    "shiftSpeed": 0.5,
+                    "shiftTarget": 0,
+                    "sides": "both",
+                    "speed": 0,
+                    "torque": 100000,
+                    "turnMotor": "on",
+                    "turnRange": "free"
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000057",
+              "name": "右前輪の向き",
+              "code": "FrontRightWheelSteer",
+              "position": [
+                0.68,
+                -0.38,
+                0.3
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "joint",
+                  "values": {
+                    "angle": 0,
+                    "applied": 10,
+                    "brake": 0,
+                    "byDrive": 0,
+                    "bySteer": 1,
+                    "cone": 0.7853981633974483,
+                    "coneRange": "free",
+                    "contact": "pass",
+                    "control": "none",
+                    "damping": 0,
+                    "far": 0.5,
+                    "first": "d0000002-0000-0000-0000-000000000031",
+                    "fix": "on",
+                    "force": 1000,
+                    "high": 0.6108652381980153,
+                    "kind": "hinge",
+                    "low": -0.6108652381980153,
+                    "middle": 0,
+                    "near": -0.5,
+                    "pace": 1.5,
+                    "period": 1,
+                    "phase": 0,
+                    "reach": 0.5235987755982988,
+                    "second": "d0000002-0000-0000-0000-000000000046",
+                    "shiftApplied": 100,
+                    "shiftDamping": 0,
+                    "shiftMotor": "off",
+                    "shiftPace": 0.5,
+                    "shiftRange": "free",
+                    "shiftSpeed": 0.5,
+                    "shiftTarget": 0,
+                    "sides": "both",
+                    "speed": 3.141592653589793,
+                    "torque": 400,
+                    "turnMotor": "place",
+                    "turnRange": "limited"
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000058",
+              "name": "右前輪の軸",
+              "code": "FrontRightWheelAxle",
+              "position": [
+                0.68,
+                -0.62,
+                0.3
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                0,
+                0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "joint",
+                  "values": {
+                    "angle": 0,
+                    "applied": 10,
+                    "brake": 0,
+                    "byDrive": 1,
+                    "bySteer": 0,
+                    "cone": 0.7853981633974483,
+                    "coneRange": "free",
+                    "contact": "pass",
+                    "control": "none",
+                    "damping": 0,
+                    "far": 0.5,
+                    "first": "d0000002-0000-0000-0000-000000000046",
+                    "fix": "on",
+                    "force": 1000,
+                    "high": 0.7853981633974483,
+                    "kind": "hinge",
+                    "low": -0.7853981633974483,
+                    "middle": 0,
+                    "near": -0.5,
+                    "pace": 6.283185307179586,
+                    "period": 1,
+                    "phase": 0,
+                    "reach": 0.5235987755982988,
+                    "second": "d0000002-0000-0000-0000-000000000051",
+                    "shiftApplied": 100,
+                    "shiftDamping": 0,
+                    "shiftMotor": "off",
+                    "shiftPace": 0.5,
+                    "shiftRange": "free",
+                    "shiftSpeed": 0.5,
+                    "shiftTarget": 0,
+                    "sides": "both",
+                    "speed": 0,
+                    "torque": 100000,
+                    "turnMotor": "on",
+                    "turnRange": "free"
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000059",
+              "name": "右後輪の軸",
+              "code": "RearRightWheelAxle",
+              "position": [
+                -0.68,
+                -0.62,
+                0.3
+              ],
+              "rotation": [
+                -0.7071067811865475,
+                0,
+                0,
+                0.7071067811865476
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "joint",
+                  "values": {
+                    "angle": 0,
+                    "applied": 230,
+                    "brake": 0,
+                    "byDrive": 1,
+                    "bySteer": 0,
+                    "cone": 0.7853981633974483,
+                    "coneRange": "free",
+                    "contact": "pass",
+                    "control": "none",
+                    "damping": 0,
+                    "far": 0.5,
+                    "first": "d0000002-0000-0000-0000-000000000031",
+                    "fix": "on",
+                    "force": 1000,
+                    "high": 0.7853981633974483,
+                    "kind": "hinge",
+                    "low": -0.7853981633974483,
+                    "middle": 0,
+                    "near": -0.5,
+                    "pace": 6.283185307179586,
+                    "period": 1,
+                    "phase": 0,
+                    "reach": 0.5235987755982988,
+                    "second": "d0000002-0000-0000-0000-000000000056",
+                    "shiftApplied": 100,
+                    "shiftDamping": 0,
+                    "shiftMotor": "off",
+                    "shiftPace": 0.5,
+                    "shiftRange": "free",
+                    "shiftSpeed": 0.5,
+                    "shiftTarget": 0,
+                    "sides": "both",
+                    "speed": 0,
+                    "torque": 100000,
+                    "turnMotor": "on",
+                    "turnRange": "free"
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "object",
+              "id": "d0000002-0000-0000-0000-000000000063",
+              "name": "ハンドルの軸",
+              "code": "SteeringAxle",
+              "position": [
+                0.08,
+                0,
+                0.9
+              ],
+              "rotation": [
+                0,
+                -0.5150380749100542,
+                0,
+                0.8571673007021123
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "traits": [
+                {
+                  "key": "joint",
+                  "values": {
+                    "angle": 0,
+                    "applied": 10,
+                    "brake": 0,
+                    "byDrive": 0,
+                    "bySteer": 1,
+                    "cone": 0.7853981633974483,
+                    "coneRange": "free",
+                    "contact": "pass",
+                    "control": "none",
+                    "damping": 0,
+                    "far": 0.5,
+                    "first": "d0000002-0000-0000-0000-000000000031",
+                    "fix": "on",
+                    "force": 1000,
+                    "high": 2.6179938779914944,
+                    "kind": "hinge",
+                    "low": -2.6179938779914944,
+                    "middle": 0,
+                    "near": -0.5,
+                    "pace": 7,
+                    "period": 1,
+                    "phase": 0,
+                    "reach": 0.5235987755982988,
+                    "second": "d0000002-0000-0000-0000-000000000062",
+                    "shiftApplied": 100,
+                    "shiftDamping": 0,
+                    "shiftMotor": "off",
+                    "shiftPace": 0.5,
+                    "shiftRange": "free",
+                    "shiftSpeed": 0.5,
+                    "shiftTarget": 0,
+                    "sides": "both",
+                    "speed": 3.141592653589793,
+                    "torque": 5,
+                    "turnMotor": "place",
+                    "turnRange": "limited"
+                  }
+                }
+              ],
+              "children": []
             }
           ]
         }
@@ -5488,6 +10570,30 @@
       "value": -2.814884,
       "basis": "Theory",
       "source": "滑らずに転がる車: a = −Στ/r ÷ (M + ΣI/r²) = −400/0.2998 ÷ (438.35 + 35.6)。4輪に 100 N·m ずつ。車の質量 438.35 kg、車輪の慣性 0.801 kg·m²×4、半径 0.2998 m、空気なし",
+      "window": 0,
+      "from": 0,
+      "until": 0
+    },
+    {
+      "name": "急制動の道のり（車輪を止める）",
+      "target": "d0000002-0000-0000-0000-000000000065",
+      "quantity": "travel",
+      "formula": "accelTravel",
+      "value": -9.757494,
+      "basis": "Theory",
+      "source": "車輪を止めて滑る: クーロンの摩擦で a = −μg、μ = √(タイヤ1.1×地面0.9) = 0.9950、空気なし。止まる距離 v²/2μg = 3.280 m",
+      "window": 0,
+      "from": 0,
+      "until": 0
+    },
+    {
+      "name": "急制動の速さ（車輪を止める）",
+      "target": "d0000002-0000-0000-0000-000000000065",
+      "quantity": "speed",
+      "formula": "accelSpeed",
+      "value": -9.757494,
+      "basis": "Theory",
+      "source": "車輪を止めて滑る: クーロンの摩擦で a = −μg、μ = √(タイヤ1.1×地面0.9) = 0.9950、空気なし。止まる距離 v²/2μg = 3.280 m",
       "window": 0,
       "from": 0,
       "until": 0

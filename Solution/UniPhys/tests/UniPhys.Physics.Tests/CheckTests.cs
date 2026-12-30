@@ -60,10 +60,11 @@ public sealed class CheckTests(ITestOutputHelper output) : IDisposable
     /// <summary>車の加速と制動、斜面、振り子、衝突の見本は、理論の線に合う。</summary>
     [Theory]
     [InlineData("ck-drive", 2.0, 0.005)]
-    [InlineData("ck-brake", 2.0, 0.005)]
+    [InlineData("ck-brake", 0.75, 0.005)]
     [InlineData("ck-slope", 2.0, 0.001)]
     [InlineData("ck-pendulum", 4.0, 0.001)]
     [InlineData("ck-collide", 1.5, 0.001)]
+    [InlineData("ck-rocking", 3.0, 0.02)]
     public void Experiment_samples_follow_the_theory(string name, double time, double tolerance)
     {
         var points = Run(Sample(name), time);

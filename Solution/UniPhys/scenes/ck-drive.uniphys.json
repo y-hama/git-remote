@@ -355,7 +355,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -448,7 +449,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -541,7 +543,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -634,7 +637,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -727,7 +731,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -820,7 +825,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -913,7 +919,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -1006,7 +1013,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -1099,7 +1107,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -1192,7 +1201,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -1285,7 +1295,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -1378,7 +1389,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -1471,7 +1483,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -1564,7 +1577,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -1657,7 +1671,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -1750,7 +1765,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -1843,7 +1859,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -1936,7 +1953,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -2029,7 +2047,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -2122,7 +2141,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -2215,7 +2235,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -2308,7 +2329,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -2401,7 +2423,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -2494,7 +2517,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -2587,7 +2611,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -2680,7 +2705,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -2773,7 +2799,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -2866,165 +2893,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
-            },
-            {
-              "type": "object",
-              "id": "a0000002-0000-0000-0000-000000000029",
-              "name": "後ろから見るカメラ",
-              "code": "ChaseCamera",
-              "position": [
-                -3.9,
-                0,
-                1.95
               ],
-              "rotation": [
-                0,
-                0.13052619222005157,
-                0,
-                0.9914448613738104
-              ],
-              "scale": [
-                1,
-                1,
-                1
-              ],
-              "traits": [
-                {
-                  "key": "camera",
-                  "values": {
-                    "axis": "+x",
-                    "follow": "attitude",
-                    "fov": 1.0471975511965976,
-                    "point": [
-                      0,
-                      0,
-                      0
-                    ],
-                    "target": null
-                  }
-                }
-              ]
-            },
-            {
-              "type": "object",
-              "id": "a0000002-0000-0000-0000-000000000030",
-              "name": "運転席のカメラ",
-              "code": "DriverCamera",
-              "position": [
-                -0.36,
-                0,
-                1.22
-              ],
-              "rotation": [
-                0,
-                0.10452846326765347,
-                0,
-                0.9945218953682733
-              ],
-              "scale": [
-                1,
-                1,
-                1
-              ],
-              "traits": [
-                {
-                  "key": "camera",
-                  "values": {
-                    "axis": "+x",
-                    "follow": "attitude",
-                    "fov": 1.0471975511965976,
-                    "point": [
-                      0,
-                      0,
-                      0
-                    ],
-                    "target": null
-                  }
-                }
-              ]
-            },
-            {
-              "type": "object",
-              "id": "a0000002-0000-0000-0000-000000000066",
-              "name": "前のカメラ",
-              "code": "FrontCamera",
-              "position": [
-                1.035,
-                0,
-                0.45
-              ],
-              "rotation": [
-                0,
-                0.043619387365336,
-                0,
-                0.9990482215818578
-              ],
-              "scale": [
-                1,
-                1,
-                1
-              ],
-              "traits": [
-                {
-                  "key": "camera",
-                  "values": {
-                    "axis": "+x",
-                    "follow": "attitude",
-                    "fov": 1.0471975511965976,
-                    "height": 240,
-                    "monitor": "on",
-                    "point": [
-                      0,
-                      0,
-                      0
-                    ],
-                    "target": null,
-                    "width": 320
-                  }
-                }
-              ]
-            },
-            {
-              "type": "object",
-              "id": "a0000002-0000-0000-0000-000000000067",
-              "name": "後ろのカメラ",
-              "code": "RearCamera",
-              "position": [
-                -1.035,
-                0,
-                0.45
-              ],
-              "rotation": [
-                0,
-                -0.043619387365336,
-                0,
-                0.9990482215818578
-              ],
-              "scale": [
-                1,
-                1,
-                1
-              ],
-              "traits": [
-                {
-                  "key": "camera",
-                  "values": {
-                    "axis": "-x",
-                    "follow": "attitude",
-                    "fov": 1.0471975511965976,
-                    "height": 240,
-                    "monitor": "on",
-                    "point": [
-                      0,
-                      0,
-                      0
-                    ],
-                    "target": null,
-                    "width": 320
-                  }
-                }
-              ]
+              "children": []
             }
           ]
         },
@@ -3119,7 +2989,8 @@
                 "young": 20000000000
               }
             }
-          ]
+          ],
+          "children": []
         },
         {
           "type": "group",
@@ -3230,7 +3101,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -3323,7 +3195,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -3416,7 +3289,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -3509,7 +3383,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             }
           ]
         },
@@ -3622,7 +3497,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -3715,7 +3591,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -3808,7 +3685,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -3901,7 +3779,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             }
           ]
         },
@@ -3996,7 +3875,8 @@
                 "young": 20000000000
               }
             }
-          ]
+          ],
+          "children": []
         },
         {
           "type": "group",
@@ -4107,7 +3987,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -4200,7 +4081,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -4293,7 +4175,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -4386,7 +4269,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             }
           ]
         },
@@ -4499,7 +4383,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -4592,7 +4477,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -4685,7 +4571,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -4778,7 +4665,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             }
           ]
         },
@@ -4891,7 +4779,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -4984,7 +4873,8 @@
                     "young": 20000000000
                   }
                 }
-              ]
+              ],
+              "children": []
             }
           ]
         },
@@ -5069,7 +4959,8 @@
                     "turnRange": "limited"
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -5134,7 +5025,8 @@
                     "turnRange": "free"
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -5199,7 +5091,8 @@
                     "turnRange": "free"
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -5264,7 +5157,8 @@
                     "turnRange": "limited"
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -5329,7 +5223,8 @@
                     "turnRange": "free"
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -5394,7 +5289,8 @@
                     "turnRange": "free"
                   }
                 }
-              ]
+              ],
+              "children": []
             },
             {
               "type": "object",
@@ -5459,7 +5355,8 @@
                     "turnRange": "limited"
                   }
                 }
-              ]
+              ],
+              "children": []
             }
           ]
         }

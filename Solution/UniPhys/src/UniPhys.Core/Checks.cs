@@ -53,6 +53,7 @@ public static class Checks
         ("travel", "進んだ道のり（重心）", "Distance travelled (center of mass)", "m"),
         ("momentum", "運動量の大きさ", "Magnitude of momentum", "kg·m/s"),
         ("period", "揺れの周期", "Period of swinging", "s"),
+        ("swingRatio", "揺れ1回ごとの、最大の回る速さの比", "Ratio of peak angular speed per swing", ""),
     ];
 
     public static readonly ImmutableArray<(string Key, string Ja, string En)> Formulas =
@@ -107,6 +108,9 @@ public sealed class CheckRunner
     /// <summary>揺れの確かめごとの、初めの回る向き、前の時刻と向きの成分、折り返した時刻。</summary>
     private readonly (Vector3D Axis, double Time, double Along, List<double> Turns)[] swings;
 
+    /// <summary>揺れの比の確かめごとの、今の向き、今の揺れの最大の速さ、終わった揺れの数、最初と最後の揺れの最大。</summary>
+    private readonly (Vector3D Axis, int Way, double Peak, int Count, double First, double Last)[] peaks;
+
     /// <param name="scene">時刻0のシーン。</param>
     public CheckRunner(Scene scene)
     {
@@ -116,6 +120,7 @@ public sealed class CheckRunner
         floats = [.. checks.Select(c => c.Formula == "floatHeight" ? Archimedes.Height(scene, c.Target) : null)];
         points = new CheckPoint[checks.Length];
         swings = [.. checks.Select(_ => (Vector3D.Zero, 0.0, 0.0, new List<double>()))];
+        peaks = new (Vector3D, int, double, int, double, double)[checks.Length];
     }
 
     public IReadOnlyList<CheckPoint> Points => points;
@@ -169,6 +174,8 @@ public sealed class CheckRunner
                 break;
             case "period":
                 return body is null ? null : Period(i, time, body.AngularVelocity);
+            case "swingRatio":
+                return body is null ? null : SwingRatio(i, body.AngularVelocity);
             case "height" when check.Window <= 0:
                 return pose.Position.Z;
             // 平均する時間があれば、高さを時間で積み上げて、その間の平均を出す（揺れ続ける物の、つり合いの位置を見る）。
@@ -261,6 +268,31 @@ public sealed class CheckRunner
             turns.Add(before + (time - before) * previous / (previous - along));
         swings[i] = (axis, time, along, turns);
         return turns.Count > 2 ? turns[^1] - turns[^3] : null;
+    }
+
+    /// <summary>
+    /// 回る向きが変わるまでを1回の揺れとし、揺れの中の最大の回る速さが、1回ごとに何倍になるかを返す（終わった揺れの全部の幾何平均）。
+    /// 角で立って揺れる物では、ぶつかる前後の回る速さの比になる。揺れが初めの 1% より小さくなった後は数えない。
+    /// </summary>
+    private double? SwingRatio(int i, Vector3D spin)
+    {
+        var (axis, way, peak, count, first, last) = peaks[i];
+        if (axis.Length == 0)
+        {
+            if (spin.Length <= 1e-6)
+                return null;
+            (axis, way) = (spin * (1 / spin.Length), 1);
+        }
+        var along = spin.X * axis.X + spin.Y * axis.Y + spin.Z * axis.Z;
+        if (along * way < -1e-6)
+        {
+            if (count == 0 || peak > first * 0.01)
+                (first, count, last) = (count == 0 ? peak : first, count + 1, peak);
+            (way, peak) = (-way, 0);
+        }
+        peak = Math.Max(peak, Math.Abs(along));
+        peaks[i] = (axis, way, peak, count, first, last);
+        return count > 1 ? Math.Pow(last / first, 1.0 / (count - 1)) : null;
     }
 
     private static double AirDensity(Scene scene) => scene.Medium.Pressure / (287.05287 * scene.Medium.Temperature);
