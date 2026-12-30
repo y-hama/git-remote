@@ -189,6 +189,7 @@ public readonly struct CameraData(Camera camera, int width, int height, int top 
     public (float X, float Y) Center(int index) => (index % Width + middleX, Top + index / Width + middleY);
 
     /// <summary>画素座標を通る光線の向き。観測者が動く時は、光行差の分だけ直した、ワールド座標での向き。</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     public Float3 Direction(float px, float py)
     {
         var d = (Right * ((px - Width * 0.5f) * PixelSize) + Up * ((Height * 0.5f - py) * PixelSize) + Forward).Normalized();
