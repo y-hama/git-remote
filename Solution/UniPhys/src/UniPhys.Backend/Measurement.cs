@@ -12,7 +12,7 @@ namespace UniPhys.Backend;
 
 /// <summary>
 /// 一回の実行で、シーンの速さと、GPU の結果が CPU と合うかを測り、前の版と比べる報告を作る。
-/// 省くと index.json で quick を付けた代表のシーンだけを短く測り、all ですべてのシーンを測る。
+/// 省くと index.json で quick に順位を付けた代表のシーンだけを、大事な順に10分以内で測り、all ですべてのシーンを測る。
 /// シーンごとに別のプロセスで測るので、1つのシーンで落ちても残りは続く。測り方はシーンによらず、シーンの名前をコードに書かない。
 /// </summary>
 public static class Measurement
@@ -21,8 +21,13 @@ public static class Measurement
     /// <summary>GPU と CPU を比べるために進めるステップの数の上限と、進める時間の上限 [s]。</summary>
     private const int CompareSteps = 60;
     private const double CompareBudget = 30;
-    /// <summary>代表だけを測る時の、比べるために進める時間と、速さを測る時間の上限 [s]。</summary>
-    private const double QuickCompareBudget = 5, QuickSpeedBudget = 1;
+    /// <summary>代表だけを測る時の、比べるために進める時間の上限 [s]。</summary>
+    private const double QuickCompareBudget = 5;
+    /// <summary>代表だけを測る回の、始めてから終わるまでの上限。ビルドを含み、始めた時刻は環境変数で受け取る。</summary>
+    public static readonly TimeSpan QuickTotal = TimeSpan.FromMinutes(10);
+    /// <summary>報告を書いて開くために残す時間。</summary>
+    private static readonly TimeSpan Margin = TimeSpan.FromSeconds(20);
+    public const string StartVariable = "UNIPHYS_MEASURE_START";
     public const double QuickComparisonSeconds = QuickCompareBudget;
     /// <summary>すべてのシーンを測る時の指定。</summary>
     public const string Everything = "all";
@@ -47,10 +52,12 @@ public static class Measurement
     public sealed record SceneResult(string Scene, SpeedTest.Timing? Speed = null, double? Cpu = null, double? Many = null, Agreement? Agreement = null,
         string? CpuImage = null, string? GpuImage = null, List<string>? Failures = null, double? Seconds = null);
 
-    public sealed record Result(string Made, string Commit, string Gpu, string Processor, string Only, int Total, List<SceneResult> Scenes, bool Quick = false);
+    public sealed record Result(string Made, string Commit, string Gpu, string Processor, string Only, int Total, List<SceneResult> Scenes, bool Quick = false, List<string>? Skipped = null);
 
-    public static int Run(string folder, string only, string? output, bool cpuOnly)
+    /// <param name="started">10分を数え始める時刻。省くと、環境変数（measure.bat がビルドの前に入れる）か、今。</param>
+    public static int Run(string folder, string only, string? output, bool cpuOnly, DateTimeOffset? started = null)
     {
+        started ??= long.TryParse(Environment.GetEnvironmentVariable(StartVariable), out var seconds) ? DateTimeOffset.FromUnixTimeSeconds(seconds) : DateTimeOffset.UtcNow;
         Console.OutputEncoding = Encoding.UTF8;
         output = Path.GetFullPath(output ?? Path.Combine(Path.GetDirectoryName(DeviceSettings.DefaultPath)!, "measure", DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture)));
         Directory.CreateDirectory(output);
@@ -71,7 +78,8 @@ public static class Measurement
             gpu = physics.Kind == DeviceKind.Cpu && rendering.Kind == DeviceKind.Cpu ? "" : $"物理 {physics.Name}（{physics.Kind}）、描画 {rendering.Name}（{rendering.Kind}）";
         }
         var result = new Result(DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), Commit(folder), gpu,
-            $"{Environment.MachineName} / {Environment.ProcessorCount} スレッド", only, files.Count, [], quick);
+            $"{Environment.MachineName} / {Environment.ProcessorCount} スレッド", only, files.Count, [], quick, []);
+        DateTimeOffset? deadline = quick ? started.Value + QuickTotal - Margin : null;
         var earlier = Earlier(output, result);
         Console.WriteLine(gpu.Length == 0 ? "GPU が使えないので、CPU だけを測ります。" : $"GPU: {gpu}");
         Console.WriteLine($"{(quick ? $"代表の {files.Count} 個のシーンを測ります（すべて測るには {Everything} を付けます）" : $"{files.Count} 個のシーンを測ります")}。途中で閉じても、そこまでの報告は残ります。\n出力先: {output}\n");
@@ -79,29 +87,40 @@ public static class Measurement
         for (var i = 0; i < files.Count; i++)
         {
             var name = Path.GetFileName(files[i]).Replace(".uniphys.json", "");
+            var left = deadline - DateTimeOffset.UtcNow;
+            if (left < TimeSpan.FromSeconds(5))
+            {
+                result.Skipped!.Add(name);
+                continue;
+            }
             Console.Write($"[{i + 1}/{files.Count}] {name} ... ");
-            var started = clock.Elapsed.TotalSeconds;
-            var measured = Child(files[i], Path.Combine(output, "one.json"), cpuOnly, quick, name);
-            measured = measured with { Seconds = clock.Elapsed.TotalSeconds - started };
+            var from = clock.Elapsed.TotalSeconds;
+            var measured = Child(files[i], Path.Combine(output, "one.json"), cpuOnly, quick, name, left);
+            measured = measured with { Seconds = clock.Elapsed.TotalSeconds - from };
             result.Scenes.Add(measured);
             Console.WriteLine(measured.Failures is { Count: > 0 } f ? $"失敗あり: {f[0]}" : "完了");
             // 1つ終わるごとに書き直すので、途中で止まっても結果が残る。
             File.WriteAllText(Path.Combine(output, "result.json"), JsonSerializer.Serialize(result, Json));
             File.WriteAllText(Path.Combine(output, "report.html"), MeasurementPage.Make(result, earlier), new UTF8Encoding(true));
         }
+        // 時間切れで測らなかったシーンも、報告に残す。
+        File.WriteAllText(Path.Combine(output, "result.json"), JsonSerializer.Serialize(result, Json));
+        File.WriteAllText(Path.Combine(output, "report.html"), MeasurementPage.Make(result, earlier), new UTF8Encoding(true));
         File.Delete(Path.Combine(output, "one.json"));
+        if (result.Skipped!.Count > 0)
+            Console.WriteLine($"\n{QuickTotal.TotalMinutes:F0} 分の上限で、測れなかったシーン: {string.Join("、", result.Skipped)}");
         Console.WriteLine($"\n{clock.Elapsed.TotalMinutes:F0} 分で終わりました。報告: {Path.Combine(output, "report.html")}");
         return 0;
     }
 
-    /// <summary>測るシーンのファイル。代表は、フォルダの index.json が決める。印が1つも無ければ、すべて測る。</summary>
+    /// <summary>測るシーンのファイル。代表と、その大事な順は、フォルダの index.json が決める。印が1つも無ければ、すべて測る。</summary>
     public static List<string> Files(string folder, string only, bool quick)
     {
         var files = Directory.GetFiles(folder, "*.uniphys.json").Where(f => Path.GetFileName(f).Contains(only, StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).ToList();
         if (!quick)
             return files;
         var catalog = Catalog.Read(folder);
-        var chosen = files.Where(f => catalog.Quick(Path.GetFileName(f))).ToList();
+        var chosen = files.Where(f => catalog.QuickRank(Path.GetFileName(f)) > 0).OrderBy(f => catalog.QuickRank(Path.GetFileName(f))).ToList();
         return chosen.Count > 0 ? chosen : files;
     }
 
@@ -127,7 +146,7 @@ public static class Measurement
         return found;
     }
 
-    private static SceneResult Child(string scene, string output, bool cpuOnly, bool quick, string name)
+    private static SceneResult Child(string scene, string output, bool cpuOnly, bool quick, string name, TimeSpan? left)
     {
         File.Delete(output);
         var start = new ProcessStartInfo(Environment.ProcessPath!);
@@ -136,17 +155,30 @@ public static class Measurement
             start.ArgumentList.Add(typeof(Measurement).Assembly.Location);
         foreach (var argument in new[] { $"--measure-one={Path.GetFullPath(scene)}", $"--out={output}", $"--cpu={cpuOnly}", $"--quick={quick}", $"--folder={Path.GetDirectoryName(Path.GetFullPath(scene))}", $"--contentRoot={AppContext.BaseDirectory}" })
             start.ArgumentList.Add(argument);
+        // 短い回は数歩しか進めないので、.NET が計算をすぐ最適化し直すようにする。そうしないと、CPU の時間が数倍に出る。
+        start.Environment["DOTNET_TC_CallCountingDelayMs"] = "0";
         using var process = Process.Start(start)!;
         string? ended = null;
-        if (!process.WaitForExit(Limit))
+        var cut = left < Limit;
+        if (!process.WaitForExit(cut ? left!.Value : Limit))
         {
             process.Kill(true);
             process.WaitForExit();
-            ended = $"{Limit.TotalMinutes:F0} 分で終わらないので打ち切りました";
+            ended = cut ? $"全体の {QuickTotal.TotalMinutes:F0} 分の上限で打ち切りました" : $"{Limit.TotalMinutes:F0} 分で終わらないので打ち切りました";
         }
         else if (process.ExitCode != 0)
             ended = $"測定のプロセスが異常終了しました（終了コード {process.ExitCode}）";
-        var measured = File.Exists(output) ? JsonSerializer.Deserialize<SceneResult>(File.ReadAllText(output), Json)! : new SceneResult(name);
+        SceneResult? read = null;
+        try
+        {
+            if (File.Exists(output))
+                read = JsonSerializer.Deserialize<SceneResult>(File.ReadAllText(output), Json);
+        }
+        catch (JsonException)
+        {
+            // 打ち切った時に、書いている途中だった。
+        }
+        var measured = read ?? new SceneResult(name);
         return ended is null ? measured : measured with { Failures = [.. measured.Failures ?? [], ended] };
     }
 
@@ -216,7 +248,7 @@ public static class Measurement
             if (other is not null)
                 result = result with { Agreement = Compare(steps, reference, other.Look()) };
         });
-        Try("速さの測定", () => result = result with { Speed = SpeedTest.Time(chosen, scene, meshes, result.Scene, budget: quick ? QuickSpeedBudget : SpeedTest.Budget) });
+        Try("速さの測定", () => result = result with { Speed = SpeedTest.Time(chosen, scene, meshes, result.Scene) });
         if (reference is not null)
             Try("描画の比較", () =>
             {

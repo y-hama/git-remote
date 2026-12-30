@@ -399,6 +399,23 @@ public sealed class ApiTests : IDisposable
     }
 
     [Fact]
+    public void Quick_measurement_stops_at_the_total_limit_and_reports_what_was_skipped()
+    {
+        var output = Path.Combine(Path.GetTempPath(), "uniphys-measure-test-" + Guid.NewGuid().ToString("N"), "now");
+        try
+        {
+            UniPhys.Backend.Measurement.Run(SceneFolder(), "", output, cpuOnly: true, DateTimeOffset.UtcNow - UniPhys.Backend.Measurement.QuickTotal);
+            var report = File.ReadAllText(Path.Combine(output, "report.html"));
+            Assert.Contains("10 分の上限で、測れなかったシーン", report);
+            Assert.Contains("m2-car", report);
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(output)!, true);
+        }
+    }
+
+    [Fact]
     public void Measurement_compares_two_devices_and_reports_the_change_from_before()
     {
         var id = Guid.NewGuid();
