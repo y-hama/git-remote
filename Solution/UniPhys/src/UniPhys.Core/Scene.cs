@@ -105,6 +105,18 @@ public sealed record ViewSettings(FreeCamera FreeCamera)
 
     /// <summary>照明の「強さ」1 が表す照度 [lx]。強さ 1 の点の光源は、5 m 離れた面をこの明るさで照らし、露出を変えなければ、白い面は画面の最も明るい値になる。</summary>
     public const double LuxPerUnit = 500;
+
+    /// <summary>晴れた空の時の、水平な面の明るさ（太陽と空を合わせた照度）[lx]。null なら、太陽の高さと空気の濁りから決まる現実の値。</summary>
+    public double? ClearLux { get; init; }
+
+    /// <summary>太陽の高さと空気の濁りから決まる、晴れた日の水平な面の照度 [lx]。</summary>
+    public double DaylightLux => Daylight.SkyLux(SunElevation, Turbidity) + Daylight.SunLux(SunElevation, Turbidity) * Math.Max(0, Math.Sin(SunElevation));
+
+    /// <summary>晴れた空の太陽と空の光に掛ける倍率。</summary>
+    public double ClearScale => ClearLux is { } chosen && DaylightLux > 0 ? chosen / DaylightLux : 1;
+
+    /// <summary>画面で曇り空か晴れた空を選んだ時の初めの明るさ [lx]。露出の補正が 0 のままで、白く飛ばない値（<see cref="LuxPerUnit"/> と同じ）。</summary>
+    public const double ChosenSkyLux = LuxPerUnit;
     /// <summary>周りの光を選んだ時の初めの照度 [lx]。明るい室内と、曇りの日の屋外。</summary>
     public const double RoomLux = 300, SkyLux = 5000;
     public static bool CanExpose(double stops) => stops is >= -16 and <= 16;

@@ -25,6 +25,19 @@ public class SceneSerializerTests
     }
 
     [Fact]
+    public void The_chosen_brightness_of_a_clear_sky_is_saved_and_missing_means_physical()
+    {
+        var sample = Sample();
+        var chosen = sample with { View = sample.View with { Surroundings = Surroundings.Clear, ClearLux = 500 } };
+        var saved = SceneSerializer.Deserialize(SceneSerializer.Serialize(chosen)).View;
+        Assert.Equal(500, saved.ClearLux);
+        Assert.Equal(500, saved.DaylightLux * saved.ClearScale, 6);
+        var old = SceneSerializer.Deserialize(SceneSerializer.Serialize(chosen).Replace("    \"clearLux\": 500,\n", "")).View;
+        Assert.Null(old.ClearLux);
+        Assert.Equal(1, old.ClearScale);
+    }
+
+    [Fact]
     public void Files_saved_before_the_ambient_light_setting_have_it_off()
     {
         var json = SceneSerializer.Serialize(Sample()).Replace("    \"ambientLight\": true,\n", "").Replace("    \"indirectLight\": true,\n", "");

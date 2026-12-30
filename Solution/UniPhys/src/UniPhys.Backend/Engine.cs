@@ -561,7 +561,7 @@ public sealed class Engine : IDisposable
         try
         {
             (Scene? Source, Guid Structure, Scene? Result) isolated = default;
-            (object Nodes, Camera Camera, int Width, int Height, long Step, string Device, bool Grid, bool Axes, bool AmbientLight, bool IndirectLight, bool Heat, (double, double)? HeatRange, double? Glow, bool Denoise, (bool, double, Core.Surroundings, double, double, double, double, string, double) Light, Gizmo? Handle, bool Joints, bool Ready, (Guid?, ImmutableArray<Guid>) Chosen, ImmutableArray<Stroke> Strokes) last = default;
+            (object Nodes, Camera Camera, int Width, int Height, long Step, string Device, bool Grid, bool Axes, bool AmbientLight, bool IndirectLight, bool Heat, (double, double)? HeatRange, double? Glow, bool Denoise, (bool, double, Core.Surroundings, (double, double?), double, double, double, string, double) Light, Gizmo? Handle, bool Joints, bool Ready, (Guid?, ImmutableArray<Guid>) Chosen, ImmutableArray<Stroke> Strokes) last = default;
             long number = 0;
             var samples = 0;
             var due = 0.0;
@@ -638,7 +638,7 @@ public sealed class Engine : IDisposable
                     if (prepared.Failure is { } broken)
                         renderFailure = broken;
                 }
-                var next = ((object)s.Shown.Nodes, camera, s.Width, s.Height, s.Step, renderDevice, s.Scene.View.ShowGrid, s.Scene.View.ShowAxes, s.Scene.View.AmbientLight, s.Scene.View.IndirectLight, s.Scene.View.ShowHeat, s.Scene.View.HeatRange, s.Scene.View.Glow, s.Scene.View.Denoise, (s.Scene.View.AutoExposure, s.Scene.View.ExposureStops, s.Scene.View.Surroundings, s.Scene.View.SurroundingsLux, s.Scene.View.SunElevation, s.Scene.View.SunAzimuth, s.Scene.View.Turbidity, s.Scene.View.SurroundingsImage, s.Scene.View.SurroundingsTurn), handle, joints, ready, (s.Selection, s.AlsoSelected), s.Shown.Strokes);
+                var next = ((object)s.Shown.Nodes, camera, s.Width, s.Height, s.Step, renderDevice, s.Scene.View.ShowGrid, s.Scene.View.ShowAxes, s.Scene.View.AmbientLight, s.Scene.View.IndirectLight, s.Scene.View.ShowHeat, s.Scene.View.HeatRange, s.Scene.View.Glow, s.Scene.View.Denoise, (s.Scene.View.AutoExposure, s.Scene.View.ExposureStops, s.Scene.View.Surroundings, (s.Scene.View.SurroundingsLux, s.Scene.View.ClearLux), s.Scene.View.SunElevation, s.Scene.View.SunAzimuth, s.Scene.View.Turbidity, s.Scene.View.SurroundingsImage, s.Scene.View.SurroundingsTurn), handle, joints, ready, (s.Selection, s.AlsoSelected), s.Shown.Strokes);
                 // 止まっていて画面が変わらない間は、光線を1画素に1本ずつ足して、輪郭や影を滑らかにする。
                 var refine = ready && renderFailure is null && next.Equals(last) && s.Run != RunState.Running && s.Output?.Phase != OutputPhase.Working && samples < RayTracer.MostSamples && prepared.Tracer?.Settled != true;
                 if (next.Equals(last) && !refine)

@@ -33,7 +33,7 @@ public static class Exposure
         {
             Surroundings.None => 0,
             Surroundings.Clear => (Daylight.SkyLux(view.SunElevation, view.Turbidity)
-                + Daylight.SunLux(view.SunElevation, view.Turbidity) * Dome(Daylight.Toward(view.SunElevation, view.SunAzimuth))) / ViewSettings.LuxPerUnit,
+                + Daylight.SunLux(view.SunElevation, view.Turbidity) * Dome(Daylight.Toward(view.SunElevation, view.SunAzimuth))) * view.ClearScale / ViewSettings.LuxPerUnit,
             _ => view.SurroundingsLux / ViewSettings.LuxPerUnit,
         };
         // 物ごとの、中心に届く光の量。影は数えない。中央の値を代表にするので、光源のすぐそばの物に左右されない。

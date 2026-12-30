@@ -42,9 +42,9 @@
                     </select>
                     <ValueEditor Id="surroundings-turn" Label="@L["SurroundingsTurn"]" Unit="Degrees" Real="pictured.SurroundingsTurn" OnReal="v => App.SetView(new() { SurroundingsTurn = v })" />
                 }
-                @if (App.Scene is { } shown && shown.Surroundings is Surroundings.Sky or Surroundings.Room or Surroundings.Image)
+                @if (App.Scene is { } shown && shown.Surroundings is Surroundings.Sky or Surroundings.Room or Surroundings.Image or Surroundings.Clear)
                 {
-                    <ValueEditor Id="surroundings-lux" Label="@L["SurroundingsLux"]" Unit="Lux" Real="shown.SurroundingsLux" OnReal="v => App.SetView(new() { SurroundingsLux = v })" />
+                    <ValueEditor Id="surroundings-lux" Label="@L["SurroundingsLux"]" Title="@L["SurroundingsLuxHint"]" Unit="Lux" Real="shown.SurroundingsLux" OnReal="v => App.SetView(new() { SurroundingsLux = v })" />
                 }
             </div>
             <label class="check"><input type="checkbox" data-testid="denoise" checked="@(App.Scene?.Denoise)" @onchange="e => App.SetView(new() { Denoise = (bool)e.Value! })" />@L["Denoise"]<InfoMark Text="@L["DenoiseHint"]" /></label>

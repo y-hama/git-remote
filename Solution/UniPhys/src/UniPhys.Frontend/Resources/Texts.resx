@@ -697,4 +697,5 @@
   <data name="Replay" xml:space="preserve"><value>見返す</value></data>
   <data name="ReplayPause" xml:space="preserve"><value>一時停止</value></data>
   <data name="ReplayHint" xml:space="preserve"><value>記録した動きを、表示している時刻から再生して見返します。計算は進みません（計算を進めるのは、上の ▶ です）</value></data>
+  <data name="SurroundingsLuxHint" xml:space="preserve"><value>水平な面に届く明るさです。現実の目安は、晴れた日中の屋外が約 100000 lx、曇りの屋外が約 5000〜20000 lx、室内が約 300〜500 lx。初めの値は、露出の補正が 0 のままで白く飛ばない値にしています。現実の明るさにする時は、露出の補正も下げてください（晴れは約 −7.5、曇りは約 −3.3）</value></data>
 </root>
