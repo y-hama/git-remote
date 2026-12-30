@@ -26,6 +26,8 @@ public static class Measurement
     private static readonly TimeSpan Limit = TimeSpan.FromMinutes(10);
     /// <summary>「違いが大きい」と印を付ける値。合格の基準ではなく、読む時の目印。</summary>
     public const double PositionMark = 1e-3, EnergyMark = 0.01, ImageMark = 1;
+    /// <summary>表面の点を番号どうしで比べて、これより離れる時は、順番によらない比べ方にする [m]。</summary>
+    private const double OrderMark = 1e-6;
 
     private static readonly JsonSerializerOptions Json = new() { NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals, WriteIndented = true };
 
@@ -251,8 +253,17 @@ public static class Measurement
                 continue;
             var (a, b) = (surface.Vertices, other.Vertices);
             if (a.Length == b.Length)
+            {
+                var far = 0.0;
                 for (var i = 0; i < a.Length; i++)
-                    Point(a[i], b[i]);
+                    far = Math.Max(far, (a[i] - b[i]).Length);
+                // 水面の三角形は、並列に作るので、同じ形でも並ぶ順がデバイスで変わる。番号どうしで合わない時は、いちばん近い点どうしで比べる。
+                if (far > OrderMark && double.IsFinite(far))
+                    far = Math.Max(Farthest(a, b), Farthest(b, a));
+                Point(new(far, 0, 0), default);
+                if (b.Any(p => !double.IsFinite(p.Length)))
+                    problem = "位置が数でなくなりました";
+            }
             else if (a.Length > 0 && b.Length > 0)
             {
                 // 水面のように点の数が変わる面は、占める範囲で比べる。
@@ -268,6 +279,37 @@ public static class Measurement
         if (!double.IsFinite(energy))
             problem = "エネルギーが数でなくなりました";
         return new(steps, position, double.IsFinite(energy) ? energy : null, null, problem);
+    }
+
+    /// <summary>from の各点から to のいちばん近い点までの距離の、最大 [m]。順番によらない。</summary>
+    private static double Farthest(Vector3D[] from, Vector3D[] to)
+    {
+        var (low, high) = (Bound(to, Math.Min), Bound(to, Math.Max));
+        var span = high - low;
+        // 表面の点は面に並ぶので、ます目の数が点の数くらいになる幅にする。
+        var width = Math.Max(Math.Max(span.X, Math.Max(span.Y, span.Z)) / Math.Sqrt(to.Length), 1e-9);
+        (long, long, long) Cell(Vector3D p) => ((long)Math.Floor((p.X - low.X) / width), (long)Math.Floor((p.Y - low.Y) / width), (long)Math.Floor((p.Z - low.Z) / width));
+        var cells = to.ToLookup(Cell);
+        var farthest = 0.0;
+        foreach (var p in from)
+        {
+            var (x, y, z) = Cell(p);
+            var nearest = double.PositiveInfinity;
+            // 近います目から順に、殻を広げて探す。殻の内側の距離より近い点が見つかれば、そこが答え。
+            for (var ring = 0; ring <= 8 && nearest > (ring - 1) * width; ring++)
+                for (var i = -ring; i <= ring; i++)
+                    for (var j = -ring; j <= ring; j++)
+                        for (var k = -ring; k <= ring; k++)
+                            if (Math.Max(Math.Abs(i), Math.Max(Math.Abs(j), Math.Abs(k))) == ring)
+                                foreach (var q in cells[(x + i, y + j, z + k)])
+                                    nearest = Math.Min(nearest, (p - q).Length);
+            // 遠く離れた点は、全部と比べる。
+            if (nearest > 8 * width)
+                foreach (var q in to)
+                    nearest = Math.Min(nearest, (p - q).Length);
+            farthest = Math.Max(farthest, nearest);
+        }
+        return farthest;
     }
 
     private static Vector3D Bound(Vector3D[] points, Func<double, double, double> pick) =>

@@ -550,15 +550,25 @@ public sealed class UserWorld : ILearningWorld
 
     // ---- カーネル ----
 
-    /// <summary>物の速度を、区切りの間に進んだ距離 ÷ 時間に置き換えた状態を作る。</summary>
+    /// <summary>物の速度と関節の速さを、区切りの間に進んだ量 ÷ 時間に置き換えた状態を作る。</summary>
     private static void AverageKernel(Index1D index, int bodies, int state, float time, ArrayView<float> started, ArrayView<float> states, ArrayView<float> to)
     {
         int world = index / bodies, body = index % bodies;
         long from = (long)world * state;
-        // 世界の最初の物が、関節などの残りの値も写す。
+        // 世界の最初の物が、関節などの残りの値も写し、関節の速さも区切りの間の平均にする。
         if (body == 0)
+        {
             for (var i = bodies * StateLayout.Body; i < state; i++)
                 to[from + i] = states[from + i];
+            for (var i = bodies * StateLayout.Body; i + StateLayout.Joint < state; i += StateLayout.Joint)
+            {
+                var moved = states[from + i] - started[from + i];
+                // 置き直された関節は、動いた量が速さにならないので、今の値のままにする。
+                var reach = 2 * XMath.Max(XMath.Abs(started[from + i + StateLayout.Rate]), XMath.Abs(states[from + i + StateLayout.Rate])) * time + 0.05f;
+                if (XMath.Abs(moved) <= reach)
+                    to[from + i + StateLayout.Rate] = moved / time;
+            }
+        }
         var at = from + body * StateLayout.Body;
         for (var i = 0; i < StateLayout.Body; i++)
             to[at + i] = states[at + i];

@@ -349,6 +349,15 @@ public sealed class ApiTests : IDisposable
         Assert.Null(agreement.Problem);
         Assert.NotNull(UniPhys.Backend.Measurement.Compare(60, View(1, 2), View(double.NaN, 2)).Problem);
 
+        // 水面のように、並列に作る表面は、同じ形でも点の並ぶ順がデバイスで変わる。順番の違いは、差に数えない。
+        UniPhys.Core.WorldView Surface(params double[] x) => View(1, 2) with
+        {
+            Surfaces = System.Collections.Immutable.ImmutableDictionary<Guid, UniPhys.Core.Surface>.Empty.Add(id,
+                new(new([], [], 0), [.. x.Select(v => new UniPhys.Core.Vector3D(v, 0, 0))])),
+        };
+        Assert.Equal(0, UniPhys.Backend.Measurement.Compare(60, Surface(0, 1, 2), Surface(2, 0, 1)).Position!.Value, 1e-12);
+        Assert.Equal(0.25, UniPhys.Backend.Measurement.Compare(60, Surface(0, 1, 2), Surface(2.25, 0, 1)).Position!.Value, 1e-12);
+
         UniPhys.Backend.Measurement.Result Run(double step) => new("2026-01-01 00:00", "abc", "gpu", "pc", "", 1,
             [new("scene", new(1, step, 0.01, 1, 0.1), Agreement: agreement)]);
         var page = UniPhys.Backend.MeasurementPage.Make(Run(0.001), [Run(0.002)]);
