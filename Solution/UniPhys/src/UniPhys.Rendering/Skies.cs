@@ -24,7 +24,7 @@ public static class Skies
         var lux = view.Surroundings switch
         {
             Surroundings.None => 0,
-            Surroundings.Clear => Daylight.SkyLux(view.SunElevation, view.Turbidity),
+            Surroundings.Clear => Daylight.SkyLux(view.SunElevation, view.Turbidity) * view.ClearScale,
             _ => view.SurroundingsLux,
         };
         if (!(lux > 0))

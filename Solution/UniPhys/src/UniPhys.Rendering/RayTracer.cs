@@ -476,7 +476,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             {
                 Kind = LightKind.Directional,
                 Vector = Float3.From(Daylight.Toward(view.SunElevation, view.SunAzimuth)),
-                Color = Float3.From(Skies.SunColor(view.SunElevation, view.Turbidity) * (direct / ViewSettings.LuxPerUnit * exposure)),
+                Color = Float3.From(Skies.SunColor(view.SunElevation, view.Turbidity) * (direct * view.ClearScale / ViewSettings.LuxPerUnit * exposure)),
             });
         if (Skies.Of(view) is var (panorama, lux))
         {
@@ -497,7 +497,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
                 // 背景に写る太陽の円盤。明るさは、直射の照度を円盤の立体角で割った値。
                 around.AxisX = Float3.From(Daylight.Toward(view.SunElevation, view.SunAzimuth));
                 around.AxisY = Float3.From(Skies.SunColor(view.SunElevation, view.Turbidity)
-                    * (Daylight.SunLux(view.SunElevation, view.Turbidity) / ViewSettings.LuxPerUnit * exposure * Math.PI / (2 * Math.PI * (1 - Math.Cos(Daylight.SunRadius)))));
+                    * (Daylight.SunLux(view.SunElevation, view.Turbidity) * view.ClearScale / ViewSettings.LuxPerUnit * exposure * Math.PI / (2 * Math.PI * (1 - Math.Cos(Daylight.SunRadius)))));
             }
             warmth.AddRange(panorama.Data);
             lights.Add(around);

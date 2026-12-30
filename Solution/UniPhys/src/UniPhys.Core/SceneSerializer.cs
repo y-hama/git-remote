@@ -99,6 +99,7 @@ public static class SceneSerializer
                 ["exposureStops"] = scene.View.ExposureStops,
                 ["surroundings"] = scene.View.Surroundings.ToString(),
                 ["surroundingsLux"] = scene.View.SurroundingsLux,
+                ["clearLux"] = scene.View.ClearLux,
                 ["sunElevation"] = scene.View.SunElevation,
                 ["sunAzimuth"] = scene.View.SunAzimuth,
                 ["turbidity"] = scene.View.Turbidity,
@@ -258,6 +259,8 @@ public static class SceneSerializer
                 : throw Fail("露出の補正が正しくありません", "The exposure compensation is invalid"),
             Surroundings = view["surroundings"] is null ? Surroundings.None : Get<string>(view, "surroundings") is var around && Enum.GetNames<Surroundings>().Contains(around) ? Enum.Parse<Surroundings>(around)
                 : throw Fail($"不明な周りの光「{around}」です", $"Unknown surroundings \"{around}\""),
+            ClearLux = view["clearLux"] is null ? null : Get<double>(view, "clearLux") is var clear && ViewSettings.CanSurround(clear) ? clear
+                : throw Fail("周りの光の明るさが正しくありません", "The brightness of the surroundings is invalid"),
             SurroundingsLux = view["surroundingsLux"] is null ? ViewSettings.RoomLux : Get<double>(view, "surroundingsLux") is var lux && ViewSettings.CanSurround(lux) ? lux
                 : throw Fail("周りの光の明るさが正しくありません", "The brightness of the surroundings is invalid"),
             SunElevation = view["sunElevation"] is null ? Math.PI / 4 : Get<double>(view, "sunElevation") is var raised && ViewSettings.CanRaise(raised) ? raised

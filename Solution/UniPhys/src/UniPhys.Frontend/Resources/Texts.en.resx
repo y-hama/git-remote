@@ -697,4 +697,5 @@
   <data name="Replay" xml:space="preserve"><value>Replay</value></data>
   <data name="ReplayPause" xml:space="preserve"><value>Pause</value></data>
   <data name="ReplayHint" xml:space="preserve"><value>Plays back the recorded motion from the shown time. Does not advance the simulation (use ▶ at the top for that)</value></data>
+  <data name="SurroundingsLuxHint" xml:space="preserve"><value>Light reaching a level surface. In reality: about 100000 lx outdoors on a clear day, 5000-20000 lx under an overcast sky, 300-500 lx indoors. The initial value does not wash out at exposure compensation 0. For real outdoor values also lower the exposure (about -7.5 clear, -3.3 overcast)</value></data>
 </root>

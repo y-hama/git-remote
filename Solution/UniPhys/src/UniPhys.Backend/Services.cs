@@ -729,7 +729,11 @@ public sealed class ViewApi(Engine engine) : ViewService.ViewServiceBase
                 if (!Enum.IsDefined(around))
                     return new EditOutcome(EditStatus.Invalid, new(null, null, new("周りの光の種類が正しくありません", "Unknown surroundings"))).ToProto();
                 if (around != view.Surroundings)
-                    view = view with { Surroundings = around, SurroundingsLux = around == Core.Surroundings.Sky ? ViewSettings.SkyLux : ViewSettings.RoomLux };
+                    view = view with
+                    {
+                        Surroundings = around, SurroundingsLux = around == Core.Surroundings.Sky ? ViewSettings.ChosenSkyLux : ViewSettings.RoomLux,
+                        ClearLux = around == Core.Surroundings.Clear ? ViewSettings.ChosenSkyLux : view.ClearLux,
+                    };
             }
             if (r.HasSunElevation)
             {
@@ -765,7 +769,7 @@ public sealed class ViewApi(Engine engine) : ViewService.ViewServiceBase
             {
                 if (!ViewSettings.CanSurround(r.SurroundingsLux))
                     return new EditOutcome(EditStatus.Invalid, new(null, null, new("周りの光の明るさは、0 lx から 200000 lx までにしてください", "The brightness of the surroundings must be from 0 lx to 200000 lx"))).ToProto();
-                view = view with { SurroundingsLux = r.SurroundingsLux };
+                view = view.Surroundings == Core.Surroundings.Clear ? view with { ClearLux = r.SurroundingsLux } : view with { SurroundingsLux = r.SurroundingsLux };
             }
             if (r.HasShowTrail) view = view with { ShowTrail = r.ShowTrail };
             if (r.HasLightSpeed)

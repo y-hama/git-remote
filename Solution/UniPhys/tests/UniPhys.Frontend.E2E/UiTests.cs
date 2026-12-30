@@ -1260,4 +1260,30 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         Assert.Equal(1, (int)(await app.Scenes.GetSceneAsync(new())).Medium.Kind);
         await page.CloseAsync();
     }
+
+    /// <summary>曇り空や晴れた空を選んだ時の明るさは、露出を変えないままで白く飛ばない値で、画面で上げられる。露出は動かない。</summary>
+    [Fact]
+    public async Task A_chosen_sky_starts_at_a_brightness_that_does_not_wash_out()
+    {
+        var page = await app.Open();
+        await Add(page, "Sphere");
+        await page.GetByTestId("inspect-scene").ClickAsync();
+        await page.GetByTestId("group-lighting").ClickAsync();
+        foreach (var around in new[] { "Sky", "Clear" })
+        {
+            await page.GetByTestId("surroundings").SelectOptionAsync(around);
+            await Expect(page.GetByTestId("surroundings-lux")).ToHaveValueAsync("500");
+            await Expect(page.GetByTestId("exposure-stops")).ToHaveValueAsync("0");
+            if (Environment.GetEnvironmentVariable("SHOTS") is { } shots)
+            {
+                await page.WaitForTimeoutAsync(6000);
+                await page.ScreenshotAsync(new() { Path = Path.Combine(shots, $"sky-{around}.png") });
+            }
+        }
+        await page.GetByTestId("surroundings-lux").FillAsync("100000");
+        await page.GetByTestId("surroundings-lux").PressAsync("Enter");
+        await Expect(page.GetByTestId("surroundings-lux")).ToHaveValueAsync("100000");
+        await Expect(page.GetByTestId("exposure-stops")).ToHaveValueAsync("0");
+        await page.CloseAsync();
+    }
 }
