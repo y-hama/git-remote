@@ -282,6 +282,8 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         (reflected, variance, toneGuide) = (null, null, null);
         softA?.Dispose();
         softB?.Dispose();
+        places?.Dispose();
+        places = null;
         (edges, softA, softB) = (null, null, null);
         sum?.Dispose();
         sum = null;
