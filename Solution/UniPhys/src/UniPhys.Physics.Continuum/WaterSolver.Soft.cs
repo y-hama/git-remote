@@ -103,8 +103,8 @@ public sealed partial class WaterSolver<T, TReal>
         cover!.CopyFromCPU([.. whole.Select(v => TReal.From(Math.Min(v, 1)))]);
         faceCover!.CopyFromCPU(Packed(faced));
         give!.CopyFromCPU(Packed(weight));
-        soak!(blocks, blockSize, rules, solids);
-        shut!(blocks, blockSize, rules, solids);
+        soak!(Each(blocks), each, rules, solids);
+        shut!(Each(blocks), each, rules, solids);
         Flood(whole);
     }
 

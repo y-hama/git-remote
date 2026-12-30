@@ -41,6 +41,6 @@ public sealed partial class WaterSolver<T, TReal>
                     gauges[x + grid.X * (y + grid.Y * z)] = TReal.From((Air(new Vector3D(x + 0.5, y + 0.5, z + 0.5) * units.Length) - zero) / units.Stress);
         });
         air.CopyFromCPU(gauges);
-        vent(active, blockSize, TReal.From(force), cells.View, air.View, pressure.View);
+        vent(Each(active), each, TReal.From(force), cells.View, air.View, pressure.View);
     }
 }
