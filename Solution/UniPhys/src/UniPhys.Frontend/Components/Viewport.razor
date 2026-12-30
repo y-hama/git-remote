@@ -64,6 +64,11 @@
     {
         var shown = status.HasViewTime ? status.ViewTime : status.Time;
         <div class="timeline" data-testid="timeline" data-running="@(status.State == RunStateData.RunRunning ? "true" : "false")">
+            @if (status.State != RunStateData.RunRunning)
+            {
+                <button class="replay" data-testid="timeline-replay" aria-pressed="@(status.Replaying ? "true" : "false")" title="@L["ReplayHint"]"
+                        @onclick="() => App.SetView(new() { Replay = !status.Replaying })">@(status.Replaying ? "⏸ " + L["ReplayPause"] : "▶ " + L["Replay"])</button>
+            }
             <label for="timeline">@L["Timeline"]</label>
             <input id="timeline" type="range" data-testid="timeline-slider" min="@Number(status.HistoryStart)" max="@Number(status.HistoryEnd)" step="any" value="@Number(shown)"
                    @oninput="e => Look((string)e.Value!, status.HistoryEnd)" />

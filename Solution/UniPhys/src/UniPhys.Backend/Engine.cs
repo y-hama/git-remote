@@ -28,6 +28,8 @@ public sealed record EngineState(Scene Scene, long Revision, RunState Run, long 
     public IReadOnlyDictionary<Guid, Surface>? ShownSurfaces { get; init; }
     /// <summary>過去の時刻を見ている時の、その時刻 [s]。null なら今。World と Shown は、その時刻のもの。</summary>
     public double? ViewTime { get; init; }
+    /// <summary>記録した動きを見返している。</summary>
+    public bool Replaying { get; init; }
     /// <summary>戻って見られる時刻の範囲 [s]。</summary>
     public (double Start, double End) History { get; init; }
     /// <summary>計算を続けられずに止まった理由。</summary>
@@ -334,7 +336,7 @@ public sealed class Engine : IDisposable
             }
             var running = session.State == RunState.Running;
             // 実行中は壁時計に合わせて次のステップまで、それ以外は指示が来るまで待つ。
-            var wait = running ? (int)Math.Clamp((start + (session.Time + session.TimeStep - origin) / session.TimeScale - clock.Elapsed.TotalSeconds) * 1000, 0, 50) : -1;
+            var wait = running ? (int)Math.Clamp((start + (session.Time + session.TimeStep - origin) / session.TimeScale - clock.Elapsed.TotalSeconds) * 1000, 0, 50) : replay is null ? -1 : 16;
             if (commands.TryTake(out var command, wait, stop.Token))
                 command();
             var now = clock.Elapsed.TotalSeconds;
@@ -346,7 +348,10 @@ public sealed class Engine : IDisposable
                 Publish();
             }
             if (session.State != RunState.Running)
+            {
+                Replay();
                 continue;
+            }
             var target = origin + (now - start) * session.TimeScale;
             // 1回にまとめて進める量を限り、その間に来た指示が待たされないようにする。
             var limit = now + 0.02;
@@ -368,6 +373,28 @@ public sealed class Engine : IDisposable
                 published = now;
             }
         }
+    }
+
+    /// <summary>記録を見返し始めた時刻と、その時の壁時計。見返していなければ null。</summary>
+    private (double From, double Since, double Scale)? replay;
+
+    /// <summary>見返す時刻を、壁時計と時間倍率に合わせて進める。記録の終わりに着いたら、今の表示に戻って止める。</summary>
+    private void Replay()
+    {
+        if (replay is not { } r)
+            return;
+        var now = clock.Elapsed.TotalSeconds;
+        if (r.Scale != session.TimeScale)
+            replay = r = (view.ViewTime ?? r.From, now, session.TimeScale);
+        var time = r.From + (now - r.Since) * r.Scale;
+        var ended = time >= record.Last;
+        if (!ended && now - published < 1.0 / 60)
+            return;
+        if (ended)
+            replay = null;
+        view = view with { ViewTime = ended ? null : time, Step = session.Step };
+        Publish();
+        published = now;
     }
 
     /// <summary>録画を少し進める。時計には合わせず、できるだけ速く計算する。</summary>
@@ -440,7 +467,8 @@ public sealed class Engine : IDisposable
             record.Add(session.Time, world with { Approximations = [] });
         // 再生やステップで時刻が進んだら、今の表示に戻る。
         if (world is null || session.State == RunState.Running || session.Step != view.Step)
-            view = view with { ViewTime = null };
+            (view, replay) = (view with { ViewTime = null }, null);
+        view = view with { Replaying = replay is not null };
         // 止まっている間は、選んでいる物の重心の軌跡を出すので、選び直しても作り直す。
         var paused = session.State != RunState.Running;
         var key = (scene, world, view.ViewTime, paused || scene.View.ShowTrail || scene.View.Follow ? view.Selection : null, paused);
@@ -751,6 +779,20 @@ public sealed class Engine : IDisposable
 
         /// <summary>静止画の保存か録画の途中か。</summary>
         public bool Busy => View.Output?.Phase == OutputPhase.Working;
+        /// <summary>記録した動きを、表示している時刻から見返すか、止める。今（記録の終わり）を表示している時は、初めから。</summary>
+        public void Replay(bool on)
+        {
+            var record = engine.record;
+            engine.replay = null;
+            if (on && Session.State != RunState.Running && record.Last > record.First)
+            {
+                var from = View.ViewTime is { } t && t < record.Last ? t : record.First;
+                engine.replay = (from, engine.clock.Elapsed.TotalSeconds, Session.TimeScale);
+                View = View with { ViewTime = from, Step = Session.Step };
+            }
+            View = View with { Replaying = engine.replay is not null };
+        }
+
         /// <summary>過去の時刻を見る。null なら今に戻る。</summary>
         public void ViewTime(double? time) =>
             View = View with { ViewTime = time is { } t && engine.record.Count > 0 ? Math.Clamp(t, engine.record.First, engine.record.Last) : null, Step = Session.Step };

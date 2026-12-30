@@ -233,6 +233,31 @@ public sealed class ApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Replay_plays_back_the_record_without_advancing_and_stops_at_its_end()
+    {
+        var id = await AddBall("rigid", -0.3, 1);
+        await backend.View.SetViewAsync(new() { Width = 160, Height = 90, Selection = id });
+        await Control(ControlRequest.Types.Action.Play);
+        await ReadStatus(s => s.Time > 0.5);
+        await Control(ControlRequest.Types.Action.Pause);
+        var paused = await ReadStatus(s => s.State == RunStateData.RunPaused);
+
+        await backend.View.SetViewAsync(new() { Replay = true });
+        var replaying = await ReadStatus(s => s.Replaying && s.HasViewTime);
+        Assert.True(replaying.ViewTime < paused.Time);
+        var ended = await ReadStatus(s => !s.Replaying);
+        Assert.False(ended.HasViewTime);
+        Assert.Equal(paused.Step, ended.Step);
+
+        // 時刻を指定すると、見返すのをやめる。
+        await backend.View.SetViewAsync(new() { Replay = true });
+        await ReadStatus(s => s.Replaying);
+        await backend.View.SetViewAsync(new() { ViewTime = 0.1 });
+        var chosen = await ReadStatus(s => !s.Replaying && s.HasViewTime);
+        Assert.Equal(0.1, chosen.ViewTime, 6);
+    }
+
+    [Fact]
     public async Task Playing_moves_objects_and_reset_puts_them_back()
     {
         var id = await AddBall("rigid", -0.3, 2);

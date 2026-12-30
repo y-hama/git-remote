@@ -694,4 +694,7 @@
   <data name="MaterialUnsaved" xml:space="preserve"><value>Not saved yet.</value></data>
   <data name="MaterialPickHint" xml:space="preserve"><value>Pick a material on the left or make a new one.</value></data>
   <data name="AddAir" xml:space="preserve"><value>Add air</value></data>
+  <data name="Replay" xml:space="preserve"><value>Replay</value></data>
+  <data name="ReplayPause" xml:space="preserve"><value>Pause</value></data>
+  <data name="ReplayHint" xml:space="preserve"><value>Plays back the recorded motion from the shown time. Does not advance the simulation (use ▶ at the top for that)</value></data>
 </root>

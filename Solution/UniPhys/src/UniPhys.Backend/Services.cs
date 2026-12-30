@@ -779,8 +779,12 @@ public sealed class ViewApi(Engine engine) : ViewService.ViewServiceBase
                 // 過去を見る間は、再生を止める。
                 if (r.ViewTime >= 0 && e.Session.State == RunState.Running)
                     e.Session.Pause();
+                // 時刻を指定したら、見返すのはやめる。
+                e.Replay(false);
                 e.ViewTime(r.ViewTime >= 0 ? r.ViewTime : null);
             }
+            if (r.HasReplay)
+                e.Replay(r.Replay);
             e.Session.SetView(view);
             if (r.HasSelection)
                 e.View = e.View with { Selection = Mapping.ParseOptionalId(r.Selection), AlsoSelected = [.. r.AlsoSelected.Select(Mapping.ParseId)] };
@@ -937,6 +941,7 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, MediumNeeds
             status.Trail = new() { Tick = trail.Tick, Spacing = trail.Spacing, Error = trail.Error };
         if (engine.RenderNotice is { } notice)
             (status.RenderNotice, status.RenderFailed) = (new() { Ja = notice.Ja, En = notice.En }, notice.Failed);
+        status.Replaying = s.Replaying;
         if (s.ViewTime is { } viewed)
             status.ViewTime = viewed;
         var run = engine.Learning;
