@@ -15,7 +15,7 @@ public static class SpeedTest
 {
     private const int Width = 1280, Height = 720;
     /// <summary>1つのシーンの物理を測る時間 [s] と、初めの数えないステップの数。</summary>
-    public const double Budget = 3;
+    private const double Budget = 3;
     private const int WarmUp = 3, Drawings = 5;
 
     public static string DefaultPath => Path.Combine(Path.GetDirectoryName(DeviceSettings.DefaultPath)!, "speed.md");
@@ -107,7 +107,7 @@ public static class SpeedTest
 
     /// <summary>1つのシーンの、物理の1ステップと描画の1枚の時間を測る。</summary>
     /// <param name="breakdown">指定すれば、カーネルの内訳の行を足す。</param>
-    public static Timing Time(ComputeDevices devices, Scene scene, MeshStore meshes, string name, List<string>? breakdown = null, double budget = Budget)
+    public static Timing Time(ComputeDevices devices, Scene scene, MeshStore meshes, string name, List<string>? breakdown = null)
     {
         var clock = Stopwatch.StartNew();
         using var world = Worlds.Create(scene, devices.AcceleratorFor(DeviceRole.Physics), meshes);
@@ -120,7 +120,7 @@ public static class SpeedTest
         clock.Restart();
         var steps = 0;
         // 表示は1秒に30枚として、その間隔ごとに写しを取る。
-        for (var shown = 0.0; clock.Elapsed.TotalSeconds < budget && world.Halt is null; steps++)
+        for (var shown = 0.0; clock.Elapsed.TotalSeconds < Budget && world.Halt is null; steps++)
         {
             world.Step();
             if (clock.Elapsed.TotalSeconds - shown < 1.0 / 30)
@@ -139,7 +139,7 @@ public static class SpeedTest
         Draw();
         clock.Restart();
         var drawn = 0;
-        for (; drawn < Drawings && (drawn == 0 || clock.Elapsed.TotalSeconds < budget); drawn++)
+        for (; drawn < Drawings && (drawn == 0 || clock.Elapsed.TotalSeconds < Budget); drawn++)
             Draw();
         var drawing = clock.Elapsed.TotalSeconds / drawn;
         breakdown?.Add(Breakdown("描画", name, () => Draw(), Drawings, () => true));

@@ -5,11 +5,11 @@ namespace UniPhys.Backend;
 
 /// <summary>
 /// フォルダの index.json に書いた、ファイルやフォルダの題名と説明。どのフォルダにも置け、置かなければ名前だけで並ぶ。
-/// 1件は { "file": 名前, "ja": 題名, "en": 題名, "noteJa": 説明, "noteEn": 説明 }。シーンには "quick": true で、測定の代表の印を付けられる。
+/// 1件は { "file": 名前, "ja": 題名, "en": 題名, "noteJa": 説明, "noteEn": 説明 }。シーンには "quick": 順位（1 がいちばん大事）で、測定の代表にできる。
 /// </summary>
 internal sealed class Catalog
 {
-    private sealed record Entry(string File, string? Ja, string? En, string? NoteJa, string? NoteEn, bool Quick = false);
+    private sealed record Entry(string File, string? Ja, string? En, string? NoteJa, string? NoteEn, int Quick = 0);
 
     private readonly List<Entry> entries;
 
@@ -33,8 +33,8 @@ internal sealed class Catalog
 
     public int Order(string name) => entries.FindIndex(e => name.Equals(e.File, StringComparison.OrdinalIgnoreCase)) is >= 0 and var i ? i : int.MaxValue;
 
-    /// <summary>測定で、代表として短い測り方に入れるか。</summary>
-    public bool Quick(string name) => entries.Any(e => e.Quick && name.Equals(e.File, StringComparison.OrdinalIgnoreCase));
+    /// <summary>測定の代表の順位。代表でなければ 0。</summary>
+    public int QuickRank(string name) => entries.FirstOrDefault(e => name.Equals(e.File, StringComparison.OrdinalIgnoreCase))?.Quick ?? 0;
 
     public FileEntry Describe(FileEntry file)
     {

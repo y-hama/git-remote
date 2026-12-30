@@ -8,7 +8,7 @@ namespace UniPhys.Backend;
 public static class MeasurementPage
 {
     /// <summary>1つの値。小さいほど速い値は Smaller を true にする。</summary>
-    private sealed record Item(string Name, string Unit, bool Smaller, Func<Measurement.SceneResult, double?> Value);
+    private sealed record Item(string Name, string Unit, bool Smaller, Func<Measurement.SceneResult, double?> Value, bool SameSteps = false);
 
     private static readonly Item[] Items =
     [
@@ -16,7 +16,7 @@ public static class MeasurementPage
         new("決めた速さに対する割合", "倍", false, r => r.Speed?.Speed),
         new("描画 1枚", "ms", true, r => r.Speed?.DrawSeconds * 1000),
         new("世界を256個並べた歩数", "歩/秒", false, r => r.Many),
-        new("CPU の物理 1ステップ", "ms", true, r => r.Cpu * 1000),
+        new("CPU の物理 1ステップ", "ms", true, r => r.Cpu * 1000, SameSteps: true),
     ];
 
     public static string Make(Measurement.Result now, IReadOnlyList<Measurement.Result> earlier)
@@ -53,6 +53,8 @@ public static class MeasurementPage
             : compared.Count == 0 ? "GPU と CPU を比べられたシーンはありません。"
             : $"GPU と CPU を比べたシーン {compared.Count}、そのうち違いが大きいもの {different}。");
         html.Append("</p>");
+        if (now.Skipped is { Count: > 0 } skipped)
+            html.Append($"<p class=\"bad\">{Measurement.QuickTotal.TotalMinutes:F0} 分の上限で、測れなかったシーン {skipped.Count}: {Text(string.Join("、", skipped))}。名前を指定すれば測れます。</p>");
 
         html.Append("<div class=\"wrap\"><table><tr><th>シーン</th>");
         foreach (var item in Items)
@@ -71,7 +73,8 @@ public static class MeasurementPage
                 html.Append($"<td>{Number(value)}");
                 var had = earlier.Select(r => r.Scenes.FirstOrDefault(s => s.Scene == scene.Scene)).OfType<Measurement.SceneResult>().ToList();
                 foreach (var (label, before) in new[] { ("前回", had.Count > 0 ? had[^1] : null), ("最初", had.Count > 1 ? had[0] : null) })
-                    if (value is { } v && before is not null && item.Value(before) is { } b && b != 0)
+                    // CPU の時間は進めたステップの平均なので、歩数が違う回とは比べない。
+                    if (value is { } v && before is not null && item.Value(before) is { } b && b != 0 && (!item.SameSteps || before.Agreement?.Steps == scene.Agreement?.Steps))
                     {
                         var change = (v / b - 1) * 100;
                         var mood = Math.Abs(change) < 5 ? "" : change < 0 == item.Smaller ? "fast" : "slow";
@@ -94,7 +97,7 @@ public static class MeasurementPage
             <li>位置とエネルギーは、GPU と CPU を同じ格子の細かさ（CPU の標準）にして、同じ数だけ進めて比べます。速さは、GPU の標準の細かさで測ります。色は、CPU で計算した同じ状態を、両方で描いて比べます。</li>
             <li>CPU も単精度の同じ式です。両方が同じように間違っている所は、この比較ではわかりません。</li>
             <li>「決めた速さに対する割合」は、シーンの再生の速さ（スローなど）を含みます。10分の1のスローのシーンは、時間刻み ÷ 1ステップの時間の10倍になります。</li>
-            <li>代表だけを短く測る回は、比べるために進める時間（{Measurement.QuickComparisonSeconds} 秒まで）と速さを測る時間が短いので、重いシーンは差を見るステップの数が少なくなります。</li>
+            <li>代表だけを測る回は、比べるために進める時間が {Measurement.QuickComparisonSeconds} 秒までなので、重いシーンは差を見るステップの数が少なくなります。CPU の時間の % は、ステップの数が同じ回とだけ比べます。全体はビルドを含めて {Measurement.QuickTotal.TotalMinutes} 分で打ち切ります。</li>
             <li>「—」は、その測り方が当てはまらないか、測れなかったものです。</li>
             </ul></body></html>
             """));
