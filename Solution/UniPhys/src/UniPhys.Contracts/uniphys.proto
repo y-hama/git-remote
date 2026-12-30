@@ -567,6 +567,7 @@ message StatusData {
   Text render_notice = 37;    // 描画の準備中、時間がかかっている、失敗した、の説明。普段は無し
   bool render_failed = 38;
   OutputData output = 60;     // 最後に始めた静止画の保存か録画
+  Text medium_need = 61;   // 周りの媒質が要る物が、何も無いシーンにある時の理由。無ければ未設定
 }
 // 系全体のエネルギーと、保存則の破れ（時刻0の値に対する比）
 message PhysicsData {

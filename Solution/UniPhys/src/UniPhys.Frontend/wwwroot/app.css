@@ -365,3 +365,5 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .material-form > .field, .material-form > .material-table { padding-left: 10px; padding-right: 10px; }
 .material-form .tools { flex-wrap: wrap; padding-top: 8px; }
 .with-button { display: flex; gap: 6px; } .with-button select { flex: 1; }
+.medium-need { position: absolute; top: 44px; left: 8px; right: 8px; width: fit-content; max-width: calc(100% - 16px); margin: 0 auto; display: flex; align-items: center; gap: 10px; padding: 5px 10px; background: #26292df2; border: 1px solid var(--warning); border-radius: 6px; color: var(--warning); z-index: 5; }
+.medium-need button { flex: none; color: var(--text); }

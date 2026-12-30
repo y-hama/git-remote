@@ -861,7 +861,7 @@ public sealed class ViewApi(Engine engine) : ViewService.ViewServiceBase
     });
 }
 
-public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplicationLifetime lifetime) : StreamService.StreamServiceBase
+public sealed class StreamApi(Engine engine, ComputeDevices devices, MediumNeeds needs, IHostApplicationLifetime lifetime) : StreamService.StreamServiceBase
 {
     public override async Task Frames(Empty request, IServerStreamWriter<Frame> stream, ServerCallContext context)
     {
@@ -929,6 +929,8 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
             Controls = new() { Drive = s.Controls.Drive, Steer = s.Controls.Steer, Brake = s.Controls.Brake },
             ObjectCount = s.Scene.Nodes.Values.Count(n => n is SceneObject),
         };
+        if (needs.Of(s.Scene) is { } need)
+            status.MediumNeed = need.ToProto();
         status.PadKeys.AddRange(OperationPad.Keys(engine, s.Scene, s.Selection, s.Controls));
         status.Pad = status.PadKeys.Count > 0;
         if (s.Trail is { } trail)
