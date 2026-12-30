@@ -2823,7 +2823,7 @@
       "",
       "static void Commands(CommandSpace commands)",
       "{",
-      "    commands.Point(\"goal\", x: 1, y: 1, height: 1.2f);",
+      "    commands.Point(\"goal\", x: 1, y: 1, height: 0.6f, top: 1.8f);",
       "    commands.ChangeEvery(4);",
       "}",
       "",

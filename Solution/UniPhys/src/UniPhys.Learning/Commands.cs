@@ -43,8 +43,8 @@ public sealed class CommandSpace
     public void Value(string name, float min, float max) => setup.Commands.Add(new(name, CommandKind.Value, (min, 0, 0), (max, 0, 0)));
     /// <summary>水平の向きの指示。+X から ±range [rad]。unit.Direction(name) で、長さ 1 の向きとして読む。</summary>
     public void Direction(string name, float range = MathF.PI) => setup.Commands.Add(new(name, CommandKind.Direction, (-range, 0, 0), (range, 0, 0)));
-    /// <summary>目標の場所の指示。原点の前後 ±x、左右 ±y [m]、高さ height [m]。unit.Point(name) で読む。</summary>
-    public void Point(string name, float x, float y, float height = 0) => setup.Commands.Add(new(name, CommandKind.Point, (-x, -y, height), (x, y, height)));
+    /// <summary>目標の場所の指示。原点の前後 ±x、左右 ±y [m]、高さ height [m]。top を指定すると、高さは height から top の間で選ぶ。unit.Point(name) で読む。</summary>
+    public void Point(string name, float x, float y, float height = 0, float? top = null) => setup.Commands.Add(new(name, CommandKind.Point, (-x, -y, height), (x, y, top ?? height)));
     /// <summary>学習中は、試しの途中でも seconds 秒ごとに指示を選び直す。指定しなければ、試しを始める時だけ。</summary>
     public void ChangeEvery(float seconds) => setup.ChangeSeconds = seconds;
 }
@@ -150,7 +150,7 @@ public sealed class CommandBoard
                 // 体から目標を離せる距離は、学習で選んだ範囲の半分。1秒でその距離を動かす。
                 var reach = Math.Max(Math.Max(spec.High.X - spec.Low.X, spec.High.Y - spec.Low.Y) / 2, 0.1f);
                 if (stop)
-                    at = body;
+                    at = spec.High.Z > spec.Low.Z ? (body.X, body.Y, Math.Clamp(body.Z, spec.Low.Z, spec.High.Z)) : body;
                 var (sin, cos) = MathF.SinCos(yaw);
                 if (now.Forward != 0 || now.Left != 0)
                 {
@@ -160,8 +160,14 @@ public sealed class CommandBoard
                     var shrink = far > reach ? reach / far : 1;
                     at = (body.X + dx * shrink, body.Y + dy * shrink, at.Z);
                 }
+                // 高さは、学習で選んだ範囲の中だけで動かす（範囲の外の高さは学んでいない）。高さが1つだけの指示は、体のまわりで動かす。
                 if (now.Up != 0)
-                    at.Z = Math.Max(Math.Clamp(at.Z + now.Up * reach / 2 * time, body.Z - reach / 2, body.Z + reach / 2), 0);
+                {
+                    // 体から離れる向きには、体との差が距離の半分になる所まで。今の目標がそれより遠くても、引き戻さない。
+                    var moved = at.Z + now.Up * reach / 2 * time;
+                    var z = now.Up > 0 ? Math.Min(moved, Math.Max(at.Z, body.Z + reach / 2)) : Math.Max(moved, Math.Min(at.Z, body.Z - reach / 2));
+                    at.Z = spec.High.Z > spec.Low.Z ? Math.Clamp(z, spec.Low.Z, spec.High.Z) : Math.Max(z, 0);
+                }
                 if (stop || now.Forward != 0 || now.Left != 0 || now.Up != 0)
                     Set(point, at);
             }

@@ -118,10 +118,9 @@
     private static readonly (GizmoKind, string)[] Modes = [(GizmoKind.GizmoMove, "GizmoMove"), (GizmoKind.GizmoRotate, "GizmoRotate"), (GizmoKind.GizmoScale, "GizmoScale")];
     /// <summary>押している間だけ働く、操作のボタン。押したことは viewport.js が、同じキーと合わせて送る。</summary>
     private RenderFragment Key(PadKey key) =>
-        @<button data-pad="@key.Code" class="@key.Code" tabindex="-1" title="@Word(key.Name.Ja, key.Name.En)" aria-label="@Word(key.Name.Ja, key.Name.En)"
-                 aria-pressed="@(key.Pressed ? "true" : "false")">@(key.Label.Split('|') is [var ja, var en] ? Word(ja, en) : key.Label)</button>;
+        @<button data-pad="@key.Code" class="@key.Code" tabindex="-1" title="@L[key.Name]" aria-label="@L[key.Name]"
+                 aria-pressed="@(key.Pressed ? "true" : "false")">@(key.Label.Split('|') is [var ja, var en] ? L[new Text { Ja = ja, En = en }] : key.Label)</button>;
 
-    private static string Word(string ja, string en) => System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ja" ? ja : en;
 
     private ElementReference element;
     private IJSObjectReference? viewport;

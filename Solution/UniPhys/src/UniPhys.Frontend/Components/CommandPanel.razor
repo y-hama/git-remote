@@ -18,6 +18,14 @@
                 {
                     @Row(c, 0, $"{c.Name} X", 1, "0.00 'm'")
                     @Row(c, 1, $"{c.Name} Y", 1, "0.00 'm'")
+                    @if (c.High[2] > c.Low[2])
+                    {
+                        @Row(c, 2, $"{c.Name} Z", 1, "0.00 'm'")
+                    }
+                    else
+                    {
+                        <div class="command-height"><span>@c.Name Z</span><span data-testid="@($"command-value-{c.Name}-2")">@c.Value[2].ToString("0.00 'm'", CultureInfo.InvariantCulture)</span></div>
+                    }
                 }
                 else if (c.Kind == 1)
                 {

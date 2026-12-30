@@ -342,3 +342,4 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .variations th:nth-child(1) { width: 30%; } .variations th:nth-child(2) { width: 17%; } .variations th:nth-child(3) { width: 17%; }
 .variations th:nth-child(6), .variations th:nth-child(7) { width: 6%; }
 .variations td input, .variations td input[list], .variations td select { width: 100%; }
+.commands .command-height { display: flex; justify-content: space-between; gap: 8px; font-variant-numeric: tabular-nums; }

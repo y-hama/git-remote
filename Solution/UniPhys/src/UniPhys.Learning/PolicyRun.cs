@@ -212,7 +212,7 @@ public sealed class PolicyRun : IDisposable
             if (moved)
                 World.Finish(rewards.View, ends.View);
             var at = World.Posture().Center;
-            board.Steer(Name, ((float)at.X, (float)at.Y, (float)at.Z), (float)(World.Every * World.Time));
+            board.Steer(Name, ((float)at.X, (float)at.Y, (float)at.Z), (float)World.Time);
             board.Apply(World, Name);
             World.Observe(observed.View, states.View);
             policy.Decide(observed.View, actions.View, 1);

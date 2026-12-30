@@ -160,6 +160,8 @@ public sealed record WorldView(ImmutableDictionary<Guid, Pose> Poses, ImmutableD
             return s.Value with { Vertices = [.. s.Value.Vertices.Select((v, i) => v + (to[i] - v) * fraction)] };
         });
         var bodies = a.Bodies.Values.All(r => r.Past.IsEmpty) ? a.Bodies : a.Bodies.ToImmutableDictionary(r => r.Key, r => r.Value with { Past = [.. r.Value.Past.Select(p => p.After(a.Interval * fraction))] });
+        // 重心は位置なので、姿勢と同じように間を補う。
+        bodies = bodies.ToImmutableDictionary(r => r.Key, r => r.Value.Center is { } from && b.Bodies.GetValueOrDefault(r.Key)?.Center is { } to ? r.Value with { Center = from + (to - from) * fraction } : r.Value);
         return a with { Poses = poses.ToImmutableDictionary(), Surfaces = surfaces, Bodies = bodies };
     }
 
