@@ -188,6 +188,43 @@
         0,
         1
       ],
+      "structure": [
+        {
+          "id": "a0000009-0000-0000-0000-000000000016",
+          "name": "体の色",
+          "trait": "appearance",
+          "property": "color",
+          "all": false,
+          "targets": [
+            "f1000000-0000-0000-0000-000000000001",
+            "f1000000-0000-0000-0000-000000000004",
+            "f1000000-0000-0000-0000-000000000006",
+            "f1000000-0000-0000-0000-000000000008"
+          ],
+          "scaled": false,
+          "factor": 1
+        },
+        {
+          "id": "a0000009-0000-0000-0000-000000000017",
+          "name": "体の密度",
+          "trait": "dynamics",
+          "property": "density",
+          "all": true,
+          "targets": [],
+          "scaled": true,
+          "factor": 1
+        },
+        {
+          "id": "a0000009-0000-0000-0000-000000000018",
+          "name": "摩擦係数",
+          "trait": "dynamics",
+          "property": "friction",
+          "all": true,
+          "targets": [],
+          "scaled": true,
+          "factor": 1
+        }
+      ],
       "unified": true,
       "children": [
         {
@@ -1593,6 +1630,43 @@
             0,
             0,
             1
+          ],
+          "structure": [
+            {
+              "id": "a0000009-0000-0000-0000-000000000016",
+              "name": "体の色",
+              "trait": "appearance",
+              "property": "color",
+              "all": false,
+              "targets": [
+                "f1000000-0000-0000-0000-000000000001",
+                "f1000000-0000-0000-0000-000000000004",
+                "f1000000-0000-0000-0000-000000000006",
+                "f1000000-0000-0000-0000-000000000008"
+              ],
+              "scaled": false,
+              "factor": 1
+            },
+            {
+              "id": "a0000009-0000-0000-0000-000000000017",
+              "name": "体の密度",
+              "trait": "dynamics",
+              "property": "density",
+              "all": true,
+              "targets": [],
+              "scaled": true,
+              "factor": 1
+            },
+            {
+              "id": "a0000009-0000-0000-0000-000000000018",
+              "name": "摩擦係数",
+              "trait": "dynamics",
+              "property": "friction",
+              "all": true,
+              "targets": [],
+              "scaled": true,
+              "factor": 1
+            }
           ],
           "unified": true,
           "children": [

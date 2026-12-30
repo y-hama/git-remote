@@ -744,6 +744,8 @@ public sealed class ApiTests : IDisposable
     {
         var samples = (await backend.Scene.ListSamplesAsync(new())).Samples;
         Assert.Equal(["Mannequin", "Car", "Four-legged robot", "Drone", "Ground"], samples.Select(s => s.Name.En));
+        // 地面のほかは、車やロボットと同じ Structure。
+        Assert.All(samples, s => Assert.Equal(s.Name.En != "Ground", s.Structure));
         foreach (var sample in samples)
         {
             Assert.Equal(Status.Applied, (await backend.Scene.NewSceneAsync(new())).Status);

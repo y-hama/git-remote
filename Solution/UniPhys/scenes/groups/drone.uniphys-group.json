@@ -3373,6 +3373,43 @@
           "statistics": "qrJTvaZl7bynSEY9woClPbGnGb5bcrM7rd7FvVMbmr31kg6/4BnOvajygr3J4W+/j8GdPzPeDz/yeMc+UJxTviBjx71BSIE9v7BPPamOTj2zVWg9YtaLPSd/Gj1T/Eg+QVf2PUhdKj6qwh49JQ14PZACCjzLys09D63gPyFVwz+Bqh5AN+qMPw=="
         }
       },
+      "structure": [
+        {
+          "id": "a0000009-0000-0000-0000-000000000016",
+          "name": "体の色",
+          "trait": "appearance",
+          "property": "color",
+          "all": false,
+          "targets": [
+            "f1000000-0000-0000-0000-000000000001",
+            "f1000000-0000-0000-0000-000000000004",
+            "f1000000-0000-0000-0000-000000000006",
+            "f1000000-0000-0000-0000-000000000008"
+          ],
+          "scaled": false,
+          "factor": 1
+        },
+        {
+          "id": "a0000009-0000-0000-0000-000000000017",
+          "name": "体の密度",
+          "trait": "dynamics",
+          "property": "density",
+          "all": true,
+          "targets": [],
+          "scaled": true,
+          "factor": 1
+        },
+        {
+          "id": "a0000009-0000-0000-0000-000000000018",
+          "name": "摩擦係数",
+          "trait": "dynamics",
+          "property": "friction",
+          "all": true,
+          "targets": [],
+          "scaled": true,
+          "factor": 1
+        }
+      ],
       "unified": true,
       "children": [
         {
