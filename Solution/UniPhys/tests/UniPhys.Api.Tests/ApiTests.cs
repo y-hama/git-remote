@@ -305,13 +305,15 @@ public sealed class ApiTests : IDisposable
         Assert.Equal(ends[0], ends[1]);
     }
 
-    public static TheoryData<string> DemoScenes()
+    private static string SceneFolder()
     {
         var root = AppContext.BaseDirectory;
         while (!File.Exists(Path.Combine(root, "UniPhys.slnx")))
             root = Path.GetDirectoryName(root)!;
-        return [.. Directory.GetFiles(Path.Combine(root, "scenes"), "*.uniphys.json")];
+        return Path.Combine(root, "scenes");
     }
+
+    public static TheoryData<string> DemoScenes() => [.. Directory.GetFiles(SceneFolder(), "*.uniphys.json")];
 
     [Theory]
     [MemberData(nameof(DemoScenes))]
@@ -359,6 +361,41 @@ public sealed class ApiTests : IDisposable
         Assert.All(rows, r => Assert.All(r[2..], c => Assert.True(double.Parse(c, System.Globalization.CultureInfo.InvariantCulture) >= 0)));
         UniPhys.Backend.SpeedTest.RunMany(devices, Backend.Scenes, "m4-gas", lines.Add, 0.3, 4);
         Assert.Contains("対象外", lines[^1]);
+    }
+
+    [Fact]
+    public void Quick_measurement_covers_every_kind_of_computation_in_the_samples()
+    {
+        var folder = SceneFolder();
+        var all = UniPhys.Backend.Measurement.Files(folder, "", false);
+        var quick = UniPhys.Backend.Measurement.Files(folder, "", true);
+        Assert.True(quick.Count < all.Count / 2);
+        Assert.Subset(Kinds(all), Kinds(quick));
+        Assert.Subset(Kinds(quick), Kinds(all));
+
+        static HashSet<string> Kinds(IEnumerable<string> files)
+        {
+            var found = new HashSet<string>();
+            foreach (var file in files)
+            {
+                var scene = UniPhys.Core.SceneSerializer.Load(file, out _);
+                if (UniPhys.Physics.Continuum.AntennaWorld.Fits(scene)) found.Add("antenna");
+                else if (UniPhys.Physics.Continuum.RadioWorld.Fits(scene)) found.Add("radio");
+                if (UniPhys.Physics.Continuum.ChargeWorld.Fits(scene)) found.Add("particle");
+                var here = new HashSet<string>();
+                foreach (var node in scene.Nodes.Values.OfType<UniPhys.Core.SceneObject>())
+                {
+                    foreach (var key in new[] { "joint", "heat", "gas", "electromagnetism", "presence", "lifetime", "motion" })
+                        if (node.Trait(key) is not null) here.Add(key);
+                    if (node.Trait("dynamics")?.Text("model") is { Length: > 0 } model) here.Add(model);
+                }
+                found.UnionWith(here);
+                // 一緒に解く組み合わせも、代表に入れる。
+                foreach (var (a, b) in new[] { ("fluid", "gas"), ("fluid", "heat"), ("fluid", "elastic"), ("elastic", "gas"), ("elastic", "heat") })
+                    if (here.Contains(a) && here.Contains(b)) found.Add($"{a}+{b}");
+            }
+            return found;
+        }
     }
 
     [Fact]
