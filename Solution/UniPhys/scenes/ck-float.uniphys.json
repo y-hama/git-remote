@@ -23,6 +23,8 @@
     "roughness": 0
   },
   "view": {
+    "autoExposure": false,
+    "exposureStops": -1.16,
     "activeCamera": null,
     "showGrid": false,
     "showAxes": false,

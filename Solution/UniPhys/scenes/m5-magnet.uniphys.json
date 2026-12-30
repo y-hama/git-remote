@@ -15,7 +15,8 @@
     "showAxes": false,
     "ambientLight": false,
     "indirectLight": true,
-    "autoExposure": true,
+    "autoExposure": false,
+    "exposureStops": 0.19,
     "surroundings": "Room",
     "surroundingsLux": 300,
     "freeCamera": {
