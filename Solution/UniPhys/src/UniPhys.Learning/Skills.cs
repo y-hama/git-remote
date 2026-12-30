@@ -56,6 +56,19 @@ public static class Skills
         return [.. moved.Find(scene).Select(j => BodyOf(scene, j)).Distinct().OfType<Guid>().Select(id => (id, skill))];
     }
 
+    /// <summary>
+    /// 学んだ動きが、周りに空気や水が無いと成り立たない理由。無くても動くなら null。
+    /// 媒質から力を受ける行動を増やす時は、ここに足すと、画面の知らせも出る。
+    /// </summary>
+    /// <exception cref="UserCodeException">学習結果のコードを使えない。</exception>
+    public static LocalizedText? NeedsMedium(Accelerator accelerator, string policy, Func<string, Mesh?> mesh)
+    {
+        var learned = LearnedPolicy.Parse(policy).Setup;
+        var setup = new Setup();
+        UserCode.Compile(learned.Code, UserWorld.NamesOf(accelerator, learned.Unit, mesh), acting: true).Setup(setup);
+        return setup.Moves.Any(m => m.Thrust?.Blades is not null) ? new("回る羽根は、周りに空気か水が無いと力が出ません", "Rotors produce no force without air or water around them") : null;
+    }
+
     /// <summary>シーンの体が持つ動き。</summary>
     /// <exception cref="SceneFormatException">持っている中身が壊れている。</exception>
     public static IReadOnlyList<Mind> Minds(Scene scene) =>

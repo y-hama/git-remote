@@ -693,4 +693,5 @@
   <data name="MaterialSaveUse" xml:space="preserve"><value>保存して使う</value></data>
   <data name="MaterialUnsaved" xml:space="preserve"><value>まだ保存していません。</value></data>
   <data name="MaterialPickHint" xml:space="preserve"><value>左の一覧から選ぶか、新しい材質を作ってください。</value></data>
+  <data name="AddAir" xml:space="preserve"><value>空気を入れる</value></data>
 </root>

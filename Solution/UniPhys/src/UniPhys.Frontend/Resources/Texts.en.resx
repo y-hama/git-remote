@@ -693,4 +693,5 @@
   <data name="MaterialSaveUse" xml:space="preserve"><value>Save and use</value></data>
   <data name="MaterialUnsaved" xml:space="preserve"><value>Not saved yet.</value></data>
   <data name="MaterialPickHint" xml:space="preserve"><value>Pick a material on the left or make a new one.</value></data>
+  <data name="AddAir" xml:space="preserve"><value>Add air</value></data>
 </root>

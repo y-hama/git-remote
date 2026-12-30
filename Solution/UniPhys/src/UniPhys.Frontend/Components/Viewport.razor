@@ -42,6 +42,13 @@
     <OutputProgress />
     <LearningStatus />
     <CommandPanel />
+    @if (App.Status?.MediumNeed is { } need)
+    {
+        <div class="medium-need" role="status">
+            <span data-testid="medium-need">⚠ @L[need]</span>
+            <button data-testid="add-air" disabled="@(App.Status.Output is { Kind: OutputKindData.OutputRecording, Phase: OutputPhaseData.OutputWorking })" @onclick="AddAir">@L["AddAir"]</button>
+        </div>
+    }
     @if (App.Scene is { LightSpeed: > 0 } slowed)
     {
         <div class="slow-light" data-testid="slow-light-note">@string.Format(L["SlowLightNote"], slowed.LightSpeed.ToString("G3", System.Globalization.CultureInfo.InvariantCulture))</div>
@@ -98,6 +105,14 @@
 </section>
 
 @code {
+    private async Task AddAir()
+    {
+        // 実行中は変えられないので、時刻0に戻してから入れる。一時停止中は、戻す前に確かめる画面が出る。
+        if (App.Status?.State == RunStateData.RunRunning)
+            await App.Control(ControlRequest.Types.Action.Reset);
+        await App.Edit(new EditItem { SetMedium = new() { Kind = 1, Temperature = 288.15, Pressure = 101325, Density = 998.2, Viscosity = 1.002e-3, Flow = new() } });
+    }
+
     /// <summary>数字は5桁まで。幅の狭い範囲でも、上と下の端の違いが見えるようにする。</summary>
     /// <summary>目盛りの端の温度。差が小さい時は、違いが分かるだけの桁を出す。</summary>
     private static string Kelvin(double value, HeatScale scale) =>

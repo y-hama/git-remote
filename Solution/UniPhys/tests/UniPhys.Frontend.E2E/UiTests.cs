@@ -1240,4 +1240,22 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         await Expect(page.GetByTestId("dynamics.material").Locator("option[value=m2]")).ToHaveCountAsync(0);
         await page.CloseAsync();
     }
+
+    /// <summary>空気が要る物を真空のシーンに置くと、理由と空気を入れるボタンが出る。押すと空気が入り、知らせは消える。</summary>
+    [Fact]
+    public async Task A_drone_in_a_vacuum_is_explained_and_air_can_be_added()
+    {
+        var page = await app.Open();
+        await Add(page, "Sphere");
+        await Expect(page.GetByTestId("medium-need")).ToHaveCountAsync(0);
+        await page.GetByTestId("add").ClickAsync();
+        await page.GetByTestId("add-sample-Drone").ClickAsync();
+        await Expect(page.GetByTestId("medium-need")).ToContainTextAsync("空気か水が無いと", new() { Timeout = 30000 });
+        if (Environment.GetEnvironmentVariable("SHOTS") is { } shots)
+            await page.ScreenshotAsync(new() { Path = Path.Combine(shots, "need.png") });
+        await page.GetByTestId("add-air").ClickAsync();
+        await Expect(page.GetByTestId("medium-need")).ToHaveCountAsync(0);
+        Assert.Equal(1, (int)(await app.Scenes.GetSceneAsync(new())).Medium.Kind);
+        await page.CloseAsync();
+    }
 }
