@@ -346,8 +346,9 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         await Expect(page.GetByTestId("shape.majorRadius")).ToBeVisibleAsync();
         await Expect(page.GetByTestId("shape.radius")).ToHaveCountAsync(0);
 
-        await Expect(page.GetByTestId("ambient-light")).Not.ToBeCheckedAsync();
         await page.GetByTestId("inspect-scene").ClickAsync();
+        await page.GetByTestId("group-lighting").ClickAsync();
+        await Expect(page.GetByTestId("ambient-light")).Not.ToBeCheckedAsync();
         await page.GetByTestId("ambient-light").CheckAsync();
         await Expect(page.GetByTestId("ambient-light")).ToBeCheckedAsync();
         await Expect(page.GetByTestId("indirect-light")).Not.ToBeCheckedAsync();
@@ -383,6 +384,9 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
     {
         var page = await app.Open();
         await Add(page, "Sphere");
+        await page.GetByTestId("inspect-scene").ClickAsync();
+        await page.GetByTestId("group-gravity").ClickAsync();
+        await page.GetByTestId("inspect-object").ClickAsync();
         const string change = """
             values => {
                 for (const [id, value] of values) {
@@ -419,6 +423,7 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         var page = await app.Open();
         await Add(page, "Sphere");
         await page.GetByTestId("inspect-scene").ClickAsync();
+        await page.GetByTestId("group-gravity").ClickAsync();
         await page.GetByTestId("gravity-preset").SelectOptionAsync("GravityMoon");
         await Expect(page.GetByTestId("gravity.z")).ToHaveValueAsync("-1.62");
         await app.Simulation.ControlAsync(new() { Action = ControlRequest.Types.Action.Step });
@@ -762,6 +767,8 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         await page.GetByTestId("file-filter").FillAsync("積み木くずし");
         await page.GetByTestId("entry").Filter(new() { HasText = "積み木くずし" }).DblClickAsync();
         await Expect(Node(page, "鉄球")).ToBeVisibleAsync();
+        await page.GetByTestId("inspect-scene").ClickAsync();
+        await page.GetByTestId("group-lighting").ClickAsync();
         await Expect(page.GetByTestId("surroundings-image")).ToHaveValueAsync("room-lobby");
         await page.GetByTestId("surroundings-image").SelectOptionAsync("outdoor-venice");
         await Expect(page.GetByTestId("surroundings-image")).ToHaveValueAsync("outdoor-venice");
@@ -840,6 +847,7 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         await Expect(page.GetByTestId("timeline-time")).ToHaveTextAsync("0.30 s");
         await Shoot("2-past");
         await page.GetByTestId("inspect-scene").ClickAsync();
+        await page.GetByTestId("group-view").ClickAsync();
         await page.GetByTestId("show-trail").CheckAsync();
         await page.GetByTestId("timeline-now").ClickAsync();
         await Expect(page.GetByTestId("timeline-now")).ToBeDisabledAsync();
@@ -898,6 +906,7 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         var page = await app.Open();
         await Add(page, "Sphere");
         await page.GetByTestId("inspect-scene").ClickAsync();
+        await page.GetByTestId("group-gravity").ClickAsync();
         await page.GetByTestId("gravity-preset").SelectOptionAsync("GravityMoon");
         await Expect(page.GetByTestId("gravity.z")).ToHaveValueAsync("-1.62");
         await page.GetByTestId("gravity.x").FillAsync("0.5");
@@ -1178,5 +1187,57 @@ public class UiTests(AppFixture app) : IClassFixture<AppFixture>
         await toggle.ClickAsync();
         await Expect(page.GetByTestId("monitor")).ToHaveTextAsync(["車-前のカメラ", "車 2-前のカメラ", "車 2-後ろのカメラ"]);
         await Expect(toggle).ToHaveAttributeAsync("aria-pressed", "false");
+    }
+
+    /// <summary>新しいシーンは、周りの光と周りを満たすものが無く、重力は地球。設定のまとまりは、押すと小窓で開き、Esc で閉じる。</summary>
+    [Fact]
+    public async Task Scene_settings_open_in_popups_and_start_on_earth_in_a_vacuum()
+    {
+        var page = await app.Open();
+        await page.GetByTestId("inspect-scene").ClickAsync();
+        await Expect(page.GetByTestId("group-lighting")).ToContainTextAsync("なし");
+        await Expect(page.GetByTestId("group-gravity")).ToContainTextAsync("地球");
+        await Expect(page.GetByTestId("group-medium")).ToContainTextAsync("真空");
+        await Expect(page.GetByTestId("gravity-preset")).ToHaveCountAsync(0);
+        await page.GetByTestId("group-gravity").ClickAsync();
+        await Expect(page.GetByTestId("gravity.z")).ToHaveValueAsync("-9.8066");
+        await page.GetByTestId("group-medium").ClickAsync();
+        await Expect(page.GetByTestId("medium-preset")).ToHaveValueAsync("MediumVacuum");
+        await Expect(page.GetByTestId("gravity-preset")).ToHaveCountAsync(0);
+        await page.Keyboard.PressAsync("Escape");
+        await Expect(page.GetByTestId("medium-preset")).ToHaveCountAsync(0);
+        await page.CloseAsync();
+    }
+
+    /// <summary>材質エディタで作って保存した材質は、選択オブジェクトの材質の一覧に並び、使える。保存する前は並ばない。</summary>
+    [Fact]
+    public async Task A_material_is_designed_in_the_editor_and_used()
+    {
+        var page = await app.Open();
+        await Add(page, "Sphere");
+        await page.GetByTestId("tab-dynamics").ClickAsync();
+        await page.GetByTestId("material-editor-open").ClickAsync();
+        await page.GetByTestId("material-add").ClickAsync();
+        await page.GetByTestId("material-name").FillAsync("試作の樹脂");
+        await page.GetByTestId("material-name").PressAsync("Tab");
+        await page.GetByTestId("material-density").FillAsync("1234");
+        await page.GetByTestId("material-density").PressAsync("Enter");
+        await Expect(page.GetByTestId("material-density")).ToHaveValueAsync("1234");
+        await Expect(page.GetByTestId("material-unsaved")).ToBeVisibleAsync();
+        Assert.DoesNotContain((await app.Scenes.GetSceneAsync(new())).Materials, m => m.Custom);
+        if (Environment.GetEnvironmentVariable("SHOTS") is { } before)
+            await page.ScreenshotAsync(new() { Path = Path.Combine(before, "material-draft.png") });
+        await page.GetByTestId("material-use").ClickAsync();
+        await Expect(page.GetByTestId("material-unsaved")).ToHaveCountAsync(0);
+        await Expect(page.GetByTestId("dynamics.material")).ToHaveValueAsync("m1");
+        await Expect(page.GetByTestId("dynamics.density")).ToHaveValueAsync("1234");
+        await page.GetByTestId("material-pick-steel").ClickAsync();
+        await page.GetByTestId("material-copy").ClickAsync();
+        await page.GetByTestId("material-save").ClickAsync();
+        await Expect(page.GetByTestId("dynamics.material").Locator("option[value=m2]")).ToHaveCountAsync(1);
+        await Expect(page.GetByTestId("dynamics.material")).ToHaveValueAsync("m1");
+        await page.GetByTestId("material-delete").ClickAsync();
+        await Expect(page.GetByTestId("dynamics.material").Locator("option[value=m2]")).ToHaveCountAsync(0);
+        await page.CloseAsync();
     }
 }

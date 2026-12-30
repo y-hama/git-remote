@@ -5,124 +5,132 @@
     <div class="scroll">
         @if (App.Status?.Learning?.Editing != true)
         {
-            <div class="tools"><button class="wide" data-testid="learning-open" title="@L["LearningOpenHint"]" disabled="@(Recording)" @onclick="() => App.LearningAct(LearningAction.LearningOpen)">@L["LearningOpen"]</button></div>
-            <div class="tools"><button class="wide" data-testid="result-load" title="@L["LearningResultsHint"]" disabled="@(Recording)" @onclick="App.ShowResults">@L["LearningResults"]</button></div>
+            <div class="tools">
+                <button class="wide" data-testid="learning-open" title="@L["LearningOpenHint"]" disabled="@(Recording)" @onclick="() => App.LearningAct(LearningAction.LearningOpen)">@L["LearningOpen"]</button>
+                <button class="wide" data-testid="result-load" title="@L["LearningResultsHint"]" disabled="@(Recording)" @onclick="App.ShowResults">@L["LearningResults"]</button>
+            </div>
         }
-        <h3>@L["Display"]</h3>
-        <label class="check"><input type="checkbox" data-testid="ambient-light" checked="@(App.Scene?.AmbientLight)" @onchange="e => App.SetView(new() { AmbientLight = (bool)e.Value! })" />@L["AmbientLight"]<InfoMark Text="@L["AmbientLightHint"]" /></label>
-        <label class="check"><input type="checkbox" data-testid="indirect-light" checked="@(App.Scene?.IndirectLight)" @onchange="e => App.SetView(new() { IndirectLight = (bool)e.Value! })" />@L["IndirectLight"]<InfoMark Text="@L["IndirectLightHint"]" /></label>
-        <label class="check"><input type="checkbox" data-testid="auto-exposure" checked="@(App.Scene?.AutoExposure)" @onchange="e => App.SetView(new() { AutoExposure = (bool)e.Value! })" />@L["AutoExposure"]<InfoMark Text="@L["AutoExposureHint"]" /></label>
-        <div class="gravity">
-            <ValueEditor Id="exposure-stops" Label="@L["ExposureStops"]" Unit="Stops" Real="App.Scene?.ExposureStops ?? 0" OnReal="v => App.SetView(new() { ExposureStops = v })" />
-            <label for="surroundings">@L["Surroundings"]<InfoMark Text="@L["SurroundingsHint"]" /></label>
-            <select id="surroundings" data-testid="surroundings" value="@((App.Scene?.Surroundings ?? default).ToString())" @key="App.Refusals" @onchange="e => App.SetView(new() { Surroundings = Enum.Parse<Surroundings>((string)e.Value!) })">
-                <option value="@Surroundings.None">@L["SurroundingsNone"]</option>
-                <option value="@Surroundings.Sky">@L["SurroundingsSky"]</option>
-                <option value="@Surroundings.Room">@L["SurroundingsRoom"]</option>
-                <option value="@Surroundings.Clear">@L["SurroundingsClear"]</option>
-                <option value="@Surroundings.Image">@L["SurroundingsImage"]</option>
-            </select>
-            @if (App.Scene is { Surroundings: Surroundings.Clear } sunny)
-            {
-                <ValueEditor Id="sun-elevation" Label="@L["SunElevation"]" Unit="Degrees" Real="sunny.SunElevation" OnReal="v => App.SetView(new() { SunElevation = v })" />
-                <ValueEditor Id="sun-azimuth" Label="@L["SunAzimuth"]" Unit="Degrees" Real="sunny.SunAzimuth" OnReal="v => App.SetView(new() { SunAzimuth = v })" />
-                <ValueEditor Id="turbidity" Label="@L["Turbidity"]" Title="@L["TurbidityHint"]" Unit="Plain" Real="sunny.Turbidity" OnReal="v => App.SetView(new() { Turbidity = v })" />
-            }
-            @if (App.Scene is { Surroundings: Surroundings.Image } pictured)
-            {
-                <label for="surroundings-image">@L["SurroundingsImageName"]</label>
-                <select id="surroundings-image" data-testid="surroundings-image" value="@pictured.SurroundingsImage" @key='"image" + App.Refusals' @onchange="e => App.SetView(new() { SurroundingsImage = (string)e.Value! })">
-                    @foreach (var name in pictured.SurroundingsImages)
-                    {
-                        <option value="@name">@name</option>
-                    }
+        <div class="groups">
+            <SettingsGroup Key="lighting" Title="@L["Lighting"]" Summary="@LightingSummary">
+            <label class="check"><input type="checkbox" data-testid="ambient-light" checked="@(App.Scene?.AmbientLight)" @onchange="e => App.SetView(new() { AmbientLight = (bool)e.Value! })" />@L["AmbientLight"]<InfoMark Text="@L["AmbientLightHint"]" /></label>
+            <label class="check"><input type="checkbox" data-testid="indirect-light" checked="@(App.Scene?.IndirectLight)" @onchange="e => App.SetView(new() { IndirectLight = (bool)e.Value! })" />@L["IndirectLight"]<InfoMark Text="@L["IndirectLightHint"]" /></label>
+            <label class="check"><input type="checkbox" data-testid="auto-exposure" checked="@(App.Scene?.AutoExposure)" @onchange="e => App.SetView(new() { AutoExposure = (bool)e.Value! })" />@L["AutoExposure"]<InfoMark Text="@L["AutoExposureHint"]" /></label>
+            <div class="gravity">
+                <ValueEditor Id="exposure-stops" Label="@L["ExposureStops"]" Unit="Stops" Real="App.Scene?.ExposureStops ?? 0" OnReal="v => App.SetView(new() { ExposureStops = v })" />
+                <label for="surroundings">@L["Surroundings"]<InfoMark Text="@L["SurroundingsHint"]" /></label>
+                <select id="surroundings" data-testid="surroundings" value="@((App.Scene?.Surroundings ?? default).ToString())" @key="App.Refusals" @onchange="e => App.SetView(new() { Surroundings = Enum.Parse<Surroundings>((string)e.Value!) })">
+                    <option value="@Surroundings.None">@L["SurroundingsNone"]</option>
+                    <option value="@Surroundings.Sky">@L["SurroundingsSky"]</option>
+                    <option value="@Surroundings.Room">@L["SurroundingsRoom"]</option>
+                    <option value="@Surroundings.Clear">@L["SurroundingsClear"]</option>
+                    <option value="@Surroundings.Image">@L["SurroundingsImage"]</option>
                 </select>
-                <ValueEditor Id="surroundings-turn" Label="@L["SurroundingsTurn"]" Unit="Degrees" Real="pictured.SurroundingsTurn" OnReal="v => App.SetView(new() { SurroundingsTurn = v })" />
-            }
-            @if (App.Scene is { } shown && shown.Surroundings is Surroundings.Sky or Surroundings.Room or Surroundings.Image)
-            {
-                <ValueEditor Id="surroundings-lux" Label="@L["SurroundingsLux"]" Unit="Lux" Real="shown.SurroundingsLux" OnReal="v => App.SetView(new() { SurroundingsLux = v })" />
-            }
-        </div>
-        <label class="check"><input type="checkbox" data-testid="denoise" checked="@(App.Scene?.Denoise)" @onchange="e => App.SetView(new() { Denoise = (bool)e.Value! })" />@L["Denoise"]<InfoMark Text="@L["DenoiseHint"]" /></label>
-        <label class="check"><input type="checkbox" data-testid="show-grid" checked="@(App.Scene?.ShowGrid)" @onchange="e => App.SetView(new() { ShowGrid = (bool)e.Value! })" />@L["ShowGrid"]</label>
-        <label class="check"><input type="checkbox" data-testid="show-axes" checked="@(App.Scene?.ShowAxes)" @onchange="e => App.SetView(new() { ShowAxes = (bool)e.Value! })" />@L["ShowAxes"]</label>
-        <label class="check"><input type="checkbox" data-testid="show-heat" checked="@(App.Scene?.ShowHeat)" @onchange="e => App.SetView(new() { ShowHeat = (bool)e.Value! })" />@L["ShowHeat"]<InfoMark Text="@L["ShowHeatHint"]" /></label>
-            @if (App.Scene?.ShowHeat == true)
-            {
-                var range = App.Scene.HeatRange;
-                <label class="check"><input type="checkbox" data-testid="heat-auto" checked="@(range is null)" @onchange="e => App.SetView(new() { HeatRange = (bool)e.Value! ? new() : Seen })" />@L["HeatRangeAuto"]<InfoMark Text="@L["HeatRangeAutoHint"]" /></label>
-                @if (range is not null)
+                @if (App.Scene is { Surroundings: Surroundings.Clear } sunny)
                 {
-                    <div class="gravity">
-                        <ValueEditor Id="heat-high" Label="@L["HeatRangeHigh"]" Unit="kelvin" Real="range.High" OnReal="v => SetRange(range.Low, v)" />
-                        <ValueEditor Id="heat-low" Label="@L["HeatRangeLow"]" Unit="kelvin" Real="range.Low" OnReal="v => SetRange(v, range.High)" />
-                    </div>
+                    <ValueEditor Id="sun-elevation" Label="@L["SunElevation"]" Unit="Degrees" Real="sunny.SunElevation" OnReal="v => App.SetView(new() { SunElevation = v })" />
+                    <ValueEditor Id="sun-azimuth" Label="@L["SunAzimuth"]" Unit="Degrees" Real="sunny.SunAzimuth" OnReal="v => App.SetView(new() { SunAzimuth = v })" />
+                    <ValueEditor Id="turbidity" Label="@L["Turbidity"]" Title="@L["TurbidityHint"]" Unit="Plain" Real="sunny.Turbidity" OnReal="v => App.SetView(new() { Turbidity = v })" />
                 }
-            }
-            else
-            {
-                <label class="check"><input type="checkbox" data-testid="glow" checked="@(App.Scene?.Glow > 0)" @onchange="e => App.SetView(new() { Glow = (bool)e.Value! ? 1500 : 0 })" />@L["Glow"]<InfoMark Text="@L["GlowHint"]" /></label>
-                @if (App.Scene?.Glow > 0)
+                @if (App.Scene is { Surroundings: Surroundings.Image } pictured)
                 {
-                    <div class="gravity">
-                        <ValueEditor Id="glow-kelvin" Label="@L["GlowKelvin"]" Unit="kelvin" Real="App.Scene.Glow" OnReal="SetGlow" />
-                    </div>
+                    <label for="surroundings-image">@L["SurroundingsImageName"]</label>
+                    <select id="surroundings-image" data-testid="surroundings-image" value="@pictured.SurroundingsImage" @key='"image" + App.Refusals' @onchange="e => App.SetView(new() { SurroundingsImage = (string)e.Value! })">
+                        @foreach (var name in pictured.SurroundingsImages)
+                        {
+                            <option value="@name">@name</option>
+                        }
+                    </select>
+                    <ValueEditor Id="surroundings-turn" Label="@L["SurroundingsTurn"]" Unit="Degrees" Real="pictured.SurroundingsTurn" OnReal="v => App.SetView(new() { SurroundingsTurn = v })" />
                 }
-            }
-
-        <label class="check"><input type="checkbox" data-testid="show-trail" checked="@(App.Scene?.ShowTrail)" @onchange="e => App.SetView(new() { ShowTrail = (bool)e.Value! })" />@L["ShowTrail"]<InfoMark Text="@L["ShowTrailHint"]" /></label>
-        <div class="gravity">
-            <label for="light-speed">@L["LightSpeed"]<InfoMark Text="@L["LightSpeedHint"]" /></label>
-            <select id="light-speed" data-testid="light-speed" value="@LightValue" @key="App.Refusals" @onchange="e => App.SetView(new() { LightSpeed = double.Parse((string)e.Value!, System.Globalization.CultureInfo.InvariantCulture) })">
-                <option value="0">@L["LightSpeedReal"]</option>
-                @foreach (var speed in LightSpeeds)
+                @if (App.Scene is { } shown && shown.Surroundings is Surroundings.Sky or Surroundings.Room or Surroundings.Image)
                 {
-                    <option value="@speed">@($"{speed} m/s")</option>
+                    <ValueEditor Id="surroundings-lux" Label="@L["SurroundingsLux"]" Unit="Lux" Real="shown.SurroundingsLux" OnReal="v => App.SetView(new() { SurroundingsLux = v })" />
                 }
-            </select>
-        </div>
-
-        <h3>@L["Gravity"]</h3>
-        <div class="gravity">
-            <label for="gravity-preset">@L["GravityPreset"]<InfoMark Text="@L["GravityHint"]" /></label>
-            <select id="gravity-preset" data-testid="gravity-preset" disabled="@Running" value="@Preset" @key="App.Refusals" @onchange="e => ChoosePreset((string)e.Value!)">
-                @foreach (var (key, _) in Presets)
+            </div>
+            <label class="check"><input type="checkbox" data-testid="denoise" checked="@(App.Scene?.Denoise)" @onchange="e => App.SetView(new() { Denoise = (bool)e.Value! })" />@L["Denoise"]<InfoMark Text="@L["DenoiseHint"]" /></label>
+            </SettingsGroup>
+            <SettingsGroup Key="view" Title="@L["Display"]" Summary="@ViewSummary">
+            <label class="check"><input type="checkbox" data-testid="show-grid" checked="@(App.Scene?.ShowGrid)" @onchange="e => App.SetView(new() { ShowGrid = (bool)e.Value! })" />@L["ShowGrid"]</label>
+            <label class="check"><input type="checkbox" data-testid="show-axes" checked="@(App.Scene?.ShowAxes)" @onchange="e => App.SetView(new() { ShowAxes = (bool)e.Value! })" />@L["ShowAxes"]</label>
+            <label class="check"><input type="checkbox" data-testid="show-heat" checked="@(App.Scene?.ShowHeat)" @onchange="e => App.SetView(new() { ShowHeat = (bool)e.Value! })" />@L["ShowHeat"]<InfoMark Text="@L["ShowHeatHint"]" /></label>
+                @if (App.Scene?.ShowHeat == true)
                 {
-                    <option value="@key">@L[key]</option>
-                }
-                <option value="GravityCustom" hidden>@L["GravityCustom"]</option>
-            </select>
-            <ValueEditor Id="gravity" Label="@L["GravityVector"]" Unit="gravityUnit" Vector="App.Scene?.Gravity ?? new()" Disabled="Running" OnVector="change => App.Edit(() => [new EditItem { SetGravity = change(App.Scene?.Gravity ?? new()) }])" />
-        </div>
-
-        <h3>@L["Medium"]</h3>
-        <div class="gravity">
-            <label for="medium-preset">@L["MediumPreset"]<InfoMark Text="@L["MediumHint"]" /></label>
-            <select id="medium-preset" data-testid="medium-preset" disabled="@Running" value="@MediumKey" @key="App.Refusals" @onchange="e => ChooseMedium((string)e.Value!)">
-                <option value="MediumVacuum">@L["MediumVacuum"]</option>
-                <option value="MediumAir">@L["MediumAir"]</option>
-                <option value="MediumWater">@L["MediumWater"]</option>
-                <option value="MediumCustom">@L["MediumCustom"]</option>
-            </select>
-            @if (App.Scene?.Medium is { Kind: not 0 } medium)
-            {
-                <ValueEditor Id="medium-flow" Label="@L["MediumFlow"]" Unit="speedUnit" Vector="medium.Flow ?? new()" Disabled="Running" OnVector="change => SetMedium(m => m.Flow = change(m.Flow ?? new()))" />
-                @if (medium.Kind == 1)
-                {
-                    <ValueEditor Id="medium-roughness" Label="@L["MediumRoughness"]" Title="@L["MediumRoughnessHint"]" Unit="meters" Real="medium.Roughness" Disabled="Running" OnReal="v => SetMedium(m => m.Roughness = v)" />
-                    <ValueEditor Id="medium-temperature" Label="@L["MediumTemperature"]" Unit="kelvin" Real="medium.Temperature" Disabled="Running" OnReal="v => SetMedium(m => m.Temperature = v)" />
-                    <ValueEditor Id="medium-pressure" Label="@L["MediumPressure"]" Unit="pascals" Real="medium.Pressure" Disabled="Running" OnReal="v => SetMedium(m => m.Pressure = v)" />
+                    var range = App.Scene.HeatRange;
+                    <label class="check"><input type="checkbox" data-testid="heat-auto" checked="@(range is null)" @onchange="e => App.SetView(new() { HeatRange = (bool)e.Value! ? new() : Seen })" />@L["HeatRangeAuto"]<InfoMark Text="@L["HeatRangeAutoHint"]" /></label>
+                    @if (range is not null)
+                    {
+                        <div class="gravity">
+                            <ValueEditor Id="heat-high" Label="@L["HeatRangeHigh"]" Unit="kelvin" Real="range.High" OnReal="v => SetRange(range.Low, v)" />
+                            <ValueEditor Id="heat-low" Label="@L["HeatRangeLow"]" Unit="kelvin" Real="range.Low" OnReal="v => SetRange(v, range.High)" />
+                        </div>
+                    }
                 }
                 else
                 {
-                    <ValueEditor Id="medium-density" Label="@L["MediumDensity"]" Unit="densityUnit" Real="medium.Density" Disabled="Running" OnReal="v => SetMedium(m => m.Density = v)" />
-                    <ValueEditor Id="medium-viscosity" Label="@L["MediumViscosity"]" Unit="viscosityUnit" Real="medium.Viscosity" Disabled="Running" OnReal="v => SetMedium(m => m.Viscosity = v)" />
+                    <label class="check"><input type="checkbox" data-testid="glow" checked="@(App.Scene?.Glow > 0)" @onchange="e => App.SetView(new() { Glow = (bool)e.Value! ? 1500 : 0 })" />@L["Glow"]<InfoMark Text="@L["GlowHint"]" /></label>
+                    @if (App.Scene?.Glow > 0)
+                    {
+                        <div class="gravity">
+                            <ValueEditor Id="glow-kelvin" Label="@L["GlowKelvin"]" Unit="kelvin" Real="App.Scene.Glow" OnReal="SetGlow" />
+                        </div>
+                    }
                 }
-            }
-        </div>
 
-        <MaterialPanel />
+            <label class="check"><input type="checkbox" data-testid="show-trail" checked="@(App.Scene?.ShowTrail)" @onchange="e => App.SetView(new() { ShowTrail = (bool)e.Value! })" />@L["ShowTrail"]<InfoMark Text="@L["ShowTrailHint"]" /></label>
+            <div class="gravity">
+                <label for="light-speed">@L["LightSpeed"]<InfoMark Text="@L["LightSpeedHint"]" /></label>
+                <select id="light-speed" data-testid="light-speed" value="@LightValue" @key="App.Refusals" @onchange="e => App.SetView(new() { LightSpeed = double.Parse((string)e.Value!, System.Globalization.CultureInfo.InvariantCulture) })">
+                    <option value="0">@L["LightSpeedReal"]</option>
+                    @foreach (var speed in LightSpeeds)
+                    {
+                        <option value="@speed">@($"{speed} m/s")</option>
+                    }
+                </select>
+            </div>
+            </SettingsGroup>
+            <SettingsGroup Key="gravity" Title="@L["Gravity"]" Summary="@GravitySummary">
+            <div class="gravity">
+                <label for="gravity-preset">@L["GravityPreset"]<InfoMark Text="@L["GravityHint"]" /></label>
+                <select id="gravity-preset" data-testid="gravity-preset" disabled="@Running" value="@Preset" @key="App.Refusals" @onchange="e => ChoosePreset((string)e.Value!)">
+                    @foreach (var (key, _) in Presets)
+                    {
+                        <option value="@key">@L[key]</option>
+                    }
+                    <option value="GravityCustom" hidden>@L["GravityCustom"]</option>
+                </select>
+                <ValueEditor Id="gravity" Label="@L["GravityVector"]" Unit="gravityUnit" Vector="App.Scene?.Gravity ?? new()" Disabled="Running" OnVector="change => App.Edit(() => [new EditItem { SetGravity = change(App.Scene?.Gravity ?? new()) }])" />
+            </div>
+            </SettingsGroup>
+            <SettingsGroup Key="medium" Title="@L["Medium"]" Summary="@L[MediumKey]">
+            <div class="gravity">
+                <label for="medium-preset">@L["MediumPreset"]<InfoMark Text="@L["MediumHint"]" /></label>
+                <select id="medium-preset" data-testid="medium-preset" disabled="@Running" value="@MediumKey" @key="App.Refusals" @onchange="e => ChooseMedium((string)e.Value!)">
+                    <option value="MediumVacuum">@L["MediumVacuum"]</option>
+                    <option value="MediumAir">@L["MediumAir"]</option>
+                    <option value="MediumWater">@L["MediumWater"]</option>
+                    <option value="MediumCustom">@L["MediumCustom"]</option>
+                </select>
+                @if (App.Scene?.Medium is { Kind: not 0 } medium)
+                {
+                    <ValueEditor Id="medium-flow" Label="@L["MediumFlow"]" Unit="speedUnit" Vector="medium.Flow ?? new()" Disabled="Running" OnVector="change => SetMedium(m => m.Flow = change(m.Flow ?? new()))" />
+                    @if (medium.Kind == 1)
+                    {
+                        <ValueEditor Id="medium-roughness" Label="@L["MediumRoughness"]" Title="@L["MediumRoughnessHint"]" Unit="meters" Real="medium.Roughness" Disabled="Running" OnReal="v => SetMedium(m => m.Roughness = v)" />
+                        <ValueEditor Id="medium-temperature" Label="@L["MediumTemperature"]" Unit="kelvin" Real="medium.Temperature" Disabled="Running" OnReal="v => SetMedium(m => m.Temperature = v)" />
+                        <ValueEditor Id="medium-pressure" Label="@L["MediumPressure"]" Unit="pascals" Real="medium.Pressure" Disabled="Running" OnReal="v => SetMedium(m => m.Pressure = v)" />
+                    }
+                    else
+                    {
+                        <ValueEditor Id="medium-density" Label="@L["MediumDensity"]" Unit="densityUnit" Real="medium.Density" Disabled="Running" OnReal="v => SetMedium(m => m.Density = v)" />
+                        <ValueEditor Id="medium-viscosity" Label="@L["MediumViscosity"]" Unit="viscosityUnit" Real="medium.Viscosity" Disabled="Running" OnReal="v => SetMedium(m => m.Viscosity = v)" />
+                    }
+                }
+            </div>
+            </SettingsGroup>
+            <SettingsGroup Key="friction" Title="@L["Friction"]" Summary="@FrictionSummary">
+            <FrictionPanel />
+            </SettingsGroup>
+        </div>
 
         <h3>@L["Cameras"]</h3>
         <div role="listbox" aria-label="@L["Cameras"]">
@@ -143,6 +151,19 @@
 </section>
 
 @code {
+    private string LightingSummary => L[$"Surroundings{App.Scene?.Surroundings ?? default}"] + (App.Scene?.AmbientLight == true ? $"・{L["AmbientShort"]}" : "");
+    private string ViewSummary
+    {
+        get
+        {
+            var on = new[] { (App.Scene?.ShowGrid == true, "GridShort"), (App.Scene?.ShowAxes == true, "AxesShort"), (App.Scene?.ShowHeat == true, "HeatShort"), (App.Scene?.ShowTrail == true, "TrailShort") }
+                .Where(x => x.Item1).Select(x => L[x.Item2]).ToList();
+            return on.Count == 0 ? L["None"] : string.Join("・", on);
+        }
+    }
+    private string GravitySummary => Preset != "GravityCustom" ? L[Preset]
+        : App.Scene?.Gravity is { } g ? string.Format(System.Globalization.CultureInfo.InvariantCulture, "({0:G3}, {1:G3}, {2:G3}) m/s²", g.X, g.Y, g.Z) : "";
+    private string FrictionSummary => App.Scene?.Frictions.Count is > 0 and var n ? string.Format(L["PairCount"], n) : L["None"];
     private static readonly (string Key, double Down)[] Presets = [("GravityNone", 0), ("GravityEarth", 9.80665), ("GravityMoon", 1.62), ("GravityMars", 3.71)];
     private static readonly int[] LightSpeeds = [100, 30, 10, 3];
     private string LightValue => (App.Scene?.LightSpeed ?? 0).ToString(System.Globalization.CultureInfo.InvariantCulture);
