@@ -58,7 +58,7 @@ public static class SpeedTest
     }
 
     /// <summary>処理を繰り返して、1回あたりの時間とカーネルの内訳を、表の1行にする。</summary>
-    private static string Breakdown(string target, string scene, Action once, int most, Func<bool> more)
+    private static string Breakdown(string target, string scene, Action once, int most, Func<bool> more, int kernels = 4)
     {
         using var probe = KernelProbe.Start();
         var clock = Stopwatch.StartNew();
@@ -70,7 +70,7 @@ public static class SpeedTest
         }
         while (times < most && clock.Elapsed.TotalSeconds < 1 && more());
         var (total, inside) = (clock.Elapsed.TotalMilliseconds / times, probe.Seconds * 1000 / times);
-        var longest = string.Join("、", probe.Longest.Take(4).Select(k => string.Create(CultureInfo.InvariantCulture, $"{k.Name} {k.Seconds * 1000 / times:G3}（{(double)k.Launches / times:0.#}）")));
+        var longest = string.Join("、", probe.Longest.Take(kernels).Select(k => string.Create(CultureInfo.InvariantCulture, $"{k.Name} {k.Seconds * 1000 / times:G3}（{(double)k.Launches / times:0.#}）")));
         return string.Create(CultureInfo.InvariantCulture, $"| {target} | {scene} | {total:G3} | {inside:G3} | {Math.Max(0, total - inside):G3} | {(double)probe.Launches / times:0.#} | {longest} |");
     }
 
@@ -107,7 +107,7 @@ public static class SpeedTest
 
     /// <summary>1つのシーンの、物理の1ステップと描画の1枚の時間を測る。</summary>
     /// <param name="breakdown">指定すれば、カーネルの内訳の行を足す。</param>
-    public static Timing Time(ComputeDevices devices, Scene scene, MeshStore meshes, string name, List<string>? breakdown = null)
+    public static Timing Time(ComputeDevices devices, Scene scene, MeshStore meshes, string name, List<string>? breakdown = null, int kernels = 4)
     {
         var clock = Stopwatch.StartNew();
         using var world = Worlds.Create(scene, devices.AcceleratorFor(DeviceRole.Physics), meshes);
@@ -131,7 +131,7 @@ public static class SpeedTest
         view = world.Look();
         var each = clock.Elapsed.TotalSeconds / Math.Max(1, steps);
         if (world.Halt is null)
-            breakdown?.Add(Breakdown("物理", name, world.Step, 100, () => world.Halt is null));
+            breakdown?.Add(Breakdown("物理", name, world.Step, 100, () => world.Halt is null, kernels));
 
         using var tracer = new RayTracer(devices.AcceleratorFor(DeviceRole.Rendering), meshes.Find);
         var placed = view.Place(scene);
@@ -142,7 +142,7 @@ public static class SpeedTest
         for (; drawn < Drawings && (drawn == 0 || clock.Elapsed.TotalSeconds < Budget); drawn++)
             Draw();
         var drawing = clock.Elapsed.TotalSeconds / drawn;
-        breakdown?.Add(Breakdown("描画", name, () => Draw(), Drawings, () => true));
+        breakdown?.Add(Breakdown("描画", name, () => Draw(), Drawings, () => true, kernels));
         return new(ready, each, world.TimeStep, steps == 0 ? null : world.TimeStep / each / scene.TimeScale, drawing);
     }
 

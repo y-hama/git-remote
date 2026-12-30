@@ -9,7 +9,7 @@ namespace UniPhys.Backend;
 /// </summary>
 internal sealed class Catalog
 {
-    private sealed record Entry(string File, string? Ja, string? En, string? NoteJa, string? NoteEn, int Quick = 0);
+    private sealed record Entry(string File, string? Ja, string? En, string? NoteJa, string? NoteEn, int Quick = 0, bool Breakdown = false);
 
     private readonly List<Entry> entries;
 
@@ -32,6 +32,9 @@ internal sealed class Catalog
     }
 
     public int Order(string name) => entries.FindIndex(e => name.Equals(e.File, StringComparison.OrdinalIgnoreCase)) is >= 0 and var i ? i : int.MaxValue;
+
+    /// <summary>測定で、計算ごとの時間の内訳も取るシーンか。</summary>
+    public bool HasBreakdown(string name) => entries.FirstOrDefault(e => name.Equals(e.File, StringComparison.OrdinalIgnoreCase))?.Breakdown ?? false;
 
     /// <summary>測定の代表の順位。代表でなければ 0。</summary>
     public int QuickRank(string name) => entries.FirstOrDefault(e => name.Equals(e.File, StringComparison.OrdinalIgnoreCase))?.Quick ?? 0;

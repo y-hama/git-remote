@@ -91,6 +91,14 @@ public static class MeasurementPage
             html.Append("</tr>");
         }
         html.Append("</table></div>");
+        var detailed = now.Scenes.Where(s => s.Breakdown is { Count: > 0 }).ToList();
+        if (detailed.Count > 0)
+        {
+            html.Append("<h2>時間の内訳</h2><p>起動するたびに終わりを待って測るので、合計は上の表と一致しません。</p><div class=\"wrap\"><table><tr><th>対象</th><th>シーン</th><th>合計 ms</th><th>カーネル ms</th><th>ほか ms</th><th>起動の回数</th><th>時間の長いカーネル（ms、回数）</th></tr>");
+            foreach (var row in detailed.SelectMany(s => s.Breakdown!))
+                html.Append($"<tr>{string.Concat(row.Trim('|').Split('|').Select(c => $"<td>{Text(c.Trim()).Replace("、", "<br>")}</td>"))}</tr>");
+            html.Append("</table></div>");
+        }
         html.Append(string.Create(CultureInfo.InvariantCulture, $"""
             <h2>読み方</h2><ul>
             <li>赤い欄は、位置の差が {Measurement.PositionMark * 1000} mm、エネルギーの差が {Measurement.EnergyMark * 100}%、色の差（0〜255 の平均）が {Measurement.ImageMark} のどれかを超えたものです。合格の基準ではなく、調べる順の目印です。激しくぶつかるシーンや水は、小さな丸めの違いが広がることもあります。</li>

@@ -33,6 +33,8 @@ public static class Measurement
     public const string Everything = "all";
     /// <summary>世界を並べて測る時の、世界の数と、測る時間 [s]。</summary>
     private const int ManyWorlds = 256;
+    /// <summary>内訳に残すカーネルの数。</summary>
+    private const int BreakdownKernels = 30;
     private const double ManyBudget = 2;
     private static readonly TimeSpan Limit = TimeSpan.FromMinutes(10);
     /// <summary>「違いが大きい」と印を付ける値。合格の基準ではなく、読む時の目印。</summary>
@@ -50,7 +52,7 @@ public static class Measurement
     /// <param name="Cpu">CPU の物理の1ステップ [s]。</param>
     /// <param name="Many">世界を並べた時の、全世界で1秒に進む歩数。並べられないシーンは null。</param>
     public sealed record SceneResult(string Scene, SpeedTest.Timing? Speed = null, double? Cpu = null, double? Many = null, Agreement? Agreement = null,
-        string? CpuImage = null, string? GpuImage = null, List<string>? Failures = null, double? Seconds = null);
+        string? CpuImage = null, string? GpuImage = null, List<string>? Failures = null, double? Seconds = null, List<string>? Breakdown = null);
 
     public sealed record Result(string Made, string Commit, string Gpu, string Processor, string Only, int Total, List<SceneResult> Scenes, bool Quick = false, List<string>? Skipped = null);
 
@@ -248,7 +250,9 @@ public static class Measurement
             if (other is not null)
                 result = result with { Agreement = Compare(steps, reference, other.Look()) };
         });
-        Try("速さの測定", () => result = result with { Speed = SpeedTest.Time(chosen, scene, meshes, result.Scene) });
+        // index.json の印があるシーンは、次に直す所を探せるように、カーネルごとの時間も残す。
+        var rows = Catalog.Read(Path.GetDirectoryName(Path.GetFullPath(file))!).HasBreakdown(Path.GetFileName(file)) ? new List<string>() : null;
+        Try("速さの測定", () => result = result with { Speed = SpeedTest.Time(chosen, scene, meshes, result.Scene, rows, BreakdownKernels), Breakdown = rows });
         if (reference is not null)
             Try("描画の比較", () =>
             {
