@@ -39,7 +39,7 @@ public sealed class RadioWorld : IWorld
 
     public static bool Fits(Scene scene) => scene.Nodes.Values.OfType<SceneObject>().Any(n => SceneAntennas.Role(n) == "antenna");
 
-    /// <exception cref="WorldException">波長に比べて場面が広すぎるか、一緒に解けない物がある。</exception>
+    /// <exception cref="WorldException">波長に比べてシーンが広すぎるか、一緒に解けない物がある。</exception>
     public RadioWorld(Scene scene, Accelerator accelerator, Func<string, Mesh?> meshes)
     {
         var objects = scene.InTreeOrder().OfType<SceneObject>().ToArray();
@@ -68,7 +68,7 @@ public sealed class RadioWorld : IWorld
             spacing *= 1.02;
         resolution = shortest / spacing;
         if (resolution < coarsest)
-            throw new WorldException(new(antennas[0].Id, "electromagnetism.frequency", new($"波長（{shortest * 100:G3} cm）に比べて、場面が広すぎて計算できません。物体や場の断面を小さくするか、周波数を下げてください", $"The scene is too large for the wavelength ({shortest * 100:G3} cm). Make the bodies or field sections smaller, or lower the frequency")));
+            throw new WorldException(new(antennas[0].Id, "electromagnetism.frequency", new($"波長（{shortest * 100:G3} cm）に比べて、シーンが広すぎて計算できません。物体や場の断面を小さくするか、周波数を下げてください", $"The scene is too large for the wavelength ({shortest * 100:G3} cm). Make the bodies or field sections smaller, or lower the frequency")));
         var grid = Grid(spacing);
         corner = low + (size - new Vector3D(grid.X, grid.Y, grid.Z) * spacing) * 0.5;
         thinnest = thin / spacing;
@@ -174,7 +174,7 @@ public sealed class RadioWorld : IWorld
         {
             Advice = new("波長に比べて格子が粗く、電波の進む速さに 1% ほどのずれが出ます。場の断面を小さくするか、周波数を下げてください", "The grid is coarse for the wavelength; waves travel about 1% off. Make the field sections smaller or lower the frequency"),
         };
-        yield return new(new("計算する範囲の端", "Edges of the computed region"), new("外へ出る電波は戻らないとみなす", "Outgoing waves never return"), new("場面の外側には何も無い", "Nothing lies outside the scene"));
+        yield return new(new("計算する範囲の端", "Edges of the computed region"), new("外へ出る電波は戻らないとみなす", "Outgoing waves never return"), new("シーンの外側には何も無い", "Nothing lies outside the scene"));
         if (double.IsFinite(thinnest))
         {
             yield return new(new("物体の形", "Shapes of the bodies"), new("格子の階段で表す", "Drawn as steps of the grid"), new("格子の幅 ÷ 最も薄い所の厚さ", "Grid spacing ÷ thinnest part"), 1 / thinnest, 0.5)

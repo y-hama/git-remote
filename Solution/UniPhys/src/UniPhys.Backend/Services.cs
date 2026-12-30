@@ -66,11 +66,11 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
                 return Recording;
             var message = Changed(changed);
             if (scene.Medium.Kind == MediumKind.Air && SceneSerializer.LacksMedium(await File.ReadAllTextAsync(path)))
-                message = Also(message, "この場面は、空気の力を加える前に保存されています。空気を入れて開いたので、前と動きが変わります。前の動きに戻すには、「場面」の「周りの媒質」で「真空」を選んでください",
+                message = Also(message, "このシーンは、空気の力を加える前に保存されています。空気を入れて開いたので、前と動きが変わります。前の動きに戻すには、「シーン」の「周りの媒質」で「真空」を選んでください",
                     "This scene was saved before air forces existed. It was opened with air, so it moves differently. Choose Vacuum under Scene > Surrounding medium to restore the old motion");
-            // 体が持つ学んだ動きが、今の場面と違う媒質で学んでいる時も知らせる。
+            // 体が持つ学んだ動きが、今のシーンと違う媒質で学んでいる時も知らせる。
             if (scene.Nodes.Values.Any(n => n.Skill is { } skill && LearnedPolicy.Parse(skill.Policy).Setup.Unit.Medium.Kind != scene.Medium.Kind))
-                message = Also(message, "体が持つ学んだ動きは、今の場面と違う周りの媒質で学んでいます。動きが悪くなることがあります。同じ媒質にするか、学び直してください",
+                message = Also(message, "体が持つ学んだ動きは、今のシーンと違う周りの媒質で学んでいます。動きが悪くなることがあります。同じ媒質にするか、学び直してください",
                     "A learned motion in this scene was trained in a different surrounding medium and may perform worse. Use the same medium or train again");
             return new() { Message = message };
         }

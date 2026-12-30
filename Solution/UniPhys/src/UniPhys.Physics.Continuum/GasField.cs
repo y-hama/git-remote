@@ -117,7 +117,7 @@ public sealed class GasField : IRemoteForces
     public IReadOnlyList<double> Volumes => Enumerable.Range(0, regions.Length).Select(Volume).ToArray();
     private double Volume(int gas) => volumes[gas] + swept[gas] - flooded[gas];
 
-    /// <summary>水のある場面か。水があれば、気体の力は水の圧力の計算が剛体に伝えるので、ここでは加えない。</summary>
+    /// <summary>水のあるシーンか。水があれば、気体の力は水の圧力の計算が剛体に伝えるので、ここでは加えない。</summary>
     public bool Submerged { get; set; }
 
     /// <summary>
@@ -267,7 +267,7 @@ public sealed class GasField : IRemoteForces
     /// <param name="solid">剛体の中か。剛体と触れている面には、気体が入らない。</param>
     /// <param name="elapsed">前に呼んでから進んだ時間 [s]。0 は時刻0で、弾性体が占める分を気体の始めの体積から除く。</param>
     /// <param name="wet">水の中か。水に接する面の動きは、水の量（<see cref="Flood"/>）が数えるので、気体の体積の変化には数えない。
-    /// 水が無い場面では null。水に浸る物には、その水の上の気体の圧力からの差だけを加える。</param>
+    /// 水が無いシーンでは null。水に浸る物には、その水の上の気体の圧力からの差だけを加える。</param>
     public Func<Vector3D, double, Vector3D> Press(IReadOnlyList<MatterPiece> pieces, Func<Vector3D, bool> solid, double elapsed, Func<Vector3D, bool>? wet = null)
     {
         if (elapsed == 0)

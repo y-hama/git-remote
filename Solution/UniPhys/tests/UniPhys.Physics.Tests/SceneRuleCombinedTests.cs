@@ -45,7 +45,7 @@ public sealed partial class SceneRuleTests
     [InlineData("heat")]
     [InlineData("charge")]
     [InlineData("lifetime")]
-    public void ほかの特性がある場面でも照明は距離を保ち箱は現れる(string kind)
+    public void ほかの特性があるシーンでも照明は距離を保ち箱は現れる(string kind)
     {
         List<SceneEdit> edits = [.. LampFleeing(), .. Solid(Box, "出る箱", "box", new(0, -3, 0.2), 0.4, "rigid", TraitKeys.Presence), .. Appearing(Box, 0.5)];
         if (kind == "heat")
@@ -131,7 +131,7 @@ public sealed partial class SceneRuleTests
     }
 
     [Fact]
-    public void 流体のある場面でも物は現れ水も条件で現れる()
+    public void 流体のあるシーンでも物は現れ水も条件で現れる()
     {
         // 水の入れ物の4枚の壁。
         SceneEdit[] walls = [.. new[] { (-0.36, 0.0), (0.36, 0.0), (0.0, -0.36), (0.0, 0.36) }.SelectMany(w =>

@@ -7,7 +7,7 @@ namespace UniPhys.Core;
 public enum MaterialDomain { Mechanics, Thermal, Electromagnetic, Optics }
 
 /// <summary>
-/// 材質が持てる性質の1つ。Trait と Property があれば、材質を選んだ物の、その特性の項目がこの値に連動する。
+/// 材質が持てる性質の1つ。Trait と Property があれば、材質を選択オブジェクトの、その特性の項目がこの値に連動する。
 /// 新しい性質は、この一覧に1行足し、値と出典を分野の JSON に書けば、引き込み、上書き、画面の一覧まで扱える。
 /// </summary>
 /// <param name="Dimension">単位を決める次元。</param>

@@ -82,7 +82,7 @@ public static class Spacetime
         yield return new(new(newer + velocity * (time - at), rotation), velocity, time - at, double.PositiveInfinity);
     }
 
-    /// <summary>選んだ物の通り道を線で、別の時刻の姿を透けた姿で加える。</summary>
+    /// <summary>選択オブジェクトの通り道を線で、別の時刻の姿を透けた姿で加える。</summary>
     /// <param name="shown">time の状態に物を置いたシーン。</param>
     /// <param name="surfaces">shown の変形した物の表面。別の時刻の姿の表面を加える。</param>
     /// <param name="width">線の半径 [m]。</param>
@@ -90,7 +90,7 @@ public static class Spacetime
     {
         if (history.Count < 2 || !start.Nodes.ContainsKey(selected))
             return shown;
-        // 選んだ物か、その物を運ぶグループのうち、動いた物。
+        // 選択オブジェクトか、その物を運ぶグループのうち、動いた物。
         Guid? carrier = selected;
         while (carrier is { } c && !history.Samples[^1].View.Poses.ContainsKey(c))
             carrier = start.Nodes[c].Parent;

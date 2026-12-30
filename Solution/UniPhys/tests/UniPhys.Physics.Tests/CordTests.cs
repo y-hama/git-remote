@@ -138,7 +138,7 @@ public sealed class CordTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 }
 
-/// <summary>場面の中のひも: 剛体の球を受け止め、棒に掛かる。</summary>
+/// <summary>シーンの中のひも: 剛体の球を受け止め、棒に掛かる。</summary>
 public sealed class CordSceneTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     [Fact]

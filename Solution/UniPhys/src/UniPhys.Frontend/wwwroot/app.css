@@ -290,7 +290,7 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 /* まとめて選んでいる時の、値を変える範囲の説明 */
 .multi { margin: 0; padding: 0 8px 4px; font-size: 12px; opacity: .8; }
 
-/* 右の欄: 「選んだ物」と「場面」を切り替えて、高さいっぱいに出す。 */
+/* 右の欄: 「選択オブジェクト」と「シーン」を切り替えて、高さいっぱいに出す。 */
 .inspector { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); }
 .inspector > .tabs { flex: none; }
 .inspector > .tabs button { padding: 6px 16px; font-size: 14px; }

@@ -17,7 +17,7 @@ internal static class FieldVerification
         Row("K-2", "双極子が放射する電力 ÷ ラーモアの公式", power, 1, 0.02);
         Row("K-3", "放射の強さの、sin²θ からのずれの最大", pattern, 0, 0.02, false);
         var (energy, charge, heat) = FieldScenarios.Balance(device);
-        Row("K-4", $"エネルギーの収支のずれ ÷ した仕事（仕事の {heat:P0} が熱になる場面）", energy, 0, 1e-4, false);
+        Row("K-4", $"エネルギーの収支のずれ ÷ した仕事（仕事の {heat:P0} が熱になるシーン）", energy, 0, 1e-4, false);
         Row("K-5", "ガウスの法則のずれ ÷ 電荷", charge, 0, 1e-4, false);
         Row("K-6", "端から戻る波の振幅", FieldScenarios.Echo(device), 0, 1e-3, false);
         foreach (var fineness in (int[])[10, 20, 40])

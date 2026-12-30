@@ -10,12 +10,12 @@ public delegate IFluidSolver WaterBodySolverFactory(FluidGrid grid, FluidMateria
 
 public delegate IFluidSolver WarmWaterSolverFactory(FluidGrid grid, FluidMaterial material, Vector3D acceleration, WaterHeat heat);
 
-/// <summary>水面のある、縮まない流体を確かめる場面。領域の一辺を 1 m とし、cells はその半分あたりの格子の数。</summary>
+/// <summary>水面のある、縮まない流体を確かめるシーン。領域の一辺を 1 m とし、cells はその半分あたりの格子の数。</summary>
 public static class WaterScenarios
 {
     public const double Gravity = 9.80665;
 
-    /// <summary>領域を満たす流体の場面（FluidScenarios）を、縮まない流体のソルバで解けるようにする。</summary>
+    /// <summary>領域を満たす流体のシーン（FluidScenarios）を、縮まない流体のソルバで解けるようにする。</summary>
     public static FluidSolverFactory Filled(WaterSolverFactory create) => (grid, material, initial, acceleration) => create(grid, material, _ => 1, p => initial(p).Velocity, acceleration);
 
     /// <summary>

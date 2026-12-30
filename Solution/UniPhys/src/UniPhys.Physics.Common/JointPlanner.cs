@@ -3,7 +3,7 @@ using UniPhys.Core;
 
 namespace UniPhys.Physics;
 
-/// <summary>選んだ物を関節でつなぐ時の、相手、位置、軸を、形から決める。</summary>
+/// <summary>選択オブジェクトを関節でつなぐ時の、相手、位置、軸を、形から決める。</summary>
 public static class JointPlanner
 {
     /// <summary>関節で動く、1つの物体か「一体」グループ。</summary>

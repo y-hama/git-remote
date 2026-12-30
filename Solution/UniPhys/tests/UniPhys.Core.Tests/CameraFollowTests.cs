@@ -11,7 +11,7 @@ public sealed class CameraFollowTests
         return SceneSerializer.Load(Path.Combine(folder.FullName, "scenes", name + ".uniphys.json"), out _);
     }
 
-    /// <summary>注視点は、選んだ物が配置から動いた分だけずれる。追わないシーンではずれない。設定は保存される。</summary>
+    /// <summary>注視点は、選択オブジェクトが配置から動いた分だけずれる。追わないシーンではずれない。設定は保存される。</summary>
     [Fact]
     public void The_target_moves_as_far_as_the_followed_body()
     {

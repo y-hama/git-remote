@@ -5,7 +5,7 @@ using UniPhys.Core;
 namespace UniPhys.Physics.Continuum;
 
 /// <summary>
-/// 形が戻る弾性体を、物体ごとの材料に固定した網目（<see cref="FemSolver{T, TReal}"/>）で解き、場面の弾性体の窓口につなぐ。
+/// 形が戻る弾性体を、物体ごとの材料に固定した網目（<see cref="FemSolver{T, TReal}"/>）で解き、シーンの弾性体の窓口につなぐ。
 /// 物体どうしは <see cref="FemMeshContact"/> で触れ合う。自分自身との接触は持たない。
 /// </summary>
 public sealed class FemField : IElasticMatter

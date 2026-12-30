@@ -163,7 +163,7 @@ public sealed class PushTests : IDisposable
     }
 
     [Fact]
-    public void 学んだ動きは_グループに入れていない1つの物も持てて_持たない場面へ呼び出せる()
+    public void 学んだ動きは_グループに入れていない1つの物も持てて_持たないシーンへ呼び出せる()
     {
         var setup = Setup("push-ball");
         using var world = new UserWorld(Accelerator, setup.Unit, setup.Code, setup.Properties with { Units = 1 }, _ => null, _ => null, 1);

@@ -73,7 +73,7 @@ public sealed record ViewSettings(FreeCamera FreeCamera)
 {
     /// <summary>表示に使うカメラ。null は自由カメラ。</summary>
     public Guid? ActiveCamera { get; init; }
-    /// <summary>自由カメラの注視点を、選んだ物（無ければ最初の動く物）の移動に合わせて動かすか。落ちる物や走る物を見失わないため。</summary>
+    /// <summary>自由カメラの注視点を、選択オブジェクト（無ければ最初の動く物）の移動に合わせて動かすか。落ちる物や走る物を見失わないため。</summary>
     public bool Follow { get; init; }
     public bool ShowGrid { get; init; } = true;
     public bool ShowAxes { get; init; } = true;
@@ -114,7 +114,7 @@ public sealed record ViewSettings(FreeCamera FreeCamera)
     public bool IndirectLight { get; init; }
     /// <summary>温度を計算する物体を、温度を表す色で描く。</summary>
     public bool ShowHeat { get; init; }
-    /// <summary>選んだ物の通り道と、別の時刻の姿を重ねるか。</summary>
+    /// <summary>選択オブジェクトの通り道と、別の時刻の姿を重ねるか。</summary>
     public bool ShowTrail { get; init; }
     /// <summary>画面の輪郭と、間接光のざらつきを消すか。高解像度の静止画には使わない。</summary>
     public bool Denoise { get; init; } = true;

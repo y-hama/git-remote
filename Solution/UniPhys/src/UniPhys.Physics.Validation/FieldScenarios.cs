@@ -5,7 +5,7 @@ using UniPhys.Physics.Fields;
 
 namespace UniPhys.Physics.Validation;
 
-/// <summary>電磁場の検証に使う場面。単位は c = ε₀ = μ₀ = 1。</summary>
+/// <summary>電磁場の検証に使うシーン。単位は c = ε₀ = μ₀ = 1。</summary>
 public static class FieldScenarios
 {
     private static readonly (FieldEdge, FieldEdge, FieldEdge) Closed = (FieldEdge.Conductor, FieldEdge.Conductor, FieldEdge.Conductor);

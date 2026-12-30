@@ -106,7 +106,7 @@
 
     private string PublishedName => string.Format(L["StructurePropertyName"], App.Node(Node)!.Name, L[Property.Name]);
 
-    /// <summary>選んだ物の特性で、使える選択肢か。</summary>
+    /// <summary>選択オブジェクトの特性で、使える選択肢か。</summary>
     private bool IsOpen(Option option) => App.Scene!.Nodes.FirstOrDefault(n => n.Id == Node) is not { } node
         || (option.Needs.Length == 0 || node.Traits.Any(t => t.Key == option.Needs)) && !node.Traits.Any(t => option.Excludes.Contains(t.Key));
 
