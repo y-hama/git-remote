@@ -489,7 +489,7 @@ public sealed class LearningTests(AppFixture app) : IClassFixture<AppFixture>
         await Shot(page, "sample-1-学習済み");
         await page.GetByTestId("autonomy-stop").ClickAsync();
 
-        // 学んだ動きを持たない同じ場面を再生すると、流体の中の体の高さが、理論の線と重なって出る。
+        // 学んだ動きを持たない同じシーンを再生すると、流体の中の体の高さが、理論の線と重なって出る。
         await app.Scenes.LoadSceneAsync(new() { Path = Path.Combine(AppFixture.Root.FullName, "scenes", "learning", "swimmer.uniphys-learn.json") });
         await page.GetByTestId("StatCheck").ClickAsync();
         await page.GetByTestId("quick-play").ClickAsync();

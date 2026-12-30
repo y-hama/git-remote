@@ -65,10 +65,10 @@
   <data name="CurrentValue" xml:space="preserve"><value>現在の値</value></data>
   <data name="SceneInfo" xml:space="preserve"><value>シーン情報</value></data>
   <data name="Display" xml:space="preserve"><value>表示設定</value></data>
-  <data name="FitView" xml:space="preserve"><value>選んだ物を画面に収める</value></data>
+  <data name="FitView" xml:space="preserve"><value>選択オブジェクトを画面に収める</value></data>
   <data name="ShowGrid" xml:space="preserve"><value>グリッドの表示</value></data>
   <data name="Follow" xml:space="preserve"><value>追う</value></data>
-  <data name="FollowHint" xml:space="preserve"><value>カメラが、選んだ物（何も選んでいなければ最初の動く物）の移動についていきます。物理には影響しません</value></data>
+  <data name="FollowHint" xml:space="preserve"><value>カメラが、選択オブジェクト（何も選んでいなければ最初の動く物）の移動についていきます。物理には影響しません</value></data>
   <data name="ShowAxes" xml:space="preserve"><value>軸線の表示</value></data>
   <data name="AmbientLight" xml:space="preserve"><value>環境光による表示</value></data>
   <data name="AmbientLightHint" xml:space="preserve"><value>全体を見渡すための光を加えます。無効にすると、光源の光だけで描きます。物理には影響しません</value></data>
@@ -343,14 +343,14 @@
   <data name="PublishedForAll" xml:space="preserve"><value>すべての部品の項目として公開中です</value></data>
   <data name="EditingStructure" xml:space="preserve"><value>ストラクチャー「{0}」を編集中</value></data>
   <data name="MakeStructure" xml:space="preserve"><value>ストラクチャーにする</value></data>
-  <data name="MakeStructureHint" xml:space="preserve"><value>選んだ物を、1つの塊として扱います</value></data>
+  <data name="MakeStructureHint" xml:space="preserve"><value>選択オブジェクトを、1つの塊として扱います</value></data>
   <data name="DissolveStructure" xml:space="preserve"><value>普通のグループに戻す</value></data>
   <data name="DissolveStructureHint" xml:space="preserve"><value>調整できる項目の設定は消えます</value></data>
   <data name="AddToStructure" xml:space="preserve"><value>「{0}」に加える</value></data>
   <data name="Structure" xml:space="preserve"><value>ストラクチャー</value></data>
   <data name="Done" xml:space="preserve"><value>完了</value></data>
   <data name="ShowTrail" xml:space="preserve"><value>世界線と別の時刻の姿</value></data>
-  <data name="ShowTrailHint" xml:space="preserve"><value>選んだ物の通り道を線で、別の時刻の姿を透けた姿で重ねます（橙は過去、青は表示の時刻より後）</value></data>
+  <data name="ShowTrailHint" xml:space="preserve"><value>選択オブジェクトの通り道を線で、別の時刻の姿を透けた姿で重ねます（橙は過去、青は表示の時刻より後）</value></data>
   <data name="LightSpeed" xml:space="preserve"><value>見え方の光の速さ</value></data>
   <data name="LightSpeedHint" xml:space="preserve"><value>光の速さを遅くした見え方にします。光が届くまでの遅れや色の変化が見えます。動きの計算は変わりません</value></data>
   <data name="LightSpeedReal" xml:space="preserve"><value>実際の値</value></data>
@@ -462,7 +462,7 @@
   <data name="SkillRemoveHint" xml:space="preserve"><value>再生しても自分では動かなくなり、学習は初めから始まります</value></data>
   <data name="SkillInherited" xml:space="preserve"><value>「{0}」の動きから学習中</value></data>
   <data name="Arrange" xml:space="preserve"><value>並べる</value></data>
-  <data name="ArrangeHint" xml:space="preserve"><value>選んだ物を、囲む直方体を基準に並べます。Ctrl を押しながらクリックすると、複数を選べます。グループはひとまとまりで動きます。</value></data>
+  <data name="ArrangeHint" xml:space="preserve"><value>選択オブジェクトを、囲む直方体を基準に並べます。Ctrl を押しながらクリックすると、複数を選べます。グループはひとまとまりで動きます。</value></data>
   <data name="SelectedCount" xml:space="preserve"><value>{0} 個を選択中</value></data>
   <data name="ArrangeRest" xml:space="preserve"><value>下に載せる</value></data>
   <data name="AlignMin" xml:space="preserve"><value>小端</value></data>
@@ -568,8 +568,8 @@
   <data name="HelpSelectMore" xml:space="preserve"><value>選択に加える・外す（一覧では Shift で範囲）</value></data>
   <data name="KeyClickMore" xml:space="preserve"><value>Ctrl / Shift ＋クリック</value></data>
   <data name="MultiEdit" xml:space="preserve"><value>{0} 個を選択中。変えた値は、同じ項目を持つすべてに適用します。</value></data>
-  <data name="InspectObject" xml:space="preserve"><value>選んだ物</value></data>
-  <data name="InspectScene" xml:space="preserve"><value>場面</value></data>
+  <data name="InspectObject" xml:space="preserve"><value>選択オブジェクト</value></data>
+  <data name="InspectScene" xml:space="preserve"><value>シーン</value></data>
   <data name="OpenPanel" xml:space="preserve"><value>開く</value></data>
   <data name="ClosePanel" xml:space="preserve"><value>閉じる</value></data>
   <data name="HelpSelectArea" xml:space="preserve"><value>囲んだ物を選択に加える</value></data>
@@ -612,7 +612,7 @@
   <data name="Size" xml:space="preserve"><value>寸法</value></data>
   <data name="SizeHint" xml:space="preserve"><value>形の実際の大きさです。自身の軸に沿った幅、奥行き、高さを長さで入れると、拡縮が合わせて変わります。</value></data>
   <data name="Repeat" xml:space="preserve"><value>並べて複製</value></data>
-  <data name="RepeatHint" xml:space="preserve"><value>選んだ物全体を、向きごとの数と間隔で繰り返して作ります。机の脚、壁のれんが、積んだ箱などに使えます。数は元の物を含みます。間隔を空欄にすると、すき間なく並びます。負の間隔は逆向きです。</value></data>
+  <data name="RepeatHint" xml:space="preserve"><value>選択オブジェクト全体を、向きごとの数と間隔で繰り返して作ります。机の脚、壁のれんが、積んだ箱などに使えます。数は元の物を含みます。間隔を空欄にすると、すき間なく並びます。負の間隔は逆向きです。</value></data>
   <data name="RepeatCount" xml:space="preserve"><value>数</value></data>
   <data name="RepeatPitch" xml:space="preserve"><value>間隔 [m]</value></data>
   <data name="RepeatTouching" xml:space="preserve"><value>すき間なし</value></data>

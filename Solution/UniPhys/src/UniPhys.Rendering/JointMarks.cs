@@ -33,7 +33,7 @@ public sealed class JointMarks(Accelerator accelerator) : IDisposable
     }
 
     /// <param name="joints">関節の印を描くか。</param>
-    /// <param name="boxes">選んだ物を囲む直方体。角の部分だけを描いて、どれを選んでいるかを示す。</param>
+    /// <param name="boxes">選択オブジェクトを囲む直方体。角の部分だけを描いて、どれを選んでいるかを示す。</param>
     public void Draw(int blocks, int blockSize, CameraData view, Camera camera, Scene scene, bool joints, IReadOnlyList<(Vector3D Min, Vector3D Max)> boxes, ArrayView<uint> color)
     {
         var (groups, all) = Collect(scene, camera, joints, boxes);

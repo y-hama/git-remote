@@ -40,7 +40,7 @@ public class FemContactTests
         Assert.InRange(end / energy, 0.95, 1.06);
     }
 
-    /// <summary>網目で解く場面では、接触のエネルギーの誤差を「近似」に示す。</summary>
+    /// <summary>網目で解くシーンでは、接触のエネルギーの誤差を「近似」に示す。</summary>
     [Fact]
     public void A_meshed_scene_shows_its_contact_error()
     {

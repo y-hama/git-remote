@@ -635,7 +635,7 @@ public sealed class Engine : IDisposable
                 }
                 due = Math.Max(due + 1.0 / stats.Fps, now);
 
-                // 選んだ物の枠は、ハンドルと同じく、編集できる時だけ出す。
+                // 選択オブジェクトの枠は、ハンドルと同じく、編集できる時だけ出す。
                 (Vector3D, Vector3D)[] boxes = s.Run == RunState.Running || s.ViewTime is not null || s.Selection is not { } primary ? []
                     : [.. s.AlsoSelected.Append(primary).Select(id => SelectionBoxes.Of(s.Shown, id, file => Meshes.Find(file)?.Mesh)).OfType<(Vector3D, Vector3D)>()];
                 Volatile.Write(ref drawingSince, clock.Elapsed.TotalSeconds);

@@ -49,7 +49,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     /// <summary>これ以上足しても、画面の値がほとんど変わらないか。<see cref="Render"/> で描き直すと false に戻る。</summary>
     /// <remarks>
     /// 本数が倍になった時の画像どうしを比べる。N 本の平均と 2N 本の平均の差は、N 本の平均に残る誤差と同じ大きさなので、
-    /// 画面の値で2段以上違う画素が 1000 に1つ以下になれば、残りの誤差は見分けられない。場面や機種に合わせた値を持たずに済む。
+    /// 画面の値で2段以上違う画素が 1000 に1つ以下になれば、残りの誤差は見分けられない。シーンや機種に合わせた値を持たずに済む。
     /// </remarks>
     public bool Settled { get; private set; }
 

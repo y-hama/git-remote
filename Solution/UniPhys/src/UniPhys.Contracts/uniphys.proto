@@ -17,7 +17,7 @@ service SceneService {
   rpc SaveHull(SaveNodeRequest) returns (Result);        // グループの凸包を、メッシュ（STL、OBJ）として保存する。関節があれば、部分ごとのメッシュと、それらをつなぐグループを保存する
   rpc SaveOutline(SaveNodeRequest) returns (Result);     // グループの外側の面を、凹みも残して、メッシュとして保存する。関節がある時は SaveHull と同じ
   rpc SaveJoined(SaveJoinedRequest) returns (Result);    // グループの物体の間を丸い面でつなぎ、1つのメッシュとして保存する。関節は残らない
-  rpc Connect(ConnectRequest) returns (ConnectResult);   // 選んだ物を関節でつなぐ。位置と軸は形から決める
+  rpc Connect(ConnectRequest) returns (ConnectResult);   // 選択オブジェクトを関節でつなぐ。位置と軸は形から決める
   rpc MakeMesh(MakeMeshRequest) returns (Result);        // グループからメッシュを作り、シーンの「追加」に並べる
   rpc PlaceMesh(PlaceMeshRequest) returns (Result);      // 作ったメッシュを、シーンに置く
   rpc ListFiles(ListFilesRequest) returns (FileList);
@@ -98,7 +98,7 @@ message Result {
   string node = 3;
   string property = 4;
   string group_file = 5;   // 関節のあるグループをメッシュにした時に、代わりに保存したグループのファイルの名前
-  repeated string nodes = 6;   // 範囲で選んだ物
+  repeated string nodes = 6;   // 範囲で選択オブジェクト
   Vec3 point = 7;   // Pick で、指した先の面の位置。物を置く所に使う
 }
 
@@ -122,7 +122,7 @@ message MaterialValueData {
   optional double low = 11;   // 出典に示された幅
   optional double high = 12;
 }
-// 材質を選んだ物の、材質に対応する項目の状態。state は 0 が連動、1 が上書き、2 が材質に値が無い
+// 材質を選択オブジェクトの、材質に対応する項目の状態。state は 0 が連動、1 が上書き、2 が材質に値が無い
 message MaterialState {
   int32 state = 1;
   Value value = 2;           // 材質の値（値が無ければ無い）
@@ -419,7 +419,7 @@ message StructurePropertyEdit { string structure = 1; string id = 2; string name
 message StructurePropertyData { string id = 1; string name = 2; string trait = 3; string property = 4; bool all = 5; repeated string targets = 6; bool scaled = 7; Value value = 8; bool mixed = 9; }
 message StructureCandidate { string trait = 1; string property = 2; int32 count = 3; }
 message StructureData { repeated StructurePropertyData properties = 1; repeated StructureCandidate candidates = 2; }
-// 選んだ関節、選んだグループの中の関節、選んだ物につながる関節の「フィックス」を、まとめて切り替える
+// 選んだ関節、選んだグループの中の関節、選択オブジェクトにつながる関節の「フィックス」を、まとめて切り替える
 message FixJoints { repeated string ids = 1; bool value = 2; }
 // place: 一番上の階層に形のある物を加える時、今の視点に合う大きさにして、ほかの物と重ならない所に置く
 message AddNode { string id = 1; string name = 2; string parent = 3; bool is_group = 4; repeated string traits = 5; bool place = 6; Vec3 at = 7; }  // at があれば、下の面の中央をそこに置く
@@ -430,12 +430,12 @@ message MoveNodes { repeated string ids = 1; string parent = 2; int32 index = 3;
 message GroupNodes { string id = 1; string name = 2; repeated string ids = 3; }
 message FlagEdit { string id = 1; bool value = 2; }
 message TransformEdit { string id = 1; Vec3 position = 2; Vec3 euler = 3; Vec3 scale = 4; Vec3 size = 5; }  // 無い項目は変えない。size は寸法 [m] で指定し、拡縮を合わせる
-// 選んだ物(グループはひとまとまり)を、囲む直方体を基準に並べ直す。axis は 0=X、1=Y、2=Z
-// 選んだ物を、軸ごとの数と間隔で繰り返して複製する。
+// 選択オブジェクト(グループはひとまとまり)を、囲む直方体を基準に並べ直す。axis は 0=X、1=Y、2=Z
+// 選択オブジェクトを、軸ごとの数と間隔で繰り返して複製する。
 message RepeatEdit {
   repeated string ids = 1;
   int32 count_x = 2; int32 count_y = 3; int32 count_z = 4;   // 元の物を含む数。1 以下は、その向きには増やさない
-  Vec3 pitch = 5;   // 隣との間隔 [m]。負なら逆向き。0 は、選んだ物全体の大きさ(すき間なく並ぶ)
+  Vec3 pitch = 5;   // 隣との間隔 [m]。負なら逆向き。0 は、選択オブジェクト全体の大きさ(すき間なく並ぶ)
 }
 message ArrangeEdit {
   enum Kind { ALIGN_MIN = 0; ALIGN_CENTER = 1; ALIGN_MAX = 2; DISTRIBUTE = 3; REST = 4; ROW = 5; GRID = 6; CIRCLE = 7; }
@@ -478,7 +478,7 @@ message ViewRequest {   // 指定した項目だけを変える
   HeatRange heat_range = 12;      // low = high なら自動に戻す
   optional double glow = 14;      // 0 なら描かない
   optional string editing_structure = 15;   // 編集画面で開く Structure。空なら閉じる
-  optional bool show_trail = 16;    // 選んだ物の世界線と、別の時刻の姿を重ねる
+  optional bool show_trail = 16;    // 選択オブジェクトの世界線と、別の時刻の姿を重ねる
   optional double light_speed = 17;   // 見え方の光の速さ [m/s]。0 なら実際の値
   optional double view_time = 18;   // 表示する過去の時刻 [s]。負なら今
   optional bool denoise = 19;   // 画面の輪郭と、間接光のざらつきを消す
@@ -493,10 +493,10 @@ message ViewRequest {   // 指定した項目だけを変える
   optional double turbidity = 28;
   optional string surroundings_image = 29;
   optional double surroundings_turn = 30;
-  optional bool follow = 31;   // カメラが、選んだ物（無ければ最初の動く物）を追う
+  optional bool follow = 31;   // カメラが、選択オブジェクト（無ければ最初の動く物）を追う
 }
 message CameraInput {
-  enum Kind { ORBIT = 0; PAN = 1; ZOOM = 2; WALK = 3; FIT = 4; HOME = 5; }   // WALK は dx が右、dy の負が前。FIT は、選んだ物の全体を画面に収める。HOME は、シーンを開いた時か最後に保存した時の視点に戻す
+  enum Kind { ORBIT = 0; PAN = 1; ZOOM = 2; WALK = 3; FIT = 4; HOME = 5; }   // WALK は dx が右、dy の負が前。FIT は、選択オブジェクトの全体を画面に収める。HOME は、シーンを開いた時か最後に保存した時の視点に戻す
   Kind kind = 1;
   double dx = 2;   // 画素。ZOOM では段数
   double dy = 3;
