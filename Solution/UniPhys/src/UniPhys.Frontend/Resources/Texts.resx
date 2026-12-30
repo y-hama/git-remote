@@ -694,4 +694,7 @@
   <data name="MaterialUnsaved" xml:space="preserve"><value>まだ保存していません。</value></data>
   <data name="MaterialPickHint" xml:space="preserve"><value>左の一覧から選ぶか、新しい材質を作ってください。</value></data>
   <data name="AddAir" xml:space="preserve"><value>空気を入れる</value></data>
+  <data name="Replay" xml:space="preserve"><value>見返す</value></data>
+  <data name="ReplayPause" xml:space="preserve"><value>一時停止</value></data>
+  <data name="ReplayHint" xml:space="preserve"><value>記録した動きを、表示している時刻から再生して見返します。計算は進みません（計算を進めるのは、上の ▶ です）</value></data>
 </root>

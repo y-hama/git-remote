@@ -61,6 +61,28 @@ public sealed record CommandState(string Owner, CommandSpec Spec, (float X, floa
 {
     /// <summary>指示を受ける体。分からなければ null。</summary>
     public Guid? Body { get; init; }
+    /// <summary>場所の指示の、学んだ時の場所からのずれ（水平）。体を置いた場所を基準にする。</summary>
+    public (float X, float Y) Origin { get; init; }
+
+    /// <summary>基準のずれを除いた値。覚えておく時に使い、体を置き直しても指示が付いていくようにする。</summary>
+    public (float X, float Y, float Z) Relative((float X, float Y, float Z) v) => (v.X - Origin.X, v.Y - Origin.Y, v.Z);
+}
+
+/// <summary>体が受ける指示1つ。</summary>
+/// <param name="Spec">学んだ時の場所を基準にした範囲。</param>
+/// <param name="Origin">学んだ時の場所から、体を置いた場所までの水平のずれ [m]。場所の指示だけに効く。</param>
+/// <param name="Home">場所の指示の初めの値を、体を置いた場所にする時の、学んだ時の体の水平の位置。null なら、ほかの指示と同じ初めの値。</param>
+public readonly record struct OfferedCommand(string Owner, CommandSpec Spec, Guid? Body = null, (float X, float Y) Origin = default, (float X, float Y)? Home = null)
+{
+    internal CommandState State((float X, float Y, float Z)? kept)
+    {
+        var point = Spec.Kind == CommandKind.Point;
+        var origin = point ? Origin : default;
+        var spec = Spec with { Low = (Spec.Low.X + origin.X, Spec.Low.Y + origin.Y, Spec.Low.Z), High = (Spec.High.X + origin.X, Spec.High.Y + origin.Y, Spec.High.Z) };
+        var first = point && Home is { } home ? (home.X, home.Y, Spec.Default.Z) : Spec.Default;
+        var (x, y, z) = kept ?? first;
+        return new CommandState(Owner, spec, (x + origin.X, y + origin.Y, z)) { Body = Body, Origin = origin };
+    }
 }
 
 /// <summary>方向キーなどで指示を動かす量。押している間だけ働く。</summary>
@@ -87,12 +109,12 @@ public sealed class CommandBoard
     }
 
     /// <summary>今ある指示を入れ替える。</summary>
-    public void Offer(IEnumerable<(string Owner, CommandSpec Spec)> specs) => Offer(specs.Select(s => (s.Owner, s.Spec, (Guid?)null)));
+    public void Offer(IEnumerable<(string Owner, CommandSpec Spec)> specs) => Offer(specs.Select(s => new OfferedCommand(s.Owner, s.Spec)));
 
-    public void Offer(IEnumerable<(string Owner, CommandSpec Spec, Guid? Body)> specs)
+    public void Offer(IEnumerable<OfferedCommand> specs)
     {
         lock (gate)
-            shown = [.. specs.Select(s => new CommandState(s.Owner, s.Spec, given.TryGetValue((s.Owner, s.Spec.Name), out var v) ? v : s.Spec.Default) { Body = s.Body })];
+            shown = [.. specs.Select(s => s.State(given.TryGetValue((s.Owner, s.Spec.Name), out var v) ? v : null))];
     }
 
     // 方向キーの操作。指示の種類だけで扱いを決め、題材は知らない。
@@ -148,7 +170,7 @@ public sealed class CommandBoard
             void Set(int i, (float X, float Y, float Z) v)
             {
                 next[i] = next[i] with { Value = v };
-                given[(owner, next[i].Spec.Name)] = v;
+                given[(owner, next[i].Spec.Name)] = next[i].Relative(v);
             }
             if (point >= 0)
             {
@@ -221,7 +243,7 @@ public sealed class CommandBoard
             if (at < 0)
                 return false;
             var value = shown[at].Spec.Clamp((x, y, z));
-            given[(owner, name)] = value;
+            given[(owner, name)] = shown[at].Relative(value);
             shown = [.. shown];
             shown[at] = shown[at] with { Value = value };
             return true;

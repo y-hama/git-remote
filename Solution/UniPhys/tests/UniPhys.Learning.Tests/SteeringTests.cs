@@ -29,6 +29,19 @@ public sealed class SteeringTests
     }
 
     [Fact]
+    public void 場所の指示は置いた場所を基準にし_体ごとに別で_置き直すと付いていく()
+    {
+        var spec = new CommandSpec("goal", CommandKind.Point, (-1, -1, 0.6f), (1, 1, 1.8f));
+        var board = new CommandBoard();
+        board.Offer([new("a", spec, null, (3, 2), (0, 0)), new OfferedCommand("b", spec, null, (-4, 0), (0, 0))]);
+        Assert.Equal((3, 2, 1.2f), board.States[0].Value);
+        Assert.Equal((-4, 0, 1.2f), board.States[1].Value);
+        Assert.True(board.Give("a", "goal", 3.5f, 2, 1));
+        board.Offer([new("a", spec, null, (10, 0), (0, 0)), new OfferedCommand("b", spec, null, (-4, 0), (0, 0))]);
+        Assert.Equal((10.5f, 0, 1), board.States[0].Value);
+    }
+
+    [Fact]
     public void 速さと向きの指示は_前を押している間だけ進み_左右で向きが回る()
     {
         var board = Board(new CommandSpec("v", CommandKind.Value, (0, 0, 0), (1, 0, 0)), new CommandSpec("h", CommandKind.Direction, (-MathF.PI, 0, 0), (MathF.PI, 0, 0)));

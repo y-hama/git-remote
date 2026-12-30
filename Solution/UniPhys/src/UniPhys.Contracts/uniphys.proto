@@ -481,6 +481,7 @@ message ViewRequest {   // 指定した項目だけを変える
   optional bool show_trail = 16;    // 選択オブジェクトの世界線と、別の時刻の姿を重ねる
   optional double light_speed = 17;   // 見え方の光の速さ [m/s]。0 なら実際の値
   optional double view_time = 18;   // 表示する過去の時刻 [s]。負なら今
+  optional bool replay = 32;   // 記録した動きを、表示している時刻から見返す（計算は進めない）。false で止める
   optional bool denoise = 19;   // 画面の輪郭と、間接光のざらつきを消す
   optional double snap = 20;    // ハンドルで動かす時の刻み [m]。0 なら刻まない。刻む時は、回転は 15°、拡縮は 0.1 刻み
   optional bool auto_exposure = 21;       // 光の量に合わせて露出を決める
@@ -559,6 +560,7 @@ message StatusData {
   LearningData learning = 29;
   string editing_structure = 30;   // 編集画面で開いている Structure
   optional double view_time = 31;   // 過去の時刻を表示している時の、その時刻 [s]
+  bool replaying = 41;   // 記録した動きを見返している
   double history_start = 32;   // 戻って見られる時刻の範囲 [s]。動かしていなければ、どちらも 0
   double history_end = 33;
   bool can_undo = 34;
