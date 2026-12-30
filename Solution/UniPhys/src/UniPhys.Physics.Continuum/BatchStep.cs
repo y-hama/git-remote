@@ -944,7 +944,9 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
             var left = Remaining(c, own, moved, count);
             if (!(left > T.Zero))
                 continue;
-            if (Pairs(c, rows))
+            // 滑っている点がある所は、下の理由で直接解いた答えを捨てる。繰り返しの答えで既に滑っていれば、解くだけ無駄になる
+            // （車の走行中は、剛体の計算の約6割がこの捨てる答えだった）。行が少なければ安いので、そのまま解いてみる。
+            if (!(shared && rows > BatchSize.DirectFirst && Slides(c, own)) && Pairs(c, rows))
             {
                 MakePairs(c, rows);
                 if (Balance(c, own, moved, count, true))
