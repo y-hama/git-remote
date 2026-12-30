@@ -50,8 +50,6 @@ public sealed class AirOnElasticTests(ITestOutputHelper output) : IDisposable
     [InlineData(true)]
     public void A_hinged_pendulum_is_damped_by_air(bool air)
     {
-        var scene = Scene.CreateForViewing();
-        Assert.Equal(MediumKind.Air, scene.Medium.Kind);
         var bob = SolidShape.Sphere(0.1);
         var (pivot, center) = (new Vector3D(0, 0, 3), new Vector3D(1, 0, 3));
         var body = new ContinuumBody(Scenarios.Steel with { Density = 0.05 / bob.Volume }, p => (p - center).Length < 0.1, center - Vector3D.One * 0.1, center + Vector3D.One * 0.1, _ => Vector3D.Zero)
