@@ -38,7 +38,9 @@ public struct WettedShape<T> where T : unmanaged, INumber<T>
 public interface IPanels<T> where T : unmanaged, INumber<T>
 {
     int Count { get; }
-    void Get(int index, out Vec3<T> arm, out Vec3<T> area, out T drag);
+    void Get(int index, out Vec3<T> arm, out Vec3<T> area);
+    /// <summary>流れに向いた小片だけで要るので、位置と面積とは別に求める。</summary>
+    T Drag(int index);
 }
 
 /// <summary>
@@ -213,7 +215,7 @@ public static class Aerodynamics<T, TReal> where T : unmanaged, INumber<T> where
             var way = speed > T.Zero ? velocity * (T.One / speed) : default;
             for (var i = 0; i < panels.Count; i++)
             {
-                panels.Get(i, out var arm, out var area, out var drag);
+                panels.Get(i, out var arm, out var area);
                 var front = Vec3<T>.Dot(way, area);
                 if (front > T.Zero)
                     projected += front;
@@ -222,6 +224,7 @@ public static class Aerodynamics<T, TReal> where T : unmanaged, INumber<T> where
                 if (into <= T.Zero)
                     continue;
                 var size = Length(area);
+                var drag = panels.Drag(i);
                 var push = area * (-(N(0.5) * rho * drag * Length(moving) * into) / T.Max(size, N(1e-30)));
                 force += push;
                 moment += Vec3<T>.Cross(arm, push);
@@ -403,7 +406,8 @@ public static class Aerodynamics<T, TReal> where T : unmanaged, INumber<T> where
     private readonly struct Bare : IPanels<T>
     {
         public int Count => 0;
-        public void Get(int index, out Vec3<T> arm, out Vec3<T> area, out T drag) => (arm, area, drag) = (default, default, default);
+        public void Get(int index, out Vec3<T> arm, out Vec3<T> area) => (arm, area) = (default, default);
+        public T Drag(int index) => default;
     }
 
     /// <summary>

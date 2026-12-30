@@ -86,7 +86,9 @@ internal static class BatchSize
     /// （重心に働く力と、重心のまわりのモーメント。世界の向きの3つずつ）。
     /// </summary>
     public const int Order = 15, Push = 9;
-    public const int Contact = 21, Spring = 15, Driven = 9, Point = 10;
+    public const int Contact = 24, Spring = 15, Driven = 9, Point = 10;
+    /// <summary>次の刻みへ持ち越す、触れた点1つの値: 位置3、支える力積、摩擦の力積3、柔らかい時の支える力積と摩擦の力積3。</summary>
+    public const int Old = 11;
     public const int ContactWhole = 5, SpringWhole = 1, DrivenWhole = 4;
     /// <summary>1組の物体の間で、途中に持つ点の数の上限。</summary>
     public const int MostPoints = 96;
@@ -108,12 +110,32 @@ public interface IBatchMemory
 {
     /// <param name="pointer">view の先頭の番地。CPU だけで使う。</param>
     static abstract ref TItem At<TItem>(ArrayView<TItem> view, long pointer, long index) where TItem : unmanaged;
+
+    // 力積の行の計算は、ほとんどの時間を占めるので、CPU では番地をたどる形にする。足す順番は同じで、結果は変わらない。
+
+    /// <summary>sum に、a と b から stride おきに並ぶ n 個の積を順に足す。</summary>
+    static abstract T Dot<T>(ArrayView<T> view, long pointer, long a, long b, long stride, int n, T sum) where T : unmanaged, INumber<T>;
+    /// <summary>to の n 個に、from の n 個の scale 倍を足す。</summary>
+    static abstract void Add<T>(ArrayView<T> view, long pointer, long to, long from, long stride, int n, T scale) where T : unmanaged, INumber<T>;
 }
 
 /// <summary>カーネルでの読み書き。</summary>
 public readonly struct KernelMemory : IBatchMemory
 {
     public static ref TItem At<TItem>(ArrayView<TItem> view, long pointer, long index) where TItem : unmanaged => ref view[index];
+
+    public static T Dot<T>(ArrayView<T> view, long pointer, long a, long b, long stride, int n, T sum) where T : unmanaged, INumber<T>
+    {
+        for (var i = 0; i < n; i++)
+            sum += view[a + i * stride] * view[b + i * stride];
+        return sum;
+    }
+
+    public static void Add<T>(ArrayView<T> view, long pointer, long to, long from, long stride, int n, T scale) where T : unmanaged, INumber<T>
+    {
+        for (var i = 0; i < n; i++)
+            view[to + i * stride] = view[to + i * stride] + view[from + i * stride] * scale;
+    }
 }
 
 /// <summary>CPU で直接呼ぶ時の読み書き。ArrayView を通すと、番地の計算だけで数倍遅くなる。</summary>
@@ -121,6 +143,23 @@ public readonly struct DirectMemory : IBatchMemory
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static unsafe ref TItem At<TItem>(ArrayView<TItem> view, long pointer, long index) where TItem : unmanaged => ref ((TItem*)pointer)[index];
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static unsafe T Dot<T>(ArrayView<T> view, long pointer, long a, long b, long stride, int n, T sum) where T : unmanaged, INumber<T>
+    {
+        T* x = (T*)pointer + a, y = (T*)pointer + b;
+        for (var end = x + n * stride; x < end; x += stride, y += stride)
+            sum += *x * *y;
+        return sum;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static unsafe void Add<T>(ArrayView<T> view, long pointer, long to, long from, long stride, int n, T scale) where T : unmanaged, INumber<T>
+    {
+        T* x = (T*)pointer + to, y = (T*)pointer + from;
+        for (var end = x + n * stride; x < end; x += stride, y += stride)
+            *x += *y * scale;
+    }
 }
 
 /// <summary>1つの世界から見た、データの全体。</summary>
@@ -153,6 +192,12 @@ internal struct BatchCell<T, TMemory> where T : unmanaged, INumber<T> where TMem
     public readonly void SI(int i, int v) => TMemory.At(StateWhole, StateWholePointer, StateWholeStart + i * Stride) = v;
     public readonly T W(int i) => TMemory.At(Work, WorkPointer, WorkStart + i * Stride);
     public readonly void W(int i, T v) => TMemory.At(Work, WorkPointer, WorkStart + i * Stride) = v;
+    /// <summary>sum に、途中の値の a と b から並ぶ n 個の積を順に足す。</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly T WDot(int a, int b, int n, T sum) => TMemory.Dot(Work, WorkPointer, WorkStart + a * Stride, WorkStart + b * Stride, Stride, n, sum);
+    /// <summary>途中の値の to からの n 個に、from からの n 個の scale 倍を足す。</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly void WAdd(int to, int from, int n, T scale) => TMemory.Add(Work, WorkPointer, WorkStart + to * Stride, WorkStart + from * Stride, Stride, n, scale);
     public readonly int WI(int i) => TMemory.At(WorkWhole, WorkWholePointer, WorkWholeStart + i * Stride);
     public readonly void WI(int i, int v) => TMemory.At(WorkWhole, WorkWholePointer, WorkWholeStart + i * Stride) = v;
     /// <summary>物 b の関節への指示の i 番目。</summary>

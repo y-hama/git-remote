@@ -752,21 +752,27 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
             {
                 if (c.SI(c.At.OldWhole + k * 2) != p || c.SI(c.At.OldWhole + k * 2 + 1) != q)
                     continue;
-                var far = Length(c.SV(c.At.OldAt + k * 7) - arm);
+                var far = Length(c.SV(c.At.OldAt + k * BatchSize.Old) - arm);
                 if (far < best)
                     (near, best) = (k, far);
             }
-            var (push, slide) = (T.Zero, Zero);
+            var (push, slide, softPush, softSlide) = (T.Zero, Zero, T.Zero, Zero);
             if (near >= 0)
             {
                 // 支える力積は、ステップの長さに比例する。
                 var share = time / c.S(c.At.SumAt + SupportTime);
-                push = c.S(c.At.OldAt + near * 7 + 3) * share;
-                slide = c.SV(c.At.OldAt + near * 7 + 4) * share;
+                var old = c.At.OldAt + near * BatchSize.Old;
+                push = c.S(old + 3) * share;
+                slide = c.SV(old + 4) * share;
+                softPush = c.S(old + 7) * share;
+                softSlide = c.SV(old + 8) * share;
             }
             c.W(at + 15, push);
             c.W(at + 16, Vec3<T>.Dot(slide, c.WV(Row(c, i * 3 + 1))));
             c.W(at + 17, Vec3<T>.Dot(slide, c.WV(Row(c, i * 3 + 2))));
+            c.W(at + 21, softPush);
+            c.W(at + 22, Vec3<T>.Dot(softSlide, c.WV(Row(c, i * 3 + 1))));
+            c.W(at + 23, Vec3<T>.Dot(softSlide, c.WV(Row(c, i * 3 + 2))));
         }
     }
 
@@ -834,6 +840,16 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
     private static void Repeat(in BatchCell<T, TMemory> c, int count, int drives)
     {
         var speeds = c.At.RateAt;
+        var shared = false;
+        for (var i = 0; i < count; i++)
+            shared |= Shares(c, i);
+        // 柔らかい解は答えが1つなので、前の刻みの自分の答えから始める。硬い解から始めると、止まっている物でも
+        // 毎回、柔らかさの分を行き来して、繰り返しを使い切る。硬い解は、これまでと同じく柔らかい解から始める。
+        // 単精度（学習）では、この始め方をすると車の走行で倍精度の答えから 0.2 mm 離れる（原因は未特定）ので、倍精度だけで使う。
+        if (shared && TReal.Epsilon < N(1e-10))
+            for (var i = 0; i < count; i++)
+                for (var k = 0; k < 3; k++)
+                    c.W(Contact(c, i) + 15 + k, c.W(Contact(c, i) + 21 + k));
         for (var i = 0; i < count; i++)
             for (var k = 0; k < 3; k++)
                 Kick(c, i * 3 + k, c.W(Contact(c, i) + 15 + k), speeds);
@@ -841,11 +857,13 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
             Kick(c, count * 3 + d, c.W(Driven(c, d) + 5), speeds);
         // 車の4つの車輪のように支える点が多いと、硬い物では力の配分が1つに決まらない。わずかに柔らかい時の配分を先に求め、
         // それに最も近い、食い込まない解へ直す。本物の物体が、硬さ → ∞ の極限で落ち着く配分に近い。
-        var shared = false;
-        for (var i = 0; i < count; i++)
-            shared |= Shares(c, i);
         if (shared)
+        {
             Sweep(c, count, drives, maxSweeps, true);
+            for (var i = 0; i < count; i++)
+                for (var k = 0; k < 3; k++)
+                    c.W(Contact(c, i) + 21 + k, c.W(Contact(c, i) + 15 + k));
+        }
         Sweep(c, count, drives, count == 0 ? maxDrivenSweeps : maxSweeps, false);
     }
 
@@ -1154,10 +1172,12 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
             Pushed(c, i, c.W(at + 15), c.W(at + 16), c.W(at + 17));
             if (c.At.Tally != 0)
                 TallySlip(c, i, c.W(at + 15));
-            var old = c.At.OldAt + i * 7;
+            var old = c.At.OldAt + i * BatchSize.Old;
             c.SV(old, c.WV(at));
             c.S(old + 3, c.W(at + 15));
             c.SV(old + 4, c.WV(Row(c, i * 3 + 1)) * c.W(at + 16) + c.WV(Row(c, i * 3 + 2)) * c.W(at + 17));
+            c.S(old + 7, c.W(at + 21));
+            c.SV(old + 8, c.WV(Row(c, i * 3 + 1)) * c.W(at + 22) + c.WV(Row(c, i * 3 + 2)) * c.W(at + 23));
             c.SI(c.At.OldWhole + i * 2, c.WI(ContactWhole(c, i)));
             c.SI(c.At.OldWhole + i * 2 + 1, c.WI(ContactWhole(c, i) + 1));
         }

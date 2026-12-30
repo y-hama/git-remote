@@ -31,13 +31,18 @@ public sealed record AirShape(WettedShape<double> Shape, Vector3D Center, (Vecto
     {
         public int Count => panels.Length;
 
-        public void Get(int index, out Vec3<double> arm, out Vec3<double> area, out double drag)
+        public void Get(int index, out Vec3<double> arm, out Vec3<double> area)
         {
             var (a, n) = panels[index];
-            var normal = n * (1 / Math.Max(n.Length, 1e-30));
-            drag = Aerodynamics<double, Fp64>.PanelDrag(shape, new(normal.X, normal.Y, normal.Z), re);
             var (at, to) = (turn.Rotate(a), turn.Rotate(n));
             (arm, area) = (new(at.X, at.Y, at.Z), new(to.X, to.Y, to.Z));
+        }
+
+        public double Drag(int index)
+        {
+            var n = panels[index].Area;
+            var normal = n * (1 / Math.Max(n.Length, 1e-30));
+            return Aerodynamics<double, Fp64>.PanelDrag(shape, new(normal.X, normal.Y, normal.Z), re);
         }
     }
 

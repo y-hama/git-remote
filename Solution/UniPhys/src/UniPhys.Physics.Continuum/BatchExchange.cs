@@ -265,7 +265,7 @@ internal static class BatchExchange<T, TReal> where T : unmanaged, INumber<T> wh
             {
                 int p = c.SI(c.At.OldWhole + i * 2), r = c.SI(c.At.OldWhole + i * 2 + 1);
                 if (c.FI(c.At.PartWhole + p * BatchSize.PartWhole + 1) == b || c.FI(c.At.PartWhole + r * BatchSize.PartWhole + 1) == b)
-                    push += c.S(c.At.OldAt + i * 7 + 3);
+                    push += c.S(c.At.OldAt + i * BatchSize.Old + 3);
             }
             to[at + StateLayout.Touch] = TReal.ToFloat(push / c.S(c.At.SumAt + BatchStep<T, TReal, KernelMemory>.SupportTime));
         }

@@ -1,5 +1,6 @@
-using System.Numerics;
+﻿using System.Numerics;
 using System.Runtime.CompilerServices;
+using ILGPU;
 
 namespace UniPhys.Physics.Continuum;
 
@@ -7,9 +8,13 @@ namespace UniPhys.Physics.Continuum;
 internal static partial class BatchStep<T, TReal, TMemory>
 {
     /// <summary>物体 p の表面の小片を、世界の向きで渡す。</summary>
+    /// <remarks>世界の全体（<see cref="BatchCell{T,TMemory}"/>）は持たない。CPU では小片を読むたびに全体が写され、空気の計算の大半がその写しになる。</remarks>
     private readonly struct Skin : IPanels<T>
     {
-        public BatchCell<T, TMemory> Cell { get; init; }
+        public ArrayView<T> Fixed { get; init; }
+        public long Pointer { get; init; }
+        /// <summary>小片の置き場所の先頭。</summary>
+        public int Panels { get; init; }
         public WettedShape<T> Shape { get; init; }
         public Quat<T> Turn { get; init; }
         public int First { get; init; }
@@ -17,14 +22,20 @@ internal static partial class BatchStep<T, TReal, TMemory>
         /// <summary>円柱の抗力の危機を見るレイノルズ数。</summary>
         public T Reynolds { get; init; }
 
-        public void Get(int index, out Vec3<T> arm, out Vec3<T> area, out T drag)
+        private Vec3<T> Read(int i) => new(TMemory.At(Fixed, Pointer, i), TMemory.At(Fixed, Pointer, i + 1), TMemory.At(Fixed, Pointer, i + 2));
+
+        public void Get(int index, out Vec3<T> arm, out Vec3<T> area)
         {
-            var from = Cell.At.PanelAt + (First + index) * BatchSize.Sample;
-            var normal = Cell.FV(from + 3);
+            var from = Panels + (First + index) * BatchSize.Sample;
+            arm = Turn.Rotate(Read(from));
+            area = Turn.Rotate(Read(from + 3));
+        }
+
+        public T Drag(int index)
+        {
+            var normal = Read(Panels + (First + index) * BatchSize.Sample + 3);
             var size = TReal.Sqrt(Vec3<T>.Dot(normal, normal));
-            drag = Aerodynamics<T, TReal>.PanelDrag(Shape, normal * (T.One / T.Max(size, TReal.From(1e-30))), Reynolds);
-            arm = Turn.Rotate(Cell.FV(from));
-            area = Turn.Rotate(normal);
+            return Aerodynamics<T, TReal>.PanelDrag(Shape, normal * (T.One / T.Max(size, TReal.From(1e-30))), Reynolds);
         }
     }
 
@@ -112,7 +123,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
             shape.AxisZ = own.Rotate(new(T.Zero, T.Zero, T.One));
             var skin = new Skin
             {
-                Cell = c, Shape = shape, Turn = own, First = TReal.ToInt(c.F(wet + 5)), Count = TReal.ToInt(c.F(wet + 6)),
+                Fixed = c.Fixed, Pointer = c.FixedPointer, Panels = c.At.PanelAt, Shape = shape, Turn = own, First = TReal.ToInt(c.F(wet + 5)), Count = TReal.ToInt(c.F(wet + 6)),
                 Reynolds = around.Density * speed * size.X * N(2) / T.Max(around.Viscosity, N(1e-30)),
             };
             Vec3<T> force, moment;

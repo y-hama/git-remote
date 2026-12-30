@@ -516,6 +516,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
     private static int Row(in BatchCell<T, TMemory> c, int row) => c.At.RowAt + row * (3 + 2 * c.At.RowSpan);
     private static int RowBody(in BatchCell<T, TMemory> c, int row, int side) => c.WI(c.At.RowWhole + row * 2 + side);
     /// <summary>行の side の側の物の、組の自由度の数。両方が同じ組の時は、1つ目の側に含める。</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int RowWays(in BatchCell<T, TMemory> c, int row, int side)
     {
         int b = RowBody(c, row, side), a = RowBody(c, row, 0);
@@ -629,8 +630,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
             if (count == 0)
                 continue;
             var start = rates + TreeStart(c, RowBody(c, row, side));
-            for (var i = 0; i < count; i++)
-                sum += c.W(at + i) * c.W(start + i);
+            sum = c.WDot(at, start, count, sum);
             at += count;
         }
         return sum;
@@ -649,8 +649,7 @@ internal static partial class BatchStep<T, TReal, TMemory>
             if (count == 0)
                 continue;
             var start = rates + TreeStart(c, RowBody(c, row, side));
-            for (var i = 0; i < count; i++)
-                c.W(start + i, c.W(start + i) + c.W(at + i) * push);
+            c.WAdd(start, at, count, push);
             at += count;
         }
     }
