@@ -13,12 +13,13 @@ public sealed partial class RayTracer
 
     private Action<Index1D, int, CameraData, ArrayView<ShapeData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<uint>, ArrayView<int>, ArrayView<int>>? mark;
     private Action<Index1D, int, CameraData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<int>, ArrayView<uint>, ArrayView<Float3>>? supersample;
-    private Action<Index1D, int, int, float, CameraData, ArrayView<Float3>, ArrayView<int>, ArrayView<float>, ArrayView<Float3>, ArrayView<Float3>>? soften;
+    private Action<Index1D, int, int, float, CameraData, ArrayView<Float3>, ArrayView<int>, ArrayView<float>, ArrayView<Float3>, ArrayView<Float3>, ArrayView<Float3>>? soften;
+    private Action<Index1D, int, CameraData, ArrayView<float>, ArrayView<Float3>>? placed;
     private MemoryBuffer1D<int, Stride1D.Dense>? edges;
 
     /// <summary>これより滑らかな面（分布の幅 α）は、映り込みがほぼ鏡のようにくっきりするので、ノイズを除かない。</summary>
     private const float GrainyFrom = 0.005f;
-    private MemoryBuffer1D<Float3, Stride1D.Dense>? softA, softB;
+    private MemoryBuffer1D<Float3, Stride1D.Dense>? softA, softB, places;
 
     /// <summary>輪郭の画素を、画素の中の8か所を通る光線との平均にする。階段状の輪郭と、細い物の途切れが無くなる。</summary>
     private void SmoothEdges(int blocks, CameraData view, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> table)
@@ -128,20 +129,34 @@ public sealed partial class RayTracer
     /// <param name="passes">均す回数。1回ごとに、届く範囲が倍になる。</param>
     private ArrayView<Float3> Soften(int blocks, CameraData view, ArrayView<Float3> light, float weight, int passes)
     {
-        soften ??= accelerator.LoadKernel<int, int, float, CameraData, ArrayView<Float3>, ArrayView<int>, ArrayView<float>, ArrayView<Float3>, ArrayView<Float3>>(SoftenBlock);
+        soften ??= accelerator.LoadKernel<int, int, float, CameraData, ArrayView<Float3>, ArrayView<int>, ArrayView<float>, ArrayView<Float3>, ArrayView<Float3>, ArrayView<Float3>>(SoftenBlock);
         softA ??= accelerator.Allocate1D<Float3>(color!.Length);
         softB ??= accelerator.Allocate1D<Float3>(color!.Length);
+        // 画素に見えている点の位置。均す時に何度も使うので、先に1回だけ求める。
+        placed ??= accelerator.LoadKernel<int, CameraData, ArrayView<float>, ArrayView<Float3>>(PlaceBlock);
+        places ??= accelerator.Allocate1D<Float3>(color!.Length);
+        placed(blocks, blockSize, view, depth!.View, places.View);
         var from = light;
         for (var pass = 0; pass < passes; pass++)
         {
             var to = pass % 2 == 0 ? softA.View : softB.View;
-            soften(blocks, blockSize, 1 << pass, pass == 0 ? weight : 1f, view, from, ids!.View, depth!.View, normal!.View, to);
+            soften(blocks, blockSize, 1 << pass, pass == 0 ? weight : 1f, view, from, ids!.View, depth!.View, normal!.View, places.View, to);
             from = to;
         }
         return from;
     }
 
-    private static void SoftenBlock(Index1D block, int size, int step, float weight, CameraData camera, ArrayView<Float3> from, ArrayView<int> ids, ArrayView<float> depth, ArrayView<Float3> normal, ArrayView<Float3> to)
+    private static void PlaceBlock(Index1D block, int size, CameraData camera, ArrayView<float> depth, ArrayView<Float3> places)
+    {
+        var end = XMath.Min((block + 1) * size, places.IntLength);
+        for (var i = block * size; i < end; i++)
+        {
+            var (x, y) = camera.Center(i);
+            places[i] = camera.Direction(x, y) * depth[i];
+        }
+    }
+
+    private static void SoftenBlock(Index1D block, int size, int step, float weight, CameraData camera, ArrayView<Float3> from, ArrayView<int> ids, ArrayView<float> depth, ArrayView<Float3> normal, ArrayView<Float3> places, ArrayView<Float3> to)
     {
         var (width, count) = (camera.Width, from.IntLength);
         var end = XMath.Min((block + 1) * size, count);
@@ -153,8 +168,7 @@ public sealed partial class RayTracer
                 to[i] = from[i] * weight;
                 continue;
             }
-            var (x, y) = camera.Center(i);
-            var (n, point) = (normal[i], camera.Direction(x, y) * depth[i]);
+            var (n, point) = (normal[i], places[i]);
             var (sum, total) = (new Float3(0f, 0f, 0f), 0f);
             for (var row = -2; row <= 2; row++)
                 for (var column = -2; column <= 2; column++)
@@ -163,12 +177,16 @@ public sealed partial class RayTracer
                     if (u < 0 || u >= width || j < 0 || j >= count || ids[j] != id)
                         continue;
                     var facing = XMath.Max(0f, Float3.Dot(n, normal[j]));
-                    var (s, t) = camera.Center(j);
-                    var off = XMath.Abs(Float3.Dot(n, camera.Direction(s, t) * depth[j] - point));
+                    var off = XMath.Abs(Float3.Dot(n, places[j] - point));
                     if (off > 0.01f * depth[i])
                         continue;
                     var near = (row == 0 ? 0.375f : row * row == 1 ? 0.25f : 0.0625f) * (column == 0 ? 0.375f : column * column == 1 ? 0.25f : 0.0625f);
-                    var share = near * XMath.Pow(facing, 32f);
+                    // 32 乗。指数と対数を使う Pow より、掛け算5回の方が速い。
+                    var two = facing * facing;
+                    var four = two * two;
+                    var eight = four * four;
+                    var sixteen = eight * eight;
+                    var share = near * (sixteen * sixteen);
                     sum += from[j] * share;
                     total += share;
                 }
