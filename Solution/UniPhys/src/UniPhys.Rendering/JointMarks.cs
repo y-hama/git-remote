@@ -57,6 +57,15 @@ public sealed class JointMarks(Accelerator accelerator) : IDisposable
             }
             Close(first, new(0.1f, 0.85f, 0.8f));
         }
+        // 重ねる線（重心の軌跡など）。続く数本ずつを1組にして、離れた画素では調べない。
+        foreach (var color in scene.Strokes.GroupBy(s => s.Color))
+        foreach (var run in color.Chunk(8))
+        {
+            var first = all.Count;
+            foreach (var stroke in run)
+                all.Add(new() { From = At(stroke.From), To = At(stroke.To), HalfWidth = (float)stroke.Width, Opacity = 0.95f });
+            Close(first, Float3.From(color.Key));
+        }
         foreach (var node in joints ? Joints(scene) : [])
         {
             var (trait, pose) = (node.Trait(TraitKeys.Joint)!, scene.WorldPose(node.Id));

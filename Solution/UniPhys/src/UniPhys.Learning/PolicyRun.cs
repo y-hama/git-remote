@@ -125,7 +125,7 @@ public sealed class PolicyRun : IDisposable
                     World.KeepTally();
                     checks = new(scene);
                 }
-                run.Commands.Offer(agents.SelectMany(a => a.World.Commands.Select(c => (a.Name, c))));
+                run.Commands.Offer(agents.SelectMany(a => a.World.Commands.Select(c => (a.Name, c, a.Body))));
             }
             catch
             {
@@ -175,7 +175,7 @@ public sealed class PolicyRun : IDisposable
         public readonly UserWorld World;
         private readonly ITrainer policy;
         private readonly CommandBoard board;
-        private readonly Guid? body;
+        public readonly Guid? Body;
         public readonly string Name;
         private readonly MemoryBuffer1D<float, ILGPU.Stride1D.Dense> observed, states, actions, rewards;
         private readonly MemoryBuffer1D<int, ILGPU.Stride1D.Dense> ends;
@@ -200,17 +200,19 @@ public sealed class PolicyRun : IDisposable
             actions = accelerator.Allocate1D<float>(World.Actions);
             rewards = accelerator.Allocate1D<float>(1);
             ends = accelerator.Allocate1D<int>(1);
-            body = World.MovedBodies.FirstOrDefault();
+            Body = World.MovedBodies.FirstOrDefault();
         }
 
         public IEnumerable<(CommandSpec, (float, float, float), Guid?)> Marks() =>
-            World.Commands.Zip(World.Given(), (spec, value) => (spec, value, body));
+            World.Commands.Zip(World.Given(), (spec, value) => (spec, value, Body));
 
         /// <param name="moved">前の判断から、物が進んだか。</param>
         public void Decide(bool moved)
         {
             if (moved)
                 World.Finish(rewards.View, ends.View);
+            var at = World.Posture().Center;
+            board.Steer(Name, ((float)at.X, (float)at.Y, (float)at.Z), (float)(World.Every * World.Time));
             board.Apply(World, Name);
             World.Observe(observed.View, states.View);
             policy.Decide(observed.View, actions.View, 1);

@@ -45,6 +45,8 @@ public sealed record EngineState(Scene Scene, long Revision, RunState Run, long 
     public bool Dirty { get; init; }
     public string? Path { get; init; }
     public Controls Controls { get; init; }
+    /// <summary>出している重心の軌跡の、目盛りの間隔 [s]、覚えた状態の間隔 [s]、補う誤差 [m]。出していなければ null。</summary>
+    public (double Tick, double Spacing, double Error)? Trail { get; init; }
     public double StepsPerSecond { get; init; }
     public bool CanUndo { get; init; }
     public bool CanRedo { get; init; }
@@ -114,7 +116,7 @@ public sealed class Engine : IDisposable
     /// <summary>過去の時刻を見るための、状態の履歴。シミュレーションスレッドだけが使う。</summary>
     private readonly History record = new();
     /// <summary>Shown を作った時の条件。同じなら作り直さない。</summary>
-    private (Scene? Scene, WorldView? World, double? ViewTime, Guid? Trail) composed;
+    private (Scene? Scene, WorldView? World, double? ViewTime, Guid? Trail, bool Paused) composed;
     private long outputId;
     /// <summary>学習設定の画面を開いている間、普段のシーンを預かる。</summary>
     private Scene? stashed;
@@ -439,7 +441,9 @@ public sealed class Engine : IDisposable
         // 再生やステップで時刻が進んだら、今の表示に戻る。
         if (world is null || session.State == RunState.Running || session.Step != view.Step)
             view = view with { ViewTime = null };
-        var key = (scene, world, view.ViewTime, scene.View.ShowTrail || scene.View.Follow ? view.Selection : null);
+        // 止まっている間は、選んでいる物の重心の軌跡を出すので、選び直しても作り直す。
+        var paused = session.State != RunState.Running;
+        var key = (scene, world, view.ViewTime, paused || scene.View.ShowTrail || scene.View.Follow ? view.Selection : null, paused);
         if (key != composed || !ReferenceEquals(key.scene, composed.Scene) || !ReferenceEquals(key.world, composed.World))
         {
             composed = key;
@@ -460,7 +464,7 @@ public sealed class Engine : IDisposable
     {
         if (world is null)
         {
-            view = view with { World = null, Shown = scene, ShownSurfaces = null };
+            view = view with { World = null, Shown = scene, ShownSurfaces = null, Trail = null };
             return;
         }
         var time = view.ViewTime ?? session.Time;
@@ -475,7 +479,19 @@ public sealed class Engine : IDisposable
             var width = 0.0025 * (shownScene.WorldPose(chosen).Position - Camera.Of(shownScene).Position).Length;
             shownScene = Spacetime.WithTrail(shownScene, scene, record, chosen, time, Math.Max(width, 1e-4), ref surfaces);
         }
-        view = view with { World = seen, Shown = shownScene, ShownSurfaces = ReferenceEquals(surfaces, seen.Surfaces) ? null : surfaces };
+        (double, double, double)? trail = null;
+        if ((session.State != RunState.Running || scene.View.ShowTrail) && view.Selection is { } traced && scene.Nodes.ContainsKey(traced))
+        {
+            var camera = Camera.Of(shownScene);
+            var pixel = 2 * Math.Tan(camera.Fov / 2) / Math.Max(view.Height, 1);
+            var strokes = UniPhys.Core.Trail.Strokes(scene, record, traced, time, camera.Position, pixel);
+            if (!strokes.IsEmpty)
+            {
+                shownScene = shownScene with { Strokes = strokes };
+                trail = (UniPhys.Core.Trail.TickInterval(record.Last - record.First), record.Spacing, UniPhys.Core.Trail.InterpolationError(scene, record, traced));
+            }
+        }
+        view = view with { Trail = trail, World = seen, Shown = shownScene, ShownSurfaces = ReferenceEquals(surfaces, seen.Surfaces) ? null : surfaces };
     }
 
     private void Remember(WorldView? world)
@@ -517,7 +533,7 @@ public sealed class Engine : IDisposable
         try
         {
             (Scene? Source, Guid Structure, Scene? Result) isolated = default;
-            (object Nodes, Camera Camera, int Width, int Height, long Step, string Device, bool Grid, bool Axes, bool AmbientLight, bool IndirectLight, bool Heat, (double, double)? HeatRange, double? Glow, bool Denoise, (bool, double, Core.Surroundings, double, double, double, double, string, double) Light, Gizmo? Handle, bool Joints, bool Ready, (Guid?, ImmutableArray<Guid>) Chosen) last = default;
+            (object Nodes, Camera Camera, int Width, int Height, long Step, string Device, bool Grid, bool Axes, bool AmbientLight, bool IndirectLight, bool Heat, (double, double)? HeatRange, double? Glow, bool Denoise, (bool, double, Core.Surroundings, double, double, double, double, string, double) Light, Gizmo? Handle, bool Joints, bool Ready, (Guid?, ImmutableArray<Guid>) Chosen, ImmutableArray<Stroke> Strokes) last = default;
             long number = 0;
             var samples = 0;
             var due = 0.0;
@@ -594,7 +610,7 @@ public sealed class Engine : IDisposable
                     if (prepared.Failure is { } broken)
                         renderFailure = broken;
                 }
-                var next = ((object)s.Shown.Nodes, camera, s.Width, s.Height, s.Step, renderDevice, s.Scene.View.ShowGrid, s.Scene.View.ShowAxes, s.Scene.View.AmbientLight, s.Scene.View.IndirectLight, s.Scene.View.ShowHeat, s.Scene.View.HeatRange, s.Scene.View.Glow, s.Scene.View.Denoise, (s.Scene.View.AutoExposure, s.Scene.View.ExposureStops, s.Scene.View.Surroundings, s.Scene.View.SurroundingsLux, s.Scene.View.SunElevation, s.Scene.View.SunAzimuth, s.Scene.View.Turbidity, s.Scene.View.SurroundingsImage, s.Scene.View.SurroundingsTurn), handle, joints, ready, (s.Selection, s.AlsoSelected));
+                var next = ((object)s.Shown.Nodes, camera, s.Width, s.Height, s.Step, renderDevice, s.Scene.View.ShowGrid, s.Scene.View.ShowAxes, s.Scene.View.AmbientLight, s.Scene.View.IndirectLight, s.Scene.View.ShowHeat, s.Scene.View.HeatRange, s.Scene.View.Glow, s.Scene.View.Denoise, (s.Scene.View.AutoExposure, s.Scene.View.ExposureStops, s.Scene.View.Surroundings, s.Scene.View.SurroundingsLux, s.Scene.View.SunElevation, s.Scene.View.SunAzimuth, s.Scene.View.Turbidity, s.Scene.View.SurroundingsImage, s.Scene.View.SurroundingsTurn), handle, joints, ready, (s.Selection, s.AlsoSelected), s.Shown.Strokes);
                 // 止まっていて画面が変わらない間は、光線を1画素に1本ずつ足して、輪郭や影を滑らかにする。
                 var refine = ready && renderFailure is null && next.Equals(last) && s.Run != RunState.Running && s.Output?.Phase != OutputPhase.Working && samples < RayTracer.MostSamples && prepared.Tracer?.Settled != true;
                 if (next.Equals(last) && !refine)

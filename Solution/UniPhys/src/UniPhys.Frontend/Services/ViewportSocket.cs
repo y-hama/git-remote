@@ -12,7 +12,7 @@ namespace UniPhys.Frontend.Services;
 /// </summary>
 public static class ViewportSocket
 {
-    private sealed record Input(string Type, double X, double Y, double Dx, double Dy, long Frame, int Width, int Height, string? Id, double Drive, double Steer, double Brake, bool Toggle, bool Menu, double ClientX, double ClientY, double X2, double Y2);
+    private sealed record Input(string Type, double X, double Y, double Dx, double Dy, long Frame, int Width, int Height, string? Id, double Drive, double Steer, double Brake, double Lift, bool Toggle, bool Menu, double ClientX, double ClientY, double X2, double Y2);
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -171,7 +171,7 @@ public static class ViewportSocket
                         await app.View.MoveCameraAsync(new() { Kind = CameraInput.Types.Kind.Home }, cancellationToken: stop);
                     break;
                 case "operate":
-                    await app.Operate(new() { Drive = input.Drive, Steer = input.Steer, Brake = input.Brake });
+                    await app.Operate(new() { Drive = input.Drive, Steer = input.Steer, Brake = input.Brake, Lift = input.Lift });
                     break;
                 case "camera":
                     await app.SetView(new() { ActiveCamera = input.Id ?? "" });

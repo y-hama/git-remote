@@ -170,14 +170,14 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             AddBounced(blocks, carry ? view with { Frame = frames++ % 256 } : view, carry ? (objects, Look(camera, lights, shapes)) : null, shapes, sample, paths, !smooth ? 0 : carry ? 3 : sample < 4 ? 4 : sample < 16 ? 3 : sample < 64 ? 2 : 0, things, lamps, tree, faces, tables);
         // 重ね合わせまでデバイスで行い、読み出しと圧縮を1枚で済ませる。
         var slices = surfaces is null ? null : scene.InTreeOrder().Select(n => surfaces.GetValueOrDefault(n.Id)?.Slice).OfType<FieldSlice>().ToArray();
-        var overlaid = scene.View.ShowGrid || scene.View.ShowAxes || slices is { Length: > 0 } || joints || boxes is { Count: > 0 } || gizmo is not null;
+        var overlaid = scene.View.ShowGrid || scene.View.ShowAxes || slices is { Length: > 0 } || joints || boxes is { Count: > 0 } || gizmo is not null || !scene.Strokes.IsEmpty;
         if (overlaid)
             color!.View.CopyTo(accelerator.DefaultStream, (covered ??= accelerator.Allocate1D<uint>(color.Length)).View);
         if (scene.View.ShowGrid || scene.View.ShowAxes)
             guide(blocks, blockSize, view, GuideData.Create(scene.View, camera), depth!.View, normal!.View, color!.View);
         if (slices is { Length: > 0 })
             paint.Draw(blocks, blockSize, view, camera, slices, depth!.View, color!.View);
-        if (joints || boxes is { Count: > 0 })
+        if (joints || boxes is { Count: > 0 } || !scene.Strokes.IsEmpty)
             marks.Draw(blocks, blockSize, view, camera, scene, joints, boxes ?? [], color!.View);
         if (gizmo is not null)
             handle(blocks, blockSize, view, GizmoData.Create(gizmo, camera, width, height), color!.View);

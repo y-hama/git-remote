@@ -30,6 +30,8 @@ public interface IRigidMotion : IDisposable
     /// <summary>動けるまとまりの、引力の源としての今の状態。Body は、まとまりの中の物体の1つ。</summary>
     IReadOnlyList<Attractor> Attractors();
     Pose Placement(int body);
+    /// <summary>物体1つの重心の、今の位置。</summary>
+    Vector3D MassCenter(int body);
     (Vector3D Velocity, Vector3D Angular) Speed(int body);
     JointState JointAt(int joint);
     double StrongestImpact(int body);

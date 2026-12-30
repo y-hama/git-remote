@@ -78,7 +78,7 @@ public sealed class History
     }
 
     /// <summary>time より後の、最初の状態の番号。</summary>
-    private int After(double time)
+    internal int After(double time)
     {
         var (low, high) = (0, samples.Count);
         while (low < high)

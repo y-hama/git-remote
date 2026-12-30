@@ -331,6 +331,8 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidBodies
     /// <summary>物体を囲む球の、今の中心と半径。</summary>
     public (Vector3D Center, double Radius) Bounds(int body) => (groups[parts[body].Group].Place(parts[body].Shape.Center), parts[body].Shape.Radius);
 
+    public Vector3D MassCenter(int body) => groups[parts[body].Group].Place(parts[body].Shape.MassCenter);
+
     public ConservedTotals[] Totals() => [.. parts.Select(p =>
     {
         var g = groups[p.Group];

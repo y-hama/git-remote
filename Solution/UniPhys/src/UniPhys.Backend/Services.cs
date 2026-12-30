@@ -668,13 +668,15 @@ public sealed class SimulationApi(Engine engine) : SimulationService.SimulationS
     /// <summary>車の運転などの操作。物の配置を変えないので、録画中でも受け付ける。</summary>
     public override Task<Result> Operate(OperateRequest request, ServerCallContext context)
     {
-        if (!double.IsFinite(request.Drive) || !double.IsFinite(request.Steer) || !double.IsFinite(request.Brake))
+        if (!double.IsFinite(request.Drive) || !double.IsFinite(request.Steer) || !double.IsFinite(request.Brake) || !double.IsFinite(request.Lift))
             throw new ArgumentException("操作の値が正しくありません");
         return engine.Invoke(e =>
         {
             // 操作は、選んでいる物のあるグループだけに効く。何も選んでいなければ、どのグループにも効かない。
             var chosen = e.View.Selection is { } id && e.Session.Scene.Nodes.ContainsKey(id) ? e.Session.Scene.TopGroup(id) : null;
-            e.Session.Operate(new(request.Drive, request.Steer, request.Brake, chosen ?? Guid.Empty));
+            var controls = new UniPhys.Core.Controls(request.Drive, request.Steer, request.Brake, chosen ?? Guid.Empty) { Lift = request.Lift };
+            e.Session.Operate(controls);
+            OperationPad.Steer(engine, e.Session.Scene, e.View.Selection, controls.Clamped(), UniPhys.Rendering.Camera.Of(engine.Autonomy?.Placed is { } moving ? moving with { View = e.Session.Scene.View } : e.Session.Scene));
             return new Result();
         });
     }
@@ -924,10 +926,13 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
             HistoryStart = s.History.Start, HistoryEnd = s.History.End, EditingStructure = s.EditingStructure.ToProto(), Selection = s.Selection.ToProto(), Gizmo = (GizmoKind)s.GizmoMode, Snap = s.Snap, StepsPerSecond = s.StepsPerSecond, CanUndo = s.CanUndo, CanRedo = s.CanRedo,
             Fps = r.Fps, ComputeTime = r.Compute, TransferTime = r.Transfer, EncodeTime = r.Encode, ActualFps = r.ActualFps, Occupancy = r.Occupancy, OccupancyLimit = r.Limit, Overloaded = r.Overloaded,
             PhysicsDevice = devices.DeviceFor(DeviceRole.Physics).Name, RenderingDevice = devices.DeviceFor(DeviceRole.Rendering).Name,
-            Pad = UniPhys.Core.Controls.Shown(s.Scene, s.Selection),
             Controls = new() { Drive = s.Controls.Drive, Steer = s.Controls.Steer, Brake = s.Controls.Brake },
             ObjectCount = s.Scene.Nodes.Values.Count(n => n is SceneObject),
         };
+        status.PadKeys.AddRange(OperationPad.Keys(engine, s.Scene, s.Selection, s.Controls));
+        status.Pad = status.PadKeys.Count > 0;
+        if (s.Trail is { } trail)
+            status.Trail = new() { Tick = trail.Tick, Spacing = trail.Spacing, Error = trail.Error };
         if (engine.RenderNotice is { } notice)
             (status.RenderNotice, status.RenderFailed) = (new() { Ja = notice.Ja, En = notice.En }, notice.Failed);
         if (s.ViewTime is { } viewed)
@@ -968,6 +973,8 @@ public sealed class StreamApi(Engine engine, ComputeDevices devices, IHostApplic
             void Number(string ja, string en, Dimension dimension, double? v) => Item(ja, en, dimension, v is { } a ? [a] : []);
             Vector("位置（ワールド）", "Position (world)", Dimension.Length, pose.Position);
             Vector("回転（ワールド）", "Rotation (world)", Dimension.Angle, pose.Rotation.ToEuler());
+            if (s.World is { } now && Trail.CenterOf(s.Scene, now, id) is { } center)
+                Vector("重心（ワールド）", "Center of mass (world)", Dimension.Length, center);
             var body = s.World?.Bodies.GetValueOrDefault(id);
             var moves = s.Scene.Nodes[id] is SceneGroup { Unified: true } || (s.Scene.Nodes[id] as SceneObject) is { } o && o.Trait(TraitKeys.Shape) is not null && o.Trait(TraitKeys.Dynamics) is not null && o.Trait(TraitKeys.Electromagnetism)?.Text("role") is not ("particle" or "antenna");
             if (moves)

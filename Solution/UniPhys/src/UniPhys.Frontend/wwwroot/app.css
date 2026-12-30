@@ -161,7 +161,9 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .viewport { container-type: size; }
 .pad { position: absolute; left: 12px; bottom: 12px; display: grid; grid-template: "x up y" 40px "left down right" 40px "brake brake brake" 32px / 40px 40px 40px; gap: 4px; touch-action: none; user-select: none; }
 .pad button { padding: 0; background: #26292dd9; } .pad button[aria-pressed=true] { background: var(--accent); color: #fff; }
-.pad .ArrowUp { grid-area: up; } .pad .ArrowLeft { grid-area: left; } .pad .ArrowDown { grid-area: down; } .pad .ArrowRight { grid-area: right; } .pad .Space { grid-area: brake; }
+.pad .ArrowUp { grid-area: up; } .pad .ArrowLeft { grid-area: left; } .pad .ArrowDown { grid-area: down; } .pad .ArrowRight { grid-area: right; } .pad .Space { grid-area: brake; } .pad .KeyQ { grid-area: x; font-size: 11px; line-height: 1.2; } .pad .KeyE { grid-area: y; font-size: 11px; line-height: 1.2; }
+.trail-note { position: absolute; bottom: 44px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 320px); min-width: 260px; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 8px; padding: 3px 8px; background: #26292dd9; border-radius: 4px; font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: none; }
+.trail-note .past { color: #ff8c1a; } .trail-note .ahead { color: #3399ff; } .trail-note .here { color: #fff; }
 .monitors { position: absolute; right: 12px; bottom: 12px; max-width: calc(100% - 176px); display: flex; flex-wrap: wrap-reverse; justify-content: flex-end; align-items: flex-end; gap: 6px; }
 .monitors button { padding: 0; display: grid; background: #26292dd9; overflow: hidden; }
 .monitors canvas { width: clamp(120px, 24cqw, 320px); height: auto; }

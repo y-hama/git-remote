@@ -15,6 +15,11 @@
     "en": "Four-legged robot"
   },
   {
+    "file": "drone",
+    "ja": "ドローン（飛ぶ、学習済み）",
+    "en": "Drone"
+  },
+  {
     "file": "ground",
     "ja": "地面",
     "en": "Ground"

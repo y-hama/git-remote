@@ -11,6 +11,8 @@ public sealed record BodyReport(Vector3D Velocity, Vector3D AngularVelocity, dou
     public (double Normal, double Friction, double Slip)? Ground { get; init; }
     /// <summary>融けた割合。融けない物体では null。</summary>
     public double? Melted { get; init; }
+    /// <summary>重心の位置（ワールド座標 [m]）。求めない物体（流体など）では null。</summary>
+    public Vector3D? Center { get; init; }
     /// <summary>温度のむらによる、最も大きい動き [m]（全体の移動と回転を除く）と、最も大きい相当応力 [Pa]。求めない物体では null。</summary>
     public (double Move, double Stress)? Strain { get; init; }
     /// <summary>閉じ込めた気体の圧力 [Pa] と体積 [m³]。気体でなければ null。</summary>
@@ -46,7 +48,10 @@ public sealed record JointReport(double Value, double Force, double Torque)
 /// <param name="Target">操作するグループ（最も外側のもの）。ほかのグループの関節には、操作を 0 として伝える。null はすべて。グループに入っていない関節は、いつも従う。</param>
 public readonly record struct Controls(double Drive, double Steer, double Brake, Guid? Target = null)
 {
-    public Controls Clamped() => new(Math.Clamp(Drive, -1, 1), Math.Clamp(Steer, -1, 1), Math.Clamp(Brake, 0, 1), Target);
+    /// <summary>上下。上を正とする、−1 から 1。関節のモーターは従わない（飛ぶ体への指示に使う）。</summary>
+    public double Lift { get; init; }
+
+    public Controls Clamped() => new(Math.Clamp(Drive, -1, 1), Math.Clamp(Steer, -1, 1), Math.Clamp(Brake, 0, 1), Target) { Lift = Math.Clamp(Lift, -1, 1) };
 
     /// <summary>top（<see cref="Scene.TopGroup"/>）の関節に伝える操作。</summary>
     public Controls For(Guid? top) => top is null || Target is null || top == Target ? this : default;

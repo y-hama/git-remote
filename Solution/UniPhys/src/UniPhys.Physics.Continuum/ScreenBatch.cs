@@ -314,6 +314,8 @@ public sealed class ScreenBatch : IRigidBodies
     public JointState JointAt(int joint) => batch.JointAt(0, joint);
     public double StrongestImpact(int body) => batch.StrongestImpact(0, body);
 
+    Vector3D IRigidMotion.MassCenter(int body) => Placement(body).Transform(parts[body].Shape.MassCenter);
+
     public ConservedTotals[] Totals() => [.. parts.Select((p, i) =>
     {
         if (!Present(i))

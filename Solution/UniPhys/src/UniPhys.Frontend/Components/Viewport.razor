@@ -30,11 +30,10 @@
     @if (App.Status?.Pad == true)
     {
         <div class="pad" data-testid="pad" title="@L["PadHint"]">
-            @Key("ArrowUp", "↑", "Forward", App.Status?.Controls?.Drive > 0)
-            @Key("ArrowLeft", "←", "Left", App.Status?.Controls?.Steer > 0)
-            @Key("ArrowDown", "↓", "Back", App.Status?.Controls?.Drive < 0)
-            @Key("ArrowRight", "→", "Right", App.Status?.Controls?.Steer < 0)
-            @Key("Space", L["Brake"], "Brake", App.Status?.Controls?.Brake > 0)
+            @foreach (var key in App.Status.PadKeys)
+            {
+                @Key(key)
+            }
         </div>
     }
     <div class="estimated-note" data-testid="estimated-note" title="@L["EstimatedHint"]" hidden>@L["EstimatedNote"]</div>
@@ -47,10 +46,17 @@
     {
         <div class="slow-light" data-testid="slow-light-note">@string.Format(L["SlowLightNote"], slowed.LightSpeed.ToString("G3", System.Globalization.CultureInfo.InvariantCulture))</div>
     }
+    @if (App.Status?.Trail is { } trail)
+    {
+        <div class="trail-note" data-testid="trail-note">
+            <span class="past">━</span> @L["TrailPast"] <span class="ahead">━</span> @L["TrailAhead"] <span class="here">✛</span> @L["TrailHere"]
+            <span>@string.Format(L["TrailDetail"], trail.Tick.ToString("G3", System.Globalization.CultureInfo.InvariantCulture), Length(trail.Error))</span>
+        </div>
+    }
     @if (App.Status is { HistoryEnd: > 0 } status && status.HistoryEnd > status.HistoryStart)
     {
         var shown = status.HasViewTime ? status.ViewTime : status.Time;
-        <div class="timeline" data-testid="timeline">
+        <div class="timeline" data-testid="timeline" data-running="@(status.State == RunStateData.RunRunning ? "true" : "false")">
             <label for="timeline">@L["Timeline"]</label>
             <input id="timeline" type="range" data-testid="timeline-slider" min="@Number(status.HistoryStart)" max="@Number(status.HistoryEnd)" step="any" value="@Number(shown)"
                    @oninput="e => Look((string)e.Value!, status.HistoryEnd)" />
@@ -97,6 +103,9 @@
     private static string Kelvin(double value, HeatScale scale) =>
         value.ToString($"F{(scale.High > scale.Low ? Math.Clamp(1 - (int)Math.Floor(Math.Log10(scale.High - scale.Low)), scale.High < 1000 ? 1 : 0, 5) : scale.High < 1000 ? 1 : 0)}", System.Globalization.CultureInfo.InvariantCulture) + " K";
 
+    private static string Length(double meters) =>
+        meters >= 0.01 ? (meters * 100).ToString("G2", System.Globalization.CultureInfo.InvariantCulture) + " cm" : meters < 1e-4 ? "< 0.1 mm" : (meters * 1000).ToString("G2", System.Globalization.CultureInfo.InvariantCulture) + " mm";
+
     private static string Number(double value) => value.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
     /// <summary>つまみを右の端まで動かしたら、今の表示に戻る。</summary>
     private Task Look(string text, double end) =>
@@ -108,8 +117,11 @@
 
     private static readonly (GizmoKind, string)[] Modes = [(GizmoKind.GizmoMove, "GizmoMove"), (GizmoKind.GizmoRotate, "GizmoRotate"), (GizmoKind.GizmoScale, "GizmoScale")];
     /// <summary>押している間だけ働く、操作のボタン。押したことは viewport.js が、同じキーと合わせて送る。</summary>
-    private RenderFragment Key(string key, string text, string name, bool on) =>
-        @<button data-pad="@key" class="@key" tabindex="-1" aria-label="@L[name]" aria-pressed="@(on ? "true" : "false")">@text</button>;
+    private RenderFragment Key(PadKey key) =>
+        @<button data-pad="@key.Code" class="@key.Code" tabindex="-1" title="@Word(key.Name.Ja, key.Name.En)" aria-label="@Word(key.Name.Ja, key.Name.En)"
+                 aria-pressed="@(key.Pressed ? "true" : "false")">@(key.Label.Split('|') is [var ja, var en] ? Word(ja, en) : key.Label)</button>;
+
+    private static string Word(string ja, string en) => System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ja" ? ja : en;
 
     private ElementReference element;
     private IJSObjectReference? viewport;

@@ -245,7 +245,7 @@
   <data name="FixHint" xml:space="preserve"><value>フィックスすると、再生前に物を動かした時、つないだ物も、関節の向きと範囲に従って一緒に動きます。グループを選ぶと、中の関節をまとめて切り替えます</value></data>
   <data name="Joined" xml:space="preserve"><value>関節を {0} 個加えました。再生すると動きます。種類や動く範囲は、「関節」のタブで変えられます。右クリックの「関節をフィックスする」で、つないだ物を一緒に動かせます。</value></data>
   <data name="JointedSaved" xml:space="preserve"><value>関節で分かれる部分ごとにメッシュにして、「{0}」という名前のグループで保存しました。「追加」の「保存したグループ…」から加えると、関節もそのまま動きます。</value></data>
-  <data name="PadHint" xml:space="preserve"><value>選んでいるグループの関節のモーターの操作。描画領域をクリックした後は、矢印キーとスペースキーでも操作できます</value></data>
+  <data name="PadHint" xml:space="preserve"><value>選んでいる物の操作です。このボタンが出ている間は、矢印キーとスペースキー（ボタンに字があれば Q と E も）で同じ操作ができます。文字を入れている所では働きません</value></data>
   <data name="Forward" xml:space="preserve"><value>前</value></data>
   <data name="Back" xml:space="preserve"><value>後ろ</value></data>
   <data name="Left" xml:space="preserve"><value>左</value></data>
@@ -674,4 +674,8 @@
   <data name="CheckUnavailable" xml:space="preserve"><value>この量は、今の計算では測れません。</value></data>
   <data name="CheckWithin" xml:space="preserve"><value>上限内</value></data>
   <data name="CheckOver" xml:space="preserve"><value>⚠ 上限を超過</value></data>
+  <data name="TrailPast" xml:space="preserve"><value>重心の軌跡（今の表示まで）</value></data>
+  <data name="TrailAhead" xml:space="preserve"><value>この後</value></data>
+  <data name="TrailHere" xml:space="preserve"><value>表示の時刻の重心と、高さ 0 への線</value></data>
+  <data name="TrailDetail" xml:space="preserve"><value>目盛り {0} 秒ごと。記録の間は直線で補う（誤差の見積もり {1}）</value></data>
 </root>

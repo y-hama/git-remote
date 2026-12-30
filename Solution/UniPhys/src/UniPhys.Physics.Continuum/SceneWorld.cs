@@ -853,7 +853,7 @@ public sealed class SceneWorld : IWorld
             poses[elastic[i].Node.Id] = new(state.Center + state.Turn.Rotate(from.Position - centers[i]), (state.Turn * from.Rotation).Normalized());
             if (absent.Contains(elastic[i].Node.Id))
                 continue;
-            bodies[elastic[i].Node.Id] = new(t.Momentum * (1 / t.Mass), state.AngularVelocity, t.Mass, t.KineticEnergy, t.ElasticEnergy) { Temperature = h >= 0 ? heat!.States[h] : null, Melted = h >= 0 ? heat!.Melted[h] : null, Strain = h >= 0 ? heat!.Strains[h] : null, Circuit = circuits.TryGetValue(rigid.Length + i, out var c) ? c : null };
+            bodies[elastic[i].Node.Id] = new(t.Momentum * (1 / t.Mass), state.AngularVelocity, t.Mass, t.KineticEnergy, t.ElasticEnergy) { Temperature = h >= 0 ? heat!.States[h] : null, Melted = h >= 0 ? heat!.Melted[h] : null, Strain = h >= 0 ? heat!.Strains[h] : null, Circuit = circuits.TryGetValue(rigid.Length + i, out var c) ? c : null, Center = state.Center };
         }
         var liquid = water?.Totals() ?? default;
         var surfaces = Enumerable.Range(0, elastic.Length).Where(i => states[i].Surface is not null && !absent.Contains(elastic[i].Node.Id)).ToImmutableDictionary(i => elastic[i].Node.Id, i => states[i].Surface!);
@@ -873,7 +873,7 @@ public sealed class SceneWorld : IWorld
             var h = Array.IndexOf(heated, i);
             // 押されても動きが変わらないように重くした物は、元の重さで示す。
             var scale = Weighted(i) ? 1 / SceneRules.Heavy : 1;
-            bodies[rigid[i].Node.Id] = new(velocity, angular, parts[i].Mass * scale, parts[i].KineticEnergy * scale, 0) { Ground = motion is ScreenBatch counted ? counted.Tally(i) : null, Temperature = h >= 0 ? heat!.States[h] : null, Melted = h >= 0 ? heat!.Melted[h] : null, Strain = h >= 0 ? heat!.Strains[h] : null, Circuit = circuits.TryGetValue(i, out var c) ? c : null };
+            bodies[rigid[i].Node.Id] = new(velocity, angular, parts[i].Mass * scale, parts[i].KineticEnergy * scale, 0) { Ground = motion is ScreenBatch counted ? counted.Tally(i) : null, Temperature = h >= 0 ? heat!.States[h] : null, Melted = h >= 0 ? heat!.Melted[h] : null, Strain = h >= 0 ? heat!.Strains[h] : null, Circuit = circuits.TryGetValue(i, out var c) ? c : null, Center = motion.MassCenter(i) };
         }
         for (var i = 0; i < (cords?.Count ?? 0); i++)
         {
@@ -884,7 +884,7 @@ public sealed class SceneWorld : IWorld
             var middle = points.Aggregate(Vector3D.Zero, (a, b) => a + b) * (1.0 / points.Count);
             poses[node.Id] = new(from.Position + (middle - center), from.Rotation);
             surfaces = surfaces.SetItem(node.Id, CordGeometry.Tube(points, cords.Radius(i)));
-            bodies[node.Id] = new(totals.Momentum * (1 / totals.Mass), Vector3D.Zero, totals.Mass, totals.KineticEnergy, totals.ElasticEnergy);
+            bodies[node.Id] = new(totals.Momentum * (1 / totals.Mass), Vector3D.Zero, totals.Mass, totals.KineticEnergy, totals.ElasticEnergy) { Center = middle };
         }
         for (var g = 0; g < (gases?.Count ?? 0); g++)
             bodies[filled[g].Id] = new(Vector3D.Zero, Vector3D.Zero, 0, 0, 0) { Temperature = (gases!.Temperature(g), gases.Temperature(g)), Gas = (gases.Pressure(g), gases.Volumes[g]) };

@@ -57,7 +57,18 @@ public readonly record struct PushMark(Guid Body, Vector3D Strength, Vector3D At
 
 /// <summary>画面に出す指示の今の値。</summary>
 /// <param name="Owner">指示を受ける体の呼び名。学習中の表示や、1つの学習結果を動かす時は空。</param>
-public sealed record CommandState(string Owner, CommandSpec Spec, (float X, float Y, float Z) Value);
+public sealed record CommandState(string Owner, CommandSpec Spec, (float X, float Y, float Z) Value)
+{
+    /// <summary>指示を受ける体。分からなければ null。</summary>
+    public Guid? Body { get; init; }
+}
+
+/// <summary>方向キーなどで指示を動かす量。押している間だけ働く。</summary>
+/// <param name="Forward">前（画面の奥）を正とする、−1 から 1。</param>
+/// <param name="Left">左を正とする、−1 から 1。</param>
+/// <param name="Up">上を正とする、−1 から 1。</param>
+/// <param name="Stop">その場で止まる。</param>
+public readonly record struct Steering(float Forward, float Left, float Up, bool Stop);
 
 /// <summary>人が画面で与える指示。動かす側のスレッドが読み、画面の側が書く。作り直しても、同じ指示の値は残る。</summary>
 public sealed class CommandBoard
@@ -76,10 +87,114 @@ public sealed class CommandBoard
     }
 
     /// <summary>今ある指示を入れ替える。</summary>
-    public void Offer(IEnumerable<(string Owner, CommandSpec Spec)> specs)
+    public void Offer(IEnumerable<(string Owner, CommandSpec Spec)> specs) => Offer(specs.Select(s => (s.Owner, s.Spec, (Guid?)null)));
+
+    public void Offer(IEnumerable<(string Owner, CommandSpec Spec, Guid? Body)> specs)
     {
         lock (gate)
-            shown = [.. specs.Select(s => new CommandState(s.Owner, s.Spec, s.Spec.Clamp(given.GetValueOrDefault((s.Owner, s.Spec.Name), s.Spec.Default))))];
+            shown = [.. specs.Select(s => new CommandState(s.Owner, s.Spec, given.TryGetValue((s.Owner, s.Spec.Name), out var v) ? v : s.Spec.Default) { Body = s.Body })];
+    }
+
+    // 方向キーの操作。指示の種類だけで扱いを決め、題材は知らない。
+    //   場所の指示があれば、矢印は場所を水平に、上下のキーは高さを動かす。離すと、その場所に残る。
+    //   向きの指示があれば、左右で向きを回し、数の指示を速さとして、前後を押している間だけ与える。
+    //   数の指示だけなら、矢印で増減する。
+    private readonly Dictionary<string, (Steering Now, float Yaw, bool Stop)> held = [];
+    private readonly HashSet<string> speeding = [];
+
+    /// <summary>owner の指示への操作を決める。ほかの体の操作は終える。</summary>
+    /// <param name="yaw">画面の奥を向く、水平の向き [rad]。場所の指示を画面の向きで動かすのに使う。</param>
+    public void Hold(string? owner, Steering steering, float yaw)
+    {
+        lock (gate)
+        {
+            foreach (var other in held.Keys.ToArray())
+                held[other] = held[other] with { Now = default };
+            if (owner is not null)
+                // 短く押しただけの「止まる」も、次の判断まで覚えておく。
+                held[owner] = (steering, yaw, steering.Stop || held.GetValueOrDefault(owner).Stop);
+        }
+    }
+
+    /// <summary>今、owner に与えている操作。</summary>
+    public Steering Held(string owner)
+    {
+        lock (gate)
+            return held.GetValueOrDefault(owner).Now;
+    }
+
+    /// <summary>押している操作の分だけ、owner の指示を進める。</summary>
+    /// <param name="body">体の今の位置。場所の指示は、ここから離れすぎないようにする。</param>
+    /// <param name="time">進める時間 [s]。</param>
+    public void Steer(string owner, (float X, float Y, float Z) body, float time)
+    {
+        lock (gate)
+        {
+            if (!held.TryGetValue(owner, out var h))
+                return;
+            var (now, yaw, stop) = (h.Now, h.Yaw, h.Stop);
+            held[owner] = (now, yaw, false);
+            var mine = Enumerable.Range(0, shown.Length).Where(i => shown[i].Owner == owner).ToArray();
+            int First(CommandKind kind) => mine.Where(i => shown[i].Spec.Kind == kind).Select(i => (int?)i).FirstOrDefault() ?? -1;
+            var (point, direction, value) = (First(CommandKind.Point), First(CommandKind.Direction), First(CommandKind.Value));
+            var next = shown.ToArray();
+            void Set(int i, (float X, float Y, float Z) v)
+            {
+                next[i] = next[i] with { Value = v };
+                given[(owner, next[i].Spec.Name)] = v;
+            }
+            if (point >= 0)
+            {
+                var spec = next[point].Spec;
+                var at = next[point].Value;
+                // 体から目標を離せる距離は、学習で選んだ範囲の半分。1秒でその距離を動かす。
+                var reach = Math.Max(Math.Max(spec.High.X - spec.Low.X, spec.High.Y - spec.Low.Y) / 2, 0.1f);
+                if (stop)
+                    at = body;
+                var (sin, cos) = MathF.SinCos(yaw);
+                if (now.Forward != 0 || now.Left != 0)
+                {
+                    var (x, y) = (at.X + (cos * now.Forward - sin * now.Left) * reach * time, at.Y + (sin * now.Forward + cos * now.Left) * reach * time);
+                    var (dx, dy) = (x - body.X, y - body.Y);
+                    var far = MathF.Sqrt(dx * dx + dy * dy);
+                    var shrink = far > reach ? reach / far : 1;
+                    at = (body.X + dx * shrink, body.Y + dy * shrink, at.Z);
+                }
+                if (now.Up != 0)
+                    at.Z = Math.Max(Math.Clamp(at.Z + now.Up * reach / 2 * time, body.Z - reach / 2, body.Z + reach / 2), 0);
+                if (stop || now.Forward != 0 || now.Left != 0 || now.Up != 0)
+                    Set(point, at);
+            }
+            else if (direction >= 0)
+            {
+                var spec = next[direction].Spec;
+                if (now.Left != 0)
+                {
+                    var angle = next[direction].Value.X + now.Left * MathF.PI / 2 * time;
+                    // 一周できる向きは、端でつなぐ。
+                    if (spec.High.X >= MathF.PI - 1e-3f)
+                        angle = MathF.IEEERemainder(angle, MathF.Tau);
+                    Set(direction, spec.Clamp((angle, 0, 0)));
+                }
+                if (value >= 0)
+                {
+                    var speed = next[value].Spec;
+                    if (now.Forward != 0)
+                    {
+                        speeding.Add(owner);
+                        Set(value, (now.Forward > 0 ? speed.High.X : Math.Min(speed.Low.X, 0) is var back && back < 0 ? back : speed.Clamp((0, 0, 0)).X, 0, 0));
+                    }
+                    else if (speeding.Remove(owner) || stop)
+                        Set(value, speed.Clamp((0, 0, 0)));
+                }
+            }
+            else if (value >= 0 && now.Forward + now.Left != 0)
+            {
+                var spec = next[value].Spec;
+                Set(value, spec.Clamp((next[value].Value.X + Math.Clamp(now.Forward + now.Left, -1, 1) * (spec.High.X - spec.Low.X) / 2 * time, 0, 0)));
+            }
+            shown = next;
+        }
     }
 
     /// <summary>指示を与える。範囲の外は端にそろえる。無い指示なら false。</summary>

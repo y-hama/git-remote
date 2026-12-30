@@ -2,8 +2,8 @@
 const CLICK_DISTANCE = 4;
 // 押している間の移動。配列によらないよう、キーの位置で判定する。
 const WALK_KEYS = { KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0] };
-// 関節のモーターとブレーキの操作。押している間だけ働く。[前後, 左右, ブレーキ]
-const PAD_KEYS = { ArrowUp: [1, 0, 0], ArrowDown: [-1, 0, 0], ArrowLeft: [0, 1, 0], ArrowRight: [0, -1, 0], Space: [0, 0, 1] };
+// 選んでいる物の操作。押している間だけ働く。[前後, 左右, ブレーキか停止, 上下]。出ているボタンのキーだけが効く。
+const PAD_KEYS = { ArrowUp: [1, 0, 0, 0], ArrowDown: [-1, 0, 0, 0], ArrowLeft: [0, 1, 0, 0], ArrowRight: [0, -1, 0, 0], Space: [0, 0, 1, 0], KeyE: [0, 0, 0, 1], KeyQ: [0, 0, 0, -1] };
 const MODE_KEYS = { Digit1: 0, Digit2: 1, Digit3: 2 };
 // 1秒に動く量。画面の短辺に対する割合。
 const WALK_SPEED = 0.8;
@@ -22,7 +22,7 @@ export function create(host) {
     let walked = 0;
     // 押している操作。キーは押した名前、ボタンはポインターの番号で覚える。
     const pads = new Map();
-    let operated = '0,0,0';
+    let operated = '0,0,0,0';
     // R を押しながらの左ドラッグは、右ドラッグと同じ。別の欄を操作した直後でも効くよう、画面全体で押下を見る。
     let turning = false;
     const keys = new AbortController();
@@ -33,12 +33,12 @@ export function create(host) {
     const send = message => { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message)); };
 
     function operate() {
-        const sum = [0, 0, 0];
+        const sum = [0, 0, 0, 0];
         for (const code of new Set(pads.values()))
             PAD_KEYS[code].forEach((v, i) => sum[i] += v);
         if (operated === String(sum)) return;
         operated = String(sum);
-        send({ type: 'operate', drive: sum[0], steer: sum[1], brake: sum[2] });
+        send({ type: 'operate', drive: sum[0], steer: sum[1], brake: sum[2], lift: sum[3] });
     }
 
     function connect() {
@@ -254,10 +254,6 @@ export function create(host) {
         else if (e.key === 'Escape') cancel();
         else if (e.ctrlKey || e.metaKey || e.altKey) return;
         else if (e.code in MODE_KEYS) send({ type: 'mode', x: MODE_KEYS[e.code] });
-        else if (e.code in PAD_KEYS) {
-            pads.set(e.code, e.code);
-            operate();
-        }
         else if (e.code in WALK_KEYS) {
             if (held.size === 0) {
                 walked = performance.now();
@@ -269,15 +265,38 @@ export function create(host) {
         e.preventDefault();
     });
 
-    host.addEventListener('keyup', e => {
-        held.delete(e.code);
-        if (pads.delete(e.code)) operate();
-    });
+    host.addEventListener('keyup', e => held.delete(e.code));
+
+    // 操作のボタンが出ている間は、画面のどこに合わせていても、そのキーは物の操作に使う。
+    // 一覧やボタンやつまみのキー操作より優先する。文字を入れている所と、上に出した画面とメニューでは使わない。
+    function operating(e) {
+        if (!(e.code in PAD_KEYS) || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || !host.querySelector(`[data-pad=${e.code}]`)) return false;
+        const target = e.target instanceof Element ? e.target : document.body;
+        if (target.closest('textarea, .monaco-editor, input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button]), [contenteditable=true]')) return false;
+        // 止まっている時の時刻のつまみは、矢印のキーで動かす。
+        if (e.code.startsWith('Arrow') && target.closest('.timeline[data-running=false]')) return false;
+        return !document.querySelector('.modal, .backdrop, .popup');
+    }
+    addEventListener('keydown', e => {
+        if (!operating(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        pads.set(e.code, e.code);
+        operate();
+    }, { capture: true, signal: keys.signal });
+    addEventListener('keyup', e => {
+        if (!pads.delete(e.code)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        operate();
+    }, { capture: true, signal: keys.signal });
+    addEventListener('blur', () => {
+        pads.clear();
+        operate();
+    }, { signal: keys.signal });
     // 押したまま別の場所へ移ると、離したことが届かない。
     host.addEventListener('blur', () => {
         held.clear();
-        pads.clear();
-        operate();
     });
     host.addEventListener('contextmenu', e => e.preventDefault());
 

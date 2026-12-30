@@ -184,6 +184,8 @@ public sealed record Scene(ViewSettings View)
     public ImmutableArray<Check> Checks { get; init; } = [];
     /// <summary>時間倍率。1秒に進める、シミュレーションの時間 [s]。</summary>
     public double TimeScale { get; init; } = 1;
+    /// <summary>画面に出す時だけ手前に重ねる線（重心の軌跡）。保存しない。</summary>
+    public ImmutableArray<Stroke> Strokes { get; init; } = [];
     /// <summary>学習設定。まだ作っていなければ null。</summary>
     public LearningSetup? Learning { get; init; }
 

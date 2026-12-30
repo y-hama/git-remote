@@ -454,7 +454,11 @@ message ControlRequest {
   double time_scale = 2;
 }
 
-message OperateRequest { double drive = 1; double steer = 2; double brake = 3; }   // drive は前、steer は左を正とする −1〜1。brake は 0〜1
+message OperateRequest { double drive = 1; double steer = 2; double brake = 3; double lift = 4; }   // drive は前、steer は左、lift は上を正とする −1〜1。brake は 0〜1
+// 操作のボタン1つ。code はキーの位置の名前（KeyboardEvent.code）
+message PadKey { string code = 1; string label = 2; Text name = 3; bool pressed = 4; }
+// 画面に出している重心の軌跡の説明。tick は目盛りの時間の間隔 [s]、spacing は覚えた状態の間隔 [s]、error は間を直線で補う誤差の見積もり [m]
+message TrailData { double tick = 1; double spacing = 2; double error = 3; }
 
 enum GizmoKind { GIZMO_MOVE = 0; GIZMO_ROTATE = 1; GIZMO_SCALE = 2; }
 
@@ -550,6 +554,8 @@ message StatusData {
   OperateRequest controls = 27;   // 今の操作
   bool pad = 28;                   // 操作のボタンを出すか
   Text halt = 26;             // 計算を続けられずに止まった理由
+  repeated PadKey pad_keys = 39;   // 操作のボタン（pad の時）
+  TrailData trail = 40;            // 重心の軌跡を出していなければ無し
   LearningData learning = 29;
   string editing_structure = 30;   // 編集画面で開いている Structure
   optional double view_time = 31;   // 過去の時刻を表示している時の、その時刻 [s]

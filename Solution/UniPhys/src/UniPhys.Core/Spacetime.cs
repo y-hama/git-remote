@@ -169,7 +169,8 @@ public static class Spacetime
         }
         return result with { Roots = roots.ToImmutable() };
 
-        Vector3D Point(double at) => PoseOf(history.At(at)!, selected).Position;
+        // 通り道は重心の世界線。重心を求めない物は、基準の位置の世界線。
+        Vector3D Point(double at) => Trail.CenterAt(start, history, selected, at) ?? PoseOf(history.At(at)!, selected).Position;
         static Trait Make(string key) => SchemaCatalog.Find(key)!.CreateDefault();
     }
 }

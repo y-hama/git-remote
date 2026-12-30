@@ -125,9 +125,9 @@ export function shortcuts(app) {
         else if (typing) return;
         else if (e.key === 'F1') command = 'help';
         // 再生の操作。メニューや画面の上の別の画面、時刻のつまみ、印の欄では、そこの操作に任せる。
-        // 運転の操作が出ていて描画領域に合わせている時の Space は、ブレーキに使う。
+        // 操作のボタンが出ている間の Space は、viewport.js が先に受けて、ここには届かない。
         else if (!ctrl && (e.code === 'Space' || e.key === '.' || e.key === 'Home')) {
-            if (target.closest('.popup, .modal, .timeline, input') || (e.code === 'Space' && target.closest('.viewport') && document.querySelector('[data-testid=pad]'))) return;
+            if (target.closest('.popup, .modal, .timeline, input')) return;
             command = e.code === 'Space' ? 'play-pause' : e.key === '.' ? 'step' : 'reset';
         }
         else if (ctrl && key === 'z') command = e.shiftKey ? 'redo' : 'undo';
