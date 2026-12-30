@@ -1,0 +1,709 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Normal",
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": false,
+    "indirectLight": true,
+    "autoExposure": false,
+    "exposureStops": -0.77,
+    "surroundings": "Sky",
+    "surroundingsLux": 300,
+    "freeCamera": {
+      "target": [
+        0.2,
+        0,
+        0.4
+      ],
+      "distance": 4.2,
+      "azimuth": -1.5708,
+      "elevation": 0.9,
+      "fov": 0.785
+    }
+  },
+  "timeScale": 1,
+  "gravity": [
+    0,
+    0,
+    0
+  ],
+  "medium": {
+    "kind": "Vacuum",
+    "temperature": 288.15,
+    "pressure": 101325,
+    "density": 998.2,
+    "viscosity": 0.001002,
+    "flow": [
+      0,
+      0,
+      0
+    ],
+    "roughness": 0
+  },
+  "nodes": [
+    {
+      "type": "group",
+      "id": "c0000003-0000-0000-0000-000000000001",
+      "name": "2つの球",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "unified": false,
+      "children": [
+        {
+          "type": "object",
+          "id": "c0000003-0000-0000-0000-000000000002",
+          "name": "当てる球",
+          "position": [
+            -0.8,
+            -0.6,
+            0.4
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "kind": "sphere",
+                "radius": 0.1
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.75,
+                  0.16,
+                  0.1
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "model": "rigid",
+                "velocity": [
+                  1.0,
+                  0,
+                  0
+                ],
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "density": 7800,
+                "friction": 0,
+                "restitution": 0.8,
+                "young": 200000000000.0,
+                "poisson": 0.3
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "c0000003-0000-0000-0000-000000000003",
+          "name": "止まっている球",
+          "position": [
+            0,
+            -0.6,
+            0.4
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "kind": "sphere",
+                "radius": 0.1
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.1,
+                  0.3,
+                  0.75
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "model": "rigid",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "density": 7800,
+                "friction": 0,
+                "restitution": 0.8,
+                "young": 200000000000.0,
+                "poisson": 0.3
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "group",
+      "id": "c0000003-0000-0000-0000-000000000010",
+      "name": "球と積み木",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "unified": false,
+      "children": [
+        {
+          "type": "object",
+          "id": "c0000003-0000-0000-0000-000000000011",
+          "name": "鉄球",
+          "position": [
+            -0.8,
+            0.45,
+            0.43
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "kind": "sphere",
+                "radius": 0.1
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.75,
+                  0.16,
+                  0.1
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "model": "rigid",
+                "velocity": [
+                  2,
+                  0,
+                  0
+                ],
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "density": 7800,
+                "friction": 0.5,
+                "restitution": 0.3,
+                "young": 200000000000.0,
+                "poisson": 0.3
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "c0000003-0000-0000-0000-000000000012",
+          "name": "積み木1",
+          "position": [
+            0,
+            0.3,
+            0.23
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "kind": "box",
+                "size": [
+                  0.2,
+                  0.2,
+                  0.2
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.8,
+                  0.55,
+                  0.12
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "model": "rigid",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "density": 700,
+                "friction": 0.5,
+                "restitution": 0.3,
+                "young": 200000000000.0,
+                "poisson": 0.3
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "c0000003-0000-0000-0000-000000000013",
+          "name": "積み木2",
+          "position": [
+            0,
+            0.51,
+            0.23
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "kind": "box",
+                "size": [
+                  0.2,
+                  0.2,
+                  0.2
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.8,
+                  0.55,
+                  0.12
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "model": "rigid",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "density": 700,
+                "friction": 0.5,
+                "restitution": 0.3,
+                "young": 200000000000.0,
+                "poisson": 0.3
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "c0000003-0000-0000-0000-000000000014",
+          "name": "積み木3",
+          "position": [
+            0,
+            0.3,
+            0.43000000000000005
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "kind": "box",
+                "size": [
+                  0.2,
+                  0.2,
+                  0.2
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.8,
+                  0.55,
+                  0.12
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "model": "rigid",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "density": 700,
+                "friction": 0.5,
+                "restitution": 0.3,
+                "young": 200000000000.0,
+                "poisson": 0.3
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "c0000003-0000-0000-0000-000000000015",
+          "name": "積み木4",
+          "position": [
+            0,
+            0.51,
+            0.43000000000000005
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "kind": "box",
+                "size": [
+                  0.2,
+                  0.2,
+                  0.2
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.8,
+                  0.55,
+                  0.12
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "model": "rigid",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "density": 700,
+                "friction": 0.5,
+                "restitution": 0.3,
+                "young": 200000000000.0,
+                "poisson": 0.3
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "c0000003-0000-0000-0000-000000000016",
+          "name": "積み木5",
+          "position": [
+            0,
+            0.3,
+            0.63
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "kind": "box",
+                "size": [
+                  0.2,
+                  0.2,
+                  0.2
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.8,
+                  0.55,
+                  0.12
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "model": "rigid",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "density": 700,
+                "friction": 0.5,
+                "restitution": 0.3,
+                "young": 200000000000.0,
+                "poisson": 0.3
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "c0000003-0000-0000-0000-000000000017",
+          "name": "積み木6",
+          "position": [
+            0,
+            0.51,
+            0.63
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "kind": "box",
+                "size": [
+                  0.2,
+                  0.2,
+                  0.2
+                ]
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.8,
+                  0.55,
+                  0.12
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "model": "rigid",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "density": 700,
+                "friction": 0.5,
+                "restitution": 0.3,
+                "young": 200000000000.0,
+                "poisson": 0.3
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "name": "2つの球の運動量",
+      "target": "c0000003-0000-0000-0000-000000000001",
+      "quantity": "momentum",
+      "formula": "initialMomentum",
+      "value": 0,
+      "basis": "Exact",
+      "source": "運動量の保存（外から力が無い）",
+      "window": 0,
+      "from": 0,
+      "until": 0
+    },
+    {
+      "name": "当てた球の当たった後の速さ",
+      "target": "c0000003-0000-0000-0000-000000000002",
+      "quantity": "speed",
+      "formula": "",
+      "value": 0.09999999999999998,
+      "basis": "Exact",
+      "source": "同じ質量の正面衝突: v(1−e)/2、e = 0.8",
+      "window": 0,
+      "from": 1,
+      "until": 0
+    },
+    {
+      "name": "当てられた球の当たった後の速さ",
+      "target": "c0000003-0000-0000-0000-000000000003",
+      "quantity": "speed",
+      "formula": "",
+      "value": 0.9,
+      "basis": "Exact",
+      "source": "同じ質量の正面衝突: v(1+e)/2、e = 0.8",
+      "window": 0,
+      "from": 1,
+      "until": 0
+    },
+    {
+      "name": "球と積み木の運動量",
+      "target": "c0000003-0000-0000-0000-000000000010",
+      "quantity": "momentum",
+      "formula": "initialMomentum",
+      "value": 0,
+      "basis": "Exact",
+      "source": "運動量の保存（無重力、真空、外から力が無い）",
+      "window": 0,
+      "from": 0,
+      "until": 0
+    }
+  ]
+}

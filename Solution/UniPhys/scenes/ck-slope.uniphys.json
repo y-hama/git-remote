@@ -1,0 +1,289 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Normal",
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": false,
+    "indirectLight": true,
+    "autoExposure": false,
+    "exposureStops": -0.77,
+    "surroundings": "Sky",
+    "surroundingsLux": 300,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        0
+      ],
+      "distance": 11,
+      "azimuth": -1.35,
+      "elevation": 0.35,
+      "fov": 0.785
+    }
+  },
+  "timeScale": 1,
+  "gravity": [
+    0,
+    0,
+    -9.80665
+  ],
+  "medium": {
+    "kind": "Vacuum",
+    "temperature": 288.15,
+    "pressure": 101325,
+    "density": 998.2,
+    "viscosity": 0.001002,
+    "flow": [
+      0,
+      0,
+      0
+    ],
+    "roughness": 0
+  },
+  "nodes": [
+    {
+      "type": "object",
+      "id": "c0000001-0000-0000-0000-000000000001",
+      "name": "斜面（20°）",
+      "position": [
+        -0.017101007166283436,
+        0,
+        -0.04698463103929543
+      ],
+      "rotation": [
+        0,
+        0.17364817766693033,
+        0,
+        0.984807753012208
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              14,
+              2,
+              0.1
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.35,
+              0.37,
+              0.4
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "density": 1000,
+            "friction": 0.4,
+            "restitution": 0.3,
+            "young": 200000000000.0,
+            "poisson": 0.3
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "c0000001-0000-0000-0000-000000000002",
+      "name": "滑る箱（摩擦 0.05）",
+      "position": [
+        -5.603953710382884,
+        -0.5,
+        2.146090122032603
+      ],
+      "rotation": [
+        0,
+        0.17364817766693033,
+        0,
+        0.984807753012208
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.2,
+              0.2,
+              0.2
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.1,
+              0.3,
+              0.75
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "rigid",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "density": 1000,
+            "friction": 0.05,
+            "restitution": 0.3,
+            "young": 200000000000.0,
+            "poisson": 0.3
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "c0000001-0000-0000-0000-000000000003",
+      "name": "転がる球",
+      "position": [
+        -5.603953710382884,
+        0.4,
+        2.146090122032603
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 0.1
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.75,
+              0.16,
+              0.1
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "rigid",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "density": 1000,
+            "friction": 0.5,
+            "restitution": 0.3,
+            "young": 200000000000.0,
+            "poisson": 0.3
+          }
+        }
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "name": "箱の滑った道のり",
+      "target": "c0000001-0000-0000-0000-000000000002",
+      "quantity": "travel",
+      "formula": "accelTravel",
+      "value": 2.050841,
+      "basis": "Theory",
+      "source": "クーロンの摩擦: a = g(sin20° − μ cos20°)、μ = √(0.05×0.4) = 0.1414。斜面の上にいる 3.2 s まで比べる",
+      "window": 0,
+      "from": 0,
+      "until": 3.2
+    },
+    {
+      "name": "箱の速さ",
+      "target": "c0000001-0000-0000-0000-000000000002",
+      "quantity": "speed",
+      "formula": "accelSpeed",
+      "value": 2.050841,
+      "basis": "Theory",
+      "source": "クーロンの摩擦: a = g(sin20° − μ cos20°) = 2.051 m/s²。斜面の上にいる 3.2 s まで比べる",
+      "window": 0,
+      "from": 0,
+      "until": 3.2
+    },
+    {
+      "name": "球の転がった道のり",
+      "target": "c0000001-0000-0000-0000-000000000003",
+      "quantity": "travel",
+      "formula": "accelTravel",
+      "value": 2.395766,
+      "basis": "Theory",
+      "source": "滑らずに転がる一様な球: a = 5/7 g sin20° = 2.396 m/s²。斜面の上にいる 3.2 s まで比べる",
+      "window": 0,
+      "from": 0,
+      "until": 3.2
+    },
+    {
+      "name": "球の速さ",
+      "target": "c0000001-0000-0000-0000-000000000003",
+      "quantity": "speed",
+      "formula": "accelSpeed",
+      "value": 2.395766,
+      "basis": "Theory",
+      "source": "滑らずに転がる一様な球: a = 5/7 g sin20°。斜面の上にいる 3.2 s まで比べる",
+      "window": 0,
+      "from": 0,
+      "until": 3.2
+    }
+  ]
+}

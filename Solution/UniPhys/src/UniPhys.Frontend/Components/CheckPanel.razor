@@ -45,6 +45,7 @@
             </select>
             <label for="check-window">@L["CheckWindow"]</label><input id="check-window" type="number" step="any" min="0" @bind="window" />
             <label for="check-from">@L["CheckFrom"]</label><input id="check-from" type="number" step="any" min="0" @bind="from" />
+            <label for="check-until">@L["CheckUntil"]</label><input id="check-until" type="number" step="any" min="0" @bind="until" />
             <label for="check-source">@L["CheckSource"]</label><input id="check-source" maxlength="300" @bind="source" />
             <button data-testid="check-add" disabled="@(App.Primary is null || App.Status?.State == RunStateData.RunRunning)" title="@(App.Primary is null ? L["CheckSelect"] : null)" @onclick="Add">@L["CheckAdd"]</button>
         </div>
@@ -54,7 +55,7 @@
 @code {
     private string quantity = "height", formula = "", source = "";
     private int basis = 1;
-    private double value, window, from;
+    private double value, window, from, until;
 
     /// <summary>上限は超えたかを、ほかは基準との差を示す。基準が 0 の時は、割合にできないので値の差を示す。</summary>
     private string Error(int basis, CheckValue? now) => now is not { HasComputed: true, HasExpected: true } ? "—"
@@ -68,7 +69,7 @@
             AddCheck = new()
             {
                 Name = L[App.Scene!.CheckQuantities.First(q => q.Key == quantity).Name],
-                Target = target, Quantity = quantity, Formula = formula, Value = value, Basis = basis, Source = source, Window = window, From = from,
+                Target = target, Quantity = quantity, Formula = formula, Value = value, Basis = basis, Source = source, Window = window, From = from, Until = until,
             },
         })
         : Task.CompletedTask;

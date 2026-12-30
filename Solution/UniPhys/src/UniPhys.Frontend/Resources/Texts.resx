@@ -661,6 +661,7 @@
   <data name="CheckSource" xml:space="preserve"><value>出どころ</value></data>
   <data name="CheckWindow" xml:space="preserve"><value>平均する時間 [s]</value></data>
   <data name="CheckFrom" xml:space="preserve"><value>比べ始める時刻 [s]</value></data>
+  <data name="CheckUntil" xml:space="preserve"><value>比べ終える時刻 [s]（0 は終わり無し）</value></data>
   <data name="CheckValue" xml:space="preserve"><value>値（SI 単位）か係数</value></data>
   <data name="CheckQuantity" xml:space="preserve"><value>量</value></data>
   <data name="CheckFormula" xml:space="preserve"><value>基準の求め方</value></data>

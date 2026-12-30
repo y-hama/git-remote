@@ -85,7 +85,7 @@ public static class SceneSerializer
             ["checks"] = new JsonArray([.. scene.Checks.Select(c => (JsonNode)new JsonObject
             {
                 ["name"] = c.Name, ["target"] = c.Target.ToString(), ["quantity"] = c.Quantity, ["formula"] = c.Formula, ["value"] = c.Value,
-                ["basis"] = c.Basis.ToString(), ["source"] = c.Source, ["window"] = c.Window, ["from"] = c.From,
+                ["basis"] = c.Basis.ToString(), ["source"] = c.Source, ["window"] = c.Window, ["from"] = c.From, ["until"] = c.Until,
             })]),
             ["view"] = new JsonObject
             {
@@ -308,7 +308,7 @@ public static class SceneSerializer
                 if (node is not JsonObject o || !Guid.TryParse(Get<string>(o, "target"), out var target) || !Enum.GetNames<CheckBasis>().Contains(Get<string>(o, "basis")))
                     throw Fail("確かめの指定が正しくありません", "A check is invalid");
                 var check = new Check(Get<string>(o, "name"), target, Get<string>(o, "quantity"), Get<string>(o, "formula"), Get<double>(o, "value"),
-                    Enum.Parse<CheckBasis>(Get<string>(o, "basis")), Get<string>(o, "source"), Get<double>(o, "window"), Get<double>(o, "from"));
+                    Enum.Parse<CheckBasis>(Get<string>(o, "basis")), Get<string>(o, "source"), Get<double>(o, "window"), Get<double>(o, "from"), o["until"] is null ? 0 : Get<double>(o, "until"));
                 if (UniPhys.Core.Checks.Validate(scene, check) is { } wrong)
                     throw Fail(wrong.Message.Ja, wrong.Message.En);
                 scene = scene with { Checks = scene.Checks.Add(check) };
