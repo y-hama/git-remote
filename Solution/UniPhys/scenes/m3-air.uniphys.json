@@ -8,7 +8,8 @@
     "showAxes": false,
     "ambientLight": false,
     "indirectLight": true,
-    "autoExposure": true,
+    "autoExposure": false,
+    "exposureStops": -3.32,
     "surroundings": "Sky",
     "surroundingsLux": 5000,
     "freeCamera": {

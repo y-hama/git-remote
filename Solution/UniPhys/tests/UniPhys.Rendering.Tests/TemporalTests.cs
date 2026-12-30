@@ -9,7 +9,7 @@ public class TemporalTests
 
     // 8ビットの画素値の差で比べるので、露出の決め方が変わっても明るさが変わらないように、自動の露出は切る。
     private static Scene Room() => SceneSerializer.Load(Path.Combine(Root(), "scenes", "m2-indirect.uniphys.json"), out _) is var scene
-        ? scene with { View = scene.View with { AutoExposure = false } } : scene!;
+        ? scene with { View = scene.View with { AutoExposure = false, ExposureStops = 0 } } : scene!;
 
     private static string Root()
     {

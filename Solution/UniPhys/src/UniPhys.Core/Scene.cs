@@ -191,9 +191,9 @@ public sealed record Scene(ViewSettings View)
 
     public static Scene Create() => new(new ViewSettings(new FreeCamera(Vector3D.Zero, 8, -Math.PI / 3, Math.PI / 6, Math.PI / 4)));
 
-    /// <summary>画面で新しく作るシーン。地球の上で、周りには何も無い状態（周りの光なし、周りを満たすものなし）から始める。露出は自動。</summary>
+    /// <summary>画面で新しく作るシーン。地球の上で、周りには何も無い状態（周りの光なし、周りを満たすものなし）から始める。露出の自動は切ってある。</summary>
     public static Scene CreateForViewing() => Create() is var scene
-        ? scene with { View = scene.View with { AutoExposure = true }, Gravity = new(0, 0, -StandardGravity) }
+        ? scene with { Gravity = new(0, 0, -StandardGravity) }
         : scene;
 
     /// <summary>地球の標準重力加速度 [m/s²]。</summary>
