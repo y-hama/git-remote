@@ -74,6 +74,21 @@ public static class Skills
     public static IReadOnlyList<Mind> Minds(Scene scene) =>
         [.. scene.InTreeOrder().Where(n => n.Skill is not null).Select(n => new Mind(LearnedPolicy.Parse(n.Skill!.Policy), Own(scene, n)))];
 
+    /// <summary>
+    /// 学んだ動きを持つ体の、置いた場所。学んだ時の水平の位置（Trained）と、そこから今の場所までのずれ（Offset）。
+    /// 体に持たせた動きでなければ null。
+    /// </summary>
+    public static ((float X, float Y) Offset, (float X, float Y) Trained)? Placement(Scene scene, Mind mind)
+    {
+        if (mind.Own is null || scene.InTreeOrder().FirstOrDefault(n => n.Skill is not null && mind.Own.ContainsKey(n.Id)) is not { Skill: { Parts: [var name, ..] } } body)
+            return null;
+        var unit = mind.Policy.Setup.Unit;
+        if (unit.InTreeOrder().FirstOrDefault(n => CodeNames.Full(unit, n.Id) == name) is not { } trained)
+            return null;
+        var (from, to) = (unit.WorldPose(trained.Id).Position, scene.WorldPose(body.Id).Position);
+        return (((float)(to.X - from.X), (float)(to.Y - from.Y)), ((float)from.X, (float)from.Y));
+    }
+
     /// <summary>code が動かす関節を持つ体が、学んだ動きを持っていれば、それ。複数あれば、動かす関節の多い体のもの。</summary>
     /// <exception cref="UserCodeException">コードを使えない。</exception>
     public static Inherited? Inherit(Accelerator accelerator, Scene unit, string code, Func<string, Mesh?> mesh)

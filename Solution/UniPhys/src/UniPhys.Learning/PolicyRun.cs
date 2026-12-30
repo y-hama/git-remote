@@ -125,7 +125,7 @@ public sealed class PolicyRun : IDisposable
                     World.KeepTally();
                     checks = new(scene);
                 }
-                run.Commands.Offer(agents.SelectMany(a => a.World.Commands.Select(c => (a.Name, c, a.Body))));
+                run.Commands.Offer(agents.SelectMany(a => a.World.Commands.Select(c => new OfferedCommand(a.Name, c, a.Body, a.Origin, a.Home))));
             }
             catch
             {
@@ -176,6 +176,9 @@ public sealed class PolicyRun : IDisposable
         private readonly ITrainer policy;
         private readonly CommandBoard board;
         public readonly Guid? Body;
+        /// <summary>学んだ時の場所から置いた場所までのずれと、学んだ時の体の水平の位置。体に持たせた動きでなければ、ずれは無い。</summary>
+        public readonly (float X, float Y) Origin;
+        public readonly (float X, float Y)? Home;
         public readonly string Name;
         private readonly MemoryBuffer1D<float, ILGPU.Stride1D.Dense> observed, states, actions, rewards;
         private readonly MemoryBuffer1D<int, ILGPU.Stride1D.Dense> ends;
@@ -201,6 +204,8 @@ public sealed class PolicyRun : IDisposable
             rewards = accelerator.Allocate1D<float>(1);
             ends = accelerator.Allocate1D<int>(1);
             Body = World.MovedBodies.FirstOrDefault();
+            if (Skills.Placement(scene, mind) is { } placed)
+                (Origin, Home) = (placed.Offset, placed.Trained);
         }
 
         public IEnumerable<(CommandSpec, (float, float, float), Guid?)> Marks() =>
@@ -213,7 +218,8 @@ public sealed class PolicyRun : IDisposable
                 World.Finish(rewards.View, ends.View);
             if (board.Steered(Name))
             {
-                var at = World.Posture().Center;
+                // 体が複数ある世界では、自分の体の位置を使う。
+                var at = World.Poses().Where(p => p.Id == Body).Select(p => (Vector3D?)p.Pose.Position).FirstOrDefault() ?? World.Posture().Center;
                 board.Steer(Name, ((float)at.X, (float)at.Y, (float)at.Z), (float)World.Time);
             }
             board.Apply(World, Name);
