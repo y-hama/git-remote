@@ -340,3 +340,25 @@ dt { color: var(--muted); white-space: nowrap; } dd { text-align: right; font-va
 .variations th:nth-child(1) { width: 30%; } .variations th:nth-child(2) { width: 17%; } .variations th:nth-child(3) { width: 17%; }
 .variations th:nth-child(6), .variations th:nth-child(7) { width: 6%; }
 .variations td input, .variations td input[list], .variations td select { width: 100%; }
+
+/* 設定のまとまりのボタンと、後ろを操作できる小窓 */
+.groups { display: flex; flex-direction: column; gap: 4px; padding: 6px 10px; }
+.group { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 10px; text-align: left; }
+.group .summary { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+.group.open { border-color: var(--focus); }
+.floating { position: fixed; z-index: 25; top: 70px; right: calc(var(--right) + 12px); width: 360px; max-width: calc(100vw - var(--right) - 24px); max-height: calc(100vh - 90px); display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 28px #000a; }
+.floating > header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--line); padding: 2px 6px 2px 0; }
+.floating > header h2 { font-size: 14px; }
+.floating .close { background: none; border-color: transparent; font-size: 16px; }
+.floating > .body { overflow: auto; min-height: 0; padding: 6px 0; }
+.floating.materials-editor { width: 640px; height: 520px; }
+.materials-editor > .body { display: grid; grid-template-columns: 210px minmax(0, 1fr); padding: 0; flex: 1; }
+.material-list { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-right: 1px solid var(--line); min-height: 0; }
+.material-list > .wide { flex: none; }
+.material-list > [role=listbox] { overflow: auto; min-height: 0; }
+.material-list .row { display: flex; justify-content: space-between; width: 100%; background: none; border-color: transparent; }
+.material-list .row.selected { background: var(--accent); }
+.material-form { overflow: auto; min-height: 0; padding: 8px 0; }
+.material-form > .field, .material-form > .material-table { padding-left: 10px; padding-right: 10px; }
+.material-form .tools { flex-wrap: wrap; padding-top: 8px; }
+.with-button { display: flex; gap: 6px; } .with-button select { flex: 1; }

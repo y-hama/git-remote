@@ -24,13 +24,17 @@
             }
             else if (Property.Kind == PropertyKind.KindMaterial)
             {
-                <select id="@id" data-testid="@id" disabled="@(!CanEdit)" value="@value.Text" @key="App.Refusals" @onchange="e => Set(new() { Text = e.Value!.ToString()! })">
-                    <option value="">@L["MaterialUnset"]</option>
-                    @foreach (var material in App.Scene!.Materials)
-                    {
-                        <option value="@material.Key">@L[material.Name]</option>
-                    }
-                </select>
+                <div class="with-button">
+                    @* 材質を加えた直後も、選んでいる値が正しく出るように、一覧が変われば作り直す。 *@
+                    <select id="@id" data-testid="@id" disabled="@(!CanEdit)" value="@value.Text" @key="@((App.Refusals, App.Scene!.Materials.Count))" @onchange="e => Set(new() { Text = e.Value!.ToString()! })">
+                        <option value="">@L["MaterialUnset"]</option>
+                        @foreach (var material in App.Scene.Materials)
+                        {
+                            <option value="@material.Key">@L[material.Name]</option>
+                        }
+                    </select>
+                    <button data-testid="material-editor-open" aria-haspopup="dialog" @onclick="() => App.ShowMaterialEditor(Node, Trait.Key, Property.Key)">@L["MaterialEditor"]</button>
+                </div>
                 <MaterialTable Material="@value.Text" />
             }
             else if (Property.Kind == PropertyKind.KindReference)

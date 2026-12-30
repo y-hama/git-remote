@@ -1,0 +1,20 @@
+@inherits AppComponent
+@* 後ろの画面を暗くせず、操作もできる小窓。設定を変えながら、描画の変わり方を見られる。 *@
+
+@if (App.Popup == Key)
+{
+    <div class="floating @Class" role="dialog" aria-label="@Title" data-testid="@($"popup-{Key}")">
+        <header>
+            <h2>@Title</h2>
+            <button class="close" data-testid="popup-close" title="@L["Close"]" aria-label="@L["Close"]" @onclick="() => App.ShowPopup(null)">×</button>
+        </header>
+        <div class="body">@ChildContent</div>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Key { get; set; } = "";
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string Class { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

@@ -1,0 +1,165 @@
+@inherits AppComponent
+@* 材質エディタ。材質の一覧から選んで値を見るか、下書きを作って保存する。保存した材質は、材質の欄の一覧から選べる。 *@
+
+<Popup Key="materials" Title="@L["MaterialEditor"]" Class="materials-editor">
+    @if (App.Scene is { } scene)
+    {
+        var picked = draft is null ? scene.Materials.FirstOrDefault(m => m.Key == selected) : null;
+        <div class="material-list">
+            <button class="wide" data-testid="material-add" disabled="@(!App.CanEdit)" @onclick="() => New(null)">@L["MaterialAdd"]</button>
+            <div role="listbox" aria-label="@L["MaterialEditor"]">
+                @foreach (var m in scene.Materials.OrderByDescending(m => m.Custom))
+                {
+                    var current = (draft?.Key ?? selected) == m.Key;
+                    <button role="option" class="row @(current ? "selected" : "")" aria-selected="@(current ? "true" : "false")" data-testid="@($"material-pick-{m.Key}")" @onclick="() => Pick(m.Key)">
+                        @L[m.Name] @if (m.Custom) { <span class="note">@L["MaterialOwn"]</span> }
+                    </button>
+                }
+            </div>
+        </div>
+        <div class="material-form">
+            @if (draft is { } d)
+            {
+                <div class="field">
+                    <label for="material-name">@L["MaterialName"]<InfoMark Text="@L["SceneMaterialsHint"]" /></label>
+                    <input id="material-name" data-testid="material-name" value="@d.Name.Ja" disabled="@(!App.CanEdit)" @onchange="e => Change(m => m.Name = new() { Ja = (string)e.Value!, En = (string)e.Value! })" />
+                </div>
+                <ValueEditor @key="@($"{d.Key}-density")" Id="material-density" Label="@L["MaterialDensity"]" Unit="density" Real="d.Density" Disabled="!App.CanEdit" OnReal="v => Change(m => m.Density = v)" />
+                <ValueEditor @key="@($"{d.Key}-young")" Id="material-young" Label="@L["MaterialYoung"]" Unit="pascal" Real="d.Young" Disabled="!App.CanEdit" OnReal="v => Change(m => m.Young = v)" />
+                <ValueEditor @key="@($"{d.Key}-poisson")" Id="material-poisson" Label="@L["MaterialPoisson"]" Unit="ratio" Real="d.Poisson" Disabled="!App.CanEdit" OnReal="v => Change(m => m.Poisson = v)" />
+                <ValueEditor @key="@($"{d.Key}-friction")" Id="material-friction" Label="@L["MaterialFriction"]" Unit="ratio" Real="d.HasFriction ? d.Friction : double.NaN" Disabled="!App.CanEdit" OnReal="v => Change(m => m.Friction = v)" />
+                <ValueEditor @key="@($"{d.Key}-static")" Id="material-static" Label="@L["MaterialStatic"]" Unit="ratio" Real="d.HasStaticFriction ? d.StaticFriction : double.NaN" Disabled="!App.CanEdit" OnReal="v => Change(m => m.StaticFriction = v)" />
+                @if (failure is not null)
+                {
+                    <p class="warning" data-testid="material-error">@failure</p>
+                }
+                @if (Unsaved)
+                {
+                    <p class="hint" data-testid="material-unsaved">@L["MaterialUnsaved"]</p>
+                }
+                <div class="tools">
+                    <button class="primary" data-testid="material-save" disabled="@(!App.CanEdit || !Unsaved)" @onclick="Save">@L["Save"]</button>
+                    @if (App.MaterialTarget is not null)
+                    {
+                        <button data-testid="material-use" disabled="@(!App.CanEdit)" @onclick="SaveAndUse">@L[Unsaved ? "MaterialSaveUse" : "MaterialUse"]</button>
+                    }
+                    @if (Saved is not null)
+                    {
+                        <button class="danger" data-testid="material-delete" disabled="@(!App.CanEdit)" @onclick="Delete">@L["MaterialDelete"]</button>
+                    }
+                </div>
+            }
+            else if (picked is not null)
+            {
+                <h3>@L[picked.Name]</h3>
+                <p class="hint">@L["MaterialBuiltIn"]</p>
+                <MaterialTable Material="@picked.Key" />
+                <div class="tools">
+                    <button data-testid="material-copy" disabled="@(!App.CanEdit)" @onclick="() => New(picked)">@L["MaterialCopy"]</button>
+                    @if (App.MaterialTarget is not null)
+                    {
+                        <button data-testid="material-use" disabled="@(!App.CanEdit)" @onclick="() => Use(picked.Key)">@L["MaterialUse"]</button>
+                    }
+                </div>
+            }
+            else
+            {
+                <p class="hint">@L["MaterialPickHint"]</p>
+            }
+        </div>
+    }
+</Popup>
+
+@code {
+    private static readonly UnitData ratio = new() { Symbol = "", SiPerUnit = 1 };
+    private static readonly UnitData density = new() { Symbol = "kg/m³", SiPerUnit = 1 };
+    private static readonly UnitData pascal = new() { Symbol = "Pa", SiPerUnit = 1 };
+
+    private string selected = "";
+    /// <summary>保存する前の、このシーンの材質。組み込みの材質を見ている時は null。</summary>
+    private MaterialData? draft;
+    private string? failure;
+    private bool opened;
+
+    private MaterialData? Saved => App.Scene?.Materials.FirstOrDefault(m => m.Custom && m.Key == draft?.Key);
+    private bool Unsaved => draft is not null && !draft.Equals(Saved);
+
+    protected override void OnInitialized()
+    {
+        // 描き直しより先に下書きを用意するため、先に登録する。
+        App.Changed += FollowTarget;
+        base.OnInitialized();
+    }
+
+    public override void Dispose()
+    {
+        App.Changed -= FollowTarget;
+        base.Dispose();
+    }
+
+    /// <summary>開いた時は、元の項目で選んでいる材質を出す。</summary>
+    private void FollowTarget()
+    {
+        var open = App.Popup == "materials";
+        if (open && !opened && App.MaterialTarget is { } t
+            && App.Node(t.Node)?.Traits.FirstOrDefault(x => x.Key == t.Trait)?.Values[t.Property].Text is { Length: > 0 } key)
+            Pick(key);
+        opened = open;
+    }
+
+    private void Pick(string key)
+    {
+        (selected, failure) = (key, null);
+        draft = App.Scene?.Materials.FirstOrDefault(m => m.Custom && m.Key == key)?.Clone();
+    }
+
+    private void New(MaterialData? from)
+    {
+        var n = 1;
+        while (App.Scene!.Materials.Any(m => m.Key == $"m{n}")) n++;
+        var name = from is null ? $"{L["MaterialNew"]} {n}" : string.Format(L["MaterialCopyName"], L[from.Name]);
+        draft = from?.Clone() ?? new() { Density = 1000, Young = 1e9, Poisson = 0.3 };
+        (draft.Key, draft.Name, draft.Custom) = ($"m{n}", new() { Ja = name, En = name }, true);
+        (selected, failure) = (draft.Key, null);
+    }
+
+    private Task<Result?> Change(Action<MaterialData> change)
+    {
+        change(draft!);
+        failure = null;
+        StateHasChanged();
+        return Task.FromResult<Result?>(null);
+    }
+
+    private async Task<bool> Save()
+    {
+        if (!Unsaved)
+            return true;
+        var item = draft!.Clone();
+        // Edit が結果を返すのは、値が誤りで断られた時だけ。ほかの理由の失敗は、画面の通知に出る。
+        var refused = await App.Edit(() => [new EditItem { SetMaterial = item }]);
+        failure = refused is null ? null : L[refused.Message];
+        return refused is null;
+    }
+
+    private async Task SaveAndUse()
+    {
+        if (await Save())
+            await Use(draft!.Key);
+    }
+
+    private async Task Use(string key)
+    {
+        if (App.MaterialTarget is not { } t)
+            return;
+        var targets = App.EditTargets(t.Node, n => n.Traits.Any(x => x.Key == t.Trait));
+        await App.Edit(() => targets.Select(id => new EditItem { SetProperty = new() { Id = id, Trait = t.Trait, Property = t.Property, Value = new() { Text = key } } }));
+    }
+
+    private async Task Delete()
+    {
+        var key = draft!.Key;
+        await App.Edit(new EditItem { RemoveMaterial = key });
+        (draft, selected) = (null, "");
+    }
+}
