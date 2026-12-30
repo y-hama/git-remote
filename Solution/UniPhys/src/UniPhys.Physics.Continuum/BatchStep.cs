@@ -845,7 +845,8 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
             shared |= Shares(c, i);
         // 柔らかい解は答えが1つなので、前の刻みの自分の答えから始める。硬い解から始めると、止まっている物でも
         // 毎回、柔らかさの分を行き来して、繰り返しを使い切る。硬い解は、これまでと同じく柔らかい解から始める。
-        if (shared)
+        // 単精度（学習）では、この始め方をすると車の走行で倍精度の答えから 0.2 mm 離れる（原因は未特定）ので、倍精度だけで使う。
+        if (shared && TReal.Epsilon < N(1e-10))
             for (var i = 0; i < count; i++)
                 for (var k = 0; k < 3; k++)
                     c.W(Contact(c, i) + 15 + k, c.W(Contact(c, i) + 21 + k));
