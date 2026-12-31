@@ -15,9 +15,9 @@ public static class Kernels
 {
     public static Action<Index1D, T1> LoadKernel<T1>(this Accelerator accelerator, Action<Index1D, T1> kernel) where T1 : struct
     {
-        Action<Index1D, T1> run = accelerator.AcceleratorType == AcceleratorType.CPU
+        Action<Index1D, T1> run = KernelLoads.Time<Action<Index1D, T1>>(Name(kernel), () => accelerator.AcceleratorType == AcceleratorType.CPU
             ? (index, a1) => Run(index.X, i => kernel(i, a1))
-            : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1>(kernel);
+            : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1>(kernel));
         var name = Name(kernel);
         return (index, a1) =>
         {
@@ -33,9 +33,9 @@ public static class Kernels
     }
     public static Action<Index1D, T1, T2> LoadKernel<T1, T2>(this Accelerator accelerator, Action<Index1D, T1, T2> kernel) where T1 : struct where T2 : struct
     {
-        Action<Index1D, T1, T2> run = accelerator.AcceleratorType == AcceleratorType.CPU
+        Action<Index1D, T1, T2> run = KernelLoads.Time<Action<Index1D, T1, T2>>(Name(kernel), () => accelerator.AcceleratorType == AcceleratorType.CPU
             ? (index, a1, a2) => Run(index.X, i => kernel(i, a1, a2))
-            : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2>(kernel);
+            : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2>(kernel));
         var name = Name(kernel);
         return (index, a1, a2) =>
         {
@@ -51,9 +51,9 @@ public static class Kernels
     }
     public static Action<Index1D, T1, T2, T3> LoadKernel<T1, T2, T3>(this Accelerator accelerator, Action<Index1D, T1, T2, T3> kernel) where T1 : struct where T2 : struct where T3 : struct
     {
-        Action<Index1D, T1, T2, T3> run = accelerator.AcceleratorType == AcceleratorType.CPU
+        Action<Index1D, T1, T2, T3> run = KernelLoads.Time<Action<Index1D, T1, T2, T3>>(Name(kernel), () => accelerator.AcceleratorType == AcceleratorType.CPU
             ? (index, a1, a2, a3) => Run(index.X, i => kernel(i, a1, a2, a3))
-            : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2, T3>(kernel);
+            : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2, T3>(kernel));
         var name = Name(kernel);
         return (index, a1, a2, a3) =>
         {
@@ -69,9 +69,9 @@ public static class Kernels
     }
     public static Action<Index1D, T1, T2, T3, T4> LoadKernel<T1, T2, T3, T4>(this Accelerator accelerator, Action<Index1D, T1, T2, T3, T4> kernel) where T1 : struct where T2 : struct where T3 : struct where T4 : struct
     {
-        Action<Index1D, T1, T2, T3, T4> run = accelerator.AcceleratorType == AcceleratorType.CPU
+        Action<Index1D, T1, T2, T3, T4> run = KernelLoads.Time<Action<Index1D, T1, T2, T3, T4>>(Name(kernel), () => accelerator.AcceleratorType == AcceleratorType.CPU
             ? (index, a1, a2, a3, a4) => Run(index.X, i => kernel(i, a1, a2, a3, a4))
-            : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2, T3, T4>(kernel);
+            : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2, T3, T4>(kernel));
         var name = Name(kernel);
         return (index, a1, a2, a3, a4) =>
         {
@@ -87,9 +87,9 @@ public static class Kernels
     }
     public static Action<Index1D, T1, T2, T3, T4, T5> LoadKernel<T1, T2, T3, T4, T5>(this Accelerator accelerator, Action<Index1D, T1, T2, T3, T4, T5> kernel) where T1 : struct where T2 : struct where T3 : struct where T4 : struct where T5 : struct
     {
-        Action<Index1D, T1, T2, T3, T4, T5> run = accelerator.AcceleratorType == AcceleratorType.CPU
+        Action<Index1D, T1, T2, T3, T4, T5> run = KernelLoads.Time<Action<Index1D, T1, T2, T3, T4, T5>>(Name(kernel), () => accelerator.AcceleratorType == AcceleratorType.CPU
             ? (index, a1, a2, a3, a4, a5) => Run(index.X, i => kernel(i, a1, a2, a3, a4, a5))
-            : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2, T3, T4, T5>(kernel);
+            : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2, T3, T4, T5>(kernel));
         var name = Name(kernel);
         return (index, a1, a2, a3, a4, a5) =>
         {
@@ -105,9 +105,9 @@ public static class Kernels
     }
     public static Action<Index1D, T1, T2, T3, T4, T5, T6> LoadKernel<T1, T2, T3, T4, T5, T6>(this Accelerator accelerator, Action<Index1D, T1, T2, T3, T4, T5, T6> kernel) where T1 : struct where T2 : struct where T3 : struct where T4 : struct where T5 : struct where T6 : struct
     {
-        Action<Index1D, T1, T2, T3, T4, T5, T6> run = accelerator.AcceleratorType == AcceleratorType.CPU
+        Action<Index1D, T1, T2, T3, T4, T5, T6> run = KernelLoads.Time<Action<Index1D, T1, T2, T3, T4, T5, T6>>(Name(kernel), () => accelerator.AcceleratorType == AcceleratorType.CPU
             ? (index, a1, a2, a3, a4, a5, a6) => Run(index.X, i => kernel(i, a1, a2, a3, a4, a5, a6))
-            : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2, T3, T4, T5, T6>(kernel);
+            : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2, T3, T4, T5, T6>(kernel));
         var name = Name(kernel);
         return (index, a1, a2, a3, a4, a5, a6) =>
         {
@@ -123,9 +123,9 @@ public static class Kernels
     }
     public static Action<Index1D, T1, T2, T3, T4, T5, T6, T7> LoadKernel<T1, T2, T3, T4, T5, T6, T7>(this Accelerator accelerator, Action<Index1D, T1, T2, T3, T4, T5, T6, T7> kernel) where T1 : struct where T2 : struct where T3 : struct where T4 : struct where T5 : struct where T6 : struct where T7 : struct
     {
-        Action<Index1D, T1, T2, T3, T4, T5, T6, T7> run = accelerator.AcceleratorType == AcceleratorType.CPU
+        Action<Index1D, T1, T2, T3, T4, T5, T6, T7> run = KernelLoads.Time<Action<Index1D, T1, T2, T3, T4, T5, T6, T7>>(Name(kernel), () => accelerator.AcceleratorType == AcceleratorType.CPU
             ? (index, a1, a2, a3, a4, a5, a6, a7) => Run(index.X, i => kernel(i, a1, a2, a3, a4, a5, a6, a7))
-            : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2, T3, T4, T5, T6, T7>(kernel);
+            : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2, T3, T4, T5, T6, T7>(kernel));
         var name = Name(kernel);
         return (index, a1, a2, a3, a4, a5, a6, a7) =>
         {
@@ -141,9 +141,9 @@ public static class Kernels
     }
     public static Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8> LoadKernel<T1, T2, T3, T4, T5, T6, T7, T8>(this Accelerator accelerator, Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8> kernel) where T1 : struct where T2 : struct where T3 : struct where T4 : struct where T5 : struct where T6 : struct where T7 : struct where T8 : struct
     {
-        Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8> run = accelerator.AcceleratorType == AcceleratorType.CPU
+        Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8> run = KernelLoads.Time<Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8>>(Name(kernel), () => accelerator.AcceleratorType == AcceleratorType.CPU
             ? (index, a1, a2, a3, a4, a5, a6, a7, a8) => Run(index.X, i => kernel(i, a1, a2, a3, a4, a5, a6, a7, a8))
-            : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2, T3, T4, T5, T6, T7, T8>(kernel);
+            : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2, T3, T4, T5, T6, T7, T8>(kernel));
         var name = Name(kernel);
         return (index, a1, a2, a3, a4, a5, a6, a7, a8) =>
         {
@@ -159,9 +159,9 @@ public static class Kernels
     }
     public static Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9> LoadKernel<T1, T2, T3, T4, T5, T6, T7, T8, T9>(this Accelerator accelerator, Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9> kernel) where T1 : struct where T2 : struct where T3 : struct where T4 : struct where T5 : struct where T6 : struct where T7 : struct where T8 : struct where T9 : struct
     {
-        Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9> run = accelerator.AcceleratorType == AcceleratorType.CPU
+        Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9> run = KernelLoads.Time<Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9>>(Name(kernel), () => accelerator.AcceleratorType == AcceleratorType.CPU
             ? (index, a1, a2, a3, a4, a5, a6, a7, a8, a9) => Run(index.X, i => kernel(i, a1, a2, a3, a4, a5, a6, a7, a8, a9))
-            : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9>(kernel);
+            : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9>(kernel));
         var name = Name(kernel);
         return (index, a1, a2, a3, a4, a5, a6, a7, a8, a9) =>
         {
@@ -177,9 +177,9 @@ public static class Kernels
     }
     public static Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10> LoadKernel<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10>(this Accelerator accelerator, Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10> kernel) where T1 : struct where T2 : struct where T3 : struct where T4 : struct where T5 : struct where T6 : struct where T7 : struct where T8 : struct where T9 : struct where T10 : struct
     {
-        Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10> run = accelerator.AcceleratorType == AcceleratorType.CPU
+        Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10> run = KernelLoads.Time<Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10>>(Name(kernel), () => accelerator.AcceleratorType == AcceleratorType.CPU
             ? (index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10) => Run(index.X, i => kernel(i, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10))
-            : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10>(kernel);
+            : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10>(kernel));
         var name = Name(kernel);
         return (index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10) =>
         {
@@ -195,9 +195,9 @@ public static class Kernels
     }
     public static Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11> LoadKernel<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11>(this Accelerator accelerator, Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11> kernel) where T1 : struct where T2 : struct where T3 : struct where T4 : struct where T5 : struct where T6 : struct where T7 : struct where T8 : struct where T9 : struct where T10 : struct where T11 : struct
     {
-        Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11> run = accelerator.AcceleratorType == AcceleratorType.CPU
+        Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11> run = KernelLoads.Time<Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11>>(Name(kernel), () => accelerator.AcceleratorType == AcceleratorType.CPU
             ? (index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11) => Run(index.X, i => kernel(i, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11))
-            : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11>(kernel);
+            : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11>(kernel));
         var name = Name(kernel);
         return (index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11) =>
         {
@@ -213,9 +213,9 @@ public static class Kernels
     }
     public static Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12> LoadKernel<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12>(this Accelerator accelerator, Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12> kernel) where T1 : struct where T2 : struct where T3 : struct where T4 : struct where T5 : struct where T6 : struct where T7 : struct where T8 : struct where T9 : struct where T10 : struct where T11 : struct where T12 : struct
     {
-        Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12> run = accelerator.AcceleratorType == AcceleratorType.CPU
+        Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12> run = KernelLoads.Time<Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12>>(Name(kernel), () => accelerator.AcceleratorType == AcceleratorType.CPU
             ? (index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12) => Run(index.X, i => kernel(i, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12))
-            : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12>(kernel);
+            : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12>(kernel));
         var name = Name(kernel);
         return (index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12) =>
         {
@@ -231,9 +231,9 @@ public static class Kernels
     }
     public static Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13> LoadKernel<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13>(this Accelerator accelerator, Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13> kernel) where T1 : struct where T2 : struct where T3 : struct where T4 : struct where T5 : struct where T6 : struct where T7 : struct where T8 : struct where T9 : struct where T10 : struct where T11 : struct where T12 : struct where T13 : struct
     {
-        Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13> run = accelerator.AcceleratorType == AcceleratorType.CPU
+        Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13> run = KernelLoads.Time<Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13>>(Name(kernel), () => accelerator.AcceleratorType == AcceleratorType.CPU
             ? (index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13) => Run(index.X, i => kernel(i, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13))
-            : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13>(kernel);
+            : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13>(kernel));
         var name = Name(kernel);
         return (index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13) =>
         {
@@ -249,9 +249,9 @@ public static class Kernels
     }
     public static Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14> LoadKernel<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14>(this Accelerator accelerator, Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14> kernel) where T1 : struct where T2 : struct where T3 : struct where T4 : struct where T5 : struct where T6 : struct where T7 : struct where T8 : struct where T9 : struct where T10 : struct where T11 : struct where T12 : struct where T13 : struct where T14 : struct
     {
-        Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14> run = accelerator.AcceleratorType == AcceleratorType.CPU
+        Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14> run = KernelLoads.Time<Action<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14>>(Name(kernel), () => accelerator.AcceleratorType == AcceleratorType.CPU
             ? (index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14) => Run(index.X, i => kernel(i, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14))
-            : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14>(kernel);
+            : accelerator.LoadAutoGroupedStreamKernel<Index1D, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14>(kernel));
         var name = Name(kernel);
         return (index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14) =>
         {

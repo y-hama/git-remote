@@ -125,22 +125,27 @@ public sealed partial class RayTracer
         }
     }
 
+    private void LoadSoftenKernels()
+    {
+        soften ??= accelerator.LoadKernel<int, int, float, CameraData, ArrayView<Float3>, ArrayView<int>, ArrayView<float>, ArrayView<Float3>, ArrayView<Float3>, ArrayView<Float3>>(SoftenBlock);
+        placed ??= accelerator.LoadKernel<int, CameraData, ArrayView<float>, ArrayView<Float3>>(PlaceBlock);
+    }
+
     /// <summary>間接光の平均 bounced を、同じ面の近くの画素と均す。面の境目と、物の境目は越えない。</summary>
     /// <param name="passes">均す回数。1回ごとに、届く範囲が倍になる。</param>
     private ArrayView<Float3> Soften(int blocks, CameraData view, ArrayView<Float3> light, float weight, int passes)
     {
-        soften ??= accelerator.LoadKernel<int, int, float, CameraData, ArrayView<Float3>, ArrayView<int>, ArrayView<float>, ArrayView<Float3>, ArrayView<Float3>, ArrayView<Float3>>(SoftenBlock);
+        LoadSoftenKernels();
         softA ??= accelerator.Allocate1D<Float3>(color!.Length);
         softB ??= accelerator.Allocate1D<Float3>(color!.Length);
         // 画素に見えている点の位置。均す時に何度も使うので、先に1回だけ求める。
-        placed ??= accelerator.LoadKernel<int, CameraData, ArrayView<float>, ArrayView<Float3>>(PlaceBlock);
         places ??= accelerator.Allocate1D<Float3>(color!.Length);
-        placed(blocks, blockSize, view, depth!.View, places.View);
+        placed!(blocks, blockSize, view, depth!.View, places.View);
         var from = light;
         for (var pass = 0; pass < passes; pass++)
         {
             var to = pass % 2 == 0 ? softA.View : softB.View;
-            soften(blocks, blockSize, 1 << pass, pass == 0 ? weight : 1f, view, from, ids!.View, depth!.View, normal!.View, places.View, to);
+            soften!(blocks, blockSize, 1 << pass, pass == 0 ? weight : 1f, view, from, ids!.View, depth!.View, normal!.View, places.View, to);
             from = to;
         }
         return from;

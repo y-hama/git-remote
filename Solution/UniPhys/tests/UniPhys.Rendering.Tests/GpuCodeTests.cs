@@ -34,3 +34,20 @@ public class GpuCodeTests
         }
     }
 }
+
+/// <summary>画面の初めの画像で使うカーネルは、描く前の準備で読み込み終えている。GPU では、描画のスレッドで変換すると、その間は画面も計算も止まる。</summary>
+public class KernelPreparationTests
+{
+    [Fact]
+    public void The_first_picture_loads_no_kernel_after_preparation()
+    {
+        using var devices = new ComputeDevices(true);
+        using var tracer = new RayTracer(devices.AcceleratorFor(DeviceRole.Rendering), _ => null);
+        tracer.PrepareSmoothing();
+        var path = Path.Combine(AppContext.BaseDirectory, "../../../../../scenes/mb-water-cone.uniphys.json");
+        var scene = UniPhys.Core.SceneSerializer.Load(path, out _);
+        var before = KernelLoads.OnThisThread;
+        tracer.Render(scene, Camera.Of(scene), 64, 36, smooth: true);
+        Assert.True(before == KernelLoads.OnThisThread, string.Join(",", KernelLoads.Done.TakeLast(KernelLoads.OnThisThread - before).Select(k => k.Name)));
+    }
+}

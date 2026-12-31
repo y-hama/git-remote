@@ -25,28 +25,33 @@ public sealed partial class RayTracer
     private MemoryBuffer1D<Float3, Stride1D.Dense>? reflected;
     private MemoryBuffer1D<float, Stride1D.Dense>? variance;
 
-    /// <summary>映り込みを求めてノイズを除き、映り込み抜きで描いた画像に加える。</summary>
-    private void DenoiseGloss(int blocks, CameraData view, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> table)
+    private void LoadGlossKernels()
     {
         reflect ??= accelerator.LoadKernel<int, CameraData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<int>, ArrayView<Float3>, ArrayView<float>>(ReflectBlock);
         level ??= accelerator.LoadKernel<int, int, CameraData, ArrayView<ShapeData>, ArrayView<Float3>, ArrayView<Float3>, ArrayView<int>, ArrayView<float>, ArrayView<Float3>, ArrayView<Float3>>(LevelBlock);
         prepare ??= accelerator.LoadKernel<int, int, ArrayView<Float3>, ArrayView<float>, ArrayView<int>, ArrayView<Float3>>(GuideToneBlock);
-        toneGuide ??= accelerator.Allocate1D<Float3>(color!.Length);
         brighten ??= accelerator.LoadKernel<int, float, ArrayView<Float3>, ArrayView<uint>, ArrayView<Float3>>(BrightenBlock);
+    }
+
+    /// <summary>映り込みを求めてノイズを除き、映り込み抜きで描いた画像に加える。</summary>
+    private void DenoiseGloss(int blocks, CameraData view, ArrayView<ShapeData> shapes, ArrayView<LightData> lights, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> table)
+    {
+        LoadGlossKernels();
+        toneGuide ??= accelerator.Allocate1D<Float3>(color!.Length);
         reflected ??= accelerator.Allocate1D<Float3>(color!.Length);
         variance ??= accelerator.Allocate1D<float>(color!.Length);
         softA ??= accelerator.Allocate1D<Float3>(color!.Length);
         softB ??= accelerator.Allocate1D<Float3>(color!.Length);
-        reflect(blocks, blockSize, view with { GlossRays = 0 }, shapes, lights, nodes, triangles, table, ids!.View, reflected.View, variance.View);
-        prepare(blocks, blockSize, view.Width, reflected.View, variance.View, ids.View, toneGuide.View);
+        reflect!(blocks, blockSize, view with { GlossRays = 0 }, shapes, lights, nodes, triangles, table, ids!.View, reflected.View, variance.View);
+        prepare!(blocks, blockSize, view.Width, reflected.View, variance.View, ids.View, toneGuide.View);
         var from = reflected.View;
         for (var pass = 0; pass < 3; pass++)
         {
             var to = pass % 2 == 0 ? softA.View : softB.View;
-            level(blocks, blockSize, 1 << pass, view, shapes, from, toneGuide.View, ids.View, depth!.View, normal!.View, to);
+            level!(blocks, blockSize, 1 << pass, view, shapes, from, toneGuide.View, ids.View, depth!.View, normal!.View, to);
             from = to;
         }
-        brighten(blocks, blockSize, 1f, from, color!.View, excess!.View);
+        brighten!(blocks, blockSize, 1f, from, color!.View, excess!.View);
     }
 
     private static void ReflectBlock(Index1D block, int size, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights,

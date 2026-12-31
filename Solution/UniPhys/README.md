@@ -20,6 +20,7 @@
 | --- | --- | --- |
 | ビルドだけ | `build.bat` | `scripts/build.sh` |
 | 起動だけ | `run.bat` | `scripts/run.sh` |
+| 何に時間がかかり、GPU がいつ働くかを1シーンで調べる（ビルドから） | `scripts\diagnose.bat` をダブルクリック | `dotnet UniPhys.Backend.dll --diagnose=シーン --out=報告` |
 | デモの速さを測る（画面は開かない） | `run.bat -Speed` | `scripts/run.sh --speed` |
 | 同じデモをたくさん並べた時の速さを測る（画面は開かない） | `run.bat -Many` | `scripts/run.sh --many` |
 | 速さと、GPU と CPU の結果の一致をまとめて測り、前回と比べる報告を作る（ビルドから）。省くと代表のシーンだけを短く測り、`all` ですべて測る | `scripts\measure.bat` をダブルクリック（すべては `scripts\measure.bat all`） | `scripts/run.sh --measure`（すべては `--measure all`） |

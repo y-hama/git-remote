@@ -2,7 +2,7 @@
 # 画面を開かずに、デモの速さを測る: run.bat -Speed [シーンの名前の一部] [-Cpu]
 # 同じデモをたくさん並べた時の速さを測る: run.bat -Many [シーンの名前の一部] [-Cpu]
 # 速さと、GPU と CPU の結果の一致をまとめて測り、前回と比べる報告を作る: run.bat -Measure [all | シーンの名前の一部]（省くと代表のシーンだけを短く測る。scripts\measure.bat はビルドから行う）
-param([string]$Scene = "", [switch]$Cpu, [switch]$NoBrowser, [switch]$Speed, [switch]$Many, [switch]$Measure)
+param([string]$Scene = "", [switch]$Cpu, [switch]$NoBrowser, [switch]$Speed, [switch]$Many, [switch]$Measure, [switch]$Diagnose)
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
@@ -67,6 +67,16 @@ $changed = Get-ChildItem src, config -Recurse -File |
 if ($changed) {
     Write-Host "注意: 前回のビルドの後に、ソースが変わっています。新しい内容を使うには、この画面を閉じて build.bat を実行してください。" -ForegroundColor Yellow
     if (-not [Console]::IsInputRedirected) { $null = Read-Host "前回ビルドしたまま起動するには、Enter を押してください" }
+}
+
+if ($Diagnose) {
+    $report = Join-Path ([Environment]::GetFolderPath("LocalApplicationData")) "UniPhys\diagnose.txt"
+    New-Item -ItemType Directory -Force (Split-Path $report) | Out-Null
+    Remove-Item $report -ErrorAction SilentlyContinue
+    & dotnet "src/UniPhys.Backend/bin/Release/net10.0/UniPhys.Backend.dll" "--contentRoot=$root/src/UniPhys.Backend" "--folder=$root/scenes" "--cpu=$($Cpu.IsPresent)" "--diagnose=$Scene" "--out=$report"
+    $result = $LASTEXITCODE
+    if (Test-Path $report) { Start-Process notepad.exe $report }
+    exit $result
 }
 
 if ($Measure) {
