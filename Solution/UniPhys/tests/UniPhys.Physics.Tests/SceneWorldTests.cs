@@ -384,8 +384,9 @@ public sealed class SceneWorldTests : IDisposable
         Box("fixed", new(0, 0, -0.05), new(1.2, 0.8, 0.1), 2000);
         foreach (var side in new[] { -1, 1 })
         {
-            Box("fixed", new(side * 0.55, 0, 0.2), new(0.1, 0.6, 0.4), 2000);
-            Box("fixed", new(0, side * 0.35, 0.2), new(1.2, 0.1, 0.4), 2000);
+            // 壁は水面より高くする。ふちまで満たすと、わずかな波で水がこぼれる。
+            Box("fixed", new(side * 0.55, 0, 0.25), new(0.1, 0.6, 0.5), 2000);
+            Box("fixed", new(0, side * 0.35, 0.25), new(1.2, 0.1, 0.5), 2000);
         }
         Box("fluid", new(0, 0, 0.2), new(1, 0.6, 0.4), 998);
         var body = Box("rigid", new(0.013, -0.007, 0.2), new(0.18, 0.15, 0.18), 998);
@@ -394,6 +395,42 @@ public sealed class SceneWorldTests : IDisposable
             world.Step();
         // 浮力が 1% 足りないと、0.5 秒で約 1 cm 沈む。
         Near(new(0.013, -0.007, 0.2), world.Motion(body).Center, 0.002);
+    }
+
+    /// <summary>
+    /// 床の端より広がった水は、見えない壁で止まらずに落ち、下に何も無ければ場面の外へ出る。2つ置いた水は1つになり、
+    /// 外へ出た分を含めた水の量は変わらない。
+    /// </summary>
+    [Fact]
+    public void Water_spreads_past_the_edge_of_a_floor_and_keeps_its_amount()
+    {
+        scene = Scene.Create();
+        Edit(new SceneEdit.SetGravity(new(0, 0, -9.80665)));
+        Guid Box(string model, Vector3D at, Vector3D size)
+        {
+            var id = Add("box", at, model);
+            Edit(new SceneEdit.SetProperty(id, TraitKeys.Shape, "size", new PropertyValue.Vector(size)));
+            return id;
+        }
+        Box("fixed", new(0, 0, -0.03), new(0.3, 0.3, 0.06));
+        var water = Box("fluid", new(-0.04, 0, 0.06), new(0.08, 0.08, 0.12));
+        var raised = Box("fluid", new(0.05, 0, 0.16), new(0.08, 0.08, 0.08));
+        using var world = new SceneWorld(scene, Accelerator, _ => null, Coarse with { WaterCells = 3000 });
+        var first = world.Look();
+        var mass = first.Bodies[water].Mass;
+        Assert.Equal(998.2 * (0.08 * 0.08 * 0.12 + 0.08 * 0.08 * 0.08), mass, mass * 0.03);
+        // 2つ目の水は1つ目の表面に含まれるので、元の形は描かない。
+        Assert.Contains(raised, first.Absent);
+        Assert.DoesNotContain(((SceneObject)first.Place(scene).Nodes[raised]).Traits, t => t.Key == TraitKeys.Shape);
+        for (var t = 0.0; t < 0.45; t += world.TimeStep)
+            world.Step();
+        var view = world.Look();
+        Assert.Null(world.Halt);
+        Assert.Equal(mass, view.Bodies[water].Mass, mass * 0.01);
+        // 床の幅は 0.3 m。水は端を越えて、床の下まで落ちている。
+        var surface = view.Surfaces[water].Vertices;
+        Assert.Contains(surface, p => Math.Abs(p.X) > 0.15 || Math.Abs(p.Y) > 0.15);
+        Assert.Contains(surface, p => p.Z < -0.01);
     }
 
     private void Material(Guid id, double density, double young) => Edit(new SceneEdit.SetProperty(id, TraitKeys.Dynamics, "density", new PropertyValue.Real(density)),
@@ -694,8 +731,9 @@ public sealed class SceneWorldTests : IDisposable
         Edit(new SceneEdit.SetProperty(Add("sphere", new(0, 0, 0.4), "elastic"), TraitKeys.Shape, "radius", new PropertyValue.Real(0.005)));
         Assert.ThrowsAny<Exception>(() => World().Dispose());
         scene = held;
-        Add("box", new(0, 0, 0.4), "fluid");
-        Assert.Contains("only one fluid", Refusal());
+        var oil = Add("box", new(0, 0, 0.4), "fluid");
+        Edit(new SceneEdit.SetProperty(oil, TraitKeys.Dynamics, "density", new PropertyValue.Real(800)));
+        Assert.Contains("cannot be combined yet", Refusal());
         scene = empty;
         Pool(0.002);
         Assert.Contains("too thin", Refusal());
@@ -969,6 +1007,12 @@ public sealed class SceneWorldTests : IDisposable
         Wall(-0.11, 0.1, 0.02, 0.2);
         Wall(0.11, 0.1, 0.02, 0.2);
         Wall(0, 0.14, 0.01, 0.22);
+        // 手前と奥の壁。
+        foreach (var sign in new[] { -1, 1 })
+        {
+            var side2 = Add("box", new(0, sign * (depth / 2 + 0.01), 0.11), "fixed");
+            Edit(new SceneEdit.SetProperty(side2, TraitKeys.Shape, "size", new PropertyValue.Vector(new(0.24, 0.02, 0.3))));
+        }
         var water = Add("box", new(0, 0, level / 2), "fluid");
         Edit(new SceneEdit.SetProperty(water, TraitKeys.Shape, "size", new PropertyValue.Vector(new(0.2, depth, level))));
         var gas = Add("box", new(-0.0525, 0, tall / 2), "fixed");
