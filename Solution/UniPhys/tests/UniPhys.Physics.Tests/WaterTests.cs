@@ -166,6 +166,39 @@ public sealed class WaterTests : IDisposable
         Assert.InRange(slip, -0.02, 0.02);
     }
 
+    /// <summary>
+    /// 条件で置き場所が決まる固体は、止まっている間は動かない固体に数えて、塞ぐ割合を使い回す。水の動きは固定の固体と同じで、
+    /// 取り除くと、空いた所へ水が入り、水の量は変わらない。
+    /// </summary>
+    [Fact]
+    public void A_partition_at_rest_acts_like_a_fixed_one_and_frees_its_space_when_removed()
+    {
+        const int cells = 12;
+        (WaterSolver<float, Fp32> Solver, WaterBody Wall) Make(bool held)
+        {
+            var box = FreeBodies.Box(new(0.1, 0.6, 0.6), 1000, new(0.5, 0.5, 0.5));
+            var wall = new WaterBody(box.Shape.Distance, box.Shape.Min, box.Shape.Max, 0, default) { Held = held, Position = box.Shape.Position };
+            var bodies = new Placed(wall);
+            return (Together(new(cells, cells, cells, 1.0 / cells, FluidEdge.Wall, FluidEdge.Wall, FluidEdge.Wall), FluidMaterial.Water,
+                p => p.X < 0.4 && p.Z < 0.6 ? 1 : 0, _ => Vector3D.Zero, new(0, 0, -9.81), bodies), wall);
+        }
+        var (resting, partition) = Make(true);
+        var (firm, _) = Make(false);
+        using (resting)
+        using (firm)
+        {
+            resting.Step(20);
+            firm.Step(20);
+            Assert.Equal(firm.Read(), resting.Read());
+
+            var mass = resting.Totals()[0].Mass;
+            partition.Position = new(0, 0, -100);
+            resting.Step(40);
+            Assert.InRange(resting.Totals()[0].Mass / mass - 1, -1e-5, 1e-5);
+            Assert.Contains(resting.Read().Where((_, i) => i % cells >= cells / 2 + 2), x => x.Density > 500);
+        }
+    }
+
     /// <summary>水に落ちた軽い箱は、一度沈んでから浮き上がる。重い箱は沈み続ける。</summary>
     [Theory]
     [InlineData(300, 1)]
@@ -196,5 +229,13 @@ public sealed class WaterTests : IDisposable
         solver.RunUntil(time);
         Assert.InRange(Height() - (start + speed * time - WaterScenarios.Gravity * time * time / 2), -0.03, 0.03);
         Assert.InRange(solver.Totals()[0].Mass / mass - 1, -1e-5, 1e-5);
+    }
+
+    /// <summary>置いた所から自分では動かない固体。</summary>
+    private sealed class Placed(WaterBody body) : IWaterBodies
+    {
+        public IReadOnlyList<WaterBody> Bodies { get; } = [body];
+        public void Push(int index, Vector3D impulse, Vector3D turn) { }
+        public void Advance(double time) { }
     }
 }

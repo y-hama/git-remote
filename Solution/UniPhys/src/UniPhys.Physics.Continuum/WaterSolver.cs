@@ -246,6 +246,9 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
     /// <summary>今の時刻より後の分として、まだ固体に渡していない力積。こうすると、固体の速度がいつも今の時刻の値になる。</summary>
     private readonly Twist[] pending;
     private readonly WaterMotion<T>[] motionValues;
+    /// <summary>固体ごとの、前に見た姿勢と、同じ姿勢が続いた回数。</summary>
+    private readonly (Vector3D Position, QuaternionD Orientation)[] posed;
+    private readonly int[] calm;
     private readonly MemoryBuffer1D<WaterMotion<T>, Stride1D.Dense> motions;
     /// <summary>今の、塞がれていない部分と、動かない固体だけで求めたもの。</summary>
     private readonly MemoryBuffer1D<WaterGap<T>, Stride1D.Dense> gaps, still;
@@ -390,6 +393,8 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
         evict = accelerator.LoadKernel<int, WaterRules<T>, WaterSolids<T>, ArrayView<WaterState<T>>, ArrayView<WaterState<T>>>(EvictBlock);
         var count = bodies.Count;
         (motionValues, var table) = Tables();
+        posed = new (Vector3D, QuaternionD)[count];
+        calm = new int[count];
         motions = accelerator.Allocate1D(count > 0 ? motionValues : new WaterMotion<T>[1]);
         distances = accelerator.Allocate1D(count > 0 ? table : new T[1]);
         gaps = accelerator.Allocate1D<WaterGap<T>>(count > 0 || soft is not null ? grid.Cells : 1);
@@ -792,8 +797,9 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
     /// <param name="first">初めてか。動かない固体の分は、初めに1度だけ求める。</param>
     private void Place(bool first = false)
     {
+        var rested = Rest(first);
         Upload();
-        if (first)
+        if (rested)
         {
             carve(Each(blocks), each, rules, solids, 1);
             seal(Each(blocks), each, rules, solids);
@@ -805,6 +811,33 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
             seal(Each(blocks), each, rules, solids);
         }
         Soak();
+    }
+
+    /// <summary>条件で置き場所が決まる固体が、この回数だけ同じ姿勢でいたら、動かない固体に数え直す。</summary>
+    private const int Settled = 8;
+
+    /// <summary>
+    /// 条件で置き場所や有無が決まる固体は、姿勢が変わらない間は、動かない固体に数える。塞ぐ割合の式は同じなので、値は変わらず、
+    /// 毎ステップ求め直す格子が減る。
+    /// </summary>
+    /// <returns>動かない固体だけの値を、求め直すか。</returns>
+    private bool Rest(bool first)
+    {
+        var changed = first;
+        for (var i = 0; i < bodies.Count; i++)
+        {
+            var b = bodies[i];
+            if (!b.Held || Free(b))
+                continue;
+            var pose = (b.Position, b.Orientation);
+            var same = first || pose == posed[i];
+            posed[i] = pose;
+            calm[i] = same ? calm[i] + 1 : 0;
+            var moves = first || (same && (motionValues[i].Moves == 0 || calm[i] >= Settled)) ? 0 : 1;
+            changed |= moves != motionValues[i].Moves;
+            motionValues[i].Moves = moves;
+        }
+        return changed;
     }
 
     /// <summary>すべての固体の距離の表の点の数の目安。水の格子の数に対する倍率と、下限。</summary>
