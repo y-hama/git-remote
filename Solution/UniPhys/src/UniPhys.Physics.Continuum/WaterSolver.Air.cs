@@ -7,7 +7,7 @@ namespace UniPhys.Physics.Continuum;
 /// <summary>水の外の気体の圧力。水面に、その圧力が働く。</summary>
 public sealed partial class WaterSolver<T, TReal>
 {
-    private Action<Index1D, int, T, ArrayView<WaterCell<T>>, ArrayView<T>, ArrayView<T>> vent = null!;
+    private Action<Index1D, WaterSpan, T, ArrayView<WaterCell<T>>, ArrayView<T>, ArrayView<T>> vent = null!;
     private readonly Accelerator accelerator;
     private MemoryBuffer1D<T, Stride1D.Dense>? air;
     private T[] gauges = [];
@@ -41,6 +41,6 @@ public sealed partial class WaterSolver<T, TReal>
                     gauges[x + grid.X * (y + grid.Y * z)] = TReal.From((Air(new Vector3D(x + 0.5, y + 0.5, z + 0.5) * units.Length) - zero) / units.Stress);
         });
         air.CopyFromCPU(gauges);
-        vent(Each(active), each, TReal.From(force), cells.View, air.View, pressure.View);
+        vent(Each(active), Fine, TReal.From(force), cells.View, air.View, pressure.View);
     }
 }

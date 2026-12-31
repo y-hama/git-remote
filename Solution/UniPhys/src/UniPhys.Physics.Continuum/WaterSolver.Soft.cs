@@ -25,7 +25,7 @@ public sealed partial class WaterSolver<T, TReal>
     private MemoryBuffer1D<T, Stride1D.Dense>? cover;
     private MemoryBuffer1D<Vec3<T>, Stride1D.Dense>? faceCover, flux, give;
     private MemoryBuffer1D<int, Stride1D.Dense>? soaked;
-    private Action<Index1D, int, WaterRules<T>, WaterSolids<T>>? soak, shut;
+    private Action<Index1D, WaterSpan, WaterRules<T>, WaterSolids<T>>? soak, shut;
     /// <summary>物に加え続けている、面ごとの速度の変化を時間で割ったもの（水の密度の物についての値、無次元）。</summary>
     private Vector3D[] pressing = [];
 
@@ -42,8 +42,8 @@ public sealed partial class WaterSolver<T, TReal>
         soaked = accelerator.Allocate1D(new int[count]);
         if (soft is not null)
         {
-            soak = accelerator.LoadKernel<int, WaterRules<T>, WaterSolids<T>>(SoakBlock);
-            shut = accelerator.LoadKernel<int, WaterRules<T>, WaterSolids<T>>(ShutBlock);
+            soak = accelerator.LoadKernel<WaterSpan, WaterRules<T>, WaterSolids<T>>(SoakBlock);
+            shut = accelerator.LoadKernel<WaterSpan, WaterRules<T>, WaterSolids<T>>(ShutBlock);
             pressing = new Vector3D[grid.Cells];
         }
         return solids with { Soft = soft is null ? 0 : 1, Cover = cover.View, FaceCover = faceCover.View, Flux = flux.View, Drag = give.View, Soak = soaked.View };
@@ -103,8 +103,8 @@ public sealed partial class WaterSolver<T, TReal>
         cover!.CopyFromCPU([.. whole.Select(v => TReal.From(Math.Min(v, 1)))]);
         faceCover!.CopyFromCPU(Packed(faced));
         give!.CopyFromCPU(Packed(weight));
-        soak!(Each(blocks), each, rules, solids);
-        shut!(Each(blocks), each, rules, solids);
+        soak!(Each(blocks), Everywhere, rules, solids);
+        shut!(Each(blocks), Everywhere, rules, solids);
         Flood(whole);
     }
 
@@ -220,10 +220,11 @@ public sealed partial class WaterSolver<T, TReal>
     }
 
     /// <summary>変形する物が占める分だけ、塞がれていない体積と面積を減らす。</summary>
-    private static void SoakBlock(Index1D block, int size, WaterRules<T> rules, WaterSolids<T> solids)
+    private static void SoakBlock(Index1D block, WaterSpan size, WaterRules<T> rules, WaterSolids<T> solids)
     {
-        var end = IntrinsicMath.Min((block + 1) * size, solids.Gaps.IntLength);
-        for (var i = block * size; i < end; i++)
+        var head = size.First(block);
+        var end = IntrinsicMath.Min(head + size.Size, solids.Gaps.IntLength);
+        for (var i = head; i < end; i++)
         {
             int x = i % rules.X, y = i / rules.X % rules.Y, z = i / (rules.X * rules.Y);
             var (gap, covered) = (solids.Gaps[i], solids.Cover[i]);
@@ -249,10 +250,11 @@ public sealed partial class WaterSolver<T, TReal>
     }
 
     /// <summary>塞がれた格子との間の面を閉じる。剛体の表面の面積（Side）は変えない。</summary>
-    private static void ShutBlock(Index1D block, int size, WaterRules<T> rules, WaterSolids<T> solids)
+    private static void ShutBlock(Index1D block, WaterSpan size, WaterRules<T> rules, WaterSolids<T> solids)
     {
-        var end = IntrinsicMath.Min((block + 1) * size, solids.Gaps.IntLength);
-        for (var i = block * size; i < end; i++)
+        var head = size.First(block);
+        var end = IntrinsicMath.Min(head + size.Size, solids.Gaps.IntLength);
+        for (var i = head; i < end; i++)
         {
             var gap = solids.Gaps[i];
             int x = i % rules.X, y = i / rules.X % rules.Y, z = i / (rules.X * rules.Y);
