@@ -96,8 +96,10 @@ internal static class ShapeTree
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     public static bool Advance(ArrayView<BvhNode> nodes, Float3 start, Float3 direction, float limit, ref int node, int end, ref int next, ref int stop)
     {
-        var found = false;
-        while (!found && node < end)
+        // 葉を見つけるまでは node だけを進め、調べる範囲はループの後で決める。ループの中で決めると、OpenCL 用の変換が
+        // 値を入れる前の一時変数を読むコードになる（仕様06「カーネルのループの書き方」）。
+        var leaf = -1;
+        while (leaf < 0 && node < end)
         {
             var box = nodes[node];
             // IsMissedBy の許容値と丸め誤差の分だけ、直方体を広げる。
@@ -107,19 +109,19 @@ internal static class ShapeTree
             Slab(box.Min.X, box.Max.X, start.X, direction.X, margin, ref near, ref far);
             Slab(box.Min.Y, box.Max.Y, start.Y, direction.Y, margin, ref near, ref far);
             Slab(box.Min.Z, box.Max.Z, start.Z, direction.Z, margin, ref near, ref far);
-            if (near > far)
-                node = box.Skip;
-            else
+            var to = box.Skip;
+            if (!(near > far))
             {
-                node++;
-                if (box.TriangleCount > 0)
-                {
-                    (next, stop) = (box.FirstTriangle, box.FirstTriangle + box.TriangleCount);
-                    found = true;
-                }
+                leaf = box.TriangleCount > 0 ? node : -1;
+                to = node + 1;
             }
+            node = to;
         }
-        return found;
+        if (leaf < 0)
+            return false;
+        var found = nodes[leaf];
+        (next, stop) = (found.FirstTriangle, found.FirstTriangle + found.TriangleCount);
+        return true;
     }
 
     private static float Far(float low, float high, float from) => XMath.Max(XMath.Abs(low - from), XMath.Abs(high - from));
