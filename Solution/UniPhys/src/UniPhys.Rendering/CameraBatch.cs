@@ -258,14 +258,14 @@ public sealed class CameraBatch : IDisposable
             var (own, lamps) = (shapes.SubView(view * size.Shapes, size.Shapes), lights.SubView(view * size.Lights, size.Lights));
             var (x, y) = camera.Center(i % size.Pixels);
             var d = camera.Direction(x, y);
-            var (hit, id) = RayTracer.Nearest(new(0f, 0f, 0f), d, 0f, camera, own, nodes, triangles);
+            var (hit, id) = RayTracer.Nearest(new(0f, 0f, 0f), d, 0f, camera.PixelSize, own, nodes, triangles);
             var seen = new Float3(0f, 0f, 0f);
             // 開口があるカメラは、開口の中の多くの点から見た光の量を平均する。奥行きは、中心から見た値。
             var points = camera.LensRadius > 0f ? LensPoints : 1;
             for (var k = 0; k < points; k++)
             {
                 var (start, way) = points > 1 ? camera.Through(x, y, k + 1) : (new Float3(0f, 0f, 0f), d);
-                var (first, what) = points > 1 ? RayTracer.Nearest(start, way, 0f, camera, own, nodes, triangles) : (hit, id);
+                var (first, what) = points > 1 ? RayTracer.Nearest(start, way, 0f, camera.PixelSize, own, nodes, triangles) : (hit, id);
                 seen += what >= 0 ? RayTracer.Dazzling(RayTracer.Lit(what, first, start, way, first.T, 1f, camera, own, lamps, nodes, triangles, tables), what, own, lamps)
                     : RayTracer.Scenery(way, lamps, tables);
             }

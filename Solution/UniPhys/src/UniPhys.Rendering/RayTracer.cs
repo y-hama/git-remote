@@ -660,7 +660,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     /// 水と、水が触れる壁のように、透明な面と不透明な面が重なる時は、不透明な面に当てる。丸め誤差で前後が入れ替わると、画素ごとに違う面が見えてしまう。
     /// </remarks>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    internal static (Hit Hit, int Id) Nearest(Float3 start, Float3 d, float length, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, float limit = Intersection.Miss, float pace = 1f)
+    internal static (Hit Hit, int Id) Nearest(Float3 start, Float3 d, float length, float pixelSize, ArrayView<ShapeData> shapes, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, float limit = Intersection.Miss, float pace = 1f)
     {
         var best = new Hit { T = Intersection.Miss };
         var (id, nearest) = (-1, limit);
@@ -679,7 +679,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
             if (kept.IsUnseen(length + hit.T * pace))
                 continue;
             // 面を離れる時に進む長さ（Leave）の2倍までを、重なっているとみなす。
-            var at = kept.Index == 0f ? hit.T : hit.T + (length + hit.T) * camera.PixelSize * 0.1f;
+            var at = kept.Index == 0f ? hit.T : hit.T + (length + hit.T) * pixelSize * 0.1f;
             if (at < nearest)
                 (best, id, nearest) = (hit, i, at);
         }
@@ -812,7 +812,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
                 else
                     break;
             }
-            var (hit, id) = Nearest(start, d, length, camera, shapes, nodes, triangles);
+            var (hit, id) = Nearest(start, d, length, camera.PixelSize, shapes, nodes, triangles);
             if (id < 0)
             {
                 light += left.Times(Background(d, lights, warmth));
@@ -938,7 +938,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     }
 
     private static void PickKernel(Index1D index, CameraData camera, int pixel, ArrayView<ShapeData> shapes, ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<int> result) =>
-        result[index] = Nearest(new(0f, 0f, 0f), Ray(camera, pixel), 0f, camera, shapes, nodes, triangles).Id;
+        result[index] = Nearest(new(0f, 0f, 0f), Ray(camera, pixel), 0f, camera.PixelSize, shapes, nodes, triangles).Id;
 
     private static void TraceBlock(Index1D block, int size, CameraData camera, ArrayView<ShapeData> shapes, ArrayView<LightData> lights,
         ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth, ArrayView<uint> color, ArrayView<float> depth, ArrayView<Float3> normal, ArrayView<int> ids, ArrayView<Float3> excess)
@@ -956,7 +956,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         ArrayView<BvhNode> nodes, ArrayView<TriangleData> triangles, ArrayView<float> warmth, ArrayView<uint> color, ArrayView<float> depth, ArrayView<Float3> normal, ArrayView<int> ids, ArrayView<Float3> excess)
     {
         var d = Ray(camera, index);
-        var (best, id) = Nearest(new(0f, 0f, 0f), d, 0f, camera, shapes, nodes, triangles);
+        var (best, id) = Nearest(new(0f, 0f, 0f), d, 0f, camera.PixelSize, shapes, nodes, triangles);
         (depth[index], ids[index]) = (best.T, id);
         if (id >= 0)
             normal[index] = Facing(best, d).Normal;

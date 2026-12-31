@@ -62,7 +62,7 @@ public sealed partial class RayTracer
             if (id >= 0 && shapes[id].Index == 0f && shapes[id].Mirrors && shapes[id].Rough > 0f)
             {
                 var d = Ray(camera, i);
-                var (hit, seen) = Nearest(new(0f, 0f, 0f), d, 0f, camera, shapes, nodes, triangles);
+                var (hit, seen) = Nearest(new(0f, 0f, 0f), d, 0f, camera.PixelSize, shapes, nodes, triangles);
                 if (seen == id)
                 {
                     var (n, shade) = Facing(hit, d);

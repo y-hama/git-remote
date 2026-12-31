@@ -63,12 +63,12 @@ public sealed partial class RayTracer
         if (!(shapes[id].Mirrors && shapes[id].Rough < GrainyFrom))
             return 0;
         var d = Ray(camera, i);
-        var (hit, seen) = Nearest(new(0f, 0f, 0f), d, 0f, camera, shapes, nodes, triangles);
+        var (hit, seen) = Nearest(new(0f, 0f, 0f), d, 0f, camera.PixelSize, shapes, nodes, triangles);
         if (seen != id)
             return 0;
         var (n, _) = Facing(hit, d);
         var to = Optics.Reflected(d, n, n);
-        var (_, beyond) = Nearest(d * hit.T + to * (hit.T * camera.PixelSize * 0.05f), to, hit.T, camera, shapes, nodes, triangles);
+        var (_, beyond) = Nearest(d * hit.T + to * (hit.T * camera.PixelSize * 0.05f), to, hit.T, camera.PixelSize, shapes, nodes, triangles);
         return beyond >= 0 && Curved(shapes[beyond]) ? shapes[beyond].Index == 0f ? 2 : 1 : 0;
     }
 
@@ -110,7 +110,7 @@ public sealed partial class RayTracer
                 var dx = k == 0 ? -5 : k == 1 ? 7 : k == 2 ? -7 : k == 3 ? 5 : k == 4 ? 1 : k == 5 ? -1 : k == 6 ? -3 : 3;
                 var dy = k == 0 ? -7 : k == 1 ? -5 : k == 2 ? 5 : k == 3 ? 7 : k == 4 ? -3 : k == 5 ? 3 : k == 6 ? -1 : 1;
                 var d = k < 8 ? camera.Direction(x + dx / 16f, y + dy / 16f) : camera.Direction(x + ex, y + ey);
-                var (best, id) = Nearest(new(0f, 0f, 0f), d, 0f, camera, shapes, nodes, triangles);
+                var (best, id) = Nearest(new(0f, 0f, 0f), d, 0f, camera.PixelSize, shapes, nodes, triangles);
                 var seen = Seen(d, best, id, camera, shapes, lights, nodes, triangles, warmth);
                 // カメラの素子が光を集めるのと同じく、光の量のまま平均してから、階調の曲線を通す。
                 sum += seen;

@@ -92,7 +92,7 @@ public sealed partial class RayTracer
         while (done < paths)
         {
             var k = first + done;
-            var (hit, id) = step == 0 && done > 0 ? (first0, firstId) : Nearest(start, d, length, camera, shapes, nodes, triangles);
+            var (hit, id) = step == 0 && done > 0 ? (first0, firstId) : Nearest(start, d, length, camera.PixelSize, shapes, nodes, triangles);
             if (step == 0)
                 (first0, firstId) = (hit, id);
             on = id >= 0 ? 1 : 0;
