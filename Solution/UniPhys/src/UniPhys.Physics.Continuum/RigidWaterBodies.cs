@@ -1,4 +1,4 @@
-using UniPhys.Core;
+﻿using UniPhys.Core;
 
 namespace UniPhys.Physics.Continuum;
 
@@ -59,6 +59,19 @@ public sealed class RigidWaterBodies : IWaterBodies
 
     /// <summary>剛体を、水の中の弾性体が進めるか。そうなら、ここでは進めずに読むだけにする。</summary>
     public bool DrivenElsewhere { get; init; }
+
+    /// <summary>水の領域を広げる前の固体。水に与えた分と、支えられている固体の加速度を引き継ぐ。</summary>
+    public RigidWaterBodies? Previous
+    {
+        init
+        {
+            if (value is null)
+                return;
+            Given = value.Given;
+            for (var i = 0; i < bodies.Length; i++)
+                (bodies[i].Velocity, bodies[i].Angular, bodies[i].Acceleration) = (value.bodies[i].Velocity, value.bodies[i].Angular, value.bodies[i].Acceleration);
+        }
+    }
 
     public void Advance(double time)
     {

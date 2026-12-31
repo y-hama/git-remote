@@ -133,6 +133,8 @@ public sealed record WorldView(ImmutableDictionary<Guid, Pose> Poses, ImmutableD
     public ImmutableArray<Approximation> Approximations { get; init; } = [];
     /// <summary>条件や「時間」の特性で、今は無い物。後で現れることがある。これらは Bodies に入れない。</summary>
     public ImmutableArray<Guid> Absent { get; init; } = [];
+    /// <summary>元の形を描かない物。ほかの物の表面に含まれた水や、すべて場面の外へ出た水。</summary>
+    public ImmutableArray<Guid> Unshaped { get; init; } = [];
     /// <summary>温度の分布。温度を計算する物体が無ければ null。</summary>
     public HeatMap? Heat { get; init; }
     /// <summary>次の状態までの時間 [s]。過去の動きを持つ時だけ使う。</summary>
@@ -168,6 +170,9 @@ public sealed record WorldView(ImmutableDictionary<Guid, Pose> Poses, ImmutableD
     /// <summary>時刻0のシーンの物体を、今の位置に置いたもの。</summary>
     public Scene Place(Scene scene)
     {
+        foreach (var id in Unshaped)
+            if (scene.Nodes.TryGetValue(id, out var node) && node is SceneObject merged)
+                scene = scene.Set(merged with { Traits = [.. merged.Traits.Where(t => t.Key != TraitKeys.Shape)] });
         foreach (var (id, pose) in Poses)
             if (scene.Nodes.TryGetValue(id, out var node))
                 scene = scene.Set(node with { Pose = node.Parent is { } parent ? scene.WorldPose(parent).Inverse() * pose : pose, Motion = Bodies.GetValueOrDefault(id)?.Velocity ?? Vector3D.Zero, Past = Bodies.GetValueOrDefault(id)?.Past ?? [] });

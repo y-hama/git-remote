@@ -1,11 +1,11 @@
-using UniPhys.Core;
+﻿using UniPhys.Core;
 
 namespace UniPhys.Physics.Tests;
 
 /// <summary>水と弾性体の連成。浮力、付加質量の理論値と比べる。</summary>
 public sealed partial class SceneRuleTests
 {
-    /// <summary>容器の無い、底が床の大きな水槽の代わりの水。端は動かない壁とみなされる。</summary>
+    /// <summary>床と4枚の壁の水槽に満たした水。</summary>
     private static Scene Pool(double density, string model, Vector3D at, double size = 0.1, string kind = "box", double depth = 0.3)
     {
         var scene = Scene.Create() with { Gravity = new(0, 0, -9.81) };
@@ -13,10 +13,30 @@ public sealed partial class SceneRuleTests
         [
             .. Solid(Box, "物", kind, at, size, model), Set(Box, TraitKeys.Dynamics, "density", Real(density)),
             .. Solid(Other, "水", "box", new(0, -3, depth / 2), 0.3, "fluid"), Set(Other, TraitKeys.Shape, "size", Vector(0.4, 0.4, depth)),
+            .. Tank(new(0, -3, 0), 0.4, 0.4, depth + 0.1),
         ];
         foreach (var edit in edits)
             scene = SceneEditor.Apply(scene, edit).Scene;
         return scene;
+    }
+
+    /// <summary>内側の底が at の高さで、内側の幅が width × length の水槽。壁の厚さは 0.04 m。</summary>
+    private static IEnumerable<SceneEdit> Tank(Vector3D at, double width, double length, double height)
+    {
+        const double thick = 0.04;
+        (Vector3D Center, Vector3D Size)[] walls =
+        [
+            (new(0, 0, -thick / 2), new(width + 2 * thick, length + 2 * thick, thick)),
+            (new(-(width + thick) / 2, 0, height / 2), new(thick, length + 2 * thick, height)),
+            (new((width + thick) / 2, 0, height / 2), new(thick, length + 2 * thick, height)),
+            (new(0, -(length + thick) / 2, height / 2), new(width, thick, height)),
+            (new(0, (length + thick) / 2, height / 2), new(width, thick, height)),
+        ];
+        return walls.SelectMany(w =>
+        {
+            var id = Guid.NewGuid();
+            return (IEnumerable<SceneEdit>)[.. Solid(id, "壁" + id, "box", at + w.Center, 0.1, "fixed"), Set(id, TraitKeys.Shape, "size", Vector(w.Size.X, w.Size.Y, w.Size.Z))];
+        });
     }
 
     [Theory]

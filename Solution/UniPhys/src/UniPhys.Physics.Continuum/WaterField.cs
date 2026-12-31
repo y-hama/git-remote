@@ -1,4 +1,4 @@
-using ILGPU.Runtime;
+﻿using ILGPU.Runtime;
 using UniPhys.Core;
 
 namespace UniPhys.Physics.Continuum;
@@ -7,32 +7,49 @@ namespace UniPhys.Physics.Continuum;
 public sealed class WaterField : IDisposable
 {
     private const int parts = 4;
-    private readonly WaterSolver<float, Fp32> solver;
-    private readonly RigidWaterBodies? bodies;
-    private readonly FluidGrid grid;
-    private readonly Vector3D origin, gravity;
+    private WaterSolver<float, Fp32> solver;
+    private RigidWaterBodies? bodies;
+    private FluidGrid grid;
+    private Vector3D origin;
+    private readonly Vector3D gravity;
+    private readonly Func<Vector3D, Vector3D, Vector3D?, RigidWaterBodies?, RigidWaterBodies>? surround;
+    /// <summary>領域を広げる範囲の下側と上側の限り。動かない物と、始めの領域を囲む直方体から、水の最も短い辺の長さだけ外まで。上には限りが無い。</summary>
+    private readonly Vector3D floor, ceiling;
+    /// <summary>領域を広げてよい格子の数の上限。</summary>
+    private readonly long most;
     private readonly IRigidBodies? solids;
     private readonly double density, viscosity;
 
-    /// <param name="shape">時刻0に水が占める所。剛体と重なる所は除く。</param>
+    /// <param name="sources">時刻0に水が占める所と、その速度。剛体と重なる所は除く。重なる水は1つの水になる。</param>
     /// <param name="boxes">剛体ごとの、時刻0に物体を囲む直方体と、動かないか。</param>
     /// <param name="wholes">まとまって動く剛体の番号。</param>
     /// <param name="maxCells">格子の数の目安。</param>
     /// <param name="step">Run に渡す時間。</param>
-    public WaterField(Accelerator accelerator, FluidMaterial material, BodyShape shape, Vector3D velocity, Vector3D gravity, IRigidBodies? solids, IReadOnlyList<(Vector3D Min, Vector3D Max, bool Fixed)> boxes, IReadOnlyList<int[]> wholes, long maxCells, double step, WaterHeat? heat = null, IReadOnlySet<int>? held = null, IMatter? soft = null, IReadOnlyList<ContinuumBody>? softBodies = null)
+    public WaterField(Accelerator accelerator, FluidMaterial material, IReadOnlyList<(BodyShape Shape, Vector3D Velocity)> sources, Vector3D gravity, IRigidBodies? solids, IReadOnlyList<(Vector3D Min, Vector3D Max, bool Fixed)> boxes, IReadOnlyList<int[]> wholes, long maxCells, double step, WaterHeat? heat = null, IReadOnlySet<int>? held = null, IMatter? soft = null, IReadOnlyList<ContinuumBody>? softBodies = null)
     {
         (Heat, this.soft) = (heat, soft);
         (this.gravity, this.solids, density, viscosity) = (gravity, solids, material.Density, material.Viscosity);
         // 今は無い固体は、水を押しのけない。条件で出入りする固体は、領域を削る理由にしない。
         double Outside(Vector3D p) => Enumerable.Range(0, boxes.Count).Where(solids!.Present).Select(b => solids.Distance(b, p)).DefaultIfEmpty(1).Min();
         double Lasting(Vector3D p) => Enumerable.Range(0, boxes.Count).Where(b => held?.Contains(b) != true).Select(b => solids!.Distance(b, p)).DefaultIfEmpty(1).Min();
-        var (low, high) = Domain(shape, boxes);
-        CellSize = Math.Cbrt((high.X - low.X) * (high.Y - low.Y) * (high.Z - low.Z) / maxCells);
-        // 固体だけの層を外側から除く。除いた分だけ、格子を細かくできる。
-        for (var k = 0; k < 2; k++)
+        // 水ごとに領域と格子の幅を決め、全体を囲む領域を、最も細かい幅で分ける。離れた所に水を足しても、粗くならない。
+        var (low, high) = (Vector3D.Zero, Vector3D.Zero);
+        var reach = 0.0;
+        for (var n = 0; n < sources.Count; n++)
         {
-            (low, high) = Trim(low, high, CellSize, p => Lasting(p) < 0);
-            CellSize = Math.Cbrt((high.X - low.X) * (high.Y - low.Y) * (high.Z - low.Z) / maxCells);
+            var shape = sources[n].Shape;
+            var (a, b) = Domain(shape, boxes);
+            var size = Math.Cbrt((b.X - a.X) * (b.Y - a.Y) * (b.Z - a.Z) / maxCells);
+            // 固体だけの層を外側から除く。除いた分だけ、格子を細かくできる。
+            for (var k = 0; k < 2; k++)
+            {
+                (a, b) = Trim(a, b, size, p => Lasting(p) < 0);
+                size = Math.Cbrt((b.X - a.X) * (b.Y - a.Y) * (b.Z - a.Z) / maxCells);
+            }
+            (low, high) = n == 0 ? (a, b) : (Least(low, a), Most(high, b));
+            CellSize = n == 0 ? size : Math.Min(CellSize, size);
+            var side = shape.Max - shape.Min;
+            reach = Math.Max(reach, Math.Min(side.X, Math.Min(side.Y, side.Z)));
         }
         int Count(double length) => Math.Max(4, (int)Math.Round(length / CellSize));
         grid = new(Count(high.X - low.X), Count(high.Y - low.Y), Count(high.Z - low.Z), CellSize, FluidEdge.Wall, FluidEdge.Wall, FluidEdge.Wall);
@@ -40,19 +57,28 @@ public sealed class WaterField : IDisposable
         // 端数は、底を合わせて、上と左右に分ける。
         origin = new((low.X + high.X - Size.X) / 2, (low.Y + high.Y - Size.Y) / 2, low.Z);
         if (solids is not null)
-            bodies = new(solids, wholes, [.. boxes.Select(b => (b.Min, b.Max))], gravity, origin, Size, held) { DrivenElsewhere = soft is not null };
+        {
+            surround = (at, size, given, previous) => new(solids, wholes, [.. boxes.Select(b => (b.Min, b.Max))], gravity, at, size, held) { DrivenElsewhere = soft is not null, Previous = previous };
+            bodies = surround(origin, Size, null, null);
+        }
+        var (below, above) = (origin, origin + Size);
+        foreach (var (min, max, still) in boxes)
+            if (still)
+                (below, above) = (Least(below, min), Most(above, max));
+        (floor, ceiling) = (below - new Vector3D(reach, reach, reach), above + new Vector3D(reach, reach, reach));
+        most = Math.Max(grid.Cells, Math.Min(MostCells, maxCells * Growth));
 
         double Fill(Vector3D center)
         {
             // 流体の形を囲む箱の外の格子には、水が無い。中の点を調べなくても答えは同じ。
             var (near, far) = (origin + center - new Vector3D(CellSize, CellSize, CellSize) * 0.5, origin + center + new Vector3D(CellSize, CellSize, CellSize) * 0.5);
-            if (far.X <= shape.Min.X || far.Y <= shape.Min.Y || far.Z <= shape.Min.Z || near.X >= shape.Max.X || near.Y >= shape.Max.Y || near.Z >= shape.Max.Z)
+            if (sources.All(q => far.X <= q.Shape.Min.X || far.Y <= q.Shape.Min.Y || far.Z <= q.Shape.Min.Z || near.X >= q.Shape.Max.X || near.Y >= q.Shape.Max.Y || near.Z >= q.Shape.Max.Z))
                 return 0;
             var (wet, open, within) = (0, 0, 0);
             for (var k = 0; k < parts * parts * parts; k++)
             {
                 var p = origin + center + (new Vector3D(k % parts, k / parts % parts, k / (parts * parts)) + new Vector3D(0.5, 0.5, 0.5) - new Vector3D(parts, parts, parts) * 0.5) * (CellSize / parts);
-                var inside = shape.Contains(p) ? 1 : 0;
+                var inside = sources.Any(q => q.Shape.Contains(p)) ? 1 : 0;
                 within += inside;
                 if (Outside(p) <= 0 || softBodies?.Any(b => b.Contains(p)) == true)
                     continue;
@@ -62,7 +88,10 @@ public sealed class WaterField : IDisposable
             // 触れ合う固体の間のわずかなすき間も、初めから水に浸かっているとみなす。
             return open > 0 ? (double)wet / open : (double)within / (parts * parts * parts);
         }
-        solver = new(accelerator, grid, material, Fill, _ => velocity, gravity, bodies, longest: step, heat: heat, soft: soft, softOrigin: origin);
+        // 速度は、その点を含む水の値。どれにも入らない点は、近い水の値とする。
+        Vector3D Start(Vector3D center) => sources.Count == 1 ? sources[0].Velocity
+            : sources.OrderBy(q => q.Shape.Contains(origin + center) ? 0 : (origin + center - (q.Shape.Min + q.Shape.Max) * 0.5).Length).First().Velocity;
+        solver = new(accelerator, grid, material, Fill, Start, gravity, bodies, longest: step, heat: heat, soft: soft, softOrigin: origin);
         // 水を作る時に、初めの速度を縮まないようにそろえる力積は、時刻0の状態に含める。
         (initial, started) = (Totals(), solver.SoftGiven);
         Feel();
@@ -190,8 +219,8 @@ public sealed class WaterField : IDisposable
     private readonly IMatter? soft;
     public double CellSize { get; }
     public long Cells => grid.Cells;
-    /// <summary>計算する領域の大きさ。端は、動かない壁とみなす。</summary>
-    public Vector3D Size { get; }
+    /// <summary>今、計算している領域の大きさ。水が近づくと広がる。</summary>
+    public Vector3D Size { get; private set; }
     /// <summary>計算が壊れて、値が有限でなくなったか、時間刻みが極端に短くなったか。</summary>
     public bool Failed { get; private set; }
     /// <summary>水が、固体の接触のほかから受けた、運動量と原点のまわりの角運動量。固体に渡した分も、水から見て外からの分に数える。</summary>
@@ -259,7 +288,7 @@ public sealed class WaterField : IDisposable
             else
             {
                 // 水が無い間は、押さない。
-                soft.Press(solver, (_, _) => Vector3D.Zero);
+                soft.Press(solver.PressKey, (_, _) => Vector3D.Zero);
                 soft.Advance(time);
             }
             (stale, felt) = (true, false);
@@ -271,6 +300,8 @@ public sealed class WaterField : IDisposable
         var goal = solver.Time + time;
         for (var n = 0; goal - solver.Time > 1e-9 * time; n++)
         {
+            if (n % CheckEvery == 0)
+                Follow();
             // 残りを等しく分け、最後だけ極端に短い刻みになるのを避ける。
             var rest = goal - solver.Time;
             solver.RunUntil(solver.Time + rest / Math.Max(1, Math.Ceiling(rest / solver.TimeStep - 1e-6)));
@@ -306,7 +337,7 @@ public sealed class WaterField : IDisposable
             kinetic += Vector3D.Dot(s.Velocity, s.Velocity) * s.Mass / 2;
             potential -= Vector3D.Dot(gravity, p) * s.Mass;
         }
-        var sum = new ConservedTotals(mass, momentum, angular, kinetic, 0) { Potential = potential };
+        var sum = new ConservedTotals(mass, momentum, angular, kinetic, 0) { Potential = potential } + spilled;
         totals = (solver.Steps, sum);
         return sum;
     }
@@ -316,6 +347,82 @@ public sealed class WaterField : IDisposable
     /// <summary>反復の上限に達し、目標まで解けなかった回数（圧力と粘性）。</summary>
     public long Unfinished => solver.Unfinished;
     public IReadOnlyList<string> Examine() => solver.ExaminePress();
+
+    /// <summary>水が領域の面に近づいたかを調べる間隔（ステップ）と、近いとする格子の数。1ステップで水が進むのは半格子より短い。</summary>
+    private const int CheckEvery = 4;
+    /// <summary>1回に広げる格子の数の下限と、取り除く層の数。</summary>
+    private const int Chunk = 8, Sink = 3;
+    /// <summary>領域を広げてよい格子の数の、始めの目安に対する倍率と、上限。</summary>
+    private const long Growth = 64, MostCells = 2_000_000;
+    private ConservedTotals spilled;
+
+    /// <summary>場面の外へ出た水の質量 [kg]。水の量には含めたままにする。</summary>
+    public double Spilled => spilled.Mass;
+    /// <summary>格子の数の上限に達して、領域を広げられなくなった。水は領域の端で止まる。</summary>
+    public bool Capped { get; private set; }
+    /// <summary>領域を広げた回数。格子の番号は、広げるたびに変わる。</summary>
+    public int Widened { get; private set; }
+
+    /// <summary>水が近づいた向きへ、領域を広げる。広げる限りに達した向きでは、水を場面の外に出たものとする。</summary>
+    private void Follow()
+    {
+        var near = solver.Near();
+        if (!near.Contains(true))
+            return;
+        int[] size = [grid.X, grid.Y, grid.Z];
+        var more = new int[6];
+        var sinking = new bool[6];
+        double[] room =
+        [
+            origin.X - floor.X, ceiling.X - origin.X - Size.X, origin.Y - floor.Y, ceiling.Y - origin.Y - Size.Y,
+            origin.Z - floor.Z, double.PositiveInfinity,
+        ];
+        for (var face = 0; face < 6; face++)
+        {
+            if (!near[face])
+                continue;
+            var left = (int)Math.Min(Math.Max(0, Math.Floor(room[face] / CellSize)), int.MaxValue / 2);
+            if (double.IsPositiveInfinity(room[face]))
+                left = int.MaxValue / 2;
+            more[face] = Math.Min(left, Math.Max(Chunk, size[face / 2] / 4));
+            sinking[face] = left == 0;
+        }
+        long Count(int[] add) => (long)(size[0] + add[0] + add[1]) * (size[1] + add[2] + add[3]) * (size[2] + add[4] + add[5]);
+        if (Count(more) > most)
+        {
+            // 上限の近くでは、水が次に調べるまでに要る分だけ広げる。
+            more = [.. more.Select(m => Math.Min(m, WaterSolver<float, Fp32>.Margins + 1))];
+            if (Count(more) > most)
+            {
+                more = new int[6];
+                Capped = true;
+            }
+        }
+        if (sinking.Contains(true))
+            Spill(sinking);
+        if (more.All(m => m == 0))
+            return;
+        var larger = new FluidGrid(size[0] + more[0] + more[1], size[1] + more[2] + more[3], size[2] + more[4] + more[5], CellSize, FluidEdge.Wall, FluidEdge.Wall, FluidEdge.Wall);
+        var shift = (more[0], more[2], more[4]);
+        var corner = origin - new Vector3D(shift.Item1, shift.Item2, shift.Item3) * CellSize;
+        var extent = new Vector3D(larger.X, larger.Y, larger.Z) * CellSize;
+        var moved = surround?.Invoke(corner, extent, null, bodies);
+        var old = solver;
+        (grid, origin, Size, bodies) = (larger, corner, extent, moved);
+        solver = old.Grown(larger, shift, moved, corner);
+        old.Dispose();
+        (totals, felt, Widened) = (null, false, Widened + 1);
+    }
+
+    private void Spill(bool[] faces)
+    {
+        foreach (var (position, speed, mass) in solver.Drain(faces, Sink))
+        {
+            var p = origin + position;
+            spilled += new ConservedTotals(mass, speed * mass, Vector3D.Cross(p, speed) * mass, Vector3D.Dot(speed, speed) * mass / 2, 0) { Potential = -Vector3D.Dot(gravity, p) * mass };
+            (totals, felt) = (null, false);
+        }
+    }
 
     public Surface? Surface() => WaterSurface.Of(solver.Fill(), grid.X, grid.Y, grid.Z, origin, CellSize);
 
@@ -328,7 +435,12 @@ public sealed class WaterField : IDisposable
         var reach = Math.Max(side.X, Math.Max(side.Y, side.Z));
         // 容器が無い時も、少し広がれるようにする。大きな床は、水の大きさの範囲だけを含める。
         var (low, high) = (shape.Min, shape.Max);
-        var (least, most) = (shape.Min - new Vector3D(1, 1, 1) * reach * 2, shape.Max + new Vector3D(1, 1, 1) * reach * 2);
+        // 下に何にも触れていない水は落ちるので、真下の動かない物の上面までを始めの領域に入れる。落ちた先で広がる分も含めて格子の幅を決められる。
+        var below = boxes.Where(q => q.Fixed && q.Max.Z <= shape.Min.Z && q.Min.X < shape.Max.X && q.Max.X > shape.Min.X && q.Min.Y < shape.Max.Y && q.Max.Y > shape.Min.Y)
+            .Select(q => q.Max.Z).DefaultIfEmpty(shape.Min.Z).Max();
+        low = low with { Z = below };
+        var (least, most) = (low - new Vector3D(1, 1, 1) * reach * 2, shape.Max + new Vector3D(1, 1, 1) * reach * 2);
+        least = least with { X = shape.Min.X - 2 * reach, Y = shape.Min.Y - 2 * reach };
         for (var changed = true; changed;)
         {
             changed = false;

@@ -1,0 +1,311 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Normal",
+  "medium": {
+    "kind": "Air",
+    "temperature": 288.15,
+    "pressure": 101325,
+    "density": 998.2,
+    "viscosity": 0.001002,
+    "flow": [
+      0,
+      0,
+      0
+    ],
+    "roughness": 0
+  },
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": false,
+    "indirectLight": true,
+    "autoExposure": false,
+    "exposureStops": -1.43,
+    "surroundings": "Sky",
+    "surroundingsLux": 300,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        -0.05
+      ],
+      "distance": 2.2,
+      "azimuth": -1.25,
+      "elevation": 0.55,
+      "fov": 0.785
+    }
+  },
+  "nodes": [
+    {
+      "type": "object",
+      "id": "00000001-0000-0000-0000-000000000000",
+      "name": "台",
+      "position": [
+        0,
+        0,
+        -0.03
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.8,
+              0.6,
+              0.06
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.35,
+              0.22,
+              0.12
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "friction": 0.3,
+            "restitution": 0.3,
+            "young": 200000000000.0
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000002-0000-0000-0000-000000000000",
+      "name": "地面",
+      "position": [
+        0,
+        0,
+        -0.33
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              1.6,
+              1.4,
+              0.06
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.16,
+              0.17,
+              0.19
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "friction": 0.3,
+            "restitution": 0.3,
+            "young": 200000000000.0
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000003-0000-0000-0000-000000000000",
+      "name": "水の円柱（台の上）",
+      "position": [
+        0.2,
+        0,
+        0.101
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "cylinder",
+            "radius": 0.1,
+            "height": 0.2
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.03,
+              0.2,
+              0.42
+            ],
+            "material": "clear",
+            "index": 1.333,
+            "transmission": [
+              0.003,
+              0.2,
+              0.7
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fluid",
+            "density": 998.2,
+            "viscosity": 0.001002,
+            "velocity": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000004-0000-0000-0000-000000000000",
+      "name": "水の円柱（空中）",
+      "position": [
+        -0.12,
+        0,
+        0.35
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "cylinder",
+            "radius": 0.1,
+            "height": 0.2
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.03,
+              0.2,
+              0.42
+            ],
+            "material": "clear",
+            "index": 1.333,
+            "transmission": [
+              0.003,
+              0.2,
+              0.7
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fluid",
+            "density": 998.2,
+            "viscosity": 0.001002,
+            "velocity": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000010-0000-0000-0000-000000000000",
+      "name": "照明",
+      "position": [
+        -1.2,
+        -1.6,
+        2.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "light",
+          "values": {
+            "kind": "point",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "intensity": 1
+          }
+        }
+      ]
+    }
+  ],
+  "gravity": [
+    0,
+    0,
+    -9.80665
+  ],
+  "timeScale": 0.1
+}

@@ -290,8 +290,14 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
     /// <param name="heat">温度も計算するなら、熱の性質と始めの温度。</param>
     /// <param name="tolerance">縮まない条件を満たすまで繰り返す時の、許す誤差。1ステップで生じる体積の変化の割合で表す。</param>
     public WaterSolver(Accelerator accelerator, FluidGrid grid, FluidMaterial material, Func<Vector3D, double> fill, Func<Vector3D, Vector3D> velocity, Vector3D acceleration = default, IWaterBodies? immersed = null, double tolerance = 1e-5, double longest = double.PositiveInfinity, WaterHeat? heat = null, IMatter? soft = null, Vector3D softOrigin = default)
+        : this(accelerator, grid, material, fill, velocity, acceleration, immersed, tolerance, longest, heat, soft, softOrigin, null, default) { }
+
+    /// <param name="carried">領域を広げる前のソルバ。ある時は、fill と velocity を使わず、状態を shift 格子だけずらして引き継ぐ。</param>
+    private WaterSolver(Accelerator accelerator, FluidGrid grid, FluidMaterial material, Func<Vector3D, double> fill, Func<Vector3D, Vector3D> velocity, Vector3D acceleration, IWaterBodies? immersed, double tolerance, double longest, WaterHeat? heat, IMatter? soft, Vector3D softOrigin, WaterSolver<T, TReal>? carried, (int X, int Y, int Z) offset)
     {
+        given0 = (material, acceleration, fill, velocity);
         (this.soft, this.softOrigin) = (soft, softOrigin);
+        pressKey = carried?.pressKey ?? new();
         this.heat = heat;
         (this.grid, this.longest) = (grid, longest);
         others = immersed;
@@ -308,18 +314,19 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
         highest = accelerator.LoadAutoGroupedStreamKernel<Index1D, int, WaterRules<T>, ArrayView<WaterCell<T>>, ArrayView<T>>(HighestBlock);
         // 格子ごとに形の内外を何点も調べるので、GPU の細かさでは時間がかかる。格子は互いに独立なので、分けて調べる。
         var initial = new (double Fill, Vector3D Velocity)[grid.Cells];
-        Parallel.For(0, grid.Cells, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 1) },
+        if (carried is null)
+            Parallel.For(0, grid.Cells, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 1) },
             i => initial[i] = (fill(grid.Center(i)), velocity(grid.Center(i))));
         // 速さの単位は、水が領域の高さを落ちる速さか、初めの速さ。
         var height = Math.Max(grid.X, Math.Max(grid.Y, grid.Z)) * grid.CellSize;
         var speed = Math.Max(Math.Sqrt(acceleration.Length * height), Math.Max(initial.Max(p => p.Velocity.Length), bodies.Select(b => b.Velocity.Length).DefaultIfEmpty().Max()));
         speed = Math.Max(speed, soft?.Read().Select(p => p.Velocity.Length).DefaultIfEmpty().Max() ?? 0);
-        units = new(grid.CellSize, speed > 0 ? speed : 1, material.Density);
+        units = carried?.units ?? new(grid.CellSize, speed > 0 ? speed : 1, material.Density);
         viscosity = material.Viscosity / (units.Stress * units.Time);
         this.acceleration = (acceleration * (units.Time / units.Speed)).Length;
         // 平均からの差で持つと、単精度でも小さな温度差が丸めに埋もれない。
         var warmth = initial.Select((q, i) => heat is not null && q.Fill > 0 ? heat.Temperature(grid.Center(i)) : 0).ToArray();
-        reference = heat is null ? 0 : warmth.Zip(initial, (t, q) => t * q.Fill).Sum() / Math.Max(initial.Sum(q => q.Fill), 1e-30);
+        reference = carried?.reference ?? (heat is null ? 0 : warmth.Zip(initial, (t, q) => t * q.Fill).Sum() / Math.Max(initial.Sum(q => q.Fill), 1e-30));
         diffusivity = heat is null ? 0 : heat.Conductivity / (material.Density * heat.Capacity) * units.Time / (units.Length * units.Length);
         rules = new()
         {
@@ -410,6 +417,11 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
         pushes = accelerator.Allocate1D(new WaterPush<T>[Math.Max(1, blocks * count)]);
         replies = accelerator.Allocate1D(new WaterPush<T>[Math.Max(1, count)]);
         this.solids = Softened(accelerator, new() { Count = count, Gaps = gaps.View, Still = still.View, Motions = motions.View, Distances = distances.View, Shaped = count > 0 || soft is not null ? 1 : 0 });
+        if (carried is not null)
+        {
+            Adopt(carried, offset);
+            return;
+        }
         var room = (double)grid.Cells;
         if (count > 0 || soft is not null)
         {
@@ -1079,6 +1091,7 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
         multigrid.Dispose();
         reduction.Dispose();
         air?.Dispose();
+        reaching?.Dispose();
     }
 
     /// <summary>温度の表を、等間隔の温度に並べ直す。表の範囲は、どれか1つの表がある温度の全体。</summary>

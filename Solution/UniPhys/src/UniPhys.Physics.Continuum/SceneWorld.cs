@@ -1,4 +1,4 @@
-using System.Collections.Immutable;
+﻿using System.Collections.Immutable;
 using ILGPU.Runtime;
 using UniPhys.Core;
 using UniPhys.Physics.Common;
@@ -67,6 +67,8 @@ public sealed class SceneWorld : IWorld
 
     private readonly Item[] elastic, rigid;
     private readonly Item? fluid;
+    /// <summary>2つ目より後の流体。水は1つにまとめて計算し、状態と表面は <see cref="fluid"/> が持つ。</summary>
+    private readonly Item[] others = [];
     private readonly WaterField? water;
     /// <summary>水と、水の中で動く物体のうち、表面張力が最も効きやすいもの。</summary>
     private readonly (string Name, double Tension) finest;
@@ -162,9 +164,17 @@ public sealed class SceneWorld : IWorld
         initial = scene;
         var items = scene.InTreeOrder().OfType<SceneObject>().Select(n => Read(scene, n, meshes)).OfType<Item>().ToArray();
         var liquids = items.Where(i => i.Model == "fluid").ToArray();
-        if (liquids.Length > 1)
-            throw Fail(liquids[1], "を計算できません。流体は、1つのシーンに1つだけ置けます", "cannot be computed; a scene can contain only one fluid");
         fluid = liquids.FirstOrDefault();
+        // 水はいくつでも置ける。同じ性質の液体は、触れると混ざって1つになる。性質の違う液体の混ざり方は、まだ計算できない。
+        others = [.. liquids.Skip(1)];
+        foreach (var other in others)
+        {
+            if (!Alike(fluid!.Node, other.Node))
+                throw Fail(other, $"を計算できません。「{fluid.Node.Name}」と性質（密度、粘性率、熱）が違う液体は、まだ一緒に計算できません。性質をそろえてください", $"cannot be computed; liquids with properties different from \"{fluid.Node.Name}\" (density, viscosity, heat) cannot be combined yet");
+            foreach (var liquid in liquids)
+                if (liquid.Node.Trait(TraitKeys.Lifetime) is not null || SceneRules.Ruled(liquid.Node))
+                    throw Fail(liquid, "を計算できません。流体を2つ以上置く時は、流体に「時間」と条件の指定は使えません", "cannot be computed; with two or more fluids, lifetime and rules cannot be used on fluids");
+        }
         items = [.. items.Except(liquids)];
         var joined = SceneJoints.Joined(scene);
         CheckOverlap(items, Passing(scene));
@@ -283,7 +293,7 @@ public sealed class SceneWorld : IWorld
                 || rigid[k].Body.Fixed && lifetimes[k] != Lifetime.Always).ToHashSet();
             var wet = field as IElasticMatter;
             wet?.Wet();
-            water = new(accelerator, material, fluid.Shape, trait.Vector("velocity"), gravity, motion as IRigidBodies, [.. rigid.Select(i => (i.Shape.Min, i.Shape.Max, i.Body.Fixed))], [.. movers.Select(m => m.Members)], detail.WaterCells, idle,
+            water = new(accelerator, material, [.. others.Prepend(fluid).Select(i => (i.Shape, i.Node.Trait(TraitKeys.Dynamics)!.Vector("velocity")))], gravity, motion as IRigidBodies, [.. rigid.Select(i => (i.Shape.Min, i.Shape.Max, i.Body.Fixed))], [.. movers.Select(m => m.Members)], detail.WaterCells, idle,
                 fluid.Node.Trait(TraitKeys.Heat) is not { } warm ? null : new(warm.Real("conductivity"), warm.Real("capacity"), trait.Real("expansion"), _ => warm.Real("temperature"))
                 {
                     Emissivity = warm.Real("emissivity"), Outside = new(warm.Real("surroundings"), warm.Real("transfer")),
@@ -797,6 +807,20 @@ public sealed class SceneWorld : IWorld
             seen = null;
     }
 
+    /// <summary>2つの液体の性質が同じで、混ざっても1つの液体として扱えるか。速度と温度の初めの値のほかを比べる。</summary>
+    private static bool Alike(SceneObject a, SceneObject b)
+    {
+        var (first, second) = (a.Trait(TraitKeys.Dynamics)!, b.Trait(TraitKeys.Dynamics)!);
+        bool Same(Trait x, Trait y, params string[] keys) => keys.All(k => x.Real(k) == y.Real(k));
+        return Same(first, second, "density", "viscosity", "expansion", "thickening")
+            && (a.Trait(TraitKeys.Heat), b.Trait(TraitKeys.Heat)) switch
+            {
+                (null, null) => true,
+                ({ } x, { } y) => Same(x, y, "conductivity", "capacity", "temperature", "emissivity", "surroundings", "transfer"),
+                _ => false,
+            };
+    }
+
     /// <summary>出入りで変わる、場が持つ位置エネルギー。弾性体どうしと、弾性体と剛体の引力は、調べ直すまで前の値を持つ。</summary>
     private double Stored => (motion?.Attraction ?? 0) + (charges?.Energy ?? 0) + (magnets?.Energy ?? 0);
 
@@ -917,12 +941,18 @@ public sealed class SceneWorld : IWorld
         var gone = absent.Concat(Enumerable.Range(0, rigid.Length).Where(i => !bodies.ContainsKey(rigid[i].Node.Id)).Select(i => rigid[i].Node.Id));
         if (fluid is not null && water!.Absent)
             gone = gone.Append(fluid.Node.Id);
+        // ほかの流体の水は、最初の流体の表面に含まれるので、元の形は描かない。水がすべて出た後の最初の流体も同じ。
+        gone = gone.Concat(others.Select(i => i.Node.Id));
+        var unshaped = others.Select(i => i.Node.Id);
+        if (fluid is not null && !water!.Absent && !surfaces.ContainsKey(fluid.Node.Id))
+            unshaped = unshaped.Append(fluid.Node.Id);
         // 「一体」グループは、まとめた行を持つ。
         gone = gone.Concat(movers.Where(m => !bodies.ContainsKey(m.Id) && solids is not null && !Present(m.Members[0])).Select(m => m.Id));
         var total = Report(Now(states));
         var view = new WorldView(poses.ToImmutable(), bodies.ToImmutable(), total with { Temperature = Warmth()?.Mean, HighestTemperature = Warmth()?.Highest })
         {
             Absent = [.. gone.Distinct()],
+            Unshaped = [.. unshaped],
             Surfaces = surfaces.AddRange(sections.Look((at, electric) => electric ? charges?.Field(at, volumes) : magnets?.Field(at) ?? new Vector3D[at.Length])),
             Heat = Map(),
             Approximations = [.. Approximations(bodies.Values.Select(b => b.Velocity.Length).DefaultIfEmpty(0).Max()), .. ContactLoss(total.EnergyError)],
@@ -1088,7 +1118,7 @@ public sealed class SceneWorld : IWorld
         if (water is not null && elastic.Length > 0)
         {
             var softest = elastic.MinBy(i => i.Body.Material.Lambda + i.Body.Material.Shear * 2 / 3)!;
-            var pressure = fluid!.Node.Trait(TraitKeys.Dynamics)!.Real("density") * gravity.Length * (fluid.Shape.Max.Z - fluid.Shape.Min.Z) + (gases?.Furthest ?? 0);
+            var pressure = fluid!.Node.Trait(TraitKeys.Dynamics)!.Real("density") * gravity.Length * (others.Prepend(fluid).Max(i => i.Shape.Max.Z) - others.Prepend(fluid).Min(i => i.Shape.Min.Z)) + (gases?.Furthest ?? 0);
             yield return new(new("水と弾性体", "Fluid and elastic bodies"), new("水の圧力の式に弾性体の重さと動きを入れて、同時に解く。水圧と、水面の上の気体の圧力で弾性体の体積が縮む分は数えない。弾性体の表面で、水は滑る", "Solved together: the pressure equation of the water includes the mass and motion of the elastic bodies. Compression of the bodies by the water pressure and by the gas above the water is neglected; water slips on their surfaces"),
                 new($"(水の深さの圧力 + 気体と外の圧力の差) ÷ 体積弾性率。最も柔らかいのは「{softest.Node.Name}」。表面は格子1つ分ほどぼやけ、水の半分の密度の球の動き始めは理論より 4〜15% 速い", $"(Pressure at the depth of the water + gas pressure above the outside one) ÷ bulk modulus; softest is \"{softest.Node.Name}\". Surfaces blur over about one cell: a sphere of half the density of water starts 4–15% faster than theory"),
                 pressure / (softest.Body.Material.Lambda + softest.Body.Material.Shear * 2 / 3), 0.01)
@@ -1127,8 +1157,15 @@ public sealed class SceneWorld : IWorld
                 {
                     Advice = new($"「{thin.Node.Name}」が水から受ける力は、格子が粗いため 8% 以上ずれるおそれがあります（容器を小さくすると細かくなります）", $"The cells around \"{thin.Node.Name}\" are coarse and the force from the water may be off by more than 8%. A smaller container or a GPU gives finer cells"),
                 };
-            yield return new(new("流体を計算する領域", "Region of the fluid"), new($"{water.Size.X:G3} × {water.Size.Y:G3} × {water.Size.Z:G3} m。端は動かない壁とみなす", $"{water.Size.X:G3} × {water.Size.Y:G3} × {water.Size.Z:G3} m; its boundary acts as a fixed wall"),
-                new($"格子の幅は {water.CellSize:G2} m。これより細かい渦が失うエネルギーは、熱とみなす", $"Cell size {water.CellSize:G2} m; energy lost to smaller eddies counts as heat"));
+            yield return new(new("流体を計算する領域", "Region of the fluid"), new($"{water.Size.X:G3} × {water.Size.Y:G3} × {water.Size.Z:G3} m。水が端に近づくと広がる", $"{water.Size.X:G3} × {water.Size.Y:G3} × {water.Size.Z:G3} m; grows as the fluid approaches its boundary"),
+                new($"格子の幅は {water.CellSize:G2} m（{water.Cells:N0} 格子）。これより細かい渦が失うエネルギーは、熱とみなす", $"Cell size {water.CellSize:G2} m ({water.Cells:N0} cells); energy lost to smaller eddies counts as heat"))
+            {
+                Advice = water.Capped ? new("水を計算する格子の数が上限に達しました。これより先は、領域の端で水が壁のように止まります", "The number of cells for the fluid reached its limit; the fluid now stops at the boundary as if at a wall") : null,
+                Value = water.Capped ? 1 : null, Bound = water.Capped ? 0 : null,
+            };
+            if (water.Spilled > 0)
+                yield return new(new("場面の外へ出た水", "Fluid that left the scene"), new($"{water.Spilled:G3} kg。下や横に何も無い所まで落ちた水は、計算をやめる", $"{water.Spilled:G3} kg; fluid that fell to where nothing is below is no longer computed"),
+                    new("水の量と運動量は、出た時の値のまま合計に残す", "Its mass and momentum stay in the totals with the values at exit"));
         }
         if (heat is not null)
         {
