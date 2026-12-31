@@ -42,6 +42,11 @@ if (builder.Configuration["measure-one"] is { } one)
     Measurement.RunOne(one, builder.Configuration["out"]!, cpuOnly, builder.Configuration.GetValue<bool>("quick"));
     return;
 }
+if (builder.Configuration["diagnose"] is { } diagnosed)
+{
+    Environment.ExitCode = Diagnosis.Run(diagnosed, builder.Configuration["out"]!, app.Services.GetRequiredService<ComputeDevices>());
+    return;
+}
 if (builder.Configuration["speed"] is { } only)
 {
     SpeedTest.RunToFile(app.Services.GetRequiredService<ComputeDevices>(), builder.Configuration["folder"] ?? "scenes", only);

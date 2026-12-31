@@ -1,0 +1,238 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Normal",
+  "medium": {
+    "kind": "Air",
+    "temperature": 288.15,
+    "pressure": 101325,
+    "density": 998.2,
+    "viscosity": 0.001002,
+    "flow": [
+      0,
+      0,
+      0
+    ],
+    "roughness": 0
+  },
+  "view": {
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": false,
+    "indirectLight": true,
+    "autoExposure": false,
+    "exposureStops": -1.43,
+    "surroundings": "Sky",
+    "surroundingsLux": 300,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        0.8
+      ],
+      "distance": 6,
+      "azimuth": -1.0,
+      "elevation": 0.45,
+      "fov": 0.785
+    }
+  },
+  "nodes": [
+    {
+      "type": "object",
+      "id": "a0000004-0000-0000-0000-000000000001",
+      "name": "地面",
+      "code": "Ground",
+      "position": [
+        0,
+        0,
+        -0.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.5,
+            "size": [
+              1000,
+              1000,
+              1
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.16,
+              0.17,
+              0.18
+            ],
+            "index": 1.333,
+            "material": "opaque",
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 2000,
+            "expansion": 0.000207,
+            "friction": 0.9,
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.1,
+            "support": "free",
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 20000000000
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000003-0000-0000-0000-000000000000",
+      "name": "円錐01",
+      "position": [
+        0,
+        0,
+        1.5472
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "cone",
+            "radius": 0.5,
+            "height": 1
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.03,
+              0.2,
+              0.42
+            ],
+            "material": "clear",
+            "index": 1.333,
+            "transmission": [
+              0.003,
+              0.2,
+              0.7
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fluid",
+            "density": 998.2,
+            "viscosity": 0.001002,
+            "velocity": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000010-0000-0000-0000-000000000000",
+      "name": "照明",
+      "position": [
+        -1.2,
+        -1.6,
+        2.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "light",
+          "values": {
+            "kind": "point",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "intensity": 1
+          }
+        }
+      ]
+    }
+  ],
+  "gravity": [
+    0,
+    0,
+    -9.80665
+  ],
+  "timeScale": 0.1,
+  "name": "空中の円錐の水"
+}

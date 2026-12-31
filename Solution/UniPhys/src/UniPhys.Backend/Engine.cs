@@ -177,6 +177,10 @@ public sealed class Engine : IDisposable
             if (Volatile.Read(ref preparingSince) is >= 0 and var from && now - from >= 1)
                 return new($"描画を準備しています（{now - from:F0} 秒）。初めの起動と、更新した後の起動は、数分かかることがあります。終わるまではグリッドと軸だけを表示します。",
                     $"Preparing the renderer ({now - from:F0} s). The first start, and the first start after an update, can take a few minutes. Only the grid and axes are shown until then.", false);
+            // GPU のカーネルの変換中は、描画も計算も待たされるので、その名前を示す。
+            if (KernelLoads.Current is { Seconds: >= 3 } loading)
+                return new($"GPU 用の計算を変換しています: {loading.Name}（{loading.Seconds:F0} 秒）。この間は GPU は働きません。初回と更新後だけです。",
+                    $"Compiling a GPU kernel: {loading.Name} ({loading.Seconds:F0} s). The GPU is idle meanwhile. This happens on the first run and after updates.", false);
             if (Volatile.Read(ref drawingSince) is >= 0 and var began && now - began >= 3)
                 return new($"描画に時間がかかっています（{now - began:F0} 秒）", $"Rendering is taking long ({now - began:F0} s)", false);
             return null;
