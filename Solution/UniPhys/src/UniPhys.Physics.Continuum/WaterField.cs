@@ -288,6 +288,9 @@ public sealed class WaterField : IDisposable
 
     public ConservedTotals Totals()
     {
+        // 水の状態はステップでしか変わらず、1つの表示で何度も呼ばれる（保存量、表示、外から受けた分）。格子の読み戻しと合計は重いので、ステップごとに1回にする。
+        if (totals is { } kept && kept.Step == solver.Steps)
+            return kept.Sum;
         // 半分に満たない格子の水は、動きを正しく計算できないため（仕様07）、速さの目安に使わない。
         var enough = 0.5 * density * CellSize * CellSize * CellSize;
         Fastest = 0;
@@ -303,8 +306,12 @@ public sealed class WaterField : IDisposable
             kinetic += Vector3D.Dot(s.Velocity, s.Velocity) * s.Mass / 2;
             potential -= Vector3D.Dot(gravity, p) * s.Mass;
         }
-        return new(mass, momentum, angular, kinetic, 0) { Potential = potential };
+        var sum = new ConservedTotals(mass, momentum, angular, kinetic, 0) { Potential = potential };
+        totals = (solver.Steps, sum);
+        return sum;
     }
+
+    private (long Step, ConservedTotals Sum)? totals;
 
     /// <summary>反復の上限に達し、目標まで解けなかった回数（圧力と粘性）。</summary>
     public long Unfinished => solver.Unfinished;

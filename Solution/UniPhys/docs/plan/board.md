@@ -4,7 +4,7 @@
 
 ## 水を速くする小さな試作（2026-12-30、確認待ち）
 
-格子ボルツマン法を試作して今の解き方と比べた（[verification/water-speed-prototype.md](verification/water-speed-prototype.md)）。GPU では約20〜40倍の見込み（未確認）だが、波が強く弱まる。今の解き方は GPU が CPU 4コアと同じ程度の速さで、先に原因を直すことを勧める。進め方は、今の解き方の GPU の遅さを直す方を選んだ。区画の合計を作らないカーネルを、GPU では1スレッド1格子にした（CPU と PoCL の6場面でビット単位で一致、実機は未測定）。今朝の実機の値は `mb-time-water` 996 ms、`mb-water-soft` 1566 ms/フレーム。`measure.bat` は `scenes/index.json` の `breakdown` の印があるシーン（`mb-time-water`、順位を 3 にした）のカーネルごとの時間も残す。残り: 実機の1回の結果で前後を比べ、内訳から次の原因を探す。
+格子ボルツマン法を試作して今の解き方と比べた（[verification/water-speed-prototype.md](verification/water-speed-prototype.md)）。GPU では約20〜40倍の見込み（未確認）だが、波が強く弱まる。今の解き方は GPU が CPU 4コアと同じ程度の速さで、先に原因を直すことを勧める。進め方は、今の解き方の GPU の遅さを直す方を選んだ。区画の合計を作らないカーネルを、GPU では1スレッド1格子にした（CPU と PoCL の6場面でビット単位で一致、実機は未測定）。今朝の実機の値は `mb-time-water` 996 ms、`mb-water-soft` 1566 ms/フレーム。`measure.bat` は `scenes/index.json` の `breakdown` の印があるシーン（`mb-time-water`、順位を 3 にした）のカーネルごとの時間も残す。残り: 実機の1回の結果で前後を比べ、内訳から次の原因を探す。 水の状態の写しは、保存量の合計をステップごとに1回にし、格子の読み出しを並列にした（4場面で表示の値は一致。クラウドの CPU、水10万格子で1回ずつ測り、写しは mb-gas-water 58→21 ms、mb-time-water 41→24 ms、m4-lava 70→50 ms、mb-water-soft は変わらず。実機の効果は未測定）。
 
 ## 車・斜面・振り子・衝突を理論と比べる（2026-12-30、確認待ち）
 

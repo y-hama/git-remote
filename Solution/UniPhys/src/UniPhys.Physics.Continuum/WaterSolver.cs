@@ -976,7 +976,14 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
             var old = last[i].Mass > TReal.From(0.5) && values[i].Mass > TReal.From(0.5) ? ToVector(last[i].Momentum) * (1 / TReal.ToDouble(last[i].Mass)) : ToVector(before[i].Velocity);
             return (old + (now - old) * share) * units.Speed;
         }
-        return [.. values.Select((q, i) => new FluidPoint(TReal.ToDouble(q.Mass) * units.Density, lastStep > 0 ? TReal.ToDouble(p[i]) / lastStep * units.Stress : 0, Velocity(i)))];
+        // 格子は互いに独立なので、分けて求める。
+        var points = new FluidPoint[values.Length];
+        Parallel.ForEach(System.Collections.Concurrent.Partitioner.Create(0, values.Length), range =>
+        {
+            for (var i = range.Item1; i < range.Item2; i++)
+                points[i] = new(TReal.ToDouble(values[i].Mass) * units.Density, lastStep > 0 ? TReal.ToDouble(p[i]) / lastStep * units.Stress : 0, Velocity(i));
+        });
+        return points;
     }
 
     /// <summary>格子ごとの、塞がれていない体積のうち水が占める割合。固体に塞がれた格子では −1。</summary>
