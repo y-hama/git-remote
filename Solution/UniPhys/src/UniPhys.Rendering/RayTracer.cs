@@ -664,8 +664,11 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
     {
         var best = new Hit { T = Intersection.Miss };
         var (id, nearest) = (-1, limit);
-        for (var i = 0; i < shapes.IntLength; i++)
+        ShapeTree.Begin(nodes, shapes.IntLength, out var node, out var end, out var next, out var stop);
+        // 次の番号へ進む所は1つにする（仕様06「カーネルのループの書き方」）。
+        for (; next < stop || ShapeTree.Advance(nodes, start, d, nearest, ref node, end, ref next, ref stop); next++)
         {
+            var i = next;
             // 過去の動きの多くは、光がここを通る時刻と重ならない。全体を読む前に省く。
             ref var kept = ref shapes[i];
             if (kept.IsGuide == 2 || kept.Until != 0f && (length > kept.Until || length + limit * pace < kept.Since))
@@ -694,8 +697,14 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
         var left = new Float3(1f, 1f, 1f);
         if (near == 0ul && shapes.IntLength <= 64)
             return left;
-        for (var i = 0; i < shapes.IntLength; i++)
+        ShapeTree.Begin(nodes, shapes.IntLength, out var node, out var end, out var next, out var stop);
+        // 間に入りうる物体が少数に絞れている時は、組をたどるより、印を順に見る方が速い。
+        if (near != ulong.MaxValue && shapes.IntLength <= 64)
+            (end, stop) = (node, shapes.IntLength);
+        // 次の番号へ進む所は1つにする（仕様06「カーネルのループの書き方」）。
+        for (; next < stop || ShapeTree.Advance(nodes, start, direction, distance, ref node, end, ref next, ref stop); next++)
         {
+            var i = next;
             if (i < 64 && (near >> i & 1ul) == 0ul)
                 continue;
             ref var kept = ref shapes[i];
