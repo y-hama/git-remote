@@ -87,10 +87,14 @@ public sealed partial class RayTracer
         var (start, left, light, d) = (origin, new Float3(1f, 1f, 1f), new Float3(0f, 0f, 0f), ray);
         var (inside, length, bounces, on, mirrored) = (-1, 0f, 0, 1, 0);
         var (done, step) = (0, 0);
+        // どの道すじも、初めは同じ光線なので、最初に当たる面は1回だけ求めて使い回す。
+        var (first0, firstId) = (default(Hit), -1);
         while (done < paths)
         {
             var k = first + done;
-            var (hit, id) = Nearest(start, d, length, camera, shapes, nodes, triangles);
+            var (hit, id) = step == 0 && done > 0 ? (first0, firstId) : Nearest(start, d, length, camera, shapes, nodes, triangles);
+            if (step == 0)
+                (first0, firstId) = (hit, id);
             on = id >= 0 ? 1 : 0;
             // 周りの光は、道すじが物から外れて抜けた時に足す。最初の面に当たる前に抜ける分は、もう描いてある。
             // 明るい向きが偏った周りの光は、面に当たるたびに向きを選んで足すので、映る面を経た時だけ足す。
