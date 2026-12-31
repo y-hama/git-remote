@@ -191,6 +191,8 @@ public interface IWorld : IDisposable
     }
     /// <summary>細かさ（<see cref="Detail"/>）で変わる格子。格子を使わなければ空。格子の数は、1ステップ以上進めた後の値。</summary>
     IReadOnlyList<GridUse> Grids => [];
+    /// <summary>速さの原因を調べるための追加の測定。結果を表の1行ずつで返す。今の状態は変えないが、作業用の値は書き換わる。</summary>
+    IReadOnlyList<string> Examine() => [];
     /// <summary>次のステップから、操作に従う。</summary>
     void Operate(Controls controls)
     {

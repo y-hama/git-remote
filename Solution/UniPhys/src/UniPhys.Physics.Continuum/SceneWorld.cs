@@ -833,6 +833,8 @@ public sealed class SceneWorld : IWorld
         }
     }
 
+    public IReadOnlyList<string> Examine() => water?.Examine() ?? [];
+
     public WorldView Look()
     {
         // 計算が壊れた後は、最後に読んだ、壊れる前の状態を返す。速すぎて止めた時は壊れていないので、止まった時の状態を読む。

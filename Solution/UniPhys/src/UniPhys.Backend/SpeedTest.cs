@@ -49,7 +49,7 @@ public static class SpeedTest
             }
         }
         write("");
-        write("時間の内訳。物理は1ステップ、描画は1枚あたり。起動するたびに終わりを待って測り直すので、合計は上の表と一致しない。「ほか」は、CPU の計算と、結果の読み戻しの時間。");
+        write("時間の内訳。物理は1ステップ、写しは1回、描画は1枚あたり。起動するたびに終わりを待って測り直すので、合計は上の表と一致しない。「ほか」は、CPU の計算と、結果の読み戻しの時間。");
         write("");
         write("| 対象 | シーン | 合計 ms | カーネル ms | ほか ms | 起動の回数 | 時間の長いカーネル（ms、回数） |");
         write("| --- | --- | --- | --- | --- | --- | --- |");
@@ -58,20 +58,49 @@ public static class SpeedTest
     }
 
     /// <summary>処理を繰り返して、1回あたりの時間とカーネルの内訳を、表の1行にする。</summary>
-    private static string Breakdown(string target, string scene, Action once, int most, Func<bool> more, int kernels = 4)
+    /// <param name="before">毎回、数える前に行う処理。</param>
+    private static string Breakdown(string target, string scene, Action once, int most, Func<bool> more, int kernels = 4, Action? before = null)
     {
-        using var probe = KernelProbe.Start();
-        var clock = Stopwatch.StartNew();
-        var times = 0;
+        KernelProbe? probe = before is null ? KernelProbe.Start() : null;
+        var clock = new Stopwatch();
+        var whole = Stopwatch.StartNew();
+        var (times, seconds, launches) = (0, 0.0, 0);
+        var names = new Dictionary<string, (int Launches, double Seconds)>();
         do
         {
+            if (before is not null)
+            {
+                before();
+                probe = KernelProbe.Start();
+            }
+            clock.Start();
             once();
+            clock.Stop();
             times++;
+            if (before is not null)
+            {
+                Count();
+                probe!.Dispose();
+            }
         }
-        while (times < most && clock.Elapsed.TotalSeconds < 1 && more());
-        var (total, inside) = (clock.Elapsed.TotalMilliseconds / times, probe.Seconds * 1000 / times);
-        var longest = string.Join("、", probe.Longest.Take(kernels).Select(k => string.Create(CultureInfo.InvariantCulture, $"{k.Name} {k.Seconds * 1000 / times:G3}（{(double)k.Launches / times:0.#}）")));
-        return string.Create(CultureInfo.InvariantCulture, $"| {target} | {scene} | {total:G3} | {inside:G3} | {Math.Max(0, total - inside):G3} | {(double)probe.Launches / times:0.#} | {longest} |");
+        while (times < most && whole.Elapsed.TotalSeconds < (before is null ? 1 : 5) && more());
+        if (before is null)
+        {
+            Count();
+            probe!.Dispose();
+        }
+        void Count()
+        {
+            (seconds, launches) = (seconds + probe!.Seconds, launches + probe.Launches);
+            foreach (var k in probe.Longest)
+            {
+                var (n, t) = names.GetValueOrDefault(k.Name);
+                names[k.Name] = (n + k.Launches, t + k.Seconds);
+            }
+        }
+        var (total, inside) = (clock.Elapsed.TotalMilliseconds / times, seconds * 1000 / times);
+        var longest = string.Join("、", names.OrderByDescending(k => k.Value.Seconds).Take(kernels).Select(k => string.Create(CultureInfo.InvariantCulture, $"{k.Key} {k.Value.Seconds * 1000 / times:G3}（{(double)k.Value.Launches / times:0.#}）")));
+        return string.Create(CultureInfo.InvariantCulture, $"| {target} | {scene} | {total:G3} | {inside:G3} | {Math.Max(0, total - inside):G3} | {(double)launches / times:0.#} | {longest} |");
     }
 
     /// <summary>何もしないカーネルを起動して、終わりを待つまでの時間 [ms]。</summary>
@@ -132,6 +161,20 @@ public static class SpeedTest
         var each = clock.Elapsed.TotalSeconds / Math.Max(1, steps);
         if (world.Halt is null)
             breakdown?.Add(Breakdown("物理", name, world.Step, 100, () => world.Halt is null, kernels));
+        // 画面に出すたびの写しの時間。ステップを1つ進めてから写し、写しの分だけを数える。
+        if (world.Halt is null && breakdown is not null)
+            breakdown.Add(Breakdown("写し", name, () => world.Look(), 20, () => world.Halt is null, kernels, () =>
+            {
+                world.Step();
+                devices.AcceleratorFor(DeviceRole.Physics).Synchronize();
+            }));
+
+        if (world.Halt is null && breakdown is not null)
+        {
+            var accelerator = devices.AcceleratorFor(DeviceRole.Physics);
+            foreach (var line in world.Examine().Prepend(string.Create(CultureInfo.InvariantCulture, $"何もしない計算の往復: {RoundTrip(accelerator):F3} ms")))
+                breakdown.Add($"| 調査 | {name} | | | | | {line} |");
+        }
 
         using var tracer = new RayTracer(devices.AcceleratorFor(DeviceRole.Rendering), meshes.Find);
         var placed = view.Place(scene);

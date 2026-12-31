@@ -759,6 +759,35 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
         return true;
     }
 
+    /// <summary>
+    /// 圧力が固体を押す計算（<see cref="PressBlock"/>）を、1スレッドが受け持つ格子の数を変えて起動し、1回の時間を返す。
+    /// GPU で時間がかかる原因を調べる。書き換えるのは、次に使う前に作り直す値だけである。
+    /// </summary>
+    public IReadOnlyList<string> ExaminePress()
+    {
+        const int times = 20;
+        var found = new List<string>();
+        if (bodies.Count == 0)
+            return found;
+        // 区画を大きくする分には、途中の値の場所は足りる。
+        foreach (var scale in (int[])[1, 4, 16, 64])
+        {
+            var size = blockSize * scale;
+            var count = (int)(((long)top * grid.X * grid.Y + size - 1) / size);
+            void Once()
+            {
+                press(count, size, rules, solids, cells.View, pressure.View, pushes.View);
+                accelerator.Synchronize();
+            }
+            Once();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            for (var i = 0; i < times; i++)
+                Once();
+            found.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"PressBlock: 格子 {grid.Cells}、固体 {bodies.Count}、1スレッドの格子 {size}、スレッド {count}: {clock.Elapsed.TotalMilliseconds / times:F3} ms"));
+        }
+        return found;
+    }
+
     /// <summary>固体の位置と速度を計算デバイスへ送る。</summary>
     private void Upload()
     {

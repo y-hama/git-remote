@@ -315,6 +315,8 @@ public sealed class WaterField : IDisposable
 
     /// <summary>反復の上限に達し、目標まで解けなかった回数（圧力と粘性）。</summary>
     public long Unfinished => solver.Unfinished;
+    public IReadOnlyList<string> Examine() => solver.ExaminePress();
+
     public Surface? Surface() => WaterSurface.Of(solver.Fill(), grid.X, grid.Y, grid.Z, origin, CellSize);
 
     public void Dispose() => solver.Dispose();
