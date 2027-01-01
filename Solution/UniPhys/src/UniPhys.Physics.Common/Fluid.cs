@@ -13,6 +13,10 @@ namespace UniPhys.Physics;
 public sealed record FluidMaterial(double Density, double Pressure, double Gamma, double SoundSpeed, double Viscosity)
 {
     /// <summary>20 ℃、1気圧の水。グリュナイゼン係数は、熱膨張率 2.07e-4 /K と比熱 4182 J/(kg·K) から求めた。</summary>
+    /// <summary>気体との境目の表面張力 [N/m]。0 なら考えない。20 ℃ の水と空気では 0.0728。</summary>
+    public double SurfaceTension { get; init; }
+
+    /// <summary>20 ℃、1気圧の水。グリュナイゼン係数は、熱膨張率 2.07e-4 /K と比熱 4182 J/(kg·K) から求めた。</summary>
     public static readonly FluidMaterial Water = new(998.2, 101325, 1.109, 1482, 1.002e-3);
 
     public static FluidMaterial IdealGas(double density, double pressure, double gamma, double viscosity) =>

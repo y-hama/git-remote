@@ -26,13 +26,18 @@ public sealed partial class WaterSolver<T, TReal>
     /// <param name="force">圧力が力をかける時間。</param>
     private void Vent(double force)
     {
-        solids = solids with { Aired = Air is null ? 0 : 1 };
-        if (Air is null)
+        solids = solids with { Aired = Air is null && tension == 0 ? 0 : 1 };
+        if (Air is null && tension == 0)
             return;
         if (air is null)
         {
             air = accelerator.AllocateZeroed<T>(grid.Cells);
             gauges = new T[grid.Cells];
+        }
+        if (Air is null)
+        {
+            Stretch(force);
+            return;
         }
         var zero = AirBase?.Invoke() ?? 0;
         Parallel.For(0, grid.Z, z =>
@@ -42,6 +47,9 @@ public sealed partial class WaterSolver<T, TReal>
                     gauges[x + grid.X * (y + grid.Y * z)] = TReal.From((Air(new Vector3D(x + 0.5, y + 0.5, z + 0.5) * units.Length) - zero) / units.Stress);
         });
         air.CopyFromCPU(gauges);
-        vent(Each(active), Fine, TReal.From(force), cells.View, air.View, pressure.View);
+        if (tension > 0)
+            Stretch(force);
+        else
+            vent(Each(active), Fine, TReal.From(force), cells.View, air.View, pressure.View);
     }
 }

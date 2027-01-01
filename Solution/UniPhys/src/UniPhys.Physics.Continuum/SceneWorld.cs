@@ -287,7 +287,7 @@ public sealed class SceneWorld : IWorld
         if (fluid is not null)
         {
             var trait = fluid.Node.Trait(TraitKeys.Dynamics)!;
-            var material = FluidMaterial.Water with { Density = trait.Real("density"), Viscosity = trait.Real("viscosity") };
+            var material = FluidMaterial.Water with { Density = trait.Real("density"), Viscosity = trait.Real("viscosity"), SurfaceTension = trait.Real("surfaceTension") };
             // 条件で置き直す物と、出入りする動かない物は、水の固体の形を毎回調べ直す。
             var held = Enumerable.Range(0, rigid.Length).Where(k => ruled.Any(r => !r.Ghost && r.Held && r.Id == (rigid[k].Group ?? rigid[k].Node.Id))
                 || rigid[k].Body.Fixed && lifetimes[k] != Lifetime.Always).ToHashSet();
@@ -812,7 +812,7 @@ public sealed class SceneWorld : IWorld
     {
         var (first, second) = (a.Trait(TraitKeys.Dynamics)!, b.Trait(TraitKeys.Dynamics)!);
         bool Same(Trait x, Trait y, params string[] keys) => keys.All(k => x.Real(k) == y.Real(k));
-        return Same(first, second, "density", "viscosity", "expansion", "thickening")
+        return Same(first, second, "density", "viscosity", "surfaceTension", "expansion", "thickening")
             && (a.Trait(TraitKeys.Heat), b.Trait(TraitKeys.Heat)) switch
             {
                 (null, null) => true,
@@ -1133,10 +1133,11 @@ public sealed class SceneWorld : IWorld
             {
                 Advice = new("流れが速すぎて、水の縮みや衝撃波を無視できません。結果は実際と異なります", "The flow is too fast to neglect compression and shock waves; the result differs from reality"),
             };
-            yield return new(new("流体の表面張力", "Surface tension of the fluid"), new("無し", "None"),
+            if (water.Tension == 0)
+                yield return new(new("流体の表面張力", "Surface tension of the fluid"), new("無し", "None"),
                 new($"水の表面張力の圧力 ÷ 重さと流れの圧力。最も効きやすいのは「{finest.Name}」", $"Pressure of the surface tension of water ÷ pressure of weight and flow; strongest for \"{finest.Name}\""), finest.Tension, WaterLimit.TensionBound)
             {
-                Advice = new($"「{finest.Name}」は小さすぎるか重力が弱すぎて、水の表面張力を無視できません。水の丸まりや、水面に浮く動きは再現されません", $"\"{finest.Name}\" is too small, or gravity too weak, to neglect the surface tension of water; rounding of the water and floating on its skin are not reproduced"),
+                Advice = new($"「{finest.Name}」は小さすぎるか重力が弱すぎて、水の表面張力を無視できません。流体の「表面張力」を 0 より大きくしてください", $"\"{finest.Name}\" is too small, or gravity too weak, to neglect the surface tension of water; set the surface tension of the fluid above 0"),
             };
             if (water.Thickness is > 0 and var thick)
                 yield return new(new("冷えると粘る流体", "Fluid that thickens as it cools"), new("粘性率は、温度が決めた分だけ下がるたびに10倍になる。固まる時に出る熱と、固体としての硬さは含まない", "Tenfold viscosity for each given drop in temperature; no heat of solidification and no stiffness of the solid"),
@@ -1163,6 +1164,9 @@ public sealed class SceneWorld : IWorld
                 Advice = water.Capped ? new("水を計算する格子の数が上限に達しました。これより先は、領域の端で水が壁のように止まります", "The number of cells for the fluid reached its limit; the fluid now stops at the boundary as if at a wall") : null,
                 Value = water.Capped ? 1 : null, Bound = water.Capped ? 0 : null,
             };
+            if (water.Tension > 0)
+                yield return new(new("表面張力", "Surface tension"), new($"格子の幅 {water.CellSize:G2} m より薄い水と、半径が格子4個（{4 * water.CellSize:G2} m）より小さい滴は、曲がりが不正確。固体と壁には直角に接する", $"Inaccurate for water thinner than a cell ({water.CellSize:G2} m) and drops smaller than 4 cells in radius ({4 * water.CellSize:G2} m). Water meets solids and walls at a right angle"),
+                    new("半径8〜12格子の球の水滴の内側の圧力は理論と約1%、半径8格子の滴の揺れの周期は約4%の差", "Pressure inside spherical drops of 8–12 cells radius is within about 1% of theory; the oscillation period at 8 cells within about 4%"));
             if (water.Spilled > 0)
                 yield return new(new("場面の外へ出た水", "Fluid that left the scene"), new($"{water.Spilled:G3} kg。下や横に何も無い所まで落ちた水は、計算をやめる", $"{water.Spilled:G3} kg; fluid that fell to where nothing is below is no longer computed"),
                     new("水の量と運動量は、出た時の値のまま合計に残す", "Its mass and momentum stay in the totals with the values at exit"));

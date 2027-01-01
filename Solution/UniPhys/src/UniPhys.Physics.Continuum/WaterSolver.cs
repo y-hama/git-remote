@@ -299,6 +299,7 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
         motion = new Twist[bodies.Count];
         pending = new Twist[bodies.Count];
         this.tolerance = tolerance;
+        tension = material.SurfaceTension;
         this.accelerator = accelerator;
         // 固体ごとの力は、区画の数 × 固体の数だけ持つ。
         // CPU では、水の近くだけを選べるように区画を小さくする。
@@ -987,6 +988,7 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
         // 熱は陽的に解くので、1ステップに伝わる広さを、安定な範囲に抑える。
         if (diffusivity > 0)
             step = Math.Min(step, 0.1 / diffusivity);
+        step = Math.Min(step, CapillaryStep());
         return viscosity > 0 ? Math.Min(step, (soft is not null || bodies.Any(Moves) ? MostDiffusionWithBodies : MostDiffusion) / viscosity) : step;
     }
 
