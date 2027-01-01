@@ -198,11 +198,11 @@ public sealed class LearningRun : IDisposable
 
     private void Act(Action moved)
     {
-        using var observed = showing.Allocate1D<float>(shown.Observations);
-        using var states = showing.Allocate1D<float>(shown.States);
-        using var actions = showing.Allocate1D<float>(shown.Actions);
-        using var rewards = showing.Allocate1D<float>(1);
-        using var ends = showing.Allocate1D<int>(1);
+        using var observed = showing.AllocateZeroed<float>(shown.Observations);
+        using var states = showing.AllocateZeroed<float>(shown.States);
+        using var actions = showing.AllocateZeroed<float>(shown.Actions);
+        using var rewards = showing.AllocateZeroed<float>(1);
+        using var ends = showing.AllocateZeroed<int>(1);
         Latest? used = null;
         var clock = Stopwatch.StartNew();
         var due = 0.0;

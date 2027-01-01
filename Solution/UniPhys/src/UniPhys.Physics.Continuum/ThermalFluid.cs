@@ -75,7 +75,7 @@ public sealed class ThermalFluid<T, TReal> : IDisposable where T : unmanaged, IN
         MemoryBuffer1D<Vec3<T>, Stride1D.Dense> Empty() => accelerator.Allocate1D(new Vec3<T>[grid.Cells]);
         (velocity, middle, residual, direction, image) = (Empty(), Empty(), Empty(), Empty(), Empty());
         excess = accelerator.Allocate1D(new T[grid.Cells]);
-        sums = accelerator.Allocate1D<T>(blocks);
+        sums = accelerator.AllocateZeroed<T>(blocks);
         reduction = new(accelerator);
         kick = accelerator.LoadKernel<int, ThermalRules<T>, ArrayView<Vec3<T>>, ArrayView<T>, ArrayView<Vec3<T>>>(KickBlock);
         apply = accelerator.LoadKernel<int, ThermalRules<T>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>, ArrayView<T>>(ApplyBlock);

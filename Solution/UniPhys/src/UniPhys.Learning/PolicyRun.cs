@@ -198,11 +198,11 @@ public sealed class PolicyRun : IDisposable
                 throw new UserCodeException("学習結果が、コードの観測や行動の数と合いません");
             }
             policy.Import((mind.Policy.Weights, mind.Policy.Statistics));
-            observed = accelerator.Allocate1D<float>(World.Observations);
-            states = accelerator.Allocate1D<float>(World.States);
-            actions = accelerator.Allocate1D<float>(World.Actions);
-            rewards = accelerator.Allocate1D<float>(1);
-            ends = accelerator.Allocate1D<int>(1);
+            observed = accelerator.AllocateZeroed<float>(World.Observations);
+            states = accelerator.AllocateZeroed<float>(World.States);
+            actions = accelerator.AllocateZeroed<float>(World.Actions);
+            rewards = accelerator.AllocateZeroed<float>(1);
+            ends = accelerator.AllocateZeroed<int>(1);
             Body = World.MovedBodies.FirstOrDefault();
             if (Skills.Placement(scene, mind) is { } placed)
                 (Origin, Home) = (placed.Offset, placed.Trained);

@@ -99,9 +99,9 @@ public sealed class FluidSolver<T, TReal> : IFluidSolver where T : unmanaged, IN
             Acceleration = ToReal(a),
         };
         state = accelerator.Allocate1D([.. Enumerable.Range(0, grid.Cells).Select(i => Start(initial(grid.Center(i))))]);
-        next = accelerator.Allocate1D<FluidState<T>>(grid.Cells);
-        cells = accelerator.Allocate1D<FluidCell<T>>(grid.Cells);
-        faces = accelerator.Allocate1D<Vec3<T>>(grid.Cells);
+        next = accelerator.AllocateZeroed<FluidState<T>>(grid.Cells);
+        cells = accelerator.AllocateZeroed<FluidCell<T>>(grid.Cells);
+        faces = accelerator.AllocateZeroed<Vec3<T>>(grid.Cells);
         divide = accelerator.LoadKernel<int, FluidRules<T>, ArrayView<FluidState<T>>, ArrayView<FluidCell<T>>>(DivideBlock);
         push = accelerator.LoadKernel<int, FluidRules<T>, T, ArrayView<FluidCell<T>>, ArrayView<FluidState<T>>, ArrayView<FluidState<T>>, ArrayView<Vec3<T>>>(PushBlock);
         advect = accelerator.LoadKernel<int, FluidRules<T>, int, T, ArrayView<FluidCell<T>>, ArrayView<Vec3<T>>, ArrayView<FluidState<T>>, ArrayView<FluidState<T>>>(AdvectBlock);

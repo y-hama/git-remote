@@ -57,7 +57,7 @@ public sealed class ThermalStress<T, TReal> : IDisposable where T : unmanaged, I
                     diagonal[3 * Node(c, a) + k] += fill[c] * made[(3 * a + k) * Rows + 3 * a + k];
         stiffness = accelerator.Allocate1D(Array.ConvertAll(made, TReal.From));
         share = accelerator.Allocate1D(Array.ConvertAll(fill, TReal.From));
-        sums = accelerator.Allocate1D<T>(blocks);
+        sums = accelerator.AllocateZeroed<T>(blocks);
         // 物に触れない角と、留めた向きは、重みを 0 にして動かさない。
         weight = accelerator.Allocate1D(Enumerable.Range(0, nodes).Select(n =>
         {
@@ -67,7 +67,7 @@ public sealed class ThermalStress<T, TReal> : IDisposable where T : unmanaged, I
         }).ToArray());
         MemoryBuffer1D<Vec3<T>, Stride1D.Dense> Empty()
         {
-            var buffer = accelerator.Allocate1D<Vec3<T>>(nodes);
+            var buffer = accelerator.AllocateZeroed<Vec3<T>>(nodes);
             buffer.MemSetToZero();
             return buffer;
         }

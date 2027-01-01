@@ -1,3 +1,4 @@
+using UniPhys.Compute;
 using ILGPU;
 using ILGPU.Algorithms;
 using ILGPU.Runtime;
@@ -18,9 +19,9 @@ public sealed class Normalizer : IDisposable
     {
         (this.algebra, Items) = (algebra, items);
         statistics = accelerator.Allocate1D(Enumerable.Repeat(0f, items).Concat(Enumerable.Repeat(1f, items)).ToArray());
-        parts = accelerator.Allocate1D<float>((long)rows * items * 2);
-        work = accelerator.Allocate1D<float>(Algebra<float, Fp32>.SumSize(rows, items * 2));
-        sums = accelerator.Allocate1D<float>(items * 2);
+        parts = accelerator.AllocateZeroed<float>((long)rows * items * 2);
+        work = accelerator.AllocateZeroed<float>(Algebra<float, Fp32>.SumSize(rows, items * 2));
+        sums = accelerator.AllocateZeroed<float>(items * 2);
         square = algebra.Launcher.Load<int, ArrayView<float>, ArrayView<float>, ArrayView<float>>(SquareKernel);
         learn = algebra.Launcher.Load<int, float, float, ArrayView<float>, ArrayView<float>>(LearnKernel);
         apply = algebra.Launcher.Load<int, ArrayView<float>, ArrayView<float>, ArrayView<float>>(ApplyKernel);
