@@ -279,11 +279,11 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
         (mirror, mirrorWhole) = (new T[(long)at.StateSize * worlds], new int[(long)at.StateWholeSize * worlds]);
         constants = accelerator.Allocate1D(constant.Select(TReal.From).ToArray());
         wholes = accelerator.Allocate1D(whole);
-        state = accelerator.Allocate1D<T>(mirror.LongLength);
-        orders = accelerator.Allocate1D<T>(mirrorOrders.LongLength);
-        stateWholes = accelerator.Allocate1D<int>(mirrorWhole.LongLength);
-        work = accelerator.Allocate1D<T>((long)at.WorkSize * worlds);
-        workWholes = accelerator.Allocate1D<int>((long)at.WorkWholeSize * worlds);
+        state = accelerator.AllocateZeroed<T>(mirror.LongLength);
+        orders = accelerator.AllocateZeroed<T>(mirrorOrders.LongLength);
+        stateWholes = accelerator.AllocateZeroed<int>(mirrorWhole.LongLength);
+        work = accelerator.AllocateZeroed<T>((long)at.WorkSize * worlds);
+        workWholes = accelerator.AllocateZeroed<int>((long)at.WorkWholeSize * worlds);
         BytesPerWorld = (long)(at.StateSize + firstOrders.Length + at.WorkSize) * Interop.SizeOf<T>() + (at.StateWholeSize + at.WorkWholeSize) * sizeof(int);
         data = new()
         {

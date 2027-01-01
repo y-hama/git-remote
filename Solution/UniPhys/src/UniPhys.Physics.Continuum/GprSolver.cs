@@ -251,13 +251,13 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         Yields = kinds.Any(k => k.Plasticity is not null || k.Fracture is not null);
 
         state = accelerator.Allocate1D(initial);
-        next = accelerator.Allocate1D<GprState<T>>(initial.Length);
-        stage = accelerator.Allocate1D<GprState<T>>(initial.Length);
-        cells = accelerator.Allocate1D<GprCell<T>>(initial.Length);
-        rubs = accelerator.Allocate1D<GprRub<T>>(initial.Length);
+        next = accelerator.AllocateZeroed<GprState<T>>(initial.Length);
+        stage = accelerator.AllocateZeroed<GprState<T>>(initial.Length);
+        cells = accelerator.AllocateZeroed<GprCell<T>>(initial.Length);
+        rubs = accelerator.AllocateZeroed<GprRub<T>>(initial.Length);
         rubs.MemSetToZero();
         resting = TReal.From(0.004 * Math.Sqrt(domain.CellSize * gravity.Length) / units.Speed);
-        sliding = accelerator.Allocate1D<int>(initial.Length);
+        sliding = accelerator.AllocateZeroed<int>(initial.Length);
         sliding.MemSetToZero();
         divide = accelerator.LoadKernel<int, GprGrid, ArrayView<GprMaterial<T>>, ArrayView<GprState<T>>, ArrayView<GprCell<T>>>(DivideBlock);
         refresh = accelerator.LoadKernel<int, GprGrid, ArrayView<GprMaterial<T>>, ArrayView<GprState<T>>, ArrayView<GprCell<T>>>(RefreshBlock);
@@ -268,13 +268,13 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         edge = accelerator.LoadKernel<int, GprGrid, ArrayView<GprCell<T>>>(EdgeBlock);
         face = accelerator.LoadKernel<int, GprGrid, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>, ArrayView<GprFace<T>>>(FaceBlock);
         load = accelerator.LoadKernel<int, GprGrid, ArrayView<PullField<T>>, ArrayView<Vec3<T>>, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>, ArrayView<GprFace<T>>, ArrayView<GprLoad<T>>>(LoadBlock);
-        shoves = accelerator.Allocate1D<Vec3<T>>(initial.Length);
+        shoves = accelerator.AllocateZeroed<Vec3<T>>(initial.Length);
         shoves.MemSetToZero();
-        faces = accelerator.Allocate1D<GprFace<T>>(initial.Length * 3L);
+        faces = accelerator.AllocateZeroed<GprFace<T>>(initial.Length * 3L);
         merge = accelerator.LoadKernel<int, GprGrid, ArrayView<GprMaterial<T>>, ArrayView<GprCell<T>>, ArrayView<GprState<T>>, ArrayView<GprState<T>>>(MergeBlock);
         advect = accelerator.LoadKernel<int, GprGrid, int, T, ArrayView<GprCell<T>>, ArrayView<GprLoad<T>>, ArrayView<GprState<T>>, ArrayView<GprState<T>>>(AdvectBlock);
-        loads = accelerator.Allocate1D<GprLoad<T>>(initial.Length);
-        shares = accelerator.Allocate1D<GprLoad<T>>(initial.Length);
+        loads = accelerator.AllocateZeroed<GprLoad<T>>(initial.Length);
+        shares = accelerator.AllocateZeroed<GprLoad<T>>(initial.Length);
         share = accelerator.LoadKernel<int, GprGrid, ArrayView<GprCell<T>>, ArrayView<GprLoad<T>>, ArrayView<GprLoad<T>>>(ShareBlock);
         apply = accelerator.LoadKernel<int, GprGrid, T, ArrayView<GprCell<T>>, ArrayView<GprLoad<T>>, ArrayView<GprLoad<T>>, ArrayView<GprState<T>>, ArrayView<GprState<T>>, ArrayView<GprMaterial<T>>>(ApplyBlock);
     }

@@ -1,3 +1,4 @@
+using UniPhys.Compute;
 using ILGPU;
 using ILGPU.Algorithms;
 using ILGPU.Runtime;
@@ -84,7 +85,7 @@ public sealed class PpoTrainer : ITrainer
 
         ArrayView<TItem> Take<TItem>(long count) where TItem : unmanaged
         {
-            var buffer = accelerator.Allocate1D<TItem>(count);
+            var buffer = accelerator.AllocateZeroed<TItem>(count);
             buffer.MemSetToZero();
             buffers.Add(buffer);
             return buffer.View;

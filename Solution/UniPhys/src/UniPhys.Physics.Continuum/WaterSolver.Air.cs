@@ -1,4 +1,5 @@
 ﻿using ILGPU;
+using UniPhys.Compute;
 using ILGPU.Runtime;
 using UniPhys.Core;
 
@@ -30,7 +31,7 @@ public sealed partial class WaterSolver<T, TReal>
             return;
         if (air is null)
         {
-            air = accelerator.Allocate1D<T>(grid.Cells);
+            air = accelerator.AllocateZeroed<T>(grid.Cells);
             gauges = new T[grid.Cells];
         }
         var zero = AirBase?.Invoke() ?? 0;

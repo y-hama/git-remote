@@ -1,3 +1,4 @@
+using UniPhys.Compute;
 using System.Numerics;
 using ILGPU;
 using ILGPU.Runtime;
@@ -48,7 +49,7 @@ public sealed class Reduction<T> : IDisposable where T : unmanaged, INumber<T>
             if (buffer is null || buffer.Length < 2L * groups * channels)
             {
                 buffer?.Dispose();
-                buffer = accelerator.Allocate1D<T>(2L * groups * channels);
+                buffer = accelerator.AllocateZeroed<T>(2L * groups * channels);
             }
             var stage = new Stage { Records = found.Records, Channels = channels, RecordStride = found.RecordStride, ChannelStride = found.ChannelStride, Width = found.Width, Largest = largest ? 1 : 0 };
             fold(groups * channels, stage, found.Values, buffer.View);

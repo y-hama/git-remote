@@ -434,7 +434,7 @@ public sealed partial class FemSolver<T, TReal> : IDisposable where T : unmanage
 
     private MemoryBuffer1D<TItem, Stride1D.Dense> Keep<TItem>(long count) where TItem : unmanaged
     {
-        var buffer = accelerator.Allocate1D<TItem>(count);
+        var buffer = accelerator.AllocateZeroed<TItem>(count);
         buffer.MemSetToZero();
         owned.Add(buffer);
         return buffer;

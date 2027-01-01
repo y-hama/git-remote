@@ -80,7 +80,7 @@ public sealed partial class WaterSolver<T, TReal>
     public bool[] Near()
     {
         reach ??= accelerator.LoadKernel<WaterSpan, WaterRules<T>, WaterSolids<T>, ArrayView<WaterCell<T>>, ArrayView<T>>(ReachBlock);
-        reaching ??= accelerator.Allocate1D<T>(6 * blocks);
+        reaching ??= accelerator.AllocateZeroed<T>(6 * blocks);
         reaching.View.MemSetToZero();
         reach(active, Whole, rules, solids, cells.View, reaching.View);
         var found = reduction.Read(reaching.View, active, 6, 6, 1, largest: true);

@@ -41,9 +41,9 @@ public sealed partial class WaterSolver<T, TReal>
     private void Ready()
     {
         active = blocks;
-        activeList = accelerator.Allocate1D<int>(blocks);
-        everywhere = accelerator.Allocate1D<int>(blocks);
-        flags = accelerator.Allocate1D<int>(blocks);
+        activeList = accelerator.AllocateZeroed<int>(blocks);
+        everywhere = accelerator.AllocateZeroed<int>(blocks);
+        flags = accelerator.AllocateZeroed<int>(blocks);
         int[] all = [.. Enumerable.Range(0, blocks)];
         everywhere.CopyFromCPU(all);
         activeList.CopyFromCPU(all);

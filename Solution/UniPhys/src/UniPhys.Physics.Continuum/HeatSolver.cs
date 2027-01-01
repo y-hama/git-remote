@@ -140,19 +140,19 @@ public sealed class HeatSolver<T, TReal> : IDisposable
             Array.Fill(owner, b, starts[b], starts[b + 1] - starts[b]);
         read = [.. Enumerable.Range(0, count).Select(i => curves[owner[i]]?.Reference ?? initial[i])];
         cells = accelerator.Allocate1D(Array.ConvertAll(made, Device));
-        touches = accelerator.Allocate1D<HeatTouch<T>>(count);
-        links = accelerator.Allocate1D<HeatLink<T>>(16);
+        touches = accelerator.AllocateZeroed<HeatTouch<T>>(count);
+        links = accelerator.AllocateZeroed<HeatLink<T>>(16);
         Touch([]);
         warmth = accelerator.Allocate1D(Array.ConvertAll(initial, t => TReal.From(t - origin)));
         MemoryBuffer1D<T, Stride1D.Dense> Empty() => accelerator.Allocate1D(new T[count]);
         (trial, first, second, diagonal, residual, direction, image, source) = (Empty(), Empty(), Empty(), Empty(), Empty(), Empty(), Empty(), Empty());
         melts = made.Any(c => c.Latent > 0);
         melted = accelerator.Allocate1D(Array.ConvertAll([.. initial.Index()], t => made[t.Index].Latent > 0 && t.Item > made[t.Index].Melting ? T.One : T.Zero));
-        (now, changed) = (Empty(), accelerator.Allocate1D<int>(1));
+        (now, changed) = (Empty(), accelerator.AllocateZeroed<int>(1));
         if (melts)
             change = accelerator.LoadKernel<int, T, ArrayView<HeatCell<T>>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<int>>(ChangeBlock);
         given = new double[count];
-        sums = accelerator.Allocate1D<T>(blocks);
+        sums = accelerator.AllocateZeroed<T>(blocks);
         reduction = new(accelerator);
         flow = accelerator.LoadKernel<int, T, T, T, ArrayView<HeatCell<T>>, ArrayView<HeatTouch<T>>, ArrayView<HeatLink<T>>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>>(FlowBlock);
         apply = accelerator.LoadKernel<int, T, ArrayView<HeatCell<T>>, ArrayView<HeatTouch<T>>, ArrayView<HeatLink<T>>, ArrayView<T>, ArrayView<T>, ArrayView<T>, ArrayView<T>>(ApplyBlock);
@@ -282,7 +282,7 @@ public sealed class HeatSolver<T, TReal> : IDisposable
         if (links.Length < both.Count)
         {
             links.Dispose();
-            links = accelerator.Allocate1D<HeatLink<T>>(both.Count * 2);
+            links = accelerator.AllocateZeroed<HeatLink<T>>(both.Count * 2);
         }
         if (both.Count > 0)
             links.View.SubView(0, both.Count).CopyFromCPU([.. both.Select(l => new HeatLink<T> { Other = l.To, Path = TReal.From(l.Path) })]);

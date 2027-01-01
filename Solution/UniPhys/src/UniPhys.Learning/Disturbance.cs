@@ -1,3 +1,4 @@
+using UniPhys.Compute;
 using ILGPU;
 using ILGPU.Algorithms;
 using ILGPU.Runtime;
@@ -118,7 +119,7 @@ internal sealed class Disturbance : IDisposable
 
         ArrayView<T> Take<T>(long count) where T : unmanaged
         {
-            var buffer = accelerator.Allocate1D<T>(Math.Max(1, count));
+            var buffer = accelerator.AllocateZeroed<T>(Math.Max(1, count));
             buffer.MemSetToZero();
             buffers.Add(buffer);
             return buffer.View.SubView(0, count);
