@@ -18,7 +18,7 @@ public sealed partial class WaterSolver<T, TReal>
     /// <summary>変形する物に力を加え続ける時の名前。領域を広げても同じ名前を使う。</summary>
     private readonly object pressKey;
     public object PressKey => pressKey;
-    private Action<Index1D, int, WaterRules<T>, WaterSolids<T>, ArrayView<WaterCell<T>>, ArrayView<T>>? reach;
+    private Action<Index1D, WaterSpan, WaterRules<T>, WaterSolids<T>, ArrayView<WaterCell<T>>, ArrayView<T>>? reach;
     private MemoryBuffer1D<T, Stride1D.Dense>? reaching;
     /// <summary>これより少ない水しか無い格子は、領域を広げる理由にしない（格子の体積に対する割合）。</summary>
     private const double Droplet = 1e-3;
@@ -60,12 +60,8 @@ public sealed partial class WaterSolver<T, TReal>
         (lastStep, fast, velocityTime, share) = (from.lastStep, from.fast, from.velocityTime, from.share);
         if (bodies.Count > 0 || soft is not null)
             Place(true);
-        shape(Each(active), each, rules, solids, state.View, cells.View);
-        if (grid.EdgeZ != FluidEdge.Periodic)
-        {
-            highest(active, blockSize, rules, cells.View, sums.View);
-            Cover((int)reduction.Read(sums.View, active, 1, 1, 1, largest: true)[0] + 2 * Headroom);
-        }
+        shape(Each(active), Fine, rules, solids, state.View, cells.View);
+        Activate();
     }
 
     private E[] Shifted<E>(E[] source, FluidGrid small, (int X, int Y, int Z) shift)
@@ -83,18 +79,19 @@ public sealed partial class WaterSolver<T, TReal>
     /// <remarks>面から <see cref="Margins"/> 格子以内を、近くとする。</remarks>
     public bool[] Near()
     {
-        reach ??= accelerator.LoadKernel<int, WaterRules<T>, WaterSolids<T>, ArrayView<WaterCell<T>>, ArrayView<T>>(ReachBlock);
+        reach ??= accelerator.LoadKernel<WaterSpan, WaterRules<T>, WaterSolids<T>, ArrayView<WaterCell<T>>, ArrayView<T>>(ReachBlock);
         reaching ??= accelerator.AllocateZeroed<T>(6 * blocks);
         reaching.View.MemSetToZero();
-        reach(active, blockSize, rules, solids, cells.View, reaching.View);
+        reach(active, Whole, rules, solids, cells.View, reaching.View);
         var found = reduction.Read(reaching.View, active, 6, 6, 1, largest: true);
         return [.. found.Select(v => v > 0)];
     }
 
-    private static void ReachBlock(Index1D block, int size, WaterRules<T> rules, WaterSolids<T> solids, ArrayView<WaterCell<T>> cells, ArrayView<T> found)
+    private static void ReachBlock(Index1D block, WaterSpan size, WaterRules<T> rules, WaterSolids<T> solids, ArrayView<WaterCell<T>> cells, ArrayView<T> found)
     {
-        var end = IntrinsicMath.Min((block + 1) * size, cells.IntLength);
-        for (var i = block * size; i < end; i++)
+        var head = size.First(block);
+        var end = IntrinsicMath.Min(head + size.Size, cells.IntLength);
+        for (var i = head; i < end; i++)
         {
             if (!(cells[i].Mass > TReal.From(Droplet)))
                 continue;
@@ -149,7 +146,8 @@ public sealed partial class WaterSolver<T, TReal>
         if (gone.Count == 0)
             return gone;
         state.CopyFromCPU(values);
-        shape(Each(active), each, rules, solids, state.View, cells.View);
+        shape(Each(active), Fine, rules, solids, state.View, cells.View);
+        Activate();
         return gone;
     }
 }

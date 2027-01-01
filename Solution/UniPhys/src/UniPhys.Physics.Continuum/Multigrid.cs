@@ -54,18 +54,22 @@ public sealed class Multigrid<T, TReal> : IDisposable where T : unmanaged, INumb
     private const double Weight = 0.8, Stretch = 1.8;
     private readonly List<IDisposable> buffers = [];
     private readonly MultigridLevel<T>[] levels;
-    private readonly int size;
-    private readonly Action<Index1D, int, MultigridLevel<T>, MultigridLevel<T>> coarsen;
-    private readonly Action<Index1D, int, T, MultigridLevel<T>, MultigridLevel<T>> gather;
-    private readonly Action<Index1D, int, T, T, MultigridLevel<T>, MultigridLevel<T>> restore;
+    private readonly int size, each;
+    /// <summary>段ごとの、計算する区画の並びと数。</summary>
+    private readonly MemoryBuffer1D<int, Stride1D.Dense>[] lists;
+    private readonly int[] counts;
+    private readonly Action<Index1D, WaterSpan, MultigridLevel<T>, MultigridLevel<T>> coarsen;
+    private readonly Action<Index1D, WaterSpan, T, MultigridLevel<T>, MultigridLevel<T>> gather;
+    private readonly Action<Index1D, WaterSpan, T, T, MultigridLevel<T>, MultigridLevel<T>> restore;
 
     /// <param name="lower">最も細かい段の結び付き。</param>
     /// <param name="right">最も細かい段の右辺。</param>
     /// <param name="answer">最も細かい段の近似解を書く先。</param>
-    /// <param name="size">1回のカーネル呼び出しで解く格子の数。</param>
-    public Multigrid(Accelerator accelerator, MultigridShape shape, ArrayView<Vec3<T>> lower, ArrayView<T> diagonal, ArrayView<T> right, ArrayView<T> answer, int size)
+    /// <param name="size">区画の格子の数。</param>
+    /// <param name="each">1回のカーネル呼び出しで解く格子の数。size を割り切ること。</param>
+    public Multigrid(Accelerator accelerator, MultigridShape shape, ArrayView<Vec3<T>> lower, ArrayView<T> diagonal, ArrayView<T> right, ArrayView<T> answer, int size, int each)
     {
-        this.size = size;
+        (this.size, this.each) = (size, each);
         List<MultigridLevel<T>> found = [new() { Shape = shape, Lower = lower, Diagonal = diagonal, Right = right, Answer = answer }];
         while (shape.Cells > 64 && (shape.X > 2 || shape.Y > 2 || shape.Z > 2))
         {
@@ -77,29 +81,67 @@ public sealed class Multigrid<T, TReal> : IDisposable where T : unmanaged, INumb
             found.Add(new() { Shape = shape, Lower = grips.View, Diagonal = values[0].View, Right = values[1].View, Answer = values[2].View });
         }
         levels = [.. found];
-        coarsen = accelerator.LoadKernel<int, MultigridLevel<T>, MultigridLevel<T>>(CoarsenBlock);
-        gather = accelerator.LoadKernel<int, T, MultigridLevel<T>, MultigridLevel<T>>(GatherBlock);
-        restore = accelerator.LoadKernel<int, T, T, MultigridLevel<T>, MultigridLevel<T>>(RestoreBlock);
+        lists = [.. levels.Select(l => accelerator.Allocate1D<int>((l.Shape.Cells + size - 1) / size))];
+        counts = new int[levels.Length];
+        buffers.AddRange(lists);
+        coarsen = accelerator.LoadKernel<WaterSpan, MultigridLevel<T>, MultigridLevel<T>>(CoarsenBlock);
+        gather = accelerator.LoadKernel<WaterSpan, T, MultigridLevel<T>, MultigridLevel<T>>(GatherBlock);
+        restore = accelerator.LoadKernel<WaterSpan, T, T, MultigridLevel<T>, MultigridLevel<T>>(RestoreBlock);
     }
 
     /// <summary>粗い段を持つか。持たない小さな格子では、前処理は対角で割るだけになる。</summary>
     public bool Coarsens => levels.Length > 1;
 
-    /// <summary>最も細かい段の、計算する z の層の数。その上の層の係数は 0 のままであること。</summary>
-    public int Top { get; set; } = int.MaxValue;
-
-    private int Blocks(int level)
+    /// <summary>
+    /// 計算する区画を、最も細かい段の区画の並びから決める。粗い段は、その格子をまとめた格子を含む区画を計算する。
+    /// 外した格子に前の値が残らないように、粗い段はいったん 0 にする。
+    /// </summary>
+    public void Activate(ReadOnlySpan<int> fine)
     {
-        var shape = levels[level].Shape;
-        var layers = Math.Min(shape.Z, (int)((Math.Min((long)Top, levels[0].Shape.Z) + (1L << level) - 1) >> level));
-        return (int)(((long)layers * shape.X * shape.Y + size - 1) / size);
+        var first = levels[0].Shape;
+        for (var k = 0; k < levels.Length; k++)
+        {
+            var shape = levels[k].Shape;
+            var used = new bool[lists[k].Length];
+            foreach (var tile in fine)
+            {
+                var end = (int)Math.Min((tile + 1L) * size, first.Cells);
+                for (var i = tile * size; i < end;)
+                {
+                    int x = i % first.X, y = i / first.X % first.Y, z = i / (first.X * first.Y);
+                    var run = Math.Min(first.X - x, end - i);
+                    var row = ((z >> k) * shape.Y + (y >> k)) * shape.X;
+                    for (var t = (row + (x >> k)) / size; t <= (row + (x + run - 1 >> k)) / size; t++)
+                        used[t] = true;
+                    i += run;
+                }
+            }
+            var list = new int[used.Length];
+            var count = 0;
+            for (var t = 0; t < used.Length; t++)
+                if (used[t])
+                    list[count++] = t;
+            counts[k] = count;
+            lists[k].CopyFromCPU(list);
+        }
+        foreach (var level in levels.Skip(1))
+        {
+            level.Lower.MemSetToZero();
+            level.Diagonal.MemSetToZero();
+            level.Right.MemSetToZero();
+            level.Answer.MemSetToZero();
+        }
     }
+
+    private int Blocks(int level) => counts[level] * (size / each);
+
+    private WaterSpan Span(int level) => new() { Size = each, Per = size / each, List = lists[level].View };
 
     /// <summary>最も細かい段の係数が変わった後に、粗い段の係数を作り直す。</summary>
     public void Prepare()
     {
         for (var k = 1; k < levels.Length; k++)
-            coarsen(Blocks(k), size, levels[k - 1], levels[k]);
+            coarsen(Blocks(k), Span(k), levels[k - 1], levels[k]);
     }
 
     /// <summary>右辺から近似解を求める。answer には、先に右辺を対角で割った値が入っていること。</summary>
@@ -109,12 +151,12 @@ public sealed class Multigrid<T, TReal> : IDisposable where T : unmanaged, INumb
         if (levels.Length == 1)
             return;
         for (var k = 1; k < levels.Length; k++)
-            gather(Blocks(k), size, TReal.From(Weight), levels[k - 1], levels[k]);
+            gather(Blocks(k), Span(k), TReal.From(Weight), levels[k - 1], levels[k]);
         var last = levels.Length - 1;
         // 最も粗い段は、ならすだけにする。
-        restore(Blocks(last), size, TReal.From(Weight), T.Zero, levels[last], levels[last]);
+        restore(Blocks(last), Span(last), TReal.From(Weight), T.Zero, levels[last], levels[last]);
         for (var k = last - 1; k >= 0; k--)
-            restore(Blocks(k), size, TReal.From(Weight), TReal.From(Stretch), levels[k], levels[k + 1]);
+            restore(Blocks(k), Span(k), TReal.From(Weight), TReal.From(Stretch), levels[k], levels[k + 1]);
     }
 
     public void Dispose()
@@ -123,10 +165,11 @@ public sealed class Multigrid<T, TReal> : IDisposable where T : unmanaged, INumb
             buffer.Dispose();
     }
 
-    private static void CoarsenBlock(Index1D block, int size, MultigridLevel<T> fine, MultigridLevel<T> coarse)
+    private static void CoarsenBlock(Index1D block, WaterSpan size, MultigridLevel<T> fine, MultigridLevel<T> coarse)
     {
-        var end = IntrinsicMath.Min((block + 1) * size, coarse.Shape.Cells);
-        for (var c = block * size; c < end; c++)
+        var head = size.First(block);
+        var end = IntrinsicMath.Min(head + size.Size, coarse.Shape.Cells);
+        for (var c = head; c < end; c++)
         {
             int cx = c % coarse.Shape.X, cy = c / coarse.Shape.X % coarse.Shape.Y, cz = c / (coarse.Shape.X * coarse.Shape.Y);
             var (own, inside) = (T.Zero, T.Zero);
@@ -163,10 +206,11 @@ public sealed class Multigrid<T, TReal> : IDisposable where T : unmanaged, INumb
     }
 
     /// <summary>細かい段を右辺からならした時の残りを、まとまりごとに足して、粗い段の右辺にする。</summary>
-    private static void GatherBlock(Index1D block, int size, T weight, MultigridLevel<T> fine, MultigridLevel<T> coarse)
+    private static void GatherBlock(Index1D block, WaterSpan size, T weight, MultigridLevel<T> fine, MultigridLevel<T> coarse)
     {
-        var end = IntrinsicMath.Min((block + 1) * size, coarse.Shape.Cells);
-        for (var c = block * size; c < end; c++)
+        var head = size.First(block);
+        var end = IntrinsicMath.Min(head + size.Size, coarse.Shape.Cells);
+        for (var c = head; c < end; c++)
         {
             int cx = c % coarse.Shape.X, cy = c / coarse.Shape.X % coarse.Shape.Y, cz = c / (coarse.Shape.X * coarse.Shape.Y);
             var sum = T.Zero;
@@ -195,11 +239,12 @@ public sealed class Multigrid<T, TReal> : IDisposable where T : unmanaged, INumb
     }
 
     /// <summary>ならした値に粗い段の答えを足し、もう1回ならして、この段の答えにする。stretch が 0 なら、粗い段は使わない。</summary>
-    private static void RestoreBlock(Index1D block, int size, T weight, T stretch, MultigridLevel<T> fine, MultigridLevel<T> coarse)
+    private static void RestoreBlock(Index1D block, WaterSpan size, T weight, T stretch, MultigridLevel<T> fine, MultigridLevel<T> coarse)
     {
         var shape = fine.Shape;
-        var end = IntrinsicMath.Min((block + 1) * size, shape.Cells);
-        for (int i = block * size; i < end; i++)
+        var head = size.First(block);
+        var end = IntrinsicMath.Min(head + size.Size, shape.Cells);
+        for (int i = head; i < end; i++)
         {
             var diagonal = fine.Diagonal[i];
             if (diagonal <= T.Zero)
