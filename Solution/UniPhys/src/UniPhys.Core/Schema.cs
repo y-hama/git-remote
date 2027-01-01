@@ -4,7 +4,7 @@ namespace UniPhys.Core;
 
 public readonly record struct LocalizedText(string Ja, string En);
 
-public enum Dimension { None, Length, Velocity, AngularVelocity, Density, Stress, Angle, Mass, Energy, Viscosity, Temperature, Pressure, Conductivity, HeatCapacity, HeatTransfer, Expansion, LatentHeat, Volume, Acceleration, MagneticField, Resistivity, Voltage, Current, ElectricField, Frequency, Power, ElectricConductivity, Time, Charge, Force, Torque, AngularDamping, LinearDamping, SurfaceEnergy }
+public enum Dimension { None, Length, Velocity, AngularVelocity, Density, Stress, Angle, Mass, Energy, Viscosity, Temperature, Pressure, Conductivity, HeatCapacity, HeatTransfer, Expansion, LatentHeat, Volume, Acceleration, MagneticField, Resistivity, Voltage, Current, ElectricField, Frequency, Power, ElectricConductivity, Time, Charge, Force, Torque, AngularDamping, LinearDamping, SurfaceEnergy, SurfaceTension }
 
 /// <summary>画面に出す単位。表示値 = SI 値 / SiPerUnit。</summary>
 public readonly record struct DisplayUnit(string Symbol, double SiPerUnit);
@@ -45,6 +45,7 @@ public static class Units
         Dimension.AngularDamping => new("N·m·s", 1),
         Dimension.LinearDamping => new("N·s/m", 1),
         Dimension.SurfaceEnergy => new("J/m²", 1),
+        Dimension.SurfaceTension => new("N/m", 1),
         Dimension.ElectricConductivity => new("S/m", 1),
         Dimension.Pressure => new("Pa", 1),
         Dimension.Energy => new("J", 1),
@@ -353,6 +354,10 @@ public static class SchemaCatalog
             new("viscosity", PropertyType.Real, new("粘性率", "Viscosity"), new("流れにくさ。20 ℃ の水は約 0.001、食用油は約 0.07、蜂蜜は約 10", "Resistance to flow; about 0.001 for water at 20 °C, 0.07 for cooking oil and 10 for honey"))
             {
                 Dimension = Dimension.Viscosity, Min = 0, RequiresReset = true, VisibleWhen = ("model", ["fluid"]), Default = new PropertyValue.Real(0.001),
+            },
+            new("surfaceTension", PropertyType.Real, new("表面張力", "Surface tension"), new("空気との境目が縮もうとする力。20 ℃ の水は約 0.073、食用油は約 0.032、水銀は約 0.49。0 なら考えない。水滴が丸くなり、薄い水がまとまる。固体と壁には直角に接する（濡れ方の違いは未対応）", "Pull of the surface against air; about 0.073 for water at 20 °C, 0.032 for cooking oil and 0.49 for mercury. 0 to ignore. Drops round up and thin water gathers. Water meets solids and walls at a right angle (wetting is not modelled)"))
+            {
+                Dimension = Dimension.SurfaceTension, Min = 0, RequiresReset = true, VisibleWhen = ("model", ["fluid"]), Default = new PropertyValue.Real(0.0728),
             },
             new("thickening", PropertyType.Real, new("粘りが10倍になる冷え方", "Cooling that thickens tenfold"), new("この温度だけ冷えると、粘性率が10倍になり、温まると減る。「粘性率」は「熱」の特性の「初めの温度」での値になる。溶岩は約 60 K、溶けたガラスは約 150 K、蜂蜜は約 20 K。0 なら温度で変わらない", "Cooling by this much makes the fluid ten times as viscous, and warming reverses it. The viscosity is the value at the initial temperature of the Heat trait. About 60 K for lava, 150 K for molten glass and 20 K for honey; 0 for no change"))
             {

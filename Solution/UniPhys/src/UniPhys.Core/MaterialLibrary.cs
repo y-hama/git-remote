@@ -27,6 +27,7 @@ public static class MaterialProperties
         new("tensileStrength", MaterialDomain.Mechanics, new("引張強さ", "Tensile strength"), Dimension.Stress, TraitKeys.Dynamics, "tensileStrength"),
         new("fractureEnergy", MaterialDomain.Mechanics, new("破壊エネルギー", "Fracture energy"), Dimension.SurfaceEnergy, TraitKeys.Dynamics, "fractureEnergy"),
         new("viscosity", MaterialDomain.Mechanics, new("粘性率", "Viscosity"), Dimension.Viscosity, TraitKeys.Dynamics, "viscosity"),
+        new("surfaceTension", MaterialDomain.Mechanics, new("表面張力（液体）", "Surface tension (liquid)"), Dimension.SurfaceTension, TraitKeys.Dynamics, "surfaceTension"),
         new("expansion", MaterialDomain.Mechanics, new("体積膨張率（液体）", "Volume expansion (liquid)"), Dimension.Expansion, TraitKeys.Dynamics, "expansion"),
         new("conductivity", MaterialDomain.Thermal, new("熱伝導率", "Thermal conductivity"), Dimension.Conductivity, TraitKeys.Heat, "conductivity"),
         new("capacity", MaterialDomain.Thermal, new("比熱", "Specific heat"), Dimension.HeatCapacity, TraitKeys.Heat, "capacity"),

@@ -698,9 +698,11 @@ public sealed class SceneWorldTests : IDisposable
     [Fact]
     public void Limits_of_the_fluid_are_questioned_when_they_do_not_hold()
     {
-        Pool();
+        var water = Pool();
         var ball = Add("sphere", new(0, 0, 0.36), "rigid", size: 0.05);
         Material(ball, 1000, 1e12);
+        // 表面張力を省いた水で確かめる。
+        Edit(new SceneEdit.SetProperty(water, TraitKeys.Dynamics, "surfaceTension", new PropertyValue.Real(0)));
         var still = scene;
         string[] Questioned(double gravity, long cells, double speed = 0)
         {

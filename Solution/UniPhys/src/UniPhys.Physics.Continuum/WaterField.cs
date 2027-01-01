@@ -29,6 +29,7 @@ public sealed class WaterField : IDisposable
     {
         (Heat, this.soft) = (heat, soft);
         (this.gravity, this.solids, density, viscosity) = (gravity, solids, material.Density, material.Viscosity);
+        Tension = material.SurfaceTension;
         // 今は無い固体は、水を押しのけない。条件で出入りする固体は、領域を削る理由にしない。
         double Outside(Vector3D p) => Enumerable.Range(0, boxes.Count).Where(solids!.Present).Select(b => solids.Distance(b, p)).DefaultIfEmpty(1).Min();
         double Lasting(Vector3D p) => Enumerable.Range(0, boxes.Count).Where(b => held?.Contains(b) != true).Select(b => solids!.Distance(b, p)).DefaultIfEmpty(1).Min();
@@ -100,6 +101,9 @@ public sealed class WaterField : IDisposable
     /// <summary>熱の性質。温度を計算しなければ null。</summary>
     public WaterHeat? Heat { get; }
     /// <summary>今までで最も冷えた所の粘性率 ÷ 計算で表せる最も大きい粘性率。1 を超える所は、実際より流れやすい。</summary>
+    /// <summary>表面張力 [N/m]。</summary>
+    public double Tension { get; }
+
     public double Thickness => Heat?.Thickening is { } law ? viscosity * Math.Pow(10, (law.Temperature - Range.Low) / law.Tenfold) * solver.TimeStep / (density * CellSize * CellSize) / WaterSolver<float, Fp32>.Thickest : 0;
     /// <summary>格子ごとの、水の質量 [kg] と温度 [K]。</summary>
     public (double Mass, double Temperature)[] Warmth
