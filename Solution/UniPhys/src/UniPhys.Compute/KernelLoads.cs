@@ -24,8 +24,23 @@ public static class KernelLoads
     /// <summary>読み終えたカーネルの名前と秒数。古い順。</summary>
     public static IReadOnlyList<(string Name, double Seconds)> Done => [.. done];
 
+    /// <summary>
+    /// GPU では、ILGPU が引数を渡す型を別のアセンブリに作るので、カーネルの引数の型（と、その要素の型）は公開でなければならない。
+    /// CPU では公開でなくても動くので、GPU の無い PC でも見つかるように、どのデバイスでも読み込む時に確かめる。
+    /// </summary>
+    internal static void Require(Type kernel)
+    {
+        foreach (var type in kernel.GetGenericArguments())
+        {
+            if (!type.IsVisible)
+                throw new InvalidOperationException($"カーネルの引数の型 {type} が公開でないので、GPU で読み込めません。");
+            Require(type);
+        }
+    }
+
     internal static TKernel Time<TKernel>(string name, Func<TKernel> load)
     {
+        Require(typeof(TKernel));
         var (id, start) = (Interlocked.Increment(ref number), Stopwatch.GetTimestamp());
         running[id] = (name, start);
         try

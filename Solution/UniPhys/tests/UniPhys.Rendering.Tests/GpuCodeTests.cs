@@ -22,7 +22,7 @@ public class GpuCodeTests
             p.ParameterType == typeof(Context) ? context
             : p.ParameterType == typeof(CudaArchitecture) ? CudaArchitecture.SM_75
             : p.ParameterType == typeof(CudaInstructionSet) ? (object)CudaInstructionSet.ISA_64 : null)]);
-        foreach (var name in new[] { "TraceBlock", "SupersampleBlock", "BounceBlock", "ReflectBlock" })
+        foreach (var name in new[] { "TraceBlock", "SupersampleBlock", "BounceBlock", "ReflectBlock", "BlendBlock", "SettleBlock" })
         {
             var method = typeof(RayTracer).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static)!;
             var compiled = backend.Compile(EntryPointDescription.FromImplicitlyGroupedKernel(method), default);

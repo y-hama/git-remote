@@ -27,6 +27,7 @@ public static class Diagnosis
             File.WriteAllText(output, text.ToString());
         }
         var listed = 0;
+        void Failed(Exception e) => Line($"失敗しました（ここで終わりです）: {e}");
         void Loads()
         {
             var done = KernelLoads.Done;
@@ -39,90 +40,114 @@ public static class Diagnosis
                 Line($"    {name}: {seconds:F1} 秒");
         }
 
-        var physics = devices.DeviceFor(DeviceRole.Physics);
-        var drawing = devices.DeviceFor(DeviceRole.Rendering);
-        Line($"シーン {Path.GetFileName(file)}、計算 {physics.Name}（{physics.Kind}）、描画 {drawing.Name}（{drawing.Kind}）、CPU {Environment.ProcessorCount} スレッド");
-        using var busy = new GpuBusy();
-        var scene = SceneSerializer.Load(file, out _);
-        var meshes = new MeshStore();
-        meshes.LoadAll(scene);
-
-        var time = Stopwatch.StartNew();
-        var accelerator = devices.AcceleratorFor(DeviceRole.Physics);
-        using var world = Worlds.Create(scene, accelerator, meshes, WorldDetail.For(accelerator).At(scene.Detail));
-        Line($"計算の準備: {time.Elapsed.TotalSeconds:F1} 秒");
-        Loads();
-
-        void Step(string label)
-        {
-            using var probe = KernelProbe.Start();
-            time.Restart();
-            world.Step();
-            var (wall, device) = (time.Elapsed.TotalSeconds, probe.Seconds);
-            var slow = string.Join("、", probe.Longest.Take(3).Select(k => $"{k.Name} {k.Seconds:F2}"));
-            time.Restart();
-            var view = world.Look();
-            Line($"{label}: {wall:F2} 秒（カーネル {device:F2} 秒 {probe.Launches} 回、ほか {wall - device:F2} 秒）、状態の読み出し {time.Elapsed.TotalSeconds:F2} 秒。長い順: {slow}");
-            foreach (var a in view.Approximations.Where(a => a.Target.Ja == "流体を計算する領域"))
-                Line($"  領域: {a.Basis.Ja.Split('。')[0]}");
-        }
-        busy.Reset();
-        for (var i = 1; i <= Steps; i++)
-            Step($"計算だけ {i} 歩目");
-        Loads();
-        Line($"  この間の GPU の使用率: {busy.Take()}");
-
-        // アプリと同じく、計算を進めながら描画を準備する。変換が計算も止めるかは、この間に進んだ歩数でわかる。
-        var (steps, longest) = (0, 0.0);
-        using var stop = new CancellationTokenSource();
-        var stepping = new Thread(() =>
-        {
-            var one = new Stopwatch();
-            while (!stop.IsCancellationRequested && world.Halt is null)
-            {
-                one.Restart();
-                world.Step();
-                (steps, longest) = (steps + 1, Math.Max(longest, one.Elapsed.TotalSeconds));
-            }
-        });
-        var view = world.Look();
-        var placed = view.Place(scene);
-        using var own = devices.CreateAccelerator(DeviceRole.Rendering);
-        stepping.Start();
-        void Draw(string label, Func<RayTracer?> action)
-        {
-            var (before, from) = (steps, clock.Elapsed.TotalSeconds);
-            longest = 0;
-            var tracer = action();
-            var parts = tracer is null ? "" : $"（デバイス {tracer.LastTimes.Compute.TotalSeconds:F2} 秒、読み出し {tracer.LastTimes.Transfer.TotalSeconds:F2} 秒）";
-            Line($"{label}: {clock.Elapsed.TotalSeconds - from:F2} 秒{parts}。この間に計算は {steps - before} 歩、いちばん長い1歩 {longest:F2} 秒。GPU の使用率 {busy.Take()}");
-            Loads();
-        }
-        RayTracer? tracer = null;
         try
         {
-            busy.Reset();
-            Draw("描画の準備（計算と同時）", () =>
-            {
-                tracer = new RayTracer(own, meshes.Find);
-                tracer.PrepareSmoothing();
-                return null;
-            });
-            for (var i = 1; i <= 4; i++)
-                Draw($"描画 {i} 枚目（計算と同時）", () =>
-                {
-                    tracer!.Render(placed, Camera.Of(placed), Width, Height, surfaces: view.Surfaces, heat: view.Heat, smooth: scene.View.Denoise, playing: true);
-                    return tracer;
-                });
+            Measure();
+            Line("終わりました。");
+            return 0;
         }
-        finally
+        catch (Exception e)
         {
-            stop.Cancel();
-            stepping.Join();
-            tracer?.Dispose();
+            Failed(e);
+            return 1;
         }
-        Line("終わりました。");
-        return 0;
+
+        void Measure()
+        {
+            var physics = devices.DeviceFor(DeviceRole.Physics);
+            var drawing = devices.DeviceFor(DeviceRole.Rendering);
+            Line($"シーン {Path.GetFileName(file)}、計算 {physics.Name}（{physics.Kind}）、描画 {drawing.Name}（{drawing.Kind}）、CPU {Environment.ProcessorCount} スレッド");
+            using var busy = new GpuBusy();
+            var scene = SceneSerializer.Load(file, out _);
+            var meshes = new MeshStore();
+            meshes.LoadAll(scene);
+
+            var time = Stopwatch.StartNew();
+            var accelerator = devices.AcceleratorFor(DeviceRole.Physics);
+            using var world = Worlds.Create(scene, accelerator, meshes, WorldDetail.For(accelerator).At(scene.Detail));
+            Line($"計算の準備: {time.Elapsed.TotalSeconds:F1} 秒");
+            Loads();
+
+            void Step(string label)
+            {
+                using var probe = KernelProbe.Start();
+                time.Restart();
+                world.Step();
+                var (wall, device) = (time.Elapsed.TotalSeconds, probe.Seconds);
+                var slow = string.Join("、", probe.Longest.Take(3).Select(k => $"{k.Name} {k.Seconds:F2}"));
+                time.Restart();
+                var view = world.Look();
+                Line($"{label}: {wall:F2} 秒（カーネル {device:F2} 秒 {probe.Launches} 回、ほか {wall - device:F2} 秒）、状態の読み出し {time.Elapsed.TotalSeconds:F2} 秒。長い順: {slow}");
+                foreach (var a in view.Approximations.Where(a => a.Target.Ja == "流体を計算する領域"))
+                    Line($"  領域: {a.Basis.Ja.Split('。')[0]}");
+            }
+            busy.Reset();
+            for (var i = 1; i <= Steps; i++)
+                Step($"計算だけ {i} 歩目");
+            Loads();
+            Line($"  この間の GPU の使用率: {busy.Take()}");
+
+            // アプリと同じく、計算を進めながら描画を準備する。変換が計算も止めるかは、この間に進んだ歩数でわかる。
+            var (steps, longest) = (0, 0.0);
+            Exception? broken = null;
+            using var stop = new CancellationTokenSource();
+            var stepping = new Thread(() =>
+            {
+                var one = new Stopwatch();
+                try
+                {
+                    while (!stop.IsCancellationRequested && world.Halt is null)
+                    {
+                        one.Restart();
+                        world.Step();
+                        (steps, longest) = (steps + 1, Math.Max(longest, one.Elapsed.TotalSeconds));
+                    }
+                }
+                catch (Exception e)
+                {
+                    // 別のスレッドの例外はプロセスを落とすので、持ち帰って報告に書く。
+                    broken = e;
+                }
+            });
+            var view = world.Look();
+            var placed = view.Place(scene);
+            using var own = devices.CreateAccelerator(DeviceRole.Rendering);
+            stepping.Start();
+            void Draw(string label, Func<RayTracer?> action)
+            {
+                var (before, from) = (steps, clock.Elapsed.TotalSeconds);
+                longest = 0;
+                var tracer = action();
+                var parts = tracer is null ? "" : $"（デバイス {tracer.LastTimes.Compute.TotalSeconds:F2} 秒、読み出し {tracer.LastTimes.Transfer.TotalSeconds:F2} 秒）";
+                Line($"{label}: {clock.Elapsed.TotalSeconds - from:F2} 秒{parts}。この間に計算は {steps - before} 歩、いちばん長い1歩 {longest:F2} 秒。GPU の使用率 {busy.Take()}");
+                Loads();
+            }
+            RayTracer? tracer = null;
+            try
+            {
+                busy.Reset();
+                Draw("描画の準備（計算と同時）", () =>
+                {
+                    tracer = new RayTracer(own, meshes.Find);
+                    tracer.PrepareSmoothing();
+                    return null;
+                });
+                for (var i = 1; i <= 4; i++)
+                    Draw($"描画 {i} 枚目（計算と同時）", () =>
+                    {
+                        tracer!.Render(placed, Camera.Of(placed), Width, Height, surfaces: view.Surfaces, heat: view.Heat, smooth: scene.View.Denoise, playing: true);
+                        return tracer;
+                    });
+            }
+            finally
+            {
+                stop.Cancel();
+                stepping.Join();
+                tracer?.Dispose();
+            }
+            if (broken is not null)
+                throw new InvalidOperationException("同時に進めていた計算が失敗しました。", broken);
+        }
     }
 
     /// <summary>nvidia-smi が使えれば、GPU の使用率を 0.5 秒ごとに読む。CUDA の働きはタスクマネージャーの初めの表示に出ないことがあるため。</summary>
