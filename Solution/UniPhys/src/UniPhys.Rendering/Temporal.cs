@@ -37,7 +37,7 @@ public sealed partial class RayTracer
     public bool Carries { get; set; } = true;
 
     /// <summary>画素の、混ぜた後の光の量と、次の画で対応を確かめるための値。</summary>
-    private struct Past
+    public struct Past
     {
         public Float3 Light;
         /// <summary>混ぜた枚数。0 なら混ぜていない画素。</summary>
