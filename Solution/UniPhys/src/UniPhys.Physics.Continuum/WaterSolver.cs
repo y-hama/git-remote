@@ -995,8 +995,8 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
     /// <summary>格子ごとの状態。密度は、水が占める割合 × 水の密度。</summary>
     public FluidPoint[] Read()
     {
-        var (values, before, p) = (state.GetAsArray1D(), cells.GetAsArray1D(), pressure.GetAsArray1D());
-        var last = previous.GetAsArray1D();
+        var (values, before, p) = (hostState.Read(accelerator, state), hostCells.Read(accelerator, cells), hostPressure.Read(accelerator, pressure));
+        var last = hostPrevious.Read(accelerator, previous);
         // 速度は次のステップの中間まで進めてあるので、直前の値との間で今の時刻の値を求める。
         Vector3D Velocity(int i)
         {
@@ -1020,7 +1020,13 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
     }
 
     /// <summary>格子ごとの、塞がれていない体積のうち水が占める割合。固体に塞がれた格子では −1。</summary>
-    public double[] Fill() => [.. cells.GetAsArray1D().Select(c => c.Room > T.Zero ? TReal.ToDouble(c.Fill) : -1)];
+    public double[] Fill()
+    {
+        var values = hostCells.Read(accelerator, cells);
+        var fill = new double[values.Length];
+        Parallel.For(0, fill.Length, i => fill[i] = values[i].Room > T.Zero ? TReal.ToDouble(values[i].Fill) : -1);
+        return fill;
+    }
 
     /// <summary>格子の水に、次のステップで熱を加える [J]。水の無い格子では、水が来るまで待たずに捨てられる。</summary>
     public void Warm(int cell, double joules)
@@ -1032,8 +1038,14 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
     /// <summary>格子ごとの水の質量 [kg] と温度 [K]。水の無い格子の温度は NaN。</summary>
     public (double Mass, double Temperature)[] Temperatures() => [.. state.GetAsArray1D().Select((q, i) => (TReal.ToDouble(q.Mass) * units.Mass, q.Mass > T.Zero ? reference + (TReal.ToDouble(q.Heat) + (isGiven ? waiting[i] : 0)) / TReal.ToDouble(q.Mass) : double.NaN))];
 
-    public IEnumerable<MaterialSample> Samples() => Read().Select((p, i) => (p, i)).Where(x => x.p.Density > 0).Select(x =>
-        new MaterialSample(0, x.p.Density * Math.Pow(grid.CellSize, 3), x.p.Density / units.Density * Math.Pow(grid.CellSize, 3), grid.Center(x.i), x.p.Velocity));
+    public IEnumerable<MaterialSample> Samples()
+    {
+        var points = Read();
+        var volume = Math.Pow(grid.CellSize, 3);
+        for (var i = 0; i < points.Length; i++)
+            if (points[i].Density > 0)
+                yield return new(0, points[i].Density * volume, points[i].Density / units.Density * volume, grid.Center(i), points[i].Velocity);
+    }
 
     public ConservedTotals[] Totals()
     {

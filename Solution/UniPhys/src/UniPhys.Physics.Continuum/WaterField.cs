@@ -428,7 +428,32 @@ public sealed class WaterField : IDisposable
         }
     }
 
-    public Surface? Surface() => WaterSurface.Of(solver.Fill(), grid.X, grid.Y, grid.Z, origin, CellSize);
+    public Surface? Surface()
+    {
+        var fill = solver.Fill();
+        // 水のある範囲だけから作る。領域は水より大きいので、全体をたどるより速く、形は変わらない。
+        var (low, high) = (new[] { grid.X, grid.Y, grid.Z }, new[] { -1, -1, -1 });
+        for (int z = 0, i = 0; z < grid.Z; z++)
+            for (var y = 0; y < grid.Y; y++)
+                for (var x = 0; x < grid.X; x++, i++)
+                    if (fill[i] > 0)
+                    {
+                        (low[0], low[1], low[2]) = (Math.Min(low[0], x), Math.Min(low[1], y), Math.Min(low[2], z));
+                        (high[0], high[1], high[2]) = (Math.Max(high[0], x), Math.Max(high[1], y), Math.Max(high[2], z));
+                    }
+        if (high[0] < 0)
+            return null;
+        const int margin = 2;
+        var (ax, ay, az) = (Math.Max(low[0] - margin, 0), Math.Max(low[1] - margin, 0), Math.Max(low[2] - margin, 0));
+        var nx = Math.Min(high[0] + margin, grid.X - 1) - ax + 1;
+        var ny = Math.Min(high[1] + margin, grid.Y - 1) - ay + 1;
+        var nz = Math.Min(high[2] + margin, grid.Z - 1) - az + 1;
+        var part = new double[nx * ny * nz];
+        for (var z = 0; z < nz; z++)
+            for (var y = 0; y < ny; y++)
+                Array.Copy(fill, ax + grid.X * (ay + y + grid.Y * (az + z)), part, nx * (y + ny * z), nx);
+        return WaterSurface.Of(part, nx, ny, nz, origin + new Vector3D(ax, ay, az) * CellSize, CellSize);
+    }
 
     public void Dispose() => solver.Dispose();
 
