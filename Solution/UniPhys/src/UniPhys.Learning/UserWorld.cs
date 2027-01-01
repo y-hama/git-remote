@@ -1,3 +1,4 @@
+using UniPhys.Compute;
 using System.Collections.Immutable;
 using ILGPU;
 using ILGPU.Algorithms;
@@ -125,7 +126,7 @@ public sealed class UserWorld : ILearningWorld
 
             ArrayView<T> Take<T>(long count) where T : unmanaged
             {
-                var buffer = accelerator.Allocate1D<T>(Math.Max(1, count));
+                var buffer = accelerator.AllocateZeroed<T>(Math.Max(1, count));
                 buffer.MemSetToZero();
                 buffers.Add(buffer);
                 return buffer.View;

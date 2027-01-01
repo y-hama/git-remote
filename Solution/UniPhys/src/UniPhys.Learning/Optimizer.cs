@@ -1,3 +1,4 @@
+using UniPhys.Compute;
 using System.Numerics;
 using ILGPU;
 using ILGPU.Runtime;
@@ -29,8 +30,8 @@ public sealed class Optimizer<T, TReal> : IDisposable where T : unmanaged, INumb
     {
         (this.network, this.algebra, this.settings) = (network, algebra, settings);
         var count = network.Weights.IntLength;
-        (squares, mean, spread) = (accelerator.Allocate1D<T>(count), accelerator.Allocate1D<T>(count), accelerator.Allocate1D<T>(count));
-        (work, norm) = (accelerator.Allocate1D<T>(Algebra<T, TReal>.SumSize(count, 1)), accelerator.Allocate1D<T>(1));
+        (squares, mean, spread) = (accelerator.AllocateZeroed<T>(count), accelerator.AllocateZeroed<T>(count), accelerator.AllocateZeroed<T>(count));
+        (work, norm) = (accelerator.AllocateZeroed<T>(Algebra<T, TReal>.SumSize(count, 1)), accelerator.AllocateZeroed<T>(1));
         mean.MemSetToZero();
         spread.MemSetToZero();
         square = algebra.Launcher.Load<ArrayView<T>, ArrayView<T>>(SquareKernel);

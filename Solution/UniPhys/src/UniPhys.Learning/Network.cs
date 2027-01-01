@@ -1,3 +1,4 @@
+using UniPhys.Compute;
 using System.Numerics;
 using ILGPU;
 using ILGPU.Runtime;
@@ -84,7 +85,7 @@ public sealed class Network<T, TReal> : IDisposable where T : unmanaged, INumber
         ExtraAt = values.Count;
         values.AddRange(new T[shape.Extra]);
         weights = accelerator.Allocate1D(values.ToArray());
-        gradients = accelerator.Allocate1D<T>(values.Count);
+        gradients = accelerator.AllocateZeroed<T>(values.Count);
         gradients.MemSetToZero();
         activate = algebra.Launcher.Load<int, ArrayView<T>, ArrayView<T>>(ActivateKernel);
         slope = algebra.Launcher.Load<ArrayView<T>, ArrayView<T>, ArrayView<T>>(SlopeKernel);
@@ -131,7 +132,7 @@ public sealed class Network<T, TReal> : IDisposable where T : unmanaged, INumber
             var accelerator = network.accelerator;
             Rows = rows;
             // 学習しない時は、勾配のための場所を取らない。
-            MemoryBuffer1D<T, Stride1D.Dense> Take(long count) => accelerator.Allocate1D<T>(rows * count);
+            MemoryBuffer1D<T, Stride1D.Dense> Take(long count) => accelerator.AllocateZeroed<T>(rows * count);
             Sums = [.. network.layers.Select(l => Take(l.Outputs))];
             Values = [.. network.layers.Select((l, i) => Take(i == 0 && network.windows.Length == 0 ? 1 : l.Inputs + 1))];
             WindowSums = [.. network.windows.Select(w => Take(w.Size.Count))];

@@ -346,26 +346,26 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
         // 熱伝導は前の値から陽に進めるので、刻みは最も大きい熱伝導率に合わせる。
         diffusivity *= most;
         state = accelerator.Allocate1D([.. initial.Select((p, i) => new WaterState<T> { Mass = TReal.From(p.Fill), Momentum = ToReal(p.Velocity * (p.Fill / units.Speed)), Heat = TReal.From(heat is null || p.Fill <= 0 ? 0 : p.Fill * (warmth[i] - reference)) })]);
-        next = accelerator.Allocate1D<WaterState<T>>(grid.Cells);
-        start = accelerator.Allocate1D<WaterState<T>>(grid.Cells);
-        cells = accelerator.Allocate1D<WaterCell<T>>(grid.Cells);
-        faces = accelerator.Allocate1D<Vec3<T>>(grid.Cells);
+        next = accelerator.AllocateZeroed<WaterState<T>>(grid.Cells);
+        start = accelerator.AllocateZeroed<WaterState<T>>(grid.Cells);
+        cells = accelerator.AllocateZeroed<WaterCell<T>>(grid.Cells);
+        faces = accelerator.AllocateZeroed<Vec3<T>>(grid.Cells);
         previous = accelerator.Allocate1D(new WaterState<T>[grid.Cells]);
-        this.velocity = accelerator.Allocate1D<Vec3<T>>(grid.Cells);
+        this.velocity = accelerator.AllocateZeroed<Vec3<T>>(grid.Cells);
         change = accelerator.Allocate1D(new Vec3<T>[grid.Cells]);
         nearby = accelerator.Allocate1D(new Vec3<T>[grid.Cells]);
-        lag = accelerator.Allocate1D<Vec3<T>>(grid.Cells);
-        heading = accelerator.Allocate1D<Vec3<T>>(grid.Cells);
-        drag = accelerator.Allocate1D<Vec3<T>>(grid.Cells);
-        lead = accelerator.Allocate1D<Vec3<T>>(grid.Cells);
+        lag = accelerator.AllocateZeroed<Vec3<T>>(grid.Cells);
+        heading = accelerator.AllocateZeroed<Vec3<T>>(grid.Cells);
+        drag = accelerator.AllocateZeroed<Vec3<T>>(grid.Cells);
+        lead = accelerator.AllocateZeroed<Vec3<T>>(grid.Cells);
         pressure = accelerator.Allocate1D(new T[grid.Cells]);
-        residual = accelerator.Allocate1D<T>(grid.Cells);
-        shaped = accelerator.Allocate1D<T>(grid.Cells);
+        residual = accelerator.AllocateZeroed<T>(grid.Cells);
+        shaped = accelerator.AllocateZeroed<T>(grid.Cells);
         direction = accelerator.Allocate1D(new T[grid.Cells]);
         sweep = accelerator.Allocate1D(new T[grid.Cells]);
-        image = accelerator.Allocate1D<T>(grid.Cells);
-        sums = accelerator.Allocate1D<T>(blocks);
-        pair = accelerator.Allocate1D<T>(3 * blocks);
+        image = accelerator.AllocateZeroed<T>(grid.Cells);
+        sums = accelerator.AllocateZeroed<T>(blocks);
+        pair = accelerator.AllocateZeroed<T>(3 * blocks);
         shape = accelerator.LoadKernel<int, WaterRules<T>, WaterSolids<T>, ArrayView<WaterState<T>>, ArrayView<WaterCell<T>>>(ShapeBlock);
         begin = accelerator.LoadKernel<int, WaterRules<T>, ArrayView<WaterCell<T>>, ArrayView<WaterState<T>>>(BeginBlock);
         advect = accelerator.LoadKernel<int, WaterRules<T>, WaterSolids<T>, int, int, T, ArrayView<WaterCell<T>>, ArrayView<Vec3<T>>, ArrayView<WaterState<T>>, ArrayView<WaterState<T>>, ArrayView<WaterState<T>>>(AdvectBlock);
@@ -404,10 +404,10 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
         calm = new int[count];
         motions = accelerator.Allocate1D(count > 0 ? motionValues : new WaterMotion<T>[1]);
         distances = accelerator.Allocate1D(count > 0 ? table : new T[1]);
-        gaps = accelerator.Allocate1D<WaterGap<T>>(count > 0 || soft is not null ? grid.Cells : 1);
-        still = accelerator.Allocate1D<WaterGap<T>>(count > 0 || soft is not null ? grid.Cells : 1);
-        grips = accelerator.Allocate1D<Vec3<T>>(grid.Cells);
-        weights = accelerator.Allocate1D<T>(grid.Cells);
+        gaps = accelerator.AllocateZeroed<WaterGap<T>>(count > 0 || soft is not null ? grid.Cells : 1);
+        still = accelerator.AllocateZeroed<WaterGap<T>>(count > 0 || soft is not null ? grid.Cells : 1);
+        grips = accelerator.AllocateZeroed<Vec3<T>>(grid.Cells);
+        weights = accelerator.AllocateZeroed<T>(grid.Cells);
         links = new() { Lower = grips.View, Diagonal = weights.View };
         multigrid = new(accelerator, new()
         {

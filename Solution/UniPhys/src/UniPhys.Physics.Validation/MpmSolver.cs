@@ -107,8 +107,8 @@ public sealed class MpmSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
             ParticleVolume = TReal.From(volume), ParticleMass = TReal.From(volume * k.Density / units.Density),
             Grip = TReal.From(Math.Sqrt(friction[i])),
         }).ToArray());
-        sums = accelerator.Allocate1D<long>((long)grid.Nodes * bodyCount * Channels);
-        velocities = accelerator.Allocate1D<Vec3<T>>((long)grid.Nodes * bodyCount);
+        sums = accelerator.AllocateZeroed<long>((long)grid.Nodes * bodyCount * Channels);
+        velocities = accelerator.AllocateZeroed<Vec3<T>>((long)grid.Nodes * bodyCount);
         toGrid = accelerator.LoadKernel<MpmGrid, T, ArrayView<MpmParticle<T>>, ArrayView<MpmBody<T>>, ArrayView<long>>(ToGridKernel);
         updateGrid = accelerator.LoadKernel<MpmGrid, Contacts, ArrayView<PullField<T>>, ArrayView<long>, ArrayView<MpmBody<T>>, ArrayView<Obstacle<T>>, ArrayView<T>, ArrayView<long>, ArrayView<Vec3<T>>>(UpdateGridKernel);
         toParticles = accelerator.LoadKernel<MpmGrid, T, ArrayView<Vec3<T>>, ArrayView<MpmParticle<T>>>(ToParticlesKernel);

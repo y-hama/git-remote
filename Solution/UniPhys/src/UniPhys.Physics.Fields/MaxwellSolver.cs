@@ -182,7 +182,7 @@ public sealed class MaxwellSolver : IDisposable
         if (at.Length == 0)
             return [];
         using var points = accelerator.Allocate1D(at);
-        using var values = accelerator.Allocate1D<FieldPoint>(at.Length);
+        using var values = accelerator.AllocateZeroed<FieldPoint>(at.Length);
         probe(at.Length, shape, Views, points.View, values.View, electricField ? 1 : 0);
         accelerator.Synchronize();
         return values.GetAsArray1D();

@@ -70,8 +70,8 @@ public sealed class Multigrid<T, TReal> : IDisposable where T : unmanaged, INumb
         while (shape.Cells > 64 && (shape.X > 2 || shape.Y > 2 || shape.Z > 2))
         {
             (shape.X, shape.Y, shape.Z) = ((shape.X + 1) / 2, (shape.Y + 1) / 2, (shape.Z + 1) / 2);
-            var grips = accelerator.Allocate1D<Vec3<T>>(shape.Cells);
-            var values = Enumerable.Range(0, 3).Select(_ => accelerator.Allocate1D<T>(shape.Cells)).ToArray();
+            var grips = accelerator.AllocateZeroed<Vec3<T>>(shape.Cells);
+            var values = Enumerable.Range(0, 3).Select(_ => accelerator.AllocateZeroed<T>(shape.Cells)).ToArray();
             buffers.Add(grips);
             buffers.AddRange(values);
             found.Add(new() { Shape = shape, Lower = grips.View, Diagonal = values[0].View, Right = values[1].View, Answer = values[2].View });
