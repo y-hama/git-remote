@@ -11,9 +11,16 @@ namespace UniPhys.Rendering;
 /// </summary>
 public sealed partial class RayTracer
 {
-    /// <summary>画面の輪郭を滑らかにするカーネルを、描く前に読み込む。呼ばなければ、初めに滑らかにする時に読み込む。</summary>
+    /// <summary>
+    /// 画面の初めの画像で使うカーネル（輪郭を滑らかにする、ざらついた面の映り込みのノイズを除く、間接光）を、描く前に読み込む。
+    /// 呼ばなければ初めに使う時に読み込み、GPU ではその変換の間、描画のスレッドが止まる。
+    /// </summary>
     public void PrepareSmoothing()
     {
+        LoadGlossKernels();
+        LoadSoftenKernels();
+        LoadBounceKernels();
+        LoadTemporalKernels();
         mark ??= accelerator.LoadKernel<int, CameraData, ArrayView<ShapeData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<uint>, ArrayView<int>, ArrayView<int>>(MarkBlock);
         supersample ??= accelerator.LoadKernel<int, CameraData, ArrayView<ShapeData>, ArrayView<LightData>, ArrayView<BvhNode>, ArrayView<TriangleData>, ArrayView<float>, ArrayView<int>, ArrayView<uint>, ArrayView<Float3>>(SupersampleBlock);
     }

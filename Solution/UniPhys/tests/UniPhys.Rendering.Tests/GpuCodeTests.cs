@@ -22,7 +22,7 @@ public class GpuCodeTests
             p.ParameterType == typeof(Context) ? context
             : p.ParameterType == typeof(CudaArchitecture) ? CudaArchitecture.SM_75
             : p.ParameterType == typeof(CudaInstructionSet) ? (object)CudaInstructionSet.ISA_64 : null)]);
-        foreach (var name in new[] { "TraceBlock", "SupersampleBlock", "BounceBlock", "ReflectBlock" })
+        foreach (var name in new[] { "TraceBlock", "SupersampleBlock", "BounceBlock", "ReflectBlock", "BlendBlock", "SettleBlock" })
         {
             var method = typeof(RayTracer).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static)!;
             var compiled = backend.Compile(EntryPointDescription.FromImplicitlyGroupedKernel(method), default);
@@ -32,5 +32,22 @@ public class GpuCodeTests
             // ドライバの変換の時間は、命令の数より急に増える。全部展開していた時の TraceBlock は10万行を超え、約40秒かかった。
             Assert.True(code.Count(c => c == '\n') < 50_000, $"{name} {code.Count(c => c == '\n')} 行");
         }
+    }
+}
+
+/// <summary>画面の初めの画像で使うカーネルは、描く前の準備で読み込み終えている。GPU では、描画のスレッドで変換すると、その間は画面も計算も止まる。</summary>
+public class KernelPreparationTests
+{
+    [Fact]
+    public void The_first_picture_loads_no_kernel_after_preparation()
+    {
+        using var devices = new ComputeDevices(true);
+        using var tracer = new RayTracer(devices.AcceleratorFor(DeviceRole.Rendering), _ => null);
+        tracer.PrepareSmoothing();
+        var path = Path.Combine(AppContext.BaseDirectory, "../../../../../scenes/mb-water-cone.uniphys.json");
+        var scene = UniPhys.Core.SceneSerializer.Load(path, out _);
+        var before = KernelLoads.OnThisThread;
+        tracer.Render(scene, Camera.Of(scene), 64, 36, smooth: true);
+        Assert.True(before == KernelLoads.OnThisThread, string.Join(",", KernelLoads.Done.TakeLast(KernelLoads.OnThisThread - before).Select(k => k.Name)));
     }
 }

@@ -37,7 +37,7 @@ public sealed partial class RayTracer
     public bool Carries { get; set; } = true;
 
     /// <summary>画素の、混ぜた後の光の量と、次の画で対応を確かめるための値。</summary>
-    private struct Past
+    public struct Past
     {
         public Float3 Light;
         /// <summary>混ぜた枚数。0 なら混ぜていない画素。</summary>
@@ -53,12 +53,17 @@ public sealed partial class RayTracer
         Estimated = false;
     }
 
+    private void LoadTemporalKernels()
+    {
+        blend ??= accelerator.LoadKernel<int, CameraData, CameraData, ArrayView<ShapeData>, ArrayView<ShapeData>, ArrayView<int>, ArrayView<float>, ArrayView<Float3>, ArrayView<Float3>, ArrayView<Past>, ArrayView<Past>>(BlendBlock);
+        settle ??= accelerator.LoadKernel<int, ArrayView<Past>, ArrayView<Float3>>(SettleBlock);
+    }
+
     /// <param name="signal">今の画の間接光。</param>
     /// <returns>前の画と混ぜた間接光。</returns>
     private ArrayView<Float3> Accumulate(int blocks, CameraData view, int[] look, List<Guid> objects, List<ShapeData> list, ArrayView<ShapeData> shapes, ArrayView<Float3> signal)
     {
-        blend ??= accelerator.LoadKernel<int, CameraData, CameraData, ArrayView<ShapeData>, ArrayView<ShapeData>, ArrayView<int>, ArrayView<float>, ArrayView<Float3>, ArrayView<Float3>, ArrayView<Past>, ArrayView<Past>>(BlendBlock);
-        settle ??= accelerator.LoadKernel<int, ArrayView<Past>, ArrayView<Float3>>(SettleBlock);
+        LoadTemporalKernels();
         var pixels = (int)color!.Length;
         if (past?.Length != pixels)
         {
@@ -78,9 +83,9 @@ public sealed partial class RayTracer
                 pastShapes.CopyFromCPU(list.ToArray());
             pastView = view;
         }
-        blend(blocks, blockSize, view, pastView, shapes, pastShapes!.View, ids!.View, depth!.View, normal!.View, signal, past!.View, present!.View);
+        blend!(blocks, blockSize, view, pastView, shapes, pastShapes!.View, ids!.View, depth!.View, normal!.View, signal, past!.View, present!.View);
         mixed ??= accelerator.Allocate1D<Float3>(pixels);
-        settle(blocks, blockSize, present.View, mixed.View);
+        settle!(blocks, blockSize, present.View, mixed.View);
         (past, present) = (present, past);
         accelerator.Synchronize();
         if (list.Count > 0)
