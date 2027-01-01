@@ -65,7 +65,7 @@ public sealed partial class WaterSolver<T, TReal>
     private void Activate()
     {
         var used = new bool[blocks];
-        if (soft is not null || grid.EdgeX == FluidEdge.Periodic || grid.EdgeY == FluidEdge.Periodic || grid.EdgeZ == FluidEdge.Periodic)
+        if (Environment.GetEnvironmentVariable("FULL") is not null || soft is not null || grid.EdgeX == FluidEdge.Periodic || grid.EdgeY == FluidEdge.Periodic || grid.EdgeZ == FluidEdge.Periodic)
             Array.Fill(used, true);
         else
         {
