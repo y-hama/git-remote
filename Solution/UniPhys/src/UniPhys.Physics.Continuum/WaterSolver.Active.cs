@@ -20,12 +20,13 @@ public struct WaterSpan
 /// </summary>
 /// <remarks>
 /// 水のある格子から <see cref="Reach"/> 格子以内にある区画を、毎ステップ選び直す。1ステップに水が進むのは半格子より短く、
-/// 隣を調べる計算が届くのは3格子までなので、外した格子の値は水の計算に使われない。
+/// 隣を調べる計算が届くのは <see cref="Reach"/> 格子までなので、外した格子の値は水の計算に使われない。
 /// 反対側とつながる軸がある時と、水の中で変形する物がある時は、全部を計算する。
 /// </remarks>
 public sealed partial class WaterSolver<T, TReal>
 {
-    private const int Reach = 5;
+    private const int Reach = 3;
+    private const int Active = 16;
     private MemoryBuffer1D<int, Stride1D.Dense>? activeList, everywhere, flags;
     private Action<Index1D, WaterSpan, ArrayView<WaterState<T>>, ArrayView<int>>? wetness;
     private int[] tiles = [];
@@ -65,7 +66,7 @@ public sealed partial class WaterSolver<T, TReal>
     private void Activate()
     {
         var used = new bool[blocks];
-        if (Environment.GetEnvironmentVariable("FULL") is not null || soft is not null || grid.EdgeX == FluidEdge.Periodic || grid.EdgeY == FluidEdge.Periodic || grid.EdgeZ == FluidEdge.Periodic)
+        if (soft is not null || grid.EdgeX == FluidEdge.Periodic || grid.EdgeY == FluidEdge.Periodic || grid.EdgeZ == FluidEdge.Periodic)
             Array.Fill(used, true);
         else
         {

@@ -301,7 +301,8 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
         this.tolerance = tolerance;
         this.accelerator = accelerator;
         // 固体ごとの力は、区画の数 × 固体の数だけ持つ。
-        blockSize = BlockSize.For(accelerator, grid.Cells, bodies.Count);
+        // CPU では、水の近くだけを選べるように区画を小さくする。
+        blockSize = accelerator.AcceleratorType == AcceleratorType.CPU ? Active : BlockSize.For(accelerator, grid.Cells, bodies.Count);
         blocks = (grid.Cells + blockSize - 1) / blockSize;
         each = accelerator.AcceleratorType == AcceleratorType.CPU ? blockSize : 1;
         Ready();
