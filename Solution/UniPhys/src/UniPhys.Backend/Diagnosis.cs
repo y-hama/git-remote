@@ -8,12 +8,16 @@ using UniPhys.Rendering;
 namespace UniPhys.Backend;
 
 /// <summary>
-/// 1つのシーンで、何に時間がかかり、GPU がいつ働いているかを1回で調べる（run.bat -Diagnose）。アプリと同じく、
-/// 計算を1つのスレッドで進めながら、別のスレッドで描画を準備して描く。途中で落ちても、そこまでの結果は残る。
+/// 何に時間がかかり、GPU がいつ働いているかを1回で調べる（run.bat -Diagnose）。1つのシーンで、アプリと同じく
+/// 計算を1つのスレッドで進めながら、別のスレッドで描画を準備して描く。続けて、水の見本 mb-water-spill を
+/// 決まった時刻まで通して計算し、速さと結果を測る。ある部分が失敗しても次へ進み、そこまでの結果は残る。
 /// </summary>
 public static class Diagnosis
 {
     private const int Width = 1280, Height = 720, Steps = 8;
+    /// <summary>通しで測るシーン（調べるシーンと同じフォルダ）と、その時刻 [s]。長くかかる時は打ち切る。</summary>
+    private const string Through = "mb-water-spill.uniphys.json";
+    private const double Until = 1.4, Limit = 600;
 
     public static int Run(string file, string output, ComputeDevices devices)
     {
@@ -27,7 +31,7 @@ public static class Diagnosis
             File.WriteAllText(output, text.ToString());
         }
         var listed = 0;
-        void Failed(Exception e) => Line($"失敗しました（ここで終わりです）: {e}");
+        void Failed(Exception e) => Line($"この部分は失敗しました（次へ進みます）: {e}");
         void Loads()
         {
             var done = KernelLoads.Done;
@@ -40,16 +44,60 @@ public static class Diagnosis
                 Line($"    {name}: {seconds:F1} 秒");
         }
 
-        try
+        var result = 0;
+        void Part(Action action)
         {
-            Measure();
-            Line("終わりました。");
-            return 0;
+            try
+            {
+                action();
+            }
+            catch (Exception e)
+            {
+                Failed(e);
+                result = 1;
+            }
         }
-        catch (Exception e)
+        Part(Measure);
+        Part(Whole);
+        Line("終わりました。");
+        return result;
+
+        void Whole()
         {
-            Failed(e);
-            return 1;
+            var path = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(file))!, Through);
+            if (!File.Exists(path))
+            {
+                Line($"通しの計算は省きます（{Through} がありません）。");
+                return;
+            }
+            Line($"通しの計算: {Through} を {Until} 秒まで（画面の状態は 0.1 秒ごとに読む）");
+            var scene = SceneSerializer.Load(path, out _);
+            var meshes = new MeshStore();
+            meshes.LoadAll(scene);
+            var accelerator = devices.AcceleratorFor(DeviceRole.Physics);
+            using var busy = new GpuBusy();
+            var time = Stopwatch.StartNew();
+            using var world = Worlds.Create(scene, accelerator, meshes, WorldDetail.For(accelerator).At(scene.Detail));
+            Line($"  計算の準備: {time.Elapsed.TotalSeconds:F1} 秒");
+            var (reached, next, steps, reading) = (0.0, 0.1, 0, 0.0);
+            var look = new Stopwatch();
+            busy.Reset();
+            time.Restart();
+            while (reached < Until - 1e-9 && world.Halt is null && time.Elapsed.TotalSeconds < Limit)
+            {
+                world.Step();
+                (reached, steps) = (reached + world.TimeStep, steps + 1);
+                if (reached < next - 1e-9 && reached < Until - 1e-9)
+                    continue;
+                next += 0.1;
+                look.Restart();
+                var view = world.Look();
+                reading += look.Elapsed.TotalSeconds;
+                Line($"  {reached:F2} 秒まで: 経過 {time.Elapsed.TotalSeconds:F1} 秒、{steps} 歩、水の量の誤差 {view.Total.MassError:E1}、運動エネルギー {view.Total.KineticEnergy:F2} J");
+            }
+            Loads();
+            var end = world.Halt is { } halt ? $"途中で止まりました（{halt.Ja}）" : reached < Until - 1e-9 ? $"{Limit:F0} 秒で打ち切りました" : "終わりました";
+            Line($"通しの計算は{end}: 全体 {time.Elapsed.TotalSeconds:F1} 秒（うち状態の読み出し {reading:F1} 秒）、{reached:F2} 秒まで {steps} 歩。GPU の使用率 {busy.Take()}");
         }
 
         void Measure()
