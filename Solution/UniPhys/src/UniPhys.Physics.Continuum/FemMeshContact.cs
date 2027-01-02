@@ -1,4 +1,4 @@
-using UniPhys.Core;
+﻿using UniPhys.Core;
 
 namespace UniPhys.Physics.Continuum;
 
@@ -57,7 +57,8 @@ public static class FemMeshContact
         public (int A, int B, int C) Face;
         public (double A, double B, double C) Weight;
         public Vector3D Normal;
-        public double Depth, Inverse;
+        /// <summary>節点が受け持つ表面の面積 ÷ 要素の幅の2乗。</summary>
+        public double Depth, Inverse, Share;
     }
 
     /// <summary>a と b の間の力積を速度に加える。戻り値は摩擦で熱になったエネルギー [J]。</summary>
@@ -77,7 +78,7 @@ public static class FemMeshContact
         // 面と節点の両方向から調べるので、同じ所を2回押す。固さは半分ずつにする。
         // ばねの固さは、刻みや当たる場所で変えない。変えると、蓄えた分より多く返ってエネルギーが増える。刻みが長すぎる時だけ、発散しない固さに抑える。
         var spring = Stiffness * Math.Min(a.Shear * a.Thickness, b.Shear * b.Thickness);
-        var pushes = points.Select(p => 0.5 * Math.Min(spring * dt, 1 / (p.Inverse * dt)) * p.Depth).ToArray();
+        var pushes = points.Select(p => 0.5 * Math.Min(spring * dt, 1 / (p.Inverse * dt)) * p.Depth * p.Share).ToArray();
         Push(a, b, points, pushes, ref stored);
         for (var i = 0; i < points.Count; i++)
         {
@@ -149,6 +150,8 @@ public static class FemMeshContact
     private static void Find(FemTouching from, FemTouching to, List<Point> found)
     {
         var x = to.Positions;
+        var normals = Normals(to).Normals;
+        var areas = Normals(from).Areas;
         var reach = to.Thickness;
         var size = 2 * reach;
         (int, int, int) Key(Vector3D p) => ((int)Math.Floor(p.X / size), (int)Math.Floor(p.Y / size), (int)Math.Floor(p.Z / size));
@@ -207,11 +210,34 @@ public static class FemMeshContact
             var outside = Vector3D.Dot(off, face) > 0;
             if (outside)
                 continue;
-            var point = new Point { From = from, To = to, Node = n, Face = chosen, Weight = weight, Normal = best > 1e-6 * reach ? off * (-1 / best) : face, Depth = best };
+            var point = new Point { From = from, To = to, Node = n, Face = chosen, Weight = weight, Normal = (normals[chosen.A] * weight.Item1 + normals[chosen.B] * weight.Item2 + normals[chosen.C] * weight.Item3).Normalized(),
+                Depth = best, Share = areas[n] / (from.Thickness * from.Thickness) };
             var (m, w3) = (to.Masses, weight);
             point.Inverse = 1 / from.Masses[n] + w3.Item1 * w3.Item1 / m[chosen.A] + w3.Item2 * w3.Item2 / m[chosen.B] + w3.Item3 * w3.Item3 / m[chosen.C];
             found.Add(point);
         }
+    }
+
+    /// <summary>
+    /// 節点ごとの、滑らかにした外向きの向き（周りの三角形の面積で重み付けした平均）と、受け持つ面積。
+    /// 三角形1枚の向きで押すと、網目の凹凸の向きがそのまま力の向きになり、摩擦が無くても回転が付く。
+    /// </summary>
+    private static (Vector3D[] Normals, double[] Areas) Normals(FemTouching t)
+    {
+        var x = t.Positions;
+        var (sum, area) = (new Vector3D[x.Length], new double[x.Length]);
+        foreach (var (a, b, c) in t.Skin.Triangles)
+        {
+            var n = Vector3D.Cross(x[b] - x[a], x[c] - x[a]);
+            foreach (var i in (ReadOnlySpan<int>)[a, b, c])
+            {
+                sum[i] += n;
+                area[i] += n.Length / 6;
+            }
+        }
+        foreach (var i in t.Skin.Nodes)
+            sum[i] = sum[i].Normalized();
+        return (sum, area);
     }
 
     /// <summary>三角形の上の、p に最も近い点の重心座標。</summary>
