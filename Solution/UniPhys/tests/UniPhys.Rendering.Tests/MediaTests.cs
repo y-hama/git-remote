@@ -27,6 +27,10 @@ public class MediaTests
             return tracer.Render(changed, Camera.Of(changed), 160, 90).Rgba;
         }
         var (shallow, deep) = (Draw(0.40), Draw(0.44));
+        // 置いた形のまま（壁の面にぴったり接する）でも、線や帯が出ない。
+        var (touching, inside) = (Draw(0.36), Draw(0.38));
+        var lines = touching.Zip(inside).Count(p => Math.Abs(p.First - p.Second) > 2);
+        Assert.True(lines <= touching.Length / 200, $"{lines} 個の値が違う");
         var different = shallow.Zip(deep).Count(p => Math.Abs(p.First - p.Second) > 2);
         Assert.True(different <= shallow.Length / 50, $"{different} 個の値が違う");
     }
