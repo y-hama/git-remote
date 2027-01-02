@@ -51,3 +51,36 @@ public class KernelPreparationTests
         Assert.True(before == KernelLoads.OnThisThread, string.Join(",", KernelLoads.Done.TakeLast(KernelLoads.OnThisThread - before).Select(k => k.Name)));
     }
 }
+
+/// <summary>CUDA へ渡すプログラムは、先に何を作ったかによらず同じ文字列になる（違うと、ドライバが変換をやり直す）。</summary>
+public class StableCodeTests
+{
+    [Fact]
+    public void Renumbered_code_does_not_depend_on_what_was_compiled_before()
+    {
+        string Code(params string[] names)
+        {
+            using var context = Context.Create(ComputeDevices.Configure).FlattenStructures();
+            var type = typeof(Context).Assembly.GetType("ILGPU.Backends.PTX.PTXBackend", true)!;
+            var make = type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)[0];
+            using var backend = (Backend)make.Invoke([.. make.GetParameters().Select(p =>
+                p.ParameterType == typeof(Context) ? context
+                : p.ParameterType == typeof(CudaArchitecture) ? CudaArchitecture.SM_75
+                : p.ParameterType == typeof(CudaInstructionSet) ? (object)CudaInstructionSet.ISA_64 : null)]);
+            var code = "";
+            foreach (var name in names)
+            {
+                StableKernels.Forget(context);
+                var compiled = backend.Compile(EntryPointDescription.FromImplicitlyGroupedKernel(typeof(RayTracer).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static)!), default);
+                code = (string)compiled.GetType().GetProperty("PTXAssembly")!.GetValue(compiled)!;
+            }
+            return code;
+        }
+        foreach (var name in new[] { "TraceBlock", "SupersampleBlock", "BounceBlock", "ReflectBlock" })
+        {
+            var (first, later) = (Code(name), Code("BlendBlock", name));
+            Assert.NotEqual(first, later);
+            Assert.Equal(StableKernels.Renumber(first), StableKernels.Renumber(later));
+        }
+    }
+}
