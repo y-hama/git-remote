@@ -212,7 +212,7 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
     private readonly MemoryBuffer1D<Vec3<T>, Stride1D.Dense> lag, heading, drag, lead;
     private readonly MemoryBuffer1D<WaterState<T>, Stride1D.Dense> start;
     private readonly MemoryBuffer1D<T, Stride1D.Dense> pressure, residual, shaped, direction, sweep, image, sums, pair;
-    private readonly Action<Index1D, WaterSpan, WaterRules<T>, WaterSolids<T>, ArrayView<WaterState<T>>, ArrayView<WaterCell<T>>> shape;
+    private readonly Action<Index1D, WaterSpan, WaterRules<T>, WaterSolids<T>, ArrayView<WaterState<T>>, ArrayView<WaterCell<T>>> shape, refresh;
     private readonly Action<Index1D, WaterSpan, WaterRules<T>, ArrayView<WaterCell<T>>, ArrayView<WaterState<T>>> begin;
     private readonly Action<Index1D, WaterSpan, WaterRules<T>, WaterSolids<T>, int, int, T, ArrayView<WaterCell<T>>, ArrayView<Vec3<T>>, ArrayView<WaterState<T>>, ArrayView<WaterState<T>>, ArrayView<WaterState<T>>> advect;
     private readonly Action<Index1D, WaterSpan, int, ArrayView<WaterCell<T>>, ArrayView<WaterState<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>> lift;
@@ -362,6 +362,7 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
         sums = accelerator.AllocateZeroed<T>(blocks);
         pair = accelerator.AllocateZeroed<T>(3 * blocks);
         shape = accelerator.LoadKernel<WaterSpan, WaterRules<T>, WaterSolids<T>, ArrayView<WaterState<T>>, ArrayView<WaterCell<T>>>(ShapeBlock);
+        refresh = accelerator.LoadKernel<WaterSpan, WaterRules<T>, WaterSolids<T>, ArrayView<WaterState<T>>, ArrayView<WaterCell<T>>>(RefreshBlock);
         begin = accelerator.LoadKernel<WaterSpan, WaterRules<T>, ArrayView<WaterCell<T>>, ArrayView<WaterState<T>>>(BeginBlock);
         advect = accelerator.LoadKernel<WaterSpan, WaterRules<T>, WaterSolids<T>, int, int, T, ArrayView<WaterCell<T>>, ArrayView<Vec3<T>>, ArrayView<WaterState<T>>, ArrayView<WaterState<T>>, ArrayView<WaterState<T>>>(AdvectBlock);
         lift = accelerator.LoadKernel<WaterSpan, int, ArrayView<WaterCell<T>>, ArrayView<WaterState<T>>, ArrayView<Vec3<T>>, ArrayView<Vec3<T>>>(LiftBlock);
@@ -482,7 +483,8 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
         // 動かす間も圧力は働き続ける。半ステップ分を先に加えて動かし、動かした後に引くと、渦が余分に弱まらない。
         state.View.CopyTo(previous.View);
         lean(Each(active), Fine, TReal.From(dt / 2), nearby.View, state.View);
-        shape(Each(active), Fine, rules, solids, state.View, cells.View);
+        // 前の形を求めた後に変わったのは速度と温度だけなので、水面の向きは求め直さない。
+        refresh(Each(active), Fine, rules, solids, state.View, cells.View);
         begin(Each(active), Fine, rules, cells.View, start.View);
         var first = 1;
         for (var k = 0; k < 3; k++)
@@ -507,7 +509,11 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
             evict(Each(active), Fine, rules, solids, state.View, next.View);
             (state, next) = (next, state);
         }
-        shape(Each(active), Fine, rules, solids, state.View, cells.View);
+        // 固体が動かなければ、最後に運んだ後に水の量は変わっていない。
+        if (soft is null && !bodies.Any(Moves))
+            refresh(Each(active), Fine, rules, solids, state.View, cells.View);
+        else
+            shape(Each(active), Fine, rules, solids, state.View, cells.View);
         Activate();
         Time += seconds;
         Steps++;
@@ -1100,18 +1106,41 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
         var head = size.First(block);
         var end = IntrinsicMath.Min(head + size.Size, cells.IntLength);
         for (var i = head; i < end; i++)
-        {
-            // 固体が動いて水とのずれが少し出た格子や、開いたばかりで空の格子は、水の中のすき間であって水面ではない。
-            if (solids.Shaped == 1 && IsImmersed(states, rules, solids, i))
-                cells[i] = new() { Mass = states[i].Mass, Room = solids.Gaps[i].Volume, Fill = T.One, Velocity = states[i].Mass > T.Zero ? states[i].Momentum * (T.One / states[i].Mass) : new(), Warmth = states[i].Mass > T.Zero ? states[i].Heat / states[i].Mass : T.Zero };
-            else
-                cells[i] = Shape(states[i], Room(solids, i), Facing(states, rules, solids, i));
-            cells[i].Thickness = rules.Thickness<TReal>(cells[i].Warmth);
-            cells[i].Soaked = solids.Soft == 1 && solids.Soak[i] == 1 ? T.One : T.Zero;
-        }
+            Reshape(rules, solids, states, cells, i);
+    }
+
+    private static void Reshape(WaterRules<T> rules, WaterSolids<T> solids, ArrayView<WaterState<T>> states, ArrayView<WaterCell<T>> cells, int i)
+    {
+        // 固体が動いて水とのずれが少し出た格子や、開いたばかりで空の格子は、水の中のすき間であって水面ではない。
+        if (solids.Shaped == 1 && IsImmersed(states, rules, solids, i))
+            cells[i] = new() { Mass = states[i].Mass, Room = solids.Gaps[i].Volume, Fill = T.One, Velocity = states[i].Mass > T.Zero ? states[i].Momentum * (T.One / states[i].Mass) : new(), Warmth = states[i].Mass > T.Zero ? states[i].Heat / states[i].Mass : T.Zero };
+        else
+            cells[i] = Shape(states[i], Room(solids, i), Facing(states, rules, solids, i));
+        cells[i].Thickness = rules.Thickness<TReal>(cells[i].Warmth);
+        cells[i].Soaked = solids.Soft == 1 && solids.Soak[i] == 1 ? T.One : T.Zero;
     }
 
     /// <summary>固体のそばにあって、隣がすべて水で満ちている格子か。すき間の狭い隣は、それ自体のずれが大きいので数えない。</summary>
+    /// <summary>水の量が変わっていない格子は、形をそのままにして、速度と温度だけを直す。量の変わった格子は、形から求め直す。</summary>
+    private static void RefreshBlock(Index1D block, WaterSpan size, WaterRules<T> rules, WaterSolids<T> solids, ArrayView<WaterState<T>> states, ArrayView<WaterCell<T>> cells)
+    {
+        var head = size.First(block);
+        var end = IntrinsicMath.Min(head + size.Size, cells.IntLength);
+        for (var i = head; i < end; i++)
+        {
+            var q = states[i];
+            if (q.Mass != cells[i].Mass)
+            {
+                Reshape(rules, solids, states, cells, i);
+                continue;
+            }
+            var wet = q.Mass > T.Zero;
+            cells[i].Velocity = wet ? q.Momentum * (T.One / q.Mass) : new();
+            cells[i].Warmth = wet ? q.Heat / q.Mass : T.Zero;
+            cells[i].Thickness = rules.Thickness<TReal>(cells[i].Warmth);
+        }
+    }
+
     private static bool IsImmersed(ArrayView<WaterState<T>> states, WaterRules<T> rules, WaterSolids<T> solids, int i)
     {
         var gap = solids.Gaps[i];
