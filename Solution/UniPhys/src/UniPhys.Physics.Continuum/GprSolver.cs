@@ -1,4 +1,4 @@
-using System.Numerics;
+﻿using System.Numerics;
 using UniPhys.Compute;
 using ILGPU;
 using ILGPU.Runtime;
@@ -153,8 +153,11 @@ public struct GprRub<T> where T : unmanaged
 /// </remarks>
 public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, INumber<T> where TReal : struct, IReal<T>
 {
-    /// <summary>面の両側の応力の差が、ずれ弾性率のこの割合（ひずみの差）に達したら、差の分の速度を全部加える。</summary>
-    private const double roughStrain = 0.1;
+    /// <summary>
+    /// 面の両側の応力の差に比例する速度を全部加える、差の大きさ（ずれ弾性率に対する割合、ひずみの差）。
+    /// 交互に並ぶ応力（隣の面と逆向き）では rough で、そうでない所（衝突などの解けている勾配）では、10倍の steep で全部加える。
+    /// </summary>
+    private const double roughStrain = 0.1, steepStrain = 1;
     private readonly Accelerator accelerator;
     /// <summary>
     /// 1回のカーネル呼び出しで解く格子の数。CPU では呼び出しの手間が大きいため、まとめて解く。
@@ -1122,13 +1125,15 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
         var b = Read(cells, grid, x, y, z, axis, offset - 1);
         var c = Read(cells, grid, x, y, z, axis, offset);
         var (l, r) = (b, c);
+        var (before, after) = (default(GprCell<T>), default(GprCell<T>));
         // 片側が真空の面は、面の位置の値を使わない（Face）ので、分布も求めない。
         if (b.Mass > T.Zero && c.Mass > T.Zero)
         {
-            l = Extrapolate(Read(cells, grid, x, y, z, axis, offset - 2), b, c, half, axis);
-            r = Extrapolate(b, c, Read(cells, grid, x, y, z, axis, offset + 1), -half, axis);
+            (before, after) = (Read(cells, grid, x, y, z, axis, offset - 2), Read(cells, grid, x, y, z, axis, offset + 1));
+            l = Extrapolate(before, b, c, half, axis);
+            r = Extrapolate(b, c, after, -half, axis);
         }
-        var (traction, velocity) = Face(b, c, l, r, axis, material);
+        var (traction, velocity) = Face(b, c, l, r, axis, material, before, after);
         return new() { Traction = traction, Velocity = velocity };
     }
 
@@ -1535,13 +1540,32 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
     }
 
     /// <summary>
+    /// 面の両側の格子の応力の差が、隣の面の差と逆向きになる度合い。0 なら同じ向き（解けている勾配）、1 なら交互に並ぶ。
+    /// </summary>
+    /// <param name="before">lower のさらに下の格子。物体が無ければ数えない。</param>
+    /// <param name="after">upper のさらに上の格子。</param>
+    private static T Alternation(GprCell<T> before, GprCell<T> lower, GprCell<T> upper, GprCell<T> after, Vec3<T> normal, GprMaterial<T> material)
+    {
+        var below = ElasticLaw.Stress<T, TReal>(lower.Distortion, material, lower.Damage) * normal;
+        var above = ElasticLaw.Stress<T, TReal>(upper.Distortion, material, upper.Damage) * normal;
+        var here = above - below;
+        var size = Vec3<T>.Dot(here, here) + TReal.From(1e-30);
+        var against = T.Zero;
+        if (before.Mass > T.Zero)
+            against += T.Max(T.Zero, -Vec3<T>.Dot(here, below - ElasticLaw.Stress<T, TReal>(before.Distortion, material, before.Damage) * normal) / size);
+        if (after.Mass > T.Zero)
+            against += T.Max(T.Zero, -Vec3<T>.Dot(here, ElasticLaw.Stress<T, TReal>(after.Distortion, material, after.Damage) * normal - above) / size);
+        return T.Min(T.One, against * TReal.From(0.5));
+    }
+
+    /// <summary>
     /// 面にかかる力（面積あたり）と、面の速度。弾性波のリーマン問題を線形化して解く。
     /// </summary>
     /// <param name="lower">面の下側の格子の平均の値。</param>
     /// <param name="upper">面の上側の格子の平均の値。</param>
     /// <param name="l">面の位置での、下側の値。</param>
     /// <param name="r">面の位置での、上側の値。</param>
-    private static (Vec3<T> Traction, Vec3<T> Velocity) Face(GprCell<T> lower, GprCell<T> upper, GprCell<T> l, GprCell<T> r, int axis, GprMaterial<T> material)
+    private static (Vec3<T> Traction, Vec3<T> Velocity) Face(GprCell<T> lower, GprCell<T> upper, GprCell<T> l, GprCell<T> r, int axis, GprMaterial<T> material, GprCell<T> before, GprCell<T> after)
     {
         if (lower.Mass == T.Zero && upper.Mass == T.Zero)
             return (new(), new());
@@ -1570,6 +1594,12 @@ public sealed class GprSolver<T, TReal> : IContinuumSolver where T : unmanaged, 
             // （足す速度は、応力の差の2乗に比例する）。
             var step = tr - tl;
             var part = T.Min(T.One, Length(step) / (density * material.ShearSpeed2 * TReal.From(roughStrain) + TReal.From(1e-30)));
+            // 解けている勾配にも全部加えると、ぶつかった勢いが熱になる（反発係数が下がる）。交互の成分が無ければ弱める。
+            // 交互の成分だけに限ると、大きく揺れる球や回る球が壊れるので、大きな差には交互でなくても加える。
+            var steep = T.Min(T.One, Length(step) / (density * material.ShearSpeed2 * TReal.From(steepStrain) + TReal.From(1e-30)));
+            // 弱めても速度がほとんど変わらない面（ほとんどの面）では、隣の応力を求めない。
+            if (part - steep > TReal.From(1e-3))
+                part = T.Max(part * Alternation(before, lower, upper, after, normal, material), steep);
             velocity = (l.Velocity + r.Velocity) * half + new Vec3<T>(step.X / speeds.X, step.Y / speeds.Y, step.Z / speeds.Z) * (half / density) * (part * (T.One - damage));
             if (damage > T.Zero)
             {
