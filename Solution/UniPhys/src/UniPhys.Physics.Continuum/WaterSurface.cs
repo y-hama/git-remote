@@ -8,10 +8,14 @@ public static class WaterSurface
 {
     private const int SmallGrid = 40_000;
 
+    /// <summary>これより浅い水は描かない [m]。運ぶ計算で床に薄く残る分で、水があるようには見えない厚さ。</summary>
+    public const double Thinnest = 1e-4;
+
     /// <param name="fill">水が占める割合。固体に塞がれた格子では負。並びは x が最も速く変わる。</param>
     /// <param name="origin">格子の並びの角のワールド座標。</param>
+    /// <param name="films">固体の上に薄く載った水を、厚さのとおりに描くための値。null なら、割合が半分の所だけを面とする。</param>
     /// <returns>水が見える大きさで残っていなければ null。</returns>
-    public static Surface? Of(double[] fill, int nx, int ny, int nz, Vector3D origin, double cellSize)
+    public static Surface? Of(double[] fill, int nx, int ny, int nz, Vector3D origin, double cellSize, FilmSupport? films = null)
     {
         // 外側に1周り、水の無い格子を足す。
         var (sx, sy, sz) = (nx + 2, ny + 2, nz + 2);
@@ -28,6 +32,8 @@ public static class WaterSurface
                     values[((z + 1) * sy + y + 1) * sx + x + 1] = f >= 0 ? f : Behind(x, y, z);
                 }
         });
+        if (films is { } on)
+            Lay(values, fill, on, nx, ny, nz, cellSize);
         var layers = new List<Vector3D>[sz - 1];
         var index = new int[values.Length];
         Array.Fill(index, -1);
@@ -116,4 +122,60 @@ public static class WaterSurface
             return count > 0 ? sum / count : 0;
         }
     }
+
+    /// <summary>
+    /// 固体の上の浅い水の列は、割合が半分の所では表せない（格子の半分より薄いと消え、まだらになる）。列の水の量から深さを求め、
+    /// 面が固体の表面からその深さの所にできるように、値を置き直す。水平な床では、深さが水の量と一致する。斜めの面では近似。
+    /// </summary>
+    private static void Lay(double[] values, double[] fill, FilmSupport on, int nx, int ny, int nz, double cellSize)
+    {
+        var (sx, sy) = (nx + 2, ny + 2);
+        int[] size = [nx, ny, nz], stride = [1, nx, nx * ny], padded = [1, sx, sx * sy];
+        var (axis, way) = (on.UpAxis, on.UpWay);
+        var (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+        var length = size[axis];
+        var thinnest = Thinnest / cellSize;
+        for (var a = 0; a < size[u]; a++)
+            for (var b = 0; b < size[v]; b++)
+            {
+                // 列を下から上へたどる。k は下からの番号。
+                int Cell(int k) => a * stride[u] + b * stride[v] + (way > 0 ? k : length - 1 - k) * stride[axis];
+                int Value(int k) => (a + 1) * padded[u] + (b + 1) * padded[v] + ((way > 0 ? k : length - 1 - k) + 1) * padded[axis];
+                double Depth(int k) => fill[Cell(k)] > 0 ? fill[Cell(k)] * on.Room[Cell(k)] : 0;
+                for (var k = 1; k < length; k++)
+                {
+                    if (fill[Cell(k - 1)] >= 0 || fill[Cell(k)] < 0)
+                        continue;
+                    // 固体のすぐ上から、水のある格子を数える。
+                    var (top, depth) = (k, 0.0);
+                    while (top < length && top - k <= Deepest && Depth(top) > thinnest)
+                        depth += Depth(top++);
+                    // 深い水と、上が固体に塞がれた水は、そのままにする。
+                    if (top - k > Deepest || top < length && fill[Cell(top)] < 0)
+                        continue;
+                    if (top == k)
+                    {
+                        values[Value(k)] = 0;
+                        continue;
+                    }
+                    // 面の高さ。いちばん下の格子の中心から測り、格子の幅を1とする。固体の表面は 0.5 - Room の高さにある。
+                    var height = 0.5 - on.Room[Cell(k)] + depth;
+                    var last = Math.Max(0, (int)Math.Floor(height));
+                    for (var j = 0; j < top - k || j <= last && k + j < length; j++)
+                        values[Value(k + j)] = j < last ? 1 : j > last ? 0 : height >= 0 ? 0.5 / (1 - (height - last)) : Below;
+                    // 面が格子の中心より下なら、固体の中の値との間に面を置く。
+                    values[Value(k - 1)] = height >= 0 ? 1 : (0.5 - Below * (1 + height)) / -height;
+                }
+            }
+    }
+
+    /// <summary>浅いとみなす、固体の上の水の列の格子の数。</summary>
+    private const int Deepest = 2;
+    /// <summary>面が格子の中心より下にある時の、その格子の値。</summary>
+    private const double Below = 0.25;
 }
+
+/// <summary>固体の上の薄い水を描くための値。</summary>
+/// <param name="Room">格子の、固体に塞がれていない体積の割合。並びは水の割合と同じ。</param>
+/// <param name="UpAxis">重力と逆向きに最も近い軸（0: x、1: y、2: z）と、その向き（1 か -1）。</param>
+public readonly record struct FilmSupport(double[] Room, int UpAxis, int UpWay);

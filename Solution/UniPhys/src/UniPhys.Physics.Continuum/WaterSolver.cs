@@ -1036,6 +1036,15 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
         return fill;
     }
 
+    /// <summary>格子ごとの、固体に塞がれていない体積の割合。</summary>
+    public double[] Room()
+    {
+        var values = hostCells.Read(accelerator, cells);
+        var room = new double[values.Length];
+        Parallel.For(0, room.Length, i => room[i] = TReal.ToDouble(values[i].Room));
+        return room;
+    }
+
     /// <summary>格子の水に、次のステップで熱を加える [J]。水の無い格子では、水が来るまで待たずに捨てられる。</summary>
     public void Warm(int cell, double joules)
     {

@@ -451,10 +451,19 @@ public sealed class WaterField : IDisposable
         var ny = Math.Min(high[1] + margin, grid.Y - 1) - ay + 1;
         var nz = Math.Min(high[2] + margin, grid.Z - 1) - az + 1;
         var part = new double[nx * ny * nz];
+        var room = solver.Room();
+        var open = new double[part.Length];
         for (var z = 0; z < nz; z++)
             for (var y = 0; y < ny; y++)
+            {
                 Array.Copy(fill, ax + grid.X * (ay + y + grid.Y * (az + z)), part, nx * (y + ny * z), nx);
-        return WaterSurface.Of(part, nx, ny, nz, origin + new Vector3D(ax, ay, az) * CellSize, CellSize);
+                Array.Copy(room, ax + grid.X * (ay + y + grid.Y * (az + z)), open, nx * (y + ny * z), nx);
+            }
+        // 重力が無ければ、固体の上に水は溜まらない。
+        double[] pull = [gravity.X, gravity.Y, gravity.Z];
+        var axis = Math.Abs(pull[0]) > Math.Abs(pull[2]) && Math.Abs(pull[0]) >= Math.Abs(pull[1]) ? 0 : Math.Abs(pull[1]) > Math.Abs(pull[2]) ? 1 : 2;
+        FilmSupport? films = pull[axis] == 0 ? null : new(open, axis, pull[axis] < 0 ? 1 : -1);
+        return WaterSurface.Of(part, nx, ny, nz, origin + new Vector3D(ax, ay, az) * CellSize, CellSize, films);
     }
 
     public void Dispose() => solver.Dispose();
