@@ -76,12 +76,14 @@ public sealed class WaterField : IDisposable
             if (sources.All(q => far.X <= q.Shape.Min.X || far.Y <= q.Shape.Min.Y || far.Z <= q.Shape.Min.Z || near.X >= q.Shape.Max.X || near.Y >= q.Shape.Max.Y || near.Z >= q.Shape.Max.Z))
                 return 0;
             var (wet, open, within) = (0, 0, 0);
+            // 固体の表面から格子2つぶんより離れた格子は、中のどの点も同じ側にある。点ごとの距離は調べない（固体の距離は時間がかかる）。
+            var clear = Outside(origin + center);
             for (var k = 0; k < parts * parts * parts; k++)
             {
                 var p = origin + center + (new Vector3D(k % parts, k / parts % parts, k / (parts * parts)) + new Vector3D(0.5, 0.5, 0.5) - new Vector3D(parts, parts, parts) * 0.5) * (CellSize / parts);
                 var inside = sources.Any(q => q.Shape.Contains(p)) ? 1 : 0;
                 within += inside;
-                if (Outside(p) <= 0 || softBodies?.Any(b => b.Contains(p)) == true)
+                if ((clear > 2 * CellSize ? 1 : clear < -2 * CellSize ? -1 : Outside(p)) <= 0 || softBodies?.Any(b => b.Contains(p)) == true)
                     continue;
                 open++;
                 wet += inside;
