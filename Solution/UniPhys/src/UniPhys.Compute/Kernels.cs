@@ -10,6 +10,7 @@ namespace UniPhys.Compute;
 /// CPU では、ILGPU の CPU アクセラレータを通さず、カーネル専用のスレッドが、空いた順に次の呼び出しを受け持つ。
 /// ILGPU は呼び出しをスレッドへ先に割り振り、2つずつ待ち合うので、手間が場所で違うと（空の格子と物のある格子、空と物のある画素）コアが遊ぶ。
 /// 実行するのは同じメソッドなので、結果は同じになる。作業グループの中で待ち合うカーネル（Group、LocalMemory）には使えない。
+/// 呼び出しの数が 0 の時は何もしない。CPU では何も起きないが、CUDA は起動そのものを invalid argument で断る。
 /// </summary>
 public static class Kernels
 {
@@ -21,6 +22,8 @@ public static class Kernels
         var name = Name(kernel);
         return (index, a1) =>
         {
+            if (index.X <= 0)
+                return;
             if (KernelProbe.Current is not { } probe)
                 run(index, a1);
             else
@@ -39,6 +42,8 @@ public static class Kernels
         var name = Name(kernel);
         return (index, a1, a2) =>
         {
+            if (index.X <= 0)
+                return;
             if (KernelProbe.Current is not { } probe)
                 run(index, a1, a2);
             else
@@ -57,6 +62,8 @@ public static class Kernels
         var name = Name(kernel);
         return (index, a1, a2, a3) =>
         {
+            if (index.X <= 0)
+                return;
             if (KernelProbe.Current is not { } probe)
                 run(index, a1, a2, a3);
             else
@@ -75,6 +82,8 @@ public static class Kernels
         var name = Name(kernel);
         return (index, a1, a2, a3, a4) =>
         {
+            if (index.X <= 0)
+                return;
             if (KernelProbe.Current is not { } probe)
                 run(index, a1, a2, a3, a4);
             else
@@ -93,6 +102,8 @@ public static class Kernels
         var name = Name(kernel);
         return (index, a1, a2, a3, a4, a5) =>
         {
+            if (index.X <= 0)
+                return;
             if (KernelProbe.Current is not { } probe)
                 run(index, a1, a2, a3, a4, a5);
             else
@@ -111,6 +122,8 @@ public static class Kernels
         var name = Name(kernel);
         return (index, a1, a2, a3, a4, a5, a6) =>
         {
+            if (index.X <= 0)
+                return;
             if (KernelProbe.Current is not { } probe)
                 run(index, a1, a2, a3, a4, a5, a6);
             else
@@ -129,6 +142,8 @@ public static class Kernels
         var name = Name(kernel);
         return (index, a1, a2, a3, a4, a5, a6, a7) =>
         {
+            if (index.X <= 0)
+                return;
             if (KernelProbe.Current is not { } probe)
                 run(index, a1, a2, a3, a4, a5, a6, a7);
             else
@@ -147,6 +162,8 @@ public static class Kernels
         var name = Name(kernel);
         return (index, a1, a2, a3, a4, a5, a6, a7, a8) =>
         {
+            if (index.X <= 0)
+                return;
             if (KernelProbe.Current is not { } probe)
                 run(index, a1, a2, a3, a4, a5, a6, a7, a8);
             else
@@ -165,6 +182,8 @@ public static class Kernels
         var name = Name(kernel);
         return (index, a1, a2, a3, a4, a5, a6, a7, a8, a9) =>
         {
+            if (index.X <= 0)
+                return;
             if (KernelProbe.Current is not { } probe)
                 run(index, a1, a2, a3, a4, a5, a6, a7, a8, a9);
             else
@@ -183,6 +202,8 @@ public static class Kernels
         var name = Name(kernel);
         return (index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10) =>
         {
+            if (index.X <= 0)
+                return;
             if (KernelProbe.Current is not { } probe)
                 run(index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10);
             else
@@ -201,6 +222,8 @@ public static class Kernels
         var name = Name(kernel);
         return (index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11) =>
         {
+            if (index.X <= 0)
+                return;
             if (KernelProbe.Current is not { } probe)
                 run(index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
             else
@@ -219,6 +242,8 @@ public static class Kernels
         var name = Name(kernel);
         return (index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12) =>
         {
+            if (index.X <= 0)
+                return;
             if (KernelProbe.Current is not { } probe)
                 run(index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12);
             else
@@ -237,6 +262,8 @@ public static class Kernels
         var name = Name(kernel);
         return (index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13) =>
         {
+            if (index.X <= 0)
+                return;
             if (KernelProbe.Current is not { } probe)
                 run(index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13);
             else
@@ -255,6 +282,8 @@ public static class Kernels
         var name = Name(kernel);
         return (index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14) =>
         {
+            if (index.X <= 0)
+                return;
             if (KernelProbe.Current is not { } probe)
                 run(index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14);
             else

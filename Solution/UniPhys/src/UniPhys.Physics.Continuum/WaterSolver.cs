@@ -409,6 +409,8 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
             X = grid.X, Y = grid.Y, Z = grid.Z,
             PeriodicX = grid.EdgeX == FluidEdge.Periodic ? 1 : 0, PeriodicY = grid.EdgeY == FluidEdge.Periodic ? 1 : 0, PeriodicZ = grid.EdgeZ == FluidEdge.Periodic ? 1 : 0,
         }, grips.View, weights.View, residual.View, shaped.View, blockSize, each);
+        // 初めは全部の区画を計算する。決めておかないと、初めの圧力の計算で粗い段が働かない。
+        multigrid.Activate([.. Enumerable.Range(0, blocks)]);
         pushes = accelerator.Allocate1D(new WaterPush<T>[Math.Max(1, blocks * count)]);
         replies = accelerator.Allocate1D(new WaterPush<T>[Math.Max(1, count)]);
         this.solids = Softened(accelerator, new() { Count = count, Gaps = gaps.View, Still = still.View, Motions = motions.View, Distances = distances.View, Shaped = count > 0 || soft is not null ? 1 : 0 });
