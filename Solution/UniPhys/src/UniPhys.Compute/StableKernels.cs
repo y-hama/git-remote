@@ -24,16 +24,21 @@ public static partial class StableKernels
     [GeneratedRegex(@"(?<=[A-Za-z0-9])_\d+(?![0-9A-Za-z])")]
     private static partial Regex Numbers();
 
-    /// <summary>名前の番号（_123）を、現れた順に 1 から付け直す。</summary>
+    /// <summary>名前の番号（_123）を、現れた順に 1 から付け直す。指示の行（.target sm_75 の GPU の型など）は変えない。</summary>
     public static string Renumber(string code)
     {
         var found = new Dictionary<string, int>();
-        return Numbers().Replace(code, m =>
+        string Next(Match m)
         {
             if (!found.TryGetValue(m.Value, out var number))
                 found.Add(m.Value, number = found.Count + 1);
             return $"_{number}";
-        });
+        }
+        var lines = code.Split('\n');
+        for (var i = 0; i < lines.Length; i++)
+            if (!lines[i].StartsWith(".version", StringComparison.Ordinal) && !lines[i].StartsWith(".target", StringComparison.Ordinal) && !lines[i].StartsWith(".address_size", StringComparison.Ordinal))
+                lines[i] = Numbers().Replace(lines[i], Next);
+        return string.Join('\n', lines);
     }
 
     /// <summary>

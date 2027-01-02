@@ -81,6 +81,7 @@ public class StableCodeTests
             var (first, later) = (Code(name), Code("BlendBlock", name));
             Assert.NotEqual(first, later);
             Assert.Equal(StableKernels.Renumber(first), StableKernels.Renumber(later));
+            Assert.Contains(".target sm_75", StableKernels.Renumber(first));
         }
     }
 }
