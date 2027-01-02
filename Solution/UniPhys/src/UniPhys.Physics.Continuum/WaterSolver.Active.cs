@@ -1,12 +1,14 @@
-using ILGPU;
+﻿using ILGPU;
 using ILGPU.Runtime;
 using UniPhys.Compute;
 
 namespace UniPhys.Physics.Continuum;
 
 /// <summary>カーネルの呼び出し1回が受け持つ格子。計算する区画の並びから求める。</summary>
-public struct WaterSpan
+public struct WaterSpan : UniPhys.Compute.IPerThread
 {
+    readonly int UniPhys.Compute.IPerThread.Items => Size;
+
     /// <summary>1回の呼び出しが受け持つ格子の数と、1つの区画を分ける呼び出しの数。</summary>
     public int Size, Per;
     /// <summary>計算する区画の番号。区画は Size × Per 個の続いた格子。</summary>

@@ -24,7 +24,11 @@ public sealed record GridUse(LocalizedText Name, long Cells, double Size);
 /// <param name="Position">物体の位置の差 [m]。</param>
 /// <param name="Energy">運動、変形、位置、熱のエネルギーの差の合計 ÷ いちばん細かい計算のエネルギーの大きさ。エネルギーが動かなければ null。</param>
 /// <param name="Temperature">平均の温度の差 [K]。温度を計算しなければ null。</param>
-public sealed record DetailDifference(double Position, double? Energy, double? Temperature);
+public sealed record DetailDifference(double Position, double? Energy, double? Temperature)
+{
+    /// <summary>いちばん細かい計算で、物体が初めの位置から動いた、最も大きい距離 [m]。位置の差の大きさを比べる基準。</summary>
+    public double Motion { get; init; }
+}
 
 /// <summary>1つの細かさで測った結果。</summary>
 public sealed record DetailMeasure(int Level)
@@ -46,6 +50,9 @@ public sealed record DetailMeasure(int Level)
     public double MassError { get; init; }
     public double MomentumError { get; init; }
     public double EnergyError { get; init; }
+    /// <summary>シミュレーションの1秒ぶんに、要素を更新する回数と、読み書きするバイト数の目安。数えなければ 0。</summary>
+    public double Updates { get; init; }
+    public double Bytes { get; init; }
     /// <summary>この細かさで計算できなかった理由。</summary>
     public LocalizedText? Failure { get; init; }
 }
@@ -70,17 +77,21 @@ public static class DetailStudy
     /// <param name="finest">測る、いちばん細かい段階。</param>
     /// <param name="budget">いちばん細かい段階を進める、実際の時間 [s]。</param>
     /// <returns>測り終えた順（細かい順）の結果。格子を使わないシーンでは、Grids が空の1件だけ。</returns>
-    public static IEnumerable<DetailMeasure> Run(Func<int, IWorld> make, Action synchronize, int finest, double budget, CancellationToken cancel = default)
+    /// <param name="counted">ここまでに数えた計算量（更新の回数、バイト数）。省くと数えない。</param>
+    /// <param name="until">比べるシミュレーションの時間の上限 [s]。長く進むほど、わずかな違いが広がるので、軽い場面が時間いっぱい進まないようにする。</param>
+    /// <param name="always">格子を使わない計算も、段階ごとに比べる（<paramref name="make"/> が時間の刻みを変える時）。</param>
+    public static IEnumerable<DetailMeasure> Run(Func<int, IWorld> make, Action synchronize, int finest, double budget, CancellationToken cancel = default,
+        Func<(double Updates, double Bytes)>? counted = null, bool always = false, double until = double.PositiveInfinity)
     {
         Reference? reference = null;
         for (var level = Math.Min(finest, Detail.Finest); level >= Detail.Coarsest; level--)
         {
             cancel.ThrowIfCancellationRequested();
-            var measure = Measure(make, synchronize, level, budget, reference, cancel, out var made);
+            var measure = Measure(make, synchronize, level, budget, reference, cancel, out var made, counted, always, until);
             yield return measure;
             if (measure.Failure is null)
             {
-                if (measure.Grids.IsEmpty)
+                if (measure.Grids.IsEmpty && !always)
                     yield break;
                 reference ??= made;
             }
@@ -92,7 +103,8 @@ public static class DetailStudy
     /// <param name="Samples">差を比べる時刻の状態。</param>
     private sealed record Reference(List<double> Looked, List<Seen> Samples);
 
-    private static DetailMeasure Measure(Func<int, IWorld> make, Action synchronize, int level, double budget, Reference? reference, CancellationToken cancel, out Reference made)
+    private static DetailMeasure Measure(Func<int, IWorld> make, Action synchronize, int level, double budget, Reference? reference, CancellationToken cancel, out Reference made,
+        Func<(double Updates, double Bytes)>? counted, bool always, double until)
     {
         List<double> looked = [];
         List<Seen> record = [];
@@ -105,8 +117,9 @@ public static class DetailStudy
             var first = world.Look();
             synchronize();
             result = result with { Preparation = preparation.Elapsed.TotalSeconds, TimeStep = world.TimeStep };
-            if (world.Grids.Count == 0)
+            if (world.Grids.Count == 0 && !always)
                 return result;
+            var (updates, bytes) = (0.0, 0.0);
             var clock = new Stopwatch();
             var warm = TimeSpan.Zero;
             var steps = 0;
@@ -125,10 +138,13 @@ public static class DetailStudy
             void Advance()
             {
                 cancel.ThrowIfCancellationRequested();
+                var (u, b) = counted?.Invoke() ?? default;
                 clock.Start();
                 world.Step();
                 synchronize();
                 clock.Stop();
+                var (now, read) = counted?.Invoke() ?? default;
+                (updates, bytes) = (updates + now - u, bytes + read - b);
                 // 初めのステップは、カーネルの準備を含むことがある。
                 if (++steps == 1)
                     warm = clock.Elapsed;
@@ -140,7 +156,7 @@ public static class DetailStudy
             {
                 var wall = Stopwatch.StartNew();
                 var stride = 1;
-                while (world.Halt is null && steps < mostSteps && (steps < 3 || wall.Elapsed.TotalSeconds < budget))
+                while (world.Halt is null && steps < mostSteps && (steps < 3 || steps * world.TimeStep < until * (1 - 1e-9) && wall.Elapsed.TotalSeconds < budget))
                 {
                     Advance();
                     if (steps % stride != 0)
@@ -161,6 +177,8 @@ public static class DetailStudy
             {
                 var scale = reference.Samples.Max(x => Math.Abs(x.Kinetic) + Math.Abs(x.Elastic) + Math.Abs(x.Potential) + Math.Abs(x.Heat));
                 var expected = reference.Samples.ToDictionary(x => x.Time);
+                var initial = reference.Samples[0].Positions;
+                var motion = reference.Samples.SelectMany(x => x.Positions).Max(p => initial.TryGetValue(p.Key, out var from) ? (p.Value - from).Length : (double?)0) ?? 0;
                 var wall = Stopwatch.StartNew();
                 Seen before = record[0], after = record[0];
                 foreach (var time in reference.Looked.Skip(1))
@@ -178,7 +196,7 @@ public static class DetailStudy
                     if (after.Time < time * (1 - 1e-9))
                         break;
                     if (expected.TryGetValue(time, out var target))
-                        difference = Compare(difference!, before, after, target, scale);
+                        difference = Compare(difference!, before, after, target, scale) with { Motion = motion };
                 }
             }
 
@@ -186,6 +204,7 @@ public static class DetailStudy
             return result with
             {
                 // 物体のまわりだけに用意する格子は、動かしてから数が決まる。
+                Updates = steps > 0 ? updates / (steps * world.TimeStep) : 0, Bytes = steps > 0 ? bytes / (steps * world.TimeStep) : 0,
                 Grids = [.. world.Grids], StepSeconds = each, Reached = steps * world.TimeStep, Difference = difference,
                 MassError = mass, MomentumError = momentum, EnergyError = energy, Failure = world.Halt,
             };
@@ -217,6 +236,6 @@ public static class DetailStudy
         var temperature = most.Temperature;
         if (before.Temperature is { } low && after.Temperature is { } high && target.Temperature is { } exact)
             temperature = Math.Max(temperature ?? 0, Math.Abs(Mix(low, high) - exact));
-        return new(position, energy, temperature);
+        return most with { Position = position, Energy = energy, Temperature = temperature };
     }
 }

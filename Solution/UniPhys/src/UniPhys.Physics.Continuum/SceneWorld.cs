@@ -17,6 +17,8 @@ public sealed record WorldDetail(int CellsAcross, long MaxCells, long WaterCells
 
     /// <summary>剛体の、厚さの半分あたりの格子の数。</summary>
     public int RigidCells { get; init; } = 8;
+    /// <summary>格子の無い計算の刻みを、この数で割る。刻みによる差を測る時だけ 1 より大きくする。</summary>
+    public double TimeRefine { get; init; } = 1;
     /// <summary>1つの剛体の表面の、格子の数の上限。</summary>
     public double SurfaceCells { get; init; } = 60_000;
 
@@ -284,6 +286,7 @@ public sealed class SceneWorld : IWorld
         Rule(0);
         Appear(0);
         var idle = motion is { NaturalTime: < double.PositiveInfinity and var natural } ? Math.Max(SimulationSession.IdleTimeStep, 0.01 * natural) : SimulationSession.IdleTimeStep;
+        idle /= detail.TimeRefine;
         if (fluid is not null)
         {
             var trait = fluid.Node.Trait(TraitKeys.Dynamics)!;

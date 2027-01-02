@@ -339,6 +339,28 @@ public sealed class RigidBatch<T, TReal> : IDisposable where T : unmanaged, INum
     /// <summary>すべての世界を time [s] だけ進める。GPU では、終わるのを待たない。</summary>
     public void Step(double time)
     {
+        Advance(time);
+        if (WorkMeter.Current is not { } meter)
+            return;
+        // 刻み1回に物体を1回ずつ、衝突の繰り返し1回に触れた点を1回ずつ更新する。数は、進んだ後の状態から読む。
+        Wait();
+        long steps = 0, sweeps = 0, contacts = 0;
+        for (var w = 0; w < Worlds; w++)
+        {
+            var (sub, _, swept) = Tally(w);
+            (steps, sweeps, contacts) = (steps + sub, sweeps + swept, Math.Max(contacts, MostContacts(w)));
+        }
+        var bytes = (double)BatchSize.Motion * System.Runtime.CompilerServices.Unsafe.SizeOf<T>();
+        meter.Add("RigidBatch.bodies", Math.Max(0, steps - counted.Steps) * (double)at.Bodies, bytes);
+        meter.Add("RigidBatch.contacts", Math.Max(0, sweeps - counted.Sweeps) * (double)contacts, bytes);
+        counted = (steps, sweeps);
+    }
+
+    /// <summary>計算量を数えた所までの、刻みと衝突の繰り返しの数。</summary>
+    private (long Steps, long Sweeps) counted;
+
+    private void Advance(double time)
+    {
         Send();
         current = false;
         var pull = new Vec3<T>(TReal.From(gravity.X), TReal.From(gravity.Y), TReal.From(gravity.Z));
