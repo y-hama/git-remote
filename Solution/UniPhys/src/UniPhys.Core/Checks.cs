@@ -54,6 +54,9 @@ public static class Checks
         ("momentum", "運動量の大きさ", "Magnitude of momentum", "kg·m/s"),
         ("period", "揺れの周期", "Period of swinging", "s"),
         ("swingRatio", "揺れ1回ごとの、最大の回る速さの比", "Ratio of peak angular speed per swing", ""),
+        ("periodX", "x の往復の周期", "Period of motion along x", "s"),
+        ("periodZ", "高さの往復の周期", "Period of motion in height", "s"),
+        ("temperature", "平均の温度", "Mean temperature", "K"),
         ("brightness", "カメラの中央の明るさ（2台のまとまりは、1台目÷2台目）", "Brightness at camera center (a group of two: first ÷ second)", ""),
         ("spotAngle", "カメラに写る光の点の向き（正面から）", "Direction of the bright spot seen by the camera", "°"),
     ];
@@ -68,6 +71,7 @@ public static class Checks
         ("floatHeight", "浮き沈みのつり合いの高さ（アルキメデス）", "Archimedes equilibrium height"),
         ("accelSpeed", "一定の加速度の速さ v0 + a t（値は a。止まった後は 0）", "Speed at constant acceleration (value = a)"),
         ("accelTravel", "一定の加速度の道のり v0 t + a t²/2（値は a。止まった後は一定）", "Distance at constant acceleration (value = a)"),
+        ("cooling", "周りへ熱を渡して冷める温度 T∞ + (T0 − T∞) exp(−hAt/mc)（直方体。内部の温度差が無いとする）", "Newton cooling of a box (uniform inside)"),
         ("initialMomentum", "初めの運動量（運動量の保存）", "Initial momentum (conservation)"),
     ];
 
@@ -108,6 +112,8 @@ public sealed class CheckRunner
     private readonly double?[] floats;
     private readonly CheckPoint[] points;
     private readonly double?[] lights;
+    /// <summary>往復の確かめごとの、直前の2点と、山の時刻。</summary>
+    private readonly ((double Time, double Value) Before, (double Time, double Value) Last, List<double> Tops)[] waves;
     /// <summary>揺れの確かめごとの、初めの回る向き、前の時刻と向きの成分、折り返した時刻。</summary>
     private readonly (Vector3D Axis, double Time, double Along, List<double> Turns)[] swings;
 
@@ -125,6 +131,7 @@ public sealed class CheckRunner
         integrals = new (double, double, double)[checks.Length];
         floats = [.. checks.Select(c => c.Formula == "floatHeight" ? Archimedes.Height(scene, c.Target) : null)];
         points = new CheckPoint[checks.Length];
+        waves = new ((double, double), (double, double), List<double>)[checks.Length];
         swings = [.. checks.Select(_ => (Vector3D.Zero, 0.0, 0.0, new List<double>()))];
         peaks = new (Vector3D, int, double, int, double, double)[checks.Length];
     }
@@ -207,6 +214,10 @@ public sealed class CheckRunner
                 integrals[i] = (area, time, pose.Position.Z);
                 A = area;
                 break;
+            case "temperature":
+                return members.Count > 0 && view.Bodies[members[0].Id].Temperature is { } warm ? warm.Mean : null;
+            case "periodX" or "periodZ":
+                return Repeat(i, time, check.Quantity == "periodX" ? pose.Position.X : pose.Position.Z);
             case "fallSpeed":
                 (A, B) = (pose.Position.Z, 0);
                 break;
@@ -316,6 +327,25 @@ public sealed class CheckRunner
         return count > 1 ? Math.Pow(last / first, 1.0 / (count - 1)) : null;
     }
 
+    /// <summary>
+    /// 往復する座標の、山から次の山までの時間（終わった往復の全部の平均）。山の時刻は、前後の3点を通る放物線の頂点にする。
+    /// </summary>
+    private double? Repeat(int i, double time, double value)
+    {
+        var (before, last, tops) = waves[i];
+        tops ??= [];
+        if (before.Time < last.Time && last.Time < time && last.Value > before.Value && last.Value >= value)
+        {
+            var (a, b) = (before.Time - last.Time, time - last.Time);
+            var (da, db) = (before.Value - last.Value, value - last.Value);
+            var curve = (da * b - db * a) / (a * b * (a - b));
+            var slope = (db * a * a - da * b * b) / (a * b * (a - b));
+            tops.Add(curve < 0 ? last.Time - slope / (2 * curve) : last.Time);
+        }
+        waves[i] = (last, (time, value), tops);
+        return tops.Count > 1 ? (tops[^1] - tops[0]) / (tops.Count - 1) : null;
+    }
+
     private static double AirDensity(Scene scene) => scene.Medium.Pressure / (287.05287 * scene.Medium.Temperature);
 
     private double? Expect(int i, Check check, double time, WorldView view)
@@ -331,6 +361,14 @@ public sealed class CheckRunner
         var mass = members.Sum(m => view.Bodies.GetValueOrDefault(m.Id)?.Mass ?? 0);
         switch (check.Formula)
         {
+            case "cooling":
+                var body = members[0];
+                if (body.Trait(TraitKeys.Heat) is not { } heat || body.Trait(TraitKeys.Shape) is not { } box || mass <= 0)
+                    return null;
+                var size = box.Vector("size");
+                var area = 2 * (size.X * size.Y + size.Y * size.Z + size.Z * size.X);
+                var around2 = heat.Real("surroundings");
+                return around2 + (heat.Real("temperature") - around2) * Math.Exp(-heat.Real("transfer") * area * time / (mass * heat.Real("capacity")));
             case "freeFallHeight":
                 return z + v * time - g * time * time / 2;
             case "freeFallSpeed":

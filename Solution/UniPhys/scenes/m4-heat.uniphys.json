@@ -612,6 +612,71 @@
           }
         }
       ]
+    },
+    {
+      "type": "object",
+      "id": "c0000006-0000-0000-0000-000000000001",
+      "name": "風で冷める銅の粒（2 mm）",
+      "position": [
+        0.1,
+        -0.06,
+        0.03
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.002,
+              0.002,
+              0.002
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.72,
+              0.45,
+              0.2
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "fixed",
+            "friction": 0.4,
+            "restitution": 0.1,
+            "density": 8960,
+            "young": 120000000000.0
+          }
+        },
+        {
+          "key": "heat",
+          "values": {
+            "temperature": 373.15,
+            "conductivity": 400,
+            "capacity": 385,
+            "emissivity": 0,
+            "surroundings": 293.15,
+            "transfer": 200
+          }
+        }
+      ]
     }
   ],
   "gravity": [
@@ -619,5 +684,19 @@
     0,
     -9.80665
   ],
-  "timeScale": 1
+  "timeScale": 1,
+  "checks": [
+    {
+      "name": "風で冷める銅の粒の温度",
+      "target": "c0000006-0000-0000-0000-000000000001",
+      "quantity": "temperature",
+      "formula": "cooling",
+      "value": 0,
+      "basis": "Theory",
+      "source": "ニュートンの冷却の法則（200 W/(m²·K)、放射なし。内部の温度差は 0.05% 以下）",
+      "window": 0,
+      "from": 0,
+      "until": 0
+    }
+  ]
 }

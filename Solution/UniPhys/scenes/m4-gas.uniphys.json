@@ -2,7 +2,19 @@
   "format": "uniphys-scene",
   "version": 1,
   "scale": "Normal",
-  "medium": {"kind": "Air", "temperature": 288.15, "pressure": 101325, "density": 998.2, "viscosity": 0.001002, "flow": [0, 0, 0], "roughness": 0},
+  "medium": {
+    "kind": "Air",
+    "temperature": 288.15,
+    "pressure": 101325,
+    "density": 998.2,
+    "viscosity": 0.001002,
+    "flow": [
+      0,
+      0,
+      0
+    ],
+    "roughness": 0
+  },
   "view": {
     "activeCamera": null,
     "showGrid": false,
@@ -163,8 +175,8 @@
           "values": {
             "kind": "box",
             "size": [
-              0.096,
-              0.096,
+              0.1,
+              0.1,
               0.6
             ]
           }
@@ -495,8 +507,8 @@
           "values": {
             "kind": "box",
             "size": [
-              0.096,
-              0.096,
+              0.1,
+              0.1,
               0.6
             ]
           }
@@ -787,5 +799,31 @@
     0,
     -9.80665
   ],
-  "timeScale": 1
+  "timeScale": 1,
+  "checks": [
+    {
+      "name": "空気の上のピストンが往復する時間",
+      "target": "00000003-0000-0000-0000-000000000000",
+      "quantity": "periodZ",
+      "formula": "",
+      "value": 0.52838,
+      "basis": "Theory",
+      "source": "断熱の理想気体（γ = 1.4、高さ 0.4 m、断面 0.1 m 角）に乗る重りの、振幅を含めた周期。漏れと摩擦は無い",
+      "window": 0,
+      "from": 0,
+      "until": 0
+    },
+    {
+      "name": "アルゴンの上のピストンが往復する時間",
+      "target": "00000009-0000-0000-0000-000000000000",
+      "quantity": "periodZ",
+      "formula": "",
+      "value": 0.49469,
+      "basis": "Theory",
+      "source": "断熱の理想気体（γ = 1.667、高さ 0.4 m、断面 0.1 m 角）に乗る重りの、振幅を含めた周期。漏れと摩擦は無い",
+      "window": 0,
+      "from": 0,
+      "until": 0
+    }
+  ]
 }

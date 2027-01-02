@@ -233,7 +233,9 @@ public sealed class SimulationSession(Scene scene, Func<Scene, IWorld>? build = 
         world?.Step();
         Step++;
         // 値を読むのにも時間がかかるので、1/240 秒より細かくは読まない。
-        if (checks is not null && Step % Math.Max(1, (long)(1.0 / 240 / TimeStep)) == 0)
+        // 値は、画面の時間で 1/240 秒ごとに取る（惑星や電子のように、時間倍率が大きく違うシーンでも同じ細かさになる）。
+        var every = TimeScale is > 1 or < 1e-3 ? TimeScale / 240 : 1.0 / 240;
+        if (checks is not null && Step % Math.Max(1, (long)(every / TimeStep)) == 0)
             checks.Add(Time, world!.Look());
         if (Halt is not null)
             Pause();
