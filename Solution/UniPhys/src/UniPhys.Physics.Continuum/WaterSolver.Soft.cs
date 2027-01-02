@@ -194,6 +194,7 @@ public sealed partial class WaterSolver<T, TReal>
             }
             found[i] = new(at[0], at[1], at[2]);
         }
+        Extend(found, values, last);
         var list = Pieces();
         var changes = new Vector3D[list.Length];
         var (momentum, angular) = SoftGiven;
@@ -217,6 +218,38 @@ public sealed partial class WaterSolver<T, TReal>
         var (field, length) = (pressing, list.Length > 0 ? list[0].Size / units.Length : 1);
         var scale = units.Density * units.Speed / units.Time;
         soft.Press(pressKey, (world, density) => Sample(field, Local(world), length) * (scale / density));
+    }
+
+    /// <summary>
+    /// 動かない固体に塞がれた格子との面には、水圧が無い。そのまま使うと、底に置いた物の下の面に、水圧 0 との差が働いて浮力が足りなくなる。
+    /// 面の値は、水の側の次の面と同じ（壁の中まで同じ圧力の勾配が続く）とする。
+    /// </summary>
+    private void Extend(Vector3D[] found, WaterCell<T>[] values, int last)
+    {
+        var fixtures = still.GetAsArray1D();
+        if (fixtures.Length < grid.Cells)
+            return;
+        var from = (Vector3D[])found.Clone();
+        for (var i = 0; i < last; i++)
+        {
+            int x = i % grid.X, y = i / grid.X % grid.Y, z = i / (grid.X * grid.Y);
+            for (var axis = 0; axis < 3; axis++)
+            {
+                var below = Neighbor(rules, x, y, z, axis, -1);
+                if (below < 0 || rules.IsFlat(axis))
+                    continue;
+                var (shut, under) = (fixtures[i].Volume == T.Zero, fixtures[below].Volume == T.Zero);
+                if (shut == under || !IsWet(values[shut ? below : i]))
+                    continue;
+                // 水の側の格子の、反対の面。
+                var next = shut ? below : Neighbor(rules, x, y, z, axis, 1);
+                if (next < 0)
+                    continue;
+                var value = SoftLattice.Component(from[next], axis);
+                var v = found[i];
+                found[i] = axis == 0 ? new(value, v.Y, v.Z) : axis == 1 ? new(v.X, value, v.Z) : new(v.X, v.Y, value);
+            }
+        }
     }
 
     /// <summary>変形する物が占める分だけ、塞がれていない体積と面積を減らす。</summary>
