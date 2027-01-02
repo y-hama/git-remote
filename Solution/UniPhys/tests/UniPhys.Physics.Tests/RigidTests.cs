@@ -86,6 +86,22 @@ public sealed class RigidTests
         Assert.True(solver.Totals()[1].Momentum.Z > 0.1 * before.Momentum.Z);
     }
 
+    /// <summary>球や箱だけでない形や水と組む場面はこの解き方になる。固定した物が支える力は、重さと一致する。</summary>
+    [Fact]
+    public void Support_from_fixed_bodies_equals_the_weight()
+    {
+        var floor = Box(Vector3D.Zero, new(0.1, 0.1, 0.02), 0) with { Fixed = true };
+        var box = Box(new(0.03, 0.03, 0.02), new(0.07, 0.07, 0.06), 0);
+        using var solver = new RigidSolver([floor, box], [h, h], gravity: new(0, 0, -9.80665));
+        while (solver.Time < 0.5)
+            solver.Step();
+        var (start, from) = (solver.Tally(1).Normal, solver.Time);
+        while (solver.Time < 1)
+            solver.Step();
+        var weight = solver.Totals()[1].Mass * 9.80665;
+        Assert.InRange((solver.Tally(1).Normal - start) / (solver.Time - from) / weight, 0.999, 1.001);
+    }
+
     [Fact]
     public void Bodies_at_rest_stay_at_rest()
     {

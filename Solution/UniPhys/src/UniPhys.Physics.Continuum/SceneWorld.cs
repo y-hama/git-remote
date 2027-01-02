@@ -902,7 +902,7 @@ public sealed class SceneWorld : IWorld
             var h = Array.IndexOf(heated, i);
             // 押されても動きが変わらないように重くした物は、元の重さで示す。
             var scale = Weighted(i) ? 1 / SceneRules.Heavy : 1;
-            bodies[rigid[i].Node.Id] = new(velocity, angular, parts[i].Mass * scale, parts[i].KineticEnergy * scale, 0) { Ground = motion is ScreenBatch counted ? counted.Tally(i) : null, Temperature = h >= 0 ? heat!.States[h] : null, Melted = h >= 0 ? heat!.Melted[h] : null, Strain = h >= 0 ? heat!.Strains[h] : null, Circuit = circuits.TryGetValue(i, out var c) ? c : null, Center = motion.MassCenter(i) };
+            bodies[rigid[i].Node.Id] = new(velocity, angular, parts[i].Mass * scale, parts[i].KineticEnergy * scale, 0) { Ground = motion is ScreenBatch counted ? counted.Tally(i) : solids?.Tally(i), Temperature = h >= 0 ? heat!.States[h] : null, Melted = h >= 0 ? heat!.Melted[h] : null, Strain = h >= 0 ? heat!.Strains[h] : null, Circuit = circuits.TryGetValue(i, out var c) ? c : null, Center = motion.MassCenter(i) };
         }
         for (var i = 0; i < (cords?.Count ?? 0); i++)
         {

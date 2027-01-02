@@ -111,6 +111,8 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidBodies
     /// <summary>離れた所からの力の反作用のうち、シーンの物体でない相手が受ける力と、原点のまわりのモーメント。</summary>
     private (Vector3D Force, Vector3D Moment) borne;
     private List<Support> supports = [];
+    /// <summary>まとまりごとの、固定した物から受けた力積の積み上げ（<see cref="Tally"/>）。</summary>
+    private readonly (double Normal, double Friction, double Slip)[] tallies;
     /// <summary>supports を求めたステップの長さ。</summary>
     private double supportTime = 1;
     private List<(int First, int Second, Vector3D Point, double Heat)> warmed = [];
@@ -138,6 +140,7 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidBodies
         parts = [.. bodies.Select((b, i) => new Part(RigidGeometry.Of(b, cellSizes[i]), group?[i] ?? i, b.Material.Young / (1 - b.Material.Poisson * b.Material.Poisson), b.Contact))];
         impacts = new double[parts.Length];
         groups = [.. Enumerable.Range(0, parts.Select(p => p.Group).DefaultIfEmpty(-1).Max() + 1).Select(g => MakeGroup(g, bodies))];
+        tallies = new (double, double, double)[groups.Length];
         (force, moment, remoteForce, remoteMoment) = (new Vector3D[groups.Length], new Vector3D[groups.Length], new Vector3D[groups.Length], new Vector3D[groups.Length]);
         loads = new (Vector3D, Vector3D)[groups.Length];
         this.joints = [.. (joints ?? []).Select(MakeJoint)];
@@ -780,6 +783,11 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidBodies
             outsideAngular += Vector3D.Cross(from[i] + shift * 0.5, weight) * time;
         }
         foreach (var s in supports)
+        {
+            var slip = groups[s.A].VelocityAt(s.Point) - groups[s.B].VelocityAt(s.Point);
+            Count(s.A, s.B, s.Push, Math.Sqrt(s.SlideU * s.SlideU + s.SlideV * s.SlideV), s.Push * (slip - s.Normal * Vector3D.Dot(slip, s.Normal)).Length);
+        }
+        foreach (var s in supports)
             Account(s.A, s.B, s.Impulse, (from[s.A] + groups[s.A].Motion.Position) * 0.5 + s.ArmA, (from[s.B] + groups[s.B].Motion.Position) * 0.5 + s.ArmB);
         foreach (var d in drives)
         {
@@ -814,6 +822,22 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidBodies
         var g = groups[group];
         var shift = (g.Motion.Momentum + start.Momentum) * (0.5 * g.Lightness * time) + move;
         return g.Motion with { Position = g.Motion.Position + shift, Orientation = Rotate(g, (g.Motion.Spin + start.Spin) * 0.5, turn, time) };
+    }
+
+    /// <summary>固定した物から受けた力積の積み上げ。<see cref="ScreenBatch.Tally"/> と同じで、「一体」グループは初めの物だけが持つ。</summary>
+    public (double Normal, double Friction, double Slip) Tally(int body)
+    {
+        var group = parts[body].Group;
+        return Array.FindIndex(parts, p => p.Group == group) == body ? tallies[group] : default;
+    }
+
+    /// <summary>触れ合いの片方だけが動く物なら、その力積を動く方に積む。</summary>
+    private void Count(int a, int b, double normal, double friction, double slip)
+    {
+        if (groups[a].Moves == groups[b].Moves)
+            return;
+        ref var tally = ref tallies[groups[a].Moves ? a : b];
+        tally = (tally.Normal + normal, tally.Friction + friction, tally.Slip + slip);
     }
 
     /// <summary>触れ合いの力積のうち、動かない物体や支点を通して外へ出入りする分を数える。両方が自由に動く組では、外との出入りは無い。</summary>
@@ -1134,6 +1158,9 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidBodies
             PushAt(groups[s.A], s.ArmA, -impulse);
             PushAt(groups[s.B], s.ArmB, impulse);
             Account(s.A, s.B, impulse, s.Point, s.Point);
+            var normal = Vector3D.Dot(impulse, s.Normal);
+            var slip = groups[s.A].VelocityAt(s.Point) - groups[s.B].VelocityAt(s.Point);
+            Count(s.A, s.B, Math.Abs(normal), (impulse - s.Normal * normal).Length, Math.Abs(normal) * (slip - s.Normal * Vector3D.Dot(slip, s.Normal)).Length);
         }
         CloseSpeeds();
         AccountPinned(pinned);

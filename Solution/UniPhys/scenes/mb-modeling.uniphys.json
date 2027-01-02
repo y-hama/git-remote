@@ -37,6 +37,32 @@
       "fov": 0.785
     }
   },
+  "checks": [
+    {
+      "name": "雪だるまを支える力 = 重さ",
+      "target": "8d30a814-8c96-41f7-a781-0c67353c7daa",
+      "quantity": "groundForce",
+      "formula": "weight",
+      "value": 0,
+      "basis": "Exact",
+      "source": "力の釣り合い: 支える力の合計 = 重さ − 空気の浮力",
+      "window": 1,
+      "from": 1,
+      "until": 0
+    },
+    {
+      "name": "机を支える力 = 重さ",
+      "target": "914f8dea-0c0d-4d29-8fe8-5b8d973320b3",
+      "quantity": "groundForce",
+      "formula": "weight",
+      "value": 0,
+      "basis": "Exact",
+      "source": "力の釣り合い: 支える力の合計 = 重さ − 空気の浮力",
+      "window": 1,
+      "from": 1,
+      "until": 0
+    }
+  ],
   "nodes": [
     {
       "type": "object",
