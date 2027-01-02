@@ -234,6 +234,196 @@
           }
         }
       ]
+    },
+    {
+      "type": "object",
+      "id": "c0000001-0000-0000-0000-000000000010",
+      "name": "転がる円柱",
+      "position": [
+        -5.603953710382884,
+        -0.12,
+        2.146090122032603
+      ],
+      "rotation": [
+        0.6963642403200189,
+        0.12278780396897285,
+        -0.12278780396897282,
+        0.696364240320019
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "cylinder",
+            "radius": 0.1,
+            "height": 0.25
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.8,
+              0.55,
+              0.12
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "rigid",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "density": 1000,
+            "friction": 0.5,
+            "restitution": 0.3,
+            "young": 200000000000.0,
+            "poisson": 0.3
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "c0000001-0000-0000-0000-000000000011",
+      "name": "転がる輪",
+      "code": "Wheel",
+      "position": [
+        -5.603953710382884,
+        0.15,
+        2.146090122032603
+      ],
+      "rotation": [
+        0.6963642403200189,
+        0.12278780396897285,
+        -0.12278780396897282,
+        0.696364240320019
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "torus",
+            "majorRadius": 0.075,
+            "minorRadius": 0.025
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.15,
+              0.5,
+              0.25
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "rigid",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "density": 1000,
+            "friction": 0.5,
+            "restitution": 0.3,
+            "young": 200000000000.0,
+            "poisson": 0.3
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "c0000001-0000-0000-0000-000000000012",
+      "name": "止まる箱（摩擦 0.8）",
+      "position": [
+        -5.603953710382884,
+        0.75,
+        2.146090122032603
+      ],
+      "rotation": [
+        0,
+        0.17364817766693033,
+        0,
+        0.984807753012208
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "box",
+            "size": [
+              0.2,
+              0.2,
+              0.2
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.5,
+              0.2,
+              0.6
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "model": "rigid",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "density": 1000,
+            "friction": 0.8,
+            "restitution": 0.3,
+            "young": 200000000000.0,
+            "poisson": 0.3
+          }
+        }
+      ]
     }
   ],
   "checks": [
@@ -281,6 +471,54 @@
       "value": 2.395766,
       "basis": "Theory",
       "source": "滑らずに転がる一様な球: a = 5/7 g sin20°。斜面の上にいる 3.2 s まで比べる",
+      "window": 0,
+      "from": 0,
+      "until": 3.2
+    },
+    {
+      "name": "円柱の道のり",
+      "target": "c0000001-0000-0000-0000-000000000010",
+      "quantity": "travel",
+      "formula": "accelTravel",
+      "value": 2.236048,
+      "basis": "Theory",
+      "source": "滑らずに転がる一様な円柱: a = 2/3 g sin20°。斜面の上にいる 3.2 s まで比べる",
+      "window": 0,
+      "from": 0,
+      "until": 3.2
+    },
+    {
+      "name": "円柱の速さ",
+      "target": "c0000001-0000-0000-0000-000000000010",
+      "quantity": "speed",
+      "formula": "accelSpeed",
+      "value": 2.236048,
+      "basis": "Theory",
+      "source": "滑らずに転がる一様な円柱: a = 2/3 g sin20°。斜面の上にいる 3.2 s まで比べる",
+      "window": 0,
+      "from": 0,
+      "until": 3.2
+    },
+    {
+      "name": "輪の道のり",
+      "target": "c0000001-0000-0000-0000-000000000011",
+      "quantity": "travel",
+      "formula": "accelTravel",
+      "value": 2.084083,
+      "basis": "Theory",
+      "source": "滑らずに転がる一様な輪（トーラス）: a = g sin20° / (1 + (R² + 3r²/4)/(R + r)²)。斜面の上にいる 3.2 s まで比べる",
+      "window": 0,
+      "from": 0,
+      "until": 3.2
+    },
+    {
+      "name": "輪の速さ",
+      "target": "c0000001-0000-0000-0000-000000000011",
+      "quantity": "speed",
+      "formula": "accelSpeed",
+      "value": 2.084083,
+      "basis": "Theory",
+      "source": "滑らずに転がる一様な輪（トーラス）: a = g sin20° / (1 + (R² + 3r²/4)/(R + r)²)。斜面の上にいる 3.2 s まで比べる",
       "window": 0,
       "from": 0,
       "until": 3.2

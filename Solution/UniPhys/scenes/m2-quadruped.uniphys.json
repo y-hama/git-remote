@@ -35,6 +35,41 @@
       "fov": 0.7853981633974483
     }
   },
+  "checks": [
+    {
+      "name": "支える力の合計 = 重さ",
+      "target": "a0000003-0000-0000-0000-000000000051",
+      "quantity": "groundForce",
+      "formula": "weight",
+      "value": 0,
+      "basis": "Exact",
+      "source": "ニュートンの法則: 高さが変わらなければ、時間の平均は重さ（空気の浮力を引く）に等しい",
+      "window": 4,
+      "from": 1
+    },
+    {
+      "name": "摩擦の力 ÷ 支える力 ≤ 摩擦係数",
+      "target": "a0000003-0000-0000-0000-000000000051",
+      "quantity": "grip",
+      "formula": "",
+      "value": 0.9,
+      "basis": "Bound",
+      "source": "クーロンの摩擦の法則。組の静止摩擦 0.9",
+      "window": 0.5,
+      "from": 1
+    },
+    {
+      "name": "足の滑り",
+      "target": "a0000003-0000-0000-0000-000000000051",
+      "quantity": "slip",
+      "formula": "",
+      "value": 0,
+      "basis": "Theory",
+      "source": "滑らずに歩けば 0",
+      "window": 0.5,
+      "from": 1
+    }
+  ],
   "nodes": [
     {
       "type": "object",

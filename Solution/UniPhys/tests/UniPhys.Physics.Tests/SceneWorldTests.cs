@@ -680,7 +680,7 @@ public sealed class SceneWorldTests : IDisposable
         var folder = new DirectoryInfo(AppContext.BaseDirectory);
         while (!File.Exists(Path.Combine(folder.FullName, "UniPhys.slnx")))
             folder = folder.Parent!;
-        var sample = SceneSerializer.Load(Path.Combine(folder.FullName, "scenes", "mb-conditions-water.uniphys.json"), out _);
+        var sample = SceneSerializer.Load(Path.Combine(folder.FullName, "scenes", "mb-time-water.uniphys.json"), out _);
         using var world = new SceneWorld(sample, Accelerator, _ => null, Coarse with { WaterCells = 12_000 });
         var water = sample.Nodes.Values.Single(n => n.Name == "水").Id;
         // 仕切りの右の面は x = -0.14。水面の三角形の頂点がこれより右に出れば、漏れている。

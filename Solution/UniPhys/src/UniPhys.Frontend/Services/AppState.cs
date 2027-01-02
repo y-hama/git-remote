@@ -31,6 +31,8 @@ public sealed record PhysicsSample(double Time, PhysicsData Data);
 public sealed partial class AppState : BackgroundService
 {
     public static readonly ImmutableArray<string> SceneFiles = [".uniphys.json"], MeshFiles = [".stl", ".obj"], GroupFiles = [".uniphys-group.json"], LearningFiles = [".uniphys-learn.json"], ResultFiles = [".uniphys-policy.json"], PlanFiles = [".uniphys-plan.json"];
+    /// <summary>シーンとして開けるファイル。学習設定もユニットのシーンを持つので、開いて学んだ結果を試せる。</summary>
+    public static readonly ImmutableArray<string> OpenableFiles = [.. SceneFiles, .. LearningFiles];
 
     private readonly SceneService.SceneServiceClient scenes;
     private readonly SimulationService.SimulationServiceClient simulation;
@@ -919,14 +921,14 @@ public sealed partial class AppState : BackgroundService
 
     public void Open() => IfSaved(() =>
     {
-        ShowFiles(new(false, SceneFiles, "", async path => Report(await Call(scenes.LoadSceneAsync(new() { Path = path })))));
+        ShowFiles(new(false, OpenableFiles, "", async path => Report(await Call(scenes.LoadSceneAsync(new() { Path = path })))));
         return Task.CompletedTask;
     });
 
     /// <summary>見本のシーンのフォルダを開く。自分のファイルを開いた後でも、見本へ戻れる。</summary>
     public void OpenSamples() => IfSaved(() =>
     {
-        ShowFiles(new(false, SceneFiles, "", async path => Report(await Call(scenes.LoadSceneAsync(new() { Path = path }))), Samples: true));
+        ShowFiles(new(false, OpenableFiles, "", async path => Report(await Call(scenes.LoadSceneAsync(new() { Path = path }))), Samples: true));
         return Task.CompletedTask;
     });
 

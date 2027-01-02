@@ -94,7 +94,7 @@ public sealed class SceneApi(Engine engine, IConfiguration configuration) : Scen
         if (engine.State.EditingUnit)
             return Mapping.Invalid(new("学習設定の画面を閉じてから保存してください", "Close the learning screen before saving"));
         var path = Path.GetFullPath(request.Path);
-        if (!path.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+        if (!path.EndsWith(extension, StringComparison.OrdinalIgnoreCase) && !path.EndsWith(LearningApi.Extension, StringComparison.OrdinalIgnoreCase))
             path += extension;
         try
         {
