@@ -380,6 +380,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
                 var left = looks.Vector("transmission");
                 double Loss(double share) => -Math.Log(Math.Clamp(share, 1e-30, 1)) * camera.Focus;
                 (data.Index, data.Absorption) = ((float)looks.Real("index"), Float3.From(new(Loss(left.X), Loss(left.Y), Loss(left.Z))));
+                data.Fluid = node.Trait(TraitKeys.Dynamics)?.Text("model") == "fluid" ? 1 : 0;
             }
             else if (looks?.Text("finish") is "glossy" or "metal" && !shines)
                 (data.Finish, data.Coat) = (looks.Text("finish") == "metal" ? SurfaceFinish.Metal : SurfaceFinish.Glossy, (float)looks.Real("coatIndex"));
@@ -822,8 +823,8 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
                 continue;
             }
             length += hit.T;
-            if (inside >= 0)
-                left = left.Times(shapes[inside].Remaining(hit.T));
+            if (Media.Current(inside) is var medium and >= 0)
+                left = left.Times(shapes[medium].Remaining(hit.T));
             var (n, shade) = Facing(hit, d);
             if (Float3.Dot(shade, d) >= 0f)
                 shade = n;
@@ -891,12 +892,10 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
                 start = Leave(p, d, length, camera);
                 continue;
             }
-            var leaves = id == inside;
-            var (from, to) = (inside >= 0 ? shapes[inside].Index : 1f, leaves ? 1f : shapes[id].Index);
+            var (from, to, through) = Media.Cross(inside, id, shapes);
             var reflectance = Optics.Reflectance(-Float3.Dot(shade, d), from, to);
             var back = Optics.Reflected(d, shade, n);
             var on = Optics.Refracted(d, shade, from / to);
-            var through = leaves ? -1 : id;
             // 透明な面の先の光源は、ハイライトに数えていないので、光る面の色を足す。
             hide = ShowLamps;
             var reflects = reflectance > 0.5f;
