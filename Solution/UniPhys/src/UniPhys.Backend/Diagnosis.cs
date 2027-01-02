@@ -57,7 +57,10 @@ public static class Diagnosis
                 result = 1;
             }
         }
-        Part(Measure);
+        // 並べ方の試しだけを行う時は、通しの計算を 0.4 秒まで進めて、その状態で比べる。
+        var trial = Environment.GetEnvironmentVariable("UNIPHYS_LAYOUT_TRIAL") == "1";
+        if (!trial)
+            Part(Measure);
         Part(Whole);
         Line("終わりました。");
         return result;
@@ -86,7 +89,8 @@ public static class Diagnosis
             var probe = KernelProbe.Start();
             time.Restart();
             var from = 0.0;
-            while (reached < Until - 1e-9 && world.Halt is null && time.Elapsed.TotalSeconds < Limit)
+            var until = trial ? 0.4 : Until;
+            while (reached < until - 1e-9 && world.Halt is null && time.Elapsed.TotalSeconds < Limit)
             {
                 world.Step();
                 (reached, steps) = (reached + world.TimeStep, steps + 1);
@@ -101,11 +105,13 @@ public static class Diagnosis
                 Line($"    この区間 {now - from:F1} 秒（カーネル {probe.Seconds:F1} 秒 {probe.Launches} 回）。長い順: {string.Join("、", probe.Longest.Take(6).Select(k => $"{k.Name} {k.Seconds:F1} 秒/{k.Launches} 回"))}");
                 from = now;
                 probe.Dispose();
+            if (trial && (world as SceneWorld)?.Trial() is { } report)
+                Line(report);
                 probe = KernelProbe.Start();
             }
             probe.Dispose();
             Loads();
-            var end = world.Halt is { } halt ? $"途中で止まりました（{halt.Ja}）" : reached < Until - 1e-9 ? $"{Limit:F0} 秒で打ち切りました" : "終わりました";
+            var end = world.Halt is { } halt ? $"途中で止まりました（{halt.Ja}）" : reached < until - 1e-9 ? $"{Limit:F0} 秒で打ち切りました" : "終わりました";
             Line($"通しの計算は{end}: 全体 {time.Elapsed.TotalSeconds:F1} 秒（うち状態の読み出し {reading:F1} 秒）、{reached:F2} 秒まで {steps} 歩。GPU の使用率 {busy.Take()}");
         }
 

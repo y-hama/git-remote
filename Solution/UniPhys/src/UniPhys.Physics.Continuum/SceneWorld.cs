@@ -857,6 +857,9 @@ public sealed class SceneWorld : IWorld
         }
     }
 
+    /// <summary>水の値の並べ方の試し。水が無ければ null。</summary>
+    public string? Trial() => water?.Trial();
+
     public IReadOnlyList<string> Examine() => water?.Examine() ?? [];
 
     public WorldView Look()

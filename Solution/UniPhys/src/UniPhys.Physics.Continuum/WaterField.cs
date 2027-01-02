@@ -428,6 +428,9 @@ public sealed class WaterField : IDisposable
         }
     }
 
+    /// <summary>並べ方の試し（<see cref="WaterSolver{T,TReal}.Trial"/>）。</summary>
+    public string Trial() => solver.Trial();
+
     public Surface? Surface()
     {
         var fill = solver.Fill();
