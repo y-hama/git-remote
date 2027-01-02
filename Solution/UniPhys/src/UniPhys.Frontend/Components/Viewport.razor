@@ -72,7 +72,7 @@
             <label for="timeline">@L["Timeline"]</label>
             <input id="timeline" type="range" data-testid="timeline-slider" min="@Number(status.HistoryStart)" max="@Number(status.HistoryEnd)" step="any" value="@Number(shown)"
                    @oninput="e => Look((string)e.Value!, status.HistoryEnd)" />
-            <span data-testid="timeline-time">@($"{shown:0.00} s")</span>
+            <span data-testid="timeline-time">@(shown is > 0 and < 0.01 or >= 1e5 ? Numbers.Clock(shown, L["Days"], L["Years"]) : $"{shown:0.00} s")</span>
             <button data-testid="timeline-now" disabled="@(!status.HasViewTime)" @onclick="() => App.SetView(new() { ViewTime = -1 })">@L["TimelineNow"]</button>
         </div>
     }

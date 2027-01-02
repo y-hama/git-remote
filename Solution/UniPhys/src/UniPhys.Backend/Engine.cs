@@ -580,6 +580,10 @@ public sealed class Engine : IDisposable
             long number = 0;
             var samples = 0;
             var due = 0.0;
+            // 実行中でも、見える物が変わらない間に使い続けるシーンと、その時の歩数。
+            (Scene? Scene, long Step) still = default;
+            // 足した画の最後の1枚。実行中で物が動かない間、足し終えた後も、選んだ速さで画面へ送り続ける。
+            Rendering.Image? latest = null;
             while (!stop.IsCancellationRequested)
             {
                 while (picks.TryDequeue(out var p))
@@ -618,6 +622,12 @@ public sealed class Engine : IDisposable
                 var self = watching is null ? autonomy?.Placed : null;
                 if (self is not null)
                     s = s with { Shown = self with { View = s.Scene.View }, World = null };
+                // 実行中でも、物の姿勢も表面も温度も変わらなければ、前と同じシーンとみなして、光線を足し続ける（動かない物の影が、ざらつかない）。
+                var resting = s.Run == RunState.Running && s.Surfaces is not { Count: > 0 } && s.World?.Heat is null && still.Scene is { } before && SameSight(before, s.Shown);
+                if (resting)
+                    s = s with { Shown = still.Scene! };
+                else
+                    still = (s.Shown, s.Step);
                 var camera = Camera.Of(s.Shown);
                 if (s.PreviewAspect is { } aspect)
                     camera = camera.Contain(s.Width, s.Height, aspect).Contain(aspect, 1, (double)s.Width / s.Height);
@@ -653,10 +663,10 @@ public sealed class Engine : IDisposable
                     if (prepared.Failure is { } broken)
                         renderFailure = broken;
                 }
-                var next = ((object)s.Shown.Nodes, camera, s.Width, s.Height, s.Step, renderDevice, s.Scene.View.ShowGrid, s.Scene.View.ShowAxes, s.Scene.View.AmbientLight, s.Scene.View.IndirectLight, s.Scene.View.ShowHeat, s.Scene.View.HeatRange, s.Scene.View.Glow, s.Scene.View.Denoise, (s.Scene.View.AutoExposure, s.Scene.View.ExposureStops, s.Scene.View.Surroundings, (s.Scene.View.SurroundingsLux, s.Scene.View.ClearLux), s.Scene.View.SunElevation, s.Scene.View.SunAzimuth, s.Scene.View.Turbidity, s.Scene.View.SurroundingsImage, s.Scene.View.SurroundingsTurn), handle, joints, ready, (s.Selection, s.AlsoSelected), s.Shown.Strokes);
+                var next = ((object)s.Shown.Nodes, camera, s.Width, s.Height, resting ? still.Step : s.Step, renderDevice, s.Scene.View.ShowGrid, s.Scene.View.ShowAxes, s.Scene.View.AmbientLight, s.Scene.View.IndirectLight, s.Scene.View.ShowHeat, s.Scene.View.HeatRange, s.Scene.View.Glow, s.Scene.View.Denoise, (s.Scene.View.AutoExposure, s.Scene.View.ExposureStops, s.Scene.View.Surroundings, (s.Scene.View.SurroundingsLux, s.Scene.View.ClearLux), s.Scene.View.SunElevation, s.Scene.View.SunAzimuth, s.Scene.View.Turbidity, s.Scene.View.SurroundingsImage, s.Scene.View.SurroundingsTurn), handle, joints, ready, (s.Selection, s.AlsoSelected), s.Shown.Strokes);
                 // 止まっていて画面が変わらない間は、光線を1画素に1本ずつ足して、輪郭や影を滑らかにする。
-                var refine = ready && renderFailure is null && next.Equals(last) && s.Run != RunState.Running && s.Output?.Phase != OutputPhase.Working && samples < RayTracer.MostSamples && prepared.Tracer?.Settled != true;
-                if (next.Equals(last) && !refine)
+                var refine = ready && renderFailure is null && next.Equals(last) && (s.Run != RunState.Running || resting) && s.Output?.Phase != OutputPhase.Working && samples < RayTracer.MostSamples && prepared.Tracer?.Settled != true;
+                if (next.Equals(last) && !refine && !(resting && latest is not null))
                 {
                     lock (load)
                         stats = ReadStats();
@@ -670,7 +680,7 @@ public sealed class Engine : IDisposable
                     continue;
                 }
                 // 送るのは 2、4、8 本のように倍になった時だけにする。
-                var send = !refine || int.IsPow2(samples + 1);
+                var send = !refine || resting || int.IsPow2(samples + 1);
                 if (send && !slots.Wait(0))
                 {
                     changed.WaitOne(200);   // 圧縮が1枚終わると起こされる。
@@ -685,11 +695,19 @@ public sealed class Engine : IDisposable
                 try
                 {
                     var reuse = send && recycled.TryTake(out var area) ? area : null;
+                    if (next.Equals(last) && !refine)
+                    {
+                        Show(latest! with { Rgba = (byte[])latest!.Rgba.Clone() }, null, false);
+                        continue;
+                    }
                     if (refine)
                     {
                         var better = prepared.Tracer!.Refine(samples++, send, s.Shown, camera, s.Width, s.Height, handle, reuse, s.Surfaces, s.World?.Heat, joints, s.Scene.View.Denoise, boxes);
                         if (better is not null)
-                            Show(better, null, true);
+                        {
+                            latest = resting ? better with { Rgba = (byte[])better.Rgba.Clone() } : null;
+                            Show(better, null, !resting);
+                        }
                         continue;
                     }
                     if (!ready)
@@ -702,6 +720,7 @@ public sealed class Engine : IDisposable
                         (last, samples) = (next, 0);
                         continue;
                     }
+                    latest = null;
                     var tracer = prepared.Tracer!;
                     monitors ??= new(prepared.Accelerator, Meshes.Find);
                     var image = tracer.Render(s.Shown, camera, s.Width, s.Height, handle, reuse, s.Surfaces, s.World?.Heat, joints, s.Scene.View.Denoise, playing: s.Run == RunState.Running, boxes: boxes);
@@ -751,6 +770,10 @@ public sealed class Engine : IDisposable
         renderFailure = e.Message;
         logger?.LogError(e, "描画に失敗しました");
     }
+
+    /// <summary>2つのシーンが、同じに見えるか。物の内容（姿勢、速度、過去の動き、特性）と、表示の設定と、線が同じ。</summary>
+    private static bool SameSight(Scene a, Scene b) => a.View.Equals(b.View) && a.Strokes == b.Strokes && a.Nodes.Count == b.Nodes.Count
+        && (ReferenceEquals(a.Nodes, b.Nodes) || a.Nodes.All(n => b.Nodes.TryGetValue(n.Key, out var other) && n.Value.Equals(other)));
 
     private void Encode()
     {
