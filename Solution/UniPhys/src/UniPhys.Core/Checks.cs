@@ -56,6 +56,7 @@ public static class Checks
         ("swingRatio", "揺れ1回ごとの、最大の回る速さの比", "Ratio of peak angular speed per swing", ""),
         ("periodX", "x の往復の周期", "Period of motion along x", "s"),
         ("periodZ", "高さの往復の周期", "Period of motion in height", "s"),
+        ("periodVelocityX", "x の速度の往復の周期（水の揺れなど）", "Period of the x velocity", "s"),
         ("temperature", "平均の温度", "Mean temperature", "K"),
         ("brightness", "カメラの中央の明るさ（2台のまとまりは、1台目÷2台目）", "Brightness at camera center (a group of two: first ÷ second)", ""),
         ("spotAngle", "カメラに写る光の点の向き（正面から）", "Direction of the bright spot seen by the camera", "°"),
@@ -68,6 +69,7 @@ public static class Checks
         ("freeFallSpeed", "真空の自由落下の速さ g t − v0", "Vacuum free fall speed"),
         ("terminalSpeed", "つり合いの速さ √(2(m−ρV)g / ρACd)（値は Cd、球）", "Terminal speed (value = Cd, sphere)"),
         ("weight", "重さから浮力を引いた値 (m − ρV) g", "Weight minus buoyancy (m − ρV) g"),
+        ("submergedWeight", "水に沈んだ物の重さから浮力を引いた値 (m − ρ水 V) g", "Weight minus buoyancy under water"),
         ("floatHeight", "浮き沈みのつり合いの高さ（アルキメデス）", "Archimedes equilibrium height"),
         ("accelSpeed", "一定の加速度の速さ v0 + a t（値は a。止まった後は 0）", "Speed at constant acceleration (value = a)"),
         ("accelTravel", "一定の加速度の道のり v0 t + a t²/2（値は a。止まった後は一定）", "Distance at constant acceleration (value = a)"),
@@ -219,6 +221,8 @@ public sealed class CheckRunner
                 return members.Count > 0 && view.Bodies[members[0].Id].Temperature is { } warm ? warm.Mean : null;
             case "periodX" or "periodZ":
                 return Repeat(i, time, check.Quantity == "periodX" ? pose.Position.X : pose.Position.Z);
+            case "periodVelocityX":
+                return body is null ? null : Repeat(i, time, body.Velocity.X);
             case "fallSpeed":
                 (A, B) = (pose.Position.Z, 0);
                 break;
@@ -379,6 +383,11 @@ public sealed class CheckRunner
                 var around = scene.Medium.Kind switch { MediumKind.Vacuum => 0, MediumKind.Air => AirDensity(scene), _ => scene.Medium.Density };
                 var volume = members.Sum(m => view.Bodies.GetValueOrDefault(m.Id)?.Mass is > 0 and var own && m.Trait(TraitKeys.Dynamics)?.Real("density") is > 0 and var density ? own / density : 0);
                 return (mass - around * volume) * g;
+            case "submergedWeight":
+                // 全体が水の中にあると仮定する。水の密度は、シーンの流体の物体の値。
+                var water = scene.Nodes.Values.OfType<SceneObject>().FirstOrDefault(n => n.Trait(TraitKeys.Dynamics)?.Text("model") == "fluid")?.Trait(TraitKeys.Dynamics)?.Real("density");
+                var displaced = members.Sum(m => view.Bodies.GetValueOrDefault(m.Id)?.Mass is > 0 and var own && m.Trait(TraitKeys.Dynamics)?.Real("density") is > 0 and var density ? own / density : 0);
+                return water is { } filled ? (mass - filled * displaced) * g : null;
             case "floatHeight":
                 return floats[i];
             case "terminalSpeed":

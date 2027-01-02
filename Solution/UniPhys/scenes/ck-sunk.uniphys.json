@@ -1,0 +1,737 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "method": "Gpr",
+  "detail": 0,
+  "gravity": [
+    0,
+    0,
+    -9.80665
+  ],
+  "timeScale": 0.1,
+  "medium": {
+    "kind": "Air",
+    "temperature": 288.15,
+    "pressure": 101325,
+    "density": 1.225,
+    "viscosity": 1.78938e-05,
+    "flow": [
+      0,
+      0,
+      0
+    ],
+    "roughness": 0
+  },
+  "view": {
+    "autoExposure": false,
+    "exposureStops": -1.16,
+    "activeCamera": null,
+    "showGrid": false,
+    "showAxes": false,
+    "ambientLight": true,
+    "indirectLight": false,
+    "showHeat": false,
+    "heatRange": null,
+    "glow": null,
+    "showTrail": false,
+    "denoise": true,
+    "lightSpeed": null,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        0.1
+      ],
+      "distance": 1.05,
+      "azimuth": -1.45,
+      "elevation": 0.8,
+      "fov": 0.785
+    }
+  },
+  "nodes": [
+    {
+      "type": "object",
+      "id": "00000001-0000-0000-0000-000000000000",
+      "name": "底",
+      "code": "Box1",
+      "position": [
+        0,
+        0,
+        -0.03
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.5,
+            "size": [
+              0.6599999999999999,
+              0.26,
+              0.06
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "coatIndex": 1.5,
+            "color": [
+              0.16,
+              0.17,
+              0.19
+            ],
+            "finish": "matte",
+            "index": 1.333,
+            "material": "opaque",
+            "roughness": 0,
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 1000,
+            "expansion": 0.000207,
+            "friction": 0.3,
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.3,
+            "support": "free",
+            "thickening": 0,
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 200000000000
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000002-0000-0000-0000-000000000000",
+      "name": "左の壁",
+      "code": "Box2",
+      "position": [
+        -0.33,
+        0,
+        0.2
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.5,
+            "size": [
+              0.06,
+              0.26,
+              0.4
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "coatIndex": 1.5,
+            "color": [
+              0.16,
+              0.17,
+              0.19
+            ],
+            "finish": "matte",
+            "index": 1.333,
+            "material": "opaque",
+            "roughness": 0,
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 1000,
+            "expansion": 0.000207,
+            "friction": 0.3,
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.3,
+            "support": "free",
+            "thickening": 0,
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 200000000000
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000003-0000-0000-0000-000000000000",
+      "name": "右の壁",
+      "code": "Box3",
+      "position": [
+        0.33,
+        0,
+        0.2
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.5,
+            "size": [
+              0.06,
+              0.26,
+              0.4
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "coatIndex": 1.5,
+            "color": [
+              0.16,
+              0.17,
+              0.19
+            ],
+            "finish": "matte",
+            "index": 1.333,
+            "material": "opaque",
+            "roughness": 0,
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 1000,
+            "expansion": 0.000207,
+            "friction": 0.3,
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.3,
+            "support": "free",
+            "thickening": 0,
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 200000000000
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000004-0000-0000-0000-000000000000",
+      "name": "手前の壁",
+      "code": "Box4",
+      "position": [
+        0,
+        -0.13,
+        0.2
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.5,
+            "size": [
+              0.6,
+              0.06,
+              0.4
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "coatIndex": 1.5,
+            "color": [
+              0.16,
+              0.17,
+              0.19
+            ],
+            "finish": "matte",
+            "index": 1.5,
+            "material": "clear",
+            "roughness": 0,
+            "transmission": [
+              0.95,
+              0.97,
+              0.97
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 1000,
+            "expansion": 0.000207,
+            "friction": 0.3,
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.3,
+            "support": "free",
+            "thickening": 0,
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 200000000000
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000005-0000-0000-0000-000000000000",
+      "name": "奥の壁",
+      "code": "Box5",
+      "position": [
+        0,
+        0.13,
+        0.2
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.5,
+            "size": [
+              0.6,
+              0.06,
+              0.4
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "coatIndex": 1.5,
+            "color": [
+              0.16,
+              0.17,
+              0.19
+            ],
+            "finish": "matte",
+            "index": 1.333,
+            "material": "opaque",
+            "roughness": 0,
+            "transmission": [
+              0.74,
+              0.94,
+              0.99
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 1000,
+            "expansion": 0.000207,
+            "friction": 0.3,
+            "model": "fixed",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.3,
+            "support": "free",
+            "thickening": 0,
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 200000000000
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000006-0000-0000-0000-000000000000",
+      "name": "水",
+      "code": "Box6",
+      "position": [
+        0,
+        0,
+        0.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "file": "",
+            "height": 1,
+            "kind": "box",
+            "majorRadius": 0.5,
+            "minorRadius": 0.2,
+            "radius": 0.5,
+            "size": [
+              0.6,
+              0.2,
+              0.2
+            ]
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "coatIndex": 1.5,
+            "color": [
+              0.03,
+              0.2,
+              0.42
+            ],
+            "finish": "matte",
+            "index": 1.333,
+            "material": "clear",
+            "roughness": 0,
+            "transmission": [
+              0.003,
+              0.2,
+              0.7
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "angularVelocity": [
+              0,
+              0,
+              0
+            ],
+            "charge": 0,
+            "density": 998.2,
+            "expansion": 0.000207,
+            "friction": 0.3,
+            "model": "fluid",
+            "pivot": [
+              0,
+              0,
+              0
+            ],
+            "poisson": 0.3,
+            "restitution": 0.8,
+            "support": "free",
+            "thickening": 0,
+            "thrust": [
+              0,
+              0,
+              0
+            ],
+            "trail": "none",
+            "velocity": [
+              0,
+              0,
+              0
+            ],
+            "viscosity": 0.001,
+            "young": 400000
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "00000010-0000-0000-0000-000000000000",
+      "name": "照明",
+      "code": "Light1",
+      "position": [
+        -1.2,
+        -1.6,
+        2.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "light",
+          "values": {
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "intensity": 1,
+            "kind": "point"
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "id": "c0000000-0000-0000-0000-000000000011",
+      "name": "沈んだ鋼の球",
+      "position": [
+        0,
+        0,
+        0.04
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "shape",
+          "values": {
+            "kind": "sphere",
+            "radius": 0.04
+          }
+        },
+        {
+          "key": "appearance",
+          "values": {
+            "color": [
+              0.72,
+              0.5,
+              0.28
+            ]
+          }
+        },
+        {
+          "key": "dynamics",
+          "values": {
+            "friction": 0.3,
+            "restitution": 0.3,
+            "young": 2000000000.0,
+            "poisson": 0.3,
+            "model": "rigid",
+            "density": 7800
+          }
+        }
+      ]
+    }
+  ],
+  "meshes": {},
+  "checks": [
+    {
+      "name": "底が球を支える力 = 重さ − 浮力",
+      "target": "c0000000-0000-0000-0000-000000000011",
+      "quantity": "groundForce",
+      "formula": "submergedWeight",
+      "value": 0,
+      "basis": "Exact",
+      "source": "アルキメデスの原理: 支える力 = (ρ球 − ρ水) V g",
+      "window": 1,
+      "from": 0.5,
+      "until": 0
+    }
+  ]
+}
