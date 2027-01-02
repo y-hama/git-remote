@@ -351,3 +351,7 @@ Bench に `elastic` を足した。波・梁・柱は理論に収束し、接触
 ## 2027-01-02 圧力の波を分ける設計
 
 設計と条件を書いた。実装は未着手。verification/pressure-split-design-2027-01-02.md。
+
+## 2027-01-02 圧力の波を分ける解き方の実測
+
+網目（D-361）がすでに分けて解いていることを確かめ、GPR と比べた（`Bench split`）。結果は verification/pressure-split-result-2027-01-02.md。

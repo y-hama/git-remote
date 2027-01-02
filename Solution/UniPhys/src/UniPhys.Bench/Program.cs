@@ -33,6 +33,12 @@ if (args is ["elastic", ..])
     ElasticStudy.Run(args.Length > 1 ? int.Parse(args[1]) : 3, args.Length > 2 ? args[2] : "");
     return;
 }
+// split [格子の段階] [名前の一部]: 圧力の波を分ける解き方（網目）と格子の解き方を、ポアソン比 0.3 と 0.4999 で比べる
+if (args is ["split", ..])
+{
+    UniPhys.Bench.SplitStudy.Run(args.Length > 1 ? int.Parse(args[1]) : 2, args.Length > 2 ? args[2] : "");
+    return;
+}
 // detail <シーンのファイル> [いちばん細かい段階] [測る時間 s]: 細かさごとの速さと誤差を測る
 if (args is ["detail", var sceneFile, ..])
 {

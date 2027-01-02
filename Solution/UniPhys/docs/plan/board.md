@@ -1,8 +1,14 @@
-# 作業ボード
+﻿# 作業ボード
 
 この先頭だけで、今の目標と次の一手が分かるようにする。長い経緯は [log.md](log.md) に書き、終わった節は残さない。以前の内容は [archive/board-until-2027-01-02.md](archive/board-until-2027-01-02.md)。
 
 ## 現在の目標
+
+**圧力の波を分ける解き方の実測**（ブランチ `claude/project-thread-bm291o`。`feature/UniPhys` へは取り込んでいない）。
+
+状態: 終了。**次はユーザが選ぶ**。形が戻る弾性体はすでに分けて解いていた。網目の衝突は細かくすると差が増える（-3.0→-12.6%）。詳しくは [verification/pressure-split-result-2027-01-02.md](verification/pressure-split-result-2027-01-02.md)。
+
+## 前の目標（結果の確認待ち）
 
 **衝突で熱になる分を減らす**（Claude が選んだ。3案で未達の後、交互の応力だけを抑える方式を2案試した）。
 

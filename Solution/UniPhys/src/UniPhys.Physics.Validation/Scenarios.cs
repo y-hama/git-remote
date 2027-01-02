@@ -1,4 +1,4 @@
-using UniPhys.Core;
+﻿using UniPhys.Core;
 
 namespace UniPhys.Physics.Validation;
 
@@ -148,12 +148,13 @@ public static class Scenarios
     /// 触れ始めと離れ際は、触れる面が1格子より小さく、その瞬間を直接測ると解像度の差ばかりを見ることになるため。
     /// </remarks>
     /// <param name="cells">半径あたりの格子の数。</param>
-    public static CollisionResult Collision(ContinuumSolverFactory create, int cells)
+    public static CollisionResult Collision(ContinuumSolverFactory create, int cells, ElasticMaterial? material = null)
     {
+        var rubber = material ?? Rubber;
         var h = BallRadius / cells;
         const int margin = 8;
         double first = margin * h + BallRadius, second = first + 2 * BallRadius + h;
-        ContinuumBody Ball(double center, double speed) => new(Rubber,
+        ContinuumBody Ball(double center, double speed) => new(rubber,
             p => p.X * p.X + p.Y * p.Y + (p.Z - center) * (p.Z - center) < BallRadius * BallRadius,
             new(0, 0, center - BallRadius), new(BallRadius, BallRadius, center + BallRadius), _ => new(0, 0, speed));
         var side = cells + cells / 4 + 4;
@@ -162,7 +163,7 @@ public static class Scenarios
 
         var before = solver.Totals();
         var history = new List<(double Time, double Momentum)> { (0, before[0].Momentum.Z) };
-        var end = h / BallApproach + 1.6 * Theory.HertzContactTime(Rubber, BallRadius, BallApproach);
+        var end = h / BallApproach + 1.6 * Theory.HertzContactTime(rubber, BallRadius, BallApproach);
         while (solver.Time < end)
         {
             solver.Step(10);
@@ -226,18 +227,19 @@ public static class Scenarios
     /// <param name="cells">半径あたりの格子の数。</param>
     /// <param name="offset">平面の高さの、格子の線からのずれ。格子の幅を1とする。</param>
     /// <returns>触れていた時間、反発係数、球が失った運動量と平面が受けた力積の差（初めの運動量を1とする）。</returns>
-    public static (double ContactTime, double Restitution, double Momentum) PlaneCollision(ContactSolverFactory create, int cells, double offset)
+    public static (double ContactTime, double Restitution, double Momentum) PlaneCollision(ContactSolverFactory create, int cells, double offset, ElasticMaterial? material = null)
     {
+        var rubber = material ?? Rubber;
         var h = BallRadius / cells;
         var (top, side) = ((5 + offset) * h, cells + cells / 4 + 4);
         var center = top + BallRadius + h / 2;
         var speed = BallApproach / 2;
         var floor = new Floor(top, 0);
-        var ball = new ContinuumBody(Rubber, p => p.X * p.X + p.Y * p.Y + (p.Z - center) * (p.Z - center) < BallRadius * BallRadius,
+        var ball = new ContinuumBody(rubber, p => p.X * p.X + p.Y * p.Y + (p.Z - center) * (p.Z - center) < BallRadius * BallRadius,
             new(0, 0, center - BallRadius), new(BallRadius, BallRadius, center + BallRadius), _ => new(0, 0, -speed));
         using var solver = create(new(side, side, 2 * cells + 14, h, Edge.Mirror, Edge.Mirror), [ball], Vector3D.Zero, floor);
         var history = new List<(double Time, double Momentum)> { (0, solver.Totals()[0].Momentum.Z) };
-        var end = h / speed + 1.6 * PlaneTheoryTime;
+        var end = h / speed + 1.6 * Theory.HertzContactTime(rubber, BallRadius, BallApproach);
         while (solver.Time < end)
         {
             solver.Step(10);
@@ -266,16 +268,17 @@ public static class Scenarios
     /// </remarks>
     /// <param name="cells">柱の幅の半分あたりの格子の数。長さは幅の4倍。</param>
     /// <returns>重心の下がりと、1周期の時間。どちらも理論値を1とする。</returns>
-    public static (double Shrink, double Period) StandingColumn(ContactSolverFactory create, int cells)
+    public static (double Shrink, double Period) StandingColumn(ContactSolverFactory create, int cells, ElasticMaterial? material = null)
     {
+        var rubber = material ?? Rubber;
         const double half = 0.025, length = 8 * half, pull = 20;
         var h = half / cells;
         var top = 4.5 * h;
-        var body = new ContinuumBody(Rubber, _ => true, new(0, 0, top), new(half, half, top + length), _ => Vector3D.Zero);
+        var body = new ContinuumBody(rubber, _ => true, new(0, 0, top), new(half, half, top + length), _ => Vector3D.Zero);
         using var solver = create(new(cells + 4, cells + 4, 8 * cells + 10, h, Edge.Mirror, Edge.Mirror), [body], new(0, 0, -pull), new Floor(top, 0));
         double Height() => solver.Samples().Aggregate((Sum: 0.0, Mass: 0.0), (a, s) => (a.Sum + s.Position.Z * s.Mass, a.Mass + s.Mass)) is var t ? t.Sum / t.Mass : 0;
         var start = Height();
-        var period = 4 * length / Math.Sqrt(Rubber.Young / Rubber.Density);
+        var period = 4 * length / Math.Sqrt(rubber.Young / rubber.Density);
         var (sum, last, lastSpeed) = (0.0, start, 0.0);
         while (true)
         {
@@ -291,7 +294,7 @@ public static class Scenarios
                 break;
             lastSpeed = speed;
         }
-        return (-sum / solver.Time / (Rubber.Density * pull * length * length / (3 * Rubber.Young)), solver.Time / period);
+        return (-sum / solver.Time / (rubber.Density * pull * length * length / (3 * rubber.Young)), solver.Time / period);
     }
 
     public static double CollisionTheoryTime => Theory.HertzContactTime(Rubber, BallRadius, BallApproach);
