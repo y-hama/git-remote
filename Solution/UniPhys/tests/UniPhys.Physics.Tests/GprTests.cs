@@ -61,6 +61,19 @@ public sealed class GprTests : IDisposable
         Assert.True(after.ElasticEnergy > 0.1 * before.KineticEnergy);
     }
 
+    /// <summary>
+    /// 衝突の勢いが熱にならないことを、粗い格子（半径8格子）で確かめる。面の両側の応力の差を全部打ち消すと、反発係数は 0.67、
+    /// 接触時間は理論より 9% 長かった。今は 0.83、3.4%。細かい格子は UniPhys.Bench の `elastic` で測る。
+    /// </summary>
+    [Fact]
+    public void Ball_bouncing_on_a_plane_keeps_most_of_its_speed()
+    {
+        var (time, restitution, _) = Scenarios.PlaneCollision((grid, bodies, gravity, solids) =>
+            new GprSolver<float, Fp32>(devices.AcceleratorFor(DeviceRole.Physics), grid, bodies, 0.25, gravity, solids), 8, 0.3);
+        Assert.InRange(time / Scenarios.PlaneTheoryTime, 0.95, 1.05);
+        Assert.InRange(restitution, 0.8, 1);
+    }
+
     /// <summary>板の衝突で接触を確認する。ゴム球の衝突（C-5〜C-8）は時間がかかるため、UniPhys.Bench で測る。</summary>
     [Fact]
     public void Rubber_slabs_bounce_and_conserve_energy()
