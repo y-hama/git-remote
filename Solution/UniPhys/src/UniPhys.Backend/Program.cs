@@ -42,6 +42,16 @@ if (builder.Configuration["measure-one"] is { } one)
     Measurement.RunOne(one, builder.Configuration["out"]!, cpuOnly, builder.Configuration.GetValue<bool>("quick"));
     return;
 }
+if (builder.Configuration["survey"] is { } surveyed)
+{
+    Environment.ExitCode = Survey.Run(builder.Configuration["folder"] ?? "scenes", builder.Configuration["out"]!, cpuOnly, surveyed == "all" ? "" : surveyed);
+    return;
+}
+if (builder.Configuration["survey-one"] is { } surveyedOne)
+{
+    Survey.RunOne(surveyedOne, builder.Configuration["out"]!, app.Services.GetRequiredService<ComputeDevices>());
+    return;
+}
 if (builder.Configuration["diagnose"] is { } diagnosed)
 {
     Environment.ExitCode = Diagnosis.Run(diagnosed, builder.Configuration["out"]!, app.Services.GetRequiredService<ComputeDevices>());
