@@ -29,6 +29,32 @@
     -9.80665
   ],
   "timeScale": 1,
+  "checks": [
+    {
+      "name": "滑りにくいゴムの滑る速さ",
+      "target": "00000002-0000-0000-0000-000000000000",
+      "quantity": "speed",
+      "formula": "accelSpeed",
+      "value": -7.206387,
+      "basis": "Theory",
+      "source": "クーロン摩擦: v = v0 − μ g t。μ は床と箱の摩擦係数の相乗平均 0.735",
+      "window": 0,
+      "from": 0,
+      "until": 0.1
+    },
+    {
+      "name": "滑りやすいゴムの滑る速さ",
+      "target": "00000003-0000-0000-0000-000000000000",
+      "quantity": "speed",
+      "formula": "accelSpeed",
+      "value": -3.798099,
+      "basis": "Theory",
+      "source": "クーロン摩擦: v = v0 − μ g t。μ は床と箱の摩擦係数の相乗平均 0.387",
+      "window": 0,
+      "from": 0,
+      "until": 0.1
+    }
+  ],
   "nodes": [
     {
       "type": "object",

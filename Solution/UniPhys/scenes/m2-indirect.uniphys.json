@@ -28,6 +28,32 @@
     },
     "indirectLight": true
   },
+  "checks": [
+    {
+      "name": "高い箱を支える力 = 重さ",
+      "target": "00000007-0000-0000-0000-000000000000",
+      "quantity": "groundForce",
+      "formula": "weight",
+      "value": 0,
+      "basis": "Exact",
+      "source": "力の釣り合い: 支える力 = 重さ − 空気の浮力",
+      "window": 1,
+      "from": 0.5,
+      "until": 0
+    },
+    {
+      "name": "白い球を支える力 = 重さ",
+      "target": "00000008-0000-0000-0000-000000000000",
+      "quantity": "groundForce",
+      "formula": "weight",
+      "value": 0,
+      "basis": "Exact",
+      "source": "力の釣り合い: 支える力 = 重さ − 空気の浮力",
+      "window": 1,
+      "from": 0.5,
+      "until": 0
+    }
+  ],
   "nodes": [
     {
       "type": "object",

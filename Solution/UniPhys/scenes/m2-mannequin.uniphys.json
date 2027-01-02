@@ -34,6 +34,20 @@
       "fov": 0.7853981633974483
     }
   },
+  "checks": [
+    {
+      "name": "マネキンを支える力の合計 = 重さ",
+      "target": "a0000001-0000-0000-0000-000000000158",
+      "quantity": "groundForce",
+      "formula": "weight",
+      "value": 0,
+      "basis": "Exact",
+      "source": "力の釣り合い: 体と手足が静まった後、支える力の合計 = 重さ − 空気の浮力",
+      "window": 1,
+      "from": 3,
+      "until": 0
+    }
+  ],
   "nodes": [
     {
       "type": "object",

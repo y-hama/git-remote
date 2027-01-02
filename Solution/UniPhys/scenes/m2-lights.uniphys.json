@@ -27,6 +27,32 @@
       "fov": 0.785
     }
   },
+  "checks": [
+    {
+      "name": "円錐を支える力 = 重さ",
+      "target": "00000008-0000-0000-0000-000000000000",
+      "quantity": "groundForce",
+      "formula": "weight",
+      "value": 0,
+      "basis": "Exact",
+      "source": "力の釣り合い: 支える力 = 重さ − 空気の浮力",
+      "window": 1,
+      "from": 1,
+      "until": 0
+    },
+    {
+      "name": "円柱を支える力 = 重さ",
+      "target": "00000009-0000-0000-0000-000000000000",
+      "quantity": "groundForce",
+      "formula": "weight",
+      "value": 0,
+      "basis": "Exact",
+      "source": "力の釣り合い: 支える力 = 重さ − 空気の浮力",
+      "window": 1,
+      "from": 1,
+      "until": 0
+    }
+  ],
   "nodes": [
     {
       "type": "object",

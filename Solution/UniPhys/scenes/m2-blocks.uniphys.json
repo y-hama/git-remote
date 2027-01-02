@@ -25,6 +25,20 @@
       "fov": 0.785
     }
   },
+  "checks": [
+    {
+      "name": "鉄球の高さ（放物線）",
+      "target": "00000017-0000-0000-0000-000000000000",
+      "quantity": "height",
+      "formula": "freeFallHeight",
+      "value": 0,
+      "basis": "Theory",
+      "source": "放物線 z = z0 + v0 t − g t²/2（積み木に当たる前の 0.3 s まで。空気抵抗は重さの 0.1% 未満）",
+      "window": 0,
+      "from": 0,
+      "until": 0.3
+    }
+  ],
   "nodes": [
     {
       "type": "object",

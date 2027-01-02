@@ -25,6 +25,32 @@
       "fov": 0.785
     }
   },
+  "checks": [
+    {
+      "name": "弾性体1の速さ（互いの引力）",
+      "target": "00000061-0000-0000-0000-000000000000",
+      "quantity": "speed",
+      "formula": "accelSpeed",
+      "value": 0.009190815080672458,
+      "basis": "Theory",
+      "source": "万有引力 G = 6.67430e-11（CODATA 2018）から a = 0.00919082 m/s²。動く距離が小さい 1 s まで",
+      "window": 0,
+      "from": 0,
+      "until": 1
+    },
+    {
+      "name": "剛体1の速さ（互いの引力）",
+      "target": "00000063-0000-0000-0000-000000000000",
+      "quantity": "speed",
+      "formula": "accelSpeed",
+      "value": 0.009190815080672458,
+      "basis": "Theory",
+      "source": "万有引力 G = 6.67430e-11（CODATA 2018）から a = 0.00919082 m/s²。動く距離が小さい 1 s まで",
+      "window": 0,
+      "from": 0,
+      "until": 1
+    }
+  ],
   "nodes": [
     {
       "type": "object",
