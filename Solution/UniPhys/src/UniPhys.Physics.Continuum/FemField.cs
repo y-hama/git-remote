@@ -307,7 +307,15 @@ public sealed class FemField : IElasticMatter
             var now = Measure(gravity);
             (Middle, Moving, Angular) = (now.Center, now.Totals.Momentum * (1 / Mass), now.AngularVelocity);
             layout = outline?.Layout;
-            bound = outline is null ? [] : [.. outline.Vertices.Select(Bind)];
+            bound = [];
+            if (outline is not null)
+            {
+                // 表面の頂点と要素が多いと時間がかかるので、要素の中心は一度だけ求め、頂点は並行して調べる。
+                var centers = Enumerable.Range(0, Cells.Length / 8).Select(e => Enumerable.Range(0, 8).Aggregate(Vector3D.Zero, (s, a) => s + rest[Cells[8 * e + a]]) * 0.125).ToArray();
+                var found = new (int Element, Vector3D At)[outline.Vertices.Length];
+                Parallel.For(0, found.Length, i => found[i] = Bind(outline.Vertices[i], centers));
+                bound = [.. found];
+            }
         }
 
         /// <summary>重心、速度、角速度を調べて、向きと重心の積分を進める。</summary>
@@ -376,12 +384,26 @@ public sealed class FemField : IElasticMatter
         }
 
         /// <summary>表面の頂点を、それを含む（無ければ一番近い）要素の中の座標に結びつける。</summary>
-        private (int Element, Vector3D At) Bind(Vector3D p)
+        private (int Element, Vector3D At) Bind(Vector3D p, Vector3D[] centers)
         {
             var (best, found) = (double.PositiveInfinity, (0, Vector3D.Zero));
-            var centers = Enumerable.Range(0, Cells.Length / 8).Select(e => (Element: e, Distance: (Enumerable.Range(0, 8).Aggregate(Vector3D.Zero, (s, a) => s + rest[Cells[8 * e + a]]) * 0.125 - p).Length));
-            foreach (var (e, _) in centers.OrderBy(c => c.Distance).Take(8))
+            // 中心の近い要素から8つ。同じ距離なら番号の小さい方を先にする。
+            Span<int> near = stackalloc int[8];
+            Span<double> distances = stackalloc double[8];
+            var count = 0;
+            for (var e = 0; e < centers.Length; e++)
             {
+                var distance = (centers[e] - p).Length;
+                if (count == 8 && !(distance < distances[7]))
+                    continue;
+                var at8 = count < 8 ? count++ : 7;
+                for (; at8 > 0 && distance < distances[at8 - 1]; at8--)
+                    (near[at8], distances[at8]) = (near[at8 - 1], distances[at8 - 1]);
+                (near[at8], distances[at8]) = (e, distance);
+            }
+            for (var n = 0; n < count; n++)
+            {
+                var e = near[n];
                 var at = Vector3D.Zero;
                 for (var round = 0; round < 8; round++)
                 {
