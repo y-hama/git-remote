@@ -71,6 +71,7 @@ public static class Checks
         ("floatHeight", "浮き沈みのつり合いの高さ（アルキメデス）", "Archimedes equilibrium height"),
         ("accelSpeed", "一定の加速度の速さ v0 + a t（値は a。止まった後は 0）", "Speed at constant acceleration (value = a)"),
         ("accelTravel", "一定の加速度の道のり v0 t + a t²/2（値は a。止まった後は一定）", "Distance at constant acceleration (value = a)"),
+        ("frictionSpeed", "摩擦で滑る速さ v0 − μ(g t + vz)（値は μ。上下に弾む分も数えた力積と運動量の関係）", "Sliding speed under Coulomb friction (value = μ)"),
         ("cooling", "周りへ熱を渡して冷める温度 T∞ + (T0 − T∞) exp(−hAt/mc)（直方体。内部の温度差が無いとする）", "Newton cooling of a box (uniform inside)"),
         ("initialMomentum", "初めの運動量（運動量の保存）", "Initial momentum (conservation)"),
     ];
@@ -387,6 +388,14 @@ public sealed class CheckRunner
                 var rho = scene.Medium.Kind == MediumKind.Air ? AirDensity(scene) : scene.Medium.Density;
                 var weight = (mass - rho * 4 / 3 * Math.PI * radius * radius * radius) * g;
                 return Math.Sign(weight) * Math.Sqrt(2 * Math.Abs(weight) / (rho * Math.PI * radius * radius * check.Value));
+            case "frictionSpeed":
+                // 水平の力積は、μ × 上下の力積。上下の力積は、重さの分と、上下の運動量の変化の和。滑っている間だけ成り立つ。
+                var (now, held) = Momentum(members, view);
+                if (held <= 0)
+                    return null;
+                var (along, up) = (members.Aggregate(Vector3D.Zero, (sum, m) => sum + (m.Trait(TraitKeys.Dynamics)?.Vector("velocity") ?? Vector3D.Zero) * (view.Bodies.GetValueOrDefault(m.Id)?.Mass ?? 0)) * (1 / held), now.Z / held);
+                var left = Math.Max(0, Math.Sqrt(along.X * along.X + along.Y * along.Y) - check.Value * (g * time + up - along.Z));
+                return Math.Sqrt(left * left + up * up);
             case "accelSpeed" or "accelTravel" or "initialMomentum":
                 var start = Vector3D.Zero;
                 foreach (var m in members.Where(m => m.Trait(TraitKeys.Dynamics)?.Text("model") != "fixed"))
