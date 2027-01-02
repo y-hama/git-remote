@@ -34,6 +34,8 @@ public sealed class SimulationSession(Scene scene, Func<Scene, IWorld>? build = 
     public Controls Controls { get; private set; }
     private IWorld? world;
     private CheckRunner? checks;
+    /// <summary>光の確かめを、カメラで測る手段（描画の側が与える）。</summary>
+    public Func<Scene, Guid, string, double?>? Light { get; set; }
     /// <summary>確かめの今の値。順はシーンの確かめと同じ。まだ動かしていなければ空。</summary>
     public IReadOnlyList<CheckPoint> CheckPoints => checks?.Points ?? [];
 
@@ -168,7 +170,7 @@ public sealed class SimulationSession(Scene scene, Func<Scene, IWorld>? build = 
             {
                 world = build?.Invoke(Scene);
                 world?.Operate(Controls);
-                checks = world is null || Scene.Checks.IsEmpty ? null : new(Scene);
+                checks = world is null || Scene.Checks.IsEmpty ? null : new(Scene, Light);
                 checks?.Add(0, world!.Look());
             }
             if (world?.Halt is not { } halt)

@@ -54,6 +54,8 @@ public static class Checks
         ("momentum", "運動量の大きさ", "Magnitude of momentum", "kg·m/s"),
         ("period", "揺れの周期", "Period of swinging", "s"),
         ("swingRatio", "揺れ1回ごとの、最大の回る速さの比", "Ratio of peak angular speed per swing", ""),
+        ("brightness", "カメラの中央の明るさ（2台のまとまりは、1台目÷2台目）", "Brightness at camera center (a group of two: first ÷ second)", ""),
+        ("spotAngle", "カメラに写る光の点の向き（正面から）", "Direction of the bright spot seen by the camera", "°"),
     ];
 
     public static readonly ImmutableArray<(string Key, string Ja, string En)> Formulas =
@@ -105,6 +107,7 @@ public sealed class CheckRunner
     private readonly (double Sum, double Last, double Value)[] integrals;
     private readonly double?[] floats;
     private readonly CheckPoint[] points;
+    private readonly double?[] lights;
     /// <summary>揺れの確かめごとの、初めの回る向き、前の時刻と向きの成分、折り返した時刻。</summary>
     private readonly (Vector3D Axis, double Time, double Along, List<double> Turns)[] swings;
 
@@ -112,9 +115,12 @@ public sealed class CheckRunner
     private readonly (Vector3D Axis, int Way, double Peak, int Count, double First, double Last)[] peaks;
 
     /// <param name="scene">時刻0のシーン。</param>
-    public CheckRunner(Scene scene)
+    /// <param name="light">カメラで光を測る（シーン、カメラ、量）。無ければ、光の確かめは求めない。</param>
+    public CheckRunner(Scene scene, Func<Scene, Guid, string, double?>? light = null)
     {
         (this.scene, checks) = (scene, scene.Checks);
+        // 光は始めの配置で1回だけ測る。
+        lights = [.. checks.Select(c => light is null ? null : Light(c, light))];
         kept = [.. checks.Select(_ => new List<(double, double, double)>())];
         integrals = new (double, double, double)[checks.Length];
         floats = [.. checks.Select(c => c.Formula == "floatHeight" ? Archimedes.Height(scene, c.Target) : null)];
@@ -124,6 +130,19 @@ public sealed class CheckRunner
     }
 
     public IReadOnlyList<CheckPoint> Points => points;
+
+    private double? Light(Check check, Func<Scene, Guid, string, double?> light)
+    {
+        if (check.Quantity is not ("brightness" or "spotAngle"))
+            return null;
+        var cameras = Checks.Members(scene, check.Target).Where(o => o.Trait(TraitKeys.Camera) is not null).Select(o => o.Id).ToList();
+        if (cameras.Count == 0)
+            return null;
+        var first = light(scene, cameras[0], check.Quantity);
+        if (check.Quantity != "brightness" || cameras.Count < 2)
+            return first;
+        return light(scene, cameras[1], check.Quantity) is > 0 and var second ? first / second : null;
+    }
 
     /// <summary>time の時の状態を加える。時刻の順に呼ぶ。</summary>
     public void Add(double time, WorldView view)
@@ -145,6 +164,8 @@ public sealed class CheckRunner
     {
         if (!scene.Nodes.ContainsKey(check.Target))
             return null;
+        if (check.Quantity is "brightness" or "spotAngle")
+            return lights[i];
         var members = Checks.Members(scene, check.Target).Where(m => view.Bodies.ContainsKey(m.Id)).ToList();
         var pose = view.Poses.TryGetValue(check.Target, out var p) ? p : scene.WorldPose(check.Target);
         var body = view.Bodies.GetValueOrDefault(check.Target) ?? (members.Count > 0 ? view.Bodies[members[0].Id] : null);

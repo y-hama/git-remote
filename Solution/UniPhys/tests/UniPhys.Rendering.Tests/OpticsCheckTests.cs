@@ -172,4 +172,21 @@ public sealed class OpticsCheckTests : IDisposable
         Console.WriteLine($"penumbra 10-90%: measured {width1090:F5} m, theory {expected:F5} m, error {width1090 / expected - 1:P3}; brightness ratio max diff {worst:F4}; floor linear max {open.Max():F3}");
         Assert.InRange(width1090 / expected, 0.99, 1.01);
     }
+
+    /// <summary>見本「確かめ: 光の屈折と影」の値が、画面と同じ測り方で、法則の値と 1% 以内で合う。</summary>
+    [Fact]
+    public void The_light_sample_meets_its_lines()
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(folder.FullName, "UniPhys.slnx")))
+            folder = folder.Parent!;
+        var scene = SceneSerializer.Load(Path.Combine(folder.FullName, "scenes", "ck-light.uniphys.json"), out _);
+        using var meter = new LightMeter(devices.AcceleratorFor(DeviceRole.Rendering), _ => null);
+        var runner = new CheckRunner(scene, meter.Measure);
+        runner.Add(0, new WorldView(System.Collections.Immutable.ImmutableDictionary<Guid, Pose>.Empty, System.Collections.Immutable.ImmutableDictionary<Guid, BodyReport>.Empty, new WorldReport(0, 0, 0, 0, 0, 0, 0)));
+        Assert.Equal(4, scene.Checks.Length);
+        foreach (var (check, point) in scene.Checks.Zip(runner.Points))
+            Console.WriteLine($"{check.Name}: {point.Computed:G6} / {point.Expected:G6} ({point.Error:P3})");
+        Assert.All(runner.Points, p => Assert.InRange(p.Error!.Value, -0.01, 0.01));
+    }
 }
