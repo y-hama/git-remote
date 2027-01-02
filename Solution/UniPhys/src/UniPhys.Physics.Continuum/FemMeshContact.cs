@@ -210,8 +210,16 @@ public static class FemMeshContact
             var outside = Vector3D.Dot(off, face) > 0;
             if (outside)
                 continue;
-            var point = new Point { From = from, To = to, Node = n, Face = chosen, Weight = weight, Normal = (normals[chosen.A] * weight.Item1 + normals[chosen.B] * weight.Item2 + normals[chosen.C] * weight.Item3).Normalized(),
-                Depth = best, Share = areas[n] / (from.Thickness * from.Thickness) };
+            // 力は、節点から向き normal に延ばした線が面と交わる所に返す。一直線上の作用と反作用は、角運動量を変えない。
+            var normal = (normals[chosen.A] * weight.Item1 + normals[chosen.B] * weight.Item2 + normals[chosen.C] * weight.Item3).Normalized();
+            var least = double.MaxValue;
+            foreach (var t in near)
+                if (Crossing(p, normal, x[t.A], x[t.B], x[t.C]) is var (along, w) && Math.Abs(along) < Math.Abs(least))
+                    (least, chosen, weight) = (along, t, w);
+            if (Math.Abs(least) > reach)
+                continue;
+            var point = new Point { From = from, To = to, Node = n, Face = chosen, Weight = weight, Normal = normal,
+                Depth = Math.Max(0, least), Share = areas[n] / (from.Thickness * from.Thickness) };
             var (m, w3) = (to.Masses, weight);
             point.Inverse = 1 / from.Masses[n] + w3.Item1 * w3.Item1 / m[chosen.A] + w3.Item2 * w3.Item2 / m[chosen.B] + w3.Item3 * w3.Item3 / m[chosen.C];
             found.Add(point);
@@ -238,6 +246,24 @@ public static class FemMeshContact
         foreach (var i in t.Skin.Nodes)
             sum[i] = sum[i].Normalized();
         return (sum, area);
+    }
+
+    /// <summary>p を通る向き direction の直線が三角形と交わる所: p からの距離（向きの側が正）と重心座標。交わらなければ null。</summary>
+    private static (double Along, (double, double, double) Weight)? Crossing(Vector3D p, Vector3D direction, Vector3D a, Vector3D b, Vector3D c)
+    {
+        Vector3D e1 = b - a, e2 = c - a, h = Vector3D.Cross(direction, e2);
+        var det = Vector3D.Dot(e1, h);
+        if (Math.Abs(det) <= 1e-12 * e1.Length * e2.Length)
+            return null;
+        var o = p - a;
+        var u = Vector3D.Dot(o, h) / det;
+        var g = Vector3D.Cross(o, e1);
+        var v = Vector3D.Dot(direction, g) / det;
+        // 隣の三角形との境で、どちらにも入らないことを防ぐ余裕。
+        const double slack = 1e-9;
+        if (u < -slack || v < -slack || u + v > 1 + slack)
+            return null;
+        return (Vector3D.Dot(e2, g) / det, (1 - u - v, u, v));
     }
 
     /// <summary>三角形の上の、p に最も近い点の重心座標。</summary>
