@@ -48,7 +48,9 @@
     /// <summary>縦軸を 0 から始めず、値の範囲に合わせる。基準との小さな差を見るため。</summary>
     [Parameter] public bool Fit { get; set; }
     private double Low => LogFloor is { } f ? Math.Log10(f) : !Fit ? Math.Min(0, Values.DefaultIfEmpty(0).Min())
-        : Values.DefaultIfEmpty(0).Min() - Math.Max(Values.DefaultIfEmpty(0).Max() - Values.DefaultIfEmpty(0).Min(), Math.Max(Math.Abs(Values.DefaultIfEmpty(0).Max()) * 0.02, 0.01)) * 0.2;
+        : Values.DefaultIfEmpty(0).Min() - Spread * 0.2;
+    /// <summary>値に合わせる時の幅。小さな値（電子の周期の 3e-8 s など）でも、線が読める大きさにする。すべて 0 の時だけ、決まった幅にする。</summary>
+    private double Spread => Math.Max(Values.DefaultIfEmpty(0).Max() - Values.DefaultIfEmpty(0).Min(), Values.DefaultIfEmpty(0).Max(Math.Abs) * 0.02) is > 0 and var wide ? wide : 0.01;
     private double High => LogFloor is not null ? Math.Max(Low + 2, Math.Ceiling(Values.DefaultIfEmpty(Low).Max())) : Values.DefaultIfEmpty(0).Max() is var max && max > Low
         ? (Fit ? max + (max - Low) * 0.15 : max) : Low + 1;
     private PhysicsSample? Shown => hover is { } x && App.History.Count > 0 ? App.History.MinBy(p => Math.Abs(X(p.Time) - x)) : null;

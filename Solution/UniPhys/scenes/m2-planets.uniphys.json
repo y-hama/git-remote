@@ -22,8 +22,8 @@
     "ambientLight": false,
     "indirectLight": true,
     "autoExposure": false,
-    "exposureStops": 0.74,
-    "surroundings": "Room",
+    "exposureStops": -8,
+    "surroundings": "None",
     "surroundingsLux": 300,
     "freeCamera": {
       "target": [
@@ -67,13 +67,11 @@
           }
         },
         {
-          "key": "appearance",
+          "key": "light",
           "values": {
-            "color": [
-              1,
-              0.8,
-              0.3
-            ]
+            "kind": "area",
+            "color": [1, 0.96, 0.92],
+            "intensity": 2.3e+23
           }
         },
         {
