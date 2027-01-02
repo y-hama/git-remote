@@ -288,6 +288,9 @@ public sealed class PolicyRun : IDisposable
                 {
                     real = new(this, scene, fluid: true);
                     (start, elapsed) = ((real.World.Posture().Center, running.World.Posture().Center), 0);
+                    // 流体の初めの一区切りは、CPU では 10 秒を超えることがある。比べ始めたことを、時刻 0 の値で先に知らせる。
+                    check = new(0, 0, 0, 0, 0);
+                    moved();
                 }
                 running.Advance(accelerator);
                 real?.Advance(accelerator);
