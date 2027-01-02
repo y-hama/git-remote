@@ -74,9 +74,9 @@ public sealed class CheckTests(ITestOutputHelper output) : IDisposable
     {
         var scene = Sample(name);
         var points = Run(scene, time);
-        // 輪（トーラス）は床との触れ方が近似で、理論より最大 0.8% 遅い。
+        // 輪（トーラス）は、転がりながら次の点が床に着くので、理論より最大 0.2% 遅い。
         Assert.All(scene.Checks.Zip(points), c => Assert.InRange(c.Second.Error!.Value, -Limit(c.First), Limit(c.First)));
-        double Limit(Check c) => c.Name.StartsWith("輪", StringComparison.Ordinal) ? 0.01 : tolerance;
+        double Limit(Check c) => c.Name.StartsWith("輪", StringComparison.Ordinal) ? 0.002 : tolerance;
     }
 
     /// <summary>平均する時間のある高さの確かめは、揺れ続ける物のつり合いの高さを示す。</summary>
