@@ -37,6 +37,9 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
 
     private const int CpuBlockSize = 256;
 
+    /// <summary>置いた形の流体を、容器に重ねるために広げる幅の、注視距離に対する比。面の上から次の区間を始める時のずらし幅より大きくする。</summary>
+    private const double TouchMargin = 1e-3;
+
     /// <summary>1本の光線をたどる区間の数の上限。向かい合った鏡のように、光がほとんど弱まらない時に打ち切る。</summary>
     private const int MostCrossings = 64;
 
@@ -462,6 +465,10 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
                     break;
             }
             half = new(half.X * scale.X, half.Y * scale.Y, half.Z * scale.Z);
+            // 計算の前の流体は置いた形のままで、容器の面とぴったり重なる。同じ所の2つの面はどちらに先に当たるか決まらないので、
+            // 流体をわずかに広げて固体の中へ入れる（重なる所は固体が優先する）。水面などの位置のずれは、注視距離の 0.1%。
+            if (data.Fluid != 0 && !made)
+                half += Vector3D.One * (camera.Focus * TouchMargin);
             if (shines)
                 Shine(own, data, pose, half, firstTriangle, faces);
             if (node.Id == camera.Owner)
