@@ -8,7 +8,7 @@ using UniPhys.Physics.Validation;
 
 namespace UniPhys.Bench;
 
-/// <summary>2つのゴム球が触れている間の、物理の計算の速さ。デモシーン m1-rubber と同じ大きさと速さで測る。</summary>
+/// <summary>2つのゴム球が触れている間の、物理の計算の速さ。半径 0.1 m の球を秒速 3 m で向かい合わせる。</summary>
 internal static class PhysicsSpeed
 {
     public static void Run(ComputeDevices devices)

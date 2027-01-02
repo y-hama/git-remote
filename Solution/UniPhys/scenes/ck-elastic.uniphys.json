@@ -1,0 +1,222 @@
+{
+  "format": "uniphys-scene",
+  "version": 1,
+  "scale": "Normal",
+  "medium": {
+    "kind": "Vacuum",
+    "temperature": 288.15,
+    "pressure": 101325,
+    "density": 998.2,
+    "viscosity": 0.001002,
+    "flow": [
+      0,
+      0,
+      0
+    ],
+    "roughness": 0
+  },
+  "view": {
+    "activeCamera": null,
+    "showGrid": true,
+    "showAxes": false,
+    "ambientLight": false,
+    "indirectLight": true,
+    "autoExposure": false,
+    "exposureStops": -2.02,
+    "surroundings": "Sky",
+    "surroundingsLux": 300,
+    "freeCamera": {
+      "target": [
+        0,
+        0,
+        0
+      ],
+      "distance": 1.6,
+      "azimuth": -1.2,
+      "elevation": 0.7,
+      "fov": 0.785
+    }
+  },
+  "nodes": [
+    {
+      "type": "group",
+      "id": "c0000002-0000-0000-0000-000000000001",
+      "name": "2つのゴム球",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "children": [
+        {
+          "type": "object",
+          "id": "00000001-0000-0000-0000-000000000000",
+          "name": "ゴム球01",
+          "position": [
+            -0.35,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "kind": "sphere",
+                "radius": 0.1
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.75,
+                  0.16,
+                  0.1
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "model": "elastic",
+                "velocity": [
+                  3,
+                  0,
+                  0
+                ],
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "id": "00000002-0000-0000-0000-000000000000",
+          "name": "ゴム球02",
+          "position": [
+            0,
+            0.04,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "traits": [
+            {
+              "key": "shape",
+              "values": {
+                "kind": "sphere",
+                "radius": 0.1
+              }
+            },
+            {
+              "key": "appearance",
+              "values": {
+                "color": [
+                  0.1,
+                  0.3,
+                  0.75
+                ]
+              }
+            },
+            {
+              "key": "dynamics",
+              "values": {
+                "model": "elastic",
+                "velocity": [
+                  0,
+                  0,
+                  0
+                ],
+                "angularVelocity": [
+                  0,
+                  0,
+                  0
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "unified": false
+    },
+    {
+      "type": "object",
+      "id": "00000003-0000-0000-0000-000000000000",
+      "name": "照明",
+      "position": [
+        -0.5,
+        -1,
+        1.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "traits": [
+        {
+          "key": "light",
+          "values": {
+            "kind": "point",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "intensity": 0.5
+          }
+        }
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "name": "2つのゴム球の運動量",
+      "target": "c0000002-0000-0000-0000-000000000001",
+      "quantity": "momentum",
+      "formula": "initialMomentum",
+      "value": 1,
+      "basis": "Exact",
+      "source": "外から力が働かないので、運動量の合計は初めのまま",
+      "window": 0,
+      "from": 0,
+      "until": 0
+    }
+  ]
+}

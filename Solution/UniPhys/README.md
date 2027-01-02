@@ -31,13 +31,13 @@
 
 ```bat
 build.bat
-run.bat scenes\m0-basic.uniphys.json
+run.bat scenes\m2-blocks.uniphys.json
 ```
 
 ```bash
 # Linux
 scripts/build.sh
-scripts/run.sh scenes/m0-basic.uniphys.json
+scripts/run.sh scenes/m2-blocks.uniphys.json
 ```
 
 シーンを省くと、空のシーンで始まります。シーンファイルを `run.bat` にドラッグ＆ドロップしても開けます。GPU を使わない場合は `-Cpu`（Linux は `UNIPHYS_CPU=1`）を付けます。
@@ -57,22 +57,17 @@ scripts/run.sh scenes/m0-basic.uniphys.json
 
 | ファイル | 内容 |
 | --- | --- |
-| `scenes/m0-basic.uniphys.json` | 基本形状、グループ、注視カメラ、照明の配置例 |
-| `scenes/m1-rigid.uniphys.json` | 鋼球の衝突と、「一体」グループのダンベルの回転。剛体だけなので、CPU でも実時間で動く |
 | `scenes/m1-unified.uniphys.json` | 同じ形の棒を2本並べ、端に鋼球を当てる。「一体」の棒は全体が回り、一体でない棒は当たった部品だけが飛ぶ |
-| `scenes/m1-rubber.uniphys.json` | 中心を少し外したゴム球の衝突。CPU では1秒に数ステップの、ごく遅いスロー再生になる |
+| `scenes/ck-elastic.uniphys.json` | ゴム球の衝突。運動量の合計が変わらないことを「確かめ」で見る。CPU ではごく遅いスロー再生になる |
 | `scenes/m2-blocks.uniphys.json` | 積み木に鉄球を当てて崩す（重力、摩擦、反発） |
 | `scenes/m2-pendulum.uniphys.json` | 5つ並んだ振り子。端の球が当たると、反対側の1つが上がる |
-| `scenes/m2-joints.uniphys.json` | 関節でつないだ人形、モーターで走る車、重りの付いた鎖 |
 | `scenes/m2-car.uniphys.json` | 白一色のシンプルな車。再生し、車をクリックして選んで、矢印キー（前後、左右）とスペースキー（ブレーキ）で操作する。前後のカメラの映像が右下に並ぶ |
 | `scenes/m2-quadruped.uniphys.json` | 白一色のシンプルな四足歩行ロボット。車と同じ操作で、歩いて向きを変える。頭のカメラの映像が右下に出る |
 | `scenes/m2-mannequin.uniphys.json` | 人の関節の可動範囲を持つ、白一色のシンプルなマネキン。関節を選び、再生中に「目指す角度」を変えると動く。左右の目の映像が右下に並ぶ |
 | `scenes/m2-lights.uniphys.json` | 形のまま光る照明（天井の板、輪、球）と、縁のぼけた影 |
 | `scenes/m2-indirect.uniphys.json` | 跳ね返った光（間接光）。白い箱と球に、赤と緑の壁の色が映る |
 | `scenes/m2-mirrors.uniphys.json` | つやと金属・鏡の面。金の球、銀の輪、ガラス球、奥の鏡に、周りの物と照明が映る |
-| `scenes/m2-slope.uniphys.json` | 斜面を滑る箱、転がる球・円柱・輪、摩擦で止まる箱 |
 | `scenes/m2-planets.uniphys.json` | 水星から火星までの軌道。1秒で約1か月進む。球の大きさだけ広げてある |
-| `scenes/m2-asteroids.uniphys.json` | 止まっていた小惑星が、互いの引力で近づいてぶつかる。2つは弾性体、1つは剛体。1秒で10分進む |
 | `scenes/m2-attraction.uniphys.json` | 同じ質量の弾性体の組と剛体の組が、互いの引力で同じように近づいてぶつかる |
 | `scenes/m2-rubber.uniphys.json` | 弾むゴム球、柔らかい台に落ちる鉄球、摩擦で止まるゴムの箱。10分の1のスロー |
 | `scenes/m2-auto.uniphys.json` | 鉄、木、柔らかいゴムの球を落とす。剛体と弾性体が自動で選ばれる。10分の1のスロー |
@@ -81,7 +76,6 @@ scripts/run.sh scenes/m0-basic.uniphys.json
 | `scenes/m4-rubber.uniphys.json` | 床を滑るゴムの箱と、摩擦の熱でできる跡 |
 | `scenes/m4-convection.uniphys.json` | 温まって昇る水 |
 | `scenes/m4-lava.uniphys.json` | 長さ 60 cm の岩の溝を流れ下り、冷えて粘る溶岩。熱で光る |
-| `scenes/m4-melting.uniphys.json` | 融けるガリウム |
 | `scenes/m4-gas.uniphys.json` | 気体を閉じ込めた筒の上で揺れるおもり |
 | `scenes/m5-magnet.uniphys.json` | 銅の輪の中を、ゆっくり落ちる磁石 |
 | `scenes/m5-charges.uniphys.json` | 帯電したゴムの玉と剛体の玉が、電気の力で引き合い、退け合う |

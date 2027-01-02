@@ -103,7 +103,7 @@ public sealed class SkillTests : IDisposable
         while (!File.Exists(Path.Combine(folder!.FullName, "UniPhys.slnx")))
             folder = folder.Parent;
         var setup = SceneSerializer.Load(Path.Combine(folder.FullName, "scenes", "learning", "follow-command-quadruped.uniphys-learn.json"), out _).Learning!;
-        var scene = SceneSerializer.Load(Path.Combine(folder.FullName, "scenes", "ck-walk.uniphys.json"), out _);
+        var scene = SceneSerializer.Load(Path.Combine(folder.FullName, "scenes", "m2-quadruped.uniphys.json"), out _);
         using var world = World(setup.Unit, setup);
         using var teacher = Trainers.Follower(Accelerator, world, LearningMethods.Ppo, 1);
         var (weights, statistics) = teacher.Export();

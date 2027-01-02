@@ -44,7 +44,7 @@ public class KernelPreparationTests
         using var devices = new ComputeDevices(true);
         using var tracer = new RayTracer(devices.AcceleratorFor(DeviceRole.Rendering), _ => null);
         tracer.PrepareSmoothing();
-        var path = Path.Combine(AppContext.BaseDirectory, "../../../../../scenes/mb-water-cone.uniphys.json");
+        var path = Path.Combine(AppContext.BaseDirectory, "../../../../../scenes/mb-water-spill.uniphys.json");
         var scene = UniPhys.Core.SceneSerializer.Load(path, out _);
         var before = KernelLoads.OnThisThread;
         tracer.Render(scene, Camera.Of(scene), 64, 36, smooth: true);

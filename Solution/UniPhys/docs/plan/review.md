@@ -9,6 +9,8 @@
 
 ## 動かして確かめること
 
+見本を整理した（2027-01-02）。下の表の古いファイル名は、次に読み替える。`m2-slope`→`ck-slope`、`m1-rigid`→`ck-collide`、`m1-rubber`→`ck-elastic`、`mb-conditions-water`→`mb-time-water`、`m4-melting`→`m4-heat`、`m2-asteroids`→`m2-attraction`、`ck-walk`→`m2-quadruped`、`mb-water-cone`→`mb-water-spill`、`m10-*` と `mc-hidden-light*`→見本の「学習の例」。`m0-basic` と `m2-joints` は消した。
+
 新しい版を取り込んだら、先に `build.bat` でビルドする。起動は `run.bat <シーンファイル>`（ビルドはしない。D-140）。
 
 | # | 何を | どう操作するか | 期待する見え方 | 状態 |
