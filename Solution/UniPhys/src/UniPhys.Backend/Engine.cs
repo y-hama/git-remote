@@ -143,6 +143,8 @@ public sealed class Engine : IDisposable
     private SimulationSession.EditHistory mainHistory = SimulationSession.EditHistory.Empty;
     /// <summary>掴んだ物に、フィックスした関節でつながった物を付いてこさせる計算。無ければ null。</summary>
     private JointPoser? poser;
+    private readonly Lazy<ComputeDevices> meterDevices = new(() => new(cpuOnly: true));
+    private LightMeter? meter;
 
     public Engine(ComputeDevices devices, MeshStore meshes, ILogger<Engine>? logger = null)
     {
@@ -150,6 +152,12 @@ public sealed class Engine : IDisposable
         this.devices = devices;
         Meshes = meshes;
         session = new(Scene.CreateForViewing(), scene => Worlds.Create(scene, devices.AcceleratorFor(DeviceRole.Physics), meshes));
+        // 光の確かめは、画面の描画と別の道具で測る（描画のスレッドと同じデバイスを同時に使わない）。
+        session.Light = (scene, camera, quantity) =>
+        {
+            meter ??= new(meterDevices.Value.AcceleratorFor(DeviceRole.Rendering), meshes.Find);
+            return meter.Measure(scene, camera, quantity);
+        };
         saved = session.Scene;
         renderDevice = devices.DeviceFor(DeviceRole.Rendering).Id;
         state = new(session.Scene, session.Revision, session.State, 0, 0, session.TimeStep, 1);
@@ -309,6 +317,9 @@ public sealed class Engine : IDisposable
         encoding.Join();
         learning?.Dispose();
         autonomy?.Dispose();
+        meter?.Dispose();
+        if (meterDevices.IsValueCreated)
+            meterDevices.Value.Dispose();
         session.Reset();
     }
 

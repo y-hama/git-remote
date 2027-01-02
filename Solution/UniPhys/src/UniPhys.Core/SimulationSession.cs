@@ -34,6 +34,8 @@ public sealed class SimulationSession(Scene scene, Func<Scene, IWorld>? build = 
     public Controls Controls { get; private set; }
     private IWorld? world;
     private CheckRunner? checks;
+    /// <summary>光の確かめを、カメラで測る手段（描画の側が与える）。</summary>
+    public Func<Scene, Guid, string, double?>? Light { get; set; }
     /// <summary>確かめの今の値。順はシーンの確かめと同じ。まだ動かしていなければ空。</summary>
     public IReadOnlyList<CheckPoint> CheckPoints => checks?.Points ?? [];
 
@@ -168,7 +170,7 @@ public sealed class SimulationSession(Scene scene, Func<Scene, IWorld>? build = 
             {
                 world = build?.Invoke(Scene);
                 world?.Operate(Controls);
-                checks = world is null || Scene.Checks.IsEmpty ? null : new(Scene);
+                checks = world is null || Scene.Checks.IsEmpty ? null : new(Scene, Light);
                 checks?.Add(0, world!.Look());
             }
             if (world?.Halt is not { } halt)
@@ -231,7 +233,9 @@ public sealed class SimulationSession(Scene scene, Func<Scene, IWorld>? build = 
         world?.Step();
         Step++;
         // 値を読むのにも時間がかかるので、1/240 秒より細かくは読まない。
-        if (checks is not null && Step % Math.Max(1, (long)(1.0 / 240 / TimeStep)) == 0)
+        // 値は、画面の時間で 1/240 秒ごとに取る（惑星や電子のように、時間倍率が大きく違うシーンでも同じ細かさになる）。
+        var every = TimeScale is > 1 or < 1e-3 ? TimeScale / 240 : 1.0 / 240;
+        if (checks is not null && Step % Math.Max(1, (long)(every / TimeStep)) == 0)
             checks.Add(Time, world!.Look());
         if (Halt is not null)
             Pause();

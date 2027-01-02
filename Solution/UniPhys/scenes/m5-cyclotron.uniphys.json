@@ -2,7 +2,19 @@
   "format": "uniphys-scene",
   "version": 1,
   "scale": "Normal",
-  "medium": {"kind": "Vacuum", "temperature": 288.15, "pressure": 101325, "density": 998.2, "viscosity": 0.001002, "flow": [0, 0, 0], "roughness": 0},
+  "medium": {
+    "kind": "Vacuum",
+    "temperature": 288.15,
+    "pressure": 101325,
+    "density": 998.2,
+    "viscosity": 0.001002,
+    "flow": [
+      0,
+      0,
+      0
+    ],
+    "roughness": 0
+  },
   "view": {
     "activeCamera": null,
     "showGrid": false,
@@ -345,5 +357,31 @@
     0,
     0
   ],
-  "timeScale": 1e-08
+  "timeScale": 1e-08,
+  "checks": [
+    {
+      "name": "遅い電子が1周する時間",
+      "target": "00000003-0000-0000-0000-000000000000",
+      "quantity": "periodX",
+      "formula": "",
+      "value": 3.09093e-08,
+      "basis": "Theory",
+      "source": "2つの輪の電流の場（ビオ–サバールの法則、中心で 1.156 mT）の中の運動を別に解いた値。中心から離れると場が弱く、周期が延びる",
+      "window": 0,
+      "from": 0,
+      "until": 0
+    },
+    {
+      "name": "速さが3倍の電子が1周する時間",
+      "target": "00000005-0000-0000-0000-000000000000",
+      "quantity": "periodX",
+      "formula": "",
+      "value": 3.16615e-08,
+      "basis": "Theory",
+      "source": "2つの輪の電流の場（ビオ–サバールの法則、中心で 1.156 mT）の中の運動を別に解いた値。中心から離れると場が弱く、周期が延びる",
+      "window": 0,
+      "from": 0,
+      "until": 0
+    }
+  ]
 }

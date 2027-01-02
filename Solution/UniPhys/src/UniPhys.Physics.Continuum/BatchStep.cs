@@ -420,6 +420,8 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
                         c.WI(whole + 2, manifold);
                         c.WI(whole + 3, flat ? 1 : 0);
                         c.WI(whole + 4, 0);
+                        if (Passes(c, count))
+                            continue;
                         count++;
                     }
                     if (points > 0)
@@ -429,6 +431,24 @@ internal static partial class BatchStep<T, TReal, TMemory> where T : unmanaged, 
         if (count > c.SI(c.At.CountWhole + MostContacts))
             c.SI(c.At.CountWhole + MostContacts, count);
         return count;
+    }
+
+    /// <summary>
+    /// 近づいているように見えても、回ることで軌道が曲がり、相手の面に届かない（届いても速さがほぼ無い）点。転がる輪の前の点などで、
+    /// 今の速さを延ばして「ぶつかる」と数えると、ブレーキをかけてしまう。曲がり（向心加速度の法線の成分）を入れた2次の式で、
+    /// 面に届く時の速さ √(v² − 2a×すき間) を求めて確かめる。
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool Passes(in BatchCell<T, TMemory> c, int contact)
+    {
+        var (at, whole) = (Contact(c, contact), ContactWhole(c, contact));
+        var closing = -Parting(c, contact, c.At.SpeedAt);
+        if (closing <= c.W(at + 8))
+            return false;
+        int a = BodyOf(c, c.WI(whole)), b = BodyOf(c, c.WI(whole + 1));
+        Vec3<T> wa = c.WV(c.At.SpeedAt + a * 6 + 3), wb = c.WV(c.At.SpeedAt + b * 6 + 3), ra = c.WV(at), rb = ra - Between(c, a, b);
+        var bend = Vec3<T>.Dot(Vec3<T>.Cross(wb, Vec3<T>.Cross(wb, rb)) - Vec3<T>.Cross(wa, Vec3<T>.Cross(wa, ra)), c.WV(at + 3));
+        return bend > T.Zero && closing * closing - N(2) * bend * c.W(at + 6) <= c.W(at + 8) * c.W(at + 8);
     }
 
     private static void Fail(in BatchCell<T, TMemory> c, BatchFailure failure) => c.SI(c.At.CountWhole + Failure, c.SI(c.At.CountWhole + Failure) | (int)failure);
