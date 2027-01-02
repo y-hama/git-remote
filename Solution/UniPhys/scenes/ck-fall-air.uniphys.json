@@ -10,6 +10,7 @@
   "view": {
     "activeCamera": null,
     "follow": true,
+    "followTarget": "c0000000-0000-0000-0000-000000000002",
     "showGrid": true,
     "showAxes": false,
     "ambientLight": false,
@@ -166,9 +167,9 @@
       "target": "c0000000-0000-0000-0000-000000000002",
       "quantity": "slant",
       "formula": "",
-      "value": 36,
+      "value": 54,
       "basis": "Measured",
-      "source": "同じ実験: 鉛直から 36±3°（原論文で確認）",
+      "source": "同じ実験: 水平から 36±3°（鉛直から 54°）。原論文の図1の軌跡で基準の向きを確認",
       "window": 1.5,
       "from": 1.5
     }

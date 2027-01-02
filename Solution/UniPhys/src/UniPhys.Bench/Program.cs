@@ -4,7 +4,7 @@ using UniPhys.Compute;
 using UniPhys.Core;
 using UniPhys.Learning;
 
-// 実機のデバイスと物理の計算の速さを調べ、結果を Markdown の表で出力する。`verify [格子の数]` で、物理の合格基準（docs/plan/M1.md）、`fluid [格子の数]` で流体の合格基準（docs/plan/M2.md）、`field` で電磁気の合格基準（docs/plan/M5.md）、`detail <シーンのファイル> [段階] [秒]` で計算の細かさごとの速さと誤差、`learning <計画のファイル> [ユニット数] [ppo|sac]` で、学習の計画の段階を順に学んで試す。`report [出力先]` で、正しさを確かめる1ページを作る。
+// 実機のデバイスと物理の計算の速さを調べ、結果を Markdown の表で出力する。`verify [格子の数]` で、物理の合格基準（docs/plan/M1.md）、`fluid [格子の数]` で流体の合格基準（docs/plan/M2.md）、`elastic [段階の数]` で弾性体の理論との差と計算量、`field` で電磁気の合格基準（docs/plan/M5.md）、`detail <シーンのファイル> [段階] [秒]` で計算の細かさごとの速さと誤差、`learning <計画のファイル> [ユニット数] [ppo|sac]` で、学習の計画の段階を順に学んで試す。`report [出力先]` で、正しさを確かめる1ページを作る。
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 // report [出力先]: 正しさを見るだけで確かめる1ページ（HTML）を作る。Solution/UniPhys で実行する
 if (args is ["report", ..])
@@ -25,6 +25,12 @@ if (args is ["fluid", ..])
 if (args is ["water", ..])
 {
     PhysicsVerification.RunWater(args.Length > 1 ? int.Parse(args[1]) : 16);
+    return;
+}
+// elastic [段階の数] [名前の一部]: 弾性体の、理論との差と計算量を、細かさを変えて測る
+if (args is ["elastic", ..])
+{
+    ElasticStudy.Run(args.Length > 1 ? int.Parse(args[1]) : 3, args.Length > 2 ? args[2] : "");
     return;
 }
 // detail <シーンのファイル> [いちばん細かい段階] [測る時間 s]: 細かさごとの速さと誤差を測る

@@ -698,7 +698,7 @@ public sealed class ViewApi(Engine engine) : ViewService.ViewServiceBase
             var view = e.Session.Scene.View;
             if (r.HasActiveCamera) view = view with { ActiveCamera = Mapping.ParseOptionalId(r.ActiveCamera) };
             if (r.HasShowGrid) view = view with { ShowGrid = r.ShowGrid };
-            if (r.HasFollow) view = view with { Follow = r.Follow };
+            if (r.HasFollow) view = view with { Follow = r.Follow, FollowTarget = r.Follow ? e.View.Selection : null };
             if (r.HasShowAxes) view = view with { ShowAxes = r.ShowAxes };
             if (r.HasAmbientLight) view = view with { AmbientLight = r.AmbientLight };
             if (r.HasIndirectLight) view = view with { IndirectLight = r.IndirectLight };
