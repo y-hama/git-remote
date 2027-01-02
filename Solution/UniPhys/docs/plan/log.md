@@ -347,3 +347,7 @@ Bench に `elastic` を足した。波・梁・柱は理論に収束し、接触
 ## 2027-01-02 刻みを減らせる幅の見積もり
 
 圧力だけを分ける方法の上限は、今の見本で 1.7〜3.3 倍。verification/elastic-timestep-2027-01-02.md。
+
+## 2027-01-02 圧力の波を分ける設計
+
+設計と条件を書いた。実装は未着手。verification/pressure-split-design-2027-01-02.md。
