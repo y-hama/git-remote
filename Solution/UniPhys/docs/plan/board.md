@@ -4,9 +4,9 @@
 
 ## 現在の目標
 
-**現実（理論か実測）と比べられる場面を増やす**（16 → 28 以上）。
+**水の場面に理論のある確かめを足す**。
 
-状態: 終了。**達成（29 場面）**。差と未確認も調べて直した。詳しくは [verification/truth-checks-2027-01-02.md](verification/truth-checks-2027-01-02.md)。
+状態: 終了。**達成**。詳しくは [verification/water-checks-2027-01-02.md](verification/water-checks-2027-01-02.md)。
 
 ## 次の一手
 
