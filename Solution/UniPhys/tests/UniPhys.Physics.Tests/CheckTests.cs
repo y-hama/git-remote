@@ -38,9 +38,9 @@ public sealed class CheckTests(ITestOutputHelper output) : IDisposable
         return points;
     }
 
-    /// <summary>水の底に沈んだ球を底が支える力は、重さから水の浮力を引いた値。格子の切り方で 2.5% までずれる。</summary>
+    /// <summary>水の底に沈んだ球を底が支える力は、重さから水の浮力を引いた値。床に触れた下面も水圧を受ける。</summary>
     [Fact]
-    public void A_sunk_ball_is_supported_by_its_weight_less_buoyancy() => Assert.InRange(Run(Sample("ck-sunk"), 1.6)[0].Error!.Value, -0.03, 0.03);
+    public void A_sunk_ball_is_supported_by_its_weight_less_buoyancy() => Assert.InRange(Run(Sample("ck-sunk"), 1.6)[0].Error!.Value, -0.005, 0.005);
 
     /// <summary>卓球の球の落ちる速さは、抗力と重さのつり合いの速さになる。</summary>
     [Fact]

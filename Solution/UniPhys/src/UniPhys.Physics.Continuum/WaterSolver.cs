@@ -1969,8 +1969,44 @@ public sealed partial class WaterSolver<T, TReal> : IFluidSolver where T : unman
                     gap.Upper += Unit(axis) * -Component(gap.Upper, axis);
             }
             gap.Side = gap.Lower + gap.Upper * -T.One;
+            ShareMover(ref gap, size, rules, solids, x, y, z);
             solids.Gaps[i] = gap;
         }
+    }
+
+    /// <summary>
+    /// 動く固体と動かない固体が同じ格子にある時は、動く方の表面の分を、その固体だけがある時の形から求め、残りを動かない方に渡す。
+    /// 面は、隣が動く固体に塞がれている時だけ閉じる。動かない固体の側の面まで閉じると、底に置いた物の下の面が圧力を受けず、
+    /// 浮力が格子の切り方で 2 割近く足りなくなる。
+    /// </summary>
+    private static void ShareMover(ref WaterGap<T> gap, WaterSpan size, WaterRules<T> rules, WaterSolids<T> solids, int x, int y, int z)
+    {
+        if (Vec3<T>.Dot(gap.Rest, gap.Rest) == T.Zero && Vec3<T>.Dot(gap.RestHead, gap.RestHead) == T.Zero)
+            return;
+        var (first, second) = (solids.Motions[gap.Body].Moves == 1, solids.Motions[gap.Other].Moves == 1);
+        if (first == second || (first ? gap.Body : gap.Other) >= 63)
+            return;
+        var mover = first ? gap.Body : gap.Other;
+        var (alone, half, volume) = (1L << mover, TReal.From(0.5), T.Zero);
+        var center = new Vec3<T>(TReal.From(x) + half, TReal.From(y) + half, TReal.From(z) + half);
+        for (var k = 0; k < Parts; k++)
+            volume += Opening(solids, rules, alone, center + Unit(2) * (Part(k) - half), 0, 1);
+        volume /= TReal.From(Parts);
+        var (lower, upper) = (new Vec3<T>(), new Vec3<T>());
+        for (var axis = 0; axis < 3; axis++)
+        {
+            int u = (axis + 1) % 3, v = (axis + 2) % 3;
+            int below = Neighbor(rules, x, y, z, axis, -1), above = Neighbor(rules, x, y, z, axis, 1);
+            // 隣の Volume と Body は、この計算では書き換わらない。
+            if (below < 0 || solids.Gaps[below].Volume > T.Zero || solids.Gaps[below].Body != mover)
+                lower += Unit(axis) * Opening(solids, rules, alone, center - Unit(axis) * half, u, v);
+            if (above < 0 || solids.Gaps[above].Volume > T.Zero || solids.Gaps[above].Body != mover)
+                upper += Unit(axis) * Opening(solids, rules, alone, center + Unit(axis) * half, u, v);
+        }
+        var side = lower + upper * -T.One;
+        var head = new Vec3<T>(volume, volume, volume) + (lower + upper) * -half;
+        gap.Rest = first ? gap.Side + side * -T.One : side;
+        gap.RestHead = first ? new Vec3<T>(gap.Volume, gap.Volume, gap.Volume) + (gap.Lower + gap.Upper) * -half + head * -T.One : head;
     }
 
     /// <summary>面や体積のうち固体の外にある割合を求める時に、1辺を分ける数。</summary>
