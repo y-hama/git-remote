@@ -848,6 +848,9 @@ public sealed class Engine : IDisposable
         public void SaveStill(string path, int width, int height, int samples)
         {
             var s = View;
+            // 学んだ動きで動いている体は、画面と同じく、今の姿勢で撮る。
+            if (engine.autonomy?.Placed is { } self)
+                s = s with { Shown = self with { View = s.Scene.View }, World = null };
             var output = Begin(OutputKind.Still, path);
             var camera = Camera.Of(s.Shown).Contain(s.Width, s.Height, (double)width / height);
             LargeImage? image = null;
