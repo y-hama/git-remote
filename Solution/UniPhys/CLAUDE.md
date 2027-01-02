@@ -1,6 +1,6 @@
 # UniPhys 作業の入口（AIエージェント向け）
 
-1. [docs/plan/board.md](docs/plan/board.md) の「現在地」を読む。次にやることはここに書いてある。
+1. [docs/plan/board.md](docs/plan/board.md) の「現在の目標」と「次の一手」を読む。
 2. [docs/Project.md](docs/Project.md) を最初から読む。**唯一の正本**であり、他の文書と食い違えば Project.md が正しい。
 3. [docs/plan/README.md](docs/plan/README.md) の手順で作業する（再開、着手、中断、完了、ブランチ）。
 4. 担当タスクが参照する [docs/specification/](docs/specification/README.md) の仕様を読む。

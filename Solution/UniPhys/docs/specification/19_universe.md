@@ -2,7 +2,7 @@
 
 > **対象外（版 3.0、Project.md D-253）。** この機能は今のアプリには無い。以下は版 2 の記録。
 
-対応する Project.md は §4.6（FLRW 背景）。合格基準は [M8.md](../plan/M8.md) の N-11。M8-T06 の範囲を書く。
+対応する Project.md は §4.6（FLRW 背景）。合格基準は [M8.md](../plan/archive/M8.md) の N-11。M8-T06 の範囲を書く。
 
 ## 一様な膨張（`Cosmology`）
 
