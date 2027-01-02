@@ -27,6 +27,8 @@ public struct ShapeData
     public float ReachSquared;
     /// <summary>透明な物体の屈折率。不透明なら 0。</summary>
     public float Index;
+    /// <summary>1 なら流体。固体と重なる所では、固体が優先する（<see cref="Media"/>）。</summary>
+    public int Fluid;
     /// <summary>透明な物体の中で、光が長さ1を進む間に減る割合（指数の係数）。赤・緑・青の順。</summary>
     public Float3 Absorption;
     /// <summary>不透明な面の仕上げ。</summary>

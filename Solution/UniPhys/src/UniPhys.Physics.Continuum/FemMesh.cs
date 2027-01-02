@@ -1,4 +1,4 @@
-using UniPhys.Core;
+﻿using UniPhys.Core;
 
 namespace UniPhys.Physics.Continuum;
 
@@ -14,7 +14,7 @@ public sealed record FemMesh(Vector3D[] Points, int[] Cells)
 
     /// <summary>
     /// 形から網目を作る。囲む直方体を幅 h 以下の格子に分け、半分以上が形の中にある格子を要素にして、外側の節点を表面へ寄せる。
-    /// 寄せると要素がつぶれる所は、つぶれない所まで戻す。形はどんなものでも、表面までの距離と向きが分かればよい。
+    /// 寄せると要素がつぶれる所があれば、表面に1層を足して、外側の節点をすべて表面に置く（<see cref="Layered"/>）。形はどんなものでも、表面までの距離と向きが分かればよい。
     /// </summary>
     /// <param name="look">点から表面までの符号付きの距離（外側が正）と、外向きの単位法線。</param>
     public static FemMesh From(Func<Vector3D, (double Distance, Vector3D Normal)> look, Vector3D min, Vector3D max, double h)
@@ -67,20 +67,9 @@ public sealed record FemMesh(Vector3D[] Points, int[] Cells)
 
         var aim = points.ToArray();
         foreach (var n in surface)
-            for (var turn = 0; turn < 4; turn++)
-            {
-                var (distance, normal) = look(aim[n]);
-                aim[n] -= normal * distance;
-            }
+            aim[n] = Onto(look, aim[n], 4);
         // 表面の節点を寄せ、内側の節点は辺でつながる節点の平均へならす。
-        var neighbors = Enumerable.Range(0, points.Count).Select(_ => new HashSet<int>()).ToArray();
-        for (var e = 0; e < cells.Count / 8; e++)
-            for (var a = 0; a < 8; a++)
-            {
-                var (p, q, r) = Frames[a];
-                foreach (var b in new[] { p, q, r })
-                    neighbors[cells[8 * e + a]].Add(cells[8 * e + b]);
-            }
+        var neighbors = Neighbors(points.Count, cells);
         var moved = points.ToArray();
         foreach (var n in surface)
             moved[n] = aim[n];
@@ -96,21 +85,101 @@ public sealed record FemMesh(Vector3D[] Points, int[] Cells)
         {
             var bad = new HashSet<int>();
             for (var e = 0; e < cells.Count / 8; e++)
-                for (var a = 0; a < 8; a++)
-                {
-                    var (p, q, r) = Frames[a];
-                    var o = Now(cells[8 * e + a]);
-                    Vector3D u = Now(cells[8 * e + p]) - o, v = Now(cells[8 * e + q]) - o, w = Now(cells[8 * e + r]) - o;
-                    if (Vector3D.Dot(u, Vector3D.Cross(v, w)) < Quality * u.Length * v.Length * w.Length)
-                        for (var b = 0; b < 8; b++)
-                            bad.Add(cells[8 * e + b]);
-                }
+                if (Crushed(cells, e, Now))
+                    for (var b = 0; b < 8; b++)
+                        bad.Add(cells[8 * e + b]);
             if (bad.Count == 0)
                 break;
             foreach (var n in bad)
                 share[n] = turn < 8 ? share[n] * 0.6 : 0;
         }
+        // 表面の節点を戻した所は、形が表面から出入りする（丸い形では、接触の固さが大きくずれる）。表面に1層を足して作り直す。
+        var off = surface.Any(n => share[n] < 1 && Math.Abs(look(Now(n)).Distance) > 0.01 * h);
+        if (off && Layered(look, points, cells, [.. faces.Values.Where(f => f.Count == 1).Select(f => f.Nodes)], aim) is { } layered)
+            return layered;
         return new([.. Enumerable.Range(0, points.Count).Select(Now)], [.. cells]);
+    }
+
+    /// <summary>
+    /// 格子の表面に要素を1層足し、外側の節点をすべて形の表面に置く。格子の段の角は、1つの要素の2つの面がどちらも表面になるとつぶれるが、
+    /// 層を足すと、どの要素も表面の面が1つだけになる。外側の節点は表面に沿ってならし（形の角は動かさない）、内側の節点は周りの平均に置く。
+    /// それでもつぶれる要素があれば null。
+    /// </summary>
+    private static FemMesh? Layered(Func<Vector3D, (double Distance, Vector3D Normal)> look, List<Vector3D> points, List<int> core, int[][] faces, Vector3D[] aim)
+    {
+        var surface = faces.SelectMany(f => f).Distinct().Order().ToArray();
+        var around = surface.ToDictionary(n => n, _ => new HashSet<int>());
+        foreach (var face in faces)
+            for (var a = 0; a < 4; a++)
+            {
+                around[face[a]].Add(face[(a + 1) % 4]);
+                around[face[(a + 1) % 4]].Add(face[a]);
+            }
+        var at = aim.ToList();
+        var smooth = surface.Where(n => around[n].All(m => Vector3D.Dot(look(aim[n]).Normal, look(aim[m]).Normal) > 0.7)).ToArray();
+        var skin = aim.ToArray();
+        for (var turn = 0; turn < 30; turn++)
+            foreach (var n in smooth)
+                skin[n] = Onto(look, around[n].Aggregate(new Vector3D(), (sum, m) => sum + skin[m]) * (1.0 / around[n].Count), 2);
+
+        var outer = new Dictionary<int, int>();
+        var cells = new List<int>(core);
+        foreach (var n in surface)
+        {
+            outer[n] = at.Count;
+            at.Add(skin[n]);
+            at[n] = points[n];
+        }
+        foreach (var face in faces)
+        {
+            cells.AddRange(face);
+            cells.AddRange(face.Select(n => outer[n]));
+        }
+        var neighbors = Neighbors(at.Count, cells);
+        for (var turn = 0; turn < 30; turn++)
+            for (var n = 0; n < points.Count; n++)
+                at[n] = neighbors[n].Aggregate(new Vector3D(), (sum, m) => sum + at[m]) * (1.0 / neighbors[n].Count);
+        for (var e = 0; e < cells.Count / 8; e++)
+            if (Crushed(cells, e, n => at[n]))
+                return null;
+        return new([.. at], [.. cells]);
+    }
+
+    private static Vector3D Onto(Func<Vector3D, (double Distance, Vector3D Normal)> look, Vector3D p, int turns)
+    {
+        for (var turn = 0; turn < turns; turn++)
+        {
+            var (distance, normal) = look(p);
+            p -= normal * distance;
+        }
+        return p;
+    }
+
+    /// <summary>節点ごとの、要素の辺でつながる節点。</summary>
+    private static HashSet<int>[] Neighbors(int count, List<int> cells)
+    {
+        var neighbors = Enumerable.Range(0, count).Select(_ => new HashSet<int>()).ToArray();
+        for (var e = 0; e < cells.Count / 8; e++)
+            for (var a = 0; a < 8; a++)
+            {
+                var (p, q, r) = Frames[a];
+                foreach (var b in new[] { p, q, r })
+                    neighbors[cells[8 * e + a]].Add(cells[8 * e + b]);
+            }
+        return neighbors;
+    }
+
+    private static bool Crushed(List<int> cells, int e, Func<int, Vector3D> at)
+    {
+        for (var a = 0; a < 8; a++)
+        {
+            var (p, q, r) = Frames[a];
+            var o = at(cells[8 * e + a]);
+            Vector3D u = at(cells[8 * e + p]) - o, v = at(cells[8 * e + q]) - o, w = at(cells[8 * e + r]) - o;
+            if (!(Vector3D.Dot(u, Vector3D.Cross(v, w)) >= Quality * u.Length * v.Length * w.Length))
+                return true;
+        }
+        return false;
     }
 
     /// <summary>網目が占める体積。</summary>

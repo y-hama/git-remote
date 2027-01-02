@@ -25,6 +25,44 @@
       "fov": 0.785
     }
   },
+  "checks": [
+    {
+      "name": "ゴムの玉（＋）の速さ（静電気の力）",
+      "target": "00000071-0000-0000-0000-000000000000",
+      "quantity": "speed",
+      "formula": "accelSpeed",
+      "value": 0.01811577194708734,
+      "basis": "Theory",
+      "source": "クーロンの法則 k = 8.98755e9（CODATA 2018）から a = 0.0181158 m/s²。動く距離が小さい 0.4 s まで",
+      "window": 0,
+      "from": 0,
+      "until": 0.4
+    },
+    {
+      "name": "剛体の玉（＋）の速さ（静電気の力）",
+      "target": "00000073-0000-0000-0000-000000000000",
+      "quantity": "speed",
+      "formula": "accelSpeed",
+      "value": 0.017793560302732866,
+      "basis": "Theory",
+      "source": "クーロンの法則 k = 8.98755e9（CODATA 2018）から a = 0.0177936 m/s²。動く距離が小さい 0.4 s まで",
+      "window": 0,
+      "from": 0,
+      "until": 0.4
+    },
+    {
+      "name": "退け合うゴムの玉（＋）の速さ（静電気の力）",
+      "target": "00000075-0000-0000-0000-000000000000",
+      "quantity": "speed",
+      "formula": "accelSpeed",
+      "value": 0.01605721566692118,
+      "basis": "Theory",
+      "source": "クーロンの法則 k = 8.98755e9（CODATA 2018）から a = 0.0160572 m/s²。動く距離が小さい 0.4 s まで",
+      "window": 0,
+      "from": 0,
+      "until": 0.4
+    }
+  ],
   "nodes": [
     {
       "type": "object",

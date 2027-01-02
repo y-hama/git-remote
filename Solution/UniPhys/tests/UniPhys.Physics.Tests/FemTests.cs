@@ -1,4 +1,4 @@
-using UniPhys.Compute;
+﻿using UniPhys.Compute;
 using UniPhys.Core;
 using UniPhys.Physics;
 using UniPhys.Physics.Continuum;
@@ -105,6 +105,17 @@ public class FemTests
         var start = solver.Energy();
         solver.RunUntil(0.5);
         Assert.InRange(solver.Energy() / start, 0.98, 1.02);
+    }
+
+    /// <summary>丸い形の網目は、表面の節点がすべて形の表面に乗る。出入りがあると、接触の固さが大きくずれる。</summary>
+    [Theory]
+    [InlineData(8)]
+    [InlineData(12)]
+    public void The_surface_of_a_round_mesh_lies_on_the_shape(int cells)
+    {
+        var h = R / cells;
+        var mesh = FemMesh.From(p => (p.Length - R, p * (1 / Math.Max(p.Length, 1e-9))), new(-R, -R, -R), new(R, R, R), h);
+        Assert.All(new FemSkin(mesh.Cells).Nodes, n => Assert.InRange(mesh.Points[n].Length - R, -1e-6, 1e-6));
     }
 
     /// <summary>水に沈めた球の動き出しの加速度は、広い水の中の理論 (ρ水 − ρ球) g / (ρ球 + ρ水/2) に近い。軽い球は浮き、重い球は沈む。</summary>

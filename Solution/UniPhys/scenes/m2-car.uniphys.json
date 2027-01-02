@@ -35,6 +35,20 @@
       "fov": 0.7853981633974483
     }
   },
+  "checks": [
+    {
+      "name": "車を支える力の合計 = 重さ",
+      "target": "a0000002-0000-0000-0000-000000000065",
+      "quantity": "groundForce",
+      "formula": "weight",
+      "value": 0,
+      "basis": "Exact",
+      "source": "力の釣り合い: 静止した車の車輪が支える力の合計 = 重さ − 空気の浮力",
+      "window": 1,
+      "from": 1,
+      "until": 0
+    }
+  ],
   "nodes": [
     {
       "type": "object",

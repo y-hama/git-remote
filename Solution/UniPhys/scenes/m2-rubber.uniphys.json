@@ -25,6 +25,20 @@
       "fov": 0.785
     }
   },
+  "checks": [
+    {
+      "name": "ゴム球の落ちる速さ",
+      "target": "00000002-0000-0000-0000-000000000000",
+      "quantity": "speed",
+      "formula": "accelSpeed",
+      "value": 9.80665,
+      "basis": "Theory",
+      "source": "自由落下 v = g t（当たる前の 0.22 s まで。空気抵抗は重さの 0.1% 未満として省く）",
+      "window": 0,
+      "from": 0,
+      "until": 0.22
+    }
+  ],
   "nodes": [
     {
       "type": "object",

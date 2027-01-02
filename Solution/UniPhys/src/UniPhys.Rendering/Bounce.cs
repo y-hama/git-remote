@@ -113,8 +113,8 @@ public sealed partial class RayTracer
             {
                 ref var shape = ref shapes[id];
                 length += hit.T;
-                if (inside >= 0)
-                    left = left.Times(shapes[inside].Remaining(hit.T));
+                if (Media.Current(inside) is var medium and >= 0)
+                    left = left.Times(shapes[medium].Remaining(hit.T));
                 var (n, shade) = Facing(hit, d);
                 if (Float3.Dot(shade, d) >= 0f)
                     shade = n;
@@ -128,12 +128,11 @@ public sealed partial class RayTracer
                 else if (shape.Index != 0f)
                 {
                     // 反射と屈折のどちらを追うかを、その割合の確率で選ぶ。
-                    var leaves = id == inside;
-                    var (from, to) = (inside >= 0 ? shapes[inside].Index : 1f, leaves ? 1f : shape.Index);
+                    var (from, to, through) = Media.Cross(inside, id, shapes);
                     var back = u < Optics.Reflectance(-Float3.Dot(shade, d), from, to);
                     mirrored = 0;
                     d = back ? Optics.Reflected(d, shade, n) : Optics.Refracted(d, shade, from / to);
-                    inside = back ? inside : leaves ? -1 : id;
+                    inside = back ? inside : through;
                     start = Leave(p, d, length, camera);
                 }
                 else if (shape.HeatX > 0 && shape.Glow == 0f || shape.Gamma != 0f)

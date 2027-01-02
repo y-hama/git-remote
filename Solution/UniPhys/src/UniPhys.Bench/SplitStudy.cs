@@ -41,7 +41,7 @@ internal static class SplitStudy
         foreach (var c in cases.Where(c => c.Name.Contains(only, StringComparison.Ordinal)))
             foreach (var poisson in new[] { 0.3, 0.4999 })
                 for (var level = 0; level < levels; level++)
-                    foreach (var mesh in new[] { true, false })
+                    foreach (var mesh in Environment.GetEnvironmentVariable("MESH") == "1" ? [true] : new[] { true, false })
                     {
                         var cells = c.Coarsest << level;
                         var material = Scenarios.Rubber with { Poisson = poisson };

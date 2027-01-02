@@ -37,6 +37,9 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
 
     private const int CpuBlockSize = 256;
 
+    /// <summary>置いた形の流体を、容器に重ねるために広げる幅の、注視距離に対する比。面の上から次の区間を始める時のずらし幅より大きくする。</summary>
+    private const double TouchMargin = 1e-3;
+
     /// <summary>1本の光線をたどる区間の数の上限。向かい合った鏡のように、光がほとんど弱まらない時に打ち切る。</summary>
     private const int MostCrossings = 64;
 
@@ -380,6 +383,7 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
                 var left = looks.Vector("transmission");
                 double Loss(double share) => -Math.Log(Math.Clamp(share, 1e-30, 1)) * camera.Focus;
                 (data.Index, data.Absorption) = ((float)looks.Real("index"), Float3.From(new(Loss(left.X), Loss(left.Y), Loss(left.Z))));
+                data.Fluid = node.Trait(TraitKeys.Dynamics)?.Text("model") == "fluid" ? 1 : 0;
             }
             else if (looks?.Text("finish") is "glossy" or "metal" && !shines)
                 (data.Finish, data.Coat) = (looks.Text("finish") == "metal" ? SurfaceFinish.Metal : SurfaceFinish.Glossy, (float)looks.Real("coatIndex"));
@@ -461,6 +465,10 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
                     break;
             }
             half = new(half.X * scale.X, half.Y * scale.Y, half.Z * scale.Z);
+            // 計算の前の流体は置いた形のままで、容器の面とぴったり重なる。同じ所の2つの面はどちらに先に当たるか決まらないので、
+            // 流体をわずかに広げて固体の中へ入れる（重なる所は固体が優先する）。水面などの位置のずれは、注視距離の 0.1%。
+            if (data.Fluid != 0 && !made)
+                half += Vector3D.One * (camera.Focus * TouchMargin);
             if (shines)
                 Shine(own, data, pose, half, firstTriangle, faces);
             if (node.Id == camera.Owner)
@@ -822,8 +830,8 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
                 continue;
             }
             length += hit.T;
-            if (inside >= 0)
-                left = left.Times(shapes[inside].Remaining(hit.T));
+            if (Media.Current(inside) is var medium and >= 0)
+                left = left.Times(shapes[medium].Remaining(hit.T));
             var (n, shade) = Facing(hit, d);
             if (Float3.Dot(shade, d) >= 0f)
                 shade = n;
@@ -891,12 +899,10 @@ public sealed partial class RayTracer(Accelerator accelerator, Func<string, Mesh
                 start = Leave(p, d, length, camera);
                 continue;
             }
-            var leaves = id == inside;
-            var (from, to) = (inside >= 0 ? shapes[inside].Index : 1f, leaves ? 1f : shapes[id].Index);
+            var (from, to, through) = Media.Cross(inside, id, shapes);
             var reflectance = Optics.Reflectance(-Float3.Dot(shade, d), from, to);
             var back = Optics.Reflected(d, shade, n);
             var on = Optics.Refracted(d, shade, from / to);
-            var through = leaves ? -1 : id;
             // 透明な面の先の光源は、ハイライトに数えていないので、光る面の色を足す。
             hide = ShowLamps;
             var reflects = reflectance > 0.5f;
