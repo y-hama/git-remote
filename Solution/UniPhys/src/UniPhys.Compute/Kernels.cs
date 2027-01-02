@@ -1,4 +1,5 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using ILGPU;
 using ILGPU.Runtime;
@@ -20,10 +21,12 @@ public static class Kernels
             ? (index, a1) => Run(index.X, i => kernel(i, a1))
             : accelerator.LoadStable<T1>(kernel));
         var name = Name(kernel);
+        var (block, bytes) = Shape(kernel);
         return (index, a1) =>
         {
             if (index.X <= 0)
                 return;
+            WorkMeter.Current?.Add(name, (double)index.X * Items(block, a1), bytes);
             if (KernelProbe.Current is not { } probe)
                 run(index, a1);
             else
@@ -40,10 +43,12 @@ public static class Kernels
             ? (index, a1, a2) => Run(index.X, i => kernel(i, a1, a2))
             : accelerator.LoadStable<T1, T2>(kernel));
         var name = Name(kernel);
+        var (block, bytes) = Shape(kernel);
         return (index, a1, a2) =>
         {
             if (index.X <= 0)
                 return;
+            WorkMeter.Current?.Add(name, (double)index.X * Items(block, a1), bytes);
             if (KernelProbe.Current is not { } probe)
                 run(index, a1, a2);
             else
@@ -60,10 +65,12 @@ public static class Kernels
             ? (index, a1, a2, a3) => Run(index.X, i => kernel(i, a1, a2, a3))
             : accelerator.LoadStable<T1, T2, T3>(kernel));
         var name = Name(kernel);
+        var (block, bytes) = Shape(kernel);
         return (index, a1, a2, a3) =>
         {
             if (index.X <= 0)
                 return;
+            WorkMeter.Current?.Add(name, (double)index.X * Items(block, a1), bytes);
             if (KernelProbe.Current is not { } probe)
                 run(index, a1, a2, a3);
             else
@@ -80,10 +87,12 @@ public static class Kernels
             ? (index, a1, a2, a3, a4) => Run(index.X, i => kernel(i, a1, a2, a3, a4))
             : accelerator.LoadStable<T1, T2, T3, T4>(kernel));
         var name = Name(kernel);
+        var (block, bytes) = Shape(kernel);
         return (index, a1, a2, a3, a4) =>
         {
             if (index.X <= 0)
                 return;
+            WorkMeter.Current?.Add(name, (double)index.X * Items(block, a1), bytes);
             if (KernelProbe.Current is not { } probe)
                 run(index, a1, a2, a3, a4);
             else
@@ -100,10 +109,12 @@ public static class Kernels
             ? (index, a1, a2, a3, a4, a5) => Run(index.X, i => kernel(i, a1, a2, a3, a4, a5))
             : accelerator.LoadStable<T1, T2, T3, T4, T5>(kernel));
         var name = Name(kernel);
+        var (block, bytes) = Shape(kernel);
         return (index, a1, a2, a3, a4, a5) =>
         {
             if (index.X <= 0)
                 return;
+            WorkMeter.Current?.Add(name, (double)index.X * Items(block, a1), bytes);
             if (KernelProbe.Current is not { } probe)
                 run(index, a1, a2, a3, a4, a5);
             else
@@ -120,10 +131,12 @@ public static class Kernels
             ? (index, a1, a2, a3, a4, a5, a6) => Run(index.X, i => kernel(i, a1, a2, a3, a4, a5, a6))
             : accelerator.LoadStable<T1, T2, T3, T4, T5, T6>(kernel));
         var name = Name(kernel);
+        var (block, bytes) = Shape(kernel);
         return (index, a1, a2, a3, a4, a5, a6) =>
         {
             if (index.X <= 0)
                 return;
+            WorkMeter.Current?.Add(name, (double)index.X * Items(block, a1), bytes);
             if (KernelProbe.Current is not { } probe)
                 run(index, a1, a2, a3, a4, a5, a6);
             else
@@ -140,10 +153,12 @@ public static class Kernels
             ? (index, a1, a2, a3, a4, a5, a6, a7) => Run(index.X, i => kernel(i, a1, a2, a3, a4, a5, a6, a7))
             : accelerator.LoadStable<T1, T2, T3, T4, T5, T6, T7>(kernel));
         var name = Name(kernel);
+        var (block, bytes) = Shape(kernel);
         return (index, a1, a2, a3, a4, a5, a6, a7) =>
         {
             if (index.X <= 0)
                 return;
+            WorkMeter.Current?.Add(name, (double)index.X * Items(block, a1), bytes);
             if (KernelProbe.Current is not { } probe)
                 run(index, a1, a2, a3, a4, a5, a6, a7);
             else
@@ -160,10 +175,12 @@ public static class Kernels
             ? (index, a1, a2, a3, a4, a5, a6, a7, a8) => Run(index.X, i => kernel(i, a1, a2, a3, a4, a5, a6, a7, a8))
             : accelerator.LoadStable<T1, T2, T3, T4, T5, T6, T7, T8>(kernel));
         var name = Name(kernel);
+        var (block, bytes) = Shape(kernel);
         return (index, a1, a2, a3, a4, a5, a6, a7, a8) =>
         {
             if (index.X <= 0)
                 return;
+            WorkMeter.Current?.Add(name, (double)index.X * Items(block, a1), bytes);
             if (KernelProbe.Current is not { } probe)
                 run(index, a1, a2, a3, a4, a5, a6, a7, a8);
             else
@@ -180,10 +197,12 @@ public static class Kernels
             ? (index, a1, a2, a3, a4, a5, a6, a7, a8, a9) => Run(index.X, i => kernel(i, a1, a2, a3, a4, a5, a6, a7, a8, a9))
             : accelerator.LoadStable<T1, T2, T3, T4, T5, T6, T7, T8, T9>(kernel));
         var name = Name(kernel);
+        var (block, bytes) = Shape(kernel);
         return (index, a1, a2, a3, a4, a5, a6, a7, a8, a9) =>
         {
             if (index.X <= 0)
                 return;
+            WorkMeter.Current?.Add(name, (double)index.X * Items(block, a1), bytes);
             if (KernelProbe.Current is not { } probe)
                 run(index, a1, a2, a3, a4, a5, a6, a7, a8, a9);
             else
@@ -200,10 +219,12 @@ public static class Kernels
             ? (index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10) => Run(index.X, i => kernel(i, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10))
             : accelerator.LoadStable<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10>(kernel));
         var name = Name(kernel);
+        var (block, bytes) = Shape(kernel);
         return (index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10) =>
         {
             if (index.X <= 0)
                 return;
+            WorkMeter.Current?.Add(name, (double)index.X * Items(block, a1), bytes);
             if (KernelProbe.Current is not { } probe)
                 run(index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10);
             else
@@ -220,10 +241,12 @@ public static class Kernels
             ? (index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11) => Run(index.X, i => kernel(i, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11))
             : accelerator.LoadStable<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11>(kernel));
         var name = Name(kernel);
+        var (block, bytes) = Shape(kernel);
         return (index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11) =>
         {
             if (index.X <= 0)
                 return;
+            WorkMeter.Current?.Add(name, (double)index.X * Items(block, a1), bytes);
             if (KernelProbe.Current is not { } probe)
                 run(index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
             else
@@ -240,10 +263,12 @@ public static class Kernels
             ? (index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12) => Run(index.X, i => kernel(i, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12))
             : accelerator.LoadStable<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12>(kernel));
         var name = Name(kernel);
+        var (block, bytes) = Shape(kernel);
         return (index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12) =>
         {
             if (index.X <= 0)
                 return;
+            WorkMeter.Current?.Add(name, (double)index.X * Items(block, a1), bytes);
             if (KernelProbe.Current is not { } probe)
                 run(index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12);
             else
@@ -260,10 +285,12 @@ public static class Kernels
             ? (index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13) => Run(index.X, i => kernel(i, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13))
             : accelerator.LoadStable<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13>(kernel));
         var name = Name(kernel);
+        var (block, bytes) = Shape(kernel);
         return (index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13) =>
         {
             if (index.X <= 0)
                 return;
+            WorkMeter.Current?.Add(name, (double)index.X * Items(block, a1), bytes);
             if (KernelProbe.Current is not { } probe)
                 run(index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13);
             else
@@ -280,10 +307,12 @@ public static class Kernels
             ? (index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14) => Run(index.X, i => kernel(i, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14))
             : accelerator.LoadStable<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14>(kernel));
         var name = Name(kernel);
+        var (block, bytes) = Shape(kernel);
         return (index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14) =>
         {
             if (index.X <= 0)
                 return;
+            WorkMeter.Current?.Add(name, (double)index.X * Items(block, a1), bytes);
             if (KernelProbe.Current is not { } probe)
                 run(index, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14);
             else
@@ -294,6 +323,14 @@ public static class Kernels
             }
         };
     }
+
+    /// <summary>区画を受け持つカーネルか（名前が Block で終わる）と、要素1つで読み書きする配列の大きさの合計。</summary>
+    private static (bool Block, double Bytes) Shape(Delegate kernel) => (kernel.Method.Name.EndsWith("Block", StringComparison.Ordinal),
+        kernel.Method.GetParameters().Select(p => p.ParameterType)
+            .Where(t => t.IsGenericType && t.GetGenericTypeDefinition() == typeof(ArrayView<>))
+            .Sum(t => (int)typeof(Unsafe).GetMethod(nameof(Unsafe.SizeOf))!.MakeGenericMethod(t.GetGenericArguments()[0]).Invoke(null, null)!));
+
+    private static int Items<T>(bool block, T first) => !block ? 1 : first switch { int size => size, IPerThread span => span.Items, _ => 1 };
 
     private static string Name(Delegate kernel) => $"{kernel.Method.DeclaringType?.Name.Split('`')[0]}.{kernel.Method.Name}";
 

@@ -590,6 +590,9 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidBodies
             .Select(c => new Pair(c.A, c.B, c.Speed * step + touch * c.Scale, Math.Max(1e-9 * c.Speed, 0.04 * Math.Sqrt(c.Scale * c.Pull))))]);
     }
 
+    /// <summary>計算量の目安に使う、物体1つ（位置、向き、速度、角速度）と触れた点1つ（位置、向き、すき間、力）の大きさ。</summary>
+    private const int BodyBytes = 13 * sizeof(double), ContactBytes = 10 * sizeof(double);
+
     private void Take(double time)
     {
         var remaining = time;
@@ -654,11 +657,17 @@ public sealed partial class RigidSolver : IContinuumSolver, IRigidBodies
             }
             if (hit)
             {
+                UniPhys.Compute.WorkMeter.Current?.Add("RigidSolver.contacts", found.Sum(f => f?.Points.Count ?? 0), ContactBytes);
                 Bounce([.. found.Zip(pairs).Where(f => f.First is not null).Select(f => (f.First!, f.Second.Rest))]);
                 impacts++;
                 continue;
             }
             Advance(step, held);
+            if (UniPhys.Compute.WorkMeter.Current is { } meter)
+            {
+                meter.Add("RigidSolver.bodies", parts.Length, BodyBytes);
+                meter.Add("RigidSolver.contacts", held.Count, ContactBytes);
+            }
             TimeStep = step;
             remaining -= step;
             impacts = 0;

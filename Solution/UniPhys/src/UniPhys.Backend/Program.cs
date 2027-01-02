@@ -42,6 +42,16 @@ if (builder.Configuration["measure-one"] is { } one)
     Measurement.RunOne(one, builder.Configuration["out"]!, cpuOnly, builder.Configuration.GetValue<bool>("quick"));
     return;
 }
+if (builder.Configuration["yardstick"] is { } measured)
+{
+    Environment.ExitCode = Yardstick.Run(builder.Configuration["folder"] ?? "scenes", builder.Configuration["out"]!, measured == "all" ? "" : measured);
+    return;
+}
+if (builder.Configuration["yardstick-one"] is { } measuredOne)
+{
+    Yardstick.RunOne(measuredOne, builder.Configuration["out"]!, app.Services.GetRequiredService<ComputeDevices>(), app.Services.GetRequiredService<MeshStore>());
+    return;
+}
 if (builder.Configuration["survey"] is { } surveyed)
 {
     Environment.ExitCode = Survey.Run(builder.Configuration["folder"] ?? "scenes", builder.Configuration["out"]!, cpuOnly, surveyed == "all" ? "" : surveyed);
