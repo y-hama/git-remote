@@ -49,6 +49,6 @@
   {"file": "mb-fleeing-light.uniphys.json", "ja": "逃げる照明", "en": "The fleeing light", "noteJa": "車で追うと、照明が先へ逃げる", "noteEn": "Chase it with the car and the light runs away", "quick": 4, "breakdown": true},
   {"file": "m2-auto.uniphys.json", "ja": "剛体と弾性体の自動の選び分け", "en": "Automatic rigid or elastic", "noteJa": "柔らかい物だけが弾性体になる", "noteEn": "Only soft things are solved as elastic", "quick": 9},
   {"file": "m1-unified.uniphys.json", "ja": "一体とばらばらの比較", "en": "Joined versus loose", "noteJa": "同じ形を、一体にした時としない時", "noteEn": "The same parts, joined and not"},
-  {"file": "learning", "ja": "学習の例", "en": "Learning examples", "noteJa": "学習設定の画面で開く、ユニットとコード", "noteEn": "Units and code for the Learning screen"},
+  {"file": "learning", "ja": "学習の例", "en": "Learning examples", "noteJa": "開くとユニットの場面になり、学んだ結果を試せる。学習設定の画面でも開く", "noteEn": "Open one as a scene to try a learned result, or load it in the Learning screen"},
   {"file": "groups", "ja": "用意した部品", "en": "Bundled parts", "noteJa": "マネキン、車、ロボットなど", "noteEn": "Mannequin, car, robot and more"}
 ]
