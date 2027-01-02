@@ -20,6 +20,9 @@ public sealed class CameraFollowTests
         var card = (SceneObject)scene.Nodes.Values.Single(n => n.Name.StartsWith("紙のカード"));
         var shown = scene with { Nodes = scene.Nodes.SetItem(card.Id, card with { Pose = card.Pose with { Position = card.Pose.Position + new Vector3D(0, 0, -5) } }) };
         Assert.Equal(scene.View.FreeCamera.Target.Z - 5, CameraFollow.Apply(scene, shown, card.Id).View.FreeCamera.Target.Z, 9);
+        // 何も選んでいない時は、シーンに保存した物を追う。見本は、球でなくカードを追う。
+        Assert.Equal(card.Id, SceneSerializer.Deserialize(SceneSerializer.Serialize(scene)).View.FollowTarget);
+        Assert.Equal(-5, CameraFollow.Offset(scene, shown, null).Z, 9);
         var still = scene with { View = scene.View with { Follow = false } };
         Assert.Equal(Vector3D.Zero, CameraFollow.Offset(still, shown, card.Id));
     }

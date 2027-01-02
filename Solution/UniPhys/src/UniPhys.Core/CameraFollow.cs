@@ -8,7 +8,8 @@ public static class CameraFollow
     {
         if (!placed.View.Follow || placed.View.ActiveCamera is not null)
             return Vector3D.Zero;
-        var target = selected is { } id && placed.Nodes.ContainsKey(id) ? id : placed.Nodes.Values.OfType<SceneObject>()
+        var target = selected is { } id && placed.Nodes.ContainsKey(id) ? id
+            : placed.View.FollowTarget is { } kept && placed.Nodes.ContainsKey(kept) ? kept : placed.Nodes.Values.OfType<SceneObject>()
             .Where(o => o.Trait(TraitKeys.Dynamics) is { } d && d.Text("model") != "fixed")
             .OrderBy(o => o.Name, StringComparer.Ordinal).ThenBy(o => o.Id).Select(o => (Guid?)o.Id).FirstOrDefault();
         return target is { } found && shown.Nodes.ContainsKey(found) ? shown.WorldPose(found).Position - placed.WorldPose(found).Position : Vector3D.Zero;

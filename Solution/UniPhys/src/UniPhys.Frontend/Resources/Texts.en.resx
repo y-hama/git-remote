@@ -68,7 +68,7 @@
   <data name="FitView" xml:space="preserve"><value>Fit the selection</value></data>
   <data name="ShowGrid" xml:space="preserve"><value>Show grid</value></data>
   <data name="Follow" xml:space="preserve"><value>Follow</value></data>
-  <data name="FollowHint" xml:space="preserve"><value>The camera moves with the selected object (or the first moving one). Does not affect physics</value></data>
+  <data name="FollowHint" xml:space="preserve"><value>The camera moves with the selected object (with nothing selected: the one selected when this was turned on, or the first moving one). Does not affect physics</value></data>
   <data name="ShowAxes" xml:space="preserve"><value>Show axes</value></data>
   <data name="AmbientLight" xml:space="preserve"><value>Ambient lighting</value></data>
   <data name="AmbientLightHint" xml:space="preserve"><value>Adds light so the whole scene is visible. When off, only light sources illuminate the scene. Does not affect physics</value></data>

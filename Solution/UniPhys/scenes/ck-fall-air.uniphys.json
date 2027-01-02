@@ -10,6 +10,7 @@
   "view": {
     "activeCamera": null,
     "follow": true,
+    "followTarget": "c0000000-0000-0000-0000-000000000002",
     "showGrid": true,
     "showAxes": false,
     "ambientLight": false,

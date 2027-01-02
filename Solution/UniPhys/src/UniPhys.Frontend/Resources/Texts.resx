@@ -68,7 +68,7 @@
   <data name="FitView" xml:space="preserve"><value>選択オブジェクトを画面に収める</value></data>
   <data name="ShowGrid" xml:space="preserve"><value>グリッドの表示</value></data>
   <data name="Follow" xml:space="preserve"><value>追う</value></data>
-  <data name="FollowHint" xml:space="preserve"><value>カメラが、選択オブジェクト（何も選んでいなければ最初の動く物）の移動についていきます。物理には影響しません</value></data>
+  <data name="FollowHint" xml:space="preserve"><value>カメラが、選択オブジェクト（何も選んでいなければ、追うを入れた時に選んでいた物か、最初の動く物）の移動についていきます。物理には影響しません</value></data>
   <data name="ShowAxes" xml:space="preserve"><value>軸線の表示</value></data>
   <data name="AmbientLight" xml:space="preserve"><value>環境光による表示</value></data>
   <data name="AmbientLightHint" xml:space="preserve"><value>全体を見渡すための光を加えます。無効にすると、光源の光だけで描きます。物理には影響しません</value></data>
