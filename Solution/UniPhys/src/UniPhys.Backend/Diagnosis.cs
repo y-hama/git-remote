@@ -82,7 +82,10 @@ public static class Diagnosis
             var (reached, next, steps, reading) = (0.0, 0.1, 0, 0.0);
             var look = new Stopwatch();
             busy.Reset();
+            // 区間ごとに、時間のかかったカーネルを記録する。呼び出しのたびにデバイスを待つので、全体の時間は少し長くなる。
+            var probe = KernelProbe.Start();
             time.Restart();
+            var from = 0.0;
             while (reached < Until - 1e-9 && world.Halt is null && time.Elapsed.TotalSeconds < Limit)
             {
                 world.Step();
@@ -94,7 +97,13 @@ public static class Diagnosis
                 var view = world.Look();
                 reading += look.Elapsed.TotalSeconds;
                 Line($"  {reached:F2} 秒まで: 経過 {time.Elapsed.TotalSeconds:F1} 秒、{steps} 歩、水の量の誤差 {view.Total.MassError:E1}、運動エネルギー {view.Total.KineticEnergy:F2} J");
+                var now = time.Elapsed.TotalSeconds;
+                Line($"    この区間 {now - from:F1} 秒（カーネル {probe.Seconds:F1} 秒 {probe.Launches} 回）。長い順: {string.Join("、", probe.Longest.Take(6).Select(k => $"{k.Name} {k.Seconds:F1} 秒/{k.Launches} 回"))}");
+                from = now;
+                probe.Dispose();
+                probe = KernelProbe.Start();
             }
+            probe.Dispose();
             Loads();
             var end = world.Halt is { } halt ? $"途中で止まりました（{halt.Ja}）" : reached < Until - 1e-9 ? $"{Limit:F0} 秒で打ち切りました" : "終わりました";
             Line($"通しの計算は{end}: 全体 {time.Elapsed.TotalSeconds:F1} 秒（うち状態の読み出し {reading:F1} 秒）、{reached:F2} 秒まで {steps} 歩。GPU の使用率 {busy.Take()}");
