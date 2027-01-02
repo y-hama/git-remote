@@ -690,7 +690,8 @@ public sealed class SceneWorldTests : IDisposable
         Assert.InRange(Right(), -0.6, -0.13);
         for (var k = 0; k * world.TimeStep < 0.5; k++)
             world.Step();
-        Assert.InRange(Right(), 0, 0.65);
+        // 右の壁は x = 0.60〜0.66。水面の三角形の頂点は壁の中に少し入る（0.64〜0.65）。壁の外へ出れば、漏れている。
+        Assert.InRange(Right(), 0, 0.66);
         Assert.Null(world.Halt);
     }
 
